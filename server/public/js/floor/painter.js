@@ -126,8 +126,8 @@ ${[0, 1, 2, 3].map((n) => `@keyframes restroom-fade-${n}{from{opacity:${n / 4}}t
 @keyframes walker-shown{from{opacity:1}to{opacity:1}}
 .fx-laptop{animation-name:laptop;animation-fill-mode:both}
 .snack-prop{opacity:0;animation-name:walker-shown;animation-fill-mode:none}.snack-prop-act{animation-fill-mode:none}
-.snack-cup{fill:#f3ead8;stroke:var(--scene-trim)}.snack-coffee-top{fill:#6b4226}.snack-cup-handle{fill:none;stroke:var(--scene-trim);stroke-width:1.2}
-.snack-dough{fill:#d9a05b;stroke:var(--scene-trim);fill-rule:evenodd}.snack-icing{fill:#ef8fb1;fill-rule:evenodd}
+.snack-cup{fill:var(--scene-snack-cup);stroke:var(--scene-trim)}.snack-coffee-top{fill:var(--scene-snack-coffee)}.snack-cup-handle{fill:none;stroke:var(--scene-trim);stroke-width:1.2}
+.snack-dough{fill:var(--scene-snack-dough);stroke:var(--scene-trim);fill-rule:evenodd}.snack-icing{fill:var(--scene-snack-icing);fill-rule:evenodd}
 @keyframes snack-lift{from{transform:translate(var(--snack-lift-x),var(--snack-lift-y))}to{transform:translate(var(--snack-lift-x),var(--snack-lift-y))}}
 @keyframes snack-sip{from{transform:translate(var(--snack-mouth-x),var(--snack-mouth-y)) rotate(-25deg)}to{transform:translate(var(--snack-mouth-x),var(--snack-mouth-y)) rotate(-25deg)}}
 @keyframes snack-bite{from{transform:translate(calc(var(--snack-mouth-x) - 2px),var(--snack-mouth-y))}to{transform:translate(calc(var(--snack-mouth-x) - 2px),var(--snack-mouth-y))}}
