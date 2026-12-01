@@ -49,6 +49,14 @@ export const POSES = Object.freeze({
   'lean-back': Object.freeze({ body: { rotate: [-9, 0, 0] }, head: { rotate: [-14, 0, 0] } }),
   'sway-l': Object.freeze({ root: { rotate: [0, 0, SWAY] } }),
   'sway-r': Object.freeze({ root: { rotate: [0, 0, -SWAY] } }),
+  // the act at the snack table (FLOOR.md § 6.6 item 4; `server/public/js/floor/snack-act.js` steps them): the right arm
+  // reaches to the table, holds the item, lifts it, and the head tips back to sip or forward to bite
+  'snack-reach': Object.freeze({ armR: { rotate: [-80, 0, 0] }, head: { rotate: [10, 0, 0] } }),
+  'snack-hold': Object.freeze({ armR: { rotate: [-70, 0, 0] } }),
+  'snack-lift': Object.freeze({ armR: { rotate: [-100, 0, -14] } }),
+  'snack-sip': Object.freeze({ armR: { rotate: [-112, 0, -14] }, head: { rotate: [-14, 0, 0] } }),
+  'snack-bite': Object.freeze({ armR: { rotate: [-100, 0, -14] }, head: { rotate: [10, 0, 0] } }),
+  'snack-put': Object.freeze({ armR: { rotate: [-80, 0, 0] }, head: { rotate: [10, 0, 0] } }),
 });
 
 /**
@@ -327,6 +335,7 @@ export function bodyParts(key, { species, chibi = false } = {}) {
       add({ name: 'arm', shape: 'sphere', params: { r: 1 }, at: [round3(x), y, round3(surfaceZ(y) * 0.5)], rotate: [0, 0, A.arms.clasp ? 0 : -s * -22], scale: [rx, ry, rx], colour: armCol, bone });
     }
   }
+  addSnackProps();
   if (A.feet) {
     for (const s of [-1, 1]) {
       const x = s * A.feet.dx * st, bone = s < 0 ? 'legL' : 'legR', rx = A.feet.rx ?? 8.5;
@@ -392,6 +401,31 @@ export function bodyParts(key, { species, chibi = false } = {}) {
       const y = up(S.neck.y + 34), x = -side * S.neck.w * st * 0.72;
       add({ name: 'satchel', shape: 'box', params: { size: [22, 17, 7] }, at: [round3(x), round3(y), round3(surfaceZ(y) * 0.7)], colour: '#9a6a42', bone: 'body' });
     }
+  }
+
+  // the snack table's coffee cup and donut (FLOOR.md § 6.6 item 4), each its own `prop` group the renderer shows only
+  // while the walker holds it: in the right hand, at the end of the arm, the cup turned so it stands upright with the arm
+  // raised as `snack-hold` and `snack-lift` raise it and tips toward the mouth in `snack-sip`. A species with no arms holds
+  // it in front of its body, where the mug it may wear sits.
+  function addSnackProps() {
+    let at, bone, upright;
+    if (A.arms) {
+      const y = up(A.arms.y), small = A.arms.small, rx = small ? 4.6 : 6.2, ry = small ? 6.6 : 9;
+      const x = A.arms.fixed ? A.arms.dx : A.arms.dx * st;
+      at = [x + ry * 0.37, y - ry * 0.93, surfaceZ(y) * 0.5 + rx + 2];
+      bone = 'armR';
+      upright = 85;
+    } else {
+      const y = up(S.neck ? S.neck.y + 34 : 120);
+      at = [8, y, surfaceZ(y) + 8];
+      bone = 'body';
+      upright = 0;
+    }
+    const [x, y, z] = at.map(round3);
+    add({ name: 'snack-cup', shape: 'cylinder', params: { radius: 4.6, height: 10 }, at: [x, y, z], rotate: [upright, 0, 0], colour: '#f3ead8', bone, prop: 'coffee' });
+    add({ name: 'snack-cup', shape: 'torus', params: { radius: 2.8, tube: 0.9 }, at: [round3(x + 5), y, z], rotate: [upright, 90, 0], colour: '#f3ead8', bone, prop: 'coffee' });
+    add({ name: 'snack-donut', shape: 'torus', params: { radius: 5.2, tube: 2.6 }, at: [x, y, z], colour: '#d9a05b', bone, prop: 'donut' });
+    add({ name: 'snack-donut', shape: 'torus', params: { radius: 5.2, tube: 1.6 }, at: [x, y, round3(z + 1.4)], colour: '#ef8fb1', bone, prop: 'donut' });
   }
 
   // ---- the intern: re-proportioned, not shrunk — the body below the chin squashed toward the foot by `k`, the head

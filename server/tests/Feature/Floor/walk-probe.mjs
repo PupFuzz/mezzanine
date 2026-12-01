@@ -570,6 +570,8 @@ if (input.mode === 'snack') {
         dwell_s: scene.SNACK_DWELL_S,
         lines: SNACK_LINES,
         return_lines: SNACK_RETURN_LINES,
+        items: (await mod('floor/snack-act.js')).SNACK_ITEMS,
+        act_frames: (await mod('floor/snack-act.js')).SNACK_ACT_FRAMES,
         tables: scene.SNACK_TABLES,
         clearance: CLEARANCE,
         bodies,

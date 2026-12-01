@@ -118,6 +118,11 @@
     --scene-bubble-source: #7a6a60;
     --scene-thread: #6b8fd6;
     --scene-flash: #ffe9a8;
+    /* The snack table's cup of coffee and donut in a walker's hand (FLOOR.md § 6.6 item 4). */
+    --scene-snack-cup: #f3ead8;
+    --scene-snack-coffee: #6b4226;
+    --scene-snack-dough: #d9a05b;
+    --scene-snack-icing: #ef8fb1;
 
     /* The desk's plate and its flag ⚠ +N (card#11058 B2): the nameplate's paper, and the one flag's chip. */
     --scene-plate: #fffaf2;
