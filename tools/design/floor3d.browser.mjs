@@ -17,7 +17,7 @@
 //                                                      motion, the cap floor at night and by day, each from the
 //                                                      entry and close to a desk, at 1,400 × 1,000, and a desk's
 //                                                      status beside its sitter from in front of the desk and from
-//                                                      behind it
+//                                                      behind it, and a walker sipping or biting at the snack table
 //   …and --chrome <path> or $CHROME, as every browser tool here.
 //
 // ⛔ THE PAGE IS READ THROUGH ITS OWN INSTRUMENT: `#floor3d-canvas`'s `inspect()` (`floor3d/main.js`) — the camera, the
@@ -135,6 +135,35 @@ const closeUp = async (p, key, notches) => {
   await p.ev(`(() => { const b = document.getElementById('floor-zoom-in'); for (let k = 0; k < ${notches}; k++) b.click(); })()`);
   // a damped dolly eases in over many frames
   await sleep(2500);
+};
+
+/** The poses of the act at the snack table (FLOOR.md § 6.6 item 4) through which the walker has its item in hand. */
+const IN_HAND_POSES = ['snack-hold', 'snack-lift', 'snack-sip', 'snack-bite'];
+
+/** One read of a walker against the act: its item in hand exactly through the in-hand poses, and never on a walk. */
+const actReadDefects = (r) => {
+  const want = r.leg !== 'walk' && IN_HAND_POSES.includes(r.pose);
+  return (r.item !== null) === want ? [] : [`the walker holds ${r.item ?? 'nothing'} in ${r.pose} on its ${r.leg} leg at ${r.t.toFixed(0)} ms`];
+};
+
+/** The act's poses and items read across a stand: every move of it seen, and one item. */
+const actSummaryDefects = ({ poses, items }) => {
+  if (poses.length === 0) return ['CONTROL: no A25 walker was read at the table — the act was not read'];
+  const d = [];
+  const moves = ['snack-reach', 'snack-hold', 'snack-lift', 'snack-put'].every((q) => poses.includes(q)) && (poses.includes('snack-sip') || poses.includes('snack-bite'));
+  if (!moves) d.push(`the walker at the table stepped through ${poses.join(', ')} — not the reach, the hold, the lift, a sip or a bite and the set-down`);
+  if (items.length !== 1) d.push(`the walker held ${JSON.stringify(items)} — not its one break's item`);
+  return d;
+};
+
+/** For a picture only: closer in once the walker holds its item, and one shot as it sips or bites (`null` out: none). */
+const actPicture = (p, out) => {
+  let close = false, shot = false;
+  return async (walker) => {
+    if (out === null || shot) return;
+    if (!close && walker.pose === 'snack-hold') { await closeUp(p, walker.key, 4); close = true; }
+    if (close && (walker.pose === 'snack-sip' || walker.pose === 'snack-bite')) { writeFileSync(join(out, 'floor3d-snack.png'), await p.shot()); shot = true; }
+  };
 };
 
 /**
@@ -1535,6 +1564,39 @@ const ROWS = {
         if (!c2.open) d.push('Enter on the elevator\'s control did not open the cab');
         if (p.errors.length > 0) d.push(`uncaught: ${p.errors[0]}`);
         return { defects: d, facts: f };
+      } finally { p.close(); }
+    },
+  },
+
+  snack: {
+    what: 'the act at the snack table (FLOOR.md § 6.6 item 4): busy-trip\'s walker, at the table, steps through the act\'s poses — the reach, the hold, the lift, the sip or the bite, the set-down — with its break\'s cup or donut shown in its hand (read off the creature\'s materials) from the reach\'s end to the set-down, and in its hand on no walk',
+    base: { run: fixtureRun('busy-trip'), media: [] },
+    plants: [
+      ['the act at the table never played', { plant: [P(CLIP, '    const act = snackActAt(fx, t, running);', '    const act = null;')] }],
+      ['the item never shown in the hand', { plant: [P('js/floor3d/creature-paint.js', '                m.visible = name === item;', '                m.visible = false;')] }],
+    ],
+    async run(chrome, c) {
+      const p = await open(chrome, c, { kit: false });
+      if (p.failed) return { defects: [p.failed], facts: {} };
+      try {
+        const d = [];
+        const f = { poses: [], items: [] };
+        const picture = actPicture(p, argOf('--out') !== null && !(c.plant ?? []).length ? argOf('--out') : null);
+        // busy-trip's break begins 5 s after the run's clock 0 and stands at the table for its 52 s dwell
+        for (let k = 0; k < 450; k++) {
+          await sleep(200);
+          const i = await p.ev(`document.getElementById('floor3d-canvas').inspect({ terms: false })`);
+          const walker = i.clock.find((r) => r.kind === 'walker' && r.frame !== null && r.animation_id === 'A25');
+          if (walker === undefined && f.poses.length > 0) break;
+          if (walker === undefined) continue;
+          if (walker.pose.startsWith('snack-') && !f.poses.includes(walker.pose)) f.poses.push(walker.pose);
+          if (walker.item !== null && !f.items.includes(walker.item)) f.items.push(walker.item);
+          d.push(...actReadDefects(walker));
+          await picture(walker);
+        }
+        d.push(...actSummaryDefects(f));
+        if (p.errors.length > 0) d.push(`uncaught: ${p.errors[0]}`);
+        return { defects: [...new Set(d)], facts: f };
       } finally { p.close(); }
     },
   },

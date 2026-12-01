@@ -9,7 +9,9 @@
  * argv[2]: the module tree's root (`server/public/js` or a mutated copy). stdin: `{ paints: [{ scene, effect }] }` — a
  * frame's scene and ONE of its effects, painted alone so each floor draws that one walker; or `effect` null, the scene
  * painted as it is and placed once, at its paint. stdout: one answer per paint, `{ glides: [{ from_frame, texts }],
- * placed: [{ frame, text }] }`, a text being the bubble's lines joined by a space.
+ * placed: [{ frame, text }], props, acts }`, a text being the bubble's lines joined by a space; `props` the 2-D snack
+ * items drawn (`{ class, shown_from, raised: [{ frame, name }] }`, card#13754) and `acts` the 3-D creature's item in hand
+ * (`hold()`) at the middle of each phase of the act at the snack table (`{ phase, frame, held }`).
  *
  * ⚠ WHAT IT DOES NOT SEE: pixels, or the 3-D creature itself — `floor3d/creature-paint.js` is replaced by a stub whose
  * mesh is always visible, since the build stops at a canvas this probe does not have; the label is read off the marks
@@ -27,7 +29,7 @@ const mod = (path) => import(pathToFileURL(join(root, path)).href);
 const THREE = pathToFileURL(join(root, 'vendor', 'three', 'three.module.js')).href;
 const STUB = `data:text/javascript,${encodeURIComponent(`export async function createCreature() {
     const mesh = { visible: true, position: { set() {} }, rotation: { y: 0 }, layers: { enable() {} }, traverse(f) { f(this); } };
-    return { mesh, pose() {}, blink() {}, fade() {}, dispose() {}, textures: () => [] };
+    return { mesh, pose() {}, blink() {}, fade() {}, hold(item) { globalThis.held = item; }, holding: () => globalThis.held ?? null, dispose() {}, textures: () => [] };
 }`)}`;
 
 registerHooks({
@@ -62,6 +64,7 @@ const C = await import(pathToFileURL(join(HERE, '..', '..', '..', '..', 'resourc
 const { createPainter } = await mod('floor/painter.js');
 const { floorWorld } = await mod('floor/floor-world.js');
 const { floorBodies } = await mod('floor3d/body-paint.js');
+const { snackAct } = await mod('floor/snack-act.js');
 const { Group } = await import(THREE);
 
 const classes = (n) => String(n.attrs?.class ?? '').split(' ');
@@ -120,7 +123,29 @@ for (const { scene, effect } of paints) {
         placed.push({ frame, text: labels.length === 0 ? null : labels.map((o) => o.element.children.map((s) => s.textContent).join(' ')).join(' | ') });
     }
 
-    out.push({ glides, placed });
+    // ---- card#13754: the act at the snack table — the 2-D item over the walker (its class, and the frames its run and
+    // its raised steps cover), and the 3-D creature's item in hand at the middle of each phase still to come ----
+    const act = effect === null ? null : snackAct(effect);
+    const frameOf = (style, key) => (/animation-delay:([^;]*)/.exec(style ?? '')?.[1] ?? '').split(',').filter((d) => d !== '')
+        .map((d, i) => ({ [key]: Math.round((parseFloat(d) * 1000 + elapsed) / I), name: (/animation-name:([^;]*)/.exec(style ?? '')?.[1] ?? '').split(',')[i] ?? null }));
+    const props = find(host, 'snack-prop').map((g) => ({
+        class: g.attrs.class,
+        shown_from: frameOf(g.attrs.style, 'frame')[0]?.frame ?? null,
+        raised: find(g, 'snack-prop-act').flatMap((m) => frameOf(m.attrs.style, 'frame')),
+    }));
+    const acts = [];
+
+    for (const phase of act?.phases ?? []) {
+        const frame = phase.start + phase.frames / 2;
+
+        if (frame * I >= elapsed) {
+            globalThis.held = undefined;
+            bodies.place(frame * I - elapsed);
+            acts.push({ phase: phase.phase, frame, held: globalThis.held ?? null });
+        }
+    }
+
+    out.push({ glides, placed, props, acts });
 }
 
 process.stdout.write(JSON.stringify(out));

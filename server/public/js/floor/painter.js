@@ -50,6 +50,7 @@
 import { BUBBLE_PAD, FONT, FONT_NAME, FONT_SCREEN, STOOL_GLYPH, TYPE_ROLES, walkerCharacter } from './desk-layout.js';
 import { SKY_PAINT } from './floor-layout.js';
 import { ELEVATOR_DOOR, leafLevel, thoughtAt } from './scene.js';
+import { snackAct } from './snack-act.js';
 import { cabSpan, cabStep, floorStackOrder, pointAt } from './route.js';
 import { BIRD_LIFT, HOP_SCALE, arcPath, birdShapes, birdhouseShapes, envelopeShapes, legShapes, ringShapes, standingLegShapes, stillNotes } from './bird.js';
 import { RENDER_STATES } from '../lobby/render-state.js';
@@ -124,6 +125,12 @@ ${[0, 1, 2, 3].map((n) => `@keyframes restroom-fade-${n}{from{opacity:${n / 4}}t
 @keyframes glide{from{offset-distance:0%}to{offset-distance:100%}}
 @keyframes walker-shown{from{opacity:1}to{opacity:1}}
 .fx-laptop{animation-name:laptop;animation-fill-mode:both}
+.snack-prop{opacity:0;animation-name:walker-shown;animation-fill-mode:none}.snack-prop-act{animation-fill-mode:none}
+.snack-cup{fill:#f3ead8;stroke:var(--scene-trim)}.snack-coffee-top{fill:#6b4226}.snack-cup-handle{fill:none;stroke:var(--scene-trim);stroke-width:1.2}
+.snack-dough{fill:#d9a05b;stroke:var(--scene-trim);fill-rule:evenodd}.snack-icing{fill:#ef8fb1;fill-rule:evenodd}
+@keyframes snack-lift{from{transform:translate(var(--snack-lift-x),var(--snack-lift-y))}to{transform:translate(var(--snack-lift-x),var(--snack-lift-y))}}
+@keyframes snack-sip{from{transform:translate(var(--snack-mouth-x),var(--snack-mouth-y)) rotate(-25deg)}to{transform:translate(var(--snack-mouth-x),var(--snack-mouth-y)) rotate(-25deg)}}
+@keyframes snack-bite{from{transform:translate(calc(var(--snack-mouth-x) - 2px),var(--snack-mouth-y))}to{transform:translate(calc(var(--snack-mouth-x) - 2px),var(--snack-mouth-y))}}
 @keyframes laptop{from{opacity:var(--laptop-from)}to{opacity:var(--laptop-to)}}
 ${CAB_STYLE}
 .fx-bird{offset-rotate:0deg;opacity:0;animation-name:fly;animation-timing-function:linear}
@@ -1102,7 +1109,65 @@ export function createPainter({ host = document.getElementById('floor-drawing'),
             }
         }
 
+        // FLOOR.md § 6.6 item 4's act at the table: the break's cup or donut over the walker standing there.
+        const act = snackAct(fx);
+
+        if (act !== null) {
+            snackProp(segments[0].glide, fx, act, entry);
+        }
+
         return { key: intern ? fx.intern_key : keyOf(fx), fx, entry, pins: fade?.pin ? [fade.pin] : [], node: shown, cab, cab_y: standing?.at.y ?? null };
+    }
+
+    /**
+     * The snack table's act on the 2-D floor (FLOOR.md § 6.6 item 4), from the timeline the 3-D floor steps its body by
+     * (`snack-act.js`'s `snackAct()`): the item drawn at the standing walker's hand — inside the glide of its walk out,
+     * which stands at the table through the stand — from the end of the reach to the set-down, and raised toward its
+     * mouth through each lift and each sip or bite. The 2-D character is one still frame, so the item carries the motion.
+     * Its animations are pinned with the walker's own nodes, as the laptop's are, so a repaint does not restart them.
+     */
+    function snackProp(glide, fx, act, entry) {
+        const I = fx.frame_interval_ms;
+        const elapsed = fx.elapsed_ms ?? 0;
+        const sec = (frames) => (frames * I) / 1000;
+        const { w, h } = fx.size;
+        const u = w * 0.07;
+        const hand = { x: w * 0.3, y: -h * 0.42 };
+        const mouth = { x: w * 0.1, y: -h * 0.66 };
+        const inHand = act.phases.filter((p) => p.shown);
+        const first = inHand[0];
+        const last = inHand[inHand.length - 1];
+        const prop = node('g', {
+            class: `snack-prop snack-${act.item}`,
+            transform: `translate(${hand.x} ${hand.y})`,
+            style: `animation-duration:${sec(last.start + last.frames - first.start)}s;animation-delay:${sec(first.start) - elapsed / 1000}s`,
+        }, glide);
+        const raised = act.phases.filter((p) => p.phase !== 'hold' && p.shown);
+        const moving = node('g', {
+            class: 'snack-prop-act',
+            style: `animation-name:${raised.map((p) => `snack-${p.phase}`).join(',')};`
+                + `animation-duration:${raised.map((p) => `${sec(p.frames)}s`).join(',')};`
+                + `animation-delay:${raised.map((p) => `${sec(p.start) - elapsed / 1000}s`).join(',')}`,
+        }, prop);
+
+        moving.style.setProperty('--snack-lift-x', `${(mouth.x - hand.x) / 2}px`);
+        moving.style.setProperty('--snack-lift-y', `${(mouth.y - hand.y) / 2}px`);
+        moving.style.setProperty('--snack-mouth-x', `${mouth.x - hand.x}px`);
+        moving.style.setProperty('--snack-mouth-y', `${mouth.y - hand.y}px`);
+
+        // Each drawn about the hand: the cup standing on it, the donut held edge-on to the viewer.
+        const ring = (r, hole) => `M ${r} 0 A ${r} ${r} 0 1 0 ${-r} 0 A ${r} ${r} 0 1 0 ${r} 0 Z M ${hole} 0 A ${hole} ${hole} 0 1 1 ${-hole} 0 A ${hole} ${hole} 0 1 1 ${hole} 0 Z`;
+
+        if (act.item === 'coffee') {
+            node('path', { d: `M ${u} ${-1.4 * u} q ${0.9 * u} 0 ${0.9 * u} ${0.7 * u} q 0 ${0.7 * u} ${-0.9 * u} ${0.7 * u}`, class: 'snack-cup-handle' }, moving);
+            node('rect', { x: -u, y: -2.2 * u, width: 2 * u, height: 2.2 * u, rx: 0.3 * u, class: 'snack-cup' }, moving);
+            node('ellipse', { cx: 0, cy: -2.2 * u, rx: 0.85 * u, ry: 0.3 * u, class: 'snack-coffee-top' }, moving);
+        } else {
+            node('path', { d: ring(1.4 * u, 0.45 * u), class: 'snack-dough' }, moving);
+            node('path', { d: ring(1.1 * u, 0.45 * u), class: 'snack-icing' }, moving);
+        }
+
+        entry.nodes.push(prop, moving);
     }
 
     /**

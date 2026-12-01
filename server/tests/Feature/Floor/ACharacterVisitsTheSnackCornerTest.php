@@ -285,8 +285,8 @@ class ACharacterVisitsTheSnackCornerTest extends TestCase
     }
 
     /**
-     * The break of `$key` beginning at `$start`, re-derived — its dwell, its line's index and its return line's (card#13521)
-     * — or `null` if no break does.
+     * The break of `$key` beginning at `$start`, re-derived — its dwell, its line's index, its return line's (card#13521)
+     * and its item (card#13754) — or `null` if no break does.
      */
     private function breakAt(string $key, int $start): ?array
     {
@@ -300,6 +300,7 @@ class ACharacterVisitsTheSnackCornerTest extends TestCase
                     'dwell_s' => $f['dwell'][0] + $this->seedDraw($key, "snack-dwell:{$start}") % ($f['dwell'][1] - $f['dwell'][0] + 1),
                     'line' => $this->seedDraw($key, "snack-line:{$start}") % count($this->corner()['lines']),
                     'return_line' => $this->seedDraw($key, "snack-return-line:{$start}") % count($this->corner()['return_lines']),
+                    'item' => $this->corner()['items'][$this->seedDraw($key, "snack-item:{$start}") % count($this->corner()['items'])],
                 ];
             }
         }
@@ -478,6 +479,10 @@ class ACharacterVisitsTheSnackCornerTest extends TestCase
 
         if ($trip['line'] !== $break['line']) {
             $defects[] = "the trip carries line {$trip['line']}, not its break's seeded {$break['line']}";
+        }
+
+        if (($trip['item'] ?? null) !== $break['item']) {
+            $defects[] = 'the trip carries the item '.json_encode($trip['item'] ?? null).", not its break's seeded {$break['item']}";
         }
 
         if (array_column($trip['legs'], 'kind') !== ['walk', 'stand', 'walk']) {
@@ -1036,6 +1041,137 @@ class ACharacterVisitsTheSnackCornerTest extends TestCase
         $dir = $this->planted([self::SCENE, '            eligible: model.snack_held?.motion === true,', '            eligible: true,']);
 
         $this->assertContains('[blocked-window] a walker at 5000 ms', $this->whoDefects($dir));
+    }
+
+    /**
+     * card#13754 (FLOOR.md § 6.6 item 4's *The act at the table*): a break's item is a coffee or a donut — the operator's
+     * two, *"pouring a cup of coffee, or grabbing a donut"* — and the seeded draw reaches both over a walker's breaks.
+     */
+    public function test_green_a_break_draws_a_coffee_or_a_donut(): void
+    {
+        $items = $this->corner()['items'];
+        $this->assertSame(['coffee', 'donut'], $items, 'the snack items are not the coffee and the donut the operator asked for');
+
+        $f = $this->section12();
+        $day = intdiv(intdiv($this->clockZero('idle-trip'), 1000), $f['day']);
+        $drawn = array_map(fn (int $s) => $this->breakAt(self::IMPL_2, $s)['item'], $this->chainOf(self::IMPL_2, $day));
+
+        $this->assertEqualsCanonicalizing($items, array_values(array_unique($drawn)), "a day's breaks do not draw both items: ".json_encode($drawn));
+    }
+
+    /** § 12's *Snack act*: the reach, the round's hold, lift and sip or bite, and the set-down, in loop frames. @return array<string, int> */
+    private function snackActFigures(): array
+    {
+        $this->assertSame(1, preg_match('/^\| \*\*Snack act\*\* \| a reach of \*\*(\d+)\*\* loop frames; a round of \*\*(\d+)\*\* holding, \*\*(\d+)\*\* lifting and \*\*(\d+)\*\* sipping or biting; a set-down of \*\*(\d+)\*\* \|/m',
+            $this->floorMd(), $m), '§ 12 carries no *Snack act* row in the form this test reads');
+
+        return array_combine(['reach', 'hold', 'lift', 'taste', 'put'], array_map('intval', array_slice($m, 1)));
+    }
+
+    public function test_green_section_12s_snack_act_is_the_modules(): void
+    {
+        $this->assertSame($this->snackActFigures(), $this->corner()['act_frames'], "snack-act.js's SNACK_ACT_FRAMES is not § 12's *Snack act*");
+    }
+
+    /**
+     * busy-trip's walker at the table, painted on both floors (FLOOR.md § 6.6 item 4's *The act at the table*): the 2-D
+     * floor draws its break's item from the end of the reach, raised through each lift and each sip or bite; the 3-D
+     * creature holds the item through every hold, lift and sip or bite and nothing through the reach and the set-down.
+     * The phases are re-derived here from § 12's *Snack act* over the trip's own `stand` leg.
+     *
+     * @return list<string>
+     */
+    private function actPaintDefects(?string $dir = null): array
+    {
+        [$frame, $trip] = $this->firstTrip($this->snackRun('busy-trip'), self::IMPL_1);
+        $F = $this->snackActFigures();
+        $item = $trip['item'];
+        $taste = $item === 'coffee' ? 'sip' : 'bite';
+        $stand = $trip['legs'][1];
+        $phases = $this->actPhases($stand, $F, $taste);
+
+        [$answer] = $this->probe(['paints' => [['scene' => $frame['scene'], 'effect' => $trip]]], dirname($dir ?? $this->moduleDir()), __DIR__.'/thought-paint-probe.mjs');
+        $defects = [];
+        $props = $answer['props'];
+        $raised = array_map(static fn ($p) => ['frame' => $p[1], 'name' => "snack-{$p[0]}"], array_values(array_filter($phases, static fn ($p) => in_array($p[0], ['lift', $taste], true))));
+
+        if (count($props) !== 1 || ! str_contains($props[0]['class'], "snack-{$item}")) {
+            $defects[] = "the 2-D floor draws ".json_encode(array_column($props, 'class'))." over the walker — not its one {$item}";
+        } elseif ($props[0]['shown_from'] !== $stand['start'] + $F['reach'] || $props[0]['raised'] !== $raised) {
+            $defects[] = 'the 2-D '.$item.' is shown from frame '.json_encode($props[0]['shown_from']).' and raised at '.json_encode($props[0]['raised']).' — not from the end of the reach and through each lift and '.$taste;
+        }
+
+        $read = array_map(static fn ($a) => $a['phase'], $answer['acts']);
+        $toCome = array_values(array_filter($phases, fn ($p) => ($p[1] + $p[2] / 2) * $trip['frame_interval_ms'] >= ($trip['elapsed_ms'] ?? 0)));
+
+        if ($read === [] || $read !== array_column($toCome, 0)) {
+            $defects[] = 'CONTROL: the 3-D creature was read at the phases '.json_encode($read).", not the act's ".json_encode(array_column($toCome, 0));
+        }
+
+        foreach ($answer['acts'] as $a) {
+            $want = in_array($a['phase'], ['hold', 'lift', $taste], true) ? $item : null;
+
+            if ($a['held'] !== $want) {
+                $defects[] = "the 3-D creature holds ".json_encode($a['held'])." at frame {$a['frame']} ({$a['phase']}) — not ".json_encode($want);
+            }
+        }
+
+        return $defects;
+    }
+
+    /**
+     * The act's phases over a `stand` leg, each `[phase, start, frames]`, from § 12's *Snack act*: the reach; the round of
+     * hold, lift and `$taste` while it fits whole; the frames left over as one more hold; the set-down.
+     *
+     * @return list<array{0: string, 1: int, 2: int}>
+     */
+    private function actPhases(array $stand, array $F, string $taste): array
+    {
+        $round = $F['hold'] + $F['lift'] + $F['taste'];
+        $rounds = intdiv($stand['frames'] - $F['reach'] - $F['put'], $round);
+        $phases = [['reach', $stand['start'], $F['reach']]];
+
+        for ($i = 0, $at = $stand['start'] + $F['reach']; $i < $rounds; $i++, $at += $round) {
+            array_push($phases, ['hold', $at, $F['hold']], ['lift', $at + $F['hold'], $F['lift']], [$taste, $at + $F['hold'] + $F['lift'], $F['taste']]);
+        }
+
+        $spare = $stand['frames'] - $F['reach'] - $F['put'] - $rounds * $round;
+
+        return array_merge($phases, $spare > 0 ? [['hold', $stand['start'] + $F['reach'] + $rounds * $round, $spare]] : [],
+            [['put', $stand['start'] + $stand['frames'] - $F['put'], $F['put']]]);
+    }
+
+    public function test_green_the_act_at_the_table_on_both_floors(): void
+    {
+        $this->assertSame([], $this->actPaintDefects());
+    }
+
+    /** RED — the 2-D floor draws no item at the table. */
+    public function test_red_no_2d_item_at_the_table(): void
+    {
+        $dir = $this->planted([self::PAINTER, '            snackProp(segments[0].glide, fx, act, entry);', '']);
+
+        $this->assertNotSame([], array_filter($this->actPaintDefects($dir), static fn ($d) => str_contains($d, 'the 2-D floor draws')),
+            'no 2-D item at the table and the act guard saw nothing');
+    }
+
+    /** RED — the 3-D creature never shows its item. */
+    public function test_red_no_3d_item_in_hand(): void
+    {
+        $dir = $this->planted([self::BODIES, '            c.hold(item);', '            c.hold(null);']);
+
+        $this->assertNotSame([], array_filter($this->actPaintDefects($dir), static fn ($d) => str_contains($d, 'the 3-D creature holds')),
+            'no 3-D item in hand and the act guard saw nothing');
+    }
+
+    /** RED — the item re-drawn: a break's item off its seeded draw, the guard on the trip sees it. */
+    public function test_red_the_item_off_its_draw(): void
+    {
+        $dir = $this->planted([self::SCENE, '        item: SNACK_ITEMS[draw(key, `snack-item:${start}`) % SNACK_ITEMS.length],',
+            '        item: SNACK_ITEMS[(draw(key, `snack-item:${start}`) + 1) % SNACK_ITEMS.length],']);
+
+        $this->assertNotSame([], array_filter($this->tripDefects($this->snackRun('idle-trip', $dir), 'idle-trip'), static fn ($d) => str_contains($d, 'the trip carries the item')),
+            'an item off its seeded draw and the trip guard saw nothing');
     }
 
     /** Second RED — the re-roll: a break's gap from `Math.random`. */

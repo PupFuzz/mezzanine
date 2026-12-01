@@ -303,7 +303,7 @@ export function floorBodies({ document, creatures, wake, art, failed, now: clock
             const { t, running } = inFlightAt(fx, span, since);
             const p = walkerAt(world.slab, s.walker, Math.min(t, span));
             const q = walkerAt(world.slab, s.walker, Math.max(0, Math.min(t, span) - 60));
-            const { pose, leg } = walkAt(characters, fx, t, running);
+            const { pose, leg, item } = walkAt(characters, fx, t, running);
 
             c.mesh.visible = p !== null && p.shown;
 
@@ -320,6 +320,7 @@ export function floorBodies({ document, creatures, wake, art, failed, now: clock
 
             c.pose(pose);
             c.blink(false);
+            c.hold(item);
 
             if (s.chibi) {
                 c.fade(walkerLaptop(fx, Math.min(t, span)));
@@ -327,7 +328,7 @@ export function floorBodies({ document, creatures, wake, art, failed, now: clock
 
             b.mark = drop(b.mark);
             thinkBody(b, p, Math.min(t, span));
-            b.read = { key: s.key, kind: 'walker', animation_id: fx.animation_id, t, where: p?.where ?? null, shown: c.mesh.visible, pose, leg, frame: running ? Math.floor(t / fx.frame_interval_ms) : null, now };
+            b.read = { key: s.key, kind: 'walker', animation_id: fx.animation_id, t, where: p?.where ?? null, shown: c.mesh.visible, pose, leg, item: c.holding(), frame: running ? Math.floor(t / fx.frame_interval_ms) : null, now };
 
             return running ? 0 : null;
         }
@@ -340,6 +341,8 @@ export function floorBodies({ document, creatures, wake, art, failed, now: clock
         c.mesh.rotation.y = 0;
         c.pose(state.pose);
         c.blink(state.blink);
+        // The same creature walked: a trip cut at the table (§ 6.6 item 5's cancel clauses) seats it with its item in hand.
+        c.hold(null);
 
         if (laptop !== null) {
             c.fade(laptop.opacity);

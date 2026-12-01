@@ -9,7 +9,9 @@
  * and the body and the face share ONE material: the face is drawn into an atlas beside a white block, the body's
  * texture coordinates sample the white, and the parts' colours ride on the vertices, multiplying through. An intern's
  * laptop is the second material group, its own opacity (A24's fade is per intern). `tools/characters/sheet3d.browser.mjs
- * --calls` reads `renderer.info` over one seat and one intern and reds past one and two.
+ * --calls` reads `renderer.info` over one seat and one intern and reds past one and two. The snack table's coffee cup and
+ * donut are a material group each, hidden — and so drawn by no call — except while the walker holds one at the table
+ * (`hold()`, FLOOR.md § 6.6 item 4): one call more, for that stand alone.
  *
  * ⛔ THE FACE IS THE 2-D GENERATOR's FACE: `faceDocument()` rasterised (`floor3d/svg-texture.js`) into the atlas, open and
  * shut — two atlases, the blink a swap of the material's map — and mapped onto a patch curved round the head's front
@@ -225,7 +227,9 @@ async function atlases(document, docs, layout) {
  *        body built — for an intern its own species, never its seat's (`chibiParts()`); `height` the character's world
  *        height its frame rect stands (`floor-world.js`'s figure; 1 by default)
  * @returns {Promise<{mesh: SkinnedMesh, parts: object, pose: function(string): void, blink: function(boolean): void,
- *          fade: function(number): void, textures: function(): object[], dispose: function(): void}>}
+ *          fade: function(number): void, hold: function(string|null): void, holding: function(): string|null,
+ *          textures: function(): object[],
+ *          dispose: function(): void}>}
  */
 export async function createCreature(document, characters, key, { species, chibi = false, pose = 'stand', height = 1, textureSize = FACE_TEXTURE } = {}) {
     const C = characters;
@@ -242,16 +246,20 @@ export async function createCreature(document, characters, key, { species, chibi
 
     await rasterise(paintCanvas, C.paintDocument(key, { species: body.species, box: body.paint.box }), paintW, paintH);
 
-    // ---- the geometry: every part merged, the laptop's parts a second group ----
+    // ---- the geometry: every part merged, the laptop's parts a second group, each snack prop a group after it ----
     const boneIndex = Object.fromEntries(C.BONES.map((b, i) => [b, i]));
     const white = ((layout.white.u0 + layout.white.u1) / 2), whiteV = (layout.white.v0 + layout.white.v1) / 2;
     const onWhite = () => [white, whiteV];
     const own = [], laptop = [];
+    // the snack table's props (`creatures-3d.js`'s `prop` parts), one geometry group each, shown only in hand (`hold()`)
+    const props = new Map();
 
     for (const part of body.parts) {
         const geo = partGeometry(part, chibi ? DETAIL.chibi : DETAIL.seat);
 
-        if (part.laptop) {
+        if (part.prop !== undefined) {
+            props.set(part.prop, [...(props.get(part.prop) ?? []), dress(geo, part.colour, boneIndex[part.bone], onWhite)]);
+        } else if (part.laptop) {
             // the lid's back (+z, toward the viewer) carries the lid texture; every other face the shell's plain colour
             const isLidBack = part.name === 'laptop-lid';
             const normal = geo.getAttribute('normal');
@@ -295,9 +303,13 @@ export async function createCreature(document, characters, key, { species, chibi
         groups.push(mergeGeometries(laptop, false));
     }
 
+    for (const geos of props.values()) {
+        groups.push(mergeGeometries(geos.map((g) => setPaint(g, false, body.paint, C.FOOT)), false));
+    }
+
     const geometry = groups.length === 1 ? groups[0] : mergeGeometries(groups, true);
 
-    // ---- the material: one for the body and its face, one for the laptop; the texture's image shared ----
+    // ---- the material: one for the body and its face, one for the laptop, one per snack prop; the texture's image shared ----
     const texture = (canvas) => {
         const t = new CanvasTexture(canvas);
 
@@ -314,6 +326,16 @@ export async function createCreature(document, characters, key, { species, chibi
     if (laptop.length > 0) {
         materials.push(toon({ map: open, vertexColors: true, transparent: true, opacity: 1 }));
     }
+
+    // a hidden material draws nothing, so a creature with no item in hand costs the draw calls it did without props
+    const held = new Map([...props.keys()].map((item) => {
+        const m = toon({ map: open, vertexColors: true });
+
+        m.visible = false;
+        materials.push(m);
+
+        return [item, m];
+    }));
 
     // ---- the skeleton: the fixed hierarchy, each bone at its joint ----
     const bones = C.BONES.map((name) => {
@@ -376,10 +398,18 @@ export async function createCreature(document, characters, key, { species, chibi
             material.map = shutEyes ? shut : open;
         },
         fade: (opacity) => {
-            if (materials.length > 1) {
+            if (laptop.length > 0) {
                 materials[1].opacity = opacity;
             }
         },
+        /** Show the snack prop `item` (`'coffee'`, `'donut'`) in hand, or none for `null`. */
+        hold: (item) => {
+            for (const [name, m] of held) {
+                m.visible = name === item;
+            }
+        },
+        /** The snack prop this creature shows, read off its materials (`null` for none). */
+        holding: () => [...held].find(([, m]) => m.visible)?.[0] ?? null,
         /** The textures this creature holds, each `{ width, height }` — what the texture-memory leg sums. */
         textures: () => [open, shut, paint].map((t) => ({ width: t.image.width, height: t.image.height })),
         dispose: () => {
