@@ -228,8 +228,7 @@ async function atlases(document, docs, layout) {
  *        height its frame rect stands (`floor-world.js`'s figure; 1 by default)
  * @returns {Promise<{mesh: SkinnedMesh, parts: object, pose: function(string): void, blink: function(boolean): void,
  *          fade: function(number): void, hold: function(string|null): void, holding: function(): string|null,
- *          textures: function(): object[],
- *          dispose: function(): void}>}
+ *          textures: function(): object[], dispose: function(): void}>}
  */
 export async function createCreature(document, characters, key, { species, chibi = false, pose = 'stand', height = 1, textureSize = FACE_TEXTURE } = {}) {
     const C = characters;
@@ -309,7 +308,7 @@ export async function createCreature(document, characters, key, { species, chibi
 
     const geometry = groups.length === 1 ? groups[0] : mergeGeometries(groups, true);
 
-    // ---- the material: one for the body and its face, one for the laptop, one per snack prop; the texture's image shared ----
+    // ---- the material: one for the body and its face, one for the laptop, one per snack prop; one texture image ----
     const texture = (canvas) => {
         const t = new CanvasTexture(canvas);
 

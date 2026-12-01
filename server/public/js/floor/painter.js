@@ -1155,7 +1155,7 @@ export function createPainter({ host = document.getElementById('floor-drawing'),
         moving.style.setProperty('--snack-mouth-x', `${mouth.x - hand.x}px`);
         moving.style.setProperty('--snack-mouth-y', `${mouth.y - hand.y}px`);
 
-        // Each drawn about the hand: the cup standing on it, the donut held edge-on to the viewer.
+        // Each drawn about the hand: the cup standing on it, the donut facing the viewer.
         const ring = (r, hole) => `M ${r} 0 A ${r} ${r} 0 1 0 ${-r} 0 A ${r} ${r} 0 1 0 ${r} 0 Z M ${hole} 0 A ${hole} ${hole} 0 1 1 ${-hole} 0 A ${hole} ${hole} 0 1 1 ${hole} 0 Z`;
 
         if (act.item === 'coffee') {
