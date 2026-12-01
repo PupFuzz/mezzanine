@@ -316,6 +316,9 @@ class TheElevatorIsAControlOnTheDrawingTest extends TestCase
             'the band\'s cab sharing the dialog\'s ids' => ["drawCabInterior(cabLayer, doorway, 'band-cab', LANDING);", "drawCabInterior(cabLayer, doorway, 'cab', LANDING);", 'bandDefects'],
             // card#12071's: the band's cab seen from the rider's eye inside it, not the landing's; the call plate named,
             // focusable, clickable, lit, moving, missing, or drawn on the band's cab; the rider's eye put back where card#12051 had it.
+            // card#13033: the back wall's handrail missing from the landing's view, or drawn on the doors' wall the rider faces.
+            'no handrail on the band\'s cab\'s back wall' => ['    if (lens.rear) {', '    if (false) {', 'bandDefects'],
+            'a handrail on the doors\' wall in the rider\'s view' => ['    if (lens.rear) {', '    if (true) {', 'depthDefects'],
             'the band\'s cab from the rider\'s eye' => ["drawCabInterior(cabLayer, doorway, 'band-cab', LANDING);", "drawCabInterior(cabLayer, doorway, 'band-cab');", 'bandDefects'],
             'a floor name on the plate' => ["    node('circle', { cx: x + w / 2, cy: y + 52 * k, r: 1.6 * k, class: 'cab-plate-keyhole' }, g);\n", "    node('circle', { cx: x + w / 2, cy: y + 52 * k, r: 1.6 * k, class: 'cab-plate-keyhole' }, g);\n    node('text', { class: 'cab-plate-label' }, g).textContent = 'kappa';\n", 'plateDefects'],
             'the plate focusable' => ["    const g = node('g', { class: 'cab-plate', 'aria-hidden': 'true' }, parent);", "    const g = node('g', { class: 'cab-plate', 'aria-hidden': 'true', tabindex: 0 }, parent);", 'plateDefects'],
@@ -674,6 +677,10 @@ class TheElevatorIsAControlOnTheDrawingTest extends TestCase
 
         if ($a['ids'] === [] || array_filter($a['ids'], static fn ($id) => ! str_starts_with($id, 'probe-')) !== []) {
             $defects[] = 'drawCabInterior()\'s ids are not the prefix it was handed: '.json_encode($a['ids']);
+        }
+
+        if ($a['rails'] !== 2) {
+            $defects[] = "the rider's view of the cab shows {$a['rails']} handrails, not the two side walls' (the doors' wall carries none)";
         }
 
         return $defects;
@@ -1187,6 +1194,10 @@ class TheElevatorIsAControlOnTheDrawingTest extends TestCase
 
             if ($c['sides'] !== 2 || count($c['surfaces']) !== 3) {
                 $defects[] = "{$case}: the band's cab is not drawCabInterior()'s room: ".json_encode(['sides' => $c['sides'], 'surfaces' => $c['surfaces']]);
+            }
+
+            if ($c['rails'] !== 3) {
+                $defects[] = "{$case}: the band's cab shows {$c['rails']} handrails, not one on each side wall and one on the back wall";
             }
 
             if ($c['clip'] === null || $c['clip']['rect'] !== $door || $c['clip']['drawn'] === 0) {
