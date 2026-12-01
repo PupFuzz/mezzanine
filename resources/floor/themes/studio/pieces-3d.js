@@ -17,7 +17,29 @@
 // slider's field are not the theme's (FLOOR.md § 6.7 item 2): the renderer draws them at the scene's rects, the leaf's
 // motion and the field's state the scene's (`floor3d/room-paint.js`).
 
-import { block, part, post, tableCloth, tilted } from '../parts-3d.js';
+import { block, glass, part, post, swimmer, tableCloth, tilted } from '../parts-3d.js';
+
+/**
+ * THE AQUARIUM's FISH, each in its own `PALETTE.aquarium.fish` colour: where each rests — `x` a fraction of the tank's
+ * width from its middle, `y` of the tank's height over the stand, `z` of the stand's depth — how far it swims either
+ * side of that along the tank, a fraction of the width, and its cycle (ms) and phase (FLOOR.md § 12's *Aquarium fish
+ * swim cycle*). `tools/floor-models/selftest.mjs`'s `swim` leg holds every sampled pose inside the water.
+ */
+const FISH = Object.freeze([
+    Object.freeze({ x: -0.08, y: 0.45, z: 0.15, reach: 0.2, period: 9000, phase: 0 }),
+    Object.freeze({ x: 0.1, y: 0.65, z: -0.15, reach: 0.18, period: 11000, phase: 0.35 }),
+    Object.freeze({ x: 0.02, y: 0.55, z: 0, reach: 0.22, period: 13000, phase: 0.7 }),
+]);
+
+/** One fish of a tank `w` wide, at rest at `at` heading toward `+x`: an oval body and a tail fanning out behind it. */
+function fish(w, [x, y, z], colour) {
+    const r = w * 0.035, body = r * 1.6, tail = w * 0.04;
+
+    return [
+        part('sphere', { r }, [x, y, z], colour, [0, 0, 0], [1.6, 1, 0.7]),
+        part('cone', { radius: r * 0.8, height: tail, dir: [1, 0, 0] }, [x - body * 0.8 - tail, y, z], colour, [0, 0, 0], [1, 1, 0.4]),
+    ];
+}
 
 const PIECES = Object.freeze({
     // A bottled cooler: a cabinet with a dark recess and a tap, a blue bottle upside down on top.
@@ -78,17 +100,22 @@ const PIECES = Object.freeze({
             ...P.notes.map((c, i) => block(w * 0.1, w * 0.1, 0.005, w * (0.22 + (i % 2) * 0.13), leg + board * (0.62 - i * 0.2), 0.03 + t / 2 + 0.012, c)),
         ];
     },
-    // A tank on a wooden stand: the water, the sand, two weeds, three fish, the lid.
+    // A tank on a wooden stand: the sand, two weeds, the see-through water, three fish swimming in it, the lid.
     aquarium: (P, { w, h }) => {
         const d = w * 0.45, stand = h * 0.45, tank = h * 0.48, lid = h - stand - tank;
+        const floor = stand + tank * 0.12;
 
         return [
             block(w, stand, d, 0, 0, 0, P.stand),
             block(w * 0.96, tank * 0.12, d * 0.92, 0, stand, 0, P.sand),
-            block(w * 0.96, tank * 0.86, d * 0.92, 0, stand + tank * 0.12, 0, P.water),
-            part('cone', { radius: w * 0.05, height: tank * 0.6, dir: [0, 1, 0] }, [-w * 0.3, stand + tank * 0.12, 0], P.weed),
-            part('cone', { radius: w * 0.04, height: tank * 0.45, dir: [0, 1, 0] }, [w * 0.28, stand + tank * 0.12, -d * 0.1], P.weed),
-            ...P.fish.map((c, i) => part('sphere', { r: w * 0.035 }, [w * (-0.1 + i * 0.13), stand + tank * (0.45 + (i % 2) * 0.2), d * 0.12], c, [0, 0, 0], [1.6, 1, 0.7])),
+            part('cone', { radius: w * 0.05, height: tank * 0.6, dir: [0, 1, 0] }, [-w * 0.3, floor, 0], P.weed),
+            part('cone', { radius: w * 0.04, height: tank * 0.45, dir: [0, 1, 0] }, [w * 0.28, floor, -d * 0.1], P.weed),
+            glass(block(w * 0.96, tank * 0.86, d * 0.92, 0, floor, 0, P.water)),
+            ...FISH.flatMap((f, i) => {
+                const at = [w * f.x, stand + tank * f.y, d * f.z];
+
+                return swimmer(fish(w, at, P.fish[i]), { centre: at, reach: w * f.reach, period: f.period, phase: f.phase });
+            }),
             block(w, lid, d, 0, stand + tank, 0, P.lid),
         ];
     },

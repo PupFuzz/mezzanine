@@ -48,3 +48,20 @@ export function tableCloth({ w, d, top, thick, over, drop, span, pitch }, colour
 
     return parts;
 }
+
+/** `p` drawn SEE-THROUGH: the renderer draws a part carrying `glass` in a translucent material, after the solid ones. */
+export function glass(p) {
+    return Object.freeze({ ...p, glass: true });
+}
+
+/**
+ * A SWIMMER: `parts` — drawn in the piece's frame at its rest pose, heading toward `+x` — that move as one body inside
+ * their piece, `reach` either side of `centre` along `x` and back once every `period` ms from `phase` (a fraction of a
+ * cycle), turning about `centre` to face the way they go. The pose at an instant is `floor3d/swim.js`'s; under reduced
+ * motion the renderer draws the rest pose.
+ */
+export function swimmer(parts, { centre, reach, period, phase }) {
+    const swim = Object.freeze({ centre: Object.freeze(centre), reach, period, phase });
+
+    return parts.map((p) => Object.freeze({ ...p, swim }));
+}
