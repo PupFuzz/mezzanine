@@ -8976,10 +8976,13 @@ and the doorway never rises above y 244, so neither inflates into the PM's or it
 2026-11-02, [§ 6.7](#67-the-restroom-door-and-the-restroom-break--a26-card12786) item 3, § 14 item 46 Q1; built at row 35) puts the restroom door at
 the strip's foot against the wall, with its threshold and its waiting spots in front of it: the nook's armchair moves
 under the left strip's bookcase, a reading chair by the PM's library, and the nook's second lamp, two cushions,
-book pile and narrow plant leave the shipped default. ⚠ card#12844 ([Appendix B](#appendix-b--what-an-implementer-builds-from-this) row 38) adds three of its office pieces in open floor, no slot moved: an aquarium at the head of the aisle
-between the top row's first two slots, against the back wall, and a globe and a water cooler in the PM office beside the
-visitor's corner. The left strip under the elevator's landing stays open: desks walk it to the elevator at the `clear` tier, and a
-coat rack or a water cooler there dropped desks to the `feet` tier (`AWalkerKeepsClearOfWallsAndFurnitureTest`), so neither stands there. Where each stands is the map's to say and the screenshots' to
+book pile and narrow plant leave the shipped default. ⚠ card#12844 ([Appendix B](#appendix-b--what-an-implementer-builds-from-this) row 38) adds three of its office pieces in open floor, no slot moved: an aquarium, and a globe and a water cooler in the PM office
+beside the visitor's corner. ⚠ card#13756 (the operator's ruling of 2026-12-01) stands the aquarium against the LEFT wall,
+in the left strip between the elevator's landing and the large plant, so the back wall's first window is clear of it in 3-D. The
+aquarium fills that strip's width, so a walk between the elevator and the left column's desks takes the aisle between the
+top row's first two slots, which the aquarium no longer heads; every walk the default routes stays at the `clear` tier
+(`AWalkerKeepsClearOfWallsAndFurnitureTest`; `TheLoungeFloorRoutesEveryWalkTest`'s
+`test_green_the_shipped_default_routes_every_walk`). Where each stands is the map's to say and the screenshots' to
 show; no coordinate of it is stated here but the snack corner's and the door's, which § 6.6 and § 6.7 state for
 their spots and G-scenery's legs 3 and 4 measure.
 
@@ -10927,7 +10930,7 @@ only a browser shows.*
   for each walk kind and desk that crossed its couch before card#12513; the cubicles' seats, each walled in on every
   side but its side table's, are printed with their answer, and any the router calls `kept` keeps off its couch.
 - **RED — the feet rule alone** (`CLEARANCE_TIERS` cut to `feet`) → bodies over walls and furniture on both floors;
-  **a wall column planted down the elevator room's exit**, past the margins → a desk at `snug` whose route the
+  **a wall column planted down the elevator room's left strip**, the strip's aquarium lifted and the back margin closed so the strip is the exit, past the margins → a desk at `snug` whose route the
   margin guard reds, and narrower than the body → a desk at `feet` whose route the body guard reds; **the
   centring cost zeroed** → the cubicles' walkways walked off their middle; **the router before card#12513** (the seat
   on its anchor's row alone) → the shipped default's desk walled in on its left by the left strip's furniture walks

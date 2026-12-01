@@ -67,10 +67,13 @@ class AWalkerKeepsClearOfWallsAndFurnitureTest extends TestCase
 
     // ── The probe ───────────────────────────────────────────────────────────────────────────────
 
-    /** A floor as the scene reads it, every desk routed to the elevator (`walk-probe.mjs`'s `shipped`). */
-    private function floor(?string $map = null, ?string $dir = null, array $walls = []): array
+    /**
+     * A floor as the scene reads it, every desk routed to the elevator (`walk-probe.mjs`'s `shipped`): `$walls` the wall
+     * tiles painted into it, `$lift` the furniture cells emptied in it.
+     */
+    private function floor(?string $map = null, ?string $dir = null, array $walls = [], array $lift = []): array
     {
-        return $this->probe(['mode' => 'shipped', 'map' => $map, 'walls' => $walls], $dir, __DIR__.'/walk-probe.mjs');
+        return $this->probe(['mode' => 'shipped', 'map' => $map, 'walls' => $walls, 'lift' => $lift], $dir, __DIR__.'/walk-probe.mjs');
     }
 
     private function map(string $path): array
@@ -303,7 +306,7 @@ class AWalkerKeepsClearOfWallsAndFurnitureTest extends TestCase
      */
     public function test_red_a_column_narrowed_past_the_margins_drops_to_snug(): void
     {
-        $floor = $this->floor($this->defaultMapPath(), null, $this->plantedColumn($this->columnLeaving('snug')));
+        $floor = $this->floor($this->defaultMapPath(), null, $this->plantedColumn($this->columnLeaving('snug')), $this->stripPieces());
         $tiers = $this->tiers($floor);
 
         $this->assertContains('snug', $tiers, 'CONTROL (the column narrowed past the margins) left every desk at clear');
@@ -318,7 +321,7 @@ class AWalkerKeepsClearOfWallsAndFurnitureTest extends TestCase
     /** The same column narrower than the body: the desks still walk, on the feet rule, and the body guard sees it. */
     public function test_red_a_gap_narrower_than_the_body_walks_on_the_feet_rule(): void
     {
-        $floor = $this->floor($this->defaultMapPath(), null, $this->plantedColumn($this->columnLeaving('feet')));
+        $floor = $this->floor($this->defaultMapPath(), null, $this->plantedColumn($this->columnLeaving('feet')), $this->stripPieces());
 
         $this->assertContains('feet', $this->tiers($floor), 'CONTROL (a gap narrower than the body) left no desk on the feet rule');
         $this->assertSame([], array_keys(array_filter($this->tiers($floor), static fn ($t) => $t === null)), 'a desk stopped walking');
@@ -392,7 +395,8 @@ class AWalkerKeepsClearOfWallsAndFurnitureTest extends TestCase
 
     /**
      * Wall tiles down the shipped default's elevator-room column, at tile column `$col` from the floor's top to the
-     * room's front: the column between them and the room's first desk is that room's one body-wide exit.
+     * room's front: the column between them and the room's first desk is that room's one body-wide exit, with the strip's
+     * own pieces lifted (`stripPieces()`).
      *
      * @return list<array{0: int, 1: int}>
      */
@@ -409,5 +413,32 @@ class AWalkerKeepsClearOfWallsAndFurnitureTest extends TestCase
         $top = intdiv($first['y'], $map['tileheight']);
 
         return [...array_map(static fn ($row) => [$col, $row], range(1, $front)), ...array_map(static fn ($row) => [$edge, $row], range(0, $top - 1))];
+    }
+
+    /**
+     * The furniture cells standing in the strip the column narrows — left of the room's first desk, above its front — which
+     * the plant lifts so the narrowed column is the room's exit. The shipped default's aquarium stands there and fills the
+     * strip's width, so with it in place every walk leaves by the back margin, which the plant closes.
+     *
+     * @return list<array{0: int, 1: int}>
+     */
+    private function stripPieces(): array
+    {
+        $map = $this->map($this->defaultMapPath());
+        $desks = array_values(array_filter($map['layers'], static fn ($l) => $l['name'] === 'desks'))[0]['objects'];
+        $first = array_reduce($desks, static fn ($a, $o) => $a === null || $o['x'] < $a['x'] || ($o['x'] === $a['x'] && $o['y'] < $a['y']) ? $o : $a);
+        $front = intdiv($first['y'] + $first['height'], $map['tileheight']);
+        $data = array_values(array_filter($map['layers'], static fn ($l) => $l['name'] === 'furniture'))[0]['data'];
+        $cells = [];
+
+        foreach ($data as $i => $gid) {
+            [$col, $row] = [$i % $map['width'], intdiv($i, $map['width'])];
+
+            if ($gid !== 0 && $col * $map['tilewidth'] < $first['x'] && $row < $front) {
+                $cells[] = [$col, $row];
+            }
+        }
+
+        return $cells;
     }
 }
