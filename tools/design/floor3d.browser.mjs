@@ -169,9 +169,29 @@ const FURNITURE = 22 * K + DRESSINGS;
 /** floor_rides with no stream messages after the snapshot: nothing but the viewer wakes the page. */
 const quiet = () => ({ ...fixtureRun('floor_rides'), messages: [] });
 
-/** floor_rides with every desk stalled (A8, a still pose) and no interns: with motion on, nothing moves but the viewer. */
+/** `floor-plane.tsx`'s tiles: the kind each tile id declares. */
+const TILE_KINDS = new Map([...readFileSync(join(REPO, 'resources', 'floor', 'tiles', 'floor-plane.tsx'), 'utf8')
+  .matchAll(/<tile id="(\d+)">\s*<properties>\s*<property name="kind" value="([a-z-]+)"/g)].map((m) => [Number(m[1]), m[2]]));
+
+/** `run` with every placement of `kind` lifted off the maps it serves: each map's furniture layer cleared of its tile. */
+const withoutKind = (run, kind) => {
+  const id = [...TILE_KINDS].find(([, k]) => k === kind)[0];
+  for (const [path, answers] of Object.entries(run.http)) {
+    if (!/^\/api\/building\/rooms\/[^/]+\/map$/.test(path)) continue;
+    for (const { body } of answers) {
+      const gid = body.map.tilesets[0].firstgid + id;
+      for (const layer of body.map.layers) if (layer.name === 'furniture') layer.data = layer.data.map((g) => (g === gid ? 0 : g));
+    }
+  }
+  return run;
+};
+
+/**
+ * floor_rides with every desk stalled (A8, a still pose), no interns and no aquarium, whose fish swim (FLOOR.md § 6.3):
+ * with motion on, nothing moves but the viewer.
+ */
 const stillDesks = () => {
-  const run = structuredClone(quiet());
+  const run = withoutKind(structuredClone(quiet()), 'aquarium');
   for (const i of run.http['/api/fleet/snapshot'][0].body.installs) {
     for (const seat of i.seats) Object.assign(seat, { render_state: 'stalled', activity_state: 'stalled', subagents: [], subagents_open: 0, api_error_type: seat.api_error_type ?? 'overloaded' });
   }
@@ -237,13 +257,11 @@ const capFloor = () => {
   }
   snap.fleet.seats_total = snap.fleet.seats_live = snap.installs.reduce((n, i) => n + i.seats.length, 0);
   // every standing kind of the tileset on the map's furniture layer, along its open front rows
-  const tsx = readFileSync(join(REPO, 'resources', 'floor', 'tiles', 'floor-plane.tsx'), 'utf8');
-  const kinds = new Map([...tsx.matchAll(/<tile id="(\d+)">\s*<properties>\s*<property name="kind" value="([a-z-]+)"/g)].map((m) => [Number(m[1]), m[2]]));
   const layer = map.layers.find((l) => l.name === 'furniture');
-  const placed = new Set(layer.data.filter((g) => g > 0).map((g) => kinds.get(g - 1)));
-  const owed = [...new Set(kinds.values())].filter((k) => k !== 'wall' && k !== 'accent' && !placed.has(k));
+  const placed = new Set(layer.data.filter((g) => g > 0).map((g) => TILE_KINDS.get(g - 1)));
+  const owed = [...new Set(TILE_KINDS.values())].filter((k) => k !== 'wall' && k !== 'accent' && !placed.has(k));
   owed.forEach((kind, i) => {
-    const id = [...kinds].find(([, k]) => k === kind)[0];
+    const id = [...TILE_KINDS].find(([, k]) => k === kind)[0];
     layer.data[(map.height - 2) * map.width + 8 + i * 12] = id + 1;
   });
   return run;
@@ -716,13 +734,15 @@ const ROWS = {
   },
 
   loop: {
-    what: 'the frame loop: it stops once nothing moves, restarts when a late kit file answers, wakes on a drag and draws it to rest at no more than a frame a display tick, and with only held loops running draws at most LOOP_FPS frames a second',
+    what: 'the frame loop: it stops once nothing moves (the aquarium\'s fish still under reduced motion), restarts when a late kit file answers, wakes on a drag and draws it to rest at no more than a frame a display tick, and with only held loops and the fish running draws at most LOOP_FPS frames a second while the fish swim',
     base: { run: quiet(), media: REDUCE },
     plants: [
       ['the stop condition dropped', { plant: [P(LOOP, '        if (raf !== null || next === 0) {', '        if (true) {')] }],
       ['the restart on a late resource dropped', { plant: [P(PAINT, "                ready: () => {\n                    onTerm(furnitureGroup, 'furniture');\n                    standShade();\n                    wake();", "                ready: () => {\n                    onTerm(furnitureGroup, 'furniture');\n                    standShade();")] }],
       ['the controls\' change not wired to the loop', { plant: [P(PAINT, "    controls.addEventListener('change', wake);", '')] }],
       ['the held loop\'s step sleep dropped (a frame each display refresh)', { plant: [P(LOOP, '            timer = window.setTimeout(() => {\n                timer = null;\n                wake();\n            }, next);', '            schedule();')] }],
+      ['the fish never placed on a frame', { plant: [P(PAINT, 'transients.place(now), swimStep(now)]', 'transients.place(now)]')] }],
+      ['the fish swimming under reduced motion', { plant: [P('js/floor3d/furniture.js', '} else if (p.swim !== undefined && !reduce) {', '} else if (p.swim !== undefined) {')] }],
       ['a settling frame queuing its successor past the one pending frame (two chains, doubling each tick)', { plant: [P(LOOP, '        if (raf !== null || next === 0) {\n            schedule();', '        if (raf !== null || next === 0) {\n            raf = window.requestAnimationFrame(frame);')] }],
     ],
     async run(chrome, c) {
@@ -739,6 +759,7 @@ const ROWS = {
           i = await p.inspect();
           f.stopped = [rest, i.frames];
           if (i.frames !== rest) d.push(`with nothing moving, ${i.frames - rest} frame(s) were drawn in a second — the loop did not stop`);
+          if (i.swimmers.length > 0) d.push(`under reduced motion ${i.swimmers.length} fish swim — they are drawn still`);
           // the first-party pieces stand without a file; the kit's pieces add their calls when their files answer
           const pieces = i.terms.furniture.calls;
           if (p.glb.size === 0) d.push('CONTROL: no kit file had been asked for');
@@ -757,15 +778,20 @@ const ROWS = {
         try {
           // held loops (the run's working desks, motion on) with the camera still: at most LOOP_FPS frames a second
           await p.settle(3000);
-          const h0 = (await p.inspect()).frames;
+          const i0 = await p.inspect();
           await sleep(HELD_WINDOW_S * 1000);
-          const h1 = (await p.inspect()).frames;
+          const i1 = await p.inspect();
+          const [h0, h1] = [i0.frames, i1.frames];
           f.held = (h1 - h0) / HELD_WINDOW_S;
+          f.fish = i1.swimmers.length;
+          if (i1.swimmers.length === 0) d.push('CONTROL: no fish swims on the floor — the swim was not measured');
+          const still = i1.swimmers.filter((at, k) => Math.hypot(at[0] - i0.swimmers[k][0], at[2] - i0.swimmers[k][2]) < 1e-6);
+          if (still.length > 0) d.push(`${still.length} of ${i1.swimmers.length} fish did not move in ${HELD_WINDOW_S} s with motion on — the fish do not swim`);
           if (f.held > LOOP_FPS + 1) d.push(`with the camera still and held loops running, ${f.held.toFixed(1)} frames a second were drawn — more than LOOP_FPS (${LOOP_FPS}) and a paint`);
           if (h1 === h0) d.push('CONTROL: no held loop drew a frame — the rest rate was not measured');
         } finally { p.close(); }
       }
-      // 3 — a drag under damping wakes the loop and draws to rest: motion on, so damping is on, and no held loop runs
+      // 3 — a drag under damping wakes the loop and draws to rest: motion on, so damping is on, and no held loop or fish runs
       {
         const p = await open(chrome, { ...c, run: stillDesks(), media: [] }, { w: 640, h: 480 });
         if (p.failed) return { defects: [p.failed], facts: {} };

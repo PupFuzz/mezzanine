@@ -614,6 +614,7 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
                         room: room.inspect(),
                         transient: transients.inspect(),
                         requested: furniture?.requested() ?? [],
+                        swimmers: furniture?.swimmers() ?? [],
                         labels: labels.count(),
                         look: {
                             phase,

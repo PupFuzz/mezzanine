@@ -271,8 +271,8 @@ function mergedParts(parts, detail) {
  *        the first-party kinds and the `dressing3d()` that dresses the `DRESSED` ones (each the theme's, or the house
  *        theme's), reduced motion (swimmers drawn still), what is called when a kit file has answered, and how a file's
  *        bytes are fetched
- * @returns {{rebuild: function(object): void, place: function(number): boolean, footprints: function(): list<object>,
- *           requested: function(): list<string>, dispose: function(): void}}
+ * @returns {{rebuild: function(object): void, place: function(number): boolean, swimmers: function(): list<list<number>>,
+ *           footprints: function(): list<object>, requested: function(): list<string>, dispose: function(): void}}
  */
 export function createFurniture(group, { map, theme, palette, piece3d, dressing3d, reduce, ready, fetch = (url) => window.fetch(url).then((r) => r.arrayBuffer()) }) {
     const loader = new GLTFLoader();
@@ -513,6 +513,15 @@ export function createFurniture(group, { map, theme, palette, piece3d, dressing3
 
             return swimming.length > 0;
         },
+
+        /** Where each swimmer's first placement stands now, `[x, y, z]` in world units — the browser leg's read of the fish. */
+        swimmers: () => swimming.map((s) => {
+            const m = new Matrix4();
+
+            s.mesh.getMatrixAt(0, m);
+
+            return new Vector3().setFromMatrixPosition(m).toArray();
+        }),
 
         /** What the last stand covers of the floor, a footprint a placement drawn (a dressing's none). */
         footprints: () => footprints,
