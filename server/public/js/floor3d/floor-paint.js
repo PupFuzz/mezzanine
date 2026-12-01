@@ -132,6 +132,8 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
     let paints = 0;
     /** when the last paint ran (`performance.now()`) — handed to every part as the instant it steps from */
     let paintAt = null;
+    /** the scene's loop rate, frames a second, as the last paint carried it — the rate the furniture's swimmers step at */
+    let loopFps = null;
     let screen = null;
     /** the character tree's frame (`SCENE_W` × `SCENE_H`), which the distance limit is one character's height of */
     let character = null;
@@ -245,8 +247,22 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
     };
 
     /**
-     * One frame at `now`: the controls, the clamp, the cut-away, the bodies, the room's moving parts and the birds, drawn;
-     * when the next one is needed — the soonest any of them asks for.
+     * The furniture's swimmers at `now`, and when they next step — at the scene's loop rate, on the held loops' steps from
+     * the last paint, so a floor whose characters loop draws no frame more for its fish — or `null` when none swims.
+     */
+    const swimStep = (now) => {
+        if (furniture === null || !furniture.place(now)) {
+            return null;
+        }
+
+        const tick = 1000 / loopFps;
+
+        return tick - ((now - paintAt) % tick);
+    };
+
+    /**
+     * One frame at `now`: the controls, the clamp, the cut-away, the bodies, the room's moving parts, the birds and the
+     * fish, drawn; when the next one is needed — the soonest any of them asks for.
      */
     const draw = (now) => {
         if (!alive) {
@@ -259,7 +275,7 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
         clamp();
 
         const tweening = room.cutaway(now, camera.position, controls.target);
-        const waits = [bodies.place(now), room.place(now), transients.place(now)].filter((n) => n !== null);
+        const waits = [bodies.place(now), room.place(now), transients.place(now), swimStep(now)].filter((n) => n !== null);
 
         renderer.render(scene, camera);
         // the camera's right, its matrix's first column — the render above brought the matrix up to this frame's pose
@@ -327,6 +343,7 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
                 palette: (own ?? house).PALETTE,
                 piece3d: typeof own?.piece3d === 'function' ? own.piece3d : typeof house?.piece3d === 'function' ? house.piece3d : null,
                 dressing3d: typeof own?.dressing3d === 'function' ? own.dressing3d : typeof house?.dressing3d === 'function' ? house.dressing3d : null,
+                reduce,
                 ready: () => {
                     onTerm(furnitureGroup, 'furniture');
                     standShade();
@@ -490,6 +507,7 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
 
                     paints++;
                     paintAt = at;
+                    loopFps = sceneIn.loop_fps;
                     // A theme module that failed to load (§ 9 F14) leaves no palette: the walls in the house trim, as the
                     // 2-D floor draws its walls in a flat fallback fill.
                     tint(sceneIn);

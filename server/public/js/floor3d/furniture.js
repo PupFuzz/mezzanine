@@ -30,6 +30,12 @@
  * lengthened between its arms (`lengthened()`), so its seat is where the world seats its interns; a dressed piece is
  * fitted to its dressing's top and depth, and the dressing stands on it at the piece's foot.
  *
+ * ⛔ A FIRST-PARTY PIECE MAY CARRY SEE-THROUGH PARTS AND SWIMMERS (`resources/floor/themes/parts-3d.js`'s `glass()` and
+ * `swimmer()`: the aquarium's water and fish). Its glass is one more merged geometry, drawn in a translucent material
+ * after the solid ones; each swimmer is one more, instanced over the placements and moved inside its piece by
+ * `place(now)` (`swim.js`'s pose) — so a piece costs a call more for its glass and one per swimmer. Under reduced
+ * motion a swimmer is merged into the solid geometry at its rest pose and nothing moves (`FLOOR.md` § 6.3).
+ *
  * ⛔ IT DECIDES NOTHING ABOUT WHAT STANDS WHERE: `rebuild(world)` places what the world carries, and a file that has not
  * answered yet draws nothing until it does — `ready()` is called then, so the page draws the floor again (plan § 3.5's
  * restart on a late resource).
@@ -49,6 +55,7 @@ import { mergeGeometries } from '../vendor/three/examples/jsm/utils/BufferGeomet
 import { GLTFLoader } from '../vendor/three/examples/jsm/loaders/GLTFLoader.js';
 import { DETAIL, partGeometry } from './part-geometry.js';
 import { standsOnFloor } from './shade-rects.js';
+import { swimPose } from './swim.js';
 import { toon } from './toon.js';
 import { dressingOf, inputsOf, placementsOf } from './furniture-placements.js';
 import { COUCH } from '../floor/floor-world.js';
@@ -68,6 +75,9 @@ export function loadKitMap() {
 const PLACEHOLDER = '#c9bfb0';
 
 const Y = new Vector3(0, 1, 0);
+
+/** How much of what is behind a see-through part shows through it: its material's opacity. Chosen, by eye. */
+const GLASS_OPACITY = 0.35;
 
 /** A unit box's extent, its foot centre at the origin — what a placeholder slab is fitted from. */
 const SLAB_BOX = new Box3(new Vector3(-0.5, 0, -0.5), new Vector3(0.5, 1, 0.5));
@@ -203,6 +213,30 @@ export function placedParts(box, { at, turn = 0, anchor, plan = null }) {
         .multiply(new Matrix4().makeTranslation(0, 0, anchored(box, anchor) ?? 0));
 }
 
+/**
+ * A first-party part list split by how it is drawn: its `solid` parts, its see-through `glass` and its `swimmers` — each
+ * swimmer's parts with the `swim` they share, in the order the list first names them. Under `reduce` a swimmer is solid.
+ */
+function partsByDraw(parts, reduce) {
+    const solid = [];
+    const glassy = [];
+    const swimmers = new Map();
+
+    for (const p of parts) {
+        if (p.glass === true) {
+            glassy.push(p);
+        } else if (p.swim !== undefined && !reduce) {
+            const key = JSON.stringify(p.swim);
+
+            swimmers.set(key, { swim: p.swim, parts: [...(swimmers.get(key)?.parts ?? []), p] });
+        } else {
+            solid.push(p);
+        }
+    }
+
+    return { solid, glass: glassy, swimmers: [...swimmers.values()] };
+}
+
 /** A part list merged into one geometry at `detail`'s facets, each part's colour on its vertices. */
 function mergedParts(parts, detail) {
     return mergeGeometries(parts.map((part) => {
@@ -232,14 +266,15 @@ function mergedParts(parts, detail) {
  *
  * @param {object} group the `Group` every mesh is added to
  * @param {{map: object, theme: string, palette: object, piece3d: function|null, dressing3d: function|null,
- *          ready: function(): void, fetch?: function(string): Promise<ArrayBuffer>}} options the kind map module (`FILES`,
- *        `PIECE3D`, `DRESSED`, `PAINT`), the floor's theme and its `PALETTE`, the `piece3d()` that draws the first-party
- *        kinds and the `dressing3d()` that dresses the `DRESSED` ones (each the theme's, or the house theme's), what is
- *        called when a kit file has answered, and how a file's bytes are fetched
- * @returns {{rebuild: function(object): void, footprints: function(): list<object>, requested: function(): list<string>,
- *           dispose: function(): void}}
+ *          reduce: boolean, ready: function(): void, fetch?: function(string): Promise<ArrayBuffer>}} options the kind map
+ *        module (`FILES`, `PIECE3D`, `DRESSED`, `PAINT`), the floor's theme and its `PALETTE`, the `piece3d()` that draws
+ *        the first-party kinds and the `dressing3d()` that dresses the `DRESSED` ones (each the theme's, or the house
+ *        theme's), reduced motion (swimmers drawn still), what is called when a kit file has answered, and how a file's
+ *        bytes are fetched
+ * @returns {{rebuild: function(object): void, place: function(number): boolean, footprints: function(): list<object>,
+ *           requested: function(): list<string>, dispose: function(): void}}
  */
-export function createFurniture(group, { map, theme, palette, piece3d, dressing3d, ready, fetch = (url) => window.fetch(url).then((r) => r.arrayBuffer()) }) {
+export function createFurniture(group, { map, theme, palette, piece3d, dressing3d, reduce, ready, fetch = (url) => window.fetch(url).then((r) => r.arrayBuffer()) }) {
     const loader = new GLTFLoader();
     /** file → `{ primitives, box }` once parsed */
     const models = new Map();
@@ -250,11 +285,14 @@ export function createFurniture(group, { map, theme, palette, piece3d, dressing3
     /** a dressing's placement key → the kind it dresses (placed only where `dressing3d` is given) */
     const dressings = new Map(map.DRESSED.map((kind) => [dressingOf(kind), kind]));
     const vertexColoured = toon({ vertexColors: true });
+    const seeThrough = toon({ vertexColors: true, transparent: true, opacity: GLASS_OPACITY, depthWrite: false });
     const placeholder = toon({ color: new Color(PLACEHOLDER) });
     const slabGeometry = new BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
     /** the meshes the last rebuild stood, and the first-party geometries it built */
     let meshes = [];
     let built = [];
+    /** the swimmers the last rebuild stood: `{ mesh, swim, matrices }`, `matrices` each placement's piece matrix */
+    let swimming = [];
     /** what the last stand covers of the floor: `{ kind, at, hw, hd, turn, facing? }` a placement drawn */
     let footprints = [];
     let last = null;
@@ -298,6 +336,24 @@ export function createFurniture(group, { map, theme, palette, piece3d, dressing3
         mesh.computeBoundingSphere();
         group.add(mesh);
         meshes.push(mesh);
+
+        return mesh;
+    };
+
+    /** Each swimmer at `t` (ms): every placement's matrix times the swimmer's pose — before every frame (`place()`). */
+    const swim = (t) => {
+        const pose = new Matrix4();
+
+        for (const s of swimming) {
+            const { dx, yaw } = swimPose(s.swim, t);
+            const [x, y, z] = s.swim.centre;
+
+            pose.makeRotationY(yaw).setPosition(x + dx, y, z);
+            s.matrices.forEach((m, i) => s.mesh.setMatrixAt(i, new Matrix4().multiplyMatrices(m, pose)));
+            s.mesh.instanceMatrix.needsUpdate = true;
+            // the culling sphere follows the swimmer, so one swimming out past its rest is never culled at the view's edge
+            s.mesh.computeBoundingSphere();
+        }
     };
 
     /**
@@ -341,6 +397,7 @@ export function createFurniture(group, { map, theme, palette, piece3d, dressing3
 
         meshes = [];
         built = [];
+        swimming = [];
         footprints = [];
     };
 
@@ -363,18 +420,36 @@ export function createFurniture(group, { map, theme, palette, piece3d, dressing3
             const parts = partsOf(inputsOf(same[0]));
 
             if (parts !== null) {
-                const geometry = mergedParts(parts, detail);
+                const drawn = partsByDraw(parts, reduce);
+                const geometry = mergedParts(drawn.solid, detail);
+                const pane = drawn.glass.length === 0 ? null : mergedParts(drawn.glass, detail);
+                const fish = drawn.swimmers.map((s) => mergedParts(s.parts, detail));
+                // the piece stands by the box of every part, drawn where the part list puts it, however it is drawn
+                const box = new Box3();
 
-                geometry.computeBoundingBox();
-                built.push(geometry);
+                for (const g of [geometry, pane, ...fish].filter((x) => x !== null)) {
+                    g.computeBoundingBox();
+                    box.union(g.boundingBox);
+                    built.push(g);
+                }
 
-                const matrices = same.map((p) => placedParts(geometry.boundingBox, p));
+                const matrices = same.map((p) => placedParts(box, p));
 
                 if (kind !== null) {
-                    footprints.push(...same.map((p, i) => footprintOf(kind, geometry.boundingBox, matrices[i], p)));
+                    footprints.push(...same.map((p, i) => footprintOf(kind, box, matrices[i], p)));
                 }
 
                 instanced(geometry, vertexColoured, matrices);
+
+                drawn.swimmers.forEach((s, i) => {
+                    // a swimmer's geometry about its own centre, which its pose turns it about
+                    fish[i].translate(...s.swim.centre.map((v) => -v));
+                    swimming.push({ mesh: instanced(fish[i], vertexColoured, matrices), swim: s.swim, matrices });
+                });
+
+                if (pane !== null) {
+                    instanced(pane, seeThrough, matrices);
+                }
             }
         }
     };
@@ -429,6 +504,16 @@ export function createFurniture(group, { map, theme, palette, piece3d, dressing3
             stand(world);
         },
 
+        /**
+         * Every swimmer at `now` (ms, `performance.now()`, the floor's clock — a repaint does not restart a swim): whether
+         * anything moved, so the frame loop steps while a swimmer is drawn and rests when none is.
+         */
+        place(now) {
+            swim(now);
+
+            return swimming.length > 0;
+        },
+
         /** What the last stand covers of the floor, a footprint a placement drawn (a dressing's none). */
         footprints: () => footprints,
 
@@ -447,7 +532,7 @@ export function createFurniture(group, { map, theme, palette, piece3d, dressing3
 
             slabGeometry.dispose();
 
-            for (const m of [...materials.values(), vertexColoured, placeholder]) {
+            for (const m of [...materials.values(), vertexColoured, seeThrough, placeholder]) {
                 m.dispose();
             }
 
