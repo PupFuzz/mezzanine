@@ -118,7 +118,7 @@ export function cameraKeys(element, buttons, acts, show) {
  *        zoom buttons, the page's framing control, and the page's gesture hint
  * @param {{bounds: object|null}} camera the screen's camera as it stands
  * @param {string} [shortcuts] what the drawing names in `aria-keyshortcuts` while offered — `KEY_SHORTCUTS` by default;
- *        a page whose acts move nothing on some of the keys names only those that work (the building view, card#13033)
+ *        a page whose acts move nothing on some of the keys names only those that work
  */
 export function offerKeys(element, buttons, camera, shortcuts = KEY_SHORTCUTS) {
     const offered = !framesNothing(camera);

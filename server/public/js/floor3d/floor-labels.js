@@ -4,8 +4,8 @@
  * `docs/design/plan-13033-stage2-3d-floor.md` § 3.9 (card#13033 stage 2 slice 4).
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- * ⛔ DOCUMENT ORDER IS READING ORDER, ON EVERY RENDER: the desks in `readingOrder()` (stage 1's, the building view's
- * labels' order) and within a desk name, status, chip, facts, bubble — the world's order. `CSS2DRenderer` appends an
+ * ⛔ DOCUMENT ORDER IS READING ORDER, ON EVERY RENDER: the desks in `readingOrder()` (`floor3d/label-cull.js`, the
+ * cull's order too) and within a desk name, status, chip, facts, bubble — the world's order. `CSS2DRenderer` appends an
  * element only when it is not already a child of its container, so every element is INSERTED here at its index before
  * the render that would append it, and a desk that arrives later (a fetched seat, a displacement) is inserted at its
  * index the same way, never appended at the end. A screen reader therefore hears the floor in one order whatever the
@@ -47,7 +47,7 @@
 
 import { CSS2DObject } from '../vendor/three/examples/jsm/renderers/CSS2DRenderer.js';
 import { anchorPoint } from '../floor/floor-world.js';
-import { cullOverlaps, readingOrder } from '../building/stack-model.js';
+import { cullOverlaps, readingOrder } from './label-cull.js';
 import { ELEVATOR_NAME } from '../floor/cab-paint.js';
 
 /** Which labels win a contended place on the stage, first to last: every desk's name, then its status, chip, bubble, facts. */

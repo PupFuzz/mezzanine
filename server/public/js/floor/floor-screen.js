@@ -32,8 +32,7 @@
  * authored map, is drawn on the Unassigned floor — and gives it two homes held to one fixture
  * (`App\Building\Building::compose()` and `floors()`). A third here would be a third answer to
  * *which rooms are on this floor*; what this screen adds is the GEOMETRY — `floor/floor-compose.js`'s
- * `composeFloor()` over `floor/floor-layout.js`'s functions, which neither of those two computes, and which
- * the building view composes every floor by too (card#13033).
+ * `composeFloor()` over `floor/floor-layout.js`'s functions, which neither of those two computes.
  *
  * ⛔ F17 COMPOSES NOTHING ON A COLD START (§ 9). `floors()` answers `null` for a layout that was
  * never read, and this screen carries that `null` through as the uncomposed render: the statement,

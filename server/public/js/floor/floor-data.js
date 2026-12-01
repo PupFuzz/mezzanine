@@ -4,9 +4,8 @@
  * (card#13033 slice 1; the plan is `docs/design/plan-13033-3d-view.md` § 2 item 2).
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- * ⚠ HOISTED HERE AT ITS SECOND CALLER. The press-time prefetch was `floor/door-views.js`'s own (card#12987, the views
- * behind the cab's doors); the building view needs the same sequence on entry for every floor. `DoorViews` holds one of
- * these and delegates to it.
+ * The press-time prefetch of the views behind the cab's doors (card#12987). `DoorViews` holds one of these and delegates
+ * to it.
  *
  * ⛔ ITS FETCHING WRITES NOTHING A SCREEN READS AS A FACT, AND ITS ONLY FAILURE SIGNAL IS THE DATA's ABSENCE (plan-12987
  * § 4, cut 2): `Building#enterRooms()` for every row's rooms (held by version, so a second run fetches nothing), the
