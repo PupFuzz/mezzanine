@@ -22,6 +22,10 @@
 // - the house theme's restroom door set into a side wall (each facing, at the shipped door's size and the side plates of
 //   `floor/map-tiles.js`): its flag plate at the near jamb's end, out from the wall face and at the plate's heights, hung
 //   on a bracket that runs from inside the wall face out along it, and the pictogram standing proud of both its faces;
+// - the house theme's aquarium, at its shipped tile's size, draws see-through water and at least one swimmer; each
+//   swimmer cycles no faster than FLOOR.md § 12's *Decorative motion's minimum cycle*, rests at the pose it is drawn in
+//   (`floor3d/swim.js`'s pose with no time — the reduced-motion form), moves, and at every sampled pose of two cycles
+//   keeps every part inside the water (§ 6.3: motion inside the piece's own body);
 // - `PAINT` names, for every `FILES` kind, exactly the materials its file carries (read off the `.glb`'s own JSON
 //   chunk), each mapped for every theme of the registry to a `PALETTE` path holding a colour in that theme.
 //
@@ -41,6 +45,11 @@ const load = (...parts) => import(pathToFileURL(join(REPO, ...parts)).href);
 // operator's answer Q1 A), the scenery dispatcher (its kinds are `KINDS`, counted there), and the two data exports.
 /** A tile the dressing leg asks each theme to dress: the tall snack table's, 72 × 96 picture px, in world units. */
 const { UNIT } = await load('server', 'public', 'js', 'floor', 'floor-world.js');
+const { swimPose } = await load('server', 'public', 'js', 'floor3d', 'swim.js');
+/** FLOOR.md § 12's *Decorative motion's minimum cycle*, ms. */
+const DECORATIVE_CYCLE_MS = 2000;
+/** The poses the swim leg reads in each of a swimmer's two cycles. */
+const SWIM_SAMPLES = 240;
 const TILE = Object.freeze({ w: 72 / UNIT, h: 96 / UNIT, px: 1 / UNIT });
 
 const NOT_FURNITURE = Object.freeze(['band', 'windowSurround', 'elevatorSurround', 'clockCase', 'plane', 'scenery', 'PALETTE', 'surfaces']);
@@ -58,6 +67,14 @@ function sideInputs({ RESTROOM_DOOR, RESTROOM_PLATES }, facing) {
         w: RESTROOM_DOOR.w / UNIT, h: RESTROOM_DOOR.h / UNIT, px: 1 / UNIT, facing, wall: doorway.w / UNIT,
         flag: { gap: (doorway.x - (plate.x + plate.w)) / UNIT, out: plate.w / UNIT, y: (foot - (plate.y + plate.h)) / UNIT, h: plate.h / UNIT },
     };
+}
+
+/** A standing kind's shipped tile size in units, read off `floor-plane.tsx`'s picture for it. */
+function tileSize(kind) {
+    const tsx = readFileSync(join(REPO, 'resources', 'floor', 'tiles', 'floor-plane.tsx'), 'utf8');
+    const [, w, h] = tsx.match(new RegExp(`<image source="floor-plane/${kind}\\.svg" width="(\\d+)" height="(\\d+)"`));
+
+    return { w: Number(w) / UNIT, h: Number(h) / UNIT };
 }
 
 let failures = 0;
@@ -89,6 +106,8 @@ async function reading() {
         // the restroom door set into a side wall, each facing, at the inputs the floor world hands it
         sideDoor: Object.fromEntries(['right', 'left'].map((facing) => [facing, typeof house.piece3d === 'function' ? house.piece3d('restroom-door', sideInputs(tiles, facing)) : null])),
         sideInputs: sideInputs(tiles, 'right'),
+        // the aquarium at its shipped tile's size (`floor-plane.tsx`'s picture), the frame its swimmers are held inside
+        aquarium: typeof house.piece3d === 'function' ? house.piece3d('aquarium', tileSize('aquarium')) : null,
         // what each theme's own `dressing3d` answers for each kind DRESSED lists, at a tall snack table's tile — `null`
         // for a theme that exports none
         dressings: Object.fromEntries(Object.entries(modules).map(([t, m]) => [t, typeof m.dressing3d === 'function'
@@ -229,19 +248,92 @@ function paintDefects(r) {
     return defects;
 }
 
-/** A part's box in the piece's frame — `[min, max]` per axis — for the shapes a flag is drawn with. */
+/**
+ * A part's box in the piece's frame — `[min, max]` per axis — for the shapes a flag and a fish are drawn with (unturned
+ * parts; a cone's box holds it along whichever `dir` it points, its foot at `at`).
+ */
 function extent(p) {
+    const dir = p.shape === 'cone' ? p.params.dir.map((v) => v / Math.hypot(...p.params.dir)) : null;
     const half = p.shape === 'box' ? p.params.size.map((v, k) => v * p.scale[k] / 2)
         : p.shape === 'sphere' ? p.scale.map((v) => v * p.params.r)
-            : p.shape === 'cone' ? [p.params.radius * p.scale[0], p.params.height / 2, p.params.radius * p.scale[2]] : null;
+            : p.shape === 'cone' ? dir.map((v, k) => (Math.abs(v) * p.params.height / 2 + p.params.radius * Math.sqrt(1 - v * v)) * p.scale[k]) : null;
 
     if (half === null) {
         return null;
     }
 
-    const centre = p.shape === 'cone' ? [p.at[0], p.at[1] + p.params.height / 2, p.at[2]] : p.at;
+    const centre = p.shape === 'cone' ? p.at.map((c, k) => c + dir[k] * p.params.height / 2) : p.at;
 
     return centre.map((c, k) => [c - half[k], c + half[k]]);
+}
+
+/** `box` (an `extent()`) turned `yaw` about `y` around `centre` and moved `dx` along `x`: the box holding it. */
+function posed(box, centre, { dx, yaw }) {
+    const [c, s] = [Math.cos(yaw), Math.sin(yaw)];
+    const corners = box[0].flatMap((x) => box[2].map((z) => [x - centre[0], z - centre[2]]))
+        .map(([x, z]) => [centre[0] + dx + x * c + z * s, centre[2] - x * s + z * c]);
+
+    return [
+        [Math.min(...corners.map((q) => q[0])), Math.max(...corners.map((q) => q[0]))],
+        box[1],
+        [Math.min(...corners.map((q) => q[1])), Math.max(...corners.map((q) => q[1]))],
+    ];
+}
+
+function swimDefects(r) {
+    const parts = r.aquarium ?? [];
+    const water = parts.filter((p) => p.glass === true).map(extent);
+    const swimmers = new Map();
+
+    for (const p of parts.filter((q) => q.swim !== undefined)) {
+        swimmers.set(JSON.stringify(p.swim), [...(swimmers.get(JSON.stringify(p.swim)) ?? []), p]);
+    }
+
+    if (water.length === 0) {
+        return ['the aquarium draws no see-through water — its fish are hidden in a solid block'];
+    }
+
+    if (swimmers.size === 0) {
+        return ['the aquarium draws no swimmer'];
+    }
+
+    const defects = [];
+    const E = 1e-9;
+    const inWater = (b) => water.some((w) => b.every(([lo, hi], k) => lo >= w[k][0] - E && hi <= w[k][1] + E));
+
+    for (const [n, fish] of [...swimmers.values()].entries()) {
+        const { swim } = fish[0];
+        const rest = swimPose(swim, null);
+
+        if (swim.period < DECORATIVE_CYCLE_MS) {
+            defects.push(`swimmer ${n} cycles every ${swim.period} ms — faster than the ${DECORATIVE_CYCLE_MS} ms decorative motion is held to`);
+        }
+
+        if (rest.dx !== 0 || rest.yaw !== 0) {
+            defects.push(`swimmer ${n}'s still pose is not the one it is drawn in (dx ${rest.dx}, yaw ${rest.yaw})`);
+        }
+
+        const xs = [];
+
+        for (let i = 0; i <= 2 * SWIM_SAMPLES; i++) {
+            const t = (i / SWIM_SAMPLES) * swim.period;
+            const pose = swimPose(swim, t);
+            const out = fish.map(extent).find((b) => !inWater(posed(b, swim.centre, pose)));
+
+            xs.push(pose.dx);
+
+            if (out !== undefined) {
+                defects.push(`swimmer ${n} leaves the water at ${t.toFixed(0)} ms (dx ${pose.dx.toFixed(3)}, yaw ${pose.yaw.toFixed(2)})`);
+                break;
+            }
+        }
+
+        if (Math.max(...xs) - Math.min(...xs) <= E) {
+            defects.push(`swimmer ${n} does not swim: it moves ${(Math.max(...xs) - Math.min(...xs)).toFixed(3)} across two cycles`);
+        }
+    }
+
+    return defects;
 }
 
 function flagDefects(r) {
@@ -275,7 +367,7 @@ function flagDefects(r) {
     return defects;
 }
 
-const LEGS = { totality: totalityDefects, files: fileDefects, piece3d: piece3dDefects, flag: flagDefects, dressing: dressingDefects, paint: paintDefects };
+const LEGS = { totality: totalityDefects, files: fileDefects, piece3d: piece3dDefects, flag: flagDefects, swim: swimDefects, dressing: dressingDefects, paint: paintDefects };
 
 const shipped = await reading();
 const { standing, parts } = population(shipped);
@@ -306,6 +398,11 @@ const PLANTS = [
     ['flag', 'the flag drawn at the far jamb', (r) => ({ sideDoor: { ...r.sideDoor, right: r.sideDoor.right.map((p) => ({ ...p, at: [-p.at[0], p.at[1], p.at[2]] })) } }), 'no flag plate at its near jamb'],
     ['flag', 'the bracket dropped — a flag floating off the wall', (r) => ({ sideDoor: { ...r.sideDoor, left: r.sideDoor.left.filter((p) => extent(p)?.[2][0] >= 0) } }), 'hangs on no bracket'],
     ['flag', 'the pictogram flat in the plate', (r) => ({ sideDoor: { ...r.sideDoor, right: r.sideDoor.right.map((p) => (p.shape === 'box' ? p : { ...p, scale: [0, 1, 1] })) } }), 'pictogram stands proud'],
+    ['swim', 'the water drawn solid', (r) => ({ aquarium: r.aquarium.map(({ glass, ...p }) => p) }), 'no see-through water'],
+    ['swim', 'the fish drawn still', (r) => ({ aquarium: r.aquarium.map(({ swim, ...p }) => p) }), 'no swimmer'],
+    ['swim', 'a swimmer reaching past the glass', (r) => ({ aquarium: r.aquarium.map((p) => (p.swim === undefined ? p : { ...p, swim: { ...p.swim, reach: p.swim.reach * 3 } })) }), 'leaves the water'],
+    ['swim', 'a swimmer cycling faster than decoration may', (r) => ({ aquarium: r.aquarium.map((p) => (p.swim === undefined ? p : { ...p, swim: { ...p.swim, period: 1500 } })) }), 'faster than the 2000 ms'],
+    ['swim', 'a swimmer that never moves', (r) => ({ aquarium: r.aquarium.map((p) => (p.swim === undefined ? p : { ...p, swim: { ...p.swim, reach: 0 } })) }), 'does not swim'],
     ['dressing', 'a DRESSED kind with no kit piece to dress', (r) => ({ dressedKinds: [...r.dressedKinds, 'globe'] }), '`globe`, which FILES does not map'],
     ['dressing', 'DRESSED naming kinds while the house theme exports no dressing3d', (r) => ({ dressings: { ...r.dressings, studio: null } }), 'studio exports no `dressing3d`'],
     ['dressing', 'a second theme with no dressing3d of its own', (r) => ({ dressings: { ...r.dressings, cottage: null } }), 'cottage exports no `dressing3d`'],
