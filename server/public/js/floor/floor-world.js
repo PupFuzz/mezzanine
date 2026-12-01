@@ -6,12 +6,11 @@
  * `docs/design/plan-13033-stage2-3d-floor.md` § 3.1 (card#13033 stage 2 slice 2); `docs/design/FLOOR.md` § 11's AT-D3-38.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- * ⛔ ONE WORLD (stage 1's, § 12's *Building view unit*): a world unit is `UNIT` scene px, `y` is up, and a floor is a
+ * ⛔ ONE WORLD (§ 12's *Building view unit*): a world unit is `UNIT` scene px, `y` is up, and a floor is a
  * slab centred on `x` whose front edge — the drawing's bottom, where the overflow strip is — is at `+z`. `worldOf(slab,
- * point)` is the one map from a scene-px point to a world point on a slab, hoisted here at its second caller and
- * re-exported by `building/stack-model.js`, whose stack stands its slabs in the same frame; `floorSlab()` is the one
+ * point)` is the one map from a scene-px point to a world point on a slab; `floorSlab()` is the one
  * floor's slab, its top at `y = 0`. So every plan point the scene computes — a desk's foot, a walker's `pointAt()`, a
- * wall's cell — becomes a world point by the function the building view already uses, and nothing is placed twice.
+ * wall's cell — becomes a world point by one function, and nothing is placed twice.
  *
  * ⛔ THE FLOOR IS THE SCENE's EXTENT BELOW THE BAND: the band (§ 4.2's back wall) is drawn above the floor in the
  * picture, and in the world it is a wall standing on the floor's back edge, so its picture rows are HEIGHTS (`band`),

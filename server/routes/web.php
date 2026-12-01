@@ -160,13 +160,9 @@ Route::middleware(['auth', 'mfa'])->group(function () {
         'floor' => $floor, 'seat' => null, 'composeRefusal' => ComposeCredential::refusal(),
     ]))->name('floor');
 
-    // THE BUILDING VIEW — `docs/design/FLOOR.md` § 4.4's `/building`, Appendix B row 47 (card#13033): every floor
-    // stacked in 3-D, each slab carrying that floor's drawing. Like the lobby and the floor it carries no layout and no
-    // fleet data — both are fetched by its client. ⛔ NAMED `building.view`, never `building`: that name is
-    // `GET /api/building`'s (`routes/fleet.php`), which `FleetReadGate::SESSION_ONLY_ROUTES` lists by it, and a second
-    // route of the name would make `php artisan route:cache` throw and `route('building')` resolve to the API.
-    Route::get('/building', fn () => view('building'))
-        ->name('building.view');
+    // `/building` — the address of the retired 3-D building view (card#13033): a bookmark of it lands on the lobby,
+    // which is the whole building's page (`docs/design/FLOOR.md` § 4.4).
+    Route::get('/building', fn () => redirect()->route('dashboard'));
 
     // § 4.4's `/floor/{floor}/3d` and `/floor/{floor}/3d/{seat_id}` — THE FLOOR IN 3-D (card#13033 stage 2 slice 4;
     // `docs/design/plan-13033-stage2-3d-floor.md` § 3.8, B2): the same page over the 3-D renderer, the segments handed

@@ -531,7 +531,7 @@ class TheNewDeskKeepsEveryLeafTest extends TestCase
     }
 
     /**
-     * The painter's `host` and `omit` (card#13033, the building view's): a painter given a host paints into it, and one
+     * The painter's `host` and `omit`: a painter given a host paints into it, and one
      * given `omit = {'nameplate'}` paints a staffed desk with no plate rect and no name text and every other node — the
      * chip's, the facts', the monitor's, the character's — as the default painter paints it. The default painter's own
      * drawing of the same desk is the control (`painter-probe.mjs`'s `omit` leg).

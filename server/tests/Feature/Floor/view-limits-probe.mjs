@@ -59,7 +59,7 @@ const { cameraActs } = await import(pathToFileURL(join(JS, 'floor3d', 'camera-ac
 const { PAN_STEP_PX } = await import(pathToFileURL(join(wire, 'camera.js')).href);
 const L = await import(pathToFileURL(join(wire, '..', 'floor3d', 'view-limits.js')).href);
 const { ROOM_H_U, UNIT } = await import(pathToFileURL(join(wire, '..', 'floor', 'floor-world.js')).href);
-const { fitDistance } = await import(pathToFileURL(join(wire, '..', 'building', 'stack-model.js')).href);
+const { fitDistance } = await import(pathToFileURL(join(wire, '..', 'floor3d', 'camera-frame.js')).href);
 const { CHARACTER_SCALE } = await import(pathToFileURL(join(wire, '..', 'floor', 'desk-layout.js')).href);
 const repo = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..');
 const { SCENE_W, SCENE_H } = await import(pathToFileURL(join(repo, 'resources', 'characters', 'index.js')).href);
@@ -141,6 +141,19 @@ const farthest = Math.max(...[want.min.x, want.max.x].flatMap((x) => [want.min.z
 
 if (!(a.far >= farthest - 1e-9)) {
     legs.limits.push(`the far plane ${a.far} is short of the room's farthest point from the eye's box, ${farthest}`);
+}
+
+// The bounding-sphere fit: at `fitDistance()` the room's sphere subtends exactly the narrower of the stage's two
+// half-angles, on a wide stage (the vertical one) and a tall one (the horizontal one).
+for (const surface of [wide, tall]) {
+    const bounds = { w: extent.w, h: ROOM_H_U, d: extent.d };
+    const d = fitDistance(bounds, a.fov, surface.width / surface.height);
+    const subtended = Math.asin(Math.hypot(bounds.w, bounds.h, bounds.d) / 2 / d);
+    const narrower = Math.min(a.fov / 2, Math.atan(Math.tan(a.fov / 2) * surface.width / surface.height));
+
+    if (!(Math.abs(subtended - narrower) < 1e-9)) {
+        legs.limits.push(`fitDistance() on a ${surface.width} × ${surface.height} stage puts the room's sphere at ${deg(subtended)}°, not the narrower half-angle ${deg(narrower)}°`);
+    }
 }
 
 // The fit follows the stage: a tall stage's fit is farther than a wide one's.

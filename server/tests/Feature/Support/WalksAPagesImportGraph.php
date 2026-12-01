@@ -5,15 +5,15 @@ namespace Tests\Feature\Support;
 /**
  * **A page's import graph, walked from its roots** — every module a page loads, through every specifier each one names
  * (`ModuleSpecifiers::of()`), as the edges between them. The walk behind each page's bound on which modules may reach
- * the animation log and the animation set: the lobby's (`Tests\Feature\Floor\TheBuildingCameraMovesTheViewerAndNeverTheFleetTest`)
- * and the building view's (`Tests\Feature\Building\TheBuildingViewStacksTheFloorsTest`). Hoisted here at its second
- * caller (card#13033 slice 3); each caller holds its own page's paths over the edges this answers.
+ * the animation log and the animation set (the lobby's, `Tests\Feature\Floor\TheBuildingCameraMovesTheViewerAndNeverTheFleetTest`)
+ * and behind the key-builder grep's population (`Tests\Feature\Floor\TheKeyPrimitiveIsTheOnlyKeyBuilderTest`); each
+ * caller holds its own page's paths over the edges this answers.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ AN UNFOLLOWABLE SPECIFIER IS A DEFECT, NEVER SKIPPED (card#7343 r2-1) — with TWO declared exceptions, the asset
  * route's loaders, followed rather than skipped, each held to its exact dynamic imports:
  *  · `floor/cab-paint.js`'s `loadThemes()`, whose two load the theme registry and the theme modules it names;
- *  · `floor/painter.js`'s `loadArt()` (the building view's pictures are the floor page's painter's, card#13033), whose one
+ *  · `floor/painter.js`'s `loadArt()`, whose one
  *    loads the furniture box and the character tree — the paths its `FURNITURE_MODULE` and `CHARACTER_TREE` constants
  *    name — and the same registry and themes.
  * Each is walked into `resources/` by the asset route's own paths, the themes by every name the registry's `THEMES` line

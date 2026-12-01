@@ -16,7 +16,7 @@ use Tests\TestCase;
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ THE POPULATION IS WHAT THE PAGES LOAD, NOT A DIRECTORY. The roots are every module script a Blade view
  * names, read out of `resources/views`, and the walk follows every import from them — into `resources/`
- * through the asset route's loaders (`WalksAPagesImportGraph`), and into `building/`. A module no page loads
+ * through the asset route's loaders (`WalksAPagesImportGraph`), and into `floor3d/`. A module no page loads
  * cannot draw a desk, and a module a page loads is read wherever it lives.
  *
  * ⚠ WHAT THE PATTERNS SEE: a key joined from an `install_id` (or `installId`) and anything with `/` — a
@@ -91,11 +91,11 @@ class TheKeyPrimitiveIsTheOnlyKeyBuilderTest extends TestCase
 
         $this->assertSame([], $defects, 'the walk met an import it cannot follow, so its population is not the pages\'');
 
-        foreach (['floor/main.js', 'lobby/main.js', 'building/main.js'] as $page) {
+        foreach (['floor/main.js', 'lobby/main.js', 'floor3d/main.js'] as $page) {
             $this->assertContains($page, $roots, "the views name no {$page} module script — the root read has stopped reading them");
         }
 
-        foreach (['building/stack-paint.js', 'desk/desk-floor.js', self::PRIMITIVE, '@resources/characters/seed.js', '@resources/floor/themes/cottage/theme.js'] as $module) {
+        foreach (['floor3d/floor-paint.js', 'desk/desk-floor.js', self::PRIMITIVE, '@resources/characters/seed.js', '@resources/floor/themes/cottage/theme.js'] as $module) {
             $this->assertContains($module, $seen, "the walk never reached {$module} — it read less than the pages load");
         }
 
@@ -149,16 +149,16 @@ class TheKeyPrimitiveIsTheOnlyKeyBuilderTest extends TestCase
             'a desk key built from an install_id and a seat_id, or split on "/", outside wire/seat-key.js');
     }
 
-    /** The control: a pair key planted in a building-view module is found by the walk from the building page. */
-    public function test_red_a_pair_key_planted_in_a_building_module(): void
+    /** The control: a pair key planted in a 3-D floor module is found by the walk from the 3-D floor page. */
+    public function test_red_a_pair_key_planted_in_a_3d_floor_module(): void
     {
-        $anchor = 'export function stackPaint(';
-        $dir = $this->mutatedModules(['building/stack-paint.js', $anchor,
+        $anchor = 'export function worldRenderer(';
+        $dir = $this->mutatedModules(['floor3d/floor-paint.js', $anchor,
             "export const plantedKey = (desk) => `\${desk.install_id}/\${desk.seat_id}`;\n\n".$anchor]);
         $sites = $this->keySites($dir);
 
         $this->assertCount(1, $sites, 'the plant did not bite, or bit more than the planted line');
-        $this->assertStringStartsWith('building/stack-paint.js:', $sites[0]);
+        $this->assertStringStartsWith('floor3d/floor-paint.js:', $sites[0]);
     }
 
     /** The controls for every shape the patterns name, on one synthetic module each — and the path splits they spare. */
