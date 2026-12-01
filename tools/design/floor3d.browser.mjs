@@ -797,6 +797,7 @@ const ROWS = {
         if (p.failed) return { defects: [p.failed], facts: {} };
         try {
           let i = await p.settle(2500);
+          if (i.swimmers.length > 0) d.push(`CONTROL: ${i.swimmers.length} fish swim on the still desks' floor — something besides the viewer moves`);
           const a0 = i.azimuth;
           const fr0 = i.frames;
           await p.ev(TICKS);
