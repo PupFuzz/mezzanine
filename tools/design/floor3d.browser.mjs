@@ -169,29 +169,9 @@ const FURNITURE = 22 * K + DRESSINGS;
 /** floor_rides with no stream messages after the snapshot: nothing but the viewer wakes the page. */
 const quiet = () => ({ ...fixtureRun('floor_rides'), messages: [] });
 
-/** `floor-plane.tsx`'s tiles: the kind each tile id declares. */
-const TILE_KINDS = new Map([...readFileSync(join(REPO, 'resources', 'floor', 'tiles', 'floor-plane.tsx'), 'utf8')
-  .matchAll(/<tile id="(\d+)">\s*<properties>\s*<property name="kind" value="([a-z-]+)"/g)].map((m) => [Number(m[1]), m[2]]));
-
-/** `run` with every placement of `kind` lifted off the maps it serves: each map's furniture layer cleared of its tile. */
-const withoutKind = (run, kind) => {
-  const id = [...TILE_KINDS].find(([, k]) => k === kind)[0];
-  for (const [path, answers] of Object.entries(run.http)) {
-    if (!/^\/api\/building\/rooms\/[^/]+\/map$/.test(path)) continue;
-    for (const { body } of answers) {
-      const gid = body.map.tilesets[0].firstgid + id;
-      for (const layer of body.map.layers) if (layer.name === 'furniture') layer.data = layer.data.map((g) => (g === gid ? 0 : g));
-    }
-  }
-  return run;
-};
-
-/**
- * floor_rides with every desk stalled (A8, a still pose), no interns and no aquarium, whose fish swim (FLOOR.md § 6.3):
- * with motion on, nothing moves but the viewer.
- */
+/** floor_rides with every desk stalled (A8, a still pose) and no interns: with motion on, nothing moves but the viewer. */
 const stillDesks = () => {
-  const run = withoutKind(structuredClone(quiet()), 'aquarium');
+  const run = structuredClone(quiet());
   for (const i of run.http['/api/fleet/snapshot'][0].body.installs) {
     for (const seat of i.seats) Object.assign(seat, { render_state: 'stalled', activity_state: 'stalled', subagents: [], subagents_open: 0, api_error_type: seat.api_error_type ?? 'overloaded' });
   }
@@ -257,11 +237,13 @@ const capFloor = () => {
   }
   snap.fleet.seats_total = snap.fleet.seats_live = snap.installs.reduce((n, i) => n + i.seats.length, 0);
   // every standing kind of the tileset on the map's furniture layer, along its open front rows
+  const tsx = readFileSync(join(REPO, 'resources', 'floor', 'tiles', 'floor-plane.tsx'), 'utf8');
+  const kinds = new Map([...tsx.matchAll(/<tile id="(\d+)">\s*<properties>\s*<property name="kind" value="([a-z-]+)"/g)].map((m) => [Number(m[1]), m[2]]));
   const layer = map.layers.find((l) => l.name === 'furniture');
-  const placed = new Set(layer.data.filter((g) => g > 0).map((g) => TILE_KINDS.get(g - 1)));
-  const owed = [...new Set(TILE_KINDS.values())].filter((k) => k !== 'wall' && k !== 'accent' && !placed.has(k));
+  const placed = new Set(layer.data.filter((g) => g > 0).map((g) => kinds.get(g - 1)));
+  const owed = [...new Set(kinds.values())].filter((k) => k !== 'wall' && k !== 'accent' && !placed.has(k));
   owed.forEach((kind, i) => {
-    const id = [...TILE_KINDS].find(([, k]) => k === kind)[0];
+    const id = [...kinds].find(([, k]) => k === kind)[0];
     layer.data[(map.height - 2) * map.width + 8 + i * 12] = id + 1;
   });
   return run;
@@ -385,6 +367,9 @@ const contrast = (a, b) => {
   return (x + 0.05) / (y + 0.05);
 };
 const PAINT = 'js/floor3d/floor-paint.js';
+/** A plant drawing the aquarium's fish still, as reduced motion does, on a page whose motion is on. */
+const STILL_FISH = P(PAINT, '                reduce,\n                ready: () => {', '                reduce: true,\n                ready: () => {');
+
 const CLIP = 'js/floor3d/clip-clock.js';
 const TRANSIENT = 'js/floor3d/transient-paint.js';
 const ROOM = 'js/floor3d/room-paint.js';
@@ -793,7 +778,8 @@ const ROWS = {
       }
       // 3 — a drag under damping wakes the loop and draws to rest: motion on, so damping is on, and no held loop or fish runs
       {
-        const p = await open(chrome, { ...c, run: stillDesks(), media: [] }, { w: 640, h: 480 });
+        // the aquarium's fish drawn still, as reduced motion draws them, with motion (and so damping) on
+        const p = await open(chrome, { ...c, run: stillDesks(), media: [], plant: [...(c.plant ?? []), STILL_FISH] }, { w: 640, h: 480 });
         if (p.failed) return { defects: [p.failed], facts: {} };
         try {
           let i = await p.settle(2500);
