@@ -1,8 +1,7 @@
 /**
- * THE 3-D FLOOR's CAMERA FRAME — a perspective camera on an orbit about its target, the model's own projection of a world
- * point onto the stage, and the two distances a framing is found at: the bounds' bounding-sphere fit and the least
- * distance at which a set of corners projects inside the stage less an inset. No DOM, no Three, no clock, so `node`
- * drives it (`tests/Feature/Floor/view-limits-probe.mjs`); `floor3d/view-limits.js` builds the floor's limits from it.
+ * THE 3-D FLOOR's CAMERA FRAME — an orbit camera, its projection of a world point onto the stage, and the two framing
+ * distances: the bounding-sphere fit and the least distance at which corners project inside the stage less an inset.
+ * No DOM, no Three, no clock, so `node` drives it (`tests/Feature/Floor/view-limits-probe.mjs`).
  *
  * ⛔ ONE WORLD: `y` is up and a world unit is `floor/floor-world.js`'s `UNIT` scene px. A CAMERA HERE IS
  * `{ position, target, fov }` — aimed at `target` with `y` up and a vertical field of view `fov` (radians), over a stage
@@ -58,13 +57,10 @@ export function stageInset(surface, margin) {
 /**
  * The least distance from `target`, in front at `polar` (azimuth 0), at which every one of `corners` projects inside the
  * stage less `inset` (CSS px a side, `{x, y}`) — found by bisection, the predicate being monotone in the distance: a
- * point's offset across the line of sight is fixed while its depth grows with the distance. The 3-D floor's entry
- * (`floor3d/view-limits.js`) is its caller.
+ * point's offset across the line of sight is fixed while its depth grows with the distance.
  *
- * @param {{x: number, y: number, z: number}} target
  * @param {number} polar the camera's angle from vertical
  * @param {list<{x: number, y: number, z: number}>} corners world points
- * @param {{width: number, height: number}} surface the stage
  * @param {{x: number, y: number}} inset each under half the stage's axis, or no distance frames a point off the line of sight
  */
 export function framingDistance(target, polar, corners, surface, inset) {
