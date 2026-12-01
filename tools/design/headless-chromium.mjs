@@ -30,7 +30,7 @@ export /**
  * Headless Chromium over the DevTools protocol, one page, at a given VIEWPORT (never the surface's own size).
  * `emulate` — `{ media, timezone, args }` — sets CSS media features (`[{ name, value }]`, e.g. reduced motion) and the
  * page's time zone before anything loads (card#11144's fixture renderer, which needs both fixed), and `args` adds
- * command-line switches to the launch (`building-view.browser.mjs`'s `--disable-3d-apis`, card#13033).
+ * command-line switches to the launch (`floor3d.browser.mjs`'s `--disable-3d-apis`).
  */
 async function browser(chrome, width, height, ready = 'drawn', emulate = {}) {
   const proc = spawn(chrome, ['--headless', '--disable-gpu', '--no-sandbox', '--hide-scrollbars',

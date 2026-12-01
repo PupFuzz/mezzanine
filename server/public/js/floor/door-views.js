@@ -7,7 +7,7 @@
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ ITS FETCHING WRITES NOTHING A SCREEN READS AS A FACT, AND ITS ONLY FAILURE SIGNAL IS THE BARE ROOM (plan § 4, cut 2): the
- * press is `floor/floor-data.js`'s `prefetch()` (hoisted there by card#13033, whose building view runs the same sequence)
+ * press is `floor/floor-data.js`'s `prefetch()`
  * — `Building#enterRooms()` for every stop's rooms (held by version, so a second ride fetches nothing), the maps'
  * tilesets through the page's loader, and — on a page that holds no theme module, the lobby — every theme the registry names
  * through `cab-paint.js`'s one loader. NO `Building#fetchLayout()`: that sets the failure both screens state as F17's and

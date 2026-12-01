@@ -75,10 +75,22 @@ class Floor3dPageWiringTest extends TestCase
         $this->assertStringContainsString('data-seat="aimla-pm"', $html);
         // A ride begun on a 3-D floor arrives on one (§ 4.5), so the route declares the arrival hold the 2-D floor does.
         $this->assertMatchesRegularExpression('/<html\b[^>]*\bdata-ride-reveals\b/', $html);
-        // The two floor pages link each other, and the 2-D page keeps its link to the building view.
+        // The two floor pages link each other, and each links the lobby.
+        $flat = $this->page('/floor/aimla');
         $this->assertMatchesRegularExpression('#<a class="pill floor-route-pill" href="[^"]*/floor/aimla">2D</a>#', $html);
-        $this->assertMatchesRegularExpression('#<a class="pill floor-route-pill" href="[^"]*/floor/aimla/3d">Floor in 3D</a>#', $this->page('/floor/aimla'));
-        $this->assertMatchesRegularExpression('#<a class="pill building-pill" href="[^"]*/building">3D</a>#', $this->page('/floor/aimla'));
+        $this->assertMatchesRegularExpression('#<a class="pill floor-route-pill" href="[^"]*/floor/aimla/3d">3D</a>#', $flat);
+        $this->assertMatchesRegularExpression('#<a class="pill" href="[^"]*">Lobby</a>#', $html);
+        $this->assertMatchesRegularExpression('#<a class="pill" href="[^"]*">Lobby</a>#', $flat);
+    }
+
+    /** The building view is retired: its address leads to the lobby, and neither floor page nor the lobby links it. */
+    public function test_the_building_address_leads_to_the_lobby_and_no_page_links_it(): void
+    {
+        $this->actingAs(User::factory()->twoFactorConfirmed()->create())->get('/building')->assertRedirect(route('dashboard'));
+
+        foreach (['/floor/aimla', '/floor/aimla/3d', '/dashboard'] as $path) {
+            $this->assertDoesNotMatchRegularExpression('#href="[^"]*/building"#', $this->page($path), "{$path} still links the retired building view");
+        }
     }
 
     public function test_the_wiring_is_the_hoisted_pages_and_the_3d_floor_wires_no_2d_camera(): void

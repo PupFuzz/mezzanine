@@ -70,8 +70,7 @@ export const PAN_STEP_PX = 48;
 
 /**
  * A drag's turn, in radians, for `px` CSS px across a stage `width` wide: one turn across the stage's width — the 3-D
- * views' rate for a drag and for an arrow key's `PAN_STEP_PX` (`building/building-acts.js`, `floor3d/camera-acts.js`;
- * hoisted at its second caller, card#13033 stage 2).
+ * floor's rate for a drag and for an arrow key's `PAN_STEP_PX` (`floor3d/camera-acts.js`).
  */
 export function turnOf(px, width) {
     return (px * 2 * Math.PI) / width;

@@ -247,9 +247,8 @@ function effectKey(fx) {
  * @param {{host?: Element|null, omit?: Set<string>, characters: object|null, themes: Object<string, object|null>,
  *          failed: function(list<string>): void, select: function(string, string): void, ride: function(): void,
  *          house: string|null, clock: {now: function(): number}}} options `host` the element the drawing is painted
- *          into (the building view paints each floor into a hidden one, card#13033); `omit` the `DRAWN_MEMBERS` members
- *          (`desk-layout.js`) whose elements a desk is painted without — the building view's `nameplate`, whose name it
- *          carries as a label instead — empty on the floor page; `themes` the theme modules `loadArt()` held, by name;
+ *          into; `omit` the `DRAWN_MEMBERS` members
+ *          (`desk-layout.js`) whose elements a desk is painted without — empty on the floor page; `themes` the theme modules `loadArt()` held, by name;
  *          `ride` the elevator's press (§ 4.5); `house` the house theme's name, whose elevator palette the cab is drawn
  *          in; `clock` the page's clock, the one a bird's or a walker's `started_at` was read from (`pinEffects()`)
  */

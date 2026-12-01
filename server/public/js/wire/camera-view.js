@@ -11,7 +11,7 @@
  * ⛔ THIS FILE DECIDES WHERE NOTHING GOES: it is the browser's frame clock and nothing else. Where the
  * camera goes and how long it may take — none at all under `prefers-reduced-motion`, where it cuts —
  * are the screen's (`glide_ms`); the steps between are `camera.js`'s `between()`, unless the page gives its own
- * (`between`, the building view's interpolation about its stack's axis — card#13033). A glide is the
+ * (`between`). A glide is the
  * viewer's and not the fleet's, so it takes no § 6.2 row.
  *
  * ⛔ ARRIVAL IS A GLIDE THAT RAN ITS LENGTH, OR A CUT. `onArrive(to)` is called once after the step that applied `to`

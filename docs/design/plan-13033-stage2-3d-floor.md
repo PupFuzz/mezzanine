@@ -226,6 +226,11 @@ threshold — becomes a world point by the function stage 1 already has, and the
 worlds at `y = storey × ROOM_H_U` with no second frame. `worldOf()` is hoisted to `floor/floor-world.js` at its
 second caller and re-exported from `stack-model.js` unchanged (canon #5).
 
+⚠ **Since 2026-11-20 the building view is retired** (`FLOOR.md` § 13 row 118): `building/stack-model.js` is deleted,
+and what the 3-D floor read from it — `FOV`, `HOME_POLAR`, `fitDistance()`, `framingDistance()`, `orbitCamera()`,
+`stageInset()`, `projectPoint()`, `readingOrder()`, `cullOverlaps()`, `textureSize()` — lives in `floor3d/camera-frame.js`,
+`floor3d/label-cull.js` and `floor3d/svg-texture.js`. Slice 8 (the building in volume) has no stage-1 stack to extend.
+
 **Depth against height — how the lift splits the scene's `y`.** The scene is a plan whose `y` is depth, except for
 the elements the 2-D layout draws ABOVE a thing's foot: the bubble, the sleeper's z's, the attention and question
 markers, the nameplate's plate and the facts column are laid out in scene px above (smaller `y` than) the desk's
@@ -708,7 +713,8 @@ distance and angles — the browser's scroll-into-view, as stage 1 argued it und
   the gesture hint under it; a *2D* pill back to `/floor/{floor}`; **the floor page's camera row gains a separate
   *Floor in 3D* pill to it, and the *3D* pill keeps opening `/building`** (ruling 2 of 2026-11-09 stands; whether two
   pills read well is confirmed at the slice-4 reading); the building view's focus pose gains a *Walk this floor* link
-  to it. The ruling says the 3-D view replaces the oblique **for the floor view**; the route swap — `/floor/{floor}`
+  to it. ⚠ Superseded 2026-11-20 (`FLOOR.md` § 13 row 118): the building view is retired, the *3D* pill to `/building`
+  is gone, and the floor page's pill to the 3-D floor reads *3D*. The ruling says the 3-D view replaces the oblique **for the floor view**; the route swap — `/floor/{floor}`
   serving the 3-D view and `/floor/{floor}/2d` the drawing — is one route change in a slice of its own after the
   operator's reading (slice 7), so that every floor test stays the control until then and the reading decides the
   default. Why not replace from the first slice: the 2-D page is the reading view for every name at any size (stage
