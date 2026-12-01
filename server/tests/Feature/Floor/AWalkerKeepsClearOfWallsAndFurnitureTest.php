@@ -370,8 +370,7 @@ class AWalkerKeepsClearOfWallsAndFurnitureTest extends TestCase
     {
         $map = $this->map($this->defaultMapPath());
         $cell = $map['tilewidth'];
-        $desks = array_values(array_filter($map['layers'], static fn ($l) => $l['name'] === 'desks'))[0]['objects'];
-        $first = array_reduce($desks, static fn ($a, $o) => $a === null || $o['x'] < $a['x'] || ($o['x'] === $a['x'] && $o['y'] < $a['y']) ? $o : $a);
+        $first = $this->firstDesk($map);
         $half = $this->floor($this->defaultMapPath())['body']['w'] / 2;
         $margin = $this->clearance()['margin'];
         $open = static function (int $col, float $keep) use ($cell, $first, $half): bool {
@@ -403,8 +402,7 @@ class AWalkerKeepsClearOfWallsAndFurnitureTest extends TestCase
     private function plantedColumn(int $col): array
     {
         $map = $this->map($this->defaultMapPath());
-        $desks = array_values(array_filter($map['layers'], static fn ($l) => $l['name'] === 'desks'))[0]['objects'];
-        $first = array_reduce($desks, static fn ($a, $o) => $a === null || $o['x'] < $a['x'] || ($o['x'] === $a['x'] && $o['y'] < $a['y']) ? $o : $a);
+        $first = $this->firstDesk($map);
         $front = intdiv($first['y'] + $first['height'], $map['tileheight']);
         // …and the back margin closed at the first desk's right edge, so every other desk's way to the elevator runs up the
         // strip the column narrows (card#12444's re-lay left the back margin a second way round, which the column alone
@@ -413,6 +411,14 @@ class AWalkerKeepsClearOfWallsAndFurnitureTest extends TestCase
         $top = intdiv($first['y'], $map['tileheight']);
 
         return [...array_map(static fn ($row) => [$col, $row], range(1, $front)), ...array_map(static fn ($row) => [$edge, $row], range(0, $top - 1))];
+    }
+
+    /** The room's first `desks` object — the leftmost, the topmost of those — whose left strip the column controls narrow. */
+    private function firstDesk(array $map): array
+    {
+        $desks = array_values(array_filter($map['layers'], static fn ($l) => $l['name'] === 'desks'))[0]['objects'];
+
+        return array_reduce($desks, static fn ($a, $o) => $a === null || $o['x'] < $a['x'] || ($o['x'] === $a['x'] && $o['y'] < $a['y']) ? $o : $a);
     }
 
     /**
@@ -425,8 +431,7 @@ class AWalkerKeepsClearOfWallsAndFurnitureTest extends TestCase
     private function stripPieces(): array
     {
         $map = $this->map($this->defaultMapPath());
-        $desks = array_values(array_filter($map['layers'], static fn ($l) => $l['name'] === 'desks'))[0]['objects'];
-        $first = array_reduce($desks, static fn ($a, $o) => $a === null || $o['x'] < $a['x'] || ($o['x'] === $a['x'] && $o['y'] < $a['y']) ? $o : $a);
+        $first = $this->firstDesk($map);
         $front = intdiv($first['y'] + $first['height'], $map['tileheight']);
         $data = array_values(array_filter($map['layers'], static fn ($l) => $l['name'] === 'furniture'))[0]['data'];
         $cells = [];

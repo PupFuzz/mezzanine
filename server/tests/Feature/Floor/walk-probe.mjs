@@ -254,12 +254,8 @@ const floorOf = (path, extraWalls = [], mirror = false, lift = []) => {
         }
     }
 
-    if (lift.length > 0) {
-        const furniture = map.layers.find((l) => l.name === 'furniture');
-
-        for (const [col, row] of lift) {
-            furniture.data[row * grid.width + col] = 0;
-        }
+    for (const [col, row] of lift) {
+        map.layers.find((l) => l.name === 'furniture').data[row * grid.width + col] = 0;
     }
 
     const seen = read(map);
