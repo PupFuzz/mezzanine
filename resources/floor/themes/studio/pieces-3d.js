@@ -23,7 +23,7 @@ import { block, glass, part, post, swimmer, tableCloth, tilted } from '../parts-
  * THE AQUARIUM's FISH, each in its own `PALETTE.aquarium.fish` colour: where each rests — `x` a fraction of the tank's
  * width from its middle, `y` of the tank's height over the stand, `z` of the stand's depth — how far it swims either
  * side of that along the tank, a fraction of the width, and its cycle (ms) and phase (FLOOR.md § 12's *Aquarium fish
- * swim cycle*). Every pose stays inside the water (`tools/floor-models/selftest.mjs`'s `swim` leg).
+ * swim cycle*). `tools/floor-models/selftest.mjs`'s `swim` leg holds every sampled pose inside the water.
  */
 const FISH = Object.freeze([
     Object.freeze({ x: -0.08, y: 0.45, z: 0.15, reach: 0.2, period: 9000, phase: 0 }),

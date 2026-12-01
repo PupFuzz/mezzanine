@@ -2,7 +2,8 @@
  * WHERE A SWIMMER IS — the pose of a theme part list's swimmer (`resources/floor/themes/parts-3d.js`'s `swimmer()`: the
  * aquarium's fish) at an instant, which `floor3d/furniture.js` stands its mesh at every step. Decorative motion inside
  * its piece's own body (`docs/design/FLOOR.md` § 6.3's amplitude bound): it moves along `x` within `reach` of its rest
- * and never leaves the piece; `tools/floor-models/selftest.mjs`'s `swim` leg holds every pose inside the tank.
+ * and never leaves the piece; `tools/floor-models/selftest.mjs`'s `swim` leg holds every sampled pose inside the
+ * tank.
  *
  * ⛔ PURE, NO THREE: a pose is two numbers, so the selftest reads the same function the renderer does.
  */
