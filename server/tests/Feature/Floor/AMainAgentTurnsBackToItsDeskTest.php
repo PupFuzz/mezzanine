@@ -553,9 +553,10 @@ class AMainAgentTurnsBackToItsDeskTest extends TestCase
 
     /**
      * The fuzz runs the plant of review round 2's F-A must break: the mass departures seeded where the turn read a `line` —
-     * re-measured over every mass run of the set when the seeded draws became the `seat_id`'s (card#13117).
+     * re-measured over every mass run of the set when the seeded draws became the `seat_id`'s (card#13117), and again when
+     * the default's aquarium moved to the left wall and re-routed the walks (card#13756).
      */
-    private const LABEL_RUNS = ['fuzz-mass-s7-21', 'fuzz-mass-s99-35'];
+    private const LABEL_RUNS = ['fuzz-mass-s7-23', 'fuzz-mass-s99-35'];
 
     /** The shipped tree's fuzz outcome, replayed once per process and read by every test below. */
     private static ?array $fuzzed = null;

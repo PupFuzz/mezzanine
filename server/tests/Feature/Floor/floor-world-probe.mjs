@@ -1045,12 +1045,12 @@ const covered = (kind) => SNACK_TABLES[kind] === undefined && kind !== RESTROOM_
  */
 const DEFAULT_MAP = Object.freeze({
     'armchair@1064,32': 'back',
-    'aquarium@536,24': 'back',
     'floor-lamp@1144,8': 'back',
     'globe@1184,48': 'back',
     'water-cooler@1224,16': 'back',
     'bookcase@1704,16': 'back',
     'plant@1744,192': 'right',
+    'aquarium@8,200': 'left',
     'plant@8,384': 'left',
     'bookcase@16,520': 'left',
     'floor-lamp@1576,536': null,

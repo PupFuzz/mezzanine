@@ -49,10 +49,10 @@ const VARIANTS = {
         { layer: 'furniture', cells: [[213, 51]], from: SNACK_TABLE, to: 0 },
         { layer: 'furniture', cells: [[216, 61]], from: SNACK_TABLE_LOW, to: 0 },
     ],
-    // the tall table moved into the left strip
+    // the tall table moved into the left strip, above the aquarium
     'snack-moved': [
         { layer: 'furniture', cells: [[213, 51]], from: SNACK_TABLE, to: 0 },
-        { layer: 'furniture', cells: [[2, 30]], from: 0, to: SNACK_TABLE },
+        { layer: 'furniture', cells: [[2, 23]], from: 0, to: SNACK_TABLE },
     ],
     // a wall from the office's front return to the front edge at x 1584: no route reaches the tall table
     'snack-sealed': [

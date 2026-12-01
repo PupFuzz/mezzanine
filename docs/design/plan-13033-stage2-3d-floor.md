@@ -1692,7 +1692,7 @@ Rects are map px, `x, y, w × h`, foot = `y + h`. "W: back" means § 15.3's bran
 | floor lamp (8) | 1144, 8, 40 × 128 | the same row, behind the doorway's own columns (133–144) | W: back |
 | globe (24) | 1184, 48, 40 × 88 | the same row | W: back |
 | armchair (9) | 1064, 32, 72 × 64 | 0.96 off the back wall, beside the partition | W: back — it faces the office |
-| aquarium (22) | 536, 24, 80 × 104 | 1.28 off the back wall, between two desks | W: back |
+| aquarium (22) | 8, 200, 80 × 104 | none — moved by card#13756 from 536, 24 (1.28 off the back wall, between two desks, in front of the first window) to the left strip, its side to the left wall | W: left — the tank runs along the wall |
 | bookcase (5) | 1704, 16, 72 × 144 | 1.6 off the back wall in the office's back-right corner | W: back |
 | bookcase (4) | 16, 520, 72 × 112 | its side to the left wall, its shelves to the viewer | W: left — shelves face the room |
 | armchair (9) | 16, 632, 72 × 64 | on the last row: faces out of the room and overhangs the front edge | W: left — faces along the front of the room, inside the floor |
