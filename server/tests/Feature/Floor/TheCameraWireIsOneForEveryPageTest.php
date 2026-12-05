@@ -11,9 +11,8 @@ use Tests\TestCase;
  * and 16 (card#7343 r1, r2): `wire/camera-gestures.js`, the wheel, the drag and the touch pinch, and `wire/camera-keys.js`,
  * the keyboard and the zoom buttons, which the floor and the lobby wire to their screen's camera acts; and
  * `wire/camera-view.js`, how each page shows the camera — at once, or as a glide, and for the lobby's ride
- * a COMMITTED glide. The building view (Appendix B row 47, card#13033) is the wires' third caller, with its 3-D acts and
- * the three options each wire gained for it, which the legs here hold the 2-D callers unchanged by; how that page wires
- * them is `Tests\Feature\Building\BuildingPageWiringTest`'s.
+ * a COMMITTED glide. Each wire also takes an option the 2-D callers do not pass (the wheel's point, a page's own glide
+ * step and arrival, the keys' shortcuts), which the legs here hold the 2-D callers unchanged by.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ THE SHIPPED MODULES, UNDER `node`, WITH STAND-IN ELEMENTS AND A STUBBED FRAME CLOCK
@@ -55,7 +54,7 @@ use Tests\TestCase;
  * ⛔ A GESTURE OVER AN ELEMENT THAT DECLARES IT SCROLLS IS ITS OWN WHILE IT CAN MOVE (card#12113, § 4.1's directory):
  * the wheel, and the drag decided at its first move and kept — `scrollerDefects()`.
  *
- * ⛔ THE BUILDING VIEW's OPTIONS, EACH DEFAULTING TO WHAT THE FLOOR AND THE LOBBY DO (card#13033): the plain wheel hands
+ * ⛔ THE WIRES' OPTIONS, EACH DEFAULTING TO WHAT THE FLOOR AND THE LOBBY DO: the plain wheel hands
  * `pan()` the cursor beside its deltas; `cameraView()` steps on a page's own `between` and tells its `onArrive` when a glide
  * that ran its length, or a cut, reaches its destination — never an interrupted one — and answers `gliding()`; `offerKeys()`
  * names the shortcuts a page gives it. The legs above, which pass none of them, are the controls that the floor and the
@@ -117,7 +116,7 @@ class TheCameraWireIsOneForEveryPageTest extends TestCase
         $this->assertNotSame([['applied' => 'from'], ['applied' => 'between'], ['applied' => 'other']], $log, 'CONTROL (a glide never stopped) did not bite');
     }
 
-    // ── The building view's options to the wires: the wheel's point, the view's step and arrival, the keys (card#13033) ──
+    // ── The wires' options: the wheel's point, a page's own glide step and arrival, the keys ──
 
     /**
      * A page's own step, and its arrival hook: the glide steps on the page's `between` — not `camera.js`'s, which the
@@ -212,8 +211,8 @@ class TheCameraWireIsOneForEveryPageTest extends TestCase
     }
 
     /**
-     * card#13033 (the seat's ruling of 2026-11-10): the wheel's two acts and Safari's pinch are each handed the input
-     * event's own `timeStamp` as their last argument — the time the building view's acts read their gesture gap from.
+     * The wheel's two acts and Safari's pinch are each handed the input event's own `timeStamp` as their last argument —
+     * the time an act that times a gesture reads its gap from.
      */
     public function test_green_each_wheel_and_pinch_act_is_handed_its_events_time(): void
     {

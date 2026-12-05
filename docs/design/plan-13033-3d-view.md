@@ -1,5 +1,7 @@
 # card#13033 — design and build plan: the building in 3D (stage 1), and the floor in 3D (stage 2, outline)
 
+⚠ **Stage 1 is retired.** The building view this file plans was removed on 2026-11-20 by the operator's ruling (`FLOOR.md` § 13 row 118): its page, modules, tests and browser leg are deleted and `/building` redirects to the lobby. This file is history; the 3-D floor's camera frame, label cull and texture size, first built here in `building/stack-model.js`, live in `floor3d/camera-frame.js`, `floor3d/label-cull.js` and `floor3d/svg-texture.js`.
+
 **What this file is.** The design and the build plan for one card, in the shape `plan-12987-cab-door-view.md`
 set: written for the coder who implements stage 1 and the reviewer who attacks it. It owns the *derivation*,
 the *sequence* and the *acceptance list as observables*; it owns no rule. Every rule lives in `FLOOR.md`, which

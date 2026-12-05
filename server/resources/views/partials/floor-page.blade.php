@@ -100,17 +100,15 @@
             <button type="button" id="floor-zoom-in" hidden>Zoom in</button>
             <button type="button" id="floor-zoom-out" hidden>Zoom out</button>
             <button type="button" id="floor-fit" hidden>Fit the floor</button>
-            <a class="pill" href="{{ url('/') }}">Whole building</a>
-            {{-- The building in 3D (card#13033, the operator's ruling 2 of 2026-11-09); *Whole building* stays the lobby. --}}
-            <a class="pill building-pill" href="{{ route('building.view') }}">3D</a>
+            <a class="pill" href="{{ url('/') }}">Lobby</a>
             {{--
                 The other drawing of THIS floor (card#13033 stage 2, the operator's answer Q3 A: the 3-D floor beside
-                the 2-D page first): *Floor in 3D* from the 2-D page, *2D* back from the 3-D one.
+                the 2-D page first): *3D* from the 2-D page, *2D* back from the 3-D one.
             --}}
             @if ($route === '3d')
                 <a class="pill floor-route-pill" href="{{ route('floor', ['floor' => $floor]) }}">2D</a>
             @else
-                <a class="pill floor-route-pill" href="{{ route('floor3d.view', ['floor' => $floor]) }}">Floor in 3D</a>
+                <a class="pill floor-route-pill" href="{{ route('floor3d.view', ['floor' => $floor]) }}">3D</a>
             @endif
         </nav>
     </div>

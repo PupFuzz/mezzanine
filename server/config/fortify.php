@@ -176,8 +176,9 @@ return [
         //     login never sets), but a bypass that is caught one layer later is still a
         //     bypass of this layer. Re-enabling it is a decision about what "MFA" means
         //     for this app, not a config tweak.
-        //     `laravel/passkeys` remains an unavoidable hard dependency of Fortify 1.38;
-        //     with the feature absent it registers no route (asserted in AuthSurfaceTest).
+        //     `laravel/passkeys` stays installed because laravel/fortify requires it (its
+        //     `require` in composer.lock); with the feature absent it registers no route
+        //     (asserted in AuthSurfaceTest).
         //
         // Features::resetPasswords(), Features::emailVerification()
         //     BOTH ARE A PRODUCT DECISION, NOT A MISSING MAILER — corrected in card#9077, which

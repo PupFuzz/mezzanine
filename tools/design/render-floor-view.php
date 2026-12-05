@@ -17,10 +17,10 @@
  * with a FIXTURE token (never a minted one), the button's ingest URL derived by the controller's own
  * `tokenFileIngestUrl()` from `app.url` — the second argument, `https://mezzanine.example` when absent.
  *
- * `building-view.browser.mjs` (card#13033) needs the building view (`building`), the same way — through the layout, as the
- * route serves it; and `floor3d.browser.mjs` (card#13033 stage 2) the 3-D floor (`floor3d`), `/floor/{floor}/3d`'s view.
+ * `floor3d.browser.mjs` (card#13033 stage 2) needs the 3-D floor (`floor3d`), `/floor/{floor}/3d`'s view, the same way —
+ * through the layout, as the route serves it.
  *
- *   php tools/design/render-floor-view.php [floor|floor3d|dashboard|login|console|building|tokens-issued [<app.url>]]
+ *   php tools/design/render-floor-view.php [floor|floor3d|dashboard|login|console|tokens-issued [<app.url>]]
  */
 
 use App\Admin\ConsoleModules;
@@ -57,7 +57,6 @@ echo match ($which) {
     'floor' => view('floor', ['floor' => 'aimla', 'seat' => null])->render(),
     'floor3d' => view('floor3d', ['floor' => 'aimla', 'seat' => null])->render(),
     'dashboard' => view('dashboard')->render(),
-    'building' => view('building')->render(),
     'login' => view('auth.login')->render(),
     'console' => view('console.index', ['modules' => ConsoleModules::all(), 'active' => null])->render(),
     'tokens-issued' => (function () use ($argv): string {

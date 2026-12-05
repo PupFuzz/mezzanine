@@ -7,10 +7,9 @@ use Tests\Feature\Support\ModuleSpecifiers;
 use Tests\TestCase;
 
 /**
- * **The floor's composition is one, for the floor page and the building view.** `docs/design/FLOOR.md` Appendix B row 47
- * (card#13033 slice 1; `docs/design/plan-13033-3d-view.md` § 2 item 1, § 8 item 1): `floor/floor-compose.js` holds the
- * floor's composition — rooms placed, each room's desks slotted — and the scene's input assembly, hoisted out of
- * `floor/floor-screen.js` so a second screen composes a floor by the same code rather than by a copy of it.
+ * **The floor's composition is one.** `floor/floor-compose.js` holds the floor's composition — rooms placed, each room's
+ * desks slotted — and the scene's input assembly, apart from `floor/floor-screen.js`, so any screen composes a floor by
+ * the same code rather than by a copy of it.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ WHAT IS HELD, each planted and watched red:

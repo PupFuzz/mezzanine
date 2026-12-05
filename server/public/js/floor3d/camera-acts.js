@@ -6,9 +6,9 @@
  * (card#13033 stage 2 slice 2).
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- * ⛔ THE KEYBOARD MAP (the seat's ruling, plan § 12 item 3, as `/building`'s arrows turn its view): an arrow turns —
+ * ⛔ THE KEYBOARD MAP (the seat's ruling, plan § 12 item 3): an arrow turns —
  * `←`/`→` the azimuth, `↑`/`↓` the tilt, within the limits the controls hold — by the turn a drag of `PAN_STEP_PX`
- * across the stage makes (`wire/camera.js`'s `turnOf()`, the building view's rate); Shift + an arrow pans the target
+ * across the stage makes (`wire/camera.js`'s `turnOf()`, a drag's rate); Shift + an arrow pans the target
  * along the floor by the same step; `+`/`−` and the zoom buttons dolly by the house notch (`ZOOM_STEP`); *Fit the floor*
  * sets the entry pose; Page Up / Page Down raise and lower the eye by `RISE_STEP` (`riseStep()`), and Alt + a vertical
  * drag by its movement (`rise()`, which `floor-paint.js` hands the drag). The keys wire hands each arrow as a drag of the scene (`dx`, `dy`) with its

@@ -30,7 +30,7 @@
  *    which moved nothing, are the browser's too;
  *  · THE WHEEL CHOOSES BY `ctrlKey`: a plain wheel — a mouse's notch, a trackpad's two-finger scroll —
  *    is the screen's `pan()`, carrying the event's `deltaX`, `deltaY` and `deltaMode`, and the cursor on the drawing
- *    as a second argument a 2-D screen's pan does not read (the building view's acts aim a snap with it, card#13033); a Ctrl+wheel — a
+ *    as a second argument a 2-D screen's pan does not read; a Ctrl+wheel — a
  *    mouse's Ctrl+notch, or a trackpad's pinch, which a browser delivers as one — is its `zoom()` about
  *    the cursor, carrying `deltaY` and `deltaMode`. Either takes the event from the page: its scroll, or
  *    the browser's own page zoom — while the act answers that it `consumed` the event. A pan the camera
@@ -38,8 +38,8 @@
  *    and showing nothing (the edge, card#11045 Q3, the operator's ruling of 2026-10-01); a zoom over a
  *    framed drawing is always consumed — each the screen's answer, never this file's;
  *  · EVERY WHEEL, CTRL+WHEEL AND PINCH ACT IS HANDED ITS EVENT's `timeStamp` AS ITS LAST ARGUMENT — the input's own time,
- *    which a 2-D screen's acts do not read; the building view's acts read their gesture gap from it, never from when the
- *    handler runs, which a long task on the page delays (card#13033, the seat's ruling of 2026-11-10);
+ *    which a 2-D screen's acts do not read — an act that times a gesture reads it from this, never from when the
+ *    handler runs, which a long task on the page delays;
  *  · ⛔ AN ELEMENT INSIDE THE DRAWING THAT DECLARES IT SCROLLS (`data-camera-scrolls` — the lobby's directory, FLOOR.md
  *    § 4.1, card#12113) HAS THE PAN GESTURE WHILE IT CAN STILL MOVE THE GESTURE's WAY, and the camera has it otherwise —
  *    the edge rule above, one level in. A plain wheel over it is asked of it first: while it can still scroll the

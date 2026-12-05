@@ -24,6 +24,7 @@
  */
 
 import { pointAt } from '../floor/route.js';
+import { snackActAt } from '../floor/snack-act.js';
 
 /** The eyes' blink, in loop frames: shut on the last of every this many (§ 6.2 A3/A4's *blink*; the seat's choice). */
 export const BLINK_LOOP = 8;
@@ -129,16 +130,23 @@ export function inFlightAt(fx, span, since) {
 }
 
 /**
- * A walker's pose at `t` ms into its walk, and the kind of the leg it is on (`null` once the walk has ended or without
- * its motion): the walk clip stepping at its frame rate only inside a `walk` leg, and its standing frame (the clip's
- * first) on every other leg — a `stand` at a table, a door or a call button, a `cab` ride or step, an `inside` wait, an
- * intern's `seat` — and once it has ended. The leg is `route.js`'s `pointAt()`'s, the one that places the walker: a
- * walk's legs run end to end from frame 0, so it is the leg whose frames hold `t`, as the 2-D painter's stride window
- * (`strides()`) is a walk leg's frames.
+ * A walker's pose at `t` ms into its walk, the kind of the leg it is on (`null` once the walk has ended or without its
+ * motion), and the snack item in its hand (`null` for none): the walk clip stepping at its frame rate only inside a `walk`
+ * leg; at a snack table, the act `floor/snack-act.js`'s `snackActAt()` answers — the reach, the hold, the lift, the sip or
+ * the bite, the set-down, with the cup or the donut in hand while it holds it; and its standing frame (the walk clip's
+ * first) on every other leg — a `stand` at a door or a call button, a `cab` ride or step, an `inside` wait, an intern's
+ * `seat` — and once it has ended. The leg is `route.js`'s `pointAt()`'s, the one that places the walker: a walk's legs
+ * run end to end from frame 0, so it is the leg whose frames hold `t`, as the 2-D painter's stride window (`strides()`)
+ * is a walk leg's frames.
  */
 export function walkAt(characters, fx, t, running) {
     const walk = characters.CLIPS.walk;
     const leg = running ? fx.legs[pointAt(fx, t).leg].kind : null;
+    const act = snackActAt(fx, t, running);
 
-    return { pose: walk[leg === 'walk' ? Math.floor(t / fx.frame_interval_ms) % walk.length : 0], leg };
+    if (act !== null) {
+        return { pose: act.pose, leg, item: act.shown ? act.item : null };
+    }
+
+    return { pose: walk[leg === 'walk' ? Math.floor(t / fx.frame_interval_ms) % walk.length : 0], leg, item: null };
 }

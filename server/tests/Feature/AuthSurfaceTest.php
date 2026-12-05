@@ -8,10 +8,11 @@ use Tests\TestCase;
 /**
  * What the authentication surface must NOT contain, and the middleware that must stay on it.
  *
- * Fortify 1.38's stock config/fortify.php enables passkeys and self-registration. Both are
- * turned off in this application's config; these assertions are what makes turning them back
- * on a visible act rather than an unnoticed one — a re-published config, or a merge that
- * restores the stock features array, reds here instead of quietly adding a login path.
+ * Fortify's stock config (the `stubs/fortify.php` it publishes) enables passkeys and
+ * self-registration. Both are turned off in this application's config; these assertions are
+ * what makes turning them back on a visible act rather than an unnoticed one — a re-published
+ * config, or a merge that restores the stock features array, reds here instead of quietly
+ * adding a login path.
  */
 class AuthSurfaceTest extends TestCase
 {

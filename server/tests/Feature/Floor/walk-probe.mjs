@@ -12,7 +12,7 @@
  *                rect but a door set into a side wall's (card#13033), resolved through `scene.js`'s `mapTiles()` and
  *                `tileset.js`'s reader — the obstacles H1 and H15 hold a path to — and EVERY `desks` object routed to the threshold (H17), with the cost of the lattice and
  *                every route together, measured `repeat` times (H9). `walls` paints extra `wall` tiles into a COPY of
- *                the map first (`[[col, row], …]`, H17's plant).
+ *                the map first (`[[col, row], …]`, H17's plant), and `lift` empties those `furniture` cells in it.
  *   `walks`    — card#12846: every walk a map routes, both ways, each on its walker's own body's lattice — every seat's
  *                to the elevator's threshold, the tall snack table's spot 0 and the restroom door's threshold, and every
  *                intern stool's to the threshold, the low table's spot 0 and the door's — with its tier, a seat's
@@ -238,10 +238,11 @@ const thresholdOn = (g, d, geometry, open) => {
 
 /**
  * A floor as the scene reads it — the map at `path` (the shipped default when absent), its tileset and the registry's
- * kinds, `walls` painted into a COPY of it first — for the `shipped` and `walks` modes: the grid, the threshold, every
- * `desks` object placed as the scene places it, every `wall` and standing tile's rect, and the lattice for one body.
+ * kinds, `walls` painted into a COPY of it first and the `furniture` cells at `lift` emptied in it — for the `shipped` and
+ * `walks` modes: the grid, the threshold, every `desks` object placed as the scene places it, every `wall` and standing
+ * tile's rect, and the lattice for one body.
  */
-const floorOf = (path, extraWalls = [], mirror = false) => {
+const floorOf = (path, extraWalls = [], mirror = false, lift = []) => {
     const map = loadMap(path, mirror);
     const grid = mapGrid(map);
 
@@ -251,6 +252,10 @@ const floorOf = (path, extraWalls = [], mirror = false) => {
         for (const [col, row] of extraWalls) {
             walls.data[row * grid.width + col] = 3;
         }
+    }
+
+    for (const [col, row] of lift) {
+        map.layers.find((l) => l.name === 'furniture').data[row * grid.width + col] = 0;
     }
 
     const seen = read(map);
@@ -286,7 +291,7 @@ const floorOf = (path, extraWalls = [], mirror = false) => {
 };
 
 if (input.mode === 'shipped') {
-    const { extent, door, desks, obstacles, latticeFor } = floorOf(input.map, input.walls ?? []);
+    const { extent, door, desks, obstacles, latticeFor } = floorOf(input.map, input.walls ?? [], false, input.lift ?? []);
     const once = () => {
         const g = latticeFor(walkerSize(CHARACTER));
 
@@ -570,6 +575,8 @@ if (input.mode === 'snack') {
         dwell_s: scene.SNACK_DWELL_S,
         lines: SNACK_LINES,
         return_lines: SNACK_RETURN_LINES,
+        items: (await mod('floor/snack-act.js')).SNACK_ITEMS,
+        act_frames: (await mod('floor/snack-act.js')).SNACK_ACT_FRAMES,
         tables: scene.SNACK_TABLES,
         clearance: CLEARANCE,
         bodies,

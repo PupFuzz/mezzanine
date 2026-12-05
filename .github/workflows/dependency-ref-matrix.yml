@@ -1,23 +1,26 @@
-# ── VENDORED from coord 0.66.0 — the CALLER of the scheduled dependency-advisory audit. A body edit reds bin/vendor-pin-check.sh until declared below. ──
+# ── VENDORED from coord 0.79.0 — the CALLER of the scheduled dependency-advisory audit. A body edit reds bin/vendor-pin-check.sh until declared below. ──
 #
 #   upstream repo     PupFuzz/agent-board-framework  (PRIVATE — a public CI runner cannot clone it)
 #   upstream path     plugins/coord/templates/security/workflows/dependency-ref-matrix.yml
-#   vendored from     70fd3207c96f7240f7368c93de277970ac39598e   (marketplace, the v0.66.0 release merge)
-#   plugin version    coord 0.66.0
-#   upstream sha256   9a2d3b954939a24d12976ba1720a2e6d2fc0c67e3df8d0a09a47b816cc9a80ed
+#   vendored from     31191341a2176a81f5e15b6d72e80282a2df168c   (marketplace, the v0.79.0 release merge)
+#   plugin version    coord 0.79.0
+#   upstream sha256   8d43938cf2c9e16c7832fdd7555b9bbe9ebf424de0b4f7e8ed925b7f552e047d
 #
 # That sha256 is the WHOLE upstream file; `bin/vendor-pin-check.sh` pins the BODY (from the first
 # line that is neither blank nor a comment), which is a different figure. Re-derive this one
-# against a marketplace clone:   git show 70fd3207:plugins/coord/templates/security/workflows/dependency-ref-matrix.yml | sha256sum
+# against a marketplace clone:   git show 31191341:plugins/coord/templates/security/workflows/dependency-ref-matrix.yml | sha256sum
 #
 # DECLARED LOCAL EDITS — each is also a FRAGMENTS row in `bin/vendor-pin-check.sh`, which reds
 # when one leaves the body. Outside these edits, the text below this block was upstream's byte for
 # byte when vendored (checked by diff against the commit above); the body pin holds it there.
 #   (1) the `uses:` slug names this repo
 #       (fragment: `uses: PupFuzz/mezzanine/.github/workflows/dependency-audit.yml@dev`).
+#   Retired at the v0.79.0 re-vendor: edit (2), which switched bump PRs off by operator decision
+#   (2026-11-23, card#13794). Upstream removed the bump job, so the caller passes no `leg`,
+#   `bump_prs` or secret, and the audit opens no PR, which is what that decision asked for.
 #
-# TO RE-VENDOR: copy upstream's file over everything below this block, re-apply the edits above,
-# then re-pin with the command `bin/vendor-pin-check.sh` prints on a red.
+# TO RE-VENDOR: this file moves with `bin/dependency-audit.selftest.sh`, whose header names the
+# whole set and the procedure.
 # ── END MEZZANINE VENDOR HEADER ────────────────────────────────────────────────────────────────
 # dependency-ref-matrix.yml — the CALLER: audits the RELEASE ref and the INTEGRATION ref on a
 # clock, through one shared implementation (`dependency-audit.yml`, the callee).
@@ -110,7 +113,7 @@ jobs:
           # accept a run that cannot say what it read.
           fail() { printf 'REPORT: RED — %s\n' "$1" >&2; exit 1; }
           [ "${AUDIT_RESULT:-}" = "success" ] \
-            || fail "the audit matrix concluded '${AUDIT_RESULT:-<absent>}', not success — at least one audited ref did not complete. A leg that did not finish measured nothing."
+            || fail "the audit matrix concluded '${AUDIT_RESULT:-<absent>}', not success — at least one audited ref reported a finding or an error, or did not finish (that leg's run says which). A leg that did not finish measured nothing."
           [ -n "${AUDIT_POPULATION:-}" ] \
             || fail "the audit reported NO population output. A run that cannot say what it read is not evidence that anything was read."
           printf '%s' "$AUDIT_POPULATION" | jq -e 'type == "object"' >/dev/null 2>&1 \
@@ -121,8 +124,16 @@ jobs:
             || fail "population status is '$(pop_str status)', not 'audited' — a source did not complete."
           [ "$(pop_int manifests)" -ge 1 ] \
             || fail "population reports $(pop_int manifests) lockfile(s) — this run audited NOTHING and must not read as clean."
-          [ "$(pop_int packages)" -ge 1 ] \
-            || fail "population reports $(pop_int packages) package(s) — the lockfiles were found but nothing was resolved from them."
+          # Only the lockfiles source 2 supports carry packages, so a population that names none of
+          # those must name the ones source 1 alone read instead.
+          supported="$(printf '%s' "$AUDIT_POPULATION" | jq -r 'if has("supported_manifests") then .supported_manifests | length else "unstated" end')"
+          if [ "$supported" = 0 ]; then
+            [ "$(printf '%s' "$AUDIT_POPULATION" | jq -r '.unsupported_manifests // [] | length')" -ge 1 ] \
+              || fail "population names no lockfile source 2 supports and none it does not — this run found nothing and must not read as clean."
+          else
+            [ "$(pop_int packages)" -ge 1 ] \
+              || fail "population reports $(pop_int packages) package(s), source-2-supported lockfiles: $supported — the lockfiles were found but nothing was resolved from them."
+          fi
           [ "$(pop_int errors)" -eq 0 ] \
             || fail "population reports $(pop_int errors) source error(s) — an unreadable source is not a clean one."
           printf 'REPORT: population asserted — %s\n' "$AUDIT_POPULATION"

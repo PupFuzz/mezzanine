@@ -83,6 +83,7 @@ class TheThreeDFloorsCameraStaysAboveTheFloorTest extends TestCase
             'a walk whose slide moves the eye alone (the distance and the pitch change)' => [$limits, '    const held = add(t, slide);', '    const held = t;', 'move', 'view-limits'],
             'a pan up the screen (the shared configuration)' => [$limits, '    controls.screenSpacePanning = false;', '    controls.screenSpacePanning = true;', 'move', 'view-limits'],
             'the camera not turned to the held target' => [$limits, "    camera.lookAt(target);\n", '', 'turn', 'view-limits'],
+            'the sphere fitted to the vertical half-angle on every stage' => ['../floor3d/camera-frame.js', '    const half = Math.min(fov / 2, Math.atan(Math.tan(fov / 2) * aspect));', '    const half = fov / 2;', 'limits', 'view-limits'],
             'no gap at the walls' => [$limits, '    const gap = NEAR * Math.hypot(1, half, half * aspect);', '    const gap = 0;', 'limits', 'view-limits'],
             'a gap of the near distance alone' => [$limits, '    const gap = NEAR * Math.hypot(1, half, half * aspect);', '    const gap = NEAR;', 'limits', 'view-limits'],
             'the front closed at the floor\'s edge' => [$limits, 'max: Object.freeze({ x: extent.w / 2 - gap, z: extent.d / 2 + max }),', 'max: Object.freeze({ x: extent.w / 2 - gap, z: extent.d / 2 }),', 'confine', 'view-limits'],
