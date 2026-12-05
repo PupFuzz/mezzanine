@@ -42,6 +42,7 @@ import { perchPoint } from './bird.js';
 import { keyOf } from '../wire/seat-key.js';
 import { SNACK_LINES } from './snack-lines.js';
 import { RESTROOM_RETURN_LINES, SNACK_RETURN_LINES } from './return-lines.js';
+import { SNACK_ITEMS } from './snack-act.js';
 
 // The pure readers a page without this module's scene machinery also needs (the cab's door view, card#12987) live
 // in modules that import no animation; each name stays readable from here.
@@ -407,10 +408,11 @@ export function snackDay(draw, key, day, chain = SNACK_CHAIN) {
 /**
  * card#12785 — ONE BREAK (§ 6.6 item 4): the break of walker `key` that begins at absolute second `start` — its dwell,
  * `45 + draw(key, 'snack-dwell:' + start) mod 31` seconds, and its food line, `draw(key, 'snack-line:' + start) mod` the
- * length of `snack-lines.js`'s list (drawn only for a busy walker, § 6.6 item 4), and its return line (card#13521),
- * `draw(key, 'snack-return-line:' + start) mod` the length of `return-lines.js`'s snack list — the character tree's one
- * seeded draw over the walker's key (the seat's, or the intern's `<seat key>~<call_id>`) and the break's own second, so
- * every viewer and every reload draw one break, one dwell and one line each way.
+ * length of `snack-lines.js`'s list (drawn only for a busy walker, § 6.6 item 4), its return line (card#13521),
+ * `draw(key, 'snack-return-line:' + start) mod` the length of `return-lines.js`'s snack list, and what it takes from the
+ * table, `draw(key, 'snack-item:' + start) mod` the length of `SNACK_ITEMS` — a coffee or a donut (`snack-act.js`) — the
+ * character tree's one seeded draw over the walker's key (the seat's, or the intern's `<seat key>~<call_id>`) and the break's own second, so
+ * every viewer and every reload draw one break, one dwell, one line each way and one item.
  */
 export function snackBreak(draw, key, start) {
     return Object.freeze({
@@ -418,6 +420,7 @@ export function snackBreak(draw, key, start) {
         dwell_s: SNACK_DWELL_S.min + (draw(key, `snack-dwell:${start}`) % (SNACK_DWELL_S.max - SNACK_DWELL_S.min + 1)),
         line: draw(key, `snack-line:${start}`) % SNACK_LINES.length,
         return_line: draw(key, `snack-return-line:${start}`) % SNACK_RETURN_LINES.length,
+        item: SNACK_ITEMS[draw(key, `snack-item:${start}`) % SNACK_ITEMS.length],
     });
 }
 
@@ -1911,6 +1914,8 @@ function snackCorner(tables, desks, models, anchors, walking, input, box) {
                 // card#13521: its return line, an index into `return-lines.js`'s snack list, under the same condition.
                 line: schedule.line,
                 return_line: schedule.return_line,
+                // What the walker takes at the table and acts out on its stand there (`snack-act.js`).
+                item: schedule.item,
                 table: best.t.id,
                 table_kind: best.t.kind,
                 spot: Object.freeze({ table: best.t.id, index: k, at: s.at, spacing }),

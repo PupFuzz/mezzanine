@@ -19,7 +19,7 @@ const C = await import(pathToFileURL(join(HERE, '..', '..', '..', '..', 'resourc
 const { heldRendering } = await import(pathToFileURL(join(wire, 'animation-set.js')).href);
 const K = await import(pathToFileURL(join(wire, '..', 'floor3d', 'clip-clock.js')).href);
 
-const legs = { pose: [], offset: [], phase: [], still: [], repeat: [], walk: [], forms: [] };
+const legs = { pose: [], offset: [], phase: [], still: [], repeat: [], walk: [], snack: [], forms: [] };
 const printed = { reads: 0, pairs: {} };
 
 /** The seat keys the probe reads: a corpus wide enough that a pair of them differs in phase for every loop length. */
@@ -197,6 +197,75 @@ for (const since of [0, 1010, 9 * I, 31 * I]) {
 
     if (running || K.walkAt(C, still, t, running).pose !== C.CLIPS.walk[0]) {
         legs.walk.push(`the walker drawn without its motion steps at ${since} ms`);
+    }
+}
+
+// ── the act at the snack table (FLOOR.md § 6.6 item 4): on a trip carrying its break's item, the `stand` at the table
+// steps reach, then rounds of hold, lift and sip or bite while one fits whole, the spare frames on the last hold, then the
+// set-down — the item in hand from the end of the reach to the set-down, never on a walk. Expected here from § 6.6's
+// phase lengths (`SNACK_ACT_FRAMES`), counted from the stand's first frame, never from the module's own phase list.
+const { SNACK_ACT_FRAMES: F } = await import(pathToFileURL(join(wire, '..', 'floor', 'snack-act.js')).href);
+
+for (const item of ['coffee', 'donut']) {
+    const stand = { kind: 'stand', start: 8, frames: 61, at: pt(80, 0), why: 'snack' };
+    const snackTrip = {
+        item, frames: 73, frame_interval_ms: I, elapsed_ms: 0,
+        legs: [walkLeg(0, 8, pt(0, 0), pt(80, 0)), stand, walkLeg(69, 4, pt(80, 0), pt(0, 0))],
+    };
+    const taste = item === 'coffee' ? 'sip' : 'bite';
+    const round = F.hold + F.lift + F.taste;
+    const rounds = Math.floor((stand.frames - F.reach - F.put) / round);
+    const expected = (f) => {
+        const rel = f - stand.start;
+
+        if (rel < 0 || rel >= stand.frames) {
+            return null;
+        }
+
+        if (rel < F.reach) {
+            return ['snack-reach', null];
+        }
+
+        if (rel >= stand.frames - F.put) {
+            return ['snack-put', null];
+        }
+
+        const r = rel - F.reach;
+        const m = r >= rounds * round ? 0 : r % round;
+
+        return [m < F.hold ? 'snack-hold' : m < F.hold + F.lift ? 'snack-lift' : `snack-${taste}`, item];
+    };
+    const seen = new Set();
+
+    for (let since = 0; since <= snackTrip.frames * I + 500; since += 125) {
+        const { t, running } = K.inFlightAt(snackTrip, snackTrip.frames * I, since);
+        const got = K.walkAt(C, snackTrip, t, running);
+        const want = running ? expected(Math.floor(t / I)) : null;
+
+        if (want !== null) {
+            seen.add(want[0]);
+        }
+
+        if (want === null ? got.item !== null || got.pose.startsWith('snack-') : got.pose !== want[0] || got.item !== want[1]) {
+            legs.snack.push(`the ${item} walker at ${since} ms shows ${got.pose} holding ${got.item} — not ${want === null ? 'its walk, empty-handed' : `${want[0]} holding ${want[1]}`}`);
+        }
+    }
+
+    for (const pose of ['snack-reach', 'snack-hold', 'snack-lift', `snack-${taste}`, 'snack-put']) {
+        if (!seen.has(pose)) {
+            legs.snack.push(`CONTROL: no instant of the ${item} walker's ${pose} was read`);
+        }
+
+        if (C.POSES[pose] === undefined) {
+            legs.snack.push(`the act's ${pose} is no pose of the character tree`);
+        }
+    }
+
+    // Without its motion the walker acts nothing and holds nothing.
+    const still = K.walkAt(C, { ...snackTrip, frames: 0 }, 20 * I, false);
+
+    if (still.item !== null || still.pose !== C.CLIPS.walk[0]) {
+        legs.snack.push(`the ${item} walker drawn without its motion shows ${still.pose} holding ${still.item}`);
     }
 }
 

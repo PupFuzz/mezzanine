@@ -5,10 +5,9 @@
  * plan is `docs/design/plan-13033-3d-view.md` § 2 item 1).
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- * ⚠ HOISTED HERE AT ITS SECOND CALLER. The floor screen (`floor/floor-screen.js`'s `#drawFloor()`) composed its one
- * floor inline; the building view composes every floor, and a second copy of *where does this desk stand* would be
- * two answers free to disagree. What moved is the PURE half — a function of the composed floor row, the client's
- * `Building` and the held seats. What did not move is everything that reads the journal: § 3.3's displacement and
+ * THE PURE HALF OF THE FLOOR SCREEN's COMPOSITION (`floor/floor-screen.js`'s `#drawFloor()` calls it), kept apart so
+ * that *where does this desk stand* has one answer: a function of the composed floor row, the client's `Building` and the
+ * held seats. Everything that reads the journal stays out: § 3.3's displacement and
  * § 5.7's coordination lines stay in the floor screen, over the `assignments` this answers, so one assignment per
  * room per render is still what both the desks and the displacement read.
  *
@@ -77,7 +76,7 @@ export function mapFailureNotice(installId, status) {
         : `room map could not be loaded — HTTP ${status} — ${installId}`;
 }
 
-/** § 9 F17's full-width statement, on every screen that composes floors — the floor route, and the building view. */
+/** § 9 F17's full-width statement, on the screen that composes a floor — the floor route. */
 export function layoutFailureStatement(status) {
     return status === null
         ? 'the building layout could not be loaded — no response'

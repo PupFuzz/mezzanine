@@ -47,7 +47,7 @@ const argOf = (flag) => { const i = argv.indexOf(flag); return i >= 0 ? argv[i +
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const L = await import(pathToFileURL(join(JS, 'floor3d', 'view-limits.js')).href);
-const { FOV, HOME_POLAR } = await import(pathToFileURL(join(JS, 'building', 'stack-model.js')).href);
+const { FOV, HOME_POLAR } = await import(pathToFileURL(join(JS, 'floor3d', 'camera-frame.js')).href);
 const { LOOP_FPS } = await import(pathToFileURL(join(JS, 'wire', 'animation-set.js')).href);
 const { PAN_STEP_PX, turnOf } = await import(pathToFileURL(join(JS, 'wire', 'camera.js')).href);
 const KITMAP = await import(pathToFileURL(join(KIT, 'map.js')).href);
@@ -367,6 +367,9 @@ const contrast = (a, b) => {
   return (x + 0.05) / (y + 0.05);
 };
 const PAINT = 'js/floor3d/floor-paint.js';
+/** A plant drawing the aquarium's fish still, as reduced motion does, on a page whose motion is on. */
+const STILL_FISH = P(PAINT, '                reduce,\n                ready: () => {', '                reduce: true,\n                ready: () => {');
+
 const CLIP = 'js/floor3d/clip-clock.js';
 const TRANSIENT = 'js/floor3d/transient-paint.js';
 const ROOM = 'js/floor3d/room-paint.js';
@@ -716,13 +719,15 @@ const ROWS = {
   },
 
   loop: {
-    what: 'the frame loop: it stops once nothing moves, restarts when a late kit file answers, wakes on a drag and draws it to rest at no more than a frame a display tick, and with only held loops running draws at most LOOP_FPS frames a second',
+    what: 'the frame loop: it stops once nothing moves (the aquarium\'s fish still under reduced motion), restarts when a late kit file answers, wakes on a drag and draws it to rest at no more than a frame a display tick, and with only held loops and the fish running draws at most LOOP_FPS frames a second while the fish swim',
     base: { run: quiet(), media: REDUCE },
     plants: [
       ['the stop condition dropped', { plant: [P(LOOP, '        if (raf !== null || next === 0) {', '        if (true) {')] }],
       ['the restart on a late resource dropped', { plant: [P(PAINT, "                ready: () => {\n                    onTerm(furnitureGroup, 'furniture');\n                    standShade();\n                    wake();", "                ready: () => {\n                    onTerm(furnitureGroup, 'furniture');\n                    standShade();")] }],
       ['the controls\' change not wired to the loop', { plant: [P(PAINT, "    controls.addEventListener('change', wake);", '')] }],
       ['the held loop\'s step sleep dropped (a frame each display refresh)', { plant: [P(LOOP, '            timer = window.setTimeout(() => {\n                timer = null;\n                wake();\n            }, next);', '            schedule();')] }],
+      ['the fish never placed on a frame', { plant: [P(PAINT, 'transients.place(now), swimStep(now)]', 'transients.place(now)]')] }],
+      ['the fish swimming under reduced motion', { plant: [P('js/floor3d/furniture.js', '} else if (p.swim !== undefined && !reduce) {', '} else if (p.swim !== undefined) {')] }],
       ['a settling frame queuing its successor past the one pending frame (two chains, doubling each tick)', { plant: [P(LOOP, '        if (raf !== null || next === 0) {\n            schedule();', '        if (raf !== null || next === 0) {\n            raf = window.requestAnimationFrame(frame);')] }],
     ],
     async run(chrome, c) {
@@ -739,6 +744,7 @@ const ROWS = {
           i = await p.inspect();
           f.stopped = [rest, i.frames];
           if (i.frames !== rest) d.push(`with nothing moving, ${i.frames - rest} frame(s) were drawn in a second — the loop did not stop`);
+          if (i.swimmers.length > 0) d.push(`under reduced motion ${i.swimmers.length} fish swim — they are drawn still`);
           // the first-party pieces stand without a file; the kit's pieces add their calls when their files answer
           const pieces = i.terms.furniture.calls;
           if (p.glb.size === 0) d.push('CONTROL: no kit file had been asked for');
@@ -757,20 +763,27 @@ const ROWS = {
         try {
           // held loops (the run's working desks, motion on) with the camera still: at most LOOP_FPS frames a second
           await p.settle(3000);
-          const h0 = (await p.inspect()).frames;
+          const i0 = await p.inspect();
           await sleep(HELD_WINDOW_S * 1000);
-          const h1 = (await p.inspect()).frames;
+          const i1 = await p.inspect();
+          const [h0, h1] = [i0.frames, i1.frames];
           f.held = (h1 - h0) / HELD_WINDOW_S;
+          f.fish = i1.swimmers.length;
+          if (i1.swimmers.length === 0) d.push('CONTROL: no fish swims on the floor — the swim was not measured');
+          const still = i1.swimmers.filter((at, k) => Math.hypot(at[0] - i0.swimmers[k][0], at[2] - i0.swimmers[k][2]) < 1e-6);
+          if (still.length > 0) d.push(`${still.length} of ${i1.swimmers.length} fish did not move in ${HELD_WINDOW_S} s with motion on — the fish do not swim`);
           if (f.held > LOOP_FPS + 1) d.push(`with the camera still and held loops running, ${f.held.toFixed(1)} frames a second were drawn — more than LOOP_FPS (${LOOP_FPS}) and a paint`);
           if (h1 === h0) d.push('CONTROL: no held loop drew a frame — the rest rate was not measured');
         } finally { p.close(); }
       }
-      // 3 — a drag under damping wakes the loop and draws to rest: motion on, so damping is on, and no held loop runs
+      // 3 — a drag under damping wakes the loop and draws to rest: motion on, so damping is on, and no held loop or fish runs
       {
-        const p = await open(chrome, { ...c, run: stillDesks(), media: [] }, { w: 640, h: 480 });
+        // the aquarium's fish drawn still, as reduced motion draws them, with motion (and so damping) on
+        const p = await open(chrome, { ...c, run: stillDesks(), media: [], plant: [...(c.plant ?? []), STILL_FISH] }, { w: 640, h: 480 });
         if (p.failed) return { defects: [p.failed], facts: {} };
         try {
           let i = await p.settle(2500);
+          if (i.swimmers.length > 0) d.push(`CONTROL: ${i.swimmers.length} fish swim on the still desks' floor — something besides the viewer moves`);
           const a0 = i.azimuth;
           const fr0 = i.frames;
           await p.ev(TICKS);

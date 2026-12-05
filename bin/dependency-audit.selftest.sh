@@ -1,41 +1,54 @@
 #!/usr/bin/env bash
-# ── VENDORED from coord 0.66.0 — the selftest of the scheduled dependency-advisory audit. A body edit reds bin/vendor-pin-check.sh until declared below. ──
+# ── VENDORED from coord 0.79.0 — the selftest of the scheduled dependency-advisory audit. A body edit reds bin/vendor-pin-check.sh until declared below. ──
 #
 #   upstream repo     PupFuzz/agent-board-framework  (PRIVATE — a public CI runner cannot clone it)
 #   upstream path     plugins/coord/templates/security/dependency-audit.selftest.sh
-#   vendored from     70fd3207c96f7240f7368c93de277970ac39598e   (marketplace, the v0.66.0 release merge)
-#   plugin version    coord 0.66.0
-#   upstream sha256   7fdb5496a1336f8818850058c3154131333c85d14ab1b9c9eb6da049d16cb436
+#   vendored from     31191341a2176a81f5e15b6d72e80282a2df168c   (marketplace, the v0.79.0 release merge)
+#   plugin version    coord 0.79.0
+#   upstream sha256   9364475c0a33ba65af539b01e94181d9173962abf55b7487a44d438083c1cb54
 #
 # That sha256 is the WHOLE upstream file; `bin/vendor-pin-check.sh` pins the BODY (from the first
 # line that is neither blank nor a comment), which is a different figure. Re-derive this one
-# against a marketplace clone:   git show 70fd3207:plugins/coord/templates/security/dependency-audit.selftest.sh | sha256sum
+# against a marketplace clone:   git show 31191341:plugins/coord/templates/security/dependency-audit.selftest.sh | sha256sum
 #
 # DECLARED LOCAL EDITS — each is also a FRAGMENTS row in `bin/vendor-pin-check.sh`, which reds
 # when one leaves the body. Outside these edits, the text below this block was upstream's byte for
 # byte when vendored (checked by diff against the commit above); the body pin holds it there.
-#   (1) the CALLEE / CALLER / FIX paths point at this repo's layout — workflows under
-#       .github/workflows/, fixtures in bin/dependency-audit-fixtures/ (fragments:
-#       `ROOT/.github/workflows/dependency-audit.yml"` from the CALLEE line and
-#       `HERE/dependency-audit-fixtures"` from the FIX line).
 #   (2) a body comment that cited another team's private coordination repository by issue and
 #       comment id names only the card, so this public repository carries no reference to it
 #       (card#12292; fragment: `# card#11434 (backend) within card#11604:`).
-#   The two workflow paths in upstream's own header below are re-pointed too; that is header
-#   text and is not pinned. ShellCheck's findings on this file are recorded in
-#   bin/shell-lint.baseline.tsv rather than annotated in the body, so the body stays upstream's.
+#   Retired at the v0.79.0 re-vendor: edit (1), the re-pointed CALLEE / CALLER / FIX paths, and
+#   edit (3), the caller arm's `bump_prs: 'off'` branch. Upstream now reads the workflows from an
+#   input and no longer has a bump job, so the body carries neither. The fixtures path moved into
+#   `bin/dependency-selftest-lib.sh`, whose header declares it.
 #
-# TO RE-VENDOR: copy upstream's file over everything below this block, re-apply the edits above,
-# then re-pin with the command `bin/vendor-pin-check.sh` prints on a red.
+# RUN IT WITH THIS REPOSITORY'S WORKFLOW DIRECTORY, which is not where upstream's default looks:
+#     bash bin/dependency-audit.selftest.sh --workflows .github/workflows
+# That is what `.github/workflows/dependency-audit-selftest.yml` runs. With no argument the suite
+# looks for `bin/workflows/`, finds nothing, and FAILS naming the path it tried.
+# ShellCheck's findings on this file are recorded in bin/shell-lint.baseline.tsv rather than
+# annotated in the body, so the body stays upstream's.
+#
+# TO RE-VENDOR: `bin/dependency-audit.selftest.sh`, `bin/dependency-advisory-notices.selftest.sh`,
+# `bin/dependency-advisory-notices-shape.selftest.sh`, `bin/dependency-selftest-lib.sh`,
+# `.github/workflows/dependency-audit.yml`, `.github/workflows/dependency-ref-matrix.yml`,
+# `.github/workflows/dependency-advisory-notices.yml` and `bin/dependency-audit-fixtures/` move
+# TOGETHER, from one upstream commit: the selftests extract and run the workflows' own blocks
+# against those fixtures, so a selftest from one revision over workflows or fixtures from another
+# reds (measured on the v0.77.0 refresh, card#13794). Copy each upstream file over everything below
+# its block, re-apply each file's declared edits, then re-pin with the command
+# `bin/vendor-pin-check.sh` prints on a red.
 # ── END MEZZANINE VENDOR HEADER ────────────────────────────────────────────────────────────────
 # dependency-audit.selftest.sh — proves the shipped dependency-advisory gate CAN FAIL, fails
 # for the right reason, and DISTINGUISHES an affected lockfile from a clean one (a check that
 # cannot fail is a decoration; a check that reds on everything is one too).
 #
 # WHAT IT RUNS. Every leg executes the SHIPPED YAML's own shell, extracted verbatim from
-# between the `# --- <name>` markers of .github/workflows/dependency-audit.yml and
-# .github/workflows/dependency-ref-matrix.yml. Nothing here re-implements the audit, so an assertion
-# cannot keep passing against logic the templates no longer ship.
+# between the `# --- <name>` markers of workflows/dependency-audit.yml and
+# workflows/dependency-ref-matrix.yml. Nothing here re-implements the audit, so an assertion
+# cannot keep passing against logic the templates no longer ship. The extraction, the harness and
+# the assertions are in `dependency-selftest-lib.sh` beside this file; the notices workflow has its
+# own suites, `dependency-advisory-notices.selftest.sh` and its shape one.
 #
 # ZERO NETWORK IN EVERY LEG. The network seams (`osv_scan`, `advisory_fetch`,
 # `registry_repo_lookup`, `reviewed_advisory_fetch`) live in the yml's CUSTOMIZE zone precisely
@@ -54,7 +67,9 @@
 #
 # THE CONTROLS. Mutants, each removing one guard from the extracted block, except the naive-fix
 # range mutant, which removes both halves of the naive fix, the two belowtag re-narrowing
-# mutants, which put back the narrower rule belowtag replaced, and the patched-version mutants
+# mutants, which put back the narrower rule belowtag replaced, the two comma-OR mutants that put
+# back a rule a fix removed (OR wherever some two pieces are apart, card#13220; OR wherever every
+# piece is bounded, card#13228), and the patched-version mutants
 # that put a named wrong reading in place of the shipped one (own line, tie, pre-release, a
 # bounded range overruled, an interval that begins at or above the fix overruled, an unread range
 # cleared by its patched text, a read range that cannot be compared overruled, the no-shared-lead
@@ -74,71 +89,15 @@
 # re-mints the swallowed-error defect and requires the class guard to catch it.
 set -uo pipefail
 
+SUITE=dependency-audit
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# MEZZANINE: the template keeps the workflows and fixtures beside this file; this repo keeps the
-# workflows under .github/workflows/ and the fixtures beside the script, as bin/pr-body-lint-fixtures/.
-ROOT="$(cd "$HERE/.." && pwd)"
-CALLEE="$ROOT/.github/workflows/dependency-audit.yml"
-CALLER="$ROOT/.github/workflows/dependency-ref-matrix.yml"
-FIX="$HERE/dependency-audit-fixtures"
-FAILURES=0
+. "$HERE/dependency-selftest-lib.sh" || { echo "FAIL: dependency-selftest-lib.sh is not beside this selftest, so no leg ran"; exit 1; }
+need_workflows "$CALLER"
+check_workflows_input dependency-audit.yml
+check_workflows_input dependency-ref-matrix.yml
 
-# MEMBERSHIP IS A `case` — NOT A PIPE INTO `grep -q`, AND NOT A HERESTRING EITHER (card#8080).
-# `grep -q` exits on its FIRST match and closes the pipe, so the writer takes SIGPIPE and dies
-# 141; under `pipefail` the PIPELINE is 141, and a TRUE membership comes back FALSE. Every
-# assertion below is a membership question about `$out`, an audit report that grows with the
-# population it describes, so the size gate is a matter of fixtures rather than of principle.
-# The herestring these lines USED to be (`grep -q PAT <<< "$out"`) removes the SIGPIPE and buys
-# the worse defect: MSYS blocks on a herestring past its own ~64 KiB window, turning a silent
-# wrong answer into a HUNG test on the fleet's Windows seat (ci-verdict.sh § (b), card#7692).
-# Byte-identical to `plugins/coord/hooks/bin/_selftest_match.sh`, which owns the argument and the
-# measurement; IN-FILE rather than sourced because this file SHIPS into an adopter's repo, where
-# that path is not one it can name. Two FRAMEWORK-REPO guards keep it honest — neither ships, so
-# nothing in your install runs either and nothing here depends on them being present:
-# `.githooks/pipe-grep-membership.selftest.py` reds if any copy goes back to the pipe (or to the
-# refused herestring), and `.githooks/membership-primitive-drift.selftest.py` reds if this copy
-# stops being byte-identical to the authority.
-has() { case "$1" in *"$2"*) return 0 ;; *) return 1 ;; esac; }
-
-fail() { echo "  FAIL: $1"; FAILURES=$((FAILURES + 1)); }
-ok()   { echo "  ok:   $1"; }
-finish() {
-  if [ "$FAILURES" -gt 0 ]; then echo "dependency-audit selftest: FAIL ($FAILURES)"; exit 1; fi
-  echo "dependency-audit selftest: all checks pass"; exit 0
-}
-
-for tool in jq sed awk find diff; do
-  # A missing prerequisite is NAMED, never skipped: a silent skip reports a green suite that
-  # ran none of these legs. jq is already a CI prerequisite for this repo's other guards.
-  command -v "$tool" >/dev/null 2>&1 || { fail "PREREQUISITE MISSING: $tool is not on PATH; this suite does not skip legs"; finish; }
-done
-
-extract() {  # $1=file $2=block-name -> the block body, de-indented by 10
-  sed -n "/--- $2\$/,/--- end $2\$/p" "$1" \
-    | grep -v -- "--- $2\$" \
-    | grep -v -- "--- end $2\$" \
-    | sed 's/^          //'
-}
-
-# ── §E extraction controls: every leg below is worthless if these are empty ──────────────
-BLOCKS=""
-BLOCK_NAMES="dep-audit-lib dep-audit-accept dep-audit-discovery dep-audit-source1 dep-audit-source2
-            dep-audit-report dep-audit-main"
-for name in $BLOCK_NAMES; do
-  body="$(extract "$CALLEE" "$name")"
-  if [ -z "$body" ]; then
-    fail "extraction of '$name' returned EMPTY — the yml markers moved; this selftest is testing nothing"
-    finish
-  fi
-  BLOCKS="$BLOCKS
-$body"
-done
-ok "$(wc -w <<< "$BLOCK_NAMES" | tr -d ' ') blocks extracted from the shipped callee ($(printf '%s' "$BLOCKS" | wc -l) lines)"
-if ! bash -n <(printf 'set -euo pipefail\n%s\n' "$BLOCKS") 2>/dev/null; then
-  fail "the extracted callee blocks do not PARSE — every leg below would red on a syntax error"
-  finish
-fi
-ok "extracted callee blocks parse"
+# ── §E extraction: the library extracted and parsed every callee block, or this suite ended ──
+ok "$(wc -w <<< "$BLOCK_NAMES" | tr -d ' ') blocks extracted from the shipped callee, and they parse ($(printf '%s' "$BLOCKS" | wc -l) lines)"
 
 REPORT_BLOCK="$(extract "$CALLER" "dep-matrix-report-assert")"
 [ -n "$REPORT_BLOCK" ] || { fail "extraction of 'dep-matrix-report-assert' returned EMPTY — the caller's markers moved"; finish; }
@@ -156,100 +115,108 @@ else
   ok "shipped CUSTOMIZE zone defines every network seam the blocks call (their bodies are NOT run here — no network)"
 fi
 
-# ── §W PERMISSIONS ARE GRANTED PER JOB (card#11434) ──────────────────────────────────────
-# Neither shipped workflow may carry a top-level `permissions:`, and every job under `jobs:` must
-# carry its own. PERM_AWK prints one line per violation, so an empty output is the pass; the
-# control below feeds it the workflow-level shape both files shipped with before card#11434.
-PERM_AWK='
-  /^permissions:/ { print "a top-level permissions: grant"; next }
-  /^jobs:/ { injobs = 1; next }
-  /^[^ #]/ { if (job != "" && !granted) print "job " job " has no permissions: of its own"; injobs = 0; job = ""; next }
-  injobs && /^  [A-Za-z0-9_-]+:[[:space:]]*$/ {
-    if (job != "" && !granted) print "job " job " has no permissions: of its own"
-    job = $1; sub(/:$/, "", job); granted = 0; jobs++; next }
-  injobs && /^    permissions:/ { granted = 1 }
-  END { if (job != "" && !granted) print "job " job " has no permissions: of its own"
-        if (!jobs) print "no job found under jobs:" }'
+# ── §W PERMISSIONS ARE GRANTED PER JOB, AND THE AUDIT PAIR GRANTS NO WRITE (card#11434) ────
+# No shipped audit workflow carries a top-level `permissions:`, every job under `jobs:` carries its
+# own, and each is `{}` or a block mapping whose every entry is `read` or `none`. Anything else is
+# refused, `write-all` and a flow mapping included: a grant this check cannot read is not a pass.
+perm_violations() {  # stdin = a workflow -> one line per violation, so an empty output is the pass
+  awk "$GRANTS_AWK" | awk -F'\t' '
+    $1 == "(top level)" { print "a top-level permissions: grant"; next }
+    { jobs++ }
+    $2 == "NONE" { print "job " $1 " has no permissions: of its own"; next }
+    $2 != "{}" { n = split($2, g, ", ")
+                 for (i = 1; i <= n; i++) if (g[i] !~ /^[a-z-]+: (read|none)$/) print "job " $1 " grants " g[i] }
+    END { if (!jobs) print "no job found under jobs:" }'
+}
 for wf in "$CALLEE" "$CALLER"; do
-  perm="$(awk "$PERM_AWK" "$wf")"
-  [ -z "$perm" ] && ok "$(basename "$wf"): no top-level permissions:, and every job grants its own" \
-    || fail "$(basename "$wf"): permissions must be granted per job: $(tr '\n' ';' <<< "$perm")"
+  perm="$(perm_violations < "$wf")"
+  [ -z "$perm" ] && ok "$(basename "$wf"): no top-level permissions:, every job grants its own, and none grants a write" \
+    || fail "$(basename "$wf"): permissions must be granted per job, and read only: $(tr '\n' ';' <<< "$perm")"
 done
-perm="$(printf 'on:\n  workflow_dispatch:\npermissions:\n  contents: read\njobs:\n  audit:\n    runs-on: x\n  report:\n    permissions: {}\n    runs-on: x\n' | awk "$PERM_AWK")"
+perm="$(printf 'on:\n  workflow_dispatch:\npermissions:\n  contents: read\njobs:\n  audit:\n    runs-on: x\n  report:\n    permissions: {}\n    runs-on: x\n' | perm_violations)"
 has "$perm" 'a top-level permissions: grant' && has "$perm" 'job audit has no permissions:' && ! has "$perm" 'job report' \
   && ok "control: the per-job check reds on a workflow-level grant and on a job with no grant, and passes a job that has one" \
   || fail "control: the per-job check did not discriminate the workflow-level shape: $(tr '\n' ';' <<< "$perm")"
-
-# ── the harness: a fixture tree + fixture seams + the extracted blocks ────────────────────
-TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
-: > "$TMP/swallowed"
-
-run_audit() {
-  # $1 = repo dir, $2 = seam-prelude file, $3 = control repo ("" = the fixture default),
-  # $4 = block text ("" = the shipped blocks)
-  local repo="$1" prelude="$2" ctrl="${3:-thephpleague/commonmark}" blocks="${4:-$BLOCKS}"
-  local rc=0
-  : > "$TMP/gh_output" ; : > "$TMP/step_summary"
-  (
-    cd "$repo" || exit 97
-    GITHUB_OUTPUT="$TMP/gh_output" GITHUB_STEP_SUMMARY="$TMP/step_summary" \
-    AUDIT_REF="fixture-ref" \
-    bash -c "set -euo pipefail
-LOCKFILE_NAMES=\"${AUDIT_LOCKFILE_NAMES:-composer.lock package-lock.json}\"
-ACCEPT_FILE=\".github/dependency-audit-accept.json\"
-EXCLUDE_DIRS=\"sboms vendor node_modules .git\"
-ADVISORY_CONTROL_REPO=\"$ctrl\"
-$(cat "$prelude")
-$blocks" 2>&1
-  ) > "$TMP/audit_out" || rc=$?
-  # ⛔ THE CLASS GUARD, applied to EVERY leg rather than to the legs someone remembered.
-  # `err` does two things — print, and increment the counter the verdict and the exported
-  # population read — and nothing makes those agree. When they disagree, the run has PRINTED an
-  # error it did not RECORD, which is a green over a source that failed. That shipped once, from
-  # an `err` reached only inside `$(...)`, where the increment died with the subshell.
-  # Recorded to a FILE, not asserted here: run_audit is itself called inside `$(...)`, so a
-  # `fail` raised here would be discarded by the very mechanism this guard exists to catch.
-  if grep -q 'AUDIT-ERROR\[' "$TMP/audit_out"; then
-    local e; e="$(pop errors)"
-    [[ $e =~ ^[0-9]+$ ]] && [ "$e" -ge 1 ] \
-      || printf 'repo=%s printed AUDIT-ERROR but exported errors=%s\n' "$repo" "'$e'" >> "$TMP/swallowed"
-  fi
-  cat "$TMP/audit_out"
-  return "$rc"
+perm_control() {  # $1=shipped file $2=sed program planting a grant $3=the one violation it must report
+  local got; got="$(sed "$2" "$1" | perm_violations)"
+  [ "$got" = "$3" ] && ok "control: $(basename "$1") with a planted grant is refused ($3)" \
+    || fail "control: a planted grant in $(basename "$1") should report '$3' alone, got '$(tr '\n' ';' <<< "$got")'"
 }
+perm_control "$CALLER" '/^  audit:$/,/^    strategy:$/{/^      contents: read$/d; s/^    permissions:$/    permissions: write-all/}' 'job audit grants write-all'
+perm_control "$CALLER" 's/^    permissions: {}$/    permissions: write-all/' 'job report grants write-all'
+perm_control "$CALLEE" 's/^      contents: read$/&\n      issues: "write"/' 'job audit grants issues: write'
+perm_control "$CALLEE" 's/^      contents: read$/&\n      issues: write  # a trailing comment/' 'job audit grants issues: write'
+perm_control "$CALLEE" '/^      contents: read$/d; s/^    permissions:$/    permissions: {issues: write}/' 'job audit grants {issues: write}'
 
-seam() {  # writes a prelude file from the named behaviours: $1=osv $2=advisory $3=registry [$4=reviewed, default REV_FIXTURE]
-  local f="$TMP/seam.sh"
-  cat > "$f" <<PRELUDE
-FIX="$FIX"
-osv_scan() { $1 }
-advisory_fetch() { $2 }
-registry_repo_lookup() { $3 }
-reviewed_advisory_fetch() { ${4:-$REV_FIXTURE} }
-PRELUDE
-  printf '%s' "$f"
+# ── every key the caller passes is one the callee declares ────────────────────────────────
+# GitHub refuses to start a called workflow when its caller passes an input or secret the callee
+# does not declare, so a key dropped from one file and not the other fails every scheduled run.
+# Prints one `input <name>` / `secret <name>` line per key: DECLARED_AWK reads the callee's
+# `workflow_call:` inputs/secrets, PASSED_AWK the caller's `with:`/`secrets:` maps.
+DECLARED_AWK='
+  /^  workflow_call:/ { wc = 1; next }
+  /^[^ #]/ || /^  [^ #]/ { wc = 0; sect = "" }
+  wc && /^    inputs:/  { sect = "input"; next }
+  wc && /^    secrets:/ { sect = "secret"; next }
+  wc && /^    [^ #]/    { sect = "" }
+  wc && sect != "" && /^      [A-Za-z0-9_-]+:/ { k = $1; sub(/:$/, "", k); print sect " " k }'
+PASSED_AWK='
+  /^    with:[[:space:]]*$/    { sect = "input"; next }
+  /^    secrets:[[:space:]]*$/ { sect = "secret"; next }
+  /^ {0,4}[^ #]/ { sect = "" }
+  sect != "" && /^      [A-Za-z0-9_-]+:/ { k = $1; sub(/:$/, "", k); print sect " " k }'
+undeclared() {  # $1 = callee, $2 = caller; prints each passed key the callee does not declare
+  local declared; declared="$(awk "$DECLARED_AWK" "$1")"
+  awk "$PASSED_AWK" "$2" | while IFS= read -r key; do
+    has_line "$declared" "$key" || printf '%s\n' "$key"
+  done
 }
+passed="$(awk "$PASSED_AWK" "$CALLER")"
+missing="$(undeclared "$CALLEE" "$CALLER")"
+if [ -z "$passed" ]; then
+  fail "read no key the caller passes under with:/secrets: — the caller-callee check measured nothing"
+elif [ -n "$missing" ]; then
+  fail "the caller passes keys the callee does not declare (GitHub refuses the run): $(tr '\n' ';' <<< "$missing")"
+else
+  ok "every key the caller passes ($(tr '\n' ';' <<< "$passed")) is declared by the callee"
+fi
+missing="$(undeclared "$CALLEE" <(sed 's/^      ref: \${{ matrix.ref }}$/&\n      planted_undeclared: x/' "$CALLER"))"
+[ "$missing" = "input planted_undeclared" ] \
+  && ok "control: a caller passing an undeclared input is reported by name" \
+  || fail "control: the planted undeclared input was not reported alone (got '$(tr '\n' ';' <<< "$missing")')"
+missing="$(undeclared "$CALLEE" <(sed 's/^  report:$/    secrets:\n      PLANTED_SECRET: x\n&/' "$CALLER"))"
+[ "$missing" = "secret PLANTED_SECRET" ] \
+  && ok "control: a caller passing an undeclared secret is reported by name" \
+  || fail "control: the planted undeclared secret was not reported alone (got '$(tr '\n' ';' <<< "$missing")')"
+# Until 0.80.0 the callee also declares the removed bump job's inputs and secrets, ignored, so a
+# caller still in the older shape keeps starting. Remove this check with those declarations.
+OLD_CALLER='jobs:
+  audit:
+    uses: ./.github/workflows/dependency-audit.yml
+    with:
+      ref: ${{ matrix.ref }}
+      leg: ${{ matrix.leg }}
+      bump_prs: on
+    secrets:
+      ADVISORY_BUMP_APP_CLIENT_ID: ${{ secrets.ADVISORY_BUMP_APP_CLIENT_ID }}
+      ADVISORY_BUMP_APP_PRIVATE_KEY: ${{ secrets.ADVISORY_BUMP_APP_PRIVATE_KEY }}'
+missing="$(undeclared "$CALLEE" <(printf '%s\n' "$OLD_CALLER"))"
+[ -z "$missing" ] \
+  && ok "a caller still passing leg, bump_prs and both ADVISORY_BUMP_APP_* secrets is accepted by the callee" \
+  || fail "the callee no longer declares keys an older caller passes, before 0.80.0 (GitHub refuses the run): $(tr '\n' ';' <<< "$missing")"
+missing="$(undeclared <(sed '/^      leg:$/,/^        type: string$/d' "$CALLEE") <(printf '%s\n' "$OLD_CALLER"))"
+[ "$missing" = "input leg" ] \
+  && ok "control: with the callee's leg declaration removed, the older caller is reported by name" \
+  || fail "control: removing the callee's leg declaration did not report 'input leg' alone (got '$(tr '\n' ';' <<< "$missing")')"
 
-OSV_CLEAN='printf %s "{\"results\":[]}";'
+# ── the seams only this suite uses, and the fixture trees ─────────────────────────────────
 OSV_GARBAGE='printf %s "osv-scanner: could not open lockfile"; return 3;'
 OSV_ERR='return 127;'
 OSV_FINDING='printf %s "{\"results\":[{\"source\":{\"path\":\"composer.lock\"},\"packages\":[{\"package\":{\"ecosystem\":\"Packagist\",\"name\":\"some/pkg\",\"version\":\"1.0.0\"},\"vulnerabilities\":[{\"id\":\"GHSA-glob-al00-0001\"}]}]}]}";'
-ADV_FIXTURE='cat "$FIX/advisories/$(printf %s "$1" | tr / @).json";'
 ADV_FAIL_DEP='case "$1" in fixture-org/control-repo) cat "$FIX/advisories/fixture-org@control-repo.json";; *) return 22;; esac'
 ADV_RATELIMIT='case "$1" in fixture-org/control-repo) cat "$FIX/advisories/fixture-org@control-repo.json";; *) printf %s "{\"message\":\"API rate limit exceeded\"}";; esac'
 ADV_EMPTY_CONTROL='printf %s "[]";'
-REG_NONE='return 1;'
-# The reviewed global records (fixtures/reviewed/<GHSA>.json). A GHSA with no fixture exits
-# non-zero, as `gh api` does on a 404, so a leg that needs a record nobody vendored reds.
-REV_FIXTURE='cat "$FIX/reviewed/$1.json";'
 REG_ONE='case "$1" in resolvable-pkg) printf %s "fixture-org/control-repo";; *) return 1;; esac'
-
-mkrepo() {  # $1=name, then pairs of "src:dest"
-  local d="$TMP/$1"; shift; mkdir -p "$d"
-  local pair
-  for pair in "$@"; do mkdir -p "$d/$(dirname "${pair#*:}")"; cp "$FIX/${pair%%:*}" "$d/${pair#*:}"; done
-  printf '%s' "$d"
-}
 
 AFFECTED="$(mkrepo affected composer.lock.affected:composer.lock)"
 CLEAN="$(mkrepo clean composer.lock.clean:composer.lock)"
@@ -258,11 +225,13 @@ NPM="$(mkrepo npm package-lock.json.npm:package-lock.json)"
 NOPKGS="$(mkrepo nopkgs composer.lock.empty:composer.lock)"
 CORRUPT="$(mkrepo corrupt composer.lock.corrupt:composer.lock)"
 
-pop() { jq -r --arg k "$1" '(.[$k] // "MISSING") | tostring' <<< "$(sed -n 's/^population=//p' "$TMP/gh_output")"; }
 # Membership in an exported ARRAY field. Gated on jq's EXIT STATUS, so a withheld or
 # unparseable population is a NO rather than an empty string that compares equal to nothing.
 pop_has() { jq -e --arg k "$1" --arg v "$2" '(.[$k] // []) | index($v) != null' \
               <<< "$(sed -n 's/^population=//p' "$TMP/gh_output")" >/dev/null 2>&1; }
+# The `affected` output — the AFFECTED rows of both sources in machine form, for a reader that
+# must not parse the log. Asserted with `jq -e`, so an absent output is a NO.
+aff() { sed -n 's/^affected=//p' "$TMP/gh_output"; }
 
 # ══ §1 THE DISCRIMINATING PAIR — the same package at two versions ════════════════════════
 out="$(run_audit "$AFFECTED" "$(seam "$OSV_CLEAN" "$ADV_FIXTURE" "$REG_NONE")")"; rc=$?
@@ -275,6 +244,11 @@ else
 fi
 [ "$(pop findings)" = "4" ] && ok "…and the population output carries findings=4" \
   || fail "population findings should be 4, got '$(pop findings)'"
+jq -e 'length == 4 and all(.[]; .source == "2" and .ecosystem == "composer" and .package == "league/commonmark"
+         and .version == "2.9.0" and .repo == "thephpleague/commonmark" and (.patched | type == "string"))
+       and any(.[]; .ghsa == "GHSA-f8fg-pg57-v4j8")' <<< "$(aff)" >/dev/null 2>&1 \
+  && ok "…and affected exports the same four rows in machine form, each marked source 2" \
+  || fail "affected should carry the four commonmark rows as source 2, got '$(aff)'"
 has "$out" 'POPULATION STATEMENT' \
   && ok "…and the POPULATION STATEMENT is still emitted on a RED run" \
   || fail "the population statement must be emitted even when the run reds: $out"
@@ -303,6 +277,9 @@ fi
   && [ "$(pop resolved)" = "1" ] && [ "$(pop unresolved)" = "1" ] \
   && ok "…and the population output names what was read (1 lockfile, 2 production packages, 1 resolved, 1 not)" \
   || fail "clean-leg population wrong: $(sed -n 's/^population=//p' "$TMP/gh_output")"
+[ "$(aff)" = "[]" ] \
+  && ok "…and affected is [] — exported, and empty" \
+  || fail "the clean leg's affected should be [], got '$(aff)'"
 has "$out" 'commonmark-devonly' \
   && fail "a packages-dev entry leaked into the production population" \
   || ok "…and the dev-only package is excluded (2 packages, not 3)"
@@ -389,15 +366,18 @@ fi
 
 # ══ §V THE RANGE GRAMMAR — live advisory range strings through the SHIPPED matcher ═════════
 # Every row except those marked SYNTHETIC is a `vulnerable_version_range` copied verbatim from a
-# published repository advisory, fetched 2026-09-28 with
+# published repository advisory, fetched 2026-09-28 (the card 13220 rows 2026-11-13) with
 # `gh api repos/<owner>/<repo>/security-advisories`. The verdicts come from that advisory's own
 # `patched_versions` and, where GitHub reviewed it, from the global advisory's per-range split
 # (`gh api /advisories/<GHSA>`). The grammar and its sources are stated once, above in_range in
 # the callee; this table does not restate them. A SYNTHETIC row's verdict was checked on 2026-09-28
-# against npm's `semver` and `composer/semver` (with `;` and `&&` spelled as a space, `=>` as `>=`
-# and `through` as `-`): where either reads its version as affected, the row reads AFFECTED or
-# RANGE-UNPARSEABLE, never clean. Fields are `#`-separated because the ranges
-# themselves carry `,`, `;`, `|` and `&`.
+# (the card 13220 rows on 2026-11-13, against npm semver 7.6.1 and composer/semver 3.4.4) against
+# npm's `semver` and `composer/semver` (with `;` and `&&` spelled as a space, `=>` as `>=`,
+# `through` as `-`, and for the card 13220 rows the comma between pieces also as `||`): where
+# either reads its version as affected, the row reads AFFECTED or RANGE-UNPARSEABLE, never clean.
+# The card 13220 rows added in its r1 fix round read RANGE-UNPARSEABLE, which that rule allows
+# whatever either reads, and were not run through either.
+# Fields are `#`-separated because the ranges themselves carry `,`, `;`, `|` and `&`.
 #   want = AFFECTED | clean | RANGE-UNPARSEABLE     (clean = no verdict row at all)
 RANGE_TABLE='>= 1.3.0; <=2.10.1#2.10.1#AFFECTED#commonmark GHSA-97jj-33gv-5xf9 (;)
 >= 1.3.0; <=2.10.1#2.10.2#clean#commonmark GHSA-97jj-33gv-5xf9 (;)
@@ -416,13 +396,25 @@ RANGE_TABLE='>= 1.3.0; <=2.10.1#2.10.1#AFFECTED#commonmark GHSA-97jj-33gv-5xf9 (
 >= 1.1.0 < 5.2.5, >= 6.0.0 < 6.2.4, >= 7.0.0 < 7.5.11, >= 8.0.0 < 8.21.0#5.9.0#clean#ws GHSA-96hv-2xvq-fx4p (comma = OR, gap)
 >= 1.1.0 < 5.2.5, >= 6.0.0 < 6.2.4, >= 7.0.0 < 7.5.11, >= 8.0.0 < 8.21.0#8.21.0#clean#ws GHSA-96hv-2xvq-fx4p (comma = OR, patched)
 >= 5.0.0 < 5.2.3, >= 6.0.0 < 6.2.2, >= 7.0.0 < 7.4.6 #7.4.5#AFFECTED#ws GHSA-6fc8-4gx4-v693 (comma = OR, trailing space)
+< 5.2.8, >= 6.0.0 < 6.2.7, >= 7.0.0 < 7.5.14, >= 8.0.0 < 8.23.0#8.21.3#AFFECTED#ws GHSA-37g9-w4hg-h9qr (card 13220: comma = OR, no two pieces share a version)
+< 5.2.8, >= 6.0.0 < 6.2.7, >= 7.0.0 < 7.5.14, >= 8.0.0 < 8.23.0#8.23.0#clean#ws GHSA-37g9-w4hg-h9qr (card 13220: comma = OR, at the fix of the 8 line)
+< 5.2.8, >= 6.0.0 < 6.2.7, >= 7.0.0 < 7.5.14, >= 8.0.0 < 8.23.0#5.2.7#AFFECTED#ws GHSA-37g9-w4hg-h9qr (card 13220: comma = OR, the open first piece)
+< 5.2.8, >= 6.0.0 < 6.2.7, >= 7.0.0 < 7.5.14, >= 8.0.0 < 8.23.0#7.5.14#clean#ws GHSA-37g9-w4hg-h9qr (card 13220: comma = OR, at the fix of the 7 line)
 >= 1.5.0, < 2.10.0#2.9.0#AFFECTED#commonmark GHSA-8rr7-cvq3-gmfh (GitHub documented shape)
 >= 1.5.0, < 2.10.0#2.10.0#clean#commonmark GHSA-8rr7-cvq3-gmfh (GitHub documented shape)
 2.3.0 - 2.8.1#2.8.1#AFFECTED#commonmark GHSA-hh8v-hgvp-g3f5 (hyphen)
 0.15.6 through 0.18.0#0.18.1#clean#commonmark GHSA-rfj4-8hcc-qvwm (through)
 > 2.0, < 2.3, > 3.0, < 3.2#3.1#RANGE-UNPARSEABLE#SYNTHETIC: GitHub docs example of the refused multi-range field (AND would read clean)
 >= 3.0, < 2.0#2.5#RANGE-UNPARSEABLE#SYNTHETIC: an empty interval is a misread, never "no version"
->= 1.0 < 2.0, >= 3.0#3.5#RANGE-UNPARSEABLE#SYNTHETIC: comma between a bounded and an open piece is ambiguous
+>= 1.0 < 2.0, >= 3.0#3.5#AFFECTED#SYNTHETIC (card 13220): a bounded and an open piece that share no version read as OR, the one reading that describes a version
+>= 1.0 < 2.0, >= 3.0#2.5#clean#SYNTHETIC (card 13220): a version between two pieces that share no version is in neither
+< 2.0, >= 1.0 < 3.0#2.5#RANGE-UNPARSEABLE#SYNTHETIC (card 13220): two pieces that share a version have a second reading, AND (AND reads 2.5 clean, OR affected)
+>= 1.0.0 < 1.5.3, >= 2.0.0, < 2.0.5#3.0.0#RANGE-UNPARSEABLE#SYNTHETIC (card 13220 r1 review): the lone ">= 2.0.0" and "< 2.0.5" pair into one range by GitHub comma form, a second reading, so not read (§G decides it)
+< 6.20.45, >= 7.0.0 < 7.30.7, >= 8.0.0, < 8.83.27#11.0.0#RANGE-UNPARSEABLE#SYNTHETIC (card 13220 r1 review): laravel-like, the lone ">= 8.0.0" and "< 8.83.27" pair into one range, so not read (§G decides it)
+< 0.5, >= 1.0 < 3.0, < 2.0#2.5#RANGE-UNPARSEABLE#SYNTHETIC (card 13220): a bounded piece and the lone upper bound beside it share a version (ANDed they read 2.5 clean, OR affected)
+< 1.0, >= 2.0 < 3.0, < 0.5#0.7#RANGE-UNPARSEABLE#SYNTHETIC (card 13220): two pieces that are not neighbours share a version (ANDed they read 0.7 clean, OR affected)
+>= 1.0 < 3.0, >= 2.0 < 4.0#1.5#RANGE-UNPARSEABLE#SYNTHETIC (card 13228): bounded pieces that share a version have a second reading, AND (AND reads 1.5 clean, OR affected)
+>= 1.0 < 3.0, >= 2.0 < 4.0#2.5#RANGE-UNPARSEABLE#SYNTHETIC (card 13228): a version both overlapping bounded pieces hold is not read either (§G decides it)
 = 1.0, = 2.0#1.0#RANGE-UNPARSEABLE#SYNTHETIC: two equalities under one AND
 >= 1.0,, < 2.0#1.5#RANGE-UNPARSEABLE#SYNTHETIC: an empty piece
 >= 1.0 | < 2.0#1.5#RANGE-UNPARSEABLE#SYNTHETIC: a single pipe is not read
@@ -592,8 +584,10 @@ all versions after 1.0#1.5.3#2.0.0#RANGE-UNPARSEABLE#SYNTHETIC (card 11604): a w
 <2.3.5 || >=2.4.0#2.3.5#2.4.1#AFFECTED#SYNTHETIC (r2 review): the open interval holding the version begins above the own-line fix
 >=1.0.0 <1.5.3 || >=2.0.0#1.5.3#2.2.0#AFFECTED#SYNTHETIC (r2 review): the open interval holding the version begins above the highest fix
 >=1.0.0 <1.5.0#1.4.0#1.5.0-p1#RANGE-UNPARSEABLE#SYNTHETIC (r2 review): a range that is read but cannot be compared at this version is not cleared by the patched text
-<1.5.3, >=2.0.0 <2.0.5#1.5.3#2.0.1#RANGE-UNPARSEABLE#SYNTHETIC (r1 review): a comma between a single term and a bounded piece — not read, so its patched text never clears it; this table hands in no reviewed record (§G does)
-<1.5.3, >=3.0.0 <3.0.5#1.5.3#2.0.1#RANGE-UNPARSEABLE#SYNTHETIC: a comma between a single term and a bounded piece, naming versions above the version — not read, so its patched text never clears it; this table hands in no reviewed record (§G does)
+<1.5.3, >=2.0.0 <2.0.5#1.5.3#2.0.1#AFFECTED#SYNTHETIC (r1 review; card 13220): a single term and a bounded piece that share no version, read as OR; the bounded piece holds the version, so its patched text does not clear it
+<1.5.3, >=3.0.0 <3.0.5#1.5.3#2.0.1#clean#SYNTHETIC (card 13220): a single term and a bounded piece that share no version, read as OR; the version is in neither piece
+>= 1.0.0 < 1.5.3, >= 2.0.0, < 2.0.5#2.0.5#1.6.0#RANGE-UNPARSEABLE#SYNTHETIC (card 13220 r1 review): the lone ">= 2.0.0" and "< 2.0.5" pair into one range, so not read, and its patched text does not clear 1.6.0 (§G decides it)
+> 2.0.0, < 2.3.0, > 3.0.0 < 3.2.0#3.2.0#2.5.0#RANGE-UNPARSEABLE#SYNTHETIC (card 13220 r1 review): the lone "> 2.0.0" and "< 2.3.0" pair into one range, so not read, and its patched text does not clear 2.5.0 (§G decides it)
 <1.5.3, >=2.0.0#1.5.3#2.0.0#RANGE-UNPARSEABLE#SYNTHETIC: a comma between a single term and an open piece, at a version it names — not read, so its patched text never clears it; this table hands in no reviewed record (§G does)
 sometime after 2.x#1.5.3#3.0.0#RANGE-UNPARSEABLE#SYNTHETIC: prose naming a version that does not parse — not read, so its patched text never clears it; this table hands in no reviewed record (§G does)
 sometime later#1.5.3#3.0.0#RANGE-UNPARSEABLE#SYNTHETIC: prose naming no version — not read, so its patched text never clears it; this table hands in no reviewed record (§G does)
@@ -610,7 +604,12 @@ sometime later#1.5.3#3.0.0#RANGE-UNPARSEABLE#SYNTHETIC: prose naming no version 
 >=1.0.0 <1.5.3 || >=2.0.0#2.0.0#2.0.1#AFFECTED#SYNTHETIC: a read lower bound equal to the fix begins an interval at the fix, so not cleared
 >=1.0.0 || >=4.0.0 <4.2.0#1.5.3, 2.1.0#3.0.0#AFFECTED#SYNTHETIC: no shared leading number, and the read range names versions above it, so not cleared
 >=1.0.0 || >=0.5.0 <3.0.0#1.5.3, 2.1.0#3.0.0#AFFECTED#SYNTHETIC: no shared leading number, at a version the read range names, so not cleared
-<2.3.5 || >=2.4.0#2.3.5#2.4.0#AFFECTED#SYNTHETIC: the open interval holding the version begins at the version, above the own-line fix, so not cleared'
+<2.3.5 || >=2.4.0#2.3.5#2.4.0#AFFECTED#SYNTHETIC: the open interval holding the version begins at the version, above the own-line fix, so not cleared
+< 5.2.8, >= 6.0.0 < 6.2.7, >= 7.0.0 < 7.5.14, >= 8.0.0 < 8.23.0#5.2.8, 6.2.7, 7.5.14, 8.23.0#8.21.3#AFFECTED#ws GHSA-37g9-w4hg-h9qr (card 13220): below the fix of its own line
+< 5.2.8, >= 6.0.0 < 6.2.7, >= 7.0.0 < 7.5.14, >= 8.0.0 < 8.23.0#5.2.8, 6.2.7, 7.5.14, 8.23.0#8.23.0#clean#ws GHSA-37g9-w4hg-h9qr (card 13220): at the fix of its own line, which no piece holds
+< 5.2.8, >= 6.0.0 < 6.2.7, >= 7.0.0 < 7.5.14, >= 8.0.0 < 8.23.0#5.2.8, 6.2.7, 7.5.14, 8.23.0#5.2.7#AFFECTED#ws GHSA-37g9-w4hg-h9qr (card 13220): below the fix of its own line, in the open first piece
+< 5.2.8, >= 6.0.0 < 6.2.7, >= 7.0.0 < 7.5.14, >= 8.0.0 < 8.23.0#5.2.8, 6.2.7, 7.5.14, 8.23.0#7.5.14#clean#ws GHSA-37g9-w4hg-h9qr (card 13220): at the fix of the 7 line, which no piece holds
+< 5.2.8, >= 6.0.0 < 6.2.7, >= 7.0.0 < 7.5.14, >= 8.0.0 < 8.23.0#5.2.8, 6.2.7, 7.5.14, 8.22.0#8.22.0#AFFECTED#SYNTHETIC (card 13220): a version the patched text names exactly but a piece of the read range holds stays AFFECTED'
 patched_rows() {  # $1 = jq program -> "got#range PATCHED patched#version#want#source", one per row
   local prog="$1" range patched version want src got
   while IFS='#' read -r range patched version want src; do
@@ -638,7 +637,8 @@ done <<< "$PATCHED_OUT"
 # copy the entry verbatim from `gh api repos/<owner>/<repo>/security-advisories` (fetched
 # 2026-10-06) and key on the real reviewed record of that advisory, vendored in
 # fixtures/reviewed/ (provenance in fixtures/README.md). SYNTHETIC rows key on a record in
-# REVIEWED_SYNTH below, each built so that one guard is all that keeps it from reading clean.
+# REVIEWED_SYNTH below, each built so that one guard is all that keeps it from reading clean,
+# except the card 13220 and 13228 records, each one reading of a range left unread, which decide it.
 # The rule is stated once, above reviewed_hit in the callee; this table does not restate it.
 #   fields: ghsa # ecosystem:package # range # patched_versions # version # want # source
 REVIEWED_SYNTH='{
@@ -662,7 +662,22 @@ REVIEWED_SYNTH='{
   "GHSA-syn0-0000-0010": {"ghsa_id": "GHSA-syn0-0000-0010", "type": "reviewed", "withdrawn_at": null,
     "vulnerabilities": [{"package": {"ecosystem": "npm", "name": "p"}, "vulnerable_version_range": ">= 1.0.0"}]},
   "GHSA-syn0-0000-0011": {"lookup_failed": "the lookup exited non-zero: gh: Not Found (HTTP 404)"},
-  "GHSA-syn0-0000-0012": {"lookup_failed": "the lookup exited non-zero: gh: Resource not accessible by integration (HTTP 403)"}
+  "GHSA-syn0-0000-0012": {"lookup_failed": "the lookup exited non-zero: gh: Resource not accessible by integration (HTTP 403)"},
+  "GHSA-syn0-0000-0013": {"ghsa_id": "GHSA-syn0-0000-0013", "type": "reviewed", "withdrawn_at": null,
+    "vulnerabilities": [{"package": {"ecosystem": "npm", "name": "p"}, "vulnerable_version_range": ">= 1.0.0, < 1.5.3"},
+                        {"package": {"ecosystem": "npm", "name": "p"}, "vulnerable_version_range": ">= 2.0.0, < 2.0.5"}]},
+  "GHSA-syn0-0000-0014": {"ghsa_id": "GHSA-syn0-0000-0014", "type": "reviewed", "withdrawn_at": null,
+    "vulnerabilities": [{"package": {"ecosystem": "npm", "name": "p"}, "vulnerable_version_range": "> 2.0.0, < 2.3.0"},
+                        {"package": {"ecosystem": "npm", "name": "p"}, "vulnerable_version_range": "> 3.0.0, < 3.2.0"}]},
+  "GHSA-syn0-0000-0015": {"ghsa_id": "GHSA-syn0-0000-0015", "type": "reviewed", "withdrawn_at": null,
+    "vulnerabilities": [{"package": {"ecosystem": "npm", "name": "p"}, "vulnerable_version_range": "< 6.20.45"},
+                        {"package": {"ecosystem": "npm", "name": "p"}, "vulnerable_version_range": ">= 7.0.0, < 7.30.7"},
+                        {"package": {"ecosystem": "npm", "name": "p"}, "vulnerable_version_range": ">= 8.0.0, < 8.83.27"}]},
+  "GHSA-syn0-0000-0016": {"ghsa_id": "GHSA-syn0-0000-0016", "type": "reviewed", "withdrawn_at": null,
+    "vulnerabilities": [{"package": {"ecosystem": "npm", "name": "p"}, "vulnerable_version_range": ">= 2.0.0, < 3.0.0"}]},
+  "GHSA-syn0-0000-0017": {"ghsa_id": "GHSA-syn0-0000-0017", "type": "reviewed", "withdrawn_at": null,
+    "vulnerabilities": [{"package": {"ecosystem": "npm", "name": "p"}, "vulnerable_version_range": ">= 1.0.0, < 3.0.0"},
+                        {"package": {"ecosystem": "npm", "name": "p"}, "vulnerable_version_range": ">= 2.0.0, < 4.0.0"}]}
 }'
 REVIEWED_TABLE='GHSA-gv7v-rgg6-548h#composer:laravel/framework#<6.20.45,>=7,<7.30.7,>=8,<8.83.28,>=9,<9.52.17,>=10,<10.48.23,>=11,<11.31.0#6.20.45,7.30.7,8.83.28,9.52.17,10.48.23,11.31.0#8.83.28#clean#laravel GHSA-gv7v-rgg6-548h: at the fix of its own line
 GHSA-gv7v-rgg6-548h#composer:laravel/framework#<6.20.45,>=7,<7.30.7,>=8,<8.83.28,>=9,<9.52.17,>=10,<10.48.23,>=11,<11.31.0#6.20.45,7.30.7,8.83.28,9.52.17,10.48.23,11.31.0#8.84.1#clean#laravel GHSA-gv7v-rgg6-548h: a later minor of a line whose fix shipped
@@ -704,7 +719,15 @@ GHSA-syn0-0000-0006#npm:p#sometime after 1.0#1.0.0#3.0.0#RANGE-UNPARSEABLE#SYNTH
 GHSA-syn0-0000-0007#npm:p#sometime after 1.0#1.0.0#3.0.0#clean#SYNTHETIC: a range of another package in the record does not hold for this one
 GHSA-syn0-0000-0008#npm:p#sometime after 1.0#1.0.0#3.0.0#RANGE-UNPARSEABLE#SYNTHETIC: an advisory whose record was never looked up stays unread
 GHSA-syn0-0000-0009#npm:p#sometime after 1.0#1.0.0#2.0.0-beta.1#RANGE-UNPARSEABLE#SYNTHETIC: a reviewed range that cannot be compared at the version stays unread
-GHSA-syn0-0000-0010#npm:p#sometime after 1.0#1.0.0#3.0.0#AFFECTED#SYNTHETIC: the reviewed range decides, and the patched text (1.0.0, below the version) is not read'
+GHSA-syn0-0000-0010#npm:p#sometime after 1.0#1.0.0#3.0.0#AFFECTED#SYNTHETIC: the reviewed range decides, and the patched text (1.0.0, below the version) is not read
+GHSA-syn0-0000-0013#npm:p#>= 1.0.0 < 1.5.3, >= 2.0.0, < 2.0.5#2.0.5#1.6.0#clean#SYNTHETIC (card 13220 r1 review): two pieces sharing a version leave the range unread, and its reviewed record clears 1.6.0
+GHSA-syn0-0000-0013#npm:p#>= 1.0.0 < 1.5.3, >= 2.0.0, < 2.0.5#NULL#3.0.0#clean#SYNTHETIC (card 13220 r1 review): with no patched text, its reviewed record clears 3.0.0
+GHSA-syn0-0000-0013#npm:p#>= 1.0.0 < 1.5.3, >= 2.0.0, < 2.0.5#2.0.5#2.0.1#AFFECTED#SYNTHETIC (card 13220): its reviewed record holds 2.0.1
+GHSA-syn0-0000-0014#npm:p#> 2.0.0, < 2.3.0, > 3.0.0 < 3.2.0#3.2.0#2.5.0#clean#SYNTHETIC (card 13220 r1 review): two pieces sharing a version leave the range unread, and its reviewed record clears 2.5.0
+GHSA-syn0-0000-0015#npm:p#< 6.20.45, >= 7.0.0 < 7.30.7, >= 8.0.0, < 8.83.27#NULL#11.0.0#clean#SYNTHETIC (card 13220 r1 review): laravel-like, two pieces sharing a version leave the range unread, and its reviewed record clears 11.0.0
+GHSA-syn0-0000-0016#npm:p#>= 1.0.0 < 3.0.0, >= 2.0.0 < 4.0.0#NULL#1.5.0#clean#SYNTHETIC (card 13228): bounded pieces sharing a version leave the range unread, and its reviewed record, the AND reading, clears 1.5.0
+GHSA-syn0-0000-0016#npm:p#>= 1.0.0 < 3.0.0, >= 2.0.0 < 4.0.0#NULL#2.5.0#AFFECTED#SYNTHETIC (card 13228): its reviewed record, the AND reading, holds 2.5.0
+GHSA-syn0-0000-0017#npm:p#>= 1.0.0 < 3.0.0, >= 2.0.0 < 4.0.0#NULL#1.5.0#AFFECTED#SYNTHETIC (card 13228): its reviewed record, the OR reading, holds 1.5.0, a version inside one piece only'
 REVIEWED_MAP="$TMP/reviewed-map.json"
 jq -s --argjson syn "$REVIEWED_SYNTH" 'map({(.ghsa_id): .}) | add + $syn' "$FIX"/reviewed/*.json > "$REVIEWED_MAP" \
   || { fail "reviewed table: could not build the map of reviewed records from fixtures/reviewed"; finish; }
@@ -790,6 +813,17 @@ REV_SLURP='cat >/dev/null; cat "$FIX/reviewed/$1.json";'
 rev_check "$LARAVEL_AT_FIX" "$(seam "$OSV_CLEAN" "$ADV_FIXTURE" "$REG_NONE" "$REV_FAIL")" SOURCE2-RANGE-UNPARSEABLE 'the lookup of its global record failed: the lookup exited non-zero' \
   && ok "a reviewed-record lookup that exits non-zero → RED (SOURCE2-RANGE-UNPARSEABLE, the failed lookup named)" \
   || fail "a failed reviewed-record lookup must red and be named: $REV_OUT"
+# The shipped seam is `gh api`, whose error line ends "(HTTP <code>)". A 404 (no global record)
+# and a 403 (refused) are each named in the detail, card#13220.
+REV_404='echo "gh: Not Found (HTTP 404)" >&2; return 1;'
+REV_403='echo "gh: Resource not accessible by integration (HTTP 403)" >&2; return 1;'
+rev_check "$LARAVEL_AT_FIX" "$(seam "$OSV_CLEAN" "$ADV_FIXTURE" "$REG_NONE" "$REV_404")" SOURCE2-RANGE-UNPARSEABLE 'the lookup exited non-zero: HTTP 404, GitHub has no global record of GHSA-' \
+  && ok "a reviewed-record lookup answering HTTP 404 → RED, the detail naming a missing or unreviewed record" \
+  || fail "a 404 lookup must red and name the missing record: $REV_OUT"
+rev_check "$LARAVEL_AT_FIX" "$(seam "$OSV_CLEAN" "$ADV_FIXTURE" "$REG_NONE" "$REV_403")" SOURCE2-RANGE-UNPARSEABLE 'the lookup exited non-zero: HTTP 403, the token was refused' \
+  && ! has "$REV_OUT" 'HTTP 404, GitHub has no global record' \
+  && ok "a reviewed-record lookup answering HTTP 403 → RED, the detail naming the refusal and not a missing record" \
+  || fail "a 403 lookup must red and name the refusal, not a missing record: $REV_OUT"
 rev_check "$LARAVEL_AT_FIX" "$(seam "$OSV_CLEAN" "$ADV_FIXTURE" "$REG_NONE" "$REV_FAIL_WITH_RECORD")" SOURCE2-RANGE-UNPARSEABLE 'the lookup exited non-zero' \
   && ok "a lookup that prints a valid reviewed record but exits non-zero → RED: the exit status decides, not the payload" \
   || fail "a lookup that exits non-zero must red even when it printed a record: $REV_OUT"
@@ -902,6 +936,46 @@ if [ "$rc" -ne 0 ] && pop_has error_codes SOURCE2-RANGE-UNPARSEABLE \
 else
   fail "follow-redirects 1.15.12 should red on GHSA-8r9p-f939-6h3c with its failed lookup named (rc=$rc, codes='$(pop error_codes)', lookups='$(tr '\n' ' ' < "$TMP/rev_calls")'): $out"
 fi
+# card#10810 — a lockfile entry with NO `version` (the npm arm admits it: `.value.version // ""`; a
+# composer package without one comes through as "") must reach the audit's rule for a version it
+# cannot read: SOURCE2-VERSION-UNCOMPARABLE when the package HAS advisories, nothing when it has none.
+# Two defects stood in the way. Tab is an IFS whitespace character, so a tab-delimited read of the
+# rows collapsed the empty version and read the repo in its slot (npm fetched the advisories of the
+# repository '', composer listed a package that names its repo as UNRESOLVED). And once the rows were
+# read right, the matcher's version parser crashed on "" (SOURCE2-MATCH-FAILED). The legs with a
+# version (follow-redirects 1.15.12 above, the laravel_repo legs) are the controls.
+nover_lock() {  # $1 = dir name -> a repo whose npm lockfile pins follow-redirects with no version
+  local d="$TMP/$1"; mkdir -p "$d"
+  jq -n '{name: "fixture-app", lockfileVersion: 3, requires: true, packages: {"": {name: "fixture-app", version: "0.0.0"}, "node_modules/follow-redirects": {}}}' > "$d/package-lock.json"
+  printf '%s' "$d"
+}
+out="$(run_audit "$(nover_lock nover-10810)" "$(seam "$OSV_CLEAN" "$ADV_FIXTURE" "$REG_11604" "$REV_LOGGED_FAIL")")"; rc=$?
+if [ "$rc" -ne 0 ] && [ "$(pop resolved)" = "1" ] && pop_has error_codes SOURCE2-VERSION-UNCOMPARABLE \
+   && ! pop_has error_codes SOURCE2-MATCH-FAILED && ! pop_has error_codes SOURCE2-FETCH-FAILED \
+   && has "$out" "follow-redirects@ (follow-redirects/follow-redirects) has advisories, and '' cannot be compared"; then
+  ok "an npm entry with no version, on a package WITH advisories → RED as SOURCE2-VERSION-UNCOMPARABLE against follow-redirects/follow-redirects"
+else
+  fail "an npm entry with no version must red as SOURCE2-VERSION-UNCOMPARABLE against follow-redirects/follow-redirects (rc=$rc, codes='$(pop error_codes)', resolved='$(pop resolved)'): $out"
+fi
+# …and on a package with NO advisories it is not a source-2 error at all: an uncomparable version
+# only matters where there is something to compare it against.
+ADV_NONE_FR='case "$1" in follow-redirects/follow-redirects) printf %s "[]";; *) cat "$FIX/advisories/$(printf %s "$1" | tr / @).json";; esac'
+out="$(run_audit "$(nover_lock nover-noadv-10810)" "$(seam "$OSV_CLEAN" "$ADV_NONE_FR" "$REG_11604" "$REV_LOGGED_FAIL")")"; rc=$?
+if [ "$rc" -eq 0 ] && [ "$(pop errors)" = "0" ] && [ "$(pop findings)" = "0" ] && [ "$(pop resolved)" = "1" ]; then
+  ok "an npm entry with no version, on a package with NO advisories → GREEN (resolved, nothing to compare against)"
+else
+  fail "an npm entry with no version and no advisories must be GREEN (rc=$rc, errors='$(pop errors)', codes='$(pop error_codes)', resolved='$(pop resolved)'): $out"
+fi
+NOVERC="$TMP/nover-composer-10810"; mkdir -p "$NOVERC"
+jq -n '{packages: [{name: "laravel/framework", source: {type: "git", url: "https://github.com/laravel/framework.git", reference: "0"}}], "packages-dev": []}' > "$NOVERC/composer.lock"
+out="$(run_audit "$NOVERC" "$(seam "$OSV_CLEAN" "$ADV_FIXTURE" "$REG_NONE")")"; rc=$?
+if [ "$rc" -ne 0 ] && [ "$(pop resolved)" = "1" ] && [ "$(pop unresolved)" = "0" ] \
+   && pop_has error_codes SOURCE2-VERSION-UNCOMPARABLE && ! pop_has error_codes SOURCE2-MATCH-FAILED \
+   && has "$out" "laravel/framework@ (laravel/framework) has advisories, and '' cannot be compared"; then
+  ok "a composer package with no version is RESOLVED to laravel/framework and reds as SOURCE2-VERSION-UNCOMPARABLE"
+else
+  fail "a composer package with no version must resolve to laravel/framework and red as SOURCE2-VERSION-UNCOMPARABLE (rc=$rc, codes='$(pop error_codes)', resolved='$(pop resolved)', unresolved='$(pop unresolved)'): $out"
+fi
 
 # ══ §A THE ACCEPTANCE INPUT — a reviewed way out for one advisory whose range is not read ═══
 # card#11434. follow-redirects GHSA-8r9p-f939-6h3c and GHSA-q3jh-wrc6-jgq8 write the bare range
@@ -992,6 +1066,18 @@ rev_check "$FR_BADID" "$FR_SEAM" ACCEPT-ENTRY-REFUSED 'not a GHSA ID' \
   && ! pop_has accepted GHSA-8r9p-f939-6h3c \
   && ok "an acceptance entry whose advisory is not a GHSA ID → REFUSED, not a silent no-op" \
   || fail "an acceptance entry naming no GHSA ID must be refused (accepted='$(pop accepted)'): $REV_OUT"
+# card#10810: an EMPTY advisory string keeps the refusal's fields in their places. Tab is an IFS
+# whitespace character, so a tab-delimited read of `<n>\t<advisory>\t<why>` collapses the empty
+# advisory and prints the reason where the advisory belongs. The BADID leg above (advisory
+# present) is the control, its line asserted in the same shape.
+has "$REV_OUT" "AUDIT-ERROR[ACCEPT-ENTRY-REFUSED] .github/dependency-audit-accept.json entry 1 (ghsa-8r9p-f939-6h3c ): advisory \"ghsa-8r9p-f939-6h3c \" is not a GHSA ID" \
+  && ok "control: a refused entry with its advisory present names the advisory, then the reason" \
+  || fail "control: the BADID refusal line is not '<n> (<advisory>): <why>': $REV_OUT"
+FR_EMPTYID="$(fr_repo fr-emptyid 1.15.12)"
+accept_file "$FR_EMPTYID" "{\"accepted\": [$(jq -c '.advisory = ""' <<< "$ACC_8R9P"), $ACC_Q3JH]}"
+rev_check "$FR_EMPTYID" "$FR_SEAM" ACCEPT-ENTRY-REFUSED 'AUDIT-ERROR[ACCEPT-ENTRY-REFUSED] .github/dependency-audit-accept.json entry 1 (): advisory "" is not a GHSA ID' \
+  && ok "an acceptance entry whose advisory is EMPTY → REFUSED, with the empty advisory in its own slot and the reason after it" \
+  || fail "an empty-advisory refusal must read 'entry 1 (): advisory \"\" is not a GHSA ID': $REV_OUT"
 FR_BADEXP="$(fr_repo fr-badexpiry 1.15.12)"
 accept_file "$FR_BADEXP" "{\"accepted\": [$(jq -c '.expires = "next month"' <<< "$ACC_8R9P"), $ACC_Q3JH]}"
 rev_check "$FR_BADEXP" "$FR_SEAM" ACCEPT-ENTRY-REFUSED 'expiry "next month" is not a YYYY-MM-DD calendar day' \
@@ -1149,14 +1235,43 @@ out="$(run_audit "$CLEAN" "$(seam "$OSV_FINDING" "$ADV_FIXTURE" "$REG_NONE")")";
 # The ONE site here that is a REGEX and not a membership test: `.*` has to stay per-LINE, which
 # `has` cannot express and bash's `[[ =~ ]]` gets WRONG in the dangerous direction (its `.`
 # matches a newline, so the two halves could be matched on different lines of the report). So
-# the pattern is unchanged and only its INPUT moves — off the herestring (card#7692's MSYS
-# block) and onto a file, which `grep` reads directly with no pipe and no writer to SIGPIPE.
+# the pattern is unchanged and only its INPUT moves — off the herestring (the card#12619 Windows
+# hang) and onto a file, which `grep` reads directly with no pipe and no writer to SIGPIPE.
 printf '%s\n' "$out" > "$TMP/source1.out"
 if [ "$rc" -ne 0 ] && grep -q 'SOURCE1 .*GHSA-glob-al00-0001' "$TMP/source1.out" \
    && [ "$(pop findings)" = "1" ]; then
   ok "a SOURCE 1 finding reds on its own and is counted (source 1 is wired, not decorative)"
 else
   fail "a source-1 finding must red and be counted (rc=$rc): $out"
+fi
+# A source 1 (global-database) finding reaches the `affected` output, not only the log. Its
+# record names no fixed event, so its row says so.
+jq -e 'length == 1 and .[0].source == "1" and .[0].ecosystem == "Packagist" and .[0].package == "some/pkg"
+         and .[0].ghsa == "GHSA-glob-al00-0001" and .[0].patched == "no fixed version in its OSV record"' \
+     <<< "$(aff)" >/dev/null 2>&1 \
+  && ok "…and affected carries it as a source 1 row, naming no fix where its record names none" \
+  || fail "the source-1 finding should be exported as one source 1 row, got '$(aff)'"
+# THE GLOBAL-ONLY CONTROL: zod 4.4.3, GHSA-mrhx-c7xc-m3w5, an advisory only the global database
+# carries (no repository advisory). The export must EQUAL fixtures/affected/zod-source1.json.
+OSV_ZOD='cat "$FIX/osv/zod-global-only.json";'
+out="$(run_audit "$CLEAN" "$(seam "$OSV_ZOD" "$ADV_FIXTURE" "$REG_NONE")")"; rc=$?
+if [ "$rc" -ne 0 ] && [ "$(pop findings)" = "1" ] && [ "$(pop errors)" = "0" ] \
+   && jq -e --slurpfile want "$FIX/affected/zod-source1.json" '. == $want[0]' <<< "$(aff)" >/dev/null 2>&1; then
+  ok "a global-only advisory (zod 4.4.3) → RED (findings=1, errors=0), exported as fixtures/affected/zod-source1.json, fix 4.6.6"
+else
+  fail "zod 4.4.3 should red on its one finding and export exactly fixtures/affected/zod-source1.json (rc=$rc, findings='$(pop findings)', errors='$(pop errors)', affected='$(aff)'): $out"
+fi
+OSV_RANGES='cat "$FIX/osv/synthetic-ranges.json";'
+out="$(run_audit "$CLEAN" "$(seam "$OSV_RANGES" "$ADV_FIXTURE" "$REG_NONE")")"; rc=$?
+if [ "$rc" -ne 0 ] && [ "$(pop findings)" = "2" ] && [ "$(pop errors)" = "0" ] \
+   && jq -e 'length == 2
+             and .[0].ghsa == "GHSA-synt-h000-0001" and .[0].range == "< 1.2.3 || >= 2.0.0, < 2.0.5"
+             and .[0].patched == "patched in \"1.2.3, 2.0.5\"" and .[0].severity == "moderate"
+             and .[1].ghsa == "GHSA-synt-h000-0002" and .[1].range == "<= 3.0.0"
+             and .[1].patched == "no fixed version in its OSV record"' <<< "$(aff)" >/dev/null 2>&1; then
+  ok "a source 1 record's fixes: every fixed event of THIS package's SEMVER/ECOSYSTEM ranges; another package's range, a GIT range and a last_affected bound name no fix"
+else
+  fail "the synthetic multi-range record should export two rows, fixes 1.2.3 and 2.0.5 only on the first (rc=$rc, affected='$(aff)'): $out"
 fi
 
 # a seam that reads stdin must not eat the loop driving it — a truncated population is the
@@ -1238,11 +1353,42 @@ range_mutant "one-interval rule removed" \
   's/if (\$l | length) > 1 or (\$u | length) > 1 then null/if false then null/' \
   1 "SYNTHETIC: GitHub docs example of the refused multi-range field (AND would read clean)" clean
 range_mutant "empty-interval rule removed" \
-  's/\$c > 0 or (\$c == 0 and (\$l\[0\]\.op == ">" or \$u\[0\]\.op == "<"))/false/' \
+  's/\$c > 0 or (\$c == 0 and (\$l\.op == ">" or \$u\.op == "<"))/false/' \
   1 "SYNTHETIC: an empty interval is a misread, never \"no version\"" clean
-range_mutant "comma-OR branch removed" \
-  's/elif (\$pieces | all(interval | bounded)) then/elif false then/' \
-  1 "ws GHSA-96hv-2xvq-fx4p (comma = OR) THE FAIL-OPEN CONTROL" RANGE-UNPARSEABLE
+for src in "ws GHSA-96hv-2xvq-fx4p (comma = OR) THE FAIL-OPEN CONTROL" \
+           "ws GHSA-37g9-w4hg-h9qr (card 13220: comma = OR, no two pieces share a version)"; do
+  range_mutant "comma-OR rule removed" \
+    's/| apart(\$iv\[\$i\]; \$iv\[\$j\]) \] | all$/| false ] | all/' \
+    1 "$src" RANGE-UNPARSEABLE
+done
+# The rule card#13228 removed: OR wherever every piece is a bounded interval, apart or not. Under
+# it bounded pieces that overlap are read, skip their reviewed record, and read AFFECTED where
+# the AND reading is clean.
+BOUNDED_OR_BACK='s/^\( *\)elif (\$pieces | map(interval)) as \$iv$/\1elif ($pieces | all(interval | . != null and .lo != null and .hi != null)) then [ $pieces[] | interval_of($keep) ]\n&/'
+range_mutant "comma-OR for every-piece-bounded fields put back" \
+  "$BOUNDED_OR_BACK" \
+  1 "SYNTHETIC (card 13228): bounded pieces that share a version have a second reading, AND (AND reads 1.5 clean, OR affected)" AFFECTED
+range_mutant "comma-OR for every-piece-bounded fields put back" \
+  "$BOUNDED_OR_BACK" \
+  1 "SYNTHETIC (card 13228): bounded pieces sharing a version leave the range unread, and its reviewed record, the AND reading, clears 1.5.0" AFFECTED reviewed_rows
+range_mutant "comma-OR read for any mix (the apart test removed)" \
+  's/| apart(\$iv\[\$i\]; \$iv\[\$j\]) \] | all$/| true ] | all/' \
+  1 "SYNTHETIC (card 13220): two pieces that share a version have a second reading, AND (AND reads 2.5 clean, OR affected)" AFFECTED
+range_mutant "comma-OR tests neighbours only" \
+  's/range(\$i + 1; \$iv | length) as \$j$/(\$i + 1 | select(. < (\$iv | length))) as \$j/' \
+  1 "SYNTHETIC (card 13220): two pieces that are not neighbours share a version (ANDed they read 0.7 clean, OR affected)" AFFECTED
+# The rule as first written (card#13220 r1): OR wherever SOME two pieces are apart, so the pieces
+# ANDed describe no version. Under it each field below is read, skips its reviewed record, and
+# reads AFFECTED where the record clears it.
+for src in \
+  "SYNTHETIC (card 13220 r1 review): two pieces sharing a version leave the range unread, and its reviewed record clears 1.6.0" \
+  "SYNTHETIC (card 13220 r1 review): with no patched text, its reviewed record clears 3.0.0" \
+  "SYNTHETIC (card 13220 r1 review): two pieces sharing a version leave the range unread, and its reviewed record clears 2.5.0" \
+  "SYNTHETIC (card 13220 r1 review): laravel-like, two pieces sharing a version leave the range unread, and its reviewed record clears 11.0.0"; do
+  range_mutant "comma-OR wherever some two pieces are apart" \
+    's/| apart(\$iv\[\$i\]; \$iv\[\$j\]) \] | all$/| apart($iv[$i]; $iv[$j]) ] | any/' \
+    1 "$src" AFFECTED reviewed_rows
+done
 range_mutant "unparseable-bound guard in terms removed" \
   's/^\( *\)| if any(\.b == null) then null else \. end$/\1/' \
   1 "SYNTHETIC: unparseable bound" clean
@@ -1282,7 +1428,7 @@ range_mutant "three-valued OR in in_range replaced by plain any" \
   's/^\( *def any3:\).*/\1 any(. == true);/' \
   1 "SYNTHETIC: two pre-release tags on one core cannot be ordered" clean
 range_mutant "undecidable-order interval rule removed" \
-  's/and vcmp(\$l\[0\]\.b; \$u\[0\]\.b) == null$/and false/' \
+  's/and empty_pair(\$l\[0\]; \$u\[0\]) == null$/and false/' \
   1 "SYNTHETIC: bounds whose pre-release tags cannot be ordered, so emptiness is undecidable, and a version below them is not decided" clean
 range_mutant ">= admitting the pre-releases of its own core removed" \
   's/^ *or (\$ver\.pre and (\$bound\.pre | not) and vcmp(\$ver | \.pre = false; \$bound) == 0)$//' \
@@ -1495,17 +1641,6 @@ fi
 # The reviewed-record lookup in the caller (card#11106), each guard removed on its own: the
 # end-to-end leg it holds must change verdict. block_mutant is called bare, never inside $( ),
 # so its `fail` counts.
-block_mutant() {  # $1=label $2=sed program $3=sites expected -> MUT (the mutated blocks); 0 when it isolates its guard and parses
-  local n
-  MUT="$(printf '%s\n' "$BLOCKS" | sed "$2")"
-  n="$(diff <(printf '%s\n' "$BLOCKS") <(printf '%s\n' "$MUT") | grep -c '^>' || true)"
-  if [ "$n" -ne "$3" ]; then
-    fail "block mutant '$1' matched $n site(s), not $3 — it no longer isolates the guard it names"; return 1
-  fi
-  if ! bash -n <(printf 'set -euo pipefail\n%s\n' "$MUT") 2>/dev/null; then
-    fail "block mutant '$1' does not parse — its verdict would prove nothing"; return 1
-  fi
-}
 if block_mutant "the second match, with the reviewed records handed in, dropped" \
      's/ --slurpfile reviewed "\$WORK\/reviewed\.json"//' 1; then
   rev_check "$LARAVEL_AT_FIX" "$(seam "$OSV_CLEAN" "$ADV_FIXTURE" "$REG_NONE")" GREEN "" "$MUT" \
@@ -1640,30 +1775,45 @@ out="$(run_report success "$GOOD")"; rc=$?
 # `|` separates the fields, NOT a tab: tab is an IFS *whitespace* character, so `read` folds
 # two adjacent tabs into one delimiter and the empty-population row silently became a
 # differently-shaped row that the loop skipped. The row count below is what would catch it now.
+# The last field is the text that names the rule that fired; empty means any refusal.
 report_cases=0
-while IFS='|' read -r result population label; do
+while IFS='|' read -r result population label rule; do
   [ -n "$result" ] || continue
   [ -n "$label" ] || { fail "malformed reporting-job case row: '$result|$population'"; continue; }
   report_cases=$((report_cases + 1))
   out="$(run_report "$result" "$population")"; rc=$?
-  if [ "$rc" -ne 0 ] && has "$out" 'REPORT: RED'; then
+  if [ "$rc" -ne 0 ] && has "$out" 'REPORT: RED' && has "$out" "$rule"; then
     ok "reporting job: $label → RED"
   else
-    fail "reporting job accepted $label (rc=$rc): $out"
+    fail "reporting job did not refuse $label${rule:+, naming '$rule'} (rc=$rc): $out"
   fi
 done <<CASES
 success||a WITHHELD population
 success|not json|an UNPARSEABLE population
 success|{"status":"audited","manifests":0,"packages":0,"errors":0}|a population over ZERO lockfiles
-success|{"status":"audited","manifests":2,"packages":0,"errors":0}|a population with lockfiles but ZERO packages
+success|{"status":"audited","manifests":2,"packages":0,"errors":0}|a population that does not say which lockfiles source 2 supports, with ZERO packages|source-2-supported lockfiles: unstated
+success|{"status":"audited","manifests":2,"packages":0,"errors":0,"supported_manifests":["composer.lock"],"unsupported_manifests":["packages.lock.json"]}|a population with a supported lockfile but ZERO packages|source-2-supported lockfiles: 1
+success|{"status":"audited","manifests":2,"packages":0,"errors":0,"supported_manifests":[],"unsupported_manifests":[]}|a population naming NO lockfile of either kind|names no lockfile
 success|{"status":"error","manifests":2,"packages":9,"errors":1}|a population whose sources errored
 success|{"status":"audited","manifests":2,"packages":9,"errors":2}|a population reporting source errors
 failure|$GOOD|a matrix leg that did not succeed
 cancelled|$GOOD|a CANCELLED matrix
 CASES
-[ "$report_cases" -eq 8 ] \
-  && ok "reporting-job table: all 8 rejection cases ran (a row the reader folds away is a leg nobody runs)" \
-  || fail "reporting-job table ran $report_cases of 8 cases — rows are being dropped by the reader"
+[ "$report_cases" -eq 10 ] \
+  && ok "reporting-job table: all 10 rejection cases ran (a row the reader folds away is a leg nobody runs)" \
+  || fail "reporting-job table ran $report_cases of 10 cases — rows are being dropped by the reader"
+# A repo with no lockfile source 2 supports is not red for its zero packages: the population is the
+# one the shipped callee exports over such a repo.
+UNSUP_ONLY="$(mkrepo unsuponly composer.lock.clean:packages.lock.json)"
+out="$(AUDIT_LOCKFILE_NAMES=packages.lock.json run_audit "$UNSUP_ONLY" "$(seam "$OSV_CLEAN" "$ADV_FIXTURE" "$REG_NONE")")"; rc=$?
+population="$(sed -n 's/^population=//p' "$TMP/gh_output")"
+if [ "$rc" -eq 0 ] && jq -e '.packages == 0 and .supported_manifests == [] and .unsupported_manifests == ["packages.lock.json"]' <<< "$population" >/dev/null; then
+  out="$(run_report success "$population")"; rc=$?
+  [ "$rc" -eq 0 ] && ok "reporting job: a repo whose only lockfile source 2 does not support passes, over the callee's own population" \
+    || fail "reporting job refused a repo whose only lockfile source 2 does not support (rc=$rc): $out"
+else
+  fail "the callee over a repo whose only lockfile is unsupported should pass and export it (rc=$rc, population '$population'): $out"
+fi
 
 # ══ §X THE CLASS GUARD — no leg above printed an error it failed to RECORD ═══════════════
 # This is the property blocker-1 violated, asserted over EVERY leg this suite ran rather than

@@ -2,9 +2,8 @@
 // serves rendered once by `render-floor-view.php` with its absolute origins made local, a fixture run (one of
 // `server/tests/Feature/Floor/fixtures/*.json`'s) answering every `/api/…` request and firing its stream on the page's
 // own clock, and one server per row over `server/public` and the asset route's trees, with a row's page conditions and
-// plants applied to what it serves. Hoisted out of `floor-ride.browser.mjs` at its second caller,
-// `building-view.browser.mjs` (card#13033), rather than copied; `floor-ride.browser.mjs`'s header owns what a row may
-// change and why.
+// plants applied to what it serves. Shared by `floor-ride.browser.mjs` and `floor3d.browser.mjs` rather than copied;
+// `floor-ride.browser.mjs`'s header owns what a row may change and why.
 
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
@@ -39,7 +38,7 @@ export function fixtureRun(name) {
  * JSON, whose slashes are escaped (`http:\/\/host\/js\/…`): its bare `three` entry is an absolute URL the vendored
  * add-ons resolve through (card#13033 stage 2), so an origin left there is a request to a host nobody serves.
  */
-export const VIEWS = Object.fromEntries(['floor', 'floor3d', 'dashboard', 'login', 'console', 'building'].map((v) => [v,
+export const VIEWS = Object.fromEntries(['floor', 'floor3d', 'dashboard', 'login', 'console'].map((v) => [v,
   execFileSync('php', [join(HERE, 'render-floor-view.php'), v], { encoding: 'utf8' })
     .replace(/https?:\/\/[a-z0-9.-]+(:\d+)?(\/|(?=["']))/gi, '/')
     .replace(/https?:\\\/\\\/[a-z0-9.-]+(:\d+)?(?=\\\/)/gi, '')]));
@@ -221,7 +220,7 @@ export function serve(c = {}) {
       return;
     }
     if (path === '/release') { release?.(); release = null; res.end('ok'); return; }
-    const documents = { '/building': () => pageOf('building'), '/dashboard': () => pageOf('dashboard'), '/login': () => pageOf('login'), '/admin': () => pageOf('console'), '/admin/other': () => pageOf('console') };
+    const documents = { '/dashboard': () => pageOf('dashboard'), '/login': () => pageOf('login'), '/admin': () => pageOf('console'), '/admin/other': () => pageOf('console') };
     // `/floor/{floor}/3d[/{seat}]` first, as `routes/web.php` registers it: the 3-D floor's view (card#13033 stage 2).
     const floor3d = /^\/floor\/([^/]+)\/3d(?:\/([^/]+))?$/.exec(path);
     const floor = floor3d === null ? /^\/floor\/([^/]+)(?:\/([^/]+))?$/.exec(path) : null;

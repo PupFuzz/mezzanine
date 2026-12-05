@@ -1,4 +1,4 @@
-<!-- BEGIN coord:solo-orientation (synced from coord v0.74.0) -->
+<!-- BEGIN coord:solo-orientation (synced from coord v0.79.0) -->
 # Agent Board Framework — solo agent orientation
 
 > **⚠ Only two sections of this file reach a session automatically: `## Who you are` and
@@ -100,7 +100,8 @@ a head `ci-wait live` lists `WAITING`: that registered wait is its state, so it 
 - **`doc-sync.md`** — the standing rule that every code PR audits and updates affected docs
   in the same PR.
 - **`parallel-dispatch.md`** (plugin `docs/`, read in place) — the dispatch map you derive
-  before sending a batch of two or more tasks to your own subagents.
+  before sending a batch of two or more tasks to your own subagents, and the working tree every
+  writing subagent gets.
 - **`CONFIG.md`** — the `coordination.config.json` schema and the per-machine identity env.
 
 **Identity & config** come from env, set per-machine in `.claude/settings.local.json` by
@@ -198,7 +199,7 @@ never reverted by your PR. A tip-to-tip (`A..B`) diff that appears to delete it 
 these two tips differ", not "what will this merge do" — rebasing quiets that noise; it is not
 undoing a reversion.
 
-**PR bodies — write them for the software installer (roundtable #255; operator 2026-09-09).** The
+**PR bodies — write them for the software installer (operator 2026-09-09).** The
 audience is the person who deploys or upgrades to what the PR ships — not you, and on a solo
 install nobody else will re-aim it for you. What that means line by line — the IN/OUT tables, the
 home named for everything they keep out, and how a solo install reads a home that says "the
@@ -206,9 +207,9 @@ review-request round" — is ONE section and is not restated here: **`coord:rele
 body — write it for the software installer**. Its section set is the RELEASE body's; a feature
 PR's section shape is your repo's own, and its OUT table binds every body. Nothing is dropped; only
 the home moves. **Run `pr-body-lint.py --body-file <the body file> --title "<the PR title>"`
-before `gh pr create`:** it reds on the release section set and scope line when the title opens
-`release:`, and on narration openers, live-state readings, the audit rows and the `Origin:` line
-(the coord plugin's `docs/USER-GATING.md` § 2g) on any PR, and on a solo
+before `gh pr create`:** it reds on the release section set, scope line and merge instructions
+when the title opens `release:`, and on narration openers, live-state readings, the audit rows and
+the `Origin:` line (the coord plugin's `docs/USER-GATING.md` § 2g) on any PR, and on a solo
 install it is the only reader besides you — so adopt `templates/workflows/pr-body-lint.yml` in
 your repo too, and read a green as "the shape is right", never as "the audience is right".
 
@@ -239,11 +240,15 @@ merge-button intent) using each repo's own conventions. Use it whenever cutting 
 - **Routine code-bearing and docs-only PRs to the integration branch → you self-merge.**
   There is no PM approval loop. You review your own PR adversarially (`coord-review` records
   that pass — `SOLO.md § Review records in solo mode` — per engineering canon
-  #16), confirm CI is green on the `ci_settled` event of the `ci_await` you registered (one read;
-  `coord:gh-wrapper` § Pattern 2b), and merge with **`solo-self-merge <pr#> [--repo <owner/name>]`** —
+  #16), read the head's CI verdict with `ci-read` once the `ci_settled` event of the `ci_await` you
+  registered arrives — the event wakes you, it is not the verdict (`coord:gh-wrapper` § Pattern 2b
+  owns the wait and which runs are graded) — and merge with
+  **`solo-self-merge <pr#> [--repo <owner/name>]`** —
   the guarded wrapper (installed by `coord:init-solo`) that squash-merges + deletes the branch
   (first retargeting any open PR based on it to the merged PR's base — card#9427)
-  and **refuses** any PR whose base is the release branch or whose repo you don't own. Prefer
+  and **refuses** any PR whose base is the release branch, whose repo you don't own, or whose head
+  CI is not green by its own read (its header owns which checks it judges and the
+  two audited overrides). Prefer
   it over raw `gh pr merge`: where the auto-mode permission classifier runs, raw `gh pr merge`
   is gated on every call (it can't tell an integration merge from a release merge, so it
   prompts), while `solo-self-merge` is the allow-listed safe path that keeps the unattended
@@ -268,12 +273,9 @@ merge-button intent) using each repo's own conventions. Use it whenever cutting 
   that is abnormal — surface to your human before proceeding.
 - **Release PRs (integration → release) → your human merges.** Release PRs are the
   production gate; never self-merge them.
-- **Hard-gate changes** (error handling / validation rules / business-logic flow / permissive
-  "fixes" / destructive DB / safety-critical / regulated surfaces / anything
-  irreversible or outward-facing / a new mechanism's design / a file moved into the repo from
-  outside it) → **ask your human before
-  proceeding** (see § Ask-first gates below). On their go-ahead you implement and self-merge the integration PR; the
-  change still reaches prod only through the user-gated release.
+- **Hard-gate changes** (what counts: `USER-GATING.md § 2f` — not restated here) → **ask your
+  human before proceeding** (see § Ask-first gates below). On their go-ahead you implement and
+  self-merge the integration PR; the change still reaches prod only through the user-gated release.
 
 ---
 
@@ -443,8 +445,9 @@ dispatches.
 **One-per-task above means one TASK per subagent — never one subagent at a time.** You are both the
 seat that decides the batch and the seat that runs it, you can hold more than one in flight, and
 work that can run in parallel goes out in parallel: **before dispatching two or more tasks, derive
-the dispatch map first and dispatch from it.** The doctrine — footprints, named exclusions,
-merge-don't-split, sequencing, and why finished work sitting unpushed is a shadow queue — is stated
+the dispatch map first and dispatch from it.** The doctrine — footprints, a working tree of its
+own for every subagent that writes (a lone one too), named exclusions, merge-don't-split,
+sequencing, and why finished work sitting unpushed is a shadow queue — is stated
 once in **`parallel-dispatch.md`**, read in the plugin's own `docs/` directory. Apply it from there;
 nothing here restates it.
 
@@ -481,17 +484,10 @@ There is no PM to route through. Every question, blocker, uncertainty, and hard 
 **directly to your human**. Keep the rule simple: when you genuinely don't know which way to
 go, or the action is hard-gate, surface it and wait.
 
-**What counts as a hard gate (pause and ask before proceeding):**
-
-- Hard-gate code-behavior changes: validation rules, business-logic flow, error-handling
-  changes, permissive "fixes," destructive DB operations.
-- Production release / deploy.
-- Safety-critical or regulated surfaces.
-- Anything irreversible or outward-facing (external sends, force-push, permanent deletes).
-- A new mechanism: its design goes to your human as an operator decision before any build
-  (`USER-GATING.md § 2g` owns the rule).
-- Moving a file into the repo from outside it: only your human's authorization, recorded where
-  you can cite it, is a go (`USER-GATING.md § 2h` owns the rule and the same-repo exemption).
+**What counts as a hard gate (pause and ask before proceeding) is owned by `USER-GATING.md § 2f`**
+(a canonical framework doc, in the plugin's `docs/` directory) **— read the list there; it is
+deliberately not copied here**, because a shortened copy is a gate set you under-ask against. Your
+install's reserved surfaces (§ 4a) add to it; nothing narrows it.
 
 **Capture is never gated** (canon #2 carves this out explicitly; whether a finding also earns an
 ITEM is #18's mint gate, a different question). Routing a capture to your human as a question is
@@ -825,6 +821,11 @@ require the context is a repository setting; `docs/VERSIONING.md § Branch model
 that reads it. The workflow block that owns this lane's behaviour is the `pr-body-lint` job in
 `.github/workflows/card-token-lint.yml`.
 
+⚠ **THE BODY IS JUDGED BY THE BASE BRANCH'S LINTER, NOT THE PR'S** (card#13794, upstream's workflow
+shape). A PR that changes `bin/pr-body-lint.py` is judged by the copy already on its base, so its
+body must pass the old rules and the new ones. Judge such a body with both:
+`git show origin/dev:bin/pr-body-lint.py > /tmp/base-lint.py` and run each over the body file.
+
 **To clear a red body verdict, edit the PR body.** The workflow runs on `edited`, so the edit re-runs
 the check with no new push. Judge a body before you open the PR with the commands further down.
 
@@ -860,8 +861,8 @@ It leaves a feature, fix, docs or dependency PR's shape to its repository, and t
 the title. **Mezzanine chooses the same allowed set for its change PRs** (seat ruling on #298:
 the gate stays as strict as it was before the re-vendor). The `pr-body-lint` job therefore judges a
 change PR's body twice. The first run passes the title, as upstream's workflow does, and applies
-the every-PR rules: banned openers, live-state readings, `Built:`, `**Coordinated in:**` and both
-attribution rules. The second run passes NO title, which is the linter's full release standard, so
+the every-PR rules: banned openers, live-state readings, `Built:`, `**Coordinated in:**`, the
+`Origin:` provenance lines and both attribution rules. The second run passes NO title, which is the linter's full release standard, so
 the closed section set and the scope line hold on every change PR as well. A `release:` PR gets
 the full standard from the first run. The OUT table binds every body. `bin/change-pr-body.py` emits
 the shape below, and `bin/change-pr-body.selftest.py` holds that skeleton to the same no-title
@@ -873,7 +874,7 @@ change PR to carry a section — so what it leaves a PR into `dev` is exactly:
 | the scope line | always — one line, FIRST, naming the range this merges against its base, with the command that re-prints it and never a tally of it |
 | `## Highlights` | whenever anything about the change has an installer-visible face |
 | `## Upgrade warnings` | **only** when the installer cannot deploy or upgrade correctly without an action. Absent that need there is no section, not an empty one |
-| `Built:`, `**Coordinated in:**` | always, last — machine-read, and the installer POV does not reach them. Nothing follows them: no AI-attribution trailer (below) |
+| `Built:`, `**Coordinated in:**`, `Origin:` | always, last — machine-read, and the installer POV does not reach them. `Design-approved:` follows `Origin:` when the origin is `agent-originated`. Nothing follows them: no AI-attribution trailer (below) |
 
 Everything this repository used to put in a body keeps its obligation and changes its home:
 
@@ -919,12 +920,15 @@ class here until `bin/change-pr-body.py` (card#9801). Use it, then fill the mark
 ```
 python3 bin/change-pr-body.py \
   --built 'dispatched (coder ×N / mechanic ×M)' --coordinated-in 'card#NNNN' \
+  --origin 'bug-fix card#NNNN' \
   > /tmp/body.md                                          # add --upgrade-warnings only if needed
 python3 bin/pr-body-lint.py --body-file /tmp/body.md      # must be rc 0 BEFORE `gh pr create`
 ```
 
-It refuses rather than guessing: `--built` and `--coordinated-in` are required (a count nothing
-recorded is a fabricated attestation), and a detached HEAD and an empty range are refused by name. The judgement sections come out as `<!-- AUTHOR: … -->` markers — the
+It refuses rather than guessing: `--built`, `--coordinated-in` and `--origin` are required (a count
+nothing recorded is a fabricated attestation, and where a change came from is the author's to
+declare — `USER-GATING.md` § 2g in the coord install owns the `Origin:` values, and
+`--design-approved <opq-id>` adds the line an `agent-originated` origin needs), and a detached HEAD and an empty range are refused by name. The judgement sections come out as `<!-- AUTHOR: … -->` markers — the
 same marker `release-pr-body` leaves — so `grep '<!-- AUTHOR:'` finds an unfilled body of either
 kind. **A RELEASE PR still uses `release-pr-body`**; this tool emits no version, no bundled table
 and no artifact checklist, and is wrong for one.
@@ -951,6 +955,8 @@ body line in their place: upstream attributes a PR by the roster's repo binding 
 opened on, and it has already made one peer's careful API-level verification false. After regenerating
 a body (release bodies especially — `release-pr-body` emits neither), put them back. Neither field has
 a line window: put them anywhere outside a fenced block, in either the bold or the plain spelling.
+`release-pr-body` emits no `Origin:` line either: a release body and a back-merge sync body each add
+`Origin: bundle` (`docs/VERSIONING.md` § Release flow, steps 7 and 11).
 `built-line.md` owns the `Built:` value set.
 
 Read the verdict on a body before you push it, the same verdict the check will reach. These
