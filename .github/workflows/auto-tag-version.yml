@@ -60,8 +60,8 @@ concurrency:
 
 jobs:
   tag:
-    # GitHub-hosted, matching the rest of this repo's CI: public repo, free runners, no
-    # self-hosted runner. The whole job is git plus coreutils, both stock on ubuntu-latest.
+    # The repository Actions variable LINUX_RUNNER picks the runner, as in the rest of this
+    # repo's CI; unset, it is GitHub-hosted ubuntu-latest. The whole job is git plus coreutils.
     runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
     steps:
       # Tags are fetched deliberately: the "does this tag already exist, and where?" question
