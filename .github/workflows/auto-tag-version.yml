@@ -62,7 +62,7 @@ jobs:
   tag:
     # GitHub-hosted, matching the rest of this repo's CI: public repo, free runners, no
     # self-hosted runner. The whole job is git plus coreutils, both stock on ubuntu-latest.
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
     steps:
       # Tags are fetched deliberately: the "does this tag already exist, and where?" question
       # below is answered against the REMOTE's tags, not against an empty local tag namespace

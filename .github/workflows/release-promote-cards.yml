@@ -58,7 +58,7 @@ jobs:
     # GitHub-hosted: this is a public repo with free CI and no self-hosted runner. The mover
     # is pure bash over git + curl + jq, all three stock on ubuntu-latest, so there is
     # nothing to install and no interpreter to pin.
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
     # The writeback token is an ENVIRONMENT secret, not a repository one (card#12934;
     # agent-board-toolkit v0.52.0, required on a public repo). The `kanban-writeback`
     # environment's deployment branches are `main` only, so GitHub hands the secret to this
