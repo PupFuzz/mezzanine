@@ -1,14 +1,14 @@
-# ── VENDORED from coord 0.79.0 — the NOTICES workflow of the scheduled dependency-advisory audit. A body edit reds bin/vendor-pin-check.sh until declared below. ──
+# ── VENDORED from coord 0.81.0 — the NOTICES workflow of the scheduled dependency-advisory audit. A body edit reds bin/vendor-pin-check.sh until declared below. ──
 #
 #   upstream repo     PupFuzz/agent-board-framework  (PRIVATE — a public CI runner cannot clone it)
 #   upstream path     plugins/coord/templates/security/workflows/dependency-advisory-notices.yml
-#   vendored from     31191341a2176a81f5e15b6d72e80282a2df168c   (marketplace, the v0.79.0 release merge)
-#   plugin version    coord 0.79.0
-#   upstream sha256   4ccc2308eadd26fdf0ed4fb10665173cf3e33776242104008a87e63cfc8bac8b
+#   vendored from     e73e10f5cac7779b642f6f00bca0b6fc7dfcbb19   (marketplace, the v0.81.0 release merge)
+#   plugin version    coord 0.81.0
+#   upstream sha256   a7f2f5e74aebd563668ad65dc26e0c1bdad91356b8fddfb575a5c8b0b68f5042
 #
 # That sha256 is the WHOLE upstream file; `bin/vendor-pin-check.sh` pins the BODY (from the first
 # line that is neither blank nor a comment), which is a different figure. Re-derive this one
-# against a marketplace clone:   git show 31191341:plugins/coord/templates/security/workflows/dependency-advisory-notices.yml | sha256sum
+# against a marketplace clone:   git show e73e10f5:plugins/coord/templates/security/workflows/dependency-advisory-notices.yml | sha256sum
 #
 # DECLARED LOCAL EDITS — none. The text below this block was upstream's byte for byte when vendored
 # (checked by diff against the commit above); the body pin holds it there.
@@ -32,8 +32,8 @@
 # advisory is a new event for a new advisory, and the issue is also the memory of what was told: an
 # advisory is "already told" exactly when its issue records the same affected refs and versions. A
 # fault here is a failed run of THIS workflow, and the write-scoped token never enters the audit
-# run. The one thing the audit does for notices is upload its findings file; § Advisory notices says
-# what a failed upload does there.
+# run. The one thing the audit does for notices is upload its findings file;
+# `docs/DEPENDENCY-AUDIT.md` § "Advisory notices" says what a failed upload does there.
 #
 # The coord plugin's `docs/DEPENDENCY-AUDIT.md` § Advisory notices OWNS the rules this file
 # implements: which runs it acts on, the issue's identity and state line, the reconcile rule, the
@@ -80,7 +80,7 @@ jobs:
       && github.event.workflow_run.head_branch == github.ref_name
       && github.event.workflow_run.conclusion != 'cancelled'
       && vars.DEPENDENCY_AUDIT_NOTICES != 'off'
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
     # `actions: read` downloads the audit run's artifacts and reads the audit's run list;
     # `issues: write` lists, creates, comments on, edits and closes issues, and creates the label.
     # Nothing is checked out, so there is no `contents` scope.
@@ -156,7 +156,8 @@ jobs:
                 | select(.head_branch == $branch) ]
               | max_by(.id);'
           # THE PLAN: a pure function of the findings files ($files) and the label's issues
-          # ($issues). § Advisory notices owns the rule; this is its one implementation.
+          # ($issues). `docs/DEPENDENCY-AUDIT.md` § "Advisory notices" owns the rule; this is its one
+          # implementation.
           NOTICE_PLAN_JQ='
             def lc: ascii_downcase;
             # Upstream text (an advisory ID, a package name, a range, a patched text, a severity) and
@@ -165,6 +166,7 @@ jobs:
             # mention anyone, or read as prose.
             def inert: tostring | gsub("[[:cntrl:]`]"; "") | "`" + . + "`";
             def ghsa: test("^GHSA-[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4}$");
+            def pksa: test("^PKSA-[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4}$");
             def has_ci($x): any(.[]?; lc == ($x | lc));
             def state_line($s): "<!-- \($tag) " + ($s | tojson | gsub("<"; "\\u003c") | gsub(">"; "\\u003e")) + " -->";
             def read_state:   # an issue -> its state, or null when its first body line is not one
@@ -185,16 +187,24 @@ jobs:
             # What the issue tells anyone: the refs and their versions. Which sources reported them
             # is kept for the hold and is never an event.
             def told: map_values(.versions);
-            def reason($f; $id):
-              if ($f.withdrawn | has_ci($id)) then "GitHub withdrew its reviewed record of the advisory"
-              elif ($f.accepted | has_ci($id)) then "the repository acceptance file now accepts it"
-              else "no longer reported: the locked version is outside the affected range" end;
+            # A Packagist-only id (PKSA-…) that later gains a GHSA id is reported under the new id with
+            # the old one as an alias, so its old notice closes naming the id it moved to. A row with
+            # no `aliases` (a callee from before source 3) names no alias.
+            def reason($f; $id; $package):
+              ([ ($f.affected // [])[] | select((.package | lc) == ($package | lc))
+                 | select(.aliases | has_ci($id)) | .ghsa ] | first) as $now
+              | if ($f.withdrawn | has_ci($id)) then "GitHub withdrew its reviewed record of the advisory"
+                elif ($f.accepted | has_ci($id)) then "the repository acceptance file now accepts it"
+                elif $now != null then "now reported as \($now | inert)"
+                else "no longer reported: the locked version is outside the affected range" end;
             def versions($e): $e.versions | map(inert) | join(", ");
             def body($k; $s; $rows; $run):
               ($rows | sort_by(.source, .ref) | first) as $r
               | [ state_line({id: $k.id, package: $k.package, refs: $s}),
                   "**Dependency advisory** \($k.id | inert)"
-                    + (if ($k.id | ghsa) then " ([advisory](https://github.com/advisories/\($k.id)))" else "" end)
+                    + (if ($k.id | ghsa) then " ([advisory](https://github.com/advisories/\($k.id)))"
+                       elif ($k.id | pksa) then " ([advisory](https://packagist.org/security-advisories/\($k.id)))"
+                       else "" end)
                     + " affects \($k.package | inert).",
                   "",
                   (if $r == null then "Severity, range and patched text: not reported by this run."
@@ -207,10 +217,10 @@ jobs:
                   "",
                   "This issue closes itself when no audited ref reports the advisory. The fix is a pull request the repository agent writes after checking what the update breaks." ]
               | join("\n");
-            def changes($s; $n; $byref; $id):
+            def changes($s; $n; $byref; $id; $package):
               [ ([$s, $n] | map(keys) | add | unique)[] as $ref
                 | if $s[$ref] == null then "- now affected on \($ref | inert) at \(versions($n[$ref]))"
-                  elif $n[$ref] == null then "- cleared on \($ref | inert): \(reason($byref[$ref]; $id))"
+                  elif $n[$ref] == null then "- cleared on \($ref | inert): \(reason($byref[$ref]; $id; $package))"
                   elif $s[$ref].versions != $n[$ref].versions
                   then "- on \($ref | inert): now \(versions($n[$ref])) (was \(versions($s[$ref])))"
                   else empty end ];
@@ -245,7 +255,7 @@ jobs:
                            | . as $c
                            | {op: "update", number: .issue.number,
                               comment: (["Audit run \($run) changed what this advisory affects:"]
-                                        + changes($c.s; $c.n; $byref; $c.key.id) | join("\n")),
+                                        + changes($c.s; $c.n; $byref; $c.key.id; $c.key.package) | join("\n")),
                               body: body(.key; .n; .rows; $run),
                               state: (if .n == {} and .issue.state == "open" then "closed"
                                       elif .n != {} and .issue.state == "closed" and bad_news(.s; .n) then "open"

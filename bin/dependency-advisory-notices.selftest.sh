@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# ── VENDORED from coord 0.79.0 — the selftest of the advisory-notices workflow's shell. A body edit reds bin/vendor-pin-check.sh until declared below. ──
+# ── VENDORED from coord 0.81.0 — the selftest of the advisory-notices workflow's shell. A body edit reds bin/vendor-pin-check.sh until declared below. ──
 #
 #   upstream repo     PupFuzz/agent-board-framework  (PRIVATE — a public CI runner cannot clone it)
 #   upstream path     plugins/coord/templates/security/dependency-advisory-notices.selftest.sh
-#   vendored from     31191341a2176a81f5e15b6d72e80282a2df168c   (marketplace, the v0.79.0 release merge)
-#   plugin version    coord 0.79.0
-#   upstream sha256   1c903ac68909c3e9cbef304752d2c7e49fdca9d73f9b25e9ccb4db7ac637890c
+#   vendored from     e73e10f5cac7779b642f6f00bca0b6fc7dfcbb19   (marketplace, the v0.81.0 release merge)
+#   plugin version    coord 0.81.0
+#   upstream sha256   9e27e52acb21de1c5e6e2d34e7f3e692bf292b79d2a7893da6a1275f998379ab
 #
 # That sha256 is the WHOLE upstream file; `bin/vendor-pin-check.sh` pins the BODY (from the first
 # line that is neither blank nor a comment), which is a different figure. Re-derive this one
-# against a marketplace clone:   git show 31191341:plugins/coord/templates/security/dependency-advisory-notices.selftest.sh | sha256sum
+# against a marketplace clone:   git show e73e10f5:plugins/coord/templates/security/dependency-advisory-notices.selftest.sh | sha256sum
 #
 # DECLARED LOCAL EDITS — none. The text below this block was upstream's byte for byte when vendored
 # (checked by diff against the commit above); the body pin holds it there.
@@ -329,6 +329,29 @@ leg_clear_reasons() {
 nleg "the clearing comment names withdrawn, accepted, or no longer reported" leg_clear_reasons
 nmut "the clearing reason fixed to no longer reported" leg_clear_reasons \
   's/if (\$f\.withdrawn | has_ci(\$id)) then/if false then/;s/elif (\$f\.accepted | has_ci(\$id)) then/elif false then/' 2
+
+# A Packagist-only id that gains a GHSA id: the new id is reported with the old as its alias.
+ID_P=PKSA-aaaa-aaaa-aaaa
+leg_alias_moves() {
+  nt_reset; nt_file main audited "$(nt_row 3 pkg-a 1.0.0 $ID_P composer | rows)"; run_notices "$1" || return 1
+  nt_files; nt_file main audited "$(nt_row 3 pkg-a 1.0.0 $ID_A composer | jq -c --arg p "$ID_P" '.aliases = [$p]' | rows)"
+  calls_since; run_notices "$1" || return 1
+  [ "$(creates)" = 1 ] && iq 'any(.[]; .number == 1 and .state == "closed")' \
+    && jq -e -s --arg w "now reported as \`$ID_A\`" 'any(.[]; .n == 1 and (.body | contains($w)))' "$NT/comments" > /dev/null
+}
+nleg "a Packagist id that moves to a GHSA id closes its notice naming the new id, and the new id opens one" leg_alias_moves
+nmut "the moved-id reason removed" leg_alias_moves 's/elif \$now != null then/elif false then/' 1
+
+leg_pksa_link() {
+  local body; nt_reset
+  nt_file main audited "$( { nt_row 3 pkg-a 1.0.0 $ID_P composer; nt_row 3 pkg-b 1.0.0 'PKSA-aaaa-aaaa-aaaa/../x' composer; } | rows)"
+  run_notices "$1" || return 1
+  body="$(jq -r '.[] | select(.title | contains("pkg-a")) | .body' "$NT/issues.json")"
+  has "$body" "\`$ID_P\` ([advisory](https://packagist.org/security-advisories/$ID_P)) affects \`pkg-a\`." \
+    && ! has "$(jq -r '.[] | select(.title | contains("pkg-b")) | .body' "$NT/issues.json")" 'packagist.org/security-advisories/'
+}
+nleg "a Packagist id links to its Packagist page, and an id not of that shape is not linked" leg_pksa_link
+nmut "the Packagist link removed" leg_pksa_link 's/elif (\$k\.id | pksa) then/elif false then/' 1
 
 leg_regression_reopens() {
   nt_reset; nt_file main audited "$(nt_row 2 pkg-a 1.0.0 $ID_A | rows)"; run_notices "$1" || return 1

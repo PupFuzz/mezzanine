@@ -63,18 +63,23 @@
 # copies inside extensionless scripts (jscpd reads by extension); near-miss and semantic clones; class
 # length (the file rule is its proxy, for new files only); dead code.
 #
-# ⛔ CUSTOMIZE — the ONLY lines a repository edits, and a `/coord:update` refresh keeps them: `runs-on:`,
-# the thresholds and globs in the job's `env:` block, and the install steps (if your runner forbids
-# them). RATCHET_REPORT_BASES is rendered, not edited. The predicate below is a GENERATED region — the
+# ⛔ CUSTOMIZE — the ONLY lines a repository edits, and a `/coord:update` refresh keeps them: the
+# thresholds and globs in the job's `env:` block, and the install steps (if your runner forbids
+# them). The runner is chosen by the `LINUX_RUNNER` Actions variable, not by editing `runs-on:`
+# (`plugins/coord/docs/CUSTOMIZING.md § GitHub storage and minutes`). RATCHET_REPORT_BASES is rendered, not edited. The predicate below is a GENERATED region — the
 # same code the framework repo runs over itself, from `plugins/coord/_vendor/quality-ratchet.py.txt` —
 # and the install and run blocks between `# ---` markers are held byte-identical to the framework's own
 # copy; do not edit either.
 #
-# ⚠ RUNNER PREREQUISITES. Python 3 with pip, Node (jscpd ships native binaries for linux, windows and
-# darwin), Perl (cloc is a Perl program — on every Ubuntu host), and network access to PyPI and the npm
-# registry for the three pinned tools: lizard 1.25.1, jscpd 5.4.3, cloc 2.10 — every download checked
-# against the hash written below. This workflow requires an Actions runner that supports node24 (its
-# action references are SHA pins at majors that declare `runs.using: node24`).
+# ⚠ RUNNER PREREQUISITES. Python 3.9 or later with pip (pathspec and pygments need 3.9; on a
+# SELF-HOSTED runner that is the runner's own `python3` — Debian and Ubuntu package pip as
+# `python3-pip` — because `actions/setup-python`'s builds need a newer CPU than some self-hosted
+# hosts have; on a GitHub-hosted runner `actions/setup-python` installs it), Node (jscpd ships
+# native binaries for linux, windows and darwin), Perl (cloc is a Perl program — on every Ubuntu
+# host), and network access to PyPI and the npm registry for the three pinned tools: lizard 1.25.1,
+# jscpd 5.4.3, cloc 2.10 — every download checked against the hash written below. This workflow
+# requires an Actions runner that supports node24 (its action references are SHA pins at majors that
+# declare `runs.using: node24`).
 # None of the tools runs or compiles your code, so a Linux runner serves every language here (C# and
 # XAML included). Run it on your self-hosted runner where you have one: GitHub-hosted minutes are billed.
 
@@ -111,7 +116,7 @@ jobs:
     name: quality-ratchet
     # edited-reads: base — the checkout below is the PR's MERGE commit, which a retarget moves
     # (card#11683: a job that runs on `edited` must read something `edited` changes).
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
     env:
       # The interpreter the install step and the predicate run under.
       RATCHET_PYTHON: python3
@@ -146,7 +151,10 @@ jobs:
           fetch-depth: 2
           persist-credentials: false
 
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97  # v7.0.0
+      # GitHub-hosted only: setup-python's prebuilt interpreters abort on a self-hosted CPU below
+      # the x86-64 level they are built for, so a self-hosted runner uses its own `python3`.
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        if: runner.environment == 'github-hosted'
         with:
           python-version: '3.x'
 
@@ -158,7 +166,10 @@ jobs:
         run: |
           # --- quality-ratchet-install
           set -euo pipefail
-          tools="$RUNNER_TEMP/quality-ratchet-tools"
+          # A directory no earlier job has used: pip's `--target` keeps any package directory it finds
+          # already there, so a leftover a self-hosted runner did not clean up would be imported in
+          # place of the pinned, hash-checked install.
+          tools="$(mktemp -d "$RUNNER_TEMP/quality-ratchet-tools.XXXXXX")"
           mkdir -p "$tools/pylib" "$tools/node"
           cat > "$tools/requirements.txt" <<'REQUIREMENTS'
           lizard==1.25.1 --hash=sha256:789e7103875cb15aac273e1701cd72d4b9d5fa521790e258fe071dbf79dbc4ee

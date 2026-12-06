@@ -1,21 +1,21 @@
-# ── VENDORED from coord 0.79.0 — the board-traceability gate. A body edit reds bin/vendor-pin-check.sh until declared below. ──
+# ── VENDORED from coord 0.81.0 — the board-traceability gate. A body edit reds bin/vendor-pin-check.sh until declared below. ──
 #
 #   upstream repo     PupFuzz/agent-board-framework  (PRIVATE — a public CI runner cannot clone it)
 #   upstream path     plugins/coord/templates/traceability/workflows/dl-traceability.yml
-#   vendored from     31191341a2176a81f5e15b6d72e80282a2df168c   (marketplace, the v0.79.0 release merge)
-#   plugin version    coord 0.79.0
-#   upstream sha256   4ffff1d63868913780ca2b1b77d615600422125a8d5636566d85b36dc7cac95b
+#   vendored from     e73e10f5cac7779b642f6f00bca0b6fc7dfcbb19   (marketplace, the v0.81.0 release merge)
+#   plugin version    coord 0.81.0
+#   upstream sha256   f1f97233f09062ff8b6d6640458039ea7c66d0087b5b7524fa1647eaa079a0a0
 #
 # That sha256 is the WHOLE upstream file; `bin/vendor-pin-check.sh` pins the BODY (from the first
 # line that is neither blank nor a comment), which is a different figure. Re-derive this one
-# against a marketplace clone:   git show 31191341:plugins/coord/templates/traceability/workflows/dl-traceability.yml | sha256sum
+# against a marketplace clone:   git show e73e10f5:plugins/coord/templates/traceability/workflows/dl-traceability.yml | sha256sum
 #
 # DECLARED LOCAL EDITS — none. Everything below this block is upstream's byte for byte (checked by
 # diff against the commit above); the body pin holds it there. The two CUSTOMIZE values were
-# reviewed and kept as shipped: the runner is `ubuntu-latest`, a Linux/GNU runner, and the
-# exemption lists stay upstream's — `release/` and `sync/` are the prefixes this repository's
-# release and integration-sync PRs use, and the Dependabot entries cost nothing while this
-# repository receives no Dependabot PRs.
+# reviewed and kept as shipped: the runner is the `LINUX_RUNNER` Actions variable, unset here, so
+# `ubuntu-latest`, a Linux/GNU runner; and the exemption lists stay upstream's — `release/` and
+# `sync/` are the prefixes this repository's release and integration-sync PRs use, and the
+# Dependabot entries cost nothing while this repository receives no Dependabot PRs.
 #
 # ITS SELFTEST is `bin/dl-traceability.selftest.sh`, also vendored unedited, which
 # `.github/workflows/dl-traceability-selftest.yml` runs against THIS file by passing its path.
@@ -131,7 +131,7 @@ jobs:
     # required and never reported, which freezes merges on every PR until an admin edits the
     # setting. If you must rename, change branch protection FIRST.
     #
-    # CUSTOMIZE: the runner label set your repo uses — ⛔ A LINUX/GNU RUNNER, NOT ANY RUNNER.
+    # RUNNER: the LINUX_RUNNER variable picks it (do not edit runs-on:) — ⛔ IT MUST NAME A LINUX/GNU RUNNER.
     # The step body below is GNU/bash-specific and will not run on a Windows runner at all (the
     # default shell there is `pwsh`). What it requires, named so the constraint is checkable
     # rather than implied: `bash` (`[[ =~ ]]`, `local -a`, `<<<`, `$'\n'`), and coreutils
@@ -139,7 +139,7 @@ jobs:
     # `grep` would do with the arms below is UNTESTED, not measured-different — the pin rests on
     # bash and coreutils. `shell: bash` is pinned on the step for the same reason: it makes the
     # requirement explicit instead of inheriting whatever the runner's default happens to be.
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
     # The minimum for the changed-files read at limb 2. There is deliberately NO checkout: the
     # file list comes from the API (see limb 2), so untrusted PR-head content never lands on
     # the runner.

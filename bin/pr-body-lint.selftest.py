@@ -25,9 +25,9 @@
 #
 #   upstream repo     PupFuzz/agent-board-framework  (PRIVATE)
 #   upstream path     plugins/coord/templates/bin/pr-body-lint.selftest.py
-#   vendored from     31191341a2176a81f5e15b6d72e80282a2df168c   (marketplace, the v0.79.0 release merge)
-#   plugin version    coord 0.79.0
-#   upstream sha256   48204ae9b52ab62b81bc574d0f84eabe598c822dfc8c53be5bb878629087f476
+#   vendored from     e73e10f5cac7779b642f6f00bca0b6fc7dfcbb19   (marketplace, the v0.81.0 release merge)
+#   plugin version    coord 0.81.0
+#   upstream sha256   72329c2e9ebee39eca2b321edc404de3cb05d445e220b73f92ff5c1719d25941
 #                     — the WHOLE upstream file, NOT the body figure vendor-pin-check pins.
 #
 # ⚠ IT MUST BE RE-VENDORED IN THE SAME COMMIT AS THE TOOL. It resolves both `pr-body-lint.py` and
@@ -815,7 +815,8 @@ def arm_f_attribution(mod, td):
     # `attribution-line` ALONE, and deleting the line is what re-exposes the scope-line question.
     # Pinned on the pattern as well as the behaviour, because a regexp that quietly regained the
     # two names would restore the skip while every rule above stayed green.
-    only_attr = "FROM: pm\n\nBuilt: x\nCoordinated in: acme/coordination#1\n"
+    only_attr = ("FROM: pm\n\nBuilt: dispatched (coder ×1 / mechanic ×0)\n"
+                 "Coordinated in: acme/coordination#1\n")
     check("F a body of an attribution line + the audit rows reds on `attribution-line` and nothing "
           "else — the line is CONTENT now, not a skipped machine row",
           rules_on(mod, only_attr) == ["attribution-line"], rules_on(mod, only_attr))
@@ -1171,7 +1172,7 @@ def arm_h_bot_author(mod, td):
 def _arm_h_unwired_control(td, both, no_rows):
     """H's control on the waiver: unwired, the bot body must red on both rows again."""
     unwired = mutant(td, "bot-exemption-unwired",
-                     ("    if author_is_bot(author_type):\n        return []\n", ""))
+                     ("    if author_is_bot(author_type):\n        return out\n", ""))
     if check("H CONTROL: with the bot exemption UNWIRED, the bot-authored body reds on both audit "
              "rows again — while a human-authored body is unchanged, so the mutant removed the "
              "waiver rather than a rule",
@@ -1269,7 +1270,7 @@ def _arm_h_discriminator_control(td, both, no_rows):
 # I — THE RELEASE SCOPE (card#10493): the release standard judges RELEASE PRs, and only them
 # ══════════════════════════════════════════════════════════════════════════════════════════════
 # THE KNOWN POSITIVE IS A SHAPE card#10493 MEASURED, NOT ONE INVENTED HERE — the measurement is the
-# card author's (sola-pm), cited, not re-taken. A fleet impl repo mandates
+# card author's, cited, not re-taken. A fleet impl repo mandates
 # `## Summary`, `## Boundary check` and `## CI action-pin resync check` on its feature PRs (its
 # own PR template and `pr_body_shape_guard.py`), and each of its PRs card#10493 lists spent a
 # review finding on this lint's `heading-not-allowed` rows for exactly those headings. The body
@@ -1347,11 +1348,12 @@ def arm_i_release_scope(mod, td):
     # (5b) THE BODY `live-state-reading` WAS MINTED ON IS A FEATURE PR'S, AND IT STILL REDS AS ONE.
     # fw#873 is a `fix(ci-read): …` PR into `dev`, so a scope that dropped the OUT table's content
     # rules for non-release titles would stop reding on the very instance the rule exists for.
+    # Its `Built:` line is outside the canonical set too, so `built-value-forms` reds beside them.
     live = read_fixture("live_positive")
     got = rules_on(mod, live, title=FW873_TITLE)
     check("I fw#873's body under its REAL feature title still reds on `live-state-reading` and "
           "`banned-opener` — the OUT table binds every PR body — and on nothing release-only",
-          got == ["banned-opener", "live-state-reading"], got)
+          got == ["banned-opener", "built-value-forms", "live-state-reading"], got)
 
     # (6) WHERE THE LINE IS DRAWN: only the release-only rules the lint's header names are scoped.
     # The OUT table's content rules — a narration opener, a live-state reading — bind every PR body,
@@ -1459,8 +1461,9 @@ def _arm_i_gate_controls(td, extra, live, still):
     got_extra = rules_on(content_gated, extra, title=FEATURE_TITLE)
     if check("I CONTROL: with `banned-opener` / `live-state-reading` moved behind the release "
              "predicate — card#10493's first-round shape — fw#873's body under its own feature "
-             "title comes back clean, and so does row (6)'s opener + reading",
-             got_live == [] and got_extra == [], (got_live, got_extra)):
+             "title comes back clean but for its `Built:` value, and so does row (6)'s opener + "
+             "reading", got_live == ["built-value-forms"] and got_extra == [],
+             (got_live, got_extra)):
         seen_red("I the OUT table's content rules on every PR, driven red by a copy that scopes "
                  "them to release PRs and lets fw#873's live-state readings through")
     all_gated = mutant(td, "every-pr-rows-gated",
@@ -1510,8 +1513,9 @@ def _arm_i_cli(td):
 
 
 # A narration body under a feature title: the real lint reds it on `banned-opener` and nothing else.
-WF_RED_BODY = ("Fixes the retry window.\n\nBuilt: inline (trivial)\nCoordinated in: card#1\n"
-               "Origin: bug-fix card#1\n\nWhy we did it: the daemon stalled.\n")
+WF_RED_BODY = ("Fixes the retry window.\n\nBuilt: inline (trivial-tier: one-line fix)\n"
+               "Coordinated in: card#1\nOrigin: bug-fix card#1\n\n"
+               "Why we did it: the daemon stalled.\n")
 # What a PR that edits the lint to wave itself through would put in `bin/pr-body-lint.py`.
 WF_LENIENT_LINT = "import sys\nprint('lenient copy: everything passes')\nsys.exit(0)\n"
 
@@ -1613,6 +1617,64 @@ def git_env(base=None, **overrides):
 # VENDOR-END(git-env)
 
 
+# VENDOR-BEGIN(system-root)
+# GENERATED — do not edit; source: plugins/coord/_vendor/system-root.py.txt; regenerate (framework repo only): python3 tools/gen-vendored.py; fragment-sha256: 4667dbae1efaad3c
+# jscpd:ignore-start
+def _under_system_root(path):
+    """True when `path` lies under `%SystemRoot%` (`C:\\Windows`) on this seat.
+
+    The check made before starting a `bash` that `PATH` resolved. card#12178 hoisted it out of
+    `tool_argv` (the `launch-tool` region, card#11451) so that `start_argv` (the `run-tool`
+    region) and every other caller share one copy. A `PATH` that lists System32 ahead of Git's
+    bash resolves `bash` to `%SystemRoot%\\System32\\bash.exe`, the WSL launcher, which cannot
+    open a Windows path, so each caller refuses a `bash` resolved there by name and starts
+    nothing. Which hosts carry this region, which of them call it from a bash resolver of their
+    own, and the shipped bash resolver that cannot call it, are in the `system-root` group's
+    comment and `copies` in `_vendor/_registry.py`. An unset `SystemRoot` answers False: there
+    is no such directory.
+    """
+    sysroot = os.environ.get("SystemRoot")
+    return bool(sysroot) and os.path.normcase(path).startswith(
+        os.path.normcase(os.path.join(os.path.abspath(sysroot), "")))
+# jscpd:ignore-end
+# VENDOR-END(system-root)
+
+
+def _resolve_tool(name):
+    """ANCHORED path to `name` on PATH, or None — the `resolve-tool-kernel` region."""
+    # VENDOR-BEGIN(resolve-tool-kernel)
+    # GENERATED — do not edit; source: plugins/coord/_vendor/resolve-tool-kernel.py.txt; regenerate (framework repo only): python3 tools/gen-vendored.py; fragment-sha256: 9ec5d33b270f6722
+    # jscpd:ignore-start
+    w = None
+    if sys.platform == "win32" and not os.path.dirname(name):
+        for d in filter(None, os.environ.get("PATH", "").split(os.pathsep)):
+            w = shutil.which(os.path.join(d, name))
+            if w:
+                break
+    else:
+        w = shutil.which(name)
+    if not w:
+        return None
+    if os.path.isabs(w) and (os.name != "nt" or os.path.splitdrive(w)[0]):
+        return w
+    return os.path.abspath(w)
+    # jscpd:ignore-end
+    # VENDOR-END(resolve-tool-kernel)
+
+
+def _resolve_bash():
+    """The `bash` the lint step runs under: resolved on PATH, and refused when it lies under
+    `%SystemRoot%` (the WSL launcher, which cannot open a Windows path). The same decision as
+    `hooks/bin/_toolresolve.resolve_bash`, which a `templates/bin` file cannot import."""
+    bash = _resolve_tool("bash")
+    if bash is None:
+        raise RuntimeError("no `bash` on PATH, so the lint step's script cannot run")
+    if _under_system_root(bash):
+        raise RuntimeError("`bash` resolved to %s, under %%SystemRoot%% (the WSL launcher, which "
+                           "cannot open a Windows path); put Git's bash ahead of it on PATH" % bash)
+    return bash
+
+
 def git(cwd, *args):
     """`git` in the fixture repository `cwd`, its stdout. A failure RAISES (`check=True`), so no
     call here reads an empty answer as a measurement."""
@@ -1710,7 +1772,8 @@ def _run_lint_step(td, script, checkout, *bash_args):
     env = git_env(COORD_PR_BODY=WF_RED_BODY, COORD_PR_AUTHOR_TYPE="User",
                   COORD_PR_TITLE="fix: retry window", COORD_PR_HEAD_SHA=head,
                   RUNNER_TEMP=runner_temp)
-    return subprocess.run(["bash", *bash_args, "-c", script], cwd=work, capture_output=True,
+    # Not a bare `bash`: Windows would start System32's WSL launcher ahead of PATH.
+    return subprocess.run([_resolve_bash(), *bash_args, "-c", script], cwd=work, capture_output=True,
                           text=True, encoding="utf-8", errors="replace", timeout=120, env=env)
 
 
@@ -1980,7 +2043,8 @@ def arm_j_ai_attribution(mod, td):
     fenced = COMPLIANT_BODY + "\n```\n%s\n```\n" % AI_REDS[0][1]
     check("J a trailer that exists only INSIDE A FENCE is payload in a PR body, not a finding",
           "ai-attribution" not in rules_on(mod, fenced), rules_on(mod, fenced))
-    feature = rules_on(mod, "fix: a thing.\n\nBuilt: x\nCoordinated in: acme/c#1\n\n%s\n"
+    feature = rules_on(mod, "fix: a thing.\n\nBuilt: dispatched (coder ×1 / mechanic ×0)\n"
+                            "Coordinated in: acme/c#1\n\n%s\n"
                        % FW891_FOOTER, title="fix(x): a feature PR")
     check("J it runs on EVERY PR — a FEATURE title does not scope it out", feature == ["ai-attribution"],
           feature)
@@ -2211,8 +2275,9 @@ def _arm_o_opener_control(td):
 # ══════════════════════════════════════════════════════════════════════════════════════════════
 def arm_m_provenance(mod, td):
     def body(*lines):
-        return "Fix the retry loop.\n\nBuilt: inline (trivial)\n**Coordinated in:** acme/coordination#1\n" + (
-            "\n".join(lines) + "\n" if lines else "")
+        return ("Fix the retry loop.\n\nBuilt: inline (trivial-tier: one-line fix)\n"
+                "**Coordinated in:** acme/coordination#1\n"
+                + ("\n".join(lines) + "\n" if lines else ""))
 
     feat = "fix: retry loop"
     check("M a body declaring `Origin: bug-fix card#<n>` passes every rule",
@@ -2506,6 +2571,106 @@ def _arm_n_file_shape_faults(td, extra_h2):
           and "could not be read" in proc.stderr, (proc.returncode, proc.stderr[:300]))
 
 
+# ══════════════════════════════════════════════════════════════════════════════════════════════
+# P — THE `Built:` VALUE IS ONE OF THE FORMS `docs/built-line.md` DECLARES
+# ══════════════════════════════════════════════════════════════════════════════════════════════
+# Values the lint must REFUSE. A lint that checks the line's presence alone passes every one of
+# them, which is what the arm's CONTROL drives.
+BUILT_REFUSED = (
+    ("dispatched (coder ×1)", "the two-slot head with its `mechanic` slot dropped"),
+    ("bogus-value", "a value no form resembles"),
+    ("dispatched (coder ×1 / impl-reviewer ×2)", "a REVIEW dispatch counted on a build line"),
+    ("dispatched (designer ×1 / mechanic ×0)", "the slots in an order no form declares"),
+    ("inline (trivial)", "the trivial-tier head without its `trivial-tier:` label and reason"),
+    ("inline — a branch-model sync with no authored change",
+     "a sync PR's value outside the set — the doc's own example is `inline (trivial-tier: …)`"),
+    ("unattestable — branch predates the durable-store rule",
+     "`unattestable` with a reason and no `<work>;` before it"),
+    ("`dispatched (coder ×1 / mechanic ×0)`", "a canonical value wrapped in a code span"),
+    ("dispatched (coder x1 / mechanic x0)", "the ASCII multiplier where the forms spell `×`"),
+)
+# Values the lint must ACCEPT — at least one per declared form, which the arm DERIVES from
+# `BUILT_FORMS` rather than trusting this list to keep up, plus the trailing clauses
+# `docs/built-line.md` § The rule composes.
+BUILT_ACCEPTED = (
+    "dispatched (coder ×1 / mechanic ×0)",
+    "dispatched (coder ×0 / mechanic ×2)",
+    "dispatched (coder ×3 / mechanic ×0) — r1 coder ×1; r2 coder ×2",
+    "dispatched (coder ×0 / mechanic ×0 / designer ×1)",
+    "dispatched (coder ×1 / mechanic ×0) — attested by impl-a at o/coord#1",
+    "dispatched (coder ×1 / mechanic ×0) — unaccounted: 4f2a9c1d; record never opened, declined "
+    "to reconstruct",
+    "inline (trivial-tier: back-merge of v1.4.0 from main, no hand resolution)",
+    "inline (dispatch-prohibited: operator directive: no subagent dispatch this session)",
+    "in-session (docs/coordination)",
+    "external (operator: hand commit of the release notes)",
+    "owed by impl-a",
+    "owed by impl-a, operator",
+    "unattestable — r1 builder, commits 4f2a9c1d; no record, declined to reconstruct",
+)
+
+
+def built_body(value, bold=False):
+    return ("Fixes the retry loop.\n\n**Coordinated in:** acme/coordination#1\n%s %s\n"
+            "Origin: bug-fix card#7\n" % ("**Built:**" if bold else "Built:", value))
+
+
+def arm_p_built_value(mod, td):
+    _arm_p_rows(mod)
+    _arm_p_refusal_text(mod)
+    _arm_p_control(td)
+
+
+def _arm_p_rows(mod):
+    """P's refused and accepted values, in both spellings of the field name, and every declared
+    form covered by an accepted value."""
+    for value, why in BUILT_REFUSED:
+        for bold in (False, True):
+            got = rules_on(mod, built_body(value, bold), title=FEATURE_TITLE, raw=True)
+            check("P `built-value-forms` reds on %r%s — %s"
+                  % (value, " (bold field name)" if bold else "", why),
+                  got == ["built-value-forms"], got)
+    for value in BUILT_ACCEPTED:
+        for bold in (False, True):
+            got = rules_on(mod, built_body(value, bold), title=FEATURE_TITLE, raw=True)
+            check("P %r passes%s" % (value, " (bold field name)" if bold else ""), got == [], got)
+    unmatched = [f for f in mod.BUILT_FORMS
+                 if not any(mod._form_to_regex(f).match(v) for v in BUILT_ACCEPTED)]
+    check("P every declared form has an accepted control (derived from `BUILT_FORMS`)",
+          mod.BUILT_FORMS and not unmatched, unmatched)
+
+
+def _arm_p_refusal_text(mod):
+    """P's refusal names what it could not place, and a bot is held to it too."""
+    # The refusal NAMES a counted term the grammar has no slot for, and the owning doc.
+    msg = [f.message for f in mod.findings(built_body("dispatched (coder ×1 / impl-reviewer ×2)"),
+                                           title=FEATURE_TITLE)
+           if f.rule == "built-value-forms"]
+    check("P the refusal names the undeclared term `impl-reviewer` and `docs/built-line.md`",
+          msg and "`impl-reviewer`" in msg[0] and "docs/built-line.md" in msg[0], msg)
+
+    # The bot exemption covers an ABSENT line, never a wrong one.
+    got = rules_on(mod, built_body("bogus-value"), author_type="Bot", title=FEATURE_TITLE,
+                   raw=True)
+    check("P a bot-authored body's malformed `Built:` still reds", got == ["built-value-forms"],
+          got)
+
+
+def _arm_p_control(td):
+    # ⛔ THE CONTROL: the shipped file with the value check unwired — the lint as it stood when it
+    # checked presence alone. Every refusal above must then pass, or the rows were never measuring
+    # the value check.
+    unwired = mutant(td, "built-value-unwired",
+                     ("    if built and not built_value_in_set(built):\n",
+                      "    if False:\n"))
+    passed = [v for v, _ in BUILT_REFUSED
+              if rules_on(unwired, built_body(v), title=FEATURE_TITLE, raw=True) == []]
+    if check("P CONTROL: with the value check UNWIRED, every refused value passes",
+             len(passed) == len(BUILT_REFUSED),
+             sorted(set(v for v, _ in BUILT_REFUSED) - set(passed))):
+        seen_red("P `built-value-forms`, driven red by a copy that checks `Built:` presence only")
+
+
 def run_cli(args, env=None, cwd=None, raw=False, tool=TOOL):
     """The lint — or the copy at `tool` — as a child. Unless `raw`, the body it is handed is
     `declared` first — a `--body-file` through a temporary copy, an `--env` body in place (see
@@ -2575,8 +2740,8 @@ def arm_e_cli(td):
     # calls `findings()` on the API body directly, never through `read_body`; CI runs `--env`. A
     # newline fold done only in the body read gave a lone-CR body two answers — clean under
     # `--env`, `built-missing` from the direct call — so the fold belongs to the parse.
-    lone_cr = ("**Coordinated in:** card#1\rBuilt: inline (trivial)\rOrigin: bug-fix card#1\r"
-               "\rSummary here.\r")
+    lone_cr = ("**Coordinated in:** card#1\rBuilt: inline (trivial-tier: one-line fix)\r"
+               "Origin: bug-fix card#1\r\rSummary here.\r")
     proc = run_cli(["--env", "COORD_PR_BODY", "--title", "fix: x", "--json"],
                    env={"COORD_PR_BODY": lone_cr})
     try:
@@ -2694,7 +2859,7 @@ def arm_l_version_classification(mod, td):
 # under `.github/workflows/` with a name of its own) and runs it with no workflow, with that
 # workflow, and with `--report-only`, reading what the copy PRINTS, not only its exit code.
 # Every arm a copy runs, which is all of them but k itself.
-ARMS_RUN_RE = r"^pr-body-lint\.selftest: arms run: a b c d f g h i j l m n o e$"
+ARMS_RUN_RE = r"^pr-body-lint\.selftest: arms run: a b c d f g h i j l m n o p e$"
 
 
 def _vendored_run(vend, args, env_over):
@@ -2840,6 +3005,7 @@ def main(argv=None):
                             ("m", lambda: arm_m_provenance(mod_main, td)),
                             ("n", lambda: arm_n_repo_release_headings(td)),
                             ("o", lambda: arm_o_merge_instruction(mod_main, td)),
+                            ("p", lambda: arm_p_built_value(mod_main, td)),
                             ("e", lambda: arm_e_cli(td)),
                             # A copy `arm_k` runs does not run arm k again; the list printed below
                             # is what says so.

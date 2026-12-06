@@ -75,8 +75,9 @@
 # tag can be repointed and a SHA cannot. If your runner is too old for node24, pin instead to a SHA
 # you have READ as node20 — read the object id itself, never infer the runtime from the major:
 #     curl -sS https://raw.githubusercontent.com/<owner>/<action>/<sha>/action.yml | grep using
-# Run it on your self-hosted runner where you have one (set `runs-on:` to its labels): GitHub-hosted
-# minutes are billed too.
+# Run it on your self-hosted runner where you have one (set the `LINUX_RUNNER` Actions variable,
+# `plugins/coord/docs/CUSTOMIZING.md § GitHub storage and minutes`): GitHub-hosted minutes are billed
+# too.
 
 name: storage cost guard
 
@@ -112,7 +113,7 @@ jobs:
     name: storage-cost-guard
     # edited-reads: base — the checkout below is the PR's MERGE commit, which a retarget moves
     # (card#11683: a job that runs on `edited` must read something `edited` changes).
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -120,7 +121,7 @@ jobs:
 
       # GitHub-hosted only: setup-python's prebuilt interpreters abort on a self-hosted CPU below
       # the x86-64 level they are built for, so a self-hosted runner uses its own `python3`.
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97  # v7.0.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         if: runner.environment == 'github-hosted'
         with:
           python-version: '3.x'
