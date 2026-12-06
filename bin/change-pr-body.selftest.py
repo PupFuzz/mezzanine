@@ -239,6 +239,8 @@ MUTANTS = (
      lambda b: plant(b, SCOPE + "\n\n", ""), ["scope-line"]),
     ("the `Built:` line is dropped",
      lambda b: plant(b, BUILT + "\n", ""), ["built-missing"]),
+    ("the `Built:` line carries a value outside the canonical set",
+     lambda b: plant(b, BUILT, "Built: by hand"), ["built-value-forms"]),
     ("the `**Coordinated in:**` line is dropped",
      lambda b: plant(b, COORD + "\n", ""), ["coordinated-missing"]),
     ("the `Origin:` line is dropped",
