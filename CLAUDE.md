@@ -1,4 +1,4 @@
-<!-- BEGIN coord:solo-orientation (synced from coord v0.79.0) -->
+<!-- BEGIN coord:solo-orientation (synced from coord v0.81.0) -->
 # Agent Board Framework — solo agent orientation
 
 > **⚠ Only two sections of this file reach a session automatically: `## Who you are` and
@@ -733,7 +733,7 @@ action=report` line asks of you: the coord plugin's `docs/CONTEXT-RESET.md § Pe
 clear`.
 
 **Platform:** GNU `screen` on Linux. On Windows no screen is needed: `clear-agent.sh` types
-into your own console and refuses (exit 5) if someone is typing there. Auto-compaction is the automatic safety net regardless; the milestone
+into your own console, and text half-typed there is submitted together with `/clear`. Auto-compaction is the automatic safety net regardless; the milestone
 clear is the *deliberate* reset that minimizes tokens between independent tasks.
 
 ---
