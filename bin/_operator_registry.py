@@ -9,9 +9,9 @@
 #
 #   upstream repo     PupFuzz/agent-board-framework  (PRIVATE — a public CI runner cannot clone it)
 #   upstream path     plugins/coord/templates/bin/_operator_registry.py
-#   vendored from     31191341a2176a81f5e15b6d72e80282a2df168c   (marketplace, the v0.79.0 release merge)
-#   plugin version    coord 0.79.0
-#   upstream sha256   55571560eaaa204d727357dea9d68b59f34d32f041e14fd88f34849fcf80df4f
+#   vendored from     e73e10f5cac7779b642f6f00bca0b6fc7dfcbb19   (marketplace, the v0.81.0 release merge)
+#   plugin version    coord 0.81.0
+#   upstream sha256   41f9f3a779a16f3759da7c7ef95d2f6444603f5c005edc74ca4c7a1f1cb5b7eb
 #                     — the WHOLE upstream file, NOT the body figure vendor-pin-check pins.
 #
 # WHY THIS REPOSITORY CARRIES IT. Nothing here files operator questions: this repository has no
@@ -26,33 +26,18 @@
 # measurement; not restated here.
 #
 # ── END OF MEZZANINE'S HEADER ─────────────────────────────────────────────────────────────────
-"""_operator_registry.py — the operator registry's primitives, ONE copy each (card#12554).
+"""_operator_registry.py — the operator registry's primitives, one copy of each.
 
     registry_root  resolve_role  registry_lock  append_jsonl  read_jsonl  jsonl_line  ledger_root
 
-WHY THIS FILE EXISTS. Three tools read and write the operator registry's streams: the filer
-(`coord-ask-operator`), the register (`operator-register.py`) and the ledger tool
-(`operator-ledger.py`). Until card#12554 the primitives lived in the first two, and the ledger
-tool loaded both as siblings to reach them (canon #5 — one appender, one reader). card#12554 puts
-the ledger tool on an IMPL seat too, where neither sibling is installed (they are `pm, solo`
-rows), so the primitives move here — a library the three of them import — and nothing is copied.
-`docs/design/2026-10-28-card12554-waypoint-shared-project-memory.md` § 3 owns the decision.
+The filer (`coord-ask-operator`), the register (`operator-register.py`) and the ledger tool
+(`operator-ledger.py`) import these. The ledger tool also runs on impl seats, where neither of the
+other two is installed, so the primitives live here rather than in either tool
+(`docs/design/2026-10-28-card12554-waypoint-shared-project-memory.md` § 3). The filer and the
+register re-export them at module level, so a caller that loads either as a sibling and checks
+`hasattr` keeps working.
 
-THE FILER AND THE REGISTER RE-EXPORT WHAT MOVED. Each still exposes every name it exposed before
-(`from _operator_registry import …` at module level binds them as that module's attributes), so
-every caller that loads one of them as a sibling and checks `hasattr` keeps working unchanged:
-`operator-register.py`'s `_NEED_ASK_OPERATOR` / `_NEED_RENDER` / `_NEED_INDICATOR` /
-`_NEED_APPLY`, and the ledger's own former `_NEED_*`. `registry_lock` and `jsonl_line` moved with
-`append_jsonl` because `coord-ask-operator --edit` takes the same lock and serialization.
-
-`registry_root()` IS NOT WIDENED, and `ledger_root()` sits beside it. The filer's refusal of an
-impl seat IS `registry_root()`'s impl branch, and other tools rest on "an impl seat has no
-registry". The ledger is a different question — where THIS seat's record of the operator's words
-lives — so it has its own answer: the registry root on a pm or solo seat, and the solo shape
-(`~/.config/coord/operator-register/`) on an impl seat. Every claim about the REGISTER stays true.
-
-PACKAGING. Installed BESIDE its three importers in `~/.local/bin` (the `coord_attribution.py`
-convention); each importer puts its own directory first on `sys.path` before importing it.
+Installed beside its importers in `~/.local/bin`; each puts its own directory first on `sys.path`.
 Standard library only; nothing runs at import.
 """
 import json
@@ -62,16 +47,10 @@ import os
 def resolve_role():
     """This machine's roster role (`pm` | `impl` | `solo`), or `None` when it is unknowable.
 
-    The same read `hooks/bin/_coordcfg.resolve_role()` performs — the identity env names the
-    seat, the config's roster says what that seat is. It is repeated here rather than imported
-    because this file deploys as a per-file copy into `~/.local/bin`, where nothing of
-    `hooks/bin/` exists; that is the island boundary `sprint-burndown.py` already crosses the
-    same way with its own `config_path`/`load_config`.
-
-    FAIL-CLOSED HERE, unlike `_coordcfg`'s fail-open. `_coordcfg`'s callers degrade to
-    role-neutral behaviour and a wrong guess costs a less specific answer. This one's caller picks
-    a DIRECTORY TO WRITE INTO, and a guess there files an item where nothing will ever look for
-    it. `None` therefore reaches `registry_root()` as a refusal, never as a default."""
+    The same read as `hooks/bin/_coordcfg.resolve_role()`, repeated because this file deploys as a
+    lone copy into `~/.local/bin`, where `hooks/bin/` does not exist. Unlike `_coordcfg` it fails
+    closed: its caller picks a directory to write into, so `None` reaches `registry_root()` as a
+    refusal, never as a default."""
     agent = os.environ.get("COORD_AGENT", "")
     path = (os.environ.get("COORD_CONFIG") or "").strip()
     if not agent or not path:
@@ -97,17 +76,10 @@ _UNRESOLVED_ROLE = ("this machine's roster role could not be resolved, so there 
 def registry_root(explicit=None):
     """`(path, None)` or `(None, why_not)` — the directory this install's registry lives in.
 
-    ⛔ THIS IS THE WHOLE OF THE PM-VS-SOLO DIFFERENCE, AND IT IS ONE CONDITIONAL. A PM install has
-    a coordination repo and the registry is PM STATE, beside `STATE/decisions-log.md`. A solo
-    install has no coordination repo at all, so the registry sits beside the config that already
-    identifies that install. Every other line of this program reads and writes only through the
-    root this returns and cannot tell which branch it took.
-
-    ⛔ AN IMPL SEAT IS REFUSED, BY NAME. An impl agent has no operator channel — its questions go
-    to its PM, through the coordination protocol that already exists for exactly that. Filing here
-    would write a record into a registry no operator-facing surface on that machine renders, and
-    the agent would read "filed" as "asked". (The operator LEDGER is a different question with its
-    own answer — `ledger_root()`.)"""
+    The only place a pm install differs from a solo one: a pm registry is state in the coordination
+    repo, a solo registry sits beside the config. An impl seat is refused by name: it has no
+    operator channel, so a record filed here would never be rendered while the agent read "filed"
+    as "asked"."""
     if explicit:
         return os.path.abspath(os.path.expanduser(explicit)), None
     role = resolve_role()
@@ -124,13 +96,10 @@ def registry_root(explicit=None):
 
 
 def ledger_root(explicit=None):
-    """`(path, None)` or `(None, why_not)` — the directory THIS seat's operator LEDGER lives in.
+    """`(path, None)` or `(None, why_not)` — the directory this seat's operator ledger lives in.
 
-    `registry_root()`'s answer on a pm or solo seat (the ledger is the registry's input stream
-    there, so it lives beside the other streams), and the solo shape on an impl seat: an impl seat
-    the operator talks to in chat records what it was told on its own machine (card#12554 § 5),
-    without becoming a seat that FILES — `registry_root()` still refuses it. An unresolvable role
-    is refused by name, as there."""
+    `registry_root()`'s answer on a pm or solo seat, and the solo shape on an impl seat, which
+    records what its operator said without becoming a seat that files."""
     if not explicit and resolve_role() == "impl":
         return os.path.expanduser(SOLO_ROOT), None
     return registry_root(explicit)
@@ -142,22 +111,15 @@ def jsonl_line(record):
 
 
 class registry_lock:
-    """`with registry_lock(path):` — an EXCLUSIVE lock on the registry directory holding `path`.
+    """`with registry_lock(path):` — an exclusive lock on the registry directory holding `path`.
 
-    THE ONE LOCK EVERY REGISTRY WRITE TAKES: `append_jsonl` (every filing, and every record
-    `operator-register.py apply` writes, which calls it) and `edit_record`'s read-modify-replace.
-    An append alone is one `write` on an append-mode handle and cannot tear another; what it CAN
-    do is land between an edit's read and its `os.replace`, which would then overwrite it — so the
-    edit and the append must exclude each other, and they do by sharing this lock.
-
-    The lock is a separate file, `registry.lock`, in the stream's directory — never the stream
-    itself, because `os.replace` swaps the stream's inode, and a lock held on the old one would not
-    stop a writer that opened the new one. It is empty and never read. Blocking: POSIX `flock`
-    waits; Windows `msvcrt.locking(LK_LOCK)` retries for about ten seconds and then raises
-    `OSError`, which the caller reports as a failed write.
-
-    ⛔ `fcntl` / `msvcrt` ARE IMPORTED ON ENTRY, NOT AT MODULE LEVEL: `operator-register.py
-    --indicator` executes this file on every assistant message and never writes."""
+    Every registry write takes it: `append_jsonl` and `edit_record`'s read-modify-replace. An
+    append cannot tear another, but it could land between an edit's read and its `os.replace` and
+    be overwritten, so the two exclude each other here. The lock is a separate `registry.lock`
+    file because `os.replace` swaps the stream's inode. On Windows `LK_LOCK` gives up after about
+    ten seconds and raises `OSError`. `fcntl` / `msvcrt` are imported on entry because
+    `operator-register.py --indicator` loads this file on every assistant message and never
+    writes."""
 
     def __init__(self, path):
         self.path = os.path.join(os.path.dirname(os.path.abspath(path)), "registry.lock")
@@ -192,25 +154,12 @@ class registry_lock:
 
 
 def append_jsonl(path, record):
-    """Append one JSON object as one line to `path`. THE ONE APPENDER OF EVERY REGISTRY STREAM.
+    """Append one JSON object as one line to `path` — the one appender of every registry stream.
 
-    `filed.jsonl` (the filer), `resolved.jsonl`, `deferred.jsonl` and `applied-posts.jsonl`
-    (`operator-register.py apply --from-paste`), `withdrawn.jsonl` (`operator-register.py`'s
-    `record_withdrawals`, run by `--html`, `--json` and `apply`) and `operator-ledger.jsonl`
-    (`operator-ledger.py`) — each calls this function rather than keeping a second copy of it: one
-    serialization, so a record one tool writes cannot differ in shape from one another writes.
-
-    The only other write to a stream is `edit_record`'s in-place rewrite of one `filed` line, and
-    both take `registry_lock()`, so an append can never land between an edit's read and its replace
-    and be overwritten by it. Inside the lock the record is still ONE `write` call on an append-mode
-    handle: a record assembled in memory and emitted in a single append cannot interleave with
-    another writer's and leave two half-lines neither of which parses.
-
-    ⛔ A STREAM WHOSE LAST LINE HAS NO NEWLINE GETS ONE BEFORE THE NEW RECORD. That last line is a
-    torn write (a crash mid-append) or a hand edit, and appending straight onto it glues the new
-    record to it — two records lost into one line nobody can parse, the second of them written
-    whole a moment ago. With the newline the torn line stays exactly as broken as it was, where
-    the readers report it by line number, and the new record is its own line."""
+    One serialization, so no tool writes a record in a shape another tool does not. The record is
+    one `write` on an append-mode handle under `registry_lock()`, so it neither interleaves with
+    another append nor lands inside an edit. A stream whose last line lacks a newline (a torn write
+    or a hand edit) gets one first, so the new record is not glued onto the broken line."""
     with registry_lock(path):
         lead = ""
         if os.path.exists(path) and os.path.getsize(path):
@@ -227,24 +176,11 @@ def append_jsonl(path, record):
 def read_jsonl(path):
     """`(rows, fault)` — `[(lineno, obj_or_None, raw)]` and a stream-level reason, or `(rows, None)`.
 
-    ⛔ THREE OUTCOMES, AND THEY ARE THREE. A stream that does not exist is EMPTY and that is a
-    measurement: a stream nobody has written to yet is legitimately empty — `resolved.jsonl`
-    on an install whose operator has not answered anything yet. A stream that exists and cannot be
-    READ is a FAULT — the caller makes the whole run UNMEASURED, because an unreadable
-    `resolved.jsonl` would otherwise render every answered item as still open and send the operator
-    back through questions they have already answered. A LINE that does not parse is neither, and
-    it is NEVER dropped: it comes back as `obj None` with its raw text, and the caller decides what
-    it costs. `derive()` reports it as its own unmeasured item, because a dropped line is a question
-    nobody ever gets asked; `apply` refuses to write at all over one in its journal or in an answer
-    stream, because a torn line there is a fact about what was already posted or answered that
-    nobody can read.
-
-    ⛔ SPLIT ON LF ONLY, NEVER `str.splitlines()`. Every writer serializes with
-    `ensure_ascii=False`, so a record whose text carries U+2028/U+2029 (pasted from a web page or a
-    word processor) holds those characters RAW, and `splitlines()` splits on them — one record read
-    back as two torn lines. The universal-newline read already turns a CRLF (or a lone CR) into
-    an LF. This is also `coord-ask-operator --edit`'s reader (it rewrites the lines it read), so a
-    wrong split here would not merely misreport a record, it would write it back torn."""
+    A missing stream is empty. A stream that exists but cannot be read is a fault, which the caller
+    treats as unmeasured: read as empty, it would show answered items as still open. A line that
+    does not parse comes back as `obj None` with its raw text, never dropped; the caller decides
+    what it costs. Split on LF only, never `str.splitlines()`: writers keep U+2028/U+2029 raw, and
+    `coord-ask-operator --edit` writes back what this reads."""
     if not os.path.exists(path):
         return [], None
     try:

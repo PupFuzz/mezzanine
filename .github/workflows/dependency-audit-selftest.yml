@@ -1,12 +1,14 @@
 # dependency-audit-selftest.yml — keep the scheduled dependency audit's refusals, and its advisory
 # notices, real at PR time.
 #
-# WHAT IT DOES. Runs three suites over this checkout, each with `--workflows .github/workflows`, the
-# argument naming where this repository keeps the workflows:
+# WHAT IT DOES. Runs the suites below over this checkout, each with `--workflows .github/workflows`,
+# the argument naming where this repository keeps the workflows:
 #   * `bin/dependency-audit.selftest.sh` extracts the shell of `.github/workflows/dependency-audit.yml`
 #     (the callee) and of the reporting job in `.github/workflows/dependency-ref-matrix.yml` (the
 #     caller) verbatim from their marked blocks and runs it against the vendored fixtures in
 #     `bin/dependency-audit-fixtures/`, with the network seams replaced by fixture readers.
+#   * `bin/dependency-audit-sources.selftest.sh` runs the callee's blocks the same way for the audit's
+#     Packagist source, against the Packagist fixtures in that directory.
 #   * `bin/dependency-advisory-notices.selftest.sh` runs the shell of
 #     `.github/workflows/dependency-advisory-notices.yml` the same way, against findings files and a
 #     fake GitHub issues API.
@@ -48,6 +50,9 @@ jobs:
       # `bash` explicitly rather than relying on the executable bit surviving a checkout.
       - name: Self-test (every fail-closed leg, the discriminating pair, and the mutant controls)
         run: bash bin/dependency-audit.selftest.sh --workflows .github/workflows
+
+      - name: Self-test the audit's Packagist source (every leg and its mutant)
+        run: bash bin/dependency-audit-sources.selftest.sh --workflows .github/workflows
 
       - name: Self-test the advisory notices' shell (every leg and its mutant)
         run: bash bin/dependency-advisory-notices.selftest.sh --workflows .github/workflows
