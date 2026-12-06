@@ -1,0 +1,1 @@
+- **card#14167** — **The nightly dependency audit also reads advisories published only to Packagist, so a PHP dependency with such an advisory turns the check red.** The vendored PR-body lint, dependency-audit and board-traceability tooling and their selftests follow coord v0.81.0.
