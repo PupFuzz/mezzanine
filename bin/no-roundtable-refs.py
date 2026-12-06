@@ -30,7 +30,8 @@ so a form split across a line break still matches:
   thread-number  the word for that repository, up to three non-word characters (a line break
                  included), an optional `thread`, `post` or `issue`, an optional `#`, then a number
   rt-number      the fleet's two-letter short form for a thread of it, then any run of spaces,
-                 `#`, `:` or `-` (none included, so the glued form counts), then a number
+                 `#`, `:` or `-` (none included, so the glued form counts), then a number that
+                 ends the token (`rt7t` inside an advisory id is no hit)
   share-path     a path into the fleet share tree, which is keyed by that repository's issue number
   private-name   a private fleet name whose digest is in `PRIVATE_NAME_DIGESTS`: another team's
                  private repository, the organisation that holds one, or the distinctive label of
@@ -182,7 +183,7 @@ FORMS = {
     "repo-name": re.compile(r"agent[\s_-]+" + _W, re.IGNORECASE),
     "thread-number": re.compile(r"\b" + _W + r"\b[^\w]{0,3}(?:(?:thread|post|issue)\s*)?#?\s*\d+",
                                 re.IGNORECASE),
-    "rt-number": re.compile(r"\brt[\s#:-]*\d+", re.IGNORECASE),
+    "rt-number": re.compile(r"\brt[\s#:-]*\d+\b", re.IGNORECASE),
     "share-path": re.compile(r"\bshare/issue-\d+", re.IGNORECASE),
 }
 PRIVATE_FORM = "private-name"
@@ -354,6 +355,8 @@ def _selftest(scratch: str) -> int:
         "rt-number (glued, upper)": "per R" + "T9011",
         "rt-number (colon)": "per r" + "t:9012",
         "rt-number (dash)": "per r" + "t-9013",
+        "rt-number (space, no #)": "per r" + "t 9025 and",
+        "rt-number (sentence end)": "per r" + "t:9026.",
         "share-path": "`share/" + "issue-9014/kanban-solo/deploy.sh`",
     }
     for name, body in planted.items():
@@ -433,6 +436,13 @@ def _selftest(scratch: str) -> int:
     d = repo(dict(exempt_file, **{"docs/x.md": clean.encode()}))
     failures, _ = scan_ex(d)
     expect("control: concept mentions and lookalikes pass", failures == [], repr(failures))
+
+    # Control: the short form followed by digits inside a longer token is not a thread number. The
+    # first is a public package-advisory identifier the dependency-audit fixtures carry.
+    d = repo(dict(exempt_file, **{"docs/x.md": b"PKSA-ckwp-rt7t-c46m; rt12ab; part-9027x\n"}))
+    failures, _ = scan_ex(d)
+    expect("control: the short form and digits inside a longer token pass", failures == [],
+           repr(failures))
 
     # Control: the placeholder the private names were replaced by, and each team's bare name as the
     # install id / seat / floor slug this repository uses as example values, must pass.
