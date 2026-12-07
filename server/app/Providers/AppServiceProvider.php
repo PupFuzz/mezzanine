@@ -7,6 +7,7 @@ use App\Feed\MonotonicStreamClock;
 use App\Feed\StreamClock;
 use App\Floor\FurnitureBox;
 use App\Models\User;
+use App\Support\AppUrl;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -108,7 +109,8 @@ class AppServiceProvider extends ServiceProvider
      * ⛔ AN `APP_URL` THE PIN CANNOT USE REFUSES TO BOOT, in every context, rather than being skipped.
      * The generator treats an empty or null origin as no pin at all, so skipping would silently put
      * every link back on the request's Host — this defect, re-opened by configuration. The value is not
-     * echoed: a URL can carry credentials in its user-info part.
+     * echoed: a URL can carry credentials in its user-info part. Which values the pin can use is
+     * `App\Support\AppUrl`'s, the rule `bin/deploy.sh` also checks before it takes the site down.
      *
      * NOT COVERED HERE, by design: `url()->full()` / `$request->fullUrl()` (the "intended" URL a
      * sign-in returns to) and `back()`'s `Referer` read the request itself, not the generator. Each
@@ -118,10 +120,9 @@ class AppServiceProvider extends ServiceProvider
     private function pinUrlOrigin(): void
     {
         $url = config('app.url');
-        $parts = is_string($url) ? parse_url($url) : false;
-        $scheme = is_array($parts) ? strtolower($parts['scheme'] ?? '') : '';
+        $scheme = AppUrl::scheme($url);
 
-        if (! in_array($scheme, ['http', 'https'], true) || ($parts['host'] ?? '') === '') {
+        if ($scheme === null) {
             throw new RuntimeException(
                 'APP_URL in server/.env must be this site\'s address, starting http:// or https:// and naming its host '
                 .'(for example https://mezzanine.example.com). Every link the application emails, redirects to or '
