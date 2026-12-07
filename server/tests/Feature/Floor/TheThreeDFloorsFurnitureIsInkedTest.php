@@ -23,15 +23,14 @@ class TheThreeDFloorsFurnitureIsInkedTest extends TestCase
 
     public function test_green_creases_are_lines_every_piece_is_inked_and_the_desk_light_acts_after(): void
     {
-        $answer = $this->sceneProbe(__DIR__.'/ink-probe.mjs', self::RUNS);
-
-        $this->assertSame([], array_merge(...array_values($answer['legs'])), json_encode($answer['printed']));
+        $this->assertSceneProbeGreen(__DIR__.'/ink-probe.mjs', self::RUNS);
     }
 
     /**
-     * ⛔ THE REDS — each plant seen red on the leg that names it.
+     * ⛔ THE REDS — a defect planted in the crease rule (`marks`), in what `furniture.js` marks and inks (`furniture`), in
+     * where the rim lands against a desk's treatment (`shader`) or in the line's mix (`rules`), each seen red on its leg.
      *
-     * @return array<string, array{0: string, 1: string, 2: string, 3: string}>
+     * @return array<string, array{0: string, 1: string, 2: string, 3: string}> [file, anchor, replacement, leg]
      */
     public static function plants(): array
     {

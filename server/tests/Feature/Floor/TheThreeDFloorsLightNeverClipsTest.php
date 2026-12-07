@@ -27,9 +27,7 @@ class TheThreeDFloorsLightNeverClipsTest extends TestCase
 
     public function test_green_no_face_clips_three_faces_part_and_every_wall_cell_is_in_one_run(): void
     {
-        $answer = $this->sceneProbe(__DIR__.'/look-probe.mjs', self::RUNS);
-
-        $this->assertSame([], array_merge(...array_values($answer['legs'])), json_encode($answer['printed']));
+        $this->assertSceneProbeGreen(__DIR__.'/look-probe.mjs', self::RUNS);
     }
 
     /**

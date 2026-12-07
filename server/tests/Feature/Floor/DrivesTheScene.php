@@ -42,6 +42,18 @@ trait DrivesTheScene
     }
 
     /**
+     * `sceneProbe()` over the shipped client tree with every leg clean — the probe's `printed` figures the failure message.
+     *
+     * @param  list<string>  $runs
+     */
+    protected function assertSceneProbeGreen(string $script, array $runs): void
+    {
+        $answer = $this->sceneProbe($script, $runs);
+
+        $this->assertSame([], array_merge(...array_values($answer['legs'])), json_encode($answer['printed']));
+    }
+
+    /**
      * `sceneProbe()` over a copy of the client tree with `$edit` planted reds `$leg`.
      *
      * @param  list<string>  $runs
