@@ -28,6 +28,9 @@
  * always stands: the eye is held in front of its face (`view-limits.js`'s `confine()`). A desk and a character are
  * never cut.
  *
+ * ⛔ A DESK's SCREEN IS LIT AS ITS DESK IS (§ 7.3's treatment, `floor3d/desk-light.js`), its A5 cross-fade with it, from
+ * the desk's `lighting` at each paint.
+ *
  * ⛔ A RASTERISED PICTURE WAKES THE FRAME when it answers (`wake`), so a room drawn before its pictures is drawn again.
  *
  * ⛔ THE DOORWAY's HIT AREA (`isDoorway()`): a plane over the elevator's frame, in front of its leaves, that draws
@@ -50,6 +53,7 @@ import {
     SRGBColorSpace,
 } from '../vendor/three/three.module.js';
 import { toon } from './toon.js';
+import { deskLight } from './desk-light.js';
 import { CUTAWAY_H, CUTAWAY_MS, cutaway, doorwayView } from './view-limits.js';
 import { rasterise, textureSize } from './svg-texture.js';
 import { REPLAY_LOOP, heldAt } from './clip-clock.js';
@@ -610,7 +614,8 @@ export function floorRoom({ document, renderer, cssColour, reduce, wake, room, w
     const endOf = (leaf) => Math.max(0, ...leaf.map((m) => m.start + m.frames));
 
     // ── the screens ────────────────────────────────────────────────────────────────────────────
-    /** desk key → `{ mesh, canvas, texture, sig, fade }`, `fade` A5's old picture while it cross-fades */
+    /** desk key → `{ mesh, canvas, texture, sig, fade, desk, light }`, `fade` A5's old picture while it cross-fades and
+     *  `light` the desk's lighting both are drawn under */
     const screens = new Map();
     const screenCanvas = () => {
         const picture = document.createElement('canvas');
@@ -686,18 +691,20 @@ export function floorRoom({ document, renderer, cssColour, reduce, wake, room, w
             if (!screens.has(desk.key)) {
                 const picture = screenCanvas();
                 const texture = textureOf(picture);
-                const mesh = onTerm(new Mesh(new PlaneGeometry(1, 1), new MeshBasicMaterial({ map: texture })), 'fixed');
+                const light = deskLight();
+                const mesh = onTerm(new Mesh(new PlaneGeometry(1, 1), light.treat(new MeshBasicMaterial({ map: texture }))), 'fixed');
 
                 // The screen toward the sitter (the operator's Q4 answer): its face is the plane's back, turned to −z.
                 mesh.rotation.y = Math.PI;
                 room.add(mesh);
-                screens.set(desk.key, { mesh, canvas: picture, texture, sig: null, fade: null, desk });
+                screens.set(desk.key, { mesh, canvas: picture, texture, sig: null, fade: null, desk, light });
             }
 
             const s = screens.get(desk.key);
             const swap = swaps.get(desk.key);
 
             s.desk = desk;
+            s.light.set(desk.lighting);
             s.mesh.scale.set(m.w * 0.82, m.h * 0.38, 1);
             s.mesh.position.set(m.at.x, desk.slab.top + m.h * 0.34, m.at.z - 0.06);
             removeFade(s);
@@ -709,7 +716,7 @@ export function floorRoom({ document, renderer, cssColour, reduce, wake, room, w
                 old.getContext('2d').drawImage(s.canvas, 0, 0);
 
                 const texture = textureOf(old);
-                const mesh = onTerm(new Mesh(new PlaneGeometry(1, 1), new MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false })), 'transient');
+                const mesh = onTerm(new Mesh(new PlaneGeometry(1, 1), s.light.treat(new MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false }))), 'transient');
 
                 mesh.rotation.y = Math.PI;
                 mesh.scale.copy(s.mesh.scale);
@@ -867,6 +874,8 @@ export function floorRoom({ document, renderer, cssColour, reduce, wake, room, w
                 return { id, foot: m.elements[13], y: w.box.y, h: w.h, full: w.box.h, column: w.column.some((c) => walls.get(c)?.column === null && walls.get(c).h < walls.get(c).box.h - 1e-6) };
             }),
             fading: [...screens.values()].filter((x) => x.fade !== null).length,
+            // each desk's screen and the `[fade, saturation]` it is drawn under
+            screens: [...screens].map(([desk, x]) => ({ desk, light: x.light.read() })),
             cab: cabRead,
             members: { planes: world === null ? 0 : world.planes.length, band: band === null ? 0 : 1, screens: screens.size, restroom: restroom.size },
         }),

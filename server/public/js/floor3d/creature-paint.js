@@ -44,6 +44,7 @@ import {
 } from '../vendor/three/three.module.js';
 import { mergeGeometries } from '../vendor/three/examples/jsm/utils/BufferGeometryUtils.js';
 import { toon } from './toon.js';
+import { deskLight } from './desk-light.js';
 import { rasterise } from './svg-texture.js';
 import { DETAIL, partGeometry } from './part-geometry.js';
 
@@ -336,6 +337,13 @@ export async function createCreature(document, characters, key, { species, chibi
         return [item, m];
     }));
 
+    // every material under one desk lighting (§ 7.3), the desk the body sits at — full until `light()` says otherwise
+    const lighting = deskLight();
+
+    for (const m of materials) {
+        lighting.treat(m);
+    }
+
     // ---- the skeleton: the fixed hierarchy, each bone at its joint ----
     const bones = C.BONES.map((name) => {
         const bone = new Bone();
@@ -401,6 +409,10 @@ export async function createCreature(document, characters, key, { species, chibi
                 materials[1].opacity = opacity;
             }
         },
+        /** Draw the body under its desk's `lighting` (§ 7.3's member, `floor3d/desk-light.js`). */
+        light: lighting.set,
+        /** The `[fade, saturation]` the body is drawn under. */
+        lit: lighting.read,
         /** Show the snack prop `item` (`'coffee'`, `'donut'`) in hand, or none for `null`. */
         hold: (item) => {
             for (const [name, m] of held) {

@@ -56,6 +56,7 @@ import { BIRD_LIFT, HOP_SCALE, arcPath, birdShapes, birdhouseShapes, envelopeSha
 import { RENDER_STATES } from '../lobby/render-state.js';
 import { CAB_STYLE, LANDING, THEME_REGISTRY, cabTheme, clippedTo, drawCabInterior, node, paintCab, rideLeaves, svgUri, themeModule } from './cab-paint.js';
 import { keyOf } from '../wire/seat-key.js';
+import { LIGHTING } from '../desk/desk-poses.js';
 
 // The cab's drawing is `cab-paint.js`'s since card#12113 (both pages draw it); its names stay readable from here.
 export { CAB, CAB_STYLE, LANDING, LOBBY_VIEW, OFFICE, THEME_REGISTRY, cabLeaves, cabTheme, drawCabInterior, drawFloorView, drawLobbyView, drawOfficeView, paintCab, rideLeaves, svgUri, themeInputs, themeModule } from './cab-paint.js';
@@ -71,6 +72,19 @@ const MEET = 'xMidYMax meet';
 
 /** A text's type role when its element names none — `fit()`'s own default (`desk-layout.js`). */
 const FACT = 'fact';
+
+/**
+ * § 7.3's `lighting-*` classes on a desk's group, one a treatment that changes the desk, written from the table the 3-D
+ * floor draws its desks from too (`desk/desk-poses.js`'s `LIGHTING`).
+ */
+function lightingClasses() {
+    return Object.entries(LIGHTING).filter(([, t]) => t.fade !== 1 || t.saturation !== 1)
+        .map(([name, { fade, saturation }]) => {
+            const rules = [fade === 1 ? null : `opacity:${fade}`, saturation === 1 ? null : `filter:saturate(${saturation})`];
+
+            return `.lighting-${name}{${rules.filter((r) => r !== null).join(';')}}`;
+        }).join('');
+}
 
 /**
  * The drawing's own stylesheet — which palette token each class paints with, and the § 6.2 forms'
@@ -113,7 +127,7 @@ ${[0, 1, 2, 3].map((n) => `@keyframes restroom-fade-${n}{from{opacity:${n / 4}}t
 .restroom-vacant rect{fill:var(--restroom-vacant)}.restroom-occupied rect{fill:var(--restroom-occupied)}.restroom-field-mark{fill:none;stroke:var(--scene-paper);stroke-width:1.6}
 .restroom-occupied{opacity:0;animation-fill-mode:none}.restroom-vacant{animation-fill-mode:none}
 @keyframes restroom-hide{from{opacity:0}to{opacity:0}}.bubble-trail{fill:var(--scene-paper);stroke:var(--scene-trim)}.bubble-source{fill:var(--scene-bubble-source)}
-.lighting-dimmed{opacity:.72}.lighting-dark{opacity:.45}.lighting-desaturated{filter:saturate(.3)}
+${lightingClasses()}
 .strip-header{font-weight:bold}
 .decor{fill:var(--lamp);opacity:.25}.decor-moving{animation:decor ease-in-out infinite alternate}
 @keyframes decor{from{opacity:.12}to{opacity:.34}}

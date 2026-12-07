@@ -843,7 +843,7 @@ slice 4.
   damping (`enableDamping` false — the library has one smoothing, so there is no second knob to zero), every camera
   move a cut, no cut-away tween; read once at construction.
 - **Colour is never the only carrier** (§ 4.5): the state is the pose and the chip's text; lighting treatments
-  (`dimmed`, `dark`, `desaturated`) are material changes AND the chip's words.
+  (`dimmed`, `dark`, `desaturated`) are material changes (`floor3d/desk-light.js`) AND the chip's words.
 - **No WebGL 2 — the statement and a link, never a redirect (m9)**: the route shows the statement (*this browser
   offers no WebGL 2; the floor is drawn as a picture on the 2-D floor page*) with a link to `/floor/{floor}`, the list
   view in flow, no renderer constructed — the 2-D page is the fallback, which is one reason it stays (§ 3.8); a
@@ -1598,9 +1598,12 @@ ratio's cap, and red under a second plant, the light never tinted for the phase.
 - **Settled in the build:** `world.walls` holds no cell along the band's foot, so the band's rect stays; the floor
   lamp's kind is `floor-lamp`. **Unverified in this pass:** the figures by eye on the sandbox — every strength and colour here is derived, none has been seen
   rendered, and the coder's reading at check 6 may move them inside § 12's rows.
-- **A smell, outside this pass:** `grep -rn lighting server/public/js/floor3d/` prints nothing, while the 2-D floor
-  dims a degraded desk by `desk.lighting` (`painter.js`'s `lighting-*` classes) and `floor-world.js` carries the
-  member. Whether the 3-D floor renders § 7's dimming another way was not traced here.
+- **A smell, outside this pass — confirmed and built by card#13527:** nothing in `floor3d/` read `desk.lighting`, so
+  the 3-D floor drew a stale, offline or catching-up desk at full light. `floor3d/desk-light.js` now draws § 7.3's
+  treatment on the desk's furniture, its screen and the bodies seated at it, from the figures the 2-D painter's
+  `lighting-*` classes are written from (`desk/desk-poses.js`'s `LIGHTING`); a walker is in full light, as the 2-D
+  floor draws it outside its desk's group. **Open:** the desk's labels (DOM, § 3.9) stay at full light, where the 2-D
+  desk group dims its chip and facts with the rest.
 
 **The next passes, ranked, one line each — the operator's to choose:**
 
@@ -1609,7 +1612,7 @@ ratio's cap, and red under a second plant, the light never tinted for the phase.
 3. Furniture surface: a cream rim and an inked edge on the kit (an outline pass or inverted hulls), § 10.4's line in 3-D.
 4. Lit things: a monitor's and a lamp's faint glow on the desk top after dark; the tank's water lit.
 5. A walking body's shade, moving with it (this pass keeps the discs' population: still bodies).
-6. The 3-D rendering of a degraded desk's dimming, if the smell above is confirmed.
+6. ~~The 3-D rendering of a degraded desk's dimming, if the smell above is confirmed.~~ Built (card#13527).
 7. Real shadow maps, only if the operator wants furniture to shade furniture — with § 6's budget re-derived first.
 
 ## 15. Placement review — where each floor's objects stand, 2-D and 3-D (2026-11-20)
