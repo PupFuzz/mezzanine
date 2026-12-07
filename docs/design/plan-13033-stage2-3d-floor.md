@@ -1656,11 +1656,13 @@ The 260 total is unchanged. The camera is held above the plane (§ 3.6), so the 
    background names. Plants: the drop in the floor's plum; the drop shrunk to a point; the slab cut to a plane's width.
 2. `tools/design/floor3d.browser.mjs`'s `look` row, at night and by day: the canvas clears at alpha 0 on an alpha
    context, the stage's computed background is a gradient and its top and bottom corners are two colours, and the
-   decal draws one drop for the room's one slab. Plants: the canvas cleared to the old flat teal; the drop never laid.
+   decal draws one drop for the room's one slab. Plants: the canvas cleared to the old flat teal; the drop never laid;
+   the stage's gradient one colour top to bottom.
 
-**Seen by eye** (the look row's pictures, at night and by day, from the entry and close to a desk; and from the top-down
-and level limits of the polar angle and turned, at the dolly's farthest): the gradient behind the room, the slab's face
-along the floor's front edge, and the drop a soft dark band under it. **Unverified:** a real GPU, and the operator's
+**Seen by eye** (the look row's pictures, at night and by day, from the entry and close to a desk; and, at night and by
+day, at the entry's distance with the polar angle at each of its limits — 0°, straight down, and 88°, level — and turned
+144° near a desk): the gradient behind the room, the slab's face along the floor's front edge, and the drop a soft dark
+band under it; straight down the slab is hidden under the floor and the drop is a faint halo round it. **Unverified:** a real GPU, and the operator's
 reading of the sandbox — every figure of the row is chosen and may move on it. **Not measured:** whether the far plane,
 derived from the room's box and not the drop's (`view-limits.js`'s `limits()`), reaches the outermost fade of the drop
 past the floor's far corner at the dolly's farthest pose; at worst it would cut the faintest edge of the fade.
