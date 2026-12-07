@@ -437,6 +437,45 @@ const orderDefects = (labels, desks) => {
   return d;
 };
 
+/** Where a walker's shade lies as the page reports it: missing, hidden, or its point. */
+const shadeWhere = (s) => (s === undefined ? 'missing' : s.shown ? `at ${JSON.stringify({ x: s.x, y: s.y, z: s.z })}` : 'hidden');
+/** Whether a walker's drawn shade lies at `at`, its body's foot. */
+const shadeAt = (s, at) => ['x', 'y', 'z'].every((k) => Math.abs(s[k] - at[k]) < 1e-4);
+/**
+ * A walker's clock read against its shade among `shades` (the ground shade's `walkers`): `under` (the body drawn, its shade
+ * under it), `hidden` (neither drawn), or where the two part.
+ */
+const shadeOf = (r, shades) => {
+  const s = shades.find((w) => w.key === r.key);
+  if (s !== undefined && r.shown && s.shown && shadeAt(s, r.at)) return 'under';
+  if (s !== undefined && !r.shown && !s.shown) return 'hidden';
+  return `the walker ${r.key} at ${r.t.toFixed(0)} ms, ${r.shown ? `drawn at ${JSON.stringify(r.at)}` : 'not drawn'}, has its shade ${shadeWhere(s)}`;
+};
+/**
+ * The motion row's reader of the walkers' shades over successive inspections: the reads that agreed, and the first defect.
+ * A read can land between a body placed and the frame that follows its shade (a paint, a body built), and the loop draws
+ * every display frame while a walker walks — so a body and its shade apart on two reads running is a shade that does not
+ * follow.
+ */
+const shadeTracker = () => {
+  const t = { under: 0, hidden: 0, off: new Map(), defect: null };
+  t.read = (i) => {
+    const k = i.look;
+    if (k.shade.walker !== k.population.walking) t.defect ??= `${k.shade.walker} walker shades for ${k.population.walking} walkers`;
+    for (const r of i.clock.filter((x) => x.kind === 'walker')) {
+      const got = shadeOf(r, k.shade.walkers);
+      if (got === 'under' || got === 'hidden') {
+        t[got]++;
+        t.off.delete(r.key);
+        continue;
+      }
+      if (t.off.has(r.key)) t.defect ??= `${t.off.get(r.key)}, and again ${got}`;
+      t.off.set(r.key, got);
+    }
+  };
+  return t;
+};
+
 // ── the plants: each one textual edit of a served file ───────────────────────────────────────
 const P = (file, from, to) => ({ file, from, to });
 /** WCAG AA's contrast floor for the labels' 12 px text. */
@@ -1303,26 +1342,7 @@ const ROWS = {
         if (reads[0] === '[]') d.push('CONTROL: no sleeper or marker on the floor — the marks were not read');
         else if (f.marks === 1) d.push(`the marks read ${reads[0]} at every read across a whole pulse — they do not step`);
         let open = false, walked = false, shot = false, rode = 0;
-        // each walker's shade against its body, a read at a time: where they part, and where they agreed on a shown body
-        const shade = { off: new Map(), under: 0, hidden: 0, failed: false };
-        const fail = (why) => { if (!shade.failed) d.push(why); shade.failed = true; };
-        const shadeDefects = (i) => {
-          const k = i.look;
-          if (k.shade.walker !== k.population.walking) fail(`${k.shade.walker} walker shades for ${k.population.walking} walkers`);
-          for (const r of i.clock.filter((x) => x.kind === 'walker')) {
-            const s = k.shade.walkers.find((w) => w.key === r.key);
-            const under = s !== undefined && r.shown && s.shown && Math.abs(s.x - r.at.x) < 1e-4 && Math.abs(s.y - r.at.y) < 1e-4 && Math.abs(s.z - r.at.z) < 1e-4;
-            const hidden = s !== undefined && !r.shown && !s.shown;
-            shade.under += under ? 1 : 0;
-            shade.hidden += hidden ? 1 : 0;
-            // A read can land between a body placed and the frame that follows its shade (a paint, a body built), and the
-            // loop draws every display frame while a walker walks — so a body and its shade apart on two reads running is
-            // a shade that does not follow.
-            const off = under || hidden ? null : `the walker ${r.key} at ${r.t.toFixed(0)} ms, ${r.shown ? `drawn at ${JSON.stringify(r.at)}` : 'not drawn'}, has its shade ${s === undefined ? 'missing' : s.shown ? `at ${JSON.stringify({ x: s.x, y: s.y, z: s.z })}` : 'hidden'}`;
-            if (off !== null && shade.off.has(r.key)) fail(`${shade.off.get(r.key)}, and again ${off}`);
-            if (off === null) shade.off.delete(r.key); else shade.off.set(r.key, off);
-          }
-        };
+        const shade = shadeTracker();
         // the pictures: near the back desk the elevator stands by, the walker walking out from it
         if (out !== null) await closeUp(p, readingOrder((await p.inspect()).desks)[0], 6);
         for (let t = 0; t < 400; t++) {
@@ -1331,7 +1351,7 @@ const ROWS = {
           const l = i.room.leaves;
           const walker = i.clock.find((r) => r.kind === 'walker' && r.frame !== null);
           walked ||= walker !== undefined;
-          shadeDefects(i);
+          shade.read(i);
           // a boarder in the cab with its leaves not yet shut is in sight, as the 2-D floor draws it behind them
           const rider = i.clock.find((r) => r.kind === 'walker' && r.where === 'cab' && r.frame !== null);
           if (rider !== undefined && l !== null && l[0][0] < l[0][1] - 1e-6) {
@@ -1353,6 +1373,7 @@ const ROWS = {
         else if (rode === 0 && !d.length) d.push('CONTROL: no rider was read in the cab with its leaves open — the cab was not read');
         f.rode = rode;
         f.shade = { under: shade.under, hidden: shade.hidden };
+        if (shade.defect !== null) d.push(shade.defect);
         if (walked && shade.under === 0 && !d.length) d.push('CONTROL: no walker was read drawn with its shade under it — the shade was not read against a walk');
         if (!open) d.push('the walker left by the elevator and its leaves never opened');
         if (i.room.leaves !== null && Math.abs(i.room.leaves[0][0] - i.room.leaves[0][1]) > 1e-6) d.push('the leaves are not shut again once the walk has ended');
