@@ -1,7 +1,8 @@
 /**
  * THE 3-D FLOOR's BODIES — every character the floor world (`floor/floor-world.js`) draws a body for: each sitter, each
  * intern, each walker, built by `floor3d/creature-paint.js`, and the clock that chooses each body's pose at the instant a
- * frame is drawn; the still ones are handed to the ground shade (`floor3d/ground-shade.js`) as `still()`. One of the
+ * frame is drawn; the ground shade (`floor3d/ground-shade.js`) lies under the still ones (`still()`) and the walkers
+ * (`walking()`), each walker's shade following its body as drawn (`foot()`). One of the
  * renderer's parts, composed by `floor3d/floor-paint.js`, which owns the frame; `docs/design/plan-13033-stage2-3d-floor.md`
  * §§ 3.3 and 3.5.
  *
@@ -62,6 +63,8 @@ export function floorBodies({ document, creatures, wake, art, failed, now: clock
     let fades = new Map();
     /** the bodies standing still at the last paint — each its foot and height, what the ground shade lies under */
     let still = [];
+    /** the walkers at the last paint — each its key and height, the bodies whose shade follows them */
+    let walking = [];
 
     // A walker away from its desk stands as tall as the floor's seated bodies of its kind (the scene draws all alike).
     const seatHeight = () => world.desks.find((d) => d.sitter !== null)?.sitter.h ?? 1.2;
@@ -151,6 +154,7 @@ export function floorBodies({ document, creatures, wake, art, failed, now: clock
         }
 
         still = [...wanted.values()].filter((s) => s.at !== null).map((s) => ({ at: s.at, h: s.h }));
+        walking = [...wanted.values()].filter((s) => s.walker !== null).map((s) => ({ key: s.key, h: s.h }));
     };
 
     /** A label over the scene in the marks layer: an element and its object. */
@@ -334,7 +338,7 @@ export function floorBodies({ document, creatures, wake, art, failed, now: clock
 
             b.mark = drop(b.mark);
             thinkBody(b, p, Math.min(t, span));
-            b.read = { key: s.key, kind: 'walker', desk: s.desk, light: c.lit(), animation_id: fx.animation_id, t, where: p?.where ?? null, shown: c.mesh.visible, pose, leg, item: c.holding(), frame: running ? Math.floor(t / fx.frame_interval_ms) : null, now };
+            b.read = { key: s.key, kind: 'walker', desk: s.desk, light: c.lit(), animation_id: fx.animation_id, t, where: p?.where ?? null, at: p === null ? null : { x: p.x, y: p.y, z: p.z }, shown: c.mesh.visible, pose, leg, item: c.holding(), frame: running ? Math.floor(t / fx.frame_interval_ms) : null, now };
 
             return running ? 0 : null;
         }
@@ -376,6 +380,16 @@ export function floorBodies({ document, creatures, wake, art, failed, now: clock
 
         /** The bodies standing still at the last paint (a walker is not one): `[{ at, h }]`. */
         still: () => still,
+
+        /** The walkers at the last paint: `[{ key, h }]`. */
+        walking: () => walking,
+
+        /** Where the body under `key` stands as last placed — its foot, `{ x, y, z }` — or `null` while it is not drawn. */
+        foot(key) {
+            const c = bodies.get(key)?.creature ?? null;
+
+            return c !== null && c.mesh.visible ? c.mesh.position : null;
+        },
 
         /** Every body at `now`; when the next frame is needed — `0`, a delay in ms, or `null` (every body still). */
         place(now) {

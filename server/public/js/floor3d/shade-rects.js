@@ -7,9 +7,12 @@
  * A rect is `{ kind, x, y, z, hw, hd, turn, round, soft, strength, blend }`: centred at `(x, z)` on the surface at `y`,
  * `hw` across and `hd` deep (half extents, units) before it is turned `turn` radians about `y`, its corners rounded
  * `round` of the smaller half extent, fading over `soft` units outside its edge (and half that inside), at `strength`;
- * `blend` how it meets what is under it (`BLEND`).
+ * `blend` how it meets what is under it (`BLEND`). A WALKER's rect is the one exception: it carries `follow`, the key of
+ * the body it lies under, in place of `x`, `y` and `z` — where it lies is where that body is drawn at each frame, which
+ * `floor3d/ground-shade.js`'s `follow()` reads; it is otherwise a still body's rect for the same height.
  *
- * ⛔ THE POPULATION: each still body (`floor3d/body-paint.js`'s `still()`); each piece of furniture standing on the floor
+ * ⛔ THE POPULATION: each still body (`floor3d/body-paint.js`'s `still()`); each walker (its `walking()`), its rects
+ * straight after the still bodies' so they are one run of instances; each piece of furniture standing on the floor
  * — a footprint `floor3d/furniture.js` stood at `y` 0 that is not set into a wall (`facing`); each wall RUN at the floor
  * (`wallRuns()`); the band's foot, a line; in a phase `look.js`'s `poolShows()` lights, a pool round each floor lamp's
  * footprint; and the slab's drop, one rect round the slab's foot (`look.js`'s `slabBox()`).
@@ -86,18 +89,22 @@ export function wallRuns(walls) {
  * @param {object} world the floor's world (`floor/floor-world.js`)
  * @param {list<object>} footprints `{ kind, at, hw, hd, turn, facing? }` — what the furniture stood
  * @param {list<{at: object, h: number}>} still the still bodies, each its foot and height
+ * @param {list<{key: string, h: number}>} walking the walkers, each its body's key and height
  * @param {string} phase the sky phase (`look.js`'s `phaseOf()`)
  * @returns {list<object>}
  */
-export function shadeRects(world, footprints, still, phase) {
+export function shadeRects(world, footprints, still, walking, phase) {
     const S = LOOK.shade;
     const out = [];
     const wall = { round: S.wall.round, soft: S.wall.soft, strength: S.wall.strength, blend: 'shade' };
+    const body = (h) => ({ hw: S.body.radius * h, hd: S.body.radius * h, turn: 0, round: S.body.round, soft: S.body.soft * h, strength: S.body.strength, blend: 'shade' });
 
     for (const { at, h } of still) {
-        const r = S.body.radius * h;
+        out.push({ kind: 'body', x: at.x, y: at.y, z: at.z, ...body(h) });
+    }
 
-        out.push({ kind: 'body', x: at.x, y: at.y, z: at.z, hw: r, hd: r, turn: 0, round: S.body.round, soft: S.body.soft * h, strength: S.body.strength, blend: 'shade' });
+    for (const { key, h } of walking) {
+        out.push({ kind: 'walker', follow: key, ...body(h) });
     }
 
     for (const f of footprints) {

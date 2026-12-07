@@ -29,7 +29,11 @@
  *   and every plane on it, and `shadeRects()` lays one drop round it — centred on it, at its foot, as large as it and
  *   fading past every edge — in a colour darker than the deepest of the stage's backdrop (the colours the shipped
  *   stylesheet's `#floor-drawing.floor3d-stage` background names), so the drop darkens the space round the room at
- *   every azimuth rather than lighting it.
+ *   every azimuth rather than lighting it;
+ * - `walker` — `shadeRects()` lays one rect a walker, a still body's for the same height, following the walker's key and
+ *   in one run straight after the still bodies'; and `floor3d/ground-shade.js`, built here over a drawn scene's rects,
+ *   lies each walker's shade where `follow()` is told its body stands, hides it while the body is not drawn, leaves
+ *   every other instance where it lay, and uploads only the walkers' run, only on a follow that moved one.
  *
  * ⚠ WHAT IT DOES NOT SEE: the page — that the renderer lights the scene with these figures and draws the shade over the
  * population is `tools/design/floor3d.browser.mjs`'s `look` row; how it looks is an eye's.
@@ -57,8 +61,8 @@ registerHooks({ resolve: (specifier, context, next) => (specifier === 'three' ? 
 
 
 const EPS = 1e-6;
-const legs = { clip: [], ramp: [], runs: [], band: [], pool: [], furniture: [], slab: [], trim: [] };
-const printed = { upFace: {}, ramp: {}, runs: {}, band: {}, furniture: { rects: 0, pools: 0 }, slab: {}, trim: {} };
+const legs = { clip: [], ramp: [], runs: [], band: [], pool: [], furniture: [], slab: [], trim: [], walker: [] };
+const printed = { upFace: {}, ramp: {}, runs: {}, band: {}, furniture: { rects: 0, pools: 0 }, slab: {}, trim: {}, walker: {} };
 
 // ── clip: the up-facing face's light in every phase ──
 for (const phase of Object.keys(L.LOOK.phases)) {
@@ -143,7 +147,7 @@ async function stoodFurniture(world) {
 for (const { run, scene } of scenes) {
     const world = floorWorld(scene);
     const footprints = await stoodFurniture(world);
-    const rects = shadeRects(world, footprints, [], 'night');
+    const rects = shadeRects(world, footprints, [], [], 'night');
     const top = scene.band === null ? scene.extent.y : scene.band.y + scene.band.h;
     const D = (scene.extent.y + scene.extent.h - top) / 100;
     // World units back to scene px — the world's frame (`floor-world.js`'s `worldOf()`), inverted.
@@ -225,7 +229,7 @@ for (const { run, scene } of scenes) {
     const world = floorWorld(scene);
     const b = world.slab.box;
     const s = L.slabBox(world);
-    const drops = shadeRects(world, [], [], 'day').filter((r) => r.kind === 'drop');
+    const drops = shadeRects(world, [], [], [], 'day').filter((r) => r.kind === 'drop');
 
     printed.slab[run] = { slab: s, drops };
     if (Math.abs(s.x - b.x) > EPS || Math.abs(s.z - b.z) > EPS || Math.abs(s.w - b.w) > EPS || Math.abs(s.d - b.d) > EPS) legs.slab.push(`[${run}] the slab ${JSON.stringify(s)} is not under the floor's slab ${JSON.stringify(b)}`);
@@ -329,6 +333,75 @@ if (REGISTRY.THEMES.length === 0) legs.trim.push('CONTROL: the registry names no
 const bare = L.wallPaint(undefined, '#123456');
 
 if (Object.values(bare).some((c) => c !== '#123456')) legs.trim.push(`with no palette the walls are painted ${JSON.stringify(bare)} — not the one fallback fill`);
+
+// ── walker: a walker's rect, and its shade following the body over the one instanced decal ──
+if (scenes.length === 0) {
+    legs.walker.push('CONTROL: no scene was read — the decal was built over no planes');
+} else {
+    const { groundShade } = await import(pathToFileURL(join(wire, '..', 'floor3d', 'ground-shade.js')).href);
+    const world = floorWorld(scenes[0].scene);
+    const h = 1.2;
+    const still = [{ at: { x: 0.4, y: 0, z: 0.3 }, h }, { at: { x: -0.4, y: 0, z: 0.3 }, h: 0.56 }];
+    const walking = [{ key: 'walker-a', h }, { key: 'walker-b', h: 0.56 }];
+    const rects = shadeRects(world, [], still, walking, 'day');
+    const body = rects.find((r) => r.kind === 'body');
+    const walkerRects = rects.filter((r) => r.kind === 'walker');
+    const firstWalker = rects.findIndex((r) => r.kind === 'walker');
+    const shape = (r) => JSON.stringify([r.hw, r.hd, r.turn, r.round, r.soft, r.strength, r.blend]);
+
+    printed.walker.rects = walkerRects.length;
+    if (walkerRects.length !== walking.length) legs.walker.push(`${walkerRects.length} walker rects for ${walking.length} walkers`);
+    if (walkerRects[0] !== undefined && (walkerRects[0].follow !== 'walker-a' || shape(walkerRects[0]) !== shape(body) || 'x' in walkerRects[0])) {
+        legs.walker.push(`the walker's rect ${JSON.stringify(walkerRects[0])} is not a still body's of its height (${JSON.stringify(body)}) following its key, with no place of its own`);
+    }
+    if (firstWalker !== still.length || rects.slice(firstWalker, firstWalker + walking.length).some((r) => r.kind !== 'walker')) {
+        legs.walker.push(`the walkers' rects are not one run straight after the ${still.length} still bodies' (the first at ${firstWalker})`);
+    }
+
+    // The decal, built over those rects, told where each body stands; `group` keeps the mesh it adds.
+    let mesh = null;
+    const group = { add: (m) => { mesh = m; }, remove: () => {} };
+    const decal = groundShade({ group });
+
+    decal.stand(rects, world.planes);
+    const others = () => Array.from(mesh.instanceMatrix.array.slice(0, 16 * firstWalker)).concat(Array.from(mesh.instanceMatrix.array.slice(16 * (firstWalker + walking.length))));
+    const before = JSON.stringify(others());
+    const lying = () => Object.fromEntries(decal.inspect().walkers.map((w) => [w.key, w]));
+    const near3 = (w, p) => w !== undefined && w.shown && Math.abs(w.x - p.x) < EPS && Math.abs(w.y - p.y) < EPS && Math.abs(w.z - p.z) < EPS;
+
+    if (Object.values(lying()).some((w) => w.shown)) legs.walker.push('a walker\'s shade is drawn before it was ever told where its body stands');
+
+    const A = { x: 1.25, y: 0, z: -0.5 };
+    const B = { x: 1.75, y: 0.2, z: -0.25 };
+    const steps = [];
+    const follow = (where) => {
+        const version = mesh.instanceMatrix.version;
+
+        mesh.instanceMatrix.clearUpdateRanges();
+        decal.follow((key) => where[key] ?? null);
+        steps.push({ uploaded: mesh.instanceMatrix.version !== version, ranges: mesh.instanceMatrix.updateRanges.map((r) => [r.start, r.count]) });
+
+        return lying();
+    };
+
+    let at = follow({ 'walker-a': A, 'walker-b': B });
+
+    if (!near3(at['walker-a'], A) || !near3(at['walker-b'], B)) legs.walker.push(`told the bodies stand at ${JSON.stringify(A)} and ${JSON.stringify(B)}, the shades lie at ${JSON.stringify(at)}`);
+    at = follow({ 'walker-a': B, 'walker-b': A });
+    if (!near3(at['walker-a'], B) || !near3(at['walker-b'], A)) legs.walker.push(`the bodies moved and the shades lie at ${JSON.stringify(at)} — they did not follow`);
+    at = follow({ 'walker-b': A });
+    if (at['walker-a']?.shown !== false || !near3(at['walker-b'], A)) legs.walker.push(`with walker-a not drawn its shade reads ${JSON.stringify(at['walker-a'])} — not hidden (and walker-b's ${JSON.stringify(at['walker-b'])})`);
+    follow({ 'walker-b': A });
+
+    const run = [16 * firstWalker, 16 * walking.length];
+
+    printed.walker.steps = steps;
+    for (const [k, s] of steps.slice(0, 3).entries()) {
+        if (!s.uploaded || s.ranges.length !== 1 || s.ranges[0][0] !== run[0] || s.ranges[0][1] !== run[1]) legs.walker.push(`follow ${k + 1} moved a shade and uploaded ${JSON.stringify(s)} — not the walkers' run ${JSON.stringify(run)} alone`);
+    }
+    if (steps[3].uploaded) legs.walker.push('a follow that moved no shade still uploaded the instances');
+    if (JSON.stringify(others()) !== before) legs.walker.push('following the walkers moved an instance that is not a walker\'s');
+}
 
 // ── pool: the lamp's kind ──
 if (FILES[L.LOOK.shade.pool.kind] !== 'lampRoundFloor.glb') {
