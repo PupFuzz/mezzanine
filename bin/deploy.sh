@@ -456,8 +456,10 @@ HOST_BASH_VERSION="${BASH_VERSINFO[0]}.${BASH_VERSINFO[1]}"
 #
 # ⚠ SECRETS. `env_get` RETURNS values, and the only ones this script PRINTS are printed deliberately, each
 # for a key it names and none of them a credential: A5 prints APP_ENV, APP_DEBUG, DB_CONNECTION, CACHE_STORE
-# and DB_HOST, and phase B's smoke step prints APP_URL — in `Smoke: GET …/up` and in the report that the app
-# is up but `/up` answered something other than 200. A public base URL is the one thing that step can name.
+# and DB_HOST. APP_URL is printed as its ORIGIN only, `scheme://host[:port]` (url_origin) — by A10c, in its `ok`
+# line and its refusal, and by phase B's smoke step, in `Smoke: GET …/up` and in the report that the app is up
+# but `/up` answered something other than 200 — because the value can carry a credential in its user-info part;
+# the smoke request hands curl the whole URL on stdin, never in its argv.
 # APP_KEY, DB_PASSWORD, DB_URL and every other value are tested for shape only (`-n`, a prefix), never
 # echoed, never put in an argv and never in an error message —
 # a refusal about a `.env` line names the line's NUMBER, never its text. A deploy log is a transcript
@@ -1035,6 +1037,24 @@ env_app_falsy() {
   env_laravel_value _value "$1"
   case "$_value" in null | false | 'string:' | 'string:0') return 0 ;; esac
   return 1
+}
+
+# url_origin VAR URL — sets VAR to URL's ORIGIN, `scheme://host[:port]`, for a line this script prints, and to
+# '' when no origin can be read out of it. The one way this script shows an APP_URL: the value can carry a
+# credential in its user-info part (`https://user:pass@host/…`, which the app boots on), and its path and
+# query are no business of a transcript either. PHP's parse_url reads it, on stdin, never in an argv; and what
+# it hands back is printed only when the scheme and host are each wholly of the characters a scheme and a
+# host name (or a bracketed IPv6 literal) are made of, so no byte the parser misplaced can reach the output.
+url_origin() {
+  local __uo=""
+  # shellcheck disable=SC2016  # PHP's variables, in the script php is handed, not this shell's
+  __uo="$(printf '%s' "$2" | php -r '
+    $p = parse_url(stream_get_contents(STDIN));
+    if (! is_array($p) || ! isset($p["scheme"], $p["host"])) exit;
+    $s = strtolower($p["scheme"]);
+    if (! preg_match("/^[a-z][a-z0-9+.-]*$/", $s) || ! preg_match("/^([A-Za-z0-9.-]+|\[[0-9A-Fa-f:.]+\])$/", $p["host"])) exit;
+    echo $s, "://", $p["host"], isset($p["port"]) ? ":".$p["port"] : "";' 2>/dev/null)" || __uo=""
+  printf -v "$1" '%s' "$__uo"
 }
 
 # store_locality — whether the `mysql` connection reaches its store without leaving this host, which is the
@@ -3334,6 +3354,7 @@ phase_a() {
   gate_a6b_bash_floor "$SHA" "$HOST_BASH_VERSION"
   gate_a10_migration_algorithm "$SHA"
   gate_a10b_config_drift "$SHA"
+  gate_a10c_app_url "$SHA"
   gate_a11_trusted_proxies "$SHA"
   gate_a12_asset_lockfile "$SHA" "$npm_version"
   gate_a13_supervision "$SHA"
@@ -3363,11 +3384,11 @@ phase_a() {
 # HOST-FREE is stated per function and it is a promise about the FUNCTION, not about this file:
 # sourcing bin/deploy.sh has its own effects (§ library mode). A function marked host-free reads the
 # object database of $DEPLOY_ROOT and its arguments, and nothing else. A gate that also compares the
-# release against THIS HOST — A6, A6b and A12 against a version they are handed, A10b against the
+# release against THIS HOST — A6, A6b and A12 against a version they are handed, A10b and A10c against the
 # host's `.env`, A13 against its crontab and the SERVING release's locks — is carved into a TARGET-TREE
 # half, `gate_<id>_target_…`, which reads the release and refuses on what the release alone decides,
 # and the gate phase_a calls, which runs that half and then makes the comparison. A half publishes what
-# it read in upper-case globals (A6_FLOOR_…, A6B_FLOOR, A10B_KEYS, A12_…, A13_TARGET_SUP), as A13 already
+# it read in upper-case globals (A6_FLOOR_…, A6B_FLOOR, A10B_KEYS, A10C_RULE, A12_…, A13_TARGET_SUP), as A13 already
 # published TARGET_DAEMONS: a refusal exits the process, so nothing needs handing back but the values.
 
 # GATE_TREE_READERS — THE DECLARATION of every function phase A reads a PATH out of a tree through
@@ -3389,13 +3410,14 @@ GATE_TREE_READERS=(
   'gate_a6b_target_bash_floor host-free'
   'gate_a10_migration_algorithm host-free'
   'gate_a10b_target_keys host-free'
+  'gate_a10c_target_rule host-free'
   'gate_a11_trusted_proxies host-free'
   'gate_a12_target_lockfile host-free'
   'gate_a13_target_source host-free'
   "fpm_code_reload_ready A14 — the .user.ini it reads out of the release is NAMED by this host's PHP-FPM (user_ini.filename), so with no FPM there is no path to read"
   "phase_a A3b — its \`:(literal)\` probe lists VERSION in the SERVING checkout's HEAD, which is this host's tree and not the release's"
 )
-A6_FLOOR_CONSTRAINT=""; A6_FLOOR_MIN=""; A6_FLOOR_MAX=""; A6B_FLOOR=""; A10B_KEYS=""
+A6_FLOOR_CONSTRAINT=""; A6_FLOOR_MIN=""; A6_FLOOR_MAX=""; A6B_FLOOR=""; A10B_KEYS=""; A10C_RULE=""
 A12_LOCK_VERSION=""; A12_NPM_FLOOR=""; A13_TARGET_SUP=""
 
 # gate_a6_target_php_floor <sha> — A6's TARGET-TREE half. HOST-FREE: it derives the PHP floor from
@@ -3655,6 +3677,83 @@ gate_a10b_config_drift() {
     || warn "the target release's .env.example names keys this host's .env does not set: ${missing_keys[*]}"
   [ ${#unread_keys[@]} -eq 0 ] \
     || warn "the target release's .env.example names keys this host's .env writes in a form this deploy does not read, so whether the release's default or the host's value is in force is not established: ${unread_keys[*]}"
+}
+
+# gate_a10c_target_rule <sha> — A10c's TARGET-TREE half. HOST-FREE: server/app/Support/AppUrl.php at <sha>, the
+# rule that release's AppServiceProvider holds APP_URL to at boot, published as A10C_RULE for gate_a10c_app_url
+# to run. A release with no such file — one cut before that rule was a class of its own, reached by `--ref` to
+# an older release — WARNS here, and leaves A10C_RULE empty: there is no rule of it this deploy can run.
+gate_a10c_target_rule() {
+  local SHA="$1" rule
+  A10C_RULE=""
+  if git_read_at rule "$SHA" server/app/Support/AppUrl.php; then
+    A10C_RULE="$rule"
+  else
+    warn "the target release has no server/app/Support/AppUrl.php at $(git_at rev-parse --short "$SHA"), so this host's APP_URL was not checked against the rule that release boots with"
+  fi
+}
+
+# gate_a10c_app_url <sha> — A10c. NOT host-free: it runs the release's APP_URL rule (gate_a10c_target_rule,
+# above) over the value THIS HOST's $ENV_FILE gives the app, and refuses a value that release will not boot on.
+gate_a10c_app_url() {
+  local SHA="$1"
+  # A10c — the site's address. The release's AppServiceProvider refuses to boot on an APP_URL that is not an
+  # http:// or https:// address with a host, and refuses in EVERY context, `artisan` included — so on such a
+  # host the first `php artisan` of the window fails with the app already down, and it stays down until
+  # .env is fixed by hand. This is that failure moved to before anything is touched.
+  #
+  # ⛔ THE RULE IS THE RELEASE'S OWN CLASS, RUN, NOT RESTATED HERE: `App\Support\AppUrl::scheme()` is what the
+  # provider calls, and this runs that same file out of the release being deployed, on its own (the
+  # file's header says why it stays standalone). The value it is handed is the one the app RECEIVES
+  # (env_laravel_value), so `APP_URL=null` is judged as PHP null and `APP_URL=` as '' — and both travel to
+  # php on STDIN, never in its argv, which every user of the host can read.
+  local app_url url_value verdict
+  gate_a10c_target_rule "$SHA"
+  [ -n "$A10C_RULE" ] || return 0
+  if ! env_read app_url APP_URL; then
+    say "  APP_URL is not set in server/.env — the app takes server/config/app.php's default, which this check does not read (decided from .env; a variable set in the PHP-FPM or process environment is not seen)"
+    return 0
+  fi
+  env_laravel_value url_value "$app_url"
+  # ONE stdin carries both: the value, a NUL, then the rule's source. The value is out of the argv, which every
+  # user of the host can read, and no scratch file is made — a bash string holds no NUL, so the first one is
+  # the boundary. php runs the source with `eval('?>' …)`, which is `require` of that text: the file opens in
+  # HTML mode with `<?php`. It prints a verdict from a fixed set and nothing else; any other output, and a php
+  # that could not run the rule at all, is a rule this deploy could not evaluate.
+  # shellcheck disable=SC2016  # PHP's variables, in the script php is handed, not this shell's
+  verdict="$(printf '%s\0%s' "$url_value" "$A10C_RULE" | php -r '
+    [$tag, $rule] = explode("\0", stream_get_contents(STDIN), 2) + ["", ""];
+    $value = match (true) {
+      $tag === "null" => null, $tag === "false" => false, $tag === "true" => true,
+      str_starts_with($tag, "string:") => substr($tag, 7),
+      default => exit(1),
+    };
+    eval("?>".$rule);
+    echo \App\Support\AppUrl::scheme($value) === null ? "unusable" : "usable";' 2>&1)" || true
+  local origin shown; url_origin origin "$app_url"
+  # The value itself is never printed (url_origin). A value with no origin to show is named by its key alone.
+  if [ -n "$origin" ]; then shown="APP_URL (origin $origin)"; else shown="APP_URL"; fi
+  case "$verdict" in
+    usable)
+      say "  ok — $shown is an http:// or https:// address with a host, as the release requires to boot (decided from .env; a variable set in the PHP-FPM or process environment is not seen)" ;;
+    unusable)
+      [ -n "$origin" ] || shown="APP_URL — its value is not printed, as it has no scheme and host to show and may carry a credential —"
+      refuse "APP_URL is not an http:// or https:// address with a host, which the release being deployed refuses to boot on" \
+        "$shown is what server/.env gives the app." \
+        "Every link the application emails, redirects to or renders is built on APP_URL, so it does not" \
+        "start — not a request, not an \`artisan\` command — until APP_URL is this site's address, starting" \
+        "http:// or https:// and naming its host (for example https://mezzanine.example.com). Set it in" \
+        "$ENV_FILE and run \`$0 --dry-run\` again." ;;
+    *)
+      not_established "the release's APP_URL rule could not be evaluated" \
+        "php ran server/app/Support/AppUrl.php from $(git_at rev-parse --short "$SHA") and asked" \
+        "App\\Support\\AppUrl::scheme() of this host's APP_URL, and did not answer usable or unusable. What it" \
+        "printed instead:" \
+        "$(printf '%s\n' "$verdict" | sed 's/^/  | /')" \
+        "This deploy runs that file on its own, with no autoloader; a release that gave it a dependency" \
+        "or renamed that method cannot be checked here, and whether this host's APP_URL boots it is not" \
+        "established." ;;
+  esac
 }
 
 # gate_a11_trusted_proxies <sha> — A11. HOST-FREE: server/bootstrap/app.php at <sha> and its text.
@@ -4419,12 +4518,18 @@ phase_b_post_checkout() {
   elif [ -z "$url" ]; then
     warn "APP_URL is unset — no smoke check was made. The deploy is UNVERIFIED."
   else
-    step "Smoke: GET $url/up"
-    code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 15 "$url/up" 2>/dev/null || echo 000)"
+    # What is PRINTED is the origin (url_origin); what is REQUESTED is the whole URL, which curl reads from a
+    # config on its stdin rather than from its argv, because a URL can carry a credential and an argv is
+    # readable by every user of the host. In curl's config a "…"-quoted value unescapes \\ and \", so those
+    # two are escaped first.
+    local origin req; url_origin origin "$url"
+    req="${url//\\/\\\\}/up"; req="${req//\"/\\\"}"
+    step "Smoke: GET \$APP_URL/up — origin ${origin:-not printed (APP_URL has no scheme and host to show)}"
+    code="$(printf 'url = "%s"\n' "$req" | curl -sS -o /dev/null -w '%{http_code}' --max-time 15 --config - 2>/dev/null || echo 000)"
     if [ "$code" != "200" ]; then
       cat >&2 <<SMOKE
 
-⛔ THE APP IS UP BUT $url/up ANSWERED $code
+⛔ THE APP IS UP BUT \$APP_URL/up (origin ${origin:-not printed}) ANSWERED $code
    The maintenance window is closed and traffic is being served, so this is not
    the stay-down case — but nothing has confirmed the new release works.
    $MARKER is left in place: the next run of this script will REFUSE until an
