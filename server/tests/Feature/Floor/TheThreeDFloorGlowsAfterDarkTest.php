@@ -2,7 +2,6 @@
 
 namespace Tests\Feature\Floor;
 
-use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /**
@@ -17,20 +16,15 @@ use Tests\TestCase;
  */
 class TheThreeDFloorGlowsAfterDarkTest extends TestCase
 {
-    use DrivesTheScene;
+    use HoldsASceneProbeToItsPlants;
 
-    private const RUNS = ['scene_default'];
+    protected const PROBE = 'glow-probe.mjs';
 
     public function test_green_the_glows_follow_the_phase_and_their_desks(): void
     {
-        $this->assertSceneProbeGreen(__DIR__.'/glow-probe.mjs', self::RUNS);
+        $this->assertProbeGreen();
     }
 
-    /**
-     * ⛔ THE REDS — each plant seen red on the leg that names it.
-     *
-     * @return array<string, array{0: string, 1: string, 2: string, 3: string}>
-     */
     public static function plants(): array
     {
         $look = '../floor3d/look.js';
@@ -59,11 +53,5 @@ class TheThreeDFloorGlowsAfterDarkTest extends TestCase
             'a lit kind naming a material the kind map does not paint' => [$look,
                 "'floor-lamp/lamp': freeze({", "'floor-lamp/shade': freeze({", 'lit'],
         ];
-    }
-
-    #[DataProvider('plants')]
-    public function test_red_each_plant_reds_its_leg(string $file, string $anchor, string $replacement, string $leg): void
-    {
-        $this->assertPlantRedsLeg(__DIR__.'/glow-probe.mjs', self::RUNS, [$file, $anchor, $replacement], $leg);
     }
 }
