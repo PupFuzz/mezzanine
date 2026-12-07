@@ -37,6 +37,13 @@ REDs plant their own defect in a copy and need no outside plant; those say so wh
             line written while it waits fails it, alone or after older lines, and is the one it names.
   R-all-24  arrival judges only the batches accepted during the run: batches_ok unchanged over the wait is NOT
             ARRIVED; a rise, or a replaced entry counting again, arrives; an unreadable state.json is named.
+  R-all-25  several seats on one account (plan-13117 § 8.2–8.6, its T19): a second seat in its own Claude Code profile
+            gets the per-seat paths, its own supervisor entry and hooks naming its config; the first seat's config,
+            settings.json, supervisor entry and flusher are untouched by the add and the remove; each seat's events
+            reach its site under its own token, through the hook command as the shell runs it (on Windows `cmd`,
+            the quoted form through a profile path holding a space); one profile holds one seat; the first seat's
+            uninstall waits for the others and the shared artifact for the last; a seat-less account's first seat in
+            a profile other than ~/.claude gets the per-seat paths.
   R-lin-1   the crontab block byte-identical to the runbook's at 188e5fce for the same inputs; cron's start; a hook's flusher holding the lock reads UNVERIFIED in ancestry, never FAIL.
   R-win-1..4, R-mac-1..4: the per-OS supervision, ACLs, quoting, roaming refusal, launchd states.
 
@@ -157,6 +164,7 @@ class Ingest:
     def __init__(self, name: str, host: str = "127.0.0.1") -> None:
         self.accepted: set = set()
         self.posts: list[str] = []
+        self.batches: list = []             # (the bearer token, the batch) of every POST the site accepted
         self.key, self.crt = TMP / f"{name}.key", TMP / f"{name}.crt"
         subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", str(self.key), "-out", str(self.crt),
                         "-days", "2", "-subj", "/CN=127.0.0.1", "-addext", "subjectAltName=IP:127.0.0.1,DNS:localhost"],
@@ -209,6 +217,7 @@ class Ingest:
                     batch = json.loads(raw)
                 except ValueError:
                     batch = {}
+                outer.batches.append((self.headers.get("Authorization", "").removeprefix("Bearer "), batch))
                 self.answer(202, {"batch_id": batch.get("batch_id"), "accepted": len(batch.get("events", [])), "duplicates": 0,
                                   "ignored_unknown_kinds": 0, "coerced_enum_values": 0, "server_time": "2026-10-29T00:00:00.000Z"})
 
@@ -335,11 +344,13 @@ esac
 
 
 LAUNCHCTL_STUB = r'''#!/usr/bin/env python3
+# One loaded agent per label, each its own `loaded.<label>` (the plist path) and `pid.<label>`: an account holds one
+# agent per seat (plan-13117 § 8.4), the first seat's label `com.pupfuzz.fleet-reporter`.
 import os, plistlib, signal, subprocess, sys
 D = "@STUB@"
 args = sys.argv[1:]
 uid = os.getuid()
-svc = f"gui/{uid}/com.pupfuzz.fleet-reporter"
+dom = f"gui/{uid}"
 open(os.path.join(D, "launchctl.log"), "a").write("launchctl " + " ".join(args) + "\n")
 def rd(n):
     try: return open(os.path.join(D, n)).read().strip()
@@ -347,30 +358,36 @@ def rd(n):
 def alive(p):
     try: os.kill(int(p), 0); return True
     except (OSError, ValueError): return False
-def start():
-    pl = plistlib.load(open(rd("loaded"), "rb"))
+def label_of(svc):
+    return svc[len(dom) + 1:] if svc.startswith(dom + "/") else ""
+def start(label):
+    pl = plistlib.load(open(rd("loaded." + label), "rb"))
     env = dict(os.environ); env.update(pl.get("EnvironmentVariables", {}))
     p = subprocess.Popen(pl["ProgramArguments"], env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
-    open(os.path.join(D, "pid"), "w").write(str(p.pid))
-def stop():
-    p = rd("pid")
+    open(os.path.join(D, "pid." + label), "w").write(str(p.pid))
+def stop(label):
+    p = rd("pid." + label)
     if alive(p):
         os.kill(int(p), signal.SIGTERM)
 if args[:1] == ["print"]:
     if os.path.exists(os.path.join(D, "no-gui")): sys.exit(113)
-    if args[1] == f"gui/{uid}": print(f"gui/{uid} = {{"); sys.exit(0)
-    if args[1] != svc or not rd("loaded"): print("Could not find service", file=sys.stderr); sys.exit(113)
-    print(svc + " = {"); print("\tpath = " + rd("loaded"))
-    if alive(rd("pid")): print("\tpid = " + rd("pid"))
+    if args[1] == dom: print(f"{dom} = {{"); sys.exit(0)
+    label = label_of(args[1])
+    if not label or not rd("loaded." + label): print("Could not find service", file=sys.stderr); sys.exit(113)
+    print(args[1] + " = {"); print("\tpath = " + rd("loaded." + label))
+    if alive(rd("pid." + label)): print("\tpid = " + rd("pid." + label))
     print("}"); sys.exit(0)
 if args[:1] == ["bootstrap"]:
-    open(os.path.join(D, "loaded"), "w").write(args[2]); start(); sys.exit(0)
+    label = plistlib.load(open(args[2], "rb"))["Label"]
+    open(os.path.join(D, "loaded." + label), "w").write(args[2]); start(label); sys.exit(0)
 if args[:1] == ["bootout"]:
-    if not rd("loaded"): sys.exit(3)
-    stop(); os.unlink(os.path.join(D, "loaded")); sys.exit(0)
+    label = label_of(args[1])
+    if not label or not rd("loaded." + label): sys.exit(3)
+    stop(label); os.unlink(os.path.join(D, "loaded." + label)); sys.exit(0)
 if args[:2] == ["kickstart", "-k"]:
-    open(os.path.join(D, "launchctl.log"), "a").write("kickstart: the previous pid was " + ("ALIVE" if alive(rd("pid")) else "already stopped") + "\n")
-    stop(); start(); sys.exit(0)
+    label = label_of(args[2])
+    open(os.path.join(D, "launchctl.log"), "a").write("kickstart: the previous pid was " + ("ALIVE" if alive(rd("pid." + label)) else "already stopped") + "\n")
+    stop(label); start(label); sys.exit(0)
 sys.exit(64)
 '''
 
@@ -1099,7 +1116,9 @@ console.log(JSON.stringify({cmd:m.hookCommand('win32',js,'hook Stop')===fwd, w1:
         check("R-all-9", "a file matching site-b with --site-name default: refused, the config byte-equal", r.returncode == 1 and Path(A.T["config"]).read_bytes() == before, tail(r))
         wrong = write_token_file(A.root / "carry" / "wrong-id", token(), INGEST2.url, "seat-z")
         r = A.node("--token-file", str(wrong))
-        check("R-all-9", "a mismatched identity: refused, the config byte-equal", r.returncode == 1 and "identity differs" in r.stderr and Path(A.T["config"]).read_bytes() == before, tail(r))
+        check("R-all-9", "a file for a seat the account does not hold, into the profile holding seat-a: refused, one profile holding "
+              "one seat (plan-13117 § 8.5), the config byte-equal", r.returncode == 1 and "one Claude Code profile holds one seat" in r.stderr
+              and "seat-a" in r.stderr and Path(A.T["config"]).read_bytes() == before, tail(r))
         a_site = json.loads(before)["sites"][0]
         r = A.node("--token-file", str(fb2))
         cfg = A.config()
@@ -1703,6 +1722,228 @@ console.log(JSON.stringify({cmd:m.hookCommand('win32',js,'hook Stop')===fwd, w1:
         hr = held_read_holder("held-read-red", installer=red)
         check("R-all-7", "RED: judged by the lock's started_at, written after the read, the same holder reads as running the installed build",
               hr["read"] == "A" and hr["holder"].returncode == 0 and "PASS: the lock holder runs the artifact" in hr["holder"].stdout, tail(hr["holder"]))
+
+    # ── R-all-25: several seats on one account (plan-13117 § 8.2–8.6, T19, card#13118) ───────────────────
+    def hook_cmd(settings_path: Path, hook: str) -> str:
+        """The reporter's command for `hook` in a settings.json, as written."""
+        s = json.loads(settings_path.read_text())
+        return next(x["command"] for e in s["hooks"][hook] for x in e["hooks"] if "fleet-reporter" in x.get("command", ""))
+
+    def fire(seat: Seat, settings_path: Path, tuid: str) -> subprocess.CompletedProcess:
+        """The settings file's PreToolUse command run as Claude Code runs it, through the shell — `cmd` on Windows."""
+        payload = {"session_id": "11111111-2222-4333-8444-0000000000a1", "hook_event_name": "PreToolUse", "tool_name": "Bash",
+                   "tool_input": {"command": "echo hi"}, "tool_use_id": tuid, "cwd": str(seat.home)}
+        return subprocess.run(hook_cmd(settings_path, "PreToolUse"), shell=True, input=json.dumps(payload), env=seat.env,
+                              cwd=str(seat.root), capture_output=True, text=True, timeout=60)
+
+    def arrived_under(tok: str, tuid: str) -> bool:
+        return any(t == tok and any((e.get("data") or {}).get("harness_call_ref") == tuid for e in b.get("events", []))
+                   for t, b in list(INGEST.batches))
+
+    def cron_block(tab: str, seat_id: "str | None") -> str:
+        begin = "# BEGIN fleet-reporter-flusher" + (f" {seat_id}" if seat_id else "")
+        end = "# END fleet-reporter-flusher" + (f" {seat_id}" if seat_id else "")
+        lines = tab.splitlines()
+        return "\n".join(lines[lines.index(begin):lines.index(end) + 1]) if begin in lines and end in lines else ""
+
+    def expected_cmd(js: str, sub: str, cfg: str) -> str:
+        fwd = lambda p: p.replace(chr(92), "/")
+        return f'node "{fwd(js)}" {sub} --config "{fwd(cfg)}"' if IS_WIN else f"node {js} {sub} --config {cfg}"
+
+    if want("R-all-25"):
+        print("== R-all-25: a second seat on the account, in its own Claude Code profile ==")
+        M = Seat("seats", home_name="seat home" if IS_WIN else "home", coord=False)
+        ta, tb = token(), token()
+        INGEST.accepted.update({ta, tb})
+        r = M.node("--token-file", str(write_token_file(M.root / "carry" / "a", ta, INGEST.url, "seat-one")), "--ca-file", str(INGEST.crt))
+        check("R-all-25", "the account's first seat installs in ~/.claude", r.returncode == 0 and "INSTALLED" in r.stdout, tail(r))
+        M.wait_flusher()
+
+        def first_seat() -> dict:
+            st = {"config": Path(M.T["config"]).read_bytes(), "settings": Path(M.T["settings"]).read_bytes(), "pid": M.lock_pid()}
+            if IS_LIN:
+                st["block"] = cron_block(M.crontab(), None)
+            if IS_MAC:
+                st["plist"] = Path(M.T["plist"]).read_bytes()
+            return st
+        base = first_seat()
+        prof = M.home / ".claude-two"
+        r = M.node("--token-file", str(write_token_file(M.root / "carry" / "b", tb, INGEST.url, "seat-two")), "--ca-file", str(INGEST.crt),
+                   "--claude-config-dir", str(prof))
+        out = r.stdout + r.stderr
+        pb = M.node("--paths", "--seat", "seat-two")
+        B = json.loads(pb.stdout) if pb.returncode == 0 else {}
+        cfg_dir = Path(M.T["configDir"]) / "seats" / "seat-two"
+        check("R-all-25", "a second seat, --claude-config-dir: INSTALLED, its config, token file and spool under seats/seat-two, the "
+              "profile recorded, the profile checklist printed, the seat named with its config and profile",
+              r.returncode == 0 and "INSTALLED" in r.stdout and B.get("config") == str(cfg_dir / "config.json")
+              and Path(B.get("spool", "/nonexistent")) == Path(M.T["spool"]) / "seats" / "seat-two"
+              and json.loads(Path(B["config"]).read_text()).get("seat_id") == "seat-two"
+              and (cfg_dir / "claude-config-dir").read_text().strip() == str(prof) and "step `profile`" in out
+              and f"seat seat-two · config {B.get('config')} · profile {prof}" in out, tail(r) + pb.stdout + pb.stderr)
+        check("R-all-25", "  … and the first seat's config, ~/.claude/settings.json, supervisor entry and flusher are untouched",
+              first_seat() == base, f"{base.get('pid')} -> {M.lock_pid()}")
+        hb = json.loads((prof / "settings.json").read_text()) if (prof / "settings.json").exists() else {}
+        hook_set = sorted(p.stem for p in (CO / "fixtures" / "hooks").glob("*.json"))
+        named = sorted(h for h, v in hb.get("hooks", {}).items()
+                       if any(x.get("command") == expected_cmd(M.T["js"], "hook " + h, B.get("config", "")) for e in v for x in e.get("hooks", [])))
+        check("R-all-25", "the profile's settings.json holds the reporter's hook for every fixture, each naming the seat's config "
+              + ("quoted, through a home holding a space" if IS_WIN else "bare"), named == hook_set, json.dumps(hb)[:1500])
+        if IS_LIN:
+            tab = M.crontab()
+            blk = cron_block(tab, "seat-two")
+            check("R-all-25", "the crontab holds a block of the seat's own, its line selecting the seat's config and flock file, "
+                  "beside the first seat's", bool(blk) and f"FLEET_REPORTER_CONFIG={B.get('config')} " in blk
+                  and "fleet-reporter-flusher.seat-two.flock" in blk and cron_block(tab, None) == base["block"], tab)
+        if IS_MAC:
+            import plistlib
+            pl = Path(B.get("plist") or "/nonexistent")
+            p2 = plistlib.loads(pl.read_bytes()) if pl.exists() else {}
+            check("R-all-25", "the seat's own launchd agent, suffixed label, FLEET_REPORTER_CONFIG in its environment",
+                  p2.get("Label") == "com.pupfuzz.fleet-reporter.seat-two"
+                  and (p2.get("EnvironmentVariables") or {}).get("FLEET_REPORTER_CONFIG") == B.get("config"), json.dumps(p2, default=str))
+        # Each seat's events, fired through its own profile's hook command, reach the site under its own token.
+        fa_ = fire(M, Path(M.T["settings"]), "t19-one")
+        fb_ = fire(M, prof / "settings.json", "t19-two")
+        t0 = time.time()
+        while time.time() - t0 < 120 and not (arrived_under(ta, "t19-one") and arrived_under(tb, "t19-two")):
+            time.sleep(1)
+        check("R-all-25", "each seat's hook, run as the shell runs it, reaches the site under that seat's token and never the other's",
+              fa_.returncode == 0 and fb_.returncode == 0 and arrived_under(ta, "t19-one") and arrived_under(tb, "t19-two")
+              and not arrived_under(tb, "t19-one") and not arrived_under(ta, "t19-two"), f"{fa_.stderr} {fb_.stderr}")
+        # The selftest and holder steps read every seat; the profile's own re-check is a no-op.
+        r = M.node("selftest")
+        check("R-all-25", "`selftest` with no --seat on a two-seat account: a block per seat, each headed by its seat",
+              r.returncode == 0 and "seat seat-one · config" in r.stdout and "seat seat-two · config" in r.stdout, tail(r))
+        r = M.node("holder")
+        check("R-all-25", "`holder` reads every seat's lock", r.returncode == 0 and r.stdout.count("PASS: the lock holder runs the artifact") == 2, tail(r))
+        tab0 = M.crontab() if IS_LIN else ""
+        r = M.node()
+        check("R-all-25", "a re-check of the first seat beside the second: ALREADY CURRENT, the crontab byte-identical (each seat's "
+              "block rewritten in place), the first seat untouched", r.returncode == 0 and "ALREADY CURRENT" in r.stdout
+              and (not IS_LIN or M.crontab() == tab0) and first_seat() == base, tail(r))
+        r = M.node("--claude-config-dir", str(prof))
+        check("R-all-25", "  … and a re-check from the second seat's profile: ALREADY CURRENT, the crontab byte-identical",
+              r.returncode == 0 and "ALREADY CURRENT" in r.stdout and (not IS_LIN or M.crontab() == tab0) and first_seat() == base, tail(r))
+        # One profile, one seat.
+        r = M.node("--token-file", str(write_token_file(M.root / "carry" / "c", token(), INGEST.url, "seat-three")), "--claude-config-dir", str(prof))
+        check("R-all-25", "a second add into the same profile, for another seat: refused naming the seat it holds, nothing written",
+              r.returncode == 1 and "one Claude Code profile holds one seat" in r.stderr and "seat-two" in r.stderr
+              and not (Path(M.T["configDir"]) / "seats" / "seat-three").exists(), tail(r))
+        r = M.node("--uninstall")
+        check("R-all-25", "a bare --uninstall on an account with two seats: refused, listing both, nothing removed",
+              r.returncode == 1 and "--seat" in r.stderr and "seat-one" in r.stderr and "seat-two" in r.stderr and Path(B["config"]).exists(), tail(r))
+        r = M.node("--uninstall", "--seat", "seat-one")
+        check("R-all-25", "--uninstall --seat <the first seat> while another seat remains: refused, nothing removed",
+              r.returncode == 1 and "uninstalled last" in r.stderr and Path(M.T["config"]).exists() and Path(B["config"]).exists(), tail(r))
+        r = M.node("--uninstall", "--seat", "seat-two")
+        check("R-all-25", "--uninstall --seat seat-two: its config directory, spool and hooks gone, the shared artifact kept",
+              r.returncode == 0 and not cfg_dir.exists() and not Path(B["spool"]).exists() and Path(M.T["js"]).exists()
+              and not any("fleet-reporter" in x.get("command", "") for v in json.loads((prof / "settings.json").read_text()).get("hooks", {}).values()
+                          for e in v for x in e.get("hooks", [])), tail(r))
+        check("R-all-25", "  … and the first seat's config, ~/.claude/settings.json, supervisor entry and flusher are untouched",
+              first_seat() == base and (not IS_LIN or not cron_block(M.crontab(), "seat-two")), f"{base.get('pid')} -> {M.lock_pid()}")
+
+    # The two removals the first seat's directories make dangerous, on an account no flusher runs on: what the
+    # checks above saw refused or kept is what a plant of the pre-card uninstall takes.
+    if want("R-all-25"):
+        print("== R-all-25: the first seat's uninstall and the shared artifact, against the pre-card removals ==")
+
+        def two_seat_account(name: str, installer: "Path | None" = None) -> "tuple[Seat, Path]":
+            S = Seat(name, coord=False, checkout=installer.parent if installer else CO)
+            S.node("artifact")
+            for seat_id, cfg, spool in (("seat-one", S.T["config"], S.T["spool"]),
+                                        ("seat-two", str(Path(S.T["configDir"]) / "seats" / "seat-two" / "config.json"),
+                                         str(Path(S.T["spool"]) / "seats" / "seat-two"))):
+                node_eval("const m=require(process.argv[1]); m.writeConfig({config:process.argv[2], token:'mzn_'+'s'.repeat(43), "
+                          "seat:process.argv[3], url:'https://s.test/api/ingest/events', spool:process.argv[4]});", cfg, seat_id, spool)
+            prof = S.home / ".claude-two"
+            (Path(S.T["configDir"]) / "seats" / "seat-two" / "claude-config-dir").write_text(str(prof) + "\n")
+            return S, Path(S.T["configDir"]) / "seats" / "seat-two" / "config.json"
+
+        guard = "  if (T.seatId !== null) return others;\n  if (others.length) {"
+        keep = "  if (others.length) say(`the artifact at"
+        S, b_cfg = two_seat_account("first-last")
+        r = S.node("--uninstall", "--seat", "seat-one")
+        check("R-all-25", "the first seat's uninstall while seats/ holds a seat: refused, the other seat's config kept",
+              r.returncode == 1 and b_cfg.exists() and Path(S.T["config"]).exists(), tail(r))
+        red = planted_copy("first-last-red", ("install.js", guard, "  if (true) return others;\n  if (others.length) {"),
+                           ("install.js", "  removeSeatDir(T, T.configDir);", "  fs.rmSync(T.configDir, { recursive: true, force: true });"))
+        S2, b2 = two_seat_account("first-last-red", red / "install.js")
+        r = S2.node("--uninstall", "--seat", "seat-one")
+        check("R-all-25", "RED: with the refusal gone and the recursive remove of before, the first seat's uninstall takes the other seat's config",
+              not b2.exists(), tail(r))
+        r = S.node("--uninstall", "--seat", "seat-two")
+        check("R-all-25", "a further seat's uninstall while the first seat remains: the shared artifact kept", r.returncode == 0 and Path(S.T["js"]).exists(), tail(r))
+        half = Path(S.T["configDir"]) / "seats" / "seat-half"
+        half.mkdir(parents=True)
+        (half / "mezzanine-reporter-token").write_text("token " + "mzn_" + "h" * 43 + "\n")
+        r = S.node("--uninstall")
+        check("R-all-25", "the first seat's uninstall beside a further seat's install that stopped after its token file was taken: "
+              "refused naming that directory, nothing removed", r.returncode == 1 and "did not finish" in r.stderr and str(half) in r.stderr
+              and (half / "mezzanine-reporter-token").exists() and Path(S.T["config"]).exists(), tail(r))
+        shutil.rmtree(half)
+        r = S.node("--uninstall")
+        check("R-all-25", "  … and once it is gone, the last seat's uninstall removes the artifact with it",
+              r.returncode == 0 and not Path(S.T["config"]).exists() and not Path(S.T["artifactDir"]).exists(), tail(r))
+        # A copied first-profile settings.json: another seat's statusLine (F1) or hook (F2) in the profile a new seat
+        # goes into is refused at prereqs, before the token file is taken — its message's NOTHING WRITTEN is true.
+        def copied_profile_leg(name: str, installer: "Path | None" = None) -> dict:
+            S4, _ = two_seat_account(name, installer)
+            js = S4.T["js"]
+            first = (lambda sub: f'node "{js.replace(chr(92), "/")}" {sub}') if IS_WIN else (lambda sub: f"node {js} {sub}")
+            out = {}
+            for leg, settings in (("statusLine", {"permissions": {"allow": []}, "statusLine": {"type": "command", "command": first("statusline")}}),
+                                  ("hook", {"hooks": {"PreToolUse": [{"matcher": "*", "hooks": [{"type": "command", "command": first("hook PreToolUse")}]}]}})):
+                prof = S4.home / f".claude-{leg.lower()}"
+                prof.mkdir()
+                (prof / "settings.json").write_text(json.dumps(settings) + "\n")
+                before = (prof / "settings.json").read_bytes()
+                tf = write_token_file(S4.root / "carry" / leg, "mzn_" + "c" * 43, "https://s.test/api/ingest/events", f"seat-{leg.lower()}")
+                r = S4.node("--token-file", str(tf), "--no-board", "--claude-config-dir", str(prof))
+                out[leg] = {"rc": r.returncode, "named": f"its {'statusLine' if leg == 'statusLine' else 'PreToolUse hook'} runs the reporter for the account's first seat" in r.stderr,
+                            "file_kept": tf.exists(), "no_seat_dir": not (Path(S4.T["configDir"]) / "seats" / f"seat-{leg.lower()}").exists(),
+                            "settings_same": (prof / "settings.json").read_bytes() == before}
+            return out
+        green = copied_profile_leg("copied-profile")
+        check("R-all-25", "a new seat into a profile whose copied settings.json carries the first seat's statusLine, or its hook: "
+              "refused at prereqs naming the entry, the token file left where it was, no seat directory, the settings untouched",
+              all(v == {"rc": 1, "named": True, "file_kept": True, "no_seat_dir": True, "settings_same": True} for v in green.values()), json.dumps(green))
+        red = planted_copy("copied-profile-red", ("install.js", "  refuseOtherSeat(settings, T, T.settings);\n}", "}"))
+        redr = copied_profile_leg("copied-profile-red", red / "install.js")
+        check("R-all-25", "RED: with the prereqs check gone, each is refused only at the hooks step, after the token file is taken",
+              all(not v["file_kept"] and not v["no_seat_dir"] for v in redr.values()), json.dumps(redr))
+        # F3: each seat's COORD_CONFIG is its own profile's, never the first seat's cached on the account table.
+        cc_js = ("const m=require(process.argv[1]); const A=m.platformTable('linux','/h',{}); A.cc='/first/coordination.config.json';"
+                 "process.stdout.write(String(m.seatTable(A,'b','/h/.claude-b').cc === undefined));")
+        r = node_eval(cc_js)
+        check("R-all-25", "a further seat's table carries no COORD_CONFIG the first seat's run cached", r.stdout == "true", r.stdout + r.stderr)
+        red = planted_copy("seat-cc-red", ("install.js", "    cc: undefined,\n", ""))
+        r = subprocess.run([NODE, "-e", cc_js, str(red / "install.js")], capture_output=True, text=True)
+        check("R-all-25", "RED: a table copied with the first seat's cache hands every seat its COORD_CONFIG", r.stdout == "false", r.stdout + r.stderr)
+        red = planted_copy("artifact-last-red", ("install.js", keep, "  if (false) say(`the artifact at"))
+        S3, _ = two_seat_account("artifact-last-red", red / "install.js")
+        r = S3.node("--uninstall", "--seat", "seat-two")
+        check("R-all-25", "RED: a build that removes the artifact with any seat takes the first seat's hooks' target with it",
+              not Path(S3.T["js"]).exists(), tail(r))
+
+    # A seat-less account whose first seat goes into a profile other than ~/.claude gets the per-seat paths.
+    if want("R-all-25"):
+        print("== R-all-25: a seat-less account's first seat, installed from a session under CLAUDE_CONFIG_DIR ==")
+        N = Seat("seatless", coord=False)
+        tn = token()
+        INGEST.accepted.add(tn)
+        prof = N.home / ".claude-a"
+        env = dict(N.env, CLAUDE_CONFIG_DIR=str(prof))
+        r = N.node("--token-file", str(write_token_file(N.root / "carry" / "n", tn, INGEST.url, "seat-n")), "--ca-file", str(INGEST.crt), env=env)
+        pn = N.node("--paths", env=env)
+        P = json.loads(pn.stdout) if pn.returncode == 0 else {}
+        check("R-all-25", "installed under seats/seat-n, its label suffixed, its hooks in the profile, ~/.claude untouched and "
+              "no config at the first seat's path",
+              r.returncode == 0 and "INSTALLED" in r.stdout and P.get("config") == str(Path(N.T["configDir"]) / "seats" / "seat-n" / "config.json")
+              and P.get("label") == "com.pupfuzz.fleet-reporter.seat-n" and (prof / "settings.json").exists()
+              and sorted(p.name for p in (N.home / ".claude").iterdir()) == [] and not Path(N.T["config"]).exists()
+              and (not IS_LIN or bool(cron_block(N.crontab(), "seat-n")) and not cron_block(N.crontab(), None)), tail(r) + pn.stdout + pn.stderr)
 
     # ── R-all-12: AGENT-INSTALL.md's prose rules ──────────────────────────────────────────────────────
     if want("R-all-12"):

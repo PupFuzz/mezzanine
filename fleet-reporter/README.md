@@ -67,9 +67,11 @@ never inferred from hostname, cwd, username, process tree, or any harness variab
 Linux/macOS `~/.config/fleet-reporter/config.json` (0600), Windows
 `%APPDATA%\fleet-reporter\config.json`.
 
-`FLEET_REPORTER_CONFIG` overrides the **path** and nothing else — no value in the config comes
-from the environment, so a wrong path is a loud `config_readable` failure rather than a silently
-different identity.
+`hook <HookName> --config <path>` (and `statusline --config`, `selftest --config`), then
+`FLEET_REPORTER_CONFIG`, override the **path** and nothing else — no value in the config comes from
+the command line or the environment, so a wrong path is a loud `config_readable` failure rather than a
+silently different identity (§ 2.1). `--config` is how a further seat on one computer account names its
+own config: each Claude Code profile is a seat ([`INSTALL.md` § Several seats on one account](INSTALL.md#several-seats-on-one-account)).
 
 **One seat, one or more sites (§ 3.1, *Sites*, card#12180).** A config holds one of two forms: the
 single-site form, the four transport keys `ingest_url`, `token`, `ca_file` and `proxy_url` at the top
