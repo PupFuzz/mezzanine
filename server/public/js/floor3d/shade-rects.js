@@ -4,24 +4,27 @@
  * which `floor3d/ground-shade.js` draws as one instanced decal. Pure — no Three, no DOM — so
  * `tests/Feature/Floor/look-probe.mjs` reads it under node.
  *
- * A rect is `{ kind, x, y, z, hw, hd, turn, round, soft, strength, blend }`: centred at `(x, z)` on the surface at `y`,
- * `hw` across and `hd` deep (half extents, units) before it is turned `turn` radians about `y`, its corners rounded
- * `round` of the smaller half extent, fading over `soft` units outside its edge (and half that inside), at `strength`;
- * `blend` how it meets what is under it (`BLEND`).
+ * A rect is `{ kind, x, y, z, hw, hd, turn, round, soft, strength, blend, colour }`: centred at `(x, z)` on the surface
+ * at `y`, `hw` across and `hd` deep (half extents, units) before it is turned `turn` radians about `y`, its corners
+ * rounded `round` of the smaller half extent, fading over `soft` units outside its edge (and half that inside), at
+ * `strength`, in `colour`; `blend` how it meets what is under it (`BLEND`).
  *
  * ⛔ THE POPULATION: each still body (`floor3d/body-paint.js`'s `still()`); each piece of furniture standing on the floor
  * — a footprint `floor3d/furniture.js` stood at `y` 0 that is not set into a wall (`facing`); each wall RUN at the floor
  * (`wallRuns()`); the band's foot, a line; in a phase `look.js`'s `poolShows()` lights, a pool round each floor lamp's
- * footprint; and the slab's drop, one rect round the slab's foot (`look.js`'s `slabBox()`).
+ * footprint and, on each desk's top, a glow in front of its lit screen and a pool round its lamp (`deskGlows()`); and
+ * the slab's drop, one rect round the slab's foot (`look.js`'s `slabBox()`).
  * `world.walls` holds no cell along the band (`floor/floor-walls.js`: the band stands in for the footprint's top row),
  * so the band's own line is the only shade at its foot.
  */
 
-import { LOOK, poolShows, slabBox } from './look.js';
+import { LIGHTING } from '../desk/desk-poses.js';
+import { LOOK, glowLevel, poolShows, slabBox, treated } from './look.js';
 
 /**
- * How a rect meets what is under it: a `shade` darkens the floor in plum, a `glow` adds the warm pool's light to it — both
- * kept on the floor — and the slab's `drop` darkens the stage's backdrop round the slab, past the floor's edge.
+ * How a rect meets what is under it: a `shade` darkens the floor, a `glow` adds its light to the floor or a desk's top —
+ * both kept inside the floor's planes — and the slab's `drop` darkens the stage's backdrop round the slab, past the
+ * floor's edge.
  */
 export const BLEND = Object.freeze({ shade: 0, glow: 1, drop: 2 });
 
@@ -81,6 +84,58 @@ export function wallRuns(walls) {
 }
 
 /**
+ * The glows on each desk's top in `phase` (`LOOK.glow`), from what the furniture stood there (`footprints`, each at a desk
+ * carrying its `desk` key): before a monitor whose screen is lit, a glow across the monitor's width from its front to the
+ * top's edge at the sitter; round a desk lamp, a pool. Each lies with its fade inside the desk's top — the decal is a
+ * flat quad at the top's height, so past its edge it would hang in the air — and is drawn under its desk's treatment
+ * (`look.js`'s `treated()`, the strength times its `fade`). None by day, none for a placeholder's desk.
+ */
+export function deskGlows(world, footprints, phase) {
+    const level = glowLevel(phase);
+    const desks = new Map(world.desks.map((d) => [d.key, d]));
+    const out = [];
+
+    if (level === 0) {
+        return out;
+    }
+
+    /** A glow filling the box `x0..x1` by `z0..z1` on desk `d`'s top, its fade inside it. */
+    const glow = (kind, d, figures, round, x0, x1, z0, z1) => {
+        const X = (x1 - x0) / 2;
+        const Z = (z1 - z0) / 2;
+        const soft = figures.soft * Math.min(X, Z);
+
+        out.push({
+            kind, x: (x0 + x1) / 2, y: d.slab.top, z: (z0 + z1) / 2, hw: X - soft, hd: Z - soft, turn: 0, round, soft,
+            strength: figures.strength * level * LIGHTING[d.lighting].fade, blend: 'glow', colour: treated(figures.colour, d.lighting),
+        });
+    };
+
+    for (const f of footprints) {
+        const d = desks.get(f.desk);
+
+        if (d === undefined) {
+            continue;
+        }
+
+        const { left, right, back } = d.slab;
+
+        if (f.kind === 'monitorFrame' && d.screen !== null && d.screen.lit !== 'off') {
+            // the screen faces its sitter, toward −z: the glow lies from the monitor's front to the top's edge there
+            glow('screen', d, LOOK.glow.screen, 0.5, Math.max(left, f.at.x - f.hw), Math.min(right, f.at.x + f.hw), back, f.at.z - f.hd);
+        } else if (f.kind === 'deskProps') {
+            // a pool centred on the lamp, as far across and as deep as the top's nearer edge each way lets it reach
+            const rx = Math.min(f.at.x - left, right - f.at.x);
+            const rz = Math.min(f.at.z - back, d.slab.front - f.at.z);
+
+            glow('lamp', d, LOOK.glow.lamp, 1, f.at.x - rx, f.at.x + rx, f.at.z - rz, f.at.z + rz);
+        }
+    }
+
+    return out;
+}
+
+/**
  * The shade's rects for a world.
  *
  * @param {object} world the floor's world (`floor/floor-world.js`)
@@ -92,17 +147,17 @@ export function wallRuns(walls) {
 export function shadeRects(world, footprints, still, phase) {
     const S = LOOK.shade;
     const out = [];
-    const wall = { round: S.wall.round, soft: S.wall.soft, strength: S.wall.strength, blend: 'shade' };
+    const wall = { round: S.wall.round, soft: S.wall.soft, strength: S.wall.strength, blend: 'shade', colour: S.plum };
 
     for (const { at, h } of still) {
         const r = S.body.radius * h;
 
-        out.push({ kind: 'body', x: at.x, y: at.y, z: at.z, hw: r, hd: r, turn: 0, round: S.body.round, soft: S.body.soft * h, strength: S.body.strength, blend: 'shade' });
+        out.push({ kind: 'body', x: at.x, y: at.y, z: at.z, hw: r, hd: r, turn: 0, round: S.body.round, soft: S.body.soft * h, strength: S.body.strength, blend: 'shade', colour: S.plum });
     }
 
     for (const f of footprints) {
         if (standsOnFloor(f)) {
-            out.push({ kind: 'furniture', x: f.at.x, y: 0, z: f.at.z, hw: f.hw, hd: f.hd, turn: f.turn ?? 0, round: S.furniture.round, soft: S.furniture.soft, strength: S.furniture.strength, blend: 'shade' });
+            out.push({ kind: 'furniture', x: f.at.x, y: 0, z: f.at.z, hw: f.hw, hd: f.hd, turn: f.turn ?? 0, round: S.furniture.round, soft: S.furniture.soft, strength: S.furniture.strength, blend: 'shade', colour: S.plum });
         }
     }
 
@@ -118,13 +173,15 @@ export function shadeRects(world, footprints, still, phase) {
     // rule W puts on the lamp's back face.
     if (poolShows(phase)) {
         for (const f of footprints.filter((p) => p.kind === S.pool.kind)) {
-            out.push({ kind: 'pool', x: f.at.x, y: f.at.y, z: f.at.z, hw: 0, hd: 0, turn: 0, round: S.pool.round, soft: S.pool.soft, strength: S.pool.strength, blend: 'glow' });
+            out.push({ kind: 'pool', x: f.at.x, y: f.at.y, z: f.at.z, hw: 0, hd: 0, turn: 0, round: S.pool.round, soft: S.pool.soft, strength: S.pool.strength * glowLevel(phase), blend: 'glow', colour: S.warm });
         }
     }
 
+    out.push(...deskGlows(world, footprints, phase));
+
     const slab = slabBox(world);
 
-    out.push({ kind: 'drop', x: slab.x + slab.w / 2, y: slab.y, z: slab.z + slab.d / 2, hw: slab.w / 2, hd: slab.d / 2, turn: 0, round: S.drop.round, soft: S.drop.soft, strength: S.drop.strength, blend: 'drop' });
+    out.push({ kind: 'drop', x: slab.x + slab.w / 2, y: slab.y, z: slab.z + slab.d / 2, hw: slab.w / 2, hd: slab.d / 2, turn: 0, round: S.drop.round, soft: S.drop.soft, strength: S.drop.strength, blend: 'drop', colour: S.drop.colour });
 
     return out;
 }
