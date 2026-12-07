@@ -1095,10 +1095,11 @@ rule violations anyone could have committed at the time.
   mailed on the forger's host. Two consequences for a host: a browser that reaches the site at another
   address (an IP, a second name) follows its links, forms and redirects onto `APP_URL`'s, and **the application refuses to start —
   every request and every `artisan` command — when `APP_URL` is not an `http://` or `https://` address
-  with a host**. ⚠ `bin/deploy.sh` does not check that before the window, so on a host whose `APP_URL`
-  fails it the `artisan` commands the window runs fail, and the deploy stops as an in-window failure;
-  set it before deploying. `APP_URL=null` already failed that way before this change (Laravel's console
-  bootstrap rejects a null URL). An `APP_URL` line that is absent altogether takes Laravel's default,
+  with a host**. The rule is one class, `App\Support\AppUrl`, and `bin/deploy.sh` runs the release's own
+  copy of it over the host's `APP_URL` at A10c, **before** the maintenance window (card#12936): a value the
+  release would not boot on — no scheme, another scheme, no host, empty, `null` — refuses the deploy with
+  the value named and nothing touched, where it used to take the site down and leave it down until `.env`
+  was fixed. A release cut before that class existed is not checked, and the deploy warns that it was not. An `APP_URL` line that is absent altogether takes Laravel's default,
   `http://localhost`, which starts and builds every link on `localhost` — the smoke step's
   *"APP_URL is unset"* warning is what names that state.
 - **A deployed host installs with `composer install --no-dev`, and that is a security obligation

@@ -32,14 +32,14 @@
 #cfg	directive	bin/deploy-gate-inputs.sh	disable=SC2016	3
 #cfg	directive	bin/deploy.selftest.sh	disable=SC1090	2
 #cfg	directive	bin/deploy.selftest.sh	disable=SC2016	7
-#cfg	directive	bin/deploy.selftest.sh	disable=SC2016,SC2317	7
+#cfg	directive	bin/deploy.selftest.sh	disable=SC2016,SC2317	8
 #cfg	directive	bin/deploy.selftest.sh	disable=SC2030	1
 #cfg	directive	bin/deploy.selftest.sh	disable=SC2031	1
 #cfg	directive	bin/deploy.selftest.sh	disable=SC2034	1
-#cfg	directive	bin/deploy.selftest.sh	disable=SC2317	5
+#cfg	directive	bin/deploy.selftest.sh	disable=SC2317	7
 #cfg	directive	bin/deploy.selftest.sh	source=bin/lib/selftest-assert.sh	1
 #cfg	directive	bin/deploy.selftest.sh	source=bin/supervision.sh	1
-#cfg	directive	bin/deploy.sh	disable=SC2016	1
+#cfg	directive	bin/deploy.sh	disable=SC2016	2
 #cfg	directive	bin/deploy.sh	disable=SC2034	1
 #cfg	directive	bin/deploy.sh	disable=SC2086	2
 #cfg	directive	bin/deploy.sh	source=bin/supervision.sh	1
