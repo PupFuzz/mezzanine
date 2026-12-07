@@ -392,7 +392,7 @@ curve); one mesh per part (§ 6's budget).
   the windows' sky is the painter's `skyPaint()` as a flat colour behind the glazing cut-out; the elevator's leaves
   are two sliding boxes in a doorway cut in the band quad, driven by `rideLeaves()` / `leafLevel()` (§ 3.5).
 - **Walls** are boxes in the theme's `'wall-run'` colour (`PALETTE['wall-run'].strip`) with a lighter cap, at the two
-  heights § 3.1 names; a doorway is a gap in the run (`wallRuns()` in `themes/paint.js` already finds straight
+  heights § 3.1 names (⭐ as built: in the theme's `view.partition`, dressed with a cap, a skirting and a rail — § 14.8); a doorway is a gap in the run (`wallRuns()` in `themes/paint.js` already finds straight
   stretches and free ends, and is reused).
 - **Standing scenery** (the 17 standing kinds) and **the desk set** (`desk`, `chair`, `monitorFrame`, `sideTable`,
   `deskProps`) come from the Kenney kit by the slice-1 mapping where it has a piece — each standing piece turned and
@@ -819,7 +819,7 @@ prints the per-desk cost, and an authored floor past the cap is read against it,
 
 | Figure | Budget | Derivation at the cap | Plant (seen red) |
 |---|---|---|---|
-| Draw calls (`renderer.info.render.calls`) — **asserted per term, then as a total** | **≤ 260** | **characters** — a seat ≤ 1 call (body and face one material, § 3.3), an intern ≤ 2 (its laptop): asserted as `≤ S + 2 I` over the S seats and I interns drawn, a walker holding its snack at the table adding one call for its item while it holds it (`creature-paint.js`'s `hold()`; a hidden item draws nothing) — 6 + 96 = 102 at the cap; **furniture** — one instanced mesh per (primitive, material): the 17 standing kinds + the 5 desk parts (the side table with its stools one of them), times the primitives per file the slice-1 record counts (`k`, ≤ 3 expected): asserted as `≤ 22 k` with `k` read off the loaded files (the side table's couch is one mesh per primitive per couch length the floor stands — § 9 slice 5's *Amended*), **plus one call for each `DRESSED` kind's dressing** (card#13033's snack tables: `≤ 22 k + |DRESSED|`, the leg reading `DRESSED` off the kind map); **walls** — instanced per run, one mesh per height, **the lighter cap sharing the run's material** (a vertex tone, not a second material): `≤ 2`; **the fixed at-rest terms** — plane 1 per grid (1), the band's wall 1, the windows' glazing instanced 1, the window sky 1, the clock's dial and two hands 3, the elevator's two leaves 2, its frame and call plates instanced 1, the cab's room 1 (one vertex-coloured mesh), the restroom's leaf 1, the birdhouse 1, the ground shade instanced 1 (§ 14, in place of the contact discs), the slab under the floor 1 (§ 14.7), the screens 6 — `≤ 21`, each counted from the world's own members; **the transient term**, bounded — A20's ring ≤ 1, each bird in flight 2 (its merged body and its envelope) for at most one bird per desk of the floor (A19 sends one per destination desk; A22 one per crossing) ≤ 2 × 6, A5's cross-fade a second screen texture per swapping desk ≤ 6 — `≤ 19` (**re-derived to `≤ 20` at slice 5**, A20's singing bird counted: § 9 slice 5's *As built* (k)); **labels, markers, z's, the status**: 0 (DOM) — **the honest sum is 102 + 22 k + 2 + 21 + 19 = 144 + 22 k, 210 at k = 3; the budget is that sum plus a margin of about a quarter, 260**, so a regression in any one term reds against its own bound whatever `k` is, and the total catches a term the derivation forgot; the leg prints every term beside its bound | per term: the character merge dropped → characters > S + 2I; furniture instancing dropped → > 22 k; wall instancing dropped, or the cap a second material → > 2; a second cab room → the at-rest terms > 21; a bird drawn as four meshes → the transient term > 19 on a fixture with a post to every desk; and the total |
+| Draw calls (`renderer.info.render.calls`) — **asserted per term, then as a total** | **≤ 260** | **characters** — a seat ≤ 1 call (body and face one material, § 3.3), an intern ≤ 2 (its laptop): asserted as `≤ S + 2 I` over the S seats and I interns drawn, a walker holding its snack at the table adding one call for its item while it holds it (`creature-paint.js`'s `hold()`; a hidden item draws nothing) — 6 + 96 = 102 at the cap; **furniture** — one instanced mesh per (primitive, material): the 17 standing kinds + the 5 desk parts (the side table with its stools one of them), times the primitives per file the slice-1 record counts (`k`, ≤ 3 expected): asserted as `≤ 22 k` with `k` read off the loaded files (the side table's couch is one mesh per primitive per couch length the floor stands — § 9 slice 5's *Amended*), **plus one call for each `DRESSED` kind's dressing** (card#13033's snack tables: `≤ 22 k + |DRESSED|`, the leg reading `DRESSED` off the kind map); **walls** — instanced per run, one mesh per height, **the cap sharing the run's material** (⭐ as built, § 14.8: the cap, the skirting and the rail instances of the same mesh in instance colours, not a second material): `≤ 2`; **the fixed at-rest terms** — plane 1 per grid (1), the band's wall 1, the windows' glazing instanced 1, the window sky 1, the clock's dial and two hands 3, the elevator's two leaves 2, its frame and call plates instanced 1, the cab's room 1 (one vertex-coloured mesh), the restroom's leaf 1, the birdhouse 1, the ground shade instanced 1 (§ 14, in place of the contact discs), the slab under the floor 1 (§ 14.7), the screens 6 — `≤ 21`, each counted from the world's own members; **the transient term**, bounded — A20's ring ≤ 1, each bird in flight 2 (its merged body and its envelope) for at most one bird per desk of the floor (A19 sends one per destination desk; A22 one per crossing) ≤ 2 × 6, A5's cross-fade a second screen texture per swapping desk ≤ 6 — `≤ 19` (**re-derived to `≤ 20` at slice 5**, A20's singing bird counted: § 9 slice 5's *As built* (k)); **labels, markers, z's, the status**: 0 (DOM) — **the honest sum is 102 + 22 k + 2 + 21 + 19 = 144 + 22 k, 210 at k = 3; the budget is that sum plus a margin of about a quarter, 260**, so a regression in any one term reds against its own bound whatever `k` is, and the total catches a term the derivation forgot; the leg prints every term beside its bound | per term: the character merge dropped → characters > S + 2I; furniture instancing dropped → > 22 k; wall instancing dropped, or the cap a second material → > 2; a second cab room → the at-rest terms > 21; a bird drawn as four meshes → the transient term > 19 on a fixture with a post to every desk; and the total |
 | Triangles (`renderer.info.render.triangles`) | **≤ 150,000** | a seat's creature ≤ 2,500 (a lathe of 24 × 16 plus features), a chibi ≤ 1,200, a kit piece ≤ 800 (read per file at slice 1), a desk set ≤ 2,000: 6 × 2,500 + 48 × 1,200 + 17 × 800 + 6 × 2,000 ≈ 98,200, plus walls and the plane under 1,000. **Read at slice 3 and held at slice 4:** the interns read a median of 2,296 at slice 3 — 48 of them alone over 110,000 — so slice 4 coarsens an intern's facets (`floor3d/part-geometry.js`'s `DETAIL.chibi`; a seat's are unchanged), and `node tools/characters/sheet3d.browser.mjs --calls` reads them at a median of 1,236, inside the 1,200-a-chibi derivation's margin; the leg asserts the total at the cap | the facets ×4 in a served copy of `part-geometry.js` → the characters alone past the budget |
 | Texture memory (the leg **walks the scene's textures** — every room and screen map, each creature's own (`textures()`: its two face atlases and its paint) and each skeleton's bone texture — and sums width × height × 4 bytes (16 for a float bone texture) × 4/3 for the mipmaps — not the renderer's texture count, which is a count) | **≤ 128 MB** | **Re-derived at slice 4 (2026-11-12), the slice-3 handoff's missing term added:** one plane texture per room grid and one for a hallway — the cap floor has one grid — **rasterised at one texel per scene px up to the texture cap** (stage 1's rule, `textureSize()`): at the cap 4,096 × 1,984 → ≈ 43 MB (the default's 1,784 × 696 is ≈ 6.6 MB; a planned floor of N rooms counts N), the band 4,096 × 160 → ≈ 3.5 MB; **the faces with their blink frame — two atlases per character** (m4): 54 × 2 at the 256 px bucket ≈ 37.7 MB; **the body's paint, one per character** (slice 3's (i)), as tall as the face atlas and as wide as its rectangle's aspect — `node tools/characters/sheet3d.browser.mjs --calls` prints each creature's (read: 134 × 256 a seat) — 54 × ≈ 0.18 MB ≈ 9.9 MB; the bone textures, one 8 × 8 float texture a skeleton, ≈ 0.06 MB over all 54; 6 screens at 256 × 160 ≈ 1.3 MB (the status label is DOM and holds no texture) — **≈ 95.5 MB built**, and the nearest desk's faces at the 512 px bucket, 9 × 2 ≈ 25.2 MB, kept as headroom for § 3.3's bucket, which slice 4 does not build — ≈ 121 MB, under the budget | every face at the 512 px bucket → over 128 MB (the faces alone ≈ 151 MB) |
 | `.glb` transfer | **≤ 2 MB** for the cap floor's files | the sum of the mapped files' bytes, read at slice 1 | a 3 MB dummy `.glb` added to the kind map → over |
@@ -1424,7 +1424,7 @@ script at 1400 × 1000 and not committed (the repo holds no real floor's content
 5. **Furniture is one flat fill per part.** The kit is recoloured per material with no texture, edge or rim; § 10.4's
    cream rim and inked line have no 3-D counterpart. (Not in this pass — § 14.6.)
 6. **The walls are bare slabs.** No cap tone, skirting or rail on the partitions and side walls, beside a band that
-   has all three. (Not in this pass — § 14.6.)
+   has all three. (Not in this pass — built by card#13523, § 14.8.)
 
 Items 1–3 are one pass — the light rig, the ramp and one ground decal — and outrank the rest because they change
 every pixel of every object for one small module each. Characters are already real geometry (`creature-paint.js`'s
@@ -1609,7 +1609,8 @@ ratio's cap, and red under a second plant, the light never tinted for the phase.
 
 1. ✅ A backdrop: a soft vertical gradient and a floor slab with a dropped shade under the room, in place of the flat field
    (built by card#13522 — § 14.7).
-2. Wall dress: a lighter cap, a skirting and the band's rail carried round the side walls and partitions.
+2. ✅ Wall dress: a cap, a skirting and the band's rail carried round the side walls and partitions (built by card#13523 —
+   § 14.8).
 3. Furniture surface: a cream rim and an inked edge on the kit (an outline pass or inverted hulls), § 10.4's line in 3-D.
 4. Lit things: a monitor's and a lamp's faint glow on the desk top after dark; the tank's water lit.
 5. A walking body's shade, moving with it (this pass keeps the discs' population: still bodies).
@@ -1669,6 +1670,57 @@ band under it; straight down the slab is hidden under the floor and the drop is 
 reading of the sandbox — every figure of the row is chosen and may move on it. **Not measured:** whether the far plane,
 derived from the room's box and not the drop's (`view-limits.js`'s `limits()`), reaches the outermost fade of the drop
 past the floor's far corner at the dolly's farthest pose; at worst it would cut the faintest edge of the fade.
+
+### 14.8 The wall dress — a cap, a skirting and a rail (card#13523, 2026-12-07)
+
+**The shape.** Every side wall and partition wears the band's dress carried round it: a cap along its top, a skirting
+at its foot and a rail at the band's rail height. Each part is a box: the wall cell's own box grown past every face —
+the cap by more than the rail, the rail by more than the skirting — over a span of heights (`look.js`'s `wallTrim()`,
+from `LOOK.trim`). The figures are `FLOOR.md` § 12's *Floor 3-D wall dress* row.
+
+**Why these, and what was rejected.**
+- **Instances of the walls' own meshes, not meshes of their own.** Each wall kind is already one instanced mesh (§ 3.7:
+  each wall lowers on its own), so a wall's three parts are three more instances after its body, each in its own
+  instance colour on the walls' one white material. § 6's walls term stays `≤ 2`. A merged trim geometry per run would
+  not follow a wall the cut-away lowers, and a mesh per part would cost a call more for each part and wall kind.
+- **Real relief, not a vertex tone.** The walls' unit box is scaled per wall to its height, so a tone painted into its
+  vertices would grow with the wall, and a lowered wall's foot strip would carry a squashed copy. A box grown past the
+  wall's faces keeps its own height at every wall height, and it catches the ramp: its top, its face and its side are
+  three tones, as a desk's are.
+- **No shared planes.** Two coplanar faces in different colours flicker as the camera turns. So every part is grown past
+  every face of the wall, no two parts share a height, and the cap stands a little above the wall's top. The `trim` leg
+  holds all three at every height the cut-away draws.
+- **The theme's colours, not new ones.** The cap is the theme's `view.partition_cap`: the colour the cab's door view
+  tops a partition with, and the colour of the `cottage` plane's cap rail. That is darker than the body, where § 14.6's
+  line said *a lighter cap*; the 2-D floor's art decides it. The skirting is `wall.skirting_top` and the rail
+  `wall.rail`, the band's own. With no palette (§ 9 F14) every part is the house trim, as the body was before.
+- **The house theme's heights, for every theme.** The rail is the studio band's (8 px, 54 px above its foot), so it meets
+  the band at the back corners. A theme exports no band heights, and adding a theme export for one figure would change
+  the theme API (`FLOOR.md` § 10.6 item 1).
+- **Under the cut-away.** A wall lowered to its foot strip (`CUTAWAY_H`, 0.15) keeps its cap on what stands and its
+  skirting, and draws no rail: the 2-D rule's *every other wall shows only its top edge*, with the edge dressed. A
+  lintel lowered to nothing draws nothing. The parts are placed again from the wall's height on every step of the tween.
+
+**The population, the budget.** Three instances a wall cell; `inspect().room.trim` lists each wall's parts as drawn. They
+are in the walls term's two calls. Each part is a 12-triangle box, so the triangles grow by 36 a wall cell. The
+draw-call total of 260 is unchanged.
+
+**The checks, each seen red once.**
+1. `look-probe.mjs`'s `trim` leg (`TheThreeDFloorsLightNeverClipsTest`). Over the shipped default's walls at full height,
+   lowered, and between, `wallTrim()` draws each part proud of every face and inside what stands of the wall, with only
+   the cap over the top. No two parts share a height. A standing wall has all three parts, a lowered wall its cap and
+   skirting alone, and a lintel lowered to nothing none. `wallPaint()` takes every part from each registry theme's
+   palette, sets the cap and skirting off the body, and uses one fill when there is no palette. Plants: the rail kept on
+   a lowered wall; the cap left at full height; the skirting flush with the wall; the cap in the body's colour.
+2. `tools/design/floor3d.browser.mjs`'s `cutaway` row. Looking level with a wall lowered, and back at the entry, every
+   wall's parts as the page drew them match `wallTrim()` at the height the wall stands at. Plant: the dress left at full
+   height while the cut-away lowers the wall.
+
+**Seen by eye** (the `look` row's pictures, by day and at night, from the entry and close to a desk; the `cutaway` row's
+picture of a lowered wall). The rail runs round the side walls and the partition in line with the band's, and stops at
+the restroom door's jambs. The cap reads as a darker top edge, the skirting as a darker foot. **Unverified:** a real
+GPU, and the operator's reading of the sandbox. **Not defended:** the `cottage` band's plate rail stands about 0.1 units
+above the house rail, so on a cottage floor the two rails meet at the back corners with a step.
 
 ## 15. Placement review — where each floor's objects stand, 2-D and 3-D (2026-11-20)
 

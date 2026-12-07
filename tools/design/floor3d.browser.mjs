@@ -54,7 +54,7 @@ const KITMAP = await import(pathToFileURL(join(KIT, 'map.js')).href);
 const CLOCK = await import(pathToFileURL(join(JS, 'floor3d', 'clip-clock.js')).href);
 const { CAB_SHADE } = await import(pathToFileURL(join(JS, 'floor', 'cab-paint.js')).href);
 const { LIGHTING } = await import(pathToFileURL(join(JS, 'desk', 'desk-poses.js')).href);
-const { LOOK, poolShows } = await import(pathToFileURL(join(JS, 'floor3d', 'look.js')).href);
+const { LOOK, poolShows, wallTrim } = await import(pathToFileURL(join(JS, 'floor3d', 'look.js')).href);
 const { skyPhase } = await import(pathToFileURL(join(JS, 'floor', 'floor-layout.js')).href);
 const CHARACTERS = await import(pathToFileURL(join(REPO, 'resources', 'characters', 'index.js')).href);
 const REDUCE = [{ name: 'prefers-reduced-motion', value: 'reduce' }];
@@ -106,6 +106,24 @@ const fixedOf = (m) => m.planes + m.slab + m.band + 1 + m.screens + 3 * m.band +
 /** § 6's transient term derived from what is drawn: a bird and its envelope each a call, a ring and its singer each one,
  *  a screen's cross-fade one. */
 const transientOf = (t, fading) => t.birds + t.envelopes + t.rings + t.singers + fading;
+
+/**
+ * Each wall's dress as the page drew it against `wallTrim()` at the height the wall stands at — a part drawn where it should
+ * not be, missing where it should be, or off its box. `trim` is the room's `inspect().trim`; an empty one is a defect.
+ */
+const trimDefects = (trim, when) => {
+  if (trim.length === 0) return [`CONTROL: ${when}, the room reports no wall's dress`];
+  const out = [];
+  for (const w of trim) {
+    const want = wallTrim(w.box, w.h);
+    for (const [part, got] of Object.entries(w.drawn)) {
+      const exp = want[part];
+      if ((exp === null) !== (got === null)) out.push(`${when}, ${w.id} at height ${w.h.toFixed(3)}: its ${part} is ${got === null ? 'not drawn' : 'drawn'}, wallTrim() ${exp === null ? 'draws none' : 'draws one'}`);
+      else if (exp !== null && ['x', 'y', 'z', 'w', 'h', 'd'].some((k) => Math.abs(exp[k] - got[k]) > 1e-4)) out.push(`${when}, ${w.id} at height ${w.h.toFixed(3)}: its ${part} drawn at ${JSON.stringify(got)}, not ${JSON.stringify(exp)}`);
+    }
+  }
+  return out;
+};
 
 /** A run's stream messages moved this many ms later, so they arrive after the page has drawn and settled. */
 const LATER_MS = 7000;
@@ -744,9 +762,12 @@ const ROWS = {
   },
 
   cutaway: {
-    what: 'the cut-away: looking level across the floor from its front, a wall between the eye and the target is lowered to its foot strip, and stands again once the eye looks down from the entry; and the eye turned at the back wall\'s face stays in front of it',
+    what: 'the cut-away: looking level across the floor from its front, a wall between the eye and the target is lowered to its foot strip, and stands again once the eye looks down from the entry, every wall\'s cap, skirting and rail drawn where `wallTrim()` puts them at the height it stands at; and the eye turned at the back wall\'s face stays in front of it',
     base: { run: quiet(), media: REDUCE },
-    plants: [['the cut-away\'s segment test dropped', { plant: [P(ROOM, '        const cut = cutaway(eye, target, world);', '        const cut = new Set();')] }]],
+    plants: [
+      ['the cut-away\'s segment test dropped', { plant: [P(ROOM, '        const cut = cutaway(eye, target, world);', '        const cut = new Set();')] }],
+      ['the walls\' dress left at their full height while the cut-away lowers them', { plant: [P(ROOM, '        const trim = wallTrim(w.box, w.h);', '        const trim = wallTrim(w.box, w.box.h);')] }],
+    ],
     async run(chrome, c) {
       const p = await open(chrome, c);
       if (p.failed) return { defects: [p.failed], facts: {} };
@@ -766,12 +787,14 @@ const ROWS = {
         }
         f.level = { polar: deg(i.polar).toFixed(1), target: i.target, lowered: lowered(i), walls: i.walls.length };
         if (lowered(i).length === 0) d.push(`looking level across the floor from its front and swept across it, no wall of ${i.walls.length} was lowered — the cut-away met nothing between the eye and the target`);
+        d.push(...trimDefects(i.room.trim, 'looking level'));
         if (argOf('--out') !== null && !(c.plant ?? []).length) writeFileSync(join(argOf('--out'), 'floor3d-cutaway.png'), await p.shot());
         // back to the entry: everything that was lowered stands again
         await p.ev(`document.getElementById('floor-fit').click()`);
         i = await rested(p);
         const still = i.walls.filter(([id, h]) => f.level.lowered.includes(id) && h < L.CUTAWAY_H + 1e-3);
         if (still.length > 0) d.push(`back at the entry, ${still.map(([id]) => id).join(', ')} still stand lowered`);
+        d.push(...trimDefects(i.room.trim, 'back at the entry'));
         // the eye brought to the back wall's face (Shift + ArrowUp), then turned to look along the wall each way
         const back = i.limits.bound.eye.min.z;
         for (let k = 0; k < 400 && i.eye[2] > back + 1e-6; k++) { await p.key('ArrowUp', 'ArrowUp', true); if (k % 8 === 7) i = await rested(p); }
