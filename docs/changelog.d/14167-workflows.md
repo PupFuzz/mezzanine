@@ -1,1 +1,0 @@
-- **card#14167** — **The release-tagging and release card-promotion workflows pick their runner from the repository Actions variable `LINUX_RUNNER`, and the continue-on-error guard uses actions/setup-python v7.1.0.** Both runner lines use `ubuntu-latest` while the variable is unset.

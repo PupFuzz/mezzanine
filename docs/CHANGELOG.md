@@ -34,6 +34,13 @@ size; `docs/PLAN.md § 4` says why the archive files need no gate of their own b
 
 ## [Unreleased]
 
+## [0.17.1] — 2026-12-07
+
+- **card#14179** — **The certificate and CBOR libraries that Laravel's passkey support installs are updated past the security advisories the nightly dependency audit reports.** spomky-labs/pki-framework goes to 1.6.4, which fixes five high-severity and seven medium-severity faults in how it parses and checks certificates (CPU exhaustion from small crafted certificates and PEM text, name-constraint and distinguished-name checks that could be evaded, an unbounded policy tree, malleable outer certificate fields, weak keys a signature policy could not refuse, and BER elements read differently from OpenSSL). spomky-labs/cbor-php goes to 3.4.3, which fixes a high-severity memory exhaustion in CBOR decoding. This application keeps passkey sign-in switched off, so the libraries are present because laravel/fortify requires them; the update clears the audit. Every other locked package keeps its version, and no configuration change or migration is needed.
+- **card#14167** — **The private-reference guard reads an `rt` number only when the number ends the word, so advisory ids such as `PKSA-ckwp-rt7t-c46m` pass.** A number written after `rt` with a space, `#`, `:` or `-` between them is still flagged.
+- **card#14167** — **The nightly dependency audit also reads advisories published only to Packagist, so a PHP dependency with such an advisory turns the check red.** The vendored PR-body lint, dependency-audit and board-traceability tooling and their selftests follow coord v0.81.0.
+- **card#14167** — **The release-tagging and release card-promotion workflows pick their runner from the repository Actions variable `LINUX_RUNNER`, and the continue-on-error guard uses actions/setup-python v7.1.0.** Both runner lines use `ubuntu-latest` while the variable is unset.
+
 ## [0.17.0] — 2026-12-05
 
 - **card#14126** — **The nightly dependency audit accepts Laravel advisory GHSA-hr84-34m6-4g4j at 13.45.0, the advisory's own patched release.** The advisory states its affected range in a form the audit cannot read, so the audit reported it at every version; every other Laravel version and every other advisory stays reported, and the acceptance expires on 2027-02-03.
