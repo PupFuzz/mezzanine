@@ -6,12 +6,13 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /**
- * **The 3-D floor's light never clips, its ramp parts a top from a front from a side, and its ground shade covers the
- * walls once** — `docs/design/plan-13033-stage2-3d-floor.md` § 14.5 checks 1, 2 and 5 (card#13033), `FLOOR.md` § 12's
- * *Floor 3-D light*, *Floor 3-D ramp* and *Floor 3-D ground shade* rows. `look-probe.mjs` reads `floor3d/look.js` and
- * `floor3d/shade-rects.js` under node, and the wall runs over the floor screen's own scenes of the shipped default —
- * where it also stands the furniture through `floor3d/furniture.js` and holds each shade, and each lamp's pool, under the
- * body rule W stood (§ 15.3).
+ * **The 3-D floor's light never clips, its ramp parts a top from a front from a side, its ground shade covers the
+ * walls once, and the room stands on a slab whose drop darkens the backdrop round it** —
+ * `docs/design/plan-13033-stage2-3d-floor.md` § 14.5 checks 1, 2 and 5 and § 14.7's check (card#13033, card#13522),
+ * `FLOOR.md` § 12's *Floor 3-D light*, *Floor 3-D ramp*, *Floor 3-D ground shade* and *Floor 3-D backdrop* rows.
+ * `look-probe.mjs` reads `floor3d/look.js` and `floor3d/shade-rects.js` under node, and the wall runs and the slab over
+ * the floor screen's own scenes of the shipped default — where it also stands the furniture through
+ * `floor3d/furniture.js` and holds each shade, and each lamp's pool, under the body rule W stood (§ 15.3).
  *
  * ⚠ WHAT A GREEN HERE IS NOT: a drawing. That the page lights the scene with these figures and draws the shade over its
  * whole population is `tools/design/floor3d.browser.mjs`'s `look` row; that ONE ramp is built is
@@ -57,6 +58,12 @@ class TheThreeDFloorsLightNeverClipsTest extends TestCase
                 'const k = inside(plan, w, deep * size.z);', 'const k = 1;', 'furniture'],
             'a lamp\'s pool round its placement\'s `at`, not its body' => ['../floor3d/shade-rects.js',
                 'for (const f of footprints.filter((p) => p.kind === S.pool.kind)) {', 'for (const f of world.pieces.filter((p) => p.kind === S.pool.kind)) {', 'furniture'],
+            'the slab\'s drop in the floor\'s plum (lighter than the backdrop it lies on)' => [$look,
+                "drop: freeze({ colour: '#05060b',", "drop: freeze({ colour: '#3d2b3c',", 'slab'],
+            'the slab\'s drop no larger than a point (nothing past the slab\'s edges)' => ['../floor3d/shade-rects.js',
+                'hw: slab.w / 2, hd: slab.d / 2,', 'hw: 0, hd: 0,', 'slab'],
+            'the slab off the floor\'s slab (as wide as a plane, not the extent)' => [$look,
+                'const { x, z, w, d } = world.slab.box;', 'const { x, z, w, d } = { ...world.slab.box, w: world.planes[0].w / 2 };', 'slab'],
         ];
     }
 

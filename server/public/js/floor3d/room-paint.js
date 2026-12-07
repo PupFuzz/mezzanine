@@ -1,7 +1,7 @@
 /**
- * THE 3-D FLOOR's ROOM — the floor's planes, its walls, the back wall (the band) and the desks' screens, drawn with
- * Three.js from the floor world (`floor/floor-world.js`). One of the renderer's parts, composed by `floor3d/floor-paint.js`,
- * which owns the frame; `docs/design/plan-13033-stage2-3d-floor.md` §§ 3.4 and 3.7.
+ * THE 3-D FLOOR's ROOM — the floor's planes and the slab under them, its walls, the back wall (the band) and the desks'
+ * screens, drawn with Three.js from the floor world (`floor/floor-world.js`). One of the renderer's parts, composed by
+ * `floor3d/floor-paint.js`, which owns the frame; `docs/design/plan-13033-stage2-3d-floor.md` §§ 3.4, 3.7 and 14.7.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ IT DECIDES NOTHING ABOUT THE FLOOR: the plane is the theme's `plane()` document and the band the theme's band
@@ -53,6 +53,7 @@ import {
     SRGBColorSpace,
 } from '../vendor/three/three.module.js';
 import { toon } from './toon.js';
+import { slabBox } from './look.js';
 import { deskLight } from './desk-light.js';
 import { CUTAWAY_H, CUTAWAY_MS, cutaway, doorwayView } from './view-limits.js';
 import { rasterise, textureSize } from './svg-texture.js';
@@ -331,6 +332,7 @@ export function floorRoom({ document, renderer, cssColour, reduce, wake, room, w
     // ── the room: the planes and the band ──────────────────────────────────────────────────────
     let roomKey = null;
     let roomParts = [];
+    let slab = null;
 
     const clearRoom = () => {
         for (const o of roomParts) {
@@ -342,6 +344,7 @@ export function floorRoom({ document, renderer, cssColour, reduce, wake, room, w
 
         roomParts = [];
         band = null;
+        slab = null;
     };
 
     /** A canvas drawn async, its texture uploaded when it answers, and the frame woken. */
@@ -379,7 +382,7 @@ export function floorRoom({ document, renderer, cssColour, reduce, wake, room, w
     };
 
     const standRoom = (sceneIn) => {
-        const key = JSON.stringify([world.planes.map((p) => [p.at, p.w, p.d, p.doc]), sceneIn.band, sceneIn.band_docs]);
+        const key = JSON.stringify([world.slab.box, world.planes.map((p) => [p.at, p.w, p.d, p.doc]), sceneIn.band, sceneIn.band_docs]);
 
         if (key === roomKey) {
             return;
@@ -390,6 +393,19 @@ export function floorRoom({ document, renderer, cssColour, reduce, wake, room, w
 
         const max = renderer.capabilities.maxTextureSize;
         const floorFill = cssColour('--scene-floor') || '#e8dcc4';
+
+        // The slab the room stands on (`look.js`'s `slabBox()`), in the 2-D floor's slab colour. Its top lies in the planes'
+        // own plane, pushed back in depth so a plane always draws over it; where no plane lies it is the floor seen.
+        const s = slabBox(world);
+
+        slab = onTerm(new Mesh(new BoxGeometry(s.w, s.h, s.d).translate(s.x + s.w / 2, s.y + s.h / 2, s.z + s.d / 2), toon({
+            color: cssColour('--house-trim') || '#1f3540',
+            polygonOffset: true,
+            polygonOffsetFactor: 1,
+            polygonOffsetUnits: 1,
+        })), 'fixed');
+        room.add(slab);
+        roomParts.push(slab);
 
         for (const [i, plane] of world.planes.entries()) {
             const px = sceneIn.planes[i];
@@ -877,7 +893,7 @@ export function floorRoom({ document, renderer, cssColour, reduce, wake, room, w
             // each desk's screen and the `[fade, saturation]` it is drawn under
             screens: [...screens].map(([desk, x]) => ({ desk, light: x.light.read() })),
             cab: cabRead,
-            members: { planes: world === null ? 0 : world.planes.length, band: band === null ? 0 : 1, screens: screens.size, restroom: restroom.size },
+            members: { planes: world === null ? 0 : world.planes.length, band: band === null ? 0 : 1, slab: slab === null ? 0 : 1, screens: screens.size, restroom: restroom.size },
         }),
     };
 }

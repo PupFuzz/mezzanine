@@ -19,7 +19,12 @@
  *   parsed here by Three's own loader, the house theme's part lists) and `shadeRects()` lays the shade from what it
  *   stood: each furniture rect of a piece rule W stood (`plan-13033-stage2-3d-floor.md` § 15.3) lies, turned, inside that
  *   piece's obstacle rect reaching to its wall's face, and each lamp's pool is centred on a lamp's shade — so the shade
- *   follows the body the anchor, turn and plan moved, not the placement's `at`.
+ *   follows the body the anchor, turn and plan moved, not the placement's `at`;
+ * - `slab` — over every drawn scene, `look.js`'s `slabBox()` lies under the floor's whole slab with its top at the plane
+ *   and every plane on it, and `shadeRects()` lays one drop round it — centred on it, at its foot, as large as it and
+ *   fading past every edge — in a colour darker than the deepest of the stage's backdrop (the colours the shipped
+ *   stylesheet's `#floor-drawing.floor3d-stage` background names), so the drop darkens the space round the room at
+ *   every azimuth rather than lighting it.
  *
  * ⚠ WHAT IT DOES NOT SEE: the page — that the renderer lights the scene with these figures and draws the shade over the
  * population is `tools/design/floor3d.browser.mjs`'s `look` row; how it looks is an eye's.
@@ -47,8 +52,8 @@ registerHooks({ resolve: (specifier, context, next) => (specifier === 'three' ? 
 
 
 const EPS = 1e-6;
-const legs = { clip: [], ramp: [], runs: [], band: [], pool: [], furniture: [] };
-const printed = { upFace: {}, ramp: {}, runs: {}, band: {}, furniture: { rects: 0, pools: 0 } };
+const legs = { clip: [], ramp: [], runs: [], band: [], pool: [], furniture: [], slab: [] };
+const printed = { upFace: {}, ramp: {}, runs: {}, band: {}, furniture: { rects: 0, pools: 0 }, slab: {} };
 
 // ── clip: the up-facing face's light in every phase ──
 for (const phase of Object.keys(L.LOOK.phases)) {
@@ -194,6 +199,45 @@ for (const { run, scene } of scenes) {
 
 if (printed.furniture.pools === 0) {
     legs.furniture.push('CONTROL: no lamp pool was laid — the pool was not read against its lamp');
+}
+
+// ── slab: the slab under the floor, and its drop round it, darker than the backdrop ──
+// The backdrop's colours: the 3-D stage rule's `background`, each `var(--x)` resolved from the stylesheet's own token.
+const css = readFileSync(join(REPO, 'server', 'public', 'css', 'mezzanine.css'), 'utf8');
+const stage = css.match(/#floor-drawing\.floor3d-stage\s*\{[^}]*?background:\s*([^;]+);/)?.[1] ?? '';
+const backdrop = [...stage.matchAll(/var\((--[\w-]+)\)|(#[0-9a-fA-F]{6})\b/g)].map(([, token, hex]) => hex ?? css.match(new RegExp(`${token}:\\s*(#[0-9a-fA-F]{6})`))?.[1] ?? null);
+const luminance = (hex) => L.linear(hex).reduce((s, c, k) => s + c * [0.2126, 0.7152, 0.0722][k], 0);
+const deepest = backdrop.length === 0 || backdrop.includes(null) ? null : backdrop.reduce((a, b) => (luminance(b) < luminance(a) ? b : a));
+
+printed.slab.backdrop = backdrop;
+if (deepest === null) {
+    legs.slab.push(`CONTROL: the 3-D stage's background (${stage || 'none'}) names no colour that resolves — the backdrop the drop darkens was not read`);
+} else if (luminance(L.LOOK.shade.drop.colour) >= luminance(deepest)) {
+    legs.slab.push(`the drop's ${L.LOOK.shade.drop.colour} is no darker than the backdrop's deepest, ${deepest} — it would light the space round the room`);
+}
+
+for (const { run, scene } of scenes) {
+    const world = floorWorld(scene);
+    const b = world.slab.box;
+    const s = L.slabBox(world);
+    const drops = shadeRects(world, [], [], 'day').filter((r) => r.kind === 'drop');
+
+    printed.slab[run] = { slab: s, drops };
+    if (Math.abs(s.x - b.x) > EPS || Math.abs(s.z - b.z) > EPS || Math.abs(s.w - b.w) > EPS || Math.abs(s.d - b.d) > EPS) legs.slab.push(`[${run}] the slab ${JSON.stringify(s)} is not under the floor's slab ${JSON.stringify(b)}`);
+    if (Math.abs(s.y + s.h) > EPS || !(s.h > 0)) legs.slab.push(`[${run}] the slab stands from ${s.y} to ${s.y + s.h} — not down from the plane`);
+
+    for (const p of world.planes) {
+        if (p.at.x < s.x - EPS || p.at.z < s.z - EPS || p.at.x + p.w > s.x + s.w + EPS || p.at.z + p.d > s.z + s.d + EPS) legs.slab.push(`[${run}] a plane at ${p.at.x},${p.at.z} (${p.w} × ${p.d}) hangs past the slab`);
+    }
+
+    const [r] = drops;
+
+    if (drops.length !== 1) {
+        legs.slab.push(`[${run}] ${drops.length} drops round the slab — not one`);
+    } else if (r.blend !== 'drop' || Math.abs(r.x - (s.x + s.w / 2)) > EPS || Math.abs(r.z - (s.z + s.d / 2)) > EPS || Math.abs(r.y - s.y) > EPS
+        || Math.abs(r.hw - s.w / 2) > EPS || Math.abs(r.hd - s.d / 2) > EPS || r.turn !== 0 || !(r.soft > 0) || !(r.strength > 0)) {
+        legs.slab.push(`[${run}] the drop ${JSON.stringify(r)} is not the slab's own rect at its foot, fading past every edge`);
+    }
 }
 
 // ── pool: the lamp's kind ──

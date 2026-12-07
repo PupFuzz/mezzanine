@@ -1,18 +1,20 @@
 /**
  * THE 3-D FLOOR's GROUND SHADE — `floor3d/shade-rects.js`'s rects drawn as ONE instanced decal on the `fixed` term: a
- * soft plum shade under the still bodies, the furniture and the walls' feet, and after dark a warm pool round each floor
- * lamp (`FLOOR.md` § 12's *Floor 3-D ground shade* row; `docs/design/plan-13033-stage2-3d-floor.md` § 14.3 (d)). One of
- * the renderer's parts, composed by `floor3d/floor-paint.js`.
+ * soft plum shade under the still bodies, the furniture and the walls' feet, after dark a warm pool round each floor
+ * lamp, and the slab's dropped shade round its foot (`FLOOR.md` § 12's *Floor 3-D ground shade* and *Floor 3-D
+ * backdrop* rows; `docs/design/plan-13033-stage2-3d-floor.md` § 14.3 (d) and § 14.7). One of the renderer's parts,
+ * composed by `floor3d/floor-paint.js`.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- * ⛔ ONE DRAW, TWO BLENDS: the material blends premultiplied (`ONE, ONE_MINUS_SRC_ALPHA`), so a shade writes
- * `(plum · a, a)` and darkens what is under it, and a pool writes `(warm · a, 0)` and adds to it. The colour is brought
- * to the output space before it is multiplied by `a` — the sRGB transfer of a premultiplied colour would lighten the
- * shade. `a = strength · (1 − smoothstep(−soft / 2, soft, d))`, `d` the rounded box's signed distance.
+ * ⛔ ONE DRAW, THREE BLENDS (`shade-rects.js`'s `BLEND`): the material blends premultiplied (`ONE, ONE_MINUS_SRC_ALPHA`),
+ * so a shade writes `(plum · a, a)` and darkens what is under it, a pool writes `(warm · a, 0)` and adds to it, and the
+ * drop writes `(deep · a, a)` — over the transparent canvas's clear, the stage's backdrop darkened behind it. The colour
+ * is brought to the output space before it is multiplied by `a` — the sRGB transfer of a premultiplied colour would
+ * lighten the shade. `a = strength · (1 − smoothstep(−soft / 2, soft, d))`, `d` the rounded box's signed distance.
  *
- * ⛔ IT STAYS ON THE FLOOR: a fragment outside the planes' union box is discarded, so a side wall's or the band's shade
- * never hangs past the floor's edge. The quad is scaled in the vertex stage, so the mesh is never frustum-culled by the
- * unit quad's bounds.
+ * ⛔ A SHADE AND A POOL STAY ON THE FLOOR: their fragments outside the planes' union box are discarded, so a side wall's
+ * or the band's shade never hangs past the floor's edge. The drop alone is drawn past it — round the slab is where it
+ * lies. The quad is scaled in the vertex stage, so the mesh is never frustum-culled by the unit quad's bounds.
  *
  * ⛔ IT REBUILDS ONLY WHEN THE RECTS CHANGE (their JSON, as `room-paint.js` keys the room), and nothing in it moves.
  */
@@ -27,6 +29,7 @@ import {
     Vector4,
 } from '../vendor/three/three.module.js';
 import { LOOK } from './look.js';
+import { BLEND } from './shade-rects.js';
 import { onTerm } from './terms.js';
 
 const VERTEX = `
@@ -51,6 +54,7 @@ void main() {
 const FRAGMENT = `
 uniform vec3 plum;
 uniform vec3 warm;
+uniform vec3 deep;
 uniform vec4 floorBox;
 varying vec2 vLocal;
 varying vec2 vFloor;
@@ -58,15 +62,17 @@ varying vec3 vExtent;
 varying vec3 vFalloff;
 
 void main() {
-    if (vFloor.x < floorBox.x || vFloor.y < floorBox.y || vFloor.x > floorBox.z || vFloor.y > floorBox.w) discard;
+    bool glow = vFalloff.z > 0.5 && vFalloff.z < 1.5;
+    bool drop = vFalloff.z > 1.5;
+
+    if (!drop && (vFloor.x < floorBox.x || vFloor.y < floorBox.y || vFloor.x > floorBox.z || vFloor.y > floorBox.w)) discard;
 
     float r = vExtent.z * min(vExtent.x, vExtent.y);
     vec2 q = abs(vLocal) - (vExtent.xy - r);
     float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
     float a = vFalloff.y * (1.0 - smoothstep(-0.5 * vFalloff.x, vFalloff.x, d));
-    bool glow = vFalloff.z > 0.5;
 
-    gl_FragColor = vec4(glow ? warm : plum, 1.0);
+    gl_FragColor = vec4(glow ? warm : drop ? deep : plum, 1.0);
     #include <colorspace_fragment>
     gl_FragColor = vec4(gl_FragColor.rgb * a, glow ? 0.0 : a);
 }`;
@@ -84,6 +90,7 @@ export function groundShade({ group }) {
         uniforms: {
             plum: { value: new Color(LOOK.shade.plum) },
             warm: { value: new Color(LOOK.shade.warm) },
+            deep: { value: new Color(LOOK.shade.drop.colour) },
             floorBox: { value: new Vector4() },
         },
         transparent: true,
@@ -127,7 +134,7 @@ export function groundShade({ group }) {
 
             rects.forEach((r, i) => {
                 extent.set([r.hw, r.hd, r.round], 3 * i);
-                falloff.set([r.soft, r.strength, r.glow ? 1 : 0], 3 * i);
+                falloff.set([r.soft, r.strength, BLEND[r.blend]], 3 * i);
             });
             geometry.setAttribute('extent', new InstancedBufferAttribute(extent, 3));
             geometry.setAttribute('falloff', new InstancedBufferAttribute(falloff, 3));
@@ -143,7 +150,7 @@ export function groundShade({ group }) {
 
         /** The rects drawn, counted by kind — what the browser leg reads against the world's own counts. */
         inspect() {
-            const by = { body: 0, furniture: 0, wall: 0, band: 0, pool: 0 };
+            const by = { body: 0, furniture: 0, wall: 0, band: 0, pool: 0, drop: 0 };
 
             for (const r of drawn) {
                 by[r.kind]++;

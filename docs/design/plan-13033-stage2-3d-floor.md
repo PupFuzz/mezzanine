@@ -819,7 +819,7 @@ prints the per-desk cost, and an authored floor past the cap is read against it,
 
 | Figure | Budget | Derivation at the cap | Plant (seen red) |
 |---|---|---|---|
-| Draw calls (`renderer.info.render.calls`) — **asserted per term, then as a total** | **≤ 260** | **characters** — a seat ≤ 1 call (body and face one material, § 3.3), an intern ≤ 2 (its laptop): asserted as `≤ S + 2 I` over the S seats and I interns drawn, a walker holding its snack at the table adding one call for its item while it holds it (`creature-paint.js`'s `hold()`; a hidden item draws nothing) — 6 + 96 = 102 at the cap; **furniture** — one instanced mesh per (primitive, material): the 17 standing kinds + the 5 desk parts (the side table with its stools one of them), times the primitives per file the slice-1 record counts (`k`, ≤ 3 expected): asserted as `≤ 22 k` with `k` read off the loaded files (the side table's couch is one mesh per primitive per couch length the floor stands — § 9 slice 5's *Amended*), **plus one call for each `DRESSED` kind's dressing** (card#13033's snack tables: `≤ 22 k + |DRESSED|`, the leg reading `DRESSED` off the kind map); **walls** — instanced per run, one mesh per height, **the lighter cap sharing the run's material** (a vertex tone, not a second material): `≤ 2`; **the fixed at-rest terms** — plane 1 per grid (1), the band's wall 1, the windows' glazing instanced 1, the window sky 1, the clock's dial and two hands 3, the elevator's two leaves 2, its frame and call plates instanced 1, the cab's room 1 (one vertex-coloured mesh), the restroom's leaf 1, the birdhouse 1, the ground shade instanced 1 (§ 14, in place of the contact discs), the screens 6 — `≤ 20`, each counted from the world's own members; **the transient term**, bounded — A20's ring ≤ 1, each bird in flight 2 (its merged body and its envelope) for at most one bird per desk of the floor (A19 sends one per destination desk; A22 one per crossing) ≤ 2 × 6, A5's cross-fade a second screen texture per swapping desk ≤ 6 — `≤ 19` (**re-derived to `≤ 20` at slice 5**, A20's singing bird counted: § 9 slice 5's *As built* (k)); **labels, markers, z's, the status**: 0 (DOM) — **the honest sum is 102 + 22 k + 2 + 20 + 19 = 143 + 22 k, 209 at k = 3; the budget is that sum plus a margin of a quarter, 260**, so a regression in any one term reds against its own bound whatever `k` is, and the total catches a term the derivation forgot; the leg prints every term beside its bound | per term: the character merge dropped → characters > S + 2I; furniture instancing dropped → > 22 k; wall instancing dropped, or the cap a second material → > 2; a second cab room → the at-rest terms > 20; a bird drawn as four meshes → the transient term > 19 on a fixture with a post to every desk; and the total |
+| Draw calls (`renderer.info.render.calls`) — **asserted per term, then as a total** | **≤ 260** | **characters** — a seat ≤ 1 call (body and face one material, § 3.3), an intern ≤ 2 (its laptop): asserted as `≤ S + 2 I` over the S seats and I interns drawn, a walker holding its snack at the table adding one call for its item while it holds it (`creature-paint.js`'s `hold()`; a hidden item draws nothing) — 6 + 96 = 102 at the cap; **furniture** — one instanced mesh per (primitive, material): the 17 standing kinds + the 5 desk parts (the side table with its stools one of them), times the primitives per file the slice-1 record counts (`k`, ≤ 3 expected): asserted as `≤ 22 k` with `k` read off the loaded files (the side table's couch is one mesh per primitive per couch length the floor stands — § 9 slice 5's *Amended*), **plus one call for each `DRESSED` kind's dressing** (card#13033's snack tables: `≤ 22 k + |DRESSED|`, the leg reading `DRESSED` off the kind map); **walls** — instanced per run, one mesh per height, **the lighter cap sharing the run's material** (a vertex tone, not a second material): `≤ 2`; **the fixed at-rest terms** — plane 1 per grid (1), the band's wall 1, the windows' glazing instanced 1, the window sky 1, the clock's dial and two hands 3, the elevator's two leaves 2, its frame and call plates instanced 1, the cab's room 1 (one vertex-coloured mesh), the restroom's leaf 1, the birdhouse 1, the ground shade instanced 1 (§ 14, in place of the contact discs), the slab under the floor 1 (§ 14.7), the screens 6 — `≤ 21`, each counted from the world's own members; **the transient term**, bounded — A20's ring ≤ 1, each bird in flight 2 (its merged body and its envelope) for at most one bird per desk of the floor (A19 sends one per destination desk; A22 one per crossing) ≤ 2 × 6, A5's cross-fade a second screen texture per swapping desk ≤ 6 — `≤ 19` (**re-derived to `≤ 20` at slice 5**, A20's singing bird counted: § 9 slice 5's *As built* (k)); **labels, markers, z's, the status**: 0 (DOM) — **the honest sum is 102 + 22 k + 2 + 21 + 19 = 144 + 22 k, 210 at k = 3; the budget is that sum plus a margin of about a quarter, 260**, so a regression in any one term reds against its own bound whatever `k` is, and the total catches a term the derivation forgot; the leg prints every term beside its bound | per term: the character merge dropped → characters > S + 2I; furniture instancing dropped → > 22 k; wall instancing dropped, or the cap a second material → > 2; a second cab room → the at-rest terms > 21; a bird drawn as four meshes → the transient term > 19 on a fixture with a post to every desk; and the total |
 | Triangles (`renderer.info.render.triangles`) | **≤ 150,000** | a seat's creature ≤ 2,500 (a lathe of 24 × 16 plus features), a chibi ≤ 1,200, a kit piece ≤ 800 (read per file at slice 1), a desk set ≤ 2,000: 6 × 2,500 + 48 × 1,200 + 17 × 800 + 6 × 2,000 ≈ 98,200, plus walls and the plane under 1,000. **Read at slice 3 and held at slice 4:** the interns read a median of 2,296 at slice 3 — 48 of them alone over 110,000 — so slice 4 coarsens an intern's facets (`floor3d/part-geometry.js`'s `DETAIL.chibi`; a seat's are unchanged), and `node tools/characters/sheet3d.browser.mjs --calls` reads them at a median of 1,236, inside the 1,200-a-chibi derivation's margin; the leg asserts the total at the cap | the facets ×4 in a served copy of `part-geometry.js` → the characters alone past the budget |
 | Texture memory (the leg **walks the scene's textures** — every room and screen map, each creature's own (`textures()`: its two face atlases and its paint) and each skeleton's bone texture — and sums width × height × 4 bytes (16 for a float bone texture) × 4/3 for the mipmaps — not the renderer's texture count, which is a count) | **≤ 128 MB** | **Re-derived at slice 4 (2026-11-12), the slice-3 handoff's missing term added:** one plane texture per room grid and one for a hallway — the cap floor has one grid — **rasterised at one texel per scene px up to the texture cap** (stage 1's rule, `textureSize()`): at the cap 4,096 × 1,984 → ≈ 43 MB (the default's 1,784 × 696 is ≈ 6.6 MB; a planned floor of N rooms counts N), the band 4,096 × 160 → ≈ 3.5 MB; **the faces with their blink frame — two atlases per character** (m4): 54 × 2 at the 256 px bucket ≈ 37.7 MB; **the body's paint, one per character** (slice 3's (i)), as tall as the face atlas and as wide as its rectangle's aspect — `node tools/characters/sheet3d.browser.mjs --calls` prints each creature's (read: 134 × 256 a seat) — 54 × ≈ 0.18 MB ≈ 9.9 MB; the bone textures, one 8 × 8 float texture a skeleton, ≈ 0.06 MB over all 54; 6 screens at 256 × 160 ≈ 1.3 MB (the status label is DOM and holds no texture) — **≈ 95.5 MB built**, and the nearest desk's faces at the 512 px bucket, 9 × 2 ≈ 25.2 MB, kept as headroom for § 3.3's bucket, which slice 4 does not build — ≈ 121 MB, under the budget | every face at the 512 px bucket → over 128 MB (the faces alone ≈ 151 MB) |
 | `.glb` transfer | **≤ 2 MB** for the cap floor's files | the sum of the mapped files' bytes, read at slice 1 | a 3 MB dummy `.glb` added to the kind map → over |
@@ -1420,7 +1420,7 @@ script at 1400 × 1000 and not committed (the repo holds no real floor's content
 3. **The room pays no attention to the hour.** The windows show A17's sky (night, with a moon), and the room is lit
    as at noon; the 2-D floor has the same gap, but the 2-D art carries its own painted light and the 3-D kit does not.
 4. **The room floats in a flat field.** The clear colour is one flat `--house-trim`; nothing grounds the slab the
-   floor stands on. (Not in this pass — § 14.6.)
+   floor stands on. (Not in this pass — built by card#13522, § 14.7.)
 5. **Furniture is one flat fill per part.** The kit is recoloured per material with no texture, edge or rim; § 10.4's
    cream rim and inked line have no 3-D counterpart. (Not in this pass — § 14.6.)
 6. **The walls are bare slabs.** No cap tone, skirting or rail on the partitions and side walls, beside a band that
@@ -1535,12 +1535,12 @@ away 0 — in linear light 1.00 / 0.82 / 0.66 / 0.50 of the colour once the hemi
 - `groundShade({ group })` draws them as ONE `InstancedMesh` of a unit quad lying on the floor, on the `fixed` term,
   `0.003` above each rect's `y` (the discs' lift), with one `ShaderMaterial`: `transparent`, `depthWrite: false`,
   `premultipliedAlpha: true`. Per instance: the matrix (translation and `turn` only), `extent` (`hw`, `hd`, `round`)
-  and `falloff` (`soft`, `strength`, `glow`). The vertex stage scales the quad to `hw + soft`, `hd + soft`; the
+  and `falloff` (`soft`, `strength`, and the blend: shade, glow, or since § 14.7 the slab's drop). The vertex stage scales the quad to `hw + soft`, `hd + soft`; the
   fragment stage takes the rounded-box distance `d` (corner radius `round × min(hw, hd)`), and
   `a = strength × (1 − smoothstep(−0.5 × soft, soft, d))`. Shade writes `vec4(plum × a, a)`, plum `#3d2b3c` (§ 10.6's
   shade); a pool writes `vec4(warm × a, 0)`, warm `#ffd9a0` — under premultiplied blending the first darkens and the
   second adds, in one draw. A fragment outside the planes' union box (a uniform, from `world.planes`) is discarded,
-  so a side wall's shade never hangs over the edge of the floor. The colour goes through `#include <colorspace_fragment>`
+  so a side wall's shade never hangs over the edge of the floor — all but the slab's drop (§ 14.7), which lies past it. The colour goes through `#include <colorspace_fragment>`
   BEFORE it is multiplied by `a`: the sRGB transfer of an already premultiplied colour would lighten the shade (by the
   transfer's arithmetic a plum at 0.3 would be about 1.7× too light in red), so the stage writes the colour, converts it, then
   premultiplies. The quad is scaled in the vertex stage, so the mesh is not frustum-culled by the unit quad's bounds.
@@ -1554,7 +1554,7 @@ cab stays unlit. The screens, the restroom flags and the ring stay `MeshBasicMat
 
 - **Materials:** the `grep` in (c). **Shade rects:** printed by `inspect().look.shade` — a count by kind; on the cap
   floor it equals the still bodies plus the floor-standing placements plus the wall runs plus one (plus a pool a lamp
-  after dark). `inspect().look.population` prints the world's side: the still bodies, the placements standing on the
+  after dark; and, since § 14.7, the slab's one drop). `inspect().look.population` prints the world's side: the still bodies, the placements standing on the
   floor (`furniture.js`'s `standing()`, counted from the placements, not the footprints), the wall cells' area at the
   floor, the band and the lamps.
 - **Draw calls:** the shade is one call and the discs it replaces were one — § 6's fixed term and the 260 total are
@@ -1607,13 +1607,68 @@ ratio's cap, and red under a second plant, the light never tinted for the phase.
 
 **The next passes, ranked, one line each — the operator's to choose:**
 
-1. A backdrop: a soft vertical gradient and a floor slab with a dropped shade under the room, in place of the flat field.
+1. ✅ A backdrop: a soft vertical gradient and a floor slab with a dropped shade under the room, in place of the flat field
+   (built by card#13522 — § 14.7).
 2. Wall dress: a lighter cap, a skirting and the band's rail carried round the side walls and partitions.
 3. Furniture surface: a cream rim and an inked edge on the kit (an outline pass or inverted hulls), § 10.4's line in 3-D.
 4. Lit things: a monitor's and a lamp's faint glow on the desk top after dark; the tank's water lit.
 5. A walking body's shade, moving with it (this pass keeps the discs' population: still bodies).
 6. ~~The 3-D rendering of a degraded desk's dimming, if the smell above is confirmed.~~ Built (card#13527).
 7. Real shadow maps, only if the operator wants furniture to shade furniture — with § 6's budget re-derived first.
+
+### 14.7 The backdrop — a slab in a soft gradient (card#13522, 2026-12-07)
+
+**The shape.** The canvas is cleared transparent (`alpha: true`, clear alpha 0), so the stage's own CSS background is the
+space the room stands in: a vertical gradient from `--house-trim` — the flat field the room used to float in — at the
+top, to `--ground-deep` at the bottom, the page's deepest ground (§ 10.4's dark, quiet chrome round a warm room). The
+room stands on a **slab**: a box under the floor's whole slab (`world.slab`), `LOOK.slab.depth` deep, in `--house-trim`
+(the 2-D floor's slab colour), lit on the one toon ramp, its top in the planes' plane and pushed back in depth
+(`polygonOffset`) so a plane always draws over it. Round the slab's foot lies its **drop**: one more rect of the ground
+shade's decal, the slab's own rect at its bottom, fading `soft` units past every edge, in a colour darker than the
+backdrop's deepest. The figures are `FLOOR.md` § 12's *Floor 3-D backdrop* row.
+
+**Why these, and what was rejected.**
+- **A CSS gradient behind a transparent canvas, not a gradient in the scene.** It costs no draw call, no fill and no
+  shader, it is a gradient at every camera pose because it is in screen space, and the 2-D floor's stage already holds
+  its backdrop the same way. A `scene.background` texture is drawn as a quad Three adds to the render list outside the
+  camera's layers, so every term's render in § 6's budget leg would count it; a sky dome in the scene would need the far
+  plane to reach it from every pose.
+- **The house trim to the deepest ground, not the 2-D floor's radial `--ground`/`--ground-deep`.** That pair is two
+  near-blacks: tried first, the room read on it, but no shade on it could be seen. The trim keeps the colour the 3-D floor
+  opened on and gives the drop a ground to darken.
+- **The drop in its own deep colour, not the floor's plum.** Plum `#3d2b3c` is lighter than either backdrop colour, so
+  under premultiplied blending it would LIGHTEN the space round the slab. The probe's `slab` leg holds the drop darker
+  than the deepest colour the stage's background names.
+- **The drop in the ground shade's decal, not a mesh of its own.** It is the same soft rounded rect; one more instance
+  costs no call. Its blend is `drop` (`shade-rects.js`'s `BLEND`): it alone is not discarded outside the planes' union
+  box, since past the floor's edge is where it lies.
+- **A slab 0.24 units deep, not the 2-D slab's 8 px carried over (0.08 units).** At the entry the 0.08 slab was a
+  hairline about 5 px tall; 0.24 gives it a face of about 14 px, a diorama's base, about a sixth of the room's height.
+- **One backdrop for every sky phase.** The light already follows the windows' phase; the space round the room is the
+  page's, not the sky's, and the 2-D floor's does not change either. Both phases were seen by eye (below).
+
+**The population, the budget.** Every floor has one slab and one drop: `inspect().room.members.slab` and
+`inspect().look.shade.drop`. The slab is one call on § 6's fixed term, which is re-derived to `≤ 21` (the browser leg's
+`fixedOf()` counts it among the members); the drop is an instance of the shade's one call; the gradient is the page's.
+The 260 total is unchanged. The camera is held above the plane (§ 3.6), so the slab's underside is never seen.
+
+**The checks, each seen red once.**
+1. `look-probe.mjs`'s `slab` leg (`TheThreeDFloorsLightNeverClipsTest`): over the shipped default's scene, `slabBox()`
+   lies under the floor's whole slab with its top at the plane and every plane on it, and `shadeRects()` lays exactly one
+   drop — the slab's own rect, at its foot, fading past every edge — in a colour darker than the deepest the stage's
+   background names. Plants: the drop in the floor's plum; the drop shrunk to a point; the slab cut to a plane's width.
+2. `tools/design/floor3d.browser.mjs`'s `look` row, at night and by day: the canvas clears at alpha 0 on an alpha
+   context, the stage's computed background is a gradient and its top and bottom corners are two colours, and the
+   decal draws one drop for the room's one slab. Plants: the canvas cleared to the old flat teal; the drop never laid;
+   the stage's gradient one colour top to bottom.
+
+**Seen by eye** (the look row's pictures, at night and by day, from the entry and close to a desk; and, at night and by
+day, at the entry's distance with the polar angle at each of its limits — 0°, straight down, and 88°, level — and turned
+144° near a desk): the gradient behind the room, the slab's face along the floor's front edge, and the drop a soft dark
+band under it; straight down the slab is hidden under the floor and the drop is a faint halo round it. **Unverified:** a real GPU, and the operator's
+reading of the sandbox — every figure of the row is chosen and may move on it. **Not measured:** whether the far plane,
+derived from the room's box and not the drop's (`view-limits.js`'s `limits()`), reaches the outermost fade of the drop
+past the floor's far corner at the dolly's farthest pose; at worst it would cut the faintest edge of the fade.
 
 ## 15. Placement review — where each floor's objects stand, 2-D and 3-D (2026-11-20)
 
