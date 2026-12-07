@@ -472,6 +472,45 @@ const orderDefects = (labels, desks) => {
   return d;
 };
 
+/** Where a walker's shade lies as the page reports it: missing, hidden, or its point. */
+const shadeWhere = (s) => (s === undefined ? 'missing' : s.shown ? `at ${JSON.stringify({ x: s.x, y: s.y, z: s.z })}` : 'hidden');
+/** Whether a walker's drawn shade lies at `at`, its body's foot. */
+const shadeAt = (s, at) => ['x', 'y', 'z'].every((k) => Math.abs(s[k] - at[k]) < 1e-4);
+/**
+ * A walker's clock read against its shade among `shades` (the ground shade's `walkers`): `under` (the body drawn, its shade
+ * under it), `hidden` (neither drawn), or where the two part.
+ */
+const shadeOf = (r, shades) => {
+  const s = shades.find((w) => w.key === r.key);
+  if (s !== undefined && r.shown && s.shown && shadeAt(s, r.at)) return 'under';
+  if (s !== undefined && !r.shown && !s.shown) return 'hidden';
+  return `the walker ${r.key} at ${r.t.toFixed(0)} ms, ${r.shown ? `drawn at ${JSON.stringify(r.at)}` : 'not drawn'}, has its shade ${shadeWhere(s)}`;
+};
+/**
+ * The motion row's reader of the walkers' shades over successive inspections: the reads that agreed, and the first defect.
+ * A read can land between a body placed and the frame that follows its shade (a paint, a body built), and the loop draws
+ * every display frame while a walker walks — so a body and its shade apart on two reads running is a shade that does not
+ * follow.
+ */
+const shadeTracker = () => {
+  const t = { under: 0, hidden: 0, off: new Map(), defect: null };
+  t.read = (i) => {
+    const k = i.look;
+    if (k.shade.walker !== k.population.walking) t.defect ??= `${k.shade.walker} walker shades for ${k.population.walking} walkers`;
+    for (const r of i.clock.filter((x) => x.kind === 'walker')) {
+      const got = shadeOf(r, k.shade.walkers);
+      if (got === 'under' || got === 'hidden') {
+        t[got]++;
+        t.off.delete(r.key);
+        continue;
+      }
+      if (t.off.has(r.key)) t.defect ??= `${t.off.get(r.key)}, and again ${got}`;
+      t.off.set(r.key, got);
+    }
+  };
+  return t;
+};
+
 // ── the plants: each one textual edit of a served file ───────────────────────────────────────
 const P = (file, from, to) => ({ file, from, to });
 /** WCAG AA's contrast floor for the labels' 12 px text. */
@@ -1139,7 +1178,7 @@ const ROWS = {
   },
 
   look: {
-    what: 'the look pass on the cap floor, at night and by day: the light in the phase the windows show (LOOK\'s colours, intensities summing to π, no tone curve, the pixel ratio capped), the ground shade over its whole population — a rect a still body, a placement standing on the floor, the wall cells\' area in runs, the band\'s foot, a pool a floor lamp after dark only, and one drop round the slab the room stands on — and the stage\'s own backdrop seen round the room through a canvas cleared transparent, never the clear\'s flat fill',
+    what: 'the look pass on the cap floor, at night and by day: the light in the phase the windows show (LOOK\'s colours, intensities summing to π, no tone curve, the pixel ratio capped), the ground shade over its whole population — a rect a still body and a walker, a placement standing on the floor, the wall cells\' area in runs, the band\'s foot, a pool a floor lamp after dark only, and one drop round the slab the room stands on — and the stage\'s own backdrop seen round the room through a canvas cleared transparent, never the clear\'s flat fill',
     base: { run: capFloor(), media: REDUCE },
     plants: [
       ['the furniture\'s footprints dropped', { plant: [P('js/floor3d/furniture.js', '        footprints: () => footprints,', '        footprints: () => [],')] }],
@@ -1169,13 +1208,14 @@ const ROWS = {
           if (k.pixelRatio > LOOK.pixelRatio) d.push(`${phase}: the pixel ratio ${k.pixelRatio} > ${LOOK.pixelRatio}`);
           if (pop.still === 0 || pop.standing === 0 || pop.wallArea === 0 || pop.lamps === 0) d.push(`CONTROL: ${phase}: the cap floor holds ${JSON.stringify(pop)} — a term of the shade's population was not measured`);
           if (k.shade.body !== pop.still) d.push(`${phase}: ${k.shade.body} body shades for ${pop.still} still bodies`);
+          if (k.shade.walker !== pop.walking) d.push(`${phase}: ${k.shade.walker} walker shades for ${pop.walking} walkers`);
           if (k.shade.furniture !== pop.standing) d.push(`${phase}: ${k.shade.furniture} furniture shades for ${pop.standing} placements standing on the floor`);
           if (Math.abs(k.shade.wallArea - pop.wallArea) > 1e-6) d.push(`${phase}: the wall shades cover ${k.shade.wallArea.toFixed(4)} square units, the wall cells at the floor ${pop.wallArea.toFixed(4)}`);
           if (k.shade.band !== pop.band) d.push(`${phase}: ${k.shade.band} band lines for ${pop.band} band`);
           const pools = poolShows(phase) ? pop.lamps : 0;
           if (k.shade.pool !== pools) d.push(`${phase}: ${k.shade.pool} lamp pools, not ${pools}`);
           if (i.room.members.slab !== 1 || k.shade.drop !== i.room.members.slab) d.push(`${phase}: ${k.shade.drop} slab drops for ${i.room.members.slab} slab — not one round the one slab the room stands on`);
-          if (k.shade.drawn !== k.shade.body + k.shade.furniture + k.shade.wall + k.shade.band + k.shade.pool + k.shade.drop) d.push(`${phase}: the decal draws ${k.shade.drawn} instances for its ${JSON.stringify(k.shade)}`);
+          if (k.shade.drawn !== k.shade.body + k.shade.walker + k.shade.furniture + k.shade.wall + k.shade.band + k.shade.pool + k.shade.drop) d.push(`${phase}: the decal draws ${k.shade.drawn} instances for its ${JSON.stringify(k.shade)}`);
           // The backdrop: the canvas cleared transparent over a stage whose own background is a gradient, and — the
           // outcome — the stage's top and bottom corners, where nothing of the room is drawn, two different colours: no
           // flat field.
@@ -1303,11 +1343,12 @@ const ROWS = {
   },
 
   motion: {
-    what: 'what moves off the bodies: a walker leaving by the elevator walks with the leaves opening over the cab and shut again, and is seen in the cab until they have; a sleeper\'s z\'s and a marker light in turn; the frame loop draws them at the loop\'s rate and stops once they have ended',
+    what: 'what moves off the bodies: a walker leaving by the elevator walks with the leaves opening over the cab and shut again, and is seen in the cab until they have, its ground shade under it wherever it is drawn and hidden where it is not; a sleeper\'s z\'s and a marker light in turn; the frame loop draws them at the loop\'s rate and stops once they have ended',
     base: { run: later('leave-stale'), media: [] },
     plants: [
       ['the elevator\'s leaves never moved', { plant: [P(ROOM, '        const shut = 1 - (1 - LEAF_OPEN) * (open ?? leafLevel(world.doors, f));', '        const shut = 1;')] }],
       ['a rider hidden the moment it leaves the floor', { plant: [P(BODIES, '            c.mesh.visible = p !== null && p.shown;', "            c.mesh.visible = p !== null && p.where === 'floor';")] }],
+      ['a walker\'s shade never followed (left where the paint laid it)', { plant: [P(PAINT, '        shade.follow(bodies.foot);\n', '')] }],
       ['the marks lit once and never stepped', { plant: [P(CLIP, 'characters.zLevels(f % characters.SLEEP_LOOP))', 'characters.zLevels(0))'), P(CLIP, 'characters.markerLevel(f % characters.SLEEP_LOOP)]', 'characters.markerLevel(0)]')] }],
     ],
     async run(chrome, c) {
@@ -1336,6 +1377,7 @@ const ROWS = {
         if (reads[0] === '[]') d.push('CONTROL: no sleeper or marker on the floor — the marks were not read');
         else if (f.marks === 1) d.push(`the marks read ${reads[0]} at every read across a whole pulse — they do not step`);
         let open = false, walked = false, shot = false, rode = 0;
+        const shade = shadeTracker();
         // the pictures: near the back desk the elevator stands by, the walker walking out from it
         if (out !== null) await closeUp(p, readingOrder((await p.inspect()).desks)[0], 6);
         for (let t = 0; t < 400; t++) {
@@ -1344,6 +1386,7 @@ const ROWS = {
           const l = i.room.leaves;
           const walker = i.clock.find((r) => r.kind === 'walker' && r.frame !== null);
           walked ||= walker !== undefined;
+          shade.read(i);
           // a boarder in the cab with its leaves not yet shut is in sight, as the 2-D floor draws it behind them
           const rider = i.clock.find((r) => r.kind === 'walker' && r.where === 'cab' && r.frame !== null);
           if (rider !== undefined && l !== null && l[0][0] < l[0][1] - 1e-6) {
@@ -1364,6 +1407,9 @@ const ROWS = {
         if (!walked) d.push('CONTROL: no walker was in flight — the leaves were not read against a walk');
         else if (rode === 0 && !d.length) d.push('CONTROL: no rider was read in the cab with its leaves open — the cab was not read');
         f.rode = rode;
+        f.shade = { under: shade.under, hidden: shade.hidden };
+        if (shade.defect !== null) d.push(shade.defect);
+        if (walked && shade.under === 0 && !d.length) d.push('CONTROL: no walker was read drawn with its shade under it — the shade was not read against a walk');
         if (!open) d.push('the walker left by the elevator and its leaves never opened');
         if (i.room.leaves !== null && Math.abs(i.room.leaves[0][0] - i.room.leaves[0][1]) > 1e-6) d.push('the leaves are not shut again once the walk has ended');
         if (p.errors.length > 0) d.push(`uncaught: ${p.errors[0]}`);
