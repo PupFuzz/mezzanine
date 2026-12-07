@@ -456,9 +456,10 @@ HOST_BASH_VERSION="${BASH_VERSINFO[0]}.${BASH_VERSINFO[1]}"
 #
 # ⚠ SECRETS. `env_get` RETURNS values, and the only ones this script PRINTS are printed deliberately, each
 # for a key it names and none of them a credential: A5 prints APP_ENV, APP_DEBUG, DB_CONNECTION, CACHE_STORE
-# and DB_HOST; A10c prints APP_URL, in its `ok` line and in its refusal; and phase B's smoke step prints it —
-# in `Smoke: GET …/up` and in the report that the app is up but `/up` answered something other than 200. A
-# public base URL is the one thing those steps can name.
+# and DB_HOST. APP_URL is printed as its ORIGIN only, `scheme://host[:port]` (url_origin) — by A10c, in its `ok`
+# line and its refusal, and by phase B's smoke step, in `Smoke: GET …/up` and in the report that the app is up
+# but `/up` answered something other than 200 — because the value can carry a credential in its user-info part;
+# the smoke request hands curl the whole URL on stdin, never in its argv.
 # APP_KEY, DB_PASSWORD, DB_URL and every other value are tested for shape only (`-n`, a prefix), never
 # echoed, never put in an argv and never in an error message —
 # a refusal about a `.env` line names the line's NUMBER, never its text. A deploy log is a transcript
@@ -1036,6 +1037,24 @@ env_app_falsy() {
   env_laravel_value _value "$1"
   case "$_value" in null | false | 'string:' | 'string:0') return 0 ;; esac
   return 1
+}
+
+# url_origin VAR URL — sets VAR to URL's ORIGIN, `scheme://host[:port]`, for a line this script prints, and to
+# '' when no origin can be read out of it. The one way this script shows an APP_URL: the value can carry a
+# credential in its user-info part (`https://user:pass@host/…`, which the app boots on), and its path and
+# query are no business of a transcript either. PHP's parse_url reads it, on stdin, never in an argv; and what
+# it hands back is printed only when the scheme and host are each wholly of the characters a scheme and a
+# host name (or a bracketed IPv6 literal) are made of, so no byte the parser misplaced can reach the output.
+url_origin() {
+  local __uo=""
+  # shellcheck disable=SC2016  # PHP's variables, in the script php is handed, not this shell's
+  __uo="$(printf '%s' "$2" | php -r '
+    $p = parse_url(stream_get_contents(STDIN));
+    if (! is_array($p) || ! isset($p["scheme"], $p["host"])) exit;
+    $s = strtolower($p["scheme"]);
+    if (! preg_match("/^[a-z][a-z0-9+.-]*$/", $s) || ! preg_match("/^([A-Za-z0-9.-]+|\[[0-9A-Fa-f:.]+\])$/", $p["host"])) exit;
+    echo $s, "://", $p["host"], isset($p["port"]) ? ":".$p["port"] : "";' 2>/dev/null)" || __uo=""
+  printf -v "$1" '%s' "$__uo"
 }
 
 # store_locality — whether the `mysql` connection reaches its store without leaving this host, which is the
@@ -3711,11 +3730,16 @@ gate_a10c_app_url() {
     };
     eval("?>".$rule);
     echo \App\Support\AppUrl::scheme($value) === null ? "unusable" : "usable";' 2>&1)" || true
+  local origin shown; url_origin origin "$app_url"
+  # The value itself is never printed (url_origin). A value with no origin to show is named by its key alone.
+  if [ -n "$origin" ]; then shown="APP_URL (origin $origin)"; else shown="APP_URL"; fi
   case "$verdict" in
     usable)
-      say "  ok — APP_URL '$app_url' is an http:// or https:// address with a host, as the release requires to boot (decided from .env; a variable set in the PHP-FPM or process environment is not seen)" ;;
+      say "  ok — $shown is an http:// or https:// address with a host, as the release requires to boot (decided from .env; a variable set in the PHP-FPM or process environment is not seen)" ;;
     unusable)
-      refuse "APP_URL is '$app_url', which the release being deployed refuses to boot on" \
+      [ -n "$origin" ] || shown="APP_URL — its value is not printed, as it has no scheme and host to show and may carry a credential —"
+      refuse "APP_URL is not an http:// or https:// address with a host, which the release being deployed refuses to boot on" \
+        "$shown is what server/.env gives the app." \
         "Every link the application emails, redirects to or renders is built on APP_URL, so it does not" \
         "start — not a request, not an \`artisan\` command — until APP_URL is this site's address, starting" \
         "http:// or https:// and naming its host (for example https://mezzanine.example.com). Set it in" \
@@ -4494,12 +4518,18 @@ phase_b_post_checkout() {
   elif [ -z "$url" ]; then
     warn "APP_URL is unset — no smoke check was made. The deploy is UNVERIFIED."
   else
-    step "Smoke: GET $url/up"
-    code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 15 "$url/up" 2>/dev/null || echo 000)"
+    # What is PRINTED is the origin (url_origin); what is REQUESTED is the whole URL, which curl reads from a
+    # config on its stdin rather than from its argv, because a URL can carry a credential and an argv is
+    # readable by every user of the host. In curl's config a "…"-quoted value unescapes \\ and \", so those
+    # two are escaped first.
+    local origin req; url_origin origin "$url"
+    req="${url//\\/\\\\}/up"; req="${req//\"/\\\"}"
+    step "Smoke: GET \$APP_URL/up — origin ${origin:-not printed (APP_URL has no scheme and host to show)}"
+    code="$(printf 'url = "%s"\n' "$req" | curl -sS -o /dev/null -w '%{http_code}' --max-time 15 --config - 2>/dev/null || echo 000)"
     if [ "$code" != "200" ]; then
       cat >&2 <<SMOKE
 
-⛔ THE APP IS UP BUT $url/up ANSWERED $code
+⛔ THE APP IS UP BUT \$APP_URL/up (origin ${origin:-not printed}) ANSWERED $code
    The maintenance window is closed and traffic is being served, so this is not
    the stay-down case — but nothing has confirmed the new release works.
    $MARKER is left in place: the next run of this script will REFUSE until an

@@ -1095,12 +1095,16 @@ rule violations anyone could have committed at the time.
   mailed on the forger's host. Two consequences for a host: a browser that reaches the site at another
   address (an IP, a second name) follows its links, forms and redirects onto `APP_URL`'s, and **the application refuses to start —
   every request and every `artisan` command — when `APP_URL` is not an `http://` or `https://` address
-  with a host**. The rule is one class, `App\Support\AppUrl`, and `bin/deploy.sh` runs the release's own
-  copy of it over the host's `APP_URL` at A10c, **before** the maintenance window (card#12936): a value the
-  release would not boot on — no scheme, another scheme, no host, empty, `null` — refuses the deploy with
-  the value named and nothing touched, where it used to take the site down and leave it down until `.env`
-  was fixed. A release cut before that class existed is not checked, and the deploy warns that it was not. An `APP_URL` line that is absent altogether takes Laravel's default,
-  `http://localhost`, which starts and builds every link on `localhost` — the smoke step's
+  with a host**. The rule is one class, `App\Support\AppUrl`, and `bin/deploy.sh` runs the release's
+  own copy of it over the host's `APP_URL` at A10c, **before** the maintenance window (card#12936): a
+  value the release would not boot on — no scheme, another scheme, no host, empty, `null` — refuses the
+  deploy with nothing touched, where it used to take the site down and leave it down until `.env` was
+  fixed. The deploy prints `APP_URL` only as its origin, `scheme://host[:port]`, and hands the smoke
+  check's `curl` the URL on stdin, because the value can carry a credential. A release cut before that
+  class existed is not checked, and the deploy warns that it was not. **The deploy that ships A10c is
+  not protected by it**: phase A runs from the serving checkout's `bin/deploy.sh`, so the check first
+  applies on the deploy after that one. An `APP_URL` line that is absent altogether takes Laravel's
+  default, `http://localhost`, which starts and builds every link on `localhost` — the smoke step's
   *"APP_URL is unset"* warning is what names that state.
 - **A deployed host installs with `composer install --no-dev`, and that is a security obligation
   rather than a size one.** `database/factories/` and `database/seeders/` are in composer's

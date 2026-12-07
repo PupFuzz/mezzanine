@@ -740,7 +740,7 @@ hasnt "control: another user's pool (the www trap, timestamps off) was not read"
 unlogged "control: --dry-run mutates nothing (no artisan down)" "artisan down"
 unlogged "control: --dry-run writes no crontab" "crontab -$"
 hasnt "control: a document root with no .user.ini is not warned about" "no document root at" "$OUT"
-has "control: A10c ran the release's APP_URL rule over this host's APP_URL" "ok — APP_URL 'https://mezzanine.example' is an http:// or https:// address with a host" "$OUT"
+has "control: A10c ran the release's APP_URL rule over this host's APP_URL" "ok — APP_URL (origin https://mezzanine.example) is an http:// or https:// address with a host" "$OUT"
 eq  "control: --dry-run left HEAD where it was" "$V1" "$(git -C "$ROOT" rev-parse HEAD)"
 no_shell_death "control" "$OUT"
 
@@ -1570,9 +1570,14 @@ for bad in 'APP_URL=mezzanine.example' 'APP_URL=ftp://mezzanine.example' 'APP_UR
   run_refusal "$bad" "which the release being deployed refuses to boot on"
   eq "$bad: HEAD did not move" "$V1" "$(git -C "$ROOT" rev-parse HEAD)"
 done
-app_url_env 'APP_URL=mezzanine.example'; run --dry-run
-has "no scheme: the refusal names the value, so the operator sees what to fix" "APP_URL is 'mezzanine.example'" "$OUT"
+app_url_env 'APP_URL=noscheme-selftest.invalid'; run --dry-run
+has "no scheme: the refusal names the key and the defect" "APP_URL is not an http:// or https:// address with a host" "$OUT"
+has "no scheme: and says why the value itself is not shown" "its value is not printed" "$OUT"
+hasnt "no scheme: the value is not printed (it may carry a credential)" "noscheme-selftest" "$OUT"
 has "no scheme: the refusal says what a good value is" "starting" "$OUT"
+app_url_env 'APP_URL=ftp://mezzanine.example/path'; run --dry-run
+has "ftp:// scheme: the refusal names the origin it read" "APP_URL (origin ftp://mezzanine.example) is what server/.env gives the app" "$OUT"
+hasnt "ftp:// scheme: and not the path" "/path" "$OUT"
 # The controls. Mixed-case scheme and a path prefix boot (the provider lowercases the scheme), so a prefix
 # match on `http` in bash would not be the release's rule.
 for good in 'APP_URL=HTTPS://Mezzanine.Example' 'APP_URL=http://localhost:8000' "APP_URL='https://example.org/mezzanine'"; do
@@ -1615,6 +1620,47 @@ mkfix app_url_renamed rename_app_url_rule
 run_refusal "release whose AppUrl::scheme() is gone" "the release's APP_URL rule could not be evaluated" --dry-run
 has "renamed rule: php's own error is shown" "undefined method" "$OUT"
 no_shell_death "A10c" "$OUT"
+
+section "card#12936 F1 — an APP_URL carrying credentials is never printed, and never put in an argv"
+# APP_URL may carry user-info (https://user:pass@host/…): AppUrl accepts that as an address the app boots on,
+# and AppServiceProvider does not echo the value for that reason. What a deploy prints of it is the ORIGIN
+# alone — scheme://host[:port] — and curl is handed the URL on stdin, so neither the transcript nor the
+# process list (the stub logs curl's argv to CALL_LOG) carries the user, the password, the path or the query.
+CRED_PW='SELFTESTAPPURLPASSWORD'; CRED_USER='selftestappurluser'; CRED_Q='SELFTESTAPPURLQUERY'
+cred_env() { write_env "$ROOT"; sed -i "s|^APP_URL=.*|APP_URL=$1|" "$ROOT/server/.env"; }
+cred_clean() { # cred_clean <label> — no part of the credential, path or query in the output or the call log
+  hasnt "$1: the password is not printed" "$CRED_PW" "$OUT"
+  hasnt "$1: the user is not printed" "$CRED_USER" "$OUT"
+  hasnt "$1: the query is not printed" "$CRED_Q" "$OUT"
+  unlogged "$1: the password is in no command's argv" "$CRED_PW"
+}
+mkfix app_url_creds
+cred_env "https://$CRED_USER:$CRED_PW@mezzanine.example:8443/app?t=$CRED_Q"
+run --dry-run
+exits "credentials, dry run: exit 0 (an address with a host boots)" 0
+has "credentials, dry run: A10c names the origin" "ok — APP_URL (origin https://mezzanine.example:8443) is" "$OUT"
+cred_clean "credentials, dry run"
+run
+exits "credentials, full run: exit 0" 0
+has "credentials, full run: the smoke step names the origin" "Smoke: GET \$APP_URL/up — origin https://mezzanine.example:8443" "$OUT"
+logged "credentials, full run: the smoke request was made" "curl "
+cred_clean "credentials, full run"
+mkfix app_url_creds_503
+cred_env "https://$CRED_USER:$CRED_PW@mezzanine.example/app?t=$CRED_Q"
+STUB_HTTP_CODE=503; run
+exits "credentials, smoke answers 503: exit 3" 3
+has "credentials, smoke answers 503: the banner names the origin" "ANSWERED 503" "$OUT"
+cred_clean "credentials, smoke answers 503"
+mkfix app_url_creds_refused
+cred_env "ftp://$CRED_USER:$CRED_PW@mezzanine.example/?t=$CRED_Q"
+run_refusal "credentials, ftp:// scheme" "APP_URL is not an http:// or https:// address with a host" --dry-run
+has "credentials, ftp:// scheme: the refusal names the origin" "origin ftp://mezzanine.example" "$OUT"
+cred_clean "credentials, ftp:// scheme"
+# A value with no origin at all prints nothing of itself: the refusal names the key and the defect.
+cred_env "$CRED_USER:$CRED_PW"
+run_refusal "credentials, no scheme" "APP_URL is not an http:// or https:// address with a host" --dry-run
+has "credentials, no scheme: says the value is not printed" "is not printed" "$OUT"
+cred_clean "credentials, no scheme"
 
 section "REFUSAL — a tool the supervision needs is missing (A1)"
 # PATH is rebuilt from every stub and every host binary, minus ONE command. The control is the same
