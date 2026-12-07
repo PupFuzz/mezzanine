@@ -46,6 +46,9 @@
 #     cut out, and the re-run after a window that failed with the previous release's daemons still up;
 #   - the opcache wait after a release that LOWERS revalidate_freq in its .user.ini, seen to fail with the
 #     floor phase A hands over cut out;
+#   - an APP_URL the release will not boot on (A10c, card#12936): each refused on a FULL run that never opens the
+#     window, beside the same host with a good one — and seen to fail with the gate cut out, where the bad
+#     value reaches `artisan down`;
 #   - a `.user.ini` over the app's scripts (A14): absent, turning timestamps off, removed again;
 #   - the feed stream's host conditions (A14, card#9300): each R1 ini hazard and each R2 pool defect
 #     refused, each beside the same host without it;
@@ -647,6 +650,10 @@ mkfix() {
   printf '<?php return Application::configure()->withRouting(health: "/up")->create();\n' \
     > "$SRC/server/bootstrap/app.php"
   printf '{"lockfileVersion":3}\n' > "$SRC/server/package-lock.json"
+  # The REAL APP_URL rule, so A10c runs the class the application boots with (and a change that stops it
+  # loading on its own reds the A10c controls).
+  mkdir -p "$SRC/server/app/Support"
+  cp "$REPO/server/app/Support/AppUrl.php" "$SRC/server/app/Support/AppUrl.php"
   write_composer_json "$SRC" "$FIXTURE_PHP_FLOOR"
   printf 'APP_ENV=\nAPP_DEBUG=\nAPP_KEY=\nAPP_URL=\nDB_CONNECTION=\nDB_PASSWORD=\nMYSQL_ATTR_SSL_CA=\nCACHE_STORE=\n# COMMENTED_OPTIONAL=\n' \
     > "$SRC/server/.env.example"
@@ -733,6 +740,7 @@ hasnt "control: another user's pool (the www trap, timestamps off) was not read"
 unlogged "control: --dry-run mutates nothing (no artisan down)" "artisan down"
 unlogged "control: --dry-run writes no crontab" "crontab -$"
 hasnt "control: a document root with no .user.ini is not warned about" "no document root at" "$OUT"
+has "control: A10c ran the release's APP_URL rule over this host's APP_URL" "ok — APP_URL (origin https://mezzanine.example) is an http:// or https:// address with a host" "$OUT"
 eq  "control: --dry-run left HEAD where it was" "$V1" "$(git -C "$ROOT" rev-parse HEAD)"
 no_shell_death "control" "$OUT"
 
@@ -1548,6 +1556,111 @@ eq "the release names some same-host hosts to offer" "yes" "$([ -n "$loopback_ho
 store_env DB_HOST=db.internal
 run_refusal "remote DB_HOST, no CA: the same-host hosts are named out of ENV_LOOPBACK_HOSTS" \
   "or DB_HOST one of $loopback_hosts." --dry-run
+
+section "A10c — an APP_URL the release will not boot on is refused BEFORE the window (card#12936)"
+# The release's AppServiceProvider refuses to boot — every request and every `artisan` command — on an APP_URL
+# that is not an http:// or https:// address with a host. A10c runs that release's own rule
+# (server/app/Support/AppUrl.php, the real file — mkfix copies it) over the value the app RECEIVES, before
+# `artisan down`. Each refusal is a FULL run, not a dry run, so "never opened the window" is measured on a run
+# that would have opened it; the controls are the same fixture with one APP_URL changed.
+app_url_env() { write_env "$ROOT"; sed -i '/^APP_URL=/d' "$ROOT/server/.env"; [ $# -eq 0 ] || printf '%s\n' "$1" >> "$ROOT/server/.env"; }
+mkfix app_url
+for bad in 'APP_URL=mezzanine.example' 'APP_URL=ftp://mezzanine.example' 'APP_URL=https://' 'APP_URL=' 'APP_URL=null' 'APP_URL=(empty)' 'APP_URL=true'; do
+  app_url_env "$bad"
+  run_refusal "$bad" "which the release being deployed refuses to boot on"
+  eq "$bad: HEAD did not move" "$V1" "$(git -C "$ROOT" rev-parse HEAD)"
+done
+app_url_env 'APP_URL=noscheme-selftest.invalid'; run --dry-run
+has "no scheme: the refusal names the key and the defect" "APP_URL is not an http:// or https:// address with a host" "$OUT"
+has "no scheme: and says why the value itself is not shown" "its value is not printed" "$OUT"
+hasnt "no scheme: the value is not printed (it may carry a credential)" "noscheme-selftest" "$OUT"
+has "no scheme: the refusal says what a good value is" "starting" "$OUT"
+app_url_env 'APP_URL=ftp://mezzanine.example/path'; run --dry-run
+has "ftp:// scheme: the refusal names the origin it read" "APP_URL (origin ftp://mezzanine.example) is what server/.env gives the app" "$OUT"
+hasnt "ftp:// scheme: and not the path" "/path" "$OUT"
+# The controls. Mixed-case scheme and a path prefix boot (the provider lowercases the scheme), so a prefix
+# match on `http` in bash would not be the release's rule.
+for good in 'APP_URL=HTTPS://Mezzanine.Example' 'APP_URL=http://localhost:8000' "APP_URL='https://example.org/mezzanine'"; do
+  app_url_env "$good"; run --dry-run
+  exits "$good: exit 0" 0
+  has "$good: A10c says it boots" "is an http:// or https:// address with a host" "$OUT"
+done
+# Unset: the app takes config/app.php's default, which boots; A10c says it did not read that default.
+app_url_env; run --dry-run
+exits "APP_URL unset: exit 0" 0
+has "APP_URL unset: says the config default applies and was not checked" "APP_URL is not set in server/.env" "$OUT"
+# A form env_get does not read is refused by name, through env_read, like every A5 key.
+app_url_env 'export APP_URL=https://mezzanine.example'
+run_refusal "APP_URL in a form env_get does not read" ".env defines APP_URL in a form this deploy does not read" --dry-run
+# Last, because it moves HEAD: the one full run here that is allowed to open the window.
+app_url_env 'APP_URL=https://mezzanine.example'; run
+exits "a good APP_URL, full run: exit 0" 0
+logged "a good APP_URL, full run: the window opened" "artisan down"
+
+# ⭐ SEEN TO FAIL: the same bad APP_URL deployed from a copy of the script with the A10c call cut out OPENS THE
+# WINDOW — on a real host the first `artisan` there fails and the app stays down. So the refusals above are
+# A10c's, and nothing else in phase A stops this value.
+# shellcheck disable=SC2016,SC2317  # sed's own \$, not this shell's; invoked by mkfix, by name
+serving_without_app_url_check() { sed -i 's/^  gate_a10c_app_url "\$SHA"$/  : A10c cut out by the selftest mutant/' "$1/bin/deploy.sh"; }
+mkfix app_url_cut "" serving_without_app_url_check; app_url_env 'APP_URL=mezzanine.example'; run
+logged "A10c cut out: the bad APP_URL reaches the maintenance window" "artisan down"
+hasnt "A10c cut out: nothing else refused it" "⛔ REFUSED" "$OUT"
+
+# A release with no AppUrl.php (cut before the rule was a class — `--ref` to an older release) is warned
+# about, not refused: there is no rule of it to run.
+# shellcheck disable=SC2317  # invoked by mkfix, by name
+drop_app_url_rule() { rm -f "$1/server/app/Support/AppUrl.php"; }
+mkfix app_url_no_rule drop_app_url_rule; app_url_env 'APP_URL=mezzanine.example'; run --dry-run
+exits "release without AppUrl.php: exit 0" 0
+has "release without AppUrl.php: warns that APP_URL was not checked" "has no server/app/Support/AppUrl.php" "$OUT"
+# A release whose rule no longer loads on its own, or renamed the method, cannot be evaluated: not established.
+# shellcheck disable=SC2317  # invoked by mkfix, by name
+rename_app_url_rule() { sed -i 's/function scheme(/function originScheme(/' "$1/server/app/Support/AppUrl.php"; }
+mkfix app_url_renamed rename_app_url_rule
+run_refusal "release whose AppUrl::scheme() is gone" "the release's APP_URL rule could not be evaluated" --dry-run
+has "renamed rule: php's own error is shown" "undefined method" "$OUT"
+no_shell_death "A10c" "$OUT"
+
+section "card#12936 F1 — an APP_URL carrying credentials is never printed, and never put in an argv"
+# APP_URL may carry user-info (https://user:pass@host/…): AppUrl accepts that as an address the app boots on,
+# and AppServiceProvider does not echo the value for that reason. What a deploy prints of it is the ORIGIN
+# alone — scheme://host[:port] — and curl is handed the URL on stdin, so neither the transcript nor the
+# process list (the stub logs curl's argv to CALL_LOG) carries the user, the password, the path or the query.
+CRED_PW='SELFTESTAPPURLPASSWORD'; CRED_USER='selftestappurluser'; CRED_Q='SELFTESTAPPURLQUERY'
+cred_env() { write_env "$ROOT"; sed -i "s|^APP_URL=.*|APP_URL=$1|" "$ROOT/server/.env"; }
+cred_clean() { # cred_clean <label> — no part of the credential, path or query in the output or the call log
+  hasnt "$1: the password is not printed" "$CRED_PW" "$OUT"
+  hasnt "$1: the user is not printed" "$CRED_USER" "$OUT"
+  hasnt "$1: the query is not printed" "$CRED_Q" "$OUT"
+  unlogged "$1: the password is in no command's argv" "$CRED_PW"
+}
+mkfix app_url_creds
+cred_env "https://$CRED_USER:$CRED_PW@mezzanine.example:8443/app?t=$CRED_Q"
+run --dry-run
+exits "credentials, dry run: exit 0 (an address with a host boots)" 0
+has "credentials, dry run: A10c names the origin" "ok — APP_URL (origin https://mezzanine.example:8443) is" "$OUT"
+cred_clean "credentials, dry run"
+run
+exits "credentials, full run: exit 0" 0
+has "credentials, full run: the smoke step names the origin" "Smoke: GET \$APP_URL/up — origin https://mezzanine.example:8443" "$OUT"
+logged "credentials, full run: the smoke request was made" "curl "
+cred_clean "credentials, full run"
+mkfix app_url_creds_503
+cred_env "https://$CRED_USER:$CRED_PW@mezzanine.example/app?t=$CRED_Q"
+STUB_HTTP_CODE=503; run
+exits "credentials, smoke answers 503: exit 3" 3
+has "credentials, smoke answers 503: the banner names the origin" "ANSWERED 503" "$OUT"
+cred_clean "credentials, smoke answers 503"
+mkfix app_url_creds_refused
+cred_env "ftp://$CRED_USER:$CRED_PW@mezzanine.example/?t=$CRED_Q"
+run_refusal "credentials, ftp:// scheme" "APP_URL is not an http:// or https:// address with a host" --dry-run
+has "credentials, ftp:// scheme: the refusal names the origin" "origin ftp://mezzanine.example" "$OUT"
+cred_clean "credentials, ftp:// scheme"
+# A value with no origin at all prints nothing of itself: the refusal names the key and the defect.
+cred_env "$CRED_USER:$CRED_PW"
+run_refusal "credentials, no scheme" "APP_URL is not an http:// or https:// address with a host" --dry-run
+has "credentials, no scheme: says the value is not printed" "is not printed" "$OUT"
+cred_clean "credentials, no scheme"
 
 section "REFUSAL — a tool the supervision needs is missing (A1)"
 # PATH is rebuilt from every stub and every host binary, minus ONE command. The control is the same
@@ -4352,8 +4465,12 @@ has "smoke fails: says the app IS serving"              "THE APP IS UP BUT" "$OU
 logged "smoke fails: the window WAS closed"             "artisan up"
 eq  "smoke fails: the marker stays, so the next run refuses" "present" "$([ -e "$ROOT/.deploy-failed" ] && echo present || echo absent)"
 
-mkfix smoke_unread_url; sed -i 's/^APP_URL=/export APP_URL=/' "$ROOT/server/.env"
+# These two reach phase B with an APP_URL A10c would refuse, by the one route that does: the SERVING release
+# predates A10c (serving_without_app_url_check, § A10c), so its phase A never asked, and the release being
+# deployed runs the smoke step.
+mkfix smoke_unread_url "" serving_without_app_url_check; sed -i 's/^APP_URL=/export APP_URL=/' "$ROOT/server/.env"
 run
+hasnt "APP_URL unread: the serving release ran no A10c (the mutant applied)" "defines APP_URL in a form" "$OUT"
 exits  "APP_URL in a form env_get does not read: exit 0, as for an unset APP_URL" 0
 has "APP_URL unread: says so, and that the deploy is unverified" "APP_URL is in a form this script does not read" "$OUT"
 unlogged "APP_URL unread: no smoke request was made to a URL that was not read" "curl "
@@ -4361,8 +4478,9 @@ unlogged "APP_URL unread: no smoke request was made to a URL that was not read" 
 # card#9561 r2: the smoke check reads the value the app RECEIVES too. `APP_URL=null` is config('app.url')
 # of null — no URL — so it takes the unset case rather than requesting `null/up` and then reporting that
 # `null/up` answered 000. The control is every other case here, whose APP_URL is a URL and IS requested.
-mkfix smoke_null_url; sed -i 's|^APP_URL=.*|APP_URL=null|' "$ROOT/server/.env"
+mkfix smoke_null_url "" serving_without_app_url_check; sed -i 's|^APP_URL=.*|APP_URL=null|' "$ROOT/server/.env"
 run
+hasnt "APP_URL=null: the serving release ran no A10c (the mutant applied)" "which the release being deployed refuses to boot on" "$OUT"
 exits  "APP_URL=null (Laravel: no URL at all): exit 0, as for an unset APP_URL" 0
 has "APP_URL=null: reported as unset, and the deploy as unverified" "APP_URL is unset" "$OUT"
 unlogged "APP_URL=null: no smoke request was made to a URL the app does not have" "curl "

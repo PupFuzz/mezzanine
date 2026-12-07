@@ -157,6 +157,41 @@ const closeUp = async (p, key, notches) => {
 };
 
 /**
+ * The page drawn again on a display of device pixel ratio `ratio` — the renderer reads the ratio once, as it is made — and
+ * read once every kit file has answered: the furniture's meshes as many for three reads a second apart, then at rest.
+ */
+const drawnAtRatio = async (p, ratio) => {
+  await p.b.page('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: ratio, mobile: false });
+  await p.b.page('Page.reload');
+  const counts = [];
+  const steady = () => counts.length >= 3 && counts.slice(-3).every((n) => n > 0 && n === counts.at(-1));
+  for (let k = 0; k < 120 && !steady(); k++) {
+    await sleep(1000);
+    counts.push((await p.inspect().catch(() => null))?.ink?.meshes.length ?? 0);
+  }
+  return rested(p);
+};
+
+/** The furniture meshes `inspect().ink` reports unmarked (no crease marks) or uninked (drawing no edges). */
+const inkMeshDefects = (meshes) => {
+  const unmarked = meshes.filter((m) => !m.marked).length;
+  const uninked = meshes.filter((m) => !m.inked).length;
+  return [
+    ...(unmarked > 0 ? [`${unmarked} of ${meshes.length} furniture meshes carry no crease marks`] : []),
+    ...(uninked > 0 ? [`${uninked} of ${meshes.length} furniture meshes draw no edges`] : []),
+  ];
+};
+
+/** The edges' shared figures against the floor theme's `RULES` and `LOOK.edge`'s widths at the pixel ratio `ratio`. */
+const inkFigureDefects = async (ink, ratio) => {
+  const { RULES } = await import(pathToFileURL(join(REPO, 'resources', 'floor', 'themes', ink.theme, 'theme.js')).href);
+  const { linear, srgb } = await import(pathToFileURL(join(JS, 'floor3d', 'look.js')).href);
+  const want = { line: srgb(RULES.line), rim: linear(RULES.highlight), shape: [LOOK.edge.width * ratio, LOOK.edge.rim.width * ratio, LOOK.edge.rim.strength, LOOK.edge.ink] };
+  return Object.entries(want).filter(([name, value]) => !value.every((v, k) => Math.abs(v - ink.figures[name][k]) < 1e-6))
+    .map(([name, value]) => `the edges' ${name} is [${ink.figures[name]}] — not [${value}] (the ${ink.theme} theme's RULES, LOOK.edge at the pixel ratio ${ratio})`);
+};
+
+/**
  * The page's inspection once its frame loop has drawn what was asked and rested: no frame drawn in `ms`. A read straight
  * after a gesture can land between the controls' own update on a pointer move and the frame that clamps it — a pose no
  * frame draws — and on a loaded host that frame can be hundreds of ms late. Only for a row whose run moves nothing
@@ -1815,6 +1850,29 @@ const ROWS = {
         }
         if (p.errors.length > 0) d.push(`uncaught: ${p.errors[0]}`);
         return { defects: d, facts: { ...facts, ratio: Number(ratio.toFixed(3)) } };
+      } finally { p.close(); }
+    },
+  },
+
+  ink: {
+    what: 'the furniture\'s edges on the cap floor, drawn at a device pixel ratio of 2: every furniture mesh carries its crease marks and draws them, and the line and the rim are LOOK.edge\'s widths at the renderer\'s own pixel ratio, in the floor theme\'s line and highlight colours',
+    base: { run: capFloor(), media: REDUCE },
+    plants: [
+      ['the edges\' widths at one device pixel a CSS pixel', { plant: [P(PAINT, '                rules: (own ?? house).RULES,\n                pixelRatio: renderer.getPixelRatio(),', '                rules: (own ?? house).RULES,\n                pixelRatio: 1,')] }],
+      ['a kit material drawn without its edges', { plant: [P('js/floor3d/furniture.js', '            const material = lined({ color: new Color(colourAt(palette, path)) });', '            const material = toon({ color: new Color(colourAt(palette, path)) });')] }],
+    ],
+    async run(chrome, c) {
+      const p = await open(chrome, c);
+      if (p.failed) return { defects: [p.failed], facts: {} };
+      try {
+        const i = await drawnAtRatio(p, 2);
+        const ink = i.ink;
+        if (ink === null || ink.meshes.length === 0) return { defects: ['CONTROL: the page stood no furniture — no edge was measured'], facts: {} };
+        const ratio = i.look.pixelRatio;
+        const d = [...(ratio === 2 ? [] : [`CONTROL: the renderer draws at a pixel ratio of ${ratio}, not the 2 emulated — the widths' scaling was not measured`]), ...inkMeshDefects(ink.meshes), ...(await inkFigureDefects(ink, ratio))];
+        if (p.errors.length > 0) d.push(`uncaught: ${p.errors[0]}`);
+        if (argOf('--out') !== null && !(c.plant ?? []).length) writeFileSync(join(argOf('--out'), 'floor3d-ink-2x.png'), await p.shot());
+        return { defects: d, facts: { theme: ink.theme, meshes: ink.meshes.length, pixelRatio: ratio, figures: ink.figures } };
       } finally { p.close(); }
     },
   },

@@ -1,11 +1,12 @@
 /**
- * THE 3-D FLOOR's LOOK — every figure of the light rig, the toon ramp, the ground shade and the slab the room stands on, in
- * one place: `FLOOR.md` § 12's *Floor 3-D light*, *Floor 3-D ramp*, *Floor 3-D ground shade*, *Floor 3-D pixel ratio* and
- * *Floor 3-D backdrop* and *Floor 3-D wall dress* rows, derived in `docs/design/plan-13033-stage2-3d-floor.md` § 14. Pure —
- * no Three, no DOM — so `tests/Feature/Floor/look-probe.mjs` reads it under node. `floor3d/floor-paint.js` lights the scene
- * from it, `floor3d/toon.js` builds the ramp from it, `floor3d/shade-rects.js` sizes the shade from it and
- * `floor3d/room-paint.js` stands the slab and dresses the walls by it; nothing else in `floor3d/` writes one of these
- * figures.
+ * THE 3-D FLOOR's LOOK — every figure of the light rig, the toon ramp, the ground shade, the slab the room stands on, the
+ * walls' dress and the furniture's edges, in one place: `FLOOR.md` § 12's *Floor 3-D light*, *Floor 3-D ramp*, *Floor 3-D
+ * ground shade*, *Floor 3-D pixel ratio*, *Floor 3-D backdrop*, *Floor 3-D wall dress* and *Floor 3-D furniture edge*
+ * rows, derived in `docs/design/plan-13033-stage2-3d-floor.md` § 14. Pure — no Three, no DOM — so
+ * `tests/Feature/Floor/look-probe.mjs` reads it under node. `floor3d/floor-paint.js` lights the scene from it,
+ * `floor3d/toon.js` builds the ramp from it, `floor3d/shade-rects.js` sizes the shade from it,
+ * `floor3d/room-paint.js` stands the slab and dresses the walls by it and `floor3d/ink.js` draws the furniture's edges
+ * by it; nothing else in `floor3d/` writes one of these figures.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ NOTHING CLIPS, SO NO TONE CURVE: a toon face is its colour times `(sun × ramp + hemisphere) / π` (Three's toon
@@ -41,6 +42,13 @@ export const LOOK = freeze({
     ramp: freeze([0, 0, 0, 0, 0, 0, 0, 0, 0.45, 0.45, 0.45, 0.45, 0.9, 0.9, 1, 1]),
     /** The device pixel ratio's cap. */
     pixelRatio: 2,
+    /**
+     * The furniture's edges (`FLOOR.md` § 12's *Floor 3-D furniture edge* row; `floor3d/ink.js` draws them): a crease
+     * is where two faces' shading normals part by more than `crease` degrees; its line is `width` CSS px across, the fill
+     * mixed `ink` of the way to the theme's line colour (the 2-D paint rules' line, `themes/paint.js`'s `brushes()`); and
+     * the rim is a band `rim.width` CSS px past the line, mixed up to `rim.strength` toward the theme's highlight.
+     */
+    edge: freeze({ crease: 40, width: 1.25, ink: 0.5, rim: freeze({ width: 3, strength: 0.35 }) }),
     /**
      * The ground shade: plum, and the warm pool's colour; each kind's half extents, corner rounding, fade (units, or a
      * share of a body's height `h`) and strength; and the decal's lift over what it lies on.
@@ -97,13 +105,14 @@ export function sunDirection() {
     return [x / l, y / l, z / l];
 }
 
+/** A `#rrggbb` colour's sRGB channels, 0–1. */
+export function srgb(hex) {
+    return [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+}
+
 /** A `#rrggbb` colour's channels in linear light — the sRGB transfer the renderer's colour management applies. */
 export function linear(hex) {
-    return [1, 3, 5].map((i) => {
-        const c = parseInt(hex.slice(i, i + 2), 16) / 255;
-
-        return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-    });
+    return srgb(hex).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
 }
 
 /**

@@ -326,9 +326,9 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
     });
 
     /**
-     * The furniture in the floor's theme — its `PALETTE`, and its `piece3d()` and `dressing3d()`, each or else the house
-     * theme's (`FLOOR.md` § 10.6 item 1) — made once the kind map has answered and a world is drawn, and made again if
-     * the floor's theme changes.
+     * The furniture in the floor's theme — its `PALETTE` and paint `RULES`, and its `piece3d()` and `dressing3d()`, each
+     * or else the house theme's (`FLOOR.md` § 10.6 item 1) — made once the kind map has answered and a world is drawn,
+     * and made again if the floor's theme changes.
      */
     const standFurniture = () => {
         if (kitMap === null || world === null) {
@@ -352,6 +352,8 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
                 map: kitMap,
                 theme: world.theme,
                 palette: (own ?? house).PALETTE,
+                rules: (own ?? house).RULES,
+                pixelRatio: renderer.getPixelRatio(),
                 piece3d: typeof own?.piece3d === 'function' ? own.piece3d : typeof house?.piece3d === 'function' ? house.piece3d : null,
                 dressing3d: typeof own?.dressing3d === 'function' ? own.dressing3d : typeof house?.dressing3d === 'function' ? house.dressing3d : null,
                 reduce,
@@ -630,6 +632,8 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
                         swimmers: furniture?.swimmers() ?? [],
                         // each desk's furniture as its instances are lit (the bodies' and the screens' are `clock` and `room`)
                         lit: furniture?.lit() ?? [],
+                        // the furniture's edges: each mesh marked and inked, and the figures its materials share
+                        ink: furniture?.ink() ?? null,
                         labels: labels.count(),
                         look: {
                             phase,

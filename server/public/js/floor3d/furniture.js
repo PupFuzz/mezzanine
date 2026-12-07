@@ -19,6 +19,10 @@
  * (`toon.js`) of the colour the kind map's `PAINT` gives its material in the floor's theme, the creatures' material, so the
  * two sources shade alike under the room's lights; the loaded materials and textures are disposed of at once.
  *
+ * ⛔ EVERY PIECE IS DRAWN WITH ITS EDGES (`ink.js`): each geometry — a kit primitive as loaded, a first-party merge, the
+ * placeholder's slab — carries its creases (`marked()`), and every material draws them (`inked()`) in the floor theme's
+ * line and highlight, in the same draw call as the faces.
+ *
  * ⛔ EACH PIECE STANDS WHERE THE WORLD PUTS IT AND AS BIG AS ITS 2-D PICTURE: a kit model is fitted to the drawn width
  * across and the drawn height up (its depth follows its width, so it keeps its plan), its foot on the floor, its front
  * toward `+z` — the side the 2-D floor draws — or turned as its placement says, and in depth centred on its placement or
@@ -63,6 +67,7 @@ import { DETAIL, partGeometry } from './part-geometry.js';
 import { standsOnFloor } from './shade-rects.js';
 import { swimPose } from './swim.js';
 import { toon } from './toon.js';
+import { inkFigures, inked, marked } from './ink.js';
 import { lightAttribute, treatEachInstance } from './desk-light.js';
 import { dressingOf, inputsOf, placementsOf } from './furniture-placements.js';
 import { COUCH } from '../floor/floor-world.js';
@@ -101,7 +106,7 @@ function primitivesOf(gltf) {
     gltf.scene.updateMatrixWorld(true);
     gltf.scene.traverse((node) => {
         if (node.isMesh) {
-            const geometry = node.geometry.clone().applyMatrix4(node.matrixWorld);
+            const geometry = marked(node.geometry.clone().applyMatrix4(node.matrixWorld));
 
             out.push({ geometry, material: node.material.name });
             node.geometry.dispose();
@@ -244,9 +249,9 @@ function partsByDraw(parts, reduce) {
     return { solid, glass: glassy, swimmers: [...swimmers.values()] };
 }
 
-/** A part list merged into one geometry at `detail`'s facets, each part's colour on its vertices. */
+/** A part list merged into one geometry at `detail`'s facets, each part's colour on its vertices, its edges marked. */
 function mergedParts(parts, detail) {
-    return mergeGeometries(parts.map((part) => {
+    return marked(mergeGeometries(parts.map((part) => {
         const geo = partGeometry(part, detail);
         const n = geo.getAttribute('position').count;
         const c = new Color(part.colour);
@@ -265,23 +270,24 @@ function mergedParts(parts, detail) {
         geo.setAttribute('color', new Float32BufferAttribute(colours, 3));
 
         return geo;
-    }), false);
+    }), false));
 }
 
 /**
  * The furniture over a scene graph `group`.
  *
  * @param {object} group the `Group` every mesh is added to
- * @param {{map: object, theme: string, palette: object, piece3d: function|null, dressing3d: function|null,
- *          reduce: boolean, ready: function(): void, fetch?: function(string): Promise<ArrayBuffer>}} options the kind map
- *        module (`FILES`, `PIECE3D`, `DRESSED`, `PAINT`), the floor's theme and its `PALETTE`, the `piece3d()` that draws
- *        the first-party kinds and the `dressing3d()` that dresses the `DRESSED` ones (each the theme's, or the house
- *        theme's), reduced motion (swimmers drawn still), what is called when a kit file has answered, and how a file's
- *        bytes are fetched
+ * @param {{map: object, theme: string, palette: object, rules: object, pixelRatio: number, piece3d: function|null,
+ *          dressing3d: function|null, reduce: boolean, ready: function(): void, fetch?: function(string): Promise<ArrayBuffer>}}
+ *        options the kind map module (`FILES`, `PIECE3D`, `DRESSED`, `PAINT`), the floor's theme, its `PALETTE` and its
+ *        paint `RULES` (the edges' line and rim colours), the renderer's pixel ratio (the edges' widths), the `piece3d()`
+ *        that draws the first-party kinds and the `dressing3d()` that dresses the `DRESSED` ones (each the theme's, or the
+ *        house theme's), reduced motion (swimmers drawn still), what is called when a kit file has answered, and how a
+ *        file's bytes are fetched
  * @returns {{rebuild: function(object): void, place: function(number): boolean, swimmers: function(): list<list<number>>,
  *           footprints: function(): list<object>, requested: function(): list<string>, dispose: function(): void}}
  */
-export function createFurniture(group, { map, theme, palette, piece3d, dressing3d, reduce, ready, fetch = (url) => window.fetch(url).then((r) => r.arrayBuffer()) }) {
+export function createFurniture(group, { map, theme, palette, rules, pixelRatio, piece3d, dressing3d, reduce, ready, fetch = (url) => window.fetch(url).then((r) => r.arrayBuffer()) }) {
     const loader = new GLTFLoader();
     /** file → `{ primitives, box }` once parsed */
     const models = new Map();
@@ -291,10 +297,13 @@ export function createFurniture(group, { map, theme, palette, piece3d, dressing3
     const materials = new Map();
     /** a dressing's placement key → the kind it dresses (placed only where `dressing3d` is given) */
     const dressings = new Map(map.DRESSED.map((kind) => [dressingOf(kind), kind]));
-    const vertexColoured = toon({ vertexColors: true });
-    const seeThrough = toon({ vertexColors: true, transparent: true, opacity: GLASS_OPACITY, depthWrite: false });
-    const placeholder = treatEachInstance(toon({ color: new Color(PLACEHOLDER) }));
-    const slabGeometry = new BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
+    const figures = inkFigures(rules, pixelRatio);
+    /** A toon material of `params` drawn with the furniture's edges. */
+    const lined = (params) => inked(toon(params), figures);
+    const vertexColoured = lined({ vertexColors: true });
+    const seeThrough = lined({ vertexColors: true, transparent: true, opacity: GLASS_OPACITY, depthWrite: false });
+    const placeholder = treatEachInstance(lined({ color: new Color(PLACEHOLDER) }));
+    const slabGeometry = marked(new BoxGeometry(1, 1, 1).translate(0, 0.5, 0));
     /** the meshes the last rebuild stood, and the first-party geometries it built */
     let meshes = [];
     let built = [];
@@ -316,7 +325,7 @@ export function createFurniture(group, { map, theme, palette, piece3d, dressing3
 
         if (!materials.has(key)) {
             const path = map.PAINT[kind]?.[name]?.[theme];
-            const material = toon({ color: new Color(colourAt(palette, path)) });
+            const material = lined({ color: new Color(colourAt(palette, path)) });
 
             materials.set(key, atDesks ? treatEachInstance(material) : material);
         }
@@ -586,6 +595,20 @@ export function createFurniture(group, { map, theme, palette, piece3d, dressing3
             const a = mesh.geometry.getAttribute('deskLight');
 
             return desks.map((desk, i) => ({ desk, light: [a.getX(i), a.getY(i)] }));
+        }),
+
+        /**
+         * The edges as the last stand draws them: each mesh's `{ marked, inked }` — its geometry carrying an `edgeMark` a
+         * vertex, its material the edges' patch — and, in the floor's `theme`, the figures every material shares
+         * (`ink.js`'s `inkFigures()`).
+         */
+        ink: () => ({
+            theme,
+            meshes: meshes.map((m) => ({
+                marked: m.geometry.getAttribute('edgeMark')?.count === m.geometry.getAttribute('position').count,
+                inked: m.material.customProgramCacheKey().includes('|furniture-ink'),
+            })),
+            figures: { line: figures.inkLine.value.toArray(), rim: figures.inkRim.value.toArray(), shape: [...figures.inkShape.value] },
         }),
 
         /** The kit files requested so far — each once (the browser leg's *requested once each*). */
