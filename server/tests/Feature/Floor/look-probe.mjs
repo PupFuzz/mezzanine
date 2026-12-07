@@ -20,6 +20,11 @@
  *   stood: each furniture rect of a piece rule W stood (`plan-13033-stage2-3d-floor.md` § 15.3) lies, turned, inside that
  *   piece's obstacle rect reaching to its wall's face, and each lamp's pool is centred on a lamp's shade — so the shade
  *   follows the body the anchor, turn and plan moved, not the placement's `at`;
+ * - `trim` — over every drawn scene's walls, at full height, lowered to the cut-away's foot strip (a lintel to nothing)
+ *   and between: `look.js`'s `wallTrim()` draws each part proud of every face of the wall and inside what stands of it
+ *   (the cap over its top), no two parts at one height, a cap on whatever stands and none on nothing, all three parts on
+ *   a wall standing at full height, the cap and skirting alone on one lowered to its foot strip; and `wallPaint()` takes
+ *   every part from each registry theme's palette, the cap and the skirting set off the body, one fill with no palette;
  * - `slab` — over every drawn scene, `look.js`'s `slabBox()` lies under the floor's whole slab with its top at the plane
  *   and every plane on it, and `shadeRects()` lays one drop round it — centred on it, at its foot, as large as it and
  *   fading past every edge — in a colour darker than the deepest of the stage's backdrop (the colours the shipped
@@ -52,8 +57,8 @@ registerHooks({ resolve: (specifier, context, next) => (specifier === 'three' ? 
 
 
 const EPS = 1e-6;
-const legs = { clip: [], ramp: [], runs: [], band: [], pool: [], furniture: [], slab: [] };
-const printed = { upFace: {}, ramp: {}, runs: {}, band: {}, furniture: { rects: 0, pools: 0 }, slab: {} };
+const legs = { clip: [], ramp: [], runs: [], band: [], pool: [], furniture: [], slab: [], trim: [] };
+const printed = { upFace: {}, ramp: {}, runs: {}, band: {}, furniture: { rects: 0, pools: 0 }, slab: {}, trim: {} };
 
 // ── clip: the up-facing face's light in every phase ──
 for (const phase of Object.keys(L.LOOK.phases)) {
@@ -239,6 +244,91 @@ for (const { run, scene } of scenes) {
         legs.slab.push(`[${run}] the drop ${JSON.stringify(r)} is not the slab's own rect at its foot, fading past every edge`);
     }
 }
+
+// ── trim: every wall's cap, skirting and rail, standing and lowered, and their colours in every theme ──
+const { CUTAWAY_H } = await import(pathToFileURL(join(wire, '..', 'floor3d', 'view-limits.js')).href);
+const PARTS = ['cap', 'skirting', 'rail'];
+
+for (const { run, scene } of scenes) {
+    const world = floorWorld(scene);
+    const seen = { standing: 0, dressed: 0, lowered: 0, lintels: 0 };
+
+    for (const w of world.walls) {
+        const b = w.box;
+        const lintel = b.y > EPS;
+        // its full height, the cut-away's (a lintel lowers to nothing), and a height in between
+        const low = lintel ? 0 : CUTAWAY_H;
+
+        for (const h of [b.h, (b.h + low) / 2, low]) {
+            const trim = L.wallTrim(b, h);
+            const drawn = PARTS.filter((p) => trim[p] !== null).map((p) => [p, trim[p]]);
+            const at = `[${run}] ${w.id} at ${h.toFixed(3)} of ${b.h.toFixed(3)}`;
+
+            for (const [p, t] of drawn) {
+                // past every face of the wall, so it shares no plane with the body
+                if (!(t.x < b.x - EPS && t.x + t.w > b.x + b.w + EPS && t.z < b.z - EPS && t.z + t.d > b.z + b.d + EPS)) legs.trim.push(`${at}: its ${p} ${JSON.stringify(t)} is not proud of the wall's faces ${JSON.stringify(b)}`);
+                // inside what stands of the wall; only the cap stands over its top
+                if (t.y < b.y - EPS || (p !== 'cap' && t.y + t.h > b.y + h + EPS)) legs.trim.push(`${at}: its ${p} runs from ${t.y.toFixed(3)} to ${(t.y + t.h).toFixed(3)} — off the wall standing from ${b.y.toFixed(3)} to ${(b.y + h).toFixed(3)}`);
+            }
+
+            // no two parts share a height, so none shares a plane with another
+            for (const [p, t] of drawn) {
+                for (const [q, u] of drawn) {
+                    if (p < q && t.y < u.y + u.h - EPS && u.y < t.y + t.h - EPS) legs.trim.push(`${at}: its ${p} and ${q} overlap in height`);
+                }
+            }
+
+            const cap = trim.cap;
+
+            if ((h > EPS) !== (cap !== null)) legs.trim.push(`${at}: ${cap === null ? 'no cap on what stands' : 'a cap over a wall lowered to nothing'}`);
+            else if (cap !== null && !(cap.y + cap.h > b.y + h + EPS && cap.y < b.y + h - EPS)) legs.trim.push(`${at}: the cap ${JSON.stringify(cap)} does not sit over the wall's top at ${(b.y + h).toFixed(3)}`);
+
+            if (h === b.h && !lintel) {
+                seen.standing++;
+                if (drawn.length === PARTS.length) seen.dressed++;
+                else legs.trim.push(`${at}: a wall standing on the floor at its full height drew ${drawn.map(([p]) => p).join(', ') || 'nothing'} — not its cap, skirting and rail`);
+            }
+
+            if (h === low && !lintel) {
+                seen.lowered++;
+                if (trim.rail !== null || trim.skirting === null) legs.trim.push(`${at}: lowered to its foot strip it drew ${drawn.map(([p]) => p).join(', ')} — not its cap and skirting alone`);
+            }
+
+            if (h === low && lintel) {
+                seen.lintels++;
+                if (drawn.length > 0) legs.trim.push(`${at}: a lintel lowered to nothing still drew ${drawn.map(([p]) => p).join(', ')}`);
+            }
+        }
+    }
+
+    printed.trim[run] = seen;
+    if (seen.standing === 0) legs.trim.push(`CONTROL: [${run}] no wall stands on the floor — the dress was not read`);
+}
+
+// The colours: every theme of the registry's, each part a colour its palette names, the cap and the skirting set off the body.
+const REGISTRY = await import(pathToFileURL(join(REPO, 'resources', 'floor', 'themes', 'index.js')).href);
+
+for (const name of REGISTRY.THEMES) {
+    const { PALETTE } = await import(pathToFileURL(join(REPO, 'resources', 'floor', 'themes', name, 'theme.js')).href);
+    const paint = L.wallPaint(PALETTE, '#000000');
+    const named = new Set(Object.values(PALETTE).flatMap((row) => Object.values(row)).filter((v) => typeof v === 'string'));
+
+    printed.trim[name] = paint;
+
+    for (const [part, colour] of Object.entries(paint)) {
+        if (!/^#[0-9a-f]{6}$/i.test(colour ?? '') || !named.has(colour)) legs.trim.push(`${name}: the walls' ${part} is ${colour} — not a colour the theme's palette names`);
+    }
+
+    for (const part of ['cap', 'skirting']) {
+        if (paint[part] === paint.body) legs.trim.push(`${name}: the walls' ${part} is the body's own ${paint.body} — it does not set off the wall`);
+    }
+}
+
+if (REGISTRY.THEMES.length === 0) legs.trim.push('CONTROL: the registry names no theme — no palette was read');
+
+const bare = L.wallPaint(undefined, '#123456');
+
+if (Object.values(bare).some((c) => c !== '#123456')) legs.trim.push(`with no palette the walls are painted ${JSON.stringify(bare)} — not the one fallback fill`);
 
 // ── pool: the lamp's kind ──
 if (FILES[L.LOOK.shade.pool.kind] !== 'lampRoundFloor.glb') {

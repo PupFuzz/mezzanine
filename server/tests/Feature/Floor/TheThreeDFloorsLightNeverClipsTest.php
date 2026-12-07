@@ -7,9 +7,10 @@ use Tests\TestCase;
 
 /**
  * **The 3-D floor's light never clips, its ramp parts a top from a front from a side, its ground shade covers the
- * walls once, and the room stands on a slab whose drop darkens the backdrop round it** —
- * `docs/design/plan-13033-stage2-3d-floor.md` § 14.5 checks 1, 2 and 5 and § 14.7's check (card#13033, card#13522),
- * `FLOOR.md` § 12's *Floor 3-D light*, *Floor 3-D ramp*, *Floor 3-D ground shade* and *Floor 3-D backdrop* rows.
+ * walls once, the room stands on a slab whose drop darkens the backdrop round it, and every wall wears its cap, skirting
+ * and rail as it stands or lowers** — `docs/design/plan-13033-stage2-3d-floor.md` § 14.5 checks 1, 2 and 5, § 14.7's
+ * check and § 14.8's (card#13033, card#13522, card#13523), `FLOOR.md` § 12's *Floor 3-D light*, *Floor 3-D ramp*,
+ * *Floor 3-D ground shade*, *Floor 3-D backdrop* and *Floor 3-D wall dress* rows.
  * `look-probe.mjs` reads `floor3d/look.js` and `floor3d/shade-rects.js` under node, and the wall runs and the slab over
  * the floor screen's own scenes of the shipped default — where it also stands the furniture through
  * `floor3d/furniture.js` and holds each shade, and each lamp's pool, under the body rule W stood (§ 15.3).
@@ -64,6 +65,15 @@ class TheThreeDFloorsLightNeverClipsTest extends TestCase
                 'hw: slab.w / 2, hd: slab.d / 2,', 'hw: 0, hd: 0,', 'slab'],
             'the slab off the floor\'s slab (as wide as a plane, not the extent)' => [$look,
                 'const { x, z, w, d } = world.slab.box;', 'const { x, z, w, d } = { ...world.slab.box, w: world.planes[0].w / 2 };', 'slab'],
+            'the rail kept on a wall the cut-away lowered (floating over its foot strip)' => [$look,
+                'rail: box.y > rail.y ? null : grown(rail.proud, rail.y, Math.min(rail.y + rail.h, under)),',
+                'rail: box.y > rail.y ? null : grown(rail.proud, rail.y, rail.y + rail.h),', 'trim'],
+            'the cap left at the wall\'s full height (over a lowered wall\'s foot strip)' => [$look,
+                'const top = box.y + h;', 'const top = box.y + box.h;', 'trim'],
+            'the skirting flush with the wall (sharing its faces\' planes)' => [$look,
+                'skirting: freeze({ h: 0.08, proud: 0.008 }),', 'skirting: freeze({ h: 0.08, proud: 0 }),', 'trim'],
+            'the cap in the wall\'s own colour' => [$look,
+                'cap: palette.view.partition_cap,', 'cap: palette.view.partition,', 'trim'],
         ];
     }
 

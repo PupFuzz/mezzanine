@@ -1,10 +1,11 @@
 /**
  * THE 3-D FLOOR's LOOK — every figure of the light rig, the toon ramp, the ground shade and the slab the room stands on, in
  * one place: `FLOOR.md` § 12's *Floor 3-D light*, *Floor 3-D ramp*, *Floor 3-D ground shade*, *Floor 3-D pixel ratio* and
- * *Floor 3-D backdrop* rows, derived in `docs/design/plan-13033-stage2-3d-floor.md` § 14. Pure — no Three, no DOM — so
- * `tests/Feature/Floor/look-probe.mjs` reads it under node. `floor3d/floor-paint.js` lights the scene from it,
- * `floor3d/toon.js` builds the ramp from it, `floor3d/shade-rects.js` sizes the shade from it and `floor3d/room-paint.js`
- * stands the slab by it; nothing else in `floor3d/` writes one of these figures.
+ * *Floor 3-D backdrop* and *Floor 3-D wall dress* rows, derived in `docs/design/plan-13033-stage2-3d-floor.md` § 14. Pure —
+ * no Three, no DOM — so `tests/Feature/Floor/look-probe.mjs` reads it under node. `floor3d/floor-paint.js` lights the scene
+ * from it, `floor3d/toon.js` builds the ramp from it, `floor3d/shade-rects.js` sizes the shade from it and
+ * `floor3d/room-paint.js` stands the slab and dresses the walls by it; nothing else in `floor3d/` writes one of these
+ * figures.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ NOTHING CLIPS, SO NO TONE CURVE: a toon face is its colour times `(sun × ramp + hemisphere) / π` (Three's toon
@@ -57,6 +58,16 @@ export const LOOK = freeze({
     }),
     /** The slab under the floor, world units deep: a diorama's base, about a sixth of the room's height. */
     slab: freeze({ depth: 0.24 }),
+    /**
+     * The dress on every side wall and partition, world units (`wallTrim()`): the cap along a wall's top, overhanging each
+     * face by `over` and standing `lift` above the top; the skirting at its foot; and the rail at the house theme's band
+     * rail (its 8 px, 54 px above the band's foot, at the band's 100 px a unit), each `proud` of the wall's faces.
+     */
+    trim: freeze({
+        cap: freeze({ h: 0.035, over: 0.016, lift: 0.008 }),
+        skirting: freeze({ h: 0.08, proud: 0.008 }),
+        rail: freeze({ y: 0.46, h: 0.08, proud: 0.012 }),
+    }),
 });
 
 /** The phase a scene's windows show (`band.windows[].sky`, A17's value), `unset` when it has none. */
@@ -103,6 +114,41 @@ export function slabBox(world) {
     const { x, z, w, d } = world.slab.box;
 
     return { x, y: -LOOK.slab.depth, z, w, h: LOOK.slab.depth, d };
+}
+
+/**
+ * A wall's dress as drawn at height `h` (its full `box.h`, or lower while the cut-away lowers it): `{ cap, skirting, rail }`,
+ * each a box `{ x, y, z, w, h, d }` (min corner and size) or `null` where it is not drawn. Each is the wall's box grown past
+ * every face, so none shares a plane with the wall; and they never overlap in height, so none shares a plane with another:
+ * the cap is the top of what stands (none once a lintel has lowered to nothing), the skirting runs from the floor to under
+ * the cap on a wall standing on the floor, and the rail is drawn only up to the cap's foot and only on a wall whose body
+ * reaches down past it — so a wall lowered to its foot strip carries its cap and skirting and no rail.
+ */
+export function wallTrim(box, h) {
+    const { cap, skirting, rail } = LOOK.trim;
+    const top = box.y + h;
+    const under = top - Math.min(cap.h, h);
+    const grown = (by, from, to) => (to - from <= 0 ? null : { x: box.x - by, y: from, z: box.z - by, w: box.w + 2 * by, h: to - from, d: box.d + 2 * by });
+
+    return {
+        cap: h <= 0 ? null : grown(cap.over, under, top + cap.lift),
+        skirting: box.y > 0 ? null : grown(skirting.proud, 0, Math.min(skirting.h, under)),
+        rail: box.y > rail.y ? null : grown(rail.proud, rail.y, Math.min(rail.y + rail.h, under)),
+    };
+}
+
+/**
+ * The walls' colours from the floor's theme `palette`: the body in its partition colour, the cap in its partition cap — the
+ * colour the cab's door view tops a partition with, and the 2-D cottage plane's cap rail — the skirting and the rail in the
+ * band's own. With no palette (the theme module failed to load, § 9 F14) every part is `fallback`, as the 2-D floor draws
+ * its walls in one flat fill.
+ */
+export function wallPaint(palette, fallback) {
+    if (palette === undefined || palette === null) {
+        return { body: fallback, cap: fallback, skirting: fallback, rail: fallback };
+    }
+
+    return { body: palette.view.partition, cap: palette.view.partition_cap, skirting: palette.wall.skirting_top, rail: palette.wall.rail };
 }
 
 /** An up-facing face's light in `phase`, per channel in linear light: a white face is drawn at this share of white. */

@@ -79,7 +79,7 @@ import { floorRoom } from './room-paint.js';
 import { floorBodies } from './body-paint.js';
 import { floorTransients } from './transient-paint.js';
 import { groundShade } from './ground-shade.js';
-import { LOOK, phaseOf } from './look.js';
+import { LOOK, phaseOf, wallPaint } from './look.js';
 import { shadeRects } from './shade-rects.js';
 import { TERMS, onTerm } from './terms.js';
 import { floorWorld } from '../floor/floor-world.js';
@@ -515,10 +515,8 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
                     paints++;
                     paintAt = at;
                     loopFps = sceneIn.loop_fps;
-                    // A theme module that failed to load (§ 9 F14) leaves no palette: the walls in the house trim, as the
-                    // 2-D floor draws its walls in a flat fallback fill.
                     tint(sceneIn);
-                    room.paint(world, sceneIn, palette?.view.partition ?? (cssColour('--house-trim') || '#1f3540'), at);
+                    room.paint(world, sceneIn, wallPaint(palette, cssColour('--house-trim') || '#1f3540'), at);
                     standFurniture();
                     bodies.paint(world, at);
                     standShade();
