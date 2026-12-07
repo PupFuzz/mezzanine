@@ -123,7 +123,7 @@ class Floor3dPageWiringTest extends TestCase
             'the house gesture wire on the 3-D floor' => ['floor3d/floor-paint.js', "import { cabTheme, paintCab } from '../floor/cab-paint.js';", "import { cabTheme, paintCab } from '../floor/cab-paint.js';\nimport { cameraGestures } from '../wire/camera-gestures.js';\ncameraGestures(null);"],
             'the 2-D painter on the 3-D floor' => ['floor3d/floor-paint.js', "import { cabTheme, paintCab } from '../floor/cab-paint.js';", "import { cabTheme, paintCab } from '../floor/cab-paint.js';\nimport { createPainter } from '../floor/painter.js';\ncreatePainter({});"],
             'the controls\' own key listener connected' => ['floor3d/floor-paint.js', '    controls.enableDamping = !reduce;', "    controls.enableDamping = !reduce;\n    controls.listenToKeyEvents(window);"],
-            'a toon material made off the one ramp' => ['floor3d/furniture.js', '    const vertexColoured = toon({ vertexColors: true });', '    const vertexColoured = new MeshToonMaterial({ vertexColors: true });'],
+            'a toon material made off the one ramp' => ['floor3d/furniture.js', '    const lined = (params) => inked(toon(params), figures);', '    const lined = (params) => inked(new MeshToonMaterial(params), figures);'],
             'the keys wired a second time, in the renderer' => ['floor3d/floor-paint.js', "import { cabTheme, paintCab } from '../floor/cab-paint.js';", "import { cabTheme, paintCab } from '../floor/cab-paint.js';\nimport { cameraKeys } from '../wire/camera-keys.js';\ncameraKeys(null);"],
         ];
 

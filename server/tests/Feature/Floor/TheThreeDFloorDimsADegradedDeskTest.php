@@ -24,9 +24,7 @@ class TheThreeDFloorDimsADegradedDeskTest extends TestCase
 
     public function test_green_both_floors_draw_each_lighting_from_one_table_and_every_desk_piece_carries_its_desks(): void
     {
-        $answer = $this->sceneProbe(__DIR__.'/desk-light-probe.mjs', self::RUNS);
-
-        $this->assertSame([], array_merge(...array_values($answer['legs'])), json_encode($answer['printed']));
+        $this->assertSceneProbeGreen(__DIR__.'/desk-light-probe.mjs', self::RUNS);
     }
 
     /**
