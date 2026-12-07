@@ -1,0 +1,85 @@
+/**
+ * A DESK's LIGHTING ON THE 3-D FLOOR — § 7.3's treatment (`docs/design/FLOOR.md`), the 2-D floor's `lighting-*` classes,
+ * drawn on the materials of what stands at the desk: its furniture, its screen, and the bodies seated at it. A desk is
+ * drawn as the 2-D floor draws it, from the same member (`floor/floor-world.js`'s `desk.lighting`, the desk model's) and
+ * the same figures (`desk/desk-poses.js`'s `LIGHTING`). `docs/design/plan-13033-stage2-3d-floor.md` § 7.
+ *
+ * ⛔ THE TREATMENT IS APPLIED TO THE PIXEL AS SHOWN, after the colour-space conversion, where the 2-D floor's opacity and
+ * `saturate()` act: the colour kept at `saturation`, by the matrix Filter Effects Level 1 gives `saturate()` — a mix
+ * toward its luminance — then multiplied by `fade`. The 2-D desk fades into the floor under it; a 3-D desk stands over
+ * a floor, a wall and other furniture, so it keeps `fade` of its light instead and goes darker, never see-through.
+ *
+ * ⛔ TWO SOURCES OF THE FIGURES, ONE PATCH: the furniture is instanced across desks, so each instance carries its desk's
+ * figures in a `deskLight` attribute (`lightAttribute()`); a screen and a body belong to one desk, so their materials
+ * read one uniform (`deskLight()`).
+ */
+
+import { InstancedBufferAttribute, Vector2 } from '../vendor/three/three.module.js';
+import { LIGHTING } from '../desk/desk-poses.js';
+
+/** Filter Effects Level 1's luminance weights, which its `saturate()` matrix mixes toward. */
+const LUMA = 'vec3( 0.213, 0.715, 0.072 )';
+
+/** `lighting`'s figures, `[fade, saturation]`. */
+export function lightOf(lighting) {
+    const { fade, saturation } = LIGHTING[lighting];
+
+    return [fade, saturation];
+}
+
+/**
+ * `material` drawn under a desk's lighting: from `uniform` (`{ value: Vector2 }`) or, with none, from the instance's
+ * `deskLight` attribute. Any shader patch the material already carries runs first, and the program cache key keeps it.
+ * Each edit follows one of Three's chunk includes; `desk-light-probe.mjs`'s `shader` leg reds when one is gone.
+ */
+function treat(material, uniform) {
+    const before = material.onBeforeCompile;
+    const key = material.customProgramCacheKey();
+
+    material.onBeforeCompile = (shader, renderer) => {
+        before.call(material, shader, renderer);
+
+        if (uniform === null) {
+            shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 deskLight;\nvarying vec2 vDeskLight;');
+            shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvDeskLight = deskLight;');
+            shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vDeskLight;');
+        } else {
+            shader.uniforms.deskLight = uniform;
+            shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec2 deskLight;');
+        }
+
+        const light = uniform === null ? 'vDeskLight' : 'deskLight';
+
+        shader.fragmentShader = shader.fragmentShader.replace('#include <colorspace_fragment>',
+            `#include <colorspace_fragment>\ngl_FragColor.rgb = mix( vec3( dot( gl_FragColor.rgb, ${LUMA} ) ), gl_FragColor.rgb, ${light}.y ) * ${light}.x;`);
+    };
+    material.customProgramCacheKey = () => `${key}|desk-light-${uniform === null ? 'instance' : 'uniform'}`;
+
+    return material;
+}
+
+/** `material` (an instanced mesh's) drawn under each instance's lighting, read from its geometry's `deskLight` attribute. */
+export function treatEachInstance(material) {
+    return treat(material, null);
+}
+
+/** The `deskLight` attribute of an instanced mesh whose instances stand at desks lit `lightings`, one member each. */
+export function lightAttribute(lightings) {
+    return new InstancedBufferAttribute(Float32Array.from(lightings.flatMap(lightOf)), 2);
+}
+
+/**
+ * One desk's lighting, for the materials of the things that belong to it alone: `treat(material)` draws a material under
+ * it, `set(lighting)` changes it for every one from the next frame, and `read()` is what they are drawn with.
+ */
+export function deskLight() {
+    const uniform = { value: new Vector2(1, 1) };
+
+    return {
+        treat: (material) => treat(material, uniform),
+        set: (lighting) => {
+            uniform.value.set(...lightOf(lighting));
+        },
+        read: () => uniform.value.toArray(),
+    };
+}

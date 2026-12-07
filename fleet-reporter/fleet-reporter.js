@@ -67,7 +67,7 @@ const lazy = (name) => require(name);
  * change to a file a reporter update ships, and `bin/reporter-version-guard.py` fails a PR that changes
  * one without moving it, so two different builds never report the same version. Each version's row in
  * `fleet-reporter/UPDATES.md` says what an upgrading seat must apply. */
-const REPORTER_VERSION = '0.7.0';
+const REPORTER_VERSION = '0.8.0';
 const SCHEMA_VERSION = 1;
 
 /* ── Every number, from § 14 and the section that derives it ──────────────────────────────── */
@@ -284,13 +284,21 @@ const bytes = (s) => Buffer.byteLength(s, 'utf8');
  * a seat-detection predicate keyed on an undocumented harness env var that went silently
  * constant and left two consumers dark for 30 days.
  *
- * D1-SILENT: the config PATH. D1 fixes the per-OS default but names no override, and both the
- * acceptance suite and an operator debugging a second seat need one. FLEET_REPORTER_CONFIG
- * selects WHICH FILE to read and nothing else — no value in it comes from the environment, so
- * § 3.4 rule 1 is untouched: identity is still file-resident, and a wrong path is a loud
- * `config_readable` failure rather than a silently different identity. An argv flag was the
- * alternative and was rejected: § 2.1 fixes the hook contract as `argv[2] == <HookName>`.     */
+ * THE CONFIG PATH (§ 2.1, § 3.1). Two selectors name WHICH FILE to read and nothing else, in this
+ * order: `--config <path>` after the subcommand's own arguments (`hook <HookName> --config <path>`,
+ * `statusline --config <path>`, `selftest --config <path>`), then FLEET_REPORTER_CONFIG, then the
+ * per-OS default. No identity value comes from either, so § 3.4 rule 1 is untouched: the identity
+ * is still file-resident, and a path that cannot be read is a loud `config_readable` failure —
+ * never a fall-back to the next selector, which would report as another seat.
+ *
+ * The argv selector exists for a seat beyond an account's first (§ 2.1's per-seat rows): its hook
+ * command names its own config, and Windows runs that command with no inline environment
+ * assignment. `argv[2]` stays the hook name; the flag is a suffix the contract leaves free. The
+ * environment selector stays for the supervisor's start and for a hook's respawn, which hands its
+ * flusher the path it was itself given (`maybeRespawnFlusher`). */
 function configPath() {
+  const rest = process.argv.slice(process.argv[2] === 'hook' ? 4 : 3);
+  if (rest[0] === '--config') return rest.length > 1 ? rest[1] : '';
   if (process.env.FLEET_REPORTER_CONFIG) return process.env.FLEET_REPORTER_CONFIG;
   if (process.platform === 'win32') {
     return path.join(process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming'),

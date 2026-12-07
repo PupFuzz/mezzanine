@@ -98,23 +98,7 @@ class TheSnackTablesAreDressedIn3dTest extends TestCase
     /** @return list<array<string, mixed>> */
     private function scenes(): array
     {
-        if (self::$scenes !== null) {
-            return self::$scenes;
-        }
-
-        $scenes = [];
-
-        foreach (self::RUNS as $run) {
-            $renders = $this->floorRun($run)['floor_renders'];
-            $drawn = array_values(array_filter(array_keys($renders), fn (int $i): bool => is_array($renders[$i]['frame']['scene'] ?? null)));
-
-            $this->assertNotSame([], $drawn, "[{$run}] no frame drew a scene");
-
-            $last = end($drawn);
-            $scenes[] = ['run' => $run, 'i' => $last, 'scene' => $renders[$last]['frame']['scene']];
-        }
-
-        return self::$scenes = $scenes;
+        return self::$scenes ??= $this->lastDrawnScenes(self::RUNS);
     }
 
     /** A copy of the theme tree with `$anchor` in `$file` replaced — present exactly once, or the plant mutates nothing. */

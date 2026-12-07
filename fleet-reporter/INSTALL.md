@@ -24,14 +24,15 @@ with [Upgrading an existing seat](#upgrading-an-existing-seat). What each versio
 
 | Invocation | What it does, in order |
 |---|---|
-| `node install.js --token-file <path> [--site <url> --seat-id <id>] [--agent-name <n>] [--ca-file <path>] [--no-board]` | the first install: `prereqs`, `values` (from the file, or the flags for a v1 file), `backup`, `resolver`, `identity`, `board-identity`, `token-take`, `token-config`, `config-check`, then the install below. **With a config present it is the [rotation](#rotating-a-sites-token)** |
+| `node install.js --token-file <path> [--site <url> --seat-id <id>] [--agent-name <n>] [--ca-file <path>] [--no-board]` | the first install: `prereqs`, `values` (from the file, or the flags for a v1 file), `backup`, `resolver`, `identity`, `board-identity`, `token-take`, `token-config`, `config-check`, then the install below. **For a seat the account already holds it is the [rotation](#rotating-a-sites-token)**; for another seat, a new seat in the target profile ([Several seats](#several-seats-on-one-account)) |
 | `node install.js [--site <url>] [--seat-id <id>] [--no-board]` | re-check and upgrade: `prereqs`, `backup`, `artifact`, `resolver`, `board-identity`, `hooks`, `todo-tools`, `supervisor`, `holder` and `restart` when owed, `config-check`, `selftest`, `health`, `arrival`, `ancestry` when the run changed anything. With no config it refuses, naming `--token-file`; a flag naming another seat or site than the config's refuses before anything runs |
 | `node install.js add-site --token-file <path> [--site <url>] [--ca-file <path>] [--site-name <n>]` · `remove-site <name>` | [Adding a site](#adding-a-site) and [removing one](#removing-one-site) |
 | `node install.js statusline [--wrap <command>]` · `set-descriptors full\|paths\|none` | [the statusLine wrap](#the-statusline-wrap) and [the `descriptors` key](#descriptors) |
 | `node install.js issue-file --out <path> [--prompt]` | [a token file for a seat with no browser download](#a-token-file-without-a-browser-issue-file) |
 | `node install.js <step>` | that step alone ([By hand](#by-hand)) |
-| `node install.js --uninstall` | [Uninstall](#uninstall) |
-| `node install.js --paths` | the platform table for this OS, as JSON |
+| `node install.js --uninstall [--seat <seat_id>]` | [Uninstall](#uninstall) |
+| `node install.js --paths [--seat <seat_id>]` | the platform table for this OS, as JSON — a seat's, on an account holding [several](#several-seats-on-one-account) |
+| any of them `--claude-config-dir <dir>` | the run is for the seat in that Claude Code profile: [Several seats on one account](#several-seats-on-one-account) |
 | `node install.js --render-shipping` | the start definitions and hook commands for every platform, from one JSON object on stdin — the version guard's ([§ The version guard](#what-the-version-guard-reads)) |
 
 **Exit codes.** `0`: installed and every check passed, or nothing needed changing. `1`: refused, or a step or
@@ -204,7 +205,7 @@ set is derived from their names (D1 § 2.1).
 ### `resolver`
 
 `$COORD_CONFIG` as the seat's sessions see it: `env.COORD_CONFIG` of `~/.claude/settings.json`, then of
-`~/.claude/settings.local.json`, the last that sets it winning — Claude Code's settings precedence puts
+`~/.claude/settings.local.json` — a further seat's own profile's two files ([Several seats](#several-seats-on-one-account)) — the last that sets it winning — Claude Code's settings precedence puts
 project-local `settings.local.json` over `settings.json` (<https://code.claude.com/docs/en/settings>,
 *Settings precedence*), and the seat's sessions run with `$HOME` as the project. Empty when none sets it,
 and § 3.1 then says to deliver nothing. The value goes on the crontab line, into the plist and into the
@@ -320,7 +321,7 @@ answers (D1 § 6.14's `todo.progress`), and the harness provides its task-tracki
 models; on every other model *"Claude Code leaves the tools out unless you opt in"*, and the opt-in is
 **`CLAUDE_CODE_ENABLE_TODO_TOOLS=1`** (the `env-vars` reference, read 2026-10-27: *"Set to `1` to get the
 task-tracking tools on every model … Requires Claude Code v2.1.233 or later"*). The step reads the key in
-`~/.claude/settings.json`'s `env`: absent is `set` (to `"1"`, recorded in `<config dir>/todo-tools-set`, so the
+`~/.claude/settings.json`'s `env` (a further seat's: its profile's `settings.json`, the marker in its own config directory): absent is `set` (to `"1"`, recorded in `<config dir>/todo-tools-set`, so the
 uninstall knows the key was this install's), `"1"` is `already set: unchanged`, any other value is `kept … :
 unchanged` — an operator who set `0` chose to. An `env` that is present and not an object is refused by name.
 The same preserved-keys check runs: only that key may be added, so a step that touched anything else, or
@@ -446,7 +447,10 @@ after the rename that installs it. A holder that began strictly after that insta
 holder — a lock without `began_at` under an artifact whose flusher writes it included — runs the previous build. Over
 an installed artifact from before 0.6.2 (a rotation, `add-site` or restart run by this installer on a seat not yet
 upgraded), the lock's `started_at` is compared instead, the one key that artifact's flusher writes. The restart is
-owed when the holder runs the previous build or the board step rewrote the config.
+owed when the holder runs the previous build or the board step rewrote the config. On an account holding
+[several seats](#several-seats-on-one-account) the artifact is shared: the install checks every other seat's holder
+too and restarts each that runs the previous build, and the `holder` and `restart` steps act on every seat unless
+`--seat` names one.
 
 **On Linux, a lock that carries `start_ticks` names a running flusher exactly when its pid is alive and the
 pid's own start in `/proc/<pid>/stat` (field 22, clock ticks since boot) equals it.** The flusher writes that
@@ -642,6 +646,74 @@ uninstall instead) and restarts the flusher; the next start drops the site's `st
 and that site sees the seat go `stale`, then `offline`, until its operator retires the desk there. Revoke the
 site's token after the restart.
 
+## Several seats on one account
+
+⭐ card#13118. **An account holds one seat per Claude Code profile.** A profile is a `CLAUDE_CONFIG_DIR`: Claude
+Code started as `CLAUDE_CONFIG_DIR=<dir> claude` reads its settings, its login, its plugins and its history from
+`<dir>` instead of `~/.claude`, so a session under `<dir>` runs `<dir>/settings.json`'s hooks and no other's, and
+reports once, as that profile's seat. Two agents on one computer account are two profiles, each its own seat,
+each its own desk. The design is [`docs/design/plan-13117-seat-identity.md`](../docs/design/plan-13117-seat-identity.md)
+§ 8.
+
+**The profile a run is for**: `--claude-config-dir <dir>`, else `$CLAUDE_CONFIG_DIR` — which a session Claude Code
+started under a profile of its own carries, so an agent running the installer in its own session targets its own
+profile — else `~/.claude`.
+
+| | The `~/.claude` profile's seat — the account's first | Each other profile's seat |
+|---|---|---|
+| config | `~/.config/fleet-reporter/config.json` | `~/.config/fleet-reporter/seats/<seat_id>/config.json`, `0600` in `0700`, beside it `claude-config-dir`, the profile it is in |
+| spool | `~/.local/state/fleet-reporter` | `~/.local/state/fleet-reporter/seats/<seat_id>` |
+| hooks | `~/.claude/settings.json`, `node <artifact> hook <Hook>` | `<dir>/settings.json`, `node <artifact> hook <Hook> --config <its config>` (on Windows both paths quoted) |
+| Linux crontab | the `# BEGIN fleet-reporter-flusher` block | its own `# BEGIN fleet-reporter-flusher <seat_id>` block, `FLEET_REPORTER_CONFIG=<its config>` first on the line, flock `fleet-reporter-flusher.<seat_id>.flock` |
+| macOS agent | `com.pupfuzz.fleet-reporter` | `com.pupfuzz.fleet-reporter.<seat_id>`, `FLEET_REPORTER_CONFIG` in its environment |
+| Windows | the installer's one start | the installer's one start, with `FLEET_REPORTER_CONFIG` |
+
+The Windows paths are the platform table's roots with the same `seats\<seat_id>` segment. The artifact, its
+fixtures and the attempt directories are the account's, shared. **A seat whose first install is in a profile
+other than `~/.claude` gets the per-seat paths even on an account holding no seat yet**, and `~/.claude` stays
+seat-less until something is installed there.
+
+**Add a seat**: issue its token on the Seat tokens page and save the file, then
+`node install.js --token-file <path> --claude-config-dir <dir>`, or the same with no `--claude-config-dir` from
+inside that profile's own session. The file's `seat_id` is compared with every config on the account: **a seat
+the account holds** is that seat's [rotation](#rotating-a-sites-token), and the run must target the profile its
+hooks are in (it refuses naming that profile otherwise); **a seat it does not hold** is a new seat in the target
+profile. **One profile holds one seat**: a profile that already holds a seat, or whose `settings.json` already
+runs the reporter for another seat in a hook or its `statusLine`, is refused by name at `prereqs`, before the token
+file is taken, nothing written. Adding a seat writes only
+under `seats/<seat_id>/`, its supervisor entry and its profile's `settings.json`: the other seats' configs,
+settings, supervisor entries and flushers are untouched, and each seat's crontab block is rewritten in place.
+
+**What a profile needs, and who provides it.** `CLAUDE_CONFIG_DIR` relocates every `~/.claude` path and
+`~/.claude.json`, and the login with them, so a second seat is a second Claude Code profile. The installer
+provides its hooks and nothing else, and on a new seat's first install prints these rows with what it found
+present and absent — a checklist, not a refusal:
+
+| Per profile | Who provides it |
+|---|---|
+| the login (`<dir>/.credentials.json`, or the Keychain entry keyed to `<dir>` on macOS) | the operator: launch `CLAUDE_CONFIG_DIR=<dir> claude` once and sign in, or set `CLAUDE_CODE_OAUTH_TOKEN` for an unattended seat; one claude.ai account may sign in to several profiles |
+| `<dir>/settings.json`: permissions, `env.COORD_CONFIG`, the model | the operator copies the first profile's, **less its hooks and its `statusLine`** — the installer refuses, before it takes the token file, a profile whose `settings.json` runs the reporter for another seat in either; the installer adds the hooks, the to-do tools key and, by `statusline`, the status-line wrap |
+| `<dir>/CLAUDE.md`, `<dir>/agents/`, `<dir>/skills/`, `<dir>/rules/` | the operator: copy or link the first profile's |
+| `<dir>/plugins/` | the operator, under that profile: each plugin's own install command |
+| `<dir>/.claude.json`: MCP servers, trust decisions | Claude Code, at its first launch under the profile; each MCP server added again |
+| session history, memory, projects | profile-local by design: nothing to provide |
+
+**Launch each agent under its own profile.** A session is reported as the seat whose hooks ran, and which hooks
+ran is decided by how the agent was launched: an agent started without its `CLAUDE_CONFIG_DIR` runs under
+`~/.claude` and reports as the account's first seat, or as nothing when the account has no first seat. The site
+cannot see the launch. `node install.js selftest --seat <seat_id>` (or `--config <path>`) prints the seat, its
+config and its profile before it probes, which is the check; with neither, on an account holding several seats,
+`selftest` runs for each in turn.
+
+**Upgrading**: one artifact serves every seat, so a run for any one seat installs it, then checks every seat's flusher
+and restarts each that still runs the previous build. That run re-applies its own seat's hooks, to-do key and
+supervisor entry only: an update whose `UPDATES.md` row names `hooks` or `supervisor` needs a run for each seat, from
+its profile or with `--seat <seat_id>`. A run from a profile that holds no seat refuses, listing the account's seats,
+unless `--seat` names one. `holder` reads every seat's lock and `restart` restarts every seat, unless `--seat` names
+one.
+
+**Uninstalling one seat**: `node install.js --uninstall --seat <seat_id>` (below).
+
 ## Uninstall
 
 `node install.js --uninstall`, one process, in this order:
@@ -665,6 +737,14 @@ site's token after the restart.
 6. **Every file under `fleet-reporter-install/` whose content carries the token shape** removed from every attempt
    directory — config backups and token files by that test, not by name, so a copy under another name goes too;
    this run's own backups of `settings.json` and the crontab or plist stay, so the operator can see what it undid.
+
+**On an account holding [several seats](#several-seats-on-one-account)** a bare `--uninstall` refuses and lists
+them; `--uninstall --seat <seat_id>` removes that seat alone, in the order above: its hooks from its own profile's
+`settings.json`, its config directory, its crontab block or launchd agent and flock file, its flusher and spool.
+**The first seat's directories hold every other seat's** (`seats/`), so its uninstall refuses while another seat
+remains, and when it runs it removes its own files and leaves any `seats/` directory. **The artifact goes with the
+last seat on the account and no earlier**, since it is every seat's hooks' target; with another seat left, step 6
+removes only the files holding this seat's tokens.
 
 ## By hand
 

@@ -1,0 +1,165 @@
+/**
+ * The probe `Tests\Feature\Floor\TheThreeDFloorDimsADegradedDeskTest` reads a desk's lighting through on both floors
+ * (`docs/design/FLOOR.md` § 7.3's treatment; `docs/design/plan-13033-stage2-3d-floor.md` § 7). argv[2] is the client's
+ * `wire/` directory (the shipped one or a MUTATED COPY of the tree); stdin carries `{ "scenes": [ { "run", "i", "scene" } ] }`
+ * — scenes the harness's floor screen drew — and stdout is `{ "legs": { "<leg>": [defect, …] }, "printed": { … } }`.
+ *
+ * The legs:
+ * - `table` — every lighting the desk model draws (`desk/desk-poses.js`'s `DESK`, and the `dimmed` of a desk it cannot
+ *   confirm) has its figures in `LIGHTING`, and the 2-D painter's `lighting-*` classes say exactly those figures: an
+ *   opacity of the member's `fade` and a `saturate()` of its `saturation`, and no class for a member that changes nothing;
+ * - `furniture` — over every drawn scene, its desks given every lighting in turn, the shipped `floor3d/furniture.js`
+ *   stands the world's furniture and every instance standing at a desk carries that desk's figures in its `deskLight`
+ *   attribute, every desk has such an instance, and a desk's lighting changed and painted again is carried too;
+ * - `shader` — a toon material treated per instance and a basic material under one desk's uniform each patch Three's own
+ *   shader source: the treatment is applied after the colour-space conversion (on the pixel as shown, where the 2-D
+ *   floor's opacity and `saturate()` act), from the attribute or the uniform the material was patched for, and each
+ *   variant compiles to a program of its own.
+ *
+ * ⚠ WHAT IT DOES NOT SEE: a GPU — that the page draws a dimmed desk darker, and its bodies and screen with it, is
+ * `tools/design/floor3d.browser.mjs`'s `lighting` row; how it looks is an eye's.
+ */
+
+import { readFileSync } from 'node:fs';
+import { registerHooks } from 'node:module';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { standFurniture } from './stood-furniture.mjs';
+
+const wire = process.argv[2];
+const { scenes } = JSON.parse(readFileSync(0, 'utf8'));
+const js = (path) => pathToFileURL(join(wire, '..', path)).href;
+const THREE = js('vendor/three/three.module.js');
+
+registerHooks({ resolve: (specifier, context, next) => (specifier === 'three' ? { url: THREE, shortCircuit: true } : next(specifier, context)) });
+
+const { MeshBasicMaterial, ShaderLib } = await import(THREE);
+const { DESK, LIGHTING } = await import(js('desk/desk-poses.js'));
+const { STYLE } = await import(js('floor/painter.js'));
+const { floorWorld } = await import(js('floor/floor-world.js'));
+const { deskLight, lightOf, treatEachInstance } = await import(js('floor3d/desk-light.js'));
+const { toon } = await import(js('floor3d/toon.js'));
+
+const legs = { table: [], furniture: [], shader: [] };
+const printed = { classes: {}, furniture: {}, shader: {} };
+const same = (a, b) => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) < 1e-6);
+
+// ── table: the desk model's lightings, and the 2-D classes, against the one table ──
+const drawn = new Set([...Object.values(DESK).map((d) => d.lighting), 'dimmed']);
+
+for (const lighting of drawn) {
+    try {
+        lightOf(lighting);
+    } catch (e) {
+        legs.table.push(`the desk model draws lighting "${lighting}", which has no treatment: ${e.message}`);
+    }
+}
+
+for (const [lighting, { fade, saturation }] of Object.entries(LIGHTING)) {
+    const rule = STYLE.match(new RegExp(`\\.lighting-${lighting}\\{([^}]*)\\}`));
+    const css = rule === null ? null : rule[1];
+
+    printed.classes[lighting] = css;
+
+    if (fade === 1 && saturation === 1) {
+        if (css !== null) legs.table.push(`the painter draws "${lighting}", which changes nothing, with a class: ${css}`);
+        continue;
+    }
+
+    const opacity = css?.match(/opacity:([\d.]+)/)?.[1] ?? null;
+    const saturate = css?.match(/saturate\(([\d.]+)\)/)?.[1] ?? null;
+
+    if ((opacity === null ? 1 : Number(opacity)) !== fade || (saturate === null ? 1 : Number(saturate)) !== saturation) {
+        legs.table.push(`the painter draws "${lighting}" as {${css}} — not the table's fade ${fade} and saturation ${saturation}`);
+    }
+
+    if (!same(lightOf(lighting), [fade, saturation])) legs.table.push(`the 3-D floor's figures for "${lighting}" are [${lightOf(lighting)}] — not the table's`);
+}
+
+if (Object.keys(printed.classes).length === 0) legs.table.push('CONTROL: no lighting was read');
+
+// ── furniture: every instance at a desk carries its desk's figures ──
+const members = Object.keys(LIGHTING);
+/** `scene` with its desks lit in turn through every member, starting at `shift`. */
+const lit = (scene, shift) => ({ ...scene, desks: scene.desks.map((d, i) => ({ ...d, lighting: members[(i + shift) % members.length] })) });
+
+for (const { run, scene } of scenes) {
+    const { furniture, complete } = await standFurniture(wire, floorWorld(lit(scene, 0)));
+
+    if (!complete) legs.furniture.push(`CONTROL: [${run}] a kit file never answered — the furniture was not stood`);
+
+    // a second paint, every desk's lighting moved on by one: the furniture is stood again under the new figures
+    for (const shift of [0, 1]) {
+        const world = floorWorld(lit(scene, shift));
+
+        furniture.rebuild(world);
+
+        const instances = furniture.lit();
+        const byKey = new Map(world.desks.map((d) => [d.key, d]));
+
+        printed.furniture[`${run}/${shift}`] = instances.length;
+
+        for (const { desk, light } of instances) {
+            const d = byKey.get(desk);
+
+            if (d === undefined) {
+                legs.furniture.push(`[${run}] an instance is lit as desk ${desk}, which the world does not hold`);
+            } else if (!same(light, lightOf(d.lighting))) {
+                legs.furniture.push(`[${run}] paint ${shift + 1}: an instance at ${desk} (lighting ${d.lighting}) is drawn under [${light}] — not [${lightOf(d.lighting)}]`);
+            }
+        }
+
+        for (const d of world.desks) {
+            if (!instances.some((x) => x.desk === d.key)) legs.furniture.push(`[${run}] paint ${shift + 1}: desk ${d.key} stands no furniture lit as it is`);
+        }
+
+        if (world.desks.length === 0) legs.furniture.push(`CONTROL: [${run}] the scene holds no desk`);
+    }
+
+    furniture.dispose();
+}
+
+if (scenes.length === 0) legs.furniture.push('CONTROL: no scene was read');
+
+// ── shader: both variants patch Three's own source, after the colour-space conversion ──
+/** `material`'s shader as the renderer would compile it from `lib` — its own patches run over a copy of the source. */
+const compiled = (material, lib) => {
+    const shader = { uniforms: {}, vertexShader: lib.vertexShader, fragmentShader: lib.fragmentShader };
+
+    material.onBeforeCompile(shader, null);
+
+    return shader;
+};
+const after = (source, statement) => source.indexOf(statement) > source.indexOf('#include <colorspace_fragment>');
+const perInstance = compiled(treatEachInstance(toon({ vertexColors: true })), ShaderLib.toon);
+const light = deskLight();
+const uniformMaterial = light.treat(new MeshBasicMaterial());
+const uniform = compiled(uniformMaterial, ShaderLib.basic);
+const TREAT = /gl_FragColor\.rgb = mix\( vec3\( dot\( gl_FragColor\.rgb, vec3\( 0\.213, 0\.715, 0\.072 \) \) \), gl_FragColor\.rgb, (\w+)\.y \) \* (\w+)\.x;/;
+
+for (const [name, shader, symbol] of [['per instance', perInstance, 'vDeskLight'], ['uniform', uniform, 'deskLight']]) {
+    const m = shader.fragmentShader.match(TREAT);
+
+    printed.shader[name] = m === null ? null : m[0];
+
+    if (m === null) {
+        legs.shader.push(`the ${name} shader carries no treatment of the shown pixel`);
+    } else if (!after(shader.fragmentShader, m[0])) {
+        legs.shader.push(`the ${name} shader treats the pixel before its colour-space conversion — not as the 2-D floor's opacity and saturate() act`);
+    } else if (m[1] !== symbol || m[2] !== symbol) {
+        legs.shader.push(`the ${name} shader reads ${m[1]}/${m[2]} — not ${symbol}`);
+    }
+}
+
+if (!/attribute vec2 deskLight;[\s\S]*vDeskLight = deskLight;/.test(perInstance.vertexShader)) legs.shader.push('the per-instance vertex shader does not hand its deskLight attribute on');
+if (!/varying vec2 vDeskLight;/.test(perInstance.fragmentShader)) legs.shader.push('the per-instance fragment shader declares no vDeskLight');
+if (!/uniform vec2 deskLight;/.test(uniform.fragmentShader)) legs.shader.push('the uniform shader declares no deskLight uniform');
+
+light.set('dark');
+if (!same(uniform.uniforms.deskLight?.value.toArray() ?? [], lightOf('dark'))) legs.shader.push('a desk\'s lighting set is not the uniform its material is drawn with');
+
+const keys = new Set([treatEachInstance(toon()).customProgramCacheKey(), deskLight().treat(toon()).customProgramCacheKey(), toon().customProgramCacheKey()]);
+
+if (keys.size !== 3) legs.shader.push('an untreated, a per-instance and a uniform toon material share a program cache key');
+
+process.stdout.write(JSON.stringify({ legs, printed }));
