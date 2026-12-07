@@ -9,15 +9,14 @@
 #     (1) card#13794 — the `rt` row of `CITE_SHAPES` spells its example `"rt" + "#1234"`, so this
 #         public repository's text carries no thread-number shape `bin/no-roundtable-refs.py`
 #         reds on. The string at run time is upstream's, unchanged; no rule and no output moves.
-#     (2) card#13794 — `closure_refusal`'s docstring cites `a sola-pm ruling` without the comment
-#         id upstream gives it, an id in a coordination repository this one does not reference.
-#         Docstring only.
+#     Retired at the v0.81.0 re-vendor: edit (2), `closure_refusal`'s docstring without a comment
+#     id. Upstream's own docstring no longer cites the ruling.
 #
 #   upstream repo     PupFuzz/agent-board-framework  (PRIVATE — a public CI runner cannot clone it)
 #   upstream path     plugins/coord/templates/bin/coord-ask-operator
-#   vendored from     31191341a2176a81f5e15b6d72e80282a2df168c   (marketplace, the v0.79.0 release merge)
-#   plugin version    coord 0.79.0
-#   upstream sha256   b5abc6b8616018ca2e6fdf2b6ef77134475cfe2c40a983b3735fda6f0c9062ee
+#   vendored from     e73e10f5cac7779b642f6f00bca0b6fc7dfcbb19   (marketplace, the v0.81.0 release merge)
+#   plugin version    coord 0.81.0
+#   upstream sha256   7f55e30f91176c0ad80bea24b18f3a540a28f139dcca74300d65f89d1ec0585e
 #                     — the WHOLE upstream file, NOT the body figure vendor-pin-check pins.
 #
 # WHY THIS REPOSITORY CARRIES IT. Nothing here files operator questions: this repository has no
@@ -32,30 +31,12 @@
 # measurement; not restated here.
 #
 # ── END OF MEZZANINE'S HEADER ─────────────────────────────────────────────────────────────────
-r"""coord-ask-operator — the operator-question SHAPE, ENFORCED instead of asked for (card#9550).
+r"""coord-ask-operator — the operator-question shape, enforced instead of asked for.
 
-THE MEASURED DEFECT, IN THE OPERATOR'S OWN WORDS. Agents file questions the operator cannot
-answer, and the operator has had to send the same correction back every time:
-
-    "Usually the questions as posed are too short to answer because I don't know what each
-     option means (ie: agent asks do A, B, or C but doesn't explain what is A, B, or C).
-     coord-ask-operator needs to enforce proper context similar to how filing a PR forces the
-     agent to write from an installer's perspective."
-
-    "a. treat the operator like they have ADHD. Explain the background of the question (which
-     repo, which host, etc) in easy to understand terms with context or explain with an example.
-     b. Provide me with the answers I can choose from, and the consequences of each choice.
-     Provide the recommended action, and the recommended action must be justified based on the
-     actual context."
-
-    "Normally when I read the operator questions, I need to tell you 'I need more context.
-     Explain it again in easy-to-understand terms or provide me with an actual example. Explain
-     the consequences of each option you're giving me. Explain why you chose to recommend what
-     you did.'"                                           — operator, 2026-09-14, card#9550
-
-⛔ AN ITEM THAT WOULD DRAW ANY OF THOSE FOUR COMPLAINTS MUST FAIL THIS LINT. That sentence is the
-card's own done-when and it is the whole specification. The four map onto rules, and the mapping is
-what `coord-ask-operator-fixtures/` drives:
+Files a question for the operator only when it has the parts the operator needs to answer it: a
+plain-English background, at least two options each with its consequence, and a recommendation
+justified from that background. The rules map onto what the operator kept sending items back for,
+and `coord-ask-operator-fixtures/` drives the mapping:
 
     "I don't know what each option means"      -> `consequence-missing`, `options-too-few`
     "explain the background ... easy to
@@ -64,70 +45,38 @@ what `coord-ask-operator-fixtures/` drives:
     "explain why you chose to recommend"       -> `justification-missing`, `generic-justification`,
                                                   `justification-unmoored`, `recommend-unknown-option`
 
-⛔ THE COMMAND PLUS ITS REFUSAL IS THE ENFORCEMENT, AND THE REFUSAL MESSAGE IS THE SPECIFICATION.
-This is not a style preference: asking for the behaviour in agent-definition PROSE was measured
-NULL three independent times on this project (fw#8877, reproduced by card#9240 and card#9235,
-re-measured 2026-09-14 with the plumbing share moving the WRONG way). Structural changes worked;
-prose asking for different behaviour did not. Nobody has to read a standard to learn it here —
-every refusal states the rule, the fix, and the offending text, and `docs/OPERATOR-REGISTER.md` is
-where the same standard is written for a reader who wants it before they write.
+Every refusal states the rule, the fix and the offending text; `docs/OPERATOR-REGISTER.md` writes
+the same standard for a reader who wants it before they write.
 
-WHAT IT CANNOT DO, STATED ONCE SO NOBODY RE-DERIVES IT UNDER PRESSURE TO MAKE IT DO MORE. This
-program checks that an item HAS THE PARTS a good item has, in the right cross-referenced
-relationship to each other. It cannot check that the parts are GOOD: it cannot judge whether
-`## Background` is written in terms a non-engineer can follow, whether a `Justification:` is a
-SOUND argument rather than a plausible-sounding one, or whether all materially different options
-were considered. That gap is the gap between "the PR compiles" and "the PR is correct" — a review
-still exists above a passing build, and here the review is the operator's own read. Three of the
-rules below (`background-too-sparse`, `generic-justification`, `justification-unmoored`) are
-PROXIES for that gap and are named as proxies in their own docstrings, never as comprehension
-checks. `docs/OPERATOR-REGISTER.md § What this cannot check` owns the full statement.
+It checks that an item HAS the parts, cross-referenced correctly; it cannot check that they are
+GOOD. `background-too-sparse`, `generic-justification` and `justification-unmoored` are proxies and
+say so (`docs/OPERATOR-REGISTER.md § What this cannot check`). What reaches the operator at all is
+decided by `docs/process-framework.md § Triage doctrine`; the hook here is that `Decision-class:`
+is a closed enum and `Question:` is required.
 
-THE BAR FOR WHAT REACHES THE OPERATOR IS NOT THIS PROGRAM'S. `docs/process-framework.md § Triage
-doctrine` and engineering-canon #18's MINT GATE own it, and this program deliberately does not
-restate their reasoning (canon #16). What it owns is the one mechanical hook the bar hangs on:
-`Decision-class:` is a CLOSED enum, so a filer who cannot name which class their question belongs
-to has not cleared the gate, and the tool refuses rather than accepting a vague item. A
-`Question:` line is required too — the one-line question the operator's page shows as the item's
-header (card#11145, `rule_question`).
+PM and solo seats only: `registry_root()` refuses an impl seat by name, and is the one place the pm
+and solo layouts differ.
 
-⛔ SCOPE — PM AND SOLO SEATS ONLY. An impl agent sends its questions to its PM; there is no
-operator channel from an impl seat, so filing from one is refused by `registry_root()` rather than
-writing a record nothing will ever render. PM and solo differ in LOCATION ONLY and this tool hides
-it: one function resolves the root and every other line is blind to which branch it took.
+This program files; `operator-register.py` renders the page and applies the answers. Where that
+tool is not on PATH, `filed_notice()` says a filed item reaches the operator only when someone reads
+the registry file.
 
-⛔ THIS PROGRAM FILES; IT DOES NOT RENDER, AND IT SAYS SO WHEN NOTHING ON THIS MACHINE CAN.
-`operator-register.py` is the other half: it re-derives each item's live state, renders the page
-the operator answers, and — `apply --from-paste` — applies the operator's answers back. On a
-machine where it is not installed, a filed item reaches the operator only when a person or an
-agent reads the registry file. `filed_notice()` prints that, CONDITIONALLY on the generator being
-absent from PATH, so the notice retires itself on every seat that installs it rather than becoming
-a stale line somebody has to remember to delete. A tool that files into a void and prints "filed"
-would read as reassurance; this one names what it cannot do.
-
-REWORDING AN OPEN ITEM: `--edit opq-…` replaces that item's question text in place, under the
-same lint, keeping its id — the register is a burndown list of open questions, not a decision
-archive (card#10815); `edit_record()` owns the rule and its refusals. THE EDIT IS THE FILER'S ONE
-SIBLING: it reads the registry through `operator-register.py` installed BESIDE this file
-(`load_register()`), so there is one stream reader, not two. Linting needs nothing beside this
-file.
-
-AN ITEM WHOSE CITED SOURCES HAVE ALL CONCLUDED IS REFUSED, filed or reworded, naming each one
-(`closure_refusal()`, card#12320): the register would withdraw it on its first render, unseen. The
-check is `operator-register.py`'s own live read, asked of the copy beside this file; where it
-cannot be made the item files, and stderr says what was not checked.
+`--edit opq-…` rewords an OPEN item in place under the same lint, keeping its id (`edit_record()`
+owns the rule). It reads the registry through the `operator-register.py` installed beside this file
+(`load_register()`), so there is one stream reader. An item whose cited sources have all concluded
+is refused, filed or reworded (`closure_refusal()`); where that check cannot be made the item files
+and stderr says what was not checked.
 
 exit: 0 = the item meets the shape (and was filed — or reworded, with `--edit` — unless
           `--check-only`)
       1 = at least one finding — NOTHING WAS FILED OR EDITED
       2 = usage/input fault, a registry root that could not be resolved, an item whose cited
-          sources have all concluded (`closure_refusal`), or an `--edit` the
-          registry refuses or could not perform (unknown or duplicated id, already answered or
-          withdrawn, an unreadable stream, no `operator-register.py` beside this file, a failed
-          write), or a
-          filing whose write the filesystem refused (named, never a traceback). A byte in
-          `COORD_AGENT` that is not UTF-8, or an unpaired UTF-16 surrogate in it, is stored as
-          U+FFFD in the filer's (or editor's) identity
+          sources have all concluded, an `--edit` the registry refuses or could not perform
+          (unknown or duplicated id, already answered or withdrawn, an unreadable stream, no
+          `operator-register.py` beside this file, a failed write), or a filing whose write the
+          filesystem refused (named, never a traceback). A byte in `COORD_AGENT` that is not
+          UTF-8, or an unpaired UTF-16 surrogate in it, is stored as U+FFFD in the filer's (or
+          editor's) identity
 """
 
 import argparse
@@ -525,28 +474,13 @@ def _body_text(raw):
 # They are DATA so that the rules read off one place, and a disagreement between a table here and
 # that section is a defect in THIS file — the doc is the standard, this is its enforcement.
 
-# The decision classes, CLOSED. Four of them are engineering-canon #18's own reading of what
-# reaches the operator (business judgement / an outward or irreversible act / a change to what the
-# system accepts or rejects / a regulatory call). `scheduling` is the fifth and it was added
-# because the hand-built precursor to this registry needed it and the four could not hold it: a
-# question about which lane or sprint a card belongs in is not a business call, not an outward
-# act, not a change to what the system accepts, and not a regulatory judgement — it is a
-# placement question, and it had items (operator-directed, card#9550).
-#
-# ⚠ THE FIFTH CLASS TAKES THE SAME BAR AS THE OTHER FOUR, and that is a decision, not an
-# oversight. `DESIGNS/operator-decision-registry.md § 8` offers relaxing the prose proxies for it;
-# nothing ruled on that, and loosening a guard on an unruled guess is what canon #3 forbids. If a
-# real scheduling item is refused for a reason that reads as wrong, that is the evidence the
-# question needed and it goes back to the operator — not a quiet widening here.
-#
-# `design` IS THE SIXTH, AND IT IS THE ONLY CLASS A MERGE GATE READS (card#11037, operator-directed;
-# the register-shape ruling is opq-1792846742-05a9, FOLLOW). A new mechanism goes to the operator
-# as a design before it is built (`docs/USER-GATING.md` § 2g), and `coord-approve` refuses an
-# agent-originated PR unless its `Design-approved:` item is a `design` item whose answer chose the
-# option the item names as its BUILD option (`Build-option:`, required on this class and refused on
-# every other — `rule_build_option`). The class is what makes "the operator approved building it"
-# computable without the register storing the answer: the build option is stated when the item is
-# filed, and the gate reads the answer from the decision comment the register points at.
+# The decision classes, CLOSED. The first four are engineering-canon #18's reading of what reaches
+# the operator. `scheduling` holds placement questions (which lane or sprint a card belongs in) and
+# takes the same bar as the other four; relaxing the prose proxies for it is unruled
+# (`DESIGNS/operator-decision-registry.md § 8`). `design` is the only class a merge gate reads:
+# `coord-approve` accepts an agent-originated PR's `Design-approved:` item only when its answer
+# chose the option named by `Build-option:`, which is required on this class and refused on every
+# other (`rule_build_option`, `docs/USER-GATING.md` § 2g).
 DECISION_CLASSES = ("business", "outward", "accepts", "regulatory", "scheduling", "design")
 
 # The closed heading set. An agent that adds its own `## Why I'm asking` or `## Context` instead of
@@ -566,22 +500,16 @@ CITE_SHAPES = (
      "https://github.com/OWNER/REPO/pull/123"),
 )
 
-# ⛔ CONTENT-FREE JUSTIFICATIONS, AS A CLOSED LIST, AND THE PROVENANCE RULE IS PART OF THE TABLE.
-# Every entry below comes from `DESIGNS/operator-decision-registry.md § 2.4` (the operator-directed
-# design for this card, 2026-09-14), which seeded them as the phrases that say nothing about the
-# actual question. THE LIST GROWS ONE ENTRY PER REAL RULING, CITED BY DATE — never in bulk, and
-# never from an author's intuition about what sounds weak. That is how `pr-body-lint.py`'s
-# `BANNED_OPENERS` grew and it is the only thing that keeps a refusal defensible to the person it
-# refuses.
+# Content-free justifications, a CLOSED list seeded from `DESIGNS/operator-decision-registry.md
+# § 2.4`. It grows one entry per real ruling, cited by date, never from an author's sense of what
+# sounds weak: that is what keeps a refusal defensible to the person it refuses.
 GENERIC_JUSTIFICATIONS = ("it's better", "its better", "it's the right call",
                           "its the right call", "makes sense", "seems reasonable",
                           "best practice", "just because")
 
-# The plain-English floor for `## Background`, in words. DESIGN FIGURE, and it is load-bearing
-# enough to be a constant rather than prose: it is the line between a citation with a label glued
-# to it ("See card#4521. Arm the TLS guard.") and an actual paragraph. It is roughly one short
-# paragraph, proposed by `DESIGNS/operator-decision-registry.md § 2.4`, and that section says
-# outright that it is the kind of number a real corpus should calibrate once real filings exist.
+# The plain-English floor for `## Background`, in words: the line between a citation with a label
+# glued to it ("See card#4521. Arm the TLS guard.") and an actual paragraph. A design figure from
+# `DESIGNS/operator-decision-registry.md § 2.4`, to be calibrated once real filings exist;
 # `docs/OPERATOR-REGISTER.md § Question shape` carries the same figure with a pointer here.
 BACKGROUND_WORD_FLOOR = 25
 
@@ -672,24 +600,13 @@ def continued_value(rows, name):
     r"""The FULL value of the machine-read line `name` in `rows` — its own line plus the lines that
     CONTINUE it — or `None` when the rows carry no such line.
 
-    ⛔ PRESENCE AND VALUE ARE TWO DIFFERENT QUESTIONS AND THEY GET TWO DIFFERENT READS. `Is the
-    line there?` is `field_value()`'s, line-anchored, and it must stay line-anchored: a grammar
-    that spanned lines would take the first non-blank line after a fenced block as a field's value
-    (the `\s`-versus-`[ \t]` defect the kernel's own docstring records). `What does it SAY?` is
-    this one, and it cannot be line-anchored, because the fields this standard actually asks for
-    are PARAGRAPHS. The operator asked each option to state "what changes, what does not, what
-    does it cost" and asked a recommendation to be justified from the context — neither fits on
-    one line, and neither is written on one.
+    Presence and value are two reads. `field_value()` answers whether the line is there and must
+    stay line-anchored, or it would take the first line after a fenced block as a value. This one
+    answers what the line says and cannot be line-anchored, because the fields the standard asks
+    for (an option's consequence, a justification) are paragraphs: a first-line-only read would
+    store a truncated consequence and splice the rest into `description` while the lint passed.
 
-    ⛔ THIS WAS A REAL DEFECT, CAUGHT ON THE FIRST REAL ITEM AND NOT BY REASONING. Filing the
-    standard's own worked GOOD example stored `consequence` as the first line of a four-line
-    sentence ("...at a non-loopback, non-TLS host") and spliced the other three into
-    `description`, so the record the operator would eventually read carried a truncated sentence
-    and a garbled one — while the lint passed, because presence was all it checked. A lint that
-    accepts an item and then stores it wrong is the worst failure this program has: it reports
-    done over something that is not.
-
-    THE VALUE ENDS AT THE FIRST THING THAT IS NOT PROSE CONTINUING IT: a blank line, a heading,
+    The value ends at the first thing that is not prose continuing it: a blank line, a heading,
     another declared field, or a fenced line. That is why `FIELD_NAMES` is closed."""
     out, collecting = [], False
     for _, text, fenced in rows:
@@ -730,16 +647,10 @@ def section_text(rows):
 def words(rows):
     """The PLAIN-ENGLISH words in `rows`, lowercased. Identifiers and fenced lines are not words.
 
-    ⛔ THIS IS A PROSE-DENSITY MEASURE, NOT A COMPREHENSION CHECK, and the difference matters to
-    anyone reading a refusal it produced. Thirty fluent words of pure jargon pass it; a background
-    that names the repo and the host perfectly clearly in twenty words fails it. What it actually
-    separates is a citation-with-a-label from a paragraph, which is the single most common shape
-    of the item the operator sent back.
-
-    FENCED ROWS ARE EXCLUDED and that is deliberate in the strict direction: a pasted log or
-    transcript is full of English words and would clear any floor while explaining nothing. The
-    refusal says so, so an author whose background genuinely IS a worked example knows the cure is
-    to write the paragraph AND keep the example, not to delete the fence."""
+    A prose-density proxy, not a comprehension check: thirty words of jargon pass it and a clear
+    twenty-word background fails it. What it separates is a citation-with-a-label from a paragraph.
+    Fenced rows are excluded because a pasted log is full of English words; the refusal tells the
+    author to write the paragraph and keep the example."""
     out = []
     for _, text, fenced in rows:
         if fenced:
@@ -785,12 +696,10 @@ def rule_decision_class(body, role):
 
 def rule_question(body, role):
     r"""`Question:` — the item's ONE-LINE question, which the register page shows as the header of
-    the item's card (operator ruling, 2026-10-02, card#11145). Required, and exactly once.
+    the item's card. Required, and exactly once.
 
-    It is not derived from `## Background` because the background explains; it does not ask. A
-    first sentence cut by code (`operator-register.py one_line`) is what the page falls back to
-    for a record filed before this field existed, and it is marked there as a fallback. The
-    field grammar already holds the value to ONE line: `[ \t]*`, never `\s*`, after the colon."""
+    It is not derived from `## Background` because the background explains; it does not ask. The
+    field grammar holds the value to ONE line: `[ \t]*`, never `\s*`, after the colon."""
     values = field_values(body, "Question")
     if not values:
         return [Finding("question-missing", 0, "",
@@ -810,11 +719,10 @@ def rule_question(body, role):
 def rule_build_option(body, secs):
     """`Build-option:` — on a `design` item, the label of the ONE option that means "build it".
 
-    It is what `coord-approve`'s design gate accepts: an answer choosing exactly this label
-    approves the design, and every other answer — another option, `other`, `reject`, `defer` — does
-    not (card#11037). So a `design` item must name it once, and it must be an option the item
-    declares. It is refused on every other class: no gate reads it there, and a line that looks like
-    an approval rule and governs nothing is one a reader would trust."""
+    `coord-approve`'s design gate accepts an answer choosing exactly this label and no other, so a
+    `design` item must name it once, as an option the item declares. It is refused on every other
+    class: no gate reads it there, and a line that looks like an approval rule and governs nothing
+    is one a reader would trust."""
     values = field_values(body, "Build-option")
     design = field_value(body, "Decision-class") == "design"
     if not design:
@@ -941,15 +849,11 @@ def rule_options(secs):
 
 
 def rule_recommendation(secs, body):
-    """`Recommend:` must name an option this body actually declared — a real cross-reference, not
-    a proxy — and `Justification:` must be present, specific and moored to the background.
+    """`Recommend:` must name an option this body declared, and `Justification:` must be present,
+    specific and moored to the background.
 
-    ⛔ THE TWO JUSTIFICATION CONTENT RULES ARE PROXIES AND THEY SAY SO IN THEIR OWN MESSAGES. Both
-    are gameable by a determined author: repeat one background word inside an otherwise-generic
-    sentence and `justification-unmoored` passes. They are the cheapest things that catch the
-    operator's repeatedly-named failure mode — a recommendation with no stated reason, or a reason
-    that could have followed any recommendation at all — and claiming more for them than that
-    would be this program asserting it can read."""
+    The two justification content rules are proxies and say so in their messages: one background
+    word repeated in a generic sentence passes `justification-unmoored`."""
     rows = next((r for _, name, r in secs if name == "Recommendation"), None)
     if rows is None:
         return []
@@ -1030,13 +934,10 @@ def findings(body, role=None):
 
 
 # ── Where the registry lives — ONE function, and everything downstream is blind to it ─────────
-# THE REGISTRY'S PRIMITIVES ARE `_operator_registry.py`'s (card#12554): `resolve_role`, `registry_root`
-# — the one answer to where this install keeps its registry, and the impl seat's refusal by name —
-# with `registry_lock`, `append_jsonl`, `read_jsonl` and `jsonl_line`. Imported, never copied, and
-# RE-EXPORTED: every tool that loads this file as a sibling and checks `hasattr(registry_root)`
-# keeps finding it here. The library is installed beside this file (/coord:update area 3).
-# The modules beside this tool are the installed plugin tree, read and never written: no bytecode
-# cache lands beside them (card#13501).
+# The registry's primitives live in `_operator_registry.py`, installed beside this file. They are
+# imported and RE-EXPORTED, so a tool that loads this file as a sibling and checks
+# `hasattr(registry_root)` still finds them. The installed plugin tree is read, never written: no
+# bytecode cache lands beside it.
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 try:
@@ -1101,7 +1002,7 @@ def item_content(body):
                                by_name.get("Recommendation", []), "Justification")},
         "raw_body": body,
     }
-    # ONLY WHEN DECLARED: every other class's record keeps exactly the shape it had (card#11037).
+    # Only when declared, so a record of any other class carries no `build_option` key.
     build = field_value(body, "Build-option")
     if build is not None:
         record["build_option"] = build
@@ -1114,10 +1015,9 @@ def build_record(body, role, now=None):
     The question fields can later be reworded in place while the item is still open
     (`edit_record`); the id, `filed_at` and `filed_by` never change, so the operator answers the
     same id whatever wording they read."""
-    # ⛔ NOT A MODULE-LEVEL IMPORT: `secrets` imports `hmac`, which loads `_hashlib`/OpenSSL, and
-    # `operator-register.py --indicator` EXECUTES this file (via `load_sibling`) on every
-    # assistant message to resolve the seat's registry. This function is the only user.
-    # `operator-register.selftest.py` J13b measures it with `-X importtime` on that path.
+    # Imported here, not at module level: `secrets` loads OpenSSL, and `operator-register.py
+    # --indicator` executes this file on every assistant message. `operator-register.selftest.py`
+    # J13b measures that path with `-X importtime`.
     import secrets
     now = time.time() if now is None else now
     record = {
@@ -1132,9 +1032,8 @@ def build_record(body, role, now=None):
     return record
 
 
-# The symbols `--edit` takes from `operator-register.py`: that file owns the registry's READ side,
-# and a second stream reader here would split lines its own way (r1 review, F6) — and the one
-# "is this item still waiting" predicate, `answer_of` (card#12320).
+# The symbols `--edit` takes from `operator-register.py`, which owns the registry's read side, and
+# `answer_of`, the one "is this item still waiting" predicate.
 _NEED_REGISTER = ("stream_paths", "read_jsonl", "withdrawn_path", "resolved_index",
                   "withdrawn_index", "answer_of", "ANSWER_NONE", "ANSWER_WITHDRAWN",
                   "cited_closure")
@@ -1143,12 +1042,10 @@ _NEED_REGISTER = ("stream_paths", "read_jsonl", "withdrawn_path", "resolved_inde
 def load_register():
     """`(module, None)` or `(None, why_not)` — `operator-register.py`, from BESIDE THIS FILE.
 
-    ⛔ BESIDE THIS FILE AND NOWHERE ELSE. `--edit` REWRITES the lines this reader returns, so the
-    reader must be the one installed as this filer's pair — `/coord:update` installs both into
-    `~/.local/bin`, and in the plugin tree they are siblings too. A copy found elsewhere on PATH
-    could be a different version splitting lines differently, and its split would be written back.
-    `--edit` needs it, and a filing asks it whether the item's cited sources are still live
-    (`closure_refusal`); linting needs nothing beside this file."""
+    Beside this file and nowhere else: `--edit` rewrites the lines this reader returns, and a copy
+    elsewhere on PATH could be a different version that splits lines differently. A filing also
+    asks it whether the item's cited sources are still live (`closure_refusal`); linting needs
+    nothing beside this file."""
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "operator-register.py")
     if not os.access(path, os.R_OK):
         return None, ("`operator-register.py` is not installed beside this file (%s); a filing "
@@ -1177,40 +1074,23 @@ def load_register():
 def edit_record(root, ident, body, role, now=None):
     """Reword the OPEN item `ident` in place. `(path, record, None)` or `(None, None, why_not)`.
 
-    ⭐ THE REGISTER IS A BURNDOWN LIST OF OPEN QUESTIONS, NOT A DECISION ARCHIVE (operator ruling,
-    2026-09-29, card#10815). A decision's permanent home is the thread or card the item cites,
-    where `operator-register.py apply` posts it. So while an item is still OPEN its wording is
-    simply replaced — no revision history, no second item — and the operator answers the SAME id.
-    The body has already passed the same `findings()` lint as a filing; that is the caller's gate.
-    An answer given on a page rendered BEFORE the edit is refused by `apply`, because every answer
-    line carries the revision of the wording it answers (`operator-register.py item_revision`).
+    The register is a burndown list of open questions, not a decision archive: a decision's home is
+    the thread or card the item cites. So an open item's wording is replaced — no history, no second
+    item — and the operator answers the same id. `apply` refuses an answer given on a page rendered
+    before the edit (`operator-register.py item_revision`). The body has already passed `findings()`
+    and `closure_refusal`; those are the caller's gates.
 
-    Refused, and NOTHING is written — `_edit_target()` owns the refusals, so `--check-only` and a
-    real edit cannot disagree:
-      - no `filed` record carries `ident`, or more than one does (which one is the question?);
-      - the item is not waiting on the operator by `operator-register.py`'s `answer_of`, the one
-        predicate the page and the bar read: it is ANSWERED (one `resolved` record — rewording the
-        question under an answer would make the record say the operator answered something they
-        never read — or two, a conflict the renderer shows as UNMEASURED), or it was WITHDRAWN
-        because every source it cites concluded (card#12320). A withdrawal is final, so a reworded
-        withdrawn item would be rewritten and still never shown: the refusal says to file anew;
-      - a line of `resolved.jsonl` or `withdrawn.jsonl` that does not parse, or a stream that
-        cannot be read: the unreadable line may be this item's answer or withdrawal, and a failed
-        read is never read as "open".
-
-    The caller has ALSO refused a body whose citations have all concluded (`closure_refusal`),
-    before this runs: the edit would be withdrawn on the next render.
+    `_edit_target()` owns the refusals, so `--check-only` and a real edit cannot disagree. Nothing
+    is written when no `filed` record carries `ident` or more than one does; when the item is not
+    waiting by `answer_of` (answered, answered twice in conflict, or withdrawn — a withdrawal is
+    final, so the refusal says to file anew); or when an answer or withdrawal line does not parse
+    or a stream cannot be read, since that line may be this item's answer.
 
     The id, `filed_at`, `filed_by` and `filed_role` are kept; every question field is replaced;
-    `edited_at` / `edited_by` say when and by whom it was last reworded (one value, overwritten on
-    the next edit — not a history). Every other line is written back verbatim, unparseable ones
-    included.
-
-    ⛔ THE READ AND THE REPLACE HAPPEN UNDER `registry_lock()`, THE LOCK EVERY APPEND TAKES. Without
-    it a record another filer appended between this read and the replace is overwritten — a filing
-    lost with no error. The new file is written to a UNIQUE temp name beside the stream (two edits
-    never share one), given the stream's mode, and installed with `os.replace`; a failed write or
-    replace removes the temp file and is reported (exit 2), and the stream is untouched."""
+    `edited_at` / `edited_by` record the last rewording only. Every other line is written back
+    verbatim, unparseable ones included. The read and the replace happen under `registry_lock()`,
+    the lock every append takes, so an append between them cannot be overwritten; the write goes
+    through `_replace_stream`, and a failure leaves the stream untouched (exit 2)."""
     reg, why = load_register()
     if reg is None:
         return None, None, why + " Nothing was edited."
@@ -1258,18 +1138,14 @@ def _replace_stream(path, text):
 def closure_refusal(body):
     """`(refusal, note)` — may this item be filed (or an item reworded to it) at all?
 
-    ⛔ AN ITEM WHOSE CITED SOURCES HAVE ALL CONCLUDED IS REFUSED, NAMING EACH ONE (card#12320 r1
-    review, BLOCKER; a sola-pm ruling). `operator-register.py` withdraws an unanswered
-    item the moment a render reads every source it cites as concluded, and a withdrawal is final —
-    so such an item, filed, is withdrawn on its first render and never reaches the operator, and a
-    refile goes the same way. The refusal is that render's own predicate, asked of
-    `operator-register.py`'s `cited_closure` (the same live read, the same `concluded_labels`),
-    not a second copy of it here.
+    An item whose cited sources have all concluded is refused, naming each one: the register
+    withdraws such an item on its first render, finally, so it would never reach the operator. The
+    predicate is `operator-register.py`'s own `cited_closure`, not a copy of it.
 
-    `refusal` is the message (exit 2, nothing written). `note` is said when the check could not be
-    made — no `operator-register.py` beside this file, no config, a source that could not be read:
-    an unread citation never counts as concluded, so the item files, and the note says what was not
-    checked. Both `None`: at least one cited source is still open."""
+    `refusal` is the message (exit 2, nothing written). `note` says what could not be checked — no
+    `operator-register.py` beside this file, no config, an unreadable source — and the item then
+    files, because an unread citation never counts as concluded. Both `None`: at least one cited
+    source is still open."""
     reg, why = load_register()
     if reg is None:
         return None, why
@@ -1362,16 +1238,9 @@ def append_record(root, record):
 def filed_notice():
     """The line that says what this machine CANNOT do with a filed item — or nothing, once it can.
 
-    ⛔ AN ENFORCEMENT MECHANISM THAT CANNOT FIRE MUST SAY SO. `operator-register.py` is the
-    generator that re-derives each citation's live state, renders the artifact the operator
-    answers, and applies the answers back. On a machine where it is not on PATH, a filed item
-    reaches the operator only when a person or an agent reads the registry file — so a bare
-    "filed." here would be reassurance, not a report.
-
-    THE NOTICE IS CONDITIONAL ON THE GENERATOR'S ABSENCE FROM PATH, so it retires ITSELF on every
-    seat that installs it. A stale caveat nobody remembered to delete is the same defect one
-    direction over: it would tell every future filer that a tool sitting right there does not
-    exist."""
+    Without `operator-register.py` on PATH a filed item reaches the operator only when someone
+    reads the registry file, so a bare "filed." would be reassurance, not a report. The notice is
+    conditional on that absence, so it retires itself on a seat that installs the generator."""
     for directory in os.environ.get("PATH", "").split(os.pathsep):
         if directory and os.path.isfile(os.path.join(directory, "operator-register.py")):
             return None
@@ -1479,11 +1348,9 @@ def file_item(args, body, role):
         path = append_record(root, record)
     except OSError as exc:
         # The same contract as `--edit`'s failed write: a named reason and exit 2, never a
-        # traceback exiting 1 — which is the LINT's code, and would read as "the item has
-        # findings" (r2 review, N2). The append makes no temp file, so there is none to remove.
-        # An ENCODE failure is not caught here and not meant to be: the body and the
-        # `COORD_AGENT` identity (`filed_by` / `edited_by`) are both decoded by the one
-        # primitive (`read_body` / `env_text`) to text with no lone surrogate.
+        # traceback exiting 1, the lint's code. The append makes no temp file to remove. An encode
+        # failure is not caught: `read_body` / `env_text` decode the body and `COORD_AGENT` to text
+        # with no lone surrogate.
         sys.stderr.write("coord-ask-operator: the item meets the shape but was NOT filed — "
                          "%s could not be written (%s: %s). A failure part-way through the "
                          "write can leave a partial last line, which the renderer reports by "
@@ -1553,11 +1420,9 @@ def main(argv):
     role = resolve_role()
     found = findings(body, role)
 
-    # ⛔ THE ROOT IS RESOLVED BEFORE ANYTHING IS WRITTEN AND AFTER THE LINT, NEVER BETWEEN. A
-    # refusable step and a writing step in one command run the refusable one FIRST (canon #14):
-    # a lint that passed and a root that then could not be resolved must leave NOTHING behind,
-    # and it does, because the only writes in this program — the append and the `--edit` rewrite
-    # in `write_item` — are made after both have succeeded.
+    # The root is resolved after the lint and before any write (canon #14: the refusable step
+    # first), so a passing lint whose root cannot be resolved leaves nothing behind; the only writes
+    # are in `write_item`.
     record, path = None, None
     if not found:
         record, path, rc = write_item(args, body, role)

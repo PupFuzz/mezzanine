@@ -69,7 +69,7 @@
 #
 # `bin/dependency-audit-fixtures/*` has no row either, for the same reason (JSON and lockfiles, no
 # header), and unlike the set above NOTHING pins it: upstream's selftest carries no per-fixture
-# sha256, so no check compares those files to the source. They were byte-identical to coord 0.79.0's
+# sha256, so no check compares those files to the source. They were byte-identical to coord 0.81.0's
 # `templates/security/fixtures/` when vendored, except the README, which names this path and drops
 # the rows for `shipped-imports/`, which this repository does not carry.
 #
@@ -100,19 +100,20 @@ ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 MANIFEST=(
   "bin/promote-cards-by-token|e2f131f796baa93a5aa9cec620969bcaa21ac7fe|796695b361003301c8b79f3f9606d6bcb5f4b002faa44f2b4120f687aa0ac973|#"
   "bin/promote-cards-by-token.selftest.sh|e2f131f796baa93a5aa9cec620969bcaa21ac7fe|258d8e7f083b6db44381e7bd1d8136d44a6914868db54b1809ec63227391d073|#"
-  "bin/pr-body-lint.py|coord 0.79.0 @ 31191341a2176a81f5e15b6d72e80282a2df168c|545b96d6cfe749263456fd18c56ddbfcde7a484f34b5c183bf394427d185171c|#"
-  "bin/pr-body-lint.selftest.py|coord 0.79.0 @ 31191341a2176a81f5e15b6d72e80282a2df168c|541327a4b0a885b84898d1c7d3764b8fc26dfbf9e21965a24cee6e428326e18b|#"
-  ".github/workflows/dependency-audit.yml|coord 0.79.0 @ 31191341a2176a81f5e15b6d72e80282a2df168c|c1687bcb0f5800402396b4b3937a184feac78bd6c63fa7a94e56b411cde8fd4f|#"
-  ".github/workflows/dependency-ref-matrix.yml|coord 0.79.0 @ 31191341a2176a81f5e15b6d72e80282a2df168c|cdbff931380dc3ad6b47e3edf466e45d3229889fed1bd8cdd048b87d05e69368|#"
-  "bin/dependency-audit.selftest.sh|coord 0.79.0 @ 31191341a2176a81f5e15b6d72e80282a2df168c|b16fc0af2e524c2dc12bb682d4195e9703641983d263e68aa96663dcafc990c5|#"
-  "bin/dependency-selftest-lib.sh|coord 0.79.0 @ 31191341a2176a81f5e15b6d72e80282a2df168c|05a5c4d411fd0fdc08cc2de3da8bbb9b9f8214d1215fa92d5811ed91e2c17592|#"
-  ".github/workflows/dependency-advisory-notices.yml|coord 0.79.0 @ 31191341a2176a81f5e15b6d72e80282a2df168c|63c36f0361818fcfa6487798ab09da97b31c55cfcd262faded8408ea8dee9c58|#"
-  "bin/dependency-advisory-notices.selftest.sh|coord 0.79.0 @ 31191341a2176a81f5e15b6d72e80282a2df168c|c77c9e79242e3a82f663e21733bfa5dccc5d32167e01e1ca71099eae3ae4a2a7|#"
-  "bin/dependency-advisory-notices-shape.selftest.sh|coord 0.79.0 @ 31191341a2176a81f5e15b6d72e80282a2df168c|4f60270f4c02ff503a35361d67cdb28e05d64f98e6ec5ea973c41faf3d7bccd4|#"
-  "bin/coord-ask-operator|coord 0.79.0 @ 31191341a2176a81f5e15b6d72e80282a2df168c|507ca2e19763d03d5ebcc9bb9ce97c49944bd6ecec76dab7546e9503a5d46d19|#"
-  "bin/_operator_registry.py|coord 0.79.0 @ 31191341a2176a81f5e15b6d72e80282a2df168c|55571560eaaa204d727357dea9d68b59f34d32f041e14fd88f34849fcf80df4f|#"
-  ".github/workflows/dl-traceability.yml|coord 0.79.0 @ 31191341a2176a81f5e15b6d72e80282a2df168c|d64c7fc79f76eda5cfaf671b44bfacbb2647cc5e491f06c303c4c5aed3956e3d|#"
-  "bin/dl-traceability.selftest.sh|coord 0.79.0 @ 31191341a2176a81f5e15b6d72e80282a2df168c|a52a3d64e31d897a8c5d1da3bf68d0762a92cdb2960079fd60a5f59c8aaebb4a|#"
+  "bin/pr-body-lint.py|coord 0.81.0 @ e73e10f5cac7779b642f6f00bca0b6fc7dfcbb19|a22f3097a808511af15ebdf7ee6abfa53a2b69521af364a3bb19fbd4b27af949|#"
+  "bin/pr-body-lint.selftest.py|coord 0.81.0 @ e73e10f5cac7779b642f6f00bca0b6fc7dfcbb19|78c5e8f151ebb25f4bd9490136ad4cac52bdca70bce698f6d99ac6f232d63a99|#"
+  ".github/workflows/dependency-audit.yml|coord 0.81.0 @ e73e10f5cac7779b642f6f00bca0b6fc7dfcbb19|8a67101d6b718da23f52f0155118dfecbefbb84f3ae5c7064b904a5b86af8230|#"
+  ".github/workflows/dependency-ref-matrix.yml|coord 0.81.0 @ e73e10f5cac7779b642f6f00bca0b6fc7dfcbb19|7b743f808d37fff5da39ea3617ae3654224ff637377b86ef40ab00c115a14591|#"
+  "bin/dependency-audit.selftest.sh|coord 0.81.0 @ e73e10f5cac7779b642f6f00bca0b6fc7dfcbb19|45828575c92bdde4c0715b81914e2405985f4d37f034c30d8b33c7d1aa5d24bb|#"
+  "bin/dependency-audit-sources.selftest.sh|coord 0.81.0 @ e73e10f5cac7779b642f6f00bca0b6fc7dfcbb19|90da2b8857d7d46a50e11fc493895d604f8d7378503f1819adb34e287a6cae1c|#"
+  "bin/dependency-selftest-lib.sh|coord 0.81.0 @ e73e10f5cac7779b642f6f00bca0b6fc7dfcbb19|67694942935489026c0fe5e6eb1d98518325b862422ea2311ab123b992fb8831|#"
+  ".github/workflows/dependency-advisory-notices.yml|coord 0.81.0 @ e73e10f5cac7779b642f6f00bca0b6fc7dfcbb19|1f9ff54767fe1dc64ecf52143249010156d607805685be95b2bf90acd8585120|#"
+  "bin/dependency-advisory-notices.selftest.sh|coord 0.81.0 @ e73e10f5cac7779b642f6f00bca0b6fc7dfcbb19|c3a2d542f6775acd111b1dfe49aa7b0f82a1089b6560b2d9e36a3ddf6dce4635|#"
+  "bin/dependency-advisory-notices-shape.selftest.sh|coord 0.81.0 @ e73e10f5cac7779b642f6f00bca0b6fc7dfcbb19|4f60270f4c02ff503a35361d67cdb28e05d64f98e6ec5ea973c41faf3d7bccd4|#"
+  "bin/coord-ask-operator|coord 0.81.0 @ e73e10f5cac7779b642f6f00bca0b6fc7dfcbb19|cab2ea9974ddd4d49d1c37b72be216abf8f017edee1e0832369d2c3b79433c95|#"
+  "bin/_operator_registry.py|coord 0.81.0 @ e73e10f5cac7779b642f6f00bca0b6fc7dfcbb19|41f9f3a779a16f3759da7c7ef95d2f6444603f5c005edc74ca4c7a1f1cb5b7eb|#"
+  ".github/workflows/dl-traceability.yml|coord 0.81.0 @ e73e10f5cac7779b642f6f00bca0b6fc7dfcbb19|f1701aff7752dad7a0c2144f6124ce978ffd4b58a9e609e7e1e12310213a5ac9|#"
+  "bin/dl-traceability.selftest.sh|coord 0.81.0 @ e73e10f5cac7779b642f6f00bca0b6fc7dfcbb19|a52a3d64e31d897a8c5d1da3bf68d0762a92cdb2960079fd60a5f59c8aaebb4a|#"
   "server/public/js/vendor/three/three.module.js|three 0.187.0 @ 7e89746a687bb88271253698fa108b1dd59825d0 (npm, r187)|104f56145899722094556490d787aae0617cc2fc3382f31df02d724ea1aee341|//"
   "server/public/js/vendor/three/three.core.js|three 0.187.0 @ 7e89746a687bb88271253698fa108b1dd59825d0 (npm, r187)|613e370f76638fdef83926642bf256dc9615684922de1ce1f63a8583e5d78578|//"
   "server/public/js/vendor/three/examples/jsm/loaders/GLTFLoader.js|three 0.187.0 @ 7e89746a687bb88271253698fa108b1dd59825d0 (npm, r187)|532ac726e120039acbcd6cf54328c57acbf7b438176afaa6951257126d11bff1|//"
@@ -152,10 +153,8 @@ FRAGMENTS=(
   ".github/workflows/dependency-audit.yml|(1) the pinned osv-scanner install step|SHA256=ca69b3d3cd08f889a49dc0a383122f71cc528b83803671df5fd874d97485b108"
   ".github/workflows/dependency-audit.yml|(2) the CUSTOMIZE ZONE's pointer to this repo's selftest path|runs verbatim (bin/dependency-audit.selftest.sh"
   ".github/workflows/dependency-ref-matrix.yml|(1) the uses: slug names this repo|uses: PupFuzz/mezzanine/.github/workflows/dependency-audit.yml@dev"
-  "bin/dependency-audit.selftest.sh|(2) the card#11434 comment carries no private coordination reference|# card#11434 (backend) within card#11604:"
   "bin/dependency-selftest-lib.sh|(1) the fixtures path bin/dependency-audit-fixtures/|HERE/dependency-audit-fixtures\""
   "bin/coord-ask-operator|card#13794 (1), the rt citation example spelled in two parts|\"rt\" + \"#1234\""
-  "bin/coord-ask-operator|card#13794 (2), the closure-refusal docstring without a comment id|BLOCKER; a sola-pm ruling)."
 )
 
 # --- The version leg: <repo-relative path>|<lockfile, repo-relative>|<the lockfile's packages key>

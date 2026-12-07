@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# ── VENDORED from coord 0.79.0 — the selftest of the advisory-notices workflow's YAML shape. A body edit reds bin/vendor-pin-check.sh until declared below. ──
+# ── VENDORED from coord 0.81.0 — the selftest of the advisory-notices workflow's YAML shape. A body edit reds bin/vendor-pin-check.sh until declared below. ──
 #
 #   upstream repo     PupFuzz/agent-board-framework  (PRIVATE — a public CI runner cannot clone it)
 #   upstream path     plugins/coord/templates/security/dependency-advisory-notices-shape.selftest.sh
-#   vendored from     31191341a2176a81f5e15b6d72e80282a2df168c   (marketplace, the v0.79.0 release merge)
-#   plugin version    coord 0.79.0
+#   vendored from     e73e10f5cac7779b642f6f00bca0b6fc7dfcbb19   (marketplace, the v0.81.0 release merge)
+#   plugin version    coord 0.81.0
 #   upstream sha256   2e2ba50b489ff10be8c477e3f136c9cfd0deb75640ff70108751763f11a09e68
 #
 # That sha256 is the WHOLE upstream file; `bin/vendor-pin-check.sh` pins the BODY (from the first
 # line that is neither blank nor a comment), which is a different figure. Re-derive this one
-# against a marketplace clone:   git show 31191341:plugins/coord/templates/security/dependency-advisory-notices-shape.selftest.sh | sha256sum
+# against a marketplace clone:   git show e73e10f5:plugins/coord/templates/security/dependency-advisory-notices-shape.selftest.sh | sha256sum
 #
 # DECLARED LOCAL EDITS — none. The text below this block was upstream's byte for byte when vendored
 # (checked by diff against the commit above); the body pin holds it there.
