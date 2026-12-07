@@ -7,12 +7,13 @@ use Tests\TestCase;
 
 /**
  * **The 3-D floor's light never clips, its ramp parts a top from a front from a side, its ground shade covers the
- * walls once, the room stands on a slab whose drop darkens the backdrop round it, and every wall wears its cap, skirting
- * and rail as it stands or lowers** — `docs/design/plan-13033-stage2-3d-floor.md` § 14.5 checks 1, 2 and 5, § 14.7's
- * check and § 14.8's (card#13033, card#13522, card#13523), `FLOOR.md` § 12's *Floor 3-D light*, *Floor 3-D ramp*,
- * *Floor 3-D ground shade*, *Floor 3-D backdrop* and *Floor 3-D wall dress* rows.
- * `look-probe.mjs` reads `floor3d/look.js` and `floor3d/shade-rects.js` under node, and the wall runs and the slab over
- * the floor screen's own scenes of the shipped default — where it also stands the furniture through
+ * walls once, the room stands on a slab whose drop darkens the backdrop round it, every wall wears its cap, skirting
+ * and rail as it stands or lowers, and a walker's shade follows its body** — `docs/design/plan-13033-stage2-3d-floor.md`
+ * § 14.5 checks 1, 2 and 5, § 14.7's check, § 14.8's and § 14.9's (card#13033, card#13522, card#13523, card#13526),
+ * `FLOOR.md` § 12's *Floor 3-D light*, *Floor 3-D ramp*, *Floor 3-D ground shade*, *Floor 3-D backdrop* and *Floor 3-D
+ * wall dress* rows. `look-probe.mjs` reads `floor3d/look.js` and `floor3d/shade-rects.js` under node, builds
+ * `floor3d/ground-shade.js`'s decal there to follow two walkers, and reads the wall runs and the slab over the floor
+ * screen's own scenes of the shipped default — where it also stands the furniture through
  * `floor3d/furniture.js` and holds each shade, and each lamp's pool, under the body rule W stood (§ 15.3).
  *
  * ⚠ WHAT A GREEN HERE IS NOT: a drawing. That the page lights the scene with these figures and draws the shade over its
@@ -74,6 +75,14 @@ class TheThreeDFloorsLightNeverClipsTest extends TestCase
                 'skirting: freeze({ h: 0.08, proud: 0.008 }),', 'skirting: freeze({ h: 0.08, proud: 0 }),', 'trim'],
             'the cap in the wall\'s own colour' => [$look,
                 'cap: palette.view.partition_cap,', 'cap: palette.view.partition,', 'trim'],
+            'no shade laid for a walker (the still bodies\' alone)' => ['../floor3d/shade-rects.js',
+                'for (const { key, h } of walking) {', 'for (const { key, h } of []) {', 'walker'],
+            'a walker\'s shade left where it was first laid' => ['../floor3d/ground-shade.js',
+                "                    slot.set(next);\n", '', 'walker'],
+            'a walker\'s shade drawn while its body is not' => ['../floor3d/ground-shade.js',
+                'at.copy(HIDDEN);', 'at.identity();', 'walker'],
+            'every instance uploaded on a walker\'s move, not the walkers\' run' => ['../floor3d/ground-shade.js',
+                "                mesh.instanceMatrix.addUpdateRange(16 * walkers[0].i, 16 * walkers.length);\n", '', 'walker'],
         ];
     }
 

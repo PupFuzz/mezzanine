@@ -1613,7 +1613,7 @@ ratio's cap, and red under a second plant, the light never tinted for the phase.
    § 14.8).
 3. Furniture surface: a cream rim and an inked edge on the kit (an outline pass or inverted hulls), § 10.4's line in 3-D.
 4. Lit things: a monitor's and a lamp's faint glow on the desk top after dark; the tank's water lit.
-5. A walking body's shade, moving with it (this pass keeps the discs' population: still bodies).
+5. ✅ A walking body's shade, moving with it (built by card#13526 — § 14.9).
 6. ~~The 3-D rendering of a degraded desk's dimming, if the smell above is confirmed.~~ Built (card#13527).
 7. Real shadow maps, only if the operator wants furniture to shade furniture — with § 6's budget re-derived first.
 
@@ -1721,6 +1721,51 @@ picture of a lowered wall). The rail runs round the side walls and the partition
 the restroom door's jambs. The cap reads as a darker top edge, the skirting as a darker foot. **Unverified:** a real
 GPU, and the operator's reading of the sandbox. **Not defended:** the `cottage` band's plate rail stands about 0.1 units
 above the house rail, so on a cottage floor the two rails meet at the back corners with a step.
+
+### 14.9 A walking body's shade (card#13526, 2026-12-07)
+
+**The shape.** A walker gets the same soft shade a still body of its height has, and it moves with the body. The rect
+lists it like any other (`shadeRects(world, footprints, still, walking, phase)`), but its rect names the body it follows
+(`follow`, the body's key) instead of a place. The list, and so the decal's mesh, therefore stays the same while the
+walker walks; it changes only on a paint, as before. On every frame it draws, `floor-paint.js`'s `draw()` places the
+bodies and then calls `ground-shade.js`'s `follow(bodies.foot)`, which sets each walker's instance under the foot of its
+body as just placed. While the body is not drawn, its instance is scaled to nothing: while the body is out of sight in
+the cab, inside the restroom, or not yet built. When the walk ends, the next paint seats the body and its shade is a
+still body's again; between the walk's end and that paint the body stands where it stopped, and its shade stays under
+it.
+
+**Why this, and what was rejected.**
+- **Matrices of the existing decal, not a mesh of its own.** A walker's shade is one more instance of the one decal, so
+  § 6's fixed term and the 260 total are unchanged, and no geometry is rebuilt while it walks.
+- **The body's drawn position, not a second reading of the route.** `foot()` reads the position the bodies' clock just
+  set on the body, so the shade cannot drift from it, and a body that is hidden or not yet built has no shade.
+- **Only the walkers' instances are uploaded, and only when one moved.** The walkers' rects follow the still bodies'
+  as one run, so `follow()` uploads that run alone (`addUpdateRange`), 16 floats a walker. A frame in which no walker
+  moved, such as a camera turn with the walker standing at the door, uploads nothing. It compares each matrix as the
+  single-precision buffer stores it.
+
+**Per-frame cost.** For each walker: one matrix built and compared with the 16 floats it replaces. When one moved, one
+upload of `16 × walkers` floats. No draw call, mesh, geometry or pass is added. The frame loop draws while a walker walks
+anyway (§ 3.5), so the shade asks for no frame of its own.
+
+**Reduced motion.** Nothing changes. Under reduced motion the scene gives a walk no legs (`scene.js`'s `noWalk()`, and
+no snack or restroom trip), so the world has no walkers and the list has no walker rect.
+
+**The checks, each seen red once.**
+1. `look-probe.mjs`'s `walker` leg (`TheThreeDFloorsLightNeverClipsTest`). `shadeRects()` lays one rect a walker, a
+   still body's for its height, naming its key and placed nowhere, in one run straight after the still bodies'. The
+   decal, built under node over a drawn scene's rects, lies each walker's shade where `follow()` is told its body
+   stands, follows it when it moves, hides it while it is not drawn, and leaves every other instance where it lay. It
+   uploads the walkers' run alone, only on a follow that moved one. Plants: no walker rect laid; the shade left where it
+   was laid; the shade drawn while its body is not; every instance uploaded.
+2. `tools/design/floor3d.browser.mjs`'s `motion` row. As the walker walks out by the elevator, each read of the page
+   holds its shade under its body while it is drawn and hidden while it is not. A body and its shade apart on two reads
+   in a row is a defect, since one read can land between a body placed and the frame that follows its shade. Plant: the
+   follow never called.
+
+**Not defended.** A rider's shade in the cab is drawn there, and the floor's discard drops whatever of it lies off the
+planes' union box, as it does for every shade but the drop. A walker's shade is round, so it does not turn with the
+body.
 
 ## 15. Placement review — where each floor's objects stand, 2-D and 3-D (2026-11-20)
 
