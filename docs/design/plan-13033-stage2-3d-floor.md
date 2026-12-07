@@ -1422,7 +1422,7 @@ script at 1400 × 1000 and not committed (the repo holds no real floor's content
 4. **The room floats in a flat field.** The clear colour is one flat `--house-trim`; nothing grounds the slab the
    floor stands on. (Not in this pass — built by card#13522, § 14.7.)
 5. **Furniture is one flat fill per part.** The kit is recoloured per material with no texture, edge or rim; § 10.4's
-   cream rim and inked line have no 3-D counterpart. (Not in this pass — § 14.6.)
+   cream rim and inked line have no 3-D counterpart. (Not in this pass — built by card#13524, § 14.9.)
 6. **The walls are bare slabs.** No cap tone, skirting or rail on the partitions and side walls, beside a band that
    has all three. (Not in this pass — built by card#13523, § 14.8.)
 
@@ -1611,7 +1611,8 @@ ratio's cap, and red under a second plant, the light never tinted for the phase.
    (built by card#13522 — § 14.7).
 2. ✅ Wall dress: a cap, a skirting and the band's rail carried round the side walls and partitions (built by card#13523 —
    § 14.8).
-3. Furniture surface: a cream rim and an inked edge on the kit (an outline pass or inverted hulls), § 10.4's line in 3-D.
+3. ✅ Furniture surface: a cream rim and an inked edge on the kit, § 10.4's line in 3-D (built by card#13524 — § 14.9,
+   in the furniture's own materials rather than an outline pass or inverted hulls).
 4. Lit things: a monitor's and a lamp's faint glow on the desk top after dark; the tank's water lit.
 5. A walking body's shade, moving with it (this pass keeps the discs' population: still bodies).
 6. ~~The 3-D rendering of a degraded desk's dimming, if the smell above is confirmed.~~ Built (card#13527).
@@ -1721,6 +1722,68 @@ picture of a lowered wall). The rail runs round the side walls and the partition
 the restroom door's jambs. The cap reads as a darker top edge, the skirting as a darker foot. **Unverified:** a real
 GPU, and the operator's reading of the sandbox. **Not defended:** the `cottage` band's plate rail stands about 0.1 units
 above the house rail, so on a cottage floor the two rails meet at the back corners with a step.
+
+### 14.9 The furniture's edges — a thin inked line and a soft rim (card#13524, 2026-12-07)
+
+**The shape.** Every piece of furniture — a kit piece, a first-party piece, a dressing, a placeholder's slab — is drawn
+with a thin line on each of its creases and on a rounded part's silhouette, and a soft band of the theme's highlight just
+inside the line: `FLOOR.md` § 10.4's paint rules, *a cream rim, every line its fill mixed halfway to the ink*, in 3-D.
+`floor3d/ink.js` draws both in the furniture's own materials; `furniture.js` marks every geometry it stands and inks every
+material it makes. The figures are `FLOOR.md` § 12's *Floor 3-D furniture edge* row (`look.js`'s `LOOK.edge`); the
+colours are the floor theme's `RULES`.
+
+**How.** Each triangle's vertices carry `edgeMark`: their barycentric corner, with the component of each edge that is
+not a crease held at 1. The fragment stage reads its distance to the nearest crease in pixels as
+`min(edgeMark / fwidth(edgeMark))`, and a smooth surface's distance to its silhouette as `|N·V| / fwidth(|N·V|)`. Inside
+the line's width the fill is mixed toward the ink in sRGB, as the 2-D paint mixes it, before the light is summed, so a
+line shades with its face; past the line, the rim mixes the summed light toward the highlight, fading over its width.
+Both land before the colour-space conversion, and a desk's treatment (`desk-light.js`) acts after it, so a dimmed desk
+dims its edges with its faces.
+
+**What a crease is.** An edge is a crease unless another triangle along it has a shading normal there within 40° of
+this one's — *along it* meaning sharing it end to end, or, for an edge no triangle shares, lying along part of its
+length. So a flat-shaded box's corners are lines and its faces' diagonals are not; a smooth-shaded sphere has none; a
+leaf (one quad each way round) is lined round its border only. The kit's files were measured before the rule was
+chosen: every file is indexed and flat-shaded where it is creased (no edge sharper than 30° keeps a shared normal);
+several carry T-junctions along flat faces — every unshared edge of the tables, the desk and the coat rack lies along
+another, as do many of the open bookcase's — and zero-area triangles, which draw nothing and are no one's neighbour, so neither draws a stray line;
+the round lamps are hexagonal (60° facets) and the sofas' arms chamfered at 45°, both lined.
+
+**Why this, and what was rejected.**
+- **In the faces' own draw, not an outline pass or inverted hulls.** Either draws the furniture a second time: § 6's
+  furniture term would double (39 calls on the cap floor, measured before and after) and the 260 total would lose most
+  of its margin. The marks cost a vertex attribute and, since a mark is per triangle, the kit's indexed files are
+  de-indexed once as they load: memory, not calls or triangles.
+- **Screen-space widths, not world-space.** A line in world units vanishes at the entry's distance and thickens close
+  up; a width in CSS px (times the renderer's pixel ratio) stays the thin line the 2-D art draws at every pose.
+- **A crease by shading normals, not by the faces' angle alone.** A chibi's six-sided bead is 60° between facets and
+  smooth-shaded; an angle alone would line every facet of every round part.
+- **The rim inside the line, not outside the silhouette.** The 2-D rim lies just outside the outline; a mesh cannot
+  paint outside itself without a second pass, so the rim is the band just inside the line, where a bevel would catch
+  the light.
+
+**The population, the budget.** Every furniture mesh: `inspect().ink.meshes`, each marked and inked. No call is added
+and no triangle: `floor3d.browser.mjs`'s `budget` row prints the furniture term at 39 calls and 14,830 triangles on
+the cap floor before the edges and after them, and the floor's total calls unchanged.
+
+**The checks, each seen red once.**
+1. `ink-probe.mjs` (`TheThreeDFloorsFurnitureIsInkedTest`). `marks`: a box lines its twelve edges and not its
+   diagonals, a smooth sphere lines nothing, a flat face split by a T-junction with a zero-area triangle along it lines
+   its border and nothing inside, a leaf lines its border and not its diagonal. `furniture`: over the shipped default,
+   every stood mesh is marked and inked, every material compiles with the line and the rim (and, at a desk, the desk's
+   treatment after both), at `LOOK.edge`'s figures in the house theme's colours. `shader`: an inked material treated as a
+   desk's patches Three's own source in that order. `rules`: `LOOK.edge.ink` mixes a fill as `themes/paint.js`'s
+   `brushes().line()` does. Plants: every edge a line; the T-junction search dropped; a zero-area triangle counted as a
+   neighbour; a kit primitive unmarked; a kit material uninked; the rim painted after the pixel is shown; the line mixed
+   a third of the way.
+2. `tools/design/floor3d.browser.mjs`'s `ink` row, on the cap floor drawn at a pixel ratio of 2: every furniture mesh
+   marked and inked, the widths at that ratio, the colours the floor theme's `RULES`. Plants: the widths at a pixel
+   ratio of 1; a kit material uninked.
+
+**Seen by eye** (the `look` row's pictures, by day and at night, from the entry and close to a desk, and the `ink` row's
+at 2×): the kit's pieces outlined at their corners, the rounded first-party pieces at their silhouettes, the rim a soft
+light band inside each line. **Unverified:** a real GPU, and the operator's reading of the sandbox — the rim's width and
+strength are chosen by eye.
 
 ## 15. Placement review — where each floor's objects stand, 2-D and 3-D (2026-11-20)
 

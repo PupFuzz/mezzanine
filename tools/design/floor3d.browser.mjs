@@ -1772,6 +1772,49 @@ const ROWS = {
       } finally { p.close(); }
     },
   },
+
+  ink: {
+    what: 'the furniture\'s edges on the cap floor, drawn at a device pixel ratio of 2: every furniture mesh carries its crease marks and draws them, and the line and the rim are LOOK.edge\'s widths at the renderer\'s own pixel ratio, in the floor theme\'s line and highlight colours',
+    base: { run: capFloor(), media: REDUCE },
+    plants: [
+      ['the edges\' widths at one device pixel a CSS pixel', { plant: [P(PAINT, '                rules: (own ?? house).RULES,\n                pixelRatio: renderer.getPixelRatio(),', '                rules: (own ?? house).RULES,\n                pixelRatio: 1,')] }],
+      ['a kit material drawn without its edges', { plant: [P('js/floor3d/furniture.js', '            const material = lined({ color: new Color(colourAt(palette, path)) });', '            const material = toon({ color: new Color(colourAt(palette, path)) });')] }],
+    ],
+    async run(chrome, c) {
+      const p = await open(chrome, c);
+      if (p.failed) return { defects: [p.failed], facts: {} };
+      try {
+        const d = [];
+        // the renderer reads the device's ratio once, as it is made: the page is drawn again on a 2× display
+        await p.b.page('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 2, mobile: false });
+        await p.b.page('Page.reload');
+        // every kit file answered: the furniture's meshes are as many for three reads a second apart
+        const counts = [];
+        for (let k = 0; k < 120 && !(counts.length >= 3 && counts.slice(-3).every((n) => n > 0 && n === counts.at(-1))); k++) {
+          await sleep(1000);
+          counts.push((await p.inspect().catch(() => null))?.ink?.meshes.length ?? 0);
+        }
+        const i = await rested(p);
+        const ink = i.ink;
+        if (ink === null || ink.meshes.length === 0) return { defects: ['CONTROL: the page stood no furniture — no edge was measured'], facts: {} };
+        const ratio = i.look.pixelRatio;
+        if (ratio !== 2) d.push(`CONTROL: the renderer draws at a pixel ratio of ${ratio}, not the 2 emulated — the widths' scaling was not measured`);
+        const unmarked = ink.meshes.filter((m) => !m.marked).length;
+        const uninked = ink.meshes.filter((m) => !m.inked).length;
+        if (unmarked > 0) d.push(`${unmarked} of ${ink.meshes.length} furniture meshes carry no crease marks`);
+        if (uninked > 0) d.push(`${uninked} of ${ink.meshes.length} furniture meshes draw no edges`);
+        const { RULES } = await import(pathToFileURL(join(REPO, 'resources', 'floor', 'themes', ink.theme, 'theme.js')).href);
+        const { linear, srgb } = await import(pathToFileURL(join(JS, 'floor3d', 'look.js')).href);
+        const want = { line: srgb(RULES.line), rim: linear(RULES.highlight), shape: [LOOK.edge.width * ratio, LOOK.edge.rim.width * ratio, LOOK.edge.rim.strength, LOOK.edge.ink] };
+        for (const [name, value] of Object.entries(want)) {
+          if (!value.every((v, k) => Math.abs(v - ink.figures[name][k]) < 1e-6)) d.push(`the edges' ${name} is [${ink.figures[name]}] — not [${value}] (the ${ink.theme} theme's RULES, LOOK.edge at the pixel ratio ${ratio})`);
+        }
+        if (p.errors.length > 0) d.push(`uncaught: ${p.errors[0]}`);
+        if (argOf('--out') !== null && !(c.plant ?? []).length) writeFileSync(join(argOf('--out'), 'floor3d-ink-2x.png'), await p.shot());
+        return { defects: d, facts: { theme: ink.theme, meshes: ink.meshes.length, pixelRatio: ratio, figures: ink.figures } };
+      } finally { p.close(); }
+    },
+  },
 };
 
 // ── the runner ────────────────────────────────────────────────────────────────────────────────
