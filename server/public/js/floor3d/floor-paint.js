@@ -41,6 +41,10 @@
  *
  * ⛔ THE CLOCK (plan § 3.5) is `body-paint.js`'s and the CUT-AWAY (plan § 3.7) `room-paint.js`'s; each states its rule.
  *
+ * ⛔ THE ROOM STANDS ON A SLAB IN THE STAGE's BACKDROP (`FLOOR.md` § 12's *Floor 3-D backdrop* row; plan § 14.7): the
+ * canvas is cleared transparent, so the stage's own background (a gradient, `mezzanine.css`'s 3-D stage rule) is the
+ * space round the room; the slab is `room-paint.js`'s and its drop shade `ground-shade.js`'s.
+ *
  * ⛔ THE LIGHT NEVER CLIPS AND FOLLOWS THE WINDOWS (`FLOOR.md` § 12's *Floor 3-D light* row; plan § 14): a sun and a
  * hemisphere whose intensities sum to π, no tone curve, sRGB out; their colours are set on each paint from the phase the
  * windows' sky shows (A17's), a cut — nothing tweens, so reduced motion has nothing to turn off.
@@ -97,7 +101,7 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
     const css = window.getComputedStyle(document.documentElement);
     const cssColour = (name) => css.getPropertyValue(name).trim();
 
-    const renderer = new WebGLRenderer({ canvas, antialias: true });
+    const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true });
     const scene = new Scene();
     const camera = new PerspectiveCamera(45, 1, 0.05, 1000);
     const controls = new OrbitControls(camera);
@@ -115,7 +119,9 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
     renderer.outputColorSpace = SRGBColorSpace;
     // The cab's clipping planes (`room-paint.js`'s `clipCab()`): a material's own planes, which no other material carries.
     renderer.localClippingEnabled = true;
-    renderer.setClearColor(new Color(cssColour('--house-trim') || '#1f3540'));
+    // Cleared transparent: the stage's own background gradient is the space round the room, and the slab's drop shade
+    // darkens it (plan § 14.7).
+    renderer.setClearColor(new Color(0, 0, 0), 0);
     // Every term's layer drawn: the budget leg narrows the camera to one at a time.
     for (const layer of Object.values(TERMS)) {
         camera.layers.enable(layer);
@@ -621,6 +627,9 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
                             hemi: { sky: `#${hemi.color.getHexString()}`, ground: `#${hemi.groundColor.getHexString()}`, intensity: hemi.intensity },
                             sun: { colour: `#${sun.color.getHexString()}`, intensity: sun.intensity, position: sun.position.toArray() },
                             toneMapping: renderer.toneMapping,
+                            // the canvas's clear, which lets the stage's backdrop through
+                            clearAlpha: renderer.getClearAlpha(),
+                            contextAlpha: renderer.getContext().getContextAttributes().alpha,
                             pixelRatio: renderer.getPixelRatio(),
                             shade: shade.inspect(),
                             // the world's own counts the shade is held to: the still bodies, the placements standing on

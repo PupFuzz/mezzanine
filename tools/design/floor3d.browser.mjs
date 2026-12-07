@@ -94,14 +94,14 @@ const TICKS = `(() => { if (window.__floor3dTicks === undefined) { window.__floo
 const FRAMES_TICKS = `({ frames: document.getElementById('floor3d-canvas').inspect().frames, ticks: window.__floor3dTicks })`;
 
 /** § 6's budgets — the plan's figures, each a claim this leg checks (plan § 6's table). */
-const BUDGET = { calls: 260, triangles: 150000, textureMB: 128, glbMB: 2, walls: 2, fixed: 20, transient: 20 };
+const BUDGET = { calls: 260, triangles: 150000, textureMB: 128, glbMB: 2, walls: 2, fixed: 21, transient: 20 };
 
 /**
  * § 6's fixed term derived from the room's own members (plan § 6: *each counted from the world's own members*): a plane
- * per grid, the band, the ground shade, a screen per monitor, the doorway's cab and two leaves with a band, and each
- * restroom door's leaf and field.
+ * per grid, the slab, the band, the ground shade, a screen per monitor, the doorway's cab and two leaves with a band, and
+ * each restroom door's leaf and field.
  */
-const fixedOf = (m) => m.planes + m.band + 1 + m.screens + 3 * m.band + 2 * m.restroom;
+const fixedOf = (m) => m.planes + m.slab + m.band + 1 + m.screens + 3 * m.band + 2 * m.restroom;
 /** § 6's transient term derived from what is drawn: a bird and its envelope each a call, a ring and its singer each one,
  *  a screen's cross-fade one. */
 const transientOf = (t, fading) => t.birds + t.envelopes + t.rings + t.singers + fading;
@@ -1010,11 +1010,13 @@ const ROWS = {
   },
 
   look: {
-    what: 'the look pass on the cap floor, at night and by day: the light in the phase the windows show (LOOK\'s colours, intensities summing to π, no tone curve, the pixel ratio capped), and the ground shade over its whole population — a rect a still body, a placement standing on the floor, the wall cells\' area in runs, the band\'s foot, and a pool a floor lamp after dark only',
+    what: 'the look pass on the cap floor, at night and by day: the light in the phase the windows show (LOOK\'s colours, intensities summing to π, no tone curve, the pixel ratio capped), the ground shade over its whole population — a rect a still body, a placement standing on the floor, the wall cells\' area in runs, the band\'s foot, a pool a floor lamp after dark only, and one drop round the slab the room stands on — and the stage\'s own backdrop seen round the room through a canvas cleared transparent, never the clear\'s flat fill',
     base: { run: capFloor(), media: REDUCE },
     plants: [
       ['the furniture\'s footprints dropped', { plant: [P('js/floor3d/furniture.js', '        footprints: () => footprints,', '        footprints: () => [],')] }],
       ['the light never tinted for the phase', { plant: [P(PAINT, '        phase = phaseOf(sceneIn);', "        phase = 'unset';")] }],
+      ['the canvas cleared to the old flat teal field', { plant: [P(PAINT, '    renderer.setClearColor(new Color(0, 0, 0), 0);', "    renderer.setClearColor(new Color(cssColour('--house-trim') || '#1f3540'));")] }],
+      ['the slab\'s drop never laid', { plant: [P('js/floor3d/shade-rects.js', "    out.push({ kind: 'drop',", "    if (false) out.push({ kind: 'drop',")] }],
     ],
     async run(chrome, c) {
       const d = [];
@@ -1042,7 +1044,19 @@ const ROWS = {
           if (k.shade.band !== pop.band) d.push(`${phase}: ${k.shade.band} band lines for ${pop.band} band`);
           const pools = poolShows(phase) ? pop.lamps : 0;
           if (k.shade.pool !== pools) d.push(`${phase}: ${k.shade.pool} lamp pools, not ${pools}`);
-          if (k.shade.drawn !== k.shade.body + k.shade.furniture + k.shade.wall + k.shade.band + k.shade.pool) d.push(`${phase}: the decal draws ${k.shade.drawn} instances for its ${JSON.stringify(k.shade)}`);
+          if (i.room.members.slab !== 1 || k.shade.drop !== i.room.members.slab) d.push(`${phase}: ${k.shade.drop} slab drops for ${i.room.members.slab} slab — not one round the one slab the room stands on`);
+          if (k.shade.drawn !== k.shade.body + k.shade.furniture + k.shade.wall + k.shade.band + k.shade.pool + k.shade.drop) d.push(`${phase}: the decal draws ${k.shade.drawn} instances for its ${JSON.stringify(k.shade)}`);
+          // The backdrop: the canvas cleared transparent over a stage whose own background is a gradient, and — the
+          // outcome — the stage's top and bottom corners, where nothing of the room is drawn, two different colours: no
+          // flat field.
+          const image = await p.ev(`getComputedStyle(document.getElementById('floor-drawing')).backgroundImage`);
+          const img = png(await p.shot());
+          const at = (x, y) => { const o = (Math.round(y) * img.width + Math.round(x)) * 4; return [img.rgba[o], img.rgba[o + 1], img.rgba[o + 2]]; };
+          const corners = [at(p.stage.x + 4, p.stage.y + 4), at(p.stage.x + 4, p.stage.y + p.stage.h - 4)];
+          facts[phase].backdrop = { clearAlpha: k.clearAlpha, contextAlpha: k.contextAlpha, image: image.slice(0, 40), corners };
+          if (k.clearAlpha !== 0 || k.contextAlpha !== true) d.push(`${phase}: the canvas clears at alpha ${k.clearAlpha} (context alpha ${k.contextAlpha}) — the stage's backdrop cannot show through`);
+          if (!image.includes('gradient')) d.push(`${phase}: the stage's background is ${image} — no gradient for the room to stand in`);
+          if (corners[0].every((v, j) => Math.abs(v - corners[1][j]) <= 2)) d.push(`${phase}: the stage's top and bottom corners are both rgb(${corners[0].join(', ')}) — a flat field, not the backdrop`);
           if (p.errors.length > 0) d.push(`uncaught: ${p.errors[0]}`);
           if (argOf('--out') !== null && !(c.plant ?? []).length) {
             writeFileSync(join(argOf('--out'), `floor3d-look-${phase}.png`), await p.shot());

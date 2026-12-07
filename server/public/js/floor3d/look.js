@@ -1,9 +1,10 @@
 /**
- * THE 3-D FLOOR's LOOK — every figure of the light rig, the toon ramp and the ground shade, in one place: `FLOOR.md`
- * § 12's *Floor 3-D light*, *Floor 3-D ramp*, *Floor 3-D ground shade* and *Floor 3-D pixel ratio* rows, derived in
- * `docs/design/plan-13033-stage2-3d-floor.md` § 14. Pure — no Three, no DOM — so `tests/Feature/Floor/look-probe.mjs`
- * reads it under node. `floor3d/floor-paint.js` lights the scene from it, `floor3d/toon.js` builds the ramp from it and
- * `floor3d/shade-rects.js` sizes the shade from it; nothing else in `floor3d/` writes one of these figures.
+ * THE 3-D FLOOR's LOOK — every figure of the light rig, the toon ramp, the ground shade and the slab the room stands on, in
+ * one place: `FLOOR.md` § 12's *Floor 3-D light*, *Floor 3-D ramp*, *Floor 3-D ground shade*, *Floor 3-D pixel ratio* and
+ * *Floor 3-D backdrop* rows, derived in `docs/design/plan-13033-stage2-3d-floor.md` § 14. Pure — no Three, no DOM — so
+ * `tests/Feature/Floor/look-probe.mjs` reads it under node. `floor3d/floor-paint.js` lights the scene from it,
+ * `floor3d/toon.js` builds the ramp from it, `floor3d/shade-rects.js` sizes the shade from it and `floor3d/room-paint.js`
+ * stands the slab by it; nothing else in `floor3d/` writes one of these figures.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ NOTHING CLIPS, SO NO TONE CURVE: a toon face is its colour times `(sun × ramp + hemisphere) / π` (Three's toon
@@ -51,7 +52,11 @@ export const LOOK = freeze({
         furniture: freeze({ round: 0.35, soft: 0.12, strength: 0.26 }),
         wall: freeze({ round: 0, soft: 0.28, strength: 0.2 }),
         pool: freeze({ kind: 'floor-lamp', round: 1, soft: 1.1, strength: 0.16 }),
+        /** The slab's dropped shade, on the stage's backdrop round the slab's foot: darker than the backdrop's deepest. */
+        drop: freeze({ colour: '#05060b', round: 0, soft: 0.9, strength: 0.6 }),
     }),
+    /** The slab under the floor, world units deep: a diorama's base, about a sixth of the room's height. */
+    slab: freeze({ depth: 0.24 }),
 });
 
 /** The phase a scene's windows show (`band.windows[].sky`, A17's value), `unset` when it has none. */
@@ -88,6 +93,16 @@ export function linear(hex) {
 
         return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
     });
+}
+
+/**
+ * The slab the room stands on: the floor's own slab (`world.slab`, the extent's box at the plane) carried down `LOOK.slab`'s
+ * depth, its top the plane `y = 0`. `{ x, y, z, w, h, d }`, its min corner and size, world units.
+ */
+export function slabBox(world) {
+    const { x, z, w, d } = world.slab.box;
+
+    return { x, y: -LOOK.slab.depth, z, w, h: LOOK.slab.depth, d };
 }
 
 /** An up-facing face's light in `phase`, per channel in linear light: a white face is drawn at this share of white. */
