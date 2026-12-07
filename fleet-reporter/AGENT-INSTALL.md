@@ -8,7 +8,8 @@ reaches their Mezzanine site, where it appears as a desk on the floor.
 
 The reporter, `fleet-reporter`, is a set of Claude Code hooks plus one background process.
 [`install.js`](install.js) installs it: it copies it into this account's home, writes its config, adds its
-hooks to `~/.claude/settings.json` after every hook already there, and sets up what keeps the background
+hooks to the Claude Code profile's `settings.json` (`~/.claude/settings.json` unless the agent runs under a
+`CLAUDE_CONFIG_DIR` of its own) after every hook already there, and sets up what keeps the background
 process running. [`INSTALL.md`](INSTALL.md) is the reference for what each step does and why.
 
 ## The token is the one secret, and it never passes through you
@@ -34,9 +35,23 @@ git clone --depth 1 https://github.com/PupFuzz/mezzanine ~/.local/src/mezzanine 
 
 ## 2. Ask the user the one question
 
+**First, find the Claude Code profile this session runs under**, because the seat is that profile's:
+
+```bash
+echo "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+```
+
+One computer account can hold several agents, each started with its own `CLAUDE_CONFIG_DIR` and each its own
+seat and desk ([`INSTALL.md` § Several seats on one account](INSTALL.md#several-seats-on-one-account)). When
+`CLAUDE_CONFIG_DIR` is set, the installer installs this seat into that profile, beside any seat the account
+already holds; when it is not, into `~/.claude`. If the user asks you to install the reporter for **another**
+agent on this account, ask them for that agent's profile directory and add `--claude-config-dir <that
+directory>` to step 3's command.
+
 Send this, with the seat id filled in. **Propose the name**: the seat id is this machine's host name
-lower-cased (`hostname`); the user may type another. The admin console places the seat in a room; the
-installer never asks for one.
+lower-cased (`hostname`); in a profile other than `~/.claude`, the host name, a `-` and the profile directory's
+name without its leading dot (`myhost-claude-b` for `~/.claude-b`), since every seat on the site needs its own id.
+The user may type another. The admin console places the seat in a room; the installer never asks for one.
 
 > One thing I need from you: on your Mezzanine site, open **Admin → Seat tokens**, issue a token for this
 > seat — seat id `<seat id>`, unless you want another name — click **Save token
@@ -96,7 +111,7 @@ with no `--token-file`; it ends `ALREADY CURRENT` on a current seat and changes 
 [`UPDATES.md`](UPDATES.md) lists what each reporter version changes; a version whose row lists a `config`
 touch names the change it needs. **Uninstalling** is the same command with `--uninstall` in place of
 `--token-file <path>`; its first lines name each token prefix, which the user revokes on that site's Seat
-tokens page.
+tokens page. On an account holding several seats, add `--seat <seat id>` to uninstall one.
 
 ## When a run does not end in `INSTALLED`
 
@@ -107,6 +122,8 @@ tokens page.
 | `macOS refused the read` | the file is in a privacy-protected folder | have the user allow the terminal access, or move the file into their home folder |
 | the token file `holds a carriage return`, `carries no …`, `is not one "<key> <value>" pair` | the file is not the one the page saved, or was edited | the token is treated as exposed: the user revokes its prefix, issues another and saves the new file |
 | `disagrees with the token file's …` | a flag you passed differs from the file | run again with only `--token-file` |
+| `one Claude Code profile holds one seat` | this profile already holds a seat, and the token file is for another | if the user meant a second agent, run step 3 in that agent's profile, or add `--claude-config-dir <its directory>`; if they meant to replace this seat's token, the file must be issued for this seat's id |
+| `seat <id> is in the Claude Code profile <dir>, and this run targets …` | the token file is for a seat the account holds in another profile | run again with `--claude-config-dir <dir>` as the line says |
 | `no gui launchd domain for this user` | macOS over SSH | the macOS install supports a GUI login with Claude Code in a Terminal there |
 | `a roaming profile copies %APPDATA% …` | a Windows roaming profile | not supported: the token would leave the machine at logoff |
 | selftest `token_accepted` `fail`, or health `HTTP 401` | the site does not accept the token | the user issues a new token and saves its file; run step 3's command with the new path, which replaces it; then they revoke the old prefix |

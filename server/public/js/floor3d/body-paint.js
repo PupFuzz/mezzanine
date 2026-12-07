@@ -21,6 +21,9 @@
  * row's frames a step a frame — from the opacity the scene says it starts at — and, on a walk, faded over the walk's
  * `seat` leg (in as it sits, out before it stands) and not carried while it walks.
  *
+ * ⛔ A SEATED BODY IS LIT AS ITS DESK IS (§ 7.3's treatment, `floor3d/desk-light.js`) — a sitter and its interns alike,
+ * from the desk's `lighting` at the last paint, set as each frame places it; a walker is in full light.
+ *
  * ⛔ A WALKER IS ITS BODY AWAY FROM ITS DESK: drawn under the walk, never twice; a body is built once per key and species,
  * and a body the world no longer draws is disposed.
  */
@@ -74,11 +77,11 @@ export function floorBodies({ document, creatures, wake, art, failed, now: clock
 
         for (const d of world.desks) {
             if (d.sitter !== null && d.sitter.pose !== 'empty-chair') {
-                out.set(d.key, { key: d.key, species: d.sitter.species, chibi: false, h: d.sitter.h, at: d.sitter.at, pose: d.sitter.pose, held: d.sitter.animation ?? null, walker: null });
+                out.set(d.key, { key: d.key, species: d.sitter.species, chibi: false, h: d.sitter.h, at: d.sitter.at, pose: d.sitter.pose, held: d.sitter.animation ?? null, walker: null, desk: d.key, lighting: d.lighting });
             }
 
             for (const n of d.interns) {
-                out.set(n.key, { key: n.key, species: n.species, chibi: true, h: n.h, at: n.at, pose: 'present', held: n.animation ?? null, walker: null, laptop: n.laptop });
+                out.set(n.key, { key: n.key, species: n.species, chibi: true, h: n.h, at: n.at, pose: 'present', held: n.animation ?? null, walker: null, laptop: n.laptop, desk: d.key, lighting: d.lighting });
             }
         }
 
@@ -86,8 +89,9 @@ export function floorBodies({ document, creatures, wake, art, failed, now: clock
             const { key, species } = w.character;
             const seated = out.get(key);
 
-            // A walker is its body away from its desk: drawn under the walk, never twice.
-            out.set(key, { key, species, chibi: w.chibi, h: seated?.h ?? (w.chibi ? internHeight() : seatHeight()), at: null, pose: 'stand', held: null, walker: w });
+            // A walker is its body away from its desk: drawn under the walk, never twice — and in full light, as the 2-D
+            // floor draws a walker on the floor and not in its desk's group.
+            out.set(key, { key, species, chibi: w.chibi, h: seated?.h ?? (w.chibi ? internHeight() : seatHeight()), at: null, pose: 'stand', held: null, walker: w, desk: null, lighting: 'full' });
         }
 
         return out;
@@ -297,6 +301,8 @@ export function floorBodies({ document, creatures, wake, art, failed, now: clock
             return null;
         }
 
+        c.light(s.lighting);
+
         if (s.walker !== null) {
             const fx = s.walker.effect;
             const span = Math.max(...fx.legs.map((l) => l.start + l.frames)) * fx.frame_interval_ms;
@@ -328,7 +334,7 @@ export function floorBodies({ document, creatures, wake, art, failed, now: clock
 
             b.mark = drop(b.mark);
             thinkBody(b, p, Math.min(t, span));
-            b.read = { key: s.key, kind: 'walker', animation_id: fx.animation_id, t, where: p?.where ?? null, shown: c.mesh.visible, pose, leg, item: c.holding(), frame: running ? Math.floor(t / fx.frame_interval_ms) : null, now };
+            b.read = { key: s.key, kind: 'walker', desk: s.desk, light: c.lit(), animation_id: fx.animation_id, t, where: p?.where ?? null, shown: c.mesh.visible, pose, leg, item: c.holding(), frame: running ? Math.floor(t / fx.frame_interval_ms) : null, now };
 
             return running ? 0 : null;
         }
@@ -350,7 +356,7 @@ export function floorBodies({ document, creatures, wake, art, failed, now: clock
 
         markBody(b, state);
         b.thought = drop(b.thought);
-        b.read = { key: s.key, kind: 'held', animation_id: s.held?.animation_id ?? null, motion: s.held?.motion === true, t: state.frame === null ? null : since, pose: state.pose, blink: state.blink, frame: state.frame, marks: state.marks, now };
+        b.read = { key: s.key, kind: 'held', desk: s.desk, light: c.lit(), animation_id: s.held?.animation_id ?? null, motion: s.held?.motion === true, t: state.frame === null ? null : since, pose: state.pose, blink: state.blink, frame: state.frame, marks: state.marks, now };
 
         const waits = [state.next, laptop?.next ?? null].filter((n) => n !== null);
 

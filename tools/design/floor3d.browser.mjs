@@ -53,6 +53,7 @@ const { PAN_STEP_PX, turnOf } = await import(pathToFileURL(join(JS, 'wire', 'cam
 const KITMAP = await import(pathToFileURL(join(KIT, 'map.js')).href);
 const CLOCK = await import(pathToFileURL(join(JS, 'floor3d', 'clip-clock.js')).href);
 const { CAB_SHADE } = await import(pathToFileURL(join(JS, 'floor', 'cab-paint.js')).href);
+const { LIGHTING } = await import(pathToFileURL(join(JS, 'desk', 'desk-poses.js')).href);
 const { LOOK, poolShows } = await import(pathToFileURL(join(JS, 'floor3d', 'look.js')).href);
 const { skyPhase } = await import(pathToFileURL(join(JS, 'floor', 'floor-layout.js')).href);
 const CHARACTERS = await import(pathToFileURL(join(REPO, 'resources', 'characters', 'index.js')).href);
@@ -94,14 +95,14 @@ const TICKS = `(() => { if (window.__floor3dTicks === undefined) { window.__floo
 const FRAMES_TICKS = `({ frames: document.getElementById('floor3d-canvas').inspect().frames, ticks: window.__floor3dTicks })`;
 
 /** § 6's budgets — the plan's figures, each a claim this leg checks (plan § 6's table). */
-const BUDGET = { calls: 260, triangles: 150000, textureMB: 128, glbMB: 2, walls: 2, fixed: 20, transient: 20 };
+const BUDGET = { calls: 260, triangles: 150000, textureMB: 128, glbMB: 2, walls: 2, fixed: 21, transient: 20 };
 
 /**
  * § 6's fixed term derived from the room's own members (plan § 6: *each counted from the world's own members*): a plane
- * per grid, the band, the ground shade, a screen per monitor, the doorway's cab and two leaves with a band, and each
- * restroom door's leaf and field.
+ * per grid, the slab, the band, the ground shade, a screen per monitor, the doorway's cab and two leaves with a band, and
+ * each restroom door's leaf and field.
  */
-const fixedOf = (m) => m.planes + m.band + 1 + m.screens + 3 * m.band + 2 * m.restroom;
+const fixedOf = (m) => m.planes + m.slab + m.band + 1 + m.screens + 3 * m.band + 2 * m.restroom;
 /** § 6's transient term derived from what is drawn: a bird and its envelope each a call, a ring and its singer each one,
  *  a screen's cross-fade one. */
 const transientOf = (t, fading) => t.birds + t.envelopes + t.rings + t.singers + fading;
@@ -216,6 +217,39 @@ const churn = () => {
 };
 
 /**
+ * When the lighting run's seat goes offline and comes back, page time; a feed heartbeat every 10 s keeps the feed live.
+ * Far apart and late, because on a loaded host the page's timers have fired over 20 s late and its first reads take as
+ * long: the desk is read lit before it leaves and dark before it is back.
+ */
+const DARK = { seat: 'aimla-impl-1', leave: 90000, back: 130000 };
+
+/**
+ * `leave-then-return` with the floor's other desks each under a lighting of its own from the start (§ 7.3):
+ * `aimla-impl-2` stale (dimmed), `aimla-review` catching up (desaturated), `aimla-pm` disabled (dimmed) — and
+ * `DARK.seat` taken offline (dark) and back by the feed.
+ */
+const DEGRADED = { 'aimla-impl-2': 'stale', 'aimla-review': 'catching_up', 'aimla-pm': 'disabled' };
+const degraded = () => {
+  const r = fixtureRun('leave-then-return');
+  const [away, home] = r.messages;
+  // each message moved to page time `at`, its stamps with it — and a feed heartbeat every 10 s, so the feed stays live
+  // until the seat leaves
+  const moved = (m, at) => {
+    const shift = (iso) => new Date(Date.parse(iso) + at - m.at_ms).toISOString();
+    return { ...m, at_ms: at, envelope: { ...m.envelope, server_time: shift(m.envelope.server_time), ...(m.envelope.at === undefined ? {} : { at: shift(m.envelope.at) }) } };
+  };
+  const [beat] = fixtureRun('floor_rides').messages.filter((m) => m.envelope.t === 'feed.heartbeat');
+  const until = DARK.back + 8000;
+  const beats = Array.from({ length: Math.floor(until / 10000) }, (_, k) => moved(beat, (k + 1) * 10000));
+  const messages = [...beats, moved(away, DARK.leave), moved(home, DARK.back)].sort((x, y) => x.at_ms - y.at_ms);
+  const run = structuredClone({ ...r, until_ms: until, messages });
+  for (const seat of run.http['/api/fleet/snapshot'][0].body.installs.flatMap((i) => i.seats)) {
+    if (seat.seat_id in DEGRADED) Object.assign(seat, { render_state: DEGRADED[seat.seat_id], link_state: DEGRADED[seat.seat_id] });
+  }
+  return run;
+};
+
+/**
  * § 6's CAP FLOOR: the shipped default's desks every one staffed — `interns_cap`'s seats with two more cloned in, each
  * holding § 8.1's cap of interns — and every standing kind of the tileset placed at least once on the default map.
  */
@@ -327,6 +361,43 @@ function png(buf) {
   for (let i = 0; i < width * height; i++) px.copy(rgba, i * 4, i * bpp, i * bpp + 3);
   return { width, height, rgba };
 }
+
+/** The mean luminance (sRGB, as shown, 0–255) of the 5 × 5 patch of a decoded screenshot centred on a stage point. */
+const patchLuminance = (img, stage, at) => {
+  let sum = 0;
+  for (let y = -2; y <= 2; y++) {
+    for (let x = -2; x <= 2; x++) {
+      const o = ((Math.round(stage.y + at.y) + y) * img.width + Math.round(stage.x + at.x) + x) * 4;
+      sum += 0.2126 * img.rgba[o] + 0.7152 * img.rgba[o + 1] + 0.0722 * img.rgba[o + 2];
+    }
+  }
+  return sum / 25;
+};
+
+/** § 7.3's figures of a lighting, `[fade, saturation]`, as the shared table gives them. */
+const figuresOf = (lighting) => [LIGHTING[lighting].fade, LIGHTING[lighting].saturation];
+const sameFigures = (a, b) => a.every((v, k) => Math.abs(v - b[k]) < 1e-6);
+
+/**
+ * What an inspection draws under the wrong lighting: each piece of a desk's furniture, its screen and each body seated at
+ * it against its desk's figures, and a desk with no furniture lit as it. `[sources, defects]`, prefixed `when`.
+ */
+const lightingDefects = (i, when) => {
+  const desks = new Map(i.desks.map((x) => [x.key, x]));
+  const sources = [
+    ...i.lit.map((x) => ['furniture', x.desk, x.light]),
+    ...i.room.screens.map((x) => ['screen', x.desk, x.light]),
+    ...i.clock.filter((x) => x.desk !== null).map((x) => [`body ${x.key}`, x.desk, x.light]),
+  ];
+  const d = [];
+  for (const [what, key, light] of sources) {
+    const desk = desks.get(key);
+    if (desk === undefined) d.push(`${when}: a ${what} is lit as desk ${key}, which the page does not draw`);
+    else if (!sameFigures(light, figuresOf(desk.lighting))) d.push(`${when}: ${key}'s ${what} is drawn under [${light}] — not ${desk.lighting}'s [${figuresOf(desk.lighting)}]`);
+  }
+  for (const desk of i.desks) if (!i.lit.some((x) => x.desk === desk.key)) d.push(`${when}: ${desk.key} stands no furniture lit as its desk`);
+  return [sources, d];
+};
 
 const deg = (r) => (r * 180) / Math.PI;
 /** The desks in reading order — the world's own figures, sorted here by back edge, then left edge, then key. */
@@ -1010,11 +1081,14 @@ const ROWS = {
   },
 
   look: {
-    what: 'the look pass on the cap floor, at night and by day: the light in the phase the windows show (LOOK\'s colours, intensities summing to π, no tone curve, the pixel ratio capped), and the ground shade over its whole population — a rect a still body, a placement standing on the floor, the wall cells\' area in runs, the band\'s foot, and a pool a floor lamp after dark only',
+    what: 'the look pass on the cap floor, at night and by day: the light in the phase the windows show (LOOK\'s colours, intensities summing to π, no tone curve, the pixel ratio capped), the ground shade over its whole population — a rect a still body, a placement standing on the floor, the wall cells\' area in runs, the band\'s foot, a pool a floor lamp after dark only, and one drop round the slab the room stands on — and the stage\'s own backdrop seen round the room through a canvas cleared transparent, never the clear\'s flat fill',
     base: { run: capFloor(), media: REDUCE },
     plants: [
       ['the furniture\'s footprints dropped', { plant: [P('js/floor3d/furniture.js', '        footprints: () => footprints,', '        footprints: () => [],')] }],
       ['the light never tinted for the phase', { plant: [P(PAINT, '        phase = phaseOf(sceneIn);', "        phase = 'unset';")] }],
+      ['the canvas cleared to the old flat teal field', { plant: [P(PAINT, '    renderer.setClearColor(new Color(0, 0, 0), 0);', "    renderer.setClearColor(new Color(cssColour('--house-trim') || '#1f3540'));")] }],
+      ['the slab\'s drop never laid', { plant: [P('js/floor3d/shade-rects.js', "    out.push({ kind: 'drop',", "    if (false) out.push({ kind: 'drop',")] }],
+      ['the stage\'s gradient one colour top to bottom (a flat field behind a transparent clear)', { plant: [P('css/mezzanine.css', '    background: linear-gradient(to bottom, var(--house-trim) 0%, var(--ground-deep) 100%);', '    background: linear-gradient(to bottom, var(--house-trim) 0%, var(--house-trim) 100%);')] }],
     ],
     async run(chrome, c) {
       const d = [];
@@ -1042,7 +1116,19 @@ const ROWS = {
           if (k.shade.band !== pop.band) d.push(`${phase}: ${k.shade.band} band lines for ${pop.band} band`);
           const pools = poolShows(phase) ? pop.lamps : 0;
           if (k.shade.pool !== pools) d.push(`${phase}: ${k.shade.pool} lamp pools, not ${pools}`);
-          if (k.shade.drawn !== k.shade.body + k.shade.furniture + k.shade.wall + k.shade.band + k.shade.pool) d.push(`${phase}: the decal draws ${k.shade.drawn} instances for its ${JSON.stringify(k.shade)}`);
+          if (i.room.members.slab !== 1 || k.shade.drop !== i.room.members.slab) d.push(`${phase}: ${k.shade.drop} slab drops for ${i.room.members.slab} slab — not one round the one slab the room stands on`);
+          if (k.shade.drawn !== k.shade.body + k.shade.furniture + k.shade.wall + k.shade.band + k.shade.pool + k.shade.drop) d.push(`${phase}: the decal draws ${k.shade.drawn} instances for its ${JSON.stringify(k.shade)}`);
+          // The backdrop: the canvas cleared transparent over a stage whose own background is a gradient, and — the
+          // outcome — the stage's top and bottom corners, where nothing of the room is drawn, two different colours: no
+          // flat field.
+          const image = await p.ev(`getComputedStyle(document.getElementById('floor-drawing')).backgroundImage`);
+          const img = png(await p.shot());
+          const at = (x, y) => { const o = (Math.round(y) * img.width + Math.round(x)) * 4; return [img.rgba[o], img.rgba[o + 1], img.rgba[o + 2]]; };
+          const corners = [at(p.stage.x + 4, p.stage.y + 4), at(p.stage.x + 4, p.stage.y + p.stage.h - 4)];
+          facts[phase].backdrop = { clearAlpha: k.clearAlpha, contextAlpha: k.contextAlpha, image: image.slice(0, 40), corners };
+          if (k.clearAlpha !== 0 || k.contextAlpha !== true) d.push(`${phase}: the canvas clears at alpha ${k.clearAlpha} (context alpha ${k.contextAlpha}) — the stage's backdrop cannot show through`);
+          if (!image.includes('gradient')) d.push(`${phase}: the stage's background is ${image} — no gradient for the room to stand in`);
+          if (corners[0].every((v, j) => Math.abs(v - corners[1][j]) <= 2)) d.push(`${phase}: the stage's top and bottom corners are both rgb(${corners[0].join(', ')}) — a flat field, not the backdrop`);
           if (p.errors.length > 0) d.push(`uncaught: ${p.errors[0]}`);
           if (argOf('--out') !== null && !(c.plant ?? []).length) {
             writeFileSync(join(argOf('--out'), `floor3d-look-${phase}.png`), await p.shot());
@@ -1606,6 +1692,60 @@ const ROWS = {
         if (!(gone.textures < base.textures)) d.push(`with ${CHURN.seat} gone the renderer holds ${gone.textures} textures, not fewer than the ${base.textures} it held with it — the leaving body kept them`);
         if (back.textures !== base.textures || back.geometries !== base.geometries) d.push(`with ${CHURN.seat} back the renderer holds ${back.textures} textures and ${back.geometries} geometries, not the ${base.textures} and ${base.geometries} it held before it left`);
         return { defects: d, facts: { base, gone, back } };
+      } finally { p.close(); }
+    },
+  },
+  lighting: {
+    what: 'a degraded desk is lit as the 2-D floor lights it (§ 7.3): every piece of its furniture, its screen and the bodies seated at it drawn under its lighting\'s figures, for a desk of every lighting at once; and a desk the feed moves between lit and offline is redrawn live — its top, read off the canvas, dark at the dark figure of its lit brightness, and lit again after it if the page was drawn before it left',
+    base: { run: degraded(), media: REDUCE },
+    plants: [
+      ['the bodies never lit as their desk', { plant: [P(BODIES, '        c.light(s.lighting);\n', '')] }],
+      ['the screens never lit as their desk', { plant: [P(ROOM, '            s.light.set(desk.lighting);\n', '')] }],
+      ['the furniture lit in full whatever its desk', { plant: [P('js/floor3d/furniture-placements.js', 'desk: desk.key, lighting: desk.lighting', "desk: desk.key, lighting: 'full'")] }],
+      ['the treatment never reaching the pixel', { plant: [P('js/floor3d/desk-light.js', '${light}.y ) * ${light}.x;`);', '${light}.y ) * 1.0;`);')] }],
+    ],
+    async run(chrome, c) {
+      const p = await open(chrome, c);
+      if (p.failed) return { defects: [p.failed], facts: {} };
+      try {
+        const d = [];
+        const facts = {};
+        // the canvas alone in the pictures read: no label or mark over a desk's top
+        await p.ev(`['floor3d-labels', 'floor3d-marks'].forEach((id) => { document.getElementById(id).style.visibility = 'hidden'; })`);
+        /** Every desk's furniture, screen and seated bodies against its lighting's figures, once `DARK.seat` is `lighting` (now, for `null`). */
+        const at = async (lighting, when) => {
+          const lit = () => p.ev(`document.getElementById('floor3d-canvas').inspect({ terms: false }).desks.find((x) => x.key === '${DARK.seat}')?.lighting`);
+          for (let k = 0; lighting !== null && k < 1500 && (await lit()) !== lighting; k++) await sleep(200);
+          const i = await rested(p);
+          const [sources, wrong] = lightingDefects(i, when);
+          d.push(...wrong);
+          const desk = i.desks.find((x) => x.key === DARK.seat);
+          const picture = await p.shot();
+          const top = patchLuminance(png(picture), p.stage, desk.top);
+          if (argOf('--out') !== null && !(c.plant ?? []).length) writeFileSync(join(argOf('--out'), `floor3d-lighting-${desk.lighting}.png`), picture);
+          facts[when] = { lighting: Object.fromEntries(i.desks.map((x) => [x.key, x.lighting])), sources: sources.length, top };
+          return { i, top, lighting: desk.lighting };
+        };
+        // The seat leaves and comes back at fixed page times, and a loaded host can take past the first to draw the floor: the
+        // desk is read as it is first drawn, then in the other lighting, then — if it was lit first — lit again.
+        const first = await at(null, 'first');
+        const second = await at(first.lighting === 'full' ? 'dark' : 'full', 'second');
+        const [lit, dark] = first.lighting === 'full' ? [first, second] : [second, first];
+        const shown = new Set([first, second].flatMap((r) => r.i.desks.map((x) => x.lighting)));
+        for (const want of Object.keys(LIGHTING)) if (!shown.has(want)) d.push(`CONTROL: no desk was drawn ${want} — the run's degraded desks were not drawn so`);
+        if (!first.i.clock.some((x) => x.desk !== null && !sameFigures(x.light, figuresOf('full')))) d.push('CONTROL: no seated body stands at a degraded desk — the bodies\' lighting was not measured');
+        if (lit.lighting !== 'full' || dark.lighting !== 'dark') d.push(`CONTROL: ${DARK.seat} was drawn ${first.lighting} and then ${second.lighting} — the feed's change between lit and dark was not drawn`);
+        const ratio = dark.top / lit.top;
+        const want = LIGHTING.dark.fade / LIGHTING.full.fade;
+        if (!(lit.top > 40)) d.push(`CONTROL: ${DARK.seat}'s top reads ${lit.top.toFixed(1)} lit — too dark a patch to measure a dimming on`);
+        else if (Math.abs(ratio - want) > 0.05) d.push(`${DARK.seat} offline draws its top at ${ratio.toFixed(3)} of its lit brightness — not the dark figure ${want}`);
+        if (first.lighting === 'full') {
+          const back = await at('full', 'back');
+          if (back.lighting !== 'full') d.push(`CONTROL: ${DARK.seat} is ${back.lighting} once it is back — not full`);
+          else if (Math.abs(back.top / lit.top - 1) > 0.05) d.push(`${DARK.seat} back draws its top at ${(back.top / lit.top).toFixed(3)} of its brightness before it left — not lit again`);
+        }
+        if (p.errors.length > 0) d.push(`uncaught: ${p.errors[0]}`);
+        return { defects: d, facts: { ...facts, ratio: Number(ratio.toFixed(3)) } };
       } finally { p.close(); }
     },
   },

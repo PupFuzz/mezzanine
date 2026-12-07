@@ -184,10 +184,11 @@ jobs:
             [ -n "$sum" ] || { echo "::error::no pinned sha256 for bash $v — add it above, from ftp.gnu.org"; exit 1; }
             # GNU's primary first, then the kernel.org mirror: the sha256 pin below is what makes
             # the bytes trustworthy, so the source is only transport and an outage of one host
-            # is not a failure of this check.
+            # is not a failure of this check. The same pin is why every error is retried, not
+            # only those curl counts as transient.
             got=
             for base in https://ftp.gnu.org/gnu/bash https://mirrors.kernel.org/gnu/bash; do
-              if curl -fsSL --retry 2 --connect-timeout 30 --max-time 300 -o "/tmp/bash-$v.tar.gz" "$base/bash-$v.tar.gz"; then
+              if curl -fsSL --retry 2 --retry-all-errors --connect-timeout 30 --max-time 300 -o "/tmp/bash-$v.tar.gz" "$base/bash-$v.tar.gz"; then
                 got="$base"; break
               fi
               echo "::warning::bash $v not fetched from $base — trying the next source"

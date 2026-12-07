@@ -36,6 +36,11 @@
  * `place(now)` (`swim.js`'s pose) — so a piece costs a call more for its glass and one per swimmer. Under reduced
  * motion a swimmer is merged into the solid geometry at its rest pose and nothing moves (`FLOOR.md` § 6.3).
  *
+ * ⛔ A DESK's FURNITURE IS LIT AS ITS DESK IS (§ 7.3's treatment, `floor3d/desk-light.js`): a kind placed at desks — the
+ * desk, its chair, monitor, props and couches, and a placeholder's slab — is drawn in materials that read each instance's
+ * desk lighting from its mesh's own `deskLight` attribute, one entry a placement, so a dimmed desk costs no draw call.
+ * The placements carry the lighting, so a desk whose lighting changes stands the furniture again on the next paint.
+ *
  * ⛔ IT DECIDES NOTHING ABOUT WHAT STANDS WHERE: `rebuild(world)` places what the world carries, and a file that has not
  * answered yet draws nothing until it does — `ready()` is called then, so the page draws the floor again (plan § 3.5's
  * restart on a late resource).
@@ -44,6 +49,7 @@
 import {
     Box3,
     BoxGeometry,
+    BufferGeometry,
     Color,
     Float32BufferAttribute,
     InstancedMesh,
@@ -57,6 +63,7 @@ import { DETAIL, partGeometry } from './part-geometry.js';
 import { standsOnFloor } from './shade-rects.js';
 import { swimPose } from './swim.js';
 import { toon } from './toon.js';
+import { lightAttribute, treatEachInstance } from './desk-light.js';
 import { dressingOf, inputsOf, placementsOf } from './furniture-placements.js';
 import { COUCH } from '../floor/floor-world.js';
 
@@ -286,11 +293,15 @@ export function createFurniture(group, { map, theme, palette, piece3d, dressing3
     const dressings = new Map(map.DRESSED.map((kind) => [dressingOf(kind), kind]));
     const vertexColoured = toon({ vertexColors: true });
     const seeThrough = toon({ vertexColors: true, transparent: true, opacity: GLASS_OPACITY, depthWrite: false });
-    const placeholder = toon({ color: new Color(PLACEHOLDER) });
+    const placeholder = treatEachInstance(toon({ color: new Color(PLACEHOLDER) }));
     const slabGeometry = new BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
     /** the meshes the last rebuild stood, and the first-party geometries it built */
     let meshes = [];
     let built = [];
+    /** the meshes the last rebuild lit as their desks are: `{ mesh, desks }`, `desks` each instance's desk key */
+    let lit = [];
+    /** the geometry views the last rebuild drew its desks' meshes through (`instanced()`) */
+    let views = [];
     /** the swimmers the last rebuild stood: `{ mesh, swim, matrices }`, `matrices` each placement's piece matrix */
     let swimming = [];
     /** what the last stand covers of the floor: `{ kind, at, hw, hd, turn, facing? }` a placement drawn */
@@ -299,13 +310,15 @@ export function createFurniture(group, { map, theme, palette, piece3d, dressing3
     /** what the last stand placed, and how many files had answered — a paint that changes neither rebuilds nothing */
     let stood = null;
 
-    const materialOf = (kind, name) => {
+    /** A kit kind's material `name` in the floor's theme — lit as each instance's desk is where `atDesks`. */
+    const materialOf = (kind, name, atDesks) => {
         const key = `${kind}/${name}`;
 
         if (!materials.has(key)) {
             const path = map.PAINT[kind]?.[name]?.[theme];
+            const material = toon({ color: new Color(colourAt(palette, path)) });
 
-            materials.set(key, toon({ color: new Color(colourAt(palette, path)) }));
+            materials.set(key, atDesks ? treatEachInstance(material) : material);
         }
 
         return materials.get(key);
@@ -327,11 +340,33 @@ export function createFurniture(group, { map, theme, palette, piece3d, dressing3
         }
     };
 
-    /** One instanced mesh of `geometry` and `material` over `placements` (each a matrix). */
-    const instanced = (geometry, material, placements) => {
-        const mesh = new InstancedMesh(geometry, material, placements.length);
+    /**
+     * One instanced mesh of `geometry` and `material` over `matrices`, one an instance. Given `atDesks`, the placements at
+     * desks the matrices were fitted from, it draws a view of `geometry` — the same attributes, shared — that also carries
+     * each instance's `deskLight`, so a kit geometry every rebuild draws again never holds a past rebuild's lighting.
+     */
+    const instanced = (geometry, material, matrices, atDesks = null) => {
+        let drawn = geometry;
 
-        placements.forEach((m, i) => mesh.setMatrixAt(i, m));
+        if (atDesks !== null) {
+            drawn = new BufferGeometry();
+            drawn.setIndex(geometry.index);
+
+            for (const [name, attribute] of Object.entries(geometry.attributes)) {
+                drawn.setAttribute(name, attribute);
+            }
+
+            drawn.setAttribute('deskLight', lightAttribute(atDesks.map((p) => p.lighting)));
+            views.push(drawn);
+        }
+
+        const mesh = new InstancedMesh(drawn, material, matrices.length);
+
+        if (atDesks !== null) {
+            lit.push({ mesh, desks: atDesks.map((p) => p.desk) });
+        }
+
+        matrices.forEach((m, i) => mesh.setMatrixAt(i, m));
         mesh.instanceMatrix.needsUpdate = true;
         mesh.computeBoundingSphere();
         group.add(mesh);
@@ -395,8 +430,15 @@ export function createFurniture(group, { map, theme, palette, piece3d, dressing3
             geometry.dispose();
         }
 
+        // a view's dispose releases its attributes' buffers as well; the next draw of a kit geometry uploads them again
+        for (const view of views) {
+            view.dispose();
+        }
+
         meshes = [];
         built = [];
+        views = [];
+        lit = [];
         swimming = [];
         footprints = [];
     };
@@ -471,18 +513,21 @@ export function createFurniture(group, { map, theme, palette, piece3d, dressing3
             if (kind === 'placeholder') {
                 const matrices = placements.map((p) => fitted(SLAB_BOX, p));
 
-                instanced(slabGeometry, placeholder, matrices);
+                instanced(slabGeometry, placeholder, matrices, placements);
                 footprints.push(...placements.map((p, i) => footprintOf(kind, SLAB_BOX, matrices[i], p)));
             } else if (file !== undefined) {
                 request(file);
                 const model = models.get(file);
 
                 if (model !== undefined) {
+                    // a kind is placed at desks or never (`placementsOf()`), so its first placement says which
+                    const atDesks = placements[0].desk !== undefined;
+
                     for (const [shape, same] of shapesOf(kind, model, placements)) {
                         const matrices = same.map((q) => fitted(shape.box, q));
 
                         for (const p of shape.primitives) {
-                            instanced(p.geometry, materialOf(kind, p.material), matrices);
+                            instanced(p.geometry, materialOf(kind, p.material, atDesks), matrices, atDesks ? same : null);
                         }
 
                         footprints.push(...same.map((q, i) => footprintOf(kind, shape.box, matrices[i], q)));
@@ -532,6 +577,16 @@ export function createFurniture(group, { map, theme, palette, piece3d, dressing3
          */
         standing: () => (last === null ? 0 : [...placementsOf(last, map.DRESSED, dressing3d)].filter(([kind]) => !dressings.has(kind))
             .flatMap(([, placements]) => placements).filter(standsOnFloor).length),
+
+        /**
+         * Each instance the last stand lit as its desk, `{ desk, light }` — `light` the `[fade, saturation]` its mesh's
+         * `deskLight` attribute holds for it, what the shader draws it with: the browser leg's read of a dimmed desk.
+         */
+        lit: () => lit.flatMap(({ mesh, desks }) => {
+            const a = mesh.geometry.getAttribute('deskLight');
+
+            return desks.map((desk, i) => ({ desk, light: [a.getX(i), a.getY(i)] }));
+        }),
 
         /** The kit files requested so far — each once (the browser leg's *requested once each*). */
         requested: () => [...requests.keys()],
