@@ -24,6 +24,36 @@ trait DrivesTheScene
 {
     use DrivesTheFloorScreen;
 
+    /** @var array<string, list<array{run: string, i: int, scene: array<string, mixed>}>> each run list's last scenes, read once */
+    private static array $lastDrawn = [];
+
+    /**
+     * A probe's answer over the last scene each of `$runs` drew (`lastDrawnScenes()`, read once per test class), its
+     * client modules `$dir`'s: `{ legs: { <leg>: [defect, …] }, printed }`.
+     *
+     * @param  list<string>  $runs
+     * @return array{legs: array<string, list<string>>, printed: array<string, mixed>}
+     */
+    protected function sceneProbe(string $script, array $runs, ?string $dir = null): array
+    {
+        $scenes = self::$lastDrawn[implode(',', $runs)] ??= $this->lastDrawnScenes($runs);
+
+        return $this->probe(['scenes' => $scenes], $dir, $script);
+    }
+
+    /**
+     * `sceneProbe()` over a copy of the client tree with `$edit` planted reds `$leg`.
+     *
+     * @param  list<string>  $runs
+     * @param  array{0: string, 1: string, 2: string}  $edit  [file, anchor, replacement]
+     */
+    protected function assertPlantRedsLeg(string $script, array $runs, array $edit, string $leg): void
+    {
+        $legs = $this->sceneProbe($script, $runs, $this->mutatedModules($edit))['legs'];
+
+        $this->assertNotSame([], $legs[$leg], "the plant did not red the {$leg} leg: ".json_encode(array_filter($legs)));
+    }
+
     /**
      * The last scene a run drew.
      *

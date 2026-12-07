@@ -23,12 +23,9 @@ class TheThreeDFloorsLightNeverClipsTest extends TestCase
 
     private const RUNS = ['scene_default'];
 
-    /** @var list<array<string, mixed>>|null the shipped tree's scenes */
-    private static ?array $scenes = null;
-
     public function test_green_no_face_clips_three_faces_part_and_every_wall_cell_is_in_one_run(): void
     {
-        $answer = $this->look();
+        $answer = $this->sceneProbe(__DIR__.'/look-probe.mjs', self::RUNS);
 
         $this->assertSame([], array_merge(...array_values($answer['legs'])), json_encode($answer['printed']));
     }
@@ -66,24 +63,6 @@ class TheThreeDFloorsLightNeverClipsTest extends TestCase
     #[DataProvider('plants')]
     public function test_red_each_plant_reds_its_leg(string $file, string $anchor, string $replacement, string $leg): void
     {
-        $legs = $this->look($this->mutatedModules([$file, $anchor, $replacement]))['legs'];
-
-        $this->assertNotSame([], $legs[$leg], "the plant did not red the {$leg} leg: ".json_encode(array_filter($legs)));
-    }
-
-    /**
-     * The probe's answer over the shipped scenes, its client modules `$dir`'s.
-     *
-     * @return array{legs: array<string, list<string>>, printed: array<string, mixed>}
-     */
-    private function look(?string $dir = null): array
-    {
-        return $this->probe(['scenes' => $this->scenes()], $dir, __DIR__.'/look-probe.mjs');
-    }
-
-    /** @return list<array<string, mixed>> */
-    private function scenes(): array
-    {
-        return self::$scenes ??= $this->lastDrawnScenes(self::RUNS);
+        $this->assertPlantRedsLeg(__DIR__.'/look-probe.mjs', self::RUNS, [$file, $anchor, $replacement], $leg);
     }
 }
