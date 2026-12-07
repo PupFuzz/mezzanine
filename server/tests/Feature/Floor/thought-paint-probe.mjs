@@ -29,7 +29,7 @@ const mod = (path) => import(pathToFileURL(join(root, path)).href);
 const THREE = pathToFileURL(join(root, 'vendor', 'three', 'three.module.js')).href;
 const STUB = `data:text/javascript,${encodeURIComponent(`export async function createCreature() {
     const mesh = { visible: true, position: { set() {} }, rotation: { y: 0 }, layers: { enable() {} }, traverse(f) { f(this); } };
-    return { mesh, pose() {}, blink() {}, fade() {}, hold(item) { globalThis.held = item; }, holding: () => globalThis.held ?? null, dispose() {}, textures: () => [] };
+    return { mesh, pose() {}, blink() {}, fade() {}, light() {}, lit: () => [1, 1], hold(item) { globalThis.held = item; }, holding: () => globalThis.held ?? null, dispose() {}, textures: () => [] };
 }`)}`;
 
 registerHooks({
