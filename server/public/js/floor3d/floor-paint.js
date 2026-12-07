@@ -232,10 +232,11 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
     });
     const transients = floorTransients({ group: transientGroup });
     const shade = groundShade({ group: roomGroup });
-    /** The ground shade under what the world, the furniture and the bodies stand, in the phase the light is in. */
+    /** The ground shade under what the world, the furniture and the bodies stand, in the phase the light is in; a walker's
+     *  follows its body on every frame (`draw()`). */
     const standShade = () => {
         if (world !== null) {
-            shade.stand(shadeRects(world, furniture?.footprints() ?? [], bodies.still(), phase), world.planes);
+            shade.stand(shadeRects(world, furniture?.footprints() ?? [], bodies.still(), bodies.walking(), phase), world.planes);
         }
     };
 
@@ -270,8 +271,8 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
     };
 
     /**
-     * One frame at `now`: the controls, the clamp, the cut-away, the bodies, the room's moving parts, the birds and the
-     * fish, drawn; when the next one is needed — the soonest any of them asks for.
+     * One frame at `now`: the controls, the clamp, the cut-away, the bodies and their walkers' shade, the room's moving
+     * parts, the birds and the fish, drawn; when the next one is needed — the soonest any of them asks for.
      */
     const draw = (now) => {
         if (!alive) {
@@ -285,6 +286,9 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
 
         const tweening = room.cutaway(now, camera.position, controls.target);
         const waits = [bodies.place(now), room.place(now), transients.place(now), swimStep(now)].filter((n) => n !== null);
+
+        // a walker's shade under its body where this frame placed it
+        shade.follow(bodies.foot);
 
         renderer.render(scene, camera);
         // the camera's right, its matrix's first column — the render above brought the matrix up to this frame's pose
@@ -646,10 +650,11 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
                             shade: shade.inspect(),
                             // what glows after dark: the level the phase lights it at, and each glowing material
                             glow: { level: glowLevel(phase), lit: furniture?.glows() ?? [] },
-                            // the world's own counts the shade is held to: the still bodies, the placements standing on
-                            // the floor, the area of the wall cells at the floor, the band, the floor lamps
+                            // the world's own counts the shade is held to: the still bodies, the walkers, the placements
+                            // standing on the floor, the area of the wall cells at the floor, the band, the floor lamps
                             population: world === null ? null : {
                                 still: bodies.still().length,
+                                walking: bodies.walking().length,
                                 standing: furniture?.standing() ?? 0,
                                 wallArea: world.walls.filter((w) => w.box.y === 0).reduce((s, w) => s + w.box.w * w.box.d, 0),
                                 band: world.band === null ? 0 : 1,

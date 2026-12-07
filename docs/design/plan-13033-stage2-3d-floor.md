@@ -1518,7 +1518,7 @@ away 0 — in linear light 1.00 / 0.82 / 0.66 / 0.50 of the colour once the hemi
   | a piece of furniture standing on the floor (`at.y === 0`, no `facing`), turned as it is | half its fitted footprint | 0.35 | 0.12 | 0.26 |
   | a wall run at the floor | half the run's rect | 0 | 0.28 | 0.20 |
   | the band's foot, a line (`hd` 0) along `world.band` | `band.w / 2`, 0 | 0 | 0.28 | 0.20 |
-  | a floor lamp's pool, only in a phase whose `SKY_PAINT` lights the city's windows (`city_lit` above 0: `night`, `dawn` and `dusk`; `look.js`'s `poolShows()`) | 0, 0 | 1 | 1.1 | 0.16 times the phase's `glowLevel()` (since § 14.10), `glow` |
+  | a floor lamp's pool, only in a phase whose `SKY_PAINT` lights the city's windows (`city_lit` above 0: `night`, `dawn` and `dusk`; `look.js`'s `poolShows()`) | 0, 0 | 1 | 1.1 | 0.16 times the phase's `glowLevel()` (since § 14.11), `glow` |
 
   A **wall run** is the cells of `world.walls` with `box.y === 0` joined: consecutive cells of one row into a run
   along `x`, then the cells left over joined along `z`; a cell is in one run. Runs overlap only where two meet, which
@@ -1614,8 +1614,8 @@ ratio's cap, and red under a second plant, the light never tinted for the phase.
 3. ✅ Furniture surface: a cream rim and an inked edge on the kit, § 10.4's line in 3-D (built by card#13524 — § 14.9,
    in the furniture's own materials rather than an outline pass or inverted hulls).
 4. ✅ Lit things: a monitor's and a lamp's faint glow on the desk top after dark; the tank's water lit (built by card#13525 —
-   § 14.10, with the lamps' shades lit too).
-5. A walking body's shade, moving with it (this pass keeps the discs' population: still bodies).
+   § 14.11, with the lamps' shades lit too).
+5. ✅ A walking body's shade, moving with it (built by card#13526 — § 14.10).
 6. ~~The 3-D rendering of a degraded desk's dimming, if the smell above is confirmed.~~ Built (card#13527).
 7. Real shadow maps, only if the operator wants furniture to shade furniture — with § 6's budget re-derived first.
 
@@ -1786,7 +1786,52 @@ at 2×): the kit's pieces outlined at their corners, the rounded first-party pie
 light band inside each line. **Unverified:** a real GPU, and the operator's reading of the sandbox — the rim's width and
 strength are chosen by eye.
 
-### 14.10 What glows after dark — the lamps, the tank and the desks' tops (card#13525, 2026-12-07)
+### 14.10 A walking body's shade (card#13526, 2026-12-07)
+
+**The shape.** A walker gets the same soft shade a still body of its height has, and it moves with the body. The rect
+lists it like any other (`shadeRects(world, footprints, still, walking, phase)`), but its rect names the body it follows
+(`follow`, the body's key) instead of a place. The list, and so the decal's mesh, therefore stays the same while the
+walker walks; it changes only on a paint, as before. On every frame it draws, `floor-paint.js`'s `draw()` places the
+bodies and then calls `ground-shade.js`'s `follow(bodies.foot)`, which sets each walker's instance under the foot of its
+body as just placed. While the body is not drawn, its instance is scaled to nothing: while the body is out of sight in
+the cab, inside the restroom, or not yet built. When the walk ends, the next paint seats the body and its shade is a
+still body's again; between the walk's end and that paint the body stands where it stopped, and its shade stays under
+it.
+
+**Why this, and what was rejected.**
+- **Matrices of the existing decal, not a mesh of its own.** A walker's shade is one more instance of the one decal, so
+  § 6's fixed term and the 260 total are unchanged, and no geometry is rebuilt while it walks.
+- **The body's drawn position, not a second reading of the route.** `foot()` reads the position the bodies' clock just
+  set on the body, so the shade cannot drift from it, and a body that is hidden or not yet built has no shade.
+- **Only the walkers' instances are uploaded, and only when one moved.** The walkers' rects follow the still bodies'
+  as one run, so `follow()` uploads that run alone (`addUpdateRange`), 16 floats a walker. A frame in which no walker
+  moved, such as a camera turn with the walker standing at the door, uploads nothing. It compares each matrix as the
+  single-precision buffer stores it.
+
+**Per-frame cost.** For each walker: one matrix built and compared with the 16 floats it replaces. When one moved, one
+upload of `16 × walkers` floats. No draw call, mesh, geometry or pass is added. The frame loop draws while a walker walks
+anyway (§ 3.5), so the shade asks for no frame of its own.
+
+**Reduced motion.** Nothing changes. Under reduced motion the scene gives a walk no legs (`scene.js`'s `noWalk()`, and
+no snack or restroom trip), so the world has no walkers and the list has no walker rect.
+
+**The checks, each seen red once.**
+1. `look-probe.mjs`'s `walker` leg (`TheThreeDFloorsLightNeverClipsTest`). `shadeRects()` lays one rect a walker, a
+   still body's for its height, naming its key and placed nowhere, in one run straight after the still bodies'. The
+   decal, built under node over a drawn scene's rects, lies each walker's shade where `follow()` is told its body
+   stands, follows it when it moves, hides it while it is not drawn, and leaves every other instance where it lay. It
+   uploads the walkers' run alone, only on a follow that moved one. Plants: no walker rect laid; the shade left where it
+   was laid; the shade drawn while its body is not; every instance uploaded.
+2. `tools/design/floor3d.browser.mjs`'s `motion` row. As the walker walks out by the elevator, each read of the page
+   holds its shade under its body while it is drawn and hidden while it is not. A body and its shade apart on two reads
+   in a row is a defect, since one read can land between a body placed and the frame that follows its shade. Plant: the
+   follow never called.
+
+**Not defended.** A rider's shade in the cab is drawn there, and the floor's discard drops whatever of it lies off the
+planes' union box, as it does for every shade but the drop. A walker's shade is round, so it does not turn with the
+body.
+
+### 14.11 What glows after dark — the lamps, the tank and the desks' tops (card#13525, 2026-12-07)
 
 **The shape.** After dark the lamps' shades and the aquarium's water are lit from within, and each desk's top carries two
 glows: one in front of a lit screen, from the monitor's front to the top's edge at the sitter, and one pool round the

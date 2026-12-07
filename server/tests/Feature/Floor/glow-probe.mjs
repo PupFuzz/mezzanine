@@ -1,6 +1,6 @@
 /**
  * The probe `Tests\Feature\Floor\TheThreeDFloorGlowsAfterDarkTest` reads what glows on the 3-D floor after dark through
- * (`docs/design/plan-13033-stage2-3d-floor.md` § 14.10; `FLOOR.md` § 12's *Floor 3-D night glow* row). argv[2] is the
+ * (`docs/design/plan-13033-stage2-3d-floor.md` § 14.11; `FLOOR.md` § 12's *Floor 3-D night glow* row). argv[2] is the
  * client's `wire/` directory (the shipped one or a MUTATED COPY of the tree); stdin carries `{ "scenes": [ … ] }` — scenes
  * the harness's floor screen drew — and stdout is `{ "legs": { "<leg>": [defect, …] }, "printed": { … } }`.
  *
@@ -84,10 +84,10 @@ if (stood.length === 0) legs.desks.push('CONTROL: no scene was read');
 
 for (const { run, world, furniture } of stood) {
     const footprints = furniture.footprints();
-    const pools = shadeRects(world, footprints, [], 'night').filter((r) => r.kind === 'pool');
+    const pools = shadeRects(world, footprints, [], [], 'night').filter((r) => r.kind === 'pool');
 
     for (const phase of phases) {
-        for (const r of shadeRects(world, footprints, [], phase).filter((q) => q.kind === 'pool')) {
+        for (const r of shadeRects(world, footprints, [], [], phase).filter((q) => q.kind === 'pool')) {
             if (Math.abs(r.strength - LOOK.shade.pool.strength * glowLevel(phase)) > EPS) legs.level.push(`[${run}] ${phase}: a floor lamp's pool at ${r.strength}, not ${LOOK.shade.pool.strength} × the level ${glowLevel(phase)}`);
         }
     }
