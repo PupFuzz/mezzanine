@@ -118,7 +118,7 @@ by-hand fallback and the installer are the same code:
 | `token-file` parser | **one** parser for v1, v2 and v3 ([§ 4.2](#42-the-page-writes-the-file-v3)), used by the pre-read of `--token-file` and by the config write — the only reader of the file's bytes, and it never prints them |
 | config writer | today's `write-config.js` logic (`INSTALL-LINUX.md:568-758`) as a function: first write, `set-token`, `add-site`, `remove-site`, `set-descriptors`, the statusLine wrap's `wrapped_statusline`; every result validated with **the checkout's** `fleet-reporter.js` `loadConfig` (`fleet-reporter.js:5303` exports it) — the build about to be installed, never the artifact already on the seat, which an upgrade is replacing |
 | atomic write | **the reporter's own `atomicWrite`** (`fleet-reporter.js:833-862`: a unique temp beside the target, `wx` 0600, optional `fsync`, `rename`), **extended and exported** rather than a second primitive beside it: it gains a `keepMode` option (the target's existing mode, read before the write, applied to the temp) and, on `win32`, a bounded retry of the `rename` on `EPERM`/`EBUSY`, which an antivirus or indexer holding the target raises. The installer uses it for the settings file, the artifact, the config and the plist, writing beside `realpath`'s answer so a symlinked settings file stays a symlink. Today's blocks each spell the temp-and-rename on their own — the derivation is `grep -c 'renameSync' fleet-reporter/INSTALL-LINUX.md`, every hit a copy (the to-do key's removal at `INSTALL-LINUX.md:2104` and its set at `:1324` among them) — and the reporter's own `win32` state writes go through `atomicWrite` with **no** such retry today, so an indexer holding `state.json` loses that pass's save: a sibling of the same shape, named here for the build (canon #7), not fixed by this design |
-| exports | `cronLine(platform, inputs)`, `launchdPlist(inputs)`, `hookCommand(platform, artifactPath)`, `writeConfig(…)`, `parseTokenFile(bytes)`, `parseIssueOutput(text)`, `siteKey(url)`, `atomicWrite` — for the reporter's acceptance suite and the version guard ([§ 3.3](#33-what-the-old-guards-protected-preserved-by-other-means)); **`main` runs only under a `require.main === module` guard**, so a `require` of the file runs nothing |
+| exports | `cronLine(platform, inputs)`, `launchdPlist(inputs)`, `hookCommand(platform, artifactPath, sub, config)`, `writeConfig(…)`, `parseTokenFile(bytes)`, `parseIssueOutput(text)`, `siteKey(url)`, `atomicWrite` — for the reporter's acceptance suite and the version guard ([§ 3.3](#33-what-the-old-guards-protected-preserved-by-other-means)); **`main` runs only under a `require.main === module` guard**, so a `require` of the file runs nothing |
 | board identity, to-do tools | today's `board-identity.js` and `wire-hooks.js --todo-tools` logic as functions |
 | hook wiring | today's `wire-hooks.js` and `check-preserved.js` as functions: derive the hook set from the installed fixtures, append after the user's entries, hold every other key unchanged. **The canonical command string is pinned per OS**: `node <abs path> hook <Hook>` on POSIX; on `win32` `node "<C:/…/fleet-reporter.js>" hook <Hook>` — **forward slashes, double-quoted** — which is what the first Windows seat's `settings.json` holds today (`wire-hooks.js` refuses a backslash path and quotes, `INSTALL-LINUX.md:1141`, `:2502-2503`), and what D1 § 2.1's table will say ([§ 11](#11-the-amendment-ledger) row 14; its backslash example is the wrong side). `path.join` on `win32` yields backslashes, so **an entry is recognised by parsing, never by string equality**: the command is split into `node`, the quoted-or-bare path and `hook <Hook>`, and the path compared by `path.win32.resolve` lower-cased on `win32` (`stop-flusher.js`'s own comparison, `INSTALL-LINUX.md:1438`), `path.resolve` elsewhere. Dedupe at install and removal at uninstall use that one comparison, so the existing Windows seat is neither double-wired nor left with entries naming a deleted artifact; **the same parse recognises `node "<path>" statusline`**, so a wrapped statusLine is found and removed by the same rule; and dedupe **collapses** forward-slash and backslash variants of one artifact path to the canonical form, writing the file only when an entry changed |
 | supervisor | `crontab` block write/compare/remove (Linux), `launchd` plist write/compare/bootstrap/bootout (macOS), one bounded flusher start (Windows) — [§ 3.4](#34-supervision-per-os) |
@@ -146,6 +146,29 @@ Exit codes stay `install.sh`'s: `0` installed or nothing to change · `1` refuse
 `2` installed and a check not measured. **Every argument is scanned for the token shape before
 parsing** ([§ 4.4](#44-a-path-that-carries-the-token-is-refused)). A run that changes nothing writes
 nothing, restarts nothing and removes its own attempt directory, as today (`INSTALL-LINUX.md:124-132`).
+
+⭐ **Several seats on one account** (card#13118; `docs/design/plan-13117-seat-identity.md` § 8.2–8.6 is the
+derivation). An account holds one seat per Claude Code profile — a `CLAUDE_CONFIG_DIR` — and every run targets one
+profile: `--claude-config-dir <dir>`, else `$CLAUDE_CONFIG_DIR` (set in a session Claude Code started under a
+profile of its own), else `~/.claude`. **The `~/.claude` profile's seat is the account's first and has the
+platform table's paths, unchanged**; any other profile's seat — whether or not the account holds a seat yet —
+gets `seats/<seat_id>/` under the config and spool directories, a `--config <its config>` suffix on every hook
+and status-line command ([D1 § 2.1](EVENT-SCHEMA.md#21-one-file-four-subcommands)), its own supervisor entry
+([§ 3.4](#34-supervision-per-os)), and a `claude-config-dir` file in its config directory recording the profile,
+which `uninstall` and the rotation read. The artifact, its fixtures and the attempt directories are the
+account's, shared. **Which seat a run is for** is decided before anything is written (`resolveSeat`): `--seat
+<id>`, or `selftest --config <path>`, names one; a token file's `seat_id` (a v1 file: `--seat-id`) equal to a seat
+the account holds is that seat's rotation or `add-site`, and the run must target the profile its hooks are in; a
+`seat_id` it does not hold is a **new seat in the target profile, which must hold no other — one profile, one
+seat**, refused by name otherwise, as is a profile whose `settings.json` already carries the reporter's entries for
+another seat; with no token file, the target profile's seat. A new seat in a profile other than `~/.claude`
+prints, once, the checklist of what that profile holds of what Claude Code needs there and the installer does not
+provide (the login, `settings.json`, `CLAUDE.md`, `agents/`, `skills/`, `plugins/`, `.claude.json`) — a
+checklist, never a refusal. `selftest` names the seat, its config and its profile before it probes, the
+operator's check of how an agent must be launched to report as that seat; with no `--seat` or `--config` on an
+account holding several seats it runs for each in turn. `holder` reads, and `restart` restarts, every seat's
+flusher unless `--seat` names one, and the main install checks every other seat's flusher after the artifact step
+and restarts each that runs the previous build. `--paths --seat <id>` prints a seat's table. R-all-25 holds it.
 
 **What is deleted with the bash layer:** `install.sh`'s runner and `--check-runbook`; the runbook's
 `run`/`skip` anchors; the `WIN_*` values block; the Windows section's one-block-per-call procedure;
@@ -239,6 +262,19 @@ would delete `bin/supervision.sh`'s block. The same predicate guards the uninsta
 installed by `install.sh` reads `crontab already current`. The ancestry check is today's: the holder's
 parents are `flock` and `cron`, reported and not judged.
 
+⭐ **One supervisor entry per seat** (card#13118). A further seat's crontab block is marked `# BEGIN
+fleet-reporter-flusher <seat_id>` … `# END fleet-reporter-flusher <seat_id>`, its line selecting its config first,
+`FLEET_REPORTER_CONFIG=<its config> `, then `COORD_CONFIG=` from its profile's settings files, with its own flock
+file `fleet-reporter-flusher.<seat_id>.flock`; the first seat's block is the four lines above, byte for byte. Each
+seat's markers are matched whole, and **a block is rewritten in place**, at its old position, so adding,
+re-checking or removing one seat leaves every other seat's block byte-identical and in place — a rewrite that
+appended would move the blocks on every run and restart each seat's flusher in turn. On macOS a further seat's agent
+is `com.pupfuzz.fleet-reporter.<seat_id>` in `~/Library/LaunchAgents/com.pupfuzz.fleet-reporter.<seat_id>.plist`, with
+`FLEET_REPORTER_CONFIG` beside `COORD_CONFIG` in `EnvironmentVariables`, and every `launchctl` call names that label.
+On Windows the installer's start passes `FLEET_REPORTER_CONFIG` to the seat's flusher. A hook's respawn hands its
+flusher the config path the hook was itself given, so every start of a seat's flusher drains that seat's spool and
+no other's.
+
 **macOS — a user `launchd` agent** (the operator's ruling, Q1). `~/Library/LaunchAgents/com.pupfuzz.fleet-reporter.plist`,
 0600, `ProgramArguments` = the path `command -v node` resolves to (the stable symlink, not a Homebrew
 `Cellar` realpath) and `<artifact> flusher`; `RunAtLoad true`; `StartInterval 60`, not `KeepAlive`
@@ -296,6 +332,14 @@ prefixes are read from the config before anything is removed**, and printed last
 configured site: *revoke prefix `<mzn_xxxxxxxx>` on `<ingest host>`'s Seat tokens page* (the prefix
 is not secret: `AGENT-INSTALL.md:88`). Revoking is the operator's act.
 
+⭐ **Per seat** (card#13118). `--uninstall --seat <seat_id>` removes one seat: its hooks from its own profile's
+`settings.json`, its config directory, its supervisor entry and flock file, its spool. A bare `--uninstall` on an
+account holding several seats refuses and lists them. **The first seat's directories hold every other seat's**
+(`seats/` under the config and spool directories), so its uninstall refuses while any further seat remains, and
+when it runs it removes its own files and never a `seats/` directory. **The artifact goes with the account's last
+seat and no earlier**: it is every seat's hooks' target. With another seat left, the attempt-directory sweep
+removes only the files holding this seat's tokens.
+
 ### 3.6 Upgrading an existing seat, in place
 
 Two layouts exist today and both are D1's paths, so the installer upgrades them with no migration:
@@ -317,6 +361,12 @@ Two layouts exist today and both are D1's paths, so the installer upgrades them 
 The upgrade order is the ratified one (`INSTALL-LINUX.md:286-321`): artifact first, then the stop,
 then the supervisor's or the installer's start, then the holder-started-after-artifact check. R-all-7
 holds both layouts.
+
+⭐ **An existing single-seat account needs no reinstall** (card#13118): its config, spool, hooks (no `--config`),
+crontab block, plist label and flock file are the first seat's, the default case of every rule above. Adding a
+second seat writes only under `seats/<seat_id>/`, a new supervisor entry and the new profile's `settings.json`.
+Upgrading the shared artifact from any one profile checks every seat's flusher and restarts each that still runs
+the previous build ([§ 3.1](#31-fleet-reporterinstalljs)).
 
 **`install.sh` becomes a shim** (Q5): it `exec`s `node install.js "$@"`, except that `--set-token` is
 refused naming `--token-file`, because the mode's meaning changed. It ships with the reporter minor
@@ -490,6 +540,13 @@ reporter itself. What remains recall or sourced:
 | `~/Downloads`, `~/Desktop`, `~/Documents` are privacy-protected: a terminal process reading them prompts once, a denial is `EPERM` | recall; `token-take` reads `EPERM` there as *"macOS refused the read: allow the terminal access to this folder, or put the file in your home folder, and run again"*, and the agent steers the save or copy destination away from them ([§ 5](#5-the-user-visible-flow)) | — |
 | `rosterSite()` reads the home-path roster on `linux` only (`fleet-reporter.js:522`), so on macOS the roster is `$COORD_CONFIG` or none | read from the code; D1 says it for Windows and is silent on macOS — [§ 11](#11-the-amendment-ledger) row 4 | — |
 
+⭐ **Several seats on one Mac — not verified, by name** (card#13118, plan-13117 § 8.7; no macOS machine was
+available to that build, and `R-all-25` on `macos-latest` drives a `launchctl` stub): that launchd runs N agents
+under one `gui/<uid>` domain, each label independently; that hooks under a `CLAUDE_CONFIG_DIR` profile fire with the
+same payload as under `~/.claude`; and that the login Claude Code keys to a profile's directory in the Keychain
+survives the fallback to a file when the Keychain is locked. The first macOS seat added beside another measures
+them.
+
 **Reporter code change for darwin: none identified.** `configPath()` (`fleet-reporter.js:293-300`),
 `platformName()` (`:3826`) and the respawn (`:2972-2984`) are platform-neutral or already admit
 `darwin`; `REPORTER_VERSION` moves for the `supervisor` touch, not the artifact.
@@ -527,6 +584,7 @@ says; **all** = the three runners, **lin/win/mac** = that runner, **seat** = the
 | R-all-22 | `issue-file`: a piped issue output with one token line ⇒ the file written `0600`, the other lines echoed with every token-shaped substring `<redacted>`, the prefix printed; zero or two token lines ⇒ refused; a stdin that is a terminal without `--prompt` ⇒ refused; `--prompt` on `win32` ⇒ refused by name; `--prompt` under a pty on lin/mac ⇒ the token read with echo off and the terminal mode restored, also after a planted failure mid-read and after `SIGINT` | all (the pty case lin mac) |
 | R-all-23 | `arrival` judges only the refusals written during the run (card#12514): a `REJECTED.<site>.txt` whose every line predates the run, on a seat whose batches are accepted ⇒ `arrival rc=0`, the run exits 0 and the file keeps every line; a line written while the step waits ⇒ `rc=1` naming its status and code, with no earlier line in the file and after earlier lines alike, and an earlier line's status is never the one named | all |
 | R-all-24 | `arrival` judges only the batches accepted during the run (card#12514): a seat whose `state.json` counts `batches_ok` 5 at the run's start and no batch during it ⇒ `NOT ARRIVED`, `rc=2`, after the whole wait, naming both counts; the same seat whose count rises during the run ⇒ `events arrive`, `rc=0`; a count that falls to a non-zero value (the flusher replaced the entry) ⇒ `rc=0`; a `state.json` that cannot be read at the start ⇒ named, and the total judged alone | all |
+| R-all-25 | several seats on one account (card#13118, plan-13117 § 8.4's T19): the first seat installed in `~/.claude`, a second added with `--claude-config-dir` ⇒ its config, token and spool under `seats/<seat_id>/`, its profile recorded, the profile checklist printed, its hooks in that profile naming its config (quoted, through a home holding a space, on `win32`), its own crontab block or launchd label; the first seat's config, `~/.claude/settings.json`, supervisor entry and flusher pid unchanged after the add, after a re-check of either seat (the crontab byte-identical — a plant that appends rather than rewrites in place reds it) and after the second seat's removal; each seat's `PreToolUse` command, run through the shell (`cmd` on `win32`), reaches the site under its own token and never the other's; `selftest` and `holder` read both; a second seat into the same profile, a bare `--uninstall`, and the first seat's uninstall while another remains ⇒ refused, nothing removed; the further seat's uninstall keeps the artifact; a plant of the pre-card recursive remove takes the other seat's config, and one removing the artifact with any seat takes it; a seat-less account under `CLAUDE_CONFIG_DIR=<home>/.claude-a` ⇒ the per-seat paths and a suffixed label, `~/.claude` untouched. The hook-respawn and crontab-line selector legs, each with its RED, are `fleet-reporter.selftest.py` § 31 (lin) | all |
 | R-all-15 | `install.sh --set-token …` ⇒ refused naming `--token-file`, nothing run; `install.sh` with any other arguments ⇒ `install.js` runs with them | lin mac |
 | R-win-4 | a roaming profile (stub `roaming true`) ⇒ refused by name before anything is written, as W1 does today (`INSTALL-LINUX.md:2401-2402`) | win |
 | R-all-8 | hooks: the user's entries and every other key survive byte-equal; the path quoted on win; `todo-tools` set/kept with its marker; board identity from the stub board | all |
