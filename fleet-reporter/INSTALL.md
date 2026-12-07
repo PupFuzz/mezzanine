@@ -679,7 +679,8 @@ inside that profile's own session. The file's `seat_id` is compared with every c
 the account holds** is that seat's [rotation](#rotating-a-sites-token), and the run must target the profile its
 hooks are in (it refuses naming that profile otherwise); **a seat it does not hold** is a new seat in the target
 profile. **One profile holds one seat**: a profile that already holds a seat, or whose `settings.json` already
-carries the reporter's entries for another seat, is refused by name, nothing written. Adding a seat writes only
+runs the reporter for another seat in a hook or its `statusLine`, is refused by name at `prereqs`, before the token
+file is taken, nothing written. Adding a seat writes only
 under `seats/<seat_id>/`, its supervisor entry and its profile's `settings.json`: the other seats' configs,
 settings, supervisor entries and flushers are untouched, and each seat's crontab block is rewritten in place.
 
@@ -691,7 +692,7 @@ present and absent — a checklist, not a refusal:
 | Per profile | Who provides it |
 |---|---|
 | the login (`<dir>/.credentials.json`, or the Keychain entry keyed to `<dir>` on macOS) | the operator: launch `CLAUDE_CONFIG_DIR=<dir> claude` once and sign in, or set `CLAUDE_CODE_OAUTH_TOKEN` for an unattended seat; one claude.ai account may sign in to several profiles |
-| `<dir>/settings.json`: permissions, `env.COORD_CONFIG`, the model | the operator copies the first profile's, **less its hooks** (the installer refuses a profile carrying another seat's); the installer adds the hooks, the to-do tools key and, by `statusline`, the status-line wrap |
+| `<dir>/settings.json`: permissions, `env.COORD_CONFIG`, the model | the operator copies the first profile's, **less its hooks and its `statusLine`** — the installer refuses, before it takes the token file, a profile whose `settings.json` runs the reporter for another seat in either; the installer adds the hooks, the to-do tools key and, by `statusline`, the status-line wrap |
 | `<dir>/CLAUDE.md`, `<dir>/agents/`, `<dir>/skills/`, `<dir>/rules/` | the operator: copy or link the first profile's |
 | `<dir>/plugins/` | the operator, under that profile: each plugin's own install command |
 | `<dir>/.claude.json`: MCP servers, trust decisions | Claude Code, at its first launch under the profile; each MCP server added again |
@@ -704,9 +705,12 @@ cannot see the launch. `node install.js selftest --seat <seat_id>` (or `--config
 config and its profile before it probes, which is the check; with neither, on an account holding several seats,
 `selftest` runs for each in turn.
 
-**Upgrading**: one artifact serves every seat, so `node install.js` from any profile installs it, then checks every
-seat's flusher and restarts each that still runs the previous build. `holder` reads every seat's lock and
-`restart` restarts every seat, unless `--seat` names one.
+**Upgrading**: one artifact serves every seat, so a run for any one seat installs it, then checks every seat's flusher
+and restarts each that still runs the previous build. That run re-applies its own seat's hooks, to-do key and
+supervisor entry only: an update whose `UPDATES.md` row names `hooks` or `supervisor` needs a run for each seat, from
+its profile or with `--seat <seat_id>`. A run from a profile that holds no seat refuses, listing the account's seats,
+unless `--seat` names one. `holder` reads every seat's lock and `restart` restarts every seat, unless `--seat` names
+one.
 
 **Uninstalling one seat**: `node install.js --uninstall --seat <seat_id>` (below).
 

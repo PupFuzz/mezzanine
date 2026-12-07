@@ -147,6 +147,8 @@ function seatTable(A, seatId, profile) {
   const configDir = P.join(A.seatsConfig, seatId);
   const config = P.join(configDir, 'config.json');
   return Object.assign({}, A, {
+    // `cc` is the resolver's read of THIS seat's profile; the account table's, cached when the first seat ran, is not.
+    cc: undefined,
     seatId, profile, configDir, config, configArg: config,
     tokenFile: P.join(configDir, TOKEN_FILE_NAME), todoMark: P.join(configDir, 'todo-tools-set'), profileMark: P.join(configDir, PROFILE_MARK),
     spool: P.join(A.seatsSpool, seatId),
@@ -875,6 +877,32 @@ function readSettings(T) {
   if (!s || typeof s !== 'object' || Array.isArray(s)) refuse(`${T.settings} is not a JSON object (it holds ${Array.isArray(s) ? 'an array' : s === null ? 'null' : typeof s}): NOTHING WRITTEN`);
   return s;
 }
+/* ONE PROFILE HOLDS ONE SEAT (plan-13117 § 8.5). A reporter command for ANOTHER seat anywhere in a profile's
+ * settings — a hook, or the statusLine, which a settings.json copied from the first profile carries — reports this
+ * profile's sessions as that seat, so it is refused by name. `seat` is `{ platform, js, configArg }`. */
+function refuseOtherSeat(settings, seat, file) {
+  const found = commandsIn(settings).filter(([, cmd]) => commandSeat(seat, cmd) === 'other').map(([where, cmd]) => {
+    const p = parseReporterCommand(cmd);
+    return `${where} runs the reporter for ${p.config === null ? 'the account\'s first seat (no --config)' : 'the seat whose config is ' + p.config}`;
+  });
+  if (found.length) {
+    refuse(`${file}: ${found.join('; ')}: one Claude Code profile holds one seat — remove those entries from this profile's settings.json `
+      + '(a settings.json copied from another profile carries them), or install into another profile with --claude-config-dir: NOTHING WRITTEN');
+  }
+}
+/* Every command a parsed settings.json runs, as [where, command]: each hook entry's, then the statusLine's. A key
+ * of the wrong shape holds none here; the steps that write it name it. */
+function commandsIn(settings) {
+  const out = [];
+  const hooksOf = settings && settings.hooks && typeof settings.hooks === 'object' && !Array.isArray(settings.hooks) ? settings.hooks : {};
+  for (const h of Object.keys(hooksOf)) {
+    for (const e of Array.isArray(hooksOf[h]) ? hooksOf[h] : []) {
+      for (const x of (e && Array.isArray(e.hooks) ? e.hooks : [])) if (x) out.push([`its ${h} hook`, x.command]);
+    }
+  }
+  if (settings && settings.statusLine && typeof settings.statusLine === 'object') out.push(['its statusLine', settings.statusLine.command]);
+  return out;
+}
 /* Wire the reporter's hooks into `settings` (a parsed settings.json), appended after the user's own entries in
  * each list; every other key is held. An existing reporter entry is RECOGNISED BY PARSING; one written in a
  * non-canonical form (a backslash path on win32) is rewritten to the canonical form, and a second reporter
@@ -886,17 +914,7 @@ function wireHooks(settings, platform, js, set, config) {
   if (s.hooks !== undefined && (s.hooks === null || typeof s.hooks !== 'object' || Array.isArray(s.hooks))) refuse('hooks in settings.json is not an object: NOTHING WRITTEN');
   s.hooks = s.hooks || {};
   const seat = { platform, js, configArg: config || null };
-  for (const h of Object.keys(s.hooks)) {
-    for (const e of Array.isArray(s.hooks[h]) ? s.hooks[h] : []) {
-      for (const x of (e && Array.isArray(e.hooks) ? e.hooks : [])) {
-        if (x && commandSeat(seat, x.command) === 'other') {
-          const p = parseReporterCommand(x.command);
-          refuse(`settings.json's ${h} hook runs the reporter for ${p.config === null ? 'the account\'s first seat (no --config)' : 'the seat whose config is ' + p.config}: `
-            + 'one Claude Code profile holds one seat — remove that seat\'s entries from this profile, or install into another with --claude-config-dir: NOTHING WRITTEN');
-        }
-      }
-    }
-  }
+  refuseOtherSeat(s, seat, 'settings.json');
   const added = [], changed = [];
   for (const { hook, matcher } of set) {
     const canonical = hookCommand(platform, js, 'hook ' + hook, seat.configArg);
@@ -1038,6 +1056,11 @@ function prereqs(ctx) {
     if (roaming()) refuse('a roaming profile copies %APPDATA% to a profile server at logoff, the config and its token with it: NOTHING INSTALLED');
     say('roaming false');
   }
+  // Another seat's entries in this profile, refused before the token file is taken (a missing or unreadable
+  // settings.json is the backup and hooks steps' to report).
+  let settings = null;
+  try { settings = readJson(T.settings); } catch (e) { settings = null; }
+  refuseOtherSeat(settings, T, T.settings);
 }
 
 /* Back up what the install touches into the attempt directory: settings.json (created as {} first when the
@@ -1644,9 +1667,8 @@ function statusline(ctx) {
   const sl = hookCommand(T.platform, T.js, 'statusline', T.configArg);
   const current = s.statusLine && s.statusLine.command ? s.statusLine.command : '';
   const prior = ctx.a.flags.wrap !== undefined ? ctx.a.flags.wrap : (cfg.wrapped_statusline || '');
-  const whose = isReporterCommand(T.platform, T.js, current, 'statusline') ? commandSeat(T, current) : null;
-  if (whose === 'other') refuse(`statusLine is the reporter's for another seat [${current}]: one Claude Code profile holds one seat: NOTHING WRITTEN`);
-  if (whose === 'this') { say('statusLine already wraps the reporter: unchanged'); return; }
+  refuseOtherSeat(s, T, T.settings);
+  if (isReporterCommand(T.platform, T.js, current, 'statusline')) { say('statusLine already wraps the reporter: unchanged'); return; }
   if (current !== prior) refuse(`statusLine is [${current}], not the prior command [${prior}]: NOTHING WRITTEN`);
   if ((cfg.wrapped_statusline || '') !== prior) writeConfig({ mode: 'wrapped', config: T.config, wrapped: prior || null, platform: T.platform });
   const after = JSON.parse(JSON.stringify(s));
@@ -1977,7 +1999,7 @@ function profileChecklist(T) {
   step('profile', 'what this Claude Code profile holds; the installer provides its hooks and nothing else');
   const P = T.P, has = (rel) => exists(P.join(T.profile, rel));
   const rows = [
-    ['settings.json', 'permissions, env.COORD_CONFIG, the model: copy the first profile\'s, less its hooks'],
+    ['settings.json', 'permissions, env.COORD_CONFIG, the model: copy the first profile\'s, less its hooks and its statusLine'],
     ['.credentials.json', T.platform === 'darwin' ? 'the login: on macOS in the Keychain, which this check cannot read; launch `CLAUDE_CONFIG_DIR=<dir> claude` once and sign in'
       : 'the login: launch `CLAUDE_CONFIG_DIR=<dir> claude` once and sign in, or set CLAUDE_CODE_OAUTH_TOKEN'],
     ['CLAUDE.md', 'the user-level instructions: copy or link the first profile\'s'],
@@ -2343,7 +2365,7 @@ async function main(argv) {
 }
 
 module.exports = {
-  ARTIFACT, platformTable, cronLine, cronBlock, launchdPlist, hookCommand, parseReporterCommand, samePath, hookMatcher,
+  ARTIFACT, platformTable, seatTable, cronLine, cronBlock, launchdPlist, hookCommand, parseReporterCommand, samePath, hookMatcher,
   renderShipping, writeConfig, parseTokenFile, parseIssueOutput, siteKey, wireHooks, withoutReporter, checkPreserved,
   setTodoTools, cronReplace, readCrontab, Refusal,
 };

@@ -1886,6 +1886,41 @@ console.log(JSON.stringify({cmd:m.hookCommand('win32',js,'hook Stop')===fwd, w1:
         r = S.node("--uninstall")
         check("R-all-25", "  … and once it is gone, the last seat's uninstall removes the artifact with it",
               r.returncode == 0 and not Path(S.T["config"]).exists() and not Path(S.T["artifactDir"]).exists(), tail(r))
+        # A copied first-profile settings.json: another seat's statusLine (F1) or hook (F2) in the profile a new seat
+        # goes into is refused at prereqs, before the token file is taken — its message's NOTHING WRITTEN is true.
+        def copied_profile_leg(name: str, installer: "Path | None" = None) -> dict:
+            S4, _ = two_seat_account(name, installer)
+            js = S4.T["js"]
+            first = (lambda sub: f'node "{js.replace(chr(92), "/")}" {sub}') if IS_WIN else (lambda sub: f"node {js} {sub}")
+            out = {}
+            for leg, settings in (("statusLine", {"permissions": {"allow": []}, "statusLine": {"type": "command", "command": first("statusline")}}),
+                                  ("hook", {"hooks": {"PreToolUse": [{"matcher": "*", "hooks": [{"type": "command", "command": first("hook PreToolUse")}]}]}})):
+                prof = S4.home / f".claude-{leg.lower()}"
+                prof.mkdir()
+                (prof / "settings.json").write_text(json.dumps(settings) + "\n")
+                before = (prof / "settings.json").read_bytes()
+                tf = write_token_file(S4.root / "carry" / leg, "mzn_" + "c" * 43, "https://s.test/api/ingest/events", f"seat-{leg.lower()}")
+                r = S4.node("--token-file", str(tf), "--no-board", "--claude-config-dir", str(prof))
+                out[leg] = {"rc": r.returncode, "named": f"its {'statusLine' if leg == 'statusLine' else 'PreToolUse hook'} runs the reporter for the account's first seat" in r.stderr,
+                            "file_kept": tf.exists(), "no_seat_dir": not (Path(S4.T["configDir"]) / "seats" / f"seat-{leg.lower()}").exists(),
+                            "settings_same": (prof / "settings.json").read_bytes() == before}
+            return out
+        green = copied_profile_leg("copied-profile")
+        check("R-all-25", "a new seat into a profile whose copied settings.json carries the first seat's statusLine, or its hook: "
+              "refused at prereqs naming the entry, the token file left where it was, no seat directory, the settings untouched",
+              all(v == {"rc": 1, "named": True, "file_kept": True, "no_seat_dir": True, "settings_same": True} for v in green.values()), json.dumps(green))
+        red = planted_copy("copied-profile-red", ("install.js", "  refuseOtherSeat(settings, T, T.settings);\n}", "}"))
+        redr = copied_profile_leg("copied-profile-red", red / "install.js")
+        check("R-all-25", "RED: with the prereqs check gone, each is refused only at the hooks step, after the token file is taken",
+              all(not v["file_kept"] and not v["no_seat_dir"] for v in redr.values()), json.dumps(redr))
+        # F3: each seat's COORD_CONFIG is its own profile's, never the first seat's cached on the account table.
+        cc_js = ("const m=require(process.argv[1]); const A=m.platformTable('linux','/h',{}); A.cc='/first/coordination.config.json';"
+                 "process.stdout.write(String(m.seatTable(A,'b','/h/.claude-b').cc === undefined));")
+        r = node_eval(cc_js)
+        check("R-all-25", "a further seat's table carries no COORD_CONFIG the first seat's run cached", r.stdout == "true", r.stdout + r.stderr)
+        red = planted_copy("seat-cc-red", ("install.js", "    cc: undefined,\n", ""))
+        r = subprocess.run([NODE, "-e", cc_js, str(red / "install.js")], capture_output=True, text=True)
+        check("R-all-25", "RED: a table copied with the first seat's cache hands every seat its COORD_CONFIG", r.stdout == "false", r.stdout + r.stderr)
         red = planted_copy("artifact-last-red", ("install.js", keep, "  if (false) say(`the artifact at"))
         S3, _ = two_seat_account("artifact-last-red", red / "install.js")
         r = S3.node("--uninstall", "--seat", "seat-two")
