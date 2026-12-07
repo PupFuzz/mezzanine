@@ -26,3 +26,16 @@ export const DESK = Object.freeze({
     offline: { pose: 'empty-chair', glyph: 'empty-chair', lighting: 'dark', monitor: 'on' },
     disabled: { pose: 'present', glyph: 'monitor-off', lighting: 'dimmed', monitor: 'off' },
 });
+
+/**
+ * § 7.3's treatment column as figures: how a desk under each `lighting` value is drawn. `fade` is the share of the
+ * desk it keeps — the 2-D floor's group opacity, the 3-D floor's share of its light — and `saturation` the share of its
+ * colour, CSS `saturate()`'s argument. The one table both floors draw from: `floor/painter.js` writes its `lighting-*`
+ * classes from it, and `floor3d/desk-light.js` its shader's figures.
+ */
+export const LIGHTING = Object.freeze({
+    full: Object.freeze({ fade: 1, saturation: 1 }),
+    desaturated: Object.freeze({ fade: 1, saturation: 0.3 }),
+    dimmed: Object.freeze({ fade: 0.72, saturation: 1 }),
+    dark: Object.freeze({ fade: 0.45, saturation: 1 }),
+});

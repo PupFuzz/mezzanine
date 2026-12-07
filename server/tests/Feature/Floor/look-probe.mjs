@@ -29,6 +29,7 @@ import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { standFurniture } from './stood-furniture.mjs';
 
 const wire = process.argv[2];
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..');
@@ -44,9 +45,6 @@ const THREE = pathToFileURL(join(wire, '..', 'vendor', 'three', 'three.module.js
 
 registerHooks({ resolve: (specifier, context, next) => (specifier === 'three' ? { url: THREE, shortCircuit: true } : next(specifier, context)) });
 
-const { Group } = await import(THREE);
-const { createFurniture } = await import(pathToFileURL(join(wire, '..', 'floor3d', 'furniture.js')).href);
-const HOUSE = await import(pathToFileURL(join(REPO, 'resources', 'floor', 'themes', 'studio', 'theme.js')).href);
 
 const EPS = 1e-6;
 const legs = { clip: [], ramp: [], runs: [], band: [], pool: [], furniture: [] };
@@ -119,29 +117,10 @@ if (scenes.length === 0) legs.runs.push('CONTROL: no scene was read');
 // ── furniture: the shade under each body rule W stood, and each lamp's pool on its lamp ──
 /** The world's furniture as the page stands it in the house theme, once every kit file it asks for has answered. */
 async function stoodFurniture(world) {
-    let answered = 0;
-    const furniture = createFurniture(new Group(), {
-        map: KITMAP,
-        theme: 'studio',
-        palette: HOUSE.PALETTE,
-        piece3d: HOUSE.piece3d,
-        dressing3d: HOUSE.dressing3d,
-        ready: () => { answered++; },
-        fetch: async (url) => {
-            const b = readFileSync(join(KIT, url.split('/').pop()));
+    const { furniture, complete } = await standFurniture(wire, world);
 
-            return b.buffer.slice(b.byteOffset, b.byteOffset + b.length);
-        },
-    });
-
-    furniture.rebuild(world);
-
-    for (let k = 0; k < 500 && answered < furniture.requested().length; k++) {
-        await new Promise((resolve) => setTimeout(resolve, 10));
-    }
-
-    if (answered < furniture.requested().length) {
-        legs.furniture.push(`CONTROL: ${furniture.requested().length - answered} kit file(s) never answered — the furniture was not stood`);
+    if (!complete) {
+        legs.furniture.push('CONTROL: a kit file never answered — the furniture was not stood');
     }
 
     const footprints = furniture.footprints();

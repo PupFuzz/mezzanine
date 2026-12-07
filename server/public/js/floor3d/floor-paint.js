@@ -10,8 +10,9 @@
  * the furniture `floor3d/furniture.js`'s, the labels `floor3d/floor-labels.js`'s; the room — planes, walls, band, the
  * elevator's and the restroom's leaves, screens — is `floor3d/room-paint.js`'s, the bodies, their marks and their clock
  * `floor3d/body-paint.js`'s (over `floor3d/clip-clock.js`), the birds and the ring `floor3d/transient-paint.js`'s, the
- * ground shade `floor3d/ground-shade.js`'s (over `floor3d/shade-rects.js`), the light's figures `floor3d/look.js`'s, and
- * the one frame queue `floor3d/frame-loop.js`'s. This file holds the camera and its controls, builds the parts, and draws a
+ * ground shade `floor3d/ground-shade.js`'s (over `floor3d/shade-rects.js`), the light's figures `floor3d/look.js`'s, a
+ * degraded desk's dimming `floor3d/desk-light.js`'s (drawn by the furniture, the screens and the bodies), and the one
+ * frame queue `floor3d/frame-loop.js`'s. This file holds the camera and its controls, builds the parts, and draws a
  * frame: each part says when it next needs one, and the soonest is the frame's answer.
  *
  * ⛔ THE CAMERA IS `OrbitControls`, READING THE POINTER ITSELF (the operator's Q2 answer; `FLOOR.md` § 4.5): left-drag or
@@ -572,17 +573,18 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
                     });
 
                     const heights = room.heights();
-                    // where the doorway's centre is drawn on the stage, px — what the browser leg clicks
-                    const door = world?.band?.elevator ?? null;
-                    const seen = door === null ? null : new Vector3(door.x + door.w / 2, door.y + door.h / 2, door.z).project(camera);
-                    // the cab's room on the stage, px: its opening's corners and all eight of its box's —
-                    // what the cab row's clip check reads
-                    const r = world?.band?.cab?.room ?? null;
-                    const onStage = (u, v, w) => {
-                        const q = new Vector3(r.x + u * r.w, r.y + v * r.h, r.z + w * r.d).project(camera);
+                    /** Where the world point `(x, y, z)` is drawn on the stage, CSS px. */
+                    const stageAt = (x, y, z) => {
+                        const q = new Vector3(x, y, z).project(camera);
 
                         return { x: ((q.x + 1) / 2) * surface.width, y: ((1 - q.y) / 2) * surface.height };
                     };
+                    // where the doorway's centre is drawn on the stage — what the browser leg clicks
+                    const door = world?.band?.elevator ?? null;
+                    // the cab's room on the stage: its opening's corners and all eight of its box's — what the cab row's
+                    // clip check reads
+                    const r = world?.band?.cab?.room ?? null;
+                    const onStage = (u, v, w) => stageAt(r.x + u * r.w, r.y + v * r.h, r.z + w * r.d);
                     const corners = [[0, 0], [1, 0], [0, 1], [1, 1]];
                     const cabSeen = r === null ? null : { opening: corners.map(([u, v]) => onStage(u, v, 1)), box: [0, 1].flatMap((w) => corners.map(([u, v]) => onStage(u, v, w))) };
 
@@ -598,7 +600,7 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
                         limits: view === null ? null : { polar: view.polar, distance: view.distance, near: view.near, far: view.far, bound: view.bound },
                         target: controls.target.toArray(),
                         eye: camera.position.toArray(),
-                        doorway: seen === null ? null : { x: ((seen.x + 1) / 2) * surface.width, y: ((1 - seen.y) / 2) * surface.height },
+                        doorway: door === null ? null : stageAt(door.x + door.w / 2, door.y + door.h / 2, door.z),
                         cab: cabSeen,
                         walls: heights.walls,
                         calls: renderer.info.render.calls,
@@ -609,12 +611,17 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
                         bodies: held.bodies,
                         seats: held.seats,
                         interns: held.interns,
-                        desks: world === null ? [] : world.desks.map((d) => ({ key: d.key, back: d.slab.back, front: d.slab.front, left: d.slab.left, right: d.slab.right, seat: d.seat_id })),
+                        desks: world === null ? [] : world.desks.map((d) => ({ key: d.key, back: d.slab.back, front: d.slab.front, left: d.slab.left, right: d.slab.right, seat: d.seat_id, lighting: d.lighting,
+                            // a point of its top's right front quarter, clear of its monitor, its props and its sitter, on
+                            // the stage — the browser leg's pixel read of its lighting
+                            top: stageAt(d.slab.left + 0.8 * (d.slab.right - d.slab.left), d.slab.top, d.slab.front - 0.2 * (d.slab.front - d.slab.back)) })),
                         faces: held.faces,
                         room: room.inspect(),
                         transient: transients.inspect(),
                         requested: furniture?.requested() ?? [],
                         swimmers: furniture?.swimmers() ?? [],
+                        // each desk's furniture as its instances are lit (the bodies' and the screens' are `clock` and `room`)
+                        lit: furniture?.lit() ?? [],
                         labels: labels.count(),
                         look: {
                             phase,
