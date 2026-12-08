@@ -87,7 +87,9 @@ jobs:
           fi
           echo "pinned by ${pin}: ShellCheck ${SHELLCHECK_VERSION}, linux.x86_64 sha256 ${SHELLCHECK_SHA256}"
           tarball="shellcheck-v${SHELLCHECK_VERSION}.linux.x86_64.tar.xz"
-          curl --fail --silent --show-error --location --retry 3 \
+          # --retry-all-errors: GitHub's release host can refuse with an HTTP code curl does not
+          # count as transient, and the sha256 check below is what trusts the bytes, not the host.
+          curl --fail --silent --show-error --location --retry 3 --retry-all-errors \
             --output "${RUNNER_TEMP}/${tarball}" \
             "https://github.com/koalaman/shellcheck/releases/download/v${SHELLCHECK_VERSION}/${tarball}"
           if ! printf '%s  %s\n' "${SHELLCHECK_SHA256}" "${RUNNER_TEMP}/${tarball}" | sha256sum --check --status; then

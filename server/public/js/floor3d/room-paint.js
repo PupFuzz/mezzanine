@@ -1,7 +1,7 @@
 /**
- * THE 3-D FLOOR's ROOM — the floor's planes, its walls, the back wall (the band) and the desks' screens, drawn with
- * Three.js from the floor world (`floor/floor-world.js`). One of the renderer's parts, composed by `floor3d/floor-paint.js`,
- * which owns the frame; `docs/design/plan-13033-stage2-3d-floor.md` §§ 3.4 and 3.7.
+ * THE 3-D FLOOR's ROOM — the floor's planes and the slab under them, its walls, the back wall (the band) and the desks'
+ * screens, drawn with Three.js from the floor world (`floor/floor-world.js`). One of the renderer's parts, composed by
+ * `floor3d/floor-paint.js`, which owns the frame; `docs/design/plan-13033-stage2-3d-floor.md` §§ 3.4, 3.7 and 14.7.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ IT DECIDES NOTHING ABOUT THE FLOOR: the plane is the theme's `plane()` document and the band the theme's band
@@ -28,6 +28,13 @@
  * always stands: the eye is held in front of its face (`view-limits.js`'s `confine()`). A desk and a character are
  * never cut.
  *
+ * ⛔ A WALL's DRESS IS PART OF ITS INSTANCES, NOT A MESH OF ITS OWN (plan § 6's walls term): its cap, skirting and rail
+ * (`look.js`'s `wallTrim()`) are three more instances of its kind's mesh beside its body, each in its own instance colour
+ * (`wallPaint()`), stood again from the wall's height whenever the cut-away moves it.
+ *
+ * ⛔ A DESK's SCREEN IS LIT AS ITS DESK IS (§ 7.3's treatment, `floor3d/desk-light.js`), its A5 cross-fade with it, from
+ * the desk's `lighting` at each paint.
+ *
  * ⛔ A RASTERISED PICTURE WAKES THE FRAME when it answers (`wake`), so a room drawn before its pictures is drawn again.
  *
  * ⛔ THE DOORWAY's HIT AREA (`isDoorway()`): a plane over the elevator's frame, in front of its leaves, that draws
@@ -50,6 +57,8 @@ import {
     SRGBColorSpace,
 } from '../vendor/three/three.module.js';
 import { toon } from './toon.js';
+import { slabBox, wallTrim } from './look.js';
+import { deskLight } from './desk-light.js';
 import { CUTAWAY_H, CUTAWAY_MS, cutaway, doorwayView } from './view-limits.js';
 import { rasterise, textureSize } from './svg-texture.js';
 import { REPLAY_LOOP, heldAt } from './clip-clock.js';
@@ -204,6 +213,9 @@ function cabGeometry(cab, offset, colours) {
     return geometry;
 }
 
+/** A wall's dress, each part an instance after its body's, in this order. */
+const TRIM = Object.freeze(['cap', 'skirting', 'rail']);
+
 /** The screen's picture, px. */
 const SCREEN = Object.freeze({ w: 256, h: 160 });
 
@@ -231,21 +243,40 @@ export function floorRoom({ document, renderer, cssColour, reduce, wake, room, w
 
     // ── the walls and the cut-away ─────────────────────────────────────────────────────────────
     const wallBox = new BoxGeometry(1, 1, 1).translate(0.5, 0.5, 0.5);
-    /** wall id → `{ mesh, index, box, h, column }`, `h` the height it is drawn at now, `column` a lintel's door's wall ids */
+    /** wall id → `{ mesh, index, box, h, column }`, `index` its body's instance (its dress the `TRIM` after it), `h` the
+     *  height it is drawn at now, `column` a lintel's door's wall ids */
     let walls = new Map();
     let wallMeshes = [];
     /** the wall ids the walls were last stood for — a map edit that moves a wall stands them again */
     let stoodWalls = null;
+    /** the colours the walls were last painted in (`wallPaint()`'s, as JSON) */
+    let paintedWalls = null;
     let band = null;
     let lastStep = null;
-    // The walls in the theme's door-view partition colour (`PALETTE.view`, which every theme carries), set on each paint.
+    // White, so each instance is drawn in its own colour (`colourWalls()`).
     const wallMaterial = toon();
+    const boxMatrix = (b) => new Matrix4().makeTranslation(b.x, b.y, b.z).multiply(new Matrix4().makeScale(b.w, b.h, b.d));
+    // A part not drawn: no extent, where the wall stands.
+    const NONE = { w: 0, h: 0, d: 0 };
 
     const placeWall = (w) => {
-        const m = new Matrix4().makeTranslation(w.box.x, w.box.y, w.box.z).multiply(new Matrix4().makeScale(w.box.w, w.h, w.box.d));
+        const trim = wallTrim(w.box, w.h);
 
-        w.mesh.setMatrixAt(w.index, m);
+        w.mesh.setMatrixAt(w.index, boxMatrix({ ...w.box, h: w.h }));
+        TRIM.forEach((part, k) => {
+            w.mesh.setMatrixAt(w.index + 1 + k, boxMatrix(trim[part] ?? { ...w.box, ...NONE }));
+        });
         w.mesh.instanceMatrix.needsUpdate = true;
+    };
+
+    /** Every wall instance in its part's colour of `paint` (`{ body, cap, skirting, rail }`). */
+    const colourWalls = (paint) => {
+        const colours = ['body', ...TRIM].map((part) => new Color(paint[part]));
+
+        for (const w of walls.values()) {
+            colours.forEach((c, k) => w.mesh.setColorAt(w.index + k, c));
+            w.mesh.instanceColor.needsUpdate = true;
+        }
     };
 
     /** Lower what the eye→target segment meets and raise what it no longer does; true while any is still moving. */
@@ -310,9 +341,10 @@ export function floorRoom({ document, renderer, cssColour, reduce, wake, room, w
                 continue;
             }
 
-            const mesh = onTerm(new InstancedMesh(wallBox, wallMaterial, of.length), 'walls');
+            const mesh = onTerm(new InstancedMesh(wallBox, wallMaterial, of.length * (1 + TRIM.length)), 'walls');
 
-            of.forEach((w, index) => {
+            of.forEach((w, i) => {
+                const index = i * (1 + TRIM.length);
                 const held = { mesh, index, box: w.box, h: w.box.h, column: w.box.y > 0 ? columns.get(w.id) ?? null : null };
 
                 walls.set(w.id, held);
@@ -327,6 +359,7 @@ export function floorRoom({ document, renderer, cssColour, reduce, wake, room, w
     // ── the room: the planes and the band ──────────────────────────────────────────────────────
     let roomKey = null;
     let roomParts = [];
+    let slab = null;
 
     const clearRoom = () => {
         for (const o of roomParts) {
@@ -338,6 +371,7 @@ export function floorRoom({ document, renderer, cssColour, reduce, wake, room, w
 
         roomParts = [];
         band = null;
+        slab = null;
     };
 
     /** A canvas drawn async, its texture uploaded when it answers, and the frame woken. */
@@ -375,7 +409,7 @@ export function floorRoom({ document, renderer, cssColour, reduce, wake, room, w
     };
 
     const standRoom = (sceneIn) => {
-        const key = JSON.stringify([world.planes.map((p) => [p.at, p.w, p.d, p.doc]), sceneIn.band, sceneIn.band_docs]);
+        const key = JSON.stringify([world.slab.box, world.planes.map((p) => [p.at, p.w, p.d, p.doc]), sceneIn.band, sceneIn.band_docs]);
 
         if (key === roomKey) {
             return;
@@ -386,6 +420,19 @@ export function floorRoom({ document, renderer, cssColour, reduce, wake, room, w
 
         const max = renderer.capabilities.maxTextureSize;
         const floorFill = cssColour('--scene-floor') || '#e8dcc4';
+
+        // The slab the room stands on (`look.js`'s `slabBox()`), in the 2-D floor's slab colour. Its top lies in the planes'
+        // own plane, pushed back in depth so a plane always draws over it; where no plane lies it is the floor seen.
+        const s = slabBox(world);
+
+        slab = onTerm(new Mesh(new BoxGeometry(s.w, s.h, s.d).translate(s.x + s.w / 2, s.y + s.h / 2, s.z + s.d / 2), toon({
+            color: cssColour('--house-trim') || '#1f3540',
+            polygonOffset: true,
+            polygonOffsetFactor: 1,
+            polygonOffsetUnits: 1,
+        })), 'fixed');
+        room.add(slab);
+        roomParts.push(slab);
 
         for (const [i, plane] of world.planes.entries()) {
             const px = sceneIn.planes[i];
@@ -610,7 +657,8 @@ export function floorRoom({ document, renderer, cssColour, reduce, wake, room, w
     const endOf = (leaf) => Math.max(0, ...leaf.map((m) => m.start + m.frames));
 
     // ── the screens ────────────────────────────────────────────────────────────────────────────
-    /** desk key → `{ mesh, canvas, texture, sig, fade }`, `fade` A5's old picture while it cross-fades */
+    /** desk key → `{ mesh, canvas, texture, sig, fade, desk, light }`, `fade` A5's old picture while it cross-fades and
+     *  `light` the desk's lighting both are drawn under */
     const screens = new Map();
     const screenCanvas = () => {
         const picture = document.createElement('canvas');
@@ -686,18 +734,20 @@ export function floorRoom({ document, renderer, cssColour, reduce, wake, room, w
             if (!screens.has(desk.key)) {
                 const picture = screenCanvas();
                 const texture = textureOf(picture);
-                const mesh = onTerm(new Mesh(new PlaneGeometry(1, 1), new MeshBasicMaterial({ map: texture })), 'fixed');
+                const light = deskLight();
+                const mesh = onTerm(new Mesh(new PlaneGeometry(1, 1), light.treat(new MeshBasicMaterial({ map: texture }))), 'fixed');
 
                 // The screen toward the sitter (the operator's Q4 answer): its face is the plane's back, turned to −z.
                 mesh.rotation.y = Math.PI;
                 room.add(mesh);
-                screens.set(desk.key, { mesh, canvas: picture, texture, sig: null, fade: null, desk });
+                screens.set(desk.key, { mesh, canvas: picture, texture, sig: null, fade: null, desk, light });
             }
 
             const s = screens.get(desk.key);
             const swap = swaps.get(desk.key);
 
             s.desk = desk;
+            s.light.set(desk.lighting);
             s.mesh.scale.set(m.w * 0.82, m.h * 0.38, 1);
             s.mesh.position.set(m.at.x, desk.slab.top + m.h * 0.34, m.at.z - 0.06);
             removeFade(s);
@@ -709,7 +759,7 @@ export function floorRoom({ document, renderer, cssColour, reduce, wake, room, w
                 old.getContext('2d').drawImage(s.canvas, 0, 0);
 
                 const texture = textureOf(old);
-                const mesh = onTerm(new Mesh(new PlaneGeometry(1, 1), new MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false })), 'transient');
+                const mesh = onTerm(new Mesh(new PlaneGeometry(1, 1), s.light.treat(new MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false }))), 'transient');
 
                 mesh.rotation.y = Math.PI;
                 mesh.scale.copy(s.mesh.scale);
@@ -763,21 +813,28 @@ export function floorRoom({ document, renderer, cssColour, reduce, wake, room, w
 
     return {
         /**
-         * The room for a world: the walls in the theme's partition colour (`colour`), stood again when the map moves one;
-         * the planes and the band, rasterised again when they change; the screens.
+         * The room for a world: the walls and their dress in the theme's colours (`wallColours`, `look.js`'s
+         * `wallPaint()`), stood again when the map moves one; the planes and the band, rasterised again when they change;
+         * the screens.
          */
-        paint(worldIn, sceneIn, colour, at) {
+        paint(worldIn, sceneIn, wallColours, at) {
             world = worldIn;
             ride = sceneIn.ride ?? null;
             paintedAt = at;
             loopFps = sceneIn.loop_fps;
-            wallMaterial.color.set(colour);
 
             const wallKey = world.walls.map((w) => `${w.id}@${w.box.y}`).join(' ');
+            const paintKey = JSON.stringify(wallColours);
 
             if (wallKey !== stoodWalls) {
                 stoodWalls = wallKey;
+                paintedWalls = null;
                 standWalls();
+            }
+
+            if (paintKey !== paintedWalls) {
+                paintedWalls = paintKey;
+                colourWalls(wallColours);
             }
 
             standRoom(sceneIn);
@@ -843,8 +900,8 @@ export function floorRoom({ document, renderer, cssColour, reduce, wake, room, w
 
         /**
          * What the browser leg reads of the room's moving parts and its at-rest members: each leaf's drawn width against
-         * its shut one, each restroom door's, the screens fading, the cab's resolved colours, and the members § 6's fixed
-         * term is counted from.
+         * its shut one, each restroom door's, the screens fading, the cab's resolved colours, each wall's dress, and the
+         * members § 6's fixed term is counted from.
          */
         inspect: () => ({
             leaves: world === null || world.band === null ? null : leaves.map((l, k) => [l.scale.x, world.band.leaves[k].w]),
@@ -867,8 +924,24 @@ export function floorRoom({ document, renderer, cssColour, reduce, wake, room, w
                 return { id, foot: m.elements[13], y: w.box.y, h: w.h, full: w.box.h, column: w.column.some((c) => walls.get(c)?.column === null && walls.get(c).h < walls.get(c).box.h - 1e-6) };
             }),
             fading: [...screens.values()].filter((x) => x.fade !== null).length,
+            // each desk's screen and the `[fade, saturation]` it is drawn under
+            screens: [...screens].map(([desk, x]) => ({ desk, light: x.light.read() })),
             cab: cabRead,
-            members: { planes: world === null ? 0 : world.planes.length, band: band === null ? 0 : 1, screens: screens.size, restroom: restroom.size },
+            // each wall's box, its height now and its dress as drawn — each part's instance read back as a box, `null`
+            // where it has no extent — for the browser leg to hold to `wallTrim()` at that height
+            trim: [...walls].map(([id, w]) => {
+                const m = new Matrix4();
+                const drawn = TRIM.map((part, k) => {
+                    w.mesh.getMatrixAt(w.index + 1 + k, m);
+
+                    const [sx, sy, sz] = [m.elements[0], m.elements[5], m.elements[10]];
+
+                    return [part, sx * sy * sz === 0 ? null : { x: m.elements[12], y: m.elements[13], z: m.elements[14], w: sx, h: sy, d: sz }];
+                });
+
+                return { id, box: w.box, h: w.h, drawn: Object.fromEntries(drawn) };
+            }),
+            members: { planes: world === null ? 0 : world.planes.length, band: band === null ? 0 : 1, slab: slab === null ? 0 : 1, screens: screens.size, restroom: restroom.size },
         }),
     };
 }

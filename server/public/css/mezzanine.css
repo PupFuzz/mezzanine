@@ -869,10 +869,15 @@ main > section.lobby {
  * labels' layer lies over it — every label a positioned element `CSS2DRenderer` moves, the layer itself letting the
  * pointer through to the camera's controls. Without WebGL 2 (`floor3d/main.js`'s `data-webgl`) the stage is collapsed to a
  * line and hidden and the camera's controls withdrawn, and the list below is the page.
+ *
+ * The backdrop is the stage's own: the canvas is cleared transparent, so this gradient — the house trim above, settling
+ * into the page's deepest ground below — is the space the room's slab stands in, and its drop shade darkens it
+ * (`FLOOR.md` § 12's *Floor 3-D backdrop*). Its colours are tokens; `look-probe.mjs`'s `slab` leg reads them here.
  */
 #floor-drawing.floor3d-stage {
     position: relative;
     cursor: grab;
+    background: linear-gradient(to bottom, var(--house-trim) 0%, var(--ground-deep) 100%);
 }
 
 #floor3d-canvas {

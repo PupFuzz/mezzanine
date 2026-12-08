@@ -1,22 +1,32 @@
 /**
  * WHERE THE 3-D FLOOR's GROUND SHADE LIES — the soft plum decal's rects (`FLOOR.md` § 12's *Floor 3-D ground shade*
- * row; `docs/design/plan-13033-stage2-3d-floor.md` § 14.3 (d)), which `floor3d/ground-shade.js` draws as one instanced
- * decal. Pure — no Three, no DOM — so `tests/Feature/Floor/look-probe.mjs` reads it under node.
+ * row; `docs/design/plan-13033-stage2-3d-floor.md` § 14.3 (d)), and the slab's dropped shade (*Floor 3-D backdrop*),
+ * which `floor3d/ground-shade.js` draws as one instanced decal. Pure — no Three, no DOM — so
+ * `tests/Feature/Floor/look-probe.mjs` reads it under node.
  *
- * A rect is `{ kind, x, y, z, hw, hd, turn, round, soft, strength, glow }`: centred at `(x, z)` on the surface at `y`,
+ * A rect is `{ kind, x, y, z, hw, hd, turn, round, soft, strength, blend }`: centred at `(x, z)` on the surface at `y`,
  * `hw` across and `hd` deep (half extents, units) before it is turned `turn` radians about `y`, its corners rounded
  * `round` of the smaller half extent, fading over `soft` units outside its edge (and half that inside), at `strength`;
- * `glow` a warm pool added to the floor rather than a shade over it.
+ * `blend` how it meets what is under it (`BLEND`). A WALKER's rect is the one exception: it carries `follow`, the key of
+ * the body it lies under, in place of `x`, `y` and `z` — where it lies is where that body is drawn at each frame, which
+ * `floor3d/ground-shade.js`'s `follow()` reads; it is otherwise a still body's rect for the same height.
  *
- * ⛔ THE POPULATION: each still body (`floor3d/body-paint.js`'s `still()`); each piece of furniture standing on the floor
+ * ⛔ THE POPULATION: each still body (`floor3d/body-paint.js`'s `still()`); each walker (its `walking()`), its rects
+ * straight after the still bodies' so they are one run of instances; each piece of furniture standing on the floor
  * — a footprint `floor3d/furniture.js` stood at `y` 0 that is not set into a wall (`facing`); each wall RUN at the floor
- * (`wallRuns()`); the band's foot, a line; and, in a phase `look.js`'s `poolShows()` lights, a pool round each floor
- * lamp's footprint.
+ * (`wallRuns()`); the band's foot, a line; in a phase `look.js`'s `poolShows()` lights, a pool round each floor lamp's
+ * footprint; and the slab's drop, one rect round the slab's foot (`look.js`'s `slabBox()`).
  * `world.walls` holds no cell along the band (`floor/floor-walls.js`: the band stands in for the footprint's top row),
  * so the band's own line is the only shade at its foot.
  */
 
-import { LOOK, poolShows } from './look.js';
+import { LOOK, poolShows, slabBox } from './look.js';
+
+/**
+ * How a rect meets what is under it: a `shade` darkens the floor in plum, a `glow` adds the warm pool's light to it — both
+ * kept on the floor — and the slab's `drop` darkens the stage's backdrop round the slab, past the floor's edge.
+ */
+export const BLEND = Object.freeze({ shade: 0, glow: 1, drop: 2 });
 
 const EPS = 1e-6;
 const near = (a, b) => Math.abs(a - b) < EPS;
@@ -79,23 +89,27 @@ export function wallRuns(walls) {
  * @param {object} world the floor's world (`floor/floor-world.js`)
  * @param {list<object>} footprints `{ kind, at, hw, hd, turn, facing? }` — what the furniture stood
  * @param {list<{at: object, h: number}>} still the still bodies, each its foot and height
+ * @param {list<{key: string, h: number}>} walking the walkers, each its body's key and height
  * @param {string} phase the sky phase (`look.js`'s `phaseOf()`)
  * @returns {list<object>}
  */
-export function shadeRects(world, footprints, still, phase) {
+export function shadeRects(world, footprints, still, walking, phase) {
     const S = LOOK.shade;
     const out = [];
-    const wall = { round: S.wall.round, soft: S.wall.soft, strength: S.wall.strength, glow: false };
+    const wall = { round: S.wall.round, soft: S.wall.soft, strength: S.wall.strength, blend: 'shade' };
+    const body = (h) => ({ hw: S.body.radius * h, hd: S.body.radius * h, turn: 0, round: S.body.round, soft: S.body.soft * h, strength: S.body.strength, blend: 'shade' });
 
     for (const { at, h } of still) {
-        const r = S.body.radius * h;
+        out.push({ kind: 'body', x: at.x, y: at.y, z: at.z, ...body(h) });
+    }
 
-        out.push({ kind: 'body', x: at.x, y: at.y, z: at.z, hw: r, hd: r, turn: 0, round: S.body.round, soft: S.body.soft * h, strength: S.body.strength, glow: false });
+    for (const { key, h } of walking) {
+        out.push({ kind: 'walker', follow: key, ...body(h) });
     }
 
     for (const f of footprints) {
         if (standsOnFloor(f)) {
-            out.push({ kind: 'furniture', x: f.at.x, y: 0, z: f.at.z, hw: f.hw, hd: f.hd, turn: f.turn ?? 0, round: S.furniture.round, soft: S.furniture.soft, strength: S.furniture.strength, glow: false });
+            out.push({ kind: 'furniture', x: f.at.x, y: 0, z: f.at.z, hw: f.hw, hd: f.hd, turn: f.turn ?? 0, round: S.furniture.round, soft: S.furniture.soft, strength: S.furniture.strength, blend: 'shade' });
         }
     }
 
@@ -111,9 +125,13 @@ export function shadeRects(world, footprints, still, phase) {
     // rule W puts on the lamp's back face.
     if (poolShows(phase)) {
         for (const f of footprints.filter((p) => p.kind === S.pool.kind)) {
-            out.push({ kind: 'pool', x: f.at.x, y: f.at.y, z: f.at.z, hw: 0, hd: 0, turn: 0, round: S.pool.round, soft: S.pool.soft, strength: S.pool.strength, glow: true });
+            out.push({ kind: 'pool', x: f.at.x, y: f.at.y, z: f.at.z, hw: 0, hd: 0, turn: 0, round: S.pool.round, soft: S.pool.soft, strength: S.pool.strength, blend: 'glow' });
         }
     }
+
+    const slab = slabBox(world);
+
+    out.push({ kind: 'drop', x: slab.x + slab.w / 2, y: slab.y, z: slab.z + slab.d / 2, hw: slab.w / 2, hd: slab.d / 2, turn: 0, round: S.drop.round, soft: S.drop.soft, strength: S.drop.strength, blend: 'drop' });
 
     return out;
 }

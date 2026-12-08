@@ -11,7 +11,8 @@ and measures:
      dichromacies (Machado, Oliveira & Fernandes 2009, severity 1.0, in linear sRGB), in these conditions:
        · the TOKENS — the fills as the sheet declares them (what the sheet and the swatches show);
        · AS DRAWN, over EACH SURFACE of each theme — the chip as the desk group paints it (review r1
-         MAJOR-1): the group's § 7.3 lighting class (`painter.js`: dimmed = opacity .72, dark = .45,
+         MAJOR-1): the group's § 7.3 lighting class (`desk/desk-poses.js`'s `LIGHTING`, which
+         `painter.js` writes its classes from: dimmed = opacity .72, dark = .45,
          desaturated = `filter: saturate(.3)`), composited in sRGB over the surface the chip sits on, every
          one scored and the worst counting. CSS compositing and the shorthand filter functions both operate
          in sRGB (Filter Effects Module Level 1: "Filter Functions must operate in the sRGB color space",
@@ -82,7 +83,7 @@ DRAWN = ['working', 'idle', 'blocked', 'stalled', 'unknown', 'catching_up', 'sta
 REVIEWED = ['stale', 'offline', 'disabled']
 VISIONS = ('normal', 'protan', 'deutan', 'tritan')
 
-# desk/desk-poses.js's DESK — the lighting each state's desk group is painted with; painter.js:83 — the classes.
+# desk/desk-poses.js's DESK — the lighting each state's desk group is painted with; desk/desk-poses.js's LIGHTING — the classes' figures.
 LIGHTING = {'working': 'full', 'idle': 'full', 'blocked': 'full', 'stalled': 'full', 'unknown': 'full',
             'catching_up': 'desaturated', 'stale': 'dimmed', 'offline': 'dark', 'disabled': 'dimmed'}
 OPACITY = {'full': 1.0, 'desaturated': 1.0, 'dimmed': 0.72, 'dark': 0.45}

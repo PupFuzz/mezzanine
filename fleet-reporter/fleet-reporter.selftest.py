@@ -11540,6 +11540,160 @@ redgreen("no reporter path requires install_id (plan-13117 § 8.1, T17)",
          f"restart -> {t17_g}; every install_id read in {sorted(INSTALL_ID_READERS)}")
 
 
+print("\n== 31. `--config` SELECTS A SEAT'S FILE, FAILS LOUD, AND RIDES THE HOOK'S RESPAWN (D1 § 2.1, plan-13117 § 8.3's T18, § 8.4, card#13118) ==")
+# An account's first seat reads the default config path; a further seat's hook command names its own config,
+# `hook <HookName> --config <path>`. Every invocation below runs under a HOME of the run's own whose default config
+# names spool D (the first seat), with NO FLEET_REPORTER_CONFIG unless a leg sets it — so a build that falls back to
+# the default, or ignores the flag, spools into D, which is the observable each RED reads.
+T18_HOME = TMP / "t18-home"
+t18_d = seat("t18-default")
+t18_b = seat("t18-b")
+t18_sp = seat("t18 b with a space")
+(T18_HOME / ".config" / "fleet-reporter").mkdir(parents=True)
+T18_DEFAULT_CFG = T18_HOME / ".config" / "fleet-reporter" / "config.json"
+T18_DEFAULT_CFG.write_text(json.dumps(t18_d.cfg), encoding="utf-8")
+
+
+def t18_env(reporter_env_cfg: "str | None" = None, *, freeze: bool = True) -> dict:
+    e = t18_d.env(freeze=freeze)
+    e.pop("FLEET_REPORTER_CONFIG", None)
+    e["HOME"] = str(T18_HOME)
+    if reporter_env_cfg is not None:
+        e["FLEET_REPORTER_CONFIG"] = reporter_env_cfg
+    if freeze:
+        for s in (t18_b, t18_sp):
+            s.freeze_flusher()
+    return e
+
+
+def t18_hook(tuid: str, *args: str, reporter: Path = REPORTER, env_cfg: "str | None" = None) -> dict:
+    """One PreToolUse with `args` after the hook name; which of the three spools now hold its event."""
+    subprocess.run(["node", str(reporter), "hook", "PreToolUse", *args], input=json.dumps(pre(tuid=tuid)),
+                   capture_output=True, text=True, env=t18_env(env_cfg), cwd=str(HERE))
+    return {name: any(e.get("data", {}).get("harness_call_ref") == tuid for e in s.events()) for name, s in
+            (("default", t18_d), ("b", t18_b), ("space", t18_sp))}
+
+
+NOWHERE = {"default": False, "b": False, "space": False}
+t18 = {
+    "nope": t18_hook("t18-nope", "--config", str(TMP / "t18-nope" / "config.json")),
+    "nope_over_env": t18_hook("t18-nope-env", "--config", str(TMP / "t18-nope" / "config.json"), env_cfg=str(t18_d.cfg_path)),
+    "no_value": t18_hook("t18-novalue", "--config"),
+    "b": t18_hook("t18-b", "--config", str(t18_b.cfg_path)),
+    "b_over_env": t18_hook("t18-b-env", "--config", str(t18_b.cfg_path), env_cfg=str(t18_d.cfg_path)),
+    "none": t18_hook("t18-none"),
+    "space": t18_hook("t18-space", "--config", str(t18_sp.cfg_path)),
+}
+eq("T18: a hook whose --config names a file that cannot be read spools NOWHERE — not into the first seat's spool — "
+   "whether or not FLEET_REPORTER_CONFIG names another, and a --config with no value likewise",
+   (NOWHERE, NOWHERE, NOWHERE), (t18["nope"], t18["nope_over_env"], t18["no_value"]))
+eq("T18: --config <b> spools into b's spool alone, over FLEET_REPORTER_CONFIG too; no flag spools into the default "
+   "seat's; a path holding a space, one argument, spools into its seat's",
+   ({"default": False, "b": True, "space": False}, {"default": False, "b": True, "space": False},
+    {"default": True, "b": False, "space": False}, {"default": False, "b": False, "space": True}),
+   (t18["b"], t18["b_over_env"], t18["none"], t18["space"]))
+_st = subprocess.run(["node", str(REPORTER), "selftest", "--config", str(TMP / "t18-nope" / "config.json")],
+                     capture_output=True, text=True, env=t18_env(), cwd=str(HERE))
+try:
+    _st_checks = json.loads(_st.stdout).get("checks", {})
+except ValueError:
+    _st_checks = {}
+eq("T18: `selftest --config` on a file that cannot be read fails config_readable, loud, exit 1", ("fail", 1),
+   (_st_checks.get("config_readable"), _st.returncode))
+_st = subprocess.run(["node", str(REPORTER), "selftest", "--config", str(t18_b.cfg_path)],
+                     capture_output=True, text=True, env=t18_env(), cwd=str(HERE))
+eq("  … and on b's config it reads b's: config_readable passes", "pass",
+   (json.loads(_st.stdout).get("checks", {}) if _safe(_st.stdout) else {}).get("config_readable"))
+T18_FALLBACK = ("  if (rest[0] === '--config') return rest.length > 1 ? rest[1] : '';",
+                "  if (rest[0] === '--config' && rest.length > 1 && fs.existsSync(rest[1])) return rest[1];")
+T18_IGNORED = ("  if (rest[0] === '--config') return rest.length > 1 ? rest[1] : '';", "")
+t18_fb = t18_hook("t18-nope-red", "--config", str(TMP / "t18-nope" / "config.json"), reporter=plant(T18_FALLBACK))
+t18_ig = t18_hook("t18-b-red", "--config", str(t18_b.cfg_path), reporter=plant(T18_IGNORED))
+eq("RED: a build that falls back past an unreadable --config spools into the first seat's spool", True, t18_fb["default"])
+eq("RED: a build that ignores --config spools b's hook into the first seat's spool, and not b's",
+   {"default": True, "b": False, "space": False}, t18_ig)
+
+
+def t18_respawn(reporter: Path) -> str:
+    """b's hook, `--config <b>`, with NO flusher lock in either spool and no FLEET_REPORTER_CONFIG: the flusher its
+    respawn starts takes ONE lock. Which spool's ('b', 'default' or 'none'); that flusher is stopped here, by the pid
+    its own lock names, read back as a flusher of this run's reporter before it is signalled."""
+    for s in (t18_d, t18_b):
+        (s.spool / "flusher.lock").unlink(missing_ok=True)
+    e = t18_env(freeze=False)
+    subprocess.run(["node", str(reporter), "hook", "PreToolUse", "--config", str(t18_b.cfg_path)],
+                   input=json.dumps(pre(tuid="t18-respawn")), capture_output=True, text=True, env=e, cwd=str(HERE))
+    where, t0 = "none", time.time()
+    while where == "none" and time.time() - t0 < 20:
+        for name, s in (("b", t18_b), ("default", t18_d)):
+            lock = s.spool / "flusher.lock"
+            if lock.exists() and _safe(lock.read_text(encoding="utf-8")) and json.loads(lock.read_text(encoding="utf-8")).get("pid", 1) != 1:
+                where = name
+                pid = json.loads(lock.read_text(encoding="utf-8"))["pid"]
+                try:
+                    if "flusher" in Path(f"/proc/{pid}/cmdline").read_bytes().decode("utf-8", "replace"):
+                        os.kill(pid, signal.SIGTERM)
+                except OSError:
+                    pass
+        time.sleep(0.2)
+    for s in (t18_d, t18_b, t18_sp):
+        s.freeze_flusher()
+    return where
+
+
+T18_NO_FORWARD = ("    if (configPathUsed) env.FLEET_REPORTER_CONFIG = configPathUsed;\n", "")
+t18_rs = t18_respawn(REPORTER)
+t18_rs_red = t18_respawn(plant(T18_NO_FORWARD))
+eq("T19: the flusher a --config hook's respawn starts owns b's lock, not the first seat's", "b", t18_rs)
+eq("RED: a build whose respawn forwards no selector starts the first seat's flusher from b's hook", "default", t18_rs_red)
+
+# THE SUPERVISED START (T19's cron leg): a further seat's crontab line is `install.js`'s exported `cronLine` for that
+# seat, run as cron runs it (`/bin/sh -c` from a bare environment whose HOME's default config is the first seat's),
+# one pass. The spool that pass drains is the one whose state.json it writes.
+T19_CRON_JS = ("const m = require(process.argv[1]); process.stdout.write(String(m.cronLine('linux', { coordConfig: '', "
+               "flock: process.argv[2], node: process.argv[3], js: process.argv[4], config: process.argv[5], seatId: 'b' })))")
+T19_NO_SELECTOR = ("${inputs.config ? 'FLEET_REPORTER_CONFIG=' + inputs.config + ' ' : ''}", "")
+
+
+def t19_cron(name: str, installer: Path = INSTALL_JS) -> str:
+    d, b = seat(f"t19-cron-{name}-default"), seat(f"t19-cron-{name}-b")
+    home = tmpdir("fr-t19-home-")
+    (home / ".config" / "fleet-reporter").mkdir(parents=True)
+    (home / ".config" / "fleet-reporter" / "config.json").write_text(json.dumps(d.cfg), encoding="utf-8")
+    line = subprocess.run(["node", "-e", T19_CRON_JS, str(installer), str(b.root / "flusher.flock"), NODE_REAL, str(REPORTER),
+                           str(b.cfg_path)], capture_output=True, text=True).stdout
+    for s in (d, b):
+        (s.spool / "flusher.lock").unlink(missing_ok=True)
+    try:
+        subprocess.run(["/usr/bin/env", "-i", f"HOME={home}", "LOGNAME=fleet-reporter-suite", "SHELL=/bin/sh", "PATH=/usr/bin:/bin",
+                        "FLEET_REPORTER_ONE_PASS=1", "/bin/sh", "-c", line], capture_output=True, text=True, timeout=TestClock.HANG_S)
+    finally:
+        for s in (d, b):
+            s.freeze_flusher()
+    drained = [n for n, s in (("b", b), ("default", d)) if (s.spool / "state.json").exists()]
+    return ",".join(drained) or "none"
+
+
+if shutil.which("flock") is None or not Path("/usr/bin/env").exists():
+    skip("T19's cron leg needs `flock` and /usr/bin/env — a further seat's supervised start was NOT measured, and that is not a pass")
+    t19_c = t19_c_red = None
+else:
+    _t19_src = INSTALL_JS.read_text(encoding="utf-8")
+    if T19_NO_SELECTOR[0] not in _t19_src:
+        raise AssertionError("plant anchor not found in install.js's cronLine (the RED would be vacuous)")
+    _t19_red = tmpdir("fr-t19-plant-") / "install.js"
+    _t19_red.write_text(_t19_src.replace(*T19_NO_SELECTOR, 1), encoding="utf-8")
+    t19_c, t19_c_red = t19_cron("green"), t19_cron("red", _t19_red)
+    eq("T19: a further seat's crontab line, run as cron runs it, drains that seat's spool and not the first seat's", "b", t19_c)
+    eq("RED: the same line with no selector drains the first seat's spool", "default", t19_c_red)
+redgreen("--config selects the seat's file, fails loud, and every start of a further seat's flusher carries its selector "
+         "(plan-13117 § 8.3, § 8.4; T18, T19)",
+         f"fall back past an unreadable --config -> {t18_fb}; ignore --config -> {t18_ig}; a respawn forwarding no "
+         f"selector -> the {t18_rs_red} seat's lock; a crontab line with no selector -> drains {t19_c_red}",
+         f"unreadable -> {t18['nope']}; --config b -> {t18['b']}; no flag -> {t18['none']}; respawn -> the {t18_rs} seat's "
+         f"lock; the seat's crontab line -> drains {t19_c}")
+
+
 print("\n== 21. THE RUN LEAVES NO FLUSHER DAEMON BEHIND (card#7976) ==")
 # WHY THIS IS A CHECK AND NOT JUST A TEARDOWN. Every hook that finds a stale lock forks a real
 # detached flusher (§ 2.3, P-7) — correct reporter behaviour, and nobody's bug in the product —

@@ -19,7 +19,21 @@
  *   parsed here by Three's own loader, the house theme's part lists) and `shadeRects()` lays the shade from what it
  *   stood: each furniture rect of a piece rule W stood (`plan-13033-stage2-3d-floor.md` § 15.3) lies, turned, inside that
  *   piece's obstacle rect reaching to its wall's face, and each lamp's pool is centred on a lamp's shade — so the shade
- *   follows the body the anchor, turn and plan moved, not the placement's `at`.
+ *   follows the body the anchor, turn and plan moved, not the placement's `at`;
+ * - `trim` — over every drawn scene's walls, at full height, lowered to the cut-away's foot strip (a lintel to nothing)
+ *   and between: `look.js`'s `wallTrim()` draws each part proud of every face of the wall and inside what stands of it
+ *   (the cap over its top), no two parts at one height, a cap on whatever stands and none on nothing, all three parts on
+ *   a wall standing at full height, the cap and skirting alone on one lowered to its foot strip; and `wallPaint()` takes
+ *   every part from each registry theme's palette, the cap and the skirting set off the body, one fill with no palette;
+ * - `slab` — over every drawn scene, `look.js`'s `slabBox()` lies under the floor's whole slab with its top at the plane
+ *   and every plane on it, and `shadeRects()` lays one drop round it — centred on it, at its foot, as large as it and
+ *   fading past every edge — in a colour darker than the deepest of the stage's backdrop (the colours the shipped
+ *   stylesheet's `#floor-drawing.floor3d-stage` background names), so the drop darkens the space round the room at
+ *   every azimuth rather than lighting it;
+ * - `walker` — `shadeRects()` lays one rect a walker, a still body's for the same height, following the walker's key and
+ *   in one run straight after the still bodies'; and `floor3d/ground-shade.js`, built here over a drawn scene's rects,
+ *   lies each walker's shade where `follow()` is told its body stands, hides it while the body is not drawn, leaves
+ *   every other instance where it lay, and uploads only the walkers' run, only on a follow that moved one.
  *
  * ⚠ WHAT IT DOES NOT SEE: the page — that the renderer lights the scene with these figures and draws the shade over the
  * population is `tools/design/floor3d.browser.mjs`'s `look` row; how it looks is an eye's.
@@ -29,6 +43,7 @@ import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { standFurniture } from './stood-furniture.mjs';
 
 const wire = process.argv[2];
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..');
@@ -44,13 +59,10 @@ const THREE = pathToFileURL(join(wire, '..', 'vendor', 'three', 'three.module.js
 
 registerHooks({ resolve: (specifier, context, next) => (specifier === 'three' ? { url: THREE, shortCircuit: true } : next(specifier, context)) });
 
-const { Group } = await import(THREE);
-const { createFurniture } = await import(pathToFileURL(join(wire, '..', 'floor3d', 'furniture.js')).href);
-const HOUSE = await import(pathToFileURL(join(REPO, 'resources', 'floor', 'themes', 'studio', 'theme.js')).href);
 
 const EPS = 1e-6;
-const legs = { clip: [], ramp: [], runs: [], band: [], pool: [], furniture: [] };
-const printed = { upFace: {}, ramp: {}, runs: {}, band: {}, furniture: { rects: 0, pools: 0 } };
+const legs = { clip: [], ramp: [], runs: [], band: [], pool: [], furniture: [], slab: [], trim: [], walker: [] };
+const printed = { upFace: {}, ramp: {}, runs: {}, band: {}, furniture: { rects: 0, pools: 0 }, slab: {}, trim: {}, walker: {} };
 
 // ── clip: the up-facing face's light in every phase ──
 for (const phase of Object.keys(L.LOOK.phases)) {
@@ -119,29 +131,10 @@ if (scenes.length === 0) legs.runs.push('CONTROL: no scene was read');
 // ── furniture: the shade under each body rule W stood, and each lamp's pool on its lamp ──
 /** The world's furniture as the page stands it in the house theme, once every kit file it asks for has answered. */
 async function stoodFurniture(world) {
-    let answered = 0;
-    const furniture = createFurniture(new Group(), {
-        map: KITMAP,
-        theme: 'studio',
-        palette: HOUSE.PALETTE,
-        piece3d: HOUSE.piece3d,
-        dressing3d: HOUSE.dressing3d,
-        ready: () => { answered++; },
-        fetch: async (url) => {
-            const b = readFileSync(join(KIT, url.split('/').pop()));
+    const { furniture, complete } = await standFurniture(wire, world);
 
-            return b.buffer.slice(b.byteOffset, b.byteOffset + b.length);
-        },
-    });
-
-    furniture.rebuild(world);
-
-    for (let k = 0; k < 500 && answered < furniture.requested().length; k++) {
-        await new Promise((resolve) => setTimeout(resolve, 10));
-    }
-
-    if (answered < furniture.requested().length) {
-        legs.furniture.push(`CONTROL: ${furniture.requested().length - answered} kit file(s) never answered — the furniture was not stood`);
+    if (!complete) {
+        legs.furniture.push('CONTROL: a kit file never answered — the furniture was not stood');
     }
 
     const footprints = furniture.footprints();
@@ -154,7 +147,7 @@ async function stoodFurniture(world) {
 for (const { run, scene } of scenes) {
     const world = floorWorld(scene);
     const footprints = await stoodFurniture(world);
-    const rects = shadeRects(world, footprints, [], 'night');
+    const rects = shadeRects(world, footprints, [], [], 'night');
     const top = scene.band === null ? scene.extent.y : scene.band.y + scene.band.h;
     const D = (scene.extent.y + scene.extent.h - top) / 100;
     // World units back to scene px — the world's frame (`floor-world.js`'s `worldOf()`), inverted.
@@ -215,6 +208,199 @@ for (const { run, scene } of scenes) {
 
 if (printed.furniture.pools === 0) {
     legs.furniture.push('CONTROL: no lamp pool was laid — the pool was not read against its lamp');
+}
+
+// ── slab: the slab under the floor, and its drop round it, darker than the backdrop ──
+// The backdrop's colours: the 3-D stage rule's `background`, each `var(--x)` resolved from the stylesheet's own token.
+const css = readFileSync(join(REPO, 'server', 'public', 'css', 'mezzanine.css'), 'utf8');
+const stage = css.match(/#floor-drawing\.floor3d-stage\s*\{[^}]*?background:\s*([^;]+);/)?.[1] ?? '';
+const backdrop = [...stage.matchAll(/var\((--[\w-]+)\)|(#[0-9a-fA-F]{6})\b/g)].map(([, token, hex]) => hex ?? css.match(new RegExp(`${token}:\\s*(#[0-9a-fA-F]{6})`))?.[1] ?? null);
+const luminance = (hex) => L.linear(hex).reduce((s, c, k) => s + c * [0.2126, 0.7152, 0.0722][k], 0);
+const deepest = backdrop.length === 0 || backdrop.includes(null) ? null : backdrop.reduce((a, b) => (luminance(b) < luminance(a) ? b : a));
+
+printed.slab.backdrop = backdrop;
+if (deepest === null) {
+    legs.slab.push(`CONTROL: the 3-D stage's background (${stage || 'none'}) names no colour that resolves — the backdrop the drop darkens was not read`);
+} else if (luminance(L.LOOK.shade.drop.colour) >= luminance(deepest)) {
+    legs.slab.push(`the drop's ${L.LOOK.shade.drop.colour} is no darker than the backdrop's deepest, ${deepest} — it would light the space round the room`);
+}
+
+for (const { run, scene } of scenes) {
+    const world = floorWorld(scene);
+    const b = world.slab.box;
+    const s = L.slabBox(world);
+    const drops = shadeRects(world, [], [], [], 'day').filter((r) => r.kind === 'drop');
+
+    printed.slab[run] = { slab: s, drops };
+    if (Math.abs(s.x - b.x) > EPS || Math.abs(s.z - b.z) > EPS || Math.abs(s.w - b.w) > EPS || Math.abs(s.d - b.d) > EPS) legs.slab.push(`[${run}] the slab ${JSON.stringify(s)} is not under the floor's slab ${JSON.stringify(b)}`);
+    if (Math.abs(s.y + s.h) > EPS || !(s.h > 0)) legs.slab.push(`[${run}] the slab stands from ${s.y} to ${s.y + s.h} — not down from the plane`);
+
+    for (const p of world.planes) {
+        if (p.at.x < s.x - EPS || p.at.z < s.z - EPS || p.at.x + p.w > s.x + s.w + EPS || p.at.z + p.d > s.z + s.d + EPS) legs.slab.push(`[${run}] a plane at ${p.at.x},${p.at.z} (${p.w} × ${p.d}) hangs past the slab`);
+    }
+
+    const [r] = drops;
+
+    if (drops.length !== 1) {
+        legs.slab.push(`[${run}] ${drops.length} drops round the slab — not one`);
+    } else if (r.blend !== 'drop' || Math.abs(r.x - (s.x + s.w / 2)) > EPS || Math.abs(r.z - (s.z + s.d / 2)) > EPS || Math.abs(r.y - s.y) > EPS
+        || Math.abs(r.hw - s.w / 2) > EPS || Math.abs(r.hd - s.d / 2) > EPS || r.turn !== 0 || !(r.soft > 0) || !(r.strength > 0)) {
+        legs.slab.push(`[${run}] the drop ${JSON.stringify(r)} is not the slab's own rect at its foot, fading past every edge`);
+    }
+}
+
+// ── trim: every wall's cap, skirting and rail, standing and lowered, and their colours in every theme ──
+const { CUTAWAY_H } = await import(pathToFileURL(join(wire, '..', 'floor3d', 'view-limits.js')).href);
+const PARTS = ['cap', 'skirting', 'rail'];
+
+for (const { run, scene } of scenes) {
+    const world = floorWorld(scene);
+    const seen = { standing: 0, dressed: 0, lowered: 0, lintels: 0 };
+
+    for (const w of world.walls) {
+        const b = w.box;
+        const lintel = b.y > EPS;
+        // its full height, the cut-away's (a lintel lowers to nothing), and a height in between
+        const low = lintel ? 0 : CUTAWAY_H;
+
+        for (const h of [b.h, (b.h + low) / 2, low]) {
+            const trim = L.wallTrim(b, h);
+            const drawn = PARTS.filter((p) => trim[p] !== null).map((p) => [p, trim[p]]);
+            const at = `[${run}] ${w.id} at ${h.toFixed(3)} of ${b.h.toFixed(3)}`;
+
+            for (const [p, t] of drawn) {
+                // past every face of the wall, so it shares no plane with the body
+                if (!(t.x < b.x - EPS && t.x + t.w > b.x + b.w + EPS && t.z < b.z - EPS && t.z + t.d > b.z + b.d + EPS)) legs.trim.push(`${at}: its ${p} ${JSON.stringify(t)} is not proud of the wall's faces ${JSON.stringify(b)}`);
+                // inside what stands of the wall; only the cap stands over its top
+                if (t.y < b.y - EPS || (p !== 'cap' && t.y + t.h > b.y + h + EPS)) legs.trim.push(`${at}: its ${p} runs from ${t.y.toFixed(3)} to ${(t.y + t.h).toFixed(3)} — off the wall standing from ${b.y.toFixed(3)} to ${(b.y + h).toFixed(3)}`);
+            }
+
+            // no two parts share a height, so none shares a plane with another
+            for (const [p, t] of drawn) {
+                for (const [q, u] of drawn) {
+                    if (p < q && t.y < u.y + u.h - EPS && u.y < t.y + t.h - EPS) legs.trim.push(`${at}: its ${p} and ${q} overlap in height`);
+                }
+            }
+
+            const cap = trim.cap;
+
+            if ((h > EPS) !== (cap !== null)) legs.trim.push(`${at}: ${cap === null ? 'no cap on what stands' : 'a cap over a wall lowered to nothing'}`);
+            else if (cap !== null && !(cap.y + cap.h > b.y + h + EPS && cap.y < b.y + h - EPS)) legs.trim.push(`${at}: the cap ${JSON.stringify(cap)} does not sit over the wall's top at ${(b.y + h).toFixed(3)}`);
+
+            if (h === b.h && !lintel) {
+                seen.standing++;
+                if (drawn.length === PARTS.length) seen.dressed++;
+                else legs.trim.push(`${at}: a wall standing on the floor at its full height drew ${drawn.map(([p]) => p).join(', ') || 'nothing'} — not its cap, skirting and rail`);
+            }
+
+            if (h === low && !lintel) {
+                seen.lowered++;
+                if (trim.rail !== null || trim.skirting === null) legs.trim.push(`${at}: lowered to its foot strip it drew ${drawn.map(([p]) => p).join(', ')} — not its cap and skirting alone`);
+            }
+
+            if (h === low && lintel) {
+                seen.lintels++;
+                if (drawn.length > 0) legs.trim.push(`${at}: a lintel lowered to nothing still drew ${drawn.map(([p]) => p).join(', ')}`);
+            }
+        }
+    }
+
+    printed.trim[run] = seen;
+    if (seen.standing === 0) legs.trim.push(`CONTROL: [${run}] no wall stands on the floor — the dress was not read`);
+}
+
+// The colours: every theme of the registry's, each part a colour its palette names, the cap and the skirting set off the body.
+const REGISTRY = await import(pathToFileURL(join(REPO, 'resources', 'floor', 'themes', 'index.js')).href);
+
+for (const name of REGISTRY.THEMES) {
+    const { PALETTE } = await import(pathToFileURL(join(REPO, 'resources', 'floor', 'themes', name, 'theme.js')).href);
+    const paint = L.wallPaint(PALETTE, '#000000');
+    const named = new Set(Object.values(PALETTE).flatMap((row) => Object.values(row)).filter((v) => typeof v === 'string'));
+
+    printed.trim[name] = paint;
+
+    for (const [part, colour] of Object.entries(paint)) {
+        if (!/^#[0-9a-f]{6}$/i.test(colour ?? '') || !named.has(colour)) legs.trim.push(`${name}: the walls' ${part} is ${colour} — not a colour the theme's palette names`);
+    }
+
+    for (const part of ['cap', 'skirting']) {
+        if (paint[part] === paint.body) legs.trim.push(`${name}: the walls' ${part} is the body's own ${paint.body} — it does not set off the wall`);
+    }
+}
+
+if (REGISTRY.THEMES.length === 0) legs.trim.push('CONTROL: the registry names no theme — no palette was read');
+
+const bare = L.wallPaint(undefined, '#123456');
+
+if (Object.values(bare).some((c) => c !== '#123456')) legs.trim.push(`with no palette the walls are painted ${JSON.stringify(bare)} — not the one fallback fill`);
+
+// ── walker: a walker's rect, and its shade following the body over the one instanced decal ──
+if (scenes.length === 0) {
+    legs.walker.push('CONTROL: no scene was read — the decal was built over no planes');
+} else {
+    const { groundShade } = await import(pathToFileURL(join(wire, '..', 'floor3d', 'ground-shade.js')).href);
+    const world = floorWorld(scenes[0].scene);
+    const h = 1.2;
+    const still = [{ at: { x: 0.4, y: 0, z: 0.3 }, h }, { at: { x: -0.4, y: 0, z: 0.3 }, h: 0.56 }];
+    const walking = [{ key: 'walker-a', h }, { key: 'walker-b', h: 0.56 }];
+    const rects = shadeRects(world, [], still, walking, 'day');
+    const body = rects.find((r) => r.kind === 'body');
+    const walkerRects = rects.filter((r) => r.kind === 'walker');
+    const firstWalker = rects.findIndex((r) => r.kind === 'walker');
+    const shape = (r) => JSON.stringify([r.hw, r.hd, r.turn, r.round, r.soft, r.strength, r.blend]);
+
+    printed.walker.rects = walkerRects.length;
+    if (walkerRects.length !== walking.length) legs.walker.push(`${walkerRects.length} walker rects for ${walking.length} walkers`);
+    if (walkerRects[0] !== undefined && (walkerRects[0].follow !== 'walker-a' || shape(walkerRects[0]) !== shape(body) || 'x' in walkerRects[0])) {
+        legs.walker.push(`the walker's rect ${JSON.stringify(walkerRects[0])} is not a still body's of its height (${JSON.stringify(body)}) following its key, with no place of its own`);
+    }
+    if (firstWalker !== still.length || rects.slice(firstWalker, firstWalker + walking.length).some((r) => r.kind !== 'walker')) {
+        legs.walker.push(`the walkers' rects are not one run straight after the ${still.length} still bodies' (the first at ${firstWalker})`);
+    }
+
+    // The decal, built over those rects, told where each body stands; `group` keeps the mesh it adds.
+    let mesh = null;
+    const group = { add: (m) => { mesh = m; }, remove: () => {} };
+    const decal = groundShade({ group });
+
+    decal.stand(rects, world.planes);
+    const others = () => Array.from(mesh.instanceMatrix.array.slice(0, 16 * firstWalker)).concat(Array.from(mesh.instanceMatrix.array.slice(16 * (firstWalker + walking.length))));
+    const before = JSON.stringify(others());
+    const lying = () => Object.fromEntries(decal.inspect().walkers.map((w) => [w.key, w]));
+    const near3 = (w, p) => w !== undefined && w.shown && Math.abs(w.x - p.x) < EPS && Math.abs(w.y - p.y) < EPS && Math.abs(w.z - p.z) < EPS;
+
+    if (Object.values(lying()).some((w) => w.shown)) legs.walker.push('a walker\'s shade is drawn before it was ever told where its body stands');
+
+    const A = { x: 1.25, y: 0, z: -0.5 };
+    const B = { x: 1.75, y: 0.2, z: -0.25 };
+    const steps = [];
+    const follow = (where) => {
+        const version = mesh.instanceMatrix.version;
+
+        mesh.instanceMatrix.clearUpdateRanges();
+        decal.follow((key) => where[key] ?? null);
+        steps.push({ uploaded: mesh.instanceMatrix.version !== version, ranges: mesh.instanceMatrix.updateRanges.map((r) => [r.start, r.count]) });
+
+        return lying();
+    };
+
+    let at = follow({ 'walker-a': A, 'walker-b': B });
+
+    if (!near3(at['walker-a'], A) || !near3(at['walker-b'], B)) legs.walker.push(`told the bodies stand at ${JSON.stringify(A)} and ${JSON.stringify(B)}, the shades lie at ${JSON.stringify(at)}`);
+    at = follow({ 'walker-a': B, 'walker-b': A });
+    if (!near3(at['walker-a'], B) || !near3(at['walker-b'], A)) legs.walker.push(`the bodies moved and the shades lie at ${JSON.stringify(at)} — they did not follow`);
+    at = follow({ 'walker-b': A });
+    if (at['walker-a']?.shown !== false || !near3(at['walker-b'], A)) legs.walker.push(`with walker-a not drawn its shade reads ${JSON.stringify(at['walker-a'])} — not hidden (and walker-b's ${JSON.stringify(at['walker-b'])})`);
+    follow({ 'walker-b': A });
+
+    const run = [16 * firstWalker, 16 * walking.length];
+
+    printed.walker.steps = steps;
+    for (const [k, s] of steps.slice(0, 3).entries()) {
+        if (!s.uploaded || s.ranges.length !== 1 || s.ranges[0][0] !== run[0] || s.ranges[0][1] !== run[1]) legs.walker.push(`follow ${k + 1} moved a shade and uploaded ${JSON.stringify(s)} — not the walkers' run ${JSON.stringify(run)} alone`);
+    }
+    if (steps[3].uploaded) legs.walker.push('a follow that moved no shade still uploaded the instances');
+    if (JSON.stringify(others()) !== before) legs.walker.push('following the walkers moved an instance that is not a walker\'s');
 }
 
 // ── pool: the lamp's kind ──

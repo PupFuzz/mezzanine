@@ -161,6 +161,19 @@ the shape that was actually used to capture
 2.1.247, not a sketch. The reporter's own contract is narrower and stable: *it is invoked with the
 hook name as `argv[2]` and the hook's JSON payload on stdin.*
 
+⭐ **A seat beyond an account's first names its config after the hook name** (card#13118,
+`docs/design/plan-13117-seat-identity.md` § 8.3): `hook <HookName> --config <path>`, `statusline --config
+<path>`, and `selftest --config <path>`. `argv[2]` is still the hook name and the payload is still on stdin;
+the flag is a suffix that selects WHICH config file the process reads and nothing else, so the identity stays
+file-resident ([§ 3.4](#34-why-identity-never-comes-from-the-environment)). The selectors, in order: `--config`,
+then `FLEET_REPORTER_CONFIG`, then the per-OS default of [§ 3.1](#31-the-seat-config-file). A `--config` naming a
+file that cannot be read spools nothing and fails `selftest`'s `config_readable`; it never falls back to the next
+selector, which would report as another seat. The environment variable stays the selector a supervisor's start
+carries and a hook's respawn hands its flusher, as the path that hook was itself given
+([§ 2.3](#23-the-flusher-must-be-alive-whenever-the-seat-is)). An earlier revision rejected an argv flag on the
+ground that this contract fixes `argv[2]`; that ground is untouched, and the reason for the reversal is that the
+environment variable has no spelling in a Windows hook command.
+
 **The reporter ships the fixtures beside itself.** `fixtures/hooks/<HookEventName>.json` is part of
 the installed artifact, not a test-only asset, because `selftest` runs at install time on the seat and
 the `harness_payload_keys` check needs them there
@@ -199,6 +212,16 @@ the quietest possible reporter failure:
 |---|---|---|
 | Linux / macOS | `~/.local/share/fleet-reporter/` | the expanded absolute path (`/home/<u>/.local/share/…`), never relying on `~` being expanded for it |
 | Windows | `%LOCALAPPDATA%\fleet-reporter\` | the **expanded** absolute path in forward slashes, double-quoted: `node "C:/Users/<u>/AppData/Local/fleet-reporter/fleet-reporter.js" hook <Hook>` — never `~`, never an unexpanded `%VAR%`, never a backslash path. It is the form the first Windows seat's settings hold (card#12335); the installer recognises an entry by parsing it, so a backslash variant is still the reporter's and is rewritten to this form (card#12571) |
+
+⭐ **A further seat's rows** (card#13118). An account holds one seat per Claude Code profile (a
+`CLAUDE_CONFIG_DIR`); the `~/.claude` profile's seat is the account's first and has the rows above. Every other
+profile's seat shares the install directory and writes its hooks into `<profile>/settings.json`, each command
+carrying its config path spelled as the artifact's path is:
+
+| Platform of the further seat | What the installer writes into `<profile>/settings.json` |
+|---|---|
+| Linux / macOS, per seat | `node /home/<u>/.local/share/fleet-reporter/fleet-reporter.js hook <Hook> --config /home/<u>/.config/fleet-reporter/seats/<seat_id>/config.json` |
+| Windows, per seat | `node "C:/Users/<u>/AppData/Local/fleet-reporter/fleet-reporter.js" hook <Hook> --config "C:/Users/<u>/AppData/Roaming/fleet-reporter/seats/<seat_id>/config.json"` — both paths double-quoted, so a profile path holding a space is one argument |
 
 **The installer's platform table is these rows and [§ 3.1](#31-the-seat-config-file)'s**: `node
 fleet-reporter/install.js --paths` prints them for the OS it runs on, and its install suite holds them to the two
@@ -345,7 +368,11 @@ Written once, at install time, by the installer. It is the **only** source of th
 | Windows | `%APPDATA%\fleet-reporter\config.json`, ACL restricted to the installing user |
 
 These rows are the installer's platform table, as [§ 2.1](#21-one-file-four-subcommands)'s are (`node
-fleet-reporter/install.js --paths`). **The token reaches this file from a TOKEN FILE the installer is given by
+fleet-reporter/install.js --paths`). They are the **account's first seat's** — the seat in the `~/.claude`
+Claude Code profile. ⭐ A further seat on the same account (card#13118), one per other profile, keeps its config
+at `seats/<seat_id>/config.json` under the same directory, with the same mode, its token file beside it, and a
+`claude-config-dir` file there naming the profile its hooks are in; its hook command names this path
+([§ 2.1](#21-one-file-four-subcommands)). `--paths --seat <seat_id>` prints a further seat's table. **The token reaches this file from a TOKEN FILE the installer is given by
 path** (card#12571; `docs/design/REPORTER-INSTALL.md` § 4 owns the contract's rationale). **v1** is the bare token
 on one line with an optional LF. **v3** is the form the site's *Seat tokens* page saves (its *Save token file*
 button) since card#13117: exactly three `<key> <value>` lines — `token`, `ingest_url`, `seat_id` — once each,
@@ -6033,6 +6060,12 @@ rather than as an aim.
                                    1 MiB: one site's poison stream evicts nothing of another's
   REJECTED.<name>.txt              human-readable marker, one per site, each capped 64 KiB
 ```
+
+⭐ **A further seat's spool sits inside the first seat's** (card#13118): the installer gives the seat in a
+Claude Code profile other than `~/.claude` the `spool_dir` `<the first seat's spool_dir>/seats/<seat_id>`, which
+holds this whole layout of its own — its own `flusher.lock`, `state.json`, log and quarantine — and is drained by
+that seat's flusher alone. The first seat's flusher never reads `seats/`, and the first seat's uninstall never
+removes it (`docs/design/REPORTER-INSTALL.md` § 3.5).
 
 A seat upgraded from a build before card#12180 may hold a `quarantine/rejected.jsonl` and a
 `REJECTED.txt`: the new build neither reads nor writes them, they are history for the operator, and

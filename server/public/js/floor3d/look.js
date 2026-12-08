@@ -1,9 +1,12 @@
 /**
- * THE 3-D FLOOR's LOOK — every figure of the light rig, the toon ramp and the ground shade, in one place: `FLOOR.md`
- * § 12's *Floor 3-D light*, *Floor 3-D ramp*, *Floor 3-D ground shade* and *Floor 3-D pixel ratio* rows, derived in
- * `docs/design/plan-13033-stage2-3d-floor.md` § 14. Pure — no Three, no DOM — so `tests/Feature/Floor/look-probe.mjs`
- * reads it under node. `floor3d/floor-paint.js` lights the scene from it, `floor3d/toon.js` builds the ramp from it and
- * `floor3d/shade-rects.js` sizes the shade from it; nothing else in `floor3d/` writes one of these figures.
+ * THE 3-D FLOOR's LOOK — every figure of the light rig, the toon ramp, the ground shade, the slab the room stands on, the
+ * walls' dress and the furniture's edges, in one place: `FLOOR.md` § 12's *Floor 3-D light*, *Floor 3-D ramp*, *Floor 3-D
+ * ground shade*, *Floor 3-D pixel ratio*, *Floor 3-D backdrop*, *Floor 3-D wall dress* and *Floor 3-D furniture edge*
+ * rows, derived in `docs/design/plan-13033-stage2-3d-floor.md` § 14. Pure — no Three, no DOM — so
+ * `tests/Feature/Floor/look-probe.mjs` reads it under node. `floor3d/floor-paint.js` lights the scene from it,
+ * `floor3d/toon.js` builds the ramp from it, `floor3d/shade-rects.js` sizes the shade from it,
+ * `floor3d/room-paint.js` stands the slab and dresses the walls by it and `floor3d/ink.js` draws the furniture's edges
+ * by it; nothing else in `floor3d/` writes one of these figures.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ NOTHING CLIPS, SO NO TONE CURVE: a toon face is its colour times `(sun × ramp + hemisphere) / π` (Three's toon
@@ -40,6 +43,13 @@ export const LOOK = freeze({
     /** The device pixel ratio's cap. */
     pixelRatio: 2,
     /**
+     * The furniture's edges (`FLOOR.md` § 12's *Floor 3-D furniture edge* row; `floor3d/ink.js` draws them): a crease
+     * is where two faces' shading normals part by more than `crease` degrees; its line is `width` CSS px across, the fill
+     * mixed `ink` of the way to the theme's line colour (the 2-D paint rules' line, `themes/paint.js`'s `brushes()`); and
+     * the rim is a band `rim.width` CSS px past the line, mixed up to `rim.strength` toward the theme's highlight.
+     */
+    edge: freeze({ crease: 40, width: 1.25, ink: 0.5, rim: freeze({ width: 3, strength: 0.35 }) }),
+    /**
      * The ground shade: plum, and the warm pool's colour; each kind's half extents, corner rounding, fade (units, or a
      * share of a body's height `h`) and strength; and the decal's lift over what it lies on.
      */
@@ -51,6 +61,20 @@ export const LOOK = freeze({
         furniture: freeze({ round: 0.35, soft: 0.12, strength: 0.26 }),
         wall: freeze({ round: 0, soft: 0.28, strength: 0.2 }),
         pool: freeze({ kind: 'floor-lamp', round: 1, soft: 1.1, strength: 0.16 }),
+        /** The slab's dropped shade, on the stage's backdrop round the slab's foot: darker than the backdrop's deepest. */
+        drop: freeze({ colour: '#05060b', round: 0, soft: 0.9, strength: 0.6 }),
+    }),
+    /** The slab under the floor, world units deep: a diorama's base, about a sixth of the room's height. */
+    slab: freeze({ depth: 0.24 }),
+    /**
+     * The dress on every side wall and partition, world units (`wallTrim()`): the cap along a wall's top, overhanging each
+     * face by `over` and standing `lift` above the top; the skirting at its foot; and the rail at the house theme's band
+     * rail (its 8 px, 54 px above the band's foot, at the band's 100 px a unit), each `proud` of the wall's faces.
+     */
+    trim: freeze({
+        cap: freeze({ h: 0.035, over: 0.016, lift: 0.008 }),
+        skirting: freeze({ h: 0.08, proud: 0.008 }),
+        rail: freeze({ y: 0.46, h: 0.08, proud: 0.012 }),
     }),
 });
 
@@ -81,13 +105,59 @@ export function sunDirection() {
     return [x / l, y / l, z / l];
 }
 
+/** A `#rrggbb` colour's sRGB channels, 0–1. */
+export function srgb(hex) {
+    return [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+}
+
 /** A `#rrggbb` colour's channels in linear light — the sRGB transfer the renderer's colour management applies. */
 export function linear(hex) {
-    return [1, 3, 5].map((i) => {
-        const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return srgb(hex).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+}
 
-        return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-    });
+/**
+ * The slab the room stands on: the floor's own slab (`world.slab`, the extent's box at the plane) carried down `LOOK.slab`'s
+ * depth, its top the plane `y = 0`. `{ x, y, z, w, h, d }`, its min corner and size, world units.
+ */
+export function slabBox(world) {
+    const { x, z, w, d } = world.slab.box;
+
+    return { x, y: -LOOK.slab.depth, z, w, h: LOOK.slab.depth, d };
+}
+
+/**
+ * A wall's dress as drawn at height `h` (its full `box.h`, or lower while the cut-away lowers it): `{ cap, skirting, rail }`,
+ * each a box `{ x, y, z, w, h, d }` (min corner and size) or `null` where it is not drawn. Each is the wall's box grown past
+ * every face, so none shares a plane with the wall; and they never overlap in height, so none shares a plane with another:
+ * the cap is the top of what stands (none once a lintel has lowered to nothing), the skirting runs from the floor to under
+ * the cap on a wall standing on the floor, and the rail is drawn only up to the cap's foot and only on a wall whose body
+ * reaches down past it — so a wall lowered to its foot strip carries its cap and skirting and no rail.
+ */
+export function wallTrim(box, h) {
+    const { cap, skirting, rail } = LOOK.trim;
+    const top = box.y + h;
+    const under = top - Math.min(cap.h, h);
+    const grown = (by, from, to) => (to - from <= 0 ? null : { x: box.x - by, y: from, z: box.z - by, w: box.w + 2 * by, h: to - from, d: box.d + 2 * by });
+
+    return {
+        cap: h <= 0 ? null : grown(cap.over, under, top + cap.lift),
+        skirting: box.y > 0 ? null : grown(skirting.proud, 0, Math.min(skirting.h, under)),
+        rail: box.y > rail.y ? null : grown(rail.proud, rail.y, Math.min(rail.y + rail.h, under)),
+    };
+}
+
+/**
+ * The walls' colours from the floor's theme `palette`: the body in its partition colour, the cap in its partition cap — the
+ * colour the cab's door view tops a partition with, and the 2-D cottage plane's cap rail — the skirting and the rail in the
+ * band's own. With no palette (the theme module failed to load, § 9 F14) every part is `fallback`, as the 2-D floor draws
+ * its walls in one flat fill.
+ */
+export function wallPaint(palette, fallback) {
+    if (palette === undefined || palette === null) {
+        return { body: fallback, cap: fallback, skirting: fallback, rail: fallback };
+    }
+
+    return { body: palette.view.partition, cap: palette.view.partition_cap, skirting: palette.wall.skirting_top, rail: palette.wall.rail };
 }
 
 /** An up-facing face's light in `phase`, per channel in linear light: a white face is drawn at this share of white. */

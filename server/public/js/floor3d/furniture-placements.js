@@ -9,6 +9,8 @@
  * shrunk in plan, never in height, to fit inside `plan` (`{ w, d }`, across and deep in its own frame) where it would
  * not — rule W's placement (`floor-world.js`'s piece; plan § 15.3). A restroom door set into a side wall also carries
  * its `facing`, the wall's thickness (`wall`) and its `flag`, which its theme's part list is drawn from.
+ * A placement at a desk also carries the desk's key (`desk`) and its `lighting` (`floor/floor-world.js`'s desk), which
+ * `furniture.js` draws it under; a standing piece carries neither.
  *
  * ⛔ A DRESSED PIECE STANDS AS TWO PLACEMENTS: the kit's piece fitted to the height and depth its dressing gives — the
  * theme's 2-D table top, not the tile's height, which holds what stands on it too — and the dressing under
@@ -64,34 +66,36 @@ export function placementsOf(world, dressed, dressing) {
 
     for (const desk of world.desks) {
         const { slab, parts } = desk;
+        // Every piece at a desk is lit as its desk is (§ 7.3's treatment, `desk-light.js`), and says which desk it is.
+        const atDesk = (kind, p) => add(kind, { ...p, desk: desk.key, lighting: desk.lighting });
         const centre = { x: (slab.left + slab.right) / 2, y: 0, z: (slab.back + slab.front) / 2 };
         const depth = slab.front - slab.back;
 
         if (desk.placeholder) {
-            add('placeholder', { at: centre, w: slab.right - slab.left, h: slab.top, d: depth });
+            atDesk('placeholder', { at: centre, w: slab.right - slab.left, h: slab.top, d: depth });
             continue;
         }
 
         // The drawers toward the sitter: the kit's desk is turned to face the band.
-        add('desk', { at: centre, w: slab.right - slab.left, h: slab.top, d: depth, turn: Math.PI });
+        atDesk('desk', { at: centre, w: slab.right - slab.left, h: slab.top, d: depth, turn: Math.PI });
 
         if (parts.chair !== null) {
             // The chair behind its sitter, its seat under it.
-            add('chair', { at: { ...parts.chair.at, z: parts.chair.at.z - parts.chair.w * 0.25 }, w: parts.chair.w * 0.8, h: parts.chair.h * 0.8 });
+            atDesk('chair', { at: { ...parts.chair.at, z: parts.chair.at.z - parts.chair.w * 0.25 }, w: parts.chair.w * 0.8, h: parts.chair.h * 0.8 });
         }
 
         if (parts.monitor !== null) {
             // The monitor facing its sitter (the operator's Q4 answer).
-            add('monitorFrame', { at: { ...parts.monitor.at, y: slab.top }, w: parts.monitor.w, h: parts.monitor.h * 0.6, turn: Math.PI });
+            atDesk('monitorFrame', { at: { ...parts.monitor.at, y: slab.top }, w: parts.monitor.w, h: parts.monitor.h * 0.6, turn: Math.PI });
         }
 
         if (parts.props !== null) {
-            add('deskProps', { at: { ...parts.props.at, x: slab.left + parts.props.w * 0.35, y: slab.top }, w: parts.props.w * 0.4, h: parts.props.h * 0.8 });
+            atDesk('deskProps', { at: { ...parts.props.at, x: slab.left + parts.props.w * 0.35, y: slab.top }, w: parts.props.w * 0.4, h: parts.props.h * 0.8 });
         }
 
         // A couch a row of the side table's seats, each as long as the world lays it.
         for (const couch of parts.sideTable ?? []) {
-            add('sideTable', { at: couch.at, w: couch.w, h: couch.h, d: couch.d });
+            atDesk('sideTable', { at: couch.at, w: couch.w, h: couch.h, d: couch.d });
         }
     }
 

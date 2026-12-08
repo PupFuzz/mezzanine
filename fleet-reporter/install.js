@@ -10,14 +10,16 @@
  * reference for what each step does on each OS and why; this header says how the file is laid out.
  *
  *   node install.js --token-file <path> [--site <url> --seat-id <id>] [--agent-name <n>]
- *                   [--ca-file <path>] [--no-board]      first install; with a config present, the ROTATION
+ *                   [--ca-file <path>] [--no-board]      a new seat; for a seat the account holds, the ROTATION
  *   node install.js [--site <url>] [--seat-id <id>] [--no-board]
  *                                                        re-check and upgrade; refuses with no config
  *   node install.js add-site --token-file <path> [--site <url>] [--ca-file <path>] [--site-name <n>]
  *   node install.js remove-site <name> · statusline [--wrap <command>] · set-descriptors full|paths|none
  *   node install.js issue-file --out <path> [--prompt]   a v1 token file, from the issue command or a prompt
  *   node install.js <step> [args]                        one step alone (STEPS below lists them)
- *   node install.js --uninstall · --paths · --render-shipping (the version guard's; reads stdin)
+ *   node install.js --uninstall [--seat <id>] · --paths · --render-shipping (the version guard's; reads stdin)
+ *   Any of them [--claude-config-dir <dir>]: the Claude Code profile the seat is in (default $CLAUDE_CONFIG_DIR,
+ *   else ~/.claude); `selftest`, `holder` and `restart` also take --seat <id>, and `selftest` --config <path>.
  *
  * Exit: 0 installed, or nothing to change · 1 refused, or a step or check failed · 2 installed, and a check
  * could not be measured. Every argument is scanned for the token shape before anything is parsed.
@@ -60,6 +62,11 @@ const CRON_END = '# END fleet-reporter-flusher';
 const CRON_COMMENT = '# D1 § 2.3 supervised start, no root: fleet-reporter/INSTALL-LINUX.md in PupFuzz/mezzanine. flock -n makes each start a no-op while one runs.';
 const TODO_KEY = 'CLAUDE_CODE_ENABLE_TODO_TOOLS';
 const TOKEN_FILE_NAME = 'mezzanine-reporter-token';
+/* A seat beyond the ~/.claude profile's keeps its config and its spool in `<dir>/seats/<seat_id>/` under the
+ * account's own (plan-13117 § 8.4), and records there, in PROFILE_MARK, the Claude Code profile its hooks are in:
+ * the one record that ties a seat to its profile, which `uninstall --seat` and the rotation read. */
+const SEATS = 'seats';
+const PROFILE_MARK = 'claude-config-dir';
 /* The bounded waits, each derived where `INSTALL.md` says: cron's next minute plus margin, and § 7's window. */
 const RESTART_WAIT_S = 70;
 const ARRIVAL_WAIT_S = 150;
@@ -125,12 +132,36 @@ function derive(t) {
     config: P.join(t.configDir, 'config.json'), tokenFile: P.join(t.configDir, TOKEN_FILE_NAME),
     todoMark: P.join(t.configDir, 'todo-tools-set'),
     settings: P.join(t.home, '.claude', 'settings.json'), settingsLocal: P.join(t.home, '.claude', 'settings.local.json'),
+    // The account's FIRST seat — the ~/.claude profile's: its hook commands name no config, its supervisor entry
+    // carries no selector, and its paths are the ones above (plan-13117 § 8.4's first column).
+    seatId: null, profile: P.join(t.home, '.claude'), label: LABEL, configArg: null, profileMark: null,
+    seatsConfig: P.join(t.configDir, SEATS), seatsSpool: P.join(t.spool, SEATS),
+  });
+}
+/* The table of the seat `seatId` in the Claude Code profile `profile`, on the account `A` (plan-13117 § 8.4). Every
+ * per-seat path is the account's with a `seats/<seat_id>` segment, a suffix or the profile; the artifact, its
+ * fixtures and the attempts directory stay the account's, shared by every seat. A function of its arguments alone,
+ * like the platform table, so the render can ask it for a seat on any platform. */
+function seatTable(A, seatId, profile) {
+  const P = A.P;
+  const configDir = P.join(A.seatsConfig, seatId);
+  const config = P.join(configDir, 'config.json');
+  return Object.assign({}, A, {
+    // `cc` is the resolver's read of THIS seat's profile; the account table's, cached when the first seat ran, is not.
+    cc: undefined,
+    seatId, profile, configDir, config, configArg: config,
+    tokenFile: P.join(configDir, TOKEN_FILE_NAME), todoMark: P.join(configDir, 'todo-tools-set'), profileMark: P.join(configDir, PROFILE_MARK),
+    spool: P.join(A.seatsSpool, seatId),
+    settings: P.join(profile, 'settings.json'), settingsLocal: P.join(profile, 'settings.local.json'),
+    label: LABEL + '.' + seatId,
+    flock: A.flock === null ? null : P.join(P.dirname(A.flock), `fleet-reporter-flusher.${seatId}.flock`),
+    plist: A.plist === null ? null : P.join(P.dirname(A.plist), `${LABEL}.${seatId}.plist`),
   });
 }
 const publicTable = (T) => {
   const o = {};
   for (const k of ['platform', 'home', 'artifactDir', 'js', 'fixtures', 'configDir', 'config', 'tokenFile', 'todoMark', 'spool',
-    'attempts', 'settings', 'settingsLocal', 'supervisor', 'ownerOnly', 'flock', 'plist']) o[k] = T[k];
+    'attempts', 'settings', 'settingsLocal', 'supervisor', 'ownerOnly', 'flock', 'plist', 'seatId', 'profile', 'label']) o[k] = T[k];
   return o;
 };
 
@@ -138,17 +169,23 @@ const publicTable = (T) => {
 
 /* The canonical settings command, per OS (D6 § 3.1): `node <abs path> <sub>` on POSIX; on `win32` the path in
  * FORWARD SLASHES and DOUBLE-QUOTED — what the first Windows seat's settings.json holds, and what D1 § 2.1's
- * Windows row says. `sub` is `hook <Hook>` or `statusline`. */
-function hookCommand(platform, artifactPath, sub) {
+ * Windows row says. `sub` is `hook <Hook>` or `statusline`. A seat beyond the account's first names its config
+ * after it, `--config <path>`, spelled as the artifact's path is (D1 § 2.1's per-seat rows); `config` null is the
+ * first seat, whose command names none. */
+function hookCommand(platform, artifactPath, sub, config) {
+  if (config) return `${hookCommand(platform, artifactPath, sub)} --config ${platform === 'win32' ? `"${config.split('\\').join('/')}"` : config}`;
   if (platform === 'win32') return `node "${artifactPath.split('\\').join('/')}" ${sub}`;
   return `node ${artifactPath} ${sub}`;
 }
-/* A settings command split into `node`, the quoted-or-bare path and the rest, or null. Recognition is by this
- * parse, never by string equality, because `path.join` on win32 yields backslashes. */
+/* A settings command split into `node`, the quoted-or-bare path, the rest and the `--config` path (null when it
+ * names none), or null. Recognition is by this parse, never by string equality, because `path.join` on win32
+ * yields backslashes. */
 function parseReporterCommand(cmd) {
-  const m = /^node\s+(?:"([^"]+)"|(\S+))\s+(hook\s+(\S+)|statusline)\s*$/.exec(typeof cmd === 'string' ? cmd.trim() : '');
+  const m = /^node\s+(?:"([^"]+)"|(\S+))\s+(hook\s+(\S+)|statusline)(?:\s+--config\s+(?:"([^"]+)"|(\S+)))?\s*$/
+    .exec(typeof cmd === 'string' ? cmd.trim() : '');
   if (!m) return null;
-  return { path: m[1] !== undefined ? m[1] : m[2], sub: m[4] !== undefined ? 'hook ' + m[4] : 'statusline' };
+  return { path: m[1] !== undefined ? m[1] : m[2], sub: m[4] !== undefined ? 'hook ' + m[4] : 'statusline',
+    config: m[5] !== undefined ? m[5] : m[6] !== undefined ? m[6] : null };
 }
 /* `stop-flusher.js`'s comparison: resolved, and lower-cased on win32. */
 function samePath(platform, a, b) {
@@ -160,30 +197,50 @@ const isReporterCommand = (platform, js, cmd, sub) => {
   return !!p && samePath(platform, p.path, js) && (sub === undefined || p.sub === sub);
 };
 const isCanonicalForm = (platform, cmd) => (platform === 'win32'
-  ? /^node "[^"\\]+" (hook \S+|statusline)$/.test(cmd) : /^node \/\S+ (hook \S+|statusline)$/.test(cmd));
+  ? /^node "[^"\\]+" (hook \S+|statusline)( --config "[^"\\]+")?$/.test(cmd) : /^node \/\S+ (hook \S+|statusline)( --config \/\S+)?$/.test(cmd));
+/* Whose a reporter command is, for the seat `T`: 'this' when it names T's config (the first seat: none), 'other'
+ * when it is the reporter's for another seat, null when it is not the reporter's. ONE PROFILE HOLDS ONE SEAT
+ * (plan-13117 § 8.5): a profile whose settings.json carries another seat's entries is refused by its callers. */
+function commandSeat(T, cmd) {
+  const p = parseReporterCommand(cmd);
+  if (!p || !samePath(T.platform, p.path, T.js)) return null;
+  if (T.configArg === null) return p.config === null ? 'this' : 'other';
+  return p.config !== null && samePath(T.platform, p.config, T.configArg) ? 'this' : 'other';
+}
 
-/* The crontab start line for `inputs` ({ coordConfig, flock, node, js }) — byte for byte the line the runbook's
- * Step 5 wrote at `188e5fce` — or null on a platform the crontab does not supervise. */
+/* The crontab start line for `inputs` ({ coordConfig, flock, node, js, config }) — for the account's first seat
+ * (`config` absent) byte for byte the line the runbook's Step 5 wrote at `188e5fce` — or null on a platform the
+ * crontab does not supervise. A further seat's line selects its config first, by the environment, which is how
+ * its flusher drains that seat's spool and no other's (plan-13117 § 8.4, property 1). */
 function cronLine(platform, inputs) {
   if (platform !== 'linux') return null;
   const cc = inputs.coordConfig || '';
-  return `${cc ? 'COORD_CONFIG=' + cc + ' ' : ''}flock -n ${inputs.flock} ${inputs.node} ${inputs.js} flusher >/dev/null 2>&1`;
+  return `${inputs.config ? 'FLEET_REPORTER_CONFIG=' + inputs.config + ' ' : ''}${cc ? 'COORD_CONFIG=' + cc + ' ' : ''}`
+    + `flock -n ${inputs.flock} ${inputs.node} ${inputs.js} flusher >/dev/null 2>&1`;
 }
+/* The markers of one seat's crontab block: the first seat's are the runbook's, a further seat's carry its id. */
+const cronMarks = (seatId) => (seatId ? [`${CRON_BEGIN} ${seatId}`, `${CRON_END} ${seatId}`] : [CRON_BEGIN, CRON_END]);
 const cronBlock = (platform, inputs) => {
   const line = cronLine(platform, inputs);
-  return line === null ? null : [CRON_BEGIN, CRON_COMMENT, `* * * * * ${line}`, `@reboot ${line}`, CRON_END];
+  const [begin, end] = cronMarks(inputs.seatId);
+  return line === null ? null : [begin, CRON_COMMENT, `* * * * * ${line}`, `@reboot ${line}`, end];
 };
 const xml = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 /* The user launchd agent (D6 § 3.4): `StartInterval 60`, not `KeepAlive`, which relaunches a lock loser every
  * throttle interval; `node` by the path `command -v node` gives (the stable symlink, not a Homebrew Cellar
- * realpath); `COORD_CONFIG` by `EnvironmentVariables` when the resolver finds one. */
+ * realpath); `COORD_CONFIG` by `EnvironmentVariables` when the resolver finds one. A further seat's agent has its
+ * own label and selects its config there too, `FLEET_REPORTER_CONFIG` (plan-13117 § 8.4); the first seat's
+ * (`label` and `config` absent) is byte for byte what it was. */
 function launchdPlist(inputs) {
-  const env = inputs.coordConfig
-    ? `  <key>EnvironmentVariables</key>\n  <dict>\n    <key>COORD_CONFIG</key>\n    <string>${xml(inputs.coordConfig)}</string>\n  </dict>\n` : '';
+  const vars = [];
+  if (inputs.coordConfig) vars.push(['COORD_CONFIG', inputs.coordConfig]);
+  if (inputs.config) vars.push(['FLEET_REPORTER_CONFIG', inputs.config]);
+  const env = vars.length ? '  <key>EnvironmentVariables</key>\n  <dict>\n'
+    + vars.map(([k, v]) => `    <key>${k}</key>\n    <string>${xml(v)}</string>\n`).join('') + '  </dict>\n' : '';
   return '<?xml version="1.0" encoding="UTF-8"?>\n'
     + '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n'
     + '<plist version="1.0">\n<dict>\n'
-    + `  <key>Label</key>\n  <string>${LABEL}</string>\n`
+    + `  <key>Label</key>\n  <string>${inputs.label || LABEL}</string>\n`
     + `  <key>ProgramArguments</key>\n  <array>\n    <string>${xml(inputs.node)}</string>\n    <string>${xml(inputs.js)}</string>\n    <string>flusher</string>\n  </array>\n`
     + '  <key>RunAtLoad</key>\n  <true/>\n  <key>StartInterval</key>\n  <integer>60</integer>\n'
     + env
@@ -196,7 +253,11 @@ const hookMatcher = (shapes) => (Array.isArray(shapes) && shapes.every((p) => p 
 /* `--render-shipping`: what a seat installs, for EVERY platform, from one JSON object (D6 § 3.3). The input
  * keys are a CROSS-REV CONTRACT and APPEND-ONLY: unknown keys are ignored, so a head that reads a new key still
  * renders at a base that does not know it — and removing a key takes two PRs (stop reading it, then stop
- * sending it), because a base that still reads it would fail. It spawns nothing and writes nothing. */
+ * sending it), because a base that still reads it would fail. It spawns nothing and writes nothing.
+ * Each platform is rendered twice: `<platform>` for the account's first seat, and `<platform>/seat` for a further
+ * seat, RENDER_SEAT in the profile `<home>/.claude-RENDER_SEAT`, so a change to either shape is a difference the
+ * version guard reads. */
+const RENDER_SEAT = 'second-seat';
 function renderShipping(input) {
   const need = (k, type) => {
     if (typeof input[k] !== type && !(type === 'array' && Array.isArray(input[k])) && !(type === 'object' && input[k] && typeof input[k] === 'object')) {
@@ -210,13 +271,16 @@ function renderShipping(input) {
   const shapes = input.fixture_shapes && typeof input.fixture_shapes === 'object' ? input.fixture_shapes : {};
   const out = {};
   for (const platform of ['linux', 'darwin', 'win32']) {
-    const T = platformTable(platform, platform === 'win32' ? winHome : home, {});
-    const hooks = {};
-    for (const n of names) hooks[n] = { matcher: hookMatcher(shapes[n] || []), command: hookCommand(platform, T.js, 'hook ' + n) };
-    const r = { hooks, statusline: hookCommand(platform, T.js, 'statusline') };
-    if (platform === 'linux') r.crontab_block = cronBlock(platform, { coordConfig: cc, flock: T.flock, node, js: T.js }).join('\n') + '\n';
-    if (platform === 'darwin') r.plist = launchdPlist({ coordConfig: cc, node, js: T.js });
-    out[platform] = r;
+    const A = platformTable(platform, platform === 'win32' ? winHome : home, {});
+    for (const T of [A, seatTable(A, RENDER_SEAT, A.P.join(A.home, '.claude-' + RENDER_SEAT))]) {
+      const hooks = {};
+      for (const n of names) hooks[n] = { matcher: hookMatcher(shapes[n] || []), command: hookCommand(platform, T.js, 'hook ' + n, T.configArg) };
+      const r = { hooks, statusline: hookCommand(platform, T.js, 'statusline', T.configArg) };
+      const inputs = { coordConfig: cc, flock: T.flock, node, js: T.js, config: T.configArg, seatId: T.seatId, label: T.label };
+      if (platform === 'linux') r.crontab_block = cronBlock(platform, inputs).join('\n') + '\n';
+      if (platform === 'darwin') r.plist = launchdPlist(inputs);
+      out[T.seatId ? platform + '/seat' : platform] = r;
+    }
   }
   return out;
 }
@@ -540,21 +604,29 @@ function readCrontab() {
   if (r.status === 1 && /^no crontab for /m.test(r.stderr || '')) return { text: '', none: true };
   refuse(`crontab -l failed (exit ${r.status}${r.stderr ? ': ' + r.stderr.trim() : ''}); a crontab this step cannot read is never rewritten: NOTHING WRITTEN`);
 }
-/* The crontab with every fleet-reporter-flusher block removed (`block` null) or replaced by `block`. Refuses a
- * crontab whose BEGIN and END markers do not pair, which would otherwise take everything after an unterminated
- * BEGIN with it. */
-function cronReplace(text, block) {
+/* The crontab with the seat `seatId`'s fleet-reporter-flusher blocks removed (`block` null) or replaced by `block`,
+ * IN PLACE: the block takes the first old one's position, and goes last only when there was none. Every other
+ * line — another seat's block included — keeps its bytes and its order, so adding, re-checking or removing one
+ * seat leaves every other seat's entry byte-identical (plan-13117 § 8.4, property 2). A seat's markers are matched
+ * whole, so the first seat's never match a further seat's. Refuses a crontab whose BEGIN and END markers for this
+ * seat do not pair, which would otherwise take everything after an unterminated BEGIN with it. */
+function cronReplace(text, block, seatId) {
+  const [begin, end] = cronMarks(seatId || null);
   const lines = text === '' ? [] : text.replace(/\n$/, '').split('\n');
-  const b = lines.filter((l) => l === CRON_BEGIN).length, e = lines.filter((l) => l === CRON_END).length;
-  if (b !== e) refuse(`BEGIN/END fleet-reporter-flusher markers do not pair (${b}/${e}): NOTHING WRITTEN`);
-  const kept = [];
-  let inside = false;
+  const b = lines.filter((l) => l === begin).length, e = lines.filter((l) => l === end).length;
+  if (b !== e) refuse(`the crontab's "${begin}" and "${end}" markers do not pair (${b}/${e}): NOTHING WRITTEN`);
+  const out = [];
+  let inside = false, placed = false;
   for (const l of lines) {
-    if (!inside && l === CRON_BEGIN) { inside = true; continue; }
-    if (inside) { if (l === CRON_END) inside = false; continue; }
-    kept.push(l);
+    if (!inside && l === begin) {
+      inside = true;
+      if (block && !placed) { out.push(...block); placed = true; }
+      continue;
+    }
+    if (inside) { if (l === end) inside = false; continue; }
+    out.push(l);
   }
-  const out = block ? kept.concat(block) : kept;
+  if (block && !placed) out.push(...block);
   return out.length ? out.join('\n') + '\n' : '';
 }
 function installCrontab(ctx, text) {
@@ -571,8 +643,8 @@ function installCrontab(ctx, text) {
 
 const launchctl = (...args) => cp.spawnSync('launchctl', args, { encoding: 'utf8' });
 const guiDomain = () => `gui/${process.getuid()}`;
-const launchdPid = () => {
-  const r = launchctl('print', `${guiDomain()}/${LABEL}`);
+const launchdPid = (T) => {
+  const r = launchctl('print', `${guiDomain()}/${T.label}`);
   if (r.status !== 0) return null;
   const m = /^\s*pid = (\d+)\s*$/m.exec(r.stdout || '');
   return m ? Number(m[1]) : null;
@@ -744,6 +816,7 @@ function startFlusherWin32(ctx) {
   const env = Object.assign({}, process.env);
   const cc = resolver(ctx, true);
   if (cc) env.COORD_CONFIG = cc; else delete env.COORD_CONFIG;
+  if (T.configArg) env.FLEET_REPORTER_CONFIG = T.configArg;
   const child = reporter().spawnFlusher(T.js, env);
   const bound = require(T.js).K.LOCK_STALE_MS, t0 = Date.now();
   for (;;) {
@@ -762,9 +835,9 @@ function restart(ctx) {
   step('restart', 'stops the flusher, then waits for its next start on the installed build');
   const old = stopFlusher(T);
   if (T.platform === 'darwin') {
-    const r = launchctl('kickstart', '-k', `${guiDomain()}/${LABEL}`);
-    if (r.status !== 0) refuse(`launchctl kickstart -k ${guiDomain()}/${LABEL} failed (exit ${r.status})`);
-    say(`launchctl kickstart -k ${guiDomain()}/${LABEL}`);
+    const r = launchctl('kickstart', '-k', `${guiDomain()}/${T.label}`);
+    if (r.status !== 0) refuse(`launchctl kickstart -k ${guiDomain()}/${T.label} failed (exit ${r.status})`);
+    say(`launchctl kickstart -k ${guiDomain()}/${T.label}`);
   } else if (T.platform === 'win32') {
     startFlusherWin32(ctx);
   }
@@ -779,7 +852,7 @@ function restart(ctx) {
       if (holderRuns(T, l).current) break;
       say(`pid ${l.pid} took the lock running the previous build (it started before the artifact was installed): stopping it too`);
       stopFlusher(T);
-      if (T.platform === 'darwin') launchctl('kickstart', '-k', `${guiDomain()}/${LABEL}`);
+      if (T.platform === 'darwin') launchctl('kickstart', '-k', `${guiDomain()}/${T.label}`);
       else if (T.platform === 'win32') startFlusherWin32(ctx);
     }
     if (Date.now() - t0 > waitS * 1000) refuse(`no flusher on the installed build holds the lock ${waitS} s after the stop: run install.js again`);
@@ -804,17 +877,47 @@ function readSettings(T) {
   if (!s || typeof s !== 'object' || Array.isArray(s)) refuse(`${T.settings} is not a JSON object (it holds ${Array.isArray(s) ? 'an array' : s === null ? 'null' : typeof s}): NOTHING WRITTEN`);
   return s;
 }
+/* ONE PROFILE HOLDS ONE SEAT (plan-13117 § 8.5). A reporter command for ANOTHER seat anywhere in a profile's
+ * settings — a hook, or the statusLine, which a settings.json copied from the first profile carries — reports this
+ * profile's sessions as that seat, so it is refused by name. `seat` is `{ platform, js, configArg }`. */
+function refuseOtherSeat(settings, seat, file) {
+  const found = commandsIn(settings).filter(([, cmd]) => commandSeat(seat, cmd) === 'other').map(([where, cmd]) => {
+    const p = parseReporterCommand(cmd);
+    return `${where} runs the reporter for ${p.config === null ? 'the account\'s first seat (no --config)' : 'the seat whose config is ' + p.config}`;
+  });
+  if (found.length) {
+    refuse(`${file}: ${found.join('; ')}: one Claude Code profile holds one seat — remove those entries from this profile's settings.json `
+      + '(a settings.json copied from another profile carries them), or install into another profile with --claude-config-dir: NOTHING WRITTEN');
+  }
+}
+/* Every command a parsed settings.json runs, as [where, command]: each hook entry's, then the statusLine's. A key
+ * of the wrong shape holds none here; the steps that write it name it. */
+function commandsIn(settings) {
+  const out = [];
+  const hooksOf = settings && settings.hooks && typeof settings.hooks === 'object' && !Array.isArray(settings.hooks) ? settings.hooks : {};
+  for (const h of Object.keys(hooksOf)) {
+    for (const e of Array.isArray(hooksOf[h]) ? hooksOf[h] : []) {
+      for (const x of (e && Array.isArray(e.hooks) ? e.hooks : [])) if (x) out.push([`its ${h} hook`, x.command]);
+    }
+  }
+  if (settings && settings.statusLine && typeof settings.statusLine === 'object') out.push(['its statusLine', settings.statusLine.command]);
+  return out;
+}
 /* Wire the reporter's hooks into `settings` (a parsed settings.json), appended after the user's own entries in
  * each list; every other key is held. An existing reporter entry is RECOGNISED BY PARSING; one written in a
  * non-canonical form (a backslash path on win32) is rewritten to the canonical form, and a second reporter
- * entry for the same hook is removed — so the result is written only when an entry changed. */
-function wireHooks(settings, platform, js, set) {
+ * entry for the same hook is removed — so the result is written only when an entry changed. `config` is the
+ * seat's `--config` path, null for the account's first seat; a reporter entry anywhere in the file for ANOTHER
+ * seat is refused by name, before anything is changed: one profile holds one seat (plan-13117 § 8.5). */
+function wireHooks(settings, platform, js, set, config) {
   const s = JSON.parse(JSON.stringify(settings));
   if (s.hooks !== undefined && (s.hooks === null || typeof s.hooks !== 'object' || Array.isArray(s.hooks))) refuse('hooks in settings.json is not an object: NOTHING WRITTEN');
   s.hooks = s.hooks || {};
+  const seat = { platform, js, configArg: config || null };
+  refuseOtherSeat(s, seat, 'settings.json');
   const added = [], changed = [];
   for (const { hook, matcher } of set) {
-    const canonical = hookCommand(platform, js, 'hook ' + hook);
+    const canonical = hookCommand(platform, js, 'hook ' + hook, seat.configArg);
     if (s.hooks[hook] !== undefined && !Array.isArray(s.hooks[hook])) refuse(`hooks.${hook} in settings.json is not an array: NOTHING WRITTEN`);
     const list = (s.hooks[hook] = s.hooks[hook] || []);
     let found = false;
@@ -953,6 +1056,11 @@ function prereqs(ctx) {
     if (roaming()) refuse('a roaming profile copies %APPDATA% to a profile server at logoff, the config and its token with it: NOTHING INSTALLED');
     say('roaming false');
   }
+  // Another seat's entries in this profile, refused before the token file is taken (a missing or unreadable
+  // settings.json is the backup and hooks steps' to report).
+  let settings = null;
+  try { settings = readJson(T.settings); } catch (e) { settings = null; }
+  refuseOtherSeat(settings, T, T.settings);
 }
 
 /* Back up what the install touches into the attempt directory: settings.json (created as {} first when the
@@ -1036,12 +1144,14 @@ function artifact(ctx) {
   return true;
 }
 
+/* COORD_CONFIG for the run's seat, read once per seat: its profile's settings files are what its sessions see. */
 function resolver(ctx, quiet) {
-  if (ctx.cc === undefined) {
-    ctx.cc = coordConfig(ctx.T);
-    if (!quiet) { step('resolver'); say(ctx.cc ? 'COORD_CONFIG ' + ctx.cc : 'COORD_CONFIG: no settings file sets it'); }
+  const T = ctx.T;
+  if (T.cc === undefined) {
+    T.cc = coordConfig(T);
+    if (!quiet) { step('resolver'); say(T.cc ? 'COORD_CONFIG ' + T.cc : 'COORD_CONFIG: no settings file sets it'); }
   }
-  return ctx.cc;
+  return T.cc;
 }
 /* --agent-name against the roster the reporter reads (D1 § 3.1): $COORD_CONFIG, and on Linux the home path. */
 function identity(ctx) {
@@ -1247,6 +1357,7 @@ function tokenTake(ctx, p) {
   }
   if (SYNC_ROOTS.some((re) => re.test(path.resolve(p)))) say(`token-take: WARNING: ${p} looks like it is in a synced folder (a heuristic, by its path); a sync client may have copied it, which this installer cannot see: revoke this prefix and issue again if you are unsure`);
   ownerOnlyDir(T.platform, T.configDir);
+  recordProfile(T);
   const dest = T.tokenFile;
   const already = exists(dest) && samePath(T.platform, fs.realpathSync(p), fs.realpathSync(dest));
   if (!already) {
@@ -1274,6 +1385,16 @@ function tokenTake(ctx, p) {
   if (T.platform !== 'win32') fs.chmodSync(dest, 0o600);
   say(already ? `the token file is already at ${dest}: nothing moved (${permOf(T.platform, dest)})` : `taken into ${dest} (${permOf(T.platform, dest)})`);
   return dest;
+}
+/* A further seat's record of its profile, PROFILE_MARK, written into its config directory with the first file
+ * that directory holds, so a run that stops after it can be resumed from that profile (`resolveSeat`). */
+function recordProfile(T) {
+  if (T.profileMark === null) return;
+  let held = null;
+  try { held = fs.readFileSync(T.profileMark, 'utf8').trim(); } catch (e) { held = null; }
+  if (held === T.profile) return;
+  fs.writeFileSync(T.profileMark, T.profile + '\n', { mode: 0o600 });
+  say(`seat ${T.seatId} is in the Claude Code profile ${T.profile}: recorded in ${T.profileMark}`);
 }
 /* Remove the named token file once the config holding it is verified: overwritten with zeros, synced and
  * unlinked. Snapshots, backups and sync history keep what an unlink does not reach, so the line says so. */
@@ -1309,13 +1430,22 @@ function configCheck(ctx) {
   if (errs.length) { for (const x of errs) warn('config error: ' + x); refuse('the config does not validate'); }
 }
 
+/* The seat a step acts for, and where it is wired: the operator's check of how an agent must be launched to report
+ * as this seat (plan-13117 § 8.3), since the server cannot see the launch. */
+function seatLine(T) {
+  let id = T.seatId;
+  if (id === null) { try { id = readJson(T.config).seat_id; } catch (e) { id = null; } }
+  return `seat ${typeof id === 'string' ? id : '<no readable config>'} · config ${T.config} · profile ${T.profile}`
+    + (T.seatId === null ? ' (the account\'s first seat)' : '');
+}
 function selftest(ctx) {
   const T = ctx.T;
   step('selftest', 'probes each site');
+  say(seatLine(T));
   const env = Object.assign({}, process.env);
   const cc = resolver(ctx, true);
   if (cc) env.COORD_CONFIG = cc; else delete env.COORD_CONFIG;
-  const r = cp.spawnSync(process.execPath, [T.js, 'selftest'], { encoding: 'utf8', env, timeout: 120000 });
+  const r = cp.spawnSync(process.execPath, [T.js, 'selftest', ...(T.configArg ? ['--config', T.configArg] : [])], { encoding: 'utf8', env, timeout: 120000 });
   if (r.stdout) say(r.stdout.trimEnd());
   if (r.stderr) warn(r.stderr.trimEnd());
   const rc = r.status === null ? 1 : r.status;
@@ -1483,7 +1613,7 @@ function ancestry(ctx) {
     if (flock && cron) say('PASS: the lock holder was started by cron through flock');
     else unverified(`the lock holder's parents include ${flock ? 'flock' : 'no flock'} and ${cron ? 'cron' : 'no cron'}: a flusher cron did not start holds the lock (a hook's, or one run by hand), so cron's line is NOT verified`);
   } else if (T.platform === 'darwin') {
-    const lp = launchdPid();
+    const lp = launchdPid(T);
     if (lp === held.pid) say(`PASS: launchctl reports pid ${lp} = flusher.lock`);
     else unverified(`launchctl reports ${lp === null ? 'no pid' : 'pid ' + lp}, and flusher.lock names pid ${held.pid}: a flusher launchd did not start holds the lock (a hook's, or one run by hand), so launchd's job is NOT verified`);
   } else {
@@ -1502,7 +1632,7 @@ function hooks(ctx) {
   const set = hookSet(T);
   say('hook set, from ' + T.fixtures + ': ' + set.map((h) => h.hook + (h.matcher === '*' ? '(*)' : '')).join(' '));
   const before = readSettings(T);
-  const w = wireHooks(before, T.platform, T.js, set);
+  const w = wireHooks(before, T.platform, T.js, set, T.configArg);
   checkPreserved(before, w.settings, T.platform, T.js);
   if (!w.added.length && !w.changed.length) { say('already wired: nothing applied'); return; }
   const real = writeSettings(T, w.settings);
@@ -1534,9 +1664,10 @@ function statusline(ctx) {
   if (T.platform === 'win32') refuse('the statusLine wrap is not applied on Windows: nothing measured it there (W4): NOTHING WRITTEN');
   if (!exists(T.config)) refuse(`no config at ${T.config}: install first: NOTHING WRITTEN`);
   const s = readSettings(T), cfg = readJson(T.config);
-  const sl = hookCommand(T.platform, T.js, 'statusline');
+  const sl = hookCommand(T.platform, T.js, 'statusline', T.configArg);
   const current = s.statusLine && s.statusLine.command ? s.statusLine.command : '';
   const prior = ctx.a.flags.wrap !== undefined ? ctx.a.flags.wrap : (cfg.wrapped_statusline || '');
+  refuseOtherSeat(s, T, T.settings);
   if (isReporterCommand(T.platform, T.js, current, 'statusline')) { say('statusLine already wraps the reporter: unchanged'); return; }
   if (current !== prior) refuse(`statusLine is [${current}], not the prior command [${prior}]: NOTHING WRITTEN`);
   if ((cfg.wrapped_statusline || '') !== prior) writeConfig({ mode: 'wrapped', config: T.config, wrapped: prior || null, platform: T.platform });
@@ -1559,8 +1690,10 @@ function nodeForCron() {
 const CRON_SAFE = /^[A-Za-z0-9_./:@+-]+$/;
 function cronInputs(ctx) {
   const T = ctx.T;
-  const inputs = { coordConfig: ctx.cc !== undefined ? ctx.cc : coordConfig(T), flock: T.flock, node: nodeForCron(), js: T.js };
-  for (const [name, v] of [['COORD_CONFIG', inputs.coordConfig], ['the flock file', inputs.flock], ['node', inputs.node], ['the artifact', inputs.js]]) {
+  const inputs = { coordConfig: T.cc !== undefined ? T.cc : coordConfig(T), flock: T.flock, node: nodeForCron(), js: T.js,
+    config: T.configArg, seatId: T.seatId };
+  for (const [name, v] of [['COORD_CONFIG', inputs.coordConfig], ['the flock file', inputs.flock], ['node', inputs.node], ['the artifact', inputs.js],
+    ['the seat\'s config', inputs.config]]) {
     if (v && !CRON_SAFE.test(v)) refuse(`${name} ${JSON.stringify(v)} holds a character the crontab line cannot carry (only letters, digits and _ . / : @ + - are written there): NOTHING INSTALLED`);
   }
   return inputs;
@@ -1572,7 +1705,7 @@ function supervisor(ctx) {
   if (T.platform === 'linux') {
     const inputs = cronInputs(ctx);
     const before = readCrontab();
-    const next = cronReplace(before.text, cronBlock('linux', inputs));
+    const next = cronReplace(before.text, cronBlock('linux', inputs), T.seatId);
     if (next === before.text) { say('crontab already current: nothing written, nothing restarted'); return; }
     installCrontab(ctx, next);
     say('crontab: installed');
@@ -1581,9 +1714,9 @@ function supervisor(ctx) {
     return;
   }
   if (T.platform === 'darwin') {
-    const staged = launchdPlist({ coordConfig: cc, node: which('node') || process.execPath, js: T.js });
+    const staged = launchdPlist({ coordConfig: cc, node: which('node') || process.execPath, js: T.js, config: T.configArg, label: T.label });
     const onDisk = exists(T.plist) ? fs.readFileSync(T.plist, 'utf8') : null;
-    const svc = `${guiDomain()}/${LABEL}`;
+    const svc = `${guiDomain()}/${T.label}`;
     const loaded = launchctl('print', svc).status === 0;
     if (loaded && onDisk === staged) { say('launchd agent already current: nothing written, nothing called'); return; }
     const write = () => {
@@ -1609,8 +1742,8 @@ function supervisor(ctx) {
 // ── uninstall (D6 § 3.5) ───────────────────────────────────────────────────────────────────────────────
 
 /* Every file under the attempts root whose CONTENT carries the token shape — a config backup, a token file,
- * under any name. */
-function secretFiles(root) {
+ * under any name — or, given `tokens`, carries one of those. */
+function secretFiles(root, tokens) {
   const out = [];
   const walk = (d) => {
     let es;
@@ -1618,23 +1751,60 @@ function secretFiles(root) {
     for (const e of es) {
       const f = path.join(d, e.name);
       if (e.isDirectory()) walk(f);
-      else if (e.isFile()) { try { if (TOKEN_SHAPE.test(fs.readFileSync(f, 'latin1'))) out.push(f); } catch (err) { /* unreadable: not ours to judge */ } }
+      else if (e.isFile()) {
+        try {
+          const text = fs.readFileSync(f, 'latin1');
+          if (tokens ? tokens.some((t) => text.includes(t)) : TOKEN_SHAPE.test(text)) out.push(f);
+        } catch (err) { /* unreadable: not ours to judge */ }
+      }
     }
   };
   walk(root);
   return out;
 }
+/* `dir` removed, except its entry `keep`: the first seat's config and spool directories hold every further seat's,
+ * under `seats/`, which the first seat's uninstall never takes (plan-13117 § 8.5). */
+function removeExcept(dir, keep) {
+  if (!exists(dir)) { say('no ' + dir + ': nothing to remove'); return; }
+  for (const n of fs.readdirSync(dir)) if (n !== keep) fs.rmSync(path.join(dir, n), { recursive: true, force: true });
+  if (fs.readdirSync(dir).length) say(`removed ${dir}'s files; its ${keep}/ directory is left, holding no seat's config`);
+  else { fs.rmdirSync(dir); say('removed ' + dir); }
+}
+/* Every other seat on the account, which an uninstall of `T` must leave as it is. The first seat's directories hold
+ * theirs, so it is uninstalled last (plan-13117 § 8.5): refused before anything is read or removed, as it is beside a
+ * seat directory with no config — an add that stopped after its token file was taken, which may still hold it. */
+function otherSeats(ctx, T) {
+  const others = accountSeats(ctx.A).filter((x) => x.T === null || x.T.config !== T.config);
+  if (T.seatId !== null) return others;
+  if (others.length) {
+    refuse(`the account's first seat holds every other seat's directories under ${T.seatsConfig} and ${T.seatsSpool}, so it is uninstalled `
+      + `last: uninstall these first, each with --uninstall --seat <seat_id>:\n${seatListing(others)}\nNOTHING REMOVED`);
+  }
+  const unfinished = seatDirs(ctx.A).map((id) => seatTable(ctx.A, id, '').configDir);
+  if (unfinished.length) {
+    refuse(`${unfinished.join(', ')} ${unfinished.length === 1 ? 'is an install' : 'are installs'} of a further seat that did not finish, `
+      + 'and may hold its token file: finish it from its profile, or delete the directory, then uninstall this seat: NOTHING REMOVED');
+  }
+  return others;
+}
+/* A seat's own directory removed: a further seat's whole, the first seat's all but its `seats/`. */
+function removeSeatDir(T, dir) {
+  if (T.seatId === null) removeExcept(dir, SEATS);
+  else if (exists(dir)) { fs.rmSync(dir, { recursive: true, force: true }); say('removed ' + dir); } else say('no ' + dir + ': nothing to remove');
+}
 function uninstall(ctx) {
   const T = ctx.T;
+  const others = otherSeats(ctx, T);
   // The prefixes first, before anything is removed; and the crontab read now, so an unreadable one refuses
   // before anything changes (the refusable part first).
   let cfg = null;
   try { cfg = readJson(T.config); } catch (e) { cfg = null; }
-  const prefixes = cfg ? reporter().loadConfig(T.config).sites.filter((s) => typeof s.token === 'string').map((s) => {
+  const sites = cfg ? reporter().loadConfig(T.config).sites.filter((s) => typeof s.token === 'string') : [];
+  const prefixes = sites.map((s) => {
     let host = '<unparseable URL>';
     try { host = new URL(s.ingest_url).host; } catch (e) { /* named so */ }
     return `revoke prefix \`${s.token.slice(0, 12)}\` on ${host}'s Seat tokens page (site ${s.name})`;
-  }) : [];
+  });
   if (T.platform === 'linux') readCrontab();
   // The stale-lock test now, so a lock it must refuse (a live pid with no usable started_at) refuses before anything
   // is removed, never at the stop after the hooks and the config are gone.
@@ -1670,12 +1840,12 @@ function uninstall(ctx) {
   }
 
   step('uninstall: config');
-  if (exists(T.configDir)) { fs.rmSync(T.configDir, { recursive: true, force: true }); say('removed ' + T.configDir); } else say('no config directory: nothing to remove');
+  removeSeatDir(T, T.configDir);
 
   step('uninstall: supervisor', T.supervisor);
   if (T.platform === 'linux') {
     const now = readCrontab();
-    const next = cronReplace(now.text, null);
+    const next = cronReplace(now.text, null, T.seatId);
     if (next === now.text) say(now.none ? 'no crontab installed: nothing to remove' : 'the crontab holds no fleet-reporter-flusher block: nothing to remove');
     else if (next === '') {
       const r = cp.spawnSync('crontab', ['-r'], { encoding: 'utf8' });
@@ -1684,20 +1854,162 @@ function uninstall(ctx) {
     } else { installCrontab(ctx, next); say('the fleet-reporter-flusher block removed from the crontab'); }
     if (exists(T.flock)) { fs.unlinkSync(T.flock); say('removed ' + T.flock); }
   } else if (T.platform === 'darwin') {
-    const r = launchctl('bootout', `${guiDomain()}/${LABEL}`);
+    const r = launchctl('bootout', `${guiDomain()}/${T.label}`);
     say(r.status === 0 ? `launchd agent booted out of ${guiDomain()}` : 'the launchd agent was not loaded');
     if (exists(T.plist)) { fs.unlinkSync(T.plist); say('removed ' + T.plist); }
   } else say('Windows has no supervisor: nothing to remove');
 
   step('uninstall: flusher');
   if (exists(T.js)) stopFlusher(T); else say('no artifact installed: no flusher to stop');
-  for (const d of [T.spool, T.artifactDir]) { if (exists(d)) { fs.rmSync(d, { recursive: true, force: true }); say('removed ' + d); } }
+  removeSeatDir(T, T.spool);
+  // The artifact is every seat's hooks' target: it goes with the account's last seat and no earlier.
+  if (others.length) say(`the artifact at ${T.artifactDir} is kept: ${others.length === 1 ? 'another seat runs' : 'other seats run'} it`);
+  else if (exists(T.artifactDir)) { fs.rmSync(T.artifactDir, { recursive: true, force: true }); say('removed ' + T.artifactDir); }
 
   step('uninstall: attempt directories');
-  for (const f of secretFiles(T.attempts)) { fs.rmSync(f, { force: true }); say('removed ' + f + ' (it held a token)'); }
+  // The attempt directories are the account's: with other seats left, only the files holding this seat's tokens go.
+  for (const f of secretFiles(T.attempts, others.length ? sites.map((x) => x.token) : null)) { fs.rmSync(f, { force: true }); say('removed ' + f + ' (it held a token)'); }
   say(`kept this run's backups of what it undid: ${B}`);
   say('install.js: UNINSTALLED. Revoking each prefix listed at the start of this run is the operator\'s act, on that site.');
   return 0;
+}
+
+// ── the seats of an account (plan-13117 § 8.2–8.5) ─────────────────────────────────────────────────────
+
+/* The Claude Code profile a run targets: --claude-config-dir, else CLAUDE_CONFIG_DIR — set in a session Claude Code
+ * started under a profile of its own — else ~/.claude. */
+function profileOf(A, flags, env) {
+  const v = flags['claude-config-dir'] !== undefined ? flags['claude-config-dir'] : env.CLAUDE_CONFIG_DIR;
+  return v === undefined || v === '' ? A.profile : A.P.resolve(v);
+}
+/* The profile a further seat's PROFILE_MARK records, or null. */
+function recordedProfile(T) {
+  try { return fs.readFileSync(T.profileMark, 'utf8').trim() || null; } catch (e) { return null; }
+}
+/* The names of the seat directories under `seats/`: each a seat_id, a slug and so a path segment on every OS. */
+function seatDirs(A) {
+  let es;
+  try { es = fs.readdirSync(A.seatsConfig, { withFileTypes: true }); } catch (e) { return []; }
+  return es.filter((e) => e.isDirectory() && SLUG_SEAT.test(e.name)).map((e) => e.name).sort();
+}
+const configSeatId = (f) => { try { const c = readJson(f); return c && typeof c.seat_id === 'string' ? c.seat_id : null; } catch (e) { return null; } };
+/* THE SEATS THE ACCOUNT HOLDS — one per config on it: the first seat's `config.json`, then each
+ * `seats/<seat_id>/config.json` — each `{ id, T }`, T null for a further seat whose profile record is missing,
+ * which a run cannot act on until the record is put back. */
+function accountSeats(A) {
+  const out = exists(A.config) ? [{ id: configSeatId(A.config), T: A }] : [];
+  for (const id of seatDirs(A)) {
+    const bare = seatTable(A, id, '');
+    if (!exists(bare.config)) continue;
+    const prof = recordedProfile(bare);
+    out.push({ id, T: prof ? seatTable(A, id, prof) : null, mark: bare.profileMark });
+  }
+  return out;
+}
+const seatListing = (seats) => seats.map((s) => `  seat ${s.id || '<config unreadable>'}: ${s.T ? s.T.config + ', profile ' + s.T.profile : 'no profile recorded at ' + s.mark}`).join('\n');
+function usable(s) {
+  if (!s.T) refuse(`seat ${s.id} has a config and no record of its Claude Code profile at ${s.mark}: write that profile's directory into it, one line, and run again: NOTHING RUN`);
+  return s.T;
+}
+/* Steps that act on no seat, or on every seat the account holds (`holder`, `restart`), run in a profile that
+ * holds none. */
+const SEATLESS_STEPS = ['prereqs', 'artifact', 'issue-file', 'holder', 'restart'];
+/* WHICH SEAT A RUN IS FOR (plan-13117 § 8.5), as its table. Reads, and writes nothing; every refusal names what it
+ * found. In order:
+ *   --seat <id>, or `selftest --config <path>`: that seat of the account, wherever its profile is.
+ *   --uninstall with neither: the account's one seat; on an account with several, a refusal listing them.
+ *   a token file (the main install, add-site, token-take): its seat_id (a v1 file: --seat-id, else the profile's
+ *     seat). A seat the account holds is that seat — its rotation, or its add-site — and the run must target the
+ *     profile its hooks are in. A seat it does not hold is a NEW seat, in the target profile, which must hold no
+ *     other: one profile, one seat. The ~/.claude profile's seat has the account's first paths, any other
+ *     profile's the per-seat ones (§ 8.4), whether or not the account holds a seat yet.
+ *   otherwise: the target profile's seat — ~/.claude's is the first seat's table, held or not. */
+function resolveSeat(A, a, env) {
+  const seats = accountSeats(A);
+  const named = namedSeat(A, a.flags, seats);
+  if (named) return named;
+  const where = profileSeat(A, a.flags, env);
+  const byFile = a.flags['token-file'] !== undefined && [null, 'add-site', 'token-take'].includes(a.cmd) ? tokenFileSeat(A, a, seats, where) : null;
+  if (byFile) return byFile;
+  if (where.first || where.held !== null) return where.table();
+  if (a.cmd !== null && SEATLESS_STEPS.includes(a.cmd)) return A;
+  refuse(`no seat is installed in the Claude Code profile ${where.profile}: pass --token-file <the token file> to install one there`
+    + (seats.length ? `, or name a seat of this account with --seat <seat_id>:\n${seatListing(seats)}\n` : ': ') + 'NOTHING RUN');
+}
+/* The seat the flags name outright — --seat, `selftest --config`, or the one seat a bare --uninstall can mean — or
+ * null when they name none. */
+function namedSeat(A, f, seats) {
+  const listing_ = () => (seats.length ? seatListing(seats) : '  (none)');
+  if (f.seat !== undefined) {
+    const s = seats.find((x) => x.id === f.seat);
+    if (!s) refuse(`--seat ${f.seat} is not a seat of this account, whose seats are:\n${listing_()}\nNOTHING RUN`);
+    return usable(s);
+  }
+  if (f.config !== undefined) {
+    const s = seats.find((x) => x.T && samePath(A.platform, x.T.config, f.config));
+    if (!s) refuse(`--config ${f.config} is no seat's config on this account, whose seats are:\n${listing_()}\nNOTHING RUN`);
+    return usable(s);
+  }
+  if (!f.uninstall) return null;
+  if (seats.length > 1) refuse(`this account holds several seats: name the one to uninstall with --seat <seat_id>:\n${listing_()}\nNOTHING REMOVED`);
+  return seats.length ? usable(seats[0]) : A;
+}
+/* The target profile and the seat it holds: `{ profile, first, held, table }` — `first` for ~/.claude, `held` the
+ * seat_id of its seat or null, `table()` that seat's table (the first seat's paths for ~/.claude, held or not). */
+function profileSeat(A, f, env) {
+  const profile = profileOf(A, f, env);
+  const first = samePath(A.platform, profile, A.profile);
+  if (first) return { profile, first, held: exists(A.config) ? configSeatId(A.config) : null, table: () => A };
+  const recorded = seatDirs(A).filter((id) => { const r = recordedProfile(seatTable(A, id, '')); return r !== null && samePath(A.platform, r, profile); });
+  if (recorded.length > 1) refuse(`several seat directories record the profile ${profile} (${recorded.join(', ')}), and one profile holds one seat: remove the one you did not mean: NOTHING RUN`);
+  const held = recorded.length ? recorded[0] : null;
+  return { profile, first, held, table: () => seatTable(A, held, profile) };
+}
+/* The seat a token file names, for the main install, add-site and token-take; null when it names none (a v1 file
+ * with no --seat-id, in a profile holding no seat). A seat the account holds is that seat, in its own profile; one
+ * it does not hold is a new seat in the target profile, which must hold no other (add-site has no new seat: it
+ * falls to the profile's, whose own check names the mismatch). */
+function tokenFileSeat(A, a, seats, where) {
+  const f = a.flags, parsed = readTokenFile(A, f['token-file']);
+  const id = parsed.version === 1 ? (f['seat-id'] || where.held) : parsed.seat_id;
+  if (!id) return null;
+  const s = seats.find((x) => x.id === id);
+  if (s) {
+    const T = usable(s);
+    if (!samePath(A.platform, T.profile, where.profile)) {
+      refuse(`seat ${id} is in the Claude Code profile ${T.profile}, and this run targets ${where.profile}: run it with --claude-config-dir ${T.profile}: NOTHING WRITTEN`);
+    }
+    return T;
+  }
+  if (a.cmd === 'add-site') return where.table();
+  if (where.held !== null && where.held !== id) {
+    refuse(`the token file is for seat ${id}, which this account does not hold, and the Claude Code profile ${where.profile} already holds seat ${where.held}: `
+      + 'one Claude Code profile holds one seat — to add this seat beside it, launch its own profile and run there, or pass --claude-config-dir <that profile>: NOTHING WRITTEN');
+  }
+  if (where.first) return A;
+  const T = seatTable(A, id, where.profile), rec = recordedProfile(T);
+  if (rec !== null && !samePath(A.platform, rec, where.profile)) {
+    refuse(`${T.configDir} records the profile ${rec} for seat ${id}, from a run there that did not finish: finish it from that profile, or remove ${T.configDir}: NOTHING WRITTEN`);
+  }
+  return T;
+}
+/* What a NEW seat's profile holds of what Claude Code needs there and the installer does not provide (plan-13117
+ * § 8.3's table), as a checklist: a profile may be deliberately bare, so nothing here refuses. */
+function profileChecklist(T) {
+  step('profile', 'what this Claude Code profile holds; the installer provides its hooks and nothing else');
+  const P = T.P, has = (rel) => exists(P.join(T.profile, rel));
+  const rows = [
+    ['settings.json', 'permissions, env.COORD_CONFIG, the model: copy the first profile\'s, less its hooks and its statusLine'],
+    ['.credentials.json', T.platform === 'darwin' ? 'the login: on macOS in the Keychain, which this check cannot read; launch `CLAUDE_CONFIG_DIR=<dir> claude` once and sign in'
+      : 'the login: launch `CLAUDE_CONFIG_DIR=<dir> claude` once and sign in, or set CLAUDE_CODE_OAUTH_TOKEN'],
+    ['CLAUDE.md', 'the user-level instructions: copy or link the first profile\'s'],
+    ['agents', 'subagent definitions: copy or link the first profile\'s'],
+    ['skills', 'skills: copy or link the first profile\'s'],
+    ['plugins', 'plugins: install each under this profile'],
+    ['.claude.json', 'MCP servers and trust decisions: written by Claude Code\'s first launch under this profile; add each MCP server again'],
+  ];
+  for (const [rel, what] of rows) say(`${has(rel) ? 'present' : 'ABSENT '}  ${P.join(T.profile, rel)} — ${what}`);
+  say(`launch this seat's agent with CLAUDE_CONFIG_DIR=${T.profile}: a session started under another profile reports as that profile's seat`);
 }
 
 // ── the token routes: first install, rotation, add-site, issue-file ────────────────────────────────────
@@ -1711,6 +2023,8 @@ function valuesFrom(ctx, parsed) {
     const url = ingestUrlOf(f.site);
     if (!/^https:\/\//.test(url) || siteKey(url) === null) refuse('--site must be an https:// URL (D1 § 3.5): NOTHING WRITTEN');
     if (!SLUG_SEAT.test(f['seat-id'])) refuse(`--seat-id ${f['seat-id']} is not a seat_id (D1 § 3.1): NOTHING WRITTEN`);
+    // A further seat's directory is named for its seat_id, so a v1 file left there names its seat by the directory.
+    if (ctx.T.seatId !== null && f['seat-id'] !== ctx.T.seatId) refuse(`--seat-id ${f['seat-id']} is not ${ctx.T.seatId}, the seat this profile holds: NOTHING WRITTEN`);
     return { seat: f['seat-id'], url };
   }
   if (f['seat-id'] && f['seat-id'] !== parsed.seat_id) refuse(`--seat-id ${f['seat-id']} disagrees with the token file's seat_id ${parsed.seat_id}: NOTHING WRITTEN`);
@@ -1878,6 +2192,14 @@ function promptToken() {
 
 // ── the main install, and the arguments ────────────────────────────────────────────────────────────────
 
+/* The artifact is the account's, so every other seat's flusher may now run the previous build: each is checked, and
+ * restarted on the installed one when it does (plan-13117 § 8.5). A seat whose flusher runs current is left be. */
+function restartOtherSeats(ctx) {
+  for (const other of accountSeats(ctx.A).filter((x) => x.T && x.T.config !== ctx.T.config)) {
+    step('holder', 'seat ' + other.id);
+    if (holder(other.T) === 'previous') { restart(Object.assign({}, ctx, { T: other.T })); ctx.changed = true; }
+  }
+}
 async function install(ctx) {
   const T = ctx.T, f = ctx.a.flags;
   const hasConfig = exists(T.config);
@@ -1890,6 +2212,7 @@ async function install(ctx) {
     step('values');
     const values = valuesFrom(ctx, readTokenFile(T, tokenFile));
     say(`seat_id ${values.seat} · ${values.url}`);
+    if (T.seatId !== null) profileChecklist(T);
     backup(ctx);
     resolver(ctx);
     identity(ctx);
@@ -1915,6 +2238,7 @@ async function install(ctx) {
   supervisor(ctx);
   step('holder');
   if (holder(T) === 'previous' || boardRewrote) restart(ctx);
+  restartOtherSeats(ctx);
   if (!fresh) configCheck(ctx);
   const st = selftest(ctx);
   const h = await health(ctx);
@@ -1931,7 +2255,17 @@ async function install(ctx) {
   return verdict;
 }
 
-const VALUE_FLAGS = ['token-file', 'site', 'seat-id', 'agent-name', 'ca-file', 'site-name', 'out', 'wrap'];
+const VALUE_FLAGS = ['token-file', 'site', 'seat-id', 'agent-name', 'ca-file', 'site-name', 'out', 'wrap', 'claude-config-dir', 'seat', 'config'];
+/* The seats a step that checks or restarts flushers acts on: the one --seat names, else every seat the account
+ * holds — the artifact is shared, so an upgrade from one profile can leave any of them on the previous build — or,
+ * on an account with none, the run's own table, as before there were several. */
+function stepSeats(c) {
+  if (c.a.flags.seat !== undefined) return [c.T];
+  const all = accountSeats(c.A);
+  return all.length ? all.map(usable) : [c.T];
+}
+/* Several verdicts as one, by the exit rule: any 1 is 1, else any 2 is 2, else 0. */
+const worst = (rcs) => (rcs.some((x) => x !== 0 && x !== 2) ? 1 : rcs.includes(2) ? 2 : 0);
 const BOOL_FLAGS = ['no-board', 'uninstall', 'paths', 'render-shipping', 'prompt', 'help'];
 /* Each step alone, the by-hand fallback (INSTALL.md § By hand). */
 const STEPS = {
@@ -1953,9 +2287,16 @@ const STEPS = {
   hooks: (c) => { hooks(c); return 0; },
   'todo-tools': (c) => { todoTools(c); return 0; },
   supervisor: (c) => { supervisor(c); return 0; },
-  holder: (c) => { step('holder'); return holder(c.T) === 'previous' ? 1 : 0; },
-  restart: (c) => { restart(c); return 0; },
-  selftest: (c) => selftest(c),
+  holder: (c) => {
+    const seats = stepSeats(c);
+    return worst(seats.map((T) => { step('holder', seats.length > 1 ? seatLine(T) : undefined); return holder(T) === 'previous' ? 1 : 0; }));
+  },
+  restart: (c) => { for (const T of stepSeats(c)) restart(Object.assign({}, c, { T })); return 0; },
+  // --seat or --config: that seat; with neither, on an account with several seats, every one in turn.
+  selftest: (c) => {
+    const seats = c.a.flags.seat === undefined && c.a.flags.config === undefined && accountSeats(c.A).length > 1 ? stepSeats(c) : [c.T];
+    return worst(seats.map((T) => selftest(Object.assign({}, c, { T }))));
+  },
   health: (c) => health(c),
   arrival: (c) => arrival(c, ARRIVAL_WAIT_S),
   ancestry: (c) => { ancestry(c); return 0; },
@@ -2012,18 +2353,19 @@ async function main(argv) {
     return 0;
   }
   const a = parseArgs(argv);
-  if (a.flags.help) { process.stdout.write(fs.readFileSync(__filename, 'utf8').split('\n').slice(1, 26).map((l) => l.replace(/^ ?\*? ?/, '')).join('\n') + '\n'); return 0; }
-  const T = platformTable(process.platform, os.homedir(), process.env);
+  if (a.flags.help) { process.stdout.write(fs.readFileSync(__filename, 'utf8').split('\n').slice(1, 28).map((l) => l.replace(/^ ?\*? ?/, '')).join('\n') + '\n'); return 0; }
+  const A = platformTable(process.platform, os.homedir(), process.env);
+  const T = resolveSeat(A, a, process.env);
   if (a.flags.paths) { process.stdout.write(JSON.stringify(publicTable(T), null, 2) + '\n'); return 0; }
   // `arrival`'s baseline, read before any step runs: the refusals and accepted batches already on disk are not this run's.
-  const ctx = { T, a, attempt: null, changed: false, cc: undefined, atStart: arrivalBaseline(T) };
+  const ctx = { A, T, a, attempt: null, changed: false, atStart: arrivalBaseline(T) };
   if (a.flags.uninstall) return uninstall(ctx);
   if (a.cmd) return STEPS[a.cmd](ctx);
   return install(ctx);
 }
 
 module.exports = {
-  ARTIFACT, platformTable, cronLine, cronBlock, launchdPlist, hookCommand, parseReporterCommand, samePath, hookMatcher,
+  ARTIFACT, platformTable, seatTable, cronLine, cronBlock, launchdPlist, hookCommand, parseReporterCommand, samePath, hookMatcher,
   renderShipping, writeConfig, parseTokenFile, parseIssueOutput, siteKey, wireHooks, withoutReporter, checkPreserved,
   setTodoTools, cronReplace, readCrontab, Refusal,
 };

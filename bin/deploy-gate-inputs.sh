@@ -274,6 +274,8 @@ cat <<'EXCLUDED'
                             On a runner they are the runner's, so a green would be a claim about
                             the runner. The floors themselves ARE read and judged above.
     A10b (comparison)       the release's .env.example keys against the host's .env.
+    A10c (comparison)       the host's APP_URL against the release's APP_URL rule, which
+                            needs the host's .env and php. The rule's file IS read above.
     A13 (install plan)      runs the release's own crontab install against THIS user's crontab
                             (`crontab -l`) and compares its lock files with the serving
                             release's. Its bin/supervision.sh IS read and judged above.

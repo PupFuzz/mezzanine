@@ -1,20 +1,26 @@
 /**
  * THE 3-D FLOOR's GROUND SHADE — `floor3d/shade-rects.js`'s rects drawn as ONE instanced decal on the `fixed` term: a
- * soft plum shade under the still bodies, the furniture and the walls' feet, and after dark a warm pool round each floor
- * lamp (`FLOOR.md` § 12's *Floor 3-D ground shade* row; `docs/design/plan-13033-stage2-3d-floor.md` § 14.3 (d)). One of
- * the renderer's parts, composed by `floor3d/floor-paint.js`.
+ * soft plum shade under the still bodies, the furniture and the walls' feet, after dark a warm pool round each floor
+ * lamp, and the slab's dropped shade round its foot (`FLOOR.md` § 12's *Floor 3-D ground shade* and *Floor 3-D
+ * backdrop* rows; `docs/design/plan-13033-stage2-3d-floor.md` § 14.3 (d) and § 14.7). One of the renderer's parts,
+ * composed by `floor3d/floor-paint.js`.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- * ⛔ ONE DRAW, TWO BLENDS: the material blends premultiplied (`ONE, ONE_MINUS_SRC_ALPHA`), so a shade writes
- * `(plum · a, a)` and darkens what is under it, and a pool writes `(warm · a, 0)` and adds to it. The colour is brought
- * to the output space before it is multiplied by `a` — the sRGB transfer of a premultiplied colour would lighten the
- * shade. `a = strength · (1 − smoothstep(−soft / 2, soft, d))`, `d` the rounded box's signed distance.
+ * ⛔ ONE DRAW, THREE BLENDS (`shade-rects.js`'s `BLEND`): the material blends premultiplied (`ONE, ONE_MINUS_SRC_ALPHA`),
+ * so a shade writes `(plum · a, a)` and darkens what is under it, a pool writes `(warm · a, 0)` and adds to it, and the
+ * drop writes `(deep · a, a)` — over the transparent canvas's clear, the stage's backdrop darkened behind it. The colour
+ * is brought to the output space before it is multiplied by `a` — the sRGB transfer of a premultiplied colour would
+ * lighten the shade. `a = strength · (1 − smoothstep(−soft / 2, soft, d))`, `d` the rounded box's signed distance.
  *
- * ⛔ IT STAYS ON THE FLOOR: a fragment outside the planes' union box is discarded, so a side wall's or the band's shade
- * never hangs past the floor's edge. The quad is scaled in the vertex stage, so the mesh is never frustum-culled by the
- * unit quad's bounds.
+ * ⛔ A SHADE AND A POOL STAY ON THE FLOOR: their fragments outside the planes' union box are discarded, so a side wall's
+ * or the band's shade never hangs past the floor's edge. The drop alone is drawn past it — round the slab is where it
+ * lies. The quad is scaled in the vertex stage, so the mesh is never frustum-culled by the unit quad's bounds.
  *
- * ⛔ IT REBUILDS ONLY WHEN THE RECTS CHANGE (their JSON, as `room-paint.js` keys the room), and nothing in it moves.
+ * ⛔ IT REBUILDS ONLY WHEN THE RECTS CHANGE (their JSON, as `room-paint.js` keys the room). WHAT MOVES IS A WALKER's
+ * SHADE: its rect names the body it follows, not a place, so the list — and the mesh — holds while the walker walks, and
+ * `follow()` sets that instance's matrix under the body each frame the frame loop draws (hidden, a zero scale, while the
+ * body is not drawn). The walkers' instances are one run after the still bodies', and only that run is uploaded, only on
+ * a frame one of them moved: sixteen floats a walker. No call, mesh or geometry is added.
  */
 
 import {
@@ -27,7 +33,11 @@ import {
     Vector4,
 } from '../vendor/three/three.module.js';
 import { LOOK } from './look.js';
+import { BLEND } from './shade-rects.js';
 import { onTerm } from './terms.js';
+
+/** A walker's instance while its body is not drawn: every corner of the quad on one point, so no fragment is drawn. */
+const HIDDEN = new Matrix4().makeScale(0, 0, 0);
 
 const VERTEX = `
 attribute vec3 extent;
@@ -51,6 +61,7 @@ void main() {
 const FRAGMENT = `
 uniform vec3 plum;
 uniform vec3 warm;
+uniform vec3 deep;
 uniform vec4 floorBox;
 varying vec2 vLocal;
 varying vec2 vFloor;
@@ -58,15 +69,17 @@ varying vec3 vExtent;
 varying vec3 vFalloff;
 
 void main() {
-    if (vFloor.x < floorBox.x || vFloor.y < floorBox.y || vFloor.x > floorBox.z || vFloor.y > floorBox.w) discard;
+    bool glow = vFalloff.z > 0.5 && vFalloff.z < 1.5;
+    bool drop = vFalloff.z > 1.5;
+
+    if (!drop && (vFloor.x < floorBox.x || vFloor.y < floorBox.y || vFloor.x > floorBox.z || vFloor.y > floorBox.w)) discard;
 
     float r = vExtent.z * min(vExtent.x, vExtent.y);
     vec2 q = abs(vLocal) - (vExtent.xy - r);
     float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
     float a = vFalloff.y * (1.0 - smoothstep(-0.5 * vFalloff.x, vFalloff.x, d));
-    bool glow = vFalloff.z > 0.5;
 
-    gl_FragColor = vec4(glow ? warm : plum, 1.0);
+    gl_FragColor = vec4(glow ? warm : drop ? deep : plum, 1.0);
     #include <colorspace_fragment>
     gl_FragColor = vec4(gl_FragColor.rgb * a, glow ? 0.0 : a);
 }`;
@@ -74,7 +87,8 @@ void main() {
 /**
  * The ground shade in `group` (the room's, on the `fixed` term).
  *
- * @returns {{stand: function(list<object>, list<object>): void, inspect: function(): object}}
+ * @returns {{stand: function(list<object>, list<object>): void, follow: function(function(string): ?object): void,
+ *            inspect: function(): object}}
  */
 export function groundShade({ group }) {
     const quad = new PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
@@ -84,6 +98,7 @@ export function groundShade({ group }) {
         uniforms: {
             plum: { value: new Color(LOOK.shade.plum) },
             warm: { value: new Color(LOOK.shade.warm) },
+            deep: { value: new Color(LOOK.shade.drop.colour) },
             floorBox: { value: new Vector4() },
         },
         transparent: true,
@@ -93,6 +108,10 @@ export function groundShade({ group }) {
     let mesh = null;
     let key = null;
     let drawn = [];
+    /** each walker's rect: the key of the body it follows and its instance — one run, in the rects' order */
+    let walkers = [];
+    const at = new Matrix4();
+    const next = new Float32Array(16);
 
     return {
         /** The decal over `rects`, kept within the union box of `planes` (`world.planes`); nothing when neither changed. */
@@ -127,29 +146,71 @@ export function groundShade({ group }) {
 
             rects.forEach((r, i) => {
                 extent.set([r.hw, r.hd, r.round], 3 * i);
-                falloff.set([r.soft, r.strength, r.glow ? 1 : 0], 3 * i);
+                falloff.set([r.soft, r.strength, BLEND[r.blend]], 3 * i);
             });
             geometry.setAttribute('extent', new InstancedBufferAttribute(extent, 3));
             geometry.setAttribute('falloff', new InstancedBufferAttribute(falloff, 3));
             mesh = onTerm(new InstancedMesh(geometry, material, n), 'fixed');
             mesh.count = rects.length;
             mesh.frustumCulled = false;
+            walkers = rects.flatMap((r, i) => (r.follow === undefined ? [] : [{ key: r.follow, i }]));
             rects.forEach((r, i) => {
-                mesh.setMatrixAt(i, new Matrix4().makeTranslation(r.x, r.y + LOOK.shade.lift, r.z).multiply(new Matrix4().makeRotationY(r.turn)));
+                mesh.setMatrixAt(i, r.follow !== undefined ? HIDDEN : new Matrix4().makeTranslation(r.x, r.y + LOOK.shade.lift, r.z).multiply(new Matrix4().makeRotationY(r.turn)));
             });
             mesh.instanceMatrix.needsUpdate = true;
             group.add(mesh);
         },
 
-        /** The rects drawn, counted by kind — what the browser leg reads against the world's own counts. */
+        /**
+         * Each walker's shade under its body as drawn now: `foot(key)` is the body's foot (`{ x, y, z }`), or `null` while
+         * it is not drawn. Uploads the walkers' run of instances when one of them moved, and nothing else.
+         */
+        follow(foot) {
+            let moved = false;
+
+            for (const { key: body, i } of walkers) {
+                const p = foot(body);
+
+                if (p === null) {
+                    at.copy(HIDDEN);
+                } else {
+                    at.makeTranslation(p.x, p.y + LOOK.shade.lift, p.z);
+                }
+
+                // compared as stored: the instance buffer is single precision, so a double never equals what it wrote
+                const slot = mesh.instanceMatrix.array.subarray(16 * i, 16 * i + 16);
+
+                at.toArray(next);
+                if (next.some((v, k) => v !== slot[k])) {
+                    slot.set(next);
+                    moved = true;
+                }
+            }
+
+            if (moved) {
+                mesh.instanceMatrix.addUpdateRange(16 * walkers[0].i, 16 * walkers.length);
+                mesh.instanceMatrix.needsUpdate = true;
+            }
+        },
+
+        /**
+         * The rects drawn, counted by kind — what the browser leg reads against the world's own counts — and where each
+         * walker's shade lies as last followed: its body's key, whether it is drawn, and its centre on the floor.
+         */
         inspect() {
-            const by = { body: 0, furniture: 0, wall: 0, band: 0, pool: 0 };
+            const by = { body: 0, walker: 0, furniture: 0, wall: 0, band: 0, pool: 0, drop: 0 };
 
             for (const r of drawn) {
                 by[r.kind]++;
             }
 
-            return { ...by, drawn: mesh?.count ?? 0, wallArea: drawn.filter((r) => r.kind === 'wall').reduce((s, r) => s + 4 * r.hw * r.hd, 0) };
+            const lying = walkers.map(({ key: body, i }) => {
+                const e = mesh.instanceMatrix.array.subarray(16 * i, 16 * i + 16);
+
+                return { key: body, shown: e[0] !== 0, x: e[12], y: e[13] - LOOK.shade.lift, z: e[14] };
+            });
+
+            return { ...by, drawn: mesh?.count ?? 0, wallArea: drawn.filter((r) => r.kind === 'wall').reduce((s, r) => s + 4 * r.hw * r.hd, 0), walkers: lying };
         },
     };
 }

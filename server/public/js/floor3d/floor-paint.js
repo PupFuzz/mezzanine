@@ -10,8 +10,9 @@
  * the furniture `floor3d/furniture.js`'s, the labels `floor3d/floor-labels.js`'s; the room — planes, walls, band, the
  * elevator's and the restroom's leaves, screens — is `floor3d/room-paint.js`'s, the bodies, their marks and their clock
  * `floor3d/body-paint.js`'s (over `floor3d/clip-clock.js`), the birds and the ring `floor3d/transient-paint.js`'s, the
- * ground shade `floor3d/ground-shade.js`'s (over `floor3d/shade-rects.js`), the light's figures `floor3d/look.js`'s, and
- * the one frame queue `floor3d/frame-loop.js`'s. This file holds the camera and its controls, builds the parts, and draws a
+ * ground shade `floor3d/ground-shade.js`'s (over `floor3d/shade-rects.js`), the light's figures `floor3d/look.js`'s, a
+ * degraded desk's dimming `floor3d/desk-light.js`'s (drawn by the furniture, the screens and the bodies), and the one
+ * frame queue `floor3d/frame-loop.js`'s. This file holds the camera and its controls, builds the parts, and draws a
  * frame: each part says when it next needs one, and the soonest is the frame's answer.
  *
  * ⛔ THE CAMERA IS `OrbitControls`, READING THE POINTER ITSELF (the operator's Q2 answer; `FLOOR.md` § 4.5): left-drag or
@@ -40,6 +41,10 @@
  * handed on as the 2-D painter hands it — and the ride's leaves are drawn by `room-paint.js` from `scene.ride`.
  *
  * ⛔ THE CLOCK (plan § 3.5) is `body-paint.js`'s and the CUT-AWAY (plan § 3.7) `room-paint.js`'s; each states its rule.
+ *
+ * ⛔ THE ROOM STANDS ON A SLAB IN THE STAGE's BACKDROP (`FLOOR.md` § 12's *Floor 3-D backdrop* row; plan § 14.7): the
+ * canvas is cleared transparent, so the stage's own background (a gradient, `mezzanine.css`'s 3-D stage rule) is the
+ * space round the room; the slab is `room-paint.js`'s and its drop shade `ground-shade.js`'s.
  *
  * ⛔ THE LIGHT NEVER CLIPS AND FOLLOWS THE WINDOWS (`FLOOR.md` § 12's *Floor 3-D light* row; plan § 14): a sun and a
  * hemisphere whose intensities sum to π, no tone curve, sRGB out; their colours are set on each paint from the phase the
@@ -74,7 +79,7 @@ import { floorRoom } from './room-paint.js';
 import { floorBodies } from './body-paint.js';
 import { floorTransients } from './transient-paint.js';
 import { groundShade } from './ground-shade.js';
-import { LOOK, phaseOf } from './look.js';
+import { LOOK, phaseOf, wallPaint } from './look.js';
 import { shadeRects } from './shade-rects.js';
 import { TERMS, onTerm } from './terms.js';
 import { floorWorld } from '../floor/floor-world.js';
@@ -97,7 +102,7 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
     const css = window.getComputedStyle(document.documentElement);
     const cssColour = (name) => css.getPropertyValue(name).trim();
 
-    const renderer = new WebGLRenderer({ canvas, antialias: true });
+    const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true });
     const scene = new Scene();
     const camera = new PerspectiveCamera(45, 1, 0.05, 1000);
     const controls = new OrbitControls(camera);
@@ -115,7 +120,9 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
     renderer.outputColorSpace = SRGBColorSpace;
     // The cab's clipping planes (`room-paint.js`'s `clipCab()`): a material's own planes, which no other material carries.
     renderer.localClippingEnabled = true;
-    renderer.setClearColor(new Color(cssColour('--house-trim') || '#1f3540'));
+    // Cleared transparent: the stage's own background gradient is the space round the room, and the slab's drop shade
+    // darkens it (plan § 14.7).
+    renderer.setClearColor(new Color(0, 0, 0), 0);
     // Every term's layer drawn: the budget leg narrows the camera to one at a time.
     for (const layer of Object.values(TERMS)) {
         camera.layers.enable(layer);
@@ -223,10 +230,11 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
     });
     const transients = floorTransients({ group: transientGroup });
     const shade = groundShade({ group: roomGroup });
-    /** The ground shade under what the world, the furniture and the bodies stand, in the phase the light is in. */
+    /** The ground shade under what the world, the furniture and the bodies stand, in the phase the light is in; a walker's
+     *  follows its body on every frame (`draw()`). */
     const standShade = () => {
         if (world !== null) {
-            shade.stand(shadeRects(world, furniture?.footprints() ?? [], bodies.still(), phase), world.planes);
+            shade.stand(shadeRects(world, furniture?.footprints() ?? [], bodies.still(), bodies.walking(), phase), world.planes);
         }
     };
 
@@ -261,8 +269,8 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
     };
 
     /**
-     * One frame at `now`: the controls, the clamp, the cut-away, the bodies, the room's moving parts, the birds and the
-     * fish, drawn; when the next one is needed — the soonest any of them asks for.
+     * One frame at `now`: the controls, the clamp, the cut-away, the bodies and their walkers' shade, the room's moving
+     * parts, the birds and the fish, drawn; when the next one is needed — the soonest any of them asks for.
      */
     const draw = (now) => {
         if (!alive) {
@@ -276,6 +284,9 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
 
         const tweening = room.cutaway(now, camera.position, controls.target);
         const waits = [bodies.place(now), room.place(now), transients.place(now), swimStep(now)].filter((n) => n !== null);
+
+        // a walker's shade under its body where this frame placed it
+        shade.follow(bodies.foot);
 
         renderer.render(scene, camera);
         // the camera's right, its matrix's first column — the render above brought the matrix up to this frame's pose
@@ -315,9 +326,9 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
     });
 
     /**
-     * The furniture in the floor's theme — its `PALETTE`, and its `piece3d()` and `dressing3d()`, each or else the house
-     * theme's (`FLOOR.md` § 10.6 item 1) — made once the kind map has answered and a world is drawn, and made again if
-     * the floor's theme changes.
+     * The furniture in the floor's theme — its `PALETTE` and paint `RULES`, and its `piece3d()` and `dressing3d()`, each
+     * or else the house theme's (`FLOOR.md` § 10.6 item 1) — made once the kind map has answered and a world is drawn,
+     * and made again if the floor's theme changes.
      */
     const standFurniture = () => {
         if (kitMap === null || world === null) {
@@ -341,6 +352,8 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
                 map: kitMap,
                 theme: world.theme,
                 palette: (own ?? house).PALETTE,
+                rules: (own ?? house).RULES,
+                pixelRatio: renderer.getPixelRatio(),
                 piece3d: typeof own?.piece3d === 'function' ? own.piece3d : typeof house?.piece3d === 'function' ? house.piece3d : null,
                 dressing3d: typeof own?.dressing3d === 'function' ? own.dressing3d : typeof house?.dressing3d === 'function' ? house.dressing3d : null,
                 reduce,
@@ -508,10 +521,8 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
                     paints++;
                     paintAt = at;
                     loopFps = sceneIn.loop_fps;
-                    // A theme module that failed to load (§ 9 F14) leaves no palette: the walls in the house trim, as the
-                    // 2-D floor draws its walls in a flat fallback fill.
                     tint(sceneIn);
-                    room.paint(world, sceneIn, palette?.view.partition ?? (cssColour('--house-trim') || '#1f3540'), at);
+                    room.paint(world, sceneIn, wallPaint(palette, cssColour('--house-trim') || '#1f3540'), at);
                     standFurniture();
                     bodies.paint(world, at);
                     standShade();
@@ -572,17 +583,18 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
                     });
 
                     const heights = room.heights();
-                    // where the doorway's centre is drawn on the stage, px — what the browser leg clicks
-                    const door = world?.band?.elevator ?? null;
-                    const seen = door === null ? null : new Vector3(door.x + door.w / 2, door.y + door.h / 2, door.z).project(camera);
-                    // the cab's room on the stage, px: its opening's corners and all eight of its box's —
-                    // what the cab row's clip check reads
-                    const r = world?.band?.cab?.room ?? null;
-                    const onStage = (u, v, w) => {
-                        const q = new Vector3(r.x + u * r.w, r.y + v * r.h, r.z + w * r.d).project(camera);
+                    /** Where the world point `(x, y, z)` is drawn on the stage, CSS px. */
+                    const stageAt = (x, y, z) => {
+                        const q = new Vector3(x, y, z).project(camera);
 
                         return { x: ((q.x + 1) / 2) * surface.width, y: ((1 - q.y) / 2) * surface.height };
                     };
+                    // where the doorway's centre is drawn on the stage — what the browser leg clicks
+                    const door = world?.band?.elevator ?? null;
+                    // the cab's room on the stage: its opening's corners and all eight of its box's — what the cab row's
+                    // clip check reads
+                    const r = world?.band?.cab?.room ?? null;
+                    const onStage = (u, v, w) => stageAt(r.x + u * r.w, r.y + v * r.h, r.z + w * r.d);
                     const corners = [[0, 0], [1, 0], [0, 1], [1, 1]];
                     const cabSeen = r === null ? null : { opening: corners.map(([u, v]) => onStage(u, v, 1)), box: [0, 1].flatMap((w) => corners.map(([u, v]) => onStage(u, v, w))) };
 
@@ -598,7 +610,7 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
                         limits: view === null ? null : { polar: view.polar, distance: view.distance, near: view.near, far: view.far, bound: view.bound },
                         target: controls.target.toArray(),
                         eye: camera.position.toArray(),
-                        doorway: seen === null ? null : { x: ((seen.x + 1) / 2) * surface.width, y: ((1 - seen.y) / 2) * surface.height },
+                        doorway: door === null ? null : stageAt(door.x + door.w / 2, door.y + door.h / 2, door.z),
                         cab: cabSeen,
                         walls: heights.walls,
                         calls: renderer.info.render.calls,
@@ -609,24 +621,35 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
                         bodies: held.bodies,
                         seats: held.seats,
                         interns: held.interns,
-                        desks: world === null ? [] : world.desks.map((d) => ({ key: d.key, back: d.slab.back, front: d.slab.front, left: d.slab.left, right: d.slab.right, seat: d.seat_id })),
+                        desks: world === null ? [] : world.desks.map((d) => ({ key: d.key, back: d.slab.back, front: d.slab.front, left: d.slab.left, right: d.slab.right, seat: d.seat_id, lighting: d.lighting,
+                            // a point of its top's right front quarter, clear of its monitor, its props and its sitter, on
+                            // the stage — the browser leg's pixel read of its lighting
+                            top: stageAt(d.slab.left + 0.8 * (d.slab.right - d.slab.left), d.slab.top, d.slab.front - 0.2 * (d.slab.front - d.slab.back)) })),
                         faces: held.faces,
                         room: room.inspect(),
                         transient: transients.inspect(),
                         requested: furniture?.requested() ?? [],
                         swimmers: furniture?.swimmers() ?? [],
+                        // each desk's furniture as its instances are lit (the bodies' and the screens' are `clock` and `room`)
+                        lit: furniture?.lit() ?? [],
+                        // the furniture's edges: each mesh marked and inked, and the figures its materials share
+                        ink: furniture?.ink() ?? null,
                         labels: labels.count(),
                         look: {
                             phase,
                             hemi: { sky: `#${hemi.color.getHexString()}`, ground: `#${hemi.groundColor.getHexString()}`, intensity: hemi.intensity },
                             sun: { colour: `#${sun.color.getHexString()}`, intensity: sun.intensity, position: sun.position.toArray() },
                             toneMapping: renderer.toneMapping,
+                            // the canvas's clear, which lets the stage's backdrop through
+                            clearAlpha: renderer.getClearAlpha(),
+                            contextAlpha: renderer.getContext().getContextAttributes().alpha,
                             pixelRatio: renderer.getPixelRatio(),
                             shade: shade.inspect(),
-                            // the world's own counts the shade is held to: the still bodies, the placements standing on
-                            // the floor, the area of the wall cells at the floor, the band, the floor lamps
+                            // the world's own counts the shade is held to: the still bodies, the walkers, the placements
+                            // standing on the floor, the area of the wall cells at the floor, the band, the floor lamps
                             population: world === null ? null : {
                                 still: bodies.still().length,
+                                walking: bodies.walking().length,
                                 standing: furniture?.standing() ?? 0,
                                 wallArea: world.walls.filter((w) => w.box.y === 0).reduce((s, w) => s + w.box.w * w.box.d, 0),
                                 band: world.band === null ? 0 : 1,
