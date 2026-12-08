@@ -26,7 +26,7 @@
  * steps: `desk-layout.js`'s `SEAT_FACING`) — and
  * the furniture an intern keeps its feet off: every couch's footprint and the art column's pieces (`desk-layout.js`'s
  * `internSolid()`). Its own desk is open to an intern everywhere else, so it walks the aisle in front of its couches; its
- * seat is entered only from its FRONT CELL, the first lattice cell from the seat's own along its facing that its couch's
+ * seat is entered only from its FRONT CELL, the first lattice cell from the seat's own cell along its facing that its couch's
  * footprint does not meet: a route to or from a point on that step (the stool's foot, or a point between it and the front
  * cell, along the facing) runs to or from the front cell, and its `points` step straight between the seat and the front
  * cell (`route()`). No intern's route crosses another seat, a couch's arm or its own couch anywhere but that step.
