@@ -2,7 +2,6 @@
 
 namespace Tests\Feature\Floor;
 
-use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /**
@@ -18,20 +17,15 @@ use Tests\TestCase;
  */
 class TheThreeDFloorDimsADegradedDeskTest extends TestCase
 {
-    use DrivesTheScene;
+    use HoldsASceneProbeToItsPlants;
 
-    private const RUNS = ['scene_default'];
+    protected const PROBE = 'desk-light-probe.mjs';
 
     public function test_green_both_floors_draw_each_lighting_from_one_table_and_every_desk_piece_carries_its_desks(): void
     {
-        $this->assertSceneProbeGreen(__DIR__.'/desk-light-probe.mjs', self::RUNS);
+        $this->assertProbeGreen();
     }
 
-    /**
-     * ⛔ THE REDS — each plant seen red on the leg that names it.
-     *
-     * @return array<string, array{0: string, 1: string, 2: string, 3: string}>
-     */
     public static function plants(): array
     {
         return [
@@ -45,11 +39,5 @@ class TheThreeDFloorDimsADegradedDeskTest extends TestCase
             'the uniform never written when a desk\'s lighting is set' => ['../floor3d/desk-light.js',
                 'uniform.value.set(...lightOf(lighting));', 'lightOf(lighting);', 'shader'],
         ];
-    }
-
-    #[DataProvider('plants')]
-    public function test_red_each_plant_reds_its_leg(string $file, string $anchor, string $replacement, string $leg): void
-    {
-        $this->assertPlantRedsLeg(__DIR__.'/desk-light-probe.mjs', self::RUNS, [$file, $anchor, $replacement], $leg);
     }
 }

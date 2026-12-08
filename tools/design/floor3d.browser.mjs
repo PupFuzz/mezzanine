@@ -15,7 +15,8 @@
 //                                                      cap floor, the leaves open, the cab through them, a walker, the
 //                                                      marks, a bird, the restroom door in its side wall, reduced
 //                                                      motion, the cap floor at night and by day, each from the
-//                                                      entry and close to a desk, at 1,400 × 1,000, and a desk's
+//                                                      entry, close to a desk and turned to its sitters' side, at
+//                                                      1,400 × 1,000, and a desk's
 //                                                      status beside its sitter from in front of the desk and from
 //                                                      behind it
 //   …and --chrome <path> or $CHROME, as every browser tool here.
@@ -54,7 +55,7 @@ const KITMAP = await import(pathToFileURL(join(KIT, 'map.js')).href);
 const CLOCK = await import(pathToFileURL(join(JS, 'floor3d', 'clip-clock.js')).href);
 const { CAB_SHADE } = await import(pathToFileURL(join(JS, 'floor', 'cab-paint.js')).href);
 const { LIGHTING } = await import(pathToFileURL(join(JS, 'desk', 'desk-poses.js')).href);
-const { LOOK, poolShows, wallTrim } = await import(pathToFileURL(join(JS, 'floor3d', 'look.js')).href);
+const { LOOK, glowLevel, poolShows, wallTrim } = await import(pathToFileURL(join(JS, 'floor3d', 'look.js')).href);
 const { skyPhase } = await import(pathToFileURL(join(JS, 'floor', 'floor-layout.js')).href);
 const CHARACTERS = await import(pathToFileURL(join(REPO, 'resources', 'characters', 'index.js')).href);
 const REDUCE = [{ name: 'prefers-reduced-motion', value: 'reduce' }];
@@ -1199,11 +1200,12 @@ const ROWS = {
   },
 
   look: {
-    what: 'the look pass on the cap floor, at night and by day: the light in the phase the windows show (LOOK\'s colours, intensities summing to π, no tone curve, the pixel ratio capped), the ground shade over its whole population — a rect a still body and a walker, a placement standing on the floor, the wall cells\' area in runs, the band\'s foot, a pool a floor lamp after dark only, and one drop round the slab the room stands on — and the stage\'s own backdrop seen round the room through a canvas cleared transparent, never the clear\'s flat fill',
+    what: 'the look pass on the cap floor, at night and by day: the light in the phase the windows show (LOOK\'s colours, intensities summing to π, no tone curve, the pixel ratio capped), the ground shade over its whole population — a rect a still body and a walker, a placement standing on the floor, the wall cells\' area in runs, the band\'s foot, a pool a floor lamp after dark only, and one drop round the slab the room stands on — what glows after dark at the phase\'s level (the lamps\' shades and the tank\'s water lit, a glow on the desks\' tops; none by day) — and the stage\'s own backdrop seen round the room through a canvas cleared transparent, never the clear\'s flat fill',
     base: { run: capFloor(), media: REDUCE },
     plants: [
       ['the furniture\'s footprints dropped', { plant: [P('js/floor3d/furniture.js', '        footprints: () => footprints,', '        footprints: () => [],')] }],
       ['the light never tinted for the phase', { plant: [P(PAINT, '        phase = phaseOf(sceneIn);', "        phase = 'unset';")] }],
+      ['the furniture never given the phase\'s glow', { plant: [P(PAINT, '        furniture.glow(glowLevel(phase));', '        furniture.glow(0);')] }],
       ['the canvas cleared to the old flat teal field', { plant: [P(PAINT, '    renderer.setClearColor(new Color(0, 0, 0), 0);', "    renderer.setClearColor(new Color(cssColour('--house-trim') || '#1f3540'));")] }],
       ['the slab\'s drop never laid', { plant: [P('js/floor3d/shade-rects.js', "    out.push({ kind: 'drop',", "    if (false) out.push({ kind: 'drop',")] }],
       ['the stage\'s gradient one colour top to bottom (a flat field behind a transparent clear)', { plant: [P('css/mezzanine.css', '    background: linear-gradient(to bottom, var(--house-trim) 0%, var(--ground-deep) 100%);', '    background: linear-gradient(to bottom, var(--house-trim) 0%, var(--house-trim) 100%);')] }],
@@ -1236,7 +1238,17 @@ const ROWS = {
           const pools = poolShows(phase) ? pop.lamps : 0;
           if (k.shade.pool !== pools) d.push(`${phase}: ${k.shade.pool} lamp pools, not ${pools}`);
           if (i.room.members.slab !== 1 || k.shade.drop !== i.room.members.slab) d.push(`${phase}: ${k.shade.drop} slab drops for ${i.room.members.slab} slab — not one round the one slab the room stands on`);
-          if (k.shade.drawn !== k.shade.body + k.shade.walker + k.shade.furniture + k.shade.wall + k.shade.band + k.shade.pool + k.shade.drop) d.push(`${phase}: the decal draws ${k.shade.drawn} instances for its ${JSON.stringify(k.shade)}`);
+          // After dark the lamps' shades and the tank's water glow at the phase's level, and the desks' tops carry glows;
+          // by day nothing does.
+          const level = glowLevel(phase);
+          facts[phase].glow = { level: k.glow.level, lit: k.glow.lit.map((g) => g.key), desks: k.shade.desks.length };
+          if (k.glow.level !== level) d.push(`${phase}: the furniture glows at ${k.glow.level}, not the phase's ${level}`);
+          if (k.glow.lit.length === 0) d.push(`CONTROL: ${phase}: no glowing material was made — the glow was not read`);
+          for (const g of k.glow.lit) {
+            if (g.emissive.some((c) => c > 0) !== (level > 0)) d.push(`${phase}: '${g.key}' glows [${g.emissive.map((c) => c.toFixed(3))}] at level ${level}`);
+          }
+          if ((k.shade.screen + k.shade.lamp > 0) !== (level > 0)) d.push(`${phase}: ${k.shade.screen} screen glows and ${k.shade.lamp} lamp pools on the desks at level ${level}`);
+          if (k.shade.drawn !== k.shade.body + k.shade.walker + k.shade.furniture + k.shade.wall + k.shade.band + k.shade.pool + k.shade.screen + k.shade.lamp + k.shade.drop) d.push(`${phase}: the decal draws ${k.shade.drawn} instances for its ${JSON.stringify(k.shade)}`);
           // The backdrop: the canvas cleared transparent over a stage whose own background is a gradient, and — the
           // outcome — the stage's top and bottom corners, where nothing of the room is drawn, two different colours: no
           // flat field.
@@ -1253,6 +1265,11 @@ const ROWS = {
             writeFileSync(join(argOf('--out'), `floor3d-look-${phase}.png`), await p.shot());
             await closeUp(p, 'aimla-impl-1', 7);
             writeFileSync(join(argOf('--out'), `floor3d-look-${phase}-close.png`), await p.shot());
+            // from the sitters' side, where a screen's glow lies on its desk's top
+            let at = await p.inspect({ terms: false });
+            for (let n = 0; n < 400 && Math.abs(Math.abs(at.azimuth) - Math.PI) > 0.05; n++) { await p.key('ArrowLeft', 'ArrowLeft'); if (n % 4 === 3) at = await p.inspect(); }
+            await p.settle(1500);
+            writeFileSync(join(argOf('--out'), `floor3d-look-${phase}-sitters.png`), await p.shot());
           }
         } finally { p.close(); }
       }

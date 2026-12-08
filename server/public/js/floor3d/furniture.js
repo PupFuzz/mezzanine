@@ -40,6 +40,11 @@
  * `place(now)` (`swim.js`'s pose) — so a piece costs a call more for its glass and one per swimmer. Under reduced
  * motion a swimmer is merged into the solid geometry at its rest pose and nothing moves (`FLOOR.md` § 6.3).
  *
+ * ⛔ AFTER DARK THE LAMPS' SHADES AND THE TANK's WATER GLOW (`look.js`'s `LOOK.glow.lit`): each material it names — a kit
+ * kind's by its name in the kind map, a first-party piece's see-through parts as `glass`, drawn in a material of that kind's
+ * own — is lit from within, its emissive the figure's colour at its strength times `glow()`'s level, set on every paint
+ * from the sky's phase; a cut, as the light is. A lamp at a desk dims with its desk, since the treatment acts after it.
+ *
  * ⛔ A DESK's FURNITURE IS LIT AS ITS DESK IS (§ 7.3's treatment, `floor3d/desk-light.js`): a kind placed at desks — the
  * desk, its chair, monitor, props and couches, and a placeholder's slab — is drawn in materials that read each instance's
  * desk lighting from its mesh's own `deskLight` attribute, one entry a placement, so a dimmed desk costs no draw call.
@@ -67,6 +72,7 @@ import { DETAIL, partGeometry } from './part-geometry.js';
 import { standsOnFloor } from './shade-rects.js';
 import { swimPose } from './swim.js';
 import { toon } from './toon.js';
+import { LOOK } from './look.js';
 import { inkFigures, inked, marked } from './ink.js';
 import { lightAttribute, treatEachInstance } from './desk-light.js';
 import { dressingOf, inputsOf, placementsOf } from './furniture-placements.js';
@@ -167,7 +173,8 @@ function fitScale(box, { w, d = null, plan = null }) {
 /**
  * What a placement covers of the floor, read off the matrix that stands its mesh (`fitted()`'s or `placedParts()`'s) —
  * so the ground shade lies under the body wherever its anchor, turn and plan put it: the plan centre of `box` through
- * `m`, its half width and half depth at `m`'s scale across and in depth, turned `turn`; `facing` a side door's.
+ * `m`, its half width and half depth at `m`'s scale across and in depth, turned `turn`; `facing` a side door's, and
+ * `desk` the key of the desk a placement at one stands at.
  */
 function footprintOf(kind, box, m, p) {
     const e = m.elements;
@@ -181,6 +188,7 @@ function footprintOf(kind, box, m, p) {
         hd: (Math.hypot(e[8], e[9], e[10]) * size.z) / 2,
         turn: p.turn ?? 0,
         ...(p.facing === undefined ? {} : { facing: p.facing }),
+        ...(p.desk === undefined ? {} : { desk: p.desk }),
     };
 }
 
@@ -285,7 +293,8 @@ function mergedParts(parts, detail) {
  *        house theme's), reduced motion (swimmers drawn still), what is called when a kit file has answered, and how a
  *        file's bytes are fetched
  * @returns {{rebuild: function(object): void, place: function(number): boolean, swimmers: function(): list<list<number>>,
- *           footprints: function(): list<object>, requested: function(): list<string>, dispose: function(): void}}
+ *           footprints: function(): list<object>, glow: function(number): void, glows: function(): list<object>,
+ *           requested: function(): list<string>, dispose: function(): void}}
  */
 export function createFurniture(group, { map, theme, palette, rules, pixelRatio, piece3d, dressing3d, reduce, ready, fetch = (url) => window.fetch(url).then((r) => r.arrayBuffer()) }) {
     const loader = new GLTFLoader();
@@ -303,6 +312,40 @@ export function createFurniture(group, { map, theme, palette, rules, pixelRatio,
     const vertexColoured = lined({ vertexColors: true });
     const seeThrough = lined({ vertexColors: true, transparent: true, opacity: GLASS_OPACITY, depthWrite: false });
     const placeholder = treatEachInstance(lined({ color: new Color(PLACEHOLDER) }));
+    /** each material lit from within after dark → its `kind/material` key in `LOOK.glow.lit` */
+    const glowing = new Map();
+    /** how brightly they glow, 0 to 1: `glow()`'s level */
+    let level = 0;
+    const shine = (material, key) => {
+        const { colour, strength } = LOOK.glow.lit[key];
+
+        material.emissive.set(colour).multiplyScalar(strength * level);
+    };
+    /** `material`, lit from within after dark where `LOOK.glow.lit` names its `key` (`kind/material`). */
+    const glowsAs = (key, material) => {
+        if (Object.hasOwn(LOOK.glow.lit, key)) {
+            glowing.set(material, key);
+            shine(material, key);
+        }
+
+        return material;
+    };
+    /** a first-party kind → the see-through material its glass is drawn in where `LOOK.glow.lit` lights it */
+    const panes = new Map();
+    /** The material a first-party `kind`'s see-through parts are drawn in: its own where they glow, else the shared one. */
+    const paneOf = (kind) => {
+        const key = `${kind}/glass`;
+
+        if (!Object.hasOwn(LOOK.glow.lit, key)) {
+            return seeThrough;
+        }
+
+        if (!panes.has(kind)) {
+            panes.set(kind, glowsAs(key, lined({ vertexColors: true, transparent: true, opacity: GLASS_OPACITY, depthWrite: false })));
+        }
+
+        return panes.get(kind);
+    };
     const slabGeometry = marked(new BoxGeometry(1, 1, 1).translate(0, 0.5, 0));
     /** the meshes the last rebuild stood, and the first-party geometries it built */
     let meshes = [];
@@ -327,7 +370,7 @@ export function createFurniture(group, { map, theme, palette, rules, pixelRatio,
             const path = map.PAINT[kind]?.[name]?.[theme];
             const material = lined({ color: new Color(colourAt(palette, path)) });
 
-            materials.set(key, atDesks ? treatEachInstance(material) : material);
+            materials.set(key, glowsAs(key, atDesks ? treatEachInstance(material) : material));
         }
 
         return materials.get(key);
@@ -499,7 +542,7 @@ export function createFurniture(group, { map, theme, palette, rules, pixelRatio,
                 });
 
                 if (pane !== null) {
-                    instanced(pane, seeThrough, matrices);
+                    instanced(pane, kind === null ? seeThrough : paneOf(kind), matrices);
                 }
             }
         }
@@ -611,6 +654,18 @@ export function createFurniture(group, { map, theme, palette, rules, pixelRatio,
             figures: { line: figures.inkLine.value.toArray(), rim: figures.inkRim.value.toArray(), shape: [...figures.inkShape.value] },
         }),
 
+        /** Light every glowing material at `next` (0 to 1, `look.js`'s `glowLevel()` of the sky's phase). */
+        glow(next) {
+            level = next;
+
+            for (const [material, key] of glowing) {
+                shine(material, key);
+            }
+        },
+
+        /** Each glowing material made so far: its `kind/material` key and its emissive, linear RGB — what it is drawn with. */
+        glows: () => [...glowing].map(([material, key]) => ({ key, emissive: material.emissive.toArray() })),
+
         /** The kit files requested so far — each once (the browser leg's *requested once each*). */
         requested: () => [...requests.keys()],
 
@@ -619,7 +674,7 @@ export function createFurniture(group, { map, theme, palette, rules, pixelRatio,
 
             slabGeometry.dispose();
 
-            for (const m of [...materials.values(), vertexColoured, seeThrough, placeholder]) {
+            for (const m of [...materials.values(), ...panes.values(), vertexColoured, seeThrough, placeholder]) {
                 m.dispose();
             }
 
