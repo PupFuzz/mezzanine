@@ -18,6 +18,10 @@
  *                intern stool's to the threshold, the low table's spot 0 and the door's — with its tier, a seat's
  *                `furniture` and its drawn polyline, and the door's `facing`; the map at `map`, mirrored in x where `mirror`
  *                is set (card#13033), `walls` as `shipped`'s.
+ *   `seat-facing` — plan § 15.7 slice 1: a FIXTURE desk whose one intern seat faces `facing` (`{x, y}`, one of the
+ *                lattice's straight steps), its couch footprint `COUCH_FOOTPRINT` laid along that facing round the stool's
+ *                foot, on an open floor; the intern's walk out to a far corner and back, each with its cells and drawn
+ *                polyline, the seat's front cell as the lattice reads it, the foot, the facing and the couch.
  *   `points`   — `pointAt(effect, t)` for each `{ effect, times }` (H8, H15, H20).
  *   `stack`    — `floorStackOrder(desks, walkers)` for each `{ desks, walkers }` (H11, H16, H18).
  *   `draw`     — `resources/characters/seed.js`'s `draw(key, field)` for each `[key, field]` — the seeded draw H4 re-derives
@@ -82,7 +86,7 @@ if (input.mode === 'stack') {
 const { PLANE_KINDS, backWall, internsOf, mapTiles, slotOrigin, threshold, buildScene, walkerSize } = await mod('floor/scene.js');
 const { backWallBand, mapDesks, mapGrid } = await mod('floor/floor-layout.js');
 const { readTileset, tilesetUrl } = await mod('floor/tileset.js');
-const { characterCentre, deskAnchor, seatSolid } = await mod('floor/desk-layout.js');
+const { SEAT_FACING, characterCentre, deskAnchor, seatSolid } = await mod('floor/desk-layout.js');
 const registry = await import(pathToFileURL(join(REPO, 'resources', 'floor', 'themes', 'index.js')).href);
 const { FURNITURE_BOX } = await import(pathToFileURL(join(REPO, 'resources', 'floor', 'furniture-box.js')).href);
 const characters = await import(pathToFileURL(join(REPO, 'resources', 'characters', 'index.js')).href);
@@ -275,6 +279,8 @@ const floorOf = (path, extraWalls = [], mirror = false, lift = []) => {
             anchor: { x: at.x + characterCentre(box, CHARACTER), y: at.y + deskAnchor(box, CHARACTER).y },
             // card#12513: the furniture the desk's own seat keeps off (`seatSolid()`), which the couch guard reads
             solid: seatSolid(box, CHARACTER).map((r) => ({ x: at.x + r.x, y: at.y + r.y, w: r.w, h: r.h })),
+            // the way its interns' seats face, as the scene's placed desk declares it
+            seat_facing: SEAT_FACING,
         };
     });
     const tiles = () => seen.cells;
@@ -377,7 +383,7 @@ if (input.mode === 'walks') {
         const r = from === null || to === null ? null : route(g, from, to, { key: desk.key, anchor });
         const points = r?.points ?? null;
 
-        walks.push({ who, desk: desk.key, stool, kind, from, to, foot: who === 'intern' ? anchor : null, tier: r?.tier ?? null, furniture: r?.furniture ?? null, points });
+        walks.push({ who, desk: desk.key, stool, kind, from, to, foot: who === 'intern' ? anchor : null, facing: who === 'intern' ? desk.seat_facing : null, tier: r?.tier ?? null, furniture: r?.furniture ?? null, points });
     };
 
     for (const d of f.desks) {
@@ -407,6 +413,32 @@ if (input.mode === 'walks') {
     const door = pieces.find((c) => c.kind === scene.RESTROOM_DOOR.kind) ?? null;
 
     answer({ cell: grids.seat.cell, extent: f.extent, threshold: f.door, bodies, obstacles: f.obstacles(), desks, spots, facing: door === null ? null : f.geometryOf(door).facing, walks });
+}
+
+if (input.mode === 'seat-facing') {
+    const { COUCH_FOOTPRINT, STOOL_H, STOOL_W } = await mod('floor/desk-layout.js');
+    const { depth, front, arm } = COUCH_FOOTPRINT;
+    const f = input.facing;
+    const foot = { x: 204, y: 124 };
+    // The couch round the foot: its front edge `front` along the facing from the foot, its back `depth` behind that, and
+    // across the facing a stool and an arm each side — `couchFootprint()`'s shape, laid along the facing.
+    const half = STOOL_W / 2 + arm;
+    const corners = [front, front - depth].flatMap((a) => [-half, half].map((c) => ({ x: foot.x + f.x * a + f.y * c, y: foot.y + f.y * a - f.x * c })));
+    const xs = corners.map((p) => p.x);
+    const ys = corners.map((p) => p.y);
+    const couch = { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
+    const desk = { key: 'fixture', rects: [{ x: 120, y: 40, w: 160, h: 160 }], interns: { solid: [couch], seats: [{ anchor: foot, couch, facing: f }] } };
+    const g = lattice({ extent: { x: 0, y: 0, width: 320, height: 240 }, cell: 8, obstacles: [], desks: [desk], body: { w: STOOL_W, h: STOOL_H } });
+    const far = { x: 20, y: 220 };
+    const walker = { key: desk.key, anchor: foot };
+    const walk = (kind, from, to) => {
+        const r = route(g, from, to, walker);
+
+        return { kind, tier: r?.tier ?? null, cells: r?.cells.map((c) => cellCentre(g, c)) ?? null, points: r?.points ?? null };
+    };
+    const seat = g.desks[0].interns.seats[0];
+
+    answer({ foot, facing: f, couch, front: seat.front === null ? null : cellCentre(g, seat.front), cell: g.cell, walks: [walk('out', foot, far), walk('in', far, foot)] });
 }
 
 if (input.mode === 'lattice') {
@@ -753,6 +785,6 @@ if (input.mode === 'spots') {
     });
 }
 
-if (!['points', 'draw', 'stack', 'shipped', 'walks', 'lattice', 'turn-touched', 'turn-blind', 'snack', 'snack-chain', 'restroom', 'restroom-chain', 'spots'].includes(input.mode)) {
+if (!['points', 'draw', 'stack', 'shipped', 'walks', 'seat-facing', 'lattice', 'turn-touched', 'turn-blind', 'snack', 'snack-chain', 'restroom', 'restroom-chain', 'spots'].includes(input.mode)) {
     throw new Error(`unknown mode ${input.mode}`);
 }
