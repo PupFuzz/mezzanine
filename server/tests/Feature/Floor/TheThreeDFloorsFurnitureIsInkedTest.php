@@ -2,7 +2,6 @@
 
 namespace Tests\Feature\Floor;
 
-use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /**
@@ -17,13 +16,13 @@ use Tests\TestCase;
  */
 class TheThreeDFloorsFurnitureIsInkedTest extends TestCase
 {
-    use DrivesTheScene;
+    use HoldsASceneProbeToItsPlants;
 
-    private const RUNS = ['scene_default'];
+    protected const PROBE = 'ink-probe.mjs';
 
     public function test_green_creases_are_lines_every_piece_is_inked_and_the_desk_light_acts_after(): void
     {
-        $this->assertSceneProbeGreen(__DIR__.'/ink-probe.mjs', self::RUNS);
+        $this->assertProbeGreen();
     }
 
     /**
@@ -56,11 +55,5 @@ class TheThreeDFloorsFurnitureIsInkedTest extends TestCase
             'the line mixed a third of the way to the ink, not halfway' => ['../floor3d/look.js',
                 'width: 1.25, ink: 0.5,', 'width: 1.25, ink: 0.33,', 'rules'],
         ];
-    }
-
-    #[DataProvider('plants')]
-    public function test_red_each_plant_reds_its_leg(string $file, string $anchor, string $replacement, string $leg): void
-    {
-        $this->assertPlantRedsLeg(__DIR__.'/ink-probe.mjs', self::RUNS, [$file, $anchor, $replacement], $leg);
     }
 }

@@ -2,7 +2,6 @@
 
 namespace Tests\Feature\Floor;
 
-use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /**
@@ -22,13 +21,13 @@ use Tests\TestCase;
  */
 class TheThreeDFloorsLightNeverClipsTest extends TestCase
 {
-    use DrivesTheScene;
+    use HoldsASceneProbeToItsPlants;
 
-    private const RUNS = ['scene_default'];
+    protected const PROBE = 'look-probe.mjs';
 
     public function test_green_no_face_clips_three_faces_part_and_every_wall_cell_is_in_one_run(): void
     {
-        $this->assertSceneProbeGreen(__DIR__.'/look-probe.mjs', self::RUNS);
+        $this->assertProbeGreen();
     }
 
     /**
@@ -82,11 +81,5 @@ class TheThreeDFloorsLightNeverClipsTest extends TestCase
             'every instance uploaded on a walker\'s move, not the walkers\' run' => ['../floor3d/ground-shade.js',
                 "                mesh.instanceMatrix.addUpdateRange(16 * walkers[0].i, 16 * walkers.length);\n", '', 'walker'],
         ];
-    }
-
-    #[DataProvider('plants')]
-    public function test_red_each_plant_reds_its_leg(string $file, string $anchor, string $replacement, string $leg): void
-    {
-        $this->assertPlantRedsLeg(__DIR__.'/look-probe.mjs', self::RUNS, [$file, $anchor, $replacement], $leg);
     }
 }
