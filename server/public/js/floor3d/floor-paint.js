@@ -621,6 +621,7 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
                         bodies: held.bodies,
                         seats: held.seats,
                         interns: held.interns,
+                        turns: held.turns,
                         desks: world === null ? [] : world.desks.map((d) => ({ key: d.key, back: d.slab.back, front: d.slab.front, left: d.slab.left, right: d.slab.right, seat: d.seat_id, lighting: d.lighting,
                             // a point of its top's right front quarter, clear of its monitor, its props and its sitter, on
                             // the stage — the browser leg's pixel read of its lighting

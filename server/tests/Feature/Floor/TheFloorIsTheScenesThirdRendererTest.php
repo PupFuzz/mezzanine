@@ -13,8 +13,9 @@ use Tests\TestCase;
  * the interns' cap, a planned floor with a hallway, and the intern-walk, snack and turn-back runs whose walkers are in
  * flight — and `floor-world-probe.mjs` reads the world off each, the interns' seats on their couches included (the
  * couch measured off the kit's file, at one intern and at the cap), and each intern walker's rise onto its seat as it
- * steps back and fall off it as it steps off (card#13033), and each piece stood against the wall its tile touches, its
- * model's plan inside its obstacle rect (rule W, the plan's § 15.3).
+ * steps back and fall off it as it steps off (card#13033), each piece stood against the wall its tile touches, its
+ * model's plan inside its obstacle rect (rule W, the plan's § 15.3), and the couches, the interns and an intern's step
+ * read along the way each desk declares its seats face — as drawn, and declared sideways (the plan's § 15.7).
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ THE SCENES ARE BUILT ONCE PER TREE. The world is a pure function of a scene, so a plant in `floor-world.js` is read
@@ -170,6 +171,21 @@ class TheFloorIsTheScenesThirdRendererTest extends TestCase
             'an intern never lifted off the floor as it steps onto its seat' => ['../floor/floor-world.js',
                 'const lift = step ? seat.lift * Math.min(1, Math.max(0, (seat.front - p.y) / (seat.front - seat.foot.y))) : 0;',
                 'const lift = 0;', 'steps', false],
+            'a couch not turned to its desk\'s seat facing' => ['../floor/floor-world.js',
+                '            d: plan.h / UNIT,
+            turn,', '            d: plan.h / UNIT,
+            turn: 0,', 'seating', false],
+            'the turn dropped from the couch\'s placement, the sofa stood facing the floor\'s front' => ['../floor3d/furniture-placements.js',
+                'd: couch.d, turn: couch.turn });', 'd: couch.d });', 'seating', false],
+            'an intern\'s turn left 0, not its seat\'s facing' => ['../floor/floor-world.js',
+                '                h: e.h / UNIT,
+                turn,', '                h: e.h / UNIT,
+                turn: 0,', 'seating', false],
+            'an intern\'s step read down the screen, not along its seat\'s facing' => ['../floor/floor-world.js',
+                '    const along = seat === null ? 0 : (p.x - seat.foot.x) * seat.facing.x + (p.y - seat.foot.y) * seat.facing.y;
+    const across = seat === null ? 0 : (p.x - seat.foot.x) * seat.facing.y - (p.y - seat.foot.y) * seat.facing.x;',
+                '    const along = seat === null ? 0 : p.y - seat.foot.y;
+    const across = seat === null ? 0 : p.x - seat.foot.x;', 'steps', false],
             'a bird flown along the chord, its arc\'s lift dropped' => ['../floor/floor-world.js',
                 'y: lerp(bird.from.y, bird.to.y) + bird.lift * 4 * u * (1 - u),', 'y: lerp(bird.from.y, bird.to.y),', 'birds', false],
             'the cab as deep as it is wide' => ['../floor/floor-world.js',

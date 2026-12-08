@@ -80,11 +80,11 @@ export function floorBodies({ document, creatures, wake, art, failed, now: clock
 
         for (const d of world.desks) {
             if (d.sitter !== null && d.sitter.pose !== 'empty-chair') {
-                out.set(d.key, { key: d.key, species: d.sitter.species, chibi: false, h: d.sitter.h, at: d.sitter.at, pose: d.sitter.pose, held: d.sitter.animation ?? null, walker: null, desk: d.key, lighting: d.lighting });
+                out.set(d.key, { key: d.key, species: d.sitter.species, chibi: false, h: d.sitter.h, at: d.sitter.at, turn: 0, pose: d.sitter.pose, held: d.sitter.animation ?? null, walker: null, desk: d.key, lighting: d.lighting });
             }
 
             for (const n of d.interns) {
-                out.set(n.key, { key: n.key, species: n.species, chibi: true, h: n.h, at: n.at, pose: 'present', held: n.animation ?? null, walker: null, laptop: n.laptop, desk: d.key, lighting: d.lighting });
+                out.set(n.key, { key: n.key, species: n.species, chibi: true, h: n.h, at: n.at, turn: n.turn, pose: 'present', held: n.animation ?? null, walker: null, laptop: n.laptop, desk: d.key, lighting: d.lighting });
             }
         }
 
@@ -318,11 +318,12 @@ export function floorBodies({ document, creatures, wake, art, failed, now: clock
             c.mesh.visible = p !== null && p.shown;
 
             if (p !== null) {
-                // An intern on its seat's step stands at the height the world lifts it to and faces the front (`walkerAt()`).
+                // An intern on its seat's step stands at the height the world lifts it to and faces its seat's front
+                // (`walkerAt()`).
                 c.mesh.position.set(p.x, p.y, p.z);
 
                 if (p.step) {
-                    c.mesh.rotation.y = 0;
+                    c.mesh.rotation.y = s.walker.seat.turn;
                 } else if (q !== null && (p.x !== q.x || p.z !== q.z)) {
                     c.mesh.rotation.y = Math.atan2(p.x - q.x, p.z - q.z);
                 }
@@ -348,7 +349,7 @@ export function floorBodies({ document, creatures, wake, art, failed, now: clock
 
         c.mesh.visible = true;
         c.mesh.position.set(s.at.x, s.at.y, s.at.z);
-        c.mesh.rotation.y = 0;
+        c.mesh.rotation.y = s.turn;
         c.pose(state.pose);
         c.blink(state.blink);
         // The same creature walked: a trip cut at the table (§ 6.6 item 5's cancel clauses) seats it with its item in hand.
@@ -425,6 +426,8 @@ export function floorBodies({ document, creatures, wake, art, failed, now: clock
                 bodies: built().length,
                 seats: built().filter((b) => !b.spec.chibi).length,
                 interns: built().filter((b) => b.spec.chibi).length,
+                // each built body's turn about `y`, seated or walking — the facing row's read
+                turns: built().map((b) => ({ key: b.spec.key, chibi: b.spec.chibi, walker: b.spec.walker !== null, turn: b.creature.mesh.rotation.y })),
                 // where each built body's face patch is on the stage, CSS px — the face leg's pixel read
                 faces: built().filter((b) => b.creature.mesh.visible).map((b) => {
                     const p = b.creature.mesh.localToWorld(new Vector3(...b.creature.parts.face.at)).project(camera);

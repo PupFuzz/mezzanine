@@ -1961,7 +1961,7 @@ No piece on any floor stands in a doorway or overlaps another in plan, by the re
 
 ### 15.7 The couch turn — option B, measured; the shape it can take, and the answers it waits on (card#13529, 2026-12-08)
 
-**Status: a design with operator questions open (§ 15.7.6). Nothing here is handed to a coder, and `FLOOR.md` § 13 row 86 is not amended, until each is answered** — the amendment's text turns on them (its draft is § 15.7.7). What follows is what was measured, the shape recommended, what holds under every answer, the checks and the slices.
+**Status: a design with operator questions open (§ 15.7.6). Slice 1 (§ 15.7.5), which holds under every answer, is built (`FLOOR.md` Appendix B row 79); nothing else here is handed to a coder, and `FLOOR.md` § 13 row 86 is not amended, until each is answered** — the amendment's text turns on them (its draft is § 15.7.7). What follows is what was measured, the shape recommended, what holds under every answer, the checks and the slices.
 
 **The ruling (the operator, 2026-11-20, recorded on card#13529; `kbcard show --task 13529`):** option B of § 15.5 — each couch turned a quarter-turn so it runs back from the desk's end and faces its sitter, on both floors.
 
