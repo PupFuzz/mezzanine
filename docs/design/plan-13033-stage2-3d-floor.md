@@ -1518,7 +1518,7 @@ away 0 — in linear light 1.00 / 0.82 / 0.66 / 0.50 of the colour once the hemi
   | a piece of furniture standing on the floor (`at.y === 0`, no `facing`), turned as it is | half its fitted footprint | 0.35 | 0.12 | 0.26 |
   | a wall run at the floor | half the run's rect | 0 | 0.28 | 0.20 |
   | the band's foot, a line (`hd` 0) along `world.band` | `band.w / 2`, 0 | 0 | 0.28 | 0.20 |
-  | a floor lamp's pool, only in a phase whose `SKY_PAINT` lights the city's windows (`city_lit` above 0: `night`, `dawn` and `dusk`; `look.js`'s `poolShows()`) | 0, 0 | 1 | 1.1 | 0.16, `glow` |
+  | a floor lamp's pool, only in a phase whose `SKY_PAINT` lights the city's windows (`city_lit` above 0: `night`, `dawn` and `dusk`; `look.js`'s `poolShows()`) | 0, 0 | 1 | 1.1 | 0.16 times the phase's `glowLevel()` (since § 14.11), `glow` |
 
   A **wall run** is the cells of `world.walls` with `box.y === 0` joined: consecutive cells of one row into a run
   along `x`, then the cells left over joined along `z`; a cell is in one run. Runs overlap only where two meet, which
@@ -1613,7 +1613,8 @@ ratio's cap, and red under a second plant, the light never tinted for the phase.
    § 14.8).
 3. ✅ Furniture surface: a cream rim and an inked edge on the kit, § 10.4's line in 3-D (built by card#13524 — § 14.9,
    in the furniture's own materials rather than an outline pass or inverted hulls).
-4. Lit things: a monitor's and a lamp's faint glow on the desk top after dark; the tank's water lit.
+4. ✅ Lit things: a monitor's and a lamp's faint glow on the desk top after dark; the tank's water lit (built by card#13525 —
+   § 14.11, with the lamps' shades lit too).
 5. ✅ A walking body's shade, moving with it (built by card#13526 — § 14.10).
 6. ~~The 3-D rendering of a degraded desk's dimming, if the smell above is confirmed.~~ Built (card#13527).
 7. Real shadow maps, only if the operator wants furniture to shade furniture — with § 6's budget re-derived first.
@@ -1829,6 +1830,65 @@ no snack or restroom trip), so the world has no walkers and the list has no walk
 **Not defended.** A rider's shade in the cab is drawn there, and the floor's discard drops whatever of it lies off the
 planes' union box, as it does for every shade but the drop. A walker's shade is round, so it does not turn with the
 body.
+
+### 14.11 What glows after dark — the lamps, the tank and the desks' tops (card#13525, 2026-12-07)
+
+**The shape.** After dark the lamps' shades and the aquarium's water are lit from within, and each desk's top carries two
+glows: one in front of a lit screen, from the monitor's front to the top's edge at the sitter, and one pool round the
+desk lamp. How brightly is the sky's: `look.js`'s `glowLevel(phase)` is the phase's `SKY_PAINT.city_lit` (the share of the
+city's windows lit) over the darkest phase's, so nothing glows by day, the glows come up at dawn, are brighter at dusk
+and full at night (`glow-probe.mjs` prints each phase's level). The floor lamp's pool (§ 14.3 (d)) now follows the same level. The figures are
+`FLOOR.md` § 12's *Floor 3-D night glow* row (`LOOK.glow`).
+
+**How.** The lit materials are named in `LOOK.glow.lit` as `kind/material`: the kit's `floor-lamp/lamp` and
+`deskProps/lamp` by their names in the kind map, and `aquarium/glass` for the aquarium's see-through parts, which
+`furniture.js` draws in a material of the aquarium's own (the other pieces' glass keeps the shared one). Each is given an
+emissive of its colour times its strength times the level; `floor-paint.js` sets the level on every paint, after the
+light is tinted. The desks' glows are rects of the ground shade's one decal (`shade-rects.js`'s `deskGlows()`), blended
+as the floor lamp's pool is, so each rect now carries its own colour (an instanced `tint`) in place of the decal's three
+colour uniforms.
+
+**A degraded desk.** A desk's glow is drawn under its desk's treatment (§ 7.3, the figures `desk/desk-poses.js`'s
+`LIGHTING` holds and `desk-light.js` draws), as every other pixel of the desk is, because the 2-D floor's rule is to apply
+the treatment to the whole desk group, its lit monitor included. A glow keeps the lighting's `fade` as its strength and its
+`saturation` as its colour (`look.js`'s `treated()`): a stale or offline desk's screen glows dimmer, by its lighting's
+fade, and a catching-up desk's in a greyer tint. A screen that is off (`idle`, `disabled`) throws no glow. A desk lamp's shade dims
+the same way without a rule of its own, since the treatment acts after the emissive is summed. The desk lamp lights at
+every desk: a lamp's glow is decorative and claims nothing (`FLOOR.md` § 6.3).
+
+**Why these, and what was rejected.**
+- **No light objects.** A point light per lamp or screen would cost a shader variant for every lit material and, for a
+  shadowless toon ramp, still only lighten the faces it reaches; the decal and the emissive cost no call.
+- **A glow is bounded by its desk's top.** The decal is a flat quad at the top's height, so a fade past the top's edge
+  would hang in the air above the floor. Each glow is sized from the desk's slab and the monitor's or lamp's footprint
+  so its fade ends inside the top.
+- **A step at each phase, not a tween.** The phases are a cut, as the light is (§ 14.3 (b)); the level steps through dawn
+  and dusk instead, so the evening comes up in three steps and reduced motion has nothing to turn off.
+- **The room is not darkened at night.** The light's rule keeps an up-facing face between 0.75 and 1 of its colour in
+  every phase (*Floor 3-D light*), so the glows read as warm and cool accents, not as the only light in a dark room.
+
+**The population, the budget.** `inspect().look.glow` lists each glowing material and the level; `inspect().look.shade`
+counts the desks' glows (`screen`, `lamp`) beside the other rects. No call is added: the lit materials are the
+furniture's own (the aquarium's glass was already a mesh of its own), and the desks' glows are instances of the decal.
+
+**The checks, each seen red once.**
+1. `glow-probe.mjs` (`TheThreeDFloorGlowsAfterDarkTest`). `level`: none by day, ordered as the windows lit, 1 at the
+   darkest, and the floor lamp's pool at its strength times the level. `desks`: over the shipped default with its
+   furniture stood, every desk under each `LIGHTING` value with its screen lit and off — a glow per lit screen and none
+   for one that is off, a pool per desk lamp, each inside its desk's top and a screen's between the monitor and the
+   sitter's edge, its strength times the fade and its colour's spread times the saturation, nothing by day. `lit`: each
+   key names a material the kind map paints or a first-party kind's glass, and the stood furniture lights each at its
+   colour, strength and level and no other material. Plants: every dark phase at full; the pool not graded; an off screen
+   glowing; a degraded desk at full strength; a catching-up desk in its full colour; a screen's glow past the top's edge;
+   the desks glowing by day; the tank's water in the shared material; the level never given; a key naming no material.
+2. `tools/design/floor3d.browser.mjs`'s `look` row, at night and by day: the furniture glows at the phase's level, every
+   lit material glows at night and none by day, and the desks' glows are drawn at night and not by day. Plant: the
+   furniture never given the phase's level.
+
+**Seen by eye** (the `look` row's pictures at night: from the entry, close to a desk and turned to the sitters' side):
+the lamps' shades read peach and lit where by day they are the theme's red, the tank's water a faint teal; on a desk's
+top a soft pale band of light between the screen and the sitter, and a faint warm pool round the lamp's foot. **Unverified:** a real GPU, and the operator's reading of the sandbox — every
+strength and colour is chosen by eye and may move on it.
 
 ## 15. Placement review — where each floor's objects stand, 2-D and 3-D (2026-11-20)
 

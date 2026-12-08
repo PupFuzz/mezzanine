@@ -48,7 +48,9 @@
  *
  * ⛔ THE LIGHT NEVER CLIPS AND FOLLOWS THE WINDOWS (`FLOOR.md` § 12's *Floor 3-D light* row; plan § 14): a sun and a
  * hemisphere whose intensities sum to π, no tone curve, sRGB out; their colours are set on each paint from the phase the
- * windows' sky shows (A17's), a cut — nothing tweens, so reduced motion has nothing to turn off.
+ * windows' sky shows (A17's), a cut — nothing tweens, so reduced motion has nothing to turn off. After dark, by the same
+ * phase and as a cut, the lamps' shades and the tank's water glow (the furniture's `glow()`), and the ground shade lays a
+ * glow on each desk's top in front of its lit screen and round its lamp (`shade-rects.js`'s `deskGlows()`).
  *
  * ⛔ A LOST CONTEXT STOPS THE DRAWING AND SAYS SO (§ 7, `floor3d/main.js`'s statement); a restored one re-uploads every
  * texture from the canvas it is kept as.
@@ -79,7 +81,7 @@ import { floorRoom } from './room-paint.js';
 import { floorBodies } from './body-paint.js';
 import { floorTransients } from './transient-paint.js';
 import { groundShade } from './ground-shade.js';
-import { LOOK, phaseOf, wallPaint } from './look.js';
+import { LOOK, glowLevel, phaseOf, wallPaint } from './look.js';
 import { shadeRects } from './shade-rects.js';
 import { TERMS, onTerm } from './terms.js';
 import { floorWorld } from '../floor/floor-world.js';
@@ -366,6 +368,7 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
         }
 
         furniture.rebuild(world);
+        furniture.glow(glowLevel(phase));
         onTerm(furnitureGroup, 'furniture');
         wake();
     };
@@ -645,6 +648,8 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
                             contextAlpha: renderer.getContext().getContextAttributes().alpha,
                             pixelRatio: renderer.getPixelRatio(),
                             shade: shade.inspect(),
+                            // what glows after dark: the level the phase lights it at, and each glowing material
+                            glow: { level: glowLevel(phase), lit: furniture?.glows() ?? [] },
                             // the world's own counts the shade is held to: the still bodies, the walkers, the placements
                             // standing on the floor, the area of the wall cells at the floor, the band, the floor lamps
                             population: world === null ? null : {
