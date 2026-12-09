@@ -354,7 +354,7 @@ class TheBuildingSurfaceTest extends FeedTestCase
 
         // The timeline's refusal, measured rather than restated, so the comparison is against what
         // that route actually answers.
-        $timeline = $this->asMachine($token, '/api/fleet/seats/'.self::INSTALL.'/'.self::SEAT.'/timeline');
+        $timeline = $this->asMachine($token, '/api/fleet/seats/'.self::SEAT.'/timeline');
         $timeline->assertUnauthorized()->assertJsonPath('error', 'unauthenticated');
 
         foreach (['/api/building', '/api/building/rooms/aimla/map'] as $path) {

@@ -1,7 +1,7 @@
 {
   "note": "NOT one of docs/design/FLOOR.md \u00a7 11's nine tabled fixtures. Appendix B row 13 owes step 6 ONE half of T39's client side: *no \u00a7 6.2 row fired* on a `room.map` apply. \u00a7 2.5 says the same of `building.layout` (\"no animation, for the same reason\"), so both are delivered here \u2014 a map or a layout is a LAYOUT ACT and not a fleet event, so no row fires and a desk that moved appears at its new slot. The two envelopes carry the members D2 \u00a7 8.7 declares for them and nothing this client reads: step 3's protocol applies neither, which is exactly the state the row-13 test asserts the animation set fires nothing in.",
   "snapshot": {
-    "api_version": 1,
+    "api_version": 2,
     "server_time": "2026-08-23T14:23:14.400Z",
     "fleet": {
       "db": "ok",
@@ -119,7 +119,7 @@
           {
             "status": 200,
             "body": {
-              "api_version": 1,
+              "api_version": 2,
               "server_time": "2026-08-23T14:23:14.400Z",
               "fleet": {
                 "db": "ok",

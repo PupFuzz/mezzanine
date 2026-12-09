@@ -123,14 +123,24 @@ class SeatObjectMatchesTheDocumentTest extends FeedTestCase
         }
     }
 
-    /** § 8.1: "carries `api_version`" — asserted against the document's own worked snapshot. */
+    /**
+     * § 8.1: "carries `api_version`" — asserted against the document's own worked snapshot, read from
+     * § 8.2.2 alone: § 8.7's building responses carry their own `api_version`, so a match anywhere in
+     * the document would pass on theirs.
+     */
     public function test_the_api_version_matches_the_worked_snapshot(): void
     {
         $doc = file_get_contents($this->d2());
 
+        $start = strpos($doc, '#### 8.2.2 Worked snapshot');
+        $this->assertNotFalse($start, '§ 8.2.2 is not where this test expects it');
+
+        $end = strpos($doc, '#### 8.2.3', $start);
+        $this->assertNotFalse($end, '§ 8.2.3 is not where this test expects it');
+
         $this->assertMatchesRegularExpression(
             '/"api_version":\s*'.Snapshot::API_VERSION.'\b/',
-            $doc,
+            substr($doc, $start, $end - $start),
             '§ 8.2.2\'s worked snapshot does not carry this api_version',
         );
     }

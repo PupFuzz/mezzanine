@@ -1,7 +1,7 @@
 {
   "snapshots": {
     "leg_b": {
-      "api_version": 1,
+      "api_version": 2,
       "server_time": "2026-08-23T14:25:14.400Z",
       "fleet": {
         "db": "ok",
@@ -301,7 +301,7 @@
           {
             "status": 200,
             "body": {
-              "api_version": 1,
+              "api_version": 2,
               "server_time": "2026-08-23T14:23:14.400Z",
               "fleet": {
                 "db": "ok",
@@ -679,7 +679,7 @@
           {
             "status": 200,
             "body": {
-              "api_version": 1,
+              "api_version": 2,
               "server_time": "2026-08-23T14:24:21.000Z",
               "install_id": "aimla",
               "seat_id": "aimla-impl-3",
@@ -1257,7 +1257,7 @@
           {
             "status": 200,
             "body": {
-              "api_version": 1,
+              "api_version": 2,
               "server_time": "2026-08-23T14:23:14.400Z",
               "fleet": {
                 "db": "ok",
@@ -2178,7 +2178,7 @@
           {
             "status": 200,
             "body": {
-              "api_version": 1,
+              "api_version": 2,
               "server_time": "2026-08-23T14:23:14.400Z",
               "fleet": {
                 "db": "ok",
@@ -2554,7 +2554,7 @@
           {
             "status": 200,
             "body": {
-              "api_version": 1,
+              "api_version": 2,
               "server_time": "2026-08-23T14:23:29.900Z",
               "fleet": {
                 "db": "ok",
@@ -3107,7 +3107,7 @@
           {
             "status": 200,
             "body": {
-              "api_version": 1,
+              "api_version": 2,
               "server_time": "2026-08-23T14:23:30.100Z",
               "install_id": "aimla-win",
               "seat_id": "win-1",
@@ -3783,7 +3783,7 @@
           {
             "status": 200,
             "body": {
-              "api_version": 1,
+              "api_version": 2,
               "server_time": "2026-08-23T14:23:14.400Z",
               "fleet": {
                 "db": "ok",
@@ -4168,7 +4168,7 @@
           {
             "status": 200,
             "body": {
-              "api_version": 1,
+              "api_version": 2,
               "server_time": "2026-08-23T14:23:44.900Z",
               "fleet": {
                 "db": "ok",
@@ -5287,7 +5287,7 @@
           {
             "status": 200,
             "body": {
-              "api_version": 1,
+              "api_version": 2,
               "server_time": "2026-08-23T14:23:14.400Z",
               "fleet": {
                 "db": "ok",
@@ -5668,7 +5668,7 @@
           {
             "status": 200,
             "body": {
-              "api_version": 1,
+              "api_version": 2,
               "server_time": "2026-08-23T14:23:44.900Z",
               "fleet": {
                 "db": "ok",
@@ -6787,7 +6787,7 @@
           {
             "status": 200,
             "body": {
-              "api_version": 1,
+              "api_version": 2,
               "server_time": "2026-08-23T14:23:14.400Z",
               "fleet": {
                 "db": "ok",
@@ -7163,7 +7163,7 @@
           {
             "status": 200,
             "body": {
-              "api_version": 1,
+              "api_version": 2,
               "server_time": "2026-08-23T14:23:29.410Z",
               "fleet": {
                 "db": "ok",
@@ -7716,7 +7716,7 @@
           {
             "status": 200,
             "body": {
-              "api_version": 1,
+              "api_version": 2,
               "server_time": "2026-08-23T14:23:29.700Z",
               "install_id": "aimla-win",
               "seat_id": "win-1",
@@ -8402,7 +8402,7 @@
           {
             "status": 200,
             "body": {
-              "api_version": 1,
+              "api_version": 2,
               "server_time": "2026-08-23T14:23:14.400Z",
               "fleet": {
                 "db": "ok",
@@ -8778,7 +8778,7 @@
           {
             "status": 200,
             "body": {
-              "api_version": 1,
+              "api_version": 2,
               "server_time": "2026-08-23T14:23:29.410Z",
               "fleet": {
                 "db": "ok",
@@ -9238,7 +9238,7 @@
           {
             "status": 200,
             "body": {
-              "api_version": 1,
+              "api_version": 2,
               "server_time": "2026-08-23T14:23:31.910Z",
               "fleet": {
                 "db": "ok",
@@ -10357,7 +10357,7 @@
           {
             "status": 200,
             "body": {
-              "api_version": 1,
+              "api_version": 2,
               "server_time": "2026-08-23T14:23:14.400Z",
               "fleet": {
                 "db": "ok",
@@ -10744,7 +10744,7 @@
           {
             "status": 200,
             "body": {
-              "api_version": 1,
+              "api_version": 2,
               "server_time": "2026-08-23T14:24:40.200Z",
               "install_id": "aimla",
               "seat_id": "aimla-impl-3",
@@ -10984,7 +10984,7 @@
           {
             "status": 200,
             "body": {
-              "api_version": 1,
+              "api_version": 2,
               "server_time": "2026-08-23T14:23:14.400Z",
               "fleet": {
                 "db": "ok",
@@ -11360,7 +11360,7 @@
           {
             "status": 200,
             "body": {
-              "api_version": 1,
+              "api_version": 2,
               "server_time": "2026-08-23T14:23:29.900Z",
               "fleet": {
                 "db": "ok",
@@ -12512,7 +12512,7 @@
           {
             "status": 200,
             "body": {
-              "api_version": 1,
+              "api_version": 2,
               "server_time": "2026-08-23T14:23:14.400Z",
               "fleet": {
                 "db": "ok",
@@ -12888,7 +12888,7 @@
           {
             "status": 200,
             "body": {
-              "api_version": 1,
+              "api_version": 2,
               "server_time": "2026-08-23T14:23:29.900Z",
               "fleet": {
                 "db": "ok",
@@ -14025,7 +14025,7 @@
           {
             "status": 200,
             "body": {
-              "api_version": 1,
+              "api_version": 2,
               "server_time": "2026-08-23T14:23:14.400Z",
               "fleet": {
                 "db": "ok",
@@ -14401,7 +14401,7 @@
           {
             "status": 200,
             "body": {
-              "api_version": 1,
+              "api_version": 2,
               "server_time": "2026-08-23T14:23:29.900Z",
               "fleet": {
                 "db": "ok",
@@ -15514,7 +15514,7 @@
           {
             "status": 200,
             "body": {
-              "api_version": 1,
+              "api_version": 2,
               "server_time": "2026-08-23T14:23:14.400Z",
               "fleet": {
                 "db": "ok",
@@ -15890,7 +15890,7 @@
           {
             "status": 200,
             "body": {
-              "api_version": 1,
+              "api_version": 2,
               "server_time": "2026-08-23T14:23:29.900Z",
               "fleet": {
                 "db": "ok",

@@ -1,6 +1,6 @@
 {
   "snapshot": {
-    "api_version": 1,
+    "api_version": 2,
     "server_time": "2026-08-23T14:23:14.400Z",
     "fleet": {
       "db": "ok",
@@ -378,7 +378,7 @@
           {
             "status": 200,
             "body": {
-              "api_version": 1,
+              "api_version": 2,
               "server_time": "2026-08-23T14:23:14.400Z",
               "fleet": {
                 "db": "ok",
@@ -1195,7 +1195,7 @@
           {
             "status": 200,
             "body": {
-              "api_version": 1,
+              "api_version": 2,
               "server_time": "2026-08-23T14:23:14.400Z",
               "fleet": {
                 "db": "ok",
@@ -1932,7 +1932,7 @@
           {
             "status": 200,
             "body": {
-              "api_version": 1,
+              "api_version": 2,
               "server_time": "2026-08-23T14:23:14.400Z",
               "fleet": {
                 "db": "ok",
@@ -2691,7 +2691,7 @@
           {
             "status": 200,
             "body": {
-              "api_version": 1,
+              "api_version": 2,
               "server_time": "2026-08-23T14:23:14.400Z",
               "fleet": {
                 "db": "ok",
@@ -3455,7 +3455,7 @@
           {
             "status": 200,
             "body": {
-              "api_version": 1,
+              "api_version": 2,
               "server_time": "2026-08-23T14:23:14.400Z",
               "fleet": {
                 "db": "ok",
@@ -4211,7 +4211,7 @@
           {
             "status": 200,
             "body": {
-              "api_version": 1,
+              "api_version": 2,
               "server_time": "2026-08-23T14:23:14.400Z",
               "fleet": {
                 "db": "ok",
@@ -4596,7 +4596,7 @@
           {
             "status": 200,
             "body": {
-              "api_version": 1,
+              "api_version": 2,
               "server_time": "2026-08-23T14:23:14.400Z",
               "fleet": {
                 "db": "ok",
@@ -4984,7 +4984,7 @@
           {
             "status": 200,
             "body": {
-              "api_version": 1,
+              "api_version": 2,
               "server_time": "2026-08-23T14:23:14.400Z",
               "fleet": {
                 "db": "ok",
@@ -5369,7 +5369,7 @@
             {
               "status": 200,
               "body": {
-                "api_version": 1,
+                "api_version": 2,
                 "server_time": "2026-08-23T14:23:14.400Z",
                 "fleet": {
                   "db": "ok",
@@ -6382,7 +6382,7 @@
             {
               "status": 200,
               "body": {
-                "api_version": 1,
+                "api_version": 2,
                 "server_time": "2026-08-23T14:23:14.400Z",
                 "fleet": {
                   "db": "ok",
@@ -7395,7 +7395,7 @@
             {
               "status": 200,
               "body": {
-                "api_version": 1,
+                "api_version": 2,
                 "server_time": "2026-08-23T14:23:14.400Z",
                 "fleet": {
                   "db": "ok",
@@ -8409,7 +8409,7 @@
             {
               "status": 200,
               "body": {
-                "api_version": 1,
+                "api_version": 2,
                 "server_time": "2026-08-23T14:23:14.400Z",
                 "fleet": {
                   "db": "ok",
@@ -9216,7 +9216,7 @@
             {
               "status": 200,
               "body": {
-                "api_version": 1,
+                "api_version": 2,
                 "server_time": "2026-08-23T14:23:14.400Z",
                 "fleet": {
                   "db": "ok",
@@ -10315,7 +10315,7 @@
             {
               "status": 200,
               "body": {
-                "api_version": 1,
+                "api_version": 2,
                 "server_time": "2026-08-23T14:23:14.400Z",
                 "fleet": {
                   "db": "ok",
@@ -11481,7 +11481,7 @@
             {
               "status": 200,
               "body": {
-                "api_version": 1,
+                "api_version": 2,
                 "server_time": "2026-08-23T14:23:14.400Z",
                 "fleet": {
                   "db": "ok",
@@ -11957,7 +11957,7 @@
           {
             "status": 200,
             "body": {
-              "api_version": 1,
+              "api_version": 2,
               "server_time": "2026-08-23T14:23:14.400Z",
               "fleet": {
                 "db": "ok",
@@ -12392,7 +12392,7 @@
           {
             "status": 200,
             "body": {
-              "api_version": 1,
+              "api_version": 2,
               "server_time": "2026-08-23T14:23:14.400Z",
               "fleet": {
                 "db": "ok",
@@ -12689,7 +12689,7 @@
           {
             "status": 200,
             "body": {
-              "api_version": 1,
+              "api_version": 2,
               "server_time": "2026-08-23T14:23:15.300Z",
               "fleet": {
                 "db": "ok",
@@ -13124,7 +13124,7 @@
           {
             "status": 200,
             "body": {
-              "api_version": 1,
+              "api_version": 2,
               "server_time": "2026-08-23T14:23:14.400Z",
               "fleet": {
                 "db": "ok",
@@ -13500,7 +13500,7 @@
           {
             "status": 200,
             "body": {
-              "api_version": 1,
+              "api_version": 2,
               "server_time": "2026-08-23T14:23:15.300Z",
               "fleet": {
                 "db": "ok",
@@ -13856,7 +13856,7 @@
           {
             "status": 200,
             "body": {
-              "api_version": 1,
+              "api_version": 2,
               "server_time": "2026-08-23T14:23:14.400Z",
               "fleet": {
                 "db": "ok",
@@ -14162,7 +14162,7 @@
           {
             "status": 200,
             "body": {
-              "api_version": 1,
+              "api_version": 2,
               "server_time": "2026-08-23T14:23:30.300Z",
               "fleet": {
                 "db": "ok",
@@ -14597,7 +14597,7 @@
           {
             "status": 200,
             "body": {
-              "api_version": 1,
+              "api_version": 2,
               "server_time": "2026-08-23T14:23:14.400Z",
               "fleet": {
                 "db": "ok",
@@ -14894,7 +14894,7 @@
           {
             "status": 200,
             "body": {
-              "api_version": 1,
+              "api_version": 2,
               "server_time": "2026-08-23T14:23:35.000Z",
               "fleet": {
                 "db": "ok",
@@ -15329,7 +15329,7 @@
           {
             "status": 200,
             "body": {
-              "api_version": 1,
+              "api_version": 2,
               "server_time": "2026-08-23T14:23:14.400Z",
               "fleet": {
                 "db": "ok",
@@ -15705,7 +15705,7 @@
           {
             "status": 200,
             "body": {
-              "api_version": 1,
+              "api_version": 2,
               "server_time": "2026-08-23T14:23:29.900Z",
               "fleet": {
                 "db": "ok",

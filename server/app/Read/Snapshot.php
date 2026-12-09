@@ -36,8 +36,11 @@ use Illuminate\Support\Collection;
  */
 final class Snapshot
 {
-    /** § 8.1: the REST surface "carries `api_version`". */
-    public const API_VERSION = 1;
+    /**
+     * § 8.1: the REST surface "carries `api_version`". Version 2: `install_id` is the seat's room and
+     * `seat_id` is unique site-wide (§ 8.1's version table).
+     */
+    public const API_VERSION = 2;
 
     /**
      * @return array<string, mixed>
@@ -109,8 +112,8 @@ final class Snapshot
      *
      * ⭐ THE SEAT'S GROUP IS ITS ROOM, `unassigned` FOR A SEAT IN NONE (card#13117): `SeatIdentity`'s
      * left join, so a seat the console has not placed is in the snapshot as a member of the virtual
-     * install `unassigned` — a group like any other to a reader — and `api_version` stays 1
-     * (`docs/design/plan-13117-seat-identity.md § 3.3`, § 4.4).
+     * install `unassigned` — a group like any other to a reader (`docs/design/plan-13117-seat-identity.md
+     * § 4.4`).
      */
     private static function query(): Builder
     {

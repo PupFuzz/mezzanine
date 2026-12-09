@@ -21,7 +21,7 @@ class ProtocolAgentRoleRelayTest extends FeedTestCase
     /** @return array<string, mixed> the seat's § 8.2.1 object as a consumer receives it */
     private function served(): array
     {
-        return $this->asMachine($this->readToken(), '/api/fleet/seats/'.self::INSTALL.'/'.self::SEAT)
+        return $this->asMachine($this->readToken(), '/api/fleet/seats/'.self::SEAT)
             ->assertOk()->json();
     }
 

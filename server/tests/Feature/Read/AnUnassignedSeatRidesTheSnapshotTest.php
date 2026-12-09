@@ -19,7 +19,7 @@ use Tests\TestCase;
 
 /**
  * T7 — `docs/design/plan-13117-seat-identity.md § 4.4`, card#13117: a seat in no room rides the snapshot
- * as a member of the virtual install `unassigned`, under `api_version` 1, and both composers draw it on the
+ * as a member of the virtual install `unassigned`, under `api_version` 2, and both composers draw it on the
  * Unassigned floor (S4; until S4 by the implicit floor every unplaced install got, which keyed it `unassigned` too).
  * The browser composer is held to the same answer by `tests/fixtures/building/compose-cases.json`'s
  * *virtual room* cases, which `TheDirectoryListsTheComposedFloorsTest` walks; this class holds the
@@ -49,7 +49,7 @@ class AnUnassignedSeatRidesTheSnapshotTest extends TestCase
 
         $snapshot = Snapshot::build(0);
 
-        $this->assertSame(1, $snapshot['api_version']);
+        $this->assertSame(2, $snapshot['api_version']);
         $this->assertSame([SeatIdentity::UNASSIGNED], array_column($snapshot['installs'], 'install_id'));
         $this->assertSame([self::SEAT], array_column($snapshot['installs'][0]['seats'], 'seat_id'));
         $this->assertSame(SeatIdentity::UNASSIGNED, $snapshot['installs'][0]['seats'][0]['install_id']);

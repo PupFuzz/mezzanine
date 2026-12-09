@@ -1,7 +1,7 @@
 {
   "note": "NOT one of docs/design/FLOOR.md \u00a7 11's nine tabled fixtures. AT-D3-13's Build bullet names two seats \"this test add[s]\" to the eight `render_state` members `fx-snapshot-4` and `fx-degraded` deliver \u2014 `stalled` with an `api_error_type` of `rate_limit` and `unknown` with an `unknown_reason` of `turn_killed_by_clear` \u2014 and this file is those two, checked in as bytes because no test may build a snapshot in PHP. `retired` is the tenth member and has no desk to be legible on (\u00a7 7.1); its reduced form is A13's, asserted by AT-D3-16.",
   "snapshot": {
-    "api_version": 1,
+    "api_version": 2,
     "server_time": "2026-08-23T14:23:14.400Z",
     "fleet": {
       "db": "ok",
@@ -186,7 +186,7 @@
           {
             "status": 200,
             "body": {
-              "api_version": 1,
+              "api_version": 2,
               "server_time": "2026-08-23T14:23:14.400Z",
               "fleet": {
                 "db": "ok",

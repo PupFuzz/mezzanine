@@ -121,7 +121,7 @@ class MfaGateTest extends TestCase
         $this->actingAs($this->enrolled())
             ->getJson('/api/fleet/snapshot')
             ->assertOk()
-            ->assertJsonPath('api_version', 1);
+            ->assertJsonPath('api_version', 2);
     }
 
     // ── The gate's own preconditions ────────────────────────────────────────────────────
