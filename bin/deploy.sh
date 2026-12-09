@@ -3054,9 +3054,9 @@ phase_a() {
   # tuning choice. App\Auth\ActiveUserProvider pays for its dummy bcrypt ONCE per deployment by
   # keeping it in the cache, so that an unknown address and a known one with a wrong password cost
   # the same hashing work. On array/null the hash is minted again on every miss — two bcrypts
-  # against one — and the timing gap is a user-enumeration oracle on an endpoint whose rate limiter
-  # keys on email+IP and so does not throttle probing N addresses from one IP at all. UNSET is fine
-  # and is not checked: config/cache.php's own default is 'database'.
+  # against one — and the timing gap is a user-enumeration oracle on the login endpoint, which the
+  # login limiter's per-source bound slows but does not close. UNSET is fine and is not checked:
+  # config/cache.php's own default is 'database'.
   #
   # The decision is on the value the app RECEIVES, because the two non-persistent stores are reached by
   # more texts than spell them. A value the app receives as PHP null leaves `config('cache.default')`

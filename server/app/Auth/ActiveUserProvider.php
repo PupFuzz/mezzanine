@@ -76,8 +76,8 @@ class ActiveUserProvider extends EloquentUserProvider
      * standard request lifecycle, not something this repository has executed under php-fpm. Every miss paid `make()` AND `check()` while a wrong password on a real
      * account paid one `check()`: two bcrypts against one. The oracle's magnitude was exactly what
      * stock Laravel's is; only its sign had flipped, and the miss path — the one an unauthenticated
-     * attacker chooses — had become the expensive one, at 2× CPU, on an endpoint whose limiter keys
-     * on email+IP and therefore does not throttle probing N addresses from one IP at all.
+     * attacker chooses — had become the expensive one, at 2× CPU, on an endpoint that one source
+     * may probe at the `login` limiter's per-source rate (`App\Providers\FortifyServiceProvider`).
      *
      * ⛔ SO THE DUMMY HASH IS PAID FOR ONCE PER DEPLOYMENT, NOT ONCE PER MISS, and the cache is
      * where a value that must outlive a request goes. The alternatives were considered and are

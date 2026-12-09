@@ -452,7 +452,8 @@ class TwoFactorResetTest extends TestCase
     // ── Rate limiting ───────────────────────────────────────────────────────────────────────
 
     /**
-     * The per-account limit, observed refusing. Three an hour is the budget; the fourth is a 429.
+     * The route's per-address limit, observed refusing. Three an hour is the budget; the fourth is a
+     * 429.
      *
      * ⚠ THIS ARM DEPENDS ON A CACHE STORE THAT PERSISTS ACROSS THE REQUESTS IN ONE TEST, which
      * `phpunit.xml`'s `CACHE_STORE=array` does within a single booted application. It is the same
@@ -479,6 +480,26 @@ class TwoFactorResetTest extends TestCase
 
         $this->post(route('two-factor.reset.send'), ['email' => 'nobody@example.com'])
             ->assertStatus(429);
+    }
+
+    /**
+     * ⛔ THE MAILBOX BOUND HOLDS HOWEVER THE ADDRESS IS SPELLED. U+034F (an ignorable combining mark)
+     * passes the `email` rule, and the collation matches `o\u{034F}ps@…` to `ops@…`, so each
+     * spelling below is a fresh per-address bucket on the route limiter. The first three are mailed,
+     * which shows they reach the account; the fourth is answered identically and mailed nothing.
+     */
+    public function test_altered_spellings_of_the_address_are_not_mailed_past_the_hourly_budget(): void
+    {
+        $user = $this->enrolledUser();
+
+        for ($n = 1; $n <= TwoFactorReset::PER_ACCOUNT_PER_HOUR + 1; $n++) {
+            $spelled = 'o'.str_repeat("\u{034F}", $n).'ps@example.com';
+
+            $this->post(route('two-factor.reset.send'), ['email' => $spelled])
+                ->assertRedirect(route('two-factor.reset.confirm'));
+        }
+
+        Notification::assertSentToTimes($user, TwoFactorResetCode::class, TwoFactorReset::PER_ACCOUNT_PER_HOUR);
     }
 
     /**
