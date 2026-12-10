@@ -13,19 +13,12 @@ use Tests\TestCase;
 
 /**
  * T6 — `docs/design/plan-13117-seat-identity.md § 3.3`, card#13117: the REST seat routes address a seat
- * by its `seat_id` alone, additively under `api_version` 1; every route that serves a seat's timeline
- * refuses a `mzr_` machine token exactly as `fleet.timeline` does; and no route carries `{install_id}`
- * beside `{seat_id}` except the kept two-segment pair.
+ * by its `seat_id` alone, under `api_version` 2; every route that serves a seat's timeline refuses a
+ * `mzr_` machine token; and no route carries `{install_id}` beside `{seat_id}`.
  */
 class TheSeatRoutesAddressASeatByItsIdTest extends TestCase
 {
     use RefreshDatabase;
-
-    /** The two routes kept for the bridge's reader until its owner says it has moved (§ 3.3, § 7). */
-    private const KEPT_PAIR = [
-        'api/fleet/seats/{install_id}/{seat_id}',
-        'api/fleet/seats/{install_id}/{seat_id}/timeline',
-    ];
 
     private function issue(string $seatId): void
     {
@@ -46,17 +39,16 @@ class TheSeatRoutesAddressASeatByItsIdTest extends TestCase
         return $body;
     }
 
-    public function test_a_seat_is_read_by_its_id_alone_and_the_pair_route_ignores_its_first_segment(): void
+    public function test_a_seat_is_read_by_its_id_alone_and_the_two_segment_route_is_gone(): void
     {
         $this->issue('seat-y');
 
         $single = $this->body($this->asSession('/api/fleet/seats/seat-y'));
-        $pair = $this->body($this->asSession('/api/fleet/seats/anything/seat-y'));
 
-        $this->assertSame(1, $single['api_version']);
+        $this->assertSame(2, $single['api_version']);
         $this->assertSame('seat-y', $single['seat_id']);
-        $this->assertSame($single, $pair, 'the two-segment route answered differently from the seat route');
 
+        $this->asSession('/api/fleet/seats/anything/seat-y')->assertNotFound();
         $this->asSession('/api/fleet/seats/nope')->assertNotFound();
     }
 
@@ -66,11 +58,12 @@ class TheSeatRoutesAddressASeatByItsIdTest extends TestCase
         $this->issue('timeline');
 
         $this->assertSame('seat-y', $this->asSession('/api/fleet/seats/seat-y/timeline')->assertOk()->json('seat_id'));
-        // Registration order (§ 3.3): `/{seat_id}/timeline` wins over `/{install_id}/{seat_id}`, so a seat
-        // named `timeline` reaches its own timeline at `/timeline/timeline`.
+        // A seat named `timeline` reaches its own timeline at `/timeline/timeline`, and its seat object at
+        // `/timeline`.
         $this->assertSame('timeline', $this->asSession('/api/fleet/seats/timeline/timeline')->assertOk()->json('seat_id'));
         $this->assertNotNull($this->asSession('/api/fleet/seats/timeline/timeline')->json('limit'),
             'the seat route answered where the timeline route should have');
+        $this->assertSame('timeline', $this->asSession('/api/fleet/seats/timeline')->assertOk()->json('seat_id'));
     }
 
     /**
@@ -88,22 +81,22 @@ class TheSeatRoutesAddressASeatByItsIdTest extends TestCase
             fn (array $r) => str_ends_with((string) $r['action'], 'FleetController@timeline'),
         ), 'uri');
 
-        $this->assertCount(2, $uris, 'expected the seat timeline route and the kept two-segment one');
+        $this->assertNotSame([], $uris, 'no route serves a timeline, so this leg measured nothing');
 
         foreach ($uris as $uri) {
-            $path = '/'.strtr($uri, ['{install_id}' => 'anything', '{seat_id}' => 'seat-y']);
+            $path = '/'.strtr($uri, ['{seat_id}' => 'seat-y']);
 
             $this->call('GET', $path, server: ['HTTP_AUTHORIZATION' => 'Bearer '.$token, 'HTTP_ACCEPT' => 'application/json'])
                 ->assertUnauthorized();
         }
     }
 
-    /** The route leg: no URI pairs `{install_id}` with `{seat_id}` outside the kept two. */
+    /** The route leg: no URI pairs `{install_id}` with `{seat_id}`. */
     public function test_no_route_pairs_the_install_and_seat_segments(): void
     {
         $paired = array_values(array_filter(
             array_column($this->routes(), 'uri'),
-            fn (string $uri) => str_contains($uri, '{install_id}') && str_contains($uri, '{seat_id}') && ! in_array($uri, self::KEPT_PAIR, true),
+            fn (string $uri) => str_contains($uri, '{install_id}') && str_contains($uri, '{seat_id}'),
         ));
 
         $this->assertSame([], $paired);

@@ -25,7 +25,7 @@ class AnObserverReadsTheFleetTest extends FeedTestCase
         $observer = User::factory()->twoFactorConfirmed()->observer()->create();
         $this->assertFalse($observer->isOperator(), 'the precondition: this account is an observer');
 
-        $seat = '/api/fleet/seats/'.self::INSTALL.'/'.self::SEAT;
+        $seat = '/api/fleet/seats/'.self::SEAT;
 
         foreach ([
             '/dashboard',                                    // the lobby

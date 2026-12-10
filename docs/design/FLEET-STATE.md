@@ -1125,7 +1125,7 @@ sentence of this section is unchanged, and it is the whole of what
 [FLOOR.md § 2.3](FLOOR.md#23-membership-a-seat-or-an-install-the-client-does-not-hold) protects.
 
 ⚠ **AMENDED 2026-09-08 (card#9070) — the act now has TWO operator entry points and still exactly ONE
-implementation.** The admin console's agent module (`POST /admin/agents/{install_id}/{seat_id}/retire`,
+implementation.** The admin console's agent module (`POST /admin/agents/{seat_id}/retire`,
 session + MFA) performs the same act, and the transaction described below moved out of the command into
 `App\Fleet\SeatRetirement`, which both callers use. **Every sentence in this section stands
 unchanged**: retirement is an operator act, no timeout stands in for one, and nothing else writes those
@@ -1153,7 +1153,7 @@ recompute then agrees with it on every later pass rather than racing it, because
 
 | Question | Answer |
 |---|---|
-| Does a retired seat appear in the snapshot? | **No** — the read queries stop selecting it **at `retired_at`**, in the same transaction that announces the retirement (card#9078). Every seat-scoped read surface answers together: the snapshot, `GET /api/fleet/seats/{install}/{seat}`, the timeline, § 8.2.4's population and the console's own agent list all read one predicate, so there is no window in which one has dropped the seat and another still serves it |
+| Does a retired seat appear in the snapshot? | **No** — the read queries stop selecting it **at `retired_at`**, in the same transaction that announces the retirement (card#9078). Every seat-scoped read surface answers together: the snapshot, `GET /api/fleet/seats/{seat_id}`, the timeline, § 8.2.4's population and the console's own agent list all read one predicate, so there is no window in which one has dropped the seat and another still serves it |
 | Is it purged? | **No.** `seats` is retained forever ([§ 6.7](#67-retention-and-purge)); the disappearance is a **read filter**, not a deletion, so an operator query can still find the row and its reason — and the admin console renders exactly that query as its **retired seats** list. ⛔ Both halves are asserted by [AT-D2-23](#at-d2-23-a-retired-seats-desk-goes-and-only-an-announcement-removes-it), because a DELETE would satisfy the row above on its own |
 | Where does the record live once the desk is gone? | the **admin console** (card#9070's agent module). The retirement record does not disappear; it moves off a floor that cannot hold it — a desk was never a queryable home for *who retired this seat, when and why*, and it cost a slot on a finite floor to be one badly |
 | What do connected clients see at the moment of retirement? | the `seat.retired` feed message and the delta carrying `render_state: "retired"`, **both published by the retirement act in the transaction that sets the columns** ([§ 2.1](#21-processes), [§ 8.3](#83-the-websocket-delta-feed)) — so the change is immediate rather than up to one sweep pass late, it carries `cause: operator` rather than `staleness_sweep`, and `seat.retired` reaches the wire at all, which nothing else in this document would have done. ⭐ **Those two messages ARE the removal**: [FLOOR.md § 3.5](FLOOR.md#35-retirement-and-the-only-removal) takes the desk off the floor on them, and a client that missed them learns from the next full snapshot instead. A desk still never disappears because data went missing — only because a retirement was announced |
@@ -4018,26 +4018,28 @@ no second copy of a number the wire already carries.
 | **SSE** `GET /api/fleet/stream` ([§ 8.3](#83-the-websocket-delta-feed)) | the browser only | **together** — the client JavaScript is served by the same deploy that serves the feed | carries `feed_version` for detection, but **no support window and no N/N-1 obligation**: there is never a client in the wild older than the server. A client that sees an unknown `feed_version` stops applying deltas and tells the user to reload — it does not attempt a compatibility dance it cannot win |
 | **REST** `GET /api/building/*` ([§ 8.7](#87-the-building-surface--the-layout-the-room-maps-and-the-message-that-says-one-changed)) | the browser only | **together** — the same deploy serves the client that fetches it | carries `api_version` for detection and takes **the stream row's posture, not the fleet REST row's**: no support window and no N/N-1 obligation, because its one consumer ships with the server. It is a REST surface because a map is fetched once and cached by version rather than streamed; it is outside `/api/fleet/*` because an authored document is not a fleet fact ([FLOOR.md § 4.6](FLOOR.md#46-the-building-layout)). The property that would move it to the first row is checkable: a machine consumer of its own that upgrades on its own schedule |
 
-⭐ **card#13117 changed the first row's surface under `api_version` 1, additively, and declared the
-meaning drift to its machine consumer's owner** rather than bumping the version, because that consumer —
-the bridge's idle nudge (`agent-webhook-bridge`'s `FleetSnapshotReader`) — refuses every body whose
-`api_version` is not `1`, so a bump would turn every nudge *unmeasured* from the deploy on. What changed:
-the snapshot's `installs[].install_id` is the **room** the console placed the seat in (a key that never
-changes, on a room that can be retired, holding seats that can be moved), no longer the install the token
-was issued under; a group `unassigned` appears whenever a live seat is in no room; `seat_id` is unique
-across the site; `GET /api/fleet/seats/{seat_id}` and `…/{seat_id}/timeline` were added beside the
-two-segment routes, which are kept and ignore their `{install_id}`. **The declaration, as posted to the
-bridge's owner before the change merged**, is
-[`plan-13117-seat-identity.md § 7`](plan-13117-seat-identity.md)'s second row, and it is quoted in the
-release note's *Upgrade warnings*. **The bump to `api_version` 2 and the removal of the two-segment routes
-are gated on that owner's word that its reader has moved — a gate, not a clock** (D1 § 3.3's overlap
-rule); until then this document plans neither.
-
 **Stating the second row is the point.** Inheriting D1's wire-compatibility discipline for a channel
 whose two ends ship in one act would cost a support window, a version negotiation and a set of rules
 nobody can ever exercise — and an obligation nobody can exercise is one nobody maintains. The asymmetry
 is deliberate and rests on a property that is checkable: if the delta feed ever gains a consumer that
 upgrades on its own schedule, this row is wrong and the row above it applies.
+
+**The fleet REST surface's `api_version`, by value.** `App\Read\Snapshot::API_VERSION` is the one
+place the code declares the version it serves, and every fleet REST body carries it. The server
+serves one version at a time; the window a meaning change owes is held by the consumer, which reads
+both versions across the change.
+
+| `api_version` | What a consumer reads at this version |
+|---|---|
+| 1 | `installs[].install_id` is the install the seat's token was issued under, and a seat is addressed `/api/fleet/seats/{install_id}/{seat_id}`. card#13117's first slices changed this surface under version 1 additively — the seat-id routes beside the two-segment ones, the `unassigned` group — and declared version 2's meaning drift to the bridge's owner ([`plan-13117-seat-identity.md § 7`](plan-13117-seat-identity.md)'s second row) |
+| 2 | card#13117: `installs[].install_id` is the **room** the admin console placed the seat in — a key that never changes, on a room that can be retired, holding seats that can be moved; a group `unassigned` holds every live seat in no room; `seat_id` is unique across the whole site, so a consumer selects a seat by `seat_id` alone. A seat and its timeline are addressed `/api/fleet/seats/{seat_id}` and `…/{seat_id}/timeline`, and the two-segment routes answer `404`. The body's shape is version 1's |
+
+**Why the move to 2 waited on a gate, not a clock** (D1 § 3.3's overlap rule). The surface's machine
+consumer this repository can read, the bridge's idle nudge (`agent-webhook-bridge`'s `FleetSnapshotReader`), refused every body
+whose `api_version` it did not read, so a bump ahead of its reader would have turned every nudge
+*unmeasured* from the deploy on. The bump landed once the bridge's owner confirmed that its reader
+accepts versions 1 and 2, which it does from `agent-webhook-bridge` v0.113.0. A bridge older than that
+reads every idle nudge as *unmeasured* against a server at version 2.
 
 ### 8.2 REST
 
@@ -4047,8 +4049,8 @@ are `application/json; charset=utf-8` and carry `server_time`.
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
 | `GET` | `/api/fleet/snapshot` | session+MFA **or** `mzr_` token | the whole fleet: every room, every seat, current state — grouped under `installs[]` by the seat's room, a seat in no room under the group `unassigned` (card#13117). The snapshot half of snapshot-then-deltas, and the watchdog's entire interface |
-| `GET` | `/api/fleet/seats/{seat_id}?resync_from=<state_version>` — and, kept for the bridge's reader until [§ 8.1](#81-two-surfaces-two-compatibility-postures)'s gate opens, `/api/fleet/seats/{install_id}/{seat_id}`, whose `{install_id}` is ignored (card#13117) | session+MFA **or** `mzr_` token | one seat: its state object plus the drill-down extras (counters, predicates, open calls, session). `resync_from` is **optional** and is the client's last applied `state_version`: when it is present and the seat's current version exceeds it by more than 1, the server increments `feed_gap_detected` ([§ 8.5](#85-gaps-reconnect-and-why-state_version-is-not-seq)). It changes nothing about the response |
-| `GET` | `/api/fleet/seats/{seat_id}/timeline?limit=&before=` — and the kept `/api/fleet/seats/{install_id}/{seat_id}/timeline` (card#13117) | session+MFA — **both routes** ([§ 9](#9-read-side-authentication)) | the recent-activity window for D3's drill-down: the seat's renderable events, newest first, `limit` ≤ 200, default 50 |
+| `GET` | `/api/fleet/seats/{seat_id}?resync_from=<state_version>` | session+MFA **or** `mzr_` token | one seat: its state object plus the drill-down extras (counters, predicates, open calls, session). `resync_from` is **optional** and is the client's last applied `state_version`: when it is present and the seat's current version exceeds it by more than 1, the server increments `feed_gap_detected` ([§ 8.5](#85-gaps-reconnect-and-why-state_version-is-not-seq)). It changes nothing about the response |
+| `GET` | `/api/fleet/seats/{seat_id}/timeline?limit=&before=` | session+MFA only ([§ 9](#9-read-side-authentication)) | the recent-activity window for D3's drill-down: the seat's renderable events, newest first, `limit` ≤ 200, default 50 |
 | `GET` | `/api/fleet/health` | session+MFA **or** `mzr_` token | fleet-level health only, no seat data: store, fold, sweep, ingest recency, counts — **plus the fleet-scoped counters**, which this endpoint alone carries ([§ 8.2.4](#824-the-fleet-health-object)) |
 **There is no fifth FLEET endpoint, and the fleet plane still serves no floor map — but a map IS
 served, on a surface of its own, and the sentence that stood here until 2026-09-12 is REVERSED.**
@@ -4470,7 +4472,7 @@ mechanism for a case that does not exist and the trigger is one number away from
 
 ```json
 {
-  "api_version": 1,
+  "api_version": 2,
   "server_time": "2026-08-23T14:23:14.400Z",
   "fleet": {
     "db": "ok",
@@ -4555,7 +4557,7 @@ newest call is a short one; the `subagents` entry is that same dispatch, by `cal
 
 #### 8.2.3 The seat detail response
 
-`GET /api/fleet/seats/aimla/aimla-pm` returns `aimla-pm`'s object above inside the REST envelope — `api_version`
+`GET /api/fleet/seats/aimla-pm` returns `aimla-pm`'s object above inside the REST envelope — `api_version`
 and `server_time` first, as the snapshot carries them, then the object's own members, then a `detail`
 member. `detail` carries the full
 `heartbeat_counters` and `heartbeat_predicates` snapshots, this plane's `seat_counters` rows, the open
@@ -5660,7 +5662,7 @@ ruling of 2026-10-23 (card#12239 r2) makes that the whole of the coordination su
 
 **Rule:** a client applies a delta iff `delta.state_version == local.state_version + 1`. If it is
 greater, deltas were lost: the client **re-syncs that one seat** via
-`GET /api/fleet/seats/{install}/{seat}?resync_from=<its last applied version>`. If it is less than or
+`GET /api/fleet/seats/{seat_id}?resync_from=<its last applied version>`. If it is less than or
 equal, the delta is a duplicate or a straggler and is discarded.
 
 **`feed_gap_detected` is counted by the server, from that parameter, and the parameter exists because
@@ -6017,7 +6019,7 @@ CSPRNG, SHA-256 at rest, a greppable prefix — and cites it rather than re-deri
 | the floor, the drill-down, the stream, and REST from a browser | **Laravel session + MFA** (Fortify + TOTP, D-04; card #7334) | `docs/PLAN.md § 3`: MFA gates the page, the feed **and** the REST snapshot — and on the stream the gate is re-applied every **15 s** for as long as it is open, below |
 | REST from a machine consumer | **`Authorization: Bearer mzr_<43 base64url chars>`** | scope `fleet_read`, read-only. **Never valid on the ingest**, and an `mzn_` ingest token is never valid here: distinct prefixes, distinct tables, and a token presented on the wrong surface is `401`, counting `token_wrong_surface`, and an operator alert |
 | the stream, from a machine consumer | **not supported** | refused by operator ruling, 2026-09-13 ([§ 14](#14-open-questions-for-the-review-loop) item 15); the reason it was first refused is gone — see below |
-| the seat timeline — **every route that serves one**: `GET /api/fleet/seats/{seat_id}/timeline` and the kept `GET /api/fleet/seats/{install_id}/{seat_id}/timeline` ([§ 8.2](#82-rest)) | **Laravel session + MFA only** | an `mzr_` token presented to either is refused `401`. ⚠ The rule is enforced **by route name** (`App\Http\Middleware\FleetReadGate::SESSION_ONLY_ROUTES`), so a timeline route under a new name is open to a machine token until it is listed — card#13117's seat-id timeline route is, and `TheSeatRoutesAddressASeatByItsIdTest` presents a token to every route whose action is the timeline, selected from the route table rather than by name. Closing routes by default — an attribute the gate reads instead of a list — is a hardening named here and not built |
+| the seat timeline — **every route that serves one**: `GET /api/fleet/seats/{seat_id}/timeline` ([§ 8.2](#82-rest)) | **Laravel session + MFA only** | an `mzr_` token presented to it is refused `401`. ⚠ The rule is enforced **by route name** (`App\Http\Middleware\FleetReadGate::SESSION_ONLY_ROUTES`), so a timeline route under a new name is open to a machine token until it is listed, and `TheSeatRoutesAddressASeatByItsIdTest` presents a token to every route whose action is the timeline, selected from the route table rather than by name. Closing routes by default — an attribute the gate reads instead of a list — is a hardening named here and not built |
 | the building surface — `GET /api/building` and `GET /api/building/rooms/{install_id}/map` ([§ 8.7](#87-the-building-surface--the-layout-the-room-maps-and-the-message-that-says-one-changed)) | **Laravel session + MFA only** | browser-only, like the timeline: an `mzr_` token presented to it is refused `401` exactly as the timeline refuses one, and it is **not** `token_wrong_surface` — the token is on the read side, on a route the read side reserves for a session. The map is furniture and would be harmless in a machine's hands; what refusing buys is one fewer surface with a compatibility window, which is [§ 8.1](#81-two-surfaces-two-compatibility-postures)'s reason for its posture |
 
 **The stream re-checks its own authorization every 15 s, so revocation on an open connection is a
@@ -6520,7 +6522,7 @@ status update — so every exit below is an event and none is a clock.*
 
 - **Build:** a client harness; drop exactly one `seat.delta` in flight.
 - **GREEN:** the client sees `state_version` jump by 2, fetches
-  `GET /api/fleet/seats/{install}/{seat}?resync_from=<its last applied version>`, converges to the
+  `GET /api/fleet/seats/{seat_id}?resync_from=<its last applied version>`, converges to the
   server's state, and **the server** increments `feed_gap_detected` — assert the counter on the server
   after the request, because the counter has exactly one write path and it is that query parameter
   ([§ 8.5](#85-gaps-reconnect-and-why-state_version-is-not-seq)). The rest of the fleet is untouched — assert other seats' versions did not move.
@@ -6968,7 +6970,7 @@ the whole reason this test was not simply removed with its behaviour.
 - **GREEN — the desk goes at the announcement:** connected clients receive `seat.retired` **and** the
   delta carrying `render_state: "retired"`, at one `state_version`; and the very next snapshot does
   **not** carry the seat, `fleet.seats_total` has dropped it, and
-  `GET /api/fleet/seats/{install}/{seat}` and its timeline both answer `404 seat_not_found` — one
+  `GET /api/fleet/seats/{seat_id}` and its timeline both answer `404 seat_not_found` — one
   predicate, every read surface, no window between them ([§ 4.10](#410-retirement-is-a-rendered-state)).
 - **GREEN — and it was a read filter, not a deletion:** the row is still in `seats` with its
   `retired_by` and `retired_reason`, and the admin console's retired-seat list renders it. **Assert
@@ -7403,7 +7405,7 @@ fresh store and the suite's default seat, every RED a plant seen to break its se
   `tool.end`. The seventh
   seat's row ends open, `working`, with its title filled: the `working` was not refused by the spawn's
   later `applied_*` triple, and the spawn was not refused by the activity's.
-  `GET /api/fleet/seats/{install}/{seat}`'s open-call list carries `activity_state` on every dispatch call,
+  `GET /api/fleet/seats/{seat_id}`'s open-call list carries `activity_state` on every dispatch call,
   the capped array and the uncapped list agreeing element by element. `SeatObjectMatchesTheDocumentTest`
   passes with the row moved into the § 8.2.1 table, and `verify-fleet-state.py` re-prints the § 8.2.1 size
   table and the FLOOR G3 figures from the re-cut blocks.

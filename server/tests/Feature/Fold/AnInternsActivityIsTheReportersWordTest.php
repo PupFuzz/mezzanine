@@ -68,7 +68,7 @@ class AnInternsActivityIsTheReportersWordTest extends FeedTestCase
     /** @return array<string, mixed> the seat's § 8.2.1 object from the seat REST */
     private function served(): array
     {
-        return $this->asMachine($this->readToken(), '/api/fleet/seats/'.self::INSTALL.'/'.self::SEAT)
+        return $this->asMachine($this->readToken(), '/api/fleet/seats/'.self::SEAT)
             ->assertOk()->json();
     }
 
@@ -284,7 +284,7 @@ class AnInternsActivityIsTheReportersWordTest extends FeedTestCase
             'the dispatch was not carried by one version and dropped by the next');
 
         $listed = array_column($this->actingAs($this->enrolled())
-            ->getJson('/api/fleet/seats/'.self::INSTALL.'/'.self::SEAT.'/timeline')->assertOk()->json('events'), 'event_id');
+            ->getJson('/api/fleet/seats/'.self::SEAT.'/timeline')->assertOk()->json('events'), 'event_id');
         $this->assertContains($open['event_id'], $listed, 'the drill-down timeline does not list the dispatch\'s open');
         $this->assertContains($close['event_id'], $listed, 'the drill-down timeline does not list the dispatch\'s close');
     }

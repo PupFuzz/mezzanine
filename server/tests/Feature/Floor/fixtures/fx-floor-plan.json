@@ -1,7 +1,7 @@
 {
   "note": "NOT one of docs/design/FLOOR.md \u00a7 11's tabled fixtures. \u00a7 4.6's COMPOSITION \u2014 the default arrangement at \u00a7 12's gap, a planned floor's origins over its hallway, the floor's extent as the union \u2014 plus \u00a7 9 F16 (a room map request that fails), F17 (the layout request that fails) and F18 (two footprints sharing a pixel past every write's refusal). Three rooms: `aimla` renders a 6-desk map for four seats, `beta` a ONE-desk map for three, so \u00a7 3.2's overflow row is reachable in every run, and `gamma` is a room the fleet reports no seat for. `plan_grouped_desks` is `plan_default` with `aimla`'s `desks` layer moved inside a Tiled `group` layer, which \u00a7 10.3's reader accepts at the write (card#11187), and `beta`'s left at the top level as the same run's control.",
   "snapshot": {
-    "api_version": 1,
+    "api_version": 2,
     "server_time": "2026-08-23T14:23:14.400Z",
     "fleet": {
       "db": "ok",
@@ -621,7 +621,7 @@
           {
             "status": 200,
             "body": {
-              "api_version": 1,
+              "api_version": 2,
               "server_time": "2026-08-23T14:23:14.400Z",
               "fleet": {
                 "db": "ok",
@@ -2151,7 +2151,7 @@
           {
             "status": 200,
             "body": {
-              "api_version": 1,
+              "api_version": 2,
               "server_time": "2026-08-23T14:23:14.400Z",
               "fleet": {
                 "db": "ok",
@@ -3970,7 +3970,7 @@
           {
             "status": 200,
             "body": {
-              "api_version": 1,
+              "api_version": 2,
               "server_time": "2026-08-23T14:23:14.400Z",
               "fleet": {
                 "db": "ok",
@@ -5512,7 +5512,7 @@
           {
             "status": 200,
             "body": {
-              "api_version": 1,
+              "api_version": 2,
               "server_time": "2026-08-23T14:23:14.400Z",
               "fleet": {
                 "db": "ok",
@@ -6447,7 +6447,7 @@
           {
             "status": 200,
             "body": {
-              "api_version": 1,
+              "api_version": 2,
               "server_time": "2026-08-23T14:23:14.400Z",
               "fleet": {
                 "db": "ok",
@@ -7953,7 +7953,7 @@
           {
             "status": 200,
             "body": {
-              "api_version": 1,
+              "api_version": 2,
               "server_time": "2026-08-23T14:23:14.400Z",
               "fleet": {
                 "db": "ok",
@@ -10120,7 +10120,7 @@
           {
             "status": 200,
             "body": {
-              "api_version": 1,
+              "api_version": 2,
               "server_time": "2026-08-23T14:23:14.400Z",
               "fleet": {
                 "db": "ok",
@@ -12903,7 +12903,7 @@
           {
             "status": 200,
             "body": {
-              "api_version": 1,
+              "api_version": 2,
               "server_time": "2026-08-23T14:23:14.400Z",
               "fleet": {
                 "db": "ok",

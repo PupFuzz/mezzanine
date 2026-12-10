@@ -11,7 +11,7 @@ use App\Read\SeatObject;
  *
  * § 8.5's rule: "a client applies a delta iff `delta.state_version == local.state_version + 1`. If
  * it is greater, deltas were lost: the client **re-syncs that one seat** via
- * `GET /api/fleet/seats/{install}/{seat}?resync_from=<its last applied version>`."
+ * `GET /api/fleet/seats/{seat_id}?resync_from=<its last applied version>`."
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ THE SERVER PROPERTY THIS TEST IS REALLY ABOUT: ONE DELTA IS EXACTLY ONE VERSION.
@@ -195,7 +195,7 @@ class At8DeltaGapTest extends FeedTestCase
         $token = $this->readToken();
 
         for ($i = 0; $i < 5; $i++) {
-            $this->asMachine($token, '/api/fleet/seats/'.self::INSTALL.'/'.self::SEAT)->assertOk();
+            $this->asMachine($token, '/api/fleet/seats/'.self::SEAT)->assertOk();
         }
 
         $this->assertSame(0, $this->globalCounter('feed_gap_detected'));
@@ -203,14 +203,14 @@ class At8DeltaGapTest extends FeedTestCase
         // A CLIENT ONE BEHIND IS NOT A GAP EITHER — § 8.5 counts only when "the seat's current
         // version EXCEEDS IT BY MORE THAN 1".
         $current = (int) $this->state()->state_version;
-        $this->asMachine($token, '/api/fleet/seats/'.self::INSTALL.'/'.self::SEAT.'?resync_from='.($current - 1))
+        $this->asMachine($token, '/api/fleet/seats/'.self::SEAT.'?resync_from='.($current - 1))
             ->assertOk();
 
         $this->assertSame(0, $this->globalCounter('feed_gap_detected'));
 
         // …and one that IS behind by more than 1 does move it, or the two lines above measure a
         // counter nothing can increment.
-        $this->asMachine($token, '/api/fleet/seats/'.self::INSTALL.'/'.self::SEAT.'?resync_from='.($current - 3))
+        $this->asMachine($token, '/api/fleet/seats/'.self::SEAT.'?resync_from='.($current - 3))
             ->assertOk();
 
         $this->assertSame(1, $this->globalCounter('feed_gap_detected'));
@@ -228,7 +228,7 @@ class At8DeltaGapTest extends FeedTestCase
         $current = (int) $this->state()->state_version;
 
         $this->asMachine($this->readToken(),
-            '/api/fleet/seats/'.self::INSTALL.'/'.self::SEAT.'?resync_from='.($current + 500))
+            '/api/fleet/seats/'.self::SEAT.'?resync_from='.($current + 500))
             ->assertOk();
 
         $this->assertSame(0, $this->globalCounter('feed_gap_detected'));
@@ -325,10 +325,10 @@ class At8DeltaGapTest extends FeedTestCase
     {
         $token = $this->readToken();
 
-        return function (string $installId, string $seatId, int $from) use ($token): array {
+        return function (string $seatId, int $from) use ($token): array {
             return $this->asMachine(
                 $token,
-                '/api/fleet/seats/'.$installId.'/'.$seatId.'?resync_from='.$from,
+                '/api/fleet/seats/'.$seatId.'?resync_from='.$from,
             )->assertOk()->json();
         };
     }

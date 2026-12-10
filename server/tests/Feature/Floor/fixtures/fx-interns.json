@@ -1,7 +1,7 @@
 {
   "note": "docs/design/FLOOR.md \u00a7 11's `fx-interns`: one seat whose `subagents` goes 0 -> 8 -> 8-with-`subagents_open`-9, including one element with `title: null`. The array stops at \u00a7 8.1's cap of 8, so the second delta patches the COUNT and not the array \u2014 which is why it gains and loses no `call_id` and fires no \u00a7 6.2 A10 row.",
   "snapshot": {
-    "api_version": 1,
+    "api_version": 2,
     "server_time": "2026-08-23T14:23:14.400Z",
     "fleet": {
       "db": "ok",
@@ -119,7 +119,7 @@
           {
             "status": 200,
             "body": {
-              "api_version": 1,
+              "api_version": 2,
               "server_time": "2026-08-23T14:23:14.400Z",
               "fleet": {
                 "db": "ok",

@@ -126,7 +126,7 @@ trait DrivesTheDrillDownClient
     protected function seatBody(array $overrides = [], ?array $detail = null): array
     {
         return array_merge([
-            'api_version' => 1,
+            'api_version' => 2,
             'server_time' => self::NOW,
             'install_id' => 'aimla',
             'seat_id' => 'aimla-pm',
@@ -292,7 +292,7 @@ trait DrivesTheDrillDownClient
     protected function timelineBody(?array $events = null): array
     {
         return [
-            'api_version' => 1,
+            'api_version' => 2,
             'server_time' => self::NOW,
             'install_id' => 'aimla',
             'seat_id' => 'aimla-pm',

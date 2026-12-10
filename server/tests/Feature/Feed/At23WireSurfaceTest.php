@@ -176,7 +176,7 @@ class At23WireSurfaceTest extends FeedTestCase
         // 4 — every seat-scoped read surface agrees with the floor. § 4.10: "the READ QUERIES stop
         // selecting it" — plural. A desk gone from the floor and reachable by URL is the same row
         // existing on one surface and not another.
-        $this->asMachine($this->readToken(), '/api/fleet/seats/'.self::INSTALL.'/'.self::SEAT)
+        $this->asMachine($this->readToken(), '/api/fleet/seats/'.self::SEAT)
             ->assertNotFound()
             ->assertJsonPath('error', 'seat_not_found');
 
