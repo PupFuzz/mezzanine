@@ -32,6 +32,11 @@
  * monitor faces its sitter and an intern's laptop its intern. A sitter stands half the slab's depth behind the slab's
  * back edge: its chair's centre, chosen (no figure in the scene places a chair in plan).
  *
+ * ⛔ WHICH WAY AN INTERN's SEAT FACES IS ITS DESK's DECLARATION (plan § 15.7): the scene's desk carries `seat_facing`
+ * (`desk-layout.js`'s `SEAT_FACING`), the step in plan from a seat to the floor in front of it. Each couch and each intern
+ * at the desk is turned to it (`turnOf()`: its `turn` about `y`, the kit's front being `+z`), and an intern walker's step
+ * onto its seat is measured along it (`walkerAt()`).
+ *
  * ⛔ A PIECE STANDS AGAINST THE WALL ITS TILE TOUCHES, ITS BACK TO IT (rule W, plan § 15.3): a standing tile's rect is a
  * picture, its foot line a picture-height in front of the wall an author drew it against. So a piece the scene read a
  * wall for (`floor-walls.js`'s `standingAgainst()`, the entry's `against` and `face`) stands with its back on that wall's
@@ -94,16 +99,28 @@ export const COUCH_SEAT_Y = COUCH_SCALE * COUCH.seat.y;
 export const COUCH_MARGIN = (STOOL_PITCH - STOOL_W) / 2 / UNIT;
 
 /**
+ * The turn about `y`, radians, that brings a piece's front — the kit's `+z` — to face along a plan step `facing` (scene px
+ * axes, `y` down the screen being `+z`): the sign rule W's turns and a walker's heading (`body-paint.js`) both keep.
+ */
+export function turnOf(facing) {
+    return Math.atan2(facing.x, facing.y);
+}
+
+/**
  * A desk's couches (decision 86: a couch a row of its side table's seats, as long as that row's places), each as the
- * box the furniture fits the file's lengthened box to — `at` its foot's centre, `w`, `h`, `d`, in world units. The seats
+ * box the furniture fits the file's lengthened box to — `at` its foot's centre, `w`, `h`, `d`, in world units, turned
+ * `turn` about `y` (its desk's seat facing, `turnOf()`). The seats
  * are the side table's own (`seat_at`, offsets inside the table; a row's foot line is a seat's foot), each row's arms'
  * inner faces (`left`, `right`) `COUCH_MARGIN` outside its first and last interns' frames, and its depth and front edge
  * the row's footprint's (`couchFootprint()`), so each intern's foot is on its seat and the aisle in front stays clear.
+ * Its `w` runs along the row and its `d` down the screen, as the row's footprint does, so a couch turned off `0` stands
+ * on its footprint only once the footprint is laid along the facing (plan § 15.7.4).
  *
  * @param {object} e the desk's `side-table` element
  * @param {function(object): object} at the scene-px-to-world map of the floor's slab
+ * @param {number} turn the desk's seats' turn
  */
-function couchesOf(e, at) {
+function couchesOf(e, at, turn) {
     const rows = new Map();
 
     for (const s of e.seat_at) {
@@ -128,6 +145,7 @@ function couchesOf(e, at) {
             w: boxRight - boxLeft,
             h: COUCH_SCALE * COUCH.h,
             d: plan.h / UNIT,
+            turn,
         });
     });
 }
@@ -264,10 +282,10 @@ export function anchorPoint(slab, anchor, right) {
 /**
  * WHERE A WALKER IS `tMs` into its effect — `route.js`'s `pointAt()` lifted onto the slab — with where it is drawn
  * (`floor`, `cab` or `inside`), or `null` for an effect with no legs. An intern on its seat's STEP (card#13033: the
- * router's straight step between its stool's foot and its front cell, `route()`) is `step` — it faces the front as it
- * gets on or off — and is lifted as it crosses its couch: from the floor at the footprint's front edge to its seat's
- * height at its foot, in proportion to the way between, so it rises onto the cushion as it steps back and comes down
- * as it steps off, and stands at the seat's height where it is then drawn seated.
+ * router's straight step between its stool's foot and its front cell along the seat's facing, `route()`) is `step` — it
+ * faces the front as it gets on or off — and is lifted as it crosses its couch: from the floor at the footprint's front
+ * edge to its seat's height at its foot, in proportion to the way between along the facing, so it rises onto the cushion
+ * as it steps back and comes down as it steps off, and stands at the seat's height where it is then drawn seated.
  *
  * ⛔ `shown` IS WHETHER THE 3-D FLOOR DRAWS IT THERE: on the floor, always (at its walk's end it stands where it stopped
  * until the next paint seats it, its body the desk's under one key); in the cab, through the walk's cab span
@@ -284,9 +302,12 @@ export function walkerAt(slab, walker, tMs) {
 
     const w = worldOf(slab, p);
     const seat = walker.seat;
+    // The point's way from the foot along the seat's facing, and across it.
+    const along = seat === null ? 0 : (p.x - seat.foot.x) * seat.facing.x + (p.y - seat.foot.y) * seat.facing.y;
+    const across = seat === null ? 0 : (p.x - seat.foot.x) * seat.facing.y - (p.y - seat.foot.y) * seat.facing.x;
     // The step runs from the foot to its front cell's centre, under a lattice cell past the couch's front edge.
-    const step = seat !== null && Math.abs(p.x - seat.foot.x) < 1e-6 && p.y > seat.foot.y - 1e-6 && p.y <= seat.front + COUCH_FOOTPRINT.depth;
-    const lift = step ? seat.lift * Math.min(1, Math.max(0, (seat.front - p.y) / (seat.front - seat.foot.y))) : 0;
+    const step = seat !== null && Math.abs(across) < 1e-6 && along > -1e-6 && along <= seat.front + COUCH_FOOTPRINT.depth;
+    const lift = step ? seat.lift * Math.min(1, Math.max(0, (seat.front - along) / seat.front)) : 0;
 
     const ride = p.where === 'cab' ? cabSpan(walker.effect) : null;
     const shown = p.where === 'floor' || (ride !== null && tMs >= ride.from && tMs < ride.to);
@@ -388,8 +409,9 @@ export function floorWorld(scene) {
 
     const desks = [];
     const labels = [];
-    // Each desk's interns' seat height, by the desk's key — what an intern's step lifts it to (`walkerAt()`).
-    const lifts = new Map();
+    // Each desk's interns' seats, by the desk's key: the height an intern's step lifts it to and the way it is measured
+    // along (`walkerAt()`), and the turn its intern faces as it steps.
+    const seats = new Map();
 
     for (const d of scene.desks) {
         const plan = deskSlab({ x: d.box.x, y: d.box.y + d.box.h });
@@ -412,8 +434,9 @@ export function floorWorld(scene) {
         // An intern sits on its couch's seat; at a desk the scene draws without a side table (a placeholder's, § 9 F14)
         // it stands on the floor, as the 2-D floor draws it.
         const internLift = sideTable === undefined ? 0 : COUCH_SEAT_Y;
+        const turn = turnOf(d.seat_facing);
 
-        lifts.set(d.key, internLift);
+        seats.set(d.key, { lift: internLift, facing: d.seat_facing, turn });
 
         desks.push(Object.freeze({
             key: d.key,
@@ -430,7 +453,7 @@ export function floorWorld(scene) {
                 chair: part('chair', () => sitterZ),
                 monitor: part('monitor-frame', () => plan.y + plan.h / 2),
                 props: part('desk-props', () => plan.y + plan.h / 2),
-                sideTable: sideTable === undefined ? null : Object.freeze(couchesOf(sideTable, at)),
+                sideTable: sideTable === undefined ? null : Object.freeze(couchesOf(sideTable, at, turn)),
             }),
             sitter: character === undefined ? null : Object.freeze({
                 key: d.key,
@@ -453,6 +476,7 @@ export function floorWorld(scene) {
                 animation: e.animation,
                 at: Object.freeze({ ...at({ x: e.x + e.w / 2, y: e.y + e.h }), y: topOf(slab) + internLift }),
                 h: e.h / UNIT,
+                turn,
             }))),
             screen: monitor === undefined ? null : Object.freeze({
                 facing: 'sitter',
@@ -661,11 +685,13 @@ export function floorWorld(scene) {
         };
     };
 
-    // An intern walker's seat: its stool's foot, the plan depth of its couch's front edge, and the height it sits at.
+    // An intern walker's seat: its stool's foot, the way the seat faces, how far along that its couch's front edge stands
+    // from the foot, the height it sits at, and the turn it faces as it steps on or off.
     const seatOf = (fx) => {
         const foot = typeof fx.intern_key === 'string' ? scene.slot_feet[keyOf(fx)]?.[fx.slot] ?? null : null;
+        const seat = seats.get(keyOf(fx));
 
-        return foot === null ? null : Object.freeze({ foot, front: foot.y + COUCH_FOOTPRINT.front, lift: lifts.get(keyOf(fx)) });
+        return foot === null ? null : Object.freeze({ foot, facing: seat.facing, front: COUCH_FOOTPRINT.front, lift: seat.lift, turn: seat.turn });
     };
     const walkers = scene.effects.filter((fx) => (fx.legs?.length ?? 0) > 0).map((fx) => Object.freeze({
         key: walkerKey(fx),

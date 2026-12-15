@@ -1578,7 +1578,7 @@ measured word rather than a promise.
 
 | Route | Stack | Name | Serves |
 |---|---|---|---|
-| `POST /desk/{install_id}/{seat_id}/compose` | `web` → `auth` → `mfa` → `can:operate` → `throttle:compose` | `desk.compose` | the post. `{install_id}` constrained to `App\Support\Slug::INSTALL_ID`, `{seat_id}` to `Slug::SEAT_ID`, so a malformed segment is the router's `404` and reaches no gate and no store |
+| `POST /desk/{seat_id}/compose` | `web` → `auth` → `mfa` → `can:operate` → `throttle:compose` | `desk.compose` | the post. `{seat_id}` constrained to `App\Support\Slug::SEAT_ID`, so a malformed segment is the router's `404` and reaches no gate and no store |
 
 **Why `routes/web.php` and not `routes/fleet.php`.** The read plane's stack is `web` + `fleet.read`
 and admits an `mzr_` machine token (D2 § 9); a write must never be reachable by a credential that

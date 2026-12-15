@@ -46,6 +46,12 @@
  * couch's front edge, its seat's at the foot, and never moves the wrong way or by more between two samples than the seat's
  * height over the front edge's distance from the foot allows for the plan distance between them.
  *
+ * ⛔ THE FRONT IS THE WAY THE DESK DECLARES ITS SEATS FACE (plan § 15.7 slice 1; the `seating` and `steps` legs): over every
+ * scene as drawn, and over each again with every desk declaring its seats face sideways (`SIDEWAYS`, a facing no layout
+ * ships), each couch's turn, its placement's front as the furniture stands it (`fitted()` over the kit sofa's box) and each
+ * intern's turn point along the desk's `seat_facing`; and, sideways, an intern walker's step from straight out along the
+ * facing onto its stool's foot rises as the `steps` leg holds — so the axis is read off the declaration, never assumed.
+ *
  * ⛔ THE CAB IS § 12's *CAB INTERIOR* BEHIND THE DOORWAY, AND EVERY RIDER STANDS IN IT (the `cab` leg): the band's cab
  * room is `CAB`'s fitted to the doorway as the 2-D band cab draws it — its open front the leaves' rect on the band's
  * face, centred on their seam, its depth `CAB.d` at the door view's `SCALE`, its top at or below the band's; its kick
@@ -263,6 +269,50 @@ legs.seating.push(...SOFA.defects);
     if (!(seat.front === box.z[1])) {
         legs.seating.push(`${FILES.sideTable}'s seat does not reach its front (+z), so its depth is not measured back from it`);
     }
+}
+
+/**
+ * The `steps` leg over one walk leg of an intern walker `w` that starts or ends at its stool's `foot`: sampled finely, the
+ * world's height at the far end is the floor's, at the foot its seat's (`seatY`), and between them it only rises toward
+ * the foot, by no more than the seat's height over the couch's front distance allows for the plan distance moved.
+ */
+function stepDefects(at, world, w, leg, foot, seatY) {
+    const SAMPLES = 2000;
+    const I = w.effect.frame_interval_ms;
+    const atFoot = (q) => near(q.x, foot.x) && near(q.y, foot.y);
+    const defects = [];
+    const samples = Array.from({ length: SAMPLES + 1 }, (_, k) => {
+        const t = (leg.start + (leg.frames * k) / SAMPLES) * I;
+
+        return { p: pointAt(w.effect, t), got: W.walkerAt(world.slab, w, t) };
+    });
+    // Ordered from the far end toward the foot, so the height may only rise.
+    const toward = atFoot(leg.points[0]) ? samples.reverse() : samples;
+    const far = toward[0];
+    const end = toward[toward.length - 1];
+
+    printed.steps++;
+    printed.stepSamples += toward.length;
+
+    if (!near(far.got.y, 0)) {
+        defects.push(`${at} ${w.key}'s walk at its far end (${far.p.x},${far.p.y}) stands ${far.got.y} up, not on the floor`);
+    }
+
+    if (!atFoot(end.p) || !near(end.got.y, seatY)) {
+        defects.push(`${at} ${w.key} at its stool's foot stands ${end.got.y} up — its seat is ${seatY} — so it pops onto or off its couch`);
+    }
+
+    for (let k = 1; k < toward.length; k++) {
+        const dy = toward[k].got.y - toward[k - 1].got.y;
+        const plan = Math.hypot(toward[k].p.x - toward[k - 1].p.x, toward[k].p.y - toward[k - 1].p.y);
+
+        if (dy < -EPS || dy > (seatY * plan) / COUCH_FOOTPRINT.front + EPS) {
+            defects.push(`${at} ${w.key}'s height moves ${dy} over ${plan} px of its step toward its seat (at ${toward[k].p.x},${toward[k].p.y}) — more than the seat's ${seatY} over the couch's front ${COUCH_FOOTPRINT.front} px allows, or the wrong way`);
+            break;
+        }
+    }
+
+    return defects;
 }
 
 for (const { run, i, scene } of scenes) {
@@ -797,40 +847,9 @@ for (const { run, i, scene } of scenes) {
 
         const seatY = desk.elements.some((e) => e.kind === 'side-table') ? W.COUCH_SEAT_Y : 0;
         const atFoot = (q) => near(q.x, foot.x) && near(q.y, foot.y);
-        const I = w.effect.frame_interval_ms;
 
         for (const leg of w.effect.legs.filter((l) => l.kind === 'walk' && (atFoot(l.points[0]) || atFoot(l.points[l.points.length - 1])))) {
-            const SAMPLES = 2000;
-            const samples = Array.from({ length: SAMPLES + 1 }, (_, k) => {
-                const t = (leg.start + (leg.frames * k) / SAMPLES) * I;
-
-                return { p: pointAt(w.effect, t), got: W.walkerAt(world.slab, w, t) };
-            });
-            // Ordered from the far end toward the foot, so the height may only rise.
-            const toward = atFoot(leg.points[0]) ? samples.reverse() : samples;
-            const far = toward[0];
-            const end = toward[toward.length - 1];
-
-            printed.steps++;
-            printed.stepSamples += toward.length;
-
-            if (!near(far.got.y, 0)) {
-                legs.steps.push(`${at} ${w.key}'s walk at its far end (${far.p.x},${far.p.y}) stands ${far.got.y} up, not on the floor`);
-            }
-
-            if (!atFoot(end.p) || !near(end.got.y, seatY)) {
-                legs.steps.push(`${at} ${w.key} at its stool's foot stands ${end.got.y} up — its seat is ${seatY} — so it pops onto or off its couch`);
-            }
-
-            for (let k = 1; k < toward.length; k++) {
-                const dy = toward[k].got.y - toward[k - 1].got.y;
-                const plan = Math.hypot(toward[k].p.x - toward[k - 1].p.x, toward[k].p.y - toward[k - 1].p.y);
-
-                if (dy < -EPS || dy > (seatY * plan) / COUCH_FOOTPRINT.front + EPS) {
-                    legs.steps.push(`${at} ${w.key}'s height moves ${dy} over ${plan} px of its step toward its seat (at ${toward[k].p.x},${toward[k].p.y}) — more than the seat's ${seatY} over the couch's front ${COUCH_FOOTPRINT.front} px allows, or the wrong way`);
-                    break;
-                }
-            }
+            legs.steps.push(...stepDefects(at, world, w, leg, foot, seatY));
         }
     });
 }
@@ -1261,6 +1280,91 @@ for (const { run, i, scene } of scenes) {
     }
 
     standingLeg(scene, W.floorWorld(scene), '[fixture]', (s) => expected.get(`${s.kind}@${s.x}`)?.against);
+}
+
+// ── plan § 15.7 slice 1: the way a desk declares its seats face is the way its couches and interns are turned, and the
+// way an intern's step onto its seat is measured — read over every scene as drawn, and over each again with every desk
+// declaring its seats face sideways (`SIDEWAYS`), a facing no layout ships, so the axis is read off the declaration ──
+const SIDEWAYS = Object.freeze({ x: -1, y: 0 });
+const sofaBox = kitBoxes.get('sideTable');
+/** The plan direction `{x, z}` a matrix that stands a kit piece turns the piece's front (`+z`) to. */
+const frontOf = (m) => {
+    const v = new Vector3(0, 0, 1).transformDirection(m);
+
+    return { x: v.x, z: v.z };
+};
+const facesAlong = (d, facing) => near(d.x, facing.x) && near(d.z, facing.y);
+
+printed.facing = { declared: {}, couches: 0, placed: 0, interns: 0, steps: 0 };
+
+for (const { run, i, scene } of scenes) {
+    for (const declared of ['as drawn', 'sideways']) {
+        const at = `[${run} #${i} ${declared}]`;
+        const read = declared === 'as drawn' ? scene : { ...scene, desks: scene.desks.map((d) => ({ ...d, seat_facing: SIDEWAYS })) };
+        const world = W.floorWorld(read);
+        const placed = placementsOf(world, DRESSED, null).get('sideTable') ?? [];
+
+        read.desks.forEach((d, k) => {
+            const w = world.desks[k];
+            const facing = d.seat_facing;
+            const turned = (turn) => ({ x: Math.sin(turn), z: Math.cos(turn) });
+
+            printed.facing.declared[JSON.stringify(facing)] = (printed.facing.declared[JSON.stringify(facing)] ?? 0) + 1;
+
+            for (const c of w.parts.sideTable ?? []) {
+                printed.facing.couches++;
+
+                if (!facesAlong(turned(c.turn), facing)) {
+                    legs.seating.push(`${at} ${d.key}'s couch is turned ${c.turn}, its front not along its desk's seat facing ${JSON.stringify(facing)}`);
+                }
+            }
+
+            // Each couch's placement, as the furniture stands it: the kit sofa's front turned along the facing.
+            for (const p of placed.filter((x) => x.desk === d.key)) {
+                printed.facing.placed++;
+
+                if (!facesAlong(frontOf(fitted(sofaBox, p)), facing)) {
+                    legs.seating.push(`${at} ${d.key}'s couch is stood with its front toward ${JSON.stringify(frontOf(fitted(sofaBox, p)))}, not along its desk's seat facing ${JSON.stringify(facing)}`);
+                }
+            }
+
+            for (const n of w.interns) {
+                printed.facing.interns++;
+
+                if (!facesAlong(turned(n.turn), facing)) {
+                    legs.seating.push(`${at} ${n.key} is turned ${n.turn}, not to its seat's facing ${JSON.stringify(facing)} as its couch is`);
+                }
+            }
+        });
+
+        if (declared === 'as drawn') {
+            continue;
+        }
+
+        // An intern walker's step onto its seat along the declared facing: a walk from a point straight out along it to
+        // the stool's foot, read through the world's own seat for the walker.
+        for (const w of world.walkers.filter((x) => x.seat !== null)) {
+            const desk = read.desks.find((x) => x.key === keyOf(w.effect));
+            const seatY = desk.elements.some((e) => e.kind === 'side-table') ? W.COUCH_SEAT_Y : 0;
+            const { foot } = w.seat;
+            const out = COUCH_FOOTPRINT.front + COUCH_FOOTPRINT.depth;
+            const points = [{ x: foot.x + SIDEWAYS.x * out, y: foot.y + SIDEWAYS.y * out }, foot];
+            const leg = { kind: 'walk', start: 0, frames: 40, points, length: out };
+            const stepping = { ...w, effect: { ...w.effect, legs: [leg] } };
+
+            printed.facing.steps++;
+
+            if (JSON.stringify(w.seat.facing) !== JSON.stringify(SIDEWAYS)) {
+                legs.steps.push(`${at} ${w.key}'s seat faces ${JSON.stringify(w.seat.facing)}, not its desk's declared ${JSON.stringify(SIDEWAYS)}`);
+            }
+
+            legs.steps.push(...stepDefects(at, world, stepping, leg, foot, seatY));
+        }
+    }
+}
+
+if (Object.keys(printed.facing.declared).length < 2 || printed.facing.couches === 0 || printed.facing.placed === 0 || printed.facing.interns === 0 || printed.facing.steps === 0) {
+    legs.seating.push(`CONTROL: the facing legs read no couch, placement, intern or intern step at both facings — ${JSON.stringify(printed.facing)}`);
 }
 
 // Rule W read over every wall it reads and over open floor, and § 15.4's pinned rows each read.

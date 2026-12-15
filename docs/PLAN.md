@@ -1083,7 +1083,10 @@ rule violations anyone could have committed at the time.
   correct for an unproxied host and fails safe either way: behind an untrusted proxy every request
   appears to come from the proxy and the limit is merely coarse, whereas `trustProxies('*')` would
   let any client forge the header and defeat the key entirely — the limit would then be a
-  decoration, which is the one thing § 12.3 says it must not be. The application is not
+  decoration, which is the one thing § 12.3 says it must not be. Coarse has a cost on the sign-in
+  page: the `login` limiter's per-source bound becomes one budget shared by everybody signing in
+  through the proxy, so one client spending it locks the rest out of signing
+  in until the minute passes. The application is not
   yet installed on the prod host (D-08), so the value cannot be set now; setting it is part of that install.
   `bin/deploy.sh` enforces the half that is enforceable: it **refuses** a target tree carrying
   `trustProxies('*')` and **warns** when none is configured — this paragraph's own reading of the
@@ -1132,9 +1135,9 @@ rule violations anyone could have committed at the time.
   known one with a wrong password cost the same hashing work. On a store that does not survive the
   request, every miss mints that hash again — two bcrypts against one — and the timing difference
   between "no such account" and "wrong password" comes back as a user-enumeration oracle, on an
-  endpoint whose rate limiter keys on **email+IP** and therefore does not throttle probing N
-  addresses from one IP at all. The class's own docblock names this as the one configuration that
-  reintroduces the oracle; this bullet is where an operator standing a host up reads it, because a
+  endpoint one source may probe across any number of addresses up to the `login` limiter's
+  per-source bound (`server/app/Providers/FortifyServiceProvider`). The class's own docblock names
+  this as the one configuration that reintroduces the oracle; this bullet is where an operator standing a host up reads it, because a
   comment in `app/` is not a deployment obligation. The property itself is held by
   `server/tests/Feature/Admin/AuthSecretsNeverSurfaceTest::test_a_miss_and_a_hit_cost_the_same_total_hashing_work`
   and by `::test_the_dummy_hash_survives_the_request_that_minted_it` — the second is the arm that

@@ -82,17 +82,36 @@ class AnInternRidesTheElevatorTest extends TestCase
         return (int) $m[1];
     }
 
+    /** The way `IMPL_1`'s desk declares its interns' seats face in a frame's scene (`seat_facing`, plan-13033 § 15.7). */
+    private function seatFacing(array $frame): array
+    {
+        $desks = array_values(array_filter($frame['scene']['desks'], static fn (array $d): bool => $d['key'] === self::IMPL_1));
+        $this->assertCount(1, $desks, 'the frame draws no desk for '.self::IMPL_1);
+
+        return $desks[0]['seat_facing'];
+    }
+
     /**
-     * card#13033: where a walk's polyline steps between its stool's foot and the point next to it, unless that point is
-     * straight in front of the foot, past its couch's front edge — the step on or off the couch from the front.
+     * card#13033: whether the point next to a stool's foot on a walk's polyline is straight in front of the foot — along
+     * the way its seat faces (`$facing`) — past its couch's front edge: the step on or off the couch from the front.
      *
      * @param  array{x: float|int, y: float|int}  $foot
      * @param  array{x: float|int, y: float|int}  $next
+     * @param  array{x: int, y: int}  $facing
      */
-    private function assertFrontStep(array $foot, array $next, string $how): void
+    private function offTheFront(array $foot, array $next, array $facing): bool
     {
-        $this->assertTrue(abs($next['x'] - $foot['x']) < 1e-6 && $next['y'] >= $foot['y'] + $this->couchFront(),
-            "the intern {$how} its seat by ".json_encode($next).' — not straight off the front of its couch from its foot '.json_encode($foot));
+        $along = ($next['x'] - $foot['x']) * $facing['x'] + ($next['y'] - $foot['y']) * $facing['y'];
+        $across = ($next['x'] - $foot['x']) * $facing['y'] - ($next['y'] - $foot['y']) * $facing['x'];
+
+        return abs($across) < 1e-6 && $along >= $this->couchFront();
+    }
+
+    /** card#13033: a walk's polyline steps between its stool's foot and the point next to it only off its seat's front. */
+    private function assertFrontStep(array $foot, array $next, array $facing, string $how): void
+    {
+        $this->assertTrue($this->offTheFront($foot, $next, $facing),
+            "the intern {$how} its seat by ".json_encode($next).' — not straight off the front of its couch from its foot '.json_encode($foot).' along '.json_encode($facing));
     }
 
     private function walkSpeed(): int
@@ -401,7 +420,7 @@ class AnInternRidesTheElevatorTest extends TestCase
         $foot = $frame['scene']['slot_feet'][self::IMPL_1][$walk['slot']];
         $this->assertEquals($this->threshold($frame), $points[0], 'the walk does not start at the threshold');
         $this->assertEquals($foot, end($points), 'the walk does not end at its slot\'s foot read off the scene');
-        $this->assertFrontStep($foot, $points[count($points) - 2], 'reaches');
+        $this->assertFrontStep($foot, $points[count($points) - 2], $this->seatFacing($frame), 'reaches');
         // card#13033: a back-row seat (`capped-gain`'s eighth intern, at the last slot) is reached the same way, from the
         // aisle in front of its couch.
         [$capFrame, $back] = $this->firstWalk($this->floorRun('capped-gain'), 'arrive');
@@ -409,7 +428,7 @@ class AnInternRidesTheElevatorTest extends TestCase
         $feet = $capFrame['scene']['slot_feet'][self::IMPL_1];
         $this->assertLessThan($feet[0]['y'], $feet[$back['slot']]['y'], 'capped-gain\'s arrival is not to a back-row slot');
         $this->assertEquals($feet[$back['slot']], end($backPoints), 'the back-row walk does not end at its slot\'s foot');
-        $this->assertFrontStep(end($backPoints), $backPoints[count($backPoints) - 2], 'reaches');
+        $this->assertFrontStep(end($backPoints), $backPoints[count($backPoints) - 2], $this->seatFacing($capFrame), 'reaches');
         $length = 0.0;
         for ($i = 1; $i < count($points); $i++) {
             $length += hypot($points[$i]['x'] - $points[$i - 1]['x'], $points[$i]['y'] - $points[$i - 1]['y']);
@@ -455,7 +474,7 @@ class AnInternRidesTheElevatorTest extends TestCase
         $this->assertContiguous($walk, 'leave-working');
         $this->assertSame([$this->laptopFade(), 1, 0], [$walk['legs'][0]['frames'], $walk['legs'][0]['laptop_from'], $walk['legs'][0]['laptop_to']]);
         $this->assertEquals($frame['scene']['slot_feet'][self::IMPL_1][$walk['slot']], $walk['legs'][1]['points'][0], 'the departure does not start at its slot');
-        $this->assertFrontStep($walk['legs'][1]['points'][0], $walk['legs'][1]['points'][1], 'leaves');
+        $this->assertFrontStep($walk['legs'][1]['points'][0], $walk['legs'][1]['points'][1], $this->seatFacing($frame), 'leaves');
         $this->assertSame(['press', 'low'], [$walk['legs'][2]['why'], $walk['legs'][2]['plate']], 'the departure does not press the low call plate after its walk from the slot');
         $this->assertEquals($walk['legs'][4]['at'], end($walk['legs'][3]['points']), 'the walk from the plate does not end at the spot it waits at');
         $this->assertNotEquals($this->threshold($frame), $walk['legs'][4]['at'], 'the departure waits on the threshold');
@@ -1183,15 +1202,13 @@ class AnInternRidesTheElevatorTest extends TestCase
             [self::ROUTE, '                    : intern && !desk.interns.solid.has(i);', '                    : intern && y === cellAt(grid, walker.anchor)[1];'],
             [self::ROUTE, '    const onStep = (p) => front !== null &&', '    const onStep = (p) => false &&'],
         );
-        $front = $this->couchFront();
-        $straight = static fn (array $foot, array $next): bool => abs($next['x'] - $foot['x']) < 1e-6 && $next['y'] >= $foot['y'] + $front;
-        [, $in] = $this->firstWalk($this->floorRun('arrive', $dir), 'arrive');
-        [, $out] = $this->firstWalk($this->floorRun('leave-working', $dir), 'leave');
+        [$inFrame, $in] = $this->firstWalk($this->floorRun('arrive', $dir), 'arrive');
+        [$outFrame, $out] = $this->firstWalk($this->floorRun('leave-working', $dir), 'leave');
         $p = $in['legs'][2]['points'];
         $q = $out['legs'][1]['points'];
 
-        $this->assertFalse($straight(end($p), $p[count($p) - 2]), 'the planted arrival still steps onto its seat from the front');
-        $this->assertFalse($straight($q[0], $q[1]), 'the planted departure still steps off its seat to the front');
+        $this->assertFalse($this->offTheFront(end($p), $p[count($p) - 2], $this->seatFacing($inFrame)), 'the planted arrival still steps onto its seat from the front');
+        $this->assertFalse($this->offTheFront($q[0], $q[1], $this->seatFacing($outFrame)), 'the planted departure still steps off its seat to the front');
     }
 
     public function test_red_the_stool_fills_at_once(): void

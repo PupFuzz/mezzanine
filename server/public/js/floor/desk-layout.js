@@ -798,6 +798,15 @@ export function seatSolid(box, character) {
 export const COUCH_FOOTPRINT = Object.freeze({ depth: 24, front: 9, arm: 18 });
 
 /**
+ * WHICH WAY AN INTERN's SEAT FACES (`plan-13033-stage2-3d-floor.md` § 15.7) — the unit step, in scene px axes, from a seat
+ * to the floor in front of it: down the screen, as every row's couch faces the viewer. A placed desk declares it
+ * (`scene.js`'s `placeDesk()`, `seat_facing`), and everything that needs a seat's front reads the desk's declaration,
+ * never this constant: the router's front cell and step (`route.js`), an intern's lift as it steps on (`floor-world.js`'s
+ * `walkerAt()`), and the turn the 3-D floor stands each couch and intern at.
+ */
+export const SEAT_FACING = Object.freeze({ x: 0, y: 1 });
+
+/**
  * One row's couch footprint (`COUCH_FOOTPRINT`) from the stool rects of its places, in their frame: `{x, y, w, h}`, its
  * front edge `y + h` — `COUCH_FOOTPRINT.front` in front of the row's foot line, the stools' bottom edge.
  *

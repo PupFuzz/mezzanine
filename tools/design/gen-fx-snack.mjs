@@ -132,6 +132,8 @@ const walk = JSON.parse(readFileSync(join(FX, 'fx-intern-walk.json'), 'utf8'));
 const tpl = walk.runs.arrive;
 const BASE = snap4.runs.instrument.http['/api/fleet/snapshot'][0].body;
 const T0 = Date.parse(BASE.server_time);
+// Every REST body this generator writes carries the snapshot's own `api_version`.
+const API_VERSION = BASE.api_version;
 const WIN = 3600;
 
 const clone = (v) => JSON.parse(JSON.stringify(v));
@@ -253,7 +255,7 @@ const seatBody = (seatId, v, atMs, base) => {
 
     seat.state_version = v;
 
-    return { api_version: 1, server_time: iso(base * 1000 + atMs), ...seat, detail: null };
+    return { api_version: API_VERSION, server_time: iso(base * 1000 + atMs), ...seat, detail: null };
 };
 
 runs['intern-old-reporter'] = (() => {
@@ -338,7 +340,7 @@ runs['map-moves-table'] = run({ note: `idle-trip (${i2note}), then at 35 s, duri
 runs['stilled-mid-trip'] = run({ note: `idle-trip (${i2note}), then at 35 s, during the dwell, a delta two versions ahead for \`aimla-impl-1\` whose resync fetch answers 401: the floor stilled (§ 9 F6), the trip ends and the sleeper is at its desk.`,
     at_s: i2.s - LEAD, until_ms: 60000,
     deltas: [{ at_ms: 35000, seat: 'aimla-impl-1', v: SEATS['aimla-impl-1'].state_version + 2, patch: { activity_state: 'working' } }],
-    extra_http: { '/api/fleet/seats/aimla-impl-1': [{ status: 401, body: { api_version: 1, server_time: iso((i2.s - LEAD) * 1000 + 35000), error: 'token_revoked' } }] } });
+    extra_http: { '/api/fleet/seats/aimla-impl-1': [{ status: 401, body: { api_version: API_VERSION, server_time: iso((i2.s - LEAD) * 1000 + 35000), error: 'token_revoked' } }] } });
 
 // ─── stage 2: card#12785's chained breaks ───────────────────────────────────────────────────────────────────────
 // card#12785 re-derived every run from stage 1's: each timeline moved by ONE constant (every ISO instant in it), so a
@@ -800,7 +802,7 @@ function restroomRuns() {
     notes['map-removes-door'] = `idle-visit (${aNote}), then at ${thirtyIn} ms, inside, a \`room.map\` revision — \`fixtures/maps/restroom-none.json\` as map version 5: the lattice key moved, so the visit ends, the sleeper is at its desk and the door is gone.`;
     runs['stilled-inside'] = make({ at_s: A, until_ms: thirtyIn + 20000,
         deltas: [{ at_ms: thirtyIn, seat: 'aimla-impl-1', v: SEATS['aimla-impl-1'].state_version + 2, patch: { activity_state: 'working' } }],
-        extra_http: { '/api/fleet/seats/aimla-impl-1': [{ status: 401, body: { api_version: 1, server_time: iso(A + thirtyIn / 1000), error: 'token_revoked' } }] } });
+        extra_http: { '/api/fleet/seats/aimla-impl-1': [{ status: 401, body: { api_version: API_VERSION, server_time: iso(A + thirtyIn / 1000), error: 'token_revoked' } }] } });
     notes['stilled-inside'] = `idle-visit (${aNote}), then at ${thirtyIn} ms, inside, a delta two versions ahead for \`aimla-impl-1\` whose resync fetch answers 401: the floor stilled (§ 9 F6), the visit ends, the door closed and vacant, the sleeper at its desk.`;
 
     // ── two-at-the-door: impl-2 at + 5, impl-1 2–10 s after it, both idle. ─────────────────────────────────────────────────

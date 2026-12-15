@@ -61,7 +61,7 @@ class HeartbeatObjectsKeepTheirWireShapeTest extends FeedTestCase
     {
         $response = $this->asMachine(
             $this->readToken(),
-            '/api/fleet/seats/'.self::INSTALL.'/'.self::SEAT,
+            '/api/fleet/seats/'.self::SEAT,
         )->assertOk();
 
         return json_decode($response->getContent(), false, 512, JSON_THROW_ON_ERROR);

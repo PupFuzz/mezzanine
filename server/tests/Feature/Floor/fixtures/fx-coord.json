@@ -1,7 +1,7 @@
 {
   "note": "docs/design/FLOOR.md \u00a7 11's `fx-coord`: two installs, five seats, and the join cases D2 \u00a7 8.3.3 rule 1 names \u2014 two resolving names in DIFFERENT check states, a duplicate declaration on a third name, a name real only on another install, and a name that merely equals a `seat_id`. `coord_no_declarations` is AT-D3-18's discriminating control: the same messages over the same snapshot with NO seat declaring anything at all.",
   "snapshot": {
-    "api_version": 1,
+    "api_version": 2,
     "server_time": "2026-08-23T14:23:14.400Z",
     "fleet": {
       "db": "ok",
@@ -463,7 +463,7 @@
           {
             "status": 200,
             "body": {
-              "api_version": 1,
+              "api_version": 2,
               "server_time": "2026-08-23T14:23:14.400Z",
               "fleet": {
                 "db": "ok",
@@ -1728,7 +1728,7 @@
           {
             "status": 200,
             "body": {
-              "api_version": 1,
+              "api_version": 2,
               "server_time": "2026-08-23T14:23:14.400Z",
               "fleet": {
                 "db": "ok",
@@ -2977,7 +2977,7 @@
           {
             "status": 200,
             "body": {
-              "api_version": 1,
+              "api_version": 2,
               "server_time": "2026-08-23T14:23:14.400Z",
               "fleet": {
                 "db": "ok",
@@ -4126,7 +4126,7 @@
           {
             "status": 200,
             "body": {
-              "api_version": 1,
+              "api_version": 2,
               "server_time": "2026-08-23T14:23:14.400Z",
               "fleet": {
                 "db": "ok",

@@ -65,11 +65,8 @@ class FleetController extends Controller
     /**
      * § 8.2: one seat — "its state object plus the drill-down extras", and § 8.5's `resync_from`.
      *
-     * ⭐ BY `{seat_id}` ALONE (card#13117): the route `/api/fleet/seats/{seat_id}` and the kept
-     * `/api/fleet/seats/{install_id}/{seat_id}` both land here, and the second's first segment is
-     * IGNORED — any slug — because the room is no part of a seat's identity
-     * (`docs/design/plan-13117-seat-identity.md § 3.3`). Read from the route by name for that reason:
-     * the two routes pass different positional parameters.
+     * ⭐ BY `{seat_id}` ALONE: the room is no part of a seat's identity
+     * (`docs/design/plan-13117-seat-identity.md § 3.3`).
      */
     public function seat(Request $request): JsonResponse
     {
@@ -101,7 +98,7 @@ class FleetController extends Controller
      * considered and rejected: it would be a second copy of rows we already keep for 14 days,
      * with its own retention, its own backfill and its own opportunity to disagree with the log."
      *
-     * By `{seat_id}` alone, from either timeline route, as `seat()` above says.
+     * By `{seat_id}` alone, as `seat()` above says.
      */
     public function timeline(Request $request): JsonResponse
     {

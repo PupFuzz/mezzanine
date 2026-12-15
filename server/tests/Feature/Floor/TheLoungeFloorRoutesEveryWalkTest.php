@@ -38,9 +38,14 @@ use Tests\TestCase;
  * ⛔ THE PROBE's SPOTS ARE THE SCENE's. Its restroom threshold is checked against the shipped scene's own on a real floor
  * run over the shipped default, and its snack spot 0s against § 12's *Snack spot*, before this test relies on either.
  *
+ * ⛔ THE FRONT IS THE SEAT's (plan § 15.7): the couch-step guard reads each seat's front along the facing its desk
+ * declares, and a fixture desk whose seat faces sideways — which no layout ships — routes its intern on and off that seat
+ * from its front cell along the facing, over no cell of its couch.
+ *
  * ⛔ EACH RED IS A PLANT seen to break the GREEN it guards: the PM office's doorway walled shut (the PM's walks stop
- * routing), the restroom door moved under a desk (the placement rule refuses it), and the router before card#13033 — an
- * intern's own desk open on its stool's row alone, and no step — which walks every intern along its row across the couch.
+ * routing), the restroom door moved under a desk (the placement rule refuses it), the router before card#13033 — an
+ * intern's own desk open on its stool's row alone, and no step — which walks every intern along its row across the couch,
+ * and the front cell found down the screen whatever the seat declares, which steps the sideways seat on from below.
  */
 class TheLoungeFloorRoutesEveryWalkTest extends TestCase
 {
@@ -130,7 +135,7 @@ class TheLoungeFloorRoutesEveryWalkTest extends TestCase
             if ($w['who'] === 'seat') {
                 array_push($defects, ...$this->couchCrossing($what, $w['points'], $solid[$w['desk']]));
             } else {
-                array_push($defects, ...$this->couchStepDefects($what, $w['points'], $w['foot'], $couches));
+                array_push($defects, ...$this->couchStepDefects($what, $w['points'], $w['foot'], $w['facing'], $couches));
             }
         }
 
@@ -428,6 +433,57 @@ class TheLoungeFloorRoutesEveryWalkTest extends TestCase
         $this->assertNotSame([], array_filter($defects, static fn (string $d): bool => str_contains($d, 'stool 0:') && str_contains($d, 'couch footprint')), 'a front-row walk along its row crosses no couch');
         $this->assertNotSame([], array_filter($defects, static fn (string $d): bool => str_contains($d, 'stool 4:') && str_contains($d, 'couch footprint')), 'a back-row walk along its row crosses no couch');
         $this->assertNotSame([], array_filter($defects, static fn (string $d): bool => str_contains($d, 'its seat by')), 'no walk reaches or leaves its seat other than by the front step');
+    }
+
+    /**
+     * Plan § 15.7 slice 1 — THE FRONT IS THE SEAT's: `walk-probe.mjs`'s `seat-facing` fixture, a desk whose one intern
+     * seat faces `$facing` with its couch laid along it — sideways, which no layout ships, so the router's axis can only
+     * come from the desk's declaration. Every defect of the intern's walk out to a far corner and back: one that does not
+     * route, one whose searched cells meet its couch, and the couch-step guard's along the declared facing.
+     *
+     * @param  array{x: int, y: int}  $facing
+     * @return list<string>
+     */
+    private function seatFacingDefects(array $facing, ?string $dir = null): array
+    {
+        $fx = $this->probe(['mode' => 'seat-facing', 'facing' => $facing], $dir, __DIR__.'/walk-probe.mjs');
+        $couch = $fx['couch'];
+        $half = $fx['cell'] / 2;
+        $defects = [];
+
+        foreach ($fx['walks'] as $w) {
+            $what = "the fixture intern's walk {$w['kind']} facing ".json_encode($facing);
+
+            if ($w['points'] === null) {
+                $defects[] = "{$what}: does not route";
+
+                continue;
+            }
+
+            foreach ($w['cells'] as $c) {
+                if ($c['x'] - $half < $couch['x'] + $couch['w'] && $couch['x'] < $c['x'] + $half && $c['y'] - $half < $couch['y'] + $couch['h'] && $couch['y'] < $c['y'] + $half) {
+                    $defects[] = "{$what}: searched the cell at ".json_encode($c).', which meets its couch '.json_encode($couch);
+                }
+            }
+
+            array_push($defects, ...$this->couchStepDefects($what, $w['points'], $fx['foot'], $fx['facing'], [$couch]));
+        }
+
+        return $defects;
+    }
+
+    public function test_green_an_intern_steps_onto_a_sideways_seat_from_its_front(): void
+    {
+        $this->assertSame([], $this->seatFacingDefects(['x' => -1, 'y' => 0]));
+    }
+
+    /** The router's front cell found down the screen whatever the seat declares: the sideways seat is stepped onto across its couch. */
+    public function test_red_the_front_cell_found_down_the_screen(): void
+    {
+        $dir = $this->mutatedModules(['../floor/route.js', 'x += facing.x, y += facing.y', 'y += 1']);
+
+        $this->assertNotSame([], array_filter($this->seatFacingDefects(['x' => -1, 'y' => 0], $dir), static fn (string $d): bool => str_contains($d, 'not straight off its front')),
+            'a sideways seat stepped onto from below its foot left the couch-step guard green');
     }
 
     public function test_red_the_door_moved_under_a_desk(): void

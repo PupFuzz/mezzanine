@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Auth\RedirectIfTwoFactorAuthenticatable;
+use App\Auth\TwoFactorReset;
 use App\Http\Responses\RecoveryCodesGeneratedResponse;
 use App\Http\Responses\TwoFactorConfirmedResponse;
 use App\Http\Responses\TwoFactorLoginResponse;
@@ -58,10 +59,33 @@ class FortifyServiceProvider extends ServiceProvider
         Fortify::twoFactorChallengeView(fn () => view('auth.two-factor-challenge'));
         Fortify::confirmPasswordView(fn () => view('auth.confirm-password'));
 
+        /*
+         * TWO LIMITS, BOTH APPLIED, and the second is the one that holds.
+         *
+         *   · PER ADDRESS AND SOURCE, 5 a minute — keyed on the submitted TEXT. It cannot bound
+         *     guessing on its own: the `users.email` collation (`utf8mb4_unicode_ci`) matches an
+         *     address carrying an ignorable character (a zero-width space, a combining mark) to the
+         *     real account, and no text normalisation folds every such spelling into one key, so
+         *     each spelling starts a fresh bucket.
+         *   · PER SOURCE, 20 a minute — keyed on the IP alone, so no spelling of any address
+         *     escapes it. It is also what throttles one source probing many different addresses.
+         *
+         * ⛔ NEITHER KEY LOOKS THE ACCOUNT UP, which is what keeps the limiter from being an
+         * enumeration oracle: an address with no account consumes the same budget and earns the
+         * same 429 as one with an account. Keying on a found account (Fortify 1.45's `user:<id>`)
+         * would make "did I get throttled" answer "does this account exist".
+         *
+         * ⚠ The per-source limit inherits `docs/PLAN.md § 5`'s `TrustProxies` obligation: behind an
+         * untrusted reverse proxy every request shares the proxy's address, and so one 20-a-minute
+         * budget for every sign-in on the host.
+         */
         RateLimiter::for('login', function (Request $request) {
             $throttleKey = Str::transliterate(Str::lower($request->input(Fortify::username())).'|'.$request->ip());
 
-            return Limit::perMinute(5)->by($throttleKey);
+            return [
+                Limit::perMinute(5)->by($throttleKey),
+                Limit::perMinute(20)->by('ip:'.$request->ip()),
+            ];
         });
 
         // Keyed on the pending login id rather than the IP: the challenge is the step an
@@ -88,13 +112,15 @@ class FortifyServiceProvider extends ServiceProvider
          *   · PER ADDRESS — an attacker who wants one person's mailbox flooded, or who wants a
          *     legitimate reset drowned in noise so the real code is missed, hits ONE address from
          *     many sources. 3/hour is generous for a person who has genuinely lost a device and is
-         *     far below a useful flood.
+         *     far below a useful flood. ⚠ This limit keys on the submitted TEXT, and the collation
+         *     matches spellings it does not fold together (an ignorable combining mark passes the
+         *     `email` rule), so it is the visible throttle for an ordinary repeat and NOT what
+         *     bounds the mailbox: `App\Auth\TwoFactorReset::request()` caps the codes mailed per
+         *     ACCOUNT, silently, with the same budget.
          *   · PER SOURCE — an attacker walking a list of addresses to find which ones exist, or
          *     simply making this application into a mail relay, hits MANY addresses from a few
-         *     sources. `login`'s limiter keys on email+IP TOGETHER and therefore does not throttle
-         *     that at all (`docs/PLAN.md § 5` records the same hole for the login path); this one
-         *     does, because the IP limit stands on its own rather than being part of a composite
-         *     key.
+         *     sources. The IP limit stands on its own rather than being part of a composite key,
+         *     which is what throttles that — the same shape as `login`'s per-source limit.
          *
          * ⛔ THE ACCOUNT KEY IS THE SUBMITTED ADDRESS, NOT A FOUND ACCOUNT, and that is the whole
          * of why the limiter is not itself an enumeration oracle: an address with no account
@@ -114,7 +140,7 @@ class FortifyServiceProvider extends ServiceProvider
             $address = Str::transliterate(Str::lower(trim((string) $request->input('email'))));
 
             return [
-                Limit::perHour(3)->by('two-factor-reset:address:'.$address),
+                Limit::perHour(TwoFactorReset::PER_ACCOUNT_PER_HOUR)->by('two-factor-reset:address:'.$address),
                 Limit::perHour(10)->by('two-factor-reset:ip:'.$request->ip()),
             ];
         });

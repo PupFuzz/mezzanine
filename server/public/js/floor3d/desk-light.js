@@ -16,9 +16,10 @@
 
 import { InstancedBufferAttribute, Vector2 } from '../vendor/three/three.module.js';
 import { LIGHTING } from '../desk/desk-poses.js';
+import { LUMA as WEIGHTS } from './look.js';
 
-/** Filter Effects Level 1's luminance weights, which its `saturate()` matrix mixes toward. */
-const LUMA = 'vec3( 0.213, 0.715, 0.072 )';
+/** Filter Effects Level 1's luminance weights (`look.js`'s `LUMA`), which its `saturate()` matrix mixes toward. */
+const LUMA = `vec3( ${WEIGHTS.join(', ')} )`;
 
 /** `lighting`'s figures, `[fade, saturation]`. */
 export function lightOf(lighting) {

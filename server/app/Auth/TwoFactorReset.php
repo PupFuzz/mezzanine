@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Notifications\TwoFactorResetCode;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Laravel\Fortify\Actions\DisableTwoFactorAuthentication;
 
@@ -47,10 +48,11 @@ use Laravel\Fortify\Actions\DisableTwoFactorAuthentication;
  *
  * ⛔ NO ENUMERATION ORACLE IN THE ANSWER. `request()` returns `void` and takes every path that
  * cannot produce a code — no such address, a RETIRED account, an account with no confirmed second
- * factor — to the same silent return, so the controller has nothing to branch on and answers every
- * request with one sentence. ⚠ THE RESIDUAL IT DOES NOT CLOSE IS TIMING, and it is named rather
- * than claimed away: the matched path additionally does one insert and one synchronous mail send,
- * so against a real SMTP transport a matched address is measurably slower than an unmatched one.
+ * factor, an account already mailed its hourly budget — to the same silent return, so the
+ * controller has nothing to branch on and answers every request with one sentence. ⚠ THE
+ * RESIDUAL IT DOES NOT CLOSE IS TIMING, and it is named rather than claimed away: the matched
+ * path additionally does one insert and one synchronous mail send, so against a real SMTP
+ * transport a matched address is measurably slower than an unmatched one.
  * Queueing the notification would flatten that, and is deliberately NOT done here: this
  * application registers no queued jobs and no host runs a worker (`routes/console.php` schedules
  * `mezzanine:purge` and nothing else), so `ShouldQueue` against `.env.example`'s
@@ -92,6 +94,14 @@ final class TwoFactorReset
 
     /** Rendered in groups of five so a person can read it off a screen and type it. */
     private const GROUP = 5;
+
+    /**
+     * How many codes one account is mailed in an hour. The request route's per-address limit
+     * (`App\Providers\FortifyServiceProvider`, `two-factor-reset`) spends the same budget on the
+     * submitted text; this one is counted on the account `request()` found, so it holds whichever
+     * spelling of the address reached it.
+     */
+    public const PER_ACCOUNT_PER_HOUR = 3;
 
     /**
      * ⛔ WHETHER THIS INSTALL CAN ACTUALLY SEND ONE — and it is a HARD REFUSAL rather than a
@@ -164,6 +174,25 @@ final class TwoFactorReset
         if ($user === null || ! $user->hasCompletedTwoFactorEnrolment()) {
             return;
         }
+
+        // ⛔ THE MAILBOX BOUND, COUNTED ON THE ACCOUNT. The route limiter keys on the submitted text,
+        // and the `users.email` collation matches spellings no text normalisation folds together —
+        // `o\u{034F}ps@…` (an ignorable combining mark, which the `email` rule accepts) finds
+        // `ops@…` — so every spelling would start a fresh per-address bucket. Over the cap the
+        // request takes the same silent return as every other path that sends nothing, so the
+        // caller still cannot tell whether an account exists.
+        $mailed = 'two-factor-reset:account:'.$user->getKey();
+
+        if (RateLimiter::tooManyAttempts($mailed, self::PER_ACCOUNT_PER_HOUR)) {
+            Log::info('two-factor reset not sent: the account\'s hourly budget is spent', [
+                'user_id' => $user->getKey(),
+                'ip' => $ip,
+            ]);
+
+            return;
+        }
+
+        RateLimiter::hit($mailed, 3600);
 
         $code = self::mint();
 

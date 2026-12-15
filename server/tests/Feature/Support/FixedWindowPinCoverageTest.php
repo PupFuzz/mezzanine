@@ -33,6 +33,8 @@ class FixedWindowPinCoverageTest extends TestCase
         'Tests\Feature\TwoFactorResetTest' => "limiter is Laravel's own Illuminate\\Cache\\RateLimiter, whose TTL starts at the FIRST ".
             'hit rather than at an absolute boundary, so its loop cannot straddle. It also calls '.
             'travelBack(), which would tear a pin down mid-test.',
+        'Tests\Feature\LoginRateLimitTest' => "`throttle:login` is a named limiter on Laravel's own ".
+            'Illuminate\\Cache\\RateLimiter, whose TTL starts at the FIRST hit, so its loop cannot straddle.',
         'Tests\Feature\TwoFactorResetSurfaceTest' => 'asserts throttle WIRING, not a limit driven to its ceiling — it runs no request loop.',
         'Tests\Feature\Admin\SeatTokenConsoleTest' => "`throttle:seat-token-issue` is a named limiter on Laravel's own ".
             'Illuminate\\Cache\\RateLimiter, whose TTL starts at the FIRST hit, so its loop cannot straddle. '.

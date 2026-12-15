@@ -35,7 +35,7 @@ import { floorTheme } from './floor-theme.js';
 import { PLANE_KINDS, RESTROOM_DOOR, mapTiles, obstaclesOf, planPlates, sceneryInput } from './map-tiles.js';
 import { deskSlabs, floorCell, restroomDoorGeometry, standingAgainst, wallBodies, wallKeys } from './floor-walls.js';
 import { tilesetUrl } from './tileset.js';
-import { BUBBLE_GAP, BUBBLE_MAX_W, BUBBLE_PAD, BUBBLE_TITLE_LINES, CHARACTER_SCALE, LINE, STOOL_FRAME, STOOL_H, STOOL_W, bubbleSeat, characterCentre, characterOverdraw, cloudOutline, deskAnchor, deskLayout, characterAsset, couchFootprints, deskRects, fit, furnitureAsset, internKey, internSolid, seatSolid, stoolSlots, TRAIL_REACH, trailCircles, trailFoot, union, wrap } from './desk-layout.js';
+import { BUBBLE_GAP, BUBBLE_MAX_W, BUBBLE_PAD, BUBBLE_TITLE_LINES, CHARACTER_SCALE, LINE, SEAT_FACING, STOOL_FRAME, STOOL_H, STOOL_W, bubbleSeat, characterCentre, characterOverdraw, cloudOutline, deskAnchor, deskLayout, characterAsset, couchFootprints, deskRects, fit, furnitureAsset, internKey, internSolid, seatSolid, stoolSlots, TRAIL_REACH, trailCircles, trailFoot, union, wrap } from './desk-layout.js';
 import { bubbleLayout } from '../desk/task-bubble.js';
 import { CLEARANCE, CLEARANCE_TIERS, blockedFor, cellAt, cellCentre, lattice, pointAt, polylineLength, route, spotsNear } from './route.js';
 import { perchPoint } from './bird.js';
@@ -2365,6 +2365,9 @@ export function placeDesk(model, key, installId, slot, at, ctx, extra) {
         // meet it at, the desk's own mid-height, below every facts plate (`deskAnchor()`, card#11468).
         anchor_x: at.x + characterCentre(ctx.box, ctx.character),
         anchor_y: at.y + deskAnchor(ctx.box, ctx.character).y,
+        // Which way its interns' seats face (`SEAT_FACING`): what the router steps a seat's front along, and the 3-D floor
+        // turns its couches and interns to.
+        seat_facing: SEAT_FACING,
         // § 5.1: where the bubble is set on its character and where its thought trail starts, in scene coordinates —
         // drawn only with a bubble (`bubbleSeat()`: as low as the face and the pose's mark allow, card#12446).
         bubble_bottom: at.y + seat.bottom,
@@ -2828,8 +2831,9 @@ function seatOf(desk, character) {
 
 /**
  * A desk's INTERNS as the lattice reads them (walk note item 3, card#13033): each stool's foot — the anchor its intern's
- * walks are routed to and from (`slotFoot()`) — with its row's couch footprint (`couchFootprints()`), and the furniture an
- * intern keeps its feet off (`internSolid()`), in scene coordinates.
+ * walks are routed to and from (`slotFoot()`) — with its row's couch footprint (`couchFootprints()`) and the way the desk
+ * declares its seats face (`seat_facing`), and the furniture an intern keeps its feet off (`internSolid()`), in scene
+ * coordinates.
  */
 export function internsOf(desk, character) {
     const at = desk.box;
@@ -2842,6 +2846,7 @@ export function internsOf(desk, character) {
         seats: Object.freeze(stoolSlots(box, character).map((s) => Object.freeze({
             anchor: Object.freeze({ x: at.x + s.x + s.w / 2, y: at.y + s.y + s.h }),
             couch: couches[s.row],
+            facing: desk.seat_facing,
         }))),
     });
 }

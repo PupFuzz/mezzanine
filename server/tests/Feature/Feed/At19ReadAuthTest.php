@@ -51,7 +51,7 @@ class At19ReadAuthTest extends FeedTestCase
         $response = $this->asMachine($this->readToken('watchdog'), '/api/fleet/snapshot');
 
         $response->assertOk()
-            ->assertJsonPath('api_version', 1)
+            ->assertJsonPath('api_version', 2)
             ->assertJsonPath('installs.0.install_id', self::INSTALL)
             ->assertJsonPath('installs.0.seats.0.seat_id', self::SEAT);
 
@@ -343,7 +343,7 @@ class At19ReadAuthTest extends FeedTestCase
 
     public function test_a_read_token_cannot_reach_the_timeline(): void
     {
-        $path = '/api/fleet/seats/'.self::INSTALL.'/'.self::SEAT.'/timeline';
+        $path = '/api/fleet/seats/'.self::SEAT.'/timeline';
 
         $this->asMachine($this->readToken(), $path)
             ->assertUnauthorized()

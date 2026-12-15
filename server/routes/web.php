@@ -101,11 +101,13 @@ Route::middleware(['auth', 'mfa', 'password.confirm'])->group(function () {
  * Fortify with a pending `login.id` and no authenticated session.
  *
  * ⛔ BOTH WRITE ROUTES ARE THROTTLED AND NEITHER LIMITER IS OPTIONAL. `two-factor-reset` is keyed
- * on the SUBMITTED address *and* the source IP (two limits, both applied) — the first stops one
- * account being mail-bombed, the second stops one source walking a list of addresses; keying on the
- * submitted value rather than on a found account is what keeps a throttled answer from being an
- * enumeration oracle in itself. `two-factor-reset-confirm` is keyed on the source alone, because
- * the confirm request carries no account identifier at all. Both are defined in
+ * on the SUBMITTED address *and* the source IP (two limits, both applied) — the first throttles one
+ * address being asked for repeatedly, the second stops one source walking a list of addresses; keying
+ * on the submitted value rather than on a found account is what keeps a throttled answer from being an
+ * enumeration oracle in itself. What bounds the mail one account receives, however its address is
+ * spelled, is the silent per-account cap in `App\Auth\TwoFactorReset::request()`.
+ * `two-factor-reset-confirm` is keyed on the source alone, because the confirm request carries no
+ * account identifier at all. Both are defined in
  * `App\Providers\FortifyServiceProvider` beside the login and challenge limiters, because they are
  * one surface's rate-limiting story and splitting it across two files is how two of them come to
  * disagree.

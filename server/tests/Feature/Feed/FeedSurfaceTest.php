@@ -345,7 +345,7 @@ class FeedSurfaceTest extends FeedTestCase
         $this->stayAlive();
 
         $token = $this->readToken();
-        $seatPath = '/api/fleet/seats/'.self::INSTALL.'/'.self::SEAT;
+        $seatPath = '/api/fleet/seats/'.self::SEAT;
 
         // ── ARM 1: `context` and `model_label`, written by `Projector::contextSample()` ───────
         $mark = $this->wire->mark();
@@ -420,7 +420,7 @@ class FeedSurfaceTest extends FeedTestCase
     {
         $events = $this->blockedPair();
         $token = $this->readToken();
-        $seatPath = '/api/fleet/seats/'.self::INSTALL.'/'.self::SEAT;
+        $seatPath = '/api/fleet/seats/'.self::SEAT;
 
         // ── THE HAND GOES UP: the request alone, so `blocked` is a FOLDED state ──────────────
         $mark = $this->wire->mark();
@@ -502,7 +502,7 @@ class FeedSurfaceTest extends FeedTestCase
         // The control: the intern IS open and IS on the wire before the sweeper acts. Without
         // this the assertions below pass on a fixture that never had a subagent.
         $token = $this->readToken();
-        $seatPath = '/api/fleet/seats/'.self::INSTALL.'/'.self::SEAT;
+        $seatPath = '/api/fleet/seats/'.self::SEAT;
 
         $this->assertSame(1, $this->asMachine($token, $seatPath)->assertOk()->json('subagents_open'));
 
@@ -561,7 +561,7 @@ class FeedSurfaceTest extends FeedTestCase
         $this->fold();
 
         $token = $this->readToken();
-        $seatPath = '/api/fleet/seats/'.self::INSTALL.'/'.self::SEAT;
+        $seatPath = '/api/fleet/seats/'.self::SEAT;
 
         $this->assertSame(1, $this->asMachine($token, $seatPath)->assertOk()->json('subagents_open'));
 
@@ -719,7 +719,7 @@ class FeedSurfaceTest extends FeedTestCase
     /** § 8.2's four endpoints exist, are named, and carry the gate. */
     public function test_the_four_rest_endpoints_are_registered_behind_the_read_gate(): void
     {
-        foreach (['fleet.snapshot', 'fleet.health', 'fleet.seat', 'fleet.timeline'] as $name) {
+        foreach (['fleet.snapshot', 'fleet.health', 'fleet.seat_by_id', 'fleet.seat_timeline'] as $name) {
             $route = Route::getRoutes()->getByName($name);
 
             $this->assertNotNull($route, 'route '.$name.' is not registered');
@@ -728,7 +728,7 @@ class FeedSurfaceTest extends FeedTestCase
         }
 
         // § 8.1: the REST surface carries `api_version`, and the feed carries `feed_version`.
-        $this->assertSame(1, Snapshot::API_VERSION);
+        $this->assertSame(2, Snapshot::API_VERSION);
         $this->assertSame(4, SeatDelta::FEED_VERSION);
         $this->assertSame(SeatDelta::FEED_VERSION, FleetReload::FEED_VERSION);
     }
@@ -741,7 +741,7 @@ class FeedSurfaceTest extends FeedTestCase
         $this->sweep();
 
         $body = $this->asMachine($this->readToken(),
-            '/api/fleet/seats/'.self::INSTALL.'/'.self::SEAT)->assertOk()->json();
+            '/api/fleet/seats/'.self::SEAT)->assertOk()->json();
 
         $this->assertSame('blocked', $body['render_state'], 'the detail is the seat object PLUS a member');
 
@@ -809,7 +809,7 @@ class FeedSurfaceTest extends FeedTestCase
         $this->sweep();
 
         $body = $this->asMachine($this->readToken(),
-            '/api/fleet/seats/'.self::INSTALL.'/'.self::SEAT)->assertOk()->json();
+            '/api/fleet/seats/'.self::SEAT)->assertOk()->json();
 
         // The three members that carried the store's spelling are all populated by this fixture,
         // so the walk below has something to find in each of them. Asserted first: a walk over
@@ -872,7 +872,7 @@ class FeedSurfaceTest extends FeedTestCase
 
         $served = function (): object {
             $response = $this->asMachine($this->readToken(),
-                '/api/fleet/seats/'.self::INSTALL.'/'.self::SEAT)->assertOk();
+                '/api/fleet/seats/'.self::SEAT)->assertOk();
 
             return json_decode($response->getContent(), false, 512, JSON_THROW_ON_ERROR)->detail;
         };
@@ -938,7 +938,7 @@ class FeedSurfaceTest extends FeedTestCase
         $this->deliver($this->heartbeats(3));
         $this->fold();
 
-        $path = '/api/fleet/seats/'.self::INSTALL.'/'.self::SEAT.'/timeline';
+        $path = '/api/fleet/seats/'.self::SEAT.'/timeline';
 
         $body = $this->actingAs($this->enrolled())->getJson($path)->assertOk()->json();
 
@@ -976,7 +976,7 @@ class FeedSurfaceTest extends FeedTestCase
         $this->deliver($this->clearKill());
         $this->fold();
 
-        $path = '/api/fleet/seats/'.self::INSTALL.'/'.self::SEAT.'/timeline';
+        $path = '/api/fleet/seats/'.self::SEAT.'/timeline';
 
         $this->actingAs($this->enrolled())
             ->getJson($path.'?before=yesterday')
@@ -1061,7 +1061,7 @@ class FeedSurfaceTest extends FeedTestCase
      */
     private function pageTimelineThrough(int $limit): array
     {
-        $path = '/api/fleet/seats/'.self::INSTALL.'/'.self::SEAT.'/timeline';
+        $path = '/api/fleet/seats/'.self::SEAT.'/timeline';
 
         $seen = [];
         $cursor = null;
@@ -1098,7 +1098,7 @@ class FeedSurfaceTest extends FeedTestCase
         $this->deliver($this->clearKill());
         $this->fold();
 
-        $path = '/api/fleet/seats/'.self::INSTALL.'/'.self::SEAT.'/timeline';
+        $path = '/api/fleet/seats/'.self::SEAT.'/timeline';
 
         $all = $this->actingAs($this->enrolled())->getJson($path)->assertOk()->json('events');
         $this->assertGreaterThan(2, count($all));
@@ -1122,7 +1122,7 @@ class FeedSurfaceTest extends FeedTestCase
         // The control: before the announcement all three surfaces DO serve it, so the three
         // assertions below are the retirement and not a broken rig.
         $token = $this->readToken();
-        $base = '/api/fleet/seats/'.self::INSTALL.'/'.self::SEAT;
+        $base = '/api/fleet/seats/'.self::SEAT;
         $this->assertNotSame([], $this->asMachine($token, '/api/fleet/snapshot')->assertOk()->json('installs'));
         $this->asMachine($token, $base)->assertOk();
         $this->actingAs($this->enrolled())->getJson($base.'/timeline')->assertOk();

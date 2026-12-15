@@ -106,7 +106,7 @@ final class ClientHarness
      * Step 5 — "drains the buffer, DISCARDING any delta whose `state_version` <= that seat's
      * snapshot version, and applying the rest IN ORDER".
      *
-     * @param  \Closure(string, string, int): array<string, mixed>|null  $resync
+     * @param  \Closure(string, int): array<string, mixed>|null  $resync
      */
     public function drain(?\Closure $resync = null): void
     {
@@ -138,7 +138,7 @@ final class ClientHarness
      * discarded."
      *
      * @param  array<string, mixed>  $delta
-     * @param  \Closure(string, string, int): array<string, mixed>|null  $resync  the drill-down
+     * @param  \Closure(string, int): array<string, mixed>|null  $resync  the drill-down
      *                                                                            GET, with
      *                                                                            `?resync_from=`
      */
@@ -158,7 +158,7 @@ final class ClientHarness
                 $this->resynced[] = $key;
 
                 if ($resync !== null) {
-                    $this->seats[$key] = ($resync)($delta['install_id'], $delta['seat_id'], $held);
+                    $this->seats[$key] = ($resync)($delta['seat_id'], $held);
                 }
 
                 return;

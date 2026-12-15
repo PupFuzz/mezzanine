@@ -20,14 +20,16 @@
  * lays out nothing but that chair, and keeps its feet off that furniture; it is routed across it only where no tier
  * connects without (`route()`'s `furniture`), a desk walled in on every side but its side table's.
  *
- * ⛔ AN INTERN GETS ON AND OFF ITS COUCH FROM THE FRONT (walk note item 3, card#13033). A desk declares its interns'
- * seats — each stool's foot, its anchor, with the footprint of its row's couch — and the furniture an intern keeps its
- * feet off: every couch's footprint and the art column's pieces (`desk-layout.js`'s `internSolid()`). Its own desk is
- * open to an intern everywhere else, so it walks the aisle in front of a row of couches; its seat is entered only from
- * its FRONT CELL, the first lattice cell straight in front of the seat that its couch's footprint does not meet: a route
- * to or from a point on that step (the stool's foot, or a point between it and the front cell) runs to or from the front
- * cell, and its `points` step straight between the seat and the front cell (`route()`). No intern's route crosses another
- * seat, a couch's arm or its own couch anywhere but that step.
+ * ⛔ AN INTERN GETS ON AND OFF ITS COUCH FROM THE FRONT, AND THE FRONT IS THE SEAT's (walk note item 3, card#13033). A
+ * desk declares its interns' seats — each stool's foot, its anchor, with the footprint of its row's couch and the way the
+ * seat faces (`facing`, the unit step from the seat to the floor in front of it, one of the lattice's four straight
+ * steps: `desk-layout.js`'s `SEAT_FACING`) — and
+ * the furniture an intern keeps its feet off: every couch's footprint and the art column's pieces (`desk-layout.js`'s
+ * `internSolid()`). Its own desk is open to an intern everywhere else, so it walks the aisle in front of its couches; its
+ * seat is entered only from its FRONT CELL, the first lattice cell from the seat's own cell along its facing that its couch's
+ * footprint does not meet: a route to or from a point on that step (the stool's foot, or a point between it and the front
+ * cell, along the facing) runs to or from the front cell, and its `points` step straight between the seat and the front
+ * cell (`route()`). No intern's route crosses another seat, a couch's arm or its own couch anywhere but that step.
  *
  * ⛔ A WALKER KEEPS CLEAR LIKE A PERSON IN A BUILDING (walk note item 3, card#12442). The feet rule alone lets a path
  * hug an obstacle one cell away while the body — the character's drawn rect, centred on the feet — is painted over
@@ -84,11 +86,12 @@ const meets = (a, b) => a.w > 0 && a.h > 0 && b.w > 0 && b.h > 0
  *          desks: list<{key: string, rects: list<{x: number, y: number, w: number, h: number}>,
  *                       seat?: {anchor: {x: number, y: number}, solid: list<{x: number, y: number, w: number, h: number}>},
  *                       interns?: {solid: list<{x: number, y: number, w: number, h: number}>,
- *                                  seats: list<{anchor: {x: number, y: number}, couch: {x: number, y: number, w: number, h: number}}>}}>,
+ *                                  seats: list<{anchor: {x: number, y: number}, couch: {x: number, y: number, w: number, h: number},
+                                               facing: {x: number, y: number}}>}}>,
  *          body: {w: number}}} parts —
  *        `cell` the smallest tile edge over the floor's grids; `obstacles` the `wall` tiles' and standing tiles' rects;
  *        `desks` each desk's slot and drawn box, its seat — the chair's point and the furniture the seat keeps its feet
- *        off — and its interns' seats — each stool's foot and its row's couch footprint — with the furniture an intern
+ *        off — and its interns' seats — each stool's foot, its row's couch footprint and the way it faces — with the furniture an intern
  *        keeps its feet off; `body` the walker's drawn character rect, whose width is what clears
  * @returns {object} the lattice, read only by `route()` and the tests
  */
@@ -164,16 +167,16 @@ export function lattice({ extent, cell, obstacles, desks, body }) {
 
         return x < 0 || y < 0 || x >= cols || y >= rows ? null : [x, y];
     };
-    // A seat's FRONT CELL: straight in front of its anchor's cell (down the screen), the first its couch's footprint
-    // does not meet — or `null` where the lattice ends first.
-    const frontOf = (anchor, couch) => {
+    // A seat's FRONT CELL: from its anchor's cell along the seat's facing, the first its couch's footprint does not meet
+    // — or `null` where the lattice ends first.
+    const frontOf = (anchor, couch, facing) => {
         if (anchor === null) {
             return null;
         }
 
-        for (let y = anchor[1]; y < rows; y++) {
-            if (!couch.has(y * cols + anchor[0])) {
-                return Object.freeze([anchor[0], y]);
+        for (let [x, y] = anchor; x >= 0 && y >= 0 && x < cols && y < rows; x += facing.x, y += facing.y) {
+            if (!couch.has(y * cols + x)) {
+                return Object.freeze([x, y]);
             }
         }
 
@@ -202,7 +205,7 @@ export function lattice({ extent, cell, obstacles, desks, body }) {
         rows,
         // Each desk's own cells by the feet rule, what its OWN walkers may enter of them (`blockedFor()`): its SEAT's
         // chair cell and the cells of the furniture the seat keeps its feet off (card#12513), and its INTERNS' seats —
-        // each stool's foot, its cell and its front cell — with the cells of the furniture an intern keeps off.
+        // each stool's foot, the way it faces and its front cell — with the cells of the furniture an intern keeps off.
         desks: Object.freeze(desks.map((d) => Object.freeze({
             key: d.key,
             cells: sorted(d.rects.flatMap(cellsOf)),
@@ -214,7 +217,8 @@ export function lattice({ extent, cell, obstacles, desks, body }) {
                 solid: new Set(d.interns.solid.flatMap(cellsOf)),
                 seats: Object.freeze(d.interns.seats.map((s) => Object.freeze({
                     anchor: Object.freeze({ x: s.anchor.x, y: s.anchor.y }),
-                    front: frontOf(cellOf(s.anchor), new Set(cellsOf(s.couch))),
+                    facing: Object.freeze({ x: s.facing.x, y: s.facing.y }),
+                    front: frontOf(cellOf(s.anchor), new Set(cellsOf(s.couch)), s.facing),
                 }))),
             }),
         }))),
@@ -280,7 +284,8 @@ function seatDesk(grid, walker) {
 
 /**
  * The walker's seat when the walker is one of its desk's INTERNS (card#13033) — its anchor is a stool's foot the desk
- * declares — as `{anchor, front}`, the foot and its front cell; or `null` for any other walker.
+ * declares — as `{anchor, facing, front}`, the foot, the way the seat faces and its front cell; or `null` for any other
+ * walker.
  */
 function internSeat(grid, walker) {
     const desk = grid.desks.find((d) => d.key === walker.key) ?? null;
@@ -536,9 +541,10 @@ function search(grid, start, goal, blocked, extra) {
  * THE ROUTE between two points for one walker: the first of `CLEARANCE_TIERS` whose blocked set connects them, and
  * that tier's A* path. A desk's SEAT (card#12513) is routed with its desk's solid furniture kept off first, at every
  * tier, and across it only where no tier connects without — a desk walled in on every side but its side table's. An
- * INTERN's end on its seat's step — its stool's foot, or a point straight in front of it no further than its front cell's
- * centre — is routed from or to the FRONT CELL (card#13033), and its `points` step straight between that end and the
- * front cell's row, so it gets on and off its couch from the front; both ends on the step are one straight step.
+ * INTERN's end on its seat's step — its stool's foot, or a point from it along the seat's facing no further than its front
+ * cell's centre — is routed from or to the FRONT CELL (card#13033), and its `points` step straight between that end and
+ * the front cell's centre line across the facing, so it gets on and off its couch from the front; both ends on the step
+ * are one straight step.
  *
  * @param {object} grid `lattice()`'s
  * @param {{x: number, y: number}} from
@@ -553,9 +559,15 @@ function search(grid, start, goal, blocked, extra) {
 export function route(grid, from, to, walker) {
     const own = internSeat(grid, walker);
     const front = own === null || own.front === null ? null : cellCentre(grid, own.front);
-    // The seat's step: straight in front of the foot, from the foot to the front cell's centre row.
-    const onStep = (p) => front !== null && Math.abs(p.x - own.anchor.x) < 1e-6 && p.y >= own.anchor.y - 1e-6 && p.y <= front.y + 1e-6;
-    const stepPoint = front === null ? null : Object.freeze({ x: own.anchor.x, y: front.y });
+    // A point's way from the foot along the seat's facing, and across it.
+    const along = (p) => (p.x - own.anchor.x) * own.facing.x + (p.y - own.anchor.y) * own.facing.y;
+    const across = (p) => (p.x - own.anchor.x) * own.facing.y - (p.y - own.anchor.y) * own.facing.x;
+    // The seat's step: from the foot along its facing, as far as the front cell's centre line across it.
+    const reach = front === null ? null : along(front);
+    const onStep = (p) => front !== null && Math.abs(across(p)) < 1e-6 && along(p) >= -1e-6 && along(p) <= reach + 1e-6;
+    // The step's end: the foot's line along the facing, at the front cell's centre line across it (a facing is one of the
+    // lattice's four straight steps, so each coordinate is the foot's or the front cell's).
+    const stepPoint = front === null ? null : Object.freeze({ x: own.facing.x === 0 ? own.anchor.x : front.x, y: own.facing.y === 0 ? own.anchor.y : front.y });
     const point = (p) => Object.freeze({ x: p.x, y: p.y });
 
     // Both ends on the step (a turn while stepping on or off): the step itself, at the first tier its front cell is open at.

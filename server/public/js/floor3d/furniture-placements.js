@@ -93,9 +93,9 @@ export function placementsOf(world, dressed, dressing) {
             atDesk('deskProps', { at: { ...parts.props.at, x: slab.left + parts.props.w * 0.35, y: slab.top }, w: parts.props.w * 0.4, h: parts.props.h * 0.8 });
         }
 
-        // A couch a row of the side table's seats, each as long as the world lays it.
+        // A couch a row of the side table's seats, each as long and turned as the world lays it.
         for (const couch of parts.sideTable ?? []) {
-            atDesk('sideTable', { at: couch.at, w: couch.w, h: couch.h, d: couch.d });
+            atDesk('sideTable', { at: couch.at, w: couch.w, h: couch.h, d: couch.d, turn: couch.turn });
         }
     }
 

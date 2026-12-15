@@ -24,7 +24,7 @@ class ConsoleUrlReachesOperatorsOnlyTest extends FeedTestCase
 
     private function seatPath(): string
     {
-        return '/api/fleet/seats/'.self::INSTALL.'/'.self::SEAT;
+        return '/api/fleet/seats/'.self::SEAT;
     }
 
     /** One turn whose `turn.start` carries `$url` (the key omitted when `$url` is the string `omit`). */

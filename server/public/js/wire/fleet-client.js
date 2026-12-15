@@ -63,9 +63,8 @@ import { keyOf } from './seat-key.js';
 const SNAPSHOT_PATH = '/api/fleet/snapshot';
 
 /**
- * D2 § 8.2.3's per-seat read, by the seat's id alone since card#13117 (a seat is known by its `seat_id`
- * across the whole site; the client's key keeps the pair until the slice that re-keys it). The segment is
- * encoded, never trusted — `building.js` does the same.
+ * D2 § 8.2.3's per-seat read, by the seat's id alone (a seat is known by its `seat_id` across the whole
+ * site). The segment is encoded, never trusted — `building.js` does the same.
  */
 function seatPath(seatId) {
     return `/api/fleet/seats/${encodeURIComponent(seatId)}`;
@@ -445,8 +444,8 @@ export class FleetClient {
     }
 
     /**
-     * § 4.3's first request, which the USER causes by opening a desk: `GET /api/fleet/seats/{install}/
-     * {seat}` — `api_version` and `server_time`, the seat object, then `detail`. Answers `request()`'s
+     * § 4.3's first request, which the USER causes by opening a desk: `GET /api/fleet/seats/{seat_id}`
+     * — `api_version` and `server_time`, the seat object, then `detail`. Answers `request()`'s
      * `{status, ok, body}`, or `null` when nothing was asked because the session has ended or a reload
      * is required (F6's "a request the server has just said it will refuse", F8's stopped client).
      *
