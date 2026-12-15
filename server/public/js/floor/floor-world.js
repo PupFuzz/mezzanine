@@ -712,6 +712,9 @@ export function floorWorld(scene) {
             h: ROOM_H_U,
             docs: scene.band_docs,
             elevator: onBand(band.elevator.frame),
+            // The elevator's surround — its frame and the call plates beside it (`calls`), all one control's press.
+            surround: onBand(band.elevator.surround),
+            calls: Object.freeze({ main: onBand(band.elevator.calls.main), low: onBand(band.elevator.calls.low) }),
             // The two leaves, meeting at the seam, each the 2-D painter's rect (a pixel short of the seam).
             leaves: Object.freeze([
                 onBand({ x: band.elevator.x, y: band.elevator.y, w: band.elevator.seam - band.elevator.x - 1, h: band.elevator.h }),

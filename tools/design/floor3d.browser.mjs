@@ -1693,6 +1693,35 @@ const ROWS = {
     },
   },
 
+  'call-plates': {
+    what: 'a click at the centre of each call plate beside the elevator\'s doors (FLOOR.md § 12\'s Call plates), where the band draws it, opens the cab as a click on the doorway does — one page per plate',
+    base: { run: quiet() },
+    plants: [
+      ['the hit area over the frame alone', { plant: [P(ROOM, '        const surround = world.band.surround;', '        const surround = world.band.elevator;')] }],
+    ],
+    async run(chrome, c) {
+      const d = [];
+      const f = {};
+      for (const name of ['main', 'low']) {
+        const p = await open(chrome, c, { kit: false });
+        if (p.failed) return { defects: [p.failed], facts: f };
+        try {
+          const i = await p.settle(800);
+          const plate = i.callPlates?.[name] ?? null;
+          if (plate === null) { d.push(`the page reports no ${name} call plate — the plate was not read`); continue; }
+          const at = { x: p.stage.x + plate.x, y: p.stage.y + plate.y };
+          for (const type of ['mousePressed', 'mouseReleased']) await p.b.page('Input.dispatchMouseEvent', { type, x: at.x, y: at.y, button: 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: 1 });
+          let open = false;
+          for (let t = 0; t < 40 && !open; t++) { await sleep(100); open = await p.ev(`document.getElementById('floor-cab').open`); }
+          f[name] = { at, open };
+          if (!open) d.push(`a click on the ${name} call plate's centre did not open the cab`);
+          if (p.errors.length > 0) d.push(`uncaught: ${p.errors[0]}`);
+        } finally { p.close(); }
+      }
+      return { defects: d, facts: f };
+    },
+  },
+
   ride: {
     what: 'the ride from the 3-D floor (FLOOR.md § 4.5): a drag across the doorway turns the camera and rides nothing; a click on the drawn doorway opens the leaves and then the cab dialog, its doors drawn by the one cab path; a floor\'s stop navigates to that floor\'s 3-D route, which arrives; and the elevator\'s keyboard control opens the cab on Enter',
     base: { run: quiet() },

@@ -40,12 +40,14 @@
 
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { browser, findChrome } from './headless-chromium.mjs';
 import { StaleAnchor, VIEWS, fixtureRun, serve } from './served-pages.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, '..', '..');
+/** The elevator's call plates, in its surround's px from its top-left — the rects the theme draws them at. */
+const { CALL_PLATES } = await import(pathToFileURL(join(REPO, 'server', 'public', 'js', 'floor', 'scene.js')).href);
 const FLOOR_MD = join(REPO, 'docs', 'design', 'FLOOR.md');
 
 const argv = process.argv.slice(2);
@@ -464,6 +466,31 @@ const ROWS = {
       const limit = RIDE_DOOR_MS + FADE_MS + 120;
       return { defects: opened === null ? ['the cab never opened'] : (opened - t > limit ? [`the cab opened ${Math.round(opened - t)} ms after the press`] : []), facts: { after: opened === null ? null : Math.round(opened - t) } };
     })),
+
+  // The call plates beside the doors (§ 12's *Call plates*) are part of the elevator: a click at the centre of each, where
+  // the theme's surround draws it, opens the cab as a click on the doors does — one page per plate.
+  'call-plates': row('click each call plate beside the elevator\'s doors: the cab opens', {},
+    { plant: [{ file: 'js/floor/painter.js', from: 'width: e.surround.w, height: e.surround.h, class: \'elevator-hit\'', to: 'width: e.frame.w, height: e.frame.h, class: \'elevator-hit\'' }] },
+    async (chrome, c) => {
+      const d = [];
+      const facts = {};
+      for (const [name, plate] of Object.entries(CALL_PLATES)) {
+        await within(chrome, c, async (s) => {
+          await s.open('/floor/aimla');
+          // The plate's centre on the screen, from the surround as drawn: its viewport's box scaled from its own px.
+          const at = await s.ev(`(() => { const port = document.querySelector('#floor-drawing image.elevatorSurround')?.parentNode ?? null; if (port === null) return null;
+            const b = port.getBoundingClientRect(); const k = b.width / Number(port.getAttribute('width'));
+            return { x: b.left + ${plate.x + plate.w / 2} * k, y: b.top + ${plate.y + plate.h / 2} * k }; })()`);
+          if (at === null) { d.push(`${name}: no elevator surround drawn — the plate was not found`); return; }
+          const hit = await s.ev(`(() => { const e = document.elementFromPoint(${at.x}, ${at.y}); return e === null ? null : e.tagName + '.' + (e.getAttribute('class') ?? '') + ' in ' + (e.closest('[data-key]')?.getAttribute('data-key') ?? '-'); })()`);
+          for (const type of ['mousePressed', 'mouseReleased']) await s.page('Input.dispatchMouseEvent', { type, x: at.x, y: at.y, button: 'left', clickCount: 1 });
+          const opened = await until(async () => (await s.cab()).open, RIDE_DOOR_MS + 3000, 'never').then(() => true, () => false);
+          facts[name] = { at, hit, opened };
+          if (!opened) d.push(`a click on the ${name} call plate's centre did not open the cab (the point hits ${hit})`);
+        });
+      }
+      return { defects: d, facts };
+    }),
 
   'door-order': row('the cab\'s doors close only after the cab has faded in (M3)', {}, { plant: [{ file: RIDE, from: '        entering: [fade + door, fade],', to: '        entering: [fade + door, 0],' }] },
     (chrome, c) => within(chrome, c, async (s) => {
