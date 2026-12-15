@@ -24,9 +24,9 @@
  * stays one call; it fades out only over the surfaces that face away (`paintWeight()`), so a belly or a nose is not
  * printed on the creature's back, and it shows from the front, the sides, above and three-quarters.
  *
- * ⛔ POSES STEP, NEVER BLEND: `pose(name)` sets every bone from `POSES[name]` over the rest pose at once. Which pose of a
- * clip shows at an instant (§ 3.5) is `floor3d/clip-clock.js`'s, which `floor3d/body-paint.js` asks every frame; this file
- * only knows how to show one.
+ * ⛔ POSES STEP, NEVER BLEND: `pose(name)` sets every bone from `POSES[name]` — or from a pose map handed it, a sitter's
+ * seated form — over the rest pose at once. Which pose of a clip shows at an instant (§ 3.5) is `floor3d/clip-clock.js`'s,
+ * which `floor3d/body-paint.js` asks every frame; this file only knows how to show one.
  */
 
 import {
@@ -227,7 +227,7 @@ async function atlases(document, docs, layout) {
  * @param {{species?: string, chibi?: boolean, pose?: string, height?: number, textureSize?: number}} [opt] `species` the
  *        body built — for an intern its own species, never its seat's (`chibiParts()`); `height` the character's world
  *        height its frame rect stands (`floor-world.js`'s figure; 1 by default)
- * @returns {Promise<{mesh: SkinnedMesh, parts: object, pose: function(string): void, blink: function(boolean): void,
+ * @returns {Promise<{mesh: SkinnedMesh, parts: object, facePatch: {start: number, count: number}, pose: function(string|object): void, blink: function(boolean): void,
  *          fade: function(number): void, hold: function(string|null): void, holding: function(): string|null,
  *          textures: function(): object[], dispose: function(): void}>}
  */
@@ -298,6 +298,9 @@ export async function createCreature(document, characters, key, { species, chibi
     ]), false, body.paint, C.FOOT));
 
     const groups = [mergeGeometries(own, false)];
+    // the face patch is the body group's last part: its vertices end the group (`floor3d/seat-fit.js` reads them)
+    const faceCount = own[own.length - 1].getAttribute('position').count;
+    const facePatch = Object.freeze({ start: groups[0].getAttribute('position').count - faceCount, count: faceCount });
 
     if (laptop.length > 0) {
         groups.push(mergeGeometries(laptop, false));
@@ -378,11 +381,12 @@ export async function createCreature(document, characters, key, { species, chibi
     mesh.name = `creature ${key}`;
     mesh.frustumCulled = false;
 
-    const setPose = (name) => {
-        const P = C.POSES[name];
+    // a pose by its name in `POSES`, or a pose map itself (a sitter's seated form, `floor3d/seat-fit.js`)
+    const setPose = (pose) => {
+        const P = typeof pose === 'string' ? C.POSES[pose] : pose;
 
         if (P === undefined) {
-            throw new RangeError(`no pose "${name}"`);
+            throw new RangeError(`no pose "${pose}"`);
         }
 
         for (const [i, b] of C.BONES.entries()) {
@@ -400,6 +404,8 @@ export async function createCreature(document, characters, key, { species, chibi
     return {
         mesh,
         parts: body,
+        /** The face patch's vertices in the geometry: `{ start, count }`. */
+        facePatch,
         pose: setPose,
         blink: (shutEyes) => {
             material.map = shutEyes ? shut : open;

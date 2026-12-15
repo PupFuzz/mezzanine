@@ -9,6 +9,7 @@
  * shrunk in plan, never in height, to fit inside `plan` (`{ w, d }`, across and deep in its own frame) where it would
  * not — rule W's placement (`floor-world.js`'s piece; plan § 15.3). A restroom door set into a side wall also carries
  * its `facing`, the wall's thickness (`wall`) and its `flag`, which its theme's part list is drawn from.
+ * A desk's chair is the one fitted round the body drawn on it where there is one (`chairs`), else the world's.
  * A placement at a desk also carries the desk's key (`desk`) and its `lighting` (`floor/floor-world.js`'s desk), which
  * `furniture.js` draws it under; a standing piece carries neither.
  *
@@ -34,14 +35,35 @@ export function inputsOf(p) {
 }
 
 /**
+ * How deep each piece on a desk's top stands, over how wide — its kit file's box (the kind map's file), which `fitted()`
+ * keeps when it fits the piece to its width. `seated-body-probe.mjs` re-measures the files and reds when one drifts.
+ */
+export const ON_DESK_DEPTH = Object.freeze({ monitorFrame: 0.264851, deskProps: 1.154701 });
+
+/**
+ * What stands on a desk's top, by kind — its monitor facing its sitter (the operator's Q4 answer) and its lamp at the
+ * left — each a placement, or `null` where the scene draws the desk without it.
+ */
+export function onDesk(desk) {
+    const { slab, parts } = desk;
+
+    return {
+        monitorFrame: parts.monitor === null ? null : { at: { ...parts.monitor.at, y: slab.top }, w: parts.monitor.w, h: parts.monitor.h * 0.6, turn: Math.PI },
+        deskProps: parts.props === null ? null : { at: { ...parts.props.at, x: slab.left + parts.props.w * 0.35, y: slab.top }, w: parts.props.w * 0.4, h: parts.props.h * 0.8 },
+    };
+}
+
+/**
  * What the world places: kind → `[placement]`.
  *
  * @param {object} world the floor's world
  * @param {list<string>} dressed the kind map's `DRESSED`
  * @param {function|null} dressing the theme's `dressing3d()`, or `null` where no theme exports one
+ * @param {Map<string, object>} [chairs] desk key → its chair fitted round the body drawn on it (`floor3d/seat-fit.js`'s
+ *        `chair`); a desk not in it stands the world's chair (`desk.chair`)
  * @returns {Map<string, list<object>>}
  */
-export function placementsOf(world, dressed, dressing) {
+export function placementsOf(world, dressed, dressing, chairs = new Map()) {
     const by = new Map();
     const add = (kind, p) => by.set(kind, [...(by.get(kind) ?? []), p]);
 
@@ -79,18 +101,15 @@ export function placementsOf(world, dressed, dressing) {
         // The drawers toward the sitter: the kit's desk is turned to face the band.
         atDesk('desk', { at: centre, w: slab.right - slab.left, h: slab.top, d: depth, turn: Math.PI });
 
-        if (parts.chair !== null) {
-            // The chair behind its sitter, its seat under it.
-            atDesk('chair', { at: { ...parts.chair.at, z: parts.chair.at.z - parts.chair.w * 0.25 }, w: parts.chair.w * 0.8, h: parts.chair.h * 0.8 });
+        if (desk.chair !== null) {
+            // The chair under its sitter: fitted round the body drawn on it, or round its frame (the world's).
+            atDesk('chair', chairs.get(desk.key) ?? desk.chair);
         }
 
-        if (parts.monitor !== null) {
-            // The monitor facing its sitter (the operator's Q4 answer).
-            atDesk('monitorFrame', { at: { ...parts.monitor.at, y: slab.top }, w: parts.monitor.w, h: parts.monitor.h * 0.6, turn: Math.PI });
-        }
-
-        if (parts.props !== null) {
-            atDesk('deskProps', { at: { ...parts.props.at, x: slab.left + parts.props.w * 0.35, y: slab.top }, w: parts.props.w * 0.4, h: parts.props.h * 0.8 });
+        for (const [kind, p] of Object.entries(onDesk(desk))) {
+            if (p !== null) {
+                atDesk(kind, p);
+            }
         }
 
         // A couch a row of the side table's seats, each as long and turned as the world lays it.
