@@ -613,7 +613,7 @@ check(C.walkFrames(anySeat.seat_id)[0] === C.standingFrame(anySeat.seat_id), "th
 // The painter's half, and the sleeper's own legs over every species, are server/tests/Feature/Floor/sleeper-probe.mjs.
 section("7b. a desk's pose frames: { frames, loopFrom } — the sleeper's still and loop for asleep, the marker's for a marked pose, the walk in its expression for every other; every sleeper document is a document");
 // The floor's own desk edge and clear rects, from the one function that hands them to the tree (§ 10.4 item 4).
-const { characterOverdraw, deskRects, stoolSlots, leastBoxHeight, STOOL_ROWS, STOOL_W, STOOL_H, STOOL_PITCH, STOOL_FRAME, STOOL_ROW_GAP, FRAME_UNITS_PER_PX, CHARACTER_SCALE } = await import(pathToFileURL(join(REPO, 'server', 'public', 'js', 'floor', 'desk-layout.js')).href);
+const { characterOverdraw, deskRects, stoolSlots, leastBoxHeight, COUCH_STEP, STOOL_ROWS, STOOL_W, STOOL_H, STOOL_PITCH, STOOL_FRAME, STOOL_ROW_GAP, FRAME_UNITS_PER_PX, CHARACTER_SCALE } = await import(pathToFileURL(join(REPO, 'server', 'public', 'js', 'floor', 'desk-layout.js')).href);
 const { FURNITURE_BOX } = await import(pathToFileURL(join(REPO, 'resources', 'floor', 'furniture-box.js')).href);
 const { overdraw, clear: CLEAR } = characterOverdraw(FURNITURE_BOX, { w: C.SCENE_W, h: C.SCENE_H });
 // The floor states the tree's frame units per pixel (it cannot import the tree); held equal to the tree's own over the
@@ -646,17 +646,19 @@ const slotBad = slots.filter((slot) => {
 });
 check(slots.length === CAP && slotBad.length === 0,
   `each of the ${slots.length} interns' overdraws in chibi-frame units is CHIBI_VIEWBOX (${JSON.stringify(C.CHIBI_VIEWBOX)}), wider than its ${slots[0].w} x ${slots[0].h} rect${slotBad.length ? ` — not slot ${slotBad.map((x) => x.index).join(', ')}` : ''}`);
-// The slots (card#12444's ruling D): row-major — the front row on the desk's foot line first, left to right — no two
-// rects meeting, every one inside the box, its overdraw too, in STOOL_ROWS rows of CAP / STOOL_ROWS.
+// The slots (card#12444's ruling D, turned by plan § 15.7): couch-major — couch 0's front seat on the desk's foot line
+// first, then the seat straight behind it, then the next couch to the right — no two rects meeting, every one inside the
+// box, its overdraw too, on CAP / STOOL_ROWS couches of STOOL_ROWS seats.
 const meet = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 const inside = (r) => r.x >= 0 && r.y >= 0 && r.x + r.w <= FURNITURE_BOX.width + 1e-9 && r.y + r.h <= FURNITURE_BOX.height;
-const order = slots.every((slot, i) => slot.index === i && slot.row === Math.floor(i / (CAP / STOOL_ROWS)) && (i === 0 || (slot.row === slots[i - 1].row ? slot.x > slots[i - 1].x : slot.y < slots[i - 1].y)));
-check(order && slots[0].y + slots[0].h === rects['desk-sprite'].y + rects['desk-sprite'].h && new Set(slots.map((x) => x.row)).size === STOOL_ROWS,
-  `the slots are row-major in ${STOOL_ROWS} rows of ${CAP / STOOL_ROWS}, the front row first and on the desk's foot line, each row left to right`);
+const order = slots.every((slot, i) => slot.index === i && slot.couch === Math.floor(i / STOOL_ROWS) && slot.row === i % STOOL_ROWS
+  && (i === 0 || (slot.couch === slots[i - 1].couch ? slot.x === slots[i - 1].x && slot.y < slots[i - 1].y : slot.x > slots[i - 1].x && slot.row === 0)));
+check(order && slots[0].y + slots[0].h === rects['desk-sprite'].y + rects['desk-sprite'].h && new Set(slots.map((x) => x.couch)).size === CAP / STOOL_ROWS,
+  `the slots are couch-major on ${CAP / STOOL_ROWS} couches of ${STOOL_ROWS}, couch 0's front seat first and on the desk's foot line, each seat behind the one before, each couch right of the last`);
 check(slots.every((a, i) => slots.every((b, j) => i === j || !meet(a, b))) && slots.every((x) => inside(x) && inside(x.overdraw)),
   `no two of the ${slots.length} slots meet, and every slot and its overdraw lies inside the ${FURNITURE_BOX.width} x ${FURNITURE_BOX.height} box`);
-// THE ROW GAP IS THE LEAST (the operator's 2026-10-27 *"Reduce the spacing between subagents"*): a pixel less and two rows'
-// rects would meet — read off the slots themselves, each row lowered by the pixel.
+// THE ROW GAP IS THE LEAST (the operator's 2026-10-27 *"Reduce the spacing between subagents"*): a pixel less and the two
+// seats of a couch would meet — read off the slots themselves, each back seat lowered by the pixel.
 const closer = slots.map((x) => ({ ...x, y: x.y + x.row }));
 check(STOOL_ROW_GAP >= 0 && closer.some((a, i) => closer.some((b, j) => i !== j && meet(a, b))),
   `STOOL_ROW_GAP (${STOOL_ROW_GAP}) is the least at which no two interns' rects meet — a pixel less and two rows overlap`);
@@ -907,6 +909,14 @@ check(Number.isFinite(chibiAcross.units) && STOOL_FRAME === leastFrame,
   `desk-layout.js's STOOL_FRAME (${STOOL_FRAME}) is the least whole-pixel frame whose margin each side holds the widest intern, swaying at ±${C.INTERN_SWAY_DEG}°, or chibi past its rect (${leastFrame})`);
 check(Number.isFinite(chibiInk.right) && Number.isFinite(internInk.right) && STOOL_PITCH === leastPitch,
   `desk-layout.js's STOOL_PITCH (${STOOL_PITCH}) is the least whole-pixel pitch at which no two interns' ink touches, each swaying at ±${C.INTERN_SWAY_DEG}° (${leastPitch})`);
+// THE COUCHES' STEPS (plan § 15.7.5): across, no less than the least pitch the ink allows, and in depth one intern's rect
+// and the row gap — read off the slots themselves, so a moved constant is a moved slot.
+const across = slots[STOOL_ROWS].x - slots[0].x;
+const deep = slots[0].y - slots[1].y;
+check(COUCH_STEP === across && across >= STOOL_PITCH,
+  `the couches stand COUCH_STEP (${COUCH_STEP}) apart across (${across}), no less than STOOL_PITCH (${STOOL_PITCH})`);
+check(deep === STOOL_H + STOOL_ROW_GAP,
+  `the seats of one couch stand STOOL_H + STOOL_ROW_GAP (${STOOL_H + STOOL_ROW_GAP}) apart in depth (${deep})`);
 // THE BACK ROW's LAPTOP CLEARS THE FRONT ROW's HEAD (card#12448, the coordinator's check on card#12444's two rows): an
 // intern of the back row stands one row step above the intern in front of it, in the same column, and is drawn first —
 // so its laptop's lowest ink, still or swaying, must stay above the topmost ink any front-row intern draws, or the front

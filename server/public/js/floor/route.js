@@ -21,7 +21,7 @@
  * connects without (`route()`'s `furniture`), a desk walled in on every side but its side table's.
  *
  * ⛔ AN INTERN GETS ON AND OFF ITS COUCH FROM THE FRONT, AND THE FRONT IS THE SEAT's (walk note item 3, card#13033). A
- * desk declares its interns' seats — each stool's foot, its anchor, with the footprint of its row's couch and the way the
+ * desk declares its interns' seats — each stool's foot, its anchor, with the footprint of its couch and the way the
  * seat faces (`facing`, the unit step from the seat to the floor in front of it, one of the lattice's four straight
  * steps: `desk-layout.js`'s `SEAT_FACING`) — and
  * the furniture an intern keeps its feet off: every couch's footprint and the art column's pieces (`desk-layout.js`'s
@@ -91,7 +91,7 @@ const meets = (a, b) => a.w > 0 && a.h > 0 && b.w > 0 && b.h > 0
  *          body: {w: number}}} parts —
  *        `cell` the smallest tile edge over the floor's grids; `obstacles` the `wall` tiles' and standing tiles' rects;
  *        `desks` each desk's slot and drawn box, its seat — the chair's point and the furniture the seat keeps its feet
- *        off — and its interns' seats — each stool's foot, its row's couch footprint and the way it faces — with the furniture an intern
+ *        off — and its interns' seats — each stool's foot, its couch's footprint and the way it faces — with the furniture an intern
  *        keeps its feet off; `body` the walker's drawn character rect, whose width is what clears
  * @returns {object} the lattice, read only by `route()` and the tests
  */

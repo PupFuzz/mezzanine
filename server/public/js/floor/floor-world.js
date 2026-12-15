@@ -34,8 +34,9 @@
  *
  * ⛔ WHICH WAY AN INTERN's SEAT FACES IS ITS DESK's DECLARATION (plan § 15.7): the scene's desk carries `seat_facing`
  * (`desk-layout.js`'s `SEAT_FACING`), the step in plan from a seat to the floor in front of it. Each couch and each intern
- * at the desk is turned to it (`turnOf()`: its `turn` about `y`, the kit's front being `+z`), and an intern walker's step
- * onto its seat is measured along it (`walkerAt()`).
+ * at the desk is turned to it (`turnOf()`: its `turn` about `y`, the kit's front being `+z`), each couch's box laid on its
+ * footprint with its length across the facing and its depth along it (`couchesOf()`), and an intern walker's step onto
+ * its seat is measured along it (`walkerAt()`). The layout seats every couch beside the desk's right end, facing it.
  *
  * ⛔ A PIECE STANDS AGAINST THE WALL ITS TILE TOUCHES, ITS BACK TO IT (rule W, plan § 15.3): a standing tile's rect is a
  * picture, its foot line a picture-height in front of the wall an author drew it against. So a piece the scene read a
@@ -50,7 +51,7 @@
  * `tests/Feature/Floor/floor-world-probe.mjs` drives it over the harness's scenes (`TheFloorIsTheScenesThirdRendererTest`).
  */
 
-import { COUCH_FOOTPRINT, LINE, STOOL_H, STOOL_PITCH, STOOL_W, couchFootprint, internOverdraw, union, walkerCharacter } from './desk-layout.js';
+import { COUCH_FOOTPRINT, LINE, STOOL_FRAME, STOOL_H, STOOL_PITCH, STOOL_W, union, walkerCharacter } from './desk-layout.js';
 import { deskSlab, monitorFrame } from './desk-geometry.js';
 import { DESK_H, MONITOR_TOP, PARTITION_H, ROOM_H, SCALE } from './door-view.js';
 import { CAB, CAB_FITTINGS } from './cab-paint.js';
@@ -94,7 +95,7 @@ export const COUCH_SEAT_Y = COUCH_SCALE * COUCH.seat.y;
 
 /**
  * How far each arm's inner face stands off the nearest intern's frame (`internOverdraw()`, which holds every chibi's
- * ink), in units: half the gap the 2-D floor leaves between two neighbouring seats.
+ * ink), in units: half the gap the least pitch the ink allows (`STOOL_PITCH`) leaves between two stool rects.
  */
 export const COUCH_MARGIN = (STOOL_PITCH - STOOL_W) / 2 / UNIT;
 
@@ -107,45 +108,48 @@ export function turnOf(facing) {
 }
 
 /**
- * A desk's couches (decision 86: a couch a row of its side table's seats, as long as that row's places), each as the
- * box the furniture fits the file's lengthened box to — `at` its foot's centre, `w`, `h`, `d`, in world units, turned
- * `turn` about `y` (its desk's seat facing, `turnOf()`). The seats
- * are the side table's own (`seat_at`, offsets inside the table; a row's foot line is a seat's foot), each row's arms'
- * inner faces (`left`, `right`) `COUCH_MARGIN` outside its first and last interns' frames, and its depth and front edge
- * the row's footprint's (`couchFootprint()`), so each intern's foot is on its seat and the aisle in front stays clear.
- * Its `w` runs along the row and its `d` down the screen, as the row's footprint does, so a couch turned off `0` stands
- * on its footprint only once the footprint is laid along the facing (plan § 15.7.4).
+ * A desk's couches (decision 86, plan § 15.7: a couch per pair of its side table's seats, as long as its places), each as
+ * the box the furniture fits the file's lengthened box to — `at` its foot's centre, `w` along its length, `h`, `d` its
+ * depth, in world units — turned `turn` about `y` (its seats' facing, `turnOf()`), so the box stands on its footprint
+ * whichever way the couch runs. The seats are the side table's own (`seat_at`, offsets inside the table with the couch each
+ * is on; a seat's foot is its intern's), each couch's arms' inner faces `COUCH_MARGIN` outside its first and last
+ * interns' frames along its length, and its depth and front edge its footprint's (`couchFootprint()`), so each intern's
+ * foot is on its seat and the aisle in front stays clear.
  *
  * @param {object} e the desk's `side-table` element
  * @param {function(object): object} at the scene-px-to-world map of the floor's slab
- * @param {number} turn the desk's seats' turn
+ * @param {{x: number, y: number}} facing the desk's seats' facing
  */
-function couchesOf(e, at, turn) {
-    const rows = new Map();
+function couchesOf(e, at, facing) {
+    const couches = new Map();
 
     for (const s of e.seat_at) {
-        const foot = e.y + s.dy + e.seat.h;
-
-        rows.set(foot, [...(rows.get(foot) ?? []), e.x + s.dx]);
+        couches.set(s.couch, [...(couches.get(s.couch) ?? []), { x: e.x + s.dx + e.seat.w / 2, y: e.y + s.dy + e.seat.h }]);
     }
 
-    return [...rows].map(([foot, xs]) => {
-        const first = internOverdraw({ x: Math.min(...xs), y: 0, w: e.seat.w, h: 0 });
-        const last = internOverdraw({ x: Math.max(...xs), y: 0, w: e.seat.w, h: 0 });
-        const plan = couchFootprint(xs.map((x) => ({ x, w: e.seat.w, foot })));
-        const p = at({ x: first.x, y: foot });
-        const left = p.x - COUCH_MARGIN;
-        const right = p.x + (last.x + last.w - first.x) / UNIT + COUCH_MARGIN;
-        const front = at({ x: first.x, y: plan.y + plan.h }).z;
-        const boxLeft = left - COUCH_SCALE * COUCH.seat.left;
-        const boxRight = right + COUCH_SCALE * (COUCH.w - COUCH.seat.right);
+    // The couch's length runs across its facing (`u`, a positive axis), its depth along it.
+    const u = { x: Math.abs(facing.y), y: Math.abs(facing.x) };
+    const { front, depth } = COUCH_FOOTPRINT;
+
+    return [...couches.keys()].sort((a, b) => a - b).map((c) => {
+        const feet = couches.get(c);
+        const along = feet.map((p) => p.x * u.x + p.y * u.y);
+        // Each arm's outer face, px along the length: the frame's edge, the margin, the file's arm at the couch's scale.
+        const lo = Math.min(...along) - STOOL_FRAME / 2 - (COUCH_MARGIN + COUCH_SCALE * COUCH.seat.left) * UNIT;
+        const hi = Math.max(...along) + STOOL_FRAME / 2 + (COUCH_MARGIN + COUCH_SCALE * (COUCH.w - COUCH.seat.right)) * UNIT;
+        // The box's centre in plan: midway along the length, and half its depth back from its front edge along the facing.
+        const back = front - depth / 2;
+        const centre = {
+            x: u.x === 1 ? (lo + hi) / 2 : feet[0].x + back * facing.x,
+            y: u.y === 1 ? (lo + hi) / 2 : feet[0].y + back * facing.y,
+        };
 
         return Object.freeze({
-            at: Object.freeze({ x: (boxLeft + boxRight) / 2, y: p.y, z: front - plan.h / UNIT / 2 }),
-            w: boxRight - boxLeft,
+            at: at(centre),
+            w: (hi - lo) / UNIT,
             h: COUCH_SCALE * COUCH.h,
-            d: plan.h / UNIT,
-            turn,
+            d: depth / UNIT,
+            turn: turnOf(facing),
         });
     });
 }
@@ -453,7 +457,7 @@ export function floorWorld(scene) {
                 chair: part('chair', () => sitterZ),
                 monitor: part('monitor-frame', () => plan.y + plan.h / 2),
                 props: part('desk-props', () => plan.y + plan.h / 2),
-                sideTable: sideTable === undefined ? null : Object.freeze(couchesOf(sideTable, at, turn)),
+                sideTable: sideTable === undefined ? null : Object.freeze(couchesOf(sideTable, at, d.seat_facing)),
             }),
             sitter: character === undefined ? null : Object.freeze({
                 key: d.key,

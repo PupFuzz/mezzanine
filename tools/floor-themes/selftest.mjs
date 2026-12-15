@@ -680,24 +680,27 @@ function printScreenInk(o) {
 }
 
 /**
- * The side table's seat row against the interns' (card#12444): a theme is handed the seat count and nothing else
- * (§ 10.6 item 2), so a theme that seats the table states the row itself — `TABLE` in its module — and this holds that
- * declaration to the layout's own: the table's rect and the stool row `deskRects()` lays at the furniture box, the
- * seat's inset from the table, its width, the pitch, a row's count and the rows' step (`stoolSlots()`), so an intern
- * always stands over its seat.
+ * The side table's couches against the interns' seats (card#12444, plan § 15.7): a theme is handed the seat count and
+ * nothing else (§ 10.6 item 2), so a theme that seats the table states its couches itself — `TABLE` in its module — and
+ * this holds that declaration to the layout's own: the table's rect `deskRects()` lays at the furniture box, the first
+ * couch's front edge and depth and the step to the next (`couchFootprints()`), a couch's seat count, the front seat's
+ * foot, the seat's width and the step to the seat behind it (`stoolSlots()`), so an intern always stands over its seat.
  */
 async function seatsLeg(o) {
     const defects = [];
     const { FURNITURE_BOX } = await load(join(REPO, 'resources', 'floor', 'furniture-box.js'));
     const ch = { w: o.characters.SCENE_W, h: o.characters.SCENE_H };
     const R = o.deskLayout.deskRects(FURNITURE_BOX, ch);
+    const T = R['side-table'];
     const slots = o.deskLayout.stoolSlots(FURNITURE_BOX, ch);
-    const perRow = slots.filter((slot) => slot.row === 0).length;
-    const want = { w: R['side-table'].w, h: R['side-table'].h, seat_x: slots[0].x - R['side-table'].x, seat_pitch: slots[1].x - slots[0].x,
-        seat_w: slots[0].w, per_row: perRow, row_dy: slots[0].y - slots[perRow].y };
-    // the table's foot line is the front row's
-    if (R['side-table'].y + R['side-table'].h !== slots[0].y + slots[0].h) {
-        defects.push(`the side table's foot line (${R['side-table'].y + R['side-table'].h}) is not the front row's (${slots[0].y + slots[0].h})`);
+    const plans = o.deskLayout.couchFootprints(FURNITURE_BOX, ch);
+    const perCouch = slots.filter((slot) => slot.couch === 0).length;
+    const foot = (slot) => ({ x: slot.x + slot.w / 2, y: slot.y + slot.h });
+    const want = { w: T.w, h: T.h, couch_x: plans[0].x - T.x, couch_d: plans[0].w, couch_step: plans[1].x - plans[0].x, per_couch: perCouch,
+        seat_x: foot(slots[0]).x - T.x, seat_w: slots[0].w, foot_y: foot(slots[0]).y - T.y, seat_dy: foot(slots[0]).y - foot(slots[1]).y };
+    // the table's near edge is the couches' near end, which the theme draws each couch's end panel on
+    if (T.y + T.h !== Math.max(...plans.map((p) => p.y + p.h))) {
+        defects.push(`the side table's bottom edge (${T.y + T.h}) is not the couches' near end (${Math.max(...plans.map((p) => p.y + p.h))})`);
     }
 
     for (const name of Object.keys(o.themes)) {
@@ -826,14 +829,14 @@ const PLANTS = [
         (t) => edit(THEME(t), "floor: Object.freeze({ boards: '#d9c7a5' }),", "floor: Object.freeze({ boards: '#8f8070' }),")],
     ['the floor too dark for the facts\' ink: the chip tool\'s ink gate', 'surfaces', "--check fails over the surfaces: check: --scene-ink holds",
         (t) => edit(THEME(t), "floor: Object.freeze({ boards: '#d9c7a5' }),", "floor: Object.freeze({ boards: '#8f8070' }),")],
-    ['the seat row drifts from the interns\': the theme\'s pitch left at card#11058\'s', 'seats', 'TABLE.seat_pitch is 24 and the layout\'s is 41',
-        (t) => edit(THEME(t), 'seat_pitch: 41,', 'seat_pitch: 24,')],
-    ['the interns move and the seats do not: the layout\'s rows a step further apart', 'seats', 'TABLE.row_dy is 56 and the layout\'s is 60',
+    ['the couches drift from the interns\': the theme\'s couch step left at the old seat pitch', 'seats', 'TABLE.couch_step is 41 and the layout\'s is 56',
+        (t) => edit(THEME(t), 'couch_step: 56,', 'couch_step: 41,')],
+    ['the interns move and the seats do not: the layout\'s foot lines a step further apart', 'seats', 'TABLE.seat_dy is 56 and the layout\'s is 60',
         (t) => edit(join(t.js, 'floor', 'desk-layout.js'), 'export const STOOL_ROW_GAP = 0;', 'export const STOOL_ROW_GAP = 4;')],
-    ['the interns spread and the seats do not: the layout\'s pitch a pixel wider', 'seats', 'TABLE.seat_pitch is 41 and the layout\'s is 42',
-        (t) => edit(join(t.js, 'floor', 'desk-layout.js'), 'export const STOOL_PITCH = 41;', 'export const STOOL_PITCH = 42;')],
+    ['the couches spread and the theme\'s do not: the layout\'s couch step a pixel wider', 'seats', 'TABLE.couch_step is 56 and the layout\'s is 57',
+        (t) => edit(join(t.js, 'floor', 'desk-layout.js'), 'export const COUCH_STEP = STOOL_H + STOOL_ROW_GAP;', 'export const COUCH_STEP = STOOL_H + STOOL_ROW_GAP + 1;')],
     ['the couch\'s cushion under the interns\' feet: its top at the foot line', 'seats', 'TABLE.foot_lift is 0 and the interns\' feet stand',
-        (t) => edit(THEME(t), 'row_dy: 56, foot_lift: 1.3 });', 'row_dy: 56, foot_lift: 0 });')],
+        (t) => edit(THEME(t), 'seat_dy: 56, foot_lift: 1.3 });', 'seat_dy: 56, foot_lift: 0 });')],
     // card#12845's second theme and the shared module: the legs that read every theme must read each of them.
     ['the second theme\'s palette drifts: its floor changed in the module, its table left', 'drift', "cottage: floor: the table states #cbd3b3, the module's PALETTE holds #c9cdb6",
         (t) => edit(SECOND(t), "floor: Object.freeze({ boards: '#cbd3b3' }),", "floor: Object.freeze({ boards: '#c9cdb6' }),")],

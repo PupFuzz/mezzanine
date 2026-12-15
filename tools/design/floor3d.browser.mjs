@@ -1081,8 +1081,8 @@ const ROWS = {
   },
 
   facing: {
-    what: 'a seated intern faces the way its desk declares its seats face: on the cap floor served with every desk declaring them sideways (`SEAT_FACING` edited — the fixture; no layout ships one), every seated intern\'s body is turned to face `-x`',
-    base: { run: capFloor(), media: REDUCE, plant: [P('js/floor/desk-layout.js', 'export const SEAT_FACING = Object.freeze({ x: 0, y: 1 });', 'export const SEAT_FACING = Object.freeze({ x: -1, y: 0 });')] },
+    what: 'a seated intern faces its desk (plan § 15.7.5): on the cap floor, every seated intern\'s body is turned so its front — its `+z` turned by its turn about `y` — points at its desk, its dot product with the way from the intern to its desk\'s slab centre positive',
+    base: { run: capFloor(), media: REDUCE },
     plants: [['the seated body\'s turn dropped (every intern drawn facing the floor\'s front)', { plant: [P(BODIES, '        c.mesh.rotation.y = s.turn;', '        c.mesh.rotation.y = 0;')] }]],
     async run(chrome, c) {
       const p = await open(chrome, c);
@@ -1092,9 +1092,13 @@ const ROWS = {
         const d = [];
         const seated = i.turns.filter((t) => t.chibi && !t.walker);
         if (seated.length === 0) d.push(`CONTROL: the cap floor drew no seated intern (${JSON.stringify(i.turns)})`);
-        // the body's front (its `+z`) turned by its turn about `y` is `(sin, cos)` in plan: `-x` is (-1, 0)
-        const off = seated.filter((t) => Math.abs(Math.sin(t.turn) + 1) > 1e-6 || Math.abs(Math.cos(t.turn)) > 1e-6);
-        if (off.length > 0) d.push(`${off.length} of ${seated.length} seated interns are not turned to face -x — first ${off[0].key} at ${off[0].turn}`);
+        const slabs = new Map(i.desks.map((x) => [x.key, { x: (x.left + x.right) / 2, z: (x.back + x.front) / 2 }]));
+        // the body's front (its `+z`) turned by its turn about `y` is `(sin, cos)` in plan
+        const away = seated.filter((t) => {
+          const s = slabs.get(t.desk);
+          return s === undefined || Math.sin(t.turn) * (s.x - t.at[0]) + Math.cos(t.turn) * (s.z - t.at[1]) <= 0;
+        });
+        if (away.length > 0) d.push(`${away.length} of ${seated.length} seated interns do not face their desk — first ${away[0].key} at ${JSON.stringify(away[0].at)} turned ${away[0].turn}`);
         if (p.errors.length > 0) d.push(`uncaught: ${p.errors[0]}`);
         return { defects: d, facts: { seated: seated.length, turns: [...new Set(seated.map((t) => t.turn.toFixed(6)))] } };
       } finally { p.close(); }

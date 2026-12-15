@@ -426,8 +426,9 @@ export function floorBodies({ document, creatures, wake, art, failed, now: clock
                 bodies: built().length,
                 seats: built().filter((b) => !b.spec.chibi).length,
                 interns: built().filter((b) => b.spec.chibi).length,
-                // each built body's turn about `y`, seated or walking — the facing row's read
-                turns: built().map((b) => ({ key: b.spec.key, chibi: b.spec.chibi, walker: b.spec.walker !== null, turn: b.creature.mesh.rotation.y })),
+                // each built body's turn about `y` and where it stands in plan, seated or walking, with its desk — the
+                // facing row's read
+                turns: built().map((b) => ({ key: b.spec.key, desk: b.spec.desk, chibi: b.spec.chibi, walker: b.spec.walker !== null, turn: b.creature.mesh.rotation.y, at: [b.creature.mesh.position.x, b.creature.mesh.position.z] })),
                 // where each built body's face patch is on the stage, CSS px — the face leg's pixel read
                 faces: built().filter((b) => b.creature.mesh.visible).map((b) => {
                     const p = b.creature.mesh.localToWorld(new Vector3(...b.creature.parts.face.at)).project(camera);

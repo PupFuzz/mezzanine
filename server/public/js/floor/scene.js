@@ -2831,7 +2831,7 @@ function seatOf(desk, character) {
 
 /**
  * A desk's INTERNS as the lattice reads them (walk note item 3, card#13033): each stool's foot — the anchor its intern's
- * walks are routed to and from (`slotFoot()`) — with its row's couch footprint (`couchFootprints()`) and the way the desk
+ * walks are routed to and from (`slotFoot()`) — with its couch's footprint (`couchFootprints()`) and the way the desk
  * declares its seats face (`seat_facing`), and the furniture an intern keeps its feet off (`internSolid()`), in scene
  * coordinates.
  */
@@ -2845,7 +2845,7 @@ export function internsOf(desk, character) {
         solid: Object.freeze(internSolid(box, character).map(placed)),
         seats: Object.freeze(stoolSlots(box, character).map((s) => Object.freeze({
             anchor: Object.freeze({ x: at.x + s.x + s.w / 2, y: at.y + s.y + s.h }),
-            couch: couches[s.row],
+            couch: couches[s.couch],
             facing: desk.seat_facing,
         }))),
     });

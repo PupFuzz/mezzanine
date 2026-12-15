@@ -1183,6 +1183,8 @@ on the last only when the operator has read the sandbox. Every slice: its plants
    lifts the walker onto the seat through that step (`walkerAt()`), so it no longer stands on the floor at its foot and
    pops onto the cushion. The `seating` leg holds each couch to its row's footprint in depth and inside it across; the
    `steps` leg holds the rise; its plants are the couch at the file's own depth, the lift only at the foot, and no lift.
+   Since card#13529 each couch is a PAIR of seats turned to face the desk, its footprint laid along the seats' facing
+   (§ 15.7).
 6. **The ride from the 3-D floor** — the doorway as the control, the cab modal, `ride-page.js`'s route kind, the
    arrival on the destination's 3-D route; `TheFloorsRideIsNavigationTest`'s shape on the new page.
    **As built (2026-11-14, on the operator's choice of option A — the existing cab, no camera ride), where it departs
@@ -2021,7 +2023,7 @@ No piece on any floor stands in a doorway or overlaps another in plan, by the re
 
 ### 15.7 The couch turn — option B, measured; the shape it can take, and the answers it waits on (card#13529, 2026-12-08)
 
-**Status: a design with operator questions open (§ 15.7.6). Slice 1 (§ 15.7.5), which holds under every answer, is built (`FLOOR.md` Appendix B row 80); nothing else here is handed to a coder, and `FLOOR.md` § 13 row 86 is not amended, until each is answered** — the amendment's text turns on them (its draft is § 15.7.7). What follows is what was measured, the shape recommended, what holds under every answer, the checks and the slices.
+**Status: built.** Slice 1 (§ 15.7.5) is built (`FLOOR.md` Appendix B row 80). The operator answered § 15.7.6 on 2026-12-14 with the recommended answers — (a) the interns straight-on in 2-D, (A) two-seat couches (card#13529's comment of that day) — and slice 2, the turn, is built on them (card#13529): `FLOOR.md` § 13 row 86 carries § 15.7.7's amendment, and the two items § 15.7.4 marked unverified were read before it — `furniture.js`'s `fitted()` turns a lengthened couch by its placement's `turn` as it turns the desk, and an intern's 3-D laptop is a material group of its body's one skinned mesh (`creature-paint.js`), so it turns with the body. The sections below are the design as it was written before the answers; where the build departs from them, `FLOOR.md` and the code are the record.
 
 **The ruling (the operator, 2026-11-20, recorded on card#13529; `kbcard show --task 13529`):** option B of § 15.5 — each couch turned a quarter-turn so it runs back from the desk's end and faces its sitter, on both floors.
 

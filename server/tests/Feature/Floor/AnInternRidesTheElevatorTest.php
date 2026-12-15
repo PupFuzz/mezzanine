@@ -421,13 +421,13 @@ class AnInternRidesTheElevatorTest extends TestCase
         $this->assertEquals($this->threshold($frame), $points[0], 'the walk does not start at the threshold');
         $this->assertEquals($foot, end($points), 'the walk does not end at its slot\'s foot read off the scene');
         $this->assertFrontStep($foot, $points[count($points) - 2], $this->seatFacing($frame), 'reaches');
-        // card#13033: a back-row seat (`capped-gain`'s eighth intern, at the last slot) is reached the same way, from the
-        // aisle in front of its couch.
+        // card#13033: a back seat (`capped-gain`'s eighth intern, at the last slot, the last couch's back seat) is reached
+        // the same way, from the aisle in front of its couch.
         [$capFrame, $back] = $this->firstWalk($this->floorRun('capped-gain'), 'arrive');
         $backPoints = $back['legs'][2]['points'];
         $feet = $capFrame['scene']['slot_feet'][self::IMPL_1];
-        $this->assertLessThan($feet[0]['y'], $feet[$back['slot']]['y'], 'capped-gain\'s arrival is not to a back-row slot');
-        $this->assertEquals($feet[$back['slot']], end($backPoints), 'the back-row walk does not end at its slot\'s foot');
+        $this->assertLessThan($feet[0]['y'], $feet[$back['slot']]['y'], 'capped-gain\'s arrival is not to a back seat');
+        $this->assertEquals($feet[$back['slot']], end($backPoints), 'the back seat\'s walk does not end at its slot\'s foot');
         $this->assertFrontStep(end($backPoints), $backPoints[count($backPoints) - 2], $this->seatFacing($capFrame), 'reaches');
         $length = 0.0;
         for ($i = 1; $i < count($points); $i++) {

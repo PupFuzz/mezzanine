@@ -27,8 +27,9 @@ use Tests\TestCase;
  * routes at the `clear` tier and every seat's keeps off its own couch (`furniture: kept`, card#12513) — what the shipped
  * default routes, which the same probe measures here first. Along every drawn polyline the body keeps clear of every wall,
  * standing tile and other desk, the margins kept (`ChecksAWalkersBody`, card#12442), no seat's feet stand on its couch,
- * and every intern's — to and from every stool, the front row's and the back row's — stand on no couch footprint but by
- * its own seat's straight step from the front, which every walk from or to its stool starts or ends with (card#13033).
+ * and every intern's — to and from every stool, each couch's front seat and its back seat — stand on no couch footprint
+ * but by its own seat's straight step from the front, which every walk from or to its stool starts or ends with
+ * (card#13033), along the facing the desk declares (plan § 15.7: toward the desk's right end).
  *
  * ⛔ THE PLACEMENT RULES (§ 6.6 item 3, § 6.7 item 3, § 10.3, § 10.6 item 6), re-derived from the file: one tall and one
  * low snack table and one restroom door; every wall cell and every standing piece's cell rect inside the grid and outside
@@ -39,13 +40,14 @@ use Tests\TestCase;
  * run over the shipped default, and its snack spot 0s against § 12's *Snack spot*, before this test relies on either.
  *
  * ⛔ THE FRONT IS THE SEAT's (plan § 15.7): the couch-step guard reads each seat's front along the facing its desk
- * declares, and a fixture desk whose seat faces sideways — which no layout ships — routes its intern on and off that seat
+ * declares, and a fixture desk whose seat faces right — which no layout ships — routes its intern on and off that seat
  * from its front cell along the facing, over no cell of its couch.
  *
  * ⛔ EACH RED IS A PLANT seen to break the GREEN it guards: the PM office's doorway walled shut (the PM's walks stop
  * routing), the restroom door moved under a desk (the placement rule refuses it), the router before card#13033 — an
  * intern's own desk open on its stool's row alone, and no step — which walks every intern along its row across the couch,
- * and the front cell found down the screen whatever the seat declares, which steps the sideways seat on from below.
+ * and the front cell found down the screen whatever the seat declares, which steps both the fixture's seat and every
+ * shipped seat on across its couch.
  */
 class TheLoungeFloorRoutesEveryWalkTest extends TestCase
 {
@@ -430,14 +432,14 @@ class TheLoungeFloorRoutesEveryWalkTest extends TestCase
         $floor = $this->probe(['mode' => 'walks', 'map' => null, 'walls' => []], $dir, __DIR__.'/walk-probe.mjs');
         $defects = array_values(array_filter($this->walkDefects($floor), static fn (string $d): bool => str_contains($d, 'couch footprint') || str_contains($d, 'its seat by')));
 
-        $this->assertNotSame([], array_filter($defects, static fn (string $d): bool => str_contains($d, 'stool 0:') && str_contains($d, 'couch footprint')), 'a front-row walk along its row crosses no couch');
-        $this->assertNotSame([], array_filter($defects, static fn (string $d): bool => str_contains($d, 'stool 4:') && str_contains($d, 'couch footprint')), 'a back-row walk along its row crosses no couch');
+        $this->assertNotSame([], array_filter($defects, static fn (string $d): bool => str_contains($d, 'stool 0:') && str_contains($d, 'couch footprint')), 'a front seat\'s walk along its row crosses no couch');
+        $this->assertNotSame([], array_filter($defects, static fn (string $d): bool => str_contains($d, 'stool 1:') && str_contains($d, 'couch footprint')), 'a back seat\'s walk along its row crosses no couch');
         $this->assertNotSame([], array_filter($defects, static fn (string $d): bool => str_contains($d, 'its seat by')), 'no walk reaches or leaves its seat other than by the front step');
     }
 
     /**
      * Plan § 15.7 slice 1 — THE FRONT IS THE SEAT's: `walk-probe.mjs`'s `seat-facing` fixture, a desk whose one intern
-     * seat faces `$facing` with its couch laid along it — sideways, which no layout ships, so the router's axis can only
+     * seat faces `$facing` with its couch laid along it — right, which no layout ships, so the router's axis can only
      * come from the desk's declaration. Every defect of the intern's walk out to a far corner and back: one that does not
      * route, one whose searched cells meet its couch, and the couch-step guard's along the declared facing.
      *
@@ -472,18 +474,25 @@ class TheLoungeFloorRoutesEveryWalkTest extends TestCase
         return $defects;
     }
 
-    public function test_green_an_intern_steps_onto_a_sideways_seat_from_its_front(): void
+    public function test_green_an_intern_steps_onto_a_right_facing_seat_from_its_front(): void
     {
-        $this->assertSame([], $this->seatFacingDefects(['x' => -1, 'y' => 0]));
+        $this->assertSame([], $this->seatFacingDefects(['x' => 1, 'y' => 0]));
     }
 
-    /** The router's front cell found down the screen whatever the seat declares: the sideways seat is stepped onto across its couch. */
+    /**
+     * The router's front cell found down the screen whatever the seat declares: the fixture's right-facing seat, and every
+     * seat of the shipped default (plan § 15.7.5: each couch facing its desk), is stepped onto across its couch.
+     */
     public function test_red_the_front_cell_found_down_the_screen(): void
     {
         $dir = $this->mutatedModules(['../floor/route.js', 'x += facing.x, y += facing.y', 'y += 1']);
 
-        $this->assertNotSame([], array_filter($this->seatFacingDefects(['x' => -1, 'y' => 0], $dir), static fn (string $d): bool => str_contains($d, 'not straight off its front')),
-            'a sideways seat stepped onto from below its foot left the couch-step guard green');
+        $this->assertNotSame([], array_filter($this->seatFacingDefects(['x' => 1, 'y' => 0], $dir), static fn (string $d): bool => str_contains($d, 'not straight off its front')),
+            'a right-facing seat stepped onto from below its foot left the couch-step guard green');
+
+        $shipped = $this->walkDefects($this->probe(['mode' => 'walks', 'map' => null, 'walls' => []], $dir, __DIR__.'/walk-probe.mjs'));
+        $this->assertNotSame([], array_filter($shipped, static fn (string $d): bool => str_starts_with($d, 'intern ') && str_contains($d, 'not straight off its front')),
+            'the shipped default\'s seats stepped onto from below their feet left the couch-step guard green');
     }
 
     public function test_red_the_door_moved_under_a_desk(): void
