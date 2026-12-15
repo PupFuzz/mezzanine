@@ -792,12 +792,16 @@ class AnInternRidesTheElevatorTest extends TestCase
         $this->assertNotSame([], array_filter($defects, static fn ($d) => str_contains($d, 'out of its reach')), 'an intern reached the main plate and the reach guard saw nothing');
     }
 
-    /** card#12747: no turn at the plates — two interns of one delta press on one point. */
+    /**
+     * card#12747: no turn at the plates — two departing interns press on one point. Read on queue-gain-after-boarding,
+     * whose departures reach the plates together; two-interns' no longer do since card#13529 seats them one behind the
+     * other on a couch, so their walks to the plates differ by more than a press.
+     */
     public function test_red_interns_pressing_on_one_another(): void
     {
         $dir = $this->planted([self::IN_FLIGHT, "        this.#call();\n", '']);
         $defects = array_merge(...array_map(fn ($x) => $this->callDefects($x['frame'], $this->seatWidth(), $this->clearanceMargin(), $this->callPress())[0],
-            $this->drawn($this->floorRun('two-interns', $dir))));
+            $this->drawn($this->floorRun('queue-gain-after-boarding', $dir))));
 
         $this->assertNotSame([], array_filter($defects, static fn ($d) => str_contains($d, 'pressing its call plate')), 'two interns pressed together and the call-plate guard saw nothing');
     }

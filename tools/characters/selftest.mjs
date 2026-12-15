@@ -913,8 +913,8 @@ check(Number.isFinite(chibiInk.right) && Number.isFinite(internInk.right) && STO
 // and the row gap — read off the slots themselves, so a moved constant is a moved slot.
 const across = slots[STOOL_ROWS].x - slots[0].x;
 const deep = slots[0].y - slots[1].y;
-check(COUCH_STEP === across && across >= STOOL_PITCH,
-  `the couches stand COUCH_STEP (${COUCH_STEP}) apart across (${across}), no less than STOOL_PITCH (${STOOL_PITCH})`);
+check(COUCH_STEP === across && COUCH_STEP === STOOL_H + STOOL_ROW_GAP && across >= STOOL_PITCH,
+  `the couches stand COUCH_STEP (${COUCH_STEP}) apart across (${across}) — the foot lines' step, STOOL_H + STOOL_ROW_GAP (${STOOL_H + STOOL_ROW_GAP}) — no less than STOOL_PITCH (${STOOL_PITCH})`);
 check(deep === STOOL_H + STOOL_ROW_GAP,
   `the seats of one couch stand STOOL_H + STOOL_ROW_GAP (${STOOL_H + STOOL_ROW_GAP}) apart in depth (${deep})`);
 // THE BACK ROW's LAPTOP CLEARS THE FRONT ROW's HEAD (card#12448, the coordinator's check on card#12444's two rows): an
