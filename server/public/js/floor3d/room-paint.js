@@ -32,6 +32,9 @@
  * (`look.js`'s `wallTrim()`) are three more instances of its kind's mesh beside its body, each in its own instance colour
  * (`wallPaint()`), stood again from the wall's height whenever the cut-away moves it.
  *
+ * ⛔ A DESK's SCREEN LIES ON ITS MONITOR's SCREEN FACE (`monitor-screen.js`'s `screenMatrix()`): in the face's plane and
+ * bounds, as the furniture stands the monitor, drawn over the face by a depth offset — never a card in front of it.
+ *
  * ⛔ A DESK's SCREEN IS LIT AS ITS DESK IS (§ 7.3's treatment, `floor3d/desk-light.js`), its A5 cross-fade with it, from
  * the desk's `lighting` at each paint.
  *
@@ -64,6 +67,7 @@ import { CUTAWAY_H, CUTAWAY_MS, cutaway, doorwayView } from './view-limits.js';
 import { rasterise, textureSize } from './svg-texture.js';
 import { REPLAY_LOOP, heldAt } from './clip-clock.js';
 import { onTerm } from './terms.js';
+import { screenMatrix } from './monitor-screen.js';
 import { leafLevel } from '../floor/scene.js';
 import { SKY_PAINT } from '../floor/floor-layout.js';
 import { CAB_SHADE, CAB_STYLE, cabTheme, rideLeafLevel } from '../floor/cab-paint.js';
@@ -216,6 +220,13 @@ function cabGeometry(cab, offset, colours) {
 
 /** A wall's dress, each part an instance after its body's, in this order. */
 const TRIM = Object.freeze(['cap', 'skirting', 'rail']);
+
+/**
+ * A picture's material drawn over the monitor's screen face it is coplanar with (`monitor-screen.js`): pulled `layer`
+ * steps toward the eye in depth, so it wins the depth test against the face — and the A5 fade's, a layer more, against
+ * the picture — at every distance and angle, with no gap between them that a slanted view would show.
+ */
+const ON_FACE = (layer) => ({ polygonOffset: true, polygonOffsetFactor: -layer, polygonOffsetUnits: -layer });
 
 /** The screen's picture, px. */
 const SCREEN = Object.freeze({ w: 256, h: 160 });
@@ -730,16 +741,15 @@ export function floorRoom({ document, renderer, cssColour, reduce, wake, room, w
                 continue;
             }
 
-            const m = desk.parts.monitor;
-
             if (!screens.has(desk.key)) {
                 const picture = screenCanvas();
                 const texture = textureOf(picture);
                 const light = deskLight();
-                const mesh = onTerm(new Mesh(new PlaneGeometry(1, 1), light.treat(new MeshBasicMaterial({ map: texture }))), 'fixed');
+                const mesh = onTerm(new Mesh(new PlaneGeometry(1, 1), light.treat(new MeshBasicMaterial({ map: texture, ...ON_FACE(1) }))), 'fixed');
 
-                // The screen toward the sitter (the operator's Q4 answer): its face is the plane's back, turned to −z.
-                mesh.rotation.y = Math.PI;
+                // `screenMatrix()` lays it on the face, and the monitor's fit shears that matrix: no position, turn and
+                // scale could hold it
+                mesh.matrixAutoUpdate = false;
                 room.add(mesh);
                 screens.set(desk.key, { mesh, canvas: picture, texture, sig: null, fade: null, desk, light });
             }
@@ -749,22 +759,22 @@ export function floorRoom({ document, renderer, cssColour, reduce, wake, room, w
 
             s.desk = desk;
             s.light.set(desk.lighting);
-            s.mesh.scale.set(m.w * 0.82, m.h * 0.38, 1);
-            s.mesh.position.set(m.at.x, desk.slab.top + m.h * 0.34, m.at.z - 0.06);
+            s.mesh.matrix.copy(screenMatrix(desk));
+            s.mesh.matrixWorldNeedsUpdate = true;
             removeFade(s);
 
             if (swap !== undefined && s.sig !== null) {
-                // A5: what the screen showed, kept on a second plane just in front of it, fading out over the row's frames
+                // A5: what the screen showed, on a second plane over it on the face, fading out over the row's frames
                 const old = screenCanvas();
 
                 old.getContext('2d').drawImage(s.canvas, 0, 0);
 
                 const texture = textureOf(old);
-                const mesh = onTerm(new Mesh(new PlaneGeometry(1, 1), s.light.treat(new MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false }))), 'transient');
+                const mesh = onTerm(new Mesh(new PlaneGeometry(1, 1), s.light.treat(new MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false, ...ON_FACE(2) }))), 'transient');
 
-                mesh.rotation.y = Math.PI;
-                mesh.scale.copy(s.mesh.scale);
-                mesh.position.copy(s.mesh.position).add({ x: 0, y: 0, z: -0.002 });
+                mesh.matrixAutoUpdate = false;
+                mesh.matrix.copy(s.mesh.matrix);
+                mesh.matrixWorldNeedsUpdate = true;
                 room.add(mesh);
                 s.fade = { mesh, texture, effect: swap };
             }
