@@ -1,4 +1,4 @@
-<!-- BEGIN coord:solo-orientation (synced from coord v0.81.0) -->
+<!-- BEGIN coord:solo-orientation (synced from coord v0.87.0) -->
 # Agent Board Framework — solo agent orientation
 
 > **⚠ Only two sections of this file reach a session automatically: `## Who you are` and
@@ -172,7 +172,9 @@ item regardless of which repo it lives in. Work it. Then move to the next.
    Released — automatically. The move to Shipped happens only when the PR **title** closes the
    card (`closes card#<id>`, the bridge's DL-436, card#10851): write it on the PR that finishes
    the card and on no earlier leg. You confirm card state is accurate after each bridge-driven
-   transition.
+   transition. `Released` is where that card ends; a non-coding card, which no release carries,
+   you close into `Done` instead, and you never move a released card on to `Done`
+   (`templates/kanban/board-configs/README.md` § `Where a card ends` [owns: card-terminal-column]).
 
 **You are your own mint gate — the triage doctrine's bar.** Nobody else triages what reaches your
 boards, so every clause of the doctrine binds you directly — and the caps bind you hardest, because
@@ -254,7 +256,7 @@ merge-button intent) using each repo's own conventions. Use it whenever cutting 
   prompts), while `solo-self-merge` is the allow-listed safe path that keeps the unattended
   self-drive loop moving. On a seat started with `--dangerously-skip-permissions` (the
   framework's launcher shim passes it by default — card#11739) the classifier does not run
-  and a raw merge is NOT blocked unless an explicit `permissions.ask` / deny rule matches it —
+  and the permission posture carries no `Bash` rule that matches a merge, so a raw merge is NOT blocked —
   the wrapper is still the only sanctioned path, and `coord-merge-guard` (the coord plugin's `docs/MERGE-GUARD.md`)
   or server-side branch protection is the only gate the framework provides on a merge to the
   release branch.
@@ -268,8 +270,8 @@ merge-button intent) using each repo's own conventions. Use it whenever cutting 
   raw `gh pr merge` is deliberately **not** allow-listed (only `solo-self-merge` is), so where
   auto mode is in effect this **prompts once** — that's expected and fine here, because a human
   just merged the release PR that triggered the back-merge (so a human is present). On a
-  reference-launcher seat (`--dangerously-skip-permissions`) it does not prompt unless an explicit
-  `permissions.ask` rule matches it. If the sync PR has conflicts,
+  reference-launcher seat (`--dangerously-skip-permissions`) it does not prompt: the permission
+  posture carries no `ask` rule. If the sync PR has conflicts,
   that is abnormal — surface to your human before proceeding.
 - **Release PRs (integration → release) → your human merges.** Release PRs are the
   production gate; never self-merge them.
