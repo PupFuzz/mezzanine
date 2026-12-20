@@ -34,6 +34,11 @@ size; `docs/PLAN.md § 4` says why the archive files need no gate of their own b
 
 ## [Unreleased]
 
+## [0.19.1] — 2026-12-20
+
+- **card#15336** — **Mezzanine now ships patched versions of the libraries that had open security advisories: the Symfony web components (http-foundation, http-kernel, routing, serializer, mime, mailer and error-handler, all v8.1.15), the Guzzle HTTP client (8.8.1, with psr7 3.7.0), the Vite build tool (8.3.7) and the `ws` WebSocket library (8.23.4).** The normal update installs them: `bin/deploy.sh` runs `composer install` and `npm ci` from the committed lockfiles, so there is nothing extra to do.
+- **card#15104** — **On the 3-D floor, clicking the call buttons beside the elevator now opens the elevator, as clicking its doors does.** Both sets of call buttons, the agents' and the lower subagents', are part of the elevator; the 2-D floor already behaved this way.
+
 ## [0.19.0] — 2026-12-14
 
 - **card#14359** — **Sign-in is now limited to 20 attempts a minute from one IP address, on top of the existing 5 a minute for one address from one IP.** Adding an invisible character to an email still signs in to the same account but used to start a fresh 5-a-minute allowance, so one IP could guess a password without limit; the new per-IP limit holds whatever the email text, and also caps probing many addresses from one IP. An address with an account and one without get the same answers. The emailed two-factor reset now mails one account at most 3 codes an hour however its address is spelled; a request past that is answered as usual and sends nothing. Behind a reverse proxy, set trusted proxies as `docs/PLAN.md § 5` describes, or every visitor shares one 20-a-minute sign-in allowance.
