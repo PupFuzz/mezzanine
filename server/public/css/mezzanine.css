@@ -966,14 +966,28 @@ main > section.lobby {
 /*
  * A thought on the 3-D floor — a desk's bubble, standing beside its sitter, and a walker's thought — on the light plaque
  * at 70 % (below): its ink holds 5.9:1 against the plaque laid over pure black, the darkest thing it can stand in front
- * of (WCAG AA's 4.5:1).
+ * of (WCAG AA's 4.5:1). At most 160 px wide, its title at most two lines and its source line one, each cut with an
+ * ellipsis; the whole text stays in the element for a screen reader.
  */
 .floor3d-bubble {
-    max-width: 200px;
+    max-width: 160px;
     border-radius: 14px;
     background: var(--lobby-plaque);
-    white-space: normal;
     pointer-events: none;
+}
+
+.floor3d-bubble > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.floor3d-bubble > span:first-child {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
 }
 
 @supports (color: color-mix(in srgb, currentColor 50%, transparent)) {
