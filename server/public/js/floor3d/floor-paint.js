@@ -35,7 +35,7 @@
  *
  * ⛔ THE ELEVATOR's DOORWAY IS A CONTROL (`FLOOR.md` § 4.5; plan § 3.8): a primary press and release on the stage that
  * moved less than `DRAG_SLOP_PX` — a click, not a turn — whose ray meets the doorway (`room-paint.js`'s hit area over its
- * frame, leaves and opening) before any wall, piece of furniture or part of the room calls the page's `ride` once; a
+ * surround: frame, leaves, opening and call plates) before any wall, piece of furniture or part of the room calls the page's `ride` once; a
  * body or a bird in front of it does not stand in the way, as the 2-D floor's walkers let the pointer through. Its
  * keyboard route is `floor-labels.js`'s button. The ride's cab is the 2-D floor's — `floor/cab-paint.js`'s `paintCab()`,
  * handed on as the 2-D painter hands it — and the ride's leaves are drawn by `room-paint.js` from `scene.ride`.
@@ -614,6 +614,8 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
                         target: controls.target.toArray(),
                         eye: camera.position.toArray(),
                         doorway: door === null ? null : stageAt(door.x + door.w / 2, door.y + door.h / 2, door.z),
+                        // where each call plate's centre is drawn on the stage — what the call-plate row clicks
+                        callPlates: door === null ? null : Object.fromEntries(Object.entries(world.band.calls).map(([k, c]) => [k, stageAt(c.x + c.w / 2, c.y + c.h / 2, c.z)])),
                         cab: cabSeen,
                         walls: heights.walls,
                         calls: renderer.info.render.calls,

@@ -1196,7 +1196,7 @@ on the last only when the operator has read the sandbox. Every slice: its plants
    calls too, the floor pages' one statement of § 3.8's URL shape (`ROUTE_SEGMENTS` moved with it); `ride-page.js` and
    `ride.js` are unchanged, and the lobby's cab, whose stops are the plaques', still reaches `/floor/{floor}`;
    (b) the doorway's pointer half is a press and release under `DRAG_SLOP_PX` whose ray meets an undrawn hit plane over
-   the elevator's frame (`room-paint.js`'s `isDoorway()`) before any wall, piece or room part — bodies and birds are not
+   the elevator's frame — its surround since card#15104, so the call plates beside it ride too — (`room-paint.js`'s `isDoorway()`) before any wall, piece or room part — bodies and birds are not
    in the ray's population, as the 2-D floor's walkers let the pointer through; its keyboard half is a `role="button"`
    that `floor-labels.js` keeps first in the label layer (the band is the room's back), unseen until it has the
    keyboard's focus and letting the pointer through to the canvas, its focus moving the target to the doorway as a

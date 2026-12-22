@@ -40,8 +40,9 @@
  *
  * ⛔ A RASTERISED PICTURE WAKES THE FRAME when it answers (`wake`), so a room drawn before its pictures is drawn again.
  *
- * ⛔ THE DOORWAY's HIT AREA (`isDoorway()`): a plane over the elevator's frame, in front of its leaves, that draws
- * nothing — what a pointer's ray meets for the doorway, its leaves and its opening alike, open or shut.
+ * ⛔ THE DOORWAY's HIT AREA (`isDoorway()`): a plane over the elevator's surround — its frame and the call plates beside
+ * it — in front of its leaves, that draws nothing: what a pointer's ray meets for the doorway, its leaves, its opening
+ * and its call plates alike, open or shut, as the 2-D floor's `.elevator-hit` spans the surround.
  */
 
 import {
@@ -559,12 +560,12 @@ export function floorRoom({ document, renderer, cssColour, reduce, wake, room, w
 
     doorway.add(cab, ...leaves, hit);
 
-    /** The doorway's hit area over its frame; and the cab's room for the world's band in the elevator palette, built again when either changes. */
+    /** The doorway's hit area over its surround; and the cab's room for the world's band in the elevator palette, built again when either changes. */
     const standCab = () => {
-        const frame = world.band.elevator;
+        const surround = world.band.surround;
 
-        hit.position.set(frame.x - world.band.x, frame.y, LEAF_DEPTH * 2);
-        hit.scale.set(frame.w, frame.h, 1);
+        hit.position.set(surround.x - world.band.x, surround.y, LEAF_DEPTH * 2);
+        hit.scale.set(surround.w, surround.h, 1);
 
         const palette = cabPalette();
         const key = JSON.stringify([world.band.cab, world.band.x, world.band.z, palette]);

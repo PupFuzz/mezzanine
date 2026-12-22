@@ -2040,7 +2040,8 @@ floor segment now names another floor opens that floor and reads this notice (op
     request *"In floor 3D view, can the elevator buttons still work so that the viewer can enter the elevator to change
     floors all while staying in 3D floor view?"* and choice of option A — the existing cab, arriving on the
     destination's 3-D floor, with no camera ride): the same ride and the same cab. **The
-    doorway is the control**: a click on the drawn doorway — its frame, leaves and opening, met by the pointer's ray
+    doorway is the control**: a click on the drawn doorway — its surround as the 2-D floor's hit area spans it (its frame, leaves, opening and
+    both call plates beside it, card#15104), met by the pointer's ray
     before any wall, piece of furniture or part of the room, a body in front letting it through as the 2-D floor's
     walkers do — rides, and its keyboard route is a `role="button"` with the 2-D elevator's name, first in the label
     layer's reading order (the band is the room's back), Enter and Space riding as on the 2-D floor, `aria-disabled`
