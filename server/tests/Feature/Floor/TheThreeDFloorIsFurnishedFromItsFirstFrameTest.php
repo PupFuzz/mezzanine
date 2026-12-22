@@ -11,8 +11,9 @@ use Tests\TestCase;
  * `furniture-first-probe.mjs` stands the furniture under node over the floor screen's own scenes of the shipped
  * default, once with a fetch that never answers and once with the kit's files.
  *
- * ⚠ WHAT A GREEN HERE IS NOT: a page's load order. The page stands the furniture once the kit's kind map module
- * (`map.js`) has answered, which this test does not read; how the boxes look is an eye's.
+ * ⚠ WHAT A GREEN HERE IS NOT: a page's load order. That the page draws no body before the furniture stands, with the
+ * kit's kind map or its files late, is `tools/design/floor3d.browser.mjs`'s `furnished` row; how the boxes look is an
+ * eye's.
  */
 class TheThreeDFloorIsFurnishedFromItsFirstFrameTest extends TestCase
 {
