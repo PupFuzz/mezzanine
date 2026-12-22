@@ -1902,13 +1902,14 @@ const ROWS = {
     },
   },
   lighting: {
-    what: 'a degraded desk is lit as the 2-D floor lights it (§ 7.3): every piece of its furniture, its screen and the bodies seated at it drawn under its lighting\'s figures, for a desk of every lighting at once; and a desk the feed moves between lit and offline is redrawn live — its top, read off the canvas, dark at the dark figure of its lit brightness, and lit again after it if the page was drawn before it left',
+    what: 'a degraded desk is lit as the 2-D floor lights it (§ 7.3): every piece of its furniture, its screen and the bodies seated at it drawn under its lighting\'s figures, for a desk of every lighting at once; and a desk the feed moves between lit and offline is redrawn live — its top, read off the canvas, faded toward the floor\'s boards by the dark figure, and lit again after it if the page was drawn before it left',
     base: { run: degraded(), media: REDUCE },
     plants: [
       ['the bodies never lit as their desk', { plant: [P(BODIES, '        c.light(s.lighting);\n', '')] }],
       ['the screens never lit as their desk', { plant: [P(ROOM, '            s.light.set(desk.lighting);\n', '')] }],
       ['the furniture lit in full whatever its desk', { plant: [P('js/floor3d/furniture-placements.js', 'desk: desk.key, lighting: desk.lighting', "desk: desk.key, lighting: 'full'")] }],
-      ['the treatment never reaching the pixel', { plant: [P('js/floor3d/desk-light.js', '${light}.y ) * ${light}.x;`);', '${light}.y ) * 1.0;`);')] }],
+      ['the treatment never reaching the pixel', { plant: [P('js/floor3d/desk-light.js', '${light}.y ), ${light}.x );`);', '${light}.y ), 1.0 );`);')] }],
+      ['a faded desk drawn darker, toward black', { plant: [P('js/floor3d/desk-light.js', 'gl_FragColor.rgb = mix( deskFloor, mix( vec3( dot( gl_FragColor.rgb, ${LUMA} ) ), gl_FragColor.rgb, ${light}.y ), ${light}.x );', 'gl_FragColor.rgb = mix( vec3( dot( gl_FragColor.rgb, ${LUMA} ) ), gl_FragColor.rgb, ${light}.y ) * ${light}.x;')] }],
     ],
     async run(chrome, c) {
       const p = await open(chrome, c);
@@ -1941,10 +1942,14 @@ const ROWS = {
         for (const want of Object.keys(LIGHTING)) if (!shown.has(want)) d.push(`CONTROL: no desk was drawn ${want} — the run's degraded desks were not drawn so`);
         if (!first.i.clock.some((x) => x.desk !== null && !sameFigures(x.light, figuresOf('full')))) d.push('CONTROL: no seated body stands at a degraded desk — the bodies\' lighting was not measured');
         if (lit.lighting !== 'full' || dark.lighting !== 'dark') d.push(`CONTROL: ${DARK.seat} was drawn ${first.lighting} and then ${second.lighting} — the feed's change between lit and dark was not drawn`);
-        const ratio = dark.top / lit.top;
-        const want = LIGHTING.dark.fade / LIGHTING.full.fade;
+        // A faded desk is mixed toward the floor's boards as shown by its fade, so its top's luminance sits that share of
+        // the way from the boards' to its lit own.
+        const floor = 255 * [0.2126, 0.7152, 0.0722].reduce((sum, w, k) => sum + w * lit.i.look.boards[k], 0);
+        const want = floor + LIGHTING.dark.fade * (lit.top - floor);
+        const ratio = (dark.top - floor) / (lit.top - floor);
         if (!(lit.top > 40)) d.push(`CONTROL: ${DARK.seat}'s top reads ${lit.top.toFixed(1)} lit — too dark a patch to measure a dimming on`);
-        else if (Math.abs(ratio - want) > 0.05) d.push(`${DARK.seat} offline draws its top at ${ratio.toFixed(3)} of its lit brightness — not the dark figure ${want}`);
+        else if (!(Math.abs(lit.top - floor) > 20)) d.push(`CONTROL: ${DARK.seat}'s top reads ${lit.top.toFixed(1)} lit, the floor's boards ${floor.toFixed(1)} — too close to measure a fade between`);
+        else if (Math.abs(dark.top - want) > 0.05 * Math.abs(lit.top - floor)) d.push(`${DARK.seat} offline draws its top at ${dark.top.toFixed(1)} — not ${want.toFixed(1)}, the dark figure ${LIGHTING.dark.fade} of the way from the floor's boards (${floor.toFixed(1)}) to its lit ${lit.top.toFixed(1)}`);
         if (first.lighting === 'full') {
           const back = await at('full', 'back');
           if (back.lighting !== 'full') d.push(`CONTROL: ${DARK.seat} is ${back.lighting} once it is back — not full`);

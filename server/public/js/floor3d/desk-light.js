@@ -6,20 +6,33 @@
  *
  * ⛔ THE TREATMENT IS APPLIED TO THE PIXEL AS SHOWN, after the colour-space conversion, where the 2-D floor's opacity and
  * `saturate()` act: the colour kept at `saturation`, by the matrix Filter Effects Level 1 gives `saturate()` — a mix
- * toward its luminance — then multiplied by `fade`. The 2-D desk fades into the floor under it; a 3-D desk stands over
- * a floor, a wall and other furniture, so it keeps `fade` of its light instead and goes darker, never see-through.
+ * toward its luminance — then mixed `fade` of the way from the floor's colour (`showFloor()`). The 2-D desk fades into
+ * the floor under it by its opacity; a 3-D desk stands over a floor, a wall and other furniture, so it takes on the
+ * floor's colour instead of showing what is behind it — faded and quiet, never see-through and never darker than lit.
  *
  * ⛔ TWO SOURCES OF THE FIGURES, ONE PATCH: the furniture is instanced across desks, so each instance carries its desk's
  * figures in a `deskLight` attribute (`lightAttribute()`); a screen and a body belong to one desk, so their materials
  * read one uniform (`deskLight()`).
  */
 
-import { InstancedBufferAttribute, Vector2 } from '../vendor/three/three.module.js';
+import { InstancedBufferAttribute, Vector2, Vector3 } from '../vendor/three/three.module.js';
 import { LIGHTING } from '../desk/desk-poses.js';
 import { LUMA as WEIGHTS } from './look.js';
 
 /** Filter Effects Level 1's luminance weights (`look.js`'s `LUMA`), which its `saturate()` matrix mixes toward. */
 const LUMA = `vec3( ${WEIGHTS.join(', ')} )`;
+
+/**
+ * The colour a faded desk fades toward, as shown (sRGB): the floor's boards as the floor shows them (`look.js`'s
+ * `boardsShown()`), which `showFloor()` sets on every paint. One uniform every treated material shares, so a change of
+ * theme or of light reaches every desk from the next frame.
+ */
+const floor = { value: new Vector3(1, 1, 1) };
+
+/** Fade every desk toward `rgb`, the floor's colour as shown, sRGB channels 0–1. */
+export function showFloor(rgb) {
+    floor.value.set(...rgb);
+}
 
 /** `lighting`'s figures, `[fade, saturation]`. */
 export function lightOf(lighting) {
@@ -40,6 +53,9 @@ function treat(material, uniform) {
     material.onBeforeCompile = (shader, renderer) => {
         before.call(material, shader, renderer);
 
+        shader.uniforms.deskFloor = floor;
+        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 deskFloor;');
+
         if (uniform === null) {
             shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 deskLight;\nvarying vec2 vDeskLight;');
             shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvDeskLight = deskLight;');
@@ -52,7 +68,7 @@ function treat(material, uniform) {
         const light = uniform === null ? 'vDeskLight' : 'deskLight';
 
         shader.fragmentShader = shader.fragmentShader.replace('#include <colorspace_fragment>',
-            `#include <colorspace_fragment>\ngl_FragColor.rgb = mix( vec3( dot( gl_FragColor.rgb, ${LUMA} ) ), gl_FragColor.rgb, ${light}.y ) * ${light}.x;`);
+            `#include <colorspace_fragment>\ngl_FragColor.rgb = mix( deskFloor, mix( vec3( dot( gl_FragColor.rgb, ${LUMA} ) ), gl_FragColor.rgb, ${light}.y ), ${light}.x );`);
     };
     material.customProgramCacheKey = () => `${key}|desk-light-${uniform === null ? 'instance' : 'uniform'}`;
 

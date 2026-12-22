@@ -211,6 +211,22 @@ export function wallPaint(palette, fallback) {
     return { body: palette.view.partition, cap: palette.view.partition_cap, skirting: palette.wall.skirting_top, rail: palette.wall.rail };
 }
 
+/**
+ * The floor's boards as an up-facing face shows them in `phase`, sRGB channels 0–1: the colour a faded desk fades toward
+ * (`desk-light.js`), as the 2-D desk fades into the floor under it. The theme's `floor.boards` in `palette`, or `fallback`
+ * with no palette (§ 9 F14), lit by `upFace()` and converted back to the pixel as shown.
+ */
+export function boardsShown(palette, fallback, phase) {
+    const hex = palette === undefined || palette === null ? fallback : palette.floor.boards;
+    const light = upFace(phase);
+
+    return linear(hex).map((c, i) => {
+        const v = Math.min(1, c * light[i]);
+
+        return v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055;
+    });
+}
+
 /** An up-facing face's light in `phase`, per channel in linear light: a white face is drawn at this share of white. */
 export function upFace(phase) {
     const { sky, sun } = LOOK.phases[phase];
