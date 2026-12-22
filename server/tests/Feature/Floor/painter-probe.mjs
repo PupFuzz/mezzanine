@@ -476,7 +476,7 @@ function owed(e, seat, failed, key) {
                 return [['rect', glyph, classIs(e.untitled ? ['stool', 'untitled'] : ['stool'])]];
             }
 
-            // § 8 / Q3: the sprite in its clipping viewport — the stool's overdraw, the rect widened to the row's pitch
+            // § 8 / Q3: the sprite in its clipping viewport — the stool's overdraw, the rect widened to `STOOL_FRAME`
             // (§ 10.4's frame contract item 3, card#12259) — the tree's chibi frame under `seat~<call_id>`; an untitled
             // intern with a dashed edge at its own rect.
             const look = e.untitled ? ['intern', 'untitled'] : ['intern'];
@@ -665,8 +665,8 @@ for (const g of layer?.children ?? []) {
         defects.push(`${key}: plate order — facts are painted and no facts plate is`);
     }
 
-    // ── the interns' PAINT ORDER (card#12444): neighbouring frames may overlap, so the back row is painted before the
-    // front and each row left to right, which keeps every drawing whole wherever two frames meet ──
+    // ── the interns' PAINT ORDER (card#12444, plan § 15.7): the back seats are painted before the front ones, each foot
+    // line left to right, so a nearer intern is drawn over a farther one wherever two drawings meet ──
     const stoolsPainted = desk.elements.filter((e) => e.kind === 'stool');
 
     stoolsPainted.forEach((s, i) => {
@@ -902,9 +902,10 @@ for (const desk of desks) {
         createPainter({ characters, themes: { studio: theme }, failed() {}, select() {} }).paint({ ...scene, desks: [desk] }, { bounds: null });
 
         const g = host.children[0].children.find((n) => n.getAttribute('class') === 'desks').children[0];
-        // Slot order: the front row (the larger `y`) left to right, then the row behind it — `stoolSlots()`' row-major order.
+        // Slot order: each couch left to right, its front seat (the larger `y`) then the seat behind it — `stoolSlots()`'
+        // couch-major order.
         const sprites = g.children.filter((n) => n.name === 'svg' && classes(n.children[0]).includes('intern'))
-            .sort((a, b) => num(b, 'y') - num(a, 'y') || num(a, 'x') - num(b, 'x'));
+            .sort((a, b) => num(a, 'x') - num(b, 'x') || num(b, 'y') - num(a, 'y'));
         // The published rule for a fresh replace: `started_at` ascending, then `call_id` by code unit, oldest at slot 0.
         const bySlot = [...seat.subagents].sort((a, b) => (a.started_at < b.started_at ? -1 : a.started_at > b.started_at ? 1
             : a.call_id < b.call_id ? -1 : a.call_id > b.call_id ? 1 : 0));

@@ -6,7 +6,7 @@
  * ⛔ A SLOT IS KEPT, NEVER RE-DERIVED FROM THE ARRAY'S ORDER. The array is newest first, so laying the interns by
  * index moves every seated one a place along on each gain — harmless for a still sprite, and wrong for a walk: the
  * anchor a walk was routed to would move under it, and the seated would jump. So a seat holds `call_id → slot`, over
- * `0 … STOOL_CAP − 1` (`floor/desk-layout.js`'s `stoolSlots()`, row-major), the way a seat holds its desk slot
+ * `0 … STOOL_CAP − 1` (`floor/desk-layout.js`'s `stoolSlots()`, couch-major), the way a seat holds its desk slot
  * (§ 3.2's discipline, one level down):
  *   · a `call_id` a delta's array GAINS takes the LOWEST FREE slot, gains of one delta in `started_at` ascending order
  *     (then `call_id` by code unit), so two viewers holding one array in two orders agree;

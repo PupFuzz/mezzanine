@@ -157,14 +157,14 @@ class TheFloorIsTheScenesThirdRendererTest extends TestCase
                 "effects.push(Object.freeze({ kind: 'desk', key: keyOf(fx), effect: fx }));", 'effects', false],
             'an intern stood on the floor, not on its couch\'s seat (inside the couch)' => ['../floor/floor-world.js',
                 'y: topOf(slab) + internLift }),', 'y: topOf(slab) }),', 'seating', false],
-            'a couch as wide as its side table\'s rect, its arms over the end interns' => ['../floor/floor-world.js',
-                '        const left = p.x - COUCH_MARGIN;
-        const right = p.x + (last.x + last.w - first.x) / UNIT + COUCH_MARGIN;', '        const left = at({ x: e.x, y: foot }).x + COUCH_SCALE * COUCH.seat.left;
-        const right = at({ x: e.x + e.w, y: foot }).x - COUCH_SCALE * (COUCH.w - COUCH.seat.right);', 'seating', false],
+            'a couch whose arms stand over its end interns\' frames' => ['../floor/floor-world.js',
+                '        const lo = Math.min(...along) - STOOL_FRAME / 2 - (COUCH_MARGIN + COUCH_SCALE * COUCH.seat.left) * UNIT;
+        const hi = Math.max(...along) + STOOL_FRAME / 2 + (COUCH_MARGIN + COUCH_SCALE * (COUCH.w - COUCH.seat.right)) * UNIT;', '        const lo = Math.min(...along) - (COUCH_MARGIN + COUCH_SCALE * COUCH.seat.left) * UNIT;
+        const hi = Math.max(...along) + (COUCH_MARGIN + COUCH_SCALE * (COUCH.w - COUCH.seat.right)) * UNIT;', 'seating', false],
             'the couch\'s seat height guessed, not the file\'s' => ['../floor/floor-world.js',
                 'seat: Object.freeze({ y: 0.23,', 'seat: Object.freeze({ y: 0.2,', 'seating', false],
             'a couch as deep as the file at the couch\'s height scale, over its aisle' => ['../floor/floor-world.js',
-                '            d: plan.h / UNIT,', '            d: COUCH_SCALE * COUCH.d,', 'seating', false],
+                '            d: depth / UNIT,', '            d: COUCH_SCALE * COUCH.d,', 'seating', false],
             'an intern lifted onto its seat only at its foot, not as it steps back (the pop)' => ['../floor/floor-world.js',
                 'const lift = step ? seat.lift * Math.min(1, Math.max(0, (seat.front - along) / seat.front)) : 0;',
                 'const lift = step && Math.abs(along) < 1e-6 ? seat.lift : 0;', 'steps', false],
@@ -172,9 +172,7 @@ class TheFloorIsTheScenesThirdRendererTest extends TestCase
                 'const lift = step ? seat.lift * Math.min(1, Math.max(0, (seat.front - along) / seat.front)) : 0;',
                 'const lift = 0;', 'steps', false],
             'a couch not turned to its desk\'s seat facing' => ['../floor/floor-world.js',
-                '            d: plan.h / UNIT,
-            turn,', '            d: plan.h / UNIT,
-            turn: 0,', 'seating', false],
+                '            turn: turnOf(facing),', '            turn: 0,', 'seating', false],
             'the turn dropped from the couch\'s placement, the sofa stood facing the floor\'s front' => ['../floor3d/furniture-placements.js',
                 'd: couch.d, turn: couch.turn });', 'd: couch.d });', 'seating', false],
             'an intern\'s turn left 0, not its seat\'s facing' => ['../floor/floor-world.js',

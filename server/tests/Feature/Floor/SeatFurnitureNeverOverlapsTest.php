@@ -216,11 +216,16 @@ class SeatFurnitureNeverOverlapsTest extends TestCase
             'RED (the hidden stool) did not fail (e)');
     }
 
-    /** (e)'s stool rects: an intern's sprite drawn over its neighbour, and interns keyed by their place in the row. */
+    /**
+     * (e)'s stool rects: an intern's sprite drawn over its neighbour, interns keyed by their place on the couches, the
+     * couches pushed out of the box, and the seats of one couch at the ink pitch (plan § 15.7.5).
+     */
     public function test_red_the_stool_rects(): void
     {
         foreach ([
-            'the pitch narrower than the sprite' => ['    const pitch = STOOL_PITCH;', '    const pitch = 16;', 'meets the desk\'s stool'],
+            'the couches closer than the sprite' => ['export const COUCH_STEP = STOOL_H + STOOL_ROW_GAP;', 'export const COUCH_STEP = 16;', 'meets the desk\'s stool'],
+            'the first couch moved right until the last leaves the box' => ['const COUCH_AISLE = 26;', 'const COUCH_AISLE = 60;', 'leaves its desk\'s box'],
+            'the seats of one couch at the ink pitch' => ['y: first.y - row * (STOOL_H + STOOL_ROW_GAP)', 'y: first.y - row * STOOL_PITCH', 'frame meets intern'],
             'the intern keyed by its place' => ['key: internKey(desk.seat_id, stool.call_id),', 'key: internKey(desk.seat_id, `intern${i}`),', 'is keyed'],
             'the sprite drawn at the glyph\'s size' => ['export const STOOL_W = 35;', 'export const STOOL_W = 8;', 'not the art contract\'s'],
         ] as $what => [$from, $to, $says]) {
@@ -574,9 +579,10 @@ class SeatFurnitureNeverOverlapsTest extends TestCase
      * (e)'s stool rects (card#11058 PR-C): each intern is drawn as a sprite in its own stool rect — the
      * size `docs/design/FLOOR.md` § 8's first row (*one intern per open subagent*) states, read from it
      * (`artContractStool()`; 35 × 56 since card#12444) — keyed
-     * `seat~<call_id>` by the intern the wire put at that place (Q3), on one row in the wire's order, no two
-     * meeting and none meeting another FACT element of its desk — the art it stands in front of (the side table)
-     * is painted first, which is FLOOR.md § 10.6's rule 2 and AT-D3-25's to hold. These runs fail no art, so every intern is the
+     * `seat~<call_id>` by the intern the wire put at that place (Q3), on its couch in the wire's couch-major order,
+     * no two meeting and none meeting another FACT element of its desk — the art it stands in front of (the side
+     * table) is painted first, which is FLOOR.md § 10.6's rule 2 and AT-D3-25's to hold — and its frame inside its
+     * desk's box, meeting no other intern's frame (plan § 15.7.5). These runs fail no art, so every intern is the
      * sprite rather than § 9 F14's per-stool glyph.
      *
      * @param  array<string, mixed>  $desk
@@ -588,7 +594,7 @@ class SeatFurnitureNeverOverlapsTest extends TestCase
         $this->artContractStool();
 
         $defects = [];
-        // Read in SLOT order (each element's `index`): the layout emits the interns in paint order — the back row first —
+        // Read in SLOT order (each element's `index`): the layout emits the interns in paint order — the back seats first —
         // which the painter probe holds (card#12444).
         $stools = $this->elementsOf($desk, 'stool');
         usort($stools, static fn (array $a, array $b): int => $a['index'] <=> $b['index']);
@@ -616,15 +622,27 @@ class SeatFurnitureNeverOverlapsTest extends TestCase
                 $defects[] = "{$at} is drawn as the fallback glyph on a run that failed no art";
             }
 
-            // card#12444's ruling D: two rows, row-major — the front row left to right, then the row behind it, each row
-            // as long as the front one
-            $perRow = count(array_filter($stools, static fn (array $s): bool => $s['y'] === $stools[0]['y']));
+            // card#12444's ruling D, turned by plan § 15.7: couch-major — a couch's front seat on the desk's foot line, the
+            // seat straight behind it, then the next couch to the right, each couch as long as the first
+            $perCouch = count(array_filter($stools, static fn (array $s): bool => $s['x'] === $stools[0]['x']));
             $prev = $stools[$i - 1] ?? null;
 
-            if ($prev !== null && ($i % $perRow === 0
-                ? ! ($e['y'] < $prev['y'] && $e['x'] === $stools[0]['x'])
-                : ! ($e['y'] === $prev['y'] && $e['x'] > $prev['x']))) {
-                $defects[] = "{$at} is off its row, or out of the wire's row-major order";
+            if ($prev !== null && ($i % $perCouch === 0
+                ? ! ($e['x'] > $prev['x'] && $e['y'] === $stools[0]['y'])
+                : ! ($e['x'] === $prev['x'] && $e['y'] < $prev['y']))) {
+                $defects[] = "{$at} is off its couch, or out of the wire's couch-major order";
+            }
+
+            // its FRAME (`internOverdraw()`, the rect widened to hold every chibi's ink) inside its desk's box, and meeting
+            // no other intern's (plan § 15.7.5)
+            if (! $this->inside($e['overdraw'], $desk['box'])) {
+                $defects[] = "{$at}'s frame ".json_encode($e['overdraw']).' leaves its desk\'s box';
+            }
+
+            foreach (array_slice($stools, $i + 1, null, true) as $j => $other) {
+                if ($this->intersect($e['overdraw'], $other['overdraw'])) {
+                    $defects[] = "{$at}'s frame meets intern {$j}'s";
+                }
             }
 
             foreach ($desk['elements'] as $other) {

@@ -36,10 +36,12 @@
  * ⛔ AN INTERN SITS ON ITS COUCH, BETWEEN ITS ARMS (the `seating` leg): the kit's sofa is measured here off the file the kind
  * map names — its box, its seat (the up-facing level of most area), the arms standing above the seat at both its ends, and
  * no vertex between the arms' thicknesses, so lengthening it moves an arm and stretches nothing else — and the world's
- * record of it (`COUCH`) must be that measure. Each couch's seat and arms are then where the file's stand at the couch's
- * box (one scale up and across, the arms their thickness at it; as deep as its row's footprint, `couchFootprint()`, and
- * inside it), and every intern's foot is on a seat at its height, its frame (`internOverdraw()`, which holds every chibi's
- * ink) `COUCH_MARGIN` inside the arms, and no couch in its desk.
+ * record of it (`COUCH`) must be that measure. Each couch is placed on its footprint (`couchFootprint()` over its seats,
+ * along its desk's facing): its plan box as the furniture stands it — turned by its placement's `turn` — exactly the
+ * footprint's depth along the facing and inside it along its length; its seat and arms are where the file's stand at the
+ * couch's box (one scale up and across, the arms their thickness at it), read in the couch's own turned frame; every
+ * intern's foot is on a seat at its height, its frame (`internOverdraw()`, which holds every chibi's ink) `COUCH_MARGIN`
+ * inside the arms, turned as its couch is; and no couch stands in its desk.
  *
  * ⛔ AN INTERN RISES ONTO ITS SEAT AS IT STEPS BACK, AND COMES DOWN AS IT STEPS OFF (the `steps` leg, card#13033): along every
  * walk leg that starts or ends at an intern's stool foot, sampled finely, the world's height is the floor's in front of its
@@ -47,10 +49,11 @@
  * height over the front edge's distance from the foot allows for the plan distance between them.
  *
  * ⛔ THE FRONT IS THE WAY THE DESK DECLARES ITS SEATS FACE (plan § 15.7 slice 1; the `seating` and `steps` legs): over every
- * scene as drawn, and over each again with every desk declaring its seats face sideways (`SIDEWAYS`, a facing no layout
- * ships), each couch's turn, its placement's front as the furniture stands it (`fitted()` over the kit sofa's box) and each
- * intern's turn point along the desk's `seat_facing`; and, sideways, an intern walker's step from straight out along the
- * facing onto its stool's foot rises as the `steps` leg holds — so the axis is read off the declaration, never assumed.
+ * scene as drawn, and over each again with every desk re-declaring its seats' facing (`REDECLARED`, down the screen, a
+ * facing no layout ships), each couch's turn, its placement's front as the furniture stands it (`fitted()` over the kit
+ * sofa's box) and each intern's turn point along the desk's `seat_facing`; and, re-declared, an intern walker's step from
+ * straight out along the facing onto its stool's foot rises as the `steps` leg holds — so the axis is read off the
+ * declaration, never assumed.
  *
  * ⛔ THE CAB IS § 12's *CAB INTERIOR* BEHIND THE DOORWAY, AND EVERY RIDER STANDS IN IT (the `cab` leg): the band's cab
  * room is `CAB`'s fitted to the doorway as the 2-D band cab draws it — its open front the leaves' rect on the band's
@@ -318,6 +321,8 @@ function stepDefects(at, world, w, leg, foot, seatY) {
 for (const { run, i, scene } of scenes) {
     const at = `[${run} #${i}]`;
     const world = W.floorWorld(scene);
+    // What the furniture stands, read where the 3-D floor reads it.
+    const placements = placementsOf(world, DRESSED, null);
     // The frame, re-derived: the floor is the scene's extent below the band.
     const top = scene.band === null ? scene.extent.y : scene.band.y + scene.band.h;
     const D = (scene.extent.y + scene.extent.h - top) / W.UNIT;
@@ -401,59 +406,80 @@ for (const { run, i, scene } of scenes) {
             }
         }
 
-        // ── the seating: a couch a row of the side table's seats, every intern on a seat between its arms ──
+        // ── the seating: a couch per couch of the side table's seats, stood on its footprint along its desk's facing,
+        // every intern on a seat between its arms and turned as its couch is ──
         const [table] = d.elements.filter((x) => x.kind === 'side-table');
+        const facing = d.seat_facing;
+        // A world point in a couch's own frame (`x` along its length, `z` toward its front): its offset from the couch's
+        // centre turned back by the couch's turn (three's turn about `y`: local `+z` to world (sin t, cos t)).
+        const local = (c, p) => {
+            const dx = p.x - c.at.x;
+            const dz = p.z - c.at.z;
+
+            return { x: dx * Math.cos(c.turn) - dz * Math.sin(c.turn), z: dx * Math.sin(c.turn) + dz * Math.cos(c.turn) };
+        };
         const couches = (w.parts.sideTable ?? []).map((c) => {
             const s = c.h / (SOFA.box.y[1] - SOFA.box.y[0]);
             const depth = c.d / (SOFA.box.z[1] - SOFA.box.z[0]);
-            const front = c.at.z + c.d / 2;
 
             return {
                 c,
-                s,
                 y: c.at.y + s * (SOFA.seat.y - SOFA.box.y[0]),
-                left: c.at.x - c.w / 2 + s * (SOFA.seat.left - SOFA.box.x[0]),
-                right: c.at.x + c.w / 2 - s * (SOFA.box.x[1] - SOFA.seat.right),
-                back: front - depth * (SOFA.seat.front - SOFA.seat.back),
-                front,
+                left: -c.w / 2 + s * (SOFA.seat.left - SOFA.box.x[0]),
+                right: c.w / 2 - s * (SOFA.box.x[1] - SOFA.seat.right),
+                back: c.d / 2 - depth * (SOFA.seat.front - SOFA.seat.back),
+                front: c.d / 2,
             };
         });
-        // Each row's footprint, from the side table's seats (a row's foot line is a seat's foot), lifted into the world.
-        const footprints = table === undefined ? [] : [...new Set(table.seat_at.map((x) => x.dy))].map((dy) => {
-            const foot = table.y + dy + table.seat.h;
-            const r = couchFootprint(table.seat_at.filter((x) => x.dy === dy).map((x) => ({ x: table.x + x.dx, w: table.seat.w, foot })));
+        // Each couch's footprint, from the side table's seats (`seat_at`, with the couch each is on; a seat's foot is its
+        // intern's), laid along the desk's facing and lifted into the world, couch 0 first.
+        const groups = table === undefined ? [] : [...new Set(table.seat_at.map((x) => x.couch))].sort((a, b) => a - b);
+        const footprints = groups.map((g) => {
+            const r = couchFootprint(table.seat_at.filter((x) => x.couch === g).map((x) => ({ x: table.x + x.dx + table.seat.w / 2, y: table.y + x.dy + table.seat.h })), facing);
 
             return { left: X(r.x), right: X(r.x + r.w), back: Z(r.y), front: Z(r.y + r.h) };
         });
+        // Each couch's placement as the furniture stands it (`fitted()`: its `w` × `d` centred on `at`, turned `turn`), in
+        // plan — so a placement that drops the turn lays its box across its footprint.
+        const placed = (placements.get('sideTable') ?? []).filter((x) => x.desk === d.key).map((x) => {
+            const hx = (Math.abs(Math.cos(x.turn ?? 0)) * x.w + Math.abs(Math.sin(x.turn ?? 0)) * x.d) / 2;
+            const hz = (Math.abs(Math.sin(x.turn ?? 0)) * x.w + Math.abs(Math.cos(x.turn ?? 0)) * x.d) / 2;
+
+            return { left: x.at.x - hx, right: x.at.x + hx, back: x.at.z - hz, front: x.at.z + hz, at: x.at };
+        });
+        // The couch's depth runs along the facing: its x span when the facing is across the screen, else its z span.
+        const sideways = facing.x !== 0;
 
         if ((w.parts.sideTable === null) !== (table === undefined)) {
             legs.parts.push(`${at} ${d.key} has ${w.parts.sideTable === null ? 'no' : 'a'} couch where the scene draws ${table === undefined ? 'no' : 'a'} side table`);
-        } else if (table !== undefined && couches.length !== new Set(table.seat_at.map((x) => x.dy)).size) {
-            legs.seating.push(`${at} ${d.key} stands ${couches.length} couches over its side table's ${new Set(table.seat_at.map((x) => x.dy)).size} rows of seats`);
+        } else if (table !== undefined && (couches.length !== groups.length || placed.length !== groups.length)) {
+            legs.seating.push(`${at} ${d.key} stands ${couches.length} couches, ${placed.length} placed, over its side table's ${groups.length} couches of seats`);
         }
 
-        for (const k of couches) {
+        couches.forEach((k, i) => {
             printed.couches++;
 
-            const x = [k.c.at.x - k.c.w / 2, k.c.at.x + k.c.w / 2];
-            const z = [k.c.at.z - k.c.d / 2, k.c.at.z + k.c.d / 2];
-            const plan = footprints.find((f) => near(f.front, z[1]));
+            const plan = placed[i];
+            const f = footprints[i];
 
             if (!near(k.c.at.y, 0) || !near(k.c.d, COUCH_FOOTPRINT.depth / W.UNIT)) {
                 legs.seating.push(`${at} ${d.key}'s couch at ${JSON.stringify(k.c.at)} is ${k.c.w} × ${k.c.h} × ${k.c.d} — not on the floor, as deep as the layout's footprint`);
-            } else if (plan === undefined || !near(plan.back, z[0]) || x[0] < plan.left - EPS || x[1] > plan.right + EPS) {
-                legs.seating.push(`${at} ${d.key}'s couch (x ${x[0]}…${x[1]}, z ${z[0]}…${z[1]}) is not its row's footprint in depth, or reaches past it across: ${JSON.stringify(plan ?? null)}`);
+            } else if (plan === undefined || f === undefined
+                || (sideways
+                    ? !(near(plan.left, f.left) && near(plan.right, f.right) && plan.back >= f.back - EPS && plan.front <= f.front + EPS)
+                    : !(near(plan.back, f.back) && near(plan.front, f.front) && plan.left >= f.left - EPS && plan.right <= f.right + EPS))) {
+                legs.seating.push(`${at} ${d.key}'s couch ${i} is placed on x ${plan?.left}…${plan?.right}, z ${plan?.back}…${plan?.front} — not its footprint in depth along its facing, or past it along its length: ${JSON.stringify(f ?? null)}`);
             }
 
-            if (x[0] < w.slab.right - EPS && x[1] > w.slab.left + EPS && z[0] < w.slab.front - EPS && z[1] > w.slab.back + EPS) {
-                legs.seating.push(`${at} ${d.key}'s couch (x ${x[0]}…${x[1]}, z ${z[0]}…${z[1]}) stands in its desk (x ${w.slab.left}…${w.slab.right}, z ${w.slab.back}…${w.slab.front})`);
+            if (plan !== undefined && plan.left < w.slab.right - EPS && plan.right > w.slab.left + EPS && plan.back < w.slab.front - EPS && plan.front > w.slab.back + EPS) {
+                legs.seating.push(`${at} ${d.key}'s couch ${i} (x ${plan.left}…${plan.right}, z ${plan.back}…${plan.front}) stands in its desk (x ${w.slab.left}…${w.slab.right}, z ${w.slab.back}…${w.slab.front})`);
             }
-        }
+        });
 
         printed.seated[w.interns.length] = (printed.seated[w.interns.length] ?? 0) + 1;
 
         for (const n of w.interns) {
-            // the intern's frame is `STOOL_FRAME` across, centred on its stool (`internOverdraw()`)
+            // the intern's frame is `STOOL_FRAME` across, centred on its stool (`internOverdraw()`), along its couch
             const half = STOOL_FRAME / 2 / W.UNIT;
 
             if (table === undefined) {
@@ -464,14 +490,21 @@ for (const { run, i, scene } of scenes) {
                 continue;
             }
 
-            const k = couches.find((c) => n.at.z >= c.back - EPS && n.at.z <= c.front + EPS && n.at.x >= c.left - EPS && n.at.x <= c.right + EPS);
+            const k = couches.find((c) => {
+                const q = local(c.c, n.at);
+
+                return q.z >= c.back - EPS && q.z <= c.front + EPS && q.x >= c.left - EPS && q.x <= c.right + EPS;
+            });
+            const q = k === undefined ? null : local(k.c, n.at);
 
             if (k === undefined) {
                 legs.seating.push(`${at} ${n.key}'s foot (${n.at.x}, ${n.at.z}) is on no couch's seat`);
             } else if (Math.abs(n.at.y - k.y) > EPS) {
                 legs.seating.push(`${at} ${n.key} stands ${n.at.y} up, its couch's seat is ${k.y} — it is drawn ${n.at.y < k.y ? 'inside' : 'over'} the couch`);
-            } else if (n.at.x - half - k.left < W.COUCH_MARGIN - EPS || k.right - (n.at.x + half) < W.COUCH_MARGIN - EPS) {
-                legs.seating.push(`${at} ${n.key}'s frame (${n.at.x - half}…${n.at.x + half}) is not ${W.COUCH_MARGIN} inside its couch's arms (${k.left}…${k.right})`);
+            } else if (q.x - half - k.left < W.COUCH_MARGIN - EPS || k.right - (q.x + half) < W.COUCH_MARGIN - EPS) {
+                legs.seating.push(`${at} ${n.key}'s frame (${q.x - half}…${q.x + half} along its couch) is not ${W.COUCH_MARGIN} inside its couch's arms (${k.left}…${k.right})`);
+            } else if (!near(n.turn, k.c.turn)) {
+                legs.seating.push(`${at} ${n.key} is turned ${n.turn}, its couch ${k.c.turn}`);
             }
         }
 
@@ -1284,8 +1317,9 @@ for (const { run, i, scene } of scenes) {
 
 // ── plan § 15.7 slice 1: the way a desk declares its seats face is the way its couches and interns are turned, and the
 // way an intern's step onto its seat is measured — read over every scene as drawn, and over each again with every desk
-// declaring its seats face sideways (`SIDEWAYS`), a facing no layout ships, so the axis is read off the declaration ──
-const SIDEWAYS = Object.freeze({ x: -1, y: 0 });
+// re-declaring its seats' facing (`REDECLARED`, down the screen), a facing no layout ships, so the axis is read off the
+// declaration ──
+const REDECLARED = Object.freeze({ x: 0, y: 1 });
 const sofaBox = kitBoxes.get('sideTable');
 /** The plan direction `{x, z}` a matrix that stands a kit piece turns the piece's front (`+z`) to. */
 const frontOf = (m) => {
@@ -1298,9 +1332,9 @@ const facesAlong = (d, facing) => near(d.x, facing.x) && near(d.z, facing.y);
 printed.facing = { declared: {}, couches: 0, placed: 0, interns: 0, steps: 0 };
 
 for (const { run, i, scene } of scenes) {
-    for (const declared of ['as drawn', 'sideways']) {
+    for (const declared of ['as drawn', 'redeclared']) {
         const at = `[${run} #${i} ${declared}]`;
-        const read = declared === 'as drawn' ? scene : { ...scene, desks: scene.desks.map((d) => ({ ...d, seat_facing: SIDEWAYS })) };
+        const read = declared === 'as drawn' ? scene : { ...scene, desks: scene.desks.map((d) => ({ ...d, seat_facing: REDECLARED })) };
         const world = W.floorWorld(read);
         const placed = placementsOf(world, DRESSED, null).get('sideTable') ?? [];
 
@@ -1348,14 +1382,14 @@ for (const { run, i, scene } of scenes) {
             const seatY = desk.elements.some((e) => e.kind === 'side-table') ? W.COUCH_SEAT_Y : 0;
             const { foot } = w.seat;
             const out = COUCH_FOOTPRINT.front + COUCH_FOOTPRINT.depth;
-            const points = [{ x: foot.x + SIDEWAYS.x * out, y: foot.y + SIDEWAYS.y * out }, foot];
+            const points = [{ x: foot.x + REDECLARED.x * out, y: foot.y + REDECLARED.y * out }, foot];
             const leg = { kind: 'walk', start: 0, frames: 40, points, length: out };
             const stepping = { ...w, effect: { ...w.effect, legs: [leg] } };
 
             printed.facing.steps++;
 
-            if (JSON.stringify(w.seat.facing) !== JSON.stringify(SIDEWAYS)) {
-                legs.steps.push(`${at} ${w.key}'s seat faces ${JSON.stringify(w.seat.facing)}, not its desk's declared ${JSON.stringify(SIDEWAYS)}`);
+            if (JSON.stringify(w.seat.facing) !== JSON.stringify(REDECLARED)) {
+                legs.steps.push(`${at} ${w.key}'s seat faces ${JSON.stringify(w.seat.facing)}, not its desk's declared ${JSON.stringify(REDECLARED)}`);
             }
 
             legs.steps.push(...stepDefects(at, world, stepping, leg, foot, seatY));

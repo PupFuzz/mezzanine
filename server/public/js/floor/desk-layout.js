@@ -236,22 +236,21 @@ export const STOOL_W = 35;
 export const STOOL_H = 56;
 
 /**
- * THE INTERNS' ROWS (the same rulings): `STOOL_CAP` interns in `STOOL_ROWS` rows of `STOOL_CAP / STOOL_ROWS`, the front row
- * on the desk's foot line, each row behind it `STOOL_H + STOOL_ROW_GAP` higher and each intern `STOOL_PITCH` right of the
- * last (`stoolSlots()`). The spacing is the LEAST the INK allows (the operator's *"Spacing between subagents can still be
- * reduced further"*, 2026-10-27): two neighbours' FRAMES may overlap, and no two interns' INK may touch.
- * `tools/characters/selftest.mjs` § 8b derives each on every run, from the chibi ink it measures over every species at the
- * widest girth and size — the plain chibi and the intern at its laptop, still and at both extremes of its fixed sway
- * (card#12448) — and reds when one is not that least, so a wider chibi or a larger sway re-derives them:
+ * THE INTERNS' SEATS (the same rulings, turned by plan § 15.7): `STOOL_CAP` interns on `STOOL_CAP / STOOL_ROWS` couches of
+ * `STOOL_ROWS` seats each, every couch running back beside the desk's right end and facing it (`SEAT_FACING`). A couch's
+ * front seat stands on the desk's foot line and its back seat on the line `STOOL_H + STOOL_ROW_GAP` behind it — the two
+ * foot lines the interns had as rows — and each couch stands `COUCH_STEP` right of the last (`stoolSlots()`).
+ * `tools/characters/selftest.mjs` § 8b derives the ink constants on every run, from the chibi ink it measures over every
+ * species at the widest girth and size — the plain chibi and the intern at its laptop, still and at both extremes of its
+ * fixed sway (card#12448) — and reds when one is not that least, so a wider chibi or a larger sway re-derives them:
  * - `STOOL_PITCH`, the fewest whole pixels at which the rightmost ink any intern draws stays clear of the leftmost ink any
- *   neighbour draws one pitch over;
+ *   neighbour draws one pitch over — the least `COUCH_STEP` may be;
  * - `STOOL_FRAME`, the intern's FRAME across (`internOverdraw()`): the fewest whole pixels, centred on the rect, that hold
  *   every chibi's ink, so no frame clips a head;
  * - `STOOL_ROW_GAP`, the least at which no two interns' rects meet — the chibi frame is the rect's own height, its ink
- *   inside it top and bottom, so a row may stand on the rect of the row in front of it.
- * Where frames overlap, the PAINT ORDER keeps every drawing whole: the back row before the front, each row left to right
- * (`deskLayout()` emits the interns so). AT-D3-20 holds the rows at the cap inside the box, and the studio theme's seat
- * rows are held to these by `tools/floor-themes/selftest.mjs`.
+ *   inside it top and bottom, so a back seat's intern may stand on the rect of the one in front of it.
+ * AT-D3-20 holds every seat at the cap inside the box with no two interns' frames meeting, and each theme's couches are
+ * held to these by `tools/floor-themes/selftest.mjs`.
  */
 export const STOOL_ROWS = 2;
 
@@ -261,8 +260,18 @@ export const STOOL_FRAME = 41;
 
 export const STOOL_ROW_GAP = 0;
 
-/** Where the stool rows start, left of the facts column by this much: the side table's own inset (card#12444). */
-const STOOL_INSET = 4;
+/**
+ * How far each couch stands right of the last (plan § 15.7.2): the couch's depth and the aisle in front of the next,
+ * which that couch's interns walk — the step the two foot lines keep between them, so no two interns' frames meet across
+ * (`COUCH_STEP ≥ STOOL_FRAME`) or in depth. `tools/characters/selftest.mjs` § 8b holds it no less than `STOOL_PITCH`.
+ */
+export const COUCH_STEP = STOOL_H + STOOL_ROW_GAP;
+
+/**
+ * The aisle between the desk's slab and the first couch's front edge, box px (plan § 15.7.2): walkable floor, which every
+ * couch's interns reach their aisles by.
+ */
+const COUCH_AISLE = 26;
 
 /**
  * § 9 F14's per-stool fallback: the glyph an intern whose art failed is drawn as, inside its sprite
@@ -458,20 +467,19 @@ export function deskRects(box, character) {
     // rect's height is what decides how many lines the screen holds (§ 12's monitor row, card#12446).
     const frame = monitorFrame(desk);
     const screen = { x: frame.x + 4, y: frame.y + 4, w: 88, h: 31 };
-    // § 10.6 (card#11468): the side table stands on the desk's own foot line, its interns in front of it and the
-    // *+N more* tag under it; the facts stack upward from just above it, inside the plate's padding. These row
-    // rects are the stack AT THE CAP — every row present — and `deskLayout()` lays the rows a desk carries
-    // bottom-up from the same foot (`stackRows()`).
+    // § 10.6 (card#11468, plan § 15.7): the side table's couches stand beside the desk's right end, their front seats on
+    // the desk's own foot line; the facts stack upward from just above the back seats. These row rects are the stack AT
+    // THE CAP — every row present — and `deskLayout()` lays the rows a desk carries bottom-up from the same foot
+    // (`stackRows()`).
     const foot = desk.y + desk.h;
-    // The interns' rows (ruling D, card#12444): the front row on the foot line, the rest behind it; the facts stack up
-    // from just above the back row, and the side table runs from the back row's foot line down to the desk's, so every
-    // intern stands at a seat of it.
-    const perRow = STOOL_CAP / STOOL_ROWS;
-    const rowStep = STOOL_H + STOOL_ROW_GAP;
-    const stoolX = colB - STOOL_INSET;
-    const rows = { x: stoolX, y: foot - STOOL_ROWS * STOOL_H - (STOOL_ROWS - 1) * STOOL_ROW_GAP, w: W - stoolX, h: 0 };
+    // The interns' seats: couch 0's front edge `COUCH_AISLE` right of the slab, its front seat's foot `COUCH_FOOTPRINT.front`
+    // behind that edge on the desk's foot line; the back seats' foot line `STOOL_H + STOOL_ROW_GAP` behind it.
+    const stool = { x: desk.x + desk.w + COUCH_AISLE + COUCH_FOOTPRINT.front - STOOL_W / 2, y: foot - STOOL_H, w: STOOL_W, h: STOOL_H };
+    const rows = { x: stool.x, y: foot - STOOL_ROWS * STOOL_H - (STOOL_ROWS - 1) * STOOL_ROW_GAP, w: W - stool.x, h: 0 };
     rows.h = foot - rows.y;
-    const table = { x: colB - 8, y: foot - 42 - (STOOL_ROWS - 1) * rowStep, w: W - colB + 8, h: 42 + (STOOL_ROWS - 1) * rowStep };
+    // The side table: every seat's rect and every couch's footprint, reaching the box's right edge.
+    const reach = union([rows, ...footprintsOf(Array.from({ length: STOOL_CAP }, (_, index) => seatRect(stool, index)))]);
+    const table = { x: reach.x, y: reach.y, w: W - reach.x, h: reach.h };
     const rowY = stackRows(FACT_ROWS, rows);
 
     return Object.freeze({
@@ -495,13 +503,15 @@ export function deskRects(box, character) {
         badge: { x: colB, y: rowY.badge, w: BADGE_W, h: LINE },
         flag: { x: colB, y: rowY.flag, w: widthB, h: LINE },
         'quiet-age': { x: colB, y: rowY['quiet-age'], w: widthB, h: LINE },
-        // the first slot of `stoolSlots()` — the front row's left — and the rows it heads (`perRow` a row)
-        stool: { x: stoolX, y: foot - STOOL_H, w: STOOL_W, h: STOOL_H, per_row: perRow, row_step: rowStep },
+        // the first slot of `stoolSlots()` — couch 0's front seat — and the couches it heads (`per_couch` seats a couch,
+        // each couch `couch_step` right of the last)
+        stool: { ...stool, per_couch: STOOL_ROWS, couch_step: COUCH_STEP },
+        // every seat's rect, reaching the box's right edge: what the facts stack above
         'stool-rows': rows,
-        // § 10.6: drawn at every desk with art, under the facts and over the *+N more* row; its foot line (its
-        // bottom edge) is the desk's and the front row's, and its seats stand under every row (ruling D).
+        // § 10.6: drawn at every desk with art, under the facts; its couches stand under every seat (plan § 15.7)
         'side-table': table,
-        'stool-more': { x: colB, y: foot + 2, w: widthB, h: LINE },
+        // the *+N more* tag in the free band above the facts plate at the cap, as the plate stands 2 px above the seats
+        'stool-more': { x: colB, y: rowY.label - FACTS_PLATE_PAD_Y - 2 - LINE, w: widthB, h: LINE },
         plate: { x: mid - 80, y: H - 36, w: 160, h: 18 },
     });
 }
@@ -601,7 +611,7 @@ export function characterOverdraw(box, character) {
 /**
  * THE INTERN's OVERDRAW (FLOOR.md § 8, § 10.4's frame contract item 3; card#12259): the intern's chibi frame is drawn
  * in its stool's rect widened to `STOOL_FRAME`, centred — `(STOOL_FRAME − STOOL_W) / 2` px each side, what holds every
- * chibi's ink — and a neighbour's frame may overlap it (the pitch is the ink's, `STOOL_PITCH`), while the stool element's
+ * chibi's ink — no neighbour's frame meets it (`COUCH_STEP`, and the foot lines' step), while the stool element's
  * own rect, which the dashed edge of an untitled intern and every overlap rule read, is unchanged. The tree's
  * `CHIBI_VIEWBOX` is this rect in the chibi frame's units (the rect's 108 units over its `STOOL_W` px), held equal to it
  * by `tools/characters/selftest.mjs` § 7b.
@@ -616,25 +626,34 @@ export function internOverdraw(stool) {
 }
 
 /**
- * THE INTERNS' SLOTS (ruling D, card#12444) — the `STOOL_CAP` places a desk lays interns at, as an ORDERED list, row-major:
- * the front row left to right, then the row behind it, so a stable slot index (card#12450's per-call slot) is a place
- * on the table. Each slot is the intern's rect, box-relative, with `row`, `col`, `index`, the `pitch` (`STOOL_PITCH`, the
- * least the ink allows) and its `overdraw` (`internOverdraw()`).
+ * Slot `index`'s rect, box-relative, from the first slot's (`deskRects()`'s `stool`), with its `couch` and its `row` — the
+ * seat's foot line, 0 the desk's and 1 the one behind it: couch-major, each couch's front seat then the seat behind it,
+ * each couch `COUCH_STEP` right of the last (plan § 15.7.2).
+ */
+function seatRect(first, index) {
+    const couch = Math.floor(index / STOOL_ROWS);
+    const row = index % STOOL_ROWS;
+
+    return { x: first.x + couch * COUCH_STEP, y: first.y - row * (STOOL_H + STOOL_ROW_GAP), w: first.w, h: first.h, couch, row };
+}
+
+/**
+ * THE INTERNS' SLOTS (ruling D, card#12444; plan § 15.7.2) — the `STOOL_CAP` places a desk lays interns at, as an ORDERED
+ * list, couch-major: couch 0's front seat, then the seat behind it, then the next couch right, so the first interns to
+ * arrive fill the couch at the desk's end, and a stable slot index (card#12450's per-call slot) is a place on a couch.
+ * Each slot is the intern's rect, box-relative, with `couch`, `row` (its foot line), `index` and its `overdraw`
+ * (`internOverdraw()`).
  *
- * @returns {list<{x: number, y: number, w: number, h: number, index: number, row: number, col: number, pitch: number,
+ * @returns {list<{x: number, y: number, w: number, h: number, index: number, couch: number, row: number,
  *          overdraw: object}>}
  */
 export function stoolSlots(box, character) {
-    const R = deskRects(box, character);
-    const { per_row: perRow, row_step: rowStep } = R.stool;
-    const pitch = STOOL_PITCH;
+    const first = deskRects(box, character).stool;
 
     return Object.freeze(Array.from({ length: STOOL_CAP }, (_, index) => {
-        const row = Math.floor(index / perRow);
-        const col = index % perRow;
-        const at = { x: R.stool.x + col * pitch, y: R.stool.y - row * rowStep, w: R.stool.w, h: R.stool.h };
+        const at = seatRect(first, index);
 
-        return Object.freeze({ ...at, index, row, col, pitch, overdraw: internOverdraw(at) });
+        return Object.freeze({ ...at, index, overdraw: internOverdraw(at) });
     }));
 }
 
@@ -671,8 +690,9 @@ export function bubbleSeat(box, character, head, crest) {
  * THE LEAST FURNITURE BOX for a width (ruling D, card#12444: *"the desk area grows taller again to hold the second
  * row"*, by what the layout needs and no more): the smallest whole-pixel height at which the tallest bubble
  * (`BUBBLE_BAND`) stays inside the box set as high as `bubbleSeat()` ever sets one — `BUBBLE_GAP` above the character's
- * frame — and the facts plate at the cap does too. A bubble is never wider than the art column (`BUBBLE_MAX_W`), so it
- * never reaches the plate and is never held above it (card#12446). `resources/furniture-box.js`'s height is held equal to
+ * frame — and the *+N more* tag does too, above the facts plate at the cap (plan § 15.7.2), so the plate does. A bubble is never
+ * wider than the art column (`BUBBLE_MAX_W`), so it never reaches the plate or the tag and is never held above them
+ * (card#12446). `resources/furniture-box.js`'s height is held equal to
  * it for its width by `tools/characters/selftest.mjs` § 7b, so the box is derived, never guessed.
  *
  * @returns {number}
@@ -682,7 +702,7 @@ export function leastBoxHeight(width, character) {
         const box = { width, height };
         const R = deskRects(box, character);
 
-        if (bubbleSeat(box, character, null, 0).bottom - BUBBLE_BAND >= 0 && R.label.y - FACTS_PLATE_PAD_Y >= 0) {
+        if (bubbleSeat(box, character, null, 0).bottom - BUBBLE_BAND >= 0 && R['stool-more'].y >= 0) {
             return height;
         }
     }
@@ -783,64 +803,76 @@ export function seatSolid(box, character) {
 }
 
 /**
- * THE COUCH's FOOTPRINT ON THE FLOOR (§ 6.2's walk note item 3, card#13033) — the plan rect a row's couch stands on,
- * which the router keeps every walker off and the 3-D floor fits its couch to (`floor-world.js`'s `couchesOf()`); the
- * 2-D theme's couch is a picture standing on the same row's foot line (`stoolSlots()`). In px:
- * - `depth`, the couch's depth in plan, chosen as the house theme's drawn couch is deep: it leaves an AISLE of
- *   `STOOL_H + STOOL_ROW_GAP − depth` px between one row's couch and the next row's, which a back-row intern walks;
- * - `front`, how far in front of its row's foot line the couch's front edge stands: the 3-D seat's depth at this depth
- *   is the file's seat share of it, and an intern's foot (its stool's foot, the row's foot line) stands at about the
- *   middle of it — `floor-world-probe.mjs`'s `seating` leg holds every foot on its seat;
- * - `arm`, how far the couch reaches past its row's first and last stool rects: the 3-D couch's arms' outer faces —
- *   `COUCH_MARGIN` outside the intern's frame (`internOverdraw()`), then the file's arm thickness at the couch's scale —
- *   stand inside it, which the same leg holds.
+ * THE COUCH's FOOTPRINT ON THE FLOOR (§ 6.2's walk note item 3, card#13033) — the plan rect a couch stands on, which the
+ * router keeps every walker off and the 3-D floor fits its couch to (`floor-world.js`'s `couchesOf()`); the 2-D theme's
+ * couch is a picture drawn from its end over the same seats (`stoolSlots()`). In px:
+ * - `depth`, the couch's depth in plan, along its seats' facing: it leaves an AISLE of `COUCH_STEP − depth` px between one
+ *   couch's back and the next couch's front, which the next couch's interns walk;
+ * - `front`, how far in front of its seats' feet the couch's front edge stands: the 3-D seat's depth at this depth is the
+ *   file's seat share of it, and an intern's foot stands at about the middle of it — `floor-world-probe.mjs`'s `seating`
+ *   leg holds every foot on its seat;
+ * - `arm`, how far the couch reaches past its first and last stool rects along its length: the 3-D couch's arms' outer
+ *   faces — `COUCH_MARGIN` outside the intern's frame (`internOverdraw()`), then the file's arm thickness at the couch's
+ *   scale — stand inside it, which the same leg holds.
  */
 export const COUCH_FOOTPRINT = Object.freeze({ depth: 24, front: 9, arm: 18 });
 
 /**
  * WHICH WAY AN INTERN's SEAT FACES (`plan-13033-stage2-3d-floor.md` § 15.7) — the unit step, in scene px axes, from a seat
- * to the floor in front of it: down the screen, as every row's couch faces the viewer. A placed desk declares it
- * (`scene.js`'s `placeDesk()`, `seat_facing`), and everything that needs a seat's front reads the desk's declaration,
- * never this constant: the router's front cell and step (`route.js`), an intern's lift as it steps on (`floor-world.js`'s
- * `walkerAt()`), and the turn the 3-D floor stands each couch and intern at.
+ * to the floor in front of it: toward the desk's right end, `−x`, as every couch runs back beside it (`stoolSlots()`). A
+ * placed desk declares it (`scene.js`'s `placeDesk()`, `seat_facing`), and everything that needs a seat's front reads the
+ * desk's declaration, never this constant: the router's front cell and step (`route.js`), an intern's lift as it steps
+ * on (`floor-world.js`'s `walkerAt()`), and the turn the 3-D floor stands each couch and intern at.
  */
-export const SEAT_FACING = Object.freeze({ x: 0, y: 1 });
+export const SEAT_FACING = Object.freeze({ x: -1, y: 0 });
 
 /**
- * One row's couch footprint (`COUCH_FOOTPRINT`) from the stool rects of its places, in their frame: `{x, y, w, h}`, its
- * front edge `y + h` — `COUCH_FOOTPRINT.front` in front of the row's foot line, the stools' bottom edge.
+ * One couch's footprint (`COUCH_FOOTPRINT`) from its seats' feet, in their frame: `{x, y, w, h}` — its front edge
+ * `COUCH_FOOTPRINT.front` from the feet along `facing`, its depth back from there, and along its length `arm` past the
+ * first and last seats' stool rects (`STOOL_W` across, centred on the foot).
  *
- * @param {list<{x: number, w: number, foot: number}>} places each place's stool left edge, width and foot line
+ * @param {list<{x: number, y: number}>} feet each seat's foot
+ * @param {{x: number, y: number}} facing the seats' facing, one of the four straight steps
  */
-export function couchFootprint(places) {
+export function couchFootprint(feet, facing = SEAT_FACING) {
     const { depth, front, arm } = COUCH_FOOTPRINT;
-    const foot = places[0].foot;
-    const left = Math.min(...places.map((p) => p.x)) - arm;
-    const right = Math.max(...places.map((p) => p.x + p.w)) + arm;
+    const reach = STOOL_W / 2 + arm;
+    // Every corner: each foot, `reach` either way across the facing, at the front edge and the back edge along it.
+    const corners = feet.flatMap((p) => [-reach, reach].flatMap((a) => [front, front - depth].map((t) => ({
+        x: p.x + a * Math.abs(facing.y) + t * facing.x,
+        y: p.y + a * Math.abs(facing.x) + t * facing.y,
+    }))));
+    const x = Math.min(...corners.map((p) => p.x));
+    const y = Math.min(...corners.map((p) => p.y));
 
-    return Object.freeze({ x: left, y: foot + front - depth, w: right - left, h: depth });
+    return Object.freeze({ x, y, w: Math.max(...corners.map((p) => p.x)) - x, h: Math.max(...corners.map((p) => p.y)) - y });
+}
+
+/** Each couch's footprint over its seats' rects (each with its `couch`), couch 0 first. */
+function footprintsOf(seats) {
+    const couches = new Map();
+
+    for (const s of seats) {
+        couches.set(s.couch, [...(couches.get(s.couch) ?? []), { x: s.x + s.w / 2, y: s.y + s.h }]);
+    }
+
+    return [...couches.keys()].sort((a, b) => a - b).map((c) => couchFootprint(couches.get(c)));
 }
 
 /**
- * EVERY COUCH's FOOTPRINT AT A DESK (card#13033) — box-relative, one a row of `stoolSlots()` at the cap, whatever the
+ * EVERY COUCH's FOOTPRINT AT A DESK (card#13033) — box-relative, one a couch of `stoolSlots()` at the cap, whatever the
  * desk seats now, so a walk is routed alike whichever stools are held. Read from the layout, never from what was drawn.
  *
- * @returns {list<{x: number, y: number, w: number, h: number}>} front row first
+ * @returns {list<{x: number, y: number, w: number, h: number}>} couch 0 first, by each slot's `couch`
  */
 export function couchFootprints(box, character) {
-    const rows = new Map();
-
-    for (const s of stoolSlots(box, character)) {
-        rows.set(s.row, [...(rows.get(s.row) ?? []), { x: s.x, w: s.w, foot: s.y + s.h }]);
-    }
-
-    return [...rows.keys()].sort((a, b) => a - b).map((row) => couchFootprint(rows.get(row)));
+    return footprintsOf(stoolSlots(box, character));
 }
 
 /**
  * WHAT A DESK's INTERN KEEPS ITS FEET OFF (§ 6.2's walk note item 3, card#13033) — box-relative: every couch's footprint
  * (`couchFootprints()`), its own included, and the art column's pieces — the character, its chair, the desk, the monitor
- * and the props. The rest of its desk is open to it, so it walks the aisle in front of a row of couches and reaches its
+ * and the props. The rest of its desk is open to it, so it walks the aisle in front of its couch and reaches its
  * seat by the router's step from its front cell (`route.js`'s `route()`).
  *
  * @returns {list<{x: number, y: number, w: number, h: number}>}
@@ -954,7 +986,7 @@ export function deskLayout(desk, ctx) {
     const elements = [];
 
     // card#11468: the facts column STACKED — the rows this desk carries, in `FACT_ROWS`' order, bottom-up from
-    // just above the interns' back row (ruling D, card#12444), with no empty row for one it does not carry. Same facts, same widths; only
+    // just above the interns' back seats (ruling D, card#12444), with no empty row for one it does not carry. Same facts, same widths; only
     // their y is the stack's. A row is carried exactly when its element is emitted below.
     const badgeRow = clusterOrder(desk).slice(0, BADGES_SHOWN);
     const carried = {
@@ -1050,17 +1082,18 @@ export function deskLayout(desk, ctx) {
         rect('monitor-frame', 'monitor', R['monitor-frame'], { doc: doc('monitorFrame') });
         rect('desk-props', 'lighting', R['desk-props'], { doc: doc('deskProps') });
         // § 10.6: the side table at every desk with art, with its seats — at least SIDE_TABLE_SEATS, one
-        // more per intern drawn past them, so its width says nothing the row of interns does not. The theme
+        // more per intern drawn past them, so its couches say nothing the interns do not. The theme
         // is handed the seat count and nothing else about the seat; it lays each seat under an intern's
         // place, which `seat_at` states as offsets inside the table (the interns stand at `stoolSlots()`).
         // card#12450: the highest HELD slot plus one (`desk/desk-render.js`'s `seats`), so a hole a departure left is an
-        // empty seat between interns rather than a row that closes up under the seated.
+        // empty seat between interns rather than a couch that closes up under the seated.
         const seats = Math.max(SIDE_TABLE_SEATS, desk.side_table.seats);
 
         rect('side-table', 'side_table', R['side-table'], {
             seats,
-            // each seat under its slot, row-major as the interns take them (`stoolSlots()`), offsets inside the table
-            seat_at: slots.slice(0, seats).map((slot) => ({ dx: slot.x - R['side-table'].x, dy: slot.y + slot.h - SEAT_H - R['side-table'].y })),
+            // each seat under its slot, couch-major as the interns take them (`stoolSlots()`), offsets inside the table,
+            // with the couch it is on
+            seat_at: slots.slice(0, seats).map((slot) => ({ dx: slot.x - R['side-table'].x, dy: slot.y + slot.h - SEAT_H - R['side-table'].y, couch: slot.couch })),
             seat: { w: STOOL_W, h: SEAT_H },
             doc: doc('sideTable', { ...key, seats }),
         });
@@ -1167,14 +1200,14 @@ export function deskLayout(desk, ctx) {
         });
     }
 
-    // § 8: one sprite per intern, in front of the side table (emitted in the art pass above), in PAINT ORDER — the back row
-    // before the front, each row left to right — so where two interns' frames overlap each is drawn whole (`STOOL_PITCH`).
+    // § 8: one sprite per intern, in front of the side table (emitted in the art pass above), in PAINT ORDER — the back
+    // foot line before the front, each left to right — so a nearer intern is drawn over a farther one.
     // card#12450: each at its intern's KEPT slot (`stool.slot`, § 6.2's *Interns ride the elevator too* item 13), never its
     // index in the newest-first array, so a gain or a loss moves no seated intern.
-    shown.map((stool) => [stool, stool.slot]).sort(([, a], [, b]) => slots[b].row - slots[a].row || a - b).forEach(([stool, i]) => {
+    shown.map((stool) => [stool, stool.slot]).sort(([, a], [, b]) => slots[b].row - slots[a].row || slots[a].x - slots[b].x).forEach(([stool, i]) => {
         const asset = internAsset(desk, stool.call_id);
 
-        // Q3: the sprite is keyed by the intern's call, never by its place in the row; § 9 F14: an
+        // Q3: the sprite is keyed by the intern's call, never by its place on the couches; § 9 F14: an
         // intern whose art failed falls back to the glyph, that stool alone.
         const { x, y, w, h } = slots[i];
         const at = { x, y, w, h };
@@ -1184,7 +1217,7 @@ export function deskLayout(desk, ctx) {
             untitled: stool.untitled,
             index: i,
             // § 10.4's frame contract item 3 (card#12259): the sprite is drawn in the stool's overdraw, the rect widened
-            // to the row's pitch, so a chibi frame's widest head is not clipped at the rect's side.
+            // to `STOOL_FRAME`, so a chibi frame's widest head is not clipped at the rect's side.
             overdraw: slots[i].overdraw,
             // What the character tree is handed — the install and the intern key in the seat's place —
             // from the same model the asset id is, so the two can never name different interns.

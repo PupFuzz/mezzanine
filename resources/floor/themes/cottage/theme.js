@@ -1231,19 +1231,22 @@ export function deskProps({ seat_id: seatId }) {
 }
 
 /**
- * The side seating's rect (its foot line its bottom edge) and the seats' rows: § 12's seats, one under each intern's
- * place on the interns' rows `desk-layout.js` lays (`stoolSlots()`), stated here because a theme is handed the seat
- * count and nothing else (FLOOR.md § 10.6 item 2); `tools/floor-themes/selftest.mjs` holds every theme's row to the
- * layout's own slots and its `foot_lift` to the chibi frame's foot line, so an intern sits ON its cushion.
+ * The side seating's rect and its benches (plan § 15.7): § 12's seats, one under each intern's place on the couches
+ * `desk-layout.js` lays (`stoolSlots()`), stated here because a theme is handed the seat count and nothing else
+ * (FLOOR.md § 10.6 item 2) — the house theme's `TABLE` names each field; `tools/floor-themes/selftest.mjs` holds every
+ * theme's to the layout's own slots and footprints and its `foot_lift` to the chibi frame's foot line, so an intern sits
+ * ON its cushion.
  */
-const TABLE = Object.freeze({ w: 228, h: 98, seat_x: 4, seat_pitch: 41, seat_w: 35, per_row: 4, row_dy: 56, foot_lift: 1.3 });
+const TABLE = Object.freeze({ w: 224.5, h: 147.5, couch_x: 8.5, couch_d: 24, couch_step: 56, per_couch: 2, seat_x: 17.5, seat_w: 35, foot_y: 112, seat_dy: 56, foot_lift: 1.3 });
 
 /**
- * THE SIDE SEATING, at every desk with art — a slatted GARDEN BENCH per row of interns: under and behind each row, as
- * long as that row's places, with a low slatted back rising to under the interns' chins, a striped seat cushion a place
- * whose top ends at the interns' feet, a turned end post with a round finial at each end and plain legs; the back row's
- * first, so the front bench is drawn over it. As many places as it is handed — so an empty desk shows its front bench —
- * and a potted hydrangea beside the front bench where the rect leaves room.
+ * THE SIDE SEATING, at every desk with art — a slatted GARDEN BENCH per pair of interns, each running back beside the
+ * desk's right end and facing it (card#13529, option B), drawn from its near END (FLOOR.md § 10.4 item 2): the near end's
+ * frame stands in front of and below the front intern's feet — the bench's profile, plain legs under a flat arm rest and
+ * the back's post rising behind it to a round finial; behind it the slatted seat runs back up the picture, a striped
+ * cushion a place whose top is at its intern's feet, the slatted back along the bench's right edge, and the far end's arm
+ * past the last place. The farthest bench first, each nearer one over it. As many places as it is handed — so an empty
+ * desk shows its benches — and a potted hydrangea after the last bench where the rect leaves room.
  *
  * @param {{seat_id: string, seats: number}} input the desk's key and the seat count
  */
@@ -1255,62 +1258,65 @@ export function sideTable({ seat_id: seatId, seats }) {
     const P = PALETTE['side-table'];
     const c = pick(key, 'theme:bench', P.bench);
     const cushion = pick(key, 'theme:bench-cushion', P.cushion);
-    const rows = Math.ceil(seats / TABLE.per_row);
-    const gap = TABLE.seat_pitch - TABLE.seat_w;
+    const benches = Math.ceil(seats / TABLE.per_couch);
     const s = [];
-    let frontEnd = 0;
+    // How far a bench reaches past the feet of its first and last places along its length: its near end is the rect's
+    // bottom edge.
+    const reach = TABLE.h - TABLE.foot_y;
 
-    for (let row = rows - 1; row >= 0; row--) {
-        const n = Math.min(TABLE.per_row, seats - row * TABLE.per_row);
-        const foot = TABLE.h - row * TABLE.row_dy;
-        const seat = foot - TABLE.foot_lift;
-        const x0 = TABLE.seat_x - 1;
-        const w = (n - 1) * TABLE.seat_pitch + TABLE.seat_w + 2;
+    for (let k = benches - 1; k >= 0; k--) {
+        const n = Math.min(TABLE.per_couch, seats - k * TABLE.per_couch);
+        const x0 = TABLE.couch_x + k * TABLE.couch_step;
+        const x1 = x0 + TABLE.couch_d;
+        const near = TABLE.h;
+        const far = TABLE.foot_y - (n - 1) * TABLE.seat_dy - reach;
         const m = [];
 
-        // the slatted back, low, behind the interns: a top rail over upright slats
-        for (let sx = x0 + 5; sx < x0 + w - 6; sx += 7) {
-            m.push(`<path d="${rr(sx, foot - 23, 4, 16, 1.2)}" fill="${pen.face(c, 0.2, 0.2)}" stroke="${line(c)}" stroke-width=".55"/>`);
+        // the slatted seat, running back from the near end to the far one
+        for (let sx = x0 - 1; sx < x1 - 2; sx += 5) {
+            m.push(`<path d="${rr(sx, far + 4, 4, near - far - 14, 1.6)}" fill="${pen.face(c, 0.2, 0.18)}" stroke="${line(c)}" stroke-width=".55"/>`);
         }
 
-        m.push(`<path d="${rr(x0 + 1, foot - 26, w - 2, 5, 2.5)}" fill="${pen.face(c, 0.28, 0.14)}" stroke="${line(c)}" stroke-width=".7"/>`);
-
-        // the legs
-        for (const lx of [x0 + 3, x0 + w - 6]) {
-            m.push(`<path d="${rr(lx, foot - 5, 3, 5, 1)}" fill="${pen.face(shade(c, 0.12))}" stroke="${line(c)}" stroke-width=".5"/>`);
+        // the far end's arm rest, past the last place
+        m.push(`<path d="${rr(x0 - 4, far - 2, x1 - x0 + 14, 6, 3)}" fill="${pen.face(c, 0.3, 0.14)}" stroke="${line(c)}" stroke-width=".7"/>`);
+        // the back: upright slats under a top rail, along the bench's right edge
+        for (let sy = far + 8; sy < near - 22; sy += 7) {
+            m.push(`<path d="${rr(x1 + 1, sy, 7, 4, 1.2)}" fill="${pen.face(c, 0.2, 0.2)}" stroke="${line(c)}" stroke-width=".5"/>`);
         }
 
-        // one striped cushion a place, its top ending at the interns' feet and its front at the foot line
-        for (let i = 0; i < n; i++) {
-            const left = i === 0 ? x0 + 1 : TABLE.seat_x + i * TABLE.seat_pitch - gap / 2;
-            const right = i === n - 1 ? x0 + w - 1 : TABLE.seat_x + i * TABLE.seat_pitch + TABLE.seat_w + gap / 2;
+        m.push(`<path d="${rr(x1 + 6, far + 2, 4.5, near - far - 20, 2.2)}" fill="${pen.face(c, 0.28, 0.14)}" stroke="${line(c)}" stroke-width=".7"/>`);
+
+        // one striped cushion a place, seen from above: its top at the intern's feet
+        for (let i = n - 1; i >= 0; i--) {
+            const top = TABLE.foot_y - i * TABLE.seat_dy - TABLE.foot_lift;
             const stripes = [];
 
-            for (let sx = left + 3; sx < right - 2; sx += 6) {
-                stripes.push(`<path d="M${f(sx)} ${f(seat - 7.5)}v6.5" stroke="${P.stripe}" stroke-width="1.6" opacity=".7"/>`);
+            for (let sx = x0 + 3; sx < x1 - 1; sx += 6) {
+                stripes.push(`<path d="M${f(sx)} ${f(top - 20)}v26" stroke="${P.stripe}" stroke-width="1.6" opacity=".7"/>`);
             }
 
-            m.push(`<path d="${rr(left, seat - 8.5, right - left, 8.5, 3)}" fill="${pen.face(cushion, 0.2, 0.12)}" stroke="${line(cushion)}" stroke-width=".7"/>${stripes.join('')}`);
-            m.push(`<path d="${rr(left + 0.5, seat - 1.5, right - left - 1, foot - seat + 1.5, 1)}" fill="${pen.face(shade(c, 0.1))}"/>`);
+            m.push(`<path d="${rr(x0 - 1, top - 22, x1 - x0 + 1, 30, 6)}" fill="${pen.face(cushion, 0.22, 0.12)}" stroke="${line(cushion)}" stroke-width=".7"/>${stripes.join('')}`);
         }
 
-        // the arms at each end: a post under a flat, rounded arm rest
-        for (const ax of [x0 - 3, x0 + w - 5]) {
-            m.push(`<path d="${rr(ax + 1.5, foot - 16, 5, 14, 1.5)}" fill="${pen.face(c, 0.22, 0.2)}" stroke="${line(c)}" stroke-width=".7"/>`);
-            m.push(`<path d="${rr(ax - 1, foot - 19, 10, 4.5, 2.2)}" fill="${pen.face(c, 0.3, 0.14)}" stroke="${line(c)}" stroke-width=".7"/>`);
+        // the near end's frame: two legs under the arm rest, and the back's post rising behind it to a finial
+        for (const lx of [x0 - 2, x1 - 4]) {
+            m.push(`<path d="${rr(lx, near - 20, 4, 20, 1.2)}" fill="${pen.face(shade(c, 0.06), 0.22, 0.2)}" stroke="${line(c)}" stroke-width=".7"/>`);
         }
 
-        s.push(shadow(pen, x0 + w / 2, foot - 0.5, w * 0.52, 3, 0.24) + rimmed(m.join('')));
+        m.push(`<path d="${rr(x0 - 3, near - 11, x1 - x0 + 4, 3, 1.2)}" fill="${pen.face(shade(c, 0.1))}" stroke="${line(c)}" stroke-width=".5"/>`);
+        m.push(`<path d="${rr(x1 + 5, near - 34, 5, 34, 1.5)}" fill="${pen.face(c, 0.22, 0.2)}" stroke="${line(c)}" stroke-width=".7"/>`);
+        m.push(`<circle cx="${f(x1 + 7.5)}" cy="${f(near - 36)}" r="3.2" fill="${pen.paint(c, 0.32)}" stroke="${line(c)}" stroke-width=".7"/>`);
+        m.push(`<path d="${rr(x0 - 6, near - 24, x1 - x0 + 14, 5, 2.4)}" fill="${pen.face(c, 0.3, 0.14)}" stroke="${line(c)}" stroke-width=".7"/>`);
 
-        if (row === 0) {
-            frontEnd = x0 + w;
-        }
+        s.push(shadow(pen, (x0 + x1) / 2 + 3, near - 1, (x1 - x0) * 0.9, 3, 0.24) + rimmed(m.join('')));
     }
 
-    // a potted hydrangea beside the front bench, where the rect leaves room
-    if (frontEnd + 30 <= TABLE.w) {
-        const x = frontEnd + 16;
-        const y = TABLE.h - 2;
+    const end = TABLE.couch_x + (benches - 1) * TABLE.couch_step + TABLE.couch_d + 10;
+
+    // a potted hydrangea after the last bench, where the rect leaves room
+    if (end + 30 <= TABLE.w) {
+        const x = end + 16;
+        const y = TABLE.h - 4;
         const bloom = pick(key, 'theme:hydrangea', P.blooms);
         const next = stream(key, 'theme:hydrangea-heads');
         const m = [];

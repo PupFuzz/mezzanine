@@ -196,13 +196,13 @@ class TheDeskIsReLaidTest extends TestCase
     }
 
     /**
-     * card#12444 (the operator's *"Spacing between subagents can still be reduced further"*): neighbouring interns' frames
-     * may overlap, so the layout emits them back row first, each row left to right; emitted in slot order — the front row
-     * first — the painter probe names it.
+     * card#12444, plan § 15.7: the layout emits the interns back seats first, each foot line left to right, so a nearer
+     * intern is drawn over a farther one; emitted in slot order — each couch's front seat before the seat behind it — the
+     * painter probe names it.
      */
     public function test_red_the_interns_painted_front_row_first(): void
     {
-        $dir = $this->mutatedModules(['../floor/desk-layout.js', '.sort(([, a], [, b]) => slots[b].row - slots[a].row || a - b)', '.sort(([, a], [, b]) => a - b)']);
+        $dir = $this->mutatedModules(['../floor/desk-layout.js', '.sort(([, a], [, b]) => slots[b].row - slots[a].row || slots[a].x - slots[b].x)', '.sort(([, a], [, b]) => a - b)']);
 
         $this->assertNotSame([], array_filter($this->painterRun(dirname($dir))['defects'], fn (string $d): bool => str_contains($d, 'not painted back row first')),
             'RED (the interns emitted in slot order, the front row first) did not fail the paint-order check');
@@ -236,7 +236,8 @@ class TheDeskIsReLaidTest extends TestCase
     {
         foreach ([
             'the empty table with no seats' => ['const seats = Math.max(SIDE_TABLE_SEATS, desk.side_table.seats);', 'const seats = desk.side_table.seats;', 'seats'],
-            'its foot line 4 px above the interns\'' => ['const table = { x: colB - 8, y: foot - 42 - (STOOL_ROWS - 1) * rowStep,', 'const table = { x: colB - 8, y: foot - 46 - (STOOL_ROWS - 1) * rowStep,', 'foot line'],
+            'the table 4 px short of the couches\' near ends' => ['const table = { x: reach.x, y: reach.y, w: W - reach.x, h: reach.h };', 'const table = { x: reach.x, y: reach.y, w: W - reach.x, h: reach.h - 4 };', '`side-table` has h'],
+            'the seats a pixel above the desk\'s foot line' => ['COUCH_FOOTPRINT.front - STOOL_W / 2, y: foot - STOOL_H,', 'COUCH_FOOTPRINT.front - STOOL_W / 2, y: foot - STOOL_H - 1,', 'does not end on its couch\'s foot line'],
         ] as $what => [$from, $to, $says]) {
             $defects = $this->tableDefects($this->sceneOf(self::CAP, $this->mutatedModules(['../floor/desk-layout.js', $from, $to])));
 
@@ -330,26 +331,28 @@ class TheDeskIsReLaidTest extends TestCase
                 }
             }
 
-            // The side table: § 12's least seat count, one more per intern drawn past it, and its foot line —
-            // its bottom edge — the front row's own, each row behind it a whole row's step higher (card#12444's ruling D).
+            // The side table: § 12's least seat count, one more per intern drawn past it; and each intern on its couch's
+            // foot lines — a couch's front seat on the desk's foot line, the seat behind it a whole step higher
+            // (card#12444's ruling D, turned by plan § 15.7).
             $table0 = $this->elementsOf($desk, 'side-table')[0] ?? null;
-            // in slot order (each element's `index`), the front row first; the layout emits them in paint order
+            $slab = $this->elementsOf($desk, 'desk-sprite')[0] ?? null;
+            // in slot order (each element's `index`), couch-major; the layout emits them in paint order
             $stools = $this->elementsOf($desk, 'stool');
             usort($stools, static fn (array $a, array $b): int => $a['index'] <=> $b['index']);
 
-            if ($table0 !== null) {
+            if ($table0 !== null && $slab !== null) {
                 if ($table0['seats'] !== max(4, count($stools))) {
                     $defects[] = "{$desk['key']}'s side table has {$table0['seats']} seats, not max(4, ".count($stools).')';
                 }
 
-                $perRow = count(array_filter($stools, static fn (array $x): bool => $x['y'] === ($stools[0]['y'] ?? null)));
-                $step = isset($stools[$perRow]) ? $stools[0]['y'] - $stools[$perRow]['y'] : 0;
+                $perCouch = count(array_filter($stools, static fn (array $x): bool => $x['x'] === ($stools[0]['x'] ?? null)));
+                $step = isset($stools[1]) && $perCouch > 1 ? $stools[0]['y'] - $stools[1]['y'] : 0;
 
                 foreach ($stools as $i => $s) {
-                    $row = $perRow > 0 ? intdiv($i, $perRow) : 0;
+                    $row = $perCouch > 0 ? $i % $perCouch : 0;
 
-                    if (abs(($s['y'] + $s['h']) - ($table0['y'] + $table0['h'] - $row * $step)) > 1e-6) {
-                        $defects[] = "{$desk['key']}'s intern {$s['index']} does not end on the side table's foot line, a whole row's step up for its row";
+                    if (abs(($s['y'] + $s['h']) - ($slab['y'] + $slab['h'] - $row * $step)) > 1e-6) {
+                        $defects[] = "{$desk['key']}'s intern {$s['index']} does not end on its couch's foot line — the desk's, a whole step up for a back seat";
                     }
                 }
             }

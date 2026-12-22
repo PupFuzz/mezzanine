@@ -1452,24 +1452,27 @@ export function deskProps({ seat_id: seatId }) {
 }
 
 /**
- * The side seating's rect (its foot line its bottom edge) and the seats' rows: § 12's seats, one under each intern's
- * place on the interns' rows `desk-layout.js` lays (`stoolSlots()`: `per_row` to a row at `seat_pitch` from the rect's
- * inset, each row behind the front one `row_dy` higher). A theme is handed the seat count and nothing else (FLOOR.md
- * § 10.6 item 2), so the rows are stated here, and `tools/floor-themes/selftest.mjs` holds them to the layout's own slots
- * — a row that drifts from the layout's reds. `foot_lift` is how far above a row's foot line an intern's feet stand —
- * the chibi frame's foot line (`resources/characters`' `FOOT`) under its 108 units over `seat_w` px, which the same leg
- * holds — so the cushion's top ends where the feet are and an intern sits ON its cushion.
+ * The side seating's rect and its couches (plan § 15.7): § 12's seats, one under each intern's place on the couches
+ * `desk-layout.js` lays (`stoolSlots()`: `per_couch` seats a couch, each couch `couch_step` right of the last, its front
+ * edge `couch_x` into the rect and its depth `couch_d`; a couch's front seat's foot `seat_x` across and `foot_y` down,
+ * and each seat behind it `seat_dy` higher; a seat `seat_w` along the couch). A theme is handed the seat count and nothing
+ * else (FLOOR.md § 10.6 item 2), so the couches are stated here, and `tools/floor-themes/selftest.mjs` holds them to the
+ * layout's own slots and footprints — a couch that drifts from the layout's reds. `foot_lift` is how far above a seat's
+ * foot line an intern's feet stand — the chibi frame's foot line (`resources/characters`' `FOOT`) under its 108 units over
+ * `seat_w` px, which the same leg holds — so the cushion's top ends where the feet are and an intern sits ON its cushion.
  */
-const TABLE = Object.freeze({ w: 228, h: 98, seat_x: 4, seat_pitch: 41, seat_w: 35, per_row: 4, row_dy: 56, foot_lift: 1.3 });
+const TABLE = Object.freeze({ w: 224.5, h: 147.5, couch_x: 8.5, couch_d: 24, couch_step: 56, per_couch: 2, seat_x: 17.5, seat_w: 35, foot_y: 112, seat_dy: 56, foot_lift: 1.3 });
 
 /**
- * THE SIDE SEATING, at every desk with art — a LOW COUCH per row of interns (the operator's ruling of 2026-10-27 on
- * card#12444, *"Couch A"*, in place of the tea table, which *"doesn't make sense … behind the subagents"*): one cushioned
- * sofa under and behind each row's interns, as long as that row's places (`seat_pitch` apart from `seat_x`, so it
- * shortens or lengthens with the pitch), with a low back rising to under their chins, one seat cushion per place whose
- * top ends at the interns' feet, round arms at its ends and little wooden feet; the back row's first, so the front couch
- * is drawn over it. As many places as it is handed — so an empty desk shows its front couch — and a plant beside the front
- * couch where the rect leaves room. The table's teapot went with the table.
+ * THE SIDE SEATING, at every desk with art — a LOW COUCH per pair of interns (the operator's ruling of 2026-10-27 on
+ * card#12444, *"Couch A"*, turned by the ruling of 2026-11-20 on card#13529, option B): each running back beside the
+ * desk's right end and facing it, drawn from its near END, as the 2-D floor draws every piece by the face toward the
+ * viewer (FLOOR.md § 10.4 item 2). The near arm's end panel stands in front of and below the front intern's feet — the
+ * couch's profile: a rolled arm over the seat and the back rising behind it, on little wooden feet; behind it the seat
+ * runs back up the picture, one cushion a place whose top is at its intern's feet, the back a buttoned rail along the
+ * couch's right edge, and the far arm past the last place. The farthest couch first, each nearer one over it. As many
+ * places as it is handed — so an empty desk shows its couches — and a plant after the last couch where the rect leaves
+ * room.
  *
  * @param {{seat_id: string, seats: number}} input the desk's key and the seat count
  */
@@ -1480,58 +1483,69 @@ export function sideTable({ seat_id: seatId, seats }) {
     const key = seatId;
     const P = PALETTE['side-table'];
     const c = pick(key, 'theme:couch', P.couch);
-    const rows = Math.ceil(seats / TABLE.per_row);
-    const gap = TABLE.seat_pitch - TABLE.seat_w;
+    const couches = Math.ceil(seats / TABLE.per_couch);
     const s = [];
-    let frontEnd = 0;
+    // How far a couch reaches past the feet of its first and last places along its length: its near end is the rect's
+    // bottom edge.
+    const reach = TABLE.h - TABLE.foot_y;
 
-    for (let row = rows - 1; row >= 0; row--) {
-        const n = Math.min(TABLE.per_row, seats - row * TABLE.per_row);
-        const foot = TABLE.h - row * TABLE.row_dy;
-        const seat = foot - TABLE.foot_lift;
-        // the couch spans its places: from the first's left edge to the last's right edge, the arms just outside
-        const x0 = TABLE.seat_x - 1;
-        const w = (n - 1) * TABLE.seat_pitch + TABLE.seat_w + 2;
+    for (let k = couches - 1; k >= 0; k--) {
+        const n = Math.min(TABLE.per_couch, seats - k * TABLE.per_couch);
+        const x0 = TABLE.couch_x + k * TABLE.couch_step;
+        const x1 = x0 + TABLE.couch_d;
+        const near = TABLE.h;
+        const far = TABLE.foot_y - (n - 1) * TABLE.seat_dy - reach;
         const m = [];
 
-        // the back, low, rising behind the interns to under their chins, buttoned once a place
-        m.push(`<path d="${rr(x0 + 2, foot - 24, w - 4, 16, 7)}" fill="${pen.paint(c, 0.28)}" stroke="${line(c)}" stroke-width=".9"/>`);
+        // the couch's body seen from above, between its arms: the seat's well, and the back along its right edge
+        m.push(`<path d="${rr(x0 - 2, far + 4, x1 - x0 + 11, near - far - 14, 5)}" fill="${pen.face(shade(c, 0.16))}" stroke="${line(c)}" stroke-width=".8"/>`);
+        // the far arm, rolled, past the last place
+        m.push(`<path d="${rr(x0 - 5, far - 4, x1 - x0 + 15, 15, 7.5)}" fill="${pen.paint(c, 0.3)}" stroke="${line(c)}" stroke-width=".9"/>`);
+        m.push(`<path d="M${f(x0 - 1)} ${f(far - 0.5)}Q${f(x0 + 6)} ${f(far - 2.5)} ${f(x1 + 5)} ${f(far - 1)}" stroke="${RULES.highlight}" stroke-width="1.2" opacity=".5" fill="none" stroke-linecap="round"/>`);
+        // the back: a rail along the right edge, a plump pillow against it at each place
+        m.push(`<path d="${rr(x1 - 1, far + 6, 10, near - far - 18, 5)}" fill="${pen.paint(c, 0.24)}" stroke="${line(c)}" stroke-width=".9"/>`);
 
-        for (let i = 0; i < n; i++) {
-            m.push(`<circle cx="${f(TABLE.seat_x + i * TABLE.seat_pitch + TABLE.seat_w / 2)}" cy="${f(foot - 18)}" r="1" fill="${line(c)}" opacity=".55"/>`);
+        for (let i = n - 1; i >= 0; i--) {
+            const fy = TABLE.foot_y - i * TABLE.seat_dy;
+
+            m.push(`<path d="${rr(x1 - 3, fy - 30, 11, 30, 5.5)}" fill="${pen.face(tint(c, 0.08), 0.22, 0.1)}" stroke="${line(c)}" stroke-width=".75"/>`);
+            m.push(`<circle cx="${f(x1 + 2.5)}" cy="${f(fy - 15)}" r="1.1" fill="${line(c)}" opacity=".55"/>`);
         }
 
-        // one seat cushion a place, its top ending at the interns' feet and its front at the foot line
-        for (let i = 0; i < n; i++) {
-            const left = i === 0 ? x0 + 1 : TABLE.seat_x + i * TABLE.seat_pitch - gap / 2;
-            const right = i === n - 1 ? x0 + w - 1 : TABLE.seat_x + i * TABLE.seat_pitch + TABLE.seat_w + gap / 2;
+        // one seat cushion a place, seen from above: its top at the intern's feet, a seam across its front, a tuft
+        for (let i = n - 1; i >= 0; i--) {
+            const fy = TABLE.foot_y - i * TABLE.seat_dy;
+            const top = fy - TABLE.foot_lift;
 
-            m.push(`<path d="${rr(left, seat - 9, right - left, 9, 3.5)}" fill="${pen.face(tint(c, 0.14), 0.2, 0.1)}" stroke="${line(c)}" stroke-width=".7"/>`);
-            m.push(`<path d="${rr(left + 0.5, seat - 1.5, right - left - 1, foot - seat + 1.5, 1)}" fill="${pen.face(shade(c, 0.12))}"/>`);
+            m.push(`<path d="${rr(x0 - 1, top - 23, x1 - x0, 32, 8)}" fill="${pen.face(tint(c, 0.16), 0.24, 0.1)}" stroke="${line(c)}" stroke-width=".75"/>`);
+            m.push(`<ellipse cx="${f(x0 + 6)}" cy="${f(top - 16)}" rx="3.2" ry="2" fill="${RULES.highlight}" opacity=".35"/>`);
+            m.push(`<circle cx="${f((x0 + x1 - 1) / 2)}" cy="${f(top - 7)}" r="1" fill="${line(c)}" opacity=".5"/>`);
         }
 
-        // the arms, round and low, at each end
-        for (const ax of [x0 - 3, x0 + w - 5]) {
-            m.push(`<path d="${rr(ax, foot - 18, 8, 15, 4)}" fill="${pen.paint(c, 0.32)}" stroke="${line(c)}" stroke-width=".9"/>`);
+        // little wooden feet under the near end
+        for (const lx of [x0 - 2, x1 + 6]) {
+            m.push(`<path d="M${f(lx)} ${f(near - 3)}h3l-.5 3h-2Z" fill="${pen.face(shade(P.wood, 0.1))}" stroke="${line(P.wood)}" stroke-width=".5"/>`);
         }
 
-        // little wooden feet
-        for (const lx of [x0 + 2, x0 + w - 4]) {
-            m.push(`<path d="M${f(lx)} ${f(foot - 3)}h2.4l-.4 3h-1.6Z" fill="${pen.face(shade(P.wood, 0.1))}" stroke="${line(P.wood)}" stroke-width=".5"/>`);
-        }
+        // the near arm's end panel: the couch's profile — the rolled arm over the seat, the back rising behind it
+        const arm = near - 22;
+        const back = near - 34;
 
-        s.push(shadow(pen, x0 + w / 2, foot - 0.5, w * 0.52, 3, 0.24) + rimmed(m.join('')));
+        m.push(`<path d="M${f(x0 - 4)} ${f(near - 2)}V${f(arm + 6)}Q${f(x0 - 4)} ${f(arm)} ${f(x0 + 3)} ${f(arm)}H${f(x1 - 3)}V${f(back + 6)}Q${f(x1 - 3)} ${f(back)} ${f(x1 + 3.5)} ${f(back)}Q${f(x1 + 10)} ${f(back)} ${f(x1 + 10)} ${f(back + 6)}V${f(near - 2)}Q${f(x1 + 10)} ${f(near)} ${f(x1 + 8)} ${f(near)}H${f(x0 - 2)}Q${f(x0 - 4)} ${f(near)} ${f(x0 - 4)} ${f(near - 2)}Z" fill="${pen.paint(c, 0.32)}" stroke="${line(c)}" stroke-width=".9"/>`);
+        // the arm's roll, curling on its end, and the light along the arm's and the back's tops
+        m.push(`<path d="M${f(x0 + 3)} ${f(arm + 9)}a3.6 3.6 0 1 1 3.6 -3.6a2 2 0 1 1 -2 2" fill="none" stroke="${line(c)}" stroke-width=".7" opacity=".6"/>`);
+        m.push(`<path d="M${f(x0 - 1.5)} ${f(arm + 3)}Q${f(x0 + 1)} ${f(arm + 1.2)} ${f(x1 - 5)} ${f(arm + 1.2)}M${f(x1 - 1)} ${f(back + 3)}Q${f(x1 + 2)} ${f(back + 1.4)} ${f(x1 + 7)} ${f(back + 2.5)}" stroke="${RULES.highlight}" stroke-width="1" opacity=".5" fill="none" stroke-linecap="round"/>`);
 
-        if (row === 0) {
-            frontEnd = x0 + w;
-        }
+        s.push(shadow(pen, (x0 + x1) / 2 + 3, near - 1, (x1 - x0) * 0.9, 3, 0.24) + rimmed(m.join('')));
     }
 
-    // a plant beside the front couch, where the rect leaves room
-    if (frontEnd + 30 <= TABLE.w) {
+    // a plant after the last couch, where the rect leaves room
+    const end = TABLE.couch_x + (couches - 1) * TABLE.couch_step + TABLE.couch_d + 10;
+
+    if (end + 30 <= TABLE.w) {
         const shape = ['tall', 'round', 'monstera'][draw(key, 'theme:table-plant') % 3];
 
-        s.push(pottedPlant(pen, frontEnd + 16, TABLE.h - 2, pick(key, 'theme:table-pot', P.pots), pick(key, 'theme:table-leaf', P.leaves), shape === 'monstera' ? 0.55 : 0.85, shape, stream(key, 'theme:table-plant-shape')));
+        s.push(pottedPlant(pen, end + 16, TABLE.h - 4, pick(key, 'theme:table-pot', P.pots), pick(key, 'theme:table-leaf', P.leaves), shape === 'monstera' ? 0.55 : 0.85, shape, stream(key, 'theme:table-plant-shape')));
     }
 
     return doc(pen, TABLE.w, TABLE.h, s.join(''));

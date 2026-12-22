@@ -19,7 +19,7 @@
  *                `furniture` and its drawn polyline, and the door's `facing`; the map at `map`, mirrored in x where `mirror`
  *                is set (card#13033), `walls` as `shipped`'s.
  *   `seat-facing` — plan § 15.7 slice 1: a FIXTURE desk whose one intern seat faces `facing` (`{x, y}`, one of the
- *                lattice's straight steps), its couch footprint `COUCH_FOOTPRINT` laid along that facing round the stool's
+ *                lattice's straight steps), its couch footprint (`couchFootprint()`) laid along that facing round the stool's
  *                foot, on an open floor; the intern's walk out to a far corner and back, each with its cells and drawn
  *                polyline, the seat's front cell as the lattice reads it, the foot, the facing and the couch.
  *   `points`   — `pointAt(effect, t)` for each `{ effect, times }` (H8, H15, H20).
@@ -407,7 +407,7 @@ if (input.mode === 'walks') {
         }
     }
 
-    // card#13033: each desk's couch footprints, one a row (`couchFootprints()`, as the lattice reads them), for the couch-step guard
+    // card#13033: each desk's couch footprints, one a couch (`couchFootprints()`, as the lattice reads them), for the couch-step guard
     const desks = f.desks.map((d) => ({ ...d, couches: [...new Map(internsOf(d, CHARACTER).seats.map((s) => [JSON.stringify(s.couch), s.couch])).values()] }));
 
     const door = pieces.find((c) => c.kind === scene.RESTROOM_DOOR.kind) ?? null;
@@ -416,17 +416,11 @@ if (input.mode === 'walks') {
 }
 
 if (input.mode === 'seat-facing') {
-    const { COUCH_FOOTPRINT, STOOL_H, STOOL_W } = await mod('floor/desk-layout.js');
-    const { depth, front, arm } = COUCH_FOOTPRINT;
+    const { STOOL_H, STOOL_W, couchFootprint } = await mod('floor/desk-layout.js');
     const f = input.facing;
     const foot = { x: 204, y: 124 };
-    // The couch round the foot: its front edge `front` along the facing from the foot, its back `depth` behind that, and
-    // across the facing a stool and an arm each side — `couchFootprint()`'s shape, laid along the facing.
-    const half = STOOL_W / 2 + arm;
-    const corners = [front, front - depth].flatMap((a) => [-half, half].map((c) => ({ x: foot.x + f.x * a + f.y * c, y: foot.y + f.y * a - f.x * c })));
-    const xs = corners.map((p) => p.x);
-    const ys = corners.map((p) => p.y);
-    const couch = { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
+    // The couch round the foot, laid along the facing (`couchFootprint()`).
+    const couch = { ...couchFootprint([foot], f) };
     const desk = { key: 'fixture', rects: [{ x: 120, y: 40, w: 160, h: 160 }], interns: { solid: [couch], seats: [{ anchor: foot, couch, facing: f }] } };
     const g = lattice({ extent: { x: 0, y: 0, width: 320, height: 240 }, cell: 8, obstacles: [], desks: [desk], body: { w: STOOL_W, h: STOOL_H } });
     const far = { x: 20, y: 220 };

@@ -421,13 +421,13 @@ class AnInternRidesTheElevatorTest extends TestCase
         $this->assertEquals($this->threshold($frame), $points[0], 'the walk does not start at the threshold');
         $this->assertEquals($foot, end($points), 'the walk does not end at its slot\'s foot read off the scene');
         $this->assertFrontStep($foot, $points[count($points) - 2], $this->seatFacing($frame), 'reaches');
-        // card#13033: a back-row seat (`capped-gain`'s eighth intern, at the last slot) is reached the same way, from the
-        // aisle in front of its couch.
+        // card#13033: a back seat (`capped-gain`'s eighth intern, at the last slot, the last couch's back seat) is reached
+        // the same way, from the aisle in front of its couch.
         [$capFrame, $back] = $this->firstWalk($this->floorRun('capped-gain'), 'arrive');
         $backPoints = $back['legs'][2]['points'];
         $feet = $capFrame['scene']['slot_feet'][self::IMPL_1];
-        $this->assertLessThan($feet[0]['y'], $feet[$back['slot']]['y'], 'capped-gain\'s arrival is not to a back-row slot');
-        $this->assertEquals($feet[$back['slot']], end($backPoints), 'the back-row walk does not end at its slot\'s foot');
+        $this->assertLessThan($feet[0]['y'], $feet[$back['slot']]['y'], 'capped-gain\'s arrival is not to a back seat');
+        $this->assertEquals($feet[$back['slot']], end($backPoints), 'the back seat\'s walk does not end at its slot\'s foot');
         $this->assertFrontStep(end($backPoints), $backPoints[count($backPoints) - 2], $this->seatFacing($capFrame), 'reaches');
         $length = 0.0;
         for ($i = 1; $i < count($points); $i++) {
@@ -792,12 +792,16 @@ class AnInternRidesTheElevatorTest extends TestCase
         $this->assertNotSame([], array_filter($defects, static fn ($d) => str_contains($d, 'out of its reach')), 'an intern reached the main plate and the reach guard saw nothing');
     }
 
-    /** card#12747: no turn at the plates — two interns of one delta press on one point. */
+    /**
+     * card#12747: no turn at the plates — two departing interns press on one point. Read on queue-gain-after-boarding,
+     * whose departures reach the plates together; two-interns' no longer do since card#13529 seats them one behind the
+     * other on a couch, so their walks to the plates differ by more than a press.
+     */
     public function test_red_interns_pressing_on_one_another(): void
     {
         $dir = $this->planted([self::IN_FLIGHT, "        this.#call();\n", '']);
         $defects = array_merge(...array_map(fn ($x) => $this->callDefects($x['frame'], $this->seatWidth(), $this->clearanceMargin(), $this->callPress())[0],
-            $this->drawn($this->floorRun('two-interns', $dir))));
+            $this->drawn($this->floorRun('queue-gain-after-boarding', $dir))));
 
         $this->assertNotSame([], array_filter($defects, static fn ($d) => str_contains($d, 'pressing its call plate')), 'two interns pressed together and the call-plate guard saw nothing');
     }
