@@ -43,6 +43,13 @@
  * intern's foot is on a seat at its height, its frame (`internOverdraw()`, which holds every chibi's ink) `COUCH_MARGIN`
  * inside the arms, turned as its couch is; and no couch stands in its desk.
  *
+ * ⛔ A DESK's SCREEN LIES ON ITS MONITOR's SCREEN FACE (the `screens` leg): the kit's monitor is measured here off the file
+ * the kind map names — its box and its screen face, the `metal` primitive's four front-facing corners — and
+ * `monitor-screen.js`'s record of them (`MONITOR`) must be that measure. At every desk with a screen and a monitor, the
+ * face is stood as the furniture stands the monitor (`fitted()` over the measured box, at the desk's `monitorFrame`
+ * placement) and the picture's corners as the room lays it (`screenMatrix()`): each corner on the face's plane, inside
+ * its four edges, the picture's front its front and its up the face's up.
+ *
  * ⛔ AN INTERN RISES ONTO ITS SEAT AS IT STEPS BACK, AND COMES DOWN AS IT STEPS OFF (the `steps` leg, card#13033): along every
  * walk leg that starts or ends at an intern's stool foot, sampled finely, the world's height is the floor's in front of its
  * couch's front edge, its seat's at the foot, and never moves the wrong way or by more between two samples than the seat's
@@ -105,10 +112,11 @@ const THREE = pathToFileURL(join(wire, '..', 'vendor', 'three', 'three.module.js
 
 registerHooks({ resolve: (specifier, context, next) => (specifier === 'three' ? { url: THREE, shortCircuit: true } : next(specifier, context)) });
 
-const { Box3, Vector3 } = await import(THREE);
+const { Box3, Matrix4, Vector3 } = await import(THREE);
 const { GLTFLoader } = await import(pathToFileURL(join(wire, '..', 'vendor', 'three', 'examples', 'jsm', 'loaders', 'GLTFLoader.js')).href);
 const { fitted, placedParts } = await import(pathToFileURL(join(wire, '..', 'floor3d', 'furniture.js')).href);
 const { placementsOf } = await import(pathToFileURL(join(wire, '..', 'floor3d', 'furniture-placements.js')).href);
+const SCREEN = await import(pathToFileURL(join(wire, '..', 'floor3d', 'monitor-screen.js')).href);
 const { DETAIL, partGeometry } = await import(pathToFileURL(join(wire, '..', 'floor3d', 'part-geometry.js')).href);
 const THEMES = join(KIT, '..', '..', 'themes');
 const registry = await import(pathToFileURL(join(THEMES, 'index.js')).href);
@@ -119,8 +127,8 @@ const PIECE3DS = (await Promise.all(registry.THEMES.map((t) => import(pathToFile
 const { scenes } = JSON.parse(readFileSync(0, 'utf8'));
 const EPS = 1e-6;
 const near = (a, b) => Math.abs(a - b) < EPS;
-const legs = { frame: [], desks: [], facing: [], parts: [], interns: [], seating: [], steps: [], pieces: [], standing: [], walls: [], walkers: [], lattice: [], labels: [], beside: [], status: [], doors: [], restroom: [], effects: [], birds: [], cab: [] };
-const printed = { scenes: scenes.length, desks: 0, parts: 0, interns: 0, couches: 0, seated: {}, steps: 0, stepSamples: 0, pieces: 0, standing: {}, standingRows: 0, shrunk: {}, sideDoorPieces: 0, sideDoors: 0, backDoors: 0, lintels: 0, thresholds: 0, walls: { edge: 0, partition: 0 }, walkers: 0, sampled: 0, labels: {}, beside: {}, runs: {}, doorSpans: 0, restroomDoors: 0, birds: 0, rings: 0, deskRows: 0, cabs: 0, cabSamples: 0, cabShown: { shown: 0, hidden: 0 }, offCabSamples: 0 };
+const legs = { frame: [], desks: [], facing: [], parts: [], interns: [], seating: [], steps: [], pieces: [], standing: [], walls: [], walkers: [], lattice: [], labels: [], beside: [], status: [], doors: [], restroom: [], effects: [], birds: [], cab: [], screens: [] };
+const printed = { scenes: scenes.length, desks: 0, parts: 0, interns: 0, couches: 0, seated: {}, steps: 0, stepSamples: 0, pieces: 0, standing: {}, standingRows: 0, shrunk: {}, sideDoorPieces: 0, sideDoors: 0, backDoors: 0, lintels: 0, thresholds: 0, walls: { edge: 0, partition: 0 }, walkers: 0, sampled: 0, labels: {}, beside: {}, runs: {}, doorSpans: 0, restroomDoors: 0, birds: 0, rings: 0, deskRows: 0, cabs: 0, cabSamples: 0, cabShown: { shown: 0, hidden: 0 }, offCabSamples: 0, screens: 0 };
 const WORLD_MEMBERS = ['band', 'desks', 'doors', 'effects', 'extent', 'labels', 'pieces', 'planes', 'restroom_doors', 'slab', 'walkers', 'walls'];
 const LABEL_ORDER = ['name', 'status', 'chip', 'facts', 'bubble'];
 /** The labels that stand beside their sitter, on the viewer's right, rather than centred on their desk, each with the
@@ -1078,6 +1086,104 @@ const kitBoxes = new Map(await Promise.all(Object.entries(FILES).map(async ([kin
 
     return [kind, new Box3().setFromObject(gltf.scene)];
 })));
+// ── the screens: each desk's screen picture lies on its monitor's screen face, as the furniture stands the monitor ──
+{
+    const file = FILES.monitorFrame;
+    const b = readFileSync(join(KIT, file));
+    const gltf = await new GLTFLoader().parseAsync(b.buffer.slice(b.byteOffset, b.byteOffset + b.length), '');
+    const box = kitBoxes.get('monitorFrame');
+    // The screen face: the `metal` primitive's front-facing vertices, in the file's frame, and their normal.
+    const face = [];
+    const front = new Vector3();
+
+    gltf.scene.updateMatrixWorld(true);
+    gltf.scene.traverse((node) => {
+        if (node.isMesh && node.material.name === 'metal') {
+            const pos = node.geometry.getAttribute('position');
+            const nor = node.geometry.getAttribute('normal');
+            // the file's primitives share one vertex buffer: this primitive's vertices are the ones its index names
+            const own = [...new Set(node.geometry.index.array)];
+
+            for (const k of own) {
+                const n = new Vector3().fromBufferAttribute(nor, k);
+
+                if (n.z > 0.5) {
+                    face.push(new Vector3().fromBufferAttribute(pos, k).applyMatrix4(node.matrixWorld));
+                    front.copy(n);
+                }
+            }
+        }
+    });
+
+    const xs = face.map((v) => v.x);
+    const ys = face.map((v) => v.y);
+    const corner = (x, y) => face.find((v) => near(v.x, x) && near(v.y, y));
+    const [bl, br, tl, tr] = [[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.min(...ys)], [Math.min(...xs), Math.max(...ys)], [Math.max(...xs), Math.max(...ys)]].map(([x, y]) => corner(x, y));
+
+    if (face.length !== 4 || [bl, br, tl, tr].some((v) => v === undefined)) {
+        legs.screens.push(`${file}'s metal primitive has ${face.length} front-facing vertices, not the four corners of one screen face`);
+    } else {
+        // The record is the file's measure (float32 in the file: within EPS).
+        const recorded = { box: [...SCREEN.MONITOR.box.min, ...SCREEN.MONITOR.box.max], bottomLeft: SCREEN.MONITOR.face.bottomLeft, bottomRight: SCREEN.MONITOR.face.bottomRight, topLeft: SCREEN.MONITOR.face.topLeft };
+        const measured = { box: [...box.min.toArray(), ...box.max.toArray()], bottomLeft: bl.toArray(), bottomRight: br.toArray(), topLeft: tl.toArray() };
+
+        for (const k of Object.keys(measured)) {
+            if (!measured[k].every((v, j) => near(v, recorded[k][j]))) {
+                legs.screens.push(`monitor-screen.js's MONITOR records ${k} ${JSON.stringify(recorded[k])}, ${file} measures ${JSON.stringify(measured[k])}`);
+            }
+        }
+
+        const unit = [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]].map(([x, y]) => new Vector3(x, y, 0));
+
+        for (const { run, i, scene } of scenes) {
+            const world = W.floorWorld(scene);
+            const monitors = placementsOf(world, DRESSED, null).get('monitorFrame') ?? [];
+
+            for (const desk of world.desks.filter((d) => d.screen !== null && d.parts.monitor !== null)) {
+                const at = `[${run} #${i}] ${desk.key}'s screen`;
+                const p = monitors.find((q) => q.desk === desk.key);
+
+                if (p === undefined) {
+                    legs.screens.push(`${at} has no monitor standing at its desk`);
+                    continue;
+                }
+
+                printed.screens++;
+
+                // The face as the furniture stands it, and the picture as the room lays it.
+                const F = fitted(box, p);
+                const [o, right, up] = [bl, br, tl].map((v) => v.clone().applyMatrix4(F));
+                const across = right.sub(o);
+                const rise = up.sub(o);
+                const out = front.clone().transformDirection(new Matrix4().copy(F).invert().transpose());
+                const M = SCREEN.screenMatrix(desk);
+                const corners = unit.map((v) => v.clone().applyMatrix4(M));
+                const off = corners.map((c) => c.clone().sub(o).dot(out));
+                const u = corners.map((c) => c.clone().sub(o).dot(across) / across.lengthSq());
+                const v = corners.map((c) => c.clone().sub(o).dot(rise) / rise.lengthSq());
+                const px = corners[1].clone().sub(corners[0]);
+                const py = corners[3].clone().sub(corners[0]);
+
+                if (off.some((d) => Math.abs(d) > EPS)) {
+                    legs.screens.push(`${at} stands ${off.map((d) => d.toFixed(4)).join(', ')} units off its monitor's screen face at its corners — not on it`);
+                }
+
+                if ([...u, ...v].some((t) => t < -EPS || t > 1 + EPS)) {
+                    legs.screens.push(`${at} reaches ${JSON.stringify(u.map((t) => +t.toFixed(4)))} across and ${JSON.stringify(v.map((t) => +t.toFixed(4)))} up its monitor's screen face — outside it`);
+                }
+
+                if (!(px.clone().cross(py).dot(out) > 0) || !(py.dot(rise) > 0)) {
+                    legs.screens.push(`${at} faces away from its monitor's front, or lies upside down on its face`);
+                }
+            }
+        }
+    }
+
+    if (printed.screens === 0) {
+        legs.screens.push('CONTROL: the scenes hold no desk with a screen and a monitor — no screen was measured');
+    }
+}
+
 /** A first-party part list's box, as the furniture merges it: every part built at the floor's facets. */
 const partsBox = (parts) => parts.reduce((box, part) => {
     const g = partGeometry(part, DETAIL.seat);

@@ -25,6 +25,11 @@
  * ⛔ A SEATED BODY IS LIT AS ITS DESK IS (§ 7.3's treatment, `floor3d/desk-light.js`) — a sitter and its interns alike,
  * from the desk's `lighting` at the last paint, set as each frame places it; a walker is in full light.
  *
+ * ⛔ A SITTER SITS ON ITS CHAIR (`floor3d/seat-fit.js`): its body fitted once, when first built at its desk, and every
+ * pose it shows there drawn in its seated form — on the seat, legs forward, asleep forward or back as its fit chose —
+ * with its chair stood round it (`chairs()`, which the floor stands its furniture from). A walker and an intern are
+ * never seated.
+ *
  * ⛔ A WALKER IS ITS BODY AWAY FROM ITS DESK: drawn under the walk, never twice; a body is built once per key and species,
  * and a body the world no longer draws is disposed.
  */
@@ -32,6 +37,7 @@
 import { Vector3 } from '../vendor/three/three.module.js';
 import { CSS2DObject } from '../vendor/three/examples/jsm/renderers/CSS2DRenderer.js';
 import { createCreature } from './creature-paint.js';
+import { seatFit } from './seat-fit.js';
 import { heldAt, inFlightAt, walkAt } from './clip-clock.js';
 import { onTerm } from './terms.js';
 import { walkerAt } from '../floor/floor-world.js';
@@ -53,11 +59,15 @@ const THOUGHT_RISE = 1.45;
  * @param {function(string[]): void} ctx.failed § 9 F14's report of an asset that could not be drawn
  * @param {function(): number} ctx.now the clock a body built between frames is placed at (`performance.now()`)
  * @param {object} ctx.marks the group the marks' label objects stand in (the marks layer's scene)
+ * @param {function(): void} ctx.seated a sitter was fitted on its chair: its chair stands again (`chairs()`)
  */
-export function floorBodies({ document, creatures, wake, art, failed, now: clock, marks }) {
+export function floorBodies({ document, creatures, wake, art, failed, now: clock, marks, seated }) {
     let world = null;
     let paintedAt = 0;
-    /** key → `{ creature | null, spec, dead, mark, thought, read }` — `read` the clock's last answer, for `inspect()` */
+    /**
+     * key → `{ creature | null, spec, dead, mark, thought, read, fit }` — `read` the clock's last answer, for `inspect()`;
+     * `fit` a sitter's seat on its chair (`seatFit()`), or `null`
+     */
     const bodies = new Map();
     /** intern key → its A24 fade in flight this paint (the world's desk rows) */
     let fades = new Map();
@@ -80,11 +90,11 @@ export function floorBodies({ document, creatures, wake, art, failed, now: clock
 
         for (const d of world.desks) {
             if (d.sitter !== null && d.sitter.pose !== 'empty-chair') {
-                out.set(d.key, { key: d.key, species: d.sitter.species, chibi: false, h: d.sitter.h, at: d.sitter.at, turn: 0, pose: d.sitter.pose, held: d.sitter.animation ?? null, walker: null, desk: d.key, lighting: d.lighting });
+                out.set(d.key, { key: d.key, species: d.sitter.species, chibi: false, h: d.sitter.h, at: d.sitter.at, turn: 0, pose: d.sitter.pose, held: d.sitter.animation ?? null, walker: null, desk: d.key, seat: d, lighting: d.lighting });
             }
 
             for (const n of d.interns) {
-                out.set(n.key, { key: n.key, species: n.species, chibi: true, h: n.h, at: n.at, turn: n.turn, pose: 'present', held: n.animation ?? null, walker: null, laptop: n.laptop, desk: d.key, lighting: d.lighting });
+                out.set(n.key, { key: n.key, species: n.species, chibi: true, h: n.h, at: n.at, turn: n.turn, pose: 'present', held: n.animation ?? null, walker: null, laptop: n.laptop, desk: d.key, seat: null, lighting: d.lighting });
             }
         }
 
@@ -94,10 +104,24 @@ export function floorBodies({ document, creatures, wake, art, failed, now: clock
 
             // A walker is its body away from its desk: drawn under the walk, never twice — and in full light, as the 2-D
             // floor draws a walker on the floor and not in its desk's group.
-            out.set(key, { key, species, chibi: w.chibi, h: seated?.h ?? (w.chibi ? internHeight() : seatHeight()), at: null, pose: 'stand', held: null, walker: w, desk: null, lighting: 'full' });
+            out.set(key, { key, species, chibi: w.chibi, h: seated?.h ?? (w.chibi ? internHeight() : seatHeight()), at: null, pose: 'stand', held: null, walker: w, desk: null, seat: null, lighting: 'full' });
         }
 
         return out;
+    };
+
+    /**
+     * A built sitter's fit on its chair (`floor3d/seat-fit.js`), measured once — a body built as a walker is fitted when it
+     * first sits; whether it was fitted now.
+     */
+    const fit = (b) => {
+        if (b.creature === null || b.spec.seat === null || b.fit !== null) {
+            return false;
+        }
+
+        b.fit = seatFit(b.creature, art().characters, b.spec.seat);
+
+        return true;
     };
 
     const standBodies = () => {
@@ -117,7 +141,7 @@ export function floorBodies({ document, creatures, wake, art, failed, now: clock
 
         for (const [key, spec] of wanted) {
             if (!bodies.has(key)) {
-                const b = { creature: null, spec, dead: false, mark: null, thought: null, read: null };
+                const b = { creature: null, spec, dead: false, mark: null, thought: null, read: null, fit: null };
 
                 bodies.set(key, b);
 
@@ -143,6 +167,11 @@ export function floorBodies({ document, creatures, wake, art, failed, now: clock
                         b.creature = c;
                         onTerm(c.mesh, 'characters');
                         creatures.add(c.mesh);
+                        // a body built between paints stands its chair now; at a paint the floor stands it after the bodies
+                        if (fit(b)) {
+                            seated();
+                        }
+
                         place(b, clock());
                         wake();
                     }, () => {
@@ -151,6 +180,7 @@ export function floorBodies({ document, creatures, wake, art, failed, now: clock
             }
 
             bodies.get(key).spec = spec;
+            fit(bodies.get(key));
         }
 
         still = [...wanted.values()].filter((s) => s.at !== null).map((s) => ({ at: s.at, h: s.h }));
@@ -350,7 +380,8 @@ export function floorBodies({ document, creatures, wake, art, failed, now: clock
         c.mesh.visible = true;
         c.mesh.position.set(s.at.x, s.at.y, s.at.z);
         c.mesh.rotation.y = s.turn;
-        c.pose(state.pose);
+        // a sitter in its seated form, on its chair and asleep the way it leans (an intern is never seated)
+        c.pose(b.fit === null ? state.pose : b.fit.pose(state.pose));
         c.blink(state.blink);
         // The same creature walked: a trip cut at the table (§ 6.6 item 5's cancel clauses) seats it with its item in hand.
         c.hold(null);
@@ -361,7 +392,7 @@ export function floorBodies({ document, creatures, wake, art, failed, now: clock
 
         markBody(b, state);
         b.thought = drop(b.thought);
-        b.read = { key: s.key, kind: 'held', desk: s.desk, light: c.lit(), animation_id: s.held?.animation_id ?? null, motion: s.held?.motion === true, t: state.frame === null ? null : since, pose: state.pose, blink: state.blink, frame: state.frame, marks: state.marks, now };
+        b.read = { key: s.key, kind: 'held', desk: s.desk, light: c.lit(), animation_id: s.held?.animation_id ?? null, motion: s.held?.motion === true, t: state.frame === null ? null : since, pose: state.pose, blink: state.blink, frame: state.frame, marks: state.marks, seat: b.fit === null ? null : { lean: b.fit.sleep.lean, pitch: b.fit.sleep.pitch }, now };
 
         const waits = [state.next, laptop?.next ?? null].filter((n) => n !== null);
 
@@ -378,6 +409,9 @@ export function floorBodies({ document, creatures, wake, art, failed, now: clock
             fades = new Map(world.effects.filter((e) => e.kind === 'desk' && e.effect.animation_id === 'A24').map((e) => [e.key, e.effect]));
             standBodies();
         },
+
+        /** Each fitted sitter's chair, desk key → its placement (`placementsOf()`'s `chairs`). */
+        chairs: () => new Map([...bodies.values()].filter((b) => b.fit !== null).map((b) => [b.spec.key, b.fit.chair])),
 
         /** The bodies standing still at the last paint (a walker is not one): `[{ at, h }]`. */
         still: () => still,

@@ -359,6 +359,8 @@ export function createFurniture(group, { map, theme, palette, rules, pixelRatio,
     /** what the last stand covers of the floor: `{ kind, at, hw, hd, turn, facing? }` a placement drawn */
     let footprints = [];
     let last = null;
+    /** desk key → its chair fitted round the body drawn on it, as the last rebuild was handed them */
+    let chairs = new Map();
     /** what the last stand placed, and how many files had answered — a paint that changes neither rebuilds nothing */
     let stood = null;
 
@@ -549,7 +551,7 @@ export function createFurniture(group, { map, theme, palette, rules, pixelRatio,
     };
 
     const stand = (world) => {
-        const placed = placementsOf(world, map.DRESSED, dressing3d);
+        const placed = placementsOf(world, map.DRESSED, dressing3d, chairs);
         const signature = `${models.size}|${JSON.stringify([...placed])}`;
 
         if (signature === stood) {
@@ -595,9 +597,13 @@ export function createFurniture(group, { map, theme, palette, rules, pixelRatio,
     };
 
     return {
-        /** Stand the world's furniture, replacing the last; a kit file not yet answered is requested and drawn when it does. */
-        rebuild(world) {
+        /**
+         * Stand the world's furniture, replacing the last; a kit file not yet answered is requested and drawn when it does.
+         * `seated` maps a desk's key to its chair fitted round the body drawn on it (`placementsOf()`'s `chairs`).
+         */
+        rebuild(world, seated = new Map()) {
             last = world;
+            chairs = seated;
             stand(world);
         },
 
@@ -627,7 +633,7 @@ export function createFurniture(group, { map, theme, palette, rules, pixelRatio,
          * How many placements the world stands on the floor — at `y` 0 and not set into a wall, a dressing not one —
          * whether drawn yet or not: the population the browser leg holds the ground shade's furniture rects to.
          */
-        standing: () => (last === null ? 0 : [...placementsOf(last, map.DRESSED, dressing3d)].filter(([kind]) => !dressings.has(kind))
+        standing: () => (last === null ? 0 : [...placementsOf(last, map.DRESSED, dressing3d, chairs)].filter(([kind]) => !dressings.has(kind))
             .flatMap(([, placements]) => placements).filter(standsOnFloor).length),
 
         /**
