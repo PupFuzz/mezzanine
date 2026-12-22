@@ -337,7 +337,8 @@ geometry the 2-D contract measures; and the fixed bone hierarchy `BONES` — `ro
 48. **Poses and clips are one encoding (M2):** `POSES` is a table of named poses, each a map bone → `{ rotate, at }`
 — `stand`, `step-left`, `step-right` (the walk's three phases, `frameDocument()`'s `phase` 0/1/2), `at-keyboard`,
 `asleep`, `raised-hand`, `head-in-hands`, `present` (the six of `DESK`, `empty-chair` drawing no body), `type-a`,
-`type-b` (A3's bob), `lean-back` (A4), `sway-l`, `sway-r` (A23) — and `CLIPS` names each § 6.2 form as a sequence of
+`type-b` (A3's bob), `lean-back` (A4), `sway-l`, `sway-r` (A23), and `asleep-back`, the sleeper leaning back in its
+chair (§ 16.3) — and `CLIPS` names each § 6.2 form as a sequence of
 pose names at `LOOP_FPS`: `walk: ['stand', 'step-left', 'stand', 'step-right']`, `work: ['type-a', 'type-b']`,
 `think: ['lean-back']`, `intern-type: ['sway-l', 'sway-r']`, a still pose a one-entry clip. The renderer turns
 `POSES` and `CLIPS` into clips that STEP — at any instant a character shows exactly one pose of its clip, never a blend of two (§ 3.5, the property; discrete keyframe tracks the starting point, to confirm in slice 3); the probe reads the tables.
@@ -501,7 +502,7 @@ on a late resource and the frame count (§ 8 item 5). Built in slice 4 with the 
 | A3 work | held | `work` (`type-a`/`type-b`); blink = the face texture's two frames (open, closed) at the loop's cadence — `faceDocument()` takes `blink` | no |
 | A4 think | held | `think` (`lean-back`), the same blink | no |
 | A5 tool-swap | edge | the screen texture cross-fades over 250 ms — two textures, opacity | no |
-| A6 idle | held | pose `asleep`: body pitched onto the desk; the three z's as **labels over the scene** (`CSS2DObject`s at `headClear()`'s point lifted by § 3.1's height rule), lit in turn as today's `sleepDocument` does — they are § 10.4 item 6's labels already | no |
+| A6 idle | held | pose `asleep`: on its chair, slumped forward onto the desk or leaning back in the chair, the lean its own (§ 16.3); the three z's as **labels over the scene** (`CSS2DObject`s at `headClear()`'s point lifted by § 3.1's height rule), lit in turn as today's `sleepDocument` does — they are § 10.4 item 6's labels already | no |
 | A7 attention, A9 unknown | held | pose `raised-hand`; the marker a label over the scene with the sleeper's pulse | no |
 | A8 stalled | held | pose `head-in-hands`, static | no |
 | A10 intern-arrive / leave | edge | the chibi `walk` clip, the laptop fade a material opacity | no |
@@ -2132,3 +2133,74 @@ To be appended to row 86's first cell, in the change that builds slice 2, the an
 - **The couch drawn from its end may not read as a couch** at the floor's fit zoom, where its depth is `COUCH_FOOTPRINT.depth` px across and an intern's frame is wider than it. That is the preview's job; if it fails the operator's eye, the lever is `COUCH_FOOTPRINT.depth` against the aisle, inside `COUCH_STEP`, and not the box.
 - **Authored rooms were not read** (they are in the sandbox's store, not this repository). Under the recommended answers nothing about a map is read differently — the box is unchanged and `DeskSlots` compares a slot with the box alone — so the only map-dependent property is that an intern can reach its desk's box from the elevator, which holds or fails today on the same cells. Under answer 2 (B) every room is a population this repository does not contain: the console's room index lists each failing room, and that listing is the check.
 - **Not defended:** a desk whose box is walled on its top, right and bottom edges at once, leaving the couches' aisles reachable only across the art column. No shipped map has one; the walk reads `null` and the intern is seated without a walk, as any unroutable walk is today.
+
+## 16. The sitter on its chair (card#15102, 2026-12-14)
+
+### 16.1 What was wrong, measured
+
+The operator's reports, 2026-12-14: *"in 3D mode, When the characters are sleeping, their heads end up going through the
+desk"*; *"because they are so rigidly straight, they not only go through the desk, but also go through their chair"*;
+*"in 2D mode, each character's face is very clear. However in 3D mode, the characters tend to be too short and the desk
+obscures their face"*. Measured that day off the creatures as built (the per-species figures are on the card):
+
+- **The sitter stood on the floor.** The world stood each body at its 2-D height (1.2 units) with its feet on the floor,
+  half the slab's depth behind the desk, while the desk's top is at the door view's 76 cm (`DESK_H_U`, 0.547 units) —
+  46% of the body's height, where the 2-D desk's top crosses the character `FOOT_UNDER_SLAB` above its feet, 22% of it.
+  Upright, every species' chin was already under the desk's top, so the 2-D floor's clear face was lost, and no lean
+  of a body pivoting at the floor could bring its head down ONTO the desk: it could only go into it.
+- **The kit's chair stood round the body's hips**: upright, all but one species had points inside its seat cushion.
+- **The sleeper was one lean for every body** — the pose table's 34° body pitch and 22° head tip — which put every
+  species' head under the desk's top inside its plan.
+
+### 16.2 The seat — on the chair, the face over the desk
+
+- **The seat's height is the 2-D floor's**: `SEAT_Y_U` (`floor/floor-world.js`), the desk's top less
+  `FOOT_UNDER_SLAB` (`floor/desk-layout.js`, the 26 px the 2-D foot line stands under the slab, now named), so the desk
+  crosses the 3-D body where it crosses the 2-D one. The sitter's `at.y` is that seat.
+- **A body whose face would still sit under the desk's top sits higher**: its chair is raised until the whole face
+  patch (`faceBox()`'s rectangle) stands `FACE_CLEAR` over the desk's top in every pose it shows awake — the low-faced
+  fruit, the pumpkin and the apple most. The operator's criterion, as a fix at its cause (the face's height in the
+  body), without moving the desk or scaling the floor.
+- **Seated** (`SEATED`, `creatures-3d.js`): the legs swung forward level from the hip, under every pose a sitter shows;
+  the root lifted so the body's lowest point is on the seat.
+- **The chair is fitted round the body** (`floor3d/seat-fit.js`): the world's chair (`chairAt()`, the kit chair measured
+  as `CHAIR` and held to its file by `seated-body-probe.mjs`) stands at its 2-D chair's centre, four fifths of that
+  chair's width between its arms and its front on the sitter's line; a body wider than its arms widens it, a body
+  deeper than its back pad allows moves it back, each by `CLEARANCE`, and a body reaching past the desk's back edge is
+  moved back from it. An empty chair — a stale or offline desk's — stays the world's, at its desk.
+- The fit is measured once per body when it is built at its desk, from its own points, so every species, girth and
+  size is fitted as drawn; the furniture stands each desk's chair from it (`bodies.chairs()`).
+
+### 16.3 The sleeper — forward onto the desk, or back in the chair
+
+Two leans, each the pose table's own (`asleep`, `asleep-back`) with the body's pitch its own: the largest whole-degree
+pitch, reached from upright, at which no point of the body is inside the desk, its chair or what stands on the desk
+(the monitor and the lamp, at their files' depth, `ON_DESK_DEPTH`). **The rule (`chooseLean()`): forward where the
+forward lean brings the head down onto the desk — its lowest point over the desk within `REST` of the desk's top — and
+back in the chair otherwise**, since a head that cannot reach the desk would hang over it.
+
+**Which way each species sleeps is the BODY's, not the species'.** The same rule over eight seat keys of each species
+(2026-12-14) gave one lean for every key in a minority of species — forward for the owl, mole, cat, koala, duck,
+axolotl, sloth and starfruit, back for the frog, mushroom, pumpkin, deer and broccoli — and both for the rest: a key's
+girth, size, tilt and what it wears move where its head lands against the monitor and the lamp. A lean fixed per
+species would hang some bodies' heads over the desk or put them through it; the rule keeps each one resting. What it
+chooses for any key is printed by the probe (`printed.lean`, a species at `seated~<species>` and each desk's own sitter).
+
+### 16.4 The checks, each seen red
+
+`tests/Feature/Floor/seated-body-probe.mjs`, read by `ASeatedCharacterIsClearOfItsFurnitureTest` over the shipped
+default and `leave-stale` (a stale desk's empty chair): every species seated at a desk through the shipped modules, its
+points read through Three's own skinning, held to furniture measured off the kit's files — the `seated` leg (no point
+in the desk, the chair's seat, arms or back, the monitor or the lamp, awake or asleep), `rest` (a forward sleeper's head
+on the desk), `face` (awake, the face's eyes-and-mouth ellipse over the desk's top and seen past the desk, the monitor
+and the lamp from the entry and from the desk focused seven and nine notches in), `empty` (an empty chair behind its
+own desk, facing it, its front between the desk and the sitter's line) and `chair` (the `CHAIR` record and
+`ON_DESK_DEPTH` are the files'). The test's plants red each leg; the first is the body standing on the floor as it did.
+
+### 16.5 Not defended
+
+- A face hidden by another desk's sitter or by the body's own parts, and any camera but the entry and the focused desk
+  at the home tilt — the browser pictures and an eye own those.
+- The desk is held as a solid box under its top, its knee space included.
+- The fit costs a scan of the body's points per pitch tried, once per body; on a loaded 4-core host it measured from
+  tens of milliseconds to most of a second a body, the first slowest.

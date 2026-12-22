@@ -40,7 +40,11 @@ export const POSES = Object.freeze({
   'step-left': Object.freeze({ legL: { at: [0, 5, 2] }, armL: { rotate: [-24, 0, 0] }, armR: { rotate: [24, 0, 0] }, body: { rotate: [0, 0, -2] } }),
   'step-right': Object.freeze({ legR: { at: [0, 5, 2] }, armR: { rotate: [-24, 0, 0] }, armL: { rotate: [24, 0, 0] }, body: { rotate: [0, 0, 2] } }),
   'at-keyboard': Object.freeze({ armL: { rotate: [-62, 0, 0] }, armR: { rotate: [-62, 0, 0] }, head: { rotate: [8, 0, 0] } }),
+  // the sleeper slumped forward onto its desk; the 3-D floor's sitter takes its own body pitch and lays its arms level
+  // along the desk (`server/public/js/floor3d/seat-fit.js`)
   asleep: Object.freeze({ body: { rotate: [34, 0, 0] }, head: { rotate: [22, 0, 14] }, armL: { rotate: [-84, 0, 0] }, armR: { rotate: [-84, 0, 0] } }),
+  // the sleeper leaning back in its chair, its head tipped back and its hands in its lap; its body pitch is the sitter's own
+  'asleep-back': Object.freeze({ body: { rotate: [-12, 0, 0] }, head: { rotate: [-16, 0, 12] }, armL: { rotate: [-24, 0, 0] }, armR: { rotate: [-24, 0, 0] } }),
   'raised-hand': Object.freeze({ armL: { rotate: [0, 0, -150] }, head: { rotate: [-6, 0, 4] } }),
   'head-in-hands': Object.freeze({ armL: { rotate: [-128, 0, 18] }, armR: { rotate: [-128, 0, -18] }, head: { rotate: [12, 0, 0] } }),
   present: Object.freeze({}),
@@ -58,6 +62,12 @@ export const POSES = Object.freeze({
   'snack-bite': Object.freeze({ armR: { rotate: [-100, 0, -14] }, head: { rotate: [10, 0, 0] } }),
   'snack-put': Object.freeze({ armR: { rotate: [-80, 0, 0] }, head: { rotate: [10, 0, 0] } }),
 });
+
+/**
+ * A SEATED BODY — what the 3-D floor lays under every pose of a sitter on its chair: the legs swung forward level from
+ * the hip, as a creature sits. A walker and an intern are never seated.
+ */
+export const SEATED = Object.freeze({ legL: Object.freeze({ rotate: [-90, 0, 0] }), legR: Object.freeze({ rotate: [-90, 0, 0] }) });
 
 /**
  * THE CLIPS — each § 6.2 form as the sequence of poses it steps through, one pose a loop frame (`LOOP_FPS`, the
