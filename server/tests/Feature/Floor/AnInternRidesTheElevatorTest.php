@@ -794,8 +794,8 @@ class AnInternRidesTheElevatorTest extends TestCase
 
     /**
      * card#12747: no turn at the plates — two departing interns press on one point. Read on queue-gain-after-boarding,
-     * whose departures reach the plates together; two-interns' no longer do since card#13529 seats them one behind the
-     * other on a couch, so their walks to the plates differ by more than a press.
+     * whose departures reach the plates together. Two-interns' departures do not: its two interns sit one behind the other
+     * on a couch, so their walks to the plates differ by more than a press.
      */
     public function test_red_interns_pressing_on_one_another(): void
     {
