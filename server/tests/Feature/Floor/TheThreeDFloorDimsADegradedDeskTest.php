@@ -36,6 +36,11 @@ class TheThreeDFloorDimsADegradedDeskTest extends TestCase
             'the treatment applied before the colour-space conversion' => ['../floor3d/desk-light.js',
                 "shader.fragmentShader = shader.fragmentShader.replace('#include <colorspace_fragment>',\n            `#include <colorspace_fragment>\\n",
                 "shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>',\n            `#include <opaque_fragment>\\n", 'shader'],
+            'a faded desk drawn darker, toward black, not toward the floor' => ['../floor3d/desk-light.js',
+                'gl_FragColor.rgb = mix( deskFloor, mix( vec3( dot( gl_FragColor.rgb, ${LUMA} ) ), gl_FragColor.rgb, ${light}.y ), ${light}.x );',
+                'gl_FragColor.rgb = mix( vec3( dot( gl_FragColor.rgb, ${LUMA} ) ), gl_FragColor.rgb, ${light}.y ) * ${light}.x;', 'shader'],
+            'the floor\'s colour never written to the shared uniform' => ['../floor3d/desk-light.js',
+                'floor.value.set(...rgb);', 'void rgb;', 'shader'],
             'the uniform never written when a desk\'s lighting is set' => ['../floor3d/desk-light.js',
                 'uniform.value.set(...lightOf(lighting));', 'lightOf(lighting);', 'shader'],
         ];

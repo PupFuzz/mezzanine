@@ -29,7 +29,7 @@ export const DESK = Object.freeze({
 
 /**
  * § 7.3's treatment column as figures: how a desk under each `lighting` value is drawn. `fade` is the share of the
- * desk it keeps — the 2-D floor's group opacity, the 3-D floor's share of its light — and `saturation` the share of its
+ * desk it keeps — the 2-D floor's group opacity, the 3-D floor's share of its colour against the floor's boards — and `saturation` the share of its
  * colour, CSS `saturate()`'s argument. The one table both floors draw from: `floor/painter.js` writes its `lighting-*`
  * classes from it, and `floor3d/desk-light.js` its shader's figures.
  */

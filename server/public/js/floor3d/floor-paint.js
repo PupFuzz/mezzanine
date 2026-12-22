@@ -81,7 +81,8 @@ import { floorRoom } from './room-paint.js';
 import { floorBodies } from './body-paint.js';
 import { floorTransients } from './transient-paint.js';
 import { groundShade } from './ground-shade.js';
-import { LOOK, glowLevel, phaseOf, wallPaint } from './look.js';
+import { LOOK, boardsShown, glowLevel, phaseOf, wallPaint } from './look.js';
+import { showFloor } from './desk-light.js';
 import { shadeRects } from './shade-rects.js';
 import { TERMS, onTerm } from './terms.js';
 import { floorWorld } from '../floor/floor-world.js';
@@ -203,6 +204,8 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
 
     /** the sky phase the light was last tinted for */
     let phase = 'unset';
+    /** the floor's boards as shown, sRGB 0–1: the colour a faded desk fades toward (`desk-light.js`'s `showFloor()`) */
+    let boards = [1, 1, 1];
     /** The light in the phase a scene's windows show. */
     const tint = (sceneIn) => {
         phase = phaseOf(sceneIn);
@@ -530,7 +533,11 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
                     paintAt = at;
                     loopFps = sceneIn.loop_fps;
                     tint(sceneIn);
-                    room.paint(world, sceneIn, wallPaint(palette, cssColour('--house-trim') || '#1f3540'), at);
+                    const flat = cssColour('--house-trim') || '#1f3540';
+
+                    boards = boardsShown(palette, flat, phase);
+                    showFloor(boards);
+                    room.paint(world, sceneIn, wallPaint(palette, flat), at);
                     // the bodies first: a sitter fitted on its chair stands that chair (`bodies.chairs()`)
                     bodies.paint(world, at);
                     standFurniture();
@@ -649,6 +656,7 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
                         labels: labels.count(),
                         look: {
                             phase,
+                            boards,
                             hemi: { sky: `#${hemi.color.getHexString()}`, ground: `#${hemi.groundColor.getHexString()}`, intensity: hemi.intensity },
                             sun: { colour: `#${sun.color.getHexString()}`, intensity: sun.intensity, position: sun.position.toArray() },
                             toneMapping: renderer.toneMapping,
