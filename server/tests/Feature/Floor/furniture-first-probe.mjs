@@ -29,7 +29,7 @@ registerHooks({ resolve: (specifier, context, next) => (specifier === 'three' ? 
 const { BoxGeometry, Group } = await import(THREE);
 const { marked } = await import(js('floor3d/ink.js'));
 const { floorWorld } = await import(js('floor/floor-world.js'));
-const { createFurniture } = await import(js('floor3d/furniture.js'));
+const { PLACEHOLDER, createFurniture } = await import(js('floor3d/furniture.js'));
 const { placementsOf } = await import(js('floor3d/furniture-placements.js'));
 const KITMAP = await import(pathToFileURL(join(KIT, 'map.js')).href);
 const HOUSE = await import(pathToFileURL(join(REPO, 'resources', 'floor', 'themes', 'studio', 'theme.js')).href);
@@ -38,10 +38,8 @@ const legs = { waiting: [], answered: [] };
 const printed = {};
 /** a box's vertex count as the furniture draws it, its edges marked: what a stand-in's geometry holds */
 const BOX_VERTICES = marked(new BoxGeometry(1, 1, 1)).getAttribute('position').count;
-/** the stand-ins' and a placeholder desk's trim (`furniture.js`'s `PLACEHOLDER`) */
-const PLACEHOLDER = 'c9bfb0';
 /** How many of `group`'s meshes draw a box in the placeholder's trim. */
-const boxesIn = (group) => group.children.filter((m) => m.material.color?.getHexString() === PLACEHOLDER
+const boxesIn = (group) => group.children.filter((m) => `#${m.material.color?.getHexString()}` === PLACEHOLDER
     && m.geometry.getAttribute('position').count === BOX_VERTICES).length;
 
 for (const { run, scene } of scenes) {

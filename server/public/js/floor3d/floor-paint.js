@@ -33,6 +33,10 @@
  * creature built, the plane or the band rasterised — so a floor drawn before its models arrived is drawn again when they
  * do.
  *
+ * ⛔ NO CHARACTER IS DRAWN ON BARE FLOOR: a paint asked for before the kit's kind map has answered is held and drawn when
+ * it answers, or fails (`create()`'s `kitSettled()`), so the bodies first appear in the frame that stands the furniture —
+ * each kit piece as its model, or as a box until its file answers (`furniture.js`'s stand-ins).
+ *
  * ⛔ THE ELEVATOR's DOORWAY IS A CONTROL (`FLOOR.md` § 4.5; plan § 3.8): a primary press and release on the stage that
  * moved less than `DRAG_SLOP_PX` — a click, not a turn — whose ray meets the doorway (`room-paint.js`'s hit area over its
  * surround: frame, leaves, opening and call plates) before any wall, piece of furniture or part of the room calls the page's `ride` once; a
@@ -494,16 +498,42 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
                 ride: hooks.ride,
             });
 
+            /**
+             * The scene a paint was asked for before the kit's kind map answered: the room is drawn whole, so until the
+             * map has answered — or failed, when no furniture can stand — nothing is drawn, and the last scene asked for
+             * is painted then. Without it the bodies would be drawn on a floor whose furniture cannot be stood yet.
+             */
+            let held = null;
+            let kitAnswered = false;
+            const kitSettled = () => {
+                kitAnswered = true;
+
+                if (held !== null) {
+                    const sceneIn = held;
+
+                    held = null;
+                    drawing.paint(sceneIn);
+                }
+            };
+
             loadKitMap().then((map) => {
                 kitMap = map;
                 standFurniture();
+                kitSettled();
             }, () => {
                 hooks.failed(['models:kenney-furniture-kit']);
+                kitSettled();
             });
 
-            return {
+            const drawing = {
                 paint(sceneIn) {
                     if (sceneIn === null) {
+                        return;
+                    }
+
+                    if (!kitAnswered) {
+                        held = sceneIn;
+
                         return;
                     }
 
@@ -667,6 +697,8 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
                     };
                 },
             };
+
+            return drawing;
         },
     };
 }
