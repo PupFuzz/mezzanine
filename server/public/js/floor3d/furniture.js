@@ -92,7 +92,7 @@ export function loadKitMap() {
 }
 
 /** A placeholder desk's box: the slab the 2-D floor draws as a plain rectangle (§ 9 F14), in the house's trim. */
-const PLACEHOLDER = '#c9bfb0';
+export const PLACEHOLDER = '#c9bfb0';
 
 const Y = new Vector3(0, 1, 0);
 
