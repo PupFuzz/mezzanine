@@ -35,20 +35,28 @@ export function inputsOf(p) {
 }
 
 /**
+ * A desk's monitor (its `parts.monitor`, not `null`): on the desk's top, facing its sitter (the operator's Q4 answer) —
+ * the placement `monitor-screen.js` lays the desk's screen picture on as well.
+ */
+export function monitorPlacement({ slab, parts }) {
+    return { at: { ...parts.monitor.at, y: slab.top }, w: parts.monitor.w, h: parts.monitor.h * 0.6, turn: Math.PI };
+}
+
+/**
  * How deep each piece on a desk's top stands, over how wide — its kit file's box (the kind map's file), which `fitted()`
  * keeps when it fits the piece to its width. `seated-body-probe.mjs` re-measures the files and reds when one drifts.
  */
 export const ON_DESK_DEPTH = Object.freeze({ monitorFrame: 0.264851, deskProps: 1.154701 });
 
 /**
- * What stands on a desk's top, by kind — its monitor facing its sitter (the operator's Q4 answer) and its lamp at the
- * left — each a placement, or `null` where the scene draws the desk without it.
+ * What stands on a desk's top, by kind — its monitor (`monitorPlacement()`) and its lamp at the left — each a
+ * placement, or `null` where the scene draws the desk without it.
  */
 export function onDesk(desk) {
     const { slab, parts } = desk;
 
     return {
-        monitorFrame: parts.monitor === null ? null : { at: { ...parts.monitor.at, y: slab.top }, w: parts.monitor.w, h: parts.monitor.h * 0.6, turn: Math.PI },
+        monitorFrame: parts.monitor === null ? null : monitorPlacement(desk),
         deskProps: parts.props === null ? null : { at: { ...parts.props.at, x: slab.left + parts.props.w * 0.35, y: slab.top }, w: parts.props.w * 0.4, h: parts.props.h * 0.8 },
     };
 }
