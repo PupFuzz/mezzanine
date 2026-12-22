@@ -949,7 +949,7 @@ const ROWS = {
           f.stopped = [rest, i.frames];
           if (i.frames !== rest) d.push(`with nothing moving, ${i.frames - rest} frame(s) were drawn in a second — the loop did not stop`);
           if (i.swimmers.length > 0) d.push(`under reduced motion ${i.swimmers.length} fish swim — they are drawn still`);
-          // the first-party pieces stand without a file; the kit's pieces add their calls when their files answer
+          // the first-party pieces and the kit's stand-in boxes stand without a file; the models change the calls when their files answer
           const pieces = i.terms.furniture.calls;
           if (p.glb.size === 0) d.push('CONTROL: no kit file had been asked for');
           let before = i.frames;
@@ -957,7 +957,7 @@ const ROWS = {
           if (i.terms.furniture.calls === pieces) d.push('CONTROL: the kit never answered');
           i = await p.settle(600);
           f.late = { calls: [pieces, i.terms.furniture.calls], frames: [before, i.frames] };
-          if (i.terms.furniture.calls > pieces && i.frames <= before) d.push('a kit file answered after the page settled and no frame was drawn — the piece is absent until a gesture');
+          if (i.terms.furniture.calls > pieces && i.frames <= before) d.push('a kit file answered after the page settled and no frame was drawn — the piece stays its stand-in box until a gesture');
         } finally { p.close(); }
       }
       // 2 — held loops (the run's working desks) with the camera still: their step rate, not the display's
