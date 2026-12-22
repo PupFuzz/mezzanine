@@ -959,7 +959,8 @@ recorded on the card*.
    standing (§ 3.7's as-built note); **the frame loop stops**: after every clip has ended and the controls are still,
    no frame callback runs for a second (counted through the protocol; plant: the stop condition dropped → callbacks
    keep coming); **it restarts on a late resource** — a kit file answered after the first paint is drawn without a
-   gesture (plant: the resource-ready restart dropped → the piece absent until a drag); **it wakes on a drag under
+   gesture (plant: the resource-ready restart dropped → the piece its stand-in box until a drag; until its file answers a
+   kit piece stands as a plain box as big as its drawing, `furniture.js`'s `standIns()`); **it wakes on a drag under
    damping** and draws to rest (plant: the controls' change not wired → the view freezes mid-settle); **with the
    camera still and one held loop running, at most `LOOP_FPS` frames are drawn in a second** (plant: the step sleep
    dropped → the shell's frame rate); the walk fixture's walker changes position between two frames with motion on
