@@ -34,6 +34,14 @@ export function inputsOf(p) {
 }
 
 /**
+ * A desk's monitor (its `parts.monitor`, not `null`): on the desk's top, facing its sitter (the operator's Q4 answer) —
+ * the placement `monitor-screen.js` lays the desk's screen picture on as well.
+ */
+export function monitorPlacement({ slab, parts }) {
+    return { at: { ...parts.monitor.at, y: slab.top }, w: parts.monitor.w, h: parts.monitor.h * 0.6, turn: Math.PI };
+}
+
+/**
  * What the world places: kind → `[placement]`.
  *
  * @param {object} world the floor's world
@@ -85,8 +93,7 @@ export function placementsOf(world, dressed, dressing) {
         }
 
         if (parts.monitor !== null) {
-            // The monitor facing its sitter (the operator's Q4 answer).
-            atDesk('monitorFrame', { at: { ...parts.monitor.at, y: slab.top }, w: parts.monitor.w, h: parts.monitor.h * 0.6, turn: Math.PI });
+            atDesk('monitorFrame', monitorPlacement(desk));
         }
 
         if (parts.props !== null) {

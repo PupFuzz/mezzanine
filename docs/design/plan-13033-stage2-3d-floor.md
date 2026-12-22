@@ -434,7 +434,9 @@ curve); one mesh per part (§ 6's budget).
   sitter. Corrected.
 - **The monitor's screen** carries a fact (§ 10.6 item 3) and is a **`CanvasTexture` per desk** drawn by the renderer
   from the desk model's own strings — the glyph and the action line `desk-render.js` already decides — re-drawn
-  only when they change; `monitor: 'off'` is a dark material.
+  only when they change; `monitor: 'off'` is a dark material. It lies on the kit monitor's own screen face, in its
+  plane and inside its edges as the furniture stands the monitor (`floor3d/monitor-screen.js`, the face measured off the
+  file and held there by `floor-world-probe.mjs`'s `screens` leg; card#15103).
 - **Lighting**: one `HemisphereLight` (sky/ground in the theme's wall and floor tones) and one `DirectionalLight`
   from the top-left (§ 10.4 item 5's one corner), no shadow maps at first (a cost with no reading yet; the contact
   shadow is a dark disc under each character, as the 2-D rim/shadow bullets have it); `MeshToonMaterial` for the
