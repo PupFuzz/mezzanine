@@ -13,10 +13,11 @@
  *   attribute, every desk has such an instance, and a desk's lighting changed and painted again is carried too;
  * - `shader` — a toon material treated per instance and a basic material under one desk's uniform each patch Three's own
  *   shader source: the treatment is applied after the colour-space conversion (on the pixel as shown, where the 2-D
- *   floor's opacity and `saturate()` act), from the attribute or the uniform the material was patched for, and each
- *   variant compiles to a program of its own.
+ *   floor's opacity and `saturate()` act), from the attribute or the uniform the material was patched for, faded toward
+ *   the floor's colour (the shared `deskFloor` uniform `showFloor()` sets) rather than toward black, and each variant
+ *   compiles to a program of its own.
  *
- * ⚠ WHAT IT DOES NOT SEE: a GPU — that the page draws a dimmed desk darker, and its bodies and screen with it, is
+ * ⚠ WHAT IT DOES NOT SEE: a GPU — that the page draws a dimmed desk faded toward the floor, and its bodies and screen with it, is
  * `tools/design/floor3d.browser.mjs`'s `lighting` row; how it looks is an eye's.
  */
 
@@ -37,7 +38,7 @@ const { MeshBasicMaterial, ShaderLib } = await import(THREE);
 const { DESK, LIGHTING } = await import(js('desk/desk-poses.js'));
 const { STYLE } = await import(js('floor/painter.js'));
 const { floorWorld } = await import(js('floor/floor-world.js'));
-const { deskLight, lightOf, treatEachInstance } = await import(js('floor3d/desk-light.js'));
+const { deskLight, lightOf, showFloor, treatEachInstance } = await import(js('floor3d/desk-light.js'));
 const { toon } = await import(js('floor3d/toon.js'));
 
 const legs = { table: [], furniture: [], shader: [] };
@@ -135,7 +136,7 @@ const perInstance = compiled(treatEachInstance(toon({ vertexColors: true })), Sh
 const light = deskLight();
 const uniformMaterial = light.treat(new MeshBasicMaterial());
 const uniform = compiled(uniformMaterial, ShaderLib.basic);
-const TREAT = /gl_FragColor\.rgb = mix\( vec3\( dot\( gl_FragColor\.rgb, vec3\( 0\.213, 0\.715, 0\.072 \) \) \), gl_FragColor\.rgb, (\w+)\.y \) \* (\w+)\.x;/;
+const TREAT = /gl_FragColor\.rgb = mix\( deskFloor, mix\( vec3\( dot\( gl_FragColor\.rgb, vec3\( 0\.213, 0\.715, 0\.072 \) \) \), gl_FragColor\.rgb, (\w+)\.y \), (\w+)\.x \);/;
 
 for (const [name, shader, symbol] of [['per instance', perInstance, 'vDeskLight'], ['uniform', uniform, 'deskLight']]) {
     const m = shader.fragmentShader.match(TREAT);
@@ -143,7 +144,7 @@ for (const [name, shader, symbol] of [['per instance', perInstance, 'vDeskLight'
     printed.shader[name] = m === null ? null : m[0];
 
     if (m === null) {
-        legs.shader.push(`the ${name} shader carries no treatment of the shown pixel`);
+        legs.shader.push(`the ${name} shader carries no treatment of the shown pixel that fades it toward the floor's colour`);
     } else if (!after(shader.fragmentShader, m[0])) {
         legs.shader.push(`the ${name} shader treats the pixel before its colour-space conversion — not as the 2-D floor's opacity and saturate() act`);
     } else if (m[1] !== symbol || m[2] !== symbol) {
@@ -154,6 +155,17 @@ for (const [name, shader, symbol] of [['per instance', perInstance, 'vDeskLight'
 if (!/attribute vec2 deskLight;[\s\S]*vDeskLight = deskLight;/.test(perInstance.vertexShader)) legs.shader.push('the per-instance vertex shader does not hand its deskLight attribute on');
 if (!/varying vec2 vDeskLight;/.test(perInstance.fragmentShader)) legs.shader.push('the per-instance fragment shader declares no vDeskLight');
 if (!/uniform vec2 deskLight;/.test(uniform.fragmentShader)) legs.shader.push('the uniform shader declares no deskLight uniform');
+
+for (const [name, shader] of [['per instance', perInstance], ['uniform', uniform]]) {
+    if (!/uniform vec3 deskFloor;/.test(shader.fragmentShader)) legs.shader.push(`the ${name} fragment shader declares no deskFloor uniform`);
+}
+
+const boards = [0.25, 0.5, 0.75];
+
+showFloor(boards);
+for (const [name, shader] of [['per instance', perInstance], ['uniform', uniform]]) {
+    if (!same(shader.uniforms.deskFloor?.value.toArray() ?? [], boards)) legs.shader.push(`the floor's colour shown is not the deskFloor the ${name} material is drawn with`);
+}
 
 light.set('dark');
 if (!same(uniform.uniforms.deskLight?.value.toArray() ?? [], lightOf('dark'))) legs.shader.push('a desk\'s lighting set is not the uniform its material is drawn with');
