@@ -68,6 +68,10 @@ const REDUCE = [{ name: 'prefers-reduced-motion', value: 'reduce' }];
 const FACE_PATCH = 0.1;
 /** How late the kit's files answer in the loop row's restart leg, ms — after the page has drawn and settled. */
 const LATE_KIT_MS = 15000;
+/** How long the `furnished` row holds the kit's kind map, or its model files, before answering. */
+const KIT_HELD_MS = 45000;
+/** The line of `floor-paint.js` that holds a paint until the kit's kind map has answered. */
+const FURNISHED_FIRST = '                    if (!kitAnswered) {';
 /** How long the loop row counts frames at rest with held loops running, s (a paint or two may land in it). */
 const HELD_WINDOW_S = 4;
 /**
@@ -597,6 +601,37 @@ const ROWS = {
     },
   },
 
+  furnished: {
+    what: 'no character stands on bare floor: with the kit\'s kind map answering late, and then with its model files answering late, the frame that first draws the bodies has stood the furniture, every placement standing on the floor drawn — its model or, until its file answers, a box as big as its drawing',
+    base: { run: capFloor(), media: REDUCE },
+    plants: [
+      ['a waiting kit piece drawn as nothing', { plant: [P('js/floor3d/furniture.js', '        standIns(waiting);', '')] }],
+      ['the bodies painted before the kind map answers', { plant: [P(PAINT, FURNISHED_FIRST, '                    if (false) {')] }],
+    ],
+    async run(chrome, c) {
+      const d = [];
+      const f = {};
+      for (const [leg, pattern] of [['map', '^/art/floor/models/kenney-furniture-kit/map\\.js$'], ['files', '^/art/floor/models/.*\\.glb$']]) {
+        const t0 = Date.now();
+        const p = await open(chrome, { ...c, late: { [pattern]: KIT_HELD_MS } }, { kit: false, w: 640, h: 480 });
+        if (p.failed) return { defects: [p.failed], facts: f };
+        try {
+          const i = p.first;
+          const k = i.look;
+          f[leg] = { readAfterMs: Date.now() - t0, bodies: i.bodies, requested: i.requested.length, standing: k.population?.standing ?? null, drawn: k.shade.furniture, furnitureCalls: i.terms.furniture.calls };
+          if (i.requested.length === 0) d.push(`${leg}: ${i.bodies} bodies were drawn before the furniture was stood`);
+          else if (k.shade.furniture < k.population.standing) d.push(`${leg}: ${k.shade.furniture} of the ${k.population.standing} placements standing on the floor were drawn under ${i.bodies} bodies — the rest is bare floor until the kit answers`);
+          if (leg === 'files' && p.glb.size === 0) d.push('CONTROL: files: no kit file had been asked for');
+          // the files are held from their request, which comes after the navigation: a read sooner than the hold saw them unanswered
+          if (leg === 'files' && f[leg].readAfterMs >= KIT_HELD_MS) d.push(`CONTROL: files: the first read came ${f[leg].readAfterMs} ms after the navigation — the files may have answered, so the stand-ins were not measured`);
+          if (i.requested.length > 0 && k.population.standing === 0) d.push(`CONTROL: ${leg}: the cap floor stands no placement on the floor`);
+          if (p.errors.length > 0) d.push(`${leg}: uncaught: ${p.errors[0]}`);
+        } finally { p.close(); }
+      }
+      return { defects: d, facts: f };
+    },
+  },
+
   'no-webgl': {
     what: 'without WebGL 2 the page shows its statement and link, withdraws the stage and the camera, and its list view still lists every desk — never a redirect',
     base: { run: 'floor_rides', args: ['--disable-3d-apis'] },
@@ -914,7 +949,7 @@ const ROWS = {
           f.stopped = [rest, i.frames];
           if (i.frames !== rest) d.push(`with nothing moving, ${i.frames - rest} frame(s) were drawn in a second — the loop did not stop`);
           if (i.swimmers.length > 0) d.push(`under reduced motion ${i.swimmers.length} fish swim — they are drawn still`);
-          // the first-party pieces stand without a file; the kit's pieces add their calls when their files answer
+          // the first-party pieces and the kit's stand-in boxes stand without a file; the models change the calls when their files answer
           const pieces = i.terms.furniture.calls;
           if (p.glb.size === 0) d.push('CONTROL: no kit file had been asked for');
           let before = i.frames;
@@ -922,7 +957,7 @@ const ROWS = {
           if (i.terms.furniture.calls === pieces) d.push('CONTROL: the kit never answered');
           i = await p.settle(600);
           f.late = { calls: [pieces, i.terms.furniture.calls], frames: [before, i.frames] };
-          if (i.terms.furniture.calls > pieces && i.frames <= before) d.push('a kit file answered after the page settled and no frame was drawn — the piece is absent until a gesture');
+          if (i.terms.furniture.calls > pieces && i.frames <= before) d.push('a kit file answered after the page settled and no frame was drawn — the piece stays its stand-in box until a gesture');
         } finally { p.close(); }
       }
       // 2 — held loops (the run's working desks) with the camera still: their step rate, not the display's
