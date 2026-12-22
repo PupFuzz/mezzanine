@@ -232,6 +232,11 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
         failed: (ids) => hooks.failed(ids),
         now: () => window.performance.now(),
         marks: markScene,
+        // a sitter fitted between paints: its chair, and the shade under it
+        seated: () => {
+            standFurniture();
+            standShade();
+        },
     });
     const transients = floorTransients({ group: transientGroup });
     const shade = groundShade({ group: roomGroup });
@@ -370,7 +375,7 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
             });
         }
 
-        furniture.rebuild(world);
+        furniture.rebuild(world, bodies.chairs());
         furniture.glow(glowLevel(phase));
         onTerm(furnitureGroup, 'furniture');
         wake();
@@ -533,8 +538,9 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
                     boards = boardsShown(palette, flat, phase);
                     showFloor(boards);
                     room.paint(world, sceneIn, wallPaint(palette, flat), at);
-                    standFurniture();
+                    // the bodies first: a sitter fitted on its chair stands that chair (`bodies.chairs()`)
                     bodies.paint(world, at);
+                    standFurniture();
                     standShade();
                     transients.paint(world, at);
                     labels.sync(world);

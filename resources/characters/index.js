@@ -18,7 +18,7 @@ import { draw, seatKey } from './seed.js';
 export { seatKey, fnv1a32, draw } from './seed.js';
 // The 3-D half (card#13033 stage 2 slice 3): a key's creature as a part list over one bone hierarchy, and its poses and
 // clips — the same recipe as the frames below, read from the species' one `shape` (`creatures-3d.js`).
-export { BONES, BONE_PARENT, POSES, CLIPS, bodyParts, chibiParts } from './creatures-3d.js';
+export { BONES, BONE_PARENT, POSES, SEATED, CLIPS, bodyParts, chibiParts } from './creatures-3d.js';
 export {
   SPECIES, SPECIES_KEYS, SPECIES_FIELD, WITHHELD, EYES, MOUTHS, BLUSH, BROWS, SIZES, STOUT, TILTS, ACCENTS, GREENS,
   RIM, RIM_W, FOOT, SEAT_RECT, SEAT_VIEWBOX, CHIBI_STOOL, CHIBI_VIEWBOX, CHIBI_HEAD_SHARE, speciesOf, recipe, describe, chibiGeometry, frameDocument,
