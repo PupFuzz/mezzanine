@@ -12,27 +12,18 @@
  */
 
 import { readFileSync } from 'node:fs';
-import { registerHooks } from 'node:module';
-import { dirname, join } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
-import { standFurniture } from './stood-furniture.mjs';
+import { furnitureKit, furnitureOptions, standFurniture, wireThree } from './stood-furniture.mjs';
 
 const wire = process.argv[2];
 const { scenes } = JSON.parse(readFileSync(0, 'utf8'));
-const js = (path) => pathToFileURL(join(wire, '..', path)).href;
-const THREE = js('vendor/three/three.module.js');
-const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..');
-const KIT = join(REPO, 'resources', 'floor', 'models', 'kenney-furniture-kit');
-
-registerHooks({ resolve: (specifier, context, next) => (specifier === 'three' ? { url: THREE, shortCircuit: true } : next(specifier, context)) });
-
-const { BoxGeometry, Group } = await import(THREE);
+const js = wireThree(wire);
+const { BoxGeometry, Group } = await import(js('vendor/three/three.module.js'));
 const { marked } = await import(js('floor3d/ink.js'));
 const { floorWorld } = await import(js('floor/floor-world.js'));
 const { PLACEHOLDER, createFurniture } = await import(js('floor3d/furniture.js'));
 const { placementsOf } = await import(js('floor3d/furniture-placements.js'));
-const KITMAP = await import(pathToFileURL(join(KIT, 'map.js')).href);
-const HOUSE = await import(pathToFileURL(join(REPO, 'resources', 'floor', 'themes', 'studio', 'theme.js')).href);
+const KIT = await furnitureKit();
+const { KITMAP, HOUSE } = KIT;
 
 const legs = { waiting: [], answered: [] };
 const printed = {};
@@ -50,18 +41,7 @@ for (const { run, scene } of scenes) {
     if (wanted === 0) legs.waiting.push(`CONTROL: [${run}] the world places no kit piece`);
 
     const group = new Group();
-    const pending = createFurniture(group, {
-        map: KITMAP,
-        theme: 'studio',
-        palette: HOUSE.PALETTE,
-        rules: HOUSE.RULES,
-        pixelRatio: 1,
-        piece3d: HOUSE.piece3d,
-        dressing3d: HOUSE.dressing3d,
-        reduce: false,
-        ready: () => {},
-        fetch: () => new Promise(() => {}),
-    });
+    const pending = createFurniture(group, furnitureOptions(KIT, { ready: () => {}, fetch: () => new Promise(() => {}) }));
 
     pending.rebuild(world);
 
