@@ -960,7 +960,11 @@ recorded on the card*.
    no frame callback runs for a second (counted through the protocol; plant: the stop condition dropped → callbacks
    keep coming); **it restarts on a late resource** — a kit file answered after the first paint is drawn without a
    gesture (plant: the resource-ready restart dropped → the piece its stand-in box until a drag; until its file answers a
-   kit piece stands as a plain box as big as its drawing, `furniture.js`'s `standIns()`); **it wakes on a drag under
+   kit piece stands as a plain box as big as its drawing, `furniture.js`'s `standIns()`); **no character stands on bare
+   floor** — with the kit's kind map, and then its model files, answering late, the frame that first draws the bodies
+   has stood the furniture and drawn every placement on the floor (the `furnished` row; plants: the stand-ins dropped
+   → the kit's pieces absent under the bodies until their files answer; the paint not held for the kind map → the
+   bodies drawn before any furniture); **it wakes on a drag under
    damping** and draws to rest (plant: the controls' change not wired → the view freezes mid-settle); **with the
    camera still and one held loop running, at most `LOOP_FPS` frames are drawn in a second** (plant: the step sleep
    dropped → the shell's frame rate); the walk fixture's walker changes position between two frames with motion on
