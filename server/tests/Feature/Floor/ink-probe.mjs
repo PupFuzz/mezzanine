@@ -41,7 +41,7 @@ const { BoxGeometry, ShaderLib, SphereGeometry } = await import(THREE);
 const { floorWorld } = await import(js('floor/floor-world.js'));
 const { LOOK, linear, srgb } = await import(js('floor3d/look.js'));
 const { edgeMarks, inkFigures, inked, marked } = await import(js('floor3d/ink.js'));
-const { treatEachInstance } = await import(js('floor3d/desk-light.js'));
+const { treatEachInstance, treatment } = await import(js('floor3d/desk-light.js'));
 const { toon } = await import(js('floor3d/toon.js'));
 const { brushes, mix } = await import(pathToFileURL(join(THEMES, 'paint.js')).href);
 const HOUSE = await import(pathToFileURL(join(THEMES, 'studio', 'theme.js')).href);
@@ -127,7 +127,8 @@ const compiled = (material, lib) => {
 };
 const LINE = 'float inked = 1.0 - smoothstep(';
 const RIM = 'outgoingLight = mix( outgoingLight, inkRim,';
-const TREAT = 'gl_FragColor.rgb = mix( deskFloor, mix( vec3( dot( gl_FragColor.rgb,';
+/** A desk's treatment as the furniture's materials carry it, from each instance's figures. */
+const TREAT = treatment('vDeskLight');
 /** Where the line, the rim and a desk's treatment fall in a compiled fragment stage, against Three's own chunks. */
 const orderDefects = (name, shader, desk) => {
     const f = shader.fragmentShader;

@@ -1910,8 +1910,8 @@ const ROWS = {
       ['the bodies never lit as their desk', { plant: [P(BODIES, '        c.light(s.lighting);\n', '')] }],
       ['the screens never lit as their desk', { plant: [P(ROOM, '            s.light.set(desk.lighting);\n', '')] }],
       ['the furniture lit in full whatever its desk', { plant: [P('js/floor3d/furniture-placements.js', 'desk: desk.key, lighting: desk.lighting', "desk: desk.key, lighting: 'full'")] }],
-      ['the treatment never reaching the pixel', { plant: [P('js/floor3d/desk-light.js', '${light}.y ), ${light}.x );`);', '${light}.y ), 1.0 );`);')] }],
-      ['a faded desk drawn darker, toward black', { plant: [P('js/floor3d/desk-light.js', 'gl_FragColor.rgb = mix( deskFloor, mix( vec3( dot( gl_FragColor.rgb, ${LUMA} ) ), gl_FragColor.rgb, ${light}.y ), ${light}.x );', 'gl_FragColor.rgb = mix( vec3( dot( gl_FragColor.rgb, ${LUMA} ) ), gl_FragColor.rgb, ${light}.y ) * ${light}.x;')] }],
+      ['the treatment never reaching the pixel', { plant: [P('js/floor3d/desk-light.js', '${treatment(light)}', '${treatment(`vec2( 1.0, ${light}.y )`)}')] }],
+      ['a faded desk drawn darker, toward black', { plant: [P('js/floor3d/desk-light.js', 'export const treatment = (light) => ', 'export const treatment = (light) => `gl_FragColor.rgb = mix( vec3( 0.0 ), mix( vec3( dot( gl_FragColor.rgb, ${LUMA} ) ), gl_FragColor.rgb, ${light}.y ), ${light}.x );`; export const unplanted = (light) => ')] }],
     ],
     async run(chrome, c) {
       const p = await open(chrome, c);
