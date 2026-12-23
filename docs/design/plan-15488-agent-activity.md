@@ -55,17 +55,23 @@ scripts; a turn is `turn.start` to the session's next `turn.start`, `turn.end` o
 | Measure | Printed |
 |---|---|
 | share of open-turn time with **any** call open — the most today's tier 3 can cover | 72.8 % |
-| share of open-turn time with a **main-agent, non-dispatch** call open — what a bubble built from the open call alone would cover | 53.0 % |
-| share of open-turn time **after the turn's first main-agent step began** — what a step that outlives its call covers | 92.5 % |
-| turns with at least one main-agent step | 548 of 641 |
-| a main-agent step's own length, p25 / p50 / p75 | 1.1 s / 2.4 s / 6.0 s |
-| time from one step's start to the next step's start (or the turn's end), p10 / p50 | 2.8 s / 8.5 s; 52 of 3,054 under one second |
-| desks that draw a character and show a bubble, one snapshot: today → with the rule of [§ 3](#3-the-bubble-rule) | 4 of 13 → 12 of 13 |
-| of those, idle desks: today → after | 0 of 5 → 4 of 5 |
+| share of open-turn time with a **main-agent, non-dispatch** call open — what a bubble built from the open call alone would cover | 53.2 % |
+| share of open-turn time in which the seat has a step **under the rule of [§ 5.2](#52-the-member-step--the-latest-step-derived-on-every-recompute)** — a main-agent call begun since the seat's newest prompt, open or finished | 92.4 % |
+| turns in that window cut short by a prompt in another session of the same seat — the case the rule gives up ([§ 5.2](#52-the-member-step--the-latest-step-derived-on-every-recompute)) | 0 of 670 |
+| turns with at least one main-agent step | 571 of 670 |
+| a main-agent step's own length, p25 / p50 / p75 | 1.1 s / 2.3 s / 6.0 s |
+| time from one step's start to the next step's start (or the turn's end), p10 / p50 | 2.8 s / 8.5 s; 49 of 3,110 under one second |
+| desks that draw a character and show a bubble, one snapshot: today → with the rule of [§ 3](#3-the-bubble-rule) | 4 of 14 → 11 of 14 |
+| of those, idle desks: today → after | 0 of 7 → 5 of 7 |
 
 So a bubble that reads only the *open* call is blank for nearly half of every working turn, and
 blank on every idle desk without a card. That is what [§ 3](#3-the-bubble-rule) is built to close,
-with a step the server holds past its call.
+with a step that outlives its call.
+
+The figures are one run of each script, taken for this revision; the six-hour window moves, so a
+re-run prints different numbers of the same size (the previous run printed 53.0 %, 92.5 % and 548 of
+641). The snapshot was taken while no turn was open on any seat, so all eleven steps in it are
+*Last:* lines.
 
 Why each better source is dark — the lead said tier 1 is dark; the cause is three separate ones, and
 the poller is not among them:
@@ -157,20 +163,27 @@ one fact read from one wire member:
 
 Two additions carry it. On the seat's wire, one field: `tool.start.data.purpose`, the sanitized
 `Bash` description, stored on `calls.purpose`. On the feed, one member: `step`, **the main agent's
-latest step, held by the server past the end of its call** and ended by a wire event, never by a
-clock ([§ 5](#5-the-new-field-purpose-and-the-new-member-step)). Everything else is a render change
+latest step since the seat's newest prompt, open or finished**, derived from the `calls` rows on
+every recompute and ended by a wire event, never by a clock ([§ 5](#5-the-new-field-purpose-and-the-new-member-step)). Everything else is a render change
 in the one module that already decides the bubble, `desk/task-bubble.js` ([§ 3](#3-the-bubble-rule)).
 **The 2-D bubble's box does not grow**: four 12 px lines, 216 px wide, is D3 § 5.1's existing bound,
 so no desk or furniture box moves. The 3-D plaque does change: it wraps the title itself, clamped to
 two lines with one more per further span (`floor3d/floor-labels.js` `linesOf()`, `.floor3d-bubble`),
 so B3 gives it the same four-slot rule and its tallest plaque gains a line.
 
-**Why the step is held by the server.** `action` is only ever an *open* call
+**Why the step is not the open call.** `action` is only ever an *open* call
 (`StateRecompute::writeDerivedColumns()` selects `closed_at IS NULL`), and a median step is open for
-2.4 seconds ([§ 1.1](#11-what-the-bubble-shows-today)). A bubble read from `action` blanks between
+2.3 seconds ([§ 1.1](#11-what-the-bubble-shows-today)). A bubble read from `action` blanks between
 calls, and when a call's start and end fold in one window the stream delivers both deltas in one tick
-and the text is replaced before anyone reads it. Held until the next step replaces it, a step stays
+and the text is replaced before anyone reads it. Kept until the next step replaces it, a step stays
 on the desk for a median of 8.5 seconds.
+
+**Rejected — a stored slot with its own edges** (this plan's previous revision: a `step_call_ref`
+set by `tool.start` and cleared by `turn.start` and `session.end` *of the step's session*, guarded by
+a `step_event_time`). It needed a hand-written edge per event kind and got two wrong: a session that
+died with no `session.end` kept its step while another session of the seat worked, and the *Last:*
+prefix read the seat-wide `open_turn`, which is false for a session resumed after an ordinary exit.
+A step derived from the rows the fold already keeps has no edges to get wrong, and no guard column.
 
 **Rejected — the client keeps the last step it saw.** That is D3 § 5.1 rule 2's forbidden form: a
 tab opened a moment later shows something else, and nothing ends it.
@@ -261,8 +274,9 @@ never a placeholder title, never the last title the client held"*. It becomes: *
 line to draw is no bubble** — still never an empty bubble, never a placeholder, and never anything
 the *client* held. What changes is that `task` being null no longer decides it: the step, the helpers
 and the project can each draw a line. The step is not the stale title rule 2 forbade — it is a
-member the server publishes, every tab reads the same value, and a named wire event ends it
-([§ 5.2](#52-the-member-step--the-latest-step-and-the-edges-that-end-it)).
+member the server publishes, every tab reads the same value, and a named wire event ends it — the
+seat's next prompt, or the end of the step's session
+([§ 5.2](#52-the-member-step--the-latest-step-derived-on-every-recompute)).
 
 ### 3.2 The headline — first row that has a value
 
@@ -281,7 +295,7 @@ A `task` whose source is `telemetry` (or a value this client does not know) is s
 ### 3.3 The step — what the latest command is for
 
 The bubble reads `step`, never `action`. `step` is the main agent's newest non-dispatch call since
-its turn began, open or finished ([§ 5.2](#52-the-member-step--the-latest-step-and-the-edges-that-end-it)),
+the seat's newest prompt, open or finished ([§ 5.2](#52-the-member-step--the-latest-step-derived-on-every-recompute)),
 so a helper's call never displaces it and it does not blank when the call ends. Its text:
 
 1. `step.purpose`, when it is non-null **and holds no redaction mark** (`‹`). A redacted purpose is
@@ -311,18 +325,26 @@ falls to *Using a tool*.
 **The prefix says when.** The step is the headline on rows 3 and 4 and its own line under a task
 headline (rows 1 and 2). In either place:
 
-| The seat | Prefix | Example |
+| The step | Prefix | Example |
 |---|---|---|
-| has an open turn | *Now:* under a task; none as the headline | `Now: Run the export tests` |
-| has no open turn (`open_turn` false — idle, or between prompts) | *Last:* in both places | `Last: Run the export tests` |
-| is `blocked`, `step.open` is true, `open_calls == 1`, and the text is a **purpose** | *Asking:* in both places | `Asking: Restart the staging workers` |
+| is running (`step.open`), or its session's turn is still open (`step.turn_open`) | *Now:* under a task; none as the headline | `Now: Run the export tests` |
+| is finished **and** its session's turn is closed (`step.open` and `step.turn_open` both false) | *Last:* in both places | `Last: Run the export tests` |
+| is the call a person is being asked about (`step.asked`), and the text is a **purpose** | *Asking:* in both places | `Asking: Restart the staging workers` |
 
-*Asking:* needs `open_calls == 1` because D1 § 6.12 names the call a request is for only when exactly
-one is open. **The cost, stated:** a background dispatch is an open call, so a seat with a helper
-running that asks a person something keeps *Now:* and the raised hand carries the wait. Closing that
-needs the reporter to name the call on `attention.request` in that case, which the
-`PermissionRequest` payload gives it no key for (D1 § 6.12). A phrase is never prefixed *Asking:* —
-*Asking: Using a tool* says nothing.
+The prefix reads the step's **own** call and the step's **own** session, never the seat-wide
+`open_turn`. `open_turn` is *any unended session of the seat has a turn open*
+(`SeatFacts::for()`), so it is true for a step whose session is not the one working, and false for a
+session resumed after an ordinary exit, whose `ended_at` the fold leaves set
+(`Projector::sessionRef()` reopens only a close the server or the flusher inferred). A running
+command is *Now:* whatever the turn record says.
+
+`step.asked` is true when an unresolved attention request of the seat names the step's call
+(`attention_requests.call_id`, already stored). The reporter names a call only when exactly one is
+open in the asking session (`fleet-reporter.js`, the `Notification` branch; D1 § 6.12), so:
+**the cost, stated** — a session with a helper running that asks a person something sends no call
+id, keeps *Now:*, and the raised hand carries the wait. Closing that needs the reporter to name the
+call on `attention.request` in that case, which the `PermissionRequest` payload gives it no key for
+(D1 § 6.12). A phrase is never prefixed *Asking:* — *Asking: Using a tool* says nothing.
 
 ### 3.4 The helpers line
 
@@ -354,28 +376,32 @@ line that is cut is cut with the mark (rule 4, unchanged), and the drill-down ca
 
 | Situation | Wire (the members that matter) | The bubble |
 |---|---|---|
-| **Working, card assigned, a described command running** | `task{source:board_card, ref:card#4821, title:"Export the weekly report as a spreadsheet"}`, `open_turn:true`, `step{tool_name:Bash, purpose:"Run the export tests", open:true}` | `card#4821 — Export the weekly report` / `as a spreadsheet` / `Now: Run the export tests` |
-| **The same seat two seconds later, the command finished, the agent reading its output** | as above, `step.open:false`, `action` null | **unchanged** — the step stays until the next one replaces it |
-| **Working, no card, no to-do** | `task` null or `telemetry`, `open_turn:true`, `step{Bash, purpose:"Check which rows the export skips"}` | `Check which rows the export skips` |
+| **Working, card assigned, a described command running** | `task{source:board_card, ref:card#4821, title:"Export the weekly report as a spreadsheet"}`, `step{tool_name:Bash, purpose:"Run the export tests", open:true, turn_open:true}` | `card#4821 — Export the weekly report` / `as a spreadsheet` / `Now: Run the export tests` |
+| **The same seat two seconds later, the command finished, the agent reading its output** | as above, `step.open:false`, `step.turn_open:true`, `action` null | **unchanged** — the step stays until the next one replaces it |
+| **Working, no card, no to-do** | `task` null or `telemetry`, `step{Bash, purpose:"Check which rows the export skips", turn_open:true}` | `Check which rows the export skips` |
 | **Working, a seat on an older reporter** | `step{Bash, purpose:null}` | `Running a command` |
 | **Working, editing** | `step{Edit, file:"ReportExport.php"}` | `Editing ReportExport.php` |
 | **A purpose the redactor marked** | `step{Bash, purpose:"Run the auth ‹redacted›"}` | `Running a command` |
-| **The turn has just begun, nothing run yet, nothing assigned** | `open_turn:true`, `step` null, `task` null | **no bubble** — the pose's glyph says *thinking*. Measured at 7.5 % of open-turn time |
-| **Idle, card assigned, a step from its last turn** | `activity_state:idle`, `open_turn:false`, `task{board_card…}`, `step{Bash, purpose:"Run the export tests", open:false}` | `card#4821 — Export the weekly report` / `as a spreadsheet` / `Last: Run the export tests` |
-| **Idle, nothing assigned, a step from its last turn** | `activity_state:idle`, `open_turn:false`, `task` null, `step{Edit, file:"ReportExport.php"}` | `Last: Editing ReportExport.php` |
-| **Idle, nothing assigned, no step** — a session that has run no command since it started, or whose session ended | `task` null, `step` null, `subagents_open:0` | **no bubble** |
-| **Waiting on a person, one call open** | `activity_state:blocked`, `open_calls:1`, `task{board_card…}`, `step{Bash, purpose:"Restart the staging workers", open:true}` | `card#4821 — Export the weekly report` / `as a spreadsheet` / `Asking: Restart the staging workers` |
-| **Waiting on a person, no task** | `activity_state:blocked`, `open_calls:1`, `task` null, `step{Bash, purpose:"Delete the old export files", open:true}` | `Asking: Delete the old export files` |
-| **Waiting on a person's answer** | `activity_state:blocked`, `open_calls:1`, `step{AskUserQuestion, open:true}` | `Asking a question` |
-| **Waiting on a person while a helper runs** | `activity_state:blocked`, `open_calls:2`, `step{Bash, purpose:"Delete the old export files", open:true}`, `subagents_open:1` | `Delete the old export files` / `Helper: review the export query` — no *Asking:*; the raised hand and *waiting since* carry the wait |
+| **The turn has just begun, nothing run yet, nothing assigned** | `open_turn:true`, `step` null, `task` null | **no bubble** — the pose's glyph says *thinking*. Measured at 7.6 % of open-turn time |
+| **Idle, card assigned, a step from its last turn** | `activity_state:idle`, `task{board_card…}`, `step{Bash, purpose:"Run the export tests", open:false, turn_open:false}` | `card#4821 — Export the weekly report` / `as a spreadsheet` / `Last: Run the export tests` |
+| **Idle, nothing assigned, a step from its last turn** | `activity_state:idle`, `task` null, `step{Edit, file:"ReportExport.php", open:false, turn_open:false}` | `Last: Editing ReportExport.php` |
+| **Idle, nothing assigned, no step** — no command since the seat's newest prompt, or the step's session has ended: by `/clear`, by exit, or by the reporter's silence close after 90 minutes with no activity | `task` null, `step` null, `subagents_open:0` | **no bubble** |
+| **Waiting on a person, one call open** | `activity_state:blocked`, `task{board_card…}`, `step{Bash, purpose:"Restart the staging workers", open:true, asked:true}` | `card#4821 — Export the weekly report` / `as a spreadsheet` / `Asking: Restart the staging workers` |
+| **Waiting on a person, no task** | `activity_state:blocked`, `task` null, `step{Bash, purpose:"Delete the old export files", open:true, asked:true}` | `Asking: Delete the old export files` |
+| **Waiting on a person's answer** | `activity_state:blocked`, `step{AskUserQuestion, open:true, asked:true}` | `Asking a question` |
+| **Waiting on a person while a helper runs** | `activity_state:blocked`, `step{Bash, purpose:"Delete the old export files", open:true, asked:false}`, `subagents_open:1` — the request names no call | `Delete the old export files` / `Helper: review the export query` — no *Asking:*; the raised hand and *waiting since* carry the wait |
 | **Several helpers, card assigned** | `task{board_card…}`, `step{Bash, purpose:"Run the export tests"}`, `subagents_open:3`, titles `"draft the column map"`, `"review the export query"`, null | `card#4821 — Export the weekly rep…` / `Now: Run the export tests` / `3 helpers: draft the column map · revi…` |
+| **Two terminals on one seat: A is waiting on a person with no call open, B is running a command** | `activity_state:blocked`, `step{Bash, purpose:"Count the exported rows", open:true, asked:false}` — B's call; A's request names none | `Count the exported rows` — never *Asking:*, because the request is not about this command |
+| **Two terminals: A ran a command, then B was prompted and is thinking** | `step` null — A's call is older than the seat's newest prompt | the card if there is one, else **no bubble**, until either terminal starts a command |
+| **A session resumed after an exit, its command running** | `open_turn:false` (the resumed session's row is still ended), `step{Bash, purpose:"Run the export tests", open:true, turn_open:true}` | `Run the export tests` — *Now:*-form, not *Last:* |
 | **Several helpers, nothing else** — a turn whose only calls so far are dispatches | `task` null, `step` null, `subagents_open:2` | `2 helpers: draft the column map ·` / `review the export query` |
 | **Everything at once, in a project directory** | card, a step, two helpers, `session.project_label:"reports"` | `card#4821 — Export the weekly rep…` / `Now: Run the export tests` / `2 helpers: draft the column map · r…` / `in reports` |
 | **A dropped board title answered by a to-do** | `task{source:todo, title:"Measuring how long an export takes", degraded:true}` | `Measuring how long an export takes` / `stale title dropped` |
 
 **What an idle desk shows, in one sentence:** its board card if it has one, then *Last:* and the
-final step of its last turn, until its next prompt or the end of its session; a desk with neither has
-no bubble.
+final step of its last turn, until the seat's next prompt or the end of that session — which, for a
+terminal left open and untouched, is the reporter's silence close **90 minutes** after its last
+activity (`K.SILENCE_MS`); a desk with neither has no bubble.
 
 ---
 
@@ -534,7 +560,7 @@ and the lag term in `FeedReloadCommand`'s wait. `feed_outbox` has one insert sit
 | When the key is absent | `purpose` is `null` and **nothing is counted under `payload_key_missing.*`**: every member of that family raises `harness_contract_moved` (`DEGRADED` in the reporter), and a `Bash` call with no description is an ordinary call, not a moved contract. What would show a harness that stopped sending the key is a D1 § 9.4 predicate, `bash_description_present`, both branches counted — the existing alarm for a fact that goes silently constant |
 | Other tools | `null`. `Agent` and `Task` already send their description as `subagent.spawn.title`; no other allowlisted tool has one. `PowerShell` appears in the tool mix and is not on D1 § 7.1's allowlist at all — whether it carries a description is **unverified** and it is left out |
 
-### 5.2 The member `step` — the latest step, and the edges that end it
+### 5.2 The member `step` — the latest step, derived on every recompute
 
 `step` is a new nullable member of the seat object (D2 § 8.2.1), version-bearing, beside `action`:
 
@@ -543,35 +569,101 @@ and the lag term in `FeedReloadCommand`'s wait. `feed_outbox` has one insert sit
 | `step.tool_name` | string | the step call's `calls.tool_name` |
 | `step.purpose` | string, nullable, ≤ 120 B | the step call's `calls.purpose` |
 | `step.file` | string, nullable, ≤ 64 B | for `Read`, `Write` and `Edit`: the last path segment of the call's stored descriptor; `null` when there is none, when it holds a redaction mark, or when it is longer than the bound. Computed at read from the stored descriptor — no column |
-| `step.open` | bool | whether the step call is still open |
+| `step.open` | bool | whether the step call is still open (`closed_at IS NULL`) |
+| `step.turn_open` | bool | `sessions.turn_open` of the step call's **own** session |
+| `step.asked` | bool | whether an unresolved `attention_requests` row of the seat carries the step call's `call_id` |
 
-**What the fold holds:** two columns on `seat_state`, on the exact model of tier 4's
-`todo_title` / `todo_event_time` (D2 § 4.9): `step_call_ref`, the `calls` row that is the step, and
-`step_event_time`, the `event_time` of the event that last set or ended it.
+**The rule.** The step is the seat's newest `calls` row, by `(opened_at, id)`, that meets all three:
 
-| Event | Effect |
+1. it is the main agent's and not a dispatch: `agent_scope` is not `subagent`, tested null-safely,
+   and `is_dispatch` is 0;
+2. it began at or after the seat's newest prompt: `opened_at` ≥ the greatest
+   `sessions.turn_started_at` over **all** the seat's sessions. A seat with no recorded prompt has no
+   step;
+3. its session has not ended since it began: the session's `ended_at` is null, **or earlier than the
+   call's `opened_at`**. The second half is what keeps a resumed session's steps: the fold leaves
+   `ended_at` set on a session that ended by exit and is then resumed under the same id, and a plain
+   `ended_at IS NULL` would hide every command it runs afterwards.
+
+Both times compared in 2 and 3 are the seat's own event times, so no clock other than the seat's
+enters the rule.
+
+**What the server holds: one pointer.** `seat_state.step_call_ref`, on the exact model of
+`longest_call_ref`: `StateRecompute::writeDerivedColumns()` writes it beside `current_call_ref` on
+every recompute, `mezzanine:rebuild` nulls it and the next recompute re-derives it, and
+`At10RebuildEqualsFoldTest` treats it as it treats the other two pointers — the id is not compared,
+the row it names is. `SeatFacts` reads the row by that id and the two joined facts (`turn_open`,
+`asked`). **There is no edge table and no guard column**: nothing is written when a prompt arrives or
+a session ends; the next recompute simply finds a different answer. Out-of-order batches therefore
+converge exactly where the `calls` and `sessions` projections already do, and no further: D2 § 6.5
+lists *a `tool.start` older than a session close* as a case that does not converge, and the step
+inherits that case rather than claiming it away.
+
+**What that rule does, case by case:**
+
+| What happened | The step |
 |---|---|
-| `tool.start` with `agent_scope` not `subagent`, for a tool that is not a dispatch (`calls.is_dispatch` false) | the step **becomes** this call |
-| `turn.start` in the step's session | the step **ends** — a new prompt is new work |
-| `session.end` of the step's session, the flusher's `inferred_silence` close included | the step **ends** |
-| `tool.end`, `turn.end`, anything else | nothing. The step outlives its call and its turn; `step.open` and `open_turn` are what tell a reader which it is looking at |
+| a main-agent command starts | becomes that call |
+| the command finishes; the turn ends (`tool.end`, `turn.end`) | unchanged — `step.open` and `step.turn_open` say which it is |
+| the seat is prompted, in **any** of its sessions | none, until a command starts |
+| the step's session ends — `/clear`, exit, or the reporter's silence close after 90 minutes | none |
+| the harness is killed with no `session.end`, and a new one is started and prompted | none — the new prompt is newer than the dead session's call. Until that prompt the dead session's step shows as *Last:* if its turn had closed, and as *Now:*-form if it died mid-turn, in which case the seat is `working` on the same evidence and the fold's existing quiescence (900 s) closes that turn |
+| a session is resumed under its old id and runs a command | that call, with `turn_open` true once its prompt folds |
+| the seat goes offline and returns in the same session | none while offline (no character is drawn, and the sweeper's offline close ends the session); the session's next event reopens it, and the step is its newest call since the newest prompt, as *Last:* until a prompt or a command |
+| a gap of more than 900 s mid-turn, then the command's `tool.end` or the next `tool.start` | the running command is *Now:*-form throughout, by `step.open`; between commands it reads *Last:* until the next prompt, because the fold closed the turn and only a prompt reopens it |
 
-Every write is guarded on `step_event_time` — an event older than the one that last wrote is
-ignored — so out-of-order batches converge, as AT-D2-34 holds for the to-do. A `/clear` ends the step
-by the `session.end` it produces. No clock, no sweeper rule and no quiescence timer touches either
-column; `mezzanine:rebuild` nulls and replays them, so AT-D2-10 holds with no exclusion.
+**The cost of rule 2, stated.** A prompt in one terminal clears the other terminal's step, **running
+or finished**, until either terminal starts another command. The alternative — bounding on the step's
+own session's prompt — is what drew a dead or idle session's step as current work while another
+session of the seat was the one working. In the measured six hours no turn was cut this way
+([§ 1.1](#11-what-the-bubble-shows-today)).
+
+**A turn continued by a `Stop` hook — not established, and what shows then.** The harness
+documentation lists what fires `UserPromptSubmit` besides a typed prompt (a scheduled task, a
+background subagent reporting back, a message from another session) and says a blocking `Stop` hook
+*"prevents Claude from stopping, continues the conversation"*; it does not say that continuation
+fires `UserPromptSubmit`, and every `Stop` this repository has captured carries
+`stop_hook_active: false` (D1 § 17), so no capture shows one. If it does not fire: the reporter has
+already sent `turn.end`, the step is kept (the newest prompt has not moved), each command reads
+*Now:*-form while it runs, and between commands the line reads *Last:* for the length of the gap. If
+it does fire, the step clears and the next command sets it. Neither is wrong for long; which one
+happens is unverified.
+
+**What the query costs — measured, and the index it needs.** The recompute runs on every fold of a
+seat and for every seat on each sweeper pass (15 s). On the sandbox store (`calls` holds some 450
+thousand rows, the largest seat some 90 thousand — `SELECT seat_ref, COUNT(*) FROM calls GROUP BY
+seat_ref`), `EXPLAIN` of the rule against today's indexes reads the seat's whole history through
+`ix_recent` or `uq_call` with a filesort, because no index orders a seat's calls by `opened_at`; run
+read-only, it took 1.1 to 1.7 seconds on each of the five seats with the longest histories and 2 to 210
+milliseconds on the other nine that draw a character (`m/snap2.php`). That is not acceptable on a 15-second pass, so **B1 adds
+`ix_step (seat_ref, opened_at)` to `calls`**. With it, condition 2 is an index range and the order is
+the index's own, so the read walks back from the newest call and stops at the first match; what it
+can touch is bounded by the calls since the seat's newest prompt — at most 137 for any seat at the
+snapshot, and at worst the calls of one turn's helpers when the main agent has run nothing since
+(the largest session in 24 hours held 4,393 calls). **Not verified:** the plan with the index in
+place — it does not exist on the sandbox and nothing was written there — and whether adding it to a
+table this size holds writes on this engine version; T41 is the check for the first, and B1's deploy
+note states the second after measuring it on a copy.
+
+**Can retention drop the pointed row?** `Purge` deletes a `calls` row `RETENTION_DAYS` (14) after it
+closed. For the pointer to outlive its row the call must still satisfy the rule fourteen days after
+closing: no prompt on the seat since, and its session not ended since. A terminal left open is ended
+by the silence close at 90 minutes and a seat that stops reporting by the offline close, so the one
+route left is a **resumed** session whose seat then goes quiet — its `ended_at` predates the call
+and the offline close only touches open sessions. In that case the step survives as a *Last:* line
+for as long as the seat draws a character with no new prompt, and at fourteen days the row is
+purged: the next recompute (≤ 15 s) derives null, and until then `SeatFacts` reads a missing row as
+no step, exactly as it reads `current_call_ref`. No guard is added for it.
 
 **How short calls stay readable.** The text changes only when the *next* step starts, never when a
-call ends: measured, that is a median of 8.5 seconds on the desk and under one second for 52 of
-3,054 steps ([§ 1.1](#11-what-the-bubble-shows-today)). Two steps that start inside one fold window
+call ends: measured, that is a median of 8.5 seconds on the desk and under one second for 49 of
+3,110 steps ([§ 1.1](#11-what-the-bubble-shows-today)). Two steps that start inside one fold window
 show the later one, and the earlier is not drawn at all — it is in the drill-down's call history, and
 the bubble holds no timer to stretch it (D3 § 5.1 rule 6).
 
-**What it does not defend, on purpose.** A seat that dies with no `session.end` keeps its step, as it
-keeps its to-do (D2 § 4.9's stated cost): its desk goes `stale` and then `offline`, which draw no
-character and so no bubble, and the flusher's silence close ends the session when it returns. An idle
-desk's *Last:* line lasts as long as its `calls` row — `Purge::RETENTION_DAYS` after the call closed
-— after which the join finds nothing and the step reads `null`.
+**On deploy day** every seat's pointer is null until its next recompute, which the sweeper runs for
+every seat within one pass — so idle desks gain their *Last:* line within seconds of the migration,
+with no backfill step.
 
 ### 5.3 What may appear in `purpose`, and how it is redacted
 
@@ -628,10 +720,10 @@ gate is the one `title` already uses in the `PreToolUse` branch: `mode === 'full
 | **an older reporter, the new server** | the key is absent; D1 § 6.0's *missing vs null* makes it `null`; the bubble falls to the phrase table. Nothing is refused, nothing is counted. This is every seat until it upgrades |
 | **the new reporter, an older server** — a seat upgraded before its site is deployed, or a multi-site seat one of whose sites lags | the ingest ignores the unknown `data` key, counts `ignored_unknown_fields` and renders the seat `reporter_ahead` (VERSIONING rule 3, D1 § 12.7). No event is lost. **So the server PR deploys before the reporter update is announced** |
 | **the new server, an old browser tab** | `step` is an added member of the seat object, which the client reads by key; an old bundle ignores it and draws today's bubble. `fleet.reload` closes the window (D2 § 8.3) |
-| **an older reporter and `step`** | `step` needs nothing new from the seat: it is derived from `tool.start`, `turn.start` and `session.end`, which every build sends. Every seat gets a step on the day the server deploys; only `step.purpose` waits for the upgrade |
+| **an older reporter and `step`** | `step` needs nothing new from the seat: it is derived from the `calls` and `sessions` rows that `tool.start`, `turn.start` and `session.end` already write, and every build sends those. Every seat gets a step within one sweeper pass of the server deploying; only `step.purpose` waits for the upgrade |
 | **the schema version** | unchanged — an optional field at a known version is additive (VERSIONING § Wire compatibility) |
 | **the reporter version** | each reporter PR moves `REPORTER_VERSION` by a minor and `SchemaVersions::CURRENT_REPORTER_VERSION` with it, in the same PR (`bin/reporter-version-guard.py`); both add an `UPDATES.md` row whose touch is `artifact` alone — no hook, no fixture, no start definition, no config key |
-| **the message bound** | D2 § 8.3's worst-case delta is 7,383 B against `feed_outbox.message`'s 8,192 B `CHECK`. `step` adds its keys, a tool name of at most 64 B, a purpose of at most 120 B and a file of at most 64 B, the last two doubled at worst by JSON escaping — about 500 B, leaving roughly 300 B. That is **arithmetic, not a measurement**: the worked worst case (D2 § 8.3.2) and § 12's rows are re-measured in the server PR, which `tools/design/verify-fleet-state.py` enforces, and if the re-measure does not fit, `step.file` is the member that goes (the phrase reads *…a file*). The descriptor is deliberately not copied into `step` — at 200 B it would not fit |
+| **the message bound** | D2 § 8.3's worst-case delta is 7,383 B against `feed_outbox.message`'s 8,192 B `CHECK`. `step` adds its keys, a tool name of at most 64 B, a purpose of at most 120 B and a file of at most 64 B, the last two doubled at worst by JSON escaping, and three booleans. The second review serialized the worked block with the four-member `step` and reported 7,698 B, and 7,882 B with the purpose and file fully escaped; `turn_open` and `asked` add some 35 B, so roughly 275 B remain in the worst case. Those are **the reviewer's figures and this document's arithmetic, not a measurement**: the worked worst case (D2 § 8.3.2) and § 12's rows are re-measured in the server PR, which `tools/design/verify-fleet-state.py` enforces, and if the re-measure does not fit, `step.file` is the member that goes (the phrase reads *…a file*). The descriptor is deliberately not copied into `step` — at 200 B it would not fit |
 
 ### 5.6 The upgrade path for seats
 
@@ -723,20 +815,23 @@ was run for this plan.
 | T19 | desk — the headline table | one fixture per row of [§ 3.2](#32-the-headline--first-row-that-has-a-value) and [§ 3.7](#37-worked-bubbles) gives the stated lines | any two rows swapped in the module |
 | T20 | desk — no raw command | over every fixture, no bubble line equals or contains `action.descriptor` | the phrase table's `Bash` row replaced by the descriptor |
 | T21 | desk — the bubble does not read `action` | a fixture whose `action` is a helper's call and whose `step` is the main agent's draws the step; one with `action` set and `step` null draws no step | the module reading `action` |
-| T22 | desk — *Asking:* needs one open call, an open step and a purpose | `blocked` with `open_calls: 2` draws *Now:*-form text; `blocked` with a phrase draws it bare | either condition removed |
+| T22 | desk — the prefix reads the step, not the seat | `step.asked: true` with a purpose draws *Asking:*; `asked: false` on a `blocked` seat draws *Now:*-form; `asked: true` with a phrase draws it bare; `open: true` with `open_turn: false` draws *Now:*-form; only `open: false, turn_open: false` draws *Last:* | the prefix read from `open_turn` or `open_calls` ⇒ the resumed-session fixture draws *Last:* on a running command |
 | T23 | `TheBubbleSpeaksTheDocumentsStepPhrasesTest` | D3 § 5.1's phrase table equals the module's, both directions, with the built-in plant `TheDrillDownSpeaksTheDocumentsBadgeLinesTest` uses | a phrase edited on one side |
 | T24 | desk — four slots | the *everything at once* fixture draws exactly four lines in [§ 3.6](#36-which-lines-get-the-four-slots)'s order, and the bubble's measured height is within D3 § 12's bound | a fifth line admitted ⇒ `SeatFurnitureNeverOverlapsTest` reds |
-| T25 | fold — the step outlives its call | after `tool.start` then `tool.end` for a main-agent `Bash` call, `step` is non-null with `open: false` and `action` is null | the step cleared in `Projector::toolEnd()` |
-| T26 | fold — the step's edges | `turn.start` in the step's session nulls it; so does `session.end`; `turn.end` does not; a `turn.start` in *another* session of the seat does not | any one edge added or removed |
-| T27 | fold — what is never a step | a `tool.start` with `agent_scope: "subagent"`, and a dispatch, each leave `step` as it was | the scope or the dispatch condition removed |
-| T28 | fold — out of order, and rebuilt | the events of T25–T26 delivered in reversed batches converge on the same `step`; `mezzanine:rebuild` reproduces it (AT-D2-10, AT-D2-34's shape) | the `step_event_time` guard removed ⇒ an older `tool.start` resurrects an ended step |
+| T25 | recompute — the step outlives its call | after `tool.start` then `tool.end` for a main-agent `Bash` call, `step` is non-null with `open: false` and `action` is null | the rule selecting `closed_at IS NULL` |
+| T26 | recompute — what ends the step | a `turn.start` in the step's session gives `step` null; **so does a `turn.start` in another session of the seat** (two terminals); so does a new session's prompt after the old harness died with no `session.end`; so does `session.end` of the step's session; `turn.end` does not | the bound taken from the step's own session ⇒ the other terminal's and the dead session's step survive |
+| T27 | recompute — what is never a step | a `tool.start` with `agent_scope: "subagent"`, and a dispatch, each leave `step` as it was | the scope or the dispatch condition removed |
+| T28 | recompute — sessions that ended and came back | a session ended by exit, then resumed under the same id: its next command is the step, with `turn_open` true after its prompt, while the seat's `open_turn` is false; a session closed `server_offline` and reopened by its next event has its newest call since the prompt as the step; a call opened **before** a session's end is not a step after it | condition 3 written as `ended_at IS NULL` ⇒ the resumed case is null |
 | T29 | the acceptance share ([§ 8](#8-acceptance-as-observables) item 11), as a fixture | a recorded turn of ten steps with gaps folds to a seat whose `step` is non-null at every sampled instant after the first step | the step read from the open call ⇒ null in every gap |
+| T40 | recompute alone fills it, and a rebuild reproduces it | a seat whose pointer is null gains its step from one sweeper pass with no new event; `mezzanine:rebuild` over T25–T28's logs gives the same step rows (`At10RebuildEqualsFoldTest`, the pointer listed beside `current_call_ref`) | the pointer written in `Projector` instead of the recompute ⇒ the first half fails |
+| T41 | the step read uses its index | on a seat seeded with several thousand calls older than its newest prompt, `EXPLAIN` of the recompute's read names `ix_step` and no filesort | the migration's index dropped, or the order written on another column |
+| T42 | read — `step.asked` | an unresolved request carrying the step's `call_id` gives `true`; one with a null `call_id`, one naming another call, and a resolved one each give `false` | the match made on the session or on `open_calls` |
 | T30 | `EveryFixtureSeatMatchesThePublishedSeatObjectTest`, `verify-floor.py` G10 | green with `step` in D2 § 8.2.1, a row for it in D3 § 5.6, and the key on every fixture seat | any one of the three missing |
 | T31 | desk — a marked purpose is not drawn | `step.purpose: "Run the auth ‹redacted›"` draws *Running a command* | the mark check removed |
 | T32 | sanitizer fixtures — the measured table of [§ 5.3](#53-what-may-appear-in-purpose-and-how-it-is-redacted) | each input gives exactly the output listed, the three unchanged rows included | rule 4's keyword clause loosened ⇒ *Run the auth tests* passes and so does `password hunter2` in the existing fixture |
 | T33 | reporter — an absent description is not a moved contract | a `Bash` `PreToolUse` with no description counts no `payload_key_missing.*` and moves the `bash_description_present` predicate's false branch | the read routed through `key()` ⇒ `harness_contract_moved` is raised |
 | T34 | `install.selftest.py` — the new artifact stops | `stopBoundMs()` over the tree's `fleet-reporter.js` returns `K.FLUSH_MS + K.REQUEST_MS × 17`, and an upgrade run ends `INSTALLED` with the holder check passing | `laneDrain()`'s loop line reworded in any way ⇒ *NOTHING SENT* |
-| T35 | `install.selftest.py` — an already-installed artifact stops | with the previous release's `fleet-reporter.js` installed and its flusher running (`git show origin/dev:fleet-reporter/fleet-reporter.js` at E1's base), the upgrade stops it inside the bound and starts the new one | `stopBoundMs()` changed to read a form the old artifact lacks |
+| T35 | `install.selftest.py` — an already-installed artifact stops | with the previous release's `fleet-reporter.js` installed and its flusher running (`git show d0a8783d150129943df8815b09c809a477adeb7b:fleet-reporter/fleet-reporter.js` — the commit this plan was cut from, pinned so the baseline cannot become E1's own file once E1 merges; if a reporter release lands before E1, E1 re-pins to that release's commit and says so), the upgrade stops it inside the bound and starts the new one | `stopBoundMs()` changed to read a form the old artifact lacks |
 | T36 | flusher — a stop during a wake wait | `SIGTERM` sent while a lane waits out `K.WAKE_GAP_MS` ends the process inside one second | the wake wait not registered with `nap()`'s sleepers |
 | T37 | the gate — a missing row is loud | with the `plane_state` row deleted, a publishing transaction throws and writes nothing | the null check removed ⇒ two writers interleave as in T16's red |
 | T38 | fold wake — `--once` does not bind | with a daemon listening, `mezzanine:fold --once` leaves the socket file's inode unchanged and a later signal still wakes the daemon | `listen()` called before the option check |
@@ -752,8 +847,9 @@ was run for this plan.
    `purpose` text.
 3. A seat on an older reporter shows the phrase table's words and never a raw command in its bubble.
 4. A seat with three open dispatches shows *3 helpers: …* with their titles.
-5. A `blocked` seat with one open call shows *Asking: …*; the same seat with a helper running shows
-   the step without the prefix.
+5. A `blocked` seat whose request names its running command shows *Asking: …*; the same seat with a
+   helper running shows the step without the prefix. A session resumed with `--resume` shows its
+   running command without *Last:*.
 6. `GET /api/ingest/health` reports the new `current_reporter_version`; an upgraded seat's
    `update_required` badge clears on its first batch.
 7. The `fleet-reporter-flusher` and `mezzanine-supervision` crontab blocks are byte-identical before
@@ -771,11 +867,14 @@ was run for this plan.
 11. **The bubble is there while an agent works.** Re-run [§ 1.1](#11-what-the-bubble-shows-today)'s
     two scripts on the sandbox after B1 and B3 deploy. The share of open-turn time in which a `live`
     seat shows a bubble was at most 72.8 % before (and 53 % for a bubble built from the open call
-    alone); with `step` it is at least the share after a turn's first step, which printed 92.5 %. The
-    snapshot of desks that draw a character and show a bubble printed 4 of 13 before and predicts 12
-    of 13. Accept at **90 % or more of open-turn time**, and at every idle desk that has run a command
-    since its last prompt showing a *Last:* line. The remainder is a turn's opening seconds before its
-    first command, and the document says so.
+    alone); with `step` it is the share in which the rule of
+    [§ 5.2](#52-the-member-step--the-latest-step-derived-on-every-recompute) finds a step, which
+    printed 92.4 %. The snapshot of desks that draw a character and show a bubble printed 4 of 14
+    before and predicts 11 of 14. Accept at **90 % or more of open-turn time**, and at every idle
+    desk that has run a command since the seat's last prompt **and whose session has not ended**
+    showing a *Last:* line. The remainder is a turn's opening seconds before its first command, a
+    seat prompted in a second terminal, and an idle terminal past its 90-minute silence close — and
+    the document says so.
 12. A seat upgraded with `node fleet-reporter/install.js` ends `INSTALLED`, its lock holder runs the
     new artifact, and no run prints *NOTHING SENT*.
 
@@ -798,17 +897,19 @@ Each in the PR that makes it true ([§ 10](#10-the-build-in-small-prs)).
 | | § 14, § 15, § 16 | rows for `WAKE_LINGER_MS` and `WAKE_GAP_MS`; the decision and its rejected shapes; the build rows |
 | `FLEET-STATE.md` | § 2.1 | the fold row: *woken by the ingest, ≤ 1 s backstop* |
 | | § 6.1 | the application-clock row loses its tie to the lag |
-| | § 4.6, § 4.9 | the step named beside the to-do as a held fact with wire edges and no ceiling of its own; the merge unchanged |
-| | § 6.4 | `calls.purpose`; `seat_state.step_call_ref`, `step_event_time`; `feed_outbox`'s comment; the gate row in `plane_state` |
-| | § 6.5 | the projection of `tool.start`, `turn.start` and `session.end` onto the step |
+| | § 4.6, § 4.9 | the step named as a derived fact with no ceiling of its own, and its three conditions; the merge unchanged |
+| | § 6.4 | `calls.purpose` and `ix_step`; `seat_state.step_call_ref` beside `longest_call_ref`; `feed_outbox`'s comment; the gate row in `plane_state` |
+| | § 6.5 | `tool.start` writes `calls.purpose`. No projection row for the step — it is not projected — and one sentence that it inherits the *`tool.start` older than a session close* case |
+| | § 6.6 | the pointer in the rebuild's reset list |
 | | § 7.2 | two counters removed |
 | | § 8.2.1, § 8.2.2, § 8.3.2 | the `step` member; the worked objects and their measured sizes |
-| | § 11 | a new acceptance test for the step's life (T25–T28) |
+| | § 11 | a new acceptance test for the step's life (T25–T28, T40) |
 | | § 8.3 | the visible-prefix paragraphs are replaced by the gate and its argument; cost (4) becomes *at most one tick* |
 | | § 11 AT-D2-25, § 12, § 13 row 47 | the rewritten test; the lag and stall-watch rows removed; the fan-in row's latency cost |
 | `FLOOR.md` | § 5.1 | the bubble's row now names `step`, `subagents`, `subagents_open` and `session.project_label` beside `task`. **Rule 2 is rewritten** as [§ 3.1](#31-whether-there-is-a-bubble-at-all) states it: *a bubble with no line to draw is no bubble*, with the sentence that a server-published step ended by a wire event is not the client-held title the rule forbade. Rules 1 and 4 restated over four lines; the headline table, the phrase table, the prefix table and the slot order added; the source word leaves the desk |
 | | § 5.2 | the drill-down gains the latest step: tool, purpose as it arrived, file |
 | | § 5.6 | the null-render row for `step` (`verify-floor.py` G10 reds on a nullable D2 member without one): *no step line* |
+| | § 8.1, and § 12's rows that repeat it | the helper-cap arithmetic. It states a worst-case delta of 7,383 B, 809 B spare, two further helpers fitting and a cap that *could reach* 10, and `verify-floor.py` G3 checks that arithmetic against D2's figures. With `step` the worst case grows, so the rows are recomputed from what B1's serializer prints: by the figures in [§ 5.5](#55-compatibility) one further helper fits, or none with every string fully escaped, and *could reach* becomes 9 or 8. **The cap itself stays 8** and nothing a person sees changes |
 | | § 11, § 12, § 13, § 14 | fixtures; the 2-D box's numbers do not move, the 3-D plaque's line clamp does; the decision row, citing decision 13's *never the last title the client held* as amended; item 4's standing instruction (*`task.source` rendered*) superseded for the desk |
 | `BOARD-TASK.md` | § 10 | the three conditions' measured state, re-dated, with [§ 1.1](#11-what-the-bubble-shows-today)'s commands |
 | `fleet-reporter/UPDATES.md`, `README.md` | the ledger; *Decisions a maintainer should not silently reverse* | two rows; the flush-trigger paragraph |
@@ -824,7 +925,7 @@ Six PRs in two tracks.
 
 | PR | Track | What | Code it touches | Must follow |
 |---|---|---|---|---|
-| **B1** | bubble | **server: `purpose` stored, `step` held and published.** `KindRegistry` row, migration (`calls.purpose`, the two `seat_state` columns), `Projector` (`toolStart`, `turnStart`, `sessionEnd`), `SeatFacts::step()`, `SeatObject`, the rebuild's reset. **It owns three things the suite binds to the member:** D2 § 8.2.1's rows, D3 § 5.6's null-render row, and the `step` key on every fixture seat (`EveryFixtureSeatMatchesThePublishedSeatObjectTest` holds each fixture seat to the published object, and its own fixture walk is the population — run it red once and fix what it names, rather than trusting a count). T11–T13, T25–T30 | `server/app/{Ingest,Fold,Read}`, a migration, fixtures | — |
+| **B1** | bubble | **server: `purpose` stored, `step` derived and published.** `KindRegistry` row, migration (`calls.purpose`, `calls` index `ix_step`, `seat_state.step_call_ref`), `Projector::toolStart()` for the purpose only, `StateRecompute::writeDerivedColumns()` for the pointer, `SeatFacts::step()`, `SeatObject`, **`SeatDelta::WIRE_MEMBER`** (a fingerprint key missing from that map never reaches a delta; its guard test reds on it), the rebuild's reset. **It owns four things the suite binds to the member:** D2 § 8.2.1's rows, D3 § 5.6's null-render row, D3 § 8.1's cap arithmetic with its § 12 rows (`verify-floor.py` G3), and the `step` key on every fixture seat (`EveryFixtureSeatMatchesThePublishedSeatObjectTest` holds each fixture seat to the published object, and its own fixture walk is the population — run it red once and fix what it names, rather than trusting a count). T11–T13, T25–T30, T40–T42 | `server/app/{Ingest,Fold,Read,Feed/SeatDelta}`, a migration, fixtures | — |
 | **B3** | bubble | **floor: the bubble rule.** `task-bubble.js`, the 2-D painter's and the 3-D plaque's model, the desk list, the drill-down row, D3 § 5.1, fixtures with a non-null `step`. T19–T24, T31 | `server/public/js`, fixtures | **B1** — its fixtures carry `step`, which reds the fixture test until B1 publishes the member |
 | **B2** | bubble | **reporter: `purpose` sent.** The `PreToolUse` branch, the predicate, the sanitizer fixtures, version bump, `UPDATES.md` row. T1–T4, T32–T33 | `fleet-reporter/fleet-reporter.js` | B1 **deployed** ([§ 5.5](#55-compatibility)); and E1 or before it, never beside it — one file, one version line |
 | **E1** | events | **reporter: the wake.** Watcher, linger, gap, one round per wake, two counters, the loop line untouched, D1 § 9.1, § 11.5, § 12.3, version bump. T5–T10, T34–T36, T39 | `fleet-reporter/fleet-reporter.js`, `install.selftest.py` | — |
@@ -911,6 +1012,16 @@ agent activity; a card assigned on the board reaches a desk at the next poll.
 - *(C) Poll every minute* — five times the board requests for a one-minute wait.
 - **Recommended and designed: (A)**, with (B) as its own card if assignments should be live.
 
+**For the operator to know — not a decision.** Two things a person will see that follow from the
+rule and are not choices this plan offers:
+- **An idle desk's *Last:* line ends 90 minutes after the terminal was last used.** The reporter
+  closes a silent session then, and the step goes with its session. Example: an agent finishes at
+  09:00 and nobody touches the terminal; the desk reads *Last: Run the export tests* until 10:30 and
+  shows only its card, or no bubble, after that.
+- **A seat running two terminals shows the step of whichever was prompted last.** Example: terminal
+  A is running a long command; a prompt typed in terminal B clears A's line until either terminal
+  starts its next command.
+
 ---
 
 ## 12. Out of scope, named
@@ -926,6 +1037,12 @@ agent activity; a card assigned on the board reaches a desk at the next poll.
 - **A wake that also derives the to-do title** ([§ 4.2](#42-the-timers-that-remain-and-why-each-is-a-timer)).
 - **Naming the call on `attention.request` when several are open**, which is what would let *Asking:*
   survive a running helper ([§ 3.3](#33-the-step--what-the-latest-command-is-for)).
+- **A resumed session never counts as an open turn.** `SeatFacts::for()` requires `ended_at IS NULL`
+  and the fold does not reopen a session that ended by exit, so a resumed session's seat is not
+  `working` between its commands. That is an existing defect of the activity state, reported by the
+  second review and carded separately by the maintainer. **This plan does not depend on its fix**:
+  the prefix reads `step.open` and the step's own `sessions.turn_open`, which `turnStart()` sets on a
+  resumed session too.
 - **A session bound on the gate's holders** ([§ 4.4](#44-the-server-side-in-detail)).
 - **`PowerShell`'s description**, until one captured payload shows the key.
 - **The stream tick as a subscription** (D2 § 13 row 47).
@@ -939,11 +1056,19 @@ agent activity; a card assigned on the board reaches a desk at the next poll.
   a label lost, never an event lost; the `bash_description_present` predicate going constant is what
   shows it ([§ 5.1](#51-the-field-purpose--seat-to-site)), and deliberately not a
   `payload_key_missing.*` counter.
-- **The step's share is a prediction.** 92.5 % is the share of open-turn time after a turn's first
-  main-agent call began, computed from six hours of `events` and `calls`; it was not observed on a
-  desk. [§ 8](#8-acceptance-as-observables) item 11 is the measurement that confirms or falsifies it.
-  Turns were closed by the session's next boundary event, and 278 of 641 had no `turn.end` — so a
-  turn here is what the plane holds open, which is also what `open_turn` shows.
+- **The step's share is a prediction.** 92.4 % is the share of open-turn time in which the rule of
+  [§ 5.2](#52-the-member-step--the-latest-step-derived-on-every-recompute) finds a step,
+  computed from six hours of `events` and `calls`; it was not observed on a desk. [§ 8](#8-acceptance-as-observables) item 11 is the measurement that confirms or falsifies it.
+  Turns were closed by the session's next boundary event, and 292 of 670 had no `turn.end` — so a
+  turn here is what the plane holds open. The script does not apply condition 3 (a session's end
+  falls inside no turn it measures).
+- **Two terminals on one seat.** The rule gives the bubble to whichever session was prompted last.
+  The measured window held no such turn; a seat that works that way all day would see its step
+  cleared at every prompt in the other terminal, and item 11's share on that seat is what would show
+  it.
+- **The step read without its index.** Measured at over a second per seat on the largest seats, on a
+  15-second pass. T41 is the check; a deploy whose migration did not build `ix_step` shows as a
+  sweeper pass that overruns.
 - **A redaction mark hides a useful purpose.** Every description that mentions auth, a token or a
   password falls to the phrase. That is the price of not loosening the rule; how often it happens is
   unmeasured, because no purpose has been sent yet.
@@ -1005,13 +1130,23 @@ and [§ 6](#6-bursts), by the commands beside them. The open-turn shares and the
   three ways: all calls; calls with `agent_scope` not `subagent` and `is_dispatch` false; and the span
   from the first such call's start to the turn's end. Shares are of summed turn time. Percentiles are
   of those calls' lengths and of the gap from each one's start to the next one's start.
-- **`m/snap.php`** — one instant: for every unretired seat whose `render_state` draws a character,
+- **`m/share2.php`** — the same turns, with the rule of [§ 5.2](#52-the-member-step--the-latest-step-derived-on-every-recompute)
+  applied per seat: each turn is split at every `turn.start` of **any** session of its seat, and each
+  piece counts from the first main-agent non-dispatch call of the seat that begins inside it. It also
+  prints how many turns were split.
+- **`m/snap2.php`** — one instant: for every unretired seat whose `render_state` draws a character,
   *before* is `task_source IS NOT NULL`; *after* is a `board_card` or `todo` task, or an open
-  dispatch, or a main-agent non-dispatch call newer than the seat's latest `turn.start` and
-  `session.end`. The edge is taken per seat, not per session, so a seat with two terminals can be
-  under-counted.
+  dispatch, or a step by the rule's own three conditions, run as the SQL the recompute would run.
+- **`m/explain.php`** — `EXPLAIN` and one timed run of that SQL on the largest and smallest seats,
+  against today's indexes.
 
-**Run for this revision:** the tree's own `sanitize()` over the eight descriptions of
+**Run for the second revision:** the three scripts above; `SHOW INDEX` on `calls` and `sessions`;
+every finding of the second review, read against `SeatFacts`, `Projector::sessionRef()`,
+`Projector::turnStart()`, `Sweep`, `Purge`, `SeatDelta`, `At10RebuildEqualsFoldTest`, the reporter's
+`Notification` branch and `FLOOR.md` § 8.1 — all found true. The harness's hooks reference was read
+through the same excerpting fetch tool for the `Stop` and `UserPromptSubmit` sections.
+
+**Run for the first revision:** the tree's own `sanitize()` over the eight descriptions of
 [§ 5.3](#53-what-may-appear-in-purpose-and-how-it-is-redacted); `install.js` `stopBoundMs()` and
 `laneDrain()`'s loop line, read; every finding of the first review, read against the code it cites.
 
@@ -1020,5 +1155,8 @@ budget in [§ 4.1](#41-step-by-step-with-the-budget-and-what-a-lost-notification
 the ingest's real response time and the PHP-FPM pools' headroom; `fs.watch` on Windows and macOS; the
 gate under a real concurrent load; whether any reader outside this repository depends on
 `task.source: "telemetry"`; why the seats at `0.5.0` or later that declare nothing do so; the 8,192-byte
-message bound with `step` added; how often a real description carries a redaction mark; the store's
+message bound with `step` added (the figures in [§ 5.5](#55-compatibility) are the second reviewer's,
+not re-run here); the step read with `ix_step` in place, and what building that index costs; whether a
+`Stop` hook's continuation fires `UserPromptSubmit`; whether a resumed session's silence close moves
+its `ended_at`; how often a real description carries a redaction mark; the store's
 global lock-wait and idle-transaction settings.
