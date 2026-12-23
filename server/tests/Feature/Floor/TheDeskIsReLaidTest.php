@@ -196,7 +196,7 @@ class TheDeskIsReLaidTest extends TestCase
     }
 
     /**
-     * card#12444, plan § 15.7: the layout emits the interns back seats first, each foot line left to right, so a nearer
+     * Plan § 15.7: the layout emits the interns back seats first, each foot line left to right, so a nearer
      * intern is drawn over a farther one; emitted in slot order — each couch's front seat before the seat behind it — the
      * painter probe names it.
      */
@@ -333,7 +333,7 @@ class TheDeskIsReLaidTest extends TestCase
 
             // The side table: § 12's least seat count, one more per intern drawn past it; and each intern on its couch's
             // foot lines — a couch's front seat on the desk's foot line, the seat behind it a whole step higher
-            // (card#12444's ruling D, turned by plan § 15.7).
+            // (plan § 15.7).
             $table0 = $this->elementsOf($desk, 'side-table')[0] ?? null;
             $slab = $this->elementsOf($desk, 'desk-sprite')[0] ?? null;
             // in slot order (each element's `index`), couch-major; the layout emits them in paint order

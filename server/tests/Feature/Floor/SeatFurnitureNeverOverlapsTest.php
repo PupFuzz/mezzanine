@@ -622,7 +622,7 @@ class SeatFurnitureNeverOverlapsTest extends TestCase
                 $defects[] = "{$at} is drawn as the fallback glyph on a run that failed no art";
             }
 
-            // card#12444's ruling D, turned by plan § 15.7: couch-major — a couch's front seat on the desk's foot line, the
+            // Plan § 15.7: couch-major — a couch's front seat on the desk's foot line, the
             // seat straight behind it, then the next couch to the right, each couch as long as the first
             $perCouch = count(array_filter($stools, static fn (array $s): bool => $s['x'] === $stools[0]['x']));
             $prev = $stools[$i - 1] ?? null;

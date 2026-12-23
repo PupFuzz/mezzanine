@@ -680,7 +680,7 @@ function printScreenInk(o) {
 }
 
 /**
- * The side table's couches against the interns' seats (card#12444, plan § 15.7): a theme is handed the seat count and
+ * The side table's couches against the interns' seats (plan § 15.7): a theme is handed the seat count and
  * nothing else (§ 10.6 item 2), so a theme that seats the table states its couches itself — `TABLE` in its module — and
  * this holds that declaration to the layout's own: the table's rect `deskRects()` lays at the furniture box, the first
  * couch's front edge and depth and the step to the next (`couchFootprints()`), a couch's seat count, the front seat's

@@ -243,13 +243,13 @@ export const STOOL_W = 35;
 export const STOOL_H = 56;
 
 /**
- * THE INTERNS' SEATS (the same rulings, turned by plan § 15.7): `STOOL_CAP` interns on `STOOL_CAP / STOOL_ROWS` couches of
+ * THE INTERNS' SEATS (plan § 15.7): `STOOL_CAP` interns on `STOOL_CAP / STOOL_ROWS` couches of
  * `STOOL_ROWS` seats each, every couch running back beside the desk's right end and facing it (`SEAT_FACING`). A couch's
  * front seat stands on the desk's foot line and its back seat on the line `STOOL_H + STOOL_ROW_GAP` behind it — the two
  * foot lines the interns had as rows — and each couch stands `COUCH_STEP` right of the last (`stoolSlots()`).
  * `tools/characters/selftest.mjs` § 8b derives the ink constants on every run, from the chibi ink it measures over every
  * species at the widest girth and size — the plain chibi and the intern at its laptop, still and at both extremes of its
- * fixed sway (card#12448) — and reds when one is not that least, so a wider chibi or a larger sway re-derives them:
+ * fixed sway — and reds when one is not that least, so a wider chibi or a larger sway re-derives them:
  * - `STOOL_PITCH`, the fewest whole pixels at which the rightmost ink any intern draws stays clear of the leftmost ink any
  *   neighbour draws one pitch over — the least `COUCH_STEP` may be;
  * - `STOOL_FRAME`, the intern's FRAME across (`internOverdraw()`): the fewest whole pixels, centred on the rect, that hold
@@ -474,7 +474,7 @@ export function deskRects(box, character) {
     // rect's height is what decides how many lines the screen holds (§ 12's monitor row, card#12446).
     const frame = monitorFrame(desk);
     const screen = { x: frame.x + 4, y: frame.y + 4, w: 88, h: 31 };
-    // § 10.6 (card#11468, plan § 15.7): the side table's couches stand beside the desk's right end, their front seats on
+    // § 10.6 (plan § 15.7): the side table's couches stand beside the desk's right end, their front seats on
     // the desk's own foot line; the facts stack upward from just above the back seats. These row rects are the stack AT
     // THE CAP — every row present — and `deskLayout()` lays the rows a desk carries bottom-up from the same foot
     // (`stackRows()`).
@@ -644,9 +644,9 @@ function seatRect(first, index) {
 }
 
 /**
- * THE INTERNS' SLOTS (ruling D, card#12444; plan § 15.7.2) — the `STOOL_CAP` places a desk lays interns at, as an ORDERED
+ * THE INTERNS' SLOTS (plan § 15.7.2) — the `STOOL_CAP` places a desk lays interns at, as an ORDERED
  * list, couch-major: couch 0's front seat, then the seat behind it, then the next couch right, so the first interns to
- * arrive fill the couch at the desk's end, and a stable slot index (card#12450's per-call slot) is a place on a couch.
+ * arrive fill the couch at the desk's end, and a stable slot index (the per-call slot) is a place on a couch.
  * Each slot is the intern's rect, box-relative, with `couch`, `row` (its foot line), `index` and its `overdraw`
  * (`internOverdraw()`).
  *
@@ -698,7 +698,7 @@ export function bubbleSeat(box, character, head, crest) {
  * (`BUBBLE_BAND`) stays inside the box set as high as `bubbleSeat()` ever sets one — `BUBBLE_GAP` above the character's
  * frame — and the *+N more* tag does too, above the facts plate at the cap (plan § 15.7.2), so the plate does. A bubble is never
  * wider than the art column (`BUBBLE_MAX_W`), so it never reaches the plate or the tag and is never held above them
- * (card#12446). `resources/furniture-box.js`'s height is held equal to
+ * `resources/furniture-box.js`'s height is held equal to
  * it for its width by `tools/characters/selftest.mjs` § 7b, so the box is derived, never guessed.
  *
  * @returns {number}
@@ -809,7 +809,7 @@ export function seatSolid(box, character) {
 }
 
 /**
- * THE COUCH's FOOTPRINT ON THE FLOOR (§ 6.2's walk note item 3, card#13033) — the plan rect a couch stands on, which the
+ * THE COUCH's FOOTPRINT ON THE FLOOR (§ 6.2's walk note item 3) — the plan rect a couch stands on, which the
  * router keeps every walker off and the 3-D floor fits its couch to (`floor-world.js`'s `couchesOf()`); the 2-D theme's
  * couch is a picture drawn from its end over the same seats (`stoolSlots()`). In px:
  * - `depth`, the couch's depth in plan, along its seats' facing: it leaves an AISLE of `COUCH_STEP − depth` px between one
@@ -866,7 +866,7 @@ function footprintsOf(seats) {
 }
 
 /**
- * EVERY COUCH's FOOTPRINT AT A DESK (card#13033) — box-relative, one a couch of `stoolSlots()` at the cap, whatever the
+ * EVERY COUCH's FOOTPRINT AT A DESK — box-relative, one a couch of `stoolSlots()` at the cap, whatever the
  * desk seats now, so a walk is routed alike whichever stools are held. Read from the layout, never from what was drawn.
  *
  * @returns {list<{x: number, y: number, w: number, h: number}>} couch 0 first, by each slot's `couch`
@@ -991,8 +991,8 @@ export function deskLayout(desk, ctx) {
     const slots = stoolSlots(ctx.box, ctx.character);
     const elements = [];
 
-    // card#11468: the facts column STACKED — the rows this desk carries, in `FACT_ROWS`' order, bottom-up from
-    // just above the interns' back seats (ruling D, card#12444), with no empty row for one it does not carry. Same facts, same widths; only
+    // The facts column STACKED — the rows this desk carries, in `FACT_ROWS`' order, bottom-up from
+    // just above the interns' back seats, with no empty row for one it does not carry. Same facts, same widths; only
     // their y is the stack's. A row is carried exactly when its element is emitted below.
     const badgeRow = clusterOrder(desk).slice(0, BADGES_SHOWN);
     const carried = {

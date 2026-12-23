@@ -665,7 +665,7 @@ for (const g of layer?.children ?? []) {
         defects.push(`${key}: plate order — facts are painted and no facts plate is`);
     }
 
-    // ── the interns' PAINT ORDER (card#12444, plan § 15.7): the back seats are painted before the front ones, each foot
+    // ── the interns' PAINT ORDER (plan § 15.7): the back seats are painted before the front ones, each foot
     // line left to right, so a nearer intern is drawn over a farther one wherever two drawings meet ──
     const stoolsPainted = desk.elements.filter((e) => e.kind === 'stool');
 

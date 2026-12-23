@@ -407,7 +407,7 @@ if (input.mode === 'walks') {
         }
     }
 
-    // card#13033: each desk's couch footprints, one a couch (`couchFootprints()`, as the lattice reads them), for the couch-step guard
+    // Each desk's couch footprints, one a couch (`couchFootprints()`, as the lattice reads them), for the couch-step guard
     const desks = f.desks.map((d) => ({ ...d, couches: [...new Map(internsOf(d, CHARACTER).seats.map((s) => [JSON.stringify(s.couch), s.couch])).values()] }));
 
     const door = pieces.find((c) => c.kind === scene.RESTROOM_DOOR.kind) ?? null;

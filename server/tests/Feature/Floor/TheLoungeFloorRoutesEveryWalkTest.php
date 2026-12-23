@@ -29,7 +29,7 @@ use Tests\TestCase;
  * standing tile and other desk, the margins kept (`ChecksAWalkersBody`, card#12442), no seat's feet stand on its couch,
  * and every intern's — to and from every stool, each couch's front seat and its back seat — stand on no couch footprint
  * but by its own seat's straight step from the front, which every walk from or to its stool starts or ends with
- * (card#13033), along the facing the desk declares (plan § 15.7: toward the desk's right end).
+ * along the facing the desk declares (plan § 15.7: toward the desk's right end).
  *
  * ⛔ THE PLACEMENT RULES (§ 6.6 item 3, § 6.7 item 3, § 10.3, § 10.6 item 6), re-derived from the file: one tall and one
  * low snack table and one restroom door; every wall cell and every standing piece's cell rect inside the grid and outside

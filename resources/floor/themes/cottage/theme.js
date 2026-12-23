@@ -1241,7 +1241,7 @@ const TABLE = Object.freeze({ w: 224.5, h: 147.5, couch_x: 8.5, couch_d: 24, cou
 
 /**
  * THE SIDE SEATING, at every desk with art — a slatted GARDEN BENCH per pair of interns, each running back beside the
- * desk's right end and facing it (card#13529, option B), drawn from its near END (FLOOR.md § 10.4 item 2): the near end's
+ * desk's right end and facing it, drawn from its near END (FLOOR.md § 10.4 item 2): the near end's
  * frame stands in front of and below the front intern's feet — the bench's profile, plain legs under a flat arm rest and
  * the back's post rising behind it to a round finial; behind it the slatted seat runs back up the picture, a striped
  * cushion a place whose top is at its intern's feet, the slatted back along the bench's right edge, and the far end's arm

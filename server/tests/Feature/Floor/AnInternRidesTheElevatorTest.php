@@ -421,7 +421,7 @@ class AnInternRidesTheElevatorTest extends TestCase
         $this->assertEquals($this->threshold($frame), $points[0], 'the walk does not start at the threshold');
         $this->assertEquals($foot, end($points), 'the walk does not end at its slot\'s foot read off the scene');
         $this->assertFrontStep($foot, $points[count($points) - 2], $this->seatFacing($frame), 'reaches');
-        // card#13033: a back seat (`capped-gain`'s eighth intern, at the last slot, the last couch's back seat) is reached
+        // A back seat (`capped-gain`'s eighth intern, at the last slot, the last couch's back seat) is reached
         // the same way, from the aisle in front of its couch.
         [$capFrame, $back] = $this->firstWalk($this->floorRun('capped-gain'), 'arrive');
         $backPoints = $back['legs'][2]['points'];
@@ -793,7 +793,7 @@ class AnInternRidesTheElevatorTest extends TestCase
     }
 
     /**
-     * card#12747: no turn at the plates — two departing interns press on one point. Read on queue-gain-after-boarding,
+     * No turn at the plates — two departing interns press on one point. Read on queue-gain-after-boarding,
      * whose departures reach the plates together. Two-interns' departures do not: its two interns sit one behind the other
      * on a couch, so their walks to the plates differ by more than a press.
      */

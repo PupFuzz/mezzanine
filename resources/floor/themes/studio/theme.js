@@ -1464,8 +1464,7 @@ export function deskProps({ seat_id: seatId }) {
 const TABLE = Object.freeze({ w: 224.5, h: 147.5, couch_x: 8.5, couch_d: 24, couch_step: 56, per_couch: 2, seat_x: 17.5, seat_w: 35, foot_y: 112, seat_dy: 56, foot_lift: 1.3 });
 
 /**
- * THE SIDE SEATING, at every desk with art — a LOW COUCH per pair of interns (the operator's ruling of 2026-10-27 on
- * card#12444, *"Couch A"*, turned by the ruling of 2026-11-20 on card#13529, option B): each running back beside the
+ * THE SIDE SEATING, at every desk with art — a LOW COUCH per pair of interns, each running back beside the
  * desk's right end and facing it, drawn from its near END, as the 2-D floor draws every piece by the face toward the
  * viewer (FLOOR.md § 10.4 item 2). The near arm's end panel stands in front of and below the front intern's feet — the
  * couch's profile: a rolled arm over the seat and the back rising behind it, on little wooden feet; behind it the seat

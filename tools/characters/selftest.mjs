@@ -646,7 +646,7 @@ const slotBad = slots.filter((slot) => {
 });
 check(slots.length === CAP && slotBad.length === 0,
   `each of the ${slots.length} interns' overdraws in chibi-frame units is CHIBI_VIEWBOX (${JSON.stringify(C.CHIBI_VIEWBOX)}), wider than its ${slots[0].w} x ${slots[0].h} rect${slotBad.length ? ` — not slot ${slotBad.map((x) => x.index).join(', ')}` : ''}`);
-// The slots (card#12444's ruling D, turned by plan § 15.7): couch-major — couch 0's front seat on the desk's foot line
+// The slots (plan § 15.7): couch-major — couch 0's front seat on the desk's foot line
 // first, then the seat straight behind it, then the next couch to the right — no two rects meeting, every one inside the
 // box, its overdraw too, on CAP / STOOL_ROWS couches of STOOL_ROWS seats.
 const meet = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
