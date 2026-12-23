@@ -21,7 +21,7 @@ use Illuminate\Support\Facades\DB;
  *                              argument is that it must not be written by anything that can
  *                              freeze with the thing it measures.
  *   `badges` / `badges_since`  `Badges::render()` / `Badges::since()`.
- *   `action` /                 `SeatFacts::action()` / `::longestOpenCall()` / `::session()` /
+ *   `action` / `step` /        `SeatFacts::action()` / `::step()` / `::longestOpenCall()` / `::session()` /
  *   `longest_open_call` /      `::apiErrorType()` / `::blockedSince()` / `::openSubagents()` —
  *   `session` /                the same reads the fold's own version-bearing FINGERPRINT is
  *   `api_error_type` /         built from, so the wire object and the thing that decides
@@ -43,7 +43,7 @@ use Illuminate\Support\Facades\DB;
  * "with nullable members", and the section says why in terms: § 8.3.1's patch "is a shallow
  * merge that replaces a nested object whole, so an implementer must know whether an unpopulated
  * `activity` is `null` or an object of nulls; it is the second". `action`, `longest_open_call`,
- * `task`, `context`, `session` and `retired` ARE nullable objects. The asymmetry is § 8.2.1's,
+ * `step`, `task`, `context`, `session` and `retired` ARE nullable objects. The asymmetry is § 8.2.1's,
  * not a convenience.
  */
 final class SeatObject
@@ -109,6 +109,9 @@ final class SeatObject
                 'tool_name' => (string) $longest->tool_name,
                 'started_received_at' => Clock::wire($longest->opened_received_at),
             ],
+            // § 4.11: what the main agent's latest command is or was. Read whole from `SeatFacts`, which
+            // owns the member's shape for this object and for the fingerprint alike.
+            'step' => SeatFacts::step($state),
             'open_calls' => (int) $state->open_calls,
             'open_turn' => (bool) $state->open_turn,
 
