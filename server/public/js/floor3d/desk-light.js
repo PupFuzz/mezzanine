@@ -42,6 +42,13 @@ export function lightOf(lighting) {
 }
 
 /**
+ * The statement that treats the pixel as shown, reading a desk's figures from the GLSL `vec2` named `light`
+ * (`[fade, saturation]`): the colour kept at the saturation, then mixed the fade of the way from the floor's colour.
+ * The probes find the treatment in a compiled shader by this statement, so it is written here alone.
+ */
+export const treatment = (light) => `gl_FragColor.rgb = mix( deskFloor, mix( vec3( dot( gl_FragColor.rgb, ${LUMA} ) ), gl_FragColor.rgb, ${light}.y ), ${light}.x );`;
+
+/**
  * `material` drawn under a desk's lighting: from `uniform` (`{ value: Vector2 }`) or, with none, from the instance's
  * `deskLight` attribute. Any shader patch the material already carries runs first, and the program cache key keeps it.
  * Each edit follows one of Three's chunk includes; `desk-light-probe.mjs`'s `shader` leg reds when one is gone.
@@ -67,8 +74,7 @@ function treat(material, uniform) {
 
         const light = uniform === null ? 'vDeskLight' : 'deskLight';
 
-        shader.fragmentShader = shader.fragmentShader.replace('#include <colorspace_fragment>',
-            `#include <colorspace_fragment>\ngl_FragColor.rgb = mix( deskFloor, mix( vec3( dot( gl_FragColor.rgb, ${LUMA} ) ), gl_FragColor.rgb, ${light}.y ), ${light}.x );`);
+        shader.fragmentShader = shader.fragmentShader.replace('#include <colorspace_fragment>', `#include <colorspace_fragment>\n${treatment(light)}`);
     };
     material.customProgramCacheKey = () => `${key}|desk-light-${uniform === null ? 'instance' : 'uniform'}`;
 
