@@ -623,7 +623,8 @@ documentation lists what fires `UserPromptSubmit` besides a typed prompt (a sche
 background subagent reporting back, a message from another session) and says a blocking `Stop` hook
 *"prevents Claude from stopping, continues the conversation"*; it does not say that continuation
 fires `UserPromptSubmit`, and every `Stop` this repository has captured carries
-`stop_hook_active: false` (D1 § 17), so no capture shows one. If it does not fire: the reporter has
+`stop_hook_active: false` (D1 § 6's *Harness facts* table, the `Stop` row; the payloads are in
+D1 § 17), so no capture shows one. If it does not fire: the reporter has
 already sent `turn.end`, the step is kept (the newest prompt has not moved), each command reads
 *Now:*-form while it runs, and between commands the line reads *Last:* for the length of the gap. If
 it does fire, the step clears and the next command sets it. Neither is wrong for long; which one
