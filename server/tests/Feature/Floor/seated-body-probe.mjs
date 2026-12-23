@@ -25,6 +25,9 @@
  *   face    — awake, every point of a sitter's face (the eyes, brows, blush and mouth: the ellipse inscribed in
  *             `faceBox()`'s rectangle, `facePatch()`) stands above its desk's top, and its line to the camera crosses no desk, monitor or lamp — from
  *             the entry view, and from the desk focused and zoomed in the notches the browser leg's close views take.
+ *   moved   — a floor painted again with its desk elsewhere, through the shipped `floor3d/body-paint.js`: the sitter, its
+ *             chair and its lean stand as on a floor first painted there. A desk that only moved, or whose interns' couches
+ *             turned, has its body's points read no second time; one whose own chair changed is fitted again.
  *
  * ⚠ WHAT IT DOES NOT SEE: pixels — a face hidden behind another desk's sitter or behind its own body's parts, the
  * look of the lean chosen, and the furniture's triangles inside their boxes (a box is the furniture's outer bound, so a
@@ -54,13 +57,14 @@ const canvasContext = { clearRect() {}, drawImage() {}, fillRect() {} };
 const document = { createElement: () => ({ width: 1, height: 1, getContext: () => canvasContext }) };
 
 const mod = (path) => import(pathToFileURL(join(root, path)).href);
-const { Box3, DoubleSide, Matrix4, Mesh, Raycaster, Vector3 } = await import(THREE);
+const { Box3, DoubleSide, Group, Matrix4, Mesh, PerspectiveCamera, Raycaster, Vector3 } = await import(THREE);
 const { GLTFLoader } = await mod('vendor/three/examples/jsm/loaders/GLTFLoader.js');
 const W = await mod('floor/floor-world.js');
 const { ON_DESK_DEPTH, placementsOf } = await mod('floor3d/furniture-placements.js');
 const { fitted } = await mod('floor3d/furniture.js');
 const { createCreature } = await mod('floor3d/creature-paint.js');
 const { AWAKE, REST, seatFit } = await mod('floor3d/seat-fit.js');
+const { floorBodies } = await mod('floor3d/body-paint.js');
 const { limits } = await mod('floor3d/view-limits.js');
 const { HOME_POLAR, orbitCamera } = await mod('floor3d/camera-frame.js');
 const { ZOOM_STEP } = await mod('wire/camera.js');
@@ -68,8 +72,8 @@ const { FILES } = await import(pathToFileURL(join(KIT, 'map.js')).href);
 const C = await import(pathToFileURL(join(REPO, 'resources', 'characters', 'index.js')).href);
 
 const { scenes } = JSON.parse(readFileSync(0, 'utf8'));
-const legs = { chair: [], seated: [], rest: [], face: [], empty: [] };
-const printed = { bodies: 0, poses: 0, points: 0, faces: 0, sightlines: 0, empty: 0, lean: {}, rests: {} };
+const legs = { chair: [], seated: [], rest: [], face: [], empty: [], moved: [] };
+const printed = { bodies: 0, poses: 0, points: 0, faces: 0, sightlines: 0, empty: 0, moves: 0, fits: 0, lean: {}, rests: {} };
 const EPS = 1e-4;
 /** The browser leg's stage, CSS px, and the zoom notches its close views take from the entry (`closeUp()`). */
 const STAGE = Object.freeze({ width: 1280, height: 800 });
@@ -397,6 +401,107 @@ for (const { run, i, scene } of scenes) {
 
             c.dispose();
         }
+    }
+}
+
+// ── moved: a floor painted again with its desk elsewhere, or changed, stands its sitter as a floor first painted so ──
+
+/** The scene's desk `key` with every drawn thing of it moved `by` (scene px), then `edit`ed; its character stands, so no mark is drawn over it. */
+const redesked = (scene, key, by, edit = (d) => d) => ({
+    ...scene,
+    effects: [],
+    desks: scene.desks.map((d) => (d.key !== key ? d : edit({
+        ...d,
+        box: { ...d.box, x: d.box.x + by.x, y: d.box.y + by.y },
+        anchor_x: d.anchor_x + by.x,
+        elements: d.elements.map((e) => ({ ...e, x: e.x + by.x, y: e.y + by.y, ...(e.kind === 'character' ? { pose: 'stand', animation: null } : {}) })),
+    }))),
+});
+
+/**
+ * A floor's bodies and the sitter `key` on it: `paint(scene)` paints it and answers how the sitter stands — its body's place,
+ * its chair's, and its lean — with `reads`, how many times its body was posed in the world to be measured by that paint.
+ */
+function sitterFloor(key) {
+    const creatures = new Group();
+    const bodies = floorBodies({ document, creatures, marks: new Group(), wake: () => {}, art: () => ({ characters: C }), failed: (ids) => legs.moved.push(`${ids} could not be built`), now: () => 0, seated: () => {} });
+    let reads = 0;
+
+    return async (scene) => {
+        const world = W.floorWorld({ ...scene, desks: scene.desks.filter((d) => d.key === key).map((d) => ({ ...d, elements: d.elements.filter((e) => e.kind !== 'stool') })) });
+        const before = reads;
+
+        bodies.paint(world, 0);
+
+        const deadline = Date.now() + 60_000;
+
+        while (creatures.children.length === 0 && Date.now() < deadline) {
+            await new Promise((resolve) => setTimeout(resolve, 1));
+        }
+
+        const [mesh] = creatures.children;
+
+        if (!Object.hasOwn(mesh, 'updateMatrixWorld')) {
+            const real = mesh.updateMatrixWorld;
+
+            mesh.updateMatrixWorld = function (...args) {
+                reads++;
+
+                return real.apply(this, args);
+            };
+        }
+
+        const measured = reads - before;
+
+        bodies.place(0);
+
+        const chair = placementsOf(world, [], null, bodies.chairs()).get('chair')[0];
+
+        return { reads: measured, stands: { body: mesh.position.toArray(), chair: [chair.at.x, chair.at.y, chair.at.z, chair.w, chair.h, chair.d], lean: bodies.inspect(new PerspectiveCamera(), STAGE).clock[0].seat } };
+    };
+}
+
+{
+    const { run, i, scene } = scenes[0];
+    const desk = scene.desks.find((d) => d.elements.some((e) => e.kind === 'character' && e.pose !== 'empty-chair'));
+    const wider = (d) => ({ ...d, elements: d.elements.map((e) => (e.kind === 'chair' ? { ...e, x: e.x - e.w / 2, w: e.w * 2 } : e)) });
+    const MOVES = [
+        ['moved across and back', redesked(scene, desk.key, { x: 537, y: 211 }), false],
+        ['on a floor grown wider', { ...redesked(scene, desk.key, { x: 0, y: 0 }), extent: { ...scene.extent, w: scene.extent.w + 333 } }, false],
+        ['moved, its interns\' couches turned', redesked(scene, desk.key, { x: -91, y: 47 }, (d) => ({ ...d, seat_facing: { x: -d.seat_facing.y, y: d.seat_facing.x } })), false],
+        ['moved, its own chair wider', redesked(scene, desk.key, { x: 120, y: 0 }, wider), true],
+    ];
+    const paint = sitterFloor(desk.key);
+    let last = (await paint(redesked(scene, desk.key, { x: 0, y: 0 }))).stands;
+    const near = (a, b) => a.every((n, k) => Math.abs(n - b[k]) < 1e-5);
+
+    for (const [name, to, changed] of MOVES) {
+        const where = `[${run} #${i}] ${desk.key} ${name}`;
+        const { reads, stands } = await paint(to);
+        const { stands: want } = await sitterFloor(desk.key)(to);
+
+        printed.moves++;
+        printed.fits += reads > 0 ? 1 : 0;
+
+        if (near(want.chair, last.chair)) {
+            legs.moved.push(`CONTROL: ${where}: its chair belongs where it stood before — nothing moved`);
+        }
+
+        for (const part of ['body', 'chair']) {
+            if (!near(stands[part], want[part])) {
+                legs.moved.push(`${where}: its ${part} stands at ${JSON.stringify(stands[part])}, a floor first painted so stands it at ${JSON.stringify(want[part])}`);
+            }
+        }
+
+        if (JSON.stringify(stands.lean) !== JSON.stringify(want.lean)) {
+            legs.moved.push(`${where}: it sleeps ${JSON.stringify(stands.lean)}, on a floor first painted so ${JSON.stringify(want.lean)}`);
+        }
+
+        if ((reads > 0) !== changed) {
+            legs.moved.push(`${where}: its body was measured ${reads} times over — it is fitted again only when its desk or chair changed`);
+        }
+
+        last = want;
     }
 }
 
