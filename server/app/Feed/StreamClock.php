@@ -10,9 +10,6 @@ namespace App\Feed;
  * step that loop could not drive a single one of AT-D2-15's, AT-D2-19's or AT-D2-25's legs through
  * the real handler. Production binds `App\Feed\MonotonicStreamClock`; the suite binds a scripted one
  * that advances the application clock and performs one scripted server act per tick.
- *
- * ⚠ It is NOT the clock the visibility lag is computed on: that term compares `feed_outbox.created_at`
- * with `now()` (`App\Feed\VisiblePrefix`), the application clock every writer stamps with.
  */
 interface StreamClock
 {

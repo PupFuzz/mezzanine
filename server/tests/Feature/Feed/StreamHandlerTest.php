@@ -11,8 +11,8 @@ use Illuminate\Support\Facades\Auth;
 
 /**
  * `GET /api/fleet/stream` — `docs/design/FLEET-STATE.md § 8.3`'s handler, consumed as the
- * `text/event-stream` the route writes (card#9300). The framing, the first frame, the cursor, the lag
- * and the reload end; the gates with their own AT are in their own files (AT-D2-7, -8, -15, -19, -25).
+ * `text/event-stream` the route writes (card#9300). The framing, the first frame, the cursor,
+ * the tick and the reload end; the gates with their own AT are in their own files (AT-D2-7, -8, -15, -19, -25).
  */
 class StreamHandlerTest extends FeedTestCase
 {
@@ -76,7 +76,6 @@ class StreamHandlerTest extends FeedTestCase
     {
         $this->deliver($this->cleanTurn());
         $this->fold();
-        $this->advanceServerClock(Outbox::VISIBILITY_LAG_S + 1);   // every row so far is visible
 
         $this->assertNotEmpty($this->wire->ofType('seat.delta'), 'the fixture wrote no row to not replay');
 
@@ -86,32 +85,30 @@ class StreamHandlerTest extends FeedTestCase
     }
 
     /**
-     * § 8.3's visibility lag on the tick: a row younger than 2 s is not delivered on the tick that reads
-     * past it, and IS delivered once it ages — the lag delays and never discards.
+     * § 8.3's delivery latency is at most ONE TICK: a row committed while the handler sleeps is delivered by
+     * the read that ends that sleep, with no further tick between them.
      */
-    public function test_a_row_inside_the_visibility_lag_waits_and_is_then_delivered(): void
+    public function test_a_committed_row_is_delivered_by_the_very_next_tick(): void
     {
         $user = $this->enrolled();
-        $seen = [];
+        $delivered = [];
 
         $stream = $this->openStream($user, [
-            $this->reloadLikeRowStep(),                    // a building.layout row at tick 1
-            ...$this->idle(Outbox::VISIBILITY_LAG_S * 4 - 2), // still inside the lag on every one of these
+            ...$this->idle(3),
+            $this->layoutRowStep(),                        // tick 4: committed before tick 4's read
             ...$this->idle(4),
             $this->reloadStep(),
-            ...$this->idle(10),
-        ], function (array $envelope, StreamClient $client) use (&$seen) {
-            $seen[] = [$envelope['t'], $client->frames[count($client->frames) - 1]['tick']];
+        ], function (array $envelope, StreamClient $client) use (&$delivered) {
+            if ($envelope['t'] === 'building.layout') {
+                $delivered[] = $client->frames[count($client->frames) - 1]['tick'];
+            }
         });
 
-        $layout = array_values(array_filter($seen, fn ($s) => $s[0] === 'building.layout'));
-        $this->assertCount(1, $layout, 'the row was lost or duplicated');
-        $this->assertGreaterThanOrEqual(1 + Outbox::VISIBILITY_LAG_S * 4, $layout[0][1],
-            'a row was delivered before it was 2 s old — the lag did not hold it');
+        $this->assertSame([4], $delivered, 'the row was lost, duplicated, or held back past the tick that followed its commit');
         $this->assertContains('feed.close', $stream->types());
     }
 
-    private function reloadLikeRowStep(): \Closure
+    private function layoutRowStep(): \Closure
     {
         return fn () => Outbox::transaction(fn () => Outbox::enqueue(new BuildingLayoutChanged(7, '2026-08-26T12:00:00.000Z')));
     }

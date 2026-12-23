@@ -182,9 +182,8 @@
  *
  * ⛔ THE SCENARIO CLOCK IS THE ONLY CLOCK, AND IT STARTS AT `start()`. Every `at_ms` and every
  * `delay_ms` is measured on it, and a response resolves at `request time + delay_ms`. That is what
- * makes § 2.2's 500 ms connect window REACHABLE at all: against a live D2 the stream delivers a
- * message no sooner than one visibility lag after the row is inserted, so the race would need a
- * snapshot response slower than that. The client cannot tell a scripted 500 ms from a real 2.5 s.
+ * makes § 2.2's 500 ms connect window REACHABLE at all: against a live D2 the
+ * race is whichever of one stream tick and one snapshot response is slower, which no test can hold.
  *
  * ⛔ THE FAKE `EventSource` DROPS EVERY MESSAGE SCHEDULED BEFORE IT WAS CONSTRUCTED, because D2
  * never replays: no `id:` is sent, `Last-Event-ID` is ignored, and the cursor starts at head. A

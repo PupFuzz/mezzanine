@@ -11,11 +11,10 @@ use Tests\TestCase;
  * fetch. Appendix B row 3's gate; fixtures `fx-snapshot-4` and `fx-membership`.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- * ⛔ THE WINDOW IS SCRIPTED, AND THAT IS NOT A WEAKENING. Against a live D2 the stream delivers a
- * message no sooner than one visibility lag after its row is inserted, so the 500 ms race would
- * need a snapshot response slower than that to be reachable at all. The harness schedules
- * deliveries and response times on its own clock; the client cannot tell a scripted 500 ms from a
- * real 2.5 s, and the ordering it is being tested on is the same ordering either way.
+ * ⛔ THE WINDOW IS SCRIPTED, AND THAT IS NOT A WEAKENING. Against a live D2 the race is
+ * whichever of one stream tick and one snapshot response is slower, which no test can hold. The harness
+ * schedules deliveries and response times on its own clock, and the ordering the client is tested on is
+ * the same ordering either way.
  *
  * ⛔ THREE DELTAS, THREE SIDES OF THE WATERMARK. `watermark` delivers one BELOW the snapshot's
  * version, one AT it, and one ABOVE, because "discard what the snapshot already contains" has two
