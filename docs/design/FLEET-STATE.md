@@ -5827,7 +5827,7 @@ never inlined into fleet state, and never carried on a message.**
 
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
-| `GET` | `/api/building` | session+MFA | the **layout** — [FLOOR.md § 4.6](FLOOR.md#46-the-building-layout)'s floors, already keyed, named and sorted — since card#13117 each carries its `name` and its `aliases`, and its `floor` key is the slug of the name — and, for every room that has an authored map, its **`map_version`**. It is what a client fetches beside the snapshot on connect, and again on every `building.layout` |
+| `GET` | `/api/building` | session+MFA | the **layout** — [FLOOR.md § 4.6](FLOOR.md#46-the-building-layout)'s floors, already keyed, named and sorted — since card#13117 each carries its `name` and its `aliases`, and its `floor` key is the slug of the name; since card#15142 `name` is the name the floor is shown by, which for a one-room floor whose stored name is its room's key is that room's name ([FLOOR.md § 4.6](FLOOR.md#46-the-building-layout)'s `name` row) — and, for every room that has an authored map, its **`map_version`**. It is what a client fetches beside the snapshot on connect, and again on every `building.layout` |
 | `GET` | `/api/building/rooms/{install_id}/map` | session+MFA | one room's **map**: the Tiled document the floor draws that room from, with the version it is. Answered from the room's authored document where one is current and from the **shipped default** where none is — the same shape either way, with `source` saying which |
 
 Both require authentication under [§ 9](#9-read-side-authentication)'s browser-only row; both are

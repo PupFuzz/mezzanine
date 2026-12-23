@@ -18,6 +18,9 @@ final class FloorEditReport
     /** The planned floor a room was placed on, whose plan — every `origin`, and its `hallway` — was cleared. */
     public ?string $unplanned = null;
 
+    /** The name a floor showed for its one room and was given as its own when a second room was placed on it. */
+    public ?string $keptName = null;
+
     /** What the act did beyond its ask, in the operator's terms: a sentence per consequence, led by a space, or ''. */
     public function said(): string
     {
@@ -34,6 +37,11 @@ final class FloorEditReport
         if ($this->unplanned !== null) {
             $said[] = sprintf('Floor %s was planned: its rooms\' positions and its hallway are cleared, and the revision '
                 .'before this one still holds them.', $this->unplanned);
+        }
+
+        if ($this->keptName !== null) {
+            $said[] = sprintf('The floor was shown by its room\'s name and now has %s as its own name, at /floor/%s.',
+                $this->keptName, FloorSlug::of($this->keptName));
         }
 
         return $said === [] ? '' : ' '.implode(' ', $said);

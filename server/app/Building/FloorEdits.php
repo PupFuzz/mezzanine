@@ -93,7 +93,8 @@ final class FloorEdits
 
     /**
      * Place room `$room` on the floor at `$slug`, taking it off the floor it is on (`takeOff()`), in the form it was
-     * drawn in there. A planned destination is unplanned (the class header).
+     * drawn in there. A planned destination is unplanned (the class header). A destination shown by its one room's
+     * name (`Building::floorName()`) is renamed to that name in the same document, so its label does not change.
      *
      * @return callable(\stdClass): \stdClass
      */
@@ -110,6 +111,9 @@ final class FloorEdits
                 ));
             }
 
+            // A floor shown by its one room's name keeps that label once it holds two rooms: the name becomes its own.
+            $shown = Building::floorName($entry->name, array_map(strval(...), array_keys(get_object_vars($entry->rooms))), Rooms::live());
+
             $record = self::takeOff($document, $room, $report);
 
             if (self::unplan($entry)) {
@@ -117,6 +121,11 @@ final class FloorEdits
             }
 
             $entry->rooms->{$room} = $record;
+
+            if ($shown !== $entry->name) {
+                self::assignName($document, $entry, $shown, $report);
+                $report->keptName = $shown;
+            }
 
             return $document;
         };

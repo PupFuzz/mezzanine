@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Building\Building;
 use App\Building\BuildingLayout;
 use App\Building\FloorEditReport;
 use App\Building\InvalidBuildingLayout;
@@ -95,12 +96,13 @@ class RoomController extends Controller
 
     /**
      * The floors a new room may be placed on: each floor the current layout composes, by the address the place act
-     * finds it by, and its name.
+     * finds it by, and the name it is shown by.
      *
      * @return list<array{key: string, name: string}>
      */
     private static function floorChoices(BuildingLayout $layout): array
     {
-        return array_map(fn (array $floor): array => ['key' => $floor['floor'], 'name' => $floor['name']], $layout->floors);
+        return array_map(fn (array $floor): array => ['key' => $floor['floor'], 'name' => $floor['name']],
+            Building::shownFloors($layout, Rooms::live()));
     }
 }
