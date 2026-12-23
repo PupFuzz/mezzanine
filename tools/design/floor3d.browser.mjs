@@ -68,6 +68,10 @@ const REDUCE = [{ name: 'prefers-reduced-motion', value: 'reduce' }];
 const FACE_PATCH = 0.1;
 /** How late the kit's files answer in the loop row's restart leg, ms — after the page has drawn and settled. */
 const LATE_KIT_MS = 15000;
+/** How long the `furnished` row holds the kit's kind map, or its model files, before answering. */
+const KIT_HELD_MS = 45000;
+/** The line of `floor-paint.js` that holds a paint until the kit's kind map has answered. */
+const FURNISHED_FIRST = '                    if (!kitAnswered) {';
 /** How long the loop row counts frames at rest with held loops running, s (a paint or two may land in it). */
 const HELD_WINDOW_S = 4;
 /**
@@ -608,6 +612,37 @@ const ROWS = {
     },
   },
 
+  furnished: {
+    what: 'no character stands on bare floor: with the kit\'s kind map answering late, and then with its model files answering late, the frame that first draws the bodies has stood the furniture, every placement standing on the floor drawn — its model or, until its file answers, a box as big as its drawing',
+    base: { run: capFloor(), media: REDUCE },
+    plants: [
+      ['a waiting kit piece drawn as nothing', { plant: [P('js/floor3d/furniture.js', '        standIns(waiting);', '')] }],
+      ['the bodies painted before the kind map answers', { plant: [P(PAINT, FURNISHED_FIRST, '                    if (false) {')] }],
+    ],
+    async run(chrome, c) {
+      const d = [];
+      const f = {};
+      for (const [leg, pattern] of [['map', '^/art/floor/models/kenney-furniture-kit/map\\.js$'], ['files', '^/art/floor/models/.*\\.glb$']]) {
+        const t0 = Date.now();
+        const p = await open(chrome, { ...c, late: { [pattern]: KIT_HELD_MS } }, { kit: false, w: 640, h: 480 });
+        if (p.failed) return { defects: [p.failed], facts: f };
+        try {
+          const i = p.first;
+          const k = i.look;
+          f[leg] = { readAfterMs: Date.now() - t0, bodies: i.bodies, requested: i.requested.length, standing: k.population?.standing ?? null, drawn: k.shade.furniture, furnitureCalls: i.terms.furniture.calls };
+          if (i.requested.length === 0) d.push(`${leg}: ${i.bodies} bodies were drawn before the furniture was stood`);
+          else if (k.shade.furniture < k.population.standing) d.push(`${leg}: ${k.shade.furniture} of the ${k.population.standing} placements standing on the floor were drawn under ${i.bodies} bodies — the rest is bare floor until the kit answers`);
+          if (leg === 'files' && p.glb.size === 0) d.push('CONTROL: files: no kit file had been asked for');
+          // the files are held from their request, which comes after the navigation: a read sooner than the hold saw them unanswered
+          if (leg === 'files' && f[leg].readAfterMs >= KIT_HELD_MS) d.push(`CONTROL: files: the first read came ${f[leg].readAfterMs} ms after the navigation — the files may have answered, so the stand-ins were not measured`);
+          if (i.requested.length > 0 && k.population.standing === 0) d.push(`CONTROL: ${leg}: the cap floor stands no placement on the floor`);
+          if (p.errors.length > 0) d.push(`${leg}: uncaught: ${p.errors[0]}`);
+        } finally { p.close(); }
+      }
+      return { defects: d, facts: f };
+    },
+  },
+
   'no-webgl': {
     what: 'without WebGL 2 the page shows its statement and link, withdraws the stage and the camera, and its list view still lists every desk — never a redirect',
     base: { run: 'floor_rides', args: ['--disable-3d-apis'] },
@@ -925,7 +960,7 @@ const ROWS = {
           f.stopped = [rest, i.frames];
           if (i.frames !== rest) d.push(`with nothing moving, ${i.frames - rest} frame(s) were drawn in a second — the loop did not stop`);
           if (i.swimmers.length > 0) d.push(`under reduced motion ${i.swimmers.length} fish swim — they are drawn still`);
-          // the first-party pieces stand without a file; the kit's pieces add their calls when their files answer
+          // the first-party pieces and the kit's stand-in boxes stand without a file; the models change the calls when their files answer
           const pieces = i.terms.furniture.calls;
           if (p.glb.size === 0) d.push('CONTROL: no kit file had been asked for');
           let before = i.frames;
@@ -933,7 +968,7 @@ const ROWS = {
           if (i.terms.furniture.calls === pieces) d.push('CONTROL: the kit never answered');
           i = await p.settle(600);
           f.late = { calls: [pieces, i.terms.furniture.calls], frames: [before, i.frames] };
-          if (i.terms.furniture.calls > pieces && i.frames <= before) d.push('a kit file answered after the page settled and no frame was drawn — the piece is absent until a gesture');
+          if (i.terms.furniture.calls > pieces && i.frames <= before) d.push('a kit file answered after the page settled and no frame was drawn — the piece stays its stand-in box until a gesture');
         } finally { p.close(); }
       }
       // 2 — held loops (the run's working desks) with the camera still: their step rate, not the display's
@@ -1419,24 +1454,8 @@ const ROWS = {
         const d = [];
         const f = { leaves: [] };
         const out = argOf('--out') !== null && !(c.plant ?? []).length ? argOf('--out') : null;
-        // the marks before the walk, read across a whole pulse (`SLEEP_LOOP` loop frames): their levels step
-        const reads = [];
-        for (let k = 0; k < CHARACTERS.SLEEP_LOOP; k++) {
-          reads.push(JSON.stringify((await p.inspect()).marks.filter((m) => m.kind !== 'thought').map((m) => m.levels)));
-          await sleep(1000 / LOOP_FPS);
-        }
-        f.marks = [...new Set(reads)].length;
-        if (out !== null) {
-          const sleeper = (await p.inspect()).marks.find((m) => m.kind === 'zs');
-          if (sleeper !== undefined) {
-            await closeUp(p, sleeper.key, 9);
-            writeFileSync(join(out, 'floor3d-marks.png'), await p.shot());
-            await p.ev(`document.getElementById('floor-fit').click()`);
-            await sleep(600);
-          }
-        }
-        if (reads[0] === '[]') d.push('CONTROL: no sleeper or marker on the floor — the marks were not read');
-        else if (f.marks === 1) d.push(`the marks read ${reads[0]} at every read across a whole pulse — they do not step`);
+        // The walk first, read from the first paint on: its delta lands at a fixed page time, and on a loaded host, where
+        // one inspection takes seconds, a pulse of the marks' reads outlasts the whole walk.
         let open = false, walked = false, shot = false, rode = 0;
         const shade = shadeTracker();
         // the pictures: near the back desk the elevator stands by, the walker walking out from it
@@ -1463,6 +1482,24 @@ const ROWS = {
           if (walker !== undefined && out !== null && !existsSync(join(out, 'floor3d-walker.png')) && walker.t > 2000) writeFileSync(join(out, 'floor3d-walker.png'), await p.shot());
           if (open && walked && walker === undefined && l !== null && Math.abs(l[0][0] - l[0][1]) < 1e-6) break;
         }
+        // the marks after the walk, read across a whole pulse (`SLEEP_LOOP` loop frames): their levels step
+        const reads = [];
+        for (let k = 0; k < CHARACTERS.SLEEP_LOOP; k++) {
+          reads.push(JSON.stringify((await p.inspect()).marks.filter((m) => m.kind !== 'thought').map((m) => m.levels)));
+          await sleep(1000 / LOOP_FPS);
+        }
+        f.marks = [...new Set(reads)].length;
+        if (out !== null) {
+          const sleeper = (await p.inspect()).marks.find((m) => m.kind === 'zs');
+          if (sleeper !== undefined) {
+            await closeUp(p, sleeper.key, 9);
+            writeFileSync(join(out, 'floor3d-marks.png'), await p.shot());
+            await p.ev(`document.getElementById('floor-fit').click()`);
+            await sleep(600);
+          }
+        }
+        if (reads[0] === '[]') d.push('CONTROL: no sleeper or marker on the floor — the marks were not read');
+        else if (f.marks === 1) d.push(`the marks read ${reads[0]} at every read across a whole pulse — they do not step`);
         const i = await p.inspect();
         f.end = i.room.leaves;
         if (!walked) d.push('CONTROL: no walker was in flight — the leaves were not read against a walk');
@@ -1924,13 +1961,14 @@ const ROWS = {
     },
   },
   lighting: {
-    what: 'a degraded desk is lit as the 2-D floor lights it (§ 7.3): every piece of its furniture, its screen and the bodies seated at it drawn under its lighting\'s figures, for a desk of every lighting at once; and a desk the feed moves between lit and offline is redrawn live — its top, read off the canvas, dark at the dark figure of its lit brightness, and lit again after it if the page was drawn before it left',
+    what: 'a degraded desk is lit as the 2-D floor lights it (§ 7.3): every piece of its furniture, its screen and the bodies seated at it drawn under its lighting\'s figures, for a desk of every lighting at once; and a desk the feed moves between lit and offline is redrawn live — its top, read off the canvas, faded toward the floor\'s boards by the dark figure, and lit again after it if the page was drawn before it left',
     base: { run: degraded(), media: REDUCE },
     plants: [
       ['the bodies never lit as their desk', { plant: [P(BODIES, '        c.light(s.lighting);\n', '')] }],
       ['the screens never lit as their desk', { plant: [P(ROOM, '            s.light.set(desk.lighting);\n', '')] }],
       ['the furniture lit in full whatever its desk', { plant: [P('js/floor3d/furniture-placements.js', 'desk: desk.key, lighting: desk.lighting', "desk: desk.key, lighting: 'full'")] }],
-      ['the treatment never reaching the pixel', { plant: [P('js/floor3d/desk-light.js', '${light}.y ) * ${light}.x;`);', '${light}.y ) * 1.0;`);')] }],
+      ['the treatment never reaching the pixel', { plant: [P('js/floor3d/desk-light.js', '${light}.y ), ${light}.x );`);', '${light}.y ), 1.0 );`);')] }],
+      ['a faded desk drawn darker, toward black', { plant: [P('js/floor3d/desk-light.js', 'gl_FragColor.rgb = mix( deskFloor, mix( vec3( dot( gl_FragColor.rgb, ${LUMA} ) ), gl_FragColor.rgb, ${light}.y ), ${light}.x );', 'gl_FragColor.rgb = mix( vec3( dot( gl_FragColor.rgb, ${LUMA} ) ), gl_FragColor.rgb, ${light}.y ) * ${light}.x;')] }],
     ],
     async run(chrome, c) {
       const p = await open(chrome, c);
@@ -1963,10 +2001,14 @@ const ROWS = {
         for (const want of Object.keys(LIGHTING)) if (!shown.has(want)) d.push(`CONTROL: no desk was drawn ${want} — the run's degraded desks were not drawn so`);
         if (!first.i.clock.some((x) => x.desk !== null && !sameFigures(x.light, figuresOf('full')))) d.push('CONTROL: no seated body stands at a degraded desk — the bodies\' lighting was not measured');
         if (lit.lighting !== 'full' || dark.lighting !== 'dark') d.push(`CONTROL: ${DARK.seat} was drawn ${first.lighting} and then ${second.lighting} — the feed's change between lit and dark was not drawn`);
-        const ratio = dark.top / lit.top;
-        const want = LIGHTING.dark.fade / LIGHTING.full.fade;
+        // A faded desk is mixed toward the floor's boards as shown by its fade, so its top's luminance sits that share of
+        // the way from the boards' to its lit own.
+        const floor = 255 * [0.2126, 0.7152, 0.0722].reduce((sum, w, k) => sum + w * lit.i.look.boards[k], 0);
+        const want = floor + LIGHTING.dark.fade * (lit.top - floor);
+        const ratio = (dark.top - floor) / (lit.top - floor);
         if (!(lit.top > 40)) d.push(`CONTROL: ${DARK.seat}'s top reads ${lit.top.toFixed(1)} lit — too dark a patch to measure a dimming on`);
-        else if (Math.abs(ratio - want) > 0.05) d.push(`${DARK.seat} offline draws its top at ${ratio.toFixed(3)} of its lit brightness — not the dark figure ${want}`);
+        else if (!(Math.abs(lit.top - floor) > 20)) d.push(`CONTROL: ${DARK.seat}'s top reads ${lit.top.toFixed(1)} lit, the floor's boards ${floor.toFixed(1)} — too close to measure a fade between`);
+        else if (Math.abs(dark.top - want) > 0.05 * Math.abs(lit.top - floor)) d.push(`${DARK.seat} offline draws its top at ${dark.top.toFixed(1)} — not ${want.toFixed(1)}, the dark figure ${LIGHTING.dark.fade} of the way from the floor's boards (${floor.toFixed(1)}) to its lit ${lit.top.toFixed(1)}`);
         if (first.lighting === 'full') {
           const back = await at('full', 'back');
           if (back.lighting !== 'full') d.push(`CONTROL: ${DARK.seat} is ${back.lighting} once it is back — not full`);

@@ -127,7 +127,7 @@ const compiled = (material, lib) => {
 };
 const LINE = 'float inked = 1.0 - smoothstep(';
 const RIM = 'outgoingLight = mix( outgoingLight, inkRim,';
-const TREAT = 'gl_FragColor.rgb = mix( vec3( dot( gl_FragColor.rgb,';
+const TREAT = 'gl_FragColor.rgb = mix( deskFloor, mix( vec3( dot( gl_FragColor.rgb,';
 /** Where the line, the rim and a desk's treatment fall in a compiled fragment stage, against Three's own chunks. */
 const orderDefects = (name, shader, desk) => {
     const f = shader.fragmentShader;

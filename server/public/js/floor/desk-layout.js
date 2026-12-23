@@ -194,6 +194,13 @@ export const PLATED_KINDS = Object.freeze(['label', 'currency', 'lag', 'gauge-ba
  */
 export const CHARACTER_SCALE = 3.75;
 
+/**
+ * How far the character's foot line stands below the desk's slab top, px: the rect grows upward from it, the chair and
+ * the desk keep their place under it. The 3-D floor seats its sitters at the same height under
+ * the desk's top (`floor/floor-world.js`'s `SEAT_Y_U`).
+ */
+export const FOOT_UNDER_SLAB = 26;
+
 /** § 8's cap on the interns drawn: the array D2 caps at 8 (§ 8.1's chosen cap). */
 export const STOOL_CAP = 8;
 
@@ -475,9 +482,8 @@ export function deskRects(box, character) {
     const rowY = stackRows(FACT_ROWS, rows);
 
     return Object.freeze({
-        // THE FOOT LINE is pinned 26 px under the desk's slab, where card#11058's rect stood it (card#12444): a taller
-        // rect grows UPWARD, and the chair and the desk keep their place under it.
-        character: { x: sitter, y: slab + 26 - ch, w: cw, h: ch },
+        // THE FOOT LINE is pinned `FOOT_UNDER_SLAB` under the desk's slab: a taller rect grows UPWARD.
+        character: { x: sitter, y: slab + FOOT_UNDER_SLAB - ch, w: cw, h: ch },
         chair: { x: sitter, y: slab - 38, w: cw, h: 64 },
         placeholder: { x: 0, y: top, w: ART_W, h: H - 36 - top },
         'desk-sprite': desk,

@@ -50,9 +50,11 @@
  * desk lighting from its mesh's own `deskLight` attribute, one entry a placement, so a dimmed desk costs no draw call.
  * The placements carry the lighting, so a desk whose lighting changes stands the furniture again on the next paint.
  *
- * ⛔ IT DECIDES NOTHING ABOUT WHAT STANDS WHERE: `rebuild(world)` places what the world carries, and a file that has not
- * answered yet draws nothing until it does — `ready()` is called then, so the page draws the floor again (plan § 3.5's
- * restart on a late resource).
+ * ⛔ IT DECIDES NOTHING ABOUT WHAT STANDS WHERE: `rebuild(world)` places what the world carries, and a kit piece whose file
+ * has not answered yet stands as a plain box in the placeholder's trim, as big as its drawing (`standIns()`: one instanced
+ * mesh for the waiting pieces at desks and one for the rest, at most two calls where the loaded files cost one a
+ * primitive), so the room is never drawn bare while its models load; when the file answers the box is replaced by the
+ * model and `ready()` is called, so the page draws the floor again (plan § 3.5's restart on a late resource).
  */
 
 import {
@@ -90,7 +92,7 @@ export function loadKitMap() {
 }
 
 /** A placeholder desk's box: the slab the 2-D floor draws as a plain rectangle (§ 9 F14), in the house's trim. */
-const PLACEHOLDER = '#c9bfb0';
+export const PLACEHOLDER = '#c9bfb0';
 
 const Y = new Vector3(0, 1, 0);
 
@@ -312,6 +314,8 @@ export function createFurniture(group, { map, theme, palette, rules, pixelRatio,
     const vertexColoured = lined({ vertexColors: true });
     const seeThrough = lined({ vertexColors: true, transparent: true, opacity: GLASS_OPACITY, depthWrite: false });
     const placeholder = treatEachInstance(lined({ color: new Color(PLACEHOLDER) }));
+    /** a waiting kit piece's stand-in away from the desks (`standIns()`), in the placeholder's trim */
+    const standIn = lined({ color: new Color(PLACEHOLDER) });
     /** each material lit from within after dark → its `kind/material` key in `LOOK.glow.lit` */
     const glowing = new Map();
     /** how brightly they glow, 0 to 1: `glow()`'s level */
@@ -359,6 +363,8 @@ export function createFurniture(group, { map, theme, palette, rules, pixelRatio,
     /** what the last stand covers of the floor: `{ kind, at, hw, hd, turn, facing? }` a placement drawn */
     let footprints = [];
     let last = null;
+    /** desk key → its chair fitted round the body drawn on it, as the last rebuild was handed them */
+    let chairs = new Map();
     /** what the last stand placed, and how many files had answered — a paint that changes neither rebuilds nothing */
     let stood = null;
 
@@ -548,8 +554,26 @@ export function createFurniture(group, { map, theme, palette, rules, pixelRatio,
         }
     };
 
+    /**
+     * A plain box in the placeholder's trim at each placement of `waiting` (`[kind, placement]`), as big as the piece's
+     * drawing, until its kit file answers: one instanced mesh for those at desks (lit as their desks are) and one for the
+     * rest, so the room never shows bare floor where its furniture will stand.
+     */
+    const standIns = (waiting) => {
+        for (const atDesks of [true, false]) {
+            const these = waiting.filter(([, p]) => (p.desk !== undefined) === atDesks);
+
+            if (these.length > 0) {
+                const matrices = these.map(([, p]) => fitted(SLAB_BOX, p));
+
+                instanced(slabGeometry, atDesks ? placeholder : standIn, matrices, atDesks ? these.map(([, p]) => p) : null);
+                footprints.push(...these.map(([kind, p], i) => footprintOf(kind, SLAB_BOX, matrices[i], p)));
+            }
+        }
+    };
+
     const stand = (world) => {
-        const placed = placementsOf(world, map.DRESSED, dressing3d);
+        const placed = placementsOf(world, map.DRESSED, dressing3d, chairs);
         const signature = `${models.size}|${JSON.stringify([...placed])}`;
 
         if (signature === stood) {
@@ -558,6 +582,8 @@ export function createFurniture(group, { map, theme, palette, rules, pixelRatio,
 
         stood = signature;
         clear();
+        /** each placement of a kit kind whose file has not answered yet: `[kind, placement]` */
+        const waiting = [];
 
         for (const [kind, placements] of placed) {
             const file = map.FILES[kind];
@@ -571,7 +597,9 @@ export function createFurniture(group, { map, theme, palette, rules, pixelRatio,
                 request(file);
                 const model = models.get(file);
 
-                if (model !== undefined) {
+                if (model === undefined) {
+                    waiting.push(...placements.map((p) => [kind, p]));
+                } else {
                     // a kind is placed at desks or never (`placementsOf()`), so its first placement says which
                     const atDesks = placements[0].desk !== undefined;
 
@@ -592,12 +620,18 @@ export function createFurniture(group, { map, theme, palette, rules, pixelRatio,
                 firstParty(placements, (size) => dressing3d(dressings.get(kind), size)?.parts ?? null, DETAIL.chibi);
             }
         }
+
+        standIns(waiting);
     };
 
     return {
-        /** Stand the world's furniture, replacing the last; a kit file not yet answered is requested and drawn when it does. */
-        rebuild(world) {
+        /**
+         * Stand the world's furniture, replacing the last; a kit file not yet answered is requested, its pieces boxes until
+         * it does. `seated` maps a desk's key to its chair fitted round the body drawn on it (`placementsOf()`'s `chairs`).
+         */
+        rebuild(world, seated = new Map()) {
             last = world;
+            chairs = seated;
             stand(world);
         },
 
@@ -627,7 +661,7 @@ export function createFurniture(group, { map, theme, palette, rules, pixelRatio,
          * How many placements the world stands on the floor — at `y` 0 and not set into a wall, a dressing not one —
          * whether drawn yet or not: the population the browser leg holds the ground shade's furniture rects to.
          */
-        standing: () => (last === null ? 0 : [...placementsOf(last, map.DRESSED, dressing3d)].filter(([kind]) => !dressings.has(kind))
+        standing: () => (last === null ? 0 : [...placementsOf(last, map.DRESSED, dressing3d, chairs)].filter(([kind]) => !dressings.has(kind))
             .flatMap(([, placements]) => placements).filter(standsOnFloor).length),
 
         /**
@@ -674,7 +708,7 @@ export function createFurniture(group, { map, theme, palette, rules, pixelRatio,
 
             slabGeometry.dispose();
 
-            for (const m of [...materials.values(), ...panes.values(), vertexColoured, seeThrough, placeholder]) {
+            for (const m of [...materials.values(), ...panes.values(), vertexColoured, seeThrough, placeholder, standIn]) {
                 m.dispose();
             }
 
