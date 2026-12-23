@@ -1435,24 +1435,8 @@ const ROWS = {
         const d = [];
         const f = { leaves: [] };
         const out = argOf('--out') !== null && !(c.plant ?? []).length ? argOf('--out') : null;
-        // the marks before the walk, read across a whole pulse (`SLEEP_LOOP` loop frames): their levels step
-        const reads = [];
-        for (let k = 0; k < CHARACTERS.SLEEP_LOOP; k++) {
-          reads.push(JSON.stringify((await p.inspect()).marks.filter((m) => m.kind !== 'thought').map((m) => m.levels)));
-          await sleep(1000 / LOOP_FPS);
-        }
-        f.marks = [...new Set(reads)].length;
-        if (out !== null) {
-          const sleeper = (await p.inspect()).marks.find((m) => m.kind === 'zs');
-          if (sleeper !== undefined) {
-            await closeUp(p, sleeper.key, 9);
-            writeFileSync(join(out, 'floor3d-marks.png'), await p.shot());
-            await p.ev(`document.getElementById('floor-fit').click()`);
-            await sleep(600);
-          }
-        }
-        if (reads[0] === '[]') d.push('CONTROL: no sleeper or marker on the floor — the marks were not read');
-        else if (f.marks === 1) d.push(`the marks read ${reads[0]} at every read across a whole pulse — they do not step`);
+        // The walk first, read from the first paint on: its delta lands at a fixed page time, and on a loaded host, where
+        // one inspection takes seconds, a pulse of the marks' reads outlasts the whole walk.
         let open = false, walked = false, shot = false, rode = 0;
         const shade = shadeTracker();
         // the pictures: near the back desk the elevator stands by, the walker walking out from it
@@ -1479,6 +1463,24 @@ const ROWS = {
           if (walker !== undefined && out !== null && !existsSync(join(out, 'floor3d-walker.png')) && walker.t > 2000) writeFileSync(join(out, 'floor3d-walker.png'), await p.shot());
           if (open && walked && walker === undefined && l !== null && Math.abs(l[0][0] - l[0][1]) < 1e-6) break;
         }
+        // the marks after the walk, read across a whole pulse (`SLEEP_LOOP` loop frames): their levels step
+        const reads = [];
+        for (let k = 0; k < CHARACTERS.SLEEP_LOOP; k++) {
+          reads.push(JSON.stringify((await p.inspect()).marks.filter((m) => m.kind !== 'thought').map((m) => m.levels)));
+          await sleep(1000 / LOOP_FPS);
+        }
+        f.marks = [...new Set(reads)].length;
+        if (out !== null) {
+          const sleeper = (await p.inspect()).marks.find((m) => m.kind === 'zs');
+          if (sleeper !== undefined) {
+            await closeUp(p, sleeper.key, 9);
+            writeFileSync(join(out, 'floor3d-marks.png'), await p.shot());
+            await p.ev(`document.getElementById('floor-fit').click()`);
+            await sleep(600);
+          }
+        }
+        if (reads[0] === '[]') d.push('CONTROL: no sleeper or marker on the floor — the marks were not read');
+        else if (f.marks === 1) d.push(`the marks read ${reads[0]} at every read across a whole pulse — they do not step`);
         const i = await p.inspect();
         f.end = i.room.leaves;
         if (!walked) d.push('CONTROL: no walker was in flight — the leaves were not read against a walk');
