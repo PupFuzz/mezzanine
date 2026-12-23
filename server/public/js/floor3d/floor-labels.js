@@ -67,7 +67,10 @@ function linesOf(label) {
         case 'facts':
             return label.model.map((f) => f.text);
         case 'bubble':
-            return [...label.model.lines.map((l) => l.text), ...(typeof label.model.source === 'string' ? [label.model.source] : [])];
+            // the 2-D title as one string (its ellipsis where the 2-D wrap cut it): the 2-D lines are cut at the
+            // drawing's width, not the plaque's, so the plaque wraps the whole title itself, `.floor3d-bubble` clamping
+            // it to two lines
+            return [label.model.text, ...(typeof label.model.source === 'string' ? [label.model.source] : [])];
         default:
             throw new RangeError(`no label of kind "${label.kind}"`);
     }

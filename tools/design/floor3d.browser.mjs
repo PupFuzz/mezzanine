@@ -228,6 +228,13 @@ const FURNITURE = 22 * K + DRESSINGS;
 /** floor_rides with no stream messages after the snapshot: nothing but the viewer wakes the page. */
 const quiet = () => ({ ...fixtureRun('floor_rides'), messages: [] });
 
+/** floor_rides with its first desk thinking a 124-character title, longer than two lines of a bubble. */
+const long = () => {
+  const run = structuredClone(quiet());
+  run.http['/api/fleet/snapshot'][0].body.installs[0].seats[0].task.title = 'the ingest endpoint, its schema checks, its retry queue and the dead-letter table, with the runbook for every published desk';
+  return run;
+};
+
 /** floor_rides with every desk stalled (A8, a still pose) and no interns: with motion on, nothing moves but the viewer. */
 const stillDesks = () => {
   const run = structuredClone(quiet());
@@ -523,6 +530,11 @@ const AA = 4.5;
 /** The most of a status's or a bubble's plaque that may be its own colour: a quarter of the scene, at least, shows through
  *  (`FLOOR.md` § 12's *3-D thought plaques* row). */
 const PLAQUE_MOST = 0.75;
+/** A walker's thought longer than any shipped line (the longest is 40 characters), yet held whole by the 2-D wrap on its
+ *  two lines, each wider than a desk's bubble's text (`BUBBLE_MOST_W`): a desk's clamp would cut its second. */
+const LONG_THOUGHT = 'Taking a restroom break, then back to the review queue and the pull request';
+/** The widest a desk's bubble's text on the 3-D floor may stand, in CSS px, inside its padding (its `max-width`). */
+const BUBBLE_MOST_W = 160;
 /** A computed CSS colour — `rgb()`, `rgba()` or `color(srgb …)` — as `[r, g, b, alpha]`, each 0 to 1. */
 const rgba = (css) => {
   const n = css.match(/[\d.]+/g).map(Number);
@@ -1023,9 +1035,11 @@ const ROWS = {
   },
 
   labels: {
-    what: 'the labels: the status reads the same from in front of its desk and from behind it, and from both it and the bubble start to the right of its sitter\'s face, the bubble over the status and clear of it; every status and bubble a plaque at most three quarters its own colour, its ink at WCAG AA on it over white and over black; a Tab onto a desk\'s name moves the target to that desk; every desk is a row of the list view while a label behind the eye is not drawn',
-    base: { run: quiet(), media: REDUCE },
+    what: 'the labels: the status reads the same from in front of its desk and from behind it, and from both it and the bubble start to the right of its sitter\'s face, the bubble over the status and clear of it; every status and bubble a plaque at most three quarters its own colour, its ink at WCAG AA on it over white and over black; every desk bubble\'s text at most 160 px wide, its title at most two lines and its source one; a Tab onto a desk\'s name moves the target to that desk; every desk is a row of the list view while a label behind the eye is not drawn',
+    base: { run: long(), media: REDUCE },
     plants: [
+      ['the bubble\'s title wrapped free, more than two lines tall', { plant: [P('css/mezzanine.css', '    -webkit-line-clamp: 2;\n    line-clamp: 2;\n', '')] }],
+      ['the bubble as wide as it was before', { plant: [P('css/mezzanine.css', '.floor3d-bubble:not(.floor3d-thought) {\n    max-width: 160px;', '.floor3d-bubble:not(.floor3d-thought) {\n    max-width: 200px;')] }],
       ['the status drawn on the monitor only, with no label', { plant: [P('js/floor3d/floor-labels.js', '            const wanted = [...world.labels]', "            const wanted = [...world.labels].filter((l) => l.kind !== 'status')")] }],
       ['a focused name leaving the target where it was', { plant: [P('js/floor3d/floor-labels.js', '                focused({ x: (slab.left + slab.right) / 2, z: (slab.back + slab.front) / 2 }, seat);', '')] }],
       ['every label centred on its point, the status over its sitter\'s face', { plant: [P('js/floor3d/floor-labels.js', '        object.center.set(label.anchor.pin.x, label.anchor.pin.y);', '')] }],
@@ -1093,6 +1107,16 @@ const ROWS = {
           const worst = Math.min(...[[0, 0, 0], [1, 1, 1]].map((under) => contrast(fg.slice(0, 3), bg.slice(0, 3).map((v, k) => v * bg[3] + under[k] * (1 - bg[3])))));
           if (!(bg[3] <= PLAQUE_MOST)) d.push(`${id}'s plaque is ${ground}, more than ${PLAQUE_MOST} of its own colour`);
           if (!(worst >= AA)) d.push(`${id}'s ink ${ink} reads at ${worst.toFixed(2)}:1 on its plaque ${ground} over white or black, under AA's ${AA}:1`);
+        }
+        // every bubble at most BUBBLE_MOST_W wide, its title at most two lines tall and its source line one — the first
+        // desk thinking a long title (`long()`), so a plaque that wraps it freely stands taller than two lines
+        const sizes = await p.ev(`[...document.querySelectorAll('#floor3d-labels .floor3d-bubble')].map((e) => { const s = getComputedStyle(e), lh = parseFloat(s.lineHeight); return [e.dataset.key, Math.round(e.getBoundingClientRect().width - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight)), [...e.children].map((c) => c.getBoundingClientRect().height / lh), e.firstElementChild?.textContent.length ?? 0]; })`);
+        f.bubbles = sizes.map(([key, w, lines, chars]) => ({ key, w, lines: lines.map((n) => +n.toFixed(2)), chars }));
+        if (!sizes.some(([, , , chars]) => chars >= 100)) d.push('CONTROL: no bubble with a title of 100 characters or more — the clamp was not read');
+        for (const [key, w, [title, ...rest]] of sizes) {
+          if (!(w <= BUBBLE_MOST_W)) d.push(`${key}'s bubble text is ${w} px wide, wider than ${BUBBLE_MOST_W} px`);
+          if (!(title <= 2.05)) d.push(`${key}'s bubble title stands ${title.toFixed(2)} lines tall, more than two`);
+          for (const n of rest) if (!(n <= 1.05)) d.push(`${key}'s bubble source line stands ${n.toFixed(2)} lines tall, more than one`);
         }
         // a label behind the eye: the target on the front desk, the eye turned to the band's side of it, brought in close
         // and down to the floor's level — looking at the front edge, the back row is behind it
@@ -1594,6 +1618,47 @@ const ROWS = {
         const i = await p.inspect();
         f.after = i.terms.transient.calls;
         if (seen && i.transient.birds + i.transient.envelopes + i.transient.rings > 0) d.push(`after the round the transient drawings are still drawn: ${JSON.stringify(i.transient)}`);
+        if (p.errors.length > 0) d.push(`uncaught: ${p.errors[0]}`);
+        return { defects: d, facts: f };
+      } finally { p.close(); }
+    },
+  },
+
+  thought: {
+    what: 'a walker\'s thought: its plaque as `floor3d/body-paint.js` builds it (that file\'s class list, one span per line of `snackThought()` on the page\'s measurer) over a line longer than any shipped one (`LONG_THOUGHT`, both its 2-D lines wider than a desk\'s bubble\'s text), laid in the served 3-D page\'s marks layer, shows it whole, every line uncut',
+    base: { run: fixtureRun('idle-visit'), media: [] },
+    plants: [
+      ['the walker\'s thought clamped as a desk\'s bubble', { plant: [P('css/mezzanine.css', ':not(.floor3d-thought)', '')] }],
+    ],
+    async run(chrome, c) {
+      // the class list `thinkBody()` gives a walker's thought, read from the shipped painter
+      const cls = /markOf\('([^']*\bfloor3d-thought\b[^']*)'/.exec(readFileSync(join(JS, 'floor3d', 'body-paint.js'), 'utf8'))?.[1] ?? null;
+      if (cls === null) return { defects: ['CONTROL: no walker\'s thought class list in floor3d/body-paint.js — the plaque was not built'], facts: {} };
+      const p = await open(chrome, c, { kit: false });
+      if (p.failed) return { defects: [p.failed], facts: {} };
+      try {
+        const d = [];
+        const f = { cls };
+        // A scheduled walk is not waited for: the fixture's restroom walker was not seen drawn in 300 s of this page on a
+        // loaded host. The plaque is built from the shipped wrap and the painter's markup instead, and laid where the
+        // painter lays it, so the served CSS is what is read: each line's text, its 2-D width, how far its text runs past
+        // its box across and down, and how many lines it stands on (a line the plaque's italic face sets wider than its
+        // 200 px wraps, uncut).
+        f.spans = await p.ev(`(async () => {
+          const [{ snackThought }, { measurer }] = await Promise.all([import('/js/floor/scene.js'), import('/js/floor/painter.js')]);
+          const t = snackThought(${JSON.stringify(LONG_THOUGHT)}, measurer(), { size: { h: 0 }, frame: { h: 0 } });
+          const e = document.createElement('div');
+          e.className = ${JSON.stringify(cls)};
+          e.replaceChildren(...t.lines.map((l) => Object.assign(document.createElement('span'), { textContent: l.text })));
+          document.getElementById('floor3d-marks').append(e);
+          return [...e.children].map((s, i) => [s.textContent, Math.round(t.lines[i].w), s.scrollWidth - s.clientWidth, s.scrollHeight - s.clientHeight, Math.round(s.clientHeight / parseFloat(getComputedStyle(s).lineHeight))]);
+        })()`);
+        const spans = f.spans;
+        // the 2-D widths, which the plaque's CSS does not touch: each line wider than a desk's bubble's text
+        if (spans.length !== 2 || spans.some(([, w]) => w <= BUBBLE_MOST_W)) d.push(`CONTROL: the thought stands on ${spans.length} 2-D line(s) ${JSON.stringify(spans.map(([, w]) => w))} px wide, not two each wider than a desk's bubble's ${BUBBLE_MOST_W} px, so a desk's clamp on it would change nothing this row could see`);
+        const text = spans.map(([t]) => t).join(' ');
+        if (text !== LONG_THOUGHT) d.push(`the thought reads "${text}", not the whole line "${LONG_THOUGHT}"`);
+        for (const [t, , wide, tall] of spans) if (wide > 1 || tall > 1) d.push(`the thought's line "${t}" is cut: ${wide} px wider and ${tall} px taller than its box`);
         if (p.errors.length > 0) d.push(`uncaught: ${p.errors[0]}`);
         return { defects: d, facts: f };
       } finally { p.close(); }
