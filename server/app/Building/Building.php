@@ -36,7 +36,8 @@ namespace App\Building;
  * floor. Two runtimes, one rule: `tests/fixtures/building/compose-cases.json` is the one statement
  * of it, and both `Tests\Feature\Building` and `Tests\Feature\Lobby` are held to it.
  *
- * ⭐ IT CARRIES THE FLOOR'S NAME AND ITS FORMER ADDRESSES (card#13117): `name` is what every surface renders and
+ * ⭐ IT CARRIES THE FLOOR'S NAME AND ITS FORMER ADDRESSES (card#13117): `name` is the name the layout it is given
+ * carries — the browser's is `GET /api/building`'s, already the name each floor is shown by (`floorName()`) — and
  * `aliases` is what the floor route redirects from (§ 4.4's precedence: current slug, alias, room key) — the
  * browser's composition is what the floor route resolves against, so the aliases ride it.
  *
@@ -60,6 +61,36 @@ final class Building
 
     /** The Unassigned floor's name, as every surface renders it. */
     public const UNASSIGNED_NAME = 'Unassigned';
+
+    /**
+     * ⭐ THE ONE RULE FOR THE NAME A FLOOR IS SHOWN BY. A floor holding one room, whose own name is exactly that room's
+     * key, is shown by the room's name when the room has one: the key-as-name is the name a floor got when nobody
+     * named it, and the room's name is the one the operator edits on the Rooms page. Every other floor — a name of
+     * its own, or two rooms or more — is shown by its own name. The floor's address stays the slug of its own name.
+     *
+     * @param  list<string>  $rooms  the floor's room keys
+     * @param  array<string, string|null>  $roomNames  room key => its name, null for none (`Rooms::live()`)
+     */
+    public static function floorName(string $name, array $rooms, array $roomNames): string
+    {
+        return $rooms === [$name] ? ($roomNames[$name] ?? $name) : $name;
+    }
+
+    /**
+     * The layout's floors with each `name` the one it is shown by (`floorName()`) — what `GET /api/building` serves,
+     * so every browser surface reads the rule as delivered and computes no name of its own.
+     *
+     * @param  array<string, string|null>  $roomNames
+     * @return list<array<string, mixed>>
+     */
+    public static function shownFloors(BuildingLayout $layout, array $roomNames): array
+    {
+        return array_map(function (array $floor) use ($roomNames): array {
+            $floor['name'] = self::floorName($floor['name'], array_column($floor['rooms'], 'install'), $roomNames);
+
+            return $floor;
+        }, $layout->floors);
+    }
 
     /**
      * The floors this deployment draws: the layout's, by key (the slug of each name) ascending, then the Unassigned

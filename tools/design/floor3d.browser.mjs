@@ -68,6 +68,10 @@ const REDUCE = [{ name: 'prefers-reduced-motion', value: 'reduce' }];
 const FACE_PATCH = 0.1;
 /** How late the kit's files answer in the loop row's restart leg, ms — after the page has drawn and settled. */
 const LATE_KIT_MS = 15000;
+/** How long the `furnished` row holds the kit's kind map, or its model files, before answering. */
+const KIT_HELD_MS = 45000;
+/** The line of `floor-paint.js` that holds a paint until the kit's kind map has answered. */
+const FURNISHED_FIRST = '                    if (!kitAnswered) {';
 /** How long the loop row counts frames at rest with held loops running, s (a paint or two may land in it). */
 const HELD_WINDOW_S = 4;
 /**
@@ -223,6 +227,13 @@ const FURNITURE = 22 * K + DRESSINGS;
 // ── the runs ──────────────────────────────────────────────────────────────────────────────────
 /** floor_rides with no stream messages after the snapshot: nothing but the viewer wakes the page. */
 const quiet = () => ({ ...fixtureRun('floor_rides'), messages: [] });
+
+/** floor_rides with its first desk thinking a 124-character title, longer than two lines of a bubble. */
+const long = () => {
+  const run = structuredClone(quiet());
+  run.http['/api/fleet/snapshot'][0].body.installs[0].seats[0].task.title = 'the ingest endpoint, its schema checks, its retry queue and the dead-letter table, with the runbook for every published desk';
+  return run;
+};
 
 /** floor_rides with every desk stalled (A8, a still pose) and no interns: with motion on, nothing moves but the viewer. */
 const stillDesks = () => {
@@ -519,6 +530,11 @@ const AA = 4.5;
 /** The most of a status's or a bubble's plaque that may be its own colour: a quarter of the scene, at least, shows through
  *  (`FLOOR.md` § 12's *3-D thought plaques* row). */
 const PLAQUE_MOST = 0.75;
+/** A walker's thought longer than any shipped line (the longest is 40 characters), yet held whole by the 2-D wrap on its
+ *  two lines, each wider than a desk's bubble's text (`BUBBLE_MOST_W`): a desk's clamp would cut its second. */
+const LONG_THOUGHT = 'Taking a restroom break, then back to the review queue and the pull request';
+/** The widest a desk's bubble's text on the 3-D floor may stand, in CSS px, inside its padding (its `max-width`). */
+const BUBBLE_MOST_W = 160;
 /** A computed CSS colour — `rgb()`, `rgba()` or `color(srgb …)` — as `[r, g, b, alpha]`, each 0 to 1. */
 const rgba = (css) => {
   const n = css.match(/[\d.]+/g).map(Number);
@@ -594,6 +610,37 @@ const ROWS = {
         }
         return { defects: d, facts: { bodies: i.bodies, labels: labels.length, glb: p.glb.size, polar: deg(i.polar).toFixed(2), distance: i.distance.toFixed(3), late: labels.findIndex(([k]) => k === LATE) } };
       } finally { p.close(); }
+    },
+  },
+
+  furnished: {
+    what: 'no character stands on bare floor: with the kit\'s kind map answering late, and then with its model files answering late, the frame that first draws the bodies has stood the furniture, every placement standing on the floor drawn — its model or, until its file answers, a box as big as its drawing',
+    base: { run: capFloor(), media: REDUCE },
+    plants: [
+      ['a waiting kit piece drawn as nothing', { plant: [P('js/floor3d/furniture.js', '        standIns(waiting);', '')] }],
+      ['the bodies painted before the kind map answers', { plant: [P(PAINT, FURNISHED_FIRST, '                    if (false) {')] }],
+    ],
+    async run(chrome, c) {
+      const d = [];
+      const f = {};
+      for (const [leg, pattern] of [['map', '^/art/floor/models/kenney-furniture-kit/map\\.js$'], ['files', '^/art/floor/models/.*\\.glb$']]) {
+        const t0 = Date.now();
+        const p = await open(chrome, { ...c, late: { [pattern]: KIT_HELD_MS } }, { kit: false, w: 640, h: 480 });
+        if (p.failed) return { defects: [p.failed], facts: f };
+        try {
+          const i = p.first;
+          const k = i.look;
+          f[leg] = { readAfterMs: Date.now() - t0, bodies: i.bodies, requested: i.requested.length, standing: k.population?.standing ?? null, drawn: k.shade.furniture, furnitureCalls: i.terms.furniture.calls };
+          if (i.requested.length === 0) d.push(`${leg}: ${i.bodies} bodies were drawn before the furniture was stood`);
+          else if (k.shade.furniture < k.population.standing) d.push(`${leg}: ${k.shade.furniture} of the ${k.population.standing} placements standing on the floor were drawn under ${i.bodies} bodies — the rest is bare floor until the kit answers`);
+          if (leg === 'files' && p.glb.size === 0) d.push('CONTROL: files: no kit file had been asked for');
+          // the files are held from their request, which comes after the navigation: a read sooner than the hold saw them unanswered
+          if (leg === 'files' && f[leg].readAfterMs >= KIT_HELD_MS) d.push(`CONTROL: files: the first read came ${f[leg].readAfterMs} ms after the navigation — the files may have answered, so the stand-ins were not measured`);
+          if (i.requested.length > 0 && k.population.standing === 0) d.push(`CONTROL: ${leg}: the cap floor stands no placement on the floor`);
+          if (p.errors.length > 0) d.push(`${leg}: uncaught: ${p.errors[0]}`);
+        } finally { p.close(); }
+      }
+      return { defects: d, facts: f };
     },
   },
 
@@ -914,7 +961,7 @@ const ROWS = {
           f.stopped = [rest, i.frames];
           if (i.frames !== rest) d.push(`with nothing moving, ${i.frames - rest} frame(s) were drawn in a second — the loop did not stop`);
           if (i.swimmers.length > 0) d.push(`under reduced motion ${i.swimmers.length} fish swim — they are drawn still`);
-          // the first-party pieces stand without a file; the kit's pieces add their calls when their files answer
+          // the first-party pieces and the kit's stand-in boxes stand without a file; the models change the calls when their files answer
           const pieces = i.terms.furniture.calls;
           if (p.glb.size === 0) d.push('CONTROL: no kit file had been asked for');
           let before = i.frames;
@@ -922,7 +969,7 @@ const ROWS = {
           if (i.terms.furniture.calls === pieces) d.push('CONTROL: the kit never answered');
           i = await p.settle(600);
           f.late = { calls: [pieces, i.terms.furniture.calls], frames: [before, i.frames] };
-          if (i.terms.furniture.calls > pieces && i.frames <= before) d.push('a kit file answered after the page settled and no frame was drawn — the piece is absent until a gesture');
+          if (i.terms.furniture.calls > pieces && i.frames <= before) d.push('a kit file answered after the page settled and no frame was drawn — the piece stays its stand-in box until a gesture');
         } finally { p.close(); }
       }
       // 2 — held loops (the run's working desks) with the camera still: their step rate, not the display's
@@ -988,9 +1035,11 @@ const ROWS = {
   },
 
   labels: {
-    what: 'the labels: the status reads the same from in front of its desk and from behind it, and from both it and the bubble start to the right of its sitter\'s face, the bubble over the status and clear of it; every status and bubble a plaque at most three quarters its own colour, its ink at WCAG AA on it over white and over black; a Tab onto a desk\'s name moves the target to that desk; every desk is a row of the list view while a label behind the eye is not drawn',
-    base: { run: quiet(), media: REDUCE },
+    what: 'the labels: the status reads the same from in front of its desk and from behind it, and from both it and the bubble start to the right of its sitter\'s face, the bubble over the status and clear of it; every status and bubble a plaque at most three quarters its own colour, its ink at WCAG AA on it over white and over black; every desk bubble\'s text at most 160 px wide, its title at most two lines and its source one; a Tab onto a desk\'s name moves the target to that desk; every desk is a row of the list view while a label behind the eye is not drawn',
+    base: { run: long(), media: REDUCE },
     plants: [
+      ['the bubble\'s title wrapped free, more than two lines tall', { plant: [P('css/mezzanine.css', '    -webkit-line-clamp: 2;\n    line-clamp: 2;\n', '')] }],
+      ['the bubble as wide as it was before', { plant: [P('css/mezzanine.css', '.floor3d-bubble:not(.floor3d-thought) {\n    max-width: 160px;', '.floor3d-bubble:not(.floor3d-thought) {\n    max-width: 200px;')] }],
       ['the status drawn on the monitor only, with no label', { plant: [P('js/floor3d/floor-labels.js', '            const wanted = [...world.labels]', "            const wanted = [...world.labels].filter((l) => l.kind !== 'status')")] }],
       ['a focused name leaving the target where it was', { plant: [P('js/floor3d/floor-labels.js', '                focused({ x: (slab.left + slab.right) / 2, z: (slab.back + slab.front) / 2 }, seat);', '')] }],
       ['every label centred on its point, the status over its sitter\'s face', { plant: [P('js/floor3d/floor-labels.js', '        object.center.set(label.anchor.pin.x, label.anchor.pin.y);', '')] }],
@@ -1058,6 +1107,16 @@ const ROWS = {
           const worst = Math.min(...[[0, 0, 0], [1, 1, 1]].map((under) => contrast(fg.slice(0, 3), bg.slice(0, 3).map((v, k) => v * bg[3] + under[k] * (1 - bg[3])))));
           if (!(bg[3] <= PLAQUE_MOST)) d.push(`${id}'s plaque is ${ground}, more than ${PLAQUE_MOST} of its own colour`);
           if (!(worst >= AA)) d.push(`${id}'s ink ${ink} reads at ${worst.toFixed(2)}:1 on its plaque ${ground} over white or black, under AA's ${AA}:1`);
+        }
+        // every bubble at most BUBBLE_MOST_W wide, its title at most two lines tall and its source line one — the first
+        // desk thinking a long title (`long()`), so a plaque that wraps it freely stands taller than two lines
+        const sizes = await p.ev(`[...document.querySelectorAll('#floor3d-labels .floor3d-bubble')].map((e) => { const s = getComputedStyle(e), lh = parseFloat(s.lineHeight); return [e.dataset.key, Math.round(e.getBoundingClientRect().width - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight)), [...e.children].map((c) => c.getBoundingClientRect().height / lh), e.firstElementChild?.textContent.length ?? 0]; })`);
+        f.bubbles = sizes.map(([key, w, lines, chars]) => ({ key, w, lines: lines.map((n) => +n.toFixed(2)), chars }));
+        if (!sizes.some(([, , , chars]) => chars >= 100)) d.push('CONTROL: no bubble with a title of 100 characters or more — the clamp was not read');
+        for (const [key, w, [title, ...rest]] of sizes) {
+          if (!(w <= BUBBLE_MOST_W)) d.push(`${key}'s bubble text is ${w} px wide, wider than ${BUBBLE_MOST_W} px`);
+          if (!(title <= 2.05)) d.push(`${key}'s bubble title stands ${title.toFixed(2)} lines tall, more than two`);
+          for (const n of rest) if (!(n <= 1.05)) d.push(`${key}'s bubble source line stands ${n.toFixed(2)} lines tall, more than one`);
         }
         // a label behind the eye: the target on the front desk, the eye turned to the band's side of it, brought in close
         // and down to the floor's level — looking at the front edge, the back row is behind it
@@ -1396,24 +1455,8 @@ const ROWS = {
         const d = [];
         const f = { leaves: [] };
         const out = argOf('--out') !== null && !(c.plant ?? []).length ? argOf('--out') : null;
-        // the marks before the walk, read across a whole pulse (`SLEEP_LOOP` loop frames): their levels step
-        const reads = [];
-        for (let k = 0; k < CHARACTERS.SLEEP_LOOP; k++) {
-          reads.push(JSON.stringify((await p.inspect()).marks.filter((m) => m.kind !== 'thought').map((m) => m.levels)));
-          await sleep(1000 / LOOP_FPS);
-        }
-        f.marks = [...new Set(reads)].length;
-        if (out !== null) {
-          const sleeper = (await p.inspect()).marks.find((m) => m.kind === 'zs');
-          if (sleeper !== undefined) {
-            await closeUp(p, sleeper.key, 9);
-            writeFileSync(join(out, 'floor3d-marks.png'), await p.shot());
-            await p.ev(`document.getElementById('floor-fit').click()`);
-            await sleep(600);
-          }
-        }
-        if (reads[0] === '[]') d.push('CONTROL: no sleeper or marker on the floor — the marks were not read');
-        else if (f.marks === 1) d.push(`the marks read ${reads[0]} at every read across a whole pulse — they do not step`);
+        // The walk first, read from the first paint on: its delta lands at a fixed page time, and on a loaded host, where
+        // one inspection takes seconds, a pulse of the marks' reads outlasts the whole walk.
         let open = false, walked = false, shot = false, rode = 0;
         const shade = shadeTracker();
         // the pictures: near the back desk the elevator stands by, the walker walking out from it
@@ -1440,6 +1483,24 @@ const ROWS = {
           if (walker !== undefined && out !== null && !existsSync(join(out, 'floor3d-walker.png')) && walker.t > 2000) writeFileSync(join(out, 'floor3d-walker.png'), await p.shot());
           if (open && walked && walker === undefined && l !== null && Math.abs(l[0][0] - l[0][1]) < 1e-6) break;
         }
+        // the marks after the walk, read across a whole pulse (`SLEEP_LOOP` loop frames): their levels step
+        const reads = [];
+        for (let k = 0; k < CHARACTERS.SLEEP_LOOP; k++) {
+          reads.push(JSON.stringify((await p.inspect()).marks.filter((m) => m.kind !== 'thought').map((m) => m.levels)));
+          await sleep(1000 / LOOP_FPS);
+        }
+        f.marks = [...new Set(reads)].length;
+        if (out !== null) {
+          const sleeper = (await p.inspect()).marks.find((m) => m.kind === 'zs');
+          if (sleeper !== undefined) {
+            await closeUp(p, sleeper.key, 9);
+            writeFileSync(join(out, 'floor3d-marks.png'), await p.shot());
+            await p.ev(`document.getElementById('floor-fit').click()`);
+            await sleep(600);
+          }
+        }
+        if (reads[0] === '[]') d.push('CONTROL: no sleeper or marker on the floor — the marks were not read');
+        else if (f.marks === 1) d.push(`the marks read ${reads[0]} at every read across a whole pulse — they do not step`);
         const i = await p.inspect();
         f.end = i.room.leaves;
         if (!walked) d.push('CONTROL: no walker was in flight — the leaves were not read against a walk');
@@ -1557,6 +1618,47 @@ const ROWS = {
         const i = await p.inspect();
         f.after = i.terms.transient.calls;
         if (seen && i.transient.birds + i.transient.envelopes + i.transient.rings > 0) d.push(`after the round the transient drawings are still drawn: ${JSON.stringify(i.transient)}`);
+        if (p.errors.length > 0) d.push(`uncaught: ${p.errors[0]}`);
+        return { defects: d, facts: f };
+      } finally { p.close(); }
+    },
+  },
+
+  thought: {
+    what: 'a walker\'s thought: its plaque as `floor3d/body-paint.js` builds it (that file\'s class list, one span per line of `snackThought()` on the page\'s measurer) over a line longer than any shipped one (`LONG_THOUGHT`, both its 2-D lines wider than a desk\'s bubble\'s text), laid in the served 3-D page\'s marks layer, shows it whole, every line uncut',
+    base: { run: fixtureRun('idle-visit'), media: [] },
+    plants: [
+      ['the walker\'s thought clamped as a desk\'s bubble', { plant: [P('css/mezzanine.css', ':not(.floor3d-thought)', '')] }],
+    ],
+    async run(chrome, c) {
+      // the class list `thinkBody()` gives a walker's thought, read from the shipped painter
+      const cls = /markOf\('([^']*\bfloor3d-thought\b[^']*)'/.exec(readFileSync(join(JS, 'floor3d', 'body-paint.js'), 'utf8'))?.[1] ?? null;
+      if (cls === null) return { defects: ['CONTROL: no walker\'s thought class list in floor3d/body-paint.js — the plaque was not built'], facts: {} };
+      const p = await open(chrome, c, { kit: false });
+      if (p.failed) return { defects: [p.failed], facts: {} };
+      try {
+        const d = [];
+        const f = { cls };
+        // A scheduled walk is not waited for: the fixture's restroom walker was not seen drawn in 300 s of this page on a
+        // loaded host. The plaque is built from the shipped wrap and the painter's markup instead, and laid where the
+        // painter lays it, so the served CSS is what is read: each line's text, its 2-D width, how far its text runs past
+        // its box across and down, and how many lines it stands on (a line the plaque's italic face sets wider than its
+        // 200 px wraps, uncut).
+        f.spans = await p.ev(`(async () => {
+          const [{ snackThought }, { measurer }] = await Promise.all([import('/js/floor/scene.js'), import('/js/floor/painter.js')]);
+          const t = snackThought(${JSON.stringify(LONG_THOUGHT)}, measurer(), { size: { h: 0 }, frame: { h: 0 } });
+          const e = document.createElement('div');
+          e.className = ${JSON.stringify(cls)};
+          e.replaceChildren(...t.lines.map((l) => Object.assign(document.createElement('span'), { textContent: l.text })));
+          document.getElementById('floor3d-marks').append(e);
+          return [...e.children].map((s, i) => [s.textContent, Math.round(t.lines[i].w), s.scrollWidth - s.clientWidth, s.scrollHeight - s.clientHeight, Math.round(s.clientHeight / parseFloat(getComputedStyle(s).lineHeight))]);
+        })()`);
+        const spans = f.spans;
+        // the 2-D widths, which the plaque's CSS does not touch: each line wider than a desk's bubble's text
+        if (spans.length !== 2 || spans.some(([, w]) => w <= BUBBLE_MOST_W)) d.push(`CONTROL: the thought stands on ${spans.length} 2-D line(s) ${JSON.stringify(spans.map(([, w]) => w))} px wide, not two each wider than a desk's bubble's ${BUBBLE_MOST_W} px, so a desk's clamp on it would change nothing this row could see`);
+        const text = spans.map(([t]) => t).join(' ');
+        if (text !== LONG_THOUGHT) d.push(`the thought reads "${text}", not the whole line "${LONG_THOUGHT}"`);
+        for (const [t, , wide, tall] of spans) if (wide > 1 || tall > 1) d.push(`the thought's line "${t}" is cut: ${wide} px wider and ${tall} px taller than its box`);
         if (p.errors.length > 0) d.push(`uncaught: ${p.errors[0]}`);
         return { defects: d, facts: f };
       } finally { p.close(); }
@@ -1867,13 +1969,14 @@ const ROWS = {
     },
   },
   lighting: {
-    what: 'a degraded desk is lit as the 2-D floor lights it (§ 7.3): every piece of its furniture, its screen and the bodies seated at it drawn under its lighting\'s figures, for a desk of every lighting at once; and a desk the feed moves between lit and offline is redrawn live — its top, read off the canvas, dark at the dark figure of its lit brightness, and lit again after it if the page was drawn before it left',
+    what: 'a degraded desk is lit as the 2-D floor lights it (§ 7.3): every piece of its furniture, its screen and the bodies seated at it drawn under its lighting\'s figures, for a desk of every lighting at once; and a desk the feed moves between lit and offline is redrawn live — its top, read off the canvas, faded toward the floor\'s boards by the dark figure, and lit again after it if the page was drawn before it left',
     base: { run: degraded(), media: REDUCE },
     plants: [
       ['the bodies never lit as their desk', { plant: [P(BODIES, '        c.light(s.lighting);\n', '')] }],
       ['the screens never lit as their desk', { plant: [P(ROOM, '            s.light.set(desk.lighting);\n', '')] }],
       ['the furniture lit in full whatever its desk', { plant: [P('js/floor3d/furniture-placements.js', 'desk: desk.key, lighting: desk.lighting', "desk: desk.key, lighting: 'full'")] }],
-      ['the treatment never reaching the pixel', { plant: [P('js/floor3d/desk-light.js', '${light}.y ) * ${light}.x;`);', '${light}.y ) * 1.0;`);')] }],
+      ['the treatment never reaching the pixel', { plant: [P('js/floor3d/desk-light.js', '${treatment(light)}', '${treatment(`vec2( 1.0, ${light}.y )`)}')] }],
+      ['a faded desk drawn darker, toward black', { plant: [P('js/floor3d/desk-light.js', 'export const treatment = (light) => ', 'export const treatment = (light) => `gl_FragColor.rgb = mix( vec3( 0.0 ), mix( vec3( dot( gl_FragColor.rgb, ${LUMA} ) ), gl_FragColor.rgb, ${light}.y ), ${light}.x );`; export const unplanted = (light) => ')] }],
     ],
     async run(chrome, c) {
       const p = await open(chrome, c);
@@ -1906,10 +2009,14 @@ const ROWS = {
         for (const want of Object.keys(LIGHTING)) if (!shown.has(want)) d.push(`CONTROL: no desk was drawn ${want} — the run's degraded desks were not drawn so`);
         if (!first.i.clock.some((x) => x.desk !== null && !sameFigures(x.light, figuresOf('full')))) d.push('CONTROL: no seated body stands at a degraded desk — the bodies\' lighting was not measured');
         if (lit.lighting !== 'full' || dark.lighting !== 'dark') d.push(`CONTROL: ${DARK.seat} was drawn ${first.lighting} and then ${second.lighting} — the feed's change between lit and dark was not drawn`);
-        const ratio = dark.top / lit.top;
-        const want = LIGHTING.dark.fade / LIGHTING.full.fade;
+        // A faded desk is mixed toward the floor's boards as shown by its fade, so its top's luminance sits that share of
+        // the way from the boards' to its lit own.
+        const floor = 255 * [0.2126, 0.7152, 0.0722].reduce((sum, w, k) => sum + w * lit.i.look.boards[k], 0);
+        const want = floor + LIGHTING.dark.fade * (lit.top - floor);
+        const ratio = (dark.top - floor) / (lit.top - floor);
         if (!(lit.top > 40)) d.push(`CONTROL: ${DARK.seat}'s top reads ${lit.top.toFixed(1)} lit — too dark a patch to measure a dimming on`);
-        else if (Math.abs(ratio - want) > 0.05) d.push(`${DARK.seat} offline draws its top at ${ratio.toFixed(3)} of its lit brightness — not the dark figure ${want}`);
+        else if (!(Math.abs(lit.top - floor) > 20)) d.push(`CONTROL: ${DARK.seat}'s top reads ${lit.top.toFixed(1)} lit, the floor's boards ${floor.toFixed(1)} — too close to measure a fade between`);
+        else if (Math.abs(dark.top - want) > 0.05 * Math.abs(lit.top - floor)) d.push(`${DARK.seat} offline draws its top at ${dark.top.toFixed(1)} — not ${want.toFixed(1)}, the dark figure ${LIGHTING.dark.fade} of the way from the floor's boards (${floor.toFixed(1)}) to its lit ${lit.top.toFixed(1)}`);
         if (first.lighting === 'full') {
           const back = await at('full', 'back');
           if (back.lighting !== 'full') d.push(`CONTROL: ${DARK.seat} is ${back.lighting} once it is back — not full`);

@@ -77,6 +77,18 @@ final class Rooms
     }
 
     /**
+     * How the console names a room: its name with its key beside it, or its key alone when it has no other name — so
+     * a key is never shown twice. `$detail` joins the bracket: `Attic (attic, on no floor)`, `attic (on no floor)`.
+     */
+    public static function label(string $key, ?string $name, ?string $detail = null): string
+    {
+        $named = $name !== null && $name !== $key;
+        $bracket = implode(', ', array_filter([$named ? $key : null, $detail], fn (?string $part) => $part !== null));
+
+        return ($named ? $name : $key).($bracket === '' ? '' : ' ('.$bracket.')');
+    }
+
+    /**
      * Create room `$key` named `$name`, placed on the floor at address `$floor` when one is named — the room's row
      * and its placement (`FloorEdits::place()`, which unplans a planned floor) in one transaction. Answers the new
      * `layout_version`, or null when the room was placed on no floor.

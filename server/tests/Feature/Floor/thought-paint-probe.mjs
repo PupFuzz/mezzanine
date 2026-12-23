@@ -14,8 +14,9 @@
  * (`hold()`) at the middle of each phase of the act at the snack table (`{ phase, frame, held }`).
  *
  * ⚠ WHAT IT DOES NOT SEE: pixels, or the 3-D creature itself — `floor3d/creature-paint.js` is replaced by a stub whose
- * mesh is always visible, since the build stops at a canvas this probe does not have; the label is read off the marks
- * group's objects, never off a renderer.
+ * mesh is always visible, since the build stops at a canvas this probe does not have, and `floor3d/seat-fit.js` by one
+ * that seats a sitter in its own pose, since the fit measures the built creature's vertices; the label is read off the
+ * marks group's objects, never off a renderer.
  */
 import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
@@ -31,12 +32,16 @@ const STUB = `data:text/javascript,${encodeURIComponent(`export async function c
     const mesh = { visible: true, position: { set() {} }, rotation: { y: 0 }, layers: { enable() {} }, traverse(f) { f(this); } };
     return { mesh, pose() {}, blink() {}, fade() {}, light() {}, lit: () => [1, 1], hold(item) { globalThis.held = item; }, holding: () => globalThis.held ?? null, dispose() {}, textures: () => [] };
 }`)}`;
+const SEAT_STUB = `data:text/javascript,${encodeURIComponent(`export function seatFit() {
+    return { chair: null, sleep: { lean: 'forward', pitch: 0, rest: null }, pose: (name) => name };
+}`)}`;
+const STUBS = { './creature-paint.js': STUB, './seat-fit.js': SEAT_STUB };
 
 registerHooks({
     resolve: (specifier, context, next) => (specifier === 'three'
         ? { url: THREE, shortCircuit: true }
-        : specifier === './creature-paint.js' && context.parentURL?.endsWith('/floor3d/body-paint.js')
-            ? { url: STUB, shortCircuit: true }
+        : STUBS[specifier] !== undefined && context.parentURL?.endsWith('/floor3d/body-paint.js')
+            ? { url: STUBS[specifier], shortCircuit: true }
             : next(specifier, context)),
 });
 
@@ -102,6 +107,7 @@ for (const { scene, effect } of paints) {
         art: () => ({ characters: C }),
         failed: () => {},
         now: () => 0,
+        seated: () => {},
     });
 
     bodies.paint(floorWorld(alone), 0);

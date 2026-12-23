@@ -33,6 +33,10 @@
  * creature built, the plane or the band rasterised — so a floor drawn before its models arrived is drawn again when they
  * do.
  *
+ * ⛔ NO CHARACTER IS DRAWN ON BARE FLOOR: a paint asked for before the kit's kind map has answered is held and drawn when
+ * it answers, or fails (`create()`'s `kitSettled()`), so the bodies first appear in the frame that stands the furniture —
+ * each kit piece as its model, or as a box until its file answers (`furniture.js`'s stand-ins).
+ *
  * ⛔ THE ELEVATOR's DOORWAY IS A CONTROL (`FLOOR.md` § 4.5; plan § 3.8): a primary press and release on the stage that
  * moved less than `DRAG_SLOP_PX` — a click, not a turn — whose ray meets the doorway (`room-paint.js`'s hit area over its
  * surround: frame, leaves, opening and call plates) before any wall, piece of furniture or part of the room calls the page's `ride` once; a
@@ -81,7 +85,8 @@ import { floorRoom } from './room-paint.js';
 import { floorBodies } from './body-paint.js';
 import { floorTransients } from './transient-paint.js';
 import { groundShade } from './ground-shade.js';
-import { LOOK, glowLevel, phaseOf, wallPaint } from './look.js';
+import { LOOK, boardsShown, glowLevel, phaseOf, wallPaint } from './look.js';
+import { showFloor } from './desk-light.js';
 import { shadeRects } from './shade-rects.js';
 import { TERMS, onTerm } from './terms.js';
 import { floorWorld } from '../floor/floor-world.js';
@@ -203,6 +208,8 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
 
     /** the sky phase the light was last tinted for */
     let phase = 'unset';
+    /** the floor's boards as shown, sRGB 0–1: the colour a faded desk fades toward (`desk-light.js`'s `showFloor()`) */
+    let boards = [1, 1, 1];
     /** The light in the phase a scene's windows show. */
     const tint = (sceneIn) => {
         phase = phaseOf(sceneIn);
@@ -229,6 +236,11 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
         failed: (ids) => hooks.failed(ids),
         now: () => window.performance.now(),
         marks: markScene,
+        // a sitter fitted between paints: its chair, and the shade under it
+        seated: () => {
+            standFurniture();
+            standShade();
+        },
     });
     const transients = floorTransients({ group: transientGroup });
     const shade = groundShade({ group: roomGroup });
@@ -367,7 +379,7 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
             });
         }
 
-        furniture.rebuild(world);
+        furniture.rebuild(world, bodies.chairs());
         furniture.glow(glowLevel(phase));
         onTerm(furnitureGroup, 'furniture');
         wake();
@@ -494,16 +506,42 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
                 ride: hooks.ride,
             });
 
+            /**
+             * The scene a paint was asked for before the kit's kind map answered: the room is drawn whole, so until the
+             * map has answered — or failed, when no furniture can stand — nothing is drawn, and the last scene asked for
+             * is painted then. Without it the bodies would be drawn on a floor whose furniture cannot be stood yet.
+             */
+            let held = null;
+            let kitAnswered = false;
+            const kitSettled = () => {
+                kitAnswered = true;
+
+                if (held !== null) {
+                    const sceneIn = held;
+
+                    held = null;
+                    drawing.paint(sceneIn);
+                }
+            };
+
             loadKitMap().then((map) => {
                 kitMap = map;
                 standFurniture();
+                kitSettled();
             }, () => {
                 hooks.failed(['models:kenney-furniture-kit']);
+                kitSettled();
             });
 
-            return {
+            const drawing = {
                 paint(sceneIn) {
                     if (sceneIn === null) {
+                        return;
+                    }
+
+                    if (!kitAnswered) {
+                        held = sceneIn;
+
                         return;
                     }
 
@@ -525,9 +563,14 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
                     paintAt = at;
                     loopFps = sceneIn.loop_fps;
                     tint(sceneIn);
-                    room.paint(world, sceneIn, wallPaint(palette, cssColour('--house-trim') || '#1f3540'), at);
-                    standFurniture();
+                    const flat = cssColour('--house-trim') || '#1f3540';
+
+                    boards = boardsShown(palette, flat, phase);
+                    showFloor(boards);
+                    room.paint(world, sceneIn, wallPaint(palette, flat), at);
+                    // the bodies first: a sitter fitted on its chair stands that chair (`bodies.chairs()`)
                     bodies.paint(world, at);
+                    standFurniture();
                     standShade();
                     transients.paint(world, at);
                     labels.sync(world);
@@ -643,6 +686,7 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
                         labels: labels.count(),
                         look: {
                             phase,
+                            boards,
                             hemi: { sky: `#${hemi.color.getHexString()}`, ground: `#${hemi.groundColor.getHexString()}`, intensity: hemi.intensity },
                             sun: { colour: `#${sun.color.getHexString()}`, intensity: sun.intensity, position: sun.position.toArray() },
                             toneMapping: renderer.toneMapping,
@@ -667,6 +711,8 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
                     };
                 },
             };
+
+            return drawing;
         },
     };
 }

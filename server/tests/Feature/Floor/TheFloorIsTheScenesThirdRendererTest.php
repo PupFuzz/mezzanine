@@ -15,7 +15,8 @@ use Tests\TestCase;
  * couch measured off the kit's file, at one intern and at the cap), and each intern walker's rise onto its seat as it
  * steps back and fall off it as it steps off (card#13033), each piece stood against the wall its tile touches, its
  * model's plan inside its obstacle rect (rule W, the plan's § 15.3), and the couches, the interns and an intern's step
- * read along the way each desk declares its seats face — as drawn, and declared sideways (the plan's § 15.7).
+ * read along the way each desk declares its seats face — as drawn, and declared sideways (the plan's § 15.7) — and each desk's
+ * screen picture on its monitor's screen face, the face measured off the kit's file.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ THE SCENES ARE BUILT ONCE PER TREE. The world is a pure function of a scene, so a plant in `floor-world.js` is read
@@ -116,7 +117,7 @@ class TheFloorIsTheScenesThirdRendererTest extends TestCase
             'a label beside its sitter moved along the floor\'s x, not the camera\'s right (on the viewer\'s left from behind)' => ['../floor/floor-world.js',
                 'return { x: p.x + right.x * reach, y: p.y + anchor.height / UNIT, z: p.z + right.z * reach };', 'return { x: p.x + reach, y: p.y + anchor.height / UNIT, z: p.z };', 'beside', false],
             'a desk\'s chair stood in front of its slab, not behind it with its sitter' => ['../floor/floor-world.js',
-                "chair: part('chair', () => sitterZ),", "chair: part('chair', () => plan.y + plan.h * 2),", 'parts', false],
+                "const chair = part('chair', () => sitterZ);", "const chair = part('chair', () => plan.y + plan.h * 2);", 'parts', false],
             'a standing piece placed at its cell\'s top, not its foot' => ['../floor/floor-world.js',
                 'return { at: at({ x: cx, y: foot }) };', 'return { at: at({ x: cx, y: s.y }) };', 'pieces', false],
             'rule W\'s anchor ignored, every piece centred on its line (the front-row armchair over the floor\'s edge)' => ['../floor3d/furniture.js',
@@ -213,6 +214,13 @@ class TheFloorIsTheScenesThirdRendererTest extends TestCase
                 "const shown = p.where === 'floor' || (ride !== null && tMs >= ride.from && tMs < ride.to);", "const shown = p.where !== 'inside';", 'cab', false],
             'the cab span read from the cab legs\' starts alone (a boarder gone as its last leg begins)' => ['../floor/route.js',
                 'to: Math.max(...legs.map((l) => l.start + l.frames)) * I,', 'to: Math.max(...legs.map((l) => l.start)) * I,', 'cab', false],
+            'a desk\'s screen stood upright a few hundredths in front of its monitor, the face leaning back behind it' => ['../floor3d/monitor-screen.js',
+                'return fitted(BOX, monitorPlacement(desk)).multiply(FACE);',
+                'return new Matrix4().makeTranslation(desk.parts.monitor.at.x, desk.slab.top + desk.parts.monitor.h * 0.34, desk.parts.monitor.at.z - 0.06).multiply(new Matrix4().makeRotationY(Math.PI)).multiply(new Matrix4().makeScale(desk.parts.monitor.w * 0.82, desk.parts.monitor.h * 0.38, 1));', 'screens', false],
+            'a desk\'s screen lifted a hair off its monitor\'s face' => ['../floor3d/monitor-screen.js',
+                '.setPosition(centre);', '.setPosition(centre.addScaledVector(out, 0.004));', 'screens', false],
+            'the monitor\'s screen face recorded wider than its file\'s' => ['../floor3d/monitor-screen.js',
+                'bottomRight: [0.38591232895851135,', 'bottomRight: [0.40591232895851135,', 'screens', false],
             'the birdhouse\'s picture row read as depth, not height' => ['../floor/floor-world.js',
                 'const onWall = (p) => Object.freeze({ x: at(p).x, y: (top - p.y + BIRD_LIFT) / UNIT, z: slab.box.z + BIRD_DEPTH });',
                 'const onWall = (p) => Object.freeze({ x: at(p).x, y: DESK_H_U + BIRD_LIFT / UNIT, z: at(p).z });', 'birds', false],

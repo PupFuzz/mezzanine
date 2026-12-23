@@ -1,4 +1,4 @@
-<!-- BEGIN coord:solo-orientation (synced from coord v0.87.0) -->
+<!-- BEGIN coord:solo-orientation (synced from coord v0.88.0) -->
 # Agent Board Framework — solo agent orientation
 
 > **⚠ Only two sections of this file reach a session automatically: `## Who you are` and
@@ -294,7 +294,7 @@ the next unblocked one from your cross-repo queue (§ Your work loop):
   waiting on X"* — session note or board comment). Idle-with-reason beats silent idle; silent
   idle with runnable work queued is a defect. **Verify each named trigger is still unlanded
   when you post** — read the board/repo, don't recall (an idle note is a state claim; canon
-  #8); a trigger pointing at an already-landed event never fires. **And confirm the landing
+  #10); a trigger pointing at an already-landed event never fires. **And confirm the landing
   will actually wake you** (a subscribed event / a board signal you receive) — a
   future-but-unwakeable trigger idles forever; if the landing is silent for you, note that you
   must **re-check it at your next work-loop boundary** (an in-session check — never a standing
@@ -422,7 +422,7 @@ verifier.) A producer ABOVE the review ceiling — the `designer` on its default
 exception, and who may review its work is owned by the coord plugin's `docs/MODEL-TIERING.md` § The design tier;
 follow it there.
 
-**Non-trivial coding is dispatched because your human asked for it (card#4870, card#5937).** The
+**Non-trivial work is dispatched because your human asked for it (card#4870, card#5937).** The
 authorization is **not** this section and **not** framework policy: your human granted it by running
 the seeder on this machine. Read it there, not here — the *"Standing operator instruction — subagent
 dispatch"* block of your `~/.claude/CLAUDE.md`, which owns the scope and is where a session rule
@@ -432,13 +432,27 @@ always-loaded file, so READ the block rather than shelling out for it: **granted
 not, so route non-trivial dispatch as an ask-first gate; **not-captured, or no such block at all** ⇒
 nobody was asked and nobody refused, so the grant stands exactly as written. Absence is never a
 decline. What **this** section owns is the
-operational boundary: any coding task beyond a few trivial lines — feature, bugfix, refactor, test —
-is dispatched to a **fresh `coder`** subagent (or **`mechanic`** for a fully-specified mechanical
-procedure), one-per-task so work never accretes onto your session. `coord-build`, the coder's envelope, refuses a second branch for a card, a worktree in a scratchpad or temp dir, and a branch before its first commit — `branch-discipline.md` says what each refusal means and what to do. Inline is legitimate **only for trivial** edits (a
-version bump, a one-line doc fix) — that trivial-tier carve-out is the *sole* exception **while
-dispatch is available** (the one other inline path, `inline (dispatch-prohibited: …)`, applies only
-when an operator/environment directive prohibits dispatch for the session up front — see the
-`built-line.md`, card#5046).
+operational boundary, for every kind of work and not only code:
+
+> **Delegate each task to one fresh subagent by default. Do it yourself only when your context is
+> under 50,000 tokens, or you expect the task to need fewer than 10 tool calls. An independent
+> review always goes to a fresh subagent.**
+
+Run `delegate-decision.py --calls <tool calls you expect>` (`--review` for an independent review)
+and do what it says: it reads your context size and prints DELEGATE or INLINE with the numbers.
+Do not call it for a task of one or two calls; just do that task. If it is not installed, apply the
+rule yourself. *Non-trivial* work, in these instructions, is work this rule delegates. A
+procedure whose own text says it must run in your main session, such as `/coord:update`, is outside
+this rule: run it yourself.
+
+**DELEGATE** means one fresh subagent for the task, so the work never accretes onto your session: a
+**`coder`** for code, a **`mechanic`** for a fully-specified mechanical procedure, a **`designer`**
+for a design, and for other work the subagent that fits it. `coord-build`, the coder's envelope,
+refuses a second branch for a card, a worktree in a scratchpad or temp dir, and a branch before its
+first commit; `branch-discipline.md` says what each refusal means and what to do. **INLINE** means
+you do it yourself, and a PR built that way declares `inline (trivial-tier: …)`. The one other
+inline path, `inline (dispatch-prohibited: …)`, applies only when an operator/environment directive
+prohibits dispatch for the session up front (`built-line.md`, card#5046).
 "Context-heavy" or "needs tight mid-flight steering" is **not** a licence to absorb non-trivial
 work inline: a subagent runs to completion and returns one result, so you can't steer it
 partway — scope the dispatch so it doesn't need partway steering, or steer across successive

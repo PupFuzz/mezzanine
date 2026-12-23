@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Building\Building;
 use App\Building\Layouts;
+use App\Building\Rooms;
 use App\Floor\Floors;
 use App\Floor\ShippedDefaultMap;
 use App\Fold\Clock;
@@ -40,8 +42,8 @@ class BuildingController extends Controller
     public const API_VERSION = 1;
 
     /**
-     * `GET /api/building` — the layout, its floors already keyed, named and sorted (each with its `name` and
-     * `aliases` since card#13117), and `rooms[]`: every LIVE room with an AUTHORED map and nothing else
+     * `GET /api/building` — the layout, its floors already keyed, named and sorted (each with the `name` it is
+     * shown by and its `aliases`), and `rooms[]`: every LIVE room with an AUTHORED map and nothing else
      * (`App\Floor\Floors::versions()` says why a retired room's is left out).
      */
     public function building(): JsonResponse
@@ -70,7 +72,8 @@ class BuildingController extends Controller
                 'layout' => [
                     // § 8.7: "`layout_version` is `0` with an empty `floors` when no layout was ever saved".
                     'layout_version' => $current->version,
-                    'floors' => $current->layout->floors,
+                    // Each floor's `name` is the one it is shown by (`Building::floorName()`).
+                    'floors' => Building::shownFloors($current->layout, Rooms::live()),
                 ],
                 'rooms' => Floors::versions()->map(fn (object $room) => [
                     'install_id' => (string) $room->install_id,

@@ -29,8 +29,10 @@
  *
  * ⛔ WHICH WAY A DESK FACES (plan § 3.4, the operator's ruling of 2026-10-06 and answer Q4 of 2026-11-11): the sitter is
  * on the BAND side of the desk — behind it as the 2-D viewer sees it, facing `+z` — the drawers face the sitter, the
- * monitor faces its sitter and an intern's laptop its intern. A sitter stands half the slab's depth behind the slab's
- * back edge: its chair's centre, chosen (no figure in the scene places a chair in plan).
+ * monitor faces its sitter and an intern's laptop its intern. A sitter's line is half the slab's depth behind the slab's
+ * back edge (no figure in the scene places a chair in plan); it sits there on its chair's seat, `SEAT_Y_U` up, and its
+ * chair (`chair`, `chairAt()`) stands with its front on that line until a body drawn on it refits it
+ * (`floor3d/seat-fit.js`).
  *
  * ⛔ WHICH WAY AN INTERN's SEAT FACES IS ITS DESK's DECLARATION (plan § 15.7): the scene's desk carries `seat_facing`
  * (`desk-layout.js`'s `SEAT_FACING`), the step in plan from a seat to the floor in front of it. Each couch and each intern
@@ -50,7 +52,7 @@
  * `tests/Feature/Floor/floor-world-probe.mjs` drives it over the harness's scenes (`TheFloorIsTheScenesThirdRendererTest`).
  */
 
-import { COUCH_FOOTPRINT, LINE, STOOL_H, STOOL_PITCH, STOOL_W, couchFootprint, internOverdraw, union, walkerCharacter } from './desk-layout.js';
+import { COUCH_FOOTPRINT, FOOT_UNDER_SLAB, LINE, STOOL_H, STOOL_PITCH, STOOL_W, couchFootprint, internOverdraw, union, walkerCharacter } from './desk-layout.js';
 import { deskSlab, monitorFrame } from './desk-geometry.js';
 import { DESK_H, MONITOR_TOP, PARTITION_H, ROOM_H, SCALE } from './door-view.js';
 import { CAB, CAB_FITTINGS } from './cab-paint.js';
@@ -97,6 +99,65 @@ export const COUCH_SEAT_Y = COUCH_SCALE * COUCH.seat.y;
  * ink), in units: half the gap the 2-D floor leaves between two neighbouring seats.
  */
 export const COUCH_MARGIN = (STOOL_PITCH - STOOL_W) / 2 / UNIT;
+
+/**
+ * THE DESK CHAIR, AS MEASURED OFF ITS FILE — the kit's `chairDesk.glb` (the kind map's `chair` file), in the file's own
+ * units, its box's front face at `+z`: the box across (`w`), up (`h`) and deep (`d`); the seat cushion's top (`seat.y`);
+ * each arm's thickness in from the box's side (`arm.w`), its top (`arm.y`) and how far its front stands back of the box's
+ * front (`arm.front`); the back pad's foot (`back.y`) and how far its front face stands back of the box's front
+ * (`back.front`). `chairSolids()` stands the chair as these four boxes, which hold every vertex of the file —
+ * `seated-body-probe.mjs` re-measures the file and reds when one falls outside them.
+ */
+export const CHAIR = Object.freeze({
+    w: 0.33495,
+    h: 0.6076,
+    d: 0.3143,
+    seat: Object.freeze({ y: 0.2335 }),
+    arm: Object.freeze({ w: 0.0326, y: 0.364, front: 0.0453 }),
+    back: Object.freeze({ y: 0.36, front: 0.2523 }),
+});
+
+/**
+ * A sitter's seat height, units: its feet stand `FOOT_UNDER_SLAB` under the desk's top on the 2-D floor, so in 3-D its
+ * chair's seat stands that far under the desk's top, and the desk's top crosses the body where the 2-D desk crosses it.
+ */
+export const SEAT_Y_U = DESK_H_U - FOOT_UNDER_SLAB / UNIT;
+
+/** The chair's scale in depth, units per file unit — and up, for a seat at `SEAT_Y_U`. */
+export const CHAIR_SCALE = SEAT_Y_U / CHAIR.seat.y;
+
+/**
+ * A desk chair fitted round a seated body (plan § 3.4's chair): its seat's top at `seat` (`SEAT_Y_U`, or raised for a
+ * body whose face would sit below the desk's top — `floor3d/seat-fit.js`), centred across on `x` and as wide as puts each
+ * arm's inner face `half` from it, its back pad's front face at depth `padFront`, and as deep as a chair at `SEAT_Y_U` —
+ * the placement `{ at, w, h, d }` `floor3d/furniture.js` fits the kit's chair to (`at` its foot's centre).
+ */
+export function chairAt(x, padFront, half, seat = SEAT_Y_U) {
+    const d = CHAIR.d * CHAIR_SCALE;
+    const w = (2 * half * CHAIR.w) / (CHAIR.w - 2 * CHAIR.arm.w);
+
+    return Object.freeze({ at: Object.freeze({ x, y: 0, z: padFront + CHAIR.back.front * CHAIR_SCALE - d / 2 }), w, h: (CHAIR.h * seat) / CHAIR.seat.y, d });
+}
+
+/**
+ * The boxes a chair placed by `chairAt()` stands as — `seat` (the box's footprint up to the cushion's top), `armL`,
+ * `armR` and `back` — each `{ min, max }` in world units.
+ */
+export function chairSolids(chair) {
+    const { at, w, h, d } = chair;
+    const [across, upScale, deep] = [w / CHAIR.w, h / CHAIR.h, d / CHAIR.d];
+    const [left, right, front, back] = [at.x - w / 2, at.x + w / 2, at.z + d / 2, at.z - d / 2];
+    const up = (y) => at.y + y * upScale;
+    const box = (x0, y0, z0, x1, y1, z1) => Object.freeze({ min: Object.freeze({ x: x0, y: y0, z: z0 }), max: Object.freeze({ x: x1, y: y1, z: z1 }) });
+    const armFront = front - CHAIR.arm.front * deep;
+
+    return Object.freeze({
+        seat: box(left, at.y, back, right, up(CHAIR.seat.y), front),
+        armL: box(left, up(CHAIR.seat.y), back, left + CHAIR.arm.w * across, up(CHAIR.arm.y), armFront),
+        armR: box(right - CHAIR.arm.w * across, up(CHAIR.seat.y), back, right, up(CHAIR.arm.y), armFront),
+        back: box(left, up(CHAIR.back.y), back, right, up(CHAIR.h), front - CHAIR.back.front * deep),
+    });
+}
 
 /**
  * The turn about `y`, radians, that brings a piece's front — the kit's `+z` — to face along a plan step `facing` (scene px
@@ -435,6 +496,8 @@ export function floorWorld(scene) {
         // it stands on the floor, as the 2-D floor draws it.
         const internLift = sideTable === undefined ? 0 : COUCH_SEAT_Y;
         const turn = turnOf(d.seat_facing);
+        const chair = part('chair', () => sitterZ);
+        const seatOf = chair === null ? null : Object.freeze({ half: (0.8 * chair.w * (CHAIR.w - 2 * CHAIR.arm.w)) / CHAIR.w / 2, padFront: chair.at.z - CHAIR.back.front * CHAIR_SCALE });
 
         seats.set(d.key, { lift: internLift, facing: d.seat_facing, turn });
 
@@ -450,18 +513,25 @@ export function floorWorld(scene) {
             // chair where its sitter sits, the monitor and the props on the slab; the side table a couch a row of its
             // seats (`couchesOf()`).
             parts: Object.freeze({
-                chair: part('chair', () => sitterZ),
+                chair,
                 monitor: part('monitor-frame', () => plan.y + plan.h / 2),
                 props: part('desk-props', () => plan.y + plan.h / 2),
                 sideTable: sideTable === undefined ? null : Object.freeze(couchesOf(sideTable, at, turn)),
             }),
+            // The 3-D chair where its 2-D chair stands (`chairAt()`): its arms' inner faces `half` either side of the
+            // 2-D chair's centre — four fifths of its width between them — and its front on the sitter's line, half the
+            // slab's depth behind the slab. A body drawn on it widens it or moves it back where it would not fit
+            // (`floor3d/seat-fit.js`).
+            seat: seatOf,
+            chair: seatOf === null ? null : chairAt(chair.at.x, seatOf.padFront, seatOf.half),
             sitter: character === undefined ? null : Object.freeze({
                 key: d.key,
                 species: character.species,
                 pose: character.pose,
                 glyph: character.glyph,
                 animation: character.animation,
-                at: at({ x: d.anchor_x, y: sitterZ }),
+                // on its chair's seat (`SEAT_Y_U`)
+                at: Object.freeze({ ...at({ x: d.anchor_x, y: sitterZ }), y: SEAT_Y_U }),
                 // as tall as its 2-D character is drawn (§ 3.1's heights: the door view's arithmetic, so no new figure)
                 h: character.h / UNIT,
                 facing: '+z',

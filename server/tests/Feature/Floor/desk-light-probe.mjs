@@ -13,10 +13,12 @@
  *   attribute, every desk has such an instance, and a desk's lighting changed and painted again is carried too;
  * - `shader` — a toon material treated per instance and a basic material under one desk's uniform each patch Three's own
  *   shader source: the treatment is applied after the colour-space conversion (on the pixel as shown, where the 2-D
- *   floor's opacity and `saturate()` act), from the attribute or the uniform the material was patched for, and each
- *   variant compiles to a program of its own.
+ *   floor's opacity and `saturate()` act), from the attribute or the uniform the material was patched for, and found by
+ *   `treatment()`'s statement, which run over sample colours under every lighting's figures draws each as the 2-D floor
+ *   does — saturated by Filter Effects' `saturate()` and faded toward the floor's colour (the shared `deskFloor` uniform
+ *   `showFloor()` sets), not toward black; and each variant compiles to a program of its own.
  *
- * ⚠ WHAT IT DOES NOT SEE: a GPU — that the page draws a dimmed desk darker, and its bodies and screen with it, is
+ * ⚠ WHAT IT DOES NOT SEE: a GPU — that the page draws a dimmed desk faded toward the floor, and its bodies and screen with it, is
  * `tools/design/floor3d.browser.mjs`'s `lighting` row; how it looks is an eye's.
  */
 
@@ -37,7 +39,7 @@ const { MeshBasicMaterial, ShaderLib } = await import(THREE);
 const { DESK, LIGHTING } = await import(js('desk/desk-poses.js'));
 const { STYLE } = await import(js('floor/painter.js'));
 const { floorWorld } = await import(js('floor/floor-world.js'));
-const { deskLight, lightOf, treatEachInstance } = await import(js('floor3d/desk-light.js'));
+const { deskLight, lightOf, showFloor, treatEachInstance, treatment } = await import(js('floor3d/desk-light.js'));
 const { toon } = await import(js('floor3d/toon.js'));
 
 const legs = { table: [], furniture: [], shader: [] };
@@ -135,25 +137,84 @@ const perInstance = compiled(treatEachInstance(toon({ vertexColors: true })), Sh
 const light = deskLight();
 const uniformMaterial = light.treat(new MeshBasicMaterial());
 const uniform = compiled(uniformMaterial, ShaderLib.basic);
-const TREAT = /gl_FragColor\.rgb = mix\( vec3\( dot\( gl_FragColor\.rgb, vec3\( 0\.213, 0\.715, 0\.072 \) \) \), gl_FragColor\.rgb, (\w+)\.y \) \* (\w+)\.x;/;
+
+/** Filter Effects Level 1's `saturate()` matrix mixes a colour toward its luminance under these weights. */
+const SATURATE = [0.213, 0.715, 0.072];
+/** `rgb` as the 2-D floor shows a desk lit `[fade, saturation]` over a floor coloured `floorRgb`: saturated, then faded. */
+const twoD = (rgb, [fade, saturation], floorRgb) => {
+    const y = rgb.reduce((sum, v, i) => sum + v * SATURATE[i], 0);
+
+    return rgb.map((v, i) => floorRgb[i] + fade * (y + saturation * (v - y) - floorRgb[i]));
+};
+/** GLSL's `vec3`, `dot` and `mix` over arrays, enough to run the treatment's statement as JavaScript. */
+const glsl = {
+    vec3: (...v) => (v.length === 1 ? [v[0], v[0], v[0]] : v),
+    dot: (a, b) => a.reduce((sum, v, i) => sum + v * b[i], 0),
+    mix: (a, b, t) => a.map((v, i) => v + (Array.isArray(t) ? t[i] : t) * (b[i] - v)),
+};
+/** The pixel `statement` writes from `rgb`, its figures `[fade, saturation]` read from `symbol`, over a floor coloured `floorRgb`. */
+const pixelOf = (statement, symbol, rgb, [fade, saturation], floorRgb) => {
+    const pixel = { rgb };
+
+    new Function('vec3', 'dot', 'mix', 'deskFloor', 'gl_FragColor', symbol, statement)(glsl.vec3, glsl.dot, glsl.mix, floorRgb, pixel, { x: fade, y: saturation });
+
+    return pixel.rgb;
+};
+const under = [0.25, 0.5, 0.75];
+/** Every lighting's figures over a few colours, the treatment's inputs it is held to the 2-D floor over. */
+const cases = Object.entries(LIGHTING).flatMap(([lighting, { fade, saturation }]) =>
+    [[0.8, 0.3, 0.1], [0.1, 0.6, 0.9], [1, 1, 1]].map((rgb) => ({ lighting, figures: [fade, saturation], rgb })));
 
 for (const [name, shader, symbol] of [['per instance', perInstance, 'vDeskLight'], ['uniform', uniform, 'deskLight']]) {
-    const m = shader.fragmentShader.match(TREAT);
+    const statement = treatment(symbol);
+    const at = shader.fragmentShader.indexOf(statement);
 
-    printed.shader[name] = m === null ? null : m[0];
+    printed.shader[name] = at < 0 ? null : statement;
 
-    if (m === null) {
-        legs.shader.push(`the ${name} shader carries no treatment of the shown pixel`);
-    } else if (!after(shader.fragmentShader, m[0])) {
-        legs.shader.push(`the ${name} shader treats the pixel before its colour-space conversion — not as the 2-D floor's opacity and saturate() act`);
-    } else if (m[1] !== symbol || m[2] !== symbol) {
-        legs.shader.push(`the ${name} shader reads ${m[1]}/${m[2]} — not ${symbol}`);
+    if (at < 0) {
+        legs.shader.push(`the ${name} shader carries no treatment of the shown pixel read from ${symbol}`);
+        continue;
+    }
+
+    if (!after(shader.fragmentShader, statement)) legs.shader.push(`the ${name} shader treats the pixel before its colour-space conversion — not as the 2-D floor's opacity and saturate() act`);
+
+    // the first sample drawn otherwise than the 2-D floor draws it, one defect a shader
+    for (const { lighting, figures, rgb } of cases) {
+        const want = twoD(rgb, figures, under);
+        let got;
+
+        try {
+            got = pixelOf(statement, symbol, rgb, figures, under);
+        } catch (e) {
+            got = e;
+        }
+
+        if (!(Array.isArray(got) && got.length === 3 && got.every(Number.isFinite))) {
+            legs.shader.push(`the ${name} shader's treatment is not one this probe can run (GLSL's vec3, dot and mix over the pixel, deskFloor and ${symbol}), so it cannot be held to the 2-D floor: ${got}`);
+            break;
+        }
+
+        if (!same(got, want)) {
+            legs.shader.push(`the ${name} shader draws [${rgb}] lit "${lighting}" as [${got}] — not [${want.map((v) => v.toFixed(4))}], saturated and faded toward the floor's colour [${under}] as the 2-D floor does`);
+            break;
+        }
     }
 }
 
 if (!/attribute vec2 deskLight;[\s\S]*vDeskLight = deskLight;/.test(perInstance.vertexShader)) legs.shader.push('the per-instance vertex shader does not hand its deskLight attribute on');
 if (!/varying vec2 vDeskLight;/.test(perInstance.fragmentShader)) legs.shader.push('the per-instance fragment shader declares no vDeskLight');
 if (!/uniform vec2 deskLight;/.test(uniform.fragmentShader)) legs.shader.push('the uniform shader declares no deskLight uniform');
+
+for (const [name, shader] of [['per instance', perInstance], ['uniform', uniform]]) {
+    if (!/uniform vec3 deskFloor;/.test(shader.fragmentShader)) legs.shader.push(`the ${name} fragment shader declares no deskFloor uniform`);
+}
+
+const boards = [0.25, 0.5, 0.75];
+
+showFloor(boards);
+for (const [name, shader] of [['per instance', perInstance], ['uniform', uniform]]) {
+    if (!same(shader.uniforms.deskFloor?.value.toArray() ?? [], boards)) legs.shader.push(`the floor's colour shown is not the deskFloor the ${name} material is drawn with`);
+}
 
 light.set('dark');
 if (!same(uniform.uniforms.deskLight?.value.toArray() ?? [], lightOf('dark'))) legs.shader.push('a desk\'s lighting set is not the uniform its material is drawn with');
