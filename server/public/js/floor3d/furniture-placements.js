@@ -9,7 +9,8 @@
  * shrunk in plan, never in height, to fit inside `plan` (`{ w, d }`, across and deep in its own frame) where it would
  * not — rule W's placement (`floor-world.js`'s piece; plan § 15.3). A restroom door set into a side wall also carries
  * its `facing`, the wall's thickness (`wall`) and its `flag`, which its theme's part list is drawn from.
- * A desk's chair is the one fitted round the body drawn on it where there is one (`chairs`), else the world's.
+ * A desk's chair is the one fitted round the body drawn on it where there is one (`chairs`, each measured from the desk's
+ * own chair, so it stands where its desk does), else the world's.
  * A placement at a desk also carries the desk's key (`desk`) and its `lighting` (`floor/floor-world.js`'s desk), which
  * `furniture.js` draws it under; a standing piece carries neither.
  *
@@ -68,7 +69,7 @@ export function onDesk(desk) {
  * @param {list<string>} dressed the kind map's `DRESSED`
  * @param {function|null} dressing the theme's `dressing3d()`, or `null` where no theme exports one
  * @param {Map<string, object>} [chairs] desk key → its chair fitted round the body drawn on it (`floor3d/seat-fit.js`'s
- *        `chair`); a desk not in it stands the world's chair (`desk.chair`)
+ *        `chair`, its `at` from the desk's own chair's); a desk not in it stands the world's chair (`desk.chair`)
  * @returns {Map<string, list<object>>}
  */
 export function placementsOf(world, dressed, dressing, chairs = new Map()) {
@@ -111,7 +112,12 @@ export function placementsOf(world, dressed, dressing, chairs = new Map()) {
 
         if (desk.chair !== null) {
             // The chair under its sitter: fitted round the body drawn on it, or round its frame (the world's).
-            atDesk('chair', chairs.get(desk.key) ?? desk.chair);
+            const fitted = chairs.get(desk.key);
+
+            atDesk('chair', fitted === undefined ? desk.chair : {
+                ...fitted,
+                at: { x: desk.chair.at.x + fitted.at.x, y: desk.chair.at.y + fitted.at.y, z: desk.chair.at.z + fitted.at.z },
+            });
         }
 
         for (const [kind, p] of Object.entries(onDesk(desk))) {
