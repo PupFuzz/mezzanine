@@ -44,6 +44,8 @@ REDs plant their own defect in a copy and need no outside plant; those say so wh
             the quoted form through a profile path holding a space); one profile holds one seat; the first seat's
             uninstall waits for the others and the shared artifact for the last; a seat-less account's first seat in
             a profile other than ~/.claude gets the per-seat paths.
+  R-all-26  the stop's bound is read from the installed artifact's text: this build's gives the figure INSTALL.md
+            states, and an upgrade over the previous release's running flusher stops it and ends INSTALLED.
   R-lin-1   the crontab block byte-identical to the runbook's at 188e5fce for the same inputs; cron's start; a hook's flusher holding the lock reads UNVERIFIED in ancestry, never FAIL.
   R-win-1..4, R-mac-1..4: the per-OS supervision, ACLs, quoting, roaming refusal, launchd states.
 
@@ -546,6 +548,8 @@ def planted_copy(name: str, *edits) -> Path:
     return d
 
 
+PREVIOUS_RELEASE = "d0a8783d150129943df8815b09c809a477adeb7b"      # the reporter at 0.8.0
+
 # R-all-12's two rules, verbatim (whitespace folded): AGENT-INSTALL.md is prose no other guard reads.
 AGENT_RULES = [
     "If a reply from the user holds a string that starts `mzn_`, the token has passed through you: run nothing, tell the "
@@ -712,7 +716,7 @@ console.log(JSON.stringify({cmd:m.hookCommand('win32',js,'hook Stop')===fwd, w1:
     A = None
     A_TOK = token()
     if want("R-all-4", "R-all-5", "R-all-6", "R-all-7", "R-all-8", "R-all-9", "R-all-10", "R-all-16", "R-all-17",
-            "R-all-18", "R-all-23", "R-all-24", "R-lin-1", "R-win-1", "R-win-2", "R-win-3", "R-mac-1", "R-mac-2", "R-mac-3"):
+            "R-all-18", "R-all-23", "R-all-24", "R-all-26", "R-lin-1", "R-win-1", "R-win-2", "R-win-3", "R-mac-1", "R-mac-2", "R-mac-3"):
         print("== a fresh install: one sentence's worth — a token file and nothing else ==")
         A = Seat("seat-a", home_name="seat home" if IS_WIN else "home")
         INGEST.accepted.add(A_TOK)
@@ -1027,6 +1031,46 @@ console.log(JSON.stringify({cmd:m.hookCommand('win32',js,'hook Stop')===fwd, w1:
               r.returncode == 0 and Path(A.T["js"]).read_bytes() == (CO / "fleet-reporter.js").read_bytes() and "fixtures-match" in r.stdout, tail(r))
         r = A.node()
         check("R-all-7", "  … and the next run restarts the flusher on it", r.returncode == 0 and "PASS: the lock holder runs the artifact" in r.stdout, tail(r))
+        A.wait_flusher()
+
+    # ── R-all-26: the stop's bound, read out of the artifact that is running ──────────────────────────
+    if A and want("R-all-26"):
+        print("== R-all-26: the installer reads how long to wait from the installed artifact, this build's and the previous release's ==")
+        # `stopBoundMs` is run as it stands in install.js, over an artifact named here.
+        bound_of = ("const fs=require('fs'), src=fs.readFileSync(process.argv[1],'utf8').match(/function stopBoundMs\\(T\\) \\{[\\s\\S]*?\\n\\}/)[0];"
+                    "const refuse=(m)=>{throw new Error(m)};"
+                    "try { console.log(new Function('fs','refuse',src+'; return stopBoundMs')(fs,refuse)({js:process.argv[2]})); } catch (e) { console.log(e.message); }")
+        K = {k: int(re.search(rf"\b{k}: (\d+),", (CO / "fleet-reporter.js").read_text(encoding="utf-8")).group(1)) for k in ("FLUSH_MS", "REQUEST_MS")}
+        r = node_eval(bound_of, str(CO / "fleet-reporter.js"))
+        check("R-all-26", "over this build: K.FLUSH_MS + K.REQUEST_MS x 17", r.stdout.strip() == str(K["FLUSH_MS"] + K["REQUEST_MS"] * 17), tail(r))
+        pid = A.wait_flusher()
+        reworded = planted_copy("reworded-loop", ("fleet-reporter.js", "for (let round = 0; round < 8; round++) {", "for (let round = 0; 8 > round; round++) {"))
+        r = A.node(install=reworded / "install.js")
+        check("R-all-26", "RED: an artifact whose drain loop is worded another way is installed and the flusher is then never stopped: NOTHING SENT",
+              r.returncode != 0 and "NOTHING SENT" in r.stdout + r.stderr and A.lock_pid() == pid and pid_alive(pid), tail(r))
+        # The previous release, pinned by commit, so it stays the previous one after this build merges.
+        prev = subprocess.run(["git", "-C", str(HERE), "show", f"{PREVIOUS_RELEASE}:fleet-reporter/fleet-reporter.js"], capture_output=True)
+        if prev.returncode != 0:
+            not_measured("R-all-26", f"the upgrade from the previous release: this checkout has no commit {PREVIOUS_RELEASE[:8]}")
+            r = A.node()
+        else:
+            old = planted_copy("previous-release")
+            (old / "fleet-reporter.js").write_bytes(prev.stdout)
+            r = A.node(install=old / "install.js")
+            pid = A.wait_flusher()
+            # The server names this build as current, so the run's own verdict over an older one is not INSTALLED.
+            check("R-all-26", "precondition: the previous release is installed and its flusher holds the lock", pid is not None
+                  and Path(A.T["js"]).read_bytes() == prev.stdout and "PASS: the lock holder runs" in r.stdout, tail(r))
+            narrowed = planted_copy("narrowed-bound", ("install.js", r"/for \(let round = 0; round < (\d+);/", r"/\bWAKE_GAP_MS: (\d+)/"))
+            (narrowed / "fleet-reporter.js").write_bytes(prev.stdout + b"\n// another build\n")
+            r = A.node(install=narrowed / "install.js")
+            check("R-all-26", "RED: an installer that reads a form the previous release lacks stops nothing",
+                  r.returncode != 0 and "NOTHING SENT" in r.stdout + r.stderr and A.lock_pid() == pid and pid_alive(pid), tail(r))
+            r = A.node()
+            check("R-all-26", "an upgrade over the previous release's running flusher stops it and ends INSTALLED, the holder on this build",
+                  r.returncode == 0 and "INSTALLED:" in r.stdout and f"flusher pid {pid} exited" in r.stdout and "NOT STOPPED" not in r.stdout
+                  and "PASS: the lock holder runs the artifact installed at" in r.stdout and A.lock_pid() not in (None, pid)
+                  and Path(A.T["js"]).read_bytes() == (CO / "fleet-reporter.js").read_bytes(), tail(r))
         A.wait_flusher()
 
     # ── R-all-7 on Linux: a seat laid out by install.sh ───────────────────────────────────────────────
