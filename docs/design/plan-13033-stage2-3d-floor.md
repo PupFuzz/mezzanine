@@ -959,7 +959,12 @@ recorded on the card*.
    standing (§ 3.7's as-built note); **the frame loop stops**: after every clip has ended and the controls are still,
    no frame callback runs for a second (counted through the protocol; plant: the stop condition dropped → callbacks
    keep coming); **it restarts on a late resource** — a kit file answered after the first paint is drawn without a
-   gesture (plant: the resource-ready restart dropped → the piece absent until a drag); **it wakes on a drag under
+   gesture (plant: the resource-ready restart dropped → the piece its stand-in box until a drag; until its file answers a
+   kit piece stands as a plain box as big as its drawing, `furniture.js`'s `standIns()`); **no character stands on bare
+   floor** — with the kit's kind map, and then its model files, answering late, the frame that first draws the bodies
+   has stood the furniture and drawn every placement on the floor (the `furnished` row; plants: the stand-ins dropped
+   → the kit's pieces absent under the bodies until their files answer; the paint not held for the kind map → the
+   bodies drawn before any furniture); **it wakes on a drag under
    damping** and draws to rest (plant: the controls' change not wired → the view freezes mid-settle); **with the
    camera still and one held loop running, at most `LOOP_FPS` frames are drawn in a second** (plant: the step sleep
    dropped → the shell's frame rate); the walk fixture's walker changes position between two frames with motion on
@@ -1607,7 +1612,9 @@ ratio's cap, and red under a second plant, the light never tinted for the phase.
   the 3-D floor drew a stale, offline or catching-up desk at full light. `floor3d/desk-light.js` now draws § 7.3's
   treatment on the desk's furniture, its screen and the bodies seated at it, from the figures the 2-D painter's
   `lighting-*` classes are written from (`desk/desk-poses.js`'s `LIGHTING`); a walker is in full light, as the 2-D
-  floor draws it outside its desk's group. **Open:** the desk's labels (DOM, § 3.9) stay at full light, where the 2-D
+  floor draws it outside its desk's group. A faded desk (`dimmed`, `dark`) is mixed `fade` of the way from the floor's
+  boards as an up-facing face shows them (`look.js`'s `boardsShown()`) — the 2-D desk's opacity over its floor, opaque
+  in 3-D — so an offline desk reads quiet and switched off; multiplying it by `fade` drew it near-black (card#15107). **Open:** the desk's labels (DOM, § 3.9) stay at full light, where the 2-D
   desk group dims its chip and facts with the rest.
 
 **The next passes, ranked, one line each — the operator's to choose:**
