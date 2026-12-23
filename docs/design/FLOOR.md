@@ -8531,7 +8531,11 @@ theme draws INTO and never moves.
    a document is not), every fact draws as on an intact desk, and the strip reads *some art failed to load*.
    One document throwing, or one `<image>` the browser cannot decode: that asset alone — a desk's set is that
    desk's placeholder — with no side table, which is in the set — a plane is that grid's flat fill, a scenery
-   kind is that tile left undrawn. ⚠ **The
+   kind is that tile left undrawn. **The 3-D floor reports under these same ids**: a plane or a band document it cannot
+   rasterise, and a furniture-kit file it cannot fetch or parse (an HTTP error included) — a standing kind's as
+   `theme:<name>/scenery:<kind>`, a desk part's as the `theme:<name>/desk:<seat_id>` of every desk it stands at — or the
+   kit's kind map, as every kind and every desk's set at once; so its tile is left undrawn, its desks draw the
+   placeholder and the strip reads the same line. ⚠ **The
    fallback fill is not the theme's floor and does not try to be:** it is one sheet token for every theme,
    held to the facts' ink by AT-D3-25, so a failed theme is legible rather than pretty.
 9. **Migration — what an existing install meets on upgrade, and what a rollback costs.**

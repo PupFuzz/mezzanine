@@ -34,7 +34,7 @@
  * do.
  *
  * ⛔ NO CHARACTER IS DRAWN ON BARE FLOOR: a paint asked for before the kit's kind map has answered is held and drawn when
- * it answers, or fails (`create()`'s `kitSettled()`), so the bodies first appear in the frame that stands the furniture —
+ * it answers, or fails (`create()`'s `held`), so the bodies first appear in the frame that stands the furniture —
  * each kit piece as its model, or as a box until its file answers (`furniture.js`'s stand-ins).
  *
  * ⛔ THE ELEVATOR's DOORWAY IS A CONTROL (`FLOOR.md` § 4.5; plan § 3.8): a primary press and release on the stage that
@@ -227,7 +227,7 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
     const cabPalette = () => art.themes[art.registry?.HOUSE_THEME]?.PALETTE?.elevator ?? null;
 
     // ── the parts, and the one frame ───────────────────────────────────────────────────────────
-    const room = floorRoom({ document, renderer, cssColour, reduce, wake: () => loop.wake(), room: roomGroup, walls: wallGroup, art: () => art, cabPalette });
+    const room = floorRoom({ document, renderer, cssColour, reduce, wake: () => loop.wake(), failed: (ids) => hooks.failed(ids), room: roomGroup, walls: wallGroup, art: () => art, cabPalette });
     const bodies = floorBodies({
         document,
         creatures,
@@ -376,6 +376,7 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
                     standShade();
                     wake();
                 },
+                failed: (ids) => hooks.failed(ids),
             });
         }
 
@@ -508,12 +509,14 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
 
             /**
              * The scene a paint was asked for before the kit's kind map answered: the room is drawn whole, so until the
-             * map has answered — or failed, when no furniture can stand — nothing is drawn, and the last scene asked for
+             * map has answered — or failed, when every kind is art that cannot be drawn — nothing is drawn, and the last scene asked for
              * is painted then. Without it the bodies would be drawn on a floor whose furniture cannot be stood yet.
              */
             let held = null;
             let kitAnswered = false;
-            const kitSettled = () => {
+
+            loadKitMap().then((map) => {
+                kitMap = map;
                 kitAnswered = true;
 
                 if (held !== null) {
@@ -522,15 +525,6 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
                     held = null;
                     drawing.paint(sceneIn);
                 }
-            };
-
-            loadKitMap().then((map) => {
-                kitMap = map;
-                standFurniture();
-                kitSettled();
-            }, () => {
-                hooks.failed(['models:kenney-furniture-kit']);
-                kitSettled();
             });
 
             const drawing = {

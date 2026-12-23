@@ -55,6 +55,14 @@
  * mesh for the waiting pieces at desks and one for the rest, at most two calls where the loaded files cost one a
  * primitive), so the room is never drawn bare while its models load; when the file answers the box is replaced by the
  * model and `ready()` is called, so the page draws the floor again (plan § 3.5's restart on a late resource).
+ *
+ * ⛔ ART IT CANNOT DRAW IS § 9 F14's, REPORTED UNDER THE SCENE's OWN ASSET IDS (`FLOOR.md` § 10.6 item 8): a kind whose file
+ * failed, or every kind where the kind map did (`NO_KIT`), is reported to `failed` as each of its pieces' scenery asset, or
+ * as the furniture set of each desk it stands at. The scene draws those as the 2-D floor does — the piece left undrawn, the
+ * desk its placeholder — and raises the strip's line; until that paint they stand as boxes.
+ *
+ * ⛔ A SET DISPOSED OF STAYS GONE: a file that answers after `dispose()` stands nothing and calls nothing, and what was
+ * parsed from it is disposed of.
  */
 
 import {
@@ -79,6 +87,7 @@ import { inkFigures, inked, marked } from './ink.js';
 import { lightAttribute, treatEachInstance } from './desk-light.js';
 import { dressingOf, inputsOf, placementsOf } from './furniture-placements.js';
 import { COUCH } from '../floor/floor-world.js';
+import { furnitureAsset } from '../floor/desk-layout.js';
 
 /** Where the kit's files are served — the asset route (`FloorAssets::SERVED`'s `.glb`). */
 export const KIT = '/art/floor/models/kenney-furniture-kit/';
@@ -86,9 +95,23 @@ export const KIT = '/art/floor/models/kenney-furniture-kit/';
 /** The kind map, by the same route. */
 export const KIT_MAP = '/art/floor/models/kenney-furniture-kit/map.js';
 
-/** The kind map module (`FILES`, `PIECE3D`, `PAINT`), loaded by the asset route as the other art modules are. */
+/** The kind map of a page whose own did not load: it draws no kind, so each one placed is reported. */
+const NO_KIT = Object.freeze({ FILES: Object.freeze({}), PIECE3D: Object.freeze([]), DRESSED: Object.freeze([]), PAINT: Object.freeze({}) });
+
+/** The kind map module (`FILES`, `PIECE3D`, `PAINT`), loaded by the asset route as the other art modules are, or `NO_KIT`. */
 export function loadKitMap() {
-    return import(KIT_MAP);
+    return import(KIT_MAP).catch(() => NO_KIT);
+}
+
+/** A kit file's bytes; an HTTP error is a failure, as no answer is. */
+async function fetchFile(url) {
+    const response = await window.fetch(url);
+
+    if (!response.ok) {
+        throw new Error(`${url} answered ${response.status}`);
+    }
+
+    return response.arrayBuffer();
 }
 
 /** A placeholder desk's box: the slab the 2-D floor draws as a plain rectangle (§ 9 F14), in the house's trim. */
@@ -288,22 +311,28 @@ function mergedParts(parts, detail) {
  *
  * @param {object} group the `Group` every mesh is added to
  * @param {{map: object, theme: string, palette: object, rules: object, pixelRatio: number, piece3d: function|null,
- *          dressing3d: function|null, reduce: boolean, ready: function(): void, fetch?: function(string): Promise<ArrayBuffer>}}
+ *          dressing3d: function|null, reduce: boolean, ready: function(): void,
+ *          failed: function(list<string>): void, fetch?: function(string): Promise<ArrayBuffer>}}
  *        options the kind map module (`FILES`, `PIECE3D`, `DRESSED`, `PAINT`), the floor's theme, its `PALETTE` and its
  *        paint `RULES` (the edges' line and rim colours), the renderer's pixel ratio (the edges' widths), the `piece3d()`
  *        that draws the first-party kinds and the `dressing3d()` that dresses the `DRESSED` ones (each the theme's, or the
- *        house theme's), reduced motion (swimmers drawn still), what is called when a kit file has answered, and how a
- *        file's bytes are fetched
+ *        house theme's), reduced motion (swimmers drawn still), what is called when a kit file has answered or
+ *        failed, § 9 F14's report of the assets that could not be drawn, and how a file's bytes are fetched
  * @returns {{rebuild: function(object): void, place: function(number): boolean, swimmers: function(): list<list<number>>,
  *           footprints: function(): list<object>, glow: function(number): void, glows: function(): list<object>,
  *           requested: function(): list<string>, dispose: function(): void}}
  */
-export function createFurniture(group, { map, theme, palette, rules, pixelRatio, piece3d, dressing3d, reduce, ready, fetch = (url) => window.fetch(url).then((r) => r.arrayBuffer()) }) {
+export function createFurniture(group, { map, theme, palette, rules, pixelRatio, piece3d, dressing3d, reduce, ready, failed, fetch = fetchFile }) {
     const loader = new GLTFLoader();
     /** file → `{ primitives, box }` once parsed */
     const models = new Map();
-    /** file → the request in flight or answered */
-    const requests = new Map();
+    /** the files requested, each once */
+    const requests = new Set();
+    /** the files that could not be fetched or parsed */
+    const failures = new Set();
+    /** the asset ids handed to `failed`, each once */
+    const reported = new Set();
+    let disposed = false;
     /** `kind/material` → its toon material in the floor's theme */
     const materials = new Map();
     /** a dressing's placement key → the kind it dresses (placed only where `dressing3d` is given) */
@@ -365,7 +394,7 @@ export function createFurniture(group, { map, theme, palette, rules, pixelRatio,
     let last = null;
     /** desk key → its chair fitted round the body drawn on it, as the last rebuild was handed them */
     let chairs = new Map();
-    /** what the last stand placed, and how many files had answered — a paint that changes neither rebuilds nothing */
+    /** what the last stand placed, and how many files had answered or failed — a paint that changes neither rebuilds nothing */
     let stood = null;
 
     /** A kit kind's material `name` in the floor's theme — lit as each instance's desk is where `atDesks`. */
@@ -384,17 +413,47 @@ export function createFurniture(group, { map, theme, palette, rules, pixelRatio,
 
     const request = (file) => {
         if (!requests.has(file)) {
-            requests.set(file, fetch(KIT + file)
+            requests.add(file);
+            fetch(KIT + file)
                 .then((bytes) => loader.parseAsync(bytes, KIT))
                 .then((gltf) => {
                     models.set(file, primitivesOf(gltf));
-
-                    if (last !== null) {
+                }, () => {
+                    failures.add(file);
+                })
+                .then(() => {
+                    if (disposed) {
+                        releaseModels();
+                    } else {
                         stand(last);
+                        ready();
                     }
+                });
+        }
+    };
 
-                    ready();
-                }));
+    /** Every parsed file's geometries disposed of, and none held. */
+    const releaseModels = () => {
+        for (const model of models.values()) {
+            for (const p of model.primitives) {
+                p.geometry.dispose();
+            }
+        }
+
+        models.clear();
+    };
+
+    /** § 9 F14: `kind`, which cannot be drawn, reported under the scene's asset for each of its `placements` in `world`. */
+    const report = (world, kind, placements) => {
+        const desks = new Set(placements.map((p) => p.desk));
+        const ids = [...new Set([
+            ...world.pieces.filter((piece) => piece.kind === kind).map((piece) => piece.doc.asset),
+            ...world.desks.filter((desk) => desks.has(desk.key)).map((desk) => furnitureAsset(theme, desk)),
+        ])].filter((id) => !reported.has(id));
+
+        if (ids.length > 0) {
+            ids.forEach((id) => reported.add(id));
+            failed(ids);
         }
     };
 
@@ -556,8 +615,8 @@ export function createFurniture(group, { map, theme, palette, rules, pixelRatio,
 
     /**
      * A plain box in the placeholder's trim at each placement of `waiting` (`[kind, placement]`), as big as the piece's
-     * drawing, until its kit file answers: one instanced mesh for those at desks (lit as their desks are) and one for the
-     * rest, so the room never shows bare floor where its furniture will stand.
+     * drawing, until its kit file answers or the scene draws it as failed: one instanced mesh for those at desks (lit as
+     * their desks are) and one for the rest, so the room never shows bare floor where its furniture will stand.
      */
     const standIns = (waiting) => {
         for (const atDesks of [true, false]) {
@@ -574,7 +633,7 @@ export function createFurniture(group, { map, theme, palette, rules, pixelRatio,
 
     const stand = (world) => {
         const placed = placementsOf(world, map.DRESSED, dressing3d, chairs);
-        const signature = `${models.size}|${JSON.stringify([...placed])}`;
+        const signature = `${models.size}|${failures.size}|${JSON.stringify([...placed])}`;
 
         if (signature === stood) {
             return;
@@ -582,7 +641,7 @@ export function createFurniture(group, { map, theme, palette, rules, pixelRatio,
 
         stood = signature;
         clear();
-        /** each placement of a kit kind whose file has not answered yet: `[kind, placement]` */
+        /** each placement of a kind with no model to draw, its file not answered yet or failed: `[kind, placement]` */
         const waiting = [];
 
         for (const [kind, placements] of placed) {
@@ -599,6 +658,10 @@ export function createFurniture(group, { map, theme, palette, rules, pixelRatio,
 
                 if (model === undefined) {
                     waiting.push(...placements.map((p) => [kind, p]));
+
+                    if (failures.has(file)) {
+                        report(world, kind, placements);
+                    }
                 } else {
                     // a kind is placed at desks or never (`placementsOf()`), so its first placement says which
                     const atDesks = placements[0].desk !== undefined;
@@ -618,6 +681,9 @@ export function createFurniture(group, { map, theme, palette, rules, pixelRatio,
             } else if (dressings.has(kind)) {
                 // What a theme stands on a kit piece: small things, drawn at an intern's facets.
                 firstParty(placements, (size) => dressing3d(dressings.get(kind), size)?.parts ?? null, DETAIL.chibi);
+            } else {
+                waiting.push(...placements.map((p) => [kind, p]));
+                report(world, kind, placements);
             }
         }
 
@@ -701,9 +767,10 @@ export function createFurniture(group, { map, theme, palette, rules, pixelRatio,
         glows: () => [...glowing].map(([material, key]) => ({ key, emissive: material.emissive.toArray() })),
 
         /** The kit files requested so far — each once (the browser leg's *requested once each*). */
-        requested: () => [...requests.keys()],
+        requested: () => [...requests],
 
         dispose() {
+            disposed = true;
             clear();
 
             slabGeometry.dispose();
@@ -712,11 +779,7 @@ export function createFurniture(group, { map, theme, palette, rules, pixelRatio,
                 m.dispose();
             }
 
-            for (const model of models.values()) {
-                for (const p of model.primitives) {
-                    p.geometry.dispose();
-                }
-            }
+            releaseModels();
         },
     };
 }
