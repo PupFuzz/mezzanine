@@ -34,4 +34,30 @@ class EveryOutboxWriterTakesTheGateTest extends TestCase
             'Every write to `feed_outbox` must be the one insert in App\Feed\Outbox::transaction(), which takes the '
             .'commit-order gate first (docs/design/FLEET-STATE.md § 8.3). Enqueue the message there instead.');
     }
+
+    /**
+     * A migration that publishes needs the gate row, so the migration that inserts it must run first.
+     * Migrations run in file-name order.
+     */
+    public function test_the_gate_row_exists_before_any_migration_that_publishes(): void
+    {
+        $gate = [];
+        $publishers = [];
+
+        foreach (glob(TableWrites::serverPath().'/database/migrations/*.php') as $path) {
+            $source = (string) file_get_contents($path);
+
+            if (str_contains($source, "'name' => 'feed_outbox_gate'")) {
+                $gate[] = basename($path);
+            }
+
+            if (preg_match('/\bOutbox::\w+\(/', $source)) {
+                $publishers[] = basename($path);
+            }
+        }
+
+        $this->assertCount(1, $gate, 'exactly one migration must insert the gate row');
+        $this->assertNotSame([], $publishers, 'the scan found no migration that publishes; at least one does');
+        $this->assertLessThan(min($publishers), $gate[0], 'a migration publishes before the gate row exists');
+    }
 }
