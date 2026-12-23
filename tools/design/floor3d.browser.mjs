@@ -526,6 +526,8 @@ const AA = 4.5;
 /** The most of a status's or a bubble's plaque that may be its own colour: a quarter of the scene, at least, shows through
  *  (`FLOOR.md` § 12's *3-D thought plaques* row). */
 const PLAQUE_MOST = 0.75;
+/** A walker's thought longer than any shipped line (the longest is 40 characters), yet held whole by the 2-D wrap. */
+const LONG_THOUGHT = 'Taking a restroom break, then back to the review queue';
 /** The widest a bubble's text on the 3-D floor may stand, in CSS px, inside its padding (`.floor3d-bubble`'s `max-width`). */
 const BUBBLE_MOST_W = 160;
 /** A computed CSS colour — `rgb()`, `rgba()` or `color(srgb …)` — as `[r, g, b, alpha]`, each 0 to 1. */
@@ -1578,6 +1580,40 @@ const ROWS = {
         const i = await p.inspect();
         f.after = i.terms.transient.calls;
         if (seen && i.transient.birds + i.transient.envelopes + i.transient.rings > 0) d.push(`after the round the transient drawings are still drawn: ${JSON.stringify(i.transient)}`);
+        if (p.errors.length > 0) d.push(`uncaught: ${p.errors[0]}`);
+        return { defects: d, facts: f };
+      } finally { p.close(); }
+    },
+  },
+
+  thought: {
+    what: 'a walker\'s thought: a restroom walker carrying a line longer than any shipped one (`LONG_THOUGHT`, planted as the restroom line) shows it whole on the 3-D floor, every line of its plaque uncut',
+    base: { run: fixtureRun('idle-visit'), media: [], plant: [P('js/floor/scene.js', "export const RESTROOM_LINE = 'Taking a restroom break';", `export const RESTROOM_LINE = '${LONG_THOUGHT}';`)] },
+    plants: [
+      ['the thought written as the 2-D lines and clamped as a desk\'s bubble', { plant: [
+        P(BODIES, "            b.thought.element.replaceChildren(Object.assign(document.createElement('span'), { textContent: text }));", "            b.thought.element.replaceChildren(...thoughtAt(b.spec.walker.effect, t).lines.map((l) => Object.assign(document.createElement('span'), { textContent: l.text })));"),
+        P('css/mezzanine.css', '.floor3d-bubble:not(.floor3d-thought) > span {', '.floor3d-bubble > span {'),
+        P('css/mezzanine.css', '.floor3d-bubble:not(.floor3d-thought) > span:first-child {', '.floor3d-bubble > span:first-child {'),
+      ] }],
+    ],
+    async run(chrome, c) {
+      const p = await open(chrome, c);
+      if (p.failed) return { defects: [p.failed], facts: {} };
+      try {
+        const d = [];
+        const f = {};
+        // the walker sets out 5 s after the run's clock 0, carrying the restroom line; its thought read once drawn
+        const read = `(() => { const e = [...document.querySelectorAll('.floor3d-thought')].find((x) => x.style.display !== 'none' && x.textContent !== ''); return e === undefined ? null : [...e.children].map((c) => [c.textContent, c.scrollWidth - c.clientWidth, c.scrollHeight - c.clientHeight]); })()`;
+        let spans = null;
+        for (let k = 0; k < 120 && spans === null; k++) { await sleep(250); spans = await p.ev(read); }
+        if (spans === null) {
+          const i = await p.inspect();
+          return { defects: [`CONTROL: no walker's thought drawn within 30 s — the thought was not read (walking ${i.look.population.walking}, thought elements ${await p.ev(`document.querySelectorAll('.floor3d-thought').length`)})`], facts: f };
+        }
+        f.spans = spans;
+        const text = spans.map(([t]) => t).join(' ');
+        if (text !== LONG_THOUGHT) d.push(`the thought reads "${text}", not the whole line "${LONG_THOUGHT}"`);
+        for (const [t, wide, tall] of spans) if (wide > 1 || tall > 1) d.push(`the thought's line "${t}" is cut: ${wide} px wider and ${tall} px taller than its box`);
         if (p.errors.length > 0) d.push(`uncaught: ${p.errors[0]}`);
         return { defects: d, facts: f };
       } finally { p.close(); }
