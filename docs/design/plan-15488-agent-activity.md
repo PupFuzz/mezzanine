@@ -344,7 +344,10 @@ open in the asking session (`fleet-reporter.js`, the `Notification` branch; D1 �
 **the cost, stated** — a session with a helper running that asks a person something sends no call
 id, keeps *Now:*, and the raised hand carries the wait. Closing that needs the reporter to name the
 call on `attention.request` in that case, which the `PermissionRequest` payload gives it no key for
-(D1 § 6.12). A phrase is never prefixed *Asking:* — *Asking: Using a tool* says nothing.
+(D1 § 6.12). **`asked` means *the open request names this call*, not *a person has yet to answer*:**
+approving a prompt fires no hook, so the request resolves when the call closes or on other activity
+in the session, and a ten-minute command that was approved at its start reads *Asking:* until it
+ends — in agreement with the desk, which reads `blocked` for the same time. A phrase is never prefixed *Asking:* — *Asking: Using a tool* says nothing.
 
 ### 3.4 The helpers line
 
@@ -607,10 +610,10 @@ inherits that case rather than claiming it away.
 | the command finishes; the turn ends (`tool.end`, `turn.end`) | unchanged — `step.open` and `step.turn_open` say which it is |
 | the seat is prompted, in **any** of its sessions | none, until a command starts |
 | the step's session ends — `/clear`, exit, or the reporter's silence close after 90 minutes | none |
-| the harness is killed with no `session.end`, and a new one is started and prompted | none — the new prompt is newer than the dead session's call. Until that prompt the dead session's step shows as *Last:* if its turn had closed, and as *Now:*-form if it died mid-turn, in which case the seat is `working` on the same evidence and the fold's existing quiescence (900 s) closes that turn |
+| the harness is killed with no `session.end`, and a new one is started and prompted | none — the new prompt is newer than the dead session's call. Until that prompt the dead session's step shows as *Last:* if its turn had closed, and as *Now:*-form if it died mid-turn, with the seat `working` on the same evidence. Nothing closes that turn early: quiescence needs 900 s with no receipts and the flusher is still sending heartbeats, so the bound is the next prompt or the reporter's 90-minute silence close |
 | a session is resumed under its old id and runs a command | that call, with `turn_open` true once its prompt folds |
-| the seat goes offline and returns in the same session | none while offline (no character is drawn, and the sweeper's offline close ends the session); the session's next event reopens it, and the step is its newest call since the newest prompt, as *Last:* until a prompt or a command |
-| a gap of more than 900 s mid-turn, then the command's `tool.end` or the next `tool.start` | the running command is *Now:*-form throughout, by `step.open`; between commands it reads *Last:* until the next prompt, because the fold closed the turn and only a prompt reopens it |
+| the seat goes offline and returns in the same session | **kept, undrawn.** The offline close stamps the session's end one millisecond after its newest *applied* event time (`Sweep::quiesce()`), and `Projector::toolStart()` does not move that time, so a command begun after the prompt is normally newer than the end and condition 3 keeps it. No character is drawn while offline, so nothing shows; once the seat is live again the step reads *Last:* until a prompt or a command, and the next command reopens the session and reads *Now:*-form |
+| a gap of more than 900 s with no receipts, mid-turn | quiescence closes the turn **and every open call**, so `step.open` and `step.turn_open` are both false: a command that outlasts the gap reads *Last:* from then until the next command starts, which reads *Now:*-form. Stated as a cost; nothing is added for it |
 
 **The cost of rule 2, stated.** A prompt in one terminal clears the other terminal's step, **running
 or finished**, until either terminal starts another command. The alternative — bounding on the step's
@@ -637,24 +640,35 @@ seat_ref`), `EXPLAIN` of the rule against today's indexes reads the seat's whole
 `ix_recent` or `uq_call` with a filesort, because no index orders a seat's calls by `opened_at`; run
 read-only, it took 1.1 to 1.7 seconds on each of the five seats with the longest histories and 2 to 210
 milliseconds on the other nine that draw a character (`m/snap2.php`). That is not acceptable on a 15-second pass, so **B1 adds
-`ix_step (seat_ref, opened_at)` to `calls`**. With it, condition 2 is an index range and the order is
+`ix_step (seat_ref, opened_at)` to `calls`**. **The prompt time is read first and bound as a value**: one statement reads
+`MAX(turn_started_at)` over the seat's sessions (returning no step when it is null), and the second
+takes it as a parameter. Written as an inline subquery the same read still names `ix_step` but ranges
+on `seat_ref` alone and walks the seat's whole history when no call qualifies — the third review
+measured 90,000 rows read against 0 on a scratch copy of this engine version. With the value bound,
+condition 2 is an index range and the order is
 the index's own, so the read walks back from the newest call and stops at the first match; what it
 can touch is bounded by the calls since the seat's newest prompt — at most 137 for any seat at the
 snapshot, and at worst the calls of one turn's helpers when the main agent has run nothing since
-(the largest session in 24 hours held 4,393 calls). **Not verified:** the plan with the index in
-place — it does not exist on the sandbox and nothing was written there — and whether adding it to a
-table this size holds writes on this engine version; T41 is the check for the first, and B1's deploy
-note states the second after measuring it on a copy.
+(the largest session in 24 hours held 4,393 calls). **The migration** adds the index with `ALGORITHM=INPLACE, LOCK=NONE` written in the SQL,
+as `2026_09_14_000100_add_purge_retention_indexes.php` does, and as a statement of its own — not
+folded into the `INSTANT` column adds. `bin/deploy.sh` migrates before it restarts the daemons, so the
+old fold may be writing `calls` while the index builds, and `LOCK=NONE` is what permits that. It adds
+an index and replaces none: the drill-down's timeline still reads `ix_recent`. **Measured by the
+third review, not here:** on a scratch copy of this engine version with the index in place, the
+bound-value read touched no row when no call qualified, and the build took 3.5 seconds on some 210
+thousand synthetic rows. **Not verified:** either figure on the sandbox's own 450 thousand rows or
+under its real writes — the index does not exist there and nothing was written there. T41 holds the
+first.
 
 **Can retention drop the pointed row?** `Purge` deletes a `calls` row `RETENTION_DAYS` (14) after it
 closed. For the pointer to outlive its row the call must still satisfy the rule fourteen days after
-closing: no prompt on the seat since, and its session not ended since. A terminal left open is ended
-by the silence close at 90 minutes and a seat that stops reporting by the offline close, so the one
-route left is a **resumed** session whose seat then goes quiet — its `ended_at` predates the call
-and the offline close only touches open sessions. In that case the step survives as a *Last:* line
-for as long as the seat draws a character with no new prompt, and at fourteen days the row is
-purged: the next recompute (≤ 15 s) derives null, and until then `SeatFacts` reads a missing row as
-no step, exactly as it reads `current_call_ref`. No guard is added for it.
+closing: no prompt on the seat since, and its session not ended since. The reporter's silence close
+stamps `ended_at` with the time of the close, on a resumed session as on any other
+(`Projector::sessionEnd()` refuses only an event older than the stored close), so a quiet session's
+step clears at 90 minutes. The one session that gets no silence close is one waiting on a person:
+its step can stand until the row is purged, on a desk that reads `blocked` the whole time. Then the
+next recompute (≤ 15 s) derives null, and until it runs `SeatFacts` reads a missing row as no step,
+exactly as it reads `current_call_ref`. No guard is added for it.
 
 **How short calls stay readable.** The text changes only when the *next* step starts, never when a
 call ends: measured, that is a median of 8.5 seconds on the desk and under one second for 49 of
@@ -821,11 +835,11 @@ was run for this plan.
 | T24 | desk — four slots | the *everything at once* fixture draws exactly four lines in [§ 3.6](#36-which-lines-get-the-four-slots)'s order, and the bubble's measured height is within D3 § 12's bound | a fifth line admitted ⇒ `SeatFurnitureNeverOverlapsTest` reds |
 | T25 | recompute — the step outlives its call | after `tool.start` then `tool.end` for a main-agent `Bash` call, `step` is non-null with `open: false` and `action` is null | the rule selecting `closed_at IS NULL` |
 | T26 | recompute — what ends the step | a `turn.start` in the step's session gives `step` null; **so does a `turn.start` in another session of the seat** (two terminals); so does a new session's prompt after the old harness died with no `session.end`; so does `session.end` of the step's session; `turn.end` does not | the bound taken from the step's own session ⇒ the other terminal's and the dead session's step survive |
-| T27 | recompute — what is never a step | a `tool.start` with `agent_scope: "subagent"`, and a dispatch, each leave `step` as it was | the scope or the dispatch condition removed |
+| T27 | recompute — what is never a step, and what is | a `tool.start` with `agent_scope: "subagent"`, and a dispatch, each leave `step` as it was; a `tool.start` whose `agent_scope` is **null** becomes the step | the scope or the dispatch condition removed; the scope written `agent_scope <> 'subagent'` ⇒ the null-scope call is dropped |
 | T28 | recompute — sessions that ended and came back | a session ended by exit, then resumed under the same id: its next command is the step, with `turn_open` true after its prompt, while the seat's `open_turn` is false; a session closed `server_offline` and reopened by its next event has its newest call since the prompt as the step; a call opened **before** a session's end is not a step after it | condition 3 written as `ended_at IS NULL` ⇒ the resumed case is null |
 | T29 | the acceptance share ([§ 8](#8-acceptance-as-observables) item 11), as a fixture | a recorded turn of ten steps with gaps folds to a seat whose `step` is non-null at every sampled instant after the first step | the step read from the open call ⇒ null in every gap |
 | T40 | recompute alone fills it, and a rebuild reproduces it | a seat whose pointer is null gains its step from one sweeper pass with no new event; `mezzanine:rebuild` over T25–T28's logs gives the same step rows (`At10RebuildEqualsFoldTest`, the pointer listed beside `current_call_ref`) | the pointer written in `Projector` instead of the recompute ⇒ the first half fails |
-| T41 | the step read uses its index | on a seat seeded with several thousand calls older than its newest prompt, `EXPLAIN` of the recompute's read names `ix_step` and no filesort | the migration's index dropped, or the order written on another column |
+| T41 | the step read is bounded by its index | on a seat seeded with several thousand calls, more than 100 sessions and **no eligible call since its newest prompt**, `EXPLAIN` of the recompute's read names `ix_step` with a `key_len` covering both columns and no filesort, and the read moves `Handler_read_prev` by a handful of rows | the migration's index dropped; the order written on another column; the prompt time written as an inline subquery ⇒ `key_len` covers `seat_ref` only and the whole history is read |
 | T42 | read — `step.asked` | an unresolved request carrying the step's `call_id` gives `true`; one with a null `call_id`, one naming another call, and a resolved one each give `false` | the match made on the session or on `open_calls` |
 | T30 | `EveryFixtureSeatMatchesThePublishedSeatObjectTest`, `verify-floor.py` G10 | green with `step` in D2 § 8.2.1, a row for it in D3 § 5.6, and the key on every fixture seat | any one of the three missing |
 | T31 | desk — a marked purpose is not drawn | `step.purpose: "Run the auth ‹redacted›"` draws *Running a command* | the mark check removed |
@@ -926,7 +940,7 @@ Six PRs in two tracks.
 
 | PR | Track | What | Code it touches | Must follow |
 |---|---|---|---|---|
-| **B1** | bubble | **server: `purpose` stored, `step` derived and published.** `KindRegistry` row, migration (`calls.purpose`, `calls` index `ix_step`, `seat_state.step_call_ref`), `Projector::toolStart()` for the purpose only, `StateRecompute::writeDerivedColumns()` for the pointer, `SeatFacts::step()`, `SeatObject`, **`SeatDelta::WIRE_MEMBER`** (a fingerprint key missing from that map never reaches a delta; its guard test reds on it), the rebuild's reset. **It owns four things the suite binds to the member:** D2 § 8.2.1's rows, D3 § 5.6's null-render row, D3 § 8.1's cap arithmetic with its § 12 rows (`verify-floor.py` G3), and the `step` key on every fixture seat (`EveryFixtureSeatMatchesThePublishedSeatObjectTest` holds each fixture seat to the published object, and its own fixture walk is the population — run it red once and fix what it names, rather than trusting a count). T11–T13, T25–T30, T40–T42 | `server/app/{Ingest,Fold,Read,Feed/SeatDelta}`, a migration, fixtures | — |
+| **B1** | bubble | **server: `purpose` stored, `step` derived and published.** `KindRegistry` row, migration (`calls.purpose` and `seat_state.step_call_ref`; `calls` index `ix_step` as its own `ALGORITHM=INPLACE, LOCK=NONE` statement), `Projector::toolStart()` for the purpose only, `StateRecompute::writeDerivedColumns()` for the pointer, `SeatFacts::step()`, `SeatObject`, **`SeatDelta::WIRE_MEMBER`** (a fingerprint key missing from that map never reaches a delta; its guard test reds on it), the rebuild's reset. **It owns four things the suite binds to the member:** D2 § 8.2.1's rows, D3 § 5.6's null-render row, D3 § 8.1's cap arithmetic with its § 12 rows (`verify-floor.py` G3), and the `step` key on every fixture seat (`EveryFixtureSeatMatchesThePublishedSeatObjectTest` holds each fixture seat to the published object, and its own fixture walk is the population — run it red once and fix what it names, rather than trusting a count). T11–T13, T25–T30, T40–T42 | `server/app/{Ingest,Fold,Read,Feed/SeatDelta}`, a migration, fixtures | — |
 | **B3** | bubble | **floor: the bubble rule.** `task-bubble.js`, the 2-D painter's and the 3-D plaque's model, the desk list, the drill-down row, D3 § 5.1, fixtures with a non-null `step`. T19–T24, T31 | `server/public/js`, fixtures | **B1** — its fixtures carry `step`, which reds the fixture test until B1 publishes the member |
 | **B2** | bubble | **reporter: `purpose` sent.** The `PreToolUse` branch, the predicate, the sanitizer fixtures, version bump, `UPDATES.md` row. T1–T4, T32–T33 | `fleet-reporter/fleet-reporter.js` | B1 **deployed** ([§ 5.5](#55-compatibility)); and E1 or before it, never beside it — one file, one version line |
 | **E1** | events | **reporter: the wake.** Watcher, linger, gap, one round per wake, two counters, the loop line untouched, D1 § 9.1, § 11.5, § 12.3, version bump. T5–T10, T34–T36, T39 | `fleet-reporter/fleet-reporter.js`, `install.selftest.py` | — |
@@ -1157,7 +1171,7 @@ the ingest's real response time and the PHP-FPM pools' headroom; `fs.watch` on W
 gate under a real concurrent load; whether any reader outside this repository depends on
 `task.source: "telemetry"`; why the seats at `0.5.0` or later that declare nothing do so; the 8,192-byte
 message bound with `step` added (the figures in [§ 5.5](#55-compatibility) are the second reviewer's,
-not re-run here); the step read with `ix_step` in place, and what building that index costs; whether a
-`Stop` hook's continuation fires `UserPromptSubmit`; whether a resumed session's silence close moves
-its `ended_at`; how often a real description carries a redaction mark; the store's
+not re-run here); the step read with `ix_step` in place and what building that index costs, on the sandbox's own data (the
+third review measured both on a synthetic copy); whether a
+`Stop` hook's continuation fires `UserPromptSubmit`; how often a real description carries a redaction mark; the store's
 global lock-wait and idle-transaction settings.
