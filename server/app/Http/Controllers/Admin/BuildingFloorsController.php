@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Building\Building;
 use App\Building\FloorEditReport;
 use App\Building\FloorEdits;
 use App\Building\FloorSlug;
@@ -47,6 +48,7 @@ class BuildingFloorsController extends Controller
         $floors = array_map(fn (array $floor): array => [
             'key' => $floor['floor'],
             'name' => $floor['name'],
+            'shown' => Building::floorName($floor['name'], array_column($floor['rooms'], 'install'), $live),
             'aliases' => $floor['aliases'],
             'theme' => $floor['theme'] ?? null,
             'planned' => isset($floor['hallway']) || array_filter($floor['rooms'], fn (array $room) => isset($room['origin'])) !== [],

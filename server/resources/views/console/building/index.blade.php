@@ -45,7 +45,7 @@
                 <select id="new-floor-room" name="room" required>
                     @foreach ($rooms as $room)
                         <option value="{{ $room['key'] }}" @selected(old('room') === $room['key'])>
-                            {{ $room['name'] ?? $room['key'] }} ({{ $room['key'] }}{{ $room['floor'] === null ? ', on no floor' : ', now on /floor/'.$room['floor'] }})
+                            {{ \App\Building\Rooms::label($room['key'], $room['name'], $room['floor'] === null ? 'on no floor' : 'now on /floor/'.$room['floor']) }}
                         </option>
                     @endforeach
                 </select>
@@ -65,7 +65,7 @@
             @forelse ($floors as $floor)
                 <section aria-labelledby="floor-{{ $floor['key'] }}">
                     <h3 id="floor-{{ $floor['key'] }}">
-                        {{ $floor['name'] }} — <a href="{{ url('/floor/'.$floor['key']) }}"><code>/floor/{{ $floor['key'] }}</code></a>
+                        {{ $floor['shown'] }} — <a href="{{ url('/floor/'.$floor['key']) }}"><code>/floor/{{ $floor['key'] }}</code></a>
                     </h3>
 
                     <form method="POST" action="{{ route('admin.building.floors.update', $floor['key']) }}">
@@ -78,6 +78,11 @@
                         <output id="address-{{ $floor['key'] }}"></output>
                         <button type="submit">Rename</button>
                     </form>
+
+                    @if ($floor['shown'] !== $floor['name'])
+                        <p>Shown as <strong>{{ $floor['shown'] }}</strong>, its one room's name, because the floor's own
+                            name is that room's key. Name the floor here to show that name instead.</p>
+                    @endif
 
                     <form method="POST" action="{{ route('admin.building.floors.update', $floor['key']) }}">
                         @csrf
@@ -110,7 +115,7 @@
                     @endif
 
                     <p>
-                        Rooms: {{ implode(', ', array_map(fn (array $r) => ($r['name'] ?? $r['key']).' ('.$r['key'].')', $floor['rooms'])) }}
+                        Rooms: {{ implode(', ', array_map(fn (array $r) => \App\Building\Rooms::label($r['key'], $r['name']), $floor['rooms'])) }}
                         @if ($floor['planned'])
                             — a <em>planned</em> floor: placing a room here clears its positions and its hallway.
                         @endif
@@ -124,7 +129,7 @@
                             <select id="place-{{ $floor['key'] }}" name="room" required>
                                 @foreach ($placeable as $room)
                                     <option value="{{ $room['key'] }}">
-                                        {{ $room['name'] ?? $room['key'] }} ({{ $room['key'] }}{{ $room['floor'] === null ? ', on no floor' : ', now on /floor/'.$room['floor'] }})
+                                        {{ \App\Building\Rooms::label($room['key'], $room['name'], $room['floor'] === null ? 'on no floor' : 'now on /floor/'.$room['floor']) }}
                                     </option>
                                 @endforeach
                             </select>

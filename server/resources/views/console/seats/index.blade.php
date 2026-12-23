@@ -47,7 +47,7 @@
                             <select id="room-{{ $seat->seat_id }}" name="room">
                                 <option value="{{ $unassigned }}" @selected($seat->install_id === $unassigned)>Unassigned</option>
                                 @foreach ($rooms as $key => $name)
-                                    <option value="{{ $key }}" @selected($seat->install_id === $key)>{{ $name ?? $key }} ({{ $key }})</option>
+                                    <option value="{{ $key }}" @selected($seat->install_id === $key)>{{ \App\Building\Rooms::label($key, $name) }}</option>
                                 @endforeach
                             </select>
                             <button type="submit">Move</button>
