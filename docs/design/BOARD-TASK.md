@@ -257,7 +257,7 @@ asked for a newly assigned card to show within about a minute, on the condition 
 neither the agents nor the server. No agent takes part: the scheduler on this site's host makes the
 read. What the cadence costs the board is decided by the size of one poll, so the read is what makes one
 minute affordable: one request for the recently touched cards of every board, one more for each linked
-seat whose card is older, and the whole boards only when a seat has no answer to keep
+seat whose card is older, and the whole boards only when a seat has no answer to keep, about once an hour at most while nothing changes
 ([§ 6.7](#67-what-one-poll-reads), with its measured sizes in [§ 12](#12-every-number-and-where-it-comes-from)). A poll whose answer is unchanged
 writes its rows' `observed_at` and its counter, and publishes nothing ([§ 8.3](#83-task_as_of)).
 **Slower** and an operator who assigns a card and watches the floor is left waiting; **faster** and
@@ -778,10 +778,11 @@ rule is unchanged: a card in a finished column still answers when it is the one 
 
 **A seat it returns nothing for keeps its row's answer, if the row can still be the answer:**
 
-- the row was read within the last 12 hours, so every card touched since is in the recent read. Assigning a
-  card touches it (measured, [§ 12](#12-every-number-and-where-it-comes-from)), so a card this user gained
-  since would have been returned;
-- the board list is the one the last clean poll read; and
+- it is not yet an hour since rows began to be kept for this board list. So the row is at most an hour old
+  and every card touched since is in the recent read. Assigning a card touches it (measured,
+  [§ 12](#12-every-number-and-where-it-comes-from)), so a card this user gained since would have been
+  returned;
+- the board list has not changed in that hour; and
 - **the card the row names is still this user's** — one lookup by id, `q=board_id%3D<ids> id%3D<card_id>`,
   which returns nothing for a card that was archived, deleted or moved off these boards. A row that says
   *no card* needs no lookup.
@@ -789,15 +790,26 @@ rule is unchanged: a card in a finished column still answers when it is the one 
 The row is then written again with the poll's `observed_at`.
 
 **Otherwise the full read** ([§ 6.1](#61-the-endpoint), every board whole) answers every seat in the same
-poll. That happens once for a newly linked seat whose newest card is older than yesterday, or that has none;
-once when a quiet seat's card is taken away; once after the poller was down for more than 12 hours; and
-once when `BOARD_IDS` changes, if any linked seat is quiet. It does not repeat while nothing changes.
+poll. That happens for a newly linked seat whose newest card is older than yesterday, or that has none; when
+a quiet seat's card is taken away; when `BOARD_IDS` changes, if any linked seat is quiet; and **about once an
+hour while any linked seat is quiet** — one the recent read returns nothing for.
+
+**The hourly read is there because a kept answer can be wrong without any card being touched.** A board the
+token cannot read answers `200` with no rows, so its cards leave the desk; when it becomes readable again its
+old cards are in no recent read, and a row saying *no card*, or naming an older card on another board, would
+otherwise be kept for good. The desk shows the right card again within about an hour of the board becoming
+readable. The hour is held in the application cache; losing it costs one full read. A poller that was down
+for longer than the hour starts with a full read for the same reason.
 
 **The requests of one poll** are therefore the recent read's pages, one per quiet linked seat holding a card,
-and one members read per board while a declaration waits to be checked ([§ 6.6](#66-the-members-read)).
+and one members read per board while any seat's declaration is unconfirmed ([§ 6.6](#66-the-members-read)). A
+declaration that keeps being refused — another seat holds the user, or no board lists it — is read again
+every minute for as long as the seat declares it.
 
 **A failure on any of these abandons the whole poll** ([§ 6.3](#63-pagination-and-the-false-clean-rule)), and
-a full read that was due is tried again by the next poll. The recent read covers every board in one request,
+a full read that was due is tried again by the next poll. There is no back-off, and a board host that is
+down or refusing needs none: the recent read comes before any other card read and fails first, so such a host
+gets one card request a minute, beside a members read when a declaration is unconfirmed. The recent read covers every board in one request,
 so in the ordinary poll no board fails alone; in a full read one can, and the other boards' seats then
 keep their rows as they are, which stand for 30 minutes. Writing the boards that did answer is refused
 because the missing board may hold the winner. ⚠ A board the token may not read is **not** a failure the
@@ -1252,12 +1264,14 @@ degraded one.
 - **Build:** random cards over three boards of two pages, stamped either side of the recent read's date;
   one mapped seat whose newest card is recent, one whose newest card is old, and one with none.
 - **GREEN:** every user the recent read answers has the full read's winner. The recent seat costs one
-  request a poll over five boards; the old seat costs one full read, then two requests a poll. A newly
+  request a poll over five boards; the old seat costs one full read, then two requests a poll for an hour. A
+  board that answers no rows and then becomes readable shows its old card at the hourly full read, over a row
+  saying *no card* and over one naming an older card, with no full read inside the hour. A newly
   assigned card, the loss of a recent card and the archiving of an old one each show the full read's winner
   at the next poll, and so do a board added to `BOARD_IDS` and a three-day outage. Polls of an unchanged card
   move `task_as_of` and neither `state_version` nor the outbox.
 - **RED:** keep a row without looking its card up — an archived card stays on the desk; keep one across a
-  changed board list or a long outage — a newer card is never found; compare `task.as_of` for a board card —
+  changed board list, or without the hour's expiry — a newer card is never found; compare `task.as_of` for a board card —
   every poll publishes a delta; write *no card* for a seat linked during the poll — later polls keep it.
 - **Control:** a renamed card bumps the version once, and some user in the random rounds is left out of the
   recent read, so the comparison is known to have crossed the threshold.
@@ -1275,7 +1289,8 @@ running the command in the cell, which is what a reader re-runs rather than trus
 | Board poll cadence | **1 min** | **Chosen** — the operator's: a newly assigned card shows within about a minute, without burdening the agents or the server. One poll's size is what makes it affordable ([§ 3.2](#32-the-cadence-chosen--and-the-30-minute-bound-re-derived)) | [§ 3.1](#31-mezzanineboard-poll) |
 | Tier-1 freshness bound | **30 min** | **Chosen** — a length of board outage in minutes, which the cadence does not move: twenty-nine consecutive failed polls. Its floor is *strictly more than two cadences*, so one lost request cannot clear the floor. Checked again whenever the cadence moves | [D2 § 4.9](FLEET-STATE.md#49-the-task-title-merge-and-what-is-not-specified-here) |
 | Recent read's reach | **from yesterday's date** | **Chosen** — it sets cost and never the winner: the search takes a date and no time, so this is the shortest reach that always covers a day's half | [§ 6.7](#67-what-one-poll-reads) |
-| Oldest row whose answer is kept | **12 h** | **Derived** — the recent read reaches back at least 24 h from now in UTC, less up to 12 h for a board that counts its dates in another zone | [§ 6.7](#67-what-one-poll-reads) |
+| How long rows are kept before a full read | **1 h** | **Chosen** — the longest a desk can miss a card on a board that became readable again, against the cost of a full read: 51 requests over five boards when measured. Bounded above by the recent read's reach, at least 24 h back from now in UTC less up to 12 h for a board that counts its dates in another zone, or a card touched after the row was read could be missed | [§ 6.7](#67-what-one-poll-reads) |
+| Card requests an hour | **60, + 60 per quiet linked seat holding a card, + one full read an hour while any linked seat is quiet** | **Derived** — from the cadence, the row above and the page counts below: over five boards with one quiet seat 60 + 60 + 51 = **171**; over board 14 alone 60 + 60 + 2 = **122**; with no quiet seat 60. Members reads are beside it: 60 an hour per board while any declaration is unconfirmed | [§ 6.7](#67-what-one-poll-reads) |
 | What one poll reads, five boards | **Measured 2026-12-23** | over boards 14, 2, 3, 9 and 10, through `App\Board\BoardHttp` with the read token, printing counts and sizes only: the recent read is **1 page, 112 cards, 374 KB**; the same query from 7 days back is 4 pages, from 30 days back 10; a full read is 9,807 cards, **51 pages** (board 3 alone is 27). Board 14 alone: recent read 23 cards, 41 KB; full read 355 cards on 2 pages, 1.06 MB. The members read is 1.6 KB. **Re-run it rather than trusting this cell** | [§ 6.7](#67-what-one-poll-reads) |
 | What the search accepts | **Measured 2026-12-23** | the endpoint answers an unusable filter with `422` and its list of keys: `board_id=1,2`, `updated_at>=:YYYY-MM-DD` (a date, no time) and one `id=<n>` are accepted; there is no assignee key, and no sort key but an enum custom field. A board the token cannot read answers `200` with no rows, alone or in a list | [§ 6.7](#67-what-one-poll-reads) |
 | Assigning moves `updated_at` | **Measured 2026-12-23** | one card read before and after its assignment: `updated_at` moved by the two minutes between creation and assignment while `last_stage_move` stood still | [§ 6.7](#67-what-one-poll-reads) |

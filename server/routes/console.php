@@ -36,7 +36,7 @@ Schedule::command('mezzanine:purge')->hourly()->withoutOverlapping();
  * long after every title it was protecting had aged out at D2 § 4.9's 30-minute bound.
  *
  * TEN MINUTES, derived in BOARD-TASK.md § 12's row. It must exceed a LIVE poll's own length, or a slow
- * poll gets a second copy beside it: the longest is the occasional full read of every board, about fifty
+ * poll gets a second copy beside it: the longest is the hourly full read of every board, about fifty
  * pages. And it must end well inside the 30-minute bound: with the last good poll at T, a poll killed at
  * T+1 holding the lock is followed by another at T+12.
  */

@@ -8,6 +8,7 @@ use App\Fold\Clock;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
  * AT-D4-14 — the every-minute read is small, and picks the card the full read picks
@@ -154,6 +155,41 @@ class AtD4_14TheEveryMinuteReadIsSmallAndExactTest extends BoardTaskTestCase
 
         $this->advanceServerClock(60);
         $this->assertCount(2, $this->requestsOfAPoll(), 'the longer list is read in full once');
+    }
+
+    /** @return array<string, array{?int, int}> the card left on the readable board, and the requests of a poll */
+    public static function keptAnswers(): array
+    {
+        return ['no card' => [null, 1], 'a wrong older card' => [9100, 2]];
+    }
+
+    /** A board the token cannot read answers 200 with no rows, and becoming readable touches no card. */
+    #[DataProvider('keptAnswers')]
+    public function test_a_board_that_becomes_readable_again_is_seen_within_the_hour(?int $older, int $requests): void
+    {
+        $this->map();
+        $this->configure(self::BASE, self::TOKEN, '14,15');
+        $readable = $older === null ? [] : [$this->card($older, self::USER, $this->daysAgo(70))];
+        $hidden = $this->card(9234, self::USER, $this->daysAgo(60), null, 15);
+
+        $this->board([14 => [1 => $this->page($readable)], 15 => [1 => $this->page([])]]);
+        $this->assertCount(3, $this->requestsOfAPoll(), 'the recent read, then each board whole');
+        $this->assertSame($older, $this->rowCard());
+
+        $this->board([14 => [1 => $this->page($readable)], 15 => [1 => $this->page([$hidden])]]);
+
+        for ($minute = 1; $minute < 60; $minute++) {
+            $this->advanceServerClock(60);
+            $this->assertCount($requests, $this->requestsOfAPoll(), "minute $minute read a board whole");
+            $this->assertSame($older, $this->rowCard());
+        }
+
+        $this->advanceServerClock(60);
+        $this->assertCount(3, $this->requestsOfAPoll(), 'the hourly full read');
+        $this->assertSame(9234, $this->rowCard());
+
+        $this->advanceServerClock(60);
+        $this->assertCount(2, $this->requestsOfAPoll(), 'and the next hour starts');
     }
 
     public function test_after_a_long_outage_a_row_is_not_kept(): void

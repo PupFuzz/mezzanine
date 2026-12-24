@@ -61,12 +61,14 @@ final class BoardPoll
     public const RECENT_DAYS = 1;
 
     /**
-     * § 12 — the oldest row whose answer may be kept. Every card touched after it is in the recent read,
-     * whatever zone the board counts its dates in: a day's reach less the twelve hours a zone can take.
+     * § 12 — how long rows may be kept before a seat the recent read does not answer has the boards read
+     * whole again. A kept answer goes wrong when a board the token could not read becomes readable, since
+     * that touches no card; this bounds how long. It also bounds a kept row's age, so every card touched
+     * after the row was read is in the recent read.
      */
-    public const KEEP_FOR_MS = 12 * 3600 * 1000;
+    public const KEEP_FOR_SECONDS = 3600;
 
-    /** The configured board ids the last clean poll read, so a changed list is noticed (§ 6.7). */
+    /** The board ids rows may be kept for (§ 6.7); it lapses after `KEEP_FOR_SECONDS`. */
     private const BOARDS_KEY = 'mezzanine.board-poll.boards';
 
     public function run(?callable $say = null): BoardPollResult
@@ -99,7 +101,7 @@ final class BoardPoll
             $since = now()->utc()->subDays(self::RECENT_DAYS)->format('Y-m-d');
             $answers = self::settle(
                 CandidateRead::recentWinners($boardIds, $base, $token, $since),
-                $boardIds, $base, $token, $keepable ? Clock::toMs($observedAt) : null,
+                $boardIds, $base, $token, $keepable,
             );
             $complete = $answers === null;
 
@@ -112,7 +114,7 @@ final class BoardPoll
             $written = $this->write($answers, $complete, $observedAt, $plan);
 
             if (! $keepable) {
-                Cache::forever(self::BOARDS_KEY, $boards);
+                Cache::put(self::BOARDS_KEY, $boards, self::KEEP_FOR_SECONDS);
             }
         } catch (BoardPollFailed $failure) {
             $this->countFailure($failure);
@@ -155,15 +157,15 @@ final class BoardPoll
      * § 6.7 — `$winners` with an answer added for every mapped, unretired seat it left out, or null when
      * one of those seats needs the whole boards read.
      *
-     * A left-out seat's row is still the answer when it was read recently enough that any card assigned
-     * since is in the recent read, and the card it names, if it names one, is still this user's. No row,
-     * an older row, a card that is gone, or a changed board list (`$nowMs` null) leaves nothing to keep.
+     * A left-out seat's row is kept while `$keepable` — the board list is unchanged and was read whole, for
+     * any seat that needed it, within `KEEP_FOR_SECONDS` — and the card it names, if it names one, is still
+     * this user's. Otherwise, or with no row, there is nothing to keep.
      *
      * @param  array<int, array<string, mixed>>  $winners
      * @param  list<int>  $boardIds
      * @return array<int, array<string, mixed>|null>|null board user id ⇒ card, or null for *no card*
      */
-    private static function settle(array $winners, array $boardIds, string $base, string $token, ?int $nowMs): ?array
+    private static function settle(array $winners, array $boardIds, string $base, string $token, bool $keepable): ?array
     {
         $rows = DB::table('seats')
             ->leftJoin('seat_board_task', 'seat_board_task.seat_ref', '=', 'seats.id')
@@ -178,8 +180,7 @@ final class BoardPoll
                 continue;
             }
 
-            if ($nowMs === null || $row->observed_at === null
-                || $nowMs - Clock::toMs($row->observed_at) > self::KEEP_FOR_MS) {
+            if (! $keepable || $row->observed_at === null) {
                 return null;
             }
 
