@@ -2567,8 +2567,8 @@ redgreen("sanitizer layer 1 — the allowlist (§ 7.1)",
 # fixture 37's `--pw zq9w8kabc`, the same credential-on-argv shape, fail with them.
 p_r5 = plant_src(
     (r"  run\(5, /[^\n]*\n[^\n]*\n", "  // rule 5 removed by plant\n"),
-    (r"\(\?!\[A-Za-z\]\)\(\?:\\s\*\[:=\]\\s\*\|\\s\+\)", "(?![A-Za-z])(?:\\s*[:=]\\s*)"),
-    (r"\(\?:\\s\*=\\s\*\|\\s\+\)", "(?:\\s*=\\s*)"))
+    (r"const KEYWORD_SEP_RE = [^\n]*", r"const KEYWORD_SEP_RE = /\s*[:=]\s*(?=\S)/y;"),
+    (r"const FLAG_SEP_RE = [^\n]*", r"const FLAG_SEP_RE = /\s*=\s*(?=\S)/y;"))
 _, rep_r5 = selftest(s1, reporter=p_r5)
 eq("RED: reverting to the pre-extension rule 4 with no rule 5 fails fixtures 9, 10, 11, 28 and 37 ALONE",
    [9, 10, 11, 28, 37], [d["fixture"] for d in rep_r5["detail"]["sanitizer_fixtures"] if not d["pass"]])
@@ -2599,20 +2599,20 @@ redgreen("sanitizer traces (AT-2 consistency check)",
 CARD_11292_REDS = [
     ("rule 3's shape list back to its pre-card#11292 prefixes, no JWT", [22, 26, 41, 42], plant_src(
         (r"const CRED_PREFIX_RE = /[^\n]*/g;",
-         r"const CRED_PREFIX_RE = /\b(gh[pousr]_|github_pat_|sk-|sk_live_|sk_test_|xox[abposr]-|AKIA|ASIA|glpat-|AIza|mzn_|mzr_)[A-Za-z0-9_-]{8,}/g;"))),
+         r"const CRED_PREFIX_RE = /\b(gh[pousr]_|github_pat_|sk-|sk_live_|sk_test_|xox[abposr]-|AKIA|ASIA|glpat-|AIza|mzn_|mzr_)[A-Za-z0-9_-]{8,}/g;"),
+        (r"const JWT_RE = /[^\n]*/g;", "const JWT_RE = /(?!)/g;"))),
     ("rule 4a (credential headers) removed", [23, 24, 25], plant(
         ("  run(4, /\\b((?:proxy-)?authorization", "  if (0) run(4, /\\b((?:proxy-)?authorization"))),
     ("rule 4b narrowed to the bare keyword words (no flag or assignment NAME containing one)",
      [18, 19, 20, 21, 28, 31, 37, 38, 39], plant(
-        (r"|(-{1,2}[A-Za-z0-9_.-]*?(?:pass|pwd|pw|secret|token|key|auth|credential|cookie)[A-Za-z0-9_.-]*(?:\s*=\s*|\s+))"
-         r"|([A-Za-z0-9_.-]*?(?:pass|pwd|pw|secret|token|key|auth|credential|cookie)[A-Za-z0-9_.-]*\s*[:=]\s*))", ")"))),
+        ("hasPart = NAME_PART_RE.test(name)", "hasPart = false"))),
     ("rule 4d (quoted JSON / dict keys) removed", [34, 35, 36], plant(
-        ("  run(4, /((\\\\?[\"'])", "  if (0) run(4, /((\\\\?[\"'])"))),
+        ("  run(4, quotedKeys(", "  if (0) run(4, quotedKeys("))),
     ("rule 4c (secrets-store writes) removed", [27], plant(("  if (vault) {", "  if (0) {"))),
     ("rule 7c (mixed-case base64url runs) removed", [32], plant(
         ("  run(7, /(?<![A-Za-z0-9_-])", "  if (0) run(7, /(?<![A-Za-z0-9_-])"))),
     ("rule 9's IPv6 pass removed", [44, 45], plant(
-        ("  run(9, /\\[[0-9A-Fa-f:.]*", "  if (0) run(9, /\\[[0-9A-Fa-f:.]*"))),
+        ("  run(9, /\\[(?=", "  if (0) run(9, /\\[(?="))),
     ("rule 9b (the host of a URL) removed", [2, 30, 43], plant(
         ("  run(9, /(?<=[A-Za-z0-9+.-]", "  if (0) run(9, /(?<=[A-Za-z0-9+.-]"))),
     ("rule 9c (dotted host names) removed", [29, 31], plant(
@@ -2628,7 +2628,7 @@ for label, want, planted in CARD_11292_REDS:
 # longer last label as a "TLD" eats `setup.py` and `README.md`, and fixture 33 exists to say so.
 # Two more over-redaction pins, each with its own RED: fixture 40 (`upward` holds `pw`, and only an
 # assignment or flag shape may take it) and fixture 46 (`cafe::babe` is two hex groups around `::`).
-p_pw = plant(("[A-Za-z0-9_.-]*\\s*[:=]\\s*))(\"", "[A-Za-z0-9_.-]*(?:\\s*[:=]\\s*|\\s+)))(\""))
+p_pw = plant((r"const ASSIGN_SEP_RE = /\s*[:=]\s*(?=\S)/y;", r"const ASSIGN_SEP_RE = /(?:\s*[:=]\s*|\s+)(?=\S)/y;"))
 _, rep_pw = selftest(s1, reporter=p_pw)
 eq("RED: a keyword-containing NAME taking a bare-space separator fails fixture 40 (prose read as argv)",
    False, [d for d in rep_pw["detail"]["sanitizer_fixtures"] if d["fixture"] == 40][0]["pass"])
@@ -2643,6 +2643,158 @@ eq("RED: rule 9c with an uncurated TLD set fails fixture 33 (file names read as 
 redgreen("sanitizer — card#11292's secret and host shapes (§ 7.3 rules 3, 4, 7, 9)",
          "; ".join(_reds) + f"; uncurated TLDs -> fixture 33 = {f33['got']!r}",
          "every mechanism present -> fixtures 18-46 pass with output and trace exact")
+
+
+print("\n== 2a. A LONG VALUE COSTS TIME IN PROPORTION, AND LOSES NO REDACTION FOR IT (D1 § 7.3) ==")
+# THE PREVIOUS BUILD IS THE REFERENCE for what is redacted, read out of history as Case F of § 23 reads its own: its
+# rules were the plain patterns, slow on long runs and right on every short one. The corpus is generated from the
+# pieces the rules are made of, by a seeded generator, so a run is reproducible and a failure prints its input.
+UNBOUNDED_BUILD = "bad1d0285dfddb266f7d6a15aee26b6bc34c130a"
+_san = tmpdir("fr-sanitize-")
+_ub = subprocess.run(["git", "-C", str(HERE), "show", f"{UNBOUNDED_BUILD}:fleet-reporter/fleet-reporter.js"],
+                     capture_output=True, text=True)
+(_san / "previous.js").write_text(_ub.stdout, encoding="utf-8")
+(_san / "drive.js").write_text(r"""
+const [what, build, previous, seed, cases] = process.argv.slice(2);
+const N = require(build), P = require(previous);
+let x = +seed;
+const rnd = () => { x = (x * 1103515245 + 12345) & 0x7fffffff; return x / 0x7fffffff; };
+const pick = (a) => a[Math.floor(rnd() * a.length)];
+const some = (n, f, sep) => Array.from({ length: 1 + Math.floor(rnd() * n) }, f).join(sep || '');
+const PIECES = ['key', 'pw', 'pass', 'password', 'pwd', 'secret', 'token', 'api_key', 'api-key', 'auth', 'bearer', 'credential',
+  'cookie', 'set-cookie', 'authorization', 'proxy-authorization', 'Basic ', 'Bearer ', '--', '-', '-u', '-p', '--user', '--token',
+  '=', ':', ': ', ' = ', ' ', '  ', '\n', '\t', '\r', '.', '_', '"', "'", '\\"', "\\'", '\\', '{', '}', '${', '${X:-', '${Y:=', '$',
+  '@', '/', '://', 'http://', '~/', './', 'C:\\Users\\bob\\', '/home/bob/', '/Users/', 'a', 'b1', 'hunter2', 'abcdef0123456789abcdef01',
+  'aB3dEf6hIj9kLm2nOp5qRs8tUv1wXy4zQ7r', 'ghp_ABCDEFGH1', 'sk-abcdefgh', 'npm_' + 'A1'.repeat(15), 'SG.', 'eyJ', 'eyJabcdefgh',
+  'eyJabcdefgh.eyJabcdefgh.sig', '.eyJabcdefgh.', 'example.com', 'db.internal', '1.2.3.4', '255.', '::', '2001:db8::1', '[', ']', '[::1]',
+  'vault write ', 'vault kv put ', '\x1b[31m', '\x1b]', '\x07', '\x1b', '\x1b\\', '\ud800', '\udc00', '\u00e9', '+', '\u203a', '\u2039', ','];
+const WORDS = ['s3cretA', 'hunter2', 'two', 'a@b.com', 'a@b.co+c@d.co', 'x=1', '--pw', 'key=v', 'db.internal', '/home/bob/x', 'ghp_ABCDEFGH1', '_', "'", '"',
+  '\\"', '${Q:-z}', '}', '\x07', '\n'];
+const NAMES = ['password', '--db-pass', 'PGPASSWORD', 'a.b.key', 'x.--token', 'x.--pw.db', 'api_key', '-storepass', 'user', 'cookie', 'Authorization', 'n'];
+const words = () => some(4, () => pick(WORDS), pick([' ', '  ', '\t']));
+/* The shapes whose far end can be past the window, and one that has none. */
+const spans = [(q) => pick(NAMES) + pick(['=', ': ', ' ', ' = ']) + q + words() + q, (q) => q + pick(NAMES) + q + pick([':', ' : ']) + q + words() + q,
+  () => '${X:-' + words() + '}', () => '\x1b]' + words() + pick(['\x07', '\x1b\\']), (q) => 'vault write p ' + pick(NAMES) + '=' + q + words() + q,
+  () => pick(NAMES) + pick([': ', '=', ' ']) + words()];
+const text = () => (rnd() < 0.5 ? some(14, () => pick(PIECES))
+  : some(4, () => (rnd() < 0.75 ? pick(spans)(pick(['"', "'", '\\"', "\\'"])) : pick(PIECES)), pick([' ', '', ','])));
+const bad = [];
+let ran = 0;
+if (what === 'same') {
+  for (; ran < +cases; ran++) {
+    const s = text();
+    for (const cap of [200, 1e6]) {
+      const [a, b] = [P, N].map((m) => JSON.stringify(m.sanitize(s, cap)));
+      if (a !== b) { bad.push([s, a, b]); break; }
+    }
+  }
+} else if (what === 'cut') {
+  /* The window set inside the text: what is sent is the start of what the whole text gives, or that and a marker. */
+  while (ran < +cases) {
+    const s = text();
+    N.K.SANITIZE_MAX = Math.floor(rnd() * s.length);
+    if (s.length <= N.K.SANITIZE_MAX) continue;
+    ran++;
+    const whole = P.sanitize(s, 1e6).text, r = N.sanitize(s, 1e6), got = r.text.replace(/\u2026$/, '').trimEnd();
+    const kept = got.replace(/\u2039redacted(:\w+)?\u203a["'\\]*$/, '');
+    if (!r.truncated || !(whole.startsWith(got) || (kept !== got && whole.startsWith(kept)))) bad.push([N.K.SANITIZE_MAX, s, whole, r.text]);
+  }
+} else {
+  /* GROWTH: processor time over four times the text, the best of several, the window out of the way. */
+  N.K.SANITIZE_MAX = Infinity;
+  for (const [head, unit, tail, n] of JSON.parse(seed)) {
+    const best = [Infinity, Infinity];
+    const s = [n, 4 * n].map((k) => head + unit.repeat(Math.ceil(k / unit.length)).slice(0, k) + tail);
+    for (let i = 0; i < +cases; i++) for (const k of [0, 1]) {
+      const c = process.cpuUsage(); N.sanitize(s[k], 200); const d = process.cpuUsage(c);
+      best[k] = Math.min(best[k], d.user + d.system);
+    }
+    bad.push([unit, +(best[1] / best[0]).toFixed(1)]); ran++;
+  }
+}
+process.stdout.write(JSON.stringify({ ran, n: bad.length, bad: what === 'grow' ? bad : bad.slice(0, 2) }));
+""", encoding="utf-8")
+
+
+def drive_sanitize(what: str, build: Path, arg, cases: int) -> dict:
+    r = subprocess.run(["node", str(_san / "drive.js"), what, str(build), str(_san / "previous.js"),
+                        arg if isinstance(arg, str) else str(arg), str(cases)], capture_output=True, text=True, cwd=str(HERE))
+    return json.loads(r.stdout) if r.returncode == 0 else {"ran": 0, "n": -1, "bad": r.stderr[-400:]}
+
+
+# (before, the repeated piece, after, the length the growth is measured from: on the previous build, on this one).
+SLOW_SHAPES = [
+    ("rule 1, a scheme's letters", "", "a", "!", 3200, 32000),
+    ("rule 2, defaults never closed", "", "${a:-", "", 6400, 32000),
+    ("rule 3, a run that opens like a JWT over and over", "", "eyJ-", "!", 3200, 32000),
+    ("rule 4b, a dotted name", "", "key.", "!", 200, 32000),
+    ("rule 4b, a name with nothing after it", "", "k", "!", 3200, 32000),
+    ("rule 4b, the shortest keyword", "", "pw.", "!", 200, 32000),
+    ("rule 4c, a dotted name with no `=`", "vault write ", "a.", "!", 1600, 32000),
+    ("rule 4d, a quoted name", '"', "key", "!", 1600, 32000),
+    ("rule 5, spaces after a flag, to the end", "-u", " ", "", 3200, 32000),
+    ("rule 8, a dotted run with no domain after its `@`", "", "x.", "@!", 3200, 32000),
+    ("rule 9, a bracket never closed", "[", ":", "!", 3200, 32000),
+    ("one rule's markers beside another's matches", "", "key=x a@b.c ", "", 40000, 32000),
+]
+GROWTH_MAX = 8                             # linear is 4, quadratic 16
+
+
+def growth(build: Path, column: int, tries: int) -> dict:
+    d = drive_sanitize("grow", build, json.dumps([[h, u, t, (old, new)[column]] for _, h, u, t, old, new in SLOW_SHAPES]), tries)
+    return {SLOW_SHAPES[i][0]: g for i, (_, g) in enumerate(d["bad"])} if d["ran"] else {"failed": d["bad"]}
+
+
+if _ub.returncode != 0:
+    skip(f"the sanitizer against the previous build: this clone has no commit {UNBOUNDED_BUILD} (a shallow checkout)")
+else:
+    sm = drive_sanitize("same", REPORTER, 7, 3000)
+    eq("GREEN: over 3,000 generated texts, text, flag, rules and count are the previous build's, exactly", (3000, 0, []),
+       (sm["ran"], sm["n"], sm["bad"]))
+    ct = drive_sanitize("cut", REPORTER, 8, 6000)
+    eq("GREEN: over 6,000 texts longer than the window, what is sent is the start of what the whole text gives, or that "
+       "and a marker", (6000, 0, []), (ct["ran"], ct["n"], ct["bad"]))
+    SAME_REDS = [
+        ("a flag after a dot not tried", ("run.indexOf('.-') + 1]", "0]")),
+        ("an address right after another not tried", ("EMAIL_HERE_RE.exec(s) || EMAIL_RE.exec(s)", "EMAIL_RE.exec(s)")),
+        ("a marker not kept from later rules", ("if (next < st.locks.length && st.locks[next][0] < me) continue;", "")),
+    ]
+    CUT_REDS = [
+        ("a quoted value ending past the window read as words", ("if (cut && (s[at] ===", "if (0 && (s[at] ===")),
+        ("a quoted key's value ending past the window left in", ("if (cut) return { open: at }; continue;", "continue;")),
+        ("a default or a title ending past the window left in", ("return cut ? { open: m.index } : null;", "return null;")),
+        ("the window ending inside a word", ("  let i = s.length - 1;\n  while (i > 0 && !/\\s/.test(s[i])) i--;", "  let i = s.length - 1;")),
+    ]
+    _sr = {what: drive_sanitize("same", plant(sub), 7, 3000)["n"] for what, sub in SAME_REDS}
+    _cr = {what: drive_sanitize("cut", plant(sub), 8, 6000)["n"] for what, sub in CUT_REDS}
+    for what, n in [*_sr.items(), *_cr.items()]:
+        eq(f"RED: {what} differs on {n} of them", True, n > 0)
+    g_new, g_old = growth(REPORTER, 1, 9), growth(_san / "previous.js", 0, 3)
+    eq(f"GREEN: over four times the text, no slow shape takes {GROWTH_MAX} times the processor time ({g_new})", [],
+       [k for k in ["failed", *(x[0] for x in SLOW_SHAPES)] if (k in g_new) != (k != "failed") or (k != "failed" and g_new[k] >= GROWTH_MAX)])
+    eq(f"RED (the previous build): every one does ({g_old})", [],
+       [x[0] for x in SLOW_SHAPES if not g_old.get(x[0], 0) >= GROWTH_MAX])
+
+    # THE WINDOW is what holds a text of any length to one cost: past it, more text changes nothing.
+    _big = r"""
+const m = require(process.argv[1]), unit = 'run --key=x ';
+const at = (n) => m.sanitize(unit.repeat(Math.ceil(n / unit.length)).slice(0, n), 1e9);
+const a = at(m.K.SANITIZE_MAX + 100), b = at(1e6);
+process.stdout.write(JSON.stringify([a.redactions, b.redactions, a.text === b.text, b.truncated]));
+"""
+
+    def window(build: Path) -> list:
+        return json.loads(subprocess.run(["node", "-e", _big, str(build)], capture_output=True, text=True, check=True).stdout)
+
+    wn = window(REPORTER)
+    wr = window(plant(("if (s.length <= K.SANITIZE_MAX) return", "if (true) return")))
+    eq("GREEN: a million characters are read as far as the window and no further, and the text says it was shortened",
+       (True, True, True), (wn[0] == wn[1] > 0, wn[2], wn[3]))
+    eq(f"RED (no window): all of it is read ({wr[1]} redactions against {wn[1]})", True, wr[1] > wr[0])
+    redgreen("a long value costs time in proportion (D1 § 7.3)",
+             f"the previous build over 4x the text -> {g_old}; texts that differ, by defect -> {_sr | _cr}; no window -> "
+             f"{wr[1]} redactions in 1,000,000 characters",
+             f"{g_new}; 3,000 texts identical, 6,000 cut texts safe; {wn[1]} redactions in 1,000,000 characters")
 
 
 print("\n== 2b. `descriptors` — HOW MUCH OF THE ALLOWLIST A SEAT SENDS (D1 § 3.1, card#11292) ==")
