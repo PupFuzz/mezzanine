@@ -7,13 +7,9 @@ use Illuminate\Support\Facades\Log;
 /**
  * How a committed batch reaches the fold at once — `docs/design/FLEET-STATE.md § 2.1`'s fold row.
  *
- * The ingest sends one datagram to a local Unix socket the fold daemon is waiting on. A datagram carries
- * nothing but "look now": the fold reads what to do from the store, so losing one costs the rest of one
- * wait and never an event. Neither side ever fails, or waits longer, because of the other.
- *
- * The web workers and the daemon reach the socket by its path and its file mode, so both must run as one
- * account on one host — which is what `bin/deploy.sh` requires of the FPM pool and what the account's own
- * crontab gives the daemon.
+ * The ingest sends one datagram to a local Unix socket the fold daemon is waiting on. It carries nothing but
+ * "look now": the fold reads what to do from the store, so losing one costs the rest of one wait and never an
+ * event. The web workers and the daemon must run as one account on one host to share the socket's path.
  */
 class FoldWake
 {
@@ -25,8 +21,7 @@ class FoldWake
      * binding over it is refused.
      *
      * ⛔ ONLY THE SUPERVISED DAEMON MAY CALL THIS. It takes the path from whoever holds it, and the daemon is
-     * alone only because `bin/supervision.sh` runs it under `flock -n`. A bind that fails is logged and the
-     * fold runs on its wait alone.
+     * alone only because `bin/supervision.sh` runs it under `flock -n`.
      */
     public function listen(): void
     {
