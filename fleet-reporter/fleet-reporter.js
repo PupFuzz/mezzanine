@@ -84,8 +84,9 @@ const K = {
   FLUSH_MS: 10000,               // § 9.1 — the seat pass and each lane's timer pass; for a spooled line, the
                                  // backstop behind the spool watch
   WAKE_LINGER_MS: 100,           // § 11.5 — a wake waits this long, so one hook's several lines travel together
-  WAKE_GAP_MS: 1000,             // § 11.5 — a wake-driven drain starts no sooner than this after that lane's
-                                 // previous drain began, which bounds a seat's requests under § 12.3's limit
+  WAKE_GAP_MS: 2000,             // § 11.5 — a wake-driven drain starts no sooner than this after that lane's
+                                 // previous one, or after a timer pass that sent spooled lines. It bounds what a
+                                 // busy agent's reporting costs its host, and a seat's requests under § 12.3's limit
   WAKE_MISSED_AFTER_MS: 2000,    // § 11.5 — the age past which an unannounced line counts `flush_wake_missed`
   HEARTBEAT_MS: 60000,           // § 9.1
   SUBAGENT_IDLE_MS: 60000,       // § 14 *Subagent idle threshold* (card#12451) — a bound subagent with no call open under
@@ -4963,7 +4964,7 @@ async function flusherMain() {
       caRechecked: errors.length === 0 && site.errors.length === (site.caError ? 1 : 0) && typeof site.ca_file === 'string',
       attempt: 0, waitUntil: 0, lastHealth: 0, healthEveryMs: K.HEALTH_MS, lastHeartbeat: 0,
       authStopped: false, maxEvents: K.BATCH_EVENTS,
-      woken: false, rouse: null, drainBeganAt: 0,
+      woken: false, rouse: null, gapFrom: 0,
     });
   }
   const watch = onePass ? null : watchSpool(spool, () => {
@@ -5015,8 +5016,10 @@ async function flusherMain() {
   };
 
   /* A wake-driven drain: ONE request, no health probe. The backoff, the send window and the auth stop hold it as
-   * they hold a timer pass, inside `laneDrain`; a site whose config does not pass is sent nothing. */
+   * they hold a timer pass, inside `laneDrain`; a site whose config does not pass is sent nothing. It starts the
+   * gap whatever it finds, so a busy seat whose lane is held back wakes it no oftener than one that is sending. */
   const wakeDrain = async (lane) => {
+    lane.gapFrom = now();
     recheckCaFile(lane);
     if (lane.configOk) await laneDrain(ctxOf, lane, 1);
   };
@@ -5044,7 +5047,7 @@ async function flusherMain() {
         await Promise.race([timer, new Promise((resolve) => { lane.rouse = resolve; })]);
         continue;
       }
-      await nap(Math.max(K.WAKE_LINGER_MS, Math.min(K.WAKE_GAP_MS, lane.drainBeganAt + K.WAKE_GAP_MS - now())));
+      await nap(Math.max(K.WAKE_LINGER_MS, Math.min(K.WAKE_GAP_MS, lane.gapFrom + K.WAKE_GAP_MS - now())));
       if (timerDue || !running) return true;
       if (!await attempt(lane, wakeDrain)) return false;
       if (!running) return true;
@@ -5292,7 +5295,6 @@ function buildRequest(c, lane, atMs) {
 async function laneDrain(c, lane, rounds) {
   const { spool, state } = c;
   const entry = lane.entry;
-  lane.drainBeganAt = now();
   for (let round = 0; round < 8; round++) {
     if (round === rounds) return;
     if (lane.authStopped) return;
@@ -5309,6 +5311,8 @@ async function laneDrain(c, lane, rounds) {
     const req = entry.request;
     // The window and the backoff DELAY a send; neither ever changes one.
     if (atMs < lane.waitUntil || !windowAdmits(entry, req, atMs)) return;
+    // Spooled lines start the wake gap. A heartbeat alone does not: the seat is quiet, and its next event goes at once.
+    if (req.count > (req.heartbeat_event_id === null ? 0 : 1)) lane.gapFrom = atMs;
     // THE PRE-SEND SAVE: the attempt and its claimed count recorded, the request persisted, fsynced. A
     // save that is refused sends nothing.
     req.attempts += 1;

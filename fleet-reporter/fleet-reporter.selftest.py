@@ -11926,7 +11926,6 @@ class WakeRig:
 def wake_sends(name: str, reporter: Path, *, wait: float = 60.0) -> dict:
     r = WakeRig(name, reporter)
     try:
-        time.sleep(WAKE_GAP / 1000)        # a quiet seat: the start-up drain's own gap is over
         t0 = time.monotonic()
         ids = r.append()
         got = r.until(lambda: r.got(ids), wait)
@@ -11937,17 +11936,22 @@ def wake_sends(name: str, reporter: Path, *, wait: float = 60.0) -> dict:
 
 NO_WATCH = ("  const watch = onePass ? null : watchSpool(spool, () => {",
             "  const watch = onePass ? null : ((_spool, _onAppend) => null)(spool, () => {")
-w1 = wake_sends("send", wake_flusher())
-eq(f"GREEN: with the timer pass {WAKE_FAR_MS // 1000} s away, an appended line is posted", True, w1["got"])
+# The wake gap is stretched as far as the timer pass, so a line that arrives at all waited for neither.
+w1 = wake_sends("send", wake_flusher(WAKE_GAP_MS=WAKE_FAR_MS))
+eq(f"GREEN: with the timer pass and the wake gap both {WAKE_FAR_MS // 1000} s, the first line after a timer pass that "
+   "sent only a heartbeat is posted", True, w1["got"])
 print(f"  MEASURED  spool append to request received: {w1['s']} s")
 w1r = wake_sends("send-red", wake_flusher(NO_WATCH), wait=max(5.0, 5 * (w1["s"] or 0)))
 eq("RED (no watcher): nothing is posted", False, w1r["got"])
+w1g = wake_sends("send-gap-red", wake_flusher(("    if (req.count > (req.heartbeat_event_id === null ? 0 : 1)) lane.gapFrom = atMs;",
+                                               "    lane.gapFrom = atMs;"), WAKE_GAP_MS=WAKE_FAR_MS),
+                 wait=max(5.0, 5 * (w1["s"] or 0)))
+eq("RED (a heartbeat starts the gap): the first line waits for it", False, w1g["got"])
 
 
 def wake_burst(name: str, reporter: Path) -> dict:
     r = WakeRig(name, reporter)
     try:
-        time.sleep(WAKE_GAP / 1000)
         t0, ids = time.monotonic(), []
         for _ in range(100):
             ids += r.append(2)
@@ -11957,6 +11961,7 @@ def wake_burst(name: str, reporter: Path) -> dict:
         received = [e["event_id"] for e in r.st.events() if e["event_id"] in set(ids)]
         # Each drain begins at least one gap after the one before it, so this many fit from the first append on.
         return {"got": got, "once": len(received) == len(ids), "n": len(at), "s": round(at[-1] - t0, 2),
+                "at": [round(a - t0, 2) for a in at],
                 "bound": int((at[-1] - t0) * 1000 // WAKE_GAP) + 1}
     finally:
         r.close()
@@ -11966,6 +11971,7 @@ w2, w2r = wake_burst("burst", wake_flusher()), wake_burst("burst-red", wake_flus
 eq(f"GREEN: 200 lines appended over about two seconds arrive, each once, in no more requests than one per "
    f"{WAKE_GAP} ms gap ({w2['n']} requests in {w2['s']} s, bound {w2['bound']})", (True, True, True),
    (w2["got"], w2["once"], w2["n"] <= w2["bound"]))
+print(f"  MEASURED  the burst's requests arrived at {w2['at']} s after its first append")
 eq(f"RED (no gap): the same burst takes more ({w2r['n']} requests in {w2r['s']} s, bound {w2r['bound']})", True,
    w2r["n"] > w2r["bound"])
 
@@ -12003,7 +12009,6 @@ RETRY_S = 5
 def wake_backoff(name: str, reporter: Path) -> dict:
     r = WakeRig(name, reporter)
     try:
-        time.sleep(WAKE_GAP / 1000)
         r.st.script = [{**r.note, "status": 429, "body": {"error": "rate_limited", "message": "x", "retry_after_s": RETRY_S}}]
         r.append()
         r.until(lambda: len(r.arrivals) > r.first)
@@ -12053,9 +12058,12 @@ def wake_stop(name: str, reporter: Path) -> dict:
     """How a SIGTERM ends a flusher whose lane is waiting out the gap."""
     r = WakeRig(name, reporter)
     try:
+        ids = r.append()                   # sent at once, which starts the gap the next one waits out
+        r.until(lambda: r.got(ids) and r.s.entry().get("request", 1) is None)
+        sent = len(r.arrivals)
         r.append()
         time.sleep(0.5)                    # the wake is delivered and its wait begun; the gap is far from over
-        waiting = r.alive() and len(r.arrivals) == r.first
+        waiting = r.alive() and sent == r.first + 1 and len(r.arrivals) == sent
         t0 = time.monotonic()
         r.proc.terminate()
         ended = r.until(lambda: not r.alive(), 15)
@@ -12082,10 +12090,10 @@ def requests_a_minute(src: str) -> int:
 
 
 w7 = requests_a_minute(_prod_src)
-w7r = requests_a_minute(_prod_src.replace(f"WAKE_GAP_MS: {WAKE_GAP},", f"WAKE_GAP_MS: {WAKE_GAP // 2},"))
+w7r = requests_a_minute(_prod_src.replace(f"WAKE_GAP_MS: {WAKE_GAP},", f"WAKE_GAP_MS: {WAKE_GAP // 4},"))
 eq(f"GREEN: the most requests a seat makes a minute to one site ({w7}) is inside RateLimiter::REQUESTS_LIMIT "
    f"({REQUESTS_LIMIT})", True, w7 <= REQUESTS_LIMIT)
-eq(f"RED (the gap halved): {w7r} is over it", True, w7r > REQUESTS_LIMIT)
+eq(f"RED (a quarter of the gap): {w7r} is over it", True, w7r > REQUESTS_LIMIT)
 
 
 # A WATCH THAT IS UP AND SILENT, on the test clock, where `fixed-clock.cjs` makes every watch silent: what the timer
@@ -12115,9 +12123,10 @@ eq("RED (either exclusion removed): each counts one", (1, 1),
    (silent_watch("backlog-red", plant(("t > watch.startedAt && ", "")), backlog=True),
     silent_watch("fresh-red", plant((" && t < atMs - K.WAKE_MISSED_AFTER_MS", "")), age_ms=100)))
 redgreen("a spool append wakes the flusher, inside the request budget and the backoff (D1 § 11.5)",
-         f"no watcher -> nothing posted; no gap -> {w2r['n']} requests in {w2r['s']} s; a save on an empty drain -> writes "
+         f"no watcher -> nothing posted; a heartbeat starting the gap -> the first line waits; no gap -> "
+         f"{w2r['n']} requests in {w2r['s']} s; a save on an empty drain -> writes "
          f"{w3r['changed']}; the backoff not read -> sent after {w4r['waited']} s; the refusal not caught -> the flusher "
-         f"ends; the wait outside `nap` -> outlives SIGTERM; the gap halved -> {w7r} requests a minute",
+         f"ends; the wait outside `nap` -> outlives SIGTERM; a quarter of the gap -> {w7r} requests a minute",
          f"posted {w1['s']} s after the append; {w2['n']} requests in {w2['s']} s for 200 lines; no write while idle; "
          f"sent {w4['waited']} s after a {RETRY_S} s 429; a refused watch counted once; stopped in {w6['s']} s; {w7} "
          f"requests a minute of {REQUESTS_LIMIT}")
