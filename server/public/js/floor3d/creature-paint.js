@@ -32,7 +32,6 @@
 import {
     Bone,
     CanvasTexture,
-    Color,
     CylinderGeometry,
     Float32BufferAttribute,
     PlaneGeometry,
@@ -46,7 +45,7 @@ import { mergeGeometries } from '../vendor/three/examples/jsm/utils/BufferGeomet
 import { toon } from './toon.js';
 import { deskLight } from './desk-light.js';
 import { rasterise } from './svg-texture.js';
-import { DETAIL, partGeometry } from './part-geometry.js';
+import { DETAIL, paintVertices, partGeometry } from './part-geometry.js';
 
 /** The face atlas's side, px, by default — § 6's 256 bucket; the near bucket (512) is the caller's to ask for. */
 export const FACE_TEXTURE = 256;
@@ -150,13 +149,12 @@ function faceGeometry(face) {
 /** Give a geometry the attributes every merged part carries: one colour, one bone at full weight, and its UVs mapped. */
 function dress(geo, colour, bone, uvOf) {
     const n = geo.getAttribute('position').count;
-    const c = new Color(colour);
-    const colours = new Float32Array(n * 3), index = new Uint16Array(n * 4), weight = new Float32Array(n * 4);
+    const index = new Uint16Array(n * 4), weight = new Float32Array(n * 4);
+    // the part's own coordinates, held before `paintVertices()` drops them
     const uv = geo.getAttribute('uv');
     const uvs = new Float32Array(n * 2);
 
     for (let i = 0; i < n; i++) {
-        colours.set([c.r, c.g, c.b], i * 3);
         index[i * 4] = bone;
         weight[i * 4] = 1;
         const [u, v] = uvOf(uv ? uv.getX(i) : 0, uv ? uv.getY(i) : 0);
@@ -165,13 +163,7 @@ function dress(geo, colour, bone, uvOf) {
         uvs[i * 2 + 1] = v;
     }
 
-    for (const name of Object.keys(geo.attributes)) {
-        if (name !== 'position' && name !== 'normal') {
-            geo.deleteAttribute(name);
-        }
-    }
-
-    geo.setAttribute('color', new Float32BufferAttribute(colours, 3));
+    paintVertices(geo, colour);
     geo.setAttribute('uv', new Float32BufferAttribute(uvs, 2));
     geo.setAttribute('skinIndex', new Uint16BufferAttribute(index, 4));
     geo.setAttribute('skinWeight', new Float32BufferAttribute(weight, 4));

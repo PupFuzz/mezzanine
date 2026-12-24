@@ -46,6 +46,8 @@ REDs plant their own defect in a copy and need no outside plant; those say so wh
             a profile other than ~/.claude gets the per-seat paths.
   R-all-26  the stop's bound is read from the installed artifact's text: this build's gives the figure INSTALL.md
             states, and an upgrade over the previous release's running flusher stops it and ends INSTALLED.
+  R-all-27  PermissionRequest is not wired, on any platform's command form; a re-run takes the reporter's own entry for
+            a hook outside the set out of settings.json, leaving another program's, in the same matcher group too.
   R-lin-1   the crontab block is the runbook's at 188e5fce for the same inputs, with the live-lock test ahead of each
             start; cron's start; a hook's flusher holding the lock reads UNVERIFIED in ancestry, never FAIL.
   R-lin-2   the crontab line starts no node while flusher.lock was touched inside the last minute, and starts it for
@@ -575,7 +577,7 @@ cron_thread.start()
 
 try:
     # ── unit level: the parser, the matching key, the hook comparison, on every OS ────────────────────
-    if want("R-all-2", "R-all-9", "R-win-3", "R-all-18", "units"):
+    if want("R-all-2", "R-all-9", "R-win-3", "R-all-18", "R-all-27", "units"):
         print("== units: the token-file parser, siteKey, and the parsed hook comparison ==")
         T0 = "mzn_" + "a" * 43
         bad = {
@@ -727,8 +729,47 @@ console.log(JSON.stringify({cmd:m.hookCommand('win32',js,'hook Stop')===fwd, w1:
     # ── the fresh install (seat A), with the take rule's warning and, on Linux, under strace ──────────
     A = None
     A_TOK = token()
+    if want("R-all-27"):
+        print("== R-all-27: the reporter's entry for a hook outside the set, on each platform's command form ==")
+        r = node_eval(r"""
+const m=require(process.argv[1]); const out={};
+const cmd=(command)=>({type:'command',command});
+for (const [os, js, legacy] of [
+  ['linux', '/home/ada/.local/share/fleet-reporter/fleet-reporter.js', (j,h)=>m.hookCommand('linux',j,'hook '+h)],
+  ['linux light', '/home/ada/.local/share/fleet-reporter/fleet-reporter.js', (j,h)=>m.lightCommand(require(process.argv[2]).K,j,h,null,'/run/user/1/fleet-reporter/ada')],
+  ['darwin', '/Users/ada/.local/share/fleet-reporter/fleet-reporter.js', (j,h)=>m.hookCommand('darwin',j,'hook '+h)],
+  ['win32', 'C:\\Users\\a b\\AppData\\Local\\fleet-reporter\\fleet-reporter.js', (j,h)=>m.hookCommand('win32',j,'hook '+h)],
+  ['win32 backslash', 'C:\\Users\\a b\\AppData\\Local\\fleet-reporter\\fleet-reporter.js', (j,h)=>`node "${j}" hook ${h}`],
+]) {
+  const p=os.split(' ')[0], mine=cmd(legacy(js,'PermissionRequest')), theirs=cmd('/opt/other/ask.sh');
+  const light=os==='linux light' ? (h)=>legacy(js,h) : null;
+  const wire=(s)=>m.wireHooks(s,p,js,[{hook:'Stop',matcher:''}],null,light);
+  const settled=wire({}).settings;
+  const holds=(list)=>({hooks:{...settled.hooks, PermissionRequest:list}});
+  const alone=holds([{matcher:'*',hooks:[mine]}]);
+  const beside=holds([{matcher:'Bash',hooks:[theirs]},{matcher:'*',hooks:[mine]}]);
+  const grouped=holds([{matcher:'*',hooks:[mine,theirs]}]);
+  const foreign=holds([{matcher:'*',hooks:[theirs]}]);
+  const eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+  const preserved=(a,b)=>{ try { m.checkPreserved(a,b,p,js); return true; } catch (e) { return e.message; } };
+  const a=wire(alone), b=wire(beside), g=wire(grouped), f=wire(foreign), again=wire(g.settings);
+  out[os]={alone:eq(a.settings,settled), beside:eq(b.settings,holds([{matcher:'Bash',hooks:[theirs]}])), grouped:eq(g.settings,foreign),
+    foreign:eq(f.settings,foreign)&&!f.changed.length&&!f.added.length, again:!again.changed.length&&!again.added.length,
+    named:[a,b,g].every((w)=>w.changed.length===1&&w.changed[0].startsWith('PermissionRequest ')&&!w.added.length),
+    preserved:[[alone,a],[beside,b],[grouped,g]].map(([x,w])=>preserved(x,w.settings)).every((v)=>v===true),
+    strip:eq(m.withoutReporter(grouped,p,js),{hooks:{PermissionRequest:[{matcher:'*',hooks:[theirs]}]}})};
+}
+console.log(JSON.stringify(out));
+""", str(CO / "fleet-reporter.js"))
+        u = json.loads(r.stdout or "{}")
+        want_u = {k: True for k in ("alone", "beside", "grouped", "foreign", "again", "named", "preserved", "strip")}
+        check("R-all-27", "on Linux (ordinary and light), macOS and Windows (both slash forms) wiring removes the reporter's entry for a hook "
+              "outside the set and names it, keeps another program's beside it and in its own group, touches nothing where only the "
+              "other's is there, and agrees with the preserved-keys check and with uninstall's strip",
+              len(u) == 5 and all(v == want_u for v in u.values()), r.stdout + r.stderr)
+
     if want("R-all-4", "R-all-5", "R-all-6", "R-all-7", "R-all-8", "R-all-9", "R-all-10", "R-all-16", "R-all-17",
-            "R-all-18", "R-all-23", "R-all-24", "R-all-26", "R-lin-1", "R-win-1", "R-win-2", "R-win-3", "R-mac-1", "R-mac-2", "R-mac-3"):
+            "R-all-18", "R-all-23", "R-all-24", "R-all-26", "R-all-27", "R-lin-1", "R-win-1", "R-win-2", "R-win-3", "R-mac-1", "R-mac-2", "R-mac-3"):
         print("== a fresh install: one sentence's worth — a token file and nothing else ==")
         A = Seat("seat-a", home_name="seat home" if IS_WIN else "home")
         INGEST.accepted.add(A_TOK)
@@ -806,6 +847,8 @@ console.log(JSON.stringify({cmd:m.hookCommand('win32',js,'hook Stop')===fwd, w1:
         check("R-all-8" if not IS_WIN else "R-win-2", "the reporter's entry is added for every hook in the fixture set, in the "
               + ("quoted forward-slash form, through a profile path holding a space" if IS_WIN else "bare absolute form"),
               added == hook_set, f"{added} != {hook_set}\n{json.dumps(after['hooks'])[:2000]}")
+        check("R-all-27", "a fresh install registers no PermissionRequest hook, and Notification and PermissionDenied are wired",
+              "PermissionRequest" not in after["hooks"] and {"Notification", "PermissionDenied"} <= set(added), str(sorted(after["hooks"])))
         check("R-all-8", "the artifact is the checkout's", Path(js).exists() and Path(js).read_bytes() == (CO / "fleet-reporter.js").read_bytes())
         if IS_LIN:
             check("R-all-5", "strace recorded the run's execs (the measurement happened): node and crontab",
@@ -907,6 +950,29 @@ console.log(JSON.stringify({cmd:m.hookCommand('win32',js,'hook Stop')===fwd, w1:
         r = A.node("--seat-id", "another-seat")
         check("R-all-6", "a run naming another seat than the config's refuses, NOTHING RUN, and changes nothing",
               r.returncode == 1 and "NOTHING RUN" in r.stderr and A.snapshot() == before, tail(r))
+
+    # ── R-all-27: the re-run that takes out an earlier version's entry ────────────────────────────────
+    if A and want("R-all-27"):
+        print("== R-all-27: a re-run takes out the reporter's PermissionRequest entry and no other ==")
+        clean = Path(A.T["settings"]).read_bytes()
+        s = A.settings()
+        mine, theirs = {"type": "command", "command": want_cmd("PermissionRequest")}, {"type": "command", "command": "/opt/other/ask.sh"}
+        alone = json.loads(json.dumps(s))
+        alone["hooks"]["PermissionRequest"] = [{"matcher": "*", "hooks": [mine]}]
+        Path(A.T["settings"]).write_text(json.dumps(alone, indent=2) + "\n")
+        r = A.node()
+        check("R-all-27", "the whole installer, run over a seat holding only the reporter's entry: the hook is gone, and settings.json is "
+              "byte for byte what it was without it", r.returncode == 0 and "changed: PermissionRequest" in r.stdout
+              and Path(A.T["settings"]).read_bytes() == clean, tail(r))
+        s["hooks"]["PermissionRequest"] = [{"matcher": "Bash", "hooks": [theirs]}, {"matcher": "*", "hooks": [mine, theirs]}]
+        Path(A.T["settings"]).write_text(json.dumps(s, indent=2) + "\n")
+        r = A.node("hooks")
+        s["hooks"]["PermissionRequest"][1]["hooks"] = [theirs]
+        check("R-all-27", "another program's entries stay, the one in the reporter's own matcher group too, and nothing else moves",
+              r.returncode == 0 and A.settings() == s, tail(r))
+        r = A.node("hooks")
+        check("R-all-27", "  … and the run after that writes nothing", r.returncode == 0 and "already wired: nothing applied" in r.stdout, tail(r))
+        Path(A.T["settings"]).write_bytes(clean)
 
     # ── R-all-23, R-all-24: arrival judges only what this run saw written (card#12514) ────────────────
     def marker(at_ms: float, status: int = 422, code: str = "validation_failed") -> str:
@@ -1132,7 +1198,7 @@ console.log(JSON.stringify({cmd:m.hookCommand('win32',js,'hook Stop')===fwd, w1:
               + "\n".join(ln for ln in (r.stdout + r.stderr).splitlines() if not ln.startswith((" ", "{", "}"))))
 
     # ── R-lin-3: the light hooks' switch ──────────────────────────────────────────────────────────────
-    if want("R-lin-3") and IS_LIN:
+    if want("R-lin-3", "R-all-27") and IS_LIN:
         print("== R-lin-3: light hooks, switched on, kept, switched off, uninstalled ==")
         G = Seat("seat-light")
         shm = Path(tempfile.mkdtemp(prefix="fr-install-", dir="/dev/shm"))
@@ -1190,6 +1256,13 @@ console.log(JSON.stringify({cmd:m.hookCommand('win32',js,'hook Stop')===fwd, w1:
         check("R-lin-3", "the wired command delivers: silent, exit 0, and the running flusher spools its event", (r.returncode, r.stdout, r.stderr, spooled) == (0, "", "", True), tail(r))
 
         lit = Path(G.T["settings"]).read_bytes()
+        # The light entry an earlier version wrote: this version's PreToolUse line, under the other hook's name.
+        s = G.settings()
+        s["hooks"]["PermissionRequest"] = [{"matcher": "*", "hooks": [{"type": "command", "command": on["PreToolUse"]["command"].replace("PreToolUse", "PermissionRequest")}]}]
+        Path(G.T["settings"]).write_text(json.dumps(s, indent=2) + "\n")
+        r = G.node("hooks")
+        check("R-all-27", "on a seat with light hooks no PermissionRequest is wired, and a re-run takes an earlier version's light entry out",
+              "PermissionRequest" not in on and r.returncode == 0 and Path(G.T["settings"]).read_bytes() == lit, tail(r))
         r = G.node("hooks")
         check("R-lin-3", "the hooks step run again finds them wired and changes no byte", r.returncode == 0 and "already wired" in r.stdout and Path(G.T["settings"]).read_bytes() == lit, tail(r))
         r = G.node("hooks", env={**G.env, "FLEET_REPORTER_RUNTIME_DIR": str(shm / "gone")})
@@ -2136,11 +2209,13 @@ console.log(JSON.stringify({cmd:m.hookCommand('win32',js,'hook Stop')===fwd, w1:
             check("R-all-12", f"verbatim: {rule[:70]}…", rule in flat)
 
     # ── R-all-10: uninstall, last ─────────────────────────────────────────────────────────────────────
-    if A and want("R-all-10"):
+    if A and want("R-all-10", "R-all-27"):
         print("== R-all-10: --uninstall ==")
         A.wait_flusher()
         s = A.settings()
         s["hooks"].setdefault("Stop", []).append({"matcher": "", "hooks": [{"type": "command", "command": "/opt/mine/after-install.sh"}]})
+        s["hooks"]["PermissionRequest"] = [{"matcher": "*", "hooks": [{"type": "command", "command": want_cmd("PermissionRequest")},
+                                                                     {"type": "command", "command": "/opt/other/ask.sh"}]}]
         s["statusLine"] = {"type": "command", "command": "a-line-the-user-set-later"}
         Path(A.T["settings"]).write_text(json.dumps(s, indent=2) + "\n")
         if IS_LIN:
@@ -2158,6 +2233,8 @@ console.log(JSON.stringify({cmd:m.hookCommand('win32',js,'hook Stop')===fwd, w1:
         check("R-all-10", "the reporter's entries gone by the parsed comparison, the user's kept, the foreign one added later kept",
               r.returncode == 0 and not any("fleet-reporter.js" in (c or "") for c in cmds) and "/opt/mine/after-install.sh" in cmds
               and "/opt/mine/guard.sh" in cmds and "echo welcome" in cmds, json.dumps(after) + tail(r))
+        check("R-all-27", "uninstall takes the reporter's PermissionRequest entry too, and keeps another program's in the same matcher group",
+              after["hooks"].get("PermissionRequest") == [{"matcher": "*", "hooks": [{"type": "command", "command": "/opt/other/ask.sh"}]}], json.dumps(after["hooks"]))
         check("R-all-10", "the statusLine the user set later kept; the to-do key this install set removed, the user's env kept",
               after.get("statusLine", {}).get("command") == "a-line-the-user-set-later" and after.get("env") == {"SEAT_OWN": "1"}, json.dumps(after))
         i_cfg, i_stop = out.find("── step `uninstall: config`"), out.find("── step `uninstall: flusher`")

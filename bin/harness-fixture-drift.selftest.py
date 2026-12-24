@@ -438,9 +438,9 @@ eq("  … and it wrote nothing", before, sorted((p.name, p.read_text()) for p in
 
 # ── § 5. META-CONTROL — the pass in § 1 was not vacuous ───────────────────────────────────
 print("\n== 5. META-CONTROL — the guard is capable of the other answer on every file ==")
-# § 1 shows one green over fifteen files. If the comparison silently skipped a file, that
+# § 1 shows one green over every file. If the comparison silently skipped a file, that
 # green would look identical. So mutate EVERY file in turn and require each to red ALONE,
-# naming ITSELF — fifteen single-variable controls, one per member of the population.
+# naming ITSELF — single-variable controls, one per member of the population.
 missed = []
 for hook_file in sorted(FIXTURES.glob("*.json")):
     hook = hook_file.stem

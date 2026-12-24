@@ -450,7 +450,7 @@ else is refused).
 
 | | Supervisor today | Step after this design | Why |
 |---|---|---|---|
-| Linux, eligible (§ 5.1) | `crontab` + `flock`, every minute | Light step for 14 hooks, `deliver` for `SessionStart` | `/run/user/<uid>` is a private `tmpfs`; POSIX `sh` and `cat` are present |
+| Linux, eligible (§ 5.1) | `crontab` + `flock`, every minute | `deliver` for `SessionStart`, light step for every other hook | `/run/user/<uid>` is a private `tmpfs`; POSIX `sh` and `cat` are present |
 | Linux, not eligible | same | **Unchanged** (`node … hook`), refused by name | No private memory-backed directory |
 | macOS | `launchd`, `StartInterval 60` | **Unchanged** | No memory-backed tray; nothing here was run on macOS |
 | Windows | none: only a hook respawns the flusher | **Unchanged** | Shell form is Git Bash or PowerShell depending on the machine; D1 records Windows as unvalidated on a real seat |

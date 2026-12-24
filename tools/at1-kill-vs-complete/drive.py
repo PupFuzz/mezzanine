@@ -32,7 +32,7 @@ import time
 
 HOOKS = ["SessionStart", "SessionEnd", "UserPromptSubmit", "Stop", "StopFailure", "PreToolUse",
          "PostToolUse", "PostToolUseFailure", "SubagentStart", "SubagentStop", "PreCompact",
-         "PostCompact", "PermissionRequest", "PermissionDenied", "Notification"]
+         "PostCompact", "PermissionDenied", "Notification"]
 
 # The command the in-flight call runs. NOT `sleep 120`: the harness refuses a standalone sleep
 # outright (MEASURED 2.1.245 — "Blocked: standalone sleep 120 … use Monitor with an
