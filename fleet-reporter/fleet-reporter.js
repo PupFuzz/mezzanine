@@ -1240,17 +1240,26 @@ const SLASH = String.raw`\\*/`;
 const AT_ROOT = String.raw`(?<![\w.~@+*)}\]%\\])`;
 const NOT_A_FILE = String.raw`(?!${NAME_CHAR}*\.\w)`;
 const USERS = '[Uu][Ss][Ee][Rr][Ss]';
+/* WHERE A HOME PATH STARTS AT ITS ROOT, up to the user name. */
+// Under a drive letter, which says the path is Windows', so `users` counts in any letter case.
+const DRIVE_HOMES = String.raw`[A-Za-z]:\\+${USERS}[\\/]+`;
+// The same under a drive before `/` (`C:/`) or a mounted one (`/mnt/c`, `/cygdrive/c`, `/c`), which stays.
+const MOUNT = String.raw`/(?:mnt/|cygdrive/)?[A-Za-z]`;
+const MOUNTED_HOMES = String.raw`(?<=(?<![A-Za-z0-9])[A-Za-z]:|${AT_ROOT}${MOUNT})/${USERS}/+`;
+const POSIX_HOMES = String.raw`\\?/(?:home|Users)${SLASH}/*`;
 const HOME_DIR_RE = new RegExp([
-  // Under a drive letter, which says the path is Windows', so `users` counts in any letter case.
-  String.raw`[A-Za-z]:\\+${USERS}[\\/]+${USER_NAME}[\\/]*`,
+  String.raw`${DRIVE_HOMES}${USER_NAME}[\\/]*`,
   String.raw`[A-Za-z]:\\Users\\${UNNAMED}\\`,
-  // The same under a drive before `/` (`C:/`) or a mounted one (`/mnt/c`, `/cygdrive/c`, `/c`), which stays.
-  String.raw`(?<=(?<![A-Za-z0-9])[A-Za-z]:|${AT_ROOT}/(?:mnt/|cygdrive/)?[A-Za-z])/${USERS}/+${USER_NAME}/?`,
-  String.raw`${AT_ROOT}\\?/(?:home|Users)${SLASH}/*${USER_NAME}(?:${SLASH})?`,
-  String.raw`\\?/(?:home|Users)${SLASH}/*(?:${USER_NAME}${SLASH}|${NOT_A_FILE}${USER_NAME})`,
+  String.raw`${MOUNTED_HOMES}${USER_NAME}/?`,
+  String.raw`${AT_ROOT}${POSIX_HOMES}${USER_NAME}(?:${SLASH})?`,
+  String.raw`${POSIX_HOMES}(?:${USER_NAME}${SLASH}|${NOT_A_FILE}${USER_NAME})`,
   String.raw`/(?:home|Users)/${UNNAMED}/`,
 ].join('|'), 'g');
 const shortHome = (m) => ({ text: /[\\/]$/.test(m[0]) ? '~/' : '~', lock: null });
+/* A whole path that IS somebody's home folder. It is one path and not a command's text, so its last segment is the
+ * name whatever it holds, a space included. */
+const OTHER_HOME_RE = new RegExp(
+  String.raw`^(?:${DRIVE_HOMES}|(?:[A-Za-z]:|${MOUNT})${MOUNTED_HOMES}|${POSIX_HOMES})[^\\/]+[\\/]*$`);
 
 /* Apply one rule across the string, carrying locked spans forward. `build(match)` returns
  * {text, lock:[relStart,relEnd]|null}. A candidate overlapping a lock is skipped, not retried.
@@ -2415,15 +2424,16 @@ function toolCallOf(payload) {
  * therefore put the seat owner's username on the wire — literally conformant with § 6.1's
  * "sanitized basename of cwd", and a § 1 violation regardless. § 6.1 now states this rule.
  *
- * COMPARING AGAINST os.homedir() COVERS ALL THREE PLATFORM SHAPES WITHOUT ENUMERATING ANY.
- * `/home/u`, `/Users/u` and `C:\Users\u` differ per platform, and a hard-coded list of parents
- * is the surface enumeration that is permanently one platform behind; the runtime reports its
- * own. The comparison normalises separators, trailing separators and — on Windows only, where
+ * THE SEAT'S OWN HOME IS FOUND BY COMPARING AGAINST os.homedir(), because it can sit anywhere and
+ * the runtime reports it. ANOTHER ACCOUNT'S HOME the runtime does not report, so it is found by
+ * shape: `OTHER_HOME_RE`, from the same root forms rule 6a reads (`/home/<u>`, `/Users/<u>`,
+ * `C:\Users\<u>`, `/mnt/c/Users/<u>`). A project's own `src/home/header` is not at the root and
+ * keeps its label. The comparison normalises separators, trailing separators and — on Windows only, where
  * the filesystem is case-insensitive — case, because `C:\Users\Alice` and `c:\users\alice` are
  * one directory there and two strings everywhere.
  *
  * The suppression is NEVER SILENT (`project_label_home_suppressed`): a label that is null
- * because the seat was at home and one that is null because the payload carried no cwd are
+ * because the seat was in a home folder and one that is null because the payload carried no cwd are
  * indistinguishable on the wire, and an unmeasurable suppression is the shape § 3.4 forbids. */
 function normalizeDirPath(p) {
   const s = String(p).replace(/[\\/]+/g, '/').replace(/(.)\/+$/, '$1');
@@ -2440,7 +2450,7 @@ function isHomeDir(cwd) {
 function projectLabel(payload) {
   const cwd = typeof payload.cwd === 'string' ? payload.cwd : null;
   if (!cwd) return null;
-  if (isHomeDir(cwd)) { count('project_label_home_suppressed'); return null; }
+  if (isHomeDir(cwd) || OTHER_HOME_RE.test(cwd)) { count('project_label_home_suppressed'); return null; }
   const base = path.basename(cwd.replace(/[\\/]+$/, ''));
   if (!base) return null;
   const r = sanitize(base, 48);

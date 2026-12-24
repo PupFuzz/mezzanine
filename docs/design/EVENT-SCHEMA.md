@@ -2585,7 +2585,7 @@ by `SessionEnd` when this start came first — the counter that says both signal
 | `data` field | Type | Units | Null? | Bounds | Example |
 |---|---|---|---|---|---|
 | `source` | enum | — | no | `startup` \| `resume` \| `clear` \| `compact` \| `fork` \| `unknown` | `"clear"` |
-| `project_label` | string | — | yes | ≤ 48 B, sanitized basename of cwd, **`null` when cwd is the home directory** — see below | `"mezzanine"` |
+| `project_label` | string | — | yes | ≤ 48 B, sanitized basename of cwd, **`null` when cwd is a home directory** — see below | `"mezzanine"` |
 | `harness_label` | string | — | yes | ≤ 32 B, `^[A-Za-z0-9._/-]+$` | `"claude-code/2.1.240"` |
 | `previous_session_id` | string | — | **yes** | ≤ 128 B, a session id by [§ 3.2](#32-session-identity)'s pattern; **reporter-derived, not harness-supplied** — see below | `"e3c1a5f0-9b21-4a77-8f0e-2d61c4b8a913"` |
 
@@ -2596,7 +2596,7 @@ know** ([§ 6.0](#60-conventions-and-how-harness-payloads-are-read) rule 4) — 
 exactly the case this design exists to catch. `fork` is in the set because the harness declares it;
 a fork is not a kill, so it reaps nothing.
 
-**`project_label` is `null` when the cwd IS the home directory, and that rule is part of the field
+**`project_label` is `null` when the cwd IS a home directory, the seat's own or another account's, and that rule is part of the field
 rather than an implementation detail.** The basename of a home directory is the OS username on all
 three platform shapes (`/home/<u>`, `/Users/<u>`, `C:\Users\<u>`), and
 [§ 1](#1-non-goals) names OS usernames a non-goal outright: *"PII beyond
@@ -2606,9 +2606,12 @@ basename is taken first, so the path structure the rule matches on is already go
 [§ 7.3](#73-redaction-rules-applied-in-this-order) is a bare token indistinguishable from a project name. An earlier
 wording of this row said only *"sanitized basename of cwd"*; a reporter implementing that literally
 is correct against this section and in violation of § 1, which is the defect this sentence closes.
-A reporter compares the resolved cwd against the platform's own reported home directory — never
-against an enumerated list of home parents, which is one platform behind by construction — and
-counts each suppression (`project_label_home_suppressed`), so a `null` from this rule is
+A reporter compares the cwd against the platform's own reported home directory, which finds the seat's
+own home wherever it sits. The platform reports no other account's home, so that one is found by shape: the
+forms rule 6 reads at the root of a path — `/home/<u>`, `/Users/<u>`, `C:\Users\<u>`, and `Users` under a
+mounted drive (`/mnt/c/Users/<u>`). A project's own `/srv/app/src/home/header` keeps its label, and so does a
+folder below a home, `/home/<u>/notes`; another account's home under any other parent (`/srv/people/<u>`)
+is not recognised, and its name is sent. A reporter counts each suppression (`project_label_home_suppressed`), so a `null` from this rule is
 distinguishable from a `null` because the payload carried no `cwd`.
 
 **`harness_label`'s pattern admits `/`, because this row's own mandated value contains one.** The
@@ -2764,7 +2767,7 @@ activity event resolves only its own session's request.
 | `data` field | Type | Units | Null? | Bounds | Example |
 |---|---|---|---|---|---|
 | `prompt_chars` | int | UTF-16 code units | yes | 0…1,000,000 | `412` |
-| `project_label` | string | — | yes | ≤ 48 B; **same field, same rule as [§ 6.1](#61-sessionstart)** — `null` when cwd is the home directory | `"mezzanine"` |
+| `project_label` | string | — | yes | ≤ 48 B; **same field, same rule as [§ 6.1](#61-sessionstart)** — `null` when cwd is a home directory | `"mezzanine"` |
 | `console_url` | string | — | **yes** | ≤ 95 B, and only a value matching `^https://claude\.ai/code/session_[A-Za-z0-9]{8,64}$` — the pattern's longest match is the bound. Read from the session's transcript, below; `null` when no record answers, when the bridge has ended, when the seat's [`descriptors`](#31-the-seat-config-file) key is not `full`, and from a reporter that predates it (card#9416) | `"https://claude.ai/code/session_01AbCdEfGhIjKlMnOpQrStUv"` |
 
 **The prompt text never transits** — only its length, which is a size, not content, and is what lets
@@ -5835,7 +5838,7 @@ the two were equal.
 | `roundtable_agent_name_disagreed` | a `cross_project.identity` **was** readable here and the declared roundtable name differs from it ([§ 3.1](#31-the-seat-config-file)'s *`roundtable_agent_name`*) | `selftest`'s `rt_name_ok` fails on it, as `protocol_agent_name_in_roster` fails on `protocol_agent_name_disagreed`; the heartbeat carries the name as declared and `disagreed`, and no fleet-scope object resolves to this desk |
 | `protocol_agent_name_unchecked` | the seat declares a protocol agent name and **no coordination roster was readable on this box** to check it against ([§ 3.1](#31-the-seat-config-file)) | informational, and the fleet-wide measurement of how much of the join rests on an unchecked declaration. **It raises no `degraded` member on purpose**: the state rides every heartbeat as `protocol_agent_name_check`, dated by `uptime_s` beside it, which is strictly more than a badge carries |
 | `protocol_agent_name_disagreed` | a roster **was** readable here and the declared name is not a member of it — the two identity surfaces disagree ([§ 3.1](#31-the-seat-config-file)) | the `selftest` check `protocol_agent_name_in_roster` **fails**, so the act fails visibly and `selftest` carries the failure on every heartbeat; the name is emitted exactly as declared and **resolves to no desk**. **It raises no `degraded` member, deliberately**: the reporter is not degraded — it is reporting a coordination-config defect correctly — and badging the seat's own health would name the wrong subject |
-| `project_label_home_suppressed` | a `cwd` equal to the home directory, whose basename is the OS username, so `project_label` was sent as `null` ([§ 6.1](#61-sessionstart)) | informational, and the record that the § 1 non-goal is enforced rather than merely stated. It also distinguishes this `null` from a `null` caused by an absent `cwd` |
+| `project_label_home_suppressed` | a `cwd` that is a home directory, the seat's own or another account's, whose basename is an OS username, so `project_label` was sent as `null` ([§ 6.1](#61-sessionstart)) | informational, and the record that the § 1 non-goal is enforced rather than merely stated. It also distinguishes this `null` from a `null` caused by an absent `cwd` |
 | `todo_task_unknown` | card#12447 — a `todo_update` record named a task id the session's map did not hold ([§ 6.16](#616-todoprogress)): a list the harness kept across a `resume`, a compaction, a reporter upgrade or an `inferred_silence` reopen, which this reporter never saw created | informational, and **not** a `payload_key_missing.<key>` — that family's rise raises `harness_contract_moved`, and a healthy seat produces this on every resume; the entry is created from the text the update carries, and an in-progress update with none titles `null` rather than a stale step |
 | `todo_map_evicted` | card#12447 — a session's LRU map evicted its least-recently-touched entry to admit a new one ([§ 6.16](#616-todoprogress), the cap in [§ 14](#14-every-number-and-where-it-comes-from)) | informational: the session's titled id and title live outside the map, so an eviction moves no title; an evicted id that is updated later counts `todo_task_unknown` and titles from the text that update carries, if any |
 | `board_declaration_malformed` | card#12447 — the config carries a board declaration that declares nothing: one of `board_user_id` / `board_api_base` without the other, a `board_user_id` that is not an integer in `1…4,294,967,295`, or a `board_api_base` that is not an absolute `https://` URL within 256 B, or that carries userinfo — a base with a user or a password in it is refused as malformed, so the fingerprint's input never holds one ([§ 3.1](#31-the-seat-config-file)'s *`board_user_id` and `board_api_base`*); the heartbeat carries `null` for both and the seat keeps sending | informational — not a `degraded` member and not a `selftest` check (the `selftest` object's cap is exempt from a reduction rule on arithmetic a tenth member would break — [§ 6.14](#614-reporterheartbeat)); the `selftest` subcommand's `detail` names the offending key, and `docs/design/BOARD-TASK.md § 4.4`'s link pass sees an undeclared seat, which is the honest result |

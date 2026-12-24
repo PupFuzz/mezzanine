@@ -4778,8 +4778,8 @@ redgreen(
 print("\n== 16. THE OS USERNAME NEVER REACHES THE WIRE VIA project_label (§ 1 non-goal, § 6.1) ==")
 # `path.basename` runs before sanitize(), so § 7.3 rule 6 (`/home/<u>/` -> `~/`) can never match:
 # by the time the sanitizer sees the value the path structure is gone and only the bare username
-# is left. The three home shapes are covered by comparing against os.homedir(), never by an
-# enumerated list of home parents.
+# is left. The seat's own home is found by comparing against os.homedir(), wherever it sits; another
+# account's by the root forms of rule 6a's home paths, since the runtime reports no home but its own.
 HOME_SHAPES = [("posix", "/home/alice"), ("macos", "/Users/alice"), ("windows", r"C:\Users\alice")]
 
 
@@ -4810,16 +4810,43 @@ eq("CONTROL: a real project directory keeps its label", "mezzanine",
 eq("  … with no suppression counted, so the check measures the home case and not blanket nulling",
    None, s15c.counters().get("project_label_home_suppressed"))
 
-red15 = plant_src((r"if \(isHomeDir\(cwd\)\) \{ count\('project_label_home_suppressed'\); return null; \}",
-                   ""))
+# ANOTHER ACCOUNT'S HOME, while the seat's own is /srv/seats/agent: (cwd, the label).
+OWN_HOME = "/srv/seats/agent"
+OTHER_HOMES = ["/home/jane", "/home/jane/", "/home//jane", "/home/jane.doe", "/Users/jane", r"C:\Users\jane", r"c:\users\Jane Doe",
+               "C:/Users/jane", "/mnt/c/Users/jane", "/cygdrive/c/users/jane", "/c/Users/jane"]
+LABELLED = [("/home/jane/notes", "notes"), ("/mnt/c/Users/jane/notes", "notes"),
+            ("/srv/app/src/home/header", "header"), ("/srv/app/home/index.js", "index.js"), ("/srv/seats/jane", "jane"),
+            ("/home", "home"), ("/mnt/c", "c")]
+
+
+def labels(name: str, cwds: list[str], reporter: Path = REPORTER) -> tuple[list, int]:
+    s = seat(name)
+    got = [label_at(s, c, OWN_HOME, reporter) for c in cwds]
+    return got, s.counters().get("project_label_home_suppressed", 0)
+
+
+oh_got, oh_n = labels("label-other-home", OTHER_HOMES)
+eq("GREEN: another account's home folder sends project_label null, in every shape", [],
+   [(c, g) for c, g in zip(OTHER_HOMES, oh_got) if g is not None])
+eq("  … and each suppression is counted", len(OTHER_HOMES), oh_n)
+lb_got, lb_n = labels("label-below-home", [c for c, _ in LABELLED])
+eq("CONTROL: a project folder below a home, and a project's own `home` folder, keep their label", [w for _, w in LABELLED], lb_got)
+eq("  … with nothing counted", 0, lb_n)
+eq("the seat's own home sends null where no home path's shape names it", ([None], 1), labels("label-own-home", [OWN_HOME]))
+
+red15 = plant_src((r"if \(isHomeDir\(cwd\) \|\| OTHER_HOME_RE\.test\(cwd\)\) \{[^}]*\}", ""))
 s15r = seat("label-home-red")
 eq("RED: without the rule the OS username is what crosses the WAN", "alice",
    label_at(s15r, "/home/alice", "/home/alice", reporter=red15))
+red_oh = labels("label-other-red", ["/home/jane"], plant(("isHomeDir(cwd) || OTHER_HOME_RE.test(cwd)", "isHomeDir(cwd)")))
+eq("RED: with the seat's own home alone, another account's name is the label", (["jane"], 0), red_oh)
+eq("RED: with the shapes alone, the seat's own home outside them is", (["agent"], 0),
+   labels("label-own-red", [OWN_HOME], plant(("isHomeDir(cwd) || OTHER_HOME_RE.test(cwd)", "OTHER_HOME_RE.test(cwd)"))))
 redgreen("the OS username never reaches the wire via project_label (§ 1 non-goal, § 6.1)",
          'cwd=/home/alice -> "project_label":"alice" on the wire; § 7.3 rule 6 cannot fire '
          "because the basename is taken before the sanitizer sees the value",
          "all three home shapes (/home/u, /Users/u, C:\\Users\\u) and a trailing separator send "
-         "null and count project_label_home_suppressed; control /home/alice/src/mezzanine still "
+         f"null, as {len(OTHER_HOMES)} homes of another account do, and count project_label_home_suppressed; control /home/alice/src/mezzanine still "
          'sends "mezzanine" with no suppression counted')
 
 

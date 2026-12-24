@@ -297,7 +297,7 @@ seat when an agent writes them:
 
 D1 § 7.3 lists the other shapes that pass. `"paths"` and `"none"` send no free text. A file path under `"paths"` can
 still hold such a name, and the project label, which is the name of the folder the agent works in (D1 § 6.1), is sent
-under every value.
+under every value, except when that folder is a home folder: then no label is sent.
 
 Under `"paths"` and `"none"` the seat also sends no console link (D1 § 6.3). Any other value is refused before
 anything is written.
