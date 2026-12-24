@@ -158,7 +158,8 @@ export const BADGE_LINE = Object.freeze({
  * ⛔ GUARDED LIKE `BADGE_LINE`: the same test re-derives this column from D1's table.
  */
 export const RAISED_BY = Object.freeze({
-    lossy: Object.freeze(['spool_dropped_events', 'spool_corrupt_lines', 'events_rejected_dropped', 'oversize_event_dropped', 'spool_append_failed.<tree>']),
+    lossy: Object.freeze(['spool_dropped_events', 'spool_corrupt_lines', 'events_rejected_dropped', 'oversize_event_dropped', 'spool_append_failed.<tree>',
+        'inbox_dropped', 'inbox_unreadable', 'inbox_failed', 'inbox_lost']),
     batches_rejected: Object.freeze(['batches_rejected']),
     harness_contract_moved: Object.freeze(['hook_name_mismatch', 'payload_key_missing.<key>', 'payload_key_missing.is_interrupt']),
     reporter_behind: Object.freeze(['enum_value_unknown.<wire field>', 'enum_value_unknown.notification_type']),
