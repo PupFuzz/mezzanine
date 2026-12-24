@@ -84,7 +84,7 @@ import { frameLoop } from './frame-loop.js';
 import { floorRoom } from './room-paint.js';
 import { floorBodies } from './body-paint.js';
 import { floorTransients } from './transient-paint.js';
-import { groundShade } from './ground-shade.js';
+import { floorRugs, groundShade } from './ground-shade.js';
 import { LOOK, boardsShown, glowLevel, phaseOf, wallPaint } from './look.js';
 import { showFloor } from './desk-light.js';
 import { shadeRects } from './shade-rects.js';
@@ -247,6 +247,7 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
     });
     const transients = floorTransients({ group: transientGroup });
     const shade = groundShade({ group: roomGroup });
+    const rugs = floorRugs({ document, group: roomGroup, maxTexture: renderer.capabilities.maxTextureSize, art: () => art, wake: () => loop.wake(), failed: (ids) => hooks.failed(ids) });
     /** The ground shade under what the world, the furniture and the bodies stand, in the phase the light is in; a walker's
      *  follows its body on every frame (`draw()`). */
     const standShade = () => {
@@ -563,6 +564,7 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
                     boards = boardsShown(palette, flat, phase);
                     showFloor(boards);
                     room.paint(world, sceneIn, wallPaint(palette, flat), at);
+                    rugs.stand(world.rugs);
                     // the bodies first: a sitter fitted on its chair stands that chair (`bodies.chairs()`)
                     bodies.paint(world, at);
                     standFurniture();
@@ -671,6 +673,7 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
                             top: stageAt(d.slab.left + 0.8 * (d.slab.right - d.slab.left), d.slab.top, d.slab.front - 0.2 * (d.slab.front - d.slab.back)) })),
                         faces: held.faces,
                         room: room.inspect(),
+                        rugs: rugs.inspect(),
                         transient: transients.inspect(),
                         requested: furniture?.requested() ?? [],
                         swimmers: furniture?.swimmers() ?? [],

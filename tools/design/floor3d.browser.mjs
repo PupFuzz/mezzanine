@@ -100,14 +100,14 @@ const TICKS = `(() => { if (window.__floor3dTicks === undefined) { window.__floo
 const FRAMES_TICKS = `({ frames: document.getElementById('floor3d-canvas').inspect().frames, ticks: window.__floor3dTicks })`;
 
 /** § 6's budgets — the plan's figures, each a claim this leg checks (plan § 6's table). */
-const BUDGET = { calls: 260, triangles: 150000, textureMB: 128, glbMB: 2, walls: 2, fixed: 21, transient: 20 };
+const BUDGET = { calls: 260, triangles: 150000, textureMB: 128, glbMB: 2, walls: 2, fixed: 22, transient: 20 };
 
 /**
  * § 6's fixed term derived from the room's own members (plan § 6: *each counted from the world's own members*): a plane
- * per grid, the slab, the band, the ground shade, a screen per monitor, the doorway's cab and two leaves with a band, and
- * each restroom door's leaf and field.
+ * per grid, the slab, the band, the ground shade, the desks' rugs (a draw a size), a screen per monitor, the doorway's cab
+ * and two leaves with a band, and each restroom door's leaf and field.
  */
-const fixedOf = (m) => m.planes + m.slab + m.band + 1 + m.screens + 3 * m.band + 2 * m.restroom;
+const fixedOf = (m) => m.planes + m.slab + m.band + 1 + m.rugs + m.screens + 3 * m.band + 2 * m.restroom;
 /** § 6's transient term derived from what is drawn: a bird and its envelope each a call, a ring and its singer each one,
  *  a screen's cross-fade one. */
 const transientOf = (t, fading) => t.birds + t.envelopes + t.rings + t.singers + fading;
@@ -1238,12 +1238,13 @@ const ROWS = {
         const I = i.interns;
         const desks = i.desks.length;
         const total = Object.values(t).reduce((n, x) => n + x.calls, 0);
+        const members = { ...i.room.members, rugs: i.rugs.draws };
         if (S < desks || I < 8 * desks) d.push(`CONTROL: the cap floor drew ${S} seats and ${I} interns — not ${desks} desks each at the cap`);
         if (t.characters.calls > S + 2 * I) d.push(`characters ${t.characters.calls} calls > S + 2I = ${S + 2 * I}`);
         if (t.furniture.calls > FURNITURE) d.push(`furniture ${t.furniture.calls} calls > 22 k + ${DRESSINGS} = ${FURNITURE} (k = ${K}, the most primitives a kit file carries; a dressing each dressed kind)`);
         if (t.walls.calls > BUDGET.walls) d.push(`walls ${t.walls.calls} calls > ${BUDGET.walls}`);
         if (t.fixed.calls > BUDGET.fixed) d.push(`fixed ${t.fixed.calls} calls > ${BUDGET.fixed}`);
-        if (t.fixed.calls > fixedOf(i.room.members)) d.push(`fixed ${t.fixed.calls} calls > the ${fixedOf(i.room.members)} its members count (${JSON.stringify(i.room.members)})`);
+        if (t.fixed.calls > fixedOf(members)) d.push(`fixed ${t.fixed.calls} calls > the ${fixedOf(members)} its members count (${JSON.stringify(members)})`);
         if (t.transient.calls > BUDGET.transient) d.push(`transient ${t.transient.calls} calls > ${BUDGET.transient}`);
         if (t.transient.calls > transientOf(i.transient, i.room.fading)) d.push(`transient ${t.transient.calls} calls > the ${transientOf(i.transient, i.room.fading)} drawn`);
         if (total > BUDGET.calls) d.push(`${total} draw calls > ${BUDGET.calls}`);
@@ -1253,7 +1254,7 @@ const ROWS = {
         if (p.errors.length > 0) d.push(`uncaught: ${p.errors[0]}`);
         if (argOf('--out') !== null && !(c.plant ?? []).length) writeFileSync(join(argOf('--out'), 'floor3d-cap.png'), await p.shot());
         const perDesk = (x) => (x / desks).toFixed(1);
-        return { defects: d, facts: { desks, S, I, k: K, furnitureBound: FURNITURE, members: i.room.members, fixedOf: fixedOf(i.room.members), terms: t, calls: total, triangles: i.triangles, perDesk: { calls: perDesk(total), triangles: perDesk(i.triangles) }, textureMB: mb.toFixed(1), textures: i.textures.length, glbMB: glbMB.toFixed(3), glb: glb.length, memory: i.memory } };
+        return { defects: d, facts: { desks, S, I, k: K, furnitureBound: FURNITURE, members, fixedOf: fixedOf(members), terms: t, calls: total, triangles: i.triangles, perDesk: { calls: perDesk(total), triangles: perDesk(i.triangles) }, textureMB: mb.toFixed(1), textures: i.textures.length, glbMB: glbMB.toFixed(3), glb: glb.length, memory: i.memory } };
       } finally { p.close(); }
     },
   },

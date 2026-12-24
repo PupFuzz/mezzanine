@@ -1619,7 +1619,8 @@ draws on every paint. The frame, top to bottom:
   and so under everything the author placed: the floor's theme's drawing of the grid — its floor, the light
   on it, its `accent` region, its `wall` runs and, on the topmost grid holding the elevator's threshold, the
   landing ([§ 10.6](#106-themes--a-floors-design-and-the-house-theme) items 2, 6 and 7) — over a flat
-  `--scene-floor` fill. This is the whole of what the frame draws per grid; a per-room sign and a baseboard
+  `--scene-floor` fill, and on it the rug each of its desks stands on (item
+  2's rug row). This is the whole of what the frame draws per grid; a per-room sign and a baseboard
   were both refused in design, because each would sit over an author's grid edge or inside an abutting
   neighbour's. Two rooms on one storey are drawn in one theme and one floor ([decision 58](#13-decisions-taken-revisable-at-review)),
   and are told apart by § 12's gap on an unplanned floor, by the author's own walls and by their names —
@@ -8370,7 +8371,7 @@ theme draws INTO and never moves.
    `THEMES`, the themes the build ships, held to the directories in both directions, so a theme with no
    directory and a directory with no name are each a red; `HOUSE_THEME`, the default; `KINDS`, the tile kinds
    every theme draws (item 6); and `API`, the names every theme module exports — `band`, `windowSurround`,
-   `elevatorSurround`, `clockCase`, `plane`, `scenery`, `chair`, `desk`, `monitorFrame`, `deskProps`,
+   `elevatorSurround`, `clockCase`, `plane`, `rug`, `scenery`, `chair`, `desk`, `monitorFrame`, `deskProps`,
    `sideTable`, each a function returning one document for the inputs item 2 gives it — and, **optionally, `piece3d`**
    (card#13033 stage 2, `docs/design/plan-13033-stage2-3d-floor.md` § 3.4): a function from a standing kind and its
    inputs to a first-party part list the 3-D floor draws where the furniture kit has no piece; a theme that exports
@@ -8385,8 +8386,9 @@ theme draws INTO and never moves.
      drift leg holds in both directions — a theme with no table reds it;
    - **`surfaces()`** — the opaque colours **a desk group can stand on**, which are what its chip and its bare
      text (the facts column, the quiet age, the *+N more* tag) are composited over: the floor's board tones at
-     both extremes, the lamplight pool's composite at its centre, the darkening's composite at its darkest, and
-     each accent floor at both ends of its gradient, under its pool and at the darkening's darkest — each returned as `#rrggbb` under a
+     both extremes, the lamplight pool's composite at its centre, the darkening's composite at its darkest, the
+     rug's wool and its stitches, and each accent floor at both ends of its gradient, under its pool
+     and at the darkening's darkest — each returned as `#rrggbb` under a
      name, computed by the same colour arithmetic the plane draws with, never transcribed. **Excluded, because
      no desk object may stand on them:** the band (above every grid), `wall` runs (kept out of every `desks`
      object, § 10.4 item 4) and standing scenery (G-scenery, item 6). **Excluded, and stated honestly rather
@@ -8421,6 +8423,7 @@ theme draws INTO and never moves.
    | the elevator's surround — frame, header plate with a plain dial, lamp, call buttons, the recess behind the leaves | the elevator's **surround rect**: its frame rect grown 18 px to the right, where the call buttons hang, inside the reserved zone and clear of the clock | the two call plates' rects in the surround's own px, `calls.main` and `calls.low` ([§ 12](#12-every-number-and-where-it-comes-from)'s *Call plates*, card#12747) — the scene decides where they are because the departures press them | the painter's elevator frame, header and lamp |
    | the clock's case — rim, face, ticks | the clock's rect | none | the painter's clock face |
    | a **plane** — the floor, the light on it, its accent regions, the landing and its walls | a room's grid at its origin, and **the hallway's grid** on a planned floor that has one | the grid's size; its seed (a room's `install_id`, or for the hallway the floor's key); a room's `desks` objects as rects alone — which one is reserved is never handed over; its `wall` and `accent` cells as merged runs; the band's foot when the grid's top edge is it; the elevator's threshold when it lies over the grid | the `plane-<theme>` fill, the plank, rug and wall-strip tiles, and the hallway's own floor tiles |
+   | a desk's rug — a flat rounded rug with a stitched border | round what stands on it (`desk-geometry.js`'s `rugAround()`), over its room's plane and under every standing piece and desk; on the 3-D floor the same drawing at its own size, laid round the furniture's footprints there | the rug's size, and nothing else: no desk, no seat and no state reaches it | nothing |
    | a standing scenery piece | its tile's cell rect, foot on the cell's floor line | the piece's kind, the cell's size, the grid's seed and the cell's index | the kit's furniture tiles |
    | a desk's furniture — the chair's back, the desk's back, the monitor's frame, the desk props, the side table and its seats: one document each, one `<image>` each (item 8) | the desk's rects ([*The desk, re-laid*](#the-desk-re-laid) below) | the desk's key, its `seat_id` (the chair's colour and the props are seeded from it, as a creature is) and, for the side table, the number of seats — and nothing else about the seat: the seat count is [§ 12](#12-every-number-and-where-it-comes-from)'s *Side-table seats*, a layout of the interns the painter already draws, and no other state reaches a theme | the kit's desk sprite and the painter's chair, monitor and side-table rects |
 
@@ -8525,7 +8528,8 @@ theme draws INTO and never moves.
    the band's documents together — its wall, each window's surround, the elevator's surround and the clock's
    case, drawn all or none like a desk's set —
    `theme:<name>/plane:<install_id>` (and `theme:<name>/plane:hallway` for a floor's hallway),
-   `theme:<name>/scenery:<kind>`, and `theme:<name>/desk:<seat_id>` for one desk's **furniture
+   `theme:<name>/rug` for every desk's rug, `theme:<name>/scenery:<kind>`, and
+   `theme:<name>/desk:<seat_id>` for one desk's **furniture
    set**: the documents of `chair`, `desk`, `monitorFrame`, `deskProps` and `sideTable`, each its own `<image>`,
    emitted in § 10.6's rule-2 order with the character between the chair and the desk, and **all or nothing** —
    the painter generates every document of the set before it emits any, so one throw yields the desk's
@@ -8535,9 +8539,9 @@ theme draws INTO and never moves.
    `--scene-floor`, both drawn under the theme's documents on every paint, so the fallback is what is left when
    a document is not), every fact draws as on an intact desk, and the strip reads *some art failed to load*.
    One document throwing, or one `<image>` the browser cannot decode: that asset alone — a desk's set is that
-   desk's placeholder — with no side table, which is in the set — a plane is that grid's flat fill, a scenery
-   kind is that tile left undrawn. **The 3-D floor reports under these same ids**: a plane or a band document it cannot
-   rasterise, and a furniture-kit file it cannot fetch or parse (an HTTP error included) — a standing kind's as
+   desk's placeholder — with no side table, which is in the set — a plane is that grid's flat fill, a rug
+   is not drawn, a scenery kind is that tile left undrawn. **The 3-D floor reports under these same ids**: a plane, a rug
+   or a band document it cannot rasterise, and a furniture-kit file it cannot fetch or parse (an HTTP error included) — a standing kind's as
    `theme:<name>/scenery:<kind>`, a desk part's as the `theme:<name>/desk:<seat_id>` of every desk it stands at — or the
    kit's kind map, as every kind and every desk's set at once; so its tile is left undrawn, its desks draw the
    placeholder and the strip reads the same line. There the placeholder is the plain box a desk stands as while its
@@ -8617,6 +8621,7 @@ foot, inside the piece's own rect.
 | the floor (`PALETTE.floor`) | pale oat boards, wide and quiet: courses 40 px deep, boards of seeded lengths, a slight seeded tone per board, faint grain and seams — no grid a viewer can see repeat, seeded by the grid's seed so two rooms' boards differ and each room's are the same on every load | boards `#d9c7a5`, each board's tone within ±0.03 of it | drift leg (colours); identity leg (seeded, stable); eye |
 | the light on it (`PALETTE.light`) | under each `desks` object, a pool of lamplight, at every slot alike, held or not and reserved or not; a gentle darkening toward the front and the side walls; the band's soft shadow along a grid's back edge where that edge is the band's foot. **No daylight patch under a window** (item 3) | lamplight `#fff3d6` at 0.55; the shade (`RULES.shade`) at 0.14 at the front edge, 0.08 at a side edge and 0.14 under the band | surfaces leg (the ink gate at 4.5:1 and the chip gate at § 12's ΔE2000 5.0 read the composites); eye |
 | an `accent` region (`PALETTE.accent`) | the PM's room: oak boards, a touch warmer; a slot inside it keeps the pool every slot has, at 0.7 of its strength | oak `#dcc196` → `#d1b285`, warmth `#e9a35a` at 0.07 | drift leg; surfaces leg; eye |
+| the rug (`PALETTE.rug`) | under each desk standing in its slot, one flat rug that its chair and its couch stand on: corners rounded 14 px, a dashed line of stitches 5 px inside its edge — the operator's choice of 2026-12-24 among rendered pictures (card#15491): it belongs to a desk, where the rug removed on 2026-10-07 (above) lay on bare floor. **Decoration, and one colour at every desk whatever its seat's state**, so it never reads as a status; § 7.3's dimming of a desk leaves it as it is. It reaches 16 px past what stands on it to each side, 24 px behind and 14 px in front, and on the 2-D floor ends under the couch's last arm, short of the plant beside it. A desk has none where it stands on no floor of its own: a placeholder, a desk on the overflow bench, and one whose box an undersized slot, another desk's box or a `wall` cell cuts into — so no rug runs under a wall or meets another | wool `#e6c1a4`, stitches `#f8e6d6`; its soft edge on the floor the shade at 0.12 | drift leg; surfaces leg; `Tests\Feature\Floor\EachDeskStandsOnItsRugTest`; eye |
 | the landing (`PALETTE.landing`) | a lit half-moon doorstep at the elevator's threshold, with a warm glow, inside the grid | `#f7f0e0` → `#ebdfc6`, rim `#d9a54a`, glow `#fff4d6` | drift leg; surfaces leg; eye |
 | a `wall` run (`PALETTE['wall-run']`) | a soft rounded top strip with its shadow, each straight stretch one strip, a round cap at each free end that is a doorway's jamb — none at the grid's edge, where the wall runs on | `#9aa982` | G-walls (where); drift leg; eye |
 | the desk (`PALETTE.desk`) | **seen from its far side** (the projection's item 2): a top sliver, one modesty panel between two proud pedestal ends, one raised inset panel, a plinth — no drawers, no handles, no knee-hole | wood `#b5794c` | drift leg; eye (that it is the back) |
@@ -8691,6 +8696,7 @@ put the dimmed `disabled` chip within the bound of `idle`, and `tools/design/sta
 | the floor (`PALETTE.floor`) | limed sage boards RUNNING TOWARD THE VIEWER: columns 34 to 52 px wide, each cut into boards of seeded lengths with their butt joints, a slight seeded tone per board and a faint grain, seeded by the grid's seed | boards `#cbd3b3`, each board's tone within ±0.03 of it | drift leg (colours); identity leg (seeded, stable); eye |
 | the light on it (`PALETTE.light`) | under each `desks` object a pool of lamplight, at every slot alike; a gentle darkening toward the front and the side walls; the band's soft shadow along a grid's back edge where that edge is the band's foot. **No daylight patch under a window** (item 3) | lamplight `#fff3d6` at 0.5; the shade (`RULES.shade`) at 0.14 at the front edge, 0.08 at a side edge and 0.14 under the band | surfaces leg (the ink gate at 4.5:1 and the chip gate at § 12's ΔE2000 5.0 read the composites); eye |
 | an `accent` region (`PALETTE.accent`) | straw boards laid ACROSS, in 30 px courses, a touch warmer; a slot inside it keeps the pool every slot has, at 0.7 of its strength | straw `#e0cfa8` → `#d3bf95`, warmth `#e0a43a` at 0.07 | drift leg; surfaces leg; eye |
+| the rug (`PALETTE.rug`) | the house theme's rug, the same wool at the same rects | wool `#e6c1a4`, stitches `#f8e6d6`; its soft edge on the floor the shade at 0.12 | drift leg; surfaces leg; `Tests\Feature\Floor\EachDeskStandsOnItsRugTest`; eye |
 | the landing (`PALETTE.landing`) | a half-moon doormat at the elevator's threshold, cream with two cornflower stripes and a brass rim, with a warm glow, inside the grid | mat `#f6f1e6`, stripes `#6f93b5`, rim `#d9b46a`, glow `#fff4d6` | drift leg; surfaces leg (an exclusion, as the house landing is); eye |
 | a `wall` run (`PALETTE['wall-run']`) | a low white beadboard wall, each straight stretch one strip (`wallRuns()`), a navy cap rail along its top, and a square newel post with a navy cap at each free end that is a doorway's jamb — none at the grid's edge, where the wall runs on | beadboard `#f2efe6`, cap `#5f7f9f` | G-walls (where); drift leg; eye |
 | the desk (`PALETTE.desk`) | **seen from its far side** (the projection's item 2): a birch top sliver over a chalk-white back — one beadboard modesty panel between two slim corner posts, a moulding under the top, little bun feet — no drawers, no handles, no knee-hole | paint `#f1ece2`, top and feet `#d9b98c` | drift leg; furniture-size leg; eye (that it is the back) |

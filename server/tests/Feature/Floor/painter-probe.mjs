@@ -198,7 +198,7 @@ const internForms = { typing: 0, still: 0 };
  * element's kind to the API function, the desk's key, its `seat_id`, and the side table's seat
  * count — never imported from the module under test.
  */
-const theme = Object.fromEntries(['chair', 'desk', 'monitorFrame', 'deskProps', 'sideTable', 'band', 'windowSurround', 'elevatorSurround', 'clockCase', 'plane', 'scenery']
+const theme = Object.fromEntries(['chair', 'desk', 'monitorFrame', 'deskProps', 'sideTable', 'band', 'windowSurround', 'elevatorSurround', 'clockCase', 'plane', 'rug', 'scenery']
     .map((fn) => [fn, (input) => doc(`theme ${fn} ${JSON.stringify(input)}`)]));
 const FURNITURE = { chair: 'chair', 'desk-sprite': 'desk', 'monitor-frame': 'monitorFrame', 'desk-props': 'deskProps', 'side-table': 'sideTable' };
 const furnitureFrame = (seat, e) => uri(doc(`theme ${FURNITURE[e.kind]} ${JSON.stringify(e.kind === 'side-table'

@@ -27,7 +27,7 @@
 // every load and in every browser. The colour arithmetic, the seeded draws, the `Pen`, the document wrapper and
 // the drawing primitives are the themes' shared ones (`../paint.js`, card#12845), handed this theme's paint rules.
 
-import { brushes, doc, draw, f, finite, leafPath, mix, pick, rr, stream, wallRuns } from '../paint.js';
+import { brushes, doc, draw, f, finite, leafPath, mix, pick, rr, rugDocument, stream, wallRuns } from '../paint.js';
 import { dressings3d, pieces3d } from './pieces-3d.js';
 
 /** The paint rules (§ 10.6, the creatures' own): the shade, the highlight and the line colour. */
@@ -46,6 +46,7 @@ export const PALETTE = Object.freeze({
     floor: Object.freeze({ boards: '#d9c7a5' }),
     light: Object.freeze({ lamplight: '#fff3d6' }),
     accent: Object.freeze({ top: '#dcc196', bottom: '#d1b285', warmth: '#e9a35a' }),
+    rug: Object.freeze({ wool: '#e6c1a4', stitch: '#f8e6d6' }),
     landing: Object.freeze({ top: '#f7f0e0', bottom: '#ebdfc6', rim: '#d9a54a', glow: '#fff4d6' }),
     'wall-run': Object.freeze({ strip: '#9aa982' }),
     desk: Object.freeze({ wood: '#b5794c' }),
@@ -561,6 +562,16 @@ export function plane({ w, h, seed, desks, walls, accents, cell, band_foot: band
 }
 
 /**
+ * THE RUG UNDER A DESK (§ 10.6's rug row), its chair and its couch on it — over the plane, under everything standing.
+ * One wool at every desk, whatever its seat's state, so a rug never reads as one.
+ *
+ * @param {{w: number, h: number}} input the rug's size
+ */
+export function rug(input) {
+    return rugDocument(input, PALETTE.rug, RULES);
+}
+
+/**
  * THE COLOURS A DESK GROUP CAN STAND ON (§ 10.6 item 1) — what its chip and its bare text are composited
  * over: the boards at both extremes of their tone, the lamplight pool's composite at its centre, the
  * darkening's composite at its darkest, and the accent floor at both ends of its gradient and under its
@@ -584,6 +595,8 @@ export function surfaces() {
         'boards-dark': dark,
         pool: over(base, PALETTE.light.lamplight, LIGHT.pool),
         darkest,
+        rug: PALETTE.rug.wool,
+        'rug-stitch': PALETTE.rug.stitch,
         'accent-top': warm(A.top),
         'accent-bottom': warm(A.bottom),
         'accent-pool': over(warm(A.bottom), PALETTE.light.lamplight, LIGHT.pool * LIGHT.accent_pool),
