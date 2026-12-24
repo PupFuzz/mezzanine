@@ -5,10 +5,10 @@
 // hold two disjoint desks by construction.
 //
 // ⛔ THIS FILE IS THE ONE SOURCE OF THE BOX, AND IT IS DATA. Two runtimes read it and neither keeps
-// a copy: the browser's scene takes it as an input — the painter imports this file by its asset
-// route URL, `/art/floor/furniture-box.js`, and the harness imports it from disk — and PHP reads
-// it through `App\Floor\FurnitureBox`, which is what the console's refusal and its re-validation
-// listing (row 14, § 14 item 28(1)) read. `Tests\Feature\Floor\TheFurnitureBoxHasOneSourceTest`
+// a copy: the harness imports this file from disk, and PHP reads it through
+// `App\Floor\FurnitureBox`, which is what the console's refusal and its re-validation listing (row
+// 14, § 14 item 28(1)) read, and what each floor page carries to the browser's scene
+// (`data-furniture-box`). `Tests\Feature\Floor\TheFurnitureBoxHasOneSourceTest`
 // reds when the two readers disagree about this file, so PHP's strict parse of the line below
 // cannot drift from what `import` sees.
 //

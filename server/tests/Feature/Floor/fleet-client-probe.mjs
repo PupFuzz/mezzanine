@@ -681,8 +681,8 @@ async function replay(scenario) {
         });
     }
 
-    // Appendix B row 14's scene inputs, as the painter supplies them on a page: the furniture box from
-    // `resources/floor/furniture-box.js`, a measurer that answers a stated width per glyph in each type
+    // Appendix B row 14's scene inputs, as a floor page supplies them: the furniture box, which the
+    // page carries from `resources/floor/furniture-box.js`, a measurer that answers a stated width per glyph in each type
     // role, the character's size as the fixture states it, and the themes (FLOOR.md § 10.6) through the
     // page's own `themeInputs()`. A run may reject the registry's import (`themes.registry: false`) or a
     // theme's (`themes.reject: [name]`), and each is reported failed as `loadArt()` reports it.
@@ -709,7 +709,7 @@ async function replay(scenario) {
         };
     }
 
-    // The art's answer (`floor/main.js`'s `loadArt().then(…)`): at once, before the entry — or, under
+    // The art's answer (`floor/floor-page.js`'s `loadArt().then(…)`): at once, before the entry — or, under
     // `scene_inputs_after_enter`, after it, so the frames between carry a floor and no scene (card#11795 m5-3).
     const sceneLate = scenario.scene_inputs_after_enter ?? null;
 
