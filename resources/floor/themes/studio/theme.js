@@ -27,7 +27,7 @@
 // every load and in every browser. The colour arithmetic, the seeded draws, the `Pen`, the document wrapper and
 // the drawing primitives are the themes' shared ones (`../paint.js`, card#12845), handed this theme's paint rules.
 
-import { brushes, doc, draw, f, finite, leafPath, mix, pick, rr, stream, wallRuns } from '../paint.js';
+import { brushes, doc, draw, f, finite, leafPath, mix, pick, rr, stream, stringLights, wallHangings, wallRuns } from '../paint.js';
 import { dressings3d, pieces3d } from './pieces-3d.js';
 
 /** The paint rules (§ 10.6, the creatures' own): the shade, the highlight and the line colour. */
@@ -42,7 +42,9 @@ export const PALETTE = Object.freeze({
     window: Object.freeze({ frame: '#f6ecdb', edge: '#e2cfb0', curtain: '#ecc9a2', rod: '#b08a4a', knob: '#d4a34f', pots: Object.freeze(['#e9d8c4', '#6f8fb0', '#d9a54a', '#b9643f']), leaves: Object.freeze(['#7f9f6a', '#6f9a52', '#79a85a']) }),
     elevator: Object.freeze({ frame: '#c9a873', lamp: '#f2b84b' }),
     clock: Object.freeze({ rim: '#b07a4f', face: '#fffaf0' }),
-    picture: Object.freeze({ frame: '#b07a4f', sky_top: '#f3d9a8', sky_bottom: '#e7b98f', hill: '#8fa66b' }),
+    picture: Object.freeze({ frame: '#b07a4f', sky_top: '#f3d9a8', sky_bottom: '#e7b98f', hill: '#8fa66b', heart: '#d97f8f' }),
+    'plant-shelf': Object.freeze({ wood: '#a8714a', pots: Object.freeze(['#b9643f', '#e9d8c4', '#6f8fb0']), leaves: Object.freeze(['#6f9a52', '#79a85a']) }),
+    'string-lights': Object.freeze({ wire: '#a58a63', bulbs: Object.freeze(['#ffe3a0', '#fbc98a', '#f6b7a0']) }),
     floor: Object.freeze({ boards: '#d9c7a5' }),
     light: Object.freeze({ lamplight: '#fff3d6' }),
     accent: Object.freeze({ top: '#dcc196', bottom: '#d1b285', warmth: '#e9a35a' }),
@@ -225,11 +227,39 @@ function books(pen, x, y, w, colours, maxH, next) {
 
 // ── the band ──────────────────────────────────────────────────────────────────────────────────
 
+/** A wall shelf centred on `cx`, its board's top at `y`: 92 px of wood on two brackets, a trailing, a round and a small plant on it. */
+function plantShelf(pen, cx, y) {
+    const { wood: W, pots, leaves } = PALETTE['plant-shelf'];
+    const next = stream('wall-shelf', 'theme:shelf');
+    const board = `<path d="M${f(cx - 34)} ${y + 5}h5v9zM${f(cx + 34)} ${y + 5}h-5v9z" fill="${W}" stroke="${line(W)}" stroke-width=".6"/>`
+        + `<path d="${rr(cx - 46, y, 92, 6, 2)}" fill="${pen.face(W, 0.25, 0.2)}" stroke="${line(W)}" stroke-width=".8"/>`;
+
+    return `<path d="${rr(cx - 43, y + 5, 94, 8, 3)}" fill="${RULES.shade}" opacity=".12"/>${rimmed(board)}`
+        + pottedPlant(pen, cx - 28, y + 0.5, pots[0], leaves[0], 0.85, 'trail', next)
+        + pottedPlant(pen, cx + 1, y + 0.5, pots[1], leaves[1], 1, 'round', next)
+        + pottedPlant(pen, cx + 29, y + 0.5, pots[2], leaves[0], 0.7, 'round', next);
+}
+
+/** Two framed pictures round `cx`, a round tree and a heart — or the tree alone, where there is room for one. */
+function pictures(pen, cx, both) {
+    const Q = PALETTE.picture;
+    const framed = (x, y, fw, fh, inside) => `<path d="${rr(x + 2, y + 3, fw, fh, 4)}" fill="${RULES.shade}" opacity=".12"/>`
+        + rimmed(`<path d="${rr(x, y, fw, fh, 4)}" fill="${pen.face(Q.frame, 0.2, 0.2)}" stroke="${line(Q.frame)}" stroke-width=".9"/>`
+            + `<path d="${rr(x + 5, y + 5, fw - 10, fh - 10, 2)}" fill="${pen.v([[0, Q.sky_top], [1, Q.sky_bottom]])}"/>${inside}`);
+    const x = both ? cx - 43 : cx - 21;
+    const tree = framed(x, 29, 42, 56, `<path d="M${f(x + 5)} 73q16 -7 32 0v7h-32z" fill="${Q.hill}"/><path d="M${f(x + 19.5)} 57h3v17h-3z" fill="${Q.frame}"/>`
+        + `<circle cx="${f(x + 21)}" cy="52" r="11" fill="${pen.paint(Q.hill, 0.3)}"/>`);
+    const hx = cx + 27;
+
+    return both ? tree + framed(cx + 9, 39, 36, 36, `<path d="M${f(hx)} 66c-11 -8 -10 -16 -4.5 -16.5c3 0 4.5 2 4.5 3.5c0 -1.5 1.5 -3.5 4.5 -3.5c5.5 .5 6.5 8.5 -4.5 16.5z" fill="${Q.heart}"/>`) : tree;
+}
+
 /**
  * THE BAND's WALL, at the band's rect, under every band element (§ 10.6 item 2): the wall with its faint
  * wide stripes, a rail, the sage lower wall with soft inset panels, the skirting, an end post at each end,
- * the light from the top-left, and a framed picture past the last window's surround where the wall has
- * room for it.
+ * the light from the top-left, a framed picture past the last window's surround where the wall has
+ * room for it, a string of lights along the top, and in the stretches between the windows a plant shelf and
+ * framed pictures (`../paint.js`'s `wallHangings()`).
  *
  * @param {{w: number, h: number, zone: {x: number, w: number}, elevator: {x: number, y: number, w: number, h: number},
  *          clock: {x: number, y: number, w: number, h: number}, windows: list<{x: number, y: number, w: number, h: number}>}} input
@@ -286,6 +316,13 @@ export function band({ w, h, zone, elevator, clock, windows }) {
             + `<path d="${rr(px + 6, py + 6, 36, 48, 2)}" fill="${pen.v([[0, Q.sky_top], [1, Q.sky_bottom]])}"/>`
             + `<circle cx="${px + 16}" cy="${py + 22}" r="6" fill="${RULES.highlight}" opacity=".8"/>`
             + `<path d="M${px + 6} ${py + 54}L${px + 20} ${py + 36}L${px + 30} ${py + 46}L${px + 36} ${py + 40}L${px + 42} ${py + 48}V${py + 54}Z" fill="${Q.hill}"/>`));
+    }
+
+    // the decorations, each a group `hanging` or `lights`: what the band leg measures against the free wall
+    s.push(`<g class="lights">${stringLights({ w, zone, windows }, PALETTE['string-lights'])}</g>`);
+
+    for (const { kind, cx } of wallHangings({ w, zone, windows })) {
+        s.push(`<g class="hanging">${kind === 'shelf' ? plantShelf(pen, cx, 72) : pictures(pen, cx, kind === 'pair')}</g>`);
     }
 
     // the end posts
@@ -438,7 +475,7 @@ const over = (c, layer, a) => mix(c, layer, a);
  * object, reserved or not; a gentle darkening toward the front and the side walls; the band's soft shadow
  * along the back edge where that edge is the band's foot; the `wall` runs as a soft rounded top strip with its
  * shadow, a round cap at each free end; and, where the elevator's threshold lies over this grid, the lit
- * landing. No daylight patch under a window (§ 10.6 item 3).
+ * landing. No daylight: the sunlight is the painter's (§ 10.6 item 3).
  *
  * @param {{w: number, h: number, seed: string, desks: list<{x: number, y: number, w: number, h: number}>,
  *          walls: list<{x: number, y: number, w: number, h: number}>, accents: list<{x: number, y: number, w: number, h: number}>,

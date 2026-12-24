@@ -33,6 +33,7 @@ import { ANIMATION_SET, LOOP_FPS, SNACK_HELD, loops } from '../wire/animation-se
 import { BAND_H, ELEVATOR, footprintsIntersect, mapDesks, mapGrid, thresholdOf } from './floor-layout.js';
 import { floorTheme } from './floor-theme.js';
 import { PLANE_KINDS, RESTROOM_DOOR, mapTiles, obstaclesOf, planPlates, sceneryInput } from './map-tiles.js';
+import { daylight } from './window-light.js';
 import { deskSlabs, floorCell, restroomDoorGeometry, standingAgainst, wallBodies, wallKeys } from './floor-walls.js';
 import { tilesetUrl } from './tileset.js';
 import { BUBBLE_GAP, BUBBLE_MAX_W, BUBBLE_PAD, BUBBLE_TITLE_LINES, CHARACTER_SCALE, LINE, SEAT_FACING, STOOL_FRAME, STOOL_H, STOOL_W, bubbleSeat, characterCentre, characterOverdraw, cloudOutline, deskAnchor, deskLayout, characterAsset, couchFootprints, deskRects, fit, furnitureAsset, internKey, internSolid, seatSolid, stoolSlots, TRAIL_REACH, trailCircles, trailFoot, union, wrap } from './desk-layout.js';
@@ -1704,6 +1705,8 @@ export function buildScene(frame, input) {
         planes: Object.freeze(planes),
         scenery: Object.freeze(scenery),
         walls: Object.freeze(walls),
+        // The sunlight the windows throw on the floor by day (`window-light.js`), each patch on its plane.
+        daylight: Object.freeze(daylight(band, planes, walls)),
         desks: Object.freeze(desks),
         strip,
         effects,

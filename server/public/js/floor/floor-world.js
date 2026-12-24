@@ -456,7 +456,7 @@ export function birdAt(bird, tMs) {
  * The scene's floor as a world.
  *
  * @param {object} scene `buildScene()`'s scene (as the floor screen hands it, its effects in flight included)
- * @returns {object} the frozen world: `slab`, `extent` (units), `planes`, `band`, `walls`, `pieces`, `desks`,
+ * @returns {object} the frozen world: `slab`, `extent` (units), `planes`, `band`, `walls`, `daylight`, `pieces`, `desks`,
  *          `walkers`, `effects` (the birds, rings and desk rows drawn off the walkers), `doors` (the elevator's leaf
  *          timeline), `restroom_doors`, `labels`
  */
@@ -799,6 +799,16 @@ export function floorWorld(scene) {
             cab: cabRoom({ x: at({ x: band.elevator.x, y: top }).x, w: band.elevator.w / UNIT, h: band.elevator.h / UNIT }, slab.box.z),
         }),
         walls,
+        // The sunlight's patches (`window-light.js`), each its far edge at `z0`, its near one at `z1`, and the floor it is seen within.
+        daylight: Object.freeze(scene.daylight.map((p) => {
+            const far = at({ x: p.x0, y: p.y0 });
+            const from = at(p.within);
+
+            return Object.freeze({
+                x0: far.x, x1: far.x + (p.x1 - p.x0) / UNIT, z0: far.z, z1: far.z + (p.y1 - p.y0) / UNIT, left: p.left / UNIT, right: p.right / UNIT,
+                within: Object.freeze({ x0: from.x, z0: from.z, x1: from.x + p.within.w / UNIT, z1: from.z + p.within.h / UNIT }),
+            });
+        })),
         pieces: Object.freeze(scene.scenery.map((s) => Object.freeze({
             kind: s.kind,
             room: s.room,

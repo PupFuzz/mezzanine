@@ -30,6 +30,7 @@
  */
 
 import { SKY_PAINT } from '../floor/floor-layout.js';
+import { SUNLIGHT } from '../floor/window-light.js';
 import { LIGHTING } from '../desk/desk-poses.js';
 
 const freeze = (o) => Object.freeze(o);
@@ -70,6 +71,8 @@ export const LOOK = freeze({
         furniture: freeze({ round: 0.35, soft: 0.12, strength: 0.26 }),
         wall: freeze({ round: 0, soft: 0.28, strength: 0.2 }),
         pool: freeze({ kind: 'floor-lamp', round: 1, soft: 1.1, strength: 0.16 }),
+        /** The sunlight under the windows by day: a decal adds its colour, so it is weaker here than the 2-D floor's wash. */
+        sun: freeze({ colour: SUNLIGHT.stops[1][1], round: 0.1, soft: 0.24, strength: 0.07 }),
         /** The slab's dropped shade, on the stage's backdrop round the slab's foot: darker than the backdrop's deepest. */
         drop: freeze({ colour: '#05060b', round: 0, soft: 0.9, strength: 0.6 }),
     }),

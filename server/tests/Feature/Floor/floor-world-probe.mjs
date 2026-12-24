@@ -126,7 +126,7 @@ const EPS = 1e-6;
 const near = (a, b) => Math.abs(a - b) < EPS;
 const legs = { frame: [], desks: [], facing: [], parts: [], interns: [], seating: [], steps: [], pieces: [], standing: [], walls: [], walkers: [], lattice: [], labels: [], beside: [], status: [], doors: [], restroom: [], effects: [], birds: [], cab: [], screens: [] };
 const printed = { scenes: scenes.length, desks: 0, parts: 0, interns: 0, couches: 0, seated: {}, steps: 0, stepSamples: 0, pieces: 0, standing: {}, standingRows: 0, shrunk: {}, sideDoorPieces: 0, sideDoors: 0, backDoors: 0, lintels: 0, thresholds: 0, walls: { edge: 0, partition: 0 }, walkers: 0, sampled: 0, labels: {}, beside: {}, runs: {}, doorSpans: 0, restroomDoors: 0, birds: 0, rings: 0, deskRows: 0, cabs: 0, cabSamples: 0, cabShown: { shown: 0, hidden: 0 }, offCabSamples: 0, screens: 0 };
-const WORLD_MEMBERS = ['band', 'desks', 'doors', 'effects', 'extent', 'labels', 'pieces', 'planes', 'restroom_doors', 'slab', 'walkers', 'walls'];
+const WORLD_MEMBERS = ['band', 'daylight', 'desks', 'doors', 'effects', 'extent', 'labels', 'pieces', 'planes', 'restroom_doors', 'slab', 'walkers', 'walls'];
 const LABEL_ORDER = ['name', 'status', 'chip', 'facts', 'bubble'];
 /** The labels that stand beside their sitter, on the viewer's right, rather than centred on their desk, each with the
  *  corner of its box it stands on its point by: the status hangs from the point, the bubble stands on it. */
@@ -1368,7 +1368,7 @@ for (const { run, i, scene } of scenes) {
         room: 'standing', kind: c.kind, x: c.x, y: c.y, w: c.w, h: c.h, decoration: null, doc: null, ...standingAgainst(c, g, bodies, T),
     }));
     const scene = {
-        extent: { x: 0, y: 0, w: cols * T, h: rows * T }, band: null, desks: [], effects: [], planes: [], walls: [], restroom_doors: [],
+        extent: { x: 0, y: 0, w: cols * T, h: rows * T }, band: null, daylight: [], desks: [], effects: [], planes: [], walls: [], restroom_doors: [],
         doors: [], slot_feet: {}, scenery,
     };
     const expected = new Map(pieces.map(([kind, col, row, against, face]) => [`${kind}@${col * T}`, { against, face }]));
