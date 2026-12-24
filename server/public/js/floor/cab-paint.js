@@ -1,11 +1,13 @@
 /**
  * THE ELEVATOR's CAB, DRAWN — one drawing for both pages (`docs/design/FLOOR.md` § 4.5's *One ride, one cab, one
- * module*; hoisted out of `floor/painter.js` at its second caller, the lobby, card#12113). The cab's room in depth
- * (`drawCabInterior()`, card#12051), the views its open doors look out on (`drawFloorView()`, a floor's stop's own floor,
- * card#12987, with its bare room `drawOfficeView()`, and `drawLobbyView()`, card#12113), the cab dialog's drawing (`paintCab()`), its colours (`cabTheme()`), the ride's leaf
- * motion (`rideLeaves()` and `rideLeafLevel()`, one table for both floors' band leaves, and `cabLeaves()`), the classes all of them paint with (`CAB_STYLE`), the one URI a drawn document
- * is shown by (`svgUri`, which the floor's painter imports), the lobby's theme loader (`loadThemes()`) and the scene's themes
- * input (`themeInputs()`, which the floor's painter re-exports).
+ * module*). The cab's room in depth (`drawCabInterior()`), the views its open doors look out on (`drawFloorView()`, a
+ * floor's stop's own floor, with its bare room `drawOfficeView()`, and `drawLobbyView()`), the cab dialog's drawing
+ * (`paintCab()`), its colours (`cabTheme()`), the ride's leaf motion (`rideLeaves()` and `rideLeafLevel()`, one table for
+ * both floors' band leaves, and `cabLeaves()`), the classes all of them paint with (`CAB_STYLE`), the one URI a drawn
+ * document is shown by (`svgUri`, which the floor's painter imports), the lobby's theme loader (`loadThemes()`) and the
+ * scene's themes input (`themeInputs()`, which the floor's painter re-exports). And what the 2-D and the 3-D floor share of
+ * a door and a drawn control: the elevator's name (`ELEVATOR_NAME`), how narrow an open leaf is (`LEAF_OPEN`) and the press
+ * of a drawn button (`onPress()`).
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ IT HAS NO STATIC IMPORT, AND ITS ONLY DYNAMIC ONES ARE THE THEME's: `loadThemes()` loads the theme registry
@@ -25,6 +27,9 @@ const SVG = 'http://www.w3.org/2000/svg';
 
 /** The elevator control's accessible name, on every page that draws one (§ 4.1, § 4.5) — the ride's, as the cab is. */
 export const ELEVATOR_NAME = 'the elevator — ride to another floor';
+
+/** How narrow a door's leaf is fully open, a share of its shut width — every elevator's and restroom's, on both floors. */
+export const LEAF_OPEN = 0.12;
 
 /** The theme registry — `resources/floor/themes/index.js`, by the asset route (FLOOR.md § 10.6 item 1). */
 export const THEME_REGISTRY = '/art/floor/themes/index.js';
@@ -122,6 +127,23 @@ export function node(name, attrs = {}, parent = null) {
 }
 
 /**
+ * A drawn `role="button"` element pressed: `act` runs once on a click, on Enter and on Space, as a `<button>`'s would.
+ * The two keys' default is prevented — Space's would scroll the page.
+ *
+ * @param {Element} el
+ * @param {function(): void} act
+ */
+export function onPress(el, act) {
+    el.addEventListener('click', () => act());
+    el.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            act();
+        }
+    });
+}
+
+/**
  * EVERY RULE THAT MIXES ITS COLOUR (card#12051's cab, card#12113's lobby view, card#12987's floor view and its bare room), and the ONLY place `STYLE` may write
  * `color-mix()`. ⛔ A BROWSER WITHOUT `color-mix()` MUST NOT SEE THESE AS NOTHING: a declaration holding `var()` is
  * accepted when it is parsed and fails only when its value is computed, so a plain colour declared before it in the
@@ -167,8 +189,8 @@ const unmixed = (css) => css.replace(/color-mix\(in srgb,var\((--[a-z0-9-]+)\) (
 export const CAB_STYLE = `
 .elevator-leaf{fill:var(--door);stroke:var(--door-edge);stroke-width:2}
 .elevator-leaf.left{transform-box:fill-box;transform-origin:left center}.elevator-leaf.right{transform-box:fill-box;transform-origin:right center}
-@keyframes leaf-open{from{transform:scaleX(1)}to{transform:scaleX(.12)}}
-@keyframes leaf-close{from{transform:scaleX(.12)}to{transform:scaleX(1)}}
+@keyframes leaf-open{from{transform:scaleX(1)}to{transform:scaleX(${LEAF_OPEN})}}
+@keyframes leaf-close{from{transform:scaleX(${LEAF_OPEN})}to{transform:scaleX(1)}}
 .elevator{cursor:pointer}.elevator:focus{outline:none}.elevator-hit{fill:transparent}.elevator:focus-visible .elevator-hit{stroke:var(--scene-thread);stroke-width:3}
 .elevator[aria-disabled="true"]{cursor:default}
 .cab-shade-stop{stop-color:var(--scene-ink)}.cab-back-shade{fill:var(--scene-ink)}.cab-glow-stop{stop-color:var(--cab-lamp)}
@@ -205,7 +227,7 @@ function doorTiming(ride) {
 }
 
 /**
- * The ride's band leaves (§ 4.5, card#11795) — what they do in a phase, the one table both floors draw them from: `opening`
+ * The ride's band leaves (§ 4.5) — what they do in a phase, the one table both floors draw them from: `opening`
  * opens them; `entering` to `leaving` hold them open while the viewer is in the cab; `staying` and `arriving` draw them
  * open and close them once the phase's fade is over. A phase of no length (`prefers-reduced-motion`) moves nothing:
  * `opening` stands them open, `staying` and `arriving` shut. `null` when no ride holds them, and the walks' door spans
@@ -247,7 +269,7 @@ export function rideLeaves(ride) {
         case 'closes':
             return `animation:leaf-close ${band.motion}ms ${RIDE_DOOR_EASING} ${band.delay}ms both`;
         case 'open':
-            return 'transform:scaleX(.12)';
+            return `transform:scaleX(${LEAF_OPEN})`;
         default:
             return null;
     }
@@ -306,7 +328,7 @@ function easeInOut(t) {
 }
 
 /**
- * The cab's leaves (§ 4.5, card#11795), as a `style`: they close as the viewer enters (`entering`) and open
+ * The cab's leaves (§ 4.5), as a `style`: they close as the viewer enters (`entering`) and open
  * on the choice (`chosen`), each once the phase's fade is over; they stand shut `inside` and in a stay's fade,
  * and open in `leaving`, which the departing page's snapshot carries across the navigation.
  */
@@ -317,9 +339,9 @@ export function cabLeaves(ride) {
         case 'entering':
             return ride.ms === 0 ? null : `animation:leaf-close ${motion}ms ${RIDE_DOOR_EASING} ${delay}ms both`;
         case 'chosen':
-            return ride.ms === 0 ? 'transform:scaleX(.12)' : `animation:leaf-open ${motion}ms ${RIDE_DOOR_EASING} ${delay}ms both`;
+            return ride.ms === 0 ? `transform:scaleX(${LEAF_OPEN})` : `animation:leaf-open ${motion}ms ${RIDE_DOOR_EASING} ${delay}ms both`;
         case 'leaving':
-            return 'transform:scaleX(.12)';
+            return `transform:scaleX(${LEAF_OPEN})`;
         default:
             return null;
     }
@@ -367,7 +389,7 @@ export const CAB_FITTINGS = Object.freeze({
 export const CAB_SHADE = Object.freeze({ side: 0.32, floor: 0.4, ceiling: 0.3 });
 
 /**
- * THE CAB's INTERIOR, REUSABLE (card#12051): the room of `CAB` drawn in one-point perspective into `parent`, fitted to
+ * THE CAB's INTERIOR, REUSABLE: the room of `CAB` drawn in one-point perspective into `parent`, fitted to
  * `box` (`{x, y, w, h}`, the frame — the room's cross-section where `lens` cuts it — in `parent`'s units) — the ceiling and
  * its light, the floor and its tiles, the two side walls and their handrails, and the far wall, each surface shaded so the
  * far end reads deeper. `lens` is the eye it is seen from (`{view, back}`: the eye's distance from the frame and from the
@@ -405,26 +427,14 @@ export function drawCabInterior(parent, box, id = 'cab', lens = CAB) {
     const defs = node('defs', {}, g);
     // The depth the ceiling's shade reaches at the back wall, and the back wall's own even shade.
     const FAR = CAB_SHADE.ceiling;
-    // Each overlay deepens toward the back: clear at the near edge, the room's ink at the far one.
-    const shade = (name, x1, y1, x2, y2, far) => {
-        const grad = node('linearGradient', { id: `${id}-${name}`, x1, y1, x2, y2 }, defs);
-        node('stop', { offset: 0, class: 'cab-shade-stop', 'stop-opacity': 0 }, grad);
-        node('stop', { offset: 1, class: 'cab-shade-stop', 'stop-opacity': far }, grad);
-    };
-    shade('shade-left', 0, 0, 1, 0, CAB_SHADE.side);
-    shade('shade-right', 1, 0, 0, 0, CAB_SHADE.side);
-    shade('shade-floor', 0, 1, 0, 0, CAB_SHADE.floor);
-    shade('shade-ceiling', 0, 0, 0, 1, FAR);
+
+    viewShades(defs, id, 'cab-shade-stop', { 'shade-left': CAB_SHADE.side, 'shade-right': CAB_SHADE.side, 'shade-floor': CAB_SHADE.floor, 'shade-ceiling': FAR });
+
     const glow = node('radialGradient', { id: `${id}-glow`, cx: 0.5, cy: 0, r: 0.75 }, defs);
     node('stop', { offset: 0, class: 'cab-glow-stop', 'stop-opacity': 0.55 }, glow);
     node('stop', { offset: 1, class: 'cab-glow-stop', 'stop-opacity': 0 }, glow);
 
-    const face = (cls, points, overlay) => {
-        node('polygon', { points, class: cls }, g);
-        if (overlay !== undefined) {
-            node('polygon', { points, fill: `url(#${id}-${overlay})`, class: 'cab-shade' }, g);
-        }
-    };
+    const face = faceIn(g, id, 'cab-shade');
 
     face('cab-ceiling', pts(at(l, top, 0), at(r, top, 0), at(r, top, D), at(l, top, D)), 'shade-ceiling');
     face('cab-floor', pts(at(l, 0, 0), at(r, 0, 0), at(r, 0, D), at(l, 0, D)), 'shade-floor');
@@ -583,7 +593,10 @@ function throughDoor(box, view) {
     return { at, pts, kx, ky };
 }
 
-/** The depth overlays a view's surfaces carry, deepening toward the back, as gradients under `defs` prefixed `id`. */
+/**
+ * The depth overlays a room's surfaces carry, as gradients under `defs` prefixed `id`: clear at the near edge and `far[name]`
+ * deep at the back, in the class `stop`.
+ */
 function viewShades(defs, id, stop, far) {
     for (const [name, x1, y1, x2, y2] of [['shade-left', 0, 0, 1, 0], ['shade-right', 1, 0, 0, 0], ['shade-floor', 0, 1, 0, 0], ['shade-ceiling', 0, 0, 0, 1]]) {
         const grad = node('linearGradient', { id: `${id}-${name}`, x1, y1, x2, y2 }, defs);
@@ -593,7 +606,20 @@ function viewShades(defs, id, stop, far) {
 }
 
 /**
- * THE BARE ROOM, REUSABLE (card#12052's office, reduced by card#12987 to its shell): a one-point perspective of the room of
+ * A room's surface painter: a polygon of class `cls` over `points` under `parent` and, where `overlay` names one of
+ * `viewShades()`' gradients for `id`, a second over the same points filled with it, in the class `shade`.
+ */
+function faceIn(parent, id, shade) {
+    return (cls, points, overlay) => {
+        node('polygon', { points, class: cls }, parent);
+        if (overlay !== undefined) {
+            node('polygon', { points, fill: `url(#${id}-${overlay})`, class: shade }, parent);
+        }
+    };
+}
+
+/**
+ * THE BARE ROOM, REUSABLE: a one-point perspective of the room of
  * `OFFICE` seen through a doorway, drawn into `parent` and clipped to `box` (`{x, y, w, h}`, the doorway, `throughDoor()`'s
  * lens) — the floor and its boards, the ceiling with its lights, two walls and the far wall with a skirting along each foot,
  * every surface shaded deeper toward the back — and NOTHING STANDING IN IT: no desk, wall cell, accent, piece, window or
@@ -619,12 +645,7 @@ export function drawOfficeView(parent, box, id = 'office') {
     viewShades(defs, id, 'dv-shade-stop', { 'shade-left': 0.22, 'shade-right': 0.22, 'shade-floor': 0.2, 'shade-ceiling': 0.18 });
 
     const room = clippedTo(g, defs, box, id);
-    const face = (cls, points, overlay) => {
-        node('polygon', { points, class: cls }, room);
-        if (overlay !== undefined) {
-            node('polygon', { points, fill: `url(#${id}-${overlay})`, class: 'dv-shade' }, room);
-        }
-    };
+    const face = faceIn(room, id, 'dv-shade');
 
     face('dv-ceiling', pts(at(l, H, 0), at(r, H, 0), at(r, H, D), at(l, H, D)), 'shade-ceiling');
     face('dv-floor', pts(at(l, 0, 0), at(r, 0, 0), at(r, 0, D), at(l, 0, D)), 'shade-floor');
@@ -666,7 +687,7 @@ const VIEW_LIGHTS = Object.freeze({
 });
 
 /**
- * THE FLOOR THE CAB's DOORS OPEN ONTO (§ 4.5's *Through the open doors at a FLOOR is that floor*, card#12987; the plan's
+ * THE FLOOR THE CAB's DOORS OPEN ONTO (§ 4.5's *Through the open doors at a FLOOR is that floor*; the plan's
  * § 3.3): `view`, the stop's model (`floor/door-view.js`'s `doorView()`, which the screen resolved and the ride carries as
  * `scene.ride.view`), PROJECTED into `parent` and clipped to `box` with `throughDoor()`'s lens — the floor plane, the
  * ceiling at the room's height with the bare room's lights, the accent runs flat on the plane, then every body in the order
@@ -706,17 +727,16 @@ export function drawFloorView(parent, box, id = 'floor', view = null) {
     viewShades(defs, id, 'dv-shade-stop', { 'shade-left': 0.22, 'shade-right': 0.22, 'shade-floor': 0.2, 'shade-ceiling': 0.18 });
 
     const room = clippedTo(g, defs, box, id);
-    const poly = (cls, ...corners) => node('polygon', { points: pts(...corners), class: cls }, room);
+    const face = faceIn(room, id, 'dv-shade');
+    const poly = (cls, ...corners) => face(cls, pts(...corners));
     const { x1, x2, z1, z2 } = view.floor;
     const H = view.height;
 
-    poly('dv-ceiling', at(x1, H, z1), at(x2, H, z1), at(x2, H, z2), at(x1, H, z2));
-    node('polygon', { points: pts(at(x1, H, z1), at(x2, H, z1), at(x2, H, z2), at(x1, H, z2)), fill: `url(#${id}-shade-ceiling)`, class: 'dv-shade' }, room);
+    face('dv-ceiling', pts(at(x1, H, z1), at(x2, H, z1), at(x2, H, z2), at(x1, H, z2)), 'shade-ceiling');
     for (const Z of VIEW_LIGHTS.at(z2)) {
         poly('dv-light', at(-VIEW_LIGHTS.w / 2, H, Z), at(VIEW_LIGHTS.w / 2, H, Z), at(VIEW_LIGHTS.w / 2, H, Z + VIEW_LIGHTS.d), at(-VIEW_LIGHTS.w / 2, H, Z + VIEW_LIGHTS.d));
     }
-    poly('dv-floor', at(x1, 0, z1), at(x2, 0, z1), at(x2, 0, z2), at(x1, 0, z2));
-    node('polygon', { points: pts(at(x1, 0, z1), at(x2, 0, z1), at(x2, 0, z2), at(x1, 0, z2)), fill: `url(#${id}-shade-floor)`, class: 'dv-shade' }, room);
+    face('dv-floor', pts(at(x1, 0, z1), at(x2, 0, z1), at(x2, 0, z2), at(x1, 0, z2)), 'shade-floor');
     for (const a of view.accents) {
         if (inDoorway(box, at, a.x1, a.x2, 0, 0, a.z1, a.z2)) {
             poly('dv-accent', at(a.x1, 0, a.z1), at(a.x2, 0, a.z1), at(a.x2, 0, a.z2), at(a.x1, 0, a.z2));
@@ -817,7 +837,7 @@ export const LOBBY_VIEW = Object.freeze({
 });
 
 /**
- * THE LOBBY OUTSIDE, REUSABLE (card#12113): a one-point perspective of the room of `LOBBY_VIEW`, seen from the elevator
+ * THE LOBBY OUTSIDE, REUSABLE: a one-point perspective of the room of `LOBBY_VIEW`, seen from the elevator
  * wall toward the street through a doorway, drawn into `parent` and clipped to `box` (`{x, y, w, h}`, the doorway, read
  * as `CAB.door` with the eye `CAB.eye` over the floor, so its vanishing point is the cab's). A boarded floor receding to
  * the far wall; the ceiling at `LOBBY_VIEW.h` carrying its even grid of recessed panels; the two side walls plain but
@@ -841,27 +861,16 @@ export function drawLobbyView(parent, box, id = 'lobby') {
     const [l, r, H, D] = [-V.w / 2, V.w / 2, V.h, V.d];
     const g = node('g', { class: 'lobby-view' }, parent);
     const defs = node('defs', {}, g);
-    const shade = (name, x1, y1, x2, y2, far) => {
-        const grad = node('linearGradient', { id: `${id}-${name}`, x1, y1, x2, y2 }, defs);
-        node('stop', { offset: 0, class: 'lobby-view-shade-stop', 'stop-opacity': 0 }, grad);
-        node('stop', { offset: 1, class: 'lobby-view-shade-stop', 'stop-opacity': far }, grad);
-    };
-    shade('shade-left', 0, 0, 1, 0, 0.2);
-    shade('shade-right', 1, 0, 0, 0, 0.2);
-    shade('shade-floor', 0, 1, 0, 0, 0.18);
-    shade('shade-ceiling', 0, 0, 0, 1, 0.18);
+
+    viewShades(defs, id, 'lobby-view-shade-stop', { 'shade-left': 0.2, 'shade-right': 0.2, 'shade-floor': 0.18, 'shade-ceiling': 0.18 });
+
     // Daylight in the glass, fixed: the sky's glass at the head, paler toward the sill.
     const glass = node('linearGradient', { id: `${id}-glass`, x1: 0, y1: 0, x2: 0, y2: 1 }, defs);
     node('stop', { offset: 0, class: 'lobby-view-sky-stop' }, glass);
     node('stop', { offset: 1, class: 'lobby-view-day-stop' }, glass);
 
     const room = clippedTo(g, defs, box, id);
-    const face = (cls, points, overlay) => {
-        node('polygon', { points, class: cls }, room);
-        if (overlay !== undefined) {
-            node('polygon', { points, fill: `url(#${id}-${overlay})`, class: 'lobby-view-shade' }, room);
-        }
-    };
+    const face = faceIn(room, id, 'lobby-view-shade');
     const line = (cls, a, b) => node('line', { x1: a[0], y1: a[1], x2: b[0], y2: b[1], class: cls }, room);
 
     // The room: the ceiling, the floor and its boards, the two side walls, the street wall at the room's full depth.
