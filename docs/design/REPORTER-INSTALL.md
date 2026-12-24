@@ -54,8 +54,8 @@ claude on macos"*).
 4. **The Seat tokens page gains a *Save token file* button** writing the v2 file client-side with the
    ingest URL and seat id (⭐ card#13117: v3, the seat alone), so the installer derives the identity and asks nothing else.
 5. **The same end state on every OS, idempotent; one command installs, re-checks and upgrades;
-   `--uninstall` reverses it.** Supervision per OS: the user crontab on Linux, byte-identical to
-   today's block; a user `launchd` agent on macOS for a seat at a GUI login; nothing on Windows
+   `--uninstall` reverses it.** Supervision per OS: the user crontab on Linux,
+   today's block plus a lock-age test; a user `launchd` agent on macOS for a seat at a GUI login; nothing on Windows
    (Option A), where the installer starts the flusher once. An existing Linux or Windows install
    upgrades in place ([§ 3.6](#36-upgrading-an-existing-seat-in-place)).
 6. **The runbook stops owning commands.** `INSTALL-LINUX.md` becomes `INSTALL.md`: the reference for
@@ -100,7 +100,7 @@ section produce; the installer produces the same from node:
 | config, owner-only, multi-site form, `descriptors` `"full"` | `~/.config/fleet-reporter/config.json` 0600/0700 | `%APPDATA%\fleet-reporter\config.json`, ACL | as Linux (D1 § 3.1) |
 | board identity, to-do tools (0.5.0, `fleet-reporter/UPDATES.md`) | the same logic, in node | the profile from `os.homedir()` | as Linux |
 | hooks in `~/.claude/settings.json`, the user's own entries kept | as `wire-hooks.js` does | path quoted | as Linux |
-| supervised start carrying `$COORD_CONFIG` | the crontab block, byte-identical to today's | **none** (Option A); one start by the installer ([§ 3.4](#34-supervision-per-os)) | a user `launchd` agent ([§ 3.4](#34-supervision-per-os)) |
+| supervised start carrying `$COORD_CONFIG` | the crontab block, today's plus the lock-age test ([§ 3.4](#34-supervision-per-os)) | **none** (Option A); one start by the installer ([§ 3.4](#34-supervision-per-os)) | a user `launchd` agent ([§ 3.4](#34-supervision-per-os)) |
 | selftest, health, arrival | the reporter's own `selftest`, the health and arrival checks in node | same | same |
 | upgrade: install first, stop second, holder check | [§ 3.6](#36-upgrading-an-existing-seat-in-place) | same | same |
 | uninstall | [§ 3.5](#35-uninstall) | same | same |
@@ -584,7 +584,7 @@ says; **all** = the three runners, **lin/win/mac** = that runner, **seat** = the
 | R-all-4 | the take rule: a file nobody else could reach ⇒ no warning; group-readable in a traversable chain ⇒ warning naming group, the window from `birthtime`/`ctime` (a copy with an old `mtime` still reports the copy's age), the accounts; a file already at the named path ⇒ not moved; after every take the named file is 0600 in 0700 (POSIX) or owner-only (win), and the config write passes; the file is gone afterwards | all |
 | R-all-5 | the token in no stdout, stderr, argv or environment of any spawned process — strace on lin; *not measured* recorded on win/mac | lin (+ recorded elsewhere) |
 | R-all-6 | second run on a current seat: owned files keep bytes and mtimes, no restart, attempt directory removed, `ALREADY CURRENT` | all |
-| R-all-7 | upgrade in place from a seat laid out by today's `install.sh` (lin) and by card#12335's hand-run section (win): artifact replaced first, flusher stopped second, the holder-after-artifact check PASSes; the crontab block reads `already current` on lin; a run against the Windows layout re-checks the ACLs and starts the flusher; a flusher whose read of the previous artifact is held across an install, and which takes the lock after it, is the previous build (card#12476; its RED judges by `started_at`) | lin win |
+| R-all-7 | upgrade in place from a seat laid out by today's `install.sh` (lin) and by card#12335's hand-run section (win): artifact replaced first, flusher stopped second, the holder-after-artifact check PASSes; the crontab block is rewritten in place on lin, and a second run reads `already current`; a run against the Windows layout re-checks the ACLs and starts the flusher; a flusher whose read of the previous artifact is held across an install, and which takes the lock after it, is the previous build (card#12476; its RED judges by `started_at`) | lin win |
 | R-win-3 | a `settings.json` fixture in the documented quoted forward-slash form (`INSTALL-LINUX.md:2502-2503`): an upgrade leaves it **byte-equal** (no second entry per hook); `--uninstall` removes exactly those entries; a backslash-form entry planted beside them is recognised as the reporter's too | win |
 | R-all-13 | the crontab read: stderr `no crontab for <user>` with status 1 ⇒ empty, the block written; any other failure (a stub exiting 1 with other text, or exiting 2) ⇒ the step refuses and `crontab` is never called with a file, at install and at uninstall | lin |
 | R-all-14 | `reporter-version-guard.py`: a helper edited **outside** the `artifact` region that changes `--render-shipping`'s crontab, plist or hook output ⇒ FAIL naming `supervisor` or `hooks`; a missing or duplicated region at a rev that has `install.js`, or a render failing at such a rev ⇒ exit 2 | all |
