@@ -226,15 +226,15 @@ const flagN = (m) => m.unrecognised.length + badgeOrder(m).length - Math.min(BAD
 
 const internsMore = (m) => (m.side_table.more ?? 0) + Math.max(0, m.side_table.stools.length - INTERN_CAP);
 const art = (v) => !v.placeholder;
-/** § 7.4's fade (card#12346): the art pass a `fold_lag` desk draws faded — § 10.6's art kinds, or F14's placeholder. */
+/** § 7.4's fade (card#12346): the art pass a `fold_lag` desk draws faded — § 10.6's art kinds, or F14's placeholder and the character it leaves. */
 const fadedArt = (m, v) => (art(v)
     ? ['chair', ...(m.character ? ['character'] : []), 'desk-sprite', 'monitor-frame', 'desk-props', 'side-table']
-    : ['placeholder']).join(' ');
+    : ['placeholder', ...(m.character ? ['character'] : [])]).join(' ');
 
 export const EXPECTED = [
-    { kind: 'placeholder', when: (m, v) => v.placeholder, value: () => 'present', ruling: '§ 9 F14 — the placeholder stands in for the images only (spec)' },
-    { kind: 'character', when: (m, v) => art(v) && m.character, value: (m) => m.pose, ruling: 'Q0 (a) — the character' },
-    { kind: 'character.motion', when: (m, v) => art(v) && m.character, value: (m) => (m.held?.motion === true ? 'moving' : 'still'), ruling: 'Q0 (a) — the character; § 7.4 / § 6.2 — motion stops under a treatment' },
+    { kind: 'placeholder', when: (m, v) => v.placeholder, value: () => 'present', ruling: '§ 9 F14 — the placeholder stands in for the furniture\'s images only (spec)' },
+    { kind: 'character', when: (m) => m.character, value: (m) => m.pose, ruling: 'Q0 (a) — the character; § 9 F14 — kept when its furniture fails' },
+    { kind: 'character.motion', when: (m) => m.character, value: (m) => (m.held?.motion === true ? 'moving' : 'still'), ruling: 'Q0 (a) — the character; § 7.4 / § 6.2 — motion stops under a treatment' },
     {
         kind: 'chair',
         when: (m, v) => art(v),

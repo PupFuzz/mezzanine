@@ -154,7 +154,7 @@ export const BUBBLE_MAX_W = ART_W;
 /**
  * § 7.4's FOLD-LAG FADE (card#12346, the operator's ruling of 2026-10-25 — FLOOR.md § 12's *Fold-lag fade*
  * row): the opacity a `fold_lag` desk's art pass — the chair, the character, the desk, the monitor's frame, the
- * desk props and the side table, or § 9 F14's placeholder standing in for them — is drawn at. Every fact stays
+ * desk props and the side table, or § 9 F14's placeholder standing in for the furniture — is drawn at. Every fact stays
  * at full opacity, the nameplate and the lag line among them.
  */
 export const FOLD_LAG_OPACITY = 0.5;
@@ -273,7 +273,7 @@ const STOOL_INSET = 4;
 /**
  * § 9 F14's per-stool fallback: the glyph an intern whose art failed is drawn as, inside its sprite
  * rect (dashed when untitled). One intern's art failing falls back for that stool alone — never the
- * desk's placeholder, which stands in for the seat's own art.
+ * desk's placeholder, which stands in for the seat's furniture.
  */
 export const STOOL_GLYPH = 8;
 
@@ -952,8 +952,8 @@ export const NOT_DRAWN_MEMBERS = Object.freeze({
  * @param {object} desk one desk model (`desk/desk-render.js`'s `deskModel()`)
  * @param {object} ctx `{ box: {width, height}, measure, character: {w, h}, theme: string|null,
  *        placeholder: boolean, failed: Set<string> }` — `theme` the floor's theme that draws the furniture
- *        set; `placeholder` is § 9 F14's: every fact, no art; `failed` the asset ids the painter reported,
- *        which an intern's sprite is looked up in
+ *        set; `placeholder` is § 9 F14's: every fact and the character, no furniture; `failed` the asset ids the
+ *        painter reported, which the character and an intern's sprite are looked up in
  * @returns {{elements: list<object>, bubble: object|null}}
  */
 export function deskLayout(desk, ctx) {
@@ -1020,21 +1020,9 @@ export function deskLayout(desk, ctx) {
 
     // ── THE ART PASS, then THE FACTS (FLOOR.md § 10.6's rule 2): every fact element is emitted — and so
     // painted — after every art element and the character, so no art can cover a fact wherever their rects
-    // lie. § 9 F14's placeholder stands in for the art, and the facts are drawn over it as on an intact desk.
-    if (ctx.placeholder) {
-        rect('placeholder', null, R.placeholder);
-    } else {
-        // § 10.6 item 8: the desk's FURNITURE SET — one theme document per art element, each at its rect, all
-        // drawn or none (the painter generates the set before it emits any), reported under one asset id.
-        // A theme seeds a desk's furniture from its seat alone (§ 10.6), as the character tree does.
-        const key = { seat_id: desk.seat_id };
-        const set = furnitureAsset(ctx.theme, desk);
-        const doc = (fn, input = key) => ({ set, theme: ctx.theme, fn, input });
-
-        // § 10.6: the chair stands behind every creature; with nobody in it, it is § 7.1's empty chair —
-        // an absence, never a sleeper (§ 7.5).
-        rect('chair', 'character', R.chair, { pose: desk.pose, unconfirmed: desk.unconfirmed, occupied: desk.character, doc: doc('chair') });
-
+    // lie. § 9 F14's placeholder stands in for the furniture, and the character and the facts are drawn over it as on
+    // an intact desk.
+    const sitter = () => {
         if (desk.character) {
             // `desk_top`: where the desk's top edge crosses the character's rect, as a share of its height — what a
             // pose that reaches the desk meets (the sleeper's arms and head, § 10.4's frame contract item 4).
@@ -1054,7 +1042,28 @@ export function deskLayout(desk, ctx) {
                 ...characterOverdraw(ctx.box, ctx.character),
             });
         }
+    };
 
+    if (ctx.placeholder) {
+        rect('placeholder', null, R.placeholder);
+
+        // § 9 F14: a character outlives its furniture; only its own art failing leaves its desk without it.
+        if (!ctx.failed.has(characterAsset(desk))) {
+            sitter();
+        }
+    } else {
+        // § 10.6 item 8: the desk's FURNITURE SET — one theme document per art element, each at its rect, all
+        // drawn or none (the painter generates the set before it emits any), reported under one asset id.
+        // A theme seeds a desk's furniture from its seat alone (§ 10.6), as the character tree does.
+        const key = { seat_id: desk.seat_id };
+        const set = furnitureAsset(ctx.theme, desk);
+        const doc = (fn, input = key) => ({ set, theme: ctx.theme, fn, input });
+
+        // § 10.6: the chair stands behind every creature; with nobody in it, it is § 7.1's empty chair —
+        // an absence, never a sleeper (§ 7.5).
+        rect('chair', 'character', R.chair, { pose: desk.pose, unconfirmed: desk.unconfirmed, occupied: desk.character, doc: doc('chair') });
+
+        sitter();
         rect('desk-sprite', 'lighting', R['desk-sprite'], { lighting: desk.lighting, doc: doc('desk') });
         rect('monitor-frame', 'monitor', R['monitor-frame'], { doc: doc('monitorFrame') });
         rect('desk-props', 'lighting', R['desk-props'], { doc: doc('deskProps') });
