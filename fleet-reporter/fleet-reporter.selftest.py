@@ -2520,7 +2520,7 @@ JS_FIXTURES = json.loads(subprocess.run(
     ["node", "-e", "process.stdout.write(JSON.stringify(require(process.argv[1]).SANITIZER_FIXTURES"
      ".map((f) => ({ n: f.n, rules: f.rules }))))", str(REPORTER)],
     capture_output=True, text=True, check=True).stdout)
-eq("the reporter's fixtures are exactly § 7.5's descriptor rows", DOC_FIXTURES, [f["n"] for f in JS_FIXTURES])
+eq("the reporter's fixtures are exactly § 7.5's descriptor and `purpose` rows", DOC_FIXTURES, [f["n"] for f in JS_FIXTURES])
 eq("GREEN: every fixture matches its exact output AND its documented rule trace",
    [], [d for d in rep["detail"]["sanitizer_fixtures"] if not d["pass"]])
 eq("  … and the selftest ran every one of them", DOC_FIXTURES, [d["fixture"] for d in rep["detail"]["sanitizer_fixtures"]])
@@ -2570,8 +2570,9 @@ p_r5 = plant_src(
     (r"\(\?!\[A-Za-z\]\)\(\?:\\s\*\[:=\]\\s\*\|\\s\+\)", "(?![A-Za-z])(?:\\s*[:=]\\s*)"),
     (r"\(\?:\\s\*=\\s\*\|\\s\+\)", "(?:\\s*=\\s*)"))
 _, rep_r5 = selftest(s1, reporter=p_r5)
-eq("RED: reverting to the pre-extension rule 4 with no rule 5 fails fixtures 9, 10, 11, 28 and 37 ALONE",
-   [9, 10, 11, 28, 37], [d["fixture"] for d in rep_r5["detail"]["sanitizer_fixtures"] if not d["pass"]])
+eq("RED: reverting to the pre-extension rule 4 with no rule 5 fails fixtures 9, 10, 11, 28 and 37, and the `purpose` "
+   "rows 48, 49 and 50 whose word after a keyword it takes, ALONE",
+   [9, 10, 11, 28, 37, 48, 49, 50], [d["fixture"] for d in rep_r5["detail"]["sanitizer_fixtures"] if not d["pass"]])
 survivors = {d["fixture"]: d["got"] for d in rep_r5["detail"]["sanitizer_fixtures"] if not d["pass"]}
 eq("  … and every credential-on-argv appears VERBATIM in the descriptor", True,
    "hunter2" in survivors[9] and "admin:s3cr3t" in survivors[10] and "S3cr3tP@ss" in survivors[11])
@@ -2615,7 +2616,7 @@ CARD_11292_REDS = [
         ("  run(9, /\\[[0-9A-Fa-f:.]*", "  if (0) run(9, /\\[[0-9A-Fa-f:.]*"))),
     ("rule 9b (the host of a URL) removed", [2, 30, 43], plant(
         ("  run(9, /(?<=[A-Za-z0-9+.-]", "  if (0) run(9, /(?<=[A-Za-z0-9+.-]"))),
-    ("rule 9c (dotted host names) removed", [29, 31], plant(
+    ("rule 9c (dotted host names) removed", [29, 31, 51], plant(
         ("  run(9, HOST_NAME_RE,", "  if (0) run(9, HOST_NAME_RE,"))),
 ]
 _reds = []
@@ -2642,7 +2643,7 @@ f33 = [d for d in rep_tld["detail"]["sanitizer_fixtures"] if d["fixture"] == 33]
 eq("RED: rule 9c with an uncurated TLD set fails fixture 33 (file names read as hosts)", False, f33["pass"])
 redgreen("sanitizer — card#11292's secret and host shapes (§ 7.3 rules 3, 4, 7, 9)",
          "; ".join(_reds) + f"; uncurated TLDs -> fixture 33 = {f33['got']!r}",
-         "every mechanism present -> fixtures 18-46 pass with output and trace exact")
+         "every mechanism present -> fixtures 18-55 pass with output and trace exact")
 
 
 print("\n== 2b. `descriptors` — HOW MUCH OF THE ALLOWLIST A SEAT SENDS (D1 § 3.1, card#11292) ==")
@@ -2712,6 +2713,94 @@ redgreen("`descriptors` (D1 § 3.1, card#11292)",
          f"absent/full -> {d_full['descriptors']}; paths -> {d_paths['descriptors']}; none -> "
          f"{d_none['descriptors']}, title {d_none['title']!r}; typo -> none + config_invalid "
          f"{d_typo['config_invalid']}")
+
+
+print("\n== 2c. `purpose` — WHAT A BASH CALL IS FOR, IN THE AGENT'S OWN WORDS (D1 § 6.5, § 7.1) ==")
+# Driven through real hooks and read off the spool line: the text is built, gated by `descriptors` and capped at the
+# emit site, and § 2's fixture rows see only the function.
+PURPOSE = "Run the export tests"
+PURPOSE_SECRETS = ("ghp_ABCDEF1234567890abcdef1234", "ops@example.org", "/home/alice/")
+PURPOSE_PLANTED = f"Copy {PURPOSE_SECRETS[0]} from {PURPOSE_SECRETS[2]}notes.txt to {PURPOSE_SECRETS[1]}"
+NO_PURPOSE = {"purpose": None, "purpose_truncated": False}
+
+
+def drive_purpose(name: str, desc=ABSENT, *, mode=ABSENT, tool: str = "Bash", reporter: Path = REPORTER) -> dict:
+    s = seat(name)
+    if mode is not ABSENT:
+        s.cfg["descriptors"] = mode
+        s.write_cfg()
+    ti = {"command": "make deploy"} if desc is ABSENT else {"command": "make deploy", "description": desc}
+    hook(s, "PreToolUse", pre(tool=tool, ti=ti), reporter=reporter)
+    starts = [e for e in s.events() if e["kind"] == "tool.start"]
+    assert len(starts) == 1, starts
+    return {"wire": {k: v for k, v in starts[0]["data"].items() if k.startswith("purpose")},
+            "line": json.dumps(starts[0], ensure_ascii=False), "counters": s.counters(),
+            "present": s.predicates().get("bash_description_present")}
+
+
+pu = drive_purpose("purpose-built", PURPOSE)
+eq("GREEN: a Bash call's description leaves as `purpose`", {"purpose": PURPOSE, "purpose_truncated": False}, pu["wire"])
+pu_r = drive_purpose("purpose-built-red", PURPOSE, reporter=plant(
+    ("toolName === 'Bash' && mode === 'full' ? toolInput.description : null", "null")))
+eq("RED (the description not read): `purpose` is null", NO_PURPOSE, pu_r["wire"])
+eq("GREEN: a tool that is not Bash sends none, a dispatch and an MCP tool's `description` included",
+   [NO_PURPOSE] * 2, [drive_purpose(f"purpose-tool-{i}", PURPOSE, tool=t)["wire"]
+                      for i, t in enumerate(("Agent", "mcp__vault__read"))])
+
+PURPOSE_MODES = ("paths", "none", "path")
+pm = [drive_purpose(f"purpose-{m}", PURPOSE, mode=m) for m in PURPOSE_MODES]
+eq('GREEN: "paths", "none" and an unrecognised `descriptors` value each send none', [NO_PURPOSE] * 3, [d["wire"] for d in pm])
+eq("  … and the text is nowhere in the event", [False] * 3, [PURPOSE in d["line"] for d in pm])
+eq("  … while the predicate still reads the payload, so a seat that sends less does not read as a moved harness",
+   [{"true": 1, "false": 0}] * 3, [d["present"] for d in pm])
+eq('  … and "full" sends it', PURPOSE, drive_purpose("purpose-full", PURPOSE, mode="full")["wire"]["purpose"])
+p_ungated = plant(("toolName === 'Bash' && mode === 'full' ?", "toolName === 'Bash' ?"))
+pm_r = [drive_purpose(f"purpose-{m}-red", PURPOSE, mode=m, reporter=p_ungated)["wire"].get("purpose") for m in PURPOSE_MODES]
+eq("RED (the gate removed): the text is sent under all three", [PURPOSE] * 3, pm_r)
+
+pp = drive_purpose("purpose-planted", PURPOSE_PLANTED)
+eq("GREEN: a token, an e-mail address and a home path in a description are not in the event", [],
+   [x for x in PURPOSE_SECRETS if x in pp["line"]])
+eq("  … and its three redactions, the home path's among them, are counted", 3, pp["counters"].get("sanitizer_redactions"))
+pp_r = drive_purpose("purpose-planted-red", PURPOSE_PLANTED, reporter=plant(
+    ("const r = sanitize(raw, K.TITLE_CAP);\n  countSanitizer(r);\n  return { purpose",
+     "const r = { text: raw, truncated: false, rules: [], redactions: 0 };\n  countSanitizer(r);\n  return { purpose")))
+eq("RED (the sanitizer bypassed): all three are", list(PURPOSE_SECRETS), [x for x in PURPOSE_SECRETS if x in pp_r["line"]])
+
+PURPOSE_LONG = "\u00e9 " * 133 + "x"           # 400 bytes
+assert len(PURPOSE_LONG.encode()) == 400
+pc = drive_purpose("purpose-long", PURPOSE_LONG)
+_pc_b = len(pc["wire"]["purpose"].encode())
+eq(f"GREEN: a 400-byte description is cut to at most 120 B ({_pc_b} B), says so, and is counted", (True, True, 1),
+   (_pc_b <= 120, pc["wire"]["purpose_truncated"], pc["counters"].get("sanitizer_truncations")))
+pc_r = drive_purpose("purpose-long-red", PURPOSE_LONG, reporter=plant(
+    ("const r = sanitize(raw, K.TITLE_CAP);\n  countSanitizer(r);\n  return { purpose",
+     "const r = sanitize(raw, K.DESCRIPTOR_CAP);\n  countSanitizer(r);\n  return { purpose")))
+eq("RED (the descriptor's cap used): it is over 120 B, which the ingest refuses", True,
+   len(pc_r["wire"]["purpose"].encode()) > 120)
+
+
+def moved_keys(d: dict) -> list:
+    return sorted(k for k in d["counters"] if k.startswith("payload_key_missing."))
+
+
+pa, pb = drive_purpose("purpose-absent"), drive_purpose("purpose-blank", "  ")
+eq("GREEN: a Bash call with no description sends null and counts no payload_key_missing.*, so it raises no "
+   "harness_contract_moved", (NO_PURPOSE, []), (pa["wire"], moved_keys(pa)))
+eq("  … and lands on bash_description_present's false branch, a described call on its true one",
+   ({"true": 0, "false": 1}, {"true": 1, "false": 0}), (pa["present"], pu["present"]))
+eq("  … and a blank description is null, never an empty string", NO_PURPOSE, pb["wire"])
+eq("  … and a call of another tool evaluates it on neither", None, drive_purpose("purpose-other", tool="Read")["present"])
+pa_r = drive_purpose("purpose-absent-red", reporter=plant(
+    ("typeof ti.description === 'string');", "typeof key(ti, 'description') === 'string');")))
+eq("RED (the description read through `key()`): the ordinary call counts a moved contract",
+   ["payload_key_missing.description"], moved_keys(pa_r))
+redgreen("`purpose` (D1 § 6.5, § 7.1)",
+         f"not read -> {pu_r['wire']}; ungated -> {pm_r} under {PURPOSE_MODES}; unsanitized -> all three planted strings "
+         f"in the event; the descriptor's cap -> {len(pc_r['wire']['purpose'].encode())} B; read through key() -> "
+         f"{moved_keys(pa_r)}",
+         f"{pu['wire']}; null under every value but full; planted -> {pp['wire']['purpose']!r}; 400 B -> {_pc_b} B; "
+         f"absent -> null, nothing counted")
 
 
 print("\n== 3. NEVER BLOCKS THE SEAT (P-1..P-5, AT-3) ==")
@@ -3838,14 +3927,14 @@ worst = subprocess.run(
     ["node", "-e",
      "const m=require(process.argv[1]);const MAX=Number.MAX_SAFE_INTEGER;"
      "const preds={};for(const p of ['attention_source_permission_hook','descriptor_allowlisted',"
-     "'clear_reap_by_session_end','agent_scope_subagent'])"
+     "'clear_reap_by_session_end','agent_scope_subagent','bash_description_present'])"
      "preds[p]={true:MAX,false:MAX};"
      "const st={};for(const c of m.SELFTEST_CHECKS) st[c]='fail';"
      "console.log(JSON.stringify({p:JSON.stringify(preds).length,s:JSON.stringify(st).length}));",
      str(REPORTER)], capture_output=True, text=True, cwd=str(HERE))
 w = json.loads(worst.stdout)
-eq(f"`predicates` at its worst case is D1's derived 316 B, under the 512 B cap ({w['p']} B)",
-   (316, True), (w["p"], w["p"] <= 512))
+eq(f"`predicates` at its worst case is D1's derived 394 B, under the 512 B cap ({w['p']} B)",
+   (394, True), (w["p"], w["p"] <= 512))
 # D1 § 6.14 derives the `selftest` worst case over its member table; the figure is READ from there,
 # so a check added to the reporter and not to the table (or the reverse) reds here.
 _d1 = (HERE.parent / "docs/design/EVENT-SCHEMA.md").read_text(encoding="utf-8")

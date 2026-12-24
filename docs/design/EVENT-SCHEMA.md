@@ -432,7 +432,8 @@ sends**, for an installer who wants less on the wire than the sanitized label. `
 table. `"paths"` keeps the descriptors whose source is a file path or a path glob (`Read`, `Write`,
 `Edit`, `Glob`) and sends `null` for every other tool. `"none"` sends `null` for every tool, so the
 wire carries tool names and timing only. Under `"paths"` and `"none"` [§ 6.7](#67-subagentspawn)'s
-`title` is `null` too, because it is the dispatch's free text. Under `"paths"` and `"none"`
+`title` is `null` too, because it is the dispatch's free text, and so is [§ 6.5](#65-toolstart)'s `purpose`,
+which is the free text an agent wrote about a `Bash` call. Under `"paths"` and `"none"`
 [§ 6.3](#63-turnstart)'s `console_url` is `null` too (card#9416): the key says how much a seat sends, and
 a seat that asked for less than the full label set did not ask for a link to its console either. Under
 `"paths"` and `"none"` `todo.progress` ([§ 6.16](#616-todoprogress), card#12447)
@@ -2950,12 +2951,22 @@ counted as `agent_bind_unresolved`, never guessed.
 gate — the event is emitted identically whether the ref is present or absent; only the match
 *quality* changes, and the quality is itself reported in `tool.end.match`.
 
+**`purpose` is `tool_input.description` of a `Bash` call**, the harness's own one-line statement of what the
+command does, sanitized by [§ 7.3](#73-redaction-rules-applied-in-this-order) and cut at the title bound
+([§ 7.4](#74-truncation)). It is `null` for every other tool, for a `Bash` call whose description is absent or
+blank, and when the seat's [`descriptors`](#31-the-seat-config-file) key is anything but `"full"`; the
+synthesized half of a pair ([§ 6.6](#66-toolend)) and a revived dispatch do not carry it. **An absent description
+counts no `payload_key_missing.*`**, because every member of that family raises `harness_contract_moved`
+([§ 9.3](#93-degradation-counters)) and a call without one is an ordinary call. What shows a harness that stopped
+sending the key is the `bash_description_present` predicate ([§ 9.4](#94-the-predicate-constant-alarm)).
+
 ```json
 { "event_id":"01K3TA4E5F6G7H8J9K0M1N2P3R","schema_version":1,"kind":"tool.start",
   "event_time":"2026-08-23T14:23:09.882Z","seq":48312,
   "install_id":"aimla","seat_id":"aimla-pm","session_id":"a7f2c918-4d0b-4e11-9a3c-7b5e2f81d604",
   "data":{"call_id":"01K3TA4E5F6G7H8J9K0M1N2P3Q","tool_name":"Bash",
           "descriptor":"Bash: composer test","descriptor_truncated":false,
+          "purpose":"Run the test suite","purpose_truncated":false,
           "agent_scope":"main","parent_call_id":null,
           "harness_call_ref":"toolu_01A9F3kQ2mZ","open_calls_before":0} }
 ```
@@ -3657,7 +3668,7 @@ split of the fields is stated under the table.
 | `degraded` | array\<enum\> | — | no | 0…12 elements, one per member of the set [§ 9.3](#93-degradation-counters) declares; no duplicates, ordered as [§ 9.3](#93-degradation-counters) lists them | `["batches_rejected"]` |
 | `counters` | object | — | no | ≤ 1.5 KiB serialized, all cumulative totals that persist across flusher restarts ([§ 9.3](#93-degradation-counters)); reduction rule below | see below |
 | `counters_omitted` | int | — | no | ≥ 0, counters dropped to fit the cap | `0` |
-| `predicates` | object | — | no | ≤ 512 B, `{name:{true:int,false:int}}`; one member per [§ 9.4](#94-the-predicate-constant-alarm) predicate, worst case **316 B** — **no reduction rule, and none owed** ([§ 6.0](#60-conventions-and-how-harness-payloads-are-read) rule 5's named exemption; the arithmetic is below) | see below |
+| `predicates` | object | — | no | ≤ 512 B, `{name:{true:int,false:int}}`; one member per [§ 9.4](#94-the-predicate-constant-alarm) predicate, worst case **394 B** — **no reduction rule, and none owed** ([§ 6.0](#60-conventions-and-how-harness-payloads-are-read) rule 5's named exemption; the arithmetic is below) | see below |
 | `selftest` | object | — | no | ≤ 256 B, `{name:"pass"\|"fail"}`, every key matching `^[a-z][a-z0-9_]*$` and ≤ 32 B; one member per check the member table below declares, worst case **254 B** — **no reduction rule, and none owed** (same exemption) | see below |
 | `config_fingerprint` | string | — | no | 16 hex chars = SHA-256 of `install_id\|seat_id\|ingest_url`, **token excluded** — the `ingest_url` of the site receiving the heartbeat, so a single-site seat's fingerprint is what it was before card#12180; `install_id` the empty string when the config carries none (card#13117) | `"9f2c41a7be03d518"` |
 
@@ -3796,16 +3807,16 @@ are pretty-printed only for the page — and `tools/design/verify-event-schema.p
 every run**, so a row added to either table reds the gate rather than quietly falsifying a number
 written here.
 
-- **`predicates` — 316 B worst case, 512 B cap.** One member per predicate in
+- **`predicates` — 394 B worst case, 512 B cap.** One member per predicate in
   [§ 9.4](#94-the-predicate-constant-alarm)'s table, and adding a predicate to the reporter without
   adding it to that table is already a review-blocking defect there, so that table *is* this object's
   population. A member serializes as `"name":{"true":N,"false":M}` — 21 B of keys and punctuation,
   plus the name, plus two integers whose widest admissible value is a JS safe integer
-  ([§ 6.0](#60-conventions-and-how-harness-payloads-are-read)), 16 digits. The four names total
-  99 B, so: `2 + 4×(21 + 32) + 99 + 3 = 316 B` — two braces, four members at maximum integer width,
-  the names, three separators. That is **196 B under the cap with every branch count at
+  ([§ 6.0](#60-conventions-and-how-harness-payloads-are-read)), 16 digits. The five names total
+  123 B, so: `2 + 5×(21 + 32) + 123 + 4 = 394 B` — two braces, five members at maximum integer width,
+  the names, four separators. That is **118 B under the cap with every branch count at
   9,007,199,254,740,991**, a value no seat reaches and one rule 5's own clamp forbids exceeding. A
-  fifth predicate fits while its name is ≤ 142 B. (Card#9527 retired a fifth,
+  sixth predicate fits while its name is ≤ 64 B. (Card#9527 retired
   `attention_resolved_by_hook`, with the attention timeout it counted.)
 - **`selftest` — 254 B worst case, 256 B cap.** One member per check the table below declares. A
   member serializes as `"name":"pass"` — 9 B plus the name — and both values are 4 B, so every
@@ -3922,14 +3933,14 @@ members, and every integer at **its own** stated bound — 16 digits for the fou
 ceiling, and the row's own maximum for the five [§ 6.0](#60-conventions-and-how-harness-payloads-are-read)
 rule 5 clamps, which therefore cannot reach 16 digits. Composing as if they could overstates the total
 by 63 B, which is the drift a maintainer re-deriving from a looser sentence would file as a bug. The
-composition serializes to **2,923 B of the 3 KiB `data` cap**
-([§ 4.3](#43-common-per-event-fields)), 149 B spare, so the counters rule reducing to 1.5 KiB is what
+composition serializes to **3,001 B of the 3 KiB `data` cap**
+([§ 4.3](#43-common-per-event-fields)), 71 B spare, so the counters rule reducing to 1.5 KiB is what
 keeps the event valid and nothing else has to. ⚠ **One triple is taken at its REACHABLE JOINT maximum,
 not at each member's own:** a current reporter never sends a name beside `undeclared`, and never a
 role beside anything but `checked` — the reporter's obligation stated under the field table above —
 so the 48 B name beside a 48 B role (`"checked"`) outweighs it beside `"disagreed"` and a `null`
 role, and the triple's worst case is name, `"checked"` and role at 48 B each. Taking the three maxima
-independently gives **2,926 B** — the figure a hand re-derivation reaches if this sentence is missed,
+independently gives **3,004 B** — the figure a hand re-derivation reaches if this sentence is missed,
 and not a correction to the one above; no cap or threshold moves either way.
 `D2-CITED:` [D2 § 8.3.2](FLEET-STATE.md#832-worked-worst-case-delta) composes the same pair
 independently, and rightly: its block is declared an unreachable size bound, while this total bounds
@@ -3962,7 +3973,8 @@ case, which is what makes this exemption checkable rather than asserted.
     "predicates":{"attention_source_permission_hook":{"true":19,"false":6},
                   "descriptor_allowlisted":{"true":2841,"false":93},
                   "clear_reap_by_session_end":{"true":11,"false":11},
-                  "agent_scope_subagent":{"true":412,"false":2522}},
+                  "agent_scope_subagent":{"true":412,"false":2522},
+                  "bash_description_present":{"true":1188,"false":7}},
     "selftest":{"sanitizer_fixtures":"pass","harness_payload_keys":"pass",
                 "config_readable":"pass","tls_verify":"pass",
                 "schema_version_accepted":"pass","predicate_discrimination":"pass",
@@ -4375,6 +4387,10 @@ MCP tools are called out because they are the largest open surface: their input 
 third-party servers, so no rule written here can bound what a key contains. The allowlist handles them
 by construction — an unknown tool has no allowlisted key, therefore no descriptor.
 
+**`Bash` has a second allowlisted key, `tool_input.description`, and it feeds
+[§ 6.5](#65-toolstart)'s `purpose` rather than the descriptor**: the text alone, with no `Bash:` before it. The
+property above holds for it unchanged — one key of one tool, so no other tool sends a `purpose`.
+
 **`Bash`'s first-line-only rule is a minimization control, not a formatting one**, and it is not
 made redundant by the control-character rule in layer 2. Rule 11 turns a newline into a space
 *within* the text it is given; first-line-only decides that a 40-line heredoc's remaining 39 lines
@@ -4386,7 +4402,7 @@ asserts `descriptor == null`, proving the allowlist and not the regexes is what 
 
 **A seat can send less than this table.** The [`descriptors`](#31-the-seat-config-file) config key
 narrows it to the path-valued rows (`"paths"`) or to nothing (`"none"`). Under `"full"`, the free-text
-rows (`Agent`/`Task` descriptions, `Grep` patterns, `WebSearch` queries, a `git commit -m` message on
+rows (`Agent`/`Task` descriptions, `Bash`'s `purpose`, `Grep` patterns, `WebSearch` queries, a `git commit -m` message on
 a `Bash` first line) keep flowing, and every rule of § 7.3 runs over them as over a command.
 
 ### 7.2 Layer 2 — redaction of the allowlisted text
@@ -4537,7 +4553,11 @@ value cannot follow:
 - **prose that separates the keyword from the secret**: `set the password to <secret>`;
 - **a secret on stdin or in a file**: `echo <secret> | docker login --password-stdin` passes the
   echoed value unless another rule takes it by shape;
-- **a two-group compressed IPv6** (`fe80::1`) and a **single-label host outside a URL** (`ssh db1`).
+- **a password in plain prose with no keyword beside it**: `Log in to staging with hunter2`;
+- **a personal, company or project name**: `Ask Jane Doe at Acme Corp`. No rule looks for one. It reaches the
+  wire through any free text: a `purpose`, a dispatch's `title`, a to-do's `title`, a search query, a commit message;
+- **a two-group compressed IPv6** (`fe80::1`) and a **single-label host outside a URL** (`ssh db1`,
+  `Restart db-prod-01`).
 
 **A pre-existing slow path, found by card#11292 and not fixed by it.** Rules 1 and 8 backtrack on
 long runs of dotted or alphanumeric tokens: one 16 KB first line of `a.a.a…` takes about 1 s to
@@ -4555,8 +4575,9 @@ label. Removing the whole sequence is both safer and more readable.
 The descriptor is truncated to **200 bytes** of UTF-8, never splitting a multi-byte character: cut at
 the last character boundary at or before byte 197 and append `…` (U+2026, 3 bytes), giving exactly
 ≤ 200 bytes. Set `descriptor_truncated: true` and increment `sanitizer_truncations`.
-`subagent.spawn.title` uses the same procedure at **120 bytes** (117 + `…`), and so does
-`todo.progress.title` ([§ 6.16](#616-todoprogress), card#12447) — one title bound, one procedure, every home named here.
+`subagent.spawn.title` uses the same procedure at **120 bytes** (117 + `…`), and so do
+`todo.progress.title` ([§ 6.16](#616-todoprogress), card#12447) and `tool.start.purpose`, whose flag is
+`purpose_truncated` ([§ 6.5](#65-toolstart)) — one title bound, one procedure, every home named here.
 
 ⭐ **Truncation stays HERE, and the ingest refuses rather than repeating it** (card#9283). The server
 enforces both bounds ([§ 12.1](#121-validation-order) step 10) and a value over one is a `422`, never
@@ -4577,13 +4598,14 @@ spool and batch arithmetic in [§ 14](#14-every-number-and-where-it-comes-from) 
 These are unit tests over the sanitizer function, run in CI on both platforms. **They must be seen to
 fail before they are trusted** ([`docs/PLAN.md § 2`](../PLAN.md#2-design-first-gates--the-order-is-the-plan)):
 replace the sanitizer body with `s => s` and the table must go RED — **every fixture but 8, 14, 33,
-40 and 46**. 8 is stopped by the allowlist before the sanitizer runs, and its RED removes the allowlist. 14's
+40, 46, 47 and 52–54**. 8 is stopped by the allowlist before the sanitizer runs, and its RED removes the allowlist. 14's
 required output on its profile *is* its input, so identity is the one substitution it cannot
 discriminate; [AT-2](#at-2-sanitizer-red-fixtures)'s fourth RED is the one that goes red on it, and
 that is why the profile has a RED of its own rather than riding this one. 33, 40 and 46 are the same shape on
 the descriptor profile: over-redaction pins whose required output is their input, each red under its
 own loosening (rule 9's TLD set, rule 4b's separators, rule 9's IPv6 group floor) rather than under
-identity. A fixture set that only
+identity. 47 and 52–54 are `purpose` rows whose output is their input: 47 is an ordinary description, and 52–54
+record what the rules leave on the wire, so a rule that starts to take one of them changes a row here. A fixture set that only
 ever passes proves nothing about the sanitizer; it proves the harness runs.
 
 **Every fixture is produced by tracing [§ 7.3](#73-redaction-rules-applied-in-this-order) in order**,
@@ -4642,6 +4664,15 @@ a re-read.
 | 44 | `Bash`, `curl http://[2001:db8::1]/x && curl [::1]:8080` | 9 (bracketed IPv6) | `Bash: curl http://[‹redacted:ip›]/x && curl [‹redacted:ip›]:8080` |
 | 45 | `Bash`, `ssh 2001:db8:0:0:0:0:0:1 && ping6 2001:db8::1` | 9 (bare IPv6, full and compressed) | `Bash: ssh ‹redacted:ip› && ping6 ‹redacted:ip›` |
 | 46 | `Bash`, `grep -rn std::vector src && echo cafe::babe 12:30:45` | *(none)* | the input **unchanged**: a two-group `::` and a time are not addresses. Red when compressed IPv6 has no group floor |
+| 47 | `purpose`, `Run the export tests` | *(none)* | the input **unchanged** |
+| 48 | `purpose`, `Run the auth tests` | 4 (4b, a bare keyword and whitespace) | `Run the auth ‹redacted›` — the word after `auth` goes, because the same clause is what takes fixture 9's `password hunter2` |
+| 49 | `purpose`, `Check token expiry handling` | 4 (4b) | `Check token ‹redacted› handling` |
+| 50 | `purpose`, `Fix password reset flow` | 4 (4b) | `Fix password ‹redacted› flow` |
+| 51 | `purpose`, `Ping build.example.com as a@b.org` | 8, 9 | `Ping ‹redacted:host› as ‹redacted:email›` |
+| 52 | `purpose`, `Restart db-prod-01` | *(none)* | the input **unchanged**: a host name with no dot passes, § 7.3's stated gap |
+| 53 | `purpose`, `Ask Jane Doe at Acme Corp` | *(none)* | the input **unchanged**: a person's name and a company's pass, § 7.3's stated gap |
+| 54 | `purpose`, `Log in to staging with hunter2` | *(none)* | the input **unchanged**: a password in prose with no keyword beside it passes, § 7.3's stated gap |
+| 55 | `purpose`, `Copy ghp_ABCDEF1234567890abcdef1234 from /home/alice/notes.txt to ops@example.org` | 3, 6, 8 | `Copy ‹redacted:token› from ~/notes.txt to ‹redacted:email›` |
 
 Fixtures **9, 10 and 11 are the credential-on-argv shapes rule 4 alone did not cover**: a
 space-separated `--password`, a `curl -u user:pass` with no `scheme://`, and a glued single-letter
@@ -4654,7 +4685,7 @@ the rule table being checked against each other rather than maintained twice: th
 purpose is the email and IP rules must not hand its input to an earlier rule.
 
 Fixture 8 is the one that matters most: it tests the allowlist, which is the control that holds when
-an input shape nobody anticipated arrives. Fixtures 1–4, 9–11, 18–32 and 34–45 test the second layer.
+an input shape nobody anticipated arrives. Fixtures 1–4, 9–11, 18–32, 34–45, 48–51 and 55 test the second layer.
 
 **Fixtures 18–46 are card#11292's** (34–46 from its review's first round, each of 34–45 seen
 leaking or mis-redacting on the change's previous head first). A pre-install audit by another seat drove `buildDescriptor` on
@@ -5753,8 +5784,8 @@ per predicate — when a predicate stops discriminating,** at a criterion that p
 can actually reach.
 
 **The criterion is per predicate, because a threshold above a predicate's own evaluation rate is an
-alarm that can never fire, which is a decoration rather than a check.** Two of these predicates are
-evaluated thousands of times a day and three are evaluated tens of times a day
+alarm that can never fire, which is a decoration rather than a check.** Some of these predicates are
+evaluated thousands of times a day and some tens of times a day
 ([§ 6.0](#60-conventions-and-how-harness-payloads-are-read)'s volume column is where that comes from),
 so one threshold cannot serve both.
 
@@ -5772,6 +5803,7 @@ same reason adding one with an unreachable threshold is.
 |---|---|---|---|---|
 | `descriptor_allowlisted` | tool on the allowlist / not | ~1,000–3,000/day | **0 % or 100 % across ≥ 500 evaluations in a rolling 24 h** | constant-false: the allowlist no longer matches any tool name the harness sends |
 | `agent_scope_subagent` | `agent_id` present / absent ([§ 6.5](#65-toolstart)) | ~1,000–3,000/day | same 500 / 24 h rule | constant-true: the harness now sends `agent_id` everywhere; constant-false: it stopped sending it |
+| `bash_description_present` | a `Bash` call's `tool_input.description` is a string / is not ([§ 6.5](#65-toolstart)), whatever `descriptors` says | the `Bash` part of `descriptor_allowlisted`'s; no seat's share has been measured | **0 % across ≥ 500 evaluations in a rolling 7 days**; 100 % is the healthy state and fires nothing. Seven days, so a seat making 72 `Bash` calls a day reaches it | constant-false: the harness stopped sending the key, and every `purpose` is `null` |
 | `clear_reap_by_session_end` | which `/clear` signal reaped first — `SessionEnd` / `SessionStart` ([§ 8.4](#84-detecting-a-clear-with-two-independent-signals)); since card#11817 the start reaps nothing and the branches keep their values, so read it as which arrived first | ~10–80/day | **none — no constancy alarm.** Constant-`true` is the healthy state: `SessionEnd` first is the measured order (every `/clear` in the spool window card#11817's design measured), so a 0 %/100 % rule fires on a seat in healthy operation and discriminates nothing | a run of `false` means the harness flipped its hook order, or a second terminal's session was selected ([§ 6.1](#61-sessionstart)); informational. A dead signal shows as `clear_signals_paired` falling behind the seat's clears ([§ 9.3](#93-degradation-counters)), which raises no badge — the dead-signal case is **unalarmed** |
 | `attention_source_permission_hook` | an `attention.request` opened by `PermissionRequest` / by `Notification` ([§ 6.12](#612-attentionrequest)) | 0–50/day | **0 % or 100 % across ≥ 50 evaluations in a rolling 7 days** | constant-false: the permission hooks stopped firing and every *blocked* now comes from a notification. This is the predicate that would have seen a permission-hook death ([§ 6.13](#613-attentionresolved)) |
 
@@ -5983,8 +6015,8 @@ batch. Retrying is correct; the duplicates it creates must be free.
 > days, but a **quiet** seat — one emitting little more than its 1,440 daily heartbeats — takes far
 > longer. A heartbeat is not a ~500 B typical event: its `data` alone allows 1.5 KiB of counters plus
 > 512 B of predicates plus 256 B of selftest, and the worked example in
-> [§ 6.14](#614-reporterheartbeat) serializes to **1,587 B**. At 1,587 B, 1,440/day is
-> **~2.29 MB/day**, so a heartbeat-only seat fills 32 MiB in **~14.68 days**. Two earlier readings of
+> [§ 6.14](#614-reporterheartbeat) serializes to **1,638 B**. At 1,638 B, 1,440/day is
+> **~2.36 MB/day**, so a heartbeat-only seat fills 32 MiB in **~14.23 days**. Two earlier readings of
 > this same paragraph were wrong in the same direction — 50+ days from a 500 B assumption, then
 > ~25 days from a "~900 B" measurement of the worked example **taken with its 524 B `counters` object
 > left out**, which is why the third one is *measured by the gate* rather than read off:
@@ -5994,12 +6026,12 @@ batch. Retrying is correct; the duplicates it creates must be free.
 > and [§ 15](#15-decisions-taken-revisable-at-review) were still carrying the "50+ days" it had
 > replaced, so the fill time now has **one home — this paragraph** — and those three state the
 > property they actually rest on (the fill time exceeds the dedup window) rather than a copy of the
-> number. **The conclusion survives and its margin has narrowed four times** — by the member
+> number. **The conclusion survives and its margin has narrowed five times** — by the member
 > `card#11144` added to this event ([§ 6.14](#614-reporterheartbeat)), after the two `card#9296`
-> added — and widened once, when card#9527 retired the `predicates` member
+> added, and by the `predicates` member `bash_description_present` — and widened once, when card#9527 retired the `predicates` member
 > `attention_resolved_by_hook`, which is the gate re-measuring rather than a reader re-reading —
-> which argues for holding the age cap rather than relaxing it: 14.68 days still leaves the oldest
-> event 4.68 days past a 10-day dedup window while it is still queued, and a spool *line* carries the
+> which argues for holding the age cap rather than relaxing it: 14.23 days still leaves the oldest
+> event 4.23 days past a 10-day dedup window while it is still queued, and a spool *line* carries the
 > event plus its `v`/`t` wrapper ([§ 11.2](#112-spool-line-format)), so the real fill is marginally
 > faster than the event bytes alone. Residency has to be bounded by age, and the age bound is the
 > one the coupling is stated against.
@@ -7051,12 +7083,13 @@ recorded here because they are what a re-run will hit first:
   the table, never counted: a producer's executable copy is checked against the table's rows for its
   caller.
 - **RED:** replace the sanitizer with the identity function → **every fixture fails except 8, 14, 33,
-  40 and 46**: 8 is refused by the allowlist (the next RED is its), and the others are pins whose
-  required output *is* the input unchanged, covered by the fourth RED below and by card#11292's REDs. Then restore it and remove
+  40, 46, 47 and 52–54**: 8 is refused by the allowlist (the next RED is its), and the others are pins whose
+  required output *is* the input unchanged, covered by the fourth RED below and by card#11292's REDs, except 47 and
+  52–54, which pin what the rules let through. Then restore it and remove
   only the allowlist → fixture 8 fails alone (proving the layers are independently load-bearing).
   Then restore the allowlist and revert rule 5 to the pre-extension rule 4 → fixtures 9, 10 and 11
-  fail, with 28 and 37 (the same credential-on-argv shape under a keyword-containing flag name), and the
-  credential in each appears verbatim in the output (proving the credential-on-argv extension is
+  fail, with 28 and 37 (the same credential-on-argv shape under a keyword-containing flag name) and 48–50 (a
+  keyword and the word after it in a `purpose`), and the credential in 9, 10 and 11 appears verbatim in the output (proving the credential-on-argv extension is
   load-bearing and not decoration).
 - **card#11292's REDs:** disable each mechanism that change added, one at a time — rule 3's new
   prefixes and JWT alternative, 4a, 4b's flag and assignment shapes, 4c, 4d, rule 7's mixed-class
@@ -7533,7 +7566,7 @@ happen ([§ 6.14](#614-reporterheartbeat)).*
   [§ 6.14](#614-reporterheartbeat) self-test check to `"fail"`, then assert `predicates` and
   `selftest` serialize to exactly the worst-case byte counts [§ 6.14](#614-reporterheartbeat)
   derives, both under their caps, with no `data_truncated` counter incremented for either. **Fourth
-  RED:** add a sixth predicate whose name is 63 B — one byte past the headroom that section states —
+  RED:** add a sixth predicate whose name is 65 B — one byte past the headroom that section states —
   and the object exceeds 512 B, the ingest returns `422 invalid_event`, and the batch is quarantined.
   That is the whole cost of an editor adding a row to a member table without re-running the
   arithmetic, and it is why the exemption is written with its arithmetic rather than as an assertion.
@@ -8488,9 +8521,9 @@ events/seat/day, and every row below that says "the ceiling" means that sum.
 | Harness build the MEASURED facts are pinned to | Claude Code **2.1.247** | **Measured** — 63 payloads across 11 hook events captured 2026-08-27, of which [§ 17](#17-appendix--the-captured-harness-payloads) reproduces the **18** distinct shapes every MEASURED row is read from. The 18 is re-derived from the appendix by the verifier; the 63 is capture-run provenance and is not checkable from this repo ([§ 6.0](#60-conventions-and-how-harness-payloads-are-read)). Every MEASURED row is versioned to the build; [§ 6.0](#60-conventions-and-how-harness-payloads-are-read) obligation 2 owns **when a re-capture is owed and on which axes** (amended by card #7337, gained its MODE axis and its measured cost at the 2.1.247 discharge, card #7930) and is not restated here | [§ 6.0](#60-conventions-and-how-harness-payloads-are-read) |
 | `reporter.heartbeat.degraded` length | 12 elements | **Derived** — not chosen: the array carries at most one of each declared member, so its bound *is* the size of [§ 9.3](#93-degradation-counters)'s member table and moves only when that table moves | [§ 9.3](#93-degradation-counters) |
 | `reporter.heartbeat.counters` cap | 1.5 KiB | **Chosen** — above [§ 9.3](#93-degradation-counters)'s ~30 named counters at ~32 B an entry, and below what its open-ended counter families can reach. It is the one heartbeat object a seat can grow past its cap, which is why it is the one that states a reduction rule | [§ 6.14](#614-reporterheartbeat) |
-| `reporter.heartbeat.predicates` cap | 512 B; worst case **316 B** | **Derived** — one member per [§ 9.4](#94-the-predicate-constant-alarm) predicate: `2 + 4×(21 + 32) + 99 + 3`, both branch counts at the 16-digit JS-safe-integer ceiling. 196 B spare, so the cap is a guard rather than a path and the field owes no reduction rule ([§ 6.0](#60-conventions-and-how-harness-payloads-are-read) rule 5). Re-derived by `tools/design/verify-event-schema.py`, never trusted as written | [§ 6.14](#614-reporterheartbeat) |
+| `reporter.heartbeat.predicates` cap | 512 B; worst case **394 B** | **Derived** — one member per [§ 9.4](#94-the-predicate-constant-alarm) predicate: `2 + 5×(21 + 32) + 123 + 4`, both branch counts at the 16-digit JS-safe-integer ceiling. 118 B spare, so the cap is a guard rather than a path and the field owes no reduction rule ([§ 6.0](#60-conventions-and-how-harness-payloads-are-read) rule 5). Re-derived by `tools/design/verify-event-schema.py`, never trusted as written | [§ 6.14](#614-reporterheartbeat) |
 | `reporter.heartbeat.selftest` cap | 256 B; worst case **254 B** | **Derived** — one member per check [§ 6.14](#614-reporterheartbeat)'s member table declares: `2 + 9×9 + 163 + 8`. 2 B spare, same exemption, re-derived by the same tool; card#12180's `token_accepted` is the eighth and card#12239's `rt_name_ok` the ninth, and § 6.14 states that no tenth fits | [§ 6.14](#614-reporterheartbeat) |
-| Worst-case heartbeat `data` | 2,923 B of the 3 KiB cap | **Derived** — every field at its worst at once, each integer at its own stated bound; [§ 6.14](#614-reporterheartbeat) owns that composition and it is deliberately not restated here. 149 B spare, so the counters reduction rule alone is what keeps a maximally-degraded heartbeat inside [§ 4.3](#43-common-per-event-fields)'s cap. Unlike the two rows above, this figure is **hand-verified**: `tools/design/verify-event-schema.py` does not re-derive it | [§ 6.14](#614-reporterheartbeat) |
+| Worst-case heartbeat `data` | 3,001 B of the 3 KiB cap | **Derived** — every field at its worst at once, each integer at its own stated bound; [§ 6.14](#614-reporterheartbeat) owns that composition and it is deliberately not restated here. 71 B spare, so the counters reduction rule alone is what keeps a maximally-degraded heartbeat inside [§ 4.3](#43-common-per-event-fields)'s cap. Unlike the two rows above, this figure is **hand-verified**: `tools/design/verify-event-schema.py` does not re-derive it | [§ 6.14](#614-reporterheartbeat) |
 | Wire enum fields, and how many are classified | all of them — the figure is deliberately not written here: `python3 tools/design/verify-event-schema.py` prints it on every run, as `enum fields re-derived: N, M classified` | **Derived** — re-derived from [§ 6](#6-event-kinds)'s field tables by `tools/design/verify-event-schema.py` on every run, which fails on any row absent from [§ 6.0](#60-conventions-and-how-harness-payloads-are-read)'s classification table. Stated as a population, never as a maintained list | [§ 6.0](#60-conventions-and-how-harness-payloads-are-read) |
 | Session `inferred_silence` | 90 min | Derived — 1.5× the 60 min `Task` orphan ceiling, the longest legitimate silence inside a live session **that is not waiting on a human**; a session holding an open attention request is never closed by it (card#9527). Cheap to be wrong now that an early close is reversible (`session_reopened` re-derives it) | [§ 6.2](#62-sessionend) |
 | Compaction close timeout | 10 min | Derived — ~10× a typical one-minute compaction | [§ 6.10](#610-compactionend) |
@@ -8704,6 +8737,7 @@ one of them is optional.
 | 11 | ✅ **BUILT — card#12451 (2026-10-28), reporter `0.4.0`.** The **subagent activity signal**: `K.SUBAGENT_IDLE_MS`, the `activity` index record, the per-child `last_at` map in the fold and in `index/snapshot.json`, the flusher pass's idle evaluation over it, the hook's resume before its `tool.start` and the flusher's repair on the next pass, [§ 8.5](#85-subagent-identity--binding-agent_id-to-a-call)'s revival path (`title`, `title_truncated` and `subagent_type` kept on a dispatch's `open` record, the count-bounded `revivable` store derived from `subagent_stop_hook` closes and synthesized opens and held in `index/snapshot.json`, the synthesized dispatch on a matching `SubagentStart`, bound at once, its spawn's title re-derived under the current `descriptors` mode), the `agent_type` tie-break at `SubagentStart`, and the per-child map swept in `capIndex()`, [§ 6.15](#615-subagentactivity) and the § 6.0 kind-table and classification rows, and the `REPORTER_VERSION` minor `0.4.0` with its `fleet-reporter/UPDATES.md` row; card#12447's reporter change, designed to share it, takes the next version under the guard's strictly-greater rule if it lands after. Depends on rows 2 and 3; independent of rows 8–10 | **AT-29** RED then GREEN — the silence leg first, because it is the one the flusher's pass alone can see; `bin/reporter-version-guard.py` green with the `0.4.0` row |
 | 12 | ✅ **BUILT — card#12447 (2026-10-28), reporter `0.5.0`.** The reporter chain's half: `loadConfig`'s `board_user_id` and `board_api_base`, the heartbeat's `board_user_id` and `board_fingerprint`, the `board_declaration_malformed` and `todo_task_unknown` counters and the `selftest` detail line; [§ 6.16](#616-todoprogress) — the `todo_list` / `todo_create` / `todo_update` / `todo_end` journal records the hooks append with the byte-measured, sanitised-at-append line, the flusher's per-session LRU map (64, evicting) and titled id, the per-session titled id, title, `contributing` and `closed_by_inference` beside the map, the seat answer over contributing sessions derived LAST and emitted at most once per flusher section under the section stamp with the triggering record's `session_id`, the boundary clears (`SessionEnd`, `/clear`, `inferred_silence`, the cap eviction), the `resume` and post-inference-first-hook restores, the owed-until-sent re-sync with `last_emitted` in the snapshot, the retained closed-session count, the change comparison and emission persisted after the append, the full sanitizer pass at the title bound, the `descriptors` gate; the `TaskCreate`/`TaskUpdate`/`TaskList` allowlist row; `REPORTER_VERSION` `0.4.0 → 0.5.0` (a minor: new functionality and the config keys above — `0.4.0` was card#12451's, row 11), `SchemaVersions::CURRENT_REPORTER_VERSION` moved with it in the same PR, and the `fleet-reporter/UPDATES.md` row with touches `artifact, config` — the `config` touch naming `board_user_id` and `board_api_base` and the runbook's `board-identity` block as the way an installed seat gains them. **Server first, then seats**: a `0.5.0` reporter against a server without row 12's ingest half sends a kind it ignores and two heartbeat members it counts as unknown, and loses nothing. ⚠ **Not in this build, and owed:** the whole-appendix re-capture of [§ 17](#17-appendix--the-captured-harness-payloads) at the build the fleet runs, with the `TodoWrite`, `TaskCreate`, `TaskUpdate` and `TaskList` shapes [§ 6.0](#60-conventions-and-how-harness-payloads-are-read)'s fact table measured on 2026-10-27 — the hook reads those keys from a payload's `tool_input`/`tool_response`, which no vendored fixture carries, so `harness_payload_keys` (AT-21) does not cover them until the re-capture lands; `fleet-reporter.selftest.py` § 26 drives them from the measured shapes | **AT-30** and **AT-31** RED then GREEN (`fleet-reporter.selftest.py` § 26, each RED a plant on a copy); AT-2 extended with a to-do carrying a credential (§ 26); `bin/reporter-version-guard.py` green on the bump. AT-21 over re-captured fixtures is the owed half |
 | 13 | ✅ **BUILT — reporter `0.9.0`.** The **spool watch** ([§ 11.5](#115-retry-and-backoff)): `watchSpool`, the lane's wake-driven drain of one round under `K.WAKE_LINGER_MS` and `K.WAKE_GAP_MS`, `spool_watch_unavailable` and `flush_wake_missed` | the acceptance suite's § 32 (the wake, the gap, no self-wake, the backoff, a refused watch, `SIGTERM` in a wake's wait, the request budget, a silent watch), each with its RED; `install.selftest.py` R-all-26 (the stop's bound, over this build and the previous release) |
+| 14 | ✅ **BUILT — reporter `0.10.0`.** `tool.start.purpose` and `purpose_truncated` ([§ 6.5](#65-toolstart)), and the `bash_description_present` predicate ([§ 9.4](#94-the-predicate-constant-alarm)) | AT-2's fixtures 47–55; the acceptance suite's § 2c (built, gated by `descriptors`, sanitized, capped, absent), each with its RED |
 
 ⭐ **Rows 8–10 under card#12239 (2026-10-24).** Row 8 is built: the receipt at
 `POST /api/ingest/github/{hook}` in [§ 18.8](#188-receipt-the-endpoint-its-authentication-and-its-validation-order)'s

@@ -67,7 +67,7 @@ const lazy = (name) => require(name);
  * change to a file a reporter update ships, and `bin/reporter-version-guard.py` fails a PR that changes
  * one without moving it, so two different builds never report the same version. Each version's row in
  * `fleet-reporter/UPDATES.md` says what an upgrading seat must apply. */
-const REPORTER_VERSION = '0.9.0';
+const REPORTER_VERSION = '0.10.0';
 const SCHEMA_VERSION = 1;
 
 /* ── Every number, from § 14 and the section that derives it ──────────────────────────────── */
@@ -218,7 +218,7 @@ const DEGRADED = [
  * and stayed wrong for 30 days. Adding a predicate without adding it here is a review-blocking
  * defect there; `selftest`'s `predicate_discrimination` check asserts the set is complete. */
 const PREDICATES = ['attention_source_permission_hook', 'descriptor_allowlisted',
-  'clear_reap_by_session_end', 'agent_scope_subagent'];
+  'clear_reap_by_session_end', 'agent_scope_subagent', 'bash_description_present'];
 
 /* The `selftest` checks § 6.14's member table declares — the same set the subcommand runs and
  * the heartbeat reports, so the two cannot drift apart. */
@@ -1323,7 +1323,8 @@ const firstLine = (s) => (typeof s === 'string' ? s.split(/\r?\n/, 1)[0] : null)
 
 /* § 3.1's `descriptors` key: how much of layer 1's allowlist a seat sends. `full` is the table
  * above; `paths` keeps only the tools whose descriptor is a file path or a path glob; `none` sends
- * no descriptor and no `subagent.spawn.title`, so the wire carries tool names and timing only.
+ * no descriptor. Only `full` sends the free text a model wrote about a call — `tool.start.purpose` and
+ * `subagent.spawn.title` — so under `none` the wire carries tool names and timing only.
  * ABSENT means `full`. ANY OTHER VALUE is a config error, so the flusher sends nothing at all
  * (`config_invalid`, § 9.3), and the hooks meanwhile build what `none` builds: the key exists to
  * send less, so the events spooled under a typo (`"path"`) carry nothing more once it is fixed. */
@@ -1360,6 +1361,17 @@ function buildDescriptor(toolName, toolInput, mode = 'full') {
   const r = sanitize(`${toolName}: ${value}`, K.DESCRIPTOR_CAP);
   countSanitizer(r);
   return { descriptor: r.text, truncated: r.truncated, allowlisted: true, rules: r.rules, redactions: r.redactions };
+}
+
+/* § 6.5's `purpose`: what a `Bash` call is for, from the one key that says so. It is free text a model wrote,
+ * so only `full` sends it, and what `sanitize` does not recognise in it leaves the seat: a host name with no
+ * dot, a person's, company's or project's name, a password in plain prose (§ 7.3). A blank one is `null`. */
+function buildPurpose(toolName, toolInput, mode = 'full') {
+  const raw = toolName === 'Bash' && mode === 'full' ? toolInput.description : null;
+  if (typeof raw !== 'string') return { purpose: null, truncated: false, rules: [] };
+  const r = sanitize(raw, K.TITLE_CAP);
+  countSanitizer(r);
+  return { purpose: r.text || null, truncated: r.truncated, rules: r.rules };
 }
 
 function countSanitizer(r) {
@@ -2769,6 +2781,10 @@ function handleHook(ctx, hookName, payload, ix, atMs) {
       const mode = descriptorMode(ctx.config);
       const d = buildDescriptor(toolName, ti, mode);
       predicate('descriptor_allowlisted', d.allowlisted);
+      const p = buildPurpose(toolName, ti, mode);
+      // § 9.4 — a call with no description is ordinary, so it is read past `key()`, whose counter says the
+      // harness contract moved. The predicate reads the payload, not `p`: `mode` must not make it constant.
+      if (toolName === 'Bash') predicate('bash_description_present', typeof ti.description === 'string');
       // § 6.5 — agent_scope is labelled from the harness's own agent_id PAYLOAD FIELD and from
       // nothing else. Both branches ride the heartbeat as the `agent_scope_subagent` predicate,
       // so a harness that starts sending agent_id everywhere (constant true) or stops sending
@@ -2807,7 +2823,8 @@ function handleHook(ctx, hookName, payload, ix, atMs) {
       applyIndexRecord(ix, Object.assign({}, rec, { at: rfc3339(atMs) }), atMs);
       emit('tool.start', sid, {
         call_id: callId, tool_name: toolName, descriptor: d.descriptor,
-        descriptor_truncated: d.truncated, agent_scope: agentId ? 'subagent' : 'main',
+        descriptor_truncated: d.truncated, purpose: p.purpose, purpose_truncated: p.truncated,
+        agent_scope: agentId ? 'subagent' : 'main',
         parent_call_id: parentCallId, harness_call_ref: ref,
         open_calls_before: Math.min(openBefore, K.OPEN_CALLS),
       });
@@ -5311,12 +5328,13 @@ function refreshHealth(site) {
  * and D1 shipped that transcription wrong twice.
  * ════════════════════════════════════════════════════════════════════════════════════════════ */
 
-/* § 7.5's RED fixtures for the `descriptor` profile, verbatim, with the "Rules that fire" trace
- * column. The trace is asserted too: a fixture whose documented trace and actual trace disagree
- * FAILS EVEN IF its output string matches, because that disagreement is drift between two tables
- * that are one behaviour written twice. The acceptance suite reads the fixture NUMBERS out of
- * § 7.5's descriptor rows and asserts this array holds exactly those, so a row added to one table
- * and not the other reds. 14-17 are the `coord.subject` profile's and are not this producer's. */
+/* § 7.5's RED fixtures for the `descriptor` profile and for `purpose` (`purpose: true`), verbatim,
+ * with the "Rules that fire" trace column. The trace is asserted too: a fixture whose documented
+ * trace and actual trace disagree FAILS EVEN IF its output string matches, because that
+ * disagreement is drift between two tables that are one behaviour written twice. The acceptance
+ * suite reads the fixture NUMBERS out of § 7.5's rows for this producer and asserts this array holds
+ * exactly those, so a row added to one table and not the other reds. 14-17 are the `coord.subject`
+ * profile's and are not this producer's. */
 const SANITIZER_FIXTURES = [
   { n: 1, tool: 'Bash', input: { command: 'curl -H "Authorization: Bearer ghp_ABCDEF1234567890abcdef1234" https://api.github.com/user' }, rules: [3, 9], out: 'Bash: curl -H "Authorization: Bearer \u2039redacted:token\u203a" https://\u2039redacted:host\u203a/user' },
   { n: 2, tool: 'Bash', input: { command: 'psql "postgres://mez:s3cr3t-pw@db.example.com:5432/mezz" -c \'\\dt\'' }, rules: [1, 9], out: 'Bash: psql "postgres://\u2039redacted\u203a@\u2039redacted:host\u203a:5432/mezz" -c \'\\dt\'' },
@@ -5362,6 +5380,15 @@ const SANITIZER_FIXTURES = [
   { n: 44, tool: 'Bash', input: { command: 'curl http://[2001:db8::1]/x && curl [::1]:8080' }, rules: [9], out: 'Bash: curl http://[\u2039redacted:ip\u203a]/x && curl [\u2039redacted:ip\u203a]:8080' },
   { n: 45, tool: 'Bash', input: { command: 'ssh 2001:db8:0:0:0:0:0:1 && ping6 2001:db8::1' }, rules: [9], out: 'Bash: ssh \u2039redacted:ip\u203a && ping6 \u2039redacted:ip\u203a' },
   { n: 46, tool: 'Bash', input: { command: 'grep -rn std::vector src && echo cafe::babe 12:30:45' }, rules: [], out: 'Bash: grep -rn std::vector src && echo cafe::babe 12:30:45' },
+  { n: 47, tool: 'Bash', purpose: true, input: { description: 'Run the export tests' }, rules: [], out: 'Run the export tests' },
+  { n: 48, tool: 'Bash', purpose: true, input: { description: 'Run the auth tests' }, rules: [4], out: 'Run the auth \u2039redacted\u203a' },
+  { n: 49, tool: 'Bash', purpose: true, input: { description: 'Check token expiry handling' }, rules: [4], out: 'Check token \u2039redacted\u203a handling' },
+  { n: 50, tool: 'Bash', purpose: true, input: { description: 'Fix password reset flow' }, rules: [4], out: 'Fix password \u2039redacted\u203a flow' },
+  { n: 51, tool: 'Bash', purpose: true, input: { description: 'Ping build.example.com as a@b.org' }, rules: [8, 9], out: 'Ping \u2039redacted:host\u203a as \u2039redacted:email\u203a' },
+  { n: 52, tool: 'Bash', purpose: true, input: { description: 'Restart db-prod-01' }, rules: [], out: 'Restart db-prod-01' },
+  { n: 53, tool: 'Bash', purpose: true, input: { description: 'Ask Jane Doe at Acme Corp' }, rules: [], out: 'Ask Jane Doe at Acme Corp' },
+  { n: 54, tool: 'Bash', purpose: true, input: { description: 'Log in to staging with hunter2' }, rules: [], out: 'Log in to staging with hunter2' },
+  { n: 55, tool: 'Bash', purpose: true, input: { description: 'Copy ghp_ABCDEF1234567890abcdef1234 from /home/alice/notes.txt to ops@example.org' }, rules: [3, 6, 8], out: 'Copy \u2039redacted:token\u203a from ~/notes.txt to \u2039redacted:email\u203a' },
 ];
 /* The planted secrets each fixture must never leak, for the whole-event assertion (§ 7.5). */
 const FIXTURE_SECRETS = {
@@ -5374,7 +5401,8 @@ const FIXTURE_SECRETS = {
   29: ['db01', 'example.com'], 30: ['buildbox'], 31: ['hunter2', 'db01'], 32: ['Ab3dEf6hIj9kLm2n'],
   34: ['zq9w8kabc'], 35: ['zq9w8kabc'], 36: ['zq9w8kabc'], 37: ['zq9w8kabc'], 38: ['zq9w8kabc'], 39: ['zq9w8kabc'],
   41: ['npm_AbCd', 'SG.AbCd'], 42: ['ya29.', 'dop_v1_', 'shpat_', 'pypi-'], 43: ['dbhost'],
-  44: ['2001:db8', '::1'], 45: ['2001:db8'],
+  44: ['2001:db8', '::1'], 45: ['2001:db8'], 51: ['build.example', 'a@b.org'],
+  55: ['ghp_ABCDEF1234567890abcdef1234', 'alice', 'ops@example.org'],
 };
 
 function checkSanitizerFixtures() {
@@ -5383,23 +5411,24 @@ function checkSanitizerFixtures() {
   COUNTING_SUSPENDED = true;   // see the note on COUNTING_SUSPENDED: this is a diagnostic
   try {
   for (const f of SANITIZER_FIXTURES) {
-    const r = buildDescriptor(f.tool, f.input);
+    const r = f.purpose ? buildPurpose(f.tool, f.input) : buildDescriptor(f.tool, f.input);
+    const got = f.purpose ? r.purpose : r.descriptor;
     const traceOk = JSON.stringify(r.rules) === JSON.stringify(f.rules);
     let outOk;
-    if (f.expectNull) outOk = r.descriptor === null;
+    if (f.expectNull) outOk = got === null;
     else if (f.n === 7) {
-      const b = Buffer.from(r.descriptor, 'utf8');
-      outOk = b.length <= K.DESCRIPTOR_CAP && r.truncated === true && r.descriptor.endsWith('\u2026')
-        && b.toString('utf8') === r.descriptor && !/\uFFFD/.test(r.descriptor);
-    } else outOk = r.descriptor === f.out;
+      const b = Buffer.from(got, 'utf8');
+      outOk = b.length <= K.DESCRIPTOR_CAP && r.truncated === true && got.endsWith('\u2026')
+        && b.toString('utf8') === got && !/\uFFFD/.test(got);
+    } else outOk = got === f.out;
     // The whole-event assertion a per-function test cannot make: serialize the COMPLETE event
     // and assert the raw secret substring is absent from the serialized bytes.
-    const serialized = JSON.stringify({ data: { descriptor: r.descriptor, tool_name: f.tool } });
+    const serialized = JSON.stringify({ data: { [f.purpose ? 'purpose' : 'descriptor']: got, tool_name: f.tool } });
     let leaked = null;
     for (const s of (FIXTURE_SECRETS[f.n] || [])) if (serialized.includes(s)) leaked = s;
     const pass = traceOk && outOk && !leaked;
     if (!pass) ok = false;
-    detail.push({ fixture: f.n, pass, trace: r.rules, expected_trace: f.rules, got: r.descriptor, leaked });
+    detail.push({ fixture: f.n, pass, trace: r.rules, expected_trace: f.rules, got, leaked });
   }
   } finally { COUNTING_SUSPENDED = false; }
   return { ok, detail };
