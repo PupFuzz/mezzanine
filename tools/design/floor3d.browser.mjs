@@ -231,13 +231,15 @@ const quiet = () => ({ ...fixtureRun('floor_rides'), messages: [] });
 
 /**
  * floor_rides with its first desk thinking a 124-character title, longer than two lines of a bubble, over its project
- * alone; and its second the same title over a step, its helpers and its project — all four of a bubble's slots.
+ * alone, its screen showing a command longer than a status's one line; and its second the same title over a step, its
+ * helpers and its project — all four of a bubble's slots.
  */
 const long = () => {
   const run = structuredClone(quiet());
   const [first, second] = run.http['/api/fleet/snapshot'][0].body.installs[0].seats;
   first.task.title = 'the ingest endpoint, its schema checks, its retry queue and the dead-letter table, with the runbook for every published desk';
   Object.assign(first, { step: null, subagents: [], subagents_open: 0 });
+  first.action.descriptor = 'Bash: export TMPDIR=/var/tmp/ingest-tests && composer test -- --filter Ingest';
   second.task = { ...first.task };
   Object.assign(second, { step: { tool_name: 'Bash', purpose: 'Run the ingest tests', file: null, open: true, turn_open: true, asked: false }, subagents_open: 2 });
   return run;
@@ -541,7 +543,8 @@ const PLAQUE_MOST = 0.75;
 /** A walker's thought longer than any shipped line (the longest is 40 characters), yet held whole by the 2-D wrap on its
  *  two lines, each wider than a desk's bubble's text (`BUBBLE_MOST_W`): a desk's clamp would cut its second. */
 const LONG_THOUGHT = 'Taking a restroom break, then back to the review queue and the pull request';
-/** The widest a desk's bubble's text on the 3-D floor may stand, in CSS px, inside its padding (its `max-width`). */
+/** The widest a desk's bubble's text and its status's may stand on the 3-D floor, in CSS px, inside the padding (their
+ *  one `max-width`). */
 const BUBBLE_MOST_W = 160;
 /** A computed CSS colour — `rgb()`, `rgba()` or `color(srgb …)` — as `[r, g, b, alpha]`, each 0 to 1. */
 const rgba = (css) => {
@@ -1043,11 +1046,13 @@ const ROWS = {
   },
 
   labels: {
-    what: 'the labels: the status reads the same from in front of its desk and from behind it, and from both it and the bubble start to the right of its sitter\'s face, the bubble over the status and clear of it; every status and bubble a plaque at most three quarters its own colour, its ink at WCAG AA on it over white and over black; every desk bubble\'s text at most 160 px wide, its title at most two lines and its source one; a Tab onto a desk\'s name moves the target to that desk; every desk is a row of the list view while a label behind the eye is not drawn',
+    what: 'the labels: the status reads the same from in front of its desk and from behind it, and from both it and the bubble start to the right of its sitter\'s face, the bubble over the status and clear of it; every status and bubble a plaque at most three quarters its own colour, its ink at WCAG AA on it over white and over black; every desk bubble\'s text and status\'s at most 160 px wide, the status on one line cut with an ellipsis, the bubble\'s title at most two lines and its source one; a Tab onto a desk\'s name moves the target to that desk; every desk is a row of the list view while a label behind the eye is not drawn',
     base: { run: long(), media: REDUCE },
     plants: [
       ['the bubble\'s title wrapped free, more than two lines tall', { plant: [P('css/mezzanine.css', '    -webkit-line-clamp: 2;\n    line-clamp: 2;\n', '')] }],
       ['a fifth line, the title on two over three', { plant: [P('css/mezzanine.css', '    -webkit-line-clamp: 1;\n    line-clamp: 1;\n', '')] }],
+      ['the status as wide as its text', { plant: [P('css/mezzanine.css', '.floor3d-status,\n.floor3d-bubble:not(.floor3d-thought) {', '.floor3d-bubble:not(.floor3d-thought) {')] }],
+      ['the status running past its plaque, cut by nothing', { plant: [P('css/mezzanine.css', '.floor3d-status > span,\n', '')] }],
       ['the bubble as wide as it was before', { plant: [P('css/mezzanine.css', '.floor3d-bubble:not(.floor3d-thought) {\n    max-width: 160px;', '.floor3d-bubble:not(.floor3d-thought) {\n    max-width: 200px;')] }],
       ['the status drawn on the monitor only, with no label', { plant: [P('js/floor3d/floor-labels.js', '            const wanted = [...world.labels]', "            const wanted = [...world.labels].filter((l) => l.kind !== 'status')")] }],
       ['a focused name leaving the target where it was', { plant: [P('js/floor3d/floor-labels.js', '                focused({ x: (slab.left + slab.right) / 2, z: (slab.back + slab.front) / 2 }, seat);', '')] }],
@@ -1130,6 +1135,16 @@ const ROWS = {
           if (!(tall <= BUBBLE_SLOTS + 0.1)) d.push(`${key}'s bubble stands ${tall.toFixed(2)} lines tall, more than its ${BUBBLE_SLOTS} slots`);
         }
         if (!sizes.some(([, , lines]) => lines.length === BUBBLE_SLOTS)) d.push('CONTROL: no bubble with every slot drawn — the plaque\'s tallest was not read');
+        // every status inside the bubble's width on one line, its text cut with an ellipsis where it is longer — the first
+        // desk's screen shows a command longer than that (`long()`)
+        const statuses = await p.ev(`[...document.querySelectorAll('#floor3d-labels .floor3d-status')].map((e) => { const s = getComputedStyle(e), t = e.firstElementChild, c = getComputedStyle(t); return { key: e.dataset.key, w: Math.round(e.getBoundingClientRect().width - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight)), lines: t.getBoundingClientRect().height / parseFloat(s.lineHeight), over: t.scrollWidth > t.clientWidth, cut: c.overflowX === 'hidden' && c.textOverflow === 'ellipsis' }; })`);
+        f.statuses = statuses;
+        if (!statuses.some((x) => x.over || x.w > BUBBLE_MOST_W)) d.push('CONTROL: no status longer than its plaque — its cut was not read');
+        for (const { key, w, lines, over, cut } of statuses) {
+          if (!(w <= BUBBLE_MOST_W)) d.push(`${key}'s status text is ${w} px wide, wider than ${BUBBLE_MOST_W} px`);
+          if (!(lines <= 1.05)) d.push(`${key}'s status stands ${lines.toFixed(2)} lines tall, more than one`);
+          if (over && !cut) d.push(`${key}'s status runs past its plaque with no ellipsis`);
+        }
         // a label behind the eye: the target on the front desk, the eye turned to the band's side of it, brought in close
         // and down to the floor's level — looking at the front edge, the back row is behind it
         const frontDesk = readingOrder(i.desks).at(-1);

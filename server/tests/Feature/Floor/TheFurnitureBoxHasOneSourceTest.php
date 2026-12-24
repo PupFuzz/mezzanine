@@ -10,9 +10,9 @@ use Tests\TestCase;
  * Appendix B row 14: "the furniture box must have ONE source both the JS scene and PHP read".
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- * ⛔ THE SOURCE IS `resources/floor/furniture-box.js`, AND NOTHING ELSE HOLDS THE NUMBERS. The browser
- * imports it (the painter, by the asset route); the harness imports it from disk; PHP reads it through
- * `App\Floor\FurnitureBox` for the console. So what can drift is not a second copy — there is none —
+ * ⛔ THE SOURCE IS `resources/floor/furniture-box.js`, AND NOTHING ELSE HOLDS THE NUMBERS. The harness
+ * imports it from disk; PHP reads it through `App\Floor\FurnitureBox`, for the console and for the floor
+ * pages, which carry it to the browser (`AFloorIsDrawnWhenAnArtRequestFailsTest`). So what can drift is not a second copy — there is none —
  * but the two READERS: `node`'s `import` and PHP's strict parse of the declaration line. This test
  * holds them equal over the shipped file, and watches the comparison red on a module the two would
  * read differently.

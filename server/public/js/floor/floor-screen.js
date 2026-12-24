@@ -708,9 +708,7 @@ export class FloorScreen {
             // failed (Appendix B row 14: "an edit to step 8's strip module rather than a second strip").
             strip: statusStrip(this.#client.feed, this.#client.fleet, {
                 reduce: this.#options.reduce === true,
-                // With no scene inputs at all — the page could not import the furniture box — every
-                // failure the painter reported is art that could not be drawn.
-                art_failed: scene?.art_failed === true || (this.#sceneInput === null && this.#failed.size > 0),
+                art_failed: scene?.art_failed === true,
             }),
             scene,
             camera: this.#camera,
