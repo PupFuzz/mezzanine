@@ -181,16 +181,17 @@ function hookCommand(platform, artifactPath, sub, config) {
  * puts its payload in the tray and starts no Node process, except with no tray (today's hook runs) and once each
  * K.INBOX_ROUSE_EVERY deliveries waiting (`rouse`). `k` is the reporter's `K`; the paths are held to CRON_SAFE by the
  * caller, so the single quotes hold them. The two limits are set in a subshell, so the flusher a `rouse` starts does
- * not inherit them. SessionStart runs `deliver`, a Node process that makes the tray. */
+ * not inherit them. A payload that is dropped or cut is still read to its end, by a `cat` nothing else starts, so its
+ * writer never meets a closed pipe. SessionStart runs `deliver`, a Node process that makes the tray. */
 const LIGHT_MARK = 'fleet-reporter-light';
 function lightCommand(k, js, hook, config, tray) {
   const cfg = config ? ` --config '${config}'` : '';
   if (hook === 'SessionStart') return `node ${js} deliver SessionStart${config ? ' --config ' + config : ''}`;
   return `: ${LIGHT_MARK} 1; exec 2>/dev/null; D='${tray}'; [ -O "$D" ] || { node '${js}' hook ${hook}${cfg}; exit 0; }; `
     + `set -C; set -- "$D"/*; `
-    + `if [ $# -gt ${k.INBOX_FILES} ] || { [ $# -ge ${k.INBOX_BYTES / k.INBOX_FILE_BYTES} ] && S=$(du -sk "$D") && [ "\${S%%[!0-9]*}" -ge ${k.INBOX_BYTES / 1024} ]; }; `
-    + `then printf . >>"$D/.dropped"; exit 0; fi; `
-    + `(ulimit -c 0; ulimit -f ${k.INBOX_FILE_BYTES / 512}; exec cat >"$D/${hook}.$$"); `
+    + `if [ $# -ge ${k.INBOX_FILES} ] || { [ $# -ge ${k.INBOX_BYTES / k.INBOX_FILE_BYTES} ] && S=$(du -sk "$D") && [ "\${S%%[!0-9]*}" -ge ${k.INBOX_BYTES / 1024} ]; }; `
+    + `then printf . >>"$D/.dropped"; cat >/dev/null; exit 0; fi; `
+    + `(ulimit -c 0; ulimit -f ${k.INBOX_FILE_BYTES / 512}; exec cat >"$D/${hook}.$$") || cat >/dev/null; `
     + `[ $# -ge ${k.INBOX_ROUSE_EVERY} ] && [ $(($# % ${k.INBOX_ROUSE_EVERY})) -eq 0 ] && node '${js}' rouse${cfg}; exit 0`;
 }
 /* A settings command split into `node`, the quoted-or-bare path, the rest and the `--config` path (null when it

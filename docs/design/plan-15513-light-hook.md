@@ -51,11 +51,12 @@ them to disk itself, and it cannot promise the system never will.
 
 - If the flusher stops or freezes, notes wait in the folder. At every 64th waiting note the step starts
   one Node program, which replaces a dead flusher, or a frozen one after 90 seconds, as happens today.
-  If more than 512 notes are waiting, or 32 megabytes of them, further notes are dropped, and each one dropped is
+  If 512 notes are waiting, or 32 megabytes of them, further notes are dropped, and each one dropped is
   counted and shows a badge. The agent never waits for it.
 - If the memory folder is not there (after a restart of the machine, or because the system removed it
   when the account logged out), each action runs today's Node step instead: nothing is lost and nothing
-  is saved until the folder is back. Notes that were waiting in a removed folder are lost, with a badge.
+  is saved until the folder is back. Notes that were waiting in a removed folder are lost: with a badge if the
+  flusher was running, and uncounted after a restart or a logout.
 - A note larger than 4 megabytes is dropped, with a badge. The largest seen on a busy seat was 0.7.
 - The flusher becomes the only program that understands the notes, so a flusher bug affects every note.
 - At the moment of an upgrade or rollback, one action can show as still running until the agent's turn
@@ -239,7 +240,7 @@ For each hook except `SessionStart`, the installer writes one shell-form command
 `<cfg>` are absolute paths; `<cfg>` is the seat's ` --config <path>` or nothing, as today.
 
 ```sh
-: fleet-reporter-light 1; exec 2>/dev/null; D='<tray>'; [ -O "$D" ] || { node '<js>' hook <Hook><cfg>; exit 0; }; set -C; set -- "$D"/*; if [ $# -gt 512 ] || { [ $# -ge 8 ] && S=$(du -sk "$D") && [ "${S%%[!0-9]*}" -ge 32768 ]; }; then printf . >>"$D/.dropped"; exit 0; fi; (ulimit -c 0; ulimit -f 8192; exec cat >"$D/<Hook>.$$"); [ $# -ge 64 ] && [ $(($# % 64)) -eq 0 ] && node '<js>' rouse<cfg>; exit 0
+: fleet-reporter-light 1; exec 2>/dev/null; D='<tray>'; [ -O "$D" ] || { node '<js>' hook <Hook><cfg>; exit 0; }; set -C; set -- "$D"/*; if [ $# -ge 512 ] || { [ $# -ge 8 ] && S=$(du -sk "$D") && [ "${S%%[!0-9]*}" -ge 32768 ]; }; then printf . >>"$D/.dropped"; cat >/dev/null; exit 0; fi; (ulimit -c 0; ulimit -f 8192; exec cat >"$D/<Hook>.$$") || cat >/dev/null; [ $# -ge 64 ] && [ $(($# % 64)) -eq 0 ] && node '<js>' rouse<cfg>; exit 0
 ```
 
 | Part | Job |
@@ -248,16 +249,18 @@ For each hook except `SessionStart`, the installer writes one shell-form command
 | `exec 2>/dev/null` … `exit 0` | P-1 and P-2: no output and exit 0 on every path |
 | `[ -O "$D" ] \|\| { node … hook …; }` | The tray must exist and be owned by this account, or the step is today's hook. Run against a directory owned by another account: exit 0, nothing written there |
 | `set -C` | Never writes over an existing file, so a recycled pid cannot truncate a file the flusher is reading |
-| `if [ $# -gt 512 ] …` | The count bound: with more than 512 files waiting, the step drops, so the tray holds at most 513 |
+| `if [ $# -ge 512 ] …` | The count bound: with 512 files waiting, the step drops |
 | `[ $# -ge 8 ] && S=$(du -sk "$D") …` | The bound on the tray's total size, 32 MiB (*Bounds*, below). `du` runs only with eight or more files waiting |
-| `printf . >>"$D/.dropped"; exit 0` | At either bound: one byte per dropped delivery, by a shell builtin. The drain adds the file's size to `inbox_dropped`, which raises `lossy`, and removes it. The leading dot keeps it out of `"$D"/*` |
+| `printf . >>"$D/.dropped"; cat >/dev/null; exit 0` | At either bound: one byte per dropped delivery, by a shell builtin. The drain adds the file's size to `inbox_dropped`, which raises `lossy`, and removes it. The leading dot keeps it out of `"$D"/*`. The payload is read to its end, so the process writing it never meets a closed pipe |
 | `(ulimit -c 0; ulimit -f 8192; exec …)` | 4 MiB per payload, in 512-byte blocks (unit checked under `dash` and `bash --posix`): an over-size file is cut, and the drain counts and drops it. No core file holds the payload. Both limits are in a subshell, so a flusher started by the `rouse` beside them does not inherit them |
 | `cat >"$D/<Hook>.$$"` | The delivery, always by `cat`: one file per event |
+| `\|\| cat >/dev/null` | Reads the rest of a payload the first `cat` was cut off in. It starts only when the first one failed, so a whole delivery costs no extra process |
 | `[ $# -ge 64 ] && [ $(($# % 64)) -eq 0 ] && node … rouse` | When the count of waiting files is a multiple of 64, and only then, **one** Node start. `rouse` reads no payload: it replaces a dead or frozen flusher exactly as a hook does today (`maybeRespawnFlusher()`). A flusher that is not draining therefore costs one Node start per 64 events, not one per event |
 
 `fleet-reporter/light-hook.selftest.py` runs it under `dash` and `bash --posix` with a stub `node` at each edge of
-each bound: exit 0 every time, delivered up to 512 waiting and dropped past it, the stub called once at 64, 128 and
-512 and not otherwise.
+each bound: exit 0 every time, delivered below 512 waiting and dropped from there, the stub called once at 64, 128 and
+448 and not otherwise. With a payload larger than a pipe holds, the writer finishes when the tray is full and when the
+payload is over 4 MiB.
 
 **No `timeout` key is written**, on the light entries, on `SessionStart`, or anywhere: as today. The
 step's fall-back and `SessionStart` start Node, and a Node hook took 3 to 11 s on the measuring host; a
@@ -277,7 +280,7 @@ Registered **without `async`**. card#15512 measured that `async` hooks break ord
 matched with 20 at once) and pile up processes, so waiting for the step is the only route to correct
 order, and this design is the only route to a short wait.
 
-**Bounds.** 513 files, 4 MiB each, and **32 MiB in all**. The first two alone would allow about 2 GiB of memory (8 GiB
+**Bounds.** 512 files, 4 MiB each, and **32 MiB in all**. The first two alone would allow about 2 GiB of memory (8 GiB
 with the 16 MiB file limit first proposed), so the total has a bound of its own. The numbers come from the hook payloads of
 one busy seat, sizes only, rebuilt from its session transcripts (49,952 payloads from 232 files):
 
@@ -297,8 +300,8 @@ one busy seat, sizes only, rebuilt from its session transcripts (49,952 payloads
 - **At the bound** the step drops its own payload and exits 0: the agent never waits, the drop is counted exactly
   (`.dropped`), and the desk shows `lossy` when the flusher drains. Deliveries already waiting are kept, because the
   oldest hold the opens that later closes need.
-- **What it does not hold**: a step past the check when the bound is reached still writes its file, so the most is
-  32 MiB plus one file, at most 4 MiB, for each step in flight at that instant. And a frozen flusher with fewer than 64 large files waiting is replaced at
+- **What it does not hold**: a step past the check when a bound is reached still writes its file, so the most is
+  512 files and 32 MiB plus one file, at most 4 MiB, for each step in flight at that instant. And a frozen flusher with fewer than 64 large files waiting is replaced at
   the next session start and not by `rouse`, as [§ 5.5](#55-recovery-when-the-flusher-is-not-draining) says of any
   tray with fewer than 64.
 
@@ -740,6 +743,9 @@ seat's own account from a checkout holding reporter `0.11.0`. `$S` is the seat's
    changed, its processor seconds started again from zero: add the parts.
 7. The floor, beside the agent at work, three or four times: the desk shows what the agent is doing within a few
    seconds, and is not `lossy`.
+
+If the desk's times look ahead of the clock, the machine's clock jumped forward and was then corrected: the running
+flusher stamps new events no earlier than its latest one. Restart it with `node fleet-reporter/install.js restart`.
 
 **The pass mark**, all three:
 

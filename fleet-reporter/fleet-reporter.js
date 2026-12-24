@@ -150,7 +150,7 @@ const K = {
   TODO_RETAINED_SESSIONS: 32,    // § 14 *Retained session maps* (card#12447) — twice SESSIONS; past it the
                                  // least-recently-touched CLOSED session's to-do state is dropped (§ 6.16)
   BOARD_USER_MAX: 4294967295,    // § 14 *`board_user_id` bound* (card#12447) — D2 § 6.4's INT UNSIGNED
-  INBOX_FILES: 512,              // § 2.4 — with more deliveries waiting than this, the light step drops its own
+  INBOX_FILES: 512,              // § 2.4 — with this many deliveries waiting, the light step drops its own
   INBOX_BYTES: 33554432,         // § 2.4 32 MiB — with this much waiting, the light step drops its own
   INBOX_FILE_BYTES: 4194304,     // § 2.4 4 MiB — the most of one payload the light step writes
   INBOX_ROUSE_EVERY: 64,         // § 2.4 — each time this many more are waiting, the light step starts one `rouse`
@@ -2267,7 +2267,7 @@ function releaseWriteLock(spool) {
  *
  * `clock` IS THE SECTION'S ONE CLOCK: the events, the journal records (`journal`), the index entries and `atMs`
  * all read it, as `ctx.now`. It is the seat's clock, except for a delivery read from the tray, whose section runs
- * at the instant the delivery was made (`drainInbox`). Two reads stay on the seat's clock in every section: the
+ * at the instant the delivery was made (`drainOne`). Two reads stay on the seat's clock in every section: the
  * bucket a line is placed in, and a lock's age. */
 function withSeatWriter(config, spool, fn, clock = now) {
   let held = false, stamp = null;
@@ -2279,7 +2279,7 @@ function withSeatWriter(config, spool, fn, clock = now) {
   finally { if (held) releaseWriteLock(spool); }
 }
 /* The latest instant this process has stamped on an event. A delivery older than it is stamped at it
- * (`drainInbox`), so what one flusher writes never goes back in time. */
+ * (`drainOne`), so what one flusher writes never goes back in time. */
 let lastStamp = 0;
 
 /* `event_time` is the section's stamp (`withSeatWriter`), read under the seat write lock — never
@@ -3443,7 +3443,7 @@ function countConfigErrors(loaded) {
 }
 
 /* ONE HOOK PAYLOAD INTERPRETED: the section a hook process runs, and the one the flusher runs for each delivery it
- * reads from the tray (`drainInbox`), on that delivery's clock. */
+ * reads from the tray (`drainOne`), on that delivery's clock. */
 function interpretHook(config, spool, hookName, payload, clock) {
   return withSeatWriter(config, spool, (ctx, sectionAt) => {
     const ix = foldIndex(spool, sectionAt);
@@ -4910,7 +4910,7 @@ function ensureInbox(dir) {
 function inboxFull(dir) {
   const files = fs.readdirSync(dir).filter((name) => INBOX_FILE_RE.test(name));
   const size = (name) => { try { return fs.statSync(path.join(dir, name)).size; } catch (e) { return 0; } };   // drained meanwhile
-  return files.length > K.INBOX_FILES || files.reduce((sum, name) => sum + size(name), 0) >= K.INBOX_BYTES;
+  return files.length >= K.INBOX_FILES || files.reduce((sum, name) => sum + size(name), 0) >= K.INBOX_BYTES;
 }
 
 /* The flusher's hold on its seat's tray, or null on a seat with no light hooks and no tray left from them.

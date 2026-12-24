@@ -453,7 +453,7 @@ if section("5. THE STEP: WHAT IT WRITES, STARTS AND DROPS AT EACH COUNT"):
     for shell in SHELLS:
         s = Seat("counts").make_tray()
         cmd, got, want, have = s.command("PreToolUse"), {}, {}, 0
-        for n in (0, 1, 7, 8, 63, 64, 65, 128, 511, 512, 513, 514):
+        for n in (0, 1, 7, 8, 63, 64, 65, 128, 448, 511, 512, 513):
             for i in range(have, n):
                 (s.tray / f"Stop.{i + 1}").write_text("{}")
             have = n
@@ -461,12 +461,48 @@ if section("5. THE STEP: WHAT IT WRITES, STARTS AND DROPS AT EACH COUNT"):
             r = s.step("PreToolUse", BODY, shell=shell, cmd=cmd, env=stubbed(s))
             new = [s.tray / x for x in set(s.waiting()) - before]
             got[n] = (r.returncode, r.stdout + r.stderr, [f.read_text() == BODY for f in new], node_calls())
-            want[n] = (0, b"", [] if n > K["INBOX_FILES"] else [True], [f"{REPORTER} rouse"] if n in (64, 128, 512) else [])
+            want[n] = (0, b"", [] if n >= K["INBOX_FILES"] else [True], [f"{REPORTER} rouse"] if n in (64, 128, 448) else [])
             for f in new:
                 f.unlink()
-        eq(f"{shell[0]}: exit 0 and silent at every count, the payload whole in one new file up to {K['INBOX_FILES']} waiting and in none past it, "
+        eq(f"{shell[0]}: exit 0 and silent at every count, the payload whole in one new file while fewer than {K['INBOX_FILES']} wait and in none from there, "
            f"a `rouse` at each multiple of {K['INBOX_ROUSE_EVERY']} waiting and at no other", want, got)
-        eq(f"{shell[0]}: each delivery past the bound left one byte in .dropped", 2, (s.tray / ".dropped").stat().st_size)
+        eq(f"{shell[0]}: each delivery at the bound left one byte in .dropped", 2, (s.tray / ".dropped").stat().st_size)
+
+    CATS = TMP / "cat-calls"
+    counted = TMP / "counted"
+    counted.mkdir()
+    (counted / "cat").write_text(f'#!/bin/sh\necho >>{CATS}\nexec {shutil.which("cat")}\n')
+    os.chmod(counted / "cat", 0o755)
+
+    def written(cmd: str, shell: list, size: int, waiting: int) -> tuple:
+        """Whether the step read all `size` bytes its writer had (more than a pipe holds), what it left, and its `cat`s."""
+        s = Seat("pipe").make_tray()
+        for i in range(waiting):
+            (s.tray / f"Stop.{i + 1}").write_text("{}")
+        p = subprocess.Popen([*shell, cmd.replace(str(PIPED), str(s.tray))], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                             env=s.env() | {"PATH": f"{counted}:{STUB}:{os.environ['PATH']}"}, cwd=s.root, bufsize=0)
+        try:
+            left = memoryview(b"x" * size)
+            while left:
+                left = left[p.stdin.write(left):]
+            p.stdin.close()
+            whole = True
+        except BrokenPipeError:
+            whole = False
+        out = p.stdout.read() + p.stderr.read()
+        cats = len(CATS.read_text().splitlines()) if CATS.exists() else 0
+        CATS.unlink(missing_ok=True)
+        dropped = s.tray / ".dropped"
+        return whole, p.wait(), out, len(s.waiting()) - waiting, dropped.stat().st_size if dropped.exists() else 0, cats
+
+    PIPED = SHM / "piped"
+    cmd = Seat("command").command("PostToolUse", PIPED)
+    for shell in SHELLS:
+        eq(f"{shell[0]}: an ordinary 200 KB payload is read whole by one `cat`", (True, 0, b"", 1, 0, 1), written(cmd, shell, 200_000, 0))
+        eq(f"{shell[0]}: a full tray still reads the writer's 200 KB to its end: exit 0, silent, one byte in .dropped", (True, 0, b"", 0, 1, 1),
+           written(cmd, shell, 200_000, K["INBOX_FILES"] + 1))
+        eq(f"{shell[0]}: a payload over 4 MiB is read to its end, by a second `cat`: exit 0, silent, one cut file", (True, 0, b"", 1, 0, 2),
+           written(cmd, shell, K["INBOX_FILE_BYTES"] + 1_000_000, 0))
 
 if section("6. THE TRAY'S TOTAL SIZE"):
     FEW = K["INBOX_BYTES"] // K["INBOX_FILE_BYTES"]
@@ -618,11 +654,14 @@ if section("10. SESSIONSTART'S `deliver`"):
        (r.returncode, r.stdout, r.stderr, len(s.waiting()), s.tray.stat().st_mode & 0o777, s.events()))
     s.flush()
     eq("  and the drain emits its session.start", 1, len(s.kinds("session.start")))
-    for i in range(K["INBOX_FILES"] + 1):
+    for i in range(K["INBOX_FILES"]):
         (s.tray / f"Stop.{i + 1}").write_text("{}")
     s.lock()
     s.run("deliver", "SessionStart", stdin=json.dumps(payload("SessionStart", source="startup", session_id=SID2)))
-    eq("beside a full tray it interprets the payload itself, and the tray grows no further", (2, K["INBOX_FILES"] + 1), (len(s.kinds("session.start")), len(s.waiting())))
+    eq("beside a full tray it interprets the payload itself, and the tray grows no further", (2, K["INBOX_FILES"]), (len(s.kinds("session.start")), len(s.waiting())))
+    (s.tray / "Stop.1").unlink()
+    s.run("deliver", "SessionStart", stdin=start)
+    eq("  and with one fewer waiting it delivers", (2, K["INBOX_FILES"]), (len(s.kinds("session.start")), len(s.waiting())))
     for shape, sizes in (("eight files of 4 MiB", [K["INBOX_FILE_BYTES"]] * 8), ("eight files a byte short of that", [K["INBOX_FILE_BYTES"]] * 7 + [K["INBOX_FILE_BYTES"] - 1])):
         s = Seat("deliver bytes").make_tray()
         for i, size in enumerate(sizes):
