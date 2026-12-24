@@ -58,6 +58,7 @@ const { LIGHTING } = await import(pathToFileURL(join(JS, 'desk', 'desk-poses.js'
 const { LOOK, glowLevel, poolShows, wallTrim } = await import(pathToFileURL(join(JS, 'floor3d', 'look.js')).href);
 const { skyPhase } = await import(pathToFileURL(join(JS, 'floor', 'floor-layout.js')).href);
 const CHARACTERS = await import(pathToFileURL(join(REPO, 'resources', 'characters', 'index.js')).href);
+const { BUBBLE_SLOTS } = await import(pathToFileURL(join(JS, 'desk', 'task-bubble.js')).href);
 const REDUCE = [{ name: 'prefers-reduced-motion', value: 'reduce' }];
 /**
  * The face row's patch, a strip along the eyes' line through the face's point: a share of the body's height each side
@@ -100,14 +101,14 @@ const TICKS = `(() => { if (window.__floor3dTicks === undefined) { window.__floo
 const FRAMES_TICKS = `({ frames: document.getElementById('floor3d-canvas').inspect().frames, ticks: window.__floor3dTicks })`;
 
 /** § 6's budgets — the plan's figures, each a claim this leg checks (plan § 6's table). */
-const BUDGET = { calls: 260, triangles: 150000, textureMB: 128, glbMB: 2, walls: 2, fixed: 21, transient: 20 };
+const BUDGET = { calls: 260, triangles: 150000, textureMB: 128, glbMB: 2, walls: 2, fixed: 22, transient: 20 };
 
 /**
  * § 6's fixed term derived from the room's own members (plan § 6: *each counted from the world's own members*): a plane
- * per grid, the slab, the band, the ground shade, a screen per monitor, the doorway's cab and two leaves with a band, and
- * each restroom door's leaf and field.
+ * per grid, the slab, the band, the ground shade, the desks' rugs (a draw a size), a screen per monitor, the doorway's cab
+ * and two leaves with a band, and each restroom door's leaf and field.
  */
-const fixedOf = (m) => m.planes + m.slab + m.band + 1 + m.screens + 3 * m.band + 2 * m.restroom;
+const fixedOf = (m) => m.planes + m.slab + m.band + 1 + m.rugs + m.screens + 3 * m.band + 2 * m.restroom;
 /** § 6's transient term derived from what is drawn: a bird and its envelope each a call, a ring and its singer each one,
  *  a screen's cross-fade one. */
 const transientOf = (t, fading) => t.birds + t.envelopes + t.rings + t.singers + fading;
@@ -228,10 +229,17 @@ const FURNITURE = 22 * K + DRESSINGS;
 /** floor_rides with no stream messages after the snapshot: nothing but the viewer wakes the page. */
 const quiet = () => ({ ...fixtureRun('floor_rides'), messages: [] });
 
-/** floor_rides with its first desk thinking a 124-character title, longer than two lines of a bubble. */
+/**
+ * floor_rides with its first desk thinking a 124-character title, longer than two lines of a bubble, over its project
+ * alone; and its second the same title over a step, its helpers and its project — all four of a bubble's slots.
+ */
 const long = () => {
   const run = structuredClone(quiet());
-  run.http['/api/fleet/snapshot'][0].body.installs[0].seats[0].task.title = 'the ingest endpoint, its schema checks, its retry queue and the dead-letter table, with the runbook for every published desk';
+  const [first, second] = run.http['/api/fleet/snapshot'][0].body.installs[0].seats;
+  first.task.title = 'the ingest endpoint, its schema checks, its retry queue and the dead-letter table, with the runbook for every published desk';
+  Object.assign(first, { step: null, subagents: [], subagents_open: 0 });
+  second.task = { ...first.task };
+  Object.assign(second, { step: { tool_name: 'Bash', purpose: 'Run the ingest tests', file: null, open: true, turn_open: true, asked: false }, subagents_open: 2 });
   return run;
 };
 
@@ -263,7 +271,7 @@ const lateDesk = (id = LATE) => {
   later.body.fleet.seats_live += 1;
   return {
     ...base,
-    http: { ...base.http, '/api/fleet/snapshot': [{ ...base.http['/api/fleet/snapshot'][0], times: 1 }, later], [`/api/fleet/seats/${id}`]: rename(leg.http['/api/fleet/seats/aimla-impl-3']) },
+    http: { ...base.http, '/api/fleet/snapshot': [{ ...base.http['/api/fleet/snapshot'][0], times: 2 }, later], [`/api/fleet/seats/${id}`]: rename(leg.http['/api/fleet/seats/aimla-impl-3']) },
     messages: [
       ...base.messages.map((m) => (m.at_ms < 2000 ? m : { ...m, envelope: { ...m.envelope, fleet: { ...m.envelope.fleet, seats_total: later.body.fleet.seats_total, seats_live: later.body.fleet.seats_live } } })),
       ...rename(leg.messages).map((m) => ({ ...m, at_ms: m.at_ms + 2000 })),
@@ -1039,6 +1047,7 @@ const ROWS = {
     base: { run: long(), media: REDUCE },
     plants: [
       ['the bubble\'s title wrapped free, more than two lines tall', { plant: [P('css/mezzanine.css', '    -webkit-line-clamp: 2;\n    line-clamp: 2;\n', '')] }],
+      ['a fifth line, the title on two over three', { plant: [P('css/mezzanine.css', '    -webkit-line-clamp: 1;\n    line-clamp: 1;\n', '')] }],
       ['the bubble as wide as it was before', { plant: [P('css/mezzanine.css', '.floor3d-bubble:not(.floor3d-thought) {\n    max-width: 160px;', '.floor3d-bubble:not(.floor3d-thought) {\n    max-width: 200px;')] }],
       ['the status drawn on the monitor only, with no label', { plant: [P('js/floor3d/floor-labels.js', '            const wanted = [...world.labels]', "            const wanted = [...world.labels].filter((l) => l.kind !== 'status')")] }],
       ['a focused name leaving the target where it was', { plant: [P('js/floor3d/floor-labels.js', '                focused({ x: (slab.left + slab.right) / 2, z: (slab.back + slab.front) / 2 }, seat);', '')] }],
@@ -1108,7 +1117,7 @@ const ROWS = {
           if (!(bg[3] <= PLAQUE_MOST)) d.push(`${id}'s plaque is ${ground}, more than ${PLAQUE_MOST} of its own colour`);
           if (!(worst >= AA)) d.push(`${id}'s ink ${ink} reads at ${worst.toFixed(2)}:1 on its plaque ${ground} over white or black, under AA's ${AA}:1`);
         }
-        // every bubble at most BUBBLE_MOST_W wide, its title at most two lines tall and its source line one — the first
+        // every bubble at most BUBBLE_MOST_W wide, its title at most two lines tall, each line under it one and four in all — the first
         // desk thinking a long title (`long()`), so a plaque that wraps it freely stands taller than two lines
         const sizes = await p.ev(`[...document.querySelectorAll('#floor3d-labels .floor3d-bubble')].map((e) => { const s = getComputedStyle(e), lh = parseFloat(s.lineHeight); return [e.dataset.key, Math.round(e.getBoundingClientRect().width - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight)), [...e.children].map((c) => c.getBoundingClientRect().height / lh), e.firstElementChild?.textContent.length ?? 0]; })`);
         f.bubbles = sizes.map(([key, w, lines, chars]) => ({ key, w, lines: lines.map((n) => +n.toFixed(2)), chars }));
@@ -1116,8 +1125,11 @@ const ROWS = {
         for (const [key, w, [title, ...rest]] of sizes) {
           if (!(w <= BUBBLE_MOST_W)) d.push(`${key}'s bubble text is ${w} px wide, wider than ${BUBBLE_MOST_W} px`);
           if (!(title <= 2.05)) d.push(`${key}'s bubble title stands ${title.toFixed(2)} lines tall, more than two`);
-          for (const n of rest) if (!(n <= 1.05)) d.push(`${key}'s bubble source line stands ${n.toFixed(2)} lines tall, more than one`);
+          for (const n of rest) if (!(n <= 1.05)) d.push(`${key}'s bubble's line under its title stands ${n.toFixed(2)} lines tall, more than one`);
+          const tall = [title, ...rest].reduce((a, n) => a + n, 0);
+          if (!(tall <= BUBBLE_SLOTS + 0.1)) d.push(`${key}'s bubble stands ${tall.toFixed(2)} lines tall, more than its ${BUBBLE_SLOTS} slots`);
         }
+        if (!sizes.some(([, , lines]) => lines.length === BUBBLE_SLOTS)) d.push('CONTROL: no bubble with every slot drawn — the plaque\'s tallest was not read');
         // a label behind the eye: the target on the front desk, the eye turned to the band's side of it, brought in close
         // and down to the floor's level — looking at the front edge, the back row is behind it
         const frontDesk = readingOrder(i.desks).at(-1);
@@ -1238,12 +1250,13 @@ const ROWS = {
         const I = i.interns;
         const desks = i.desks.length;
         const total = Object.values(t).reduce((n, x) => n + x.calls, 0);
+        const members = { ...i.room.members, rugs: i.rugs.draws };
         if (S < desks || I < 8 * desks) d.push(`CONTROL: the cap floor drew ${S} seats and ${I} interns — not ${desks} desks each at the cap`);
         if (t.characters.calls > S + 2 * I) d.push(`characters ${t.characters.calls} calls > S + 2I = ${S + 2 * I}`);
         if (t.furniture.calls > FURNITURE) d.push(`furniture ${t.furniture.calls} calls > 22 k + ${DRESSINGS} = ${FURNITURE} (k = ${K}, the most primitives a kit file carries; a dressing each dressed kind)`);
         if (t.walls.calls > BUDGET.walls) d.push(`walls ${t.walls.calls} calls > ${BUDGET.walls}`);
         if (t.fixed.calls > BUDGET.fixed) d.push(`fixed ${t.fixed.calls} calls > ${BUDGET.fixed}`);
-        if (t.fixed.calls > fixedOf(i.room.members)) d.push(`fixed ${t.fixed.calls} calls > the ${fixedOf(i.room.members)} its members count (${JSON.stringify(i.room.members)})`);
+        if (t.fixed.calls > fixedOf(members)) d.push(`fixed ${t.fixed.calls} calls > the ${fixedOf(members)} its members count (${JSON.stringify(members)})`);
         if (t.transient.calls > BUDGET.transient) d.push(`transient ${t.transient.calls} calls > ${BUDGET.transient}`);
         if (t.transient.calls > transientOf(i.transient, i.room.fading)) d.push(`transient ${t.transient.calls} calls > the ${transientOf(i.transient, i.room.fading)} drawn`);
         if (total > BUDGET.calls) d.push(`${total} draw calls > ${BUDGET.calls}`);
@@ -1253,7 +1266,7 @@ const ROWS = {
         if (p.errors.length > 0) d.push(`uncaught: ${p.errors[0]}`);
         if (argOf('--out') !== null && !(c.plant ?? []).length) writeFileSync(join(argOf('--out'), 'floor3d-cap.png'), await p.shot());
         const perDesk = (x) => (x / desks).toFixed(1);
-        return { defects: d, facts: { desks, S, I, k: K, furnitureBound: FURNITURE, members: i.room.members, fixedOf: fixedOf(i.room.members), terms: t, calls: total, triangles: i.triangles, perDesk: { calls: perDesk(total), triangles: perDesk(i.triangles) }, textureMB: mb.toFixed(1), textures: i.textures.length, glbMB: glbMB.toFixed(3), glb: glb.length, memory: i.memory } };
+        return { defects: d, facts: { desks, S, I, k: K, furnitureBound: FURNITURE, members, fixedOf: fixedOf(members), terms: t, calls: total, triangles: i.triangles, perDesk: { calls: perDesk(total), triangles: perDesk(i.triangles) }, textureMB: mb.toFixed(1), textures: i.textures.length, glbMB: glbMB.toFixed(3), glb: glb.length, memory: i.memory } };
       } finally { p.close(); }
     },
   },

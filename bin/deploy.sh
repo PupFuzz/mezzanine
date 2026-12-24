@@ -4428,7 +4428,7 @@ phase_b_post_checkout() {
   # ── the feed's open streams (card#9300) ─────────────────────────────────────────────────────
   # Revalidation reaches every NEW request; a stream already open holds the previous release in memory
   # until something ends it. `mezzanine:feed-reload` writes `fleet.reload` and returns once every draining
-  # stream has read it (lag + tick + margin); each ends with feed.close{reason:"reload"} and its client
+  # stream has read it (tick + margin); each ends with feed.close{reason:"reload"} and its client
   # reconnects — onto the new code once the window closes. drain_previous_streams then ends the ones that
   # did not. IMMEDIATELY BEFORE the opcache wait, which is where FLEET-STATE.md § 2.1 puts it.
   FAILED_STEP="php artisan mezzanine:feed-reload"

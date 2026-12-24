@@ -139,7 +139,7 @@ is not:
 |---|---|---|
 | the `mezzanine-supervision` block's three `flock -n … artisan mezzanine:{fold,sweep,feed-heartbeat}` lines (`bin/supervision.sh`) | once a minute, try to start each daemon; while the running copy holds its lock the start is a no-op | **No.** It is a keep-alive for processes that would otherwise need root to supervise (`docs/PLAN.md § 5`, the no-root ruling). A daemon that is up is never touched |
 | the seat's `fleet-reporter-flusher` block | the same keep-alive, for the seat's flusher | **No** |
-| the supervision block's `schedule:run` line | runs `mezzanine:purge` hourly and `mezzanine:board-poll` every five minutes (`server/routes/console.php`) | **Yes — the board poll.** A card assigned or retitled reaches a desk at the next poll |
+| the supervision block's `schedule:run` line | runs `mezzanine:purge` hourly and `mezzanine:board-poll` every minute (`server/routes/console.php`) | **Yes — the board poll.** A card assigned or retitled reaches a desk at the next poll |
 | *(not cron)* the flusher's 10 s sleep, the fold's 1 s sleep, the feed's 2 s lag | in-process timers | **Yes — this is where agent activity waits** |
 
 So this plan removes the three in-process waits, keeps every crontab line exactly as it is, and names
@@ -441,7 +441,7 @@ keeps its 10 s wait at step 2 and gains steps 4 and 6 only; it is already badged
 | the sweeper | 15 s | every state it derives is one that *absence* produces — `stale`, `offline`, an orphaned call — and absence sends nothing |
 | the stream tick | 250 ms | [§ 2.2](#22-the-event-path--wake-the-three-sleepers-keep-each-sleep-as-the-backstop) |
 | the feed heartbeat | 15 s | the client's dead-feed detection (D2 § 8.3) |
-| the board poll | 5 min | it reads another system that sends this site nothing ([§ 11](#11-operator-decisions) item 4) |
+| the board poll | 1 min | it reads another system that sends this site nothing ([§ 11](#11-operator-decisions) item 4) |
 | cron's keep-alive lines | 1 min | supervision without root ([§ 1.3](#13-what-cron-does-here-and-what-it-does-not)) |
 
 ### 4.3 The seat side, in detail
@@ -1019,13 +1019,11 @@ refuses, because that user is on no board in `BOARD_IDS`.
 - **Recommended: (A) for every board whose card titles the floor's viewers may see.** It is a
   configuration change the operator makes; nothing in this plan depends on it.
 
-**4. The board card is still read on a five-minute schedule (product).** card#15489's second is for
-agent activity; a card assigned on the board reaches a desk at the next poll.
-- *(A) Keep the poll* — a newly assigned card shows up within five minutes.
-- *(B) The board notifies the site* — a webhook receiver, a secret to provision on the board, and a
-  design of its own; a card shows up in about a second.
-- *(C) Poll every minute* — five times the board requests for a one-minute wait.
-- **Recommended and designed: (A)**, with (B) as its own card if assignments should be live.
+**4. The board card is read on a one-minute schedule (product) — answered.** card#15489's second is for
+agent activity; a card assigned on the board reaches a desk at the next poll. The operator chose a poll
+every minute, on the condition that it burdens neither the agents nor the server; `BOARD-TASK.md § 3.2`
+and `§ 6.7` own how the poll meets that. The alternatives were a five-minute poll, and the board notifying
+the site — a webhook receiver, a secret to provision on the board and a design of its own.
 
 **For the operator to know — not a decision.** Two things a person will see that follow from the
 rule and are not choices this plan offers:

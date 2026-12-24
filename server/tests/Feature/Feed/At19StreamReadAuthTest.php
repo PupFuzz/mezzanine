@@ -186,7 +186,6 @@ class At19StreamReadAuthTest extends FeedTestCase
         $this->armed = false;
 
         $this->writeLayoutRow();                                  // written before the reconnect
-        $this->advanceServerClock(Outbox::VISIBILITY_LAG_S + 1);
 
         $stream = $this->openStream($user, [...$this->idle(12), $this->reloadStep(), ...$this->idle(10)]);
 
@@ -226,7 +225,6 @@ class At19StreamReadAuthTest extends FeedTestCase
     public function test_a_connect_read_that_fails_alone_ends_the_stream_rather_than_replaying_from_zero(): void
     {
         $this->writeLayoutRow();                                   // history a cursor at 0 would replay
-        $this->advanceServerClock(Outbox::VISIBILITY_LAG_S + 1);
         $user = $this->enrolled();
 
         $this->failOn = 'max(';                                    // the head read (VisiblePrefix's MAX) — and FleetHealth's max()

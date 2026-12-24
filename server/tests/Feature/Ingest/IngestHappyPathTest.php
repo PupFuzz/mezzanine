@@ -85,8 +85,8 @@ class IngestHappyPathTest extends IngestTestCase
 
         $seed = $first->fold_cursor_received_at;
 
-        // D2 § 2.3: the seed is ONE-SHOT — "only where `fold_cursor_received_at` is still
-        // `NULL`". A second write would drag `fold_lag_ms` back to zero on every batch, which is
+        // D2 § 2.3: only a batch that finds the seat caught up seeds the clock, and the fold has not
+        // run. A second write would drag `fold_lag_ms` back to zero on every batch, which is
         // the frozen-fold instrument silently disabling itself.
         $this->travel(2)->seconds();
         $this->postBatch($this->validBatch())->assertStatus(202);

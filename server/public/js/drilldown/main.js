@@ -108,6 +108,12 @@ export function renderDrillDown(root, model) {
     put(root, '[data-panel-task-ref]', task.present ? task.ref : null);
     put(root, '[data-panel-task-degraded]', task.present ? task.degraded_note : null);
 
+    const step = model.step;
+
+    put(root, '[data-panel-step]', step.present ? step.tool_name : step.statement);
+    putLabelled(root, '[data-panel-step-purpose]', step.present ? step.purpose : null);
+    putLabelled(root, '[data-panel-step-file]', step.present ? step.file : null);
+
     const action = model.action;
 
     put(root, '[data-panel-action]', action.present ? (action.descriptor ?? action.tool_name) : action.statement);

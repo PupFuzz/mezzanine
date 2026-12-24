@@ -12,7 +12,7 @@
 export const FOV = (45 * Math.PI) / 180;
 
 /** The entry camera's angle from vertical. */
-export const HOME_POLAR = (50 * Math.PI) / 180;
+export const HOME_POLAR = (36 * Math.PI) / 180;
 
 /** How many times the framing search may double its distance before it is a defect, never a loop (`framingDistance()`). */
 const FOCUS_SEARCH_BOUND = 64;

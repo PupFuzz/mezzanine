@@ -511,6 +511,7 @@ if not mentioned:
 g2_seen, g2_checked = set(), 0
 SOURCE_TABLES = [
     (r"^\| Rendered element \| D2 field \| Example \| When null / absent \|", 1, "5.1"),
+    (r"^\| # \| Headline \| Reads \|", 2, "5.1"),
     (r"^\| Rendered element \| Source \| Example \| Rule \|", 1, "5.2"),
     (r"^\| Rendered element \| Source \| Rule \|", 1, "5.3"),
     # § 5.7's coordination render map (card#8300).  Its header is DELIBERATELY not § 5.1's shape:
@@ -2711,6 +2712,10 @@ else:
 # one under-read for two revisions while the document claimed the opposite.
 G9_TABLES = [
     (r"^\| Rendered element \| D2 field \| Example \| When null / absent \|", 1, "5.1", True),
+    # § 5.1's thought bubble: what heads it, its phrase per tool, its prefix per step.
+    (r"^\| # \| Headline \| Reads \|", 2, "5.1", True),
+    (r"^\| `step\.tool_name` \| Phrase \|", None, "5.1", True),
+    (r"^\| The step \| Prefix \|", None, "5.1", True),
     (r"^\| Rendered element \| Source \| Example \| Rule \|", 1, "5.2", False),
     (r"^\| Rendered element \| Source \| Rule \|", 1, "5.3", False),
     # § 5.7 renders BETWEEN desks and not on one, so `dark-only` -- a permission on the desk -- is

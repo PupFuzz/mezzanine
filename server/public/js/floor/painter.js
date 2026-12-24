@@ -126,7 +126,7 @@ ${[0, 1, 2, 3, 4].map((n) => `@keyframes restroom-bar-${n}{from{transform:scaleY
 ${[0, 1, 2, 3].map((n) => `@keyframes restroom-fade-${n}{from{opacity:${n / 4}}to{opacity:${n / 4}}}`).join('')}
 .restroom-vacant rect{fill:var(--restroom-vacant)}.restroom-occupied rect{fill:var(--restroom-occupied)}.restroom-field-mark{fill:none;stroke:var(--scene-paper);stroke-width:1.6}
 .restroom-occupied{opacity:0;animation-fill-mode:none}.restroom-vacant{animation-fill-mode:none}
-@keyframes restroom-hide{from{opacity:0}to{opacity:0}}.bubble-trail{fill:var(--scene-paper);stroke:var(--scene-trim)}.bubble-source{fill:var(--scene-bubble-source)}
+@keyframes restroom-hide{from{opacity:0}to{opacity:0}}.bubble-trail{fill:var(--scene-paper);stroke:var(--scene-trim)}.bubble-under{fill:var(--scene-bubble-under)}
 ${lightingClasses()}
 .strip-header{font-weight:bold}
 .decor{fill:var(--lamp);opacity:.25}.decor-moving{animation:decor ease-in-out infinite alternate}
@@ -685,14 +685,14 @@ export function createPainter({ host = document.getElementById('floor-drawing'),
             }
 
             node('path', { d: b.cloud.d, class: 'bubble' }, group);
-            // The title's lines, one text a line (card#12446), then the source line under the last.
+            // The headline's lines, one text a line, then each line under it.
             b.lines.forEach((line, i) => {
                 text(group, { x: b.x + BUBBLE_PAD, y: b.y + BUBBLE_PAD + i * TYPE_ROLES[FACT].line, text: line.text, id: `${desk.key}:bubble` }, 'bubble-text');
             });
 
-            if (b.second !== null) {
-                text(group, { x: b.x + BUBBLE_PAD, y: b.y + BUBBLE_PAD + b.lines.length * TYPE_ROLES[FACT].line, text: b.second, id: `${desk.key}:bubble2` }, 'bubble-source');
-            }
+            b.under.forEach((line, i) => {
+                text(group, { x: b.x + BUBBLE_PAD, y: b.y + BUBBLE_PAD + (b.lines.length + i) * TYPE_ROLES[FACT].line, text: line, id: `${desk.key}:bubble${i + 2}` }, 'bubble-under');
+            });
         }
 
         return group;
@@ -1395,8 +1395,8 @@ export function createPainter({ host = document.getElementById('floor-drawing'),
 
         // ⛔ THE FLOOR NEVER DRAWS A TILE's IMAGE (FLOOR.md § 10.6 item 6). Each grid in the scene's order — the
         // hallway's, then each room's — is its flat `--scene-floor` fill, its theme's plane over it (the floor,
-        // the light, the accent region, the walls and the landing), then the standing pieces placed on it, each
-        // its theme's document at its tile's cell rect, in tile order.
+        // the light, the accent region, the walls and the landing), its desks' rugs, then the standing pieces
+        // placed on it, each its theme's document at its tile's cell rect, in tile order.
         const tiles = node('g', { class: 'tiles' }, svg);
 
         for (const plane of scene.planes) {
@@ -1407,6 +1407,14 @@ export function createPainter({ host = document.getElementById('floor-drawing'),
 
                 if (uris !== null) {
                     art(tiles, uris[0], plane, plane.doc.asset, 'theme-plane');
+                }
+            }
+
+            for (const rug of scene.rugs.filter((r) => r.room === plane.install_id)) {
+                const uris = themeUris(rug.doc.asset, rug.doc.theme, [rug.doc]);
+
+                if (uris !== null) {
+                    art(tiles, uris[0], rug, rug.doc.asset, 'theme-rug');
                 }
             }
 
