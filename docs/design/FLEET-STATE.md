@@ -5011,7 +5011,10 @@ operator puts it back with
 `INSERT IGNORE INTO plane_state (name, at) VALUES ('feed_outbox_gate', UTC_TIMESTAMP(3));`.
 ⚠ **A writer frozen between its `INSERT` and its `COMMIT` stalls every other publisher** until its
 connection ends, and nothing in this tree bounds that; each waiter fails at the store's lock-wait timeout,
-which the fold and the sweeper count as contention and retry. That is a stall that shows in
+which the fold and the sweeper count as contention and retry. **A waiting fold or sweeper still holds its
+seat's `seat_state` lock**, so ingest for that seat waits too, and answers `503` with `detail`
+`store_contended` once its own 11 s lock wait runs out ([§ 2.2](#22-fail-posture-per-path)); the reporter
+keeps the batch and retries. That is a stall that shows in
 `fold_lag_ms`, where the row it holds back would otherwise be a message lost. **The cursor starts at the
 highest committed id** and is set by nothing the client sends, which is what makes the outbox
 transient — below. A row committed after that read is delivered, and may already be in the snapshot the

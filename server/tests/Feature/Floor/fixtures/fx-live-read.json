@@ -2896,6 +2896,459 @@
         }
       }
     },
+    "live_read_retired": {
+      "why": "A seat is retired between the two reads. The connect read lists it and is answered at 500 ms, with the newer read already out; the newer read, answered at 700 ms, does not list it.",
+      "recovery": true,
+      "http": {
+        "/api/fleet/snapshot": [
+          {
+            "status": 200,
+            "body": {
+              "api_version": 2,
+              "server_time": "2026-08-23T14:23:14.400Z",
+              "fleet": {
+                "db": "ok",
+                "fold": "ok",
+                "sweep": "ok",
+                "sweep_last_run_at": "2026-08-23T14:23:08.002Z",
+                "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z",
+                "max_fold_lag_ms": 117,
+                "seats_total": 2,
+                "seats_live": 2
+              },
+              "installs": [
+                {
+                  "install_id": "aimla",
+                  "seats": [
+                    {
+                      "install_id": "aimla",
+                      "seat_id": "aimla-layout",
+                      "character": {
+                        "species": "frog"
+                      },
+                      "state_version": 5501,
+                      "render_state": "working",
+                      "link_state": "live",
+                      "activity_state": "working",
+                      "unknown_reason": null,
+                      "api_error_type": null,
+                      "blocked_since": null,
+                      "idle_since": null,
+                      "action": {
+                        "call_id": "7BC655J8KF8TH9EWZK4EXDAGBQ",
+                        "tool_name": "Bash",
+                        "descriptor": "Bash: composer test",
+                        "started_at": "2026-08-23T14:23:06.400Z",
+                        "started_received_at": "2026-08-23T14:23:10.400Z",
+                        "agent_scope": "main",
+                        "parent_call_id": null
+                      },
+                      "longest_open_call": {
+                        "call_id": "7BC655J8KF8TH9EWZK4EXDAGBQ",
+                        "tool_name": "Bash",
+                        "started_received_at": "2026-08-23T14:23:10.400Z"
+                      },
+                      "step": null,
+                      "open_calls": 1,
+                      "open_turn": true,
+                      "subagents": [],
+                      "subagents_open": 0,
+                      "task": {
+                        "title": "ingest endpoint",
+                        "source": "board_card",
+                        "ref": "card#7338",
+                        "as_of": "2026-08-23T14:05:00.000Z",
+                        "degraded": false
+                      },
+                      "context": {
+                        "used_pct": 73.2,
+                        "used_tokens": 146401,
+                        "total_tokens": 200000,
+                        "source": "harness",
+                        "sampled_at": "2026-08-23T14:41:00.310Z",
+                        "sampled_received_at": "2026-08-23T14:41:04.880Z"
+                      },
+                      "model_label": "claude-opus-5",
+                      "session": {
+                        "session_id": "0000157d-0000-4000-8000-000000005501",
+                        "started_at": "2026-08-23T14:21:14.400Z",
+                        "source": "startup",
+                        "project_label": "mezzanine",
+                        "harness_label": "claude-code/2.1.240"
+                      },
+                      "activity": {
+                        "last_event_time": "2026-08-23T14:23:06.400Z",
+                        "last_received_at": "2026-08-23T14:23:10.400Z",
+                        "last_kind": "tool.start"
+                      },
+                      "delivery": {
+                        "last_receipt_at": "2026-08-23T14:23:14.201Z",
+                        "last_heartbeat_at": "2026-08-23T14:23:00.412Z",
+                        "no_data_since": null,
+                        "clock_skew_ms": 412,
+                        "spool_lag_events": 0,
+                        "oldest_unsent_age_s": null,
+                        "seq_epoch": "01K3T0000A5N7M2X9V4B6D0FGH",
+                        "last_seq": 48211
+                      },
+                      "badges": [],
+                      "badges_since": null,
+                      "enabled": true,
+                      "roundtable_agent_name": null,
+                      "roundtable_agent_name_check": null,
+                      "protocol_agent_name": "layout",
+                      "protocol_agent_name_check": "checked",
+                      "protocol_agent_role": "impl",
+                      "reporter": {
+                        "version": "0.1.0",
+                        "platform": "linux",
+                        "uptime_s": 401150,
+                        "selftest_failed": []
+                      },
+                      "retired": null,
+                      "derivation": {
+                        "computed_at": "2026-08-23T14:23:14.318Z",
+                        "fold_lag_ms": 117,
+                        "cursor_event_id": 9912837
+                      }
+                    },
+                    {
+                      "install_id": "aimla",
+                      "seat_id": "aimla-gone",
+                      "character": {
+                        "species": "frog"
+                      },
+                      "state_version": 5501,
+                      "render_state": "working",
+                      "link_state": "live",
+                      "activity_state": "working",
+                      "unknown_reason": null,
+                      "api_error_type": null,
+                      "blocked_since": null,
+                      "idle_since": null,
+                      "action": {
+                        "call_id": "7BC655J8KF8TH9EWZK4EXDAGBQ",
+                        "tool_name": "Bash",
+                        "descriptor": "Bash: composer test",
+                        "started_at": "2026-08-23T14:23:06.400Z",
+                        "started_received_at": "2026-08-23T14:23:10.400Z",
+                        "agent_scope": "main",
+                        "parent_call_id": null
+                      },
+                      "longest_open_call": {
+                        "call_id": "7BC655J8KF8TH9EWZK4EXDAGBQ",
+                        "tool_name": "Bash",
+                        "started_received_at": "2026-08-23T14:23:10.400Z"
+                      },
+                      "step": null,
+                      "open_calls": 1,
+                      "open_turn": true,
+                      "subagents": [],
+                      "subagents_open": 0,
+                      "task": {
+                        "title": "ingest endpoint",
+                        "source": "board_card",
+                        "ref": "card#7338",
+                        "as_of": "2026-08-23T14:05:00.000Z",
+                        "degraded": false
+                      },
+                      "context": {
+                        "used_pct": 73.2,
+                        "used_tokens": 146401,
+                        "total_tokens": 200000,
+                        "source": "harness",
+                        "sampled_at": "2026-08-23T14:41:00.310Z",
+                        "sampled_received_at": "2026-08-23T14:41:04.880Z"
+                      },
+                      "model_label": "claude-opus-5",
+                      "session": {
+                        "session_id": "0000157d-0000-4000-8000-000000005501",
+                        "started_at": "2026-08-23T14:21:14.400Z",
+                        "source": "startup",
+                        "project_label": "mezzanine",
+                        "harness_label": "claude-code/2.1.240"
+                      },
+                      "activity": {
+                        "last_event_time": "2026-08-23T14:23:06.400Z",
+                        "last_received_at": "2026-08-23T14:23:10.400Z",
+                        "last_kind": "tool.start"
+                      },
+                      "delivery": {
+                        "last_receipt_at": "2026-08-23T14:23:14.201Z",
+                        "last_heartbeat_at": "2026-08-23T14:23:00.412Z",
+                        "no_data_since": null,
+                        "clock_skew_ms": 412,
+                        "spool_lag_events": 0,
+                        "oldest_unsent_age_s": null,
+                        "seq_epoch": "01K3T0000A5N7M2X9V4B6D0FGH",
+                        "last_seq": 48211
+                      },
+                      "badges": [],
+                      "badges_since": null,
+                      "enabled": true,
+                      "roundtable_agent_name": null,
+                      "roundtable_agent_name_check": null,
+                      "protocol_agent_name": "gone",
+                      "protocol_agent_name_check": "checked",
+                      "protocol_agent_role": "impl",
+                      "reporter": {
+                        "version": "0.1.0",
+                        "platform": "linux",
+                        "uptime_s": 401150,
+                        "selftest_failed": []
+                      },
+                      "retired": null,
+                      "derivation": {
+                        "computed_at": "2026-08-23T14:23:14.318Z",
+                        "fold_lag_ms": 117,
+                        "cursor_event_id": 9912837
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            "delay_ms": 500
+          }
+        ]
+      },
+      "live_reads": {
+        "/api/fleet/snapshot": [
+          {
+            "status": 200,
+            "body": {
+              "api_version": 2,
+              "server_time": "2026-08-23T14:23:14.700Z",
+              "fleet": {
+                "db": "ok",
+                "fold": "ok",
+                "sweep": "ok",
+                "sweep_last_run_at": "2026-08-23T14:23:08.002Z",
+                "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z",
+                "max_fold_lag_ms": 117,
+                "seats_total": 1,
+                "seats_live": 1
+              },
+              "installs": [
+                {
+                  "install_id": "aimla",
+                  "seats": [
+                    {
+                      "install_id": "aimla",
+                      "seat_id": "aimla-layout",
+                      "character": {
+                        "species": "frog"
+                      },
+                      "state_version": 5502,
+                      "render_state": "working",
+                      "link_state": "live",
+                      "activity_state": "working",
+                      "unknown_reason": null,
+                      "api_error_type": null,
+                      "blocked_since": null,
+                      "idle_since": null,
+                      "action": {
+                        "call_id": "7BC655J8KF8TH9EWZK4EXDAGBQ",
+                        "tool_name": "Bash",
+                        "descriptor": "Bash: composer test",
+                        "started_at": "2026-08-23T14:23:06.400Z",
+                        "started_received_at": "2026-08-23T14:23:10.400Z",
+                        "agent_scope": "main",
+                        "parent_call_id": null
+                      },
+                      "longest_open_call": {
+                        "call_id": "7BC655J8KF8TH9EWZK4EXDAGBQ",
+                        "tool_name": "Bash",
+                        "started_received_at": "2026-08-23T14:23:10.400Z"
+                      },
+                      "step": null,
+                      "open_calls": 1,
+                      "open_turn": true,
+                      "subagents": [],
+                      "subagents_open": 0,
+                      "task": {
+                        "title": "ingest endpoint",
+                        "source": "board_card",
+                        "ref": "card#7338",
+                        "as_of": "2026-08-23T14:05:00.000Z",
+                        "degraded": false
+                      },
+                      "context": {
+                        "used_pct": 74.1,
+                        "used_tokens": 148200,
+                        "total_tokens": 200000,
+                        "source": "harness",
+                        "sampled_at": "2026-08-23T14:41:00.310Z",
+                        "sampled_received_at": "2026-08-23T14:41:04.880Z"
+                      },
+                      "model_label": "claude-opus-5",
+                      "session": {
+                        "session_id": "0000157d-0000-4000-8000-000000005501",
+                        "started_at": "2026-08-23T14:21:14.400Z",
+                        "source": "startup",
+                        "project_label": "mezzanine",
+                        "harness_label": "claude-code/2.1.240"
+                      },
+                      "activity": {
+                        "last_event_time": "2026-08-23T14:23:06.400Z",
+                        "last_received_at": "2026-08-23T14:23:10.400Z",
+                        "last_kind": "tool.start"
+                      },
+                      "delivery": {
+                        "last_receipt_at": "2026-08-23T14:23:14.201Z",
+                        "last_heartbeat_at": "2026-08-23T14:23:00.412Z",
+                        "no_data_since": null,
+                        "clock_skew_ms": 412,
+                        "spool_lag_events": 0,
+                        "oldest_unsent_age_s": null,
+                        "seq_epoch": "01K3T0000A5N7M2X9V4B6D0FGH",
+                        "last_seq": 48211
+                      },
+                      "badges": [],
+                      "badges_since": null,
+                      "enabled": true,
+                      "roundtable_agent_name": null,
+                      "roundtable_agent_name_check": null,
+                      "protocol_agent_name": "layout",
+                      "protocol_agent_name_check": "checked",
+                      "protocol_agent_role": "impl",
+                      "reporter": {
+                        "version": "0.1.0",
+                        "platform": "linux",
+                        "uptime_s": 401150,
+                        "selftest_failed": []
+                      },
+                      "retired": null,
+                      "derivation": {
+                        "computed_at": "2026-08-23T14:23:14.318Z",
+                        "fold_lag_ms": 117,
+                        "cursor_event_id": 9912837
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            "delay_ms": 400
+          }
+        ]
+      },
+      "messages": [
+        {
+          "at_ms": 300,
+          "envelope": {
+            "feed_version": 4,
+            "t": "fleet.health",
+            "server_time": "2026-08-23T14:23:14.700Z",
+            "fleet": {
+              "db": "ok",
+              "fold": "ok",
+              "sweep": "ok",
+              "sweep_last_run_at": "2026-08-23T14:23:08.002Z",
+              "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z",
+              "max_fold_lag_ms": 117,
+              "seats_total": 1,
+              "seats_live": 1
+            }
+          }
+        }
+      ],
+      "until_ms": 3000,
+      "final": {
+        "aimla-layout": {
+          "install_id": "aimla",
+          "seat_id": "aimla-layout",
+          "character": {
+            "species": "frog"
+          },
+          "state_version": 5502,
+          "render_state": "working",
+          "link_state": "live",
+          "activity_state": "working",
+          "unknown_reason": null,
+          "api_error_type": null,
+          "blocked_since": null,
+          "idle_since": null,
+          "action": {
+            "call_id": "7BC655J8KF8TH9EWZK4EXDAGBQ",
+            "tool_name": "Bash",
+            "descriptor": "Bash: composer test",
+            "started_at": "2026-08-23T14:23:06.400Z",
+            "started_received_at": "2026-08-23T14:23:10.400Z",
+            "agent_scope": "main",
+            "parent_call_id": null
+          },
+          "longest_open_call": {
+            "call_id": "7BC655J8KF8TH9EWZK4EXDAGBQ",
+            "tool_name": "Bash",
+            "started_received_at": "2026-08-23T14:23:10.400Z"
+          },
+          "step": null,
+          "open_calls": 1,
+          "open_turn": true,
+          "subagents": [],
+          "subagents_open": 0,
+          "task": {
+            "title": "ingest endpoint",
+            "source": "board_card",
+            "ref": "card#7338",
+            "as_of": "2026-08-23T14:05:00.000Z",
+            "degraded": false
+          },
+          "context": {
+            "used_pct": 74.1,
+            "used_tokens": 148200,
+            "total_tokens": 200000,
+            "source": "harness",
+            "sampled_at": "2026-08-23T14:41:00.310Z",
+            "sampled_received_at": "2026-08-23T14:41:04.880Z"
+          },
+          "model_label": "claude-opus-5",
+          "session": {
+            "session_id": "0000157d-0000-4000-8000-000000005501",
+            "started_at": "2026-08-23T14:21:14.400Z",
+            "source": "startup",
+            "project_label": "mezzanine",
+            "harness_label": "claude-code/2.1.240"
+          },
+          "activity": {
+            "last_event_time": "2026-08-23T14:23:06.400Z",
+            "last_received_at": "2026-08-23T14:23:10.400Z",
+            "last_kind": "tool.start"
+          },
+          "delivery": {
+            "last_receipt_at": "2026-08-23T14:23:14.201Z",
+            "last_heartbeat_at": "2026-08-23T14:23:00.412Z",
+            "no_data_since": null,
+            "clock_skew_ms": 412,
+            "spool_lag_events": 0,
+            "oldest_unsent_age_s": null,
+            "seq_epoch": "01K3T0000A5N7M2X9V4B6D0FGH",
+            "last_seq": 48211
+          },
+          "badges": [],
+          "badges_since": null,
+          "enabled": true,
+          "roundtable_agent_name": null,
+          "roundtable_agent_name_check": null,
+          "protocol_agent_name": "layout",
+          "protocol_agent_name_check": "checked",
+          "protocol_agent_role": "impl",
+          "reporter": {
+            "version": "0.1.0",
+            "platform": "linux",
+            "uptime_s": 401150,
+            "selftest_failed": []
+          },
+          "retired": null,
+          "derivation": {
+            "computed_at": "2026-08-23T14:23:14.318Z",
+            "fold_lag_ms": 117,
+            "cursor_event_id": 9912837
+          }
+        }
+      }
+    },
     "live_read_late_failure": {
       "why": "The connect read fails at 900 ms, after the newer read was applied.",
       "recovery": true,

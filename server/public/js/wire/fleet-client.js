@@ -352,8 +352,8 @@ export class FleetClient {
     #retired = new Set();
 
     /**
-     * key → how many full-snapshot reads this client had ISSUED when it first inserted the seat
-     * (`#snapshotReads` at that moment). § 2.3 row 4's backstop reads it.
+     * key → which full-snapshot read the client's first insert of the seat is dated by: the read that
+     * listed it, or, for a seat fetch, the newest one issued by then. § 2.3 row 4's backstop reads it.
      *
      * ⛔ AN ABSENCE CARRIES NO VERSION, SO THE BACKSTOP ASKS A QUESTION A VERSION CANNOT: was the seat
      * already held when this snapshot was READ? A seat the client inserted after the request went out
@@ -806,7 +806,7 @@ export class FleetClient {
         this.#read();
     }
 
-    /** `open` on stream `id` — the snapshot a grace or backed-off attempt waited for follows it. */
+    /** `open` on stream `id` — the snapshot a backed-off attempt waited for follows it. */
     #opened(id) {
         if (this.#stream === null || this.#stream.id !== id || this.#stream.ended) {
             return;
@@ -895,11 +895,16 @@ export class FleetClient {
     }
 
     /**
-     * § 2.2 step 9, "re-run from step 1": a new stream, and the snapshot — at once, or once the stream
-     * has opened where the grace or the backed-off cadence says so ("the first stream that opens
-     * carries `fleet.health` as its first message and the snapshot follows", F5; AT-D3-8's *no
-     * snapshot poll before the stream re-opened*). The next attempt is scheduled here too, and a
-     * recovery cancels it.
+     * § 2.2 step 9, "re-run from step 1": a new stream, and the snapshot at once — except that a server
+     * coming back is asked no more than the mode needs:
+     *
+     *   · in the reload grace, nothing here: the read behind the stream's first message is the one, so
+     *     a deploy costs each open tab one snapshot. A stream that opens and never speaks is polled
+     *     once the grace ends.
+     *   · on the backed-off cadence, once the stream has opened. That mode never becomes the polling
+     *     one, so without this read a stream that opens and never speaks would leave the page unread.
+     *
+     * The next attempt is scheduled here too, and a recovery cancels it.
      */
     #rerun() {
         this.#retryTimer = null;
@@ -908,12 +913,10 @@ export class FleetClient {
             return;
         }
 
-        const waitForOpen = this.#mode === 'grace' || this.#mode === 'backoff';
-
         this.#open();
-        this.#stream.snapshotOnOpen = waitForOpen;
+        this.#stream.snapshotOnOpen = this.#mode === 'backoff';
 
-        if (!waitForOpen) {
+        if (this.#mode !== 'backoff' && this.#mode !== 'grace') {
             this.#poll();
         }
 
@@ -1276,7 +1279,7 @@ export class FleetClient {
         for (const install of body.installs) {
             for (const row of install.seats) {
                 listed.add(keyOf(row));
-                this.#replaceIfHigher(row, 'snapshot', body.server_time);
+                this.#replaceIfHigher(row, 'snapshot', body.server_time, issued);
                 this.#stampIfHeld(row, body.server_time);
             }
         }
@@ -1298,7 +1301,7 @@ export class FleetClient {
      * `#insertedAt` dates each held key against the reads issued so far, so a seat provisioned,
      * delta'd and fetched inside the snapshot's own round trip — the hazard § 2.3 row 4 names — is
      * kept, and every seat the client held before the read went out is judged by the population the
-     * read returned.
+     * read returned. So is a seat an OLDER read listed, however late that read answered.
      */
     #backstop(listed, issued, serverTime) {
         for (const k of [...this.#seats.keys()]) {
@@ -1745,7 +1748,7 @@ export class FleetClient {
      * The wording is § 5.5's, ratified by the operator (card#7341, 2026-09-25): the facts in the
      * office's nouns (§ 4.6: a room is an install) and nothing else.
      */
-    #replaceIfHigher(row, source, serverTime) {
+    #replaceIfHigher(row, source, serverTime, read = this.#snapshotReads) {
         const k = keyOf(row);
         const held = this.#seats.get(k);
 
@@ -1757,7 +1760,7 @@ export class FleetClient {
             const newRoom = arrived && !this.#holdsRoom(row.install_id);
 
             if (held === undefined) {
-                this.#insertedAt.set(k, this.#snapshotReads);
+                this.#insertedAt.set(k, read);
             }
 
             this.#seats.set(k, row);

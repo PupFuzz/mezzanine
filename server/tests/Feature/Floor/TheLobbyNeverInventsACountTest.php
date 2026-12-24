@@ -194,15 +194,9 @@ class TheLobbyNeverInventsACountTest extends TestCase
 
     public function test_red_the_lobbys_own_trigger_beside_the_protocols_is_caught(): void
     {
-        // The stream speaks before the disagreement, as a server's does: a refresh asked for while the
+        // The stream speaks before the disagreement: a refresh asked for while the
         // read behind that first message is out joins it, and would hide the second fetch.
-        $fixture = $this->fixture('lobby_short');
-        $snapshot = $fixture['http']['/api/fleet/snapshot'][0]['body'];
-        $spoken = ['messages' => [
-            ['at_ms' => 100, 'envelope' => ['t' => 'fleet.health', 'server_time' => $snapshot['server_time'],
-                'fleet' => $snapshot['fleet']] + $fixture['messages'][0]['envelope']],
-            ...$fixture['messages'],
-        ]];
+        $spoken = $this->streamSpeaksFirst('lobby_short', 100);
 
         $this->assertSame([], $this->shortDefects($this->replay('lobby_short', null, $spoken)));
 

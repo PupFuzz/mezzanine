@@ -269,7 +269,8 @@ it opens — installs the client has never heard of included — and the per-ins
                                          10 s cadence, inside the RELOAD GRACE below --
                                          unless F8's banner already fired, in which case
                                          nothing is re-opened; otherwise as step 7
- 9. reconnect                          -> re-run from step 1
+ 9. reconnect                          -> re-run from step 1; inside the RELOAD GRACE without
+                                         step 3, step 6b's read being the one it needs
 ```
 
 ⛔ **Step 6b closes the connect window; steps 1–5 alone do not.** The stream and the snapshot are
@@ -283,7 +284,9 @@ leaves a floor. **The layout is re-read for the same reason and has no other rec
 then fetched when the version the layout reports is not the one held, or when its last request failed: the
 `room.map` that [§ 9](#9-failure-paths-and-their-observables) F16 waits for may be the message lost. **What it costs** is one snapshot
 request and at most one layout request per stream that speaks — two snapshot reads on a page load, where
-there was one. **Two reads can overlap, and the later-issued one decides**: an answer to an older read
+there was one. **A deploy re-opens every tab's stream at once, so a re-open inside the reload grace issues
+step 6b's read alone**: a stream that opens there and never speaks is read once the grace ends, by step 7's
+poll. **Two reads can overlap, and the later-issued one decides**: an answer to an older read
 than the one applied is dropped whole, its failure included, because a seat only it lists would otherwise
 come back after the newer one removed it. A `coord.round` published before the cursor was read is not
 recovered, and is not owed: it is an animation that happened before the page was listening
@@ -348,7 +351,7 @@ runs inside it), so every attempt until the window closes is refused `503` and e
 the refusal [D2 § 8.3](FLEET-STATE.md#83-the-websocket-delta-feed)'s `feed.close` row declares and
 hands to this section. **The reload grace is 60 s from the `feed.close`:** an attempt that errors
 before `open` inside it renders nothing and is retried on the cadence, and the grace ends on the first
-stream that opens and delivers a message, which re-runs steps 1–5 and renders without animation
+stream that opens and delivers a message, whose snapshot (step 6b) renders without animation
 ([§ 6.5](#65-a-snapshot-never-animates)). The 60 s is the longest the window can stay closed after the
 row is written, plus one 10 s re-open interval so that the first attempt after it closes still lands
 inside — derived at [§ 12](#12-every-number-and-where-it-comes-from)'s row of that name from the

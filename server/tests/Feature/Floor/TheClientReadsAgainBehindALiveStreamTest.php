@@ -86,6 +86,17 @@ class TheClientReadsAgainBehindALiveStreamTest extends TestCase
         $this->assertCount(2, $late['streams'], 'the control did not bite: the late failure was acted on and the stream stayed');
     }
 
+    /** A seat retired between the two reads goes with the newer one, though both were out when the older one listed it. */
+    public function test_a_seat_only_the_older_read_listed_is_removed_by_the_newer_one(): void
+    {
+        $this->assertSame($this->fixture('live_read_retired')['final'], $this->finalSeats($this->replay('live_read_retired')));
+
+        $undated = $this->mutatedModules(['fleet-client.js', "'snapshot', body.server_time, issued);", "'snapshot', body.server_time);"]);
+
+        $this->assertArrayHasKey('aimla-gone', $this->finalSeats($this->replay('live_read_retired', $undated)),
+            'the control did not bite: a seat dated by the newest read issued was still removed');
+    }
+
     /** @return array{string, int} the drawn floor's name, and how many times its room's map was fetched */
     private function floorAndMaps(array $result): array
     {

@@ -15,10 +15,9 @@ use Illuminate\Support\Facades\Schema;
  * row carrying it would be fanned out to every open stream (§ 6.4's comment on the column).
  *
  * ONE DEPARTURE FROM § 6.4's TEXT, AND § 6.4 NOW SAYS SO: `created_at` has NO `DEFAULT
- * CURRENT_TIMESTAMP(3)`. The writer stamps it (`App\Feed\Outbox`) from the same application clock the
- * handler's visibility-lag term is computed against, which is how `events.received_at` and § 6.5's fold
- * lag already work. A store-clock default read against an application-clock `server_now` would put
- * the two hosts' clock skew inside a 2 s bound (§ 6.1 puts the store on its own host).
+ * CURRENT_TIMESTAMP(3)`. The writer stamps it (`App\Feed\Outbox`) from the application clock, which is
+ * the clock § 6.7's purge measures a row's 60 s retention with. Delivery does not read it: a stream
+ * reads by `id` (§ 8.3).
  *
  * `install_id` is spelled as `installs.install_id` is (ASCII, binary collation, 32), because § 9's
  * per-subscriber filter keys on it and a second collation for one identifier is a join that silently

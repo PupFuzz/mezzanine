@@ -323,6 +323,18 @@ class ARefusalIsNeverAnEmptyOfficeTest extends TestCase
         return $defects;
     }
 
+    /** The grace's re-open waits for the stream to speak before it reads. One that never does is polled once the grace is over. */
+    public function test_a_stream_that_opens_in_the_grace_and_never_speaks_is_polled_when_the_grace_ends(): void
+    {
+        $close = $this->messageAt('reload_known_8s', 'feed.close');
+        $mute = ['until_ms' => 80000, 'messages' => array_values(array_filter($this->fixture('reload_known_8s')['messages'],
+            static fn (array $m): bool => $m['at_ms'] <= $close))];
+        $reads = array_values(array_filter($this->snapshotRequestTimes($this->replay('reload_known_8s', null, $mute)),
+            static fn (int $at): bool => $at > $close));
+
+        $this->assertSame([$close + 60000, $close + 70000], $reads);
+    }
+
     /** @return array<string, string> */
     private function graceDefects(string $run, ?string $dir = null): array
     {
@@ -367,11 +379,11 @@ class ARefusalIsNeverAnEmptyOfficeTest extends TestCase
             $defects['cadence'] = 're-opens at ['.implode(', ', $attempts).']';
         }
 
-        // No snapshot poll before the stream re-opened. Each connect reads twice: as it opens, and again
-        // behind its stream's first message.
+        // No snapshot poll before the stream re-opened, and one read once it speaks. The page's load
+        // reads twice: at once, and again behind its stream's first message.
         $polls = $this->snapshotRequestTimes($result);
 
-        if ($polls !== [0, min(array_column($fixture['messages'], 'at_ms')), $acceptAt, $spoke]) {
+        if ($polls !== [0, min(array_column($fixture['messages'], 'at_ms')), $spoke]) {
             $defects['poll'] = 'snapshot requests at ['.implode(', ', $polls).']';
         }
 
