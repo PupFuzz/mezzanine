@@ -976,6 +976,8 @@ WALL_CLOCK_SOURCES = {
         "the time since this process began, subtracted from now() for flusher.lock's `began_at`; only the "
         "installer reads that key (install.js `holderRuns`), and install.selftest.py runs the reporter on the wall "
         "clock, so no case in this suite compares it with anything",
+    ("drainInbox", "setImmediate("):
+        "a yield to the event loop between two batches of the tray's deliveries: it waits for no time to pass",
 }
 
 
@@ -1011,8 +1013,8 @@ def clock_inventory_ok(src: str) -> tuple:
 eq("the reporter reads one clock the file replaces, Date.now(), and only in the seat clock (CLOCK_OFFSET, now) and "
    f"the functions fixed-clock.cjs leaves on the wall clock ({sorted(WALL_CLOCK_READERS)}), each of which still reads "
    "it; its other clock reads are the classified wall sources "
-   f"({sorted(f'{d}: {r}' for d, r in WALL_CLOCK_SOURCES)}) — no new Date(), performance.now, process.hrtime, "
-   "setInterval or setImmediate", ([], [], [], []), clock_inventory_ok(REPORTER.read_text(encoding="utf-8")))
+   f"({sorted(f'{d}: {r}' for d, r in WALL_CLOCK_SOURCES)}) — no other new Date(), performance.now, "
+   "process.hrtime, setInterval or setImmediate", ([], [], [], []), clock_inventory_ok(REPORTER.read_text(encoding="utf-8")))
 _inv_src = REPORTER.read_text(encoding="utf-8").replace(
     "function releaseWriteLock(spool) {", "function releaseWriteLock(spool) {\n  const x = new Date(); void x;", 1)
 eq("RED (the inventory): a clock read the file does not replace — `new Date()` — is named", (["new Date()"], [], [], []),
@@ -2520,7 +2522,7 @@ JS_FIXTURES = json.loads(subprocess.run(
     ["node", "-e", "process.stdout.write(JSON.stringify(require(process.argv[1]).SANITIZER_FIXTURES"
      ".map((f) => ({ n: f.n, rules: f.rules }))))", str(REPORTER)],
     capture_output=True, text=True, check=True).stdout)
-eq("the reporter's fixtures are exactly § 7.5's descriptor rows", DOC_FIXTURES, [f["n"] for f in JS_FIXTURES])
+eq("the reporter's fixtures are exactly § 7.5's descriptor and `purpose` rows", DOC_FIXTURES, [f["n"] for f in JS_FIXTURES])
 eq("GREEN: every fixture matches its exact output AND its documented rule trace",
    [], [d for d in rep["detail"]["sanitizer_fixtures"] if not d["pass"]])
 eq("  … and the selftest ran every one of them", DOC_FIXTURES, [d["fixture"] for d in rep["detail"]["sanitizer_fixtures"]])
@@ -2567,11 +2569,12 @@ redgreen("sanitizer layer 1 — the allowlist (§ 7.1)",
 # fixture 37's `--pw zq9w8kabc`, the same credential-on-argv shape, fail with them.
 p_r5 = plant_src(
     (r"  run\(5, /[^\n]*\n[^\n]*\n", "  // rule 5 removed by plant\n"),
-    (r"\(\?!\[A-Za-z\]\)\(\?:\\s\*\[:=\]\\s\*\|\\s\+\)", "(?![A-Za-z])(?:\\s*[:=]\\s*)"),
-    (r"\(\?:\\s\*=\\s\*\|\\s\+\)", "(?:\\s*=\\s*)"))
+    (r"const KEYWORD_SEP_RE = [^\n]*", r"const KEYWORD_SEP_RE = /\s*[:=]\s*(?=\S)/y;"),
+    (r"const FLAG_SEP_RE = [^\n]*", r"const FLAG_SEP_RE = /\s*=\s*(?=\S)/y;"))
 _, rep_r5 = selftest(s1, reporter=p_r5)
-eq("RED: reverting to the pre-extension rule 4 with no rule 5 fails fixtures 9, 10, 11, 28 and 37 ALONE",
-   [9, 10, 11, 28, 37], [d["fixture"] for d in rep_r5["detail"]["sanitizer_fixtures"] if not d["pass"]])
+eq("RED: reverting to the pre-extension rule 4 with no rule 5 fails fixtures 9, 10, 11, 28 and 37, and the `purpose` "
+   "rows 48, 49 and 50 whose word after a keyword it takes, ALONE",
+   [9, 10, 11, 28, 37, 48, 49, 50], [d["fixture"] for d in rep_r5["detail"]["sanitizer_fixtures"] if not d["pass"]])
 survivors = {d["fixture"]: d["got"] for d in rep_r5["detail"]["sanitizer_fixtures"] if not d["pass"]}
 eq("  … and every credential-on-argv appears VERBATIM in the descriptor", True,
    "hunter2" in survivors[9] and "admin:s3cr3t" in survivors[10] and "S3cr3tP@ss" in survivors[11])
@@ -2599,23 +2602,23 @@ redgreen("sanitizer traces (AT-2 consistency check)",
 CARD_11292_REDS = [
     ("rule 3's shape list back to its pre-card#11292 prefixes, no JWT", [22, 26, 41, 42], plant_src(
         (r"const CRED_PREFIX_RE = /[^\n]*/g;",
-         r"const CRED_PREFIX_RE = /\b(gh[pousr]_|github_pat_|sk-|sk_live_|sk_test_|xox[abposr]-|AKIA|ASIA|glpat-|AIza|mzn_|mzr_)[A-Za-z0-9_-]{8,}/g;"))),
+         r"const CRED_PREFIX_RE = /\b(gh[pousr]_|github_pat_|sk-|sk_live_|sk_test_|xox[abposr]-|AKIA|ASIA|glpat-|AIza|mzn_|mzr_)[A-Za-z0-9_-]{8,}/g;"),
+        (r"const JWT_RE = /[^\n]*/g;", "const JWT_RE = /(?!)/g;"))),
     ("rule 4a (credential headers) removed", [23, 24, 25], plant(
         ("  run(4, /\\b((?:proxy-)?authorization", "  if (0) run(4, /\\b((?:proxy-)?authorization"))),
     ("rule 4b narrowed to the bare keyword words (no flag or assignment NAME containing one)",
      [18, 19, 20, 21, 28, 31, 37, 38, 39], plant(
-        (r"|(-{1,2}[A-Za-z0-9_.-]*?(?:pass|pwd|pw|secret|token|key|auth|credential|cookie)[A-Za-z0-9_.-]*(?:\s*=\s*|\s+))"
-         r"|([A-Za-z0-9_.-]*?(?:pass|pwd|pw|secret|token|key|auth|credential|cookie)[A-Za-z0-9_.-]*\s*[:=]\s*))", ")"))),
+        ("hasPart = NAME_PART_RE.test(name)", "hasPart = false"))),
     ("rule 4d (quoted JSON / dict keys) removed", [34, 35, 36], plant(
-        ("  run(4, /((\\\\?[\"'])", "  if (0) run(4, /((\\\\?[\"'])"))),
+        ("  run(4, quotedKeys(", "  if (0) run(4, quotedKeys("))),
     ("rule 4c (secrets-store writes) removed", [27], plant(("  if (vault) {", "  if (0) {"))),
     ("rule 7c (mixed-case base64url runs) removed", [32], plant(
         ("  run(7, /(?<![A-Za-z0-9_-])", "  if (0) run(7, /(?<![A-Za-z0-9_-])"))),
     ("rule 9's IPv6 pass removed", [44, 45], plant(
-        ("  run(9, /\\[[0-9A-Fa-f:.]*", "  if (0) run(9, /\\[[0-9A-Fa-f:.]*"))),
+        ("  run(9, /\\[(?=", "  if (0) run(9, /\\[(?="))),
     ("rule 9b (the host of a URL) removed", [2, 30, 43], plant(
         ("  run(9, /(?<=[A-Za-z0-9+.-]", "  if (0) run(9, /(?<=[A-Za-z0-9+.-]"))),
-    ("rule 9c (dotted host names) removed", [29, 31], plant(
+    ("rule 9c (dotted host names) removed", [29, 31, 51], plant(
         ("  run(9, HOST_NAME_RE,", "  if (0) run(9, HOST_NAME_RE,"))),
 ]
 _reds = []
@@ -2628,7 +2631,7 @@ for label, want, planted in CARD_11292_REDS:
 # longer last label as a "TLD" eats `setup.py` and `README.md`, and fixture 33 exists to say so.
 # Two more over-redaction pins, each with its own RED: fixture 40 (`upward` holds `pw`, and only an
 # assignment or flag shape may take it) and fixture 46 (`cafe::babe` is two hex groups around `::`).
-p_pw = plant(("[A-Za-z0-9_.-]*\\s*[:=]\\s*))(\"", "[A-Za-z0-9_.-]*(?:\\s*[:=]\\s*|\\s+)))(\""))
+p_pw = plant((r"const ASSIGN_SEP_RE = /\s*[:=]\s*(?=\S)/y;", r"const ASSIGN_SEP_RE = /(?:\s*[:=]\s*|\s+)(?=\S)/y;"))
 _, rep_pw = selftest(s1, reporter=p_pw)
 eq("RED: a keyword-containing NAME taking a bare-space separator fails fixture 40 (prose read as argv)",
    False, [d for d in rep_pw["detail"]["sanitizer_fixtures"] if d["fixture"] == 40][0]["pass"])
@@ -2642,7 +2645,159 @@ f33 = [d for d in rep_tld["detail"]["sanitizer_fixtures"] if d["fixture"] == 33]
 eq("RED: rule 9c with an uncurated TLD set fails fixture 33 (file names read as hosts)", False, f33["pass"])
 redgreen("sanitizer — card#11292's secret and host shapes (§ 7.3 rules 3, 4, 7, 9)",
          "; ".join(_reds) + f"; uncurated TLDs -> fixture 33 = {f33['got']!r}",
-         "every mechanism present -> fixtures 18-46 pass with output and trace exact")
+         "every mechanism present -> fixtures 18-55 pass with output and trace exact")
+
+
+print("\n== 2a. A LONG VALUE COSTS TIME IN PROPORTION, AND LOSES NO REDACTION FOR IT (D1 § 7.3) ==")
+# THE PREVIOUS BUILD IS THE REFERENCE for what is redacted, read out of history as Case F of § 23 reads its own: its
+# rules were the plain patterns, slow on long runs and right on every short one. The corpus is generated from the
+# pieces the rules are made of, by a seeded generator, so a run is reproducible and a failure prints its input.
+UNBOUNDED_BUILD = "bad1d0285dfddb266f7d6a15aee26b6bc34c130a"
+_san = tmpdir("fr-sanitize-")
+_ub = subprocess.run(["git", "-C", str(HERE), "show", f"{UNBOUNDED_BUILD}:fleet-reporter/fleet-reporter.js"],
+                     capture_output=True, text=True)
+(_san / "previous.js").write_text(_ub.stdout, encoding="utf-8")
+(_san / "drive.js").write_text(r"""
+const [what, build, previous, seed, cases] = process.argv.slice(2);
+const N = require(build), P = require(previous);
+let x = +seed;
+const rnd = () => { x = (x * 1103515245 + 12345) & 0x7fffffff; return x / 0x7fffffff; };
+const pick = (a) => a[Math.floor(rnd() * a.length)];
+const some = (n, f, sep) => Array.from({ length: 1 + Math.floor(rnd() * n) }, f).join(sep || '');
+const PIECES = ['key', 'pw', 'pass', 'password', 'pwd', 'secret', 'token', 'api_key', 'api-key', 'auth', 'bearer', 'credential',
+  'cookie', 'set-cookie', 'authorization', 'proxy-authorization', 'Basic ', 'Bearer ', '--', '-', '-u', '-p', '--user', '--token',
+  '=', ':', ': ', ' = ', ' ', '  ', '\n', '\t', '\r', '.', '_', '"', "'", '\\"', "\\'", '\\', '{', '}', '${', '${X:-', '${Y:=', '$',
+  '@', '/', '://', 'http://', '~/', './', 'C:\\Users\\bob\\', '/home/bob/', '/Users/', 'a', 'b1', 'hunter2', 'abcdef0123456789abcdef01',
+  'aB3dEf6hIj9kLm2nOp5qRs8tUv1wXy4zQ7r', 'ghp_ABCDEFGH1', 'sk-abcdefgh', 'npm_' + 'A1'.repeat(15), 'SG.', 'eyJ', 'eyJabcdefgh',
+  'eyJabcdefgh.eyJabcdefgh.sig', '.eyJabcdefgh.', 'example.com', 'db.internal', '1.2.3.4', '255.', '::', '2001:db8::1', '[', ']', '[::1]',
+  'vault write ', 'vault kv put ', '\x1b[31m', '\x1b]', '\x07', '\x1b', '\x1b\\', '\ud800', '\udc00', '\u00e9', '+', '\u203a', '\u2039', ','];
+const WORDS = ['s3cretA', 'hunter2', 'two', 'a@b.com', 'a@b.co+c@d.co', 'x=1', '--pw', 'key=v', 'db.internal', '/home/bob/x', 'ghp_ABCDEFGH1', '_', "'", '"',
+  '\\"', '${Q:-z}', '}', '\x07', '\n'];
+const NAMES = ['password', '--db-pass', 'PGPASSWORD', 'a.b.key', 'x.--token', 'x.--pw.db', 'api_key', '-storepass', 'user', 'cookie', 'Authorization', 'n'];
+const words = () => some(4, () => pick(WORDS), pick([' ', '  ', '\t']));
+/* The shapes whose far end can be past the window, and one that has none. */
+const spans = [(q) => pick(NAMES) + pick(['=', ': ', ' ', ' = ']) + q + words() + q, (q) => q + pick(NAMES) + q + pick([':', ' : ']) + q + words() + q,
+  () => '${X:-' + words() + '}', () => '\x1b]' + words() + pick(['\x07', '\x1b\\']), (q) => 'vault write p ' + pick(NAMES) + '=' + q + words() + q,
+  () => pick(NAMES) + pick([': ', '=', ' ']) + words()];
+const text = () => (rnd() < 0.5 ? some(14, () => pick(PIECES))
+  : some(4, () => (rnd() < 0.75 ? pick(spans)(pick(['"', "'", '\\"', "\\'"])) : pick(PIECES)), pick([' ', '', ','])));
+const bad = [];
+let ran = 0;
+if (what === 'same') {
+  for (; ran < +cases; ran++) {
+    const s = text();
+    for (const cap of [200, 1e6]) {
+      const [a, b] = [P, N].map((m) => JSON.stringify(m.sanitize(s, cap)));
+      if (a !== b) { bad.push([s, a, b]); break; }
+    }
+  }
+} else if (what === 'cut') {
+  /* The window set inside the text: what is sent is the start of what the whole text gives, or that and a marker. */
+  while (ran < +cases) {
+    const s = text();
+    N.K.SANITIZE_MAX = Math.floor(rnd() * s.length);
+    if (s.length <= N.K.SANITIZE_MAX) continue;
+    ran++;
+    const whole = P.sanitize(s, 1e6).text, r = N.sanitize(s, 1e6), got = r.text.replace(/\u2026$/, '').trimEnd();
+    const kept = got.replace(/\u2039redacted(:\w+)?\u203a["'\\]*$/, '');
+    if (!r.truncated || !(whole.startsWith(got) || (kept !== got && whole.startsWith(kept)))) bad.push([N.K.SANITIZE_MAX, s, whole, r.text]);
+  }
+} else {
+  /* GROWTH: processor time over four times the text, the best of several, the window out of the way. */
+  N.K.SANITIZE_MAX = Infinity;
+  for (const [head, unit, tail, n] of JSON.parse(seed)) {
+    const best = [Infinity, Infinity];
+    const s = [n, 4 * n].map((k) => head + unit.repeat(Math.ceil(k / unit.length)).slice(0, k) + tail);
+    for (let i = 0; i < +cases; i++) for (const k of [0, 1]) {
+      const c = process.cpuUsage(); N.sanitize(s[k], 200); const d = process.cpuUsage(c);
+      best[k] = Math.min(best[k], d.user + d.system);
+    }
+    bad.push([unit, +(best[1] / best[0]).toFixed(1)]); ran++;
+  }
+}
+process.stdout.write(JSON.stringify({ ran, n: bad.length, bad: what === 'grow' ? bad : bad.slice(0, 2) }));
+""", encoding="utf-8")
+
+
+def drive_sanitize(what: str, build: Path, arg, cases: int) -> dict:
+    r = subprocess.run(["node", str(_san / "drive.js"), what, str(build), str(_san / "previous.js"),
+                        arg if isinstance(arg, str) else str(arg), str(cases)], capture_output=True, text=True, cwd=str(HERE))
+    return json.loads(r.stdout) if r.returncode == 0 else {"ran": 0, "n": -1, "bad": r.stderr[-400:]}
+
+
+# (before, the repeated piece, after, the length the growth is measured from: on the previous build, on this one).
+SLOW_SHAPES = [
+    ("rule 1, a scheme's letters", "", "a", "!", 3200, 32000),
+    ("rule 2, defaults never closed", "", "${a:-", "", 6400, 32000),
+    ("rule 3, a run that opens like a JWT over and over", "", "eyJ-", "!", 3200, 32000),
+    ("rule 4b, a dotted name", "", "key.", "!", 200, 32000),
+    ("rule 4b, a name with nothing after it", "", "k", "!", 3200, 32000),
+    ("rule 4b, the shortest keyword", "", "pw.", "!", 200, 32000),
+    ("rule 4c, a dotted name with no `=`", "vault write ", "a.", "!", 1600, 32000),
+    ("rule 4d, a quoted name", '"', "key", "!", 1600, 32000),
+    ("rule 5, spaces after a flag, to the end", "-u", " ", "", 3200, 32000),
+    ("rule 8, a dotted run with no domain after its `@`", "", "x.", "@!", 3200, 32000),
+    ("rule 9, a bracket never closed", "[", ":", "!", 3200, 32000),
+    ("one rule's markers beside another's matches", "", "key=x a@b.c ", "", 40000, 32000),
+]
+GROWTH_MAX = 8                             # linear is 4, quadratic 16
+
+
+def growth(build: Path, column: int, tries: int) -> dict:
+    d = drive_sanitize("grow", build, json.dumps([[h, u, t, (old, new)[column]] for _, h, u, t, old, new in SLOW_SHAPES]), tries)
+    return {SLOW_SHAPES[i][0]: g for i, (_, g) in enumerate(d["bad"])} if d["ran"] else {"failed": d["bad"]}
+
+
+if _ub.returncode != 0:
+    skip(f"the sanitizer against the previous build: this clone has no commit {UNBOUNDED_BUILD} (a shallow checkout)")
+else:
+    sm = drive_sanitize("same", REPORTER, 7, 3000)
+    eq("GREEN: over 3,000 generated texts, text, flag, rules and count are the previous build's, exactly", (3000, 0, []),
+       (sm["ran"], sm["n"], sm["bad"]))
+    ct = drive_sanitize("cut", REPORTER, 8, 6000)
+    eq("GREEN: over 6,000 texts longer than the window, what is sent is the start of what the whole text gives, or that "
+       "and a marker", (6000, 0, []), (ct["ran"], ct["n"], ct["bad"]))
+    SAME_REDS = [
+        ("a flag after a dot not tried", ("run.indexOf('.-') + 1]", "0]")),
+        ("an address right after another not tried", ("EMAIL_HERE_RE.exec(s) || EMAIL_RE.exec(s)", "EMAIL_RE.exec(s)")),
+        ("a marker not kept from later rules", ("if (next < st.locks.length && st.locks[next][0] < me) continue;", "")),
+    ]
+    CUT_REDS = [
+        ("a quoted value ending past the window read as words", ("if (cut && (s[at] ===", "if (0 && (s[at] ===")),
+        ("a quoted key's value ending past the window left in", ("if (cut) return { open: at }; continue;", "continue;")),
+        ("a default or a title ending past the window left in", ("return cut ? { open: m.index } : null;", "return null;")),
+        ("the window ending inside a word", ("  let i = s.length - 1;\n  while (i > 0 && !/\\s/.test(s[i])) i--;", "  let i = s.length - 1;")),
+    ]
+    _sr = {what: drive_sanitize("same", plant(sub), 7, 3000)["n"] for what, sub in SAME_REDS}
+    _cr = {what: drive_sanitize("cut", plant(sub), 8, 6000)["n"] for what, sub in CUT_REDS}
+    for what, n in [*_sr.items(), *_cr.items()]:
+        eq(f"RED: {what} differs on {n} of them", True, n > 0)
+    g_new, g_old = growth(REPORTER, 1, 9), growth(_san / "previous.js", 0, 3)
+    eq(f"GREEN: over four times the text, no slow shape takes {GROWTH_MAX} times the processor time ({g_new})", [],
+       [k for k in ["failed", *(x[0] for x in SLOW_SHAPES)] if (k in g_new) != (k != "failed") or (k != "failed" and g_new[k] >= GROWTH_MAX)])
+    eq(f"RED (the previous build): every one does ({g_old})", [],
+       [x[0] for x in SLOW_SHAPES if not g_old.get(x[0], 0) >= GROWTH_MAX])
+
+    # THE WINDOW is what holds a text of any length to one cost: past it, more text changes nothing.
+    _big = r"""
+const m = require(process.argv[1]), unit = 'run --key=x ';
+const at = (n) => m.sanitize(unit.repeat(Math.ceil(n / unit.length)).slice(0, n), 1e9);
+const a = at(m.K.SANITIZE_MAX + 100), b = at(1e6);
+process.stdout.write(JSON.stringify([a.redactions, b.redactions, a.text === b.text, b.truncated]));
+"""
+
+    def window(build: Path) -> list:
+        return json.loads(subprocess.run(["node", "-e", _big, str(build)], capture_output=True, text=True, check=True).stdout)
+
+    wn = window(REPORTER)
+    wr = window(plant(("if (s.length <= K.SANITIZE_MAX) return", "if (true) return")))
+    eq("GREEN: a million characters are read as far as the window and no further, and the text says it was shortened",
+       (True, True, True), (wn[0] == wn[1] > 0, wn[2], wn[3]))
+    eq(f"RED (no window): all of it is read ({wr[1]} redactions against {wn[1]})", True, wr[1] > wr[0])
+    redgreen("a long value costs time in proportion (D1 § 7.3)",
+             f"the previous build over 4x the text -> {g_old}; texts that differ, by defect -> {_sr | _cr}; no window -> "
+             f"{wr[1]} redactions in 1,000,000 characters",
+             f"{g_new}; 3,000 texts identical, 6,000 cut texts safe; {wn[1]} redactions in 1,000,000 characters")
 
 
 print("\n== 2b. `descriptors` — HOW MUCH OF THE ALLOWLIST A SEAT SENDS (D1 § 3.1, card#11292) ==")
@@ -2712,6 +2867,94 @@ redgreen("`descriptors` (D1 § 3.1, card#11292)",
          f"absent/full -> {d_full['descriptors']}; paths -> {d_paths['descriptors']}; none -> "
          f"{d_none['descriptors']}, title {d_none['title']!r}; typo -> none + config_invalid "
          f"{d_typo['config_invalid']}")
+
+
+print("\n== 2c. `purpose` — WHAT A BASH CALL IS FOR, IN THE AGENT'S OWN WORDS (D1 § 6.5, § 7.1) ==")
+# Driven through real hooks and read off the spool line: the text is built, gated by `descriptors` and capped at the
+# emit site, and § 2's fixture rows see only the function.
+PURPOSE = "Run the export tests"
+PURPOSE_SECRETS = ("ghp_ABCDEF1234567890abcdef1234", "ops@example.org", "/home/alice/")
+PURPOSE_PLANTED = f"Copy {PURPOSE_SECRETS[0]} from {PURPOSE_SECRETS[2]}notes.txt to {PURPOSE_SECRETS[1]}"
+NO_PURPOSE = {"purpose": None, "purpose_truncated": False}
+
+
+def drive_purpose(name: str, desc=ABSENT, *, mode=ABSENT, tool: str = "Bash", reporter: Path = REPORTER) -> dict:
+    s = seat(name)
+    if mode is not ABSENT:
+        s.cfg["descriptors"] = mode
+        s.write_cfg()
+    ti = {"command": "make deploy"} if desc is ABSENT else {"command": "make deploy", "description": desc}
+    hook(s, "PreToolUse", pre(tool=tool, ti=ti), reporter=reporter)
+    starts = [e for e in s.events() if e["kind"] == "tool.start"]
+    assert len(starts) == 1, starts
+    return {"wire": {k: v for k, v in starts[0]["data"].items() if k.startswith("purpose")},
+            "line": json.dumps(starts[0], ensure_ascii=False), "counters": s.counters(),
+            "present": s.predicates().get("bash_description_present")}
+
+
+pu = drive_purpose("purpose-built", PURPOSE)
+eq("GREEN: a Bash call's description leaves as `purpose`", {"purpose": PURPOSE, "purpose_truncated": False}, pu["wire"])
+pu_r = drive_purpose("purpose-built-red", PURPOSE, reporter=plant(
+    ("toolName === 'Bash' && mode === 'full' ? toolInput.description : null", "null")))
+eq("RED (the description not read): `purpose` is null", NO_PURPOSE, pu_r["wire"])
+eq("GREEN: a tool that is not Bash sends none, a dispatch and an MCP tool's `description` included",
+   [NO_PURPOSE] * 2, [drive_purpose(f"purpose-tool-{i}", PURPOSE, tool=t)["wire"]
+                      for i, t in enumerate(("Agent", "mcp__vault__read"))])
+
+PURPOSE_MODES = ("paths", "none", "path")
+pm = [drive_purpose(f"purpose-{m}", PURPOSE, mode=m) for m in PURPOSE_MODES]
+eq('GREEN: "paths", "none" and an unrecognised `descriptors` value each send none', [NO_PURPOSE] * 3, [d["wire"] for d in pm])
+eq("  … and the text is nowhere in the event", [False] * 3, [PURPOSE in d["line"] for d in pm])
+eq("  … while the predicate still reads the payload, so a seat that sends less does not read as a moved harness",
+   [{"true": 1, "false": 0}] * 3, [d["present"] for d in pm])
+eq('  … and "full" sends it', PURPOSE, drive_purpose("purpose-full", PURPOSE, mode="full")["wire"]["purpose"])
+p_ungated = plant(("toolName === 'Bash' && mode === 'full' ?", "toolName === 'Bash' ?"))
+pm_r = [drive_purpose(f"purpose-{m}-red", PURPOSE, mode=m, reporter=p_ungated)["wire"].get("purpose") for m in PURPOSE_MODES]
+eq("RED (the gate removed): the text is sent under all three", [PURPOSE] * 3, pm_r)
+
+pp = drive_purpose("purpose-planted", PURPOSE_PLANTED)
+eq("GREEN: a token, an e-mail address and a home path in a description are not in the event", [],
+   [x for x in PURPOSE_SECRETS if x in pp["line"]])
+eq("  … and its three redactions, the home path's among them, are counted", 3, pp["counters"].get("sanitizer_redactions"))
+pp_r = drive_purpose("purpose-planted-red", PURPOSE_PLANTED, reporter=plant(
+    ("const r = sanitize(raw, K.TITLE_CAP);\n  countSanitizer(r);\n  return { purpose",
+     "const r = { text: raw, truncated: false, rules: [], redactions: 0 };\n  countSanitizer(r);\n  return { purpose")))
+eq("RED (the sanitizer bypassed): all three are", list(PURPOSE_SECRETS), [x for x in PURPOSE_SECRETS if x in pp_r["line"]])
+
+PURPOSE_LONG = "\u00e9 " * 133 + "x"           # 400 bytes
+assert len(PURPOSE_LONG.encode()) == 400
+pc = drive_purpose("purpose-long", PURPOSE_LONG)
+_pc_b = len(pc["wire"]["purpose"].encode())
+eq(f"GREEN: a 400-byte description is cut to at most 120 B ({_pc_b} B), says so, and is counted", (True, True, 1),
+   (_pc_b <= 120, pc["wire"]["purpose_truncated"], pc["counters"].get("sanitizer_truncations")))
+pc_r = drive_purpose("purpose-long-red", PURPOSE_LONG, reporter=plant(
+    ("const r = sanitize(raw, K.TITLE_CAP);\n  countSanitizer(r);\n  return { purpose",
+     "const r = sanitize(raw, K.DESCRIPTOR_CAP);\n  countSanitizer(r);\n  return { purpose")))
+eq("RED (the descriptor's cap used): it is over 120 B, which the ingest refuses", True,
+   len(pc_r["wire"]["purpose"].encode()) > 120)
+
+
+def moved_keys(d: dict) -> list:
+    return sorted(k for k in d["counters"] if k.startswith("payload_key_missing."))
+
+
+pa, pb = drive_purpose("purpose-absent"), drive_purpose("purpose-blank", "  ")
+eq("GREEN: a Bash call with no description sends null and counts no payload_key_missing.*, so it raises no "
+   "harness_contract_moved", (NO_PURPOSE, []), (pa["wire"], moved_keys(pa)))
+eq("  … and lands on bash_description_present's false branch, a described call on its true one",
+   ({"true": 0, "false": 1}, {"true": 1, "false": 0}), (pa["present"], pu["present"]))
+eq("  … and a blank description is null, never an empty string", NO_PURPOSE, pb["wire"])
+eq("  … and a call of another tool evaluates it on neither", None, drive_purpose("purpose-other", tool="Read")["present"])
+pa_r = drive_purpose("purpose-absent-red", reporter=plant(
+    ("typeof ti.description === 'string');", "typeof key(ti, 'description') === 'string');")))
+eq("RED (the description read through `key()`): the ordinary call counts a moved contract",
+   ["payload_key_missing.description"], moved_keys(pa_r))
+redgreen("`purpose` (D1 § 6.5, § 7.1)",
+         f"not read -> {pu_r['wire']}; ungated -> {pm_r} under {PURPOSE_MODES}; unsanitized -> all three planted strings "
+         f"in the event; the descriptor's cap -> {len(pc_r['wire']['purpose'].encode())} B; read through key() -> "
+         f"{moved_keys(pa_r)}",
+         f"{pu['wire']}; null under every value but full; planted -> {pp['wire']['purpose']!r}; 400 B -> {_pc_b} B; "
+         f"absent -> null, nothing counted")
 
 
 print("\n== 3. NEVER BLOCKS THE SEAT (P-1..P-5, AT-3) ==")
@@ -2828,8 +3071,8 @@ p_exit = plant(("  } finally {\n    process.exit(0);\n  }", "  } finally {\n    
 r_red = subprocess.run(["node", str(p_exit), "hook", "PreToolUse"], input="}{not json",
                        capture_output=True, text=True, env=s_es.env(), cwd=str(HERE))
 eq("RED: a reporter that propagates its failure exits non-zero", True, r_red.returncode != 0)
-p_net = plant(("function hookMain(hookName) {\n",
-               "function hookMain(hookName) {\n  try { require('child_process').execSync('sleep 2'); } catch (e) {}\n"))
+p_net = plant(("function hookMain(hookName, delivered) {\n",
+               "function hookMain(hookName, delivered) {\n  try { require('child_process').execSync('sleep 2'); } catch (e) {}\n"))
 t0 = time.perf_counter()
 subprocess.run(["node", str(p_net), "hook", "PreToolUse"], input=json.dumps(pre()),
                capture_output=True, text=True, env=s3.env(), cwd=str(HERE))
@@ -3056,8 +3299,8 @@ def sweep(seat_obj: Seat, extra_streams: list[str]) -> list[str]:
 control_seat = seat("secrets-control", token=TOKEN)
 p_leak = plant(("      if (spool) logLine(spool, cmd || 'unknown', `crashed: ${e && e.stack}`);",
                 "      if (spool) logLine(spool, cmd || 'unknown', `crashed: ${e && e.stack}`);"),
-               ("function hookMain(hookName) {\n",
-                "function hookMain(hookName) {\n  { const c = loadConfig(configPath()).config; "
+               ("function hookMain(hookName, delivered) {\n",
+                "function hookMain(hookName, delivered) {\n  { const c = loadConfig(configPath()).config; "
                 "if (c) { try { fs.appendFileSync(path.join(c.spool_dir, 'log', 'leak.log'), 'token=' + c.token + '\\n'); } catch (e) {} } }\n"))
 (control_seat.spool / "log").mkdir(parents=True, exist_ok=True)
 r_leak = hook(control_seat, "PreToolUse", pre(), reporter=p_leak)
@@ -3838,14 +4081,14 @@ worst = subprocess.run(
     ["node", "-e",
      "const m=require(process.argv[1]);const MAX=Number.MAX_SAFE_INTEGER;"
      "const preds={};for(const p of ['attention_source_permission_hook','descriptor_allowlisted',"
-     "'clear_reap_by_session_end','agent_scope_subagent'])"
+     "'clear_reap_by_session_end','agent_scope_subagent','bash_description_present'])"
      "preds[p]={true:MAX,false:MAX};"
      "const st={};for(const c of m.SELFTEST_CHECKS) st[c]='fail';"
      "console.log(JSON.stringify({p:JSON.stringify(preds).length,s:JSON.stringify(st).length}));",
      str(REPORTER)], capture_output=True, text=True, cwd=str(HERE))
 w = json.loads(worst.stdout)
-eq(f"`predicates` at its worst case is D1's derived 316 B, under the 512 B cap ({w['p']} B)",
-   (316, True), (w["p"], w["p"] <= 512))
+eq(f"`predicates` at its worst case is D1's derived 394 B, under the 512 B cap ({w['p']} B)",
+   (394, True), (w["p"], w["p"] <= 512))
 # D1 § 6.14 derives the `selftest` worst case over its member table; the figure is READ from there,
 # so a check added to the reporter and not to the table (or the reverse) reds here.
 _d1 = (HERE.parent / "docs/design/EVENT-SCHEMA.md").read_text(encoding="utf-8")
@@ -4490,7 +4733,7 @@ print("\n== 17. THE BUCKET IS DERIVED AT THE WRITE, AND § 6.1's PATTERN ADMITS 
 # stamp (§ 11.2: read when the section takes the seat write lock) is moved back an hour, which is
 # that boundary made deterministic; the event's `event_time` must follow the stamp while the FILE
 # it lands in must follow the write clock.
-ENTRY_BACK_AN_HOUR = (r"held = acquireWriteLock\(spool\); stamp = now\(\);",
+ENTRY_BACK_AN_HOUR = (r"held = acquireWriteLock\(spool\); stamp = clock\(\);",
                       "held = acquireWriteLock(spool); stamp = now() - 3600000;")
 
 
@@ -5086,11 +5329,11 @@ redgreen("a malformed declared name does not silence the seat, and its value sta
 INSTALL_JS = HERE / "install.js"
 NODE_REAL = os.path.realpath(shutil.which("node") or "node")
 CRON_LINE_JS = ("const m = require(process.argv[1]); process.stdout.write(String(m.cronLine('linux', "
-                "{ coordConfig: process.argv[2], flock: process.argv[3], node: process.argv[4], js: process.argv[5] })))")
+                "{ coordConfig: process.argv[2], flock: process.argv[3], node: process.argv[4], js: process.argv[5], lock: process.argv[6] })))")
 
 
-def cron_line(cc: "str | None", flock: Path, reporter: Path, installer: Path = INSTALL_JS) -> str:
-    return subprocess.run(["node", "-e", CRON_LINE_JS, str(installer), cc or "", str(flock), NODE_REAL, str(reporter)],
+def cron_line(cc: "str | None", flock: Path, reporter: Path, lock: Path, installer: Path = INSTALL_JS) -> str:
+    return subprocess.run(["node", "-e", CRON_LINE_JS, str(installer), cc or "", str(flock), NODE_REAL, str(reporter), str(lock)],
                           capture_output=True, text=True).stdout
 
 
@@ -5100,7 +5343,7 @@ def cron_start(box, cc: "str | None", installer: Path = INSTALL_JS, reporter: Pa
     (home / ".config" / "fleet-reporter").mkdir(parents=True, exist_ok=True)
     (home / ".config" / "fleet-reporter" / "config.json").write_text(json.dumps(s.cfg), encoding="utf-8")
     (s.spool / "flusher.lock").unlink(missing_ok=True)
-    expanded = cron_line(cc, s.root / "flusher.flock", reporter, installer)
+    expanded = cron_line(cc, s.root / "flusher.flock", reporter, s.spool / "flusher.lock", installer)
     try:
         subprocess.run(["/usr/bin/env", "-i", f"HOME={home}", "LOGNAME=fleet-reporter-suite", "SHELL=/bin/sh",
                         "PATH=/usr/bin:/bin", "FLEET_REPORTER_ONE_PASS=1", "/bin/sh", "-c", expanded],
@@ -5110,10 +5353,10 @@ def cron_start(box, cc: "str | None", installer: Path = INSTALL_JS, reporter: Pa
     return expanded, last_heartbeat(s)
 
 
-_probe_line = cron_line("/cc.json", Path("/f.flock"), REPORTER)
+_probe_line = cron_line("/cc.json", Path("/f.flock"), REPORTER, Path("/l.lock"))
 eq("precondition: install.js's cronLine carries COORD_CONFIG on the line when the resolver finds one, and none "
-   "when it does not", (True, False), (_probe_line.startswith("COORD_CONFIG=/cc.json "),
-                                       cron_line("", Path("/f.flock"), REPORTER).startswith("COORD_CONFIG=")))
+   "when it does not", (True, False), (" || COORD_CONFIG=/cc.json flock -n " in _probe_line,
+                                       "COORD_CONFIG=" in cron_line("", Path("/f.flock"), REPORTER, Path("/l.lock"))))
 if shutil.which("flock") is None or not Path("/usr/bin/env").exists() or not _probe_line:
     skip("AT-27 case F needs `flock`, /usr/bin/env and install.js's start line — the supervised start's "
          "delivery of $COORD_CONFIG was NOT measured, and that is not a pass")
@@ -5125,7 +5368,7 @@ else:
     eq("case F — case C's box, the flusher started ONLY by the installer's crontab line from an environment "
        "with no $COORD_CONFIG: the heartbeat is identical to case C's on every member",
        (want(AT27_NAME, "disagreed", "fail", disagreed=1), at_c["wire"]), (at_f, at_f))
-    eq("  … because the line itself carries the assignment", True, line_f.startswith("COORD_CONFIG="))
+    eq("  … because the line itself carries the assignment", True, f" || COORD_CONFIG={box_f[1]['COORD_CONFIG']} flock -n " in line_f)
     # F, MOVED: the coordination config now lives elsewhere. With the start definition rewritten the
     # launch delivers the new path; without it the flusher reads the install-time path. Fresh boxes, since
     # counters are monotonic across a seat's flusher restarts (state.json keeps them).
@@ -5226,7 +5469,7 @@ _src19 = REPORTER.read_text(encoding="utf-8")
 eq("resolution is reached only from runSelftestChecks", ["runSelftestChecks"], callers(_src19, "resolveDeclaration"))
 eq("  … and runSelftestChecks only from the flusher's start and the selftest subcommand — never a hook",
    ["flusherMain", "selftestMain"], callers(_src19, "runSelftestChecks"))
-_red_hook = plant(("function hookMain(hookName) {", "function hookMain(hookName) { resolveDeclaration({});"))
+_red_hook = plant(("function hookMain(hookName, delivered) {", "function hookMain(hookName) { resolveDeclaration({});"))
 eq("RED: a hook that resolves the roster is seen by that structural check", True,
    "hookMain" in callers(_red_hook.read_text(encoding="utf-8"), "resolveDeclaration"))
 
@@ -5896,7 +6139,7 @@ print("\n== 19g. ONE SEAT'S SPOOL ORDER IS ITS event_time ORDER, ACROSS EVERY WR
 p19g_entry = plant(
     ("const now = () => Date.now() + CLOCK_OFFSET;\n",
      "const now = () => Date.now() + CLOCK_OFFSET;\nconst PROCESS_ENTRY_MS = Date.now() + CLOCK_OFFSET;\n"),
-    ("held = acquireWriteLock(spool); stamp = now();",
+    ("held = acquireWriteLock(spool); stamp = clock();",
      "held = acquireWriteLock(spool); stamp = PROCESS_ENTRY_MS;"))
 
 
@@ -6201,7 +6444,7 @@ P1, P2 = dispatch_ids(evp)
 eq("two parallel background dispatches each close at their OWN SubagentStop, by agent_id",
    ([("completed", "subagent_stop_hook", "agent_id")], [("completed", "subagent_stop_hook", "agent_id")]),
    (dispatch_closes(evp, P1), dispatch_closes(evp, P2)))
-p_no_launch_bind = plant(("          journal(ctx.spool, { k: 'bind', call_id: entry.call_id, child_agent_id: launch.agentId });\n"
+p_no_launch_bind = plant(("          journal(ctx, { k: 'bind', call_id: entry.call_id, child_agent_id: launch.agentId });\n"
                           "          entry.child_agent_id = launch.agentId;\n",
                           ""))
 evpr, _, _ = dispatch_trace("bg-parallel-red", PAR, p_no_launch_bind)
@@ -6858,7 +7101,7 @@ def c16_planted(tag, case, *subs):
 
 eq("RED R15: an ambiguous pick that marks nothing — the halves it saw are counted unpaired as well "
    "(C16e and C16f flip)", [{"start": 2, "end": 2}, {"start": 2, "end": 2}],
-   [c16_planted("r15", case, ("    journal(ctx.spool, rec);\n    applyIndexRecord(ix, rec, now());\n    count('clear_pair_ambiguous');",
+   [c16_planted("r15", case, ("    journal(ctx, rec);\n    applyIndexRecord(ix, rec, ctx.now());\n    count('clear_pair_ambiguous');",
                               "    count('clear_pair_ambiguous');")) for case in ("C16e", "C16f")])
 eq("RED R16: a tally that records nothing on the entry — the second pass counts the same start again "
    "(C16a flips)", {"start": 2, "end": None},
@@ -10420,7 +10663,7 @@ eq("RED (the unbound guess): the third rig's unbound dispatch goes idle", True,
    bool(at29_unbound("at29-red-guess", r_guess)["acts"]))
 r_memory = plant(("    const held = e.activity === 'idle' ? 'idle' : 'working';",
                   "    const held = (globalThis.MEM29 || (globalThis.MEM29 = new Map())).get(e.call_id) === 'idle' ? 'idle' : 'working';"),
-                 ("    journal(ctx.spool, { k: 'activity', call_id: e.call_id, state: want });\n    e.activity = want;\n",
+                 ("    journal(ctx, { k: 'activity', call_id: e.call_id, state: want });\n    e.activity = want;\n",
                   "    globalThis.MEM29.set(e.call_id, want);\n"))
 fm = at29_first("at29-red-memory", r_memory)
 eq("RED (the state in process memory alone): the next flusher process spools a second `idle`, and the "
@@ -11651,7 +11894,7 @@ eq("RED: a build whose respawn forwards no selector starts the first seat's flus
 # seat, run as cron runs it (`/bin/sh -c` from a bare environment whose HOME's default config is the first seat's),
 # one pass. The spool that pass drains is the one whose state.json it writes.
 T19_CRON_JS = ("const m = require(process.argv[1]); process.stdout.write(String(m.cronLine('linux', { coordConfig: '', "
-               "flock: process.argv[2], node: process.argv[3], js: process.argv[4], config: process.argv[5], seatId: 'b' })))")
+               "flock: process.argv[2], node: process.argv[3], js: process.argv[4], config: process.argv[5], lock: process.argv[6], seatId: 'b' })))")
 T19_NO_SELECTOR = ("${inputs.config ? 'FLEET_REPORTER_CONFIG=' + inputs.config + ' ' : ''}", "")
 
 
@@ -11661,7 +11904,7 @@ def t19_cron(name: str, installer: Path = INSTALL_JS) -> str:
     (home / ".config" / "fleet-reporter").mkdir(parents=True)
     (home / ".config" / "fleet-reporter" / "config.json").write_text(json.dumps(d.cfg), encoding="utf-8")
     line = subprocess.run(["node", "-e", T19_CRON_JS, str(installer), str(b.root / "flusher.flock"), NODE_REAL, str(REPORTER),
-                           str(b.cfg_path)], capture_output=True, text=True).stdout
+                           str(b.cfg_path), str(b.spool / "flusher.lock")], capture_output=True, text=True).stdout
     for s in (d, b):
         (s.spool / "flusher.lock").unlink(missing_ok=True)
     try:
@@ -11692,6 +11935,292 @@ redgreen("--config selects the seat's file, fails loud, and every start of a fur
          f"selector -> the {t18_rs_red} seat's lock; a crontab line with no selector -> drains {t19_c_red}",
          f"unreadable -> {t18['nope']}; --config b -> {t18['b']}; no flag -> {t18['none']}; respawn -> the {t18_rs} seat's "
          f"lock; the seat's crontab line -> drains {t19_c}")
+
+
+print("\n== 32. A SPOOL APPEND WAKES THE FLUSHER; THE TIMER PASS IS THE BACKSTOP (D1 § 9.1, § 11.5) ==")
+# THE WATCH CASES RUN ON THE WALL CLOCK, because the kernel delivers a watch event on it. None of their verdicts is a
+# bound a loaded host can miss: the timer pass is stretched far past the case, so a request that arrives at all was
+# woken, and the request-rate bound is computed from how long the burst really took. The timings are printed.
+WAKE_FAR_MS = 600_000                      # a timer pass no case reaches
+WAKE_GAP = k_of(_prod_src, "WAKE_GAP_MS")
+
+# What a platform's `fs.watch` can do besides work, for the reporter's own call: `null` delivers every event with no
+# file name, `throw` refuses at the call, `error` refuses just after it. FR_WATCH_LOG gets a byte per event delivered.
+_watch_shim = tmpdir("fr-watch-shim-") / "watch-shim.cjs"
+_watch_shim.write_text("""
+const fs = require('fs'), real = fs.watch, mode = process.env.FR_WATCH_MODE;
+fs.watch = function (dir, opts, cb) {
+  if (mode === 'throw') throw Object.assign(new Error('no watches left'), { code: 'ENOSPC' });
+  const w = real.call(fs, dir, opts, (type, name) => {
+    fs.appendFileSync(process.env.FR_WATCH_LOG, '.');
+    cb(type, mode === 'null' ? null : name);
+  });
+  if (mode === 'error') setImmediate(() => { w.close(); w.emit('error', Object.assign(new Error('gone'), { code: 'EPERM' })); });
+  return w;
+};
+""", encoding="utf-8")
+
+
+def wake_flusher(*defects, **k) -> Path:
+    """The reporter with its timing constants set for a case, and any defect planted on top."""
+    ks = {"FLUSH_MS": WAKE_FAR_MS, **k}
+    return plant_src(*[(rf"\b{n}: \d+,", f"{n}: {v},") for n, v in ks.items()],
+                     *[(re.escape(old), new) for old, new in defects])
+
+
+class WakeRig:
+    """One single-site seat whose real flusher runs on the wall clock, and the arrival time of every request."""
+
+    def __init__(self, name: str, reporter: Path, *, watch: str = ""):
+        self.arrivals: list[float] = []
+        self.st = site_stub(f"wake-{name}")
+        self.note = {"run": lambda: self.arrivals.append(time.monotonic())}
+        self.st.default = self.note
+        self.s = seat(f"wake-{name}", ingest=self.st.url)
+        self.watch_log = self.s.root / "watch.log"
+        env = self.s.env(freeze=False, clock="wall", FR_WATCH_MODE=watch, FR_WATCH_LOG=self.watch_log)
+        env["NODE_OPTIONS"] += f" --require={_watch_shim}"
+        (self.s.spool / "flusher.lock").unlink(missing_ok=True)
+        self.proc = subprocess.Popen(["node", str(reporter), "flusher"], env=env, cwd=str(HERE),
+                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        # Started: the first pass's request (its heartbeat) is answered and the answer saved.
+        self.until(lambda: not self.alive() or (bool(self.arrivals) and self.s.entry().get("request", 1) is None))
+        self.first = len(self.arrivals)
+
+    def alive(self) -> bool:
+        return self.proc.poll() is None
+
+    def until(self, pred, timeout: float = 60.0) -> bool:
+        t0 = time.monotonic()
+        while time.monotonic() - t0 < timeout:
+            if pred():
+                return True
+            time.sleep(0.005)
+        return False
+
+    def append(self, n: int = 1) -> list[str]:
+        return spool_events(self.s, n, int(time.time() * 1000), tag="wake")
+
+    def got(self, ids) -> bool:
+        return set(ids) <= self.st.received_ids()
+
+    def counter(self, name: str) -> int:
+        return (self.s.state().get("counters") or {}).get(name, 0)
+
+    def close(self) -> None:
+        if self.alive():
+            self.proc.kill()
+        self.proc.wait()
+        self.s.freeze_flusher()
+
+
+def wake_sends(name: str, reporter: Path, *, wait: float = 60.0) -> dict:
+    r = WakeRig(name, reporter)
+    try:
+        t0 = time.monotonic()
+        ids = r.append()
+        got = r.until(lambda: r.got(ids), wait)
+        return {"got": got, "s": round(r.arrivals[r.first] - t0, 3) if got else None}
+    finally:
+        r.close()
+
+
+NO_WATCH = ("  const watch = onePass ? null : watchSpool(spool, () => {",
+            "  const watch = onePass ? null : ((_spool, _onAppend) => null)(spool, () => {")
+# The wake gap is stretched as far as the timer pass, so a line that arrives at all waited for neither.
+w1 = wake_sends("send", wake_flusher(WAKE_GAP_MS=WAKE_FAR_MS))
+eq(f"GREEN: with the timer pass and the wake gap both {WAKE_FAR_MS // 1000} s, the first line after a timer pass that "
+   "sent only a heartbeat is posted", True, w1["got"])
+print(f"  MEASURED  spool append to request received: {w1['s']} s")
+w1r = wake_sends("send-red", wake_flusher(NO_WATCH), wait=max(5.0, 5 * (w1["s"] or 0)))
+eq("RED (no watcher): nothing is posted", False, w1r["got"])
+w1g = wake_sends("send-gap-red", wake_flusher(("    if (req.count > (req.heartbeat_event_id === null ? 0 : 1)) lane.gapFrom = atMs;",
+                                               "    lane.gapFrom = atMs;"), WAKE_GAP_MS=WAKE_FAR_MS),
+                 wait=max(5.0, 5 * (w1["s"] or 0)))
+eq("RED (a heartbeat starts the gap): the first line waits for it", False, w1g["got"])
+
+
+def wake_burst(name: str, reporter: Path) -> dict:
+    r = WakeRig(name, reporter)
+    try:
+        t0, ids = time.monotonic(), []
+        for _ in range(100):
+            ids += r.append(2)
+            time.sleep(0.02)
+        got = r.until(lambda: r.got(ids))
+        at = r.arrivals[r.first:]
+        received = [e["event_id"] for e in r.st.events() if e["event_id"] in set(ids)]
+        # Each drain begins at least one gap after the one before it, so this many fit from the first append on.
+        return {"got": got, "once": len(received) == len(ids), "n": len(at), "s": round(at[-1] - t0, 2),
+                "at": [round(a - t0, 2) for a in at],
+                "bound": int((at[-1] - t0) * 1000 // WAKE_GAP) + 1}
+    finally:
+        r.close()
+
+
+w2, w2r = wake_burst("burst", wake_flusher()), wake_burst("burst-red", wake_flusher(WAKE_GAP_MS=0))
+eq(f"GREEN: 200 lines appended over about two seconds arrive, each once, in no more requests than one per "
+   f"{WAKE_GAP} ms gap ({w2['n']} requests in {w2['s']} s, bound {w2['bound']})", (True, True, True),
+   (w2["got"], w2["once"], w2["n"] <= w2["bound"]))
+print(f"  MEASURED  the burst's requests arrived at {w2['at']} s after its first append")
+eq(f"RED (no gap): the same burst takes more ({w2r['n']} requests in {w2r['s']} s, bound {w2r['bound']})", True,
+   w2r["n"] > w2r["bound"])
+
+
+def wake_idle(name: str, reporter: Path) -> dict:
+    """What changes in the spool's own directory through an idle stretch between two timer passes."""
+    r = WakeRig(name, reporter, watch="null")
+    try:
+        time.sleep(3 * WAKE_GAP / 1000)    # past every wake the start-up saves raised
+
+        def look() -> dict:
+            return {f.name: (f.stat().st_ino, f.stat().st_mtime_ns) for f in r.s.spool.iterdir() if f.suffix != ".tmp"}
+
+        heard, before = r.watch_log.stat().st_size, look()
+        (r.s.spool / "poke").write_text("x", encoding="utf-8")   # not a bucket: a nameless event is all it raises
+        time.sleep(4 * WAKE_GAP / 1000)
+        after = look()
+        return {"heard": r.watch_log.stat().st_size > heard, "alive": r.alive(),
+                "changed": sorted(k for k in after if k != "poke" and after[k] != before.get(k))}
+    finally:
+        r.close()
+
+
+w3 = wake_idle("idle", wake_flusher())
+w3r = wake_idle("idle-red", wake_flusher(("    if (!entry.request && !buildRequest(c, lane, atMs)) return;",
+                                          "    if (!entry.request && !buildRequest(c, lane, atMs)) { c.persist(); return; }")))
+eq("GREEN: with every watch event nameless, an idle flusher that hears one writes nothing in the spool directory "
+   "between two timer passes", {"heard": True, "alive": True, "changed": []}, w3)
+eq("RED (a save on an empty drain): state.json is written, and each save wakes the lane again", True,
+   "state.json" in w3r["changed"])
+
+RETRY_S = 5
+
+
+def wake_backoff(name: str, reporter: Path) -> dict:
+    r = WakeRig(name, reporter)
+    try:
+        r.st.script = [{**r.note, "status": 429, "body": {"error": "rate_limited", "message": "x", "retry_after_s": RETRY_S}}]
+        r.append()
+        r.until(lambda: len(r.arrivals) > r.first)
+        ids = r.append()                   # a wake inside the backoff
+        got = r.until(lambda: r.got(ids))
+        r.until(lambda: r.s.entry().get("request", 1) is None)
+        return {"got": got, "waited": round(r.arrivals[r.first + 1] - r.arrivals[r.first], 2),
+                "missed": r.counter("flush_wake_missed")}
+    finally:
+        r.close()
+
+
+BACKOFF_K = {"FLUSH_MS": 8000}
+w4 = wake_backoff("backoff", wake_flusher(**BACKOFF_K))
+w4r = wake_backoff("backoff-red", wake_flusher(("    if (atMs < lane.waitUntil || !windowAdmits(entry, req, atMs)) return;",
+                                                "    if (!windowAdmits(entry, req, atMs)) return;"), **BACKOFF_K))
+w4d = wake_backoff("backoff-deaf", wake_flusher(("      watch.heardAt = now();\n", ""), **BACKOFF_K))
+eq(f"GREEN: after a 429 with a {RETRY_S} s delay, an appended line sends nothing before the delay ends "
+   f"({w4['waited']} s), and then arrives", (True, True), (w4["got"], w4["waited"] >= RETRY_S))
+eq(f"RED (the backoff not read): it is sent after {w4r['waited']} s", True, w4r["waited"] < RETRY_S)
+eq("GREEN: that line waited seconds for the timer pass, ANNOUNCED, so it counts no flush_wake_missed", 0, w4["missed"])
+eq("RED (the announcement not recorded): it counts one", True, w4d["missed"] >= 1)
+
+
+def wake_refused(name: str, mode: str, reporter: Path) -> dict:
+    r = WakeRig(name, reporter, watch=mode)
+    try:
+        ids = r.append()
+        got = r.until(lambda: r.got(ids) or not r.alive(), 30) and r.alive()
+        r.until(lambda: r.counter("spool_watch_unavailable") > 0 or not r.alive(), 10)
+        return {"got": got, "n": r.counter("spool_watch_unavailable"), "logged": log_text(r.s).count("cannot watch the spool"),
+                "missed": r.counter("flush_wake_missed")}
+    finally:
+        r.close()
+
+
+for _mode in ("throw", "error"):
+    eq(f"GREEN: a platform that refuses the watch (`{_mode}`) is counted and logged once, and the line arrives on the "
+       "timer pass", {"got": True, "n": 1, "logged": 1, "missed": 0},
+       wake_refused(f"refused-{_mode}", _mode, wake_flusher(FLUSH_MS=1000)))
+w5r = wake_refused("refused-red", "throw", wake_flusher(("  } catch (e) { unavailable(e); }\n  return watch;",
+                                                         "  } finally { }\n  return watch;"), FLUSH_MS=1000))
+eq("RED (the refusal not caught): the flusher ends and nothing arrives", (False, 0), (w5r["got"], w5r["n"]))
+
+
+def wake_stop(name: str, reporter: Path) -> dict:
+    """How a SIGTERM ends a flusher whose lane is waiting out the gap."""
+    r = WakeRig(name, reporter)
+    try:
+        ids = r.append()                   # sent at once, which starts the gap the next one waits out
+        r.until(lambda: r.got(ids) and r.s.entry().get("request", 1) is None)
+        sent = len(r.arrivals)
+        r.append()
+        time.sleep(0.5)                    # the wake is delivered and its wait begun; the gap is far from over
+        waiting = r.alive() and sent == r.first + 1 and len(r.arrivals) == sent
+        t0 = time.monotonic()
+        r.proc.terminate()
+        ended = r.until(lambda: not r.alive(), 15)
+        return {"waiting": waiting, "ended": ended, "s": round(time.monotonic() - t0, 2)}
+    finally:
+        r.close()
+
+
+w6 = wake_stop("stop", wake_flusher(WAKE_GAP_MS=60_000))
+w6r = wake_stop("stop-red", wake_flusher(("      await nap(Math.max(K.WAKE_LINGER_MS,",
+                                          "      await ((ms) => new Promise((r) => { setTimeout(r, ms); }))(Math.max(K.WAKE_LINGER_MS,"),
+                                         WAKE_GAP_MS=60_000))
+eq(f"GREEN: SIGTERM ends a flusher whose lane is waiting out a 60 s wake gap ({w6['s']} s)", (True, True),
+   (w6["waiting"], w6["ended"]))
+eq("RED (the wake's wait outside `nap`): it is still running 15 s later", (True, False), (w6r["waiting"], w6r["ended"]))
+
+# THE REQUEST BUDGET, from the constants, the artifact's loop literal as `install.js` reads it, and the server's limit.
+_STOP_RE = re.search(r"num\(/(for .*?)/, \"laneDrain's round cap\"\)", INSTALLER.read_text(encoding="utf-8")).group(1)
+
+
+def requests_a_minute(src: str) -> int:
+    rounds = int(re.search(_STOP_RE, src).group(1))
+    return 60_000 // k_of(src, "WAKE_GAP_MS") + 60_000 // k_of(src, "FLUSH_MS") * rounds + 1   # + the health probe
+
+
+w7 = requests_a_minute(_prod_src)
+w7r = requests_a_minute(_prod_src.replace(f"WAKE_GAP_MS: {WAKE_GAP},", f"WAKE_GAP_MS: {WAKE_GAP // 4},"))
+eq(f"GREEN: the most requests a seat makes a minute to one site ({w7}) is inside RateLimiter::REQUESTS_LIMIT "
+   f"({REQUESTS_LIMIT})", True, w7 <= REQUESTS_LIMIT)
+eq(f"RED (a quarter of the gap): {w7r} is over it", True, w7r > REQUESTS_LIMIT)
+
+
+# A WATCH THAT IS UP AND SILENT, on the test clock, where `fixed-clock.cjs` makes every watch silent: what the timer
+# pass counts is then a function of the line's stamp alone.
+def silent_watch(name: str, reporter: Path, *, backlog: bool = False, age_ms: "int | None" = None) -> int:
+    st = site_stub(f"wake-{name}")
+    s = seat(f"wake-{name}", ingest=st.url)
+    t0 = rig_clock_ms()
+    ids = spool_events(s, 3, t0 - 30_000, tag="old") if backlog else []
+    f = ClockedFlusher(s, reporter, start_ms=t0)
+    try:
+        if age_ms is not None:
+            ids = spool_events(s, 1, t0 + K_FLUSH_MS - age_ms, tag="new")
+        f.step(K_FLUSH_MS, what="a timer pass")
+        f.step(K_FLUSH_MS, what="the pass that folds its counters")
+        eq(f"  the {name} case's lines were sent, so its count was measured", True, bool(ids) and set(ids) <= st.received_ids())
+        return (s.state().get("counters") or {}).get("flush_wake_missed", 0)
+    finally:
+        f.close()
+
+
+eq("GREEN: a line a silent watch never announced, five seconds old at the timer pass, counts one flush_wake_missed", 1,
+   silent_watch("missed", REPORTER, age_ms=5000))
+eq("GREEN: a starting flusher's backlog counts none, and a line spooled a moment before the pass counts none", (0, 0),
+   (silent_watch("backlog", REPORTER, backlog=True), silent_watch("fresh", REPORTER, age_ms=100)))
+eq("RED (either exclusion removed): each counts one", (1, 1),
+   (silent_watch("backlog-red", plant(("t > watch.startedAt && ", "")), backlog=True),
+    silent_watch("fresh-red", plant((" && t < atMs - K.WAKE_MISSED_AFTER_MS", "")), age_ms=100)))
+redgreen("a spool append wakes the flusher, inside the request budget and the backoff (D1 § 11.5)",
+         f"no watcher -> nothing posted; a heartbeat starting the gap -> the first line waits; no gap -> "
+         f"{w2r['n']} requests in {w2r['s']} s; a save on an empty drain -> writes "
+         f"{w3r['changed']}; the backoff not read -> sent after {w4r['waited']} s; the refusal not caught -> the flusher "
+         f"ends; the wait outside `nap` -> outlives SIGTERM; a quarter of the gap -> {w7r} requests a minute",
+         f"posted {w1['s']} s after the append; {w2['n']} requests in {w2['s']} s for 200 lines; no write while idle; "
+         f"sent {w4['waited']} s after a {RETRY_S} s 429; a refused watch counted once; stopped in {w6['s']} s; {w7} "
+         f"requests a minute of {REQUESTS_LIMIT}")
 
 
 print("\n== 21. THE RUN LEAVES NO FLUSHER DAEMON BEHIND (card#7976) ==")

@@ -6,6 +6,7 @@ use App\Board\BoardPoll;
 use App\Board\LinkPass;
 use App\Fold\Clock;
 use App\Read\SeatObject;
+use GuzzleHttp\Promise\PromiseInterface;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -114,15 +115,67 @@ abstract class BoardTaskTestCase extends SweepTestCase
             }
 
             parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $q);
-            $board = (int) substr((string) ($q['q'] ?? ''), strlen('board_id='));
-            $answer = $this->pages[$board][(int) ($q['page'] ?? 0)] ?? [404, '{"error":"no such page"}'];
 
-            if (is_array($answer) && array_is_list($answer) && count($answer) === 2 && is_int($answer[0])) {
+            return $this->answerSearch((string) ($q['q'] ?? ''), (int) ($q['page'] ?? 0));
+        }]);
+    }
+
+    /**
+     * The board's search as measured (§ 6.7): `board_id=1,2` answers for every listed board in one
+     * response, `updated_at>=:Y-m-d` keeps the cards touched on or after that date (UTC here), and `id=N`
+     * keeps one card. A row whose filtered field is unusable is always served, so a malformed page
+     * stays malformed.
+     */
+    private function answerSearch(string $query, int $page): PromiseInterface
+    {
+        if (preg_match('/^board_id=([0-9,]+)(?: updated_at>=:([0-9]{4}-[0-9]{2}-[0-9]{2})| id=([0-9]+))?$/', $query, $m) !== 1) {
+            return Http::response('{"message":"unknown filter"}', 422);
+        }
+
+        $merged = null;
+
+        foreach (explode(',', $m[1]) as $board) {
+            $answer = $this->pages[(int) $board][$page] ?? null;
+
+            if ($answer === null) {
+                if ($page > 1 && isset($this->pages[(int) $board][1])) {
+                    continue;
+                }
+
+                return Http::response('{"error":"no such page"}', 404);
+            }
+
+            if (array_is_list($answer) && count($answer) === 2 && is_int($answer[0])) {
                 return Http::response($answer[1], $answer[0]);
             }
 
-            return Http::response(json_encode($answer), 200);
-        }]);
+            if (($m[2] ?? '') !== '' && array_is_list($answer['data'])) {
+                $from = strtotime($m[2].'T00:00:00Z');
+                $answer['data'] = array_values(array_filter($answer['data'], static function (array $row) use ($from): bool {
+                    $at = strtotime((string) ($row['updated_at'] ?? ''));
+
+                    return $at === false || $at >= $from;
+                }));
+            }
+
+            if (isset($m[3]) && array_is_list($answer['data'])) {
+                $answer['data'] = array_values(array_filter($answer['data'],
+                    static fn (array $row): bool => ! is_int($row['id'] ?? null) || $row['id'] === (int) $m[3]));
+            }
+
+            if ($merged === null) {
+                $merged = $answer;
+
+                continue;
+            }
+
+            $merged['data'] = [...$merged['data'], ...$answer['data']];
+            $merged['meta']['last_page'] = max($merged['meta']['last_page'], $answer['meta']['last_page']);
+        }
+
+        return $merged === null
+            ? Http::response('{"error":"no such page"}', 404)
+            : Http::response(json_encode($merged), 200);
     }
 
     /**

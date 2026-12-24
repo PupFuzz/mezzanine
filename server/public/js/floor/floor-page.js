@@ -134,6 +134,9 @@ export function startFloorPage(document, window, { renderer, route }) {
 
     const root = el('floor');
 
+    /** The furniture box (`resources/floor/furniture-box.js`), as the served page carries it: no scene is laid out without it. */
+    const furnitureBox = JSON.parse(root.dataset.furnitureBox);
+
     /** The document element: the layout head script's record of a ride arrival, and the hold it ended (§ 4.5). */
     const html = document.documentElement;
 
@@ -424,7 +427,7 @@ export function startFloorPage(document, window, { renderer, route }) {
 
     // Appendix B row 14: the art modules, by the asset route. The screen draws no scene until they have answered; a
     // module that failed is reported as the failed asset it is (§ 9 F14).
-    loadArt().then(({ furniture, characters, registry, themes, failed }) => {
+    loadArt().then(({ characters, registry, themes, failed }) => {
         drawing = renderer.create({ characters, themes, registry }, {
             failed: (ids) => {
                 screen.assetsFailed(ids);
@@ -438,10 +441,7 @@ export function startFloorPage(document, window, { renderer, route }) {
         // § 4.5 (card#12039): the cab's drawing and its button popup in the house theme's elevator palette.
         drawing.cabTheme(cab.dialog);
 
-        if (furniture !== null) {
-            screen.sceneInputs(artInputs({ furniture, characters, registry, themes }, measurer()));
-        }
-
+        screen.sceneInputs(artInputs({ box: furnitureBox, characters, registry, themes }, measurer()));
         screen.assetsFailed(failed);
         requestRender();
     });

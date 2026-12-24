@@ -226,15 +226,15 @@ const flagN = (m) => m.unrecognised.length + badgeOrder(m).length - Math.min(BAD
 
 const internsMore = (m) => (m.side_table.more ?? 0) + Math.max(0, m.side_table.stools.length - INTERN_CAP);
 const art = (v) => !v.placeholder;
-/** § 7.4's fade (card#12346): the art pass a `fold_lag` desk draws faded — § 10.6's art kinds, or F14's placeholder. */
+/** § 7.4's fade (card#12346): the art pass a `fold_lag` desk draws faded — § 10.6's art kinds, or F14's placeholder and the character it leaves. */
 const fadedArt = (m, v) => (art(v)
     ? ['chair', ...(m.character ? ['character'] : []), 'desk-sprite', 'monitor-frame', 'desk-props', 'side-table']
-    : ['placeholder']).join(' ');
+    : ['placeholder', ...(m.character ? ['character'] : [])]).join(' ');
 
 export const EXPECTED = [
-    { kind: 'placeholder', when: (m, v) => v.placeholder, value: () => 'present', ruling: '§ 9 F14 — the placeholder stands in for the images only (spec)' },
-    { kind: 'character', when: (m, v) => art(v) && m.character, value: (m) => m.pose, ruling: 'Q0 (a) — the character' },
-    { kind: 'character.motion', when: (m, v) => art(v) && m.character, value: (m) => (m.held?.motion === true ? 'moving' : 'still'), ruling: 'Q0 (a) — the character; § 7.4 / § 6.2 — motion stops under a treatment' },
+    { kind: 'placeholder', when: (m, v) => v.placeholder, value: () => 'present', ruling: '§ 9 F14 — the placeholder stands in for the furniture\'s images only (spec)' },
+    { kind: 'character', when: (m) => m.character, value: (m) => m.pose, ruling: 'Q0 (a) — the character; § 9 F14 — kept when its furniture fails' },
+    { kind: 'character.motion', when: (m) => m.character, value: (m) => (m.held?.motion === true ? 'moving' : 'still'), ruling: 'Q0 (a) — the character; § 7.4 / § 6.2 — motion stops under a treatment' },
     {
         kind: 'chair',
         when: (m, v) => art(v),
@@ -279,13 +279,13 @@ export const EXPECTED = [
         value: () => 'present',
         ruling: 'card#11468 — the operator\'s "A is fine" (2026-10-07): the facts column on one plate, drawn when the desk carries a row of it',
     },
-    { kind: 'bubble', when: (m) => m.character && m.bubble !== null, value: (m) => m.bubble.text, ruling: 'Q0 (a) — the task bubble; § 5.1 rules 1–6' },
-    {
-        kind: 'bubble.second',
-        when: (m) => m.character && m.bubble !== null && (m.bubble.source !== null || m.bubble.degraded_note !== null),
-        value: (m) => [m.bubble.source, m.bubble.degraded_note].filter((s) => s !== null && s !== undefined).join(' · '),
-        ruling: 'Q0 (a) — the task bubble; § 5.1 — its source and degraded note',
-    },
+    { kind: 'bubble', when: (m) => m.character && m.bubble !== null, value: (m) => m.bubble.text, ruling: 'Q0 (a) — the thought bubble; § 5.1 rules 1–6' },
+    ...['step', 'helpers', 'foot'].map((member) => ({
+        kind: `bubble.${member}`,
+        when: (m) => m.character && (m.bubble?.[member] ?? null) !== null,
+        value: (m) => m.bubble[member],
+        ruling: 'Q0 (a) — the thought bubble; § 5.1 — the lines under its headline',
+    })),
 ];
 
 for (const row of EXPECTED) {
@@ -297,7 +297,7 @@ for (const row of EXPECTED) {
 const RULING = Object.fromEntries(EXPECTED.map((r) => [r.kind, r.ruling]));
 
 /** The ACTUAL multiset, read from the placed desk as the painter is handed it — criterion 7's adapter. */
-function adapt(desk) {
+function adapt(desk, m) {
     const out = [];
     const add = (kind, value) => out.push([kind, String(value)]);
 
@@ -353,9 +353,10 @@ function adapt(desk) {
     if (desk.bubble !== null) {
         add('bubble', desk.bubble.text);
 
-        if (desk.bubble.second !== null) {
-            add('bubble.second', desk.bubble.second);
-        }
+        // The placed bubble carries its lines in the model's slot order, unnamed; each is read as the model's line there.
+        const under = ['step', 'helpers', 'foot'].filter((member) => (m.bubble?.[member] ?? null) !== null);
+
+        desk.bubble.under.forEach((line, i) => add(`bubble.${under[i] ?? 'extra'}`, line));
     }
 
     return out;
@@ -377,7 +378,8 @@ const roleOf = (kind) => ({ nameplate: 'name', 'monitor-text': 'screen' }[kind] 
 const TEXT_W = {
     nameplate: 148, 'monitor-text': 82, chip: 160 - 12, badge: 108 - 6, label: FACTS_W, currency: FACTS_W, lag: FACTS_W,
     // the bubble's text width (card#12446: the art column less its padding); a title that fits one such line is never cut
-    'gauge-pct': 60, flag: FACTS_W, 'stool-more': FACTS_W, 'quiet-age': FACTS_W, bubble: 216 - 12, 'bubble.second': 216 - 12,
+    'gauge-pct': 60, flag: FACTS_W, 'stool-more': FACTS_W, 'quiet-age': FACTS_W, bubble: 216 - 12,
+    'bubble.step': 216 - 12, 'bubble.helpers': 216 - 12, 'bubble.foot': 216 - 12,
 };
 
 function ruleTwo(where, m, v, desk) {
@@ -393,7 +395,7 @@ function ruleTwo(where, m, v, desk) {
         }
     }
 
-    const actual = adapt(desk);
+    const actual = adapt(desk, m);
     const used = new Array(actual.length).fill(false);
 
     for (const [kind, value] of expected) {
@@ -703,7 +705,8 @@ function renderedList(m) {
 /**
  * THE BASELINE's LEAVES A LATER RULING RE-VALUED — each by its kind, its exact old value and the seats it applies to,
  * citing the ruling. The fact is still owed by the panel and the list; what is owed is the value the ruling gave it (`to`,
- * or `null` for a leaf owed nowhere, with the reason beside it). A leaf not named here is owed as the baseline recorded it.
+ * or `null` for a leaf owed nowhere, with the reason beside it), and `panel_only` where the ruling took the fact off the
+ * desk and its list row and left it to the panel. A leaf not named here is owed as the baseline recorded it.
  */
 const RULED_SINCE = [
     // card#12187, FLOOR.md decision 71: an `idle` desk's monitor is off, so its list row and drill-down read *monitor
@@ -721,6 +724,13 @@ const RULED_SINCE = [
     // card#12446, FLOOR.md decision 97: the bubble's cap is 120 code points (48 until then), so a title the baseline drew cut
     // at 48 is owed as the model now holds it — the whole title, or its cut at 120 — which the cut value is a prefix of.
     { kind: 'bubble', from: null, to: (seat, value, m) => m.bubble.text, applies: (seat, value, m) => value.endsWith('…') && m.bubble !== null && m.bubble.text !== value && m.bubble.text.startsWith(value.slice(0, -1)) },
+    // FLOOR.md § 5.1's headline table: the tier that answered is not a line of the bubble — the drill-down renders
+    // `task.source` — and a `telemetry` task is not a headline, so on a seat with no step and no helper its title and its
+    // degraded note are the drill-down's alone.
+    { kind: 'bubble.source', from: null, to: (seat, value) => value, panel_only: true, applies: () => true },
+    ...['bubble', 'bubble.degraded'].map((kind) => ({
+        kind, from: null, to: (seat, value) => value, panel_only: true, applies: (seat, value, m) => seat.task.source === 'telemetry' && m.bubble === null,
+    })),
     { kind: 'character.motion', from: 'still', to: 'moving', applies: (seat, value, m) => seat.render_state === 'unknown' && m.held?.motion === true },
 ];
 
@@ -765,7 +775,8 @@ function ruleOne(key, entry) {
             drawnBadges.push(value);
         }
 
-        const homes = homesOf(kind, member);
+        const typed = homesOf(kind, member);
+        const homes = ruled?.panel_only === true ? { panel: typed.panel, list: null } : typed;
         const k = `${JSON.stringify(homes)}\u0000${member}\u0000${value}`;
         const g = groups.get(k) ?? { kinds: new Map(), member, value, homes, kind };
 
@@ -818,7 +829,7 @@ function ruleOne(key, entry) {
                 finding({ rule: withDetail ? 'i-panel-without-detail' : 'i-panel', kind: kinds, member: g.member, value: g.value, homes: g.homes.panel, where });
             }
 
-            if (!carried(list, UNTYPED_LIST ? null : g.homes.list, g.value)) {
+            if (g.homes.list !== null && !carried(list, UNTYPED_LIST ? null : g.homes.list, g.value)) {
                 finding({ rule: 'i-list', kind: kinds, member: g.member, value: g.value, homes: g.homes.list, where });
             }
         }

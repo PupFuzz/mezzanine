@@ -15,8 +15,8 @@
  * `mapless()` only, and nothing is written to it.
  *
  * ⛔ ONE INPUT ASSEMBLY FOR THE SCENE. `buildScene(frame, input)` reads the members `SCENE_INPUT_KEYS` lists: the
- * page's art (`artInputs()`, from `loadArt()`'s answer and the page's measurer), and per frame the documents the
- * client holds and the render's own state, joined by `sceneInput()`. `Tests\Feature\Floor\TheFloorCompositionIsOneForBothScreensTest`
+ * page's art (`artInputs()`, from the furniture box, `loadArt()`'s answer and the page's measurer), and per
+ * frame the documents the client holds and the render's own state, joined by `sceneInput()`. `Tests\Feature\Floor\TheFloorCompositionIsOneForBothScreensTest`
  * holds the list equal to the `input.<member>` reads in `scene.js`, and holds that `assignSlots()` and
  * `mapReservation()` are called here and nowhere else.
  */
@@ -255,15 +255,15 @@ export const SCENE_INPUT_KEYS = Object.freeze([
 ]);
 
 /**
- * The scene's art inputs from `painter.js`'s `loadArt()` answer (Appendix B row 14) — the art no module may import.
- * The caller asks only once the furniture box has loaded: with none there is no scene to build.
+ * The scene's art inputs (Appendix B row 14): the furniture box the page carries, and `painter.js`'s `loadArt()` answer —
+ * the art no module may import.
  *
- * @param {{furniture: object, characters: object|null, registry: object|null, themes: Object<string, object|null>}} art
+ * @param {{box: {width: number, height: number}, characters: object|null, registry: object|null, themes: Object<string, object|null>}} art
  * @param {function(string, string): {w: number, h: number}} measure the page's measurer (`painter.js`'s `measurer()`)
  */
-export function artInputs({ furniture, characters, registry, themes }, measure) {
+export function artInputs({ box, characters, registry, themes }, measure) {
     return Object.freeze({
-        box: furniture.FURNITURE_BOX,
+        box,
         measure,
         character: { w: characters?.SCENE_W ?? 0, h: characters?.SCENE_H ?? 0 },
         // The character tree's seeded draw: a departing walker's wait at the elevator is one (§ 6.2's walk note item 5).

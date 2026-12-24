@@ -109,22 +109,23 @@ final class SeatFacts
      * DIES WITH THE THING IT DETECTS: pause the fold and the number freezes at whatever the last
      * pass wrote, the badge can never fire, and AT-D2-21 can never go green." All three operands
      * are columns of the seat's own `seat_state` row and TWO DIFFERENT PROCESSES write them — the
-     * ingest writes `head_event_id` and seeds `fold_cursor_received_at`, the fold advances the
-     * cursor pair — so the quantity keeps rising while the fold is dead.
+     * ingest writes `head_event_id` and seeds `fold_cursor_received_at` whenever a batch finds the
+     * seat caught up, the fold advances the cursor pair — so the quantity keeps rising while the
+     * fold is dead.
      *
      * ⛔ AND WHY THIS OPERAND. "The age of the NEWEST unfolded event is near zero on any seat that
      * is still receiving, so a frozen fold on a busy seat would read healthy under that definition
      * however it was stored." What rises is the age of the OLDEST unfolded event, and
-     * `server_now − fold_cursor_received_at` is an upper bound on it: it exceeds the true age by at
-     * most one inter-arrival gap, EQUALS it exactly while the fold is stalled — the case the
-     * instrument exists for — and is pinned to `0` by the cursor test whenever the seat is caught
-     * up, so a quiet seat never badges.
+     * `server_now − fold_cursor_received_at` is that age, or an upper bound on it: exact from the
+     * ingest's seed on, and over by one inter-arrival gap only where the fold has stopped partway
+     * through a backlog, until its next pass (§ 2.3). The cursor test pins it to `0` whenever the
+     * seat is caught up, so a quiet seat never badges.
      *
      * ⚠ THE NULL BOUNDARY IS CLOSED AT THE WRITE SITE, SO THIS RAISES RATHER THAN COALESCING.
      * § 2.3: `fold_cursor_received_at` is null ONLY for a seat that has never received an event,
      * and such a seat has `head_event_id = 0`, where the cursor test above already pinned the lag
-     * to `0`. Reaching the second branch with a null clock therefore means the INGEST's one-shot
-     * seed did not run — AT-D2-21's fourth RED exactly — and § 2.3 rejects the read-time
+     * to `0`. Reaching the second branch with a null clock therefore means the INGEST's seed
+     * did not run — AT-D2-21's fourth RED exactly — and § 2.3 rejects the read-time
      * `COALESCE` for it in terms: "the fallback would have read HEALTHY on the one state the
      * instrument is for". A loud raise on an unreachable state beats a zero that lies.
      *
@@ -144,7 +145,7 @@ final class SeatFacts
             throw new \LogicException(
                 'seat_state.fold_cursor_received_at is NULL with head_event_id='
                 .$state->head_event_id.' on seat_ref='.$state->seat_ref
-                .' — the ingest\'s one-shot cursor seed (§ 2.3) did not run, and fold_lag_ms has no'
+                .' — the ingest\'s cursor seed (§ 2.3) did not run, and fold_lag_ms has no'
                 .' value. Not COALESCEd: that fallback reads healthy on the one state the'
                 .' instrument exists for.'
             );
@@ -192,6 +193,7 @@ final class SeatFacts
 
         $action = self::action($s);
         $longest = self::longestOpenCall($s);
+        $step = self::step($s);
         $session = self::session($s);
         $apiErrorType = self::apiErrorType($seatRef, (string) $s->activity_state);
         $blockedSince = self::blockedSince($s);
@@ -216,6 +218,9 @@ final class SeatFacts
             // card#12113: version-bearing by § 6.5's subtraction — not one of the ten. It moves only
             // on a call opening or closing, an edge `open_calls` already emits a delta on.
             'longest_open_call' => $longest === null ? null : (array) $longest,
+            // Version-bearing by § 6.5's subtraction, and in the wire's own shape: two calls that read
+            // the same on the wire are one step to every client, so they are one step here.
+            'step' => $step,
             'open_calls' => (int) $s->open_calls,
             'open_turn' => (bool) $s->open_turn,
             // § 8.2.1 caps the rendered array at 8 with the true count beside it; the cap is a
@@ -223,8 +228,12 @@ final class SeatFacts
             // subagent is still a change to the seat's state even when the wire elides it.
             'subagents' => $subagents->map(fn ($c) => (array) $c)->all(),
             'subagents_open' => $subagents->count(),
+            // § 6.5: a board card's `as_of` is the poll that last read it, so it moves on every poll of an
+            // unchanged card. The other tiers' `as_of` moves only when another event answers.
             'task' => [
-                $s->task_title, $s->task_source, $s->task_ref, $s->task_as_of, (bool) $s->task_degraded,
+                $s->task_title, $s->task_source, $s->task_ref,
+                $s->task_source === 'board_card' ? null : $s->task_as_of,
+                (bool) $s->task_degraded,
             ],
             'context' => [
                 $s->context_used_pct, $s->context_used_tokens, $s->context_total_tokens,
@@ -299,6 +308,58 @@ final class SeatFacts
         return $state->longest_call_ref === null ? null : DB::table('calls')
             ->where('id', $state->longest_call_ref)
             ->first(['call_id', 'tool_name', 'opened_received_at']);
+    }
+
+    /** § 8.2.1's bound on `step.file`, in BYTES. A longer name is not published at all. */
+    private const STEP_FILE_MAX_BYTES = 64;
+
+    /**
+     * § 8.2.1's `step` — what the main agent's latest command is or was, or null (§ 4.11). The row
+     * `StateRecompute::stepCall()` picked into `step_call_ref`, with the two facts beside it that say
+     * how to read it: its OWN session's `turn_open`, and whether an open request names this call.
+     *
+     * @return array{tool_name: string, purpose: ?string, file: ?string, open: bool, turn_open: bool, asked: bool}|null
+     */
+    public static function step(object $state): ?array
+    {
+        $call = $state->step_call_ref === null ? null : DB::table('calls')
+            ->leftJoin('sessions', 'sessions.id', '=', 'calls.session_ref')
+            ->where('calls.id', $state->step_call_ref)
+            ->first(['calls.call_id', 'calls.tool_name', 'calls.purpose', 'calls.descriptor',
+                'calls.descriptor_truncated', 'calls.closed_at', 'sessions.turn_open']);
+
+        return $call === null ? null : [
+            'tool_name' => (string) $call->tool_name,
+            'purpose' => $call->purpose,
+            'file' => self::stepFile($call),
+            'open' => $call->closed_at === null,
+            'turn_open' => (bool) $call->turn_open,
+            'asked' => DB::table('attention_requests')
+                ->where('seat_ref', $state->seat_ref)->whereNull('resolved_at')
+                ->where('call_id', $call->call_id)->exists(),
+        ];
+    }
+
+    /**
+     * `step.file`: for the three tools whose descriptor is one file path (D1 § 7.1), the path's last
+     * segment. Null when the descriptor carries no whole name: it is absent, it is the bare tool name,
+     * it was cut at its byte cap (the name is the end that goes), or the name was redacted or is
+     * longer than the bound.
+     */
+    private static function stepFile(object $call): ?string
+    {
+        $label = $call->tool_name.': ';
+
+        if (! in_array($call->tool_name, ['Read', 'Write', 'Edit'], true)
+            || $call->descriptor_truncated
+            || ! str_starts_with((string) $call->descriptor, $label)) {
+            return null;
+        }
+
+        $segments = preg_split('~[/\\\\]~', substr($call->descriptor, strlen($label)));
+        $name = end($segments);
+
+        return $name === '' || strlen($name) > self::STEP_FILE_MAX_BYTES || str_contains($name, '‹') ? null : $name;
     }
 
     /** § 8.2.1's `session` — the seat's current open session, or null. */

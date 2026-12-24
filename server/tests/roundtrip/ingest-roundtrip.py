@@ -319,7 +319,7 @@ class Harness:
     def wait_for_delivery(self, expected, timeout=60.0):
         """Wait for the reporter's OWN flusher to drain, which is what a real seat does.
 
-        § 11.5's flush trigger is 10 s elapsed, so this polls rather than assuming. Returning on
+        The flusher sends when a spool append wakes it and on a 10 s pass (§ 11.5), so this polls. Returning on
         a timeout rather than raising is deliberate: the caller asserts on the count, so a partial
         drain reports as the number it reached instead of as a harness crash.
         """

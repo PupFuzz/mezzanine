@@ -79,17 +79,17 @@ trait DrivesTheScene
 
     /**
      * The last scene each run drew, as the probes over the floor screen's scenes take them: `run`, the render's index `i`
-     * and its `scene`.
+     * and its `scene`, drawn by the client modules `$dir`'s.
      *
      * @param  list<string>  $runs
      * @return list<array{run: string, i: int, scene: array<string, mixed>}>
      */
-    protected function lastDrawnScenes(array $runs): array
+    protected function lastDrawnScenes(array $runs, ?string $dir = null): array
     {
         $scenes = [];
 
         foreach ($runs as $run) {
-            $renders = $this->floorRun($run)['floor_renders'];
+            $renders = $this->floorRun($run, $dir)['floor_renders'];
             $drawn = array_values(array_filter(array_keys($renders), fn (int $i): bool => is_array($renders[$i]['frame']['scene'] ?? null)));
 
             $this->assertNotSame([], $drawn, "[{$run}] no frame drew a scene");

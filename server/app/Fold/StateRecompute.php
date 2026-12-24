@@ -59,7 +59,7 @@ class StateRecompute
 
     /**
      * D2 § 4.9's tier-1 freshness bound — 30 minutes, measured from `seat_board_task.observed_at`
-     * (`BOARD-TASK.md § 3.2` derives it as six board-poll cadences; D2 § 12 carries the row).
+     * (`BOARD-TASK.md § 3.2` derives it in minutes of board outage; D2 § 12 carries the row).
      * Inclusive: a row exactly at the bound still answers.
      */
     public const BOARD_TITLE_BOUND_MS = 30 * 60 * 1000;
@@ -159,8 +159,7 @@ class StateRecompute
     public function after(FoldEvent $e, array $before): bool
     {
         $this->writeSnapshotColumns($e);
-        // The event's own receipt is the instant of any `idle` edge this event mints (card#9418).
-        $this->writeDerivedColumns($e->seatRef, $e->receivedAt);
+        $this->writeDerivedColumns($e->seatRef, $e);
 
         return $this->settle(
             seatRef: $e->seatRef,
@@ -379,14 +378,23 @@ class StateRecompute
      * The derived columns: the two axes, their collapse, the open-fact pointers, the badges and
      * § 4.9's task title (tier 1 over tier 3, `task()`).
      *
-     * @param  ?string  $edgeAt  the server-clock receipt of the event being applied, or null for a
-     *                           writer with no event (the sweeper, the retirement act) — the
-     *                           instant an `idle` edge minted by THIS recompute is stamped with
+     * @param  ?FoldEvent  $applied  the event being applied, or null for a writer with none (the
+     *                               sweeper, the retirement act, a quarantine). Its server-clock
+     *                               receipt is the instant an `idle` edge minted by THIS recompute is
+     *                               stamped with, and it is the cursor `fold_lag` is judged from
      */
-    private function writeDerivedColumns(int $seatRef, ?string $edgeAt): void
+    private function writeDerivedColumns(int $seatRef, ?FoldEvent $applied): void
     {
         $facts = SeatFacts::for($seatRef);
         $state = DB::table('seat_state')->where('seat_ref', $seatRef)->first();
+
+        // An applied event IS the seat's cursor, but the cursor columns are written after this
+        // recompute, once per window (§ 6.5). Read as stored they are the last window's, so the lag
+        // would be judged as if this event were still unfolded and its badge would outlive the catch-up.
+        if ($applied !== null) {
+            $state->fold_cursor_event_id = $applied->id;
+            $state->fold_cursor_received_at = $applied->receivedAt;
+        }
 
         $nowSql = Clock::sql(now());
         $nowMs = Clock::toMs($nowSql);
@@ -458,10 +466,11 @@ class StateRecompute
             'current_session_ref' => $currentSession,
             'current_call_ref' => $currentCall,
             'longest_call_ref' => $longestCall,
+            'step_call_ref' => $this->stepCall($seatRef),
             'open_calls' => $facts->openCalls,
             'open_turn' => $facts->openTurn,
             'open_attention_ref' => $openAttention,
-            'idle_since' => $this->idleSince($state, $activity, $edgeAt ?? $nowSql),
+            'idle_since' => $this->idleSince($state, $activity, $applied?->receivedAt ?? $nowSql),
             'server_badges' => json_encode($badges),
             'badge_first_seen' => json_encode(
                 // The NEW server set over the stored row — the new set on the LEFT, because `+` keeps
@@ -475,6 +484,45 @@ class StateRecompute
             'state_computed_at' => $nowSql,
             'updated_at' => $nowSql,
         ] + $this->task($seatRef, $currentCall, $nowMs));
+    }
+
+    /**
+     * `docs/design/FLEET-STATE.md § 4.11`'s step: the seat's newest `calls` row, by `(opened_at, id)`,
+     * that is the main agent's and not a dispatch, began at or after the seat's newest prompt, and
+     * whose session has not ended since it began. Null when there is none.
+     *
+     * ⛔ THE NEWEST PROMPT IS READ FIRST AND BOUND AS A VALUE. As a value it is the lower bound of the
+     * `ix_step (seat_ref, opened_at)` range, so the read touches only the calls since that prompt. As a
+     * subquery inside the statement the server does not use it to bound the range: a seat prompted and
+     * not yet running a command would have every call it has walked, on every fold and sweeper pass.
+     *
+     * A null `agent_scope` is not a helper's call, so the comparison is null-safe. A resume reopens its
+     * session (`Projector::sessionRef()`), so the end of the run before it is read from `started_at`, the
+     * newest run's start: a call older than that belongs to a run that ended. A session can still carry an
+     * `ended_at` older than the call: an offline close is stamped just after the newest event applied to a
+     * session, which a `tool.start` is not, and a resume's `session.start` can be lost. A call whose event
+     * carried no session id has no session row, hence the outer join.
+     */
+    private function stepCall(int $seatRef): ?int
+    {
+        $newestPrompt = DB::table('sessions')->where('seat_ref', $seatRef)->max('turn_started_at');
+
+        if ($newestPrompt === null) {
+            return null;
+        }
+
+        return DB::table('calls')
+            ->leftJoin('sessions', 'sessions.id', '=', 'calls.session_ref')
+            ->where('calls.seat_ref', $seatRef)
+            ->where('calls.opened_at', '>=', $newestPrompt)
+            ->where('calls.is_dispatch', false)
+            ->whereRaw("NOT (calls.agent_scope <=> 'subagent')")
+            ->where(fn ($ended) => $ended->whereNull('sessions.ended_at')
+                ->orWhereColumn('sessions.ended_at', '<', 'calls.opened_at'))
+            ->where(fn ($run) => $run->whereNull('sessions.started_at')
+                ->orWhereColumn('sessions.started_at', '<=', 'calls.opened_at'))
+            ->orderByDesc('calls.opened_at')->orderByDesc('calls.id')
+            ->value('calls.id');
     }
 
     /**

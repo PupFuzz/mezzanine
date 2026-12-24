@@ -68,6 +68,7 @@ final class SeatDelta implements FeedMessage
         'idle_since' => 'idle_since',
         'action' => 'action',
         'longest_open_call' => 'longest_open_call',
+        'step' => 'step',
         'open_calls' => 'open_calls',
         'open_turn' => 'open_turn',
         'subagents' => 'subagents',

@@ -24,6 +24,10 @@
     segment kept. `{seat_id}` — present on `/floor/{floor}/{seat_id}` — is resolved by the client
     against the floor's desks and opens the drill-down (Appendix B row 10).
 
+    ⛔ THE FURNITURE BOX COMES WITH THE PAGE, NOT BY A REQUEST OF ITS OWN: `data-furniture-box` is
+    `resources/floor/furniture-box.js`'s `{width, height}`, as `App\Floor\FurnitureBox` reads it.
+    Nothing can be laid out without it, so a request for it would be one whose loss blanks the floor.
+
     ⭐ THE ROOM IS DRAWN (Appendix B row 14, card#7341 step 11): `#floor-drawing` holds the SVG
     `public/js/floor/painter.js` paints from the floor screen's scene (`floor/scene.js`) — tiles,
     desks, the band, the thread line — and `#floor-art` is § 9 F14's strip line. The band's
@@ -44,7 +48,7 @@
     camera row and the sign-in prompt are page chrome outside the camera; the page chrome's look and
     the drawing's height are `public/css/mezzanine.css`'s.
 --}}
-<section id="floor" aria-labelledby="floor-name" data-floor="{{ $floor }}" data-seat="{{ $seat ?? '' }}">
+<section id="floor" aria-labelledby="floor-name" data-floor="{{ $floor }}" data-seat="{{ $seat ?? '' }}" data-furniture-box="{{ json_encode(app(\App\Floor\FurnitureBox::class)) }}">
     {{-- § 9 F8: "a full-width banner", above everything else on the floor. --}}
     <p id="floor-banner" role="alert" hidden></p>
 
@@ -212,6 +216,11 @@
                     <p data-panel-compose-receipt role="status" hidden></p>
                 </form>
             @endcan
+
+            <h4>Latest step</h4>
+            <p data-panel-step></p>
+            <p hidden>for: <span data-panel-step-purpose></span></p>
+            <p hidden>file: <span data-panel-step-file></span></p>
 
             <h4>Current action</h4>
             <p data-panel-action></p>

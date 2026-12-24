@@ -27,7 +27,9 @@
 //   (`floor3d/swim.js`'s pose with no time — the reduced-motion form), moves, and at every sampled pose of two cycles
 //   keeps every part inside the water (§ 6.3: motion inside the piece's own body);
 // - `PAINT` names, for every `FILES` kind, exactly the materials its file carries (read off the `.glb`'s own JSON
-//   chunk), each mapped for every theme of the registry to a `PALETTE` path holding a colour in that theme.
+//   chunk), each mapped for every theme of the registry to a `PALETTE` path holding a colour in that theme;
+// - the monitor's shell — its `metalDark`, the back a visitor sees over a sitter's desk — wears, in every theme, that
+//   theme's colour for a monitor's back (`PALETTE.view.monitor`).
 //
 // ⛔ EVERY LEG IS WATCHED FAILING ON EVERY RUN: each plant below perturbs one input of the shipped tree's reading and
 // the leg must red naming what the plant broke. A plant that stays green fails this run.
@@ -52,7 +54,7 @@ const DECORATIVE_CYCLE_MS = 2000;
 const SWIM_SAMPLES = 240;
 const TILE = Object.freeze({ w: 72 / UNIT, h: 96 / UNIT, px: 1 / UNIT });
 
-const NOT_FURNITURE = Object.freeze(['band', 'windowSurround', 'elevatorSurround', 'clockCase', 'plane', 'scenery', 'PALETTE', 'surfaces']);
+const NOT_FURNITURE = Object.freeze(['band', 'windowSurround', 'elevatorSurround', 'clockCase', 'plane', 'rug', 'scenery', 'PALETTE', 'surfaces']);
 
 /**
  * A side door's `piece3d` inputs (`floor3d/furniture-placements.js`'s `inputsOf()` of the world's piece), derived from
@@ -367,7 +369,17 @@ function flagDefects(r) {
     return defects;
 }
 
-const LEGS = { totality: totalityDefects, files: fileDefects, piece3d: piece3dDefects, flag: flagDefects, swim: swimDefects, dressing: dressingDefects, paint: paintDefects };
+/** The back of a monitor is one colour wherever a theme's floor shows it: through the lift's doors and on the 3-D floor. */
+function monitorBackDefects(r) {
+    return Object.entries(r.palettes).map(([theme, palette]) => {
+        const worn = colourAt(palette, r.paint.monitorFrame.metalDark[theme] ?? '');
+
+        return worn !== undefined && worn === palette.view.monitor ? null
+            : `the monitor's shell wears ${worn} in ${theme}, not its monitor's back ${palette.view.monitor}`;
+    }).filter((d) => d !== null);
+}
+
+const LEGS = { totality: totalityDefects, files: fileDefects, piece3d: piece3dDefects, flag: flagDefects, swim: swimDefects, dressing: dressingDefects, paint: paintDefects, monitorBack: monitorBackDefects };
 
 const shipped = await reading();
 const { standing, parts } = population(shipped);
@@ -411,6 +423,7 @@ const PLANTS = [
     ['paint', 'a material of a file PAINT does not recolour', (r) => ({ paint: { ...r.paint, desk: { wood: r.paint.desk.wood } } }), 'carries the material `metal`'],
     ['paint', 'a recolour naming no colour of a theme', (r) => ({ paint: { ...r.paint, desk: { ...r.paint.desk, wood: { ...r.paint.desk.wood, cottage: 'desk.wood' } } } }), 'in cottage to "desk.wood"'],
     ['paint', 'a theme added to the registry with no recolour', (r) => ({ palettes: { ...r.palettes, attic: r.palettes.studio } }), 'in attic to undefined'],
+    ['monitorBack', 'the monitor\'s shell in the desk edge\'s brown', (r) => ({ paint: { ...r.paint, monitorFrame: { ...r.paint.monitorFrame, metalDark: { ...r.paint.monitorFrame.metalDark, studio: 'view.desk_edge' } } } }), 'wears #8a5a3a in studio'],
 ];
 
 console.log('\nthe plants — each must red its leg, naming the defect');

@@ -208,6 +208,24 @@ class DrillDownRendersTheSeatTest extends TestCase
             '§ 5.6: a null `task.ref` renders NO reference text, not an empty reference');
     }
 
+    /** § 5.2's latest step: the tool, the purpose as it arrived — a redaction mark in it included — and the file. */
+    public function test_the_latest_step_is_drawn_as_it_arrived(): void
+    {
+        $slots = function (?array $step, ?string $dir = null): array {
+            $dom = $this->probe(['seat' => $this->seatBody(['step' => $step]), 'now_ms' => $this->nowMs(), 'drive_main' => true], $dir)['main']['dom'];
+
+            return array_map(fn (string $slot) => $dom[$slot]['text'], ['[data-panel-step]', '[data-panel-step-purpose]', '[data-panel-step-file]']);
+        };
+        $step = ['tool_name' => 'Edit', 'purpose' => 'Sign in with ‹redacted›', 'file' => 'SignIn.php', 'open' => true, 'turn_open' => true, 'asked' => false];
+
+        $this->assertSame(['Edit', 'Sign in with ‹redacted›', 'SignIn.php'], $slots($step));
+        $this->assertSame('not reported', $slots(null)[0]);
+
+        // The slot still written, with another of the step's members: the stub DOM reports only the slots `main.js` asks for.
+        $wrong = $this->mutatedModules(['main.js', 'step.present ? step.tool_name : step.statement', 'step.present ? step.file : step.statement']);
+        $this->assertSame('SignIn.php', $slots($step, $wrong)[0], 'CONTROL (the slot written with the file) did not bite');
+    }
+
     /**
      * card#11058 PR-A — the panel carries what the desk draws, so the desk can narrow to the glance set
      * the operator ruled on 2026-10-02 ("the details are guaranteed in the drill-down panel and the desk

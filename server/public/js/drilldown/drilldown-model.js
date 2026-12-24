@@ -158,7 +158,8 @@ export const BADGE_LINE = Object.freeze({
  * ⛔ GUARDED LIKE `BADGE_LINE`: the same test re-derives this column from D1's table.
  */
 export const RAISED_BY = Object.freeze({
-    lossy: Object.freeze(['spool_dropped_events', 'spool_corrupt_lines', 'events_rejected_dropped', 'oversize_event_dropped', 'spool_append_failed.<tree>']),
+    lossy: Object.freeze(['spool_dropped_events', 'spool_corrupt_lines', 'events_rejected_dropped', 'oversize_event_dropped', 'spool_append_failed.<tree>',
+        'inbox_dropped', 'inbox_unreadable', 'inbox_failed', 'inbox_lost']),
     batches_rejected: Object.freeze(['batches_rejected']),
     harness_contract_moved: Object.freeze(['hook_name_mismatch', 'payload_key_missing.<key>', 'payload_key_missing.is_interrupt']),
     reporter_behind: Object.freeze(['enum_value_unknown.<wire field>', 'enum_value_unknown.notification_type']),
@@ -279,6 +280,7 @@ export function drillDownModel(seat, timeline, options = {}) {
         // with it null, "no seat-clock timestamp gains a skew note" (§ 5.6).
         skew,
         task: taskBlock(seat?.task ?? null),
+        step: stepBlock(seat?.step ?? null),
         action: actionBlock(seat?.action ?? null, nowMs, sc),
         quiet_age: quietAge(seat?.activity ?? null, nowMs, sc),
         context: panelGauge(seat?.context ?? null, age(seat?.context?.sampled_received_at ?? null), sc),
@@ -413,6 +415,23 @@ function taskBlock(task) {
     }
 
     return { present: true, ...facts };
+}
+
+/**
+ * § 5.2's **latest step** row: the tool, what the command is for as it arrived — a redaction mark in it included, which
+ * the desk's bubble words around — and the file. A null purpose or file is no text, never the command in its place.
+ */
+function stepBlock(step) {
+    if (step === null) {
+        return { present: false, statement: NOT_REPORTED };
+    }
+
+    return {
+        present: true,
+        tool_name: step.tool_name ?? null,
+        purpose: step.purpose ?? null,
+        file: step.file ?? null,
+    };
 }
 
 /**

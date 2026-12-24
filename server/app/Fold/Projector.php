@@ -37,15 +37,14 @@ use Illuminate\Support\Facades\DB;
  * So each group is guarded on the column that already records when that group was written —
  * `last_turn_ended_at` for the `L` record, `ended_at` for the close, `closed_at` for a call,
  * `resolved_at` for a request, `context_sampled_at` for the gauge, `started_at` for a session
- * start — and `applied_*` is maintained as the row's high-water mark. A server-inferred turn close
- * is not an observation, so a `turn.end` is ordered against the start of the turn it closed instead
- * (`turnRecordTime()`, card#11561).
+ * start and for the resumed run an older `session.end` may not end — and `applied_*` is maintained
+ * as the row's high-water mark. A server-inferred turn close is not an observation, so a `turn.end`
+ * is ordered against the start of the turn it closed instead (`turnRecordTime()`, card#11561).
  *
  * ⚠ THE GUARDS MAKE A PAIR OF EVENTS CONVERGE; THEY DO NOT MAKE EVERY COMPOSITION CONVERGE. A group's
  * guard compares an event with what that group holds, and cannot apply the effects a NEWER event of
- * another kind would have had on it in order — a `session.end` older than activity already applied
- * still closes calls and a turn opened after it, and a `turn.start` or `tool.start` older than a
- * session close still opens in the ended session. `docs/design/FLEET-STATE.md § 6.5` lists the known
+ * another kind would have had on it in order — a `turn.start` or `tool.start` older than a session
+ * close still opens in the ended session. `docs/design/FLEET-STATE.md § 6.5` lists the known
  * cases and the upstream fix they share (card#11561).
  */
 /*
@@ -194,15 +193,19 @@ class Projector
         $ref = $this->sessionRef($e);
         $row = DB::table('sessions')->where('id', $ref)->first();
 
-        // A session starts once. The guard is `started_at IS NULL` rather than the triple, because
-        // this group has exactly one writer per session and a re-delivery of it must be free.
-        if ($row->started_at === null) {
+        $source = $e->enum('source', ['startup', 'resume', 'clear', 'compact', 'fork', 'unknown']);
+
+        // One session id has a start for each time it is run — a resume keeps the id — and the group
+        // describes the NEWEST run, so it is guarded on its own `started_at` like every other group:
+        // an older start arriving late, or a re-delivery, changes nothing. `compact` is not a run: the
+        // harness restarts its context inside the one already going, so it lands only on a session
+        // whose start was never seen.
+        if ($row->started_at === null
+            || ($source !== 'compact' && ! $this->groupIsOlder($e, $row->started_at, $row))) {
             DB::table('sessions')->where('id', $ref)->update([
                 'started_at' => $e->eventTime,
                 'started_received_at' => $e->receivedAt,
-                'start_source' => $e->enum('source', [
-                    'startup', 'resume', 'clear', 'compact', 'fork', 'unknown',
-                ]),
+                'start_source' => $source,
                 'project_label' => $e->str('project_label', 48),
                 'harness_label' => $e->conforming('harness_label', Wire::HARNESS_LABEL),
                 'previous_session_id' => $e->conforming('previous_session_id', Wire::SESSION_ID),
@@ -226,20 +229,36 @@ class Projector
             return;
         }
 
-        $update = [
-            'ended_at' => $e->eventTime,
-            'end_reason' => $e->enum('end_reason', [
-                'clear', 'resume', 'logout', 'prompt_input_exit', 'other', 'inferred_silence',
-            ]),
-            // The wire said so. § 6.4's other member, `server_offline`, belongs to § 4.6's offline
-            // quiescence — the sweeper's (`Sweep::quiesce`).
-            'closed_by' => 'wire',
-            // § 4.6: an open compaction is bounded by its session closing, among other things.
-            // The ceiling's basis is cleared with the fact — see `compactionEnd()`.
-            'compaction_open_since' => null,
-            'compaction_open_received_at' => null,
-            'updated_at' => $e->receivedAt,
-        ];
+        // AN EXIT OLDER THAN THE RESUME AFTER IT ended the run before that resume, and in order the
+        // resume then reopened the session (`sessionRef()`): the session stays open, and nothing below
+        // touches a turn, a call, a stall or a request that began after this event. Only a resume gives
+        // a session an earlier run. On any other an end stamped before the start is a seat clock that
+        // stepped back, and it closes the session and everything open in it.
+        $resumed = $row->start_source === 'resume' && $this->groupIsOlder($e, $row->started_at, $row);
+        $sinceResume = fn (?string $began): bool => $resumed && $this->groupIsOlder($e, $began, $row);
+        $beforeExit = fn (Builder $open) => $open->where('opened_at', '<=', $e->eventTime);
+
+        $turnOpen = $row->turn_open && ! $sinceResume($row->turn_started_at);
+
+        $update = ['updated_at' => $e->receivedAt];
+
+        if (! $resumed) {
+            $update += [
+                'ended_at' => $e->eventTime,
+                'end_reason' => $e->enum('end_reason', [
+                    'clear', 'resume', 'logout', 'prompt_input_exit', 'other', 'inferred_silence',
+                ]),
+                // The wire said so. § 6.4's other member, `server_offline`, belongs to § 4.6's offline
+                // quiescence — the sweeper's (`Sweep::quiesce`).
+                'closed_by' => 'wire',
+            ];
+        }
+
+        // § 4.6: an open compaction is bounded by its session closing, among other things.
+        // The ceiling's basis is cleared with the fact — see `compactionEnd()`.
+        if (! $sinceResume($row->compaction_open_since)) {
+            $update += ['compaction_open_since' => null, 'compaction_open_received_at' => null];
+        }
 
         // § 4.4's `stalled` second exit. `stalled_since` is LEFT STANDING and only the clearer is
         // recorded, because `S` = (stalled_since set AND ended_at null) already goes false through
@@ -247,8 +266,14 @@ class Projector
         // recording WHO cleared it would send `unknown_reason_for(L)` to its catch-all row with no
         // record of the clearer. The two conditions are § 4.5's one-shot rule: never stamp a
         // session that was not stalled, and never overwrite a clearer already recorded.
-        if ($row->stalled_since !== null && $row->stalled_cleared_by === null) {
+        if ($row->stalled_since !== null && $row->stalled_cleared_by === null
+            && ! $sinceResume($row->stalled_since)) {
             $update['stalled_cleared_by'] = 'session_end';
+
+            // With the session open again there is no `ended_at` to make `S` false.
+            if ($resumed) {
+                $update['stalled_since'] = null;
+            }
         }
 
         // D1 § 8.3 (card#11817): a `/clear` does not end a running subagent — the harness re-homes it
@@ -263,10 +288,10 @@ class Projector
         // lists `turn.end` as hook-emitted only and the flusher's `inferred_silence` close is not
         // a hook. Without this, `L` stays null, rule 5 fires, and `session_closed_turn_open` would
         // be an `unknown_reason` member no path can select.
-        if ($row->turn_open) {
+        if ($turnOpen) {
             $orphans = DB::table('calls')
                 ->where('seat_ref', $e->seatRef)->where('session_ref', $ref)->whereNull('closed_at')
-                ->whereNotIn('call_id', $carried)
+                ->when($resumed, $beforeExit)->whereNotIn('call_id', $carried)
                 ->get(['id']);
 
             foreach ($orphans as $call) {
@@ -296,10 +321,10 @@ class Projector
         // Every call of the session still open with NO turn open is closed too: § 4.3 says a
         // `session.end` clears `T`, `C` and `S`, and a call the boundary reap should have closed
         // on the wire is the `session_close_orphans` case whether or not a turn was open.
-        if (! $row->turn_open) {
+        if (! $turnOpen) {
             $orphans = DB::table('calls')
                 ->where('seat_ref', $e->seatRef)->where('session_ref', $ref)->whereNull('closed_at')
-                ->whereNotIn('call_id', $carried)
+                ->when($resumed, $beforeExit)->whereNotIn('call_id', $carried)
                 ->update([
                     'closed_at' => $e->eventTime,
                     'closed_received_at' => $e->receivedAt,
@@ -327,7 +352,8 @@ class Projector
         // hold a stale 1 against a genuinely quiet seat — after a `/clear`, exactly the case the card
         // was about — and render `unknown` where *idle* is TRUE. AT-D2-2 Case β's second GREEN is
         // this transition.
-        if ($row->last_turn_ended_at !== null || isset($update['last_turn_ended_at'])) {
+        if (isset($update['last_turn_ended_at'])
+            || ($row->last_turn_ended_at !== null && ! $sinceResume($row->last_turn_ended_at))) {
             $update['last_turn_background_tasks_open'] = 0;
         }
 
@@ -346,7 +372,8 @@ class Projector
             $this->resolveRequests(
                 $e->seatRef,
                 DB::table('attention_requests')
-                    ->where('seat_ref', $e->seatRef)->where('session_ref', $ref)->whereNull('resolved_at'),
+                    ->where('seat_ref', $e->seatRef)->where('session_ref', $ref)->whereNull('resolved_at')
+                    ->when($resumed, $beforeExit),
                 $e->eventTime,
                 'session_ended',
                 'session_end',
@@ -467,7 +494,7 @@ class Projector
         // prompt in the drill-down). A start older than the newest CLOSE but newer than the stored
         // start still lands its narrative, because in order this turn's `turn_started_at` and
         // `prompt_chars` would be on the row — the same per-group reading the `session.start` path
-        // makes by guarding on `started_at IS NULL`.
+        // makes by guarding on `started_at`.
         $superseded = $this->groupIsOlder($e, $row->last_turn_ended_at, $row);
 
         $update = ['updated_at' => $e->receivedAt];
@@ -624,6 +651,7 @@ class Projector
             'tool_name' => $e->conforming('tool_name', Wire::TOOL_NAME, Wire::INVALID_TOOL_NAME),
             'descriptor' => $e->str('descriptor', 200),
             'descriptor_truncated' => (bool) Wire::field($e->data, 'descriptor_truncated'),
+            'purpose' => $e->str('purpose', 120),
             'agent_scope' => $e->enum('agent_scope', ['main', 'subagent']),
             'parent_call_id' => $e->conforming('parent_call_id', Wire::ULID),
             'harness_call_ref' => $e->conforming('harness_call_ref', Wire::HARNESS_CALL_REF),
@@ -1294,7 +1322,7 @@ class Projector
     {
         $existing = DB::table('sessions')
             ->where('seat_ref', $e->seatRef)->where('session_id', $e->sessionId)
-            ->first(['id', 'ended_at', 'end_reason', 'closed_by',
+            ->first(['id', 'ended_at', 'end_reason', 'closed_by', 'stalled_cleared_by',
                 'applied_event_time', 'applied_seq_epoch', 'applied_seq']);
 
         if ($existing !== null) {
@@ -1305,7 +1333,9 @@ class Projector
             // of a seat that crossed `offline` and writes no `end_reason`. Every other close — a
             // `clear`, a `logout`, any wire `end_reason` but `inferred_silence` — is the seat's own
             // observation that the session ended, and reopening it would be the server overruling
-            // the seat.
+            // the seat. A `session.start` for the same id is the seat's own observation too — the
+            // harness keeps the id through a resume — so it reopens ANY close, and it is the only
+            // event that reopens the seat's own: a late hook of the ended run is not a resume.
             //
             // AND ONLY AN EVENT NEWER THAN THE CLOSE (card#11561). The close group is guarded like
             // every other: an event stamped before the inference is history the seat sent while
@@ -1316,21 +1346,27 @@ class Projector
             // with a closed one.
             $inferredSilence = $existing->end_reason === 'inferred_silence';
 
-            if ($existing->ended_at !== null && ($inferredSilence || $existing->closed_by === 'server_offline')
+            $started = $e->kind === 'session.start';
+
+            if ($existing->ended_at !== null
+                && ($started || $inferredSilence || $existing->closed_by === 'server_offline')
                 && ! $this->groupIsOlder($e, $existing->ended_at, $existing)) {
                 DB::table('sessions')->where('id', $existing->id)->update([
                     'ended_at' => null,
                     'end_reason' => null,
                     'closed_by' => null,
                     'updated_at' => $e->receivedAt,
-                ] + ($inferredSilence ? ['reopened' => DB::raw('reopened + 1')] : []));
+                ] + ($inferredSilence ? ['reopened' => DB::raw('reopened + 1')] : [])
+                  // The close cleared the ended run's stall through `ended_at`, which is gone now.
+                  + ($started && $existing->stalled_cleared_by !== null ? ['stalled_since' => null] : []));
 
                 // D1 § 12.7's `session_reopened` counts the `inferred_silence` reopen ONLY, because
                 // its consequence is to "re-derive the 90-minute rule": a non-zero count means
                 // 90 min is too tight. An offline reopen says nothing about that number — it
                 // follows every seat that goes offline mid-session and comes back in that session —
-                // so counting it there would hold the signal above zero on any seat that does. `sessions.reopened` is the
-                // same counter's per-session home and moves with it. The offline round trip is
+                // so counting it there would hold the signal above zero on any seat that does. A resume
+                // after an exit says nothing about it either: no inference was made. `sessions.reopened`
+                // is the same counter's per-session home and moves with it. The offline round trip is
                 // already counted once, at the close, by `offline_quiesced_sessions`.
                 if ($inferredSilence) {
                     Counters::seat($e->seatRef, 'session_reopened');

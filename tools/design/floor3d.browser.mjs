@@ -58,6 +58,7 @@ const { LIGHTING } = await import(pathToFileURL(join(JS, 'desk', 'desk-poses.js'
 const { LOOK, glowLevel, poolShows, wallTrim } = await import(pathToFileURL(join(JS, 'floor3d', 'look.js')).href);
 const { skyPhase } = await import(pathToFileURL(join(JS, 'floor', 'floor-layout.js')).href);
 const CHARACTERS = await import(pathToFileURL(join(REPO, 'resources', 'characters', 'index.js')).href);
+const { BUBBLE_SLOTS } = await import(pathToFileURL(join(JS, 'desk', 'task-bubble.js')).href);
 const REDUCE = [{ name: 'prefers-reduced-motion', value: 'reduce' }];
 /**
  * The face row's patch, a strip along the eyes' line through the face's point: a share of the body's height each side
@@ -100,14 +101,14 @@ const TICKS = `(() => { if (window.__floor3dTicks === undefined) { window.__floo
 const FRAMES_TICKS = `({ frames: document.getElementById('floor3d-canvas').inspect().frames, ticks: window.__floor3dTicks })`;
 
 /** § 6's budgets — the plan's figures, each a claim this leg checks (plan § 6's table). */
-const BUDGET = { calls: 260, triangles: 150000, textureMB: 128, glbMB: 2, walls: 2, fixed: 21, transient: 20 };
+const BUDGET = { calls: 260, triangles: 150000, textureMB: 128, glbMB: 2, walls: 2, fixed: 22, transient: 20 };
 
 /**
  * § 6's fixed term derived from the room's own members (plan § 6: *each counted from the world's own members*): a plane
- * per grid, the slab, the band, the ground shade, a screen per monitor, the doorway's cab and two leaves with a band, and
- * each restroom door's leaf and field.
+ * per grid, the slab, the band, the ground shade, the desks' rugs (a draw a size), a screen per monitor, the doorway's cab
+ * and two leaves with a band, and each restroom door's leaf and field.
  */
-const fixedOf = (m) => m.planes + m.slab + m.band + 1 + m.screens + 3 * m.band + 2 * m.restroom;
+const fixedOf = (m) => m.planes + m.slab + m.band + 1 + m.rugs + m.screens + 3 * m.band + 2 * m.restroom;
 /** § 6's transient term derived from what is drawn: a bird and its envelope each a call, a ring and its singer each one,
  *  a screen's cross-fade one. */
 const transientOf = (t, fading) => t.birds + t.envelopes + t.rings + t.singers + fading;
@@ -228,10 +229,19 @@ const FURNITURE = 22 * K + DRESSINGS;
 /** floor_rides with no stream messages after the snapshot: nothing but the viewer wakes the page. */
 const quiet = () => ({ ...fixtureRun('floor_rides'), messages: [] });
 
-/** floor_rides with its first desk thinking a 124-character title, longer than two lines of a bubble. */
+/**
+ * floor_rides with its first desk thinking a 124-character title, longer than two lines of a bubble, over its project
+ * alone, its screen showing a command longer than a status's one line; and its second the same title over a step, its
+ * helpers and its project — all four of a bubble's slots.
+ */
 const long = () => {
   const run = structuredClone(quiet());
-  run.http['/api/fleet/snapshot'][0].body.installs[0].seats[0].task.title = 'the ingest endpoint, its schema checks, its retry queue and the dead-letter table, with the runbook for every published desk';
+  const [first, second] = run.http['/api/fleet/snapshot'][0].body.installs[0].seats;
+  first.task.title = 'the ingest endpoint, its schema checks, its retry queue and the dead-letter table, with the runbook for every published desk';
+  Object.assign(first, { step: null, subagents: [], subagents_open: 0 });
+  first.action.descriptor = 'Bash: export TMPDIR=/var/tmp/ingest-tests && composer test -- --filter Ingest';
+  second.task = { ...first.task };
+  Object.assign(second, { step: { tool_name: 'Bash', purpose: 'Run the ingest tests', file: null, open: true, turn_open: true, asked: false }, subagents_open: 2 });
   return run;
 };
 
@@ -263,7 +273,7 @@ const lateDesk = (id = LATE) => {
   later.body.fleet.seats_live += 1;
   return {
     ...base,
-    http: { ...base.http, '/api/fleet/snapshot': [{ ...base.http['/api/fleet/snapshot'][0], times: 1 }, later], [`/api/fleet/seats/${id}`]: rename(leg.http['/api/fleet/seats/aimla-impl-3']) },
+    http: { ...base.http, '/api/fleet/snapshot': [{ ...base.http['/api/fleet/snapshot'][0], times: 2 }, later], [`/api/fleet/seats/${id}`]: rename(leg.http['/api/fleet/seats/aimla-impl-3']) },
     messages: [
       ...base.messages.map((m) => (m.at_ms < 2000 ? m : { ...m, envelope: { ...m.envelope, fleet: { ...m.envelope.fleet, seats_total: later.body.fleet.seats_total, seats_live: later.body.fleet.seats_live } } })),
       ...rename(leg.messages).map((m) => ({ ...m, at_ms: m.at_ms + 2000 })),
@@ -533,7 +543,8 @@ const PLAQUE_MOST = 0.75;
 /** A walker's thought longer than any shipped line (the longest is 40 characters), yet held whole by the 2-D wrap on its
  *  two lines, each wider than a desk's bubble's text (`BUBBLE_MOST_W`): a desk's clamp would cut its second. */
 const LONG_THOUGHT = 'Taking a restroom break, then back to the review queue and the pull request';
-/** The widest a desk's bubble's text on the 3-D floor may stand, in CSS px, inside its padding (its `max-width`). */
+/** The widest a desk's bubble's text and its status's may stand on the 3-D floor, in CSS px, inside the padding (their
+ *  one `max-width`). */
 const BUBBLE_MOST_W = 160;
 /** A computed CSS colour — `rgb()`, `rgba()` or `color(srgb …)` — as `[r, g, b, alpha]`, each 0 to 1. */
 const rgba = (css) => {
@@ -1035,10 +1046,13 @@ const ROWS = {
   },
 
   labels: {
-    what: 'the labels: the status reads the same from in front of its desk and from behind it, and from both it and the bubble start to the right of its sitter\'s face, the bubble over the status and clear of it; every status and bubble a plaque at most three quarters its own colour, its ink at WCAG AA on it over white and over black; every desk bubble\'s text at most 160 px wide, its title at most two lines and its source one; a Tab onto a desk\'s name moves the target to that desk; every desk is a row of the list view while a label behind the eye is not drawn',
+    what: 'the labels: the status reads the same from in front of its desk and from behind it, and from both it and the bubble start to the right of its sitter\'s face, the bubble over the status and clear of it; every status and bubble a plaque at most three quarters its own colour, its ink at WCAG AA on it over white and over black; every desk bubble\'s text and status\'s at most 160 px wide, the status on one line cut with an ellipsis, the bubble\'s title at most two lines and its source one; a Tab onto a desk\'s name moves the target to that desk; every desk is a row of the list view while a label behind the eye is not drawn',
     base: { run: long(), media: REDUCE },
     plants: [
       ['the bubble\'s title wrapped free, more than two lines tall', { plant: [P('css/mezzanine.css', '    -webkit-line-clamp: 2;\n    line-clamp: 2;\n', '')] }],
+      ['a fifth line, the title on two over three', { plant: [P('css/mezzanine.css', '    -webkit-line-clamp: 1;\n    line-clamp: 1;\n', '')] }],
+      ['the status as wide as its text', { plant: [P('css/mezzanine.css', '.floor3d-status,\n.floor3d-bubble:not(.floor3d-thought) {', '.floor3d-bubble:not(.floor3d-thought) {')] }],
+      ['the status running past its plaque, cut by nothing', { plant: [P('css/mezzanine.css', '.floor3d-status > span,\n', '')] }],
       ['the bubble as wide as it was before', { plant: [P('css/mezzanine.css', '.floor3d-bubble:not(.floor3d-thought) {\n    max-width: 160px;', '.floor3d-bubble:not(.floor3d-thought) {\n    max-width: 200px;')] }],
       ['the status drawn on the monitor only, with no label', { plant: [P('js/floor3d/floor-labels.js', '            const wanted = [...world.labels]', "            const wanted = [...world.labels].filter((l) => l.kind !== 'status')")] }],
       ['a focused name leaving the target where it was', { plant: [P('js/floor3d/floor-labels.js', '                focused({ x: (slab.left + slab.right) / 2, z: (slab.back + slab.front) / 2 }, seat);', '')] }],
@@ -1108,7 +1122,7 @@ const ROWS = {
           if (!(bg[3] <= PLAQUE_MOST)) d.push(`${id}'s plaque is ${ground}, more than ${PLAQUE_MOST} of its own colour`);
           if (!(worst >= AA)) d.push(`${id}'s ink ${ink} reads at ${worst.toFixed(2)}:1 on its plaque ${ground} over white or black, under AA's ${AA}:1`);
         }
-        // every bubble at most BUBBLE_MOST_W wide, its title at most two lines tall and its source line one — the first
+        // every bubble at most BUBBLE_MOST_W wide, its title at most two lines tall, each line under it one and four in all — the first
         // desk thinking a long title (`long()`), so a plaque that wraps it freely stands taller than two lines
         const sizes = await p.ev(`[...document.querySelectorAll('#floor3d-labels .floor3d-bubble')].map((e) => { const s = getComputedStyle(e), lh = parseFloat(s.lineHeight); return [e.dataset.key, Math.round(e.getBoundingClientRect().width - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight)), [...e.children].map((c) => c.getBoundingClientRect().height / lh), e.firstElementChild?.textContent.length ?? 0]; })`);
         f.bubbles = sizes.map(([key, w, lines, chars]) => ({ key, w, lines: lines.map((n) => +n.toFixed(2)), chars }));
@@ -1116,7 +1130,20 @@ const ROWS = {
         for (const [key, w, [title, ...rest]] of sizes) {
           if (!(w <= BUBBLE_MOST_W)) d.push(`${key}'s bubble text is ${w} px wide, wider than ${BUBBLE_MOST_W} px`);
           if (!(title <= 2.05)) d.push(`${key}'s bubble title stands ${title.toFixed(2)} lines tall, more than two`);
-          for (const n of rest) if (!(n <= 1.05)) d.push(`${key}'s bubble source line stands ${n.toFixed(2)} lines tall, more than one`);
+          for (const n of rest) if (!(n <= 1.05)) d.push(`${key}'s bubble's line under its title stands ${n.toFixed(2)} lines tall, more than one`);
+          const tall = [title, ...rest].reduce((a, n) => a + n, 0);
+          if (!(tall <= BUBBLE_SLOTS + 0.1)) d.push(`${key}'s bubble stands ${tall.toFixed(2)} lines tall, more than its ${BUBBLE_SLOTS} slots`);
+        }
+        if (!sizes.some(([, , lines]) => lines.length === BUBBLE_SLOTS)) d.push('CONTROL: no bubble with every slot drawn — the plaque\'s tallest was not read');
+        // every status inside the bubble's width on one line, its text cut with an ellipsis where it is longer — the first
+        // desk's screen shows a command longer than that (`long()`)
+        const statuses = await p.ev(`[...document.querySelectorAll('#floor3d-labels .floor3d-status')].map((e) => { const s = getComputedStyle(e), t = e.firstElementChild, c = getComputedStyle(t); return { key: e.dataset.key, w: Math.round(e.getBoundingClientRect().width - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight)), lines: t.getBoundingClientRect().height / parseFloat(s.lineHeight), over: t.scrollWidth > t.clientWidth, cut: c.overflowX === 'hidden' && c.textOverflow === 'ellipsis' }; })`);
+        f.statuses = statuses;
+        if (!statuses.some((x) => x.over || x.w > BUBBLE_MOST_W)) d.push('CONTROL: no status longer than its plaque — its cut was not read');
+        for (const { key, w, lines, over, cut } of statuses) {
+          if (!(w <= BUBBLE_MOST_W)) d.push(`${key}'s status text is ${w} px wide, wider than ${BUBBLE_MOST_W} px`);
+          if (!(lines <= 1.05)) d.push(`${key}'s status stands ${lines.toFixed(2)} lines tall, more than one`);
+          if (over && !cut) d.push(`${key}'s status runs past its plaque with no ellipsis`);
         }
         // a label behind the eye: the target on the front desk, the eye turned to the band's side of it, brought in close
         // and down to the floor's level — looking at the front edge, the back row is behind it
@@ -1238,12 +1265,13 @@ const ROWS = {
         const I = i.interns;
         const desks = i.desks.length;
         const total = Object.values(t).reduce((n, x) => n + x.calls, 0);
+        const members = { ...i.room.members, rugs: i.rugs.draws };
         if (S < desks || I < 8 * desks) d.push(`CONTROL: the cap floor drew ${S} seats and ${I} interns — not ${desks} desks each at the cap`);
         if (t.characters.calls > S + 2 * I) d.push(`characters ${t.characters.calls} calls > S + 2I = ${S + 2 * I}`);
         if (t.furniture.calls > FURNITURE) d.push(`furniture ${t.furniture.calls} calls > 22 k + ${DRESSINGS} = ${FURNITURE} (k = ${K}, the most primitives a kit file carries; a dressing each dressed kind)`);
         if (t.walls.calls > BUDGET.walls) d.push(`walls ${t.walls.calls} calls > ${BUDGET.walls}`);
         if (t.fixed.calls > BUDGET.fixed) d.push(`fixed ${t.fixed.calls} calls > ${BUDGET.fixed}`);
-        if (t.fixed.calls > fixedOf(i.room.members)) d.push(`fixed ${t.fixed.calls} calls > the ${fixedOf(i.room.members)} its members count (${JSON.stringify(i.room.members)})`);
+        if (t.fixed.calls > fixedOf(members)) d.push(`fixed ${t.fixed.calls} calls > the ${fixedOf(members)} its members count (${JSON.stringify(members)})`);
         if (t.transient.calls > BUDGET.transient) d.push(`transient ${t.transient.calls} calls > ${BUDGET.transient}`);
         if (t.transient.calls > transientOf(i.transient, i.room.fading)) d.push(`transient ${t.transient.calls} calls > the ${transientOf(i.transient, i.room.fading)} drawn`);
         if (total > BUDGET.calls) d.push(`${total} draw calls > ${BUDGET.calls}`);
@@ -1253,7 +1281,7 @@ const ROWS = {
         if (p.errors.length > 0) d.push(`uncaught: ${p.errors[0]}`);
         if (argOf('--out') !== null && !(c.plant ?? []).length) writeFileSync(join(argOf('--out'), 'floor3d-cap.png'), await p.shot());
         const perDesk = (x) => (x / desks).toFixed(1);
-        return { defects: d, facts: { desks, S, I, k: K, furnitureBound: FURNITURE, members: i.room.members, fixedOf: fixedOf(i.room.members), terms: t, calls: total, triangles: i.triangles, perDesk: { calls: perDesk(total), triangles: perDesk(i.triangles) }, textureMB: mb.toFixed(1), textures: i.textures.length, glbMB: glbMB.toFixed(3), glb: glb.length, memory: i.memory } };
+        return { defects: d, facts: { desks, S, I, k: K, furnitureBound: FURNITURE, members, fixedOf: fixedOf(members), terms: t, calls: total, triangles: i.triangles, perDesk: { calls: perDesk(total), triangles: perDesk(i.triangles) }, textureMB: mb.toFixed(1), textures: i.textures.length, glbMB: glbMB.toFixed(3), glb: glb.length, memory: i.memory } };
       } finally { p.close(); }
     },
   },
@@ -1307,7 +1335,7 @@ const ROWS = {
             if (g.emissive.some((c) => c > 0) !== (level > 0)) d.push(`${phase}: '${g.key}' glows [${g.emissive.map((c) => c.toFixed(3))}] at level ${level}`);
           }
           if ((k.shade.screen + k.shade.lamp > 0) !== (level > 0)) d.push(`${phase}: ${k.shade.screen} screen glows and ${k.shade.lamp} lamp pools on the desks at level ${level}`);
-          if (k.shade.drawn !== k.shade.body + k.shade.walker + k.shade.furniture + k.shade.wall + k.shade.band + k.shade.pool + k.shade.screen + k.shade.lamp + k.shade.drop) d.push(`${phase}: the decal draws ${k.shade.drawn} instances for its ${JSON.stringify(k.shade)}`);
+          if (k.shade.drawn !== k.shade.body + k.shade.walker + k.shade.furniture + k.shade.wall + k.shade.band + k.shade.pool + k.shade.sun + k.shade.screen + k.shade.lamp + k.shade.drop) d.push(`${phase}: the decal draws ${k.shade.drawn} instances for its ${JSON.stringify(k.shade)}`);
           // The backdrop: the canvas cleared transparent over a stage whose own background is a gradient, and — the
           // outcome — the stage's top and bottom corners, where nothing of the room is drawn, two different colours: no
           // flat field.
@@ -2032,7 +2060,7 @@ const ROWS = {
     what: 'the furniture\'s edges on the cap floor, drawn at a device pixel ratio of 2: every furniture mesh carries its crease marks and draws them, and the line and the rim are LOOK.edge\'s widths at the renderer\'s own pixel ratio, in the floor theme\'s line and highlight colours',
     base: { run: capFloor(), media: REDUCE },
     plants: [
-      ['the edges\' widths at one device pixel a CSS pixel', { plant: [P(PAINT, '                rules: (own ?? house).RULES,\n                pixelRatio: renderer.getPixelRatio(),', '                rules: (own ?? house).RULES,\n                pixelRatio: 1,')] }],
+      ['the edges\' widths at one device pixel a CSS pixel', { plant: [P(PAINT, '                rules: RULES,\n                pixelRatio: renderer.getPixelRatio(),', '                rules: RULES,\n                pixelRatio: 1,')] }],
       ['a kit material drawn without its edges', { plant: [P('js/floor3d/furniture.js', '            const material = lined({ color: new Color(colourAt(palette, path)) });', '            const material = toon({ color: new Color(colourAt(palette, path)) });')] }],
     ],
     async run(chrome, c) {

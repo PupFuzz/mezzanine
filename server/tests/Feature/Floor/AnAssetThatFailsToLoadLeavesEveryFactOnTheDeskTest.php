@@ -9,7 +9,8 @@ use Tests\TestCase;
  * § 11`, § 9 F14 mechanised, gated at Appendix B row 14 (card#7341 step 11) — the first row with art
  * to fail. The observable is the SCENE's, which is why the harness can read it: the painter reports
  * which assets failed (the fixture's `asset_failures`, delivered exactly as the painter delivers
- * them, through `assetsFailed()`), and the scene draws the placeholder for the desks that lost art.
+ * them, through `assetsFailed()`), and the scene draws the placeholder for the desks that lost art — with its
+ * character, which only that character's own failure removes, in 2-D and, through `failed-furniture-probe.mjs`, in 3-D.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ THE RUNS REPLAY `fx-snapshot-4` ON THE SHIPPED DEFAULT MAP ITSELF (`fixtures/fx-scene.json`,
@@ -45,11 +46,14 @@ class AnAssetThatFailsToLoadLeavesEveryFactOnTheDeskTest extends TestCase
 
     private const INTERN_FAILS = 'interns_cap_one_intern_fails';
 
+    /** The runs the 3-D half reads: every desk's furniture failed, one desk's, and one character's. */
+    private const IN_3D = [self::THEME_FAILS, self::DESK_SET_FAILS, self::CHARACTER_FAILS];
+
     /** The instant the fixture's painter reports the failure. */
     private const FAILS_AT = 50;
 
-    /** FLOOR.md § 10.6's art elements and the character (card#11046 row 20): the placeholder stands in for these. */
-    private const ART = ['character', 'chair', 'desk-sprite', 'monitor-frame', 'desk-props', 'side-table'];
+    /** FLOOR.md § 10.6's furniture elements: the placeholder stands in for these, and never for the character. */
+    private const FURNITURE = ['chair', 'desk-sprite', 'monitor-frame', 'desk-props', 'side-table'];
 
     /**
      * A tileset that fails (its fetch answered 404) costs the room every tile the floor draws by its kind —
@@ -116,7 +120,7 @@ class AnAssetThatFailsToLoadLeavesEveryFactOnTheDeskTest extends TestCase
         $scene = $this->lastScene($result, self::CHARACTER_FAILS);
         $intact = $this->sceneOf(self::INTACT);
 
-        $this->assertSame([], $this->placeholderDefects($scene, ['aimla-pm']));
+        $this->assertSame([], $this->placeholderDefects($scene, ['aimla-pm'], ['aimla-pm']));
         $this->assertNotSame([], $scene['scenery'], 'the room\'s scenery is not drawn');
         $this->assertCount(count($intact['scenery']), $scene['scenery'], 'one seat\'s character failing cost the room scenery');
         $this->assertSame($this->f14Line(), $this->lastFloor($result)['strip']['art']);
@@ -204,6 +208,46 @@ class AnAssetThatFailsToLoadLeavesEveryFactOnTheDeskTest extends TestCase
         return [...$defects, ...$this->logDefects($result)];
     }
 
+    /** The character lost with its furniture, and the character drawn past its own failure: each reds its leg. */
+    public function test_red_the_character_and_its_furniture_confused(): void
+    {
+        $anchor = 'if (!ctx.failed.has(characterAsset(desk))) {';
+        $lost = $this->mutatedModules(['../floor/desk-layout.js', $anchor, 'if (false) {']);
+        $kept = $this->mutatedModules(['../floor/desk-layout.js', $anchor, 'if (true) {']);
+
+        foreach ([self::DESK_SET_FAILS => ['aimla-pm'], self::THEME_FAILS => array_column($this->sceneOf(self::INTACT)['desks'], 'key')] as $run => $desks) {
+            $this->assertNotSame([], $this->placeholderDefects($this->sceneOf($run, $lost), $desks),
+                "RED (the character lost with its furniture, {$run}) did not fail");
+        }
+
+        $this->assertNotSame([], $this->placeholderDefects($this->sceneOf(self::CHARACTER_FAILS, $kept), ['aimla-pm'], ['aimla-pm']),
+            'RED (the character drawn past its own failure) did not fail');
+    }
+
+    /** In 3-D the desk whose furniture failed seats its character on a plain block, and one whose character failed seats none. */
+    public function test_green_in_3d_a_desk_whose_furniture_failed_seats_its_character(): void
+    {
+        $this->assertSceneProbeGreen(__DIR__.'/failed-furniture-probe.mjs', self::IN_3D);
+    }
+
+    public function test_red_in_3d_each_plant_reds_its_leg(): void
+    {
+        $script = __DIR__.'/failed-furniture-probe.mjs';
+
+        // The world's and the placements' plants over the shipped scenes; the layout's over the scenes it draws.
+        $seatless = $this->mutatedModules(['../floor/floor-world.js', "chair ?? part('character', () => sitterZ)", 'chair']);
+        $blockless = $this->mutatedModules(['../floor3d/furniture-placements.js', "atDesk('placeholder', { ...chair, h: ", 'void ({ ...chair, h: ']);
+        $kept = $this->mutatedModules(['../floor/desk-layout.js', 'if (!ctx.failed.has(characterAsset(desk))) {', 'if (true) {']);
+
+        foreach ([
+            'seated' => $this->sceneProbe($script, self::IN_3D, $seatless),
+            'block' => $this->sceneProbe($script, self::IN_3D, $blockless),
+            'bodiless' => $this->probe(['scenes' => $this->lastDrawnScenes(self::IN_3D, $kept)], $kept, $script),
+        ] as $leg => $probed) {
+            $this->assertNotSame([], $probed['legs'][$leg], "the plant did not red the {$leg} leg: ".json_encode(array_filter($probed['legs'])));
+        }
+    }
+
     /** The discriminating control: the gate is known to be able to say *the art is there*. */
     public function test_control_with_every_asset_loaded_no_desk_is_the_placeholder_and_the_strip_says_nothing(): void
     {
@@ -232,8 +276,8 @@ class AnAssetThatFailsToLoadLeavesEveryFactOnTheDeskTest extends TestCase
     public function test_red_the_failed_theme_drawn_anyway(): void
     {
         $dir = $this->mutatedModules(['../floor/scene.js',
-            "    const held = (themes.modules?.[resolved.theme] ?? null) !== null && !failed.has(asset);",
-            "    const held = (themes.modules?.[resolved.theme] ?? null) !== null;"]);
+            '    const held = (themes.modules?.[resolved.theme] ?? null) !== null && !failed.has(asset);',
+            '    const held = (themes.modules?.[resolved.theme] ?? null) !== null;']);
 
         $this->assertNotSame([], $this->themeFailedDefects($this->sceneOf(self::THEME_FAILS, $dir), ['theme:studio']),
             'RED (the failed theme drawn anyway) did not fail');
@@ -264,7 +308,7 @@ class AnAssetThatFailsToLoadLeavesEveryFactOnTheDeskTest extends TestCase
     public function test_red_the_silent_strip(): void
     {
         $dir = $this->mutatedModules(['../floor/floor-screen.js',
-            'art_failed: scene?.art_failed === true ||', 'art_failed: false &&']);
+            'art_failed: scene?.art_failed === true,', 'art_failed: false,']);
 
         $this->assertNotSame($this->f14Line(), $this->lastFloor($this->floorRun(self::THEME_FAILS, $dir))['strip']['art'] ?? null,
             'RED (the silent strip) did not fail');
@@ -301,13 +345,18 @@ class AnAssetThatFailsToLoadLeavesEveryFactOnTheDeskTest extends TestCase
     }
 
     /**
-     * Every desk in `$expected` draws the placeholder — § 9 F14's "plain rectangle in place of the art's
-     * images only" — with EVERY FACT drawn as on the intact desk: the nameplate, the chip and the label
+     * Every desk in `$expected` draws the placeholder — § 9 F14's "plain rectangle in place of the furniture's
+     * images only" — with its character as the intact desk draws it, none where that character's own art failed
+     * (`$bodiless`), and with EVERY FACT drawn as on the intact desk: the nameplate, the chip and the label
      * line, the badge row and the flag, the monitor and its text, the bubble and every other fact
      * (card#11058's desk); and every other desk draws its art. The intact desk is the same seat's on the
      * run with nothing failed, so the comparison is the drawing's own, not a list written here.
+     *
+     * @param  list<string>  $expected
+     * @param  list<string>  $bodiless
+     * @return list<string>
      */
-    private function placeholderDefects(array $scene, array $expected): array
+    private function placeholderDefects(array $scene, array $expected, array $bodiless = []): array
     {
         $defects = [];
         $intact = [];
@@ -318,10 +367,12 @@ class AnAssetThatFailsToLoadLeavesEveryFactOnTheDeskTest extends TestCase
 
         $this->assertNotSame([], array_filter($intact, fn (array $d): bool => $d['bubble'] !== null),
             'no intact desk draws a bubble — the bubble half of the comparison reads nothing');
+        $this->assertNotSame([], array_filter($intact, fn (array $d): bool => $this->elementsOf($d, 'character') !== []),
+            'no intact desk draws a character — the character half of the comparison reads nothing');
 
         foreach ($scene['desks'] as $desk) {
             $kinds = array_column($desk['elements'], 'kind');
-            $art = array_intersect($kinds, self::ART);
+            $art = array_intersect($kinds, self::FURNITURE);
 
             if (! in_array($desk['key'], $expected, true)) {
                 if ($desk['placeholder'] || $art === []) {
@@ -336,7 +387,7 @@ class AnAssetThatFailsToLoadLeavesEveryFactOnTheDeskTest extends TestCase
             }
 
             if ($art !== []) {
-                $defects[] = "{$desk['key']}'s placeholder still draws art: ".implode(', ', $art);
+                $defects[] = "{$desk['key']}'s placeholder still draws furniture: ".implode(', ', $art);
             }
 
             $want = $intact[$desk['key']] ?? null;
@@ -345,6 +396,12 @@ class AnAssetThatFailsToLoadLeavesEveryFactOnTheDeskTest extends TestCase
                 $defects[] = "{$desk['key']} has no intact desk to compare its facts with";
 
                 continue;
+            }
+
+            $bodies = in_array($desk['key'], $bodiless, true) ? [] : $this->elementsOf($want, 'character');
+
+            if (json_encode($this->elementsOf($desk, 'character')) !== json_encode($bodies)) {
+                $defects[] = "{$desk['key']}'s placeholder draws ".count($this->elementsOf($desk, 'character')).' characters, and owes '.count($bodies).' as the intact desk draws it';
             }
 
             if (($lost = array_values(array_diff($this->facts($want), $this->facts($desk)))) !== []) {
@@ -403,7 +460,7 @@ class AnAssetThatFailsToLoadLeavesEveryFactOnTheDeskTest extends TestCase
     }
 
     /**
-     * A desk's facts as drawn: every element that is not the art or the placeholder, by kind and the
+     * A desk's facts as drawn: every element that is not the furniture, the character or the placeholder, by kind and the
      * value it carries.
      *
      * @return list<string>
@@ -413,7 +470,7 @@ class AnAssetThatFailsToLoadLeavesEveryFactOnTheDeskTest extends TestCase
         $facts = [];
 
         foreach ($desk['elements'] as $e) {
-            if (in_array($e['kind'], [...self::ART, 'placeholder'], true)) {
+            if (in_array($e['kind'], [...self::FURNITURE, 'character', 'placeholder'], true)) {
                 continue;
             }
 

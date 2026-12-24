@@ -40,6 +40,9 @@
  *
  * ⛔ A RASTERISED PICTURE WAKES THE FRAME when it answers (`wake`), so a room drawn before its pictures is drawn again.
  *
+ * ⛔ A PICTURE THAT CANNOT BE DRAWN IS § 9 F14's (`failed`), under the scene's asset for its document (`FLOOR.md` § 10.6
+ * item 8): the scene then hands the plane or the band no document, and it is drawn again as its flat fill.
+ *
  * ⛔ THE DOORWAY's HIT AREA (`isDoorway()`): a plane over the elevator's surround — its frame and the call plates beside
  * it — in front of its leaves, that draws nothing: what a pointer's ray meets for the doorway, its leaves, its opening
  * and its call plates alike, open or shut, as the 2-D floor's `.elevator-hit` spans the surround.
@@ -70,6 +73,7 @@ import { onTerm } from './terms.js';
 import { screenMatrix } from './monitor-screen.js';
 import { leafLevel } from '../floor/scene.js';
 import { SKY_PAINT } from '../floor/floor-layout.js';
+import { skyMarks } from '../floor/window-light.js';
 import { CAB_SHADE, CAB_STYLE, cabTheme, rideLeafLevel } from '../floor/cab-paint.js';
 
 /** A texture over a canvas, in the sheet's colour space. */
@@ -240,12 +244,13 @@ const SCREEN = Object.freeze({ w: 256, h: 160 });
  * @param {function(string): string} ctx.cssColour a custom property of the page's root
  * @param {boolean} ctx.reduce reduced motion, read once: the cut-away is a cut
  * @param {function(): void} ctx.wake the frame loop's wake
+ * @param {function(string[]): void} ctx.failed § 9 F14's report of an asset that could not be drawn
  * @param {object} ctx.room the group the planes, band and screens stand in (the `fixed` term)
  * @param {object} ctx.walls the group the walls stand in
  * @param {function(): object} ctx.art the art modules, once the page has them
  * @param {function(): ({frame: string, lamp: string}|null)} ctx.cabPalette the house theme's elevator palette, or `null`
  */
-export function floorRoom({ document, renderer, cssColour, reduce, wake, room, walls: wallGroup, art, cabPalette }) {
+export function floorRoom({ document, renderer, cssColour, reduce, wake, failed, room, walls: wallGroup, art, cabPalette }) {
     let world = null;
     /** the viewer's ride as the last paint read it (`scene.ride`), or `null` */
     let ride = null;
@@ -386,8 +391,11 @@ export function floorRoom({ document, renderer, cssColour, reduce, wake, room, w
         slab = null;
     };
 
-    /** A canvas drawn async, its texture uploaded when it answers, and the frame woken. */
-    const canvasMesh = (width, height, geometry, draw) => {
+    /**
+     * A canvas drawn async, its texture uploaded when it answers, and the frame woken — or, where it cannot be drawn, the
+     * scene's `asset` for its document reported (`null` for a picture of no document, which is the fallback itself).
+     */
+    const canvasMesh = (width, height, geometry, asset, draw) => {
         const picture = document.createElement('canvas');
 
         picture.width = width;
@@ -399,24 +407,22 @@ export function floorRoom({ document, renderer, cssColour, reduce, wake, room, w
         draw(picture).then(() => {
             texture.needsUpdate = true;
             wake();
-        }, () => {});
+        }, () => {
+            if (asset !== null) {
+                failed([asset]);
+            }
+        });
 
         return mesh;
     };
 
     /** The SVG `doc` of a scene's art (`{ theme, fn, input }`) drawn into `g` at `rect`, `k` canvas px a scene px. */
     const drawDoc = async (g, doc, rect, k) => {
-        const module = art().themes[doc.theme];
-
-        if (module === null || module === undefined || typeof module[doc.fn] !== 'function') {
-            return;
-        }
-
         const tile = document.createElement('canvas');
         const w = Math.max(1, Math.round(rect.w * k));
         const h = Math.max(1, Math.round(rect.h * k));
 
-        await rasterise(tile, module[doc.fn](doc.input), w, h);
+        await rasterise(tile, art().themes[doc.theme][doc.fn](doc.input), w, h);
         g.drawImage(tile, Math.round(rect.x * k), Math.round(rect.y * k), w, h);
     };
 
@@ -450,7 +456,7 @@ export function floorRoom({ document, renderer, cssColour, reduce, wake, room, w
             const px = sceneIn.planes[i];
             const size = textureSize({ w: px.w, h: px.h }, 1, max);
             const k = size.width / px.w;
-            const mesh = canvasMesh(size.width, size.height, new PlaneGeometry(plane.w, plane.d), async (c) => {
+            const mesh = canvasMesh(size.width, size.height, new PlaneGeometry(plane.w, plane.d), plane.doc?.asset ?? null, async (c) => {
                 const g = c.getContext('2d');
 
                 g.fillStyle = floorFill;
@@ -477,7 +483,7 @@ export function floorRoom({ document, renderer, cssColour, reduce, wake, room, w
             const doc = (i) => (docs === null ? null : { theme: docs.theme, fn: docs.docs[i].fn, input: docs.docs[i].input, rect: docs.docs[i].rect });
             const geometry = new PlaneGeometry(world.band.w, world.band.h).translate(world.band.w / 2, world.band.h / 2, 0);
 
-            band = canvasMesh(size.width, size.height, geometry, async (c) => {
+            band = canvasMesh(size.width, size.height, geometry, docs?.asset ?? null, async (c) => {
                 const g = c.getContext('2d');
                 const put = async (d) => {
                     if (d !== null) {
@@ -498,6 +504,16 @@ export function floorRoom({ document, renderer, cssColour, reduce, wake, room, w
                     fill.addColorStop(1, sky.bot);
                     g.fillStyle = fill;
                     g.fillRect(r.x * k, r.y * k, r.w * k, r.h * k);
+                    g.save();
+                    g.scale(k, k);
+
+                    for (const mark of skyMarks(r, w.sky, i, b.windows.length)) {
+                        g.globalAlpha = mark.opacity;
+                        g.fillStyle = mark.fill;
+                        g.fill(new Path2D(mark.d));
+                    }
+
+                    g.restore();
                     await put(doc(1 + i));
                 }
 

@@ -2,6 +2,7 @@
 
 namespace App\Ingest;
 
+use App\Fold\FoldWake;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -214,7 +215,12 @@ final class IngestPipeline
             // ── step 11 ─────────────────────────────────────────────────────────────────────────
             $this->boundTheWriteSession();
 
-            return $this->writer->write($binding, $batch, $validated, $arrivedAt)->toResponse();
+            $acceptance = $this->writer->write($binding, $batch, $validated, $arrivedAt);
+
+            // After the commit: a fold woken before it finds nothing and goes back to waiting.
+            FoldWake::signal();
+
+            return $acceptance->toResponse();
         } catch (\Throwable $e) {
             return $this->serverFault($e, $seatRef, $batchId);
         }
