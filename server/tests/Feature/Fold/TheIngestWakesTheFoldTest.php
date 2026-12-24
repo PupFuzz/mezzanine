@@ -5,10 +5,10 @@ namespace Tests\Feature\Fold;
 use App\Fold\FoldWake;
 use Illuminate\Database\Events\TransactionCommitting;
 use Illuminate\Support\Facades\Artisan;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\File;
 use Illuminate\Testing\TestResponse;
+use Tests\Support\ChildProcessEnv;
 
 /**
  * The fold's wake (`docs/design/FLEET-STATE.md § 2.1`): a committed batch is folded at once, a lost signal
@@ -25,8 +25,6 @@ class TheIngestWakesTheFoldTest extends CommittedSeatTestCase
 
     /** Room for one pass on a loaded machine. */
     private const PROMPT_S = 15;
-
-    private string $token;
 
     private string $storage;
 
@@ -47,16 +45,6 @@ class TheIngestWakesTheFoldTest extends CommittedSeatTestCase
         File::makeDirectory($this->storage.'/framework/views', recursive: true);
         File::makeDirectory($this->storage.'/logs');
         $this->app->useStoragePath($this->storage);
-
-        $this->token = 'mzn_'.rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
-
-        DB::connection(self::FIXTURE)->table('ingest_tokens')->insert([
-            'token_hash' => hash('sha256', $this->token),
-            'prefix' => substr($this->token, 0, 12),
-            'seat_ref' => $this->seatRef,
-            'created_at' => now()->format('Y-m-d H:i:s.v'),
-            'created_by' => 'suite',
-        ]);
     }
 
     protected function tearDown(): void
@@ -217,7 +205,6 @@ class TheIngestWakesTheFoldTest extends CommittedSeatTestCase
     /** Start the daemon and return once it is waiting; `$waitMs` replaces its wait, null keeps the shipped one. */
     private function startDaemon(?int $waitMs = null): void
     {
-        $db = DB::connection(self::FIXTURE)->getConfig();
         $stderr = $this->storage.'/logs/stderr';
 
         $process = proc_open(
@@ -225,18 +212,9 @@ class TheIngestWakesTheFoldTest extends CommittedSeatTestCase
             [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['file', $stderr, 'w']],
             $pipes,
             base_path(),
-            array_merge(getenv(), [
-                'APP_ENV' => 'testing',
+            array_merge(ChildProcessEnv::on(self::FIXTURE), [
                 'LOG_CHANNEL' => 'single',
                 'LARAVEL_STORAGE_PATH' => $this->storage,
-                'DB_CONNECTION' => 'mysql',
-                'DB_URL' => '',
-                'DB_HOST' => (string) ($db['host'] ?? ''),
-                'DB_PORT' => (string) ($db['port'] ?? ''),
-                'DB_SOCKET' => (string) ($db['unix_socket'] ?? ''),
-                'DB_DATABASE' => (string) $db['database'],
-                'DB_USERNAME' => (string) $db['username'],
-                'DB_PASSWORD' => (string) ($db['password'] ?? ''),
             ]),
         );
 
@@ -267,15 +245,6 @@ class TheIngestWakesTheFoldTest extends CommittedSeatTestCase
 
     private function ingest(): TestResponse
     {
-        return $this->on(self::WRITER_1, fn () => $this->call(
-            'POST',
-            '/api/ingest/events',
-            server: [
-                'REMOTE_ADDR' => '203.0.113.10',
-                'CONTENT_TYPE' => 'application/json; charset=utf-8',
-                'HTTP_AUTHORIZATION' => 'Bearer '.$this->token,
-            ],
-            content: json_encode($this->body([$this->turnStart()]), JSON_UNESCAPED_SLASHES),
-        ));
+        return $this->postOn(self::WRITER_1, $this->body([$this->turnStart()]));
     }
 }
