@@ -2035,11 +2035,14 @@ red before it is trusted (the build brief's rule).*
   out with the read token.
 - **AT-C4b the poller never sends the compose token.** *Build:* the two tokens as **literals** —
   `api_token = 'kbr_at_c4b_read'`, `compose_token = 'kbw_at_c4b_compose'` — two configured boards with
-  a two-page fixture; run `mezzanine:board-poll`. *GREEN:* every request in `Http::recorded()` carries
-  `Authorization: Bearer kbr_at_c4b_read` and the literal `kbw_at_c4b_compose` occurs in **no** header,
-  URL or body of any request. *RED:* make `BoardPoll::credential()`
-  read `compose_token` — the first request's header fails the assertion. *Control:* the same
-  assertion run with the two values swapped in config must fail, so the header is known to be read.
+  a two-page fixture, a mapped seat whose only card is old and a second seat declaring a user no board
+  lists; run `mezzanine:board-poll` twice, a minute apart. *GREEN:* the requests in `Http::recorded()` are
+  exactly the recent read, the card lookup, the full read and the members read
+  ([§ 6.6](#66-the-members-read), [§ 6.7](#67-what-one-poll-reads)), each kind with its own exact count and no
+  other kind; every one carries `Authorization: Bearer kbr_at_c4b_read`, and the literal
+  `kbw_at_c4b_compose` occurs in **no** header, URL or body of any of them. *RED:* send any one of the four
+  kinds with `compose_token` — that kind's header fails the assertion. *Control:* the same two polls with the
+  two values swapped in config must carry the other value on every request, so the header is known to be read.
 - **AT-C5 the credential is never emitted** — AT-D4-4's build over the compose path: every row of
   [§ 15.11](#1511-failure-paths-and-every-sentence-the-panel-renders) at maximum verbosity, the token's value occurring zero times in
   stdout, stderr, the log and the response bodies. *RED, required first:* move the compose token into
