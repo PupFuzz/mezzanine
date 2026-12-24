@@ -2175,8 +2175,10 @@ obscures their face"*. Measured that day off the creatures as built (the per-spe
   chair's width between its arms and its front on the sitter's line; a body wider than its arms widens it, a body
   deeper than its back pad allows moves it back, each by `CLEARANCE`, and a body reaching past the desk's back edge is
   moved back from it. An empty chair — a stale or offline desk's — stays the world's, at its desk.
-- The fit is measured once per body when it is built at its desk, from its own points, so every species, girth and
-  size is fitted as drawn; the furniture stands each desk's chair from it (`bodies.chairs()`).
+- The fit is measured when a body first sits at its desk, from its own points, so every species, girth and size is
+  fitted as drawn; the furniture stands each desk's chair from it (`bodies.chairs()`). It is held from the desk's own
+  chair (`deskFrame()`), so a desk that moves on the floor takes its fitted chair along unmeasured, and the body is
+  measured again only when the desk itself changes (`fits()`).
 
 ### 16.3 The sleeper — forward onto the desk, or back in the chair
 
@@ -2201,7 +2203,9 @@ points read through Three's own skinning, held to furniture measured off the kit
 in the desk, the chair's seat, arms or back, the monitor or the lamp, awake or asleep), `rest` (a forward sleeper's head
 on the desk), `face` (awake, the face's eyes-and-mouth ellipse over the desk's top and seen past the desk, the monitor
 and the lamp from the entry and from the desk focused seven and nine notches in), `empty` (an empty chair behind its
-own desk, facing it, its front between the desk and the sitter's line) and `chair` (the `CHAIR` record and
+own desk, facing it, its front between the desk and the sitter's line), `moved` (a floor painted again with its desk
+elsewhere stands the sitter and its chair as a floor first painted so, measuring the body again only where the desk or
+its chair changed) and `chair` (the `CHAIR` record and
 `ON_DESK_DEPTH` are the files'). The test's plants red each leg; the first is the body standing on the floor as it did.
 
 ### 16.5 Not defended
@@ -2209,5 +2213,5 @@ own desk, facing it, its front between the desk and the sitter's line) and `chai
 - A face hidden by another desk's sitter or by the body's own parts, and any camera but the entry and the focused desk
   at the home tilt — the browser pictures and an eye own those.
 - The desk is held as a solid box under its top, its knee space included.
-- The fit costs a scan of the body's points per pitch tried, once per body; on a loaded 4-core host it measured from
+- The fit costs a scan of the body's points per pitch tried, once per body and desk shape; on a loaded 4-core host it measured from
   tens of milliseconds to most of a second a body, the first slowest.
