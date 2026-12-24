@@ -96,7 +96,7 @@ const deskOf = (seat, i) => {
         })),
     };
 };
-const sceneOf = (over) => ({ band: BAND, band_docs: bandDocs('theme:studio/band'), slab: null, planes: [planeOf('aimla', [])], rugs: [], scenery: [], decorative: [], lines: [], desks: [], strip: null, effects: [], doors: [], loop_fps: 4, ...over });
+const sceneOf = (over) => ({ band: BAND, band_docs: bandDocs('theme:studio/band'), slab: null, planes: [planeOf('aimla', [])], rugs: [], daylight: [], scenery: [], decorative: [], lines: [], desks: [], strip: null, effects: [], doors: [], loop_fps: 4, ...over });
 
 const legs = {};
 

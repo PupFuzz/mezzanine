@@ -32,7 +32,7 @@
 // field names of its own (`theme:…`). The colour arithmetic, the seeded draws, the `Pen`, the document wrapper, the
 // drawing primitives and where a wall's strips and free ends are, are the themes' shared ones (`../paint.js`).
 
-import { brushes, doc, draw, f, finite, leafPath, mix, pick, rr, rugDocument, stream, wallRuns } from '../paint.js';
+import { brushes, doc, draw, f, finite, leafPath, mix, pick, rr, rugDocument, stream, stringLights, wallHangings, wallRuns } from '../paint.js';
 import { dressings3d } from './pieces-3d.js';
 
 /** The paint rules (§ 10.6, the creatures' own): the shade, the highlight and the line colour. */
@@ -44,7 +44,9 @@ export const PALETTE = Object.freeze({
     window: Object.freeze({ frame: '#fbf9f3', edge: '#d5dde2', shutter: '#6f93b5', awning: '#e9877a', stripe: '#fbf8f1', box: '#c9a57a', petals: Object.freeze(['#f2a7b5', '#f2cf6b', '#ffffff', '#c9a2d9']), leaves: Object.freeze(['#7fa36a', '#6b9a5a']) }),
     elevator: Object.freeze({ frame: '#5f7f9f', trim: '#d9b46a', lamp: '#f6c560' }),
     clock: Object.freeze({ rim: '#5f7f9f', petal: '#f2efe6', face: '#fffdf6' }),
-    picture: Object.freeze({ frame: '#5f7f9f', sky: '#eef4f2', sea: '#9cc3d9', sail: '#fffaf0', hull: '#e9877a' }),
+    picture: Object.freeze({ frame: '#5f7f9f', sky: '#eef4f2', sea: '#9cc3d9', sail: '#fffaf0', hull: '#e9877a', mount: '#fbf8f1', petal: '#f2a7b5', centre: '#f2cf6b', leaf: '#7fa36a' }),
+    'plant-shelf': Object.freeze({ paint: '#fbf8f1', baskets: Object.freeze(['#cfa874', '#b98d5b']), blooms: Object.freeze(['#f2a7b5', '#c9a2d9']), centre: '#f2cf6b', leaf: '#7fa36a' }),
+    'string-lights': Object.freeze({ wire: '#8ba3ba', bulbs: Object.freeze(['#fff0c2', '#f9d6a4', '#f6c3c6']) }),
     floor: Object.freeze({ boards: '#cbd3b3' }),
     light: Object.freeze({ lamplight: '#fff3d6' }),
     accent: Object.freeze({ top: '#e0cfa8', bottom: '#d3bf95', warmth: '#e0a43a' }),
@@ -191,11 +193,51 @@ function basket(pen, x, y, w, h, c) {
 
 // ── the band ──────────────────────────────────────────────────────────────────────────────────
 
+/** A white wall shelf centred on `cx`, its board's top at `y`, a scalloped edge under it, and three baskets on it: two in bloom, one of leaves. */
+function plantShelf(pen, cx, y) {
+    const P = PALETTE['plant-shelf'];
+    const out = [];
+    const scallops = 'a5.75 5 0 0 1 -11.5 0'.repeat(8);
+
+    out.push(rimmed(`<path d="M${f(cx + 46)} ${y + 5}${scallops}Z" fill="${pen.face(P.paint, 0.2, 0.14)}" stroke="${line(P.paint)}" stroke-width=".6"/>`
+        + `<path d="${rr(cx - 48, y, 96, 6, 2)}" fill="${pen.face(P.paint, 0.3, 0.12)}" stroke="${line(P.paint)}" stroke-width=".7"/>`));
+
+    for (const [i, x] of [cx - 29, cx, cx + 29].entries()) {
+        const bloom = i === 1 ? null : P.blooms[i / 2];
+        const leaves = [-60, -30, 0, 30, 60].map((a) => `<path transform="translate(${f(x)} ${y - 12}) rotate(${a})" d="${leafPath(i === 1 ? 20 : 15, 7)}" fill="${pen.paint(P.leaf)}" stroke="${line(P.leaf)}" stroke-width=".6"/>`).join('');
+
+        out.push(leaves, basket(pen, x, y + 0.5, 19, 13, P.baskets[i % 2]));
+
+        if (bloom !== null) {
+            out.push([[-8, -22], [0, -28], [8, -21]].map(([dx, dy]) => flower(pen, x + dx, y + dy, 5, bloom, P.centre)).join(''));
+        }
+    }
+
+    return `<path d="${rr(cx - 44, y + 7, 96, 7, 3)}" fill="${RULES.shade}" opacity=".08"/>${out.join('')}`;
+}
+
+/** Two round-cornered prints round `cx`, a flower in a tall frame and a little sun over the sea — or the flower alone. */
+function pictures(pen, cx, both) {
+    const Q = PALETTE.picture;
+    const framed = (x, y, fw, fh, inside) => `<path d="${rr(x + 2, y + 3, fw, fh, 9)}" fill="${RULES.shade}" opacity=".1"/>`
+        + rimmed(`<path d="${rr(x, y, fw, fh, 9)}" fill="${pen.face(Q.frame, 0.25, 0.15)}" stroke="${line(Q.frame)}" stroke-width=".8"/>`
+            + `<path d="${rr(x + 4, y + 4, fw - 8, fh - 8, 6)}" fill="${Q.mount}"/>`) + inside;
+    const x = both ? cx - 43 : cx - 20;
+    const tall = framed(x, 29, 40, 54, `<path d="M${f(x + 20)} 74V52" stroke="${Q.leaf}" stroke-width="2" stroke-linecap="round" fill="none"/>`
+        + [-55, 55].map((a) => `<path transform="translate(${f(x + 20)} 72) rotate(${a})" d="${leafPath(12, 5)}" fill="${Q.leaf}"/>`).join('')
+        + flower(pen, x + 20, 48, 9, Q.petal, Q.centre));
+    const px = cx + 8;
+
+    return both ? tall + framed(px, 38, 36, 36, `<path d="${rr(px + 6, 44, 24, 24, 4)}" fill="${Q.sky}"/><circle cx="${f(px + 18)}" cy="56" r="6" fill="${Q.centre}"/>`
+        + `<path d="M${f(px + 6)} 58q4 -3 8 0q4 3 8 0q4 -3 8 0v6q0 4 -4 4h-16q-4 0 -4 -4z" fill="${Q.sea}"/>`) : tall;
+}
+
 /**
  * THE BAND's WALL, at the band's rect, under every band element (§ 10.6 item 2): a powder-blue wall with a faint
  * wallpaper of white sprigs, each with a butter bud, from its top to the plate rail; a white rail; white beadboard
- * below it; a navy skirting; the light from the top-left over it; and a small round-framed sailboat print past the
- * last window's surround where the wall has room for it.
+ * below it; a navy skirting; the light from the top-left over it; a small round-framed sailboat print past the
+ * last window's surround where the wall has room for it; a string of lights along the top; and in the stretches
+ * between the windows a plant shelf and framed prints (`../paint.js`'s `wallHangings()`).
  *
  * @param {{w: number, h: number, zone: {x: number, w: number}, elevator: {x: number, y: number, w: number, h: number},
  *          clock: {x: number, y: number, w: number, h: number}, windows: list<{x: number, y: number, w: number, h: number}>}} input
@@ -258,6 +300,13 @@ export function band({ w, h, zone, elevator, clock, windows }) {
             + `<path d="M${cx} ${cy + 3}V${cy - 14}L${cx + 9} ${cy + 1}Z" fill="${Q.sail}" stroke="${line(Q.sail)}" stroke-width=".6"/>`
             + `<path d="M${cx - 1.5} ${cy - 10}L${cx - 8} ${cy + 1}H${cx - 1.5}Z" fill="${Q.sail}" stroke="${line(Q.sail)}" stroke-width=".6"/>`
             + `<path d="M${cx - 16} ${cy + 13}q4 -2 8 0t8 0t8 0t8 0" stroke="${tint(Q.sea, 0.5)}" stroke-width="1" fill="none"/>`));
+    }
+
+    // the decorations, each a group `hanging` or `lights`: what the band leg measures against the free wall
+    s.push(`<g class="lights">${stringLights({ w, zone, windows }, PALETTE['string-lights'])}</g>`);
+
+    for (const { kind, cx } of wallHangings({ w, zone, windows })) {
+        s.push(`<g class="hanging">${kind === 'shelf' ? plantShelf(pen, cx, 72) : pictures(pen, cx, kind === 'pair')}</g>`);
     }
 
     // the end posts: white pilasters
@@ -448,7 +497,7 @@ const over = (c, layer, a) => mix(c, layer, a);
  * object, reserved or not; a gentle darkening toward the front and the side walls; the band's soft shadow along the
  * back edge where that edge is the band's foot; the `wall` runs as a low white beadboard wall with a navy cap rail and
  * a square newel post at each free end; and, where the elevator's threshold lies over this grid, the landing — a
- * striped half-moon mat with a warm glow. No daylight patch under a window (§ 10.6 item 3).
+ * striped half-moon mat with a warm glow. No daylight: the sunlight is the painter's (§ 10.6 item 3).
  *
  * @param {{w: number, h: number, seed: string, desks: list<{x: number, y: number, w: number, h: number}>,
  *          walls: list<{x: number, y: number, w: number, h: number}>, accents: list<{x: number, y: number, w: number, h: number}>,

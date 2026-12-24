@@ -644,3 +644,10 @@ export const SKY_PAINT = Object.freeze({
 export function skyPaint(phase) {
     return SKY_PAINT[phase ?? 'unset'];
 }
+
+/** Whether a phase's sun is high enough to light a room's floor: it is up, and no window of the city is lit yet or still. */
+export function sunlit(phase) {
+    const sky = skyPaint(phase);
+
+    return sky.sun && sky.city_lit === 0;
+}

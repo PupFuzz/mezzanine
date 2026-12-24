@@ -1320,7 +1320,7 @@ const ROWS = {
             if (g.emissive.some((c) => c > 0) !== (level > 0)) d.push(`${phase}: '${g.key}' glows [${g.emissive.map((c) => c.toFixed(3))}] at level ${level}`);
           }
           if ((k.shade.screen + k.shade.lamp > 0) !== (level > 0)) d.push(`${phase}: ${k.shade.screen} screen glows and ${k.shade.lamp} lamp pools on the desks at level ${level}`);
-          if (k.shade.drawn !== k.shade.body + k.shade.walker + k.shade.furniture + k.shade.wall + k.shade.band + k.shade.pool + k.shade.screen + k.shade.lamp + k.shade.drop) d.push(`${phase}: the decal draws ${k.shade.drawn} instances for its ${JSON.stringify(k.shade)}`);
+          if (k.shade.drawn !== k.shade.body + k.shade.walker + k.shade.furniture + k.shade.wall + k.shade.band + k.shade.pool + k.shade.sun + k.shade.screen + k.shade.lamp + k.shade.drop) d.push(`${phase}: the decal draws ${k.shade.drawn} instances for its ${JSON.stringify(k.shade)}`);
           // The backdrop: the canvas cleared transparent over a stage whose own background is a gradient, and — the
           // outcome — the stage's top and bottom corners, where nothing of the room is drawn, two different colours: no
           // flat field.

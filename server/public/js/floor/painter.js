@@ -49,6 +49,7 @@
 
 import { BUBBLE_PAD, FONT, FONT_NAME, FONT_SCREEN, STOOL_GLYPH, TYPE_ROLES, walkerCharacter } from './desk-layout.js';
 import { SKY_PAINT } from './floor-layout.js';
+import { SUNLIGHT, skyMarks } from './window-light.js';
 import { ELEVATOR_DOOR, leafLevel, thoughtAt } from './scene.js';
 import { snackAct } from './snack-act.js';
 import { cabSpan, cabStep, floorStackOrder, pointAt } from './route.js';
@@ -1273,6 +1274,16 @@ export function createPainter({ host = document.getElementById('floor-drawing'),
             node('stop', { offset: 1, 'stop-color': paint.bot }, sky);
         }
 
+        // The sunlight's fade, from the band's foot to its near edge: the same for every patch of a floor (`SUNLIGHT`).
+        if (scene.band !== null) {
+            const from = scene.band.y + scene.band.h + SUNLIGHT.gap;
+            const sun = node('linearGradient', { id: 'sunlight', gradientUnits: 'userSpaceOnUse', x1: 0, y1: from, x2: 0, y2: from + SUNLIGHT.reach }, defs);
+
+            for (const [offset, colour, opacity] of SUNLIGHT.stops) {
+                node('stop', { offset, 'stop-color': colour, 'stop-opacity': opacity }, sun);
+            }
+        }
+
         drawnDocuments = new Set();
 
         const band = scene.band;
@@ -1294,10 +1305,15 @@ export function createPainter({ host = document.getElementById('floor-drawing'),
             node('rect', { x: band.x, y: band.y, width: band.w, height: band.h, class: 'wall' }, g);
             drawDoc(at(0));
 
-            // The glazing and its sky (A17) are the painter's on every theme; each window's surround is drawn
-            // over its glazing.
+            // The glazing and its sky (A17) — the night's stars and moon in it — are the painter's on every theme; each
+            // window's surround is drawn over its glazing.
             band.windows.forEach((w, i) => {
                 node('rect', { x: w.x, y: w.y, width: w.w, height: w.h, rx: 4, class: `window sky-${w.sky ?? 'unset'}` }, g);
+
+                for (const mark of skyMarks(w, w.sky, i, band.windows.length)) {
+                    node('path', { ...mark, class: 'night-sky' }, g);
+                }
+
                 drawDoc(at(1 + i));
             });
 
@@ -1395,11 +1411,11 @@ export function createPainter({ host = document.getElementById('floor-drawing'),
 
         // ⛔ THE FLOOR NEVER DRAWS A TILE's IMAGE (FLOOR.md § 10.6 item 6). Each grid in the scene's order — the
         // hallway's, then each room's — is its flat `--scene-floor` fill, its theme's plane over it (the floor,
-        // the light, the accent region, the walls and the landing), its desks' rugs, then the standing pieces
-        // placed on it, each its theme's document at its tile's cell rect, in tile order.
+        // the light, the accent region, the walls and the landing), its desks' rugs, the sunlight
+        // over them, then the standing pieces placed on it, each its theme's document at its tile's cell rect, in tile order.
         const tiles = node('g', { class: 'tiles' }, svg);
 
-        for (const plane of scene.planes) {
+        for (const [n, plane] of scene.planes.entries()) {
             node('rect', { x: plane.x, y: plane.y, width: plane.w, height: plane.h, class: 'plane' }, tiles);
 
             if (plane.doc !== null) {
@@ -1416,6 +1432,14 @@ export function createPainter({ host = document.getElementById('floor-drawing'),
                 if (uris !== null) {
                     art(tiles, uris[0], rug, rug.doc.asset, 'theme-rug');
                 }
+            }
+
+            // The sunlight lies ON this floor and its rugs, under everything standing on them: each patch in a viewport of
+            // the floor it is seen within, which cuts it at a wall.
+            for (const { x0, x1, y0, y1, left, right, within: r } of scene.daylight.filter((p) => p.plane === n)) {
+                const seen = node('svg', { x: r.x, y: r.y, width: r.w, height: r.h, viewBox: `${r.x} ${r.y} ${r.w} ${r.h}`, class: 'sunlight' }, tiles);
+
+                node('polygon', { points: `${x0},${y0} ${x1},${y0} ${x1 + right},${y1} ${x0 + left},${y1}`, fill: 'url(#sunlight)' }, seen);
             }
 
             for (const piece of scene.scenery.filter((p) => p.room === plane.install_id)) {

@@ -73,6 +73,7 @@ import { onTerm } from './terms.js';
 import { screenMatrix } from './monitor-screen.js';
 import { leafLevel } from '../floor/scene.js';
 import { SKY_PAINT } from '../floor/floor-layout.js';
+import { skyMarks } from '../floor/window-light.js';
 import { CAB_SHADE, CAB_STYLE, cabTheme, rideLeafLevel } from '../floor/cab-paint.js';
 
 /** A texture over a canvas, in the sheet's colour space. */
@@ -503,6 +504,16 @@ export function floorRoom({ document, renderer, cssColour, reduce, wake, failed,
                     fill.addColorStop(1, sky.bot);
                     g.fillStyle = fill;
                     g.fillRect(r.x * k, r.y * k, r.w * k, r.h * k);
+                    g.save();
+                    g.scale(k, k);
+
+                    for (const mark of skyMarks(r, w.sky, i, b.windows.length)) {
+                        g.globalAlpha = mark.opacity;
+                        g.fillStyle = mark.fill;
+                        g.fill(new Path2D(mark.d));
+                    }
+
+                    g.restore();
                     await put(doc(1 + i));
                 }
 

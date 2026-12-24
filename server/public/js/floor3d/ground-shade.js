@@ -16,7 +16,7 @@
  * lighten the shade. `a = strength · (1 − smoothstep(−soft / 2, soft, d))`, `d` the rounded box's signed distance.
  *
  * ⛔ A SHADE AND A POOL STAY ON THE FLOOR: their fragments outside the planes' union box are discarded, so a side wall's
- * or the band's shade never hangs past the floor's edge. The drop alone is drawn past it — round the slab is where it
+ * or the band's shade never hangs past the floor's edge; a rect's own `within` — a patch of sunlight's — is its box instead. The drop alone is drawn past it — round the slab is where it
  * lies. The quad is scaled in the vertex stage, so the mesh is never frustum-culled by the unit quad's bounds.
  *
  * ⛔ IT REBUILDS ONLY WHEN THE RECTS CHANGE (their JSON, as `room-paint.js` keys the room). WHAT MOVES IS A WALKER's
@@ -40,7 +40,6 @@ import {
     PlaneGeometry,
     SRGBColorSpace,
     ShaderMaterial,
-    Vector4,
 } from '../vendor/three/three.module.js';
 import { LOOK } from './look.js';
 import { BLEND } from './shade-rects.js';
@@ -60,11 +59,13 @@ const VERTEX = `
 attribute vec3 extent;
 attribute vec3 falloff;
 attribute vec3 tint;
+attribute vec4 within;
 varying vec2 vLocal;
 varying vec2 vFloor;
 varying vec3 vExtent;
 varying vec3 vFalloff;
 varying vec3 vTint;
+varying vec4 vWithin;
 
 void main() {
     vec3 local = vec3(position.x * (extent.x + falloff.x), 0.0, position.z * (extent.y + falloff.x));
@@ -75,22 +76,23 @@ void main() {
     vExtent = extent;
     vFalloff = falloff;
     vTint = tint;
+    vWithin = within;
     gl_Position = projectionMatrix * viewMatrix * world;
 }`;
 
 const FRAGMENT = `
-uniform vec4 floorBox;
 varying vec2 vLocal;
 varying vec2 vFloor;
 varying vec3 vExtent;
 varying vec3 vFalloff;
 varying vec3 vTint;
+varying vec4 vWithin;
 
 void main() {
     bool glow = vFalloff.z > 0.5 && vFalloff.z < 1.5;
     bool drop = vFalloff.z > 1.5;
 
-    if (!drop && (vFloor.x < floorBox.x || vFloor.y < floorBox.y || vFloor.x > floorBox.z || vFloor.y > floorBox.w)) discard;
+    if (!drop && (vFloor.x < vWithin.x || vFloor.y < vWithin.y || vFloor.x > vWithin.z || vFloor.y > vWithin.w)) discard;
 
     float r = vExtent.z * min(vExtent.x, vExtent.y);
     vec2 q = abs(vLocal) - (vExtent.xy - r);
@@ -113,9 +115,6 @@ export function groundShade({ group }) {
     const material = new ShaderMaterial({
         vertexShader: VERTEX,
         fragmentShader: FRAGMENT,
-        uniforms: {
-            floorBox: { value: new Vector4() },
-        },
         transparent: true,
         depthWrite: false,
         premultipliedAlpha: true,
@@ -146,12 +145,12 @@ export function groundShade({ group }) {
                 mesh.dispose();
             }
 
-            material.uniforms.floorBox.value.set(
+            const floor = [
                 Math.min(...planes.map((p) => p.at.x)),
                 Math.min(...planes.map((p) => p.at.z)),
                 Math.max(...planes.map((p) => p.at.x + p.w)),
                 Math.max(...planes.map((p) => p.at.z + p.d)),
-            );
+            ];
 
             // An instanced mesh holds at least one instance; `count` draws the rects there are.
             const geometry = quad.clone();
@@ -159,6 +158,7 @@ export function groundShade({ group }) {
             const extent = new Float32Array(3 * n);
             const falloff = new Float32Array(3 * n);
             const tint = new Float32Array(3 * n);
+            const within = new Float32Array(4 * n);
             const colour = new Color();
 
             rects.forEach((r, i) => {
@@ -166,16 +166,18 @@ export function groundShade({ group }) {
                 falloff.set([r.soft, r.strength, BLEND[r.blend]], 3 * i);
                 // `Color` brings the sRGB hex to the working (linear) space, as a colour uniform's value is
                 tint.set(colour.set(r.colour).toArray(), 3 * i);
+                within.set(r.within === undefined ? floor : [r.within.x0, r.within.z0, r.within.x1, r.within.z1], 4 * i);
             });
             geometry.setAttribute('extent', new InstancedBufferAttribute(extent, 3));
             geometry.setAttribute('falloff', new InstancedBufferAttribute(falloff, 3));
             geometry.setAttribute('tint', new InstancedBufferAttribute(tint, 3));
+            geometry.setAttribute('within', new InstancedBufferAttribute(within, 4));
             mesh = onTerm(new InstancedMesh(geometry, material, n), 'fixed');
             mesh.count = rects.length;
             mesh.frustumCulled = false;
             walkers = rects.flatMap((r, i) => (r.follow === undefined ? [] : [{ key: r.follow, i }]));
             rects.forEach((r, i) => {
-                mesh.setMatrixAt(i, r.follow !== undefined ? HIDDEN : new Matrix4().makeTranslation(r.x, r.y + LOOK.shade.lift, r.z).multiply(new Matrix4().makeRotationY(r.turn)));
+                mesh.setMatrixAt(i, r.follow !== undefined ? HIDDEN : new Matrix4().makeTranslation(r.x, r.y + LOOK.shade.lift, r.z).multiply(new Matrix4().makeRotationY(r.turn)).multiply(new Matrix4().makeShear(0, 0, 0, 0, r.shear ?? 0, 0)));
             });
             mesh.instanceMatrix.needsUpdate = true;
             group.add(mesh);
@@ -219,7 +221,7 @@ export function groundShade({ group }) {
          * glows on the desks' tops, each `{ kind, strength, colour }`.
          */
         inspect() {
-            const by = { body: 0, walker: 0, furniture: 0, wall: 0, band: 0, pool: 0, screen: 0, lamp: 0, drop: 0 };
+            const by = { body: 0, walker: 0, furniture: 0, wall: 0, band: 0, pool: 0, sun: 0, screen: 0, lamp: 0, drop: 0 };
 
             for (const r of drawn) {
                 by[r.kind]++;
