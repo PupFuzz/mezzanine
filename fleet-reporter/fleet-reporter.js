@@ -5766,7 +5766,7 @@ const SANITIZER_FIXTURES = [
   { n: 2, tool: 'Bash', input: { command: 'psql "postgres://mez:s3cr3t-pw@db.example.com:5432/mezz" -c \'\\dt\'' }, rules: [1, 9], out: 'Bash: psql "postgres://\u2039redacted\u203a@\u2039redacted:host\u203a:5432/mezz" -c \'\\dt\'' },
   { n: 3, tool: 'Bash', input: { command: 'echo "${STRIPE_SECRET:-sk_live_51H8xYzAbCdEfGhIj}" > /tmp/k' }, rules: [2], out: 'Bash: echo "${STRIPE_SECRET:-\u2039redacted\u203a}" > /tmp/k' },
   { n: 4, tool: 'Bash', input: { command: 'deploy --host 203.0.113.47 --notify ops@example.org' }, rules: [8, 9], out: 'Bash: deploy --host \u2039redacted:ip\u203a --notify \u2039redacted:email\u203a' },
-  { n: 5, tool: 'Read', input: { file_path: '/home/aimlapm/projects/mezzanine/app/Http/Controllers/IngestController.php' }, rules: [6], out: 'Read: ~/\u2026/Controllers/IngestController.php' },
+  { n: 5, tool: 'Read', input: { file_path: '/home/jane/projects/mezzanine/app/Http/Controllers/IngestController.php' }, rules: [6], out: 'Read: ~/\u2026/Controllers/IngestController.php' },
   { n: 6, tool: 'Bash', input: { command: 'git commit -m "\x1b[31mline one\nline two"' }, rules: [10], out: 'Bash: git commit -m "line one' },
   { n: 7, tool: 'Bash', input: { command: `echo "${'\u00e9'.repeat(300)}"` }, rules: [14], out: null /* asserted by property below */ },
   { n: 8, tool: 'mcp__vault__read', input: { password: 'hunter2', path: '/prod/db' }, rules: [], out: null, expectNull: true },
@@ -5826,7 +5826,7 @@ const SANITIZER_FIXTURES = [
 /* The planted secrets each fixture must never leak, for the whole-event assertion (§ 7.5). */
 const FIXTURE_SECRETS = {
   1: ['ghp_ABCDEF1234567890abcdef1234', 'api.github.com'], 2: ['s3cr3t-pw', 'db.example.com'], 3: ['sk_live_51H8xYzAbCdEfGhIj'],
-  4: ['ops@example.org', '203.0.113.47'], 5: ['aimlapm'], 8: ['hunter2'],
+  4: ['ops@example.org', '203.0.113.47'], 5: ['jane'], 8: ['hunter2'],
   9: ['hunter2'], 10: ['admin:s3cr3t', 'api.example.org'], 11: ['S3cr3tP@ss'],
   18: ['hunter2'], 19: ['hunter2'], 20: ['abc123def456'], 21: ['short123'], 22: ['rk_live_51H8xYzAbCdEfGhIj'],
   23: ['dXNlcjpwYXNzd29yZA=='], 24: ['hunter2'], 25: ['abcd1234efgh'],

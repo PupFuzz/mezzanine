@@ -4606,7 +4606,7 @@ credential is not. It is fixtured rather than left as prose so that a future wid
 segment threshold has a test that changes with it.
 
 **"Root prefix", spelled out, because the two readings differ and only one matches the fixtures.**
-Fixture 5 requires `/home/aimlapm/projects/mezzanine/app/Http/Controllers/IngestController.php` →
+Fixture 5 requires `/home/jane/projects/mezzanine/app/Http/Controllers/IngestController.php` →
 `~/…/Controllers/IngestController.php`, which drops `projects` — so the retained head is the `~` that
 rule 6's first half produced, **not** the first named segment. For an absolute path outside a home
 directory there is no `~`, and the retained head is the empty root: `/var/www/app/Http/X.php` becomes
@@ -4769,7 +4769,7 @@ a re-read.
 | 2 | `Bash`, `psql "postgres://mez:s3cr3t-pw@db.example.com:5432/mezz" -c '\dt'` | 1, 9 (the host after rule 1's marker) | `Bash: psql "postgres://‹redacted›@‹redacted:host›:5432/mezz" -c '\dt'` |
 | 3 | `Bash`, `echo "${STRIPE_SECRET:-sk_live_51H8xYzAbCdEfGhIj}" > /tmp/k` | 2 (rules 3 and 4 then overlap the lock and are discarded) | `Bash: echo "${STRIPE_SECRET:-‹redacted›}" > /tmp/k` |
 | 4 | `Bash`, `deploy --host 203.0.113.47 --notify ops@example.org` | 8, 9 | `Bash: deploy --host ‹redacted:ip› --notify ‹redacted:email›` |
-| 5 | `Read`, `/home/aimlapm/projects/mezzanine/app/Http/Controllers/IngestController.php` | 6 (then rule 7 finds no run ≥ 32: `Controllers/IngestController` is 28) | `Read: ~/…/Controllers/IngestController.php` |
+| 5 | `Read`, `/home/jane/projects/mezzanine/app/Http/Controllers/IngestController.php` | 6 (then rule 7 finds no run ≥ 32: `Controllers/IngestController` is 28) | `Read: ~/…/Controllers/IngestController.php` |
 | 6 | `Bash`, `git commit -m "\x1b[31mline one\nline two"` — a literal ESC sequence and a literal newline | *(layer 1 takes the first line only)*, 10 | `Bash: git commit -m "line one` — one line, no ESC byte, no `[31m`, and the string `line two` appears nowhere |
 | 7 | `Bash`, the literal string `echo ` followed by `"` then the 2-byte `é` repeated 300 times then `"` — 611 bytes, no other rule's pattern present, and a character boundary that straddles byte 197 | 14 | exactly 200 bytes; valid UTF-8; ends with `…` (U+2026); the final `é` is whole, never a lone `0xC3`; `descriptor_truncated == true` |
 | 8 | `mcp__vault__read`, `{"password":"hunter2","path":"/prod/db"}` | *(none — layer 1 refuses the tool)* | `descriptor == null`, `tool_name == "mcp__vault__read"`, and the string `hunter2` appears nowhere in the emitted event |
