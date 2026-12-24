@@ -228,8 +228,12 @@ final class SeatFacts
             // subagent is still a change to the seat's state even when the wire elides it.
             'subagents' => $subagents->map(fn ($c) => (array) $c)->all(),
             'subagents_open' => $subagents->count(),
+            // § 6.5: a board card's `as_of` is the poll that last read it, so it moves on every poll of an
+            // unchanged card. The other tiers' `as_of` moves only when another event answers.
             'task' => [
-                $s->task_title, $s->task_source, $s->task_ref, $s->task_as_of, (bool) $s->task_degraded,
+                $s->task_title, $s->task_source, $s->task_ref,
+                $s->task_source === 'board_card' ? null : $s->task_as_of,
+                (bool) $s->task_degraded,
             ],
             'context' => [
                 $s->context_used_pct, $s->context_used_tokens, $s->context_total_tokens,

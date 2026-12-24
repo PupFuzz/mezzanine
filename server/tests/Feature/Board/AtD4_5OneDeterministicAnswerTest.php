@@ -67,7 +67,7 @@ class AtD4_5OneDeterministicAnswerTest extends BoardTaskTestCase
 
         $this->assertSame(0, $this->poll()[0]);
         $this->assertSame([120, 15, 'on 15'], [(int) $this->boardRow()['card_id'], (int) $this->boardRow()['board_id'], $this->boardRow()['title']]);
-        $this->assertCount(2, $this->requested, 'one request per single-page board');
+        $this->assertCount(1, $this->requested, 'one request answers for every configured board');
     }
 
     public function test_an_archived_or_deleted_card_is_not_a_candidate(): void
