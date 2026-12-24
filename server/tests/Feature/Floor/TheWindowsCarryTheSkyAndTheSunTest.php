@@ -45,7 +45,7 @@ class TheWindowsCarryTheSkyAndTheSunTest extends TestCase
             'a moon in every window' => [$light, 'sky.moon && index === Math.floor(count / 2)', 'sky.moon', 'stars'],
             'stars by day' => [$light, 'const n = sky.stars ?', 'const n = phase !== null ?', 'stars'],
             'a star under a mullion' => [$light, 'Math.abs(x - glass.x - glass.w * MULLION.x) < NIGHT.bar', 'false', 'stars'],
-            'sunlight in every phase' => [$light, "band.windows[0]?.sky !== 'day'", 'band.windows.length === 0', 'sun'],
+            'sunlight in every phase' => [$light, '!sunlit(band.windows[0]?.sky ?? null)', 'band.windows.length === 0', 'sun'],
             'a partition read as a wall across the light\'s way' => [$light, 'const standing = walls.filter((w) => w.y >= foot && w.y <= foot + w.size);', 'const standing = [];', 'sun'],
             'sunlight over a wall across its way' => [$light, '...walls.filter((c) => c.y > foot + c.size && meets(c.x, c.size)).map((c) => c.y),', '', 'sun'],
             'sunlight past the hallway\'s own edge' => [$light, "planes[bay.plane].y + planes[bay.plane].h,\n", '', 'sun'],

@@ -7,7 +7,7 @@
  * there, a window's place on the wall decides where, so a floor looks the same on every load.
  */
 
-import { skyPaint } from './floor-layout.js';
+import { skyPaint, sunlit } from './floor-layout.js';
 
 /** The stars and the moon, in scene px: one star per `area` px² of glass, kept `edge` off the frame and `bar` off a mullion. */
 const NIGHT = Object.freeze({ area: 900, radii: Object.freeze([1.3, 1.7, 2.2]), edge: 11, bar: 6, sparkle: 5.5, moon: 11, halo: 17 });
@@ -126,10 +126,10 @@ function bays(foot, planes, walls) {
  * @param {list<{x: number, y: number, size: number}>} walls the scene's standing walls (`floor-walls.js`)
  * @returns {list<{plane: number, x0: number, x1: number, y0: number, y1: number, left: number, right: number,
  *          within: {x: number, y: number, w: number, h: number}}>} the far edge `x0..x1` at `y0`, the near one
- *          `x0 + left .. x1 + right` at `y1`; `plane` the grid it lies on. None in any phase but `day`
+ *          `x0 + left .. x1 + right` at `y1`; `plane` the grid it lies on. None in a phase that is not `sunlit()`
  */
 export function daylight(band, planes, walls) {
-    if (band === null || band.windows[0]?.sky !== 'day') {
+    if (band === null || !sunlit(band.windows[0]?.sky ?? null)) {
         return [];
     }
 
