@@ -177,8 +177,10 @@ waiting on (`App\Fold\FoldWake`). The datagram says only *look now*; the fold re
 `events`. The ingest never waits on the send and ignores its failure, so an absent socket, the file a stopped
 fold left, or a full queue changes nothing about its answer: the event is folded within one 1 s wait instead,
 and a fold that is down is [§ 2.3](#23-a-frozen-fold-is-the-dangerous-degradation)'s to report. A fold that
-cannot bind the socket logs it and runs on the wait alone. Only the supervised, unbounded `mezzanine:fold`
-binds; `--once` and `--max-passes` run outside its lock and would take the socket from it. ⚠ The FPM workers
+cannot bind the socket logs it and runs on the wait alone. Any unbounded `mezzanine:fold`
+binds; `--once` and `--max-passes` do not, because they run outside the supervised daemon's lock and would take
+the socket from it. ⚠ An unbounded fold started by hand without that lock does take it, and the daemon then runs
+on the wait alone until it is restarted. ⚠ The FPM workers
 and the fold must run as **one account on one host**, as `docs/PLAN.md § 5` lays a host out: split across
 accounts or hosts, every signal fails silently and the fold runs a second slower than it should.
 
