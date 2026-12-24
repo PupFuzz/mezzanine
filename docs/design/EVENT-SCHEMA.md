@@ -4540,11 +4540,20 @@ value cannot follow:
   echoed value unless another rule takes it by shape;
 - **a two-group compressed IPv6** (`fe80::1`) and a **single-label host outside a URL** (`ssh db1`).
 
-**A pre-existing slow path, found by card#11292 and not fixed by it.** Rules 1 and 8 backtrack on
-long runs of dotted or alphanumeric tokens: one 16 KB first line of `a.a.a…` takes about 1 s to
-sanitize on the sandbox host (the same on the code before card#11292), which is past P-5's 250 ms
-budget for that one hook. A Bash first line of that shape and length is not an ordinary command;
-the figure is recorded so the next change to rule 1 or 8 can measure against it.
+**The pass costs time in proportion to the text, and reads at most 4,096 characters of it.** A hook runs
+it while the agent waits, so neither a long run nor a long value may hold the hook. Two things keep it so:
+- **every rule reads a long run once.** A pattern opening with a repeated class starts only where a run of
+  that class starts, so the patterns in the table above say WHAT a rule matches and the reporter's code
+  says how it is found;
+- **the window.** Of a longer value only the first 4,096 characters are read, cut back to the last
+  whitespace, and nothing past them is sent; the result ends in `…` and is `truncated`
+  ([§ 7.4](#74-truncation)). A value with no whitespace that early sanitizes to `…` alone.
+
+**The window's cut shows no secret.** A match holding no whitespace is wholly before the cut or wholly
+after it. A match that can hold whitespace and is recognised only by its far end — a quoted value (rule 4),
+a `${V:-…}` default (rule 2), a terminal title sequence (rule 10) — may lose that end to the cut, so when
+the window ends inside one the text is cut again, at the last whitespace before it starts.
+`sanitizer_redactions` counts what was redacted inside the window.
 
 **Rule 10 is not cosmetic.** A descriptor is written to a local log, a quarantine file and an
 operator's terminal; an ESC sequence that survives into any of them is a terminal-control injection,
@@ -4556,6 +4565,8 @@ label. Removing the whole sequence is both safer and more readable.
 The descriptor is truncated to **200 bytes** of UTF-8, never splitting a multi-byte character: cut at
 the last character boundary at or before byte 197 and append `…` (U+2026, 3 bytes), giving exactly
 ≤ 200 bytes. Set `descriptor_truncated: true` and increment `sanitizer_truncations`.
+A value the redactor read only the start of ([§ 7.3](#73-redaction-rules-applied-in-this-order)'s window)
+counts as truncated and ends in `…` at any length.
 `subagent.spawn.title` uses the same procedure at **120 bytes** (117 + `…`), and so does
 `todo.progress.title` ([§ 6.16](#616-todoprogress), card#12447) — one title bound, one procedure, every home named here.
 
@@ -8449,6 +8460,7 @@ events/seat/day, and every row below that says "the ceiling" means that sum.
 | Max batch body | 256 KiB | Derived — 4× under nginx's documented 1 MiB `client_max_body_size` default. **The deploy host's actual value is unverified** and re-derives this if it is tighter | [§ 4.4](#44-size-caps-and-their-derivations) |
 | Typical event size | ~500 B | Derived from the field tables in [§ 6](#6-event-kinds) — the sizing input for spool, batch and rate limits | [§ 4.4](#44-size-caps-and-their-derivations) |
 | Descriptor cap | 200 B | Derived — three constraints agree: ~160 chars renderable, 5× the longest realistic command, keeps events ~500 B | [§ 7.4](#74-truncation) |
+| Sanitizer window | 4,096 characters | **Chosen** — about twenty times the descriptor cap, so the shown text is unchanged unless redaction shortens a long value about twentyfold; the window, not the length of the value, sets the longest a hook spends on one | [§ 7.3](#73-redaction-rules-applied-in-this-order) |
 | Title cap | 120 B | Chosen — ~18 English words; a dispatch description is 3–8; a to-do's `activeForm` is of the same order, and [§ 6.16](#616-todoprogress)'s `todo.progress` takes the bound unchanged rather than minting a fourth (card#12447) | [§ 7.4](#74-truncation) |
 | Entries per `todo_list` record | 1 | **Derived** (card#12447) — the derivation reads the first `in_progress` entry and nothing else, so the hook journals that entry alone; the line is then one `text` of ≤ 120 B plus its envelope (`k`, `session_id` ≤ 128 B, `at`, `tool_name` ≤ 64 B), under 0.5 KiB serialized, which is why `Buffer.byteLength` is measured as an assertion and no entry is ever dropped to fit | [§ 6.16](#616-todoprogress) |
 | Entries per session map | 64 | **Chosen** (card#12447) — the open-call index cap, reused; an LRU that evicts, so the figure bounds memory and never refuses; bounds the snapshot at the retained-map count below × 64 entries × ~160 B | [§ 6.16](#616-todoprogress) |
