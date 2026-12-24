@@ -295,7 +295,7 @@ class SeatFurnitureNeverOverlapsTest extends TestCase
     public function test_red_the_fixed_width_bubble(): void
     {
         $dir = $this->mutatedModules(['../floor/scene.js',
-            'const w = Math.max(title.w, line2?.w ?? 0) + 2 * BUBBLE_PAD;', 'const w = 120;']);
+            'const w = Math.max(title.w, ...under.map((line) => line.w)) + 2 * BUBBLE_PAD;', 'const w = 120;']);
 
         $this->assertNotSame([], $this->measuredDefects($this->sceneOf(self::SHIPPED, $dir), self::SHIPPED),
             'RED (the fixed-width bubble) did not fail (d)');

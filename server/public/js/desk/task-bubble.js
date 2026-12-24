@@ -1,6 +1,7 @@
 /**
- * The desk's THOUGHT BUBBLE — `docs/design/FLOOR.md § 5.1`'s one rendered form of `task`, and
- * the six rules stated under that table's `task` row.
+ * The desk's THOUGHT BUBBLE — what the agent is working on, in up to four lines: `docs/design/FLOOR.md
+ * § 5.1`'s bubble rules, over the seat object's `task`, `step`, `subagents`, `subagents_open` and
+ * `session.project_label`.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ EVERY DECISION THE BUBBLE MAKES IS IN THIS FILE. Whether one is drawn at all, what text it
@@ -22,9 +23,13 @@
  * needed no § 6.2 animation row. So this module holds NO timer, NO interval, NO frame callback
  * and NO transition, and the desk suite re-mints exactly that defect to prove the guard can
  * fail. § 5.1 refuses the upstream bubble's 0.15 / 1.2 / 0.3 s state machine outright and says
- * why: a fade-out on a timer destroys rule 2, because *no bubble* would then mean "the task is
- * null, OR the linger expired", and a null render two different facts produce is not a null
+ * why: a fade-out on a timer destroys rule 2, because *no bubble* would then mean "there is nothing
+ * to say, OR the linger expired", and a null render two different facts produce is not a null
  * render at all.
+ *
+ * ⛔ IT READS `step`, NEVER `action`. `action` is the newest OPEN call and may be a helper's; `step` is
+ * the main agent's latest command, kept by the server after it finishes until the next one or the next
+ * prompt (D2 § 4.11), so a line read from it neither blanks between commands nor names a helper's work.
  */
 
 import { taskFacts } from '../wire/task.js';
@@ -62,60 +67,89 @@ export function deskDrawsCharacter(renderState) {
 }
 
 /**
- * § 5.1 rule 4's character cap, and the mark that makes a cut visible: "a title too long for the
- * bubble is truncated **with a mark**".
+ * § 5.1 rule 4's character cap, on each line before it is measured, and the mark that makes a cut
+ * visible: "a title too long for the bubble is truncated **with a mark**".
  *
  * ⚠ THE NUMBER IS THIS MODULE'S AND D3 PUBLISHES NONE — deliberately: "The cap's value is a
  * function of the art's type size and the zoom it is read at, neither of which § 10.4 specifies,
  * so a number written here would be a number about a drawing this document does not own", and
- * § 12 carries no row for it. What D3 requires is that a cap EXIST, that the box be MEASURED and
- * that the truncation be MARKED, and those three are what this module implements. The cap is
- * REACHABLE rather than theoretical: D2 § 8.2.1 bounds `task.title` at 120 B, so a `task.ref` and its separator ahead
- * of a long title pass it. It was 48 while the bubble drew one line; since the scene wraps the title to three lines
- * (card#12446, the operator's ruling (B) of 2026-10-28), the cut a viewer sees is usually the scene's, on the third
- * line, and this cap bounds what the scene is handed to measure.
+ * § 12 carries no row for it. The cut a viewer sees is usually the scene's, at the drawn width; this
+ * cap bounds what the scene is handed to measure, and a reference ahead of a long title, or several
+ * helpers' titles in one line, pass it.
  */
 export const MAX_CHARS = 120;
 
 /** The mark itself — one character, so the cut stays inside the cap rather than beside it. */
 export const TRUNCATION_MARK = '…';
 
-/** The separator between the two members rule 4 names, when the wire carries both. */
+/** The separator between a card's reference and its title. */
 export const REF_SEPARATOR = ' — ';
 
+/** What stands between two helpers' titles. */
+const TITLE_SEPARATOR = ' · ';
+
+/** § 5.1's four slots: the most lines a bubble draws, on either floor. */
+export const BUBBLE_SLOTS = 4;
+
 /**
- * § 5.1 rule 4: "The text is `task.ref` and `task.title`". `task.ref` is null on every seat this
- * deployment serves (`wire/task.js` says why), so today this is the title alone — and § 5.6's
- * `task.ref` row is what that renders as: "the title renders with **no link and no reference
- * text** — not an empty link, not *(no reference)*".
- *
- * ⛔ NO LINK IS EVER GUESSED. The bubble draws the reference as TEXT, never as a URL: § 5.2 puts
- * the link on the drill-down's row, under a configured base, because "a guessed URL is a link
- * that goes somewhere wrong, which is worse than no link". `wire/task.js` resolves the href for
- * the surface D3 gives one to, and this one does not take it.
- *
- * `null` when there is nothing to draw — including a `task` object carrying no title, which D2
- * marks non-null and which is therefore a wire violation rather than a case: the honest render
- * of it is the absence, never a placeholder (§ 5.1 rule 2).
+ * § 5.1's slot order, as the number of lines the headline may take over `under` lines below it: its first line is
+ * always drawn, every line below it comes next, and its further lines take the slots left, up to `most`.
  */
-export function bubbleText(facts) {
-    const title = typeof facts?.title === 'string' && facts.title !== '' ? facts.title : null;
+export function headlineLines(under, most) {
+    return Math.min(most, BUBBLE_SLOTS - under);
+}
 
-    if (title === null) {
-        return null;
-    }
+/** The place of the step's file name in a phrase, and what is said there when the wire names none. */
+const FILE_SLOT = '<file>';
+const NO_FILE = 'a file';
 
-    const ref = typeof facts.ref === 'string' && facts.ref !== '' ? facts.ref : null;
-    const full = ref === null ? title : ref + REF_SEPARATOR + title;
+/**
+ * § 5.1's phrase table: what a step with no purpose to draw is said to be doing, by its `tool_name`.
+ *
+ * ⛔ A COPY OF A MARKDOWN TABLE, GUARDED: `TheBubbleSpeaksTheDocumentsStepPhrasesTest` holds it to § 5.1's in both
+ * directions. A phrase never carries the command itself, which is the monitor's to show.
+ */
+export const STEP_PHRASES = Object.freeze({
+    Read: `Reading ${FILE_SLOT}`,
+    Write: `Writing ${FILE_SLOT}`,
+    Edit: `Editing ${FILE_SLOT}`,
+    Grep: 'Searching the code',
+    Glob: 'Searching the code',
+    WebFetch: 'Looking something up online',
+    WebSearch: 'Looking something up online',
+    TodoWrite: 'Updating its to-do list',
+    TaskCreate: 'Updating its to-do list',
+    TaskUpdate: 'Updating its to-do list',
+    TaskList: 'Updating its to-do list',
+    Bash: 'Running a command',
+    AskUserQuestion: 'Asking a question',
+});
+
+/** The same table's last row: any tool it does not name, every `mcp__*` one included. */
+export const ANY_OTHER_TOOL = 'Using a tool';
+
+/** The mark the reporter's redactor leaves where it removed something; no purpose holding one is drawn as words. */
+const REDACTION_MARK = '‹';
+
+/** § 5.1's prefixes: when the step was, in one word. */
+export const PREFIX = Object.freeze({ now: 'Now: ', last: 'Last: ', asking: 'Asking: ' });
+
+/** A wire string that says something, or `null` — a blank one is no line. */
+function words(value) {
+    return typeof value === 'string' && value.trim() !== '' ? value : null;
+}
+
+/**
+ * One line's text, cut at `MAX_CHARS` with the mark. By CODE POINT rather than by UTF-16 unit, so a cut never splits an
+ * astral character into a replacement glyph; the mark is inside the cap, so the text is never longer than it.
+ */
+function capped(full) {
     const points = [...full];
 
     if (points.length <= MAX_CHARS) {
         return { text: full, truncated: false };
     }
 
-    // Cut by CODE POINT rather than by UTF-16 unit, so a cap applied to an astral character
-    // cannot split it into a replacement glyph — the one way a truncation mark lies about what
-    // was cut. The mark is inside the cap: the drawn string is never longer than MAX_CHARS.
     return {
         text: points.slice(0, MAX_CHARS - 1).join('') + TRUNCATION_MARK,
         truncated: true,
@@ -123,30 +157,100 @@ export function bubbleText(facts) {
 }
 
 /**
+ * The task as a headline: `card#N — title` for a board card, the title alone for the agent's own to-do, `null` for
+ * every other tier. A `telemetry` task is the raw action, which the step says in words.
+ *
+ * ⛔ THE REFERENCE IS TEXT, never a link (§ 5.2; `wire/task.js`).
+ */
+function taskHeadline(facts) {
+    const title = words(facts?.title);
+
+    if (title === null || !['board_card', 'todo'].includes(facts.source)) {
+        return null;
+    }
+
+    const ref = facts.source === 'board_card' ? words(facts.ref) : null;
+
+    return ref === null ? title : ref + REF_SEPARATOR + title;
+}
+
+/** § 5.1's phrase for a step, its file named when the wire names one. */
+function stepPhrase(step) {
+    const phrase = Object.hasOwn(STEP_PHRASES, step.tool_name) ? STEP_PHRASES[step.tool_name] : ANY_OTHER_TOOL;
+
+    return phrase.replace(FILE_SLOT, () => words(step.file) ?? NO_FILE);
+}
+
+/**
+ * The step's text: what the command is for, or its phrase, behind the prefix that says when — `null` with no step.
+ *
+ * ⛔ THE PREFIX READS THE STEP's OWN CALL AND ITS OWN SESSION's TURN, never the seat's `open_turn` or `open_calls`,
+ * which another session or a helper may hold: a command running in a resumed session is running, whatever they say.
+ *
+ * @param {boolean} headline whether the step is the bubble's first line, where a current step needs no prefix
+ */
+function stepText(step, headline) {
+    if ((step ?? null) === null) {
+        return null;
+    }
+
+    const said = words(step.purpose);
+    const purpose = said === null || said.includes(REDACTION_MARK) ? null : said;
+    const text = purpose ?? stepPhrase(step);
+
+    if (step.asked === true && purpose !== null) {
+        return PREFIX.asking + text;
+    }
+
+    if (step.open !== true && step.turn_open !== true) {
+        return PREFIX.last + text;
+    }
+
+    return headline ? text : PREFIX.now + text;
+}
+
+/**
+ * The helpers' text, `null` with none: how many (`subagents_open`, which counts past the array's cap), and the titles
+ * the wire carries, in its order.
+ */
+function helpersText(seat) {
+    const open = seat.subagents_open;
+
+    if (!Number.isInteger(open) || open < 1) {
+        return null;
+    }
+
+    const titles = (seat.subagents ?? []).map((helper) => words(helper.title)).filter((title) => title !== null);
+    const count = open === 1 ? '1 helper' : `${open} helpers`;
+
+    if (titles.length === 0) {
+        return count;
+    }
+
+    return `${open === 1 ? 'Helper' : count}: ${titles.join(TITLE_SEPARATOR)}`;
+}
+
+/** The foot line's text: the shared degraded note, else the project the session runs in, else `null`. */
+function footText(facts, seat) {
+    const project = words(seat.session?.project_label);
+
+    return facts?.degraded_note ?? (project === null ? null : `in ${project}`);
+}
+
+/**
  * The bubble for one seat, or `null` for no bubble at all.
  *
- * ⛔ THE TWO ABSENCES § 5.1 DISTINGUISHES RETURN THE SAME VALUE, ON PURPOSE. A null `task`
- * (§ 5.6: "**no thought bubble at all**, never an empty bubble and never a placeholder title")
- * and a desk with no character (rule 3) are different facts with the SAME render, and a caller
- * that could tell them apart is a caller that could draw them apart. Returning `null` for both
- * makes the placeholder unwritable rather than merely forbidden.
+ * ⛔ ONE `null` FOR EVERY ABSENCE, ON PURPOSE: a seat with nothing to headline and a desk with no character (rule 3)
+ * are different facts with the SAME render, and a caller that could tell them apart is a caller that could draw them
+ * apart. The project alone is no bubble: it says where, and never what.
  *
  * What it carries when it is drawn:
- *   - `text` / `truncated` — rule 4, above.
- *   - `source` — `task.source`, the tier that answered, RAW off the wire. § 14 item 4's standing
- *     instruction for the floor built today: "tier 3 only, with `task.source` rendered so the
- *     tier is legible", which is D2's obligation T19 — "a floor showing tier 3 everywhere is
- *     visibly a floor whose board integration is dark".
- *   - `degraded_note` — T19's other half, in `wire/task.js`'s one wording, non-null only when
- *     `task.degraded`.
+ *   - `text` / `truncated` — the headline: the first of the board card, the to-do, the step and the helpers there is.
+ *   - `step`, `helpers`, `foot` — one line each under it, in that order, or `null`. A fact that is the headline is
+ *     never repeated below it.
  *
- * ⚠ `task.as_of` IS DELIBERATELY NOT CARRIED, and since 2026-09-12 that is a RULED exclusion
- * rather than an unstated one: D3 § 5.1 rule 4 states it, and § 13 decision 26 records it with
- * its alternative and its reversal cost (operator ruling, card#7897). § 5.1's `task` row still
- * lists the member among the bubble's fields — the list was deliberately NOT trimmed, so the
- * exclusion is stated rather than the member merely being absent. The reason is § 2.4's: an
- * instant drawn beside a title is read as the title's freshness, and those are different claims.
- * The member is rendered at full fidelity in the drill-down (§ 5.2).
+ * ⚠ `task.source` AND `task.as_of` ARE NOT CARRIED (§ 5.1): the desk tells a board card by its reference, and the
+ * drill-down renders both members at full fidelity.
  */
 export function taskBubble(seat) {
     if (!deskDrawsCharacter(seat?.render_state)) {
@@ -154,23 +258,28 @@ export function taskBubble(seat) {
     }
 
     const facts = taskFacts(seat?.task ?? null);
+    const task = taskHeadline(facts);
+    const step = stepText(seat.step, task === null);
+    const helpers = helpersText(seat);
+    const headline = task ?? step ?? helpers;
 
-    if (facts === null) {
+    if (headline === null) {
         return null;
     }
 
-    const text = bubbleText(facts);
-
-    if (text === null) {
-        return null;
-    }
+    const under = (text) => (text === null || text === headline ? null : capped(text).text);
 
     return {
-        text: text.text,
-        truncated: text.truncated,
-        source: facts.source,
-        degraded_note: facts.degraded_note,
+        ...capped(headline),
+        step: under(step),
+        helpers: under(helpers),
+        foot: under(footText(facts, seat)),
     };
+}
+
+/** The lines under a bubble's headline, in § 5.1's slot order. */
+export function linesUnder(bubble) {
+    return [bubble.step, bubble.helpers, bubble.foot].filter((line) => line !== null);
 }
 
 /** The gap left between two bubbles the resolver has to part. Layout, and this module's own. */
@@ -210,8 +319,7 @@ export function bubbleLayout(bubbles, measure) {
 
     const base = ordered.map((bubble) => {
         // The measurer is handed the bubble as well as its text, so a caller whose bubble carries
-        // more than one line (the scene's, Appendix B row 14: the text, then the tier that answered)
-        // measures the box it will draw rather than the first line of it.
+        // more than one line measures the box it will draw rather than the first line of it.
         const { w, h } = measure(bubble.text, bubble);
 
         return {
