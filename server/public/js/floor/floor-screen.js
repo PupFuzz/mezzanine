@@ -219,6 +219,9 @@ export class FloorScreen {
     /** install_id → the slot assignment the last render drew, for § 3.3's displacement. */
     #placed = new Map();
 
+    /** Whether a layout re-read (`#rereadLayout`) has answered and no render has entered its rooms yet. */
+    #layoutReread = false;
+
     /** § 4.2's wall clock and sky — A17's driver (`floor-layout.js`'s `RoomClock`), `null` until a LIVE feed (§ 6.5). */
     #room;
 
@@ -567,11 +570,32 @@ export class FloorScreen {
     async render() {
         const journal = this.#client.takeWire();
 
+        if (journal.some((entry) => entry.t === 'stream.live')) {
+            this.#rereadLayout();
+        }
+
         await this.#layoutActs(journal);
+
+        if (this.#layoutReread) {
+            this.#layoutReread = false;
+            await this.#enterRooms();
+        }
+
         await this.#enterNewRooms();
         await this.#loadTilesets();
 
         return this.draw(journal);
+    }
+
+    /**
+     * § 2.2 step 3b on a stream that has just said it is live: a `building.layout` or `room.map`
+     * published before it read its cursor is on no stream, and no version gap reveals either. The next
+     * render fetches the rooms whose reported version moved.
+     *
+     * ⛔ NO RENDER WAITS FOR IT: the floor held is drawn meanwhile, so a slow layout request delays no paint.
+     */
+    async #rereadLayout() {
+        this.#layoutReread = await this.#building.fetchLayout() || this.#layoutReread;
     }
 
     /**

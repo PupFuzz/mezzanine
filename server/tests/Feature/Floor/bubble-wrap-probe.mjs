@@ -10,7 +10,7 @@
  * states — handed to `placeBubbles()` as `placeDesk()` hands it, each a seat of its own so no two are parted.
  *
  * stdin  — JSON: `{ "measurer": {glyph_w, line_h}, "box": {width, height}, "character": {w, h},
- *                   "cases": [{ "text", "source", "head": {face, mark}|null, "crest" }] }`
+ *                   "cases": [{ "text", "under": [step, helpers, foot], "head": {face, mark}|null, "crest" }] }`
  * stdout — JSON: `{ "constants": {…}, "least_box": n, "bubbles": [{ desk: {bottom, foot}, bubble }] }`
  *
  * The measurer is `Support/harness-measurer.mjs`, the one every floor probe hands the scene.
@@ -47,7 +47,7 @@ const desks = payload.cases.map((c, i) => {
         bubble_bottom: at.y + seat.bottom,
         trail_foot: { x: at.x + layout.trailFoot(box, character).x, y: at.y + seat.foot },
         elements: [],
-        bubble_model: { text: c.text, truncated: false, source: c.source ?? null, degraded_note: null },
+        bubble_model: { text: c.text, truncated: false, step: c.under?.[0] ?? null, helpers: c.under?.[1] ?? null, foot: c.under?.[2] ?? null },
         bubble: null,
         seat: { bottom: at.y + seat.bottom, foot: at.y + seat.foot },
     };

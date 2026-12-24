@@ -213,6 +213,11 @@
                 </form>
             @endcan
 
+            <h4>Latest step</h4>
+            <p data-panel-step></p>
+            <p hidden>for: <span data-panel-step-purpose></span></p>
+            <p hidden>file: <span data-panel-step-file></span></p>
+
             <h4>Current action</h4>
             <p data-panel-action></p>
             <p>started <span data-panel-action-started></span> · <span data-panel-action-elapsed></span> · scope <span data-panel-action-scope></span></p>

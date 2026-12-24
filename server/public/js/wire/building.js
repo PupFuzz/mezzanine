@@ -112,6 +112,11 @@ export class Building {
     /** `{ status }` of the last layout request when it failed; `null` once one succeeds. */
     #layoutFailure = null;
 
+    /** How many layout requests were issued, and which of them the held layout came from. */
+    #layoutReads = 0;
+
+    #layoutRead = 0;
+
     /**
      * install_id → the `map_version` the client was last TOLD is current: `/api/building`'s `rooms[]`,
      * then each successful map fetch's own answer, which is newer than any `rooms[]` read before it. A
@@ -134,20 +139,28 @@ export class Building {
      * NOTHING held is touched: the floors a screen already holds stay, labelled *last known layout* by
      * the screen (F17), and a client that held none holds none.
      *
+     * ⛔ TWO REQUESTS CAN OVERLAP — the floor's entry and the one after a stream's first message — SO THE
+     * LATER-ISSUED ONE DECIDES. An older answer never replaces a newer layout, and never clears a newer
+     * request's failure: the layout it carries is then F17's *last known*.
+     *
      * @returns {Promise<boolean>} whether the request succeeded
      */
     async fetchLayout() {
+        const read = ++this.#layoutReads;
         const { status, body } = await request(this.#fetch, LAYOUT_PATH);
+        const answered = status === 200 && isLayoutAnswer(body);
 
-        if (status !== 200 || !isLayoutAnswer(body)) {
-            this.#layoutFailure = { status };
-
-            return false;
+        if (read === this.#layoutReads) {
+            this.#layoutFailure = answered ? null : { status };
         }
 
+        if (!answered || read < this.#layoutRead) {
+            return answered;
+        }
+
+        this.#layoutRead = read;
         this.#layout = { layout_version: body.layout.layout_version, floors: body.layout.floors };
         this.#reported = new Map(body.rooms.map((room) => [String(room.install_id), room.map_version]));
-        this.#layoutFailure = null;
 
         return true;
     }

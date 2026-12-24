@@ -364,7 +364,14 @@
               "tool_name": "Edit",
               "started_received_at": "2026-08-23T14:23:02.530Z"
             },
-            "step": null,
+            "step": {
+              "tool_name": "Edit",
+              "purpose": null,
+              "file": "SeatDelta.php",
+              "open": true,
+              "turn_open": true,
+              "asked": false
+            },
             "open_calls": 1,
             "open_turn": true,
             "subagents": [],
@@ -886,7 +893,14 @@
                         "tool_name": "Edit",
                         "started_received_at": "2026-08-23T14:23:02.530Z"
                       },
-                      "step": null,
+                      "step": {
+                        "tool_name": "Edit",
+                        "purpose": null,
+                        "file": "SeatDelta.php",
+                        "open": true,
+                        "turn_open": true,
+                        "asked": false
+                      },
                       "open_calls": 1,
                       "open_turn": true,
                       "subagents": [],
@@ -1433,7 +1447,14 @@
                         "tool_name": "Edit",
                         "started_received_at": "2026-08-23T14:23:02.530Z"
                       },
-                      "step": null,
+                      "step": {
+                        "tool_name": "Edit",
+                        "purpose": null,
+                        "file": "SeatDelta.php",
+                        "open": true,
+                        "turn_open": true,
+                        "asked": false
+                      },
                       "open_calls": 1,
                       "open_turn": true,
                       "subagents": [],
@@ -1937,7 +1958,14 @@
             "tool_name": "Edit",
             "started_received_at": "2026-08-23T14:23:02.530Z"
           },
-          "step": null,
+          "step": {
+            "tool_name": "Edit",
+            "purpose": null,
+            "file": "SeatDelta.php",
+            "open": true,
+            "turn_open": true,
+            "asked": false
+          },
           "open_calls": 1,
           "open_turn": true,
           "subagents": [],

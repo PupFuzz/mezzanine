@@ -751,7 +751,7 @@ over `SCALE` plus a line, and, being screen-space, facing the camera from every 
 2026-11-19 it hangs beside its sitter on the viewer's right from that height rather than over the monitor, the bubble
 standing on the same point — `FLOOR.md` § 12's *3-D thought plaques*), a **state chip**, the **facts card** (the plated facts the painter draws:
 label, currency, lag, gauge, badges, flag, quiet age — the same strings `desk-render.js` decides, the same
-`.visually-hidden` rule for culled ones), and the **bubble** (the task title, `task-bubble.js`'s layout), each at
+`.visually-hidden` rule for culled ones), and the **bubble** (what the agent is working on, `task-bubble.js`'s lines), each at
 § 3.1's `anchor3d` height (the bubble beside its sitter, over the status); **within one desk the labels' order is fixed — name, status, chip, facts, bubble — and
 the desks are in `readingOrder()`**, so the container's document order is that sequence per desk in that desk
 order, the status label second so a screen reader hears the desk's state right after its name; per floor the **notices** and the **overflow strip** as a flowed list under the stage (a

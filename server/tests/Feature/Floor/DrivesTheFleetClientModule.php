@@ -157,6 +157,31 @@ trait DrivesTheFleetClientModule
     }
 
     /**
+     * `$run`'s messages behind a `fleet.health` at `$atMs`, for `replay()`'s overrides. A server's stream
+     * opens with that frame, so the client's read behind it (FLOOR.md § 2.2) has answered before the
+     * run's own first message arrives. It carries the first snapshot's own `fleet{}`, so it changes nothing.
+     *
+     * @return array{messages: list<array<string, mixed>>}
+     */
+    protected function streamSpeaksFirst(string $run, int $atMs): array
+    {
+        $fixture = $this->fixture($run);
+        $snapshot = $fixture['http']['/api/fleet/snapshot'][0]['body'];
+
+        $this->assertLessThan($fixture['messages'][0]['at_ms'], $atMs, "[{$run}] already has a message by {$atMs} ms");
+
+        return ['messages' => [
+            ['at_ms' => $atMs, 'envelope' => [
+                'feed_version' => $fixture['messages'][0]['envelope']['feed_version'],
+                't' => 'fleet.health',
+                'server_time' => $snapshot['server_time'],
+                'fleet' => $snapshot['fleet'],
+            ]],
+            ...$fixture['messages'],
+        ]];
+    }
+
+    /**
      * Every run of a scenario, for the determinism bound: `repeat` runs in ONE probe process.
      *
      * @return list<array<string, mixed>>

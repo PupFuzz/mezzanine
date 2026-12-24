@@ -194,8 +194,8 @@ class TheLobbyFetchesTheBuildingTest extends FeedTestCase
         // ⛔ CONTROL 22 — F17's "Never", planted: a failed request taken as the empty layout.
         $empty = $this->mutatedModules([
             '../wire/building.js',
-            "            this.#layoutFailure = { status };\n",
-            "            this.#layoutFailure = { status };\n            this.#layout ??= { layout_version: 0, floors: [] };\n",
+            "            this.#layoutFailure = answered ? null : { status };\n",
+            "            this.#layoutFailure = answered ? null : { status };\n            this.#layout ??= { layout_version: 0, floors: [] };\n",
         ]);
         [$composed] = $this->scenario([self::SNAPSHOT => [$snapshot], self::BUILDING => [$refusal]], [['do' => 'enter']], $empty);
 
