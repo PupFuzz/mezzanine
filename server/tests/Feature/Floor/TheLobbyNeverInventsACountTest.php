@@ -194,7 +194,19 @@ class TheLobbyNeverInventsACountTest extends TestCase
 
     public function test_red_the_lobbys_own_trigger_beside_the_protocols_is_caught(): void
     {
-        $defects = $this->shortDefects($this->replay('lobby_short', $this->mutatedModules(self::OWN_TRIGGER), [], true));
+        // The stream speaks before the disagreement, as a server's does: a refresh asked for while the
+        // read behind that first message is out joins it, and would hide the second fetch.
+        $fixture = $this->fixture('lobby_short');
+        $snapshot = $fixture['http']['/api/fleet/snapshot'][0]['body'];
+        $spoken = ['messages' => [
+            ['at_ms' => 100, 'envelope' => ['t' => 'fleet.health', 'server_time' => $snapshot['server_time'],
+                'fleet' => $snapshot['fleet']] + $fixture['messages'][0]['envelope']],
+            ...$fixture['messages'],
+        ]];
+
+        $this->assertSame([], $this->shortDefects($this->replay('lobby_short', null, $spoken)));
+
+        $defects = $this->shortDefects($this->replay('lobby_short', $this->mutatedModules(self::OWN_TRIGGER), $spoken, true));
 
         $this->assertArrayHasKey('fetches', $defects, 'the double-trigger RED did not bite: '.json_encode($defects));
     }

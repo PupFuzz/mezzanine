@@ -34,6 +34,9 @@ class TheClientProtocolOpensBeforeItReadsTest extends TestCase
 {
     use DrivesTheFleetClientModule;
 
+    /** When `no_watermark`'s connect read answers, and drains the delta buffered behind it. */
+    private const DRAINS_AT = 500;
+
     /** G2 — every in-window delta is held, and the watermark decides which of them survives. */
     public function test_the_connect_window_is_buffered_and_drained_against_the_snapshot(): void
     {
@@ -66,6 +69,11 @@ class TheClientProtocolOpensBeforeItReadsTest extends TestCase
             'a delta below the snapshot’s own version was merged into it');
         $this->assertNotNull($this->finalSeats($result)['aimla-pm']['action'],
             'the snapshot’s `action` was cleared by a delta older than the snapshot');
+
+        // As the connect's read drains, too: the read behind the live stream answers after it, and its
+        // rows would put a wrongly cleared `action` back.
+        $this->assertSame($fixture['final'], $this->recordAt($result, self::DRAINS_AT)['seats'],
+            'a delta below the snapshot’s own version was merged into it as the connect’s read drained');
     }
 
     /** C4 — T40: a heartbeat OLDER than the held `fleet{}` is dropped, so no check runs. */
@@ -223,9 +231,11 @@ class TheClientProtocolOpensBeforeItReadsTest extends TestCase
         // P3 — the drain merges without the comparison: the below-watermark clear lands.
         $nowm = $this->replay('no_watermark', $this->plantedClient(FleetClientPlants::NOWM[0]));
 
-        $this->assertNull($this->finalSeats($nowm)['aimla-pm']['action'],
+        $drained = $this->recordAt($nowm, self::DRAINS_AT)['seats']['aimla-pm'];
+
+        $this->assertNull($drained['action'],
             'P3 did not bite: the comparison was removed and the stale clear still did not land');
-        $this->assertSame(48218, $this->finalSeats($nowm)['aimla-pm']['state_version']);
+        $this->assertSame(48218, $drained['state_version']);
 
         // P3′ — THE SAME PLANT CANNOT FAIL ON `watermark`, which is why `no_watermark` exists. Every
         // buffered delta there is above the snapshot's version, so merging without the comparison

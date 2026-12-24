@@ -367,10 +367,11 @@ class ARefusalIsNeverAnEmptyOfficeTest extends TestCase
             $defects['cadence'] = 're-opens at ['.implode(', ', $attempts).']';
         }
 
-        // No snapshot poll before the stream re-opened; the re-run's own snapshot after it.
+        // No snapshot poll before the stream re-opened. Each connect reads twice: as it opens, and again
+        // behind its stream's first message.
         $polls = $this->snapshotRequestTimes($result);
 
-        if (count($polls) !== 2 || $polls[1] < $acceptAt) {
+        if ($polls !== [0, min(array_column($fixture['messages'], 'at_ms')), $acceptAt, $spoke]) {
             $defects['poll'] = 'snapshot requests at ['.implode(', ', $polls).']';
         }
 
