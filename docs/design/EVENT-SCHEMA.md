@@ -7628,8 +7628,9 @@ call ledger turns on.*
 
 - **Build:** a seat driven into a permission prompt (an operation requiring approval), instrumented at
   the ingest.
-- **GREEN — granted:** an `attention.request` (`source: "permission_request_hook"`), then, after the
-  human approves and the tool runs, an `attention.resolved` with `resolution: "granted"`,
+- **GREEN — granted:** leave the prompt unanswered until the seat reads *blocked* (about six seconds,
+  and longer while keys are pressed): an `attention.request` (`source: "notification_hook"`), then,
+  after the human approves and the tool runs, an `attention.resolved` with `resolution: "granted"`,
   `resolution_source: "call_close"`, and a plausible `waited_ms`; the derived state enters *blocked*
   and leaves it.
 - **GREEN — denied, driven the only way it is reachable.** `PermissionDenied` fires for **auto-mode**
