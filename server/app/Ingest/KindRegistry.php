@@ -174,12 +174,13 @@ final class KindRegistry
                 'parent_call_id', 'harness_call_ref', 'open_calls_before',
                 // `synthesized` is mandated by § 6.6's synthesized-pair rule and was missing from
                 // § 6.5's own field table until this card added it. See the PR round.
-                'synthesized',
+                'synthesized', 'purpose', 'purpose_truncated',
             ],
             'bounds' => [
                 'tool_name' => 64,
                 'descriptor' => 200,
                 'harness_call_ref' => 64,
+                'purpose' => 120,
             ],
             'enums' => [
                 'agent_scope' => [

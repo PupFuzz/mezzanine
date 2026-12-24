@@ -2900,6 +2900,8 @@ sharing the same `call_id`.
 | `harness_call_ref` | string | — | yes | ≤ 64 B, opaque | `"toolu_01A9F3kQ2mZ"` |
 | `open_calls_before` | int | — | no | 0…64 | `1` |
 | `synthesized` | bool | — | **yes** | present and `true` **only** on the `tool.start` half of a synthesized pair ([§ 6.6](#66-toolend)); absent (⇒ `null`, [§ 6.0](#60-conventions-and-how-harness-payloads-are-read)) on every ordinary `tool.start`, which is why the worked example does not carry it | `true` |
+| `purpose` | string | — | **yes** | ≤ 120 B, sanitized ([§ 7](#7-sanitization-at-the-reporter)): what the command is for, in the words of the agent that ran it. A label for a person and gated on by nothing. Absent (⇒ `null`, [§ 6.0](#60-conventions-and-how-harness-payloads-are-read)) from a reporter that does not send it, which is an ordinary event | `"Run the export tests"` |
+| `purpose_truncated` | bool | — | **yes** | whether `purpose` was cut at its bound, as `descriptor_truncated` says of `descriptor`; absent (⇒ `null`) wherever `purpose` is | `false` |
 
 **`synthesized` is listed here because [§ 6.6](#66-toolend) mandates it and this table omitted it.**
 That section requires the reporter to emit "a `tool.start` with a fresh `call_id`, `descriptor:
