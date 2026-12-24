@@ -44,7 +44,10 @@ REDs plant their own defect in a copy and need no outside plant; those say so wh
             the quoted form through a profile path holding a space); one profile holds one seat; the first seat's
             uninstall waits for the others and the shared artifact for the last; a seat-less account's first seat in
             a profile other than ~/.claude gets the per-seat paths.
-  R-lin-1   the crontab block byte-identical to the runbook's at 188e5fce for the same inputs; cron's start; a hook's flusher holding the lock reads UNVERIFIED in ancestry, never FAIL.
+  R-lin-1   the crontab block is the runbook's at 188e5fce for the same inputs, with the live-lock test ahead of each
+            start; cron's start; a hook's flusher holding the lock reads UNVERIFIED in ancestry, never FAIL.
+  R-lin-2   the crontab line starts no node while flusher.lock was touched inside the last minute, and starts it for
+            an absent lock and one touched longer ago; the window it skips lies inside K.LOCK_STALE_MS.
   R-win-1..4, R-mac-1..4: the per-OS supervision, ACLs, quoting, roaming refusal, launchd states.
 
   R-all-13 (the crontab read predicate) is `fleet-reporter.selftest.py` § 24's, beside card#12334's history;
@@ -532,6 +535,12 @@ def node_eval(src: str, *args: str, env: "dict | None" = None) -> subprocess.Com
     return subprocess.run([NODE, "-e", src, str(INSTALL), *args], capture_output=True, text=True, env=env)
 
 
+def with_lock_test(block: str, spool: str) -> str:
+    """The runbook's crontab block with the live-lock test put ahead of each start: what this installer writes."""
+    skip = f'[ -n "$(find {spool}/flusher.lock -mmin -1 2>/dev/null)" ] || '
+    return "\n".join(re.sub(r"^(\* \* \* \* \*|@reboot) ", lambda m: m.group(0) + skip, ln) for ln in block.split("\n"))
+
+
 def planted_copy(name: str, *edits) -> Path:
     """A copy of the checkout with each (file, old, new) edit applied; an edit whose text is absent raises, so
     a plant that matches nothing can never pass as a RED."""
@@ -815,8 +824,9 @@ console.log(JSON.stringify({cmd:m.hookCommand('win32',js,'hook Stop')===fwd, w1:
                 old = subprocess.run(["bash", "-c", f"{lm.group(1)}\n{pm.group(1)}"], capture_output=True, text=True,
                                      env={"PATH": "/usr/bin:/bin", "CC": cc, "FLOCK": A.T["flock"], "NODE": os.path.realpath(NODE), "JS": js}).stdout
                 block = tab[tab.index("# BEGIN fleet-reporter-flusher"):]
-                check("R-lin-1", "the block is byte-identical to the one the runbook's Step 5 wrote at 188e5fce for the same inputs",
-                      bool(old) and block == old, f"{block!r}\n{old!r}")
+                check("R-lin-1", "the block is the one the runbook's Step 5 wrote at 188e5fce for the same inputs, with the live-lock "
+                      "test ahead of each start and no other byte changed",
+                      bool(old) and block == with_lock_test(old, A.T["spool"]) and block != old, f"{block!r}\n{old!r}")
             pid = A.wait_flusher()
             anc = A.node("ancestry")
             check("R-lin-1", "cron's line started the flusher (a process named cron, then flock), and the ancestry check PASSes",
@@ -1056,21 +1066,70 @@ console.log(JSON.stringify({cmd:m.hookCommand('win32',js,'hook Stop')===fwd, w1:
         lm = re.search(r"^  (LINE=.*)$", legacy, re.M)
         pm = re.search(r"^  (printf '%s\\n' '# BEGIN fleet-reporter-flusher'.*?)>> \"\$B/crontab\.new\"$", legacy, re.M | re.S)
         cc = json.loads((B.home / ".claude" / "settings.local.json").read_text())["env"]["COORD_CONFIG"]
-        (B.stub / "installed").write_text("MAILTO=\"\"\n" + subprocess.run(["bash", "-c", f"{lm.group(1)}\n{pm.group(1)}"], capture_output=True, text=True,
-                                          env={"PATH": "/usr/bin:/bin", "CC": cc, "FLOCK": B.T["flock"], "NODE": os.path.realpath(NODE), "JS": B.T["js"]}).stdout)
+        old_block = subprocess.run(["bash", "-c", f"{lm.group(1)}\n{pm.group(1)}"], capture_output=True, text=True,
+                                   env={"PATH": "/usr/bin:/bin", "CC": cc, "FLOCK": B.T["flock"], "NODE": os.path.realpath(NODE), "JS": B.T["js"]}).stdout
+        (B.stub / "installed").write_text("MAILTO=\"\"\n" + old_block)
         settings_before = Path(B.T["settings"]).read_bytes()
         pid = B.wait_flusher()
         time.sleep(1.1)
         r = B.node()
         out = r.stdout
-        check("R-all-7", "the install.sh layout: `crontab already current`, `already wired: nothing applied`, the to-do key "
-              "`already set`, the artifact replaced and the holder PASS, INSTALLED",
-              r.returncode == 0 and "crontab already current" in out and "already wired: nothing applied" in out
-              and "already set: unchanged" in out and "INSTALLED:" in out and "PASS: the lock holder runs the artifact" in out
+        check("R-all-7", "the install.sh layout: its crontab block rewritten in place to the current line, `already wired: nothing "
+              "applied`, the to-do key `already set`, the artifact replaced and its flusher stopped, INSTALLED",
+              r.returncode == 0 and "crontab: installed" in out and B.crontab() == "MAILTO=\"\"\n" + with_lock_test(old_block, B.T["spool"])
+              and "already wired: nothing applied" in out
+              and "already set: unchanged" in out and "INSTALLED:" in out and f"flusher pid {pid} exited" in out and B.lock_pid() != pid
               and Path(B.T["settings"]).read_bytes() == settings_before and pid is not None,
-              str({k: k in out for k in ("crontab already current", "already wired: nothing applied", "already set: unchanged", "INSTALLED:",
-                                         "PASS: the lock holder runs the artifact")}) + f" settings equal {Path(B.T['settings']).read_bytes() == settings_before} pid {pid} rc {r.returncode}\n"
+              str({k: k in out for k in ("crontab: installed", "already wired: nothing applied", "already set: unchanged", "INSTALLED:",
+                                         f"flusher pid {pid} exited")}) + f" settings equal {Path(B.T['settings']).read_bytes() == settings_before} pid {pid} rc {r.returncode}\n"
               + "\n".join(ln for ln in (r.stdout + r.stderr).splitlines() if not ln.startswith((" ", "{", "}"))))
+
+    # ── R-lin-2: cron's minute costs no node while a flusher is alive ─────────────────────────────────
+    if want("R-lin-2") and IS_LIN:
+        print("== R-lin-2: the crontab line reads flusher.lock before it starts node ==")
+        L = TMP / "cronline"
+        L.mkdir()
+        lock, ran = L / "flusher.lock", L / "ran"
+        fake = L / "node"                       # stands in for node: records each start, and what it was given
+        fake.write_text(f'#!/bin/sh\necho "$FLEET_REPORTER_CONFIG $COORD_CONFIG $*" >> {ran}\n')
+        fake.chmod(0o700)
+
+        def line_of(install: Path, config: "str | None" = None) -> str:
+            return subprocess.run([NODE, "-e", "const m=require(process.argv[1]); process.stdout.write(m.cronLine('linux', JSON.parse(process.argv[2])))", str(install),
+                                   json.dumps({"coordConfig": "/cc.json", "flock": str(L / "f.flock"), "lock": str(lock), "node": str(fake), "js": "/x.js", "config": config})],
+                                  capture_output=True, text=True).stdout
+
+        def starts(line: str, age: "int | None") -> int:
+            """How many nodes one cron minute starts with the lock last touched `age` seconds ago (None: no lock)."""
+            lock.unlink(missing_ok=True)
+            ran.unlink(missing_ok=True)
+            if age is not None:
+                lock.write_text("{}")
+                os.utime(lock, (time.time() - age,) * 2)
+            subprocess.run(["/bin/sh", "-c", line], env={"HOME": str(L), "PATH": "/usr/bin:/bin"}, timeout=60)
+            return len(ran.read_text().splitlines()) if ran.exists() else 0
+
+        ln = line_of(INSTALL)
+        stale_ms = int(node_eval("console.log(require(require('path').join(require('path').dirname(process.argv[1]), 'fleet-reporter.js')).K.LOCK_STALE_MS)").stdout)
+        got = {a: starts(ln, a) for a in (None, 0, 25, 65, stale_ms // 1000 + 1)}
+        check("R-lin-2", "no node starts while the lock was touched 0 or 25 s ago; one starts with no lock, and with a lock "
+              "touched 65 s ago or longer ago than K.LOCK_STALE_MS", got == {None: 1, 0: 0, 25: 0, 65: 1, stale_ms // 1000 + 1: 1}, f"{got} {ln}")
+        check("R-lin-2", "the skipped minute lies inside K.LOCK_STALE_MS, so the line skips only starts the flusher would itself "
+              "have ended at once", stale_ms >= 60000, str(stale_ms))
+        starts(line_of(INSTALL, "/seat.json"), None)
+        check("R-lin-2", "the start still carries the seat's config and COORD_CONFIG", ran.exists() and ran.read_text() == "/seat.json /cc.json /x.js flusher\n",
+              ran.read_text() if ran.exists() else "never ran")
+        src = INSTALL.read_text(encoding="utf-8")
+        test_re = r'\[ -n "\$\(find \$\{inputs\.lock\} -mmin -1 2>/dev/null\)" \] \|\| '
+        found = re.search(test_re, src)
+        if found:
+            red = planted_copy("cron-no-lock-test", ("install.js", found.group(0), "")) / "install.js"
+            check("R-lin-2", "RED: the line without the test starts a node under a lock touched just now", starts(line_of(red), 0) == 1)
+            red = planted_copy("cron-any-lock", ("install.js", " -mmin -1", "")) / "install.js"
+            check("R-lin-2", "RED: a test that skips for any lock, whatever its age, never replaces a dead flusher",
+                  starts(line_of(red), stale_ms // 1000 + 1) == 0)
+        else:
+            check("R-lin-2", "the RED plants find the lock test in install.js", False, "absent")
 
     # ── R-all-18 / R-all-9: add a site, rotate, remove a site ─────────────────────────────────────────
     if A and want("R-all-18", "R-all-9"):
