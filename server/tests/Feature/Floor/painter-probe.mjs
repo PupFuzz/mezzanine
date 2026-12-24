@@ -66,7 +66,10 @@
  * of its own and `omit = {'nameplate'}` — the second draws no `.plate` rect and no `text.role-name`, and every other node
  * of the desk, the chip's two among them, exactly as the first does, in its own host. `omit` carries the readings.
  *
- * argv: `--js <tree>` (default: the shipped tree). stdout: `{ desks, painted, interns, fade, omit, defects: [ … ] }`
+ * ⛔ § 6.2 A17's FORM IS THE CLOCK AND THE SKY: a heartbeat's scene, built by the shipped `buildScene()` over a floor with
+ * no desk, paints the clock's hands and nothing into the effects layer. `room_tick` carries the readings.
+ *
+ * argv: `--js <tree>` (default: the shipped tree). stdout: `{ desks, painted, interns, fade, omit, room_tick, defects: [ … ] }`
  * — `interns` counts each form painted, so a leg that painted nothing reads as such.
  */
 
@@ -380,13 +383,15 @@ function arcPoints(p, q, radius, large, sweep) {
 /**
  * The desk's top edge across its character's rect, as a share of the rect's height — written here from the
  * published rule (§ 10.4's frame contract item 4: the edge `deskRects()` derives) over the desk's own painted
- * elements, never read off the character element under test.
+ * elements, never read off the character element under test. A placeholder paints no desk (§ 9 F14), so its edge is
+ * where an intact desk's lies above the nameplate's plate, which every desk paints.
  */
 function deskTop(key, e) {
+    const y = (desk, kind) => desk.elements.find((x) => x.kind === kind)?.y;
     const desk = byKey.get(key);
-    const sprite = desk.elements.find((x) => x.kind === 'desk-sprite');
+    const intact = y(desk, 'desk-sprite') === undefined ? [...byKey.values()].find((d) => y(d, 'desk-sprite') !== undefined) : desk;
 
-    return (sprite.y - e.y) / e.h;
+    return (y(desk, 'plate') + y(intact, 'desk-sprite') - y(intact, 'plate') - e.y) / e.h;
 }
 
 /** Where a pose's held loop starts in the stub's frames, written from the stub's own rule above: 1 for the sleeper, else 0. */
@@ -523,7 +528,7 @@ function owed(e, seat, failed, key) {
 /** § 10.6's art elements and the character — every other element of a desk is a fact, painted after them. */
 const PAINT_ART = new Set(['chair', 'character', 'desk-sprite', 'monitor-frame', 'desk-props', 'side-table']);
 
-/** What § 7.4's fade draws at `FOLD_LAG_OPACITY` on a `fold_lag` desk: the art kinds, or F14's placeholder for them. */
+/** What § 7.4's fade draws at `FOLD_LAG_OPACITY` on a `fold_lag` desk: the art kinds, or F14's placeholder for the furniture. */
 const FADED_ART = new Set([...PAINT_ART, 'placeholder']);
 
 /** The facts § 10.6 puts on the facts plate (card#11468), written here from the document, not imported. */
@@ -630,10 +635,10 @@ for (const g of layer?.children ?? []) {
     fade[lagged ? 'faded' : 'full']++;
 
     // ── FLOOR.md § 10.6's rule 2, the paint-order leg (AT-D3-25's re-laid half): every node painted for a
-    // fact element comes after every node painted for an art element or the character. The art kinds are
+    // fact element comes after every node painted for an art element, the character or the placeholder. The art kinds are
     // written here from § 10.6, never imported from the layout they check.
-    const lastArt = paintedKind.reduce((at, k, i) => (PAINT_ART.has(k) ? i : at), -1);
-    const firstFact = paintedKind.findIndex((k) => k !== undefined && !PAINT_ART.has(k));
+    const lastArt = paintedKind.reduce((at, k, i) => (FADED_ART.has(k) ? i : at), -1);
+    const firstFact = paintedKind.findIndex((k) => k !== undefined && !FADED_ART.has(k));
 
     if (lastArt >= 0 && firstFact >= 0 && firstFact < lastArt) {
         defects.push(`${key}: paint order — the fact ${paintedKind[firstFact]} is painted before the art ${paintedKind[lastArt]} (§ 10.6 rule 2)`);
@@ -1565,4 +1570,38 @@ const omit_ = { desk: null, plate: 0, name: 0, omitted_plate: 0, omitted_name: 0
     }
 }
 
-console.log(JSON.stringify({ desks: desks.length, painted, bubbles, interns, intern_forms: internForms, fade, poses: [...poses].sort(), walker: walker_, body: body_, omit: omit_, defects }));
+// ── § 6.2 A17: the heartbeat's row steps the clock's hands and the windows' sky, which the band draws — the effects layer
+// of a scene whose one row is A17 is empty ───────────────────────────────────────────────────────────────────────
+const roomTick_ = { effects: [], hands: 0, drawn: [] };
+{
+    const { buildScene } = await mod('floor/scene.js');
+    const { backWallBand, roomTick } = await mod('floor/floor-layout.js');
+    const { themeInputs } = await mod('floor/painter.js');
+    const tick = buildScene({
+        floor: { key: 'floor' }, planned: false, band: backWallBand({ x: 0, y: 0, width: 1200 }), room: roomTick(NOW_MS),
+        rooms: [{ install_id: 'install', mapless: true, map: null, footprint: null, origin: { x: 0, y: 0 }, desks: [] }],
+        draw_order: ['install'], desks: { desks: {} }, overflow: [], extent: { x: 0, y: 0, width: 1200, height: 800 },
+    }, {
+        box: BOX, measure, character: { w: 54, h: 96 }, draw: null, themes: themeInputs(null, {}), maps: new Map(), hallway: null, tilesets: new Map(),
+        reduce: false, previous: new Map(),
+        effects: [{ animation_id: 'A17', class: 'edge', motion: true, cause: 1, install_id: null, seat_id: null }],
+    });
+
+    createPainter({ characters, themes: { studio: theme }, failed() {}, select() {} }).paint(tick, { bounds: null });
+
+    const nodes = walkOf(host.children[0]);
+
+    roomTick_.effects = tick.effects.map((e) => ({ animation_id: e.animation_id, frames: e.frames }));
+    roomTick_.hands = nodes.filter((n) => classes(n).includes('hand')).length;
+    roomTick_.drawn = walkOf(nodes.find((n) => classes(n).includes('effects'))).slice(1).map(label);
+
+    if (roomTick_.hands !== 2) {
+        defects.push(`room-tick: the heartbeat's scene painted ${roomTick_.hands} clock hand(s) — the leg reads no set clock`);
+    }
+
+    if (roomTick_.drawn.length > 0) {
+        defects.push(`room-tick: a heartbeat painted ${roomTick_.drawn.join(', ')} over the band — A17's form is the hands and the sky alone`);
+    }
+}
+
+console.log(JSON.stringify({ room_tick: roomTick_, desks: desks.length, painted, bubbles, interns, intern_forms: internForms, fade, poses: [...poses].sort(), walker: walker_, body: body_, omit: omit_, defects }));

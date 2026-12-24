@@ -34,7 +34,7 @@
  * do.
  *
  * ⛔ NO CHARACTER IS DRAWN ON BARE FLOOR: a paint asked for before the kit's kind map has answered is held and drawn when
- * it answers, or fails (`create()`'s `kitSettled()`), so the bodies first appear in the frame that stands the furniture —
+ * it answers, or fails (`create()`'s `held`), so the bodies first appear in the frame that stands the furniture —
  * each kit piece as its model, or as a box until its file answers (`furniture.js`'s stand-ins).
  *
  * ⛔ THE ELEVATOR's DOORWAY IS A CONTROL (`FLOOR.md` § 4.5; plan § 3.8): a primary press and release on the stage that
@@ -78,7 +78,7 @@ import { OrbitControls } from '../vendor/three/examples/jsm/controls/OrbitContro
 import { CSS2DRenderer } from '../vendor/three/examples/jsm/renderers/CSS2DRenderer.js';
 import { configureControls, confineControls, limits } from './view-limits.js';
 import { SHORTCUTS, cameraActs } from './camera-acts.js';
-import { createFurniture, loadKitMap } from './furniture.js';
+import { PLACEHOLDER, createFurniture, loadKitMap } from './furniture.js';
 import { floorLabels } from './floor-labels.js';
 import { frameLoop } from './frame-loop.js';
 import { floorRoom } from './room-paint.js';
@@ -92,6 +92,9 @@ import { TERMS, onTerm } from './terms.js';
 import { floorWorld } from '../floor/floor-world.js';
 import { cabTheme, paintCab } from '../floor/cab-paint.js';
 import { DRAG_SLOP_PX } from '../wire/camera-gestures.js';
+
+/** The line round a placeholder where no theme loaded to give one: the house's trim (`--house-trim`). */
+const PLAIN_EDGE = '#1f3540';
 
 /**
  * The 3-D floor's renderer.
@@ -227,7 +230,7 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
     const cabPalette = () => art.themes[art.registry?.HOUSE_THEME]?.PALETTE?.elevator ?? null;
 
     // ── the parts, and the one frame ───────────────────────────────────────────────────────────
-    const room = floorRoom({ document, renderer, cssColour, reduce, wake: () => loop.wake(), room: roomGroup, walls: wallGroup, art: () => art, cabPalette });
+    const room = floorRoom({ document, renderer, cssColour, reduce, wake: () => loop.wake(), failed: (ids) => hooks.failed(ids), room: roomGroup, walls: wallGroup, art: () => art, cabPalette });
     const bodies = floorBodies({
         document,
         creatures,
@@ -352,11 +355,9 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
         const own = art.themes[world.theme] ?? null;
         const house = art.themes[art.registry?.HOUSE_THEME] ?? null;
 
-        // A floor whose theme module and house theme both failed to load (§ 9 F14) has no colours to paint the kit in:
-        // it stands no furniture, as the 2-D floor draws its desks' placeholders and no art.
-        if (own === null && house === null) {
-            return;
-        }
+        // A floor whose theme module and house theme both failed to load (§ 9 F14) draws its desks' placeholders alone,
+        // which need no palette, only the edges' colours.
+        const { PALETTE, RULES } = own ?? house ?? { PALETTE: null, RULES: { line: PLAIN_EDGE, highlight: PLACEHOLDER } };
 
         if (furniture === null || furnitureTheme !== world.theme) {
 
@@ -365,8 +366,8 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
             furniture = createFurniture(furnitureGroup, {
                 map: kitMap,
                 theme: world.theme,
-                palette: (own ?? house).PALETTE,
-                rules: (own ?? house).RULES,
+                palette: PALETTE,
+                rules: RULES,
                 pixelRatio: renderer.getPixelRatio(),
                 piece3d: typeof own?.piece3d === 'function' ? own.piece3d : typeof house?.piece3d === 'function' ? house.piece3d : null,
                 dressing3d: typeof own?.dressing3d === 'function' ? own.dressing3d : typeof house?.dressing3d === 'function' ? house.dressing3d : null,
@@ -376,6 +377,7 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
                     standShade();
                     wake();
                 },
+                failed: (ids) => hooks.failed(ids),
             });
         }
 
@@ -508,12 +510,14 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
 
             /**
              * The scene a paint was asked for before the kit's kind map answered: the room is drawn whole, so until the
-             * map has answered — or failed, when no furniture can stand — nothing is drawn, and the last scene asked for
+             * map has answered — or failed, when every kind is art that cannot be drawn — nothing is drawn, and the last scene asked for
              * is painted then. Without it the bodies would be drawn on a floor whose furniture cannot be stood yet.
              */
             let held = null;
             let kitAnswered = false;
-            const kitSettled = () => {
+
+            loadKitMap().then((map) => {
+                kitMap = map;
                 kitAnswered = true;
 
                 if (held !== null) {
@@ -522,15 +526,6 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
                     held = null;
                     drawing.paint(sceneIn);
                 }
-            };
-
-            loadKitMap().then((map) => {
-                kitMap = map;
-                standFurniture();
-                kitSettled();
-            }, () => {
-                hooks.failed(['models:kenney-furniture-kit']);
-                kitSettled();
             });
 
             const drawing = {

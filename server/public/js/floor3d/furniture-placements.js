@@ -19,7 +19,7 @@
  * `dressingOf(kind)` at the piece's own foot and size, which the theme lays out on that top.
  */
 
-import { UNIT } from '../floor/floor-world.js';
+import { CHAIR, UNIT } from '../floor/floor-world.js';
 
 /** The key a dressed kind's dressing is placed under. */
 export function dressingOf(kind) {
@@ -102,22 +102,29 @@ export function placementsOf(world, dressed, dressing, chairs = new Map()) {
         const centre = { x: (slab.left + slab.right) / 2, y: 0, z: (slab.back + slab.front) / 2 };
         const depth = slab.front - slab.back;
 
+        // The chair under its sitter: fitted round the body drawn on it, or round its frame (the world's).
+        const fitted = chairs.get(desk.key);
+        const chair = desk.chair === null || fitted === undefined ? desk.chair : {
+            ...fitted,
+            at: { x: desk.chair.at.x + fitted.at.x, y: desk.chair.at.y + fitted.at.y, z: desk.chair.at.z + fitted.at.z },
+        };
+
         if (desk.placeholder) {
             atDesk('placeholder', { at: centre, w: slab.right - slab.left, h: slab.top, d: depth });
+
+            // its character's seat (§ 9 F14): a plain block, as wide and deep as its chair, up to its cushion's top
+            if (chair !== null) {
+                atDesk('placeholder', { ...chair, h: (chair.h * CHAIR.seat.y) / CHAIR.h });
+            }
+
             continue;
         }
 
         // The drawers toward the sitter: the kit's desk is turned to face the band.
         atDesk('desk', { at: centre, w: slab.right - slab.left, h: slab.top, d: depth, turn: Math.PI });
 
-        if (desk.chair !== null) {
-            // The chair under its sitter: fitted round the body drawn on it, or round its frame (the world's).
-            const fitted = chairs.get(desk.key);
-
-            atDesk('chair', fitted === undefined ? desk.chair : {
-                ...fitted,
-                at: { x: desk.chair.at.x + fitted.at.x, y: desk.chair.at.y + fitted.at.y, z: desk.chair.at.z + fitted.at.z },
-            });
+        if (chair !== null) {
+            atDesk('chair', chair);
         }
 
         for (const [kind, p] of Object.entries(onDesk(desk))) {

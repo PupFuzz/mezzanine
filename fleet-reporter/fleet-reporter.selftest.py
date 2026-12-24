@@ -5238,11 +5238,11 @@ redgreen("a malformed declared name does not silence the seat, and its value sta
 INSTALL_JS = HERE / "install.js"
 NODE_REAL = os.path.realpath(shutil.which("node") or "node")
 CRON_LINE_JS = ("const m = require(process.argv[1]); process.stdout.write(String(m.cronLine('linux', "
-                "{ coordConfig: process.argv[2], flock: process.argv[3], node: process.argv[4], js: process.argv[5] })))")
+                "{ coordConfig: process.argv[2], flock: process.argv[3], node: process.argv[4], js: process.argv[5], lock: process.argv[6] })))")
 
 
-def cron_line(cc: "str | None", flock: Path, reporter: Path, installer: Path = INSTALL_JS) -> str:
-    return subprocess.run(["node", "-e", CRON_LINE_JS, str(installer), cc or "", str(flock), NODE_REAL, str(reporter)],
+def cron_line(cc: "str | None", flock: Path, reporter: Path, lock: Path, installer: Path = INSTALL_JS) -> str:
+    return subprocess.run(["node", "-e", CRON_LINE_JS, str(installer), cc or "", str(flock), NODE_REAL, str(reporter), str(lock)],
                           capture_output=True, text=True).stdout
 
 
@@ -5252,7 +5252,7 @@ def cron_start(box, cc: "str | None", installer: Path = INSTALL_JS, reporter: Pa
     (home / ".config" / "fleet-reporter").mkdir(parents=True, exist_ok=True)
     (home / ".config" / "fleet-reporter" / "config.json").write_text(json.dumps(s.cfg), encoding="utf-8")
     (s.spool / "flusher.lock").unlink(missing_ok=True)
-    expanded = cron_line(cc, s.root / "flusher.flock", reporter, installer)
+    expanded = cron_line(cc, s.root / "flusher.flock", reporter, s.spool / "flusher.lock", installer)
     try:
         subprocess.run(["/usr/bin/env", "-i", f"HOME={home}", "LOGNAME=fleet-reporter-suite", "SHELL=/bin/sh",
                         "PATH=/usr/bin:/bin", "FLEET_REPORTER_ONE_PASS=1", "/bin/sh", "-c", expanded],
@@ -5262,10 +5262,10 @@ def cron_start(box, cc: "str | None", installer: Path = INSTALL_JS, reporter: Pa
     return expanded, last_heartbeat(s)
 
 
-_probe_line = cron_line("/cc.json", Path("/f.flock"), REPORTER)
+_probe_line = cron_line("/cc.json", Path("/f.flock"), REPORTER, Path("/l.lock"))
 eq("precondition: install.js's cronLine carries COORD_CONFIG on the line when the resolver finds one, and none "
-   "when it does not", (True, False), (_probe_line.startswith("COORD_CONFIG=/cc.json "),
-                                       cron_line("", Path("/f.flock"), REPORTER).startswith("COORD_CONFIG=")))
+   "when it does not", (True, False), (" || COORD_CONFIG=/cc.json flock -n " in _probe_line,
+                                       "COORD_CONFIG=" in cron_line("", Path("/f.flock"), REPORTER, Path("/l.lock"))))
 if shutil.which("flock") is None or not Path("/usr/bin/env").exists() or not _probe_line:
     skip("AT-27 case F needs `flock`, /usr/bin/env and install.js's start line — the supervised start's "
          "delivery of $COORD_CONFIG was NOT measured, and that is not a pass")
@@ -5277,7 +5277,7 @@ else:
     eq("case F — case C's box, the flusher started ONLY by the installer's crontab line from an environment "
        "with no $COORD_CONFIG: the heartbeat is identical to case C's on every member",
        (want(AT27_NAME, "disagreed", "fail", disagreed=1), at_c["wire"]), (at_f, at_f))
-    eq("  … because the line itself carries the assignment", True, line_f.startswith("COORD_CONFIG="))
+    eq("  … because the line itself carries the assignment", True, f" || COORD_CONFIG={box_f[1]['COORD_CONFIG']} flock -n " in line_f)
     # F, MOVED: the coordination config now lives elsewhere. With the start definition rewritten the
     # launch delivers the new path; without it the flusher reads the install-time path. Fresh boxes, since
     # counters are monotonic across a seat's flusher restarts (state.json keeps them).
@@ -11803,7 +11803,7 @@ eq("RED: a build whose respawn forwards no selector starts the first seat's flus
 # seat, run as cron runs it (`/bin/sh -c` from a bare environment whose HOME's default config is the first seat's),
 # one pass. The spool that pass drains is the one whose state.json it writes.
 T19_CRON_JS = ("const m = require(process.argv[1]); process.stdout.write(String(m.cronLine('linux', { coordConfig: '', "
-               "flock: process.argv[2], node: process.argv[3], js: process.argv[4], config: process.argv[5], seatId: 'b' })))")
+               "flock: process.argv[2], node: process.argv[3], js: process.argv[4], config: process.argv[5], lock: process.argv[6], seatId: 'b' })))")
 T19_NO_SELECTOR = ("${inputs.config ? 'FLEET_REPORTER_CONFIG=' + inputs.config + ' ' : ''}", "")
 
 
@@ -11813,7 +11813,7 @@ def t19_cron(name: str, installer: Path = INSTALL_JS) -> str:
     (home / ".config" / "fleet-reporter").mkdir(parents=True)
     (home / ".config" / "fleet-reporter" / "config.json").write_text(json.dumps(d.cfg), encoding="utf-8")
     line = subprocess.run(["node", "-e", T19_CRON_JS, str(installer), str(b.root / "flusher.flock"), NODE_REAL, str(REPORTER),
-                           str(b.cfg_path)], capture_output=True, text=True).stdout
+                           str(b.cfg_path), str(b.spool / "flusher.lock")], capture_output=True, text=True).stdout
     for s in (d, b):
         (s.spool / "flusher.lock").unlink(missing_ok=True)
     try:
