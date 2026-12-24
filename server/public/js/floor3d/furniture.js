@@ -59,7 +59,8 @@
  * ⛔ ART IT CANNOT DRAW IS § 9 F14's, REPORTED UNDER THE SCENE's OWN ASSET IDS (`FLOOR.md` § 10.6 item 8): a kind whose file
  * failed, or every kind where the kind map did (`NO_KIT`), is reported to `failed` as each of its pieces' scenery asset, or
  * as the furniture set of each desk it stands at. The scene draws those as the 2-D floor does — the piece left undrawn, the
- * desk its placeholder — and raises the strip's line; until that paint they stand as boxes.
+ * desk its placeholder with its character on a plain block (`furniture-placements.js`) — and raises the strip's line;
+ * until that paint they stand as boxes.
  *
  * ⛔ A SET DISPOSED OF STAYS GONE: a file that answers after `dispose()` stands nothing and calls nothing, and what was
  * parsed from it is disposed of.
