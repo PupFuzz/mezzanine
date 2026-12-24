@@ -364,20 +364,19 @@ on Virtualmin sub-server accounts with no sudo and no lingering, by operator rul
 user crontab has none of those limits**: it runs as the seat account, needs no root, fires `@reboot` whether or
 not anyone logs in, and survives logout; `bin/supervision.sh` supervises the server's own daemons the same way.
 
-The step writes one marked block, **byte-identical to the one `install.sh` wrote**, so such a seat reads
-`crontab already current`:
+The step writes one marked block:
 
 ```
 # BEGIN fleet-reporter-flusher
 # D1 § 2.3 supervised start, no root: fleet-reporter/INSTALL-LINUX.md in PupFuzz/mezzanine. flock -n makes each start a no-op while one runs.
-* * * * * [COORD_CONFIG=<resolved> ]flock -n ~/.local/state/fleet-reporter-flusher.flock <node> ~/.local/share/fleet-reporter/fleet-reporter.js flusher >/dev/null 2>&1
+* * * * * [ -n "$(find ~/.local/state/fleet-reporter/flusher.lock -mmin -1 2>/dev/null)" ] || [COORD_CONFIG=<resolved> ]flock -n ~/.local/state/fleet-reporter-flusher.flock <node> ~/.local/share/fleet-reporter/fleet-reporter.js flusher >/dev/null 2>&1
 @reboot <the same line>
 # END fleet-reporter-flusher
 ```
 
-(paths expanded; the comment line names the old file on purpose, and the stub at that name points here). `node`
+(paths expanded, and `COORD_CONFIG=<resolved> ` present only when the resolver finds one; the comment line names the old file on purpose, and the stub at that name points here). `node`
 is the real path of the `node` on `PATH`, because cron's `PATH` is not the login shell's; `COORD_CONFIG=` is on
-the line itself when the resolver finds one (D1 § 3.1's delivery contract); output goes to `/dev/null` because
+the line itself (D1 § 3.1's delivery contract); output goes to `/dev/null` because
 the flusher's diagnostics are its own redacted log; the `flock` file sits beside the spool, not in it, because D1
 § 11.1 owns the spool's layout. A path holding whitespace or `%` is refused, because cron turns `%` into a
 newline. The step replaces an existing block and never appends a second one, refuses `BEGIN`/`END` markers that
@@ -396,6 +395,14 @@ delete `bin/supervision.sh`'s block. The backup and the uninstall read through t
 **Two locks, and they are not redundant.** `flock -n` stops cron stacking a new `node` on its own running copy
 every minute; the reporter's own `flusher.lock` (D1 § 2.3) makes the flusher exclusive across every start,
 cron's and the hooks'. A copy that loses that lock exits 0 at once.
+
+**The line reads `flusher.lock` before it starts Node.** A flusher that a hook started does not hold the `flock`
+file, so `flock` alone would let cron start a Node process every minute only for it to find `flusher.lock` held and
+exit. `find … -mmin -1` prints the lock's path only while the lock was touched in the last minute, and the start is
+skipped then. That minute lies inside `K.LOCK_STALE_MS`, and a flusher that finds a lock younger than
+`K.LOCK_STALE_MS` exits at once, so every start the line skips is one that would have done nothing. An absent lock,
+or a `find` that fails, prints nothing, and the start runs. The path is the platform table's spool; a seat whose
+`spool_dir` was moved by hand has no lock there, so its line starts Node each minute as `flock` alone would.
 
 **How long an unclean death costs, derived.** The flusher touches `flusher.lock` at the start of every pass and
 before every request (`renewLock`), passes run `K.FLUSH_MS` apart, and a start treats the lock as held until it
@@ -594,9 +601,9 @@ rc=0`, and each site's `installed <v>, server current <v>: current`. Reply to th
 **The two layouts that exist upgrade with no migration**, because both are D1's paths:
 
 - **A Linux seat installed by `install.sh`**: artifact, config, spool, attempt directories, the `todo-tools-set`
-  marker and the crontab block are where and in the forms `install.js` writes. The first run compares and installs
-  the artifact, reads `crontab already current` and `already wired: nothing applied`, and ends `INSTALLED` or
-  `ALREADY CURRENT` as the artifact decides. The old attempt directories stay until `--uninstall`.
+  marker and the crontab block are where `install.js` writes them. The first run compares and installs the artifact,
+  reads `already wired: nothing applied`, rewrites the crontab block in place to the current line, stops the flusher
+  so that line starts the next one, and ends `INSTALLED`. The old attempt directories stay until `--uninstall`.
 - **The first Windows seat (card#12335's hand-run layout)**: `%LOCALAPPDATA%\fleet-reporter`,
   `%APPDATA%\fleet-reporter\config.json`, `%LOCALAPPDATA%\fleet-reporter-state`, a `settings.json` in the quoted
   forward-slash form. The first run compares and installs, finds every hook wired by the parsed comparison and

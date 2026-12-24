@@ -45,6 +45,9 @@ class TheDrillDownNeverDrawsANullAsAZeroTest extends TestCase
         'subagents[].subagent_type' => ['interns.rows.0.type', 'absent'],
         // card#13258: the intern's body, drawn on the floor (§ 8) and never in the panel's list.
         'subagents[].species' => null,
+        // No surface draws the step (§ 5.6's rows).
+        'step.purpose' => null,
+        'step.file' => null,
         'task.ref' => ['task.ref', 'absent'],
         'context.used_tokens' => ['context.numerals', 'words'],
         // § 5.6's cell reads "as above" — the `used_tokens` row's words, for the one element both draw.

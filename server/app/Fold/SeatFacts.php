@@ -192,6 +192,7 @@ final class SeatFacts
 
         $action = self::action($s);
         $longest = self::longestOpenCall($s);
+        $step = self::step($s);
         $session = self::session($s);
         $apiErrorType = self::apiErrorType($seatRef, (string) $s->activity_state);
         $blockedSince = self::blockedSince($s);
@@ -216,6 +217,9 @@ final class SeatFacts
             // card#12113: version-bearing by § 6.5's subtraction — not one of the ten. It moves only
             // on a call opening or closing, an edge `open_calls` already emits a delta on.
             'longest_open_call' => $longest === null ? null : (array) $longest,
+            // Version-bearing by § 6.5's subtraction, and in the wire's own shape: two calls that read
+            // the same on the wire are one step to every client, so they are one step here.
+            'step' => $step,
             'open_calls' => (int) $s->open_calls,
             'open_turn' => (bool) $s->open_turn,
             // § 8.2.1 caps the rendered array at 8 with the true count beside it; the cap is a
@@ -299,6 +303,58 @@ final class SeatFacts
         return $state->longest_call_ref === null ? null : DB::table('calls')
             ->where('id', $state->longest_call_ref)
             ->first(['call_id', 'tool_name', 'opened_received_at']);
+    }
+
+    /** § 8.2.1's bound on `step.file`, in BYTES. A longer name is not published at all. */
+    private const STEP_FILE_MAX_BYTES = 64;
+
+    /**
+     * § 8.2.1's `step` — what the main agent's latest command is or was, or null (§ 4.11). The row
+     * `StateRecompute::stepCall()` picked into `step_call_ref`, with the two facts beside it that say
+     * how to read it: its OWN session's `turn_open`, and whether an open request names this call.
+     *
+     * @return array{tool_name: string, purpose: ?string, file: ?string, open: bool, turn_open: bool, asked: bool}|null
+     */
+    public static function step(object $state): ?array
+    {
+        $call = $state->step_call_ref === null ? null : DB::table('calls')
+            ->leftJoin('sessions', 'sessions.id', '=', 'calls.session_ref')
+            ->where('calls.id', $state->step_call_ref)
+            ->first(['calls.call_id', 'calls.tool_name', 'calls.purpose', 'calls.descriptor',
+                'calls.descriptor_truncated', 'calls.closed_at', 'sessions.turn_open']);
+
+        return $call === null ? null : [
+            'tool_name' => (string) $call->tool_name,
+            'purpose' => $call->purpose,
+            'file' => self::stepFile($call),
+            'open' => $call->closed_at === null,
+            'turn_open' => (bool) $call->turn_open,
+            'asked' => DB::table('attention_requests')
+                ->where('seat_ref', $state->seat_ref)->whereNull('resolved_at')
+                ->where('call_id', $call->call_id)->exists(),
+        ];
+    }
+
+    /**
+     * `step.file`: for the three tools whose descriptor is one file path (D1 § 7.1), the path's last
+     * segment. Null when the descriptor carries no whole name: it is absent, it is the bare tool name,
+     * it was cut at its byte cap (the name is the end that goes), or the name was redacted or is
+     * longer than the bound.
+     */
+    private static function stepFile(object $call): ?string
+    {
+        $label = $call->tool_name.': ';
+
+        if (! in_array($call->tool_name, ['Read', 'Write', 'Edit'], true)
+            || $call->descriptor_truncated
+            || ! str_starts_with((string) $call->descriptor, $label)) {
+            return null;
+        }
+
+        $segments = preg_split('~[/\\\\]~', substr($call->descriptor, strlen($label)));
+        $name = end($segments);
+
+        return $name === '' || strlen($name) > self::STEP_FILE_MAX_BYTES || str_contains($name, '‹') ? null : $name;
     }
 
     /** § 8.2.1's `session` — the seat's current open session, or null. */

@@ -624,6 +624,7 @@ class Projector
             'tool_name' => $e->conforming('tool_name', Wire::TOOL_NAME, Wire::INVALID_TOOL_NAME),
             'descriptor' => $e->str('descriptor', 200),
             'descriptor_truncated' => (bool) Wire::field($e->data, 'descriptor_truncated'),
+            'purpose' => $e->str('purpose', 120),
             'agent_scope' => $e->enum('agent_scope', ['main', 'subagent']),
             'parent_call_id' => $e->conforming('parent_call_id', Wire::ULID),
             'harness_call_ref' => $e->conforming('harness_call_ref', Wire::HARNESS_CALL_REF),

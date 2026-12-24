@@ -223,9 +223,11 @@ class TheFeedDyingIsVisibleWithinFortyFiveSecondsTest extends TestCase
             }
         }
 
-        // ── The polls: one per 10 s from the moment of detection, and none before it. ──
-        $polls = array_slice($this->snapshotRequestTimes($result), 1);
-        $want = $dies ? range($lastHeartbeat + $silence, $fixture['until_ms'], 10000) : [];
+        // ── The polls: one per 10 s from the moment of detection, and none before it but the connect's two
+        // reads, as it opens and behind its stream's first message. ──
+        $polls = $this->snapshotRequestTimes($result);
+        $want = [0, min(array_column($fixture['messages'], 'at_ms')),
+            ...($dies ? range($lastHeartbeat + $silence, $fixture['until_ms'], 10000) : [])];
 
         if ($polls !== $want) {
             $defects['poll'] = 'polls at ['.implode(', ', $polls).'], not ['.implode(', ', $want).']';

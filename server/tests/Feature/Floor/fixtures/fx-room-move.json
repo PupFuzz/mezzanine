@@ -51,6 +51,7 @@
                         "tool_name": "Bash",
                         "started_received_at": "2026-08-23T14:23:14.201Z"
                       },
+                      "step": null,
                       "open_calls": 1,
                       "open_turn": true,
                       "subagents": [
@@ -146,6 +147,7 @@
                       "idle_since": null,
                       "action": null,
                       "longest_open_call": null,
+                      "step": null,
                       "open_calls": 0,
                       "open_turn": false,
                       "subagents": [],
@@ -236,6 +238,7 @@
               "idle_since": null,
               "action": null,
               "longest_open_call": null,
+              "step": null,
               "open_calls": 0,
               "open_turn": false,
               "subagents": [],
@@ -381,6 +384,7 @@
                         "tool_name": "Bash",
                         "started_received_at": "2026-08-23T14:23:14.201Z"
                       },
+                      "step": null,
                       "open_calls": 1,
                       "open_turn": true,
                       "subagents": [
@@ -483,6 +487,7 @@
                         "tool_name": "Edit",
                         "started_received_at": "2026-08-23T14:23:02.530Z"
                       },
+                      "step": null,
                       "open_calls": 1,
                       "open_turn": true,
                       "subagents": [],
@@ -562,6 +567,7 @@
                       "idle_since": null,
                       "action": null,
                       "longest_open_call": null,
+                      "step": null,
                       "open_calls": 0,
                       "open_turn": false,
                       "subagents": [],
@@ -641,6 +647,7 @@
                       "idle_since": null,
                       "action": null,
                       "longest_open_call": null,
+                      "step": null,
                       "open_calls": 0,
                       "open_turn": false,
                       "subagents": [],
@@ -1356,6 +1363,7 @@
               "idle_since": null,
               "action": null,
               "longest_open_call": null,
+              "step": null,
               "open_calls": 0,
               "open_turn": false,
               "subagents": [],
@@ -1527,6 +1535,7 @@
                         "tool_name": "Bash",
                         "started_received_at": "2026-08-23T14:23:14.201Z"
                       },
+                      "step": null,
                       "open_calls": 1,
                       "open_turn": true,
                       "subagents": [
@@ -1629,6 +1638,7 @@
                         "tool_name": "Edit",
                         "started_received_at": "2026-08-23T14:23:02.530Z"
                       },
+                      "step": null,
                       "open_calls": 1,
                       "open_turn": true,
                       "subagents": [],
@@ -1708,6 +1718,7 @@
                       "idle_since": null,
                       "action": null,
                       "longest_open_call": null,
+                      "step": null,
                       "open_calls": 0,
                       "open_turn": false,
                       "subagents": [],
@@ -1787,6 +1798,7 @@
                       "idle_since": null,
                       "action": null,
                       "longest_open_call": null,
+                      "step": null,
                       "open_calls": 0,
                       "open_turn": false,
                       "subagents": [],
@@ -1871,6 +1883,7 @@
                       "idle_since": null,
                       "action": null,
                       "longest_open_call": null,
+                      "step": null,
                       "open_calls": 0,
                       "open_turn": false,
                       "subagents": [],
