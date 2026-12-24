@@ -109,22 +109,23 @@ final class SeatFacts
      * DIES WITH THE THING IT DETECTS: pause the fold and the number freezes at whatever the last
      * pass wrote, the badge can never fire, and AT-D2-21 can never go green." All three operands
      * are columns of the seat's own `seat_state` row and TWO DIFFERENT PROCESSES write them — the
-     * ingest writes `head_event_id` and seeds `fold_cursor_received_at`, the fold advances the
-     * cursor pair — so the quantity keeps rising while the fold is dead.
+     * ingest writes `head_event_id` and seeds `fold_cursor_received_at` whenever a batch finds the
+     * seat caught up, the fold advances the cursor pair — so the quantity keeps rising while the
+     * fold is dead.
      *
      * ⛔ AND WHY THIS OPERAND. "The age of the NEWEST unfolded event is near zero on any seat that
      * is still receiving, so a frozen fold on a busy seat would read healthy under that definition
      * however it was stored." What rises is the age of the OLDEST unfolded event, and
-     * `server_now − fold_cursor_received_at` is an upper bound on it: it exceeds the true age by at
-     * most one inter-arrival gap, EQUALS it exactly while the fold is stalled — the case the
-     * instrument exists for — and is pinned to `0` by the cursor test whenever the seat is caught
-     * up, so a quiet seat never badges.
+     * `server_now − fold_cursor_received_at` is that age, or an upper bound on it: exact from the
+     * ingest's seed on, and over by one inter-arrival gap only where the fold has stopped partway
+     * through a backlog, until its next pass (§ 2.3). The cursor test pins it to `0` whenever the
+     * seat is caught up, so a quiet seat never badges.
      *
      * ⚠ THE NULL BOUNDARY IS CLOSED AT THE WRITE SITE, SO THIS RAISES RATHER THAN COALESCING.
      * § 2.3: `fold_cursor_received_at` is null ONLY for a seat that has never received an event,
      * and such a seat has `head_event_id = 0`, where the cursor test above already pinned the lag
-     * to `0`. Reaching the second branch with a null clock therefore means the INGEST's one-shot
-     * seed did not run — AT-D2-21's fourth RED exactly — and § 2.3 rejects the read-time
+     * to `0`. Reaching the second branch with a null clock therefore means the INGEST's seed
+     * did not run — AT-D2-21's fourth RED exactly — and § 2.3 rejects the read-time
      * `COALESCE` for it in terms: "the fallback would have read HEALTHY on the one state the
      * instrument is for". A loud raise on an unreachable state beats a zero that lies.
      *
@@ -144,7 +145,7 @@ final class SeatFacts
             throw new \LogicException(
                 'seat_state.fold_cursor_received_at is NULL with head_event_id='
                 .$state->head_event_id.' on seat_ref='.$state->seat_ref
-                .' — the ingest\'s one-shot cursor seed (§ 2.3) did not run, and fold_lag_ms has no'
+                .' — the ingest\'s cursor seed (§ 2.3) did not run, and fold_lag_ms has no'
                 .' value. Not COALESCEd: that fallback reads healthy on the one state the'
                 .' instrument exists for.'
             );
