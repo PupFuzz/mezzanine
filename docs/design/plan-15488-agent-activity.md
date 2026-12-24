@@ -423,8 +423,8 @@ activity (`K.SILENCE_MS`); a desk with neither has no bubble.
 | 7 | the browser applies the delta and repaints the desk | `EventSource` | a frame | a closed stream re-opens and re-snapshots (D2 § 8.5), unchanged |
 
 **Expected, from a quiet seat:** 100 ms + one request + the fold's pass + up to 250 ms — under a
-second on a healthy host. **In a sustained burst** the once-a-second limit of step 2 adds up to one
-second. These are budgets, **not measurements**: nothing here was run. The acceptance measurement is
+second on a healthy host. **In a sustained burst** the once-every-two-seconds limit of step 2 adds up to two
+seconds. These are budgets, **not measurements**: nothing here was run. The acceptance measurement is
 [§ 8](#8-acceptance-as-observables) item 9.
 
 **The target holds per seat, and only for a seat on the new reporter.** A seat still on an older build
