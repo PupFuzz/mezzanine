@@ -56,8 +56,9 @@
  * phase and as a cut, the lamps' shades and the tank's water glow (the furniture's `glow()`), and the ground shade lays a
  * glow on each desk's top in front of its lit screen and round its lamp (`shade-rects.js`'s `deskGlows()`).
  *
- * ⛔ A LOST CONTEXT STOPS THE DRAWING AND SAYS SO (§ 7, `floor3d/main.js`'s statement); a restored one re-uploads every
- * texture from the canvas it is kept as.
+ * ⛔ A LOST CONTEXT STOPS THE DRAWING AND SAYS SO (§ 7, `floor3d/main.js`'s statement), and no stage size is taken while
+ * it is lost; a restored one re-uploads every texture from the canvas it is kept as and draws from the camera the viewer
+ * left.
  */
 
 import {
@@ -388,6 +389,13 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
     };
 
     const resize = (s) => {
+        // While the context is lost the stage is withdrawn to a line, not a size to frame the floor over: limits read off
+        // it would hold no pose, and the restore's first frame, drawn before the box is reported whole, would move the
+        // camera to them.
+        if (!alive) {
+            return;
+        }
+
         surface = s;
         renderer.setSize(s.width, s.height, false);
         labelRenderer.setSize(s.width, s.height);
