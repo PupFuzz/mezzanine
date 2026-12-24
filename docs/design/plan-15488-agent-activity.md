@@ -343,7 +343,7 @@ command is *Now:* whatever the turn record says.
 open in the asking session (`fleet-reporter.js`, the `Notification` branch; D1 § 6.12), so:
 **the cost, stated** — a session with a helper running that asks a person something sends no call
 id, keeps *Now:*, and the raised hand carries the wait. Closing that needs the reporter to name the
-call on `attention.request` in that case, which the `PermissionRequest` payload gives it no key for
+call on `attention.request` in that case, which the `Notification` payload gives it no key for
 (D1 § 6.12). **`asked` means *the open request names this call*, not *a person has yet to answer*:**
 approving a prompt fires no hook, so the request resolves when the call closes or on other activity
 in the session, and a ten-minute command that was approved at its start reads *Asking:* until it
