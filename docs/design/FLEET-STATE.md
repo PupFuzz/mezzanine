@@ -567,7 +567,7 @@ because it is the one place two upstream rules are simultaneously satisfiable:
 
 > **`blocked` outranks `working`.** A seat waiting on a human is not working, whatever its call ledger
 > says. The alternative — `working` outranks `blocked` — would make *blocked* unreachable on the exact
-> path that produces it (`PermissionRequest` fires for a call that is already open), rendering
+> path that produces it (a permission prompt is about a call that is already open), rendering
 > `D2-MUST` #5 and `docs/PLAN.md § 7`'s *blocked* requirement dead on arrival.
 
 `stalled` above `working` follows the same reasoning one step down: the reap that accompanies a

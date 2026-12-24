@@ -70,7 +70,7 @@ const lazy = (name) => require(name);
  * change to a file a reporter update ships, and `bin/reporter-version-guard.py` fails a PR that changes
  * one without moving it, so two different builds never report the same version. Each version's row in
  * `fleet-reporter/UPDATES.md` says what an upgrading seat must apply. */
-const REPORTER_VERSION = '0.11.1';
+const REPORTER_VERSION = '0.11.2';
 const SCHEMA_VERSION = 1;
 
 /* ── Every number, from § 14 and the section that derives it ──────────────────────────────── */
@@ -229,8 +229,8 @@ const DEGRADED = [
  * incident this design is written around (§ 3.4) was a predicate that went silently constant
  * and stayed wrong for 30 days. Adding a predicate without adding it here is a review-blocking
  * defect there; `selftest`'s `predicate_discrimination` check asserts the set is complete. */
-const PREDICATES = ['attention_source_permission_hook', 'descriptor_allowlisted',
-  'clear_reap_by_session_end', 'agent_scope_subagent', 'bash_description_present'];
+const PREDICATES = ['descriptor_allowlisted', 'clear_reap_by_session_end', 'agent_scope_subagent',
+  'bash_description_present'];
 
 /* The `selftest` checks § 6.14's member table declares — the same set the subcommand runs and
  * the heartbeat reports, so the two cannot drift apart. */
@@ -3276,6 +3276,8 @@ function handleHook(ctx, hookName, payload, ix, atMs) {
     }
 
     /* ── The attention pair (§ 6.12, § 6.13) ──────────────────────────────────────────────── */
+    // Not subscribed (§ 6.0): only a settings.json an earlier version wrote still delivers this one, until the
+    // installer takes the entry out. It opens the request its Notification would.
     case 'PermissionRequest': {
       touchSession(ctx, ix, sid);
       openAttention(ctx, ix, sid, 'permission_request_hook', 'permission_required', atMs);
@@ -3329,7 +3331,6 @@ function openAttention(ctx, ix, sid, source, kind, atMs) {
   const requestId = ulid(atMs);
   journal(ctx, { k: 'attention_open', request_id: requestId, session_id: sid, call_id: openCalls.length === 1 ? openCalls[0].call_id : null });
   ix.attention.set(sid, { request_id: requestId, session_id: sid, opened_at: rfc3339(atMs), call_id: openCalls.length === 1 ? openCalls[0].call_id : null });
-  predicate('attention_source_permission_hook', source === 'permission_request_hook');
   ctx.emit('attention.request', sid, {
     request_id: requestId, source, notification_kind: kind,
     call_id: openCalls.length === 1 ? openCalls[0].call_id : null,
@@ -4938,7 +4939,7 @@ const INBOX_FILE_RE = /^([A-Za-z]+)\.\d+$/;
 /* The step appends one byte here for each delivery it drops at the tray's bound. */
 const INBOX_DROPPED = '.dropped';
 /* The order of deliveries whose files carry one modification time: a call opens before it closes, a turn's calls
- * come before its end. */
+ * come before its end. `PermissionRequest` is not subscribed; an earlier version's light entry can still deliver it. */
 const HOOK_ORDER = ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PermissionRequest', 'PermissionDenied',
   'SubagentStart', 'PostToolUse', 'PostToolUseFailure', 'SubagentStop', 'Notification', 'PreCompact', 'PostCompact',
   'Stop', 'StopFailure', 'SessionEnd'];
@@ -5888,7 +5889,6 @@ const READS = {
   SubagentStop: { keys: ['session_id', 'hook_event_name', 'agent_id', 'background_tasks'], enums: {} },
   PreCompact: { keys: ['session_id', 'hook_event_name', 'trigger'], enums: { trigger: ENUM.precompact_trigger } },
   PostCompact: { keys: ['session_id', 'hook_event_name'], enums: {} },
-  PermissionRequest: { keys: ['session_id', 'hook_event_name', 'tool_name'], enums: {} },
   PermissionDenied: { keys: ['session_id', 'hook_event_name', 'tool_name'], enums: {} },
   Notification: { keys: ['session_id', 'hook_event_name', 'notification_type'], enums: {} },
 };

@@ -405,8 +405,8 @@ abstract class FoldTestCase extends TestCase
         ];
     }
 
-    /** § 11's `blocked_pair`. */
-    protected function blockedPair(bool $requestOnly = false): array
+    /** § 11's `blocked_pair`. `$source` is the hook that opened it: `Notification`'s, or an older reporter's `PermissionRequest`. */
+    protected function blockedPair(bool $requestOnly = false, string $source = 'notification_hook'): array
     {
         $request = $this->ulid();
         $call = $this->ulid();
@@ -419,7 +419,7 @@ abstract class FoldTestCase extends TestCase
                 'harness_call_ref' => null, 'open_calls_before' => 0,
             ]),
             $this->event('attention.request', [
-                'request_id' => $request, 'source' => 'permission_request_hook',
+                'request_id' => $request, 'source' => $source,
                 'notification_kind' => 'permission_required', 'call_id' => $call, 'open_calls' => 1,
             ]),
         ];

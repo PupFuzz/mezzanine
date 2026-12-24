@@ -21,7 +21,7 @@ instead of a copy.
 
 DERIVED, NOT COMPARED FIELD-BY-FIELD. The fixture set is a pure mechanical reduction of the
 appendix — group the payloads by `hook_event_name`, keep document order, tag the group with
-the `_source` its region declares — so this gate REGENERATES all fifteen files from § 17 and
+the `_source` its region declares — so this gate REGENERATES every file from § 17 and
 requires the committed bytes to be exactly that. There is no hand-written expectation here to
 go stale, and `--write` repairs a divergence from the authority rather than by hand. The
 appendix parser is `tools/design/d1_appendix.py`, shared with `verify-harness-facts.py`, so

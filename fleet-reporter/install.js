@@ -892,7 +892,8 @@ function restart(ctx) {
 
 // ── settings.json: the hooks, the to-do tools key, the statusLine ──────────────────────────────────────
 
-/* The hook set, derived from the INSTALLED artifact's fixtures: one hook per file (D1 § 2.1). */
+/* The hook set, derived from the INSTALLED artifact's fixtures: one hook per file (D1 § 2.1). `PermissionRequest` is not
+ * in it: while a hook is registered for it, Claude Code asks for permission on a seat set to run without prompts. */
 function hookSet(T) {
   let names;
   try { names = fs.readdirSync(T.fixtures).filter((f) => f.endsWith('.json')).sort(); } catch (e) { refuse(`no fixtures at ${T.fixtures}: install the artifact first: NOTHING WRITTEN`); }
@@ -933,8 +934,9 @@ function commandsIn(settings) {
 }
 /* Wire the reporter's hooks into `settings` (a parsed settings.json), appended after the user's own entries in
  * each list; every other key is held. An existing reporter entry is RECOGNISED BY PARSING; one written in a
- * non-canonical form (a backslash path on win32) is rewritten to the canonical form, and a second reporter
- * entry for the same hook is removed — so the result is written only when an entry changed. `config` is the
+ * non-canonical form (a backslash path on win32) is rewritten to the canonical form, a second reporter entry for
+ * the same hook is removed, and so is every reporter entry for a hook outside `set`, which an earlier version
+ * wired — so the result is written only when an entry changed. `config` is the
  * seat's `--config` path, null for the account's first seat; a reporter entry anywhere in the file for ANOTHER
  * seat is refused by name, before anything is changed: one profile holds one seat (plan-13117 § 8.5). `light` gives
  * a hook's light command on a seat with light hooks, and is absent on every other; an entry of the other kind is
@@ -968,7 +970,22 @@ function wireHooks(settings, platform, js, set, config, light) {
     s.hooks[hook] = list.filter((e) => !emptied.has(e));
     if (!found) { s.hooks[hook].push({ matcher, hooks: [{ type: 'command', command: canonical }] }); added.push(hook); }
   }
+  for (const hook of Object.keys(s.hooks)) {
+    if (set.some((x) => x.hook === hook) || !Array.isArray(s.hooks[hook])) continue;
+    const kept = entriesWithoutReporter(s.hooks[hook], platform, js);
+    if (same(kept, s.hooks[hook])) continue;
+    if (kept.length) s.hooks[hook] = kept; else delete s.hooks[hook];
+    changed.push(hook + ' (removed: the reporter does not use this hook)');
+  }
   return { settings: s, added, changed };
+}
+/* One hook's list with every reporter command taken out, and every entry that held only those. */
+function entriesWithoutReporter(list, platform, js) {
+  return list.map((e) => {
+    if (!e || !Array.isArray(e.hooks)) return e;
+    const kept = e.hooks.filter((x) => !(x && isReporterCommand(platform, js, x.command)));
+    return kept.length === e.hooks.length ? e : (kept.length ? Object.assign({}, e, { hooks: kept }) : null);
+  }).filter((e) => e !== null);
 }
 /* `settings` with every reporter command (this artifact's, by the parsed comparison) taken out, and every entry
  * and hook list that held only those — what must be equal before and after any reporter change. */
@@ -977,11 +994,7 @@ function withoutReporter(settings, platform, js) {
   if (!s.hooks || typeof s.hooks !== 'object') return s;
   for (const h of Object.keys(s.hooks)) {
     if (!Array.isArray(s.hooks[h])) continue;
-    s.hooks[h] = s.hooks[h].map((e) => {
-      if (!e || !Array.isArray(e.hooks)) return e;
-      const kept = e.hooks.filter((x) => !(x && isReporterCommand(platform, js, x.command)));
-      return kept.length === e.hooks.length ? e : (kept.length ? Object.assign({}, e, { hooks: kept }) : null);
-    }).filter((e) => e !== null);
+    s.hooks[h] = entriesWithoutReporter(s.hooks[h], platform, js);
     if (!s.hooks[h].length) delete s.hooks[h];
   }
   if (s.hooks && !Object.keys(s.hooks).length) delete s.hooks;

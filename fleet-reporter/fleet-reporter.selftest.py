@@ -4066,11 +4066,11 @@ print("\n== 9. THE HARNESS-FACT DRIFT GUARD (AT-21) ==")
 s21 = seat("drift")
 _, base = selftest(s21)
 eq("GREEN: harness_payload_keys passes and covers EVERY subscribed hook — a missing fixture "
-   "is a fail, never a skip", 15, len(base["detail"]["harness_payload_keys"]))
+   "is a fail, never a skip", 14, len(base["detail"]["harness_payload_keys"]))
 eq("  … and every hook reports its provenance (capture vs docs-cited-stub)", True,
    all(d["source"] in ("capture", "docs-cited-stub") for d in base["detail"]["harness_payload_keys"]))
-eq("  … 11 captured hooks and 4 DOCS-CITED stubs, matching § 17's own counts",
-   (11, 4), (sum(1 for d in base["detail"]["harness_payload_keys"] if d["source"] == "capture"),
+eq("  … 11 captured hooks and 3 DOCS-CITED stubs, matching § 17's own counts",
+   (11, 3), (sum(1 for d in base["detail"]["harness_payload_keys"] if d["source"] == "capture"),
              sum(1 for d in base["detail"]["harness_payload_keys"] if d["source"] == "docs-cited-stub")))
 
 
@@ -4132,7 +4132,7 @@ redgreen("harness-fact drift guard (AT-21)",
          "renaming source/reason/trigger -> that hook alone reds, naming the key; a missing "
          "fixture -> fail not skip; dropping `clear` from the recognised set -> SessionStart "
          "reds on the VALUE-SET assertion with missing=[]",
-         "15/15 hooks pass (11 capture + 4 docs-cited-stub); a fixture gaining an unread key "
+         "14/14 hooks pass (11 capture + 3 docs-cited-stub); a fixture gaining an unread key "
          "still passes")
 
 
@@ -4176,15 +4176,15 @@ eq("  … and `degraded` is EXACTLY § 9.3's twelve members, in that section's o
 worst = subprocess.run(
     ["node", "-e",
      "const m=require(process.argv[1]);const MAX=Number.MAX_SAFE_INTEGER;"
-     "const preds={};for(const p of ['attention_source_permission_hook','descriptor_allowlisted',"
+     "const preds={};for(const p of ['descriptor_allowlisted',"
      "'clear_reap_by_session_end','agent_scope_subagent','bash_description_present'])"
      "preds[p]={true:MAX,false:MAX};"
      "const st={};for(const c of m.SELFTEST_CHECKS) st[c]='fail';"
      "console.log(JSON.stringify({p:JSON.stringify(preds).length,s:JSON.stringify(st).length}));",
      str(REPORTER)], capture_output=True, text=True, cwd=str(HERE))
 w = json.loads(worst.stdout)
-eq(f"`predicates` at its worst case is D1's derived 394 B, under the 512 B cap ({w['p']} B)",
-   (394, True), (w["p"], w["p"] <= 512))
+eq(f"`predicates` at its worst case is D1's derived 308 B, under the 512 B cap ({w['p']} B)",
+   (308, True), (w["p"], w["p"] <= 512))
 # D1 § 6.14 derives the `selftest` worst case over its member table; the figure is READ from there,
 # so a check added to the reporter and not to the table (or the reverse) reds here.
 _d1 = (HERE.parent / "docs/design/EVENT-SCHEMA.md").read_text(encoding="utf-8")
@@ -4622,6 +4622,48 @@ arp = [e for e in s12p.events() if e["kind"] == "attention.request"]
 eq("CONTROL: a genuine wait on a human still opens a request", 1, len(arp))
 eq("  … so the row above measures the `idle_prompt` decision and not a dead gate",
    "permission_required", arp[0]["data"]["notification_kind"])
+
+# A PERMISSION PROMPT SHOWS THE DESK AS BLOCKED THROUGH `Notification` ALONE: the reporter registers no
+# PermissionRequest hook, because the harness keeps asking on a seat set to run without prompts while one is
+# registered. The call is open by the time the prompt has waited, so the request names it, and the call's close
+# answers it.
+def prompted(name: str, *deliveries: tuple[str, dict], reporter: Path = REPORTER) -> "Seat":
+    s = seat(name)
+    for hook_name, p in deliveries:
+        r = hook(s, hook_name, {"session_id": SID, "hook_event_name": hook_name, **p}, reporter=reporter)
+        eq(f"{name}: the {hook_name} hook exits 0 and prints nothing", (0, "", ""), (r.returncode, r.stdout, r.stderr))
+    return s
+
+
+def attention(s: "Seat") -> list:
+    return [(e["data"].get("source"), e["data"].get("notification_kind"), e["data"].get("resolution"))
+            for e in s.events() if e["kind"].startswith("attention.")]
+
+
+CALL = {"tool_name": "Bash", "tool_use_id": "toolu_asked", "tool_input": {"command": "ls"}, "prompt_id": "p1"}
+for kind in ("permission_prompt", "worker_permission_prompt"):
+    sp = prompted(f"asked-{kind}", ("PreToolUse", CALL), ("Notification", {"notification_type": kind, "message": "hi"}),
+                  ("PostToolUse", {**CALL, "tool_response": {}}))
+    eq(f"a `{kind}` notification alone opens the request the desk shows as blocked, and the call's close answers it",
+       [("notification_hook", "permission_required", None), (None, None, "granted")], attention(sp))
+    ev = {e["kind"]: e["data"] for e in sp.events()}
+    eq("  … naming the call it is about", ev["tool.start"]["call_id"], ev["attention.request"]["call_id"])
+    eq("  … with no predicate that reads which hook asked", False, "attention_source_permission_hook" in sp.predicates())
+
+# A DELIVERY FROM A settings.json THAT STILL HOLDS THE PermissionRequest ENTRY opens the same one request, and
+# raises nothing that would badge the seat.
+OLD = (("PreToolUse", CALL), ("PermissionRequest", {"tool_name": "Bash", "tool_input": {"command": "ls"}}),
+       ("Notification", {"notification_type": "permission_prompt", "message": "hi"}))
+so = prompted("asked-old-settings", *OLD)
+eq("a PermissionRequest an earlier install still registers opens one request, and its Notification no second one",
+   ([("permission_request_hook", "permission_required", None)], 1),
+   (attention(so), so.counters().get("attention_request_duplicate")))
+eq("  … and counts no payload key or hook as moved, so the seat shows no badge for it", [],
+   [k for k in so.counters() if k.startswith(("payload_key_missing", "hook_name_mismatch"))])
+sor = prompted("asked-old-settings-red", *OLD, reporter=plant(
+    ("    case 'PermissionRequest': {\n", "    case 'NoSuchHook': {\n")))
+eq("RED: a reporter that does not know the hook badges that seat as a harness whose contract moved", 1,
+   sor.counters().get("payload_key_missing.unsubscribed_hook.PermissionRequest"))
 redgreen("unknown enum values (AT-18) and the blocked pair (AT-20)",
          "passing an unknown value through verbatim -> 422 invalid_event, all 200 events in the "
          "batch rejected, quarantined permanently (D1 § 6.0 rule 4's stated cost)",
