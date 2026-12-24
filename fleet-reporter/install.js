@@ -57,8 +57,7 @@ const INGEST_PATH = '/api/ingest/events';
 const LABEL = 'com.pupfuzz.fleet-reporter';
 const CRON_BEGIN = '# BEGIN fleet-reporter-flusher';
 const CRON_END = '# END fleet-reporter-flusher';
-/* Kept VERBATIM, its reference to INSTALL-LINUX.md included: a seat installed by `install.sh` holds this
- * line, so it reads `crontab already current`, and the file it names is the redirect stub (D6 § 3.4). */
+/* The comment line of every seat's block; the file it names is the redirect stub (D6 § 3.4). */
 const CRON_COMMENT = '# D1 § 2.3 supervised start, no root: fleet-reporter/INSTALL-LINUX.md in PupFuzz/mezzanine. flock -n makes each start a no-op while one runs.';
 const TODO_KEY = 'CLAUDE_CODE_ENABLE_TODO_TOOLS';
 const TOKEN_FILE_NAME = 'mezzanine-reporter-token';
@@ -208,14 +207,21 @@ function commandSeat(T, cmd) {
   return p.config !== null && samePath(T.platform, p.config, T.configArg) ? 'this' : 'other';
 }
 
-/* The crontab start line for `inputs` ({ coordConfig, flock, node, js, config }) — for the account's first seat
- * (`config` absent) byte for byte the line the runbook's Step 5 wrote at `188e5fce` — or null on a platform the
- * crontab does not supervise. A further seat's line selects its config first, by the environment, which is how
- * its flusher drains that seat's spool and no other's (plan-13117 § 8.4, property 1). */
+/* The crontab start line for `inputs` ({ coordConfig, flock, lock, node, js, config }), or null on a platform the
+ * crontab does not supervise. A further seat's start selects its config first, by the environment, which is how
+ * its flusher drains that seat's spool and no other's (plan-13117 § 8.4, property 1).
+ *
+ * THE LINE STARTS NO NODE WHILE `lock`, the seat's flusher.lock, WAS TOUCHED IN THE LAST MINUTE. A flusher a hook
+ * started does not hold `flock`, so without the test cron would start a node every minute that finds the lock held
+ * and exits. The minute lies inside the reporter's K.LOCK_STALE_MS, and a flusher that finds a lock younger than
+ * that exits at once: the test skips only starts that would have done nothing, and a dead or hung flusher, whose
+ * lock nothing touches, is replaced at the same minute as without it. An absent lock, or a `find` that fails,
+ * prints nothing, so the start runs. */
 function cronLine(platform, inputs) {
   if (platform !== 'linux') return null;
   const cc = inputs.coordConfig || '';
-  return `${inputs.config ? 'FLEET_REPORTER_CONFIG=' + inputs.config + ' ' : ''}${cc ? 'COORD_CONFIG=' + cc + ' ' : ''}`
+  return `[ -n "$(find ${inputs.lock} -mmin -1 2>/dev/null)" ] || `
+    + `${inputs.config ? 'FLEET_REPORTER_CONFIG=' + inputs.config + ' ' : ''}${cc ? 'COORD_CONFIG=' + cc + ' ' : ''}`
     + `flock -n ${inputs.flock} ${inputs.node} ${inputs.js} flusher >/dev/null 2>&1`;
 }
 /* The markers of one seat's crontab block: the first seat's are the runbook's, a further seat's carry its id. */
@@ -276,7 +282,7 @@ function renderShipping(input) {
       const hooks = {};
       for (const n of names) hooks[n] = { matcher: hookMatcher(shapes[n] || []), command: hookCommand(platform, T.js, 'hook ' + n, T.configArg) };
       const r = { hooks, statusline: hookCommand(platform, T.js, 'statusline', T.configArg) };
-      const inputs = { coordConfig: cc, flock: T.flock, node, js: T.js, config: T.configArg, seatId: T.seatId, label: T.label };
+      const inputs = { coordConfig: cc, flock: T.flock, lock: lockPath(T), node, js: T.js, config: T.configArg, seatId: T.seatId, label: T.label };
       if (platform === 'linux') r.crontab_block = cronBlock(platform, inputs).join('\n') + '\n';
       if (platform === 'darwin') r.plist = launchdPlist(inputs);
       out[T.seatId ? platform + '/seat' : platform] = r;
@@ -652,7 +658,7 @@ const launchdPid = (T) => {
 
 // ── the flusher: lock, stop, holder, start ─────────────────────────────────────────────────────────────
 
-const lockPath = (T) => path.join(T.spool, 'flusher.lock');
+const lockPath = (T) => T.P.join(T.spool, 'flusher.lock');
 const readLock = (T) => { try { return JSON.parse(fs.readFileSync(lockPath(T), 'utf8')); } catch (e) { return null; } };
 /* Whether `pid` is a running process — a zombie (Linux state Z) is not. */
 const alive = (pid) => {
@@ -1690,9 +1696,9 @@ function nodeForCron() {
 const CRON_SAFE = /^[A-Za-z0-9_./:@+-]+$/;
 function cronInputs(ctx) {
   const T = ctx.T;
-  const inputs = { coordConfig: T.cc !== undefined ? T.cc : coordConfig(T), flock: T.flock, node: nodeForCron(), js: T.js,
+  const inputs = { coordConfig: T.cc !== undefined ? T.cc : coordConfig(T), flock: T.flock, lock: lockPath(T), node: nodeForCron(), js: T.js,
     config: T.configArg, seatId: T.seatId };
-  for (const [name, v] of [['COORD_CONFIG', inputs.coordConfig], ['the flock file', inputs.flock], ['node', inputs.node], ['the artifact', inputs.js],
+  for (const [name, v] of [['COORD_CONFIG', inputs.coordConfig], ['the flock file', inputs.flock], ['flusher.lock', inputs.lock], ['node', inputs.node], ['the artifact', inputs.js],
     ['the seat\'s config', inputs.config]]) {
     if (v && !CRON_SAFE.test(v)) refuse(`${name} ${JSON.stringify(v)} holds a character the crontab line cannot carry (only letters, digits and _ . / : @ + - are written there): NOTHING INSTALLED`);
   }
