@@ -109,8 +109,12 @@ def plant(*subs: tuple[str, str]) -> Path:
     return d / "fleet-reporter.js"
 
 
+# Not wired, so it has no fixture; a settings.json written by an earlier version still delivers it.
+OLD_HOOK = {"PermissionRequest": {"tool_name": "Bash", "tool_input": {"command": "x"}, "permission_suggestions": None}}
+
+
 def payload(hook: str, **over) -> dict:
-    p = {k: v for k, v in FIXTURES[hook].items() if not k.startswith("_")}
+    p = {k: v for k, v in {**OLD_HOOK, **FIXTURES}[hook].items() if not k.startswith("_")}
     return {**p, "session_id": SID, "hook_event_name": hook, "transcript_path": "/nonexistent", **over}
 
 
@@ -276,7 +280,7 @@ def sequences() -> dict:
         ("PostToolUseFailure", payload("PostToolUseFailure", tool_name="Bash", tool_use_id="t2", error="Exit code 1"), 3 * MIN + 1),
         ("PreToolUse", pre("t4"), 4 * MIN), ("PermissionRequest", payload("PermissionRequest"), 4 * MIN + 10),
         ("PostToolUse", post("t4"), 5 * MIN),
-        ("PreToolUse", pre("t5"), 5 * MIN + 1), ("PermissionRequest", payload("PermissionRequest"), 5 * MIN + 2),
+        ("PreToolUse", pre("t5"), 5 * MIN + 1), ("Notification", payload("Notification", notification_type="permission_prompt"), 5 * MIN + 2),
         ("PermissionDenied", payload("PermissionDenied"), 5 * MIN + 3),
         ("PostToolUse", post("t6", **todo), 6 * MIN), ("Notification", payload("Notification", notification_type="idle_prompt"), 6 * MIN + 1),
         ("Stop", payload("Stop"), 7 * MIN),
@@ -340,7 +344,7 @@ def both_routes(name: str, seq: list, *, each: bool = False, reporter: "Path | N
 
 if section("1. THE SAME EVENTS, ORDER, PAIRING AND DURATIONS AS TODAY'S HOOK"):
     seqs = sequences()
-    eq("the sequences cover every hook the reporter is wired for", sorted(FIXTURES), sorted({h for s in seqs.values() for h, _, _ in s}))
+    eq("the sequences cover every hook the reporter is wired for, and the one earlier versions wired", sorted({*FIXTURES, *OLD_HOOK}), sorted({h for s in seqs.values() for h, _, _ in s}))
     for nm, sq in seqs.items():
         a, b, sb = both_routes(nm, sq)
         eq(f"GREEN: {nm}: {len(sq)} deliveries minutes apart in one drain give the {len(a)} events of {len(sq)} hooks", a, b)
@@ -757,7 +761,7 @@ if section("12. A DRAIN SURVIVES ITS OWN FAILURES"):
     eq("deliveries of one instant are read in a turn's order", ["turn.start", "tool.start", "tool.end", "turn.end"],
        [e["kind"] for e in s.events() if e["kind"] != "todo.progress"])
     order = re.search(r"const HOOK_ORDER = \[(.*?)\];", REPORTER.read_text(encoding="utf-8"), re.S).group(1)
-    eq("  and that order names every hook", sorted(FIXTURES), sorted(re.findall(r"'(\w+)'", order)))
+    eq("  and that order names every hook, and the one earlier versions wired", sorted({*FIXTURES, *OLD_HOOK}), sorted(re.findall(r"'(\w+)'", order)))
     s = Seat("sample").make_tray()
     s.put("PreCompact", payload("PreCompact", trigger="auto"), T0)
     status = {"session_id": SID, "context_window": {"used_percentage": 50, "context_window_size": 200000}}

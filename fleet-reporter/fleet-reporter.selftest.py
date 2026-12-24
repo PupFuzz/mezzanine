@@ -2645,18 +2645,38 @@ f33 = [d for d in rep_tld["detail"]["sanitizer_fixtures"] if d["fixture"] == 33]
 eq("RED: rule 9c with an uncurated TLD set fails fixture 33 (file names read as hosts)", False, f33["pass"])
 redgreen("sanitizer — card#11292's secret and host shapes (§ 7.3 rules 3, 4, 7, 9)",
          "; ".join(_reds) + f"; uncurated TLDs -> fixture 33 = {f33['got']!r}",
-         "every mechanism present -> fixtures 18-55 pass with output and trace exact")
+         "every mechanism present -> every fixture passes with output and trace exact")
 
+
+# RED 6 — rule 6a's two halves of "where a name ends". Requiring the separator leaks every name that ends its path; and
+# with no word on file names, a file in a project folder called `home` is taken for a user.
+p_sep = plant_src((r"const HOME_DIR_RE = new RegExp\(.*?, 'g'\);",
+                   r"const HOME_DIR_RE = /\/home\/[^/\s]+\/|\/Users\/[^/\s]+\/|[A-Za-z]:\\Users\\[^\\\s]+\\/g;"))
+_, rep_sep = selftest(s1, reporter=p_sep)
+f_sep = {d["fixture"]: d for d in rep_sep["detail"]["sanitizer_fixtures"] if not d["pass"]}
+eq("RED: a home path that needs a separator after the name fails fixtures 56-61 ALONE", list(range(56, 62)), list(f_sep))
+eq("  … and the name is in each of them", True, all(d["leaked"] for d in f_sep.values()))
+p_file = plant_src((r"const NOT_A_FILE = [^\n]*", "const NOT_A_FILE = '';"))
+_, rep_file = selftest(s1, reporter=p_file)
+eq("RED: a file below a mid-path `home` taken for a user fails fixture 62 ALONE",
+   [62], [d["fixture"] for d in rep_file["detail"]["sanitizer_fixtures"] if not d["pass"]])
 
 print("\n== 2a. A LONG VALUE COSTS TIME IN PROPORTION, AND LOSES NO REDACTION FOR IT (D1 § 7.3) ==")
 # THE PREVIOUS BUILD IS THE REFERENCE for what is redacted, read out of history as Case F of § 23 reads its own: its
 # rules were the plain patterns, slow on long runs and right on every short one. The corpus is generated from the
 # pieces the rules are made of, by a seeded generator, so a run is reproducible and a failure prints its input.
+# RULE 6a IS THE ONE RULE THE TWO BUILDS DO NOT SHARE, so the reference reads this build's: every rule after it is then
+# compared on the same text. § 2a-i holds rule 6a itself, against the previous build as it stands.
 UNBOUNDED_BUILD = "bad1d0285dfddb266f7d6a15aee26b6bc34c130a"
 _san = tmpdir("fr-sanitize-")
 _ub = subprocess.run(["git", "-C", str(HERE), "show", f"{UNBOUNDED_BUILD}:fleet-reporter/fleet-reporter.js"],
                      capture_output=True, text=True)
-(_san / "previous.js").write_text(_ub.stdout, encoding="utf-8")
+(_san / "as-built.js").write_text(_ub.stdout, encoding="utf-8")
+_PREV_6A = r"""run(6, /\/home\/[^/\s]+\/|\/Users\/[^/\s]+\/|[A-Za-z]:\\Users\\[^\\\s]+\\/g, () => ({ text: '~/', lock: null }));"""
+if _ub.returncode == 0:
+    assert _ub.stdout.count(_PREV_6A) == 1, "the previous build's rule 6a is not where the reference replaces it"
+(_san / "previous.js").write_text(_ub.stdout.replace(
+    _PREV_6A, f"{{ const n = require({json.dumps(str(REPORTER))}); run(6, n.HOME_DIR_RE, n.shortHome); }}"), encoding="utf-8")
 (_san / "drive.js").write_text(r"""
 const [what, build, previous, seed, cases] = process.argv.slice(2);
 const N = require(build), P = require(previous);
@@ -2798,6 +2818,82 @@ process.stdout.write(JSON.stringify([a.redactions, b.redactions, a.text === b.te
              f"the previous build over 4x the text -> {g_old}; texts that differ, by defect -> {_sr | _cr}; no window -> "
              f"{wr[1]} redactions in 1,000,000 characters",
              f"{g_new}; 3,000 texts identical, 6,000 cut texts safe; {wn[1]} redactions in 1,000,000 characters")
+
+
+print("\n== 2a-i. NO USER NAME LEAVES IN A HOME FOLDER'S PATH, WHEREVER THE PATH ENDS (D1 § 7.3 rule 6) ==")
+# (text, what is sent). Every name planted in them is `jane`, `bob` or `Jane.Doe`, so one search answers for them all.
+HOME_ENDED = [
+    # what may follow the name: the end, white space, a quote, shell punctuation
+    ("cd /home/jane", "cd ~"), ("cd /Users/jane", "cd ~"), (r"cd C:\Users\jane", "cd ~"),
+    ("ls /home/jane -la", "ls ~ -la"), ('cd "/home/jane" && ls', 'cd "~" && ls'), ("cd '/Users/jane'", "cd '~'"),
+    ("cd `echo /home/jane`", "cd `echo ~`"), ("cd /home/jane;ls", "cd ~;ls"), ("cd /home/jane&&ls", "cd ~&&ls"),
+    ("ls /home/jane|wc", "ls ~|wc"), ("(cd /home/jane)", "(cd ~)"), ("tar cf - /home/jane>x", "tar cf - ~>x"),
+    ("docker run -v /home/jane:/work x", "docker run -v ~:/work x"), ("ls {/home/jane,/home/bob}", "ls {~,~}"),
+    ("gcc -ffile-prefix-map=/home/jane=/src -I/home/jane", "gcc -ffile-prefix-map=~=/src -I~"),
+    ("sed 's#/home/jane#X#'", "sed 's#~#X#'"), ("is it in /home/jane?", "is it in ~"), ("cp x /home/jane.", "cp x ~"),
+    ("ls /home/jane*", "ls ~"), ("cd /home/Jane.Doe", "cd ~"), ("cd /home/jane@corp.example", "cd ~"),
+    # a list, whose next path starts right after a terminator, and a variable before one
+    ("PATH=/home/jane:/home/bob/bin:/usr/bin", "PATH=~:~/bin:/usr/bin"), (r"set P=C:\Users\jane;C:\Users\bob\x", "set P=~;~/x"),
+    ("docker run -v /home/$USER:/home/jane x", "docker run -v /home/$USER:~ x"),
+    ('["src/home/index.js","/home/jane"]', '["src/home/index.js","~"]'),
+    # several names in one expression
+    ("ls /home/{jane,bob}", "ls ~"), ("ls /home/{jane,bob}/x", "ls ~/x"), ("grep -E '/home/(jane|bob)' f", "grep -E '~' f"),
+    # Windows as other shells write it, and either letter case after a drive or a mount
+    (r"cd c:\users\jane", "cd ~"), (r"cd c:\users\jane\notes", "cd ~/notes"), ("cd C:/Users/jane", "cd C:~"),
+    ("cd c:/users/jane/notes", "cd c:~/notes"), ("ls /mnt/c/Users/Jane.Doe", "ls /mnt/c~"), ("ls /mnt/c/users/jane/x", "ls /mnt/c~/x"),
+    ("ls /c/Users/jane", "ls /c~"), ("ls /cygdrive/c/users/jane", "ls /cygdrive/c~"),
+    ("dir C:\\Users\\O'Jane", "dir ~"),
+    # separators escaped or doubled, and a URL
+    (r'echo "C:\\Users\\jane\\notes"', 'echo "~/notes"'), (r'"{\"cwd\":\"/home/jane\"}"', r'"{\"cwd\":\"~\"}"'),
+    (r"sed 's/\/home\/jane/X/'", r"sed 's/~/X/'"), ("ls /home//jane", "ls ~"),
+    ("open file:///home/jane", "open file://~"), ("open file:///C:/Users/jane", "open file:///C:~"),
+    # below another folder
+    ("ls /mnt/backup/home/jane", "ls /mnt/backup~"), ("ls rootfs/home/jane/", "ls rootfs~/"),
+]
+# Sent as the build before this rule sent them: a separator after the name, or no name to take.
+HOME_SAME = [
+    "cd /home/jane/notes", "cd /Users/jane/notes", r"cd C:\Users\jane\notes", r"cd C:\Users\jane\"", "cd C:/Users/jane/notes", "ls /mnt/c/Users/jane/x",
+    "cat /home/jane/a.txt /home/bob/b.txt", 'cat "/home/jane/a.txt";ls', "cat /home/$USER/x", "cat /home/${USER}/x", "cat /home/${USER:-jane}/x",
+    "dir C:\\Users\\O'Brien\\x", "cat /home/$(whoami)/x", 'cat /home/"jane"/x', "cat /home/'jane'/x", "cat /home/`whoami`/x", "ls /home/*/x", "ls /home/<user>/x",
+    "ls /home/{jane,bob}/x", "cat /home/{jane,bob/x}", "cat src/home/header/x.ts", "Read /home/jane/a/b/c/d/e.txt", "rsync -a /home/jane/ x",
+    "ls /home", "ls /home/ /Users/", "ls /home/*", "cd /home/$USER", "ls /home/<user>", "git add src/home/index.js app/Users/Index.vue",
+    "https://example.com/home/index.html", "cd /homes/x && ls /srv/users/x",
+]
+_home_js = r"""
+const { sanitize } = require(process.argv[1]);
+let raw = ''; process.stdin.on('data', (d) => { raw += d; }).on('end', () => process.stdout.write(JSON.stringify(JSON.parse(raw).map((s) => sanitize(s, 1e6).text))));
+"""
+
+
+def sent(build: Path, texts: list[str]) -> list[str]:
+    return json.loads(subprocess.run(["node", "-e", _home_js, str(build)], input=json.dumps(texts), capture_output=True,
+                                     text=True, check=True).stdout)
+
+
+_ended = sent(REPORTER, [s for s, _ in HOME_ENDED])
+eq("GREEN: a name is taken from every home path, whatever ends it, and the text around it stays", [],
+   [(s, want, got) for (s, want), got in zip(HOME_ENDED, _ended) if got != want])
+eq("  … and no planted name is in any of them", [], [g for g in _ended if re.search(r"jane|bob", g, re.I)])
+if _ub.returncode != 0:
+    skip(f"rule 6a against the previous build: this clone has no commit {UNBOUNDED_BUILD} (a shallow checkout)")
+else:
+    _asb = sent(_san / "as-built.js", [s for s, _ in HOME_ENDED])
+    _leaky = [s for (s, _), g in zip(HOME_ENDED, _asb) if re.search(r"jane|bob", g, re.I)]
+    eq(f"RED (a separator required after the name): {len(_leaky)} of {len(HOME_ENDED)} send a name", True,
+       {"cd /home/jane", "cd /Users/jane", r"cd C:\Users\jane"} <= set(_leaky))
+    eq("GREEN: a path with a separator after the name, and a path that names no user, are sent as before", [],
+       [(s, a, b) for s, a, b in zip(HOME_SAME, sent(_san / "as-built.js", HOME_SAME), sent(REPORTER, HOME_SAME)) if a != b])
+    # The slow shapes of a name: each opens the rule at one place, or at many, and never lets it finish early.
+    HOME_LONG = [("", u, t) for u, t in (("/home/", ""), ("/home/a", ""), ("/home/a:", ""), ("/home/$", ""), ("C:\\", ""), ("C:\\Users\\a", ""), ("/c", ""))]
+    HOME_LONG += [(h, u, t) for h in ("/home/", "x/home/", "/mnt/c/users/", "C:\\Users\\") for u, t in (
+        ("a", ""), ("a.", ":"), (".", ""), ("{", ""), ("a{", ""), ("{a}", ""), ("(a", ")"), ("$", ""), ("$:", ""), ("'", ""), ("'a", ""), ("\\", ""), ("a\\", ""), ("*", ""), ("=", ""))]
+    _hg = drive_sanitize("grow", REPORTER, json.dumps([[h, u, t, 32000] for h, u, t in HOME_LONG]), 5)
+    eq(f"GREEN: over four times the text, no long home path takes {GROWTH_MAX} times the processor time", (len(HOME_LONG), []),
+       (_hg["ran"], [(HOME_LONG[i], g) for i, (_, g) in enumerate(_hg["bad"]) if g >= GROWTH_MAX]))
+    redgreen("no user name leaves in a home folder's path (D1 § 7.3 rule 6)",
+             f"a separator required -> {len(_leaky)} of {len(HOME_ENDED)} texts send a name, `cd /home/jane` among them",
+             f"none of them does; {len(HOME_SAME)} texts are sent as before; the largest growth over 4x the text is "
+             f"{max(g for _, g in _hg['bad'])}")
 
 
 print("\n== 2b. `descriptors` — HOW MUCH OF THE ALLOWLIST A SEAT SENDS (D1 § 3.1, card#11292) ==")
@@ -3970,11 +4066,11 @@ print("\n== 9. THE HARNESS-FACT DRIFT GUARD (AT-21) ==")
 s21 = seat("drift")
 _, base = selftest(s21)
 eq("GREEN: harness_payload_keys passes and covers EVERY subscribed hook — a missing fixture "
-   "is a fail, never a skip", 15, len(base["detail"]["harness_payload_keys"]))
+   "is a fail, never a skip", 14, len(base["detail"]["harness_payload_keys"]))
 eq("  … and every hook reports its provenance (capture vs docs-cited-stub)", True,
    all(d["source"] in ("capture", "docs-cited-stub") for d in base["detail"]["harness_payload_keys"]))
-eq("  … 11 captured hooks and 4 DOCS-CITED stubs, matching § 17's own counts",
-   (11, 4), (sum(1 for d in base["detail"]["harness_payload_keys"] if d["source"] == "capture"),
+eq("  … 11 captured hooks and 3 DOCS-CITED stubs, matching § 17's own counts",
+   (11, 3), (sum(1 for d in base["detail"]["harness_payload_keys"] if d["source"] == "capture"),
              sum(1 for d in base["detail"]["harness_payload_keys"] if d["source"] == "docs-cited-stub")))
 
 
@@ -4036,7 +4132,7 @@ redgreen("harness-fact drift guard (AT-21)",
          "renaming source/reason/trigger -> that hook alone reds, naming the key; a missing "
          "fixture -> fail not skip; dropping `clear` from the recognised set -> SessionStart "
          "reds on the VALUE-SET assertion with missing=[]",
-         "15/15 hooks pass (11 capture + 4 docs-cited-stub); a fixture gaining an unread key "
+         "14/14 hooks pass (11 capture + 3 docs-cited-stub); a fixture gaining an unread key "
          "still passes")
 
 
@@ -4080,15 +4176,15 @@ eq("  … and `degraded` is EXACTLY § 9.3's twelve members, in that section's o
 worst = subprocess.run(
     ["node", "-e",
      "const m=require(process.argv[1]);const MAX=Number.MAX_SAFE_INTEGER;"
-     "const preds={};for(const p of ['attention_source_permission_hook','descriptor_allowlisted',"
+     "const preds={};for(const p of ['descriptor_allowlisted',"
      "'clear_reap_by_session_end','agent_scope_subagent','bash_description_present'])"
      "preds[p]={true:MAX,false:MAX};"
      "const st={};for(const c of m.SELFTEST_CHECKS) st[c]='fail';"
      "console.log(JSON.stringify({p:JSON.stringify(preds).length,s:JSON.stringify(st).length}));",
      str(REPORTER)], capture_output=True, text=True, cwd=str(HERE))
 w = json.loads(worst.stdout)
-eq(f"`predicates` at its worst case is D1's derived 394 B, under the 512 B cap ({w['p']} B)",
-   (394, True), (w["p"], w["p"] <= 512))
+eq(f"`predicates` at its worst case is D1's derived 308 B, under the 512 B cap ({w['p']} B)",
+   (308, True), (w["p"], w["p"] <= 512))
 # D1 § 6.14 derives the `selftest` worst case over its member table; the figure is READ from there,
 # so a check added to the reporter and not to the table (or the reverse) reds here.
 _d1 = (HERE.parent / "docs/design/EVENT-SCHEMA.md").read_text(encoding="utf-8")
@@ -4526,6 +4622,48 @@ arp = [e for e in s12p.events() if e["kind"] == "attention.request"]
 eq("CONTROL: a genuine wait on a human still opens a request", 1, len(arp))
 eq("  … so the row above measures the `idle_prompt` decision and not a dead gate",
    "permission_required", arp[0]["data"]["notification_kind"])
+
+# A PERMISSION PROMPT SHOWS THE DESK AS BLOCKED THROUGH `Notification` ALONE: the reporter registers no
+# PermissionRequest hook, because the harness keeps asking on a seat set to run without prompts while one is
+# registered. The call is open by the time the prompt has waited, so the request names it, and the call's close
+# answers it.
+def prompted(name: str, *deliveries: tuple[str, dict], reporter: Path = REPORTER) -> "Seat":
+    s = seat(name)
+    for hook_name, p in deliveries:
+        r = hook(s, hook_name, {"session_id": SID, "hook_event_name": hook_name, **p}, reporter=reporter)
+        eq(f"{name}: the {hook_name} hook exits 0 and prints nothing", (0, "", ""), (r.returncode, r.stdout, r.stderr))
+    return s
+
+
+def attention(s: "Seat") -> list:
+    return [(e["data"].get("source"), e["data"].get("notification_kind"), e["data"].get("resolution"))
+            for e in s.events() if e["kind"].startswith("attention.")]
+
+
+CALL = {"tool_name": "Bash", "tool_use_id": "toolu_asked", "tool_input": {"command": "ls"}, "prompt_id": "p1"}
+for kind in ("permission_prompt", "worker_permission_prompt"):
+    sp = prompted(f"asked-{kind}", ("PreToolUse", CALL), ("Notification", {"notification_type": kind, "message": "hi"}),
+                  ("PostToolUse", {**CALL, "tool_response": {}}))
+    eq(f"a `{kind}` notification alone opens the request the desk shows as blocked, and the call's close answers it",
+       [("notification_hook", "permission_required", None), (None, None, "granted")], attention(sp))
+    ev = {e["kind"]: e["data"] for e in sp.events()}
+    eq("  … naming the call it is about", ev["tool.start"]["call_id"], ev["attention.request"]["call_id"])
+    eq("  … with no predicate that reads which hook asked", False, "attention_source_permission_hook" in sp.predicates())
+
+# A DELIVERY FROM A settings.json THAT STILL HOLDS THE PermissionRequest ENTRY opens the same one request, and
+# raises nothing that would badge the seat.
+OLD = (("PreToolUse", CALL), ("PermissionRequest", {"tool_name": "Bash", "tool_input": {"command": "ls"}}),
+       ("Notification", {"notification_type": "permission_prompt", "message": "hi"}))
+so = prompted("asked-old-settings", *OLD)
+eq("a PermissionRequest an earlier install still registers opens one request, and its Notification no second one",
+   ([("permission_request_hook", "permission_required", None)], 1),
+   (attention(so), so.counters().get("attention_request_duplicate")))
+eq("  … and counts no payload key or hook as moved, so the seat shows no badge for it", [],
+   [k for k in so.counters() if k.startswith(("payload_key_missing", "hook_name_mismatch"))])
+sor = prompted("asked-old-settings-red", *OLD, reporter=plant(
+    ("    case 'PermissionRequest': {\n", "    case 'NoSuchHook': {\n")))
+eq("RED: a reporter that does not know the hook badges that seat as a harness whose contract moved", 1,
+   sor.counters().get("payload_key_missing.unsubscribed_hook.PermissionRequest"))
 redgreen("unknown enum values (AT-18) and the blocked pair (AT-20)",
          "passing an unknown value through verbatim -> 422 invalid_event, all 200 events in the "
          "batch rejected, quarantined permanently (D1 § 6.0 rule 4's stated cost)",
@@ -4682,8 +4820,8 @@ redgreen(
 print("\n== 16. THE OS USERNAME NEVER REACHES THE WIRE VIA project_label (§ 1 non-goal, § 6.1) ==")
 # `path.basename` runs before sanitize(), so § 7.3 rule 6 (`/home/<u>/` -> `~/`) can never match:
 # by the time the sanitizer sees the value the path structure is gone and only the bare username
-# is left. The three home shapes are covered by comparing against os.homedir(), never by an
-# enumerated list of home parents.
+# is left. The seat's own home is found by comparing against os.homedir(), wherever it sits; another
+# account's by the root forms of rule 6a's home paths, since the runtime reports no home but its own.
 HOME_SHAPES = [("posix", "/home/alice"), ("macos", "/Users/alice"), ("windows", r"C:\Users\alice")]
 
 
@@ -4714,16 +4852,43 @@ eq("CONTROL: a real project directory keeps its label", "mezzanine",
 eq("  … with no suppression counted, so the check measures the home case and not blanket nulling",
    None, s15c.counters().get("project_label_home_suppressed"))
 
-red15 = plant_src((r"if \(isHomeDir\(cwd\)\) \{ count\('project_label_home_suppressed'\); return null; \}",
-                   ""))
+# ANOTHER ACCOUNT'S HOME, while the seat's own is /srv/seats/agent: (cwd, the label).
+OWN_HOME = "/srv/seats/agent"
+OTHER_HOMES = ["/home/jane", "/home/jane/", "/home//jane", "/home/jane.doe", "/Users/jane", r"C:\Users\jane", r"c:\users\Jane Doe",
+               "C:/Users/jane", "/mnt/c/Users/jane", "/cygdrive/c/users/jane", "/c/Users/jane"]
+LABELLED = [("/home/jane/notes", "notes"), ("/mnt/c/Users/jane/notes", "notes"),
+            ("/srv/app/src/home/header", "header"), ("/srv/app/home/index.js", "index.js"), ("/srv/seats/jane", "jane"),
+            ("/home", "home"), ("/mnt/c", "c")]
+
+
+def labels(name: str, cwds: list[str], reporter: Path = REPORTER) -> tuple[list, int]:
+    s = seat(name)
+    got = [label_at(s, c, OWN_HOME, reporter) for c in cwds]
+    return got, s.counters().get("project_label_home_suppressed", 0)
+
+
+oh_got, oh_n = labels("label-other-home", OTHER_HOMES)
+eq("GREEN: another account's home folder sends project_label null, in every shape", [],
+   [(c, g) for c, g in zip(OTHER_HOMES, oh_got) if g is not None])
+eq("  … and each suppression is counted", len(OTHER_HOMES), oh_n)
+lb_got, lb_n = labels("label-below-home", [c for c, _ in LABELLED])
+eq("CONTROL: a project folder below a home, and a project's own `home` folder, keep their label", [w for _, w in LABELLED], lb_got)
+eq("  … with nothing counted", 0, lb_n)
+eq("the seat's own home sends null where no home path's shape names it", ([None], 1), labels("label-own-home", [OWN_HOME]))
+
+red15 = plant_src((r"if \(isHomeDir\(cwd\) \|\| OTHER_HOME_RE\.test\(cwd\)\) \{[^}]*\}", ""))
 s15r = seat("label-home-red")
 eq("RED: without the rule the OS username is what crosses the WAN", "alice",
    label_at(s15r, "/home/alice", "/home/alice", reporter=red15))
+red_oh = labels("label-other-red", ["/home/jane"], plant(("isHomeDir(cwd) || OTHER_HOME_RE.test(cwd)", "isHomeDir(cwd)")))
+eq("RED: with the seat's own home alone, another account's name is the label", (["jane"], 0), red_oh)
+eq("RED: with the shapes alone, the seat's own home outside them is", (["agent"], 0),
+   labels("label-own-red", [OWN_HOME], plant(("isHomeDir(cwd) || OTHER_HOME_RE.test(cwd)", "OTHER_HOME_RE.test(cwd)"))))
 redgreen("the OS username never reaches the wire via project_label (§ 1 non-goal, § 6.1)",
          'cwd=/home/alice -> "project_label":"alice" on the wire; § 7.3 rule 6 cannot fire '
          "because the basename is taken before the sanitizer sees the value",
          "all three home shapes (/home/u, /Users/u, C:\\Users\\u) and a trailing separator send "
-         "null and count project_label_home_suppressed; control /home/alice/src/mezzanine still "
+         f"null, as {len(OTHER_HOMES)} homes of another account do, and count project_label_home_suppressed; control /home/alice/src/mezzanine still "
          'sends "mezzanine" with no suppression counted')
 
 

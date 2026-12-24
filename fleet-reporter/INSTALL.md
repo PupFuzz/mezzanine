@@ -286,17 +286,18 @@ hook reads the config when it fires, so the next tool call uses the new value an
 
 **What `"full"` does not redact.** The redactor replaces the shapes it knows: tokens with a known prefix, the value
 after a word such as `password` or `token`, e-mail and IP addresses, dotted host names under a listed top-level
-domain, the user name in a home path that goes on past it (`/home/jane/notes.txt`). A label, a title or a purpose is otherwise sent as written, so these leave the
+domain, the user name in a home folder's path (`cd /home/jane` is sent as `cd ~`). A label, a title or a purpose is otherwise sent as written, so these leave the
 seat when an agent writes them:
 
 - a host name with no dot: `Restart db-prod-01`;
 - a person's, a company's or a project's name: `Ask Jane Doe at Acme Corp`;
-- a user name that ends its path, with no `/` after it (`\` on Windows): `cd /home/jane`;
+- a user name written anywhere but in a home folder's path: `ssh jane@db1`, `ls ~jane`, or the part of a Windows user
+  name after a space, `C:\Users\Jane Doe`;
 - a password in plain prose, with no such word directly before it: `Log in to staging with hunter2`.
 
 D1 § 7.3 lists the other shapes that pass. `"paths"` and `"none"` send no free text. A file path under `"paths"` can
 still hold such a name, and the project label, which is the name of the folder the agent works in (D1 § 6.1), is sent
-under every value.
+under every value, except when that folder is a home folder: then no label is sent.
 
 Under `"paths"` and `"none"` the seat also sends no console link (D1 § 6.3). Any other value is refused before
 anything is written.
@@ -306,7 +307,17 @@ anything is written.
 **The hook set is derived, not listed**: one hook per name in the installed artifact's `fixtures/hooks/*.json`,
 one file per hook D1 § 6.0 subscribes (§ 2.1), so a hook added to § 6.0 arrives with its fixture and the next
 run wires it. A hook whose fixture payloads all carry `tool_name` gets matcher `"*"`, every other hook `""`.
-Each entry goes to the **end** of that hook's array; nothing else is removed, reordered or rewritten.
+Each entry goes to the **end** of that hook's array; no other program's entry is removed, reordered or rewritten.
+
+**The reporter's own entry for a hook outside the set is removed**, and the step names it (`changed:
+PermissionRequest (removed: …)`). Another program's entry for the same hook stays, in the same matcher group too.
+`PermissionRequest` is such a hook: versions before 0.11.2 registered it, and while any hook is registered for it Claude
+Code asks for permission on a seat set to run without prompts. Claude Code reads a changed
+`settings.json` into the sessions already running, and a delivery made before it does is accepted.
+
+A permission prompt shows the desk as *blocked* through the `Notification` hook. Claude Code sends that once the prompt
+has waited about six seconds, and in a terminal session each keystroke puts it off, so a prompt answered sooner does not
+show (D1 § 6.12).
 
 **The command is pinned per OS**: `node <abs path> hook <Hook>` on POSIX; on Windows
 `node "C:/Users/<u>/AppData/Local/fleet-reporter/fleet-reporter.js" hook <Hook>` — forward slashes,
@@ -314,20 +325,18 @@ double-quoted, so a profile folder with a space cannot split it and the JSON nee
 the first Windows seat's `settings.json` holds. **An existing entry is recognised by parsing, never by string
 equality**: the command is split into `node`, the quoted-or-bare path and `hook <Hook>`, and the path compared
 resolved, and lower-cased on Windows. So a seat wired by the runbook reads `already wired: nothing applied`,
-an entry in the backslash form is recognised and rewritten to the canonical form, a second entry for one hook
-is removed, and the file is written only when an entry changed.
+an entry in the backslash form is recognised and rewritten to the canonical form, a second reporter entry for one
+hook is removed, and the file is written only when an entry changed.
 
 **The preserved-keys check runs before the write**: with the reporter's own entries taken out of both, the file
-before and the file after are equal — every top-level key other than `hooks`, and every existing entry, in
+before and the file after are equal — every top-level key other than `hooks`, and every other existing entry, in
 place — and every reporter command left is in the canonical form; anything else is `NOT PRESERVED` and
 nothing is written. The write is `atomicWrite` onto `realpath`'s answer, its mode kept, so a `settings.json`
 that is a symlink stays one and its target gets the bytes.
 
-What was measured when the hooks were first wired on the sandbox seat (card#9368, 2026-09-13): the derived set
-was D1 § 6.0's subscribed set, `Notification PermissionDenied(*) PermissionRequest(*) PostCompact
+The set is D1 § 6.0's subscribed set, and the step prints it: `Notification PermissionDenied(*) PostCompact
 PostToolUse(*) PostToolUseFailure(*) PreCompact PreToolUse(*) SessionEnd SessionStart Stop StopFailure
-SubagentStart SubagentStop UserPromptSubmit`, and the seat's `tool.start` and `tool.end` events have arrived
-since.
+SubagentStart SubagentStop UserPromptSubmit`.
 
 ### Light hooks
 

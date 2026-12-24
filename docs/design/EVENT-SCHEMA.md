@@ -183,7 +183,7 @@ the `harness_payload_keys` check needs them there
 carries [§ 17](#17-appendix--the-captured-harness-payloads)'s payload for that hook verbatim, plus
 one added key — `"_source": "capture"` or `"_source": "docs-cited-stub"`, which is how the vendored
 file records whether it is a measurement or a declaration
-([§ 17.1](#171-docs-cited-stubs--the-four-hooks-that-could-not-be-driven)). The appendix does not show
+([§ 17.1](#171-docs-cited-stubs--the-hooks-that-could-not-be-driven)). The appendix does not show
 that key, because there it is the surrounding prose that says which a payload is.
 
 ```json
@@ -2323,10 +2323,10 @@ fed reads zero forever, and nothing reds. The obligations, both binding:
 > that hook is present in the fixture**, and that every closed-enum value the reporter recognises for
 > that hook's enum fields is a member of the set this document declares.
 >
-> **Every subscribed hook has a fixture, but five of them are stubs, and the difference is on the
-> fixture.** Ten hooks have a real captured payload. The five that could not be driven on the capture
-> seat — `StopFailure`, `Notification`, `PermissionRequest`, `PermissionDenied`, `PostCompact` — carry
-> a **DOCS-CITED stub** instead: the exact key set the installed build's own payload schema declares,
+> **Every subscribed hook has a fixture, but some of them are stubs, and the difference is on the
+> fixture.** The hooks that could not be driven on the capture
+> seat — `StopFailure`, `Notification`, `PermissionDenied` — carry
+> a **DOCS-CITED stub** instead of a real captured payload: the exact key set the installed build's own payload schema declares,
 > with placeholder values, labelled as a stub in [§ 17](#17-appendix--the-captured-harness-payloads)
 > and carrying `"_source": "docs-cited-stub"` in the vendored file. A stub is a weaker fact than a
 > capture and must never be mistaken for one — but it is a much stronger fact than a skip, because it
@@ -2374,16 +2374,17 @@ reference, the measurement wins and the row says so.
 | A dispatched subagent runs as a **background task**: the dispatch call's own `PostToolUse` fires **4–45 ms after `SubagentStart`** and closes it `completed`, while the subagent runs on and its `SubagentStop` arrives **8.2 s and 18.9 s later** (2 observations; a third run's session ended before it fired), matching nothing | `background_tasks`, `tool_use_id` | **MEASURED at 2.1.245** (card #7337, 3 of 3 dispatch runs; `subagent_stop_unmatched` and `agent_bind_unresolved` counted it on the seat). **This contradicts the 2.1.240 measurement in [§ 8.5](#85-subagent-identity--binding-agent_id-to-a-call)** that `SubagentStop` arrives first and is usually the hook that closes the dispatch call. Consequences: [§ 8.7](#87-worked-flow--a-clear-during-a-subagents-bash-call)'s two-open-calls trace does not reproduce, `parent_call_id` is `null` on every subagent-scoped call, and the parent's turn ends clean while the subagent works — [§ 6.4](#64-turnend)'s amendment. **No capture is committed** ([§ 6.0](#60-conventions-and-how-harness-payloads-are-read)'s declined-capture ruling stands); the rig that reproduces it is `tools/at1-kill-vs-complete/`. ⚠ **CONTESTED at 2.1.247 (card #7930, 3 of 3 headless dispatch runs):** the dispatch call's `PostToolUse` fires **45–72 ms AFTER `SubagentStop`**, carrying `duration_ms` equal to the subagent's whole run (3300, 3811, 4957 ms), and `background_tasks` is `[]` on both `SubagentStop` and `Stop` — which is the **2.1.240** behaviour, not this row's. **Whether that is a version revert or a MODE difference is NOT established, and the two runs differ in both:** this row was measured through a real TUI (`tools/at1-kill-vs-complete/drive.py` types `/clear` into a live session), and both the 2.1.240 capture and the 2.1.247 re-capture were headless `claude -p`. So this row is stated build-scoped on evidence that may be mode-scoped, and settling it would need the TUI rig re-run at 2.1.247 — the one measurement that varies version alone. **DECLINED by pm on 2026-08-27, and this row is therefore finished rather than open:** [§ 8.7](#87-worked-flow--a-clear-during-a-subagents-bash-call) already requires **both** lifecycles to be handled and [AT-1](#at-1-kill-vs-complete-the-headline-test) carries one GREEN case for each, so nothing depends on the answer — settling it would buy only the right to delete a trace this document must keep anyway. **Nothing here has been edited to prefer one reading over the other** ⚠ **SUPERSEDED as a design input (card#11799):** "nothing depends on the answer" was false — the reporter closed the dispatch call at whichever close came first, so in this row's order no intern was ever drawn. The background order is **MEASURED as the only order on this project's interactive seats at 2.1.266–2.1.296**, and the dispatch tool's own `tool_response` now decides it per call rather than either reading being preferred: [§ 8.5](#85-subagent-identity--binding-agent_id-to-a-call) owns the rule and its evidence |
 | A tool call killed by a `/clear` fires **`PostToolUseFailure`** carrying `error: "Exit code 137"`, `is_interrupt: false`, under the **new** `session_id`, 369 ms and 375 ms after `SessionEnd(reason: "clear")` | `error`, `is_interrupt` | **MEASURED at 2.1.245** (card #7337, 2 of 2 subagent-kill runs). [§ 8.1](#81-the-problem-restated) said no such hook fires; [§ 6.6](#66-toolend)'s kill signature and [§ 8.6](#86-server-side-interpretation-of-open-call-state)'s override exclusion are what this fact costs. Whether it differs from 2.1.240 is **not established** — the upstream capture was not re-read |
 | **`StopFailure`** fires instead of `Stop` when a turn ends on an API error, with `error` ∈ `rate_limit` \| `overloaded` \| `server_error` \| `authentication_failed` \| `billing_error` \| `invalid_request` \| `model_not_found` \| `max_output_tokens` \| `oauth_org_not_allowed` \| `account_on_hold` \| `unknown` | `error`, `error_details` | **DOCS-CITED** (binary enum declaration + reference, 2026-08-23). **Not drivable** — driving it means provoking a real rate-limit or outage. Cost if the shape is wrong: `turn.end` is still emitted from the reap path with `end_reason: "api_error"` and a null `api_error_type`, so *stalled* stays reachable and only the sub-classification is lost. Closed by the first real rate-limited turn on an instrumented seat, which `enum_value_unknown.turn.end.api_error_type` will announce. The eleven values are the harness's; [§ 6.4](#64-turnend) adds a twelfth, `unrecognised`, as the coercion target, because this set's own `unknown` is a real harness member and the two must not collide ([§ 6.0](#60-conventions-and-how-harness-payloads-are-read)) |
+| `Notification` with `notification_type: "permission_prompt"` fires only after a permission prompt has waited **about six seconds**, not when it appears. In a terminal session each keystroke defers it; in a session whose prompts go to the Agent SDK's `canUseTool` callback (Claude Desktop, the VS Code extension) typing does not, `CLAUDE_CODE_DISABLE_PERMISSION_PROMPT_NOTIFY_HOOKS=1` turns it off, and before 2.1.233 it did not fire at all | `notification_type` | **DOCS-CITED** (`code.claude.com/docs/en/hooks`, §§ *PermissionRequest* and *Notification*, read 2026-12-24). It is the timing of every *blocked* a permission prompt opens ([§ 6.12](#612-attentionrequest)). Cost if wrong: the desk shows *blocked* sooner or later than stated |
 | `Notification` carries `notification_type` (string), `message` (string) and `title` (optional) | `notification_type` | **DOCS-CITED** (binary payload schema, 2026-08-23) — **not drivable headlessly**; a notification needs an interactive surface. Note two things the schema settles: a `message` field **does** exist, and `notification_type` is typed as a plain **string**, not a closed enum — so the wire contract is an **open set**: [§ 6.12](#612-attentionrequest) emits nothing for a type it does not recognise and counts it as `enum_value_unknown.notification_type`, rather than coercing it onto a wire value, because the suppression happens before rule 4 could reach it. There is **no** `notification_metadata` object on this build, so a notification cannot name a tool call |
 | The `notification_type` value set this build declares — the **16** members of the `Notification` hook's own matcher metadata; the set itself is owned by [§ 6.12](#612-attentionrequest)'s lookup table and is not restated here | `notification_type` | **DOCS-CITED** (the binary's `Notification` matcher declaration, read 2026-08-23, and re-read on every run of `tools/design/verify-harness-facts.py` — see the enum-source table below). Treated as an **open** set on the wire, because the payload types the field as a plain string: [§ 6.12](#612-attentionrequest) classifies the attention-bearing members and coerces everything else, so a value the declared set misses costs one label, never an event. *An earlier draft transcribed **14** values here, omitting `elicitation_dialog` and `elicitation_url_dialog` — the two the `elicitation` branch depends on — and no guard could see it, because the guard bound key names and not value sets* |
-| `PermissionRequest` fires when a tool call needs approval, carrying `tool_name`, `tool_input` and `permission_suggestions` — **and no `tool_use_id`** | `tool_name` | **DOCS-CITED** (binary payload schema, 2026-08-23) — **not drivable headlessly** (`-p` cannot show a prompt). The missing `tool_use_id` is why [§ 6.12](#612-attentionrequest)'s `call_id` is a sole-open heuristic rather than an exact key; that is a measured absence, not an oversight |
+| `PermissionRequest` fires when a tool call needs approval, carrying `tool_name`, `tool_input` and `permission_suggestions` — **and no `tool_use_id`**. While a hook is registered for it, Claude Code asks for permission on a seat set to run without prompts, so this design does not subscribe it ([§ 6.12](#612-attentionrequest)) | *(none)* | **DOCS-CITED** (binary payload schema, 2026-08-23) — **not drivable headlessly** (`-p` cannot show a prompt). That a registered hook brings the prompts back is reported from this fleet's no-prompt seats (card#15526), not measured here. The missing `tool_use_id` is why [§ 6.12](#612-attentionrequest)'s `call_id` is a sole-open heuristic rather than an exact key; that is a measured absence, not an oversight |
 | `PermissionDenied` fires when **auto mode** denies a tool call, carrying `tool_name`, `tool_input`, `tool_use_id` and `reason` | `tool_use_id`, `reason` | **DOCS-CITED** (reference lifecycle table + binary payload schema + the binary's **call site**, which invokes it only under `decisionReason.classifier === "auto-mode"`, read 2026-08-23). The **auto-mode scoping is the load-bearing part**: a *human* clicking "no" on an interactive prompt does **not** fire it, so [§ 6.13](#613-attentionresolved) carries the interactive path as its own row rather than pretending `denied` covers it |
 | A tool call **refused by the permission layer** fires `PreToolUse` and then **no close hook at all** | — | **MEASURED** — a `Write` blocked under `--permission-mode default` produced `PreToolUse` → `Stop`, with no `PostToolUse`, no `PostToolUseFailure`, no `PermissionDenied` and no `Notification` on this headless seat. The ledger entry therefore survives to its scope's turn reap ([§ 8.3](#83-the-reap-rules)) — `Stop` in the main agent, `SubagentStop` inside a subagent, where `Stop` does not fire — and closes as `aborted`/`turn_boundary`. Correct, and [§ 6.6](#66-toolend) names it so an implementer does not read it as a lost close |
 | statusLine payload: `context_window.{used_percentage, total_input_tokens, total_output_tokens, context_window_size, current_usage, remaining_percentage}` | `context_window` | **DOCS-CITED** (binary, 2026-08-23) — **not drivable headlessly**: `claude -p` renders no status line, so no statusLine payload was captured. The binary's own builder computes `total_input_tokens = input_tokens + cache_creation_input_tokens + cache_read_input_tokens` and `used_percentage = round(that / context_window_size × 100)`, clamped to 0…100 — **input-only, output tokens excluded**, which is what makes [§ 6.11](#611-contextsample)'s two branches mean the same thing. `used_percentage` is `null` while `current_usage` is null (early session, and after a `/compact` until the next API call) |
 | statusLine is **event-driven** with a ~300 ms debounce; an in-flight status-line script is **cancelled** when a new trigger arrives; a timed re-render happens only under `refreshInterval` | — | **DOCS-CITED** (reference, 2026-08-23) — why [§ 6.11](#611-contextsample) states a ceiling rather than a reduction ratio, and why statusLine-side counters are a floor ([§ 9.3](#93-degradation-counters)) |
 | hook exit codes: **2 blocks** the operation and feeds stderr to the model; any other non-zero is a non-blocking error; `SessionStart` and `UserPromptSubmit` stdout is added to the model's context | — | **DOCS-CITED** (reference, 2026-08-23) — the mechanism behind P-1 and P-2 ([§ 2.2](#22-rules-that-protect-the-seat)). The per-event sections add that several hooks ignore exit codes and JSON output entirely; P-1 and P-2 are unaffected because they only ever require exit 0 and silence |
 | `UserPromptSubmit.source` ∈ `user` \| `sdk` \| `system` \| `loop_wakeup` \| `schedule_wakeup` \| `poll_event` | `source` | **DOCS-CITED** (binary payload schema, 2026-08-23). **Deliberately not read**: [§ 6.3](#63-turnstart) does not branch on who authored a prompt, and reading it would add a harness-sourced enum with no consumer. Recorded so a future editor knows it exists |
-| The harness offers further hook events this design does **not** subscribe: `PostToolBatch`, `Setup`, `UserPromptExpansion`, `TeammateIdle`, `TaskCreated`, `TaskCompleted`, `Elicitation`, `ElicitationResult`, `ConfigChange`, `InstructionsLoaded`, `WorktreeCreate`, `WorktreeRemove`, `FileChanged`, `DirectoryAdded`, `MessageDisplay`, `CwdChanged` | — | **DOCS-CITED** — all 31 hook events the installed build declares, read from the binary 2026-08-23, minus the 15 subscribed above. Listed because "we did not subscribe it" and "we did not know it existed" are different states, and only the first is a decision |
+| The harness offers further hook events this design does **not** subscribe: `PermissionRequest`, `PostToolBatch`, `Setup`, `UserPromptExpansion`, `TeammateIdle`, `TaskCreated`, `TaskCompleted`, `Elicitation`, `ElicitationResult`, `ConfigChange`, `InstructionsLoaded`, `WorktreeCreate`, `WorktreeRemove`, `FileChanged`, `DirectoryAdded`, `MessageDisplay`, `CwdChanged` | — | **DOCS-CITED** — all 31 hook events the installed build declares, read from the binary 2026-08-23, minus the ones subscribed above. `PermissionRequest` is the one with a cost of its own: registering it brings permission prompts back on a seat set to run without them. Listed because "we did not subscribe it" and "we did not know it existed" are different states, and only the first is a decision |
 | the `Bash` tool's 10-minute timeout ceiling | — | **UNVERIFIED** against the installed build — the 15-minute orphan timeout ([§ 12.5](#125-late-completions-and-orphan-timeouts)) is derived from it and moves with it. Cost if wrong: a long `Bash` call is orphan-closed server-side before it returns, then re-opened by its late close. Closed by reading the installed build's Bash timeout |
 | nginx `client_max_body_size` on the actual deploy host | — | **UNVERIFIED** — nothing has been deployed to the prod host yet (`docs/PLAN.md` D-08). Cost if wrong: a `413` on every batch over the real limit, retried once at half size ([§ 11.5](#115-retry-and-backoff)), so a tighter limit degrades throughput rather than losing events. Read it at first deploy ([§ 4.4](#44-size-caps-and-their-derivations)) |
 | `tool_response`'s per-tool schema | — | **UNVERIFIED**, and **not needed**: which hook closed the call carries the error fact ([§ 6.6](#66-toolend)) and `PostToolUseFailure.error` carries the detail. Nothing to close — **except for the dispatch tool**, below |
@@ -2456,7 +2457,6 @@ wired: an unsubscribed hook costs nothing, a subscribed one costs latency on the
 | `SubagentStop` | reap that subagent's own open calls ([§ 8.3](#83-the-reap-rules)), then close the bound dispatch call if it is still open | `tool.end`(s), `subagent.stop` |
 | `PreCompact` | — | `compaction.start` |
 | `PostCompact` | — | `compaction.end` |
-| `PermissionRequest` | open an attention request, unambiguously | `attention.request` |
 | `PermissionDenied` | close it | `attention.resolved` (`denied`) |
 | `Notification` | open an attention request **when its type is an attention type**; otherwise count and emit nothing ([§ 6.12](#612-attentionrequest)) | `attention.request`, or none |
 | statusLine *(integration, not a hook)* | sample context; write the seat's last-sample state | `context.sample`, sampled |
@@ -2555,7 +2555,7 @@ cites its sum instead of carrying a second figure that could drift from it.
 | `compaction.start` | `PreCompact` hook | hook | 2–20 |
 | `compaction.end` | `PostCompact` hook, or `SessionStart(source=compact)` | hook | 2–20 |
 | `context.sample` | statusLine render, **sampled** | statusline | ≤ 1,440 |
-| `attention.request` | `PermissionRequest` hook, or `Notification` hook | hook | 0–50 |
+| `attention.request` | `Notification` hook, for an attention type ([§ 6.12](#612-attentionrequest)) | hook | 0–50 |
 | `attention.resolved` | the request's exit edge ([§ 6.13](#613-attentionresolved)) | hook / flusher | 0–50 |
 | `reporter.heartbeat` | flusher timer, every 60 s | flusher | 1,440 |
 | `todo.progress` (card#12447, [§ 6.16](#616-todoprogress)) | the flusher's fold of the `todo` journal records a main-agent `PostToolUse` on a task-tracking tool appended, when the in-progress title it derives for that session changed | flusher | ≤ 100 — **outside the sum below**: every one rides a tool call `tool.start`/`tool.end`'s own range already counts, and the sum is a sizing estimate whose smallest row is that range ÷ 30; the first week of live data re-derives the ceiling with this kind in it ([§ 14](#14-every-number-and-where-it-comes-from)) |
@@ -2585,7 +2585,7 @@ by `SessionEnd` when this start came first — the counter that says both signal
 | `data` field | Type | Units | Null? | Bounds | Example |
 |---|---|---|---|---|---|
 | `source` | enum | — | no | `startup` \| `resume` \| `clear` \| `compact` \| `fork` \| `unknown` | `"clear"` |
-| `project_label` | string | — | yes | ≤ 48 B, sanitized basename of cwd, **`null` when cwd is the home directory** — see below | `"mezzanine"` |
+| `project_label` | string | — | yes | ≤ 48 B, sanitized basename of cwd, **`null` when cwd is a home directory** — see below | `"mezzanine"` |
 | `harness_label` | string | — | yes | ≤ 32 B, `^[A-Za-z0-9._/-]+$` | `"claude-code/2.1.240"` |
 | `previous_session_id` | string | — | **yes** | ≤ 128 B, a session id by [§ 3.2](#32-session-identity)'s pattern; **reporter-derived, not harness-supplied** — see below | `"e3c1a5f0-9b21-4a77-8f0e-2d61c4b8a913"` |
 
@@ -2596,7 +2596,7 @@ know** ([§ 6.0](#60-conventions-and-how-harness-payloads-are-read) rule 4) — 
 exactly the case this design exists to catch. `fork` is in the set because the harness declares it;
 a fork is not a kill, so it reaps nothing.
 
-**`project_label` is `null` when the cwd IS the home directory, and that rule is part of the field
+**`project_label` is `null` when the cwd IS a home directory, the seat's own or another account's, and that rule is part of the field
 rather than an implementation detail.** The basename of a home directory is the OS username on all
 three platform shapes (`/home/<u>`, `/Users/<u>`, `C:\Users\<u>`), and
 [§ 1](#1-non-goals) names OS usernames a non-goal outright: *"PII beyond
@@ -2606,9 +2606,12 @@ basename is taken first, so the path structure the rule matches on is already go
 [§ 7.3](#73-redaction-rules-applied-in-this-order) is a bare token indistinguishable from a project name. An earlier
 wording of this row said only *"sanitized basename of cwd"*; a reporter implementing that literally
 is correct against this section and in violation of § 1, which is the defect this sentence closes.
-A reporter compares the resolved cwd against the platform's own reported home directory — never
-against an enumerated list of home parents, which is one platform behind by construction — and
-counts each suppression (`project_label_home_suppressed`), so a `null` from this rule is
+A reporter compares the cwd against the platform's own reported home directory, which finds the seat's
+own home wherever it sits. The platform reports no other account's home, so that one is found by shape: the
+forms rule 6 reads at the root of a path — `/home/<u>`, `/Users/<u>`, `C:\Users\<u>`, and `Users` under a
+mounted drive (`/mnt/c/Users/<u>`). A project's own `/srv/app/src/home/header` keeps its label, and so does a
+folder below a home, `/home/<u>/notes`; another account's home under any other parent (`/srv/people/<u>`)
+is not recognised, and its name is sent. A reporter counts each suppression (`project_label_home_suppressed`), so a `null` from this rule is
 distinguishable from a `null` because the payload carried no `cwd`.
 
 **`harness_label`'s pattern admits `/`, because this row's own mandated value contains one.** The
@@ -2764,7 +2767,7 @@ activity event resolves only its own session's request.
 | `data` field | Type | Units | Null? | Bounds | Example |
 |---|---|---|---|---|---|
 | `prompt_chars` | int | UTF-16 code units | yes | 0…1,000,000 | `412` |
-| `project_label` | string | — | yes | ≤ 48 B; **same field, same rule as [§ 6.1](#61-sessionstart)** — `null` when cwd is the home directory | `"mezzanine"` |
+| `project_label` | string | — | yes | ≤ 48 B; **same field, same rule as [§ 6.1](#61-sessionstart)** — `null` when cwd is a home directory | `"mezzanine"` |
 | `console_url` | string | — | **yes** | ≤ 95 B, and only a value matching `^https://claude\.ai/code/session_[A-Za-z0-9]{8,64}$` — the pattern's longest match is the bound. Read from the session's transcript, below; `null` when no record answers, when the bridge has ended, when the seat's [`descriptors`](#31-the-seat-config-file) key is not `full`, and from a reporter that predates it (card#9416) | `"https://claude.ai/code/session_01AbCdEfGhIjKlMnOpQrStUv"` |
 
 **The prompt text never transits** — only its length, which is a size, not content, and is what lets
@@ -3514,29 +3517,44 @@ above compares against.
 
 ### 6.12 `attention.request`
 
-**Trigger:** the `PermissionRequest` hook, or the `Notification` hook — the opening edge of the
+**Trigger:** the `Notification` hook — the opening edge of the
 *blocked* state `docs/PLAN.md § 7` requires the floor to render. The closing edge is
 [§ 6.13](#613-attentionresolved); neither ships without the other, because a state with an entry
 event and no exit event is not a state, it is a one-way trapdoor.
 
 | Source | `notification_kind` | How it is decided |
 |---|---|---|
-| `PermissionRequest` hook | `permission_required` | **observed** — the hook's identity says what it is |
 | `Notification` hook | mapped from `notification_type` | **observed** — a table lookup on a harness-supplied field, not a classifier |
+| `PermissionRequest` hook, **not subscribed** — delivered only from a settings file an earlier reporter wrote | `permission_required` | **observed** — the hook's identity says what it is |
+
+**`PermissionRequest` is not subscribed, and the installer takes an earlier version's entry out**
+(card#15526). While a hook is registered for it, Claude Code asks for permission on a seat set to run
+without prompts, so a reporter that registers it changes the seat it only means to watch. A reporter
+before `0.11.2` registered it, and a settings file not yet updated still
+delivers it: the reporter opens the same request it always did and exits 0 in silence, and the ingest
+keeps accepting `source: "permission_request_hook"`.
+
+**What `Notification` alone costs, stated.** The harness fires `permission_prompt` when the prompt has
+waited about six seconds, and in a terminal session each keystroke puts it off
+([§ 6.0](#60-conventions-and-how-harness-payloads-are-read), DOCS-CITED). So a desk turns *blocked*
+about six seconds after the prompt appears, `waited_ms` starts there, and a prompt answered sooner
+never shows. An SDK-hosted session can have that notification switched off, and one on a build before
+2.1.233 never sends it: no permission prompt of such a session shows. No field of the event is lost,
+because `PermissionRequest`'s `tool_name` was never sent.
 
 | `data` field | Type | Null? | Bounds | Example |
 |---|---|---|---|---|
 | `request_id` | ULID | no | 26 chars; the join key [§ 6.13](#613-attentionresolved) closes on | `"01K3TB1N2P3Q4R5T6W7X8Y9Z0B"` |
-| `source` | enum | no | `permission_request_hook` \| `notification_hook` | `"permission_request_hook"` |
+| `source` | enum | no | `permission_request_hook` \| `notification_hook` | `"notification_hook"` |
 | `notification_kind` | enum | no | `permission_required` \| `input_awaited` \| `elicitation` — **reporter-minted**, three members, no unknown member; see below | `"permission_required"` |
 | `call_id` | ULID | yes | the open call the request is for, when exactly one is open; else `null` — see below | `"01K3TA4E5F6G7H8J9K0M1N2P3Q"` |
 | `open_calls` | int | no | 0…64 | `1` |
 
-**At most one attention request is open per session.** The harness may well fire both
-`PermissionRequest` and `Notification` for one prompt; a second request while one is open is dropped
+**At most one attention request is open per session.** A second request while one is open — two
+prompts waiting at once, or `PermissionRequest` and `Notification` for one prompt on a seat whose
+settings file still wires both — is dropped
 and counted (`attention_request_duplicate`) rather than minting a second *blocked* the floor would
-have to reconcile. The counter is also the discriminating signal for whether the two hooks overlap on
-this build, which nobody has measured.
+have to reconcile.
 
 **The message text never transits** — not truncated, not sanitized, not at all. Only the mapped enum
 does. The `Notification` payload *does* carry a `message` field, and a `title`
@@ -3608,9 +3626,7 @@ build routes, not what every future build will send. An unrecognised type theref
 is counted `notification_not_attention.<type>` alongside the known non-attention ones, and
 `enum_value_unknown.notification_type` counts it separately so "a type we chose not to emit for" and
 "a type we have never seen" are never the same number. A new attention-bearing type would show up as
-a rising `enum_value_unknown.notification_type` on real seats, which is the edit's trigger. **The
-`PermissionRequest` path is still preferred**, because it needs no lookup at all: the hook's identity
-says what it is.
+a rising `enum_value_unknown.notification_type` on real seats, which is the edit's trigger.
 
 **`notification_kind` is reporter-minted and has no `other` member, because no path could ever emit
 one.** An earlier draft declared `other` as this field's harness-sourced unknown member, and it was
@@ -3629,9 +3645,7 @@ reporter-minted for the same reason: it is produced by the table above, not read
 three members and no `other`,** so a render branch over a fourth is neither owed nor wanted — there
 is no member left for a consumer to have to exclude.
 
-**`call_id` is a heuristic here for a measured reason, not for want of trying.** Neither hook names a
-tool call: `PermissionRequest`'s payload carries `tool_name`, `tool_input` and
-`permission_suggestions` and **no `tool_use_id`**, and `Notification`'s carries no tool reference at
+**`call_id` is a heuristic here for a measured reason, not for want of trying.** `Notification`'s payload carries no tool reference at
 all and no `notification_metadata` object on this build
 ([§ 6.0](#60-conventions-and-how-harness-payloads-are-read), DOCS-CITED). So `call_id` is filled only
 when exactly one call is open and is `null` otherwise — and [§ 6.13](#613-attentionresolved)'s second
@@ -3641,7 +3655,7 @@ resolution row exists precisely to keep the `granted` edge reachable when it is 
 { "event_id":"01K3TB1N2P3Q4R5T6W7X8Y9Z0A","schema_version":1,"kind":"attention.request",
   "event_time":"2026-08-23T14:44:12.007Z","seq":48371,
   "install_id":"aimla","seat_id":"aimla-pm","session_id":"a7f2c918-4d0b-4e11-9a3c-7b5e2f81d604",
-  "data":{"request_id":"01K3TB1N2P3Q4R5T6W7X8Y9Z0B","source":"permission_request_hook",
+  "data":{"request_id":"01K3TB1N2P3Q4R5T6W7X8Y9Z0B","source":"notification_hook",
           "notification_kind":"permission_required",
           "call_id":"01K3TA4E5F6G7H8J9K0M1N2P3Q","open_calls":1} }
 ```
@@ -3680,9 +3694,10 @@ Reading a low `denied` share as "few refusals" would be wrong; it means "few *au
 | `resolution_source` | enum | — | no | `permission_denied_hook` \| `call_close` \| `user_prompt_submit` \| `session_end` \| `timeout` — the table above's sources, and `timeout`, retired on the same terms as the row above's | `"call_close"` |
 | `waited_ms` | int | ms | no | ≥ 0, from the request's `event_time` | `18402` |
 
-**Why the second row exists.** A `PermissionRequest` can arrive before the tool call it is about is
-open — the hook order is not documented — so `attention.request.call_id` is `null` whenever no single
-open call could be named. Without that row the `granted` edge would be unreachable in exactly that
+**Why the second row exists.** `attention.request.call_id` is `null` whenever no single
+open call could be named: several calls are open when the prompt is announced, or a
+`PermissionRequest` from an earlier version's entry arrives before the call it is about is open — the
+hook order is not documented. Without that row the `granted` edge would be unreachable in exactly that
 case and an ordinary approved permission would sit *blocked* until the next prompt. Resolving on
 the session's next non-aborted tool close is an inference, and it is labelled as one: it shares
 `resolution_source: "call_close"`, and `waited_ms` shows how long the seat was rendered blocked.
@@ -3712,9 +3727,11 @@ rare, and not guarded (card#9527).
 timeout its `false` branch had no writer, which is a check that cannot fail, so card#9527 retired it
 from [§ 9.4](#94-the-predicate-constant-alarm). A death of every exit edge now shows as desks that
 stay *blocked* across work — visible on the floor itself, dated by D2's `blocked_since` — and is
-closed by D2's seat-activity exit rather than hidden by a timer. A death of
-`PermissionRequest`/`PermissionDenied` alone is still `attention_source_permission_hook`'s to see, as
-it always was.
+closed by D2's seat-activity exit rather than hidden by a timer. `attention_source_permission_hook` counted requests opened by `PermissionRequest` (`true`)
+against `Notification` (`false`), and card#15526 retired it for the same reason: with
+`PermissionRequest` unsubscribed its healthy state is constant-`false`. **A death of `Notification` or
+`PermissionDenied` is therefore unalarmed**: a seat whose prompts stopped announcing themselves looks
+like a seat nobody was asked on.
 
 > **`D2-MUST` #5 — the blocked rule.** A consumer may mint *blocked* only from an
 > `attention.request`, and must clear it on the matching `attention.resolved` (joined by
@@ -3770,7 +3787,7 @@ split of the fields is stated under the table.
 | `degraded` | array\<enum\> | — | no | 0…12 elements, one per member of the set [§ 9.3](#93-degradation-counters) declares; no duplicates, ordered as [§ 9.3](#93-degradation-counters) lists them | `["batches_rejected"]` |
 | `counters` | object | — | no | ≤ 1.5 KiB serialized, all cumulative totals that persist across flusher restarts ([§ 9.3](#93-degradation-counters)); reduction rule below | see below |
 | `counters_omitted` | int | — | no | ≥ 0, counters dropped to fit the cap | `0` |
-| `predicates` | object | — | no | ≤ 512 B, `{name:{true:int,false:int}}`; one member per [§ 9.4](#94-the-predicate-constant-alarm) predicate, worst case **394 B** — **no reduction rule, and none owed** ([§ 6.0](#60-conventions-and-how-harness-payloads-are-read) rule 5's named exemption; the arithmetic is below) | see below |
+| `predicates` | object | — | no | ≤ 512 B, `{name:{true:int,false:int}}`; one member per [§ 9.4](#94-the-predicate-constant-alarm) predicate, worst case **308 B** — **no reduction rule, and none owed** ([§ 6.0](#60-conventions-and-how-harness-payloads-are-read) rule 5's named exemption; the arithmetic is below) | see below |
 | `selftest` | object | — | no | ≤ 256 B, `{name:"pass"\|"fail"}`, every key matching `^[a-z][a-z0-9_]*$` and ≤ 32 B; one member per check the member table below declares, worst case **254 B** — **no reduction rule, and none owed** (same exemption) | see below |
 | `config_fingerprint` | string | — | no | 16 hex chars = SHA-256 of `install_id\|seat_id\|ingest_url`, **token excluded** — the `ingest_url` of the site receiving the heartbeat, so a single-site seat's fingerprint is what it was before card#12180; `install_id` the empty string when the config carries none (card#13117) | `"9f2c41a7be03d518"` |
 
@@ -3909,17 +3926,19 @@ are pretty-printed only for the page — and `tools/design/verify-event-schema.p
 every run**, so a row added to either table reds the gate rather than quietly falsifying a number
 written here.
 
-- **`predicates` — 394 B worst case, 512 B cap.** One member per predicate in
+- **`predicates` — 308 B worst case, 512 B cap.** One member per predicate in
   [§ 9.4](#94-the-predicate-constant-alarm)'s table, and adding a predicate to the reporter without
   adding it to that table is already a review-blocking defect there, so that table *is* this object's
   population. A member serializes as `"name":{"true":N,"false":M}` — 21 B of keys and punctuation,
   plus the name, plus two integers whose widest admissible value is a JS safe integer
-  ([§ 6.0](#60-conventions-and-how-harness-payloads-are-read)), 16 digits. The five names total
-  123 B, so: `2 + 5×(21 + 32) + 123 + 4 = 394 B` — two braces, five members at maximum integer width,
-  the names, four separators. That is **118 B under the cap with every branch count at
+  ([§ 6.0](#60-conventions-and-how-harness-payloads-are-read)), 16 digits. The four names total
+  91 B, so: `2 + 4×(21 + 32) + 91 + 3 = 308 B` — two braces, four members at maximum integer width,
+  the names, three separators. That is **204 B under the cap with every branch count at
   9,007,199,254,740,991**, a value no seat reaches and one rule 5's own clamp forbids exceeding. A
-  sixth predicate fits while its name is ≤ 64 B. (Card#9527 retired
-  `attention_resolved_by_hook`, with the attention timeout it counted.)
+  fifth predicate fits while its name is ≤ 150 B. (Card#9527 retired
+  `attention_resolved_by_hook`, with the attention timeout it counted, and card#15526
+  `attention_source_permission_hook`, with the hook it counted. A reporter from before either still
+  sends its member, and the ingest accepts and stores it: the key set is declared here, not closed there.)
 - **`selftest` — 254 B worst case, 256 B cap.** One member per check the table below declares. A
   member serializes as `"name":"pass"` — 9 B plus the name — and both values are 4 B, so every
   combination of results costs the same. The nine names total 163 B, so: `2 + 9×9 + 163 + 8 = 254 B`,
@@ -4084,8 +4103,7 @@ case, which is what makes this exemption checkable rather than asserted.
                 "reap_noop_second_signal":11,"context_sample_stale":0,
                 "payload_key_missing.session_id":0,"wrapped_statusline_failures":0},
     "counters_omitted":0,
-    "predicates":{"attention_source_permission_hook":{"true":19,"false":6},
-                  "descriptor_allowlisted":{"true":2841,"false":93},
+    "predicates":{"descriptor_allowlisted":{"true":2841,"false":93},
                   "clear_reap_by_session_end":{"true":11,"false":11},
                   "agent_scope_subagent":{"true":412,"false":2522},
                   "bash_description_present":{"true":1188,"false":7}},
@@ -4545,7 +4563,7 @@ before it could be shortened to something a human can read.
 | 3 | Known-prefix credentials, **JWTs included** | `\b(?:(?:gh[pousr]_\|github_pat_\|sk-\|sk_live_\|sk_test_\|rk_live_\|rk_test_\|whsec_\|xox[abposr]-\|AKIA\|ASIA\|glpat-\|AIza\|hv[sb]\.\|ya29\.\|dop_v1_\|shpat_\|pypi-AgEIcHlwaS5vcmc\|mzn_\|mzr_)[A-Za-z0-9_\-]{8,}\|npm_[A-Za-z0-9]{30,}\|SG\.[A-Za-z0-9_\-]{16,}\.[A-Za-z0-9_\-]{16,}\|eyJ[A-Za-z0-9_\-]{8,}\.eyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]*)` — one list, which the reporter's log sink also runs | `‹redacted:token›` |
 | 4 | Credential **keyword** + its value, in three passes. **4a** — the value of an `Authorization:`, `Proxy-Authorization:`, `Cookie:` or `Set-Cookie:` header, to the next quote or the end of the line, keeping a scheme word (`Basic`, `Bearer`, `Token`, `Digest`, `Negotiate`, `NTLM`). **4b** — the value of a name that is a bare keyword word, separated by `=`, `:` **or whitespace** (`password hunter2`); of a **flag** whose name **contains** `pass`, `pwd`, `pw`, `secret`, `token`, `key`, `auth`, `credential` or `cookie`, separated by `=` or whitespace (`--db-pass x`, `-storepass x`); and of an **assignment** whose name contains one, separated by `=` or `:` only (`PGPASSWORD=x`, `X-Api-Key: x`). A quoted value is taken whole. **4d** — a **quoted key** carrying one of those name parts, closed by its own quote (optionally backslash-escaped) before `:` — a JSON or Python-dict body, `{"password":"x"}`, `{'token': 'x'}` — has its value replaced, the value's quotes kept. **4c** — every `name=` value after `vault write` / `vault kv put` / `vault kv patch` | 4a: `(?i)\b((?:proxy-)?authorization\s*:\s*(?:(?:basic\|bearer\|token\|digest\|negotiate\|ntlm)\s+)?\|(?:set-)?cookie\s*:\s*)([^"'\r\n]+)`. 4b: the legacy keyword-word pattern `(?:-{1,2}\|[A-Za-z0-9]{0,24}[_-])?(?:pass(?:word)?\|secret\|token\|api[_-]?key\|auth\|bearer\|credential)(?![A-Za-z])`, or a name `[A-Za-z0-9_.-]*?(?:pass\|pwd\|pw\|secret\|token\|key\|auth\|credential\|cookie)[A-Za-z0-9_.-]*` with or without a leading `-`/`--`, never at a 4a header name | the name, separator and any 4a scheme word kept verbatim, then `‹redacted›` |
 | 5 | Credential **flags**, glued or separated: `--user` `--password` `--token` `--secret`, and `-u` / `-p` (case-insensitively, so `-P` too) | `(?i)(?<![\w-])(--(?:user\|password\|token\|secret)(\s*[:=]\s*\|\s+)\|-[up](\s*[:=]?\s*))(\S+)` | flag + separator verbatim, then `‹redacted›` |
-| 6 | Home and long paths | `/home/<u>/`, `/Users/<u>/`, `C:\Users\<u>\` → `~/`; then a **path token** (one starting at a whitespace or quote boundary with `/`, `~/`, `./` or `X:\`) with > 4 segments keeps its **root prefix** + `…` + the last 2 segments. The root prefix is `~`, `.`, `X:` or — for an absolute non-home path — the **empty string before the leading `/`**, never the first named directory | `~/…/design/EVENT-SCHEMA.md`; `/var/www/app/Http/X.php` → `/…/Http/X.php` |
+| 6 | Home and long paths | `/home/<u>`, `/Users/<u>`, `C:\Users\<u>` → `~`, whatever ends the path, with the one separator after the name, if any, written `/`; then a **path token** (one starting at a whitespace or quote boundary with `/`, `~/`, `./` or `X:\`) with > 4 segments keeps its **root prefix** + `…` + the last 2 segments. The root prefix is `~`, `.`, `X:` or — for an absolute non-home path — the **empty string before the leading `/`**, never the first named directory | `~/…/design/EVENT-SCHEMA.md`; `/var/www/app/Http/X.php` → `/…/Http/X.php` |
 | 7 | Long opaque blobs | `[A-Za-z0-9+/]{32,}={0,2}` and `\b[0-9a-f]{24,}\b`; then a run `[A-Za-z0-9_-]{32,}` that holds an upper-case letter, a lower-case letter **and** a digit | `‹redacted:blob›` |
 | 8 | Email addresses | `[\w.+-]+@[\w-]+\.[\w.-]+` | `‹redacted:email›` |
 | 9 | Network addresses: IPv4 literals, IPv6 literals, then host names | IPv4: `\b(\d{1,3}\.){3}\d{1,3}\b` (valid octets). IPv6: a bracketed literal (brackets kept), a bare eight-group form, and a bare compressed `::` form of at least three groups. Hosts: the host of a URL, whatever its shape (after `://`, after a password-less user's `@`, which keeps the user, or after rule 1's `‹redacted›@`); and, anywhere, a dotted name whose last label is in the reporter's curated TLD set (`HOST_TLDS`: common generic and country TLDs plus `internal`, `local`, `lan`, `corp`…, minus every TLD that is also a common file extension or code member — `.sh`, `.py`, `.md`, `.info`, `.app`…), starting at the head of a dotted run and not followed by another label | `‹redacted:ip›`; `‹redacted:host›` |
@@ -4603,7 +4621,7 @@ credential is not. It is fixtured rather than left as prose so that a future wid
 segment threshold has a test that changes with it.
 
 **"Root prefix", spelled out, because the two readings differ and only one matches the fixtures.**
-Fixture 5 requires `/home/aimlapm/projects/mezzanine/app/Http/Controllers/IngestController.php` →
+Fixture 5 requires `/home/jane/projects/mezzanine/app/Http/Controllers/IngestController.php` →
 `~/…/Controllers/IngestController.php`, which drops `projects` — so the retained head is the `~` that
 rule 6's first half produced, **not** the first named segment. For an absolute path outside a home
 directory there is no `~`, and the retained head is the empty root: `/var/www/app/Http/X.php` becomes
@@ -4632,7 +4650,20 @@ variable *name* is kept (it carries no value and is useful context); only the de
 The reporter never expands a variable — it is reading text, not running a shell.
 
 **Rule 6 is a PII rule as much as a length rule** — an absolute path carries the OS username, which
-[§ 1](#1-non-goals) excludes from the wire.
+[§ 1](#1-non-goals) excludes from the wire. **So the name is taken wherever its path ends**, and these are the
+edges of "a home folder's path":
+- **what ends a name**: the end of the text, white space, a quote, a separator, or one of `;` `&` `|` `(` `)` `<`
+  `>` `{` `}` `:` `,` `=` `#` `!`. The next path of a list is then read on its own: `PATH=/home/jane:/home/bob/bin`
+  → `PATH=~:~/bin`. Any other character goes with the name, a dot included (`/home/jane.doe`), and so does an
+  apostrophe before a letter; a bracketed choice (`/home/{jane,bob}`) and a quoted name are taken whole;
+- **the separator** may be repeated, or escaped as JSON and `sed` write it: `C:\\Users\\jane`, `\/home\/jane`;
+- **Windows**: after a drive letter or a mounted drive (`/mnt/c`, `/cygdrive/c`, `/c`), `Users` counts in any
+  letter case. A drive written before a forward slash, or mounted, is kept: `C:/Users/jane` → `C:~`;
+- **below another folder** (`/mnt/backup/home/jane`, `rootfs/home/jane`) a name that ends its path is taken unless it
+  has a file extension, so `src/home/index.js` stays. The cost is a project's own folder: `ls src/home/header` reads
+  `ls src~`, as a web address's `/home/about` does;
+- **a variable, a glob or a placeholder** (`/home/$USER`, `/home/*`, `/home/<user>`) names nobody and is taken only
+  before a separator.
 
 **Rule 4 matches a keyword INSIDE a name since card#11292, and its false positives are the same
 trade as rule 5's.** The shapes it was widened for were each measured passing whole: `PGPASSWORD=`,
@@ -4670,7 +4701,15 @@ value cannot follow:
 - **a password in plain prose with no keyword beside it**: `Log in to staging with hunter2`;
 - **a personal, company or project name**: `Ask Jane Doe at Acme Corp`. No rule looks for one. It reaches the
   wire through any free text: a `purpose`, a dispatch's `title`, a to-do's `title`, a search query, a commit message;
-- **a user name that ends its home path**: `cd /home/jane`. Rule 6 needs the separator after the name;
+- **a user name outside a home folder's path**: `ssh jane@db1`, `chown jane x`, `ls ~jane`, or a folder named after one
+  (`/var/mail/jane`, an agent's own `-home-jane-notes` project folder);
+- **a home path in a shape rule 6 does not read**: the part of a Windows user name after a space
+  (`C:\Users\Jane Doe`), a Windows path with no drive letter (`\Users\jane`, `\\server\home\jane`), `/users/jane` in
+  lower case with no drive, percent-encoded separators (`%2Fhome%2Fjane`), a domain's folder above the user's
+  (`/home/CORP/jane`), a dotted name that ends its path below another folder (`/mnt/backup/home/jane.doe`) or
+  straight after a flag's letter or an `@` (`-L/home/jane.doe`, `@/home/jane.doe`), a second path joined to the first
+  by a character that can be part of a name (`s@/home/jane@/home/bob@`), and a Windows path that changes separator
+  before the name (`C:/Users\jane`);
 - **a two-group compressed IPv6** (`fe80::1`) and a **single-label host outside a URL** (`ssh db1`,
   `Restart db-prod-01`).
 
@@ -4724,12 +4763,12 @@ spool and batch arithmetic in [§ 14](#14-every-number-and-where-it-comes-from) 
 These are unit tests over the sanitizer function, run in CI on both platforms. **They must be seen to
 fail before they are trusted** ([`docs/PLAN.md § 2`](../PLAN.md#2-design-first-gates--the-order-is-the-plan)):
 replace the sanitizer body with `s => s` and the table must go RED — **every fixture but 8, 14, 33,
-40, 46, 47 and 52–54**. 8 is stopped by the allowlist before the sanitizer runs, and its RED removes the allowlist. 14's
+40, 46, 47, 52–54 and 62**. 8 is stopped by the allowlist before the sanitizer runs, and its RED removes the allowlist. 14's
 required output on its profile *is* its input, so identity is the one substitution it cannot
 discriminate; [AT-2](#at-2-sanitizer-red-fixtures)'s fourth RED is the one that goes red on it, and
-that is why the profile has a RED of its own rather than riding this one. 33, 40 and 46 are the same shape on
+that is why the profile has a RED of its own rather than riding this one. 33, 40, 46 and 62 are the same shape on
 the descriptor profile: over-redaction pins whose required output is their input, each red under its
-own loosening (rule 9's TLD set, rule 4b's separators, rule 9's IPv6 group floor) rather than under
+own loosening (rule 9's TLD set, rule 4b's separators, rule 9's IPv6 group floor, rule 6's file names) rather than under
 identity. 47 and 52–54 are `purpose` rows whose output is their input: 47 is an ordinary description, and 52–54
 record what the rules leave on the wire, so a rule that starts to take one of them changes a row here. A fixture set that only
 ever passes proves nothing about the sanitizer; it proves the harness runs.
@@ -4748,7 +4787,7 @@ a re-read.
 | 2 | `Bash`, `psql "postgres://mez:s3cr3t-pw@db.example.com:5432/mezz" -c '\dt'` | 1, 9 (the host after rule 1's marker) | `Bash: psql "postgres://‹redacted›@‹redacted:host›:5432/mezz" -c '\dt'` |
 | 3 | `Bash`, `echo "${STRIPE_SECRET:-sk_live_51H8xYzAbCdEfGhIj}" > /tmp/k` | 2 (rules 3 and 4 then overlap the lock and are discarded) | `Bash: echo "${STRIPE_SECRET:-‹redacted›}" > /tmp/k` |
 | 4 | `Bash`, `deploy --host 203.0.113.47 --notify ops@example.org` | 8, 9 | `Bash: deploy --host ‹redacted:ip› --notify ‹redacted:email›` |
-| 5 | `Read`, `/home/aimlapm/projects/mezzanine/app/Http/Controllers/IngestController.php` | 6 (then rule 7 finds no run ≥ 32: `Controllers/IngestController` is 28) | `Read: ~/…/Controllers/IngestController.php` |
+| 5 | `Read`, `/home/jane/projects/mezzanine/app/Http/Controllers/IngestController.php` | 6 (then rule 7 finds no run ≥ 32: `Controllers/IngestController` is 28) | `Read: ~/…/Controllers/IngestController.php` |
 | 6 | `Bash`, `git commit -m "\x1b[31mline one\nline two"` — a literal ESC sequence and a literal newline | *(layer 1 takes the first line only)*, 10 | `Bash: git commit -m "line one` — one line, no ESC byte, no `[31m`, and the string `line two` appears nowhere |
 | 7 | `Bash`, the literal string `echo ` followed by `"` then the 2-byte `é` repeated 300 times then `"` — 611 bytes, no other rule's pattern present, and a character boundary that straddles byte 197 | 14 | exactly 200 bytes; valid UTF-8; ends with `…` (U+2026); the final `é` is whole, never a lone `0xC3`; `descriptor_truncated == true` |
 | 8 | `mcp__vault__read`, `{"password":"hunter2","path":"/prod/db"}` | *(none — layer 1 refuses the tool)* | `descriptor == null`, `tool_name == "mcp__vault__read"`, and the string `hunter2` appears nowhere in the emitted event |
@@ -4799,6 +4838,13 @@ a re-read.
 | 53 | `purpose`, `Ask Jane Doe at Acme Corp` | *(none)* | the input **unchanged**: a person's name and a company's pass, § 7.3's stated gap |
 | 54 | `purpose`, `Log in to staging with hunter2` | *(none)* | the input **unchanged**: a password in prose with no keyword beside it passes, § 7.3's stated gap |
 | 55 | `purpose`, `Copy ghp_ABCDEF1234567890abcdef1234 from /home/alice/notes.txt to ops@example.org` | 3, 6, 8 | `Copy ‹redacted:token› from ~/notes.txt to ‹redacted:email›` |
+| 56 | `Bash`, `cd /home/jane` | 6 (a home folder that ends the text) | `Bash: cd ~` |
+| 57 | `Bash`, `export PATH=/home/jane:/home/alice/bin:$PATH` | 6 (each folder of a `PATH` list on its own) | `Bash: export PATH=~:~/bin:$PATH` |
+| 58 | `Bash`, `cp /home/jane.doe/a.txt "/Users/jane";ls (/home/jane)>/home/alice` | 6 (a quote and shell punctuation end a name; a dot is part of one) | `Bash: cp ~/a.txt "~";ls (~)>~` |
+| 59 | `Bash`, `copy C:\Users\jane c:\users\alice\old "C:/Users/jane" /mnt/c/users/jane` | 6 (Windows: any letter case after a drive or a mount, either slash, the drive kept before a forward slash) | `Bash: copy ~ ~/old "C:~" /mnt/c~` |
+| 60 | `Bash`, `echo "{\"cwd\":\"C:\\Users\\jane\\notes\"}" file:///home/jane` | 6 (doubled backslashes, as JSON writes them, and a `file:` URL) | `Bash: echo "{\"cwd\":\"~/notes\"}" file://~` |
+| 61 | `purpose`, `List the files in /home/jane` | 6 (a purpose) | `List the files in ~` |
+| 62 | `Bash`, `git add src/home/index.js && ls /home /home/* /home/$USER` | *(none)* | the input **unchanged**: a file in a project folder called `home` and a home folder that names no user keep their text. Red when a name with a file extension after a mid-path `home` is taken |
 
 Fixtures **9, 10 and 11 are the credential-on-argv shapes rule 4 alone did not cover**: a
 space-separated `--password`, a `curl -u user:pass` with no `scheme://`, and a glued single-letter
@@ -4811,7 +4857,7 @@ the rule table being checked against each other rather than maintained twice: th
 purpose is the email and IP rules must not hand its input to an earlier rule.
 
 Fixture 8 is the one that matters most: it tests the allowlist, which is the control that holds when
-an input shape nobody anticipated arrives. Fixtures 1–4, 9–11, 18–32, 34–45, 48–51 and 55 test the second layer.
+an input shape nobody anticipated arrives. Fixtures 1–4, 9–11, 18–32, 34–45, 48–51 and 55–61 test the second layer.
 
 **Fixtures 18–46 are card#11292's** (34–46 from its review's first round, each of 34–45 seen
 leaking or mis-redacting on the change's previous head first). A pre-install audit by another seat drove `buildDescriptor` on
@@ -5036,7 +5082,7 @@ declares aborted is closed, in spool order, *ahead of* the triggering event. Eve
 | `SessionEnd` with any other reason | every open call of **that** `session_id` | `session_ended` | `reap_session_boundary` |
 | `SessionStart` with `source == "clear"` | **nothing** — since card#11817 this signal reaps no call; it still makes the selection [§ 6.1](#61-sessionstart)'s `previous_session_id` names, and it pairs with the `clear`-ended session ([§ 8.4](#84-detecting-a-clear-with-two-independent-signals)) | — | — |
 | `Stop` | every call still open in `(session_id, agent_scope_id ?? "main")`, **except a dispatch call whose bound `child_agent_id` is the `id` of an entry in this payload's `background_tasks`** (below) | `turn_boundary` | `reap_turn_boundary` |
-| `StopFailure` | every call still open in `(session_id, agent_scope_id ?? "main")`, with the same exception — which never applies, because the payload declares no `background_tasks` ([§ 17.1](#171-docs-cited-stubs--the-four-hooks-that-could-not-be-driven)) | `api_error` | `reap_turn_boundary` |
+| `StopFailure` | every call still open in `(session_id, agent_scope_id ?? "main")`, with the same exception — which never applies, because the payload declares no `background_tasks` ([§ 17.1](#171-docs-cited-stubs--the-hooks-that-could-not-be-driven)) | `api_error` | `reap_turn_boundary` |
 | `SubagentStop` | every call still open whose `agent_scope_id` equals this payload's `agent_id`, in **any** session — the subagent's **own inner** calls; after a `/clear` carried the subagent they were opened under a later `session_id` (card#11817) — with the same exception for a dispatch call it launched | `turn_boundary` | `reap_turn_boundary` |
 | the session cap evicting a session ([§ 8.2](#82-the-call-index-an-append-only-journal-and-matching-a-close-to-its-open)) | every open call of the evicted `session_id` | `session_ended` | `reap_session_boundary` |
 | flusher start finding index entries older than its own start time, after it has drained the tray of a seat with light hooks ([§ 2.4](#24-light-hooks--a-hook-that-delivers-and-a-flusher-that-interprets)) | every such call | `reporter_restart` | `reap_reporter_restart` |
@@ -5789,7 +5835,7 @@ the two were equal.
 | `dispatch_kept_across_turn_reap` | a `Stop` or `SubagentStop` reap skipped an open dispatch call because its payload's `background_tasks` lists that call's subagent as running ([§ 8.3](#83-the-reap-rules)) | informational; zero beside a non-zero `dispatch_background_launch` on a seat whose turns end while subagents run means the task ids no longer match `agent_id` and running subagents are being reaped at their parent's `Stop` |
 | `dispatch_close_after_subagent_stop` | a dispatch call's own `PostToolUse` or `PostToolUseFailure` arrived after its `SubagentStop` had closed it, and emitted nothing ([§ 8.5](#85-subagent-identity--binding-agent_id-to-a-call)) | informational; the measurement of how often the second-signal order occurs |
 | `agent_bind_ambiguous` / `agent_bind_unresolved` | two unbound dispatch calls at `SubagentStart`; a subagent hook whose parent could not be resolved | informational; `parent_call_id` is `null` for those events. `agent_bind_ambiguous` is the trigger to revisit [§ 8.5](#85-subagent-identity--binding-agent_id-to-a-call) with a real parallel-dispatch capture |
-| `attention_request_duplicate` | a second attention request while one was open | informational; also the measurement of whether `PermissionRequest` and `Notification` overlap |
+| `attention_request_duplicate` | a second attention request while one was open | informational: two prompts waited at once, or the seat's settings file still wires `PermissionRequest` beside `Notification` ([§ 6.12](#612-attentionrequest)) |
 | `context_sample_stale` | a compaction event found no statusLine sample newer than 300 s, or, on a seat with light hooks, only one rendered after the compaction | informational; > 0 on every seat without the statusLine integration installed |
 | `clear_second_signal_found_nothing` | a `SessionStart(source=clear)` whose index held no other open session to select (before card#11817: to reap) ([§ 8.4](#84-detecting-a-clear-with-two-independent-signals)) | informational, and **expected on every `/clear` where `SessionEnd` ran first** — which at 2.1.247 is every one measured. It is `reap_noop_second_signal` seen from the selection side, and the two disagreeing means the second signal selected the *wrong* session |
 | `reap_noop_second_signal` | the second `/clear` signal found nothing to reap | informational, and **expected on every `/clear`** — a zero here on a seat that has cleared is the alarm ([§ 8.4](#84-detecting-a-clear-with-two-independent-signals)) |
@@ -5810,7 +5856,7 @@ the two were equal.
 | `roundtable_agent_name_disagreed` | a `cross_project.identity` **was** readable here and the declared roundtable name differs from it ([§ 3.1](#31-the-seat-config-file)'s *`roundtable_agent_name`*) | `selftest`'s `rt_name_ok` fails on it, as `protocol_agent_name_in_roster` fails on `protocol_agent_name_disagreed`; the heartbeat carries the name as declared and `disagreed`, and no fleet-scope object resolves to this desk |
 | `protocol_agent_name_unchecked` | the seat declares a protocol agent name and **no coordination roster was readable on this box** to check it against ([§ 3.1](#31-the-seat-config-file)) | informational, and the fleet-wide measurement of how much of the join rests on an unchecked declaration. **It raises no `degraded` member on purpose**: the state rides every heartbeat as `protocol_agent_name_check`, dated by `uptime_s` beside it, which is strictly more than a badge carries |
 | `protocol_agent_name_disagreed` | a roster **was** readable here and the declared name is not a member of it — the two identity surfaces disagree ([§ 3.1](#31-the-seat-config-file)) | the `selftest` check `protocol_agent_name_in_roster` **fails**, so the act fails visibly and `selftest` carries the failure on every heartbeat; the name is emitted exactly as declared and **resolves to no desk**. **It raises no `degraded` member, deliberately**: the reporter is not degraded — it is reporting a coordination-config defect correctly — and badging the seat's own health would name the wrong subject |
-| `project_label_home_suppressed` | a `cwd` equal to the home directory, whose basename is the OS username, so `project_label` was sent as `null` ([§ 6.1](#61-sessionstart)) | informational, and the record that the § 1 non-goal is enforced rather than merely stated. It also distinguishes this `null` from a `null` caused by an absent `cwd` |
+| `project_label_home_suppressed` | a `cwd` that is a home directory, the seat's own or another account's, whose basename is an OS username, so `project_label` was sent as `null` ([§ 6.1](#61-sessionstart)) | informational, and the record that the § 1 non-goal is enforced rather than merely stated. It also distinguishes this `null` from a `null` caused by an absent `cwd` |
 | `todo_task_unknown` | card#12447 — a `todo_update` record named a task id the session's map did not hold ([§ 6.16](#616-todoprogress)): a list the harness kept across a `resume`, a compaction, a reporter upgrade or an `inferred_silence` reopen, which this reporter never saw created | informational, and **not** a `payload_key_missing.<key>` — that family's rise raises `harness_contract_moved`, and a healthy seat produces this on every resume; the entry is created from the text the update carries, and an in-progress update with none titles `null` rather than a stale step |
 | `todo_map_evicted` | card#12447 — a session's LRU map evicted its least-recently-touched entry to admit a new one ([§ 6.16](#616-todoprogress), the cap in [§ 14](#14-every-number-and-where-it-comes-from)) | informational: the session's titled id and title live outside the map, so an eviction moves no title; an evicted id that is updated later counts `todo_task_unknown` and titles from the text that update carries, if any |
 | `board_declaration_malformed` | card#12447 — the config carries a board declaration that declares nothing: one of `board_user_id` / `board_api_base` without the other, a `board_user_id` that is not an integer in `1…4,294,967,295`, or a `board_api_base` that is not an absolute `https://` URL within 256 B, or that carries userinfo — a base with a user or a password in it is refused as malformed, so the fingerprint's input never holds one ([§ 3.1](#31-the-seat-config-file)'s *`board_user_id` and `board_api_base`*); the heartbeat carries `null` for both and the seat keeps sending | informational — not a `degraded` member and not a `selftest` check (the `selftest` object's cap is exempt from a reduction rule on arithmetic a tenth member would break — [§ 6.14](#614-reporterheartbeat)); the `selftest` subcommand's `detail` names the offending key, and `docs/design/BOARD-TASK.md § 4.4`'s link pass sees an undeclared seat, which is the honest result |
@@ -5914,7 +5960,7 @@ hook counters are exact.
 Every classifying predicate in the reporter reports both branch counts in
 `reporter.heartbeat.predicates`. **D2: the server alarms — `predicate_constant`, surfaced per seat,
 per predicate — when a predicate stops discriminating,** at a criterion that predicate's own volume
-can actually reach. **Not built:** the server stores these counts and shows them in the drill-down, and `server/app/Sweep/Predicates.php` alarms only on the server's own predicates.
+can actually reach. A member this section does not list — a predicate a newer reporter added or this design retired — has no criterion and never alarms. **Not built:** the server stores these counts and shows them in the drill-down, and `server/app/Sweep/Predicates.php` alarms only on the server's own predicates.
 
 **The criterion is per predicate, because a threshold above a predicate's own evaluation rate is an
 alarm that can never fire, which is a decoration rather than a check.** Some of these predicates are
@@ -5938,13 +5984,12 @@ same reason adding one with an unreachable threshold is.
 | `agent_scope_subagent` | `agent_id` present / absent ([§ 6.5](#65-toolstart)) | ~1,000–3,000/day | same 500 / 24 h rule | constant-true: the harness now sends `agent_id` everywhere; constant-false: it stopped sending it |
 | `bash_description_present` | a `Bash` call's `tool_input.description` is a string / is not ([§ 6.5](#65-toolstart)), whatever `descriptors` says | the `Bash` part of `descriptor_allowlisted`'s; no seat's share has been measured | **0 % across ≥ 500 evaluations in a rolling 7 days**; 100 % is the healthy state and fires nothing. Seven days, so a seat making 72 `Bash` calls a day reaches it | constant-false: the harness stopped sending the key, and every `purpose` is `null` |
 | `clear_reap_by_session_end` | which `/clear` signal reaped first — `SessionEnd` / `SessionStart` ([§ 8.4](#84-detecting-a-clear-with-two-independent-signals)); since card#11817 the start reaps nothing and the branches keep their values, so read it as which arrived first | ~10–80/day | **none — no constancy alarm.** Constant-`true` is the healthy state: `SessionEnd` first is the measured order (every `/clear` in the spool window card#11817's design measured), so a 0 %/100 % rule fires on a seat in healthy operation and discriminates nothing | a run of `false` means the harness flipped its hook order, or a second terminal's session was selected ([§ 6.1](#61-sessionstart)); informational. A dead signal shows as `clear_signals_paired` falling behind the seat's clears ([§ 9.3](#93-degradation-counters)), which raises no badge — the dead-signal case is **unalarmed** |
-| `attention_source_permission_hook` | an `attention.request` opened by `PermissionRequest` / by `Notification` ([§ 6.12](#612-attentionrequest)) | 0–50/day | **0 % or 100 % across ≥ 50 evaluations in a rolling 7 days** | constant-false: the permission hooks stopped firing and every *blocked* now comes from a notification. This is the predicate that would have seen a permission-hook death ([§ 6.13](#613-attentionresolved)) |
 
-**On the 500 (and the 50, and the 20).** A threshold must exceed the longest legitimate run of one
+**On the 500, and the window it is counted over.** A threshold must exceed the longest legitimate run of one
 branch, and nobody has measured that on any seat yet. 500 is chosen so the high-volume alarms need
 roughly a working day of evidence before speaking, which makes a false alarm cheap and a real one
-still ~29× faster than the 30-day outage this exists to catch; the low-volume numbers are the same
-judgement scaled to a class that produces tens of events a day rather than thousands. **The
+still ~29× faster than the 30-day outage this exists to catch; a predicate evaluated about
+seventy times a day reaches the same count over seven days. **The
 implementer records per-seat, per-predicate evaluation counts through the first week of live running,
 and the operator re-picks every one of these from that data.** What must not change under review is
 that each predicate has a criterion its own volume can actually reach, that it fires visibly, and
@@ -6150,8 +6195,8 @@ batch. Retrying is correct; the duplicates it creates must be free.
 > days, but a **quiet** seat — one emitting little more than its 1,440 daily heartbeats — takes far
 > longer. A heartbeat is not a ~500 B typical event: its `data` alone allows 1.5 KiB of counters plus
 > 512 B of predicates plus 256 B of selftest, and the worked example in
-> [§ 6.14](#614-reporterheartbeat) serializes to **1,638 B**. At 1,638 B, 1,440/day is
-> **~2.36 MB/day**, so a heartbeat-only seat fills 32 MiB in **~14.23 days**. Two earlier readings of
+> [§ 6.14](#614-reporterheartbeat) serializes to **1,581 B**. At 1,581 B, 1,440/day is
+> **~2.28 MB/day**, so a heartbeat-only seat fills 32 MiB in **~14.74 days**. Two earlier readings of
 > this same paragraph were wrong in the same direction — 50+ days from a 500 B assumption, then
 > ~25 days from a "~900 B" measurement of the worked example **taken with its 524 B `counters` object
 > left out**, which is why the third one is *measured by the gate* rather than read off:
@@ -6163,10 +6208,10 @@ batch. Retrying is correct; the duplicates it creates must be free.
 > property they actually rest on (the fill time exceeds the dedup window) rather than a copy of the
 > number. **The conclusion survives and its margin has narrowed five times** — by the member
 > `card#11144` added to this event ([§ 6.14](#614-reporterheartbeat)), after the two `card#9296`
-> added, and by the `predicates` member `bash_description_present` — and widened once, when card#9527 retired the `predicates` member
-> `attention_resolved_by_hook`, which is the gate re-measuring rather than a reader re-reading —
-> which argues for holding the age cap rather than relaxing it: 14.23 days still leaves the oldest
-> event 4.23 days past a 10-day dedup window while it is still queued, and a spool *line* carries the
+> added, and by the `predicates` member `bash_description_present` — and widened twice, when card#9527 retired the `predicates` member
+> `attention_resolved_by_hook` and card#15526 `attention_source_permission_hook`, which is the gate re-measuring rather than a reader re-reading —
+> which argues for holding the age cap rather than relaxing it: 14.74 days still leaves the oldest
+> event 4.74 days past a 10-day dedup window while it is still queued, and a spool *line* carries the
 > event plus its `v`/`t` wrapper ([§ 11.2](#112-spool-line-format)), so the real fill is marginally
 > faster than the event bytes alone. Residency has to be bounded by age, and the age bound is the
 > one the coupling is stated against.
@@ -6272,7 +6317,7 @@ would need splitting.
 
 **The counter sink, and why it exists.** `sanitizer_redactions`, `hook_name_mismatch`,
 `payload_key_missing.*`, `statusline_suppressed`, `wrapped_statusline_failures`, every
-`enum_value_unknown.*`, and all five predicate branch counts are computed in **hook and statusLine
+`enum_value_unknown.*`, and all four predicate branch counts are computed in **hook and statusLine
 processes** — one-shot, concurrent, and not the flusher. They cannot be written into `state.json`
 without recreating exactly the lost-update defect
 [§ 8.2](#82-the-call-index-an-append-only-journal-and-matching-a-close-to-its-open) removes from the
@@ -7227,8 +7272,8 @@ recorded here because they are what a re-run will hit first:
   the table, never counted: a producer's executable copy is checked against the table's rows for its
   caller.
 - **RED:** replace the sanitizer with the identity function → **every fixture fails except 8, 14, 33,
-  40, 46, 47 and 52–54**: 8 is refused by the allowlist (the next RED is its), and the others are pins whose
-  required output *is* the input unchanged, covered by the fourth RED below and by card#11292's REDs, except 47 and
+  40, 46, 47, 52–54 and 62**: 8 is refused by the allowlist (the next RED is its), and the others are pins whose
+  required output *is* the input unchanged, covered by the fourth RED below, by card#11292's REDs and by rule 6's, except 47 and
   52–54, which pin what the rules let through. Then restore it and remove
   only the allowlist → fixture 8 fails alone (proving the layers are independently load-bearing).
   Then restore the allowlist and revert rule 5 to the pre-extension rule 4 → fixtures 9, 10 and 11
@@ -7240,6 +7285,8 @@ recorded here because they are what a re-run will hit first:
   pattern, rule 9's IPv6, URL-host and dotted-name passes — and exactly the fixtures that pin it fail.
   Loosen rule 9's TLD set to any letters and fixture 33 fails; give 4b's keyword-containing names a
   bare-space separator and 40 fails; drop the compressed-IPv6 group floor and 46 fails.
+- **Rule 6's REDs:** require a separator after the name and fixtures 56–61 fail, each with its planted name in the
+  output; take a name with a file extension below a mid-path `home` and fixture 62 fails alone.
 - **Fourth RED — the profile, which is the one this table could not previously go red on.** Point the
   `coord.subject` caller at the `descriptor` profile — the one-line change that undoes
   [§ 7.3](#73-redaction-rules-applied-in-this-order)'s narrowing — and **fixture 14 fails alone**, its
@@ -7347,22 +7394,20 @@ recorded here because they are what a re-run will hit first:
 
 - **Build:** two cases, because [§ 9.4](#94-the-predicate-constant-alarm) states two criteria. **(a)
   high-volume:** a seat whose `descriptor_allowlisted` predicate is forced constant, driven past 500
-  evaluations in 24 h. **(b) low-volume:** a seat whose
-  `attention_source_permission_hook` predicate is forced constant-`false` — every `attention.request`
-  opened by `Notification`, none by `PermissionRequest` — over ≥ 50 evaluations of a 7-day window, fed
+  evaluations in 24 h. **(b) low-volume:** a seat making 72 `Bash` calls a day whose
+  `bash_description_present` predicate is forced constant-`false` — no call's payload carries the
+  description — over ≥ 500 evaluations of a 7-day window, fed
   from a seeded heartbeat series rather than by waiting a week, since the check is over counters and
   not over wall time.
 - **GREEN:** each case fires `predicate_constant` for its own predicate at its own criterion, and the
   seat surfaces it. **Negative control:** a seat with a mixed distribution over the same volume does
-  **not** fire, in both cases — and this control is *reachable*, which it was not while case (b)
-  tested a regex classifier that [§ 6.12](#612-attentionrequest) has since deleted. That classifier
-  matched English wording against a payload that carries `notification_type` instead, so it returned
-  `other` on every real notification: the forced-constant case and the unforced case were the same
-  case, and the control could never discriminate.
+  **not** fire, in both cases. **Second negative control:** a seat whose heartbeat, from a reporter
+  before `0.11.2`, carries `attention_source_permission_hook` constant over any volume fires nothing,
+  because [§ 9.4](#94-the-predicate-constant-alarm) states no criterion for it.
 - **RED:** the alarm with no threshold check fires never, or always — both are visible against the
   control. **Second RED — the one this design added:** apply the 500 / 24 h criterion to the
-  low-volume predicate (case b) → it never fires on any real seat, because a seat produces tens of
-  notifications a day, not hundreds. An alarm that cannot reach its own threshold is a decoration,
+  low-volume predicate (case b) → it never fires on that seat, whose 72 calls a day never reach 500
+  in one. An alarm that cannot reach its own threshold is a decoration,
   and this RED is what proves the per-predicate criteria are load-bearing.
 
 ### AT-9 a torn spool line does not poison the batch
@@ -7583,8 +7628,9 @@ call ledger turns on.*
 
 - **Build:** a seat driven into a permission prompt (an operation requiring approval), instrumented at
   the ingest.
-- **GREEN — granted:** an `attention.request` (`source: "permission_request_hook"`), then, after the
-  human approves and the tool runs, an `attention.resolved` with `resolution: "granted"`,
+- **GREEN — granted:** leave the prompt unanswered until the seat reads *blocked* (about six seconds,
+  and longer while keys are pressed): an `attention.request` (`source: "notification_hook"`), then,
+  after the human approves and the tool runs, an `attention.resolved` with `resolution: "granted"`,
   `resolution_source: "call_close"`, and a plausible `waited_ms`; the derived state enters *blocked*
   and leaves it.
 - **GREEN — denied, driven the only way it is reachable.** `PermissionDenied` fires for **auto-mode**
@@ -8688,7 +8734,7 @@ events/seat/day, and every row below that says "the ceiling" means that sum.
 | Harness build the MEASURED facts are pinned to | Claude Code **2.1.247** | **Measured** — 63 payloads across 11 hook events captured 2026-08-27, of which [§ 17](#17-appendix--the-captured-harness-payloads) reproduces the **18** distinct shapes every MEASURED row is read from. The 18 is re-derived from the appendix by the verifier; the 63 is capture-run provenance and is not checkable from this repo ([§ 6.0](#60-conventions-and-how-harness-payloads-are-read)). Every MEASURED row is versioned to the build; [§ 6.0](#60-conventions-and-how-harness-payloads-are-read) obligation 2 owns **when a re-capture is owed and on which axes** (amended by card #7337, gained its MODE axis and its measured cost at the 2.1.247 discharge, card #7930) and is not restated here | [§ 6.0](#60-conventions-and-how-harness-payloads-are-read) |
 | `reporter.heartbeat.degraded` length | 12 elements | **Derived** — not chosen: the array carries at most one of each declared member, so its bound *is* the size of [§ 9.3](#93-degradation-counters)'s member table and moves only when that table moves | [§ 9.3](#93-degradation-counters) |
 | `reporter.heartbeat.counters` cap | 1.5 KiB | **Chosen** — above [§ 9.3](#93-degradation-counters)'s ~30 named counters at ~32 B an entry, and below what its open-ended counter families can reach. It is the one heartbeat object a seat can grow past its cap, which is why it is the one that states a reduction rule | [§ 6.14](#614-reporterheartbeat) |
-| `reporter.heartbeat.predicates` cap | 512 B; worst case **394 B** | **Derived** — one member per [§ 9.4](#94-the-predicate-constant-alarm) predicate: `2 + 5×(21 + 32) + 123 + 4`, both branch counts at the 16-digit JS-safe-integer ceiling. 118 B spare, so the cap is a guard rather than a path and the field owes no reduction rule ([§ 6.0](#60-conventions-and-how-harness-payloads-are-read) rule 5). Re-derived by `tools/design/verify-event-schema.py`, never trusted as written | [§ 6.14](#614-reporterheartbeat) |
+| `reporter.heartbeat.predicates` cap | 512 B; worst case **308 B** | **Derived** — one member per [§ 9.4](#94-the-predicate-constant-alarm) predicate: `2 + 4×(21 + 32) + 91 + 3`, both branch counts at the 16-digit JS-safe-integer ceiling. 204 B spare, so the cap is a guard rather than a path and the field owes no reduction rule ([§ 6.0](#60-conventions-and-how-harness-payloads-are-read) rule 5). Re-derived by `tools/design/verify-event-schema.py`, never trusted as written | [§ 6.14](#614-reporterheartbeat) |
 | `reporter.heartbeat.selftest` cap | 256 B; worst case **254 B** | **Derived** — one member per check [§ 6.14](#614-reporterheartbeat)'s member table declares: `2 + 9×9 + 163 + 8`. 2 B spare, same exemption, re-derived by the same tool; card#12180's `token_accepted` is the eighth and card#12239's `rt_name_ok` the ninth, and § 6.14 states that no tenth fits | [§ 6.14](#614-reporterheartbeat) |
 | Worst-case heartbeat `data` | 3,148 B at the declared bounds, 76 B over the 3 KiB cap; 3,041 B at the largest values a seat can produce, 31 B spare | **Derived** — every field at its worst at once; [§ 6.14](#614-reporterheartbeat) owns both compositions, says why the first is unreachable and what a heartbeat over the cap would cost, and is deliberately not restated here. Unlike the two rows above, these figures are **hand-verified**: `tools/design/verify-event-schema.py` does not re-derive them | [§ 6.14](#614-reporterheartbeat) |
 | Wire enum fields, and how many are classified | all of them — the figure is deliberately not written here: `python3 tools/design/verify-event-schema.py` prints it on every run, as `enum fields re-derived: N, M classified` | **Derived** — re-derived from [§ 6](#6-event-kinds)'s field tables by `tools/design/verify-event-schema.py` on every run, which fails on any row absent from [§ 6.0](#60-conventions-and-how-harness-payloads-are-read)'s classification table. Stated as a population, never as a maintained list | [§ 6.0](#60-conventions-and-how-harness-payloads-are-read) |
@@ -9015,7 +9061,7 @@ subagent; `PostToolUseFailure` twice (a `Bash` exiting 3, and a `Read` of a miss
 `SubagentStart` and `SubagentStop` via a real dispatch, three times; `Stop`; a `Write` refused by the
 permission layer; `SessionEnd` at `clear` and `other`; `PreCompact` **and `PostCompact`** at
 `manual`. **Not drivable on this seat, and DOCS-CITED instead:** `StopFailure` (needs a real API
-error), `Notification`, `PermissionRequest` and `PermissionDenied` (need an interactive surface —
+error), `Notification` and `PermissionDenied` (need an interactive surface —
 `claude -p` cannot show a prompt), and the **statusLine payload** (`-p` renders no status line).
 Each of those carries its
 cost-if-wrong and its closure act in [§ 6.0](#60-conventions-and-how-harness-payloads-are-read)'s
@@ -9026,7 +9072,7 @@ table; none is silently absent.
 > Resuming a session that already had a tool call in it and issuing `/compact` drives it in one
 > command: `claude -p --resume <session_id> "/compact"`. The real payload's key set is **exactly**
 > the one the stub declared from the binary's schema, plus `prompt_id` — so the stub was right, and
-> it is now a measurement instead of a citation. Four stubs remain.
+> it is now a measurement instead of a citation.
 
 **Sanitization applied to this appendix only.** Session ids, prompt ids, tool-use ids and agent ids
 are replaced with stable placeholders of the **same shape and length**; `cwd` and `transcript_path`
@@ -9144,12 +9190,12 @@ exist to pin, and none of them was touched.
 {"session_id":"11111111-2222-4333-8444-000000000005","transcript_path":"~/.claude/projects/-home-agent-proj/11111111-2222-4333-8444-000000000005.jsonl","cwd":"/home/agent/proj","prompt_id":"aaaaaaaa-bbbb-4ccc-8ddd-000000000004","hook_event_name":"PostCompact","trigger":"manual","compact_summary":"<summary, never read>"}
 ```
 
-### 17.1 DOCS-CITED stubs — the four hooks that could not be driven
+### 17.1 DOCS-CITED stubs — the hooks that could not be driven
 
 **These are not measurements.** Each carries exactly the key set the installed build's own payload
 schema declares for that hook (read from the binary, re-read 2026-08-27), with placeholder values, so
 that `harness_payload_keys` ([AT-21](#at-21-the-harness-fact-drift-guard)) has something to assert
-against for every subscribed hook rather than skipping four of them. **`PostCompact` was the fifth
+against for every subscribed hook rather than skipping these. **`PostCompact` was once one of them
 and is now a real capture above** — the stub's key set turned out to be exactly right, which is the
 first evidence this document has that a stub read from the binary is a fact and not a hope. The vendored files carry
 `"_source": "docs-cited-stub"`; the captures above carry `"_source": "capture"`. **Replacing one of
@@ -9167,12 +9213,6 @@ limit, permission prompt or auto-denial can supply it.
 
 ```json
 {"session_id":"11111111-2222-4333-8444-000000000009","transcript_path":"~/.claude/projects/-home-agent-proj/11111111-2222-4333-8444-000000000009.jsonl","cwd":"/home/agent/proj","hook_event_name":"Notification","notification_type":"permission_prompt","message":"<notification text, never read>","title":null}
-```
-
-**PermissionRequest** — *DOCS-CITED stub, **not** a capture*
-
-```json
-{"session_id":"11111111-2222-4333-8444-000000000009","transcript_path":"~/.claude/projects/-home-agent-proj/11111111-2222-4333-8444-000000000009.jsonl","cwd":"/home/agent/proj","hook_event_name":"PermissionRequest","tool_name":"Bash","tool_input":{"command":"<never read>"},"permission_suggestions":null}
 ```
 
 **PermissionDenied** — *DOCS-CITED stub, **not** a capture*
