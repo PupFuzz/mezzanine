@@ -39,16 +39,17 @@ export const STALE_TITLE_DROPPED = 'stale title dropped';
  * The `task` member, decided once: `null` when the seat reports no task at all, and otherwise
  * the members D3 § 5.1's `task` row names, each already put through its own rule.
  *
- * ⛔ `null` IN, `null` OUT, AND THE ABSENCE IS THE CALLER'S TO RENDER. § 5.6: a null `task` is
- * "**no thought bubble at all**" on the desk and *not reported* in the panel's own labelled row —
+ * ⛔ `null` IN, `null` OUT, AND THE ABSENCE IS THE CALLER'S TO RENDER. § 5.6: a null `task` heads
+ * no thought bubble on the desk and is *not reported* in the panel's own labelled row —
  * two renders of one absence, which is why this returns the absence rather than a string for it.
  * Never a placeholder title, never the last title the client held.
  *
  * ⚠ `task.ref` IS NULL ON EVERY SEAT A TIER-3 ANSWER SERVES: D2 § 4.9's tier 3 (telemetry) carries
  * `ref = null`, and the one tier that mints a non-null `ref` is tier 1 — the board-poll producer
  * `docs/design/BOARD-TASK.md` designs (card#7582); tier 2 was retired outright (card#9234). That is
- * why `task.source` is carried beside the title: "a floor showing tier 3 everywhere is visibly a
- * floor whose board integration is dark" (D2 § 4.9, D3 § 14 item 4).
+ * why `task.source` is carried beside the title: the desk picks its headline by it and the panel
+ * renders it — "a floor showing tier 3 everywhere is visibly a floor whose board integration is
+ * dark" (D2 § 4.9, D3 § 14 item 4).
  */
 export function taskFacts(task) {
     if ((task ?? null) === null) {
