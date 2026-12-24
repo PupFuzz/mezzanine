@@ -392,9 +392,10 @@ every path. In order:
 
 1. The tray is missing or is not this account's: run today's hook, `node … hook <HookName>`. Nothing is written to
    the tray's path. The hook counts `inbox_fallback`, so the seat's drill-down shows how many steps cost a Node start.
-2. The tray is at a bound (below): add one byte to its `.dropped` file and exit. The agent never waits.
+2. The tray is at a bound (below): add one byte to its `.dropped` file, read stdin to its end without keeping it, and
+   exit. The agent does not wait for the tray to empty.
 3. Otherwise `cat` stdin into a new file, created exclusively, with core dumps off. At each 64th delivery waiting
-   (64, 128, … 512) also run `rouse`, so a flusher that is dead or frozen is replaced without a Node start per hook.
+   (64, 128, … 448) also run `rouse`, so a flusher that is dead or frozen is replaced without a Node start per hook.
 
 `SessionStart` runs `deliver` instead, so the tray and the flusher are ready before the session's first action. At a
 bound it interprets its own payload, as `hook` does, and drops nothing.
@@ -405,14 +406,14 @@ bound it interprets its own payload, as `hook` does, and drops nothing.
 |---|---|---|
 | deliveries waiting | 512 | the next one is dropped, one byte in `.dropped` |
 | **bytes waiting, in all** | **32 MiB** | the same |
-| bytes in one delivery | 4 MiB | the file is cut there; the flusher cannot parse it and counts `inbox_unreadable` |
+| bytes in one delivery | 4 MiB | the file is cut there and the rest of stdin is read and not kept; the flusher cannot parse the file and counts `inbox_unreadable` |
 
 The flusher's next drain adds `.dropped`'s size to `inbox_dropped`, which raises `lossy` on the desk. **32 MiB**
 because the heaviest 512 payloads in a row measured on a busy seat came to 24.1 MB, so the count is reached first in ordinary
 use, and because it is the bound the on-disk spool already has ([§ 11.3](#113-rotation-and-the-overflow-policy)). The
 step measures the tray with `du` only when at least eight files wait, because fewer than eight files of 4 MiB cannot reach 32 MiB;
 with a live flusher that is rare. Each step that is past the check at the instant the bound is reached can still add its own
-file, so the tray's most is 32 MiB plus 4 MiB for each such step.
+file, so the tray's most is 512 files and 32 MiB, plus one file of up to 4 MiB for each such step.
 
 **The drain** runs at the flusher's start, before its restart reap ([§ 8.3](#83-the-reap-rules)); 100 ms after a file
 lands, on a watch of the tray like the spool's ([§ 11.5](#115-retry-and-backoff)); and at the start of every 10 s
@@ -435,10 +436,18 @@ action, as they do when a hook process reads them; while the config cannot be re
 
 **What it can lose, and where that shows.** A payload past a bound (`inbox_dropped`, `inbox_unreadable`), one the
 section threw on (`inbox_failed`), and a tray removed while its flusher ran (`inbox_lost`, once, whatever it held)
-each raise `lossy`. **Two losses are not counted**: what waits when the machine restarts or the account's last
-session ends, and the one delivery a flusher dies holding. A tray that cannot be made or written is no loss of its own: the
-first costs a Node start per hook and is counted; the second, a directory with its write permission taken away or a
-file system out of inodes, loses the step's delivery with nothing to count it, because the step has nowhere to write.
+each raise `lossy`. A tray that cannot be made loses nothing: each hook starts Node and is counted.
+
+**These losses are not counted:**
+
+- what waits when the machine restarts or the account's last session ends;
+- what waits in a tray that is removed while no flusher runs;
+- the delivery a flusher is interpreting when it dies, and a count of a loss it had not saved yet;
+- the delivery of a step that cannot write to the tray: its write permission was taken away, or its file system is out
+  of space or inodes, and then neither the file nor the byte in `.dropped` can be written;
+- the delivery of a step whose process id is that of an earlier one, for the same hook, whose file still waits: the
+  step never writes over a file;
+- a drop recorded between the flusher's reading of `.dropped` and its removal.
 
 ---
 
@@ -3995,11 +4004,11 @@ nothing else in that row: the value set, the key pattern and the per-key bound a
 keep and are not checked at the ingest, deliberately, because the 256 B cap already bounds the whole
 object ([§ 6.0](#60-conventions-and-how-harness-payloads-are-read); card#9283, card#9346). What that
 row does **not** state is the key *set*: the member table above declares it, and nothing at the
-ingest closes it. So a reporter shipping an eighth check ahead of
-an edit to this table costs one key a consumer does not yet render, and no `422` — even at the per-key
-bound the headroom above holds one further member, which is what makes this a bound rather than a
-hope. A ninth does not fit at that bound; adding one to the table above moves the arithmetic and reds
-the gate, which is where that decision belongs. `degraded` is closed for the opposite reason and it is
+ingest closes it. So a reporter that renames a check ahead of an edit to this table costs one key a
+consumer does not yet render, and no `422` while the object stays within 256 B. One more check does not
+fit: the nine above serialize to 254 B, so a tenth passes the cap whatever its name, and the ingest
+answers `422`. Adding one to the table above moves the arithmetic and reds the gate, which is where that
+decision belongs. `degraded` is closed for the opposite reason and it is
 worth being explicit about why they differ: an unrenderable *badge* is a hole in the desk's own state
 model, while an unrecognised self-test result is one line of a drill-down. What declaring the set buys
 here is the bound above, and a consumer that knows which checks a healthy seat reports.
@@ -5861,7 +5870,7 @@ hook counters are exact.
 Every classifying predicate in the reporter reports both branch counts in
 `reporter.heartbeat.predicates`. **D2: the server alarms — `predicate_constant`, surfaced per seat,
 per predicate — when a predicate stops discriminating,** at a criterion that predicate's own volume
-can actually reach.
+can actually reach. **Not built:** the server stores these counts and shows them in the drill-down, and `server/app/Sweep/Predicates.php` alarms only on the server's own predicates.
 
 **The criterion is per predicate, because a threshold above a predicate's own evaluation rate is an
 alarm that can never fire, which is a decoration rather than a check.** Two of these predicates are
