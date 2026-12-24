@@ -1,17 +1,19 @@
 /**
  * A PART LIST's GEOMETRY — one part (`{ shape, params, at, rotate, scale }`, the vocabulary of
- * `resources/characters/creatures-3d.js`'s part lists) built with Three's geometry classes and moved to where it stands.
- * Hoisted out of `floor3d/creature-paint.js` at its second caller, `floor3d/furniture.js`, which builds a theme's
- * `piece3d()` part lists the same way (`docs/design/plan-13033-stage2-3d-floor.md` § 3.4; card#13033 stage 2 slice 4).
+ * `resources/characters/creatures-3d.js`'s part lists) built with Three's geometry classes and moved to where it stands
+ * (`docs/design/plan-13033-stage2-3d-floor.md` § 3.4), and the colour a part carries on its vertices, so parts of many
+ * colours merge into one geometry under one material.
  */
 
 import {
     BoxGeometry,
     CatmullRomCurve3,
+    Color,
     ConeGeometry,
     CylinderGeometry,
     Euler,
     ExtrudeGeometry,
+    Float32BufferAttribute,
     LatheGeometry,
     Matrix4,
     Quaternion,
@@ -77,4 +79,28 @@ export function partGeometry(part, detail = DETAIL.seat) {
     geo.applyMatrix4(m);
 
     return geo.index ? geo.toNonIndexed() : geo;
+}
+
+/**
+ * `geometry` with `colour` on every vertex, changed in place and returned. Only its position and normal are kept beside
+ * the colour: a caller that wants its texture coordinates reads them first and sets its own after.
+ */
+export function paintVertices(geometry, colour) {
+    const n = geometry.getAttribute('position').count;
+    const c = new Color(colour);
+    const colours = new Float32Array(n * 3);
+
+    for (let i = 0; i < n; i++) {
+        colours.set([c.r, c.g, c.b], i * 3);
+    }
+
+    for (const name of Object.keys(geometry.attributes)) {
+        if (name !== 'position' && name !== 'normal') {
+            geometry.deleteAttribute(name);
+        }
+    }
+
+    geometry.setAttribute('color', new Float32BufferAttribute(colours, 3));
+
+    return geometry;
 }

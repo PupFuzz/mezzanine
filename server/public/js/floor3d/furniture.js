@@ -71,7 +71,6 @@ import {
     BoxGeometry,
     BufferGeometry,
     Color,
-    Float32BufferAttribute,
     InstancedMesh,
     Matrix4,
     Quaternion,
@@ -79,7 +78,7 @@ import {
 } from '../vendor/three/three.module.js';
 import { mergeGeometries } from '../vendor/three/examples/jsm/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from '../vendor/three/examples/jsm/loaders/GLTFLoader.js';
-import { DETAIL, partGeometry } from './part-geometry.js';
+import { DETAIL, paintVertices, partGeometry } from './part-geometry.js';
 import { standsOnFloor } from './shade-rects.js';
 import { swimPose } from './swim.js';
 import { toon } from './toon.js';
@@ -285,26 +284,7 @@ function partsByDraw(parts, reduce) {
 
 /** A part list merged into one geometry at `detail`'s facets, each part's colour on its vertices, its edges marked. */
 function mergedParts(parts, detail) {
-    return marked(mergeGeometries(parts.map((part) => {
-        const geo = partGeometry(part, detail);
-        const n = geo.getAttribute('position').count;
-        const c = new Color(part.colour);
-        const colours = new Float32Array(n * 3);
-
-        for (let i = 0; i < n; i++) {
-            colours.set([c.r, c.g, c.b], i * 3);
-        }
-
-        for (const name of Object.keys(geo.attributes)) {
-            if (name !== 'position' && name !== 'normal') {
-                geo.deleteAttribute(name);
-            }
-        }
-
-        geo.setAttribute('color', new Float32BufferAttribute(colours, 3));
-
-        return geo;
-    }), false));
+    return marked(mergeGeometries(parts.map((part) => paintVertices(partGeometry(part, detail), part.colour)), false));
 }
 
 /**
