@@ -2847,8 +2847,8 @@ fleet, so the guards stay. These guards follow from that:
   compaction or an attention request that began after it is left alone. On any other session it is that session's own
   end, stamped early by a seat clock that stepped back, and it closes the session and everything open in it.
   ⚠ The two cannot be told apart once a session has been resumed: an exit stamped before the resume it follows, by a
-  clock that stepped back, leaves the session open until its next end stamped after the resume, or until the silence
-  close or offline quiescence.
+  clock that stepped back, leaves the session open until its next end stamped after the resume, or until offline
+  quiescence. The reporter's silence close does not reach it: the reporter dropped the session at its exit.
 
 ⚠ **The guards cover pairs; they do not make every composition converge.** A per-group guard
 compares an event with what its own group holds. It cannot apply the effects a NEWER event of another
