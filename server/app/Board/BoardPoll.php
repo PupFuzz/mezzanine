@@ -4,13 +4,18 @@ namespace App\Board;
 
 use App\Fold\Clock;
 use App\Ingest\Counters;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 /**
- * `docs/design/BOARD-TASK.md` — the board task-title producer: read every configured board, join
+ * `docs/design/BOARD-TASK.md` — the board task-title producer: read the configured boards, join
  * each card's `assigned_user_id` to a seat through `seats.board_user_id`, and upsert
- * `seat_board_task` for every mapped, unretired seat in ONE transaction.
+ * `seat_board_task` for every mapped, unretired seat, in ONE transaction.
+ *
+ * THREE READS (§ 6.7). Every poll asks for the cards touched since yesterday, one request for all the
+ * boards, which settles every seat holding one. A seat it does not settle keeps its row's answer once
+ * the board confirms the row's card. The whole boards are read only when a seat has no answer to keep.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ IT NEVER WRITES `seat_state`. That is § 2's whole conclusion and the first thing a reviewer
@@ -19,7 +24,7 @@ use Illuminate\Support\Facades\Log;
  * `mezzanine:rebuild` with no exclusion added to AT-D2-10.
  *
  * ⛔ A DEGRADED READ WRITES NOTHING AT ALL — § 7.3. Not one row, not `observed_at`, not a null-out.
- * Every board is read IN FULL before the transaction opens, and any failure on any page of any
+ * Every request is answered before the transaction opens, and any failure on any page of any
  * board abandons the poll before a single statement is issued. The attractive alternative —
  * writing `card_id = NULL` when the read failed — is indistinguishable from the board saying *no
  * card*, so every title on the floor would vanish on one failed request and `task.degraded` would
@@ -49,6 +54,21 @@ final class BoardPoll
     /** § 12 — a runaway guard, not a truncation policy; `CandidateRead` owns it. */
     public const PAGE_CAP = CandidateRead::PAGE_CAP;
 
+    /**
+     * § 12 — how far back the every-minute read looks. It decides cost and never the winner: a seat
+     * whose newest card is older is settled by `settle()`.
+     */
+    public const RECENT_DAYS = 1;
+
+    /**
+     * § 12 — the oldest row whose answer may be kept. Every card touched after it is in the recent read,
+     * whatever zone the board counts its dates in: a day's reach less the twelve hours a zone can take.
+     */
+    public const KEEP_FOR_MS = 12 * 3600 * 1000;
+
+    /** The configured board ids the last clean poll read, so a changed list is noticed (§ 6.7). */
+    private const BOARDS_KEY = 'mezzanine.board-poll.boards';
+
     public function run(?callable $say = null): BoardPollResult
     {
         $say ??= static function (string $line): void {};
@@ -56,7 +76,7 @@ final class BoardPoll
         $raw = trim((string) config('mezzanine.board.board_ids'));
 
         // § 9: unconfigured is not failure. Neither counter moves, and the job exits 0 — a job that
-        // failed every five minutes on a fleet with no board would train an operator to ignore it.
+        // failed every minute on a fleet with no board would train an operator to ignore it.
         if ($raw === '') {
             return BoardPollResult::unconfigured();
         }
@@ -74,9 +94,26 @@ final class BoardPoll
             // (null, counted) and never the poll: the card read below runs either way.
             $plan = LinkPass::prepare($boardIds, $base, $token);
 
-            // § 15.9: the read and § 4.2's fold are `CandidateRead`'s, which the compose path's live
+            $boards = implode(',', $boardIds);
+            $keepable = Cache::get(self::BOARDS_KEY) === $boards;
+            $since = now()->utc()->subDays(self::RECENT_DAYS)->format('Y-m-d');
+            $answers = self::settle(
+                CandidateRead::recentWinners($boardIds, $base, $token, $since),
+                $boardIds, $base, $token, $keepable ? Clock::toMs($observedAt) : null,
+            );
+            $complete = $answers === null;
+
+            // § 15.9: the full read and § 4.2's fold are `CandidateRead`'s, which the compose path's live
             // read shares; it neither counts nor logs, so a failure is counted below and only here.
-            $written = $this->write(CandidateRead::winners($boardIds, $base, $token, $say), $observedAt, $plan);
+            if ($complete) {
+                $answers = CandidateRead::winners($boardIds, $base, $token, $say);
+            }
+
+            $written = $this->write($answers, $complete, $observedAt, $plan);
+
+            if (! $keepable) {
+                Cache::forever(self::BOARDS_KEY, $boards);
+            }
         } catch (BoardPollFailed $failure) {
             $this->countFailure($failure);
 
@@ -115,6 +152,50 @@ final class BoardPoll
     }
 
     /**
+     * § 6.7 — `$winners` with an answer added for every mapped, unretired seat it left out, or null when
+     * one of those seats needs the whole boards read.
+     *
+     * A left-out seat's row is still the answer when it was read recently enough that any card assigned
+     * since is in the recent read, and the card it names, if it names one, is still this user's. No row,
+     * an older row, a card that is gone, or a changed board list (`$nowMs` null) leaves nothing to keep.
+     *
+     * @param  array<int, array<string, mixed>>  $winners
+     * @param  list<int>  $boardIds
+     * @return array<int, array<string, mixed>|null>|null board user id ⇒ card, or null for *no card*
+     */
+    private static function settle(array $winners, array $boardIds, string $base, string $token, ?int $nowMs): ?array
+    {
+        $rows = DB::table('seats')
+            ->leftJoin('seat_board_task', 'seat_board_task.seat_ref', '=', 'seats.id')
+            ->whereNotNull('seats.board_user_id')
+            ->whereNull('seats.retired_at')
+            ->get(['seats.board_user_id', 'seat_board_task.observed_at', 'seat_board_task.card_id']);
+
+        foreach ($rows as $row) {
+            $user = (int) $row->board_user_id;
+
+            if (isset($winners[$user])) {
+                continue;
+            }
+
+            if ($nowMs === null || $row->observed_at === null
+                || $nowMs - Clock::toMs($row->observed_at) > self::KEEP_FOR_MS) {
+                return null;
+            }
+
+            $winners[$user] = $row->card_id === null
+                ? null
+                : CandidateRead::card($boardIds, $base, $token, (int) $row->card_id);
+
+            if ($row->card_id !== null && ($winners[$user]['user'] ?? null) !== $user) {
+                return null;
+            }
+        }
+
+        return $winners;
+    }
+
+    /**
      * § 7.2 — one transaction, one row per mapped unretired seat, and `board_poll_ok` committed
      * with it — and, first in it, the link pass's writes (card#12447, § 4.4).
      *
@@ -126,12 +207,16 @@ final class BoardPoll
      * under it, and both other writers take the `seats` row before `seat_board_task`, so the order
      * is the same everywhere.
      *
-     * @param  array<int, array<string, mixed>>  $winners
+     * ⛔ A SEAT WHOSE USER WAS NOT SETTLED IS NOT WRITTEN. A mapping made after `settle()` read them, the
+     * link pass's own included, has no answer here, and *no card* would be a guess the next polls keep.
+     * After a full read (`$complete`) a user it did not return has no card.
+     *
+     * @param  array<int, array<string, mixed>|null>  $answers
      */
-    private function write(array $winners, string $observedAt, ?LinkPlan $plan = null): int
+    private function write(array $answers, bool $complete, string $observedAt, ?LinkPlan $plan = null): int
     {
         try {
-            return DB::transaction(function () use ($winners, $observedAt, $plan): int {
+            return DB::transaction(function () use ($answers, $complete, $observedAt, $plan): int {
                 // § 4.4's PHASE 2 FIRST, in this one transaction: its lock covers every `seats` row the link
                 // pass may write AND every mapped seat, in `id` order, so the read below re-takes locks this
                 // transaction already holds and a seat the pass just mapped gets its row in this same poll.
@@ -147,7 +232,11 @@ final class BoardPoll
                 $rows = [];
 
                 foreach ($seats as $seat) {
-                    $card = $winners[(int) $seat->board_user_id] ?? null;
+                    if (! $complete && ! array_key_exists((int) $seat->board_user_id, $answers)) {
+                        continue;
+                    }
+
+                    $card = $answers[(int) $seat->board_user_id] ?? null;
 
                     $rows[] = [
                         'seat_ref' => (int) $seat->id,

@@ -26,20 +26,18 @@ Artisan::command('inspire', function () {
 Schedule::command('mezzanine:purge')->hourly()->withoutOverlapping();
 
 /*
- * `docs/design/FLEET-STATE.md § 2.1`'s **board poll** process — every 5 minutes, the cadence
+ * `docs/design/FLEET-STATE.md § 2.1`'s **board poll** process — every minute, the cadence
  * `docs/design/BOARD-TASK.md § 3.2` settles. A schedule entry and not a supervised daemon, for the
- * reason the purge entry above gives: one bounded read per configured board, then one transaction.
+ * reason the purge entry above gives: a bounded read of the configured boards, then one transaction.
  *
- * `withoutOverlapping()` so a slow board does not start a second poll beside the first — and with
- * an EXPIRY, which § 3.1 makes part of the design rather than a deployment detail: the framework's
- * default lock lasts a day, so a poll killed mid-run would hold it long after every title it was
- * protecting had aged out at D2 § 4.9's 30-minute bound.
+ * `withoutOverlapping()` so a poll slower than a minute makes the next ticks skip instead of starting
+ * a second poll beside it — and with an EXPIRY, which § 3.1 makes part of the design rather than a
+ * deployment detail: the framework's default lock lasts a day, so a poll killed mid-run would hold it
+ * long after every title it was protecting had aged out at D2 § 4.9's 30-minute bound.
  *
- * TEN MINUTES, and the bound is what derives it (BOARD-TASK.md § 12's row). Last good poll at T;
- * the next starts at T+5 and is killed holding the lock; the lock frees at T+5+E and the next tick
- * after that polls. That poll must land before T+30 or every title drops, so E + 5 (the wait for a
- * tick) + 5 < 30, i.e. E < 20. Below that, E must exceed a LIVE poll's own length, or a slow poll
- * gets a second copy beside it: every request is capped at 20 s and a poll is sized at "fifteen
- * requests" (§ 12's timeout row) — 5 minutes. Ten sits between the two with margin either way.
+ * TEN MINUTES, derived in BOARD-TASK.md § 12's row. It must exceed a LIVE poll's own length, or a slow
+ * poll gets a second copy beside it: the longest is the occasional full read of every board, about fifty
+ * pages. And it must end well inside the 30-minute bound: with the last good poll at T, a poll killed at
+ * T+1 holding the lock is followed by another at T+12.
  */
-Schedule::command('mezzanine:board-poll')->everyFiveMinutes()->withoutOverlapping(10);
+Schedule::command('mezzanine:board-poll')->everyMinute()->withoutOverlapping(10);

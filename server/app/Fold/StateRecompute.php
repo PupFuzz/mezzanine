@@ -59,7 +59,7 @@ class StateRecompute
 
     /**
      * D2 § 4.9's tier-1 freshness bound — 30 minutes, measured from `seat_board_task.observed_at`
-     * (`BOARD-TASK.md § 3.2` derives it as six board-poll cadences; D2 § 12 carries the row).
+     * (`BOARD-TASK.md § 3.2` derives it in minutes of board outage; D2 § 12 carries the row).
      * Inclusive: a row exactly at the bound still answers.
      */
     public const BOARD_TITLE_BOUND_MS = 30 * 60 * 1000;

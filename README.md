@@ -462,8 +462,9 @@ php artisan mezzanine:seat-board-user --seat=<seat_id> --clear                  
    and `board_link_site_mismatch`; `board_link_failed` on `GET /api/fleet/health` counts a members read the
    pass could not use. A seat with no board shows its in-progress to-do in the bubble instead.
 
-`mezzanine:board-poll` then runs every five minutes from the existing `schedule:run` crontab entry,
-so `bin/supervision.sh` needs no change. A desk shows the most recently updated card assigned to its
+`mezzanine:board-poll` then runs every minute from the existing `schedule:run` crontab entry,
+so `bin/supervision.sh` needs no change. A newly assigned card shows on its desk within about a
+minute. A desk shows the most recently updated card assigned to its
 board user; a board user can be mapped to one seat at a time, and retiring a seat frees its board
 user. If the board stops answering, each board title keeps showing for 30 minutes and then gives way
 to the telemetry title, marked degraded. `GET /api/fleet/health` counts polls in `board_poll_ok` and
