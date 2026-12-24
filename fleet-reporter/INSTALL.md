@@ -284,11 +284,12 @@ hook reads the config when it fires, so the next tool call uses the new value an
 
 **What `"full"` does not redact.** The redactor replaces the shapes it knows: tokens with a known prefix, the value
 after a word such as `password` or `token`, e-mail and IP addresses, dotted host names under a listed top-level
-domain, the user name in a home path. A label, a title or a purpose is otherwise sent as written, so these leave the
+domain, the user name in a home path that goes on past it (`/home/jane/notes.txt`). A label, a title or a purpose is otherwise sent as written, so these leave the
 seat when an agent writes them:
 
 - a host name with no dot: `Restart db-prod-01`;
 - a person's, a company's or a project's name: `Ask Jane Doe at Acme Corp`;
+- a user name that ends its path, with no `/` after it (`\` on Windows): `cd /home/jane`;
 - a password in plain prose, with no such word directly before it: `Log in to staging with hunter2`.
 
 D1 § 7.3 lists the other shapes that pass. `"paths"` and `"none"` send no free text. A file path under `"paths"` can

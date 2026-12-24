@@ -3926,27 +3926,39 @@ here is the bound above, and a consumer that knows which checks a healthy seat r
 rather than by silence.** Their caps are guards against a reporter bug — a member set that grew while
 this document stood still — not operational paths, and neither
 `data_truncated.reporter.heartbeat.predicates` nor `data_truncated.reporter.heartbeat.selftest`
-exists or can fire ([§ 9.3](#93-degradation-counters)). **The three caps also compose under the
-enclosing one:** every heartbeat field at its worst at once — `counters` at its 1.5 KiB cap,
-`predicates` and `selftest` at the two worst cases above, `degraded` carrying all twelve of its
-members, and every integer at **its own** stated bound — 16 digits for the four whose rows state no
-ceiling, and the row's own maximum for the five [§ 6.0](#60-conventions-and-how-harness-payloads-are-read)
-rule 5 clamps, which therefore cannot reach 16 digits. Composing as if they could overstates the total
-by 63 B, which is the drift a maintainer re-deriving from a looser sentence would file as a bug. The
-composition serializes to **3,001 B of the 3 KiB `data` cap**
-([§ 4.3](#43-common-per-event-fields)), 71 B spare, so the counters rule reducing to 1.5 KiB is what
-keeps the event valid and nothing else has to. ⚠ **One triple is taken at its REACHABLE JOINT maximum,
-not at each member's own:** a current reporter never sends a name beside `undeclared`, and never a
-role beside anything but `checked` — the reporter's obligation stated under the field table above —
-so the 48 B name beside a 48 B role (`"checked"`) outweighs it beside `"disagreed"` and a `null`
-role, and the triple's worst case is name, `"checked"` and role at 48 B each. Taking the three maxima
-independently gives **3,004 B** — the figure a hand re-derivation reaches if this sentence is missed,
-and not a correction to the one above; no cap or threshold moves either way.
+exists or can fire ([§ 9.3](#93-degradation-counters)). ⚠ **The three caps do not compose under the
+enclosing one by their declared bounds; they do by the values a seat can produce.** With every
+heartbeat field at its declared worst at once — `counters` at its 1.5 KiB cap, `predicates` and `selftest`
+at the two worst cases above, `degraded` carrying all twelve of its members, both declared names and the
+role at 48 B, the board pair at its longest, and every integer at **its own** stated bound (16 digits for
+the four whose rows state no ceiling, and the row's own maximum for the five
+[§ 6.0](#60-conventions-and-how-harness-payloads-are-read) rule 5 clamps) — `data` serializes to
+**3,148 B, 76 B over the 3 KiB cap** ([§ 4.3](#43-common-per-event-fields)). No seat reaches it: the excess
+is all in 16-digit integers, and 16 digits of `uptime_s` is thirty million years. With `uptime_s` and
+`oldest_unsent_age_s` at nine digits (thirty years), `spool_lag_events` at six (the 32 MiB spool holds
+fewer than a million lines), `counters_omitted` at three and every predicate branch count at nine (a
+billion evaluations), and everything else at its declared worst, `data` is **3,041 B, 31 B spare**. The
+counters rule reducing to 1.5 KiB keeps such an event valid, and 31 B is all the room there is: a member
+added to this heartbeat owes this sum again first.
+
+**What a heartbeat over the cap would cost.** Nothing in the reporter shortens a heartbeat past the
+counters rule, so it would be sent, and the ingest would answer `422 invalid_event` for `data`
+([§ 12.1](#121-validation-order) step 9). Batches are atomic ([§ 12.4](#124-batches-are-atomic)), so every
+event in that request is refused with it, and the reporter quarantines the batch permanently
+([§ 11.5](#115-retry-and-backoff)). A field that stays that long does the same to every request that
+carries a heartbeat.
+
+**One triple is taken at its REACHABLE JOINT maximum, not at each member's own:** a current reporter
+never sends a name beside `undeclared`, and never a role beside anything but `checked` — the reporter's
+obligation stated under the field table above — so the 48 B name beside a 48 B role (`"checked"`)
+outweighs it beside `"disagreed"` and a `null` role, and the triple's worst case is name, `"checked"` and
+role at 48 B each. The roundtable pair carries no role, so its worst case is a 48 B name beside
+`"disagreed"`.
 `D2-CITED:` [D2 § 8.3.2](FLEET-STATE.md#832-worked-worst-case-delta) composes the same pair
-independently, and rightly: its block is declared an unreachable size bound, while this total bounds
-an event a seat can emit. Unlike the two worst cases it composes, this total is
-**not** re-derived by `tools/design/verify-event-schema.py`: it is hand-verified, so an editor who
-moves a bound in the field table above owes it a re-derivation by hand. The residual is an editor who
+independently, and rightly: its block is declared an unreachable size bound, while the second total here
+bounds an event a seat can emit. Unlike the two worst cases they compose, these two totals are
+**not** re-derived by `tools/design/verify-event-schema.py`: they are hand-verified, so an editor who
+moves a bound in the field table above owes them a re-derivation by hand. The residual is an editor who
 adds a row to [§ 9.4](#94-the-predicate-constant-alarm)'s table or the one
 above and does not re-run the two objects' own arithmetic; the verifier re-derives that and
 [AT-22](#at-22-a-maximally-degraded-seat-still-heartbeats) asserts both serializations at their worst
@@ -8523,7 +8535,7 @@ events/seat/day, and every row below that says "the ceiling" means that sum.
 | `reporter.heartbeat.counters` cap | 1.5 KiB | **Chosen** — above [§ 9.3](#93-degradation-counters)'s ~30 named counters at ~32 B an entry, and below what its open-ended counter families can reach. It is the one heartbeat object a seat can grow past its cap, which is why it is the one that states a reduction rule | [§ 6.14](#614-reporterheartbeat) |
 | `reporter.heartbeat.predicates` cap | 512 B; worst case **394 B** | **Derived** — one member per [§ 9.4](#94-the-predicate-constant-alarm) predicate: `2 + 5×(21 + 32) + 123 + 4`, both branch counts at the 16-digit JS-safe-integer ceiling. 118 B spare, so the cap is a guard rather than a path and the field owes no reduction rule ([§ 6.0](#60-conventions-and-how-harness-payloads-are-read) rule 5). Re-derived by `tools/design/verify-event-schema.py`, never trusted as written | [§ 6.14](#614-reporterheartbeat) |
 | `reporter.heartbeat.selftest` cap | 256 B; worst case **254 B** | **Derived** — one member per check [§ 6.14](#614-reporterheartbeat)'s member table declares: `2 + 9×9 + 163 + 8`. 2 B spare, same exemption, re-derived by the same tool; card#12180's `token_accepted` is the eighth and card#12239's `rt_name_ok` the ninth, and § 6.14 states that no tenth fits | [§ 6.14](#614-reporterheartbeat) |
-| Worst-case heartbeat `data` | 3,001 B of the 3 KiB cap | **Derived** — every field at its worst at once, each integer at its own stated bound; [§ 6.14](#614-reporterheartbeat) owns that composition and it is deliberately not restated here. 71 B spare, so the counters reduction rule alone is what keeps a maximally-degraded heartbeat inside [§ 4.3](#43-common-per-event-fields)'s cap. Unlike the two rows above, this figure is **hand-verified**: `tools/design/verify-event-schema.py` does not re-derive it | [§ 6.14](#614-reporterheartbeat) |
+| Worst-case heartbeat `data` | 3,148 B at the declared bounds, 76 B over the 3 KiB cap; 3,041 B at the largest values a seat can produce, 31 B spare | **Derived** — every field at its worst at once; [§ 6.14](#614-reporterheartbeat) owns both compositions, says why the first is unreachable and what a heartbeat over the cap would cost, and is deliberately not restated here. Unlike the two rows above, these figures are **hand-verified**: `tools/design/verify-event-schema.py` does not re-derive them | [§ 6.14](#614-reporterheartbeat) |
 | Wire enum fields, and how many are classified | all of them — the figure is deliberately not written here: `python3 tools/design/verify-event-schema.py` prints it on every run, as `enum fields re-derived: N, M classified` | **Derived** — re-derived from [§ 6](#6-event-kinds)'s field tables by `tools/design/verify-event-schema.py` on every run, which fails on any row absent from [§ 6.0](#60-conventions-and-how-harness-payloads-are-read)'s classification table. Stated as a population, never as a maintained list | [§ 6.0](#60-conventions-and-how-harness-payloads-are-read) |
 | Session `inferred_silence` | 90 min | Derived — 1.5× the 60 min `Task` orphan ceiling, the longest legitimate silence inside a live session **that is not waiting on a human**; a session holding an open attention request is never closed by it (card#9527). Cheap to be wrong now that an early close is reversible (`session_reopened` re-derives it) | [§ 6.2](#62-sessionend) |
 | Compaction close timeout | 10 min | Derived — ~10× a typical one-minute compaction | [§ 6.10](#610-compactionend) |
