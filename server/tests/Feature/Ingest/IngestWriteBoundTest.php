@@ -7,7 +7,6 @@ use App\Ingest\IngestPipeline;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
-use Illuminate\Testing\TestResponse;
 use Tests\Feature\Fold\CommittedSeatTestCase;
 use Tests\Feature\Fold\ConcurrencyError;
 
@@ -28,28 +27,9 @@ use Tests\Feature\Fold\ConcurrencyError;
  */
 class IngestWriteBoundTest extends CommittedSeatTestCase
 {
-    private string $token;
-
     protected function install(): string
     {
         return 'ingest-write-bound';
-    }
-
-    protected function setUp(): void
-    {
-        parent::setUp();
-
-        // A known plaintext for this seat, committed — the rig issues its token through the command,
-        // which prints the plaintext rather than returning it. Removed with the seat's rows at teardown.
-        $this->token = 'mzn_'.rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
-
-        DB::connection(self::FIXTURE)->table('ingest_tokens')->insert([
-            'token_hash' => hash('sha256', $this->token),
-            'prefix' => substr($this->token, 0, 12),
-            'seat_ref' => $this->seatRef,
-            'created_at' => now()->format('Y-m-d H:i:s.v'),
-            'created_by' => 'suite',
-        ]);
     }
 
     public function test_the_ingest_session_carries_the_bounds_and_no_other_session_does(): void
@@ -158,20 +138,5 @@ class IngestWriteBoundTest extends CommittedSeatTestCase
     {
         return (int) DB::connection(self::FIXTURE)->table('seat_counters')->where('seat_ref', $this->seatRef)
             ->where('name', 'like', 'batches\\_refused.%')->sum('value');
-    }
-
-    /** @param  array<string, mixed>  $body */
-    private function postOn(string $connection, array $body): TestResponse
-    {
-        return $this->on($connection, fn () => $this->call(
-            'POST',
-            '/api/ingest/events',
-            server: [
-                'REMOTE_ADDR' => '203.0.113.10',
-                'CONTENT_TYPE' => 'application/json; charset=utf-8',
-                'HTTP_AUTHORIZATION' => 'Bearer '.$this->token,
-            ],
-            content: json_encode($body, JSON_UNESCAPED_SLASHES),
-        ));
     }
 }
