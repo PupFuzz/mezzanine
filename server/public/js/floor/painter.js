@@ -1395,8 +1395,8 @@ export function createPainter({ host = document.getElementById('floor-drawing'),
 
         // ⛔ THE FLOOR NEVER DRAWS A TILE's IMAGE (FLOOR.md § 10.6 item 6). Each grid in the scene's order — the
         // hallway's, then each room's — is its flat `--scene-floor` fill, its theme's plane over it (the floor,
-        // the light, the accent region, the walls and the landing), then the standing pieces placed on it, each
-        // its theme's document at its tile's cell rect, in tile order.
+        // the light, the accent region, the walls and the landing), its desks' rugs, then the standing pieces
+        // placed on it, each its theme's document at its tile's cell rect, in tile order.
         const tiles = node('g', { class: 'tiles' }, svg);
 
         for (const plane of scene.planes) {
@@ -1407,6 +1407,14 @@ export function createPainter({ host = document.getElementById('floor-drawing'),
 
                 if (uris !== null) {
                     art(tiles, uris[0], plane, plane.doc.asset, 'theme-plane');
+                }
+            }
+
+            for (const rug of scene.rugs.filter((r) => r.room === plane.install_id)) {
+                const uris = themeUris(rug.doc.asset, rug.doc.theme, [rug.doc]);
+
+                if (uris !== null) {
+                    art(tiles, uris[0], rug, rug.doc.asset, 'theme-rug');
                 }
             }
 
