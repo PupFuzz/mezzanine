@@ -266,6 +266,17 @@ survived the correction, the derivation did not.
 reap-at-cap invocation, which is the worst case and therefore the one the p99 must be taken over — and
 if a real seat exceeds it, the fix is in the reporter, not in the number.
 
+**Every hook is registered blocking, without the harness's `async` key** (card#15512). The harness starts an
+`async` hook and goes on at once, so two hooks of one session can finish in either order, and what a hook writes
+depends on the hooks before it having finished. Each hook reads the index as it stands, and its events take their
+time and their place in the spool only when it takes the write lock ([§ 11.2](#112-spool-line-format)). Measured
+with overlapping hooks of this reporter: a `PostToolUse` that finishes before its `PreToolUse` closes another open
+call by the `sole_open` or `lifo_tool_name` rule, or is reported as a synthesized pair, and its own call stays open
+until a reap calls it `aborted`; with only `PostToolUse` non-blocking, a `Stop` can overtake the turn's last close
+and name a finished call in `aborted_call_ids`, which renders the seat `unknown` instead of idle. The harness
+also documents no limit on how many `async` hooks run at once and enforces no `timeout` on them, where a blocking hook
+holds its session back. Making a hook non-blocking needs an order taken when the hook starts, which this design does not have.
+
 ### 2.3 The flusher must be alive whenever the seat is
 
 The heartbeat is only a liveness signal if its absence means something. Two mechanisms, both required
@@ -274,7 +285,11 @@ on Linux and macOS; on Windows only the second is built (item 1 says why):
 1. **Supervised start** — the flusher is registered with a supervisor that runs as the seat's own
    account and needs no root. **On Linux, for a seat without root or lingering (this project's Linux
    seats), that is the user crontab**: an `@reboot` entry plus a minutely entry under `flock -n`. The minutely
-   entry does nothing while its started copy runs, and starts it again once it has exited. This is the
+   entry does nothing while its started copy runs, and starts it again once it has exited. Nor does it start a
+   Node process while a flusher some hook started is alive (card#15512): the line first looks at `flusher.lock`
+   with `find -mmin -1` and stops there when the lock was touched in the last minute. A minute is inside item
+   2's 90 s, and a start that finds a lock younger than 90 s exits at once, so the line skips only starts that would
+   have done nothing. This is the
    pattern `bin/supervision.sh` uses for the server's daemons. A `systemd --user` unit cannot be the
    start on such a seat: without lingering, the user manager neither starts at boot nor outlives the
    account's last logout (`loginctl(1)`, `enable-linger`). The Linux seat installed so far (card#9368)
