@@ -280,12 +280,13 @@ export function createPainter({ host = document.getElementById('floor-drawing'),
     };
     // THE ONE CACHE OF CHARACTER ART: asset and drawing → its frame URIs, made once each. The character tree
     // holds none (it is pure, `resources/characters/index.js`), so this Map is the whole of what a page
-    // keeps. An intern's key is minted per dispatch, so an intern this paint no longer draws is dropped
-    // from it (`interns` below) — that is what bounds the INTERNS' entries. A seat's entries are kept, as the
+    // keeps. An intern's key is minted per dispatch, so an intern this paint draws neither at its desk nor walking is
+    // dropped from it (`evictInterns()`) — that is what bounds the INTERNS' entries. A seat's entries are kept, as the
     // pixel tree's cache kept them: those are bounded by the distinct seats a page has drawn, each in at most
     // its walk and the drawings the tree has for poses (`poseFrames()`), not dropped.
     const frames = new Map();
-    // The interns whose frames are held, and those this paint drew.
+    // The interns whose frames are held, and those this paint drew — recorded by `characterFrames()`, which makes
+    // every frame held, so the eviction knows of each drawing of an intern, seated or walking.
     const interns = new Set();
     let drawnInterns = new Set();
     // The characters a held loop or a walk steps this paint, each `[el, uris, loopFrom, offset, window]`: its frames,
@@ -396,6 +397,11 @@ export function createPainter({ host = document.getElementById('floor-drawing'),
         // A layout whose clear rects differ by desk must add them here.
         const key = `${intern === 'chibi' ? `${asset}~chibi` : intern !== null ? asset : at === null ? `${asset}#walk` : `${asset}#${at.pose}/${at.glyph ?? ''}@${at.desk_top}`}~${species}`;
 
+        if (intern !== null) {
+            interns.add(asset);
+            drawnInterns.add(asset);
+        }
+
         if (!frames.has(key)) {
             try {
                 // § 10.4's frame contract item 3 (card#12448): an intern's frames are the tree's `internFrames()` — the
@@ -414,6 +420,20 @@ export function createPainter({ host = document.getElementById('floor-drawing'),
         }
 
         return frames.get(key);
+    };
+
+    /** The frames of every intern this paint did not draw, dropped — after its desks and its walkers are painted. */
+    const evictInterns = () => {
+        for (const asset of interns) {
+            if (!drawnInterns.has(asset)) {
+                interns.delete(asset);
+
+                // An intern's frames are held under its asset and its body (`characterFrames()`).
+                for (const key of [...frames.keys()].filter((k) => k.startsWith(`${asset}~`))) {
+                    frames.delete(key);
+                }
+            }
+        }
     };
 
     /** An image in its rect. Tiles stretch to their cell (`none`); the desk's art is `art()`'s. */
@@ -604,8 +624,6 @@ export function createPainter({ host = document.getElementById('floor-drawing'),
                         const chibi = e.activity === 'idle' || fade !== null ? characterFrames(e.key, e.asset, e.species, null, 'chibi') : null;
 
                         if (drawn !== null) {
-                            interns.add(e.asset);
-                            drawnInterns.add(e.asset);
                             const cls = e.untitled ? 'intern untitled' : 'intern';
 
                             if (fade !== null && chibi !== null) {
@@ -1493,17 +1511,6 @@ export function createPainter({ host = document.getElementById('floor-drawing'),
 
         const deskNodes = new Map(scene.desks.map((desk) => [desk.key, paintDesk(desks, desk)]));
 
-        for (const asset of interns) {
-            if (!drawnInterns.has(asset)) {
-                interns.delete(asset);
-
-                // An intern's frames are held under its asset and its body (`characterFrames()`).
-                for (const key of [...frames.keys()].filter((k) => k.startsWith(`${asset}~`))) {
-                    frames.delete(key);
-                }
-            }
-        }
-
         for (const key of documents.keys()) {
             if (!drawnDocuments.has(key)) {
                 documents.delete(key);
@@ -1559,6 +1566,9 @@ export function createPainter({ host = document.getElementById('floor-drawing'),
                 return door === undefined ? null : { clip: door.clip, fade: door.fadeRuns === null ? null : fade };
             },
         }));
+
+        evictInterns();
+
         const depths = scene.desks.map((desk) => ({ key: desk.key, depth_y: desk.depth_y }));
         const deskNode = (key) => deskNodes.get(key);
 
