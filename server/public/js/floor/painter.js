@@ -62,9 +62,6 @@ import { LIGHTING } from '../desk/desk-poses.js';
 // The cab's drawing is `cab-paint.js`'s since card#12113 (both pages draw it); its names stay readable from here.
 export { CAB, CAB_STYLE, LANDING, LOBBY_VIEW, OFFICE, THEME_REGISTRY, cabLeaves, cabTheme, drawCabInterior, drawFloorView, drawLobbyView, drawOfficeView, paintCab, rideLeaves, svgUri, themeInputs, themeModule } from './cab-paint.js';
 
-/** The furniture box — `resources/floor/furniture-box.js`, by the asset route. */
-export const FURNITURE_MODULE = '/art/floor/furniture-box.js';
-
 /** The character tree's entry — `resources/characters/index.js`, by the asset route. */
 export const CHARACTER_TREE = '/art/characters/index.js';
 
@@ -164,12 +161,14 @@ ${CAB_STYLE}
 `;
 
 /**
- * The art modules, each or `null` with the failed asset id beside it: the furniture box, the character tree,
- * the theme registry — and every theme the registry names (FLOOR.md § 10.6 item 1), each under its own asset
- * id `theme:<name>`, so a theme whose import is rejected is § 9 F14's for the floors drawn in it (item 8).
+ * The art modules, each or `null` with the failed asset id beside it: the character tree, the theme registry —
+ * and every theme the registry names (FLOOR.md § 10.6 item 1), each under its own asset id `theme:<name>`, so a
+ * theme whose import is rejected is § 9 F14's for the floors drawn in it (item 8). ⛔ ONLY ART THE FLOOR CAN BE
+ * DRAWN WITHOUT IS LOADED HERE: the furniture box, which every rect is laid out in, comes with the page
+ * (`floor-page.js`).
  *
- * @returns {Promise<{furniture: object|null, characters: object|null, registry: object|null,
- *          themes: Object<string, object|null>, failed: list<string>}>}
+ * @returns {Promise<{characters: object|null, registry: object|null, themes: Object<string, object|null>,
+ *          failed: list<string>}>}
  */
 export async function loadArt() {
     const failed = [];
@@ -183,11 +182,11 @@ export async function loadArt() {
         }
     };
 
-    const [furniture, characters, registry] = await Promise.all([load(FURNITURE_MODULE), load(CHARACTER_TREE), load(THEME_REGISTRY)]);
+    const [characters, registry] = await Promise.all([load(CHARACTER_TREE), load(THEME_REGISTRY)]);
     const names = registry === null ? [] : [...registry.THEMES];
     const modules = await Promise.all(names.map((name) => load(themeModule(name), `theme:${name}`)));
 
-    return { furniture, characters, registry, themes: Object.fromEntries(names.map((name, i) => [name, modules[i]])), failed };
+    return { characters, registry, themes: Object.fromEntries(names.map((name, i) => [name, modules[i]])), failed };
 }
 
 /**
