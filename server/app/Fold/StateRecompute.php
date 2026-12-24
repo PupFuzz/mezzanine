@@ -59,7 +59,7 @@ class StateRecompute
 
     /**
      * D2 § 4.9's tier-1 freshness bound — 30 minutes, measured from `seat_board_task.observed_at`
-     * (`BOARD-TASK.md § 3.2` derives it as six board-poll cadences; D2 § 12 carries the row).
+     * (`BOARD-TASK.md § 3.2` derives it in minutes of board outage; D2 § 12 carries the row).
      * Inclusive: a row exactly at the bound still answers.
      */
     public const BOARD_TITLE_BOUND_MS = 30 * 60 * 1000;
@@ -159,8 +159,7 @@ class StateRecompute
     public function after(FoldEvent $e, array $before): bool
     {
         $this->writeSnapshotColumns($e);
-        // The event's own receipt is the instant of any `idle` edge this event mints (card#9418).
-        $this->writeDerivedColumns($e->seatRef, $e->receivedAt);
+        $this->writeDerivedColumns($e->seatRef, $e);
 
         return $this->settle(
             seatRef: $e->seatRef,
@@ -379,14 +378,23 @@ class StateRecompute
      * The derived columns: the two axes, their collapse, the open-fact pointers, the badges and
      * § 4.9's task title (tier 1 over tier 3, `task()`).
      *
-     * @param  ?string  $edgeAt  the server-clock receipt of the event being applied, or null for a
-     *                           writer with no event (the sweeper, the retirement act) — the
-     *                           instant an `idle` edge minted by THIS recompute is stamped with
+     * @param  ?FoldEvent  $applied  the event being applied, or null for a writer with none (the
+     *                               sweeper, the retirement act, a quarantine). Its server-clock
+     *                               receipt is the instant an `idle` edge minted by THIS recompute is
+     *                               stamped with, and it is the cursor `fold_lag` is judged from
      */
-    private function writeDerivedColumns(int $seatRef, ?string $edgeAt): void
+    private function writeDerivedColumns(int $seatRef, ?FoldEvent $applied): void
     {
         $facts = SeatFacts::for($seatRef);
         $state = DB::table('seat_state')->where('seat_ref', $seatRef)->first();
+
+        // An applied event IS the seat's cursor, but the cursor columns are written after this
+        // recompute, once per window (§ 6.5). Read as stored they are the last window's, so the lag
+        // would be judged as if this event were still unfolded and its badge would outlive the catch-up.
+        if ($applied !== null) {
+            $state->fold_cursor_event_id = $applied->id;
+            $state->fold_cursor_received_at = $applied->receivedAt;
+        }
 
         $nowSql = Clock::sql(now());
         $nowMs = Clock::toMs($nowSql);
@@ -462,7 +470,7 @@ class StateRecompute
             'open_calls' => $facts->openCalls,
             'open_turn' => $facts->openTurn,
             'open_attention_ref' => $openAttention,
-            'idle_since' => $this->idleSince($state, $activity, $edgeAt ?? $nowSql),
+            'idle_since' => $this->idleSince($state, $activity, $applied?->receivedAt ?? $nowSql),
             'server_badges' => json_encode($badges),
             'badge_first_seen' => json_encode(
                 // The NEW server set over the stored row — the new set on the LEFT, because `+` keeps

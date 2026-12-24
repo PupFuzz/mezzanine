@@ -611,7 +611,8 @@ controls are configured with, and the probe reads it):
   1's home tilt, so the floor opens as the slab showed it — at the fit distance: set directly from those spherical
   figures, never by a library fit (`camera-controls`'s fit rounds to an axis view; `OrbitControls` has none). *Fit the
   floor* is the same pose, re-derived on resize; a setting, no glide (§ 6.5). The browser leg asserts the polar angle
-  is 50° ± 0.5° at entry and after *Fit*. ⚠ **As built (card#13033, the operator's *"fit the entire floor in the full
+  is 50° ± 0.5° at entry and after *Fit*. ⚠ **As built (card#15491): the entry's polar is 36°** — the operator's choice
+  among rendered angles (`FLOOR.md` § 12's *Floor 3-D camera*) — and the browser leg reads `HOME_POLAR`. ⚠ **As built (card#13033, the operator's *"fit the entire floor in the full
   available width of the browser"*): the entry's distance is not the sphere's fit** but the least at which the room
   box's eight corners project inside the stage less `ENTRY_MARGIN` (8 px) — `stack-model.js`'s `framingDistance()`,
   the focus pose's search — so the floor spans the stage's width, or its height on a stage too short for that; the
@@ -937,7 +938,7 @@ recorded on the card*.
    uncaught exception; a WebGL 2 context; **the URL** — `/floor/aimla/3d` after the first paint's `replaceState`, and
    `/floor/aimla/3d/<seat>` after a reload of that form with the desk's panel open (plant: `routeOf()` ignoring the
    route kind → the 2-D form written at the first paint; `seatSegment()` ignoring it → the seat read as `3d`); the
-   polar angle within 0.5° of 50° at entry and after *Fit* (plant: the entry set by azimuth and distance alone → the
+   polar angle within 0.5° of 50° (as built `HOME_POLAR`, 36°) at entry and after *Fit* (plant: the entry set by azimuth and distance alone → the
    library's default polar); the CSS2D container's children in `readingOrder()` — per desk name, status, chip,
    facts, bubble — after three renders **and after a late-arriving desk** (a `seat.delta` admitting a seat after the
    first render; plant: the late label appended instead of inserted → out of order); one element per label and the
@@ -1300,7 +1301,7 @@ Applied by **revision 2** (this commit), each a diff to the owning text with its
    over the scene — unchanged, through `CSS2DRenderer`. Supersedes: row 49's oblique FOR THE 3-D FLOOR ROUTE; the
    2-D route keeps row 49 while it exists (slice 7 decides which route is `/floor/{floor}`).
 2. **§ 4.5's camera bullet** — the 3-D floor's camera: `OrbitControls` **reading the pointer itself** (the one page
-   off the house gesture wire), the limits of § 3.6 (88°, 1.2 units, 50°; the near plane's figure stays this plan's,
+   off the house gesture wire), the limits of § 3.6 (88°, 1.2 units, 50°; as built the entry is 36°, § 3.6; the near plane's figure stays this plan's,
    § 12 item 2, since § 12 of `FLOOR.md` binds a figure to a sentence and the sentence there says only that the
    corners stay above the plane), right-drag pan, the keyboard map through the house keys wire, reduced motion. Supersedes: nothing on the 2-D pages (row 39 binds them); item 49's
    *right-drag is the browser's* is amended for the 3-D floor by the operator's Q2 answer.
@@ -1308,7 +1309,7 @@ Applied by **revision 2** (this commit), each a diff to the owning text with its
 4. **§ 1.2's library row** — the adopted addons named beside Three.js.
 5. **§ 10.1 clause 1** — `.glb` admitted, with the fourth clause's four checks, landing with slice 1's gate change.
 6. **§ 10.6's theme model** — the optional `piece3d` export.
-7. **§ 12** — rows *Floor 3-D camera* (88°, 1.2 units, 50°) and *Floor 3-D cut-away* (0.15 units, 150 ms), each
+7. **§ 12** — rows *Floor 3-D camera* (88°, 1.2 units, 50°; as built 36°, § 3.6) and *Floor 3-D cut-away* (0.15 units, 150 ms), each
    citing the section that carries the figure (`verify-floor.py`'s G4 holds each integer there as a whole token).
 8. **§ 6.3's timer bullet** — the renderer's frame loop and its stop (M2).
 9. **§ 13 row 119** — the 2026-11-11 ruling, decided, with § 2's rejected alternatives; **§ 14 item 49** — the lead

@@ -168,8 +168,8 @@ const polar = deg(Math.acos(rel.y / Math.hypot(rel.x, rel.y, rel.z)));
 
 printed.entry_polar_deg = polar;
 
-if (Math.abs(polar - 50) > 0.5 || Math.abs(rel.x) > 1e-9 || !(rel.z > 0) || e.target.x !== 0 || e.target.y !== 0 || e.target.z !== 0) {
-    legs.limits.push(`the entry stands at ${polar}° from vertical, ${JSON.stringify(rel)} from ${JSON.stringify(e.target)} — not the centre from the front at 50°`);
+if (Math.abs(polar - 36) > 0.5 || Math.abs(rel.x) > 1e-9 || !(rel.z > 0) || e.target.x !== 0 || e.target.y !== 0 || e.target.z !== 0) {
+    legs.limits.push(`the entry stands at ${polar}° from vertical, ${JSON.stringify(rel)} from ${JSON.stringify(e.target)} — not the centre from the front at 36°`);
 }
 
 // ── the entry frames the room box edge to edge ─────────────────────────────────────────────

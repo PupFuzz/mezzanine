@@ -8,10 +8,11 @@ use App\Support\ByteTruncation;
 use Illuminate\Http\Client\ConnectionException;
 
 /**
- * Every configured board, read in full, folded to `docs/design/BOARD-TASK.md § 4.2`'s winner per
+ * The configured boards' cards, folded to `docs/design/BOARD-TASK.md § 4.2`'s winner per
  * board user — the read half of the poller, hoisted out of `BoardPoll` at its second real caller
  * (§ 15.9): `BoardPoll::run()` and the compose path's live read (§ 15.6 step D) both call
- * `winners()`, so the paging, the false-clean rule and § 4.2's fold are stated once.
+ * `winners()`, so the paging, the false-clean rule and § 4.2's fold are stated once. The poller's
+ * every-minute read is `recentWinners()`, the same reader over a filtered query (§ 6.7).
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ IT NEVER COUNTS AND NEVER LOGS. It throws `BoardPollFailed` and stops. `BoardPoll::run()` alone
@@ -75,16 +76,62 @@ final class CandidateRead
         $winners = [];
 
         foreach ($ids as $boardId) {
-            foreach (self::read($base, $token, $boardId) as $card) {
-                $held = $winners[$card['user']] ?? null;
-
-                if ($held === null || self::beats($card, $held)) {
-                    $winners[$card['user']] = $card;
-                }
-            }
+            $winners = self::fold($winners, self::read($base, $token, 'board_id='.$boardId, $boardId));
 
             if ($say !== null) {
                 $say(sprintf('board %d: read', $boardId));
+            }
+        }
+
+        return $winners;
+    }
+
+    /**
+     * § 6.7 — the § 4.2 winner of every board user who holds a card touched on or after `$sinceDate`
+     * (`Y-m-d`), over every board in `$ids`, in one paged request.
+     *
+     * A user in the answer has the same winner `winners()` would give: the filter is a threshold on
+     * `updated_at`, the key § 4.2 orders by first, so every card it leaves out loses to every card it
+     * returns. A user NOT in the answer is unanswered — nothing about them was read.
+     *
+     * @param  list<int>  $ids
+     * @return array<int, array<string, mixed>>
+     */
+    public static function recentWinners(array $ids, string $base, string $token, string $sinceDate): array
+    {
+        return self::fold([], self::read(
+            $base, $token, 'board_id='.implode(',', $ids).' updated_at>=:'.$sinceDate,
+            count($ids) === 1 ? $ids[0] : null,
+        ));
+    }
+
+    /**
+     * § 6.7 — one card by id, as a candidate: null when no board in `$ids` returns it, or it is not one.
+     *
+     * @param  list<int>  $ids
+     * @return array<string, mixed>|null
+     */
+    public static function card(array $ids, string $base, string $token, int $cardId): ?array
+    {
+        $cards = iterator_to_array(self::read(
+            $base, $token, 'board_id='.implode(',', $ids).' id='.$cardId, count($ids) === 1 ? $ids[0] : null,
+        ), false);
+
+        return array_find($cards, static fn (array $card): bool => $card['id'] === $cardId);
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $winners
+     * @param  iterable<array<string, mixed>>  $cards
+     * @return array<int, array<string, mixed>>
+     */
+    private static function fold(array $winners, iterable $cards): array
+    {
+        foreach ($cards as $card) {
+            $held = $winners[$card['user']] ?? null;
+
+            if ($held === null || self::beats($card, $held)) {
+                $winners[$card['user']] = $card;
             }
         }
 
@@ -104,14 +151,15 @@ final class CandidateRead
     }
 
     /**
-     * Every candidate card on one board — § 6.1's endpoint, § 6.2's fields, § 6.3's pagination.
+     * Every candidate card `$query` matches — § 6.1's endpoint, § 6.2's fields, § 6.3's pagination.
      *
      * ⛔ Nothing here coerces: an `id` of `"7582"` is a shape failure, never `7582` (§ 6.5). A page
      * that cannot prove where the pages end is a failure and never a complete answer.
      *
+     * @param  int|null  $boardId  the board a failure names; null when the query spans several
      * @return \Generator<array<string, mixed>>
      */
-    private static function read(string $base, string $token, int $boardId): \Generator
+    private static function read(string $base, string $token, string $query, ?int $boardId): \Generator
     {
         $page = 1;
 
@@ -120,7 +168,7 @@ final class CandidateRead
             // actually sent — and AT-D4-4's planted defect (a token moved into the query) is a
             // defect that log line can show.
             $url = $base.'/tasks/search.json?'.http_build_query(
-                ['q' => 'board_id='.$boardId, 'limit' => self::PAGE_SIZE, 'page' => $page],
+                ['q' => $query, 'limit' => self::PAGE_SIZE, 'page' => $page],
                 '', '&', PHP_QUERY_RFC3986,
             );
             $logged = BoardHttp::redact($url);
