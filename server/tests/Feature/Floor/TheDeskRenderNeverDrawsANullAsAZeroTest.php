@@ -221,6 +221,8 @@ class TheDeskRenderNeverDrawsANullAsAZeroTest extends TestCase
             'retired' => static fn (array $d): bool => $d['nameplate'] === 'nulls-b',
             // Not the desk's.
             'task.ref' => 'no desk surface on this seat: § 11 — nulls-b draws no character, so it draws no bubble and asserts nothing about one',
+            'step.purpose' => 'no surface draws the step (§ 5.6): the desk renders exactly as it did before',
+            'step.file' => 'no surface draws the step (§ 5.6): the desk renders exactly as it did before',
             'session.started_at' => $panel,
             'session.source' => $panel,
             'session.project_label' => $panel,
