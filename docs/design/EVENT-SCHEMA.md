@@ -4691,7 +4691,10 @@ value cannot follow:
 - **a home path in a shape rule 6 does not read**: the part of a Windows user name after a space
   (`C:\Users\Jane Doe`), a Windows path with no drive letter (`\Users\jane`, `\\server\home\jane`), `/users/jane` in
   lower case with no drive, percent-encoded separators (`%2Fhome%2Fjane`), a domain's folder above the user's
-  (`/home/CORP/jane`), and a dotted name that ends its path below another folder (`/mnt/backup/home/jane.doe`);
+  (`/home/CORP/jane`), a dotted name that ends its path below another folder (`/mnt/backup/home/jane.doe`) or
+  straight after a flag's letter or an `@` (`-L/home/jane.doe`, `@/home/jane.doe`), a second path joined to the first
+  by a character that can be part of a name (`s@/home/jane@/home/bob@`), and a Windows path that changes separator
+  before the name (`C:/Users\jane`);
 - **a two-group compressed IPv6** (`fe80::1`) and a **single-label host outside a URL** (`ssh db1`,
   `Restart db-prod-01`).
 
