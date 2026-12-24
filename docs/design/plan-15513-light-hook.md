@@ -306,7 +306,7 @@ one busy seat, sizes only, rebuilt from its session transcripts (49,952 payloads
 
 `SessionStart` runs `node <js> deliver SessionStart`. `deliver` calls `ensureInbox()`, replaces a dead
 or frozen flusher as a hook does today, and writes its stdin into the tray. If the tray cannot be
-created it runs the `hook` path instead. `rouse` is `deliver` without a payload.
+created, or is at a bound, it runs the `hook` path instead. `rouse` is `deliver` without a payload.
 
 This keeps a Node start at every session start, `/clear` and compaction. It is there so that a session
 starting after a restart of the machine finds the flusher and the tray ready, and as a second

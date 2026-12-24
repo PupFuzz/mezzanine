@@ -69,6 +69,7 @@ Needs: node >= 18, openssl, python3; Linux also flock and strace. Exit 0 every c
 from __future__ import annotations
 
 import argparse
+import atexit
 import hashlib
 import http.server
 import json
@@ -1136,6 +1137,7 @@ console.log(JSON.stringify({cmd:m.hookCommand('win32',js,'hook Stop')===fwd, w1:
         G = Seat("seat-light")
         shm = Path(tempfile.mkdtemp(prefix="fr-install-", dir="/dev/shm"))
         G.env["FLEET_REPORTER_RUNTIME_DIR"] = str(shm)
+        atexit.register(shutil.rmtree, shm, ignore_errors=True)
         tray = shm / "fleet-reporter" / "seat-light"
         mine = {"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "/opt/mine/guard.sh"}]}]}}
         Path(G.T["settings"]).write_text(json.dumps(mine, indent=2) + "\n")
@@ -1204,7 +1206,6 @@ console.log(JSON.stringify({cmd:m.hookCommand('win32',js,'hook Stop')===fwd, w1:
         r = G.node("--uninstall")
         check("R-lin-3", "uninstall from light hooks removes them, the tray and the seat, and keeps the user's hook", r.returncode == 0 and not tray.exists()
               and json.loads(Path(G.T["settings"]).read_text()).get("hooks") == mine["hooks"], tail(r))
-        shutil.rmtree(shm, ignore_errors=True)
 
     # ── R-lin-2: cron's minute costs no node while a flusher is alive ─────────────────────────────────
     if want("R-lin-2") and IS_LIN:

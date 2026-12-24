@@ -396,7 +396,8 @@ every path. In order:
 3. Otherwise `cat` stdin into a new file, created exclusively, with core dumps off. At each 64th delivery waiting
    (64, 128, … 512) also run `rouse`, so a flusher that is dead or frozen is replaced without a Node start per hook.
 
-`SessionStart` runs `deliver` instead, so the tray and the flusher are ready before the session's first action.
+`SessionStart` runs `deliver` instead, so the tray and the flusher are ready before the session's first action. At a
+bound it interprets its own payload, as `hook` does, and drops nothing.
 
 **The tray is bounded three ways, and what a bound costs is counted.**
 

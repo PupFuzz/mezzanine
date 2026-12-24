@@ -3499,7 +3499,7 @@ function deliverMain(hookName) {
   const cp = configPath();
   const { config, spool } = loadConfig(cp);
   const dir = config && spool && config.light_hooks === true ? inboxDir(config.seat_id) : null;
-  if (dir === null || ensureInbox(dir) === null || fs.readdirSync(dir).length > K.INBOX_FILES) { hookMain(hookName); return; }
+  if (dir === null || ensureInbox(dir) === null || inboxFull(dir)) { hookMain(hookName); return; }
   const raw = readStdin();
   const file = path.join(dir, `${hookName}.${process.pid}`);
   let fd = -1;
@@ -4904,6 +4904,13 @@ function ensureInbox(dir) {
   if (inboxRefusal() !== null) return null;
   ensureDir(dir);
   try { return id(); } catch (e) { return null; }
+}
+
+/* Whether the tray is at a bound the light step holds: the deliveries waiting, or their total size. */
+function inboxFull(dir) {
+  const files = fs.readdirSync(dir).filter((name) => INBOX_FILE_RE.test(name));
+  const size = (name) => { try { return fs.statSync(path.join(dir, name)).size; } catch (e) { return 0; } };   // drained meanwhile
+  return files.length > K.INBOX_FILES || files.reduce((sum, name) => sum + size(name), 0) >= K.INBOX_BYTES;
 }
 
 /* The flusher's hold on its seat's tray, or null on a seat with no light hooks and no tray left from them.

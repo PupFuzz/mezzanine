@@ -623,6 +623,15 @@ if section("10. SESSIONSTART'S `deliver`"):
     s.lock()
     s.run("deliver", "SessionStart", stdin=json.dumps(payload("SessionStart", source="startup", session_id=SID2)))
     eq("beside a full tray it interprets the payload itself, and the tray grows no further", (2, K["INBOX_FILES"] + 1), (len(s.kinds("session.start")), len(s.waiting())))
+    for shape, sizes in (("eight files of 4 MiB", [K["INBOX_FILE_BYTES"]] * 8), ("eight files a byte short of that", [K["INBOX_FILE_BYTES"]] * 7 + [K["INBOX_FILE_BYTES"] - 1])):
+        s = Seat("deliver bytes").make_tray()
+        for i, size in enumerate(sizes):
+            with open(s.tray / f"Stop.{i + 1}", "wb") as fh:
+                fh.truncate(size)
+        s.lock()
+        s.run("deliver", "SessionStart", stdin=start)
+        full = sum(sizes) >= K["INBOX_BYTES"]
+        eq(f"beside {shape} it {'interprets the payload itself' if full else 'delivers'}", (1, 8) if full else (0, 9), (len(s.kinds("session.start")), len(s.waiting())))
     s = Seat("deliver off", light=False)
     s.lock()
     s.run("deliver", "SessionStart", stdin=start)
