@@ -801,7 +801,8 @@ It drives transport states only, per [§ 3](#3-delivery-is-not-activity) rule 3.
 The property this table asserts is that **no fact in this model can stay open without an exit**, which
 is what makes the derived state incapable of a one-way trapdoor — the defect D1 names for *blocked* and
 *stalled* and gives both an acceptance test for. Every row but two has a clock among its exits — card#12447's to-do row below is the second, since its
-only exit is the reporter's own `null` and its backstop is a desk that draws nothing while offline. **The
+only exit is the reporter's own `null` and its backstop is a desk that draws nothing while offline. The
+seat's `step` has no row: it is derived on every recompute and never open ([§ 4.11](#411-the-step--what-the-main-agents-latest-command-is)). **The
 open attention request is that one** (card#9527): its exits are all events from its seat, because the
 operator ruled that a wait on a human lasts until the agent's next status update. Its exit is still
 **reachable** — its own session's next activity event ends it, and so does any session starting on
@@ -1205,6 +1206,60 @@ misconfiguration, and storing it as `working` would hide that.
 [AT-D2-23](#at-d2-23-a-retired-seats-desk-goes-and-only-an-announcement-removes-it) is the test, and
 its REDs are now the two ways the ruling can be got wrong — **the lingering desk**, and a removal
 driven by anything other than the announcement.
+
+### 4.11 The step — what the main agent's latest command is
+
+`step` ([§ 8.2.1](#821-the-seat-state-object)) says what the seat's main agent is doing, in the words it
+gave for its own command where it gave any. `action` is the seat's newest **open** call, so it is null in
+every gap between two commands and a helper's call replaces it; the step is neither.
+
+**The rule.** The step is the seat's newest `calls` row, by `(opened_at, id)`, that meets all three:
+
+1. it is the main agent's and not a dispatch: `is_dispatch` is 0 and `agent_scope` is not `subagent`. A
+   **null** `agent_scope` — a payload the reporter could not read ([D1 § 6.5](EVENT-SCHEMA.md#65-toolstart)) — is
+   not a helper's call, so it counts as the main agent's;
+2. it began at or after the seat's newest prompt: `opened_at` ≥ the greatest `sessions.turn_started_at`
+   over **all** the seat's sessions. A seat with no recorded prompt has no step;
+3. its session has not ended since it began: `sessions.ended_at` is null, **or earlier than the call's
+   `opened_at`**. The second half keeps a resumed session's steps, because the fold leaves `ended_at` set
+   on a session that ended by exit and is then resumed under the same id.
+
+Every time compared is the seat's own event time, so no other clock enters the rule.
+
+**It is derived on every recompute and projected by no event.** `StateRecompute` writes the row's id to
+`seat_state.step_call_ref` on every pass, beside `current_call_ref`, and `SeatFacts::step()` reads that row,
+its **own** session's `turn_open`, and whether an unresolved `attention_requests` row names its `call_id`.
+Nothing is written when a prompt arrives or a session ends: the next recompute finds a different answer.
+A pointer whose row [the purge](#67-retention-and-purge) has deleted reads as no step, and the next recompute writes `null`.
+So the step has no ceiling of its own in [§ 4.6](#46-every-open-fact-has-a-ceiling), and it converges out of
+order exactly where `calls` and `sessions` do and no further — a `tool.start` older than a session close is a
+case [§ 6.5](#65-the-fold) lists as not converging, and the step inherits it.
+
+| What happened | The step |
+|---|---|
+| a main-agent command starts | becomes that call |
+| the command finishes; the turn ends | unchanged — `step.open` and `step.turn_open` say which it is |
+| the seat is prompted, in **any** of its sessions | none, until a command starts. A prompt in one terminal therefore clears the other terminal's step, running or finished |
+| the step's session ends: `/clear`, exit, or the reporter's silence close after 90 minutes | none |
+| the harness is killed with no `session.end`, and a new one is started and prompted | none. Until that prompt the dead session's step stands, with `turn_open` still true while the reporter's flusher keeps the seat's receipts coming — until its 90-minute silence close — and the seat reads `working` on the same evidence |
+| a session is resumed under its old id and runs a command | that call, with `turn_open` true once its prompt folds |
+| the seat goes offline | kept, with `open` and `turn_open` false: quiescence stamps the session's end one millisecond after the newest event applied to a session, a `tool.start` is not applied to its session, and so a command started after the prompt is newer than that end. A desk that is offline draws no character, so it shows once the seat is live again |
+| the seat returns, in the same session | the same step, until its next command, which is the new one. `turn_open` stays false until a prompt, because only a prompt reopens a turn |
+
+A command that was running when the seat went offline was closed there, so on the seat's return it reads as
+finished until the next command starts.
+
+**`step.asked` is not *a person is being asked now*.** It is *the open request names this call*. Approving a
+request fires no hook, so the request stays open until the call closes or the session does something else, and
+`asked` stays true over a command that was approved and is running. The seat reads `blocked` for that whole
+time. A request that names no call, or another call, leaves it false.
+
+**The read is bounded by the newest prompt, and only in this form.** The recompute runs on every fold of a seat
+and for every seat on every sweeper pass, and a seat's history is the whole retention window. The newest
+prompt is read first and **bound as a value**, which makes it the lower bound of an
+`ix_step (seat_ref, opened_at)` range that also supplies the order, so the read touches only the calls since
+that prompt. With the prompt as a subquery inside the statement, the same index is named and the same order is
+read, and every call the seat has is walked whenever none qualifies.
 
 ---
 
@@ -1815,6 +1870,7 @@ CREATE TABLE calls (
   tool_name     VARCHAR(64) CHARACTER SET ascii NOT NULL,
   descriptor    VARCHAR(200) NULL,           -- sanitized at the reporter (D1 § 7); never re-sanitized here
   descriptor_truncated TINYINT(1) NOT NULL DEFAULT 0,
+  purpose       VARCHAR(120) NULL,           -- D1 § 6.5: what the command is for; sanitized at the reporter
   agent_scope   ENUM('main','subagent') NULL,          -- label only, never gated on
   parent_call_id CHAR(26) CHARACTER SET ascii COLLATE ascii_bin NULL,
   is_dispatch   TINYINT(1) NOT NULL DEFAULT 0,
@@ -1848,7 +1904,8 @@ CREATE TABLE calls (
   UNIQUE KEY uq_call (seat_ref, call_id),
   KEY ix_open   (seat_ref, closed_at),                  -- "WHERE seat_ref=? AND closed_at IS NULL"
   KEY ix_orphan (closed_at, orphan_due_at),             -- the sweeper's range scan
-  KEY ix_recent (seat_ref, opened_received_at)          -- drill-down timeline
+  KEY ix_recent (seat_ref, opened_received_at),         -- drill-down timeline
+  KEY ix_step   (seat_ref, opened_at)                   -- § 4.11: the calls since the newest prompt, newest first
 ) ENGINE=InnoDB;
 -- SIX members of these two columns are SERVER-side vocabulary and never appear on the wire, and
 -- they are enumerated rather than described because this comment is the only statement in this
@@ -1927,6 +1984,7 @@ CREATE TABLE seat_state (
                                                       -- `longest_open_call` (card#12113); a
                                                       -- second ordering of the same open rows,
                                                       -- recomputed where current_call_ref is
+  step_call_ref       BIGINT UNSIGNED NULL,           -- § 4.11's step, open or closed; recomputed there too
   open_calls    SMALLINT UNSIGNED NOT NULL DEFAULT 0,
   open_turn     TINYINT(1) NOT NULL DEFAULT 0,
   open_attention_ref BIGINT UNSIGNED NULL,
@@ -2754,6 +2812,11 @@ them and the upstream fix they share: re-folding a session in key order when an 
 > the epoch is constant — which is every comparison except across a reset. Noted for D1 in
 > [§ 14](#14-open-questions-for-the-review-loop) item 4.
 
+**`tool.start` writes `calls.purpose` beside `calls.descriptor`, and no event projects the step.** `purpose` is
+stored as it arrived, `null` when the key is absent. The step is a read over `calls` and `sessions`
+([§ 4.11](#411-the-step--what-the-main-agents-latest-command-is)), so it diverges from in-order delivery
+where those projections do — a `tool.start` older than a session close, above — and nowhere else.
+
 **What the cursor actually needs — which is not gaplessness, and is not what AUTO_INCREMENT
 gives.** An earlier draft justified the cursor by calling `events.id` "gapless", and that is both false
 and the wrong property. It is false because InnoDB burns an AUTO_INCREMENT value on a rolled-back
@@ -3075,12 +3138,12 @@ first week of live data.
 |---|---|---|
 | `events` row cost | **~756 B** | clustered row 479 B (columns 449 B + ~30 B InnoDB header) × 1.05 fill, plus the secondary index entries of `uq_dedup`, `ix_seat_seq`, `ix_seat_recv` and `ix_fold` totalling 153 B × 1.5 for B-tree fill and per-entry overhead (below), plus ~24 B **measured** for `ix_purge` (below) |
 | `events` per seat-day | **13.9 MB** | 18,356 × 756 B |
-| projections per seat-day | **~2.1 MB** | calls ~3,000 × 300 B, transitions ~1,400 × 160 B, sessions/attention/heartbeat-derived ~1,740 × 200 B, each × 1.4 for indexes; plus `ix_purge` measured on transitions, 1,400 × 24 B, and on sessions at most 1,740 × 29 B — a bound, because the 1,740 blends three row populations this section does not split. 2.09–2.14 MB |
-| **total per seat-day** | **~16.0 MB** | the two above |
-| **per seat, 14 days** | **~224 MB** | × 14 |
+| projections per seat-day | **~2.2 MB** | calls ~3,000 × 300 B, transitions ~1,400 × 160 B, sessions/attention/heartbeat-derived ~1,740 × 200 B, each × 1.4 for indexes; plus `ix_purge` measured on transitions, 1,400 × 24 B, and on sessions at most 1,740 × 29 B — a bound, because the 1,740 blends three row populations this section does not split; plus `ix_step` measured on calls, 3,000 × 36 B. 2.20–2.25 MB |
+| **total per seat-day** | **~16.1 MB** | the two above |
+| **per seat, 14 days** | **~225 MB** | × 14 |
 | aimla today (4 seats) | **~0.90 GB** | × 4 |
 | a plausible fleet (12 seats) | **~2.7 GB** | × 12 |
-| a large fleet (50 seats) | **~11.2 GB** | × 50 |
+| a large fleet (50 seats) | **~11.3 GB** | × 50 |
 | `feed_outbox`, lingering between purges | **~11.6 MB** | ≤ 1 h of ceiling traffic between hourly purges ([§ 6.7](#67-retention-and-purge)): 13,916 × 50 ÷ 24 = 28,992 rows × ~400 B, both in [§ 12](#12-every-number-and-where-it-comes-from). Transient, and outside every per-seat-day figure above |
 
 **Transitions are sized from the render-change rate, not from the delta rate**, and the two are
@@ -3105,6 +3168,11 @@ row on `sessions`. That figure already includes the B-tree's fill, so no × 1.4 
 it; `batches` is costed nowhere in this section and moves no figure. `sessions.ended_at` is written when a session closes
 rather than at insert, so its index is maintained out of order in service, and its live figure may sit
 above the one built here.
+
+**`ix_step`'s cost is measured the same way** (2026-12-23, MariaDB 11.8.6, a table shaped as `calls` holding
+450,000 rows across 14 seats): the migration's `ALTER … ALGORITHM=INPLACE, LOCK=NONE` took 19 s on a loaded host
+and added ~36 B per row, and a second connection inserting into the table throughout wrote 3,440 rows while the
+index was being built, its longest wait 0.23 s.
 
 **The 153 B index-entry figure is taken to cover `uq_dedup`, `ix_seat_seq`, `ix_seat_recv` and `ix_fold`** — every
 secondary index `events` carried before `ix_purge`, all of them in [§ 6.4](#64-ddl)'s DDL since this
@@ -3171,7 +3239,8 @@ ingest outage. Three rules, and the first one is the one that gets skipped:
    `open_calls` — the one window in which [§ 8.2.1](#821-the-seat-state-object)'s "`null` exactly when
    `open_calls` is 0" does not hold. A backfill in the migration would be a second copy of
    `StateRecompute`'s ordering, free to disagree with it; `mezzanine:rebuild` re-derives the column from
-   the log as it does `current_call_ref`.
+   the log as it does `current_call_ref`. `step_call_ref` ([§ 4.11](#411-the-step--what-the-main-agents-latest-command-is))
+   is a second one: null until the first pass, and filled by it with no new event.
 3. **New columns are nullable and additive.** Backfills run in the same bounded-batch shape as the
    purge, never as one statement.
 
@@ -4115,6 +4184,13 @@ snapshot repeats per seat and the delta patches.
 | `longest_open_call.call_id` | ULID | no | 26 chars; joins the timeline as `action.call_id` does | `"01K3TA4E5F6G7H8J9K0M1N2P3Q"` |
 | `longest_open_call.tool_name` | string | no | ≤ 64 B, the same bound and the same ingest enforcement as `action.tool_name` | `"Bash"` |
 | `longest_open_call.started_received_at` | rfc3339_ms | no | server clock — the call's `opened_received_at`, what an age is computed from, as `action.started_received_at` is | `"2026-08-23T14:23:14.201Z"` |
+| `step` | object | **yes** | the main agent's latest command since the seat's newest prompt, open **or finished** ([§ 4.11](#411-the-step--what-the-main-agents-latest-command-is) owns the rule); `null` when there is none | see below |
+| `step.tool_name` | string | no | ≤ 64 B, as `action.tool_name` | `"Bash"` |
+| `step.purpose` | string | **yes** | ≤ 120 B, sanitized at the reporter and enforced at the ingest: what the command is for, in the agent's words ([D1 § 6.5](EVENT-SCHEMA.md#65-toolstart)). `null` for a tool that has none and for every reporter that does not send it; it may hold a redaction mark | `"Run the export tests"` |
+| `step.file` | string | **yes** | ≤ 64 B; for `Read`, `Write` and `Edit`, the last path segment of the call's descriptor. `null` for every other tool, and when the descriptor holds no whole name: none was sent, it was cut at its byte cap, or the name is redacted or longer than the bound | `null` |
+| `step.open` | bool | no | the step's call is still open | `true` |
+| `step.turn_open` | bool | no | the turn of the step's **own** session is open. Not `open_turn`, which is any unended session of the seat | `true` |
+| `step.asked` | bool | no | an unresolved attention request names the step's call. It stays true over an approved command until the request resolves ([§ 4.11](#411-the-step--what-the-main-agents-latest-command-is)) | `false` |
 | `open_calls` | int | no | ≥ 0. **Not** bounded by D1's 64: that is the *reporter's* index cap, which evicts ([D1 § 8.2](EVENT-SCHEMA.md#82-the-call-index-an-append-only-journal-and-matching-a-close-to-its-open)), while the server ledger holds an evicted call open until its 15/60-minute orphan ceiling ([§ 4.6](#46-every-open-fact-has-a-ceiling)) and so can exceed it. The ceiling is the bound: at D1's ~3,000 opens/seat/day a 15-minute window admits ~31 concurrently-open ordinary calls, and the column is `SMALLINT UNSIGNED`, so the bound this field takes in a worst case is **65,535** and not the JS-safe ceiling — its bound is closed, which is the condition rule 4 of the worst-case construction turns on | `1` |
 | `open_turn` | bool | no | — | `true` |
 | `subagents` | array | no | **0…8 elements**, newest first; `subagents_open` carries the true count | see below |
@@ -4404,13 +4480,13 @@ insignificant whitespace). Every row below names the block it is measured from, 
 
 | Object | Bytes | How |
 |---|---|---|
-| seat state, typical | **2,244 B** | the seat object of the [§ 8.2.2](#822-worked-snapshot) snapshot, serialized |
-| seat state, worst case | **6,613 B** | the `patch` of the [§ 8.3.2](#832-worked-worst-case-delta) block, serialized |
+| seat state, typical | **2,360 B** | the seat object of the [§ 8.2.2](#822-worked-snapshot) snapshot, serialized |
+| seat state, worst case | **6,953 B** | the `patch` of the [§ 8.3.2](#832-worked-worst-case-delta) block, serialized |
 | snapshot envelope | **302 B** | the [§ 8.2.2](#822-worked-snapshot) snapshot **less** its one seat object: fleet health + one install wrapper |
-| snapshot, 4 seats | **~9.3 KB** typical, **~27 KB** worst | 302 + n × the above |
-| snapshot, 50 seats | **~113 KB** typical, **~331 KB** worst | — |
+| snapshot, 4 seats | **~9.7 KB** typical, **~28 KB** worst | 302 + n × the above |
+| snapshot, 50 seats | **~118 KB** typical, **~348 KB** worst | — |
 | delta, typical | **323 B** | the [§ 8.3.1](#831-worked-delta) example, serialized |
-| delta, worst case | **7,383 B** | the [§ 8.3.2](#832-worked-worst-case-delta) block itself, serialized |
+| delta, worst case | **7,730 B** | the [§ 8.3.2](#832-worked-worst-case-delta) block itself, serialized |
 
 **The worst case is published as an object rather than described as a construction, and that is the
 whole point.** An earlier draft labelled these figures *Measured* while the worst case existed only as a
@@ -4429,7 +4505,7 @@ well as the byte count:
    no larger value can reach this object. The server-minted strings below (`retired.by`,
    `retired.reason`, `task.ref`, `task.title`) are bounded at their own write sites instead. The
    list: 32 B `install_id`, 48 B `seat_id`, 16 B `character.species`, 64 B `tool_name`, 200 B
-   `descriptor`, 8 subagents at 120 B titles and 32 B types, 120 B `task.title`, 64 B `task.ref`, 48 B
+   `descriptor`, 120 B `step.purpose`, 64 B `step.file`, 8 subagents at 120 B titles and 32 B types, 120 B `task.title`, 64 B `task.ref`, 48 B
    `model_label`, 128 B `session_id`, 48 B `project_label`, 32 B `harness_label`, 32 B
    `activity.last_kind`, 24 B `reporter.version`, 64 B `retired.by`, 255 B `retired.reason`, and 175 B
    of `selftest_failed` names (D1's 256 B cap on `selftest`, eight keys).
@@ -4452,12 +4528,15 @@ well as the byte count:
    ceiling is deliberately pessimistic, so the bound cannot be falsified by a fleet that runs longer
    than anyone planned.
 
-The worst-case delta at 7,383 B sits inside the **8 KiB per-message bound** this design holds itself to
-([§ 8.3](#83-the-websocket-delta-feed)) at **1.11×**, with **809 B** spare (⭐ built, card#13258: `subagents[].species` at its 16-B bound on each of the cap's eight elements cost 232 B of the 1,041 B that stood before it). card#12443's `character`
+The worst-case delta at 7,730 B sits inside the **8 KiB per-message bound** this design holds itself to
+([§ 8.3](#83-the-websocket-delta-feed)) at **1.06×**, with **462 B** spare. `step` is 347 B of it: the member with its strings at their bounds and its
+`"step",` entry in `changed[]`. Its two free-text strings double when every character is one JSON escapes, and
+the feed's own serializer (`App\Feed\Outbox`) then writes 7,912 B for this block, 280 B inside the bound
+(card#15488). (⭐ Built, card#13258: `subagents[].species` at its 16-B bound on each of the cap's eight elements cost 232 B.) card#12443's `character`
 cost it 55 B: the member at its 16-B bound and its `"character",` entry in `changed[]`.
 
-**No pagination, and the threshold at which that stops being true.** A 50-seat snapshot is ~113 KB, which
-is one response. Past **200 seats** (~449 KB typical) the snapshot should page by install — stated now
+**No pagination, and the threshold at which that stops being true.** A 50-seat snapshot is ~118 KB, which
+is one response. Past **200 seats** (~472 KB typical) the snapshot should page by install — stated now
 as the trigger, and deliberately not built, because building pagination for a four-seat fleet is
 mechanism for a case that does not exist and the trigger is one number away from being noticed.
 
@@ -4497,6 +4576,10 @@ mechanism for a case that does not exist and the trigger is one number away from
           "longest_open_call": {
             "call_id": "01K3TA6G7H8J9K0M1N2P3Q4R5T", "tool_name": "Agent",
             "started_received_at": "2026-08-23T14:23:05.420Z"
+          },
+          "step": {
+            "tool_name": "Bash", "purpose": "Run the export tests", "file": null,
+            "open": true, "turn_open": true, "asked": false
           },
           "open_calls": 2, "open_turn": true,
           "subagents": [
@@ -4546,7 +4629,8 @@ seat they diverge, and the divergence is the whole point — `delivery` keeps mo
 (card#12113): two calls are open — the `Agent` dispatch, opened first, and the main agent's `Bash`, opened
 eight seconds later — so `action` is the `Bash` (the newest) and `longest_open_call` is the `Agent` (the
 oldest, received at 14:23:05.420), which is what lets a consumer see the dispatch's age while the seat's
-newest call is a short one; the `subagents` entry is that same dispatch, by `call_id`.
+newest call is a short one; the `subagents` entry is that same dispatch, by `call_id`. The `step` is the `Bash`
+as well: the newest call that is the main agent's and not a dispatch.
 
 #### 8.2.3 The seat detail response
 
@@ -4780,7 +4864,7 @@ one statement whose plan [§ 6.7](#67-retention-and-purge) states, over a table 
 on the average tick and none at all on a quiet fleet — which is the design's own 250 ms rather than a
 number this amendment mints.
 
-**Message bound: 8 KiB.** The worst-case delta is 7,383 B, measured by serializing
+**Message bound: 8 KiB.** The worst-case delta is 7,730 B, measured by serializing
 [§ 8.3.2](#832-worked-worst-case-delta), so the bound cannot bind on a conforming message; it exists so that a future field addition that would
 breach it fails a test rather than a client. SSE imposes no per-message maximum of its own — a `data:`
 line is unbounded by the protocol (DOCS-CITED, WHATWG HTML § *Parsing an event stream*, which states
@@ -5228,7 +5312,7 @@ bound, `"idle_nudge_after_s":86400` — 27 B more — and the worst-case snapsho
   "seat_id": "012345678901234567890123456789012345678901234567",
   "state_version": 9007199254740991,
   "at": "2026-08-23T14:23:09.882Z",
-  "changed": ["action", "activity", "activity_state", "api_error_type", "badges", "badges_since", "blocked_since", "character", "context", "delivery", "derivation", "enabled", "idle_since", "install_id", "link_state", "longest_open_call", "model_label", "open_calls", "open_turn", "protocol_agent_name", "protocol_agent_name_check", "protocol_agent_role", "roundtable_agent_name", "roundtable_agent_name_check", "render_state", "reporter", "retired", "seat_id", "session", "state_version", "subagents", "subagents_open", "task", "unknown_reason"],
+  "changed": ["action", "activity", "activity_state", "api_error_type", "badges", "badges_since", "blocked_since", "character", "context", "delivery", "derivation", "enabled", "idle_since", "install_id", "link_state", "longest_open_call", "model_label", "open_calls", "open_turn", "protocol_agent_name", "protocol_agent_name_check", "protocol_agent_role", "roundtable_agent_name", "roundtable_agent_name_check", "render_state", "reporter", "retired", "seat_id", "session", "state_version", "step", "subagents", "subagents_open", "task", "unknown_reason"],
   "patch": {
     "install_id": "01234567890123456789012345678901",
     "seat_id": "012345678901234567890123456789012345678901234567",
@@ -5243,6 +5327,7 @@ bound, `"idle_nudge_after_s":86400` — 27 B more — and the worst-case snapsho
     "idle_since": "2026-08-23T14:23:09.882Z",
     "action": {"call_id": "01K3TA4E5F6G7H8J9K0M1N2P3Q", "tool_name": "0123456789012345678901234567890123456789012345678901234567890123", "descriptor": "01234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789", "started_at": "2026-08-23T14:23:09.882Z", "started_received_at": "2026-08-23T14:23:09.882Z", "agent_scope": "subagent", "parent_call_id": "01K3TA4E5F6G7H8J9K0M1N2P3Q"},
     "longest_open_call": {"call_id": "01K3TA4E5F6G7H8J9K0M1N2P3Q", "tool_name": "0123456789012345678901234567890123456789012345678901234567890123", "started_received_at": "2026-08-23T14:23:09.882Z"},
+    "step": {"tool_name": "0123456789012345678901234567890123456789012345678901234567890123", "purpose": "012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789", "file": "0123456789012345678901234567890123456789012345678901234567890123", "open": false, "turn_open": false, "asked": false},
     "open_calls": 65535,
     "open_turn": true,
     "subagents": [
@@ -5670,7 +5755,7 @@ A consumer that wants to correlate a rendered state with the wire has both: the 
 newest `(seq_epoch, seq)` the fold has applied.
 
 **Reconnect.** On reconnect the client re-runs [§ 8.4](#84-snapshot-then-deltas) from step 1. A full
-re-snapshot is ~113 KB for a 50-seat fleet, so there is no per-seat delta-replay buffer on the server
+re-snapshot is ~118 KB for a 50-seat fleet, so there is no per-seat delta-replay buffer on the server
 and deliberately so: a replay buffer is a second, stateful copy of recent history whose correctness
 would have to be maintained against the store, to save a request that costs less than the buffer's own
 memory. ⛔ **`feed_outbox` is not that buffer, and [§ 8.3](#83-the-websocket-delta-feed) states the two
@@ -7462,6 +7547,32 @@ delivery order and the server clock decide nothing about which title stands.
 - **Control:** the in-order pair A then B produces the same row as the out-of-order pair, so the
   assertion is known to be comparing against the order it claims to converge on.
 
+### AT-D2-35 the step is the main agent's latest command since the newest prompt, and its read is bounded
+
+*Built for card#15488 (Appendix B row 19): `Tests\Feature\Fold\TheStepTest`, each RED a plant in the code under test, seen to fail.*
+
+**Property:** [§ 4.11](#411-the-step--what-the-main-agents-latest-command-is)'s three conditions, who writes the
+pointer, and what the read costs.
+
+- **Build:** prompts, commands, dispatches, helpers' calls and session ends delivered in their ordinary orders:
+  one terminal; two terminals; a session resumed after an exit; a seat that crosses `offline` and returns; a
+  silence close followed by a command. Then a seat with 5,000 calls and 150 sessions older than its newest
+  prompt, and no eligible call since it.
+- **GREEN:** the step outlives its call and its turn, with `open` and `turn_open` each false in turn; a prompt in
+  any session and the end of the step's own session leave `null`; a dispatch and a helper's call leave the step
+  as it was, and a call whose `agent_scope` is null becomes it; the resumed session's command is the step with
+  `turn_open` true while the seat's `open_turn` is false; the offline seat keeps its step, closed; one sweeper
+  pass fills a null pointer with no new event; a rebuild names the same call; `asked` is true only for an
+  unresolved request naming the call. On the long history the statement the recompute ran is planned on
+  `ix_step` with both columns bounding the range and no filesort, and reads fewer than ten index entries.
+- **RED, each seen to fail:** the scope test written `<> 'subagent'` (the null-scope call is dropped); the scope or
+  the dispatch condition removed; condition 3 written `ended_at IS NULL` alone (the resumed command is lost) or
+  removed; condition 2 bound on the step's own session (the other terminal's prompt clears nothing); only open
+  calls selected; the pointer left to the fold alone (the sweeper pass fills nothing); the request matched on the
+  seat instead of the call, or without its resolution. For the read: the prompt written as an inline subquery —
+  the plan still names `ix_step` and shows no filesort, and only the key length and the entries read give it away.
+- **Control:** each null above is asserted after a non-null step on the same seat.
+
 ---
 
 ## 12. Every number, and where it comes from
@@ -7502,16 +7613,16 @@ document.
 | `events` table-size alarm | 20 GB | **Derived** — ~2.9× the 50-seat 14-day figure below, so it can only fire on a fleet far larger than planned or a long-dead purge | [§ 6.7](#67-retention-and-purge) |
 | `events` row cost | **~756 B** | **Derived** — 479 B clustered (449 B of columns + ~30 B header) × 1.05, plus 153 B of the `uq_dedup`, `ix_seat_seq`, `ix_seat_recv` and `ix_fold` index entries × 1.5 for fill and overhead, plus ~24 B measured for `ix_purge` | [§ 6.8](#68-sizing) |
 | Render-state changes per seat-day | **~1,400** | **Derived** — ~1,200 turn boundaries (each `turn.start` enters `working`, each `turn.end` leaves it) + ~200 attention edges + a handful of staleness and ceiling transitions. **Not** the 13,916 delta rate: a transition row is written only on a `render_state` change and the two are different populations ([§ 6.5](#65-the-fold)) | [§ 6.8](#68-sizing) |
-| Store per seat-day | **~16.0 MB** | **Derived** — 13.9 MB of `events` (18,356 × 756 B) + 2.1 MB of projections (calls 3,000 × 300 B, transitions 1,400 × 160 B, other 1,740 × 200 B, × 1.4, plus `ix_purge` measured at 24 B a transition and at most 29 B on the 1,740) | [§ 6.8](#68-sizing) |
-| Store per seat, 14 days | **~224 MB** | **Derived** — × 14 | [§ 6.8](#68-sizing) |
-| Store, 4 / 12 / 50 seats | **0.90 / 2.7 / 11.2 GB** | **Derived** — × seat count. Inherits D1's volume *estimate*; re-derived from the first week of live data | [§ 6.8](#68-sizing) |
-| Seat-state object | **2,244 B** typical, **6,613 B** worst | **Measured** — the [§ 8.2.2](#822-worked-snapshot) snapshot's seat object and the `patch` of [§ 8.3.2](#832-worked-worst-case-delta), each serialized with no insignificant whitespace. Both artefacts are published in this document precisely so the figures are reproducible, and `tools/design/verify-fleet-state.py` re-derives them | [§ 8.2.1](#821-the-seat-state-object) |
-| Fleet snapshot | **9.3 KB** (4 seats) … **113 KB** (50 seats) | **Measured** — 302 B envelope + n × the above | [§ 8.2.1](#821-the-seat-state-object) |
-| Snapshot pagination trigger | 200 seats (~449 KB) | **Derived** — stated as the trigger, deliberately not built for a four-seat fleet | [§ 8.2.1](#821-the-seat-state-object) |
-| Delta message | **323 B** typical, **7,383 B** worst | **Measured** — [§ 8.3.1](#831-worked-delta) and [§ 8.3.2](#832-worked-worst-case-delta) serialized | [§ 8.3](#83-the-websocket-delta-feed) |
+| Store per seat-day | **~16.1 MB** | **Derived** — 13.9 MB of `events` (18,356 × 756 B) + 2.2 MB of projections (calls 3,000 × 300 B, transitions 1,400 × 160 B, other 1,740 × 200 B, × 1.4, plus `ix_purge` measured at 24 B a transition and at most 29 B on the 1,740, and `ix_step` at 36 B a call) | [§ 6.8](#68-sizing) |
+| Store per seat, 14 days | **~225 MB** | **Derived** — × 14 | [§ 6.8](#68-sizing) |
+| Store, 4 / 12 / 50 seats | **0.90 / 2.7 / 11.3 GB** | **Derived** — × seat count. Inherits D1's volume *estimate*; re-derived from the first week of live data | [§ 6.8](#68-sizing) |
+| Seat-state object | **2,360 B** typical, **6,953 B** worst | **Measured** — the [§ 8.2.2](#822-worked-snapshot) snapshot's seat object and the `patch` of [§ 8.3.2](#832-worked-worst-case-delta), each serialized with no insignificant whitespace. Both artefacts are published in this document precisely so the figures are reproducible, and `tools/design/verify-fleet-state.py` re-derives them | [§ 8.2.1](#821-the-seat-state-object) |
+| Fleet snapshot | **9.7 KB** (4 seats) … **118 KB** (50 seats) | **Measured** — 302 B envelope + n × the above | [§ 8.2.1](#821-the-seat-state-object) |
+| Snapshot pagination trigger | 200 seats (~472 KB) | **Derived** — stated as the trigger, deliberately not built for a four-seat fleet | [§ 8.2.1](#821-the-seat-state-object) |
+| Delta message | **323 B** typical, **7,730 B** worst | **Measured** — [§ 8.3.1](#831-worked-delta) and [§ 8.3.2](#832-worked-worst-case-delta) serialized | [§ 8.3](#83-the-websocket-delta-feed) |
 | Feed traffic per connected client | **~2.5 KiB/s** at 50 seats | **Derived** — 8.05 msg/s × the measured 323 B typical delta = 2,600 B/s | [§ 8.3](#83-the-websocket-delta-feed) |
 | Worst-case integer magnitude | 2⁵³−1 (16 digits) | **Chosen** — the JS-safe ceiling D1 § 6.0 admits, used for every integer whose own bound is open, so the worst-case object cannot be falsified by a fleet that outlives its estimates | [§ 8.2.1](#821-the-seat-state-object) |
-| Feed message bound | 8 KiB | **Chosen** — 1.11× the measured worst case, so a conforming message cannot breach it and a future field addition that would break a test rather than a client. SSE imposes no per-message maximum of its own, and `feed_outbox.message` carries the same figure as a `CHECK` (card#9287) | [§ 8.3](#83-the-websocket-delta-feed) |
+| Feed message bound | 8 KiB | **Chosen** — 1.06× the measured worst case, so a conforming message cannot breach it and a future field addition that would break a test rather than a client. SSE imposes no per-message maximum of its own, and `feed_outbox.message` carries the same figure as a `CHECK` (card#9287) | [§ 8.3](#83-the-websocket-delta-feed) |
 | `subagents` array cap | 8, with `subagents_open` carrying the truth | **Chosen** — D1's index cap admits 64 open calls and a side table rendering 64 interns is a list. The cap is what holds the worst-case object inside the message bound | [§ 8.2.1](#821-the-seat-state-object) |
 | Stream tick | 250 ms | **Derived** — below the ~300 ms at which a human notices added latency, which is D1's own basis for its hook budget and the same order as the status-line debounce D1 records; bounds a stream's delivery at 4 batches/s, and merges nothing (card#9287) | [§ 8.3](#83-the-websocket-delta-feed) |
 | Delta volume | **13,916/seat/day = 0.161 msg/s/seat**; 8.1 msg/s at 50 seats | **Derived** — from D1 § 6.0's kind-table ranges, every kind but the heartbeat: 6,000 tool + 1,200 turn + 1,440 context + 120 subagent + 80 session + 100 attention + 40 compaction + 4,936 subagent activity flips, which is D1's own 18,356 ceiling less its 1,440 heartbeats and the 3,000 duplicate `working`s its `subagent.activity` row bounds, which emit no delta (card#12451). Ordinary heartbeats are excluded and that exclusion is a design rule, not an omission; the edge-triggered deltas that are not events at all — [§ 6.5](#65-the-fold)'s heartbeat exceptions and the sweeper's own transitions — are single digits a seat-day and this event count does not carry them | [§ 8.3](#83-the-websocket-delta-feed) |
@@ -7555,7 +7666,7 @@ tool actually re-derives, stated so a reader can tell a checked figure from a re
 | Check | What the tool re-derives | Status |
 |---|---|---|
 | **Byte figures** — the seven rows of [§ 8.2.1](#821-the-seat-state-object)'s size table and their restatements here — **and the stream's stall bound** | `json.loads` + `json.dumps(separators)` + `len` over all three published blocks; the worst case is measured from [§ 8.3.2](#832-worked-worst-case-delta), which exists so it can be. And [§ 8.5](#85-gaps-reconnect-and-why-state_version-is-not-seq)'s stall bound, held equal to [§ 8.3](#83-the-websocket-delta-feed)'s dead-feed figure, to [§ 6.7](#67-retention-and-purge)'s `feed_outbox` retention less one heartbeat interval, and to its two copies that cannot point at it: the `tick_started > N s` comparison in [§ 8.3](#83-the-websocket-delta-feed)'s handler fence, and this section's `Stream stall bound` row, its figure bolded or not — each copy with a control that reds when it cannot be found or read (card#9326) | **tool-checked** |
-| **Field table ↔ worked examples, both directions** | the **89** field names of [§ 8.2.1](#821-the-seat-state-object) against the flattened paths of every seat object in the document, set-differenced each way — **and this row's own count against that table**, because a population size stated in prose beside a tool that re-derives it is a number free to disagree with the document while the tool reports clean, which is what it did for one member's worth of drift | **tool-checked** |
+| **Field table ↔ worked examples, both directions** | the **96** field names of [§ 8.2.1](#821-the-seat-state-object) against the flattened paths of every seat object in the document, set-differenced each way — **and this row's own count against that table**, because a population size stated in prose beside a tool that re-derives it is a number free to disagree with the document while the tool reports clean, which is what it did for one member's worth of drift | **tool-checked** |
 | **DDL `ENUM` member reachability** | every member of every `ENUM` in [§ 6.4](#64-ddl), counted across the rest of the file; a member occurring only in its own declaration is a member no path can produce | **tool-checked** |
 | **Cross-document enum containment** | D2's `abort_reason` / `close_source` / `resolution` / `resolution_source` extension sets against D1's declared sets, with the counts stated in the DDL comments | **tool-checked** |
 | **Feed message-type closure** | every use of a message type in a namespace [§ 8.3](#83-the-websocket-delta-feed)'s own table declares — the namespaces are the ROOTS of that table's types, re-derived per run rather than listed in the tool, and whether an occurrence is a *use* is decided by what this document DOES with the token (a whole token, so a path or a host name is not one; carrying a payload object rather than a scalar value) instead of by whether it is written in backticks, so § 8.3's and § 8.4's fences are inside the population | **tool-checked**, with **two holes declared rather than closed**, both reported on every run: a namespace with **no row in that table at all** is invisible, because the table it would be held against never names it; and a message name written in the `name: scalar` field form reads as a field and is skipped — that skip is **counted** beside the population, and one occurring **inside a fenced block is a failure**, which bounds the hole to prose |
@@ -7654,6 +7765,7 @@ review can reverse it deliberately rather than discover it later.
 | 65 | **card#12447: a seat's board-user declaration is folded into two `seat_state` columns off the seat object, checked and written into `seats.board_user_id` by the board poll's link pass under a `board_user_source` column, with the operator's command as a pin (`operator`) and a refusal (`refused`) that the pass never overrides and `--clear` as the way back to automatic; two unmapped seats contending for one user in one pass map neither; a refused CHANGED declaration clears the mapping it no longer declares; the link's failure modes are per-seat counters, not members** ([§ 2.1](#21-processes), [§ 6.4](#64-ddl), [§ 6.5](#65-the-fold), [§ 7.2](#72-this-planes-own-counters-and-badges); `BOARD-TASK.md § 4.4`) | map directly from the heartbeat at the fold; publish the declaration and its check state on the seat object; keep the command as the only writer and have the installer run it over SSH | the fold is replayable and must not write a durable input; two new seat-object members would re-measure every worked block for a fact that moves single digits of times per seat-lifetime; an installer that writes the server's store needs a server credential on every seat, which is the shape D1 § 3.3 forbids | why a declaring seat is unlinked is read in the drill-down's detail counters, not on the desk; a conflict is counted on every refused seat and resolved by a human; the one state the pass cannot see — a seat declaring a person's or a shared account, which no field of the members response marks (`account_type` does not: agent logins measure `human`, so the pass reads no account type) — is the operator's precondition at `BOARD-TASK.md § 14` item 12 |
 | 66 | **card#13117 (slice S3, plan `plan-13117-seat-identity.md` § 4.1–§ 4.2): a ROOM is a record the console creates, names and retires, and a seat's room is a console act — the room move — rather than its token's issue; the authored store's "a room (an install)" ([§ 6.11](#611-the-authored-building-store--room-maps-the-layout-and-their-revisions), row 38's store) now names an `installs` row the Rooms module wrote** ([§ 4.10](#410-retirement-is-a-rendered-state), [§ 6.5](#65-the-fold), [§ 6.11](#611-the-authored-building-store--room-maps-the-layout-and-their-revisions)) | rooms minted at token issue (card#9267's derivation, which card#13117's S1 already retired); a seat's room carried in its key, so that a move re-identifies the desk | the operator's direction on card#13117: *the mapping of seat-id to a floor should take place in the admin console*; a move keyed into the identity would be a retirement plus a stranger's arrival on every connected floor, where it is one delta | a room move changes which `pm` a team repository's post resolves to (§ 8.3.3 rule 1's room arm), and the console's two warnings are the whole defence; a room is never deleted, and its key never reused |
 | 67 | ⭐ **Built — card#13258 (designed 2026-11-14, `plan-13258-intern-species.md`, S1 built 2026-11-14, S2 — the floor's half — 2026-11-15; the operator ruled its Q1 (a), one pool, and Q2 (a), no cool-down), the operator's words *"I want subagents unique too (repeat is Ok once all species have been used up)"*: an INTERN's species is allocated by this plane in the fold, at the moment its dispatch row becomes an open dispatch, by [§ 6.13](#613-the-character-allocation--one-species-per-seat-allocated-at-creation-and-kept-for-life)'s rules over live seats AND open interns together, with its own seat's body excluded; stored in `intern_species`, a durable input a rebuild does not destroy, delivered as `subagents[].species`, kept for the call's life, freed by the close through the read filter; the fold takes no mutex** ([§ 6.4](#64-ddl), [§ 6.13](#613-the-character-allocation--one-species-per-seat-allocated-at-creation-and-kept-for-life), [§ 8.2.1](#821-the-seat-state-object), [§ 14](#14-open-questions-for-the-review-loop) item 18) | **(A)** a browser-side rule over the open set — moves a sibling's body when another leaves (FLOOR.md decision 47's property); **(B)** a read-time derivation on the server — the same defect, and snapshot and delta disagree; **(C)** a reservation table ahead of the fold — a fresh snapshot bought with a second writer, a second table and a sweeper for reservations whose call never came | the stored answer is the only state that makes every viewer and every reload agree and holds 47; (C) defends a hazard whose outcome the rules already admit | with one fold worker, a seat creation racing a dispatch open can allocate one species twice while species remain (the plan's § 3.4, with the query that shows it); the decision is re-opened when a second fold worker is introduced (card#7523; [§ 6.5](#65-the-fold)); a new seat's body for life is chosen around an intern's for minutes (the plan's Q1, recommended so) |
+| 68 | **card#15488: the seat object gains `step`, the main agent's newest non-dispatch call since the seat's newest prompt, open or finished, derived on every recompute into one pointer** ([§ 4.11](#411-the-step--what-the-main-agents-latest-command-is), [§ 8.2.1](#821-the-seat-state-object)) | read `action` for it; store a step row written on edges (a command starts, a prompt arrives, a session ends); bound it on the step's own session's prompt; publish the call's descriptor in it | `action` is null between commands and is a helper's call while one runs; a stored row needs a writer and a guard per edge, and each is one more thing that can miss; the per-session bound leaves a dead or idle terminal's step standing while another one works; the descriptor at 200 B does not fit the message bound beside the rest | a prompt in one terminal clears the other's running step until either starts a command; a command that outlasts an offline spell reads as finished until the next one; `calls` carries one more index, written on every open |
 
 ---
 
@@ -7804,11 +7916,9 @@ operator ruling.
    It is a rendering judgement made in a state document because it bounds the wire object
    ([§ 8.2.1](#821-the-seat-state-object)). If D3 wants a different number the cap moves and the
    worst-case byte figure moves with it — measurably now, because the worst case is a published block
-   ([§ 8.3.2](#832-worked-worst-case-delta)) and each further subagent adds a **measured 290 B** —
-   the block's own element, 289 B serialized, plus its comma separator — against **1,041 B** of
-   spare under the 8 KiB bound (⭐ built, card#13258: with `subagents[].species` at its 16-B bound the
-   element is **318 B**, **319 B** with its comma, against **809 B** of spare — D3 § 8.1 carries the re-derived
-   table). ⌊spare ÷ 290⌋ more therefore fit and one more does not: **the cap could
+   ([§ 8.3.2](#832-worked-worst-case-delta)) and each further subagent adds a **measured 319 B** —
+   the block's own element, **318 B** serialized, plus its comma separator — against **462 B** of
+   spare under the 8 KiB bound (D3 § 8.1 carries the re-derived table). ⌊spare ÷ 319⌋ more therefore fit and one more does not: **the cap could
    reach 8 plus that many** — [D3 § 8.1](FLOOR.md#81-the-cap-stays-at-8--the-arithmetic-and-the-reason)
    carries the figures as measured now and re-derives them on every run — and the next element
    **breaches** the 8,192 B bound the same sentence invokes. An earlier revision of this item offered ~16, which
@@ -8166,6 +8276,7 @@ everything from step 3 onward.
 | 16 | ✅ **BUILT — card#12451 (2026-10-28).** **the subagent activity member, server half**: the `calls.activity_state` column with its own `activity_event_time` / `activity_seq_epoch` / `activity_seq` triple, and their one migration ([§ 6.4](#64-ddl)'s fence, `2026_10_28_000000_add_activity_state_to_calls.php`), `subagent.activity` in `App\Ingest\KindRegistry` with its two-member enum and no unknown member, the fold's projection (`Projector::subagentActivity()`) and the `working` at open — the column's default ([§ 6.5](#65-the-fold)), `subagents[].activity_state` on `App\Read\SeatObject` and `SeatFacts::openSubagents()` (`SeatDelta`'s map carries `subagents` whole, so it needed no row), and on the seat-detail response's dispatch calls (`FleetController::dispatchActivity()`), the § 8.2.1 row and the § 3.2 and § 4.8 rows moved from prose into their tables, the [§ 8.2.2](#822-worked-snapshot) and [§ 8.3.2](#832-worked-worst-case-delta) blocks re-cut with the member and the size figures re-printed from the tool, and every fixture seat carrying it. Depends on nothing above for the column and the object; the member is populated only by a reporter at D1 § 16 row 11's build. `FLOOR.md` Appendix B row 27 is the consumer's half | [AT-D2-32](#at-d2-32-an-interns-activity-is-the-reporters-word-and-an-open-dispatch-is-working-until-it-says-otherwise) RED on each of its plants, then GREEN; `SeatObjectMatchesTheDocumentTest` and `EveryFixtureSeatMatchesThePublishedSeatObjectTest` green over the moved row; `verify-fleet-state.py` G2 and G3 green over the re-cut blocks |
 | 17 | ✅ **BUILT — card#12447 (2026-10-28).** The server half of the to-do tier and the automatic board link: the one migration [§ 6.4](#64-ddl)'s fence and its paragraph state (`seats.board_user_source` with its `operator` backfill, `seat_state.board_user_declared` and `board_fingerprint_declared`, `seat_state.todo_title`, `todo_as_of` and `todo_event_time`, `task_source`'s `todo` member restating the whole list), `SchemaVersions::reporterAtLeast()` and its read-time gate on tier 4 in `task()`, the integer arm and the `conforming()` check on the two declared members, the `todo.progress` registry entry (`fields: title, title_truncated, tool_name`; `bounds: title 120, tool_name 64`; no enums) and its `seat_state` projection on `contextSample()`'s model — no session row resolved — with `reset()` nulling the triple, the heartbeat fold of the two declared members, `StateRecompute::task()`'s tier-4 branch over the seat's slot with the one `task_degraded` rule, the board poll's link pass with the counters [§ 7.2](#72-this-planes-own-counters-and-badges) names for it, `SeatBoardUserCommand`'s `--refuse` and `board_user_source` writes, the retirement act clearing `board_user_source` with the mapping, and `SeatDelta`'s unchanged `task` group | [AT-D2-33](#at-d2-33-the-to-do-tier-is-set-and-ended-by-its-events-and-rebuilt-equal) and [AT-D2-34](#at-d2-34-the-to-do-group-converges-out-of-order-and-under-a-skewed-seat-clock) RED on each plant then GREEN; `BOARD-TASK.md § 11`'s AT-D4-9 to AT-D4-13; AT-D2-10 unchanged, with rebuild equality over a to-do-titled seat held by AT-D2-33's rebuild leg; `Tests\Feature\Read\TaskSourceValueSetMatchesTheDocumentTest` — `SeatObjectMatchesTheDocumentTest` holds [§ 8.2.1](#821-the-seat-state-object)'s field NAMES and states that it checks no value set — holding the `task_source` ENUM and `SeatObject`'s `task.source` to [§ 8.2.1](#821-the-seat-state-object)'s members, seen to red on a member missing from either side |
 | 18 | ✅ **BUILT — card#13258 (`plan-13258-intern-species.md` § 8, slice S1, 2026-11-14).** **The intern's character, server half** ([§ 6.13](#613-the-character-allocation--one-species-per-seat-allocated-at-creation-and-kept-for-life)'s card#13258 paragraph): the migration creating `intern_species` and backfilling every dispatch call then in `calls` — open ones by the rules, closed ones their key's first species that is not their seat's — under the mutex, with its printed table ([§ 6.4](#64-ddl)'s fence); `InternSpecies::seed()`, that backfill's one body, also run by `FoldCommand` once before its first `pass()` — a throw logged, counted in `intern_species_seed_failed` ([§ 7.2](#72-this-planes-own-counters-and-badges), on fleet health) and never stopping the fold — and **not** by `RebuildCommand` or `deploy.sh`; `intern_species` in `Purge::PLAN` after `events` and in `Purge::orderColumns()` ([§ 6.7](#67-retention-and-purge)); `CharacterAllocation::choose()`'s `$excluded`, `openInterns()` under `RetirementFilter::renderable()`, the union read `characters()`, and an empty floor for a room-less seat; `App\Fleet\InternSpecies::ensure()` (find, allocate, `INSERT … ON DUPLICATE KEY UPDATE call_id = call_id`, nothing returned; the species list kept per worker process) at the fold's three dispatch-open sites; the second-worker sentence in `Fold::claim()`'s docblock ([§ 6.5](#65-the-fold)); with the rebuild leg — a seat rebuilt with an open intern delivers the same `subagents[].species` ([§ 6.6](#66-rebuild-from-the-log), AT-D2-10) (the dispatch `tool.start` insert, the spawn-first insert, the spawn that flips an open row to a dispatch); `SeatTokens::issue()` reading the union; `SeatFacts::openSubagents()` selecting the column and `SeatObject` delivering `subagents[].species` ([§ 8.2.1](#821-the-seat-state-object)); the plan's T1–T5b and T8's server half (`SeatObjectMatchesTheDocumentTest`'s fixture given an open intern, and its parser reading `subagents[].x` rows, which it had silently skipped), each seen red on its plant. **No `feed_version` bump in this row:** the bump lands with FLOOR.md Appendix B row 59, and one release carries both (the ⭐ paragraph of § 6.13) |
+| 19 | ✅ **BUILT — card#15488 (2026-12-23).** **The step, server half** ([§ 4.11](#411-the-step--what-the-main-agents-latest-command-is)): `tool.start`'s `purpose` and `purpose_truncated` in `App\Ingest\KindRegistry`; two migrations, the columns `calls.purpose` and `seat_state.step_call_ref` by `ALGORITHM=INSTANT` and the index `ix_step` by `ALGORITHM=INPLACE, LOCK=NONE` ([§ 6.4](#64-ddl)); `Projector::toolStart()` writing the purpose; `StateRecompute::stepCall()` picking the row and `SeatFacts::step()` reading it for the fingerprint and for `App\Read\SeatObject` alike; `SeatDelta::WIRE_MEMBER`'s entry; the pointer in `mezzanine:rebuild`'s reset. The reporter's half and the floor's drawing of it are separate steps, in [D1](EVENT-SCHEMA.md) and [D3](FLOOR.md) | [AT-D2-35](#at-d2-35-the-step-is-the-main-agents-latest-command-since-the-newest-prompt-and-its-read-is-bounded) RED on each of its plants, then GREEN; `SeatObjectMatchesTheDocumentTest`; [AT-D2-10](#at-d2-10-rebuild-equals-fold) |
 
 **Three of these are hard requirements before anything downstream may treat this state as true:**
 **AT-D2-2** (the `/clear` trace mints no idle — the D2 half of D1's headline test, and the reason both
