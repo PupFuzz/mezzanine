@@ -82,7 +82,7 @@ class TheLobbyNeverInventsACountTest extends TestCase
     {
         $result = $this->replay('lobby_intact');
 
-        $this->assertSame(['/api/fleet/snapshot'], $this->snapshotRequests($result),
+        $this->assertCount(2, $this->snapshotRequests($result),
             'the intact fixture issued a discovery fetch');
         $this->assertNotSame([], $this->framesWithSummary($result), 'the lobby rendered nothing to check');
 
@@ -171,8 +171,8 @@ class TheLobbyNeverInventsACountTest extends TestCase
             $defects['standing'] = 'the run ends with the counts agreeing — it holds no standing pair to re-fetch';
         }
 
-        if ($fetches !== 2) {
-            $defects['fetches'] = "{$fetches} snapshot requests over one standing pair — the connect read and ONE discovery";
+        if ($fetches !== 3) {
+            $defects['fetches'] = "{$fetches} snapshot requests over one standing pair — the connect’s two reads and ONE discovery";
         }
 
         return $defects;
@@ -242,8 +242,8 @@ class TheLobbyNeverInventsACountTest extends TestCase
 
         $fetches = count($this->snapshotRequests($result));
 
-        if ($fetches !== 2) {
-            $defects['fetches'] = "{$fetches} snapshot requests — the connect read and ONE discovery were expected";
+        if ($fetches !== 3) {
+            $defects['fetches'] = "{$fetches} snapshot requests — the connect’s two reads and ONE discovery were expected";
         }
 
         $final = $this->lastFrame($result);
@@ -271,7 +271,7 @@ class TheLobbyNeverInventsACountTest extends TestCase
 
         $fetches = count($this->snapshotRequests($result));
 
-        if ($fetches !== 2) {
+        if ($fetches !== 3) {
             $defects['fetches'] = "{$fetches} snapshot requests — the second identical heartbeat must issue none";
         }
 
@@ -296,8 +296,8 @@ class TheLobbyNeverInventsACountTest extends TestCase
         $defects = [];
         $fetches = count($this->snapshotRequests($result));
 
-        if ($fetches !== 3) {
-            $defects['fetches'] = "{$fetches} snapshot requests — the connect read, the failed discovery and its retry were expected";
+        if ($fetches !== 4) {
+            $defects['fetches'] = "{$fetches} snapshot requests — the connect’s two reads, the failed discovery and its retry were expected";
         }
 
         if ($this->lastFrame($result)['discrepancy'] !== null) {
@@ -313,7 +313,7 @@ class TheLobbyNeverInventsACountTest extends TestCase
         $defects = [];
         $fetches = count($this->snapshotRequests($result));
 
-        if ($fetches !== 2) {
+        if ($fetches !== 3) {
             $defects['fetches'] = "{$fetches} snapshot requests — a heartbeat during the discovery must issue none";
         }
 
@@ -375,7 +375,7 @@ class TheLobbyNeverInventsACountTest extends TestCase
         }
 
         // ONE discovery, and the lobby fetched no snapshot of its own for it.
-        if (count($this->snapshotRequests($result)) !== 2) {
+        if (count($this->snapshotRequests($result)) !== 3) {
             $defects['fetches'] = count($this->snapshotRequests($result)).' snapshot requests — one discovery was expected';
         }
 

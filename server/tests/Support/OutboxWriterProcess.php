@@ -27,24 +27,12 @@ final class OutboxWriterProcess
     /** Start a writer on the store `$connection` resolves to, and wait until it is connected. */
     public function __construct(string $connection)
     {
-        $db = DB::connection($connection)->getConfig();
-
         $process = proc_open(
             [PHP_BINARY, __DIR__.'/outbox-writer.php'],
             [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['file', 'php://stderr', 'w']],
             $this->pipes,
             base_path(),
-            array_merge(getenv(), [
-                'APP_ENV' => 'testing',
-                'DB_CONNECTION' => 'mysql',
-                'DB_URL' => '',
-                'DB_HOST' => (string) ($db['host'] ?? ''),
-                'DB_PORT' => (string) ($db['port'] ?? ''),
-                'DB_SOCKET' => (string) ($db['unix_socket'] ?? ''),
-                'DB_DATABASE' => (string) $db['database'],
-                'DB_USERNAME' => (string) $db['username'],
-                'DB_PASSWORD' => (string) ($db['password'] ?? ''),
-            ]),
+            ChildProcessEnv::on($connection),
         );
 
         if (! is_resource($process)) {

@@ -263,7 +263,7 @@ const lateDesk = (id = LATE) => {
   later.body.fleet.seats_live += 1;
   return {
     ...base,
-    http: { ...base.http, '/api/fleet/snapshot': [{ ...base.http['/api/fleet/snapshot'][0], times: 1 }, later], [`/api/fleet/seats/${id}`]: rename(leg.http['/api/fleet/seats/aimla-impl-3']) },
+    http: { ...base.http, '/api/fleet/snapshot': [{ ...base.http['/api/fleet/snapshot'][0], times: 2 }, later], [`/api/fleet/seats/${id}`]: rename(leg.http['/api/fleet/seats/aimla-impl-3']) },
     messages: [
       ...base.messages.map((m) => (m.at_ms < 2000 ? m : { ...m, envelope: { ...m.envelope, fleet: { ...m.envelope.fleet, seats_total: later.body.fleet.seats_total, seats_live: later.body.fleet.seats_live } } })),
       ...rename(leg.messages).map((m) => ({ ...m, at_ms: m.at_ms + 2000 })),

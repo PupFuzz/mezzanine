@@ -224,7 +224,7 @@ is in neither.
 | **Building surface read** | the store reachable, **no authored map for the room** | **OPEN, labelled** — `200` with the shipped default, `source: "default"`, `map_version: null` | An unauthored room is a state and not a failure: the default is what every room starts from, and the label is what keeps it distinguishable from an authored map on the same shape. This is the row an implementer gets wrong by answering `404`, which would make every new install a broken room |
 | **Coordination receipt write** ([§ 6.12](#612-the-coordination-store)) | the store unreachable or the transaction fails | **CLOSED** — a store fault `503 server_error` with `detail` `store_contended` / `store_failed`, any other fault `500 server_error` with `detail` `internal`, in [D1 § 12.2](EVENT-SCHEMA.md#122-error-responses)'s shape and the ingest write's own set, **nothing committed and no digest written**, so GitHub records a failed delivery and an operator Redeliver derives it ([D1 § 18.8](EVENT-SCHEMA.md#188-receipt-the-endpoint-its-authentication-and-its-validation-order) step 9). GitHub's own bound on the answer is **10 s** (DOCS-CITED, `docs/design/COORD-STORE.md § 2.3`): past it the delivery is a failure whatever the status, which is why the write takes no seat lock and is one insert and the outbox rows | A digest committed ahead of a failed derivation would absorb the one retry this route has, and a `202` for a delivery that was not stored is the clean-zero shape at the write side: GitHub would show success and the floor would show nothing. Refusing is the posture that keeps the operator's Redeliver meaningful |
 | **Purge job** | dead | **OPEN** — data accumulates; alarm on table size at the stated threshold | Retaining too much costs disk; deleting on a broken assumption costs the dedup guarantee ([§ 6.7](#67-retention-and-purge)). The safe direction is to keep. |
-| **Clock (NTP) on the Mezzanine host** | skewed | **OPEN, visible** — `received_at` remains the authority ([D1 § 10.1](EVENT-SCHEMA.md#101-two-clocks-and-which-is-authoritative-for-what)) and every seat's `clock_skew_ms` moves together | A fleet-wide skew shows up as *every* seat badging `clock_skew` in the same direction, which is a legible signature. Nothing else can produce it, so no extra instrument is needed — but the reading is stated here so it is not mis-read as a fleet of broken seats. ⚠ **The feed is the exception, and it has its own instrument** (card#9467): [§ 8.3](#83-the-websocket-delta-feed)'s visible prefix compares a writer's `feed_outbox.created_at` with a reader's clock, so a clock stepped backwards — or two app hosts that disagree — holds every open stream's delivery for the size of the difference, and past [§ 6.7](#67-retention-and-purge)'s outbox retention the purge takes rows no stream read. `feed_prefix_future` and `feed_outbox_boundary_stalled` ([§ 7.2](#72-this-planes-own-counters-and-badges)) say so; [§ 6.1](#61-deployment-posture)'s application-clock row states the requirement. |
+| **Clock (NTP) on the Mezzanine host** | skewed | **OPEN, visible** — `received_at` remains the authority ([D1 § 10.1](EVENT-SCHEMA.md#101-two-clocks-and-which-is-authoritative-for-what)) and every seat's `clock_skew_ms` moves together | A fleet-wide skew shows up as *every* seat badging `clock_skew` in the same direction, which is a legible signature. Nothing else can produce it, so no extra instrument is needed — but the reading is stated here so it is not mis-read as a fleet of broken seats. The feed reads no clock: a message is delivered in the order it committed ([§ 8.3](#83-the-websocket-delta-feed)'s commit-order gate), so a skewed or stepped clock holds no stream back. |
 
 ### 2.3 A frozen fold is the dangerous degradation
 
@@ -4688,7 +4688,7 @@ reconnect cadence is the client's ([FLOOR.md § 2.2](FLOOR.md#22-connect-snapsho
 | `feed.heartbeat` | server → client | every **15 s**, one row fleet-wide, unconditionally | `server_time`, `fleet{}` (the same health object the snapshot carries) |
 | `seat.retired` | server → client | the retirement act ran, from either of its operator entry points ([§ 2.1](#21-processes), [§ 4.10](#410-retirement-is-a-rendered-state)) — one implementation, so one producer. ⭐ **This message is a REMOVAL instruction**: the consumer drops the seat ([FLOOR.md § 3.5](FLOOR.md#35-retirement-and-the-only-removal)), and it is the only message on this feed that does | `install_id`, `seat_id`, `reason`, `at` |
 | `fleet.reload` | server → client | a deploy — written by `mezzanine:feed-reload` ([§ 2.1](#21-processes)) before the deploy's opcache wait — no deploy reloads PHP-FPM, and the deploy user cannot — carrying the release's `feed_version` whether or not it changed, because the deploy is the one act that knows the code moved. ⛔ **Terminal**: the handler ends the stream after delivering it — **and writes `feed.close{reason:"reload"}` first**, so the end is a stated server decision rather than the unexplained silence [FLOOR.md § 9](FLOOR.md#9-failure-paths-and-their-observables) F3 routes to the dead-feed render (the `feed.close` row below owns that member) — which is what takes an open stream off the previous release's code, since opcache revalidation reaches new requests only. ⚠ **The message is written on every deploy; the client's RELOAD BANNER is not raised by every one** — it is raised on a `feed_version` the client does not know ([§ 8.1](#81-two-surfaces-two-compatibility-postures), [FLOOR.md § 9](FLOOR.md#9-failure-paths-and-their-observables) F8), which is unchanged by this row. An unchanged `feed_version` after a deploy means **the wire did not move**, and a client whose bundle is one release old is by that definition still correct on it — so it reconnects, keeps rendering, and is asked to reload only when the wire actually changes. Reading the terminal end as a reload prompt would put a banner in front of every viewer on every deploy | `feed_version`, `reason` |
-| `fleet.health` | server → client | **on connect** — the handler's first yield, read from the store before the outbox is opened, `db: "down"` when that read fails — and whenever `db`, `fold` or `sweep` changes value ([§ 2.1](#21-processes)'s heartbeat daemon writes the change) | `fleet{}` ([§ 8.2.4](#824-the-fleet-health-object)) |
+| `fleet.health` | server → client | **on connect** — the handler's first yield, read from the store once the stream's cursor has been, `db: "down"` when that read fails — and whenever `db`, `fold` or `sweep` changes value ([§ 2.1](#21-processes)'s heartbeat daemon writes the change) | `fleet{}` ([§ 8.2.4](#824-the-fleet-health-object)) |
 | `coord.thread` | server → client | ⛔ **NOT PUBLISHED — operator ruling 2026-10-23 (card#12239 r2): the floor shows message animations and no held coordination state, and every fact on this object is held.** Specified at [D1 § 18.6](EVENT-SCHEMA.md#186-coordthread) and [§ 8.3.3](#833-the-coordination-objects) for a consumer that wants it; derived from nothing today, and D1 § 18.8 step 8 receives and ignores the `issues` actions that would mint it. The `feed_outbox.t` member stays so that publishing it again is a code change and not a migration; the client's branch for it is ignore-and-count | `coord_thread{}` ([§ 8.3.3](#833-the-coordination-objects)) |
 | `coord.round` | server → client | a post is made on a coordination thread of a repository bound to this install or to the fleet — the opening post (an `issues.opened`) and every comment ([D1 § 18.7](EVENT-SCHEMA.md#187-coordround)); **the one coordination message the floor renders**, as an edge, on arrival ([FLOOR.md § 5.7](FLOOR.md#57-the-coordination-thread-line)) | `coord_round{}` ([§ 8.3.3](#833-the-coordination-objects)) |
 | `room.map` | server → client | a room's map was **saved, restored or removed** in the admin console ([§ 8.7](#87-the-building-surface--the-layout-the-room-maps-and-the-message-that-says-one-changed)) — one implementation, written on commit of the revision it announces, carrying the room's `install_id`, and delivered on the one stream — a client's rendered set is the snapshot's installs and never the layout's ([FLOOR.md § 4.6](FLOOR.md#46-the-building-layout)), and an authored room need not be among them, which under the retired per-install channels was why this row had to fan out to every channel; the stream has nothing to fan out to | `install_id`, `map_version` (`null` after a removal: the room is back on the shipped default), `at` |
@@ -4809,16 +4809,17 @@ GET /api/fleet/stream                       -- session + MFA middleware (§ 9); 
   set_time_limit(0)
   -- EVERY yield below is `new StreamedEvent('mezzanine', $json)` and never a bare value.
   -- The message names are shorthand for that object; see the note under this block.
-  yield fleet.health(read the store now)    -- FIRST, before the outbox is opened; db:"down" if the
-                                            -- read fails (§ 2.2's stream-connect row)
-  cursor    = SELECT COALESCE(MAX(id), 0) FROM feed_outbox   -- ON FAILURE: cursor = 0 is REFUSED
-                                            -- (it would replay the whole
-                                            -- retention window); the handler ends the stream with
-                                            -- feed.close{reason:"unavailable"} and the browser
-                                            -- retries on FLOOR § 2.2's backed-off cadence.
+  cursor    = SELECT COALESCE(MAX(id), 0) FROM feed_outbox   -- BEFORE ANYTHING IS YIELDED: the first
+                                            -- frame tells the client to read the snapshot (§ 8.4)
                                             -- THE HIGHEST COMMITTED ID, below which no id is still
                                             -- to commit (the writers' gate, below).  no history,
                                             -- ever (§ 8.5)
+  yield fleet.health(read the store now)    -- the FIRST frame, whatever the cursor read answered;
+                                            -- db:"down" if its own read fails (§ 2.2's
+                                            -- stream-connect row)
+  if the cursor read failed:                -- cursor = 0 is REFUSED (it would replay the whole
+     yield feed.close{reason:"unavailable"} -- retention window); the browser retries on FLOOR § 2.2's
+     return                                 -- backed-off cadence
   tick_started = now;  auth_done = now
   loop:
      sleep until 250 ms after tick_started
@@ -4882,10 +4883,12 @@ the stream. A builder who omits the argument ships a wire the client cannot disp
 reason it cannot see.
 
 Three things in it are load-bearing and each is argued elsewhere, so they are named here once. **The
-first yield is `fleet.health`**, read before anything else, which is [§ 2.2](#22-fail-posture-per-path)'s
+first yield is `fleet.health`**, and the cursor is read before it, which is [§ 2.2](#22-fail-posture-per-path)'s
 stream-connect posture and the half of [AT-D2-12](#at-d2-12-the-store-failing-is-never-a-quiet-zero)
 the previous transport could not build — *on connect* was a socket-server event with no server
-installed, and here it is the handler's first line. **The read is a visible
+installed, and here it is the handler's first frame. The cursor comes first because that frame is what tells the
+client to read the snapshot: every change is then above the cursor or in that snapshot
+([§ 8.4](#84-snapshot-then-deltas)). **The read is a visible
 prefix, because the writers commit in id order**: `feed_outbox.id` is auto-incremented and assigned
 inside the writer's transaction, so left alone a row's id can be below the cursor while its transaction
 is still open, and a reader that advanced past it would never deliver it. ⛔ **THE COMMIT-ORDER GATE.**
@@ -4905,6 +4908,10 @@ primary-key read per transaction that publishes, and writers that publish at the
 each other's insert and commit — never for each other's work, because the gate is taken after it. **A
 missing gate row throws** and rolls the transaction back: a locking read of an absent row makes no
 writer wait, so a store restored without the row would otherwise lose messages with nothing showing it.
+Until the row is back the fold stops on that error and its supervisor restarts it, `events` keeps what it
+has not folded, and no message is lost; the migration that added the row does not run twice, so an
+operator puts it back with
+`INSERT IGNORE INTO plane_state (name, at) VALUES ('feed_outbox_gate', UTC_TIMESTAMP(3));`.
 ⚠ **A writer frozen between its `INSERT` and its `COMMIT` stalls every other publisher** until its
 connection ends, and nothing in this tree bounds that; each waiter fails at the store's lock-wait timeout,
 which the fold and the sweeper count as contention and retry. That is a stall that shows in
@@ -5601,13 +5608,17 @@ subtly wrong produces a client that is permanently and invisibly wrong about one
 5. client drains the buffer, DISCARDING any delta whose state_version <= that seat's
    snapshot version, and applying the rest in order
 6. steady state: apply deltas as they arrive
+7. on the stream's FIRST message: GET /api/fleet/snapshot again, a new request, applied by 4 and 5
 ```
 
-Opening the stream **before** fetching is what closes the window: a state change that happens while the
-snapshot query is in flight is in the buffer, and the snapshot's per-seat `state_version` is the
-watermark that says whether it is already included. Fetching first and opening after leaves a hole
-exactly the width of the round trip, and the desk that changed in that window stays wrong until
-something else changes it — which on a quiet desk is never.
+**Step 7 is what closes the window, and opening first is not enough.** Steps 1 and 3 are two requests on
+two workers, so the server may answer the snapshot before the stream has read its cursor. A change
+committed between the two is in neither, and the desk that changed stays wrong until something else
+changes it — which on a quiet desk is never. The handler reads its cursor before it yields anything
+([§ 8.3](#83-the-websocket-delta-feed)), so a snapshot asked for after the first message holds every
+change at or below the cursor, and the stream carries every change above it. The snapshot's per-seat
+`state_version` is the watermark that says which of the two a delta already belongs to. The read at step
+3 is what the page paints from, so the paint waits for no message.
 
 **The watermark is per seat, not per fleet**, because `state_version` is per seat. That is what makes
 step 5 exact rather than approximate, and it is why the snapshot must carry the version on every seat
@@ -6474,6 +6485,8 @@ status update — so every exit below is an event and none is a clock.*
 - **GREEN:** the client's final state equals the server's `seat_state` exactly, whether the change landed
   before or after the snapshot's read; the buffered delta at or below the watermark is discarded and the
   one above it is applied; running the same scenario 100 times yields 100 identical results.
+- **GREEN — the cursor precedes the first frame:** a row committed while the handler is suspended on its
+  first frame is delivered.
 - **RED — order:** snapshot first, stream after → the change made in the window is in neither, and the
   desk stays wrong until something unrelated changes it. Assert the divergence explicitly; on a quiet
   desk it is permanent.

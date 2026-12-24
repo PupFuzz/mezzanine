@@ -275,8 +275,9 @@ export class FleetClient {
     #timers = null;
 
     /**
-     * The CURRENT stream attempt: `{ id, at, opened, spoke, refused, ended, reconnect, snapshotOnOpen }`.
-     * `at` is the browser clock when it was constructed; `reconnect` is false for the connect's own.
+     * The CURRENT stream attempt: `{ id, at, opened, spoke, live, refused, ended, reconnect, snapshotOnOpen }`.
+     * `at` is the browser clock when it was constructed; `reconnect` is false for the connect's own;
+     * `live` is set by its first message that says the stream is carrying the feed (`#receive`).
      */
     #stream = null;
 
@@ -319,11 +320,8 @@ export class FleetClient {
     /** Whether a full snapshot has ever been applied — § 9 F4's *on a cold start there is no floor to keep*. */
     #applied = false;
 
-    /** A poll's snapshot read in flight — one at a time, so a stalled REST plane is asked no faster (F20). */
-    #polling = null;
-
-    /** The cold read in flight or last run — the connect read or a cold retry (`#initialSnapshot`). */
-    #cold = null;
+    /** The newest connect, poll or refresh read in flight, which a poll joins (F20), or `null`. */
+    #reading = null;
 
     /** § 5.5's *resyncs: N* — the F2 resyncs this client has ISSUED since it loaded. */
     #resyncs = 0;
@@ -367,6 +365,9 @@ export class FleetClient {
 
     /** How many full-snapshot reads this client has issued — the connect, discoveries, polls, refreshes. */
     #snapshotReads = 0;
+
+    /** Which of those reads the last applied snapshot came from: an older read's answer is dropped. */
+    #appliedRead = 0;
 
     /**
      * @param {Function} fetchImpl the page's `fetch` (`wire/live-page.js`, which owns what its response
@@ -661,11 +662,14 @@ export class FleetClient {
      * starts at head — so a delta emitted between the snapshot read and the stream opening is
      * gone for good. Opening first makes the window a BUFFERING problem instead of a data-loss
      * one: every delta that lands while the snapshot is in flight is held and drained against it.
+     *
+     * ⛔ THIS READ PAINTS, AND IT CLOSES NO WINDOW. The two requests run in parallel, so the server may
+     * answer it before the stream has read its cursor. The read that follows the stream's first message
+     * (`#receive`) is the one no change can fall behind.
      */
     start() {
-        this.#phase = 'connecting';
         this.#open();
-        this.#initialSnapshot();
+        this.#read();
 
         if (this.#keepaliveMs !== null) {
             this.#armKeepalive();
@@ -710,6 +714,7 @@ export class FleetClient {
             at: this.#clock.now(),
             opened: false,
             spoke: false,
+            live: false,
             refused: false,
             ended: false,
             reconnect: id > 1,
@@ -766,8 +771,6 @@ export class FleetClient {
             return;
         }
 
-        const first = !stream.spoke;
-
         stream.spoke = true;
         this.#lastMessage = { at: this.#clock.now(), server_time: envelope.server_time ?? null };
         this.#armSilence();
@@ -777,11 +780,30 @@ export class FleetClient {
         // it neither resets the backoff nor establishes a live feed.
         const storeDown = envelope.t === 'fleet.health' && envelope.fleet?.db === 'down';
 
-        if (first && stream.reconnect && !storeDown) {
-            this.#recovered(envelope);
+        if (!stream.live && !storeDown && envelope.t !== 'feed.close') {
+            stream.live = true;
+            this.#streamLive(stream, envelope);
         }
 
         this.#dispatch(envelope);
+    }
+
+    /**
+     * Stream `stream` carries the feed from here: the server read its cursor before it wrote anything
+     * (D2 § 8.3), so every change is either on this stream or already committed.
+     *
+     * ⛔ A NEW SNAPSHOT READ, NEVER ONE ALREADY IN FLIGHT. A read issued earlier may have been answered
+     * before the cursor was read, and a change committed between the two is in neither. The journal
+     * line is the same instruction to the screens, which read the layout (`wire/building.js`) that no
+     * snapshot carries.
+     */
+    #streamLive(stream, envelope) {
+        if (stream.reconnect) {
+            this.#recovered(envelope);
+        }
+
+        this.#note('stream.live', 'applied', { server_time: envelope.server_time ?? null });
+        this.#read();
     }
 
     /** `open` on stream `id` — the snapshot a grace or backed-off attempt waited for follows it. */
@@ -899,9 +921,16 @@ export class FleetClient {
     }
 
     /**
-     * One snapshot read for the recovery — the cold connect's own read while nothing has been applied,
-     * a warm re-read after. One at a time: a poll still in flight is not joined by a second (F20: "one
+     * One snapshot read for the recovery. One at a time: it joins a read still in flight (F20: "one
      * more request against a pool that has none to give").
+     */
+    #poll() {
+        return this.#reading ?? this.#read();
+    }
+
+    /**
+     * Issue a snapshot read now, whatever is in flight: the connect's, the one after a stream's first
+     * message, or a poll's.
      *
      * ⛔ A WARM RE-RUN BUFFERS NOTHING, FOR ADMIT's OWN REASON (§ 2.2). Every row and every delta
      * carries its seat's `state_version`, so the re-read's rows and the new stream's deltas order
@@ -909,40 +938,20 @@ export class FleetClient {
      * the second discovery read — and a held seat is never blanked while the read is out ("blanking
      * the floor while reconnecting" is F3's Never).
      */
-    #poll() {
+    #read() {
         if (!this.#applied) {
-            // The cold read's own phase says whether it is in flight.
-            if (this.#phase !== 'connecting') {
-                this.#phase = 'connecting';
-                this.#initialSnapshot();
+            this.#phase = 'connecting';
+        }
+
+        const read = this.#snapshot().finally(() => {
+            if (this.#reading === read) {
+                this.#reading = null;
             }
+        });
 
-            return this.#cold;
-        }
+        this.#reading = read;
 
-        if (this.#polling === null) {
-            this.#polling = this.#resnapshot().finally(() => {
-                this.#polling = null;
-            });
-        }
-
-        return this.#polling;
-    }
-
-    /** A warm re-run's snapshot, applied under the version rule like any full snapshot. */
-    async #resnapshot() {
-        const issued = ++this.#snapshotReads;
-        const res = await this.#get(SNAPSHOT_PATH);
-
-        if (failed(res) || this.#terminal()) {
-            return;
-        }
-
-        this.#applySnapshot(res.body, issued);
-
-        for (const k of [...this.#buffers.keys()]) {
-            this.#release(k);
-        }
+        return read;
     }
 
     /**
@@ -959,11 +968,6 @@ export class FleetClient {
         this.#mode = 'normal';
         this.#line('stream re-opened — feed live');
         this.#note('feed.established', 'applied', { server_time: envelope.server_time ?? null });
-
-        // A cold client whose snapshot read never succeeded has nothing to drain against yet.
-        if (!this.#applied) {
-            this.#poll();
-        }
     }
 
     /**
@@ -1121,9 +1125,13 @@ export class FleetClient {
     /**
      * What every snapshot read's answer says about the recovery (§ 9 F4, F6). A discovery's read is a
      * snapshot read too — its refusal is as true — but it schedules nothing: the discovery budget is
-     * its retry.
+     * its retry. An answer to a read older than the snapshot applied says nothing: a newer one succeeded.
      */
-    #snapshotAnswered(res, discovery) {
+    #snapshotAnswered(res, discovery, issued) {
+        if (issued < this.#appliedRead) {
+            return;
+        }
+
         if (!failed(res)) {
             this.#refusal = null;
 
@@ -1177,7 +1185,7 @@ export class FleetClient {
      * place every read this module issues is seen, so § 9 F6's *any read returns 401* is one check
      * rather than one per caller.
      */
-    async #get(path, { discovery = false } = {}) {
+    async #get(path, { discovery = false, issued } = {}) {
         const res = await request(this.#fetch, path);
 
         if (res.body !== null) {
@@ -1189,7 +1197,7 @@ export class FleetClient {
         }
 
         if (path === SNAPSHOT_PATH) {
-            this.#snapshotAnswered(res, discovery);
+            this.#snapshotAnswered(res, discovery, issued);
         }
 
         return res;
@@ -1204,25 +1212,25 @@ export class FleetClient {
      * insert.
      *
      * ⚠ A FAILED COLD READ STOPS THE APPLY: the buffers are discarded, every later delta is
-     * ignored, and `phase` stays `snapshot-failed` until the recovery's next cold read (`#poll`,
-     * on the backed-off cadence F4 names) re-enters this method. Patching held-nothing from deltas
-     * would be § 2.2's forbidden "partial object" built out of patches.
+     * ignored, and `phase` stays `snapshot-failed` until the recovery's next read re-enters this
+     * method. Patching held-nothing from deltas would be § 2.2's forbidden "partial object" built out
+     * of patches. It is the NEWEST read's failure that says so: while a newer one is out, the buffers
+     * are what that one drains.
      */
-    #initialSnapshot() {
-        this.#cold = this.#coldRead();
-
-        return this.#cold;
-    }
-
-    /** `#initialSnapshot`'s read, held as a promise there so a Refresh can wait on it (`refresh`). */
-    async #coldRead() {
+    async #snapshot() {
         const issued = ++this.#snapshotReads;
-        const res = await this.#get(SNAPSHOT_PATH);
+        const res = await this.#get(SNAPSHOT_PATH, { issued });
 
         if (failed(res)) {
-            this.#phase = 'snapshot-failed';
-            this.#buffers.clear();
+            if (!this.#applied && issued === this.#snapshotReads) {
+                this.#phase = 'snapshot-failed';
+                this.#buffers.clear();
+            }
 
+            return;
+        }
+
+        if (this.#applied && this.#terminal()) {
             return;
         }
 
@@ -1247,10 +1255,19 @@ export class FleetClient {
      * A full snapshot — the connect one, a discovery's, a poll's or a refresh's — through the one
      * version rule, then § 2.3 row 4's removal backstop.
      *
+     * ⛔ AN ANSWER OLDER THAN THE ONE APPLIED IS DROPPED WHOLE. Two reads can overlap (`#read`), and a
+     * row's version orders the seats both carry; it says nothing of a seat only one of them carries,
+     * which the older answer would put back after the newer one removed it.
+     *
      * @param {object} body    D2 § 8.2's snapshot body
      * @param {number} issued  `#snapshotReads` as it stood once this read was issued
      */
     #applySnapshot(body, issued) {
+        if (issued < this.#appliedRead) {
+            return;
+        }
+
+        this.#appliedRead = issued;
         this.#acceptFleet(body.server_time, body.fleet);
         this.#membershipAt = body.server_time ?? null;
 
@@ -1908,7 +1925,7 @@ export class FleetClient {
         this.#discovery = [held, total];
 
         const issued = ++this.#snapshotReads;
-        const res = await this.#get(SNAPSHOT_PATH, { discovery: true });
+        const res = await this.#get(SNAPSHOT_PATH, { discovery: true, issued });
 
         if (failed(res)) {
             this.#budget.refund(held, total);

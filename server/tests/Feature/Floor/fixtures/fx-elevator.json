@@ -11660,7 +11660,7 @@
                 "layout_version": 0,
                 "floors": [{"floor": "aimla", "name": "aimla", "aliases": [], "rooms": [{"install": "aimla", "form": "open"}]}]
               },
-              "rooms": []
+              "rooms": [{ "install_id": "aimla", "map_version": 7 }]
             }
           }
         ],
@@ -15880,7 +15880,7 @@
                 "layout_version": 0,
                 "floors": [{"floor": "aimla", "name": "aimla", "aliases": [], "rooms": [{"install": "aimla", "form": "open"}]}]
               },
-              "rooms": []
+              "rooms": [{ "install_id": "aimla", "map_version": 8 }]
             }
           }
         ],
@@ -16384,6 +16384,7 @@
         ],
         "/api/building/rooms/aimla/map": [
           {
+            "times": 2,
             "status": 503,
             "body": {
               "error": "fleet_unavailable",

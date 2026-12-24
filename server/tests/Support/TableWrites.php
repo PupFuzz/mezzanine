@@ -66,22 +66,14 @@ final class TableWrites
         $count = count($tokens);
 
         for ($i = 0; $i < $count; $i++) {
-            if (! self::is($tokens[$i], T_STRING) || strtolower($tokens[$i][1]) !== 'table'
-                || ! in_array(self::text($tokens[$i - 1] ?? ''), ['->', '?->', '::'], true)
-                || self::text($tokens[$i + 1] ?? '') !== '('
-                || ! self::is($tokens[$i + 2] ?? '', T_CONSTANT_ENCAPSED_STRING)
-                || ! preg_match('/^([\'"])`?'.$table.'`?(?:\s+as\s+\w+)?\1$/i', $tokens[$i + 2][1])
-                || self::text($tokens[$i + 3] ?? '') !== ')') {
+            if (! self::isTableCall($table, $tokens, $i)) {
                 continue;
             }
 
             // `$q = DB::table('events')…` makes `$q` a builder on that table for the rest of the file.
-            $start = $i;
-            while ($start > 0 && ! in_array(self::text($tokens[$start - 1]), [';', '{', '}', '='], true)) {
-                $start--;
-            }
-            if ($start >= 2 && self::text($tokens[$start - 1]) === '=' && self::is($tokens[$start - 2], T_VARIABLE)) {
-                $aliases[$tokens[$start - 2][1]] = true;
+            $variable = self::assignedVariable($tokens, $i);
+            if ($variable !== null) {
+                $aliases[$variable] = true;
             }
 
             array_push($findings, ...self::chainWrites($table, $tokens, $i + 4, $tokens[$i][2]));
@@ -101,6 +93,37 @@ final class TableWrites
         }
 
         return $findings;
+    }
+
+    /**
+     * Whether the token at `$i` is the name in `->table('…')` or `::table('…')` on `$table`.
+     *
+     * @param  list<array{int, string, int}|string>  $tokens
+     */
+    private static function isTableCall(string $table, array $tokens, int $i): bool
+    {
+        return self::is($tokens[$i], T_STRING) && strtolower($tokens[$i][1]) === 'table'
+            && in_array(self::text($tokens[$i - 1] ?? ''), ['->', '?->', '::'], true)
+            && self::text($tokens[$i + 1] ?? '') === '('
+            && self::is($tokens[$i + 2] ?? '', T_CONSTANT_ENCAPSED_STRING)
+            && preg_match('/^([\'"])`?'.$table.'`?(?:\s+as\s+\w+)?\1$/i', $tokens[$i + 2][1])
+            && self::text($tokens[$i + 3] ?? '') === ')';
+    }
+
+    /**
+     * The variable the expression around `$i` is assigned to, or `null`.
+     *
+     * @param  list<array{int, string, int}|string>  $tokens
+     */
+    private static function assignedVariable(array $tokens, int $i): ?string
+    {
+        while ($i > 0 && ! in_array(self::text($tokens[$i - 1]), [';', '{', '}', '='], true)) {
+            $i--;
+        }
+
+        return $i >= 2 && self::text($tokens[$i - 1]) === '=' && self::is($tokens[$i - 2], T_VARIABLE)
+            ? $tokens[$i - 2][1]
+            : null;
     }
 
     /**
@@ -193,41 +216,66 @@ final class TableWrites
     private static function eloquentModels(string $table, array $tokens): array
     {
         $findings = [];
-        $count = count($tokens);
 
-        for ($i = 0; $i < $count; $i++) {
-            if (self::is($tokens[$i], T_VARIABLE) && $tokens[$i][1] === '$table'
-                && self::text($tokens[$i + 1] ?? '') === '='
-                && self::is($tokens[$i + 2] ?? '', T_CONSTANT_ENCAPSED_STRING)
-                && in_array($tokens[$i - 1][0] ?? null, [T_PROTECTED, T_PUBLIC, T_PRIVATE, T_STRING], true)) {
-                if (preg_match('/^([\'"])`?'.$table.'`?\1$/i', $tokens[$i + 2][1])) {
-                    $findings[] = ['line' => $tokens[$i][2], 'shape' => 'Eloquent model on `'.$table.'` ($table)'];
-                }
-
-                continue;
+        foreach (array_keys($tokens) as $i) {
+            if (self::declaresTable($table, $tokens, $i)) {
+                $findings[] = ['line' => $tokens[$i][2], 'shape' => 'Eloquent model on `'.$table.'` ($table)'];
             }
 
-            if (! self::is($tokens[$i], T_CLASS) || ! self::is($tokens[$i + 1] ?? '', T_STRING)
-                || self::text($tokens[$i + 2] ?? '') !== 'extends'
-                || ! preg_match('/Model$/', self::text($tokens[$i + 3] ?? ''))) {
-                continue;
-            }
+            $name = self::modelWithNoTable($tokens, $i);
 
-            $name = $tokens[$i + 1][1];
-            $declaresTable = false;
-            for ($j = $i + 4; $j < $count && ! self::is($tokens[$j], T_CLASS); $j++) {
-                if (self::is($tokens[$j], T_VARIABLE) && $tokens[$j][1] === '$table' && self::text($tokens[$j + 1] ?? '') === '=') {
-                    $declaresTable = true;
-                    break;
-                }
-            }
-
-            if (! $declaresTable && Str::snake(Str::pluralStudly($name)) === $table) {
+            if ($name !== null && Str::snake(Str::pluralStudly($name)) === $table) {
                 $findings[] = ['line' => $tokens[$i][2], 'shape' => "Eloquent model on `{$table}` (inferred from class {$name})"];
             }
         }
 
         return $findings;
+    }
+
+    /**
+     * Whether the token at `$i` is a property `$table = '…'` naming this table.
+     *
+     * @param  list<array{int, string, int}|string>  $tokens
+     */
+    private static function declaresTable(string $table, array $tokens, int $i): bool
+    {
+        return self::setsTable($tokens, $i)
+            && self::is($tokens[$i + 2] ?? '', T_CONSTANT_ENCAPSED_STRING)
+            && in_array($tokens[$i - 1][0] ?? null, [T_PROTECTED, T_PUBLIC, T_PRIVATE, T_STRING], true)
+            && preg_match('/^([\'"])`?'.$table.'`?\1$/i', $tokens[$i + 2][1]);
+    }
+
+    /**
+     * The name of the class declared at `$i`, when it extends a `…Model` and sets no `$table`; else `null`.
+     *
+     * @param  list<array{int, string, int}|string>  $tokens
+     */
+    private static function modelWithNoTable(array $tokens, int $i): ?string
+    {
+        if (! self::is($tokens[$i], T_CLASS) || ! self::is($tokens[$i + 1] ?? '', T_STRING)
+            || self::text($tokens[$i + 2] ?? '') !== 'extends'
+            || ! preg_match('/Model$/', self::text($tokens[$i + 3] ?? ''))) {
+            return null;
+        }
+
+        for ($j = $i + 4; $j < count($tokens) && ! self::is($tokens[$j], T_CLASS); $j++) {
+            if (self::setsTable($tokens, $j)) {
+                return null;
+            }
+        }
+
+        return $tokens[$i + 1][1];
+    }
+
+    /**
+     * Whether the token at `$i` is `$table` with a value assigned to it.
+     *
+     * @param  list<array{int, string, int}|string>  $tokens
+     */
+    private static function setsTable(array $tokens, int $i): bool
+    {
+        return self::is($tokens[$i], T_VARIABLE) && $tokens[$i][1] === '$table'
+            && self::text($tokens[$i + 1] ?? '') === '=';
     }
 
     /**

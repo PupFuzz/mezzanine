@@ -29,7 +29,7 @@ class StreamHandlerTest extends FeedTestCase
             ...$this->idle(10),
         ]);
 
-        // § 8.3: the FIRST frame is `fleet.health`, read before the outbox is opened.
+        // § 8.3: the FIRST frame is `fleet.health`.
         $this->assertSame('fleet.health', $stream->types()[0]);
         $this->assertSame('ok', $stream->frames[0]['envelope']['fleet']['db']);
 
@@ -82,6 +82,24 @@ class StreamHandlerTest extends FeedTestCase
         $stream = $this->openStream($this->enrolled(), [...$this->idle(10), $this->reloadStep(), ...$this->idle(10)]);
 
         $this->assertSame(['fleet.health', 'fleet.reload', 'feed.close'], $stream->types());
+    }
+
+    /**
+     * § 8.4: the client reads the snapshot when the first frame arrives, so a change committed from that
+     * moment on may be in no snapshot and must be on the stream. The row here commits while the handler is
+     * still suspended on that frame.
+     */
+    public function test_a_row_committed_as_the_first_frame_arrives_is_delivered(): void
+    {
+        $stream = $this->openStream($this->enrolled(), [...$this->idle(4), $this->reloadStep(), ...$this->idle(4)],
+            function (array $envelope) {
+                if ($envelope['t'] === 'fleet.health') {
+                    ($this->layoutRowStep())();
+                }
+            });
+
+        $this->assertSame(['fleet.health', 'building.layout', 'fleet.reload', 'feed.close'], $stream->types(),
+            'the stream took its cursor after its first frame, past a change no snapshot had');
     }
 
     /**

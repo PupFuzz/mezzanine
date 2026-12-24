@@ -253,6 +253,10 @@ it opens — installs the client has never heard of included — and the per-ins
       greater  -> resync THAT seat: GET /api/fleet/seats/<s>?resync_from=<last applied>
       <=       -> discard (duplicate or straggler)
       unknown seat -> the § 2.3 insert path, never a partial object
+ 6b. the stream's FIRST message         -> GET /api/fleet/snapshot AGAIN, a new request and never a
+                                         join of one in flight, applied as 3-5; and re-read 3b's
+                                         layout. One that says the store cannot be read does not
+                                         count: the first one after it does
  7. no message of any kind for 45 s   -> feed presumed dead: indicator, poll at 10 s, and
                                          re-open the stream on that same 10 s cadence (§ 9 F1)
                                          -- EXCEPT inside the RELOAD GRACE below, where
@@ -267,6 +271,23 @@ it opens — installs the client has never heard of included — and the per-ins
                                          nothing is re-opened; otherwise as step 7
  9. reconnect                          -> re-run from step 1
 ```
+
+⛔ **Step 6b closes the connect window; steps 1–5 alone do not.** The stream and the snapshot are
+requested in parallel, so the server may answer step 3 before the stream has read its cursor, and a
+change committed between the two is on no stream and in no answer. The server reads the cursor before it
+writes anything ([D2 § 8.4](FLEET-STATE.md#84-snapshot-then-deltas)), so a read issued once the first
+message has arrived holds everything the stream does not. Step 3 stays where it is because the page
+paints from it: the first paint waits for no message, and a stream that is refused or never speaks still
+leaves a floor. **The layout is re-read for the same reason and has no other recovery**: a lost
+`building.layout` or `room.map` opens no version gap, and no snapshot carries either. A room's map is
+then fetched when the version the layout reports is not the one held, or when its last request failed: the
+`room.map` that [§ 9](#9-failure-paths-and-their-observables) F16 waits for may be the message lost. **What it costs** is one snapshot
+request and at most one layout request per stream that speaks — two snapshot reads on a page load, where
+there was one. **Two reads can overlap, and the later-issued one decides**: an answer to an older read
+than the one applied is dropped whole, its failure included, because a seat only it lists would otherwise
+come back after the newer one removed it. A `coord.round` published before the cursor was read is not
+recovered, and is not owed: it is an animation that happened before the page was listening
+([§ 5.7](#57-the-coordination-thread-line)).
 
 ⛔ **`onmessage` would receive NOTHING, and this is the one client-side mechanism a builder cannot
 infer from the wire format.** D2's primitive writes an `event:` line on **every** message, so by the
@@ -435,9 +456,8 @@ start was none, so steps 3–5 ran with no channel open and a `seat.delta` emitt
 for. That was [D2 § 8.4](FLEET-STATE.md#84-snapshot-then-deltas)'s own named failure — *the desk that
 changed in that window stays wrong until something else changes it — which on a quiet desk is never* —
 arriving through the door it claimed to have shut, and it cost a second snapshot at the old step 6 to
-close. With the stream open before the first fetch there is no install the client is not listening
-for, so the round trip is inside the buffer for every seat of every install, and that second snapshot
-is gone with the window. **What discovery still costs is the discrepancy fetch itself, and discovery is
+close. With one stream there is no install the client is not listening for once that stream is live, and
+step 6b's read covers the time before it for every seat of every install. **What discovery still costs is the discrepancy fetch itself, and discovery is
 rarer than connection**: a seat of an undiscovered install that changes is heard as a
 delta for a seat the client does not hold, which
 [§ 2.3](#23-membership-a-seat-or-an-install-the-client-does-not-hold) row 1 fetches, so an install with
@@ -754,13 +774,13 @@ would let a live desk carry the receipt age honestly.
 
 | Trigger | Re-renders | Note |
 |---|---|---|
-| **full** snapshot applied — the connect snapshot, a discrepancy fetch, a reconnect's or the lobby refresh's | everything | no animation ([§ 6.5](#65-a-snapshot-never-animates)); a row [§ 2.2](#22-connect-snapshot-deltas)'s version rule drops changes nothing, so its desk stays as it was |
+| **full** snapshot applied — the connect snapshot, the read behind a live stream, a discrepancy fetch, a reconnect's or the lobby refresh's | everything | no animation ([§ 6.5](#65-a-snapshot-never-animates)); a row [§ 2.2](#22-connect-snapshot-deltas)'s version rule drops changes nothing, so its desk stays as it was |
 | `seat.delta` applied | that desk only, and the drill-down if it is open on that seat | `changed[]` selects the animations ([§ 6.2](#62-the-animation-table--the-closed-set)); a delta that patches a field to the value it already held still counts as a change, which is what `changed[]` is for ([D2 § 8.3.1](FLEET-STATE.md#831-worked-delta)). `character` in `changed[]` — which no runtime writer produces ([D2 § 6.13](FLEET-STATE.md#613-the-character-allocation--one-species-per-seat-allocated-at-creation-and-kept-for-life), card#12443) — re-draws that desk's character in place, as a full snapshot carrying a moved species does, with **no animation**: a body is appearance, not state ([§ 5.1](#51-the-desk)'s body row) |
 | `fleet.health` / `feed.heartbeat` | the banner row, the fleet counts, the clock offset — and, on the heartbeat alone, the **room render**: the wall clock and the windows' sky — and the sky in the lobby room's window (behind the building until card#12113), which is the same A17 value ([§ 4.1](#41-the-lobby--the-building-summary)) | the heartbeat drives both of the table's message-fired rows ([§ 6.2](#62-the-animation-table--the-closed-set) rows A14 and A17), which is why those two stop together when it does. `fleet.health` is not periodic ([D2 § 8.3](FLEET-STATE.md#83-the-websocket-delta-feed)) and moves no clock |
 | `seat.retired` | **that desk is removed**, immediately — and any desk whose slot probe now resolves differently, which is bounded to that seat's collision chain ([§ 3.2](#32-the-desk-slot-function), [§ 3.5](#35-retirement-and-the-only-removal)) | D2 publishes it in the same transaction as the delta ([D2 § 4.10](FLEET-STATE.md#410-retirement-is-a-rendered-state)); the client may receive either first and both are idempotent — the second arrives about a desk that is already gone and changes nothing |
 | `fleet.reload` | **on a `feed_version` the client does not know**: a full-page banner, and **delta application stops**. **On one it knows: nothing** — the stream ends with `feed.close{reason:"reload"}` and the client re-opens silently under [§ 2.2](#22-connect-snapshot-deltas)'s reload grace | operator ruling A4 ([§ 14](#14-open-questions-for-the-review-loop) item 20). [D2 § 8.3](FLEET-STATE.md#83-the-websocket-delta-feed) writes the message on every deploy, and [D2 § 8.1](FLEET-STATE.md#81-two-surfaces-two-compatibility-postures) is the banner's condition: a client that sees an unknown `feed_version` stops applying deltas and tells the user to reload |
 | `room.map` applied | **that room's desks only**, re-slotted against the map the client then fetches ([D2 § 8.7](FLEET-STATE.md#87-the-building-surface--the-layout-the-room-maps-and-the-message-that-says-one-changed)) | the client fetches the room's map when the message's `map_version` differs from the one it holds and re-renders that room **without animation** ([§ 10.3](#103-the-floor-map), [§ 13](#13-decisions-taken-revisable-at-review) row 29): a map is a layout act and not a fleet event, so no [§ 6.2](#62-the-animation-table--the-closed-set) row fires and a desk that moved appears at its new slot. Every seat keeps its state; a drill-down open on that room stays open; one line goes into the client's event log ([§ 5.5](#55-the-clients-own-narration)) naming the room and the revision, worded ***room `install_id`: map revision N***, or ***room `install_id`: map removed — back on the shipped default*** when the message's `map_version` is null (ratified by the operator on card#7342, 2026-09-25) — and on a planned floor the floor's extent is re-derived with the room, because a room's footprint is its map's grid and the plan sizes nothing ([§ 4.6](#46-the-building-layout), card#9292) |
-| `building.layout` applied | the lobby's directory (its stack until card#12113), and the floor screen's name, room set and **plan** — each room's origin and the floor's hallway ([§ 4.6](#46-the-building-layout), card#9292) | the client fetches `GET /api/building` again when the message's `layout_version` differs from the one it holds — it arrives once, on the one stream ([D2 § 8.3](FLEET-STATE.md#83-the-websocket-delta-feed)); a floor whose key moved — a room that sorts lower was added ([§ 4.6](#46-the-building-layout)) — redirects by [§ 4.4](#44-routes-and-what-each-one-fetches)'s rule; no animation, for the same reason |
+| `building.layout` applied | the lobby's directory (its stack until card#12113), and the floor screen's name, room set and **plan** — each room's origin and the floor's hallway ([§ 4.6](#46-the-building-layout), card#9292) | the client fetches `GET /api/building` again when the message's `layout_version` differs from the one it holds — it arrives once, on the one stream ([D2 § 8.3](FLEET-STATE.md#83-the-websocket-delta-feed)) — and on every stream's first message ([§ 2.2](#22-connect-snapshot-deltas) step 6b); a floor whose key moved — a room that sorts lower was added ([§ 4.6](#46-the-building-layout)) — redirects by [§ 4.4](#44-routes-and-what-each-one-fetches)'s rule; no animation, for the same reason |
 | 1 s tick | every age readout, and nothing else — the lobby directory's two ages among them since card#12113, and with them the attention line's long-call part, which is a threshold asked of one of those ages and so is re-asked when the age ticks ([§ 4.1](#41-the-lobby--the-building-summary)) | not a state change; no animation may be driven by it ([§ 6.3](#63-forbidden-forms-named-so-they-cannot-be-written-in-good-faith)). **In particular not the wall clock**, which advances on the heartbeat above and on nothing else — an age is a subtraction from a timestamp the client holds and is honest between messages; a clock hand moved by this tick would be motion with no delivered cause ([§ 6.2](#62-the-animation-table--the-closed-set) A17) |
 
 ---
@@ -2662,7 +2682,7 @@ for the same reason.
 
 **How it reaches the browser: the LAYOUT, validated and normalised, from `GET /api/building`
 ([D2 § 8.7](FLEET-STATE.md#87-the-building-surface--the-layout-the-room-maps-and-the-message-that-says-one-changed)) — fetched beside the snapshot on connect ([§ 2.2](#22-connect-snapshot-deltas)
-step 3b) and again on every `building.layout` — and not the composed building.** ⚠ Until card#9208's
+step 3b), behind every live stream (step 6b) and again on every `building.layout` — and not the composed building.** ⚠ Until card#9208's
 reversal this paragraph said *with the page — not from an endpoint*, and the endpoint is the reversal's
 own consequence rather than a preference: a layout an operator saves has to reach a client that is
 already open, and a page-inlined document reaches only a page that is loaded after it. The surface
@@ -10034,6 +10054,16 @@ free.*
   states require **are** present, each opening a fresh `episode_id` and carrying the snapshot object's
   `state_version` as its cause ([§ 6.5](#65-a-snapshot-never-animates)); and `win-1`'s
   **rendered desk** equals the fixture's post-delta object — not the discovery snapshot's.
+- **Build — the protocol half, the read behind a live stream:** the server answers a snapshot, changes a
+  seat, and only then reads the stream's cursor — on a connect, and on a stream re-opened after one that
+  ended. **Reads:** **the harness**, the **client protocol**.
+- **GREEN — the read behind a live stream:** the client ends on the changed seat in every run. A stream
+  refused at first, and one whose first message says the store cannot be read, are read behind when they
+  speak. An older answer that lands after a newer one, or fails after it, changes nothing.
+  `TheClientReadsAgainBehindALiveStreamTest` holds a layout and a room's map to the same rule, over the
+  same runs.
+- **RED — no read behind the stream, or one joined to a read in flight:** the seat ends on the version it had
+  before the change, and nothing later moves it.
 - **RED — order:** fetch the snapshot before opening the stream → the delta made in the window is in neither,
   and on a quiet desk the divergence is permanent.
 - **RED — discovery without the drain:** render the discovered install from the discrepancy fetch and
