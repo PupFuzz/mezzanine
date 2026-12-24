@@ -141,7 +141,7 @@ seat to protect — with **one deliberate exception, because it was never really
 [§ 18.10](#1810-sanitization-at-the-coordination-producer) applies it to that route by name. Where the
 coordination producer reuses anything else stated here, it says so and cites the section.
 
-### 2.1 One file, four subcommands
+### 2.1 One file, and its subcommands
 
 `fleet-reporter.js` is a single file with no npm dependencies (a seat must be installable by copying
 one file plus one config; a dependency tree is a supply-chain surface on every agent machine).
@@ -151,6 +151,8 @@ one file plus one config; a dependency tree is a supply-chain surface on every a
 | `node fleet-reporter.js hook <HookName>` | one-shot, one process per hook fire | parse stdin, build ≤ 1 event, append to spool, exit 0 |
 | `node fleet-reporter.js statusline` | one-shot, fires on every status-line render | sample context ([§ 6.11](#611-contextsample)), write the session's last-sample state, **pass the wrapped status line through to stdout**, exit 0 |
 | `node fleet-reporter.js flusher` | long-lived, one per seat, however many sites the seat reports to | own one spool cursor **per site**, POST batches to every site, emit one heartbeat per site ([§ 3.1](#sites-one-seat-reporting-to-several-mezzanine-deployments)) |
+| `node fleet-reporter.js deliver SessionStart` | one-shot, only on a seat with light hooks ([§ 2.4](#24-light-hooks--a-hook-that-delivers-and-a-flusher-that-interprets)) | make the seat's tray, put stdin in it, start a flusher when none lives, exit 0; with no tray to use, the `hook` subcommand's job |
+| `node fleet-reporter.js rouse` | one-shot, only on a seat with light hooks | item 2 of [§ 2.3](#23-the-flusher-must-be-alive-whenever-the-seat-is) and nothing else: start a flusher when none lives, exit 0 |
 | `node fleet-reporter.js selftest` | one-shot, run by the installer and by CI | run the checks [§ 6.14](#614-reporterheartbeat)'s member table declares — that table names each one and what it asserts, and is the same set the heartbeat reports `pass`/`fail` for, so the subcommand and the wire object cannot drift apart. One of them, **`harness_payload_keys`**, is required outright by [§ 6.0](#60-conventions-and-how-harness-payloads-are-read)'s `SELFTEST-MUST`. The subcommand's `not_measured` result and its exit code are stated in [§ 6.14](#614-reporterheartbeat) too |
 
 Hook wiring lives in the seat's Claude Code settings; the complete set of hooks this design
@@ -237,8 +239,8 @@ These are absolute. A violation of any of them is a defect even if telemetry is 
 | P-2 | **Emit no JSON on stdout from a `hook` invocation** | the `hook` subcommand writes nothing to stdout, ever | hook stdout is harness control input — and on `SessionStart` and `UserPromptSubmit` it is **added to the model's context**, so stray output is not merely a behaviour change: it is text the model reads as if it were part of the session |
 | P-3 | **No network in the hook path** | the `hook` subcommand contains no HTTP client call | a WAN round-trip inside a hook adds ≥ 100 ms to every tool call on the seat |
 | P-4 | **Synchronous appends only, then exit** | every write is `fs.writeSync` on a descriptor opened `'a'`; no `await` between the first write and the exit | an event-loop hang holds the seat. A hook writes at most: one spool line per event it emits (its own, plus any reap closes), one index-journal record per ledger mutation ([§ 8.2](#82-the-call-index-an-append-only-journal-and-matching-a-close-to-its-open)), and one counter line ([§ 11.1](#111-layout)) — each an independent `O_APPEND` write, never a read-modify-write of a shared file. A hook that emits also creates and removes the seat write lock around its appends ([§ 11.2](#112-spool-line-format)), an exclusive create with a bounded wait |
-| P-5 | **p99 hook wall time < 250 ms** | measured by AT-3 | see AT-3 |
-| P-6 | **Never print a token or a raw payload** | the config's `token` is redacted in every diagnostic path; raw hook stdin is never logged | a transcript, a log or an `argv` is a secret-exfiltration surface |
+| P-5 | **p99 hook wall time < 250 ms** | measured by AT-3; the light step's processor time is held to a fifth of today's hook's by AT-32 | see AT-3 |
+| P-6 | **Never print a token or a raw payload, and never put a raw payload on a disk** | the config's `token` is redacted in every diagnostic path; raw hook stdin is never logged. A seat with light hooks holds raw payloads in one place, its tray, which is only ever made in memory and in a directory no other account can open ([§ 2.4](#24-light-hooks--a-hook-that-delivers-and-a-flusher-that-interprets)). A machine that swaps can write memory to its swap device, the tray included | a transcript, a log or an `argv` is a secret-exfiltration surface |
 | P-7 | **The flusher is spawned detached and windowless, in the user's home directory** | `spawn(…, { detached: true, stdio: 'ignore', windowsHide: true, cwd: os.homedir() }).unref()` — one spawn, `spawnFlusher`, which the installer's Windows start calls too | the hook would wait on the flusher's lifetime — and without `windowsHide` every respawn flashes a console window on a Windows seat, which is a visible disturbance of the seat the reporter exists to stay invisible to. Without `cwd` the flusher inherits the working directory of the hook or installer that started it and holds it for its whole life, and on Windows a running process's working directory cannot be deleted or renamed (card#12471) |
 
 **Budget derivation for P-5 (250 ms).** Node 18 cold start on a modern machine is 30–60 ms and
@@ -369,6 +371,84 @@ counted and badged ([§ 10.2](#102-ordering-seq-and-gap-detection)).
 (honest, rendered as a quiet desk); *heartbeat absent = stale* (rendered as visibly degraded, never
 as idle). A powered-off machine is correctly offline.
 
+### 2.4 Light hooks — a hook that delivers and a flusher that interprets
+
+**OFF by default, and switched per seat, on Linux only** (card#15513; `docs/design/plan-15513-light-hook.md` holds
+the reasons, the measurements and the trial's runbook). `node install.js light-hooks on` sets the config's
+`light_hooks` to `true` and rewrites the seat's hook commands; `off` reverses both. On every other seat nothing in
+this section runs, and the hooks are [§ 2.1](#21-one-file-and-its-subcommands)'s.
+
+**Why.** A hook process starts Node, and that start is nearly all of its processor time. On a seat with light hooks a
+hook is a line of shell that puts its payload in a file and exits; the flusher, which is running anyway, reads the
+file and does what the hook process would have done, with the same code (`interpretHook`).
+
+**The tray** is `/run/user/<uid>/fleet-reporter/<seat_id>/`, one file per delivery, named `<HookName>.<pid>`. Its
+payloads are not redacted yet, so it is made only where all of these hold, checked by `inboxRefusal`:
+`/run/user/<uid>` is a directory, not a link, owned by this account, with mode exactly 0700, and on a `tmpfs`. The
+kernel empties it when the machine restarts, and the login manager when the account's last session ends.
+
+**The step**, for every hook but `SessionStart`, is `lightCommand` in `install.js`. It exits 0 and prints nothing on
+every path. In order:
+
+1. The tray is missing or is not this account's: run today's hook, `node … hook <HookName>`. Nothing is written to
+   the tray's path. The hook counts `inbox_fallback`, so the seat's drill-down shows how many steps cost a Node start.
+2. The tray is at a bound (below): add one byte to its `.dropped` file, read stdin to its end without keeping it, and
+   exit. The agent does not wait for the tray to empty.
+3. Otherwise `cat` stdin into a new file, created exclusively, with core dumps off. At each 64th delivery waiting
+   (64, 128, … 448) also run `rouse`, so a flusher that is dead or frozen is replaced without a Node start per hook.
+
+`SessionStart` runs `deliver` instead, so the tray and the flusher are ready before the session's first action. At a
+bound it interprets its own payload, as `hook` does, and drops nothing.
+
+**The tray is bounded three ways, and what a bound costs is counted.**
+
+| Bound | Value | At the bound |
+|---|---|---|
+| deliveries waiting | 512 | the next one is dropped, one byte in `.dropped` |
+| **bytes waiting, in all** | **32 MiB** | the same |
+| bytes in one delivery | 4 MiB | the file is cut there and the rest of stdin is read and not kept; the flusher cannot parse the file and counts `inbox_unreadable` |
+
+The flusher's next drain adds `.dropped`'s size to `inbox_dropped`, which raises `lossy` on the desk. **32 MiB**
+because the heaviest 512 payloads in a row measured on a busy seat came to 24.1 MB, so the count is reached first in ordinary
+use, and because it is the bound the on-disk spool already has ([§ 11.3](#113-rotation-and-the-overflow-policy)). The
+step measures the tray with `du` only when at least eight files wait, because fewer than eight files of 4 MiB cannot reach 32 MiB;
+with a live flusher that is rare. Each step that is past the check at the instant the bound is reached can still add its own
+file, so the tray's most is 512 files and 32 MiB, plus one file of up to 4 MiB for each such step.
+
+**The drain** runs at the flusher's start, before its restart reap ([§ 8.3](#83-the-reap-rules)); 100 ms after a file
+lands, on a watch of the tray like the spool's ([§ 11.5](#115-retry-and-backoff)); and at the start of every 10 s
+pass. It takes the deliveries in the order of their files' modification times, and of a turn's lifecycle where those
+are equal. For each one:
+
+- **It is parsed before it is removed.** The parse is strict: a JSON object whose `hook_event_name` is the file's.
+  A file that does not parse is left for its writer until it is 30 s old, and is then removed and counted
+  `inbox_unreadable`.
+- **It is removed before it is interpreted**, so a flusher that dies in between loses that one delivery and never
+  counts it twice; a file that cannot be removed is not interpreted.
+- **It is interpreted on its own clock**: the file's modification time, which is when the hook wrote it, raised to
+  the latest time this flusher has stamped. Every event, journal record, duration and ceiling of its section reads it
+  ([§ 11.2](#112-spool-line-format)).
+- **One that throws is counted `inbox_failed` and logged**, and the next is taken.
+
+The config is read again whenever its file changed, so `descriptors` and `enabled` take effect at the seat's next
+action, as they do when a hook process reads them; while the config cannot be read the deliveries wait, and with
+`enabled` `false` they are removed unread. The flusher's lock is renewed every 32 deliveries.
+
+**What it can lose, and where that shows.** A payload past a bound (`inbox_dropped`, `inbox_unreadable`), one the
+section threw on (`inbox_failed`), and a tray removed while its flusher ran (`inbox_lost`, once, whatever it held)
+each raise `lossy`. A tray that cannot be made loses nothing: each hook starts Node and is counted.
+
+**These losses are not counted:**
+
+- what waits when the machine restarts or the account's last session ends;
+- what waits in a tray that is removed while no flusher runs;
+- the delivery a flusher is interpreting when it dies, and a count of a loss it had not saved yet;
+- the delivery of a step that cannot write to the tray: its write permission was taken away, or its file system is out
+  of space or inodes, and then neither the file nor the byte in `.dropped` can be written;
+- the delivery of a step whose process id is that of an earlier one, for the same hook, whose file still waits: the
+  step never writes over a file;
+- a drop recorded between the flusher's reading of `.dropped` and its removal.
+
 ---
 
 ## 3. Identity, configuration and transport
@@ -382,12 +462,12 @@ Written once, at install time, by the installer. It is the **only** source of th
 | Linux/macOS | `~/.config/fleet-reporter/config.json`, `0600`, directory `0700` |
 | Windows | `%APPDATA%\fleet-reporter\config.json`, ACL restricted to the installing user |
 
-These rows are the installer's platform table, as [§ 2.1](#21-one-file-four-subcommands)'s are (`node
+These rows are the installer's platform table, as [§ 2.1](#21-one-file-and-its-subcommands)'s are (`node
 fleet-reporter/install.js --paths`). They are the **account's first seat's** — the seat in the `~/.claude`
 Claude Code profile. ⭐ A further seat on the same account (card#13118), one per other profile, keeps its config
 at `seats/<seat_id>/config.json` under the same directory, with the same mode, its token file beside it, and a
 `claude-config-dir` file there naming the profile its hooks are in; its hook command names this path
-([§ 2.1](#21-one-file-four-subcommands)). `--paths --seat <seat_id>` prints a further seat's table. **The token reaches this file from a TOKEN FILE the installer is given by
+([§ 2.1](#21-one-file-and-its-subcommands)). `--paths --seat <seat_id>` prints a further seat's table. **The token reaches this file from a TOKEN FILE the installer is given by
 path** (card#12571; `docs/design/REPORTER-INSTALL.md` § 4 owns the contract's rationale). **v1** is the bare token
 on one line with an optional LF. **v3** is the form the site's *Seat tokens* page saves (its *Save token file*
 button) since card#13117: exactly three `<key> <value>` lines — `token`, `ingest_url`, `seat_id` — once each,
@@ -411,6 +491,7 @@ could have read is **taken with a warning** (the operator's ruling of 2026-10-29
 | `proxy_url` | string | **yes** — the single-site form | absolute `https://`/`http://` proxy URL or `null`; a proxy that needs a login carries it as the URL's userinfo, `http://user:password@host:port`, each part percent-encoded where it holds a reserved character, and the reporter sends it on the `CONNECT` as `Proxy-Authorization: Basic` ([§ 3.5](#35-transport-is-wan-always), card#9498) | `null` |
 | `sites` | array | **yes** — absent in the single-site form | 1…4 objects, each a row of the site table in [*Sites*](#sites-one-seat-reporting-to-several-mezzanine-deployments) below; present **exactly when** the four single-site transport keys are absent — a key is *present* when it is a member of the object, `null` included (card#12180). **The form the installer's writer emits**, a single site included; the single-site form is read, never written, from this card on | see that subsection |
 | `wrapped_statusline` | string | **yes** | the seat's previously configured statusLine command, ≤ 512 B, or `null` | `"/home/agent/bin/my-statusline.sh"` |
+| `light_hooks` | boolean | no — **absent** means `false` | `true` on a seat whose hooks deliver to the tray ([§ 2.4](#24-light-hooks--a-hook-that-delivers-and-a-flusher-that-interprets)); written by `install.js light-hooks`, never by hand, because the hook commands change with it. Any value but `true` is off | `true` |
 | `descriptors` | string | no — **absent** means `"full"` | `"full"`, `"paths"` or `"none"`; any other value is a config error, and the events spooled under it are built as under `"none"` | `"full"` |
 | `protocol_agent_name` | slug | **yes** | the **protocol agent name this seat declares itself to be** — the `slug` pattern and the byte bound [§ 18.6](#186-coordthread) gives such a name on the wire, pointed at rather than restated: a name this file could hold and no `coord.*` field could carry would join nothing. Absent or `null` when the seat declares none | `"pm"` |
 | `roundtable_agent_name` | slug | **yes** | the **identity this seat posts under on the fleet's cross-install coordination repository** — the roundtable — which on a solo or PM seat is a different string from the row above (in the generator spec's vocabulary, `pm-solo` beside `pm`; operator, 2026-10-23, card#12239). Same pattern, same bound, same four check states, checked against a different key of the same config (the subsection *`roundtable_agent_name`* below). Absent or `null` when the seat declares none | `"pm-solo"` |
@@ -1163,7 +1244,7 @@ fact a floor renders.
   config is already `0600` and the carried token file is an install-time artifact.
 - **A `best_effort` flag on a site.** Every site is already independent in delivery; the flag would
   only change `selftest`'s exit code, which already names the site.
-- **A `status` subcommand.** [§ 2.1](#21-one-file-four-subcommands) has four subcommands; the per-site
+- **A `status` subcommand.** [§ 2.1](#21-one-file-and-its-subcommands) has none; the per-site
   status is each site's own floor, `selftest`'s per-site block and the site-prefixed log.
 - **Fan-out on the server** (one site forwarding to the other). [§ 1](#1-non-goals) forbids any
   server-to-reporter channel, the two deployments do not know each other, and it couples a
@@ -1204,7 +1285,7 @@ fact a floor renders.
   spool for the slowest site, applied to one request.
 - **A per-site credentials verdict in `selftest`'s `sites` block only, outside the member table.**
   It keeps the heartbeat's `selftest` object as it was, at the cost of the invariant
-  [§ 2.1](#21-one-file-four-subcommands) states — the subcommand runs the member table's set and
+  [§ 2.1](#21-one-file-and-its-subcommands) states — the subcommand runs the member table's set and
   the heartbeat reports the same set — which exists because a check stated in one place and run in
   another drifted once already (card#9373).
 - **Keep `401`/`403` as per-batch poison pills, per site.** A wrong token on a new site then
@@ -1461,7 +1542,7 @@ on the wire, and not in its log (card#9375).
 **The act that fails when the two identity surfaces disagree, named rather than implied.**
 `disagreed` fails the `selftest` check `protocol_agent_name_in_roster`
 ([§ 6.14](#614-reporterheartbeat)'s member table), and so does a malformed name — the subcommand
-[§ 2.1](#21-one-file-four-subcommands) runs at install and an operator runs on demand: **the act
+[§ 2.1](#21-one-file-and-its-subcommands) runs at install and an operator runs on demand: **the act
 exits non-zero and names the check**, and the same result rides every heartbeat inside `selftest`, so
 the seat carries a named failing check for as long as the config stays wrong. ⚠ **A `pass` on that
 check means *no disagreement was found*, not *the name was verified*** — `unchecked` passes it,
@@ -3850,7 +3931,7 @@ written here.
   so no worst-case figure moves. **No tenth check fits**: the next one owes a reduction rule or a wider
   cap, which is a rule-4 change, and this sentence is the one that says so before that happens.
 
-**The `selftest` member set, declared here because it was declared nowhere.** [§ 2.1](#21-one-file-four-subcommands)
+**The `selftest` member set, declared here because it was declared nowhere.** [§ 2.1](#21-one-file-and-its-subcommands)
 says what the `selftest` subcommand asserts; this is the wire object it reports through, one member
 per check, and until this table existed a builder had the four names of the example below and no
 statement of whether the names an example happened to carry were the set — and they were not: the
@@ -3862,7 +3943,7 @@ against `degraded` — a member set stated nowhere is not implementable — one 
 | `config_readable` | the seat config parses and passes validation: every rule [§ 3.1](#31-the-seat-config-file) says the reporter enforces, including the `https://` `ingest_url` rule and a `ca_file` that is an absolute path the seat can read ([§ 3.5](#35-transport-is-wan-always)). The flusher's heartbeat carries the same verdict its own sending acts on, from one read of the config. The `selftest` subcommand also fails a site's `config_readable` when that site's proxy answers its probe's `CONNECT` `407`: the config's proxy credential is refused, the flusher's lane stops on the same answer ([§ 11.5](#115-retry-and-backoff)), and the error names `proxy_url` and never its value (card#9498) | [§ 3.1](#31-the-seat-config-file) |
 | `tls_verify` | the ingest is reachable with certificate verification on, and refuses to proceed without it | [§ 3.5](#35-transport-is-wan-always) |
 | `schema_version_accepted` | this reporter's `schema_version` is in the set the ingest's health surface reports — the set this document deliberately does not restate ([§ 15](#15-decisions-taken-revisable-at-review)) | [`docs/VERSIONING.md § Wire compatibility` rule 2](../VERSIONING.md#the-rules) |
-| `token_accepted` | the site's health surface, which is authenticated ([§ 4.1](#41-endpoints)), answered the probe `200`: **the token this site's config carries resolves there** (card#12180). Per site, like the two network checks above, and measured by the same probe. ⚠ **It asserts resolution and not binding, because the probe cannot:** `IngestController::health` resolves the token and compares no identity, so a token issued for another seat's `(install_id, seat_id)` passes this check and is refused `403 identity_mismatch` by the site's first batch — the auth stop, surfaced on the seat in `REJECTED.<site>.txt` and the log and on the site by the seat's absence from its store ([§ 3.1](#sites-one-seat-reporting-to-several-mezzanine-deployments) names the residual and the rejected probe that would close it). **On the wire it is measured, like the two checks above, and never assumed:** the probe measures it, and an accepted request measures it `pass` for that site (`tls_verify` with it) before the next heartbeat is built — so a heartbeat built after any accepted request carries `pass`, and one built before any probe or request has measured it carries `fail`, exactly as this section's rule below puts every unmeasured check on the wire. That heartbeat is the first request to a site whose first probe measured nothing (a deadline, a `5xx`, a request-limit `429`), and the site stores `token_accepted` among `selftest_failed` for at most one heartbeat interval; round 3's N4 named the contradiction between "pass by construction" and that rule, and the rule wins. The check's information otherwise lives in the one-shot subcommand's report, where a `401` on a new site read `not_measured` before this card; it is in this table because the subcommand runs exactly this table's set ([§ 2.1](#21-one-file-four-subcommands)). A `fail` the probe measured — a `401` whose body's `error` is `unauthenticated` — also stops that site's lane ([§ 11.5](#115-retry-and-backoff)'s auth stop) | [§ 3.3](#33-authentication-and-the-identity-binding-rule), [§ 11.5](#115-retry-and-backoff) |
+| `token_accepted` | the site's health surface, which is authenticated ([§ 4.1](#41-endpoints)), answered the probe `200`: **the token this site's config carries resolves there** (card#12180). Per site, like the two network checks above, and measured by the same probe. ⚠ **It asserts resolution and not binding, because the probe cannot:** `IngestController::health` resolves the token and compares no identity, so a token issued for another seat's `(install_id, seat_id)` passes this check and is refused `403 identity_mismatch` by the site's first batch — the auth stop, surfaced on the seat in `REJECTED.<site>.txt` and the log and on the site by the seat's absence from its store ([§ 3.1](#sites-one-seat-reporting-to-several-mezzanine-deployments) names the residual and the rejected probe that would close it). **On the wire it is measured, like the two checks above, and never assumed:** the probe measures it, and an accepted request measures it `pass` for that site (`tls_verify` with it) before the next heartbeat is built — so a heartbeat built after any accepted request carries `pass`, and one built before any probe or request has measured it carries `fail`, exactly as this section's rule below puts every unmeasured check on the wire. That heartbeat is the first request to a site whose first probe measured nothing (a deadline, a `5xx`, a request-limit `429`), and the site stores `token_accepted` among `selftest_failed` for at most one heartbeat interval; round 3's N4 named the contradiction between "pass by construction" and that rule, and the rule wins. The check's information otherwise lives in the one-shot subcommand's report, where a `401` on a new site read `not_measured` before this card; it is in this table because the subcommand runs exactly this table's set ([§ 2.1](#21-one-file-and-its-subcommands)). A `fail` the probe measured — a `401` whose body's `error` is `unauthenticated` — also stops that site's lane ([§ 11.5](#115-retry-and-backoff)'s auth stop) | [§ 3.3](#33-authentication-and-the-identity-binding-rule), [§ 11.5](#115-retry-and-backoff) |
 | `sanitizer_fixtures` | every RED fixture redacts to its stated output | [§ 7.5](#75-red-fixtures--required-tests) |
 | `predicate_discrimination` | every predicate in [§ 9.4](#94-the-predicate-constant-alarm)'s table is present in `predicates` and has a criterion its own volume can reach | [§ 9.4](#94-the-predicate-constant-alarm) |
 | `harness_payload_keys` | every payload key this reporter reads is present in that hook's vendored fixture, and every enum value it recognises is a member of the declared set | [§ 6.0](#60-conventions-and-how-harness-payloads-are-read)'s `SELFTEST-MUST` |
@@ -3934,11 +4015,11 @@ nothing else in that row: the value set, the key pattern and the per-key bound a
 keep and are not checked at the ingest, deliberately, because the 256 B cap already bounds the whole
 object ([§ 6.0](#60-conventions-and-how-harness-payloads-are-read); card#9283, card#9346). What that
 row does **not** state is the key *set*: the member table above declares it, and nothing at the
-ingest closes it. So a reporter shipping an eighth check ahead of
-an edit to this table costs one key a consumer does not yet render, and no `422` — even at the per-key
-bound the headroom above holds one further member, which is what makes this a bound rather than a
-hope. A ninth does not fit at that bound; adding one to the table above moves the arithmetic and reds
-the gate, which is where that decision belongs. `degraded` is closed for the opposite reason and it is
+ingest closes it. So a reporter that renames a check ahead of an edit to this table costs one key a
+consumer does not yet render, and no `422` while the object stays within 256 B. One more check does not
+fit: the nine above serialize to 254 B, so a tenth passes the cap whatever its name, and the ingest
+answers `422`. Adding one to the table above moves the arithmetic and reds the gate, which is where that
+decision belongs. `degraded` is closed for the opposite reason and it is
 worth being explicit about why they differ: an unrenderable *badge* is a hole in the desk's own state
 model, while an unrecognised self-test result is one line of a drill-down. What declaring the set buys
 here is the bound above, and a consumer that knows which checks a healthy seat reports.
@@ -4958,7 +5039,7 @@ declares aborted is closed, in spool order, *ahead of* the triggering event. Eve
 | `StopFailure` | every call still open in `(session_id, agent_scope_id ?? "main")`, with the same exception — which never applies, because the payload declares no `background_tasks` ([§ 17.1](#171-docs-cited-stubs--the-four-hooks-that-could-not-be-driven)) | `api_error` | `reap_turn_boundary` |
 | `SubagentStop` | every call still open whose `agent_scope_id` equals this payload's `agent_id`, in **any** session — the subagent's **own inner** calls; after a `/clear` carried the subagent they were opened under a later `session_id` (card#11817) — with the same exception for a dispatch call it launched | `turn_boundary` | `reap_turn_boundary` |
 | the session cap evicting a session ([§ 8.2](#82-the-call-index-an-append-only-journal-and-matching-a-close-to-its-open)) | every open call of the evicted `session_id` | `session_ended` | `reap_session_boundary` |
-| flusher start finding index entries older than its own start time | every such call | `reporter_restart` | `reap_reporter_restart` |
+| flusher start finding index entries older than its own start time, after it has drained the tray of a seat with light hooks ([§ 2.4](#24-light-hooks--a-hook-that-delivers-and-a-flusher-that-interprets)) | every such call | `reporter_restart` | `reap_reporter_restart` |
 
 Each reap emits, in order: `tool.end(outcome:"aborted", …)` per call — plus a `subagent.stop` for any
 of them with `is_dispatch: true` — then the triggering event, whose `aborted_call_ids` names them
@@ -5672,6 +5753,13 @@ the two were equal.
 | `write_lock_broken` | a seat write lock was removed because its holder's pid was gone, or it was 1 s old ([§ 11.2](#112-spool-line-format)) | informational, and **expected** after a hook the harness killed mid-append. A rising rate with no killed hooks means a live writer is holding the lock past 1 s |
 | `spool_watch_unavailable` | the platform refused the flusher's watch on the spool, at its start or later ([§ 11.5](#115-retry-and-backoff), *The spool watch*) — an exhausted inotify limit, a network file system | informational; the seat's events reach the server on the 10 s pass until the flusher restarts with a watch |
 | `flush_wake_missed` | a request was built holding a spooled line that no wake had announced, while the watch reported itself up ([§ 11.5](#115-retry-and-backoff), *The spool watch*) — once per request | informational; a rising total is a watch that is up and silent, and the seat's events are arriving on the 10 s pass. Zero on a healthy seat |
+| `inbox_dropped` | deliveries the light step dropped because the tray was at its count or its total size ([§ 2.4](#24-light-hooks--a-hook-that-delivers-and-a-flusher-that-interprets)) | seat badge `lossy`; the seat's flusher was stopped or frozen for that long |
+| `inbox_unreadable` | deliveries that were still not a whole payload of their hook 30 s after they were written, a payload over 4 MiB among them | seat badge `lossy` |
+| `inbox_failed` | deliveries whose interpretation threw; the seat's log names each | seat badge `lossy` |
+| `inbox_lost` | the tray was removed while its flusher ran; once per removal, whatever it held | seat badge `lossy` |
+| `inbox_deliveries` | deliveries interpreted | informational; the denominator the others are read against. Zero on every seat without light hooks |
+| `inbox_fallback` | hooks that started Node on a seat with light hooks, because the tray could not be used | informational; a rising total is a seat paying today's cost |
+| `inbox_not_memory` | the flusher could not make the tray, once per start or change; its log says why | informational; every hook then falls back |
 | `events_rejected_dropped` | events lost with a permanently-rejected batch — incremented by that batch's event count at quarantine time | seat badge `lossy`; this is the counter that makes `§ 0` item 9's promise true for the rejection path |
 | `oversize_event_dropped` | a single event over the 4 KiB cap, undeliverable, quarantined | seat badge `lossy` |
 | `batches_rejected` | permanent-status rejections | seat badge `degraded`; the last status and error code are shown |
@@ -5702,7 +5790,7 @@ the two were equal.
 | `dispatch_close_after_subagent_stop` | a dispatch call's own `PostToolUse` or `PostToolUseFailure` arrived after its `SubagentStop` had closed it, and emitted nothing ([§ 8.5](#85-subagent-identity--binding-agent_id-to-a-call)) | informational; the measurement of how often the second-signal order occurs |
 | `agent_bind_ambiguous` / `agent_bind_unresolved` | two unbound dispatch calls at `SubagentStart`; a subagent hook whose parent could not be resolved | informational; `parent_call_id` is `null` for those events. `agent_bind_ambiguous` is the trigger to revisit [§ 8.5](#85-subagent-identity--binding-agent_id-to-a-call) with a real parallel-dispatch capture |
 | `attention_request_duplicate` | a second attention request while one was open | informational; also the measurement of whether `PermissionRequest` and `Notification` overlap |
-| `context_sample_stale` | a compaction event found no statusLine sample newer than 300 s | informational; > 0 on every seat without the statusLine integration installed |
+| `context_sample_stale` | a compaction event found no statusLine sample newer than 300 s, or, on a seat with light hooks, only one rendered after the compaction | informational; > 0 on every seat without the statusLine integration installed |
 | `clear_second_signal_found_nothing` | a `SessionStart(source=clear)` whose index held no other open session to select (before card#11817: to reap) ([§ 8.4](#84-detecting-a-clear-with-two-independent-signals)) | informational, and **expected on every `/clear` where `SessionEnd` ran first** — which at 2.1.247 is every one measured. It is `reap_noop_second_signal` seen from the selection side, and the two disagreeing means the second signal selected the *wrong* session |
 | `reap_noop_second_signal` | the second `/clear` signal found nothing to reap | informational, and **expected on every `/clear`** — a zero here on a seat that has cleared is the alarm ([§ 8.4](#84-detecting-a-clear-with-two-independent-signals)) |
 | `clear_signals_paired` | the two signals of one `/clear` were paired, internally ([§ 8.4](#84-detecting-a-clear-with-two-independent-signals), card#11817) | informational; falling behind the seat's clears means clears whose second signal never arrived, or arrived outside its window — their carried dispatches stay under the old session |
@@ -5784,7 +5872,7 @@ members stated nowhere and its two examples spelling one member two different wa
 
 | Member | Raised by | What a consumer should render |
 |---|---|---|
-| `lossy` | `spool_dropped_events`, `spool_corrupt_lines`, `events_rejected_dropped`, `oversize_event_dropped`, `spool_append_failed.<tree>` | events were discarded and counted; the number is rendered |
+| `lossy` | `spool_dropped_events`, `spool_corrupt_lines`, `events_rejected_dropped`, `oversize_event_dropped`, `spool_append_failed.<tree>`, `inbox_dropped`, `inbox_unreadable`, `inbox_failed`, `inbox_lost` | events were discarded and counted; the number is rendered |
 | `batches_rejected` | `batches_rejected` | a batch took a permanent status and was quarantined; the last status and error code are shown |
 | `harness_contract_moved` | `hook_name_mismatch`, any `payload_key_missing.<key>`, `payload_key_missing.is_interrupt` | the harness payload has moved under this reporter; this document owes a re-capture |
 | `reporter_behind` | `enum_value_unknown.<wire field>`, `enum_value_unknown.notification_type` | the harness has added an enum member this reporter coerces — or, for `notification_type`, a type whose event it suppresses; informational, and the trigger for an edit |
@@ -5826,7 +5914,7 @@ hook counters are exact.
 Every classifying predicate in the reporter reports both branch counts in
 `reporter.heartbeat.predicates`. **D2: the server alarms — `predicate_constant`, surfaced per seat,
 per predicate — when a predicate stops discriminating,** at a criterion that predicate's own volume
-can actually reach.
+can actually reach. **Not built:** the server stores these counts and shows them in the drill-down, and `server/app/Sweep/Predicates.php` alarms only on the server's own predicates.
 
 **The criterion is per predicate, because a threshold above a predicate's own evaluation rate is an
 alarm that can never fire, which is a decoration rather than a check.** Some of these predicates are
@@ -5892,7 +5980,9 @@ Rules:
    the wait into its skew.) `|skew| > 120 s` → the seat renders a `clock_skew` badge and the number.
    **120 s derivation:** 2× the heartbeat interval, well above any NTP-managed drift (sub-second) and
    below the 300 s stale threshold, so the two alarms cannot alias into one another.
-4. `event_time` values within a seat may be non-monotonic if the clock steps, when a writer went
+4. On a seat with light hooks ([§ 2.4](#24-light-hooks--a-hook-that-delivers-and-a-flusher-that-interprets)) a hook's
+   `event_time` is when the hook wrote its delivery, not when the flusher read it, and never earlier than the last
+   time that flusher stamped. `event_time` values within a seat may be non-monotonic if the clock steps, when a writer went
    ahead without the seat write lock (`write_lock_timeout`, [§ 9.3](#93-degradation-counters)), and
    on a reporter older than card#11563 ([§ 10.2](#102-ordering-seq-and-gap-detection)); ordering
    falls back to `seq`, which is monotonic by construction.
@@ -6142,6 +6232,11 @@ rather than as an aim.
   REJECTED.<name>.txt              human-readable marker, one per site, each capped 64 KiB
 ```
 
+A seat with light hooks also has a tray, outside `spool_dir` and in memory:
+`/run/user/<uid>/fleet-reporter/<seat_id>/`, holding `<HookName>.<pid>` files the hooks write and `.dropped`, one byte
+per delivery dropped at its bound ([§ 2.4](#24-light-hooks--a-hook-that-delivers-and-a-flusher-that-interprets)). The
+flusher alone removes them.
+
 ⭐ **A further seat's spool sits inside the first seat's** (card#13118): the installer gives the seat in a
 Claude Code profile other than `~/.claude` the `spool_dir` `<the first seat's spool_dir>/seats/<seat_id>`, which
 holds this whole layout of its own — its own `flusher.lock`, `state.json`, log and quarantine — and is drained by
@@ -6305,6 +6400,10 @@ clock its events carry, appends them, and then removes the lock:
   emitted before it, and a hook still in flight stamps after it. The heartbeat took it for its own
   append until card#12180; it is no longer a spool line, and [§ 6.14](#614-reporterheartbeat) states
   why a heartbeat stamped outside the lock orders nothing that matters.
+- **A section has one clock.** Its events, its journal records and its decisions read it: the seat's clock, or, for a
+  delivery the flusher takes from the tray of a seat with light hooks, the time of that delivery
+  ([§ 2.4](#24-light-hooks--a-hook-that-delivers-and-a-flusher-that-interprets)). The bucket a line is appended to is
+  always the seat clock's.
 - **The wait is bounded and the lapse is counted.** The lock is an exclusive create holding the
   holder's pid. A writer polls it for at most 100 ms, then goes ahead unlocked and counts
   `write_lock_timeout`. A lock whose pid is gone, or which is 1 s old, is removed and counted
@@ -8511,6 +8610,28 @@ property.
 - **Control:** the same four configs with `protocol_agent_name` added keep that field's own four
   states unchanged — the two declarations do not read each other.
 
+### AT-32 a light hook gives the seat's events, and loses nothing it does not count
+
+Build-gate, Linux; `fleet-reporter/light-hook.selftest.py`, and R-lin-3 of `fleet-reporter/install.selftest.py` for
+the switch. The seat has light hooks ([§ 2.4](#24-light-hooks--a-hook-that-delivers-and-a-flusher-that-interprets)).
+
+- **The same spool.** Hook sequences that between them hold every hook go through `hook` and through the tray, the deliveries
+  minutes apart and drained at once: the events, their order, pairing and durations are equal. RED: the
+  drain's section, or its journal, on the flusher's own clock.
+- **A delivery that is not whole** closes no call and is counted, and one still being written arrives. RED: the
+  hook's lenient parse; no wait for the writer.
+- **A restart**: a completion that waited in the tray closes its call `completed`. RED: the drain after the restart
+  reap.
+- **The config** holds from the next action. RED: the config read once.
+- **The step**, under `dash` and `bash --posix`: silent and exit 0 at every count, at both sizes, with no tray, a
+  tray it may not write, and no `node`; `rouse` at each 64th delivery and at no other; the total size held. RED: no
+  size check.
+- **Redaction**: after a drain no file under the seat's home holds a payload's text. RED: a broken delivery's text
+  in the log.
+- **The cost**: the step's median processor time is under a fifth of today's hook's, the two run in turn.
+- **A running flusher**: twenty steps at once arrive once each on the watch; a lost tray is counted; an older
+  delivery is not stamped back in time. RED: no watch; the delivery's bare time.
+
 ---
 
 ## 14. Every number, and where it comes from
@@ -8604,6 +8725,12 @@ events/seat/day, and every row below that says "the ceiling" means that sum.
 | Quarantine caps | 256 KiB corrupt (stop writing), seat-wide / 1 MiB rejected (stop writing) and 64 KiB marker (drop oldest), **each per site** | Chosen — enough to diagnose, bounded so a broken seat cannot fill a disk; each with its at-cap behaviour stated. Per site since card#12180, so one site's poison stream evicts nothing of another's; the worst case on disk is the site cap × (1 MiB + 64 KiB) + 256 KiB | [§ 11.1](#111-layout) |
 | Local log | 1 MiB/day, 2 days retained | Chosen — day-bucketed so retention needs no rename; two days spans a weekend-adjacent incident | [§ 11.1](#111-layout) |
 | Sample-store retention | 24 h | Chosen — a session's last context sample is worthless the day after; the flusher unlinks older files | [§ 11.1](#111-layout) |
+| Tray, deliveries waiting | 512 | Chosen — minutes of a busy seat's hooks, against a flusher that is replaced within about 90 s | [§ 2.4](#24-light-hooks--a-hook-that-delivers-and-a-flusher-that-interprets) |
+| Tray, bytes waiting | 32 MiB | **Measured**, then chosen — the heaviest 512 consecutive payloads of one busy seat's transcripts (about 50,000 payloads, 2026-12) came to 24.1 MB; and the spool's own bound | [§ 2.4](#24-light-hooks--a-hook-that-delivers-and-a-flusher-that-interprets) |
+| Tray, bytes in one delivery | 4 MiB | **Measured**, then chosen — about 6× the largest payload in the same measurement (679 KB) | [§ 2.4](#24-light-hooks--a-hook-that-delivers-and-a-flusher-that-interprets) |
+| Tray, deliveries between two `rouse`s | 64 | Chosen — a seat whose flusher is dead starts Node once in 64 hooks and no oftener | [§ 2.4](#24-light-hooks--a-hook-that-delivers-and-a-flusher-that-interprets) |
+| Tray, wait for an incomplete delivery | 30 s | Chosen — far longer than a write to memory takes, on a loaded machine too | [§ 2.4](#24-light-hooks--a-hook-that-delivers-and-a-flusher-that-interprets) |
+| Tray, deliveries between two lock renewals | 32 | Chosen — an interpretation takes milliseconds, so the lock stays far inside its 90 s | [§ 2.4](#24-light-hooks--a-hook-that-delivers-and-a-flusher-that-interprets) |
 | Coordination delivery body cap | 1 MiB | Chosen **against the stack, not against the sender** — it is the same nginx `client_max_body_size` default the 256 KiB batch cap is derived under, so a stock reverse proxy never refuses before this route does. **Now also measured against real traffic**: the largest bodies a live coordination repository has produced are 21,963 B (comment) and 31,087 B (issue) over its whole population, 2026-08-28 — ~30× headroom before envelope overhead. **GitHub's own maximum stays UNVERIFIED** and is carried with its cost and closure act | [§ 18.8](#188-receipt-the-endpoint-its-authentication-and-its-validation-order) |
 | Coordination `subject` | 200 B | **Reused, not minted** — the same one-line bound `data.descriptor` already carries ([§ 4.4](#44-size-caps-and-their-derivations)), because it renders in the same one-line place. A second bound for a second one-line string is a second number to keep true | [§ 18.6](#186-coordthread) |
 | `participants` / `to` / `targets` members | 32 | Chosen — the roster is a **closed set** per install (four at this install), so 32 is 8× headroom; the array's worst case is 32 × (48 + 3) + 2 = 1,634 B. A delivery naming more is truncated and **counted**, per the no-silent-cap rule | [§ 18.7](#187-coordround) |
@@ -8722,7 +8849,7 @@ values no published rule derived.
 | 36 | **`stalled` has three stated exits and `notification_kind` has three members, not four** | ~~`stalled` with an entry edge and one sentence of exit; `notification_kind` carrying `other` as its unknown member~~ | Both were minted in round 3 and both are the shape this document names elsewhere and forbids. `stalled` had an entry edge and no bounded exit — and because the flusher heartbeats every 60 s regardless of session activity, a `stalled` seat never reaches `stale`, so one transient rate-limit rendered `stalled` for the rest of the day. `notification_kind.other` was the opposite defect: a member **no path can emit**, because the lookup's unrecognised row suppresses the event before rule 4 could coerce anything onto it — a render branch D2 and D3 would build and never reach, on a quarter of the field's surface | **Superseded 2026-08-23 (round 4).** `stalled` clears on the next `turn.start`, on `session.end` (including the 90-minute `inferred_silence` close, so the bound needs no new timer), or on the seat leaving live state; past a `session.end` it renders `unknown`. `other` is deleted and the unknown case lives where it actually is — the counter `enum_value_unknown.notification_type`, the one counter in this design named after a payload key rather than a wire field, stated as the single exception to the grammar. Cost: D2 gains one clearing rule and loses one dead branch |
 | 37 | **The failed-authentication rate limit is evaluated inside [§ 12.1](#121-validation-order) step 4** | ~~step 5, with the other three limits~~ | `Validation order` states "the first failure wins": a request whose token resolves to nothing terminates at step 4 and never reaches step 5, so a limit whose entire subject is *failed* authentications was evaluated only on requests that had already authenticated. It could never return the `429` it declared. This is the same defect class [§ 12.3](#123-rate-limits) already congratulates itself for fixing in this limit's **key** — a counter keyed on the presented string never accumulates past 1 — arriving a second time through its **placement** | **Superseded 2026-08-23 (round 4).** One exception to the ordering, stated at both ends (step 4, and the limit's own row). Cost: the auth check now has a side effect and a second exit status, which is why the attribution table gains the `429` explicitly — it degrades no seat, because a token that resolves to nothing names none. [AT-6](#at-6-unknown-schema-version-is-refused-loudly) case B drives the 61st bad token and carries a distinct-IP negative control |
 | 38 | **`open_calls_at_end` and `aborted_call_ids` are scoped to the reap that produced the event, which differs by `end_reason`** — `(session_id, agent_scope_id ?? "main")` for `stop_hook`/`api_error`, the whole `session_id` for `session_cleared`/`session_ended` | ~~one scope for all four `end_reason` values: the turn reap's, inferred from "a `turn.end` is emitted only where no `agent_id` is present"~~ | The inference conflates *the trigger payload carries no `agent_id`* (true of `SessionEnd`) with *the reap that ran was main-scoped* (false of it). [§ 8.3](#83-the-reap-rules)'s session-boundary rows abort every open call of that `session_id` with no scope filter, so on a `/clear` the subagent's own calls **are** aborted and must be named. Two scopes stated per trigger cost one clause; one scope asserted for all four was wrong on half the triggers | **Amended 2026-08-23 (round 5).** Cost if the wrong version had shipped: a builder implementing [§ 6.4](#64-turnend) as written emits `open_calls_at_end: 1` on [§ 8.7](#87-worked-flow--a-clear-during-a-subagents-bash-call)'s trace and **fails [AT-1](#at-1-kill-vs-complete-the-headline-test)**, this document's headline test — the field contract and the acceptance test disagreeing is the one failure mode the register exists to catch. AT-1 Cases B and C now assert the two scopes separately, so the readings are separated by a test |
-| 39 | **A capped object owes a reduction rule only where a seat can grow it past its cap** — `reporter.heartbeat.predicates` and `reporter.heartbeat.selftest` are exempt by stated arithmetic, and `selftest`'s member set is declared so that arithmetic exists | ~~give both fields a reduction rule, a `degraded` member and a `data_truncated` instance, on the ground that [§ 6.0](#60-conventions-and-how-harness-payloads-are-read) rule 5 said every capped object states one~~ | Rule 5 asserted a reduction rule for every capped object while two of the three stated none, so the rule named an obligation nothing discharged and a reader could not tell a considered exemption from an omission. Writing the rules would have been worse than the gap: any reduction rule for `selftest` drops self-test results to fit, and the first result dropped on a broken seat is the one naming what broke — [§ 9.2](#92-why-this-is-the-structural-backstop)'s failure mode arriving through the fix for it. Both objects carry one member per row of a table this document declares, so the honest close is the arithmetic, at maximum values: **396 B of 512 B** and **210 B of 256 B** | **New 2026-08-23 (round 6).** Cost: declaring `selftest`'s member set had to key two checks [§ 2.1](#21-one-file-four-subcommands) described in prose and never named — `schema_version_accepted` and `predicate_discrimination` — and those two names are the contestable part of this row. Renaming either is free, because the object's keys are not a closed set — the ingest enforces the object's 256 B serialized cap and no key set, key pattern or per-key bound ([§ 6.14](#614-reporterheartbeat), card#9346) — which is also why a reporter that ships an eighth check ahead of the table takes no `422`: at that per-key bound the headroom holds one further member. The residual is an editor who moves a member table without re-running the arithmetic: `tools/design/verify-event-schema.py` re-derives both figures from the tables and [AT-22](#at-22-a-maximally-degraded-seat-still-heartbeats) asserts both serializations at their worst case, with a RED one byte past the headroom |
+| 39 | **A capped object owes a reduction rule only where a seat can grow it past its cap** — `reporter.heartbeat.predicates` and `reporter.heartbeat.selftest` are exempt by stated arithmetic, and `selftest`'s member set is declared so that arithmetic exists | ~~give both fields a reduction rule, a `degraded` member and a `data_truncated` instance, on the ground that [§ 6.0](#60-conventions-and-how-harness-payloads-are-read) rule 5 said every capped object states one~~ | Rule 5 asserted a reduction rule for every capped object while two of the three stated none, so the rule named an obligation nothing discharged and a reader could not tell a considered exemption from an omission. Writing the rules would have been worse than the gap: any reduction rule for `selftest` drops self-test results to fit, and the first result dropped on a broken seat is the one naming what broke — [§ 9.2](#92-why-this-is-the-structural-backstop)'s failure mode arriving through the fix for it. Both objects carry one member per row of a table this document declares, so the honest close is the arithmetic, at maximum values: **396 B of 512 B** and **210 B of 256 B** | **New 2026-08-23 (round 6).** Cost: declaring `selftest`'s member set had to key two checks [§ 2.1](#21-one-file-and-its-subcommands) described in prose and never named — `schema_version_accepted` and `predicate_discrimination` — and those two names are the contestable part of this row. Renaming either is free, because the object's keys are not a closed set — the ingest enforces the object's 256 B serialized cap and no key set, key pattern or per-key bound ([§ 6.14](#614-reporterheartbeat), card#9346) — which is also why a reporter that ships an eighth check ahead of the table takes no `422`: at that per-key bound the headroom holds one further member. The residual is an editor who moves a member table without re-running the arithmetic: `tools/design/verify-event-schema.py` re-derives both figures from the tables and [AT-22](#at-22-a-maximally-degraded-seat-still-heartbeats) asserts both serializations at their worst case, with a RED one byte past the headroom |
 | 40 | **The second producer is Mezzanine's OWN GitHub webhook receiver** ([§ 18.1](#181-two-corrections-this-section-carries-and-the-boundary-it-keeps)) | consume the `agent-webhook-bridge`'s classified stream, which is what card #7897 specifies (*"all bridge-produced"*) | **D-10 already answered this and [§ 1](#1-non-goals) already non-goals it**, on an argument (`docs/PLAN.md § 1`) about coupling a read-side dashboard to a write-side actuator: a dashboard bug could take down fleet coordination, and a bridge deploy could blank the floor. GitHub fans a repository's events out to every registered hook, so the second consumer costs a hook registration. And the card's route is **unbuildable as specified**: the bridge's `HandlerRegistry` resolves ten handlers, none a generic forwarder, so consuming it would have meant an FR into another team's actuator, on our critical path — the exact dependency D-10 rejected | this design duplicates HMAC verification and a JSON parse, forever. If the bridge ever grows a forwarder and the fleet decides one derivation is better than two, D-10 is the decision to reopen, not this row. What is **not** a cost, and was checked: no classifier logic is duplicated — [§ 18.3](#183-the-bridge-as-prior-art-what-the-source-read-found) re-derives the bridge's *findings* at source and diverges from its *mechanism* in exactly one stated place, for a stated reason |
 | 41 | **Two fact objects, `coord.thread` and `coord.round`; `coord.message` is deleted** | the card's three objects, with `coord.message` carrying the nine-field model | Card #7897's own architectural ruling collapsed the third before this section existed, and it is right: every animatable coordination act **is a post on a thread**, so a third object is a second format for one fact. The brief that commissioned this section re-listed all three; this row is the deviation, and it takes the ruling's side because the ruling's argument is the one this document applies elsewhere | a consumer wanting "just a message" reads a `coord.round` and ignores `thread_ref`, which costs nothing. The real cost lands if a coordination act is ever invented that is **not** a post on a thread — nothing in the protocol has one today, and it would be a new object then, not a resurrected one |
 | 42 | **Its own endpoint, envelope and validation order — it does not ride [§ 4.2](#42-batch-envelope-fields)'s batch contract** | extend the batch envelope to admit a webhook delivery | **Nine of the batch's invariants are false for a delivery**, enumerated in [§ 18.9](#189-why-this-does-not-ride-the-batch-contract): no seat, no bearer token, no `seq`, no session, a third clock, no producer version, no version-skew axis, no producer-side clamp, and one delivery is not a batch. Admitting it would mean loosening every one of them **for the reporter too** — a widened guard is one weaker path for both callers, not a second path | one more route and one more validation order to keep true. Cheap, and the alternative is that [§ 12.1](#121-validation-order) step 9 stops meaning "a conforming producer cannot reach this", which is the sentence that makes a `422` diagnostic |
@@ -8784,6 +8911,7 @@ one of them is optional.
 | 12 | ✅ **BUILT — card#12447 (2026-10-28), reporter `0.5.0`.** The reporter chain's half: `loadConfig`'s `board_user_id` and `board_api_base`, the heartbeat's `board_user_id` and `board_fingerprint`, the `board_declaration_malformed` and `todo_task_unknown` counters and the `selftest` detail line; [§ 6.16](#616-todoprogress) — the `todo_list` / `todo_create` / `todo_update` / `todo_end` journal records the hooks append with the byte-measured, sanitised-at-append line, the flusher's per-session LRU map (64, evicting) and titled id, the per-session titled id, title, `contributing` and `closed_by_inference` beside the map, the seat answer over contributing sessions derived LAST and emitted at most once per flusher section under the section stamp with the triggering record's `session_id`, the boundary clears (`SessionEnd`, `/clear`, `inferred_silence`, the cap eviction), the `resume` and post-inference-first-hook restores, the owed-until-sent re-sync with `last_emitted` in the snapshot, the retained closed-session count, the change comparison and emission persisted after the append, the full sanitizer pass at the title bound, the `descriptors` gate; the `TaskCreate`/`TaskUpdate`/`TaskList` allowlist row; `REPORTER_VERSION` `0.4.0 → 0.5.0` (a minor: new functionality and the config keys above — `0.4.0` was card#12451's, row 11), `SchemaVersions::CURRENT_REPORTER_VERSION` moved with it in the same PR, and the `fleet-reporter/UPDATES.md` row with touches `artifact, config` — the `config` touch naming `board_user_id` and `board_api_base` and the runbook's `board-identity` block as the way an installed seat gains them. **Server first, then seats**: a `0.5.0` reporter against a server without row 12's ingest half sends a kind it ignores and two heartbeat members it counts as unknown, and loses nothing. ⚠ **Not in this build, and owed:** the whole-appendix re-capture of [§ 17](#17-appendix--the-captured-harness-payloads) at the build the fleet runs, with the `TodoWrite`, `TaskCreate`, `TaskUpdate` and `TaskList` shapes [§ 6.0](#60-conventions-and-how-harness-payloads-are-read)'s fact table measured on 2026-10-27 — the hook reads those keys from a payload's `tool_input`/`tool_response`, which no vendored fixture carries, so `harness_payload_keys` (AT-21) does not cover them until the re-capture lands; `fleet-reporter.selftest.py` § 26 drives them from the measured shapes | **AT-30** and **AT-31** RED then GREEN (`fleet-reporter.selftest.py` § 26, each RED a plant on a copy); AT-2 extended with a to-do carrying a credential (§ 26); `bin/reporter-version-guard.py` green on the bump. AT-21 over re-captured fixtures is the owed half |
 | 13 | ✅ **BUILT — reporter `0.9.0`.** The **spool watch** ([§ 11.5](#115-retry-and-backoff)): `watchSpool`, the lane's wake-driven drain of one round under `K.WAKE_LINGER_MS` and `K.WAKE_GAP_MS`, `spool_watch_unavailable` and `flush_wake_missed` | the acceptance suite's § 32 (the wake, the gap, no self-wake, the backoff, a refused watch, `SIGTERM` in a wake's wait, the request budget, a silent watch), each with its RED; `install.selftest.py` R-all-26 (the stop's bound, over this build and the previous release) |
 | 14 | ✅ **BUILT — reporter `0.10.0`.** `tool.start.purpose` and `purpose_truncated` ([§ 6.5](#65-toolstart)), and the `bash_description_present` predicate ([§ 9.4](#94-the-predicate-constant-alarm)) | AT-2's fixtures 47–55; the acceptance suite's § 2c (built, gated by `descriptors`, sanitized, capped, absent), each with its RED |
+| 15 | ✅ **BUILT — reporter `0.11.0`, off by default.** **Light hooks** ([§ 2.4](#24-light-hooks--a-hook-that-delivers-and-a-flusher-that-interprets), card#15513): the shell step and its switch in `install.js`, the `deliver` and `rouse` subcommands, the tray with its bounds, the drain and the `inbox_*` counters | **AT-32** RED then GREEN |
 
 ⭐ **Rows 8–10 under card#12239 (2026-10-24).** Row 8 is built: the receipt at
 `POST /api/ingest/github/{hook}` in [§ 18.8](#188-receipt-the-endpoint-its-authentication-and-its-validation-order)'s
@@ -8858,7 +8986,7 @@ rather than built, and neither is a change to any fact:
 [§ 6.0](#60-conventions-and-how-harness-payloads-are-read) is read off this appendix, and
 `selftest`'s `harness_payload_keys` check ([AT-21](#at-21-the-harness-fact-drift-guard)) asserts the
 reporter against it. The reporter vendors them as `fixtures/hooks/<HookEventName>.json`
-([§ 2.1](#21-one-file-four-subcommands)).
+([§ 2.1](#21-one-file-and-its-subcommands)).
 
 **That vendored copy is DERIVED from this appendix, not maintained beside it.**
 `bin/harness-fixture-drift.py` regenerates the whole `fleet-reporter/fixtures/hooks/`

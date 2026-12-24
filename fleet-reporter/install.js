@@ -15,6 +15,7 @@
  *                                                        re-check and upgrade; refuses with no config
  *   node install.js add-site --token-file <path> [--site <url>] [--ca-file <path>] [--site-name <n>]
  *   node install.js remove-site <name> · statusline [--wrap <command>] · set-descriptors full|paths|none
+ *   node install.js light-hooks on|off                   Linux: hooks that start no Node (D1 § 2.4); off by default
  *   node install.js issue-file --out <path> [--prompt]   a v1 token file, from the issue command or a prompt
  *   node install.js <step> [args]                        one step alone (STEPS below lists them)
  *   node install.js --uninstall [--seat <id>] · --paths · --render-shipping (the version guard's; reads stdin)
@@ -176,15 +177,34 @@ function hookCommand(platform, artifactPath, sub, config) {
   if (platform === 'win32') return `node "${artifactPath.split('\\').join('/')}" ${sub}`;
   return `node ${artifactPath} ${sub}`;
 }
+/* THE LIGHT STEP (D1 § 2.4, which gives each part's reason): the shell line a hook runs on a seat with light hooks. It
+ * puts its payload in the tray and starts no Node process, except with no tray (today's hook runs) and once each
+ * K.INBOX_ROUSE_EVERY deliveries waiting (`rouse`). `k` is the reporter's `K`; the paths are held to CRON_SAFE by the
+ * caller, so the single quotes hold them. The two limits are set in a subshell, so the flusher a `rouse` starts does
+ * not inherit them. A payload that is dropped or cut is still read to its end, by a `cat` nothing else starts, so its
+ * writer never meets a closed pipe. SessionStart runs `deliver`, a Node process that makes the tray. */
+const LIGHT_MARK = 'fleet-reporter-light';
+function lightCommand(k, js, hook, config, tray) {
+  const cfg = config ? ` --config '${config}'` : '';
+  if (hook === 'SessionStart') return `node ${js} deliver SessionStart${config ? ' --config ' + config : ''}`;
+  return `: ${LIGHT_MARK} 1; exec 2>/dev/null; D='${tray}'; [ -O "$D" ] || { node '${js}' hook ${hook}${cfg}; exit 0; }; `
+    + `set -C; set -- "$D"/*; `
+    + `if [ $# -ge ${k.INBOX_FILES} ] || { [ $# -ge ${k.INBOX_BYTES / k.INBOX_FILE_BYTES} ] && S=$(du -sk "$D") && [ "\${S%%[!0-9]*}" -ge ${k.INBOX_BYTES / 1024} ]; }; `
+    + `then printf . >>"$D/.dropped"; cat >/dev/null; exit 0; fi; `
+    + `(ulimit -c 0; ulimit -f ${k.INBOX_FILE_BYTES / 512}; exec cat >"$D/${hook}.$$") || cat >/dev/null; `
+    + `[ $# -ge ${k.INBOX_ROUSE_EVERY} ] && [ $(($# % ${k.INBOX_ROUSE_EVERY})) -eq 0 ] && node '${js}' rouse${cfg}; exit 0`;
+}
 /* A settings command split into `node`, the quoted-or-bare path, the rest and the `--config` path (null when it
- * names none), or null. Recognition is by this parse, never by string equality, because `path.join` on win32
- * yields backslashes. */
+ * names none), or null; `light` when it is one a seat with light hooks holds. Recognition is by this parse, never by
+ * string equality, because `path.join` on win32 yields backslashes. */
 function parseReporterCommand(cmd) {
-  const m = /^node\s+(?:"([^"]+)"|(\S+))\s+(hook\s+(\S+)|statusline)(?:\s+--config\s+(?:"([^"]+)"|(\S+)))?\s*$/
-    .exec(typeof cmd === 'string' ? cmd.trim() : '');
+  const text = typeof cmd === 'string' ? cmd.trim() : '';
+  const l = new RegExp(`^: ${LIGHT_MARK} .*?\\{ node '([^']+)' hook (\\w+)(?: --config '([^']+)')?;`).exec(text);
+  if (l) return { path: l[1], sub: 'hook ' + l[2], config: l[3] === undefined ? null : l[3], light: true };
+  const m = /^node\s+(?:"([^"]+)"|(\S+))\s+((?:hook|deliver)\s+(\S+)|statusline)(?:\s+--config\s+(?:"([^"]+)"|(\S+)))?\s*$/.exec(text);
   if (!m) return null;
   return { path: m[1] !== undefined ? m[1] : m[2], sub: m[4] !== undefined ? 'hook ' + m[4] : 'statusline',
-    config: m[5] !== undefined ? m[5] : m[6] !== undefined ? m[6] : null };
+    config: m[5] !== undefined ? m[5] : m[6] !== undefined ? m[6] : null, light: m[3].startsWith('deliver') };
 }
 /* `stop-flusher.js`'s comparison: resolved, and lower-cased on win32. */
 function samePath(platform, a, b) {
@@ -367,7 +387,7 @@ function ingestUrlOf(site) {
 
 const TRANSPORT = ['ingest_url', 'token', 'ca_file', 'proxy_url'];
 const SEAT_OPTS = ['seat', 'spool', 'agent', 'wrapped', 'descriptors', 'boardUser', 'boardBase'];
-const WRITE_MODES = ['', 'add-site', 'set-token', 'remove-site', 'set-descriptors', 'board', 'wrapped'];
+const WRITE_MODES = ['', 'add-site', 'set-token', 'remove-site', 'set-descriptors', 'board', 'wrapped', 'light'];
 
 /* THE CONFIG WRITER — the runbook's `write-config.js` as a function (D6 § 3.1). A fresh install (`mode` '')
  * writes D1 § 3.1's multi-site form with one site, and refuses a config that exists. Every other mode reads
@@ -442,6 +462,8 @@ function writeConfig(o) {
       if (o.boardUser) { c.board_user_id = Number(o.boardUser); c.board_api_base = o.boardBase; }
     } else if (mode === 'wrapped') {
       c.wrapped_statusline = o.wrapped || null;
+    } else if (mode === 'light') {
+      if (o.light) c.light_hooks = true; else delete c.light_hooks;
     }
   }
   text = JSON.stringify(c, null, 2) + '\n';
@@ -449,7 +471,7 @@ function writeConfig(o) {
   if (errs.length) { for (const x of errs) warn('config error: ' + x); refuse('the result does not validate: NOTHING WRITTEN'); }
   if (mode === '') ownerOnlyDir(platform, path.dirname(o.config));
   if (!reporter().atomicWrite(o.config, text, { sync: true })) refuse(`could not write ${o.config}: NOTHING WRITTEN`);
-  say(`wrote ${o.config} (${permOf(platform, o.config)})` + (mode && mode !== 'board' && mode !== 'wrapped' && mode !== 'set-descriptors' ? ', sites: ' + c.sites.map((x) => x.name).join(', ') : ''));
+  say(`wrote ${o.config} (${permOf(platform, o.config)})` + (['add-site', 'set-token', 'remove-site'].includes(mode) ? ', sites: ' + c.sites.map((x) => x.name).join(', ') : ''));
   if (mode === 'set-token') say('token replaced: ' + o.siteName);
   return { config: c };
 }
@@ -914,8 +936,10 @@ function commandsIn(settings) {
  * non-canonical form (a backslash path on win32) is rewritten to the canonical form, and a second reporter
  * entry for the same hook is removed — so the result is written only when an entry changed. `config` is the
  * seat's `--config` path, null for the account's first seat; a reporter entry anywhere in the file for ANOTHER
- * seat is refused by name, before anything is changed: one profile holds one seat (plan-13117 § 8.5). */
-function wireHooks(settings, platform, js, set, config) {
+ * seat is refused by name, before anything is changed: one profile holds one seat (plan-13117 § 8.5). `light` gives
+ * a hook's light command on a seat with light hooks, and is absent on every other; an entry of the other kind is
+ * rewritten to the seat's. */
+function wireHooks(settings, platform, js, set, config, light) {
   const s = JSON.parse(JSON.stringify(settings));
   if (s.hooks !== undefined && (s.hooks === null || typeof s.hooks !== 'object' || Array.isArray(s.hooks))) refuse('hooks in settings.json is not an object: NOTHING WRITTEN');
   s.hooks = s.hooks || {};
@@ -923,7 +947,8 @@ function wireHooks(settings, platform, js, set, config) {
   refuseOtherSeat(s, seat, 'settings.json');
   const added = [], changed = [];
   for (const { hook, matcher } of set) {
-    const canonical = hookCommand(platform, js, 'hook ' + hook, seat.configArg);
+    const canonical = light ? light(hook) : hookCommand(platform, js, 'hook ' + hook, seat.configArg);
+    const settled = (cmd) => (light ? cmd === canonical : !parseReporterCommand(cmd).light && isCanonicalForm(platform, cmd));
     if (s.hooks[hook] !== undefined && !Array.isArray(s.hooks[hook])) refuse(`hooks.${hook} in settings.json is not an array: NOTHING WRITTEN`);
     const list = (s.hooks[hook] = s.hooks[hook] || []);
     let found = false;
@@ -935,7 +960,7 @@ function wireHooks(settings, platform, js, set, config) {
         if (!x || !isReporterCommand(platform, js, x.command, 'hook ' + hook)) return true;
         if (found) { changed.push(hook + ' (a second entry removed)'); return false; }
         found = true;
-        if (!isCanonicalForm(platform, x.command)) { x.command = canonical; changed.push(hook + ' (rewritten in the canonical form)'); }
+        if (!settled(x.command)) { x.command = canonical; changed.push(hook + (light ? ' (light)' : ' (rewritten in the canonical form)')); }
         return true;
       });
       if (had && !e.hooks.length) emptied.add(e);
@@ -966,7 +991,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 /* THE PRESERVED-KEYS COMPARISON (`check-preserved.js`, as a function): with the reporter's own entries taken
  * out of both, the two files are equal, apart from the keys the step names in `may` — `statusLine` (only to
  * the reporter's command, or back to the wrapped one) and `env.CLAUDE_CODE_ENABLE_TODO_TOOLS`. Every reporter
- * command left in `after` is in the canonical form. */
+ * command left in `after` is in the canonical form, or is a light one, which `wireHooks` writes whole. */
 function checkPreserved(before, after, platform, js, may) {
   may = may || {};
   const bad = [];
@@ -991,7 +1016,7 @@ function checkPreserved(before, after, platform, js, may) {
   }
   for (const h of Object.keys(after.hooks || {})) {
     for (const e of after.hooks[h] || []) for (const x of (e && e.hooks) || []) {
-      if (x && isReporterCommand(platform, js, x.command) && !isCanonicalForm(platform, x.command)) bad.push(`hook ${h}: a reporter entry is not in the canonical form`);
+      if (x && isReporterCommand(platform, js, x.command) && !parseReporterCommand(x.command).light && !isCanonicalForm(platform, x.command)) bad.push(`hook ${h}: a reporter entry is not in the canonical form`);
     }
   }
   if (bad.length) refuse('NOT PRESERVED:\n  ' + bad.join('\n  ') + '\nNOTHING WRITTEN');
@@ -1632,13 +1657,67 @@ function ancestry(ctx) {
 
 // ── the steps that write settings.json ─────────────────────────────────────────────────────────────────
 
+/* The light command of each hook for the run's seat, or null when the seat's config does not ask for light hooks. A
+ * seat that asks and cannot have them (its `/run/user/<uid>` is gone, say) gets the ordinary hooks, and the reason
+ * is printed; `light-hooks on` itself refuses instead. */
+function lightHooks(T) {
+  let cfg = null;
+  try { cfg = readJson(T.config); } catch (e) { /* the config-check step reports it */ }
+  if (!cfg || cfg.light_hooks !== true) return null;
+  const why = lightRefusal(T, cfg);
+  if (why !== null) { say(`light hooks are on in the config and cannot be wired: ${why}: the ordinary hooks are`); return null; }
+  const tray = reporter().inboxDir(cfg.seat_id);
+  return (hook) => lightCommand(reporter().K, T.js, hook, T.configArg, tray);
+}
+/* Why this seat cannot have light hooks, or null. The last test runs the command itself, under this machine's `sh`
+ * with an empty payload, on a temporary tray and with a `node` that does nothing first on PATH: an exit code of 2
+ * from a hook blocks the tool call it fires for, so the command is seen to exit 0 and print nothing before any session
+ * runs it. */
+function lightRefusal(T, cfg) {
+  if (T.platform !== 'linux') return `they need a tray in memory, which only Linux has (this is ${T.platform})`;
+  const why = reporter().inboxRefusal();
+  if (why !== null) return why;
+  const tray = reporter().inboxDir(cfg.seat_id);
+  if (tray === null) return 'the config\'s seat_id is not one';
+  for (const v of [T.js, T.configArg, tray]) if (v && !CRON_SAFE.test(v)) return `${JSON.stringify(v)} holds a character the hook command cannot carry`;
+  if (versionOf(T.js) !== reporter().REPORTER_VERSION) return `the installed artifact is ${versionOf(T.js)} and this checkout is ${reporter().REPORTER_VERSION}: run install.js first`;
+  const dry = fs.mkdtempSync(path.join(os.tmpdir(), 'fleet-reporter-light-'));
+  try {
+    const stub = path.join(dry, 'bin'), box = path.join(dry, 'tray');
+    fs.mkdirSync(stub); fs.mkdirSync(box);
+    fs.writeFileSync(path.join(stub, 'node'), '#!/bin/sh\nexit 0\n', { mode: 0o700 });
+    const r = cp.spawnSync('sh', ['-c', lightCommand(reporter().K, T.js, 'Stop', T.configArg, box)], { input: '', encoding: 'utf8',
+      env: Object.assign({}, process.env, { PATH: stub + path.delimiter + process.env.PATH }) });
+    const left = fs.readdirSync(box);
+    if (r.status !== 0 || r.stdout || r.stderr || left.length !== 1) return `this machine's sh ran the hook command with exit ${r.status}, ${left.length} file(s) delivered: ${r.stdout}${r.stderr}`;
+  } finally { fs.rmSync(dry, { recursive: true, force: true }); }
+  return null;
+}
+/* THE SWITCH. On: everything that can refuse, then the config, then a flusher that has read it and made the tray,
+ * and only then the hooks, so no hook delivers to a flusher that would not look. Off: the config, whose change the
+ * running flusher reads at its next pass, drains the tray and removes it; then the hooks. */
+function lightSwitch(ctx) {
+  const T = ctx.T, on = ctx.a.pos[0] === 'on';
+  if (!on && ctx.a.pos[0] !== 'off') refuse('light-hooks takes on or off: NOTHING WRITTEN');
+  step('light-hooks', on ? 'on' : 'off');
+  if (!exists(T.config)) refuse(`no config at ${T.config}: install first: NOTHING WRITTEN`);
+  if (on) { const why = lightRefusal(T, readJson(T.config)); if (why !== null) refuse(`this seat cannot have light hooks: ${why}: NOTHING WRITTEN`); }
+  readSettings(T);
+  writeConfig({ mode: 'light', config: T.config, light: on, platform: T.platform });
+  if (on) restart(ctx);
+  hooks(ctx);
+  say(on ? `light hooks are on: each action waits in ${reporter().inboxDir(readJson(T.config).seat_id)} until the flusher reads it`
+    : 'light hooks are off: the flusher drains the tray and removes it at its next pass');
+  return 0;
+}
+
 function hooks(ctx) {
   const T = ctx.T;
   step('hooks');
   const set = hookSet(T);
   say('hook set, from ' + T.fixtures + ': ' + set.map((h) => h.hook + (h.matcher === '*' ? '(*)' : '')).join(' '));
   const before = readSettings(T);
-  const w = wireHooks(before, T.platform, T.js, set, T.configArg);
+  const w = wireHooks(before, T.platform, T.js, set, T.configArg, lightHooks(T));
   checkPreserved(before, w.settings, T.platform, T.js);
   if (!w.added.length && !w.changed.length) { say('already wired: nothing applied'); return; }
   const real = writeSettings(T, w.settings);
@@ -1867,6 +1946,9 @@ function uninstall(ctx) {
 
   step('uninstall: flusher');
   if (exists(T.js)) stopFlusher(T); else say('no artifact installed: no flusher to stop');
+  // What waits in the tray is not redacted, so it goes whether or not the seat still has light hooks.
+  const tray = cfg ? reporter().inboxDir(cfg.seat_id) : null;
+  if (tray !== null && exists(tray)) { fs.rmSync(tray, { recursive: true, force: true }); say('removed ' + tray); }
   removeSeatDir(T, T.spool);
   // The artifact is every seat's hooks' target: it goes with the account's last seat and no earlier.
   if (others.length) say(`the artifact at ${T.artifactDir} is kept: ${others.length === 1 ? 'another seat runs' : 'other seats run'} it`);
@@ -2325,6 +2407,7 @@ const STEPS = {
     say('descriptors = ' + v + ': every hook reads the config when it fires, so nothing restarts');
     return 0;
   },
+  'light-hooks': (c) => lightSwitch(c),
   'issue-file': (c) => issueFile(c),
 };
 function parseArgs(argv) {
@@ -2359,7 +2442,7 @@ async function main(argv) {
     return 0;
   }
   const a = parseArgs(argv);
-  if (a.flags.help) { process.stdout.write(fs.readFileSync(__filename, 'utf8').split('\n').slice(1, 28).map((l) => l.replace(/^ ?\*? ?/, '')).join('\n') + '\n'); return 0; }
+  if (a.flags.help) { process.stdout.write(fs.readFileSync(__filename, 'utf8').split('\n').slice(1, 29).map((l) => l.replace(/^ ?\*? ?/, '')).join('\n') + '\n'); return 0; }
   const A = platformTable(process.platform, os.homedir(), process.env);
   const T = resolveSeat(A, a, process.env);
   if (a.flags.paths) { process.stdout.write(JSON.stringify(publicTable(T), null, 2) + '\n'); return 0; }
@@ -2371,7 +2454,7 @@ async function main(argv) {
 }
 
 module.exports = {
-  ARTIFACT, platformTable, seatTable, cronLine, cronBlock, launchdPlist, hookCommand, parseReporterCommand, samePath, hookMatcher,
+  ARTIFACT, platformTable, seatTable, cronLine, cronBlock, launchdPlist, hookCommand, lightCommand, parseReporterCommand, samePath, hookMatcher,
   renderShipping, writeConfig, parseTokenFile, parseIssueOutput, siteKey, wireHooks, withoutReporter, checkPreserved,
   setTodoTools, cronReplace, readCrontab, Refusal,
 };

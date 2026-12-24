@@ -9,12 +9,15 @@
  * copy of the rule. Where D1 was silent and a choice had to be made, the comment says
  * "D1-SILENT" and states the choice and why — those are the lines a reviewer should read first.
  *
- * FOUR SUBCOMMANDS (§ 2.1):
+ * SIX SUBCOMMANDS (§ 2.1):
  *   node fleet-reporter.js hook <HookName>   one-shot: read stdin, append, exit 0
  *   node fleet-reporter.js statusline        one-shot: sample context, pass the status line through
  *   node fleet-reporter.js flusher           long-lived, one per seat: a lane per site (§ 3.1) — its cursor,
  *                                            its one persisted request, its heartbeat
  *   node fleet-reporter.js selftest          one-shot: the § 6.14 checks this build implements
+ *   node fleet-reporter.js deliver <HookName>   one-shot, on a seat with light hooks (§ 2.4): make the tray and put
+ *                                            stdin in it; without a tray, the `hook` subcommand
+ *   node fleet-reporter.js rouse             one-shot, on a seat with light hooks: replace a dead or frozen flusher
  *
  * THE SIX RULES THAT PROTECT THE SEAT (§ 2.2) ARE THE POINT OF THIS FILE, not a feature of it.
  * A hook that blocks, prints, or exits non-zero damages the agent it is watching:
@@ -67,7 +70,7 @@ const lazy = (name) => require(name);
  * change to a file a reporter update ships, and `bin/reporter-version-guard.py` fails a PR that changes
  * one without moving it, so two different builds never report the same version. Each version's row in
  * `fleet-reporter/UPDATES.md` says what an upgrading seat must apply. */
-const REPORTER_VERSION = '0.10.0';
+const REPORTER_VERSION = '0.11.0';
 const SCHEMA_VERSION = 1;
 
 /* ── Every number, from § 14 and the section that derives it ──────────────────────────────── */
@@ -147,6 +150,12 @@ const K = {
   TODO_RETAINED_SESSIONS: 32,    // § 14 *Retained session maps* (card#12447) — twice SESSIONS; past it the
                                  // least-recently-touched CLOSED session's to-do state is dropped (§ 6.16)
   BOARD_USER_MAX: 4294967295,    // § 14 *`board_user_id` bound* (card#12447) — D2 § 6.4's INT UNSIGNED
+  INBOX_FILES: 512,              // § 2.4 — with this many deliveries waiting, the light step drops its own
+  INBOX_BYTES: 33554432,         // § 2.4 32 MiB — with this much waiting, the light step drops its own
+  INBOX_FILE_BYTES: 4194304,     // § 2.4 4 MiB — the most of one payload the light step writes
+  INBOX_ROUSE_EVERY: 64,         // § 2.4 — each time this many more are waiting, the light step starts one `rouse`
+  INBOX_PARTIAL_MS: 30000,       // § 2.4 — how long an incomplete delivery is left for its writer to finish
+  INBOX_BATCH: 32,               // § 2.4 — deliveries interpreted between two renewals of the flusher's lock
 };
 
 /* ── Harness-sourced enum value sets (§ 6.0). ─────────────────────────────────────────────────
@@ -201,7 +210,8 @@ const DEGRADED = [
   // fails discards the record it carried — an event, a counter delta, an index entry — which is
   // precisely what § 9.3 defines `lossy` to mean. It raises no NEW member, so § 9.3's "twelve
   // members, and the array's bound is twelve" is untouched.
-  ['lossy', ['spool_dropped_events', 'spool_corrupt_lines', 'events_rejected_dropped', 'oversize_event_dropped', /^spool_append_failed\./]],
+  ['lossy', ['spool_dropped_events', 'spool_corrupt_lines', 'events_rejected_dropped', 'oversize_event_dropped', /^spool_append_failed\./,
+    'inbox_dropped', 'inbox_unreadable', 'inbox_failed', 'inbox_lost']],
   ['batches_rejected', ['batches_rejected']],
   ['harness_contract_moved', ['hook_name_mismatch', 'payload_key_missing.is_interrupt', /^payload_key_missing\./]],
   ['reporter_behind', [/^enum_value_unknown\./]],
@@ -302,7 +312,7 @@ const bytes = (s) => Buffer.byteLength(s, 'utf8');
  * environment selector stays for the supervisor's start and for a hook's respawn, which hands its
  * flusher the path it was itself given (`maybeRespawnFlusher`). */
 function configPath() {
-  const rest = process.argv.slice(process.argv[2] === 'hook' ? 4 : 3);
+  const rest = process.argv.slice(['hook', 'deliver'].includes(process.argv[2]) ? 4 : 3);
   if (rest[0] === '--config') return rest.length > 1 ? rest[1] : '';
   if (process.env.FLEET_REPORTER_CONFIG) return process.env.FLEET_REPORTER_CONFIG;
   if (process.platform === 'win32') {
@@ -1563,10 +1573,12 @@ function countSanitizer(r) {
 
 const indexDir = (spool) => path.join(spool, 'index');
 
-function journal(spool, rec) {
+/* The record's `at` is the section's clock (`withSeatWriter`); the bucket is where the line is placed, so it is
+ * read from the seat's clock at the write (§ 11.1). */
+function journal(ctx, rec) {
   const t = now();
-  rec.at = rfc3339(t);
-  return appendLine(path.join(indexDir(spool), `${utcBucket(t)}.jsonl`), JSON.stringify(rec), 'index');
+  rec.at = rfc3339(ctx.now());
+  return appendLine(path.join(indexDir(ctx.spool), `${utcBucket(t)}.jsonl`), JSON.stringify(rec), 'index');
 }
 
 /* ════════════════════════════════════════════════════════════════════════════════════════════
@@ -1731,7 +1743,7 @@ function newestSession(ix) {
 function appendTodo(ctx, ix, rec) {
   if (descriptorMode(ctx.config) !== 'full') return;
   if (bytes(JSON.stringify(Object.assign({ at: rfc3339(now()) }, rec))) > K.EVENT_CAP) { count('oversize_event_dropped'); return; }
-  journal(ctx.spool, rec);
+  journal(ctx, rec);
 }
 
 /* `text` is `activeForm` when the payload carries one, else the imperative (`content` / `subject`) — a
@@ -2264,16 +2276,24 @@ function releaseWriteLock(spool) {
  *
  * `ctx.take()` takes it early, and returns the stamp: the flusher calls it BEFORE its index fold,
  * so its inferred close (§ 6.2) decides against every hook section that emitted before it, and
- * its stamp is then its decision clock as well. */
-function withSeatWriter(config, spool, fn) {
+ * its stamp is then its decision clock as well.
+ *
+ * `clock` IS THE SECTION'S ONE CLOCK: the events, the journal records (`journal`), the index entries and `atMs`
+ * all read it, as `ctx.now`. It is the seat's clock, except for a delivery read from the tray, whose section runs
+ * at the instant the delivery was made (`drainOne`). Two reads stay on the seat's clock in every section: the
+ * bucket a line is placed in, and a lock's age. */
+function withSeatWriter(config, spool, fn, clock = now) {
   let held = false, stamp = null;
   const take = () => {
-    if (stamp === null) { held = acquireWriteLock(spool); stamp = now(); }
+    if (stamp === null) { held = acquireWriteLock(spool); stamp = clock(); lastStamp = Math.max(lastStamp, stamp); }
     return stamp;
   };
-  try { return fn({ config, spool, emit: makeEmitter(config, spool, take), take }, now()); }
+  try { return fn({ config, spool, emit: makeEmitter(config, spool, take), take, now: clock }, clock()); }
   finally { if (held) releaseWriteLock(spool); }
 }
+/* The latest instant this process has stamped on an event. A delivery older than it is stamped at it
+ * (`drainOne`), so what one flusher writes never goes back in time. */
+let lastStamp = 0;
 
 /* `event_time` is the section's stamp (`withSeatWriter`), read under the seat write lock — never
  * a clock the caller passes in, which is what kept one seat's spool order and event_time order
@@ -2556,7 +2576,7 @@ function turnReapScope(ix, payload, ownedByTurn) {
 /* Close one ledger entry as ABORTED and emit its tool.end (+ subagent.stop when it is a
  * dispatch call). Used by every row of § 8.3's reap table. */
 function reapOne(ctx, entry, abortReason, closeSource, atMs) {
-  journal(ctx.spool, { k: 'tombstone', call_id: entry.call_id });
+  journal(ctx, { k: 'tombstone', call_id: entry.call_id });
   const d = durationFor(entry, {}, atMs);
   ctx.emit('tool.end', entry.session_id, {
     call_id: entry.call_id, tool_name: entry.tool_name, outcome: 'aborted',
@@ -2590,7 +2610,7 @@ function reap(ctx, ix, select, abortReason, closeSource, atMs) {
 function resolveAttention(ctx, ix, sessionId, resolution, source, atMs) {
   const a = ix.attention.get(sessionId);
   if (!a) return false;
-  journal(ctx.spool, { k: 'attention_close', request_id: a.request_id, resolution });
+  journal(ctx, { k: 'attention_close', request_id: a.request_id, resolution });
   ix.attention.delete(sessionId);
   ctx.emit('attention.resolved', sessionId, {
     request_id: a.request_id, resolution, resolution_source: source,
@@ -2619,7 +2639,7 @@ function emitTurnEnd(ctx, ix, sessionId, endReason, apiErrorType, openBefore, ab
     tool_calls: turn ? turn.tool_calls : 0,
     failed_calls: turn ? turn.failed_calls : 0,
   });
-  journal(ctx.spool, { k: 'turn_close', session_id: sessionId });
+  journal(ctx, { k: 'turn_close', session_id: sessionId });
   ix.turns.delete(sessionId);
 }
 
@@ -2642,7 +2662,7 @@ function reapSessionBoundary(ctx, ix, sessionId, endReasonWire, abortReason, atM
   for (const e of [...ix.calls.values()]) {
     if (e.session_id !== sessionId || !carried(e)) continue;
     const rec = { k: 'carry', call_id: e.call_id, from_session_id: sessionId };
-    journal(ctx.spool, rec);
+    journal(ctx, rec);
     applyIndexRecord(ix, rec, atMs);
     carriedIds.push(e.call_id);
   }
@@ -2656,7 +2676,7 @@ function reapSessionBoundary(ctx, ix, sessionId, endReasonWire, abortReason, atM
   emitSessionEnd(ctx, ix.sessions.get(sessionId), sessionId, endReasonWire, aborted.length, carriedIds, atMs);
   resolveAttention(ctx, ix, sessionId, 'session_ended', 'session_end', atMs);
   const close = { k: 'session_close', session_id: sessionId, end_reason: endReasonWire };
-  journal(ctx.spool, close);
+  journal(ctx, close);
   applyIndexRecord(ix, close, atMs);
   return aborted;
 }
@@ -2692,8 +2712,8 @@ function touchSession(ctx, ix, sessionId, source = null) {
   // contribution, and it moves no `start_source` (§ 8.4 pairs on `clear` alone).
   if (s && (!source || (source !== 'resume' && s.start_source === source))) return;
   const rec = source ? { k: 'session_open', session_id: sessionId, source } : { k: 'session_open', session_id: sessionId };
-  journal(ctx.spool, rec);
-  applyIndexRecord(ix, rec, now());
+  journal(ctx, rec);
+  applyIndexRecord(ix, rec, ctx.now());
 }
 
 /* § 8.4 — THE TWO /CLEAR SIGNALS PAIR BY TOMBSTONE, NEVER BY ACTIVITY (card#11817, card#11824).
@@ -2763,15 +2783,15 @@ function pairClear(ctx, ix, oldSid, newSid, twin) {
     const rec = { k: 'clear_ambiguous',
       closed: [...new Set([oldSid, ...(twin.side === 'closed' ? twin.candidates : [])])],
       open: [...new Set([newSid, ...(twin.side === 'open' ? twin.candidates : [])])] };
-    journal(ctx.spool, rec);
-    applyIndexRecord(ix, rec, now());
+    journal(ctx, rec);
+    applyIndexRecord(ix, rec, ctx.now());
     count('clear_pair_ambiguous');
     return;
   }
   const rekeyed = [...ix.calls.values()].filter((e) => e.carried_from === oldSid).length;
   const rec = { k: 'pair', old_session_id: oldSid, new_session_id: newSid };
-  journal(ctx.spool, rec);
-  applyIndexRecord(ix, rec, now());
+  journal(ctx, rec);
+  applyIndexRecord(ix, rec, ctx.now());
   count('clear_signals_paired');
   if (rekeyed) count('dispatch_rekeyed_to_new_session', rekeyed);
   if (twin.age_ms > K.CLEAR_GAP_MS) count('clear_pair_late');
@@ -2792,9 +2812,9 @@ function reviveDispatch(ctx, ix, sid, agentId, payload, atMs) {
     is_dispatch: true, agent_scope_id: null, child_agent_id: agentId, prompt_id: payload.prompt_id || null,
     title: kept.title, title_truncated: kept.title_truncated, subagent_type: kept.subagent_type,
   };
-  journal(ctx.spool, rec);
+  journal(ctx, rec);
   applyIndexRecord(ix, Object.assign({}, rec, { at: rfc3339(atMs) }), atMs);
-  journal(ctx.spool, { k: 'bind', call_id: callId, child_agent_id: agentId });
+  journal(ctx, { k: 'bind', call_id: callId, child_agent_id: agentId });
   const title = mode === 'full' ? kept.title : null;
   const d = buildDescriptor('Agent', title === null ? {} : { description: title }, mode);
   ctx.emit('tool.start', sid, {
@@ -2896,7 +2916,7 @@ function handleHook(ctx, hookName, payload, ix, atMs) {
       resolveAttention(ctx, ix, sid, 'human_input', 'user_prompt_submit', atMs);
       touchSession(ctx, ix, sid);
       const prompt = typeof payload.prompt === 'string' ? payload.prompt : null;
-      journal(ctx.spool, { k: 'turn_open', session_id: sid, prompt_id: payload.prompt_id || null });
+      journal(ctx, { k: 'turn_open', session_id: sid, prompt_id: payload.prompt_id || null });
       applyIndexRecord(ix, { k: 'turn_open', session_id: sid, prompt_id: payload.prompt_id || null, at: rfc3339(atMs) }, atMs);
       emit('turn.start', sid, {
         // Only the LENGTH transits — a size, not content (§ 6.3). The prompt text never does.
@@ -2956,7 +2976,7 @@ function handleHook(ctx, hookName, payload, ix, atMs) {
       // value the server already holds and moves nothing, and the flusher's next pass repairs any
       // `idle` this fold did not see — so the resume is self-healing, never exact (§ 6.15).
       if (parentCallId && ix.calls.get(parentCallId).activity === 'idle') {
-        journal(ctx.spool, { k: 'activity', call_id: parentCallId, state: 'working' });
+        journal(ctx, { k: 'activity', call_id: parentCallId, state: 'working' });
         ix.calls.get(parentCallId).activity = 'working';
         emit('subagent.activity', sid, { call_id: parentCallId, activity_state: 'working' });
       }
@@ -2973,7 +2993,7 @@ function handleHook(ctx, hookName, payload, ix, atMs) {
       // The dispatch's own title and type ride its open record (§ 8.5): the revival re-sends them and
       // the SubagentStart tie-break reads the type. Exactly what the spawn below sends, never more.
       if (isDispatch) Object.assign(rec, { title: title ? title.text : null, title_truncated: title ? title.truncated : false, subagent_type: st });
-      journal(ctx.spool, rec);
+      journal(ctx, rec);
       applyIndexRecord(ix, Object.assign({}, rec, { at: rfc3339(atMs) }), atMs);
       emit('tool.start', sid, {
         call_id: callId, tool_name: toolName, descriptor: d.descriptor,
@@ -3039,7 +3059,7 @@ function handleHook(ctx, hookName, payload, ix, atMs) {
         if (launch.agentId && entry.child_agent_id !== launch.agentId) {
           // The EXACT binding: the tool names the subagent it launched, so this outranks
           // SubagentStart's sole-unbound rule and corrects it where that rule guessed.
-          journal(ctx.spool, { k: 'bind', call_id: entry.call_id, child_agent_id: launch.agentId });
+          journal(ctx, { k: 'bind', call_id: entry.call_id, child_agent_id: launch.agentId });
           entry.child_agent_id = launch.agentId;
           count('agent_bind_launch_ref');
         }
@@ -3081,7 +3101,7 @@ function handleHook(ctx, hookName, payload, ix, atMs) {
       }
       const d = durationFor(entry, payload, atMs);
       if (!m.tombstone) {
-        journal(ctx.spool, { k: 'close', call_id: entry.call_id, close_source: failed ? 'post_tool_use_failure' : 'post_tool_use', outcome });
+        journal(ctx, { k: 'close', call_id: entry.call_id, close_source: failed ? 'post_tool_use_failure' : 'post_tool_use', outcome });
         applyIndexRecord(ix, { k: 'close', call_id: entry.call_id, outcome, at: rfc3339(atMs) }, atMs);
       }
       emit('tool.end', sid, {
@@ -3124,7 +3144,7 @@ function handleHook(ctx, hookName, payload, ix, atMs) {
       const typed = unbound.length > 1 && agentType ? unbound.filter((e) => e.subagent_type === agentType) : [];
       const pick = unbound.length === 1 ? unbound[0] : typed.length === 1 ? typed[0] : null;
       if (pick) {
-        journal(ctx.spool, { k: 'bind', call_id: pick.call_id, child_agent_id: agentId });
+        journal(ctx, { k: 'bind', call_id: pick.call_id, child_agent_id: agentId });
         pick.child_agent_id = agentId;
         count(unbound.length === 1 ? 'agent_bind_sole_unbound' : 'agent_bind_type_match');
       } else if (unbound.length > 1) {
@@ -3167,7 +3187,7 @@ function handleHook(ctx, hookName, payload, ix, atMs) {
       if (!entry) { count('subagent_stop_unmatched'); break; }
       const d = durationFor(entry, {}, atMs);
       const closeRec = { k: 'close', call_id: entry.call_id, close_source: 'subagent_stop_hook', outcome: 'completed' };
-      journal(ctx.spool, closeRec);
+      journal(ctx, closeRec);
       applyIndexRecord(ix, closeRec, atMs);
       // The payload carries agent_id, agent_type, agent_transcript_path, last_assistant_message,
       // stop_hook_active, background_tasks and session_crons — and NO error indicator of any
@@ -3190,8 +3210,8 @@ function handleHook(ctx, hookName, payload, ix, atMs) {
     case 'PreCompact': {
       touchSession(ctx, ix, sid);
       const trigger = coerceEnum(key(payload, 'trigger'), ENUM.precompact_trigger, 'unknown', 'compaction.start.trigger');
-      const sample = readSample(ctx.spool, sid, atMs);
-      journal(ctx.spool, { k: 'compaction_open', session_id: sid });
+      const sample = readSample(ctx, sid, atMs);
+      journal(ctx, { k: 'compaction_open', session_id: sid });
       // custom_instructions is present on this payload and NEVER transits: human-authored prose
       // about the session's content, which § 1 excludes from the wire outright.
       emit('compaction.start', sid, {
@@ -3263,7 +3283,7 @@ function openAttention(ctx, ix, sid, source, kind, atMs) {
   // oversight, and § 6.13's second resolution row exists to keep `granted` reachable when it
   // is null.
   const requestId = ulid(atMs);
-  journal(ctx.spool, { k: 'attention_open', request_id: requestId, session_id: sid, call_id: openCalls.length === 1 ? openCalls[0].call_id : null });
+  journal(ctx, { k: 'attention_open', request_id: requestId, session_id: sid, call_id: openCalls.length === 1 ? openCalls[0].call_id : null });
   ix.attention.set(sid, { request_id: requestId, session_id: sid, opened_at: rfc3339(atMs), call_id: openCalls.length === 1 ? openCalls[0].call_id : null });
   predicate('attention_source_permission_hook', source === 'permission_request_hook');
   ctx.emit('attention.request', sid, {
@@ -3276,7 +3296,7 @@ function openAttention(ctx, ix, sid, source, kind, atMs) {
 function closeCompaction(ctx, ix, sid, closeSource, atMs) {
   const c = ix.compactions.get(sid);
   if (!c) return false;
-  journal(ctx.spool, { k: 'compaction_close', session_id: sid });
+  journal(ctx, { k: 'compaction_close', session_id: sid });
   ix.compactions.delete(sid);
   ctx.emit('compaction.end', sid, {
     duration_ms: c.started_at ? Math.max(0, atMs - Date.parse(c.started_at)) : null,
@@ -3295,14 +3315,16 @@ function closeCompaction(ctx, ix, sid, closeSource, atMs) {
 const sampleFile = (spool, sid) =>
   path.join(spool, 'sample', `${crypto.createHash('sha256').update(String(sid)).digest('hex').slice(0, 16)}.json`);
 
-function readSample(spool, sid, atMs) {
+function readSample(ctx, sid, atMs) {
   if (!sid) return null;
   try {
-    const s = JSON.parse(fs.readFileSync(sampleFile(spool, sid), 'utf8'));
+    const s = JSON.parse(fs.readFileSync(sampleFile(ctx.spool, sid), 'utf8'));
     // § 6.9 — a sample older than 300 s is NOT used. The failure direction is an honest null
     // plus a counter, never a stale number rendered as current: a seat compacts because its
     // context filled, so a five-minute-old percentage is describing a different context.
-    if (atMs - Date.parse(s.at) > K.SAMPLE_STALE_MS) { count('context_sample_stale'); return null; }
+    // Nor is one from after the section's clock: a delivery read from the tray can be older than the last render.
+    const at = Date.parse(s.at);
+    if (atMs - at > K.SAMPLE_STALE_MS || at > ctx.now()) { count('context_sample_stale'); return null; }
     return s;
   } catch (e) { count('context_sample_stale'); return null; }
 }
@@ -3438,7 +3460,23 @@ function countConfigErrors(loaded) {
   return allConfigErrors(loaded);
 }
 
-function hookMain(hookName) {
+/* ONE HOOK PAYLOAD INTERPRETED: the section a hook process runs, and the one the flusher runs for each delivery it
+ * reads from the tray (`drainOne`), on that delivery's clock. */
+function interpretHook(config, spool, hookName, payload, clock) {
+  return withSeatWriter(config, spool, (ctx, sectionAt) => {
+    const ix = foldIndex(spool, sectionAt);
+    // § 8.2 — the seventeenth session evicts the least-recently-active one, and the eviction
+    // REAPS: its open calls close exactly as a SessionEnd would and its session.end goes out as
+    // `inferred_silence`. Without this the bound was asserted twice with nothing enforcing it,
+    // and the seventeenth session's calls would never be reaped at all.
+    for (const evicted of ix.evicted) reapSessionBoundary(ctx, ix, evicted, 'inferred_silence', 'session_ended', sectionAt);
+    handleHook(ctx, hookName, payload, ix, sectionAt);
+    return sectionAt;
+  }, clock);
+}
+
+/* `delivered` is a payload `deliverMain` has already read from stdin and could not put in the tray. */
+function hookMain(hookName, delivered) {
   const cp = configPath();
   const loaded = loadConfig(cp);
   const { config, spool } = loaded;
@@ -3452,7 +3490,9 @@ function hookMain(hookName) {
   // rather than sliding through stale into offline and looking broken.
   if (config.enabled === false) { maybeRespawnFlusher(spool, cp); return; }
 
-  const raw = readStdin();
+  // On a seat switched to the light step, a hook that interprets for itself cost a Node start.
+  if (config.light_hooks === true) count('inbox_fallback');
+  const raw = delivered === undefined ? readStdin() : delivered;
   const payload = parsePayload(raw);
   // § 3.4 — the hook name arrives TWICE (argv[2] and the payload's own hook_event_name) and a
   // disagreement is counted. A free discriminating check on the assumption that the payload's
@@ -3464,19 +3504,32 @@ function hookMain(hookName) {
    * stdin, and its events carry the stamp read when its first emit takes the seat write lock —
    * never the entry-time clock a hook used to stamp with, which let another writer append a
    * later-stamped event ahead of this hook's older one. No clock is read before this point. */
-  const at = withSeatWriter(config, spool, (ctx, sectionAt) => {
-    const ix = foldIndex(spool, sectionAt);
-    // § 8.2 — the seventeenth session evicts the least-recently-active one, and the eviction
-    // REAPS: its open calls close exactly as a SessionEnd would and its session.end goes out as
-    // `inferred_silence`. Without this the bound was asserted twice with nothing enforcing it,
-    // and the seventeenth session's calls would never be reaped at all.
-    for (const evicted of ix.evicted) reapSessionBoundary(ctx, ix, evicted, 'inferred_silence', 'session_ended', sectionAt);
-    handleHook(ctx, hookName, payload, ix, sectionAt);
-    return sectionAt;
-  });
+  const at = interpretHook(config, spool, hookName, payload);
   enforceSpoolBoundFromHook(spool, at, config, loaded.sites);
   maybeRespawnFlusher(spool, cp);
   flushCounters(spool, 'hook', at);
+}
+
+/* § 2.4 — `deliver <HookName>`, which SessionStart runs on a seat with light hooks: the tray and the flusher are ready
+ * before the session's first action, and the payload goes into the tray behind whatever waits there. With no tray to
+ * make, a full one, or a write that fails, this process interprets the payload itself, as `hook` does. */
+function deliverMain(hookName) {
+  const cp = configPath();
+  const { config, spool } = loadConfig(cp);
+  const dir = config && spool && config.light_hooks === true ? inboxDir(config.seat_id) : null;
+  if (dir === null || ensureInbox(dir) === null || inboxFull(dir)) { hookMain(hookName); return; }
+  const raw = readStdin();
+  const file = path.join(dir, `${hookName}.${process.pid}`);
+  let fd = -1;
+  try {
+    fd = fs.openSync(file, 'wx', 0o600);
+    fs.writeFileSync(fd, raw);
+  } catch (e) {
+    if (fd >= 0) fs.unlinkSync(file);
+    hookMain(hookName, raw);
+    return;
+  } finally { if (fd >= 0) fs.closeSync(fd); }
+  maybeRespawnFlusher(spool, cp);
 }
 
 /* ── statusline (§ 6.11) ─────────────────────────────────────────────────────────────────────
@@ -4659,6 +4712,7 @@ function siteWindowed(state, entry, all, atMs) {
  * stamped from the clock now, OUTSIDE the seat write lock: it is no longer a spool line, its position in
  * the batch is the one it has, and § 6.14 states why that orders nothing that matters. */
 function buildHeartbeat(cfg, spool, state, ix, site, entry, selftest, declaration, atMs) {
+  lastStamp = Math.max(lastStamp, atMs);
   const all = siteCounters(state, entry);
   const { counters, counters_omitted } = buildCounters(all);
   if (counters_omitted > 0) state.counters['data_truncated.reporter.heartbeat.counters'] = (state.counters['data_truncated.reporter.heartbeat.counters'] || 0) + 1;
@@ -4805,22 +4859,196 @@ function unfoldUnsaved() {
  * It is a notification and never the delivery: a watch the platform refuses (an exhausted inotify limit, a network
  * file system) is counted `spool_watch_unavailable` and logged, and the timer passes deliver as they do anyway. A
  * watch that is up and SILENT (the directory was deleted and recreated, so the watch holds the old inode) shows as
- * `flush_wake_missed`, which `noteMissedWake` counts from the two instants returned here. */
-function watchSpool(spool, onAppend) {
+ * `flush_wake_missed`, which `noteMissedWake` counts from the two instants returned here.
+ *
+ * The tray of a seat with light hooks is watched by the same function, over its delivery files (`keepInbox`). */
+function watchSpool(spool, onAppend, dir = spool, names = BUCKET_RE) {
   const watch = { up: true, startedAt: now(), heardAt: 0 };
   const unavailable = (e) => {
     watch.up = false;
     count('spool_watch_unavailable');
-    logLine(spool, 'flusher', `cannot watch the spool (${e.code || e.message}) — a spooled line now waits for the ${K.FLUSH_MS / 1000} s pass`);
+    logLine(spool, 'flusher', `cannot watch ${dir === spool ? 'the spool' : 'the tray'} (${e.code || e.message}) — what lands there now waits for the ${K.FLUSH_MS / 1000} s pass`);
   };
   try {
-    fs.watch(spool, { persistent: false }, (_type, name) => {
-      if (name && !BUCKET_RE.test(name)) return;
+    watch.handle = fs.watch(dir, { persistent: false }, (_type, name) => {
+      if (name && !names.test(name)) return;
       watch.heardAt = now();
       onAppend();
     }).on('error', unavailable);
   } catch (e) { unavailable(e); }
   return watch;
+}
+
+/* ── The tray (§ 2.4) ─────────────────────────────────────────────────────────────────────────
+ * ON A SEAT WITH LIGHT HOOKS (`light_hooks: true`, Linux) A HOOK DELIVERS AND THE FLUSHER INTERPRETS. The hook is a
+ * shell line (`lightCommand` in install.js) that puts its payload in a file here, `<HookName>.<pid>`, and starts no
+ * Node process. The flusher reads each one and runs the section a hook process runs (`interpretHook`).
+ *
+ * THE PAYLOADS HERE ARE NOT REDACTED YET, so the tray is only ever made in memory, under a directory no other account
+ * can open or replace: `/run/user/<uid>`, checked by `inboxRefusal`. No parse error's message is logged, because
+ * it quotes the text it could not parse.
+ *
+ * FLEET_REPORTER_RUNTIME_DIR IS A TEST SEAM naming another directory for `/run/user/<uid>`. The check holds for it. */
+const TMPFS_MAGIC = 0x01021994;
+const INBOX_FILE_RE = /^([A-Za-z]+)\.\d+$/;
+/* The step appends one byte here for each delivery it drops at the tray's bound. */
+const INBOX_DROPPED = '.dropped';
+/* The order of deliveries whose files carry one modification time: a call opens before it closes, a turn's calls
+ * come before its end. */
+const HOOK_ORDER = ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PermissionRequest', 'PermissionDenied',
+  'SubagentStart', 'PostToolUse', 'PostToolUseFailure', 'SubagentStop', 'Notification', 'PreCompact', 'PostCompact',
+  'Stop', 'StopFailure', 'SessionEnd'];
+
+const runtimeDir = () => process.env.FLEET_REPORTER_RUNTIME_DIR || `/run/user/${process.getuid()}`;
+/* A seat's tray, or null where there is none: another OS than Linux, or a `seat_id` that is not one. */
+function inboxDir(seatId) {
+  return process.platform === 'linux' && SLUG_SEAT.test(seatId || '') ? path.join(runtimeDir(), 'fleet-reporter', seatId) : null;
+}
+/* Why no tray may be made on this machine, or null when one may. */
+function inboxRefusal() {
+  const dir = runtimeDir();
+  try {
+    const st = fs.lstatSync(dir);
+    if (!st.isDirectory() || st.uid !== process.getuid() || (st.mode & 0o777) !== 0o700) return `${dir} is not a directory only this account can open`;
+    if (typeof fs.statfsSync !== 'function') return `node ${process.versions.node} cannot tell whether ${dir} is in memory (18.15 or later can)`;
+    if (fs.statfsSync(dir).type !== TMPFS_MAGIC) return `${dir} is not in memory (tmpfs)`;
+  } catch (e) { return `${dir} cannot be used: ${e.code || e.message}`; }
+  return null;
+}
+/* The tray's identity on its file system, made when it is absent, or null when none may be made. */
+function ensureInbox(dir) {
+  const id = () => { const st = fs.lstatSync(dir); return `${st.dev}:${st.ino}`; };
+  try { return id(); } catch (e) { /* absent */ }
+  if (inboxRefusal() !== null) return null;
+  ensureDir(dir);
+  try { return id(); } catch (e) { return null; }
+}
+
+/* Whether the tray is at a bound the light step holds: the deliveries waiting, or their total size. */
+function inboxFull(dir) {
+  const files = fs.readdirSync(dir).filter((name) => INBOX_FILE_RE.test(name));
+  const size = (name) => { try { return fs.statSync(path.join(dir, name)).size; } catch (e) { return 0; } };   // drained meanwhile
+  return files.length >= K.INBOX_FILES || files.reduce((sum, name) => sum + size(name), 0) >= K.INBOX_BYTES;
+}
+
+/* The flusher's hold on its seat's tray, or null on a seat with no light hooks and no tray left from them.
+ * `onDelivery` runs when a file lands there. */
+function openInbox(config, cp, onDelivery) {
+  const dir = inboxDir(config.seat_id);
+  if (dir === null || (config.light_hooks !== true && !fs.existsSync(dir))) return null;
+  return { dir, cp, onDelivery, config, configStamp: null, usable: true, id: undefined, fd: -1, watch: null };
+}
+
+/* THE CONFIG, RE-READ WHEN ITS FILE CHANGED, so a `set-descriptors` or an `enabled` takes effect at the next action, as
+ * it does when a hook process reads it. A config that cannot be used, by the test `hookMain` makes, leaves
+ * `usable` false: nothing is interpreted under the previous one. */
+function rereadConfig(inbox, spool) {
+  let stamp;
+  try { const st = fs.statSync(inbox.cp); stamp = `${st.ino}:${st.mtimeMs}:${st.size}`; } catch (e) { stamp = 'absent'; }
+  if (stamp === inbox.configStamp) return;
+  inbox.configStamp = stamp;
+  const r = loadConfig(inbox.cp);
+  inbox.usable = !!(r.config && r.spool && r.config.seat_id);
+  if (inbox.usable) { inbox.config = r.config; registerConfigSecrets(r.config); }
+  else logLine(spool, 'flusher', 'the config cannot be read — deliveries wait in the tray until it can');
+}
+
+/* Make the tray when it is absent, and watch it. An open descriptor on the tray keeps its inode number from being
+ * given to another directory, so a tray removed and made again, by this process or by a `deliver`, never reads as
+ * the same one. What waited in the removed one is gone: `inbox_lost`. */
+function keepInbox(inbox, spool) {
+  const id = ensureInbox(inbox.dir);
+  if (id === inbox.id) return;
+  const lost = !!inbox.id;
+  releaseInbox(inbox);
+  inbox.id = id;
+  if (lost) count('inbox_lost');
+  if (id === null) { count('inbox_not_memory'); logLine(spool, 'flusher', `no tray, so every hook starts Node: ${inboxRefusal()}`); return; }
+  inbox.fd = fs.openSync(inbox.dir, 'r');
+  inbox.watch = watchSpool(spool, inbox.onDelivery, inbox.dir, INBOX_FILE_RE);
+}
+function releaseInbox(inbox) {
+  if (inbox.fd >= 0) fs.closeSync(inbox.fd);
+  if (inbox.watch && inbox.watch.handle) inbox.watch.handle.close();
+  inbox.fd = -1; inbox.watch = null;
+}
+
+/* The deliveries waiting, oldest first. */
+function waitingDeliveries(dir) {
+  const out = [];
+  for (const name of fs.readdirSync(dir)) {
+    const m = INBOX_FILE_RE.exec(name);
+    if (!m) continue;
+    const st = fs.lstatSync(path.join(dir, name), { bigint: true });
+    out.push({ file: path.join(dir, name), hook: m[1], ns: st.mtimeNs, ms: Number(st.mtimeMs) });
+  }
+  return out.sort((a, b) => (a.ns < b.ns ? -1 : a.ns > b.ns ? 1 : HOOK_ORDER.indexOf(a.hook) - HOOK_ORDER.indexOf(b.hook)));
+}
+
+/* THE DRAIN. Each batch opens by renewing the lock, which also checks this process still owns the seat, and yields to
+ * the event loop before the next, so a full tray neither ages the lock nor holds the lanes. */
+async function drainInbox(inbox, spool, state) {
+  const dropped = path.join(inbox.dir, INBOX_DROPPED);
+  let files;
+  try {
+    if (fs.existsSync(dropped)) {
+      const n = fs.statSync(dropped).size;
+      fs.unlinkSync(dropped);
+      count('inbox_dropped', n);
+      logLine(spool, 'flusher', `the tray reached its bound and the light step dropped ${n} deliver${n === 1 ? 'y' : 'ies'}`);
+    }
+    files = waitingDeliveries(inbox.dir);
+  } catch (e) { return; }   // the tray, or a file in it, was removed meanwhile: the next pass reads what is there
+  if (!files.length || !inbox.usable) return;
+  for (let i = 0; i < files.length; i++) {
+    if (i % K.INBOX_BATCH === 0) {
+      if (i) await new Promise((resolve) => { setImmediate(resolve); });
+      renewLock(spool, state);
+    }
+    drainOne(inbox.config, spool, state, files[i]);
+  }
+}
+
+/* ONE DELIVERY: PARSED BEFORE IT IS REMOVED, AND REMOVED BEFORE IT IS INTERPRETED. A JSON object is not valid until its
+ * last byte, so a file still being written never parses, and is left for its writer until K.INBOX_PARTIAL_MS.
+ * `parsePayload` is not used: it reads a broken payload as `{}`, and a `{}` close ends whatever call is open
+ * (`matchClose`'s sole-open rule). A file that cannot be removed is not interpreted, so none is interpreted twice.
+ *
+ * ITS CLOCK is the file's modification time, which is when the hook wrote it, raised to the last instant this process
+ * stamped. */
+function drainOne(config, spool, state, d) {
+  const enabled = config.enabled !== false;
+  let payload = null;
+  if (enabled) {
+    try { payload = JSON.parse(fs.readFileSync(d.file, 'utf8')); } catch (e) { /* incomplete or damaged: judged below */ }
+    if (payload === null || typeof payload !== 'object' || payload.hook_event_name !== d.hook) payload = null;
+    if (payload === null && now() - d.ms < K.INBOX_PARTIAL_MS) return;
+  }
+  try { fs.unlinkSync(d.file); } catch (e) { return; }
+  if (!enabled) return;
+  if (payload === null) { count('inbox_unreadable'); return; }
+  const at = lastStamp = Math.max(d.ms, lastStamp);
+  try {
+    interpretHook(config, spool, d.hook, payload, () => at);
+    count('inbox_deliveries');
+  } catch (e) {
+    count('inbox_failed');
+    logLine(spool, 'flusher', `a ${d.hook} delivery failed: ${e && e.stack}`);
+  }
+  const hookAt = rfc3339(at);
+  if (!state.last_hook_at || hookAt > state.last_hook_at) state.last_hook_at = hookAt;
+}
+
+/* The tray's part of a pass and of a wake. False once the seat is switched back and its tray is drained and gone. */
+async function serveInbox(inbox, spool, state) {
+  rereadConfig(inbox, spool);
+  const light = inbox.config.light_hooks === true;
+  if (light) keepInbox(inbox, spool);
+  await drainInbox(inbox, spool, state);
+  if (light) return true;
+  try { fs.rmdirSync(inbox.dir); } catch (e) { if (e.code !== 'ENOENT') return true; }   // something still waits in it
+  releaseInbox(inbox);
+  return false;
 }
 
 /* A request built with a line no wake announced, counted once per request. A line is left out when it was spooled
@@ -4880,6 +5108,11 @@ async function flusherMain() {
   else if (minted) logLine(spool, 'flusher', 'no state.json (a first start, or lost state) — new seq_epoch, sending from the oldest bucket');
   const allErrors = countConfigErrors(loaded);
   if (allErrors.length) logLine(spool, 'flusher', `config invalid: ${allErrors.join('; ')} — spooling, sending nothing to the site(s) each error scopes to`);
+
+  const seat = { role: 'flusher', woken: false, rouse: null, gapFrom: 0 };
+  let inbox = openInbox(config, cp, () => { seat.woken = true; if (seat.rouse) seat.rouse(); });
+  // Before the reap below: a call whose close already waits in the tray has ended, and is not the reap's.
+  if (inbox && !await serveInbox(inbox, spool, state)) inbox = null;
 
   // Flusher start finds index entries older than its own start time: those calls belong to a
   // reporter that is no longer running (§ 8.3's last row). The SELECTION keys on `atStart`; the
@@ -5057,7 +5290,7 @@ async function flusherMain() {
   /* BETWEEN TWO TIMER PASSES A LANE SERVES WAKES, for one K.FLUSH_MS nap that no wake shortens or restarts. Every
    * wait here is one of `nap`'s sleepers, so `halt` ends it. The gap is clamped to its two bounds, so a stepped
    * wall clock cannot stretch it. */
-  const serveWakes = async (lane) => {
+  const serveWakes = async (lane, drain) => {
     let timerDue = false;
     const timer = nap(K.FLUSH_MS).then(() => { timerDue = true; });
     while (!timerDue) {
@@ -5067,7 +5300,7 @@ async function flusherMain() {
       }
       await nap(Math.max(K.WAKE_LINGER_MS, Math.min(K.WAKE_GAP_MS, lane.gapFrom + K.WAKE_GAP_MS - now())));
       if (timerDue || !running) return true;
-      if (!await attempt(lane, wakeDrain)) return false;
+      if (!await attempt(lane, drain)) return false;
       if (!running) return true;
     }
     return true;
@@ -5080,21 +5313,19 @@ async function flusherMain() {
       // It changes no logic inside a pass, which is what lets the acceptance suite assert a pass's effects
       // deterministically instead of polling a background process and flaking.
       if (onePass || !running) break;
-      if (!await serveWakes(lane)) break;
+      if (!await serveWakes(lane, wakeDrain)) break;
     }
   };
 
+  /* The seat loop: a pass every K.FLUSH_MS, the tray before the pass's own fold; between passes a delivery wakes it
+   * as an append wakes a lane, K.WAKE_LINGER_MS after the file lands (`seat.gapFrom` stays 0, so no gap follows). */
+  const trayDrain = async () => { if (inbox && !await serveInbox(inbox, spool, state)) inbox = null; };
+  const seatRound = async () => { await trayDrain(); seatPass(now()); };
   const seatMain = async () => {
     for (let first = true; running; first = false) {
-      if (!first) {
-        try { seatPass(now()); }
-        catch (e) {
-          if (e instanceof LostOwnership) { lost(e); break; }
-          logLine(spool, 'flusher', `pass failed: ${e && e.message}`);
-        }
-      }
+      if (!first && !await attempt(seat, seatRound)) break;
       if (onePass || !running) break;
-      await nap(K.FLUSH_MS);
+      if (!await serveWakes(seat, trayDrain)) break;
     }
   };
 
@@ -5104,13 +5335,7 @@ async function flusherMain() {
    * long-running flusher's LATER passes do (§ 6.16: no change, no emit) without a ten-second nap. It
    * changes no logic inside a pass, and without ONE_PASS it is not read. */
   const seatPasses = onePass ? Math.max(1, Math.min(10, Number(process.env.FLEET_REPORTER_SEAT_PASSES) || 1)) : 1;
-  for (let i = 0; i < seatPasses && running; i++) {
-    try { seatPass(now()); }
-    catch (e) {
-      if (e instanceof LostOwnership) lost(e);
-      else logLine(spool, 'flusher', `pass failed: ${e && e.message}`);
-    }
-  }
+  for (let i = 0; i < seatPasses && running; i++) await attempt(seat, seatRound);
   if (running) await Promise.all([seatMain(), ...lanes.map(laneMain)]);
   /* Counts that never reached a state.json this process wrote go to the counter sink the next
    * owner folds, the path hook processes use: those still in `C`/`CS`, and those folded out of them
@@ -5154,7 +5379,7 @@ function expireOpenFacts(ctx, ix, atMs) {
        * turn.end: it fires in the flusher, which holds no observation of a turn ending. The
        * server closes any turn still open at that boundary itself. A hook-path exception here
        * would put a second writer on a fact one writer already owns. */
-      journal(ctx.spool, { k: 'session_close', session_id: sid, end_reason: 'inferred_silence' });
+      journal(ctx, { k: 'session_close', session_id: sid, end_reason: 'inferred_silence' });
       ix.sessions.delete(sid); ix.turns.delete(sid);
       todoSessionClosed(ix, sid, 'inferred_silence', rfc3339(atMs));   // § 6.16: its to-do contribution ends here
       emitSessionEnd(ctx, s, sid, 'inferred_silence', 0, [], atMs);
@@ -5182,7 +5407,7 @@ function judgeSubagents(ctx, ix, atMs) {
     const held = e.activity === 'idle' ? 'idle' : 'working';
     const want = idle ? 'idle' : 'working';
     if (want === held) continue;
-    journal(ctx.spool, { k: 'activity', call_id: e.call_id, state: want });
+    journal(ctx, { k: 'activity', call_id: e.call_id, state: want });
     e.activity = want;
     ctx.emit('subagent.activity', e.session_id, { call_id: e.call_id, activity_state: want });
   }
@@ -5792,12 +6017,12 @@ async function selftestMain() {
 }
 
 /* ── main ────────────────────────────────────────────────────────────────────────────────────
- * P-1 IS ENFORCED HERE. hook and statusline exit 0 on every path including a crash; selftest
+ * P-1 IS ENFORCED HERE. hook, deliver, rouse and statusline exit 0 on every path including a crash; selftest
  * is the one subcommand allowed a non-zero exit, because it is run by the installer and by CI
  * and never by the harness. */
 function main() {
   const cmd = process.argv[2];
-  if (cmd === 'hook' || cmd === 'statusline') FD_CACHE = new Map();
+  if (['hook', 'deliver', 'statusline'].includes(cmd)) FD_CACHE = new Map();
   if (cmd === 'flusher') {
     flusherMain().catch(() => { /* nothing above this to report to */ }).then(() => process.exit(0));
     return;
@@ -5811,6 +6036,8 @@ function main() {
   try {
     if (cmd === 'statusline') statuslineMain();
     else if (cmd === 'hook') hookMain(process.argv[3] || '');
+    else if (cmd === 'deliver') deliverMain(process.argv[3] || '');
+    else if (cmd === 'rouse') { const { spool } = loadConfig(configPath()); if (spool) maybeRespawnFlusher(spool, configPath()); }
   } catch (e) {
     // The catch of last resort. It writes to the seat's own log if it can and to NOTHING else:
     // stderr from a hook reaches the transcript, and stdout on SessionStart / UserPromptSubmit
@@ -5841,6 +6068,9 @@ module.exports = { sanitize, buildDescriptor, truncateBytes, ulid, buildCounters
    * flusher records its own in `flusher.lock`. Requiring this file runs nothing:
    * `main` is guarded above. */
   loadConfig, parseConfig, allConfigErrors, atomicWrite, siteKey, REPORTER_VERSION, procStartTicks,
+  /* `inboxDir` and `inboxRefusal` are exported for the installer's light hooks (§ 2.4): the tray its hook commands
+   * name is the one the flusher drains, and the check it makes before wiring them is the flusher's. */
+  inboxDir, inboxRefusal,
   /* `LOCK_BEGAN_AT_KEY` is exported for the installer's holder check alone (card#12476): the lock key it judges a
    * holder's build by, read from the INSTALLED artifact, so an artifact that predates the key exports none. */
   LOCK_BEGAN_AT_KEY,

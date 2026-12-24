@@ -976,6 +976,8 @@ WALL_CLOCK_SOURCES = {
         "the time since this process began, subtracted from now() for flusher.lock's `began_at`; only the "
         "installer reads that key (install.js `holderRuns`), and install.selftest.py runs the reporter on the wall "
         "clock, so no case in this suite compares it with anything",
+    ("drainInbox", "setImmediate("):
+        "a yield to the event loop between two batches of the tray's deliveries: it waits for no time to pass",
 }
 
 
@@ -1011,8 +1013,8 @@ def clock_inventory_ok(src: str) -> tuple:
 eq("the reporter reads one clock the file replaces, Date.now(), and only in the seat clock (CLOCK_OFFSET, now) and "
    f"the functions fixed-clock.cjs leaves on the wall clock ({sorted(WALL_CLOCK_READERS)}), each of which still reads "
    "it; its other clock reads are the classified wall sources "
-   f"({sorted(f'{d}: {r}' for d, r in WALL_CLOCK_SOURCES)}) — no new Date(), performance.now, process.hrtime, "
-   "setInterval or setImmediate", ([], [], [], []), clock_inventory_ok(REPORTER.read_text(encoding="utf-8")))
+   f"({sorted(f'{d}: {r}' for d, r in WALL_CLOCK_SOURCES)}) — no other new Date(), performance.now, "
+   "process.hrtime, setInterval or setImmediate", ([], [], [], []), clock_inventory_ok(REPORTER.read_text(encoding="utf-8")))
 _inv_src = REPORTER.read_text(encoding="utf-8").replace(
     "function releaseWriteLock(spool) {", "function releaseWriteLock(spool) {\n  const x = new Date(); void x;", 1)
 eq("RED (the inventory): a clock read the file does not replace — `new Date()` — is named", (["new Date()"], [], [], []),
@@ -3069,8 +3071,8 @@ p_exit = plant(("  } finally {\n    process.exit(0);\n  }", "  } finally {\n    
 r_red = subprocess.run(["node", str(p_exit), "hook", "PreToolUse"], input="}{not json",
                        capture_output=True, text=True, env=s_es.env(), cwd=str(HERE))
 eq("RED: a reporter that propagates its failure exits non-zero", True, r_red.returncode != 0)
-p_net = plant(("function hookMain(hookName) {\n",
-               "function hookMain(hookName) {\n  try { require('child_process').execSync('sleep 2'); } catch (e) {}\n"))
+p_net = plant(("function hookMain(hookName, delivered) {\n",
+               "function hookMain(hookName, delivered) {\n  try { require('child_process').execSync('sleep 2'); } catch (e) {}\n"))
 t0 = time.perf_counter()
 subprocess.run(["node", str(p_net), "hook", "PreToolUse"], input=json.dumps(pre()),
                capture_output=True, text=True, env=s3.env(), cwd=str(HERE))
@@ -3297,8 +3299,8 @@ def sweep(seat_obj: Seat, extra_streams: list[str]) -> list[str]:
 control_seat = seat("secrets-control", token=TOKEN)
 p_leak = plant(("      if (spool) logLine(spool, cmd || 'unknown', `crashed: ${e && e.stack}`);",
                 "      if (spool) logLine(spool, cmd || 'unknown', `crashed: ${e && e.stack}`);"),
-               ("function hookMain(hookName) {\n",
-                "function hookMain(hookName) {\n  { const c = loadConfig(configPath()).config; "
+               ("function hookMain(hookName, delivered) {\n",
+                "function hookMain(hookName, delivered) {\n  { const c = loadConfig(configPath()).config; "
                 "if (c) { try { fs.appendFileSync(path.join(c.spool_dir, 'log', 'leak.log'), 'token=' + c.token + '\\n'); } catch (e) {} } }\n"))
 (control_seat.spool / "log").mkdir(parents=True, exist_ok=True)
 r_leak = hook(control_seat, "PreToolUse", pre(), reporter=p_leak)
@@ -4731,7 +4733,7 @@ print("\n== 17. THE BUCKET IS DERIVED AT THE WRITE, AND § 6.1's PATTERN ADMITS 
 # stamp (§ 11.2: read when the section takes the seat write lock) is moved back an hour, which is
 # that boundary made deterministic; the event's `event_time` must follow the stamp while the FILE
 # it lands in must follow the write clock.
-ENTRY_BACK_AN_HOUR = (r"held = acquireWriteLock\(spool\); stamp = now\(\);",
+ENTRY_BACK_AN_HOUR = (r"held = acquireWriteLock\(spool\); stamp = clock\(\);",
                       "held = acquireWriteLock(spool); stamp = now() - 3600000;")
 
 
@@ -5467,7 +5469,7 @@ _src19 = REPORTER.read_text(encoding="utf-8")
 eq("resolution is reached only from runSelftestChecks", ["runSelftestChecks"], callers(_src19, "resolveDeclaration"))
 eq("  … and runSelftestChecks only from the flusher's start and the selftest subcommand — never a hook",
    ["flusherMain", "selftestMain"], callers(_src19, "runSelftestChecks"))
-_red_hook = plant(("function hookMain(hookName) {", "function hookMain(hookName) { resolveDeclaration({});"))
+_red_hook = plant(("function hookMain(hookName, delivered) {", "function hookMain(hookName) { resolveDeclaration({});"))
 eq("RED: a hook that resolves the roster is seen by that structural check", True,
    "hookMain" in callers(_red_hook.read_text(encoding="utf-8"), "resolveDeclaration"))
 
@@ -6137,7 +6139,7 @@ print("\n== 19g. ONE SEAT'S SPOOL ORDER IS ITS event_time ORDER, ACROSS EVERY WR
 p19g_entry = plant(
     ("const now = () => Date.now() + CLOCK_OFFSET;\n",
      "const now = () => Date.now() + CLOCK_OFFSET;\nconst PROCESS_ENTRY_MS = Date.now() + CLOCK_OFFSET;\n"),
-    ("held = acquireWriteLock(spool); stamp = now();",
+    ("held = acquireWriteLock(spool); stamp = clock();",
      "held = acquireWriteLock(spool); stamp = PROCESS_ENTRY_MS;"))
 
 
@@ -6442,7 +6444,7 @@ P1, P2 = dispatch_ids(evp)
 eq("two parallel background dispatches each close at their OWN SubagentStop, by agent_id",
    ([("completed", "subagent_stop_hook", "agent_id")], [("completed", "subagent_stop_hook", "agent_id")]),
    (dispatch_closes(evp, P1), dispatch_closes(evp, P2)))
-p_no_launch_bind = plant(("          journal(ctx.spool, { k: 'bind', call_id: entry.call_id, child_agent_id: launch.agentId });\n"
+p_no_launch_bind = plant(("          journal(ctx, { k: 'bind', call_id: entry.call_id, child_agent_id: launch.agentId });\n"
                           "          entry.child_agent_id = launch.agentId;\n",
                           ""))
 evpr, _, _ = dispatch_trace("bg-parallel-red", PAR, p_no_launch_bind)
@@ -7099,7 +7101,7 @@ def c16_planted(tag, case, *subs):
 
 eq("RED R15: an ambiguous pick that marks nothing — the halves it saw are counted unpaired as well "
    "(C16e and C16f flip)", [{"start": 2, "end": 2}, {"start": 2, "end": 2}],
-   [c16_planted("r15", case, ("    journal(ctx.spool, rec);\n    applyIndexRecord(ix, rec, now());\n    count('clear_pair_ambiguous');",
+   [c16_planted("r15", case, ("    journal(ctx, rec);\n    applyIndexRecord(ix, rec, ctx.now());\n    count('clear_pair_ambiguous');",
                               "    count('clear_pair_ambiguous');")) for case in ("C16e", "C16f")])
 eq("RED R16: a tally that records nothing on the entry — the second pass counts the same start again "
    "(C16a flips)", {"start": 2, "end": None},
@@ -10661,7 +10663,7 @@ eq("RED (the unbound guess): the third rig's unbound dispatch goes idle", True,
    bool(at29_unbound("at29-red-guess", r_guess)["acts"]))
 r_memory = plant(("    const held = e.activity === 'idle' ? 'idle' : 'working';",
                   "    const held = (globalThis.MEM29 || (globalThis.MEM29 = new Map())).get(e.call_id) === 'idle' ? 'idle' : 'working';"),
-                 ("    journal(ctx.spool, { k: 'activity', call_id: e.call_id, state: want });\n    e.activity = want;\n",
+                 ("    journal(ctx, { k: 'activity', call_id: e.call_id, state: want });\n    e.activity = want;\n",
                   "    globalThis.MEM29.set(e.call_id, want);\n"))
 fm = at29_first("at29-red-memory", r_memory)
 eq("RED (the state in process memory alone): the next flusher process spools a second `idle`, and the "

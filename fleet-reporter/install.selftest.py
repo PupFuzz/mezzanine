@@ -50,6 +50,8 @@ REDs plant their own defect in a copy and need no outside plant; those say so wh
             start; cron's start; a hook's flusher holding the lock reads UNVERIFIED in ancestry, never FAIL.
   R-lin-2   the crontab line starts no node while flusher.lock was touched inside the last minute, and starts it for
             an absent lock and one touched longer ago; the window it skips lies inside K.LOCK_STALE_MS.
+  R-lin-3   light-hooks on and off (D1 § 2.4): each refusal writes nothing; on wires the light commands and a flusher
+            that reads them, a re-run keeps them, off restores today's bytes, and uninstall removes the tray.
   R-win-1..4, R-mac-1..4: the per-OS supervision, ACLs, quoting, roaming refusal, launchd states.
 
   R-all-13 (the crontab read predicate) is `fleet-reporter.selftest.py` § 24's, beside card#12334's history;
@@ -67,6 +69,7 @@ Needs: node >= 18, openssl, python3; Linux also flock and strace. Exit 0 every c
 from __future__ import annotations
 
 import argparse
+import atexit
 import hashlib
 import http.server
 import json
@@ -1127,6 +1130,82 @@ console.log(JSON.stringify({cmd:m.hookCommand('win32',js,'hook Stop')===fwd, w1:
               str({k: k in out for k in ("crontab: installed", "already wired: nothing applied", "already set: unchanged", "INSTALLED:",
                                          f"flusher pid {pid} exited")}) + f" settings equal {Path(B.T['settings']).read_bytes() == settings_before} pid {pid} rc {r.returncode}\n"
               + "\n".join(ln for ln in (r.stdout + r.stderr).splitlines() if not ln.startswith((" ", "{", "}"))))
+
+    # ── R-lin-3: the light hooks' switch ──────────────────────────────────────────────────────────────
+    if want("R-lin-3") and IS_LIN:
+        print("== R-lin-3: light hooks, switched on, kept, switched off, uninstalled ==")
+        G = Seat("seat-light")
+        shm = Path(tempfile.mkdtemp(prefix="fr-install-", dir="/dev/shm"))
+        G.env["FLEET_REPORTER_RUNTIME_DIR"] = str(shm)
+        atexit.register(shutil.rmtree, shm, ignore_errors=True)
+        tray = shm / "fleet-reporter" / "seat-light"
+        mine = {"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "/opt/mine/guard.sh"}]}]}}
+        Path(G.T["settings"]).write_text(json.dumps(mine, indent=2) + "\n")
+        G_TOK = token()
+        INGEST.accepted.add(G_TOK)
+        G_ARGV = ("--token-file", str(write_token_file(G.home / "g-token", G_TOK, INGEST.url, "seat-light")), "--ca-file", str(INGEST.crt))
+        r = G.node(*G_ARGV)
+        check("R-lin-3", "a fresh install has light hooks off, and makes no tray", r.returncode == 0 and "light_hooks" not in G.config()
+              and "fleet-reporter-light" not in Path(G.T["settings"]).read_text() and not tray.parent.exists(), tail(r))
+        today = Path(G.T["settings"]).read_bytes()
+
+        def reporter_hooks() -> dict:
+            return {h: x for h, v in G.settings()["hooks"].items() for e in v for x in e["hooks"] if x["command"] != "/opt/mine/guard.sh"}
+
+        def refused(args: tuple, env: dict) -> str:
+            before = G.snapshot()
+            r = G.node("light-hooks", *args, env={**G.env, **env})
+            return r.stdout + r.stderr if r.returncode == 1 and "NOTHING WRITTEN" in r.stdout + r.stderr and G.snapshot() == before else f"NOT REFUSED CLEANLY: {tail(r)}"
+
+        spaced, opened, badsh = shm / "a b", shm / "open", G.root / "badsh"
+        spaced.mkdir(mode=0o700)
+        opened.mkdir()
+        os.chmod(opened, 0o755)
+        badsh.mkdir()
+        (badsh / "sh").write_text("#!/bin/sh\nexit 2\n")
+        os.chmod(badsh / "sh", 0o700)
+        got = [refused(("maybe",), {}), refused(("on",), {"FLEET_REPORTER_RUNTIME_DIR": str(spaced)}), refused(("on",), {"FLEET_REPORTER_RUNTIME_DIR": str(opened)}),
+               refused(("on",), {"PATH": f"{badsh}:{G.env['PATH']}"})]
+        check("R-lin-3", "refused by name with nothing written: a word that is neither on nor off, a tray path holding a space, a runtime "
+              "directory others can open, and an `sh` under which the command exits 2",
+              all(w in g for w, g in zip(("takes on or off", "cannot carry", "only this account can open", "with exit 2"), got)), "\n".join(got))
+
+        calls = len(G.calls())
+        r = G.node("light-hooks", "on")
+        on = reporter_hooks()
+        check("R-lin-3", "on: the config asks for them, the flusher made the tray, and every reporter hook but SessionStart is the light command",
+              r.returncode == 0 and G.config().get("light_hooks") is True and tray.is_dir()
+              and {h for h, x in on.items() if x["command"].startswith(": fleet-reporter-light 1; ")} == set(on) - {"SessionStart"} and " deliver SessionStart" in on["SessionStart"]["command"], tail(r))
+        check("R-lin-3", "the dry run left nothing in the tray and no event in the spool", list(tray.iterdir()) == []
+              and not any('"turn.end"' in f.read_text() for f in Path(G.T["spool"]).glob("*.jsonl")), str(list(tray.iterdir())))
+        check("R-lin-3", "no reporter hook carries a `timeout`, the user's own is first and unchanged, and nothing else in settings.json moved",
+              not any("timeout" in x for x in on.values()) and G.settings()["hooks"]["PreToolUse"][0] == mine["hooks"]["PreToolUse"][0]
+              and {k: v for k, v in G.settings().items() if k != "hooks"} == {k: v for k, v in json.loads(today).items() if k != "hooks"}, json.dumps(G.settings())[:1500])
+        hook = json.dumps({**json.loads((CO / "fixtures" / "hooks" / "PreToolUse.json").read_text())["shapes"][0], "tool_use_id": "toolu_light"})
+        r = subprocess.run(["sh", "-c", on["PreToolUse"]["command"]], input=hook, capture_output=True, text=True, env=G.env, cwd=str(G.root))
+        t0, spooled = time.time(), False
+        while not spooled and time.time() - t0 < 60:
+            time.sleep(0.2)
+            spooled = any("toolu_light" in f.read_text() for f in Path(G.T["spool"]).glob("*.jsonl"))
+        check("R-lin-3", "the wired command delivers: silent, exit 0, and the running flusher spools its event", (r.returncode, r.stdout, r.stderr, spooled) == (0, "", "", True), tail(r))
+
+        lit = Path(G.T["settings"]).read_bytes()
+        r = G.node("hooks")
+        check("R-lin-3", "the hooks step run again finds them wired and changes no byte", r.returncode == 0 and "already wired" in r.stdout and Path(G.T["settings"]).read_bytes() == lit, tail(r))
+        r = G.node("hooks", env={**G.env, "FLEET_REPORTER_RUNTIME_DIR": str(shm / "gone")})
+        check("R-lin-3", "the hooks step with no runtime directory says so and wires the ordinary hooks, to the byte", r.returncode == 0
+              and "cannot be wired" in r.stdout and Path(G.T["settings"]).read_bytes() == today, tail(r))
+        G.node("hooks")
+        r = G.node("light-hooks", "off")
+        t0 = time.time()
+        while tray.exists() and time.time() - t0 < 60:
+            time.sleep(0.2)
+        check("R-lin-3", "off: settings.json is byte for byte what it was, the key is gone, and the running flusher removed the tray",
+              r.returncode == 0 and Path(G.T["settings"]).read_bytes() == today and "light_hooks" not in G.config() and not tray.exists(), tail(r))
+        G.node("light-hooks", "on")
+        r = G.node("--uninstall")
+        check("R-lin-3", "uninstall from light hooks removes them, the tray and the seat, and keeps the user's hook", r.returncode == 0 and not tray.exists()
+              and json.loads(Path(G.T["settings"]).read_text()).get("hooks") == mine["hooks"], tail(r))
 
     # ── R-lin-2: cron's minute costs no node while a flusher is alive ─────────────────────────────────
     if want("R-lin-2") and IS_LIN:
