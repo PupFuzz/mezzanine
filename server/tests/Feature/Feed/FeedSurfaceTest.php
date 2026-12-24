@@ -91,10 +91,10 @@ class FeedSurfaceTest extends FeedTestCase
 
     /**
      * § 2.1's feed reload: one `fleet.reload` row carrying the release's `feed_version`, and the command
-     * returns no sooner than lag + tick + margin — the wait is what lets a deploy know every draining
+     * returns no sooner than tick + margin — the wait is what lets a deploy know every draining
      * stream has read it. Measured on the REAL clock, because the wait is real.
      */
-    public function test_feed_reload_writes_one_fleet_wide_row_and_waits_out_lag_tick_and_margin(): void
+    public function test_feed_reload_writes_one_fleet_wide_row_and_waits_out_tick_and_margin(): void
     {
         $started = hrtime(true);
 
@@ -109,9 +109,9 @@ class FeedSurfaceTest extends FeedTestCase
         $this->assertSame('deploy', $reloads[0]['payload']['reason']);
 
         $this->assertGreaterThanOrEqual(
-            Outbox::VISIBILITY_LAG_S * 1000 + FeedStream::TICK_MS + FeedReloadCommand::MARGIN_MS,
+            FeedStream::TICK_MS + FeedReloadCommand::MARGIN_MS,
             $elapsedMs,
-            'the command returned while every stream was still inside the visibility lag',
+            'the command returned before every open stream had ticked',
         );
     }
 

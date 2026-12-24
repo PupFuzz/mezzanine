@@ -94,7 +94,10 @@ export class LobbyScreen {
     /** The animation set, drawing A17 alone (`edgeRows`): the lobby's one § 6.2 row. */
     #set;
 
-    /** Whether the entry's layout request (§ 4.4) has been made — after the first applied snapshot. */
+    /**
+     * Whether the layout request (§ 4.4) has been made — after the first applied snapshot — since the
+     * current stream said it was live: a `building.layout` published before that is on no stream.
+     */
     #layoutAsked = false;
 
     /** The camera (`wire/camera.js`) — the viewer's head, never the fleet's; framed while the room is drawn. */
@@ -159,11 +162,15 @@ export class LobbyScreen {
     }
 
     /**
-     * § 2.5's apply path for the lobby: drain the journal, apply any `building.layout` it carried, make the entry's
-     * layout request once a snapshot has applied, then draw.
+     * § 2.5's apply path for the lobby: drain the journal, apply any `building.layout` it carried, make the
+     * layout request once a snapshot has applied — on entry, and once per live stream — then draw.
      */
     async render() {
         const journal = this.#client.takeWire();
+
+        if (journal.some((entry) => entry.t === 'stream.live')) {
+            this.#layoutAsked = false;
+        }
 
         for (const entry of journal) {
             if (entry.t === 'building.layout' && await this.#building.applyLayout(entry)) {

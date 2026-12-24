@@ -22,13 +22,15 @@ class AMovedSeatKeepsItsOneDeskTest extends TestCase
     private const SEAT = 'seat-w';
 
     /**
-     * The desks the run's last frame draws for the moved seat, each as its room.
+     * The desks the run's last frame draws for the moved seat, each as its room. The stream speaks before
+     * the move, so a pair-keyed client asks for the seat once: it cannot tell that its own fetch is out,
+     * and a snapshot answering meanwhile would make it ask again.
      *
      * @return list<string>
      */
     private function roomsOfTheMovedSeat(?string $dir = null): array
     {
-        $desks = $this->lastFrame($this->deskRun(self::RUN, $dir))['desks'];
+        $desks = $this->lastFrame($this->deskRun(self::RUN, $dir, $this->streamSpeaksFirst(self::RUN, 10)))['desks'];
 
         return array_values(array_map(static fn (array $desk): string => (string) $desk['install_id'],
             array_filter($desks, static fn (array $desk): bool => $desk['seat_id'] === self::SEAT)));

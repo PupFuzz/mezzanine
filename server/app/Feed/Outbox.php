@@ -7,20 +7,25 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
- * `docs/design/FLEET-STATE.md § 6.4`'s `feed_outbox`, written and read in ONE place — card#9300.
+ * `docs/design/FLEET-STATE.md § 6.4`'s `feed_outbox`, written and read in ONE place.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- * ⛔ THE WRITE RULE: A WRITER'S OUTBOX ROW IS THE LAST STATEMENT BEFORE ITS COMMIT (§ 8.3).
+ * ⛔ THE WRITE RULE: IDS COMMIT IN ID ORDER, BECAUSE EVERY WRITER TAKES THE GATE BEFORE ITS INSERT (§ 8.3).
  *
- * `feed_outbox.id` is assigned at INSERT and becomes visible at COMMIT, so a row inserted early in a
- * long transaction holds a low id while higher ids commit past it — and a stream whose cursor moves
- * past that id never delivers the row. The stream's visible prefix (`App\Feed\VisiblePrefix`) covers
- * the window only if the id is held for one round trip, not for the transaction's length — that is
- * its condition (b). This class makes the rule a
- * property of the primitive rather than of every call site: a writer ENQUEUES a message wherever in
- * its transaction it learns of it, and `transaction()` inserts every enqueued row, in enqueue order,
- * in ONE statement immediately before the COMMIT. `enqueue()` outside `transaction()` is refused
- * loudly — a message with no transaction to end is one no rule above can place.
+ * `feed_outbox.id` is assigned at INSERT and becomes visible at COMMIT. Left alone, two writers can
+ * commit in the opposite order to their ids, and a stream whose cursor has moved to the higher id never
+ * delivers the lower one. So `transaction()` locks one row, `GATE` in `plane_state`, immediately before
+ * its INSERT, and holds it until the COMMIT releases it. A writer is assigned its ids only after the
+ * previous holder committed or rolled back, so every id below a committed id is itself committed or will
+ * never appear — which is what lets the reads (`App\Feed\VisiblePrefix`) be plain range reads.
+ *
+ * THE GATE IS THE LAST LOCK A WRITER TAKES, AND THE INSERT IS ITS LAST STATEMENT. A writer ENQUEUES a
+ * message wherever in its transaction it learns of it, and `transaction()` takes the gate and inserts
+ * every enqueued row, in enqueue order, in ONE statement immediately before the COMMIT. So the gate is
+ * held for two round trips however long the transaction was, and its holder needs nothing a waiter
+ * holds, which is why it cannot deadlock. A transaction that enqueued nothing does not take it.
+ * `enqueue()` outside `transaction()` is refused loudly — a message with no transaction to end is one no
+ * rule above can place.
  *
  * WHAT THIS BUYS BEYOND THE CURSOR. A delta and the state it announces commit together or not at
  * all (§ 8.3: "a property the broadcast-after-commit shape of the previous transport could not
@@ -28,25 +33,16 @@ use Illuminate\Support\Facades\DB;
  * included — rolls back the state change with it.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- * THE READ SIDE: the two statements § 8.3's handler runs, both a VISIBLE PREFIX bounded by the lag
- * below — `visiblePrefixHead()` is the connect read (never a bare `MAX(id)`: AT-D2-25's second RED) and
- * `after()` is the tick's. Both are `App\Feed\VisiblePrefix`'s, which states the boundary, why a
- * `created_at` FILTER lost a row when two writers' stamps and ids disagree (card#9467), and the
- * conditions the prefix rests on.
- *
- * ⚠ ONE CLOCK, the application's. `created_at` is stamped here from `now()` and the lag is computed
- * against `now()`, exactly as `events.received_at` is stamped. The store is on its own
- * host (§ 6.1); comparing a store-clock stamp with an application-clock `server_now` would put the
- * two hosts' skew inside a 2 s bound.
+ * THE READ SIDE: the two statements § 8.3's handler runs — `visiblePrefixHead()` at connect and
+ * `after()` on each tick. Both are `App\Feed\VisiblePrefix`'s.
  */
 final class Outbox
 {
     /**
-     * § 8.3's visibility lag, in seconds: a row younger than this (by `created_at`, against the reader's
-     * `now()`) holds the stream's visible prefix below its id (`App\Feed\VisiblePrefix`). It lived on
-     * `App\Fold\Fold` until card#9467; the fold stopped reading behind it with card#9398.
+     * The `plane_state` row every publishing transaction locks. A migration inserts it; nothing reads its
+     * `at`, and nothing updates or deletes it.
      */
-    public const VISIBILITY_LAG_S = 2;
+    public const GATE = 'feed_outbox_gate';
 
     /** @var list<array{t: string, install_id: ?string, message: string}> */
     private static array $pending = [];
@@ -103,10 +99,10 @@ final class Outbox
                 $result = $work();
 
                 if (self::$pending !== []) {
-                    // `created_at` is stamped HERE, at the INSERT, not when the message was
-                    // enqueued: it is the instant the id is assigned, which is what the visibility
-                    // lag is measured from (§ 8.3's cost (4): "≥ 2 s and ≤ 2.25 s after the
-                    // message's row is INSERTED").
+                    self::takeGate();
+
+                    // Stamped at the INSERT, not when the message was enqueued: § 6.7's purge measures
+                    // a row's retention from it.
                     $createdAt = Clock::sql(now());
 
                     DB::table('feed_outbox')->insert(array_map(
@@ -120,6 +116,27 @@ final class Outbox
         } finally {
             self::$depth = 0;
             self::$pending = [];
+        }
+    }
+
+    /**
+     * Lock the gate row until this transaction ends.
+     *
+     * ⛔ A MISSING ROW THROWS. A locking read of an absent row makes no writer wait for another, so a store
+     * restored without it would run with the commit order unprotected and nothing showing it. The throw
+     * rolls the transaction back: the state change is not written without the message that announces it.
+     */
+    private static function takeGate(): void
+    {
+        $held = DB::selectOne('SELECT name FROM plane_state WHERE name = ? FOR UPDATE', [self::GATE]);
+
+        if ($held === null) {
+            throw new \LogicException(sprintf(
+                "the plane_state row '%s' is missing, so feed_outbox writers cannot commit in id order "
+                .'(docs/design/FLEET-STATE.md § 8.3). The migration that creates it has not run on this store, '
+                .'or the row was lost from it: restore the row.',
+                self::GATE,
+            ));
         }
     }
 
@@ -142,14 +159,14 @@ final class Outbox
         ];
     }
 
-    /** § 8.3's connect read: the head of the visible prefix. A stream starts here and never below it. */
+    /** § 8.3's connect read: the highest committed id. A stream starts here and never below it. */
     public static function visiblePrefixHead(): int
     {
         return VisiblePrefix::boundary();
     }
 
     /**
-     * § 8.3's tick read: every row past `$cursor` and inside the visible prefix, in `id` order.
+     * § 8.3's tick read: every committed row past `$cursor`, in `id` order.
      *
      * @return Collection<int, object{id: int, t: string, install_id: ?string, message: string}>
      */
