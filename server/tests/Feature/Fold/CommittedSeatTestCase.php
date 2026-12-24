@@ -22,6 +22,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Testing\TestResponse;
 use Tests\Support\Rooms;
 use Tests\TestCase;
 
@@ -72,6 +73,8 @@ abstract class CommittedSeatTestCase extends TestCase
     protected int $seatRef;
 
     protected TokenBinding $binding;
+
+    private ?string $knownToken = null;
 
     private int $outboxFloor = 0;
 
@@ -230,6 +233,46 @@ abstract class CommittedSeatTestCase extends TestCase
         return $this->on($connection, fn () => app(BatchWriter::class)->write(
             $this->binding, $batch[0], $batch[1], now()->utc()->toDateTimeImmutable(),
         ));
+    }
+
+    /**
+     * `POST /api/ingest/events` through the HTTP kernel on `$connection`, as this seat.
+     *
+     * @param  array<string, mixed>  $body
+     */
+    protected function postOn(string $connection, array $body): TestResponse
+    {
+        return $this->on($connection, fn () => $this->call(
+            'POST',
+            '/api/ingest/events',
+            server: [
+                'REMOTE_ADDR' => '203.0.113.10',
+                'CONTENT_TYPE' => 'application/json; charset=utf-8',
+                'HTTP_AUTHORIZATION' => 'Bearer '.$this->knownToken(),
+            ],
+            content: json_encode($body, JSON_UNESCAPED_SLASHES),
+        ));
+    }
+
+    /**
+     * A token whose plaintext is known, committed for this seat on first use: the rig issues its own through
+     * the command, which prints the plaintext rather than returning it. Removed with the seat's rows.
+     */
+    private function knownToken(): string
+    {
+        if ($this->knownToken === null) {
+            $this->knownToken = 'mzn_'.rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
+
+            DB::connection(self::FIXTURE)->table('ingest_tokens')->insert([
+                'token_hash' => hash('sha256', $this->knownToken),
+                'prefix' => substr($this->knownToken, 0, 12),
+                'seat_ref' => $this->seatRef,
+                'created_at' => now()->format('Y-m-d H:i:s.v'),
+                'created_by' => 'suite',
+            ]);
+        }
+
+        return $this->knownToken;
     }
 
     /** One fold pass on `$connection`. Returns the number of events applied. */
