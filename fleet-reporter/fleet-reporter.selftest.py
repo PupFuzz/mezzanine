@@ -8440,6 +8440,8 @@ def k_commit_drop(tag: str, reporter: Path = REPORTER, *, kill: bool = False, co
         sb.script = [{"run": snap}]
         fl(m, t, reporter=reporter)
     elif kill:
+        # sa's answer is held too: disposing of it saves the state.json both sites share, sb's request in it.
+        sa.script = [{"commit_hang": 20}]
         sb.script = [{"run": snap, "commit_hang": 20}]
         p = fl_bg(m, t, reporter=reporter)
         kill_when(p, m, lambda: len(sb.store.rows) > 0)
