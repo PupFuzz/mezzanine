@@ -43,10 +43,13 @@
  *   `schedule` is absent for a probe with no clock — the response settles on the next microtask
  *   turn — and present for one that drives a scenario clock, where the response settles when that
  *   clock fires `schedule(delay_ms, label, fire)`. `clock` reads the scenario clock, in ms since the
- *   scenario started, for `clocked` entries.
+ *   scenario started, for `clocked` entries. `again(pathname, last)` is asked of each request to a path
+ *   already asked for, with the entry that answered it last: an entry it returns answers this one and
+ *   leaves the queue for the requests it was written for; `null` takes the queue's next.
  */
-export function scriptedFetch(responses, { schedule, clock } = {}) {
+export function scriptedFetch(responses, { schedule, clock, again = () => null } = {}) {
     const queues = Object.create(null);
+    const last = Object.create(null);
 
     for (const [path, list] of Object.entries(responses ?? {})) {
         // Each entry with a count of the requests it has left to answer, held HERE rather than on
@@ -88,13 +91,17 @@ export function scriptedFetch(responses, { schedule, clock } = {}) {
     const fetch = (path) => {
         requests.push(path);
 
-        const queue = queues[path.split('?')[0]] ?? [];
-        const head = queue[0];
-        const next = head?.entry;
+        const pathname = path.split('?')[0];
+        const queue = queues[pathname] ?? [];
+        const repeat = last[pathname] === undefined ? null : again(pathname, last[pathname]);
+        const head = repeat === null ? queue[0] : undefined;
+        const next = repeat ?? head?.entry;
 
         if (head !== undefined && --head.left <= 0) {
             queue.shift();
         }
+
+        last[pathname] = next;
 
         if (next === undefined) {
             unscripted.push(path);

@@ -117,7 +117,7 @@ class TheDrillDownIsRestampedByEachPollTest extends TestCase
         // ── (2) Each poll is a delivery. ──
         $base = $this->ms($fixture['http']['/api/fleet/snapshot'][0]['body']['server_time']);
 
-        $polls = $this->pollTimes($result);
+        $polls = $this->pollTimes($result, $fixture);
 
         foreach ($polls as $i => $poll) {
             $want = 'as of '.gmdate('H:i:s', intdiv($base + $poll, 1000));
@@ -152,8 +152,8 @@ class TheDrillDownIsRestampedByEachPollTest extends TestCase
         return array_values(array_filter($this->panelFrames($result), static fn (array $f): bool => $f[1]['loading'] === false));
     }
 
-    /** Every snapshot request after the connect's — the polls — by the instant it was issued. */
-    private function pollTimes(array $result): array
+    /** Every snapshot request after the connect's two — the polls — by the instant it was issued. */
+    private function pollTimes(array $result, array $fixture): array
     {
         $times = [];
         $seen = 0;
@@ -166,7 +166,10 @@ class TheDrillDownIsRestampedByEachPollTest extends TestCase
             }
         }
 
-        return array_slice($times, 1);
+        $this->assertSame([0, min(array_column($fixture['messages'], 'at_ms'))], array_slice($times, 0, 2),
+            'the connect did not read as it opened and again behind its stream’s first message');
+
+        return array_slice($times, 2);
     }
 
     /**

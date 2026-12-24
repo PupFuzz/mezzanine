@@ -212,7 +212,7 @@ class TheDeskIsReLaidTest extends TestCase
     {
         // The puffs centred on the rect's own edge rather than the inset one: every crown leaves the rect.
         $dir = $this->mutatedModules(['../floor/desk-layout.js',
-            '    const [x0, y0, x1, y1] = [rect.x + p, rect.y + p, rect.x + rect.w - p, rect.y + rect.h - p];',
+            '    const [x0, y0, x1, y1] = [up(rect.x + p), up(rect.y + p), down(rect.x + rect.w - p), down(rect.y + rect.h - p)];',
             '    const [x0, y0, x1, y1] = [rect.x, rect.y, rect.x + rect.w, rect.y + rect.h];']);
         $defects = $this->painterRun(dirname($dir))['defects'];
 

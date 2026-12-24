@@ -111,7 +111,6 @@ class At23WireSurfaceTest extends FeedTestCase
     {
         $this->deliver($this->cleanTurn());
         $this->fold();
-        $this->advanceServerClock(Outbox::VISIBILITY_LAG_S + 1);
 
         $stream = $this->openStream($this->enrolled(), [
             fn () => $this->retire(),
