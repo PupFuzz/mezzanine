@@ -1134,25 +1134,33 @@ const HEADER_SEP_RE = /\s*:/y;
 const KEYWORD_SEP_RE = /(?:\s*[:=]\s*|\s+)(?=\S)/y;
 const FLAG_SEP_RE = /(?:\s*=\s*|\s+)(?=\S)/y;
 const ASSIGN_SEP_RE = /\s*[:=]\s*(?=\S)/y;
+/* The separator `name` may use, matched at `end`; null where it is no credential's name or none follows it. */
+function nameSeparator(s, name, end, wholeRun) {
+  const passes = (sep) => { sep.lastIndex = end; return sep.test(s); };
+  if (name.length <= 40 && KEYWORD_RE.test(name) && passes(KEYWORD_SEP_RE)) return KEYWORD_SEP_RE;
+  const hasPart = NAME_PART_RE.test(name);
+  if (hasPart && name[0] === '-' && passes(FLAG_SEP_RE)) return FLAG_SEP_RE;
+  return hasPart && wholeRun && passes(ASSIGN_SEP_RE) ? ASSIGN_SEP_RE : null;
+}
+/* The match in one run, from the earliest start that is a name, or null. After a dot, a bare keyword can only be
+ * the last part, and the first part opening with a dash is the flag. */
+function namedSecretInRun(s, r, cut) {
+  const run = r[0], end = r.index + run.length;
+  HEADER_SEP_RE.lastIndex = end;
+  if (HEADER_NAME_RE.test(run) && HEADER_SEP_RE.test(s)) return null;   // rule 4a's
+  const starts = run.includes('.') ? [0, run.lastIndexOf('.') + 1, run.indexOf('.-') + 1].sort((a, b) => a - b) : [0];
+  for (const at of starts) {
+    const sep = nameSeparator(s, run.slice(at), end, at === 0);
+    if (sep) return valueMatch(s, r.index + at, sep.lastIndex, cut);
+  }
+  return null;
+}
 function namedSecrets(cut) {
   return matcher((s, from) => {
     NAME_RUN_RE.lastIndex = from;
-    let r; while ((r = NAME_RUN_RE.exec(s)) !== null) {
-      const run = r[0], end = r.index + run.length;
-      const passes = (sep) => { sep.lastIndex = end; return sep.test(s); };
-      if (HEADER_NAME_RE.test(run) && passes(HEADER_SEP_RE)) continue;   // rule 4a's
-      // After a dot, a bare keyword can only be the last part, and the first part opening with a dash is the flag.
-      const starts = run.includes('.') ? [0, run.lastIndexOf('.') + 1, run.indexOf('.-') + 1].sort((a, b) => a - b) : [0];
-      for (const at of starts) {
-        const name = at ? run.slice(at) : run;
-        const isWord = name.length <= 40 && KEYWORD_RE.test(name), hasPart = NAME_PART_RE.test(name);
-        const sep = isWord && passes(KEYWORD_SEP_RE) ? KEYWORD_SEP_RE
-          : hasPart && name[0] === '-' && passes(FLAG_SEP_RE) ? FLAG_SEP_RE
-            : hasPart && at === 0 && passes(ASSIGN_SEP_RE) ? ASSIGN_SEP_RE : null;
-        if (sep) return valueMatch(s, r.index + at, sep.lastIndex, cut);
-      }
-    }
-    return null;
+    let r, m = null;
+    while (m === null && (r = NAME_RUN_RE.exec(s)) !== null) m = namedSecretInRun(s, r, cut);
+    return m;
   });
 }
 
