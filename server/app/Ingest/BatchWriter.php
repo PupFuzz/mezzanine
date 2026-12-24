@@ -9,8 +9,8 @@ use Illuminate\Support\Facades\DB;
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ONE TRANSACTION, and `docs/design/FLEET-STATE.md § 2.1` enumerates exactly what is inside it:
- * "write `events` + `batches`, the seat's `head_event_id`, and — only where it is still `NULL`,
- * i.e. on the seat's first-ever event — the seed of `fold_cursor_received_at` … all in one
+ * "write `events` + `batches`, the seat's `head_event_id`, … and — only on a batch that finds the seat
+ * caught up, its first-ever batch included — the seed of `fold_cursor_received_at` …, all in one
  * transaction whose first statement locks the seat's `seat_state` row, return `202`."
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -42,7 +42,7 @@ use Illuminate\Support\Facades\DB;
  * separate places rather than one, so it is collected here.
  *
  *   `head_event_id`            § 2.1's row and § 6.4's column comment ("written by the INGEST")
- *   `fold_cursor_received_at`  § 2.3's NULL boundary — the one-shot seed, only while NULL
+ *   `fold_cursor_received_at`  § 2.3's seed — only on a batch that finds the seat caught up
  *   `last_receipt_at`          § 2.3: "Receipts are written by the ingest" — and that sentence is
  *                              load-bearing rather than descriptive: the whole frozen-fold
  *                              argument is that this timestamp keeps moving WHILE the fold is
@@ -140,9 +140,11 @@ final class BatchWriter
             $binding, $batch, $known, $seqs, $ignoredUnknownKinds, $coerced, $unknownFields, $clockSkewMs,
         ) {
             // FIRST — see the class docblock. Nothing is inserted before this returns. It also reads
-            // the received mark and the receipt it is checked against, under the same lock.
+            // the received mark and the receipt it is checked against, and the cursor and head that
+            // say whether the fold is caught up, under the same lock.
             $mark = DB::table('seat_state')->where('seat_ref', $binding->seatRef)->lockForUpdate()->first([
                 'last_receipt_at', 'last_received_seq_epoch', 'last_received_seq', 'last_received_seq_at',
+                'head_event_id', 'fold_cursor_event_id',
             ]);
 
             if (self::$afterLock !== null) {
@@ -229,6 +231,15 @@ final class BatchWriter
 
             [$markSeq, $gap] = self::receivedGap($mark, $batch->seqEpoch, $seqs);
 
+            // § 2.3's seed. With nothing unfolded before it, this batch is the oldest unfolded thing the
+            // seat has, so the lag starts at its receipt — not at the last event folded, which is a
+            // whole quiet spell earlier. ONLY THEN: re-seeding a seat that is already behind would
+            // restart the lag on every batch, and a stopped fold on a busy seat would read healthy.
+            $caughtUp = (int) $mark->fold_cursor_event_id >= (int) $mark->head_event_id;
+            $seed = $caughtUp && $head > (int) $mark->fold_cursor_event_id
+                ? ['fold_cursor_received_at' => $receivedAtSql]
+                : [];
+
             DB::table('seat_state')
                 ->where('seat_ref', $binding->seatRef)
                 ->update([
@@ -242,24 +253,13 @@ final class BatchWriter
                     'last_received_seq_epoch' => $markSeq === null ? $mark->last_received_seq_epoch : $batch->seqEpoch,
                     'last_received_seq' => $markSeq ?? $mark->last_received_seq,
                     'last_received_seq_at' => $receivedAtSql,
-                ]);
+                ] + $seed);
 
             // A real gap: seqs the reporter sent that no accepted batch carried. This raises the
             // `seq_gap` badge and NEVER D1's `lossy` — `lossy` means the reporter discarded events
             // and counted them; a gap means this site did not receive what the reporter says it
             // sent. Dated at this batch's receipt, as D2 § 7.2 dates every rise.
             Counters::seat($binding->seatRef, 'seq_gap', $gap, $receivedAtSql);
-
-            // § 2.3's one-shot seed: "in the same transaction that first raises `head_event_id`
-            // above `0`, and only where `fold_cursor_received_at` is still `NULL`". The
-            // `whereNull` is the whole guard — the fold advances this column from here on, and a
-            // second seed would drag the lag backwards every time a batch landed.
-            if ($head > 0) {
-                DB::table('seat_state')
-                    ->where('seat_ref', $binding->seatRef)
-                    ->whereNull('fold_cursor_received_at')
-                    ->update(['fold_cursor_received_at' => $receivedAtSql]);
-            }
 
             Counters::seatMany($binding->seatRef, [
                 'accepted' => $inserted,

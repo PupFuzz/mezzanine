@@ -103,7 +103,7 @@ export function limits(extent, surface, character) {
             gap,
             distance,
         }),
-        // The extent's centre on the floor, from the front at stage 1's home tilt, at the least distance at which the room
+        // The extent's centre on the floor, from the front at the home tilt, at the least distance at which the room
         // box projects inside the stage less the margin — its width spans the stage unless the stage is too short for
         // that — set from the spherical figures, never by a library's fit (plan § 3.6, B2).
         entry: orbitCamera(origin, HOME_POLAR, 0, fit),

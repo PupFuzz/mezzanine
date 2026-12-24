@@ -10,14 +10,16 @@
  * `strength`, in `colour`; `blend` how it meets what is under it (`BLEND`). A WALKER's rect is the one exception: it
  * carries `follow`, the key of the body it lies under, in place of `x`, `y` and `z` — where it lies is where that body is
  * drawn at each frame, which `floor3d/ground-shade.js`'s `follow()` reads; it is otherwise a still body's rect for the
- * same height.
+ * same height. A patch of SUNLIGHT carries two more: `shear`, how far it slants to the right per unit toward the viewer,
+ * and `within`, the box of floor it is seen in (`{ x0, z0, x1, z1 }`), which ends it at a wall.
  *
  * ⛔ THE POPULATION: each still body (`floor3d/body-paint.js`'s `still()`); each walker (its `walking()`), its rects
  * straight after the still bodies' so they are one run of instances; each piece of furniture standing on the floor
  * — a footprint `floor3d/furniture.js` stood at `y` 0 that is not set into a wall (`facing`); each wall RUN at the floor
  * (`wallRuns()`); the band's foot, a line; in a phase `look.js`'s `poolShows()` lights, a pool round each floor lamp's
- * footprint and, on each desk's top, a glow in front of its lit screen and a pool round its lamp (`deskGlows()`); and
- * the slab's drop, one rect round the slab's foot (`look.js`'s `slabBox()`).
+ * footprint and, on each desk's top, a glow in front of its lit screen and a pool round its lamp (`deskGlows()`); by
+ * day, each patch of sunlight under a window (`world.daylight`); and the slab's drop, one rect round the slab's foot
+ * (`look.js`'s `slabBox()`).
  * `world.walls` holds no cell along the band (`floor/floor-walls.js`: the band stands in for the footprint's top row),
  * so the band's own line is the only shade at its foot.
  */
@@ -186,6 +188,17 @@ export function shadeRects(world, footprints, still, walking, phase) {
     }
 
     out.push(...deskGlows(world, footprints, phase));
+
+    // The sunlight, as the 2-D floor's slanted figure: its middle line's slant as the shear, its mean width across.
+    for (const p of world.daylight) {
+        const { colour, round, soft, strength } = S.sun;
+        const slant = (p.left + p.right) / 2;
+
+        out.push({
+            kind: 'sun', x: (p.x0 + p.x1 + slant) / 2, y: 0, z: (p.z0 + p.z1) / 2, hw: Math.max(0, p.x1 - p.x0 + (p.right - p.left) / 2 - soft) / 2, hd: (p.z1 - p.z0 - soft) / 2,
+            turn: 0, round, soft, strength, blend: 'glow', colour, shear: slant / (p.z1 - p.z0), within: p.within,
+        });
+    }
 
     const slab = slabBox(world);
 

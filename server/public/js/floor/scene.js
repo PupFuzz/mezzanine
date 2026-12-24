@@ -32,11 +32,13 @@
 import { ANIMATION_SET, LOOP_FPS, SNACK_HELD, loops } from '../wire/animation-set.js';
 import { BAND_H, ELEVATOR, footprintsIntersect, mapDesks, mapGrid, thresholdOf } from './floor-layout.js';
 import { floorTheme } from './floor-theme.js';
+import { rugAround } from './desk-geometry.js';
 import { PLANE_KINDS, RESTROOM_DOOR, mapTiles, obstaclesOf, planPlates, sceneryInput } from './map-tiles.js';
+import { daylight } from './window-light.js';
 import { deskSlabs, floorCell, restroomDoorGeometry, standingAgainst, wallBodies, wallKeys } from './floor-walls.js';
 import { tilesetUrl } from './tileset.js';
 import { BUBBLE_GAP, BUBBLE_MAX_W, BUBBLE_PAD, BUBBLE_TITLE_LINES, CHARACTER_SCALE, LINE, SEAT_FACING, STOOL_FRAME, STOOL_H, STOOL_W, bubbleSeat, characterCentre, characterOverdraw, cloudOutline, deskAnchor, deskLayout, characterAsset, couchFootprints, deskRects, fit, furnitureAsset, internKey, internSolid, seatSolid, stoolSlots, TRAIL_REACH, trailCircles, trailFoot, union, wrap } from './desk-layout.js';
-import { bubbleLayout } from '../desk/task-bubble.js';
+import { bubbleLayout, headlineLines, linesUnder } from '../desk/task-bubble.js';
 import { CLEARANCE, CLEARANCE_TIERS, blockedFor, cellAt, cellCentre, lattice, pointAt, polylineLength, route, spotsNear } from './route.js';
 import { perchPoint } from './bird.js';
 import { keyOf } from '../wire/seat-key.js';
@@ -1605,6 +1607,15 @@ export function buildScene(frame, input) {
         });
     }
 
+    // ── The rugs (§ 10.6's rug row): each over its room's plane, under everything standing ─────────
+    const rugAsset = `theme:${theme.name}/rug`;
+    const rugs = desks.flatMap((desk) => {
+        const rect = rugRect(desk, desks, walls);
+        const doc = rect === null ? null : docOf(rugAsset, 'rug', { w: rect.w, h: rect.h });
+
+        return doc === null ? [] : [Object.freeze({ key: desk.key, room: desk.install_id, ...rect, doc })];
+    });
+
     // § 9 F14: each intern's sprite is an asset of its own — a failure falls back for that stool alone
     // (`deskLayout()`), and is named on the strip like any other.
     for (const desk of desks) {
@@ -1702,8 +1713,11 @@ export function buildScene(frame, input) {
         slab,
         band_docs: bandDocs,
         planes: Object.freeze(planes),
+        rugs: Object.freeze(rugs),
         scenery: Object.freeze(scenery),
         walls: Object.freeze(walls),
+        // The sunlight the windows throw on the floor by day (`window-light.js`), each patch on its plane.
+        daylight: Object.freeze(daylight(band, planes, walls)),
         desks: Object.freeze(desks),
         strip,
         effects,
@@ -2309,6 +2323,31 @@ export function slotOrigin(slot, box) {
     return { x: slot.x, y: slot.y + slot.h - box.height };
 }
 
+/** How much of the side table counts as standing on the 2-D floor's rug, px from its left edge: with the rug's own margin it
+ *  ends under the couch's last arm, short of the plant beside it. */
+const RUG_COUCH_W = 144;
+
+/**
+ * WHERE A DESK's RUG LIES ON THE 2-D FLOOR (§ 10.6's rug row): round its desk's art and its front couch (`rugAround()`) —
+ * always inside the furniture box — or `null` for a desk with none: a placeholder, which draws no furniture; a desk on the
+ * overflow bench, which stands on no floor; and a desk whose box is not its own floor, so no rug runs under a wall or meets
+ * another — drawn past an undersized slot, over another slot's desk (F21), or with a `wall` cell in it (an authored map's).
+ * Exported for the rug's probe.
+ */
+export function rugRect(desk, desks, walls) {
+    const { box, slot_rect: slot } = desk;
+    const shares = (r) => r.x < box.x + box.w && box.x < r.x + r.w && r.y < box.y + box.h && box.y < r.y + r.h;
+
+    if (desk.placeholder || slot === null || slot.w < box.w || slot.h < box.h
+        || desks.some((d) => d !== desk && shares(d.box)) || walls.some((w) => shares({ x: w.x, y: w.y, w: w.size, h: w.size }))) {
+        return null;
+    }
+
+    const [sprite, table] = ['desk-sprite', 'side-table'].map((kind) => desk.elements.find((e) => e.kind === kind));
+
+    return rugAround([sprite, { ...sprite, w: table.x + RUG_COUCH_W - sprite.x }]);
+}
+
 /**
  * WHERE A DESK's CHARACTER's DRAWN HEAD IS (§ 5.1, the seat's ruling of 2026-10-27 on card#12444: the thought trail reaches
  * each character's drawn head): its topmost ink, in the tree's frame units under the character rect's top — the tree's
@@ -2386,9 +2425,9 @@ export function placeDesk(model, key, installId, slot, at, ctx, extra) {
 }
 
 /**
- * § 5.1 rules 4 and 5: each bubble's title wrapped to `BUBBLE_TITLE_LINES` lines through the one wrap and its source line
- * cut through the one primitive, at most `BUBBLE_MAX_W` wide, its box sized from the MEASURED lines, and overlapping
- * bubbles parted by `desk/task-bubble.js`'s own pass over the base rects. THE BASE RECT IS SET ON ITS CHARACTER (the
+ * § 5.1 rules 4 and 5: each bubble's headline wrapped to the lines its slots leave it (`headlineLines()`, at most
+ * `BUBBLE_TITLE_LINES`) through the one wrap and each line under it cut through the one primitive, at most
+ * `BUBBLE_MAX_W` wide, its box sized from the MEASURED lines, and overlapping bubbles parted by `desk/task-bubble.js`'s own pass over the base rects. THE BASE RECT IS SET ON ITS CHARACTER (the
  * operator's ruling of 2026-10-27 on card#12444, *"anchor the bubble to the character"*), as low as its face and its
  * pose's mark allow (card#12446, `bubbleSeat()`), and the trail drawn from where `bubbleSeat()` starts it up to wherever
  * the bubble ends (`trailCircles()`). A bubble no wider than the art column never reaches the facts plate, and
@@ -2413,11 +2452,10 @@ export function placeBubbles(desks, measure, W, delivered) {
             continue;
         }
 
-        const title = wrap(b.text, inner, measure, 'fact', BUBBLE_TITLE_LINES);
-        const second = [b.source, b.degraded_note].filter((s) => s !== null && s !== undefined);
-        const line2 = second.length === 0 ? null : fit(second.join(' · '), inner, measure);
-        const w = Math.max(title.w, line2?.w ?? 0) + 2 * BUBBLE_PAD;
-        const h = title.h + (line2 === null ? 0 : LINE) + 2 * BUBBLE_PAD;
+        const under = linesUnder(b).map((line) => fit(line, inner, measure));
+        const title = wrap(b.text, inner, measure, 'fact', headlineLines(under.length, BUBBLE_TITLE_LINES));
+        const w = Math.max(title.w, ...under.map((line) => line.w)) + 2 * BUBBLE_PAD;
+        const h = title.h + under.length * LINE + 2 * BUBBLE_PAD;
         // Above the character's column, kept inside the box: the anchor is the character's centre
         // line, moved only as far as the bubble's own width needs to stay within the box.
         const centre = Math.min(Math.max(desk.anchor_x, desk.box.x + w / 2), desk.box.x + W - w / 2);
@@ -2428,10 +2466,8 @@ export function placeBubbles(desks, measure, W, delivered) {
             text: title.text,
             anchor: { x: centre, y: desk.bubble_bottom },
             title,
-            second: line2,
+            under,
             size: { w, h },
-            source: b.source,
-            degraded_note: b.degraded_note,
             truncated: b.truncated || title.truncated,
         });
     }
@@ -2462,12 +2498,10 @@ export function placeBubbles(desks, measure, W, delivered) {
             lifted: rect.lifted,
             text: want.title.text,
             text_w: want.title.w,
-            // The title's lines, top first, each as measured (card#12446); the source line is drawn under the last.
+            // The headline's lines, top first, each as measured; the lines under it follow the last, one line each.
             lines: Object.freeze(want.title.lines.map((l) => Object.freeze({ ...l }))),
             truncated: want.truncated,
-            second: want.second?.text ?? null,
-            source: want.source,
-            degraded_note: want.degraded_note,
+            under: Object.freeze(want.under.map((line) => line.text)),
             // § 5.1 (card#11468): the cloud round the measured rect, and the trail of growing circles from just
             // above the creature to the cloud, on the anchor's line — to the bubble where it was set, parted or not.
             cloud: cloudOutline(rect),

@@ -46,7 +46,7 @@
  * here or excluded by name with a reason.
  */
 
-import { TRUNCATION_MARK } from '../desk/task-bubble.js';
+import { BUBBLE_SLOTS, TRUNCATION_MARK } from '../desk/task-bubble.js';
 import { BADGES } from '../wire/member-sets.js';
 import { UNRECOGNISED } from '../desk/desk-render.js';
 import { ART_W, deskSlab, monitorFrame } from './desk-geometry.js';
@@ -128,17 +128,16 @@ export const TRAIL_REACH = TRAIL_RADII.reduce((h, r) => h + 2 * r + TRAIL_GAP, T
 
 /**
  * THE BUBBLE's TITLE LINES (§ 5.1, card#12446 — the operator's *"allow the text in the thought bubble to wrap to 3
- * lines"*): the title wraps at word boundaries on at most this many lines through the scene's one wrap (`wrap()`), the
- * last cut with the mark, and the source line is drawn under them.
+ * lines"*): the headline wraps at word boundaries on at most this many lines through the scene's one wrap (`wrap()`), the
+ * last cut with the mark, and on fewer where the lines under it leave fewer slots (`headlineLines()`).
  */
 export const BUBBLE_TITLE_LINES = 3;
 
 /**
- * THE TALLEST BUBBLE, in lines and in pixels (§ 5.1): the title's lines and the source line (the source and the degraded
- * note), padded. The least box (`leastBoxHeight()`) and the desk's art placeholder read it, so a taller bubble grows the
- * box rather than leaving it.
+ * THE TALLEST BUBBLE, in lines and in pixels (§ 5.1): its four slots, padded. The least box (`leastBoxHeight()`) and
+ * the desk's art placeholder read it, so a taller bubble grows the box rather than leaving it.
  */
-export const BUBBLE_LINES = BUBBLE_TITLE_LINES + 1;
+export const BUBBLE_LINES = BUBBLE_SLOTS;
 
 export const BUBBLE_BAND = BUBBLE_LINES * LINE + 2 * BUBBLE_PAD;
 
@@ -709,7 +708,11 @@ export function leastBoxHeight(width, character) {
  */
 export function cloudOutline(rect) {
     const p = CLOUD_PUFF;
-    const [x0, y0, x1, y1] = [rect.x + p, rect.y + p, rect.x + rect.w - p, rect.y + rect.h - p];
+    // The inset rect, rounded inward to the path's precision: a puff of the full radius has its crown on the rect's edge,
+    // where a corner rounded outward would carry it past.
+    const up = (v) => Math.ceil(v * 1000 - 1e-6) / 1000;
+    const down = (v) => Math.floor(v * 1000 + 1e-6) / 1000;
+    const [x0, y0, x1, y1] = [up(rect.x + p), up(rect.y + p), down(rect.x + rect.w - p), down(rect.y + rect.h - p)];
     const edges = [
         ['top', [x0, y0], [x1, y0]],
         ['right', [x1, y0], [x1, y1]],

@@ -56,8 +56,9 @@
  * phase and as a cut, the lamps' shades and the tank's water glow (the furniture's `glow()`), and the ground shade lays a
  * glow on each desk's top in front of its lit screen and round its lamp (`shade-rects.js`'s `deskGlows()`).
  *
- * ⛔ A LOST CONTEXT STOPS THE DRAWING AND SAYS SO (§ 7, `floor3d/main.js`'s statement); a restored one re-uploads every
- * texture from the canvas it is kept as.
+ * ⛔ A LOST CONTEXT STOPS THE DRAWING AND SAYS SO (§ 7, `floor3d/main.js`'s statement), and no stage size is taken while
+ * it is lost; a restored one re-uploads every texture from the canvas it is kept as and draws from the camera the viewer
+ * left.
  */
 
 import {
@@ -84,7 +85,7 @@ import { frameLoop } from './frame-loop.js';
 import { floorRoom } from './room-paint.js';
 import { floorBodies } from './body-paint.js';
 import { floorTransients } from './transient-paint.js';
-import { groundShade } from './ground-shade.js';
+import { floorRugs, groundShade } from './ground-shade.js';
 import { LOOK, boardsShown, glowLevel, phaseOf, wallPaint } from './look.js';
 import { showFloor } from './desk-light.js';
 import { shadeRects } from './shade-rects.js';
@@ -247,6 +248,7 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
     });
     const transients = floorTransients({ group: transientGroup });
     const shade = groundShade({ group: roomGroup });
+    const rugs = floorRugs({ document, group: roomGroup, maxTexture: renderer.capabilities.maxTextureSize, art: () => art, wake: () => loop.wake(), failed: (ids) => hooks.failed(ids) });
     /** The ground shade under what the world, the furniture and the bodies stand, in the phase the light is in; a walker's
      *  follows its body on every frame (`draw()`). */
     const standShade = () => {
@@ -388,6 +390,13 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
     };
 
     const resize = (s) => {
+        // While the context is lost the stage is withdrawn to a line, not a size to frame the floor over: limits read off
+        // it would hold no pose, and the restore's first frame, drawn before the box is reported whole, would move the
+        // camera to them.
+        if (!alive) {
+            return;
+        }
+
         surface = s;
         renderer.setSize(s.width, s.height, false);
         labelRenderer.setSize(s.width, s.height);
@@ -563,6 +572,7 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
                     boards = boardsShown(palette, flat, phase);
                     showFloor(boards);
                     room.paint(world, sceneIn, wallPaint(palette, flat), at);
+                    rugs.stand(world.rugs);
                     // the bodies first: a sitter fitted on its chair stands that chair (`bodies.chairs()`)
                     bodies.paint(world, at);
                     standFurniture();
@@ -671,6 +681,7 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
                             top: stageAt(d.slab.left + 0.8 * (d.slab.right - d.slab.left), d.slab.top, d.slab.front - 0.2 * (d.slab.front - d.slab.back)) })),
                         faces: held.faces,
                         room: room.inspect(),
+                        rugs: rugs.inspect(),
                         transient: transients.inspect(),
                         requested: furniture?.requested() ?? [],
                         swimmers: furniture?.swimmers() ?? [],

@@ -1,0 +1,1 @@
+- **card#15491** — **The 3D floor now opens from a higher angle, 36° from straight above instead of 50°.** You see more of the room's floor and less of the wall in front of it. The Fit button and opening a floor both use the new angle. How far you can tilt, turn and zoom is unchanged.

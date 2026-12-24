@@ -115,7 +115,7 @@
     --scene-unrecognised: #bb3333;
     --scene-gauge-track: #e8dfd4;
     --scene-gauge-fill: #7fb069;
-    --scene-bubble-source: #7a6a60;
+    --scene-bubble-under: #7a6a60;
     --scene-thread: #6b8fd6;
     --scene-flash: #ffe9a8;
     /* The snack table's cup of coffee and donut in a walker's hand (FLOOR.md § 6.6 item 4). */
@@ -977,8 +977,9 @@ main > section.lobby {
 }
 
 /*
- * A desk's bubble: at most 160 px of text wide, its title (one span, the 2-D floor's whole cut title) at most two lines
- * and its source line one, each cut with an ellipsis; the text stays in the element for a screen reader.
+ * A desk's bubble: at most 160 px of text wide and four lines tall. Its headline (the first span, the 2-D floor's whole
+ * cut headline) takes two lines, or one over three lines below it; each line below it takes one. Each is cut with an
+ * ellipsis, and the text stays in the element for a screen reader.
  */
 .floor3d-bubble:not(.floor3d-thought) {
     max-width: 160px;
@@ -997,6 +998,11 @@ main > section.lobby {
     line-clamp: 2;
     white-space: normal;
     overflow-wrap: anywhere;
+}
+
+.floor3d-bubble:not(.floor3d-thought) > span:first-child:nth-last-child(4) {
+    -webkit-line-clamp: 1;
+    line-clamp: 1;
 }
 
 @supports (color: color-mix(in srgb, currentColor 50%, transparent)) {

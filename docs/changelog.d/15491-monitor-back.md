@@ -1,0 +1,1 @@
+- **card#15491** — **The monitors on the 3D floor have a light back.** From the entrance a monitor shows its back, which was a dark brown slab in the house theme; it is now cream there and pale blue-grey in the cottage theme, the same colour each theme already shows through the lift's doors. It is one plain colour at every desk and says nothing about the agent.
