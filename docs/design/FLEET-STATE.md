@@ -7309,9 +7309,9 @@ predicate (card#11818 part 2).
 
 - **Build:** a live store, with `SchemaVersions::CURRENT_REPORTER_VERSION` read from the class under
   test; five seats. Three are fed one batch each whose envelope carries a lower `x.y.z`, the constant's
-  own value, and a higher one — the higher one with a **two-digit component** (`0.10.0` against a
-  constant of `0.9.0`-shape, or the constant's minor plus ten), which is the value a string comparison
-  misorders; a fourth is provisioned and never fed; a fifth is fed a batch whose `reporter_version` is a
+  own value, and a higher one — the lower or the higher being a version a **string comparison misorders**
+  against the constant, whichever its digits allow (a higher `0.10.0` against `0.9.0`, a lower `0.9.0`
+  against `0.10.0`); a fourth is provisioned and never fed; a fifth is fed a batch whose `reporter_version` is a
   string the grammar rejects (`"0.3.0-dev"`), which [D1 § 4.2](EVENT-SCHEMA.md#42-batch-envelope-fields)'s
   1…24-byte bound admits.
 - **GREEN:** after the fold, the lower seat and the unparseable seat carry `update_required` in
@@ -7328,9 +7328,11 @@ predicate (card#11818 part 2).
   `Tests\Unit\Ingest\CurrentReporterVersionIsPinnedToTheArtifactTest` reads
   `fleet-reporter/fleet-reporter.js` from the repository tree, extracts its one `REPORTER_VERSION`
   line with the pattern `bin/reporter-version-guard.py` uses, and asserts it equals the constant.
-- **RED — the comparison as a string:** compare the two versions with `strcmp` → the higher seat's
-  `0.10.0` reads as behind and is badged; the two-digit component is what makes this RED reachable, so a
-  fixture without one is a fixture that cannot see it.
+- **RED — the comparison as a string:** compare the two versions with `strcmp` → a higher `0.10.0`
+  against `0.9.0` reads as behind and is badged, and a lower `0.9.0` against `0.10.0` reads as ahead and is
+  not; the misordered seat is what makes this RED reachable, so a fixture without one cannot see it. Against a
+  constant whose components are all 0 or 1 (`1.0.0`, `1.1.0`) the two orders agree on every version, so no
+  misordered seat exists and this plant changes no answer.
 - **Second RED — the unreadable version read as current:** make the predicate answer *not outdated* for
   a value the grammar rejects → the fifth seat is unbadged, and a seat running a hand-built reporter
   looks current on the floor.
