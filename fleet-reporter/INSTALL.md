@@ -278,11 +278,25 @@ Unset, the field is an honest `null` and the `harness_label_unset` counter recor
 `node install.js set-descriptors full|paths|none` rewrites the one key through the writer, its mode kept. Every
 hook reads the config when it fires, so the next tool call uses the new value and nothing restarts:
 
-| Value | What the floor shows for a tool call |
+| Value | What the seat sends for a tool call |
 |---|---|
-| `"full"`, or the key absent | the sanitized label: `Bash: composer test`, `Read: ~/…/docs/PLAN.md`, and a subagent's title |
-| `"paths"` | the file path for `Read`, `Write`, `Edit` and `Glob`; the tool name alone for everything else, and no subagent title |
-| `"none"` | the tool name alone, for every tool, and no subagent title |
+| `"full"`, or the key absent | the sanitized label: `Bash: composer test`, `Read: ~/…/docs/PLAN.md`; a subagent's title; and what a `Bash` call is for, in the words the agent gave that call (its `description`, D1 § 6.5's `purpose`) |
+| `"paths"` | the file path for `Read`, `Write`, `Edit` and `Glob`; the tool name alone for everything else, no subagent title and no purpose |
+| `"none"` | the tool name alone, for every tool, no subagent title and no purpose |
+
+**What `"full"` does not redact.** The redactor replaces the shapes it knows: tokens with a known prefix, the value
+after a word such as `password` or `token`, e-mail and IP addresses, dotted host names under a listed top-level
+domain, the user name in a home path that goes on past it (`/home/jane/notes.txt`). A label, a title or a purpose is otherwise sent as written, so these leave the
+seat when an agent writes them:
+
+- a host name with no dot: `Restart db-prod-01`;
+- a person's, a company's or a project's name: `Ask Jane Doe at Acme Corp`;
+- a user name that ends its path, with no `/` after it (`\` on Windows): `cd /home/jane`;
+- a password in plain prose, with no such word directly before it: `Log in to staging with hunter2`.
+
+D1 § 7.3 lists the other shapes that pass. `"paths"` and `"none"` send no free text. A file path under `"paths"` can
+still hold such a name, and the project label, which is the name of the folder the agent works in (D1 § 6.1), is sent
+under every value.
 
 Under `"paths"` and `"none"` the seat also sends no console link (D1 § 6.3). Any other value is refused before
 anything is written.

@@ -9,11 +9,11 @@ namespace App\Floor;
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ ONE SOURCE, TWO READERS — review finding M-0 on PR #227 (card#7341 comment 6497). The box is
- * declared ONCE, as data, in `resources/floor/furniture-box.js`: the browser's scene takes it as an
- * input (the painter imports that file through the asset route; the harness imports it from disk),
+ * declared ONCE, as data, in `resources/floor/furniture-box.js`: the harness imports it from disk,
  * and this class reads the SAME FILE for the console — item 28(1)'s refusals and its re-validation
- * listing, Appendix B row 14's slice C. Nothing here holds the numbers, so there is no second copy
- * to drift; what could drift is the two PARSERS, and
+ * listing, Appendix B row 14's slice C — and for the floor pages, whose markup carries it to the
+ * browser's scene (`partials/floor-page.blade.php`'s `data-furniture-box`). Nothing here holds the
+ * numbers, so there is no second copy to drift; what could drift is the two PARSERS, and
  * `Tests\Feature\Floor\TheFurnitureBoxHasOneSourceTest` holds this reading equal to what `node`
  * imports from the same bytes.
  *
@@ -29,7 +29,7 @@ namespace App\Floor;
  * was validated against — or a revision stored before the column, which records none —
  * and `App\Floor\FloorInventory` re-validates exactly those rooms and lists the ones that fail.
  *
- * ⚠ THE CONSOLE RESOLVES THE BOX THROUGH THE CONTAINER (`app(FurnitureBox::class)`, bound to
+ * ⚠ THE CONSOLE AND THE FLOOR PAGES RESOLVE THE BOX THROUGH THE CONTAINER (`app(FurnitureBox::class)`, bound to
  * `current()` in `App\Providers\AppServiceProvider`), so the suite can stand a changed box in.
  */
 final class FurnitureBox
