@@ -131,8 +131,14 @@ class TheClientProtocolInsertsASeatByFetchTest extends TestCase
             .'object');
 
         // P8 — the seat's deltas are not buffered during its own fetch, so it is fetched twice and
-        // the in-flight delta is lost. ⚠ The second request is unscripted BY CONSTRUCTION.
-        $nopending = $this->replay('leg_a', $this->plantedClient(FleetClientPlants::NOPENDING[0]), [], true);
+        // the in-flight delta is lost. ⚠ The second request is unscripted BY CONSTRUCTION. The stream
+        // speaks before the first delta, so the read behind it re-presents no buffered delta to a client
+        // that has forgotten its fetch is out, which would be a third request.
+        $spoken = $this->streamSpeaksFirst('leg_a', 500);
+
+        $this->assertSame(['/api/fleet/seats/aimla-impl-3'], $this->seatRequests($this->replay('leg_a', null, $spoken)));
+
+        $nopending = $this->replay('leg_a', $this->plantedClient(FleetClientPlants::NOPENDING[0]), $spoken, true);
 
         $this->assertCount(2, $this->seatRequests($nopending),
             'P8 did not bite: buffering was removed and the client still issued one request');

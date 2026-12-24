@@ -480,8 +480,10 @@ def selftest() -> int:
         case("plant-two-bumps-union-lacks-hooks", 1, "do not name what this PR changes: fixtures, hooks", two_bumps("artifact"))
 
         # R-all-19 — the build PR's own shape: a base WITHOUT install.js, holding the runbook as it stood at
-        # 188e5fce. The head reproduces its crontab block, so the Linux crontab owes nothing; the plist and the
-        # hook commands have no counterpart there, so they owe supervisor and hooks.
+        # 188e5fce. The head's crontab line is that runbook's with the live-lock test ahead of it, so the Linux
+        # crontab owes supervisor; the plist and the hook commands have no counterpart there, so they owe
+        # supervisor and hooks. A head rendered without the lock test reproduces the runbook's block byte for byte,
+        # which holds the two renders of the block to one another.
         legacy = subprocess.run(["git", "-C", here, "show", f"{LEGACY_REV}:{RUNBOOK}"], capture_output=True, text=True)
         if legacy.returncode != 0:
             print(f"BAD  base-without-install.js: the runbook at {LEGACY_REV} is not in this clone's history "
@@ -501,16 +503,19 @@ def selftest() -> int:
             case("control-base-without-installer-row-covers", 0, "PASS", build("artifact, supervisor, hooks"), base="legacy-base")
             case("plant-base-without-installer-row-lacks", 1, "do not name what this PR changes: hooks, supervisor",
                  build("artifact"), base="legacy-base")
-            g("checkout", "-q", "-B", "probe-legacy-linux", "legacy-base")
-            wr(INSTALLER, open(os.path.join(here, INSTALLER), encoding="utf-8").read())
-            g("add", "-A"); g("commit", "-q", "-m", "probe")
-            rc, text = verdict("probe-legacy-linux", "legacy-base")
-            ok = rc != 2 and "linux crontab_block" not in text and "darwin plist" in text
-            results.append(ok)
-            print(f"{'ok  ' if ok else 'BAD '} base-without-install.js never exits 2, and the head reproduces its Linux crontab "
-                  f"block (only the plist and the hook commands differ): rc={rc}")
-            if not ok:
-                print("     " + text.replace("\n", "\n     "))
+            for probe, lock_test in (("probe-legacy-linux", True), ("probe-legacy-linux-no-lock-test", False)):
+                g("checkout", "-q", "-B", probe, "legacy-base")
+                wr(INSTALLER, open(os.path.join(here, INSTALLER), encoding="utf-8").read())
+                if not lock_test:
+                    sub(INSTALLER, '[ -n "$(find ${inputs.lock} -mmin -1 2>/dev/null)" ] || ', "")
+                g("add", "-A"); g("commit", "-q", "-m", "probe")
+                rc, text = verdict(probe, "legacy-base")
+                ok = rc != 2 and ("linux crontab_block" in text) == lock_test and "darwin plist" in text
+                results.append(ok)
+                print(f"{'ok  ' if ok else 'BAD '} base-without-install.js never exits 2, and the head's Linux crontab block "
+                      f"{'differs by its lock test' if lock_test else 'without the lock test is the runbook block'}: rc={rc}")
+                if not ok:
+                    print("     " + text.replace("\n", "\n     "))
 
         # The base moved after the branch was cut and took the same next version: the head's bump is
         # no longer greater than the base TIP's, even though it is greater than the merge base's.
