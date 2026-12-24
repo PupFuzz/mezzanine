@@ -263,7 +263,7 @@ const lateDesk = (id = LATE) => {
   later.body.fleet.seats_live += 1;
   return {
     ...base,
-    http: { ...base.http, '/api/fleet/snapshot': [{ ...base.http['/api/fleet/snapshot'][0], times: 1 }, later], [`/api/fleet/seats/${id}`]: rename(leg.http['/api/fleet/seats/aimla-impl-3']) },
+    http: { ...base.http, '/api/fleet/snapshot': [{ ...base.http['/api/fleet/snapshot'][0], times: 2 }, later], [`/api/fleet/seats/${id}`]: rename(leg.http['/api/fleet/seats/aimla-impl-3']) },
     messages: [
       ...base.messages.map((m) => (m.at_ms < 2000 ? m : { ...m, envelope: { ...m.envelope, fleet: { ...m.envelope.fleet, seats_total: later.body.fleet.seats_total, seats_live: later.body.fleet.seats_live } } })),
       ...rename(leg.messages).map((m) => ({ ...m, at_ms: m.at_ms + 2000 })),
@@ -2032,7 +2032,7 @@ const ROWS = {
     what: 'the furniture\'s edges on the cap floor, drawn at a device pixel ratio of 2: every furniture mesh carries its crease marks and draws them, and the line and the rim are LOOK.edge\'s widths at the renderer\'s own pixel ratio, in the floor theme\'s line and highlight colours',
     base: { run: capFloor(), media: REDUCE },
     plants: [
-      ['the edges\' widths at one device pixel a CSS pixel', { plant: [P(PAINT, '                rules: (own ?? house).RULES,\n                pixelRatio: renderer.getPixelRatio(),', '                rules: (own ?? house).RULES,\n                pixelRatio: 1,')] }],
+      ['the edges\' widths at one device pixel a CSS pixel', { plant: [P(PAINT, '                rules: RULES,\n                pixelRatio: renderer.getPixelRatio(),', '                rules: RULES,\n                pixelRatio: 1,')] }],
       ['a kit material drawn without its edges', { plant: [P('js/floor3d/furniture.js', '            const material = lined({ color: new Color(colourAt(palette, path)) });', '            const material = toon({ color: new Color(colourAt(palette, path)) });')] }],
     ],
     async run(chrome, c) {

@@ -17,10 +17,13 @@ use Illuminate\Support\Facades\Log;
  * `messages()` IS § 8.3's LOOP AS WRITTEN, line for line, and the placements that are load-bearing
  * are kept where the design put them:
  *
- *   · THE FIRST FRAME IS `fleet.health`, read before the outbox is opened, `db: "down"` when that read
+ *   · THE CURSOR IS READ BEFORE THE FIRST FRAME IS WRITTEN. The client reads the snapshot again once
+ *     that frame arrives (§ 8.4), so a change is either above the cursor or in that snapshot; a cursor
+ *     read after the frame could pass a change the snapshot was served without.
+ *   · THE FIRST FRAME IS `fleet.health` whatever the cursor read answered, `db: "down"` when its own read
  *     fails (§ 2.2's stream-connect row).
- *   · THE CURSOR STARTS AT THE HEAD OF THE VISIBLE PREFIX (`Outbox::visiblePrefixHead()`), never a bare
- *     `MAX(id)`, and nothing the client sends can set it lower — no `id:` is written and
+ *   · THE CURSOR STARTS AT THE HEAD OF THE VISIBLE PREFIX (`Outbox::visiblePrefixHead()`), the highest
+ *     committed id, and nothing the client sends can set it lower — no `id:` is written and
  *     `Last-Event-ID` is never read (§ 8.5 refuses a replay buffer).
  *   · THE STALL CHECK MEASURES FROM THE PREVIOUS TICK'S START AND RUNS BEFORE THE READ. From the start,
  *     because the difference must span the writes the consumer blocked (measured from the end it is
@@ -62,13 +65,19 @@ final class FeedStream
     {
         set_time_limit(0);
 
-        yield $this->frame(new FleetHealthMessage($this->connectHealth()));
+        $unread = null;
 
         try {
             $cursor = Outbox::visiblePrefixHead();
         } catch (\Throwable $e) {
             // cursor = 0 is REFUSED: it would replay the whole retention window.
-            yield $this->closed('unavailable', $e);
+            $unread = $e;
+        }
+
+        yield $this->frame(new FleetHealthMessage($this->connectHealth()));
+
+        if ($unread !== null) {
+            yield $this->closed('unavailable', $unread);
 
             return;
         }

@@ -1492,7 +1492,8 @@ export function buildScene(frame, input) {
     const models = frame.desks.desks;
 
     // § 9 F14: a desk draws its placeholder when its art cannot be drawn — the floor's theme held by
-    // nothing, its furniture set reported failed (all or nothing, § 10.6 item 8), or its character's.
+    // nothing, its furniture set reported failed (all or nothing, § 10.6 item 8), or its character's — which alone
+    // leaves it with no character (`deskLayout()`).
     const artFor = (desk) => {
         const character = characterAsset(desk);
         const set = theme.drawn ? furnitureAsset(theme.name, desk) : null;
@@ -1550,7 +1551,7 @@ export function buildScene(frame, input) {
                 headClear: input.headClear ?? null,
                 theme: theme.drawn ? theme.name : null,
                 // F16: a mapless room's every desk is the placeholder, in a plain grid.
-                placeholder: room.mapless || artFor(model),
+                placeholder: artFor(model) || room.mapless,
                 failed,
             }, { overflow: false, slot: d.slot, object_id: object?.id ?? null }));
         }

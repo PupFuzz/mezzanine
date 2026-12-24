@@ -69,7 +69,7 @@ class ASeatedCharacterIsClearOfItsFurnitureTest extends TestCase
             'the monitor\'s depth guessed, not its file\'s' => ['../floor3d/furniture-placements.js',
                 'monitorFrame: 0.264851,', 'monitorFrame: 0.2,', 'chair'],
             'an empty chair pushed out across the floor, away from its desk' => ['../floor/floor-world.js',
-                'padFront: chair.at.z - CHAIR.back.front * CHAIR_SCALE })', 'padFront: chair.at.z - CHAIR.back.front * CHAIR_SCALE - chair.w * 2 })', 'empty'],
+                'padFront: seatAt.at.z - CHAIR.back.front * CHAIR_SCALE })', 'padFront: seatAt.at.z - CHAIR.back.front * CHAIR_SCALE - seatAt.w * 2 })', 'empty'],
             'a chair left where its body was fitted when its desk moves' => ['../floor3d/furniture-placements.js',
                 'x: desk.chair.at.x + fitted.at.x, y: desk.chair.at.y + fitted.at.y, z: desk.chair.at.z + fitted.at.z', '...fitted.at', 'moved'],
             'a body never fitted again when its desk\'s own chair changed' => ['../floor3d/body-paint.js',

@@ -124,6 +124,11 @@
  *      "stream_refusals": [ {from_ms, until_ms} ] // an `EventSource` constructed inside a window
  *                                               //  errors before `open` — the `503` a maintenance
  *                                               //  window answers a re-open with (AT-D3-8)
+ *      "live_reads": { "<pathname>": [ {…}, … ] } // the answers to the snapshot and layout reads that
+ *                                               //  follow each stream's first message, one entry per
+ *                                               //  stream. Absent or used up, the path's
+ *                                               //  last answer again, at that message's `server_time`:
+ *                                               //  a server nothing changed on
  *      "session_lifetime_ms": N                 // with `recovery`: the session lifetime a page hands
  *                                               //  the client (card#12434), which turns its session
  *                                               //  keepalive on. Absent, the client sends none
@@ -182,9 +187,8 @@
  *
  * ⛔ THE SCENARIO CLOCK IS THE ONLY CLOCK, AND IT STARTS AT `start()`. Every `at_ms` and every
  * `delay_ms` is measured on it, and a response resolves at `request time + delay_ms`. That is what
- * makes § 2.2's 500 ms connect window REACHABLE at all: against a live D2 the stream delivers a
- * message no sooner than one visibility lag after the row is inserted, so the race would need a
- * snapshot response slower than that. The client cannot tell a scripted 500 ms from a real 2.5 s.
+ * makes § 2.2's 500 ms connect window REACHABLE at all: against a live D2 the
+ * race is whichever of one stream tick and one snapshot response is slower, which no test can hold.
  *
  * ⛔ THE FAKE `EventSource` DROPS EVERY MESSAGE SCHEDULED BEFORE IT WAS CONSTRUCTED, because D2
  * never replays: no `id:` is sent, `Last-Event-ID` is ignored, and the cursor starts at head. A
@@ -387,11 +391,36 @@ async function replay(scenario) {
     const fleetPaths = Object.fromEntries(Object.entries(scenario.http ?? {})
         .filter(([path]) => !microtask(path)));
 
+    // The reads a client issues because a stream has just said it is live (FLOOR § 2.2): one of each path
+    // per stream, inside the event that delivered the message. The queues in `http` stay the polls',
+    // the discoveries' and the acts'.
+    const liveReads = Object.fromEntries(Object.entries(scenario.live_reads ?? {}).map(([path, list]) => [path, [...list]]));
+    let speaking = null;
+    const again = (path, last) => {
+        if (speaking === null || speaking.es.read.has(path) || !['/api/fleet/snapshot', '/api/building'].includes(path)) {
+            return null;
+        }
+
+        speaking.es.read.add(path);
+
+        const scripted = liveReads[path]?.shift();
+
+        if (scripted !== undefined) {
+            return scripted;
+        }
+
+        // A `clocked` entry dates itself; another answer is dated by the message it follows.
+        return last.clocked === true || last.body?.server_time === undefined || typeof speaking.server_time !== 'string'
+            ? last
+            : { ...last, body: { ...last.body, server_time: speaking.server_time } };
+    };
+
     const http = scriptedFetch(fleetPaths, {
         schedule: (delay, label, fire) => schedule(now + delay, label, fire),
         clock: () => now,
+        again,
     });
-    const buildingHttp = scriptedFetch(buildingPaths);
+    const buildingHttp = scriptedFetch(buildingPaths, { again });
 
     const streams = [];
 
@@ -405,6 +434,7 @@ async function replay(scenario) {
             this.listeners = {};
             this.refused = false;
             this.openFired = false;
+            this.read = new Set();
             streams.push(this);
 
             // ⛔ ONLY A RECOVERY SCENARIO HEARS `open` AND `error`. Every scenario written before
@@ -476,6 +506,8 @@ async function replay(scenario) {
                 || es.refused || es.endedAt !== undefined) {
                 return 'dropped';
             }
+
+            speaking = { es, server_time: message.envelope.server_time };
 
             for (const callback of es.listeners.mezzanine ?? []) {
                 callback({ data: JSON.stringify(message.envelope) });
@@ -958,6 +990,7 @@ async function replay(scenario) {
 
         timers.shift();
         now = timer.at;
+        speaking = null;
 
         if (timer.label === 'walk end') {
             spins = timer.at === spinAt ? spins + 1 : 1;
