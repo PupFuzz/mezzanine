@@ -2842,18 +2842,23 @@ fleet, so the guards stay. These guards follow from that:
 - **The session start** (`started_at`, `start_source` and the labels) is guarded on `started_at` and holds the
   session's newest run. A `session.start` with `source: compact` is the harness restarting its context inside a
   running session, not a run, so it is written only where no start is recorded.
-- **A `session.end` older than `started_at`** ended an earlier run of a session that has since been resumed, so it
-  leaves the session open.
-- **Every `session.end` acts on what was there when it happened**: a call, a turn, a stall, a compaction or an
-  attention request that began after it is left alone.
+- **A `session.end` older than `started_at`, on a session whose `start_source` is `resume`**, ended the run before the
+  resume, so it leaves the session open and acts only on what was there when it happened: a call, a turn, a stall, a
+  compaction or an attention request that began after it is left alone. On any other session it is that session's own
+  end, stamped early by a seat clock that stepped back, and it closes the session and everything open in it.
+  ⚠ The two cannot be told apart once a session has been resumed: an exit stamped before the resume it follows, by a
+  clock that stepped back, leaves the session open until its next end stamped after the resume, or until the silence
+  close or offline quiescence.
 
 ⚠ **The guards cover pairs; they do not make every composition converge.** A per-group guard
 compares an event with what its own group holds. It cannot apply the effects a NEWER event of another
 kind would have had on it in order. Known compositions that still diverge from in-order delivery: a
-`session.end` older than a `turn.start` already applied, where an earlier turn was still open (that turn leaves
-no record of its close); a `turn.end` older than both an exit and the resume after it (the exit's effects on the
+`session.end` older than activity already applied to a session that was not resumed (its orphan-call and turn
+closes act on calls and turns opened after it); a `session.end` older than both a resume and a `turn.start` after
+it, where the exited run's turn was still open (that turn leaves no record of its close); a `turn.end` older than both an exit and the resume after it (the exit's effects on the
 turn record are gone with `ended_at`); a `turn.start` or `tool.start` older than a session close, arriving after it
-(the turn or call opens in an ended session); a `turn.end` older than the open turn's start (it closes
+(the turn or call opens in an ended session — or, where a resume has re-opened it, in the resumed run, so a late
+`turn.start` from the exited run shows the seat `working` until the next turn end or exit); a `turn.end` older than the open turn's start (it closes
 the newer turn); `compaction.start` / `compaction.end`, neither guarded (the group keeps no close
 time); and an `attention.request` older than activity already applied (it stays open). Card#11561 names
 them and the upstream fix they share: re-folding a session in key order when an event lands behind its

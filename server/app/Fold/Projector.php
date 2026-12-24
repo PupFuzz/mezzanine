@@ -37,9 +37,9 @@ use Illuminate\Support\Facades\DB;
  * So each group is guarded on the column that already records when that group was written —
  * `last_turn_ended_at` for the `L` record, `ended_at` for the close, `closed_at` for a call,
  * `resolved_at` for a request, `context_sampled_at` for the gauge, `started_at` for a session
- * start and for the run an older `session.end` may not end — and `applied_*` is maintained as the
- * row's high-water mark. A server-inferred turn close is not an observation, so a `turn.end` is
- * ordered against the start of the turn it closed instead (`turnRecordTime()`, card#11561).
+ * start and for the resumed run an older `session.end` may not end — and `applied_*` is maintained
+ * as the row's high-water mark. A server-inferred turn close is not an observation, so a `turn.end`
+ * is ordered against the start of the turn it closed instead (`turnRecordTime()`, card#11561).
  *
  * ⚠ THE GUARDS MAKE A PAIR OF EVENTS CONVERGE; THEY DO NOT MAKE EVERY COMPOSITION CONVERGE. A group's
  * guard compares an event with what that group holds, and cannot apply the effects a NEWER event of
@@ -229,12 +229,16 @@ class Projector
             return;
         }
 
-        // AN END ACTS ON WHAT WAS THERE WHEN IT HAPPENED. One older than the session's newest start
-        // ended an earlier run, and in order that start then reopened the session (`sessionRef()`), so
-        // the session stays open; and nothing below touches a turn, a call, a stall or a request that
-        // began after this event.
-        $resumed = $this->groupIsOlder($e, $row->started_at, $row);
-        $turnOpen = $row->turn_open && ! $this->groupIsOlder($e, $row->turn_started_at, $row);
+        // AN EXIT OLDER THAN THE RESUME AFTER IT ended the run before that resume, and in order the
+        // resume then reopened the session (`sessionRef()`): the session stays open, and nothing below
+        // touches a turn, a call, a stall or a request that began after this event. Only a resume gives
+        // a session an earlier run. On any other an end stamped before the start is a seat clock that
+        // stepped back, and it closes the session and everything open in it.
+        $resumed = $row->start_source === 'resume' && $this->groupIsOlder($e, $row->started_at, $row);
+        $sinceResume = fn (?string $began): bool => $resumed && $this->groupIsOlder($e, $began, $row);
+        $beforeExit = fn (Builder $open) => $open->where('opened_at', '<=', $e->eventTime);
+
+        $turnOpen = $row->turn_open && ! $sinceResume($row->turn_started_at);
 
         $update = ['updated_at' => $e->receivedAt];
 
@@ -252,7 +256,7 @@ class Projector
 
         // § 4.6: an open compaction is bounded by its session closing, among other things.
         // The ceiling's basis is cleared with the fact — see `compactionEnd()`.
-        if (! $this->groupIsOlder($e, $row->compaction_open_since, $row)) {
+        if (! $sinceResume($row->compaction_open_since)) {
             $update += ['compaction_open_since' => null, 'compaction_open_received_at' => null];
         }
 
@@ -263,7 +267,7 @@ class Projector
         // record of the clearer. The two conditions are § 4.5's one-shot rule: never stamp a
         // session that was not stalled, and never overwrite a clearer already recorded.
         if ($row->stalled_since !== null && $row->stalled_cleared_by === null
-            && ! $this->groupIsOlder($e, $row->stalled_since, $row)) {
+            && ! $sinceResume($row->stalled_since)) {
             $update['stalled_cleared_by'] = 'session_end';
 
             // With the session open again there is no `ended_at` to make `S` false.
@@ -287,7 +291,7 @@ class Projector
         if ($turnOpen) {
             $orphans = DB::table('calls')
                 ->where('seat_ref', $e->seatRef)->where('session_ref', $ref)->whereNull('closed_at')
-                ->where('opened_at', '<=', $e->eventTime)->whereNotIn('call_id', $carried)
+                ->when($resumed, $beforeExit)->whereNotIn('call_id', $carried)
                 ->get(['id']);
 
             foreach ($orphans as $call) {
@@ -320,7 +324,7 @@ class Projector
         if (! $turnOpen) {
             $orphans = DB::table('calls')
                 ->where('seat_ref', $e->seatRef)->where('session_ref', $ref)->whereNull('closed_at')
-                ->where('opened_at', '<=', $e->eventTime)->whereNotIn('call_id', $carried)
+                ->when($resumed, $beforeExit)->whereNotIn('call_id', $carried)
                 ->update([
                     'closed_at' => $e->eventTime,
                     'closed_received_at' => $e->receivedAt,
@@ -349,7 +353,7 @@ class Projector
         // was about — and render `unknown` where *idle* is TRUE. AT-D2-2 Case β's second GREEN is
         // this transition.
         if (isset($update['last_turn_ended_at'])
-            || ($row->last_turn_ended_at !== null && ! $this->groupIsOlder($e, $row->last_turn_ended_at, $row))) {
+            || ($row->last_turn_ended_at !== null && ! $sinceResume($row->last_turn_ended_at))) {
             $update['last_turn_background_tasks_open'] = 0;
         }
 
@@ -369,7 +373,7 @@ class Projector
                 $e->seatRef,
                 DB::table('attention_requests')
                     ->where('seat_ref', $e->seatRef)->where('session_ref', $ref)->whereNull('resolved_at')
-                    ->where('opened_at', '<=', $e->eventTime),
+                    ->when($resumed, $beforeExit),
                 $e->eventTime,
                 'session_ended',
                 'session_end',
