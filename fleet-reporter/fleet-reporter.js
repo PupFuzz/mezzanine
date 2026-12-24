@@ -70,7 +70,7 @@ const lazy = (name) => require(name);
  * change to a file a reporter update ships, and `bin/reporter-version-guard.py` fails a PR that changes
  * one without moving it, so two different builds never report the same version. Each version's row in
  * `fleet-reporter/UPDATES.md` says what an upgrading seat must apply. */
-const REPORTER_VERSION = '0.11.0';
+const REPORTER_VERSION = '0.11.1';
 const SCHEMA_VERSION = 1;
 
 /* ── Every number, from § 14 and the section that derives it ──────────────────────────────── */
@@ -1217,6 +1217,50 @@ const emails = () => matcher((s, from) => {
   return EMAIL_HERE_RE.exec(s) || EMAIL_RE.exec(s);
 });
 
+/* Rule 6a: a home folder's path, up to the user name and the one separator that may follow it. The name leaves the
+ * text wherever the path ends.
+ *
+ * A NAME ends at white space, a quote, a separator or shell punctuation: `:` and `;` are a path list's, `,` and `}` a
+ * brace list's, `=` a prefix map's, `#` a sed delimiter. Everything else is taken with it: a character taken too many
+ * costs a little sense, and one taken too few leaves half a name. A bracketed choice (`{jane,bob}`, `(jane|bob)`) is
+ * taken whole or as far as its first separator, a quoted name whole, and an apostrophe before a letter is part of a
+ * name (`O'Brien`). `‹` ends a name, so a marker right after one does not discard the match (§ 7.2). */
+const QUOTES = '"\'`';
+const NAME_CHAR = String.raw`[^\s/\\${QUOTES};&|()<>{}:,=#!\u2039]`;
+const NAME_CHOICE = String.raw`[{(][^\s/\\{}()\u2039]*(?:[})]|(?=[\s/\\]|$))`;
+const NAME_QUOTED = String.raw`[${QUOTES}][^\s/\\${QUOTES};&|<>:,\u2039]+[${QUOTES}]`;
+const USER_NAME = String.raw`(?:${NAME_QUOTED}|(?![$*?])(?:${NAME_CHAR}|'(?=\w)|${NAME_CHOICE})+)`;
+/* A variable, a glob or a `<user>` placeholder names nobody, so it is taken only before a separator. It may not end
+ * on the punctuation a list's next path starts after. */
+const UNNAMED = String.raw`[$*?<][^\s/${QUOTES}]*(?<![:;,&|=<(])`;
+/* `/`, or `\/` as sed and JSON escape it. */
+const SLASH = String.raw`\\*/`;
+/* A `/home` or `/Users` BELOW ANOTHER FOLDER is a backup's or a container's, or a project's own `home` folder: after a
+ * character of a path segment, a name with a file extension is a file and stays. */
+const AT_ROOT = String.raw`(?<![\w.~@+*)}\]%\\])`;
+const NOT_A_FILE = String.raw`(?!${NAME_CHAR}*\.\w)`;
+const USERS = '[Uu][Ss][Ee][Rr][Ss]';
+/* WHERE A HOME PATH STARTS AT ITS ROOT, up to the user name. */
+// Under a drive letter, which says the path is Windows', so `users` counts in any letter case.
+const DRIVE_HOMES = String.raw`[A-Za-z]:\\+${USERS}[\\/]+`;
+// The same under a drive before `/` (`C:/`) or a mounted one (`/mnt/c`, `/cygdrive/c`, `/c`), which stays.
+const MOUNT = String.raw`/(?:mnt/|cygdrive/)?[A-Za-z]`;
+const MOUNTED_HOMES = String.raw`(?<=(?<![A-Za-z0-9])[A-Za-z]:|${AT_ROOT}${MOUNT})/${USERS}/+`;
+const POSIX_HOMES = String.raw`\\?/(?:home|Users)${SLASH}/*`;
+const HOME_DIR_RE = new RegExp([
+  String.raw`${DRIVE_HOMES}${USER_NAME}[\\/]*`,
+  String.raw`[A-Za-z]:\\Users\\${UNNAMED}\\`,
+  String.raw`${MOUNTED_HOMES}${USER_NAME}/?`,
+  String.raw`${AT_ROOT}${POSIX_HOMES}${USER_NAME}(?:${SLASH})?`,
+  String.raw`${POSIX_HOMES}(?:${USER_NAME}${SLASH}|${NOT_A_FILE}${USER_NAME})`,
+  String.raw`/(?:home|Users)/${UNNAMED}/`,
+].join('|'), 'g');
+const shortHome = (m) => ({ text: /[\\/]$/.test(m[0]) ? '~/' : '~', lock: null });
+/* A whole path that IS somebody's home folder. It is one path and not a command's text, so its last segment is the
+ * name whatever it holds, a space included. */
+const OTHER_HOME_RE = new RegExp(
+  String.raw`^(?:${DRIVE_HOMES}|(?:[A-Za-z]:|${MOUNT})${MOUNTED_HOMES}|${POSIX_HOMES})[^\\/]+[\\/]*$`);
+
 /* Apply one rule across the string, carrying locked spans forward. `build(match)` returns
  * {text, lock:[relStart,relEnd]|null}. A candidate overlapping a lock is skipped, not retried.
  * Locks are in text order and never overlap, so one index walks them beside the matches. */
@@ -1379,9 +1423,9 @@ function sanitize(input, cap) {
   run(5, /(?<![\w-])(--(?:user|password|token|secret)(?:\s*[:=]\s*|\s+)|-[up]\s*(?:[:=]\s*)?)(\S+)/gi,
     (m) => mark(m[1], '‹redacted›', ''));
 
-  // 6a — home directories. This is a PII rule as much as a length rule: an absolute path
-  // carries the OS username, which § 1 excludes from the wire outright.
-  run(6, /\/home\/[^/\s]+\/|\/Users\/[^/\s]+\/|[A-Za-z]:\\Users\\[^\\\s]+\\/g, () => ({ text: '~/', lock: null }));
+  // 6a — home folders. This is a PII rule as much as a length rule: an absolute path carries the OS username, which
+  // § 1 excludes from the wire outright.
+  run(6, HOME_DIR_RE, shortHome);
   // 6b — long paths. Runs BEFORE rule 7 (§ 7.3), or the blob rule eats the path whole.
   run(6, /(^|[\s"'`])((?:~[/\\]|\.[/\\]|\/|[A-Za-z]:\\)[^\s"'`]*)/g, (m) => {
     const short = shortenPathToken(m[2]);
@@ -1528,8 +1572,7 @@ function buildDescriptor(toolName, toolInput, mode = 'full') {
 
 /* § 6.5's `purpose`: what a `Bash` call is for, from the one key that says so. It is free text a model wrote,
  * so only `full` sends it, and what `sanitize` does not recognise in it leaves the seat: a host name with no
- * dot, a person's, company's or project's name, a user name that ends its home path, a password in plain prose
- * (§ 7.3). A blank one is `null`. */
+ * dot, a person's, company's or project's name, a password in plain prose (§ 7.3). A blank one is `null`. */
 function buildPurpose(toolName, toolInput, mode = 'full') {
   const raw = toolName === 'Bash' && mode === 'full' ? toolInput.description : null;
   if (typeof raw !== 'string') return { purpose: null, truncated: false, rules: [] };
@@ -2381,15 +2424,16 @@ function toolCallOf(payload) {
  * therefore put the seat owner's username on the wire — literally conformant with § 6.1's
  * "sanitized basename of cwd", and a § 1 violation regardless. § 6.1 now states this rule.
  *
- * COMPARING AGAINST os.homedir() COVERS ALL THREE PLATFORM SHAPES WITHOUT ENUMERATING ANY.
- * `/home/u`, `/Users/u` and `C:\Users\u` differ per platform, and a hard-coded list of parents
- * is the surface enumeration that is permanently one platform behind; the runtime reports its
- * own. The comparison normalises separators, trailing separators and — on Windows only, where
+ * THE SEAT'S OWN HOME IS FOUND BY COMPARING AGAINST os.homedir(), because it can sit anywhere and
+ * the runtime reports it. ANOTHER ACCOUNT'S HOME the runtime does not report, so it is found by
+ * shape: `OTHER_HOME_RE`, from the same root forms rule 6a reads (`/home/<u>`, `/Users/<u>`,
+ * `C:\Users\<u>`, `/mnt/c/Users/<u>`). A project's own `src/home/header` is not at the root and
+ * keeps its label. The comparison normalises separators, trailing separators and — on Windows only, where
  * the filesystem is case-insensitive — case, because `C:\Users\Alice` and `c:\users\alice` are
  * one directory there and two strings everywhere.
  *
  * The suppression is NEVER SILENT (`project_label_home_suppressed`): a label that is null
- * because the seat was at home and one that is null because the payload carried no cwd are
+ * because the seat was in a home folder and one that is null because the payload carried no cwd are
  * indistinguishable on the wire, and an unmeasurable suppression is the shape § 3.4 forbids. */
 function normalizeDirPath(p) {
   const s = String(p).replace(/[\\/]+/g, '/').replace(/(.)\/+$/, '$1');
@@ -2406,7 +2450,7 @@ function isHomeDir(cwd) {
 function projectLabel(payload) {
   const cwd = typeof payload.cwd === 'string' ? payload.cwd : null;
   if (!cwd) return null;
-  if (isHomeDir(cwd)) { count('project_label_home_suppressed'); return null; }
+  if (isHomeDir(cwd) || OTHER_HOME_RE.test(cwd)) { count('project_label_home_suppressed'); return null; }
   const base = path.basename(cwd.replace(/[\\/]+$/, ''));
   if (!base) return null;
   const r = sanitize(base, 48);
@@ -5722,7 +5766,7 @@ const SANITIZER_FIXTURES = [
   { n: 2, tool: 'Bash', input: { command: 'psql "postgres://mez:s3cr3t-pw@db.example.com:5432/mezz" -c \'\\dt\'' }, rules: [1, 9], out: 'Bash: psql "postgres://\u2039redacted\u203a@\u2039redacted:host\u203a:5432/mezz" -c \'\\dt\'' },
   { n: 3, tool: 'Bash', input: { command: 'echo "${STRIPE_SECRET:-sk_live_51H8xYzAbCdEfGhIj}" > /tmp/k' }, rules: [2], out: 'Bash: echo "${STRIPE_SECRET:-\u2039redacted\u203a}" > /tmp/k' },
   { n: 4, tool: 'Bash', input: { command: 'deploy --host 203.0.113.47 --notify ops@example.org' }, rules: [8, 9], out: 'Bash: deploy --host \u2039redacted:ip\u203a --notify \u2039redacted:email\u203a' },
-  { n: 5, tool: 'Read', input: { file_path: '/home/aimlapm/projects/mezzanine/app/Http/Controllers/IngestController.php' }, rules: [6], out: 'Read: ~/\u2026/Controllers/IngestController.php' },
+  { n: 5, tool: 'Read', input: { file_path: '/home/jane/projects/mezzanine/app/Http/Controllers/IngestController.php' }, rules: [6], out: 'Read: ~/\u2026/Controllers/IngestController.php' },
   { n: 6, tool: 'Bash', input: { command: 'git commit -m "\x1b[31mline one\nline two"' }, rules: [10], out: 'Bash: git commit -m "line one' },
   { n: 7, tool: 'Bash', input: { command: `echo "${'\u00e9'.repeat(300)}"` }, rules: [14], out: null /* asserted by property below */ },
   { n: 8, tool: 'mcp__vault__read', input: { password: 'hunter2', path: '/prod/db' }, rules: [], out: null, expectNull: true },
@@ -5771,11 +5815,18 @@ const SANITIZER_FIXTURES = [
   { n: 53, tool: 'Bash', purpose: true, input: { description: 'Ask Jane Doe at Acme Corp' }, rules: [], out: 'Ask Jane Doe at Acme Corp' },
   { n: 54, tool: 'Bash', purpose: true, input: { description: 'Log in to staging with hunter2' }, rules: [], out: 'Log in to staging with hunter2' },
   { n: 55, tool: 'Bash', purpose: true, input: { description: 'Copy ghp_ABCDEF1234567890abcdef1234 from /home/alice/notes.txt to ops@example.org' }, rules: [3, 6, 8], out: 'Copy \u2039redacted:token\u203a from ~/notes.txt to \u2039redacted:email\u203a' },
+  { n: 56, tool: 'Bash', input: { command: 'cd /home/jane' }, rules: [6], out: 'Bash: cd ~' },
+  { n: 57, tool: 'Bash', input: { command: 'export PATH=/home/jane:/home/alice/bin:$PATH' }, rules: [6], out: 'Bash: export PATH=~:~/bin:$PATH' },
+  { n: 58, tool: 'Bash', input: { command: 'cp /home/jane.doe/a.txt "/Users/jane";ls (/home/jane)>/home/alice' }, rules: [6], out: 'Bash: cp ~/a.txt "~";ls (~)>~' },
+  { n: 59, tool: 'Bash', input: { command: 'copy C:\\Users\\jane c:\\users\\alice\\old "C:/Users/jane" /mnt/c/users/jane' }, rules: [6], out: 'Bash: copy ~ ~/old "C:~" /mnt/c~' },
+  { n: 60, tool: 'Bash', input: { command: 'echo "{\\"cwd\\":\\"C:\\\\Users\\\\jane\\\\notes\\"}" file:///home/jane' }, rules: [6], out: 'Bash: echo "{\\"cwd\\":\\"~/notes\\"}" file://~' },
+  { n: 61, tool: 'Bash', purpose: true, input: { description: 'List the files in /home/jane' }, rules: [6], out: 'List the files in ~' },
+  { n: 62, tool: 'Bash', input: { command: 'git add src/home/index.js && ls /home /home/* /home/$USER' }, rules: [], out: 'Bash: git add src/home/index.js && ls /home /home/* /home/$USER' },
 ];
 /* The planted secrets each fixture must never leak, for the whole-event assertion (§ 7.5). */
 const FIXTURE_SECRETS = {
   1: ['ghp_ABCDEF1234567890abcdef1234', 'api.github.com'], 2: ['s3cr3t-pw', 'db.example.com'], 3: ['sk_live_51H8xYzAbCdEfGhIj'],
-  4: ['ops@example.org', '203.0.113.47'], 5: ['aimlapm'], 8: ['hunter2'],
+  4: ['ops@example.org', '203.0.113.47'], 5: ['jane'], 8: ['hunter2'],
   9: ['hunter2'], 10: ['admin:s3cr3t', 'api.example.org'], 11: ['S3cr3tP@ss'],
   18: ['hunter2'], 19: ['hunter2'], 20: ['abc123def456'], 21: ['short123'], 22: ['rk_live_51H8xYzAbCdEfGhIj'],
   23: ['dXNlcjpwYXNzd29yZA=='], 24: ['hunter2'], 25: ['abcd1234efgh'],
@@ -5785,6 +5836,7 @@ const FIXTURE_SECRETS = {
   41: ['npm_AbCd', 'SG.AbCd'], 42: ['ya29.', 'dop_v1_', 'shpat_', 'pypi-'], 43: ['dbhost'],
   44: ['2001:db8', '::1'], 45: ['2001:db8'], 51: ['build.example', 'a@b.org'],
   55: ['ghp_ABCDEF1234567890abcdef1234', 'alice', 'ops@example.org'],
+  56: ['jane'], 57: ['jane', 'alice'], 58: ['jane', 'alice'], 59: ['jane', 'alice'], 60: ['jane'], 61: ['jane'],
 };
 
 function checkSanitizerFixtures() {
@@ -6060,6 +6112,8 @@ if (require.main === module) main();
 module.exports = { sanitize, buildDescriptor, truncateBytes, ulid, buildCounters, buildDegraded,
   windowedCounters,
   appendLine, K, ENUM, SANITIZER_FIXTURES, SELFTEST_CHECKS, CRED_PREFIX_RE,
+  /* Rule 6a, exported for the acceptance suite, which gives it to the build it compares the other rules with. */
+  HOME_DIR_RE, shortHome,
   /* `loadConfig`, `parseConfig`, `atomicWrite`, `siteKey`, `REPORTER_VERSION` and `procStartTicks` are exported for ONE
    * caller, the installer (`install.js`, card#12571): it validates the config it is about to write with
    * the reader's own rules, so the two cannot disagree about a valid site, a duplicate name or URL, or

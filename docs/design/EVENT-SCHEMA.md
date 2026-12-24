@@ -2585,7 +2585,7 @@ by `SessionEnd` when this start came first — the counter that says both signal
 | `data` field | Type | Units | Null? | Bounds | Example |
 |---|---|---|---|---|---|
 | `source` | enum | — | no | `startup` \| `resume` \| `clear` \| `compact` \| `fork` \| `unknown` | `"clear"` |
-| `project_label` | string | — | yes | ≤ 48 B, sanitized basename of cwd, **`null` when cwd is the home directory** — see below | `"mezzanine"` |
+| `project_label` | string | — | yes | ≤ 48 B, sanitized basename of cwd, **`null` when cwd is a home directory** — see below | `"mezzanine"` |
 | `harness_label` | string | — | yes | ≤ 32 B, `^[A-Za-z0-9._/-]+$` | `"claude-code/2.1.240"` |
 | `previous_session_id` | string | — | **yes** | ≤ 128 B, a session id by [§ 3.2](#32-session-identity)'s pattern; **reporter-derived, not harness-supplied** — see below | `"e3c1a5f0-9b21-4a77-8f0e-2d61c4b8a913"` |
 
@@ -2596,7 +2596,7 @@ know** ([§ 6.0](#60-conventions-and-how-harness-payloads-are-read) rule 4) — 
 exactly the case this design exists to catch. `fork` is in the set because the harness declares it;
 a fork is not a kill, so it reaps nothing.
 
-**`project_label` is `null` when the cwd IS the home directory, and that rule is part of the field
+**`project_label` is `null` when the cwd IS a home directory, the seat's own or another account's, and that rule is part of the field
 rather than an implementation detail.** The basename of a home directory is the OS username on all
 three platform shapes (`/home/<u>`, `/Users/<u>`, `C:\Users\<u>`), and
 [§ 1](#1-non-goals) names OS usernames a non-goal outright: *"PII beyond
@@ -2606,9 +2606,12 @@ basename is taken first, so the path structure the rule matches on is already go
 [§ 7.3](#73-redaction-rules-applied-in-this-order) is a bare token indistinguishable from a project name. An earlier
 wording of this row said only *"sanitized basename of cwd"*; a reporter implementing that literally
 is correct against this section and in violation of § 1, which is the defect this sentence closes.
-A reporter compares the resolved cwd against the platform's own reported home directory — never
-against an enumerated list of home parents, which is one platform behind by construction — and
-counts each suppression (`project_label_home_suppressed`), so a `null` from this rule is
+A reporter compares the cwd against the platform's own reported home directory, which finds the seat's
+own home wherever it sits. The platform reports no other account's home, so that one is found by shape: the
+forms rule 6 reads at the root of a path — `/home/<u>`, `/Users/<u>`, `C:\Users\<u>`, and `Users` under a
+mounted drive (`/mnt/c/Users/<u>`). A project's own `/srv/app/src/home/header` keeps its label, and so does a
+folder below a home, `/home/<u>/notes`; another account's home under any other parent (`/srv/people/<u>`)
+is not recognised, and its name is sent. A reporter counts each suppression (`project_label_home_suppressed`), so a `null` from this rule is
 distinguishable from a `null` because the payload carried no `cwd`.
 
 **`harness_label`'s pattern admits `/`, because this row's own mandated value contains one.** The
@@ -2764,7 +2767,7 @@ activity event resolves only its own session's request.
 | `data` field | Type | Units | Null? | Bounds | Example |
 |---|---|---|---|---|---|
 | `prompt_chars` | int | UTF-16 code units | yes | 0…1,000,000 | `412` |
-| `project_label` | string | — | yes | ≤ 48 B; **same field, same rule as [§ 6.1](#61-sessionstart)** — `null` when cwd is the home directory | `"mezzanine"` |
+| `project_label` | string | — | yes | ≤ 48 B; **same field, same rule as [§ 6.1](#61-sessionstart)** — `null` when cwd is a home directory | `"mezzanine"` |
 | `console_url` | string | — | **yes** | ≤ 95 B, and only a value matching `^https://claude\.ai/code/session_[A-Za-z0-9]{8,64}$` — the pattern's longest match is the bound. Read from the session's transcript, below; `null` when no record answers, when the bridge has ended, when the seat's [`descriptors`](#31-the-seat-config-file) key is not `full`, and from a reporter that predates it (card#9416) | `"https://claude.ai/code/session_01AbCdEfGhIjKlMnOpQrStUv"` |
 
 **The prompt text never transits** — only its length, which is a size, not content, and is what lets
@@ -4545,7 +4548,7 @@ before it could be shortened to something a human can read.
 | 3 | Known-prefix credentials, **JWTs included** | `\b(?:(?:gh[pousr]_\|github_pat_\|sk-\|sk_live_\|sk_test_\|rk_live_\|rk_test_\|whsec_\|xox[abposr]-\|AKIA\|ASIA\|glpat-\|AIza\|hv[sb]\.\|ya29\.\|dop_v1_\|shpat_\|pypi-AgEIcHlwaS5vcmc\|mzn_\|mzr_)[A-Za-z0-9_\-]{8,}\|npm_[A-Za-z0-9]{30,}\|SG\.[A-Za-z0-9_\-]{16,}\.[A-Za-z0-9_\-]{16,}\|eyJ[A-Za-z0-9_\-]{8,}\.eyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]*)` — one list, which the reporter's log sink also runs | `‹redacted:token›` |
 | 4 | Credential **keyword** + its value, in three passes. **4a** — the value of an `Authorization:`, `Proxy-Authorization:`, `Cookie:` or `Set-Cookie:` header, to the next quote or the end of the line, keeping a scheme word (`Basic`, `Bearer`, `Token`, `Digest`, `Negotiate`, `NTLM`). **4b** — the value of a name that is a bare keyword word, separated by `=`, `:` **or whitespace** (`password hunter2`); of a **flag** whose name **contains** `pass`, `pwd`, `pw`, `secret`, `token`, `key`, `auth`, `credential` or `cookie`, separated by `=` or whitespace (`--db-pass x`, `-storepass x`); and of an **assignment** whose name contains one, separated by `=` or `:` only (`PGPASSWORD=x`, `X-Api-Key: x`). A quoted value is taken whole. **4d** — a **quoted key** carrying one of those name parts, closed by its own quote (optionally backslash-escaped) before `:` — a JSON or Python-dict body, `{"password":"x"}`, `{'token': 'x'}` — has its value replaced, the value's quotes kept. **4c** — every `name=` value after `vault write` / `vault kv put` / `vault kv patch` | 4a: `(?i)\b((?:proxy-)?authorization\s*:\s*(?:(?:basic\|bearer\|token\|digest\|negotiate\|ntlm)\s+)?\|(?:set-)?cookie\s*:\s*)([^"'\r\n]+)`. 4b: the legacy keyword-word pattern `(?:-{1,2}\|[A-Za-z0-9]{0,24}[_-])?(?:pass(?:word)?\|secret\|token\|api[_-]?key\|auth\|bearer\|credential)(?![A-Za-z])`, or a name `[A-Za-z0-9_.-]*?(?:pass\|pwd\|pw\|secret\|token\|key\|auth\|credential\|cookie)[A-Za-z0-9_.-]*` with or without a leading `-`/`--`, never at a 4a header name | the name, separator and any 4a scheme word kept verbatim, then `‹redacted›` |
 | 5 | Credential **flags**, glued or separated: `--user` `--password` `--token` `--secret`, and `-u` / `-p` (case-insensitively, so `-P` too) | `(?i)(?<![\w-])(--(?:user\|password\|token\|secret)(\s*[:=]\s*\|\s+)\|-[up](\s*[:=]?\s*))(\S+)` | flag + separator verbatim, then `‹redacted›` |
-| 6 | Home and long paths | `/home/<u>/`, `/Users/<u>/`, `C:\Users\<u>\` → `~/`; then a **path token** (one starting at a whitespace or quote boundary with `/`, `~/`, `./` or `X:\`) with > 4 segments keeps its **root prefix** + `…` + the last 2 segments. The root prefix is `~`, `.`, `X:` or — for an absolute non-home path — the **empty string before the leading `/`**, never the first named directory | `~/…/design/EVENT-SCHEMA.md`; `/var/www/app/Http/X.php` → `/…/Http/X.php` |
+| 6 | Home and long paths | `/home/<u>`, `/Users/<u>`, `C:\Users\<u>` → `~`, whatever ends the path, with the one separator after the name, if any, written `/`; then a **path token** (one starting at a whitespace or quote boundary with `/`, `~/`, `./` or `X:\`) with > 4 segments keeps its **root prefix** + `…` + the last 2 segments. The root prefix is `~`, `.`, `X:` or — for an absolute non-home path — the **empty string before the leading `/`**, never the first named directory | `~/…/design/EVENT-SCHEMA.md`; `/var/www/app/Http/X.php` → `/…/Http/X.php` |
 | 7 | Long opaque blobs | `[A-Za-z0-9+/]{32,}={0,2}` and `\b[0-9a-f]{24,}\b`; then a run `[A-Za-z0-9_-]{32,}` that holds an upper-case letter, a lower-case letter **and** a digit | `‹redacted:blob›` |
 | 8 | Email addresses | `[\w.+-]+@[\w-]+\.[\w.-]+` | `‹redacted:email›` |
 | 9 | Network addresses: IPv4 literals, IPv6 literals, then host names | IPv4: `\b(\d{1,3}\.){3}\d{1,3}\b` (valid octets). IPv6: a bracketed literal (brackets kept), a bare eight-group form, and a bare compressed `::` form of at least three groups. Hosts: the host of a URL, whatever its shape (after `://`, after a password-less user's `@`, which keeps the user, or after rule 1's `‹redacted›@`); and, anywhere, a dotted name whose last label is in the reporter's curated TLD set (`HOST_TLDS`: common generic and country TLDs plus `internal`, `local`, `lan`, `corp`…, minus every TLD that is also a common file extension or code member — `.sh`, `.py`, `.md`, `.info`, `.app`…), starting at the head of a dotted run and not followed by another label | `‹redacted:ip›`; `‹redacted:host›` |
@@ -4603,7 +4606,7 @@ credential is not. It is fixtured rather than left as prose so that a future wid
 segment threshold has a test that changes with it.
 
 **"Root prefix", spelled out, because the two readings differ and only one matches the fixtures.**
-Fixture 5 requires `/home/aimlapm/projects/mezzanine/app/Http/Controllers/IngestController.php` →
+Fixture 5 requires `/home/jane/projects/mezzanine/app/Http/Controllers/IngestController.php` →
 `~/…/Controllers/IngestController.php`, which drops `projects` — so the retained head is the `~` that
 rule 6's first half produced, **not** the first named segment. For an absolute path outside a home
 directory there is no `~`, and the retained head is the empty root: `/var/www/app/Http/X.php` becomes
@@ -4632,7 +4635,20 @@ variable *name* is kept (it carries no value and is useful context); only the de
 The reporter never expands a variable — it is reading text, not running a shell.
 
 **Rule 6 is a PII rule as much as a length rule** — an absolute path carries the OS username, which
-[§ 1](#1-non-goals) excludes from the wire.
+[§ 1](#1-non-goals) excludes from the wire. **So the name is taken wherever its path ends**, and these are the
+edges of "a home folder's path":
+- **what ends a name**: the end of the text, white space, a quote, a separator, or one of `;` `&` `|` `(` `)` `<`
+  `>` `{` `}` `:` `,` `=` `#` `!`. The next path of a list is then read on its own: `PATH=/home/jane:/home/bob/bin`
+  → `PATH=~:~/bin`. Any other character goes with the name, a dot included (`/home/jane.doe`), and so does an
+  apostrophe before a letter; a bracketed choice (`/home/{jane,bob}`) and a quoted name are taken whole;
+- **the separator** may be repeated, or escaped as JSON and `sed` write it: `C:\\Users\\jane`, `\/home\/jane`;
+- **Windows**: after a drive letter or a mounted drive (`/mnt/c`, `/cygdrive/c`, `/c`), `Users` counts in any
+  letter case. A drive written before a forward slash, or mounted, is kept: `C:/Users/jane` → `C:~`;
+- **below another folder** (`/mnt/backup/home/jane`, `rootfs/home/jane`) a name that ends its path is taken unless it
+  has a file extension, so `src/home/index.js` stays. The cost is a project's own folder: `ls src/home/header` reads
+  `ls src~`, as a web address's `/home/about` does;
+- **a variable, a glob or a placeholder** (`/home/$USER`, `/home/*`, `/home/<user>`) names nobody and is taken only
+  before a separator.
 
 **Rule 4 matches a keyword INSIDE a name since card#11292, and its false positives are the same
 trade as rule 5's.** The shapes it was widened for were each measured passing whole: `PGPASSWORD=`,
@@ -4670,7 +4686,15 @@ value cannot follow:
 - **a password in plain prose with no keyword beside it**: `Log in to staging with hunter2`;
 - **a personal, company or project name**: `Ask Jane Doe at Acme Corp`. No rule looks for one. It reaches the
   wire through any free text: a `purpose`, a dispatch's `title`, a to-do's `title`, a search query, a commit message;
-- **a user name that ends its home path**: `cd /home/jane`. Rule 6 needs the separator after the name;
+- **a user name outside a home folder's path**: `ssh jane@db1`, `chown jane x`, `ls ~jane`, or a folder named after one
+  (`/var/mail/jane`, an agent's own `-home-jane-notes` project folder);
+- **a home path in a shape rule 6 does not read**: the part of a Windows user name after a space
+  (`C:\Users\Jane Doe`), a Windows path with no drive letter (`\Users\jane`, `\\server\home\jane`), `/users/jane` in
+  lower case with no drive, percent-encoded separators (`%2Fhome%2Fjane`), a domain's folder above the user's
+  (`/home/CORP/jane`), a dotted name that ends its path below another folder (`/mnt/backup/home/jane.doe`) or
+  straight after a flag's letter or an `@` (`-L/home/jane.doe`, `@/home/jane.doe`), a second path joined to the first
+  by a character that can be part of a name (`s@/home/jane@/home/bob@`), and a Windows path that changes separator
+  before the name (`C:/Users\jane`);
 - **a two-group compressed IPv6** (`fe80::1`) and a **single-label host outside a URL** (`ssh db1`,
   `Restart db-prod-01`).
 
@@ -4724,12 +4748,12 @@ spool and batch arithmetic in [§ 14](#14-every-number-and-where-it-comes-from) 
 These are unit tests over the sanitizer function, run in CI on both platforms. **They must be seen to
 fail before they are trusted** ([`docs/PLAN.md § 2`](../PLAN.md#2-design-first-gates--the-order-is-the-plan)):
 replace the sanitizer body with `s => s` and the table must go RED — **every fixture but 8, 14, 33,
-40, 46, 47 and 52–54**. 8 is stopped by the allowlist before the sanitizer runs, and its RED removes the allowlist. 14's
+40, 46, 47, 52–54 and 62**. 8 is stopped by the allowlist before the sanitizer runs, and its RED removes the allowlist. 14's
 required output on its profile *is* its input, so identity is the one substitution it cannot
 discriminate; [AT-2](#at-2-sanitizer-red-fixtures)'s fourth RED is the one that goes red on it, and
-that is why the profile has a RED of its own rather than riding this one. 33, 40 and 46 are the same shape on
+that is why the profile has a RED of its own rather than riding this one. 33, 40, 46 and 62 are the same shape on
 the descriptor profile: over-redaction pins whose required output is their input, each red under its
-own loosening (rule 9's TLD set, rule 4b's separators, rule 9's IPv6 group floor) rather than under
+own loosening (rule 9's TLD set, rule 4b's separators, rule 9's IPv6 group floor, rule 6's file names) rather than under
 identity. 47 and 52–54 are `purpose` rows whose output is their input: 47 is an ordinary description, and 52–54
 record what the rules leave on the wire, so a rule that starts to take one of them changes a row here. A fixture set that only
 ever passes proves nothing about the sanitizer; it proves the harness runs.
@@ -4748,7 +4772,7 @@ a re-read.
 | 2 | `Bash`, `psql "postgres://mez:s3cr3t-pw@db.example.com:5432/mezz" -c '\dt'` | 1, 9 (the host after rule 1's marker) | `Bash: psql "postgres://‹redacted›@‹redacted:host›:5432/mezz" -c '\dt'` |
 | 3 | `Bash`, `echo "${STRIPE_SECRET:-sk_live_51H8xYzAbCdEfGhIj}" > /tmp/k` | 2 (rules 3 and 4 then overlap the lock and are discarded) | `Bash: echo "${STRIPE_SECRET:-‹redacted›}" > /tmp/k` |
 | 4 | `Bash`, `deploy --host 203.0.113.47 --notify ops@example.org` | 8, 9 | `Bash: deploy --host ‹redacted:ip› --notify ‹redacted:email›` |
-| 5 | `Read`, `/home/aimlapm/projects/mezzanine/app/Http/Controllers/IngestController.php` | 6 (then rule 7 finds no run ≥ 32: `Controllers/IngestController` is 28) | `Read: ~/…/Controllers/IngestController.php` |
+| 5 | `Read`, `/home/jane/projects/mezzanine/app/Http/Controllers/IngestController.php` | 6 (then rule 7 finds no run ≥ 32: `Controllers/IngestController` is 28) | `Read: ~/…/Controllers/IngestController.php` |
 | 6 | `Bash`, `git commit -m "\x1b[31mline one\nline two"` — a literal ESC sequence and a literal newline | *(layer 1 takes the first line only)*, 10 | `Bash: git commit -m "line one` — one line, no ESC byte, no `[31m`, and the string `line two` appears nowhere |
 | 7 | `Bash`, the literal string `echo ` followed by `"` then the 2-byte `é` repeated 300 times then `"` — 611 bytes, no other rule's pattern present, and a character boundary that straddles byte 197 | 14 | exactly 200 bytes; valid UTF-8; ends with `…` (U+2026); the final `é` is whole, never a lone `0xC3`; `descriptor_truncated == true` |
 | 8 | `mcp__vault__read`, `{"password":"hunter2","path":"/prod/db"}` | *(none — layer 1 refuses the tool)* | `descriptor == null`, `tool_name == "mcp__vault__read"`, and the string `hunter2` appears nowhere in the emitted event |
@@ -4799,6 +4823,13 @@ a re-read.
 | 53 | `purpose`, `Ask Jane Doe at Acme Corp` | *(none)* | the input **unchanged**: a person's name and a company's pass, § 7.3's stated gap |
 | 54 | `purpose`, `Log in to staging with hunter2` | *(none)* | the input **unchanged**: a password in prose with no keyword beside it passes, § 7.3's stated gap |
 | 55 | `purpose`, `Copy ghp_ABCDEF1234567890abcdef1234 from /home/alice/notes.txt to ops@example.org` | 3, 6, 8 | `Copy ‹redacted:token› from ~/notes.txt to ‹redacted:email›` |
+| 56 | `Bash`, `cd /home/jane` | 6 (a home folder that ends the text) | `Bash: cd ~` |
+| 57 | `Bash`, `export PATH=/home/jane:/home/alice/bin:$PATH` | 6 (each folder of a `PATH` list on its own) | `Bash: export PATH=~:~/bin:$PATH` |
+| 58 | `Bash`, `cp /home/jane.doe/a.txt "/Users/jane";ls (/home/jane)>/home/alice` | 6 (a quote and shell punctuation end a name; a dot is part of one) | `Bash: cp ~/a.txt "~";ls (~)>~` |
+| 59 | `Bash`, `copy C:\Users\jane c:\users\alice\old "C:/Users/jane" /mnt/c/users/jane` | 6 (Windows: any letter case after a drive or a mount, either slash, the drive kept before a forward slash) | `Bash: copy ~ ~/old "C:~" /mnt/c~` |
+| 60 | `Bash`, `echo "{\"cwd\":\"C:\\Users\\jane\\notes\"}" file:///home/jane` | 6 (doubled backslashes, as JSON writes them, and a `file:` URL) | `Bash: echo "{\"cwd\":\"~/notes\"}" file://~` |
+| 61 | `purpose`, `List the files in /home/jane` | 6 (a purpose) | `List the files in ~` |
+| 62 | `Bash`, `git add src/home/index.js && ls /home /home/* /home/$USER` | *(none)* | the input **unchanged**: a file in a project folder called `home` and a home folder that names no user keep their text. Red when a name with a file extension after a mid-path `home` is taken |
 
 Fixtures **9, 10 and 11 are the credential-on-argv shapes rule 4 alone did not cover**: a
 space-separated `--password`, a `curl -u user:pass` with no `scheme://`, and a glued single-letter
@@ -4811,7 +4842,7 @@ the rule table being checked against each other rather than maintained twice: th
 purpose is the email and IP rules must not hand its input to an earlier rule.
 
 Fixture 8 is the one that matters most: it tests the allowlist, which is the control that holds when
-an input shape nobody anticipated arrives. Fixtures 1–4, 9–11, 18–32, 34–45, 48–51 and 55 test the second layer.
+an input shape nobody anticipated arrives. Fixtures 1–4, 9–11, 18–32, 34–45, 48–51 and 55–61 test the second layer.
 
 **Fixtures 18–46 are card#11292's** (34–46 from its review's first round, each of 34–45 seen
 leaking or mis-redacting on the change's previous head first). A pre-install audit by another seat drove `buildDescriptor` on
@@ -5810,7 +5841,7 @@ the two were equal.
 | `roundtable_agent_name_disagreed` | a `cross_project.identity` **was** readable here and the declared roundtable name differs from it ([§ 3.1](#31-the-seat-config-file)'s *`roundtable_agent_name`*) | `selftest`'s `rt_name_ok` fails on it, as `protocol_agent_name_in_roster` fails on `protocol_agent_name_disagreed`; the heartbeat carries the name as declared and `disagreed`, and no fleet-scope object resolves to this desk |
 | `protocol_agent_name_unchecked` | the seat declares a protocol agent name and **no coordination roster was readable on this box** to check it against ([§ 3.1](#31-the-seat-config-file)) | informational, and the fleet-wide measurement of how much of the join rests on an unchecked declaration. **It raises no `degraded` member on purpose**: the state rides every heartbeat as `protocol_agent_name_check`, dated by `uptime_s` beside it, which is strictly more than a badge carries |
 | `protocol_agent_name_disagreed` | a roster **was** readable here and the declared name is not a member of it — the two identity surfaces disagree ([§ 3.1](#31-the-seat-config-file)) | the `selftest` check `protocol_agent_name_in_roster` **fails**, so the act fails visibly and `selftest` carries the failure on every heartbeat; the name is emitted exactly as declared and **resolves to no desk**. **It raises no `degraded` member, deliberately**: the reporter is not degraded — it is reporting a coordination-config defect correctly — and badging the seat's own health would name the wrong subject |
-| `project_label_home_suppressed` | a `cwd` equal to the home directory, whose basename is the OS username, so `project_label` was sent as `null` ([§ 6.1](#61-sessionstart)) | informational, and the record that the § 1 non-goal is enforced rather than merely stated. It also distinguishes this `null` from a `null` caused by an absent `cwd` |
+| `project_label_home_suppressed` | a `cwd` that is a home directory, the seat's own or another account's, whose basename is an OS username, so `project_label` was sent as `null` ([§ 6.1](#61-sessionstart)) | informational, and the record that the § 1 non-goal is enforced rather than merely stated. It also distinguishes this `null` from a `null` caused by an absent `cwd` |
 | `todo_task_unknown` | card#12447 — a `todo_update` record named a task id the session's map did not hold ([§ 6.16](#616-todoprogress)): a list the harness kept across a `resume`, a compaction, a reporter upgrade or an `inferred_silence` reopen, which this reporter never saw created | informational, and **not** a `payload_key_missing.<key>` — that family's rise raises `harness_contract_moved`, and a healthy seat produces this on every resume; the entry is created from the text the update carries, and an in-progress update with none titles `null` rather than a stale step |
 | `todo_map_evicted` | card#12447 — a session's LRU map evicted its least-recently-touched entry to admit a new one ([§ 6.16](#616-todoprogress), the cap in [§ 14](#14-every-number-and-where-it-comes-from)) | informational: the session's titled id and title live outside the map, so an eviction moves no title; an evicted id that is updated later counts `todo_task_unknown` and titles from the text that update carries, if any |
 | `board_declaration_malformed` | card#12447 — the config carries a board declaration that declares nothing: one of `board_user_id` / `board_api_base` without the other, a `board_user_id` that is not an integer in `1…4,294,967,295`, or a `board_api_base` that is not an absolute `https://` URL within 256 B, or that carries userinfo — a base with a user or a password in it is refused as malformed, so the fingerprint's input never holds one ([§ 3.1](#31-the-seat-config-file)'s *`board_user_id` and `board_api_base`*); the heartbeat carries `null` for both and the seat keeps sending | informational — not a `degraded` member and not a `selftest` check (the `selftest` object's cap is exempt from a reduction rule on arithmetic a tenth member would break — [§ 6.14](#614-reporterheartbeat)); the `selftest` subcommand's `detail` names the offending key, and `docs/design/BOARD-TASK.md § 4.4`'s link pass sees an undeclared seat, which is the honest result |
@@ -7227,8 +7258,8 @@ recorded here because they are what a re-run will hit first:
   the table, never counted: a producer's executable copy is checked against the table's rows for its
   caller.
 - **RED:** replace the sanitizer with the identity function → **every fixture fails except 8, 14, 33,
-  40, 46, 47 and 52–54**: 8 is refused by the allowlist (the next RED is its), and the others are pins whose
-  required output *is* the input unchanged, covered by the fourth RED below and by card#11292's REDs, except 47 and
+  40, 46, 47, 52–54 and 62**: 8 is refused by the allowlist (the next RED is its), and the others are pins whose
+  required output *is* the input unchanged, covered by the fourth RED below, by card#11292's REDs and by rule 6's, except 47 and
   52–54, which pin what the rules let through. Then restore it and remove
   only the allowlist → fixture 8 fails alone (proving the layers are independently load-bearing).
   Then restore the allowlist and revert rule 5 to the pre-extension rule 4 → fixtures 9, 10 and 11
@@ -7240,6 +7271,8 @@ recorded here because they are what a re-run will hit first:
   pattern, rule 9's IPv6, URL-host and dotted-name passes — and exactly the fixtures that pin it fail.
   Loosen rule 9's TLD set to any letters and fixture 33 fails; give 4b's keyword-containing names a
   bare-space separator and 40 fails; drop the compressed-IPv6 group floor and 46 fails.
+- **Rule 6's REDs:** require a separator after the name and fixtures 56–61 fail, each with its planted name in the
+  output; take a name with a file extension below a mid-path `home` and fixture 62 fails alone.
 - **Fourth RED — the profile, which is the one this table could not previously go red on.** Point the
   `coord.subject` caller at the `descriptor` profile — the one-line change that undoes
   [§ 7.3](#73-redaction-rules-applied-in-this-order)'s narrowing — and **fixture 14 fails alone**, its
