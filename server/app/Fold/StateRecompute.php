@@ -496,10 +496,12 @@ class StateRecompute
      * subquery inside the statement the server does not use it to bound the range: a seat prompted and
      * not yet running a command would have every call it has walked, on every fold and sweeper pass.
      *
-     * A null `agent_scope` is not a helper's call, so the comparison is null-safe. A session that ended
-     * before the call began is one that was resumed: the fold leaves `ended_at` on a session that ended
-     * by exit (`Projector::sessionRef()`). A call whose event carried no session id has no session row,
-     * hence the outer join.
+     * A null `agent_scope` is not a helper's call, so the comparison is null-safe. A resume reopens its
+     * session (`Projector::sessionRef()`), so the end of the run before it is read from `started_at`, the
+     * newest run's start: a call older than that belongs to a run that ended. A session can still carry an
+     * `ended_at` older than the call: an offline close is stamped just after the newest event applied to a
+     * session, which a `tool.start` is not, and a resume's `session.start` can be lost. A call whose event
+     * carried no session id has no session row, hence the outer join.
      */
     private function stepCall(int $seatRef): ?int
     {
@@ -517,6 +519,8 @@ class StateRecompute
             ->whereRaw("NOT (calls.agent_scope <=> 'subagent')")
             ->where(fn ($ended) => $ended->whereNull('sessions.ended_at')
                 ->orWhereColumn('sessions.ended_at', '<', 'calls.opened_at'))
+            ->where(fn ($run) => $run->whereNull('sessions.started_at')
+                ->orWhereColumn('sessions.started_at', '<=', 'calls.opened_at'))
             ->orderByDesc('calls.opened_at')->orderByDesc('calls.id')
             ->value('calls.id');
     }

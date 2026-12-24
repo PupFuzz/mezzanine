@@ -935,11 +935,15 @@ already closed is a late close and takes D1's override path
 quiescence closed re-opens it, through the same path that re-opens a session the flusher closed on
 `inferred_silence` (card#11547), when it is stamped after the close (card#11561). Both closes are
 inferences that the session's next event disproves; a `clear`, a `logout` or any other `end_reason`
-the seat sent is its own observation and stays closed. Only the `inferred_silence` reopen counts `session_reopened` and `sessions.reopened`, because that counter's
+the seat sent is its own observation, and no other event of the ended session undoes it. **A `session.start` newer
+than the close does**: the harness keeps the `session_id` through a resume
+([D1 § 6.0](EVENT-SCHEMA.md#60-conventions-and-how-harness-payloads-are-read)), so that start is the seat's own
+observation that the session runs again. It re-opens a session however it was closed, and nulls a `stalled_since` whose
+clearer is already recorded, because the `ended_at` that kept `S` false is gone. Only the `inferred_silence` reopen counts `session_reopened` and `sessions.reopened`, because that counter's
 consequence is to re-derive the 90-minute rule
 ([D1 § 12.7](EVENT-SCHEMA.md#127-server-side-counters)): an offline reopen follows every seat that goes
 offline mid-session and comes back in it, says nothing about that number, and was counted once already,
-at the close, by `offline_quiesced_sessions`.
+at the close, by `offline_quiesced_sessions`; a resume after an exit follows no inference.
 The projections are idempotent upserts precisely so this path is ordinary rather than special.
 
 #### 4.6.1 The turn has no timer of its own
@@ -1251,9 +1255,11 @@ every gap between two commands and a helper's call replaces it; the step is neit
    not a helper's call, so it counts as the main agent's;
 2. it began at or after the seat's newest prompt: `opened_at` ≥ the greatest `sessions.turn_started_at`
    over **all** the seat's sessions. A seat with no recorded prompt has no step;
-3. its session has not ended since it began: `sessions.ended_at` is null, **or earlier than the call's
-   `opened_at`**. The second half keeps a resumed session's steps, because the fold leaves `ended_at` set
-   on a session that ended by exit and is then resumed under the same id.
+3. its session has neither ended nor been started again since it began. `sessions.ended_at` is null, **or earlier
+   than the call's `opened_at`**; and `sessions.started_at` is null or not later than it. A resume clears `ended_at`
+   ([§ 4.6](#46-every-open-fact-has-a-ceiling)) and moves `started_at` to the new run, so the second test is what ends
+   the steps of the run before it. The second half of the first keeps the step of a session closed offline after its
+   command began, and of one whose resume's `session.start` was lost.
 
 Every time compared is the seat's own event time, so no other clock enters the rule.
 
@@ -1273,7 +1279,7 @@ case [§ 6.5](#65-the-fold) lists as not converging, and the step inherits it.
 | the seat is prompted, in **any** of its sessions | none, until a command starts. A prompt in one terminal therefore clears the other terminal's step, running or finished |
 | the step's session ends: `/clear`, exit, or the reporter's silence close after 90 minutes | none |
 | the harness is killed with no `session.end`, and a new one is started and prompted | none. Until that prompt the dead session's step stands, with `turn_open` still true while the reporter's flusher keeps the seat's receipts coming — until its 90-minute silence close — and the seat reads `working` on the same evidence |
-| a session is resumed under its old id and runs a command | that call, with `turn_open` true once its prompt folds |
+| a session is resumed under its old id | none, until it runs a command: then that call, with `turn_open` true once its prompt folds |
 | the seat goes offline | kept, with `open` and `turn_open` false: quiescence stamps the session's end one millisecond after the newest event applied to a session, a `tool.start` is not applied to its session, and so a command started after the prompt is newer than that end. A desk that is offline draws no character, so it shows once the seat is live again |
 | the seat returns, in the same session | the same step, until its next command, which is the new one. `turn_open` stays false until a prompt, because only a prompt reopens a turn |
 
@@ -1836,7 +1842,8 @@ CREATE TABLE sessions (
   id            BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
   seat_ref      INT UNSIGNED NOT NULL,
   session_id    VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-  started_at    DATETIME(3) NULL,            -- event_time of session.start; null if never seen
+  started_at    DATETIME(3) NULL,            -- event_time of the NEWEST session.start, `compact` excepted (§ 6.5);
+                                             -- null if none was seen
   started_received_at DATETIME(3) NULL,
   start_source  ENUM('startup','resume','clear','compact','fork','unknown') NULL,
   project_label VARCHAR(48)  NULL,
@@ -2829,14 +2836,23 @@ fleet, so the guards stay. These guards follow from that:
 - **A `turn.end` older than the session's wire close** takes the close's effects on the turn
   record ([§ 4.6.1](#461-the-turn-has-no-timer-of-its-own)): `last_turn_background_tasks_open` is 0,
   and an `api_error` stall it opens records `stalled_cleared_by: session_end`.
-- **The reopen of an inferred close** ([§ 4.6](#46-every-open-fact-has-a-ceiling)) happens only for an
+- **The reopen of a close** ([§ 4.6](#46-every-open-fact-has-a-ceiling)) — an inferred one by any event of the
+  session, the seat's own by a `session.start` — happens only for an
   event newer than the close. An event stamped before it is history from the live session.
+- **The session start** (`started_at`, `start_source` and the labels) is guarded on `started_at` and holds the
+  session's newest run. A `session.start` with `source: compact` is the harness restarting its context inside a
+  running session, not a run, so it is written only where no start is recorded.
+- **A `session.end` older than `started_at`** ended an earlier run of a session that has since been resumed, so it
+  leaves the session open.
+- **Every `session.end` acts on what was there when it happened**: a call, a turn, a stall, a compaction or an
+  attention request that began after it is left alone.
 
 ⚠ **The guards cover pairs; they do not make every composition converge.** A per-group guard
 compares an event with what its own group holds. It cannot apply the effects a NEWER event of another
 kind would have had on it in order. Known compositions that still diverge from in-order delivery: a
-`session.end` older than activity already applied (its orphan-call and turn closes act on calls and
-turns opened after it); a `turn.start` or `tool.start` older than a session close, arriving after it
+`session.end` older than a `turn.start` already applied, where an earlier turn was still open (that turn leaves
+no record of its close); a `turn.end` older than both an exit and the resume after it (the exit's effects on the
+turn record are gone with `ended_at`); a `turn.start` or `tool.start` older than a session close, arriving after it
 (the turn or call opens in an ended session); a `turn.end` older than the open turn's start (it closes
 the newer turn); `compaction.start` / `compaction.end`, neither guarded (the group keeps no close
 time); and an `attention.request` older than activity already applied (it stays open). Card#11561 names
@@ -4256,7 +4272,7 @@ snapshot repeats per seat and the delta patches.
 | `model_label` | string | **yes** | ≤ 48 B | `"claude-opus-5"` |
 | `session` | object | **yes** | `null` when no session is open | see below |
 | `session.session_id` | string | no | ≤ 128 B, opaque | `"a7f2c918-…"` |
-| `session.started_at` | rfc3339_ms | **yes** | seat clock | `"2026-08-23T14:22:40.201Z"` |
+| `session.started_at` | rfc3339_ms | **yes** | seat clock; the session's newest run, so a resume moves it ([§ 6.5](#65-the-fold)) | `"2026-08-23T14:22:40.201Z"` |
 | `session.source` | enum | **yes** | D1's 6 members | `"clear"` |
 | `session.project_label` | string | **yes** | ≤ 48 B | `"mezzanine"` |
 | `session.harness_label` | string | **yes** | ≤ 32 B | `"claude-code/2.1.240"` |
@@ -6678,7 +6694,8 @@ status update — so every exit below is an event and none is a clock.*
   its `tool.start` (the call is created already closed and the late `tool.start` **does not reopen it**,
   counting `late_open` — [D1 § 8.6](EVENT-SCHEMA.md#86-server-side-interpretation-of-open-call-state)),
   and a superseded `turn.end` that must not overwrite a newer one. **Pairs** (card#11561): a `turn.end`
-  stamped before its session's `session.end` and an older `turn.start` arriving after a newer one each
+  stamped before its session's `session.end`, an older `turn.start` arriving after a newer one, a
+  `session.start` older than its session's end and a `session.end` older than its session's resume each
   end in the same session row and seat state whichever arrives first.
 - **RED:** apply state by arrival order (drop the `applied_*` comparator) → the older `turn.end` wins,
   the seat's last-turn record regresses, and a completed call reopens and renders `working` forever.
@@ -7609,13 +7626,13 @@ pointer, and what the read costs.
   prompt, and no eligible call since it.
 - **GREEN:** the step outlives its call and its turn, with `open` and `turn_open` each false in turn; a prompt in
   any session and the end of the step's own session leave `null`; a dispatch and a helper's call leave the step
-  as it was, and a call whose `agent_scope` is null becomes it; the resumed session's command is the step with
-  `turn_open` true while the seat's `open_turn` is false; the offline seat keeps its step, closed; one sweeper
+  as it was, and a call whose `agent_scope` is null becomes it; a resume leaves `null`, and the resumed session's command is the step with
+  `turn_open` true, as the seat's `open_turn` is; the offline seat keeps its step, closed; one sweeper
   pass fills a null pointer with no new event; a rebuild names the same call; `asked` is true only for an
   unresolved request naming the call. On the long history the statement the recompute ran is planned on
   `ix_step` with both columns bounding the range and no filesort, and reads fewer than ten index entries.
 - **RED, each seen to fail:** the scope test written `<> 'subagent'` (the null-scope call is dropped); the scope or
-  the dispatch condition removed; condition 3 written `ended_at IS NULL` alone (the resumed command is lost) or
+  the dispatch condition removed; condition 3 written `ended_at IS NULL` alone (the offline seat's step is lost), without its `started_at` test (the exited run's step returns with the resume) or
   removed; condition 2 bound on the step's own session (the other terminal's prompt clears nothing); only open
   calls selected; the pointer left to the fold alone (the sweeper pass fills nothing); the request matched on the
   seat instead of the call, or without its resolution. For the read: the prompt written as an inline subquery —
@@ -8251,7 +8268,7 @@ prints by name on every run rather than reporting a clean over it.
 | S16 | § 12.7 | The twenty-six server-side counters (and the `clock_skew_ms` gauge), each with its consequence — the coordination route's derived ones among them, enrolled there by pointer on card#12239; the set is re-derived by the gate, never counted by hand | [§ 7.1](#71-d1s-server-side-counters--where-they-live) (one row each: storage, surface, badge) |
 | S17 | § 6.14 | `enabled: false` renders **disabled** — a seat that is off and a seat that is gone must not look alike | [§ 4.2](#42-render-precedence), [§ 4.5](#45-link-states) |
 | S18 | § 6.14, § 9.3 | The `degraded` array is the badge source so a consumer never re-derives badges from raw counters; twelve members, closed | [§ 7.2](#72-this-planes-own-counters-and-badges) (server badges kept **separate**, never merged into D1's array), [§ 7.3](#73-how-the-reporters-own-counters-are-handled) |
-| S19 | § 6.2, § 12.7 | An event for a session closed by `inferred_silence` **re-opens it** server-side and counts `session_reopened`. An event also re-opens a session the sweeper closed when its seat went offline (`closed_by = server_offline`), and that reopen is not counted ([§ 4.6](#46-every-open-fact-has-a-ceiling)). Either reopen needs an event stamped after the close: an older one is history from the live session (card#11561) | [§ 4.6](#46-every-open-fact-has-a-ceiling), [§ 6.4](#64-ddl) (`sessions.reopened`) |
+| S19 | § 6.2, § 12.7 | An event for a session closed by `inferred_silence` **re-opens it** server-side and counts `session_reopened`. An event also re-opens a session the sweeper closed when its seat went offline (`closed_by = server_offline`), and that reopen is not counted ([§ 4.6](#46-every-open-fact-has-a-ceiling)). A `session.start` re-opens a session the seat itself ended, as a resume does, uncounted. Every reopen needs an event stamped after the close: an older one is history from the live session (card#11561) | [§ 4.6](#46-every-open-fact-has-a-ceiling), [§ 6.4](#64-ddl) (`sessions.reopened`) |
 | S20 | § 6.6 | A close with no open is **synthesized at the reporter**, so the ledger is total and the anomaly is a visible flag rather than a negative count | [§ 6.4](#64-ddl) (`calls.synthesized`), [§ 4.8](#48-what-may-never-mint-a-state) (the `match: synthesized` row: created already closed, flag stored and rendered) |
 | S21 | § 6.8 | The subagent title lives on `subagent.spawn` only; the consumer joins on `call_id`; a lost spawn yields a **title-less stop**, an honest orphan never papered over | [§ 8.2.1](#821-the-seat-state-object) (`subagents[].title` is nullable and **never invented** — a later `subagent.spawn` for the same `call_id` does fill it, and what is forbidden is deriving a title from anything else) |
 | S22 | § 6.11 | `used_pct_source` keeps the two branches distinguishable rather than silently averaged | [§ 8.2.1](#821-the-seat-state-object) (`context.source` rides every object; no aggregate mixes them) |
