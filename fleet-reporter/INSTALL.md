@@ -14,7 +14,8 @@ starts § 2.3.
 
 **A seat that runs the reporter applies every reporter update** ([README § Updating a seat](README.md#updating-a-seat--every-update-is-required)),
 with [Upgrading an existing seat](#upgrading-an-existing-seat). What each version brings is its row in
-[`UPDATES.md`](UPDATES.md). New functionality ships enabled, with no per-seat opt-in.
+[`UPDATES.md`](UPDATES.md). New functionality ships enabled, with no per-seat opt-in, except
+[light hooks](#light-hooks), which are off until a seat is switched.
 
 > **This page was `INSTALL-LINUX.md`** until card#12571, which replaced the runbook's bash blocks with
 > `install.js`; the old name is a redirect stub, because the crontab line every Linux seat carries names it.
@@ -27,6 +28,7 @@ with [Upgrading an existing seat](#upgrading-an-existing-seat). What each versio
 | `node install.js --token-file <path> [--site <url> --seat-id <id>] [--agent-name <n>] [--ca-file <path>] [--no-board]` | the first install: `prereqs`, `values` (from the file, or the flags for a v1 file), `backup`, `resolver`, `identity`, `board-identity`, `token-take`, `token-config`, `config-check`, then the install below. **For a seat the account already holds it is the [rotation](#rotating-a-sites-token)**; for another seat, a new seat in the target profile ([Several seats](#several-seats-on-one-account)) |
 | `node install.js [--site <url>] [--seat-id <id>] [--no-board]` | re-check and upgrade: `prereqs`, `backup`, `artifact`, `resolver`, `board-identity`, `hooks`, `todo-tools`, `supervisor`, `holder` and `restart` when owed, `config-check`, `selftest`, `health`, `arrival`, `ancestry` when the run changed anything. With no config it refuses, naming `--token-file`; a flag naming another seat or site than the config's refuses before anything runs |
 | `node install.js add-site --token-file <path> [--site <url>] [--ca-file <path>] [--site-name <n>]` · `remove-site <name>` | [Adding a site](#adding-a-site) and [removing one](#removing-one-site) |
+| `node install.js light-hooks on\|off` | [light hooks](#light-hooks), Linux only, off by default |
 | `node install.js statusline [--wrap <command>]` · `set-descriptors full\|paths\|none` | [the statusLine wrap](#the-statusline-wrap) and [the `descriptors` key](#descriptors) |
 | `node install.js issue-file --out <path> [--prompt]` | [a token file for a seat with no browser download](#a-token-file-without-a-browser-issue-file) |
 | `node install.js <step>` | that step alone ([By hand](#by-hand)) |
@@ -312,6 +314,26 @@ was D1 § 6.0's subscribed set, `Notification PermissionDenied(*) PermissionRequ
 PostToolUse(*) PostToolUseFailure(*) PreCompact PreToolUse(*) SessionEnd SessionStart Stop StopFailure
 SubagentStart SubagentStop UserPromptSubmit`, and the seat's `tool.start` and `tool.end` events have arrived
 since.
+
+### Light hooks
+
+`node install.js light-hooks on` changes what the seat's hooks run, on Linux. An ordinary hook starts a Node process
+each time the agent acts. A light hook is a line of shell that puts the action's details in a small in-memory folder
+and exits, and the flusher that is already running does the rest. What the site shows is the same. The rules, the
+bounds and the counters are D1 § 2.4.
+
+**Before you switch**, install this checkout's version (`node install.js`). The switch refuses, naming the reason and
+writing nothing, when the seat cannot have light hooks: `/run/user/<uid>` must be a folder in memory that only this
+account can open, and the paths must hold no space or quote. An account that no login session or lingering keeps
+present has no such folder.
+
+`on` writes `light_hooks` to the config, restarts the flusher, waits for the new one and then rewrites the hooks.
+An agent that is already running normally takes the new hooks at once, because Claude Code watches the file. Running `node install.js` again, or upgrading, keeps the setting.
+
+`node install.js light-hooks off` puts the ordinary hooks back. The flusher finishes what waits and removes the folder.
+A session still holding the light hooks runs the ordinary hook once the folder is gone. **Switch off before you go back
+to a version earlier than 0.11.0**: an earlier installer does not recognise the light commands and adds a second set
+beside them.
 
 ### `todo-tools` (card#12447)
 

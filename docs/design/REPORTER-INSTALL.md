@@ -19,7 +19,7 @@ claude on macos"*).
 > asking the user for **one thing**: where they saved or copied the seat's token file. It owns the
 > installer's shape, the token-file contract, the per-OS supervision, the acceptance tests the build
 > must pass, and the operator's rulings. It owns **no rule D1 already owns**: the per-OS paths are
-> [D1 § 2.1](EVENT-SCHEMA.md#21-one-file-four-subcommands) and [§ 3.1](EVENT-SCHEMA.md#31-the-seat-config-file),
+> [D1 § 2.1](EVENT-SCHEMA.md#21-one-file-and-its-subcommands) and [§ 3.1](EVENT-SCHEMA.md#31-the-seat-config-file),
 > the two flusher starts are [D1 § 2.3](EVENT-SCHEMA.md#23-the-flusher-must-be-alive-whenever-the-seat-is).
 > Where the design changes a claim a ratified document publishes, [§ 11](#11-the-amendment-ledger)
 > names the diff; the build lands it in the owning document, in the same PR as the code.
@@ -138,6 +138,7 @@ installer are one code path:
 | `node install.js <step> [args]` | that step alone, the by-hand fallback `INSTALL.md` describes |
 | `node install.js add-site --token-file <path> [--site <url>] [--ca-file <path>] [--site-name <n>]` · `remove-site <name>` | today's *Adding a site* and *Removing one site* (`INSTALL-LINUX.md:794-844`, `:2148-2168`). `add-site` runs **`token-take` and the default removal exactly as the main invocation does** ([§ 4.3](#43-the-take-rule)); a v2 file's identity must equal the config's and its `ingest_url` must match no configured site; a v1 file **requires `--site`**, since it carries none; `--ca-file` sets the new site's `ca_file` as the main invocation's does; then the writer's `add-site` mode and the flusher restart. `remove-site` refuses the last site and restarts |
 | `node install.js statusline [--wrap <command>]` · `set-descriptors full\|paths\|none` | Step 4 (b)'s wrap (`INSTALL-LINUX.md:1090-1110`, with the cost the runbook measured) and Step 3's one-key rewrite (`:1075-1088`); each restarts the flusher as the runbook says. **On `win32` the wrap is unmeasured** (W4: *"not applied on Windows … nothing here measured it"*, `:2504-2505`) and `statusline` **refuses** there, naming that |
+| `node install.js light-hooks on\|off` | Linux, off by default: the switch of [D1 § 2.4](EVENT-SCHEMA.md#24-light-hooks--a-hook-that-delivers-and-a-flusher-that-interprets). `on` refuses by name, before anything is written, a seat that cannot have them: no private in-memory `/run/user/<uid>`, a path the hook command cannot carry, an installed artifact of another version, or an `sh` under which a trial run of the command, on a temporary tray with a `node` that does nothing, exits non-zero or prints. Then the config, the flusher's restart, and the hooks last. `off` rewrites the config and the hooks; the running flusher drains the tray and removes it. The `hooks` step follows the config, so a re-run or an upgrade keeps the seat's choice. R-lin-3 holds it |
 | `node install.js issue-file --out <path> [--prompt]` | the two by-hand **v1 producers** for a seat with no browser download. **Extraction is today's writer's** (`INSTALL-LINUX.md:684-705`, `TOKEN`/`SHAPE` at `:573`): the input must hold **exactly one** line matching `^\s*token\s+(mzn_[A-Za-z0-9_-]{43})\s*$`; every other line is echoed with every token-shaped substring replaced by `<redacted>`; zero or two token lines refuse. Without `--prompt` the input is stdin, where the issuer pipes `php artisan mezzanine:ingest-token:issue` (today's `FR_TOKEN_OUT`, `:910-925`) — **and a stdin that is a terminal is refused** (*"pipe the issue command in, or use --prompt"*), so a token is never typed into an echoing terminal. `--prompt` reads from `/dev/tty` with echo off (today's (a′), `:1023-1034`), **restores the terminal mode on every exit path** (success, refusal, signal), refuses when there is no terminal, and is **Linux and macOS only**: on `win32` there is no `/dev/tty`, and the subcommand refuses by name. The file is written `0600`, `wx`, one line; the prefix alone is printed. `parseIssueOutput` is exported and AT-28 Case P's stdin leg (D1 `EVENT-SCHEMA.md:8047`) drives it |
 | `node install.js --uninstall` | [§ 3.5](#35-uninstall) |
 | `node install.js --paths` | the resolved platform table, which R-all-1 holds against D1 |
@@ -153,7 +154,7 @@ profile: `--claude-config-dir <dir>`, else `$CLAUDE_CONFIG_DIR` (set in a sessio
 profile of its own), else `~/.claude`. **The `~/.claude` profile's seat is the account's first and has the
 platform table's paths, unchanged**; any other profile's seat — whether or not the account holds a seat yet —
 gets `seats/<seat_id>/` under the config and spool directories, a `--config <its config>` suffix on every hook
-and status-line command ([D1 § 2.1](EVENT-SCHEMA.md#21-one-file-four-subcommands)), its own supervisor entry
+and status-line command ([D1 § 2.1](EVENT-SCHEMA.md#21-one-file-and-its-subcommands)), its own supervisor entry
 ([§ 3.4](#34-supervision-per-os)), and a `claude-config-dir` file in its config directory recording the profile,
 which `uninstall` and the rotation read. The artifact, its fixtures and the attempt directories are the
 account's, shared. **Which seat a run is for** is decided before anything is written (`resolveSeat`): `--seat
@@ -341,7 +342,8 @@ is not secret: `AGENT-INSTALL.md:88`). Revoking is the operator's act.
 
 ⭐ **Per seat** (card#13118). `--uninstall --seat <seat_id>` removes one seat: its hooks from its own profile's
 `settings.json`, its config directory, its supervisor entry and flock file, its spool. A bare `--uninstall` on an
-account holding several seats refuses and lists them. **The first seat's directories hold every other seat's**
+account holding several seats refuses and lists them. The seat's tray, when it has light hooks, is removed after the
+flusher has stopped, because what waits there is not redacted. **The first seat's directories hold every other seat's**
 (`seats/` under the config and spool directories), so its uninstall refuses while any further seat remains, and
 when it runs it removes its own files and never a `seats/` directory. **The artifact goes with the account's last
 seat and no earlier**: it is every seat's hooks' target. With another seat left, the attempt-directory sweep
@@ -605,6 +607,7 @@ says; **all** = the three runners, **lin/win/mac** = that runner, **seat** = the
 | R-all-12 | `AGENT-INSTALL.md` holds verbatim the `mzn_` rule and the timeout sentence (prose rules no guard sees otherwise) | all |
 | R-lin-1 | the crontab block written once, `INSTALL-LINUX.md:1543`'s line at `188e5fce` for the same inputs with the live-lock test ahead of it and no other byte changed, under `flock -n` with `COORD_CONFIG=`; the cron thread starts the flusher; ancestry PASS; a hook's flusher holding the lock ⇒ ancestry UNVERIFIED, never FAIL | lin |
 | R-lin-2 | the crontab line starts no node while `flusher.lock` was touched in the last minute, and starts one for an absent lock or an older one; RED: the line without the test starts a node under a fresh lock, and a test that ignores the lock's age never replaces a dead flusher | lin |
+| R-lin-3 | `light-hooks on`: each refusal by name with nothing written; every hook but `SessionStart` the light command, no `timeout` key, the user's entries and every other key unchanged, the real tray untouched by the trial run, one hook run through the wired command spooled by the running flusher; `hooks` again ⇒ no byte changed, and with no runtime directory ⇒ the ordinary hooks and the reason; `off` ⇒ `settings.json` byte-equal to before and the tray gone; `--uninstall` from light hooks ⇒ no hook and no tray | lin |
 | R-win-1 | the supervisor step starts the flusher and waits for a live lock; with the start disabled it ends `NO FLUSHER` exit 1 and `arrival` is never reached; ACLs on config, token directory and artifact pass | win + seat |
 | R-win-2 | a profile path with a space: the hook command quoted; the installer's own paths handled | win |
 | R-mac-1 | the plist: 0600, `command -v node`'s path, `StartInterval 60`, `RunAtLoad`, `COORD_CONFIG`; the stub `launchctl`'s three loaded states each get their one action; an equal plist ⇒ `already current`, nothing called; a restart owed ⇒ `kickstart -k` on the label after the stop by pid | mac |
