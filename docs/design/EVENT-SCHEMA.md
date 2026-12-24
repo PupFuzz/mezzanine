@@ -8573,6 +8573,7 @@ the switch. The seat has light hooks ([§ 2.4](#24-light-hooks--a-hook-that-deli
   size check.
 - **Redaction**: after a drain no file under the seat's home holds a payload's text. RED: a broken delivery's text
   in the log.
+- **The cost**: the step's median processor time is under a fifth of today's hook's, the two run in turn.
 - **A running flusher**: twenty steps at once arrive once each on the watch; a lost tray is counted; an older
   delivery is not stamped back in time. RED: no watch; the delivery's bare time.
 
