@@ -6,9 +6,9 @@ amendment to the document that owns the surface ([§ 13](#13-which-documents-cha
 the build PR that makes them true, never with this file. When the build has landed, or the design is
 refused, this file is history.
 
-**Revised after an independent review** found eight defects in the first version's details. Each was
-checked against the code and each was right; [§ 17](#17-what-the-review-changed) lists them and where
-they are closed.
+**Revised after two independent reviews.** The first found eight defects in the first version's
+details; each was checked against the code and each was right. The second accepted the design subject
+to the corrections now applied. [§ 17](#17-what-the-reviews-changed) lists both.
 
 ---
 
@@ -20,61 +20,56 @@ all of the cost: about 0.4 seconds of processor time per action. A second report
 is already running all the time on every seat.
 
 **What would change.** For most actions, the step would no longer start Node. It would be one small
-shell line that drops the action's details into a private tray held in memory and exits. The flusher
-picks the tray up and does the work the Node program does today: it reads the details, strips secrets,
-and writes the notes. The floor is meant to show the same; the trial checks this.
+shell line that drops the action's details into a private folder held in memory and exits. The flusher
+picks them up and does the work the Node program does today: it reads the details, strips secrets, and
+writes the notes. The floor is meant to show the same; the trial checks this.
 
 **Expected saving.** For this step only, measured on the same very busy machine: about 445 milliseconds
-of processor time per action becomes about 7, plus about 3 in the flusher. That is 96 to 97% less for
-the step.
+of processor time per action becomes about 10 (7 for the step, 3 in the flusher). That is about 98% less
+for the step.
 
 **What is not improved.**
 
 - Session start, `/clear` and compaction each still start Node once.
 - The status line still starts Node each time it is drawn, on seats that use the reporter's status line.
 - The agent still waits for the step: about 0.2 seconds on a very busy machine, against several seconds
-  today. Running the step without waiting was measured on card#15512 and puts notes out of order, so it
-  is not available.
-- Notes reach the floor about a second after the action only once two pending changes are in (the
-  flusher waking on activity, and that wake also watching the tray). Without them, up to ten seconds.
+  today. Running the step without waiting was measured on card#15512 and puts notes out of order.
+- Notes reach the floor about a second after the action only once two pending changes are in
+  (card#15511 and #647, the second extended to watch the folder). Without them, up to ten seconds.
+- macOS and Windows seats, and Linux seats without the memory folder, keep today's step.
 
-**How secrets are protected.** Today the raw details exist only in the memory of the Node program, and
-secrets are stripped before anything is written. In this design the raw details wait in a file in a
-memory-backed folder that only the seat's own account can open, and the flusher deletes each file as it
-reads it. **Raw details could reach disk if the machine runs short of memory**: the system may then
-move memory to its swap space on disk. That is also true of the Node program's memory today, and no
-option examined avoids it. The memory-backed folder exists on Linux only, so **macOS and Windows keep
-today's step**.
+**Secrets, and your rule.** Today the unredacted details exist only inside the Node program's memory,
+and secrets are stripped before anything is written. In this design the unredacted details wait in a
+file, in a memory folder that only the seat's own account can open, until the flusher reads and deletes
+it. A memory folder is not a disk, but **if the machine runs short of memory the system may move it to
+its swap space, which is on disk**. The Node program's memory can be moved there today in the same way.
+So this touches your rule that secrets are redacted before anything reaches disk: it does not write
+them to disk itself, and it cannot promise the system never will.
 
 **What could go wrong.**
 
-- If the flusher stops, notes wait in the tray. If the flusher freezes while still running, notes also
-  wait; once 128 are waiting, each action goes back to starting Node (today's cost), and that Node
-  program replaces a frozen flusher after 90 seconds, as it does today. Past a hard limit, notes are
-  dropped and the seat shows a badge.
-- If the memory-backed folder is not there (after a restart, or because the system removed it when the
-  account logged out), each action runs today's Node step instead, so nothing is lost but nothing is
-  saved until the folder is back. Notes that were waiting in a removed folder are lost, and the seat
-  shows a badge.
+- If the flusher stops or freezes, notes wait in the folder. At every 64th waiting note the step starts
+  one Node program, which replaces a dead flusher, or a frozen one after 90 seconds, as happens today.
+  If more than 512 notes are waiting, further notes are dropped and the seat shows a badge.
+- If the memory folder is not there (after a restart of the machine, or because the system removed it
+  when the account logged out), each action runs today's Node step instead: nothing is lost and nothing
+  is saved until the folder is back. Notes that were waiting in a removed folder are lost, with a badge.
+- A note larger than 16 megabytes is dropped, with a badge.
 - The flusher becomes the only program that understands the notes, so a flusher bug affects every note.
 - At the moment of an upgrade or rollback, one action can show as still running until the agent's turn
   ends.
-- This is more moving parts than today. [§ 5.8](#58-is-this-too-much-mechanism) counts them and names
-  the smaller design.
 
 **What you are asked to decide.**
 
-1. **Approve this shape for Linux seats, as a trial on one sandbox seat first?** Recommended: yes, after
-   its two prerequisites have landed (card#15511 and #647).
-2. **Where the raw details wait.** Recommended: the memory-backed folder, accepting that raw details can
-   reach swap when memory is short, as they can today. The alternative is an ordinary private folder on
-   disk: a smaller design with the same saving, which would also work on macOS, but every action's raw
-   details would be written to disk for about a second (longer while the flusher is stopped) and a
-   deleted file is not scrubbed.
-3. **macOS and Windows.** Recommended: leave them as they are until the Linux trial has a result.
-4. **A trial that is switched on per seat.** The reporter's install guide says new functionality ships
-   enabled with no per-seat switch. Recommended: allow this one exception for the trial, then make it
-   the default on every Linux seat that has the memory-backed folder.
+1. **A one-day trial on one Linux sandbox seat**, after card#15511 and #647 have landed, turned on by a
+   switch for that seat alone. (The install guide says new features ship switched on everywhere; the
+   trial is an exception to that.) **Pass mark:** the seat's reporter processor use falls clearly, no
+   notes are lost, and the floor shows the same activity as before. Recommended: yes.
+2. **Whether a memory folder is acceptable for unredacted details, given swap.** Recommended: yes,
+   because the exposure is the one the Node program's memory already has. The alternative that was
+   examined, an ordinary private folder on disk, is simpler and would also work on macOS, but it
+   **breaks your rule outright**: every action's unredacted details would be written to disk for about
+   a second, and a deleted file is not scrubbed. If neither is acceptable, the reporter stays as it is.
 
 ---
 
@@ -164,7 +159,7 @@ existing hook section (`withSeatWriter` → `foldIndex` → `handleHook`) run in
 |---|---|---|---|---|
 | — | Today: Node per hook | 445 ms | 10.7 s median | 100% |
 | A | Node's compile cache (`NODE_COMPILE_CACHE`) | 376 ms against 394 ms (earlier run, n = 150 each) | unchanged | 95% |
-| B | **Shell step drops a file in a private tray; the flusher interprets** | first form: 7.4 ms step + 3.1 ms interpretation = 10.5 ms. Revised form (§ 5.2's delivery path), re-measured at load 131: 6.9 ms + 3.1 ms = 10.0 ms | 130–220 ms median across the runs (a shell that does nothing took 13–30 ms in the same runs; at load 45–60 the earlier run's shell + `cat` waited 40–60 ms) | 2.2–2.4% |
+| B | **Shell step drops a file in a private tray; the flusher interprets** | first form: 7.4 ms step + 3.1 ms interpretation = 10.5 ms. Revised form (§ 5.2's delivery path), re-measured at load 131: 6.9 ms + 3.1 ms = 10.0 ms | 130–220 ms median across the runs (a shell that does nothing took 13–30 ms in the same runs; at load 45–60 the earlier run's shell + `cat` waited 40–60 ms) | 2.2–2.4%: about 98% less |
 | B′ | B, delivering under a temporary name and renaming | 9.5 ms + 3.1 ms = 12.6 ms (the `mv` is a second process) | 161 ms median | 2.8% |
 | C | HTTP hook posts to the flusher on loopback | no process; 2.0 ms receive (0.9 ms on a kept-alive connection) + 3.1 ms = about 5 ms in the flusher. The harness's own cost to send is not measured | 45 ms median round trip from a Node client; the harness's client was not exercised | about 1%, plus the unmeasured send |
 | D | Small compiled helper writes the file | 1.3 ms + 3.1 ms = 4.4 ms | 34 ms median | 1.0% |
@@ -181,7 +176,7 @@ What each option turns on:
 |---|---|---|---|---|
 | Flusher not running | Files wait; delivered when it returns; bounded | Connection refused: the event is **lost**, and the user sees a `hook failed` notice per action | as B | unchanged from today |
 | Flusher frozen | The agent is not held; events wait; § 5.5 says how it is replaced | Each action waits up to the hook `timeout` | as B | unchanged |
-| Very large payload | One file, cut at 2 MiB by `ulimit -f` and then dropped, counted | Whole body crosses loopback (12.7 ms per MB measured) | as B | unchanged |
+| Very large payload | One file, cut at 16 MiB by `ulimit -f` and then dropped, counted, with a badge | Whole body crosses loopback (12.7 ms per MB measured) | as B | unchanged |
 | Partial payload | Parsed strictly before it is removed: left while young, counted and dropped when old, never interpreted | Aborted request, counted | as B | n/a |
 | 20 at once | 20 of 20 files intact at 2 KB and 300 KB, three runs each | 300 of 300 answered, 20 in flight | as B | today's write-lock contention |
 | Another local account reading | Cannot: the tray's whole path is closed to other accounts (§ 5.1) | Can, by **binding the port while the flusher is down** and receiving raw payloads; neither end can detect it | as B | n/a |
@@ -219,9 +214,9 @@ anything on the tray's path. On the measuring host it is `tmpfs`
 
 **Eligibility, checked and not assumed.** The installer wires the light step only if `/run/user/<uid>`
 exists, is owned by the account, is mode `0700`, and reports the `tmpfs` file-system type; otherwise it
-refuses light mode by name and wires today's hooks. The flusher repeats the check at start and whenever
-it creates the tray. If it fails there, the flusher removes the tray and counts `inbox_not_memory`;
-with no tray, every step runs today's hook.
+refuses light mode by name and wires today's hooks. The flusher makes the same check when it creates
+the tray, and at no other time. If it fails there, the flusher creates no tray and counts
+`inbox_not_memory`; with no tray, every step runs today's hook.
 
 `ensureInbox()` runs at flusher start, on every pass, and in `deliver`. A tray created where this
 flusher had already seen one is counted `inbox_lost`, which raises `lossy`: files may have been waiting
@@ -242,43 +237,56 @@ For each hook except `SessionStart`, the installer writes one shell-form command
 `<cfg>` are absolute paths; `<cfg>` is the seat's ` --config <path>` or nothing, as today.
 
 ```sh
-: fleet-reporter-light 1; exec 2>/dev/null; D='<tray>'; [ -O "$D" ] || { node '<js>' hook <Hook><cfg>; exit 0; }; set -C; set -- "$D"/*; [ $# -gt 128 ] && { node '<js>' deliver <Hook><cfg>; exit 0; }; ulimit -c 0; ulimit -f 4096; cat >"$D/<Hook>.$$"; exit 0
+: fleet-reporter-light 1; exec 2>/dev/null; D='<tray>'; [ -O "$D" ] || { node '<js>' hook <Hook><cfg>; exit 0; }; set -C; set -- "$D"/*; [ $# -gt 512 ] && exit 0; ulimit -c 0; ulimit -f 32768; cat >"$D/<Hook>.$$"; [ $# -ge 64 ] && [ $(($# % 64)) -eq 0 ] && node '<js>' rouse<cfg>; exit 0
 ```
 
 | Part | Job |
 |---|---|
 | `: fleet-reporter-light 1` | A no-op the installer recognises the command by, with a form version |
-| `exec 2>/dev/null` … `exit 0` | P-1 and P-2: no output and exit 0 on every path (measured for: delivered, tray missing, tray not owned, over-size payload) |
-| `[ -O "$D" ] \|\| { node … hook …; }` | The tray must exist and be owned by this account, or the step is today's hook. Measured against a directory owned by another account: exit 0, nothing written there |
+| `exec 2>/dev/null` … `exit 0` | P-1 and P-2: no output and exit 0 on every path |
+| `[ -O "$D" ] \|\| { node … hook …; }` | The tray must exist and be owned by this account, or the step is today's hook. Run against a directory owned by another account: exit 0, nothing written there |
 | `set -C` | Never writes over an existing file, so a recycled pid cannot truncate a file the flusher is reading |
-| `[ $# -gt 128 ] && { node … deliver …; }` | 128 files waiting means the flusher is not draining. The step then starts Node, which checks the flusher's lock and replaces a dead or frozen flusher exactly as a hook does today (`maybeRespawnFlusher()`), enforces the hard bounds, and delivers the payload behind the others |
-| `ulimit -c 0` | A `cat` killed for exceeding the size limit leaves no core file holding the payload (measured: none) |
-| `ulimit -f 4096` | 2 MiB per payload, in 512-byte blocks (unit checked under `dash` and `bash --posix`); an over-size file is cut, and the drain counts and drops it |
-| `cat >"$D/<Hook>.$$"` | The delivery: one file per event |
+| `[ $# -gt 512 ] && exit 0` | The hard bound: with more than 512 files waiting, the step drops (so the tray holds at most 513). The flusher counts `inbox_full_seen` when a drain finds the bound reached, which raises `lossy`; the step cannot count what it dropped |
+| `ulimit -c 0` | A `cat` killed for exceeding the size limit leaves no core file holding the payload (run: none) |
+| `ulimit -f 32768` | 16 MiB per payload, in 512-byte blocks (unit checked under `dash` and `bash --posix`); an over-size file is cut, and the drain counts and drops it |
+| `cat >"$D/<Hook>.$$"` | The delivery, always by `cat`: one file per event |
+| `[ $# -ge 64 ] && [ $(($# % 64)) -eq 0 ] && node … rouse` | When the count of waiting files is a multiple of 64, and only then, **one** Node start. `rouse` reads no payload: it replaces a dead or frozen flusher exactly as a hook does today (`maybeRespawnFlusher()`). A flusher that is not draining therefore costs one Node start per 64 events, not one per event |
+
+Run under `dash` and `bash --posix` with a stub `node`, for 0, 63, 64, 65, 128, 512 and 513 files
+waiting: exit 0 every time; delivered in every case but 513; the stub called once at 64, 128 and 512
+and not otherwise.
+
+**No `timeout` key is written**, on the light entries, on `SessionStart`, or anywhere: as today. The
+step's fall-back and `SessionStart` start Node, and a Node hook took 3 to 11 s on the measuring host; a
+timeout below that would cancel it and lose the event with nothing counted.
 
 **The command can never be a shell syntax error.** `sh` exits 2 on one, and exit 2 blocks a tool call.
 The installer refuses light mode unless each path matches `^[A-Za-z0-9_./:@+-]+$` (the rule its cron
-line already uses, `CRON_SAFE`), writes each inside single quotes, and runs the finished command once
-under the seat's `sh` with an empty payload, requiring exit 0 and no output, before writing it.
+line already uses, `CRON_SAFE`), writes each inside single quotes, and before writing the command runs
+it once under the seat's `sh` with an empty payload, **against a temporary directory as the tray and a
+stub `node` first on `PATH`**, never the real tray or the real hook, requiring exit 0 and no output.
 
-Registered **without `async`**, with `timeout: 5`. card#15512 measured that `async` hooks break order
-(2 of 10 pairs matched with 20 at once) and pile up processes, so waiting for the step is the only
-route to correct order, and this design is the only route to a short wait.
+**One recogniser.** Every place that recognises a reporter command (wiring, removal, the other-seat
+refusal, `checkPreserved()`, uninstall) goes through `parseReporterCommand()`, which is extended to
+parse the light form. No second parser is written.
 
-**Bounds.** Below 128 waiting files the shell bounds the tray at 128 × 2 MiB = 256 MiB in the worst
-case. Above it, every delivery is by Node, which refuses and counts `inbox_dropped` (raising `lossy`)
-past 2,048 files or 64 MiB in total. The file system's own size limit is the last bound. All four
-numbers are proposals for D1 § 14; real payload sizes were not measured.
+Registered **without `async`**. card#15512 measured that `async` hooks break order (2 of 10 pairs
+matched with 20 at once) and pile up processes, so waiting for the step is the only route to correct
+order, and this design is the only route to a short wait.
 
-### 5.3 `SessionStart`, and `deliver`
+**Bounds.** At most 513 files of at most 16 MiB each. The product, about 8 GiB, is a ceiling no real seat is expected
+to approach, and the file system's own size limit sits under it; real payload sizes were not measured.
+The numbers are proposals for D1 § 14.
+
+### 5.3 `SessionStart`, `deliver` and `rouse`
 
 `SessionStart` runs `node <js> deliver SessionStart`. `deliver` calls `ensureInbox()`, replaces a dead
-or frozen flusher as a hook does today, enforces the hard bounds, and writes its stdin into the tray.
-If the tray cannot be created it runs the `hook` path instead. It interprets nothing otherwise.
+or frozen flusher as a hook does today, and writes its stdin into the tray. If the tray cannot be
+created it runs the `hook` path instead. `rouse` is `deliver` without a payload.
 
 This keeps a Node start at every session start, `/clear` and compaction. It is there so that a session
 starting after a restart of the machine finds the flusher and the tray ready, and as a second
-recovery point beside the 128-file rule.
+recovery point beside the every-64th rule.
 
 ### 5.4 The drain
 
@@ -291,28 +299,36 @@ every wake from a watch on the tray ([§ 9](#9-work-in-flight)).
 `set-descriptors` takes effect at *"the next tool call … and nothing restarts"*, because every hook
 reads the config. The drain keeps the promise: it re-reads the config when the file's modification
 time or size has changed, and interprets with what it read. When `enabled` is `false` the drain deletes
-waiting files without interpreting them, which is what a hook does today.
+waiting files without interpreting them, which is what a hook does today. **When the re-read fails**
+(the file is missing, unreadable or invalid), the drain interprets nothing and deletes nothing: the
+files wait and the next drain tries again. It never falls back to the previous config.
 
-**Each pass of the drain:**
+**Each drain:**
 
 1. List the files. Sort by modification time in nanoseconds; break ties by lifecycle rank of the hook,
    then by name; and place a `PreToolUse` ahead of a `PostToolUse` or `PostToolUseFailure` carrying the
    same `tool_use_id`. Ties are real: 2,000 files created back to back on `tmpfs` shared 197 distinct
    modification times.
-2. For each file: read it and **parse it strictly, before unlinking**. Strict means `JSON.parse`
-   succeeds, the value is an object, and its `hook_event_name` equals the hook in the file's name.
-   `parsePayload()` is never used here: it returns `{}` for broken input, and `{}` as a `PostToolUse`
-   has no `tool_use_id`, so `matchClose()` falls through to its sole-open rule and closes whatever
-   single call is running.
-   - Passes: unlink, then interpret.
-   - Fails, and the file is younger than 2 s: leave it. Its writer may not have finished; a JSON object
-     is not valid until its last byte, so a partial file can never pass.
-   - Fails, and older: unlink, count `inbox_unreadable`. Never interpreted.
+2. For each file, inside its own `try`: read it and **parse it strictly, before unlinking**. Strict
+   means `JSON.parse` succeeds, the value is an object, and its `hook_event_name` equals the hook in
+   the file's name. `parsePayload()` is never used here: it returns `{}` for broken input, and `{}` as a
+   `PostToolUse` has no `tool_use_id`, so `matchClose()` falls through to its sole-open rule and closes
+   whatever single call is running.
+   - Passes: unlink. **If the unlink fails, skip the file**; it is not interpreted, so it can never be
+     interpreted twice. Otherwise interpret.
+   - Fails, and the file is younger than 30 s: leave it. Its writer may not have finished; a JSON object
+     is not valid until its last byte, so a partial file can never pass. 30 s is above the longest wait
+     a step showed on the measuring host.
+   - Fails, and older: unlink, count `inbox_unreadable`, which raises `lossy`. Never interpreted.
+   - An error thrown while handling one file is logged and counted, and the drain goes on to the next.
 3. Interpret: `withSeatWriter` → `foldIndex` → `handleHook`, with **one delivery time** for the whole
    section.
+4. A long drain works in batches: after each batch it renews the flusher's lock and yields to the event
+   loop, so a full tray neither lets the lock go stale nor starves the lanes.
 
-**One delivery time.** The file's modification time (raised to this drain's previous one if lower) is
-the section's clock, and everything inside the section reads that clock and no other. Today
+**One delivery time.** The file's modification time is the section's clock, **raised to the last stamp
+this flusher wrote** if it is lower, whatever wrote that stamp: an earlier delivery, a reap, an
+inferred close or a heartbeat. Everything inside the section reads that clock and no other. Today
 `journal()` stamps each record with its own `now()`, and `touchSession()` passes `now()` to the index.
 Left alone, every record of a drained batch would carry the drain's time: a call's fallback duration
 would be near zero, two `/clear` signals minutes apart would land inside the pairing windows
@@ -327,20 +343,21 @@ in, and lock ages. A context sample whose own time is later than the event's is 
 Unlink-then-interpret is **at most once**: a flusher that dies between the two loses that one payload,
 the exposure a killed hook has today.
 
-`event_time` is therefore the hook's time. The server's fold applies last-write-wins on
-`(event_time, seq_epoch, seq)` (`server/app/Fold/Ordering.php`), so that is what it needs. A light
-seat's spool can then hold a `context.sample` ahead of an older tool event; D1 § 10.1 rule 4 already
-allows non-monotonic `event_time` within a seat, and the amendment adds this cause.
+`event_time` is therefore the hook's time, never earlier than what this flusher has already written.
+The server's fold applies last-write-wins on `(event_time, seq_epoch, seq)`
+(`server/app/Fold/Ordering.php`). Another process's line (a `context.sample` from `statusline`) can
+still sit in the spool ahead of an older drained event; D1 § 10.1 rule 4 already allows non-monotonic
+`event_time` within a seat, and the amendment adds this cause.
 
 ### 5.5 Recovery when the flusher is not draining
 
 | State | Today | In this design |
 |---|---|---|
-| Flusher dead | Any hook starts one once the lock is 90 s old; cron within 60 s | Cron within 60 s; `deliver` at a session start; any step once 128 files wait |
-| Flusher alive but frozen (holds the cron `flock`, so cron does nothing) | Any hook replaces it once the lock is 90 s old | `deliver` at a session start; any step once 128 files wait. Until then events wait, they are not lost |
-| Flusher cannot start at all | Hooks spool to disk up to 32 MiB; nothing is sent | The tray fills to its hard bound; then drops, counted |
+| Flusher dead | Any hook starts one once the lock is 90 s old; cron within 60 s | Cron within 60 s; `deliver` at a session start; `rouse` at every 64th waiting file |
+| Flusher alive but frozen (holds the cron `flock`, so cron does nothing) | Any hook replaces it once the lock is 90 s old | `deliver` at a session start; `rouse` at every 64th waiting file. Until then events wait, they are not lost |
+| Flusher cannot start at all | Hooks spool to disk up to 32 MiB; nothing is sent | The tray fills to its bound; then drops, and the next flusher that drains counts it |
 
-The difference is the frozen flusher on a quiet seat: fewer than 128 events and no session start means
+The difference is the frozen flusher on a quiet seat: fewer than 64 events and no session start means
 its events wait until one of those happens. They arrive late and in order.
 
 ### 5.6 What stays
@@ -357,21 +374,22 @@ Uninstall removes the light commands and deletes the tray.
 
 ### 5.8 Is this too much mechanism?
 
-The review's findings added: an eligibility check, an ownership test, a fall-back to today's hook, a
-strict parse, a section clock threaded through the journal, a drain before the restart reap, a config
-re-read, a 128-file rule and a watch on the tray. That is nine pieces for one shell line.
+Two reviews added: an eligibility check, an ownership test, a fall-back to today's hook, a strict
+parse, a section clock threaded through the journal, a drain before the restart reap, a config
+re-read, an every-64th recovery rule and a watch on the tray. That is nine pieces for one shell line.
 
-Five of them (strict parse, section clock, drain before the reap, config re-read, recovery rule) follow
-from the one decision that produces the saving: interpretation moves out of the hook. Any design that
-avoids them keeps interpretation in the per-action process, which needs a JSON parser and the
-reporter's logic there, which is Node, which is the cost. No smaller design gets most of the saving
-without them.
+Six of them (strict parse, section clock, drain before the reap, config re-read, recovery rule, the
+watch) follow from the one decision that produces the saving: interpretation moves out of the hook.
+Any design that avoids them keeps interpretation in the per-action process, which needs a JSON parser
+and the reporter's logic there, which is Node, which is the cost. No smaller design gets most of the
+saving without them.
 
-The other four exist only because the tray is memory-backed. **The smaller design is the same shape
+The other three exist only because the tray is memory-backed. **The smaller design is the same shape
 with the tray as a `0700` directory inside the seat's spool on disk**: it always exists and is always
-owned by the account, so there is no eligibility check, no ownership test, no fall-back for a missing
-tray, no loss at logout, and it would run on macOS unchanged. Its saving is the same. Its price is
-decision 2: every action's raw payload is written to disk for about a second.
+owned by the account, so there is no eligibility check, no ownership test and no fall-back for a
+missing tray, and no loss at logout; it would run on macOS unchanged. It still needs the watch. Its
+saving is the same. Its price is decision 2: every action's raw payload is written to disk for about a
+second, which breaks the operator's rule outright.
 
 ## 6. Secrets
 
@@ -384,7 +402,7 @@ reads it: about a second with the tray watched, up to 10 s on the timer alone, a
 returns if it is not draining, within the bounds of § 5.2. Exactly:
 
 - It is not written to a file system on disk by the reporter. The check that the tray is `tmpfs` is
-  made at install and at run time (§ 5.1).
+  made at install and when the flusher creates the tray (§ 5.1).
 - It may be written to swap by the kernel under memory pressure, as a hook's memory may be today.
 - No core file of the delivering `cat` is written (`ulimit -c 0`).
 - No other account can read it, create the tray, or stand in for it (§ 5.1).
@@ -420,10 +438,9 @@ else is refused).
 - **An older installer run on a light seat** does not recognise the light commands. It adds its own
   `node … hook` entries beside them and installs its older artifact, whose flusher does not drain. The
   seat then reports once, through the Node hooks, while the light steps fill a tray nobody reads, up to
-  the 128-file rule, after which each step also starts Node. **This design cannot prevent it**: the
+  512 files, with one Node start at every 64th. **This design cannot prevent it**: the
   older installer is already shipped. What it does: `UPDATES.md` names the explicit off as the step
-  before any downgrade; the older artifact has no `deliver`, so the over-128 branch does nothing and
-  exits 0. One harm remains and is stated rather than hidden: once that tray is gone (a restart of the
+  before any downgrade; the older artifact has no `rouse`, so that branch does nothing and exits 0. One harm remains and is stated rather than hidden: once that tray is gone (a restart of the
   machine), each light step falls back to `node … hook` beside the older installer's own entry, and
   every event is reported twice until the light commands are removed.
 - **Old and new together.** The harness re-reads edited settings under live sessions, and a tray can
@@ -452,18 +469,18 @@ else is refused).
 | Hazard | Mechanism | The check that catches it |
 |---|---|---|
 | `/run/user/<uid>` is removed under a running seat | The login manager removes it when the account's last login session ends; whether agents left running in a terminal multiplexer keep it alive was **not verified** | No loss of new events: every step runs today's hook. Waiting files are lost: `inbox_lost`, raising `lossy`. The saving is lost until the next login: the heartbeat carries whether the tray exists, and the trial reads it over a day |
-| The tray is on something other than `tmpfs` | An unusual system | The eligibility check, at install and at run time |
-| The tray's file system fills | Its size limit is reached | `cat` fails, the step exits 0, the event is lost silently; the flusher reads the tray's free space each pass and counts `inbox_low_space`, raising `lossy` |
+| The tray is on something other than `tmpfs` | An unusual system | The eligibility check, at install and when the flusher creates the tray |
+| The tray's file system fills | Its size limit is reached by something else in `/run/user/<uid>` | `cat` fails or writes a cut file, and the step exits 0. A cut file is counted `inbox_unreadable` with a badge; a file that could not be created at all is lost with nothing counted. **Not detected**, by decision: the bound of § 5.2 keeps the reporter from filling it, and a free-space probe on every pass was judged not worth its cost |
 | The tray path in `settings.json` and the flusher's disagree | The `seat_id` changed without the hooks step | Both are derived from the config by one function; the installer's verify step and `selftest` compare them |
 | A flusher bug now affects every event | One interpreter | The equivalence test in [§ 12](#12-steps-and-tests); the trial on one seat |
 | Interpretation costs more on a real seat | The 3.1 ms figure used fixture payloads and a short journal | The trial records the flusher's processor time per hour before and after |
 | The wait is not small enough | The step is waited for, and nothing else is available | The trial records it. There is no fallback: `async` is ruled out |
-| A payload over 2 MiB is ordinary | Sizes were not measured | `inbox_unreadable` on the trial seat; the bound is then raised |
+| A payload over 16 MiB is ordinary | Sizes were not measured | `inbox_unreadable` raises `lossy` on the seat |
 | A step under other `sh` variants | Only `dash` and `bash --posix` were run | The installer runs the finished command under the seat's own `sh` before wiring it |
 
 **Deliberately not defended:** the crossing of § 8; a dead flusher together with a recycled pid for
-the same hook name (the newer event is refused by `set -C`, in a state already bounded by the 128-file
-rule); a process running as the seat's own account, which can already read the config token; root.
+the same hook name (the newer event is refused by `set -C`, in a state where the flusher is already
+not draining); a process running as the seat's own account, which can already read the config token; root.
 
 ## 11. The population this covers
 
@@ -487,8 +504,9 @@ rule); a process running as the seat's own account, which can already read the c
 
 **Step 1: the Linux trial.** In one reporter release: `ensureInbox()` with the eligibility check, the
 drain (strict parse, section clock, config re-read, the drain before the restart reap), the watch on
-the tray, the `deliver` subcommand, the `inbox_*` counters; and in the installer, the `light_hooks`
-switch, the path validation, the dry run of the command, and uninstall's removal of the tray. No seat
+the tray, the `deliver` and `rouse` subcommands, the `inbox_*` counters; and in the installer, the
+`light_hooks` switch, `parseReporterCommand()` extended to the light form, the path validation, the
+dry run of the command against a temporary tray and a stub `node`, and uninstall's removal of the tray. No seat
 changes unless the switch is turned on.
 
 Tests, each seen to fail before it is trusted:
@@ -507,42 +525,55 @@ Tests, each seen to fail before it is trusted:
 5. **Config takes effect at the next action.** `set-descriptors none`, then one action, with no
    restart: the event carries no descriptor. `enabled: false`: waiting files are deleted, nothing is
    emitted. Seen failing with the config loaded once.
-6. **Recovery.** With the flusher stopped by signal (a process the test started), 129 deliveries: the
-   129th starts `deliver`, and after the lock is 90 s old on the test clock a new flusher owns the
-   seat and everything delivered arrives in order.
+6. **Recovery, without a pile-up.** With the flusher stopped by signal (a process the test started),
+   600 deliveries: Node is started at the 64th, 128th … waiting file and at no other; 513 files are
+   delivered and the rest dropped; after the lock is 90 s old on the test clock a new flusher owns the
+   seat, everything delivered arrives in order, and `inbox_full_seen` is counted once.
 7. **Redaction.** The sanitizer's red fixtures go through the tray; afterwards no file under the
    temporary home contains a fixture secret (`find … | xargs grep -l`, not a recursive grep), no core
    file exists, and the tray reports `tmpfs`. Seen failing with a tray on disk.
 8. **Ownership.** With the tray path pointing at a directory owned by another account, or absent: the
    step writes nothing there and today's hook runs.
 9. **Never blocks, never exits non-zero, never prints**, for: delivered, tray missing, tray not owned,
-   tray read-only, over-size payload, 128 waiting, hard bound reached, no `node` on `PATH`.
+   tray read-only, over-size payload, 64 waiting, 512 waiting, no `node` on `PATH`.
 10. **Twenty at once**, at 2 KB and 300 KB, with a drain running: every payload interpreted once.
 11. **No false badge.** A first install and a start after the tray's parent was emptied raise no
     `lossy`; a tray removed under a running flusher does.
 12. **Installer round trip** in a temporary home: on, re-run without the option (still on), explicit
     off, uninstall (tray gone); everything outside the reporter's entries byte-identical
     (`checkPreserved()`); a path with a quote or a space is refused before anything is written.
-13. **Cost.** The measurement of § 15 is re-run; the step and the drain are each held to a ceiling.
+13. **A slow fall-back still arrives.** With no tray and a `node` that takes 12 s to run the hook,
+    the event is in the spool afterwards; and no reporter entry in the written settings carries a
+    `timeout` key. Seen failing with `timeout: 5`.
+14. **A drain survives its own failures.** A file whose unlink fails is interpreted zero times; a
+    file that throws does not stop the files after it; an unreadable config leaves every file waiting
+    and the next drain, with the config restored, delivers them; a full tray drained in one go leaves
+    the flusher's lock fresh throughout.
+15. **Time never runs backwards within the flusher.** A delivery older than the flusher's last
+    written stamp is stamped at that stamp.
+16. **The dry run touches nothing real.** After an install, the real tray holds no file from it and
+    the real hook was not started.
+17. **Cost.** The measurement of § 15 is re-run; the step and the drain are each held to a ceiling.
 
-**First real use:** one sandbox seat for a day, compared with its own previous day on processor time
-per hour, the wait per step, `tombstone_late_close`, synthesized pairs, the `inbox_*` counters, and
-whether the tray survived the day. **Step 2:** the default on eligible Linux seats. **Step 3:** the
+**First real use:** one sandbox seat for a day, compared with its own previous day. **Pass mark:**
+the reporter's processor time per hour falls clearly; no notes are lost (every `inbox_*` loss counter
+is zero, and `tombstone_late_close` and synthesized pairs are no higher than the day before); and the
+floor shows the same activity. Also recorded: the wait per step, and whether the tray survived the day. **Step 2:** the default on eligible Linux seats. **Step 3:** the
 operator's decision for macOS and Windows.
 
 ## 13. Which documents change
 
 With the build PR, not with this file:
 
-- `docs/design/EVENT-SCHEMA.md` (D1): § 2.1 (the `deliver` subcommand, the tray); § 2.2 (a rule on where
+- `docs/design/EVENT-SCHEMA.md` (D1): § 2.1 (the `deliver` and `rouse` subcommands, the tray); § 2.2 (a rule on where
   raw stdin may rest, with the swap qualification; P-5 restated for the step); § 2.3 (recovery, § 5.5);
   § 3.1 (`light_hooks`; the config is re-read by the drain); § 8.3 (the drain precedes the restart
   reap); § 9.3 (the `inbox_*` counters and which raise `lossy`); § 10.1 rule 4; § 11.1 (the tray in the
-  layout) and § 11.2 (the section clock); § 14 (128, 2 MiB, 2,048, 64 MiB, 2 s, 5 s); § 13 (the tests).
+  layout) and § 11.2 (the section clock); § 14 (64, 512, 16 MiB, 30 s); § 13 (the tests).
 - `docs/design/REPORTER-INSTALL.md`, `fleet-reporter/INSTALL.md`, `INSTALL-LINUX.md`, `README.md`,
   `UPDATES.md`: the switch, eligibility, the upgrade order, the explicit off before a downgrade, and the
   sentence *"New functionality ships enabled, with no per-seat opt-in"*, which the trial is an exception
-  to (decision 4).
+  to (decision 1).
 
 ## 14. Seen in passing
 
@@ -567,8 +598,9 @@ first set and 131 for the re-measurement, on 4 cores.
 - **Re-measurement of the revised step:** the delivery path of § 5.2 (ownership test, count, both
   `ulimit`s, quoted path) into a directory under `/run/user/<uid>`, with and without the rename, n = 25
   each. The two fall-back branches were then run under `dash` and `bash --posix` against a stub `node`:
-  exit 0 on every path, and the stub recorded `hook` for a missing tray and `deliver` for 130 waiting
-  files. Their cost is today's Node start and was not re-timed.
+  exit 0 on every path. The final form's count rules were run the same way (§ 5.2). The cost of a
+  fall-back is today's Node start and was not re-timed; the final form's delivery path differs from
+  the timed one by two integer tests and was not re-timed either.
 - **Interpretation:** a copy of `fleet-reporter.js` with its internal section functions exported, one
   process, 200 `PreToolUse`/`PostToolUse` pairs of fixture shape through `withSeatWriter` → `foldIndex`
   → `handleHook`, each payload round-tripped through JSON; `process.cpuUsage()` over the loop. With a
@@ -587,7 +619,7 @@ first set and 131 for the re-measurement, on 4 cores.
   all. One host was looked at.
 - The harness's cost to send an HTTP hook, and to start a `command` hook; the second is common to every
   option but C.
-- The share of events each hook holds, and real payload sizes: option E has no figure and the four
+- The share of events each hook holds, and real payload sizes: option E has no figure and the
   bounds are proposals.
 - Absolute timings on a quiet host. Only ratios are claimed.
 - card#15512's measurement of `async` is taken from the coordinator's report, not re-run or read.
@@ -597,23 +629,40 @@ first set and 131 for the re-measurement, on 4 cores.
 - A shared-file append was tried as a comparison for "20 at once" and the trial was badly built, so no
   figure from it is used.
 
-## 17. What the review changed
+## 17. What the reviews changed
 
-Each finding was checked against the code before the plan was changed. None was wrong.
+**First review.** Each finding was checked against the code before the plan was changed. None was
+wrong. Where the second review changed a closure, the row says so.
 
 | | Finding | Confirmed by | Closed in |
 |---|---|---|---|
-| B1 | `tmpfs` can be swapped, so "in memory, not on disk" was untrue | `cat /proc/swaps` on the measuring host shows swap in use | Summary and decision 2 say it; § 5.1 and § 6 state it exactly; the `tmpfs` check runs at install and at run time. No memory-only route avoids swap, and delivering less needs a parser (§ 5.1) |
+| B1 | `tmpfs` can be swapped, so "in memory, not on disk" was untrue | `cat /proc/swaps` on the measuring host shows swap in use | Summary and decision 2 say it; § 5.1 and § 6 state it exactly; the `tmpfs` check runs at install and when the flusher creates the tray. No memory-only route avoids swap, and delivering less needs a parser (§ 5.1) |
 | B2 | `/dev/shm` is world-writable; a vanished tray could be recreated by another account | `stat -c '%a %U' /dev/shm` prints `1777 root` | The tray moves to `/run/user/<uid>`, whose path no other account can create; the step tests `[ -O ]`. What remains between test and write: only root or the account itself can replace the directory |
 | B3 | Unlink before parse lost a file still being written; `parsePayload()` turned broken input into `{}`, which closed an unrelated call | `parsePayload()` returns `{}`; `matchClose()` with no reference and one open call returns it as `sole_open` | Strict parse before unlink, `parsePayload()` excluded (§ 5.4). Rename was measured (+2.6 ms, a second process) and not chosen, because a partial JSON object can never pass a strict parse |
 | B4 | `journal()` stamps its own `now()` | `journal()`; also `touchSession()` | One delivery time is the section's clock for the journal, the index and the emitter; later context samples are ignored (§ 5.4) |
 | B5 | The restart reap ran before the first drain | `flusherMain()`: the `reporter_restart` reap precedes the loops | A drain runs before that reap (§ 5.4) |
 | B6 | The flusher loads its config once | `flusherMain()`; `INSTALL.md` promises the next tool call uses a new `descriptors` value | The drain re-reads on change; `enabled: false` deletes waiting files uninterpreted (§ 5.4) |
-| B7 | Only `SessionStart` could replace a frozen flusher | `maybeRespawnFlusher()` runs in every hook today; cron's `flock -n` does nothing while the lock is held | The 128-file rule starts `deliver`, which does today's check (§ 5.2, § 5.5). The remaining difference is stated there |
+| B7 | Only `SessionStart` could replace a frozen flusher | `maybeRespawnFlusher()` runs in every hook today; cron's `flock -n` does nothing while the lock is held | Every 64th waiting file starts one `rouse`, which does today's check (§ 5.2, § 5.5); the second review replaced a rule that started Node for every event past 128. The remaining difference is stated there |
 | B8 | "Shippable alone" contradicted its prerequisites | `watchSpool()` in #647 filters to bucket files | Prerequisites listed; the tray watch is in step 1 (§ 9, § 12) |
 
-Also closed: a total-size bound (§ 5.2); a validated, quoted path and a dry run so `sh` cannot exit 2
+Also closed: a bound on the tray (§ 5.2); a validated, quoted path and a dry run so `sh` cannot exit 2
 (§ 5.2); `ulimit -c 0`; no `lossy` on install or restart (§ 5.1); an older installer (§ 8, with what
 cannot be prevented); a later run without the option (§ 5.7); uninstall deletes the tray (§ 5.7); the
 HTTP option's wrong reason removed and the valid ones kept (§ 3, § 4); "fewer hooks" marked not
 evaluated instead of dismissed (§ 4).
+
+**Second review.** It accepted the design subject to these, all applied:
+
+| | Correction | Where |
+|---|---|---|
+| Blocker | No `timeout` key on any reporter entry: a 5 s timeout would cancel a Node fall-back that takes 3 to 11 s on a loaded host and lose the event uncounted | § 5.2; test 13 |
+| 1 | Always deliver with `cat`; one Node start at each multiple of 64 waiting files; drop at 512, counted by the flusher | § 5.2, § 5.5; test 6 |
+| 2 | An unreadable file is kept for 30 s, not 2 s | § 5.4 |
+| 3 | A config that cannot be re-read leaves the files waiting; nothing is deleted or guessed | § 5.4; test 14 |
+| 4 | The installer's dry run uses a temporary tray and a stub `node` | § 5.2; test 16 |
+| 5 | A delivery's time is raised to the last stamp this flusher wrote | § 5.4; test 15 |
+| 6 | Long drains renew the lock and yield; errors are caught per file; a failed unlink skips the file | § 5.4; test 14 |
+| 7 | 16 MiB per payload; `inbox_unreadable` raises the badge | § 5.2, § 5.4 |
+| 8 | The on-disk tray avoids three mechanisms, not four: it still needs the watch | § 5.8 |
+| 9 | One recogniser, `parseReporterCommand()`, extended | § 5.2 |
+| Trim | `tmpfs` is checked at install and at tray creation only; `inbox_low_space` is dropped, and § 10 says what is then not detected | § 5.1, § 10 |
