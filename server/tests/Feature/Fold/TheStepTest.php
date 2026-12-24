@@ -179,8 +179,9 @@ class TheStepTest extends FeedTestCase
         $this->foldAll([$this->sessionEnd('prompt_input_exit')]);
         $this->assertNull($this->step());
 
-        // Resumed under the same id: the call is still older than the session's end.
+        // Resumed under the same id: the session is open again, and the call belongs to the run before it.
         $this->foldAll([$this->sessionStart('resume')]);
+        $this->assertNull($this->sessionRow()->ended_at, 'the control: the resume reopened the session');
         $this->assertNull($this->step(), 'a call opened before its session ended came back as the step');
     }
 
@@ -217,8 +218,8 @@ class TheStepTest extends FeedTestCase
         ]);
         $this->foldAll([$this->sessionStart('resume'), $this->prompt(), $this->start($this->ulid())]);
 
-        $this->assertNotNull($this->sessionRow()->ended_at, 'the control: the fold left the exit on the row');
-        $this->assertFalse((bool) $this->state()->open_turn, 'the control: the seat-wide fact does not see this turn');
+        $this->assertNull($this->sessionRow()->ended_at, 'the control: the resume reopened the session');
+        $this->assertTrue((bool) $this->state()->open_turn);
         $this->assertSame(['Bash', true, true],
             [$this->step()['tool_name'], $this->step()['open'], $this->step()['turn_open']]);
     }
