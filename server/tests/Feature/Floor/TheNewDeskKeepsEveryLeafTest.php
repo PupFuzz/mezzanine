@@ -322,7 +322,12 @@ class TheNewDeskKeepsEveryLeafTest extends TestCase
             $this->assertGreaterThan(0, $shipped['intern_forms'][$form], "the painter probe painted no intern {$form} — that half of A23 reads nothing");
         }
 
+        // § 6.2 A17: the leg's scene carried the heartbeat's row, with a frame to run.
+        $this->assertSame([['animation_id' => 'A17', 'frames' => 1]], $shipped['room_tick']['effects']);
+
         $controls = [
+            "a heartbeat's room tick given a point to flash at" => ['../floor/scene.js',
+                "target: 'band', frames: motion ? 1 : 0", "target: 'band', at: band?.clock ?? null, frames: motion ? 1 : 0"],
             'the badge text drawn at its desk-local offset' => ['../floor/painter.js', 'x: e.x + e.text_dx, id', 'x: e.text_dx, id'],
             // In-box displacements (review r2): each stays inside the box, so only the equality reds.
             "the chip's rect drawn 40 px right of its element" => ['../floor/painter.js',

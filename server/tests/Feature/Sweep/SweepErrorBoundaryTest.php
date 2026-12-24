@@ -44,7 +44,7 @@ class SweepErrorBoundaryTest extends SweepTestCase
         $this->assertSame('idle', $this->state($cRef)->render_state);
 
         // POISON THE MIDDLE SEAT — § 2.3's unseeded cursor clock, exactly as AT-D2-21's fourth RED
-        // constructs it: the head has moved and the ingest's one-shot seed did not run.
+        // constructs it: the head has moved and the ingest's seed did not run.
         $this->deliver($this->heartbeats(1));
         DB::table('seat_state')->where('seat_ref', $this->seatRef)
             ->update(['fold_cursor_received_at' => null]);

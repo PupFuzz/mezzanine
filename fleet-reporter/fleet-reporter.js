@@ -67,7 +67,7 @@ const lazy = (name) => require(name);
  * change to a file a reporter update ships, and `bin/reporter-version-guard.py` fails a PR that changes
  * one without moving it, so two different builds never report the same version. Each version's row in
  * `fleet-reporter/UPDATES.md` says what an upgrading seat must apply. */
-const REPORTER_VERSION = '0.8.0';
+const REPORTER_VERSION = '0.9.0';
 const SCHEMA_VERSION = 1;
 
 /* ── Every number, from § 14 and the section that derives it ──────────────────────────────── */
@@ -76,13 +76,18 @@ const K = {
   DATA_CAP: 3072,                // § 4.3 data object
   DESCRIPTOR_CAP: 200,           // § 7.4
   TITLE_CAP: 120,                // § 7.4
+  SANITIZE_MAX: 4096,            // § 7.3 the characters of one value the redactor reads
   BATCH_EVENTS: 200,             // § 4.4
   BATCH_BYTES: 262144,           // § 4.4 256 KiB
   SPOOL_BYTES: 33554432,         // § 11.3 32 MiB
   RESIDENCY_MS: 8 * 86400000,    // § 11.3 8 days
-  FLUSH_MS: 10000,               // § 9.1 — the ONLY flush trigger; see the README on § 11.5's
-                                 // unimplemented "≥ 50 queued events" leg, and why `50` is not
-                                 // parked here as a constant nothing reads
+  FLUSH_MS: 10000,               // § 9.1 — the seat pass and each lane's timer pass; for a spooled line, the
+                                 // backstop behind the spool watch
+  WAKE_LINGER_MS: 100,           // § 11.5 — a wake waits this long, so one hook's several lines travel together
+  WAKE_GAP_MS: 2000,             // § 11.5 — a wake-driven drain starts no sooner than this after that lane's
+                                 // previous one, or after a timer pass that sent spooled lines. It bounds what a
+                                 // busy agent's reporting costs its host, and a seat's requests under § 12.3's limit
+  WAKE_MISSED_AFTER_MS: 2000,    // § 11.5 — the age past which an unannounced line counts `flush_wake_missed`
   HEARTBEAT_MS: 60000,           // § 9.1
   SUBAGENT_IDLE_MS: 60000,       // § 14 *Subagent idle threshold* (card#12451) — a bound subagent with no call open under
                                  // it and no hook from it for this long is reported `idle` (§ 6.15); held equal to § 14's cell
@@ -777,17 +782,34 @@ function proxyAuthorization(u) {
 }
 /* § 7.3 RULE 3's SHAPE LIST, and the ONE copy of it: the sanitizer runs this regex as rule 3 and the
  * log sink below runs it as `redactSecrets`' shape leg, so a prefix added for one is added for both.
- * A JWT is a shape with a known prefix too — a base64url `{"…` header and payload, `eyJ` each — so it
- * is an alternative here rather than a second mechanism (card#11292). Three prefixes carry a tighter
+ * A JWT is a shape with a known prefix too — a base64url `{"…` header and payload, `eyJ` each — and
+ * `credentials()` joins it to the list. Three prefixes carry a tighter
  * body than the shared `[A-Za-z0-9_-]{8,}`, because the bare prefix is also ordinary text: `npm_`
  * takes only an unbroken alphanumeric body, so the `npm_config_*` environment names stay; `SG.` needs
  * SendGrid's two dotted parts; and PyPI's is matched with the base64 of `pypi.org` every token starts
  * with, so a `pypi-server` package name stays. */
-const CRED_PREFIX_RE = /\b(?:(?:gh[pousr]_|github_pat_|sk-|sk_live_|sk_test_|rk_live_|rk_test_|whsec_|xox[abposr]-|AKIA|ASIA|glpat-|AIza|hv[sb]\.|ya29\.|dop_v1_|shpat_|pypi-AgEIcHlwaS5vcmc|mzn_|mzr_)[A-Za-z0-9_-]{8,}|npm_[A-Za-z0-9]{30,}|SG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}|eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*)/g;
+const CRED_PREFIX_RE = /\b(?:(?:gh[pousr]_|github_pat_|sk-|sk_live_|sk_test_|rk_live_|rk_test_|whsec_|xox[abposr]-|AKIA|ASIA|glpat-|AIza|hv[sb]\.|ya29\.|dop_v1_|shpat_|pypi-AgEIcHlwaS5vcmc|mzn_|mzr_)[A-Za-z0-9_-]{8,}|npm_[A-Za-z0-9]{30,}|SG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,})/g;
+/* The JWT alternative. The optional part is what makes it one: `credentials()` skips a match without it. */
+const JWT_RE = /\beyJ[A-Za-z0-9_-]{8,}(\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*)?/g;
+/* Rule 3's matches, leftmost first over the two patterns. A run that opens like a JWT and is not one is passed
+ * once: `eyJ-eyJ-eyJ-…` holds a start every four characters, and each would read the run to its end. */
+function credentials() {
+  const jwt = matcher((s, from) => {
+    JWT_RE.lastIndex = from;
+    let m; while ((m = JWT_RE.exec(s)) !== null && !m[1]);
+    return m;
+  });
+  const next = [CRED_PREFIX_RE, jwt].map((re) => ({ re, m: undefined }));
+  return matcher((s, from) => {
+    for (const n of next) if (n.m === undefined || (n.m && n.m.index < from)) { n.re.lastIndex = from; n.m = n.re.exec(s); }
+    const [a, b] = next.map((n) => n.m);
+    return a && (!b || a.index <= b.index) ? a : b;
+  });
+}
 function redactSecrets(s) {
   let out = String(s);
   for (const v of SECRET_VALUES) if (v) out = out.split(v).join('‹redacted:token›');
-  return out.replace(CRED_PREFIX_RE, '‹redacted:token›');
+  return applyRule({ s: out, locks: [] }, credentials(), () => mark('', '‹redacted:token›', '')).s;
 }
 
 /* ── Append-only filesystem primitives (§ 11.1) ──────────────────────────────────────────────
@@ -1052,26 +1074,163 @@ function logLine(spoolDir, role, msg) {
  * the blob rule before it could be shortened to something a human can read.
  * ════════════════════════════════════════════════════════════════════════════════════════════ */
 
-function overlapsLock(locks, s, e) {
-  for (let i = 0; i < locks.length; i++) if (s < locks[i][1] && locks[i][0] < e) return true;
-  return false;
+/* EVERY PASS BELOW READS THE TEXT IN TIME PROPORTIONAL TO ITS LENGTH, because a hook runs them while the agent
+ * waits. A pattern that opens with a repeated class is tried again from every character of a long run and reads
+ * to the run's end each time, so such a pattern starts only where a run starts: a later start in the same run ends
+ * at the same place and can match only if the first one does. A rule whose pattern cannot say that is a `matcher`:
+ * `lastIndex` and `exec`, as a sticky RegExp has them, over a function from (text, position) to the next match. */
+function matcher(find) {
+  return { lastIndex: 0, exec(s) {
+    const m = find(s, this.lastIndex);
+    if (m && m.open === undefined) this.lastIndex = m.index + m[0].length;
+    return m;
+  } };
 }
 
+/* THE WINDOW. Only the first `K.SANITIZE_MAX` characters are read, back to the last whitespace, and nothing after
+ * them is sent. No secret shows because of the cut:
+ *   - a match with no whitespace in it is wholly before the cut or wholly after it;
+ *   - a match that can hold whitespace and needs its far end to be one — a quoted value, a `${V:-…}` default, a
+ *     terminal title sequence — is reported as `open` when the text ends inside it, and `applyRule` cuts the text
+ *     again before it. Without the second cut its value would read as words.
+ * So under a cut the text is what the rules make of the whole input, only shorter, or it ends in a marker. */
+function windowOf(s) {
+  if (s.length <= K.SANITIZE_MAX) return { s, locks: [], cut: false };
+  return Object.assign(cutAtSpace(s.slice(0, K.SANITIZE_MAX + 1), []), { cut: true });
+}
+function cutAtSpace(s, locks) {
+  let i = s.length - 1;
+  while (i > 0 && !/\s/.test(s[i])) i--;
+  return { s: s.slice(0, Math.max(i, 0)), locks: locks.filter((L) => L[1] <= i) };
+}
+
+/* A pattern whose far end may be missing: `isOpen(m)` says the text ended first. That is no match, and nothing
+ * after it is either, unless the window made the end. */
+function closing(re, isOpen, cut) {
+  return matcher((s, from) => {
+    re.lastIndex = from;
+    const m = re.exec(s);
+    if (!m || !isOpen(m)) return m;
+    return cut ? { open: m.index } : null;
+  });
+}
+
+/* Rules 4b and 4c's value: a quoted string taken whole, else one word. `open` when the window ends in the quote. */
+const VALUE_RE = /"[^"]*"|'[^']*'|\S+/y;
+function valueAt(s, at, cut) {
+  if (cut && (s[at] === '"' || s[at] === "'") && s.indexOf(s[at], at + 1) < 0) return { open: at };
+  VALUE_RE.lastIndex = at;
+  return { end: at + VALUE_RE.exec(s)[0].length };
+}
+function valueMatch(s, start, at, cut) {
+  const v = valueAt(s, at, cut);
+  return v.open === undefined ? { index: start, 0: s.slice(start, v.end), 1: s.slice(start, at) } : v;
+}
+
+/* Rule 4b, one run of name characters at a time. A separator can follow only the END of a run, so the run is judged
+ * once: `m[1]` is the name and its separator, and the match goes on to the end of the value. A name may start where
+ * the run does or after a dot in it, and the earliest start that is one wins. */
+const NAME_RUN_RE = /(?<![A-Za-z0-9_.-])[A-Za-z0-9_.-]+(?=[\s:=])/g;
+const NAME_PART_RE = /pass|pwd|pw|secret|token|key|auth|credential|cookie/i;
+const KEYWORD_RE = /^(?:-{1,2}|[A-Za-z0-9]{0,24}[_-])?(?:pass(?:word)?|secret|token|api[_-]?key|auth|bearer|credential)$/i;
+const HEADER_NAME_RE = /^(?:(?:proxy-)?authorization|(?:set-)?cookie)$/i;
+const HEADER_SEP_RE = /\s*:/y;
+const KEYWORD_SEP_RE = /(?:\s*[:=]\s*|\s+)(?=\S)/y;
+const FLAG_SEP_RE = /(?:\s*=\s*|\s+)(?=\S)/y;
+const ASSIGN_SEP_RE = /\s*[:=]\s*(?=\S)/y;
+/* The separator `name` may use, matched at `end`; null where it is no credential's name or none follows it. */
+function nameSeparator(s, name, end, wholeRun) {
+  const passes = (sep) => { sep.lastIndex = end; return sep.test(s); };
+  if (name.length <= 40 && KEYWORD_RE.test(name) && passes(KEYWORD_SEP_RE)) return KEYWORD_SEP_RE;
+  const hasPart = NAME_PART_RE.test(name);
+  if (hasPart && name[0] === '-' && passes(FLAG_SEP_RE)) return FLAG_SEP_RE;
+  return hasPart && wholeRun && passes(ASSIGN_SEP_RE) ? ASSIGN_SEP_RE : null;
+}
+/* The match in one run, from the earliest start that is a name, or null. After a dot, a bare keyword can only be
+ * the last part, and the first part opening with a dash is the flag. */
+function namedSecretInRun(s, r, cut) {
+  const run = r[0], end = r.index + run.length;
+  HEADER_SEP_RE.lastIndex = end;
+  if (HEADER_NAME_RE.test(run) && HEADER_SEP_RE.test(s)) return null;   // rule 4a's
+  const starts = run.includes('.') ? [0, run.lastIndexOf('.') + 1, run.indexOf('.-') + 1].sort((a, b) => a - b) : [0];
+  for (const at of starts) {
+    const sep = nameSeparator(s, run.slice(at), end, at === 0);
+    if (sep) return valueMatch(s, r.index + at, sep.lastIndex, cut);
+  }
+  return null;
+}
+function namedSecrets(cut) {
+  return matcher((s, from) => {
+    NAME_RUN_RE.lastIndex = from;
+    let r, m = null;
+    while (m === null && (r = NAME_RUN_RE.exec(s)) !== null) m = namedSecretInRun(s, r, cut);
+    return m;
+  });
+}
+
+/* Rule 4c's assignments: every `name=` and its value. */
+const ASSIGNMENT_RE = /(?<![\w.-])[A-Za-z0-9_.-]+=(?=\S)/g;
+function assignments(cut) {
+  return matcher((s, from) => {
+    ASSIGNMENT_RE.lastIndex = from;
+    const m = ASSIGNMENT_RE.exec(s);
+    return m && valueMatch(s, m.index, m.index + m[0].length, cut);
+  });
+}
+
+/* Rule 4d. `m[1]` is the quoted key, its separator and the value's opening quote; `m[2]` is that quote again. */
+const QUOTED_KEY_RE = /(\\?["'])([A-Za-z0-9_.-]+)\1\s*:\s*/g;
+const QUOTED_VALUE_RE = /(\\?["'])(?:(?!\1)[^\r\n])*(\1|$)|[^\s,}\]"'\\]+/y;
+function quotedKeys(cut) {
+  return matcher((s, from) => {
+    QUOTED_KEY_RE.lastIndex = from;
+    let k; while ((k = QUOTED_KEY_RE.exec(s)) !== null) {
+      const at = QUOTED_KEY_RE.lastIndex;
+      QUOTED_KEY_RE.lastIndex = k.index + 1;
+      if (!NAME_PART_RE.test(k[2])) continue;
+      QUOTED_VALUE_RE.lastIndex = at;
+      const v = QUOTED_VALUE_RE.exec(s);
+      if (!v) continue;
+      const quote = v[1] || '';
+      if (quote && !v[2]) { if (cut) return { open: at }; continue; }
+      return { index: k.index, 0: k[0] + v[0], 1: k[0] + quote, 2: quote };
+    }
+    return null;
+  });
+}
+
+/* Rule 8, from the start of a run or from where the last match ended, which can be inside one (`a@b.c+d@e.f`). */
+const EMAIL_RE = /(?<![\w.+-])[\w.+-]+@[\w-]+\.[\w.-]+/g;
+const EMAIL_HERE_RE = /[\w.+-]+@[\w-]+\.[\w.-]+/y;
+const emails = () => matcher((s, from) => {
+  EMAIL_HERE_RE.lastIndex = EMAIL_RE.lastIndex = from;
+  return EMAIL_HERE_RE.exec(s) || EMAIL_RE.exec(s);
+});
+
 /* Apply one rule across the string, carrying locked spans forward. `build(match)` returns
- * {text, lock:[relStart,relEnd]|null}. A candidate overlapping a lock is skipped, not retried. */
+ * {text, lock:[relStart,relEnd]|null}. A candidate overlapping a lock is skipped, not retried.
+ * Locks are in text order and never overlap, so one index walks them beside the matches. */
 function applyRule(st, re, build) {
   const src = st.s;
   let out = '';
   const locks = [];
-  let last = 0, fired = 0, m;
+  let last = 0, fired = 0, next = 0, m;
+  const carryTo = (end) => {
+    const shift = out.length - last;
+    for (; next < st.locks.length && st.locks[next][1] <= end; next++) locks.push([st.locks[next][0] + shift, st.locks[next][1] + shift]);
+    out += src.slice(last, end);
+  };
   re.lastIndex = 0;
   while ((m = re.exec(src)) !== null) {
+    if (m.open !== undefined) {
+      carryTo(m.open);
+      return Object.assign(cutAtSpace(out, locks), { fired });
+    }
     const ms = m.index, me = ms + m[0].length;
     if (me === ms) { re.lastIndex = ms + 1; continue; }
-    if (overlapsLock(st.locks, ms, me)) continue;   // § 7.2 — discarded, not re-tried shorter
-    const shift = out.length - last;
-    for (const L of st.locks) if (L[0] >= last && L[1] <= ms) locks.push([L[0] + shift, L[1] + shift]);
-    out += src.slice(last, ms);
+    carryTo(ms);
+    last = ms;
+    if (next < st.locks.length && st.locks[next][0] < me) continue;   // § 7.2 — discarded, not re-tried shorter
     const b = build(m);
     const base = out.length;
     out += b.text;
@@ -1083,9 +1242,7 @@ function applyRule(st, re, build) {
     // against § 7.5 report rules that did nothing — which is a false trace, not a nicety.
     if (b.text !== m[0]) fired += 1;
   }
-  const shift = out.length - last;
-  for (const L of st.locks) if (L[0] >= last) locks.push([L[0] + shift, L[1] + shift]);
-  out += src.slice(last);
+  carryTo(src.length);
   return { s: out, locks, fired };
 }
 
@@ -1107,11 +1264,12 @@ const HOST_TLDS = 'com|net|org|edu|gov|mil|io|co|ai|dev|cloud|tech|online|site|x
 const HOST_NAME_RE = new RegExp(`(?<![\\w.@-])(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\\.)+(?:${HOST_TLDS})(?![\\w-]|\\.[A-Za-z0-9])`, 'gi');
 
 /* § 7.4 — truncate to `cap` bytes of UTF-8 without ever splitting a multi-byte character: cut
- * at the last character boundary at or before byte cap-3 and append '…' (U+2026, 3 bytes). */
-function truncateBytes(s, cap) {
+ * at the last character boundary at or before byte cap-3 and append '…' (U+2026, 3 bytes). A text the
+ * caller has already `shortened` gets the '…' at any length. */
+function truncateBytes(s, cap, shortened = false) {
   const buf = Buffer.from(s, 'utf8');
-  if (buf.length <= cap) return { text: s, truncated: false };
-  let end = cap - 3;
+  if (buf.length <= cap && !shortened) return { text: s, truncated: false };
+  let end = Math.min(cap - 3, buf.length);
   while (end > 0 && (buf[end] & 0xC0) === 0x80) end--;  // walk back over continuation bytes
   return { text: buf.slice(0, end).toString('utf8') + '…', truncated: true };
 }
@@ -1143,26 +1301,26 @@ function shortenPathToken(tok) {
  * produced two broken fixtures in an earlier draft of D1.
  */
 function sanitize(input, cap) {
-  let st = { s: String(input == null ? '' : input), locks: [] };
+  let st = windowOf(String(input == null ? '' : input));
   const rules = [];
   let redactions = 0;   // SPANS replaced by rules 1-9, not rules fired: AT-16 asserts an exact
   const run = (n, re, build) => {   // total over a fixture with a known number of spans.
     const r = applyRule(st, re, build);
-    st = { s: r.s, locks: r.locks };
+    st = { s: r.s, locks: r.locks, cut: st.cut };
     if (r.fired) { if (!rules.includes(n)) rules.push(n); if (n <= 9) redactions += r.fired; }
   };
 
   // 1 — URL userinfo.
-  run(1, /(\w+:\/\/)[^/\s:@]+:[^/\s@]+@/g, (m) => mark(m[1], '‹redacted›', '@'));
+  run(1, /(?<!\w)(\w+:\/\/)[^/\s:@]+:[^/\s@]+@/g, (m) => mark(m[1], '‹redacted›', '@'));
 
   // 2 — env-expansion DEFAULTS. `${VAR:-fallback}` prints the fallback when VAR is unset, and
   // the fallback is exactly where a hard-coded credential hides (a measured incident in this
   // fleet). The variable NAME is kept — it carries no value and is useful context — and the
   // operator is kept VERBATIM, so `${V:=x}` is never relabelled as `${V:-…}`.
-  run(2, /\$\{(\w+):([-=?+])([^}]*)\}/g, (m) => mark(`\${${m[1]}:${m[2]}`, '‹redacted›', '}'));
+  run(2, closing(/\$\{(\w+):([-=?+])[^}]*(\}?)/g, (m) => !m[3], st.cut), (m) => mark(`\${${m[1]}:${m[2]}`, '‹redacted›', '}'));
 
-  // 3 — known-prefix credentials, JWTs included (CRED_PREFIX_RE is the one copy of the list).
-  run(3, CRED_PREFIX_RE, () => mark('', '‹redacted:token›', ''));
+  // 3 — known-prefix credentials, JWTs included (`credentials()` is the one copy of the list).
+  run(3, credentials(), () => mark('', '‹redacted:token›', ''));
 
   // 4 — credential KEYWORD + its value. Name and separator are kept verbatim so the descriptor
   // still says what was being done; only the value is replaced. Three passes, one rule:
@@ -1186,14 +1344,12 @@ function sanitize(input, cap) {
   // The header names 4a owns are excluded, or this pass would redact a scheme word and leave the
   // credential after it. A quoted value is taken whole. The name parts include `pw` (`MY_PW=`,
   // `--pw`), which no flag or assignment shape reaches in an ordinary word (`upward` is prose).
-  run(4, /(?<![\w-])(?!(?:proxy-)?authorization\s*:|(?:set-)?cookie\s*:)(?:((?:-{1,2}|[A-Za-z0-9]{0,24}[_-])?(?:pass(?:word)?|secret|token|api[_-]?key|auth|bearer|credential)(?![A-Za-z])(?:\s*[:=]\s*|\s+))|(-{1,2}[A-Za-z0-9_.-]*?(?:pass|pwd|pw|secret|token|key|auth|credential|cookie)[A-Za-z0-9_.-]*(?:\s*=\s*|\s+))|([A-Za-z0-9_.-]*?(?:pass|pwd|pw|secret|token|key|auth|credential|cookie)[A-Za-z0-9_.-]*\s*[:=]\s*))("[^"]*"|'[^']*'|\S+)/gi,
-    (m) => mark(m[1] || m[2] || m[3], '‹redacted›', ''));
+  run(4, namedSecrets(st.cut), (m) => mark(m[1], '‹redacted›', ''));
   // 4d — a QUOTED KEY: a JSON or Python-dict body (`{"password":"x"}`, `{'token': 'x'}`), where the
   // closing quote of the name stands between it and the separator, so 4b never sees `name:`. The
   // key's quote (optionally backslash-escaped, as inside a double-quoted shell string) must close the
   // name; the value is a quoted string — its quotes kept, its content replaced — or a bare token.
-  run(4, /((\\?["'])[A-Za-z0-9_.-]*?(?:pass|pwd|pw|secret|token|key|auth|credential|cookie)[A-Za-z0-9_.-]*\2\s*:\s*)(?:(\\?["'])(?:(?!\3)[^\r\n])*\3|[^\s,}\]"'\\]+)/gi,
-    (m) => mark(m[1] + (m[3] || ''), '‹redacted›', m[3] || ''));
+  run(4, quotedKeys(st.cut), (m) => mark(m[1], '‹redacted›', m[2]));
   // 4c — a secrets-store WRITE, whose credential sits under a name the writer chose: in
   // `vault write secret/x value=hunter2` nothing in `value` says it is secret, the command does.
   // Every `name=` argument after `vault write` / `vault kv put|patch` has its value replaced. The
@@ -1202,7 +1358,7 @@ function sanitize(input, cap) {
   // measured 1.6 s on a 16 KB line.
   const vault = /\bvault\s+(?:write|kv\s+(?:put|patch))\s/i.exec(st.s);
   if (vault) {
-    run(4, /(?<![\w-])([A-Za-z0-9_.-]+=)("[^"]*"|'[^']*'|\S+)/g,
+    run(4, assignments(st.cut),
       (m) => (m.index > vault.index ? mark(m[1], '‹redacted›', '') : { text: m[0], lock: null }));
   }
 
@@ -1210,7 +1366,7 @@ function sanitize(input, cap) {
   // rule 4 alone did not cover; each was an unredacted survivor before this rule existed.
   // The false positives are deliberate and correct: `git push -u origin main` loses `origin`,
   // and a leaked credential is unrecoverable the moment it is written to a log.
-  run(5, /(?<![\w-])(--(?:user|password|token|secret)(?:\s*[:=]\s*|\s+)|-[up](?:\s*[:=]?\s*))(\S+)/gi,
+  run(5, /(?<![\w-])(--(?:user|password|token|secret)(?:\s*[:=]\s*|\s+)|-[up]\s*(?:[:=]\s*)?)(\S+)/gi,
     (m) => mark(m[1], '‹redacted›', ''));
 
   // 6a — home directories. This is a PII rule as much as a length rule: an absolute path
@@ -1238,7 +1394,7 @@ function sanitize(input, cap) {
     ? mark('', '‹redacted:blob›', '') : { text: m[0], lock: null }));
 
   // 8 — email addresses.
-  run(8, /[\w.+-]+@[\w-]+\.[\w.-]+/g, () => mark('', '‹redacted:email›', ''));
+  run(8, emails(), () => mark('', '‹redacted:email›', ''));
 
   // 9 — network addresses: IPv4 literals, then host names (§ 1: no IP addresses, no hostnames).
   // IPv4: valid octets only (so a four-part version string that is not a valid dotted quad
@@ -1252,7 +1408,7 @@ function sanitize(input, cap) {
   // `std::vector`, `a::b` and a `12:30:45` time are not addresses. A bare compressed address of two
   // groups (`fe80::1`) passes: the stated gap. Each match starts only where no hex, `:` or `.`
   // precedes it, so the scan stays linear.
-  run(9, /\[[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*\]|(?<![\w:.])(?:[0-9A-Fa-f]{1,4}:){7}[0-9A-Fa-f]{1,4}(?![\w:])|(?<![\w:.])(?:[0-9A-Fa-f]{1,4}(?::[0-9A-Fa-f]{1,4}){0,6})?::(?:[0-9A-Fa-f]{1,4}(?::[0-9A-Fa-f]{1,4}){0,6})?(?![\w:])/g, (m) => {
+  run(9, /\[(?=[0-9A-Fa-f.]*:)[0-9A-Fa-f:.]*\]|(?<![\w:.])(?:[0-9A-Fa-f]{1,4}:){7}[0-9A-Fa-f]{1,4}(?![\w:])|(?<![\w:.])(?:[0-9A-Fa-f]{1,4}(?::[0-9A-Fa-f]{1,4}){0,6})?::(?:[0-9A-Fa-f]{1,4}(?::[0-9A-Fa-f]{1,4}){0,6})?(?![\w:])/g, (m) => {
     if (m[0][0] === '[') return mark('[', '‹redacted:ip›', ']');
     if (m[0].includes('::') && m[0].split(/:+/).filter(Boolean).length < 3) return { text: m[0], lock: null };
     return mark('', '‹redacted:ip›', '');
@@ -1274,21 +1430,21 @@ function sanitize(input, cap) {
   // local log, a quarantine file and an operator's terminal, and an ESC sequence that survives
   // into any of them is a terminal-control injection. Stripping only the ESC byte (which rule
   // 11 alone would do) leaves the visible garbage `[31m` in the label.
-  run(10, /\x1b\[[0-9;]*[A-Za-z]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, () => ({ text: '', lock: null }));
+  run(10, closing(/\x1b\[[0-9;]*[A-Za-z]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\|($))/g, (m) => m[1] !== undefined, st.cut), () => ({ text: '', lock: null }));
 
   // 11 — control characters, including newline, tab and any surviving ESC.
   run(11, /[\x00-\x1F\x7F]/g, () => ({ text: ' ', lock: null }));
 
   // 12 — whitespace collapse, then trim.
   const collapsed = st.s.replace(/ {2,}/g, ' ').trim();
-  if (collapsed !== st.s) { st = { s: collapsed, locks: [] }; if (!rules.includes(12)) rules.push(12); }
+  if (collapsed !== st.s) { st = { s: collapsed, locks: [], cut: st.cut }; if (!rules.includes(12)) rules.push(12); }
 
   // 13 — encoding repair: lone surrogates become U+FFFD, so the output is always valid UTF-8.
   const repaired = st.s.replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '�');
-  if (repaired !== st.s) { st = { s: repaired, locks: [] }; if (!rules.includes(13)) rules.push(13); }
+  if (repaired !== st.s) { st = { s: repaired, locks: [], cut: st.cut }; if (!rules.includes(13)) rules.push(13); }
 
   // 14 — truncate.
-  const t = truncateBytes(st.s, cap);
+  const t = truncateBytes(st.s, cap, st.cut);
   if (t.truncated && !rules.includes(14)) rules.push(14);
   return { text: t.text, truncated: t.truncated, rules, redactions };
 }
@@ -1843,9 +1999,10 @@ function capIndex(ix, nowMs) {
   }
 }
 
+const BUCKET_RE = /^\d{10}\.jsonl$/;
 function listBuckets(dir) {
   try {
-    return fs.readdirSync(dir).filter((f) => /^\d{10}\.jsonl$/.test(f)).sort();
+    return fs.readdirSync(dir).filter((f) => BUCKET_RE.test(f)).sort();
   } catch (e) { return []; }
 }
 
@@ -4622,6 +4779,48 @@ function unfoldUnsaved() {
   FOLDED_UNSAVED.c = Object.create(null); FOLDED_UNSAVED.p = Object.create(null); FOLDED_UNSAVED.s = Object.create(null);
 }
 
+/* THE SPOOL WATCH (§ 11.5): a hook's append to a bucket file calls `onAppend`. The watch is not recursive, so the
+ * index, the counters and the log raise nothing, and every other name in the spool — `state.json` above all, which
+ * the flusher itself saves — is ignored. The platform may give an event no name; that one counts as an append, and
+ * a drain that then finds nothing writes nothing, so the flusher's own save cannot feed itself.
+ *
+ * It is a notification and never the delivery: a watch the platform refuses (an exhausted inotify limit, a network
+ * file system) is counted `spool_watch_unavailable` and logged, and the timer passes deliver as they do anyway. A
+ * watch that is up and SILENT (the directory was deleted and recreated, so the watch holds the old inode) shows as
+ * `flush_wake_missed`, which `noteMissedWake` counts from the two instants returned here. */
+function watchSpool(spool, onAppend) {
+  const watch = { up: true, startedAt: now(), heardAt: 0 };
+  const unavailable = (e) => {
+    watch.up = false;
+    count('spool_watch_unavailable');
+    logLine(spool, 'flusher', `cannot watch the spool (${e.code || e.message}) — a spooled line now waits for the ${K.FLUSH_MS / 1000} s pass`);
+  };
+  try {
+    fs.watch(spool, { persistent: false }, (_type, name) => {
+      if (name && !BUCKET_RE.test(name)) return;
+      watch.heardAt = now();
+      onAppend();
+    }).on('error', unavailable);
+  } catch (e) { unavailable(e); }
+  return watch;
+}
+
+/* A request built with a line no wake announced, counted once per request. A line is left out when it was spooled
+ * before the watch started (a starting flusher's backlog) or inside the last K.WAKE_MISSED_AFTER_MS (its watch
+ * callback may still be queued behind this pass). A counted line moves `heardAt`, so a second site's lane that
+ * reads the same line does not count it again. */
+function noteMissedWake(watch, items, atMs) {
+  if (!watch || !watch.up) return;
+  let missed = 0;
+  for (const it of items) {
+    const t = Date.parse(it.t);
+    if (t > watch.startedAt && t > watch.heardAt && t < atMs - K.WAKE_MISSED_AFTER_MS) missed = Math.max(missed, t);
+  }
+  if (!missed) return;
+  watch.heardAt = missed;
+  count('flush_wake_missed');
+}
+
 /* THE FLUSHER: ONE PROCESS, ONE LOCK, ONE `state.json`, ONE LANE PER SITE (§ 3.1, card#12180).
  *
  * THE SEAT PASS, every K.FLUSH_MS, owns the seat-level duties — the lock, the counter sink, the index fold
@@ -4765,12 +4964,15 @@ async function flusherMain() {
       caRechecked: errors.length === 0 && site.errors.length === (site.caError ? 1 : 0) && typeof site.ca_file === 'string',
       attempt: 0, waitUntil: 0, lastHealth: 0, healthEveryMs: K.HEALTH_MS, lastHeartbeat: 0,
       authStopped: false, maxEvents: K.BATCH_EVENTS,
+      woken: false, rouse: null, gapFrom: 0,
     });
   }
-  const ctxOf = { config, spool, state, persist, seatChecks, declaration, ix: () => ix };
+  const watch = onePass ? null : watchSpool(spool, () => {
+    for (const lane of lanes) { lane.woken = true; if (lane.rouse) lane.rouse(); }
+  });
+  const ctxOf = { config, spool, state, persist, seatChecks, declaration, ix: () => ix, watch };
 
-  const lanePass = async (lane) => {
-    const atMs = now();
+  const recheckCaFile = (lane) => {
     if (lane.caRechecked) {
       const caNow = readCaFile(lane.site).error;
       if ((caNow === null) !== lane.configOk) {
@@ -4779,6 +4981,11 @@ async function flusherMain() {
         else { count('config_invalid', 1, lane.name); logLine(spool, lane.role, `config invalid: ${caNow} — spooling, sending nothing to this site`); }
       }
     }
+  };
+
+  const lanePass = async (lane) => {
+    const atMs = now();
+    recheckCaFile(lane);
     // The auth stop: nothing sent and nothing probed until a restart on a corrected config (§ 11.5).
     if (!lane.configOk || lane.authStopped) return;
     if (atMs - lane.lastHealth > lane.healthEveryMs) {
@@ -4808,18 +5015,54 @@ async function flusherMain() {
     await laneDrain(ctxOf, lane);
   };
 
+  /* A wake-driven drain: ONE request, no health probe. The backoff, the send window and the auth stop hold it as
+   * they hold a timer pass, inside `laneDrain`; a site whose config does not pass is sent nothing. It starts the
+   * gap whatever it finds, so a busy seat whose lane is held back wakes it no oftener than one that is sending. */
+  const wakeDrain = async (lane) => {
+    lane.gapFrom = now();
+    recheckCaFile(lane);
+    if (lane.configOk) await laneDrain(ctxOf, lane, 1);
+  };
+
+  // One pass or drain by one lane, its failure logged. False when the seat has another owner: the lane ends.
+  const attempt = async (lane, pass) => {
+    // Cleared BEFORE the spool is read: an append during the pass wakes the lane again.
+    lane.woken = false;
+    try { await pass(lane); }
+    catch (e) {
+      if (e instanceof LostOwnership) { lost(e); return false; }
+      logLine(spool, lane.role, `pass failed: ${e && e.message}`);
+    }
+    return true;
+  };
+
+  /* BETWEEN TWO TIMER PASSES A LANE SERVES WAKES, for one K.FLUSH_MS nap that no wake shortens or restarts. Every
+   * wait here is one of `nap`'s sleepers, so `halt` ends it. The gap is clamped to its two bounds, so a stepped
+   * wall clock cannot stretch it. */
+  const serveWakes = async (lane) => {
+    let timerDue = false;
+    const timer = nap(K.FLUSH_MS).then(() => { timerDue = true; });
+    while (!timerDue) {
+      if (!lane.woken) {
+        await Promise.race([timer, new Promise((resolve) => { lane.rouse = resolve; })]);
+        continue;
+      }
+      await nap(Math.max(K.WAKE_LINGER_MS, Math.min(K.WAKE_GAP_MS, lane.gapFrom + K.WAKE_GAP_MS - now())));
+      if (timerDue || !running) return true;
+      if (!await attempt(lane, wakeDrain)) return false;
+      if (!running) return true;
+    }
+    return true;
+  };
+
   const laneMain = async (lane) => {
     while (running) {
-      try { await lanePass(lane); }
-      catch (e) {
-        if (e instanceof LostOwnership) { lost(e); break; }
-        logLine(spool, lane.role, `pass failed: ${e && e.message}`);
-      }
+      if (!await attempt(lane, lanePass)) break;
       // A TEST SEAM, and a deliberately inert one: one seat pass and one drain by every lane, then exit.
       // It changes no logic inside a pass, which is what lets the acceptance suite assert a pass's effects
       // deterministically instead of polling a background process and flaking.
       if (onePass || !running) break;
-      await nap(K.FLUSH_MS);
+      if (!await serveWakes(lane)) break;
     }
   };
 
@@ -5041,15 +5284,19 @@ function buildRequest(c, lane, atMs) {
    * the attempt it repeats, the defect the persisted request exists to rule out. A JSON round-trip is also
    * exactly what a restart reads back from state.json, so a resend is the same whether or not one came. */
   entry.request = JSON.parse(JSON.stringify(built.request));
+  noteMissedWake(c.watch, items.slice(0, built.lastIdx + 1), atMs);
   return true;
 }
 
-/* One drain by one lane: up to 8 rounds, one request each — the literal loop below is the one
- * `fleet-reporter/INSTALL-LINUX.md` Step 5's `stop-flusher.js` derives its wait bound from. */
-async function laneDrain(c, lane) {
+/* One drain by one lane: up to 8 rounds, one request each; a wake-driven drain passes `rounds` = 1, which is inside
+ * the same bound. THE LOOP LINE IS READ AS TEXT, so it keeps its exact spelling and its literal: `install.js`
+ * `stopBoundMs()` matches it in the INSTALLED artifact to derive how long a stop waits, and signals nothing when it
+ * does not match. */
+async function laneDrain(c, lane, rounds) {
   const { spool, state } = c;
   const entry = lane.entry;
   for (let round = 0; round < 8; round++) {
+    if (round === rounds) return;
     if (lane.authStopped) return;
     let atMs = now();
     // THE ONE RETENTION PRESSURE THAT REACHES A REQUEST IS ITS OWN AGE: past the residency cap its lines
@@ -5064,6 +5311,8 @@ async function laneDrain(c, lane) {
     const req = entry.request;
     // The window and the backoff DELAY a send; neither ever changes one.
     if (atMs < lane.waitUntil || !windowAdmits(entry, req, atMs)) return;
+    // Spooled lines start the wake gap. A heartbeat alone does not: the seat is quiet, and its next event goes at once.
+    if (req.count > (req.heartbeat_event_id === null ? 0 : 1)) lane.gapFrom = atMs;
     // THE PRE-SEND SAVE: the attempt and its claimed count recorded, the request persisted, fsynced. A
     // save that is refused sends nothing.
     req.attempts += 1;

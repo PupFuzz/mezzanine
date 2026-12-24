@@ -26,7 +26,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, '..', '..');
-const { wellFormed, vectorDefect } = await import(pathToFileURL(join(REPO, 'tools', 'design', 'svg-document.mjs')).href);
+const { wellFormed, vectorDefect, inkBounds } = await import(pathToFileURL(join(REPO, 'tools', 'design', 'svg-document.mjs')).href);
 
 let failures = 0;
 const check = (cond, what) => { console.log(`  ${cond ? 'ok  ' : 'FAIL'} ${what}`); if (!cond) failures++; };
@@ -191,6 +191,8 @@ function documents(o) {
     out.push(['the shipped default room', 'plane', room]);
     out.push(['the shipped default room, no landing, no band', 'plane', { ...room, band_foot: false, threshold: null }]);
     out.push(['a hallway grid', 'plane', { w: 1576, h: 96, seed: 'aimla', desks: [], walls: [], accents: [], cell: { w: 8, h: 8 }, band_foot: false, threshold: null }]);
+
+    out.push(["the 2-D floor's rug", 'rug', { w: 370, h: 98 }], ["the 3-D floor's rug", 'rug', { w: 405, h: 176 }]);
 
     // Every standing piece's input through the one builder the scene and the cab's door view hand the theme
     // (`map-tiles.js`'s `sceneryInput()` — the restroom door's plates included, card#12786).
@@ -582,6 +584,81 @@ function bandLeg(o) {
     return defects;
 }
 
+/** The markup inside each `<g class="…">` of `cls` in a document, its own nested groups included. */
+function groupsOf(doc, cls) {
+    const open = `<g class="${cls}">`;
+
+    return doc.split(open).slice(1).map((rest) => {
+        let depth = 1;
+
+        for (const m of rest.matchAll(/<g\b|<\/g>/g)) {
+            depth += m[0] === '</g>' ? -1 : 1;
+
+            if (depth === 0) {
+                return rest.slice(0, m.index);
+            }
+        }
+
+        return rest;
+    });
+}
+
+/**
+ * The decorations leg (§ 10.6's wall decorations): over the band's widths, every theme's string of lights and every
+ * hanging — measured as drawn, by its ink — lies in the wall the band's fixtures leave free: right of the reserved zone
+ * the elevator, the clock and the birdhouse hang in, clear of every window's surround, short of the end post, above the
+ * rail, and no two of them meeting, the lights included. A wide wall carries a shelf, two pictures and lights.
+ */
+function decorationsLeg(o) {
+    const defects = [];
+    const { backWall, bandDocuments } = o.scene;
+    const box = ({ x0, y0, x1, y1 }) => ({ x: x0, y: y0, w: x1 - x0, h: y1 - y0 });
+
+    for (const [name, theme] of Object.entries(o.themes)) {
+        let hung = 0;
+
+        for (const w of [1, 332, 440, 475, 476, 520, 600, 700, 712, 900, 1075, 1076, ...Array.from({ length: 24 }, (_, i) => 1100 + i * 131)]) {
+            const band = backWall({ x: 0, y: 160, width: w }, null);
+            const doc = theme.band(bandDocuments(band)[0].input);
+            const root = doc.match(/^<svg[^>]*>/)[0];
+            const drawn = (markup) => box(inkBounds(`${root}${markup}</svg>`));
+            const hangings = groupsOf(doc, 'hanging').map(drawn);
+            const bulbs = groupsOf(doc, 'lights').flatMap((g) => (g.match(/<(?:circle|path)[^>]*>/g) ?? []).map(drawn));
+            const at = `${name} at ${w} px`;
+
+            hung += hangings.length;
+
+            for (const [what, r] of [...hangings.map((r) => ['a hanging', r]), ...bulbs.map((r) => ['the string of lights', r])]) {
+                const where = JSON.stringify(Object.values(r).map(Math.round));
+
+                if (r.x < band.zone.w || r.x + r.w > band.w - 8 || r.y < 0 || r.y + r.h > band.h - 62) {
+                    defects.push(`${at}: ${what} ${where} leaves the free wall between the reserved zone, the end post and the rail`);
+                }
+
+                if (band.windows.some((g) => meets(r, { ...g.surround, y: 0 }))) {
+                    defects.push(`${at}: ${what} ${where} meets a window's surround`);
+                }
+            }
+
+            hangings.forEach((r, i) => {
+                if (hangings.some((q, j) => j > i && meets(r, q)) || bulbs.some((q) => meets(r, q))) {
+                    defects.push(`${at}: hanging ${i} meets another decoration`);
+                }
+            });
+
+            if (w >= 1500 && (hangings.length < 2 || bulbs.length < 20)) {
+                defects.push(`${at}: a wide wall carries ${hangings.length} hanging(s) and ${bulbs.length} marks of light`);
+            }
+        }
+
+        if (hung === 0) {
+            defects.push(`${name}: no hanging was drawn at any width — the leg measured nothing`);
+        }
+    }
+
+    return defects;
+}
+
 // ── colour arithmetic, for the ink's contrast ──────────────────────────────────────────────────────
 const lin = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
 const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
@@ -760,7 +837,7 @@ async function sizesLeg(o) {
     return defects;
 }
 
-const LEGS = { totality, wellFormedness, closure, api, drift, band: bandLeg, surfaces: surfacesLeg, seats: seatsLeg, sizes: sizesLeg };
+const LEGS = { totality, wellFormedness, closure, api, drift, band: bandLeg, decorations: decorationsLeg, surfaces: surfacesLeg, seats: seatsLeg, sizes: sizesLeg };
 
 // ── the shipped tree ───────────────────────────────────────────────────────────────────────────────
 const real = await open(shipped);
@@ -834,6 +911,12 @@ const PLANTS = [
         (t) => edit(join(t.js, 'floor', 'desk-layout.js'), 'export const STOOL_PITCH = 41;', 'export const STOOL_PITCH = 42;')],
     ['the couch\'s cushion under the interns\' feet: its top at the foot line', 'seats', 'TABLE.foot_lift is 0 and the interns\' feet stand',
         (t) => edit(THEME(t), 'row_dy: 56, foot_lift: 1.3 });', 'row_dy: 56, foot_lift: 0 });')],
+    ['the string of lights hung across the windows', 'decorations', "the string of lights",
+        (t) => edit(PAINT(t), 'const starts = [zone.x + zone.w, ...windows.map((g) => g.x + g.w + SURROUND_SIDE)];', 'const starts = [zone.x + zone.w, ...windows.map((g) => g.x)];')],
+    ['a shelf hung in a stretch narrower than it', 'decorations', "meets a window's surround",
+        (t) => edit(PAINT(t), 'const HANGS = Object.freeze({ shelf: 124,', 'const HANGS = Object.freeze({ shelf: 40,')],
+    ['the lights sagging onto what hangs under them', 'decorations', 'meets another decoration',
+        (t) => edit(PAINT(t), 'const by = f(4 + 32 * t * (1 - t) + 3);', 'const by = f(4 + 132 * t * (1 - t) + 3);')],
     // card#12845's second theme and the shared module: the legs that read every theme must read each of them.
     ['the second theme\'s palette drifts: its floor changed in the module, its table left', 'drift', "cottage: floor: the table states #cbd3b3, the module's PALETTE holds #c9cdb6",
         (t) => edit(SECOND(t), "floor: Object.freeze({ boards: '#cbd3b3' }),", "floor: Object.freeze({ boards: '#c9cdb6' }),")],

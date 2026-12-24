@@ -68,7 +68,7 @@ export const ANIMATION_SET = Object.freeze({
     A14: Object.freeze({ class: 'edge', animation: 'feed-pulse — a one-frame pulse on the feed indicator', reduced: 'a last message HH:MM:SS readout that updates instead' }),
     A15: Object.freeze({ class: 'held', animation: 'catching-up — a replay marker sweeps the monitor, 4 fps loop', reduced: 'a static replay marker and the replaying label' }),
     A16: Object.freeze({ class: 'edge', animation: 'desk-move — a displaced character walks to its new desk', reduced: 'the desk appears in its new slot on the next render' }),
-    A17: Object.freeze({ class: 'edge', animation: "room-tick — the wall clock's hands step to the viewer's current minute and the windows' sky is re-evaluated for that time", reduced: 'the hands jump to position and the sky steps to its new value with no cross-fade — the same fact, without the transition (§ 6.4)' }),
+    A17: Object.freeze({ class: 'edge', animation: "room-tick — the wall clock's hands step to the viewer's current minute and the windows' sky is re-evaluated for that time, and with it the sunlight on the floor under them, there by day alone", reduced: 'the hands jump to position and the sky steps to its new value, the sunlight there or gone with it, with no cross-fade — the same fact, without the transition (§ 6.4)' }),
     // card#12239: the closed set's THIRD class. A `retired` row keeps its id — never renumbered — and has
     // no entry point here: nothing fires it and the log writes nothing for it (§ 6.2, decision 20).
     A18: Object.freeze({ class: 'retired', animation: "thread-line — retired by the operator's ruling of 2026-10-23 (card#12239); never drawn", reduced: 'none — a retired row has no form' }),

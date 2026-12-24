@@ -10,8 +10,8 @@ use Tests\TestCase;
  * — and *"There should be fewer small bubbles from the character's head to the actual thought bubble. Instead, each one
  * should grow progressively in size"*). The title wraps at word boundaries through the scene's one wrap
  * (`desk-layout.js`'s `wrap()`) on at most `BUBBLE_TITLE_LINES` lines, breaks a token with no space in it inside the
- * width, ends in the mark on its last line when it does not fit, and the bubble is as tall as the lines it draws and its
- * source line. The trail is `TRAIL_RADII`'s circles, each larger than the one under it, from where `bubbleSeat()` starts
+ * width, ends in the mark on its last line when it does not fit, and gives up a line for each line under it past the first:
+ * the bubble is as tall as the lines it draws, and never more than § 5.1's four. The trail is `TRAIL_RADII`'s circles, each larger than the one under it, from where `bubbleSeat()` starts
  * it up to the bubble — at its least reach and spaced out over a longer gap.
  *
  * ⛔ THE LEGS READ THE SHIPPED MODULES: `bubble-wrap-probe.mjs` imports `floor/scene.js`'s `placeBubbles()` and
@@ -42,7 +42,7 @@ class TheThoughtBubbleWrapsToThreeLinesTest extends TestCase
         $this->assertSame(3, $c['title_lines'], 'the title does not wrap to the three lines the operator asked for');
         $this->assertSame($line, $c['line'], "§ 12's *Bubble title lines* row states another line than the fact role's");
         $this->assertSame($band, $c['band'], "§ 12's *Bubble title lines* row states another band than BUBBLE_BAND");
-        $this->assertSame($c['title_lines'] + 1, $c['bubble_lines'], 'the tallest bubble is not its title lines and the source line');
+        $this->assertSame($c['title_lines'] + 1, $c['bubble_lines'], 'the tallest bubble is not its title lines and one line under them');
         $this->assertSame($c['bubble_lines'] * $c['line'] + 2 * $c['pad'], $c['band'], 'BUBBLE_BAND is not the tallest bubble, padded');
         $this->assertSame($c['art_w'], $c['max_w'], 'the bubble may be wider than the art column, so it can reach the facts plate (ruling B)');
     }
@@ -62,11 +62,20 @@ class TheThoughtBubbleWrapsToThreeLinesTest extends TestCase
     public function test_red_the_one_line_bubble(): void
     {
         $dir = $this->mutatedModules([self::SCENE,
-            "const title = wrap(b.text, inner, measure, 'fact', BUBBLE_TITLE_LINES);",
+            "const title = wrap(b.text, inner, measure, 'fact', headlineLines(under.length, BUBBLE_TITLE_LINES));",
             "const title = (({ text: t, truncated, w, h }) => ({ text: t, truncated, w, h, lines: [{ text: t, w }] }))(fit(b.text, inner, measure));"]);
 
         $this->assertNotSame([], $this->wrapDefects($this->bubbleProbe($this->cases(), $dir)),
             'RED (the title on one line, cut — dev\'s bubble) did not fail the wrap leg');
+    }
+
+    public function test_red_a_fifth_line_admitted(): void
+    {
+        $dir = $this->mutatedModules([self::SCENE, 'headlineLines(under.length, BUBBLE_TITLE_LINES)', 'BUBBLE_TITLE_LINES']);
+        $defects = $this->wrapDefects($this->bubbleProbe($this->cases(), $dir));
+
+        $this->assertNotSame([], array_filter($defects, fn (string $d): bool => str_contains($d, 'past the tallest')),
+            'RED (the title on three lines whatever stands under it) did not fail the four-slot leg');
     }
 
     public function test_red_the_bubble_as_wide_as_the_box(): void
@@ -95,26 +104,33 @@ class TheThoughtBubbleWrapsToThreeLinesTest extends TestCase
      * Each case, wrapped at the bubble's text width — the art column less the padding, 204 px, which the harness's 6 px
      * fact glyph fills with 34 glyphs a line. Each states the lines it must draw.
      *
-     * @return list<array{text: string, source: ?string, want: list<string>, truncated: bool}>
+     * @return list<array{text: string, under: list<string>, want: list<string>, truncated: bool}>
      */
     private function cases(): array
     {
         return [
             // 1 line: the whole title fits.
-            ['text' => 'ingest endpoint', 'source' => 'telemetry', 'want' => ['ingest endpoint'], 'truncated' => false],
+            ['text' => 'ingest endpoint', 'under' => ['telemetry'], 'want' => ['ingest endpoint'], 'truncated' => false],
             // 2 lines: a line of exactly 34 glyphs, then the rest.
-            ['text' => 'the thought bubble wraps its title to three lines', 'source' => 'board_card',
+            ['text' => 'the thought bubble wraps its title to three lines', 'under' => ['board_card'],
                 'want' => ['the thought bubble wraps its title', 'to three lines'], 'truncated' => false],
-            // 3 lines, every break at a word boundary — and no source line.
-            ['text' => 'card#12446: the thought bubble wraps its title on three lines and grows', 'source' => null,
+            // 3 lines, every break at a word boundary — and no line under it.
+            ['text' => 'card#12446: the thought bubble wraps its title on three lines and grows', 'under' => [],
                 'want' => ['card#12446: the thought bubble', 'wraps its title on three lines and', 'grows'], 'truncated' => false],
             // more than 3: the third line is cut with the mark.
             ['text' => 'Fix the fleet reporter so that subagent activity is reported per call and the floor shows working or idle interns now',
-                'source' => 'todo',
+                'under' => ['todo'],
                 'want' => ['Fix the fleet reporter so that', 'subagent activity is reported per', 'call and the floor shows working …'], 'truncated' => true],
             // a token with no space in it is broken inside the width.
-            ['text' => 'server/app/Feed/SeatDelta/FoldTheTitleOfTheTask.php', 'source' => 'telemetry',
+            ['text' => 'server/app/Feed/SeatDelta/FoldTheTitleOfTheTask.php', 'under' => ['telemetry'],
                 'want' => ['server/app/Feed/SeatDelta/FoldTheT', 'itleOfTheTask.php'], 'truncated' => false],
+            // two lines under it leave the title two, and three leave it one; a line under it is cut on its own line.
+            ['text' => 'card#12446: the thought bubble wraps its title on three lines and grows',
+                'under' => ['Now: Run the export tests', 'in reports'],
+                'want' => ['card#12446: the thought bubble', 'wraps its title on three lines an…'], 'truncated' => true],
+            ['text' => 'card#12446: the thought bubble wraps its title on three lines and grows',
+                'under' => ['Now: Run the export tests', '2 helpers: draft the column map · review the query', 'in reports'],
+                'want' => ['card#12446: the thought bubble wr…'], 'truncated' => true],
         ];
     }
 
@@ -152,11 +168,24 @@ class TheThoughtBubbleWrapsToThreeLinesTest extends TestCase
                 }
             }
 
-            // As tall as the lines it draws and its source line, padded; never wider than the art column.
-            $h = count($b['lines']) * $c['line'] + ($case['source'] === null ? 0 : $c['line']) + 2 * $c['pad'];
+            // Each line under the title, whole or cut on its own line inside the width.
+            foreach ($case['under'] as $j => $whole) {
+                $drawn = $b['under'][$j] ?? '';
 
-            if (abs($b['h'] - $h) > 1e-6 || ($case['source'] === null) !== ($b['second'] === null)) {
-                $defects[] = "«{$case['text']}»'s bubble is {$b['h']} px tall, not the {$h} px its lines and source line take";
+                if ($drawn !== $whole && ! (str_ends_with($drawn, self::MARK) && str_starts_with($whole, mb_substr($drawn, 0, -1)))) {
+                    $defects[] = "«{$case['text']}»'s line under it «{$whole}» is drawn «{$drawn}»";
+                }
+            }
+
+            // As tall as the lines it draws, padded, and never past the tallest bubble; never wider than the art column.
+            $h = (count($b['lines']) + count($case['under'])) * $c['line'] + 2 * $c['pad'];
+
+            if (abs($b['h'] - $h) > 1e-6 || count($b['under']) !== count($case['under'])) {
+                $defects[] = "«{$case['text']}»'s bubble is {$b['h']} px tall, not the {$h} px its lines take";
+            }
+
+            if ($b['h'] > $c['band'] + 1e-6) {
+                $defects[] = "«{$case['text']}»'s bubble is {$b['h']} px tall, past the tallest, {$c['band']} px";
             }
 
             if ($b['w'] > $c['max_w'] + 1e-6 || $b['x'] < $box['x'] - 1e-6 || $b['x'] + $b['w'] > $box['x'] + $c['art_w'] + 1e-6) {
@@ -178,9 +207,9 @@ class TheThoughtBubbleWrapsToThreeLinesTest extends TestCase
         $text = 'ingest endpoint';
 
         return [
-            ['text' => $text, 'source' => 'telemetry', 'head' => null, 'crest' => 0],
-            ['text' => $text, 'source' => 'telemetry', 'head' => ['face' => 80, 'mark' => null], 'crest' => 20],
-            ['text' => $text, 'source' => 'telemetry', 'head' => ['face' => null, 'mark' => -33.6], 'crest' => 70],
+            ['text' => $text, 'under' => ['telemetry'], 'head' => null, 'crest' => 0],
+            ['text' => $text, 'under' => ['telemetry'], 'head' => ['face' => 80, 'mark' => null], 'crest' => 20],
+            ['text' => $text, 'under' => ['telemetry'], 'head' => ['face' => null, 'mark' => -33.6], 'crest' => 70],
         ];
     }
 
@@ -235,7 +264,7 @@ class TheThoughtBubbleWrapsToThreeLinesTest extends TestCase
             'box' => $this->box(),
             'character' => $scene['character'],
             'cases' => array_map(static fn (array $c): array => [
-                'text' => $c['text'], 'source' => $c['source'], 'head' => $c['head'] ?? null, 'crest' => $c['crest'] ?? 0,
+                'text' => $c['text'], 'under' => $c['under'], 'head' => $c['head'] ?? null, 'crest' => $c['crest'] ?? 0,
             ], $cases),
         ], $dir, __DIR__.'/bubble-wrap-probe.mjs');
     }

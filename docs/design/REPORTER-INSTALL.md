@@ -45,7 +45,7 @@ claude on macos"*).
    use of `stat -c`, `sha256sum`, `md5sum`, `shred` and `readlink -f`, `$HOME`-versus-`WIN_*`,
    `B`/`SEAT_*` passing between shells, anchor suffixes, the bash-3.2 lint, Git Bash resolution, block
    ordering and the two-copy drift guard. `flock` and `crontab` stay Linux prerequisites: the crontab
-   line the installer writes runs the flusher under `flock -n`, unchanged.
+   line the installer writes runs the flusher under `flock -n`.
 3. **The agent asks one question — where the user saved or copied the token file** (the operator:
    *"token file may be copied from another machine"*) — and passes that path and nothing else. The
    installer parses and validates the file, writes the config owner-only, and removes the file once
@@ -54,8 +54,8 @@ claude on macos"*).
 4. **The Seat tokens page gains a *Save token file* button** writing the v2 file client-side with the
    ingest URL and seat id (⭐ card#13117: v3, the seat alone), so the installer derives the identity and asks nothing else.
 5. **The same end state on every OS, idempotent; one command installs, re-checks and upgrades;
-   `--uninstall` reverses it.** Supervision per OS: the user crontab on Linux, byte-identical to
-   today's block; a user `launchd` agent on macOS for a seat at a GUI login; nothing on Windows
+   `--uninstall` reverses it.** Supervision per OS: the user crontab on Linux,
+   today's block plus a lock-age test; a user `launchd` agent on macOS for a seat at a GUI login; nothing on Windows
    (Option A), where the installer starts the flusher once. An existing Linux or Windows install
    upgrades in place ([§ 3.6](#36-upgrading-an-existing-seat-in-place)).
 6. **The runbook stops owning commands.** `INSTALL-LINUX.md` becomes `INSTALL.md`: the reference for
@@ -100,7 +100,7 @@ section produce; the installer produces the same from node:
 | config, owner-only, multi-site form, `descriptors` `"full"` | `~/.config/fleet-reporter/config.json` 0600/0700 | `%APPDATA%\fleet-reporter\config.json`, ACL | as Linux (D1 § 3.1) |
 | board identity, to-do tools (0.5.0, `fleet-reporter/UPDATES.md`) | the same logic, in node | the profile from `os.homedir()` | as Linux |
 | hooks in `~/.claude/settings.json`, the user's own entries kept | as `wire-hooks.js` does | path quoted | as Linux |
-| supervised start carrying `$COORD_CONFIG` | the crontab block, byte-identical to today's | **none** (Option A); one start by the installer ([§ 3.4](#34-supervision-per-os)) | a user `launchd` agent ([§ 3.4](#34-supervision-per-os)) |
+| supervised start carrying `$COORD_CONFIG` | the crontab block, today's plus the lock-age test ([§ 3.4](#34-supervision-per-os)) | **none** (Option A); one start by the installer ([§ 3.4](#34-supervision-per-os)) | a user `launchd` agent ([§ 3.4](#34-supervision-per-os)) |
 | selftest, health, arrival | the reporter's own `selftest`, the health and arrival checks in node | same | same |
 | upgrade: install first, stop second, holder check | [§ 3.6](#36-upgrading-an-existing-seat-in-place) | same | same |
 | uninstall | [§ 3.5](#35-uninstall) | same | same |
@@ -247,11 +247,11 @@ point at it.
 
 ### 3.4 Supervision, per OS
 
-**Linux — the user crontab, unchanged.** `install.js` writes the same marked block
-(`# BEGIN fleet-reporter-flusher` … `# END`) with **the same four lines, byte for byte**: the marker,
-the comment line (`# D1 § 2.3 supervised start, no root: …`, kept verbatim, including its reference
-to `INSTALL-LINUX.md`, so an existing seat's crontab stays byte-equal and the file it names still
-exists as the redirect stub), `* * * * *` and `@reboot` with `flock -n`, `COORD_CONFIG=` on the line
+**Linux — the user crontab.** `install.js` writes the marked block
+(`# BEGIN fleet-reporter-flusher` … `# END`) that `install.sh` wrote, with one addition: the marker,
+the comment line (`# D1 § 2.3 supervised start, no root: …`, whose `INSTALL-LINUX.md` still
+exists as the redirect stub), `* * * * *` and `@reboot`, each with the live-lock test and then `flock -n`,
+`COORD_CONFIG=` on the line
 when the resolver finds one, `node` by its resolved path (`INSTALL-LINUX.md:1539-1552`); it replaces
 an existing block, refuses unpaired markers, writes nothing when byte-equal, and stops the running
 flusher when it wrote. **The read predicate is card#12334's** (`INSTALL-LINUX.md:83-87`): `crontab -l`
@@ -259,14 +259,20 @@ exiting `1` with stderr matching `^no crontab for ` is the empty crontab; **any 
 a `1` with other stderr, is a read failure and the step refuses** — it never writes. `spawnSync`
 reports status `1` for both, so the stderr test is the whole distinction; a port that read status
 alone would install a crontab holding the reporter's block and nothing else, which on the sandbox
-would delete `bin/supervision.sh`'s block. The same predicate guards the uninstall's removal. A seat
-installed by `install.sh` reads `crontab already current`. The ancestry check is today's: the holder's
+would delete `bin/supervision.sh`'s block. The same predicate guards the uninstall's removal. The ancestry check is today's: the holder's
 parents are `flock` and `cron`, reported and not judged.
 
+**The live-lock test** (card#15512) is `[ -n "$(find <spool>/flusher.lock -mmin -1 2>/dev/null)" ] ||` ahead of the
+start, in plain shell. A flusher a hook started holds `flusher.lock` and not the `flock` file, so without the test
+cron starts a Node process every minute only to exit. The test skips a start only while the lock was touched in the
+last minute, inside the 90 s for which the flusher itself would have exited at once, so a dead or hung flusher is
+replaced as soon as without it. An existing seat's block differs from this one, so its next `install.js` run
+rewrites the block in place and stops the flusher.
+
 ⭐ **One supervisor entry per seat** (card#13118). A further seat's crontab block is marked `# BEGIN
-fleet-reporter-flusher <seat_id>` … `# END fleet-reporter-flusher <seat_id>`, its line selecting its config first,
+fleet-reporter-flusher <seat_id>` … `# END fleet-reporter-flusher <seat_id>`, its start selecting its config first,
 `FLEET_REPORTER_CONFIG=<its config> `, then `COORD_CONFIG=` from its profile's settings files, with its own flock
-file `fleet-reporter-flusher.<seat_id>.flock`; the first seat's block is the four lines above, byte for byte. Each
+file `fleet-reporter-flusher.<seat_id>.flock`; the first seat's block is the four lines above. Each
 seat's markers are matched whole, and **a block is rewritten in place**, at its old position, so adding,
 re-checking or removing one seat leaves every other seat's block byte-identical and in place — a rewrite that
 appended would move the blocks on every run and restart each seat's flusher in turn. On macOS a further seat's agent
@@ -346,10 +352,11 @@ removes only the files holding this seat's tokens.
 Two layouts exist today and both are D1's paths, so the installer upgrades them with no migration:
 
 - **A Linux seat installed by `install.sh`**: artifact, config, spool, attempt directories, the
-  `todo-tools-set` marker and the crontab block are at the paths and in the forms `install.js` writes.
+  `todo-tools-set` marker and the crontab block are at the paths `install.js` writes.
   The first `install.js` run on such a seat compares the artifact, installs it when it differs,
-  reads `crontab already current` when the block is byte-equal, re-wires nothing when the hook set is
-  unchanged, and ends `ALREADY CURRENT` or `INSTALLED` as the artifact decides. The attempt
+  rewrites the crontab block in place because its line lacks the live-lock test
+  ([§ 3.4](#34-supervision-per-os)), re-wires nothing when the hook set is
+  unchanged, and ends `INSTALLED`. The attempt
   directories the old script made are kept until `--uninstall`.
 - **The first Windows seat (card#12335's hand-run layout)**: `%LOCALAPPDATA%\fleet-reporter`,
   `%APPDATA%\fleet-reporter\config.json`, `%LOCALAPPDATA%\fleet-reporter-state`,
@@ -577,7 +584,7 @@ says; **all** = the three runners, **lin/win/mac** = that runner, **seat** = the
 | R-all-4 | the take rule: a file nobody else could reach ⇒ no warning; group-readable in a traversable chain ⇒ warning naming group, the window from `birthtime`/`ctime` (a copy with an old `mtime` still reports the copy's age), the accounts; a file already at the named path ⇒ not moved; after every take the named file is 0600 in 0700 (POSIX) or owner-only (win), and the config write passes; the file is gone afterwards | all |
 | R-all-5 | the token in no stdout, stderr, argv or environment of any spawned process — strace on lin; *not measured* recorded on win/mac | lin (+ recorded elsewhere) |
 | R-all-6 | second run on a current seat: owned files keep bytes and mtimes, no restart, attempt directory removed, `ALREADY CURRENT` | all |
-| R-all-7 | upgrade in place from a seat laid out by today's `install.sh` (lin) and by card#12335's hand-run section (win): artifact replaced first, flusher stopped second, the holder-after-artifact check PASSes; the crontab block reads `already current` on lin; a run against the Windows layout re-checks the ACLs and starts the flusher; a flusher whose read of the previous artifact is held across an install, and which takes the lock after it, is the previous build (card#12476; its RED judges by `started_at`) | lin win |
+| R-all-7 | upgrade in place from a seat laid out by today's `install.sh` (lin) and by card#12335's hand-run section (win): artifact replaced first, flusher stopped second, the holder-after-artifact check PASSes; the crontab block is rewritten in place on lin, and a second run reads `already current`; a run against the Windows layout re-checks the ACLs and starts the flusher; a flusher whose read of the previous artifact is held across an install, and which takes the lock after it, is the previous build (card#12476; its RED judges by `started_at`) | lin win |
 | R-win-3 | a `settings.json` fixture in the documented quoted forward-slash form (`INSTALL-LINUX.md:2502-2503`): an upgrade leaves it **byte-equal** (no second entry per hook); `--uninstall` removes exactly those entries; a backslash-form entry planted beside them is recognised as the reporter's too | win |
 | R-all-13 | the crontab read: stderr `no crontab for <user>` with status 1 ⇒ empty, the block written; any other failure (a stub exiting 1 with other text, or exiting 2) ⇒ the step refuses and `crontab` is never called with a file, at install and at uninstall | lin |
 | R-all-14 | `reporter-version-guard.py`: a helper edited **outside** the `artifact` region that changes `--render-shipping`'s crontab, plist or hook output ⇒ FAIL naming `supervisor` or `hooks`; a missing or duplicated region at a rev that has `install.js`, or a render failing at such a rev ⇒ exit 2 | all |
@@ -588,6 +595,7 @@ says; **all** = the three runners, **lin/win/mac** = that runner, **seat** = the
 | R-all-23 | `arrival` judges only the refusals written during the run (card#12514): a `REJECTED.<site>.txt` whose every line predates the run, on a seat whose batches are accepted ⇒ `arrival rc=0`, the run exits 0 and the file keeps every line; a line written while the step waits ⇒ `rc=1` naming its status and code, with no earlier line in the file and after earlier lines alike, and an earlier line's status is never the one named | all |
 | R-all-24 | `arrival` judges only the batches accepted during the run (card#12514): a seat whose `state.json` counts `batches_ok` 5 at the run's start and no batch during it ⇒ `NOT ARRIVED`, `rc=2`, after the whole wait, naming both counts; the same seat whose count rises during the run ⇒ `events arrive`, `rc=0`; a count that falls to a non-zero value (the flusher replaced the entry) ⇒ `rc=0`; a `state.json` that cannot be read at the start ⇒ named, and the total judged alone | all |
 | R-all-25 | several seats on one account (card#13118, plan-13117 § 8.4's T19): the first seat installed in `~/.claude`, a second added with `--claude-config-dir` ⇒ its config, token and spool under `seats/<seat_id>/`, its profile recorded, the profile checklist printed, its hooks in that profile naming its config (quoted, through a home holding a space, on `win32`), its own crontab block or launchd label; the first seat's config, `~/.claude/settings.json`, supervisor entry and flusher pid unchanged after the add, after a re-check of either seat (the crontab byte-identical — a plant that appends rather than rewrites in place reds it) and after the second seat's removal; each seat's `PreToolUse` command, run through the shell (`cmd` on `win32`), reaches the site under its own token and never the other's; `selftest` and `holder` read both; a second seat into the same profile, a new seat into a profile whose copied `settings.json` runs the first seat's `statusLine` or hook (refused at `prereqs`, the token file left in place — a plant without that check refuses only at `hooks`, after the file is taken), a bare `--uninstall`, and the first seat's uninstall while another remains ⇒ refused, nothing removed; the further seat's uninstall keeps the artifact; a plant of the pre-card recursive remove takes the other seat's config, and one removing the artifact with any seat takes it; a seat-less account under `CLAUDE_CONFIG_DIR=<home>/.claude-a` ⇒ the per-seat paths and a suffixed label, `~/.claude` untouched; a further seat's table carries no `COORD_CONFIG` cached by the first seat's run (a plant copying it reds). The hook-respawn and crontab-line selector legs, each with its RED, are `fleet-reporter.selftest.py` § 31 (lin) | all |
+| R-all-26 | the stop's bound is read from the installed artifact's text: over this build it is `K.FLUSH_MS + K.REQUEST_MS × 17`; an artifact whose drain loop is worded another way ⇒ `NOTHING SENT` and the flusher left running; an upgrade over the previous release's running flusher stops it, ends `INSTALLED`, the holder on this build | all |
 | R-all-15 | `install.sh --set-token …` ⇒ refused naming `--token-file`, nothing run; `install.sh` with any other arguments ⇒ `install.js` runs with them | lin mac |
 | R-win-4 | a roaming profile (stub `roaming true`) ⇒ refused by name before anything is written, as W1 does today (`INSTALL-LINUX.md:2401-2402`) | win |
 | R-all-8 | hooks: the user's entries and every other key survive byte-equal; the path quoted on win; `todo-tools` set/kept with its marker; board identity from the stub board | all |
@@ -595,7 +603,8 @@ says; **all** = the three runners, **lin/win/mac** = that runner, **seat** = the
 | R-all-10 | `--uninstall` with a foreign hook entry added after the install, a `statusLine` the user set later, and (lin) a foreign crontab line added outside the block after the install: the reporter's entries (by the parsed comparison) and its to-do key gone, the foreign entry and the user's `statusLine` kept; the config removed before the stop; the crontab holds the foreign line and no block, and the `flock` file is gone (lin); `bootout` called and the plist file absent (mac); every config backup and token file gone from every attempt directory while this run's settings and crontab/plist backups remain; one prefix line per site | all |
 | R-all-11 | `reporter-version-guard.py`: a file added to or changed in the `artifact` region's list, or a `--render-shipping` output that differs base-versus-head, with `REPORTER_VERSION` unmoved ⇒ FAIL naming the touch (`artifact`/`fixtures`/`hooks`/`supervisor`); moved with the row ⇒ PASS | all |
 | R-all-12 | `AGENT-INSTALL.md` holds verbatim the `mzn_` rule and the timeout sentence (prose rules no guard sees otherwise) | all |
-| R-lin-1 | the crontab block written once, byte-identical to `INSTALL-LINUX.md:1543`'s line at `188e5fce` for the same inputs, under `flock -n` with `COORD_CONFIG=`; the cron thread starts the flusher; ancestry PASS; a hook's flusher holding the lock ⇒ ancestry UNVERIFIED, never FAIL | lin |
+| R-lin-1 | the crontab block written once, `INSTALL-LINUX.md:1543`'s line at `188e5fce` for the same inputs with the live-lock test ahead of it and no other byte changed, under `flock -n` with `COORD_CONFIG=`; the cron thread starts the flusher; ancestry PASS; a hook's flusher holding the lock ⇒ ancestry UNVERIFIED, never FAIL | lin |
+| R-lin-2 | the crontab line starts no node while `flusher.lock` was touched in the last minute, and starts one for an absent lock or an older one; RED: the line without the test starts a node under a fresh lock, and a test that ignores the lock's age never replaces a dead flusher | lin |
 | R-win-1 | the supervisor step starts the flusher and waits for a live lock; with the start disabled it ends `NO FLUSHER` exit 1 and `arrival` is never reached; ACLs on config, token directory and artifact pass | win + seat |
 | R-win-2 | a profile path with a space: the hook command quoted; the installer's own paths handled | win |
 | R-mac-1 | the plist: 0600, `command -v node`'s path, `StartInterval 60`, `RunAtLoad`, `COORD_CONFIG`; the stub `launchctl`'s three loaded states each get their one action; an equal plist ⇒ `already current`, nothing called; a restart owed ⇒ `kickstart -k` on the label after the stop by pid | mac |

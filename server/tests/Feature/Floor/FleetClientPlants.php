@@ -30,25 +30,77 @@ final class FleetClientPlants
         [
             <<<'JS'
                     this.#open();
-                    this.#initialSnapshot();
+                    this.#read();
             JS,
             <<<'JS'
-                    this.#initialSnapshot();
+                    this.#read();
             JS,
         ],
         [
             <<<'JS'
-                    const res = await this.#get(SNAPSHOT_PATH);
-            
-                    if (failed(res)) {
-                        this.#phase = 'snapshot-failed';
+                    const res = await this.#get(SNAPSHOT_PATH, { issued });
             JS,
             <<<'JS'
-                    const res = await this.#get(SNAPSHOT_PATH);
-                    this.#open();
-            
-                    if (failed(res)) {
-                        this.#phase = 'snapshot-failed';
+                    const res = await this.#get(SNAPSHOT_PATH, { issued });
+
+                    if (issued === 1) {
+                        this.#open();
+                    }
+            JS,
+        ],
+    ];
+
+    /** § 2.2, the read behind a live stream: the stream's first message issues no read. */
+    public const NOLIVEREAD = [
+        [
+            <<<'JS'
+                    this.#note('stream.live', 'applied', { server_time: envelope.server_time ?? null });
+                    this.#read();
+            JS,
+            <<<'JS'
+                    this.#note('stream.live', 'applied', { server_time: envelope.server_time ?? null });
+            JS,
+        ],
+    ];
+
+    /** § 2.2, the read behind a live stream: the first message joins a read already in flight. */
+    public const JOINEDREAD = [
+        [
+            <<<'JS'
+                    this.#note('stream.live', 'applied', { server_time: envelope.server_time ?? null });
+                    this.#read();
+            JS,
+            <<<'JS'
+                    this.#note('stream.live', 'applied', { server_time: envelope.server_time ?? null });
+                    this.#poll();
+            JS,
+        ],
+    ];
+
+    /** § 2.2, two overlapping reads: the older answer is applied over the newer one. */
+    public const OLDERAPPLIED = [
+        [
+            <<<'JS'
+            #applySnapshot(body, issued) {
+                    if (issued < this.#appliedRead) {
+            JS,
+            <<<'JS'
+            #applySnapshot(body, issued) {
+                    if (false) {
+            JS,
+        ],
+    ];
+
+    /** § 2.2, two overlapping reads: the older one's failure is taken as the fleet's. */
+    public const OLDERFAILS = [
+        [
+            <<<'JS'
+            #snapshotAnswered(res, discovery, issued) {
+                    if (issued < this.#appliedRead) {
+            JS,
+            <<<'JS'
+            #snapshotAnswered(res, discovery, issued) {
+                    if (false) {
             JS,
         ],
     ];
@@ -352,16 +404,18 @@ final class FleetClientPlants
     public const M9SNAP = [
         [
             <<<'JS'
-                        this.#phase = 'snapshot-failed';
-                        this.#buffers.clear();
+                            this.#phase = 'snapshot-failed';
+                            this.#buffers.clear();
+                        }
             
                         return;
             JS,
             <<<'JS'
-                        this.#phase = 'live';
+                            this.#phase = 'live';
             
-                        for (const k of [...this.#buffers.keys()]) {
-                            this.#release(k);
+                            for (const k of [...this.#buffers.keys()]) {
+                                this.#release(k);
+                            }
                         }
             
                         return;

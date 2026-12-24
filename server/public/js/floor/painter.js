@@ -49,6 +49,7 @@
 
 import { BUBBLE_PAD, FONT, FONT_NAME, FONT_SCREEN, STOOL_GLYPH, TYPE_ROLES, walkerCharacter } from './desk-layout.js';
 import { SKY_PAINT } from './floor-layout.js';
+import { SUNLIGHT, skyMarks } from './window-light.js';
 import { ELEVATOR_DOOR, leafLevel, thoughtAt } from './scene.js';
 import { snackAct } from './snack-act.js';
 import { cabSpan, cabStep, floorStackOrder, pointAt } from './route.js';
@@ -126,7 +127,7 @@ ${[0, 1, 2, 3, 4].map((n) => `@keyframes restroom-bar-${n}{from{transform:scaleY
 ${[0, 1, 2, 3].map((n) => `@keyframes restroom-fade-${n}{from{opacity:${n / 4}}to{opacity:${n / 4}}}`).join('')}
 .restroom-vacant rect{fill:var(--restroom-vacant)}.restroom-occupied rect{fill:var(--restroom-occupied)}.restroom-field-mark{fill:none;stroke:var(--scene-paper);stroke-width:1.6}
 .restroom-occupied{opacity:0;animation-fill-mode:none}.restroom-vacant{animation-fill-mode:none}
-@keyframes restroom-hide{from{opacity:0}to{opacity:0}}.bubble-trail{fill:var(--scene-paper);stroke:var(--scene-trim)}.bubble-source{fill:var(--scene-bubble-source)}
+@keyframes restroom-hide{from{opacity:0}to{opacity:0}}.bubble-trail{fill:var(--scene-paper);stroke:var(--scene-trim)}.bubble-under{fill:var(--scene-bubble-under)}
 ${lightingClasses()}
 .strip-header{font-weight:bold}
 .decor{fill:var(--lamp);opacity:.25}.decor-moving{animation:decor ease-in-out infinite alternate}
@@ -280,12 +281,13 @@ export function createPainter({ host = document.getElementById('floor-drawing'),
     };
     // THE ONE CACHE OF CHARACTER ART: asset and drawing → its frame URIs, made once each. The character tree
     // holds none (it is pure, `resources/characters/index.js`), so this Map is the whole of what a page
-    // keeps. An intern's key is minted per dispatch, so an intern this paint no longer draws is dropped
-    // from it (`interns` below) — that is what bounds the INTERNS' entries. A seat's entries are kept, as the
+    // keeps. An intern's key is minted per dispatch, so an intern this paint draws neither at its desk nor walking is
+    // dropped from it (`evictInterns()`) — that is what bounds the INTERNS' entries. A seat's entries are kept, as the
     // pixel tree's cache kept them: those are bounded by the distinct seats a page has drawn, each in at most
     // its walk and the drawings the tree has for poses (`poseFrames()`), not dropped.
     const frames = new Map();
-    // The interns whose frames are held, and those this paint drew.
+    // The interns whose frames are held, and those this paint drew — recorded by `characterFrames()`, which makes
+    // every frame held, so the eviction knows of each drawing of an intern, seated or walking.
     const interns = new Set();
     let drawnInterns = new Set();
     // The characters a held loop or a walk steps this paint, each `[el, uris, loopFrom, offset, window]`: its frames,
@@ -396,6 +398,11 @@ export function createPainter({ host = document.getElementById('floor-drawing'),
         // A layout whose clear rects differ by desk must add them here.
         const key = `${intern === 'chibi' ? `${asset}~chibi` : intern !== null ? asset : at === null ? `${asset}#walk` : `${asset}#${at.pose}/${at.glyph ?? ''}@${at.desk_top}`}~${species}`;
 
+        if (intern !== null) {
+            interns.add(asset);
+            drawnInterns.add(asset);
+        }
+
         if (!frames.has(key)) {
             try {
                 // § 10.4's frame contract item 3 (card#12448): an intern's frames are the tree's `internFrames()` — the
@@ -414,6 +421,20 @@ export function createPainter({ host = document.getElementById('floor-drawing'),
         }
 
         return frames.get(key);
+    };
+
+    /** The frames of every intern this paint did not draw, dropped — after its desks and its walkers are painted. */
+    const evictInterns = () => {
+        for (const asset of interns) {
+            if (!drawnInterns.has(asset)) {
+                interns.delete(asset);
+
+                // An intern's frames are held under its asset and its body (`characterFrames()`).
+                for (const key of [...frames.keys()].filter((k) => k.startsWith(`${asset}~`))) {
+                    frames.delete(key);
+                }
+            }
+        }
     };
 
     /** An image in its rect. Tiles stretch to their cell (`none`); the desk's art is `art()`'s. */
@@ -604,8 +625,6 @@ export function createPainter({ host = document.getElementById('floor-drawing'),
                         const chibi = e.activity === 'idle' || fade !== null ? characterFrames(e.key, e.asset, e.species, null, 'chibi') : null;
 
                         if (drawn !== null) {
-                            interns.add(e.asset);
-                            drawnInterns.add(e.asset);
                             const cls = e.untitled ? 'intern untitled' : 'intern';
 
                             if (fade !== null && chibi !== null) {
@@ -667,14 +686,14 @@ export function createPainter({ host = document.getElementById('floor-drawing'),
             }
 
             node('path', { d: b.cloud.d, class: 'bubble' }, group);
-            // The title's lines, one text a line (card#12446), then the source line under the last.
+            // The headline's lines, one text a line, then each line under it.
             b.lines.forEach((line, i) => {
                 text(group, { x: b.x + BUBBLE_PAD, y: b.y + BUBBLE_PAD + i * TYPE_ROLES[FACT].line, text: line.text, id: `${desk.key}:bubble` }, 'bubble-text');
             });
 
-            if (b.second !== null) {
-                text(group, { x: b.x + BUBBLE_PAD, y: b.y + BUBBLE_PAD + b.lines.length * TYPE_ROLES[FACT].line, text: b.second, id: `${desk.key}:bubble2` }, 'bubble-source');
-            }
+            b.under.forEach((line, i) => {
+                text(group, { x: b.x + BUBBLE_PAD, y: b.y + BUBBLE_PAD + (b.lines.length + i) * TYPE_ROLES[FACT].line, text: line, id: `${desk.key}:bubble${i + 2}` }, 'bubble-under');
+            });
         }
 
         return group;
@@ -1255,6 +1274,16 @@ export function createPainter({ host = document.getElementById('floor-drawing'),
             node('stop', { offset: 1, 'stop-color': paint.bot }, sky);
         }
 
+        // The sunlight's fade, from the band's foot to its near edge: the same for every patch of a floor (`SUNLIGHT`).
+        if (scene.band !== null) {
+            const from = scene.band.y + scene.band.h + SUNLIGHT.gap;
+            const sun = node('linearGradient', { id: 'sunlight', gradientUnits: 'userSpaceOnUse', x1: 0, y1: from, x2: 0, y2: from + SUNLIGHT.reach }, defs);
+
+            for (const [offset, colour, opacity] of SUNLIGHT.stops) {
+                node('stop', { offset, 'stop-color': colour, 'stop-opacity': opacity }, sun);
+            }
+        }
+
         drawnDocuments = new Set();
 
         const band = scene.band;
@@ -1276,10 +1305,15 @@ export function createPainter({ host = document.getElementById('floor-drawing'),
             node('rect', { x: band.x, y: band.y, width: band.w, height: band.h, class: 'wall' }, g);
             drawDoc(at(0));
 
-            // The glazing and its sky (A17) are the painter's on every theme; each window's surround is drawn
-            // over its glazing.
+            // The glazing and its sky (A17) — the night's stars and moon in it — are the painter's on every theme; each
+            // window's surround is drawn over its glazing.
             band.windows.forEach((w, i) => {
                 node('rect', { x: w.x, y: w.y, width: w.w, height: w.h, rx: 4, class: `window sky-${w.sky ?? 'unset'}` }, g);
+
+                for (const mark of skyMarks(w, w.sky, i, band.windows.length)) {
+                    node('path', { ...mark, class: 'night-sky' }, g);
+                }
+
                 drawDoc(at(1 + i));
             });
 
@@ -1377,11 +1411,11 @@ export function createPainter({ host = document.getElementById('floor-drawing'),
 
         // ⛔ THE FLOOR NEVER DRAWS A TILE's IMAGE (FLOOR.md § 10.6 item 6). Each grid in the scene's order — the
         // hallway's, then each room's — is its flat `--scene-floor` fill, its theme's plane over it (the floor,
-        // the light, the accent region, the walls and the landing), then the standing pieces placed on it, each
-        // its theme's document at its tile's cell rect, in tile order.
+        // the light, the accent region, the walls and the landing), its desks' rugs, the sunlight
+        // over them, then the standing pieces placed on it, each its theme's document at its tile's cell rect, in tile order.
         const tiles = node('g', { class: 'tiles' }, svg);
 
-        for (const plane of scene.planes) {
+        for (const [n, plane] of scene.planes.entries()) {
             node('rect', { x: plane.x, y: plane.y, width: plane.w, height: plane.h, class: 'plane' }, tiles);
 
             if (plane.doc !== null) {
@@ -1390,6 +1424,22 @@ export function createPainter({ host = document.getElementById('floor-drawing'),
                 if (uris !== null) {
                     art(tiles, uris[0], plane, plane.doc.asset, 'theme-plane');
                 }
+            }
+
+            for (const rug of scene.rugs.filter((r) => r.room === plane.install_id)) {
+                const uris = themeUris(rug.doc.asset, rug.doc.theme, [rug.doc]);
+
+                if (uris !== null) {
+                    art(tiles, uris[0], rug, rug.doc.asset, 'theme-rug');
+                }
+            }
+
+            // The sunlight lies ON this floor and its rugs, under everything standing on them: each patch in a viewport of
+            // the floor it is seen within, which cuts it at a wall.
+            for (const { x0, x1, y0, y1, left, right, within: r } of scene.daylight.filter((p) => p.plane === n)) {
+                const seen = node('svg', { x: r.x, y: r.y, width: r.w, height: r.h, viewBox: `${r.x} ${r.y} ${r.w} ${r.h}`, class: 'sunlight' }, tiles);
+
+                node('polygon', { points: `${x0},${y0} ${x1},${y0} ${x1 + right},${y1} ${x0 + left},${y1}`, fill: 'url(#sunlight)' }, seen);
             }
 
             for (const piece of scene.scenery.filter((p) => p.room === plane.install_id)) {
@@ -1493,17 +1543,6 @@ export function createPainter({ host = document.getElementById('floor-drawing'),
 
         const deskNodes = new Map(scene.desks.map((desk) => [desk.key, paintDesk(desks, desk)]));
 
-        for (const asset of interns) {
-            if (!drawnInterns.has(asset)) {
-                interns.delete(asset);
-
-                // An intern's frames are held under its asset and its body (`characterFrames()`).
-                for (const key of [...frames.keys()].filter((k) => k.startsWith(`${asset}~`))) {
-                    frames.delete(key);
-                }
-            }
-        }
-
         for (const key of documents.keys()) {
             if (!drawnDocuments.has(key)) {
                 documents.delete(key);
@@ -1559,6 +1598,9 @@ export function createPainter({ host = document.getElementById('floor-drawing'),
                 return door === undefined ? null : { clip: door.clip, fade: door.fadeRuns === null ? null : fade };
             },
         }));
+
+        evictInterns();
+
         const depths = scene.desks.map((desk) => ({ key: desk.key, depth_y: desk.depth_y }));
         const deskNode = (key) => deskNodes.get(key);
 

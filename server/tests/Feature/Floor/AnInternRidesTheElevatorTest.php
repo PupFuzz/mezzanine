@@ -270,6 +270,33 @@ class AnInternRidesTheElevatorTest extends TestCase
         return $defects;
     }
 
+    /**
+     * What is wrong with the painter's hold on departed interns' frames, over three interns walked out in turn by one
+     * painter (`intern-paint-probe.mjs`'s `departures`): each one's frames made on its walk's first paint and held through
+     * the walk, and dropped once it has left the floor — so its walk painted afresh makes every one of them again.
+     */
+    private function departedFrameDefects(?string $dir = null): array
+    {
+        [, $walk] = $this->firstWalk($this->floorRun('leave-working'), 'leave');
+        $departed = $this->probe(['effect' => $walk, 'paints' => self::WALK_PAINTS, 'departures' => 3],
+            dirname($dir ?? $this->moduleDir()), __DIR__.'/intern-paint-probe.mjs');
+        $defects = count($departed) === 3 ? [] : ['the probe walked '.count($departed).' interns out, not 3'];
+        foreach ($departed as $i => $d) {
+            [$first, $second] = $d['walking'];
+            if ($first === 0) {
+                $defects[] = "departure {$i} asked the tree for no frame — nothing is read";
+            }
+            if ($second !== 0) {
+                $defects[] = "departure {$i} asked the tree for {$second} frame(s) again on a repaint of its walk";
+            }
+            if ($d['again'] !== $first) {
+                $defects[] = "departure {$i} left the floor and the painter still held ".($first - $d['again'])." of its {$first} drawing(s)";
+            }
+        }
+
+        return $defects;
+    }
+
     /** What is wrong with each paint's laptop: it must be drawn, and pinned to the start its walker's glide is. */
     private function laptopPinDefects(array $paints): array
     {
@@ -366,6 +393,25 @@ class AnInternRidesTheElevatorTest extends TestCase
     public function test_green_the_leaves_are_pinned_to_the_instant_their_spans_are_read(): void
     {
         $this->assertSame([], $this->leafPinDefects($this->paintedWalk()));
+    }
+
+    /** An intern's key is minted per dispatch, so the frames of one that has walked out are held by nothing. */
+    public function test_green_a_departed_interns_frames_are_dropped(): void
+    {
+        $this->assertSame([], $this->departedFrameDefects());
+    }
+
+    /** An intern's frames never recorded; never evicted; evicted while it still walks. */
+    public function test_red_a_departed_interns_frames_kept(): void
+    {
+        $evict = '        evictInterns();';
+        foreach ([
+            'no intern recorded' => ['../floor/painter.js', "        if (intern !== null) {\n            interns.add(asset);", "        if (false) {\n            interns.add(asset);"],
+            'no eviction' => ['../floor/painter.js', $evict, ''],
+            'an eviction that drops the interns still walking' => ['../floor/painter.js', $evict, "        drawnInterns = new Set();\n{$evict}"],
+        ] as $what => $plant) {
+            $this->assertNotSame([], $this->departedFrameDefects($this->planted($plant)), "{$what}: the leg saw nothing");
+        }
     }
 
     public function test_green_no_pinned_node_starts_after_its_frame(): void
