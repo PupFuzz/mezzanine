@@ -66,7 +66,10 @@
  * of its own and `omit = {'nameplate'}` — the second draws no `.plate` rect and no `text.role-name`, and every other node
  * of the desk, the chip's two among them, exactly as the first does, in its own host. `omit` carries the readings.
  *
- * argv: `--js <tree>` (default: the shipped tree). stdout: `{ desks, painted, interns, fade, omit, defects: [ … ] }`
+ * ⛔ § 6.2 A17's FORM IS THE CLOCK AND THE SKY: a heartbeat's scene, built by the shipped `buildScene()` over a floor with
+ * no desk, paints the clock's hands and nothing into the effects layer. `room_tick` carries the readings.
+ *
+ * argv: `--js <tree>` (default: the shipped tree). stdout: `{ desks, painted, interns, fade, omit, room_tick, defects: [ … ] }`
  * — `interns` counts each form painted, so a leg that painted nothing reads as such.
  */
 
@@ -1567,4 +1570,38 @@ const omit_ = { desk: null, plate: 0, name: 0, omitted_plate: 0, omitted_name: 0
     }
 }
 
-console.log(JSON.stringify({ desks: desks.length, painted, bubbles, interns, intern_forms: internForms, fade, poses: [...poses].sort(), walker: walker_, body: body_, omit: omit_, defects }));
+// ── § 6.2 A17: the heartbeat's row steps the clock's hands and the windows' sky, which the band draws — the effects layer
+// of a scene whose one row is A17 is empty ───────────────────────────────────────────────────────────────────────
+const roomTick_ = { effects: [], hands: 0, drawn: [] };
+{
+    const { buildScene } = await mod('floor/scene.js');
+    const { backWallBand, roomTick } = await mod('floor/floor-layout.js');
+    const { themeInputs } = await mod('floor/painter.js');
+    const tick = buildScene({
+        floor: { key: 'floor' }, planned: false, band: backWallBand({ x: 0, y: 0, width: 1200 }), room: roomTick(NOW_MS),
+        rooms: [{ install_id: 'install', mapless: true, map: null, footprint: null, origin: { x: 0, y: 0 }, desks: [] }],
+        draw_order: ['install'], desks: { desks: {} }, overflow: [], extent: { x: 0, y: 0, width: 1200, height: 800 },
+    }, {
+        box: BOX, measure, character: { w: 54, h: 96 }, draw: null, themes: themeInputs(null, {}), maps: new Map(), hallway: null, tilesets: new Map(),
+        reduce: false, previous: new Map(),
+        effects: [{ animation_id: 'A17', class: 'edge', motion: true, cause: 1, install_id: null, seat_id: null }],
+    });
+
+    createPainter({ characters, themes: { studio: theme }, failed() {}, select() {} }).paint(tick, { bounds: null });
+
+    const nodes = walkOf(host.children[0]);
+
+    roomTick_.effects = tick.effects.map((e) => ({ animation_id: e.animation_id, frames: e.frames }));
+    roomTick_.hands = nodes.filter((n) => classes(n).includes('hand')).length;
+    roomTick_.drawn = walkOf(nodes.find((n) => classes(n).includes('effects'))).slice(1).map(label);
+
+    if (roomTick_.hands !== 2) {
+        defects.push(`room-tick: the heartbeat's scene painted ${roomTick_.hands} clock hand(s) — the leg reads no set clock`);
+    }
+
+    if (roomTick_.drawn.length > 0) {
+        defects.push(`room-tick: a heartbeat painted ${roomTick_.drawn.join(', ')} over the band — A17's form is the hands and the sky alone`);
+    }
+}
+
+console.log(JSON.stringify({ room_tick: roomTick_, desks: desks.length, painted, bubbles, interns, intern_forms: internForms, fade, poses: [...poses].sort(), walker: walker_, body: body_, omit: omit_, defects }));
