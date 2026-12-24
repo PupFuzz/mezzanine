@@ -308,7 +308,7 @@ class AnAssetThatFailsToLoadLeavesEveryFactOnTheDeskTest extends TestCase
     public function test_red_the_silent_strip(): void
     {
         $dir = $this->mutatedModules(['../floor/floor-screen.js',
-            'art_failed: scene?.art_failed === true ||', 'art_failed: false &&']);
+            'art_failed: scene?.art_failed === true,', 'art_failed: false,']);
 
         $this->assertNotSame($this->f14Line(), $this->lastFloor($this->floorRun(self::THEME_FAILS, $dir))['strip']['art'] ?? null,
             'RED (the silent strip) did not fail');
