@@ -76,9 +76,9 @@ very fact it exists to check.
 | `resources/floor/default.tmj` | first-party | https://github.com/PupFuzz/mezzanine | Mezzanine contributors | MIT | 2026-09-12 | `3364b319671e55ad76a118671d04e2a3405adba09ed680cd762072fc4f05cca2` |
 | `resources/floor/furniture-box.js` | first-party | https://github.com/PupFuzz/mezzanine | Mezzanine contributors | MIT | 2026-10-28 | `025b287ea0f0c89a8aeebf54a44f4489adc9e4d9ee5c22ba57514aad6b5ca38a` |
 | `resources/floor/themes/index.js` | first-party | https://github.com/PupFuzz/mezzanine | Mezzanine contributors | MIT | 2026-12-24 | `9d0ddf3bec3d413191c3098c07b7be48e76f35a849233156b19f4404ae5f7c02` |
-| `resources/floor/themes/studio/theme.js` | first-party | https://github.com/PupFuzz/mezzanine | Mezzanine contributors | MIT | 2026-12-24 | `98a275452b0c57f2a0a9950553812c490111df1bf57398b5cd12344c0f095815` |
+| `resources/floor/themes/studio/theme.js` | first-party | https://github.com/PupFuzz/mezzanine | Mezzanine contributors | MIT | 2026-12-24 | `ea7035b6e67391fc7d5d8bfeaceed88382ec2e4300b1817752c4965a1be0cf3e` |
 | `resources/floor/themes/studio/pieces-3d.js` | first-party | https://github.com/PupFuzz/mezzanine | Mezzanine contributors | MIT | 2026-12-01 | `cb26fdd923e28c6adeba4f95f1429b5b97ecf0178c33a3d67c3363642523c9cb` |
-| `resources/floor/themes/cottage/theme.js` | first-party | https://github.com/PupFuzz/mezzanine | Mezzanine contributors | MIT | 2026-12-24 | `1986eb59b7824195753fe5958ae64bdd18e01aa4724768a85f62d4a02c3d61c9` |
+| `resources/floor/themes/cottage/theme.js` | first-party | https://github.com/PupFuzz/mezzanine | Mezzanine contributors | MIT | 2026-12-24 | `3679b7c6799e6b827b8592902c1ba1349ae058bcf43fc2562568a846cc55c22c` |
 | `resources/floor/themes/cottage/pieces-3d.js` | first-party | https://github.com/PupFuzz/mezzanine | Mezzanine contributors | MIT | 2026-11-14 | `3f98cb81162d1809955d811c937123adcfbdfe598a1ab2a4a8799c80c149eb1a` |
 | `resources/floor/themes/paint.js` | first-party | https://github.com/PupFuzz/mezzanine | Mezzanine contributors | MIT | 2026-12-24 | `2fa5be5a40929ff1333ab23710d66307c2620c534a18f92d75082251d72c1371` |
 | `resources/floor/themes/parts-3d.js` | first-party | https://github.com/PupFuzz/mezzanine | Mezzanine contributors | MIT | 2026-12-01 | `db8555c5c7acc3132d01a009ed8e29eb2ae419fe5a8f30485bd14b32b40548f0` |

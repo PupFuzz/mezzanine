@@ -46,7 +46,7 @@ export const PALETTE = Object.freeze({
     floor: Object.freeze({ boards: '#d9c7a5' }),
     light: Object.freeze({ lamplight: '#fff3d6' }),
     accent: Object.freeze({ top: '#dcc196', bottom: '#d1b285', warmth: '#e9a35a' }),
-    rug: Object.freeze({ wool: '#e6c1a4', stitch: '#f8e6d6' }),
+    rug: Object.freeze({ wool: '#e6c1a4', stitch: '#ffe6c8' }),
     landing: Object.freeze({ top: '#f7f0e0', bottom: '#ebdfc6', rim: '#d9a54a', glow: '#fff4d6' }),
     'wall-run': Object.freeze({ strip: '#9aa982' }),
     desk: Object.freeze({ wood: '#b5794c' }),
@@ -595,8 +595,8 @@ export function surfaces() {
         'boards-dark': dark,
         pool: over(base, PALETTE.light.lamplight, LIGHT.pool),
         darkest,
-        // the wool alone: its stitches are a thread, no surface a chip or a line of text stands on
         rug: PALETTE.rug.wool,
+        'rug-stitch': PALETTE.rug.stitch,
         'accent-top': warm(A.top),
         'accent-bottom': warm(A.bottom),
         'accent-pool': over(warm(A.bottom), PALETTE.light.lamplight, LIGHT.pool * LIGHT.accent_pool),
