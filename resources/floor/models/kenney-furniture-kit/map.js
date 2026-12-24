@@ -68,7 +68,7 @@ export const PAINT = Object.freeze({
     'coat-rack': Object.freeze({ wood: both('coat-rack.wood', 'coat-rack.wood') }),
     desk: Object.freeze({ wood: both('desk.wood', 'desk.top'), metal: both('view.desk_edge', 'desk.paint') }),
     chair: Object.freeze({ metalMedium: both('view.desk_edge', 'monitor-frame.arm'), carpet: both('chair.colours.0', 'chair.colours.0') }),
-    monitorFrame: Object.freeze({ metalDark: both('view.desk_edge', 'monitor-frame.arm'), metal: both('monitor-frame.bezel', 'monitor-frame.bezel') }),
+    monitorFrame: Object.freeze({ metalDark: both('view.monitor', 'view.monitor'), metal: both('monitor-frame.bezel', 'monitor-frame.bezel') }),
     deskProps: Object.freeze({ metal: both('floor-lamp.metal', 'floor-lamp.wood'), lamp: both('desk-props.lamps.0', 'floor-lamp.shade') }),
     sideTable: Object.freeze({ carpet: both('side-table.couch.0', 'side-table.cushion.0'), wood: both('side-table.wood', 'side-table.bench.0') }),
 });
