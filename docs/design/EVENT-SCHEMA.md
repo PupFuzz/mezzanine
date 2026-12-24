@@ -4545,7 +4545,7 @@ before it could be shortened to something a human can read.
 | 3 | Known-prefix credentials, **JWTs included** | `\b(?:(?:gh[pousr]_\|github_pat_\|sk-\|sk_live_\|sk_test_\|rk_live_\|rk_test_\|whsec_\|xox[abposr]-\|AKIA\|ASIA\|glpat-\|AIza\|hv[sb]\.\|ya29\.\|dop_v1_\|shpat_\|pypi-AgEIcHlwaS5vcmc\|mzn_\|mzr_)[A-Za-z0-9_\-]{8,}\|npm_[A-Za-z0-9]{30,}\|SG\.[A-Za-z0-9_\-]{16,}\.[A-Za-z0-9_\-]{16,}\|eyJ[A-Za-z0-9_\-]{8,}\.eyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]*)` — one list, which the reporter's log sink also runs | `‹redacted:token›` |
 | 4 | Credential **keyword** + its value, in three passes. **4a** — the value of an `Authorization:`, `Proxy-Authorization:`, `Cookie:` or `Set-Cookie:` header, to the next quote or the end of the line, keeping a scheme word (`Basic`, `Bearer`, `Token`, `Digest`, `Negotiate`, `NTLM`). **4b** — the value of a name that is a bare keyword word, separated by `=`, `:` **or whitespace** (`password hunter2`); of a **flag** whose name **contains** `pass`, `pwd`, `pw`, `secret`, `token`, `key`, `auth`, `credential` or `cookie`, separated by `=` or whitespace (`--db-pass x`, `-storepass x`); and of an **assignment** whose name contains one, separated by `=` or `:` only (`PGPASSWORD=x`, `X-Api-Key: x`). A quoted value is taken whole. **4d** — a **quoted key** carrying one of those name parts, closed by its own quote (optionally backslash-escaped) before `:` — a JSON or Python-dict body, `{"password":"x"}`, `{'token': 'x'}` — has its value replaced, the value's quotes kept. **4c** — every `name=` value after `vault write` / `vault kv put` / `vault kv patch` | 4a: `(?i)\b((?:proxy-)?authorization\s*:\s*(?:(?:basic\|bearer\|token\|digest\|negotiate\|ntlm)\s+)?\|(?:set-)?cookie\s*:\s*)([^"'\r\n]+)`. 4b: the legacy keyword-word pattern `(?:-{1,2}\|[A-Za-z0-9]{0,24}[_-])?(?:pass(?:word)?\|secret\|token\|api[_-]?key\|auth\|bearer\|credential)(?![A-Za-z])`, or a name `[A-Za-z0-9_.-]*?(?:pass\|pwd\|pw\|secret\|token\|key\|auth\|credential\|cookie)[A-Za-z0-9_.-]*` with or without a leading `-`/`--`, never at a 4a header name | the name, separator and any 4a scheme word kept verbatim, then `‹redacted›` |
 | 5 | Credential **flags**, glued or separated: `--user` `--password` `--token` `--secret`, and `-u` / `-p` (case-insensitively, so `-P` too) | `(?i)(?<![\w-])(--(?:user\|password\|token\|secret)(\s*[:=]\s*\|\s+)\|-[up](\s*[:=]?\s*))(\S+)` | flag + separator verbatim, then `‹redacted›` |
-| 6 | Home and long paths | `/home/<u>/`, `/Users/<u>/`, `C:\Users\<u>\` → `~/`; then a **path token** (one starting at a whitespace or quote boundary with `/`, `~/`, `./` or `X:\`) with > 4 segments keeps its **root prefix** + `…` + the last 2 segments. The root prefix is `~`, `.`, `X:` or — for an absolute non-home path — the **empty string before the leading `/`**, never the first named directory | `~/…/design/EVENT-SCHEMA.md`; `/var/www/app/Http/X.php` → `/…/Http/X.php` |
+| 6 | Home and long paths | `/home/<u>`, `/Users/<u>`, `C:\Users\<u>` → `~`, whatever ends the path, with the one separator after the name, if any, written `/`; then a **path token** (one starting at a whitespace or quote boundary with `/`, `~/`, `./` or `X:\`) with > 4 segments keeps its **root prefix** + `…` + the last 2 segments. The root prefix is `~`, `.`, `X:` or — for an absolute non-home path — the **empty string before the leading `/`**, never the first named directory | `~/…/design/EVENT-SCHEMA.md`; `/var/www/app/Http/X.php` → `/…/Http/X.php` |
 | 7 | Long opaque blobs | `[A-Za-z0-9+/]{32,}={0,2}` and `\b[0-9a-f]{24,}\b`; then a run `[A-Za-z0-9_-]{32,}` that holds an upper-case letter, a lower-case letter **and** a digit | `‹redacted:blob›` |
 | 8 | Email addresses | `[\w.+-]+@[\w-]+\.[\w.-]+` | `‹redacted:email›` |
 | 9 | Network addresses: IPv4 literals, IPv6 literals, then host names | IPv4: `\b(\d{1,3}\.){3}\d{1,3}\b` (valid octets). IPv6: a bracketed literal (brackets kept), a bare eight-group form, and a bare compressed `::` form of at least three groups. Hosts: the host of a URL, whatever its shape (after `://`, after a password-less user's `@`, which keeps the user, or after rule 1's `‹redacted›@`); and, anywhere, a dotted name whose last label is in the reporter's curated TLD set (`HOST_TLDS`: common generic and country TLDs plus `internal`, `local`, `lan`, `corp`…, minus every TLD that is also a common file extension or code member — `.sh`, `.py`, `.md`, `.info`, `.app`…), starting at the head of a dotted run and not followed by another label | `‹redacted:ip›`; `‹redacted:host›` |
@@ -4632,7 +4632,20 @@ variable *name* is kept (it carries no value and is useful context); only the de
 The reporter never expands a variable — it is reading text, not running a shell.
 
 **Rule 6 is a PII rule as much as a length rule** — an absolute path carries the OS username, which
-[§ 1](#1-non-goals) excludes from the wire.
+[§ 1](#1-non-goals) excludes from the wire. **So the name is taken wherever its path ends**, and these are the
+edges of "a home folder's path":
+- **what ends a name**: the end of the text, white space, a quote, a separator, or one of `;` `&` `|` `(` `)` `<`
+  `>` `{` `}` `:` `,` `=` `#` `!`. The next path of a list is then read on its own: `PATH=/home/jane:/home/bob/bin`
+  → `PATH=~:~/bin`. Any other character goes with the name, a dot included (`/home/jane.doe`), and so does an
+  apostrophe before a letter; a bracketed choice (`/home/{jane,bob}`) and a quoted name are taken whole;
+- **the separator** may be repeated, or escaped as JSON and `sed` write it: `C:\\Users\\jane`, `\/home\/jane`;
+- **Windows**: after a drive letter or a mounted drive (`/mnt/c`, `/cygdrive/c`, `/c`), `Users` counts in any
+  letter case. A drive written before a forward slash, or mounted, is kept: `C:/Users/jane` → `C:~`;
+- **below another folder** (`/mnt/backup/home/jane`, `rootfs/home/jane`) a name that ends its path is taken unless it
+  has a file extension, so `src/home/index.js` stays. The cost is a project's own folder: `ls src/home/header` reads
+  `ls src~`, as a web address's `/home/about` does;
+- **a variable, a glob or a placeholder** (`/home/$USER`, `/home/*`, `/home/<user>`) names nobody and is taken only
+  before a separator.
 
 **Rule 4 matches a keyword INSIDE a name since card#11292, and its false positives are the same
 trade as rule 5's.** The shapes it was widened for were each measured passing whole: `PGPASSWORD=`,
@@ -4670,7 +4683,12 @@ value cannot follow:
 - **a password in plain prose with no keyword beside it**: `Log in to staging with hunter2`;
 - **a personal, company or project name**: `Ask Jane Doe at Acme Corp`. No rule looks for one. It reaches the
   wire through any free text: a `purpose`, a dispatch's `title`, a to-do's `title`, a search query, a commit message;
-- **a user name that ends its home path**: `cd /home/jane`. Rule 6 needs the separator after the name;
+- **a user name outside a home folder's path**: `ssh jane@db1`, `chown jane x`, `ls ~jane`, or a folder named after one
+  (`/var/mail/jane`, an agent's own `-home-jane-notes` project folder);
+- **a home path in a shape rule 6 does not read**: the part of a Windows user name after a space
+  (`C:\Users\Jane Doe`), a Windows path with no drive letter (`\Users\jane`, `\\server\home\jane`), `/users/jane` in
+  lower case with no drive, percent-encoded separators (`%2Fhome%2Fjane`), a domain's folder above the user's
+  (`/home/CORP/jane`), and a dotted name that ends its path below another folder (`/mnt/backup/home/jane.doe`);
 - **a two-group compressed IPv6** (`fe80::1`) and a **single-label host outside a URL** (`ssh db1`,
   `Restart db-prod-01`).
 
@@ -4724,12 +4742,12 @@ spool and batch arithmetic in [§ 14](#14-every-number-and-where-it-comes-from) 
 These are unit tests over the sanitizer function, run in CI on both platforms. **They must be seen to
 fail before they are trusted** ([`docs/PLAN.md § 2`](../PLAN.md#2-design-first-gates--the-order-is-the-plan)):
 replace the sanitizer body with `s => s` and the table must go RED — **every fixture but 8, 14, 33,
-40, 46, 47 and 52–54**. 8 is stopped by the allowlist before the sanitizer runs, and its RED removes the allowlist. 14's
+40, 46, 47, 52–54 and 62**. 8 is stopped by the allowlist before the sanitizer runs, and its RED removes the allowlist. 14's
 required output on its profile *is* its input, so identity is the one substitution it cannot
 discriminate; [AT-2](#at-2-sanitizer-red-fixtures)'s fourth RED is the one that goes red on it, and
-that is why the profile has a RED of its own rather than riding this one. 33, 40 and 46 are the same shape on
+that is why the profile has a RED of its own rather than riding this one. 33, 40, 46 and 62 are the same shape on
 the descriptor profile: over-redaction pins whose required output is their input, each red under its
-own loosening (rule 9's TLD set, rule 4b's separators, rule 9's IPv6 group floor) rather than under
+own loosening (rule 9's TLD set, rule 4b's separators, rule 9's IPv6 group floor, rule 6's file names) rather than under
 identity. 47 and 52–54 are `purpose` rows whose output is their input: 47 is an ordinary description, and 52–54
 record what the rules leave on the wire, so a rule that starts to take one of them changes a row here. A fixture set that only
 ever passes proves nothing about the sanitizer; it proves the harness runs.
@@ -4799,6 +4817,13 @@ a re-read.
 | 53 | `purpose`, `Ask Jane Doe at Acme Corp` | *(none)* | the input **unchanged**: a person's name and a company's pass, § 7.3's stated gap |
 | 54 | `purpose`, `Log in to staging with hunter2` | *(none)* | the input **unchanged**: a password in prose with no keyword beside it passes, § 7.3's stated gap |
 | 55 | `purpose`, `Copy ghp_ABCDEF1234567890abcdef1234 from /home/alice/notes.txt to ops@example.org` | 3, 6, 8 | `Copy ‹redacted:token› from ~/notes.txt to ‹redacted:email›` |
+| 56 | `Bash`, `cd /home/jane` | 6 (a home folder that ends the text) | `Bash: cd ~` |
+| 57 | `Bash`, `export PATH=/home/jane:/home/alice/bin:$PATH` | 6 (each folder of a `PATH` list on its own) | `Bash: export PATH=~:~/bin:$PATH` |
+| 58 | `Bash`, `cp /home/jane.doe/a.txt "/Users/jane";ls (/home/jane)>/home/alice` | 6 (a quote and shell punctuation end a name; a dot is part of one) | `Bash: cp ~/a.txt "~";ls (~)>~` |
+| 59 | `Bash`, `copy C:\Users\jane c:\users\alice\old "C:/Users/jane" /mnt/c/users/jane` | 6 (Windows: any letter case after a drive or a mount, either slash, the drive kept before a forward slash) | `Bash: copy ~ ~/old "C:~" /mnt/c~` |
+| 60 | `Bash`, `echo "{\"cwd\":\"C:\\Users\\jane\\notes\"}" file:///home/jane` | 6 (doubled backslashes, as JSON writes them, and a `file:` URL) | `Bash: echo "{\"cwd\":\"~/notes\"}" file://~` |
+| 61 | `purpose`, `List the files in /home/jane` | 6 (a purpose) | `List the files in ~` |
+| 62 | `Bash`, `git add src/home/index.js && ls /home /home/* /home/$USER` | *(none)* | the input **unchanged**: a file in a project folder called `home` and a home folder that names no user keep their text. Red when a name with a file extension after a mid-path `home` is taken |
 
 Fixtures **9, 10 and 11 are the credential-on-argv shapes rule 4 alone did not cover**: a
 space-separated `--password`, a `curl -u user:pass` with no `scheme://`, and a glued single-letter
@@ -4811,7 +4836,7 @@ the rule table being checked against each other rather than maintained twice: th
 purpose is the email and IP rules must not hand its input to an earlier rule.
 
 Fixture 8 is the one that matters most: it tests the allowlist, which is the control that holds when
-an input shape nobody anticipated arrives. Fixtures 1–4, 9–11, 18–32, 34–45, 48–51 and 55 test the second layer.
+an input shape nobody anticipated arrives. Fixtures 1–4, 9–11, 18–32, 34–45, 48–51 and 55–61 test the second layer.
 
 **Fixtures 18–46 are card#11292's** (34–46 from its review's first round, each of 34–45 seen
 leaking or mis-redacting on the change's previous head first). A pre-install audit by another seat drove `buildDescriptor` on
@@ -7227,8 +7252,8 @@ recorded here because they are what a re-run will hit first:
   the table, never counted: a producer's executable copy is checked against the table's rows for its
   caller.
 - **RED:** replace the sanitizer with the identity function → **every fixture fails except 8, 14, 33,
-  40, 46, 47 and 52–54**: 8 is refused by the allowlist (the next RED is its), and the others are pins whose
-  required output *is* the input unchanged, covered by the fourth RED below and by card#11292's REDs, except 47 and
+  40, 46, 47, 52–54 and 62**: 8 is refused by the allowlist (the next RED is its), and the others are pins whose
+  required output *is* the input unchanged, covered by the fourth RED below, by card#11292's REDs and by rule 6's, except 47 and
   52–54, which pin what the rules let through. Then restore it and remove
   only the allowlist → fixture 8 fails alone (proving the layers are independently load-bearing).
   Then restore the allowlist and revert rule 5 to the pre-extension rule 4 → fixtures 9, 10 and 11
@@ -7240,6 +7265,8 @@ recorded here because they are what a re-run will hit first:
   pattern, rule 9's IPv6, URL-host and dotted-name passes — and exactly the fixtures that pin it fail.
   Loosen rule 9's TLD set to any letters and fixture 33 fails; give 4b's keyword-containing names a
   bare-space separator and 40 fails; drop the compressed-IPv6 group floor and 46 fails.
+- **Rule 6's REDs:** require a separator after the name and fixtures 56–61 fail, each with its planted name in the
+  output; take a name with a file extension below a mid-path `home` and fixture 62 fails alone.
 - **Fourth RED — the profile, which is the one this table could not previously go red on.** Point the
   `coord.subject` caller at the `descriptor` profile — the one-line change that undoes
   [§ 7.3](#73-redaction-rules-applied-in-this-order)'s narrowing — and **fixture 14 fails alone**, its
