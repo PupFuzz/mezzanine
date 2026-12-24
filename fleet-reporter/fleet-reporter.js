@@ -1518,7 +1518,8 @@ function buildDescriptor(toolName, toolInput, mode = 'full') {
 
 /* § 6.5's `purpose`: what a `Bash` call is for, from the one key that says so. It is free text a model wrote,
  * so only `full` sends it, and what `sanitize` does not recognise in it leaves the seat: a host name with no
- * dot, a person's, company's or project's name, a password in plain prose (§ 7.3). A blank one is `null`. */
+ * dot, a person's, company's or project's name, a user name that ends its home path, a password in plain prose
+ * (§ 7.3). A blank one is `null`. */
 function buildPurpose(toolName, toolInput, mode = 'full') {
   const raw = toolName === 'Bash' && mode === 'full' ? toolInput.description : null;
   if (typeof raw !== 'string') return { purpose: null, truncated: false, rules: [] };

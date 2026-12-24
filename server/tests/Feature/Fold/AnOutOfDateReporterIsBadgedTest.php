@@ -17,7 +17,9 @@ use Tests\Feature\Feed\FeedTestCase;
  * constant itself, a higher `x.y.z`, and the constant with a pre-release suffix, which D1 § 4.2's 1…24-byte
  * bound admits and the version grammar rejects. One of the lower and the higher is a version a STRING
  * comparison misorders against the constant: which one can be depends on the constant's digits
- * (as strings, `0.10.0` sorts below both `0.9.0` and `0.8.0`), so `misordered()` finds it.
+ * (as strings, `0.10.0` sorts below both `0.9.0` and `0.8.0`), so `misordered()` finds it. Against a constant
+ * whose components are all 0 or 1 (`1.0.0`) no version is misordered, and a string comparison is not a defect
+ * there: it gives every version the answer the numeric one gives.
  *
  * ⛔ THE DEPLOY LEG REBINDS NO CONSTANT. What a raised constant leaves behind is exactly a stored version
  * that is now lower than it, with no batch to recompute on; so the leg writes a lower version straight into
@@ -71,16 +73,20 @@ class AnOutOfDateReporterIsBadgedTest extends FeedTestCase
             'a reporter-version comparison refused a batch');
     }
 
-    /** What makes the string-order RED reachable: a fed seat whose version a string comparison gets wrong. */
-    public function test_a_fed_seat_carries_a_version_a_string_comparison_misorders(): void
+    /**
+     * What makes the string-order RED reachable: a fed seat whose version a string comparison gets wrong. One
+     * exists exactly when the constant has a component of 2 or more, and then the fixture must hold one.
+     */
+    public function test_a_fed_seat_carries_a_version_a_string_comparison_misorders_wherever_one_exists(): void
     {
         ['aimla-lower' => $lower, 'aimla-higher' => $higher] = $this->versions();
         $current = SchemaVersions::CURRENT_REPORTER_VERSION;
 
         $this->assertTrue(version_compare($lower, $current, '<'), "{$lower} is not lower than {$current}");
         $this->assertTrue(version_compare($higher, $current, '>'), "{$higher} is not higher than {$current}");
-        $this->assertTrue(strcmp($lower, $current) > 0 || strcmp($higher, $current) < 0,
-            "the fixture cannot see a string comparison: {$lower} and {$higher} sort around {$current} as strings too");
+        $this->assertSame(max(array_map('intval', explode('.', $current))) >= 2,
+            strcmp($lower, $current) > 0 || strcmp($higher, $current) < 0,
+            "{$lower} and {$higher} against {$current}: the fixture must hold a misordered version exactly when one exists");
     }
 
     public function test_green_the_badge_clears_on_the_first_event_at_a_current_version_before_any_sweep(): void
@@ -161,7 +167,7 @@ class AnOutOfDateReporterIsBadgedTest extends FeedTestCase
     /**
      * The nearest version, one component away from the constant, that a string comparison puts on the wrong
      * side of it, under the seat it belongs to. Empty where none exists: against a constant of only zeros and
-     * ones, such as `1.0.0`, the two orders agree on every version, and the guard test says so by failing.
+     * ones, such as `1.0.0`, the two orders agree on every version.
      *
      * @param  array{int, int, int}  $current
      * @return array<string, string>

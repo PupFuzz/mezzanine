@@ -4589,6 +4589,7 @@ value cannot follow:
 - **a password in plain prose with no keyword beside it**: `Log in to staging with hunter2`;
 - **a personal, company or project name**: `Ask Jane Doe at Acme Corp`. No rule looks for one. It reaches the
   wire through any free text: a `purpose`, a dispatch's `title`, a to-do's `title`, a search query, a commit message;
+- **a user name that ends its home path**: `cd /home/jane`. Rule 6 needs the separator after the name;
 - **a two-group compressed IPv6** (`fe80::1`) and a **single-label host outside a URL** (`ssh db1`,
   `Restart db-prod-01`).
 

@@ -7330,7 +7330,9 @@ predicate (card#11818 part 2).
   line with the pattern `bin/reporter-version-guard.py` uses, and asserts it equals the constant.
 - **RED — the comparison as a string:** compare the two versions with `strcmp` → a higher `0.10.0`
   against `0.9.0` reads as behind and is badged, and a lower `0.9.0` against `0.10.0` reads as ahead and is
-  not; the misordered seat is what makes this RED reachable, so a fixture without one cannot see it.
+  not; the misordered seat is what makes this RED reachable, so a fixture without one cannot see it. Against a
+  constant whose components are all 0 or 1 (`1.0.0`, `1.1.0`) the two orders agree on every version, so no
+  misordered seat exists and this plant changes no answer.
 - **Second RED — the unreadable version read as current:** make the predicate answer *not outdated* for
   a value the grammar rejects → the fifth seat is unbadged, and a seat running a hand-built reporter
   looks current on the floor.
