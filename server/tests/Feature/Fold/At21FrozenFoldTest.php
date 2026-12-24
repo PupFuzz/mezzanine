@@ -4,7 +4,11 @@ namespace Tests\Feature\Fold;
 
 use App\Fold\Badges;
 use App\Fold\Clock;
+use App\Fold\Fold;
+use App\Fold\FoldEvent;
+use App\Fold\Projector;
 use App\Fold\SeatFacts;
+use App\Read\FleetHealth;
 use App\Sweep\Sweep;
 use Illuminate\Support\Facades\DB;
 
@@ -150,7 +154,7 @@ class At21FrozenFoldTest extends FoldTestCase
     }
 
     /**
-     * FOURTH RED — THE UNSEEDED CURSOR. "Drop the ingest's one-shot seed of
+     * FOURTH RED — THE UNSEEDED CURSOR. "Drop the ingest's seed of
      * `fold_cursor_received_at` and re-run the GREEN above → `server_now − NULL` yields no value, a
      * non-null wire field serializes `null`, `fold_current` records neither branch on the seat the
      * alarm exists for, and `fleet.max_fold_lag_ms` aggregates over a hole."
@@ -261,6 +265,134 @@ class At21FrozenFoldTest extends FoldTestCase
         // different failures and § 2.3 gives them the same THRESHOLDS so an operator comparing two
         // seats is comparing the same unit.
         $this->assertSame('offline', $this->state()->render_state);
+    }
+
+    /**
+     * GREEN — an event folded promptly after a quiet spell is not a lag, on any surface: no badge, no
+     * published badge, no counted alarm. The seat is caught up before the event and after it.
+     */
+    public function test_an_event_folded_promptly_after_a_quiet_spell_never_badges(): void
+    {
+        $this->deliver($this->cleanTurn());
+        $this->fold();
+
+        $this->advanceServerClock(240);     // quiet, and still inside § 4.5's `live`
+        $published = (int) DB::table('feed_outbox')->max('id');
+
+        // One batch of several events: the first is folded with the rest still above the cursor.
+        $this->deliver($this->cleanTurn(), age: false);
+        $this->fold();
+
+        $this->assertSame([], json_decode($this->state()->server_badges, true));
+        $this->assertSame(0, $this->counter('fold_lag_alarm_entered'));
+
+        $messages = DB::table('feed_outbox')->where('id', '>', $published)->pluck('message');
+        $this->assertNotEmpty($messages, 'the fold published nothing, so nothing below was looked at');
+        $this->assertSame([], $messages->filter(fn ($m) => str_contains((string) $m, 'fold_lag'))->all());
+    }
+
+    /**
+     * GREEN — a sweep, or a snapshot read, landing between an event's arrival and its fold judges the
+     * age of that event and not the quiet spell before it.
+     */
+    public function test_a_sweep_between_an_arrival_after_a_quiet_spell_and_its_fold_does_not_badge(): void
+    {
+        $this->deliver($this->cleanTurn());
+        $this->fold();
+
+        $this->advanceServerClock(3600);
+        $this->deliver($this->heartbeats(1), age: false);
+        $this->advanceServerClock(1);
+        $this->sweep();
+
+        $this->assertTrue($this->behind(), 'the event was folded, so the sweep did not look at the gap');
+        $this->assertSame(1_000, SeatFacts::foldLagMs($this->state(), $this->nowMs()));
+        $this->assertSame([], json_decode($this->state()->server_badges, true));
+        $this->assertSame(0, $this->counter('fold_lag_alarm_entered'));
+        $this->assertSame('ok', FleetHealth::build($this->nowMs())['fold']);
+        $this->assertSame(0, (int) DB::table('seat_predicates')
+            ->where('seat_ref', $this->seatRef)->where('name', 'fold_current')->value('false_count'));
+
+        // The control: the same seat with the fold still stopped DOES badge, once that one event is
+        // over 60 s old — and a batch arriving meanwhile does not restart its age.
+        $this->advanceServerClock(40);
+        $this->deliver($this->heartbeats(1), age: false);
+        $this->advanceServerClock(20);
+        $this->sweep();
+
+        $this->assertSame(61_000, SeatFacts::foldLagMs($this->state(), $this->nowMs()));
+        $this->assertContains('fold_lag', json_decode($this->state()->server_badges, true));
+        $this->assertSame(1, $this->counter('fold_lag_alarm_entered'));
+    }
+
+    /**
+     * GREEN — a fold working through a backlog badges while the events it folds are over 60 s old, and
+     * the badge clears with the event that catches the seat up, with no sweep in between.
+     */
+    public function test_a_backlog_badges_while_it_is_folded_and_clears_with_its_last_event(): void
+    {
+        $this->deliver($this->cleanTurn());
+        $this->fold();
+        $this->deliver($this->cleanTurn(), age: false);
+        $this->advanceServerClock(120);
+
+        // A budget of nothing: one event per window, so the state between two events is readable.
+        $fold = new Fold(windowBudgetMs: 0);
+
+        for ($left = 3; $left > 0; $left--) {
+            $this->assertSame(1, $fold->pass());
+            $this->assertContains('fold_lag', json_decode($this->state()->server_badges, true),
+                $left.' event(s) over 60 s old are still unfolded');
+        }
+
+        $this->assertSame(1, $this->counter('fold_lag_alarm_entered'), 'once per episode');
+
+        $this->assertSame(1, $fold->pass());
+        $this->assertFalse($this->behind());
+        $this->assertSame([], json_decode($this->state()->server_badges, true));
+    }
+
+    /** GREEN — the same, where the event that catches the seat up is one the fold cannot apply. */
+    public function test_the_badge_clears_when_the_backlogs_last_event_is_quarantined(): void
+    {
+        $projector = new class extends Projector
+        {
+            public function apply(FoldEvent $e): void
+            {
+                if ($e->kind === 'turn.end') {
+                    throw new \RuntimeException('unprojectable');
+                }
+
+                parent::apply($e);
+            }
+        };
+
+        $this->deliver($this->cleanTurn());
+        $this->advanceServerClock(120);
+        $this->sweep();
+        $this->assertContains('fold_lag', json_decode($this->state()->server_badges, true));
+
+        (new Fold($projector))->pass();
+
+        $this->assertFalse($this->behind());
+        $this->assertSame(['derivation_error'], json_decode($this->state()->server_badges, true));
+    }
+
+    /** GREEN — `mezzanine:rebuild` shares the recompute, so a history with quiet spells rebuilds clean. */
+    public function test_a_rebuild_over_a_quiet_spell_leaves_the_badges_the_live_fold_left(): void
+    {
+        $this->deliver($this->cleanTurn());
+        $this->fold();
+        $this->advanceServerClock(240);
+        $this->deliver($this->heartbeats(1), age: false);
+        $this->fold();
+
+        $live = $this->state()->server_badges;
+
+        $this->artisan('mezzanine:rebuild', ['--seat' => self::SEAT])->assertSuccessful();
+
+        $this->assertSame('[]', $live);
+        $this->assertSame($live, $this->state()->server_badges);
     }
 
     private function sweep(): void
