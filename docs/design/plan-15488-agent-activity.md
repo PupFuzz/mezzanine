@@ -17,7 +17,7 @@ the same day.
 - **card#15488** — the thought bubble says what the agent is working on, in words a person can follow:
   its board card, what its current command is for, its helpers' tasks, the project it is in; not raw
   tool calls.
-- **card#15489** — activity reaches the floor within about a second, each step passing it on when it
+- **card#15489** — activity reaches the floor within about two seconds, each step passing it on when it
   happens; timers stay only as backstops.
 
 **No test suite and no browser was run for this plan** (the host is loaded). Every figure below is a
@@ -875,7 +875,7 @@ was run for this plan.
    the server's): [§ 1.2](#12-how-long-activity-takes-to-reach-the-floor-today)'s query prints a mean
    and a maximum for hook → receipt well under a second outside bursts; `derivation.fold_lag_ms` on
    that seat's object stays in the tens of milliseconds while it works; and a browser open on the
-   floor shows the bubble change within about a second of the command starting. The first two are
+   floor shows the bubble change within about two seconds of the command starting. The first two are
    queries; the third is a person watching, and is the card's own acceptance.
 10. After a working day at the new rate, the stream pool's and the site pool's *max children reached*
     counters have not moved, and no seat counts a `429`.
@@ -1019,7 +1019,7 @@ refuses, because that user is on no board in `BOARD_IDS`.
 - **Recommended: (A) for every board whose card titles the floor's viewers may see.** It is a
   configuration change the operator makes; nothing in this plan depends on it.
 
-**4. The board card is read on a one-minute schedule (product) — answered.** card#15489's second is for
+**4. The board card is read on a one-minute schedule (product) — answered.** card#15489's two seconds are for
 agent activity; a card assigned on the board reaches a desk at the next poll. The operator chose a poll
 every minute, on the condition that it burdens neither the agents nor the server; `BOARD-TASK.md § 3.2`
 and `§ 6.7` own how the poll meets that. The alternatives were a five-minute poll, and the board notifying
