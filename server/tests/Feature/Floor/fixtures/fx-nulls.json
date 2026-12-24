@@ -32,6 +32,7 @@
             "idle_since": null,
             "action": null,
             "longest_open_call": null,
+            "step": null,
             "open_calls": 0,
             "open_turn": false,
             "subagents": [],
@@ -103,6 +104,14 @@
               "call_id": "01K3TC1A2B3C4D5E6F7G8H9J0K",
               "tool_name": "Bash",
               "started_received_at": "2026-08-23T14:22:54.100Z"
+            },
+            "step": {
+              "tool_name": "Bash",
+              "purpose": null,
+              "file": null,
+              "open": true,
+              "turn_open": true,
+              "asked": false
             },
             "open_calls": 1,
             "open_turn": true,
@@ -182,7 +191,7 @@
   },
   "runs": {
     "nulls": {
-      "note": "FLOOR § 11's fx-nulls: nulls-a (live, idle — a desk that draws a character) with every nullable container null, and nulls-b (the provisioned-never-reported seat, offline) with every container present and every nullable member under it null. Together they cover the 39 members D2 § 8.2.1 marks nullable; neither covers them alone.",
+      "note": "FLOOR § 11's fx-nulls: nulls-a (live, idle — a desk that draws a character) with every nullable container null, and nulls-b (the provisioned-never-reported seat, offline) with every container present and every nullable member under it null. Together they cover every member D2 § 8.2.1 marks nullable; neither covers them alone.",
       "http": {
         "/api/fleet/snapshot": [
           {
@@ -220,6 +229,7 @@
                       "idle_since": null,
                       "action": null,
                       "longest_open_call": null,
+                      "step": null,
                       "open_calls": 0,
                       "open_turn": false,
                       "subagents": [],
@@ -291,6 +301,14 @@
                         "call_id": "01K3TC1A2B3C4D5E6F7G8H9J0K",
                         "tool_name": "Bash",
                         "started_received_at": "2026-08-23T14:22:54.100Z"
+                      },
+                      "step": {
+                        "tool_name": "Bash",
+                        "purpose": null,
+                        "file": null,
+                        "open": true,
+                        "turn_open": true,
+                        "asked": false
                       },
                       "open_calls": 1,
                       "open_turn": true,
@@ -414,6 +432,7 @@
                       "idle_since": null,
                       "action": null,
                       "longest_open_call": null,
+                      "step": null,
                       "open_calls": 0,
                       "open_turn": false,
                       "subagents": [],

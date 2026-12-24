@@ -45,6 +45,7 @@
               "tool_name": "Bash",
               "started_received_at": "2026-08-23T14:23:13.400Z"
             },
+            "step": null,
             "open_calls": 1,
             "open_turn": true,
             "subagents": [],
@@ -163,6 +164,7 @@
                         "tool_name": "Bash",
                         "started_received_at": "2026-08-23T14:23:13.400Z"
                       },
+                      "step": null,
                       "open_calls": 1,
                       "open_turn": true,
                       "subagents": [],
@@ -372,6 +374,7 @@
             "tool_name": "Bash",
             "started_received_at": "2026-08-23T14:23:13.400Z"
           },
+          "step": null,
           "open_calls": 10,
           "open_turn": true,
           "subagents": [
