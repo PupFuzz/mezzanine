@@ -7,16 +7,16 @@
  * directory — which is how every planted control in `tests/Feature/Desk` re-mints its defect
  * against the real code rather than against a second copy of the logic.
  *
- * stdin  — JSON: `{ "seat": <a seat object>,
+ * stdin  — JSON: `{ "seat": <a seat object>, "seats": [<a seat object>, …],
  *                   "character_probe": ["working", …],
  *                   "layout": { "bubbles": [...], "char_w": 10, "line_h": 20,
  *                               "no_measurer": false } }`
- * stdout — JSON: `{ "bubble", "characters", "no_character_states", "max_chars",
+ * stdout — JSON: `{ "bubble", "bubbles", "characters", "no_character_states", "max_chars",
  *                   "truncation_mark", "layout", "measurer_error", "words" }`, where `words` is
  *          every published string `desk-render.js` restates — § 7.1's state sentences and its
  *          `unknown_reason` sentences, § 7.6's `api_error_type` phrases, the Desk column's pictures,
  *          and the few single words § 7.2, § 7.3 and § 5.6 fix — for the guard that holds them to
- *          the document.
+ *          the document; `phrases` and `any_other_tool` are the bubble's copy of § 5.1's phrase table.
  *
  * ⚠ THE MEASURER IS THE PROBE'S, AND THAT IS THE POINT. `docs/design/FLOOR.md § 5.1` rule 4
  * requires the box to be sized from MEASURED text and forbids a guess, so the module takes the
@@ -68,6 +68,9 @@ if (payload.layout) {
 
 console.log(JSON.stringify({
     bubble: bubble.taskBubble(payload.seat ?? null),
+    bubbles: (payload.seats ?? []).map((seat) => bubble.taskBubble(seat)),
+    phrases: bubble.STEP_PHRASES,
+    any_other_tool: bubble.ANY_OTHER_TOOL,
     // Positional rather than keyed, so a probe of `null` or of a non-string is expressible.
     characters: (payload.character_probe ?? []).map((state) => bubble.deskDrawsCharacter(state)),
     no_character_states: [...bubble.NO_CHARACTER_STATES],

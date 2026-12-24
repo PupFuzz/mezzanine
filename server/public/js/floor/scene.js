@@ -37,7 +37,7 @@ import { daylight } from './window-light.js';
 import { deskSlabs, floorCell, restroomDoorGeometry, standingAgainst, wallBodies, wallKeys } from './floor-walls.js';
 import { tilesetUrl } from './tileset.js';
 import { BUBBLE_GAP, BUBBLE_MAX_W, BUBBLE_PAD, BUBBLE_TITLE_LINES, CHARACTER_SCALE, LINE, SEAT_FACING, STOOL_FRAME, STOOL_H, STOOL_W, bubbleSeat, characterCentre, characterOverdraw, cloudOutline, deskAnchor, deskLayout, characterAsset, couchFootprints, deskRects, fit, furnitureAsset, internKey, internSolid, seatSolid, stoolSlots, TRAIL_REACH, trailCircles, trailFoot, union, wrap } from './desk-layout.js';
-import { bubbleLayout } from '../desk/task-bubble.js';
+import { bubbleLayout, headlineLines, linesUnder } from '../desk/task-bubble.js';
 import { CLEARANCE, CLEARANCE_TIERS, blockedFor, cellAt, cellCentre, lattice, pointAt, polylineLength, route, spotsNear } from './route.js';
 import { perchPoint } from './bird.js';
 import { keyOf } from '../wire/seat-key.js';
@@ -2389,9 +2389,9 @@ export function placeDesk(model, key, installId, slot, at, ctx, extra) {
 }
 
 /**
- * § 5.1 rules 4 and 5: each bubble's title wrapped to `BUBBLE_TITLE_LINES` lines through the one wrap and its source line
- * cut through the one primitive, at most `BUBBLE_MAX_W` wide, its box sized from the MEASURED lines, and overlapping
- * bubbles parted by `desk/task-bubble.js`'s own pass over the base rects. THE BASE RECT IS SET ON ITS CHARACTER (the
+ * § 5.1 rules 4 and 5: each bubble's headline wrapped to the lines its slots leave it (`headlineLines()`, at most
+ * `BUBBLE_TITLE_LINES`) through the one wrap and each line under it cut through the one primitive, at most
+ * `BUBBLE_MAX_W` wide, its box sized from the MEASURED lines, and overlapping bubbles parted by `desk/task-bubble.js`'s own pass over the base rects. THE BASE RECT IS SET ON ITS CHARACTER (the
  * operator's ruling of 2026-10-27 on card#12444, *"anchor the bubble to the character"*), as low as its face and its
  * pose's mark allow (card#12446, `bubbleSeat()`), and the trail drawn from where `bubbleSeat()` starts it up to wherever
  * the bubble ends (`trailCircles()`). A bubble no wider than the art column never reaches the facts plate, and
@@ -2416,11 +2416,10 @@ export function placeBubbles(desks, measure, W, delivered) {
             continue;
         }
 
-        const title = wrap(b.text, inner, measure, 'fact', BUBBLE_TITLE_LINES);
-        const second = [b.source, b.degraded_note].filter((s) => s !== null && s !== undefined);
-        const line2 = second.length === 0 ? null : fit(second.join(' · '), inner, measure);
-        const w = Math.max(title.w, line2?.w ?? 0) + 2 * BUBBLE_PAD;
-        const h = title.h + (line2 === null ? 0 : LINE) + 2 * BUBBLE_PAD;
+        const under = linesUnder(b).map((line) => fit(line, inner, measure));
+        const title = wrap(b.text, inner, measure, 'fact', headlineLines(under.length, BUBBLE_TITLE_LINES));
+        const w = Math.max(title.w, ...under.map((line) => line.w)) + 2 * BUBBLE_PAD;
+        const h = title.h + under.length * LINE + 2 * BUBBLE_PAD;
         // Above the character's column, kept inside the box: the anchor is the character's centre
         // line, moved only as far as the bubble's own width needs to stay within the box.
         const centre = Math.min(Math.max(desk.anchor_x, desk.box.x + w / 2), desk.box.x + W - w / 2);
@@ -2431,10 +2430,8 @@ export function placeBubbles(desks, measure, W, delivered) {
             text: title.text,
             anchor: { x: centre, y: desk.bubble_bottom },
             title,
-            second: line2,
+            under,
             size: { w, h },
-            source: b.source,
-            degraded_note: b.degraded_note,
             truncated: b.truncated || title.truncated,
         });
     }
@@ -2465,12 +2462,10 @@ export function placeBubbles(desks, measure, W, delivered) {
             lifted: rect.lifted,
             text: want.title.text,
             text_w: want.title.w,
-            // The title's lines, top first, each as measured (card#12446); the source line is drawn under the last.
+            // The headline's lines, top first, each as measured; the lines under it follow the last, one line each.
             lines: Object.freeze(want.title.lines.map((l) => Object.freeze({ ...l }))),
             truncated: want.truncated,
-            second: want.second?.text ?? null,
-            source: want.source,
-            degraded_note: want.degraded_note,
+            under: Object.freeze(want.under.map((line) => line.text)),
             // § 5.1 (card#11468): the cloud round the measured rect, and the trail of growing circles from just
             // above the creature to the cloud, on the anchor's line — to the bubble where it was set, parted or not.
             cloud: cloudOutline(rect),

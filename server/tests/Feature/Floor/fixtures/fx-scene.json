@@ -52,7 +52,14 @@
                         "tool_name": "Bash",
                         "started_received_at": "2026-08-23T14:23:14.201Z"
                       },
-                      "step": null,
+                      "step": {
+                        "tool_name": "Bash",
+                        "purpose": "Run the ingest tests",
+                        "file": null,
+                        "open": true,
+                        "turn_open": true,
+                        "asked": false
+                      },
                       "open_calls": 1,
                       "open_turn": true,
                       "subagents": [
@@ -737,7 +744,14 @@
                         "tool_name": "Bash",
                         "started_received_at": "2026-08-23T14:23:14.201Z"
                       },
-                      "step": null,
+                      "step": {
+                        "tool_name": "Bash",
+                        "purpose": "Run the ingest tests",
+                        "file": null,
+                        "open": true,
+                        "turn_open": true,
+                        "asked": false
+                      },
                       "open_calls": 1,
                       "open_turn": true,
                       "subagents": [
@@ -918,7 +932,14 @@
                         "tool_name": "Bash",
                         "started_received_at": "2026-08-23T14:23:14.201Z"
                       },
-                      "step": null,
+                      "step": {
+                        "tool_name": "Bash",
+                        "purpose": "Run the ingest tests",
+                        "file": null,
+                        "open": true,
+                        "turn_open": true,
+                        "asked": false
+                      },
                       "open_calls": 1,
                       "open_turn": true,
                       "subagents": [
@@ -1351,7 +1372,14 @@
                         "tool_name": "Bash",
                         "started_received_at": "2026-08-23T14:23:14.201Z"
                       },
-                      "step": null,
+                      "step": {
+                        "tool_name": "Bash",
+                        "purpose": "Run the ingest tests",
+                        "file": null,
+                        "open": true,
+                        "turn_open": true,
+                        "asked": false
+                      },
                       "open_calls": 1,
                       "open_turn": true,
                       "subagents": [
@@ -1792,7 +1820,14 @@
                         "tool_name": "Bash",
                         "started_received_at": "2026-08-23T14:23:14.201Z"
                       },
-                      "step": null,
+                      "step": {
+                        "tool_name": "Bash",
+                        "purpose": "Run the ingest tests",
+                        "file": null,
+                        "open": true,
+                        "turn_open": true,
+                        "asked": false
+                      },
                       "open_calls": 1,
                       "open_turn": true,
                       "subagents": [
@@ -2233,7 +2268,14 @@
                         "tool_name": "Bash",
                         "started_received_at": "2026-08-23T14:23:14.201Z"
                       },
-                      "step": null,
+                      "step": {
+                        "tool_name": "Bash",
+                        "purpose": "Run the ingest tests",
+                        "file": null,
+                        "open": true,
+                        "turn_open": true,
+                        "asked": false
+                      },
                       "open_calls": 1,
                       "open_turn": true,
                       "subagents": [
@@ -2674,7 +2716,14 @@
                         "tool_name": "Bash",
                         "started_received_at": "2026-08-23T14:23:14.201Z"
                       },
-                      "step": null,
+                      "step": {
+                        "tool_name": "Bash",
+                        "purpose": "Run the ingest tests",
+                        "file": null,
+                        "open": true,
+                        "turn_open": true,
+                        "asked": false
+                      },
                       "open_calls": 1,
                       "open_turn": true,
                       "subagents": [
@@ -3110,7 +3159,14 @@
                         "tool_name": "Bash",
                         "started_received_at": "2026-08-23T14:23:14.201Z"
                       },
-                      "step": null,
+                      "step": {
+                        "tool_name": "Bash",
+                        "purpose": "Run the ingest tests",
+                        "file": null,
+                        "open": true,
+                        "turn_open": true,
+                        "asked": false
+                      },
                       "open_calls": 1,
                       "open_turn": true,
                       "subagents": [
@@ -3593,7 +3649,14 @@
                         "tool_name": "Bash",
                         "started_received_at": "2026-08-23T14:23:14.201Z"
                       },
-                      "step": null,
+                      "step": {
+                        "tool_name": "Bash",
+                        "purpose": "Run the ingest tests",
+                        "file": null,
+                        "open": true,
+                        "turn_open": true,
+                        "asked": false
+                      },
                       "open_calls": 1,
                       "open_turn": true,
                       "subagents": [
@@ -4438,7 +4501,14 @@
                         "tool_name": "Bash",
                         "started_received_at": "2026-08-23T14:23:14.201Z"
                       },
-                      "step": null,
+                      "step": {
+                        "tool_name": "Bash",
+                        "purpose": "Run the ingest tests",
+                        "file": null,
+                        "open": true,
+                        "turn_open": true,
+                        "asked": false
+                      },
                       "open_calls": 1,
                       "open_turn": true,
                       "subagents": [
@@ -4779,7 +4849,14 @@
                         "tool_name": "Bash",
                         "started_received_at": "2026-08-23T14:23:14.201Z"
                       },
-                      "step": null,
+                      "step": {
+                        "tool_name": "Bash",
+                        "purpose": "Run the ingest tests",
+                        "file": null,
+                        "open": true,
+                        "turn_open": true,
+                        "asked": false
+                      },
                       "open_calls": 1,
                       "open_turn": true,
                       "subagents": [
@@ -5372,7 +5449,14 @@
                         "tool_name": "Bash",
                         "started_received_at": "2026-08-23T14:23:14.201Z"
                       },
-                      "step": null,
+                      "step": {
+                        "tool_name": "Bash",
+                        "purpose": "Run the ingest tests",
+                        "file": null,
+                        "open": true,
+                        "turn_open": true,
+                        "asked": false
+                      },
                       "open_calls": 1,
                       "open_turn": true,
                       "subagents": [
@@ -5956,7 +6040,14 @@
                         "tool_name": "Bash",
                         "started_received_at": "2026-08-23T14:23:14.201Z"
                       },
-                      "step": null,
+                      "step": {
+                        "tool_name": "Bash",
+                        "purpose": "Run the ingest tests",
+                        "file": null,
+                        "open": true,
+                        "turn_open": true,
+                        "asked": false
+                      },
                       "open_calls": 1,
                       "open_turn": true,
                       "subagents": [

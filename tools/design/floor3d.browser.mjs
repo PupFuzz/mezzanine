@@ -58,6 +58,7 @@ const { LIGHTING } = await import(pathToFileURL(join(JS, 'desk', 'desk-poses.js'
 const { LOOK, glowLevel, poolShows, wallTrim } = await import(pathToFileURL(join(JS, 'floor3d', 'look.js')).href);
 const { skyPhase } = await import(pathToFileURL(join(JS, 'floor', 'floor-layout.js')).href);
 const CHARACTERS = await import(pathToFileURL(join(REPO, 'resources', 'characters', 'index.js')).href);
+const { BUBBLE_SLOTS } = await import(pathToFileURL(join(JS, 'desk', 'task-bubble.js')).href);
 const REDUCE = [{ name: 'prefers-reduced-motion', value: 'reduce' }];
 /**
  * The face row's patch, a strip along the eyes' line through the face's point: a share of the body's height each side
@@ -228,10 +229,17 @@ const FURNITURE = 22 * K + DRESSINGS;
 /** floor_rides with no stream messages after the snapshot: nothing but the viewer wakes the page. */
 const quiet = () => ({ ...fixtureRun('floor_rides'), messages: [] });
 
-/** floor_rides with its first desk thinking a 124-character title, longer than two lines of a bubble. */
+/**
+ * floor_rides with its first desk thinking a 124-character title, longer than two lines of a bubble, over its project
+ * alone; and its second the same title over a step, its helpers and its project — all four of a bubble's slots.
+ */
 const long = () => {
   const run = structuredClone(quiet());
-  run.http['/api/fleet/snapshot'][0].body.installs[0].seats[0].task.title = 'the ingest endpoint, its schema checks, its retry queue and the dead-letter table, with the runbook for every published desk';
+  const [first, second] = run.http['/api/fleet/snapshot'][0].body.installs[0].seats;
+  first.task.title = 'the ingest endpoint, its schema checks, its retry queue and the dead-letter table, with the runbook for every published desk';
+  Object.assign(first, { step: null, subagents: [], subagents_open: 0 });
+  second.task = { ...first.task };
+  Object.assign(second, { step: { tool_name: 'Bash', purpose: 'Run the ingest tests', file: null, open: true, turn_open: true, asked: false }, subagents_open: 2 });
   return run;
 };
 
@@ -1039,6 +1047,7 @@ const ROWS = {
     base: { run: long(), media: REDUCE },
     plants: [
       ['the bubble\'s title wrapped free, more than two lines tall', { plant: [P('css/mezzanine.css', '    -webkit-line-clamp: 2;\n    line-clamp: 2;\n', '')] }],
+      ['a fifth line, the title on two over three', { plant: [P('css/mezzanine.css', '    -webkit-line-clamp: 1;\n    line-clamp: 1;\n', '')] }],
       ['the bubble as wide as it was before', { plant: [P('css/mezzanine.css', '.floor3d-bubble:not(.floor3d-thought) {\n    max-width: 160px;', '.floor3d-bubble:not(.floor3d-thought) {\n    max-width: 200px;')] }],
       ['the status drawn on the monitor only, with no label', { plant: [P('js/floor3d/floor-labels.js', '            const wanted = [...world.labels]', "            const wanted = [...world.labels].filter((l) => l.kind !== 'status')")] }],
       ['a focused name leaving the target where it was', { plant: [P('js/floor3d/floor-labels.js', '                focused({ x: (slab.left + slab.right) / 2, z: (slab.back + slab.front) / 2 }, seat);', '')] }],
@@ -1108,7 +1117,7 @@ const ROWS = {
           if (!(bg[3] <= PLAQUE_MOST)) d.push(`${id}'s plaque is ${ground}, more than ${PLAQUE_MOST} of its own colour`);
           if (!(worst >= AA)) d.push(`${id}'s ink ${ink} reads at ${worst.toFixed(2)}:1 on its plaque ${ground} over white or black, under AA's ${AA}:1`);
         }
-        // every bubble at most BUBBLE_MOST_W wide, its title at most two lines tall and its source line one — the first
+        // every bubble at most BUBBLE_MOST_W wide, its title at most two lines tall, each line under it one and four in all — the first
         // desk thinking a long title (`long()`), so a plaque that wraps it freely stands taller than two lines
         const sizes = await p.ev(`[...document.querySelectorAll('#floor3d-labels .floor3d-bubble')].map((e) => { const s = getComputedStyle(e), lh = parseFloat(s.lineHeight); return [e.dataset.key, Math.round(e.getBoundingClientRect().width - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight)), [...e.children].map((c) => c.getBoundingClientRect().height / lh), e.firstElementChild?.textContent.length ?? 0]; })`);
         f.bubbles = sizes.map(([key, w, lines, chars]) => ({ key, w, lines: lines.map((n) => +n.toFixed(2)), chars }));
@@ -1116,8 +1125,11 @@ const ROWS = {
         for (const [key, w, [title, ...rest]] of sizes) {
           if (!(w <= BUBBLE_MOST_W)) d.push(`${key}'s bubble text is ${w} px wide, wider than ${BUBBLE_MOST_W} px`);
           if (!(title <= 2.05)) d.push(`${key}'s bubble title stands ${title.toFixed(2)} lines tall, more than two`);
-          for (const n of rest) if (!(n <= 1.05)) d.push(`${key}'s bubble source line stands ${n.toFixed(2)} lines tall, more than one`);
+          for (const n of rest) if (!(n <= 1.05)) d.push(`${key}'s bubble's line under its title stands ${n.toFixed(2)} lines tall, more than one`);
+          const tall = [title, ...rest].reduce((a, n) => a + n, 0);
+          if (!(tall <= BUBBLE_SLOTS + 0.1)) d.push(`${key}'s bubble stands ${tall.toFixed(2)} lines tall, more than its ${BUBBLE_SLOTS} slots`);
         }
+        if (!sizes.some(([, , lines]) => lines.length === BUBBLE_SLOTS)) d.push('CONTROL: no bubble with every slot drawn — the plaque\'s tallest was not read');
         // a label behind the eye: the target on the front desk, the eye turned to the band's side of it, brought in close
         // and down to the floor's level — looking at the front edge, the back row is behind it
         const frontDesk = readingOrder(i.desks).at(-1);
