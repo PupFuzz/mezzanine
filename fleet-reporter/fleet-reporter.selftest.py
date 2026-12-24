@@ -11846,6 +11846,292 @@ redgreen("--config selects the seat's file, fails loud, and every start of a fur
          f"lock; the seat's crontab line -> drains {t19_c}")
 
 
+print("\n== 32. A SPOOL APPEND WAKES THE FLUSHER; THE TIMER PASS IS THE BACKSTOP (D1 § 9.1, § 11.5) ==")
+# THE WATCH CASES RUN ON THE WALL CLOCK, because the kernel delivers a watch event on it. None of their verdicts is a
+# bound a loaded host can miss: the timer pass is stretched far past the case, so a request that arrives at all was
+# woken, and the request-rate bound is computed from how long the burst really took. The timings are printed.
+WAKE_FAR_MS = 600_000                      # a timer pass no case reaches
+WAKE_GAP = k_of(_prod_src, "WAKE_GAP_MS")
+
+# What a platform's `fs.watch` can do besides work, for the reporter's own call: `null` delivers every event with no
+# file name, `throw` refuses at the call, `error` refuses just after it. FR_WATCH_LOG gets a byte per event delivered.
+_watch_shim = tmpdir("fr-watch-shim-") / "watch-shim.cjs"
+_watch_shim.write_text("""
+const fs = require('fs'), real = fs.watch, mode = process.env.FR_WATCH_MODE;
+fs.watch = function (dir, opts, cb) {
+  if (mode === 'throw') throw Object.assign(new Error('no watches left'), { code: 'ENOSPC' });
+  const w = real.call(fs, dir, opts, (type, name) => {
+    fs.appendFileSync(process.env.FR_WATCH_LOG, '.');
+    cb(type, mode === 'null' ? null : name);
+  });
+  if (mode === 'error') setImmediate(() => { w.close(); w.emit('error', Object.assign(new Error('gone'), { code: 'EPERM' })); });
+  return w;
+};
+""", encoding="utf-8")
+
+
+def wake_flusher(*defects, **k) -> Path:
+    """The reporter with its timing constants set for a case, and any defect planted on top."""
+    ks = {"FLUSH_MS": WAKE_FAR_MS, **k}
+    return plant_src(*[(rf"\b{n}: \d+,", f"{n}: {v},") for n, v in ks.items()],
+                     *[(re.escape(old), new) for old, new in defects])
+
+
+class WakeRig:
+    """One single-site seat whose real flusher runs on the wall clock, and the arrival time of every request."""
+
+    def __init__(self, name: str, reporter: Path, *, watch: str = ""):
+        self.arrivals: list[float] = []
+        self.st = site_stub(f"wake-{name}")
+        self.note = {"run": lambda: self.arrivals.append(time.monotonic())}
+        self.st.default = self.note
+        self.s = seat(f"wake-{name}", ingest=self.st.url)
+        self.watch_log = self.s.root / "watch.log"
+        env = self.s.env(freeze=False, clock="wall", FR_WATCH_MODE=watch, FR_WATCH_LOG=self.watch_log)
+        env["NODE_OPTIONS"] += f" --require={_watch_shim}"
+        (self.s.spool / "flusher.lock").unlink(missing_ok=True)
+        self.proc = subprocess.Popen(["node", str(reporter), "flusher"], env=env, cwd=str(HERE),
+                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        # Started: the first pass's request (its heartbeat) is answered and the answer saved.
+        self.until(lambda: not self.alive() or (bool(self.arrivals) and self.s.entry().get("request", 1) is None))
+        self.first = len(self.arrivals)
+
+    def alive(self) -> bool:
+        return self.proc.poll() is None
+
+    def until(self, pred, timeout: float = 60.0) -> bool:
+        t0 = time.monotonic()
+        while time.monotonic() - t0 < timeout:
+            if pred():
+                return True
+            time.sleep(0.005)
+        return False
+
+    def append(self, n: int = 1) -> list[str]:
+        return spool_events(self.s, n, int(time.time() * 1000), tag="wake")
+
+    def got(self, ids) -> bool:
+        return set(ids) <= self.st.received_ids()
+
+    def counter(self, name: str) -> int:
+        return (self.s.state().get("counters") or {}).get(name, 0)
+
+    def close(self) -> None:
+        if self.alive():
+            self.proc.kill()
+        self.proc.wait()
+        self.s.freeze_flusher()
+
+
+def wake_sends(name: str, reporter: Path, *, wait: float = 60.0) -> dict:
+    r = WakeRig(name, reporter)
+    try:
+        t0 = time.monotonic()
+        ids = r.append()
+        got = r.until(lambda: r.got(ids), wait)
+        return {"got": got, "s": round(r.arrivals[r.first] - t0, 3) if got else None}
+    finally:
+        r.close()
+
+
+NO_WATCH = ("  const watch = onePass ? null : watchSpool(spool, () => {",
+            "  const watch = onePass ? null : ((_spool, _onAppend) => null)(spool, () => {")
+# The wake gap is stretched as far as the timer pass, so a line that arrives at all waited for neither.
+w1 = wake_sends("send", wake_flusher(WAKE_GAP_MS=WAKE_FAR_MS))
+eq(f"GREEN: with the timer pass and the wake gap both {WAKE_FAR_MS // 1000} s, the first line after a timer pass that "
+   "sent only a heartbeat is posted", True, w1["got"])
+print(f"  MEASURED  spool append to request received: {w1['s']} s")
+w1r = wake_sends("send-red", wake_flusher(NO_WATCH), wait=max(5.0, 5 * (w1["s"] or 0)))
+eq("RED (no watcher): nothing is posted", False, w1r["got"])
+w1g = wake_sends("send-gap-red", wake_flusher(("    if (req.count > (req.heartbeat_event_id === null ? 0 : 1)) lane.gapFrom = atMs;",
+                                               "    lane.gapFrom = atMs;"), WAKE_GAP_MS=WAKE_FAR_MS),
+                 wait=max(5.0, 5 * (w1["s"] or 0)))
+eq("RED (a heartbeat starts the gap): the first line waits for it", False, w1g["got"])
+
+
+def wake_burst(name: str, reporter: Path) -> dict:
+    r = WakeRig(name, reporter)
+    try:
+        t0, ids = time.monotonic(), []
+        for _ in range(100):
+            ids += r.append(2)
+            time.sleep(0.02)
+        got = r.until(lambda: r.got(ids))
+        at = r.arrivals[r.first:]
+        received = [e["event_id"] for e in r.st.events() if e["event_id"] in set(ids)]
+        # Each drain begins at least one gap after the one before it, so this many fit from the first append on.
+        return {"got": got, "once": len(received) == len(ids), "n": len(at), "s": round(at[-1] - t0, 2),
+                "at": [round(a - t0, 2) for a in at],
+                "bound": int((at[-1] - t0) * 1000 // WAKE_GAP) + 1}
+    finally:
+        r.close()
+
+
+w2, w2r = wake_burst("burst", wake_flusher()), wake_burst("burst-red", wake_flusher(WAKE_GAP_MS=0))
+eq(f"GREEN: 200 lines appended over about two seconds arrive, each once, in no more requests than one per "
+   f"{WAKE_GAP} ms gap ({w2['n']} requests in {w2['s']} s, bound {w2['bound']})", (True, True, True),
+   (w2["got"], w2["once"], w2["n"] <= w2["bound"]))
+print(f"  MEASURED  the burst's requests arrived at {w2['at']} s after its first append")
+eq(f"RED (no gap): the same burst takes more ({w2r['n']} requests in {w2r['s']} s, bound {w2r['bound']})", True,
+   w2r["n"] > w2r["bound"])
+
+
+def wake_idle(name: str, reporter: Path) -> dict:
+    """What changes in the spool's own directory through an idle stretch between two timer passes."""
+    r = WakeRig(name, reporter, watch="null")
+    try:
+        time.sleep(3 * WAKE_GAP / 1000)    # past every wake the start-up saves raised
+
+        def look() -> dict:
+            return {f.name: (f.stat().st_ino, f.stat().st_mtime_ns) for f in r.s.spool.iterdir() if f.suffix != ".tmp"}
+
+        heard, before = r.watch_log.stat().st_size, look()
+        (r.s.spool / "poke").write_text("x", encoding="utf-8")   # not a bucket: a nameless event is all it raises
+        time.sleep(4 * WAKE_GAP / 1000)
+        after = look()
+        return {"heard": r.watch_log.stat().st_size > heard, "alive": r.alive(),
+                "changed": sorted(k for k in after if k != "poke" and after[k] != before.get(k))}
+    finally:
+        r.close()
+
+
+w3 = wake_idle("idle", wake_flusher())
+w3r = wake_idle("idle-red", wake_flusher(("    if (!entry.request && !buildRequest(c, lane, atMs)) return;",
+                                          "    if (!entry.request && !buildRequest(c, lane, atMs)) { c.persist(); return; }")))
+eq("GREEN: with every watch event nameless, an idle flusher that hears one writes nothing in the spool directory "
+   "between two timer passes", {"heard": True, "alive": True, "changed": []}, w3)
+eq("RED (a save on an empty drain): state.json is written, and each save wakes the lane again", True,
+   "state.json" in w3r["changed"])
+
+RETRY_S = 5
+
+
+def wake_backoff(name: str, reporter: Path) -> dict:
+    r = WakeRig(name, reporter)
+    try:
+        r.st.script = [{**r.note, "status": 429, "body": {"error": "rate_limited", "message": "x", "retry_after_s": RETRY_S}}]
+        r.append()
+        r.until(lambda: len(r.arrivals) > r.first)
+        ids = r.append()                   # a wake inside the backoff
+        got = r.until(lambda: r.got(ids))
+        r.until(lambda: r.s.entry().get("request", 1) is None)
+        return {"got": got, "waited": round(r.arrivals[r.first + 1] - r.arrivals[r.first], 2),
+                "missed": r.counter("flush_wake_missed")}
+    finally:
+        r.close()
+
+
+BACKOFF_K = {"FLUSH_MS": 8000}
+w4 = wake_backoff("backoff", wake_flusher(**BACKOFF_K))
+w4r = wake_backoff("backoff-red", wake_flusher(("    if (atMs < lane.waitUntil || !windowAdmits(entry, req, atMs)) return;",
+                                                "    if (!windowAdmits(entry, req, atMs)) return;"), **BACKOFF_K))
+w4d = wake_backoff("backoff-deaf", wake_flusher(("      watch.heardAt = now();\n", ""), **BACKOFF_K))
+eq(f"GREEN: after a 429 with a {RETRY_S} s delay, an appended line sends nothing before the delay ends "
+   f"({w4['waited']} s), and then arrives", (True, True), (w4["got"], w4["waited"] >= RETRY_S))
+eq(f"RED (the backoff not read): it is sent after {w4r['waited']} s", True, w4r["waited"] < RETRY_S)
+eq("GREEN: that line waited seconds for the timer pass, ANNOUNCED, so it counts no flush_wake_missed", 0, w4["missed"])
+eq("RED (the announcement not recorded): it counts one", True, w4d["missed"] >= 1)
+
+
+def wake_refused(name: str, mode: str, reporter: Path) -> dict:
+    r = WakeRig(name, reporter, watch=mode)
+    try:
+        ids = r.append()
+        got = r.until(lambda: r.got(ids) or not r.alive(), 30) and r.alive()
+        r.until(lambda: r.counter("spool_watch_unavailable") > 0 or not r.alive(), 10)
+        return {"got": got, "n": r.counter("spool_watch_unavailable"), "logged": log_text(r.s).count("cannot watch the spool"),
+                "missed": r.counter("flush_wake_missed")}
+    finally:
+        r.close()
+
+
+for _mode in ("throw", "error"):
+    eq(f"GREEN: a platform that refuses the watch (`{_mode}`) is counted and logged once, and the line arrives on the "
+       "timer pass", {"got": True, "n": 1, "logged": 1, "missed": 0},
+       wake_refused(f"refused-{_mode}", _mode, wake_flusher(FLUSH_MS=1000)))
+w5r = wake_refused("refused-red", "throw", wake_flusher(("  } catch (e) { unavailable(e); }\n  return watch;",
+                                                         "  } finally { }\n  return watch;"), FLUSH_MS=1000))
+eq("RED (the refusal not caught): the flusher ends and nothing arrives", (False, 0), (w5r["got"], w5r["n"]))
+
+
+def wake_stop(name: str, reporter: Path) -> dict:
+    """How a SIGTERM ends a flusher whose lane is waiting out the gap."""
+    r = WakeRig(name, reporter)
+    try:
+        ids = r.append()                   # sent at once, which starts the gap the next one waits out
+        r.until(lambda: r.got(ids) and r.s.entry().get("request", 1) is None)
+        sent = len(r.arrivals)
+        r.append()
+        time.sleep(0.5)                    # the wake is delivered and its wait begun; the gap is far from over
+        waiting = r.alive() and sent == r.first + 1 and len(r.arrivals) == sent
+        t0 = time.monotonic()
+        r.proc.terminate()
+        ended = r.until(lambda: not r.alive(), 15)
+        return {"waiting": waiting, "ended": ended, "s": round(time.monotonic() - t0, 2)}
+    finally:
+        r.close()
+
+
+w6 = wake_stop("stop", wake_flusher(WAKE_GAP_MS=60_000))
+w6r = wake_stop("stop-red", wake_flusher(("      await nap(Math.max(K.WAKE_LINGER_MS,",
+                                          "      await ((ms) => new Promise((r) => { setTimeout(r, ms); }))(Math.max(K.WAKE_LINGER_MS,"),
+                                         WAKE_GAP_MS=60_000))
+eq(f"GREEN: SIGTERM ends a flusher whose lane is waiting out a 60 s wake gap ({w6['s']} s)", (True, True),
+   (w6["waiting"], w6["ended"]))
+eq("RED (the wake's wait outside `nap`): it is still running 15 s later", (True, False), (w6r["waiting"], w6r["ended"]))
+
+# THE REQUEST BUDGET, from the constants, the artifact's loop literal as `install.js` reads it, and the server's limit.
+_STOP_RE = re.search(r"num\(/(for .*?)/, \"laneDrain's round cap\"\)", INSTALLER.read_text(encoding="utf-8")).group(1)
+
+
+def requests_a_minute(src: str) -> int:
+    rounds = int(re.search(_STOP_RE, src).group(1))
+    return 60_000 // k_of(src, "WAKE_GAP_MS") + 60_000 // k_of(src, "FLUSH_MS") * rounds + 1   # + the health probe
+
+
+w7 = requests_a_minute(_prod_src)
+w7r = requests_a_minute(_prod_src.replace(f"WAKE_GAP_MS: {WAKE_GAP},", f"WAKE_GAP_MS: {WAKE_GAP // 4},"))
+eq(f"GREEN: the most requests a seat makes a minute to one site ({w7}) is inside RateLimiter::REQUESTS_LIMIT "
+   f"({REQUESTS_LIMIT})", True, w7 <= REQUESTS_LIMIT)
+eq(f"RED (a quarter of the gap): {w7r} is over it", True, w7r > REQUESTS_LIMIT)
+
+
+# A WATCH THAT IS UP AND SILENT, on the test clock, where `fixed-clock.cjs` makes every watch silent: what the timer
+# pass counts is then a function of the line's stamp alone.
+def silent_watch(name: str, reporter: Path, *, backlog: bool = False, age_ms: "int | None" = None) -> int:
+    st = site_stub(f"wake-{name}")
+    s = seat(f"wake-{name}", ingest=st.url)
+    t0 = rig_clock_ms()
+    ids = spool_events(s, 3, t0 - 30_000, tag="old") if backlog else []
+    f = ClockedFlusher(s, reporter, start_ms=t0)
+    try:
+        if age_ms is not None:
+            ids = spool_events(s, 1, t0 + K_FLUSH_MS - age_ms, tag="new")
+        f.step(K_FLUSH_MS, what="a timer pass")
+        f.step(K_FLUSH_MS, what="the pass that folds its counters")
+        eq(f"  the {name} case's lines were sent, so its count was measured", True, bool(ids) and set(ids) <= st.received_ids())
+        return (s.state().get("counters") or {}).get("flush_wake_missed", 0)
+    finally:
+        f.close()
+
+
+eq("GREEN: a line a silent watch never announced, five seconds old at the timer pass, counts one flush_wake_missed", 1,
+   silent_watch("missed", REPORTER, age_ms=5000))
+eq("GREEN: a starting flusher's backlog counts none, and a line spooled a moment before the pass counts none", (0, 0),
+   (silent_watch("backlog", REPORTER, backlog=True), silent_watch("fresh", REPORTER, age_ms=100)))
+eq("RED (either exclusion removed): each counts one", (1, 1),
+   (silent_watch("backlog-red", plant(("t > watch.startedAt && ", "")), backlog=True),
+    silent_watch("fresh-red", plant((" && t < atMs - K.WAKE_MISSED_AFTER_MS", "")), age_ms=100)))
+redgreen("a spool append wakes the flusher, inside the request budget and the backoff (D1 § 11.5)",
+         f"no watcher -> nothing posted; a heartbeat starting the gap -> the first line waits; no gap -> "
+         f"{w2r['n']} requests in {w2r['s']} s; a save on an empty drain -> writes "
+         f"{w3r['changed']}; the backoff not read -> sent after {w4r['waited']} s; the refusal not caught -> the flusher "
+         f"ends; the wait outside `nap` -> outlives SIGTERM; a quarter of the gap -> {w7r} requests a minute",
+         f"posted {w1['s']} s after the append; {w2['n']} requests in {w2['s']} s for 200 lines; no write while idle; "
+         f"sent {w4['waited']} s after a {RETRY_S} s 429; a refused watch counted once; stopped in {w6['s']} s; {w7} "
+         f"requests a minute of {REQUESTS_LIMIT}")
+
+
 print("\n== 21. THE RUN LEAVES NO FLUSHER DAEMON BEHIND (card#7976) ==")
 # WHY THIS IS A CHECK AND NOT JUST A TEARDOWN. Every hook that finds a stale lock forks a real
 # detached flusher (§ 2.3, P-7) — correct reporter behaviour, and nobody's bug in the product —

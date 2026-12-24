@@ -17,7 +17,7 @@ the same day.
 - **card#15488** — the thought bubble says what the agent is working on, in words a person can follow:
   its board card, what its current command is for, its helpers' tasks, the project it is in; not raw
   tool calls.
-- **card#15489** — activity reaches the floor within about a second, each step passing it on when it
+- **card#15489** — activity reaches the floor within about two seconds, each step passing it on when it
   happens; timers stay only as backstops.
 
 **No test suite and no browser was run for this plan** (the host is loaded). Every figure below is a
@@ -221,7 +221,7 @@ lost notification costs one timer period and nothing else:
 
 | Hop | Becomes | Backstop that stays |
 |---|---|---|
-| 2 | the flusher **watches its spool directory** (`fs.watch`) and drains a site's lane when a bucket file changes, after a 100 ms linger and no more than once a second per site | the 10 s pass, unchanged |
+| 2 | the flusher **watches its spool directory** (`fs.watch`) and drains a site's lane when a bucket file changes, after a 100 ms linger and no more than once every two seconds per site | the 10 s pass, unchanged |
 | 4 | the ingest **signals the fold** on a Unix datagram socket after its transaction commits; the fold waits on that socket instead of sleeping | the 1 s wait, as the socket read's timeout |
 | 6 | the outbox's writers **take one row lock before their insert**, so ids commit in id order and a plain `id > cursor` read is safe with no lag — card#9398's move, which removed the same two-second lag from the fold's read of `events` (D2 § 6.5) | none needed: the property is a lock, not a clock |
 
@@ -423,8 +423,8 @@ activity (`K.SILENCE_MS`); a desk with neither has no bubble.
 | 7 | the browser applies the delta and repaints the desk | `EventSource` | a frame | a closed stream re-opens and re-snapshots (D2 § 8.5), unchanged |
 
 **Expected, from a quiet seat:** 100 ms + one request + the fold's pass + up to 250 ms — under a
-second on a healthy host. **In a sustained burst** the once-a-second limit of step 2 adds up to one
-second. These are budgets, **not measurements**: nothing here was run. The acceptance measurement is
+second on a healthy host. **In a sustained burst** the once-every-two-seconds limit of step 2 adds up to two
+seconds. These are budgets, **not measurements**: nothing here was run. The acceptance measurement is
 [§ 8](#8-acceptance-as-observables) item 9.
 
 **The target holds per seat, and only for a seat on the new reporter.** A seat still on an older build
@@ -456,7 +456,7 @@ changes.
   provided"*. Any other name — `state.json`, `flusher.lock`, a `REJECTED.<name>.txt` — is ignored, so
   the flusher's own saves do not wake it.
 - **A wake-driven drain** starts no sooner than `K.WAKE_LINGER_MS` (100) after the wake and
-  `K.WAKE_GAP_MS` (1000) after that lane's previous drain began, and runs `laneDrain()` for **one**
+  `K.WAKE_GAP_MS` (2000) after that lane's previous one began or a timer pass last sent spooled lines, and runs `laneDrain()` for **one**
   round — one request, up to `K.BATCH_EVENTS`. A wake that arrives while a request is in flight is
   remembered and served by the same rule. A wake never bypasses `lane.waitUntil`, the send window or
   the auth stop: `laneDrain()` already returns before sending under each, and that code is unchanged.
@@ -769,18 +769,18 @@ busiest seat-minute held 71 activity events.
 The seat's requests per minute to one site are bounded by construction, whatever the hooks do:
 
 ```
-wake-driven drains     60000 / K.WAKE_GAP_MS          = 60   (one request each)
+wake-driven drains     60000 / K.WAKE_GAP_MS          = 30   (one request each)
 timer passes           (60000 / K.FLUSH_MS) × 8 rounds     = 48
 health probe           at most                          1
                                                       ───
-                                                       109  ≤  RateLimiter::REQUESTS_LIMIT (120 per 60 s)
+                                                        79  ≤  RateLimiter::REQUESTS_LIMIT (120 per 60 s)
 ```
 
 The suite holds that inequality to the two constants, the loop's literal and the server's limit, on
 the model of the existing check that `K.SITE_EVENTS_PER_HOUR` equals `RateLimiter::EVENTS_LIMIT`. The
 health probe does count against the limit (`IngestController::health()` runs the limiter). A seventh
-timer pass and a sixty-first wake falling in one fixed window make 118, still under. A burst of a hundred hooks in
-a second is therefore one request of a hundred events, then one more a second later. The hourly event
+timer pass and a thirty-first wake falling in one fixed window make 88, still under. A burst of a hundred hooks in
+a second is therefore one request of a hundred events, then one more two seconds later. The hourly event
 limit is paced by the existing send window (`windowAdmits()`), untouched. If a site answers `429`
 anyway, the existing `Retry-After` handling delays the lane — a wake cannot shorten `lane.waitUntil`
 — so a flood becomes a delay and never a loss.
@@ -818,7 +818,7 @@ was run for this plan.
 | T7 | flusher — no self-wake | with every watch event delivered as a null filename, an idle flusher makes zero writes under `<spool_dir>` between two timer passes | a state save added to an empty drain ⇒ the write count climbs |
 | T8 | flusher — a wake respects the backoff | after a stubbed `429` with `Retry-After`, an appended line is not posted before the delay ends | the `waitUntil` check moved after the send |
 | T9 | flusher — the watch failing is loud and harmless | with `fs.watch` made to throw, the line still arrives on the timer and `spool_watch_unavailable` is 1 | the catch removed ⇒ the flusher exits |
-| T10 | the request-rate inequality of [§ 6.1](#61-many-tool-calls-a-second-on-one-seat), the round count read from the artifact with `install.js`'s own expression | holds for the constants in the tree | `K.WAKE_GAP_MS` halved ⇒ 169 > 120 |
+| T10 | the request-rate inequality of [§ 6.1](#61-many-tool-calls-a-second-on-one-seat), the round count read from the artifact with `install.js`'s own expression | holds for the constants in the tree | `K.WAKE_GAP_MS` quartered ⇒ 169 > 120 |
 | T11 | ingest — `purpose` is a declared field | a batch carrying it is accepted and `ignored_unknown_fields` does not move | the `KindRegistry` row removed ⇒ the counter moves |
 | T12 | fold and read — `purpose` reaches the wire | a folded `Bash` step's `step.purpose` equals the event's; a `tool.start` without the key gives `null`; `mezzanine:rebuild` reproduces it (AT-D2-10's population) | `Projector::toolStart()` not writing the column |
 | T13 | `SeatObjectMatchesTheDocumentTest` and `verify-fleet-state.py` | green with D2 § 8.2.1 amended | the member published and not declared, or the reverse |
@@ -875,7 +875,7 @@ was run for this plan.
    the server's): [§ 1.2](#12-how-long-activity-takes-to-reach-the-floor-today)'s query prints a mean
    and a maximum for hook → receipt well under a second outside bursts; `derivation.fold_lag_ms` on
    that seat's object stays in the tens of milliseconds while it works; and a browser open on the
-   floor shows the bubble change within about a second of the command starting. The first two are
+   floor shows the bubble change within about two seconds of the command starting. The first two are
    queries; the third is a person watching, and is the card's own acceptance.
 10. After a working day at the new rate, the stream pool's and the site pool's *max children reached*
     counters have not moved, and no seat counts a `429`.
@@ -908,7 +908,7 @@ Each in the PR that makes it true ([§ 10](#10-the-build-in-small-prs)).
 | | § 9.1 | the *Flush interval* row: 10 s becomes the backstop; the trigger is a spool append. The `stale` arithmetic (60 s heartbeat + 10 s flush) is unchanged, because a heartbeat is not a spool append |
 | | § 11.5 | the *Flush trigger* row (the never-built *≥ 50 queued events* leg goes); the two new counters |
 | | § 9.4 | the `bash_description_present` predicate |
-| | § 12.3 | the *Requests* row: 120 a minute was derived as *20× headroom … only reached by a spin loop* over a 6-a-minute cadence. After E1 a busy seat's ceiling is 109, so the row states that arithmetic and the limit stays 120. `RateLimiter`'s docblock and § 14's *Rate limit, requests* row repeat the old sentence and change with it |
+| | § 12.3 | the *Requests* row: 120 a minute was derived as *20× headroom … only reached by a spin loop* over a 6-a-minute cadence. After E1 a busy seat's ceiling is 79, so the row states that arithmetic and the limit stays 120. `RateLimiter`'s docblock and § 14's *Rate limit, requests* row repeat the old sentence and change with it |
 | | § 14, § 15, § 16 | rows for `WAKE_LINGER_MS` and `WAKE_GAP_MS`; the decision and its rejected shapes; the build rows |
 | `FLEET-STATE.md` | § 2.1 | the fold row: *woken by the ingest, ≤ 1 s backstop* |
 | | § 6.1 | the application-clock row loses its tie to the lag |
@@ -1019,7 +1019,7 @@ refuses, because that user is on no board in `BOARD_IDS`.
 - **Recommended: (A) for every board whose card titles the floor's viewers may see.** It is a
   configuration change the operator makes; nothing in this plan depends on it.
 
-**4. The board card is read on a one-minute schedule (product) — answered.** card#15489's second is for
+**4. The board card is read on a one-minute schedule (product) — answered.** card#15489's two seconds are for
 agent activity; a card assigned on the board reaches a desk at the next poll. The operator chose a poll
 every minute, on the condition that it burdens neither the agents nor the server; `BOARD-TASK.md § 3.2`
 and `§ 6.7` own how the poll meets that. The alternatives were a five-minute poll, and the board notifying

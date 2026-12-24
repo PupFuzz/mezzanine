@@ -194,17 +194,17 @@ unilateral divergences left standing, and each says what would have broken.
 
 ## Decisions a maintainer should not silently reverse
 
-**§ 11.5's "≥ 50 queued events" flush trigger is deliberately NOT implemented, and the constant it
-would have used is deleted rather than parked.** § 11.5 states the trigger as *"≥ 50 queued events
-**or** 10 s elapsed"*; only the 10 s leg exists. Wiring the other leg is not a three-line change: the
-flusher's whole duty cycle is one pass every `FLUSH_MS`, so an early trigger needs the loop woken at
-some sub-10 s tick and a queue depth read on each of those ticks — ten times the wakeups, and either
-ten times the fold/snapshot I/O or a restructure splitting a cheap depth probe out of the full pass.
-The benefit is bounded by the 10 s leg either way: a burst is flushed at most 10 s late, never lost,
-and nothing in D1 depends on the earlier flush. **The constant was deleted because a defined-and-
-unread `FLUSH_MIN_EVENTS: 50` is worse than its absence** — it reads as an implemented trigger to
-anyone grepping for it, which is how the gap survived review once already. A maintainer who wants the
-leg should re-derive the number from § 11.5 along with the loop change that makes it mean something.
+**The flusher is woken by its spool, and its 10 s pass is the backstop, not a leftover.** An append to a bucket
+file raises a directory-watch event, and each site's lane then sends one request: 100 ms later after a quiet
+spell, and at most once every two seconds while the agent is busy (D1 § 11.5). Three things there look removable
+and are not. **The 10 s pass**: a watch can be refused (`spool_watch_unavailable`) or be up and silent
+(`flush_wake_missed`), and the pass is what delivers then; it also does the seat's housekeeping, which no append
+triggers. **The two-second gap**: each request costs the agent's host processor time, so the gap bounds what a
+busy agent's reporting costs, and it keeps the seat under the ingest's 120 requests a minute. A timer pass that
+sent no spooled line does not start it, so a quiet seat's next event never waits for it. **An empty drain writes
+nothing**: a platform may deliver a watch event with no file name, so a save there would wake the flusher again,
+without end. A queue-depth trigger (*≥ 50 queued events*) is not built, because a depth has to be polled for and
+the append already says so.
 
 **`project_label` is `null` when the cwd is the home directory, and that is a § 1 obligation rather
 than a nicety.** `path.basename` runs before `sanitize`, so § 7.3 rule 6 (`/home/<u>/` → `~/`) is

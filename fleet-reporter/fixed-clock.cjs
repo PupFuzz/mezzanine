@@ -39,6 +39,9 @@
  *                     time, the reporter function that set it, its callback's first characters), and
  *                     whether a hook is blocked reading its stdin — so the test can wait for a quiet
  *                     process instead of sleeping (`TestClock` in fleet-reporter.selftest.py).
+ *                     `fs.watch` called by the reporter is up and SILENT in this mode: the kernel delivers its
+ *                     events on real time, so a wake would start a drain the test's clock did not. A case
+ *                     about a wake runs on the wall clock.
  * A clock file that cannot be read as an integer ends the process with exit 86 and a line on stderr: a
  * clock silently falling back to wall time would make every verdict after it a race again. */
 const fs = require('fs');
@@ -96,7 +99,14 @@ function install() {
   };
   widenNativeTimeouts(frames, fromMain);
 
-  if (file !== null) fakeTimers(file, clock, frames, fromMain);
+  if (file !== null) { fakeTimers(file, clock, frames, fromMain); silenceWatch(frames, fromMain); }
+}
+
+function silenceWatch(frames, fromMain) {
+  const realWatch = fs.watch;
+  fs.watch = function watch(...args) {
+    return fromMain(frames(watch)[0]) ? new (require('events'))() : realWatch.apply(fs, args);
+  };
 }
 
 /* The reporter's native timeouts off the wall clock. `spawnSync`'s `timeout` ends the child after that much WALL

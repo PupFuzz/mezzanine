@@ -257,6 +257,124 @@ class At11OutOfOrderTest extends FoldTestCase
         $this->assertSame(Clock::fromMs($newerAt), $out['sessions'][0]['turn_started_at']);
     }
 
+    /** A start the seat stamped before its session ended is history: it lands its labels and re-opens nothing. */
+    public function test_a_session_start_older_than_its_sessions_end_does_not_reopen_it(): void
+    {
+        $prefix = [$this->sessionStart('startup'), ...$this->cleanTurn(), $this->sessionEnd('prompt_input_exit')];
+
+        $resume = $this->sessionStart('resume');
+        $secondExit = $this->sessionEnd('logout');
+        $endedAt = Clock::fromMs($this->clockMs);
+
+        $out = $this->assertArrivalOrderIsIrrelevant($prefix, $resume, $secondExit);
+
+        $session = $out['sessions'][0];
+        $this->assertSame([$endedAt, 'logout'], [$session['ended_at'], $session['end_reason']]);
+        $this->assertSame('resume', $session['start_source']);
+        $this->assertFalse((bool) $out['facts']['open_turn']);
+    }
+
+    public function test_a_session_start_older_than_its_resume_does_not_re_date_it(): void
+    {
+        $first = $this->sessionStart('startup');
+        $turn = $this->cleanTurn();
+        $resume = $this->sessionStart('resume');
+        $resumedAt = Clock::fromMs($this->clockMs);
+
+        $out = $this->assertArrivalOrderIsIrrelevant($turn, $first, $resume);
+
+        $this->assertSame([$resumedAt, 'resume'], [$out['sessions'][0]['started_at'], $out['sessions'][0]['start_source']]);
+    }
+
+    /**
+     * What the exit found, and what the resumed session did before the exit arrived.
+     *
+     * @return array<string, array{string, string}>
+     */
+    public static function whatAnExitFinds(): array
+    {
+        return [
+            'a finished turn' => ['clean', 'nothing'],
+            'a finished turn, and the resumed session is already working' => ['clean', 'working'],
+            'a finished turn, and the resumed session has finished one that left a background task' => ['clean', 'finished'],
+            'a finished turn, and the resumed session has stalled' => ['clean', 'stalled'],
+            'a turn and a call still open' => ['open', 'nothing'],
+            'a finished turn with a background task running' => ['background', 'nothing'],
+            'a stall' => ['stall', 'nothing'],
+        ];
+    }
+
+    /**
+     * An exit the seat stamped before its session was resumed ended the run before the resume: it
+     * acts on what that run left and never on the one now going.
+     */
+    #[DataProvider('whatAnExitFinds')]
+    public function test_a_session_end_older_than_its_sessions_resume_does_not_end_it(string $found, string $sinceResume): void
+    {
+        $turn = $this->cleanTurn();
+
+        $stall = ['end_reason' => 'api_error', 'api_error_type' => 'rate_limit'];
+
+        if ($found === 'open') {
+            $turn = array_slice($turn, 0, 2);
+        } elseif ($found === 'background') {
+            $turn[3]['data']['background_tasks_open'] = 1;
+        } elseif ($found === 'stall') {
+            $turn[3]['data'] = $stall + $turn[3]['data'];
+        }
+
+        $prefix = [$this->sessionStart('startup'), ...$turn];
+        $exit = $this->sessionEnd('prompt_input_exit');
+        $resume = $this->sessionStart('resume');
+        $working = $sinceResume === 'working';
+        $next = $sinceResume === 'nothing' ? [] : $this->cleanTurn();
+
+        if ($sinceResume === 'finished') {
+            $next[3]['data']['background_tasks_open'] = 1;
+        } elseif ($sinceResume === 'stalled') {
+            $next[3]['data'] = $stall + $next[3]['data'];
+        }
+
+        $since = ! $working ? $next : [
+            ...array_slice($next, 0, 2),
+            $this->event('compaction.start', ['trigger' => 'auto']),
+            $this->event('attention.request', [
+                'request_id' => $this->ulid(), 'source' => 'permission_request_hook',
+                'notification_kind' => 'permission_required', 'call_id' => null, 'open_calls' => 1,
+            ]),
+        ];
+
+        $out = $this->assertArrivalOrderIsIrrelevant($prefix, $exit, $resume, $since);
+
+        $this->assertNull($out['sessions'][0]['ended_at'], 'the late exit ended the session it was resumed in');
+        $this->assertSame($working, (bool) $out['facts']['open_turn']);
+        $this->assertSame($working ? 1 : 0, $out['facts']['open_calls']);
+        $this->assertSame(
+            match (true) {
+                $working => 'blocked',
+                $sinceResume === 'stalled' => 'stalled',
+                $sinceResume === 'finished', $found === 'open', $found === 'stall' => 'unknown',
+                default => 'idle',
+            },
+            $out['facts']['activity_state'],
+        );
+    }
+
+    private function sessionStart(string $source): array
+    {
+        return $this->event('session.start', [
+            'source' => $source, 'project_label' => 'mezzanine',
+            'harness_label' => 'claude-code/2.1.240', 'previous_session_id' => null,
+        ]);
+    }
+
+    private function sessionEnd(string $reason): array
+    {
+        return $this->event('session.end', [
+            'end_reason' => $reason, 'duration_ms' => 9000, 'turns' => 1, 'aborted_calls' => 0,
+        ]);
+    }
+
     /**
      * Deliver `$prefix`, then the pair NEWER-FIRST on this suite's seat and OLDER-FIRST on a control
      * seat, one batch and one fold per event so each is projected in its arrival order, and assert
@@ -270,9 +388,10 @@ class At11OutOfOrderTest extends FoldTestCase
      * @param  list<array<string, mixed>>  $prefix
      * @param  array<string, mixed>  $older
      * @param  array<string, mixed>  $newer
+     * @param  list<array<string, mixed>>  $since  events newer than both, delivered straight after `$newer`
      * @return array<string, mixed>
      */
-    private function assertArrivalOrderIsIrrelevant(array $prefix, array $older, array $newer): array
+    private function assertArrivalOrderIsIrrelevant(array $prefix, array $older, array $newer, array $since = []): array
     {
         [$controlToken, $controlSeat] = $this->issueToken('aimla', 'control-seat');
 
@@ -299,13 +418,16 @@ class At11OutOfOrderTest extends FoldTestCase
             $out = $this->comparable($seatRef);
             $out['facts']['idle_since'] = $out['facts']['idle_since'] !== null;
 
+            // A server-clock receipt too, stripped from the `calls` rows below for the same reason.
+            unset($out['facts']['longest_open_call']['opened_received_at']);
+
             return $out;
         };
 
-        $run([$prefix, [$newer], [$older]], null);
+        $run(array_filter([$prefix, [$newer], $since, [$older]]), null);
         $out = $comparable($this->seatRef);
 
-        $run([$prefix, [$older], [$newer]], $controlToken);
+        $run(array_filter([$prefix, [$older], [$newer], $since]), $controlToken);
 
         $this->assertSame($comparable($controlSeat), $out, 'out-of-order delivery diverged from in-order');
 
@@ -329,7 +451,8 @@ class At11OutOfOrderTest extends FoldTestCase
     private function comparable(int $seatRef): array
     {
         $strip = ['id', 'seat_ref', 'session_ref', 'applied_seq', 'opened_received_at',
-            'closed_received_at', 'orphan_due_at', 'started_received_at', 'updated_at'];
+            'closed_received_at', 'orphan_due_at', 'started_received_at', 'compaction_open_received_at',
+            'updated_at'];
 
         $rows = fn (string $table, string $order) => DB::table($table)->where('seat_ref', $seatRef)
             ->orderBy($order)->get()

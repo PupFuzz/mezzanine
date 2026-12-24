@@ -67,7 +67,7 @@ const lazy = (name) => require(name);
  * change to a file a reporter update ships, and `bin/reporter-version-guard.py` fails a PR that changes
  * one without moving it, so two different builds never report the same version. Each version's row in
  * `fleet-reporter/UPDATES.md` says what an upgrading seat must apply. */
-const REPORTER_VERSION = '0.8.2';
+const REPORTER_VERSION = '0.9.0';
 const SCHEMA_VERSION = 1;
 
 /* ── Every number, from § 14 and the section that derives it ──────────────────────────────── */
@@ -81,9 +81,13 @@ const K = {
   BATCH_BYTES: 262144,           // § 4.4 256 KiB
   SPOOL_BYTES: 33554432,         // § 11.3 32 MiB
   RESIDENCY_MS: 8 * 86400000,    // § 11.3 8 days
-  FLUSH_MS: 10000,               // § 9.1 — the ONLY flush trigger; see the README on § 11.5's
-                                 // unimplemented "≥ 50 queued events" leg, and why `50` is not
-                                 // parked here as a constant nothing reads
+  FLUSH_MS: 10000,               // § 9.1 — the seat pass and each lane's timer pass; for a spooled line, the
+                                 // backstop behind the spool watch
+  WAKE_LINGER_MS: 100,           // § 11.5 — a wake waits this long, so one hook's several lines travel together
+  WAKE_GAP_MS: 2000,             // § 11.5 — a wake-driven drain starts no sooner than this after that lane's
+                                 // previous one, or after a timer pass that sent spooled lines. It bounds what a
+                                 // busy agent's reporting costs its host, and a seat's requests under § 12.3's limit
+  WAKE_MISSED_AFTER_MS: 2000,    // § 11.5 — the age past which an unannounced line counts `flush_wake_missed`
   HEARTBEAT_MS: 60000,           // § 9.1
   SUBAGENT_IDLE_MS: 60000,       // § 14 *Subagent idle threshold* (card#12451) — a bound subagent with no call open under
                                  // it and no hook from it for this long is reported `idle` (§ 6.15); held equal to § 14's cell
@@ -1995,9 +1999,10 @@ function capIndex(ix, nowMs) {
   }
 }
 
+const BUCKET_RE = /^\d{10}\.jsonl$/;
 function listBuckets(dir) {
   try {
-    return fs.readdirSync(dir).filter((f) => /^\d{10}\.jsonl$/.test(f)).sort();
+    return fs.readdirSync(dir).filter((f) => BUCKET_RE.test(f)).sort();
   } catch (e) { return []; }
 }
 
@@ -4774,6 +4779,48 @@ function unfoldUnsaved() {
   FOLDED_UNSAVED.c = Object.create(null); FOLDED_UNSAVED.p = Object.create(null); FOLDED_UNSAVED.s = Object.create(null);
 }
 
+/* THE SPOOL WATCH (§ 11.5): a hook's append to a bucket file calls `onAppend`. The watch is not recursive, so the
+ * index, the counters and the log raise nothing, and every other name in the spool — `state.json` above all, which
+ * the flusher itself saves — is ignored. The platform may give an event no name; that one counts as an append, and
+ * a drain that then finds nothing writes nothing, so the flusher's own save cannot feed itself.
+ *
+ * It is a notification and never the delivery: a watch the platform refuses (an exhausted inotify limit, a network
+ * file system) is counted `spool_watch_unavailable` and logged, and the timer passes deliver as they do anyway. A
+ * watch that is up and SILENT (the directory was deleted and recreated, so the watch holds the old inode) shows as
+ * `flush_wake_missed`, which `noteMissedWake` counts from the two instants returned here. */
+function watchSpool(spool, onAppend) {
+  const watch = { up: true, startedAt: now(), heardAt: 0 };
+  const unavailable = (e) => {
+    watch.up = false;
+    count('spool_watch_unavailable');
+    logLine(spool, 'flusher', `cannot watch the spool (${e.code || e.message}) — a spooled line now waits for the ${K.FLUSH_MS / 1000} s pass`);
+  };
+  try {
+    fs.watch(spool, { persistent: false }, (_type, name) => {
+      if (name && !BUCKET_RE.test(name)) return;
+      watch.heardAt = now();
+      onAppend();
+    }).on('error', unavailable);
+  } catch (e) { unavailable(e); }
+  return watch;
+}
+
+/* A request built with a line no wake announced, counted once per request. A line is left out when it was spooled
+ * before the watch started (a starting flusher's backlog) or inside the last K.WAKE_MISSED_AFTER_MS (its watch
+ * callback may still be queued behind this pass). A counted line moves `heardAt`, so a second site's lane that
+ * reads the same line does not count it again. */
+function noteMissedWake(watch, items, atMs) {
+  if (!watch || !watch.up) return;
+  let missed = 0;
+  for (const it of items) {
+    const t = Date.parse(it.t);
+    if (t > watch.startedAt && t > watch.heardAt && t < atMs - K.WAKE_MISSED_AFTER_MS) missed = Math.max(missed, t);
+  }
+  if (!missed) return;
+  watch.heardAt = missed;
+  count('flush_wake_missed');
+}
+
 /* THE FLUSHER: ONE PROCESS, ONE LOCK, ONE `state.json`, ONE LANE PER SITE (§ 3.1, card#12180).
  *
  * THE SEAT PASS, every K.FLUSH_MS, owns the seat-level duties — the lock, the counter sink, the index fold
@@ -4917,12 +4964,15 @@ async function flusherMain() {
       caRechecked: errors.length === 0 && site.errors.length === (site.caError ? 1 : 0) && typeof site.ca_file === 'string',
       attempt: 0, waitUntil: 0, lastHealth: 0, healthEveryMs: K.HEALTH_MS, lastHeartbeat: 0,
       authStopped: false, maxEvents: K.BATCH_EVENTS,
+      woken: false, rouse: null, gapFrom: 0,
     });
   }
-  const ctxOf = { config, spool, state, persist, seatChecks, declaration, ix: () => ix };
+  const watch = onePass ? null : watchSpool(spool, () => {
+    for (const lane of lanes) { lane.woken = true; if (lane.rouse) lane.rouse(); }
+  });
+  const ctxOf = { config, spool, state, persist, seatChecks, declaration, ix: () => ix, watch };
 
-  const lanePass = async (lane) => {
-    const atMs = now();
+  const recheckCaFile = (lane) => {
     if (lane.caRechecked) {
       const caNow = readCaFile(lane.site).error;
       if ((caNow === null) !== lane.configOk) {
@@ -4931,6 +4981,11 @@ async function flusherMain() {
         else { count('config_invalid', 1, lane.name); logLine(spool, lane.role, `config invalid: ${caNow} — spooling, sending nothing to this site`); }
       }
     }
+  };
+
+  const lanePass = async (lane) => {
+    const atMs = now();
+    recheckCaFile(lane);
     // The auth stop: nothing sent and nothing probed until a restart on a corrected config (§ 11.5).
     if (!lane.configOk || lane.authStopped) return;
     if (atMs - lane.lastHealth > lane.healthEveryMs) {
@@ -4960,18 +5015,54 @@ async function flusherMain() {
     await laneDrain(ctxOf, lane);
   };
 
+  /* A wake-driven drain: ONE request, no health probe. The backoff, the send window and the auth stop hold it as
+   * they hold a timer pass, inside `laneDrain`; a site whose config does not pass is sent nothing. It starts the
+   * gap whatever it finds, so a busy seat whose lane is held back wakes it no oftener than one that is sending. */
+  const wakeDrain = async (lane) => {
+    lane.gapFrom = now();
+    recheckCaFile(lane);
+    if (lane.configOk) await laneDrain(ctxOf, lane, 1);
+  };
+
+  // One pass or drain by one lane, its failure logged. False when the seat has another owner: the lane ends.
+  const attempt = async (lane, pass) => {
+    // Cleared BEFORE the spool is read: an append during the pass wakes the lane again.
+    lane.woken = false;
+    try { await pass(lane); }
+    catch (e) {
+      if (e instanceof LostOwnership) { lost(e); return false; }
+      logLine(spool, lane.role, `pass failed: ${e && e.message}`);
+    }
+    return true;
+  };
+
+  /* BETWEEN TWO TIMER PASSES A LANE SERVES WAKES, for one K.FLUSH_MS nap that no wake shortens or restarts. Every
+   * wait here is one of `nap`'s sleepers, so `halt` ends it. The gap is clamped to its two bounds, so a stepped
+   * wall clock cannot stretch it. */
+  const serveWakes = async (lane) => {
+    let timerDue = false;
+    const timer = nap(K.FLUSH_MS).then(() => { timerDue = true; });
+    while (!timerDue) {
+      if (!lane.woken) {
+        await Promise.race([timer, new Promise((resolve) => { lane.rouse = resolve; })]);
+        continue;
+      }
+      await nap(Math.max(K.WAKE_LINGER_MS, Math.min(K.WAKE_GAP_MS, lane.gapFrom + K.WAKE_GAP_MS - now())));
+      if (timerDue || !running) return true;
+      if (!await attempt(lane, wakeDrain)) return false;
+      if (!running) return true;
+    }
+    return true;
+  };
+
   const laneMain = async (lane) => {
     while (running) {
-      try { await lanePass(lane); }
-      catch (e) {
-        if (e instanceof LostOwnership) { lost(e); break; }
-        logLine(spool, lane.role, `pass failed: ${e && e.message}`);
-      }
+      if (!await attempt(lane, lanePass)) break;
       // A TEST SEAM, and a deliberately inert one: one seat pass and one drain by every lane, then exit.
       // It changes no logic inside a pass, which is what lets the acceptance suite assert a pass's effects
       // deterministically instead of polling a background process and flaking.
       if (onePass || !running) break;
-      await nap(K.FLUSH_MS);
+      if (!await serveWakes(lane)) break;
     }
   };
 
@@ -5193,15 +5284,19 @@ function buildRequest(c, lane, atMs) {
    * the attempt it repeats, the defect the persisted request exists to rule out. A JSON round-trip is also
    * exactly what a restart reads back from state.json, so a resend is the same whether or not one came. */
   entry.request = JSON.parse(JSON.stringify(built.request));
+  noteMissedWake(c.watch, items.slice(0, built.lastIdx + 1), atMs);
   return true;
 }
 
-/* One drain by one lane: up to 8 rounds, one request each — the literal loop below is the one
- * `fleet-reporter/INSTALL-LINUX.md` Step 5's `stop-flusher.js` derives its wait bound from. */
-async function laneDrain(c, lane) {
+/* One drain by one lane: up to 8 rounds, one request each; a wake-driven drain passes `rounds` = 1, which is inside
+ * the same bound. THE LOOP LINE IS READ AS TEXT, so it keeps its exact spelling and its literal: `install.js`
+ * `stopBoundMs()` matches it in the INSTALLED artifact to derive how long a stop waits, and signals nothing when it
+ * does not match. */
+async function laneDrain(c, lane, rounds) {
   const { spool, state } = c;
   const entry = lane.entry;
   for (let round = 0; round < 8; round++) {
+    if (round === rounds) return;
     if (lane.authStopped) return;
     let atMs = now();
     // THE ONE RETENTION PRESSURE THAT REACHES A REQUEST IS ITS OWN AGE: past the residency cap its lines
@@ -5216,6 +5311,8 @@ async function laneDrain(c, lane) {
     const req = entry.request;
     // The window and the backoff DELAY a send; neither ever changes one.
     if (atMs < lane.waitUntil || !windowAdmits(entry, req, atMs)) return;
+    // Spooled lines start the wake gap. A heartbeat alone does not: the seat is quiet, and its next event goes at once.
+    if (req.count > (req.heartbeat_event_id === null ? 0 : 1)) lane.gapFrom = atMs;
     // THE PRE-SEND SAVE: the attempt and its claimed count recorded, the request persisted, fsynced. A
     // save that is refused sends nothing.
     req.attempts += 1;

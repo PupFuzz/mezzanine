@@ -23,11 +23,11 @@ use Illuminate\Contracts\Cache\Repository;
  *
  * FIXED WINDOWS, deliberately. A fixed window admits up to 2× the limit across a window boundary,
  * which for these numbers means 240 requests or 40,000 events in one pathological minute or hour.
- * That is acceptable because of what the numbers are FOR: § 12.3 derives 120/min as "20× headroom
- * — it can only be reached by a spin loop", and 20,000/hour as "~46× headroom" that "bounds one
- * runaway seat's storage to ~10 MB/hour". A 2× boundary effect on a 20–46× headroom does not
- * change what either limit catches, and a sliding window costs a per-request sorted-set write on
- * the request path § 6.1 budgets one query for.
+ * That is acceptable because of what the numbers are FOR: § 12.3 sets 120/min above the 79 requests
+ * a minute a correct reporter can make, so only a spin loop reaches it, and 20,000/hour at ~26×
+ * headroom that bounds one runaway seat's storage to ~10 MB/hour. A runaway seat is past either limit
+ * in every window, so a 2× boundary effect does not change what either catches, and a sliding window
+ * costs a per-request sorted-set write on the request path § 6.1 budgets one query for.
  */
 final class RateLimiter
 {
