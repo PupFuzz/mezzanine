@@ -41,6 +41,7 @@ class EachDeskStandsOnItsRugTest extends TestCase
             'a rug running on under the plant' => [$scene, 'const RUG_COUCH_W = 144;', 'const RUG_COUCH_W = 228;', 'laid'],
             'the 3-D chair standing off its rug' => [$world, 'footprint(chair), ...parts.sideTable.map(footprint)]', '...parts.sideTable.map(footprint)]', 'laid'],
             'a rug reaching out of its desk\'s box' => ['../floor/desk-geometry.js', 'side: 16, back: 24, front: 14', 'side: 24, back: 24, front: 14', 'apart'],
+            'a rug reaching under the state chip' => ['../floor/desk-geometry.js', 'side: 16, back: 24, front: 14', 'side: 16, back: 24, front: 30', 'laid'],
             'a rug run under a wall' => [$scene, ' || walls.some((w) => shares({ x: w.x, y: w.y, w: w.size, h: w.size }))', '', 'apart'],
             'a rug met by another desk\'s' => [$scene, 'desks.some((d) => d !== desk && shares(d.box))', 'false', 'apart'],
             'a rug past an undersized slot' => [$scene, ' || slot.w < box.w || slot.h < box.h', '', 'apart'],

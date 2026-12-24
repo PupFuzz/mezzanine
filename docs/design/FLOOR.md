@@ -8387,7 +8387,8 @@ theme draws INTO and never moves.
    - **`surfaces()`** — the opaque colours **a desk group can stand on**, which are what its chip and its bare
      text (the facts column, the quiet age, the *+N more* tag) are composited over: the floor's board tones at
      both extremes, the lamplight pool's composite at its centre, the darkening's composite at its darkest, the
-     rug's wool and its stitches, and each accent floor at both ends of its gradient, under its pool
+     rug's wool (its stitches are a thread two px wide, which no chip or line of text stands on, and no chip on the
+     2-D floor reaches the rug at all), and each accent floor at both ends of its gradient, under its pool
      and at the darkening's darkest — each returned as `#rrggbb` under a
      name, computed by the same colour arithmetic the plane draws with, never transcribed. **Excluded, because
      no desk object may stand on them:** the band (above every grid), `wall` runs (kept out of every `desks`

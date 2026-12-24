@@ -595,8 +595,8 @@ export function surfaces() {
         'boards-dark': dark,
         pool: over(base, PALETTE.light.lamplight, LIGHT.pool),
         darkest,
+        // the wool alone: its stitches are a thread, no surface a chip or a line of text stands on
         rug: PALETTE.rug.wool,
-        'rug-stitch': PALETTE.rug.stitch,
         'accent-top': warm(A.top),
         'accent-bottom': warm(A.bottom),
         'accent-pool': over(warm(A.bottom), PALETTE.light.lamplight, LIGHT.pool * LIGHT.accent_pool),

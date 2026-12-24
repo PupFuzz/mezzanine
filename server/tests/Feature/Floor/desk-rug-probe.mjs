@@ -6,7 +6,8 @@
  * The legs:
  *   laid   — every desk standing in its slot with its art, clear of every other desk, has one rug, and no other desk has one; on the 2-D floor it lies
  *            under the desk's sprite and its couch and short of the plant's half of the side table; on the 3-D floor under
- *            the footprint of everything the desk stands on the floor (`placementsOf()`).
+ *            the footprint of everything the desk stands on the floor (`placementsOf()`). The 2-D floor's state chip hangs
+ *            clear of it.
  *   apart  — on both floors a rug lies inside its desk's furniture box, and meets no wall and no other rug; a desk whose
  *            box is not its own floor — an undersized slot, another desk's box over it, a wall in it — has none.
  *   one    — every rug is one theme's one drawing at one size a floor, its inputs the size alone; the 3-D floor's is the
@@ -97,6 +98,10 @@ for (const { run, scene } of scenes) {
 
         if (!covers(rug, own('desk-sprite')) || !(rug.x + rug.w > table.x + table.w / 2) || !(rug.x + rug.w < table.x + 0.75 * table.w)) {
             legs.laid.push(`${where}'s rug ${say(rug)} does not lie under its desk ${say(own('desk-sprite'))} and its couch, short of the plant beside it (the side table ${say(table)})`);
+        }
+
+        if (meets(rug, own('chip'))) {
+            legs.laid.push(`${where}'s rug ${say(rug)} runs under its state chip ${say(own('chip'))}`);
         }
 
         for (const p of standing.filter((q) => q.desk === desk.key && q.at.y === 0)) {
