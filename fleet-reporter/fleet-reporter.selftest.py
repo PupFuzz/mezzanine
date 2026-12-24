@@ -8445,6 +8445,8 @@ def k_commit_drop(tag: str, reporter: Path = REPORTER, *, kill: bool = False, co
         sb.script = [{"run": snap, "commit_hang": 20}]
         p = fl_bg(m, t, reporter=reporter)
         kill_when(p, m, lambda: len(sb.store.rows) > 0)
+        # A hold sa never reached would make the restart below wait it out.
+        sa.script = []
     else:
         sb.script = [{"run": snap, "commit_drop": True}]
         fl(m, t, reporter=reporter)
