@@ -688,13 +688,10 @@ for (const g of layer?.children ?? []) {
         const lines = [
             ...bb.trail.map((c) => ['circle', { x: c.x - c.r, y: c.y - c.r, w: 2 * c.r, h: 2 * c.r }, classIs(['bubble-trail'])]),
             ['path', {}, (n) => classIs(['bubble'])(n) ?? (n.getAttribute('d') === bb.cloud.d ? null : 'its outline is not the cloud the scene traced')],
-            // the title's lines, one text a line on the fact role's line (card#12446), then the source line under the last
+            // the title's lines, one text a line on the fact role's line (card#12446), then each line under it
             ...bb.lines.map((line, i) => ['text', { x: bb.x + BUBBLE_PAD, y: bb.y + BUBBLE_PAD + i * TYPE_ROLES.fact.line, text: line.text }]),
+            ...bb.under.map((line, i) => ['text', { x: bb.x + BUBBLE_PAD, y: bb.y + BUBBLE_PAD + (bb.lines.length + i) * TYPE_ROLES.fact.line, text: line }, classIs(['bubble-under'])]),
         ];
-
-        if (bb.second !== null) {
-            lines.push(['text', { x: bb.x + BUBBLE_PAD, y: bb.y + BUBBLE_PAD + bb.lines.length * TYPE_ROLES.fact.line, text: bb.second }]);
-        }
 
         for (const want of lines) {
             defects.push(...compare(key, 'bubble', { kind: 'bubble' }, nodes[next], want));

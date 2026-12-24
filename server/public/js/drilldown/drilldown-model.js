@@ -279,6 +279,7 @@ export function drillDownModel(seat, timeline, options = {}) {
         // with it null, "no seat-clock timestamp gains a skew note" (§ 5.6).
         skew,
         task: taskBlock(seat?.task ?? null),
+        step: stepBlock(seat?.step ?? null),
         action: actionBlock(seat?.action ?? null, nowMs, sc),
         quiet_age: quietAge(seat?.activity ?? null, nowMs, sc),
         context: panelGauge(seat?.context ?? null, age(seat?.context?.sampled_received_at ?? null), sc),
@@ -413,6 +414,23 @@ function taskBlock(task) {
     }
 
     return { present: true, ...facts };
+}
+
+/**
+ * § 5.2's **latest step** row: the tool, what the command is for as it arrived — a redaction mark in it included, which
+ * the desk's bubble words around — and the file. A null purpose or file is no text, never the command in its place.
+ */
+function stepBlock(step) {
+    if (step === null) {
+        return { present: false, statement: NOT_REPORTED };
+    }
+
+    return {
+        present: true,
+        tool_name: step.tool_name ?? null,
+        purpose: step.purpose ?? null,
+        file: step.file ?? null,
+    };
 }
 
 /**

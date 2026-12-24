@@ -35,6 +35,7 @@
  */
 
 import { DASH } from './desk-render.js';
+import { linesUnder } from './task-bubble.js';
 import { MORE, OPEN_CALLS } from '../floor/desk-layout.js';
 
 /**
@@ -110,7 +111,7 @@ export const NOT_LISTED = Object.freeze({
         reason: "the bar's length; the same `used_pct` is on the row as the gauge's percentage",
     },
     'bubble.truncated': {
-        reason: "carried by the bubble's text, which ends in rule 4's mark exactly when this is true",
+        reason: "carried by the bubble's headline, which ends in rule 4's mark exactly when this is true",
     },
     'side_table.stools[].untitled': {
         reason: "carried by the stool's label, which reads *untitled* exactly when this is true (§ 5.6)",
@@ -244,7 +245,7 @@ export function deskListLines(desk) {
         ...stoolLines(desk.side_table),
         {
             role: 'bubble',
-            text: desk.bubble === null ? null : join(desk.bubble.text, desk.bubble.source, desk.bubble.degraded_note),
+            text: desk.bubble === null ? null : join(desk.bubble.text, ...linesUnder(desk.bubble)),
         },
     ].filter((line) => line.text !== null && line.text !== undefined && line.text !== '');
 }
