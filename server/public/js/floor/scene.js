@@ -32,6 +32,7 @@
 import { ANIMATION_SET, LOOP_FPS, SNACK_HELD, loops } from '../wire/animation-set.js';
 import { BAND_H, ELEVATOR, footprintsIntersect, mapDesks, mapGrid, thresholdOf } from './floor-layout.js';
 import { floorTheme } from './floor-theme.js';
+import { rugAround } from './desk-geometry.js';
 import { PLANE_KINDS, RESTROOM_DOOR, mapTiles, obstaclesOf, planPlates, sceneryInput } from './map-tiles.js';
 import { daylight } from './window-light.js';
 import { deskSlabs, floorCell, restroomDoorGeometry, standingAgainst, wallBodies, wallKeys } from './floor-walls.js';
@@ -1606,6 +1607,15 @@ export function buildScene(frame, input) {
         });
     }
 
+    // ── The rugs (§ 10.6's rug row): each over its room's plane, under everything standing ─────────
+    const rugAsset = `theme:${theme.name}/rug`;
+    const rugs = desks.flatMap((desk) => {
+        const rect = rugRect(desk, desks, walls);
+        const doc = rect === null ? null : docOf(rugAsset, 'rug', { w: rect.w, h: rect.h });
+
+        return doc === null ? [] : [Object.freeze({ key: desk.key, room: desk.install_id, ...rect, doc })];
+    });
+
     // § 9 F14: each intern's sprite is an asset of its own — a failure falls back for that stool alone
     // (`deskLayout()`), and is named on the strip like any other.
     for (const desk of desks) {
@@ -1703,6 +1713,7 @@ export function buildScene(frame, input) {
         slab,
         band_docs: bandDocs,
         planes: Object.freeze(planes),
+        rugs: Object.freeze(rugs),
         scenery: Object.freeze(scenery),
         walls: Object.freeze(walls),
         // The sunlight the windows throw on the floor by day (`window-light.js`), each patch on its plane.
@@ -2310,6 +2321,31 @@ export function snackThought(text, measure, effect) {
  */
 export function slotOrigin(slot, box) {
     return { x: slot.x, y: slot.y + slot.h - box.height };
+}
+
+/** How much of the side table counts as standing on the 2-D floor's rug, px from its left edge: with the rug's own margin it
+ *  ends under the couch's last arm, short of the plant beside it. */
+const RUG_COUCH_W = 144;
+
+/**
+ * WHERE A DESK's RUG LIES ON THE 2-D FLOOR (§ 10.6's rug row): round its desk's art and its front couch (`rugAround()`) —
+ * always inside the furniture box — or `null` for a desk with none: a placeholder, which draws no furniture; a desk on the
+ * overflow bench, which stands on no floor; and a desk whose box is not its own floor, so no rug runs under a wall or meets
+ * another — drawn past an undersized slot, over another slot's desk (F21), or with a `wall` cell in it (an authored map's).
+ * Exported for the rug's probe.
+ */
+export function rugRect(desk, desks, walls) {
+    const { box, slot_rect: slot } = desk;
+    const shares = (r) => r.x < box.x + box.w && box.x < r.x + r.w && r.y < box.y + box.h && box.y < r.y + r.h;
+
+    if (desk.placeholder || slot === null || slot.w < box.w || slot.h < box.h
+        || desks.some((d) => d !== desk && shares(d.box)) || walls.some((w) => shares({ x: w.x, y: w.y, w: w.size, h: w.size }))) {
+        return null;
+    }
+
+    const [sprite, table] = ['desk-sprite', 'side-table'].map((kind) => desk.elements.find((e) => e.kind === kind));
+
+    return rugAround([sprite, { ...sprite, w: table.x + RUG_COUCH_W - sprite.x }]);
 }
 
 /**

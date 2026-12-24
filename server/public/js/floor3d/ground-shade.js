@@ -1,5 +1,7 @@
 /**
- * THE 3-D FLOOR's GROUND SHADE — `floor3d/shade-rects.js`'s rects drawn as ONE instanced decal on the `fixed` term: a
+ * WHAT LIES FLAT ON THE 3-D FLOOR — the desks' rugs (`floorRugs()`) and, over them, the ground shade (`groundShade()`).
+ *
+ * THE GROUND SHADE — `floor3d/shade-rects.js`'s rects drawn as ONE instanced decal on the `fixed` term: a
  * soft plum shade under the bodies, still and walking, the furniture and the walls' feet, after dark a warm pool round
  * each floor lamp and a glow on each desk's top, and the slab's dropped shade round its foot (`FLOOR.md` § 12's *Floor 3-D
  * ground shade*, *Floor 3-D backdrop* and *Floor 3-D night glow* rows; `docs/design/plan-13033-stage2-3d-floor.md`
@@ -22,19 +24,33 @@
  * `follow()` sets that instance's matrix under the body each frame the frame loop draws (hidden, a zero scale, while the
  * body is not drawn). The walkers' instances are one run after the still bodies', and only that run is uploaded, only on
  * a frame one of them moved: sixteen floats a walker. No call, mesh or geometry is added.
+ *
+ * ⛔ A RUG IS THE THEME's DRAWING, THE ONE THE 2-D FLOOR SHOWS (`FLOOR.md` § 10.6's rug row), rasterised onto a texture and
+ * lit as the boards under it are, so its wool and its stitched border stand against the floor as they do in 2-D. One draw
+ * for every rug of a size; a rug no longer in the world is dropped, and with the last of a size its texture freed. It
+ * writes no depth and is drawn before the shade, pulled toward the eye in depth, so it never fights the plane it lies on.
  */
 
 import {
+    CanvasTexture,
     Color,
     InstancedBufferAttribute,
     InstancedMesh,
     Matrix4,
     PlaneGeometry,
+    SRGBColorSpace,
     ShaderMaterial,
 } from '../vendor/three/three.module.js';
 import { LOOK } from './look.js';
 import { BLEND } from './shade-rects.js';
+import { rasterise, textureSize } from './svg-texture.js';
 import { onTerm } from './terms.js';
+import { toon } from './toon.js';
+
+/** A rug's texture, px a scene px: twice the plane's, so its two-px stitches stay crisp from a close view. */
+const RUG_SCALE = 2;
+/** How finely a rug's texture is read at a slant (three caps it at the GPU's own). */
+const RUG_ANISOTROPY = 4;
 
 /** A walker's instance while its body is not drawn: every corner of the quad on one point, so no fragment is drawn. */
 const HIDDEN = new Matrix4().makeScale(0, 0, 0);
@@ -218,6 +234,103 @@ export function groundShade({ group }) {
             });
 
             return { ...by, drawn: mesh?.count ?? 0, desks: drawn.filter((r) => r.kind === 'screen' || r.kind === 'lamp').map(({ kind, strength, colour }) => ({ kind, strength, colour })), wallArea: drawn.filter((r) => r.kind === 'wall').reduce((s, r) => s + 4 * r.hw * r.hd, 0), walkers: lying };
+        },
+    };
+}
+
+/**
+ * The desks' rugs in `group` (the room's, on the `fixed` term).
+ *
+ * @param {object} ctx
+ * @param {Document} ctx.document
+ * @param {object} ctx.group
+ * @param {number} ctx.maxTexture the renderer's texture cap
+ * @param {function(): object} ctx.art the art modules, once the page has them
+ * @param {function(): void} ctx.wake the frame loop's wake, for a picture that has answered
+ * @param {function(string[]): void} ctx.failed § 9 F14's report of a rug that could not be drawn
+ * @returns {{stand: function(list<object>): void, inspect: function(): object}}
+ */
+export function floorRugs({ document, group, maxTexture, art, wake, failed }) {
+    /** a drawing's document → its mesh, every rug of that drawing an instance */
+    const held = new Map();
+    let key = null;
+
+    /** The material of one drawing: its texture blank until the document is drawn onto it. */
+    const drawing = ({ asset, theme, fn, input }) => {
+        const canvas = document.createElement('canvas');
+        const size = textureSize(input, RUG_SCALE, maxTexture);
+
+        canvas.width = size.width;
+        canvas.height = size.height;
+
+        const texture = new CanvasTexture(canvas);
+
+        texture.colorSpace = SRGBColorSpace;
+        texture.anisotropy = RUG_ANISOTROPY;
+        (async () => rasterise(canvas, art().themes[theme][fn](input), size.width, size.height))().then(() => {
+            texture.needsUpdate = true;
+            wake();
+        }, () => failed([asset]));
+
+        return toon({ map: texture, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+    };
+
+    return {
+        /** The rugs as the world lays them (`world.rugs`); nothing when none changed. */
+        stand(rugs) {
+            const next = JSON.stringify(rugs);
+
+            if (next === key) {
+                return;
+            }
+
+            key = next;
+
+            const wanted = new Map();
+
+            for (const r of rugs) {
+                const id = JSON.stringify(r.doc);
+
+                wanted.set(id, [...(wanted.get(id) ?? []), r]);
+            }
+
+            for (const [id, mesh] of held) {
+                group.remove(mesh);
+                mesh.dispose();
+
+                if (!wanted.has(id)) {
+                    mesh.geometry.dispose();
+                    mesh.material.map.dispose();
+                    mesh.material.dispose();
+                    held.delete(id);
+                }
+            }
+
+            for (const [id, alike] of wanted) {
+                const was = held.get(id);
+                const geometry = was?.geometry ?? new PlaneGeometry(alike[0].w, alike[0].d).rotateX(-Math.PI / 2);
+                const mesh = onTerm(new InstancedMesh(geometry, was?.material ?? drawing(alike[0].doc), alike.length), 'fixed');
+
+                alike.forEach((r, i) => mesh.setMatrixAt(i, new Matrix4().makeTranslation(r.at.x, LOOK.shade.lift, r.at.z)));
+                // drawn before the shade, which lies over it: neither writes depth
+                mesh.renderOrder = -1;
+                held.set(id, mesh);
+                group.add(mesh);
+            }
+        },
+
+        /** What the browser leg reads: the draws the rugs take, and each rug's centre on the floor. */
+        inspect() {
+            const m = new Matrix4();
+
+            return {
+                draws: held.size,
+                at: [...held.values()].flatMap((mesh) => Array.from({ length: mesh.count }, (_, i) => {
+                    mesh.getMatrixAt(i, m);
+
+                    return [m.elements[12], m.elements[14]];
+                })),
+            };
         },
     };
 }

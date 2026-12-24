@@ -192,6 +192,8 @@ function documents(o) {
     out.push(['the shipped default room, no landing, no band', 'plane', { ...room, band_foot: false, threshold: null }]);
     out.push(['a hallway grid', 'plane', { w: 1576, h: 96, seed: 'aimla', desks: [], walls: [], accents: [], cell: { w: 8, h: 8 }, band_foot: false, threshold: null }]);
 
+    out.push(["the 2-D floor's rug", 'rug', { w: 370, h: 98 }], ["the 3-D floor's rug", 'rug', { w: 405, h: 176 }]);
+
     // Every standing piece's input through the one builder the scene and the cab's door view hand the theme
     // (`map-tiles.js`'s `sceneryInput()` — the restroom door's plates included, card#12786).
     for (const c of cells.filter((c) => c.kind !== null && !o.scene.PLANE_KINDS.includes(c.kind))) {

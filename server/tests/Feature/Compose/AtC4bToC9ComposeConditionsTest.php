@@ -21,42 +21,76 @@ class AtC4bToC9ComposeConditionsTest extends ComposeTestCase
 
     // ── AT-C4b ────────────────────────────────────────────────────────────────────────────────
 
-    /** @return list<string> every header, URL and body the poll sent, flattened */
+    /**
+     * Run two polls that between them send every kind of request a poll can (§ 6.6, § 6.7), and return what
+     * they sent. Two boards of two pages each; the mapped seat's only card is old, so the first poll reads the
+     * boards in full and the second looks the card up; a second seat declares a user no board lists, so both
+     * polls read the members.
+     *
+     * @return list<Request>
+     */
     private function pollTraffic(string $read, string $compose): array
     {
         $this->map();
         $this->configure(self::BASE, $read, '14,15', $compose);
         $two = fn (int $board) => [
-            1 => $this->page([$this->card(100 + $board, null, '2026-09-11T02:10:00+00:00', 'p1', $board)], 2, 1),
-            2 => $this->page([$this->card(200 + $board, self::USER, '2026-09-11T02:10:00+00:00', 'p2', $board)], 2, 2),
+            1 => $this->page([$this->card(100 + $board, null, '2026-06-01T02:10:00+00:00', 'p1', $board)], 2, 1),
+            2 => $this->page([$this->card(200 + $board, self::USER, '2026-06-01T02:10:00+00:00', 'p2', $board)], 2, 2),
         ];
         $this->board([14 => $two(14), 15 => $two(15)]);
+        $this->members = array_fill_keys([14, 15], ['data' => [$this->member(self::USER)]]);
+        [$token] = $this->issueToken(self::INSTALL, 'aimla-impl');
+        $this->declare(99, token: $token, seat: 'aimla-impl');
         $this->forgetRequests();
 
         $this->assertSame(0, $this->poll()[0]);
+        $this->advanceServerClock(60);
+        $this->assertSame(0, $this->poll()[0]);
 
-        return array_map(fn (Request $r) => json_encode([$r->url(), $r->headers(), $r->body()]), $this->sent());
+        return $this->sent();
+    }
+
+    private function kindOf(Request $request): string
+    {
+        $url = rawurldecode($request->url());
+
+        return match (1) {
+            preg_match('#/boards/\d+/members\.json$#', $url) => 'members read',
+            preg_match('#/tasks/search\.json\?q=board_id=14,15 updated_at>=:[\d-]+&limit=200&page=\d+$#', $url) => 'recent read',
+            preg_match('#/tasks/search\.json\?q=board_id=14,15 id=\d+&limit=200&page=\d+$#', $url) => 'card lookup',
+            preg_match('#/tasks/search\.json\?q=board_id=\d+&limit=200&page=\d+$#', $url) => 'full read',
+            default => $request->method().' '.$url,
+        };
     }
 
     public function test_at_c4b_every_poll_request_carries_the_read_token_and_none_carries_the_compose_token(): void
     {
-        $traffic = $this->pollTraffic('kbr_at_c4b_read', 'kbw_at_c4b_compose');
+        $sent = $this->pollTraffic('kbr_at_c4b_read', 'kbw_at_c4b_compose');
 
-        $this->assertCount(4, $traffic, 'two boards of two pages each');
+        // A kind of request missing here is one the assertions below would not have looked at.
+        $kinds = array_count_values(array_map($this->kindOf(...), $sent));
+        ksort($kinds);
+        $this->assertSame([
+            'card lookup' => 2,   // the second poll: the fixture's two pages
+            'full read' => 4,     // the first poll: two boards of two pages each
+            'members read' => 4,  // both polls: one per board
+            'recent read' => 4,   // both polls: two pages for the two boards together
+        ], $kinds);
 
-        foreach ($this->sent() as $request) {
-            $this->assertSame(['Bearer kbr_at_c4b_read'], $request->header('Authorization'));
+        foreach ($sent as $request) {
+            $kind = $this->kindOf($request);
+            $this->assertSame(['Bearer kbr_at_c4b_read'], $request->header('Authorization'), $kind);
+            $this->assertStringNotContainsString('kbw_at_c4b_compose',
+                json_encode([$request->url(), $request->headers(), $request->body()]), $kind);
         }
-
-        $this->assertSame(0, substr_count(implode("\n", $traffic), 'kbw_at_c4b_compose'));
     }
 
     public function test_at_c4b_control_the_header_assertion_sees_the_value_it_is_given(): void
     {
-        // Swapped in config, the same assertion must fail: the header is read, not assumed.
-        $this->pollTraffic('kbw_at_c4b_compose', 'kbr_at_c4b_read');
-
-        $this->assertNotSame(['Bearer kbr_at_c4b_read'], $this->sent()[0]->header('Authorization'));
+        // Swapped in config, the same assertion must fail on every request: the header is read, not assumed.
+        foreach ($this->pollTraffic('kbw_at_c4b_compose', 'kbr_at_c4b_read') as $request) {
+            $this->assertSame(['Bearer kbw_at_c4b_compose'], $request->header('Authorization'), $this->kindOf($request));
+        }
     }
 
     // ── the write's outcome rows ──────────────────────────────────────────────────────────────

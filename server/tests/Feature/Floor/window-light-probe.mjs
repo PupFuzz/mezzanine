@@ -15,8 +15,9 @@
  *   to its full reach; and in every other phase, and unset, there is none;
  * - `scene` — every drawn scene carries `daylight()` of its own band, grids and walls;
  * - `world` — the 3-D floor's decal lays one `sun` rect a patch, a glow no stronger than `LOOK` states, its corners where
- *   the 2-D figure's are; and `ground-shade.js` hands the shader each patch's own box, and every other rect the floor's;
- * - `paint` — the 2-D painter draws each patch after its grid's picture and before anything standing on it, cut to its box,
+ *   the 2-D figure's are; `ground-shade.js` hands the shader each patch's own box, and every other rect the floor's; and
+ *   the decal is drawn after the desks' rugs, which write no depth, so the light lies over a rug;
+ * - `paint` — the 2-D painter draws each patch after its grid's picture and rugs and before anything standing on it, cut to its box,
  *   and each night mark over its window's glass and under its surround; and neither carries a motion.
  *
  * ⚠ WHAT IT DOES NOT SEE: a pixel. How the sky and the light look is an eye's.
@@ -50,7 +51,7 @@ const { SKY_PAINT } = await import(js('floor/floor-layout.js'));
 const { backWall } = await import(js('floor/scene.js'));
 const { floorWorld, UNIT } = await import(js('floor/floor-world.js'));
 const { shadeRects } = await import(js('floor3d/shade-rects.js'));
-const { groundShade } = await import(js('floor3d/ground-shade.js'));
+const { floorRugs, groundShade } = await import(js('floor3d/ground-shade.js'));
 const { LOOK } = await import(js('floor3d/look.js'));
 const { createPainter } = await import(js('floor/painter.js'));
 
@@ -248,6 +249,13 @@ for (const { run, scene } of byDay) {
         if (got.length !== 4 || got.some((v, n) => Math.abs(v - box[n]) > 1e-4)) legs.world.push(`[${run}] the ${r.kind} rect ${i} is drawn within ${JSON.stringify(got)}, not ${JSON.stringify(box)}`);
     });
 
+    // the light lies over a rug: the decal's draw comes after the rugs', and a rug hides nothing drawn after it
+    const rugs = [];
+
+    floorRugs({ document, group: { add: (m) => rugs.push(m), remove: () => {} }, maxTexture: 4096, art: () => ({ themes: {} }), wake() {}, failed() {} }).stand(world.rugs);
+    if (rugs.length === 0) legs.world.push(`CONTROL: [${run}] no rug lies on the 3-D floor — the draw order was not read`);
+    if (rugs.some((r) => r.renderOrder >= mesh.renderOrder || r.material.depthWrite)) legs.world.push(`[${run}] a rug is drawn at ${rugs.map((r) => r.renderOrder)}, writing depth ${rugs.map((r) => r.material.depthWrite)}, not under the sunlight's ${mesh.renderOrder}`);
+
     // the shear reaches the instance: its third column carries it across
     for (const r of suns) {
         const e = mesh.instanceMatrix.array.slice(16 * rects.indexOf(r), 16 * rects.indexOf(r) + 16);
@@ -257,7 +265,7 @@ for (const { run, scene } of byDay) {
 }
 
 // ── paint ──
-const theme = Object.fromEntries(['band', 'windowSurround', 'elevatorSurround', 'clockCase', 'plane', 'scenery', 'chair', 'desk', 'monitorFrame', 'deskProps', 'sideTable'].map((fn) => [fn, () => `<svg xmlns="http://www.w3.org/2000/svg"><title>${fn}</title></svg>`]));
+const theme = Object.fromEntries(['band', 'windowSurround', 'elevatorSurround', 'clockCase', 'plane', 'rug', 'scenery', 'chair', 'desk', 'monitorFrame', 'deskProps', 'sideTable'].map((fn) => [fn, () => `<svg xmlns="http://www.w3.org/2000/svg"><title>${fn}</title></svg>`]));
 const nodes = (n = host, out = []) => { out.push(n); n.children.forEach((c) => nodes(c, out)); return out; };
 const kindOf = (n) => (n.name === 'image' ? decodeURIComponent(String(n.getAttribute('href'))).match(/<title>(\w+)/)?.[1] : n.getAttribute?.('class')?.split(' ')[0]) ?? null;
 const paint = (scene) => {
@@ -269,13 +277,18 @@ const paint = (scene) => {
 
 for (const { run, scene } of byDay) {
     const drawn = paint(scene);
-    const order = drawn.map((d) => d.kind).filter((k) => ['plane', 'scenery', 'sunlight'].includes(k) && k !== null);
+    const order = drawn.map((d) => d.kind).filter((k) => ['plane', 'rug', 'scenery', 'sunlight'].includes(k) && k !== null);
     const lit = drawn.filter((d) => d.kind === 'sunlight');
 
     printed.paint += lit.length;
     if (lit.length !== scene.daylight.length || lit.length === 0) legs.paint.push(`[${run}] ${lit.length} patches painted for ${scene.daylight.length}`);
     if (!order.includes('scenery')) legs.paint.push(`CONTROL: [${run}] nothing stands on the floor — the order was not read`);
     if (scene.planes.length === 1 && order.lastIndexOf('sunlight') > order.indexOf('scenery')) legs.paint.push(`[${run}] sunlight is painted over what stands on the floor (${order.slice(0, 8).join(', ')})`);
+    // each grid paints its own picture, rugs, sunlight and scenery before the next grid's: the order is read grid by grid
+    const grids = order.join(' ').split('plane').map((g) => g.trim().split(' '));
+
+    if (!grids.some((g) => g.includes('rug') && g.includes('sunlight'))) legs.paint.push(`CONTROL: [${run}] no grid has both a rug and sunlight — their order was not read`);
+    if (grids.some((g) => g.includes('sunlight') && g.lastIndexOf('rug') > g.indexOf('sunlight'))) legs.paint.push(`[${run}] sunlight is painted under a rug (${order.slice(0, 12).join(', ')})`);
     if (order.indexOf('sunlight') < order.indexOf('plane')) legs.paint.push(`[${run}] sunlight is painted under the floor`);
 
     lit.forEach(({ n }, k) => {

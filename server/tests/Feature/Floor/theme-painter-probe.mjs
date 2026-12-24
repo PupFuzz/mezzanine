@@ -43,7 +43,7 @@ const doc = (what) => `<svg xmlns="http://www.w3.org/2000/svg"><title>${what}</t
 
 const calls = [];
 let throwWhen = () => false;
-const FNS = ['band', 'windowSurround', 'elevatorSurround', 'clockCase', 'plane', 'scenery', 'chair', 'desk', 'monitorFrame', 'deskProps', 'sideTable'];
+const FNS = ['band', 'windowSurround', 'elevatorSurround', 'clockCase', 'plane', 'rug', 'scenery', 'chair', 'desk', 'monitorFrame', 'deskProps', 'sideTable'];
 const theme = Object.fromEntries(FNS.map((fn) => [fn, (input) => {
     calls.push(fn);
 
@@ -96,7 +96,7 @@ const deskOf = (seat, i) => {
         })),
     };
 };
-const sceneOf = (over) => ({ band: BAND, band_docs: bandDocs('theme:studio/band'), slab: null, planes: [planeOf('aimla', [])], daylight: [], scenery: [], decorative: [], lines: [], desks: [], strip: null, effects: [], doors: [], loop_fps: 4, ...over });
+const sceneOf = (over) => ({ band: BAND, band_docs: bandDocs('theme:studio/band'), slab: null, planes: [planeOf('aimla', [])], rugs: [], daylight: [], scenery: [], decorative: [], lines: [], desks: [], strip: null, effects: [], doors: [], loop_fps: 4, ...over });
 
 const legs = {};
 

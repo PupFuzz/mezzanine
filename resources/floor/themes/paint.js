@@ -87,6 +87,22 @@ export const rr = (x, y, w, h, r) => {
     return `M${f(x + q)} ${f(y)}H${f(x + w - q)}Q${f(x + w)} ${f(y)} ${f(x + w)} ${f(y + q)}V${f(y + h - q)}Q${f(x + w)} ${f(y + h)} ${f(x + w - q)} ${f(y + h)}H${f(x + q)}Q${f(x)} ${f(y + h)} ${f(x)} ${f(y + h - q)}V${f(y + q)}Q${f(x)} ${f(y)} ${f(x + q)} ${f(y)}Z`;
 };
 
+/**
+ * A DESK's RUG (§ 10.6's rug row) over `w × h`: a flat rounded rug of `wool`, a line of `stitch` sewn inside its edge, and
+ * its soft edge of `shade` on the floor, inside the document's right and bottom edges.
+ */
+export function rugDocument({ w, h }, { wool, stitch }, { shade }) {
+    finite(w, h);
+
+    const [across, deep] = [w - 2, h - 3];
+
+    return doc({ defs: [] }, w, h, [
+        `<path d="${rr(2, 3, across, deep, 14)}" fill="${shade}" opacity=".12"/>`,
+        `<path d="${rr(0, 0, across, deep, 14)}" fill="${wool}"/>`,
+        `<path d="${rr(5, 5, across - 10, deep - 10, 10)}" fill="none" stroke="${stitch}" stroke-width="2" stroke-dasharray="6 4"/>`,
+    ].join(''));
+}
+
 /** A leaf's path, its stem at the origin, pointing up. */
 export const leafPath = (len, wid) => `M0 0C${f(wid)} ${f(-len * 0.22)} ${f(wid * 0.85)} ${f(-len * 0.78)} 0 ${f(-len)}C${f(-wid * 0.85)} ${f(-len * 0.78)} ${f(-wid)} ${f(-len * 0.22)} 0 0Z`;
 

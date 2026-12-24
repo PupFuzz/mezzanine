@@ -52,7 +52,7 @@ const DECORATIVE_CYCLE_MS = 2000;
 const SWIM_SAMPLES = 240;
 const TILE = Object.freeze({ w: 72 / UNIT, h: 96 / UNIT, px: 1 / UNIT });
 
-const NOT_FURNITURE = Object.freeze(['band', 'windowSurround', 'elevatorSurround', 'clockCase', 'plane', 'scenery', 'PALETTE', 'surfaces']);
+const NOT_FURNITURE = Object.freeze(['band', 'windowSurround', 'elevatorSurround', 'clockCase', 'plane', 'rug', 'scenery', 'PALETTE', 'surfaces']);
 
 /**
  * A side door's `piece3d` inputs (`floor3d/furniture-placements.js`'s `inputsOf()` of the world's piece), derived from

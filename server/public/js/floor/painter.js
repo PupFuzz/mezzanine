@@ -1411,8 +1411,8 @@ export function createPainter({ host = document.getElementById('floor-drawing'),
 
         // ⛔ THE FLOOR NEVER DRAWS A TILE's IMAGE (FLOOR.md § 10.6 item 6). Each grid in the scene's order — the
         // hallway's, then each room's — is its flat `--scene-floor` fill, its theme's plane over it (the floor,
-        // the light, the accent region, the walls and the landing), then the standing pieces placed on it, each
-        // its theme's document at its tile's cell rect, in tile order.
+        // the light, the accent region, the walls and the landing), its desks' rugs, the sunlight
+        // over them, then the standing pieces placed on it, each its theme's document at its tile's cell rect, in tile order.
         const tiles = node('g', { class: 'tiles' }, svg);
 
         for (const [n, plane] of scene.planes.entries()) {
@@ -1426,8 +1426,16 @@ export function createPainter({ host = document.getElementById('floor-drawing'),
                 }
             }
 
-            // The sunlight lies ON this floor, under everything standing on it: each patch in a viewport of the floor it
-            // is seen within, which cuts it at a wall.
+            for (const rug of scene.rugs.filter((r) => r.room === plane.install_id)) {
+                const uris = themeUris(rug.doc.asset, rug.doc.theme, [rug.doc]);
+
+                if (uris !== null) {
+                    art(tiles, uris[0], rug, rug.doc.asset, 'theme-rug');
+                }
+            }
+
+            // The sunlight lies ON this floor and its rugs, under everything standing on them: each patch in a viewport of
+            // the floor it is seen within, which cuts it at a wall.
             for (const { x0, x1, y0, y1, left, right, within: r } of scene.daylight.filter((p) => p.plane === n)) {
                 const seen = node('svg', { x: r.x, y: r.y, width: r.w, height: r.h, viewBox: `${r.x} ${r.y} ${r.w} ${r.h}`, class: 'sunlight' }, tiles);
 

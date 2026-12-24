@@ -6,7 +6,7 @@ use Tests\TestCase;
 
 /**
  * **At night the floor's windows show stars and one moon, each window its own stars; by day each throws a faint patch of
- * sunlight that lies on the floor, under everything standing on it, and stops at a wall** — on both floors, by the
+ * sunlight that lies on the floor, over the desks' rugs and under everything standing on them, and stops at a wall** — on both floors, by the
  * windows' own phase, and still. `FLOOR.md` § 10.4's sky bullet, § 10.6 item 3, § 12's *Window stars*, *Floor sunlight*
  * and *Floor 3-D sunlight* rows. `window-light-probe.mjs` reads the client's modules under node, over laid-out floors
  * and over the floor screen's own scenes of the shipped default.
@@ -54,8 +54,10 @@ class TheWindowsCarryTheSkyAndTheSunTest extends TestCase
             'the 3-D sunlight upright, not slanted' => [$rects, 'shear: slant / (p.z1 - p.z0)', 'shear: 0', 'world'],
             'the 3-D sunlight stronger than its figure' => [$rects, 'turn: 0, round, soft, strength, blend: \'glow\'', 'turn: 0, round, soft, strength: 0.3, blend: \'glow\'', 'world'],
             'the 3-D sunlight not cut at its box' => [$shade, 'r.within === undefined ? floor : [r.within.x0, r.within.z0, r.within.x1, r.within.z1]', 'floor', 'world'],
+            'the 3-D sunlight drawn under a rug' => [$shade, 'mesh.renderOrder = -1;', 'mesh.renderOrder = 1;', 'world'],
             'the sunlight never painted' => [$painter, 'scene.daylight.filter((p) => p.plane === n)', '[]', 'paint'],
             'the sunlight painted over the furniture' => [$painter, "class: 'sunlight' }, tiles);", "class: 'sunlight' }, svg);", 'paint'],
+            'the sunlight painted under the rugs' => [$painter, "class: 'sunlight' }, tiles);", "class: 'sunlight' }, tiles);\n                tiles.insertBefore(seen, tiles.children.find((c) => c.children[0]?.getAttribute('class') === 'theme-rug') ?? null);", 'paint'],
             'the stars painted under the glass' => [$painter, "node('path', { ...mark, class: 'night-sky' }, g);", "g.insertBefore(node('path', { ...mark, class: 'night-sky' }, g), g.children[0]);", 'paint'],
         ];
     }
