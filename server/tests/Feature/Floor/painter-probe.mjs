@@ -383,13 +383,15 @@ function arcPoints(p, q, radius, large, sweep) {
 /**
  * The desk's top edge across its character's rect, as a share of the rect's height — written here from the
  * published rule (§ 10.4's frame contract item 4: the edge `deskRects()` derives) over the desk's own painted
- * elements, never read off the character element under test.
+ * elements, never read off the character element under test. A placeholder paints no desk (§ 9 F14), so its edge is
+ * where an intact desk's lies above the nameplate's plate, which every desk paints.
  */
 function deskTop(key, e) {
+    const y = (desk, kind) => desk.elements.find((x) => x.kind === kind)?.y;
     const desk = byKey.get(key);
-    const sprite = desk.elements.find((x) => x.kind === 'desk-sprite');
+    const intact = y(desk, 'desk-sprite') === undefined ? [...byKey.values()].find((d) => y(d, 'desk-sprite') !== undefined) : desk;
 
-    return (sprite.y - e.y) / e.h;
+    return (y(desk, 'plate') + y(intact, 'desk-sprite') - y(intact, 'plate') - e.y) / e.h;
 }
 
 /** Where a pose's held loop starts in the stub's frames, written from the stub's own rule above: 1 for the sleeper, else 0. */
@@ -526,7 +528,7 @@ function owed(e, seat, failed, key) {
 /** § 10.6's art elements and the character — every other element of a desk is a fact, painted after them. */
 const PAINT_ART = new Set(['chair', 'character', 'desk-sprite', 'monitor-frame', 'desk-props', 'side-table']);
 
-/** What § 7.4's fade draws at `FOLD_LAG_OPACITY` on a `fold_lag` desk: the art kinds, or F14's placeholder for them. */
+/** What § 7.4's fade draws at `FOLD_LAG_OPACITY` on a `fold_lag` desk: the art kinds, or F14's placeholder for the furniture. */
 const FADED_ART = new Set([...PAINT_ART, 'placeholder']);
 
 /** The facts § 10.6 puts on the facts plate (card#11468), written here from the document, not imported. */
@@ -633,10 +635,10 @@ for (const g of layer?.children ?? []) {
     fade[lagged ? 'faded' : 'full']++;
 
     // ── FLOOR.md § 10.6's rule 2, the paint-order leg (AT-D3-25's re-laid half): every node painted for a
-    // fact element comes after every node painted for an art element or the character. The art kinds are
+    // fact element comes after every node painted for an art element, the character or the placeholder. The art kinds are
     // written here from § 10.6, never imported from the layout they check.
-    const lastArt = paintedKind.reduce((at, k, i) => (PAINT_ART.has(k) ? i : at), -1);
-    const firstFact = paintedKind.findIndex((k) => k !== undefined && !PAINT_ART.has(k));
+    const lastArt = paintedKind.reduce((at, k, i) => (FADED_ART.has(k) ? i : at), -1);
+    const firstFact = paintedKind.findIndex((k) => k !== undefined && !FADED_ART.has(k));
 
     if (lastArt >= 0 && firstFact >= 0 && firstFact < lastArt) {
         defects.push(`${key}: paint order — the fact ${paintedKind[firstFact]} is painted before the art ${paintedKind[lastArt]} (§ 10.6 rule 2)`);

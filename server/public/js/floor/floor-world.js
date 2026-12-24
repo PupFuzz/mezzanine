@@ -497,7 +497,10 @@ export function floorWorld(scene) {
         const internLift = sideTable === undefined ? 0 : COUCH_SEAT_Y;
         const turn = turnOf(d.seat_facing);
         const chair = part('chair', () => sitterZ);
-        const seatOf = chair === null ? null : Object.freeze({ half: (0.8 * chair.w * (CHAIR.w - 2 * CHAIR.arm.w)) / CHAIR.w / 2, padFront: chair.at.z - CHAIR.back.front * CHAIR_SCALE });
+        // A placeholder's sitter (§ 9 F14) has no chair drawn: its seat is where its chair stands, whose rect is as wide as
+        // its own and on its centre line (`deskRects()`).
+        const seatAt = chair ?? part('character', () => sitterZ);
+        const seatOf = seatAt === null ? null : Object.freeze({ half: (0.8 * seatAt.w * (CHAIR.w - 2 * CHAIR.arm.w)) / CHAIR.w / 2, padFront: seatAt.at.z - CHAIR.back.front * CHAIR_SCALE });
 
         seats.set(d.key, { lift: internLift, facing: d.seat_facing, turn });
 
@@ -523,7 +526,7 @@ export function floorWorld(scene) {
             // slab's depth behind the slab. A body drawn on it widens it or moves it back where it would not fit
             // (`floor3d/seat-fit.js`).
             seat: seatOf,
-            chair: seatOf === null ? null : chairAt(chair.at.x, seatOf.padFront, seatOf.half),
+            chair: seatOf === null ? null : chairAt(seatAt.at.x, seatOf.padFront, seatOf.half),
             sitter: character === undefined ? null : Object.freeze({
                 key: d.key,
                 species: character.species,
@@ -562,7 +565,7 @@ export function floorWorld(scene) {
         // the body (the operator's ruling of 2026-11-19: they stood in front of the sitter, covering it): at the sitter's
         // depth and centre line, a line above the monitor's top, reaching the character's half-width — the frame the 3-D
         // body is drawn inside — the status hanging from that point and the bubble standing on it (`PIN`). At a
-        // placeholder's desk, where no body is drawn, they start on the seat's line.
+        // desk that draws no body they start on the seat's line.
         const beside = (pin) => Object.freeze({
             x: d.anchor_x,
             depth: sitterZ,

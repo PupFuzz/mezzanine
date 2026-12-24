@@ -2032,7 +2032,7 @@ const ROWS = {
     what: 'the furniture\'s edges on the cap floor, drawn at a device pixel ratio of 2: every furniture mesh carries its crease marks and draws them, and the line and the rim are LOOK.edge\'s widths at the renderer\'s own pixel ratio, in the floor theme\'s line and highlight colours',
     base: { run: capFloor(), media: REDUCE },
     plants: [
-      ['the edges\' widths at one device pixel a CSS pixel', { plant: [P(PAINT, '                rules: (own ?? house).RULES,\n                pixelRatio: renderer.getPixelRatio(),', '                rules: (own ?? house).RULES,\n                pixelRatio: 1,')] }],
+      ['the edges\' widths at one device pixel a CSS pixel', { plant: [P(PAINT, '                rules: RULES,\n                pixelRatio: renderer.getPixelRatio(),', '                rules: RULES,\n                pixelRatio: 1,')] }],
       ['a kit material drawn without its edges', { plant: [P('js/floor3d/furniture.js', '            const material = lined({ color: new Color(colourAt(palette, path)) });', '            const material = toon({ color: new Color(colourAt(palette, path)) });')] }],
     ],
     async run(chrome, c) {
