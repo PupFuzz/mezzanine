@@ -406,10 +406,11 @@ for (const { run, i, scene } of scenes) {
 
 // ── moved: a floor painted again with its desk elsewhere, or changed, stands its sitter as a floor first painted so ──
 
-/** The scene's desk `key` with every drawn thing of it moved `by` (scene px), then `edit`ed; its character stands, so no mark is drawn over it. */
+/** The scene's desk `key` with every drawn thing of it, its rug included, moved `by` (scene px), then `edit`ed; its character stands, so no mark is drawn over it. */
 const redesked = (scene, key, by, edit = (d) => d) => ({
     ...scene,
     effects: [],
+    rugs: scene.rugs.map((r) => (r.key !== key ? r : { ...r, x: r.x + by.x, y: r.y + by.y })),
     desks: scene.desks.map((d) => (d.key !== key ? d : edit({
         ...d,
         box: { ...d.box, x: d.box.x + by.x, y: d.box.y + by.y },
@@ -428,7 +429,8 @@ function sitterFloor(key) {
     let reads = 0;
 
     return async (scene) => {
-        const world = W.floorWorld({ ...scene, desks: scene.desks.filter((d) => d.key === key).map((d) => ({ ...d, elements: d.elements.filter((e) => e.kind !== 'stool') })) });
+        // the one desk of the scene, with the rug it stands on: a scene lays a rug for a desk of its own alone
+        const world = W.floorWorld({ ...scene, rugs: scene.rugs.filter((r) => r.key === key), desks: scene.desks.filter((d) => d.key === key).map((d) => ({ ...d, elements: d.elements.filter((e) => e.kind !== 'stool') })) });
         const before = reads;
 
         bodies.paint(world, 0);

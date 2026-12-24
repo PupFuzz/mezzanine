@@ -209,7 +209,7 @@ const scenery = shippedCells.filter((c) => c.kind !== null && !['wall', 'accent'
     .map((c, i) => ({ room: 'shipped', kind: c.kind, x: c.x, y: c.y, w: c.w, h: c.h, decoration: null, doc: { asset: `theme:t/scenery:${c.kind}`, theme: 't', fn: 'scenery', input: { i } } }));
 const painter = createPainter({ characters: null, themes: { t: theme }, failed() {}, select() {} });
 
-painter.paint({ band: null, band_docs: null, slab: null, planes: [shippedPlane], scenery, decorative: [], lines: [], desks: [], strip: null, effects: [], doors: [], loop_fps: 4 }, { bounds: null });
+painter.paint({ band: null, band_docs: null, slab: null, planes: [shippedPlane], rugs: [], scenery, decorative: [], lines: [], desks: [], strip: null, effects: [], doors: [], loop_fps: 4 }, { bounds: null });
 
 const images = [];
 const walk = (n) => {
