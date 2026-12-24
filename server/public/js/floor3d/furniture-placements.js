@@ -9,7 +9,8 @@
  * shrunk in plan, never in height, to fit inside `plan` (`{ w, d }`, across and deep in its own frame) where it would
  * not — rule W's placement (`floor-world.js`'s piece; plan § 15.3). A restroom door set into a side wall also carries
  * its `facing`, the wall's thickness (`wall`) and its `flag`, which its theme's part list is drawn from.
- * A desk's chair is the one fitted round the body drawn on it where there is one (`chairs`), else the world's.
+ * A desk's chair is the one fitted round the body drawn on it where there is one (`chairs`, each measured from the desk's
+ * own chair, so it stands where its desk does), else the world's.
  * A placement at a desk also carries the desk's key (`desk`) and its `lighting` (`floor/floor-world.js`'s desk), which
  * `furniture.js` draws it under; a standing piece carries neither.
  *
@@ -18,7 +19,7 @@
  * `dressingOf(kind)` at the piece's own foot and size, which the theme lays out on that top.
  */
 
-import { UNIT } from '../floor/floor-world.js';
+import { CHAIR, UNIT } from '../floor/floor-world.js';
 
 /** The key a dressed kind's dressing is placed under. */
 export function dressingOf(kind) {
@@ -68,7 +69,7 @@ export function onDesk(desk) {
  * @param {list<string>} dressed the kind map's `DRESSED`
  * @param {function|null} dressing the theme's `dressing3d()`, or `null` where no theme exports one
  * @param {Map<string, object>} [chairs] desk key → its chair fitted round the body drawn on it (`floor3d/seat-fit.js`'s
- *        `chair`); a desk not in it stands the world's chair (`desk.chair`)
+ *        `chair`, its `at` from the desk's own chair's); a desk not in it stands the world's chair (`desk.chair`)
  * @returns {Map<string, list<object>>}
  */
 export function placementsOf(world, dressed, dressing, chairs = new Map()) {
@@ -101,17 +102,29 @@ export function placementsOf(world, dressed, dressing, chairs = new Map()) {
         const centre = { x: (slab.left + slab.right) / 2, y: 0, z: (slab.back + slab.front) / 2 };
         const depth = slab.front - slab.back;
 
+        // The chair under its sitter: fitted round the body drawn on it, or round its frame (the world's).
+        const fitted = chairs.get(desk.key);
+        const chair = desk.chair === null || fitted === undefined ? desk.chair : {
+            ...fitted,
+            at: { x: desk.chair.at.x + fitted.at.x, y: desk.chair.at.y + fitted.at.y, z: desk.chair.at.z + fitted.at.z },
+        };
+
         if (desk.placeholder) {
             atDesk('placeholder', { at: centre, w: slab.right - slab.left, h: slab.top, d: depth });
+
+            // its character's seat (§ 9 F14): a plain block, as wide and deep as its chair, up to its cushion's top
+            if (chair !== null) {
+                atDesk('placeholder', { ...chair, h: (chair.h * CHAIR.seat.y) / CHAIR.h });
+            }
+
             continue;
         }
 
         // The drawers toward the sitter: the kit's desk is turned to face the band.
         atDesk('desk', { at: centre, w: slab.right - slab.left, h: slab.top, d: depth, turn: Math.PI });
 
-        if (desk.chair !== null) {
-            // The chair under its sitter: fitted round the body drawn on it, or round its frame (the world's).
-            atDesk('chair', chairs.get(desk.key) ?? desk.chair);
+        if (chair !== null) {
+            atDesk('chair', chair);
         }
 
         for (const [kind, p] of Object.entries(onDesk(desk))) {

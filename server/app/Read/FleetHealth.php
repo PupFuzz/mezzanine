@@ -92,8 +92,6 @@ final class FleetHealth
         'snapshot_denied',
         'token_wrong_surface',
         'purge_backlog_rows',
-        'feed_prefix_future',
-        'feed_outbox_boundary_stalled',
         BoardPoll::OK,
         BoardPoll::FAILED,
         LinkPass::FAILED,

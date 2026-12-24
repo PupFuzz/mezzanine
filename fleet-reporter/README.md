@@ -194,14 +194,17 @@ unilateral divergences left standing, and each says what would have broken.
 
 ## Decisions a maintainer should not silently reverse
 
-**The flusher is woken by its spool, and its 10 s pass is the backstop, not a leftover.** An append to a
-bucket file raises a directory-watch event, and each site's lane then sends one request, 100 ms later and at most
-once a second (D1 § 11.5). Three things there look removable and are not. **The 10 s pass**: a watch can be refused
-(`spool_watch_unavailable`) or be up and silent (`flush_wake_missed`), and the pass is what delivers then; it also
-does the seat's housekeeping, which no append triggers. **The one-second gap**: it is what keeps a busy seat's
-requests under the ingest's 120 a minute. **An empty drain writes nothing**: a platform may deliver a watch event
-with no file name, so a save there would wake the flusher again, without end. A queue-depth trigger (*≥ 50 queued
-events*) is not built, because a depth has to be polled for and the append already says so.
+**The flusher is woken by its spool, and its 10 s pass is the backstop, not a leftover.** An append to a bucket
+file raises a directory-watch event, and each site's lane then sends one request: 100 ms later after a quiet
+spell, and at most once every two seconds while the agent is busy (D1 § 11.5). Three things there look removable
+and are not. **The 10 s pass**: a watch can be refused (`spool_watch_unavailable`) or be up and silent
+(`flush_wake_missed`), and the pass is what delivers then; it also does the seat's housekeeping, which no append
+triggers. **The two-second gap**: each request costs the agent's host processor time, so the gap bounds what a
+busy agent's reporting costs, and it keeps the seat under the ingest's 120 requests a minute. A timer pass that
+sent no spooled line does not start it, so a quiet seat's next event never waits for it. **An empty drain writes
+nothing**: a platform may deliver a watch event with no file name, so a save there would wake the flusher again,
+without end. A queue-depth trigger (*≥ 50 queued events*) is not built, because a depth has to be polled for and
+the append already says so.
 
 **`project_label` is `null` when the cwd is the home directory, and that is a § 1 obligation rather
 than a nicety.** `path.basename` runs before `sanitize`, so § 7.3 rule 6 (`/home/<u>/` → `~/`) is

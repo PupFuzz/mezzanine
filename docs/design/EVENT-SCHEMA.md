@@ -114,7 +114,7 @@ Stated so an implementer cannot widen scope in good faith. Each is a decision, n
 | **Anything rendered** | D3 (`docs/design/FLOOR.md`). |
 | **Human authentication** | Seat tokens authenticate machines. MFA gates the browser plane and never touches this endpoint (`docs/PLAN.md § 3`: "seat-token ingest is separate and never browser-facing"). |
 | **Guaranteed delivery** | Best-effort, at-least-once, with bounded loss that is always counted and surfaced. A durable-queue guarantee would put a broker on every agent machine to protect a dashboard. |
-| **OpenTelemetry / a generic tracing pipeline** | Rejected deliberately: its defaults carry rich attributes — exactly what D-06 forbids — and it adds a collector to every seat to move ~500-byte events at ~6 requests/minute. |
+| **OpenTelemetry / a generic tracing pipeline** | Rejected deliberately: its defaults carry rich attributes — exactly what D-06 forbids — and it adds a collector to every seat to move ~500-byte events in at most 79 small requests a minute. |
 | **Log shipping** | The reporter's own log stays local. It is a diagnostic for the seat's owner, not a stream. |
 
 **One value is read out of a session's transcript, and it is admitted because it is not transcript
@@ -266,6 +266,17 @@ survived the correction, the derivation did not.
 reap-at-cap invocation, which is the worst case and therefore the one the p99 must be taken over — and
 if a real seat exceeds it, the fix is in the reporter, not in the number.
 
+**Every hook is registered blocking, without the harness's `async` key** (card#15512). The harness starts an
+`async` hook and goes on at once, so two hooks of one session can finish in either order, and what a hook writes
+depends on the hooks before it having finished. Each hook reads the index as it stands, and its events take their
+time and their place in the spool only when it takes the write lock ([§ 11.2](#112-spool-line-format)). Measured
+with overlapping hooks of this reporter: a `PostToolUse` that finishes before its `PreToolUse` closes another open
+call by the `sole_open` or `lifo_tool_name` rule, or is reported as a synthesized pair, and its own call stays open
+until a reap calls it `aborted`; with only `PostToolUse` non-blocking, a `Stop` can overtake the turn's last close
+and name a finished call in `aborted_call_ids`, which renders the seat `unknown` instead of idle. The harness
+also documents no limit on how many `async` hooks run at once and enforces no `timeout` on them, where a blocking hook
+holds its session back. Making a hook non-blocking needs an order taken when the hook starts, which this design does not have.
+
 ### 2.3 The flusher must be alive whenever the seat is
 
 The heartbeat is only a liveness signal if its absence means something. Two mechanisms, both required
@@ -274,7 +285,11 @@ on Linux and macOS; on Windows only the second is built (item 1 says why):
 1. **Supervised start** — the flusher is registered with a supervisor that runs as the seat's own
    account and needs no root. **On Linux, for a seat without root or lingering (this project's Linux
    seats), that is the user crontab**: an `@reboot` entry plus a minutely entry under `flock -n`. The minutely
-   entry does nothing while its started copy runs, and starts it again once it has exited. This is the
+   entry does nothing while its started copy runs, and starts it again once it has exited. Nor does it start a
+   Node process while a flusher some hook started is alive (card#15512): the line first looks at `flusher.lock`
+   with `find -mmin -1` and stops there when the lock was touched in the last minute. A minute is inside item
+   2's 90 s, and a start that finds a lock younger than 90 s exits at once, so the line skips only starts that would
+   have done nothing. This is the
    pattern `bin/supervision.sh` uses for the server's daemons. A `systemd --user` unit cannot be the
    start on such a seat: without lingering, the user manager neither starts at boot nor outlives the
    account's last logout (`loginctl(1)`, `enable-linger`). The Linux seat installed so far (card#9368)
@@ -567,8 +582,9 @@ built so a skipped registration leaks on a path that exists — the server body 
 rather than on one that does not.
 
 **Why 4, and not an open list — Chosen, and checked against the uplink.** Every site costs the seat
-one lane: one health probe per `K.HEALTH_MS`, one heartbeat per minute, up to 6 requests per minute,
-and one concurrent request of up to 256 KiB. The hook path costs nothing per site — it appends once
+one lane: one health probe per `K.HEALTH_MS`, one heartbeat per minute, at most 79 requests per minute
+([§ 12.3](#123-rate-limits)), and one concurrent request of up to 256 KiB. The hook path costs nothing per
+site — it appends once
 whatever the count (below). The figure is **chosen** as 2× the two deployment targets this project has
 ([`docs/VERSIONING.md § Deploy is not a tag`](../VERSIONING.md#deploy-is-not-a-tag--and-mezzanine-has-two-targets)),
 and then **checked** against [§ 3.5](#35-transport-is-wan-always)'s own uplink rather than derived
@@ -1170,8 +1186,8 @@ fact a floor renders.
   old epoch with a reusable `next_seq`; save before the delete and every start must recognise a
   stale file by a predicate. One write, one member.
 - **A heartbeat on every request, or the persisted request's heartbeat patched when the timer
-  falls due.** The first makes the heartbeat's cadence the request rate — up to six a minute, each
-  spending the site's event budget and `events_sent` — against [§ 9.1](#91-the-cadence-and-the-alarm)'s
+  falls due.** The first makes the heartbeat's cadence the request rate — a busy seat makes one
+  every two seconds, each spending the site's event budget and `events_sent` — against [§ 9.1](#91-the-cadence-and-the-alarm)'s
   one a minute; the second rewrites the bytes a retry must not change. Deferral costs at most one
   request deadline on a site that answers and nothing on one that does not.
 - **Rebuild the request when the previous attempt provably sent no bytes** (`secured: false`), so
@@ -1693,7 +1709,7 @@ anything — no unix socket, no shared filesystem, no "it's local so a retry is 
 | TLS | ≥ 1.2, certificate verification **always on** | — |
 | Disabling verification | **forbidden**: no `rejectUnauthorized:false`, no `NODE_TLS_REJECT_UNAUTHORIZED=0`, no `checkServerIdentity` override | a sandbox host with a private CA is supported by `ca_file`: the reporter passes the file as the TLS `ca` option, which replaces the default trust store, so a seat with `ca_file` set trusts only the certificates in that file. Loosening verification to make a sandbox work is the classic constraint-weakening fix, and it ships to production seats |
 | A `ca_file` that is not an absolute path (the empty string included), or that the seat cannot read | **refused** at install (`selftest`'s `config_readable` fails, its error naming the [§ 3.1](#31-the-seat-config-file) rule, or the path and the errno) and at runtime (the reporter makes no request: the flusher sends nothing, sets `config_invalid`, logs the same error, and keeps spooling). **Never** a fallback to the default trust store: only `null` or an absent key leaves `ca_file` unset | `ca` replaces the default trust store, so a request sent without the file would trust every publicly trusted CA instead of the one file the seat pins: verification stays on and the trust still widens. An empty string read as unset widens it the same way, and a relative path is read against the process's working directory, which a flusher inherits from whatever starts it: the agent's project directory when a hook forks it, the account's home directory when the user crontab starts it. The file is read for each request, so one that becomes unreadable while the flusher runs is refused from that request on. While every other rule passes, the flusher also re-reads it on each pass, and that one verdict decides both whether the pass probes and sends and what its heartbeat's `config_readable` says (card#9521): from the first pass that cannot read it the flusher sends nothing and heartbeats `fail`, and from the first pass that reads it, a flusher started on an unreadable file included, the same process probes, sends and heartbeats `pass`, with no restart. Every other config error, a `ca_file` that is not an absolute path included, holds until the flusher restarts on a corrected config (card#9500) |
-| Connection reuse | keep-alive, ≤ 2 sockets, on the direct route; through `proxy_url` each request opens its own `CONNECT` tunnel | a TLS handshake is 2 RTTs; at 6 flushes/min a fresh handshake each time is ~12 avoidable RTTs/min/seat |
+| Connection reuse | keep-alive, ≤ 2 sockets, on the direct route; through `proxy_url` each request opens its own `CONNECT` tunnel | a TLS handshake is 2 RTTs; a busy seat whose queue fits one request per pass sends up to 36 requests a minute to one site (30 on wakes, 6 on the 10 s pass, [§ 11.5](#115-retry-and-backoff)), and one draining a backlog up to the ceiling of 79 ([§ 12.3](#123-rate-limits)); a fresh handshake each time is up to ~72 avoidable RTTs/min at the busy rate and ~158 at the ceiling |
 | Total request deadline | **15 s** | 256 KiB on a 1 Mbit/s uplink is 2.1 s; plus TLS setup (~1 s pathological) plus server processing (target < 500 ms) ≈ 4 s worst realistic case. 15 s ≈ 3.5× that — past it, retrying beats waiting |
 | Connect deadline | **5 s** | a cross-continent TLS connect is ~300 ms typical, ~2 s pathological; 5 s ≈ 2.5× pathological. *It runs from the start of a request to a verified TLS session with the ingest: DNS, the TCP connect, the proxy's `CONNECT` answer when `proxy_url` is set, and the handshake all spend it, and a kept-alive socket spends none. It bounds the batch POST and the health probe alike, so a proxy that accepts TCP and never answers `CONNECT` holds a flusher pass for 5 s, never 15 s. Enforceable with `https.request` and a timer; with global `fetch` only the 15 s total deadline is enforceable. Either implementation is acceptable — the binding requirement is the 15 s ceiling.* |
 | Proxies | `config.proxy_url` only, for **every** request to the ingest: the batch POST and the health probe (the flusher's and `selftest`'s) take one route, with the same TLS options and both deadlines above. `HTTP(S)_PROXY` environment variables are **ignored**. A `proxy_url` with userinfo sends it, percent-decoded, as `Proxy-Authorization: Basic` on every `CONNECT` and nowhere else, and each spelling of it — as written, decoded, and the header's value — is a registered secret the log sink redacts, from `registerSecret`'s 8-character floor up. An `https://` proxy's own TLS session is verified as the ingest's is, against `ca_file` when it is set (so that file holds the proxy's CA too), and on the default store when it is not. A `CONNECT` answered `407` is the config's credential refused — missing, wrong, or a scheme other than `Basic` — and **never retried**: the lane stops as [§ 11.5](#115-retry-and-backoff)'s auth stop does, counting `config_invalid`, and `selftest` fails that site's `config_readable` (card#9498) | § 3.4 rule 1 — no transport decision from ambient environment. One route, because a probe that takes another path measures a path the batches never use (card#9473). Before card#9498 the userinfo was registered and never sent, so a proxy that requires a login answered every `CONNECT` `407`, which the table classified retryable: the seat retried forever, delivered nothing, and its probe read `not_measured`; and an `https://` proxy on a private CA failed every connect, its session trusting the default store alone |
@@ -2618,7 +2634,10 @@ Now the desk's liveness is the heartbeat's job
 rather than a seat, and an early close is **reversible**. **D2:** an event arriving for a session
 already closed by `inferred_silence` **re-opens it** server-side and counts `session_reopened`. An event
 also re-opens a session the sweeper closed when its seat went offline (`closed_by = server_offline`), and
-that reopen is not counted, because it says nothing about this number ([D2 § 4.6](FLEET-STATE.md#46-every-open-fact-has-a-ceiling)). Either
+that reopen is not counted, because it says nothing about this number ([D2 § 4.6](FLEET-STATE.md#46-every-open-fact-has-a-ceiling)).
+**A session the seat itself ended is re-opened by one event only, a `session.start` under the same id**:
+a resume keeps the id ([§ 6.0](#60-conventions-and-how-harness-payloads-are-read), MEASURED), so that start is the
+seat's own word that the session runs again, and it is not counted either. Every
 reopen needs an event stamped after the close: an older one, arriving late, is history from the live
 session ([D2 § 6.5](FLEET-STATE.md#65-the-fold)). So the number is
 derived from the longest legitimate silence *inside a live session* — a session with an open `Task`
@@ -2902,6 +2921,8 @@ sharing the same `call_id`.
 | `harness_call_ref` | string | — | yes | ≤ 64 B, opaque | `"toolu_01A9F3kQ2mZ"` |
 | `open_calls_before` | int | — | no | 0…64 | `1` |
 | `synthesized` | bool | — | **yes** | present and `true` **only** on the `tool.start` half of a synthesized pair ([§ 6.6](#66-toolend)); absent (⇒ `null`, [§ 6.0](#60-conventions-and-how-harness-payloads-are-read)) on every ordinary `tool.start`, which is why the worked example does not carry it | `true` |
+| `purpose` | string | — | **yes** | ≤ 120 B, sanitized ([§ 7](#7-sanitization-at-the-reporter)): what the command is for, in the words of the agent that ran it. A label for a person and gated on by nothing. Absent (⇒ `null`, [§ 6.0](#60-conventions-and-how-harness-payloads-are-read)) from a reporter that does not send it, which is an ordinary event | `"Run the export tests"` |
+| `purpose_truncated` | bool | — | **yes** | whether `purpose` was cut at its bound, as `descriptor_truncated` says of `descriptor`; absent (⇒ `null`) wherever `purpose` is | `false` |
 
 **`synthesized` is listed here because [§ 6.6](#66-toolend) mandates it and this table omitted it.**
 That section requires the reporter to emit "a `tool.start` with a fresh `call_id`, `descriptor:
@@ -4571,11 +4592,20 @@ value cannot follow:
 - **a two-group compressed IPv6** (`fe80::1`) and a **single-label host outside a URL** (`ssh db1`,
   `Restart db-prod-01`).
 
-**A pre-existing slow path, found by card#11292 and not fixed by it.** Rules 1 and 8 backtrack on
-long runs of dotted or alphanumeric tokens: one 16 KB first line of `a.a.a…` takes about 1 s to
-sanitize on the sandbox host (the same on the code before card#11292), which is past P-5's 250 ms
-budget for that one hook. A Bash first line of that shape and length is not an ordinary command;
-the figure is recorded so the next change to rule 1 or 8 can measure against it.
+**The pass costs time in proportion to the text, and reads at most 4,096 characters of it.** A hook runs
+it while the agent waits, so neither a long run nor a long value may hold the hook. Two things keep it so:
+- **every rule reads a long run once.** A pattern opening with a repeated class starts only where a run of
+  that class starts, so the patterns in the table above say WHAT a rule matches and the reporter's code
+  says how it is found;
+- **the window.** Of a longer value only the first 4,096 characters are read, cut back to the last
+  whitespace, and nothing past them is sent; the result ends in `…` and is `truncated`
+  ([§ 7.4](#74-truncation)). A value with no whitespace that early sanitizes to `…` alone.
+
+**The window's cut shows no secret.** A match holding no whitespace is wholly before the cut or wholly
+after it. A match that can hold whitespace and is recognised only by its far end — a quoted value (rule 4),
+a `${V:-…}` default (rule 2), a terminal title sequence (rule 10) — may lose that end to the cut, so when
+the window ends inside one the text is cut again, at the last whitespace before it starts.
+`sanitizer_redactions` counts what was redacted inside the window.
 
 **Rule 10 is not cosmetic.** A descriptor is written to a local log, a quarantine file and an
 operator's terminal; an ESC sequence that survives into any of them is a terminal-control injection,
@@ -4587,6 +4617,8 @@ label. Removing the whole sequence is both safer and more readable.
 The descriptor is truncated to **200 bytes** of UTF-8, never splitting a multi-byte character: cut at
 the last character boundary at or before byte 197 and append `…` (U+2026, 3 bytes), giving exactly
 ≤ 200 bytes. Set `descriptor_truncated: true` and increment `sanitizer_truncations`.
+A value the redactor read only the start of ([§ 7.3](#73-redaction-rules-applied-in-this-order)'s window)
+counts as truncated and ends in `…` at any length.
 `subagent.spawn.title` uses the same procedure at **120 bytes** (117 + `…`), and so do
 `todo.progress.title` ([§ 6.16](#616-todoprogress), card#12447) and `tool.start.purpose`, whose flag is
 `purpose_truncated` ([§ 6.5](#65-toolstart)) — one title bound, one procedure, every home named here.
@@ -5546,7 +5578,7 @@ That is the entire requirement, made checkable at the wire.
 | Signal | Value | Derivation |
 |---|---|---|
 | Heartbeat interval | **60 s** | one per minute per seat = 1,440 events/seat/day ≈ 14 % of the ceiling volume in [§ 6.0](#60-conventions-and-how-harness-payloads-are-read) — the cheapest continuous liveness assertion that still bounds detection latency to minutes. Matches the `context.sample` cadence so a seat's two periodic signals stay in step |
-| Flush interval | **10 s** | the backstop. A spooled event is sent when its append wakes the flusher ([§ 11.5](#115-retry-and-backoff), *Flush trigger*), within about a second; the 10 s pass delivers what no wake did, and carries the heartbeat, which is no spool append — so the `stale` arithmetic below keeps its 10 s |
+| Flush interval | **10 s** | the backstop. A spooled event is sent when its append wakes the flusher ([§ 11.5](#115-retry-and-backoff), *Flush trigger*), within about two seconds; the 10 s pass delivers what no wake did, and carries the heartbeat, which is no spool append — so the `stale` arithmetic below keeps its 10 s |
 | Seat `stale` threshold | **300 s** since the last received event | a healthy seat's newest event is ≤ 70 s old at the server (60 s heartbeat + 10 s flush), so 300 s is ~4× the healthy worst case and cannot fire on a working seat. On a site whose requests are answered slowly the newest heartbeat is ≤ 90 s old ([§ 3.1](#sites-one-seat-reporting-to-several-mezzanine-deployments), *One request per site*), and the outage arithmetic below shifts by those 20 s |
 | Seat `offline` threshold | **900 s** | 3× the stale threshold: long enough that "stale" is a distinct, investigable state rather than a flicker on the way to offline |
 
@@ -6059,9 +6091,9 @@ line any site can still deliver ([§ 11.3](#113-rotation-and-the-overflow-policy
 ### 10.4 Batch-level idempotency
 
 **D2:** `batch_id` is recorded per seat for **24 h**: long enough to cover the whole retry ladder, which
-saturates at 120 s, plus a same-day manual replay. The 109/min ceiling
+saturates at 120 s, plus a same-day manual replay. The 79/min ceiling
 [§ 12.3](#123-rate-limits) derives bounds the table at
-≤ 156,960 rows/seat/day, and that ceiling — not any observed figure — is what the storage is sized
+≤ 113,760 rows/seat/day, and that ceiling — not any observed figure — is what the storage is sized
 against; no seat has been instrumented yet, so a real seat's number is unknown and a quiet one will
 send far fewer. A repeat `batch_id` returns the previous response without re-processing — an
 optimisation, not the correctness mechanism. Per-event dedup is the correctness mechanism, and it
@@ -6388,7 +6420,7 @@ name, by the flusher only, and only while it still owns the seat
 
 | Parameter | Value | Derivation |
 |---|---|---|
-| Flush trigger | a spool append (`K.WAKE_LINGER_MS`, **100 ms** after it, and no sooner than `K.WAKE_GAP_MS`, **1 s**, after that lane's previous drain began) **or** 10 s elapsed | the append is the event a desk is waiting for; 100 ms lets one hook's several lines travel together; 1 s bounds the requests a burst makes at 60/min/site. A wake drains **one** request; a timer pass drains up to eight. The paragraph *The spool watch* below |
+| Flush trigger | a spool append (`K.WAKE_LINGER_MS`, **100 ms** after it, and no sooner than `K.WAKE_GAP_MS`, **2 s**, after that lane's previous wake-driven drain began or a timer pass last sent spooled lines) **or** 10 s elapsed | the append is the event a desk is waiting for; 100 ms lets one hook's several lines travel together; 2 s bounds what a burst costs the agent's host, and its wake-driven requests at 30/min/site. An event after a quiet spell waits the 100 ms alone, because a timer pass that sent a heartbeat or nothing starts no gap. A wake drains **one** request; a timer pass drains up to eight. The paragraph *The spool watch* below |
 | Backoff | exponential from **2 s**, ×2, **capped at 120 s**, **full jitter** (uniform in `[0, computed]`) | 2→4→8→16 covers a ~30 s app restart within 4 attempts. The 120 s cap bounds how long a seat stays `stale` *after* connectivity returns ([§ 9.1](#91-the-cadence-and-the-alarm) does that arithmetic and states plainly that a longer outage does trip `stale`, correctly). Full jitter stops N seats re-synchronising into a thundering herd after a server restart |
 | `Retry-After` on `429` | honoured, clamped to ≤ 600 s | a server's explicit instruction outranks the ladder; the clamp stops a bad header parking a seat for hours |
 | Retryable | timeout, DNS/connect failure, TLS failure, `408`, `429`, all `5xx`, **and every status-and-body pair the two rows below do not name** — including a `200`, and a `202` whose body lacks numeric `accepted` and `duplicates`, which a front end can answer and the ingest does not (accepted is the ingest's `202` and nothing else; round 5's N3) — a status they do not list (`3xx`, `404`, `405`, `409`, `410` and the rest), and a `400`/`401`/`403`/`415`/`422` whose body's `error` is not the ingest's code for it (card#12180; *One classification* below) | transient by nature, or answered by something on the path and not by the ingest; **the retry is the persisted request, resent as built** ([§ 3.1](#sites-one-seat-reporting-to-several-mezzanine-deployments), *One request per site*) |
@@ -6776,7 +6808,7 @@ both record this fleet hitting for real.
 
 | Limit | Keyed on | Value | Derivation | Over-limit |
 |---|---|---|---|---|
-| Requests | token binding | **120 / minute** | a seat's ceiling is **109** by construction ([§ 11.5](#115-retry-and-backoff)): 60 wake-driven drains of one request (60 s ÷ `K.WAKE_GAP_MS`), 6 timer passes of up to 8, and 1 health probe, which counts too. A seventh timer pass and a 61st wake inside one fixed window make 118. So a correct reporter never reaches the limit, and a spin loop does; the acceptance suite holds the sum to `RateLimiter::REQUESTS_LIMIT` | `429`, `retry_after_s: 30` |
+| Requests | token binding | **120 / minute** | a seat's ceiling is **79** by construction ([§ 11.5](#115-retry-and-backoff)): 30 wake-driven drains of one request (60 s ÷ `K.WAKE_GAP_MS`), 6 timer passes of up to 8, and 1 health probe, which counts too. A seventh timer pass and a 31st wake inside one fixed window make 88. So a correct reporter never reaches the limit, and a spin loop does; the acceptance suite holds the sum to `RateLimiter::REQUESTS_LIMIT` | `429`, `retry_after_s: 30` |
 | Events | token binding | **20,000 / hour** | the [§ 6.0](#60-conventions-and-how-harness-payloads-are-read) ceiling is ~18,356/day ≈ 765/hour; 20,000 is ~26× headroom, still bounds one runaway seat's storage to ~10 MB/hour, and is the number a full-spool drain is measured against ([§ 11.5](#115-retry-and-backoff)). **The reporter pins this figure** (`K.SITE_EVENTS_PER_HOUR`, card#12180) to pace a drain under it, and the acceptance suite holds the pin equal to `RateLimiter::EVENTS_LIMIT` — the same repository holds both, so the copy has a check | `429`, `retry_after_s: 60` |
 | Body size | — | 256 KiB | [§ 4.4](#44-size-caps-and-their-derivations) | `413` |
 | Failed authentications | **`(route, source IP)`** | **60 / hour** | see below | `429` and an operator-visible alert — **enforced at [§ 12.1](#121-validation-order) step 4**, inside the auth check itself, because a request that fails auth never reaches step 5 where the other limits live. **The route is part of the key, and is not a detail**: [§ 18.8](#188-receipt-the-endpoint-its-authentication-and-its-validation-order)'s step-3 refusal reuses this limit's *value* on an **unauthenticated** endpoint, so one shared bucket would let any caller on the internet spend the budget this row prices over authenticated seats. Each route gets a bucket of its own |
@@ -6901,7 +6933,7 @@ members: raised while the counter rose within the last 24 h
 | `late_completion` | a `match: "tombstone_ref"` close overriding an `aborted` one | **a design signal**: a rising count means a reap rule is too eager ([§ 12.5](#125-late-completions-and-orphan-timeouts)) |
 | `late_close_cross_session` | a `match: "tombstone_ref"` close arrived under a **different** `session_id` than its call was opened in, and was **refused** ([§ 8.6](#86-server-side-interpretation-of-open-call-state)) | **the kill's own volume**: on this build every `/clear` that kills a call produces one, so it is expected to track `/clear`s rather than to sit at zero. It is separated from `late_completion` precisely so that signal keeps meaning "a reap is too eager" — folded together, the eagerness instrument would read one-per-clear forever and could never report |
 | `orphan_timeout_closes` | the ledger closed a call nobody ever closed | informational per seat; a spike means the reporter stopped closing calls |
-| `session_reopened` | an event arrived for a session closed by `inferred_silence`. An event also re-opens a session the sweeper closed when its seat went offline (`closed_by = server_offline`), and that reopen is **not** counted here ([D2 § 4.6](FLEET-STATE.md#46-every-open-fact-has-a-ceiling)) | **re-derives the 90-minute rule** ([§ 6.2](#62-sessionend)) |
+| `session_reopened` | an event arrived for a session closed by `inferred_silence`. An event also re-opens a session the sweeper closed when its seat went offline (`closed_by = server_offline`), and a `session.start` re-opens one the seat itself ended, which is what a resume is; neither reopen is counted here ([D2 § 4.6](FLEET-STATE.md#46-every-open-fact-has-a-ceiling)) | **re-derives the 90-minute rule** ([§ 6.2](#62-sessionend)) |
 | `seq_gap` | a missing `seq` inside an epoch, counted by the ingest over every batch it received, duplicates included ([§ 10.2](#102-ordering-seq-and-gap-detection), card#12210) | the **server's own** `seq_gap` badge on that seat, per the rule above — **not** a `lossy` member of [§ 9.3](#93-degradation-counters)'s array, which only the reporter mints ([§ 10.2](#102-ordering-seq-and-gap-detection)) |
 | `seq_collision` | one `(seq_epoch, seq)` carrying two different `event_id`s | seat badge `degraded`; the only mechanism that produces it is two flushers ([§ 2.3](#23-the-flusher-must-be-alive-whenever-the-seat-is)) |
 | `seq_epoch_change` | a batch arrived under a new `seq_epoch` on a seat that has already sent under an earlier one; a seat's first epoch is not a change | seat renders `epoch_reset`, informational — a re-numbering, not a loss |
@@ -8513,6 +8545,7 @@ events/seat/day, and every row below that says "the ceiling" means that sum.
 | Max batch body | 256 KiB | Derived — 4× under nginx's documented 1 MiB `client_max_body_size` default. **The deploy host's actual value is unverified** and re-derives this if it is tighter | [§ 4.4](#44-size-caps-and-their-derivations) |
 | Typical event size | ~500 B | Derived from the field tables in [§ 6](#6-event-kinds) — the sizing input for spool, batch and rate limits | [§ 4.4](#44-size-caps-and-their-derivations) |
 | Descriptor cap | 200 B | Derived — three constraints agree: ~160 chars renderable, 5× the longest realistic command, keeps events ~500 B | [§ 7.4](#74-truncation) |
+| Sanitizer window | 4,096 characters | **Chosen** — about twenty times the descriptor cap, so the shown text is unchanged unless redaction shortens a long value about twentyfold; the window, not the length of the value, sets the longest a hook spends on one | [§ 7.3](#73-redaction-rules-applied-in-this-order) |
 | Title cap | 120 B | Chosen — ~18 English words; a dispatch description is 3–8; a to-do's `activeForm` is of the same order, and [§ 6.16](#616-todoprogress)'s `todo.progress` takes the bound unchanged rather than minting a fourth (card#12447) | [§ 7.4](#74-truncation) |
 | Entries per `todo_list` record | 1 | **Derived** (card#12447) — the derivation reads the first `in_progress` entry and nothing else, so the hook journals that entry alone; the line is then one `text` of ≤ 120 B plus its envelope (`k`, `session_id` ≤ 128 B, `at`, `tool_name` ≤ 64 B), under 0.5 KiB serialized, which is why `Buffer.byteLength` is measured as an assertion and no entry is ever dropped to fit | [§ 6.16](#616-todoprogress) |
 | Entries per session map | 64 | **Chosen** (card#12447) — the open-call index cap, reused; an LRU that evicts, so the figure bounds memory and never refuses; bounds the snapshot at the retained-map count below × 64 entries × ~160 B | [§ 6.16](#616-todoprogress) |
@@ -8542,7 +8575,7 @@ events/seat/day, and every row below that says "the ceiling" means that sum.
 | Heartbeat interval | 60 s | Chosen — 1,440/day ≈ 14 % of the ceiling volume for continuous liveness | [§ 9.1](#91-the-cadence-and-the-alarm) |
 | Flush interval | 10 s | Chosen — the backstop behind the spool watch, and the seat pass's own cadence | [§ 11.5](#115-retry-and-backoff) |
 | `WAKE_LINGER_MS` | 100 ms | Chosen — one hook's several lines travel in one request | [§ 11.5](#115-retry-and-backoff) |
-| `WAKE_GAP_MS` | 1 s | Chosen — an event is delivered within about a second in a burst, and the seat's requests stay under the 120/min limit: 60 + 48 + 1 = 109. At half of it the sum is 169 | [§ 11.5](#115-retry-and-backoff), [§ 12.3](#123-rate-limits) |
+| `WAKE_GAP_MS` | 2 s | Chosen — the reporter must not be a compute burden on the agent's host, and each request costs it processor time; an event in a burst still arrives within about two seconds. The seat's requests stay under the 120/min limit: 30 + 48 + 1 = 79. At a quarter of the gap the sum is 169 | [§ 11.5](#115-retry-and-backoff), [§ 12.3](#123-rate-limits) |
 | `WAKE_MISSED_AFTER_MS` | 2 s | Chosen — far above the delay of a queued watch callback, far below the 10 s pass | [§ 11.5](#115-retry-and-backoff) |
 | Seat `stale` | 300 s | Derived — ~4× the 70 s worst-case freshness of a healthy seat. It **does** fire on an outage longer than ~110 s, correctly; what the 120 s backoff cap bounds is how long a seat stays stale *after* recovery | [§ 9.1](#91-the-cadence-and-the-alarm) |
 | Seat `offline` | 900 s | Derived — 3× `stale`, so `stale` is a distinct investigable state | [§ 9.1](#91-the-cadence-and-the-alarm) |
@@ -8551,7 +8584,7 @@ events/seat/day, and every row below that says "the ceiling" means that sum.
 | Clock-skew badge | 120 s | Derived — 2× heartbeat, above NTP drift, below the 300 s stale threshold so the alarms cannot alias | [§ 10.1](#101-two-clocks-and-which-is-authoritative-for-what) |
 | Dedup window | 10 days | Derived — 25 % above the **8-day residency cap**, which is what bounds how old a delivered event can be. **Moves whenever the residency cap moves** | [§ 10.3](#103-idempotency-and-the-dedup-window) |
 | Spool residency cap | 8 days | Chosen — bounds residency by *age* rather than leaving it to fall out of a volume estimate, which on a quiet seat stretches past the 10-day dedup window. The fill time itself is measured in [§ 10.3](#103-idempotency-and-the-dedup-window) from the worked heartbeat and re-measured by the gate; it is deliberately not restated here | [§ 11.3](#113-rotation-and-the-overflow-policy) |
-| Batch-id memory | 24 h | Chosen — covers the retry ladder plus a same-day manual replay; bounded by the 109/min ceiling at ≤ 156,960 rows/seat/day | [§ 10.4](#104-batch-level-idempotency) |
+| Batch-id memory | 24 h | Chosen — covers the retry ladder plus a same-day manual replay; bounded by the 79/min ceiling at ≤ 113,760 rows/seat/day | [§ 10.4](#104-batch-level-idempotency) |
 | Spool bound | 32 MiB | Derived — ~3.7 days at the ceiling rate (33.55 MB ÷ 9.18 MB/day); satisfies "survives the server being down for days" at negligible disk cost | [§ 11.3](#113-rotation-and-the-overflow-policy) |
 | Spool / journal bucket | 1 UTC hour | Chosen — removes rotation-rename races entirely; ~430 events ≈ 215 KB per spool bucket at the ceiling | [§ 11.1](#111-layout) |
 | Index-journal fold cap | 8 MiB | Derived — ~9 days of a busy seat's index writes with no flusher at all; past it the fold truncates, counts, and badges rather than growing without bound | [§ 8.2](#82-the-call-index-an-append-only-journal-and-matching-a-close-to-its-open) |
@@ -8564,7 +8597,7 @@ events/seat/day, and every row below that says "the ceiling" means that sum.
 | Full-spool drain time | ~3.4 h | Derived — ~67,000 events (32 MiB ÷ 500 B) ÷ 20,000 events/hour. Nothing is lost; the seat renders *catching up* for that long | [§ 11.5](#115-retry-and-backoff) |
 | Orphan timeout, ordinary | 15 min | Derived — the harness's documented 10-minute `Bash` ceiling + 50 %. **The ceiling is unverified against the installed build** | [§ 12.5](#125-late-completions-and-orphan-timeouts) |
 | Orphan timeout, `Task` | 60 min | Chosen — 4× the ordinary; erring long is the safe direction | [§ 12.5](#125-late-completions-and-orphan-timeouts) |
-| Rate limit, requests | 120/min/seat | Derived — above the 109/min a correct reporter can make, so only a spin loop reaches it | [§ 12.3](#123-rate-limits) |
+| Rate limit, requests | 120/min/seat | Derived — above the 79/min a correct reporter can make, so only a spin loop reaches it | [§ 12.3](#123-rate-limits) |
 | Rate limit, events | 20,000/h/seat | Derived — ~26× the ceiling's 765/h | [§ 12.3](#123-rate-limits) |
 | Failed-auth limit | 60/h **per source IP** | Chosen — bounds log volume and CPU, nothing else; a per-token-string key could never bound guessing, because each attempt presents a fresh string | [§ 12.3](#123-rate-limits) |
 | Quarantine caps | 256 KiB corrupt (stop writing), seat-wide / 1 MiB rejected (stop writing) and 64 KiB marker (drop oldest), **each per site** | Chosen — enough to diagnose, bounded so a broken seat cannot fill a disk; each with its at-cap behaviour stated. Per site since card#12180, so one site's poison stream evicts nothing of another's; the worst case on disk is the site cap × (1 MiB + 64 KiB) + 256 KiB | [§ 11.1](#111-layout) |
@@ -8715,7 +8748,7 @@ values no published rule derived.
 | 63 | **card#12447 (re-derived on review round 3): the to-do tier rides a kind of its own, `todo.progress`, which the FLUSHER emits at its fold from `todo_*` journal records the hooks append on a main-agent `PostToolUse` of `TodoWrite`, `TaskCreate` or `TaskUpdate`; the reporter keeps a per-session LRU map of task texts and NO list, with each session's titled id and title beside the map; a session's title is the first in-progress entry of a `TodoWrite` list or the `activeForm` of the newest `TaskUpdate` to `in_progress`, and the SEAT's title is the most recently moved non-null title among its CONTRIBUTING sessions — a per-session bit every `session_close` clears and only a title-moving record, a `resume` or the first hook after an inferred close sets — re-derived whenever a contribution changes or ends and emitted AT MOST ONCE PER FLUSHER SECTION, derived last, under the section stamp like every event and carrying the triggering record's `session_id`** ([§ 6.16](#616-todoprogress), [§ 8.2](#82-the-call-index-an-append-only-journal-and-matching-a-close-to-its-open)) | a field on `tool.end`; a hook that reads the map and emits; one event per task-tool call; `PreToolUse`; reading the harness's task files on disk; **reconstructing the whole list from creates, updates and `TaskList` syncs with a refusing cap** — rounds 1 to 3's draft, which cost a race, a wording flip, an unknown-id contract alarm, an unbounded journal line and a cap that went dark | a title is a property of what the agent turned to, which the one call that moved it states; a hook that reads is the read-modify-write § 8.2 forbids; a reconstructed list is a second copy of harness state that every harness call can desynchronise, and three review rounds found a new way each time | an evicted id updated later titles only from the text that update carries; a `TaskList` the agent reads back changes nothing on the desk |
 | 64 | **card#12447: `text` is `activeForm`, else the imperative, decided at the hook from the one payload; the full § 7.3 pass and the title bound apply AT APPEND; `todo_list` journals the first in-progress entry alone and the line is measured with `Buffer.byteLength` as an assertion; the LRU evicts and never refuses; nothing is journaled under `descriptors: "paths"` or `"none"`, the derived answer under either is `null` with no retained state read, and every flusher restart under either re-syncs that `null` as its one first-fold emit** ([§ 6.16](#616-todoprogress)) | `content`/`subject` always; sanitising at the flusher; journaling every in-progress entry and dropping a tail to fit; a map that refuses past its cap, or one that holds the titled entry; emitting the retained title under a narrowed `descriptors`, or a one-shot `null` beside the re-sync, or an *already nulled* bit persisted across restarts | the harness shows `activeForm` while an item is in progress; raw text must not reach the journal on disk; a count is a restatement of the bytes it approximates; a refusing cap left a session dark (round 3, M3); a narrowed seat's standing title would be a title the seat no longer sends | a prose to-do that matches none of § 7.3's shapes reaches the wire — the ruling's accepted cost, stated in the block |
 | 65 | **card#12447 (re-derived on review round 3): the server holds ONE slot per SEAT — `seat_state.todo_title` / `todo_as_of` / `todo_event_time` — and clears it on nothing of its own; the reporter is the sole lifecycle writer — a `SessionEnd`, a `/clear`, its own `inferred_silence` close or the hook-side cap eviction clears that session's `contributing` bit and the seat's answer over its contributing sessions is re-emitted under the section stamp; a `resume`, or the first hook of a session the flusher closed by inference, restores the contribution; the first fold after every flusher start re-emits the answer unconditionally — under a narrowed `descriptors` that answer is `null` and the re-sync is the narrowing's one emit; and the server reads tier 4 only for a seat on `0.5.0` or later, and its projection resolves no session row** ([§ 6.16](#616-todoprogress); `D2:` D2 § 4.6's designed row and § 6.4's designed columns) | a per-session slot read through open sessions, with D2's reopen rule widened to a seat-closed session's `resume` (round 2's draft); a server-side clear on offline quiescence; a freshness clock | the widened reopen resurrected ended stalls and had no reason to exclude `clear` (round 3, M1, M2) — coupling the title to server session rows imported every lifecycle rule those rows carry; the reporter sees every boundary the server would infer and the one it cannot (the resume), so one writer suffices; a quiescence clear is unneeded because an offline desk draws no bubble | a seat that dies without a `SessionEnd` keeps its title until the flusher's 90-minute silence close; a title stands on `seat_state` through an offline period and is decided by the seat's first event back |
-| 66 | **The flusher is woken by its spool: a directory watch on `<spool_dir>` starts a one-request drain, 100 ms after an append and at most once a second per site; the 10 s pass stays as the backstop** ([§ 11.5](#115-retry-and-backoff)) | the hook posts its own event (P-3 keeps the network out of a hook); a 1 s flush timer (ten times the idle wake-ups on every seat for good); the hook signals the flusher (no signal on Windows, and a socket is a listening surface on every seat); a *≥ 50 queued events* leg (a queue depth has to be polled) | a watch that is up and silent costs one flush interval per event and nothing else, and `flush_wake_missed` counts it. `fs.watch` is exercised on Linux; a Windows or macOS seat where it misfires runs at 10 s |
+| 66 | **The flusher is woken by its spool: a directory watch on `<spool_dir>` starts a one-request drain, 100 ms after an append and at most once every 2 s per site; the 10 s pass stays as the backstop** ([§ 11.5](#115-retry-and-backoff)) | the hook posts its own event (P-3 keeps the network out of a hook); a 1 s flush timer (ten times the idle wake-ups on every seat for good); the hook signals the flusher (no signal on Windows, and a socket is a listening surface on every seat); a *≥ 50 queued events* leg (a queue depth has to be polled) | a watch that is up and silent costs one flush interval per event and nothing else, and `flush_wake_missed` counts it. `fs.watch` is exercised on Linux; a Windows or macOS seat where it misfires runs at 10 s |
 
 **One thing this document deliberately does not contain:** the accepted schema-version set. That set
 lives in exactly one machine-readable place in the ingest's code and is reported by the health

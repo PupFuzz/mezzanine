@@ -2,7 +2,6 @@
 
 namespace Tests\Feature\Fold;
 
-use App\Feed\Outbox;
 use App\Ingest\BatchWriter;
 use Illuminate\Contracts\Database\ConcurrencyErrorDetector;
 use Illuminate\Database\QueryException;
@@ -63,10 +62,9 @@ class At22LockFirstIngestTest extends CommittedSeatTestCase
                 $writerTwoFirstAttempt = 'waited for the seat lock and timed out';
             }
 
-            // Past the lag the fold read used to filter on (the figure the outbox keeps, which is why
-            // the constant is `Outbox`'s since card#9467), so a fold that still depends on it reads
-            // writer 2's committed rows here rather than reading nothing for a reason of its own.
-            $this->advanceServerClock(Outbox::VISIBILITY_LAG_S + 1);
+            // A fold that waited for rows to reach some age before reading them would otherwise read
+            // nothing here for a reason of its own; three seconds on, it reads writer 2's committed rows.
+            $this->advanceServerClock(3);
 
             $appliedBetweenTheCommits = $this->foldPass(self::FOLD);
         };

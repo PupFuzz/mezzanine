@@ -545,14 +545,18 @@ final class Fold
             DB::table('seat_state')->where('seat_ref', $seatRef)
                 ->update(['fold_errors' => DB::raw('fold_errors + 1')]);
 
+            // Before the recompute, which has no event to stand for the cursor and so judges
+            // `fold_lag` from these columns as stored.
+            $this->advance($seatRef, $cursor, (int) $row->id, $row->received_at);
+
             try {
                 // A NESTED `Outbox::transaction()` is a savepoint, and one that throws discards the
                 // delta it enqueued — so a recompute that raises leaves neither a write nor an
                 // announcement of one.
                 Outbox::transaction(function () use ($seatRef, $row) {
-                    // ⛔ SAMPLED AFTER THE TWO WRITES ABOVE AND STILL VALUE-IDENTICAL TO A SAMPLE
+                    // ⛔ SAMPLED AFTER THE WRITES ABOVE AND STILL VALUE-IDENTICAL TO A SAMPLE
                     // TAKEN BEFORE THEM, which is card #7837's rule ("before the first write of the
-                    // unit of work"): neither write is a member of the fingerprint. `Badges::render()`
+                    // unit of work"): none of them is a member of the fingerprint. `Badges::render()`
                     // reads the STORED `server_badges` column, and `derivation_error` reaches it only
                     // through `Badges::serverFor()` inside the recompute below. It is sampled HERE,
                     // inside the guard, so a raise in the fingerprint's own read is caught as well.
@@ -592,8 +596,6 @@ final class Fold
                     'exception' => $e,
                 ]);
             }
-
-            $this->advance($seatRef, $cursor, (int) $row->id, $row->received_at);
         });
     }
 }

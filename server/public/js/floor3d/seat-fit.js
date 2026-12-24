@@ -2,8 +2,9 @@
  * A SITTER ON ITS CHAIR — how the 3-D floor seats a desk's character (`docs/design/plan-13033-stage2-3d-floor.md`
  * § 16): its body on its chair's seat with its legs forward (`SEATED`), in every pose it shows at its
  * desk; its chair fitted round it; and how it sleeps — slumped forward onto the desk or leaning back in the chair.
- * Measured off the creature as built (`floor3d/creature-paint.js`), once per body, so a big-headed or a wide species
- * is fitted as it is drawn rather than by a figure kept for it.
+ * Measured off the creature as built (`floor3d/creature-paint.js`), once per body and desk shape, so a big-headed or a wide species
+ * is fitted as it is drawn rather than by a figure kept for it. A fit is measured from its desk's own chair (`deskFrame()`),
+ * so it holds wherever that desk stands on the floor, until the desk itself changes (`fits()`).
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ NOTHING OF A SEATED BODY IS INSIDE ITS DESK OR ITS CHAIR, AWAKE OR ASLEEP. Awake, in every pose of `AWAKE`: its
@@ -79,19 +80,47 @@ function bodyPoints(creature, C) {
 /** Whether `p` is inside the box `{ min, max }` by more than `EPS` on every axis. */
 const inside = (b, x, y, z) => x > b.min.x + EPS && x < b.max.x - EPS && y > b.min.y + EPS && y < b.max.y - EPS && z > b.min.z + EPS && z < b.max.z - EPS;
 
+/** A length to the millionth of a unit: the same desk elsewhere on the floor reads the same, whatever its sums rounded to. */
+const settled = (n) => Math.round(n * 1e6) / 1e6;
+
+/**
+ * All a fit reads of a desk in the world (`floor/floor-world.js`'s), across and in depth from its own chair's foot
+ * (`chair.at`): its slab, its chair's room, its sitter's foot, and the box of each thing on its top, as fitted to its placement.
+ */
+function deskFrame(placed) {
+    const [x0, z0] = [placed.chair.at.x, placed.chair.at.z];
+    const x = (n) => settled(n - x0);
+    const z = (n) => settled(n - z0);
+    const { slab, seat, sitter } = placed;
+
+    return {
+        slab: { left: x(slab.left), right: x(slab.right), back: z(slab.back), front: z(slab.front), top: slab.top },
+        seat: { half: settled(seat.half), padFront: z(seat.padFront) },
+        at: { x: x(sitter.at.x), y: sitter.at.y, z: z(sitter.at.z) },
+        items: Object.entries(onDesk(placed)).filter(([, p]) => p !== null).map(([kind, p]) => {
+            const d = (p.w * ON_DESK_DEPTH[kind]) / 2;
+
+            return { min: { x: x(p.at.x - p.w / 2), y: p.at.y, z: z(p.at.z - d) }, max: { x: x(p.at.x + p.w / 2), y: p.at.y + p.h, z: z(p.at.z + d) } };
+        }),
+    };
+}
+
 /**
  * The fit of one sitter: its creature (built, not yet placed), the character tree, and its desk in the world
- * (`floor/floor-world.js`'s: `slab`, `sitter.at`).
+ * (`floor/floor-world.js`'s), read through `deskFrame()` alone.
  *
  * @returns {{seat: number, lift: number, shift: number, chair: object, sleep: {lean: string, pitch: number, rest: number|null},
- *          pose: function(string): object}} `seat` its seat's top, units; `lift` and `shift` the root's move, units, up onto
- *          the seat and back from the desk; `chair` the placement its chair stands at; `sleep` the lean chosen, its pitch and, forward, how far
- *          its head stops above the desk's top; `pose(name)` the seated form of a pose `name` — `asleep` the lean chosen
+ *          fits: function(object): boolean, pose: function(string): object}} `seat` its seat's top, units; `lift` and
+ *          `shift` the root's move, units, up onto the seat and back from the desk; `chair` its chair's placement, its
+ *          `at` measured from the desk's own chair's (`placementsOf()` stands it); `sleep` the lean chosen, its pitch
+ *          and, forward, how far its head stops above the desk's top; `fits(desk)` whether the world's `desk` reads as
+ *          the one measured; `pose(name)` the seated form of a pose `name` — `asleep` the lean chosen
  */
-export function seatFit(creature, C, desk) {
+export function seatFit(creature, C, placed) {
     const { mesh } = creature;
-    const { slab } = desk;
-    const at = desk.sitter.at;
+    const desk = deskFrame(placed);
+    const { slab, at, items } = desk;
+    const measured = JSON.stringify(desk);
     const k = mesh.scale.y;
     const pts = bodyPoints(creature, C);
     const world = new Float32Array(pts.count * 3);
@@ -161,12 +190,7 @@ export function seatFit(creature, C, desk) {
     const chair = chairAt(at.x, Math.min(desk.seat.padFront, back + shift - CLEARANCE), Math.max(desk.seat.half, half + CLEARANCE), seat);
 
     // ── asleep: each lean's largest clean pitch, and the one chosen ──
-    // the desk, its chair, and what stands on the desk, each its box as fitted to its placement
-    const items = Object.entries(onDesk(desk)).filter(([, p]) => p !== null).map(([kind, p]) => {
-        const d = (p.w * ON_DESK_DEPTH[kind]) / 2;
-
-        return { min: { x: p.at.x - p.w / 2, y: p.at.y, z: p.at.z - d }, max: { x: p.at.x + p.w / 2, y: p.at.y + p.h, z: p.at.z + d } };
-    });
+    // the desk, its chair, and what stands on the desk
     const solids = [{ min: { x: slab.left, y: -Infinity, z: slab.back }, max: { x: slab.right, y: slab.top, z: slab.front } }, ...Object.values(chairSolids(chair)), ...items];
     const leans = {
         forward: (t) => ({ ...C.POSES.asleep, body: { rotate: [t, 0, 0] } }),
@@ -230,6 +254,7 @@ export function seatFit(creature, C, desk) {
         shift,
         chair,
         sleep,
+        fits: (other) => JSON.stringify(deskFrame(other)) === measured,
         pose: (name) => seated(name === 'asleep' ? leans[lean](pitch) : C.POSES[name], lift, shift),
     });
 }

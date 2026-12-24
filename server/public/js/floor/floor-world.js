@@ -53,7 +53,7 @@
  */
 
 import { COUCH_FOOTPRINT, FOOT_UNDER_SLAB, LINE, STOOL_H, STOOL_PITCH, STOOL_W, couchFootprint, internOverdraw, union, walkerCharacter } from './desk-layout.js';
-import { deskSlab, monitorFrame } from './desk-geometry.js';
+import { deskSlab, monitorFrame, rugAround } from './desk-geometry.js';
 import { DESK_H, MONITOR_TOP, PARTITION_H, ROOM_H, SCALE } from './door-view.js';
 import { CAB, CAB_FITTINGS } from './cab-paint.js';
 import { cabSpan, pointAt } from './route.js';
@@ -456,7 +456,7 @@ export function birdAt(bird, tMs) {
  * The scene's floor as a world.
  *
  * @param {object} scene `buildScene()`'s scene (as the floor screen hands it, its effects in flight included)
- * @returns {object} the frozen world: `slab`, `extent` (units), `planes`, `band`, `walls`, `pieces`, `desks`,
+ * @returns {object} the frozen world: `slab`, `extent` (units), `planes`, `rugs`, `band`, `walls`, `daylight`, `pieces`, `desks`,
  *          `walkers`, `effects` (the birds, rings and desk rows drawn off the walkers), `doors` (the elevator's leaf
  *          timeline), `restroom_doors`, `labels`
  */
@@ -497,7 +497,10 @@ export function floorWorld(scene) {
         const internLift = sideTable === undefined ? 0 : COUCH_SEAT_Y;
         const turn = turnOf(d.seat_facing);
         const chair = part('chair', () => sitterZ);
-        const seatOf = chair === null ? null : Object.freeze({ half: (0.8 * chair.w * (CHAIR.w - 2 * CHAIR.arm.w)) / CHAIR.w / 2, padFront: chair.at.z - CHAIR.back.front * CHAIR_SCALE });
+        // A placeholder's sitter (§ 9 F14) has no chair drawn: its seat is where its chair stands, whose rect is as wide as
+        // its own and on its centre line (`deskRects()`).
+        const seatAt = chair ?? part('character', () => sitterZ);
+        const seatOf = seatAt === null ? null : Object.freeze({ half: (0.8 * seatAt.w * (CHAIR.w - 2 * CHAIR.arm.w)) / CHAIR.w / 2, padFront: seatAt.at.z - CHAIR.back.front * CHAIR_SCALE });
 
         seats.set(d.key, { lift: internLift, facing: d.seat_facing, turn });
 
@@ -523,7 +526,7 @@ export function floorWorld(scene) {
             // slab's depth behind the slab. A body drawn on it widens it or moves it back where it would not fit
             // (`floor3d/seat-fit.js`).
             seat: seatOf,
-            chair: seatOf === null ? null : chairAt(chair.at.x, seatOf.padFront, seatOf.half),
+            chair: seatOf === null ? null : chairAt(seatAt.at.x, seatOf.padFront, seatOf.half),
             sitter: character === undefined ? null : Object.freeze({
                 key: d.key,
                 species: character.species,
@@ -562,7 +565,7 @@ export function floorWorld(scene) {
         // the body (the operator's ruling of 2026-11-19: they stood in front of the sitter, covering it): at the sitter's
         // depth and centre line, a line above the monitor's top, reaching the character's half-width — the frame the 3-D
         // body is drawn inside — the status hanging from that point and the bubble standing on it (`PIN`). At a
-        // placeholder's desk, where no body is drawn, they start on the seat's line.
+        // desk that draws no body they start on the seat's line.
         const beside = (pin) => Object.freeze({
             x: d.anchor_x,
             depth: sitterZ,
@@ -763,6 +766,17 @@ export function floorWorld(scene) {
 
         return foot === null ? null : Object.freeze({ foot, facing: seat.facing, front: COUCH_FOOTPRINT.front, lift: seat.lift, turn: seat.turn });
     };
+    // Each desk's rug as the 2-D floor lays it — the same drawing — round the footprints of what stands on it here, its
+    // chair behind the desk's slab and its couches as long as the kit's.
+    const rugs = scene.rugs.map((r) => {
+        const { slab: s, chair, parts } = desks.find((d) => d.key === r.key);
+        const footprint = (p) => ({ x: p.at.x - p.w / 2, z: p.at.z - p.d / 2, w: p.w, d: p.d });
+        const stands = [{ x: s.left, z: s.back, w: s.right - s.left, d: s.front - s.back }, footprint(chair), ...parts.sideTable.map(footprint)];
+        const px = rugAround(stands.map((b) => ({ x: b.x * UNIT, y: b.z * UNIT, w: b.w * UNIT, h: b.d * UNIT })));
+        const input = Object.freeze({ w: Math.round(px.w), h: Math.round(px.h) });
+
+        return Object.freeze({ key: r.key, at: Object.freeze({ x: (px.x + px.w / 2) / UNIT, z: (px.y + px.h / 2) / UNIT }), w: px.w / UNIT, d: px.h / UNIT, doc: Object.freeze({ ...r.doc, input }) });
+    });
     const walkers = scene.effects.filter((fx) => (fx.legs?.length ?? 0) > 0).map((fx) => Object.freeze({
         key: walkerKey(fx),
         animation_id: fx.animation_id,
@@ -795,7 +809,18 @@ export function floorWorld(scene) {
             // The cab behind the doorway the band cuts for it: the leaves' rect, as the 2-D band cab is fitted to it.
             cab: cabRoom({ x: at({ x: band.elevator.x, y: top }).x, w: band.elevator.w / UNIT, h: band.elevator.h / UNIT }, slab.box.z),
         }),
+        rugs: Object.freeze(rugs),
         walls,
+        // The sunlight's patches (`window-light.js`), each its far edge at `z0`, its near one at `z1`, and the floor it is seen within.
+        daylight: Object.freeze(scene.daylight.map((p) => {
+            const far = at({ x: p.x0, y: p.y0 });
+            const from = at(p.within);
+
+            return Object.freeze({
+                x0: far.x, x1: far.x + (p.x1 - p.x0) / UNIT, z0: far.z, z1: far.z + (p.y1 - p.y0) / UNIT, left: p.left / UNIT, right: p.right / UNIT,
+                within: Object.freeze({ x0: from.x, z0: from.z, x1: from.x + p.within.w / UNIT, z1: from.z + p.within.h / UNIT }),
+            });
+        })),
         pieces: Object.freeze(scene.scenery.map((s) => Object.freeze({
             kind: s.kind,
             room: s.room,

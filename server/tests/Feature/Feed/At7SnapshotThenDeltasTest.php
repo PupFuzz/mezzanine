@@ -2,7 +2,6 @@
 
 namespace Tests\Feature\Feed;
 
-use App\Feed\Outbox;
 use App\Feed\SeatDelta;
 use App\Read\SeatObject;
 
@@ -26,9 +25,9 @@ use App\Read\SeatObject;
  * OPENS AND BEFORE THE SNAPSHOT'S READ. The handler's clock is stepped one tick at a time
  * (`ScriptedStreamClock`), so that condition is produced by ORDER — open, change, GET — which is the
  * same condition exactly and is deterministic rather than a race the suite hopes to win. The
- * transport adds the ordering § 8.4 is really about: the delta is written behind a 2 s visibility
- * lag, so a change made in the window is ordinarily delivered AFTER the snapshot came back — both
- * arrival orders are driven below.
+ * transport adds the ordering § 8.4 is really about: a stream reads a change on its next 250 ms tick,
+ * so the delta of a change made in the window arrives before or after the snapshot, whichever is
+ * quicker — both arrival orders are driven below.
  *
  * See `ClientHarness` for what a test built on it is and is not evidence of.
  */
@@ -37,8 +36,9 @@ class At7SnapshotThenDeltasTest extends FeedTestCase
     /**
      * GREEN — "the client's final state equals the server's `seat_state` exactly, WHETHER THE
      * CHANGE LANDED BEFORE OR AFTER THE SNAPSHOT'S READ" — here, the change lands BEFORE the read,
-     * and its delta reaches the client in both of the orders the lag allows: after the snapshot came
-     * back (the ordinary case — discarded at the watermark), and before it (buffered, then drained).
+     * and its delta reaches the client in both orders: after the snapshot came back
+     * (read inside one tick of the change — discarded at the watermark), and before it (buffered, then
+     * drained).
      */
     public function test_a_change_inside_the_window_reaches_the_client(): void
     {
@@ -57,13 +57,15 @@ class At7SnapshotThenDeltasTest extends FeedTestCase
                 $snapshotted = true;
             };
 
-            $this->quietPastTheLag();
-
             $stream = $this->openStream($this->enrolled(), [
                 // ⛔ THE WINDOW. A state change lands after the stream opened and before the read.
                 fn () => $this->deliver($this->blockedPair(requestOnly: true)),
-                fn () => $this->fold(),
-                ...($arrivesFirst ? [...$this->idle(12), $snapshot] : [$snapshot, ...$this->idle(12)]),
+                ...($arrivesFirst
+                    ? [fn () => $this->fold(), ...$this->idle(12), $snapshot]
+                    : [function () use ($snapshot) {
+                        $this->fold();
+                        $snapshot();                  // before the tick's own read delivers the delta
+                    }, ...$this->idle(12)]),
                 $this->reloadStep(),
                 ...$this->idle(10),
             ], function (array $envelope) use ($client, &$snapshotted, &$arrivedBeforeSnapshot) {
@@ -103,7 +105,6 @@ class At7SnapshotThenDeltasTest extends FeedTestCase
         $client = new ClientHarness;
         $client->subscribe();
         $snapshotted = false;
-        $this->quietPastTheLag();
 
         $stream = $this->openStream($this->enrolled(), [
             function () use ($client, &$snapshotted) {
@@ -160,9 +161,8 @@ class At7SnapshotThenDeltasTest extends FeedTestCase
 
         // …and only NOW does the client open the stream. Nothing written before it is replayed: § 8.5
         // "there is no per-seat delta-replay buffer on the server and deliberately so", and the
-        // handler's cursor starts at the head of the visible prefix.
+        // handler's cursor starts at the highest committed id.
         $client->subscribe();
-        $this->quietPastTheLag();
 
         // ⛔ AND IT IS PERMANENT ON A QUIET DESK. A "quiet desk" is NOT a silent one — a silent seat
         // goes `stale` at 300 s and that transition IS a delta. It is a seat that keeps heartbeating
@@ -223,7 +223,6 @@ class At7SnapshotThenDeltasTest extends FeedTestCase
         $body = null;
         $buffered = [];
         $applied = [];
-        $this->quietPastTheLag();
 
         $stream = $this->openStream($this->enrolled(), [
             // d1 — the call closes; its delta CLEARS `action`.
@@ -336,20 +335,6 @@ class At7SnapshotThenDeltasTest extends FeedTestCase
     }
 
     // ── helpers ──────────────────────────────────────────────────────────────────────────────
-
-    /**
-     * Let every row written so far age past § 8.3's visibility lag before the stream opens.
-     *
-     * ⚠ NOT A CONVENIENCE: the handler's connect read is the head BEHIND the lag (§ 8.3), so a stream
-     * opened within 2 s of a write also delivers that write — "at most one lag-window of rows it may
-     * also see in its snapshot — harmless, because § 8.4's per-seat watermark is what discards
-     * those". These tests measure the window § 8.4 closes, so the fixture's own setup writes must be
-     * behind the stream's starting cursor, or every arrival-order assertion counts them too.
-     */
-    private function quietPastTheLag(): void
-    {
-        $this->advanceServerClock(Outbox::VISIBILITY_LAG_S + 1);
-    }
 
     /** A fresh seat state for the next leg of a two-leg test: retire nothing, just move the desk on. */
     private function refreshSeat(): void

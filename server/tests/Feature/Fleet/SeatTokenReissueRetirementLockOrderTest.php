@@ -6,6 +6,7 @@ use App\Fleet\SeatRetirement;
 use App\Fleet\SeatRetirementOutcome;
 use Illuminate\Support\Facades\DB;
 use Tests\Feature\Fold\CommittedSeatTestCase;
+use Tests\Support\ChildProcessEnv;
 
 /**
  * Re-issuing a seat's token while the same seat is being retired does not deadlock — card#12461,
@@ -93,27 +94,13 @@ class SeatTokenReissueRetirementLockOrderTest extends CommittedSeatTestCase
      */
     private function startReissue(): array
     {
-        $db = DB::connection(self::FIXTURE)->getConfig();
-
-        $env = array_merge(getenv(), [
-            'APP_ENV' => 'testing',
-            'DB_CONNECTION' => 'mysql',
-            'DB_URL' => '',
-            'DB_HOST' => (string) ($db['host'] ?? ''),
-            'DB_PORT' => (string) ($db['port'] ?? ''),
-            'DB_SOCKET' => (string) ($db['unix_socket'] ?? ''),
-            'DB_DATABASE' => (string) $db['database'],
-            'DB_USERNAME' => (string) $db['username'],
-            'DB_PASSWORD' => (string) ($db['password'] ?? ''),
-        ]);
-
         // The plaintext token goes to stdout on success; it is discarded unread.
         $process = proc_open(
             [PHP_BINARY, base_path('artisan'), 'mezzanine:ingest-token:issue', $this->seat(), '--by=suite'],
             [0 => ['file', '/dev/null', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['pipe', 'w']],
             $pipes,
             base_path(),
-            $env,
+            ChildProcessEnv::on(self::FIXTURE),
         );
 
         $this->assertIsResource($process, 'could not start the re-issue process');

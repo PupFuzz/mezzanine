@@ -12,15 +12,15 @@ use Tests\Feature\Support\DrivesAShippedClientModule;
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⚠ THE FIXTURE IS A PROJECTION OF D2 § 8.2.2's WORKED SEAT OBJECT, NOT A SECOND COPY OF IT.
- * The bubble reads exactly two of that object's members — `render_state` (§ 5.1's rule 3, via
- * § 7.1's Desk column) and `task` — so the fixture carries those two, with the same values
- * `DrivesTheDrillDownClient` transcribes for them. A full 37-member transcription here would be
- * a second copy of a published object with no assertion reading 35 of its members, and the first
- * thing two copies do is agree with each other while D2 says something else.
+ * It carries `render_state` (§ 5.1's rule 3, via § 7.1's Desk column) and `task`, with the same
+ * values `DrivesTheDrillDownClient` transcribes for them; a test that reads another member of the
+ * bubble's adds it. A full transcription here would be a second copy of a published object with no
+ * assertion reading most of it, and the first thing two copies do is agree with each other while
+ * D2 says something else.
  *
  * ⛔ NO CLOCK, AND THE ABSENCE IS A PROPERTY OF THE ELEMENT. Every other client rig in this
  * suite takes § 2.4's corrected clock as an argument because it renders ages; the bubble renders
- * NONE — it draws `task.ref` and `task.title` and nothing that ticks — so a clock here would be
+ * NONE — it draws nothing that ticks — so a clock here would be
  * an input no assertion could read. `task.as_of` is the one instant the member carries and
  * `task-bubble.js` states why the desk does not draw it.
  */
@@ -126,7 +126,7 @@ trait DrivesTheDeskClient
     }
 
     /**
-     * The two members the bubble reads, at D2 § 8.2.2's worked values.
+     * A desk that draws a character and a board card, at D2 § 8.2.2's worked values.
      *
      * @param  array<string, mixed>  $overrides
      * @return array<string, mixed>

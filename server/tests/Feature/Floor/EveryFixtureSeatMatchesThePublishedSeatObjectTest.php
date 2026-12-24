@@ -500,10 +500,12 @@ class EveryFixtureSeatMatchesThePublishedSeatObjectTest extends TestCase
             }
 
             foreach ($body['runs'] as $run => $scenario) {
-                foreach ($scenario['http'] ?? [] as $path => $responses) {
-                    foreach ($responses as $n => $response) {
-                        if (isset($response['body']['installs'])) {
-                            $snapshots[] = ["{$file} {$run} {$path}#{$n}", (string) $run, $response['body']];
+                foreach ([$scenario['http'] ?? [], $scenario['live_reads'] ?? []] as $answers) {
+                    foreach ($answers as $path => $responses) {
+                        foreach ($responses as $n => $response) {
+                            if (isset($response['body']['installs'])) {
+                                $snapshots[] = ["{$file} {$run} {$path}#{$n}", (string) $run, $response['body']];
+                            }
                         }
                     }
                 }
