@@ -1234,7 +1234,16 @@ no fact and are not [§ 12](#12-every-number-and-where-it-comes-from) rows — t
   because a scroll container inside a `touch-action: none` ancestor does not inherit that value (Pointer
   Events Level 3 § 8.2 resolves `touch-action` per element), so a directory left at `auto` would have the
   browser scroll it natively and cancel the pointer stream the hand-off reads, and the edge hand-off above
-  would never fire. The keyboard's focus on a plaque's
+  would never fire. ⭐ **What the list holds below its edge is said in words, on a button under it** (card#15555):
+  *3 more floors below*, with *, 1 needs attention* after it where any of them does — a row of the face's own under the
+  list, which gives it the room, so it never stands over a plaque; in the title's ink and ground; and a real button, whose
+  press scrolls the list on until the first plaque not read whole is at the top (a plaque already there and taller than
+  the list moves by half of it). **It is absent while nothing is below**: the list fits, or is at its end, or is no
+  scroller at all, docked and flowing. A floor is counted while its name is past the edge, and as needing
+  attention when its plaque carries an attention row — that row and no second rule; where only the rest of a floor already
+  named is past it, the button says *More below*. The words are re-read on a scroll, on every paint
+  (the 1 s tick's included) and when the face changes size — a resize, a zoom, a dock. A press that
+  reaches the end takes the button away, and the keyboard's focus goes to the last floor's link. The keyboard's focus on a plaque's
   link scrolls the directory to it — the browser's own scroll-into-view inside the directory's box — and
   brings the camera to the board where the board is not wholly in view (the lobby screen's `focusBoard()`,
   `focusOn()` over the board's rect, as a plate's focus moved the camera). **Every line is read whole**:
@@ -1428,7 +1437,8 @@ in CI: `tools/design/README.md`). How each is done is the code's own docblocks'.
     each by run and element, a list card#12187 empties: the title's one-line cut on the phone's fitted board goes with
     that board (claim 14), and the container rule that cut it is retired. (held by:
     T::test_green_the_directory_scrolls_inside_its_box_and_every_line_reads_whole; B check 'clip')
-11. **Focus brings the board — on the board.** The keyboard's focus on a plaque's link with the board not wholly in view
+11. **Focus brings the board — on the board.** The keyboard's focus on a plaque's link, or on the button under the list
+    (claim 16), with the board not wholly in view
     brings the camera to the board's rect, and moves nothing when it is in view; docked (claim 14) the camera moves nothing
     and the browser scrolls the page to the link. (held by:
     `server/tests/Feature/Floor/TheBuildingCameraMovesTheViewerAndNeverTheFleetTest.php`::test_green_a_focus_out_of_view_is_brought_into_it_and_one_in_view_moves_nothing)
@@ -1473,6 +1483,12 @@ in CI: `tools/design/README.md`). How each is done is the code's own docblocks'.
 15. **What a screen reader reads.** A screen reader reads each plaque's link by its accessible name, each marker by its
     name, and the rows in document order. (declared, unchecked: not wired — a check could read the browser's
     accessibility tree; none is built)
+16. **What is below the edge.** The button under the list is shown while a plaque runs past the list's edge and hidden
+    otherwise, says how many floors are below and how many of them need attention, stands clear of the list inside the
+    face, and is one element across every paint, so a focus on it stays; pressed to the end it leaves the focus on the last
+    floor's link. (held by: `server/tests/Feature/Lobby/TheDirectorySaysWhatIsBelowTest.php`;
+    `server/tests/Feature/Lobby/LobbyPageWiringTest.php`::test_the_page_wires_the_ride_and_the_rooms_camera_to_the_screen;
+    B check 'more', B check 'transition')
 
 ⚠ **This paragraph said *per install* and `installs[].install_id` until card#9267**, which is what
 the reference was drawn against and what the empty layout still composes; a plate is a floor, and a
