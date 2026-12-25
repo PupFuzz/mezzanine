@@ -1,1 +1,0 @@
-- **card#15490** — **The 3-D floor takes every page colour from the stylesheet alone, and looks exactly as before.** The colours written a second time in its code are gone. If the stylesheet lacks one, the page now says which, links the 2-D floor and still lists every desk, instead of drawing in an old colour.
