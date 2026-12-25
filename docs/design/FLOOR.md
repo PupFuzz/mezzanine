@@ -1884,7 +1884,12 @@ floor segment now names another floor opens that floor and reads this notice (op
   in the first of the sections below the room, a `<details>` closed by default and reached as a
   disclosure by its heading's words ([§ 4.2](#42-the-floor)'s chrome list; the operator's ruling on
   card#11045):
-  one row per seat, **every fact the desk model emits** for the seat, each as the string the model
+  one row per seat **of the floor drawn above it** — every seat at a drawn desk, and every seat in the
+  overflow row ([§ 3.2](#32-the-desk-slot-function)) — and no seat of another floor. While the page
+  holds no layout it cannot tell which floor a seat is on, so the list holds every seat the client
+  holds ([§ 9](#9-failure-paths-and-their-observables) F17: *every seat stays reachable*); on a floor
+  the building does not have ([§ 4.4](#44-routes-and-what-each-one-fetches)) it holds none.
+  Each row gives **every fact the desk model emits** for the seat, each as the string the model
   already decided, in full where the drawing cuts a string to fit its box. **No list of those facts is
   written here**: the list view is a function over the desk model's output, and [Appendix B](#appendix-b--what-an-implementer-builds-from-this)
   row 15's guard holds every member of that output either rendered on the row or excluded by name, so

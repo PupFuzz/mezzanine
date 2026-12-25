@@ -208,11 +208,16 @@ export function startFloorPage(document, window, { renderer, route }) {
      * The desks, each its list-view row (Appendix B row 15): the row's first line — the nameplate's — is a link to the
      * desk's own drill-down (§ 4.3: "opened by selecting a desk"), and the rest of its lines follow it. The link is a
      * real URL (§ 4.4) so it can be opened, copied or bookmarked; a plain click opens the panel in place.
+     *
+     * The rows are the drawn floor's seats (§ 4.5): those the frame placed at a desk and those in its overflow row. With
+     * no layout held the frame cannot tell which floor a seat is on, and every held seat is listed (§ 9 F17).
      */
     function paintDesks(frame, desks) {
         const node = el('floor-desks');
+        const onFloor = new Set([...Object.keys(frame.desk_positions ?? {}), ...(frame.overflow ?? [])]);
+        const listed = Object.entries(desks).filter(([key]) => !frame.composed || onFloor.has(key));
 
-        node.replaceChildren(...Object.values(desks).map((desk) => {
+        node.replaceChildren(...listed.map(([, desk]) => {
             const [first, ...rest] = deskListRow(desk);
             const item = document.createElement('li');
             const link = document.createElement('a');
@@ -234,7 +239,7 @@ export function startFloorPage(document, window, { renderer, route }) {
 
             return item;
         }));
-        node.hidden = Object.keys(desks).length === 0;
+        node.hidden = listed.length === 0;
         node.dataset.dimmed = String(frame.failure.sign_in !== null);
     }
 
