@@ -68,11 +68,21 @@ class ThePanelTakesAndGivesBackTheKeyboardTest extends TestCase
     {
         $seen = $this->steps(['the page loads', 'the desk is opened from the drawing', 'a message is being typed', 'the page repaints']);
 
-        $this->assertSame(['compose-text', true, 'half a sen'], array_slice(array_values(end($seen)), 1));
+        $this->assertSame(['compose-text', true, 'half a sen', false], array_slice(array_values(end($seen)), 1));
 
         // The floor stays usable under the panel: a reader who went back to it is not pulled in again.
         $this->assertSame(['desk:'.self::OTHER, true],
             $this->last(['the desk is opened from the drawing', 'the reader goes to another desk', 'the page repaints']));
+    }
+
+    /** The agent's card ends under a message being typed: message and focus stay; an empty box goes, its focus to the panel. */
+    public function test_a_half_written_message_outlives_the_card_it_was_for(): void
+    {
+        $typing = $this->steps(['the page loads', 'the desk is opened from the drawing', 'a message is being typed', "the desk's card ends"]);
+        $this->assertSame(['compose-text', true, 'half a sen', true], array_slice(array_values(end($typing)), 1));
+
+        $empty = $this->steps(['the page loads', 'the desk is opened from the drawing', 'the reader goes to the message box', "the desk's card ends"]);
+        $this->assertSame(['floor-panel', true, '', true], array_slice(array_values(end($empty)), 1));
     }
 
     public function test_a_control_a_repaint_withdraws_hands_its_focus_to_the_panel(): void
@@ -106,6 +116,10 @@ class ThePanelTakesAndGivesBackTheKeyboardTest extends TestCase
                 ['the desk is opened from the drawing', 'Escape is pressed'], [self::DESK, false]],
             'a repaint that drops a withdrawn control\'s focus' => [[$module, "held !== null && (held.disabled || held.closest('[hidden]') !== null)", 'false'],
                 ['the desk is opened from the drawing', 'the reader goes to Older activity', 'Older activity is pressed on the last page'], ['floor-panel', true]],
+            'a refusal that hides the box being typed in' => [['../drilldown/main.js', " && text.value.trim() === ''", ''],
+                [...$typing, "the desk's card ends"], ['compose-text', true]],
+            'a refusal that disables the box being typed in' => [['../drilldown/main.js', 'text.readOnly = !view.enabled;', 'text.disabled = !view.enabled;'],
+                [...$typing, "the desk's card ends"], ['compose-text', true]],
             'an Escape that closes the panel under the cab' => [[$module, ' && !cab.open', ''],
                 [...$typing, 'Escape is pressed in the cab'], ['compose-text', true]],
         ] as $name => [$plant, $steps, $right]) {
@@ -114,7 +128,7 @@ class ThePanelTakesAndGivesBackTheKeyboardTest extends TestCase
         }
     }
 
-    /** @return list<array{step: string, focus: string, open: bool, text: string|null}> */
+    /** @return list<array{step: string, focus: string, open: bool, text: string|null, unsendable: bool}> */
     private function steps(array $steps, string $path = '/floor/aimla', ?string $dir = null): array
     {
         $html = $this->page($path);

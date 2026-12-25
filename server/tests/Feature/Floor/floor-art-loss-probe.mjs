@@ -45,7 +45,9 @@ registerHooks({
     },
 });
 
-openPage({ page: new Map(ids.map((id) => [id, new Element(id)])), root, http, resources });
+const page = new Map(ids.map((id) => [id, new Element(id)]));
+
+openPage({ page, root, http, resources });
 
 let scene = null;
 const renderer = {

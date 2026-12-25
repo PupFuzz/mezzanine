@@ -7,9 +7,9 @@
  * argv: the floor's module directory (the shipped `public/js/floor`, or a mutated copy's). stdin: JSON
  * `{ "ids": [<every id the page declares>], "root": {<the page's `#floor` data attributes>}, "http": {<path>: <body>},
  *    "seat": <the desk the panel is opened on>, "other": <another desk>, "steps": [<step>, …] }`.
- * stdout: JSON `[{ "step", "focus", "open", "text" }, …]` — after each step, where focus is (`body`, an element's id,
+ * stdout: JSON `[{ "step", "focus", "open", "text", "unsendable" }, …]` — after each step, where focus is (`body`, an element's id,
  * `desk:<seat>` in the drawing, `row:<seat>` or `summary` in the list, or a panel slot's name), whether the panel is open,
- * and what the message box holds.
+ * what the message box holds, and whether it is read-only with no button beside it.
  *
  * ⛔ WHAT THE STAND-IN DOES WITH FOCUS is a browser's rule and no more: `focus()` does nothing on an element that is
  * hidden, disabled, out of the document or no tab stop, and an element that stops being one of those, with focus on it, drops
@@ -145,6 +145,15 @@ Object.assign(document, {
     createElement: ((make) => (name) => Object.assign(new Element(name), { getContext: make(name).getContext }))(document.createElement),
 });
 globalThis.addEventListener = (type, fire) => { if (type === 'keydown') { keys.push(fire); } };
+
+let stream = null;
+
+globalThis.EventSource = class extends EventSource {
+    constructor() {
+        super();
+        stream = this;
+    }
+};
 globalThis.CSS = { escape: (text) => text };
 
 /** The browser's focus fix-up: an element that no longer takes focus has lost it. */
@@ -194,6 +203,7 @@ const renderer = {
     },
 };
 
+const { FEED_VERSION } = await import(pathToFileURL(join(dir, '..', 'wire', 'fleet-client.js')).href);
 const { startFloorPage } = await import(pathToFileURL(join(dir, 'floor-page.js')).href);
 
 startFloorPage(document, window, { renderer, route: '2d' });
@@ -218,6 +228,17 @@ const STEPS = {
     'the desk is opened from the list': async () => { row(seat).focus(); click(row(seat)); await until(opened); },
     'another desk is opened from the drawing': async () => { desk(other).focus(); desk(other).press(); await sleep(100); },
     'a message is being typed': () => { slot('[data-panel-compose-text]').focus(); slot('[data-panel-compose-text]').value = 'half a sen'; },
+    'the reader goes to the message box': () => slot('[data-panel-compose-text]').focus(),
+    "the desk's card ends": async () => {
+        const { server_time, installs } = http['/api/fleet/snapshot'];
+        const held = installs.flatMap((install) => install.seats).find((s) => s.seat_id === seat);
+
+        stream.dispatchEvent(Object.assign(new Event('mezzanine'), { data: JSON.stringify({
+            t: 'seat.delta', feed_version: FEED_VERSION, server_time, install_id: held.install_id, seat_id: seat,
+            state_version: held.state_version + 1, patch: { task: null },
+        }) }));
+        await until(() => slot('[data-panel-compose-post]').hidden);
+    },
     'the reader goes to another desk': () => desk(other).focus(),
     'the reader goes to Older activity': async () => { await until(() => !page.get('floor-panel-more').hidden); page.get('floor-panel-more').focus(); },
     'Older activity is pressed on the last page': async () => { click(page.get('floor-panel-more')); await until(() => page.get('floor-panel-more').hidden); },
@@ -245,7 +266,8 @@ const seen = [];
 for (const step of steps) {
     await STEPS[step]();
     settle();
-    seen.push({ step, focus: focused(), open: opened(), text: slots.get('compose-text')?.value ?? null });
+    seen.push({ step, focus: focused(), open: opened(), text: slots.get('compose-text')?.value ?? null,
+        unsendable: slots.get('compose-text')?.readOnly === true && slots.get('compose-post').hidden });
 }
 
 console.log(JSON.stringify(seen));

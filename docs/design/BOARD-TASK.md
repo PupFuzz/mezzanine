@@ -1699,7 +1699,7 @@ per operator, not in the session.
 `App\Compose\ComposeCredential::refusal()` — the same check the route makes — and hands the answer
 to an operator's page as data; when compose is unconfigured (or the two tokens are equal) the client
 draws § 15.11's `target_unconfigured` (or `target_shared`) row in place of the target line, with **no
-text box and no button**, so no operator types a message into a box that cannot post it. At the route, the
+box to type in and no button**, so no operator types a message into a box that cannot post it. At the route, the
 post is refused by name (`unconfigured`, [§ 15.11](#1511-failure-paths-and-every-sentence-the-panel-renders))
 **whatever the page said**, because configuration can change between render and post. ⛔ **The block is never hidden for a missing credential.** A
 hidden block reads as *this floor has no compose box*, which is a different fact; the role gate hides
@@ -1913,7 +1913,10 @@ behaviour it specifies:
   carries the label it rendered as `expected_ref`**, so the server re-resolves and refuses
   `target_moved` if the two differ. The text box and the button (the `button` row) are drawn beside
   a card target only: whenever the client's resolution is a refusal the block is its heading and the reason, so
-  the common case costs no request and offers no box whose message could not be posted.
+  the common case costs no request and offers no box whose message could not be posted. **A box that holds a
+  message when its target becomes a refusal** — the agent's card ends while the operator is typing — stays beside
+  the reason, read-only and with no button, so the message can be read and copied and focus and the caret stay
+  in it; it can be edited and sent again if the desk gets a card. A box holding nothing but blanks counts as empty.
 - **The receipt line renders exactly one sentence, and every sentence the block can render — target
   line, button, success, in flight, and every refusal — is a row of [§ 15.11](#1511-failure-paths-and-every-sentence-the-panel-renders)'s
   table.** This section owns none of them, so no second copy exists to drift; AT-C8 drives the client
@@ -1921,8 +1924,8 @@ behaviour it specifies:
   and on no other; a refusal leaves the text where the operator can resend or edit it, and the panel's
   1 s re-render never touches it. ⛔ The word *delivered* appears in no row, which AT-C8 holds.
 - **While a post is in flight** the button is disabled, a second press sends nothing, and the receipt
-  line reads the `in_flight` row; a delta arriving meanwhile re-renders the target line and nothing
-  else of the block. The post follows no redirect, so a signed-out answer is read as § 15.11's
+  line reads the `in_flight` row, and the text box is read-only; a delta arriving meanwhile re-renders the
+  target line, and the button and text box with it when the target becomes a refusal. The post follows no redirect, so a signed-out answer is read as § 15.11's
   `client_401` row rather than as a login page.
 
 ### 15.11 Failure paths, and every sentence the panel renders
@@ -1972,11 +1975,11 @@ client does not recognise**; *posted* — said only on an integer comment id fro
 | Key | Condition | Class | Status | Panel sentence | Board requests |
 |---|---|---|---|---|---|
 | `target_card` | **target line** — the seat object's `task.source` is `board_card` with a `card#N` ref | — (client) | — | *a comment on {card_a}, written as you* | — |
-| `button` | **the button** — beside `target_card` only, with the text box; neither is drawn on any other target line | — (client) | — | *Post to {card_a}* | — |
-| `target_thread` | **target line** — no joined card, and a `checked` declared name: the refusal the server will give, so no text box and no button is drawn | — (client) | — | *this desk declares `{name}` and no coordination channel is configured for this install* | — |
-| `target_none` | **target line** — no joined card and no checked name ([§ 15.6](#156-target-resolution) arm 3); no text box and no button is drawn | — (client) | — | *no target: this desk shows no board card (task answered by `{task_source}`) and declares no checked agent name (`{name_check}`)* | — |
-| `target_unconfigured` | **target line** — the page was rendered with compose unconfigured ([§ 15.5](#155-where-the-credential-lives-and-how-a-missing-one-fails-loud)); the block is drawn with no text box and no button, never hidden | — (client) | — | *compose is not configured — set `{key}`* | — |
-| `target_shared` | **target line** — the page was rendered with the compose token equal to the poller's; the block is drawn with no text box and no button | — (client) | — | *compose is refused — `BOARD_COMPOSE_TOKEN` is the same value as `BOARD_API_TOKEN`* | — |
+| `button` | **the button** — beside `target_card` only, with the text box; neither is drawn on any other target line, but for a box already holding a message ([§ 15.10](#1510-the-panel)) | — (client) | — | *Post to {card_a}* | — |
+| `target_thread` | **target line** — no joined card, and a `checked` declared name: the refusal the server will give, so no button and no box to type in is drawn | — (client) | — | *this desk declares `{name}` and no coordination channel is configured for this install* | — |
+| `target_none` | **target line** — no joined card and no checked name ([§ 15.6](#156-target-resolution) arm 3); no button and no box to type in is drawn | — (client) | — | *no target: this desk shows no board card (task answered by `{task_source}`) and declares no checked agent name (`{name_check}`)* | — |
+| `target_unconfigured` | **target line** — the page was rendered with compose unconfigured ([§ 15.5](#155-where-the-credential-lives-and-how-a-missing-one-fails-loud)); the block is drawn with no button and no box to type in, never hidden | — (client) | — | *compose is not configured — set `{key}`* | — |
+| `target_shared` | **target line** — the page was rendered with the compose token equal to the poller's; the block is drawn with no button and no box to type in | — (client) | — | *compose is refused — `BOARD_COMPOSE_TOKEN` is the same value as `BOARD_API_TOKEN`* | — |
 | `posted` | **success** — a `2xx` whose body carries `data.id` as an integer (the board answers `201`) | — | `200` | *posted as {comment_m} on {card_a} at {hh_mm_ss} — the floor does not confirm delivery* | the read's pages + 1 write |
 | `in_flight` | **in flight** — the client's own state between press and answer | — (client) | — | *posting…* | — |
 | — | observer | — (`can:operate`) | `403` | no block exists to render one | 0 |
@@ -2125,9 +2128,10 @@ red before it is trusted (the build brief's rule).*
   `DurationFormatMatchesTheDocumentTest`). *GREEN:* each slot's text equals its row's sentence with no
   placeholder left; the string `delivered` occurs in none; the text box is cleared on the success row
   only and survives a later render; a second press while in flight sends nothing; a target line that is a
-  refusal has no text box and no button. *RED (three), planted every run:* a client that writes *delivered to
-  the agent* on success; a client that writes *the message was not posted* on an `unverified` class; a client
-  that draws the text box beside a refusal.
+  refusal has no button and no empty text box, and a message already in the box when the desk's card ends stays,
+  read-only. *RED (four), planted every run:* a client that writes *delivered to the agent* on success; a client
+  that writes *the message was not posted* on an `unverified` class; a client that draws an empty text box beside
+  a refusal; a client that hides the box with a message in it.
 
 ### 15.13 What the operator provisions
 

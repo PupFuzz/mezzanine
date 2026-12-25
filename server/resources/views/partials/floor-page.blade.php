@@ -204,7 +204,7 @@
                 SO AN OBSERVER's PAGE CARRIES NO COMPOSE SLOT AT ALL — not a hidden one. The block is NEVER
                 hidden for a missing credential (§ 15.5): `$composeRefusal` is the server's render-time
                 answer (`App\Compose\ComposeCredential::refusal()`, through the route), handed to the client
-                as data, and the client draws § 15.11's target-line row for it, with no text box and no button.
+                as data, and the client draws § 15.11's target-line row for it, with no button and no box to type in.
                 Every sentence here — target line, button, receipt — is a row of § 15.11's table, rendered by
                 `public/js/drilldown/compose-model.js`; this view writes none of them.
             --}}

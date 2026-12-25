@@ -260,8 +260,10 @@ export function renderDrillDown(root, model) {
  * under `@can('operate')`, so on an observer's page every selector below answers `null` and nothing is
  * drawn. The view is `compose-box.js`'s, every sentence in it `compose-model.js`'s (BOARD-TASK § 15.11).
  *
- * ⛔ THE TEXT BOX STANDS BESIDE THE BUTTON OR NOT AT ALL: a target line that is a refusal carries no button
- * (`compose-model.js`), and a box whose message cannot be posted is not offered.
+ * ⛔ NO BOX TO TYPE IN IS OFFERED BESIDE A REFUSAL, AND NO MESSAGE IS TAKEN AWAY BY ONE. A target line that is a refusal
+ * carries no button (`compose-model.js`), and an empty box goes with it. A box that holds a message stays, read-only: the
+ * agent's card can end while the operator is typing. Read-only rather than disabled, so that focus and the caret stay in
+ * it and the message can be selected and copied.
  *
  * ⛔ THE TEXT BOX IS WRITTEN ONLY TO CLEAR IT, AND ONLY ON `posted`. Every other render leaves what the
  * operator typed where it is, so a refusal keeps the message ready to edit or resend, and the 1 s age
@@ -281,12 +283,12 @@ export function renderCompose(root, view) {
     const text = root.querySelector('[data-panel-compose-text]');
 
     if (text !== null) {
-        text.hidden = view.button === null;
-        text.disabled = !view.enabled;
-
         if (view.clear_text) {
             text.value = '';
         }
+
+        text.hidden = view.button === null && text.value.trim() === '';
+        text.readOnly = !view.enabled;
     }
 
     const post = root.querySelector('[data-panel-compose-post]');
