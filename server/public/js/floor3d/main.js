@@ -11,7 +11,7 @@
  * naming the colour, and its list view is the page the same way.
  *
  * ⛔ THE ONE READ THE BROWSER LEG TAKES: the canvas carries `inspect()` — the renderer's camera, frame count, walls and
- * § 6's figures (`floor-paint.js`'s `inspect()`), read-only — because a module's scope is not reachable from the page.
+ * § 6's figures (`floor-inspect.js`), read-only — because a module's scope is not reachable from the page.
  */
 
 import { startFloorPage } from '../floor/floor-page.js';

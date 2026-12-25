@@ -558,6 +558,7 @@ const contrast = (a, b) => {
   return (x + 0.05) / (y + 0.05);
 };
 const PAINT = 'js/floor3d/floor-paint.js';
+const GESTURES = 'js/floor3d/stage-gestures.js';
 /** A plant drawing the aquarium's fish still, as reduced motion does, on a page whose motion is on. */
 const STILL_FISH = P(PAINT, '                reduce,\n                ready: () => {', '                reduce: true,\n                ready: () => {');
 
@@ -771,11 +772,11 @@ const ROWS = {
       ['the confinement dropped (the eye free)', { plant: [P(PAINT, '            pose = confineControls(controls, view.bound, pose);', '')] }],
       ['screen-space panning', { plant: [P('js/floor3d/view-limits.js', '    controls.screenSpacePanning = false;', '    controls.screenSpacePanning = true;')] }],
       ['a notch in handed to the controls as the distance times the notch', { plant: [P('js/floor3d/camera-acts.js', '            const scale = ZOOM_STEP ** -Math.abs(notches);', '            const scale = ZOOM_STEP ** Math.abs(notches);')] }],
-      ['the wheel never released at a limit', { plant: [P(PAINT, "        controls.enableZoom = !(view !== null && event.deltaY !== 0 && atLimit);", '        controls.enableZoom = true;')] }],
+      ['the wheel never released at a limit', { plant: [P(GESTURES, "        controls.enableZoom = !(framed() && event.deltaY !== 0 && atLimit);", '        controls.enableZoom = true;')] }],
       ['a rise that moves the target alone (the view turns)', { plant: [P('js/floor3d/camera-acts.js', '        position.set(position.x, position.y + both + alone, position.z);', '')] }],
       ['Page Down that stops at the floor (the eye never lowered alone)', { plant: [P('js/floor3d/camera-acts.js', '            both = Math.max(h, -target.y);', '            both = h;')] }],
-      ['the Alt press left to the controls (Alt + drag turns)', { plant: [P(PAINT, '                        event.stopImmediatePropagation();\n', '')] }],
-      ['the Alt drag never reaching the rise', { plant: [P(PAINT, '                        acts.rise(event.clientY - rising.y);', '')] }],
+      ['the Alt press left to the controls (Alt + drag turns)', { plant: [P(GESTURES, '        event.stopImmediatePropagation();\n', '')] }],
+      ['the Alt drag never reaching the rise', { plant: [P(GESTURES, '        rise(event.clientY - rising.y);', '')] }],
     ],
     async run(chrome, c) {
       const p = await open(chrome, c);
