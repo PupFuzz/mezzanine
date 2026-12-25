@@ -1705,7 +1705,7 @@ const ROWS = {
     what: 'a restroom door set into its side wall (the shipped default\'s, `right`): the wall over its doorway drawn as lintels from their box\'s foot; its leaf drawn at the world\'s box in the wall\'s thickness, as long as it is shut from the back jamb, and its field centred on the flag\'s plane; with the eye low inside the room facing that side wall and the target past it, every lintel of a lowered column lowered to nothing with it',
     base: { run: fixtureRun('idle-visit'), media: [] },
     plants: [
-      ['the lintel stood on the floor, not at its box\'s foot', { plant: [P(ROOM, 'makeTranslation(w.box.x, w.box.y, w.box.z)', 'makeTranslation(w.box.x, 0, w.box.z)')] }],
+      ['the lintel stood on the floor, not at its box\'s foot', { plant: [P(ROOM, 'boxMatrix({ ...w.box, h: w.h })', 'boxMatrix({ ...w.box, y: 0, h: w.h })')] }],
       ['the side leaf laid across the room as a face-on door\'s, not in the wall', { plant: [P(ROOM, '                leaf.scale.set(b.w, b.h, b.d * shut);', '                leaf.scale.set(b.d * shut, b.h, b.w);')] }],
       ['a lintel lowered only when the eye meets it, not with its column', { plant: [P(ROOM, ': toward(w.h, w.box.h, cut.has(id) || w.column.some((c) => cut.has(c)), 0);', ': toward(w.h, w.box.h, cut.has(id), 0);')] }],
     ],
