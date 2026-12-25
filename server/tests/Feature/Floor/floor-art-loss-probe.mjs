@@ -14,11 +14,11 @@
  * `import()` of an address that failed is not modelled.
  */
 
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { Node as SvgNode } from './fake-svg-node.mjs';
+import { Element, openPage } from './fake-floor-page.mjs';
 
 const dir = process.argv[2];
 const { ids, root, route, http, refuse, times } = JSON.parse(readFileSync(0, 'utf8'));
@@ -46,61 +46,9 @@ registerHooks({
     },
 });
 
-/** An element of the page: the painter probes' node, with the members the page's wiring reads beside them. */
-class Element extends SvgNode {
-    hidden = false;
-
-    clientWidth = 1280;
-
-    clientHeight = 640;
-
-    href = 'http://floor.test/';
-
-    classList = { replace() {} };
-
-    hasAttribute(k) { return Object.hasOwn(this.attrs, k); }
-
-    removeAttribute(k) { delete this.attrs[k]; }
-}
-
 const page = new Map(ids.map((id) => [id, new Element(id)]));
-const home = new Element('a');
 
-Object.assign(page.get('floor').dataset, root);
-
-globalThis.document = {
-    documentElement: new Element('html'),
-    getElementById: (id) => page.get(id) ?? null,
-    querySelector: (selector) => (selector === 'a.floor-home' ? home : null),
-    createElement: (name) => Object.assign(new Element(name), {
-        // The page's text measurer: six px a character, whatever the font.
-        getContext: () => ({ measureText: (text) => ({ width: text.length * 6 }) }),
-    }),
-};
-globalThis.window = Object.assign(globalThis, {
-    location: { pathname: `/floor/${root.floor}`, replace() {}, assign() {} },
-    history: { pushState() {}, replaceState() {} },
-    matchMedia: () => ({ matches: true }),
-    addEventListener() {},
-    ResizeObserver: class { observe() {} },
-    EventSource: class extends EventTarget {
-        constructor() {
-            super();
-            setTimeout(() => this.dispatchEvent(new Event('open')), 0);
-        }
-
-        close() {}
-    },
-    fetch: async (path) => {
-        const file = join(resources, String(path).replace(/^\/art\//, ''));
-
-        if (String(path).startsWith('/art/') && existsSync(file)) {
-            return new Response(readFileSync(file, 'utf8'));
-        }
-
-        return Object.hasOwn(http, path) ? new Response(JSON.stringify(http[path])) : new Response('', { status: 404 });
-    },
-});
+openPage({ page, root, http, resources });
 
 let scene = null;
 const renderer = {

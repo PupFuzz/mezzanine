@@ -157,6 +157,12 @@ class AtC8TheReceiptRendersTheTableTest extends TestCase
         ];
     }
 
+    /** A desk with a card whose card then ends, over a box holding `$typed` or a post answered with `$answer`. */
+    private function ending(?string $typed, ?array $answer = null): array
+    {
+        return [['seat' => $this->seat('card'), 'later' => $this->seat('none')] + ($answer === null ? ['typed' => $typed] : ['answer' => $answer]), 'target'];
+    }
+
     /** The row's sentence with the fixture's values in its placeholders — the doc's text, filled. */
     private function expected(string $sentence): string
     {
@@ -233,12 +239,46 @@ class AtC8TheReceiptRendersTheTableTest extends TestCase
         $this->assertSame('manual', $request['redirect']);
         $this->assertSame('csrf-probe-token', $request['headers']['X-CSRF-TOKEN']);
 
-        // A refusal the client already knows disables the button; only a card target enables it.
+        // Only a card target can be posted to: a refusal the client already knows is its reason, with no button and no
+        // box to type a message in.
         $this->assertTrue($out['target_card']['enabled']);
+        $this->assertFalse($out['target_card']['text_hidden'], 'a desk that can be posted to offers no text box');
+        $this->assertFalse($out['posted']['text_hidden_in_flight'], 'the text box went away while its message was being posted');
         foreach (['target_thread', 'target_none', 'target_unconfigured', 'target_shared'] as $key) {
             $this->assertFalse($out[$key]['enabled'], "{$key}: the button is pressable on a refusal");
-            $this->assertTrue($out[$key]['text_disabled'], "{$key}: the box takes a message that cannot be posted");
+            $this->assertTrue($out[$key]['text_readonly'], "{$key}: the box takes a message that cannot be posted");
+            $this->assertTrue($out[$key]['text_hidden'], "{$key}: a box to type in is drawn for a message that cannot be posted");
+            $this->assertTrue($out[$key]['button_hidden'], "{$key}: a button is drawn for a message that cannot be posted");
         }
+    }
+
+    /** The desk's card ends, or its target is otherwise refused, under a box somebody is using. */
+    public function test_a_message_already_typed_stays_beside_the_refusal_and_an_empty_box_goes(): void
+    {
+        $none = $this->expected($this->documentRows()['target_none'][2]);
+        $answer = ['status' => 200, 'body' => ['ref' => 'comment#117', 'posted_at' => '2026-08-26T12:00:03.000Z']];
+        $out = $this->drive([
+            'typing' => $this->ending('half a sen'),
+            'empty' => $this->ending(''),
+            'blank' => $this->ending(" \n"),
+            'posted' => $this->ending(null, $answer),
+            'refused' => $this->ending(null, ['status' => 502, 'body' => ['class' => 'transport']]),
+        ]);
+
+        $kept = fn (string $text) => ['target' => $none, 'button_hidden' => true, 'text' => $text, 'text_hidden' => false, 'text_readonly' => true, 'text_disabled' => false];
+
+        $this->assertSame($kept('half a sen'), $out['typing']['ended'], 'a half-written message is not kept, readable and beside the reason');
+        $this->assertTrue($out['empty']['ended']['text_hidden'], 'an empty box outlived its target');
+        $this->assertTrue($out['blank']['ended']['text_hidden'], 'a box of blanks, which the server refuses as empty, outlived its target');
+
+        // The card is back: the same message, to be finished and sent.
+        $this->assertSame(['half a sen', false, false, false], [$out['typing']['back']['text'], $out['typing']['back']['text_hidden'],
+            $out['typing']['back']['text_readonly'], $out['typing']['back']['button_hidden']]);
+
+        // The card ends while its message is out: kept until the answer, and after it unless the message was posted.
+        $this->assertFalse($out['posted']['text_hidden_in_flight']);
+        $this->assertSame(['', true], [$out['posted']['settled']['text'], $out['posted']['settled']['text_hidden']], 'a posted message left its box behind');
+        $this->assertSame($kept('the message'), $out['refused']['settled']);
     }
 
     public function test_the_catch_all_takes_every_answer_the_client_cannot_place(): void
@@ -286,5 +326,15 @@ class AtC8TheReceiptRendersTheTableTest extends TestCase
         $lost = $this->drive(['unverified_lost' => $cases['unverified_lost']], $dir)['unverified_lost']['receipt'];
         $this->assertStringContainsString('the message was not posted', $lost, 'RED 2 planted nothing');
         $this->assertNotSame($this->expected($rows['unverified_lost'][2]), $lost, 'RED 2 did not bite: *not posted* passed for a write that may have landed');
+
+        // RED 3 — a client that offers an empty text box beside a refusal.
+        $dir = $this->mutatedModules(['main.js', "        text.hidden = view.button === null && text.value.trim() === '';\n", '']);
+        $this->assertFalse($this->drive(['target_unconfigured' => $cases['target_unconfigured']], $dir)['target_unconfigured']['text_hidden'],
+            'RED 3 did not bite: a box to type in passed on an install that cannot post');
+
+        // RED 4 — a client that hides the box whatever it holds.
+        $dir = $this->mutatedModules(['main.js', " && text.value.trim() === ''", '']);
+        $this->assertTrue($this->drive(['typing' => $this->ending('half a sen')], $dir)['typing']['ended']['text_hidden'],
+            'RED 4 did not bite: a half-written message passed as kept when its card ended');
     }
 }

@@ -58,6 +58,8 @@
  * the URL is the screen's to decide (`frame.seat`) and this file's to perform, as the floor segment's redirect already
  * is — a panel a retirement closed takes the seat segment off the URL with it. The panel's strings are
  * `drilldown/main.js`'s slots over the model the frame carries; nothing is fetched here, and no second stream is opened.
+ * The keyboard follows it: `drilldown/panel-focus.js` moves focus in and hands it back, and Escape closes the panel as
+ * its button does — except in the cab, whose dialog has an Escape of its own.
  *
  * ⛔ THE ELEVATOR RIDES, AND THE PAGE PERFORMS THE RIDE THE SCREEN DECIDES (§ 4.5, card#11795). The drawn elevator is the
  * renderer's control, and its press is the screen's `ride()`; everything after it — each phase's entry, the ride's one
@@ -76,6 +78,7 @@ import { startAgeTicker } from '../wire/age-readout.js';
 import { ROUTE_SEGMENTS, floorRoute, startFloorScreen } from './floor-screen.js';
 import { renderCompose, renderDrillDown } from '../drilldown/main.js';
 import { ComposeBox } from '../drilldown/compose-box.js';
+import { PanelFocus } from '../drilldown/panel-focus.js';
 import { loadArt, measurer } from './painter.js';
 import { artInputs } from './floor-compose.js';
 import { cameraKeys, offerKeys } from '../wire/camera-keys.js';
@@ -197,8 +200,20 @@ export function startFloorPage(document, window, { renderer, route }) {
         return parts.length > at ? decodeURIComponent(parts[at]) : null;
     }
 
+    /**
+     * Where the keyboard goes as the panel opens, repaints and closes. A close goes to the drawn desk, whichever way it was
+     * opened — the drawing keeps focus on a desk across its paints and the list does not — else to the drawing, else, on a
+     * floor nothing draws, to the list's disclosure.
+     */
+    const panelFocus = new PanelFocus(document, el('floor-panel'), (seatId) => [
+        stage.querySelector(`:is(a, [tabindex])[data-key="${CSS.escape(keyOf({ seat_id: seatId }))}"]`),
+        stage,
+        el('floor-desks').closest('details').querySelector('summary'),
+    ]);
+
     /** § 4.3's "opened by selecting a desk" — from the drawing or the list, one path. */
     function openDesk(seatId) {
+        panelFocus.opening(seatId);
         window.history.pushState(null, '', routeOf(floorSegment(), seatId));
         screen.openPanel(seatId).then(requestRender);
         requestRender();
@@ -264,11 +279,15 @@ export function startFloorPage(document, window, { renderer, route }) {
 
     /** The open drill-down, or none — `drilldown/main.js` fills the slots from the frame's model. */
     function paintPanel(panel) {
-        const node = el('floor-panel');
+        if (panel === null) {
+            panelFocus.close();
 
-        node.hidden = panel === null;
+            return;
+        }
 
-        if (panel !== null) {
+        panelFocus.paint(panel.seat.seat_id, () => {
+            const node = el('floor-panel');
+
             renderDrillDown(node, panel);
             el('floor-panel-retry').hidden = !panel.can_retry;
             el('floor-panel-more').hidden = panel.activity.next_before === null;
@@ -276,7 +295,14 @@ export function startFloorPage(document, window, { renderer, route }) {
             const seat = panelSeat(panel);
 
             renderCompose(node, composeBox === null || seat === null ? null : composeBox.view(seat));
-        }
+        });
+    }
+
+    /** The user's close: back to the floor, its address with it. */
+    function closePanel() {
+        window.history.pushState(null, '', routeOf(floorSegment(), null));
+        screen.closePanel();
+        requestRender();
     }
 
     function paint(frame) {
@@ -452,11 +478,8 @@ export function startFloorPage(document, window, { renderer, route }) {
     });
 
     // § 4.3: the panel's user actions. Each asks for a render once its requests have answered.
-    el('floor-panel-close').addEventListener('click', () => {
-        window.history.pushState(null, '', routeOf(floorSegment(), null));
-        screen.closePanel();
-        requestRender();
-    });
+    el('floor-panel-close').addEventListener('click', closePanel);
+    panelFocus.escape(window, cab.dialog, closePanel);
     el('floor-panel-retry').addEventListener('click', () => {
         screen.retryPanel().then(requestRender);
     });

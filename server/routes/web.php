@@ -156,8 +156,8 @@ Route::middleware(['auth', 'mfa'])->group(function () {
     // is redirected BY THE CLIENT (§ 4.4 row 3), because only the fetched layout knows which floor
     // holds the room. Like the lobby it carries no layout and no fleet data — both are fetched.
     // ⚠ `composeRefusal` is BOARD-TASK § 15.5's render-time answer — `ComposeCredential::refusal()`,
-    // the same question the compose route asks — which an operator's page draws the compose block
-    // disabled from. An observer's page carries no block, so the value is unused there.
+    // the same question the compose route asks — which an operator's page draws the compose block's
+    // reason from. An observer's page carries no block, so the value is unused there.
     Route::get('/floor/{floor}', fn (string $floor) => view('floor', [
         'floor' => $floor, 'seat' => null, 'composeRefusal' => ComposeCredential::refusal(),
     ]))->name('floor');
