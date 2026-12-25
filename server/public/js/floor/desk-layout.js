@@ -47,7 +47,6 @@
  */
 
 import { BUBBLE_SLOTS, TRUNCATION_MARK } from '../desk/task-bubble.js';
-import { BADGES } from '../wire/member-sets.js';
 import { UNRECOGNISED } from '../desk/desk-render.js';
 import { ART_W, deskSlab, monitorFrame } from './desk-geometry.js';
 import { keyOf } from '../wire/seat-key.js';
@@ -208,13 +207,6 @@ export const SIDE_TABLE_SEATS = 4;
 
 /** A seat's height on the side table, along its foot line (§ 10.6; row 20's flat shape). */
 const SEAT_H = 6;
-
-/**
- * D2 § 8.2.1's bound on `badges` — the union of D1's `degraded` members and D2 § 7.2's server-derived
- * badges, of which `epoch_reset` is in both — which is exactly the published member set, so it is that
- * set's size rather than a second number (§ 12's *`badges` bound* row).
- */
-export const BADGE_BOUND = BADGES.size;
 
 /** The badges drawn on the desk — Q1 (B): "up to two badges (treatment first)" (§ 12, Chosen). */
 export const BADGES_SHOWN = 2;

@@ -15,10 +15,7 @@
  *    `{ "op": "glide", "ms" }` — `glideTo(FROM, TO, ms)`;
  *    `{ "op": "frame", "ms" }` — the clock moves `ms` and every frame requested so far runs;
  *    `{ "op": "show" }` — `show(OTHER)`; `{ "op": "glide_other", "ms" }` — `glideTo(FROM, OTHER, …)`;
- *    `{ "op": "gliding" }` — logs `{ "gliding": bool }`, the view's `gliding()`. With `"options": {"between"?: true,
- *    "on_arrive"?: true}` the view is given its options (card#13033): `between` a page's own step, which answers OTHER
- *    until `t` reaches 1 and the destination there, so its steps log as `other`; `on_arrive` a hook logging
- *    `{ "arrived": name }`. Without `options` the view is called with `apply` alone, as the floor and the lobby call it.
+ *    `{ "op": "current" }` — a render's read, `current(FROM)`, logged as `{ "current": name }`.
  *  · `{ "gestures": [event, …], "framed"? }` — `cameraGestures()` on a stand-in element whose box is
  *    at (10, 20), with acts that record their arguments — the wheel's two, `pan` and `zoom`, answering
  *    that they consumed the event, as a framed camera's do off the edge; with `"pan_consumed": false`
@@ -98,11 +95,7 @@ if (payload.view !== undefined) {
     const same = (a, b) => a.zoom === b.zoom && a.x === b.x && a.y === b.y;
     const name = (camera) => Object.keys(cameras).find((k) => same(cameras[k], camera)) ?? 'between';
     const apply = (camera) => log.push({ applied: name(camera) });
-    const options = payload.options === undefined ? null : {
-        ...(payload.options.between ? { between: (from, to, t) => (t >= 1 ? to : cameras.other) } : {}),
-        ...(payload.options.on_arrive ? { onArrive: (to) => log.push({ arrived: name(to) }) } : {}),
-    };
-    const view = options === null ? cameraView(apply) : cameraView(apply, options);
+    const view = cameraView(apply);
 
     for (const op of payload.view) {
         switch (op.op) {
@@ -115,8 +108,8 @@ if (payload.view !== undefined) {
             case 'show':
                 view.show(cameras.other);
                 break;
-            case 'gliding':
-                log.push({ gliding: view.gliding() });
+            case 'current':
+                log.push({ current: name(view.current(cameras.from)) });
                 break;
             case 'frame': {
                 clock += op.ms;

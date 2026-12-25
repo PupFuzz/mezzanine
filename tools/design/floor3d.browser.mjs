@@ -1635,9 +1635,12 @@ const ROWS = {
       try {
         const d = [];
         const out = argOf('--out') !== null && c.plant.length === 1 ? argOf('--out') : null;
-        // the view the operator reads: close to the back desk the elevator stands by, slid along to the elevator before it
+        // the view the operator reads: close to the back desk the elevator stands by, slid along to the elevator before it,
+        // walked in, and tilted down to look through the doorway — from the opening pitch the band's top hides the cab's room
         await closeUp(p, readingOrder((await p.inspect()).desks)[0], 8);
         for (let k = 0; k < 3; k++) await p.key('ArrowLeft', 'ArrowLeft', true);
+        for (let k = 0; k < 6; k++) await p.key('ArrowUp', 'ArrowUp', true);
+        for (let k = 0; k < 4; k++) await p.key('ArrowDown', 'ArrowDown');
         const i = await p.settle(2500);
         const l = i.room.leaves;
         if (l === null || l[0][0] / l[0][1] > 0.2) return { defects: [`CONTROL: the leaves are not held open (${JSON.stringify(l)}) — the cab was not seen`], facts: {} };
@@ -1675,7 +1678,9 @@ const ROWS = {
           else if (outside > 0) d.push(`from the ${pose}, ${outside} pixels of the cab's far wall show outside its doorway's projected rect — the cab is seen past the band`);
         };
         await seenFrom('close view');
+        // the eye raised, and tilted back up over the target, so its line passes over the band's top to where the cab stands
         for (let k = 0; k < 8; k++) await p.key('PageUp', 'PageUp');
+        for (let k = 0; k < 4; k++) await p.key('ArrowUp', 'ArrowUp');
         await p.settle(2500);
         await seenFrom('raised eye');
         if (p.errors.length > 0) d.push(`uncaught: ${p.errors[0]}`);
