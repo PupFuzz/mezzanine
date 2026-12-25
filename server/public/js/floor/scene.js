@@ -471,41 +471,52 @@ export function snackBreaks(draw, key, fromS, toS, chain = SNACK_CHAIN) {
 }
 
 /**
- * card#12749 — THE WALK HOME FROM A TRIP (the operator's ruling of 2026-11-02 on § 14 item 44 Q2, *"Walk back"*; § 6.6
- * item 5): a visitor recalled to work while its trip is in flight walks home ALONG ITS ROUTE, from where it is at
- * `elapsedMs` into the trip — back the way it came on its walk out, its route home from its spot while it stands there, or
- * the rest of its route home on its walk back — starting at frame 0 of a new effect the holder starts at that instant, so
- * no frame it has drawn moves; the paint-only refresh at the walk's end seats the character in its new pose. Since
- * card#12785 a recall is a seat's change to a held state that is neither `idle` nor `working` (`blocked`, `stalled`,
- * `unknown`, `catching_up`) or an intern's to a value that is neither — never a change to `working`, which keeps the trip
- * — so the walk home carries no laptop.
+ * The vertices of a walk `leg` passed `ms` into its effect, whose frames last `I` ms, and the ones still ahead: a vertex
+ * the walker stands on exactly is passed, and the leg's first is passed from the start.
+ */
+function splitLeg(leg, I, ms) {
+    const travelled = leg.length * Math.min(1, Math.max(0, (ms - leg.start * I) / (leg.frames * I)));
+    let at = 0;
+    const passed = [leg.points[0]];
+    const ahead = [];
+
+    for (let i = 1; i < leg.points.length; i++) {
+        at += Math.hypot(leg.points[i].x - leg.points[i - 1].x, leg.points[i].y - leg.points[i - 1].y);
+        (at <= travelled ? passed : ahead).push(leg.points[i]);
+    }
+
+    return { passed, ahead };
+}
+
+/**
+ * The walk along `path` from frame 0, each point that repeats the one before it dropped — a walker standing on a vertex
+ * meets that vertex again in its path. A path of one point is a walk from that point to itself: a leg has two ends.
+ */
+function walkPath(path) {
+    const points = Object.freeze(path.filter((q, i) => i === 0 || !samePoint(q, path[i - 1])).map((q) => Object.freeze({ x: q.x, y: q.y })));
+
+    return walkLeg(0, points.length === 1 ? Object.freeze([points[0], points[0]]) : points);
+}
+
+/**
+ * THE WALK HOME FROM A SNACK TRIP on a recall (§ 6.6 item 5): a visitor recalled while its trip is in flight walks home
+ * ALONG ITS ROUTE, from where it is at `elapsedMs` into the trip — back the way it came on its walk out, its route home
+ * from its spot while it stands there, or the rest of its route home on its walk back — starting at frame 0 of a new
+ * effect the holder starts at that instant, so no frame it has drawn moves; the paint-only refresh at the walk's end seats
+ * the character in its new pose. A recall is a seat's change to a held state that is neither `idle` nor `working`
+ * (`blocked`, `stalled`, `unknown`, `catching_up`) or an intern's to a value that is neither — never a change to
+ * `working`, which keeps the trip — so the walk home carries no laptop.
  */
 export function snackHome(effect, elapsedMs) {
     const I = effect.frame_interval_ms;
     const [out, , back] = effect.legs;
     const here = pointAt(effect, elapsedMs);
     const p = Object.freeze({ x: here.x, y: here.y });
-    // The vertices of a walk leg passed by `ms`, and the ones still ahead of it.
-    const split = (leg, ms) => {
-        const travelled = leg.length * Math.min(1, Math.max(0, (ms - leg.start * I) / (leg.frames * I)));
-        let at = 0;
-        const passed = [leg.points[0]];
-        const ahead = [];
-
-        for (let i = 1; i < leg.points.length; i++) {
-            at += Math.hypot(leg.points[i].x - leg.points[i - 1].x, leg.points[i].y - leg.points[i - 1].y);
-            (at <= travelled ? passed : ahead).push(leg.points[i]);
-        }
-
-        return { passed, ahead };
-    };
-    const path = elapsedMs < out.start * I + out.frames * I
-        ? [p, ...split(out, elapsedMs).passed.reverse()]
+    const walk = walkPath(elapsedMs < out.start * I + out.frames * I
+        ? [p, ...splitLeg(out, I, elapsedMs).passed.reverse()]
         : elapsedMs < back.start * I
             ? back.points
-            : [p, ...split(back, elapsedMs).ahead];
-    const points = Object.freeze(path.filter((q, i) => i === 0 || q.x !== path[i - 1].x || q.y !== path[i - 1].y).map((q) => Object.freeze({ x: q.x, y: q.y })));
-    const walk = walkLeg(0, points.length === 1 ? Object.freeze([points[0], points[0]]) : points);
+            : [p, ...splitLeg(back, I, elapsedMs).ahead]);
 
     return Object.freeze({ ...effect, leg_kind: 'snack-home', legs: Object.freeze([walk]), frames: walk.frames });
 }
@@ -564,11 +575,11 @@ export function restroomExit(effect, elapsedMs) {
 }
 
 /**
- * card#12786 — THE WALK HOME FROM A RESTROOM VISIT on a recall (§ 6.7 item 5, the operator's *"Walk back"* of card#12749 as
- * card#12785 applies it): from where the walker is at `elapsedMs` — on its way out or waiting at a spot, back the way it
- * came; at the door, out first (`restroomExit()`), then its route home from the threshold; on its walk home, the rest of
- * that route — as frame 0 of a new effect the holder starts at that instant, so no frame drawn moves. `leaf` is the exit's
- * leaf timeline from that instant, or `null` where the walker was not at the door (its door's own timeline stands).
+ * THE WALK HOME FROM A RESTROOM VISIT on a recall (§ 6.7 item 5): from where the walker is at `elapsedMs` — on its way out
+ * or waiting at a spot, back the way it came; at the door, out first (`restroomExit()`), then its route home from the
+ * threshold; on its walk home, the rest of that route — as frame 0 of a new effect the holder starts at that instant, so
+ * no frame drawn moves. `leaf` is the exit's leaf timeline from that instant, or `null` where the walker was not at the
+ * door (its door's own timeline stands).
  */
 export function restroomHome(effect, elapsedMs) {
     const I = effect.frame_interval_ms;
@@ -577,21 +588,6 @@ export function restroomHome(effect, elapsedMs) {
     const exit = restroomExit(effect, elapsedMs);
     const here = pointAt(effect, elapsedMs);
     const p = Object.freeze({ x: here.x, y: here.y });
-    const dedupe = (path) => Object.freeze(path.filter((q, i) => i === 0 || q.x !== path[i - 1].x || q.y !== path[i - 1].y).map((q) => Object.freeze({ x: q.x, y: q.y })));
-    // The vertices of a walk leg passed by `ms`, and the ones still ahead of it — `snackHome()`'s reading of a leg.
-    const split = (leg, ms) => {
-        const travelled = leg.length * Math.min(1, Math.max(0, (ms - leg.start * I) / (leg.frames * I)));
-        let at = 0;
-        const passed = [leg.points[0]];
-        const ahead = [];
-
-        for (let i = 1; i < leg.points.length; i++) {
-            at += Math.hypot(leg.points[i].x - leg.points[i - 1].x, leg.points[i].y - leg.points[i - 1].y);
-            (at <= travelled ? passed : ahead).push(leg.points[i]);
-        }
-
-        return { passed, ahead };
-    };
     let out;
 
     if (exit !== null) {
@@ -599,15 +595,12 @@ export function restroomHome(effect, elapsedMs) {
 
         out = exit.lead > 0 ? [Object.freeze({ kind: 'inside', start: 0, frames: exit.lead, at: exit.at }), walk] : [walk];
     } else if (elapsedMs >= home.start * I) {
-        const path = dedupe([p, ...split(home, elapsedMs).ahead]);
-
-        out = [walkLeg(0, path.length === 1 ? Object.freeze([path[0], path[0]]) : path)];
+        out = [walkPath([p, ...splitLeg(home, I, elapsedMs).ahead])];
     } else {
         // Back the way it came: every walk leg begun by now, the part walked, reversed from where it stands.
-        const walked = legs.filter((l) => l.kind === 'walk' && l.start * I <= elapsedMs).flatMap((l) => split(l, elapsedMs).passed);
-        const path = dedupe([p, ...walked.reverse()]);
+        const walked = legs.filter((l) => l.kind === 'walk' && l.start * I <= elapsedMs).flatMap((l) => splitLeg(l, I, elapsedMs).passed);
 
-        out = [walkLeg(0, path.length === 1 ? Object.freeze([path[0], path[0]]) : path)];
+        out = [walkPath([p, ...walked.reverse()])];
     }
 
     const last = out[out.length - 1];
@@ -847,6 +840,9 @@ function walkLeg(start, points) {
 
 const samePoint = (a, b) => a.x === b.x && a.y === b.y;
 
+/** The looser of two of `route.js`'s `CLEARANCE_TIERS`: the tier a walk of two routes is reported at. */
+const worstTier = (a, b) => CLEARANCE_TIERS[Math.max(CLEARANCE_TIERS.indexOf(a), CLEARANCE_TIERS.indexOf(b))];
+
 /**
  * A DEPARTURE's walk to its waiting SPOT (walk note item 9, card#12705): its route to the threshold, then the spot's path
  * from the threshold — the spot's own path back to it, reversed — with every step it would retrace taken out (`A, B, A`
@@ -874,13 +870,12 @@ function spotWalk(walk, spot) {
 }
 
 /**
- * card#12747 — A DEPARTURE's WAY TO THE ELEVATOR, BY ITS CALL PLATE (§ 6.2's walk note item 9; the operator, 2026-11-01:
- * *"When agents go to the elevator, they should go to the buttons first (pause to press the button), and then move to the
- * waiting queue"*): from `from` at frame `start`, its walk to its plate's standing point (`callPoint()`), the `stand` it
- * presses there for § 12's *Call press*, and its route from there to the threshold — `{ press, walk, tier }`, `press`
- * the queue part's `{ walk, stand, plate, gap, line }` (`line` the frames it waits for the plates before it walks, 0 here;
- * `queueLater()`), `tier` the looser of the two routes' clearance tiers. Where either route is closed, or there is no
- * plate, the departure walks `straight` — its route from `from` to the threshold — with no press, as before the plates.
+ * A DEPARTURE's WAY TO THE ELEVATOR, BY ITS CALL PLATE (§ 6.2's walk note item 9): from `from` at frame `start`, its
+ * walk to its plate's standing point (`callPoint()`), the `stand` it presses there for § 12's *Call press*, and its
+ * route from there to the threshold — `{ press, walk, tier }`, `press` the queue part's `{ walk, stand, plate, gap,
+ * line }` (`line` the frames it waits for the plates before it walks, 0 here; `queueLater()`), `tier` the looser of the
+ * two routes' clearance tiers. Where either route is closed, or there is no plate, the departure walks `straight` — its
+ * route from `from` to the threshold — with no press.
  *
  * @param {function({x: number, y: number}, {x: number, y: number}): ?{points: list<object>, tier: string}} routed
  * @param {{points: list<object>, tier: string}} straight
@@ -899,7 +894,7 @@ function wayOut(routed, straight, from, start, door, call) {
     return Object.freeze({
         press: Object.freeze({ walk, stand, plate: call.plate, gap: call.gap, line: 0 }),
         walk: walkLeg(stand.start + stand.frames, back.points),
-        tier: CLEARANCE_TIERS[Math.max(CLEARANCE_TIERS.indexOf(there.tier), CLEARANCE_TIERS.indexOf(back.tier))],
+        tier: worstTier(there.tier, back.tier),
     });
 }
 
@@ -1750,32 +1745,97 @@ export function buildScene(frame, input) {
     });
 }
 
+/** The order a floor's tables and doors are held in: by their room's `install_id`, then their tile's index. */
+const byRoomThenTile = (a, b) => ((a.room ?? '') < (b.room ?? '') ? -1 : (a.room ?? '') > (b.room ?? '') ? 1 : a.index - b.index);
+
+/** Walker `w`'s routes on the lattice of its own `body`: from one point to another, or `null` where none connects them. */
+function tripRoutes(walking, w, body) {
+    return (from, to) => {
+        const r = walking.route(w.seat_key, w.anchor, from, to, body);
+
+        return r === null ? null : { points: r.points, tier: r.tier };
+    };
+}
+
 /**
- * card#12749 — THE SNACK CORNER OF ONE SCENE (FLOOR.md § 6.6 items 3 and 4): `tables`, the map's snack tables; `walkers`,
- * every character this scene draws at a desk or a stool that a trip could take — each with its anchor, its body, whether
- * its hold permits a trip now (`eligible`: A25's held rendering draws motion), whether its hold has ended while it is
- * still drawn at its desk (`recalled`: the held field left `SNACK_HELD` — a recall walks it home, § 6.6 item 5), and
- * whether it is BUSY (`busy`: its held state is `working` — the seat's `render_state`, the intern's `activity_state` —
- * card#12785, whose walker carries a food thought); `schedule(key, fromS, toS)`, `snackBreaks()` over the scene's seeded
- * draw; `thoughts(effect)`, a trip's two bubbles over its walker (`tripThoughts()`) — its food line from
- * `snack-lines.js` and its return line from `return-lines.js` (card#13521); and `plan(walker, break, taken)`, the trip
- * itself.
+ * The target `t` of `targets` with the shortest route `r = routeTo(t)`, as `{ t, r }` — the first of equals, so a tie
+ * falls by the targets' own order — or `null` where `routeTo` answers `null` for every one.
+ */
+function nearestBy(targets, routeTo) {
+    let best = null;
+
+    for (const t of targets) {
+        const r = routeTo(t);
+
+        if (r !== null && (best === null || polylineLength(r.points) < polylineLength(best.r.points))) {
+            best = { t, r };
+        }
+    }
+
+    return best;
+}
+
+/**
+ * THE EFFECT RECORD EVERY TRIP SHARES — a snack trip's and a restroom visit's: walker `w`'s identity, its break's second and
+ * dwell, its spot, its drawn frame and its legs. `own` is the members of its kind alone, laid between the break's and the
+ * spot's; each kind adds after these what it times off its legs, its `frames` last.
+ */
+function tripBase(w, brk, { animation_id, leg_kind, own, spot, clearance, lattice_key, size, box, character, legs }) {
+    const intern = w.kind === 'intern';
+
+    return {
+        animation_id,
+        ...form(animation_id, false),
+        cause: null,
+        install_id: w.install_id,
+        seat_id: w.seat_id,
+        species: w.species,
+        ...(intern ? { intern_key: w.key, call_id: w.call_id, intern_seat_key: w.intern_seat_key, slot: w.slot } : {}),
+        walker_key: w.key,
+        leg_kind,
+        start_s: brk.start_s,
+        dwell_s: brk.dwell_s,
+        ...own,
+        spot,
+        anchor: w.anchor,
+        route: 'routed',
+        clearance,
+        lattice_key,
+        size,
+        frame: intern ? Object.freeze({ w: STOOL_FRAME, h: STOOL_H }) : Object.freeze((({ w: fw, h: fh }) => ({ w: fw, h: fh }))(characterOverdraw(box, character).overdraw)),
+        frame_interval_ms: 1000 / LOOP_FPS,
+        door: null,
+        side: null,
+        legs,
+    };
+}
+
+/**
+ * THE SNACK CORNER OF ONE SCENE (FLOOR.md § 6.6 items 3 and 4): `tables`, the map's snack tables; `walkers`, every
+ * character this scene draws at a desk or a stool that a trip could take — each with its anchor, its body, whether its
+ * hold permits a trip now (`eligible`: A25's held rendering draws motion), whether its hold has ended while it is still
+ * drawn at its desk (`recalled`: the held field left `SNACK_HELD` — a recall walks it home, § 6.6 item 5), and whether
+ * it is BUSY (`busy`: its held state is `working` — the seat's `render_state`, the intern's `activity_state` — whose
+ * walker carries a food thought); `schedule(key, fromS, toS)`, `snackBreaks()` over the scene's seeded draw;
+ * `thoughts(effect)`, a trip's two bubbles over its walker (`tripThoughts()`) — its food line from `snack-lines.js` and
+ * its return line from `return-lines.js`; and `plan(walker, break, taken, from)`, the trip itself.
  *
  * `plan()` answers `null` where the floor holds no table of the walker's height (a plain floor, nothing to narrate),
  * `{ no_route }` where no such table can be reached (narrated once by the screen for a desk inside a room's grid),
  * `{ full }` past the last spot, and otherwise the trip's effect: the table nearest by route length from the walker's
- * anchor to its spot 0 (ties by room, then tile), the lowest spot of it that no trip in `taken` stands on, walks to or
- * stands within the spacing of, and three legs from the trip's own start — `walk` from the anchor to the spot, `stand`
- * for the dwell, `walk` home — on `route()`, at § 12's *Walk speed*. Spot 0 is § 12's *Snack spot*; the rest are
- * `spotsNear()`'s from it at *Snack spacing* on the visitor's own lattice. Nothing here starts a trip, and nothing here
- * decides whether a trip draws its thought: the screen reads `busy` off the walker each render (§ 6.6 item 4).
+ * anchor — from `from`, where it is given — to its spot 0 (ties by room, then tile), the lowest spot of it that no trip
+ * in `taken` stands on, walks to or stands within the spacing of, and three legs from the trip's own start — `walk` from
+ * that same point to the spot, `stand` for the dwell, `walk` home to the anchor — on `route()`, at § 12's *Walk speed*.
+ * Spot 0 is § 12's *Snack spot*; the rest are `spotsNear()`'s from it at *Snack spacing* on the visitor's own lattice.
+ * Nothing here starts a trip, and nothing here decides whether a trip draws its thought: the screen reads `busy` off the
+ * walker each render (§ 6.6 item 4).
  */
 function snackCorner(tables, desks, models, anchors, walking, input, box) {
     const draw = typeof input.draw === 'function' ? input.draw : null;
     const reduce = input.reduce === true;
     const character = input.character;
     const bodyOf = (visitor) => (visitor === 'seat' ? walkerSize(character) : INTERN_SIZE);
-    const ordered = [...tables].sort((a, b) => ((a.room ?? '') < (b.room ?? '') ? -1 : (a.room ?? '') > (b.room ?? '') ? 1 : a.index - b.index));
+    const ordered = [...tables].sort(byRoomThenTile);
     // Each table's spots on its visitor's lattice, built on the first ask.
     const spotsOf = new Map();
     const spots = (t) => {
@@ -1825,7 +1885,7 @@ function snackCorner(tables, desks, models, anchors, walking, input, box) {
             // The held field left A25's values and the desk still draws its character: a trip in flight walks it home.
             recalled: model.character === true && (model.snack_held ?? null) === null,
             busy: model.render_state?.value === 'working',
-            // card#12786: the restroom break's hold (A26), read off its own half as `eligible` is off A25's.
+            // The restroom break's hold (A26), read off its own half as `eligible` is off A25's.
             restroom_eligible: model.restroom_held?.motion === true,
         }));
 
@@ -1851,7 +1911,7 @@ function snackCorner(tables, desks, models, anchors, walking, input, box) {
         }
     }
 
-    // `from`: card#12786 (§ 6.7 item 7) — a break handed over from the walker's restroom visit walks from the threshold,
+    // `from` (§ 6.7 item 7): a break handed over from the walker's restroom visit walks from the threshold,
     // not from the anchor; its walk home is to the anchor all the same.
     const plan = (w, schedule, taken, from = null) => {
         const visitor = w.kind;
@@ -1864,25 +1924,12 @@ function snackCorner(tables, desks, models, anchors, walking, input, box) {
 
         const body = bodyOf(visitor);
         const spacing = snackSpacing(body);
-        const routed = (from, to) => {
-            const r = walking.route(w.seat_key, w.anchor, from, to, body);
-
-            if (r === null) {
-                return null;
-            }
-
-            return { points: r.points, tier: r.tier };
-        };
-        let best = null;
-
-        for (const t of mine) {
+        const routed = tripRoutes(walking, w, body);
+        const best = nearestBy(mine, (t) => {
             const s0 = spots(t)(0);
-            const r = s0 === null ? null : routed(start, s0.at);
 
-            if (r !== null && (best === null || polylineLength(r.points) < polylineLength(best.r.points))) {
-                best = { t, r };
-            }
-        }
+            return s0 === null ? null : routed(start, s0.at);
+        });
 
         if (best === null) {
             return Object.freeze({ no_route: true });
@@ -1910,40 +1957,30 @@ function snackCorner(tables, desks, models, anchors, walking, input, box) {
             const stand = Object.freeze({ kind: 'stand', start: out.frames, frames: schedule.dwell_s * LOOP_FPS, at: s.at, why: 'snack' });
             const back = walkLeg(stand.start + stand.frames, home.points);
             const legs = Object.freeze([out, stand, back]);
-            const intern = visitor === 'intern';
 
             return Object.freeze({
-                animation_id: 'A25',
-                ...form('A25', false),
-                cause: null,
-                install_id: w.install_id,
-                seat_id: w.seat_id,
-                species: w.species,
-                ...(intern ? { intern_key: w.key, call_id: w.call_id, intern_seat_key: w.intern_seat_key, slot: w.slot } : {}),
-                walker_key: w.key,
-                leg_kind: 'snack',
-                start_s: schedule.start_s,
-                dwell_s: schedule.dwell_s,
-                // card#12785: the break's food line, an index into `snack-lines.js`'s list — drawn only while the walker
-                // is busy, which the screen reads off the walker each render (`thought` on the effect it hands the painter);
-                // card#13521: its return line, an index into `return-lines.js`'s snack list, under the same condition.
-                line: schedule.line,
-                return_line: schedule.return_line,
-                // What the walker takes at the table and acts out on its stand there (`snack-act.js`).
-                item: schedule.item,
-                table: best.t.id,
-                table_kind: best.t.kind,
-                spot: Object.freeze({ table: best.t.id, index: k, at: s.at, spacing }),
-                anchor: w.anchor,
-                route: 'routed',
-                clearance: CLEARANCE_TIERS[Math.max(CLEARANCE_TIERS.indexOf(there.tier), CLEARANCE_TIERS.indexOf(home.tier))],
-                lattice_key: walking.key,
-                size: body,
-                frame: intern ? Object.freeze({ w: STOOL_FRAME, h: STOOL_H }) : Object.freeze((({ w: fw, h: fh }) => ({ w: fw, h: fh }))(characterOverdraw(box, character).overdraw)),
-                frame_interval_ms: 1000 / LOOP_FPS,
-                door: null,
-                side: null,
-                legs,
+                ...tripBase(w, schedule, {
+                    animation_id: 'A25',
+                    leg_kind: 'snack',
+                    own: {
+                        // The break's food line and return line, indexes into `snack-lines.js`'s list and `return-lines.js`'s
+                        // snack list — drawn only while the walker is busy, which the screen reads off the walker each render
+                        // (`thought` on the effect it hands the painter).
+                        line: schedule.line,
+                        return_line: schedule.return_line,
+                        // What the walker takes at the table and acts out on its stand there (`snack-act.js`).
+                        item: schedule.item,
+                        table: best.t.id,
+                        table_kind: best.t.kind,
+                    },
+                    spot: Object.freeze({ table: best.t.id, index: k, at: s.at, spacing }),
+                    clearance: worstTier(there.tier, home.tier),
+                    lattice_key: walking.key,
+                    size: body,
+                    box,
+                    character,
+                    legs,
+                }),
                 frames: back.start + back.frames,
             });
         }
@@ -1976,26 +2013,27 @@ function spotTaken(taken, id, k, at, spacing) {
 const NO_SPOT = Object.freeze({ full: true });
 
 /**
- * card#12786 — THE RESTROOM DOOR OF ONE SCENE (FLOOR.md § 6.7 items 2–5): `doors`, the map's restroom doors, each with its
+ * THE RESTROOM DOOR OF ONE SCENE (FLOOR.md § 6.7 items 2–5): `doors`, the map's restroom doors, each with its
  * threshold (`null` where none is open) and the rects the painter draws its leaf, its field and its occupant at; `schedule
  * (key, fromS, toS)`, the walker's restroom chain (`snackBreaks()` under `RESTROOM_CHAIN`); `thoughts(effect)`, a visit's
- * two bubbles over its walker (`tripThoughts()`) — the restroom line and its return line (card#13521); `spot(doorId, k)`;
+ * two bubbles over its walker (`tripThoughts()`) — the restroom line and its return line; `spot(doorId, k)`;
  * and `plan(walker, break, { from, taken, turn, clear })`, the visit — `turn(doorId)` the frame, from the visit's start,
- * the door is free for it, and `clear(doorId)` (card#12841) the frame every walker who came out of it before is clear of
+ * the door is free for it, and `clear(doorId)` the frame every walker who came out of it before is clear of
  * its lane (§ 12's *Restroom lane*, each door's `lane`).
  *
  * The walkers are the snack corner's (`snack.walkers`), each with its `restroom_eligible` hold. `plan()` answers `null`
  * where the floor holds no door (or reduced motion, or no seeded draw), `{ no_route }` where no door's threshold can be
- * reached, `{ full }` where the walker must wait and no waiting spot is free, and otherwise the visit's effect: the door
- * nearest by route length from where it sets off (ties by room, then tile); and its legs from the visit's own start —
- * `walk` to the threshold where the door is free when it arrives (`turn()`, the frame the door frees, at or before its
- * arrival) and the lane is clear when its feet enter it (`clear()`, at or before that frame — card#12841), else `walk` to
- * the lowest waiting spot no trip in `taken` holds, `stand` there (`wait`) until the later of the two, and `walk` the
- * spot's path to the threshold; then `stand` at the threshold while the leaf opens (`door`), `inside` through the
- * closing, the dwell and the opening, and `walk` home. With it, the door's leaf timeline (`leaf`), the field's occupied
- * frames (`occupied`) and the frames the door is held (`claim`), all in the visit's frames, and the door's `lane`. Spots
- * past the threshold are `spotsNear()`'s at § 12's *Queue spacing* on the SEAT's lattice, clear of both snack spot 0s and
- * of the threshold, and — card#12841 — none in the door's lane: the lane is `spotsNear()`'s `avoid`, as the elevator's.
+ * reached, `{ full }` where the walker must wait and no waiting spot is free, and otherwise the visit's effect: the
+ * door nearest by route length from the walker's anchor, wherever it sets off from (ties by room, then tile); and its
+ * legs from the visit's own start — `walk` to the threshold where the door is free when it arrives (`turn()`, the frame
+ * the door frees, at or before its arrival) and the lane is clear when its feet enter it (`clear()`, at or before that
+ * frame), else `walk` to the lowest waiting spot no trip in `taken` holds, `stand` there (`wait`) until the later of
+ * the two, and `walk` the spot's path to the threshold; then `stand` at the threshold while the leaf opens (`door`),
+ * `inside` through the closing, the dwell and the opening, and `walk` home. With it, the door's leaf timeline (`leaf`),
+ * the field's occupied frames (`occupied`) and the frames the door is held (`claim`), all in the visit's frames, and
+ * the door's `lane`. Spots past the threshold are `spotsNear()`'s at § 12's *Queue spacing* on the SEAT's lattice,
+ * clear of both snack spot 0s and of the threshold, and none in the door's lane: the lane is `spotsNear()`'s `avoid`,
+ * as the elevator's.
  */
 function restroomDoor(doors, snack, walking, input, box) {
     const draw = typeof input.draw === 'function' ? input.draw : null;
@@ -2005,7 +2043,7 @@ function restroomDoor(doors, snack, walking, input, box) {
     const seat = walkerSize(character);
     const grid = doors.length === 0 ? null : walking.grid(seat);
     const spacing = queueSpacing(character);
-    const ordered = [...doors].sort((a, b) => ((a.room ?? '') < (b.room ?? '') ? -1 : (a.room ?? '') > (b.room ?? '') ? 1 : a.index - b.index));
+    const ordered = [...doors].sort(byRoomThenTile);
     // § 12's *Restroom threshold*: under the door's centre, *Walker clearance*'s depth plus 1 px below its foot, snapped to
     // its cell on the seat's lattice; where that cell is not open at `clear`, the nearest cell on its row that is, its
     // centre within the door's width, ties to the left; none, no threshold.
@@ -2014,7 +2052,7 @@ function restroomDoor(doors, snack, walking, input, box) {
 
         return blockedFor(grid, { key: null, anchor: centre }, CLEARANCE_TIERS[0])[c[1] * grid.cols + c[0]] === 0;
     };
-    // card#13033 — a SIDE door's: beside the doorway's centre line, *Walker clearance*'s depth plus 1 px into the room from
+    // A SIDE door's: beside the doorway's centre line, *Walker clearance*'s depth plus 1 px into the room from
     // the wall face, snapped; where that cell is not open at `clear`, the next cell on its row into the room that is, no
     // deeper than one drawn body's height from the face — the search STOPPING at the first blocked cell past the wall's own
     // halo (centre farther than half the body plus the side margin from the face), which is another piece's or a desk's:
@@ -2127,26 +2165,15 @@ function restroomDoor(doors, snack, walking, input, box) {
 
         const body = w.kind === 'seat' ? seat : INTERN_SIZE;
         const start = from ?? w.anchor;
-        const routed = (a, b) => {
-            const r = walking.route(w.seat_key, w.anchor, a, b, body);
-
-            return r === null ? null : { points: r.points, tier: r.tier };
-        };
-        let best = null;
-
-        for (const d of usable) {
-            const r = routed(w.anchor, d.threshold);
-
-            if (r !== null && (best === null || polylineLength(r.points) < polylineLength(best.r.points))) {
-                best = { d, r };
-            }
-        }
+        const routed = tripRoutes(walking, w, body);
+        // Nearest to the anchor even where the visit sets off from another point (`from`).
+        const best = nearestBy(usable, (d) => routed(w.anchor, d.threshold));
 
         if (best === null) {
             return Object.freeze({ no_route: true });
         }
 
-        const d = best.d;
+        const d = best.t;
         const thr = d.threshold;
         const direct = from === null ? best.r : routed(start, thr);
         const back = routed(thr, w.anchor);
@@ -2158,7 +2185,7 @@ function restroomDoor(doors, snack, walking, input, box) {
         const stand = (from_, frames, where, why) => Object.freeze({ kind: 'stand', start: from_, frames, at: where, why });
         const walkOut = walkLeg(0, direct.points);
         // The frame, from the visit's start, the door is free for this visitor (the holder's: every visit admitted to it
-        // before this one has freed it), and — card#12841 — the frame every walker who came out of it before is clear of
+        // before this one has freed it), and the frame every walker who came out of it before is clear of
         // its lane; and the frame this one's walk straight to the door would set foot in that lane.
         const free = turn(d.id);
         const cleared = laneFree(d.id);
@@ -2197,7 +2224,7 @@ function restroomDoor(doors, snack, walking, input, box) {
 
             lead = [out, stand(out.frames, leave - out.frames, found.s.at, 'wait'), board];
             spot = Object.freeze({ table: d.id, index: found.k, at: found.s.at, spacing });
-            tier = CLEARANCE_TIERS[Math.max(CLEARANCE_TIERS.indexOf(tier), CLEARANCE_TIERS.indexOf(found.there.tier))];
+            tier = worstTier(tier, found.there.tier);
         }
 
         const reached = lead[lead.length - 1];
@@ -2206,37 +2233,27 @@ function restroomDoor(doors, snack, walking, input, box) {
         const inside = Object.freeze({ kind: 'inside', start: atDoor.start + D.open, frames: D.close + dwell + D.open, at: thr });
         const home = walkLeg(inside.start + inside.frames, back.points);
         const legs = Object.freeze([...lead, atDoor, inside, home]);
-        const intern = w.kind === 'intern';
 
         return Object.freeze({
-            animation_id: 'A26',
-            ...form('A26', false),
-            cause: null,
-            install_id: w.install_id,
-            seat_id: w.seat_id,
-            species: w.species,
-            ...(intern ? { intern_key: w.key, call_id: w.call_id, intern_seat_key: w.intern_seat_key, slot: w.slot } : {}),
-            walker_key: w.key,
-            leg_kind: 'restroom',
-            start_s: brk.start_s,
-            dwell_s: brk.dwell_s,
-            // card#13521: the walk back's line, an index into `return-lines.js`'s restroom list.
-            return_line: brk.return_line,
-            restroom: d.id,
-            threshold: thr,
-            // card#12841: the door's lane, which the holder reads this walker's way out of (`laneFrame()`).
-            lane: d.lane,
-            spot,
-            anchor: w.anchor,
-            route: 'routed',
-            clearance: CLEARANCE_TIERS[Math.max(CLEARANCE_TIERS.indexOf(tier), CLEARANCE_TIERS.indexOf(back.tier))],
-            lattice_key: walking.key,
-            size: body,
-            frame: intern ? Object.freeze({ w: STOOL_FRAME, h: STOOL_H }) : Object.freeze((({ w: fw, h: fh }) => ({ w: fw, h: fh }))(characterOverdraw(box, character).overdraw)),
-            frame_interval_ms: 1000 / LOOP_FPS,
-            door: null,
-            side: null,
-            legs,
+            ...tripBase(w, brk, {
+                animation_id: 'A26',
+                leg_kind: 'restroom',
+                own: {
+                    // The walk back's line, an index into `return-lines.js`'s restroom list.
+                    return_line: brk.return_line,
+                    restroom: d.id,
+                    threshold: thr,
+                    // The door's lane, which the holder reads this walker's way out of (`laneFrame()`).
+                    lane: d.lane,
+                },
+                spot,
+                clearance: worstTier(tier, back.tier),
+                lattice_key: walking.key,
+                size: body,
+                box,
+                character,
+                legs,
+            }),
             // The door's leaf (§ 12's *Restroom door motion*, the elevator's leaves' frames): opening as the walker
             // arrives at the threshold, closing over it, opening when the dwell ends, closing a step after it walks away.
             leaf: Object.freeze([
