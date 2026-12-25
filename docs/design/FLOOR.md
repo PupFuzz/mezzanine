@@ -1234,7 +1234,18 @@ no fact and are not [§ 12](#12-every-number-and-where-it-comes-from) rows — t
   because a scroll container inside a `touch-action: none` ancestor does not inherit that value (Pointer
   Events Level 3 § 8.2 resolves `touch-action` per element), so a directory left at `auto` would have the
   browser scroll it natively and cancel the pointer stream the hand-off reads, and the edge hand-off above
-  would never fire. The keyboard's focus on a plaque's
+  would never fire. ⭐ **What the list holds below its edge is said in words, on a button under it** (card#15555):
+  *3 more floors below*, with *, alerts on 1 floor* after it where an attention row is among what is hidden — a row of the face's own under the
+  list, which gives it the room, so it never stands over a plaque; in the title's ink and ground; and a real button, whose
+  press scrolls the list on until the first plaque not read whole is at the top (a plaque already there and taller than
+  the list moves by half of it). **It is absent while nothing is below**: the list fits, or is at its end, or is no
+  scroller at all, docked and flowing. The two counts are separate. A floor is counted as
+  below while its name is past the edge, and as having alerts while an attention row its plaque carries is past it — that
+  row and no second rule — so a floor half shown, its name in view and its attention row not, is in the second alone, and
+  one whose attention rows are read whole is in neither. Where only the rest of a floor already named is past the edge the
+  words are *More below*, or *More below, alerts on 1 floor*. The words are re-read on a scroll, on every paint
+  (the 1 s tick's included) and when the face changes size — a resize, a zoom, a dock. A press that
+  reaches the end takes the button away, and the keyboard's focus goes to the last floor's link. The keyboard's focus on a plaque's
   link scrolls the directory to it — the browser's own scroll-into-view inside the directory's box — and
   brings the camera to the board where the board is not wholly in view (the lobby screen's `focusBoard()`,
   `focusOn()` over the board's rect, as a plate's focus moved the camera). **Every line is read whole**:
@@ -1428,7 +1439,8 @@ in CI: `tools/design/README.md`). How each is done is the code's own docblocks'.
     each by run and element, a list card#12187 empties: the title's one-line cut on the phone's fitted board goes with
     that board (claim 14), and the container rule that cut it is retired. (held by:
     T::test_green_the_directory_scrolls_inside_its_box_and_every_line_reads_whole; B check 'clip')
-11. **Focus brings the board — on the board.** The keyboard's focus on a plaque's link with the board not wholly in view
+11. **Focus brings the board — on the board.** The keyboard's focus on a plaque's link, or on the button under the list
+    (claim 16), with the board not wholly in view
     brings the camera to the board's rect, and moves nothing when it is in view; docked (claim 14) the camera moves nothing
     and the browser scrolls the page to the link. (held by:
     `server/tests/Feature/Floor/TheBuildingCameraMovesTheViewerAndNeverTheFleetTest.php`::test_green_a_focus_out_of_view_is_brought_into_it_and_one_in_view_moves_nothing)
@@ -1473,6 +1485,12 @@ in CI: `tools/design/README.md`). How each is done is the code's own docblocks'.
 15. **What a screen reader reads.** A screen reader reads each plaque's link by its accessible name, each marker by its
     name, and the rows in document order. (declared, unchecked: not wired — a check could read the browser's
     accessibility tree; none is built)
+16. **What is below the edge.** The button under the list is shown while a plaque runs past the list's edge and hidden
+    otherwise, says how many floors' names are below and how many floors, the half-shown one included, have an attention row there, stands clear of the list inside the
+    face, and is one element across every paint, so a focus on it stays; pressed to the end it leaves the focus on the last
+    floor's link. (held by: `server/tests/Feature/Lobby/TheDirectorySaysWhatIsBelowTest.php`;
+    `server/tests/Feature/Lobby/LobbyPageWiringTest.php`::test_the_page_wires_the_ride_and_the_rooms_camera_to_the_screen;
+    B check 'more', B check 'transition')
 
 ⚠ **This paragraph said *per install* and `installs[].install_id` until card#9267**, which is what
 the reference was drawn against and what the empty layout still composes; a plate is a floor, and a
@@ -1762,8 +1780,28 @@ stamp instead, so a reader can always see which moment those numbers describe.
 | **badges** | every member of `badges[]`, each row opening with the badge's id as text, then its meaning and its counter value from `detail`, the 24 h window for a counter-derived badge (*its counter rose within the last 24 h*), and **one cluster-scoped** *oldest badge since HH:MM* line — `badges_since` is the minimum over the present members and is never stamped on an individual badge ([§ 7.2](#72-badges-every-member-has-a-render)) | `badges[]`, `badges_since`, `detail` |
 | **session** | `session_id`, start (seat clock), `source`, `project_label`, `harness_label`, `model_label` | `session.*`, `model_label` |
 | **console** — an operator's only | ***Open console on claude.ai***, a link to the seat's current session console that opens in a new tab (`target="_blank" rel="noopener noreferrer"`); **no line at all** when the response carries no `console_url` or carries it `null` ([§ 5.2](#52-the-drill-down)) | `detail`'s `console_url` |
-| **compose** — an operator's only | card#9417: a target line naming where a message goes — the seat's board card when the task is answered by `board_card`, else the refusal [BOARD-TASK § 15.6](BOARD-TASK.md#156-target-resolution) names — a text box, a button beside a card target, and a receipt line. **Every sentence the block can show is a row of [BOARD-TASK § 15.11](BOARD-TASK.md#1511-failure-paths-and-every-sentence-the-panel-renders)'s table, which this document cites and does not restate.** Rendered under `@can('operate')`, so an observer's page carries no compose slot at all; drawn disabled, never hidden, when compose is not configured; the post carries the rendered target label as its `expected_ref` | `task.source`, `task.ref`, `protocol_agent_name`, `protocol_agent_name_check`, and the compose route's response (BOARD-TASK § 15.11) |
+| **compose** — an operator's only | card#9417: a target line naming where a message goes — the seat's board card when the task is answered by `board_card`, else the refusal [BOARD-TASK § 15.6](BOARD-TASK.md#156-target-resolution) names — a text box, a button beside a card target, and a receipt line. **Every sentence the block can show is a row of [BOARD-TASK § 15.11](BOARD-TASK.md#1511-failure-paths-and-every-sentence-the-panel-renders)'s table, which this document cites and does not restate.** Rendered under `@can('operate')`, so an observer's page carries no compose slot at all; never hidden for a missing credential: when compose is not configured, or is refused for the desk, the target line gives the reason and there is no button and no box to type in — a box already holding a message stays, read-only ([BOARD-TASK § 15.10](BOARD-TASK.md#1510-the-panel)); the post carries the rendered target label as its `expected_ref` | `task.source`, `task.ref`, `protocol_agent_name`, `protocol_agent_name_check`, and the compose route's response (BOARD-TASK § 15.11) |
 | **raw** | `state_version` and the applied `seq_epoch` / `last_seq`, so a rendered state can be correlated with the wire. `state_version` and `seq_epoch` are version-bearing; `last_seq` is one of the ten and is **`fetch-fresh`** under the transport block's stamp | `state_version`, `delivery.*` |
+
+**A label goes with its value.** A member [§ 5.6](#56-the-null-render-for-every-nullable-member) draws
+nothing for takes its label with it, and on a line of several members only its own part: the rest of the
+line stands, with a separator between the parts that show. A value § 5.6 words — *not reported*, *no data
+yet* — keeps its label.
+
+**The panel and the keyboard** (`drilldown/panel-focus.js`, on both floor routes). Selecting a desk moves
+focus to the panel itself, so its heading is what is read and the next Tab is its first control. Closing
+it — its button, **Escape** wherever on the page focus is, or the desk's retirement — hands the focus the
+panel held back to where the desk was opened: its row, for one opened from the list
+([§ 4.5](#45-the-viewport-rule-and-the-camera)), and otherwise, or with the row gone, the drawn desk. With
+no desk drawn, focus goes to the drawing, and on a floor nothing draws to the list's own disclosure. A
+page loaded on a desk's address keeps focus where the browser put it. The panel
+is **not modal**: nothing holds focus in it, and a reader who has gone back to the drawing is left there by
+the close and by every repaint. A repaint moves focus that is in the panel only when it withdraws or
+disables the control that had it — *Older activity* on the last page, *Post* while its post is out or once
+the desk's card has ended, an empty message box when that card ends — and then to the panel. Escape in the elevator's cab is the cab's
+([§ 4.5](#45-the-viewport-rule-and-the-camera)), and in an input method's composition the composition's.
+On the 3-D floor, focus handed back by a close does not move the camera, which a keyboard focus on a
+desk's name otherwise does.
 
 **The desk's render, the unrecognised values, the open-call count, the monitor and the badge ids are read
 off the seat object alone**, so each draws whether or not the detail request answered
@@ -1884,7 +1922,12 @@ floor segment now names another floor opens that floor and reads this notice (op
   in the first of the sections below the room, a `<details>` closed by default and reached as a
   disclosure by its heading's words ([§ 4.2](#42-the-floor)'s chrome list; the operator's ruling on
   card#11045):
-  one row per seat, **every fact the desk model emits** for the seat, each as the string the model
+  one row per seat **of the floor drawn above it** — every seat at a drawn desk, and every seat in the
+  overflow row ([§ 3.2](#32-the-desk-slot-function)) — and no seat of another floor. While the page
+  holds no layout it cannot tell which floor a seat is on, so the list holds every seat the client
+  holds ([§ 9](#9-failure-paths-and-their-observables) F17: *every seat stays reachable*); on a floor
+  the building does not have ([§ 4.4](#44-routes-and-what-each-one-fetches)) it holds none.
+  Each row gives **every fact the desk model emits** for the seat, each as the string the model
   already decided, in full where the drawing cuts a string to fit its box. **No list of those facts is
   written here**: the list view is a function over the desk model's output, and [Appendix B](#appendix-b--what-an-implementer-builds-from-this)
   row 15's guard holds every member of that output either rendered on the row or excluded by name, so
@@ -1892,7 +1935,9 @@ floor segment now names another floor opens that floor and reads this notice (op
   The rule is here because a list that dropped [§ 7](#7-degradation--how-a-degraded-seat-is-unmistakable)'s marks would be the page's one text render
   showing a degraded seat marked by its raw badge id alone. The list stands BESIDE the drawing and
   never in its place: replacing the drawing with it at some size is the rule the operator's ruling
-  above removed.
+  above removed. **A repaint keeps the reader's place in the list**: a seat's row is one element for as
+  long as the seat is listed, only its changed text is written, and where the order changes the row the
+  keyboard is on is not moved — the others are placed around it (`server/public/js/wire/arrange.js`).
 - **Capabilities the implementer must have, and nothing further:** a renderer able to draw the map and
   the characters **at any camera zoom without resampling artefacts** — that is, a
   **resolution-independent** one, which is a property rather than a technology and is the property

@@ -281,6 +281,13 @@ textarea {
     background: var(--ground-deep);
 }
 
+/* Text to read and copy, not to edit: the panel's own surface in place of a well, and a broken edge. */
+textarea:read-only {
+    border-style: dashed;
+    background: var(--panel);
+    color: var(--dim);
+}
+
 form label {
     display: block;
     margin-top: 12px;
@@ -470,6 +477,15 @@ main > section.lobby {
     display: flex;
     flex-direction: column;
     gap: 6px;
+}
+
+/* What the list holds below its edge: a button of its own row under the list, never over a plaque. */
+.lobby .lobby-directory-more {
+    flex: none;
+    justify-content: center;
+    background: var(--lobby-sign);
+    color: var(--lamp);
+    outline-offset: -4px;
 }
 
 .lobby .lobby-plaque {
@@ -1505,6 +1521,11 @@ main > section.lobby {
 #floor-panel ol {
     margin: 4px 0;
     color: var(--dim);
+}
+
+/* A line of several parts, each hidden with its value: a separator before every part that has one shown before it. */
+#floor-panel .panel-parts > :not([hidden]) ~ :not([hidden])::before {
+    content: "\00B7  " / "";
 }
 
 /* ── The camera's gesture hint — every camera page, one line (card#11045, `resources/views/partials/camera-hint`) ── */

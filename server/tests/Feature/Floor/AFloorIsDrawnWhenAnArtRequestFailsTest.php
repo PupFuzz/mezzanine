@@ -3,10 +3,8 @@
 namespace Tests\Feature\Floor;
 
 use App\Floor\FurnitureBox;
-use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use PHPUnit\Framework\Attributes\DataProvider;
-use Tests\Feature\Support\DrivesAShippedClientModule;
 use Tests\TestCase;
 
 /**
@@ -17,20 +15,10 @@ use Tests\TestCase;
  */
 class AFloorIsDrawnWhenAnArtRequestFailsTest extends TestCase
 {
-    use DrivesAShippedClientModule;
     use RefreshDatabase;
+    use StartsTheFloorPage;
 
     private const PAGES = ['/floor/aimla', '/floor/aimla/3d'];
-
-    protected function moduleDir(): string
-    {
-        return $this->jsRoot().'/floor';
-    }
-
-    protected function probeScript(): string
-    {
-        return __DIR__.'/floor-art-loss-probe.mjs';
-    }
 
     /** @return array<string, array{0: string|null, 1: int|null}> [the refused path, how many of its requests] */
     public static function losses(): array
@@ -80,47 +68,12 @@ class AFloorIsDrawnWhenAnArtRequestFailsTest extends TestCase
     }
 
     /**
-     * One floor page's wiring started, with one art path's requests refused.
+     * One floor page's wiring started over the four-seat snapshot, with one art path's requests refused.
      *
-     * @return array{desks: int|null, asked: list<string>}
+     * @return array<string, mixed>
      */
     private function started(string $path, ?string $refuse, ?int $times, ?string $dir = null): array
     {
-        $html = $this->page($path);
-        $this->assertGreaterThan(0, preg_match_all('/\sid="([^"]+)"/', $html, $ids));
-
-        $run = json_decode((string) file_get_contents(__DIR__.'/fixtures/fx-snapshot-4.json'), true)['runs']['slots'];
-
-        return $this->probe([
-            'ids' => $ids[1],
-            'root' => $this->rootData($html),
-            'http' => array_map(static fn (array $responses): array => $responses[0]['body'], $run['http']),
-            'refuse' => $refuse,
-            'times' => $times,
-        ], $dir);
-    }
-
-    private function page(string $path): string
-    {
-        return $this->actingAs(User::factory()->twoFactorConfirmed()->create())->get($path)->assertOk()->getContent() ?: '';
-    }
-
-    /**
-     * `#floor`'s data attributes, under the names the browser's `dataset` gives them.
-     *
-     * @return array<string, string>
-     */
-    private function rootData(string $html): array
-    {
-        $this->assertSame(1, preg_match('/<section id="floor"[^>]*>/', $html, $tag), 'the page serves no #floor');
-        preg_match_all('/\sdata-([a-z-]+)="([^"]*)"/', $tag[0], $m, PREG_SET_ORDER);
-
-        $data = [];
-
-        foreach ($m as [, $name, $value]) {
-            $data[lcfirst(str_replace('-', '', ucwords($name, '-')))] = html_entity_decode($value);
-        }
-
-        return $data;
+        return $this->startedPage($path, $this->snapshotHttp(), $refuse, $times, $dir);
     }
 }

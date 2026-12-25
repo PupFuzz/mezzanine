@@ -45,8 +45,9 @@ const seat = payload.seat ?? null;
 
 /** The DOM calls `main.js` makes, and not one more. */
 function stubRoot() {
-    // `parentElement` is the paragraph a slot shares with its label — `main.js` hides the two together.
-    const el = () => ({ textContent: '', dataset: {}, children: [], attributes: {}, parentElement: { hidden: false } });
+    // `parentElement` is the element a slot shares with its label — `main.js` hides the two together — and its `hidden` is
+    // `null` until the module writes it: a slot written alone leaves its line as the page has it.
+    const el = () => ({ textContent: '', dataset: {}, children: [], attributes: {}, parentElement: { hidden: null } });
     const slots = new Map();
     const doc = { createElement: (tag) => Object.assign(el(), { tag }) };
 
@@ -67,6 +68,7 @@ function stubRoot() {
             text: v.textContent,
             hidden: v.hidden === true,
             parent_hidden: v.parentElement.hidden === true,
+            parent_written: v.parentElement.hidden !== null,
             attributes: v.attributes,
             rows: v.children.map((c) => ({ text: c.textContent, data: c.dataset })),
         }])),

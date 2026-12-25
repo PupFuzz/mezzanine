@@ -123,7 +123,12 @@ export function floorLabels(container, group, { select, link, focused, ride }) {
                 event.preventDefault();
                 select(desk.seat_id);
             });
-            element.addEventListener('focus', () => {
+            element.addEventListener('focus', (event) => {
+                // Focus a closing panel hands back is not the reader going to the desk: the view stays where he left it.
+                if (event.relatedTarget?.closest('#floor-panel[hidden]')) {
+                    return;
+                }
+
                 const { slab, seat_id: seat } = held.get(idOf(label)).desk;
 
                 focused({ x: (slab.left + slab.right) / 2, z: (slab.back + slab.front) / 2 }, seat);

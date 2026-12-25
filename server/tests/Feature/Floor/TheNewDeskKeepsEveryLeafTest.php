@@ -583,8 +583,8 @@ class TheNewDeskKeepsEveryLeafTest extends TestCase
 
     public function test_11_the_panel_home_holds_without_detail_and_its_slots_are_the_pages(): void
     {
-        $dir = $this->mutatedModules(['../drilldown/main.js', "put(root, '[data-panel-quiet]', transport.quiet_age);",
-            "put(root, '[data-panel-quiet]', model.interns.sourced ? transport.quiet_age : null);"]);
+        $dir = $this->mutatedModules(['../drilldown/main.js', "putLabelled(root, '[data-panel-quiet]', transport.quiet_age);",
+            "putLabelled(root, '[data-panel-quiet]', model.interns.sourced ? transport.quiet_age : null);"]);
 
         $this->assertNotSame([], array_filter($this->probeRun([$dir])['results'][0]['findings'], fn ($f) => $f['rule'] === 'i-panel-without-detail'),
             'CONTROL (a slot drawn only when detail answered) did not red F11');

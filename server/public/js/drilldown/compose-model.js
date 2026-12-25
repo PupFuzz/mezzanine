@@ -106,16 +106,15 @@ export function fill(key, values = {}) {
 export function composeTarget(seat, unconfigured = null) {
     const ref = seat?.task?.source === 'board_card' ? seat.task.ref : null;
     const card = typeof ref === 'string' && CARD_REF.test(ref) ? ref : null;
-    const button = card === null ? null : fill('button', { card_a: card });
 
     if (unconfigured !== null) {
         const key = unconfigured.class === 'credential_shared' ? 'target_shared' : 'target_unconfigured';
 
-        return { key, line: fill(key, { key: unconfigured.key }), label: card, button, enabled: false };
+        return { key, line: fill(key, { key: unconfigured.key }), label: card, button: null, enabled: false };
     }
 
     if (card !== null) {
-        return { key: 'target_card', line: fill('target_card', { card_a: card }), label: card, button, enabled: true };
+        return { key: 'target_card', line: fill('target_card', { card_a: card }), label: card, button: fill('button', { card_a: card }), enabled: true };
     }
 
     if (seat?.protocol_agent_name_check === 'checked' && typeof seat.protocol_agent_name === 'string') {
