@@ -57,7 +57,7 @@ import { deskSlab, monitorFrame, rugAround } from './desk-geometry.js';
 import { DESK_H, MONITOR_TOP, PARTITION_H, ROOM_H, SCALE } from './door-view.js';
 import { CAB, CAB_FITTINGS } from './cab-paint.js';
 import { cabSpan, pointAt } from './route.js';
-import { ELEVATOR_DOOR } from './scene.js';
+import { ELEVATOR_DOOR } from './walk-parts.js';
 import { RESTROOM_DOOR } from './map-tiles.js';
 import { BIRD_LIFT, HOP_SCALE, arcLift } from './bird.js';
 import { keyOf } from '../wire/seat-key.js';

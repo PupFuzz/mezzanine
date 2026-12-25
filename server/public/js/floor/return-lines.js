@@ -5,7 +5,7 @@
  * when they are returning to their desk. Generate some random relevant thoughts do display that make sense on their way
  * back to the desk."*
  *
- * ⛔ THIS IS THE ONE HOME OF THE LINES. The scene picks one per break by the break's own seeded draw (`scene.js`'s
+ * ⛔ THIS IS THE ONE HOME OF THE LINES. The scene picks one per break by the break's own seeded draw (`trips.js`'s
  * `snackBreak()`, `draw(key, 'snack-return-line:' + start) mod` the first list's length, and `restroomBreak()`,
  * `draw(key, 'restroom-return-line:' + start) mod` the second's), so every viewer and every reload show one line for one
  * walk back; nothing else holds a copy, and AT-D3-32 and AT-D3-33 read the lists from here.

@@ -47,6 +47,8 @@ class ACharacterVisitsTheSnackCornerTest extends TestCase
 
     private const SCENE = '../floor/scene.js';
 
+    private const TRIPS = '../floor/trips.js';
+
     private const PAINTER = '../floor/painter.js';
 
     private const BODIES = '../floor3d/body-paint.js';
@@ -1038,7 +1040,7 @@ class ACharacterVisitsTheSnackCornerTest extends TestCase
     /** RED — the timer walk: the trip drawn whenever the break comes, whatever the held state. */
     public function test_red_the_timer_walk(): void
     {
-        $dir = $this->planted([self::SCENE, '            eligible: model.snack_held?.motion === true,', '            eligible: true,']);
+        $dir = $this->planted([self::TRIPS, '            eligible: model.snack_held?.motion === true,', '            eligible: true,']);
 
         $this->assertContains('[blocked-window] a walker at 5000 ms', $this->whoDefects($dir));
     }
@@ -1167,7 +1169,7 @@ class ACharacterVisitsTheSnackCornerTest extends TestCase
     /** RED — the item re-drawn: a break's item off its seeded draw, the guard on the trip sees it. */
     public function test_red_the_item_off_its_draw(): void
     {
-        $dir = $this->planted([self::SCENE, '        item: SNACK_ITEMS[draw(key, `snack-item:${start}`) % SNACK_ITEMS.length],',
+        $dir = $this->planted([self::TRIPS, '        item: SNACK_ITEMS[draw(key, `snack-item:${start}`) % SNACK_ITEMS.length],',
             '        item: SNACK_ITEMS[(draw(key, `snack-item:${start}`) + 1) % SNACK_ITEMS.length],']);
 
         $this->assertNotSame([], array_filter($this->tripDefects($this->snackRun('idle-trip', $dir), 'idle-trip'), static fn ($d) => str_contains($d, 'the trip carries the item')),
@@ -1178,7 +1180,7 @@ class ACharacterVisitsTheSnackCornerTest extends TestCase
     public function test_red_the_re_roll(): void
     {
         // card#12786: the one scheduler both chains share (`snackDay()` under its `chain`).
-        $dir = $this->planted([self::SCENE, '            s += chain.gap.min + (draw(key, `${chain.prefix}-gap:${s}`) % (hi - chain.gap.min + 1));',
+        $dir = $this->planted([self::TRIPS, '            s += chain.gap.min + (draw(key, `${chain.prefix}-gap:${s}`) % (hi - chain.gap.min + 1));',
             '            s += chain.gap.min + Math.floor(Math.random() * (hi - chain.gap.min + 1));']);
 
         $this->assertNotSame([], $this->clockDefects($dir), 'a re-rolled gap and the clock guard saw nothing');
@@ -1187,7 +1189,7 @@ class ACharacterVisitsTheSnackCornerTest extends TestCase
     /** Third RED — one point: every visitor at spot 0. */
     public function test_red_one_point(): void
     {
-        $dir = $this->planted([self::SCENE, '            if (spotTaken(taken, best.t.id, k, s.at, spacing)) {', '            if (false && spotTaken(taken, best.t.id, k, s.at, spacing)) {']);
+        $dir = $this->planted([self::TRIPS, '            if (spotTaken(taken, best.t.id, k, s.at, spacing)) {', '            if (false && spotTaken(taken, best.t.id, k, s.at, spacing)) {']);
 
         $this->assertContains("two-visitors does not stand the first at spot 0 and the second at spotsNear()'s spot 1", $this->spotDefects($dir));
     }
@@ -1250,7 +1252,7 @@ class ACharacterVisitsTheSnackCornerTest extends TestCase
     /** Tenth RED — the third visitor squeezed in past the last spot. */
     public function test_red_the_third_visitor_squeezed_in(): void
     {
-        $dir = $this->planted([self::SCENE, "            if (s === null) {\n                return Object.freeze({ full: true });\n            }",
+        $dir = $this->planted([self::TRIPS, "            if (s === null) {\n                return Object.freeze({ full: true });\n            }",
             "            if (s === null) {\n                k = -1;\n                taken = [];\n\n                continue;\n            }"]);
 
         $this->assertNotSame([], array_filter($this->spotDefects($dir), static fn ($d) => str_contains($d, 'past-the-last-spot')), 'a third visitor squeezed in and the spot guard saw nothing');
@@ -1581,7 +1583,7 @@ class ACharacterVisitsTheSnackCornerTest extends TestCase
     /** Fourteenth RED — working → working cuts the trip: only the typing pose holds it. */
     public function test_red_working_to_working_cuts_the_trip(): void
     {
-        $dir = $this->planted([self::SCENE, '            eligible: model.snack_held?.motion === true,',
+        $dir = $this->planted([self::TRIPS, '            eligible: model.snack_held?.motion === true,',
             "            eligible: model.snack_held?.motion === true && model.held?.animation_id !== 'A4',"]);
 
         $this->assertContains('busy-trip\'s working → working delta cut the trip, or the trip was not drawn on its render', $this->busyDefects($dir));
@@ -1590,7 +1592,7 @@ class ACharacterVisitsTheSnackCornerTest extends TestCase
     /** Fifteenth RED — the seam: the chain run past the next anchor with no gap kept before it. */
     public function test_red_the_seam(): void
     {
-        $dir = $this->planted([self::SCENE, '            const hi = Math.min(chain.gap.max, next - s - chain.gap.min);', '            const hi = chain.gap.max;']);
+        $dir = $this->planted([self::TRIPS, '            const hi = Math.min(chain.gap.max, next - s - chain.gap.min);', '            const hi = chain.gap.max;']);
 
         $this->assertNotSame([], array_filter($this->chainDefects($dir), static fn ($d) => str_contains($d, "outside § 12's *Snack gap*")),
             'a gap outside the range at the anchor and the chain guard saw nothing');
@@ -1601,7 +1603,7 @@ class ACharacterVisitsTheSnackCornerTest extends TestCase
     /** The return line drawn under the food line's key: another line than the break's. */
     public function test_red_the_return_line_drawn_under_another_key(): void
     {
-        $dir = $this->planted([self::SCENE, '        return_line: draw(key, `snack-return-line:${start}`) % SNACK_RETURN_LINES.length,',
+        $dir = $this->planted([self::TRIPS, '        return_line: draw(key, `snack-return-line:${start}`) % SNACK_RETURN_LINES.length,',
             '        return_line: draw(key, `snack-line:${start}`) % SNACK_RETURN_LINES.length,']);
 
         $this->assertNotSame([], array_filter($this->busyDefects($dir), static fn ($d) => str_contains($d, "does not carry its break's return line")),

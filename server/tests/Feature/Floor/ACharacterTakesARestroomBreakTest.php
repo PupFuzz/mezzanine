@@ -39,6 +39,8 @@ class ACharacterTakesARestroomBreakTest extends TestCase
 
     private const SCENE = '../floor/scene.js';
 
+    private const TRIPS = '../floor/trips.js';
+
     private const IN_FLIGHT = '../floor/in-flight.js';
 
     private const SCREEN = '../floor/floor-screen.js';
@@ -1054,7 +1056,7 @@ class ACharacterTakesARestroomBreakTest extends TestCase
     /** card#13521 RED — the return line drawn under the dwell's key: another line than the break's. */
     public function test_red_the_return_line_drawn_under_another_key(): void
     {
-        $dir = $this->planted([self::SCENE, '        return_line: draw(key, `restroom-return-line:${start}`) % RESTROOM_RETURN_LINES.length,',
+        $dir = $this->planted([self::TRIPS, '        return_line: draw(key, `restroom-return-line:${start}`) % RESTROOM_RETURN_LINES.length,',
             '        return_line: draw(key, `restroom-dwell:${start}`) % RESTROOM_RETURN_LINES.length,']);
 
         $this->assertNotSame([], array_filter($this->visitDefects($dir), static fn ($d) => str_contains($d, "does not carry its break's return line")),
@@ -2205,7 +2207,7 @@ class ACharacterTakesARestroomBreakTest extends TestCase
     /** card#13033 RED — the field off the flag: the painter's field drawn at the world's sign while the theme lowers the flag. */
     public function test_red_the_field_off_the_plan_flag(): void
     {
-        $dir = $this->planted([self::SCENE, "            field: at(box, geometry.facing === 'back' ? p.sign : planPlates(p).sign),", '            field: at(box, p.sign),']);
+        $dir = $this->planted([self::TRIPS, "            field: at(box, geometry.facing === 'back' ? p.sign : planPlates(p).sign),", '            field: at(box, p.sign),']);
 
         $this->assertNotSame([], array_filter($this->wallDoorDefects($dir), static fn ($d) => str_contains($d, 'field')), 'the field drawn off the plan flag and the field guard saw nothing');
     }
@@ -2259,7 +2261,7 @@ class ACharacterTakesARestroomBreakTest extends TestCase
     /** card#13033 RED — the door's timeline moved: the claim held a frame past the leaf's close behind the walker. */
     public function test_red_the_door_timeline_moved(): void
     {
-        $dir = $this->planted([self::SCENE, '            claim: Object.freeze({ start: atDoor.start, end: home.start + D.step + D.close }),',
+        $dir = $this->planted([self::TRIPS, '            claim: Object.freeze({ start: atDoor.start, end: home.start + D.step + D.close }),',
             '            claim: Object.freeze({ start: atDoor.start, end: home.start + D.step + D.close + 1 }),']);
 
         $this->assertNotSame([], $this->timelineDefects($dir, ['idle-visit']), 'the claim moved and the timeline guard saw nothing');
@@ -2286,7 +2288,7 @@ class ACharacterTakesARestroomBreakTest extends TestCase
     /** RED — the timer walk: the visit drawn whenever the break comes, whatever the held state. */
     public function test_red_the_timer_walk(): void
     {
-        $dir = $this->planted([self::SCENE, '            restroom_eligible: model.restroom_held?.motion === true,', '            restroom_eligible: true,']);
+        $dir = $this->planted([self::TRIPS, '            restroom_eligible: model.restroom_held?.motion === true,', '            restroom_eligible: true,']);
 
         $this->assertNotSame([], array_filter($this->whoDefects($dir), static fn ($d) => str_starts_with($d, '[blocked-visit]')), 'a blocked seat visiting and the who guard saw nothing');
     }
@@ -2294,7 +2296,7 @@ class ACharacterTakesARestroomBreakTest extends TestCase
     /** Second RED — the re-roll: a break's dwell from `Math.random`. */
     public function test_red_the_re_roll(): void
     {
-        $dir = $this->planted([self::SCENE, '        dwell_s: RESTROOM_DWELL_S.min + (draw(key, `restroom-dwell:${start}`) % (RESTROOM_DWELL_S.max - RESTROOM_DWELL_S.min + 1)),',
+        $dir = $this->planted([self::TRIPS, '        dwell_s: RESTROOM_DWELL_S.min + (draw(key, `restroom-dwell:${start}`) % (RESTROOM_DWELL_S.max - RESTROOM_DWELL_S.min + 1)),',
             '        dwell_s: RESTROOM_DWELL_S.min + Math.floor(Math.random() * (RESTROOM_DWELL_S.max - RESTROOM_DWELL_S.min + 1)),']);
 
         $this->assertNotSame([], $this->clockDefects($dir), 'a re-rolled dwell and the clock guard saw nothing');
@@ -2327,7 +2329,7 @@ class ACharacterTakesARestroomBreakTest extends TestCase
     /** Sixth RED — the jump out: a recalled occupant walks home with the leaf closed, never coming out of the door. */
     public function test_red_the_jump_out(): void
     {
-        $dir = $this->planted([self::SCENE, '    if (atDoor === undefined || inside === undefined || f < atDoor.start || f >= inside.start + inside.frames) {', '    if (true) {']);
+        $dir = $this->planted([self::TRIPS, '    if (atDoor === undefined || inside === undefined || f < atDoor.start || f >= inside.start + inside.frames) {', '    if (true) {']);
 
         $this->assertContains('recall-inside does not turn the field vacant, open the leaf and walk the walker home from the threshold once it is open', $this->interruptDefects($dir));
     }
@@ -2349,7 +2351,7 @@ class ACharacterTakesARestroomBreakTest extends TestCase
     /** Eighth RED — one point: every waiting visitor at the threshold. */
     public function test_red_one_point(): void
     {
-        $dir = $this->planted([self::SCENE, '                    found = { k, s, there };', '                    found = { k, s: spots(d)(0), there: routed(start, thr) };']);
+        $dir = $this->planted([self::TRIPS, '                    found = { k, s, there };', '                    found = { k, s: spots(d)(0), there: routed(start, thr) };']);
 
         $this->assertContains("two-at-the-door does not stand the first at the threshold and the second at spotsNear()'s spot 1", $this->orderDefects($dir));
     }
@@ -2357,7 +2359,7 @@ class ACharacterTakesARestroomBreakTest extends TestCase
     /** Ninth RED — the third squeezed in past the last spot. */
     public function test_red_the_third_squeezed_in(): void
     {
-        $dir = $this->planted([self::SCENE, "                if (s === null) {\n                    return NO_SPOT;\n                }",
+        $dir = $this->planted([self::TRIPS, "                if (s === null) {\n                    return NO_SPOT;\n                }",
             "                if (s === null) {\n                    k = 0;\n                    taken = [];\n\n                    continue;\n                }"]);
 
         $this->assertContains('past-the-last-spot did not send exactly two of its three idle seats', $this->orderDefects($dir));
@@ -2424,7 +2426,7 @@ class ACharacterTakesARestroomBreakTest extends TestCase
     /** card#12841 RED — the lane not passed: the restroom's spots found as before the lane, only the threshold skipped. */
     public function test_red_the_restroom_lane_not_passed(): void
     {
-        $dir = $this->planted([self::SCENE, ', [d.threshold, ...clear], (p) => inLane(d.lane, p));', ', [d.threshold, ...clear], (p) => p.x === d.threshold.x && p.y === d.threshold.y);']);
+        $dir = $this->planted([self::TRIPS, ', [d.threshold, ...clear], (p) => inLane(d.lane, p));', ', [d.threshold, ...clear], (p) => p.x === d.threshold.x && p.y === d.threshold.y);']);
 
         $this->assertNotSame([], array_filter($this->laneRunDefects(['lane-two-at-the-door'], $dir)[0], static fn ($d) => str_contains($d, 'waits at')),
             'a visitor waited in the lane and the lane guard saw nothing');
@@ -2444,7 +2446,7 @@ class ACharacterTakesARestroomBreakTest extends TestCase
     /** card#12841 Third RED — straight in through the lane: a walk straight to the door wherever the one coming out is. */
     public function test_red_straight_in_through_the_lane(): void
     {
-        $dir = $this->planted([self::SCENE, '        if (free <= walkOut.frames && cleared <= entry) {', '        if (free <= walkOut.frames) {']);
+        $dir = $this->planted([self::TRIPS, '        if (free <= walkOut.frames && cleared <= entry) {', '        if (free <= walkOut.frames) {']);
 
         $this->assertNotSame([], $this->laneRunDefects(['lane-straight-in'], $dir)[0], 'a visitor walked straight up the lane into the one coming out and the lane guard saw nothing');
     }
