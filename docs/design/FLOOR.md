@@ -1234,7 +1234,18 @@ no fact and are not [§ 12](#12-every-number-and-where-it-comes-from) rows — t
   because a scroll container inside a `touch-action: none` ancestor does not inherit that value (Pointer
   Events Level 3 § 8.2 resolves `touch-action` per element), so a directory left at `auto` would have the
   browser scroll it natively and cancel the pointer stream the hand-off reads, and the edge hand-off above
-  would never fire. The keyboard's focus on a plaque's
+  would never fire. ⭐ **What the list holds below its edge is said in words, on a button under it** (card#15555):
+  *3 more floors below*, with *, alerts on 1 floor* after it where an attention row is among what is hidden — a row of the face's own under the
+  list, which gives it the room, so it never stands over a plaque; in the title's ink and ground; and a real button, whose
+  press scrolls the list on until the first plaque not read whole is at the top (a plaque already there and taller than
+  the list moves by half of it). **It is absent while nothing is below**: the list fits, or is at its end, or is no
+  scroller at all, docked and flowing. The two counts are separate. A floor is counted as
+  below while its name is past the edge, and as having alerts while an attention row its plaque carries is past it — that
+  row and no second rule — so a floor half shown, its name in view and its attention row not, is in the second alone, and
+  one whose attention rows are read whole is in neither. Where only the rest of a floor already named is past the edge the
+  words are *More below*, or *More below, alerts on 1 floor*. The words are re-read on a scroll, on every paint
+  (the 1 s tick's included) and when the face changes size — a resize, a zoom, a dock. A press that
+  reaches the end takes the button away, and the keyboard's focus goes to the last floor's link. The keyboard's focus on a plaque's
   link scrolls the directory to it — the browser's own scroll-into-view inside the directory's box — and
   brings the camera to the board where the board is not wholly in view (the lobby screen's `focusBoard()`,
   `focusOn()` over the board's rect, as a plate's focus moved the camera). **Every line is read whole**:
@@ -1428,7 +1439,8 @@ in CI: `tools/design/README.md`). How each is done is the code's own docblocks'.
     each by run and element, a list card#12187 empties: the title's one-line cut on the phone's fitted board goes with
     that board (claim 14), and the container rule that cut it is retired. (held by:
     T::test_green_the_directory_scrolls_inside_its_box_and_every_line_reads_whole; B check 'clip')
-11. **Focus brings the board — on the board.** The keyboard's focus on a plaque's link with the board not wholly in view
+11. **Focus brings the board — on the board.** The keyboard's focus on a plaque's link, or on the button under the list
+    (claim 16), with the board not wholly in view
     brings the camera to the board's rect, and moves nothing when it is in view; docked (claim 14) the camera moves nothing
     and the browser scrolls the page to the link. (held by:
     `server/tests/Feature/Floor/TheBuildingCameraMovesTheViewerAndNeverTheFleetTest.php`::test_green_a_focus_out_of_view_is_brought_into_it_and_one_in_view_moves_nothing)
@@ -1473,6 +1485,12 @@ in CI: `tools/design/README.md`). How each is done is the code's own docblocks'.
 15. **What a screen reader reads.** A screen reader reads each plaque's link by its accessible name, each marker by its
     name, and the rows in document order. (declared, unchecked: not wired — a check could read the browser's
     accessibility tree; none is built)
+16. **What is below the edge.** The button under the list is shown while a plaque runs past the list's edge and hidden
+    otherwise, says how many floors' names are below and how many floors, the half-shown one included, have an attention row there, stands clear of the list inside the
+    face, and is one element across every paint, so a focus on it stays; pressed to the end it leaves the focus on the last
+    floor's link. (held by: `server/tests/Feature/Lobby/TheDirectorySaysWhatIsBelowTest.php`;
+    `server/tests/Feature/Lobby/LobbyPageWiringTest.php`::test_the_page_wires_the_ride_and_the_rooms_camera_to_the_screen;
+    B check 'more', B check 'transition')
 
 ⚠ **This paragraph said *per install* and `installs[].install_id` until card#9267**, which is what
 the reference was drawn against and what the empty layout still composes; a plate is a floor, and a
@@ -1903,7 +1921,12 @@ floor segment now names another floor opens that floor and reads this notice (op
   in the first of the sections below the room, a `<details>` closed by default and reached as a
   disclosure by its heading's words ([§ 4.2](#42-the-floor)'s chrome list; the operator's ruling on
   card#11045):
-  one row per seat, **every fact the desk model emits** for the seat, each as the string the model
+  one row per seat **of the floor drawn above it** — every seat at a drawn desk, and every seat in the
+  overflow row ([§ 3.2](#32-the-desk-slot-function)) — and no seat of another floor. While the page
+  holds no layout it cannot tell which floor a seat is on, so the list holds every seat the client
+  holds ([§ 9](#9-failure-paths-and-their-observables) F17: *every seat stays reachable*); on a floor
+  the building does not have ([§ 4.4](#44-routes-and-what-each-one-fetches)) it holds none.
+  Each row gives **every fact the desk model emits** for the seat, each as the string the model
   already decided, in full where the drawing cuts a string to fit its box. **No list of those facts is
   written here**: the list view is a function over the desk model's output, and [Appendix B](#appendix-b--what-an-implementer-builds-from-this)
   row 15's guard holds every member of that output either rendered on the row or excluded by name, so
@@ -3632,6 +3655,10 @@ it carries the same fact.
 | **A24** | `edge` | `laptop` — an intern's laptop fades in or out over the laptop fade | side table | `subagents[].activity_state` | a delta whose `changed[]` contains `subagents` and in which an element present on both sides changes its `activity_state` (card#12451). A delta that only flips an element's state gains and loses no `call_id`, so it fires this row and never A10. The fade is [§ 12](#12-every-number-and-where-it-comes-from)'s *Laptop fade*, from the opacity the laptop has reached — an interrupted fade reverses from there — and two flips one render applies are one fade from where the first began, none where it ends where it began (the *Interns ride the elevator too* block, item 19) | at the laptop's new opacity | the laptop is simply present or absent | no intern changed between working and idle |
 | **A25** | `held` | `snack` — every one to two hours, at a second seeded from the walker's key and its previous break, a character gets up from its desk or its stool, walks its routed path to the floor's snack corner, stands at the table of its own height for a seeded dwell — reaching for its break's seeded cup of coffee or donut, holding it, lifting it in turn to sip or to take a bite, and setting the cup down or finishing the donut — and walks back — a busy one with a food thought in a bubble over its head, and a return thought in it on its way back — and walks home at once, from where it stands, when a delivered change takes it out of its work or its rest; between breaks it draws nothing of its own, and the character at its desk or on its stool stands | floor, desk, side table | `render_state`, `subagents[].activity_state` | `render_state ∈ {"idle", "working"}` for the seat, under the derived episode key `<seat key>~snack`; an element of `subagents[]` the desk draws reads `activity_state ∈ {"idle", "working"}` for its interns, under `<seat key>~snack-interns` — [§ 6.6](#66-the-snack-corner-and-the-snack-break--a25-card12749-card12785) owns the row (card#12749; the operator's ruling of 2026-11-02 on card#12785, *"I want all agents and subagents to be able to go at random even work working"*, which widened the ruling of the same morning, *"A, idle only"*). It draws MOTION while the desk's treatment permits it and the desk is not drawn dark, exactly as A23 does, and a trip STARTS only while the strip's feed status reads *live* and the floor's maps place a table of the walker's height it can route to; otherwise the row is drawn without its trip and the log row is unchanged (the walk note's item 7, one row over). The food thought is this row's drawing, on its walker, while the walker's held state is `working` (§ 6.6 item 4) | when the field is neither — the seat `blocked`, `stalled`, `unknown`, `catching_up` or without a character; for the interns, when no element the desk draws is `idle` or `working` | no trip: the character stays at its desk or on its stool in its held pose | the seat, or every intern the desk draws, is neither idle nor working now — a blocked or degraded character never leaves its desk for a snack |
 | **A26** | `held` | `restroom` — every one to five hours, at a second seeded from the walker's key and its previous restroom break, a character gets up from its desk or its stool, walks its routed path to the floor's restroom door with *Taking a restroom break* in a bubble over its head, waits its turn beside the door, clear of the lane in front of it, if the door is held, and walks to the door once the one inside has come out and walked clear of that lane, stands at the threshold as the leaf opens, is covered as it closes — the slider's field turning occupied — stays inside for a seeded dwell, comes out as the leaf opens again, the field vacant, and walks back, the leaf closing behind it — and walks home at once, from where it is, coming out first if it is inside, when a delivered change takes it out of its work or its rest; between breaks it draws nothing of its own, and the door stands closed and vacant | floor, desk, side table, the restroom door | `render_state`, `subagents[].activity_state` | `render_state ∈ {"idle", "working"}` for the seat, under the derived episode key `<seat key>~restroom`; an element of `subagents[]` the desk draws reads `activity_state ∈ {"idle", "working"}` for its interns, under `<seat key>~restroom-interns` — the values A25 is held by since card#12785, one list in code — [§ 6.7](#67-the-restroom-door-and-the-restroom-break--a26-card12786) owns the row (card#12786; the operator's request of 2026-11-02, *"Agents and subagents should randomly go to the restroom between 1-5 hours since their last restroom break"*). It draws MOTION while the desk's treatment permits it and the desk is not drawn dark, exactly as A25 does, and a trip STARTS only while the strip's feed status reads *live* and the floor's maps place a door it can route to; otherwise the row is drawn without its trip and the log row is unchanged. The leaf's motion and the slider's field are this row's drawing, the painter's at the scene's rects, never the theme's (§ 6.7 item 2) | when the field is neither — the seat `blocked`, `stalled`, `unknown`, `catching_up` or without a character; for the interns, when no element the desk draws is `idle` or `working` | no trip: the character stays at its desk or on its stool in its held pose, the leaf closed, the field vacant | the seat, or every intern the desk draws, is neither idle nor working now — a blocked or degraded character never leaves its desk for the restroom |
+
+**A5, A11 and A12 on the 2D floor are drawn at their end state.** The 2D floor logs the three rows and
+paints the desk with the new tool, badge or context figure at once; it does not draw the cross-fade, the
+fade or the ease the table gives them. It draws nothing else in their place.
 
 **A1 and A2 — the walk to and from the elevator (card#9566, card#12194).** The operator's request, verbatim
 (2026-09-14): *"when a desk transitions from staffed to empty, have the person walk from their desk to

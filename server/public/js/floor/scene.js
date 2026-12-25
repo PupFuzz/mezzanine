@@ -3526,7 +3526,7 @@ function buildEffects(rows, frame, anchors, previous, extent, band, reduce, char
 
         if (id === 'A17') {
             // Its form is the clock's hands and the windows' sky, which the band carries (`backWall()`), so it names no
-            // point: the painter flashes at one.
+            // point.
             effects.push(Object.freeze({ ...base, target: 'band', frames: motion ? 1 : 0 }));
 
             continue;

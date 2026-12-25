@@ -110,6 +110,8 @@
                 <ol id="lobby-floors" class="lobby-plaques" aria-labelledby="lobby-directory-heading" data-camera-scrolls>
                     <li>waiting for the fleet snapshot</li>
                 </ol>
+                {{-- What the list holds below its edge, in words, and the way on to it (`directory-more.js`). Its text holds a line's height for the first measure. --}}
+                <button type="button" id="lobby-floors-more" class="lobby-directory-more" hidden>More below</button>
             </div>
         </section>
 

@@ -172,7 +172,7 @@ class LobbyPageWiringTest extends TestCase
             'keys on another element' => ['keys', 'cameraKeys(building, ', "cameraKeys(el('lobby-floors'), "],
             // Focus-into-view: the keyboard's, on the elevator and on a plaque.
             'the elevator\'s focus brought nowhere' => ['focus', '? screen.focusElevator()', '? null'],
-            'a plaque\'s focus brought nowhere' => ['focus', ": event.target.closest('#lobby-floors') !== null ? screen.focusBoard() : null;", ': null;'],
+            'a plaque\'s focus brought nowhere' => ['focus', ": event.target.closest('#lobby-directory') !== null ? screen.focusBoard() : null;", ': null;'],
             'a press moving the camera' => ['focus', "    if (!event.target.matches(':focus-visible')) {\n        return;\n    }\n", ''],
             // The clipping surface never scrolled out from under the camera.
             'a camera over a scrolled surface' => ['scroll', "    if (framed) {\n        unscroll();\n    }\n", ''],
@@ -181,6 +181,8 @@ class LobbyPageWiringTest extends TestCase
             'a camera sized to the old surface' => ['surface', 'view(current(camera));', 'view(current(frame.camera));'],
             // The directory: painted from the frame, on the render and on the 1 s tick.
             'plaques never painted' => ['directory', "        renderDirectory(document, el('lobby-floors'), frame.summary);\n", ''],
+            'the floors below never re-read' => ['directory', "        showMore();\n", ''],
+            'a button of no list' => ['directory', "moreBelow(window, document, el('lobby-floors'), el('lobby-floors-more'))", '() => {}'],
             // card#12187: the boxes never placed — they would flow on every surface, the board never drawn.
             'boxes never placed' => ['directory', "    dock.place(drawn);\n", ''],
             'no tick' => ['tick', 'startAgeTicker(client, clock, window, () => {', 'void (client, clock, window, () => {'],
@@ -478,7 +480,7 @@ class LobbyPageWiringTest extends TestCase
             // Focus-into-view: the keyboard's focus on the elevator or on a plaque's link, and never a press's.
             'focus' => ["building.addEventListener('focusin', (event) => {", "    if (!event.target.matches(':focus-visible')) {\n        return;\n    }\n",
                 "event.target.closest('[data-key=\"elevator\"]') !== null", '? screen.focusElevator()',
-                ": event.target.closest('#lobby-floors') !== null ? screen.focusBoard() : null;", 'glideTo(focus.from, focus.to, focus.glide_ms);'],
+                ": event.target.closest('#lobby-directory') !== null ? screen.focusBoard() : null;", 'glideTo(focus.from, focus.to, focus.glide_ms);'],
             // The surface is a clipping drawing only while the room is drawn, applied BEFORE it is measured.
             'surface' => ["import { lobbyScene, surfaceStyle } from './building-scene.js';", "    Object.assign(building.style, surfaceStyle(frame.scene));\n",
                 ': screen.resize(size);', 'view(current(camera));'],
@@ -486,7 +488,8 @@ class LobbyPageWiringTest extends TestCase
             // The directory's plaques and boxes, `directory.js`'s; painted from the frame's summary.
             // card#12187: where the boxes stand is the docking entry's alone, placed on every paint over the styled surface.
             'directory' => ["import { dockingEntry, renderDirectory, showDirectory } from './directory.js';",
-                "        renderDirectory(document, el('lobby-floors'), frame.summary);\n",
+                "        renderDirectory(document, el('lobby-floors'), frame.summary);\n        showMore();\n",
+                "const showMore = moreBelow(window, document, el('lobby-floors'), el('lobby-floors-more'));",
                 'const dock = dockingEntry(window, document, { building, layer, boxes: [[directoryBox, scene.directory], [readingsBox, scene.readings]], scene });',
                 '    dock.place(drawn);'],
             // § 2.5's 1 s tick: the directory's ages re-read through the screen, nothing drained.

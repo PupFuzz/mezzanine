@@ -117,7 +117,6 @@
     --scene-gauge-fill: #7fb069;
     --scene-bubble-under: #7a6a60;
     --scene-thread: #6b8fd6;
-    --scene-flash: #ffe9a8;
     /* The snack table's cup of coffee and donut in a walker's hand (FLOOR.md § 6.6 item 4). */
     --scene-snack-cup: #f3ead8;
     --scene-snack-coffee: #6b4226;
@@ -471,6 +470,15 @@ main > section.lobby {
     display: flex;
     flex-direction: column;
     gap: 6px;
+}
+
+/* What the list holds below its edge: a button of its own row under the list, never over a plaque. */
+.lobby .lobby-directory-more {
+    flex: none;
+    justify-content: center;
+    background: var(--lobby-sign);
+    color: var(--lamp);
+    outline-offset: -4px;
 }
 
 .lobby .lobby-plaque {
