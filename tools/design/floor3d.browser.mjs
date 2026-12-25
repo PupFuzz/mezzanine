@@ -1641,7 +1641,8 @@ const ROWS = {
         for (let k = 0; k < 3; k++) await p.key('ArrowLeft', 'ArrowLeft', true);
         for (let k = 0; k < 6; k++) await p.key('ArrowUp', 'ArrowUp', true);
         for (let k = 0; k < 4; k++) await p.key('ArrowDown', 'ArrowDown');
-        const i = await p.settle(2500);
+        // the camera at rest before each view: its ease runs by the frame, and a rect and a picture read during it are two poses
+        const i = await rested(p, 1500);
         const l = i.room.leaves;
         if (l === null || l[0][0] / l[0][1] > 0.2) return { defects: [`CONTROL: the leaves are not held open (${JSON.stringify(l)}) — the cab was not seen`], facts: {} };
         if (out !== null) writeFileSync(join(out, 'floor3d-cab-open.png'), await p.shot());
@@ -1681,7 +1682,7 @@ const ROWS = {
         // the eye raised, and tilted back up over the target, so its line passes over the band's top to where the cab stands
         for (let k = 0; k < 8; k++) await p.key('PageUp', 'PageUp');
         for (let k = 0; k < 4; k++) await p.key('ArrowUp', 'ArrowUp');
-        await p.settle(2500);
+        await rested(p, 1500);
         await seenFrom('raised eye');
         if (p.errors.length > 0) d.push(`uncaught: ${p.errors[0]}`);
         return { defects: d, facts: { cab: colours, stray } };
