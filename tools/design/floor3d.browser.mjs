@@ -23,7 +23,7 @@
 //
 // ⛔ THE PAGE IS READ THROUGH ITS OWN INSTRUMENT: `#floor3d-canvas`'s `inspect()` (`floor3d/main.js`) — the camera, the
 // frames drawn, the walls' heights, `renderer.info` and § 6's figures term by term — and the DOM. The gestures are the
-// protocol's mouse and key events on the stage, so `OrbitControls` reads them as it reads a person's.
+// protocol's mouse, touch and key events on the stage, so `OrbitControls` reads them as it reads a person's.
 //
 // ⛔ A PLANT EDITS WHAT IS SERVED — a module or an art module — never a copy kept here; a plant whose anchor is gone is
 // STALE, never a pass.
@@ -767,14 +767,15 @@ const ROWS = {
   },
 
   camera: {
-    what: 'the camera: a drag down never takes the eye below the floor, a right-drag and Shift + ArrowUp carry the eye into the office and stop it at the back wall, a pan across stops it at each side wall, a vertical pan slides along the floor, Fit returns to the home tilt, the zoom-in button brings the eye closer and zoom-out takes it back, Page Up / Page Down and Alt + a vertical drag raise and lower the eye and the target together within the room\'s height and turn nothing, and with the target on the floor Page Down lowers the eye alone, tilting toward level, and Page Up retraces it, Shift + a left-drag still pans along the floor, a wheel at the dolly limit scrolls the page',
+    what: 'the camera: a drag down never takes the eye below the floor, a right-drag and Shift + ArrowUp carry the eye into the office and stop it at the back wall, a pan across stops it at each side wall, a vertical pan slides along the floor, Fit returns to the home tilt, the zoom-in button brings the eye closer and zoom-out takes it back, Page Up / Page Down and Alt + a vertical drag raise and lower the eye and the target together within the room\'s height and turn nothing, and with the target on the floor Page Down lowers the eye alone, tilting toward level, and Page Up retraces it, Shift + a left-drag still pans along the floor, a wheel at the dolly limit scrolls the page, and a two-finger pinch right after it and a wheel away from the limit still zoom',
     base: { run: quiet(), media: REDUCE },
     plants: [
       ['`maxPolarAngle` widened past 90°', { plant: [P('js/floor3d/view-limits.js', 'export const MAX_POLAR = (88 * Math.PI) / 180;', 'export const MAX_POLAR = (120 * Math.PI) / 180;')] }],
       ['the confinement dropped (the eye free)', { plant: [P(PAINT, '            pose = confineControls(controls, view.bound, pose);', '')] }],
       ['screen-space panning', { plant: [P('js/floor3d/view-limits.js', '    controls.screenSpacePanning = false;', '    controls.screenSpacePanning = true;')] }],
       ['a notch in handed to the controls as the distance times the notch', { plant: [P('js/floor3d/camera-acts.js', '            const scale = ZOOM_STEP ** -Math.abs(notches);', '            const scale = ZOOM_STEP ** Math.abs(notches);')] }],
-      ['the wheel never released at a limit', { plant: [P(GESTURES, "        controls.enableZoom = !(framed() && event.deltaY !== 0 && atLimit);", '        controls.enableZoom = true;')] }],
+      ['the wheel never released at a limit', { plant: [P(GESTURES, '            event.stopPropagation();\n', '')] }],
+      ['the zoom switched off by a wheel at a limit (a pinch after it dead)', { plant: [P(GESTURES, '            event.stopPropagation();\n', '            controls.enableZoom = false;\n')] }],
       ['a rise that moves the target alone (the view turns)', { plant: [P('js/floor3d/camera-acts.js', '        position.set(position.x, position.y + both + alone, position.z);', '')] }],
       ['Page Down that stops at the floor (the eye never lowered alone)', { plant: [P('js/floor3d/camera-acts.js', '            both = Math.max(h, -target.y);', '            both = h;')] }],
       ['the Alt press left to the controls (Alt + drag turns)', { plant: [P(GESTURES, '        event.stopImmediatePropagation();\n', '')] }],
@@ -940,6 +941,29 @@ const ROWS = {
         f.scroll = [scroll0, scroll1];
         if (!(scroll1 > scroll0)) d.push('a wheel out at the dolly limit did not scroll the page');
         if (Math.abs(i.distance - dist0) > 1e-6) d.push('a wheel out at the dolly limit moved the camera');
+        // two fingers spread on the stage right after it: the limit held that wheel alone, so the pinch zooms in
+        await p.ev('scrollTo(0, 0)');
+        await sleep(200);
+        const reach = [30, 110];
+        const pair = await p.ev(`(() => { const r = document.getElementById('floor-drawing').getBoundingClientRect(); const canvas = document.getElementById('floor3d-canvas'); const x = r.left + r.width / 2; for (let y = r.top + 40; y < r.bottom - 40; y += 8) if ([-1, 1].every((s) => document.elementFromPoint(x + s * ${reach[0]}, y) === canvas)) return { x, y }; return null; })()`);
+        if (pair === null) throw new Error('no two points of the stage beside its centre line show the canvas — a pinch has nowhere to begin');
+        const fingers = (half) => [-1, 1].map((s, id) => ({ x: pair.x + s * half, y: pair.y, id }));
+        await p.b.page('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: fingers(reach[0]) });
+        for (let k = 1; k <= 8; k++) await p.b.page('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: fingers(reach[0] + ((reach[1] - reach[0]) * k) / 8) });
+        await p.b.page('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        i = await p.settle(800);
+        f.pinch = [dist0, i.distance];
+        if (!(i.distance < dist0 - 1e-3)) d.push(`two fingers spread after a wheel at the dolly limit took the distance from ${dist0.toFixed(3)} to ${i.distance.toFixed(3)} — the pinch did not zoom in`);
+        // and a wheel in, away from the limit it stands at, zooms
+        await p.wheel(400, 30);
+        i = await p.settle(800);
+        await p.ev('scrollTo(0, 0)');
+        await sleep(200);
+        if (Math.abs(i.distance - dist0) > 1e-3) d.push(`CONTROL: thirty wheels out after the pinch left the distance at ${i.distance.toFixed(3)}, not the limit ${dist0.toFixed(3)}`);
+        await p.wheel(-100);
+        i = await p.settle(800);
+        f.away = i.distance;
+        if (!(i.distance < dist0 - 1e-3)) d.push(`a wheel in from the farthest zoom left the distance at ${i.distance.toFixed(3)} — it did not zoom`);
         return { defects: d, facts: f };
       } finally { p.close(); }
     },
