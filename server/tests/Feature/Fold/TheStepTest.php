@@ -242,7 +242,7 @@ class TheStepTest extends FeedTestCase
 
         $this->foldAll([$this->start($this->ulid(), 'Bash')]);
         $this->assertNull($this->sessionRow()->ended_at, 'the control: the event reopened the session');
-        $this->assertSame(['Bash', true, false],
+        $this->assertSame(['Bash', true, true],
             [$this->step()['tool_name'], $this->step()['open'], $this->step()['turn_open']]);
     }
 

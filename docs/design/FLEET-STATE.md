@@ -639,6 +639,7 @@ facts*. This table is therefore complete by construction: every writer of every 
 |---|---|---|
 | **enter** | `tool.start` | opens a call (`C+1`) |
 | **enter** | `turn.start` | `T := true`; also clears a `stalled` session ([D1 § 6.4](EVENT-SCHEMA.md#64-turnend)) |
+| **enter** | a tool starting or finishing in a session whose turn the **server** closed on silence | `T := true` — the turn carried on ([§ 4.6.1](#461-the-turn-has-no-timer-of-its-own)) |
 | **enter** | `subagent.spawn` | none of its own — it shares the dispatch call's `call_id` ([D1 § 6.7](EVENT-SCHEMA.md#67-subagentspawn)); it fills the intern label |
 | **exit → `idle`** | `turn.end` with `end_reason == "stop_hook"`, `aborted_call_ids == []` and **`background_tasks_open == 0`**, once `C == 0` | `T := false`, `L := clean` |
 | **NOT an exit** | `turn.end` that is clean in every other respect but carries `background_tasks_open > 0` — a dispatched subagent is still running ([§ 4.3](#43-the-derivation-function), card #7337) | `T := false`, `L := clean-but-background`; the seat leaves `working` for `unknown`, and returns to `working` on the subagent's first `tool.start` |
@@ -938,7 +939,8 @@ inferences that the session's next event disproves; a `clear`, a `logout` or any
 the seat sent is its own observation, and no other event of the ended session undoes it. **A `session.start` newer
 than the close does**: the harness keeps the `session_id` through a resume
 ([D1 § 6.0](EVENT-SCHEMA.md#60-conventions-and-how-harness-payloads-are-read)), so that start is the seat's own
-observation that the session runs again. It re-opens a session however it was closed, and nulls a `stalled_since` whose
+observation that the session runs again. Re-opening a session does not by itself re-open the turn closed with it;
+what does is [§ 4.6.1](#461-the-turn-has-no-timer-of-its-own)'s. The start re-opens a session however it was closed, and nulls a `stalled_since` whose
 clearer is already recorded, because the `ended_at` that kept `S` false is gone. Only the `inferred_silence` reopen counts `session_reopened` and `sessions.reopened`, because that counter's
 consequence is to re-derive the 90-minute rule
 ([D1 § 12.7](EVENT-SCHEMA.md#127-server-side-counters)): an offline reopen follows every seat that goes
@@ -981,6 +983,22 @@ gap it exposes:
   session, so this rule finds none open and [§ 4.6](#46-every-open-fact-has-a-ceiling)'s values and
   counter are the ones that apply — stated there, where the ordering that decides it lives.
   Filed as a D1 amendment need in [§ 14](#14-open-questions-for-the-review-loop), item 1.
+- **A turn the server closed is re-opened by a tool running in it.** A seat is offline after 900 s with no
+  receipts, and a running reporter heartbeats every 60 s whether or not the agent says anything, so an agent
+  that is only quiet never gets there. A machine that sleeps, a network drop, or this server being unreachable
+  does, and the agent then carries on in the same turn, for which the harness reports no new prompt. So while
+  the turn's close is the server's own (`turn_close_source` `server_offline` or `session_close`), a `tool.start`,
+  or a `tool.end` whose `outcome` is `completed` or `failed`, that is newer than that close sets `turn_open` and
+  clears `turn_close_source`, provided its session is open once the event has re-opened what it may
+  ([§ 4.6](#46-every-open-fact-has-a-ceiling)). A tool of any agent in the session counts: the turn was open when
+  the silence began, and the seat's `turn.end` would have come first if it had ended since. An `aborted` close
+  does not: it is the reporter reaping a call, which it also does when the harness is gone, or a person
+  interrupting. Nor does a `session.start`: a resumed session has no turn until its first prompt.
+  **What closes the re-opened turn is what closes any open turn**: its `turn.end`, its session's end, the
+  reporter's 90-minute silence close, or offline quiescence. A turn that finished during the silence has its
+  `turn.end` in the same spool, behind its last tool, so it ends as it is delivered; and a turn the seat's own
+  `turn.end` closed is never re-opened by a tool. A rebuild ([§ 6.6](#66-rebuild-from-the-log)) replays no
+  quiescence, so there the turn was never closed and is open on the same events.
 - A dead flusher emits nothing at all, and that seat is `stale` at 300 s — long before the turn's
   openness could mislead anyone.
 
@@ -1281,7 +1299,7 @@ case [§ 6.5](#65-the-fold) lists as not converging, and the step inherits it.
 | the harness is killed with no `session.end`, and a new one is started and prompted | none. Until that prompt the dead session's step stands, with `turn_open` still true while the reporter's flusher keeps the seat's receipts coming — until its 90-minute silence close — and the seat reads `working` on the same evidence |
 | a session is resumed under its old id | none, until it runs a command: then that call, with `turn_open` true once its prompt folds |
 | the seat goes offline | kept, with `open` and `turn_open` false: quiescence stamps the session's end one millisecond after the newest event applied to a session, a `tool.start` is not applied to its session, and so a command started after the prompt is newer than that end. A desk that is offline draws no character, so it shows once the seat is live again |
-| the seat returns, in the same session | the same step, until its next command, which is the new one. `turn_open` stays false until a prompt, because only a prompt reopens a turn |
+| the seat returns, in the same session | the same step, until its next command, which is the new one. `turn_open` is false until a tool runs or a prompt arrives, whichever is first ([§ 4.6.1](#461-the-turn-has-no-timer-of-its-own)) |
 
 A command that was running when the seat went offline was closed there, so on the seat's return it reads as
 finished until the next command starts.
@@ -2833,6 +2851,9 @@ fleet, so the guards stay. These guards follow from that:
   inference's own stamp. A `turn.end` newer than that start ended this turn and supersedes the
   inference, as in-order delivery decides. One older than that start ended an earlier turn and is
   refused.
+- **The re-opening of a server-closed turn by a tool** ([§ 4.6.1](#461-the-turn-has-no-timer-of-its-own)) is
+  guarded on the close's `last_turn_ended_at`: a tool event stamped before the close is history from the
+  live turn.
 - **A `turn.end` older than the session's wire close** takes the close's effects on the turn
   record ([§ 4.6.1](#461-the-turn-has-no-timer-of-its-own)): `last_turn_background_tasks_open` is 0,
   and an `api_error` stall it opens records `stalled_cleared_by: session_end`.
@@ -7634,7 +7655,8 @@ pointer, and what the read costs.
 - **GREEN:** the step outlives its call and its turn, with `open` and `turn_open` each false in turn; a prompt in
   any session and the end of the step's own session leave `null`; a dispatch and a helper's call leave the step
   as it was, and a call whose `agent_scope` is null becomes it; a resume leaves `null`, and the resumed session's command is the step with
-  `turn_open` true, as the seat's `open_turn` is; the offline seat keeps its step, closed; one sweeper
+  `turn_open` true, as the seat's `open_turn` is; the offline seat keeps its step, closed, and its next command
+  is the step with `turn_open` true; one sweeper
   pass fills a null pointer with no new event; a rebuild names the same call; `asked` is true only for an
   unresolved request naming the call. On the long history the statement the recompute ran is planned on
   `ix_step` with both columns bounding the range and no filesort, and reads fewer than ten index entries.

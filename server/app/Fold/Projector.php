@@ -154,6 +154,11 @@ class Projector
             default => throw new \LogicException('no projection for kind '.$e->kind),
         };
 
+        if ($e->kind === 'tool.start'
+            || ($e->kind === 'tool.end' && in_array($e->str('outcome', 32), ['completed', 'failed'], true))) {
+            $this->reopenServerClosedTurn($e);
+        }
+
         // AFTER the projection, so a `session.end` has already resolved its OWN session's request
         // as `session_ended` — the more specific label — and this resolves whatever is left.
         if (in_array($e->kind, self::SEAT_ACTIVITY_KINDS, true) && ! $this->isReporterInference($e)) {
@@ -537,6 +542,36 @@ class Projector
     private function consoleUrl(FoldEvent $e): ?string
     {
         return $e->conforming('console_url', Wire::CONSOLE_URL);
+    }
+
+    /**
+     * A tool ran in a session whose turn the SERVER closed on silence, so that turn carried on
+     * (FLEET-STATE.md § 4.6.1). The harness reports a prompt only when there is one, so no
+     * `turn.start` follows a machine's sleep or a network drop.
+     *
+     * An `aborted` `tool.end` is not such a tool: it is the reporter reaping a call, which it also does
+     * when the harness is gone, or a person interrupting. The turn then ends as any open turn does. One
+     * the seat's own `turn.end` closed is never re-opened here, so an agent that finished stays finished.
+     */
+    private function reopenServerClosedTurn(FoldEvent $e): void
+    {
+        $row = DB::table('sessions')
+            ->where('seat_ref', $e->seatRef)->where('session_id', $e->sessionId)
+            ->first(['turn_close_source', 'last_turn_ended_at',
+                'applied_event_time', 'applied_seq_epoch', 'applied_seq']);
+
+        if ($row === null || ! $this->serverClosedTurn($row)
+            || $this->groupIsOlder($e, $row->last_turn_ended_at, $row)) {
+            return;
+        }
+
+        // `sessionRef()` re-opens a session the server closed. One the seat itself ended stays ended,
+        // and a turn left open in it would come back with a later resume.
+        DB::table('sessions')->where('id', $this->sessionRef($e))->whereNull('ended_at')->update([
+            'turn_open' => true,
+            'turn_close_source' => null,
+            'updated_at' => $e->receivedAt,
+        ]);
     }
 
     private function turnEnd(FoldEvent $e): void
@@ -1443,9 +1478,13 @@ class Projector
      */
     private function turnRecordTime(object $row): ?string
     {
-        return in_array($row->turn_close_source, ['session_close', 'server_offline'], true)
-            ? $row->turn_started_at
-            : $row->last_turn_ended_at;
+        return $this->serverClosedTurn($row) ? $row->turn_started_at : $row->last_turn_ended_at;
+    }
+
+    /** Whether the newest turn's close is the server's inference and not the seat's `turn.end`. */
+    private function serverClosedTurn(object $row): bool
+    {
+        return in_array($row->turn_close_source, ['session_close', 'server_offline'], true);
     }
 
     /** @return array{0: string, 1: string, 2: int} */

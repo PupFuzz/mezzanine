@@ -136,8 +136,8 @@
                 canvas `public/js/floor3d/floor-paint.js` draws on — a picture the labels and the list describe, so
                 `aria-hidden` — and the labels' layer, which `CSS2DRenderer` positions each label element in, in
                 reading order. The camera's pointer is `OrbitControls`' on this element; its keys are the house
-                wire's, offered as on the 2-D page. `#floor3d-webgl` is § 7's statement for a browser with no
-                WebGL 2, and `#floor3d-focus` names the desk a keyboard focus moved the camera to. `#floor3d-marks`
+                wire's, offered as on the 2-D page. `#floor3d-webgl` is § 7's statement for a floor not drawn in
+                3-D and `#floor3d-why` its reason — no WebGL 2, or what `floor3d/main.js` writes there — and `#floor3d-focus` names the desk a keyboard focus moved the camera to. `#floor3d-marks`
                 is the layer the marks over the bodies stand in — the sleeper's z's and a state marker (each
                 `aria-hidden`: the chip and the status carry the state), and a walker's thought — apart from the
                 desks' labels so their layer stays in reading order.
@@ -147,7 +147,7 @@
                 <div id="floor3d-labels" class="floor3d-labels"></div>
                 <div id="floor3d-marks" class="floor3d-labels"></div>
             </div>
-            <p id="floor3d-webgl" role="status" hidden>This browser offers no WebGL 2, so this floor is not drawn in 3-D here. It is drawn as a picture on <a href="{{ route('floor', ['floor' => $floor]) }}">the 2-D floor page</a>, and every desk is listed below.</p>
+            <p id="floor3d-webgl" role="status" hidden><span id="floor3d-why">This browser offers no WebGL 2</span>, so this floor is not drawn in 3-D here. It is drawn as a picture on <a href="{{ route('floor', ['floor' => $floor]) }}">the 2-D floor page</a>, and every desk is listed below.</p>
             <p id="floor3d-focus" class="visually-hidden" role="status"></p>
         @else
             <div id="floor-drawing" role="group" aria-label="the room drawing" data-dimmed="false"></div>
