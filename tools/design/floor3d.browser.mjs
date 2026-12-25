@@ -214,6 +214,49 @@ const rested = async (p, ms = 400) => {
   return i;
 };
 
+/** The page's path, whether its panel is open, and the desk whose name holds the focus. */
+const panelState = (p) => p.ev(`({ path: location.pathname, open: !document.getElementById('floor-panel').hidden, focused: document.activeElement?.dataset?.key ?? null })`);
+/** `panelState()` once `done` holds of it, or as it stands after 50 reads 100 ms apart. */
+const panelUntil = async (p, done) => {
+  let s = await panelState(p);
+  for (let t = 0; t < 50 && !done(s); t++) { await sleep(100); s = await panelState(p); }
+  return s;
+};
+/** Whether the camera's target or distance differs between the inspections `a` and `b`. */
+const cameraMoved = (a, b) => Math.hypot(...a.target.map((v, k) => v - b.target[k])) > 1e-3 || Math.abs(a.distance - b.distance) > 1e-3;
+
+/** A desk's name pressed for `hold` ms, and the panel it opened closed by Escape: the path it led to and what was wrong. */
+const pressName = async (p, { key, seat, x, y }, { down, up, hold }, what) => {
+  const defects = [];
+  const before = await p.inspect();
+  await down({ x, y });
+  await sleep(hold);
+  await up({ x, y });
+  const s = await panelUntil(p, (r) => r.open);
+  if (!s.open || !s.path.endsWith(`/${seat}`)) defects.push(`${what} left the page at ${s.path} with the panel ${s.open ? 'open' : 'closed'}`);
+  if (cameraMoved(before, await p.settle(400))) defects.push(`${what} moved the camera`);
+  if (s.open) {
+    await p.key('Escape', 'Escape');
+    const back = await panelUntil(p, (r) => !r.open && r.focused === key);
+    if (back.open || back.focused !== key) defects.push(`CONTROL: ${what}: Escape left the panel ${back.open ? 'open' : 'closed'} and the focus on ${back.focused}`);
+    if (cameraMoved(before, await p.settle(400))) defects.push(`${what}: the closed panel's focus handed back moved the camera`);
+  }
+  return { path: s.path, defects };
+};
+
+/** A Tab from the name of the desk `from`: the desk whose name it focused, and what was wrong if the camera is not on it. */
+const tabFromName = async (p, from, motion) => {
+  await p.ev(`document.querySelector('.floor3d-name[data-key="${from}"]').focus({ preventScroll: true })`);
+  await p.key('Tab', 'Tab');
+  const { focused } = await panelState(p);
+  const i = await p.settle(400);
+  const desk = i.desks.find((k) => k.key === focused);
+  const defects = [];
+  if (desk === undefined || focused === from) defects.push(`CONTROL: ${motion}: a Tab from ${from}'s name focused ${focused}, not another desk's`);
+  else if (Math.abs(i.target[0] - (desk.left + desk.right) / 2) > 1e-3 || Math.abs(i.target[2] - (desk.back + desk.front) / 2) > 1e-3) defects.push(`${motion}: a Tab onto ${focused}'s name after the presses left the target at ${i.target.map((v) => v.toFixed(2))}, not on its desk`);
+  return { focused, defects };
+};
+
 /** Primitives a kit file carries, read off its own JSON chunk — `k` of § 6's furniture term is the most of them. */
 const primitives = (file) => {
   const b = readFileSync(join(KIT, file));
@@ -1320,9 +1363,6 @@ const ROWS = {
             // a finger held 500 ms is a long press, which is no tap
             touch: { down: (at) => touch('touchStart', [at]), up: () => touch('touchEnd', []), holds: [0, 300] },
           };
-          const state = () => p.ev(`({ path: location.pathname, open: !document.getElementById('floor-panel').hidden, focused: document.activeElement?.dataset?.key ?? null })`);
-          const until = async (done) => { let s = await state(); for (let t = 0; t < 50 && !done(s); t++) { await sleep(100); s = await state(); } return s; };
-          const moved = (a, b) => Math.hypot(...a.target.map((v, k) => v - b.target[k])) > 1e-3 || Math.abs(a.distance - b.distance) > 1e-3;
           // the names a pointer reaches from the entry pose, each at its middle
           await p.settle(800);
           const names = await p.ev(`[...document.querySelectorAll('.floor3d-name')].map((e) => { const b = e.getBoundingClientRect(); return { key: e.dataset.key, seat: decodeURIComponent(e.getAttribute('href').split('/').pop()), x: b.left + b.width / 2, y: b.top + b.height / 2 }; }).filter((n) => document.elementFromPoint(n.x, n.y)?.dataset?.key === n.key)`);
@@ -1330,34 +1370,17 @@ const ROWS = {
           let turn = 0;
           for (const [pointer, { down, up, holds }] of Object.entries(POINTERS)) {
             for (const hold of holds) {
-              const { key, seat, x, y } = names[turn++ % names.length];
-              const what = `${motion}: ${key}'s name pressed by ${pointer} for ${hold} ms`;
-              const before = await p.inspect();
-              await down({ x, y });
-              await sleep(hold);
-              await up({ x, y });
-              const s = await until((r) => r.open);
-              f[`${motion} ${pointer} ${hold}`] = s.path;
-              if (!s.open || !s.path.endsWith(`/${seat}`)) d.push(`${what} left the page at ${s.path} with the panel ${s.open ? 'open' : 'closed'}`);
-              if (moved(before, await p.settle(400))) d.push(`${what} moved the camera`);
-              if (s.open) {
-                await p.key('Escape', 'Escape');
-                const back = await until((r) => !r.open && r.focused === key);
-                if (back.open || back.focused !== key) d.push(`CONTROL: ${what}: Escape left the panel ${back.open ? 'open' : 'closed'} and the focus on ${back.focused}`);
-                if (moved(before, await p.settle(400))) d.push(`${what}: the closed panel's focus handed back moved the camera`);
-              }
+              const name = names[turn++ % names.length];
+              const press = await pressName(p, name, { down, up, hold }, `${motion}: ${name.key}'s name pressed by ${pointer} for ${hold} ms`);
+              f[`${motion} ${pointer} ${hold}`] = press.path;
+              d.push(...press.defects);
               await p.ev(`document.getElementById('floor-fit').click()`);
               await p.settle(400);
             }
           }
-          await p.ev(`document.querySelector('.floor3d-name[data-key="${names[0].key}"]').focus({ preventScroll: true })`);
-          await p.key('Tab', 'Tab');
-          const { focused } = await state();
-          const i = await p.settle(400);
-          const desk = i.desks.find((k) => k.key === focused);
-          f[`${motion} tab`] = focused;
-          if (desk === undefined || focused === names[0].key) d.push(`CONTROL: ${motion}: a Tab from ${names[0].key}'s name focused ${focused}, not another desk's`);
-          else if (Math.abs(i.target[0] - (desk.left + desk.right) / 2) > 1e-3 || Math.abs(i.target[2] - (desk.back + desk.front) / 2) > 1e-3) d.push(`${motion}: a Tab onto ${focused}'s name after the presses left the target at ${i.target.map((v) => v.toFixed(2))}, not on its desk`);
+          const tab = await tabFromName(p, names[0].key, motion);
+          f[`${motion} tab`] = tab.focused;
+          d.push(...tab.defects);
           if (p.errors.length > 0) d.push(`${motion}: uncaught: ${p.errors[0]}`);
         } finally { p.close(); }
       }
