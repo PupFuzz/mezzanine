@@ -891,6 +891,8 @@ main > section.lobby {
  */
 #floor-drawing.floor3d-stage {
     position: relative;
+    /* `CSS2DRenderer` numbers every label's z-index by depth: kept in here, none is drawn over the panel or a card. */
+    isolation: isolate;
     cursor: grab;
     background: linear-gradient(to bottom, var(--house-trim) 0%, var(--ground-deep) 100%);
 }
