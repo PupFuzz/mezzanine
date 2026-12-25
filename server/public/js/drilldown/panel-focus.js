@@ -2,14 +2,11 @@
  * THE KEYBOARD AND THE DRILL-DOWN — `docs/design/FLOOR.md § 4.3`: where focus goes as the panel opens over the floor, is
  * repainted, and closes back to it.
  *
- * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ THE PANEL IS NOT MODAL. Focus moves into it when a desk opens it and nothing holds it there: the floor stays in the
  * tab order, and a render moves focus only for a press that asked for it or a control the render itself took away.
  *
  * ⛔ FOCUS IS GIVEN BACK, NEVER TAKEN. A panel that closes hands on the focus it held; a reader who had already gone
  * elsewhere on the page — a retirement closes the panel with nobody pressing anything — is left where he is.
- *
- * The page's elements are arguments, so the module names no id and builds no URL.
  */
 
 export class PanelFocus {
@@ -25,7 +22,6 @@ export class PanelFocus {
     /** The last press: its seat, and the element a close over that seat goes to first, or `null`. */
     #opener = { seatId: null, place: null };
 
-    /** The seat the panel was last drawn over. */
     #seat = null;
 
     /**
@@ -61,7 +57,6 @@ export class PanelFocus {
         });
     }
 
-    /** One render of the open panel over `seatId`, `draw` filling it. */
     paint(seatId, draw) {
         const focused = this.#document.activeElement;
         const held = this.#panel.contains(focused) ? focused : null;
