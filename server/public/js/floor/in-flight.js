@@ -23,7 +23,7 @@
  * context change under an A1, `stale → offline` under an A2 — leaves the walker on its way: under a walk the desk
  * draws every fact of the applied object but the character, and the walker IS that character. No walk starts from
  * a cancelled one, and a render whose journal fires two walk rows for one seat draws neither — but since card#12466 a
- * cancelling A1 or A2 drawn as a TURN-ROUND of the walk it cancels (item 6a: the scene's `seatTurn()`, from the walk
+ * cancelling A1 or A2 drawn as a TURN-ROUND of the walk it cancels (item 6a: `walks.js`'s `seatTurn()`, from the walk
  * `walks()` hands it) REPLACES that walk, where nothing but its row and side touched the walk. The 1 s age tick and
  * the paint-only refresh are not renders and never reach `render()`.
  *
