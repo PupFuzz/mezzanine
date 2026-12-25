@@ -13,7 +13,7 @@ use Tests\TestCase;
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ NO BROWSER RUNS HERE, SO THE CHECK READS THE CAUSE, NOT THE PIXELS. `tile-seams-probe.mjs` runs the
- * SHIPPED default room's `wall` and `accent` cells and planted cases through `scene.js`'s `tileRegions()` and
+ * SHIPPED default room's `wall` and `accent` cells and planted cases through `tile-regions.js`'s `tileRegions()` and
  * reads back the regions the plane document is handed: they are exactly the cells — none missing, none extra,
  * no rect twice — two cells of one kind and size sharing an edge are ONE region, and a cell listed after one
  * it overlaps is never drawn ahead of it. It also paints a scene of the shipped room's plane and standing
@@ -21,7 +21,7 @@ use Tests\TestCase;
  * at all. Whether a strip is rasterised without a seam is the browser's, and is looked at on the
  * screenshots at review, not here.
  *
- * ⛔ WHAT A TILE IS, TO THE FLOOR, IS WRITTEN ONCE, in `scene.js`'s `tileLook()` — its kind and its cell's
+ * ⛔ WHAT A TILE IS, TO THE FLOOR, IS WRITTEN ONCE, in `tile-regions.js`'s `tileLook()` — its kind and its cell's
  * size — and the regions are joined on it.
  *
  * ⛔ EACH CHECK IS SEEN TO FAIL: the controls below re-mint one defect each in a copy of the shipped modules
@@ -63,19 +63,19 @@ class TheFloorsTilesDrawWithoutSeamsTest extends TestCase
     {
         $controls = [
             'identical neighbours never joined' => [
-                ['scene.js', 'if (i !== undefined && i > first && regionOf[i] === -1 && !heldOut.has(i)) {', 'if (false) {'],
+                ['tile-regions.js', 'if (i !== undefined && i > first && regionOf[i] === -1 && !heldOut.has(i)) {', 'if (false) {'],
                 'the edge between them is a seam',
             ],
             'the draw-order guard gone' => [
-                ['scene.js', 'if (late.length === 0) {', 'if (true) {'],
+                ['tile-regions.js', 'if (late.length === 0) {', 'if (true) {'],
                 'is drawn first',
             ],
             'one look for every tile' => [
-                ['scene.js', 'const kind = JSON.stringify(look);', "const kind = 'one';"],
+                ['tile-regions.js', 'const kind = JSON.stringify(look);', "const kind = 'one';"],
                 'is not in the regions as itself',
             ],
             'a neighbour found by its exact float coordinates' => [
-                ['scene.js', 'const spot = (x, y) => `${Math.round(x * 1024)},${Math.round(y * 1024)}`;', 'const spot = (x, y) => `${x},${y}`;'],
+                ['tile-regions.js', 'const spot = (x, y) => `${Math.round(x * 1024)},${Math.round(y * 1024)}`;', 'const spot = (x, y) => `${x},${y}`;'],
                 ['under offsets', 'the edge between them is a seam'],
             ],
             'a tile\'s image drawn' => [
@@ -91,14 +91,14 @@ class TheFloorsTilesDrawWithoutSeamsTest extends TestCase
 
         $this->assertNotSame([], $look, 'the probe read no field of tileLook() — no control below would run');
         $this->assertSame(1, preg_match('/^export function tileLook\(t\) \{\n.*?^\}\n/ms',
-            (string) file_get_contents($this->moduleDir().'/scene.js'), $fn), 'scene.js has no tileLook() to drop a field from');
+            (string) file_get_contents($this->moduleDir().'/tile-regions.js'), $fn), 'tile-regions.js has no tileLook() to drop a field from');
 
         foreach ($look as $field) {
             $edited = str_replace(["{$field}: t.{$field}, ", ", {$field}: t.{$field}"], '', $fn[0]);
 
             $this->assertNotSame($fn[0], $edited, "tileLook() does not read «{$field}» where the control can drop it");
 
-            $controls["«{$field}» dropped from the look"] = [['scene.js', $fn[0], $edited], 'is not in the regions as itself'];
+            $controls["«{$field}» dropped from the look"] = [['tile-regions.js', $fn[0], $edited], 'is not in the regions as itself'];
         }
 
         foreach ($controls as $name => [$edit, $named]) {

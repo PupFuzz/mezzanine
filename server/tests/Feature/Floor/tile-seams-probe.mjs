@@ -1,5 +1,5 @@
 /**
- * THE FLOOR's PLANE KINDS, MERGED INTO RUNS: the scene's one region pass (`scene.js`'s `tileRegions()`) joins
+ * THE FLOOR's PLANE KINDS, MERGED INTO RUNS: the scene's one region pass (`tile-regions.js`'s `tileRegions()`) joins
  * every `wall` and every `accent` cell to its identical neighbours, so the plane document a floor's theme draws
  * them into receives each run as ONE area and draws no edge between its cells; and the painter draws no tile's
  * image at all (FLOOR.md § 10.6 item 6, card#11046 Appendix B row 22). `node`, no dependencies. Driven by
