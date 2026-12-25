@@ -1,7 +1,7 @@
 /**
  * THE 3-D FLOOR's CLOCK — which still or loop frame each character, its marks and its screen show at an instant
  * (`docs/design/plan-13033-stage2-3d-floor.md` § 3.5's clock; `docs/design/FLOOR.md` § 6.3's timer bullet is the rule).
- * Pure: no DOM, no Three. `floor3d/body-paint.js` and `floor3d/room-paint.js` ask it on every drawn frame and set what it
+ * Pure: no DOM, no Three. `floor3d/body-paint.js` and `floor3d/desk-screens.js` ask it on every drawn frame and set what it
  * answers; `tests/Feature/Floor/clip-clock-probe.mjs` drives it under node.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────

@@ -8,8 +8,9 @@
  * ⛔ IT DECIDES NOTHING ABOUT THE FLOOR, AND IT IS THE COMPOSER. What stands where is the world's (a projection of the
  * scene), the camera's limits and the cut-away are `floor3d/view-limits.js`'s, the keys' acts `floor3d/camera-acts.js`'s,
  * the furniture `floor3d/furniture.js`'s, the labels `floor3d/floor-labels.js`'s; the room — planes, walls, band, the
- * elevator's and the restroom's leaves, screens — is `floor3d/room-paint.js`'s, the bodies, their marks and their clock
- * `floor3d/body-paint.js`'s (over `floor3d/clip-clock.js`), the birds and the ring `floor3d/transient-paint.js`'s, the
+ * elevator's and the restroom's leaves, screens — is `floor3d/room-paint.js`'s (over `floor3d/room-doors.js` and
+ * `floor3d/desk-screens.js`), the bodies, their marks and their clock `floor3d/body-paint.js`'s (over
+ * `floor3d/clip-clock.js`), the birds and the ring `floor3d/transient-paint.js`'s, the
  * ground shade `floor3d/ground-shade.js`'s (over `floor3d/shade-rects.js`), the light's figures `floor3d/look.js`'s, a
  * degraded desk's dimming `floor3d/desk-light.js`'s (drawn by the furniture, the screens and the bodies), the pointer's
  * gestures `floor3d/stage-gestures.js`'s, what a browser check reads of the floor `floor3d/floor-inspect.js`'s, and the one
@@ -39,11 +40,11 @@
  * each kit piece as its model, or as a box until its file answers (`furniture.js`'s stand-ins).
  *
  * ⛔ THE ELEVATOR's DOORWAY IS A CONTROL (`FLOOR.md` § 4.5; plan § 3.8): a click on the stage, not a turn
- * (`stage-gestures.js`), whose ray meets the doorway (`room-paint.js`'s hit area over its
+ * (`stage-gestures.js`), whose ray meets the doorway (`room-doors.js`'s hit area over its
  * surround: frame, leaves, opening and call plates) before any wall, piece of furniture or part of the room calls the page's `ride` once; a
  * body or a bird in front of it does not stand in the way, as the 2-D floor's walkers let the pointer through. Its
  * keyboard route is `floor-labels.js`'s button. The ride's cab is the 2-D floor's — `floor/cab-paint.js`'s `paintCab()`,
- * handed on as the 2-D painter hands it — and the ride's leaves are drawn by `room-paint.js` from `scene.ride`.
+ * handed on as the 2-D painter hands it — and the ride's leaves are drawn by `room-doors.js` from `scene.ride`.
  *
  * ⛔ THE CLOCK (plan § 3.5) is `body-paint.js`'s and the CUT-AWAY (plan § 3.7) `room-paint.js`'s; each states its rule.
  *
@@ -140,7 +141,7 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
     // The library's defaults, stated: the light never exceeds 1 on a face, so no tone curve moves the palette.
     renderer.toneMapping = NoToneMapping;
     renderer.outputColorSpace = SRGBColorSpace;
-    // The cab's clipping planes (`room-paint.js`'s `clipCab()`): a material's own planes, which no other material carries.
+    // The cab's clipping planes (`room-doors.js`'s `clipCab()`): a material's own planes, which no other material carries.
     renderer.localClippingEnabled = true;
     // Cleared transparent: the stage's own background gradient is the space round the room, and the slab's drop shade
     // darkens it (plan § 14.7).

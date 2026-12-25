@@ -384,7 +384,7 @@ export const CAB_FITTINGS = Object.freeze({
  * HOW DEEP THE CAB's SHADE IS AT ITS FAR END — the room's ink over each surface where it meets the far wall, clear where
  * it meets the open front: the side walls (and their kick plates), the floor, and the ceiling, whose share is also the far
  * wall's even shade, so the corner is one tone and the far wall reads as the deepest surface. `drawCabInterior()` lays
- * them as overlays, and the 3-D floor's cab on its vertices (`floor3d/room-paint.js`).
+ * them as overlays, and the 3-D floor's cab on its vertices (`floor3d/room-doors.js`).
  */
 export const CAB_SHADE = Object.freeze({ side: 0.32, floor: 0.4, ceiling: 0.3 });
 
