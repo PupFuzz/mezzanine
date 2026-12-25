@@ -22,6 +22,9 @@ export class PanelFocus {
     /** The seat a press is opening the panel on, until the panel is drawn over it. */
     #entering = null;
 
+    /** The last press: its seat, and the element a close over that seat goes to first, or `null`. */
+    #opener = { seatId: null, place: null };
+
     /** The seat the panel was last drawn over. */
     #seat = null;
 
@@ -29,7 +32,7 @@ export class PanelFocus {
      * @param {Document} document
      * @param {HTMLElement} panel
      * @param {function(string): Array<?Element>} places where focus goes as the panel over a seat closes, best first, each
-     *        element as the page has it then
+     *        element as the page has it then — after the one the press that opened it named (`opening()`)
      */
     constructor(document, panel, places) {
         this.#document = document;
@@ -37,9 +40,13 @@ export class PanelFocus {
         this.#places = places;
     }
 
-    /** A desk was pressed: the panel takes focus when it is drawn over this seat. */
-    opening(seatId) {
+    /**
+     * A desk was pressed: the panel takes focus when it is drawn over this seat, and a close gives it back to `place` —
+     * what was pressed, where the page keeps that element — before any of its other places.
+     */
+    opening(seatId, place = null) {
         this.#entering = seatId;
+        this.#opener = { seatId, place };
     }
 
     /**
@@ -80,7 +87,9 @@ export class PanelFocus {
         this.#panel.hidden = true;
 
         if (held) {
-            this.#places(this.#seat).some((place) => {
+            const pressed = this.#opener.seatId === this.#seat ? this.#opener.place : null;
+
+            [pressed, ...this.#places(this.#seat)].some((place) => {
                 place?.focus({ preventScroll: true });
 
                 return place !== null && this.#document.activeElement === place;
