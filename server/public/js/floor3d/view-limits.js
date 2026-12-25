@@ -30,7 +30,7 @@
 
 import { FOV, HOME_POLAR, fitDistance, framingDistance, orbitCamera, stageInset } from './camera-frame.js';
 import { ROOM_H_U, UNIT } from '../floor/floor-world.js';
-import { walkerSize } from '../floor/scene.js';
+import { walkerSize } from '../floor/walk-parts.js';
 
 /** The eye's angle from vertical at its lowest — just above the floor plane (§ 12's *Floor 3-D camera*). */
 export const MAX_POLAR = (88 * Math.PI) / 180;
@@ -103,7 +103,7 @@ export function limits(extent, surface, character) {
             gap,
             distance,
         }),
-        // The extent's centre on the floor, from the front at stage 1's home tilt, at the least distance at which the room
+        // The extent's centre on the floor, from the front at the home tilt, at the least distance at which the room
         // box projects inside the stage less the margin — its width spans the stage unless the stage is too short for
         // that — set from the spherical figures, never by a library's fit (plan § 3.6, B2).
         entry: orbitCamera(origin, HOME_POLAR, 0, fit),

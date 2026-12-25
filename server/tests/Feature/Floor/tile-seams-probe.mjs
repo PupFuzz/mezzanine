@@ -1,5 +1,5 @@
 /**
- * THE FLOOR's PLANE KINDS, MERGED INTO RUNS: the scene's one region pass (`scene.js`'s `tileRegions()`) joins
+ * THE FLOOR's PLANE KINDS, MERGED INTO RUNS: the scene's one region pass (`tile-regions.js`'s `tileRegions()`) joins
  * every `wall` and every `accent` cell to its identical neighbours, so the plane document a floor's theme draws
  * them into receives each run as ONE area and draws no edge between its cells; and the painter draws no tile's
  * image at all (FLOOR.md § 10.6 item 6, card#11046 Appendix B row 22). `node`, no dependencies. Driven by
@@ -209,7 +209,7 @@ const scenery = shippedCells.filter((c) => c.kind !== null && !['wall', 'accent'
     .map((c, i) => ({ room: 'shipped', kind: c.kind, x: c.x, y: c.y, w: c.w, h: c.h, decoration: null, doc: { asset: `theme:t/scenery:${c.kind}`, theme: 't', fn: 'scenery', input: { i } } }));
 const painter = createPainter({ characters: null, themes: { t: theme }, failed() {}, select() {} });
 
-painter.paint({ band: null, band_docs: null, slab: null, planes: [shippedPlane], scenery, decorative: [], lines: [], desks: [], strip: null, effects: [], doors: [], loop_fps: 4 }, { bounds: null });
+painter.paint({ band: null, band_docs: null, slab: null, planes: [shippedPlane], rugs: [], daylight: [], scenery, decorative: [], lines: [], desks: [], strip: null, effects: [], doors: [], loop_fps: 4 }, { bounds: null });
 
 const images = [];
 const walk = (n) => {

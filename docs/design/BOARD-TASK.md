@@ -221,7 +221,7 @@ has to be true for a stated reason, not hoped for.
 A **scheduled command**, on the model of `mezzanine:purge` and not of the fold or the sweeper.
 `server/routes/console.php` already states the distinction and the reason: the daemons are *"continuous
 loops with their own poll intervals"* and get a supervisor; a bounded, idempotent job gets a schedule
-entry. A board poll is bounded — one paged HTTPS read per configured board, then one transaction — and
+entry. A board poll is bounded — the reads of [§ 6.7](#67-what-one-poll-reads), then one transaction — and
 holds no state between runs beyond the rows it writes, so a supervised daemon would buy nothing and
 cost a member of `bin/supervision.sh`'s supervised set, with the crontab entries it renders. `->withoutOverlapping()` for the same reason `purge` carries it: a slow board must
 not start a second poll beside the first.
@@ -252,21 +252,21 @@ section called it derived, in a document whose number table said otherwise on th
 cost argument that rules two alternatives out is what a judgement call looks like when it is made
 well, not a computation.
 
-**Cadence — 5 minutes.** What the poll carries is *which work item is this agent on*, a fact that moves
-at human granularity and whose consumer is a floor a person watches. The cost is one paged HTTPS read
-per configured board per tick, and it is measurable rather than notional: the whole-board read of
-board 14 is a single page of ~340 KB, dominated by card `description` bodies the poller discards
-(derivation in [§ 12](#12-every-number-and-where-it-comes-from)). At 5 minutes that is 288 reads and
-~98 MB/day per board. **At 1 minute** it is five times that — ~490 MB/day — to reduce the worst-case
-lateness of a card reassignment from 5 minutes to 1 on a fact that changes a handful of times a day,
-lateness no one watching a floor can perceive. **At 15 minutes** an operator who moves a card and
-watches the floor waits a quarter of an hour, which is long enough to read the integration as broken.
-5 minutes sits between those two failures with a factor of three of margin either way.
+**Cadence — 1 minute.** What the poll carries is *which work item is this agent on*, and the operator
+asked for a newly assigned card to show within about a minute, on the condition that the poll burdens
+neither the agents nor the server. No agent takes part: the scheduler on this site's host makes the
+read. What the cadence costs the board is decided by the size of one poll, so the read is what makes one
+minute affordable: one request for the recently touched cards of every board, one more for each linked
+seat whose card is older, and the whole boards only when a seat has no answer to keep, about once an hour at most while nothing changes
+([§ 6.7](#67-what-one-poll-reads), with its measured sizes in [§ 12](#12-every-number-and-where-it-comes-from)). A poll whose answer is unchanged
+writes its rows' `observed_at` and its counter, and publishes nothing ([§ 8.3](#83-task_as_of)).
+**Slower** and an operator who assigns a card and watches the floor is left waiting; **faster** and
+the scheduler's own one-minute tick is no longer enough to run it.
 
 **Bound — 30 minutes, and the number does not move; its basis does.** The bound's job is not liveness,
 it is lie-prevention: it decides how long the floor keeps standing behind the last observation when the
-poller or the board is gone. So it is measured in *consecutive failed polls*, and it has a floor and a
-ceiling:
+poller or the board is gone. So it is a length of outage, in **minutes**, and it does not move with the
+cadence. It has a floor and a ceiling:
 
 - it must be **strictly more than two cadences**, or a single transient HTTP failure drops **every**
   tier-1 title on the floor at once — a total degradation minted by one lost packet, which is the
@@ -274,18 +274,13 @@ ceiling:
   throughout; and
 - it must be short enough that a title an operator can read is still plausibly current.
 
-**30 min = 6 × 5 min ⇒ five consecutive failed polls tolerated**, which is a real board outage rather
-than a blip, and half an hour is still inside "plausibly the current task" for work at this
-granularity. ⇒ D2 § 12's row loses its **provisional** and states this derivation, **staying
-`Chosen`** — because that table's `Derived` means *computed from another number in that table or in
-D1*, and the cadence is in neither; in THIS document's table the same figure is `Derived`, from a
-cadence that is in it. One figure, two tables, each using its own published vocabulary, and the
-difference is stated here so it cannot be read as drift. ⭐ **The published figure survives its own
-re-derivation** — worth stating plainly, because a re-derivation that confirms is evidence the
-original judgement was sound and is not the same thing as never having checked. ⚠ And it is a
-judgement the multiple cannot launder: six was picked to land on a bound that already existed, so
-what the arithmetic buys is a stated floor — strictly more than two cadences — and a standing
-obligation to re-derive when the cadence moves, which is what D2 § 12's row now carries.
+**30 minutes** is a real board outage rather than a blip, and half an hour is still inside "plausibly
+the current task" for work at this granularity. In polls it is twenty-nine consecutive failures at one
+a minute. The count is a consequence and not the rule: a shorter cadence makes more attempts inside the
+same half hour and never shortens the outage a title survives.
+⇒ D2 § 12's row states this figure as `Chosen`, and so does this document's table: it is a judgement
+about how long a title stays believable, with the floor above as the part that is arithmetic. **It is
+checked again whenever the cadence moves**, against that floor.
 
 ### 3.3 If it dies
 
@@ -474,8 +469,9 @@ rather than overwritten. Over each candidate seat:
    B would be a mapping the seat has withdrawn and the floor kept.
 6. **A declaration that passes is written**: `board_user_id` = the declared id,
    `board_user_source = declared`, the seat's `seat_board_task` row deleted in the same transaction
-   (it held the previous user's card, if any), counting `board_link_mapped`. The card read that
-   follows in the same poll writes the new row.
+   (it held the previous user's card, if any), counting `board_link_mapped`. The same poll writes the new
+   row when its recent read returned a card for that user; otherwise the next poll finds a mapped seat with no
+   row and reads the boards in full ([§ 6.7](#67-what-one-poll-reads)).
 
 **Why the command and the pass cannot interleave badly, stated by mechanism and not by a lock the
 scheduler does not hold.** `->withoutOverlapping()` serialises polls against polls and nothing else;
@@ -653,6 +649,9 @@ of the list endpoint. The distinction is load-bearing: designed around the earli
 would have had to `GET /tasks/<id>.json` once per card every tick — on this board, one request per card
 instead of one for the board.
 
+That is the **full read**, one paged request per configured board. The poller adds a filter to the same
+endpoint for its every-minute read ([§ 6.7](#67-what-one-poll-reads)).
+
 ### 6.2 The fields consumed
 
 | Field | Type | Used for | Example |
@@ -758,10 +757,68 @@ request here. The cost is bounded by the board count, not the seat count.
 object with a `data` array, a row without an integer `user_id`, or a `meta` object appearing where
 none was measured (a pager this design did not see) ⇒ the pass checks nothing this poll, writes
 nothing, counts `board_link_failed` on the fleet, and the card read proceeds: a link that waits one
-cadence costs a title five minutes; a card read that waited on the link would cost every mapped seat
+cadence costs a title one minute; a card read that waited on the link would cost every mapped seat
 its title at the bound. ⚠ **The inverse — mapping on a members read that failed — is forbidden for
 the reason [§ 7.3](#73-a-failed-poll-writes-nothing) gives**: a declaration nobody could check is a
 declaration, not a confirmation.
+
+### 6.7 What one poll reads
+
+**The recent read — every poll, one paged request for all the boards together:**
+
+```
+GET {BOARD_API_BASE}/tasks/search.json?q=board_id%3D<id>,<id>,… updated_at>%3D:<YYYY-MM-DD>&limit=200&page=<n>
+```
+
+(the query is percent-encoded whole; the date is yesterday's, UTC). **It decides a seat exactly when it
+returns a card for that seat's user.** The filter is a threshold on `updated_at`, the key
+[§ 4.2](#42-which-card-answers-when-several-could) orders by first, so every card it leaves out is older
+than every card it returns, and the winner among the returned cards is the winner over all of them. The
+rule is unchanged: a card in a finished column still answers when it is the one touched last.
+
+**A seat it returns nothing for keeps its row's answer, if the row can still be the answer:**
+
+- it is not yet an hour since rows began to be kept for this board list. So the row is at most an hour old
+  and every card touched since is in the recent read. Assigning a card touches it (measured,
+  [§ 12](#12-every-number-and-where-it-comes-from)), so a card this user gained since would have been
+  returned;
+- the board list has not changed in that hour; and
+- **the card the row names is still this user's** — one lookup by id, `q=board_id%3D<ids> id%3D<card_id>`,
+  which returns nothing for a card that was archived, deleted or moved off these boards. A row that says
+  *no card* needs no lookup.
+
+The row is then written again with the poll's `observed_at`.
+
+**Otherwise the full read** ([§ 6.1](#61-the-endpoint), every board whole) answers every seat in the same
+poll. That happens for a newly linked seat whose newest card is older than yesterday, or that has none; when
+a quiet seat's card is taken away; when `BOARD_IDS` changes, if any linked seat is quiet; and **about once an
+hour while any linked seat is quiet** — one the recent read returns nothing for.
+
+**The hourly read is there because a kept answer can be wrong without any card being touched.** A board the
+token cannot read answers `200` with no rows, so its cards leave the desk; when it becomes readable again its
+old cards are in no recent read, and a row saying *no card*, or naming an older card on another board, would
+otherwise be kept for good. The desk shows the right card again within about an hour of the board becoming
+readable. The hour is held in the application cache; losing it costs one full read. A poller that was down
+for longer than the hour starts with a full read for the same reason.
+
+**The requests of one poll** are therefore the recent read's pages, one per quiet linked seat holding a card,
+and one members read per board while any seat's declaration is unconfirmed ([§ 6.6](#66-the-members-read)). A
+declaration that keeps being refused — another seat holds the user, or no board lists it — is read again
+every minute for as long as the seat declares it.
+
+**A failure on any of these abandons the whole poll** ([§ 6.3](#63-pagination-and-the-false-clean-rule)), and
+a full read that was due is tried again by the next poll. There is no back-off, and a board host that is
+down or refusing needs none: the recent read comes before any other card read and fails first, so such a host
+gets one card request a minute, beside a members read when a declaration is unconfirmed. The recent read covers every board in one request,
+so in the ordinary poll no board fails alone; in a full read one can, and the other boards' seats then
+keep their rows as they are, which stand for 30 minutes. Writing the boards that did answer is refused
+because the missing board may hold the winner. ⚠ A board the token may not read is **not** a failure the
+search reports: it answers `200` with no rows, so that board's cards are simply absent.
+
+**What the board's search does not offer, measured:** no assigned-user filter (an unknown key is matched
+as free text and answers `200`, so a guessed filter would read as an empty board) and no sort by
+`updated_at`. Its *in progress* filter would change which card wins, so it is not used. [AT-D4-14](#at-d4-14-the-every-minute-read-is-small-and-exact)
+holds the equality.
 
 ---
 
@@ -792,8 +849,8 @@ moments for no reason anyone could explain from the data.
 
 ### 7.2 The upsert
 
-One transaction per poll. For **every** seat with a non-null `board_user_id`: upsert its row with the
-winning candidate's values, or with `card_id`, `board_id`, `title`, `card_updated_at` all `NULL` when
+One transaction per poll. For **every** seat with a non-null `board_user_id` — save one linked while the
+poll was reading, which the next poll answers ([§ 6.7](#67-what-one-poll-reads)): upsert its row with the winning candidate's values, or with `card_id`, `board_id`, `title`, `card_updated_at` all `NULL` when
 that user has no candidate — and `observed_at` set in both cases. A seat with no mapping gets no row
 (and § 4.1's `--clear` deletes any it had).
 
@@ -893,6 +950,9 @@ branch cannot put a hole in the wire contract. This is card#9214's rule applied 
 it is also what makes [AT-D4-1](#at-d4-1-rebuild-equals-fold-with-a-board-sourced-title) green: a
 rebuild re-reads the same stamp.
 
+The stamp moves on every poll of an unchanged card, so on this branch it is never by itself a reason to
+bump `state_version` or publish a `seat.delta` ([D2 § 6.5](FLEET-STATE.md#65-the-fold)).
+
 ### 8.4 Truncation
 
 `title` is truncated **once, at the poller**, to `seat_state.task_title`'s bound — one bound, one
@@ -940,10 +1000,10 @@ to D2 § 7.2 and to `GET /api/fleet/health`'s `counters` member: **`board_poll_o
 
 | Condition | Posture | Observable |
 |---|---|---|
-| `BOARD_IDS` empty / unset | **no-op, exit 0** | neither counter moves. Unconfigured is not failure, and a job that exited non-zero every five minutes on a fleet that has no board would train an operator to ignore it |
+| `BOARD_IDS` empty / unset | **no-op, exit 0** | neither counter moves. Unconfigured is not failure, and a job that exited non-zero every minute on a fleet that has no board would train an operator to ignore it |
 | Credential missing or malformed | **CLOSED** — no request issued | `board_poll_failed`; one log line naming the class, no value |
 | `401` / `403` | **CLOSED** — nothing written | `board_poll_failed`; the class, the board id, the status. Never the body |
-| Transport failure / timeout | **CLOSED** — nothing written | `board_poll_failed`; rows age out under D2 § 4.9's bound and every affected desk sets `task.degraded` within the bound |
+| Transport failure / timeout | **CLOSED** — nothing written; the first failed request ends the read, so a hung board costs one 20 s timeout a poll (two while a declaration is waiting on the members read) and the next minute's poll starts on time | `board_poll_failed`; rows age out under D2 § 4.9's bound and every affected desk sets `task.degraded` within the bound |
 | Non-`200`, bad shape, bad `meta.last_page`, page cap hit | **CLOSED** — nothing written, on **any** page | `board_poll_failed` + the class ([§ 6.3](#63-pagination-and-the-false-clean-rule)) |
 | `200`, valid, **no assigned cards anywhere** | **OPEN** — a clean poll | `board_poll_ok`; every mapped seat gets a `card_id = NULL` row. This is today's state ([§ 10](#10-dark-on-arrival)) |
 | A card assigned to a user no seat maps | **ignored, silently** | none, deliberately. The board is the operator's and carries assignments Mezzanine has no business having an opinion about |
@@ -1199,6 +1259,23 @@ degraded one.
 - **Control:** the same migration on a store with no mapping at all backfills nothing and the query
   above is `0` for the trivial reason, so the assertion is known to depend on the mapped row.
 
+### AT-D4-14 the every-minute read is small and exact
+
+- **Build:** random cards over three boards of two pages, stamped either side of the recent read's date;
+  one mapped seat whose newest card is recent, one whose newest card is old, and one with none.
+- **GREEN:** every user the recent read answers has the full read's winner. The recent seat costs one
+  request a poll over five boards; the old seat costs one full read, then two requests a poll for an hour. A
+  board that answers no rows and then becomes readable shows its old card at the hourly full read, over a row
+  saying *no card* and over one naming an older card, with no full read inside the hour. A newly
+  assigned card, the loss of a recent card and the archiving of an old one each show the full read's winner
+  at the next poll, and so do a board added to `BOARD_IDS` and a three-day outage. Polls of an unchanged card
+  move `task_as_of` and neither `state_version` nor the outbox.
+- **RED:** keep a row without looking its card up — an archived card stays on the desk; keep one across a
+  changed board list, or without the hour's expiry — a newer card is never found; compare `task.as_of` for a board card —
+  every poll publishes a delta; write *no card* for a seat linked during the poll — later polls keep it.
+- **Control:** a renamed card bumps the version once, and some user in the random rounds is left out of the
+  recent read, so the comparison is known to have crossed the threshold.
+
 ---
 
 ## 12. Every number, and where it comes from
@@ -1209,11 +1286,17 @@ running the command in the cell, which is what a reader re-runs rather than trus
 
 | Value | Number | Basis | Where |
 |---|---|---|---|
-| Board poll cadence | **5 min** | **Chosen** — bounded above by an operator's tolerance for a card move reaching the floor, below by board API load; the two failures at 15 min and 1 min are argued, with the measured payload, in [§ 3.2](#32-the-cadence-chosen--and-the-30-minute-bound-re-derived) | [§ 3.1](#31-mezzanineboard-poll) |
-| Tier-1 freshness bound | **30 min** | **Derived** — 6 × the cadence ⇒ five consecutive failed polls tolerated, with a floor of *strictly more than two cadences* so one lost request cannot clear the floor, and a standing re-derivation whenever the cadence moves. ⭐ **This re-derived D2 § 12's "Chosen, provisional" row, as that row asked; the figure is unchanged.** ⚠ **`Derived` HERE and `Chosen` THERE, and that is not drift**: the basis is the cadence, which is in THIS table and in neither D2's nor D1's, and D2 § 12's `Derived` is defined over those two ([§ 3.2](#32-the-cadence-chosen--and-the-30-minute-bound-re-derived)) | [D2 § 4.9](FLEET-STATE.md#49-the-task-title-merge-and-what-is-not-specified-here) |
+| Board poll cadence | **1 min** | **Chosen** — the operator's: a newly assigned card shows within about a minute, without burdening the agents or the server. One poll's size is what makes it affordable ([§ 3.2](#32-the-cadence-chosen--and-the-30-minute-bound-re-derived)) | [§ 3.1](#31-mezzanineboard-poll) |
+| Tier-1 freshness bound | **30 min** | **Chosen** — a length of board outage in minutes, which the cadence does not move: twenty-nine consecutive failed polls. Its floor is *strictly more than two cadences*, so one lost request cannot clear the floor. Checked again whenever the cadence moves | [D2 § 4.9](FLEET-STATE.md#49-the-task-title-merge-and-what-is-not-specified-here) |
+| Recent read's reach | **from yesterday's date** | **Chosen** — it sets cost and never the winner: the search takes a date and no time, so this is the shortest reach that always covers a day's half | [§ 6.7](#67-what-one-poll-reads) |
+| How long rows are kept before a full read | **1 h** | **Chosen** — the longest a desk can miss a card on a board that became readable again, against the cost of a full read: 51 requests over five boards when measured. Bounded above by the recent read's reach, at least 24 h back from now in UTC less up to 12 h for a board that counts its dates in another zone, or a card touched after the row was read could be missed | [§ 6.7](#67-what-one-poll-reads) |
+| Card requests an hour | **60, + 59 per quiet linked seat holding a card, + one full read an hour while any linked seat is quiet** | **Derived** — from the cadence, the row above and the page counts below: over five boards with one quiet seat 60 + 59 + 51 = **170**; over board 14 alone 60 + 59 + 2 = **121**; with no quiet seat 60. The poll that reads the boards whole looks no card up, hence 59. Members reads are beside it: 60 an hour per board while any declaration is unconfirmed | [§ 6.7](#67-what-one-poll-reads) |
+| What one poll reads, five boards | **Measured 2026-12-23** | over boards 14, 2, 3, 9 and 10, through `App\Board\BoardHttp` with the read token, printing counts and sizes only: the recent read is **1 page, 112 cards, 374 KB**; the same query from 7 days back is 4 pages, from 30 days back 10; a full read is 9,807 cards, **51 pages** (board 3 alone is 27). Board 14 alone: recent read 23 cards, 41 KB; full read 355 cards on 2 pages, 1.06 MB. The members read is 1.6 KB. **Re-run it rather than trusting this cell** | [§ 6.7](#67-what-one-poll-reads) |
+| What the search accepts | **Measured 2026-12-23** | the endpoint answers an unusable filter with `422` and its list of keys: `board_id=1,2`, `updated_at>=:YYYY-MM-DD` (a date, no time) and one `id=<n>` are accepted; there is no assignee key, and no sort key but an enum custom field. A board the token cannot read answers `200` with no rows, alone or in a list | [§ 6.7](#67-what-one-poll-reads) |
+| Assigning moves `updated_at` | **Measured 2026-12-23** | one card read before and after its assignment: `updated_at` moved by the two minutes between creation and assignment while `last_stage_move` stood still | [§ 6.7](#67-what-one-poll-reads) |
 | Search page size | **200 rows** | **Cited** — the search endpoint's documented maximum (its default is 50), from the board API's own `/docs.openapi`; a whole-board enumeration's only cost axis is round-trips, so take the max. ⚠ Cited from a live document outside this repository, which is the one class of citation nothing here can re-derive — the poller must therefore treat a page that returns more rows than it asked for as a shape failure like any other | [§ 6.3](#63-pagination-and-the-false-clean-rule) |
-| HTTP request timeout | **20 s**, connect and read, per request | **Chosen** — and it exists at all because `->withoutOverlapping()` makes a hung request a fleet-wide stall rather than one slow poll: the request never returns, so `board_poll_failed` never increments, every later poll is skipped, and the only symptom is titles ageing out one bound later with nothing naming the cause. Bounded above by the cadence — a whole poll, every configured board and its pages, must finish inside 5 min with room to spare, and 20 s leaves room for fifteen requests — and below by a real network's slow-but-working read, which for a ~340 KB page is seconds, not tens of them | [§ 3.1](#31-mezzanineboard-poll) |
-| Overlap-lock expiry | **10 min** | **Chosen** — § 3.1 requires it below the 30-minute bound and the framework default is a day. Bounded above by the bound: a poll killed holding the lock at T + 5 min frees it at T + 5 + E, the next tick polls within 5 min, and that must land before T + 30 — so E < 20 min. Bounded below by a live poll's own length, or a slow poll gets a second copy beside it: the timeout row's fifteen requests at 20 s is 5 min. Re-derive when either the cadence or the bound moves | [§ 3.1](#31-mezzanineboard-poll) |
+| HTTP request timeout | **20 s**, connect and read, per request | **Chosen** — and it exists at all because `->withoutOverlapping()` makes a hung request a fleet-wide stall rather than one slow poll: the request never returns, so `board_poll_failed` never increments, every later poll is skipped, and the only symptom is titles ageing out one bound later with nothing naming the cause. Bounded above by the cadence — a board that hangs fails the poll at its first request, inside the minute, so an outage never makes polls skip — and below by a real network's slow-but-working read, which for a ~340 KB page is seconds, not tens of them | [§ 3.1](#31-mezzanineboard-poll) |
+| Overlap-lock expiry | **10 min** | **Chosen** — § 3.1 requires it below the 30-minute bound and the framework default is a day. Bounded below by a live poll's own length, or a slow poll gets a second copy beside it: the longest poll is a full read, 51 pages over five boards, which took under a second a page when measured and has ten minutes at eleven seconds a page. Bounded above by the bound: with the last good poll at T, the next starts at T + 1 and is killed holding the lock; the lock frees at T + 11, the next tick polls by T + 12, and that must land before T + 30. A poll slower than a minute makes the ticks behind it skip, never queue. Re-derive when the cadence, the bound or the number of pages moves | [§ 3.1](#31-mezzanineboard-poll) |
 | Page cap | **200 pages** | **Chosen** — a runaway guard, not a truncation policy: 200 × 200 is far past any real board, so reaching it means the pager is looping | [§ 6.3](#63-pagination-and-the-false-clean-rule) |
 | `title` bound | `seat_state.task_title`'s own | **Cited** — D2 § 6.4. Never restated as a figure here: one bound, one home ([§ 8.4](#84-truncation)) | [§ 7.1](#71-the-input-table) |
 | Board members, board 14 | **Measured 2026-10-27** (card#12447) | `GET /boards/14/members.json` under a member's own credential → `200`, `len(body["data"])` members, no `meta`; `[m["user_id"] for m in body["data"]]` holds this seat's `data.id`; `sorted({m["account_type"] for m in body["data"]})` — **read 2026-10-28: `human` and `service`, this seat's own login among the `human` ones**, which is why [§ 4.4](#44-the-link-pass--automatic-mapping-from-the-seats-declaration-card12447) reads no account type. **Re-run it rather than trusting this cell**, and re-run it under the poller's read token once one is issued — whether that token is admitted is unverified | [§ 6.6](#66-the-members-read) |
@@ -1615,8 +1698,8 @@ per operator, not in the session.
 **Missing is loud at two moments.** At page render, the floor page's route asks
 `App\Compose\ComposeCredential::refusal()` — the same check the route makes — and hands the answer
 to an operator's page as data; when compose is unconfigured (or the two tokens are equal) the client
-draws the block **disabled**, with § 15.11's `target_unconfigured` (or `target_shared`) row in place
-of the target line, so no operator types a message into a box that cannot post it. At the route, the
+draws § 15.11's `target_unconfigured` (or `target_shared`) row in place of the target line, with **no
+box to type in and no button**, so no operator types a message into a box that cannot post it. At the route, the
 post is refused by name (`unconfigured`, [§ 15.11](#1511-failure-paths-and-every-sentence-the-panel-renders))
 **whatever the page said**, because configuration can change between render and post. ⛔ **The block is never hidden for a missing credential.** A
 hidden block reads as *this floor has no compose box*, which is a different fact; the role gate hides
@@ -1664,9 +1747,10 @@ a card the operator never saw. AT-C9's RED is a server that ignores the field.
 | 2 | **the declared agent name** | arm 1 false; `protocol_agent_name` non-null and `protocol_agent_name_check = 'checked'` | `CoordThread(name)`, label the name — it **resolves** at step B and is compared at step C like any target, and is then **refused by name in the first build** by `ComposeChannels::for()` (`no_channel_for_agent`), because no coordination channel is declared for the install ([§ 14](#14-open-questions) item 8). The arm exists so the refusal names the seat's declared name rather than *no target* |
 | 3 | **neither** | — | refused: `no_target`, naming both facts — the task source that answered (`telemetry`, `todo` since card#12447 — a to-do is the seat's own list, which no comment can reach — or `none`) and the name-check state (`undeclared`, `unchecked`, `disagreed`, or `none` before the first heartbeat) |
 
-**What the live read costs.** One paged read per configured board — on board 14 one page of ~340 KB
-([§ 12](#12-every-number-and-where-it-comes-from)), the poller's own per-tick cost — per compose, at a
-human rate capped by `throttle:compose`. It is paid so that the write is conditioned on the board's
+**What the live read costs.** The full read of [§ 6.1](#61-the-endpoint), every page of every configured
+board, per compose, at a human rate capped by `throttle:compose` — two requests on board 14 alone, and about
+fifty over five boards ([§ 12](#12-every-number-and-where-it-comes-from)), which an operator waits for. It is
+paid so that the write is conditioned on the board's
 state rather than on a projection up to one cadence old, and [§ 15.3](#153-the-one-verb-and-why-it-is-not-an-instrument-inside-the-measurement)
 leg 2 states what it does not buy.
 
@@ -1827,17 +1911,28 @@ behaviour it specifies:
   `protocol_agent_name_check` is `checked`; else the `target_none` row; and the `target_unconfigured`
   or `target_shared` row whenever the page was rendered with compose refused (§ 15.5) — and **the post
   carries the label it rendered as `expected_ref`**, so the server re-resolves and refuses
-  `target_moved` if the two differ. The button (the `button` row) is drawn beside a card target only
-  and is disabled whenever the client's resolution is a refusal, so the common case costs no request.
+  `target_moved` if the two differ. The text box and the button (the `button` row) are drawn beside
+  a card target only: whenever the client's resolution is a refusal the block is its heading and the reason, so
+  the common case costs no request and offers no box whose message could not be posted. **A box that holds a
+  message when its target becomes a refusal** — the agent's card ends while the operator is typing — stays beside
+  the reason, read-only and with no button, so the message can be read and copied and focus and the caret stay
+  in it; it can be edited and sent again if the desk gets a card. A box holding nothing but blanks counts as empty.
+- **Each desk keeps its own message and its own receipt.** The page has one text box; opening a desk puts that desk's
+  unsent message in it, and what was typed on another desk is there again when that desk is opened. They are held by the
+  page and go when it is left or reloaded.
+- **A read-only box holds one of two things, always the open desk's own:** a message whose post is still out, beside the
+  `in_flight` receipt; or a message left on a desk that cannot be posted to now, beside the reason and with no
+  button. It is drawn unlike a box that takes typing.
 - **The receipt line renders exactly one sentence, and every sentence the block can render — target
   line, button, success, in flight, and every refusal — is a row of [§ 15.11](#1511-failure-paths-and-every-sentence-the-panel-renders)'s
   table.** This section owns none of them, so no second copy exists to drift; AT-C8 drives the client
   over every row and asserts the slot against that table. The text box is cleared on the `posted` row
   and on no other; a refusal leaves the text where the operator can resend or edit it, and the panel's
-  1 s re-render never touches it. ⛔ The word *delivered* appears in no row, which AT-C8 holds.
-- **While a post is in flight** the button is disabled, a second press sends nothing, and the receipt
-  line reads the `in_flight` row; a delta arriving meanwhile re-renders the target line and nothing
-  else of the block. The post follows no redirect, so a signed-out answer is read as § 15.11's
+  1 s re-render never touches it. The clear takes the message that was sent, on the desk it was sent from,
+  whichever desk is open when the answer arrives; a box edited since the press is kept as it is. ⛔ The word *delivered* appears in no row, which AT-C8 holds.
+- **While a desk's post is in flight** its button is disabled, a second press sends nothing, the receipt
+  line reads the `in_flight` row, and the text box is read-only; another desk can be posted to meanwhile. A delta arriving meanwhile re-renders the
+  target line, and the button and text box with it when the target becomes a refusal. The post follows no redirect, so a signed-out answer is read as § 15.11's
   `client_401` row rather than as a login page.
 
 ### 15.11 Failure paths, and every sentence the panel renders
@@ -1887,11 +1982,11 @@ client does not recognise**; *posted* — said only on an integer comment id fro
 | Key | Condition | Class | Status | Panel sentence | Board requests |
 |---|---|---|---|---|---|
 | `target_card` | **target line** — the seat object's `task.source` is `board_card` with a `card#N` ref | — (client) | — | *a comment on {card_a}, written as you* | — |
-| `button` | **the button** — beside `target_card` only; disabled on every other target line | — (client) | — | *Post to {card_a}* | — |
-| `target_thread` | **target line** — no joined card, and a `checked` declared name: the refusal the server will give, so the button is disabled | — (client) | — | *this desk declares `{name}` and no coordination channel is configured for this install* | — |
-| `target_none` | **target line** — no joined card and no checked name ([§ 15.6](#156-target-resolution) arm 3); the button is disabled | — (client) | — | *no target: this desk shows no board card (task answered by `{task_source}`) and declares no checked agent name (`{name_check}`)* | — |
-| `target_unconfigured` | **target line** — the page was rendered with compose unconfigured ([§ 15.5](#155-where-the-credential-lives-and-how-a-missing-one-fails-loud)); the block is drawn disabled, never hidden | — (client) | — | *compose is not configured — set `{key}`* | — |
-| `target_shared` | **target line** — the page was rendered with the compose token equal to the poller's; the block is drawn disabled | — (client) | — | *compose is refused — `BOARD_COMPOSE_TOKEN` is the same value as `BOARD_API_TOKEN`* | — |
+| `button` | **the button** — beside `target_card` only, with the text box; neither is drawn on any other target line, but for a box already holding a message ([§ 15.10](#1510-the-panel)) | — (client) | — | *Post to {card_a}* | — |
+| `target_thread` | **target line** — no joined card, and a `checked` declared name: the refusal the server will give, so no button and no box to type in is drawn | — (client) | — | *this desk declares `{name}` and no coordination channel is configured for this install* | — |
+| `target_none` | **target line** — no joined card and no checked name ([§ 15.6](#156-target-resolution) arm 3); no button and no box to type in is drawn | — (client) | — | *no target: this desk shows no board card (task answered by `{task_source}`) and declares no checked agent name (`{name_check}`)* | — |
+| `target_unconfigured` | **target line** — the page was rendered with compose unconfigured ([§ 15.5](#155-where-the-credential-lives-and-how-a-missing-one-fails-loud)); the block is drawn with no button and no box to type in, never hidden | — (client) | — | *compose is not configured — set `{key}`* | — |
+| `target_shared` | **target line** — the page was rendered with the compose token equal to the poller's; the block is drawn with no button and no box to type in | — (client) | — | *compose is refused — `BOARD_COMPOSE_TOKEN` is the same value as `BOARD_API_TOKEN`* | — |
 | `posted` | **success** — a `2xx` whose body carries `data.id` as an integer (the board answers `201`) | — | `200` | *posted as {comment_m} on {card_a} at {hh_mm_ss} — the floor does not confirm delivery* | the read's pages + 1 write |
 | `in_flight` | **in flight** — the client's own state between press and answer | — (client) | — | *posting…* | — |
 | — | observer | — (`can:operate`) | `403` | no block exists to render one | 0 |
@@ -1960,17 +2055,20 @@ red before it is trusted (the build brief's rule).*
   request appears.
 - **AT-C4 unconfigured does not borrow the poller's token.** *Build:* `compose_token` empty,
   `api_token` set, a joined card. *GREEN:* `503 unconfigured` naming the key, zero requests, and the
-  operator's page renders the block disabled with the same sentence. *Second build:* both keys equal →
+  operator's page renders the block with the same sentence and nothing to type in. *Second build:* both keys equal →
   `503 credential_shared`, zero requests, **and `mezzanine:board-poll` still runs clean** on the same
   config. *RED:* a channel that reads `api_token` when `compose_token` is empty — the request goes
   out with the read token.
 - **AT-C4b the poller never sends the compose token.** *Build:* the two tokens as **literals** —
   `api_token = 'kbr_at_c4b_read'`, `compose_token = 'kbw_at_c4b_compose'` — two configured boards with
-  a two-page fixture; run `mezzanine:board-poll`. *GREEN:* every request in `Http::recorded()` carries
-  `Authorization: Bearer kbr_at_c4b_read` and the literal `kbw_at_c4b_compose` occurs in **no** header,
-  URL or body of any request. *RED:* make `BoardPoll::credential()`
-  read `compose_token` — the first request's header fails the assertion. *Control:* the same
-  assertion run with the two values swapped in config must fail, so the header is known to be read.
+  a two-page fixture, a mapped seat whose only card is old and a second seat declaring a user no board
+  lists; run `mezzanine:board-poll` twice, a minute apart. *GREEN:* the requests in `Http::recorded()` are
+  exactly the recent read, the card lookup, the full read and the members read
+  ([§ 6.6](#66-the-members-read), [§ 6.7](#67-what-one-poll-reads)), each kind with its own exact count and no
+  other kind; every one carries `Authorization: Bearer kbr_at_c4b_read`, and the literal
+  `kbw_at_c4b_compose` occurs in **no** header, URL or body of any of them. *RED:* send any one of the four
+  kinds with `compose_token` — that kind's header fails the assertion. *Control:* the same two polls with the
+  two values swapped in config must carry the other value on every request, so the header is known to be read.
 - **AT-C5 the credential is never emitted** — AT-D4-4's build over the compose path: every row of
   [§ 15.11](#1511-failure-paths-and-every-sentence-the-panel-renders) at maximum verbosity, the token's value occurring zero times in
   stdout, stderr, the log and the response bodies. *RED, required first:* move the compose token into
@@ -2036,9 +2134,12 @@ red before it is trusted (the build brief's rule).*
   table's keys, and a renamed header makes the parse return nothing (*control*, precedent
   `DurationFormatMatchesTheDocumentTest`). *GREEN:* each slot's text equals its row's sentence with no
   placeholder left; the string `delivered` occurs in none; the text box is cleared on the success row
-  only and survives a later render; a second press while in flight sends nothing. *RED (two), planted
-  every run:* a client that writes *delivered to the agent* on success; a client that writes *the
-  message was not posted* on an `unverified` class.
+  only and survives a later render; a second press while in flight sends nothing; a target line that is a
+  refusal has no button and no empty text box, and a message already in the box when the desk's card ends stays,
+  read-only; over two desks and one box, each desk shows its own message and receipt, a post clears only the message it
+  sent, on its own desk, and text typed on the other desk, or after the press, is kept. *RED (five), planted every run:* a client that writes *delivered to the agent* on success; a client
+  that writes *the message was not posted* on an `unverified` class; a client that draws an empty text box beside
+  a refusal; a client that hides the box with a message in it; a client whose one box keeps its text from desk to desk.
 
 ### 15.13 What the operator provisions
 
@@ -2075,7 +2176,7 @@ carries it.
 
 | Surface | Amendment |
 |---|---|
-| D3 § 4.3 (the panel table) | a row **`compose` — an operator's only**: *a target line naming where a message goes (`task.ref` when `task.source` is `board_card`; else the refusal § 15.6 names), a text box, a button beside a card target and a receipt line whose every sentence is a row of BOARD-TASK § 15.11's table, which D3 cites and does not restate; rendered under `@can('operate')`, so an observer's page carries no compose slot; the post carries the rendered label as `expected_ref`; source: `task.*`, `protocol_agent_name`, `protocol_agent_name_check`, and the `desk.compose` response* |
+| D3 § 4.3 (the panel table) | a row **`compose` — an operator's only**: *a target line naming where a message goes (`task.ref` when `task.source` is `board_card`; else the refusal § 15.6 names), a text box and a button beside a card target, and a receipt line whose every sentence is a row of BOARD-TASK § 15.11's table, which D3 cites and does not restate; rendered under `@can('operate')`, so an observer's page carries no compose slot; the post carries the rendered label as `expected_ref`; source: `task.*`, `protocol_agent_name`, `protocol_agent_name_check`, and the `desk.compose` response* |
 | D3 § 5.2 (the drill-down render map) | a row **the compose receipt** — source *the `desk.compose` response*; example `comment#117`; rule *one sentence, the row BOARD-TASK § 15.11 gives for the response's class and status, cited and not copied; never the word* delivered; *`fetch-fresh` by construction — no delta carries it* |
 | D3 § 9 (failure paths) | one row for the compose post's client-side outcomes — no response, `419`, `401`, `429`, `403` — whose render column says *the sentence BOARD-TASK § 15.11's client rows give for the case*, with the text left in the box; D3 carries no sentence of its own, because the copy that drifted in an earlier revision of this section was exactly such a row |
 | D3 § 1.2 (non-goals) | a row stating that the compose box is the floor's one write, that it writes to the board and never to a seat, and that this document owns it — D3 states no read-only claim of its own to narrow (a grep of `FLOOR.md` for *read-only* finds none), but a non-goals table that does not name the one write the panel now carries would be read as excluding it. The phrase *read-only telemetry* lives in `AnObserverReadsTheFleetTest`'s docblock, where it describes the read surfaces and stays true |
@@ -2092,7 +2193,7 @@ carries it.
 | message bound | **2,000 bytes** of operator text, after trim, **measured encoded** — the bytes of the text as a JSON string with raw UTF-8 (`ComposeMessage::encodedBytes()`), so a control character counts as its 6-byte escape and an emoji as its 4 bytes | **Chosen** — a sentence or a short paragraph is the product (*say one thing to the agent*). Measured encoded because that is the size that travels: the board sends non-ASCII as raw UTF-8 and a control character as a 6-byte escape, which is the bridge's own account of a comment's delivered size (the bridge's `docs/consumer-guide.md` § Card comments, `body` row). A `422` from the board is still reported as class `status`. Re-derive if a lower board bound is published |
 | composed message ceiling | **the bound above + the attribution line**: `Posted from the Mezzanine floor by ` + `users.name` (a `VARCHAR(255)` — `database/migrations/0001_01_01_000000_create_users_table.php` — at most 255 characters, each at most a 6-byte escape encoded) + ` at ` + a 20-character stamp + two encoded newlines | **Derived** — and set against the board's comment cap, **65,535 characters**, **cited** from the bridge's `docs/consumer-guide.md` § Card comments (`body` row): the composed message is more than an order of magnitude under it at its worst case, so a floor message is never the comment the board or the bridge truncates (card comment 10727). A test builds the worst case and measures it (`AtC1ToC4ComposeGateAndWriteTest`), so a widened bound or column re-measures there. ⚠ The board's encoded-size cap on a comment's content (kanban card 11588) has a figure this seat cannot read (the card answers `403` to this seat's board token); if it publishes one below the ceiling, re-derive |
 | `throttle:compose` | **10 per minute per account** | **Chosen** — a person composing by hand cannot reach it; a stuck client or a pasted loop does, and the limit is what keeps one account from filling a card with duplicates. Keyed on `users.id`, never IP: an operator is a person, not an address |
-| board rate limit, the shared READ token | **300 requests per window**, per credential | **Measured 2026-10-10** — the board publishes it on every response as `X-RateLimit-Limit: 300` with `X-RateLimit-Remaining`; read with one `GET` of [§ 6.1](#61-the-endpoint)'s endpoint (`limit=1`) under the READ token, printing only those headers, and never driven toward a `429`. Remaining fell by one per request and was back at 299 within 95 s (07:25:51Z → 07:27:26Z), so the window is at most that, which fits Laravel's per-minute default; the window length itself is not published. A request with this seat's own (different) board token did not move the READ token's count, so the bucket is per credential (per token or per account — this measurement cannot tell which). **What it means here:** the compose path's live read uses the READ token, so it shares the poller's bucket. Each compose costs `P` requests (one page per board on this install), at most 10 per minute per operator account (the `throttle:compose` row), against the poller's one pass per 5 minutes: 300 per window leaves room for dozens of operators composing at the limiter's ceiling before the poller could see a `429` (which would be `board_poll_failed`, § 9). Two hosts provisioned with one READ token share one bucket. **Re-measure** by re-running the one-`GET` header read whenever `BOARD_IDS`, the board, or the operator count changes |
+| board rate limit, the shared READ token | **300 requests per window**, per credential | **Measured 2026-10-10** (the same header read `1200` on 2026-12-23; the reasoning here holds at the lower figure) — the board publishes it on every response as `X-RateLimit-Limit: 300` with `X-RateLimit-Remaining`; read with one `GET` of [§ 6.1](#61-the-endpoint)'s endpoint (`limit=1`) under the READ token, printing only those headers, and never driven toward a `429`. Remaining fell by one per request and was back at 299 within 95 s (07:25:51Z → 07:27:26Z), so the window is at most that, which fits Laravel's per-minute default; the window length itself is not published. A request with this seat's own (different) board token did not move the READ token's count, so the bucket is per credential (per token or per account — this measurement cannot tell which). **What it means here:** the compose path's live read uses the READ token, so it shares the poller's bucket. Each compose costs `P` requests (every page of every configured board), at most 10 per minute per operator account (the `throttle:compose` row), against the poller's one pass a minute ([§ 6.7](#67-what-one-poll-reads)): with one single-page board, 300 per window leaves room for dozens of operators composing at the limiter's ceiling before the poller could see a `429`; with the five boards [§ 12](#12-every-number-and-where-it-comes-from) measures, each compose is a full read and five or six in one window reach it (which would be `board_poll_failed`, § 9). Two hosts provisioned with one READ token share one bucket. **Re-measure** by re-running the one-`GET` header read whenever `BOARD_IDS`, the board, or the operator count changes |
 | request timeout | 20 s connect and read | **Cited** — [§ 12](#12-every-number-and-where-it-comes-from), the same client |
 | residual window, [§ 15.3](#153-the-one-verb-and-why-it-is-not-an-instrument-inside-the-measurement) leg 2 — **the answered-write part** | **≤ (P + 1) × the request timeout**, where `P` is the total page count across `BOARD_IDS` | **Derived** — the window opens when the live read's FIRST page answers (a touch landing after a board's page was read is unseen) and closes when the board stamps the write's `updated_at`; between them are the remaining `P − 1` pages and the write, so at most `P + 1` requests, each bounded by the timeout row. `P` is **re-derived from config and the board, never written here as a figure**: `BOARD_IDS` from `config/mezzanine.php`, and per board the `meta.last_page` of [§ 12](#12-every-number-and-where-it-comes-from)'s whole-board request — on this install that request measured one page for board 14, and `BOARD_IDS` lists it alone. **Re-derive whenever `BOARD_IDS` or any board's page count changes.** Accepted on the record at [§ 14](#14-open-questions) item 10 (i) |
 | residual window — **the unanswered-write part** | **no bound** | **Stated, not derived** — a write whose answer never arrived (`unverified`) may be accepted by the board at any later moment; nothing in this design bounds it, and [§ 14](#14-open-questions) item 10 (ii) is where that is accepted |

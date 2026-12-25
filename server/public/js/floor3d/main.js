@@ -7,10 +7,11 @@
  * ⛔ WITHOUT WebGL 2 NO RENDERER IS CONSTRUCTED (§ 7, m9): the statement is shown with its link to the 2-D floor, the
  * stage and the camera's controls are withdrawn, and the page runs over a renderer that draws nothing — so the list view
  * below the stage is the page, live, and nothing redirects. A context lost later says the same and withdraws the same;
- * a restored one draws again.
+ * a restored one draws again. A page whose stylesheet lacks a colour the floor is painted in shows the statement too,
+ * naming the colour, and its list view is the page the same way.
  *
  * ⛔ THE ONE READ THE BROWSER LEG TAKES: the canvas carries `inspect()` — the renderer's camera, frame count, walls and
- * § 6's figures (`floor-paint.js`'s `inspect()`), read-only — because a module's scope is not reachable from the page.
+ * § 6's figures (`floor-inspect.js`), read-only — because a module's scope is not reachable from the page.
  */
 
 import { startFloorPage } from '../floor/floor-page.js';
@@ -41,14 +42,24 @@ function listOnly() {
     };
 }
 
-/** The 3-D renderer, with the drawing it creates held for `inspect()`. */
+/** The 3-D renderer, with the drawing it creates held for `inspect()` — or, where it cannot be made, why, and the list. */
 function inWorld() {
-    const renderer = worldRenderer(document, window, {
-        reduce: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
-        lost: () => webgl(false),
-        restored: () => webgl(true),
-    });
+    let renderer;
     let drawing = null;
+
+    try {
+        renderer = worldRenderer(document, window, {
+            reduce: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+            lost: () => webgl(false),
+            restored: () => webgl(true),
+        });
+    } catch (error) {
+        console.error(error);
+        document.getElementById('floor3d-why').textContent = error.message;
+        webgl(false);
+
+        return listOnly();
+    }
 
     canvas.inspect = (options) => drawing?.inspect(options) ?? null;
 

@@ -49,7 +49,7 @@ const EPS = 1e-6;
 const near = (a, b) => Math.abs(a - b) < EPS;
 const legs = { themes: [], palette: [], placed: [], waist: [], rests: [] };
 const printed = { scenes: scenes.length, themes: [...registry.THEMES], pieces: {}, waist: {}, top: {}, parts: {} };
-/** Which body visits each dressed kind (`floor/scene.js`'s `SNACK_TABLES`), read off the world's desks. */
+/** Which body visits each dressed kind (`floor/trips.js`'s `SNACK_TABLES`), read off the world's desks. */
 const VISITOR = { 'snack-table': 'seat', 'snack-table-low': 'intern' };
 
 for (const theme of registry.THEMES) {

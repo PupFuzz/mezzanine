@@ -322,7 +322,21 @@ class TheNewDeskKeepsEveryLeafTest extends TestCase
             $this->assertGreaterThan(0, $shipped['intern_forms'][$form], "the painter probe painted no intern {$form} — that half of A23 reads nothing");
         }
 
+        // § 6.2 A17: the leg's scene carried the heartbeat's row, with a frame to run.
+        $this->assertSame([['animation_id' => 'A17', 'frames' => 1]], $shipped['room_tick']['effects']);
+
+        // § 6.2 A5, A11, A12: the leg's scene drew its one desk and carried the three rows at it, each with a frame to run.
+        $this->assertSame(1, $shipped['desk_rows']['desk']);
+        $this->assertSame(array_map(fn (string $id): array => ['animation_id' => $id, 'frames' => 1, 'at_desk' => true], ['A5', 'A11', 'A12']),
+            $shipped['desk_rows']['effects']);
+
         $controls = [
+            "a heartbeat's room tick drawn over the band" => ['../floor/painter.js',
+                "            if (fx.animation_id === 'A24') {",
+                "            if (fx.target === 'band') {\n                node('circle', { r: 12 }, layer);\n            }\n\n            if (fx.animation_id === 'A24') {"],
+            'a mark drawn at the point of any effect with no drawing of its own' => ['../floor/painter.js',
+                "            if (fx.animation_id === 'A24') {",
+                "            if (fx.at && fx.frames > 0) {\n                node('circle', { cx: fx.at.x, cy: fx.at.y, r: 12 }, layer);\n            }\n\n            if (fx.animation_id === 'A24') {"],
             'the badge text drawn at its desk-local offset' => ['../floor/painter.js', 'x: e.x + e.text_dx, id', 'x: e.text_dx, id'],
             // In-box displacements (review r2): each stays inside the box, so only the equality reds.
             "the chip's rect drawn 40 px right of its element" => ['../floor/painter.js',
@@ -569,8 +583,8 @@ class TheNewDeskKeepsEveryLeafTest extends TestCase
 
     public function test_11_the_panel_home_holds_without_detail_and_its_slots_are_the_pages(): void
     {
-        $dir = $this->mutatedModules(['../drilldown/main.js', "put(root, '[data-panel-quiet]', transport.quiet_age);",
-            "put(root, '[data-panel-quiet]', model.interns.sourced ? transport.quiet_age : null);"]);
+        $dir = $this->mutatedModules(['../drilldown/main.js', "putLabelled(root, '[data-panel-quiet]', transport.quiet_age);",
+            "putLabelled(root, '[data-panel-quiet]', model.interns.sourced ? transport.quiet_age : null);"]);
 
         $this->assertNotSame([], array_filter($this->probeRun([$dir])['results'][0]['findings'], fn ($f) => $f['rule'] === 'i-panel-without-detail'),
             'CONTROL (a slot drawn only when detail answered) did not red F11');

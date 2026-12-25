@@ -10,8 +10,9 @@ use Tests\TestCase;
  * back without passing through either, and shows its whole face above its desk** — `docs/design/plan-13033-stage2-3d-floor.md`
  * § 16 (card#15102). `seated-body-probe.mjs` seats every species at a desk of the floor screen's own scene
  * of the shipped default through the shipped `floor3d/seat-fit.js`, reads its points through Three's skinning in every
- * pose a sitter shows, and holds them to the desk, the chair and what stands on the desk, measured off the kit's files; and
- * reads the empty chair of `leave-stale`'s stale desk where it stands.
+ * pose a sitter shows, and holds them to the desk, the chair and what stands on the desk, measured off the kit's files;
+ * reads the empty chair of `leave-stale`'s stale desk where it stands; and paints a floor again with a desk moved, holding
+ * the sitter and its chair to where a floor first painted so stands them.
  *
  * ⚠ WHAT A GREEN HERE IS NOT: a drawing. Whether a sleeper's lean reads well is an eye's — the browser leg's pictures —
  * and a face hidden by another sitter or its own body is outside the probe (its header says so).
@@ -68,7 +69,15 @@ class ASeatedCharacterIsClearOfItsFurnitureTest extends TestCase
             'the monitor\'s depth guessed, not its file\'s' => ['../floor3d/furniture-placements.js',
                 'monitorFrame: 0.264851,', 'monitorFrame: 0.2,', 'chair'],
             'an empty chair pushed out across the floor, away from its desk' => ['../floor/floor-world.js',
-                'padFront: chair.at.z - CHAIR.back.front * CHAIR_SCALE })', 'padFront: chair.at.z - CHAIR.back.front * CHAIR_SCALE - chair.w * 2 })', 'empty'],
+                'padFront: seatAt.at.z - CHAIR.back.front * CHAIR_SCALE })', 'padFront: seatAt.at.z - CHAIR.back.front * CHAIR_SCALE - seatAt.w * 2 })', 'empty'],
+            'a chair left where its body was fitted when its desk moves' => ['../floor3d/furniture-placements.js',
+                'x: desk.chair.at.x + fitted.at.x, y: desk.chair.at.y + fitted.at.y, z: desk.chair.at.z + fitted.at.z', '...fitted.at', 'moved'],
+            'a body never fitted again when its desk\'s own chair changed' => ['../floor3d/body-paint.js',
+                '(b.fit !== null && b.fit.fits(b.spec.seat))', 'b.fit !== null', 'moved'],
+            'a body fitted again at every paint' => ['../floor3d/body-paint.js',
+                '(b.fit !== null && b.fit.fits(b.spec.seat))', 'false', 'moved'],
+            'a body fitted again when its desk only moved' => [$fit,
+                'const [x0, z0] = [placed.chair.at.x, placed.chair.at.z];', 'const [x0, z0] = [0, 0];', 'moved'],
         ];
     }
 }

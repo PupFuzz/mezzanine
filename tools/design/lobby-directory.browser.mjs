@@ -43,6 +43,11 @@
 //   face filling its box, to a px.
 //   **scroll** (board runs) — the plaques' list scrolls (`overflow-y: auto`) and, on the long directory, holds more than
 //   it shows and reaches its last plaque when scrolled to its end.
+//   **more** (every run) — the button under the plaques' list (`lobby/directory-more.js`) against this tool's own reading of
+//   the rendered rects: shown exactly while a plaque runs past the list's lower edge, inside the face and clear of the
+//   list, its count the floors whose name is past that edge and its *alerts* the floors with an attention row past it;
+//   gone with the list at its end; a wheel's worth of scroll back shows it again; and pressing it to the end takes no more
+//   presses than there are half-lists to scroll and leaves the focus on the last floor's link.
 //   **dock** (docked runs) — both boxes carry `data-home="dock"` and stand in the page's flow, not the layer; the
 //   directory is the section's full width; the readings' two panels stand one under the other; and neither face is
 //   counter-scaled.
@@ -55,7 +60,7 @@
 //   **undrawn** (un-drawn runs) — both boxes carry `data-home="flow"` — with script disabled, from the markup alone — and
 //   their text meets the contrast check on the page's own ground.
 //   **transition** (the transition run) — after each step, the boxes' `data-home`, the surface's computed `touch-action`
-//   and whether each face is counter-scaled are the step's owed home's: `dock` at the phone and at 40 px, `board` at the
+//   whether each face is counter-scaled and whether the button under the list is shown are the step's owed home's: `dock` at the phone and at 40 px, `board` at the
 //   desktop and the short window.
 //   **clip** (every run) — no element of the two faces, the faces included, hides part of what it holds: none is wider
 //   than its box (`scrollWidth > clientWidth`) under an overflow that is not `visible` — a line cut at its end, or a list
@@ -82,7 +87,8 @@
 // surface, and the board's `none` rule removed (touch), a link's minimum height removed (tap), the un-drawn colours keyed
 // back on `#lobby-room` and the markup's `data-home="flow"` removed (undrawn), and the `ResizeObserver` on the `1rem`
 // probe removed and the entry's surface rewrite skipped (transition); for card#13519's, the text never shrunk on a small
-// board (size). Each check's predicate is also run against the shipped render, a no-op plant, and must NOT catch there.
+// board (size); and for the button under the list, its scroll listener removed (more) and its face's `ResizeObserver`
+// removed (transition). Each check's predicate is also run against the shipped render, a no-op plant, and must NOT catch there.
 
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -133,6 +139,8 @@ const PLANTS = {
     { file: ['blade'], anchor: '<section id="lobby-directory" aria-labelledby="lobby-directory-heading" data-home="flow">', replacement: '<section id="lobby-directory" aria-labelledby="lobby-directory-heading">' },
     { file: ['blade'], anchor: '<div id="lobby-readings" data-home="flow">', replacement: '<div id="lobby-readings">' },
   ] },
+  'more (the count never re-read on a scroll)': { check: 'more', edits: [{ file: ['js', 'lobby', 'directory-more.js'], anchor: "    list.addEventListener('scroll', update);\n", replacement: '' }] },
+  "transition (the button under the list never re-read on a resize)": { check: 'transition', edits: [{ file: ['js', 'lobby', 'directory-more.js'], anchor: '    new win.ResizeObserver(update).observe(list.parentElement);\n', replacement: '' }] },
   'transition (the ResizeObserver on the 1rem probe removed)': { check: 'transition', edits: [{ file: ['js', 'lobby', 'directory.js'], anchor: '    new win.ResizeObserver(() => place()).observe(probe);\n', replacement: '' }] },
   "transition (the entry's surface rewrite skipped)": { check: 'transition', edits: [{ file: ['js', 'lobby', 'directory.js'], anchor: "        building.style.touchAction = next === 'board' ? 'none' : 'auto';\n", replacement: '' }] },
   clip: { edits: [{ file: ['css', 'mezzanine.css'], anchor: '.lobby .lobby-plaque-row {\n    display: flex;\n    flex-wrap: wrap;', replacement: '.lobby .lobby-plaque-row {\n    white-space: nowrap;\n    text-overflow: ellipsis;\n    display: flex;' }] },
@@ -187,6 +195,7 @@ const SCRIPT = `
 import { lobbyScene, surfaceStyle } from './js/lobby/building-scene.js';
 import { roomDrawing } from './js/lobby/building-paint.js';
 import { dockingEntry, renderDirectory, showDirectory } from './js/lobby/directory.js';
+import { moreBelow } from './js/lobby/directory-more.js';
 import { lobbyModel } from './js/lobby/lobby-model.js';
 import { createCamera, frameOn, focusOn, zoomStep } from './js/wire/camera.js';
 window.__ran = true;
@@ -195,6 +204,7 @@ const scene = lobbyScene();
 const building = document.getElementById('lobby-building');
 const layer = document.getElementById('lobby-room');
 const dock = dockingEntry(window, document, { building, layer, boxes: [[document.getElementById('lobby-directory'), scene.directory], [document.getElementById('lobby-readings'), scene.readings]], scene });
+const showMore = moreBelow(window, document, document.getElementById('lobby-floors'), document.getElementById('lobby-floors-more'));
 const answer = await (await fetch('/data.json?floors=' + q.get('floors') + '&mode=' + q.get('mode'))).json();
 if (answer.snapshot === null) {
   // A fetch that answers no snapshot: no room is drawn, and the placeholders stand where the markup put them.
@@ -214,6 +224,7 @@ if (answer.snapshot === null) {
   layer.setAttribute('data-drawn', '');
   layer.prepend(roomDrawing(document, () => {}).art);
   renderDirectory(document, document.getElementById('lobby-floors'), lobbyModel(snapshot, layout, null, now));
+  showMore();
   dock.place(true);
   let cam = frameOn(createCamera({ width: building.clientWidth, height: building.clientHeight }), scene.extent);
   if (q.get('camera') === 'zoom') cam = zoomStep(cam, 2);
@@ -334,6 +345,51 @@ const READ = `(() => {
     touch: { list: ta(list), panels: panels.map(ta), surface: ta(building) },
     panels: panels.map((p) => { const cs = getComputedStyle(p); return { ...rect(p.getBoundingClientRect()), maxHeight: cs.maxHeight, line: parseFloat(cs.lineHeight) }; }),
     links: [...list.querySelectorAll('.lobby-plaque-name')].map((a) => rect(a.getBoundingClientRect())) };
+})()`;
+
+// In the page: the button under the plaques' list, against the rects the browser drew — as it stands, at the list's end,
+// scrolled back from it, and pressed from the top until it goes. The list is left at its top and nothing focused.
+const MORE = `(async () => {
+  const list = document.getElementById('lobby-floors');
+  const button = document.getElementById('lobby-floors-more');
+  const face = button.parentElement;
+  const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  const wrong = [];
+  const check = (when) => {
+    const edge = list.getBoundingClientRect().bottom;
+    // A name within a few px of the edge may be counted either way: the module reads whole layout px, four of them to a
+    // position, with 1 px of slack, and these rects are fractions of one. Past the band the two must agree.
+    const scale = face.getBoundingClientRect().width / face.offsetWidth;
+    const past = (px) => (e) => e.getBoundingClientRect().bottom > edge + px * scale;
+    const [SURE, MAYBE] = [past(3), past(-1)];
+    const rows = [...list.children];
+    const shown = !button.hidden;
+    if (shown ? !rows.some(MAYBE) : rows.some(SURE)) { wrong.push(when + ': the button is ' + (shown ? 'shown over a list read whole' : 'hidden with a plaque past the edge')); return; }
+    if (!shown) return;
+    const floors = (by) => rows.filter((row) => by(row.querySelector('.lobby-plaque-name'))).length;
+    const alerting = (by) => rows.filter((row) => [...row.querySelectorAll('.lobby-plaque-attention')].some(by)).length;
+    const said = [Number((button.textContent.match(/^(\\d+) more floors? below/) ?? [0, 0])[1]), Number((button.textContent.match(/, alerts on (\\d+) floors?$/) ?? [0, 0])[1])];
+    if (![floors(SURE), floors(MAYBE)].includes(said[0]) || ![alerting(SURE), alerting(MAYBE)].includes(said[1])) wrong.push(when + ': it says ' + JSON.stringify(button.textContent) + ' over ' + floors(SURE) + ' floors, ' + alerting(SURE) + ' with an attention row past the edge');
+    const b = button.getBoundingClientRect(), f = face.getBoundingClientRect();
+    if (b.top < edge - 0.5 || b.bottom > f.bottom + 0.5 || b.left < f.left - 0.5 || b.right > f.right + 0.5) wrong.push(when + ': the button is not under the list inside the face');
+  };
+  await frame(); check('as drawn');
+  const says = button.hidden ? null : button.textContent;
+  if (says !== null) {
+    list.scrollTop = list.scrollHeight; await frame(); check('at the end');
+    list.scrollTop -= 60; await frame(); check('scrolled back');
+    list.scrollTop = 0; await frame();
+    button.focus();
+    let presses = 0;
+    for (const most = Math.ceil(2 * list.scrollHeight / list.clientHeight) + 1; !button.hidden && presses < most; presses += 1) { button.click(); await frame(); check('press ' + (presses + 1)); }
+    const names = [...list.querySelectorAll('.lobby-plaque-name')];
+    if (!button.hidden) wrong.push('pressed ' + presses + ' times and never at the end');
+    if (document.activeElement !== names.at(-1)) wrong.push('at the end the focus is not on the last floor');
+    document.activeElement.blur();
+    list.scrollTop = 0; await frame();
+  }
+  window.scrollTo(0, 0);
+  return { says, wrong };
 })()`;
 
 // What a glyph stands on: every face's text made transparent, its decoration killed in both captures alike.
@@ -466,6 +522,7 @@ function verdicts(run, r, contrastOk) {
   out.size = r.texts.filter((t) => Math.abs(t.px - owedPx) > 0.5).map((t) => `${t.text} ${t.px.toFixed(2)}px, owed ${owedPx.toFixed(2)}px`);
   out.clip = r.cut.filter((c) => !CLIP_RESIDUALS.some((res) => res.match(run) && c.el === res.el)).map((c) => `${c.el} "${c.text}" ${c.sw}/${c.cw}w ${c.sh}/${c.ch}h`);
   out.contrast = contrastOk ? [] : ['under the ratio'];
+  out.more = r.more.wrong;
   const touched = [['the list', r.touch.list], ...r.touch.panels.map((v, i) => [`readings panel ${i + 1}`, v]), ['the surface', r.touch.surface]];
   if (run.kind === 'board') {
     out.board = [
@@ -529,6 +586,8 @@ async function judge(chrome, plant) {
         if (run.mode === 'noscript') await sheetApplied(b);
         await b.evaluate(KILL_DECORATION);
         const r = await b.evaluate(READ);
+        // With script disabled the button is the markup's, hidden, and no frame would ever answer.
+        r.more = run.mode === 'noscript' ? await b.evaluate("({ says: null, wrong: document.getElementById('lobby-floors-more').hidden ? [] : ['shown with no script run'] })") : await b.evaluate(MORE);
         const drawn = await b.shot();
         // `--shots <dir>`: each run's capture, saved for a reader to look at — nothing reads it back. Off the board the
         // whole page, so the docked directory below the window is in the picture.
@@ -578,7 +637,7 @@ async function transition(chrome, server) {
     const settle = () => b.evaluate('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 80))))');
     const state = () => b.evaluate(`(() => { const ids = ['lobby-directory', 'lobby-readings'].map((id) => document.getElementById(id));
       return { homes: ids.map((e) => e.getAttribute('data-home')), touch: getComputedStyle(document.getElementById('lobby-building')).touchAction,
-        scaled: ids.map((e) => getComputedStyle(e.firstElementChild).transform !== 'none') }; })()`);
+        scaled: ids.map((e) => getComputedStyle(e.firstElementChild).transform !== 'none'), more: !document.getElementById('lobby-floors-more').hidden }; })()`);
     for (const step of TRANSITION) {
       if (step.act === 'load') await b.load(`http://127.0.0.1:${server.address().port}/index.html?floors=3&camera=fit&mode=drawn`);
       if (step.act === 'resize') await b.page('Emulation.setDeviceMetricsOverride', { width: step.w, height: step.h, deviceScaleFactor: 1, mobile: false });
@@ -590,6 +649,7 @@ async function transition(chrome, server) {
         ...(s.homes.every((h) => h === step.owed) ? [] : [`homes ${s.homes.join('/')}`]),
         ...(s.touch === (board ? 'none' : 'auto') ? [] : [`surface touch-action ${s.touch}`]),
         ...(s.scaled.every((x) => x === board) ? [] : [`counter-scale ${s.scaled.join('/')}`]),
+        ...(s.more === board ? [] : [`the button under the list ${s.more ? 'shown' : 'hidden'}`]),
       ];
       steps.push({ step, s, wrong });
     }
@@ -606,7 +666,7 @@ const report = (x) => {
   }
   const failing = Object.entries(x.v).filter(([, f]) => f.length > 0);
   return `${x.ok ? 'PASS' : 'FAIL'}  ${x.run.kind.padEnd(7)} ${x.run.w}x${x.run.h} ${String(x.run.floors).padStart(2)} floors ${(x.run.camera ?? x.run.mode).padEnd(10)}  `
-    + `${x.texts} texts at ${x.r.texts[0]?.px.toFixed(2)}px, ${x.glyphs} glyph px, min ${x.min?.toFixed(2)}:1; home ${x.r.homes.join('/')}, touch ${x.r.touch.list}/${x.r.touch.panels.join('/')}/${x.r.touch.surface}; `
+    + `${x.texts} texts at ${x.r.texts[0]?.px.toFixed(2)}px, ${x.glyphs} glyph px, min ${x.min?.toFixed(2)}:1; more ${JSON.stringify(x.r.more.says)}; home ${x.r.homes.join('/')}, touch ${x.r.touch.list}/${x.r.touch.panels.join('/')}/${x.r.touch.surface}; `
     + `checks ${Object.keys(x.v).join(' ')}${x.measured ? '' : '  — NOT MEASURED'}`
     + `${failing.length ? `  failing: ${JSON.stringify(Object.fromEntries(failing.map(([k, f]) => [k, f.slice(0, 4)])))}` : ''}`
     + `${x.unexplained.length ? `  under e.g. ${JSON.stringify(x.unexplained.slice(0, 4))}` : ''}`;
@@ -622,7 +682,7 @@ if (chrome === null) {
 }
 
 const shipped = await judge(chrome, null);
-console.log('── the shipped lobby directory — size, board, scroll, dock, flow, touch, tap, undrawn, transition, clip, contrast');
+console.log('── the shipped lobby directory — size, board, scroll, more, dock, flow, touch, tap, undrawn, transition, clip, contrast');
 for (const x of shipped) console.log(report(x));
 
 let failed = shipped.some((x) => !x.ok);
@@ -636,6 +696,7 @@ if (selftest) {
     size: (rs) => caught(rs, 'size'),
     board: (rs) => caught(rs, 'board'),
     scroll: (rs) => caught(rs, 'scroll'),
+    more: (rs) => caught(rs, 'more'),
     dock: (rs) => caught(rs, 'dock'),
     flow: (rs) => caught(rs, 'flow'),
     touch: (rs) => caught(rs, 'touch'),

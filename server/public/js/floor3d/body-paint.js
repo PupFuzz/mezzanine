@@ -25,10 +25,11 @@
  * ⛔ A SEATED BODY IS LIT AS ITS DESK IS (§ 7.3's treatment, `floor3d/desk-light.js`) — a sitter and its interns alike,
  * from the desk's `lighting` at the last paint, set as each frame places it; a walker is in full light.
  *
- * ⛔ A SITTER SITS ON ITS CHAIR (`floor3d/seat-fit.js`): its body fitted once, when first built at its desk, and every
- * pose it shows there drawn in its seated form — on the seat, legs forward, asleep forward or back as its fit chose —
- * with its chair stood round it (`chairs()`, which the floor stands its furniture from). A walker and an intern are
- * never seated.
+ * ⛔ A SITTER SITS ON ITS CHAIR (`floor3d/seat-fit.js`): its body fitted when first built at its desk, and again only
+ * when the desk itself changes (`fits()` — a desk moved is not one changed, and a measure costs up to most of a second),
+ * and every pose it shows there drawn in its seated form — on the seat, legs forward, asleep forward or back as its fit
+ * chose — with its chair stood round it (`chairs()`, which the floor stands its furniture from). A walker and an intern
+ * are never seated.
  *
  * ⛔ A WALKER IS ITS BODY AWAY FROM ITS DESK: drawn under the walk, never twice; a body is built once per key and species,
  * and a body the world no longer draws is disposed.
@@ -41,7 +42,7 @@ import { seatFit } from './seat-fit.js';
 import { heldAt, inFlightAt, walkAt } from './clip-clock.js';
 import { onTerm } from './terms.js';
 import { walkerAt } from '../floor/floor-world.js';
-import { thoughtAt } from '../floor/scene.js';
+import { thoughtAt } from '../floor/trips.js';
 
 /** Where a body's marks float: this share of its height above its feet (over the head, clear of a raised hand). */
 const MARK_RISE = 1.08;
@@ -111,11 +112,11 @@ export function floorBodies({ document, creatures, wake, art, failed, now: clock
     };
 
     /**
-     * A built sitter's fit on its chair (`floor3d/seat-fit.js`), measured once — a body built as a walker is fitted when it
-     * first sits; whether it was fitted now.
+     * A built sitter's fit on its chair (`floor3d/seat-fit.js`), measured when it first sits — a body built as a walker
+     * included — and again only at a desk its fit no longer fits; whether it was fitted now.
      */
     const fit = (b) => {
-        if (b.creature === null || b.spec.seat === null || b.fit !== null) {
+        if (b.creature === null || b.spec.seat === null || (b.fit !== null && b.fit.fits(b.spec.seat))) {
             return false;
         }
 
@@ -410,7 +411,7 @@ export function floorBodies({ document, creatures, wake, art, failed, now: clock
             standBodies();
         },
 
-        /** Each fitted sitter's chair, desk key → its placement (`placementsOf()`'s `chairs`). */
+        /** Each fitted sitter's chair, desk key → its placement from its desk's own chair (`placementsOf()`'s `chairs`). */
         chairs: () => new Map([...bodies.values()].filter((b) => b.fit !== null).map((b) => [b.spec.key, b.fit.chair])),
 
         /** The bodies standing still at the last paint (a walker is not one): `[{ at, h }]`. */

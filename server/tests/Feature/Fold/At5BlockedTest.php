@@ -3,6 +3,7 @@
 namespace Tests\Feature\Fold;
 
 use Illuminate\Support\Facades\DB;
+use PHPUnit\Framework\Attributes\TestWith;
 
 /**
  * AT-D2-5 — blocked has an exit, and every exit is the seat saying something.
@@ -17,9 +18,11 @@ use Illuminate\Support\Facades\DB;
  */
 class At5BlockedTest extends FoldTestCase
 {
-    public function test_blocked_outranks_an_open_call_and_is_cleared_by_its_resolution(): void
+    #[TestWith(['notification_hook'], 'a permission prompt announced by Notification')]
+    #[TestWith(['permission_request_hook'], 'one from a reporter that still wires PermissionRequest')]
+    public function test_blocked_outranks_an_open_call_and_is_cleared_by_its_resolution(string $source): void
     {
-        $events = $this->blockedPair();
+        $events = $this->blockedPair(source: $source);
 
         // Delivered in two halves so the BLOCKED state is a folded state and not a state the fold
         // passed through — § 11: "assert the seat renders `blocked` WHILE ITS `call_id` IS STILL
@@ -32,6 +35,8 @@ class At5BlockedTest extends FoldTestCase
         $this->assertSame('blocked', $state->render_state);
         $this->assertSame(1, (int) $state->open_calls, 'the call the request is about must still be open');
         $this->assertNotNull($state->open_attention_ref);
+        $this->assertSame([$source, 'permission_required'], array_values((array) DB::table('attention_requests')
+            ->where('id', $state->open_attention_ref)->first(['source', 'notification_kind'])));
 
         // § 4.3's precedence rule 1 over rule 3, stated loudly in the document because it is the
         // one place two upstream rules are simultaneously satisfiable. A seat waiting on a human is

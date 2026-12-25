@@ -87,6 +87,22 @@ export const rr = (x, y, w, h, r) => {
     return `M${f(x + q)} ${f(y)}H${f(x + w - q)}Q${f(x + w)} ${f(y)} ${f(x + w)} ${f(y + q)}V${f(y + h - q)}Q${f(x + w)} ${f(y + h)} ${f(x + w - q)} ${f(y + h)}H${f(x + q)}Q${f(x)} ${f(y + h)} ${f(x)} ${f(y + h - q)}V${f(y + q)}Q${f(x)} ${f(y)} ${f(x + q)} ${f(y)}Z`;
 };
 
+/**
+ * A DESK's RUG (§ 10.6's rug row) over `w × h`: a flat rounded rug of `wool`, a line of `stitch` sewn inside its edge, and
+ * its soft edge of `shade` on the floor, inside the document's right and bottom edges.
+ */
+export function rugDocument({ w, h }, { wool, stitch }, { shade }) {
+    finite(w, h);
+
+    const [across, deep] = [w - 2, h - 3];
+
+    return doc({ defs: [] }, w, h, [
+        `<path d="${rr(2, 3, across, deep, 14)}" fill="${shade}" opacity=".12"/>`,
+        `<path d="${rr(0, 0, across, deep, 14)}" fill="${wool}"/>`,
+        `<path d="${rr(5, 5, across - 10, deep - 10, 10)}" fill="none" stroke="${stitch}" stroke-width="2" stroke-dasharray="6 4"/>`,
+    ].join(''));
+}
+
 /** A leaf's path, its stem at the origin, pointing up. */
 export const leafPath = (len, wid) => `M0 0C${f(wid)} ${f(-len * 0.22)} ${f(wid * 0.85)} ${f(-len * 0.78)} 0 ${f(-len)}C${f(-wid * 0.85)} ${f(-len * 0.78)} ${f(-wid)} ${f(-len * 0.22)} 0 0Z`;
 
@@ -165,6 +181,81 @@ export function wallRuns(walls, cell, w, h) {
     strips.sort((a, b) => a.y - b.y || a.x - b.x || a.w - b.w);
 
     return { strips, ends };
+}
+
+/** How far a window's surround reaches past its glazing to each side, px (§ 12's *Window surround margin*). */
+const SURROUND_SIDE = 32;
+
+/**
+ * THE BAND's FREE STRETCHES OF WALL, left to right, `{ x0, x1 }`: past the reserved zone the elevator, the clock and the
+ * birdhouse hang in, between the windows' surrounds, up to the far end post — where a theme hangs a decoration, so none
+ * meets a window, the clock, the elevator or another decoration's stretch. The last is the one past the last window.
+ */
+export function freeWall({ w, zone, windows }) {
+    const starts = [zone.x + zone.w, ...windows.map((g) => g.x + g.w + SURROUND_SIDE)];
+    const ends = [...windows.map((g) => g.x - SURROUND_SIDE), w - 8];
+
+    return starts.map((x0, i) => ({ x0, x1: ends[i] }));
+}
+
+/** What hangs in a free stretch: the widths a `shelf`, a `pair` of pictures and a single `picture` need, their margins in. */
+const HANGS = Object.freeze({ shelf: 124, pair: 112, picture: 68 });
+
+/**
+ * WHICH DECORATION HANGS WHERE: in every free stretch but the last — the theme's own picture hangs there — a plant shelf
+ * and a pair of pictures turn about; a stretch too narrow for its turn's takes the next that fits, and one with room for no
+ * picture stays bare.
+ *
+ * @returns {list<{kind: 'shelf'|'pair'|'picture', cx: number}>} each centred on its stretch
+ */
+export function wallHangings(input) {
+    return freeWall(input).slice(0, -1).flatMap(({ x0, x1 }, i) => {
+        const wanted = i % 2 === 0 ? 'shelf' : 'pair';
+        const kind = [wanted, 'pair', 'picture'].find((k) => x1 - x0 >= HANGS[k]);
+
+        return kind === undefined ? [] : [{ kind, cx: (x0 + x1) / 2 }];
+    });
+}
+
+/**
+ * A STRING OF LIGHTS along the wall's top: swags of small round bulbs in every free stretch, hung from pins clear of the
+ * curtain rods, so the string is seen to run on behind each window's surround. Lit alike at every hour (§ 10.6 item 3).
+ */
+export function stringLights(input, { wire, bulbs }) {
+    const out = [];
+    let n = 0;
+
+    for (const { x0, x1 } of freeWall(input)) {
+        const from = x0 + 6;
+        const across = x1 - 6 - from;
+
+        if (across < 30) {
+            continue;
+        }
+
+        const swags = Math.max(1, Math.round(across / 88));
+        const span = across / swags;
+        const lights = Math.max(2, Math.round(span / 15));
+
+        for (let i = 0; i < swags; i++) {
+            const x = from + i * span;
+
+            out.push(`<path d="M${f(x)} 4Q${f(x + span / 2)} 20 ${f(x + span)} 4" fill="none" stroke="${wire}" stroke-width=".9"/>`);
+
+            for (let k = 1; k < lights; k++) {
+                const t = k / lights;
+                const bx = f(x + span * t);
+                const by = f(4 + 32 * t * (1 - t) + 3);
+                const c = bulbs[n++ % bulbs.length];
+
+                out.push(`<circle cx="${bx}" cy="${by}" r="5.5" fill="${c}" opacity=".3"/><circle cx="${bx}" cy="${by}" r="2.6" fill="${c}" stroke="${wire}" stroke-width=".5"/>`);
+            }
+        }
+
+        out.push(Array.from({ length: swags + 1 }, (_, i) => `<circle cx="${f(from + i * span)}" cy="4" r="1.5" fill="${wire}"/>`).join(''));
+    }
+
+    return out.join('');
 }
 
 /**

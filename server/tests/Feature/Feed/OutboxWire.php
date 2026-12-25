@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\DB;
  * `data:` of the frame (`App\Feed\FeedStream`). Everything up to and including the committed row is
  * real: `App\Feed\Outbox::transaction()`, the enqueue, the one INSERT.
  *
- * IT IS NOT evidence that a stream DELIVERED the row — the visibility lag, the cursor, the framing,
+ * IT IS NOT evidence that a stream DELIVERED the row — the cursor, the framing,
  * the close. Those are `StreamClient`'s, which consumes a real `text/event-stream` off the route.
  *
  * It replaces `CapturingBroadcaster`, which captured a broadcast the SSE transport no longer makes.

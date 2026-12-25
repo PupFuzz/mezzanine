@@ -58,6 +58,8 @@
  * the URL is the screen's to decide (`frame.seat`) and this file's to perform, as the floor segment's redirect already
  * is — a panel a retirement closed takes the seat segment off the URL with it. The panel's strings are
  * `drilldown/main.js`'s slots over the model the frame carries; nothing is fetched here, and no second stream is opened.
+ * The keyboard follows it: `drilldown/panel-focus.js` moves focus in and hands it back, and Escape closes the panel as
+ * its button does — except in the cab, whose dialog has an Escape of its own.
  *
  * ⛔ THE ELEVATOR RIDES, AND THE PAGE PERFORMS THE RIDE THE SCREEN DECIDES (§ 4.5, card#11795). The drawn elevator is the
  * renderer's control, and its press is the screen's `ride()`; everything after it — each phase's entry, the ride's one
@@ -71,11 +73,13 @@
  * nowhere else.
  */
 
+import { arrange } from '../wire/arrange.js';
 import { livePage } from '../wire/live-page.js';
 import { startAgeTicker } from '../wire/age-readout.js';
 import { ROUTE_SEGMENTS, floorRoute, startFloorScreen } from './floor-screen.js';
 import { renderCompose, renderDrillDown } from '../drilldown/main.js';
 import { ComposeBox } from '../drilldown/compose-box.js';
+import { PanelFocus } from '../drilldown/panel-focus.js';
 import { loadArt, measurer } from './painter.js';
 import { artInputs } from './floor-compose.js';
 import { cameraKeys, offerKeys } from '../wire/camera-keys.js';
@@ -113,26 +117,33 @@ export function startFloorPage(document, window, { renderer, route }) {
         node.hidden = text === null || text === undefined || text === '';
     }
 
-    /** One `<li>` per line, each line text a model has already decided. */
-    function items(lines) {
-        return lines.map((line) => {
-            const item = document.createElement('li');
+    /** One `<li>` in `node` per line a model has already decided the text of, a line that has not changed left as it is. */
+    function items(node, lines) {
+        const held = [...node.children];
 
-            item.textContent = line;
+        lines.forEach((line, i) => {
+            const item = held[i] ?? document.createElement('li');
 
-            return item;
+            if (item.textContent !== line) {
+                item.textContent = line;
+            }
+
+            if (i >= held.length) {
+                node.append(item);
+            }
         });
-    }
-
-    /** A list element rebuilt from lines the model has already decided the text of. */
-    function list(id, lines) {
-        const node = el(id);
-
-        node.replaceChildren(...items(lines));
+        held.slice(lines.length).forEach((item) => item.remove());
         node.hidden = lines.length === 0;
     }
 
+    function list(id, lines) {
+        items(el(id), lines);
+    }
+
     const root = el('floor');
+
+    /** The furniture box (`resources/floor/furniture-box.js`), as the served page carries it: no scene is laid out without it. */
+    const furnitureBox = JSON.parse(root.dataset.furnitureBox);
 
     /** The document element: the layout head script's record of a ride arrival, and the hold it ended (§ 4.5). */
     const html = document.documentElement;
@@ -194,44 +205,69 @@ export function startFloorPage(document, window, { renderer, route }) {
         return parts.length > at ? decodeURIComponent(parts[at]) : null;
     }
 
-    /** § 4.3's "opened by selecting a desk" — from the drawing or the list, one path. */
-    function openDesk(seatId) {
+    /**
+     * Where the keyboard goes as the panel opens, repaints and closes. A close goes to the desk's row where the desk was
+     * opened from it, else to the drawn desk, else to the drawing, else, on a floor nothing draws, to the list's disclosure.
+     */
+    const panelFocus = new PanelFocus(document, el('floor-panel'), (seatId) => [
+        stage.querySelector(`:is(a, [tabindex])[data-key="${CSS.escape(keyOf({ seat_id: seatId }))}"]`),
+        stage,
+        el('floor-desks').closest('details').querySelector('summary'),
+    ]);
+
+    /** § 4.3's "opened by selecting a desk" — from the drawing or the list, one path; `link` is the row's, from the list. */
+    function openDesk(seatId, link = null) {
+        panelFocus.opening(seatId, link);
         window.history.pushState(null, '', routeOf(floorSegment(), seatId));
         screen.openPanel(seatId).then(requestRender);
         requestRender();
+    }
+
+    /** The Desks list's rows by seat, each kept for as long as its seat is listed, so the keyboard stays on its link. */
+    let deskRows = new Map();
+
+    function deskRow(seatId) {
+        const row = { item: document.createElement('li'), link: document.createElement('a'), lines: document.createElement('ul') };
+
+        row.link.addEventListener('click', (event) => {
+            event.preventDefault();
+            openDesk(seatId, row.link);
+        });
+        row.item.append(row.link, row.lines);
+
+        return row;
     }
 
     /**
      * The desks, each its list-view row (Appendix B row 15): the row's first line — the nameplate's — is a link to the
      * desk's own drill-down (§ 4.3: "opened by selecting a desk"), and the rest of its lines follow it. The link is a
      * real URL (§ 4.4) so it can be opened, copied or bookmarked; a plain click opens the panel in place.
+     *
+     * The rows are the drawn floor's seats (§ 4.5): those the frame placed at a desk and those in its overflow row. With
+     * no layout held the frame cannot tell which floor a seat is on, and every held seat is listed (§ 9 F17).
      */
     function paintDesks(frame, desks) {
         const node = el('floor-desks');
+        const onFloor = new Set([...Object.keys(frame.desk_positions ?? {}), ...(frame.overflow ?? [])]);
+        const listed = Object.entries(desks).filter(([key]) => !frame.composed || onFloor.has(key));
 
-        node.replaceChildren(...Object.values(desks).map((desk) => {
+        deskRows = new Map(listed.map(([key, desk]) => {
             const [first, ...rest] = deskListRow(desk);
-            const item = document.createElement('li');
-            const link = document.createElement('a');
+            const row = deskRows.get(key) ?? deskRow(desk.seat_id);
+            const { link, lines } = row;
 
             link.href = routeOf(floorSegment(), desk.seat_id);
-            link.textContent = first;
-            link.addEventListener('click', (event) => {
-                event.preventDefault();
-                openDesk(desk.seat_id);
-            });
-            item.append(link);
 
-            if (rest.length > 0) {
-                const lines = document.createElement('ul');
-
-                lines.replaceChildren(...items(rest));
-                item.append(lines);
+            if (link.textContent !== first) {
+                link.textContent = first;
             }
 
-            return item;
+            items(lines, rest);
+
+            return [key, row];
         }));
-        node.hidden = Object.keys(desks).length === 0;
+        arrange(node, [...deskRows.values()].map((row) => row.item));
+        node.hidden = listed.length === 0;
         node.dataset.dimmed = String(frame.failure.sign_in !== null);
     }
 
@@ -256,11 +292,15 @@ export function startFloorPage(document, window, { renderer, route }) {
 
     /** The open drill-down, or none — `drilldown/main.js` fills the slots from the frame's model. */
     function paintPanel(panel) {
-        const node = el('floor-panel');
+        if (panel === null) {
+            panelFocus.close();
 
-        node.hidden = panel === null;
+            return;
+        }
 
-        if (panel !== null) {
+        panelFocus.paint(panel.seat.seat_id, () => {
+            const node = el('floor-panel');
+
             renderDrillDown(node, panel);
             el('floor-panel-retry').hidden = !panel.can_retry;
             el('floor-panel-more').hidden = panel.activity.next_before === null;
@@ -268,7 +308,14 @@ export function startFloorPage(document, window, { renderer, route }) {
             const seat = panelSeat(panel);
 
             renderCompose(node, composeBox === null || seat === null ? null : composeBox.view(seat));
-        }
+        });
+    }
+
+    /** The user's close: back to the floor, its address with it. */
+    function closePanel() {
+        window.history.pushState(null, '', routeOf(floorSegment(), null));
+        screen.closePanel();
+        requestRender();
     }
 
     function paint(frame) {
@@ -424,7 +471,7 @@ export function startFloorPage(document, window, { renderer, route }) {
 
     // Appendix B row 14: the art modules, by the asset route. The screen draws no scene until they have answered; a
     // module that failed is reported as the failed asset it is (§ 9 F14).
-    loadArt().then(({ furniture, characters, registry, themes, failed }) => {
+    loadArt().then(({ characters, registry, themes, failed }) => {
         drawing = renderer.create({ characters, themes, registry }, {
             failed: (ids) => {
                 screen.assetsFailed(ids);
@@ -438,20 +485,14 @@ export function startFloorPage(document, window, { renderer, route }) {
         // § 4.5 (card#12039): the cab's drawing and its button popup in the house theme's elevator palette.
         drawing.cabTheme(cab.dialog);
 
-        if (furniture !== null) {
-            screen.sceneInputs(artInputs({ furniture, characters, registry, themes }, measurer()));
-        }
-
+        screen.sceneInputs(artInputs({ box: furnitureBox, characters, registry, themes }, measurer()));
         screen.assetsFailed(failed);
         requestRender();
     });
 
     // § 4.3: the panel's user actions. Each asks for a render once its requests have answered.
-    el('floor-panel-close').addEventListener('click', () => {
-        window.history.pushState(null, '', routeOf(floorSegment(), null));
-        screen.closePanel();
-        requestRender();
-    });
+    el('floor-panel-close').addEventListener('click', closePanel);
+    panelFocus.escape(window, cab.dialog, closePanel);
     el('floor-panel-retry').addEventListener('click', () => {
         screen.retryPanel().then(requestRender);
     });

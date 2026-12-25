@@ -49,6 +49,10 @@ class ASeatLeavesByTheElevatorAndReturnsByItTest extends TestCase
 
     private const SCENE = '../floor/scene.js';
 
+    private const WALKS = '../floor/walks.js';
+
+    private const WALK_PARTS = '../floor/walk-parts.js';
+
     private const ROUTE = '../floor/route.js';
 
     private const PAINTER = '../floor/painter.js';
@@ -1236,7 +1240,7 @@ class ASeatLeavesByTheElevatorAndReturnsByItTest extends TestCase
     /** card#12744: every rider stood on the threshold — card#12705's one point in the cab. */
     public function test_red_riders_on_one_point_in_the_cab(): void
     {
-        $dir = $this->mutatedModules([self::SCENE, '    const at = cabSpot(door, slot);', '    const at = cabSpot(door, 0);']);
+        $dir = $this->mutatedModules([self::WALKS, '    const at = cabSpot(door, slot);', '    const at = cabSpot(door, 0);']);
         $frame = $this->frameAt($this->floorRun('mass-departure', $dir), 1000);
 
         $this->assertNotSame([], $this->cabDefects($frame, $this->cabApart(), $this->cabFloor($frame))[0], 'four riders stood on one point in the cab and the cab guard saw nothing');
@@ -1245,7 +1249,7 @@ class ASeatLeavesByTheElevatorAndReturnsByItTest extends TestCase
     /** card#12744: a rider appears at its spot with no step from the threshold. */
     public function test_red_a_rider_appears_at_its_spot(): void
     {
-        $dir = $this->mutatedModules([self::SCENE, 'Object.freeze({ ...leg, at, ...moved })', 'Object.freeze({ ...leg, at })']);
+        $dir = $this->mutatedModules([self::WALKS, 'Object.freeze({ ...leg, at, ...moved })', 'Object.freeze({ ...leg, at })']);
         $frame = $this->frameAt($this->floorRun('mass-departure', $dir), 1000);
 
         $this->assertNotSame([], array_filter($this->cabDefects($frame, $this->cabApart(), $this->cabFloor($frame))[0], static fn ($d) => str_contains($d, 'jumps')),
@@ -1255,7 +1259,7 @@ class ASeatLeavesByTheElevatorAndReturnsByItTest extends TestCase
     /** card#12744: rider spots past the cab's side walls. */
     public function test_red_a_rider_off_the_cab_floor(): void
     {
-        $dir = $this->mutatedModules([self::SCENE, '[[0, 0], [-20, -12], [20, -12],', '[[0, 0], [-60, -12], [60, -12],']);
+        $dir = $this->mutatedModules([self::WALKS, '[[0, 0], [-20, -12], [20, -12],', '[[0, 0], [-60, -12], [60, -12],']);
         $frame = $this->frameAt($this->floorRun('mass-departure', $dir), 1000);
 
         $this->assertNotSame([], array_filter($this->cabDefects($frame, $this->cabApart(), $this->cabFloor($frame))[0], static fn ($d) => str_contains($d, 'off the cab floor')),
@@ -1507,33 +1511,35 @@ class ASeatLeavesByTheElevatorAndReturnsByItTest extends TestCase
         return $defects;
     }
 
-    /** § 12's rows are the code's constants (`floor/scene.js`, `floor/route.js`), held equal both ways. */
+    /** § 12's rows are the code's constants (`floor/back-wall.js`, `floor/walks.js`, `floor/walk-parts.js`, `floor/route.js`), held equal both ways. */
     public function test_green_section_12_is_the_scenes_constants(): void
     {
-        $source = (string) file_get_contents($this->moduleDir().'/../floor/scene.js');
+        $wall = (string) file_get_contents($this->moduleDir().'/../floor/back-wall.js');
+        $walks = (string) file_get_contents($this->moduleDir().'/'.self::WALKS);
+        $parts = (string) file_get_contents($this->moduleDir().'/'.self::WALK_PARTS);
         $route = (string) file_get_contents($this->moduleDir().'/../floor/route.js');
 
-        $this->assertSame(1, preg_match('/export const WALK_PX_PER_FRAME = (\d+);/', $source, $w));
-        $this->assertSame($this->walkSpeed(), (int) $w[1], '§ 12\'s *Walk speed* is not scene.js\'s WALK_PX_PER_FRAME');
-        $this->assertSame(1, preg_match('/export const ELEVATOR_DOOR = Object\.freeze\(\{ open: (\d+), step: (\d+), close: (\d+) \}\);/', $source, $d));
+        $this->assertSame(1, preg_match('/export const WALK_PX_PER_FRAME = (\d+);/', $parts, $w));
+        $this->assertSame($this->walkSpeed(), (int) $w[1], '§ 12\'s *Walk speed* is not walk-parts.js\'s WALK_PX_PER_FRAME');
+        $this->assertSame(1, preg_match('/export const ELEVATOR_DOOR = Object\.freeze\(\{ open: (\d+), step: (\d+), close: (\d+) \}\);/', $parts, $d));
         $this->assertSame($this->door(), ['open' => (int) $d[1], 'step' => (int) $d[2], 'close' => (int) $d[3]],
-            '§ 12\'s *Elevator leaves* row is not scene.js\'s ELEVATOR_DOOR');
-        $this->assertSame(1, preg_match('/export const ELEVATOR_WAIT_S = (\d+);/', $source, $s));
-        $this->assertSame($this->waitSeconds(), (int) $s[1], '§ 12\'s *Elevator wait* is not scene.js\'s ELEVATOR_WAIT_S');
+            '§ 12\'s *Elevator leaves* row is not walk-parts.js\'s ELEVATOR_DOOR');
+        $this->assertSame(1, preg_match('/export const ELEVATOR_WAIT_S = (\d+);/', $walks, $s));
+        $this->assertSame($this->waitSeconds(), (int) $s[1], '§ 12\'s *Elevator wait* is not walks.js\'s ELEVATOR_WAIT_S');
         $this->assertSame(1, preg_match('/export const STEP_COST = Object\.freeze\(\{ straight: (\d+), diagonal: (\d+) \}\);/', $route, $c));
         $this->assertSame($this->stepCost(), ['straight' => (int) $c[1], 'diagonal' => (int) $c[2]], '§ 12\'s *Route lattice and cost* is not route.js\'s STEP_COST');
 
-        // card#12747: § 12's *Call press* is scene.js's CALL_PRESS_FRAMES, and its *Call plates* scene.js's CALL_PLATES; the low
+        // card#12747: § 12's *Call press* is walks.js's CALL_PRESS_FRAMES, and its *Call plates* back-wall.js's CALL_PLATES; the low
         // plate is under the main one, on its centre line, smaller, and inside an intern's height over the floor.
-        $this->assertSame(1, preg_match('/^export const CALL_PRESS_FRAMES = (\d+);$/m', $source, $p));
-        $this->assertSame($this->callPress(), (int) $p[1], '§ 12\'s *Call press* is not scene.js\'s CALL_PRESS_FRAMES');
+        $this->assertSame(1, preg_match('/^export const CALL_PRESS_FRAMES = (\d+);$/m', $walks, $p));
+        $this->assertSame($this->callPress(), (int) $p[1], '§ 12\'s *Call press* is not walks.js\'s CALL_PRESS_FRAMES');
         $rect = '(\d+) × (\d+) px at \((\d+), (\d+)\)';
         $this->assertSame(1, preg_match('/^\| \*\*Call plates\*\* \| \*\*main '.$rect.', low '.$rect.'\*\*/mu', $this->floorMd(), $doc),
             '§ 12 carries no *Call plates* row in the form this test reads');
-        $this->assertSame(1, preg_match('/export const CALL_PLATES = Object\.freeze\(\{\s*main: Object\.freeze\(\{ x: (\d+), y: (\d+), w: (\d+), h: (\d+) \}\),\s*low: Object\.freeze\(\{ x: (\d+), y: (\d+), w: (\d+), h: (\d+) \}\),/', $source, $code));
+        $this->assertSame(1, preg_match('/export const CALL_PLATES = Object\.freeze\(\{\s*main: Object\.freeze\(\{ x: (\d+), y: (\d+), w: (\d+), h: (\d+) \}\),\s*low: Object\.freeze\(\{ x: (\d+), y: (\d+), w: (\d+), h: (\d+) \}\),/', $wall, $code));
         $plates = [['x' => (int) $doc[3], 'y' => (int) $doc[4], 'w' => (int) $doc[1], 'h' => (int) $doc[2]], ['x' => (int) $doc[7], 'y' => (int) $doc[8], 'w' => (int) $doc[5], 'h' => (int) $doc[6]]];
         $this->assertSame($plates, [['x' => (int) $code[1], 'y' => (int) $code[2], 'w' => (int) $code[3], 'h' => (int) $code[4]], ['x' => (int) $code[5], 'y' => (int) $code[6], 'w' => (int) $code[7], 'h' => (int) $code[8]]],
-            '§ 12\'s *Call plates* is not scene.js\'s CALL_PLATES');
+            '§ 12\'s *Call plates* is not back-wall.js\'s CALL_PLATES');
         [$main, $low] = $plates;
         $surround = $this->frameAt($this->floorRun('leave-stale'), 1000)['scene']['band']['elevator']['surround'];
         // The intern's drawn height, `INTERN_SIZE`'s — the stool's rect (`desk-layout.js`'s STOOL_H).
@@ -1543,15 +1549,15 @@ class ASeatLeavesByTheElevatorAndReturnsByItTest extends TestCase
             && $low['x'] * 2 + $low['w'] === $main['x'] * 2 + $main['w'] && $stoolH > $surround['h'] - ($low['y'] + $low['h'] / 2) && $stoolH < $surround['h'] - ($main['y'] + $main['h'] / 2),
             '§ 12\'s low call plate is not a smaller plate under the main one, on its centre line, at an intern\'s height and the main one above it');
 
-        // card#12744: § 12's *Cab spots* is scene.js's CAB_SPOTS, and every two of them are at least the row's distance apart.
+        // card#12744: § 12's *Cab spots* is walks.js's CAB_SPOTS, and every two of them are at least the row's distance apart.
         $this->assertSame(1, preg_match('/^\| \*\*Cab spots\*\* \| \*\*((?:\(−?\d+, −?\d+\)(?:, )?)+) px\*\*/mu', $this->floorMd(), $row),
             '§ 12 carries no *Cab spots* row in the form this test reads');
-        $this->assertSame(1, preg_match('/export const CAB_SPOTS = Object\.freeze\(\[((?:\[-?\d+, -?\d+\](?:, )?)+)\]/', $source, $code));
+        $this->assertSame(1, preg_match('/export const CAB_SPOTS = Object\.freeze\(\[((?:\[-?\d+, -?\d+\](?:, )?)+)\]/', $walks, $code));
         preg_match_all('/\((−?\d+), (−?\d+)\)/u', $row[1], $documented, PREG_SET_ORDER);
         preg_match_all('/\[(-?\d+), (-?\d+)\]/', $code[1], $coded, PREG_SET_ORDER);
         $pairs = static fn (array $sets): array => array_map(static fn ($m) => [(int) str_replace('−', '-', $m[1]), (int) str_replace('−', '-', $m[2])], $sets);
         $spots = $pairs($documented);
-        $this->assertSame($spots, $pairs($coded), '§ 12\'s *Cab spots* is not scene.js\'s CAB_SPOTS');
+        $this->assertSame($spots, $pairs($coded), '§ 12\'s *Cab spots* is not walks.js\'s CAB_SPOTS');
 
         // Every spot, the ones no run boards enough riders to reach included, is on the cab floor the band draws.
         $floor = $this->cabFloor($this->frameAt($this->floorRun('two-walkers'), self::BOTH_WALKING_MS));
@@ -2008,8 +2014,8 @@ class ASeatLeavesByTheElevatorAndReturnsByItTest extends TestCase
     /** card#12793 RED — the lane on the body: a rider judged clear by its drawn rect, not its feet. */
     public function test_red_the_lane_judged_on_the_body(): void
     {
-        // card#12841: the lane-clear frame is `scene.js`'s `laneFrame()`, which the holder's `#board()` reads.
-        $dir = $this->mutatedModules([self::SCENE, "if ((p.where === 'floor' && inLane(lane, p)) === inside) {",
+        // card#12841: the lane-clear frame is `walk-parts.js`'s `laneFrame()`, which the holder's `#board()` reads.
+        $dir = $this->mutatedModules([self::WALK_PARTS, "if ((p.where === 'floor' && inLane(lane, p)) === inside) {",
             "if ((p.where === 'floor' && inLane({ x: lane.x - effect.size.w / 2, y: lane.y, w: lane.w + effect.size.w, h: lane.h + effect.size.h }, p)) === inside) {"]);
         $result = $this->floorRun('lane-arrival-meets-queue', $dir);
         $at = null;
@@ -2198,7 +2204,7 @@ class ASeatLeavesByTheElevatorAndReturnsByItTest extends TestCase
     /** H6: the key fingerprints the map versions alone — a tileset or the registry arriving cancels nothing. */
     public function test_red_lattice_key_of_map_versions_alone(): void
     {
-        $dir = $this->mutatedModules([self::SCENE, "    return JSON.stringify([\n        input.layout_version ?? null,",
+        $dir = $this->mutatedModules([self::WALKS, "    return JSON.stringify([\n        input.layout_version ?? null,",
             "    return JSON.stringify(frame.rooms.map((room) => room.map?.map_version ?? null)) || JSON.stringify([\n        input.layout_version ?? null,"]);
 
         $this->assertNotSame(['tileset' => true, 'registry' => true],
@@ -2258,7 +2264,7 @@ class ASeatLeavesByTheElevatorAndReturnsByItTest extends TestCase
     /** card#12705, APART: the spots placed a cell apart — the guard reads § 12's spacing, not the module's. */
     public function test_red_spots_closer_than_the_spacing(): void
     {
-        $dir = $this->mutatedModules([self::SCENE, '    return walkerSize(character).w + CLEARANCE.margin;', '    return 8;']);
+        $dir = $this->mutatedModules([self::WALK_PARTS, '    return walkerSize(character).w + CLEARANCE.margin;', '    return 8;']);
 
         $this->assertNotSame([], $this->queueSpacingDefects($this->frameAt($this->floorRun('two-walkers', $dir), self::BOTH_WALKING_MS), $this->queueSpacing())[0],
             'two walkers waited a cell apart and the spacing guard saw nothing');
@@ -2301,7 +2307,7 @@ class ASeatLeavesByTheElevatorAndReturnsByItTest extends TestCase
      */
     public function test_red_the_wait_off_its_seeded_draw(): void
     {
-        $dir = $this->mutatedModules([self::SCENE, 'draw(seat, `elevator-wait:${cause}`) % (WAIT_MAX_FRAMES + 1)', '(draw(seat, `elevator-wait:${cause}`) + 1) % (WAIT_MAX_FRAMES + 1)']);
+        $dir = $this->mutatedModules([self::WALKS, 'draw(seat, `elevator-wait:${cause}`) % (WAIT_MAX_FRAMES + 1)', '(draw(seat, `elevator-wait:${cause}`) + 1) % (WAIT_MAX_FRAMES + 1)']);
         $draws = $this->firstDraws($this->floorRun('leave-stale', $dir));
 
         $this->assertNotSame([], array_merge(...array_map(fn ($fw) => $this->pathDefects($fw[0], $fw[1]), $draws)));
@@ -2320,7 +2326,7 @@ class ASeatLeavesByTheElevatorAndReturnsByItTest extends TestCase
     /** H12: the frames counted from the straight-line distance between the ends. */
     public function test_red_frames_from_the_straight_line(): void
     {
-        $dir = $this->mutatedModules([self::SCENE, 'frames: Math.max(1, Math.ceil(length / WALK_PX_PER_FRAME)), points, length });',
+        $dir = $this->mutatedModules([self::WALK_PARTS, 'frames: Math.max(1, Math.ceil(length / WALK_PX_PER_FRAME)), points, length });',
             'frames: Math.max(1, Math.ceil(Math.hypot(points[points.length - 1].x - points[0].x, points[points.length - 1].y - points[0].y) / WALK_PX_PER_FRAME)), points, length });']);
         $draws = $this->firstDraws($this->floorRun('leave-stale', $dir));
 
@@ -2329,7 +2335,7 @@ class ASeatLeavesByTheElevatorAndReturnsByItTest extends TestCase
 
     public function test_red_the_walk_drawn_under_reduce(): void
     {
-        $dir = $this->mutatedModules([self::SCENE, 'if (!motion || anchor === null || door === null) {', 'if (anchor === null || door === null) {']);
+        $dir = $this->mutatedModules([self::WALKS, 'if (!motion || anchor === null || door === null) {', 'if (anchor === null || door === null) {']);
         $result = $this->floorRun('leave-stale', $dir, ['reduce' => true]);
 
         $this->assertNotSame([], array_merge(...array_map(fn ($r) => $this->walks($r['frame']), $this->drawn($result))));
@@ -2338,7 +2344,7 @@ class ASeatLeavesByTheElevatorAndReturnsByItTest extends TestCase
     /** H1: the desks dropped from the obstacles — a path goes through a desk. */
     public function test_red_desks_dropped_from_the_obstacles(): void
     {
-        $dir = $this->mutatedModules([self::SCENE, 'desks: desks.map((d) => ({ key: d.key, rects: [d.slot_rect, d.box].filter((r) => r !== null), seat: seatOf(d, character), interns: internsOf(d, character) })),', 'desks: [],']);
+        $dir = $this->mutatedModules([self::WALKS, 'desks: desks.map((d) => ({ key: d.key, rects: [d.slot_rect, d.box].filter((r) => r !== null), seat: seatOf(d, character), interns: internsOf(d, character) })),', 'desks: [],']);
 
         $this->assertNotSame([], $this->allRouteDefects($dir), 'no path crossed a desk with the desks dropped');
     }
@@ -2371,7 +2377,7 @@ class ASeatLeavesByTheElevatorAndReturnsByItTest extends TestCase
     /** H15: a stand leg's point inside the band, off the floor. */
     public function test_red_a_stand_off_the_floor(): void
     {
-        $dir = $this->mutatedModules([self::SCENE, 'const at = Object.freeze({ x: door.x, y: door.y });', 'const at = Object.freeze({ x: door.x, y: door.y - 8 });']);
+        $dir = $this->mutatedModules([self::WALKS, 'const at = Object.freeze({ x: door.x, y: door.y });', 'const at = Object.freeze({ x: door.x, y: door.y - 8 });']);
 
         $this->assertNotSame([], $this->allFeetDefects($dir));
     }
@@ -2382,12 +2388,12 @@ class ASeatLeavesByTheElevatorAndReturnsByItTest extends TestCase
         // The open set's `g` tie flipped for every seat at an even place in a Set filled in the snapshot's order.
         $dir = $this->mutatedModules([self::ROUTE, 'const before = (a, b) => a[0] - b[0] || b[1] - a[1] || a[2] - b[2] || a[3] - b[3];',
             'const before = (a, b) => a[0] - b[0] || (walker.flip ? a[1] - b[1] : b[1] - a[1]) || a[2] - b[2] || a[3] - b[3];']);
-        $dir = $this->mutatedModulesOn($dir, [self::SCENE, 'return g === null ? null : route(g, from, to, { key: seat, anchor });',
+        $dir = $this->mutatedModulesOn($dir, [self::WALKS, 'return g === null ? null : route(g, from, to, { key: seat, anchor });',
             'return g === null ? null : route(g, from, to, { key: seat, anchor, flip: [...new Set(order)].indexOf(seat) % 2 === 0 });']);
         // The A* search does not see the walker; the plant hands it over.
         $dir = $this->mutatedModulesOn($dir, [self::ROUTE, 'function search(grid, start, goal, blocked, extra) {', 'function search(grid, start, goal, blocked, extra, walker) {']);
         $dir = $this->mutatedModulesOn($dir, [self::ROUTE, "blockedFor(grid, walker, tier, furniture ?? 'kept'), grid.tier(tier).centring);", "blockedFor(grid, walker, tier, furniture ?? 'kept'), grid.tier(tier).centring, walker);"]);
-        $dir = $this->mutatedModulesOn($dir, [self::SCENE, 'function walkRouting({ key, extent, cell, obstacles, desks, draw, character }) {', 'function walkRouting({ key, extent, cell, obstacles, desks, draw, character, order }) {']);
+        $dir = $this->mutatedModulesOn($dir, [self::WALKS, 'function walkRouting({ key, extent, cell, obstacles, desks, draw, character }) {', 'function walkRouting({ key, extent, cell, obstacles, desks, draw, character, order }) {']);
         $dir = $this->mutatedModulesOn($dir, [self::SCENE, '        draw: input.draw ?? null,', "        draw: input.draw ?? null,\n        order: Object.keys(frame.desks.desks),"]);
 
         $this->assertNotSame(json_encode($this->legsBySeat('mass-departure', $dir)), json_encode($this->legsBySeat('mass-departure-reordered', $dir)), 'the plant drew one path for two snapshot orders');
@@ -2397,7 +2403,7 @@ class ASeatLeavesByTheElevatorAndReturnsByItTest extends TestCase
     public function test_red_no_route_falls_back_to_the_segment(): void
     {
         // card#12466: a seat's routes are read through `seatRoutes()`, the one reader its walk and its turn-round share.
-        $dir = $this->mutatedModules([self::SCENE, 'const r = walking.route(key, anchor, a, b);', "const r = walking.route(key, anchor, a, b) ?? { cells: [], points: [a, b], tier: 'feet' };"]);
+        $dir = $this->mutatedModules([self::WALKS, 'const r = walking.route(key, anchor, a, b);', "const r = walking.route(key, anchor, a, b) ?? { cells: [], points: [a, b], tier: 'feet' };"]);
 
         $this->assertNotSame([], $this->noRouteDefects($this->floorRun('walled-in', $dir), self::PM, true));
     }
@@ -2405,7 +2411,7 @@ class ASeatLeavesByTheElevatorAndReturnsByItTest extends TestCase
     /** H10: § 5.5's line written for an overflow desk too. */
     public function test_red_the_no_route_line_for_an_overflow_seat(): void
     {
-        $dir = $this->mutatedModules([self::SCENE, 'return none(walking.inRoom(key));', 'return none(true);']);
+        $dir = $this->mutatedModules([self::WALKS, 'return none(walking.inRoom(key));', 'return none(true);']);
 
         $this->assertNotSame([], $this->noRouteDefects($this->floorRun('overflow-leaves', $dir), self::IMPL_1, false));
     }

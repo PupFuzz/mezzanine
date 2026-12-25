@@ -212,7 +212,7 @@ class TheDeskIsReLaidTest extends TestCase
     {
         // The puffs centred on the rect's own edge rather than the inset one: every crown leaves the rect.
         $dir = $this->mutatedModules(['../floor/desk-layout.js',
-            '    const [x0, y0, x1, y1] = [rect.x + p, rect.y + p, rect.x + rect.w - p, rect.y + rect.h - p];',
+            '    const [x0, y0, x1, y1] = [up(rect.x + p), up(rect.y + p), down(rect.x + rect.w - p), down(rect.y + rect.h - p)];',
             '    const [x0, y0, x1, y1] = [rect.x, rect.y, rect.x + rect.w, rect.y + rect.h];']);
         $defects = $this->painterRun(dirname($dir))['defects'];
 
@@ -224,7 +224,7 @@ class TheDeskIsReLaidTest extends TestCase
 
     public function test_red_the_anchor_back_at_the_box_mid_height(): void
     {
-        $dir = $this->mutatedModules(['../floor/scene.js',
+        $dir = $this->mutatedModules(['../floor/walks.js',
             '    return Object.freeze({ x: desk.anchor_x, y: desk.anchor_y });', '    return Object.freeze({ x: desk.anchor_x, y: desk.box.y + desk.box.h / 4 });']);
 
         // a quarter of the box's height: inside the plate's rows (card#12444's taller box put its mid-height under them)

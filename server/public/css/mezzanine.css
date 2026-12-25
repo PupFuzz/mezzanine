@@ -115,9 +115,8 @@
     --scene-unrecognised: #bb3333;
     --scene-gauge-track: #e8dfd4;
     --scene-gauge-fill: #7fb069;
-    --scene-bubble-source: #7a6a60;
+    --scene-bubble-under: #7a6a60;
     --scene-thread: #6b8fd6;
-    --scene-flash: #ffe9a8;
     /* The snack table's cup of coffee and donut in a walker's hand (FLOOR.md § 6.6 item 4). */
     --scene-snack-cup: #f3ead8;
     --scene-snack-coffee: #6b4226;
@@ -280,6 +279,13 @@ textarea {
     border: 1px solid var(--line);
     border-radius: 8px;
     background: var(--ground-deep);
+}
+
+/* Text to read and copy, not to edit: the panel's own surface in place of a well, and a broken edge. */
+textarea:read-only {
+    border-style: dashed;
+    background: var(--panel);
+    color: var(--dim);
 }
 
 form label {
@@ -471,6 +477,15 @@ main > section.lobby {
     display: flex;
     flex-direction: column;
     gap: 6px;
+}
+
+/* What the list holds below its edge: a button of its own row under the list, never over a plaque. */
+.lobby .lobby-directory-more {
+    flex: none;
+    justify-content: center;
+    background: var(--lobby-sign);
+    color: var(--lamp);
+    outline-offset: -4px;
 }
 
 .lobby .lobby-plaque {
@@ -876,6 +891,8 @@ main > section.lobby {
  */
 #floor-drawing.floor3d-stage {
     position: relative;
+    /* `CSS2DRenderer` numbers every label's z-index by depth: kept in here, none is drawn over the panel or a card. */
+    isolation: isolate;
     cursor: grab;
     background: linear-gradient(to bottom, var(--house-trim) 0%, var(--ground-deep) 100%);
 }
@@ -977,13 +994,17 @@ main > section.lobby {
 }
 
 /*
- * A desk's bubble: at most 160 px of text wide, its title (one span, the 2-D floor's whole cut title) at most two lines
- * and its source line one, each cut with an ellipsis; the text stays in the element for a screen reader.
+ * A desk's bubble and the status under it: at most 160 px of text wide, one width for both, so a long command reaches no
+ * farther toward the next desk than the bubble may. The status takes one line. The bubble is at most four lines tall: its
+ * headline (the first span, the 2-D floor's whole cut headline) takes two lines, or one over three lines below it; each
+ * line below it takes one. Each is cut with an ellipsis, and the text stays in the element for a screen reader.
  */
+.floor3d-status,
 .floor3d-bubble:not(.floor3d-thought) {
     max-width: 160px;
 }
 
+.floor3d-status > span,
 .floor3d-bubble:not(.floor3d-thought) > span {
     overflow: hidden;
     white-space: nowrap;
@@ -997,6 +1018,11 @@ main > section.lobby {
     line-clamp: 2;
     white-space: normal;
     overflow-wrap: anywhere;
+}
+
+.floor3d-bubble:not(.floor3d-thought) > span:first-child:nth-last-child(4) {
+    -webkit-line-clamp: 1;
+    line-clamp: 1;
 }
 
 @supports (color: color-mix(in srgb, currentColor 50%, transparent)) {
@@ -1497,6 +1523,11 @@ main > section.lobby {
 #floor-panel ol {
     margin: 4px 0;
     color: var(--dim);
+}
+
+/* A line of several parts, each hidden with its value: a separator before every part that has one shown before it. */
+#floor-panel .panel-parts > :not([hidden]) ~ :not([hidden])::before {
+    content: "\00B7  " / "";
 }
 
 /* ── The camera's gesture hint — every camera page, one line (card#11045, `resources/views/partials/camera-hint`) ── */

@@ -336,9 +336,15 @@ class FloorPageWiringTest extends TestCase
         $this->assertArrayHasKey('painter', $this->exposureDefects($html, $imaged),
             'CONTROL (the drawing painted as an image, its desks presentational) did not bite');
 
-        $enterOnly = str_replace("if (event.key === 'Enter' || event.key === ' ') {", "if (event.key === 'Enter') {", $painter);
-        $this->assertNotSame($enterOnly, $painter);
-        $this->assertArrayHasKey('activate', $this->exposureDefects($html, $enterOnly),
+        $unpressed = str_replace("        onPress(group, () => select(desk.seat_id));\n", '', $painter);
+        $this->assertNotSame($unpressed, $painter);
+        $this->assertArrayHasKey('activate', $this->exposureDefects($html, $unpressed),
+            'CONTROL (a desk no press opens) did not bite');
+
+        $press = $this->cabPaintJs();
+        $enterOnly = str_replace("if (event.key === 'Enter' || event.key === ' ') {", "if (event.key === 'Enter') {", $press);
+        $this->assertNotSame($enterOnly, $press);
+        $this->assertArrayHasKey('activate', $this->exposureDefects($html, $painter, $enterOnly),
             'CONTROL (a desk Space does not activate) did not bite');
 
         $unrestored = preg_replace('/\n\s*\(svg\.querySelector\(`\[data-key=[^\n]*\n/', "\n", $painter);
@@ -732,7 +738,7 @@ class FloorPageWiringTest extends TestCase
     }
 
     /** @return array<string, string> */
-    private function exposureDefects(string $html, string $painter): array
+    private function exposureDefects(string $html, string $painter, ?string $press = null): array
     {
         $defects = [];
 
@@ -763,8 +769,8 @@ class FloorPageWiringTest extends TestCase
             $defects['painter'] = 'the painter\'s <svg> is an image (or states no role) — its desks are presentational';
         }
 
-        if (! str_contains($painter, "if (event.key === 'Enter' || event.key === ' ') {")) {
-            $defects['activate'] = 'a desk activates on Enter alone — a role="button" also answers Space';
+        if (! str_contains($painter, 'onPress(group, () => select(desk.seat_id));') || ! str_contains($press ?? $this->cabPaintJs(), "if (event.key === 'Enter' || event.key === ' ') {")) {
+            $defects['activate'] = 'a desk is not pressed by `cab-paint.js`\'s `onPress()`, or that answers Enter alone — a role="button" also answers Space';
         }
 
         // The painter rebuilds the <svg> on every paint: the focused desk's key is noted before the
@@ -975,6 +981,11 @@ class FloorPageWiringTest extends TestCase
     private function painterJs(): string
     {
         return (string) file_get_contents($this->moduleDir().'/painter.js');
+    }
+
+    private function cabPaintJs(): string
+    {
+        return (string) file_get_contents($this->moduleDir().'/cab-paint.js');
     }
 
     /**

@@ -23,7 +23,7 @@
 //
 // ⛔ THE PAGE IS READ THROUGH ITS OWN INSTRUMENT: `#floor3d-canvas`'s `inspect()` (`floor3d/main.js`) — the camera, the
 // frames drawn, the walls' heights, `renderer.info` and § 6's figures term by term — and the DOM. The gestures are the
-// protocol's mouse and key events on the stage, so `OrbitControls` reads them as it reads a person's.
+// protocol's mouse, touch and key events on the stage, so `OrbitControls` reads them as it reads a person's.
 //
 // ⛔ A PLANT EDITS WHAT IS SERVED — a module or an art module — never a copy kept here; a plant whose anchor is gone is
 // STALE, never a pass.
@@ -58,6 +58,7 @@ const { LIGHTING } = await import(pathToFileURL(join(JS, 'desk', 'desk-poses.js'
 const { LOOK, glowLevel, poolShows, wallTrim } = await import(pathToFileURL(join(JS, 'floor3d', 'look.js')).href);
 const { skyPhase } = await import(pathToFileURL(join(JS, 'floor', 'floor-layout.js')).href);
 const CHARACTERS = await import(pathToFileURL(join(REPO, 'resources', 'characters', 'index.js')).href);
+const { BUBBLE_SLOTS } = await import(pathToFileURL(join(JS, 'desk', 'task-bubble.js')).href);
 const REDUCE = [{ name: 'prefers-reduced-motion', value: 'reduce' }];
 /**
  * The face row's patch, a strip along the eyes' line through the face's point: a share of the body's height each side
@@ -100,14 +101,14 @@ const TICKS = `(() => { if (window.__floor3dTicks === undefined) { window.__floo
 const FRAMES_TICKS = `({ frames: document.getElementById('floor3d-canvas').inspect().frames, ticks: window.__floor3dTicks })`;
 
 /** § 6's budgets — the plan's figures, each a claim this leg checks (plan § 6's table). */
-const BUDGET = { calls: 260, triangles: 150000, textureMB: 128, glbMB: 2, walls: 2, fixed: 21, transient: 20 };
+const BUDGET = { calls: 260, triangles: 150000, textureMB: 128, glbMB: 2, walls: 2, fixed: 22, transient: 20 };
 
 /**
  * § 6's fixed term derived from the room's own members (plan § 6: *each counted from the world's own members*): a plane
- * per grid, the slab, the band, the ground shade, a screen per monitor, the doorway's cab and two leaves with a band, and
- * each restroom door's leaf and field.
+ * per grid, the slab, the band, the ground shade, the desks' rugs (a draw a size), a screen per monitor, the doorway's cab
+ * and two leaves with a band, and each restroom door's leaf and field.
  */
-const fixedOf = (m) => m.planes + m.slab + m.band + 1 + m.screens + 3 * m.band + 2 * m.restroom;
+const fixedOf = (m) => m.planes + m.slab + m.band + 1 + m.rugs + m.screens + 3 * m.band + 2 * m.restroom;
 /** § 6's transient term derived from what is drawn: a bird and its envelope each a call, a ring and its singer each one,
  *  a screen's cross-fade one. */
 const transientOf = (t, fading) => t.birds + t.envelopes + t.rings + t.singers + fading;
@@ -228,10 +229,19 @@ const FURNITURE = 22 * K + DRESSINGS;
 /** floor_rides with no stream messages after the snapshot: nothing but the viewer wakes the page. */
 const quiet = () => ({ ...fixtureRun('floor_rides'), messages: [] });
 
-/** floor_rides with its first desk thinking a 124-character title, longer than two lines of a bubble. */
+/**
+ * floor_rides with its first desk thinking a 124-character title, longer than two lines of a bubble, over its project
+ * alone, its screen showing a command longer than a status's one line; and its second the same title over a step, its
+ * helpers and its project — all four of a bubble's slots.
+ */
 const long = () => {
   const run = structuredClone(quiet());
-  run.http['/api/fleet/snapshot'][0].body.installs[0].seats[0].task.title = 'the ingest endpoint, its schema checks, its retry queue and the dead-letter table, with the runbook for every published desk';
+  const [first, second] = run.http['/api/fleet/snapshot'][0].body.installs[0].seats;
+  first.task.title = 'the ingest endpoint, its schema checks, its retry queue and the dead-letter table, with the runbook for every published desk';
+  Object.assign(first, { step: null, subagents: [], subagents_open: 0 });
+  first.action.descriptor = 'Bash: export TMPDIR=/var/tmp/ingest-tests && composer test -- --filter Ingest';
+  second.task = { ...first.task };
+  Object.assign(second, { step: { tool_name: 'Bash', purpose: 'Run the ingest tests', file: null, open: true, turn_open: true, asked: false }, subagents_open: 2 });
   return run;
 };
 
@@ -263,7 +273,7 @@ const lateDesk = (id = LATE) => {
   later.body.fleet.seats_live += 1;
   return {
     ...base,
-    http: { ...base.http, '/api/fleet/snapshot': [{ ...base.http['/api/fleet/snapshot'][0], times: 1 }, later], [`/api/fleet/seats/${id}`]: rename(leg.http['/api/fleet/seats/aimla-impl-3']) },
+    http: { ...base.http, '/api/fleet/snapshot': [{ ...base.http['/api/fleet/snapshot'][0], times: 2 }, later], [`/api/fleet/seats/${id}`]: rename(leg.http['/api/fleet/seats/aimla-impl-3']) },
     messages: [
       ...base.messages.map((m) => (m.at_ms < 2000 ? m : { ...m, envelope: { ...m.envelope, fleet: { ...m.envelope.fleet, seats_total: later.body.fleet.seats_total, seats_live: later.body.fleet.seats_live } } })),
       ...rename(leg.messages).map((m) => ({ ...m, at_ms: m.at_ms + 2000 })),
@@ -271,15 +281,15 @@ const lateDesk = (id = LATE) => {
   };
 };
 
-/** When the churn run's seat leaves and comes back, page time — after the floor has drawn, and far enough apart to settle. */
-const CHURN = { seat: 'aimla-impl-1', leave: 9000, back: 17000 };
-
-/** `leave-then-return`'s seat going offline, and back, each far from the other: a body that goes and a body that comes. */
-const churn = () => {
-  const r = fixtureRun('leave-then-return');
-  const [away, home] = r.messages;
-  return { ...r, until_ms: CHURN.back + 6000, messages: [{ ...away, at_ms: CHURN.leave }, { ...home, at_ms: CHURN.back }] };
-};
+/**
+ * `leave-then-return` with a feed that says nothing of its own: the churn row sends the run's two messages, `away` and `home`,
+ * as `CHURN.seat`, each once the floor has reached the state it is read in — however long a loaded host takes to reach it.
+ */
+const CHURN = (() => {
+  const { messages, ...run } = fixtureRun('leave-then-return');
+  const [away, home] = messages.map((m) => m.envelope);
+  return { seat: away.seat_id, away, home, run: { ...run, messages: [] } };
+})();
 
 /**
  * When the lighting run's seat goes offline and comes back, page time; a feed heartbeat every 10 s keeps the feed live.
@@ -533,7 +543,8 @@ const PLAQUE_MOST = 0.75;
 /** A walker's thought longer than any shipped line (the longest is 40 characters), yet held whole by the 2-D wrap on its
  *  two lines, each wider than a desk's bubble's text (`BUBBLE_MOST_W`): a desk's clamp would cut its second. */
 const LONG_THOUGHT = 'Taking a restroom break, then back to the review queue and the pull request';
-/** The widest a desk's bubble's text on the 3-D floor may stand, in CSS px, inside its padding (its `max-width`). */
+/** The widest a desk's bubble's text and its status's may stand on the 3-D floor, in CSS px, inside the padding (their
+ *  one `max-width`). */
 const BUBBLE_MOST_W = 160;
 /** A computed CSS colour — `rgb()`, `rgba()` or `color(srgb …)` — as `[r, g, b, alpha]`, each 0 to 1. */
 const rgba = (css) => {
@@ -547,12 +558,15 @@ const contrast = (a, b) => {
   return (x + 0.05) / (y + 0.05);
 };
 const PAINT = 'js/floor3d/floor-paint.js';
+const GESTURES = 'js/floor3d/stage-gestures.js';
 /** A plant drawing the aquarium's fish still, as reduced motion does, on a page whose motion is on. */
 const STILL_FISH = P(PAINT, '                reduce,\n                ready: () => {', '                reduce: true,\n                ready: () => {');
 
 const CLIP = 'js/floor3d/clip-clock.js';
 const TRANSIENT = 'js/floor3d/transient-paint.js';
 const ROOM = 'js/floor3d/room-paint.js';
+const DOORS = 'js/floor3d/room-doors.js';
+const SCREENS = 'js/floor3d/desk-screens.js';
 const BODIES = 'js/floor3d/body-paint.js';
 const LOOP = 'js/floor3d/frame-loop.js';
 
@@ -645,29 +659,37 @@ const ROWS = {
   },
 
   'no-webgl': {
-    what: 'without WebGL 2 the page shows its statement and link, withdraws the stage and the camera, and its list view still lists every desk — never a redirect',
+    what: 'without WebGL 2, and again with a colour the floor is painted in gone from the stylesheet, the page shows its statement — why, and the link — withdraws the stage and the camera, and its list view still lists every desk — never a redirect',
     base: { run: 'floor_rides', args: ['--disable-3d-apis'] },
-    plants: [['the statement never shown', { plant: [P('js/floor3d/main.js', "    document.getElementById('floor3d-webgl').hidden = available;", "    document.getElementById('floor3d-webgl').hidden = true;")] }]],
+    plants: [['the statement never shown', { plant: [P('js/floor3d/main.js', "    document.getElementById('floor3d-webgl').hidden = available;", "    document.getElementById('floor3d-webgl').hidden = true;")] }],
+      ['a missing colour read as none, and the floor drawn without it', { plant: [P(PAINT, "        if (colour === '') {", '        if (false) {')] }],
+      ['a missing colour\'s failure not caught, and the page never started', { plant: [P('js/floor3d/main.js', '        webgl(false);\n\n        return listOnly();', '        throw error;')] }]],
     async run(chrome, c) {
-      const s = await serve(c);
-      const b = await browser(chrome, 1280, 800, 'never', { args: c.args });
-      try {
-        await b.page('Page.navigate', { url: `${s.base}/floor/aimla/3d` });
-        let r = null;
-        for (let t = 0; t < 200; t++) {
-          r = await b.evaluate(`document.getElementById('floor3d-webgl') === null ? null : ({ path: location.pathname, statement: !document.getElementById('floor3d-webgl').hidden, link: document.querySelector('#floor3d-webgl a')?.getAttribute('href') ?? null, stage: getComputedStyle(document.getElementById('floor-drawing')).visibility, desks: document.querySelectorAll('#floor-desks > li > a').length })`).catch(() => null);
-          if (r !== null && r.desks > 0) break;
-          await sleep(100);
-        }
-        const d = [];
-        if (r === null) return { defects: ['the page never loaded'], facts: {} };
-        if (!r.statement) d.push('the no-WebGL statement is not shown');
-        if (!/\/floor\/aimla$/.test(r.link ?? '')) d.push(`the statement links ${r.link}, not the 2-D floor`);
-        if (r.stage !== 'hidden') d.push('the stage is not withdrawn');
-        if (r.desks === 0) d.push('the list view lists no desk');
-        if (r.path !== '/floor/aimla/3d') d.push(`the page left for ${r.path}`);
-        return { defects: d, facts: r };
-      } finally { b.close(); s.close(); }
+      const d = [];
+      const f = {};
+      const colourless = { ...c, args: [], plant: [...(c.plant ?? []), P('css/mezzanine.css', '    --restroom-vacant: #5f9a62;', '')] };
+      for (const [leg, conditions, why] of [['no WebGL 2', c, 'This browser offers no WebGL 2,'], ['no colour', colourless, 'The page\'s stylesheet defines no --restroom-vacant colour,']]) {
+        const s = await serve(conditions);
+        const b = await browser(chrome, 1280, 800, 'never', { args: conditions.args });
+        try {
+          await b.page('Page.navigate', { url: `${s.base}/floor/aimla/3d` });
+          let r = null;
+          for (let t = 0; t < 200; t++) {
+            r = await b.evaluate(`document.getElementById('floor3d-webgl') === null ? null : ({ path: location.pathname, statement: !document.getElementById('floor3d-webgl').hidden, text: document.getElementById('floor3d-webgl').textContent, link: document.querySelector('#floor3d-webgl a')?.getAttribute('href') ?? null, stage: getComputedStyle(document.getElementById('floor-drawing')).visibility, desks: document.querySelectorAll('#floor-desks > li > a').length })`).catch(() => null);
+            if (r !== null && r.desks > 0) break;
+            await sleep(100);
+          }
+          f[leg] = r;
+          if (r === null) { d.push(`${leg}: the page never loaded`); continue; }
+          if (!r.statement) d.push(`${leg}: the statement is not shown`);
+          if (!r.text.startsWith(why)) d.push(`${leg}: the statement reads "${r.text}", not "${why} …"`);
+          if (!/\/floor\/aimla$/.test(r.link ?? '')) d.push(`${leg}: the statement links ${r.link}, not the 2-D floor`);
+          if (r.stage !== 'hidden') d.push(`${leg}: the stage is not withdrawn`);
+          if (r.desks === 0) d.push(`${leg}: the list view lists no desk`);
+          if (r.path !== '/floor/aimla/3d') d.push(`${leg}: the page left for ${r.path}`);
+        } finally { b.close(); s.close(); }
+      }
+      return { defects: d, facts: f };
     },
   },
 
@@ -704,19 +726,63 @@ const ROWS = {
     },
   },
 
+  'panel-over': {
+    what: 'with a desk\'s panel open over the cap floor, each label or mark overlapping it lies under it, read at the middle of the overlap',
+    base: { run: capFloor(), media: REDUCE },
+    plants: [['the stage no stacking context, its labels\' depths competing with the panel\'s', { plant: [P('css/mezzanine.css', '    isolation: isolate;\n', '')] }]],
+    async run(chrome, c) {
+      const p = await open(chrome, c);
+      if (p.failed) return { defects: [p.failed], facts: {} };
+      try {
+        await p.ev(`document.querySelector('.floor3d-name[data-key="aimla-pm"]').click()`);
+        await p.settle();
+        // Every label is given the pointer for the read, so `elementsFromPoint()` answers paint order for a mark too.
+        const r = await p.ev(`(() => {
+          const panel = document.getElementById('floor-panel');
+          const box = panel.getBoundingClientRect();
+          const depth = Number(getComputedStyle(panel).zIndex);
+          const under = [];
+          for (const e of document.querySelectorAll('.floor3d-labels > *')) {
+            const b = e.getBoundingClientRect();
+            const [l, t, right, bottom] = [Math.max(b.left, box.left), Math.max(b.top, box.top), Math.min(b.right, box.right), Math.min(b.bottom, box.bottom)];
+            if (right - l < 2 || bottom - t < 2 || e.hasAttribute('data-culled') || getComputedStyle(e).display === 'none') continue;
+            const was = e.style.pointerEvents;
+            e.style.pointerEvents = 'auto';
+            const stack = document.elementsFromPoint((l + right) / 2, (t + bottom) / 2);
+            e.style.pointerEvents = was;
+            const mine = stack.findIndex((x) => e.contains(x));
+            if (mine >= 0) under.push({ text: e.textContent.trim().slice(0, 40), depth: Number(e.style.zIndex), over: mine < stack.findIndex((x) => panel.contains(x)) });
+          }
+          return { open: !panel.hidden, depth, under };
+        })()`);
+        const d = [];
+        if (!r.open) d.push('CONTROL: the panel is not open');
+        const deeper = r.under.filter((u) => u.depth > r.depth);
+        if (deeper.length === 0) d.push(`CONTROL: no label under the panel carries a depth past the panel's ${r.depth} — the row measured nothing`);
+        const over = r.under.filter((u) => u.over);
+        if (over.length > 0) d.push(`${over.length} of the ${r.under.length} labels under the panel are drawn over it: ${over.slice(0, 3).map((u) => `"${u.text}" at ${u.depth}`).join(', ')}`);
+        return { defects: d, facts: { panel: r.depth, under: r.under.length, deeper: deeper.length, over: over.length } };
+      } finally { p.close(); }
+    },
+  },
+
   camera: {
-    what: 'the camera: a drag down never takes the eye below the floor, a right-drag and Shift + ArrowUp carry the eye into the office and stop it at the back wall, a pan across stops it at each side wall, a vertical pan slides along the floor, Fit returns to the home tilt, the zoom-in button brings the eye closer and zoom-out takes it back, Page Up / Page Down and Alt + a vertical drag raise and lower the eye and the target together within the room\'s height and turn nothing, and with the target on the floor Page Down lowers the eye alone, tilting toward level, and Page Up retraces it, Shift + a left-drag still pans along the floor, a wheel at the dolly limit scrolls the page',
+    what: 'the camera: a drag down never takes the eye below the floor, a right-drag and Shift + ArrowUp carry the eye into the office and stop it at the back wall, a pan across stops it at each side wall, a vertical pan slides along the floor, Fit returns to the home tilt, the zoom-in button brings the eye closer and zoom-out takes it back, Page Up / Page Down and Alt + a vertical drag raise and lower the eye and the target together within the room\'s height and turn nothing, and with the target on the floor Page Down lowers the eye alone, tilting toward level, and Page Up retraces it, Shift + a left-drag still pans along the floor, a wheel at the dolly limit scrolls the page, and a two-finger pinch right after it and a wheel away from the limit still zoom; and two fingers, one still over the elevator\'s doorway and lifting first — a pinch, a tap, a tap whose other finger is on a name — open no ride, and one finger\'s tap there after a cancelled two-finger touch does',
     base: { run: quiet(), media: REDUCE },
     plants: [
       ['`maxPolarAngle` widened past 90°', { plant: [P('js/floor3d/view-limits.js', 'export const MAX_POLAR = (88 * Math.PI) / 180;', 'export const MAX_POLAR = (120 * Math.PI) / 180;')] }],
       ['the confinement dropped (the eye free)', { plant: [P(PAINT, '            pose = confineControls(controls, view.bound, pose);', '')] }],
       ['screen-space panning', { plant: [P('js/floor3d/view-limits.js', '    controls.screenSpacePanning = false;', '    controls.screenSpacePanning = true;')] }],
       ['a notch in handed to the controls as the distance times the notch', { plant: [P('js/floor3d/camera-acts.js', '            const scale = ZOOM_STEP ** -Math.abs(notches);', '            const scale = ZOOM_STEP ** Math.abs(notches);')] }],
-      ['the wheel never released at a limit', { plant: [P(PAINT, "        controls.enableZoom = !(view !== null && event.deltaY !== 0 && atLimit);", '        controls.enableZoom = true;')] }],
+      ['the wheel never released at a limit', { plant: [P(GESTURES, '            event.stopPropagation();\n', '')] }],
+      ['the zoom switched off by a wheel at a limit (a pinch after it dead)', { plant: [P(GESTURES, '            event.stopPropagation();\n', '            controls.enableZoom = false;\n')] }],
       ['a rise that moves the target alone (the view turns)', { plant: [P('js/floor3d/camera-acts.js', '        position.set(position.x, position.y + both + alone, position.z);', '')] }],
       ['Page Down that stops at the floor (the eye never lowered alone)', { plant: [P('js/floor3d/camera-acts.js', '            both = Math.max(h, -target.y);', '            both = h;')] }],
-      ['the Alt press left to the controls (Alt + drag turns)', { plant: [P(PAINT, '                        event.stopImmediatePropagation();\n', '')] }],
-      ['the Alt drag never reaching the rise', { plant: [P(PAINT, '                        acts.rise(event.clientY - rising.y);', '')] }],
+      ['the Alt press left to the controls (Alt + drag turns)', { plant: [P(GESTURES, '        event.stopImmediatePropagation();\n', '')] }],
+      ['the Alt drag never reaching the rise', { plant: [P(GESTURES, '        rise(event.clientY - rising.y);', '')] }],
+      ['a second finger\'s press taken for a click', { plant: [P(GESTURES, 'press = event.isPrimary && event.button === 0 ?', 'press = event.button === 0 ?')] }],
+      ['a second finger on a name leaving the first\'s press a click', { plant: [P(GESTURES, '        if (!event.isPrimary) {', '        if (false) {')] }],
+      ['a second finger never forgotten (every later tap dead)', { plant: [P(GESTURES, '        if (!event.isPrimary) {', '        if (!event.isPrimary) {\n            click = () => {};')] }],
     ],
     async run(chrome, c) {
       const p = await open(chrome, c);
@@ -878,6 +944,83 @@ const ROWS = {
         f.scroll = [scroll0, scroll1];
         if (!(scroll1 > scroll0)) d.push('a wheel out at the dolly limit did not scroll the page');
         if (Math.abs(i.distance - dist0) > 1e-6) d.push('a wheel out at the dolly limit moved the camera');
+        // two fingers spread on the stage right after it: the limit held that wheel alone, so the pinch zooms in
+        await p.ev('scrollTo(0, 0)');
+        await sleep(200);
+        const reach = [30, 110];
+        const pair = await p.ev(`(() => { const r = document.getElementById('floor-drawing').getBoundingClientRect(); const canvas = document.getElementById('floor3d-canvas'); const x = r.left + r.width / 2; for (let y = r.top + 40; y < r.bottom - 40; y += 8) if ([-1, 1].every((s) => document.elementFromPoint(x + s * ${reach[0]}, y) === canvas)) return { x, y }; return null; })()`);
+        if (pair === null) throw new Error('no two points of the stage beside its centre line show the canvas — a pinch has nowhere to begin');
+        const fingers = (half) => [-1, 1].map((s, id) => ({ x: pair.x + s * half, y: pair.y, id }));
+        await p.b.page('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: fingers(reach[0]) });
+        for (let k = 1; k <= 8; k++) await p.b.page('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: fingers(reach[0] + ((reach[1] - reach[0]) * k) / 8) });
+        await p.b.page('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        i = await p.settle(800);
+        f.pinch = [dist0, i.distance];
+        if (!(i.distance < dist0 - 1e-3)) d.push(`two fingers spread after a wheel at the dolly limit took the distance from ${dist0.toFixed(3)} to ${i.distance.toFixed(3)} — the pinch did not zoom in`);
+        // and a wheel in, away from the limit it stands at, zooms
+        await p.wheel(400, 30);
+        i = await p.settle(800);
+        await p.ev('scrollTo(0, 0)');
+        await sleep(200);
+        if (Math.abs(i.distance - dist0) > 1e-3) d.push(`CONTROL: thirty wheels out after the pinch left the distance at ${i.distance.toFixed(3)}, not the limit ${dist0.toFixed(3)}`);
+        await p.wheel(-100);
+        i = await p.settle(800);
+        f.away = i.distance;
+        if (!(i.distance < dist0 - 1e-3)) d.push(`a wheel in from the farthest zoom left the distance at ${i.distance.toFixed(3)} — it did not zoom`);
+        // Two fingers, one of them still over the doorway and lifting first: no ride, whatever the other does. The
+        // protocol's `touchEnd` lifts every finger, one after another in the order of their ids.
+        const touch = (type, ...touchPoints) => p.b.page('Input.dispatchTouchEvent', { type, touchPoints });
+        const riding = () => p.ev(`document.getElementById('floor-cab').open || document.querySelector('#floor3d-labels [data-key="elevator"]')?.getAttribute('aria-disabled') === 'true'`);
+        const rode = async (ms) => { for (let t = 0; t < ms; t += 100) { if (await riding()) return true; await sleep(100); } return false; };
+        const atHome = async () => {
+          await p.ev(`document.getElementById('floor-fit').click()`);
+          const { doorway } = await rested(p);
+          const door = { x: p.stage.x + doorway.x, y: p.stage.y + doorway.y };
+          const shown = await p.ev(`(() => { const r = document.getElementById('floor-drawing').getBoundingClientRect(); const canvas = document.getElementById('floor3d-canvas'); const at = (x, y) => document.elementFromPoint(x, y); let floor = null; for (let y = ${door.y} + 80; floor === null && y < r.bottom - 40; y += 8) if (at(${door.x}, y) === canvas && at(${door.x}, y + 16) === canvas) floor = { x: ${door.x}, y }; const name = [...document.querySelectorAll('.floor3d-name')].map((e) => { const b = e.getBoundingClientRect(); return { e, x: b.left + b.width / 2, y: b.top + b.height / 2 }; }).find((n) => n.e.contains(at(n.x, n.y))); return { door: at(${door.x}, ${door.y}) === canvas, floor, name: name === undefined ? null : { x: name.x, y: name.y } }; })()`);
+          if (!shown.door || shown.floor === null || shown.name === null) throw new Error(`the entry pose shows no doorway, floor or name for a finger: ${JSON.stringify(shown)}`);
+          return { door, floor: shown.floor, name: shown.name };
+        };
+        const PAIRS = [
+          ['a pinch whose still second finger lifts first', async ({ door, floor }) => {
+            const [first, second] = [{ ...floor, id: 1 }, { ...door, id: 0 }];
+            const { distance } = await p.inspect();
+            await touch('touchStart', first);
+            await touch('touchStart', first, second);
+            await touch('touchMove', { ...first, y: first.y + 16 }, second);
+            const pinched = await rested(p);
+            if (!(pinched.distance < distance - 1e-3)) d.push(`CONTROL: the pinch beside the doorway took the distance from ${distance.toFixed(3)} to ${pinched.distance.toFixed(3)} — it did not zoom`);
+            // and back, so the doorway is under the still finger again as it lifts
+            await touch('touchMove', first, second);
+            const { doorway } = await rested(p);
+            const off = Math.hypot(p.stage.x + doorway.x - door.x, p.stage.y + doorway.y - door.y);
+            if (off > 4) d.push(`CONTROL: the pinch out and back left the doorway ${off.toFixed(1)} px from the still finger`);
+          }],
+          ...[
+            ['a two-finger tap whose second finger lifts first', ({ door, floor }) => [{ ...floor, id: 1 }, { ...door, id: 0 }]],
+            ['a two-finger tap whose second finger is on a name', ({ door, name }) => [{ ...door, id: 0 }, { ...name, id: 1 }]],
+          ].map(([what, fingers]) => [what, async (at) => {
+            const [first, second] = fingers(at);
+            await touch('touchStart', first);
+            await touch('touchStart', first, second);
+          }]),
+        ];
+        f.pairs = {};
+        for (const [what, make] of PAIRS) {
+          await make(await atHome());
+          await touch('touchEnd');
+          f.pairs[what] = await rode(1000);
+          if (f.pairs[what]) { d.push(`${what} opened the elevator`); return { defects: d, facts: f }; }
+        }
+        // two fingers the browser takes back, and then one finger's tap
+        const { door, floor } = await atHome();
+        await touch('touchStart', { ...floor, id: 0 });
+        await touch('touchStart', { ...floor, id: 0 }, { ...door, id: 1 });
+        await touch('touchCancel');
+        if (await rode(1000)) d.push('a cancelled two-finger touch opened the elevator');
+        await touch('touchStart', door);
+        await touch('touchEnd');
+        f.tapped = await rode(10000);
+        if (!f.tapped) d.push('one finger\'s tap on the doorway after the two-finger touches did not open the elevator');
         return { defects: d, facts: f };
       } finally { p.close(); }
     },
@@ -1035,10 +1178,13 @@ const ROWS = {
   },
 
   labels: {
-    what: 'the labels: the status reads the same from in front of its desk and from behind it, and from both it and the bubble start to the right of its sitter\'s face, the bubble over the status and clear of it; every status and bubble a plaque at most three quarters its own colour, its ink at WCAG AA on it over white and over black; every desk bubble\'s text at most 160 px wide, its title at most two lines and its source one; a Tab onto a desk\'s name moves the target to that desk; every desk is a row of the list view while a label behind the eye is not drawn',
+    what: 'the labels: the status reads the same from in front of its desk and from behind it, and from both it and the bubble start to the right of its sitter\'s face, the bubble over the status and clear of it; every status and bubble a plaque at most three quarters its own colour, its ink at WCAG AA on it over white and over black; every desk bubble\'s text and status\'s at most 160 px wide, the status on one line cut with an ellipsis, the bubble\'s title at most two lines and its source one; a Tab onto a desk\'s name moves the target to that desk; every desk is a row of the list view while a label behind the eye is not drawn',
     base: { run: long(), media: REDUCE },
     plants: [
       ['the bubble\'s title wrapped free, more than two lines tall', { plant: [P('css/mezzanine.css', '    -webkit-line-clamp: 2;\n    line-clamp: 2;\n', '')] }],
+      ['a fifth line, the title on two over three', { plant: [P('css/mezzanine.css', '    -webkit-line-clamp: 1;\n    line-clamp: 1;\n', '')] }],
+      ['the status as wide as its text', { plant: [P('css/mezzanine.css', '.floor3d-status,\n.floor3d-bubble:not(.floor3d-thought) {', '.floor3d-bubble:not(.floor3d-thought) {')] }],
+      ['the status running past its plaque, cut by nothing', { plant: [P('css/mezzanine.css', '.floor3d-status > span,\n', '')] }],
       ['the bubble as wide as it was before', { plant: [P('css/mezzanine.css', '.floor3d-bubble:not(.floor3d-thought) {\n    max-width: 160px;', '.floor3d-bubble:not(.floor3d-thought) {\n    max-width: 200px;')] }],
       ['the status drawn on the monitor only, with no label', { plant: [P('js/floor3d/floor-labels.js', '            const wanted = [...world.labels]', "            const wanted = [...world.labels].filter((l) => l.kind !== 'status')")] }],
       ['a focused name leaving the target where it was', { plant: [P('js/floor3d/floor-labels.js', '                focused({ x: (slab.left + slab.right) / 2, z: (slab.back + slab.front) / 2 }, seat);', '')] }],
@@ -1108,7 +1254,7 @@ const ROWS = {
           if (!(bg[3] <= PLAQUE_MOST)) d.push(`${id}'s plaque is ${ground}, more than ${PLAQUE_MOST} of its own colour`);
           if (!(worst >= AA)) d.push(`${id}'s ink ${ink} reads at ${worst.toFixed(2)}:1 on its plaque ${ground} over white or black, under AA's ${AA}:1`);
         }
-        // every bubble at most BUBBLE_MOST_W wide, its title at most two lines tall and its source line one — the first
+        // every bubble at most BUBBLE_MOST_W wide, its title at most two lines tall, each line under it one and four in all — the first
         // desk thinking a long title (`long()`), so a plaque that wraps it freely stands taller than two lines
         const sizes = await p.ev(`[...document.querySelectorAll('#floor3d-labels .floor3d-bubble')].map((e) => { const s = getComputedStyle(e), lh = parseFloat(s.lineHeight); return [e.dataset.key, Math.round(e.getBoundingClientRect().width - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight)), [...e.children].map((c) => c.getBoundingClientRect().height / lh), e.firstElementChild?.textContent.length ?? 0]; })`);
         f.bubbles = sizes.map(([key, w, lines, chars]) => ({ key, w, lines: lines.map((n) => +n.toFixed(2)), chars }));
@@ -1116,7 +1262,20 @@ const ROWS = {
         for (const [key, w, [title, ...rest]] of sizes) {
           if (!(w <= BUBBLE_MOST_W)) d.push(`${key}'s bubble text is ${w} px wide, wider than ${BUBBLE_MOST_W} px`);
           if (!(title <= 2.05)) d.push(`${key}'s bubble title stands ${title.toFixed(2)} lines tall, more than two`);
-          for (const n of rest) if (!(n <= 1.05)) d.push(`${key}'s bubble source line stands ${n.toFixed(2)} lines tall, more than one`);
+          for (const n of rest) if (!(n <= 1.05)) d.push(`${key}'s bubble's line under its title stands ${n.toFixed(2)} lines tall, more than one`);
+          const tall = [title, ...rest].reduce((a, n) => a + n, 0);
+          if (!(tall <= BUBBLE_SLOTS + 0.1)) d.push(`${key}'s bubble stands ${tall.toFixed(2)} lines tall, more than its ${BUBBLE_SLOTS} slots`);
+        }
+        if (!sizes.some(([, , lines]) => lines.length === BUBBLE_SLOTS)) d.push('CONTROL: no bubble with every slot drawn — the plaque\'s tallest was not read');
+        // every status inside the bubble's width on one line, its text cut with an ellipsis where it is longer — the first
+        // desk's screen shows a command longer than that (`long()`)
+        const statuses = await p.ev(`[...document.querySelectorAll('#floor3d-labels .floor3d-status')].map((e) => { const s = getComputedStyle(e), t = e.firstElementChild, c = getComputedStyle(t); return { key: e.dataset.key, w: Math.round(e.getBoundingClientRect().width - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight)), lines: t.getBoundingClientRect().height / parseFloat(s.lineHeight), over: t.scrollWidth > t.clientWidth, cut: c.overflowX === 'hidden' && c.textOverflow === 'ellipsis' }; })`);
+        f.statuses = statuses;
+        if (!statuses.some((x) => x.over || x.w > BUBBLE_MOST_W)) d.push('CONTROL: no status longer than its plaque — its cut was not read');
+        for (const { key, w, lines, over, cut } of statuses) {
+          if (!(w <= BUBBLE_MOST_W)) d.push(`${key}'s status text is ${w} px wide, wider than ${BUBBLE_MOST_W} px`);
+          if (!(lines <= 1.05)) d.push(`${key}'s status stands ${lines.toFixed(2)} lines tall, more than one`);
+          if (over && !cut) d.push(`${key}'s status runs past its plaque with no ellipsis`);
         }
         // a label behind the eye: the target on the front desk, the eye turned to the band's side of it, brought in close
         // and down to the floor's level — looking at the front edge, the back row is behind it
@@ -1214,10 +1373,10 @@ const ROWS = {
     base: { run: capFloor(), media: REDUCE },
     plants: [
       ['the character merge dropped (an intern\'s laptop parts each a call)', { plant: [P('js/floor3d/creature-paint.js', '        groups.push(mergeGeometries(laptop, false));', '        groups.push(...laptop);'), P('js/floor3d/creature-paint.js', '        materials.push(toon({ map: open, vertexColors: true, transparent: true, opacity: 1 }));', '        for (let i = 1; i < groups.length; i++) materials.push(toon({ map: open, vertexColors: true, transparent: true, opacity: 1 }));')] }],
-      ['the furniture instancing dropped (a mesh a placement)', { plant: [P('js/floor3d/furniture.js', '        const mesh = new InstancedMesh(geometry, material, placements.length);\n\n        placements.forEach((m, i) => mesh.setMatrixAt(i, m));', '        for (const m of placements.slice(1)) { const one = new InstancedMesh(geometry, material, 1); one.setMatrixAt(0, m); group.add(one); meshes.push(one); }\n        const mesh = new InstancedMesh(geometry, material, 1);\n\n        placements.slice(0, 1).forEach((m, i) => mesh.setMatrixAt(i, m));')] }],
+      ['the furniture instancing dropped (a mesh a placement)', { plant: [P('js/floor3d/furniture.js', '        const mesh = new InstancedMesh(drawn, material, matrices.length);', '        for (const m of matrices.slice(1)) { const one = new InstancedMesh(drawn, material, 1); one.setMatrixAt(0, m); group.add(one); meshes.push(one); }\n        const mesh = new InstancedMesh(drawn, material, 1);'), P('js/floor3d/furniture.js', '        matrices.forEach((m, i) => mesh.setMatrixAt(i, m));', '        matrices.slice(0, 1).forEach((m, i) => mesh.setMatrixAt(i, m));')] }],
       ['the wall instancing dropped (a mesh a wall)', { plant: [P(ROOM, "        for (const kind of ['edge', 'partition']) {\n            const of = world.walls.filter((w) => w.kind === kind);", "        for (const kind of world.walls.map((w) => w.id)) {\n            const of = world.walls.filter((w) => w.id === kind);")] }],
       ['every part\'s facets ×4 (a lathe of 96 segments)', { plant: [P('js/floor3d/part-geometry.js', 'seat: Object.freeze({ lathe: 24, sphere: [16, 10], bead: [8, 6], tube: [2, 6], cone: 8, cylinder: 20, torus: [8, 24], curve: 4, bevel: 2 }),', 'seat: Object.freeze({ lathe: 96, sphere: [64, 40], bead: [32, 24], tube: [8, 24], cone: 32, cylinder: 80, torus: [32, 96], curve: 16, bevel: 8 }),'), P('js/floor3d/part-geometry.js', 'chibi: Object.freeze({ lathe: 12, sphere: [10, 7], bead: [6, 4], tube: [1, 4], cone: 6, cylinder: 10, torus: [5, 12], curve: 2, bevel: 1 }),', 'chibi: Object.freeze({ lathe: 48, sphere: [40, 28], bead: [24, 16], tube: [4, 16], cone: 24, cylinder: 40, torus: [20, 48], curve: 8, bevel: 4 }),')] }],
-      ['a second cab room in the doorway', { plant: [P(ROOM, '        cab.geometry = cabGeometry(world.band.cab, world.band, cabRead);', "        cab.geometry = cabGeometry(world.band.cab, world.band, cabRead);\n        doorway.add(onTerm(new Mesh(cab.geometry, cab.material), 'fixed'));")] }],
+      ['a second cab room in the doorway', { plant: [P(DOORS, '        cab.geometry = cabGeometry(world.band.cab, world.band, cabRead);', "        cab.geometry = cabGeometry(world.band.cab, world.band, cabRead);\n        doorway.add(onTerm(new Mesh(cab.geometry, cab.material), 'fixed'));")] }],
       ['every face at the 512 px bucket', { plant: [P('js/floor3d/creature-paint.js', 'export const FACE_TEXTURE = 256;', 'export const FACE_TEXTURE = 512;')] }],
       ['a 3 MB file added to the kind map', { plant: [P('art:floor/models/kenney-furniture-kit/map.js', "    desk: 'desk.glb',", "    desk: 'bulky.glb',")], files: { '/art/floor/models/kenney-furniture-kit/bulky.glb': Buffer.alloc(3 * 1048576) } }],
     ],
@@ -1238,12 +1397,13 @@ const ROWS = {
         const I = i.interns;
         const desks = i.desks.length;
         const total = Object.values(t).reduce((n, x) => n + x.calls, 0);
+        const members = { ...i.room.members, rugs: i.rugs.draws };
         if (S < desks || I < 8 * desks) d.push(`CONTROL: the cap floor drew ${S} seats and ${I} interns — not ${desks} desks each at the cap`);
         if (t.characters.calls > S + 2 * I) d.push(`characters ${t.characters.calls} calls > S + 2I = ${S + 2 * I}`);
         if (t.furniture.calls > FURNITURE) d.push(`furniture ${t.furniture.calls} calls > 22 k + ${DRESSINGS} = ${FURNITURE} (k = ${K}, the most primitives a kit file carries; a dressing each dressed kind)`);
         if (t.walls.calls > BUDGET.walls) d.push(`walls ${t.walls.calls} calls > ${BUDGET.walls}`);
         if (t.fixed.calls > BUDGET.fixed) d.push(`fixed ${t.fixed.calls} calls > ${BUDGET.fixed}`);
-        if (t.fixed.calls > fixedOf(i.room.members)) d.push(`fixed ${t.fixed.calls} calls > the ${fixedOf(i.room.members)} its members count (${JSON.stringify(i.room.members)})`);
+        if (t.fixed.calls > fixedOf(members)) d.push(`fixed ${t.fixed.calls} calls > the ${fixedOf(members)} its members count (${JSON.stringify(members)})`);
         if (t.transient.calls > BUDGET.transient) d.push(`transient ${t.transient.calls} calls > ${BUDGET.transient}`);
         if (t.transient.calls > transientOf(i.transient, i.room.fading)) d.push(`transient ${t.transient.calls} calls > the ${transientOf(i.transient, i.room.fading)} drawn`);
         if (total > BUDGET.calls) d.push(`${total} draw calls > ${BUDGET.calls}`);
@@ -1253,7 +1413,7 @@ const ROWS = {
         if (p.errors.length > 0) d.push(`uncaught: ${p.errors[0]}`);
         if (argOf('--out') !== null && !(c.plant ?? []).length) writeFileSync(join(argOf('--out'), 'floor3d-cap.png'), await p.shot());
         const perDesk = (x) => (x / desks).toFixed(1);
-        return { defects: d, facts: { desks, S, I, k: K, furnitureBound: FURNITURE, members: i.room.members, fixedOf: fixedOf(i.room.members), terms: t, calls: total, triangles: i.triangles, perDesk: { calls: perDesk(total), triangles: perDesk(i.triangles) }, textureMB: mb.toFixed(1), textures: i.textures.length, glbMB: glbMB.toFixed(3), glb: glb.length, memory: i.memory } };
+        return { defects: d, facts: { desks, S, I, k: K, furnitureBound: FURNITURE, members, fixedOf: fixedOf(members), terms: t, calls: total, triangles: i.triangles, perDesk: { calls: perDesk(total), triangles: perDesk(i.triangles) }, textureMB: mb.toFixed(1), textures: i.textures.length, glbMB: glbMB.toFixed(3), glb: glb.length, memory: i.memory } };
       } finally { p.close(); }
     },
   },
@@ -1265,7 +1425,7 @@ const ROWS = {
       ['the furniture\'s footprints dropped', { plant: [P('js/floor3d/furniture.js', '        footprints: () => footprints,', '        footprints: () => [],')] }],
       ['the light never tinted for the phase', { plant: [P(PAINT, '        phase = phaseOf(sceneIn);', "        phase = 'unset';")] }],
       ['the furniture never given the phase\'s glow', { plant: [P(PAINT, '        furniture.glow(glowLevel(phase));', '        furniture.glow(0);')] }],
-      ['the canvas cleared to the old flat teal field', { plant: [P(PAINT, '    renderer.setClearColor(new Color(0, 0, 0), 0);', "    renderer.setClearColor(new Color(cssColour('--house-trim') || '#1f3540'));")] }],
+      ['the canvas cleared to the old flat teal field', { plant: [P(PAINT, '    renderer.setClearColor(new Color(0, 0, 0), 0);', "    renderer.setClearColor(new Color(cssColour('--house-trim')));")] }],
       ['the slab\'s drop never laid', { plant: [P('js/floor3d/shade-rects.js', "    out.push({ kind: 'drop',", "    if (false) out.push({ kind: 'drop',")] }],
       ['the stage\'s gradient one colour top to bottom (a flat field behind a transparent clear)', { plant: [P('css/mezzanine.css', '    background: linear-gradient(to bottom, var(--house-trim) 0%, var(--ground-deep) 100%);', '    background: linear-gradient(to bottom, var(--house-trim) 0%, var(--house-trim) 100%);')] }],
     ],
@@ -1307,7 +1467,7 @@ const ROWS = {
             if (g.emissive.some((c) => c > 0) !== (level > 0)) d.push(`${phase}: '${g.key}' glows [${g.emissive.map((c) => c.toFixed(3))}] at level ${level}`);
           }
           if ((k.shade.screen + k.shade.lamp > 0) !== (level > 0)) d.push(`${phase}: ${k.shade.screen} screen glows and ${k.shade.lamp} lamp pools on the desks at level ${level}`);
-          if (k.shade.drawn !== k.shade.body + k.shade.walker + k.shade.furniture + k.shade.wall + k.shade.band + k.shade.pool + k.shade.screen + k.shade.lamp + k.shade.drop) d.push(`${phase}: the decal draws ${k.shade.drawn} instances for its ${JSON.stringify(k.shade)}`);
+          if (k.shade.drawn !== k.shade.body + k.shade.walker + k.shade.furniture + k.shade.wall + k.shade.band + k.shade.pool + k.shade.sun + k.shade.screen + k.shade.lamp + k.shade.drop) d.push(`${phase}: the decal draws ${k.shade.drawn} instances for its ${JSON.stringify(k.shade)}`);
           // The backdrop: the canvas cleared transparent over a stage whose own background is a gradient, and — the
           // outcome — the stage's top and bottom corners, where nothing of the room is drawn, two different colours: no
           // flat field.
@@ -1443,7 +1603,7 @@ const ROWS = {
     what: 'what moves off the bodies: a walker leaving by the elevator walks with the leaves opening over the cab and shut again, and is seen in the cab until they have, its ground shade under it wherever it is drawn and hidden where it is not; a sleeper\'s z\'s and a marker light in turn; the frame loop draws them at the loop\'s rate and stops once they have ended',
     base: { run: later('leave-stale'), media: [] },
     plants: [
-      ['the elevator\'s leaves never moved', { plant: [P(ROOM, '        const shut = 1 - (1 - LEAF_OPEN) * (open ?? leafLevel(world.doors, f));', '        const shut = 1;')] }],
+      ['the elevator\'s leaves never moved', { plant: [P(DOORS, '        const shut = 1 - (1 - LEAF_OPEN) * (open ?? leafLevel(world.doors, f));', '        const shut = 1;')] }],
       ['a rider hidden the moment it leaves the floor', { plant: [P(BODIES, '            c.mesh.visible = p !== null && p.shown;', "            c.mesh.visible = p !== null && p.where === 'floor';")] }],
       ['a walker\'s shade never followed (left where the paint laid it)', { plant: [P(PAINT, '        shade.follow(bodies.foot);\n', '')] }],
       ['the marks lit once and never stepped', { plant: [P(CLIP, 'characters.zLevels(f % characters.SLEEP_LOOP))', 'characters.zLevels(0))'), P(CLIP, 'characters.markerLevel(f % characters.SLEEP_LOOP)]', 'characters.markerLevel(0)]')] }],
@@ -1477,7 +1637,7 @@ const ROWS = {
           if (l !== null && l[0][0] < l[0][1] - 1e-6) {
             if (!open) f.leaves.push(l.map(([w, full]) => +(w / full).toFixed(2)));
             open = true;
-            // the picture at the leaves' widest open (the 2-D leaves' `scaleX(.12)`), before they close again
+            // the picture at the leaves' widest open (`cab-paint.js`'s `LEAF_OPEN`), before they close again
             if (out !== null && !shot && l[0][0] / l[0][1] < 0.2) { writeFileSync(join(out, 'floor3d-leaf-open.png'), await p.shot()); shot = true; }
           }
           if (walker !== undefined && out !== null && !existsSync(join(out, 'floor3d-walker.png')) && walker.t > 2000) writeFileSync(join(out, 'floor3d-walker.png'), await p.shot());
@@ -1521,10 +1681,10 @@ const ROWS = {
     what: 'through the elevator\'s leaves, held open, the cab\'s room is seen, each of its surfaces in a colour of its own as the page resolves the 2-D cab\'s, and nothing of it outside the doorway — from the close view and from an eye raised over the band',
     // The leaves are SERVED held open, so the cab is looked at as long as the view takes on a loaded host — the `motion`
     // row holds that they open over a walk; this one is about what they open onto.
-    base: { run: fixtureRun('leave-stale'), media: [], plant: [P(ROOM, '        const shut = 1 - (1 - LEAF_OPEN) * (open ?? leafLevel(world.doors, f));', '        const shut = LEAF_OPEN;')] },
+    base: { run: fixtureRun('leave-stale'), media: [], plant: [P(DOORS, '        const shut = 1 - (1 - LEAF_OPEN) * (open ?? leafLevel(world.doors, f));', '        const shut = LEAF_OPEN;')] },
     plants: [
-      ['the cab never clipped to its doorway', { plant: [P(ROOM, 'new MeshBasicMaterial({ vertexColors: true, clippingPlanes: cabClip })', 'new MeshBasicMaterial({ vertexColors: true })')] }],
-      ['every cab surface given the back wall\'s colour', { plant: [P(ROOM, "surfaces: Object.fromEntries(Object.entries(CAB_SURFACES).map(([name, [cls]]) => [name, bytes(style(cls).fill)])),", "surfaces: Object.fromEntries(Object.entries(CAB_SURFACES).map(([name]) => [name, bytes(style('cab-back').fill)])),")] }],
+      ['the cab never clipped to its doorway', { plant: [P(DOORS, 'new MeshBasicMaterial({ vertexColors: true, clippingPlanes: cabClip })', 'new MeshBasicMaterial({ vertexColors: true })')] }],
+      ['every cab surface given the back wall\'s colour', { plant: [P(DOORS, "surfaces: Object.fromEntries(Object.entries(CAB_SURFACES).map(([name, [cls]]) => [name, bytes(style(cls).fill)])),", "surfaces: Object.fromEntries(Object.entries(CAB_SURFACES).map(([name]) => [name, bytes(style('cab-back').fill)])),")] }],
     ],
     async run(chrome, c) {
       const p = await open(chrome, c, { kit: false });
@@ -1669,8 +1829,8 @@ const ROWS = {
     what: 'a restroom door set into its side wall (the shipped default\'s, `right`): the wall over its doorway drawn as lintels from their box\'s foot; its leaf drawn at the world\'s box in the wall\'s thickness, as long as it is shut from the back jamb, and its field centred on the flag\'s plane; with the eye low inside the room facing that side wall and the target past it, every lintel of a lowered column lowered to nothing with it',
     base: { run: fixtureRun('idle-visit'), media: [] },
     plants: [
-      ['the lintel stood on the floor, not at its box\'s foot', { plant: [P(ROOM, 'makeTranslation(w.box.x, w.box.y, w.box.z)', 'makeTranslation(w.box.x, 0, w.box.z)')] }],
-      ['the side leaf laid across the room as a face-on door\'s, not in the wall', { plant: [P(ROOM, '                leaf.scale.set(b.w, b.h, b.d * shut);', '                leaf.scale.set(b.d * shut, b.h, b.w);')] }],
+      ['the lintel stood on the floor, not at its box\'s foot', { plant: [P(ROOM, 'boxMatrix({ ...w.box, h: w.h })', 'boxMatrix({ ...w.box, y: 0, h: w.h })')] }],
+      ['the side leaf laid across the room as a face-on door\'s, not in the wall', { plant: [P(DOORS, '                leaf.scale.set(b.w, b.h, b.d * shut);', '                leaf.scale.set(b.d * shut, b.h, b.w);')] }],
       ['a lintel lowered only when the eye meets it, not with its column', { plant: [P(ROOM, ': toward(w.h, w.box.h, cut.has(id) || w.column.some((c) => cut.has(c)), 0);', ': toward(w.h, w.box.h, cut.has(id), 0);')] }],
     ],
     async run(chrome, c) {
@@ -1799,7 +1959,7 @@ const ROWS = {
     what: 'a click at the centre of each call plate beside the elevator\'s doors (FLOOR.md § 12\'s Call plates), where the band draws it, opens the cab as a click on the doorway does — one page per plate',
     base: { run: quiet() },
     plants: [
-      ['the hit area over the frame alone', { plant: [P(ROOM, '        const surround = world.band.surround;', '        const surround = world.band.elevator;')] }],
+      ['the hit area over the frame alone', { plant: [P(DOORS, '        const surround = world.band.surround;', '        const surround = world.band.elevator;')] }],
     ],
     async run(chrome, c) {
       const d = [];
@@ -1831,7 +1991,7 @@ const ROWS = {
       ['the doorway not a pointer target', { plant: [P(PAINT, '        return first !== undefined && room.isDoorway(first.object);', '        return false;')] }],
       ['a 3-D start arriving on the 2-D route (the page handing the screen the 2-D route kind)', { plant: [P('js/floor/floor-page.js', '        route,\n        reduce:', "        route: '2d',\n        reduce:")] }],
       ['the cab drawn by nothing (the renderer\'s own empty `paintCab`)', { plant: [P(PAINT, '                paintCab,', '                paintCab() {},')] }],
-      ['the elevator\'s control with no keyboard route', { plant: [P('js/floor3d/floor-labels.js', "        if (event.key === 'Enter' || event.key === ' ') {", '        if (false) {')] }],
+      ['the elevator\'s control with no keyboard route', { plant: [P('js/floor/cab-paint.js', "        if (event.key === 'Enter' || event.key === ' ') {", '        if (false) {')] }],
     ],
     async run(chrome, c) {
       const p = await open(chrome, c, { kit: false });
@@ -1951,17 +2111,37 @@ const ROWS = {
 
   churn: {
     what: 'a body that leaves gives back what it held: once a seat has left by the elevator and returned, the renderer\'s textures and geometries are back at their count',
-    base: { run: churn(), media: REDUCE },
+    // the page's stream kept within the row's reach, so the row can send on it
+    base: { run: CHURN.run, media: REDUCE, plant: [P('page:floor3d', 'this.url = url; this.readyState = 0;', 'window.__stream = this; this.url = url; this.readyState = 0;')] },
     plants: [['a leaving body\'s dispose skipped', { plant: [P(BODIES, '                b.creature?.dispose();\n', '')] }]],
     async run(chrome, c) {
       const p = await open(chrome, c);
       if (p.failed) return { defects: [p.failed], facts: {} };
       try {
         const d = [];
-        const at = async (ms) => { while ((await p.ev('performance.now()')) < ms) await sleep(200); return (await p.inspect()).memory; };
-        const base = await at(CHURN.leave - 500);
-        const gone = await at(CHURN.back - 500);
-        const back = await at(CHURN.back + 4000);
+        const send = (envelope) => p.ev(`window.__stream.fire('mezzanine', { data: ${JSON.stringify(JSON.stringify(envelope))} })`);
+        /**
+         * The renderer's counts once `CHURN.seat`'s body is drawn (`here`) or gone, every other body the floor wants is built,
+         * and the counts have held for four reads a second apart — a body's or a kit file's late arrival moves them.
+         */
+        const counts = async (here, when) => {
+          const reads = [];
+          const held = () => reads.length >= 4 && reads.slice(-4).every((r) => r !== null && JSON.stringify(r) === JSON.stringify(reads.at(-1)));
+          for (let k = 0; k < 180 && !held(); k++) {
+            await sleep(1000);
+            const i = await p.inspect();
+            const { still, walking } = i.look.population;
+            reads.push(i.clock.some((b) => b.key === CHURN.seat) === here && i.bodies === still + walking ? i.memory : null);
+          }
+          if (!held()) d.push(`CONTROL: ${when}, the floor never came to rest with ${CHURN.seat}'s body ${here ? 'drawn' : 'gone'} — the counts were not measured`);
+          return reads.at(-1) ?? {};
+        };
+        const base = await counts(true, 'before it leaves');
+        await send(CHURN.away);
+        const gone = await counts(false, 'after it left');
+        await send(CHURN.home);
+        const back = await counts(true, 'after it returned');
+        if (d.length > 0) return { defects: d, facts: { base, gone, back } };
         if (!(gone.textures < base.textures)) d.push(`with ${CHURN.seat} gone the renderer holds ${gone.textures} textures, not fewer than the ${base.textures} it held with it — the leaving body kept them`);
         if (back.textures !== base.textures || back.geometries !== base.geometries) d.push(`with ${CHURN.seat} back the renderer holds ${back.textures} textures and ${back.geometries} geometries, not the ${base.textures} and ${base.geometries} it held before it left`);
         return { defects: d, facts: { base, gone, back } };
@@ -1973,7 +2153,7 @@ const ROWS = {
     base: { run: degraded(), media: REDUCE },
     plants: [
       ['the bodies never lit as their desk', { plant: [P(BODIES, '        c.light(s.lighting);\n', '')] }],
-      ['the screens never lit as their desk', { plant: [P(ROOM, '            s.light.set(desk.lighting);\n', '')] }],
+      ['the screens never lit as their desk', { plant: [P(SCREENS, '            s.light.set(desk.lighting);\n', '')] }],
       ['the furniture lit in full whatever its desk', { plant: [P('js/floor3d/furniture-placements.js', 'desk: desk.key, lighting: desk.lighting', "desk: desk.key, lighting: 'full'")] }],
       ['the treatment never reaching the pixel', { plant: [P('js/floor3d/desk-light.js', '${treatment(light)}', '${treatment(`vec2( 1.0, ${light}.y )`)}')] }],
       ['a faded desk drawn darker, toward black', { plant: [P('js/floor3d/desk-light.js', 'export const treatment = (light) => ', 'export const treatment = (light) => `gl_FragColor.rgb = mix( vec3( 0.0 ), mix( vec3( dot( gl_FragColor.rgb, ${LUMA} ) ), gl_FragColor.rgb, ${light}.y ), ${light}.x );`; export const unplanted = (light) => ')] }],
@@ -2032,7 +2212,7 @@ const ROWS = {
     what: 'the furniture\'s edges on the cap floor, drawn at a device pixel ratio of 2: every furniture mesh carries its crease marks and draws them, and the line and the rim are LOOK.edge\'s widths at the renderer\'s own pixel ratio, in the floor theme\'s line and highlight colours',
     base: { run: capFloor(), media: REDUCE },
     plants: [
-      ['the edges\' widths at one device pixel a CSS pixel', { plant: [P(PAINT, '                rules: (own ?? house).RULES,\n                pixelRatio: renderer.getPixelRatio(),', '                rules: (own ?? house).RULES,\n                pixelRatio: 1,')] }],
+      ['the edges\' widths at one device pixel a CSS pixel', { plant: [P(PAINT, '                rules: RULES,\n                pixelRatio: renderer.getPixelRatio(),', '                rules: RULES,\n                pixelRatio: 1,')] }],
       ['a kit material drawn without its edges', { plant: [P('js/floor3d/furniture.js', '            const material = lined({ color: new Color(colourAt(palette, path)) });', '            const material = toon({ color: new Color(colourAt(palette, path)) });')] }],
     ],
     async run(chrome, c) {

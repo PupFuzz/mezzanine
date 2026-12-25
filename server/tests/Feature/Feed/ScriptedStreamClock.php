@@ -11,8 +11,8 @@ use Illuminate\Support\Carbon;
  * suite's pinned application clock, with one scripted server act per tick.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- * WHY ON THE APPLICATION CLOCK. The handler measures its tick and its stall bound on this clock and
- * its visibility lag on `now()`. In production those are two clocks moving together; here they are
+ * WHY ON THE APPLICATION CLOCK. The handler measures its tick and its stall bound on this clock,
+ * and everything else on `now()`. In production those are two clocks moving together; here they are
  * one, so a scripted step that advances `now()` by 46 s is a 46 s gap between two ticks, exactly as a
  * write that blocked for 46 s would be.
  *
@@ -57,7 +57,7 @@ final class ScriptedStreamClock implements StreamClock
         }
     }
 
-    /** Move the application clock — the handler's and the visibility lag's. */
+    /** Move the application clock — which is the handler's here. */
     public function advanceMs(int $ms): void
     {
         if ($ms > 0) {

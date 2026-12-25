@@ -48,7 +48,7 @@
 import { CSS2DObject } from '../vendor/three/examples/jsm/renderers/CSS2DRenderer.js';
 import { anchorPoint } from '../floor/floor-world.js';
 import { cullOverlaps, readingOrder } from './label-cull.js';
-import { ELEVATOR_NAME } from '../floor/cab-paint.js';
+import { ELEVATOR_NAME, onPress } from '../floor/cab-paint.js';
 
 /** Which labels win a contended place on the stage, first to last: every desk's name, then its status, chip, bubble, facts. */
 const PRIORITY = Object.freeze(['name', 'status', 'chip', 'bubble', 'facts']);
@@ -67,10 +67,10 @@ function linesOf(label) {
         case 'facts':
             return label.model.map((f) => f.text);
         case 'bubble':
-            // the 2-D title as one string (its ellipsis where the 2-D wrap cut it): the 2-D lines are cut at the
-            // drawing's width, not the plaque's, so the plaque wraps the whole title itself, `.floor3d-bubble` clamping
-            // it to two lines
-            return [label.model.text, ...(typeof label.model.source === 'string' ? [label.model.source] : [])];
+            // the 2-D headline as one string (its ellipsis where the 2-D wrap cut it): the 2-D lines are cut at the
+            // drawing's width, not the plaque's, so the plaque wraps the whole headline itself, `.floor3d-bubble`
+            // clamping it to the lines the four slots leave it; then each line under it
+            return [label.model.text, ...label.model.under];
         default:
             throw new RangeError(`no label of kind "${label.kind}"`);
     }
@@ -108,14 +108,7 @@ export function floorLabels(container, group, { select, link, focused, ride }) {
     elevator.setAttribute('role', 'button');
     elevator.setAttribute('aria-label', ELEVATOR_NAME);
     elevator.textContent = 'Elevator';
-    elevator.addEventListener('click', () => ride());
-    // A `role="button"` activates on Enter and on Space; Space's default would scroll the page.
-    elevator.addEventListener('keydown', (event) => {
-        if (event.key === 'Enter' || event.key === ' ') {
-            event.preventDefault();
-            ride();
-        }
-    });
+    onPress(elevator, ride);
     elevator.addEventListener('focus', () => focused({ x: doorway.x + doorway.w / 2, z: doorway.z }, 'the elevator'));
 
     const make = (label, desk) => {
@@ -130,7 +123,12 @@ export function floorLabels(container, group, { select, link, focused, ride }) {
                 event.preventDefault();
                 select(desk.seat_id);
             });
-            element.addEventListener('focus', () => {
+            element.addEventListener('focus', (event) => {
+                // Focus a closing panel hands back is not the reader going to the desk: the view stays where he left it.
+                if (event.relatedTarget?.closest('#floor-panel[hidden]')) {
+                    return;
+                }
+
                 const { slab, seat_id: seat } = held.get(idOf(label)).desk;
 
                 focused({ x: (slab.left + slab.right) / 2, z: (slab.back + slab.front) / 2 }, seat);

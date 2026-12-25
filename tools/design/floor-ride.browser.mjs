@@ -1695,7 +1695,7 @@ const ROWS = {
     [
       { plant: [{ file: 'js/lobby/main.js', from: "    const drawn = layer.hasAttribute('data-drawn');", to: '    const drawn = true;' }] },
       { plant: [{ file: MAIN, from: '        surface: surface(),\n        lobby_href: lobbyHref,', to: '        surface: { width: 0, height: 0 },\n        lobby_href: lobbyHref,' }] },
-      { plant: [{ file: 'js/wire/fleet-client.js', from: "    start() {\n        this.#phase = 'connecting';\n        this.#open();\n", to: "    start() {\n        this.#phase = 'connecting';\n" }] },
+      { plant: [{ file: 'js/wire/fleet-client.js', from: '    start() {\n        this.#open();\n', to: '    start() {\n' }] },
       { plant: [{ file: MAIN, from: '    if (rideArrival !== null) {\n        screen.arriveByRide(rideArrival);\n    }\n', to: "    if (rideArrival !== null) {\n        screen.arriveByRide(rideArrival);\n    }\n    setTimeout(() => { throw new Error('planted after the start'); }, 0);\n" }] },
       { plant: [{ file: MAIN, from: '    if (rideArrival !== null) {\n        screen.arriveByRide(rideArrival);\n    }\n', to: "    if (rideArrival !== null) {\n        screen.arriveByRide(rideArrival);\n    }\n    Promise.reject(new Error('planted rejection'));\n" }] },
       { plant: [{ file: 'page', from: 'var CAB_HOLD_MS = ', to: 'null.planted; var CAB_HOLD_MS = ' }] },
@@ -1749,7 +1749,7 @@ const ROWS = {
       const cab = await s.cab();
       // Still `inside`: the cab open on this page and the band's leaves held open behind it — a stay chosen late in the
       // hold is still fading the cab out, but its leaves are already closing.
-      const inside = cab.open && cab.path === '/floor/aimla' && cab.leaves.every((l) => l === 'transform:scaleX(.12)');
+      const inside = cab.open && cab.path === '/floor/aimla' && cab.leaves.every((l) => l === 'transform:scaleX(0.12)');
       // And the cab opened once and never closed: a stay chosen under the hold closes it, focus goes back to the elevator,
       // and the Enter still held there rides again — ending in a cab that reads as `inside` (card#13117).
       const opens = srv.beacons.filter((b) => b.kind === 'cab').map((b) => b.open);

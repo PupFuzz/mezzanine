@@ -170,4 +170,22 @@ class HeartbeatObjectsKeepTheirWireShapeTest extends FeedTestCase
         $this->assertSame(86_333, (int) $this->state()->reporter_uptime_s,
             'the third heartbeat never landed, so the line above proved nothing');
     }
+
+    /** A reporter before 0.11.2 sends `attention_source_permission_hook`, constant on a seat whose prompts all come one way. */
+    public function test_a_predicate_the_reporter_no_longer_sends_is_stored_and_alarms_nothing(): void
+    {
+        $data = $this->heartbeatData();
+        $data['predicates'] = (object) ['attention_source_permission_hook' => (object) ['true' => 0, 'false' => 5_000]];
+
+        $this->deliver([$this->beat($data)]);
+        $this->fold();
+        $this->sweep();
+
+        $detail = $this->served()->detail;
+
+        $this->assertSame(5_000, $detail->heartbeat_predicates->attention_source_permission_hook->false);
+        $this->assertNotEmpty($detail->predicates, 'the sweep evaluated nothing, so no alarm could have shown');
+        $this->assertSame([], array_values(array_filter($detail->predicates,
+            fn (object $p): bool => $p->name === 'attention_source_permission_hook' || $p->alarm_since !== null)));
+    }
 }

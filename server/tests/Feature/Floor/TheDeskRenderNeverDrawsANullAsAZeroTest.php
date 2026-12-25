@@ -127,7 +127,7 @@ class TheDeskRenderNeverDrawsANullAsAZeroTest extends TestCase
         }
 
         if ($desk['bubble'] !== null) {
-            $d[] = 'a null task drew a thought bubble: '.json_encode($desk['bubble']);
+            $d[] = 'a seat with nothing to headline drew a thought bubble: '.json_encode($desk['bubble']);
         }
 
         // § 5.6's `action` row: a null action is no monitor content — a lit monitor shows the desk's state line, and an off
@@ -221,6 +221,8 @@ class TheDeskRenderNeverDrawsANullAsAZeroTest extends TestCase
             'retired' => static fn (array $d): bool => $d['nameplate'] === 'nulls-b',
             // Not the desk's.
             'task.ref' => 'no desk surface on this seat: § 11 — nulls-b draws no character, so it draws no bubble and asserts nothing about one',
+            'step.purpose' => 'no desk surface on this seat: nulls-b draws no character, so it draws no bubble — Tests\Feature\Desk\DeskDrawsTheThoughtBubbleTest holds the phrase',
+            'step.file' => 'no desk surface on this seat: nulls-b draws no character, so it draws no bubble — Tests\Feature\Desk\DeskDrawsTheThoughtBubbleTest holds the phrase',
             'session.started_at' => $panel,
             'session.source' => $panel,
             'session.project_label' => $panel,

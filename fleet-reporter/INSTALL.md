@@ -14,7 +14,8 @@ starts § 2.3.
 
 **A seat that runs the reporter applies every reporter update** ([README § Updating a seat](README.md#updating-a-seat--every-update-is-required)),
 with [Upgrading an existing seat](#upgrading-an-existing-seat). What each version brings is its row in
-[`UPDATES.md`](UPDATES.md). New functionality ships enabled, with no per-seat opt-in.
+[`UPDATES.md`](UPDATES.md). New functionality ships enabled, with no per-seat opt-in, except
+[light hooks](#light-hooks), which are off until a seat is switched.
 
 > **This page was `INSTALL-LINUX.md`** until card#12571, which replaced the runbook's bash blocks with
 > `install.js`; the old name is a redirect stub, because the crontab line every Linux seat carries names it.
@@ -27,6 +28,7 @@ with [Upgrading an existing seat](#upgrading-an-existing-seat). What each versio
 | `node install.js --token-file <path> [--site <url> --seat-id <id>] [--agent-name <n>] [--ca-file <path>] [--no-board]` | the first install: `prereqs`, `values` (from the file, or the flags for a v1 file), `backup`, `resolver`, `identity`, `board-identity`, `token-take`, `token-config`, `config-check`, then the install below. **For a seat the account already holds it is the [rotation](#rotating-a-sites-token)**; for another seat, a new seat in the target profile ([Several seats](#several-seats-on-one-account)) |
 | `node install.js [--site <url>] [--seat-id <id>] [--no-board]` | re-check and upgrade: `prereqs`, `backup`, `artifact`, `resolver`, `board-identity`, `hooks`, `todo-tools`, `supervisor`, `holder` and `restart` when owed, `config-check`, `selftest`, `health`, `arrival`, `ancestry` when the run changed anything. With no config it refuses, naming `--token-file`; a flag naming another seat or site than the config's refuses before anything runs |
 | `node install.js add-site --token-file <path> [--site <url>] [--ca-file <path>] [--site-name <n>]` · `remove-site <name>` | [Adding a site](#adding-a-site) and [removing one](#removing-one-site) |
+| `node install.js light-hooks on\|off` | [light hooks](#light-hooks), Linux only, off by default |
 | `node install.js statusline [--wrap <command>]` · `set-descriptors full\|paths\|none` | [the statusLine wrap](#the-statusline-wrap) and [the `descriptors` key](#descriptors) |
 | `node install.js issue-file --out <path> [--prompt]` | [a token file for a seat with no browser download](#a-token-file-without-a-browser-issue-file) |
 | `node install.js <step>` | that step alone ([By hand](#by-hand)) |
@@ -276,11 +278,26 @@ Unset, the field is an honest `null` and the `harness_label_unset` counter recor
 `node install.js set-descriptors full|paths|none` rewrites the one key through the writer, its mode kept. Every
 hook reads the config when it fires, so the next tool call uses the new value and nothing restarts:
 
-| Value | What the floor shows for a tool call |
+| Value | What the seat sends for a tool call |
 |---|---|
-| `"full"`, or the key absent | the sanitized label: `Bash: composer test`, `Read: ~/…/docs/PLAN.md`, and a subagent's title |
-| `"paths"` | the file path for `Read`, `Write`, `Edit` and `Glob`; the tool name alone for everything else, and no subagent title |
-| `"none"` | the tool name alone, for every tool, and no subagent title |
+| `"full"`, or the key absent | the sanitized label: `Bash: composer test`, `Read: ~/…/docs/PLAN.md`; a subagent's title; and what a `Bash` call is for, in the words the agent gave that call (its `description`, D1 § 6.5's `purpose`) |
+| `"paths"` | the file path for `Read`, `Write`, `Edit` and `Glob`; the tool name alone for everything else, no subagent title and no purpose |
+| `"none"` | the tool name alone, for every tool, no subagent title and no purpose |
+
+**What `"full"` does not redact.** The redactor replaces the shapes it knows: tokens with a known prefix, the value
+after a word such as `password` or `token`, e-mail and IP addresses, dotted host names under a listed top-level
+domain, the user name in a home folder's path (`cd /home/jane` is sent as `cd ~`). A label, a title or a purpose is otherwise sent as written, so these leave the
+seat when an agent writes them:
+
+- a host name with no dot: `Restart db-prod-01`;
+- a person's, a company's or a project's name: `Ask Jane Doe at Acme Corp`;
+- a user name written anywhere but in a home folder's path: `ssh jane@db1`, `ls ~jane`, or the part of a Windows user
+  name after a space, `C:\Users\Jane Doe`;
+- a password in plain prose, with no such word directly before it: `Log in to staging with hunter2`.
+
+D1 § 7.3 lists the other shapes that pass. `"paths"` and `"none"` send no free text. A file path under `"paths"` can
+still hold such a name, and the project label, which is the name of the folder the agent works in (D1 § 6.1), is sent
+under every value, except when that folder is a home folder: then no label is sent.
 
 Under `"paths"` and `"none"` the seat also sends no console link (D1 § 6.3). Any other value is refused before
 anything is written.
@@ -290,7 +307,17 @@ anything is written.
 **The hook set is derived, not listed**: one hook per name in the installed artifact's `fixtures/hooks/*.json`,
 one file per hook D1 § 6.0 subscribes (§ 2.1), so a hook added to § 6.0 arrives with its fixture and the next
 run wires it. A hook whose fixture payloads all carry `tool_name` gets matcher `"*"`, every other hook `""`.
-Each entry goes to the **end** of that hook's array; nothing else is removed, reordered or rewritten.
+Each entry goes to the **end** of that hook's array; no other program's entry is removed, reordered or rewritten.
+
+**The reporter's own entry for a hook outside the set is removed**, and the step names it (`changed:
+PermissionRequest (removed: …)`). Another program's entry for the same hook stays, in the same matcher group too.
+`PermissionRequest` is such a hook: versions before 0.11.2 registered it, and while any hook is registered for it Claude
+Code asks for permission on a seat set to run without prompts. Claude Code reads a changed
+`settings.json` into the sessions already running, and a delivery made before it does is accepted.
+
+A permission prompt shows the desk as *blocked* through the `Notification` hook. Claude Code sends that once the prompt
+has waited about six seconds, and in a terminal session each keystroke puts it off, so a prompt answered sooner does not
+show (D1 § 6.12).
 
 **The command is pinned per OS**: `node <abs path> hook <Hook>` on POSIX; on Windows
 `node "C:/Users/<u>/AppData/Local/fleet-reporter/fleet-reporter.js" hook <Hook>` — forward slashes,
@@ -298,20 +325,38 @@ double-quoted, so a profile folder with a space cannot split it and the JSON nee
 the first Windows seat's `settings.json` holds. **An existing entry is recognised by parsing, never by string
 equality**: the command is split into `node`, the quoted-or-bare path and `hook <Hook>`, and the path compared
 resolved, and lower-cased on Windows. So a seat wired by the runbook reads `already wired: nothing applied`,
-an entry in the backslash form is recognised and rewritten to the canonical form, a second entry for one hook
-is removed, and the file is written only when an entry changed.
+an entry in the backslash form is recognised and rewritten to the canonical form, a second reporter entry for one
+hook is removed, and the file is written only when an entry changed.
 
 **The preserved-keys check runs before the write**: with the reporter's own entries taken out of both, the file
-before and the file after are equal — every top-level key other than `hooks`, and every existing entry, in
+before and the file after are equal — every top-level key other than `hooks`, and every other existing entry, in
 place — and every reporter command left is in the canonical form; anything else is `NOT PRESERVED` and
 nothing is written. The write is `atomicWrite` onto `realpath`'s answer, its mode kept, so a `settings.json`
 that is a symlink stays one and its target gets the bytes.
 
-What was measured when the hooks were first wired on the sandbox seat (card#9368, 2026-09-13): the derived set
-was D1 § 6.0's subscribed set, `Notification PermissionDenied(*) PermissionRequest(*) PostCompact
+The set is D1 § 6.0's subscribed set, and the step prints it: `Notification PermissionDenied(*) PostCompact
 PostToolUse(*) PostToolUseFailure(*) PreCompact PreToolUse(*) SessionEnd SessionStart Stop StopFailure
-SubagentStart SubagentStop UserPromptSubmit`, and the seat's `tool.start` and `tool.end` events have arrived
-since.
+SubagentStart SubagentStop UserPromptSubmit`.
+
+### Light hooks
+
+`node install.js light-hooks on` changes what the seat's hooks run, on Linux. An ordinary hook starts a Node process
+each time the agent acts. A light hook is a line of shell that puts the action's details in a small in-memory folder
+and exits, and the flusher that is already running does the rest. What the site shows is the same. The rules, the
+bounds and the counters are D1 § 2.4.
+
+**Before you switch**, install this checkout's version (`node install.js`). The switch refuses, naming the reason and
+writing nothing, when the seat cannot have light hooks: `/run/user/<uid>` must be a folder in memory that only this
+account can open, and the paths must hold no space or quote. An account that no login session or lingering keeps
+present has no such folder.
+
+`on` writes `light_hooks` to the config, restarts the flusher, waits for the new one and then rewrites the hooks.
+An agent that is already running normally takes the new hooks at once, because Claude Code watches the file. Running `node install.js` again, or upgrading, keeps the setting.
+
+`node install.js light-hooks off` puts the ordinary hooks back. The flusher finishes what waits and removes the folder.
+A session still holding the light hooks runs the ordinary hook once the folder is gone. **Switch off before you go back
+to a version earlier than 0.11.0**: an earlier installer does not recognise the light commands and adds a second set
+beside them.
 
 ### `todo-tools` (card#12447)
 
@@ -364,20 +409,19 @@ on Virtualmin sub-server accounts with no sudo and no lingering, by operator rul
 user crontab has none of those limits**: it runs as the seat account, needs no root, fires `@reboot` whether or
 not anyone logs in, and survives logout; `bin/supervision.sh` supervises the server's own daemons the same way.
 
-The step writes one marked block, **byte-identical to the one `install.sh` wrote**, so such a seat reads
-`crontab already current`:
+The step writes one marked block:
 
 ```
 # BEGIN fleet-reporter-flusher
 # D1 § 2.3 supervised start, no root: fleet-reporter/INSTALL-LINUX.md in PupFuzz/mezzanine. flock -n makes each start a no-op while one runs.
-* * * * * [COORD_CONFIG=<resolved> ]flock -n ~/.local/state/fleet-reporter-flusher.flock <node> ~/.local/share/fleet-reporter/fleet-reporter.js flusher >/dev/null 2>&1
+* * * * * [ -n "$(find ~/.local/state/fleet-reporter/flusher.lock -mmin -1 2>/dev/null)" ] || [COORD_CONFIG=<resolved> ]flock -n ~/.local/state/fleet-reporter-flusher.flock <node> ~/.local/share/fleet-reporter/fleet-reporter.js flusher >/dev/null 2>&1
 @reboot <the same line>
 # END fleet-reporter-flusher
 ```
 
-(paths expanded; the comment line names the old file on purpose, and the stub at that name points here). `node`
+(paths expanded, and `COORD_CONFIG=<resolved> ` present only when the resolver finds one; the comment line names the old file on purpose, and the stub at that name points here). `node`
 is the real path of the `node` on `PATH`, because cron's `PATH` is not the login shell's; `COORD_CONFIG=` is on
-the line itself when the resolver finds one (D1 § 3.1's delivery contract); output goes to `/dev/null` because
+the line itself (D1 § 3.1's delivery contract); output goes to `/dev/null` because
 the flusher's diagnostics are its own redacted log; the `flock` file sits beside the spool, not in it, because D1
 § 11.1 owns the spool's layout. A path holding whitespace or `%` is refused, because cron turns `%` into a
 newline. The step replaces an existing block and never appends a second one, refuses `BEGIN`/`END` markers that
@@ -396,6 +440,14 @@ delete `bin/supervision.sh`'s block. The backup and the uninstall read through t
 **Two locks, and they are not redundant.** `flock -n` stops cron stacking a new `node` on its own running copy
 every minute; the reporter's own `flusher.lock` (D1 § 2.3) makes the flusher exclusive across every start,
 cron's and the hooks'. A copy that loses that lock exits 0 at once.
+
+**The line reads `flusher.lock` before it starts Node.** A flusher that a hook started does not hold the `flock`
+file, so `flock` alone would let cron start a Node process every minute only for it to find `flusher.lock` held and
+exit. `find … -mmin -1` prints the lock's path only while the lock was touched in the last minute, and the start is
+skipped then. That minute lies inside `K.LOCK_STALE_MS`, and a flusher that finds a lock younger than
+`K.LOCK_STALE_MS` exits at once, so every start the line skips is one that would have done nothing. An absent lock,
+or a `find` that fails, prints nothing, and the start runs. The path is the platform table's spool; a seat whose
+`spool_dir` was moved by hand has no lock there, so its line starts Node each minute as `flock` alone would.
 
 **How long an unclean death costs, derived.** The flusher touches `flusher.lock` at the start of every pass and
 before every request (`renewLock`), passes run `K.FLUSH_MS` apart, and a start treats the lock as held until it
@@ -487,7 +539,9 @@ does.
 
 `restart` stops the flusher **by pid, with that test**: it sends `SIGTERM` (on Windows the termination is immediate, and D1 § 2.3 absorbs it: state is saved by temp file
 and rename) and waits a bound derived from the artifact's constants, `K.FLUSH_MS + K.REQUEST_MS × (1 + 2 ×
-laneDrain's round cap)`, or ends `NOT STOPPED`. Then the OS's start: cron's next minute (or a sooner hook) on
+laneDrain's round cap)`, or ends `NOT STOPPED`. It reads the round cap from the text of `laneDrain`'s loop line in
+the installed artifact, so that line keeps its exact wording; a drain a spool append wakes is one round of the same
+loop, inside the same bound. Then the OS's start: cron's next minute (or a sooner hook) on
 Linux, waited for up to 70 s; `launchctl kickstart -k gui/<uid>/com.pupfuzz.fleet-reporter` on macOS; the Windows
 start above. A holder that took the lock in that window running the previous build — a start that began before
 the artifact was replaced and had not written its lock when the stop looked — is stopped again; the restart ends
@@ -592,9 +646,9 @@ rc=0`, and each site's `installed <v>, server current <v>: current`. Reply to th
 **The two layouts that exist upgrade with no migration**, because both are D1's paths:
 
 - **A Linux seat installed by `install.sh`**: artifact, config, spool, attempt directories, the `todo-tools-set`
-  marker and the crontab block are where and in the forms `install.js` writes. The first run compares and installs
-  the artifact, reads `crontab already current` and `already wired: nothing applied`, and ends `INSTALLED` or
-  `ALREADY CURRENT` as the artifact decides. The old attempt directories stay until `--uninstall`.
+  marker and the crontab block are where `install.js` writes them. The first run compares and installs the artifact,
+  reads `already wired: nothing applied`, rewrites the crontab block in place to the current line, stops the flusher
+  so that line starts the next one, and ends `INSTALLED`. The old attempt directories stay until `--uninstall`.
 - **The first Windows seat (card#12335's hand-run layout)**: `%LOCALAPPDATA%\fleet-reporter`,
   `%APPDATA%\fleet-reporter\config.json`, `%LOCALAPPDATA%\fleet-reporter-state`, a `settings.json` in the quoted
   forward-slash form. The first run compares and installs, finds every hook wired by the parsed comparison and

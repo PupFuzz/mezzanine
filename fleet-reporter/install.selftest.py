@@ -44,7 +44,16 @@ REDs plant their own defect in a copy and need no outside plant; those say so wh
             the quoted form through a profile path holding a space); one profile holds one seat; the first seat's
             uninstall waits for the others and the shared artifact for the last; a seat-less account's first seat in
             a profile other than ~/.claude gets the per-seat paths.
-  R-lin-1   the crontab block byte-identical to the runbook's at 188e5fce for the same inputs; cron's start; a hook's flusher holding the lock reads UNVERIFIED in ancestry, never FAIL.
+  R-all-26  the stop's bound is read from the installed artifact's text: this build's gives the figure INSTALL.md
+            states, and an upgrade over the previous release's running flusher stops it and ends INSTALLED.
+  R-all-27  PermissionRequest is not wired, on any platform's command form; a re-run takes the reporter's own entry for
+            a hook outside the set out of settings.json, leaving another program's, in the same matcher group too.
+  R-lin-1   the crontab block is the runbook's at 188e5fce for the same inputs, with the live-lock test ahead of each
+            start; cron's start; a hook's flusher holding the lock reads UNVERIFIED in ancestry, never FAIL.
+  R-lin-2   the crontab line starts no node while flusher.lock was touched inside the last minute, and starts it for
+            an absent lock and one touched longer ago; the window it skips lies inside K.LOCK_STALE_MS.
+  R-lin-3   light-hooks on and off (D1 § 2.4): each refusal writes nothing; on wires the light commands and a flusher
+            that reads them, a re-run keeps them, off restores today's bytes, and uninstall removes the tray.
   R-win-1..4, R-mac-1..4: the per-OS supervision, ACLs, quoting, roaming refusal, launchd states.
 
   R-all-13 (the crontab read predicate) is `fleet-reporter.selftest.py` § 24's, beside card#12334's history;
@@ -62,6 +71,7 @@ Needs: node >= 18, openssl, python3; Linux also flock and strace. Exit 0 every c
 from __future__ import annotations
 
 import argparse
+import atexit
 import hashlib
 import http.server
 import json
@@ -532,6 +542,12 @@ def node_eval(src: str, *args: str, env: "dict | None" = None) -> subprocess.Com
     return subprocess.run([NODE, "-e", src, str(INSTALL), *args], capture_output=True, text=True, env=env)
 
 
+def with_lock_test(block: str, spool: str) -> str:
+    """The runbook's crontab block with the live-lock test put ahead of each start: what this installer writes."""
+    skip = f'[ -n "$(find {spool}/flusher.lock -mmin -1 2>/dev/null)" ] || '
+    return "\n".join(re.sub(r"^(\* \* \* \* \*|@reboot) ", lambda m: m.group(0) + skip, ln) for ln in block.split("\n"))
+
+
 def planted_copy(name: str, *edits) -> Path:
     """A copy of the checkout with each (file, old, new) edit applied; an edit whose text is absent raises, so
     a plant that matches nothing can never pass as a RED."""
@@ -546,6 +562,8 @@ def planted_copy(name: str, *edits) -> Path:
     return d
 
 
+PREVIOUS_RELEASE = "d0a8783d150129943df8815b09c809a477adeb7b"      # the reporter at 0.8.0
+
 # R-all-12's two rules, verbatim (whitespace folded): AGENT-INSTALL.md is prose no other guard reads.
 AGENT_RULES = [
     "If a reply from the user holds a string that starts `mzn_`, the token has passed through you: run nothing, tell the "
@@ -559,7 +577,7 @@ cron_thread.start()
 
 try:
     # ── unit level: the parser, the matching key, the hook comparison, on every OS ────────────────────
-    if want("R-all-2", "R-all-9", "R-win-3", "R-all-18", "units"):
+    if want("R-all-2", "R-all-9", "R-win-3", "R-all-18", "R-all-27", "units"):
         print("== units: the token-file parser, siteKey, and the parsed hook comparison ==")
         T0 = "mzn_" + "a" * 43
         bad = {
@@ -711,8 +729,47 @@ console.log(JSON.stringify({cmd:m.hookCommand('win32',js,'hook Stop')===fwd, w1:
     # ── the fresh install (seat A), with the take rule's warning and, on Linux, under strace ──────────
     A = None
     A_TOK = token()
+    if want("R-all-27"):
+        print("== R-all-27: the reporter's entry for a hook outside the set, on each platform's command form ==")
+        r = node_eval(r"""
+const m=require(process.argv[1]); const out={};
+const cmd=(command)=>({type:'command',command});
+for (const [os, js, legacy] of [
+  ['linux', '/home/ada/.local/share/fleet-reporter/fleet-reporter.js', (j,h)=>m.hookCommand('linux',j,'hook '+h)],
+  ['linux light', '/home/ada/.local/share/fleet-reporter/fleet-reporter.js', (j,h)=>m.lightCommand(require(process.argv[2]).K,j,h,null,'/run/user/1/fleet-reporter/ada')],
+  ['darwin', '/Users/ada/.local/share/fleet-reporter/fleet-reporter.js', (j,h)=>m.hookCommand('darwin',j,'hook '+h)],
+  ['win32', 'C:\\Users\\a b\\AppData\\Local\\fleet-reporter\\fleet-reporter.js', (j,h)=>m.hookCommand('win32',j,'hook '+h)],
+  ['win32 backslash', 'C:\\Users\\a b\\AppData\\Local\\fleet-reporter\\fleet-reporter.js', (j,h)=>`node "${j}" hook ${h}`],
+]) {
+  const p=os.split(' ')[0], mine=cmd(legacy(js,'PermissionRequest')), theirs=cmd('/opt/other/ask.sh');
+  const light=os==='linux light' ? (h)=>legacy(js,h) : null;
+  const wire=(s)=>m.wireHooks(s,p,js,[{hook:'Stop',matcher:''}],null,light);
+  const settled=wire({}).settings;
+  const holds=(list)=>({hooks:{...settled.hooks, PermissionRequest:list}});
+  const alone=holds([{matcher:'*',hooks:[mine]}]);
+  const beside=holds([{matcher:'Bash',hooks:[theirs]},{matcher:'*',hooks:[mine]}]);
+  const grouped=holds([{matcher:'*',hooks:[mine,theirs]}]);
+  const foreign=holds([{matcher:'*',hooks:[theirs]}]);
+  const eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+  const preserved=(a,b)=>{ try { m.checkPreserved(a,b,p,js); return true; } catch (e) { return e.message; } };
+  const a=wire(alone), b=wire(beside), g=wire(grouped), f=wire(foreign), again=wire(g.settings);
+  out[os]={alone:eq(a.settings,settled), beside:eq(b.settings,holds([{matcher:'Bash',hooks:[theirs]}])), grouped:eq(g.settings,foreign),
+    foreign:eq(f.settings,foreign)&&!f.changed.length&&!f.added.length, again:!again.changed.length&&!again.added.length,
+    named:[a,b,g].every((w)=>w.changed.length===1&&w.changed[0].startsWith('PermissionRequest ')&&!w.added.length),
+    preserved:[[alone,a],[beside,b],[grouped,g]].map(([x,w])=>preserved(x,w.settings)).every((v)=>v===true),
+    strip:eq(m.withoutReporter(grouped,p,js),{hooks:{PermissionRequest:[{matcher:'*',hooks:[theirs]}]}})};
+}
+console.log(JSON.stringify(out));
+""", str(CO / "fleet-reporter.js"))
+        u = json.loads(r.stdout or "{}")
+        want_u = {k: True for k in ("alone", "beside", "grouped", "foreign", "again", "named", "preserved", "strip")}
+        check("R-all-27", "on Linux (ordinary and light), macOS and Windows (both slash forms) wiring removes the reporter's entry for a hook "
+              "outside the set and names it, keeps another program's beside it and in its own group, touches nothing where only the "
+              "other's is there, and agrees with the preserved-keys check and with uninstall's strip",
+              len(u) == 5 and all(v == want_u for v in u.values()), r.stdout + r.stderr)
+
     if want("R-all-4", "R-all-5", "R-all-6", "R-all-7", "R-all-8", "R-all-9", "R-all-10", "R-all-16", "R-all-17",
-            "R-all-18", "R-all-23", "R-all-24", "R-lin-1", "R-win-1", "R-win-2", "R-win-3", "R-mac-1", "R-mac-2", "R-mac-3"):
+            "R-all-18", "R-all-23", "R-all-24", "R-all-26", "R-all-27", "R-lin-1", "R-win-1", "R-win-2", "R-win-3", "R-mac-1", "R-mac-2", "R-mac-3"):
         print("== a fresh install: one sentence's worth — a token file and nothing else ==")
         A = Seat("seat-a", home_name="seat home" if IS_WIN else "home")
         INGEST.accepted.add(A_TOK)
@@ -790,6 +847,8 @@ console.log(JSON.stringify({cmd:m.hookCommand('win32',js,'hook Stop')===fwd, w1:
         check("R-all-8" if not IS_WIN else "R-win-2", "the reporter's entry is added for every hook in the fixture set, in the "
               + ("quoted forward-slash form, through a profile path holding a space" if IS_WIN else "bare absolute form"),
               added == hook_set, f"{added} != {hook_set}\n{json.dumps(after['hooks'])[:2000]}")
+        check("R-all-27", "a fresh install registers no PermissionRequest hook, and Notification and PermissionDenied are wired",
+              "PermissionRequest" not in after["hooks"] and {"Notification", "PermissionDenied"} <= set(added), str(sorted(after["hooks"])))
         check("R-all-8", "the artifact is the checkout's", Path(js).exists() and Path(js).read_bytes() == (CO / "fleet-reporter.js").read_bytes())
         if IS_LIN:
             check("R-all-5", "strace recorded the run's execs (the measurement happened): node and crontab",
@@ -815,8 +874,9 @@ console.log(JSON.stringify({cmd:m.hookCommand('win32',js,'hook Stop')===fwd, w1:
                 old = subprocess.run(["bash", "-c", f"{lm.group(1)}\n{pm.group(1)}"], capture_output=True, text=True,
                                      env={"PATH": "/usr/bin:/bin", "CC": cc, "FLOCK": A.T["flock"], "NODE": os.path.realpath(NODE), "JS": js}).stdout
                 block = tab[tab.index("# BEGIN fleet-reporter-flusher"):]
-                check("R-lin-1", "the block is byte-identical to the one the runbook's Step 5 wrote at 188e5fce for the same inputs",
-                      bool(old) and block == old, f"{block!r}\n{old!r}")
+                check("R-lin-1", "the block is the one the runbook's Step 5 wrote at 188e5fce for the same inputs, with the live-lock "
+                      "test ahead of each start and no other byte changed",
+                      bool(old) and block == with_lock_test(old, A.T["spool"]) and block != old, f"{block!r}\n{old!r}")
             pid = A.wait_flusher()
             anc = A.node("ancestry")
             check("R-lin-1", "cron's line started the flusher (a process named cron, then flock), and the ancestry check PASSes",
@@ -890,6 +950,29 @@ console.log(JSON.stringify({cmd:m.hookCommand('win32',js,'hook Stop')===fwd, w1:
         r = A.node("--seat-id", "another-seat")
         check("R-all-6", "a run naming another seat than the config's refuses, NOTHING RUN, and changes nothing",
               r.returncode == 1 and "NOTHING RUN" in r.stderr and A.snapshot() == before, tail(r))
+
+    # ── R-all-27: the re-run that takes out an earlier version's entry ────────────────────────────────
+    if A and want("R-all-27"):
+        print("== R-all-27: a re-run takes out the reporter's PermissionRequest entry and no other ==")
+        clean = Path(A.T["settings"]).read_bytes()
+        s = A.settings()
+        mine, theirs = {"type": "command", "command": want_cmd("PermissionRequest")}, {"type": "command", "command": "/opt/other/ask.sh"}
+        alone = json.loads(json.dumps(s))
+        alone["hooks"]["PermissionRequest"] = [{"matcher": "*", "hooks": [mine]}]
+        Path(A.T["settings"]).write_text(json.dumps(alone, indent=2) + "\n")
+        r = A.node()
+        check("R-all-27", "the whole installer, run over a seat holding only the reporter's entry: the hook is gone, and settings.json is "
+              "byte for byte what it was without it", r.returncode == 0 and "changed: PermissionRequest" in r.stdout
+              and Path(A.T["settings"]).read_bytes() == clean, tail(r))
+        s["hooks"]["PermissionRequest"] = [{"matcher": "Bash", "hooks": [theirs]}, {"matcher": "*", "hooks": [mine, theirs]}]
+        Path(A.T["settings"]).write_text(json.dumps(s, indent=2) + "\n")
+        r = A.node("hooks")
+        s["hooks"]["PermissionRequest"][1]["hooks"] = [theirs]
+        check("R-all-27", "another program's entries stay, the one in the reporter's own matcher group too, and nothing else moves",
+              r.returncode == 0 and A.settings() == s, tail(r))
+        r = A.node("hooks")
+        check("R-all-27", "  … and the run after that writes nothing", r.returncode == 0 and "already wired: nothing applied" in r.stdout, tail(r))
+        Path(A.T["settings"]).write_bytes(clean)
 
     # ── R-all-23, R-all-24: arrival judges only what this run saw written (card#12514) ────────────────
     def marker(at_ms: float, status: int = 422, code: str = "validation_failed") -> str:
@@ -1029,6 +1112,46 @@ console.log(JSON.stringify({cmd:m.hookCommand('win32',js,'hook Stop')===fwd, w1:
         check("R-all-7", "  … and the next run restarts the flusher on it", r.returncode == 0 and "PASS: the lock holder runs the artifact" in r.stdout, tail(r))
         A.wait_flusher()
 
+    # ── R-all-26: the stop's bound, read out of the artifact that is running ──────────────────────────
+    if A and want("R-all-26"):
+        print("== R-all-26: the installer reads how long to wait from the installed artifact, this build's and the previous release's ==")
+        # `stopBoundMs` is run as it stands in install.js, over an artifact named here.
+        bound_of = ("const fs=require('fs'), src=fs.readFileSync(process.argv[1],'utf8').match(/function stopBoundMs\\(T\\) \\{[\\s\\S]*?\\n\\}/)[0];"
+                    "const refuse=(m)=>{throw new Error(m)};"
+                    "try { console.log(new Function('fs','refuse',src+'; return stopBoundMs')(fs,refuse)({js:process.argv[2]})); } catch (e) { console.log(e.message); }")
+        K = {k: int(re.search(rf"\b{k}: (\d+),", (CO / "fleet-reporter.js").read_text(encoding="utf-8")).group(1)) for k in ("FLUSH_MS", "REQUEST_MS")}
+        r = node_eval(bound_of, str(CO / "fleet-reporter.js"))
+        check("R-all-26", "over this build: K.FLUSH_MS + K.REQUEST_MS x 17", r.stdout.strip() == str(K["FLUSH_MS"] + K["REQUEST_MS"] * 17), tail(r))
+        pid = A.wait_flusher()
+        reworded = planted_copy("reworded-loop", ("fleet-reporter.js", "for (let round = 0; round < 8; round++) {", "for (let round = 0; 8 > round; round++) {"))
+        r = A.node(install=reworded / "install.js")
+        check("R-all-26", "RED: an artifact whose drain loop is worded another way is installed and the flusher is then never stopped: NOTHING SENT",
+              r.returncode != 0 and "NOTHING SENT" in r.stdout + r.stderr and A.lock_pid() == pid and pid_alive(pid), tail(r))
+        # The previous release, pinned by commit, so it stays the previous one after this build merges.
+        prev = subprocess.run(["git", "-C", str(HERE), "show", f"{PREVIOUS_RELEASE}:fleet-reporter/fleet-reporter.js"], capture_output=True)
+        if prev.returncode != 0:
+            not_measured("R-all-26", f"the upgrade from the previous release: this checkout has no commit {PREVIOUS_RELEASE[:8]}")
+            r = A.node()
+        else:
+            old = planted_copy("previous-release")
+            (old / "fleet-reporter.js").write_bytes(prev.stdout)
+            r = A.node(install=old / "install.js")
+            pid = A.wait_flusher()
+            # The server names this build as current, so the run's own verdict over an older one is not INSTALLED.
+            check("R-all-26", "precondition: the previous release is installed and its flusher holds the lock", pid is not None
+                  and Path(A.T["js"]).read_bytes() == prev.stdout and "PASS: the lock holder runs" in r.stdout, tail(r))
+            narrowed = planted_copy("narrowed-bound", ("install.js", r"/for \(let round = 0; round < (\d+);/", r"/\bWAKE_GAP_MS: (\d+)/"))
+            (narrowed / "fleet-reporter.js").write_bytes(prev.stdout + b"\n// another build\n")
+            r = A.node(install=narrowed / "install.js")
+            check("R-all-26", "RED: an installer that reads a form the previous release lacks stops nothing",
+                  r.returncode != 0 and "NOTHING SENT" in r.stdout + r.stderr and A.lock_pid() == pid and pid_alive(pid), tail(r))
+            r = A.node()
+            check("R-all-26", "an upgrade over the previous release's running flusher stops it and ends INSTALLED, the holder on this build",
+                  r.returncode == 0 and "INSTALLED:" in r.stdout and f"flusher pid {pid} exited" in r.stdout and "NOT STOPPED" not in r.stdout
+                  and "PASS: the lock holder runs the artifact installed at" in r.stdout and A.lock_pid() not in (None, pid)
+                  and Path(A.T["js"]).read_bytes() == (CO / "fleet-reporter.js").read_bytes(), tail(r))
+        A.wait_flusher()
+
     # ── R-all-7 on Linux: a seat laid out by install.sh ───────────────────────────────────────────────
     if IS_LIN and want("R-all-7"):
         print("== R-all-7: a seat laid out by install.sh upgrades in place ==")
@@ -1056,21 +1179,153 @@ console.log(JSON.stringify({cmd:m.hookCommand('win32',js,'hook Stop')===fwd, w1:
         lm = re.search(r"^  (LINE=.*)$", legacy, re.M)
         pm = re.search(r"^  (printf '%s\\n' '# BEGIN fleet-reporter-flusher'.*?)>> \"\$B/crontab\.new\"$", legacy, re.M | re.S)
         cc = json.loads((B.home / ".claude" / "settings.local.json").read_text())["env"]["COORD_CONFIG"]
-        (B.stub / "installed").write_text("MAILTO=\"\"\n" + subprocess.run(["bash", "-c", f"{lm.group(1)}\n{pm.group(1)}"], capture_output=True, text=True,
-                                          env={"PATH": "/usr/bin:/bin", "CC": cc, "FLOCK": B.T["flock"], "NODE": os.path.realpath(NODE), "JS": B.T["js"]}).stdout)
+        old_block = subprocess.run(["bash", "-c", f"{lm.group(1)}\n{pm.group(1)}"], capture_output=True, text=True,
+                                   env={"PATH": "/usr/bin:/bin", "CC": cc, "FLOCK": B.T["flock"], "NODE": os.path.realpath(NODE), "JS": B.T["js"]}).stdout
+        (B.stub / "installed").write_text("MAILTO=\"\"\n" + old_block)
         settings_before = Path(B.T["settings"]).read_bytes()
         pid = B.wait_flusher()
         time.sleep(1.1)
         r = B.node()
         out = r.stdout
-        check("R-all-7", "the install.sh layout: `crontab already current`, `already wired: nothing applied`, the to-do key "
-              "`already set`, the artifact replaced and the holder PASS, INSTALLED",
-              r.returncode == 0 and "crontab already current" in out and "already wired: nothing applied" in out
-              and "already set: unchanged" in out and "INSTALLED:" in out and "PASS: the lock holder runs the artifact" in out
+        check("R-all-7", "the install.sh layout: its crontab block rewritten in place to the current line, `already wired: nothing "
+              "applied`, the to-do key `already set`, the artifact replaced and its flusher stopped, INSTALLED",
+              r.returncode == 0 and "crontab: installed" in out and B.crontab() == "MAILTO=\"\"\n" + with_lock_test(old_block, B.T["spool"])
+              and "already wired: nothing applied" in out
+              and "already set: unchanged" in out and "INSTALLED:" in out and f"flusher pid {pid} exited" in out and B.lock_pid() != pid
               and Path(B.T["settings"]).read_bytes() == settings_before and pid is not None,
-              str({k: k in out for k in ("crontab already current", "already wired: nothing applied", "already set: unchanged", "INSTALLED:",
-                                         "PASS: the lock holder runs the artifact")}) + f" settings equal {Path(B.T['settings']).read_bytes() == settings_before} pid {pid} rc {r.returncode}\n"
+              str({k: k in out for k in ("crontab: installed", "already wired: nothing applied", "already set: unchanged", "INSTALLED:",
+                                         f"flusher pid {pid} exited")}) + f" settings equal {Path(B.T['settings']).read_bytes() == settings_before} pid {pid} rc {r.returncode}\n"
               + "\n".join(ln for ln in (r.stdout + r.stderr).splitlines() if not ln.startswith((" ", "{", "}"))))
+
+    # ── R-lin-3: the light hooks' switch ──────────────────────────────────────────────────────────────
+    if want("R-lin-3", "R-all-27") and IS_LIN:
+        print("== R-lin-3: light hooks, switched on, kept, switched off, uninstalled ==")
+        G = Seat("seat-light")
+        shm = Path(tempfile.mkdtemp(prefix="fr-install-", dir="/dev/shm"))
+        G.env["FLEET_REPORTER_RUNTIME_DIR"] = str(shm)
+        atexit.register(shutil.rmtree, shm, ignore_errors=True)
+        tray = shm / "fleet-reporter" / "seat-light"
+        mine = {"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "/opt/mine/guard.sh"}]}]}}
+        Path(G.T["settings"]).write_text(json.dumps(mine, indent=2) + "\n")
+        G_TOK = token()
+        INGEST.accepted.add(G_TOK)
+        G_ARGV = ("--token-file", str(write_token_file(G.home / "g-token", G_TOK, INGEST.url, "seat-light")), "--ca-file", str(INGEST.crt))
+        r = G.node(*G_ARGV)
+        check("R-lin-3", "a fresh install has light hooks off, and makes no tray", r.returncode == 0 and "light_hooks" not in G.config()
+              and "fleet-reporter-light" not in Path(G.T["settings"]).read_text() and not tray.parent.exists(), tail(r))
+        today = Path(G.T["settings"]).read_bytes()
+
+        def reporter_hooks() -> dict:
+            return {h: x for h, v in G.settings()["hooks"].items() for e in v for x in e["hooks"] if x["command"] != "/opt/mine/guard.sh"}
+
+        def refused(args: tuple, env: dict) -> str:
+            before = G.snapshot()
+            r = G.node("light-hooks", *args, env={**G.env, **env})
+            return r.stdout + r.stderr if r.returncode == 1 and "NOTHING WRITTEN" in r.stdout + r.stderr and G.snapshot() == before else f"NOT REFUSED CLEANLY: {tail(r)}"
+
+        spaced, opened, badsh = shm / "a b", shm / "open", G.root / "badsh"
+        spaced.mkdir(mode=0o700)
+        opened.mkdir()
+        os.chmod(opened, 0o755)
+        badsh.mkdir()
+        (badsh / "sh").write_text("#!/bin/sh\nexit 2\n")
+        os.chmod(badsh / "sh", 0o700)
+        got = [refused(("maybe",), {}), refused(("on",), {"FLEET_REPORTER_RUNTIME_DIR": str(spaced)}), refused(("on",), {"FLEET_REPORTER_RUNTIME_DIR": str(opened)}),
+               refused(("on",), {"PATH": f"{badsh}:{G.env['PATH']}"})]
+        check("R-lin-3", "refused by name with nothing written: a word that is neither on nor off, a tray path holding a space, a runtime "
+              "directory others can open, and an `sh` under which the command exits 2",
+              all(w in g for w, g in zip(("takes on or off", "cannot carry", "only this account can open", "with exit 2"), got)), "\n".join(got))
+
+        calls = len(G.calls())
+        r = G.node("light-hooks", "on")
+        on = reporter_hooks()
+        check("R-lin-3", "on: the config asks for them, the flusher made the tray, and every reporter hook but SessionStart is the light command",
+              r.returncode == 0 and G.config().get("light_hooks") is True and tray.is_dir()
+              and {h for h, x in on.items() if x["command"].startswith(": fleet-reporter-light 1; ")} == set(on) - {"SessionStart"} and " deliver SessionStart" in on["SessionStart"]["command"], tail(r))
+        check("R-lin-3", "the dry run left nothing in the tray and no event in the spool", list(tray.iterdir()) == []
+              and not any('"turn.end"' in f.read_text() for f in Path(G.T["spool"]).glob("*.jsonl")), str(list(tray.iterdir())))
+        check("R-lin-3", "no reporter hook carries a `timeout`, the user's own is first and unchanged, and nothing else in settings.json moved",
+              not any("timeout" in x for x in on.values()) and G.settings()["hooks"]["PreToolUse"][0] == mine["hooks"]["PreToolUse"][0]
+              and {k: v for k, v in G.settings().items() if k != "hooks"} == {k: v for k, v in json.loads(today).items() if k != "hooks"}, json.dumps(G.settings())[:1500])
+        hook = json.dumps({**json.loads((CO / "fixtures" / "hooks" / "PreToolUse.json").read_text())["shapes"][0], "tool_use_id": "toolu_light"})
+        r = subprocess.run(["sh", "-c", on["PreToolUse"]["command"]], input=hook, capture_output=True, text=True, env=G.env, cwd=str(G.root))
+        t0, spooled = time.time(), False
+        while not spooled and time.time() - t0 < 60:
+            time.sleep(0.2)
+            spooled = any("toolu_light" in f.read_text() for f in Path(G.T["spool"]).glob("*.jsonl"))
+        check("R-lin-3", "the wired command delivers: silent, exit 0, and the running flusher spools its event", (r.returncode, r.stdout, r.stderr, spooled) == (0, "", "", True), tail(r))
+
+        lit = Path(G.T["settings"]).read_bytes()
+        # The light entry an earlier version wrote: this version's PreToolUse line, under the other hook's name.
+        s = G.settings()
+        s["hooks"]["PermissionRequest"] = [{"matcher": "*", "hooks": [{"type": "command", "command": on["PreToolUse"]["command"].replace("PreToolUse", "PermissionRequest")}]}]
+        Path(G.T["settings"]).write_text(json.dumps(s, indent=2) + "\n")
+        r = G.node("hooks")
+        check("R-all-27", "on a seat with light hooks no PermissionRequest is wired, and a re-run takes an earlier version's light entry out",
+              "PermissionRequest" not in on and r.returncode == 0 and Path(G.T["settings"]).read_bytes() == lit, tail(r))
+        r = G.node("hooks")
+        check("R-lin-3", "the hooks step run again finds them wired and changes no byte", r.returncode == 0 and "already wired" in r.stdout and Path(G.T["settings"]).read_bytes() == lit, tail(r))
+        r = G.node("hooks", env={**G.env, "FLEET_REPORTER_RUNTIME_DIR": str(shm / "gone")})
+        check("R-lin-3", "the hooks step with no runtime directory says so and wires the ordinary hooks, to the byte", r.returncode == 0
+              and "cannot be wired" in r.stdout and Path(G.T["settings"]).read_bytes() == today, tail(r))
+        G.node("hooks")
+        r = G.node("light-hooks", "off")
+        t0 = time.time()
+        while tray.exists() and time.time() - t0 < 60:
+            time.sleep(0.2)
+        check("R-lin-3", "off: settings.json is byte for byte what it was, the key is gone, and the running flusher removed the tray",
+              r.returncode == 0 and Path(G.T["settings"]).read_bytes() == today and "light_hooks" not in G.config() and not tray.exists(), tail(r))
+        G.node("light-hooks", "on")
+        r = G.node("--uninstall")
+        check("R-lin-3", "uninstall from light hooks removes them, the tray and the seat, and keeps the user's hook", r.returncode == 0 and not tray.exists()
+              and json.loads(Path(G.T["settings"]).read_text()).get("hooks") == mine["hooks"], tail(r))
+
+    # ── R-lin-2: cron's minute costs no node while a flusher is alive ─────────────────────────────────
+    if want("R-lin-2") and IS_LIN:
+        print("== R-lin-2: the crontab line reads flusher.lock before it starts node ==")
+        L = TMP / "cronline"
+        L.mkdir()
+        lock, ran = L / "flusher.lock", L / "ran"
+        fake = L / "node"                       # stands in for node: records each start, and what it was given
+        fake.write_text(f'#!/bin/sh\necho "$FLEET_REPORTER_CONFIG $COORD_CONFIG $*" >> {ran}\n')
+        fake.chmod(0o700)
+
+        def line_of(install: Path, config: "str | None" = None) -> str:
+            return subprocess.run([NODE, "-e", "const m=require(process.argv[1]); process.stdout.write(m.cronLine('linux', JSON.parse(process.argv[2])))", str(install),
+                                   json.dumps({"coordConfig": "/cc.json", "flock": str(L / "f.flock"), "lock": str(lock), "node": str(fake), "js": "/x.js", "config": config})],
+                                  capture_output=True, text=True).stdout
+
+        def starts(line: str, age: "int | None") -> int:
+            """How many nodes one cron minute starts with the lock last touched `age` seconds ago (None: no lock)."""
+            lock.unlink(missing_ok=True)
+            ran.unlink(missing_ok=True)
+            if age is not None:
+                lock.write_text("{}")
+                os.utime(lock, (time.time() - age,) * 2)
+            subprocess.run(["/bin/sh", "-c", line], env={"HOME": str(L), "PATH": "/usr/bin:/bin"}, timeout=60)
+            return len(ran.read_text().splitlines()) if ran.exists() else 0
+
+        ln = line_of(INSTALL)
+        stale_ms = int(node_eval("console.log(require(require('path').join(require('path').dirname(process.argv[1]), 'fleet-reporter.js')).K.LOCK_STALE_MS)").stdout)
+        got = {a: starts(ln, a) for a in (None, 0, 25, 65, stale_ms // 1000 + 1)}
+        check("R-lin-2", "no node starts while the lock was touched 0 or 25 s ago; one starts with no lock, and with a lock "
+              "touched 65 s ago or longer ago than K.LOCK_STALE_MS", got == {None: 1, 0: 0, 25: 0, 65: 1, stale_ms // 1000 + 1: 1}, f"{got} {ln}")
+        check("R-lin-2", "the skipped minute lies inside K.LOCK_STALE_MS, so the line skips only starts the flusher would itself "
+              "have ended at once", stale_ms >= 60000, str(stale_ms))
+        starts(line_of(INSTALL, "/seat.json"), None)
+        check("R-lin-2", "the start still carries the seat's config and COORD_CONFIG", ran.exists() and ran.read_text() == "/seat.json /cc.json /x.js flusher\n",
+              ran.read_text() if ran.exists() else "never ran")
+        src = INSTALL.read_text(encoding="utf-8")
+        test_re = r'\[ -n "\$\(find \$\{inputs\.lock\} -mmin -1 2>/dev/null\)" \] \|\| '
+        found = re.search(test_re, src)
+        if found:
+            red = planted_copy("cron-no-lock-test", ("install.js", found.group(0), "")) / "install.js"
+            check("R-lin-2", "RED: the line without the test starts a node under a lock touched just now", starts(line_of(red), 0) == 1)
+            red = planted_copy("cron-any-lock", ("install.js", " -mmin -1", "")) / "install.js"
+            check("R-lin-2", "RED: a test that skips for any lock, whatever its age, never replaces a dead flusher",
+                  starts(line_of(red), stale_ms // 1000 + 1) == 0)
+        else:
+            check("R-lin-2", "the RED plants find the lock test in install.js", False, "absent")
 
     # ── R-all-18 / R-all-9: add a site, rotate, remove a site ─────────────────────────────────────────
     if A and want("R-all-18", "R-all-9"):
@@ -1954,11 +2209,13 @@ console.log(JSON.stringify({cmd:m.hookCommand('win32',js,'hook Stop')===fwd, w1:
             check("R-all-12", f"verbatim: {rule[:70]}…", rule in flat)
 
     # ── R-all-10: uninstall, last ─────────────────────────────────────────────────────────────────────
-    if A and want("R-all-10"):
+    if A and want("R-all-10", "R-all-27"):
         print("== R-all-10: --uninstall ==")
         A.wait_flusher()
         s = A.settings()
         s["hooks"].setdefault("Stop", []).append({"matcher": "", "hooks": [{"type": "command", "command": "/opt/mine/after-install.sh"}]})
+        s["hooks"]["PermissionRequest"] = [{"matcher": "*", "hooks": [{"type": "command", "command": want_cmd("PermissionRequest")},
+                                                                     {"type": "command", "command": "/opt/other/ask.sh"}]}]
         s["statusLine"] = {"type": "command", "command": "a-line-the-user-set-later"}
         Path(A.T["settings"]).write_text(json.dumps(s, indent=2) + "\n")
         if IS_LIN:
@@ -1976,6 +2233,8 @@ console.log(JSON.stringify({cmd:m.hookCommand('win32',js,'hook Stop')===fwd, w1:
         check("R-all-10", "the reporter's entries gone by the parsed comparison, the user's kept, the foreign one added later kept",
               r.returncode == 0 and not any("fleet-reporter.js" in (c or "") for c in cmds) and "/opt/mine/after-install.sh" in cmds
               and "/opt/mine/guard.sh" in cmds and "echo welcome" in cmds, json.dumps(after) + tail(r))
+        check("R-all-27", "uninstall takes the reporter's PermissionRequest entry too, and keeps another program's in the same matcher group",
+              after["hooks"].get("PermissionRequest") == [{"matcher": "*", "hooks": [{"type": "command", "command": "/opt/other/ask.sh"}]}], json.dumps(after["hooks"]))
         check("R-all-10", "the statusLine the user set later kept; the to-do key this install set removed, the user's env kept",
               after.get("statusLine", {}).get("command") == "a-line-the-user-set-later" and after.get("env") == {"SEAT_OWN": "1"}, json.dumps(after))
         i_cfg, i_stop = out.find("── step `uninstall: config`"), out.find("── step `uninstall: flusher`")

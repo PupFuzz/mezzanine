@@ -13,7 +13,7 @@ import { readEmbedded, splitGid, tilesetUrl } from './tileset.js';
 
 /**
  * FLOOR.md § 10.6 item 6's two classes of tile kind: the PLANE kinds, whose cells are merged into runs by the
- * one region pass (`scene.js`'s `tileRegions()`) and handed to the grid's plane document, and every other kind of the
+ * one region pass (`tile-regions.js`'s `tileRegions()`) and handed to the grid's plane document, and every other kind of the
  * registry's set, which STANDS — drawn at its tile's cell rect by the floor's theme. A tile with no kind, or
  * a kind the registry does not name, is drawn by nothing: the floor never draws a tile's image.
  */

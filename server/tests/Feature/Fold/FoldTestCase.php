@@ -3,7 +3,6 @@
 namespace Tests\Feature\Fold;
 
 use App\Console\Commands\RebuildCommand;
-use App\Feed\Outbox;
 use App\Fleet\SeatRetirement;
 use App\Fold\Clock;
 use App\Fold\Fold;
@@ -43,6 +42,9 @@ abstract class FoldTestCase extends TestCase
      * whether the two planes shared a rate-limit bucket or not.
      */
     protected const REPORTER_IP = '203.0.113.10';
+
+    /** How far `deliver()` moves the server clock after its POST, in seconds. */
+    protected const DELIVERY_GAP_S = 3;
 
     protected string $token;
 
@@ -110,7 +112,7 @@ abstract class FoldTestCase extends TestCase
     // ── driving ──────────────────────────────────────────────────────────────────────────────
 
     /**
-     * POST a batch through the real ingest, then move the SERVER clock past `Outbox::VISIBILITY_LAG_S`.
+     * POST a batch through the real ingest, then move the SERVER clock on by `DELIVERY_GAP_S`.
      *
      * The fold does not need the move to read the batch — it reads `events` by id (card#9398). The
      * move stays the default because the suite's clock arithmetic was derived on top of it
@@ -175,7 +177,7 @@ abstract class FoldTestCase extends TestCase
         // `age: false` leaves the clock where the POST found it, for a test whose subject is the
         // batch's own age — AT-D2-22's control, a fresh batch folding on the very next pass.
         if ($age) {
-            $this->advanceServerClock(Outbox::VISIBILITY_LAG_S + 1);
+            $this->advanceServerClock(self::DELIVERY_GAP_S);
         }
     }
 
@@ -403,8 +405,8 @@ abstract class FoldTestCase extends TestCase
         ];
     }
 
-    /** § 11's `blocked_pair`. */
-    protected function blockedPair(bool $requestOnly = false): array
+    /** § 11's `blocked_pair`. `$source` is the hook that opened it: `Notification`'s, or an older reporter's `PermissionRequest`. */
+    protected function blockedPair(bool $requestOnly = false, string $source = 'notification_hook'): array
     {
         $request = $this->ulid();
         $call = $this->ulid();
@@ -417,7 +419,7 @@ abstract class FoldTestCase extends TestCase
                 'harness_call_ref' => null, 'open_calls_before' => 0,
             ]),
             $this->event('attention.request', [
-                'request_id' => $request, 'source' => 'permission_request_hook',
+                'request_id' => $request, 'source' => $source,
                 'notification_kind' => 'permission_required', 'call_id' => $call, 'open_calls' => 1,
             ]),
         ];

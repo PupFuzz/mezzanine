@@ -21,15 +21,14 @@
 
 import {
     BoxGeometry,
-    Color,
     ConeGeometry,
-    Float32BufferAttribute,
     Mesh,
     MeshBasicMaterial,
     RingGeometry,
     SphereGeometry,
 } from '../vendor/three/three.module.js';
 import { mergeGeometries } from '../vendor/three/examples/jsm/utils/BufferGeometryUtils.js';
+import { paintVertices } from './part-geometry.js';
 import { toon } from './toon.js';
 import { onTerm } from './terms.js';
 import { UNIT, birdAt } from '../floor/floor-world.js';
@@ -40,27 +39,8 @@ const BODY = Object.freeze({ rx: 9 / UNIT, ry: 7.2 / UNIT });
 /** The envelope: `envelopeShapes()`'s 14 × 10 px, a few px thick. */
 const ENVELOPE = Object.freeze({ w: 14 / UNIT, h: 10 / UNIT, d: 3 / UNIT });
 
-/** One part of the bird, coloured on its vertices. */
-function coloured(geometry, colour) {
-    const g = geometry.toNonIndexed();
-    const c = new Color(colour);
-    const n = g.getAttribute('position').count;
-    const colours = new Float32Array(n * 3);
-
-    for (let i = 0; i < n; i++) {
-        colours.set([c.r, c.g, c.b], i * 3);
-    }
-
-    for (const name of Object.keys(g.attributes)) {
-        if (name !== 'position' && name !== 'normal') {
-            g.deleteAttribute(name);
-        }
-    }
-
-    g.setAttribute('color', new Float32BufferAttribute(colours, 3));
-
-    return g;
-}
+/** One part of the bird, unindexed, coloured on its vertices. */
+const coloured = (geometry, colour) => paintVertices(geometry.toNonIndexed(), colour);
 
 /** The bird facing +z with a wing `up` or `down`: body, belly, two wings, tail and beak merged into one geometry. */
 function birdGeometry(wing) {

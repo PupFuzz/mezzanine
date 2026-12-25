@@ -24,6 +24,10 @@
     segment kept. `{seat_id}` — present on `/floor/{floor}/{seat_id}` — is resolved by the client
     against the floor's desks and opens the drill-down (Appendix B row 10).
 
+    ⛔ THE FURNITURE BOX COMES WITH THE PAGE, NOT BY A REQUEST OF ITS OWN: `data-furniture-box` is
+    `resources/floor/furniture-box.js`'s `{width, height}`, as `App\Floor\FurnitureBox` reads it.
+    Nothing can be laid out without it, so a request for it would be one whose loss blanks the floor.
+
     ⭐ THE ROOM IS DRAWN (Appendix B row 14, card#7341 step 11): `#floor-drawing` holds the SVG
     `public/js/floor/painter.js` paints from the floor screen's scene (`floor/scene.js`) — tiles,
     desks, the band, the thread line — and `#floor-art` is § 9 F14's strip line. The band's
@@ -44,7 +48,7 @@
     camera row and the sign-in prompt are page chrome outside the camera; the page chrome's look and
     the drawing's height are `public/css/mezzanine.css`'s.
 --}}
-<section id="floor" aria-labelledby="floor-name" data-floor="{{ $floor }}" data-seat="{{ $seat ?? '' }}">
+<section id="floor" aria-labelledby="floor-name" data-floor="{{ $floor }}" data-seat="{{ $seat ?? '' }}" data-furniture-box="{{ json_encode(app(\App\Floor\FurnitureBox::class)) }}">
     {{-- § 9 F8: "a full-width banner", above everything else on the floor. --}}
     <p id="floor-banner" role="alert" hidden></p>
 
@@ -132,8 +136,8 @@
                 canvas `public/js/floor3d/floor-paint.js` draws on — a picture the labels and the list describe, so
                 `aria-hidden` — and the labels' layer, which `CSS2DRenderer` positions each label element in, in
                 reading order. The camera's pointer is `OrbitControls`' on this element; its keys are the house
-                wire's, offered as on the 2-D page. `#floor3d-webgl` is § 7's statement for a browser with no
-                WebGL 2, and `#floor3d-focus` names the desk a keyboard focus moved the camera to. `#floor3d-marks`
+                wire's, offered as on the 2-D page. `#floor3d-webgl` is § 7's statement for a floor not drawn in
+                3-D and `#floor3d-why` its reason — no WebGL 2, or what `floor3d/main.js` writes there — and `#floor3d-focus` names the desk a keyboard focus moved the camera to. `#floor3d-marks`
                 is the layer the marks over the bodies stand in — the sleeper's z's and a state marker (each
                 `aria-hidden`: the chip and the status carry the state), and a walker's thought — apart from the
                 desks' labels so their layer stays in reading order.
@@ -143,7 +147,7 @@
                 <div id="floor3d-labels" class="floor3d-labels"></div>
                 <div id="floor3d-marks" class="floor3d-labels"></div>
             </div>
-            <p id="floor3d-webgl" role="status" hidden>This browser offers no WebGL 2, so this floor is not drawn in 3-D here. It is drawn as a picture on <a href="{{ route('floor', ['floor' => $floor]) }}">the 2-D floor page</a>, and every desk is listed below.</p>
+            <p id="floor3d-webgl" role="status" hidden><span id="floor3d-why">This browser offers no WebGL 2</span>, so this floor is not drawn in 3-D here. It is drawn as a picture on <a href="{{ route('floor', ['floor' => $floor]) }}">the 2-D floor page</a>, and every desk is listed below.</p>
             <p id="floor3d-focus" class="visually-hidden" role="status"></p>
         @else
             <div id="floor-drawing" role="group" aria-label="the room drawing" data-dimmed="false"></div>
@@ -175,9 +179,11 @@
             WAYS by `Tests\Feature\DrillDown\DrillDownModuleWiringTest`: every slot the module writes is
             declared here, and every slot declared here is written. The labels are the page's; every
             value — every absence included — is the drill-down model's. A slot the model leaves empty is
-            hidden, never drawn as a blank or a zero.
+            hidden, never drawn as a blank or a zero, and a label goes with its value: the two share one
+            element of their own, which the module hides whole. A `.panel-parts` line is several such
+            parts, and the sheet draws the separator between the ones that show.
         --}}
-        <section id="floor-panel" aria-labelledby="floor-panel-heading" hidden>
+        <section id="floor-panel" aria-labelledby="floor-panel-heading" tabindex="-1" hidden>
             <h3 id="floor-panel-heading">Desk <span data-panel-seat></span> — <span data-panel-floor></span></h3>
             <p><button type="button" id="floor-panel-close">Close — back to the floor</button>
                <button type="button" id="floor-panel-retry" hidden>Retry what could not be loaded</button></p>
@@ -198,7 +204,7 @@
                 SO AN OBSERVER's PAGE CARRIES NO COMPOSE SLOT AT ALL — not a hidden one. The block is NEVER
                 hidden for a missing credential (§ 15.5): `$composeRefusal` is the server's render-time
                 answer (`App\Compose\ComposeCredential::refusal()`, through the route), handed to the client
-                as data, and the client draws the block disabled with § 15.11's target-line row for it.
+                as data, and the client draws § 15.11's target-line row for it, with no button and no box to type in.
                 Every sentence here — target line, button, receipt — is a row of § 15.11's table, rendered by
                 `public/js/drilldown/compose-model.js`; this view writes none of them.
             --}}
@@ -207,22 +213,27 @@
                     @csrf
                     <h4>Say something to this desk</h4>
                     <p data-panel-compose-target></p>
-                    <p><textarea data-panel-compose-text rows="3" aria-label="the message"></textarea></p>
+                    <p><textarea data-panel-compose-text rows="3" aria-label="the message" hidden></textarea></p>
                     <p><button type="button" data-panel-compose-post hidden></button></p>
                     <p data-panel-compose-receipt role="status" hidden></p>
                 </form>
             @endcan
 
+            <h4>Latest step</h4>
+            <p data-panel-step></p>
+            <p hidden>for: <span data-panel-step-purpose></span></p>
+            <p hidden>file: <span data-panel-step-file></span></p>
+
             <h4>Current action</h4>
             <p data-panel-action></p>
-            <p>started <span data-panel-action-started></span> · <span data-panel-action-elapsed></span> · scope <span data-panel-action-scope></span></p>
+            <p class="panel-parts"><span>started <span data-panel-action-started></span></span> <span data-panel-action-elapsed></span> <span>scope <span data-panel-action-scope></span></span></p>
             <p data-panel-open-calls hidden></p>
             <p data-panel-monitor></p>
             <p>last: <span data-panel-last-kind></span></p>
 
             <h4>Context</h4>
             <p><meter data-panel-context-bar min="0" max="100" hidden></meter> <span data-panel-context></span></p>
-            <p><span data-panel-context-tokens></span> · <span data-panel-context-source></span> · <span data-panel-context-age></span></p>
+            <p class="panel-parts"><span data-panel-context-tokens></span> <span data-panel-context-source></span> <span data-panel-context-age></span></p>
 
             <h4>Interns</h4>
             <p>open: <span data-panel-interns-open></span></p>
@@ -235,15 +246,15 @@
             <p><button type="button" id="floor-panel-more" hidden>Older activity</button></p>
 
             <h4>Transport — <span data-panel-transport-asof></span></h4>
-            <p>receipt: <span data-panel-receipt></span> · quiet: <span data-panel-quiet></span> · heartbeat age: <span data-panel-heartbeat></span></p>
+            <p class="panel-parts"><span>receipt: <span data-panel-receipt></span></span> <span>quiet: <span data-panel-quiet></span></span> <span>heartbeat age: <span data-panel-heartbeat></span></span></p>
             <p>no data since <span data-panel-no-data-since></span></p>
             <p data-panel-skew hidden></p>
             <p>spool lag (events): <span data-panel-spool></span> · oldest unsent: <span data-panel-oldest-unsent></span></p>
-            <p>sequence epoch <span data-panel-seq-epoch></span> · last sequence <span data-panel-last-seq></span></p>
+            <p class="panel-parts"><span>sequence epoch <span data-panel-seq-epoch></span></span> <span>last sequence <span data-panel-last-seq></span></span></p>
 
             <h4>Derivation — <span data-panel-derivation-asof></span></h4>
             <p data-panel-lag></p>
-            <p>computed <span data-panel-computed-at></span> · cursor <span data-panel-cursor></span></p>
+            <p class="panel-parts"><span>computed <span data-panel-computed-at></span></span> <span>cursor <span data-panel-cursor></span></span></p>
 
             <h4>Reporter — <span data-panel-reporter-asof></span></h4>
             <p>version <span data-panel-reporter-version></span> · platform <span data-panel-reporter-platform></span> · uptime <span data-panel-uptime></span></p>
@@ -256,8 +267,8 @@
 
             <h4>Session</h4>
             <p data-panel-session></p>
-            <p>started <span data-panel-session-started></span> · source <span data-panel-session-source></span></p>
-            <p>project <span data-panel-session-project></span> · harness <span data-panel-session-harness></span> · model <span data-panel-model></span></p>
+            <p class="panel-parts"><span>started <span data-panel-session-started></span></span> <span>source <span data-panel-session-source></span></span></p>
+            <p class="panel-parts"><span>project <span data-panel-session-project></span></span> <span>harness <span data-panel-session-harness></span></span> <span>model <span data-panel-model></span></span></p>
             <p hidden><a data-panel-console target="_blank" rel="noopener noreferrer" hidden></a></p>
 
             <h4>Counters — <span data-panel-counters-asof></span></h4>
@@ -269,7 +280,7 @@
             <ul data-panel-predicates hidden></ul>
 
             <h4>Raw</h4>
-            <p>state_version <span data-panel-state-version></span> · seq_epoch <span data-panel-raw-seq-epoch></span> · last_seq <span data-panel-raw-last-seq></span></p>
+            <p class="panel-parts"><span>state_version <span data-panel-state-version></span></span> <span>seq_epoch <span data-panel-raw-seq-epoch></span></span> <span>last_seq <span data-panel-raw-last-seq></span></span></p>
         </section>
     </div>
 

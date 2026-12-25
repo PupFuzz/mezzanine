@@ -14,16 +14,19 @@ use Tests\Feature\Feed\FeedTestCase;
  *
  * Every version below is DERIVED from `SchemaVersions::CURRENT_REPORTER_VERSION` as the class under test
  * declares it, so the test holds the rule and not the value the constant has today: a lower `x.y.z`, the
- * constant itself, the constant's minor plus ten — a TWO-DIGIT component, the value a string comparison
- * misorders — and the constant with a pre-release suffix, which D1 § 4.2's 1…24-byte bound admits and the
- * version grammar rejects.
+ * constant itself, a higher `x.y.z`, and the constant with a pre-release suffix, which D1 § 4.2's 1…24-byte
+ * bound admits and the version grammar rejects. One of the lower and the higher is a version a STRING
+ * comparison misorders against the constant: which one can be depends on the constant's digits
+ * (as strings, `0.10.0` sorts below both `0.9.0` and `0.8.0`), so `misordered()` finds it. Against a constant
+ * whose components are all 0 or 1 (`1.0.0`) no version is misordered, and a string comparison is not a defect
+ * there: it gives every version the answer the numeric one gives.
  *
  * ⛔ THE DEPLOY LEG REBINDS NO CONSTANT. What a raised constant leaves behind is exactly a stored version
  * that is now lower than it, with no batch to recompute on; so the leg writes a lower version straight into
  * a quiet seat's `seat_state.reporter_version` and runs ONE sweep pass. The predicate has no test seam.
  *
  * The first three REDs AT-D2-30 names are run by hand, each a plant in the shipped class: `strcmp` in
- * `SchemaVersions::reporterIsOutdated()` reds the first GREEN on the higher seat; an unreadable version
+ * `SchemaVersions::reporterIsOutdated()` reds the first GREEN on the misordered seat; an unreadable version
  * answered *not outdated* reds it on the unreadable seat; the badge dropped from every recompute with no
  * event (`StateRecompute`, the sweeper's path) reds the deploy leg. The build's report on card#11818
  * carries each plant and its outcome. The fourth RED, the drifting constant, is
@@ -70,14 +73,20 @@ class AnOutOfDateReporterIsBadgedTest extends FeedTestCase
             'a reporter-version comparison refused a batch');
     }
 
-    /** The two-digit component is what makes the string-order RED reachable: the higher seat's minor has two. */
-    public function test_the_higher_version_carries_a_two_digit_component_and_sorts_below_the_constant_as_a_string(): void
+    /**
+     * What makes the string-order RED reachable: a fed seat whose version a string comparison gets wrong. One
+     * exists exactly when the constant has a component of 2 or more, and then the fixture must hold one.
+     */
+    public function test_a_fed_seat_carries_a_version_a_string_comparison_misorders_wherever_one_exists(): void
     {
-        $higher = $this->versions()['aimla-higher'];
+        ['aimla-lower' => $lower, 'aimla-higher' => $higher] = $this->versions();
+        $current = SchemaVersions::CURRENT_REPORTER_VERSION;
 
-        $this->assertMatchesRegularExpression('/\.\d{2,}\./', $higher);
-        $this->assertLessThan(0, strcmp($higher, SchemaVersions::CURRENT_REPORTER_VERSION),
-            'the fixture cannot see a string comparison: the higher version also sorts higher as a string');
+        $this->assertTrue(version_compare($lower, $current, '<'), "{$lower} is not lower than {$current}");
+        $this->assertTrue(version_compare($higher, $current, '>'), "{$higher} is not higher than {$current}");
+        $this->assertSame(max(array_map('intval', explode('.', $current))) >= 2,
+            strcmp($lower, $current) > 0 || strcmp($higher, $current) < 0,
+            "{$lower} and {$higher} against {$current}: the fixture must hold a misordered version exactly when one exists");
     }
 
     public function test_green_the_badge_clears_on_the_first_event_at_a_current_version_before_any_sweep(): void
@@ -144,13 +153,40 @@ class AnOutOfDateReporterIsBadgedTest extends FeedTestCase
         [$x, $y, $z] = array_map('intval', explode('.', $current));
         // The last non-zero component, one lower: below the constant by numeric precedence.
         $lower = $z > 0 ? [$x, $y, $z - 1] : ($y > 0 ? [$x, $y - 1, 0] : [$x - 1, 0, 0]);
+        $misordered = $this->misordered([$x, $y, $z]);
 
         return [
             'aimla-lower' => implode('.', $lower),
             'aimla-equal' => $current,
             'aimla-higher' => "{$x}.".($y + 10).'.'.$z,
+            ...$misordered,
             'aimla-unreadable' => "{$current}-dev",
         ];
+    }
+
+    /**
+     * The nearest version, one component away from the constant, that a string comparison puts on the wrong
+     * side of it, under the seat it belongs to. Empty where none exists: against a constant of only zeros and
+     * ones, such as `1.0.0`, the two orders agree on every version.
+     *
+     * @param  array{int, int, int}  $current
+     * @return array<string, string>
+     */
+    private function misordered(array $current): array
+    {
+        foreach ([1, 2, 0] as $part) {
+            for ($distance = 1; $distance <= $current[$part] + 10; $distance++) {
+                foreach (['aimla-lower' => -$distance, 'aimla-higher' => $distance] as $seat => $step) {
+                    $near = $current;
+                    $near[$part] += $step;
+                    if ($near[$part] >= 0 && (strcmp(implode('.', $near), implode('.', $current)) <=> 0) === -($step <=> 0)) {
+                        return [$seat => implode('.', $near)];
+                    }
+                }
+            }
+        }
+
+        return [];
     }
 
     /** @param  ?list<array<string, mixed>>  $events */

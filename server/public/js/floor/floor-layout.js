@@ -477,7 +477,7 @@ export const BAND_H = 160;
 /**
  * THE TWO-DOOR ELEVATOR's PLACE ON THE BAND (§ 4.2), in px: its leaves `dx` in from the band's left edge, `w` wide
  * and `h` tall, standing on the band's foot; its frame `frame` px each side and `header` px over them. The band's
- * drawing (`scene.js`'s `backWall()`) hangs it here, and the threshold below is its seam at its foot.
+ * drawing (`back-wall.js`'s `backWall()`) hangs it here, and the threshold below is its seam at its foot.
  */
 export const ELEVATOR = Object.freeze({ dx: 32, w: 84, h: 144, frame: 6, header: 14 });
 
@@ -643,4 +643,11 @@ export const SKY_PAINT = Object.freeze({
  */
 export function skyPaint(phase) {
     return SKY_PAINT[phase ?? 'unset'];
+}
+
+/** Whether a phase's sun is high enough to light a room's floor: it is up, and no window of the city is lit yet or still. */
+export function sunlit(phase) {
+    const sky = skyPaint(phase);
+
+    return sky.sun && sky.city_lit === 0;
 }

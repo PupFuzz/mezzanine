@@ -119,6 +119,11 @@ jobs:
       - name: Acceptance suite (hermetic — TLS stub on loopback, no credential, no network)
         run: python3 fleet-reporter/fleet-reporter.selftest.py
 
+      # THE LIGHT HOOKS (D1 § 2.4), Linux's alone: the shell step under dash and `bash --posix`, the in-memory tray
+      # under /dev/shm, and the flusher's drain of it. It takes minutes; its docstring owns what it proves.
+      - name: Light hook suite (hermetic — throwaway seats, no network)
+        run: python3 fleet-reporter/light-hook.selftest.py
+
       # THE LATENCY GATE, ON ITS OWN, SEQUENTIALLY. P-5 is a real requirement and it does have a
       # gate — it just cannot share a run with anything else, because the measurement is
       # load-sensitive enough that a concurrent step turns it into a coin flip. Running it as a

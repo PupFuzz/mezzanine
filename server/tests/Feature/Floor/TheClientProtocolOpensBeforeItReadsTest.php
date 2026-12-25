@@ -11,11 +11,10 @@ use Tests\TestCase;
  * fetch. Appendix B row 3's gate; fixtures `fx-snapshot-4` and `fx-membership`.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- * ⛔ THE WINDOW IS SCRIPTED, AND THAT IS NOT A WEAKENING. Against a live D2 the stream delivers a
- * message no sooner than one visibility lag after its row is inserted, so the 500 ms race would
- * need a snapshot response slower than that to be reachable at all. The harness schedules
- * deliveries and response times on its own clock; the client cannot tell a scripted 500 ms from a
- * real 2.5 s, and the ordering it is being tested on is the same ordering either way.
+ * ⛔ THE WINDOW IS SCRIPTED, AND THAT IS NOT A WEAKENING. Against a live D2 the race is
+ * whichever of one stream tick and one snapshot response is slower, which no test can hold. The harness
+ * schedules deliveries and response times on its own clock, and the ordering the client is tested on is
+ * the same ordering either way.
  *
  * ⛔ THREE DELTAS, THREE SIDES OF THE WATERMARK. `watermark` delivers one BELOW the snapshot's
  * version, one AT it, and one ABOVE, because "discard what the snapshot already contains" has two
@@ -34,6 +33,9 @@ use Tests\TestCase;
 class TheClientProtocolOpensBeforeItReadsTest extends TestCase
 {
     use DrivesTheFleetClientModule;
+
+    /** When `no_watermark`'s connect read answers, and drains the delta buffered behind it. */
+    private const DRAINS_AT = 500;
 
     /** G2 — every in-window delta is held, and the watermark decides which of them survives. */
     public function test_the_connect_window_is_buffered_and_drained_against_the_snapshot(): void
@@ -67,12 +69,17 @@ class TheClientProtocolOpensBeforeItReadsTest extends TestCase
             'a delta below the snapshot’s own version was merged into it');
         $this->assertNotNull($this->finalSeats($result)['aimla-pm']['action'],
             'the snapshot’s `action` was cleared by a delta older than the snapshot');
+
+        // As the connect's read drains, too: the read behind the live stream answers after it, and its
+        // rows would put a wrongly cleared `action` back.
+        $this->assertSame($fixture['final'], $this->recordAt($result, self::DRAINS_AT)['seats'],
+            'a delta below the snapshot’s own version was merged into it as the connect’s read drained');
     }
 
     /** C4 — T40: a heartbeat OLDER than the held `fleet{}` is dropped, so no check runs. */
     public function test_a_stale_heartbeats_fleet_object_is_not_admitted(): void
     {
-        $this->assertCount(1, $this->snapshotRequests($this->replay('stale_heartbeat')),
+        $this->assertCount(2, $this->snapshotRequests($this->replay('stale_heartbeat')),
             'an out-of-order heartbeat walked `seats_total` backwards and minted a disagreement');
     }
 
@@ -89,8 +96,8 @@ class TheClientProtocolOpensBeforeItReadsTest extends TestCase
         $this->assertSame($fixture['final'], $this->finalSeats($result),
             'the discovered install is not held as the run states it');
 
-        $this->assertCount(2, $this->snapshotRequests($result),
-            'the discovery is not ONE fetch: the connect read plus the discovery is two, and any '
+        $this->assertCount(3, $this->snapshotRequests($result),
+            'the discovery is not ONE fetch: the connect’s two reads plus the discovery is three, and any '
             .'more is the scoped re-read this design removed');
 
         $this->assertSame(['/api/fleet/seats/win-1'], $this->seatRequests($result),
@@ -120,7 +127,7 @@ class TheClientProtocolOpensBeforeItReadsTest extends TestCase
             $result = $this->replay($run);
 
             $this->assertSame($fixture['final'], $this->finalSeats($result), "[{$run}] final map");
-            $this->assertCount(3, $this->snapshotRequests($result),
+            $this->assertCount(4, $this->snapshotRequests($result),
                 "[{$run}] the refused discovery spent its (N, M) pair, so the disagreement never got "
                 .'its one check');
         }
@@ -146,7 +153,7 @@ class TheClientProtocolOpensBeforeItReadsTest extends TestCase
         $this->assertSame($fixture['final'], $this->finalSeats($result));
         $this->assertSame(7002, $this->finalSeats($result)['win-1']['state_version'],
             'the discovery’s older row replaced the version the stream had already advanced');
-        $this->assertCount(2, $this->snapshotRequests($result));
+        $this->assertCount(3, $this->snapshotRequests($result));
         $this->assertCount(1, $this->seatRequests($result));
     }
 
@@ -159,14 +166,14 @@ class TheClientProtocolOpensBeforeItReadsTest extends TestCase
         $this->assertSame($fixture['final'], $this->finalSeats($result));
 
         // At 5500 ms a second, newer `fleet{}` is admitted while the first discovery is still in
-        // flight. It must spend nothing and issue nothing: two requests so far, not three.
-        $this->assertCount(2, array_filter($this->recordAt($result, 5500)['requests'],
+        // flight. It must spend nothing and issue nothing: three requests so far, not four.
+        $this->assertCount(3, array_filter($this->recordAt($result, 5500)['requests'],
             static fn (string $p): bool => $p === '/api/fleet/snapshot'),
             'a second discovery was issued while one was already in flight');
 
         // And when the first ends without resolving the newer disagreement, the check runs once
         // more against what the client then holds.
-        $this->assertCount(3, $this->snapshotRequests($result),
+        $this->assertCount(4, $this->snapshotRequests($result),
             'the disagreement the finished discovery did not resolve was never re-examined');
     }
 
@@ -224,9 +231,11 @@ class TheClientProtocolOpensBeforeItReadsTest extends TestCase
         // P3 — the drain merges without the comparison: the below-watermark clear lands.
         $nowm = $this->replay('no_watermark', $this->plantedClient(FleetClientPlants::NOWM[0]));
 
-        $this->assertNull($this->finalSeats($nowm)['aimla-pm']['action'],
+        $drained = $this->recordAt($nowm, self::DRAINS_AT)['seats']['aimla-pm'];
+
+        $this->assertNull($drained['action'],
             'P3 did not bite: the comparison was removed and the stale clear still did not land');
-        $this->assertSame(48218, $this->finalSeats($nowm)['aimla-pm']['state_version']);
+        $this->assertSame(48218, $drained['state_version']);
 
         // P3′ — THE SAME PLANT CANNOT FAIL ON `watermark`, which is why `no_watermark` exists. Every
         // buffered delta there is above the snapshot's version, so merging without the comparison
@@ -242,7 +251,7 @@ class TheClientProtocolOpensBeforeItReadsTest extends TestCase
         // P12 — T40 removed: the stale heartbeat's `fleet{}` is admitted and mints a disagreement.
         $not40 = $this->replay('stale_heartbeat', $this->plantedClient(FleetClientPlants::NOT40[0]), [], true);
 
-        $this->assertCount(2, $this->snapshotRequests($not40),
+        $this->assertCount(3, $this->snapshotRequests($not40),
             'P12 did not bite: the ordering filter was removed and the stale heartbeat still issued '
             .'nothing');
 
@@ -268,8 +277,8 @@ class TheClientProtocolOpensBeforeItReadsTest extends TestCase
         // P11 — the trigger never fires, so the install is never discovered.
         $notrigger = $this->replay('leg_c', $this->plantedClient(FleetClientPlants::NOTRIGGER[0]));
 
-        $this->assertCount(1, $this->snapshotRequests($notrigger),
-            'P11 did not bite: the discovery was removed and a second snapshot was still fetched');
+        $this->assertCount(2, $this->snapshotRequests($notrigger),
+            'P11 did not bite: the discovery was removed and a snapshot beyond the connect’s two was still fetched');
         $this->assertArrayNotHasKey('win-2', $this->finalSeats($notrigger));
 
         // P6b — G4's per-record assertion: patching into an empty object makes win-1 reach 7002 at
@@ -283,7 +292,7 @@ class TheClientProtocolOpensBeforeItReadsTest extends TestCase
         // P22 — a failed discovery keeps the pair spent.
         $spend = $this->replay('discovery_fails', $this->plantedClient(FleetClientPlants::SPEND[0]));
 
-        $this->assertCount(2, $this->snapshotRequests($spend),
+        $this->assertCount(3, $this->snapshotRequests($spend),
             'P22 did not bite: the refund was removed and the disagreement was still re-checked');
         $this->assertArrayNotHasKey('win-1', $this->finalSeats($spend));
 
@@ -292,20 +301,20 @@ class TheClientProtocolOpensBeforeItReadsTest extends TestCase
 
         $this->assertNotSame([], $okonly['rejections'],
             'P23 did not bite: the body check was removed and the non-object body still did not throw');
-        $this->assertCount(2, $this->snapshotRequests($okonly),
+        $this->assertCount(3, $this->snapshotRequests($okonly),
             'P23 did not bite on the request count: the throw did not strand the in-flight pair');
 
         // P24 — a second discovery is issued while one is in flight.
         $overlap = $this->replay('discovery_overlap', $this->plantedClient(FleetClientPlants::OVERLAP[0]), [], true);
 
-        $this->assertCount(3, array_filter($this->recordAt($overlap, 5500)['requests'],
+        $this->assertCount(4, array_filter($this->recordAt($overlap, 5500)['requests'],
             static fn (string $p): bool => $p === '/api/fleet/snapshot'),
             'P24 did not bite: the one-at-a-time guard was removed and no extra fetch was issued');
 
         // P25 — the check never re-runs when a discovery ends.
         $norecheck = $this->replay('discovery_overlap', $this->plantedClient(FleetClientPlants::NORECHECK[0]));
 
-        $this->assertCount(2, $this->snapshotRequests($norecheck),
+        $this->assertCount(3, $this->snapshotRequests($norecheck),
             'P25 did not bite: the re-check was removed and the third discovery still ran');
         $this->assertArrayNotHasKey('win-2', $this->finalSeats($norecheck));
 
