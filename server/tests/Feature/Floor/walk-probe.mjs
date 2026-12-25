@@ -26,7 +26,7 @@
  *   `stack`    — `floorStackOrder(desks, walkers)` for each `{ desks, walkers }` (H11, H16, H18).
  *   `draw`     — `resources/characters/seed.js`'s `draw(key, field)` for each `[key, field]` — the seeded draw H4 re-derives
  *                a departure's wait from, read from the character tree itself.
- *   `snack-chain` — card#12785: each key's chain of snack breaks as `scene.js`'s `snackBreaks()` derives it, over whole
+ *   `snack-chain` — card#12785: each key's chain of snack breaks as `trips.js`'s `snackBreaks()` derives it, over whole
  *                days and over the window a page at each given instant reads (AT-D3-32).
  *   `restroom` / `restroom-chain` — card#12786: the restroom's constants and the waiting spots from a given threshold
  *                (card#12841: none in a given `lane`, as the scene calls it); each key's restroom chain and snack chain
@@ -44,7 +44,7 @@
  *   `turn-touched` — card#12466 (AT-D3-36): a seat's walk and the turn-round a later scene drew from it, handed to
  *                `EffectsInFlight` over a render touching the seat by its row and side alone and by each other clause of
  *                the walk note's item 6 as well — whether the turn is held, per clause.
- *   `turn-blind` — card#12466 (AT-D3-36): each case's walk handed to `scene.js`'s `turnRound()` at each of its instants, both
+ *   `turn-blind` — card#12466 (AT-D3-36): each case's walk handed to `walks.js`'s `turnRound()` at each of its instants, both
  *                ways, as drawn and with every label stripped (each leg's `why` and `plate`, the queue part, `leg_kind`, the
  *                animation id, the cause), over stand-in straight routes — every pair of answers that differ, and how many
  *                cases turned a figure on the floor, in the cab and inside a restroom door.
@@ -334,7 +334,7 @@ if (input.mode === 'shipped') {
 // card#12846: EVERY WALK a floor's map routes, both ways, on the walker's own body's lattice — each seat's to and from the
 // elevator's threshold (A2, A1), the tall snack table's spot 0 (A25) and the restroom door's threshold (A26), and each of
 // its interns' stools to and from the same threshold (A10), the low table's spot 0 (A25) and the door's threshold (A26).
-// Spot 0 and the threshold are § 12's *Snack spot* and *Restroom threshold* as `scene.js`'s `snackCorner()` and
+// Spot 0 and the threshold are § 12's *Snack spot* and *Restroom threshold* as `trips.js`'s `snackCorner()` and
 // `restroomDoor()` derive them — the front-left corner or its mirror, the first cell open at any tier; under the door's
 // centre or the nearest cell on its row open at `clear`, ties to the left — through the same `route.js` primitives.
 // Every walk carries its tier and, for a seat, whether it kept off its own couch (`furniture`, card#12513), and its drawn
@@ -395,7 +395,7 @@ if (input.mode === 'walks') {
         walk('seat', d, null, 'A26 home', spots['restroom-door'], d.anchor, d.anchor);
 
         for (const s of stoolSlots(f.box, CHARACTER)) {
-            // the intern's stool foot (`scene.js`'s `slotFoot()`): its slot's bottom-centre in the desk's box
+            // the intern's stool foot (`walk-parts.js`'s `slotFoot()`): its slot's bottom-centre in the desk's box
             const foot = { x: d.box.x + s.x + s.w / 2, y: d.box.y + s.y + s.h };
 
             walk('intern', d, s.index, 'A10 out', foot, f.door, foot);

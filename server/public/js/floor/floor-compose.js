@@ -17,7 +17,7 @@
  * ⛔ ONE INPUT ASSEMBLY FOR THE SCENE. `buildScene(frame, input)` reads the members `SCENE_INPUT_KEYS` lists: the
  * page's art (`artInputs()`, from the furniture box, `loadArt()`'s answer and the page's measurer), and per
  * frame the documents the client holds and the render's own state, joined by `sceneInput()`. `Tests\Feature\Floor\TheFloorCompositionIsOneForBothScreensTest`
- * holds the list equal to the `input.<member>` reads in `scene.js`, and holds that `assignSlots()` and
+ * holds the list equal to the `input.<member>` reads in `scene.js`, `trips.js` and `walks.js`, and holds that `assignSlots()` and
  * `mapReservation()` are called here and nowhere else.
  */
 
@@ -246,7 +246,7 @@ export function composeFloor(floor, building, seatsByRoom) {
 /**
  * Every member `buildScene()` reads off its input — the art's, the documents', the render's, and the members the floor
  * screen's in-flight effects add (the list's last line). `TheFloorCompositionIsOneForBothScreensTest` holds it equal to
- * `scene.js`'s reads.
+ * `scene.js`'s, `trips.js`'s and `walks.js`'s reads.
  */
 export const SCENE_INPUT_KEYS = Object.freeze([
     'box', 'measure', 'character', 'draw', 'crest', 'headClear', 'themes',

@@ -723,6 +723,46 @@ const ROWS = {
     },
   },
 
+  'panel-over': {
+    what: 'with a desk\'s panel open over the cap floor, each label or mark overlapping it lies under it, read at the middle of the overlap',
+    base: { run: capFloor(), media: REDUCE },
+    plants: [['the stage no stacking context, its labels\' depths competing with the panel\'s', { plant: [P('css/mezzanine.css', '    isolation: isolate;\n', '')] }]],
+    async run(chrome, c) {
+      const p = await open(chrome, c);
+      if (p.failed) return { defects: [p.failed], facts: {} };
+      try {
+        await p.ev(`document.querySelector('.floor3d-name[data-key="aimla-pm"]').click()`);
+        await p.settle();
+        // Every label is given the pointer for the read, so `elementsFromPoint()` answers paint order for a mark too.
+        const r = await p.ev(`(() => {
+          const panel = document.getElementById('floor-panel');
+          const box = panel.getBoundingClientRect();
+          const depth = Number(getComputedStyle(panel).zIndex);
+          const under = [];
+          for (const e of document.querySelectorAll('.floor3d-labels > *')) {
+            const b = e.getBoundingClientRect();
+            const [l, t, right, bottom] = [Math.max(b.left, box.left), Math.max(b.top, box.top), Math.min(b.right, box.right), Math.min(b.bottom, box.bottom)];
+            if (right - l < 2 || bottom - t < 2 || e.hasAttribute('data-culled') || getComputedStyle(e).display === 'none') continue;
+            const was = e.style.pointerEvents;
+            e.style.pointerEvents = 'auto';
+            const stack = document.elementsFromPoint((l + right) / 2, (t + bottom) / 2);
+            e.style.pointerEvents = was;
+            const mine = stack.findIndex((x) => e.contains(x));
+            if (mine >= 0) under.push({ text: e.textContent.trim().slice(0, 40), depth: Number(e.style.zIndex), over: mine < stack.findIndex((x) => panel.contains(x)) });
+          }
+          return { open: !panel.hidden, depth, under };
+        })()`);
+        const d = [];
+        if (!r.open) d.push('CONTROL: the panel is not open');
+        const deeper = r.under.filter((u) => u.depth > r.depth);
+        if (deeper.length === 0) d.push(`CONTROL: no label under the panel carries a depth past the panel's ${r.depth} — the row measured nothing`);
+        const over = r.under.filter((u) => u.over);
+        if (over.length > 0) d.push(`${over.length} of the ${r.under.length} labels under the panel are drawn over it: ${over.slice(0, 3).map((u) => `"${u.text}" at ${u.depth}`).join(', ')}`);
+        return { defects: d, facts: { panel: r.depth, under: r.under.length, deeper: deeper.length, over: over.length } };
+      } finally { p.close(); }
+    },
+  },
+
   camera: {
     what: 'the camera: a drag down never takes the eye below the floor, a right-drag and Shift + ArrowUp carry the eye into the office and stop it at the back wall, a pan across stops it at each side wall, a vertical pan slides along the floor, Fit returns to the home tilt, the zoom-in button brings the eye closer and zoom-out takes it back, Page Up / Page Down and Alt + a vertical drag raise and lower the eye and the target together within the room\'s height and turn nothing, and with the target on the floor Page Down lowers the eye alone, tilting toward level, and Page Up retraces it, Shift + a left-drag still pans along the floor, a wheel at the dolly limit scrolls the page',
     base: { run: quiet(), media: REDUCE },

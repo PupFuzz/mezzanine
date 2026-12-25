@@ -86,7 +86,7 @@
 #       way (card#11795): absent for the same reason. Its `starts` row is the `browser-smoke` job.
 #   `sleeper-zs.browser.mjs` — the same browser, resolved the same way (card#12187): absent for
 #       the same reason.
-#   `floor3d.browser.mjs --selftest`, its `url`, `camera`, `cutaway`, `loop`, `labels`, `face`, `budget`, `churn` and
+#   `floor3d.browser.mjs --selftest`, its `url`, `panel-over`, `camera`, `cutaway`, `loop`, `labels`, `face`, `budget`, `churn` and
 #       `first` and `furnished` rows — the same browser (card#13033 stage 2): each times a gesture, a tween, a frame rate or a load on
 #       the shell, which nobody has measured on a runner. Its `still` and `no-webgl` rows are the `browser-smoke` job's.
 #

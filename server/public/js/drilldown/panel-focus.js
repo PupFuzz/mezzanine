@@ -2,14 +2,11 @@
  * THE KEYBOARD AND THE DRILL-DOWN — `docs/design/FLOOR.md § 4.3`: where focus goes as the panel opens over the floor, is
  * repainted, and closes back to it.
  *
- * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ THE PANEL IS NOT MODAL. Focus moves into it when a desk opens it and nothing holds it there: the floor stays in the
  * tab order, and a render moves focus only for a press that asked for it or a control the render itself took away.
  *
  * ⛔ FOCUS IS GIVEN BACK, NEVER TAKEN. A panel that closes hands on the focus it held; a reader who had already gone
  * elsewhere on the page — a retirement closes the panel with nobody pressing anything — is left where he is.
- *
- * The page's elements are arguments, so the module names no id and builds no URL.
  */
 
 export class PanelFocus {
@@ -22,14 +19,16 @@ export class PanelFocus {
     /** The seat a press is opening the panel on, until the panel is drawn over it. */
     #entering = null;
 
-    /** The seat the panel was last drawn over. */
+    /** The last press: its seat, and the element a close over that seat goes to first, or `null`. */
+    #opener = { seatId: null, place: null };
+
     #seat = null;
 
     /**
      * @param {Document} document
      * @param {HTMLElement} panel
      * @param {function(string): Array<?Element>} places where focus goes as the panel over a seat closes, best first, each
-     *        element as the page has it then
+     *        element as the page has it then — after the one the press that opened it named (`opening()`)
      */
     constructor(document, panel, places) {
         this.#document = document;
@@ -37,9 +36,13 @@ export class PanelFocus {
         this.#places = places;
     }
 
-    /** A desk was pressed: the panel takes focus when it is drawn over this seat. */
-    opening(seatId) {
+    /**
+     * A desk was pressed: the panel takes focus when it is drawn over this seat, and a close gives it back to `place` —
+     * what was pressed, where the page keeps that element — before any of its other places.
+     */
+    opening(seatId, place = null) {
         this.#entering = seatId;
+        this.#opener = { seatId, place };
     }
 
     /**
@@ -54,7 +57,6 @@ export class PanelFocus {
         });
     }
 
-    /** One render of the open panel over `seatId`, `draw` filling it. */
     paint(seatId, draw) {
         const focused = this.#document.activeElement;
         const held = this.#panel.contains(focused) ? focused : null;
@@ -80,8 +82,11 @@ export class PanelFocus {
         this.#panel.hidden = true;
 
         if (held) {
-            this.#places(this.#seat).some((place) => {
-                place?.focus({ preventScroll: true });
+            const pressed = this.#opener.seatId === this.#seat ? this.#opener.place : null;
+
+            // The list is below the drawing, out of the window by then: only its row is scrolled to.
+            [pressed, ...this.#places(this.#seat)].some((place) => {
+                place?.focus({ preventScroll: place !== pressed });
 
                 return place !== null && this.#document.activeElement === place;
             });

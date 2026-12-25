@@ -71,7 +71,7 @@ import { rasterise, textureSize } from './svg-texture.js';
 import { REPLAY_LOOP, heldAt } from './clip-clock.js';
 import { onTerm } from './terms.js';
 import { screenMatrix } from './monitor-screen.js';
-import { leafLevel } from '../floor/scene.js';
+import { leafLevel } from '../floor/trips.js';
 import { SKY_PAINT } from '../floor/floor-layout.js';
 import { skyMarks } from '../floor/window-light.js';
 import { CAB_SHADE, CAB_STYLE, LEAF_OPEN, cabTheme, rideLeafLevel } from '../floor/cab-paint.js';

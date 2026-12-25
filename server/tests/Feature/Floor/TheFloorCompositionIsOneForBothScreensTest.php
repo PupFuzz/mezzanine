@@ -17,8 +17,9 @@ use Tests\TestCase;
  *  · `assignSlots(` and `mapReservation(` — § 3.2's slot function and the map's reservation read, defined in
  *    `floor-layout.js` — are CALLED in `floor-compose.js` and in no other module under `public/js`, comments blanked; a
  *    second call site is a second answer to *which desk does this seat hold*;
- *  · `SCENE_INPUT_KEYS` is exactly the set of `input.<member>` reads in `floor/scene.js`, comments blanked — so a member
- *    the scene starts reading, or one it stops reading, reds here rather than leaving a caller's input short.
+ *  · `SCENE_INPUT_KEYS` is exactly the set of `input.<member>` reads in `floor/scene.js`, `floor/trips.js` and
+ *    `floor/walks.js` (which `buildScene()` hands its input), comments blanked — so a member the scene starts reading, or
+ *    one it stops reading, reds here rather than leaving a caller's input short.
  *
  * ⚠ WHAT IT DOES NOT HOLD: that the hoist changed no behaviour. That is every existing floor test's, run unchanged over the
  * hoisted code (plan § 8 item 1's control). `placeRooms(` has a second legitimate caller, `floor/door-view.js` (the door
@@ -82,6 +83,10 @@ class TheFloorCompositionIsOneForBothScreensTest extends TestCase
         ] as $what => [$from, $to]) {
             $this->assertNotSame([], $this->sceneInputDefects($this->mutatedModules(['floor-compose.js', $from, $to])), "CONTROL ({$what}) did not bite");
         }
+
+        $this->assertNotSame([], $this->sceneInputDefects($this->mutatedModules(['trips.js',
+            'SNACK_RETURN_LINES[effect.return_line], input.measure, effect)', 'SNACK_RETURN_LINES[effect.return_line], input.camera, effect)'])),
+            'CONTROL (a member the trips alone read, on no list) did not bite');
     }
 
     /** @return list<string> */
@@ -128,16 +133,17 @@ class TheFloorCompositionIsOneForBothScreensTest extends TestCase
     private function sceneInputDefects(string $floorDir): array
     {
         $keys = $this->probe([], $floorDir)['scene_input_keys'];
-        preg_match_all('/(?<![\w$])input\.([A-Za-z_$][\w$]*)/', ModuleSpecifiers::withoutComments((string) file_get_contents($floorDir.'/scene.js')), $m);
+        preg_match_all('/(?<![\w$])input\.([A-Za-z_$][\w$]*)/', implode("\n", array_map(
+            static fn (string $file): string => ModuleSpecifiers::withoutComments((string) file_get_contents("{$floorDir}/{$file}")), ['scene.js', 'trips.js', 'walks.js'])), $m);
         $reads = array_values(array_unique($m[1]));
         sort($reads);
         $declared = $keys;
         sort($declared);
 
         if ($reads === []) {
-            return ['scene.js reads no input member — the comparison read nothing'];
+            return ['scene.js, trips.js and walks.js read no input member — the comparison read nothing'];
         }
 
-        return $declared === $reads ? [] : ['SCENE_INPUT_KEYS is '.json_encode($declared).' and scene.js reads '.json_encode($reads)];
+        return $declared === $reads ? [] : ['SCENE_INPUT_KEYS is '.json_encode($declared).' and scene.js, trips.js and walks.js read '.json_encode($reads)];
     }
 }

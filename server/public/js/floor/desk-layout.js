@@ -930,14 +930,14 @@ export const NOT_DRAWN_MEMBERS = Object.freeze({
     model_label: 'the drill-down\'s and the desk list\'s (Q1 B)',
     oldest_badge_since: 'the drill-down\'s and the desk list\'s (Q1 B); the desk draws the badge row and the flag',
     // § 6.2 A25 (card#12749): the snack trip is drawn on the FLOOR, as a walker, never on the desk.
-    snack_held: "the seat's snack trip (§ 6.2 A25) — drawn by the scene as the trip's walker on the floor (`floor/scene.js`'s "
+    snack_held: "the seat's snack trip (§ 6.2 A25) — drawn by the scene as the trip's walker on the floor (`floor/trips.js`'s "
         + "`snackCorner()`'s `plan()`), never as a desk element; the desk it leaves draws its empty chair and no task bubble, "
         + "every other fact kept (`in-flight.js`'s `awayDesk()`)",
     snack_interns_held: "the interns' snack trips (§ 6.2 A25) — drawn by the scene as each intern's walker on the floor, never "
         + 'as a desk element; the stool it leaves draws empty',
     // § 6.2 A26 (card#12786): the restroom break is drawn on the FLOOR, as a walker and the door, never on the desk.
     restroom_held: "the seat's restroom break (§ 6.2 A26) — drawn by the scene as the break's walker on the floor and the "
-        + "restroom door's leaf and sign (`floor/scene.js`'s `restroomDoor()`), never as a desk element; the desk it leaves draws "
+        + "restroom door's leaf and sign (`floor/trips.js`'s `restroomDoor()`), never as a desk element; the desk it leaves draws "
         + "its empty chair and no task bubble, every other fact kept (`in-flight.js`'s `awayDesk()`)",
     restroom_interns_held: "the interns' restroom breaks (§ 6.2 A26) — drawn by the scene as each intern's walker on the floor, "
         + 'never as a desk element; the stool it leaves draws empty',

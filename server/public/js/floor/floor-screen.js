@@ -106,7 +106,7 @@ import { keyOf } from '../wire/seat-key.js';
 /** § 9 F17: what the floors a screen still holds are labelled while the last request failed. */
 export const LAST_KNOWN_LAYOUT = 'last known layout';
 
-/** A trip's walker that carries no thought, out or home (card#13521: `scene.js`'s `tripThoughts()` shape). */
+/** A trip's walker that carries no thought, out or home (card#13521: `trips.js`'s `tripThoughts()` shape). */
 const NO_THOUGHTS = Object.freeze({ thought: null, return_thought: null });
 
 /** The path segments each route kind puts between the floor's segment and the seat's (§ 4.4): the 3-D floor's `3d`. */
@@ -259,10 +259,10 @@ export class FloorScreen {
     /** The timer that ends the next walk in flight with a paint-only refresh, or `null`. */
     #walkTimer = null;
 
-    /** card#12749: the snack corner of the last scene built (`scene.js`'s `snackCorner()`), or `null`. */
+    /** card#12749: the snack corner of the last scene built (`trips.js`'s `snackCorner()`), or `null`. */
     #snack = null;
 
-    /** card#12786: the restroom of the last scene built (`scene.js`'s `restroomDoor()`), or `null`. */
+    /** card#12786: the restroom of the last scene built (`trips.js`'s `restroomDoor()`), or `null`. */
     #restroom = null;
 
     /** Who is handed a walk's paint-only refresh — the page's paint, the harness's record. */

@@ -278,7 +278,7 @@ class TheListViewRendersEveryDeskMemberTest extends TestCase
         preg_match_all('/\bitems\(([^)]*)\)/', $body, $calls);
 
         foreach ($calls[1] as $argument) {
-            if (trim($argument) !== 'rest') {
+            if (trim($argument) !== 'lines, rest') {
                 $defects[] = "paintDesks() paints lines that are not the list view's own: `items({$argument})`";
             }
         }

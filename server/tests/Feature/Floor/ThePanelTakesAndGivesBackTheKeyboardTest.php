@@ -3,12 +3,14 @@
 namespace Tests\Feature\Floor;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /**
- * **The drill-down and the keyboard** — `docs/design/FLOOR.md` § 4.3: opening the panel from a desk moves focus into it,
- * Escape closes it, closing hands focus back to the desk, and no repaint takes focus or drops it. The page's own wiring
- * (`floor/floor-page.js`, which both floor routes run) started over the served page by `panel-keyboard-probe.mjs`.
+ * **The keyboard, the drill-down and the Desks list** — `docs/design/FLOOR.md` § 4.3: opening the panel from a desk moves
+ * focus into it, Escape closes it, closing hands focus back to where it was opened, and no repaint takes focus or drops
+ * it; and § 4.5: a repaint keeps focus on a row of the list. The page's own wiring (`floor/floor-page.js`, which both
+ * floor routes run) started over the served page by `panel-keyboard-probe.mjs`.
  *
  * ⚠ WHAT A GREEN HERE IS NOT: evidence of either renderer's own desks, or that a browser answers the module's selectors as
  * the probe's stand-in document does.
@@ -23,6 +25,10 @@ class ThePanelTakesAndGivesBackTheKeyboardTest extends TestCase
     private const OTHER = 'aimla-impl-1';
 
     private const DESK = 'desk:'.self::SEAT;
+
+    private const ROW = 'row:'.self::SEAT;
+
+    private const ARRIVAL = 'aimla-arrival';
 
     protected function probeScript(): string
     {
@@ -39,13 +45,78 @@ class ThePanelTakesAndGivesBackTheKeyboardTest extends TestCase
         ], $this->focus(['the page loads', 'the desk is opened from the drawing', 'the page repaints', 'Escape is pressed']));
     }
 
-    /** To the drawn desk whichever way it was opened, and there it stays: the list's rows are rebuilt on every paint. */
     public function test_a_close_gives_focus_back_to_the_desk_and_a_repaint_leaves_it_there(): void
     {
         $this->assertSame([self::DESK, false], $this->last(['the desk is opened from the drawing', 'Close is pressed']));
-        $this->assertSame([self::DESK, false], $this->last(['the desk is opened from the list', 'Close is pressed', 'the page repaints']));
         $this->assertSame(['desk:'.self::OTHER, false],
             $this->last(['the desk is opened from the drawing', 'another desk is opened from the drawing', 'Close is pressed']));
+    }
+
+    /** A desk opened from the list goes back to its row; one then opened from the drawing goes back to the drawing. */
+    #[DataProvider('routes')]
+    public function test_a_close_gives_focus_back_to_the_row_the_desk_was_opened_from(string $suffix): void
+    {
+        $this->assertSame([self::ROW, false], $this->last(['the desk is opened from the list', 'Close is pressed', 'the page repaints'], suffix: $suffix));
+        $this->assertSame(['desk:'.self::OTHER, false],
+            $this->last(['the desk is opened from the list', 'another desk is opened from the drawing', 'Close is pressed'], suffix: $suffix));
+        $this->assertSame([self::DESK, false],
+            $this->last(['the desk is opened from the list', 'Escape is pressed', 'the desk is opened from the drawing', 'Close is pressed'], suffix: $suffix));
+    }
+
+    /** The list is below the drawing, out of the window by then: a close to a row brings it into view, one to a desk moves nothing. */
+    #[DataProvider('routes')]
+    public function test_a_close_scrolls_to_a_row_and_never_to_a_drawn_desk(string $suffix): void
+    {
+        $this->assertSame([[self::ROW, true], [self::DESK, false]], $this->closes($suffix));
+
+        foreach (['true', 'false'] as $always) {
+            $planted = $this->mutatedModules(['../drilldown/panel-focus.js', 'preventScroll: place !== pressed', "preventScroll: {$always}"]);
+            $this->assertNotSame([[self::ROW, true], [self::DESK, false]], $this->closes($suffix, $planted), "CONTROL (preventScroll always {$always}) did not bite");
+        }
+    }
+
+    /** @return list<array{string, bool}> where a close goes and whether it scrolls there, opened from the list and from the drawing */
+    private function closes(string $suffix, ?string $dir = null): array
+    {
+        return array_map(function (string $opened) use ($suffix, $dir): array {
+            $seen = $this->steps(['the page loads', $opened, 'Escape is pressed'], "/floor/aimla{$suffix}", $dir);
+
+            return [end($seen)['focus'], end($seen)['scrolled']];
+        }, ['the desk is opened from the list', 'the desk is opened from the drawing']);
+    }
+
+    /** The reader stays on a row while its own lines change, others come and go, and the list is put in another order. */
+    #[DataProvider('routes')]
+    public function test_a_repaint_leaves_the_reader_on_the_row_and_the_list_true(string $suffix): void
+    {
+        $seen = array_column($this->steps(['the page loads', "the reader goes to the desk's row", 'the page repaints', "the desk's card ends",
+            'another agent is retired', 'an agent arrives', 'the rows are turned round', 'the page repaints again'], "/floor/aimla{$suffix}"), null, 'step');
+
+        $this->assertSame(['body', ...array_fill(0, 7, self::ROW)], array_column($seen, 'focus'));
+
+        $rows = array_map(static fn (array $step): array => array_combine(array_map(basename(...), array_column($step['rows'], 1)), array_column($step['rows'], 2)), $seen);
+        $here = array_keys($rows['the page loads']);
+        $left = array_values(array_diff($here, [self::OTHER]));
+
+        $this->assertSame([self::SEAT, self::OTHER], array_slice($here, 0, 2));
+        $this->assertStringContainsString('ingest endpoint', implode("\n", $rows['the page loads'][self::SEAT]));
+        $this->assertStringNotContainsString('ingest endpoint', implode("\n", $rows["the desk's card ends"][self::SEAT]));
+        $this->assertStringContainsString('ingest endpoint', implode("\n", $rows["the desk's card ends"][self::OTHER]));
+        $this->assertSame($left, array_keys($rows['another agent is retired']));
+        $this->assertSame([...$left, self::ARRIVAL], array_keys($rows['an agent arrives']));
+        $this->assertSame([self::ARRIVAL, ...array_reverse($left)], array_keys($rows['the rows are turned round']));
+        $this->assertSame([...$left, self::ARRIVAL], array_keys($rows['the page repaints again']));
+
+        foreach ($seen['the page repaints again']['rows'] as [$name, $href]) {
+            $this->assertStringStartsWith(basename($href), $name);
+            $this->assertStringStartsWith("/floor/aimla{$suffix}/", $href);
+        }
+    }
+
+    /** @return array<string, array{0: string}> */
+    public static function routes(): array
+    {
+        return ['the 2-D page' => [''], 'the 3-D page' => ['/3d']];
     }
 
     /** With no desk to go back to, focus stays on the drawing the desk stood in. */
@@ -68,7 +139,7 @@ class ThePanelTakesAndGivesBackTheKeyboardTest extends TestCase
     {
         $seen = $this->steps(['the page loads', 'the desk is opened from the drawing', 'a message is being typed', 'the page repaints']);
 
-        $this->assertSame(['compose-text', true, 'half a sen', false], array_slice(array_values(end($seen)), 1));
+        $this->assertSame(['compose-text', true, 'half a sen', false], array_slice(array_values(end($seen)), 1, 4));
 
         // The floor stays usable under the panel: a reader who went back to it is not pulled in again.
         $this->assertSame(['desk:'.self::OTHER, true],
@@ -79,10 +150,10 @@ class ThePanelTakesAndGivesBackTheKeyboardTest extends TestCase
     public function test_a_half_written_message_outlives_the_card_it_was_for(): void
     {
         $typing = $this->steps(['the page loads', 'the desk is opened from the drawing', 'a message is being typed', "the desk's card ends"]);
-        $this->assertSame(['compose-text', true, 'half a sen', true], array_slice(array_values(end($typing)), 1));
+        $this->assertSame(['compose-text', true, 'half a sen', true], array_slice(array_values(end($typing)), 1, 4));
 
         $empty = $this->steps(['the page loads', 'the desk is opened from the drawing', 'the reader goes to the message box', "the desk's card ends"]);
-        $this->assertSame(['floor-panel', true, '', true], array_slice(array_values(end($empty)), 1));
+        $this->assertSame(['floor-panel', true, '', true], array_slice(array_values(end($empty)), 1, 4));
     }
 
     /** The page's one message box, over two desks in turn. */
@@ -117,7 +188,7 @@ class ThePanelTakesAndGivesBackTheKeyboardTest extends TestCase
         $typing = ['the desk is opened from the drawing', 'a message is being typed'];
 
         foreach ([
-            'a panel that never takes focus' => [['floor-page.js', "        panelFocus.opening(seatId);\n", ''],
+            'a panel that never takes focus' => [['floor-page.js', "        panelFocus.opening(seatId, link);\n", ''],
                 ['the desk is opened from the drawing'], ['floor-panel', true]],
             'a repaint that takes focus' => [[$module, "            this.#entering = null;\n", ''],
                 [...$typing, 'the page repaints'], ['compose-text', true]],
@@ -129,6 +200,12 @@ class ThePanelTakesAndGivesBackTheKeyboardTest extends TestCase
                 [...$typing, "the desk's card ends"], ['compose-text', true]],
             'a refusal that disables the box being typed in' => [['../drilldown/main.js', 'text.readOnly = !view.enabled;', 'text.disabled = !view.enabled;'],
                 [...$typing, "the desk's card ends"], ['compose-text', true]],
+            'a list that puts new rows in on every paint' => [['floor-page.js', 'deskRows.get(key) ?? deskRow(', 'deskRow('],
+                ["the reader goes to the desk's row", 'the page repaints'], [self::ROW, false]],
+            'an ordering that moves the row the reader is on' => [['../wire/arrange.js', 'child !== focused && ', ''],
+                ["the reader goes to the desk's row", 'the rows are turned round'], [self::ROW, false]],
+            'a close that forgets the row' => [['floor-page.js', 'openDesk(seatId, row.link);', 'openDesk(seatId);'],
+                ['the desk is opened from the list', 'Close is pressed'], [self::ROW, false]],
             'an Escape that closes the panel under the cab' => [[$module, ' && !cab.open', ''],
                 [...$typing, 'Escape is pressed in the cab'], ['compose-text', true]],
         ] as $name => [$plant, $steps, $right]) {
@@ -137,12 +214,14 @@ class ThePanelTakesAndGivesBackTheKeyboardTest extends TestCase
         }
     }
 
-    /** @return list<array{step: string, focus: string, open: bool, text: string|null, unsendable: bool}> */
+    /** @return list<array{step: string, focus: string, open: bool, text: string|null, unsendable: bool, rows: list<array{string, string, list<string>}>, scrolled: bool}> */
     private function steps(array $steps, string $path = '/floor/aimla', ?string $dir = null): array
     {
         $html = $this->page($path);
         $this->assertGreaterThan(0, preg_match_all('/\sid="([^"]+)"/', $html, $ids));
 
+        $http = $this->snapshotHttp();
+        $snapshot = $http['/api/fleet/snapshot'];
         $timeline = '/api/fleet/seats/'.self::SEAT.'/timeline?limit=50';
 
         return $this->probe([
@@ -151,7 +230,9 @@ class ThePanelTakesAndGivesBackTheKeyboardTest extends TestCase
             'http' => [
                 $timeline => ['events' => [], 'next_before' => 'page-2'],
                 "{$timeline}&before=page-2" => ['events' => [], 'next_before' => null],
-            ] + $this->snapshotHttp(),
+                '/api/fleet/seats/'.self::ARRIVAL => ['seat_id' => self::ARRIVAL, 'server_time' => $snapshot['server_time']] + $snapshot['installs'][0]['seats'][0],
+            ] + $http,
+            'route' => str_contains($path, '/3d') ? '3d' : '2d',
             'seat' => self::SEAT,
             'other' => self::OTHER,
             'steps' => $steps,
@@ -165,9 +246,9 @@ class ThePanelTakesAndGivesBackTheKeyboardTest extends TestCase
     }
 
     /** @return array{string, bool} */
-    private function last(array $steps, ?string $dir = null): array
+    private function last(array $steps, ?string $dir = null, string $suffix = ''): array
     {
-        $seen = $this->focus(array_values(array_unique(['the page loads', ...$steps])), dir: $dir);
+        $seen = $this->focus(array_values(array_unique(['the page loads', ...$steps])), "/floor/aimla{$suffix}", $dir);
 
         return end($seen);
     }
