@@ -344,7 +344,7 @@ runs['stilled-mid-trip'] = run({ note: `idle-trip (${i2note}), then at 35 s, dur
 
 // ─── stage 2: card#12785's chained breaks ───────────────────────────────────────────────────────────────────────
 // card#12785 re-derived every run from stage 1's: each timeline moved by ONE constant (every ISO instant in it), so a
-// run's content is stage 1's and only its clock 0 lands where the walker under test's chained break (`scene.js`'s
+// run's content is stage 1's and only its clock 0 lands where the walker under test's chained break (`trips.js`'s
 // `snackDay()`) begins a stated few seconds later; its new runs are derived from stage 1's. Ported verbatim from that
 // card's build, inside a function so its names do not meet stage 1's.
 const sc = await import(pathToFileURL(join(ROOT, 'server', 'public', 'js', 'floor', 'scene.js')).href);
@@ -594,7 +594,7 @@ function chained(old) {
 
 // ─── stage 3: card#12786's restroom visits, fx-restroom ───────────────────────────────────────────────────────────
 // Every run is fx-snapshot-4's four `aimla` seats over the shipped default (or a stated variant), its clock 0 a corrected
-// server second a stated few seconds before the walker under test's RESTROOM break (`scene.js`'s `snackDay()` under
+// server second a stated few seconds before the walker under test's RESTROOM break (`trips.js`'s `snackDay()` under
 // `RESTROOM_CHAIN`), with no other walker's break of either chain near the run unless the run says so. The frames a visit's
 // legs take on the shipped default are read off the shipped floor screen itself — idle-visit and intern-visit are replayed
 // through the harness's probe and the instant a later delta lands is derived from the legs it drew — so a re-laid map

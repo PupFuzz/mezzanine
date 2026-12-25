@@ -7,7 +7,7 @@
  * The lines are that comment's list, verbatim and in its order.
  *
  * ⛔ THIS IS THE ONE HOME OF THE LINES. The scene picks one per break by the break's own seeded draw
- * (`scene.js`'s `snackBreak()`, `draw(key, 'snack-line:' + start) mod` this list's length), so every viewer and every
+ * (`trips.js`'s `snackBreak()`, `draw(key, 'snack-line:' + start) mod` this list's length), so every viewer and every
  * reload show one line for one break; nothing else holds a copy, and AT-D3-32 reads the list from here.
  *
  * ⛔ A LINE IS NEVER A FACT. No line names a seat, a task, a tool or a time, and none is ever drawn on a desk: it rides

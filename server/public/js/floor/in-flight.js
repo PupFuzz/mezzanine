@@ -708,14 +708,14 @@ export class EffectsInFlight {
 
     /**
      * card#12749 — THE BREAK PASS (FLOOR.md § 6.6 items 4–6; card#12786, § 6.7 items 4–7), on every render, paint-only
-     * refresh and tick, over the scene just built (`snack`, `scene.js`'s `snackCorner()`; `restroom`, its `restroomDoor()`):
+     * refresh and tick, over the scene just built (`snack`, `trips.js`'s `snackCorner()`; `restroom`, its `restroomDoor()`):
      *
      * 1. **A recall walks home.** A trip whose walker's hold has ended while the desk or the stool still draws it — the
      *    held field left its row's values (`recalled`; card#12785: `idle ↔ working` is not a recall) — becomes its walk home
      *    from where it is now (`snackHome()`; a restroom visit's `restroomHome()`, which comes out of the door first); one
      *    whose hold the desk's treatment stilled ((2b): a lag, `config_invalid`, an unrecognised value, a dark desk) ends,
      *    and the character is drawn at its desk — a visit's door closed and vacant.
-     * 2. **Each break is decided once** (card#12785: the breaks are the walker's chains, `scene.js`'s `snackBreaks()`, the
+     * 2. **Each break is decided once** (card#12785: the breaks are the walker's chains, `trips.js`'s `snackBreaks()`, the
      *    snack chain 60 to 120 minutes apart and the restroom chain 60 to 300). A break is decided at the first pass on or
      *    after its seeded second, and at that pass only: a trip starts where the walker's hold permits it (`eligible`, or
      *    `restroom_eligible`), the strip reads *live*, the walker has no trip in flight, and the scene finds it a table and

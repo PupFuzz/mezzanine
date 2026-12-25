@@ -39,6 +39,8 @@ class AnInternRidesTheElevatorTest extends TestCase
 
     private const SCENE = '../floor/scene.js';
 
+    private const WALK_PARTS = '../floor/walk-parts.js';
+
     private const IN_FLIGHT = '../floor/in-flight.js';
 
     private const SCREEN = '../floor/floor-screen.js';
@@ -1208,7 +1210,7 @@ class AnInternRidesTheElevatorTest extends TestCase
     public function test_red_the_lane_sized_to_the_intern(): void
     {
         // card#12841: the elevator's lane is `doorLane()`'s, the rule both doors share.
-        $dir = $this->planted([self::SCENE, "    const body = walkerSize(character);\n    const w = Math.max(span, body.w + 2 * CLEARANCE.margin);", "    const body = INTERN_SIZE;\n    const w = Math.max(span, body.w + 2 * CLEARANCE.margin);"]);
+        $dir = $this->planted([self::WALK_PARTS, "    const body = walkerSize(character);\n    const w = Math.max(span, body.w + 2 * CLEARANCE.margin);", "    const body = INTERN_SIZE;\n    const w = Math.max(span, body.w + 2 * CLEARANCE.margin);"]);
         $defects = [];
 
         foreach ($this->drawn($this->floorRun('leave-outside-the-lane', $dir)) as $x) {

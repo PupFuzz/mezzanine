@@ -42,7 +42,7 @@ import { seatFit } from './seat-fit.js';
 import { heldAt, inFlightAt, walkAt } from './clip-clock.js';
 import { onTerm } from './terms.js';
 import { walkerAt } from '../floor/floor-world.js';
-import { thoughtAt } from '../floor/scene.js';
+import { thoughtAt } from '../floor/trips.js';
 
 /** Where a body's marks float: this share of its height above its feet (over the head, clear of a raised hand). */
 const MARK_RISE = 1.08;

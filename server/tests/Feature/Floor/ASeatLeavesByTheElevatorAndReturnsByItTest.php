@@ -49,6 +49,8 @@ class ASeatLeavesByTheElevatorAndReturnsByItTest extends TestCase
 
     private const SCENE = '../floor/scene.js';
 
+    private const WALK_PARTS = '../floor/walk-parts.js';
+
     private const ROUTE = '../floor/route.js';
 
     private const PAINTER = '../floor/painter.js';
@@ -1507,17 +1509,18 @@ class ASeatLeavesByTheElevatorAndReturnsByItTest extends TestCase
         return $defects;
     }
 
-    /** § 12's rows are the code's constants (`floor/scene.js`, `floor/route.js`), held equal both ways. */
+    /** § 12's rows are the code's constants (`floor/scene.js`, `floor/walk-parts.js`, `floor/route.js`), held equal both ways. */
     public function test_green_section_12_is_the_scenes_constants(): void
     {
         $source = (string) file_get_contents($this->moduleDir().'/../floor/scene.js');
+        $parts = (string) file_get_contents($this->moduleDir().'/'.self::WALK_PARTS);
         $route = (string) file_get_contents($this->moduleDir().'/../floor/route.js');
 
-        $this->assertSame(1, preg_match('/export const WALK_PX_PER_FRAME = (\d+);/', $source, $w));
-        $this->assertSame($this->walkSpeed(), (int) $w[1], '§ 12\'s *Walk speed* is not scene.js\'s WALK_PX_PER_FRAME');
-        $this->assertSame(1, preg_match('/export const ELEVATOR_DOOR = Object\.freeze\(\{ open: (\d+), step: (\d+), close: (\d+) \}\);/', $source, $d));
+        $this->assertSame(1, preg_match('/export const WALK_PX_PER_FRAME = (\d+);/', $parts, $w));
+        $this->assertSame($this->walkSpeed(), (int) $w[1], '§ 12\'s *Walk speed* is not walk-parts.js\'s WALK_PX_PER_FRAME');
+        $this->assertSame(1, preg_match('/export const ELEVATOR_DOOR = Object\.freeze\(\{ open: (\d+), step: (\d+), close: (\d+) \}\);/', $parts, $d));
         $this->assertSame($this->door(), ['open' => (int) $d[1], 'step' => (int) $d[2], 'close' => (int) $d[3]],
-            '§ 12\'s *Elevator leaves* row is not scene.js\'s ELEVATOR_DOOR');
+            '§ 12\'s *Elevator leaves* row is not walk-parts.js\'s ELEVATOR_DOOR');
         $this->assertSame(1, preg_match('/export const ELEVATOR_WAIT_S = (\d+);/', $source, $s));
         $this->assertSame($this->waitSeconds(), (int) $s[1], '§ 12\'s *Elevator wait* is not scene.js\'s ELEVATOR_WAIT_S');
         $this->assertSame(1, preg_match('/export const STEP_COST = Object\.freeze\(\{ straight: (\d+), diagonal: (\d+) \}\);/', $route, $c));
@@ -2008,8 +2011,8 @@ class ASeatLeavesByTheElevatorAndReturnsByItTest extends TestCase
     /** card#12793 RED — the lane on the body: a rider judged clear by its drawn rect, not its feet. */
     public function test_red_the_lane_judged_on_the_body(): void
     {
-        // card#12841: the lane-clear frame is `scene.js`'s `laneFrame()`, which the holder's `#board()` reads.
-        $dir = $this->mutatedModules([self::SCENE, "if ((p.where === 'floor' && inLane(lane, p)) === inside) {",
+        // card#12841: the lane-clear frame is `walk-parts.js`'s `laneFrame()`, which the holder's `#board()` reads.
+        $dir = $this->mutatedModules([self::WALK_PARTS, "if ((p.where === 'floor' && inLane(lane, p)) === inside) {",
             "if ((p.where === 'floor' && inLane({ x: lane.x - effect.size.w / 2, y: lane.y, w: lane.w + effect.size.w, h: lane.h + effect.size.h }, p)) === inside) {"]);
         $result = $this->floorRun('lane-arrival-meets-queue', $dir);
         $at = null;
@@ -2258,7 +2261,7 @@ class ASeatLeavesByTheElevatorAndReturnsByItTest extends TestCase
     /** card#12705, APART: the spots placed a cell apart — the guard reads § 12's spacing, not the module's. */
     public function test_red_spots_closer_than_the_spacing(): void
     {
-        $dir = $this->mutatedModules([self::SCENE, '    return walkerSize(character).w + CLEARANCE.margin;', '    return 8;']);
+        $dir = $this->mutatedModules([self::WALK_PARTS, '    return walkerSize(character).w + CLEARANCE.margin;', '    return 8;']);
 
         $this->assertNotSame([], $this->queueSpacingDefects($this->frameAt($this->floorRun('two-walkers', $dir), self::BOTH_WALKING_MS), $this->queueSpacing())[0],
             'two walkers waited a cell apart and the spacing guard saw nothing');
@@ -2320,7 +2323,7 @@ class ASeatLeavesByTheElevatorAndReturnsByItTest extends TestCase
     /** H12: the frames counted from the straight-line distance between the ends. */
     public function test_red_frames_from_the_straight_line(): void
     {
-        $dir = $this->mutatedModules([self::SCENE, 'frames: Math.max(1, Math.ceil(length / WALK_PX_PER_FRAME)), points, length });',
+        $dir = $this->mutatedModules([self::WALK_PARTS, 'frames: Math.max(1, Math.ceil(length / WALK_PX_PER_FRAME)), points, length });',
             'frames: Math.max(1, Math.ceil(Math.hypot(points[points.length - 1].x - points[0].x, points[points.length - 1].y - points[0].y) / WALK_PX_PER_FRAME)), points, length });']);
         $draws = $this->firstDraws($this->floorRun('leave-stale', $dir));
 
