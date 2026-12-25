@@ -131,8 +131,6 @@ ${lightingClasses()}
 @keyframes decor{from{opacity:.12}to{opacity:.34}}
 @keyframes ring-reach{from{transform:scale(0)}to{transform:scale(1)}}
 @keyframes ring-fade{from{transform:scale(1);opacity:1}to{transform:scale(1);opacity:0}}
-.fx-flash{fill:var(--scene-flash);opacity:0;animation-name:flash}
-@keyframes flash{from{opacity:.8}to{opacity:0}}
 .fx-walker,.fx-walker-step{offset-rotate:0deg;animation-name:glide;animation-timing-function:linear;animation-fill-mode:both}.fx-walker-leg{opacity:0}.fx-walker-shown{opacity:0;pointer-events:none;animation-name:walker-shown;animation-fill-mode:none}
 @keyframes glide{from{offset-distance:0%}to{offset-distance:100%}}
 @keyframes walker-shown{from{opacity:1}to{opacity:1}}
@@ -808,7 +806,7 @@ export function createPainter({ host = document.getElementById('floor-drawing'),
     }
 
     /**
-     * Every § 6.2 effect this paint draws: the birds, the ring and the flashes into the `effects` layer, which has no
+     * Every § 6.2 effect this paint draws: the birds and the ring into the `effects` layer, which has no
      * depth; each walker into `floor` — its floor element into the floor stack, its cab element into the band's cab.
      * Returns the walkers, for the stack's order and the loop's reconcile.
      */
@@ -923,8 +921,6 @@ export function createPainter({ host = document.getElementById('floor-drawing'),
 
                     shapes(still, stillNotes());
                 }
-            } else if (fx.at !== null && fx.at !== undefined && fx.frames > 0) {
-                node('circle', { cx: fx.at.x, cy: fx.at.y, r: 12, class: `fx-flash fx-${fx.animation_id}`, style }, layer);
             }
         }
 
