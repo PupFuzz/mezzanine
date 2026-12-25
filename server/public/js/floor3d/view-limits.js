@@ -30,7 +30,7 @@
 
 import { FOV, HOME_POLAR, fitDistance, framingDistance, orbitCamera, stageInset } from './camera-frame.js';
 import { ROOM_H_U, UNIT } from '../floor/floor-world.js';
-import { walkerSize } from '../floor/scene.js';
+import { walkerSize } from '../floor/walk-parts.js';
 
 /** The eye's angle from vertical at its lowest — just above the floor plane (§ 12's *Floor 3-D camera*). */
 export const MAX_POLAR = (88 * Math.PI) / 180;

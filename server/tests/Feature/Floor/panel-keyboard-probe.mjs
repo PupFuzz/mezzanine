@@ -6,10 +6,11 @@
  *
  * argv: the floor's module directory (the shipped `public/js/floor`, or a mutated copy's). stdin: JSON
  * `{ "ids": [<every id the page declares>], "root": {<the page's `#floor` data attributes>}, "http": {<path>: <body>},
- *    "seat": <the desk the panel is opened on>, "other": <another desk>, "steps": [<step>, …] }`.
- * stdout: JSON `[{ "step", "focus", "open", "text", "unsendable" }, …]` — after each step, where focus is (`body`, an element's id,
+ *    "route": "2d" | "3d", "seat": <the desk the panel is opened on>, "other": <another desk>, "steps": [<step>, …] }`.
+ * stdout: JSON `[{ "step", "focus", "open", "text", "unsendable", "rows", "scrolled" }, …]` — after each step, where focus is (`body`, an element's id,
  * `desk:<seat>` in the drawing, `row:<seat>` or `summary` in the list, or a panel slot's name), whether the panel is open,
- * what the message box holds, and whether it is read-only with no button beside it.
+ * what the message box holds, whether it is read-only with no button beside it, and the Desks list's rows in order, each
+ * `[<its first line>, <its link>, <its other lines>]`; and whether a `focus()` in the step let the browser scroll to it.
  *
  * ⛔ WHAT THE STAND-IN DOES WITH FOCUS is a browser's rule and no more: `focus()` does nothing on an element that is
  * hidden, disabled, out of the document or no tab stop, and an element that stops being one of those, with focus on it, drops
@@ -23,7 +24,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Element as PageElement, openPage } from './fake-floor-page.mjs';
 
 const dir = process.argv[2];
-const { ids, root, http, seat, other, steps } = JSON.parse(readFileSync(0, 'utf8'));
+const { ids, root, http, route, seat, other, steps } = JSON.parse(readFileSync(0, 'utf8'));
 const resources = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..', 'resources');
 
 registerHooks({
@@ -35,6 +36,8 @@ registerHooks({
 const CONTROLS = ['a', 'button', 'textarea', 'summary'];
 const ancestry = (node) => (node === null ? [] : [node, ...ancestry(node.parentNode)]);
 
+let scrolled = false;
+
 class Element extends PageElement {
     disabled = false;
 
@@ -42,11 +45,16 @@ class Element extends PageElement {
 
     value = '';
 
-    ownerDocument = { createElement: (name) => document.createElement(name) };
-
     get parentElement() { return this.parentNode; }
 
-    contains(node) { return ancestry(node ?? null).includes(this); }
+    /** A node that is moved is taken out of the document on the way, and focus in it goes to the body. */
+    insertBefore(node, before) {
+        if (node.contains(document.activeElement)) {
+            document.activeElement = body;
+        }
+
+        return super.insertBefore(node, before);
+    }
 
     replaceChildren(...nodes) {
         for (const child of this.children) {
@@ -64,9 +72,10 @@ class Element extends PageElement {
             && (CONTROLS.includes(this.name) || this.hasAttribute('tabindex'));
     }
 
-    focus() {
+    focus({ preventScroll = false } = {}) {
         if (this.focusable) {
             document.activeElement = this;
+            scrolled ||= !preventScroll;
         }
     }
 
@@ -136,6 +145,9 @@ page.get('floor-panel').hidden = true;
 
 openPage({ page, root, http, resources });
 
+/** The seat *an agent arrives* brings, which `http` answers for. */
+const ARRIVAL = 'aimla-arrival';
+
 const keys = [];
 const cab = page.get('floor-cab');
 
@@ -193,7 +205,7 @@ const renderer = {
                 }));
 
                 if (on !== null) {
-                    (drawing.children.find((n) => n.getAttribute('data-key') === on) ?? drawing).focus();
+                    (drawing.children.find((n) => n.getAttribute('data-key') === on) ?? drawing).focus({ preventScroll: true });
                 }
             },
             refresh() {},
@@ -206,7 +218,7 @@ const renderer = {
 const { FEED_VERSION } = await import(pathToFileURL(join(dir, '..', 'wire', 'fleet-client.js')).href);
 const { startFloorPage } = await import(pathToFileURL(join(dir, 'floor-page.js')).href);
 
-startFloorPage(document, window, { renderer, route: '2d' });
+startFloorPage(document, window, { renderer, route });
 
 const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 const desk = (id) => drawing.children.find((n) => n.getAttribute('data-key') === id);
@@ -222,6 +234,17 @@ async function until(done) {
     }
 }
 
+/** One message of the live feed about a seat, `more` beside the members every message has. */
+function said(t, held, more) {
+    const { server_time } = http['/api/fleet/snapshot'];
+
+    stream.dispatchEvent(Object.assign(new Event('mezzanine'), { data: JSON.stringify({
+        t, feed_version: FEED_VERSION, server_time, install_id: held.install_id, seat_id: held.seat_id, ...more,
+    }) }));
+}
+
+const heldSeat = (id) => http['/api/fleet/snapshot'].installs.flatMap((install) => install.seats).find((s) => s.seat_id === id);
+
 const STEPS = {
     'the page loads': () => until(() => desk(seat) !== undefined && row(seat) !== undefined),
     'the desk is opened from the drawing': async () => { desk(seat).focus(); desk(seat).press(); await until(opened); },
@@ -230,26 +253,47 @@ const STEPS = {
     'a message is being typed': () => { slot('[data-panel-compose-text]').focus(); slot('[data-panel-compose-text]').value = 'half a sen'; },
     'the reader goes to the message box': () => slot('[data-panel-compose-text]').focus(),
     "the desk's card ends": async () => {
-        const { server_time, installs } = http['/api/fleet/snapshot'];
-        const held = installs.flatMap((install) => install.seats).find((s) => s.seat_id === seat);
+        const held = heldSeat(seat);
 
-        stream.dispatchEvent(Object.assign(new Event('mezzanine'), { data: JSON.stringify({
-            t: 'seat.delta', feed_version: FEED_VERSION, server_time, install_id: held.install_id, seat_id: seat,
-            state_version: held.state_version + 1, patch: { task: null },
-        }) }));
+        said('seat.delta', held, { state_version: held.state_version + 1, patch: { task: null } });
         await until(() => slot('[data-panel-compose-post]').hidden);
+    },
+    "the reader goes to the desk's row": () => row(seat).focus(),
+    'another agent is retired': async () => {
+        const held = heldSeat(other);
+
+        said('seat.retired', held, { state_version: held.state_version + 1, reason: 'operator', at: http['/api/fleet/snapshot'].server_time });
+        await until(() => row(other) === undefined);
+    },
+    'an agent arrives': async () => {
+        said('seat.delta', { ...heldSeat(seat), seat_id: ARRIVAL }, { state_version: 2, patch: {} });
+        await until(() => row(ARRIVAL) !== undefined);
+    },
+    // The list's own ordering, over the rows as they stand turned round.
+    'the rows are turned round': async () => {
+        const { arrange } = await import(pathToFileURL(join(dir, '..', 'wire', 'arrange.js')).href);
+
+        arrange(page.get('floor-desks'), [...page.get('floor-desks').children].reverse());
     },
     'the reader goes to another desk': () => desk(other).focus(),
     'the reader goes to Older activity': async () => { await until(() => !page.get('floor-panel-more').hidden); page.get('floor-panel-more').focus(); },
     'Older activity is pressed on the last page': async () => { click(page.get('floor-panel-more')); await until(() => page.get('floor-panel-more').hidden); },
     // The 1 s tick, and the render a resize or a delta asks for.
     'the page repaints': () => sleep(1300),
+    'the page repaints again': () => sleep(1300),
     'the desk goes': async () => { gone = true; await sleep(1300); },
     'Escape is pressed': async () => { press('Escape'); await sleep(150); },
     'Escape is pressed in a composition': async () => { press('Escape', { isComposing: true }); await sleep(150); },
     'Escape is pressed in the cab': async () => { cab.open = true; press('Escape'); await sleep(150); cab.open = false; },
     'Close is pressed': async () => { page.get('floor-panel-close').focus(); click(page.get('floor-panel-close')); await sleep(150); },
 };
+
+/** The Desks list as it reads: each row's first line, its link's address and its other lines. */
+function lines() {
+    return page.get('floor-desks').children.map(({ children: [link, rest] }) => [
+        link.textContent, link.href, rest === undefined || rest.hidden ? [] : rest.children.map((line) => line.textContent),
+    ]);
+}
 
 function focused() {
     const on = document.activeElement;
@@ -264,10 +308,11 @@ function focused() {
 const seen = [];
 
 for (const step of steps) {
+    scrolled = false;
     await STEPS[step]();
     settle();
     seen.push({ step, focus: focused(), open: opened(), text: slots.get('compose-text')?.value ?? null,
-        unsendable: slots.get('compose-text')?.readOnly === true && slots.get('compose-post').hidden });
+        unsendable: slots.get('compose-text')?.readOnly === true && slots.get('compose-post').hidden, rows: lines(), scrolled });
 }
 
 console.log(JSON.stringify(seen));

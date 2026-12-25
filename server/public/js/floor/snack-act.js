@@ -8,7 +8,7 @@
 
 import { pointAt } from './route.js';
 
-/** What a walker takes from the table; a break's is drawn by `snackBreak()` (`floor/scene.js`). */
+/** What a walker takes from the table; a break's is drawn by `snackBreak()` (`floor/trips.js`). */
 export const SNACK_ITEMS = Object.freeze(['coffee', 'donut']);
 
 /** Each phase's length in loop frames — FLOOR.md § 12's *Snack act*, held equal to it by its test. */

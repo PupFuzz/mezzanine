@@ -15,7 +15,7 @@ use Tests\TestCase;
  * ⛔ THE PROPERTY IS RE-DERIVED HERE, ALONG THE DRAWN POLYLINE, NEVER READ FROM THE LATTICE. `route.js` blocks cells by
  * their centres; this test samples the feet every pixel of every segment the painter glides along — the desk's anchor
  * and the elevator's threshold included — and holds each sample's body to the rects `walk-probe.mjs` resolves through
- * the scene's own tile reader. The body is the probe's `body`, which is `scene.js`'s `walkerSize()`: the size every
+ * the scene's own tile reader. The body is the probe's `body`, which is `walk-parts.js`'s `walkerSize()`: the size every
  * walk effect is drawn at. A wall wholly above the feet on screen is behind the walker in the three-quarter view and is
  * not an overlap (`FLOOR.md § 13` row 80, the operator's approval of 2026-10-27 on card#12442).
  *
