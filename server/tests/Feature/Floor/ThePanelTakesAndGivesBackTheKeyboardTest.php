@@ -1,0 +1,151 @@
+<?php
+
+namespace Tests\Feature\Floor;
+
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+/**
+ * **The drill-down and the keyboard** — `docs/design/FLOOR.md` § 4.3: opening the panel from a desk moves focus into it,
+ * Escape closes it, closing hands focus back to the desk, and no repaint takes focus or drops it. The page's own wiring
+ * (`floor/floor-page.js`, which both floor routes run) started over the served page by `panel-keyboard-probe.mjs`.
+ *
+ * ⚠ WHAT A GREEN HERE IS NOT: evidence of either renderer's own desks, or that a browser answers the module's selectors as
+ * the probe's stand-in document does.
+ */
+class ThePanelTakesAndGivesBackTheKeyboardTest extends TestCase
+{
+    use RefreshDatabase;
+    use StartsTheFloorPage;
+
+    private const SEAT = 'aimla-pm';
+
+    private const OTHER = 'aimla-impl-1';
+
+    private const DESK = 'desk:'.self::SEAT;
+
+    protected function probeScript(): string
+    {
+        return __DIR__.'/panel-keyboard-probe.mjs';
+    }
+
+    public function test_opening_a_desk_moves_focus_into_the_panel_and_escape_gives_it_back(): void
+    {
+        $this->assertSame([
+            'the page loads' => ['body', false],
+            'the desk is opened from the drawing' => ['floor-panel', true],
+            'the page repaints' => ['floor-panel', true],
+            'Escape is pressed' => [self::DESK, false],
+        ], $this->focus(['the page loads', 'the desk is opened from the drawing', 'the page repaints', 'Escape is pressed']));
+    }
+
+    /** To the drawn desk whichever way it was opened, and there it stays: the list's rows are rebuilt on every paint. */
+    public function test_a_close_gives_focus_back_to_the_desk_and_a_repaint_leaves_it_there(): void
+    {
+        $this->assertSame([self::DESK, false], $this->last(['the desk is opened from the drawing', 'Close is pressed']));
+        $this->assertSame([self::DESK, false], $this->last(['the desk is opened from the list', 'Close is pressed', 'the page repaints']));
+        $this->assertSame(['desk:'.self::OTHER, false],
+            $this->last(['the desk is opened from the drawing', 'another desk is opened from the drawing', 'Close is pressed']));
+    }
+
+    /** With no desk to go back to, focus stays on the drawing the desk stood in. */
+    public function test_a_desk_that_is_gone_leaves_focus_beside_where_it_was(): void
+    {
+        $this->assertSame(['floor-drawing', false], $this->last(['the desk is opened from the drawing', 'the desk goes', 'Close is pressed']));
+    }
+
+    /** A panel the address opened takes no focus, and one closed from inside goes to that address's desk. */
+    public function test_a_page_loaded_on_a_desks_address_is_not_moved_and_closes_to_that_desk(): void
+    {
+        $this->assertSame([
+            'the page loads' => ['body', true],
+            'the page repaints' => ['body', true],
+            'Close is pressed' => [self::DESK, false],
+        ], $this->focus(['the page loads', 'the page repaints', 'Close is pressed'], '/floor/aimla/'.self::SEAT));
+    }
+
+    public function test_a_repaint_leaves_the_reader_and_the_message_where_they_are(): void
+    {
+        $seen = $this->steps(['the page loads', 'the desk is opened from the drawing', 'a message is being typed', 'the page repaints']);
+
+        $this->assertSame(['compose-text', true, 'half a sen'], array_slice(array_values(end($seen)), 1));
+
+        // The floor stays usable under the panel: a reader who went back to it is not pulled in again.
+        $this->assertSame(['desk:'.self::OTHER, true],
+            $this->last(['the desk is opened from the drawing', 'the reader goes to another desk', 'the page repaints']));
+    }
+
+    public function test_a_control_a_repaint_withdraws_hands_its_focus_to_the_panel(): void
+    {
+        $this->assertSame(['floor-panel', true], $this->last(['the desk is opened from the drawing',
+            'the reader goes to Older activity', 'Older activity is pressed on the last page']));
+    }
+
+    /** Escape is the page's wherever the reader is, and nobody's here in the cab or in an input method's composition. */
+    public function test_escape_closes_the_panel_and_nothing_it_is_not_for(): void
+    {
+        $open = ['the page loads', 'the desk is opened from the drawing', 'a message is being typed'];
+
+        $this->assertSame(['compose-text', true], $this->last([...$open, 'Escape is pressed in the cab']));
+        $this->assertSame(['compose-text', true], $this->last([...$open, 'Escape is pressed in a composition']));
+        $this->assertSame(['desk:'.self::OTHER, false], $this->last([...$open, 'the reader goes to another desk', 'Escape is pressed']));
+    }
+
+    /** ⛔ THE CONTROLS — each plants one defect in the shipped wiring and watches its check red. */
+    public function test_each_check_goes_red_against_the_defect_it_exists_to_catch(): void
+    {
+        $module = '../drilldown/panel-focus.js';
+        $typing = ['the desk is opened from the drawing', 'a message is being typed'];
+
+        foreach ([
+            'a panel that never takes focus' => [['floor-page.js', "        panelFocus.opening(seatId);\n", ''],
+                ['the desk is opened from the drawing'], ['floor-panel', true]],
+            'a repaint that takes focus' => [[$module, "            this.#entering = null;\n", ''],
+                [...$typing, 'the page repaints'], ['compose-text', true]],
+            'a close that hands nothing back' => [[$module, '        if (held) {', '        if (false) {'],
+                ['the desk is opened from the drawing', 'Escape is pressed'], [self::DESK, false]],
+            'a repaint that drops a withdrawn control\'s focus' => [[$module, "held !== null && (held.disabled || held.closest('[hidden]') !== null)", 'false'],
+                ['the desk is opened from the drawing', 'the reader goes to Older activity', 'Older activity is pressed on the last page'], ['floor-panel', true]],
+            'an Escape that closes the panel under the cab' => [[$module, ' && !cab.open', ''],
+                [...$typing, 'Escape is pressed in the cab'], ['compose-text', true]],
+        ] as $name => [$plant, $steps, $right]) {
+            $this->assertSame($right, $this->last($steps), "{$name}: the shipped wiring");
+            $this->assertNotSame($right, $this->last($steps, $this->mutatedModules($plant)), "CONTROL ({$name}) did not bite");
+        }
+    }
+
+    /** @return list<array{step: string, focus: string, open: bool, text: string|null}> */
+    private function steps(array $steps, string $path = '/floor/aimla', ?string $dir = null): array
+    {
+        $html = $this->page($path);
+        $this->assertGreaterThan(0, preg_match_all('/\sid="([^"]+)"/', $html, $ids));
+
+        $timeline = '/api/fleet/seats/'.self::SEAT.'/timeline?limit=50';
+
+        return $this->probe([
+            'ids' => $ids[1],
+            'root' => $this->rootData($html),
+            'http' => [
+                $timeline => ['events' => [], 'next_before' => 'page-2'],
+                "{$timeline}&before=page-2" => ['events' => [], 'next_before' => null],
+            ] + $this->snapshotHttp(),
+            'seat' => self::SEAT,
+            'other' => self::OTHER,
+            'steps' => $steps,
+        ], $dir);
+    }
+
+    /** @return array<string, array{string, bool}> each step's focus, and whether the panel is open */
+    private function focus(array $steps, string $path = '/floor/aimla', ?string $dir = null): array
+    {
+        return array_map(fn (array $s): array => [$s['focus'], $s['open']], array_column($this->steps($steps, $path, $dir), null, 'step'));
+    }
+
+    /** @return array{string, bool} */
+    private function last(array $steps, ?string $dir = null): array
+    {
+        $seen = $this->focus(array_values(array_unique(['the page loads', ...$steps])), dir: $dir);
+
+        return end($seen);
+    }
+}

@@ -34,8 +34,8 @@ function put(root, selector, text) {
 }
 
 /**
- * Text into a slot whose LABEL shares its paragraph (`<p>Desk: <span data-panel-desk>`): the paragraph
- * is hidden with the slot, so an absence the model decided draws no bare label either.
+ * Text into a slot whose LABEL shares its element (`<p>Desk: <span data-panel-desk>`, or one part of a line of
+ * several): that element is hidden with the slot, so an absence the model decided draws no bare label either.
  */
 function putLabelled(root, selector, text) {
     const el = put(root, selector, text);
@@ -103,7 +103,7 @@ export function renderDrillDown(root, model) {
     const task = model.task;
 
     put(root, '[data-panel-task]', task.present ? task.title : task.statement);
-    put(root, '[data-panel-task-source]', task.present ? task.source : null);
+    putLabelled(root, '[data-panel-task-source]', task.present ? task.source : null);
     // § 5.2: the reference is PLAIN TEXT, never a link — the slot is not an anchor.
     put(root, '[data-panel-task-ref]', task.present ? task.ref : null);
     put(root, '[data-panel-task-degraded]', task.present ? task.degraded_note : null);
@@ -117,13 +117,13 @@ export function renderDrillDown(root, model) {
     const action = model.action;
 
     put(root, '[data-panel-action]', action.present ? (action.descriptor ?? action.tool_name) : action.statement);
-    put(root, '[data-panel-action-started]', action.present ? action.started_at : null);
+    putLabelled(root, '[data-panel-action-started]', action.present ? action.started_at : null);
     put(root, '[data-panel-action-elapsed]', action.present ? action.elapsed : null);
-    put(root, '[data-panel-action-scope]', action.present ? action.agent_scope : null);
+    putLabelled(root, '[data-panel-action-scope]', action.present ? action.agent_scope : null);
     put(root, '[data-panel-open-calls]', desk.open_calls);
     put(root, '[data-panel-monitor]', joined([desk.monitor, desk.subagent_call]));
 
-    put(root, '[data-panel-last-kind]', joined([model.quiet_age.last_kind, model.quiet_age.last_event_time]));
+    putLabelled(root, '[data-panel-last-kind]', joined([model.quiet_age.last_kind, model.quiet_age.last_event_time]));
 
     const context = model.context;
 
@@ -150,7 +150,7 @@ export function renderDrillDown(root, model) {
     // computed from it; an empty list is absent (AT-D3-14's panel half), not drawn empty.
     const interns = model.interns;
 
-    put(root, '[data-panel-interns-open]', interns.listed && interns.open !== null ? String(interns.open) : null);
+    putLabelled(root, '[data-panel-interns-open]', interns.listed && interns.open !== null ? String(interns.open) : null);
     put(root, '[data-panel-interns-statement]', interns.statement);
     putRows(root, '[data-panel-interns]', interns.rows.map((intern) => ({
         data: { callId: intern.call_id, untitled: intern.untitled, type: intern.type, activity: intern.activity },
@@ -169,22 +169,22 @@ export function renderDrillDown(root, model) {
     const transport = model.transport;
 
     put(root, '[data-panel-transport-asof]', transport.as_of);
-    put(root, '[data-panel-receipt]', transport.receipt_age);
-    put(root, '[data-panel-quiet]', transport.quiet_age);
-    put(root, '[data-panel-heartbeat]', transport.heartbeat);
-    put(root, '[data-panel-no-data-since]', transport.no_data_since);
+    putLabelled(root, '[data-panel-receipt]', transport.receipt_age);
+    putLabelled(root, '[data-panel-quiet]', transport.quiet_age);
+    putLabelled(root, '[data-panel-heartbeat]', transport.heartbeat);
+    putLabelled(root, '[data-panel-no-data-since]', transport.no_data_since);
     put(root, '[data-panel-skew]', transport.clock_skew);
     put(root, '[data-panel-spool]', transport.spool_lag_events);
     put(root, '[data-panel-oldest-unsent]', transport.oldest_unsent);
-    put(root, '[data-panel-seq-epoch]', transport.seq_epoch);
-    put(root, '[data-panel-last-seq]', transport.last_seq);
+    putLabelled(root, '[data-panel-seq-epoch]', transport.seq_epoch);
+    putLabelled(root, '[data-panel-last-seq]', transport.last_seq);
 
     const derivation = model.derivation;
 
     put(root, '[data-panel-derivation-asof]', derivation.as_of);
     put(root, '[data-panel-lag]', derivation.lag_line);
-    put(root, '[data-panel-computed-at]', derivation.computed_at);
-    put(root, '[data-panel-cursor]', derivation.cursor_event_id);
+    putLabelled(root, '[data-panel-computed-at]', derivation.computed_at);
+    putLabelled(root, '[data-panel-cursor]', derivation.cursor_event_id);
 
     const reporter = model.reporter;
 
@@ -212,11 +212,11 @@ export function renderDrillDown(root, model) {
     const session = model.session;
 
     put(root, '[data-panel-session]', session.present ? session.session_id : session.statement);
-    put(root, '[data-panel-session-started]', session.present ? session.started_at : null);
-    put(root, '[data-panel-session-source]', session.present ? session.source : null);
-    put(root, '[data-panel-session-project]', session.present ? session.project_label : null);
-    put(root, '[data-panel-session-harness]', session.present ? session.harness_label : null);
-    put(root, '[data-panel-model]', session.model_label);
+    putLabelled(root, '[data-panel-session-started]', session.present ? session.started_at : null);
+    putLabelled(root, '[data-panel-session-source]', session.present ? session.source : null);
+    putLabelled(root, '[data-panel-session-project]', session.present ? session.project_label : null);
+    putLabelled(root, '[data-panel-session-harness]', session.present ? session.harness_label : null);
+    putLabelled(root, '[data-panel-model]', session.model_label);
 
     // § 4.3's console row (card#9416): a link the model gave a URL for, opening in a new tab, and NO
     // LINE when it gave none — the paragraph hides with the link, so no bare label is left behind.
@@ -248,9 +248,9 @@ export function renderDrillDown(root, model) {
     put(root, '[data-panel-predicates-statement]', typeof counters.predicates === 'string' ? counters.predicates : null);
     putRows(root, '[data-panel-predicates]', counterRows(counters.predicates));
 
-    put(root, '[data-panel-state-version]', model.raw.state_version);
-    put(root, '[data-panel-raw-seq-epoch]', model.raw.seq_epoch);
-    put(root, '[data-panel-raw-last-seq]', model.raw.last_seq);
+    putLabelled(root, '[data-panel-state-version]', model.raw.state_version);
+    putLabelled(root, '[data-panel-raw-seq-epoch]', model.raw.seq_epoch);
+    putLabelled(root, '[data-panel-raw-last-seq]', model.raw.last_seq);
 
     return model;
 }
@@ -259,6 +259,9 @@ export function renderDrillDown(root, model) {
  * § 15.10's compose block (card#9417) — an OPERATOR's panel only: the floor page renders the block
  * under `@can('operate')`, so on an observer's page every selector below answers `null` and nothing is
  * drawn. The view is `compose-box.js`'s, every sentence in it `compose-model.js`'s (BOARD-TASK § 15.11).
+ *
+ * ⛔ THE TEXT BOX STANDS BESIDE THE BUTTON OR NOT AT ALL: a target line that is a refusal carries no button
+ * (`compose-model.js`), and a box whose message cannot be posted is not offered.
  *
  * ⛔ THE TEXT BOX IS WRITTEN ONLY TO CLEAR IT, AND ONLY ON `posted`. Every other render leaves what the
  * operator typed where it is, so a refusal keeps the message ready to edit or resend, and the 1 s age
@@ -278,6 +281,7 @@ export function renderCompose(root, view) {
     const text = root.querySelector('[data-panel-compose-text]');
 
     if (text !== null) {
+        text.hidden = view.button === null;
         text.disabled = !view.enabled;
 
         if (view.clear_text) {

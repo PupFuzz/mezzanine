@@ -1762,8 +1762,26 @@ stamp instead, so a reader can always see which moment those numbers describe.
 | **badges** | every member of `badges[]`, each row opening with the badge's id as text, then its meaning and its counter value from `detail`, the 24 h window for a counter-derived badge (*its counter rose within the last 24 h*), and **one cluster-scoped** *oldest badge since HH:MM* line — `badges_since` is the minimum over the present members and is never stamped on an individual badge ([§ 7.2](#72-badges-every-member-has-a-render)) | `badges[]`, `badges_since`, `detail` |
 | **session** | `session_id`, start (seat clock), `source`, `project_label`, `harness_label`, `model_label` | `session.*`, `model_label` |
 | **console** — an operator's only | ***Open console on claude.ai***, a link to the seat's current session console that opens in a new tab (`target="_blank" rel="noopener noreferrer"`); **no line at all** when the response carries no `console_url` or carries it `null` ([§ 5.2](#52-the-drill-down)) | `detail`'s `console_url` |
-| **compose** — an operator's only | card#9417: a target line naming where a message goes — the seat's board card when the task is answered by `board_card`, else the refusal [BOARD-TASK § 15.6](BOARD-TASK.md#156-target-resolution) names — a text box, a button beside a card target, and a receipt line. **Every sentence the block can show is a row of [BOARD-TASK § 15.11](BOARD-TASK.md#1511-failure-paths-and-every-sentence-the-panel-renders)'s table, which this document cites and does not restate.** Rendered under `@can('operate')`, so an observer's page carries no compose slot at all; drawn disabled, never hidden, when compose is not configured; the post carries the rendered target label as its `expected_ref` | `task.source`, `task.ref`, `protocol_agent_name`, `protocol_agent_name_check`, and the compose route's response (BOARD-TASK § 15.11) |
+| **compose** — an operator's only | card#9417: a target line naming where a message goes — the seat's board card when the task is answered by `board_card`, else the refusal [BOARD-TASK § 15.6](BOARD-TASK.md#156-target-resolution) names — a text box, a button beside a card target, and a receipt line. **Every sentence the block can show is a row of [BOARD-TASK § 15.11](BOARD-TASK.md#1511-failure-paths-and-every-sentence-the-panel-renders)'s table, which this document cites and does not restate.** Rendered under `@can('operate')`, so an observer's page carries no compose slot at all; never hidden for a missing credential: when compose is not configured, or is refused for the desk, the target line gives the reason and there is no text box and no button; the post carries the rendered target label as its `expected_ref` | `task.source`, `task.ref`, `protocol_agent_name`, `protocol_agent_name_check`, and the compose route's response (BOARD-TASK § 15.11) |
 | **raw** | `state_version` and the applied `seq_epoch` / `last_seq`, so a rendered state can be correlated with the wire. `state_version` and `seq_epoch` are version-bearing; `last_seq` is one of the ten and is **`fetch-fresh`** under the transport block's stamp | `state_version`, `delivery.*` |
+
+**A label goes with its value.** A member [§ 5.6](#56-the-null-render-for-every-nullable-member) draws
+nothing for takes its label with it, and on a line of several members only its own part: the rest of the
+line stands, with a separator between the parts that show. A value § 5.6 words — *not reported*, *no data
+yet* — keeps its label.
+
+**The panel and the keyboard** (`drilldown/panel-focus.js`, on both floor routes). Selecting a desk moves
+focus to the panel itself, so its heading is what is read and the next Tab is its first control. Closing
+it — its button, **Escape** wherever on the page focus is, or the desk's retirement — hands the focus the
+panel held back to the drawn desk, whether the desk was opened from the drawing, from its row in the list
+or by its address. With no desk drawn, focus goes to the drawing, and on a floor nothing draws to the
+list's own disclosure. A page loaded on a desk's address keeps focus where the browser put it. The panel
+is **not modal**: nothing holds focus in it, a reader who has gone back to the drawing is left there by
+the close and by every repaint, and a repaint moves focus only when it withdraws the control that had it —
+*Older activity* on the last page — and then to the panel. Escape in the elevator's cab is the cab's
+([§ 4.5](#45-the-viewport-rule-and-the-camera)), and in an input method's composition the composition's.
+On the 3-D floor, focus handed back by a close does not move the camera, which a keyboard focus on a
+desk's name otherwise does.
 
 **The desk's render, the unrecognised values, the open-call count, the monitor and the badge ids are read
 off the seat object alone**, so each draws whether or not the detail request answered

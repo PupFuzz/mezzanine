@@ -11,8 +11,8 @@
  * stdin  — JSON: `{ "cases": [ { "name", "seat", "unconfigured"?, "answer"? } ] }` where `answer` is
  *          `{status, body}`, `{status, raw}` (a body that is not JSON), or `"none"` (no response
  *          reached the browser); a case with no `answer` renders the target line only.
- * stdout — JSON: `{ name: { target, button, button_hidden, enabled, in_flight, receipt, text_after,
- *          request } }`
+ * stdout — JSON: `{ name: { target, button, button_hidden, enabled, text_disabled, text_hidden, in_flight, receipt,
+ *          text_after, request } }`
  *
  * Any throw exits non-zero with the message on stderr.
  */
@@ -94,6 +94,7 @@ for (const c of payload.cases ?? []) {
         button_hidden: root.slot('[data-panel-compose-post]').hidden,
         enabled: !root.slot('[data-panel-compose-post]').disabled,
         text_disabled: root.slot('[data-panel-compose-text]').disabled,
+        text_hidden: root.slot('[data-panel-compose-text]').hidden,
     };
 
     if (c.answer !== undefined) {
@@ -103,6 +104,7 @@ for (const c of payload.cases ?? []) {
 
         renderCompose(root, box.view(c.seat));
         result.in_flight = read().receipt;
+        result.text_hidden_in_flight = root.slot('[data-panel-compose-text]').hidden;
 
         // A second press while the first is in flight sends nothing (§ 15.7: no duplicate comment).
         const before = sent;

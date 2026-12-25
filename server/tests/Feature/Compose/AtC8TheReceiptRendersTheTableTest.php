@@ -233,11 +233,16 @@ class AtC8TheReceiptRendersTheTableTest extends TestCase
         $this->assertSame('manual', $request['redirect']);
         $this->assertSame('csrf-probe-token', $request['headers']['X-CSRF-TOKEN']);
 
-        // A refusal the client already knows disables the button; only a card target enables it.
+        // Only a card target can be posted to: a refusal the client already knows is its reason, with no button and no
+        // box to type a message in.
         $this->assertTrue($out['target_card']['enabled']);
+        $this->assertFalse($out['target_card']['text_hidden'], 'a desk that can be posted to offers no text box');
+        $this->assertFalse($out['posted']['text_hidden_in_flight'], 'the text box went away while its message was being posted');
         foreach (['target_thread', 'target_none', 'target_unconfigured', 'target_shared'] as $key) {
             $this->assertFalse($out[$key]['enabled'], "{$key}: the button is pressable on a refusal");
             $this->assertTrue($out[$key]['text_disabled'], "{$key}: the box takes a message that cannot be posted");
+            $this->assertTrue($out[$key]['text_hidden'], "{$key}: a box to type in is drawn for a message that cannot be posted");
+            $this->assertTrue($out[$key]['button_hidden'], "{$key}: a button is drawn for a message that cannot be posted");
         }
     }
 
@@ -286,5 +291,10 @@ class AtC8TheReceiptRendersTheTableTest extends TestCase
         $lost = $this->drive(['unverified_lost' => $cases['unverified_lost']], $dir)['unverified_lost']['receipt'];
         $this->assertStringContainsString('the message was not posted', $lost, 'RED 2 planted nothing');
         $this->assertNotSame($this->expected($rows['unverified_lost'][2]), $lost, 'RED 2 did not bite: *not posted* passed for a write that may have landed');
+
+        // RED 3 — a client that offers the text box beside a refusal.
+        $dir = $this->mutatedModules(['main.js', "        text.hidden = view.button === null;\n", '']);
+        $this->assertFalse($this->drive(['target_unconfigured' => $cases['target_unconfigured']], $dir)['target_unconfigured']['text_hidden'],
+            'RED 3 did not bite: a box to type in passed on an install that cannot post');
     }
 }

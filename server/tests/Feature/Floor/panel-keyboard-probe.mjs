@@ -1,0 +1,252 @@
+/**
+ * THE KEYBOARD OVER THE DRILL-DOWN — `floor/floor-page.js`, the wiring both floor routes run, started over a stand-in
+ * document that keeps focus as a browser does, with a stand-in renderer that stands one control per desk and, as the 2-D
+ * painter does, rebuilds them on every paint and puts focus back on the one that had it. `node`, no dependencies. Driven
+ * by `Tests\Feature\Floor\ThePanelTakesAndGivesBackTheKeyboardTest`.
+ *
+ * argv: the floor's module directory (the shipped `public/js/floor`, or a mutated copy's). stdin: JSON
+ * `{ "ids": [<every id the page declares>], "root": {<the page's `#floor` data attributes>}, "http": {<path>: <body>},
+ *    "seat": <the desk the panel is opened on>, "other": <another desk>, "steps": [<step>, …] }`.
+ * stdout: JSON `[{ "step", "focus", "open", "text" }, …]` — after each step, where focus is (`body`, an element's id,
+ * `desk:<seat>` in the drawing, `row:<seat>` or `summary` in the list, or a panel slot's name), whether the panel is open,
+ * and what the message box holds.
+ *
+ * ⛔ WHAT THE STAND-IN DOES WITH FOCUS is a browser's rule and no more: `focus()` does nothing on an element that is
+ * hidden, disabled, out of the document or no tab stop, and an element that stops being one of those, with focus on it, drops
+ * it to the body. Selectors are answered by hand; that a browser's own agree is not modelled.
+ */
+
+import { readFileSync } from 'node:fs';
+import { registerHooks } from 'node:module';
+import { dirname, join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { Element as PageElement, openPage } from './fake-floor-page.mjs';
+
+const dir = process.argv[2];
+const { ids, root, http, seat, other, steps } = JSON.parse(readFileSync(0, 'utf8'));
+const resources = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..', 'resources');
+
+registerHooks({
+    resolve: (specifier, context, next) => (specifier.startsWith('/art/')
+        ? { url: pathToFileURL(join(resources, specifier.split('?')[0].slice('/art/'.length))).href, shortCircuit: true }
+        : next(specifier, context)),
+});
+
+const CONTROLS = ['a', 'button', 'textarea', 'summary'];
+const ancestry = (node) => (node === null ? [] : [node, ...ancestry(node.parentNode)]);
+
+class Element extends PageElement {
+    disabled = false;
+
+    open = false;
+
+    value = '';
+
+    ownerDocument = { createElement: (name) => document.createElement(name) };
+
+    get parentElement() { return this.parentNode; }
+
+    contains(node) { return ancestry(node ?? null).includes(this); }
+
+    replaceChildren(...nodes) {
+        for (const child of this.children) {
+            child.parentNode = null;
+        }
+
+        super.replaceChildren(...nodes);
+    }
+
+    /** A browser's `focus()` on this element would take. */
+    get focusable() {
+        const line = ancestry(this);
+
+        return line.at(-1) === body && !this.disabled && line.every((n) => n.hidden !== true)
+            && (CONTROLS.includes(this.name) || this.hasAttribute('tabindex'));
+    }
+
+    focus() {
+        if (this.focusable) {
+            document.activeElement = this;
+        }
+    }
+
+    closest(selector) {
+        const wanted = { '[hidden]': (n) => n.hidden === true, details: (n) => n.name === 'details' }[selector];
+
+        return ancestry(this).find(wanted) ?? null;
+    }
+
+    querySelector(selector) {
+        const all = (n) => [n, ...n.children.flatMap(all)];
+        const key = selector.match(/\[data-key="([^"]*)"\]$/);
+
+        if (selector === 'summary') {
+            return all(this).find((n) => n.name === 'summary') ?? null;
+        }
+
+        if (key !== null) {
+            return all(this).find((n) => n.getAttribute('data-key') === key[1]) ?? null;
+        }
+
+        return slot(selector);
+    }
+}
+
+const body = new Element('body');
+const page = new Map(ids.map((id) => [id, new Element(id)]));
+const slots = new Map();
+
+/** A `[data-panel-*]` slot, in the panel, made when it is first asked for; any other selector finds nothing. */
+function slot(selector) {
+    const name = selector.match(/^\[data-panel-([a-z-]+)\]$/)?.[1];
+
+    if (name === undefined) {
+        return null;
+    }
+
+    if (!slots.has(name)) {
+        const line = new Element('p');
+        const element = new Element({ 'compose-text': 'textarea', 'compose-post': 'button' }[name] ?? 'span');
+
+        element.slot = name;
+        line.append(element);
+        page.get('floor-panel').append(line);
+        slots.set(name, element);
+    }
+
+    return slots.get(name);
+}
+
+for (const [id, element] of page) {
+    element.id = id;
+}
+
+for (const id of ['floor-panel-close', 'floor-panel-retry', 'floor-panel-more']) {
+    page.get(id).name = 'button';
+    page.get('floor-panel').append(page.get(id));
+}
+
+const list = new Element('details');
+
+list.append(new Element('summary'), page.get('floor-desks'));
+body.append(page.get('floor-drawing'), page.get('floor-panel'), list);
+// As the view declares it.
+page.get('floor-panel').setAttribute('tabindex', '-1');
+page.get('floor-panel').hidden = true;
+
+openPage({ page, root, http, resources });
+
+const keys = [];
+const cab = page.get('floor-cab');
+
+Object.assign(document, {
+    activeElement: body,
+    querySelector: ((home) => (selector) => (selector === 'a.floor-home' ? home : slot(selector)))(document.querySelector('a.floor-home')),
+    createElement: ((make) => (name) => Object.assign(new Element(name), { getContext: make(name).getContext }))(document.createElement),
+});
+globalThis.addEventListener = (type, fire) => { if (type === 'keydown') { keys.push(fire); } };
+globalThis.CSS = { escape: (text) => text };
+
+/** The browser's focus fix-up: an element that no longer takes focus has lost it. */
+function settle() {
+    if (document.activeElement !== body && !document.activeElement.focusable) {
+        document.activeElement = body;
+    }
+}
+
+let hooks = null;
+let gone = false;
+const drawing = page.get('floor-drawing');
+const renderer = {
+    camera: (screen) => ({
+        show() {},
+        current: (camera) => camera,
+        fit() {},
+        resize: (surface) => screen.resize(surface),
+        gestures() {},
+        keys: { acts: {} },
+    }),
+    create: (art, given) => {
+        hooks = given;
+
+        return {
+            paint: (scene) => {
+                const on = drawing.contains(document.activeElement) ? document.activeElement.getAttribute('data-key') : null;
+
+                drawing.replaceChildren(...(scene?.desks ?? []).filter((desk) => !gone || desk.seat_id !== seat).map((desk) => {
+                    const control = new Element('g');
+
+                    control.setAttribute('data-key', desk.key);
+                    control.setAttribute('tabindex', '0');
+                    control.press = () => hooks.select(desk.seat_id);
+
+                    return control;
+                }));
+
+                if (on !== null) {
+                    (drawing.children.find((n) => n.getAttribute('data-key') === on) ?? drawing).focus();
+                }
+            },
+            refresh() {},
+            paintCab() {},
+            cabTheme() {},
+        };
+    },
+};
+
+const { startFloorPage } = await import(pathToFileURL(join(dir, 'floor-page.js')).href);
+
+startFloorPage(document, window, { renderer, route: '2d' });
+
+const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+const desk = (id) => drawing.children.find((n) => n.getAttribute('data-key') === id);
+const row = (id) => page.get('floor-desks').children.flatMap((li) => li.children).find((n) => n.name === 'a' && n.href.endsWith(`/${id}`));
+const click = (element) => { for (const fire of element.listeners.click) { fire({ preventDefault() {} }); } };
+const press = (key, more = {}) => { for (const fire of keys) { fire({ key, isComposing: false, ...more }); } };
+const opened = () => !page.get('floor-panel').hidden;
+
+/** Waits, at most four seconds, for what the page does on its own timers. */
+async function until(done) {
+    for (const end = Date.now() + 4000; Date.now() < end && !done();) {
+        await sleep(20);
+    }
+}
+
+const STEPS = {
+    'the page loads': () => until(() => desk(seat) !== undefined && row(seat) !== undefined),
+    'the desk is opened from the drawing': async () => { desk(seat).focus(); desk(seat).press(); await until(opened); },
+    'the desk is opened from the list': async () => { row(seat).focus(); click(row(seat)); await until(opened); },
+    'another desk is opened from the drawing': async () => { desk(other).focus(); desk(other).press(); await sleep(100); },
+    'a message is being typed': () => { slot('[data-panel-compose-text]').focus(); slot('[data-panel-compose-text]').value = 'half a sen'; },
+    'the reader goes to another desk': () => desk(other).focus(),
+    'the reader goes to Older activity': async () => { await until(() => !page.get('floor-panel-more').hidden); page.get('floor-panel-more').focus(); },
+    'Older activity is pressed on the last page': async () => { click(page.get('floor-panel-more')); await until(() => page.get('floor-panel-more').hidden); },
+    // The 1 s tick, and the render a resize or a delta asks for.
+    'the page repaints': () => sleep(1300),
+    'the desk goes': async () => { gone = true; await sleep(1300); },
+    'Escape is pressed': async () => { press('Escape'); await sleep(150); },
+    'Escape is pressed in a composition': async () => { press('Escape', { isComposing: true }); await sleep(150); },
+    'Escape is pressed in the cab': async () => { cab.open = true; press('Escape'); await sleep(150); cab.open = false; },
+    'Close is pressed': async () => { page.get('floor-panel-close').focus(); click(page.get('floor-panel-close')); await sleep(150); },
+};
+
+function focused() {
+    const on = document.activeElement;
+
+    if (on === body) {
+        return 'body';
+    }
+
+    return on.id ?? on.slot ?? (on.name === 'a' ? `row:${on.href.split('/').at(-1)}` : on.name === 'g' ? `desk:${on.getAttribute('data-key')}` : on.name);
+}
+
+const seen = [];
+
+for (const step of steps) {
+    await STEPS[step]();
+    settle();
+    seen.push({ step, focus: focused(), open: opened(), text: slots.get('compose-text')?.value ?? null });
+}
+
+console.log(JSON.stringify(seen));
+process.exit(0);

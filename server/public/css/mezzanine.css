@@ -1508,6 +1508,11 @@ main > section.lobby {
     color: var(--dim);
 }
 
+/* A line of several parts, each hidden with its value: a separator before every part that has one shown before it. */
+#floor-panel .panel-parts > :not([hidden]) ~ :not([hidden])::before {
+    content: "\00B7  " / "";
+}
+
 /* ── The camera's gesture hint — every camera page, one line (card#11045, `resources/views/partials/camera-hint`) ── */
 
 .camera-hint {

@@ -179,9 +179,11 @@
             WAYS by `Tests\Feature\DrillDown\DrillDownModuleWiringTest`: every slot the module writes is
             declared here, and every slot declared here is written. The labels are the page's; every
             value — every absence included — is the drill-down model's. A slot the model leaves empty is
-            hidden, never drawn as a blank or a zero.
+            hidden, never drawn as a blank or a zero, and a label goes with its value: the two share one
+            element of their own, which the module hides whole. A `.panel-parts` line is several such
+            parts, and the sheet draws the separator between the ones that show.
         --}}
-        <section id="floor-panel" aria-labelledby="floor-panel-heading" hidden>
+        <section id="floor-panel" aria-labelledby="floor-panel-heading" tabindex="-1" hidden>
             <h3 id="floor-panel-heading">Desk <span data-panel-seat></span> — <span data-panel-floor></span></h3>
             <p><button type="button" id="floor-panel-close">Close — back to the floor</button>
                <button type="button" id="floor-panel-retry" hidden>Retry what could not be loaded</button></p>
@@ -202,7 +204,7 @@
                 SO AN OBSERVER's PAGE CARRIES NO COMPOSE SLOT AT ALL — not a hidden one. The block is NEVER
                 hidden for a missing credential (§ 15.5): `$composeRefusal` is the server's render-time
                 answer (`App\Compose\ComposeCredential::refusal()`, through the route), handed to the client
-                as data, and the client draws the block disabled with § 15.11's target-line row for it.
+                as data, and the client draws § 15.11's target-line row for it, with no text box and no button.
                 Every sentence here — target line, button, receipt — is a row of § 15.11's table, rendered by
                 `public/js/drilldown/compose-model.js`; this view writes none of them.
             --}}
@@ -211,7 +213,7 @@
                     @csrf
                     <h4>Say something to this desk</h4>
                     <p data-panel-compose-target></p>
-                    <p><textarea data-panel-compose-text rows="3" aria-label="the message"></textarea></p>
+                    <p><textarea data-panel-compose-text rows="3" aria-label="the message" hidden></textarea></p>
                     <p><button type="button" data-panel-compose-post hidden></button></p>
                     <p data-panel-compose-receipt role="status" hidden></p>
                 </form>
@@ -224,14 +226,14 @@
 
             <h4>Current action</h4>
             <p data-panel-action></p>
-            <p>started <span data-panel-action-started></span> · <span data-panel-action-elapsed></span> · scope <span data-panel-action-scope></span></p>
+            <p class="panel-parts"><span>started <span data-panel-action-started></span></span> <span data-panel-action-elapsed></span> <span>scope <span data-panel-action-scope></span></span></p>
             <p data-panel-open-calls hidden></p>
             <p data-panel-monitor></p>
             <p>last: <span data-panel-last-kind></span></p>
 
             <h4>Context</h4>
             <p><meter data-panel-context-bar min="0" max="100" hidden></meter> <span data-panel-context></span></p>
-            <p><span data-panel-context-tokens></span> · <span data-panel-context-source></span> · <span data-panel-context-age></span></p>
+            <p class="panel-parts"><span data-panel-context-tokens></span> <span data-panel-context-source></span> <span data-panel-context-age></span></p>
 
             <h4>Interns</h4>
             <p>open: <span data-panel-interns-open></span></p>
@@ -244,15 +246,15 @@
             <p><button type="button" id="floor-panel-more" hidden>Older activity</button></p>
 
             <h4>Transport — <span data-panel-transport-asof></span></h4>
-            <p>receipt: <span data-panel-receipt></span> · quiet: <span data-panel-quiet></span> · heartbeat age: <span data-panel-heartbeat></span></p>
+            <p class="panel-parts"><span>receipt: <span data-panel-receipt></span></span> <span>quiet: <span data-panel-quiet></span></span> <span>heartbeat age: <span data-panel-heartbeat></span></span></p>
             <p>no data since <span data-panel-no-data-since></span></p>
             <p data-panel-skew hidden></p>
             <p>spool lag (events): <span data-panel-spool></span> · oldest unsent: <span data-panel-oldest-unsent></span></p>
-            <p>sequence epoch <span data-panel-seq-epoch></span> · last sequence <span data-panel-last-seq></span></p>
+            <p class="panel-parts"><span>sequence epoch <span data-panel-seq-epoch></span></span> <span>last sequence <span data-panel-last-seq></span></span></p>
 
             <h4>Derivation — <span data-panel-derivation-asof></span></h4>
             <p data-panel-lag></p>
-            <p>computed <span data-panel-computed-at></span> · cursor <span data-panel-cursor></span></p>
+            <p class="panel-parts"><span>computed <span data-panel-computed-at></span></span> <span>cursor <span data-panel-cursor></span></span></p>
 
             <h4>Reporter — <span data-panel-reporter-asof></span></h4>
             <p>version <span data-panel-reporter-version></span> · platform <span data-panel-reporter-platform></span> · uptime <span data-panel-uptime></span></p>
@@ -265,8 +267,8 @@
 
             <h4>Session</h4>
             <p data-panel-session></p>
-            <p>started <span data-panel-session-started></span> · source <span data-panel-session-source></span></p>
-            <p>project <span data-panel-session-project></span> · harness <span data-panel-session-harness></span> · model <span data-panel-model></span></p>
+            <p class="panel-parts"><span>started <span data-panel-session-started></span></span> <span>source <span data-panel-session-source></span></span></p>
+            <p class="panel-parts"><span>project <span data-panel-session-project></span></span> <span>harness <span data-panel-session-harness></span></span> <span>model <span data-panel-model></span></span></p>
             <p hidden><a data-panel-console target="_blank" rel="noopener noreferrer" hidden></a></p>
 
             <h4>Counters — <span data-panel-counters-asof></span></h4>
@@ -278,7 +280,7 @@
             <ul data-panel-predicates hidden></ul>
 
             <h4>Raw</h4>
-            <p>state_version <span data-panel-state-version></span> · seq_epoch <span data-panel-raw-seq-epoch></span> · last_seq <span data-panel-raw-last-seq></span></p>
+            <p class="panel-parts"><span>state_version <span data-panel-state-version></span></span> <span>seq_epoch <span data-panel-raw-seq-epoch></span></span> <span>last_seq <span data-panel-raw-last-seq></span></span></p>
         </section>
     </div>
 
