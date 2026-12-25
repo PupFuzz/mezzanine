@@ -17,7 +17,7 @@ import { DRAG_SLOP_PX } from '../wire/camera-gestures.js';
  *
  * @param {HTMLElement} stage the element the viewer points at; its context menu is the controls' to suppress, since a
  *        right-drag pans
- * @param {OrbitControls} controls connected here; `enableZoom` is written on every wheel
+ * @param {OrbitControls} controls connected here
  * @param {{framed: function(): boolean, rise: function(number): void, click: function(number, number): void}} on whether
  *        the camera has a pose to move — asked on each event, since it is taken once the stage is measured; what an
  *        Alt + left-drag's movement of `dy` CSS px down the stage does; and what a click at `(clientX, clientY)` does
@@ -70,11 +70,14 @@ export function stageGestures(stage, controls, { framed, rise, click }) {
     });
 
     controls.connect(stage);
-    // Captured, so it is settled before the controls read the wheel: one that would dolly past a limit is the page's scroll.
+    // A wheel that would dolly past a limit is the page's scroll: captured, and stopped before the controls take it. Their
+    // `enableZoom` is no way to say so — it outlasts the wheel, and a two-finger pinch reads it too.
     stage.addEventListener('wheel', (event) => {
         const d = controls.getDistance();
         const atLimit = event.deltaY < 0 ? d <= controls.minDistance + 1e-6 : d >= controls.maxDistance - 1e-6;
 
-        controls.enableZoom = !(framed() && event.deltaY !== 0 && atLimit);
+        if (framed() && event.deltaY !== 0 && atLimit) {
+            event.stopPropagation();
+        }
     }, { capture: true, passive: true });
 }

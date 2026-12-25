@@ -1088,8 +1088,8 @@ on the last only when the operator has read the sandbox. Every slice: its plants
    re-prints on its `MEASURED` line — are the house theme's `piece3d()` (`themes/studio/pieces-3d.js`) and `MISSING` is
    empty; a theme with no `piece3d` uses the house theme's in the house's colours; (d) the part geometry is
    hoisted out of `creature-paint.js` into `floor3d/part-geometry.js`, its second caller the first-party pieces; (e) the
-   wheel is released to the page at a dolly limit by a capturing listener that turns the controls' zoom off for that one
-   event; (f) the clock's held loops this slice steps are the ones `CLIPS` names (A3, A4, A23) and the walk — the rest of
+   wheel is released to the page at a dolly limit by a capturing listener that stops that one event before the controls
+   take it; (f) the clock's held loops this slice steps are the ones `CLIPS` names (A3, A4, A23) and the walk — the rest of
    § 3.5's rows are slice 5's — and the clock is read when the frame runs, not from the frame's start time, which could
    precede the step's timer and draw the step twice; (g) the cut-away's test no longer counts a box the eye-to-target
    segment only TOUCHES at the target, and stands the band as a hundredth-of-a-unit wall behind its face — without both,
