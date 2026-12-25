@@ -30,7 +30,8 @@
  */
 
 import { LOOP_FPS } from '../wire/animation-set.js';
-import { BAND_H, ELEVATOR, footprintsIntersect, mapDesks, mapGrid, thresholdOf } from './floor-layout.js';
+import { CALL_PLATES, backWall } from './back-wall.js';
+import { footprintsIntersect, mapDesks, mapGrid } from './floor-layout.js';
 import { floorTheme } from './floor-theme.js';
 import { rugAround } from './desk-geometry.js';
 import { PLANE_KINDS, RESTROOM_DOOR, mapTiles, obstaclesOf, sceneryInput } from './map-tiles.js';
@@ -52,6 +53,9 @@ export { BAND_H } from './floor-layout.js';
 export { floorTheme, unshippedThemeNotice } from './floor-theme.js';
 export { PLANE_KINDS, RESTROOM_DOOR, RESTROOM_PLATES, mapTiles } from './map-tiles.js';
 
+// The back wall: `buildScene()` stands it over the floor, and each name a caller of the scene reads stays readable from here.
+export { CALL_PLATES, SURROUND, backWall } from './back-wall.js';
+
 // The one region pass: `buildScene()` runs it, and each name a caller of the scene reads stays readable from here.
 export { tileLook, tileRegions } from './tile-regions.js';
 
@@ -59,71 +63,6 @@ export { tileLook, tileRegions } from './tile-regions.js';
 export { RESTROOM_CHAIN, RESTROOM_DWELL_S, RESTROOM_GAP_S, RESTROOM_LINE, RESTROOM_RECESS, SNACK_CHAIN, SNACK_DAY_S, SNACK_DWELL_S, SNACK_GAP_S, SNACK_TABLES, leafLevel, restroomBreak, restroomExit, restroomHome, restroomLane, snackAnchor, snackBreak, snackBreaks, snackDay, snackHome, snackSpacing, snackSpotOffset, snackThought, thoughtAt, tripStart } from './trips.js';
 export { ELEVATOR_DOOR, INTERN_SIZE, WALK_PX_PER_FRAME, doorLane, inLane, laneFrame, queueSpacing, walkerSize } from './walk-parts.js';
 export { CAB_SPOTS, CALL_PRESS_FRAMES, ELEVATOR_WAIT_S, LAPTOP_FADE, WAIT_MAX_FRAMES, cabSpot, callPoint, departureLegs, elevatorLane, internsOf, loneTiming, poseOf, queueLater, queueShape, seatInCab, threshold, turnRound, waitFrom } from './walks.js';
-
-/**
- * THE FLOOR's FRAME (§ 4.2's frame list, card#11045 PR-D) — the band's parts, in scene px from the
- * band's left edge and top. Layout, carrying no fact, and this module's own — but for the band's height and the
- * elevator's place (`BAND_H`, `ELEVATOR`), which `floor-layout.js` holds beside the one threshold formula
- * (`thresholdOf()`). `Tests\Feature\Floor\TheFloorDrawsItsFrameTest` holds `ZONE_W` and `WINDOW`'s pitch and glazing
- * equal to FLOOR.md § 12's rows, as it does `BAND_H`.
- *
- * ⛔ THE RESERVED ZONE IS THE BAND's LEFT `ZONE_W` px, AND NO WINDOW EVER ENTERS IT: the two-door
- * elevator and the wall clock hang there, so the clock is never covered whatever the floor's width.
- * A band narrower than the zone — a stored map can be that narrow (F21) — is WIDENED to it, so the
- * clock (A17's fact) is always on the wall and never hanging past its edge over the exterior.
- *
- * ⛔ THE ELEVATOR IS WHERE A SEAT LEAVES AND RETURNS (§ 4.2, card#9566). It is the lobby cab's form — two
- * leaves meeting at a seam, a lamp over them — in the lobby's own door colours (`--door` / `--door-edge`),
- * so the floor and the lobby read as one building. Its leaves open and close inside an A1 or A2 walk, and
- * on the viewer's own ride (§ 4.5, card#11795: `scene.ride`, which the painter draws instead of the walks'
- * door spans while it is set — § 6.3's exception); it takes no § 6.2 row of its own. It IS the floor's
- * ride control: the painter draws it as a button that asks the floor screen for a ride to another floor
- * or the lobby, and the ride ends in a real navigation (`floor/floor-screen.js`'s `ride()` and its phases).
- *
- * ⛔ THE WINDOWS FILL WHAT IS LEFT, PAST THE ZONE: `n = ⌊(w − ZONE_W − margin) ÷ pitch⌋`, at least
- * one, spread evenly, each centred in its cell and `WINDOW.w` wide — narrowed to its cell less the gap
- * on a band too short for a full one, never under `WINDOW.min_w`. BELOW THE WIDTH THAT HOLDS THE ZONE,
- * THE MARGIN AND ONE MINIMUM WINDOW WITH ITS GAP (`ZONE_W + margin + min_w + gap`) THERE ARE NONE
- * (design review r3 MINOR-1): the formula's *at least one* holds from that width up, and under it a
- * window — or its sill — could only be drawn inside the zone. A stored map can be that narrow (F21).
- */
-const ZONE_W = 332;
-/**
- * The wall clock, RAISED 44 px to the top of the band (card#12241, the operator's ruling of 2026-10-23:
- * *"I want the clock raised to the height of the current birdhouse"*): its rect's top is `dy` under the
- * band's top, where it was centred in the band's 160 px.
- */
-const CLOCK = { dx: 164, size: 64, dy: 4 };
-/**
- * THE BIRD PORTAL (card#12241, COORD-STORE.md § 6.1) — the birdhouse on a bracket to the RIGHT of the clock,
- * with `gap` px of clear wall between the clock face and the roof, the roof's peak level with the clock's
- * top. A fixture of the FRAME, on every floor and never of a map, so no authored furniture meets it and a
- * floor without one cannot occur. `ZONE_W` grows by the gap and the roof's width (272 → 332), so the first
- * window keeps from the birdhouse the clearance it kept from the clock.
- */
-const PORTAL = { gap: 16, roof_w: 44, body: 34, bracket_w: 40, bracket_h: 3, hole_r: 8 };
-const WINDOW = { margin: 24, pitch: 360, w: 208, min_w: 96, gap: 24, h: 80, dy: 22 };
-
-/**
- * THE RECTS A FLOOR's THEME DRAWS THE BAND's SURROUNDS IN (FLOOR.md § 10.6 item 2, § 12): a window's surround
- * is its glazing grown by the surround margin — 32 px each side, 16 above, 18 below — and the elevator's is
- * its frame grown 18 px to the right, where the call buttons hang. Both stay clear of the clock's face at
- * every width (AT-D3-25's band leg).
- */
-export const SURROUND = Object.freeze({ side: 32, above: 16, below: 18, elevator_reach: 18 });
-
-/**
- * card#12747 — THE ELEVATOR's TWO CALL PLATES (§ 12's *Call plates*; the operator, 2026-11-01: *"There also needs to be a
- * set of smaller elevator buttons below the main ones at the subagent's height so that they can reach their buttons"*):
- * each plate's rect in the elevator surround's px from its top-left, in the reach the surround grows right of the frame.
- * `main` is the plate the surround has always carried, at a seat's reach; `low` is a smaller one under it, centred on the
- * same line, at an intern's (`INTERN_SIZE`'s height). The floor's theme draws both at these rects (`bandDocuments()`), and
- * the departures press them (`callPoint()`). Chosen; they carry no fact.
- */
-export const CALL_PLATES = Object.freeze({
-    main: Object.freeze({ x: 100, y: 58, w: 11, h: 24 }),
-    low: Object.freeze({ x: 101, y: 116, w: 9, h: 17 }),
-});
 
 /** The slab under the floor's rooms — the front wall's top edge, scenery, outside every grid (§ 4.2). */
 export const SLAB_H = 8;
@@ -982,117 +921,6 @@ function f21(installId, objects, seatAt, box, models) {
     });
 
     return notices;
-}
-
-/**
- * § 4.2's back wall over one span (`floor-layout.js`'s `backWallBand()`): the wall, its skirting, the
- * two-door elevator and the wall clock in the reserved zone, and the windows past it. Its height is
- * this layer's; its span is the frame's, widened to the reserved zone where the floor is narrower.
- *
- * ⛔ AT REST NOTHING ON THE BAND MEETS THE CLOCK's FACE (AT-D3-20's clock clause): the elevator ends left
- * of it and every window, sill included, starts right of the zone. `Tests\Feature\Floor\TheFloorDrawsItsFrameTest`
- * sweeps every width from 1 px.
- *
- * @param {{x: number, y: number, width: number}} span where the band stands: its left, the slab's top, its width
- * @param {object|null} room `roomTick()`'s value — the clock's hands and the windows' sky — or `null`
- */
-export function backWall(span, room) {
-    const w = Math.max(span.width, ZONE_W);
-    const y = span.y - BAND_H;
-    const floor = span.y;
-    const windows = [];
-    const remaining = w - ZONE_W - WINDOW.margin;
-    const n = remaining < WINDOW.min_w + WINDOW.gap ? 0 : Math.max(1, Math.floor(remaining / WINDOW.pitch));
-
-    for (let i = 0; i < n; i++) {
-        const cell = remaining / n;
-        // At least `min_w`: the threshold above holds one minimum window and its gap in a cell.
-        const ww = Math.min(WINDOW.w, cell - WINDOW.gap);
-        const x = span.x + ZONE_W + cell * (i + 0.5) - ww / 2;
-        const top = y + WINDOW.dy;
-
-        windows.push(Object.freeze({
-            x,
-            y: top,
-            w: ww,
-            h: WINDOW.h,
-            sky: room?.sky ?? null,
-            // The rect the floor's theme draws the window's frame, mullions, curtains, rod and sill in (§ 10.6
-            // item 2): the glazing grown by the surround margin. The glazing itself is the painter's (A17).
-            surround: Object.freeze({
-                x: x - SURROUND.side,
-                y: top - SURROUND.above,
-                w: ww + 2 * SURROUND.side,
-                h: WINDOW.h + SURROUND.above + SURROUND.below,
-            }),
-        }));
-    }
-
-    const lift = { x: span.x + ELEVATOR.dx, y: floor - ELEVATOR.h, w: ELEVATOR.w, h: ELEVATOR.h };
-    const frameRect = { x: lift.x - ELEVATOR.frame, y: lift.y - ELEVATOR.header, w: lift.w + 2 * ELEVATOR.frame, h: lift.h + ELEVATOR.header };
-    // card#12747: the call plates in scene px, from the surround's top-left (`CALL_PLATES`).
-    const plate = (r) => Object.freeze({ x: frameRect.x + r.x, y: frameRect.y + r.y, w: r.w, h: r.h });
-
-    return Object.freeze({
-        x: span.x,
-        y,
-        w,
-        h: BAND_H,
-        // The reserved zone the elevator and the clock hang in — no window enters it.
-        zone: Object.freeze({ x: span.x, y, w: ZONE_W, h: BAND_H }),
-        // The two-door elevator: its two leaves (the painter's, in the building's door colours), its frame,
-        // and the surround the floor's theme draws the frame, the header plate, the lamp, the recess and the
-        // call buttons in — the frame grown 18 px to the right (§ 10.6 item 2).
-        elevator: Object.freeze({
-            ...lift,
-            frame: Object.freeze(frameRect),
-            surround: Object.freeze({ ...frameRect, w: frameRect.w + SURROUND.elevator_reach }),
-            seam: thresholdOf(span).x,
-            // card#12747: the two call plates the theme draws in the surround — `main` at a seat's reach, `low` an intern's.
-            calls: Object.freeze({ main: plate(CALL_PLATES.main), low: plate(CALL_PLATES.low) }),
-        }),
-        // § 6.5: a room with no value is drawn as having none — `set: false`, never a plausible time.
-        // Hung in the zone right of the elevator, raised to the band's top (card#12241).
-        clock: Object.freeze({
-            x: span.x + CLOCK.dx,
-            y: y + CLOCK.dy,
-            w: CLOCK.size,
-            h: CLOCK.size,
-            set: room !== null,
-            hour_angle_deg: room?.hour_angle_deg ?? null,
-            minute_angle_deg: room?.minute_angle_deg ?? null,
-            text: room?.text ?? null,
-            label: room?.label ?? null,
-        }),
-        portal: birdPortal(span.x, y, room?.sky ?? null),
-        windows: Object.freeze(windows),
-    });
-}
-
-/**
- * The birdhouse's geometry, band-relative to `left` and the band's top `top` (card#12241's measured layout):
- * its centre `c` is 22 px right of the roof's left edge, the roof's left edge `PORTAL.gap` px right of the
- * clock face; `c.y` is 28 px under the clock's top, so the roof's 28 px gable peaks level with it. The MOUTH
- * is the hole's centre — where a portal bird enters and leaves (COORD-STORE.md § 6.1), hopping between it and the
- * `perch` under it (card#12445). `sky` is the room's sky phase, `null` when the room has no value (§ 6.5).
- */
-function birdPortal(left, top, sky) {
-    const cx = left + CLOCK.dx + CLOCK.size + PORTAL.gap + PORTAL.roof_w / 2;
-    const cy = top + CLOCK.dy + 28;
-
-    return Object.freeze({
-        x: cx,
-        y: cy,
-        roof: Object.freeze({ x: cx - PORTAL.roof_w / 2, w: PORTAL.roof_w, peak_y: cy - 28, eave_y: cy - 12 }),
-        body: Object.freeze({ x: cx - PORTAL.body / 2, y: cy - 12, w: PORTAL.body, h: PORTAL.body }),
-        bracket: Object.freeze({ x: cx - PORTAL.bracket_w / 2, y: cy + 22, w: PORTAL.bracket_w, h: PORTAL.bracket_h }),
-        mouth: Object.freeze({ x: cx, y: cy + 2, r: PORTAL.hole_r }),
-        // The peg perch under the hole, seen end-on: from the wall (`top`) to its tip nearest the viewer (`tip`), where a
-        // portal bird stands (card#12445, `bird.js`'s `perchPoint()`).
-        perch: Object.freeze({ x: cx, top: cy + 2 + PORTAL.hole_r + 3, tip: cy + 2 + PORTAL.hole_r + 8 }),
-        // The hole shows the windows' own sky (A17's value), so the portal never shows a second time of day.
-        sky,
-    });
 }
 
 /**
