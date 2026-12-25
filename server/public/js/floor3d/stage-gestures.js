@@ -53,11 +53,20 @@ export function stageGestures(stage, controls, { framed, rise, click }) {
         });
     }
 
-    /** The primary press that is a click if it comes up where it went down. */
+    /**
+     * The press that is a click if it comes up where it went down: the primary pointer's, which on a touch screen is a
+     * finger put down while no other was. A second finger, wherever on the page it lands, ends it.
+     */
     let press = null;
 
+    // Captured on the document: a floor label stops its own `pointerdown` before the stage's listeners.
+    stage.ownerDocument.addEventListener('pointerdown', (event) => {
+        if (!event.isPrimary) {
+            press = null;
+        }
+    }, { capture: true });
     stage.addEventListener('pointerdown', (event) => {
-        press = event.button === 0 ? { id: event.pointerId, x: event.clientX, y: event.clientY } : null;
+        press = event.isPrimary && event.button === 0 ? { id: event.pointerId, x: event.clientX, y: event.clientY } : null;
     });
     stage.addEventListener('pointerup', (event) => {
         const was = press;

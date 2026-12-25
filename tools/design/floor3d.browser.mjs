@@ -767,7 +767,7 @@ const ROWS = {
   },
 
   camera: {
-    what: 'the camera: a drag down never takes the eye below the floor, a right-drag and Shift + ArrowUp carry the eye into the office and stop it at the back wall, a pan across stops it at each side wall, a vertical pan slides along the floor, Fit returns to the home tilt, the zoom-in button brings the eye closer and zoom-out takes it back, Page Up / Page Down and Alt + a vertical drag raise and lower the eye and the target together within the room\'s height and turn nothing, and with the target on the floor Page Down lowers the eye alone, tilting toward level, and Page Up retraces it, Shift + a left-drag still pans along the floor, a wheel at the dolly limit scrolls the page, and a two-finger pinch right after it and a wheel away from the limit still zoom',
+    what: 'the camera: a drag down never takes the eye below the floor, a right-drag and Shift + ArrowUp carry the eye into the office and stop it at the back wall, a pan across stops it at each side wall, a vertical pan slides along the floor, Fit returns to the home tilt, the zoom-in button brings the eye closer and zoom-out takes it back, Page Up / Page Down and Alt + a vertical drag raise and lower the eye and the target together within the room\'s height and turn nothing, and with the target on the floor Page Down lowers the eye alone, tilting toward level, and Page Up retraces it, Shift + a left-drag still pans along the floor, a wheel at the dolly limit scrolls the page, and a two-finger pinch right after it and a wheel away from the limit still zoom; and two fingers, one still over the elevator\'s doorway and lifting first — a pinch, a tap, a tap whose other finger is on a name — open no ride, and one finger\'s tap there after a cancelled two-finger touch does',
     base: { run: quiet(), media: REDUCE },
     plants: [
       ['`maxPolarAngle` widened past 90°', { plant: [P('js/floor3d/view-limits.js', 'export const MAX_POLAR = (88 * Math.PI) / 180;', 'export const MAX_POLAR = (120 * Math.PI) / 180;')] }],
@@ -780,6 +780,9 @@ const ROWS = {
       ['Page Down that stops at the floor (the eye never lowered alone)', { plant: [P('js/floor3d/camera-acts.js', '            both = Math.max(h, -target.y);', '            both = h;')] }],
       ['the Alt press left to the controls (Alt + drag turns)', { plant: [P(GESTURES, '        event.stopImmediatePropagation();\n', '')] }],
       ['the Alt drag never reaching the rise', { plant: [P(GESTURES, '        rise(event.clientY - rising.y);', '')] }],
+      ['a second finger\'s press taken for a click', { plant: [P(GESTURES, 'press = event.isPrimary && event.button === 0 ?', 'press = event.button === 0 ?')] }],
+      ['a second finger on a name leaving the first\'s press a click', { plant: [P(GESTURES, '        if (!event.isPrimary) {', '        if (false) {')] }],
+      ['a second finger never forgotten (every later tap dead)', { plant: [P(GESTURES, '        if (!event.isPrimary) {', '        if (!event.isPrimary) {\n            click = () => {};')] }],
     ],
     async run(chrome, c) {
       const p = await open(chrome, c);
@@ -964,6 +967,60 @@ const ROWS = {
         i = await p.settle(800);
         f.away = i.distance;
         if (!(i.distance < dist0 - 1e-3)) d.push(`a wheel in from the farthest zoom left the distance at ${i.distance.toFixed(3)} — it did not zoom`);
+        // Two fingers, one of them still over the doorway and lifting first: no ride, whatever the other does. The
+        // protocol's `touchEnd` lifts every finger, one after another in the order of their ids.
+        const touch = (type, ...touchPoints) => p.b.page('Input.dispatchTouchEvent', { type, touchPoints });
+        const riding = () => p.ev(`document.getElementById('floor-cab').open || document.querySelector('#floor3d-labels [data-key="elevator"]')?.getAttribute('aria-disabled') === 'true'`);
+        const rode = async (ms) => { for (let t = 0; t < ms; t += 100) { if (await riding()) return true; await sleep(100); } return false; };
+        const atHome = async () => {
+          await p.ev(`document.getElementById('floor-fit').click()`);
+          const { doorway } = await rested(p);
+          const door = { x: p.stage.x + doorway.x, y: p.stage.y + doorway.y };
+          const shown = await p.ev(`(() => { const r = document.getElementById('floor-drawing').getBoundingClientRect(); const canvas = document.getElementById('floor3d-canvas'); const at = (x, y) => document.elementFromPoint(x, y); let floor = null; for (let y = ${door.y} + 80; floor === null && y < r.bottom - 40; y += 8) if (at(${door.x}, y) === canvas && at(${door.x}, y + 16) === canvas) floor = { x: ${door.x}, y }; const name = [...document.querySelectorAll('.floor3d-name')].map((e) => { const b = e.getBoundingClientRect(); return { e, x: b.left + b.width / 2, y: b.top + b.height / 2 }; }).find((n) => n.e.contains(at(n.x, n.y))); return { door: at(${door.x}, ${door.y}) === canvas, floor, name: name === undefined ? null : { x: name.x, y: name.y } }; })()`);
+          if (!shown.door || shown.floor === null || shown.name === null) throw new Error(`the entry pose shows no doorway, floor or name for a finger: ${JSON.stringify(shown)}`);
+          return { door, floor: shown.floor, name: shown.name };
+        };
+        const PAIRS = [
+          ['a pinch whose still second finger lifts first', async ({ door, floor }) => {
+            const [first, second] = [{ ...floor, id: 1 }, { ...door, id: 0 }];
+            const { distance } = await p.inspect();
+            await touch('touchStart', first);
+            await touch('touchStart', first, second);
+            await touch('touchMove', { ...first, y: first.y + 16 }, second);
+            const pinched = await rested(p);
+            if (!(pinched.distance < distance - 1e-3)) d.push(`CONTROL: the pinch beside the doorway took the distance from ${distance.toFixed(3)} to ${pinched.distance.toFixed(3)} — it did not zoom`);
+            // and back, so the doorway is under the still finger again as it lifts
+            await touch('touchMove', first, second);
+            const { doorway } = await rested(p);
+            const off = Math.hypot(p.stage.x + doorway.x - door.x, p.stage.y + doorway.y - door.y);
+            if (off > 4) d.push(`CONTROL: the pinch out and back left the doorway ${off.toFixed(1)} px from the still finger`);
+          }],
+          ...[
+            ['a two-finger tap whose second finger lifts first', ({ door, floor }) => [{ ...floor, id: 1 }, { ...door, id: 0 }]],
+            ['a two-finger tap whose second finger is on a name', ({ door, name }) => [{ ...door, id: 0 }, { ...name, id: 1 }]],
+          ].map(([what, fingers]) => [what, async (at) => {
+            const [first, second] = fingers(at);
+            await touch('touchStart', first);
+            await touch('touchStart', first, second);
+          }]),
+        ];
+        f.pairs = {};
+        for (const [what, make] of PAIRS) {
+          await make(await atHome());
+          await touch('touchEnd');
+          f.pairs[what] = await rode(1000);
+          if (f.pairs[what]) { d.push(`${what} opened the elevator`); return { defects: d, facts: f }; }
+        }
+        // two fingers the browser takes back, and then one finger's tap
+        const { door, floor } = await atHome();
+        await touch('touchStart', { ...floor, id: 0 });
+        await touch('touchStart', { ...floor, id: 0 }, { ...door, id: 1 });
+        await touch('touchCancel');
+        if (await rode(1000)) d.push('a cancelled two-finger touch opened the elevator');
+        await touch('touchStart', door);
+        await touch('touchEnd');
+        f.tapped = await rode(10000);
+        if (!f.tapped) d.push('one finger\'s tap on the doorway after the two-finger touches did not open the elevator');
         return { defects: d, facts: f };
       } finally { p.close(); }
     },
