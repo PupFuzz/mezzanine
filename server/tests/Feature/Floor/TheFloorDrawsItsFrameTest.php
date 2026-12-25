@@ -134,8 +134,8 @@ class TheFloorDrawsItsFrameTest extends TestCase
     }
 
     /**
-     * § 12's frame rows and `scene.js`'s constants are two homes of one figure each — the document states and
-     * reasons about them, the scene draws them — so they are held equal here rather than trusted to stay so.
+     * § 12's frame rows and the constants of `frameSources()`'s modules are two homes of one figure each — the document
+     * states and reasons about them, the scene draws them — so they are held equal here rather than trusted to stay so.
      */
     public function test_green_section_12s_frame_figures_are_the_scenes(): void
     {
@@ -151,9 +151,9 @@ class TheFloorDrawsItsFrameTest extends TestCase
 
         foreach ([
             'the band' => ['floor-layout.js', 'export const BAND_H = 160;', 'export const BAND_H = 161;'],
-            'the zone' => ['scene.js', 'const ZONE_W = 332;', 'const ZONE_W = 333;'],
-            'the pitch' => ['scene.js', 'pitch: 360,', 'pitch: 361,'],
-            'the glazing' => ['scene.js', 'h: 80, dy: 22 };', 'h: 81, dy: 22 };'],
+            'the zone' => ['back-wall.js', 'const ZONE_W = 332;', 'const ZONE_W = 333;'],
+            'the pitch' => ['back-wall.js', 'pitch: 360,', 'pitch: 361,'],
+            'the glazing' => ['back-wall.js', 'h: 80, dy: 22 };', 'h: 81, dy: 22 };'],
         ] as $what => [$file, $from, $to]) {
             $this->assertSame(1, substr_count($sources[$file], $from), "the control's anchor for {$what} is not in {$file} exactly once");
             $this->assertNotSame([], $this->figureDefects($md, [$file => str_replace($from, $to, $sources[$file])] + $sources), "RED ({$what} moved in {$file} alone) did not bite");
@@ -166,7 +166,7 @@ class TheFloorDrawsItsFrameTest extends TestCase
      */
     public function test_red_a_window_drawn_inside_the_zone_on_a_narrow_band(): void
     {
-        $dir = $this->mutatedModules(['../floor/scene.js',
+        $dir = $this->mutatedModules(['../floor/back-wall.js',
             "    const n = remaining < WINDOW.min_w + WINDOW.gap ? 0 : Math.max(1, Math.floor(remaining / WINDOW.pitch));\n\n    for (let i = 0; i < n; i++) {\n        const cell = remaining / n;\n        // At least `min_w`: the threshold above holds one minimum window and its gap in a cell.\n        const ww = Math.min(WINDOW.w, cell - WINDOW.gap);",
             "    const n = Math.max(1, Math.floor(remaining / WINDOW.pitch));\n\n    for (let i = 0; i < n; i++) {\n        const cell = remaining / n;\n        const ww = Math.max(WINDOW.min_w, Math.min(WINDOW.w, cell - WINDOW.gap));"]);
 
@@ -177,7 +177,7 @@ class TheFloorDrawsItsFrameTest extends TestCase
 
     public function test_red_windows_laid_from_the_bands_edge_over_the_clock(): void
     {
-        $dir = $this->mutatedModules(['../floor/scene.js',
+        $dir = $this->mutatedModules(['../floor/back-wall.js',
             'const x = span.x + ZONE_W + cell * (i + 0.5) - ww / 2;', 'const x = span.x + cell * (i + 0.5) - ww / 2;']);
 
         $this->assertNotSame([], $this->sweepDefects($dir), 'RED (windows over the clock) did not fail the sweep');
@@ -186,7 +186,7 @@ class TheFloorDrawsItsFrameTest extends TestCase
 
     public function test_red_a_band_left_narrower_than_its_zone(): void
     {
-        $dir = $this->mutatedModules(['../floor/scene.js', 'const w = Math.max(span.width, ZONE_W);', 'const w = span.width;']);
+        $dir = $this->mutatedModules(['../floor/back-wall.js', 'const w = Math.max(span.width, ZONE_W);', 'const w = span.width;']);
 
         $this->assertNotSame([], $this->sweepDefects($dir), 'RED (a band narrower than its zone, the clock off the wall) did not bite');
     }
@@ -202,7 +202,7 @@ class TheFloorDrawsItsFrameTest extends TestCase
     {
         $dir = $this->mutatedModules(['../floor/scene.js',
             "            y: extent.y,\n            w: extent.w,\n            h: extent.h,\n            doc:",
-            "            y: extent.y - BAND_H,\n            w: extent.w,\n            h: extent.h + BAND_H,\n            doc:"]);
+            "            y: extent.y - band.h,\n            w: extent.w,\n            h: extent.h + band.h,\n            doc:"]);
         $result = $this->floorRun(self::PLANNED, $dir);
 
         $this->assertNotSame([], $this->frameDefects($this->lastScene($result, self::PLANNED), $this->lastFloor($result)),
@@ -565,9 +565,9 @@ JS;
         // The threshold itself, from the module's own constants (§ 4.2's `ZONE_W + margin + min_w + gap`):
         // card#12241's birdhouse widened the zone to 332 px, so a floor one furniture box wide ({$box} px)
         // now sits under it and draws no window — the art specification's stated consequence (416 → 476 px).
-        $scene = (string) file_get_contents(($dir ?? $this->moduleDir()).'/../floor/scene.js');
-        preg_match('/^const ZONE_W = (\d+);$/m', $scene, $z);
-        preg_match('/^const WINDOW = \{([^}]*)\};$/m', $scene, $w);
+        $wall = (string) file_get_contents(($dir ?? $this->moduleDir()).'/../floor/back-wall.js');
+        preg_match('/^const ZONE_W = (\d+);$/m', $wall, $z);
+        preg_match('/^const WINDOW = \{([^}]*)\};$/m', $wall, $w);
         preg_match_all('/(\w+): ([\d.]+)/', $w[1] ?? '', $m);
         $win = array_combine($m[1], array_map('floatval', $m[2]));
         $threshold = (int) ($z[1] ?? 0) + (int) ($win['margin'] ?? 0) + (int) ($win['min_w'] ?? 0) + (int) ($win['gap'] ?? 0);
@@ -752,14 +752,14 @@ JS;
 
     /**
      * The two modules the frame's figures live in, by file name: the band's height in `floor-layout.js`, the zone and the
-     * windows in `scene.js`.
+     * windows in `back-wall.js`.
      *
      * @return array<string, string>
      */
     private function frameSources(): array
     {
         return [
-            'scene.js' => (string) file_get_contents($this->jsRoot().'/floor/scene.js'),
+            'back-wall.js' => (string) file_get_contents($this->jsRoot().'/floor/back-wall.js'),
             'floor-layout.js' => (string) file_get_contents($this->jsRoot().'/floor/floor-layout.js'),
         ];
     }
@@ -772,7 +772,7 @@ JS;
      */
     private function figureDefects(string $md, array $sources): array
     {
-        ['scene.js' => $scene, 'floor-layout.js' => $layout] = $sources;
+        ['back-wall.js' => $wall, 'floor-layout.js' => $layout] = $sources;
         $row = function (string $value) use ($md): string {
             $this->assertSame(1, preg_match('/^\| '.preg_quote($value, '/').' \| ([^|]+) \|/m', $md, $m), "§ 12's `{$value}` row did not parse");
 
@@ -783,8 +783,8 @@ JS;
         $this->assertSame(1, preg_match('/\*\*(\d+) px\*\* \/ \*\*(\d+) × (\d+) px\*\*/', $row('Window pitch / glazing'), $window), 'the window row\'s figures did not parse');
 
         $this->assertSame(1, preg_match('/^export const BAND_H = (\d+);$/m', $layout, $h), 'floor-layout.js\'s BAND_H did not parse');
-        $this->assertSame(1, preg_match('/^const ZONE_W = (\d+);$/m', $scene, $z), 'scene.js\'s ZONE_W did not parse');
-        $this->assertSame(1, preg_match('/^const WINDOW = \{([^}]*)\};$/m', $scene, $w), 'scene.js\'s WINDOW did not parse');
+        $this->assertSame(1, preg_match('/^const ZONE_W = (\d+);$/m', $wall, $z), 'back-wall.js\'s ZONE_W did not parse');
+        $this->assertSame(1, preg_match('/^const WINDOW = \{([^}]*)\};$/m', $wall, $w), 'back-wall.js\'s WINDOW did not parse');
         preg_match_all('/(\w+): ([\d.]+)/', $w[1], $members);
         $win = array_combine($members[1], $members[2]);
 

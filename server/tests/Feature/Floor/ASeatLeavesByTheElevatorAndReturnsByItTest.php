@@ -1511,10 +1511,10 @@ class ASeatLeavesByTheElevatorAndReturnsByItTest extends TestCase
         return $defects;
     }
 
-    /** § 12's rows are the code's constants (`floor/scene.js`, `floor/walks.js`, `floor/walk-parts.js`, `floor/route.js`), held equal both ways. */
+    /** § 12's rows are the code's constants (`floor/back-wall.js`, `floor/walks.js`, `floor/walk-parts.js`, `floor/route.js`), held equal both ways. */
     public function test_green_section_12_is_the_scenes_constants(): void
     {
-        $source = (string) file_get_contents($this->moduleDir().'/../floor/scene.js');
+        $wall = (string) file_get_contents($this->moduleDir().'/../floor/back-wall.js');
         $walks = (string) file_get_contents($this->moduleDir().'/'.self::WALKS);
         $parts = (string) file_get_contents($this->moduleDir().'/'.self::WALK_PARTS);
         $route = (string) file_get_contents($this->moduleDir().'/../floor/route.js');
@@ -1529,17 +1529,17 @@ class ASeatLeavesByTheElevatorAndReturnsByItTest extends TestCase
         $this->assertSame(1, preg_match('/export const STEP_COST = Object\.freeze\(\{ straight: (\d+), diagonal: (\d+) \}\);/', $route, $c));
         $this->assertSame($this->stepCost(), ['straight' => (int) $c[1], 'diagonal' => (int) $c[2]], '§ 12\'s *Route lattice and cost* is not route.js\'s STEP_COST');
 
-        // card#12747: § 12's *Call press* is walks.js's CALL_PRESS_FRAMES, and its *Call plates* scene.js's CALL_PLATES; the low
+        // card#12747: § 12's *Call press* is walks.js's CALL_PRESS_FRAMES, and its *Call plates* back-wall.js's CALL_PLATES; the low
         // plate is under the main one, on its centre line, smaller, and inside an intern's height over the floor.
         $this->assertSame(1, preg_match('/^export const CALL_PRESS_FRAMES = (\d+);$/m', $walks, $p));
         $this->assertSame($this->callPress(), (int) $p[1], '§ 12\'s *Call press* is not walks.js\'s CALL_PRESS_FRAMES');
         $rect = '(\d+) × (\d+) px at \((\d+), (\d+)\)';
         $this->assertSame(1, preg_match('/^\| \*\*Call plates\*\* \| \*\*main '.$rect.', low '.$rect.'\*\*/mu', $this->floorMd(), $doc),
             '§ 12 carries no *Call plates* row in the form this test reads');
-        $this->assertSame(1, preg_match('/export const CALL_PLATES = Object\.freeze\(\{\s*main: Object\.freeze\(\{ x: (\d+), y: (\d+), w: (\d+), h: (\d+) \}\),\s*low: Object\.freeze\(\{ x: (\d+), y: (\d+), w: (\d+), h: (\d+) \}\),/', $source, $code));
+        $this->assertSame(1, preg_match('/export const CALL_PLATES = Object\.freeze\(\{\s*main: Object\.freeze\(\{ x: (\d+), y: (\d+), w: (\d+), h: (\d+) \}\),\s*low: Object\.freeze\(\{ x: (\d+), y: (\d+), w: (\d+), h: (\d+) \}\),/', $wall, $code));
         $plates = [['x' => (int) $doc[3], 'y' => (int) $doc[4], 'w' => (int) $doc[1], 'h' => (int) $doc[2]], ['x' => (int) $doc[7], 'y' => (int) $doc[8], 'w' => (int) $doc[5], 'h' => (int) $doc[6]]];
         $this->assertSame($plates, [['x' => (int) $code[1], 'y' => (int) $code[2], 'w' => (int) $code[3], 'h' => (int) $code[4]], ['x' => (int) $code[5], 'y' => (int) $code[6], 'w' => (int) $code[7], 'h' => (int) $code[8]]],
-            '§ 12\'s *Call plates* is not scene.js\'s CALL_PLATES');
+            '§ 12\'s *Call plates* is not back-wall.js\'s CALL_PLATES');
         [$main, $low] = $plates;
         $surround = $this->frameAt($this->floorRun('leave-stale'), 1000)['scene']['band']['elevator']['surround'];
         // The intern's drawn height, `INTERN_SIZE`'s — the stool's rect (`desk-layout.js`'s STOOL_H).

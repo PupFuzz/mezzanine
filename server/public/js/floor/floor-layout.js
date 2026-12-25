@@ -477,7 +477,7 @@ export const BAND_H = 160;
 /**
  * THE TWO-DOOR ELEVATOR's PLACE ON THE BAND (§ 4.2), in px: its leaves `dx` in from the band's left edge, `w` wide
  * and `h` tall, standing on the band's foot; its frame `frame` px each side and `header` px over them. The band's
- * drawing (`scene.js`'s `backWall()`) hangs it here, and the threshold below is its seam at its foot.
+ * drawing (`back-wall.js`'s `backWall()`) hangs it here, and the threshold below is its seam at its foot.
  */
 export const ELEVATOR = Object.freeze({ dx: 32, w: 84, h: 144, frame: 6, header: 14 });
 

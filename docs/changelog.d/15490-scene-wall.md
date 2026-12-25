@@ -1,0 +1,1 @@
+- **card#15490** — **The floor's back wall looks exactly as before, and its code has a file of its own.** `floor/back-wall.js` holds the band over the floor: the reserved zone, the elevator with its call plates, the wall clock, the birdhouse and the windows. The code moved unchanged, and `floor/scene.js` re-exports every name it exported.
