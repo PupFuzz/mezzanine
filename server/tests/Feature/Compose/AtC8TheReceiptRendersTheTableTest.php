@@ -281,6 +281,59 @@ class AtC8TheReceiptRendersTheTableTest extends TestCase
         $this->assertSame($kept('the message'), $out['refused']['settled']);
     }
 
+    /** One box serves every desk: what it holds, what a post clears and what a receipt says are each the open desk's own. */
+    public function test_each_desk_keeps_its_own_draft_and_a_post_clears_only_what_it_sent(): void
+    {
+        $posted = ['status' => 200, 'body' => ['ref' => 'comment#117', 'posted_at' => '2026-08-26T12:00:03.000Z']];
+        $refused = ['status' => 502, 'body' => ['class' => 'transport']];
+        $rows = $this->documentRows();
+        $receipt = fn (string $key): string => $this->expected($rows[$key][2]);
+
+        $out = $this->desks([
+            'unsent' => [['open', 'a'], ['type', 'for a'], ['open', 'b'], ['type', 'for b'], ['open', 'a'], ['open', 'b']],
+            'posted while b is open' => [['open', 'a'], ['type', 'for a'], ['press'], ['draw'], ['open', 'b'], ['type', 'for b'],
+                ['answer', 'a', $posted], ['draw'], ['open', 'a'], ['open', 'b']],
+            'refused while b is open' => [['open', 'a'], ['type', 'for a'], ['press'], ['open', 'b'], ['answer', 'a', $refused], ['draw'], ['open', 'a']],
+            'both out' => [['open', 'a'], ['type', 'for a'], ['press'], ['open', 'b'], ['type', 'for b'], ['press'],
+                ['answer', 'b', $posted], ['draw'], ['answer', 'a', $refused], ['open', 'a']],
+            'typed after the press' => [['open', 'a'], ['type', 'for a'], ['press'], ['type', 'for a, and more'], ['draw'], ['answer', 'a', $posted], ['draw']],
+            'a press for a desk the box is not over' => [['open', 'a'], ['open', 'b'], ['type', 'for b'], ['press', 'a'], ['draw']],
+        ]);
+        $texts = fn (string $run): array => array_column($out[$run], 'text');
+
+        $this->assertSame(['', 'for a', '', 'for b', 'for a', 'for b'], $texts('unsent'));
+
+        $run = $out['posted while b is open'];
+        $this->assertSame(['text' => 'for a', 'expected_ref' => 'card#9234'], $run[2]['request']['body']);
+        $this->assertSame([true, $receipt('in_flight')], [$run[3]['readonly'], $run[3]['receipt']]);
+        $this->assertSame(['', false, 'Post to card#9300', null], array_slice(array_values($run[4]), 0, 4), 'desk b shows desk a\'s message, or its post');
+        $this->assertSame(['for b', null], [$run[7]['text'], $run[7]['receipt']], 'the answer to desk a\'s post reached desk b');
+        $this->assertSame(['', $receipt('posted')], [$run[8]['text'], $run[8]['receipt']], 'a sent message is still in the box it was sent from');
+        $this->assertSame('for b', $run[9]['text']);
+
+        $run = $out['refused while b is open'];
+        $this->assertSame('', $run[5]['text']);
+        $this->assertSame(['for a', false, 'Post to card#9234', $receipt('transport')], array_slice(array_values($run[6]), 0, 4), 'a refused message is not on its own desk');
+
+        $run = $out['both out'];
+        $this->assertSame(['text' => 'for b', 'expected_ref' => 'card#9300'], $run[5]['request']['body']);
+        $this->assertSame('', $run[7]['text']);
+        $this->assertSame(['for a', $receipt('transport')], [$run[9]['text'], $run[9]['receipt']]);
+
+        $this->assertSame('for a, and more', $out['typed after the press'][6]['text'], 'text typed after the press was cleared with the message sent');
+
+        $run = $out['a press for a desk the box is not over'];
+        $this->assertSame([null, 'for b'], [$run[3]['request'], $run[4]['text']], 'desk b\'s message was sent to desk a');
+    }
+
+    /** @return array<string, list<array<string, mixed>>> per run, the block after each step */
+    private function desks(array $runs, ?string $dir = null): array
+    {
+        $b = ['seat_id' => 'aimla-impl', 'task' => ['title' => 'y', 'source' => 'board_card', 'ref' => 'card#9300']] + self::SEAT;
+
+        return $this->probe(['seats' => ['a' => $this->seat('card'), 'b' => $b], 'desks' => $runs], $dir)['__desks'];
+    }
+
     public function test_the_catch_all_takes_every_answer_the_client_cannot_place(): void
     {
         $rows = $this->documentRows();
@@ -336,5 +389,10 @@ class AtC8TheReceiptRendersTheTableTest extends TestCase
         $dir = $this->mutatedModules(['main.js', " && text.value.trim() === ''", '']);
         $this->assertTrue($this->drive(['typing' => $this->ending('half a sen')], $dir)['typing']['ended']['text_hidden'],
             'RED 4 did not bite: a half-written message passed as kept when its card ended');
+
+        // RED 5 — a client whose one box follows the operator from desk to desk.
+        $dir = $this->mutatedModules(['compose-box.js', '        if (desk !== this.#shown) {', '        if (this.#shown === null) {']);
+        $this->assertSame('for a', $this->desks(['unsent' => [['open', 'a'], ['type', 'for a'], ['open', 'b']]], $dir)['unsent'][2]['text'],
+            'RED 5 did not bite: one desk\'s message passed as another\'s');
     }
 }

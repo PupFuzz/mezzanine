@@ -1917,14 +1917,21 @@ behaviour it specifies:
   message when its target becomes a refusal** — the agent's card ends while the operator is typing — stays beside
   the reason, read-only and with no button, so the message can be read and copied and focus and the caret stay
   in it; it can be edited and sent again if the desk gets a card. A box holding nothing but blanks counts as empty.
+- **Each desk keeps its own message and its own receipt.** The page has one text box; opening a desk puts that desk's
+  unsent message in it, and what was typed on another desk is there again when that desk is opened. They are held by the
+  page and go when it is left or reloaded.
+- **A read-only box holds one of two things, always the open desk's own:** a message whose post is still out, beside the
+  `in_flight` receipt; or a message left on a desk that cannot be posted to now, beside the reason and with no
+  button. It is drawn unlike a box that takes typing.
 - **The receipt line renders exactly one sentence, and every sentence the block can render — target
   line, button, success, in flight, and every refusal — is a row of [§ 15.11](#1511-failure-paths-and-every-sentence-the-panel-renders)'s
   table.** This section owns none of them, so no second copy exists to drift; AT-C8 drives the client
   over every row and asserts the slot against that table. The text box is cleared on the `posted` row
   and on no other; a refusal leaves the text where the operator can resend or edit it, and the panel's
-  1 s re-render never touches it. ⛔ The word *delivered* appears in no row, which AT-C8 holds.
-- **While a post is in flight** the button is disabled, a second press sends nothing, and the receipt
-  line reads the `in_flight` row, and the text box is read-only; a delta arriving meanwhile re-renders the
+  1 s re-render never touches it. The clear takes the message that was sent, on the desk it was sent from,
+  whichever desk is open when the answer arrives; a box edited since the press is kept as it is. ⛔ The word *delivered* appears in no row, which AT-C8 holds.
+- **While a desk's post is in flight** its button is disabled, a second press sends nothing, the receipt
+  line reads the `in_flight` row, and the text box is read-only; another desk can be posted to meanwhile. A delta arriving meanwhile re-renders the
   target line, and the button and text box with it when the target becomes a refusal. The post follows no redirect, so a signed-out answer is read as § 15.11's
   `client_401` row rather than as a login page.
 
@@ -2129,9 +2136,10 @@ red before it is trusted (the build brief's rule).*
   placeholder left; the string `delivered` occurs in none; the text box is cleared on the success row
   only and survives a later render; a second press while in flight sends nothing; a target line that is a
   refusal has no button and no empty text box, and a message already in the box when the desk's card ends stays,
-  read-only. *RED (four), planted every run:* a client that writes *delivered to the agent* on success; a client
+  read-only; over two desks and one box, each desk shows its own message and receipt, a post clears only the message it
+  sent, on its own desk, and text typed on the other desk, or after the press, is kept. *RED (five), planted every run:* a client that writes *delivered to the agent* on success; a client
   that writes *the message was not posted* on an `unverified` class; a client that draws an empty text box beside
-  a refusal; a client that hides the box with a message in it.
+  a refusal; a client that hides the box with a message in it; a client whose one box keeps its text from desk to desk.
 
 ### 15.13 What the operator provisions
 

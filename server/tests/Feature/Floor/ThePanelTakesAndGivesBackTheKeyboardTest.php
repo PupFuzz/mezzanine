@@ -85,6 +85,15 @@ class ThePanelTakesAndGivesBackTheKeyboardTest extends TestCase
         $this->assertSame(['floor-panel', true, '', true], array_slice(array_values(end($empty)), 1));
     }
 
+    /** The page's one message box, over two desks in turn. */
+    public function test_a_message_stays_on_the_desk_it_was_typed_on(): void
+    {
+        $seen = $this->steps(['the page loads', 'the desk is opened from the drawing', 'a message is being typed',
+            'another desk is opened from the drawing', 'the page repaints', 'the desk is opened from the drawing', 'the page repaints']);
+
+        $this->assertSame(['half a sen', '', 'half a sen'], [$seen[2]['text'], $seen[4]['text'], $seen[6]['text']]);
+    }
+
     public function test_a_control_a_repaint_withdraws_hands_its_focus_to_the_panel(): void
     {
         $this->assertSame(['floor-panel', true], $this->last(['the desk is opened from the drawing',
