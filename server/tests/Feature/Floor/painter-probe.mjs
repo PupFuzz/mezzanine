@@ -69,7 +69,11 @@
  * ⛔ § 6.2 A17's FORM IS THE CLOCK AND THE SKY: a heartbeat's scene, built by the shipped `buildScene()` over a floor with
  * no desk, paints the clock's hands and nothing into the effects layer. `room_tick` carries the readings.
  *
- * argv: `--js <tree>` (default: the shipped tree). stdout: `{ desks, painted, interns, fade, omit, room_tick, defects: [ … ] }`
+ * ⛔ § 6.2 A5, A11 AND A12 NAME THE MONITOR, THE BADGE AND THE BAR: one desk's scene, built by the shipped `buildScene()`
+ * with a tool swap, a raised badge and a new context sample all in flight on it, paints nothing into the effects layer,
+ * which is drawn over the desks. `desk_rows` carries the readings.
+ *
+ * argv: `--js <tree>` (default: the shipped tree). stdout: `{ desks, painted, interns, fade, omit, room_tick, desk_rows, defects: [ … ] }`
  * — `interns` counts each form painted, so a leg that painted nothing reads as such.
  */
 
@@ -1601,4 +1605,37 @@ const roomTick_ = { effects: [], hands: 0, drawn: [] };
     }
 }
 
-console.log(JSON.stringify({ room_tick: roomTick_, desks: desks.length, painted, bubbles, interns, intern_forms: internForms, fade, poses: [...poses].sort(), walker: walker_, body: body_, omit: omit_, defects }));
+// ── § 6.2 A5, A11, A12: a tool swap, a raised badge and a new context sample change the desk's own monitor, badge and bar —
+// the effects layer over the desk is empty ───────────────────────────────────────────────────────────────────────
+const deskRows_ = { effects: [], desk: 0, drawn: [] };
+{
+    const { buildScene } = await mod('floor/scene.js');
+    const { themeInputs } = await mod('floor/painter.js');
+    const { keyOf } = await mod('wire/seat-key.js');
+    const seat = PLANTED.seats[0].seat;
+    const key = keyOf(seat);
+    const model = deskModel(seat, deskAgeReadout(seat, NOW_MS), { missing: false, derivation_stamp: '2026-08-23T14:23:14.400Z' }, {});
+    const built = buildScene({
+        floor: { key: 'floor' }, planned: false, band: null, room: null,
+        rooms: [{ install_id: seat.install_id, mapless: true, map: null, footprint: null, origin: { x: 0, y: 0 }, desks: [{ key, slot: null, grid_index: 0 }] }],
+        draw_order: [seat.install_id], desks: { desks: { [key]: model } }, overflow: [], extent: { x: 0, y: 0, width: 1200, height: 800 },
+    }, {
+        box: BOX, measure, character: { w: 54, h: 96 }, draw: null, themes: themeInputs(null, {}), maps: new Map(), hallway: null, tilesets: new Map(),
+        reduce: false, previous: new Map(),
+        effects: ['A5', 'A11', 'A12'].map((id) => ({ animation_id: id, class: 'edge', motion: true, cause: 1, install_id: seat.install_id, seat_id: seat.seat_id })),
+    });
+
+    createPainter({ characters, themes: { studio: theme }, failed() {}, select() {} }).paint(built, { bounds: null });
+
+    const nodes = walkOf(host.children[0]);
+
+    deskRows_.effects = built.effects.map((e) => ({ animation_id: e.animation_id, frames: e.frames, at_desk: e.at !== null }));
+    deskRows_.desk = nodes.filter((n) => classes(n).includes('desk')).length;
+    deskRows_.drawn = walkOf(nodes.find((n) => classes(n).includes('effects'))).slice(1).map(label);
+
+    if (deskRows_.drawn.length > 0) {
+        defects.push(`desk-rows: a tool swap, a raised badge and a context sample painted ${deskRows_.drawn.join(', ')} over the desk — their forms are the monitor, the badge and the bar`);
+    }
+}
+
+console.log(JSON.stringify({ desk_rows: deskRows_, room_tick: roomTick_, desks: desks.length, painted, bubbles, interns, intern_forms: internForms, fade, poses: [...poses].sort(), walker: walker_, body: body_, omit: omit_, defects }));
