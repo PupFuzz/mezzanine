@@ -126,10 +126,10 @@ class TheThreeDFloorsRideIsNavigationTest extends TestCase
         $dir = $this->mutatedModules([self::FLOOR_SCREEN, 'href: floorRoute(options.route, plate.floor, null)', "href: floorRoute('2d', plate.floor, null)"]);
         $this->assertContains('/floor/kappa#ride', array_column($this->openedRoutes($this->threeD($dir)), 'route'), 'CONTROL (the route kind ignored) did not bite');
 
-        // The doorway not a control: no role, no keyboard route, no tab stop.
+        // The doorway not a control: no role, no press, no tab stop.
         foreach ([
             'no role' => ["    elevator.setAttribute('role', 'button');\n", ''],
-            'no keyboard route' => ["        if (event.key === 'Enter' || event.key === ' ') {", "        if (event.key === 'Enter') {"],
+            'no press' => ["    onPress(elevator, ride);\n", ''],
             'no tab stop' => ['    elevator.tabIndex = 0;', '    elevator.tabIndex = -1;'],
             'not first in reading order' => ['            const first = doorway === null ? 0 : 1;', '            const first = 0;'],
             'no aria-disabled in flight' => ["                elevator.setAttribute('aria-disabled', 'true');", ''],
@@ -137,6 +137,10 @@ class TheThreeDFloorsRideIsNavigationTest extends TestCase
             $dir = $this->mutatedModules(['../floor3d/floor-labels.js', $from, $to]);
             $this->assertNotSame([], $this->rideProbe($dir)['legs']['control'], "CONTROL (the doorway: {$what}) did not bite");
         }
+
+        // The press shared with the 2-D floor answering Enter alone.
+        $dir = $this->mutatedModules(['../floor/cab-paint.js', "        if (event.key === 'Enter' || event.key === ' ') {", "        if (event.key === 'Enter') {"]);
+        $this->assertNotSame([], $this->rideProbe($dir)['legs']['control'], 'CONTROL (the doorway: Space does not ride) did not bite');
 
         // The 3-D leaves reading a table of their own: the ride's arrival leaving them open.
         $dir = $this->mutatedModules(['../floor/cab-paint.js', "    return { open: band.leaves === 'opens' ? eased : 1 - eased, moving: t < 1 };", '    return { open: eased, moving: t < 1 };']);
@@ -146,8 +150,8 @@ class TheThreeDFloorsRideIsNavigationTest extends TestCase
         $sources = $this->floor3dSources();
         foreach ([
             'the renderer\'s own paintCab' => ['floor-paint.js', '                paintCab,', "                paintCab(host, ride) {\n                    host.replaceChildren();\n                },"],
-            'a cab room drawn in floor3d' => ['room-paint.js', "import { CAB_SHADE, CAB_STYLE, cabTheme, rideLeafLevel } from '../floor/cab-paint.js';",
-                "import { CAB_SHADE, CAB_STYLE, cabTheme, rideLeafLevel, drawCabInterior } from '../floor/cab-paint.js';\nconst drawn = (host) => drawCabInterior(host, { x: 0, y: 0, w: 1, h: 1 });"],
+            'a cab room drawn in floor3d' => ['room-paint.js', "import { CAB_SHADE, CAB_STYLE, LEAF_OPEN, cabTheme, rideLeafLevel } from '../floor/cab-paint.js';",
+                "import { CAB_SHADE, CAB_STYLE, LEAF_OPEN, cabTheme, rideLeafLevel, drawCabInterior } from '../floor/cab-paint.js';\nconst drawn = (host) => drawCabInterior(host, { x: 0, y: 0, w: 1, h: 1 });"],
         ] as $what => [$file, $from, $to]) {
             $this->assertSame(1, substr_count($sources[$file], $from), "the plant '{$what}' no longer applies — its anchor is gone");
             $this->assertNotSame([], $this->cabDefects([...$sources, $file => str_replace($from, $to, $sources[$file])]), "CONTROL ({$what}) did not bite");

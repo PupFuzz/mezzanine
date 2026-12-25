@@ -1505,7 +1505,7 @@ const ROWS = {
           if (l !== null && l[0][0] < l[0][1] - 1e-6) {
             if (!open) f.leaves.push(l.map(([w, full]) => +(w / full).toFixed(2)));
             open = true;
-            // the picture at the leaves' widest open (the 2-D leaves' `scaleX(.12)`), before they close again
+            // the picture at the leaves' widest open (`cab-paint.js`'s `LEAF_OPEN`), before they close again
             if (out !== null && !shot && l[0][0] / l[0][1] < 0.2) { writeFileSync(join(out, 'floor3d-leaf-open.png'), await p.shot()); shot = true; }
           }
           if (walker !== undefined && out !== null && !existsSync(join(out, 'floor3d-walker.png')) && walker.t > 2000) writeFileSync(join(out, 'floor3d-walker.png'), await p.shot());
@@ -1859,7 +1859,7 @@ const ROWS = {
       ['the doorway not a pointer target', { plant: [P(PAINT, '        return first !== undefined && room.isDoorway(first.object);', '        return false;')] }],
       ['a 3-D start arriving on the 2-D route (the page handing the screen the 2-D route kind)', { plant: [P('js/floor/floor-page.js', '        route,\n        reduce:', "        route: '2d',\n        reduce:")] }],
       ['the cab drawn by nothing (the renderer\'s own empty `paintCab`)', { plant: [P(PAINT, '                paintCab,', '                paintCab() {},')] }],
-      ['the elevator\'s control with no keyboard route', { plant: [P('js/floor3d/floor-labels.js', "        if (event.key === 'Enter' || event.key === ' ') {", '        if (false) {')] }],
+      ['the elevator\'s control with no keyboard route', { plant: [P('js/floor/cab-paint.js', "        if (event.key === 'Enter' || event.key === ' ') {", '        if (false) {')] }],
     ],
     async run(chrome, c) {
       const p = await open(chrome, c, { kit: false });

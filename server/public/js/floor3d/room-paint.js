@@ -74,7 +74,7 @@ import { screenMatrix } from './monitor-screen.js';
 import { leafLevel } from '../floor/scene.js';
 import { SKY_PAINT } from '../floor/floor-layout.js';
 import { skyMarks } from '../floor/window-light.js';
-import { CAB_SHADE, CAB_STYLE, cabTheme, rideLeafLevel } from '../floor/cab-paint.js';
+import { CAB_SHADE, CAB_STYLE, LEAF_OPEN, cabTheme, rideLeafLevel } from '../floor/cab-paint.js';
 
 /** A texture over a canvas, in the sheet's colour space. */
 function textureOf(canvas) {
@@ -85,8 +85,6 @@ function textureOf(canvas) {
     return texture;
 }
 
-/** How narrow a leaf is fully open, a share of its shut width — the 2-D leaves' `scaleX(.12)` (`cab-paint.js`). */
-const LEAF_OPEN = 0.12;
 /** How deep the elevator's leaves stand in front of the back wall's face, units. */
 const LEAF_DEPTH = 0.03;
 /** A side restroom door's field's thickness, units: a shade thicker than the theme's flag, so both its faces show it. */
