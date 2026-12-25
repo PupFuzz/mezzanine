@@ -91,7 +91,7 @@ const roomReports = async (scene, module) => {
     const room = floorRoom({
         document: page,
         renderer: { capabilities: { maxTextureSize: 4096 } },
-        cssColour: () => '',
+        cssColour: () => '#808080',
         reduce: true,
         wake: () => {},
         failed: (ids) => reported.push(...ids),

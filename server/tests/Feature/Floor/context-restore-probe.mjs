@@ -127,7 +127,7 @@ const floor = async (scene) => {
     const window = {
         devicePixelRatio: 1,
         performance,
-        getComputedStyle: () => ({ getPropertyValue: () => '' }),
+        getComputedStyle: () => ({ getPropertyValue: () => '#808080' }),
         requestAnimationFrame: (f) => { queued = f; return 1; },
         // a held loop's next step: the frames drawn are the ones asked for here
         setTimeout: () => 1,
