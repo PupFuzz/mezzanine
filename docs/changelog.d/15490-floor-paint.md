@@ -1,1 +1,0 @@
-- **card#15490** — **The 3-D floor turns, slides, zooms, rises and opens the elevator exactly as before, and its code for the pointer has a file of its own.** `floor3d/stage-gestures.js` reads the pointer on the stage, and `floor3d/floor-inspect.js` is what the browser checks read of the floor. Both moved out of `floor3d/floor-paint.js`, which still draws every frame.
