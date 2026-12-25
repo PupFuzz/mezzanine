@@ -54,10 +54,12 @@ export function stageGestures(stage, controls, { framed, rise, click }) {
     }
 
     /**
-     * The press that is a click if it comes up where it went down: the primary pointer's, which on a touch screen is a
-     * finger put down while no other was. A second finger, wherever on the page it lands, ends it.
+     * The press that is a click when it comes up: the primary pointer's, which on a touch screen is a finger put down
+     * while no other was. A second finger, wherever on the page it lands, ends it, and so does moving as far as a drag,
+     * even if the pointer then comes back to where it went down.
      */
     let press = null;
+    const travelled = (event) => Math.hypot(event.clientX - press.x, event.clientY - press.y) >= DRAG_SLOP_PX;
 
     // Captured on the document: a floor label stops its own `pointerdown` before the stage's listeners.
     stage.ownerDocument.addEventListener('pointerdown', (event) => {
@@ -68,12 +70,17 @@ export function stageGestures(stage, controls, { framed, rise, click }) {
     stage.addEventListener('pointerdown', (event) => {
         press = event.isPrimary && event.button === 0 ? { id: event.pointerId, x: event.clientX, y: event.clientY } : null;
     });
+    stage.addEventListener('pointermove', (event) => {
+        if (press?.id === event.pointerId && travelled(event)) {
+            press = null;
+        }
+    });
     stage.addEventListener('pointerup', (event) => {
-        const was = press;
+        const clicked = press?.id === event.pointerId && !travelled(event);
 
         press = null;
 
-        if (was?.id === event.pointerId && Math.hypot(event.clientX - was.x, event.clientY - was.y) < DRAG_SLOP_PX) {
+        if (clicked) {
             click(event.clientX, event.clientY);
         }
     });

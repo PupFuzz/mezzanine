@@ -2117,7 +2117,8 @@ floor segment now names another floor opens that floor and reads this notice (op
     layer's reading order (the band is the room's back), Enter and Space riding as on the 2-D floor, `aria-disabled`
     while a ride is in flight, and its focus moving the camera's target to the doorway as a desk's name does to its
     desk (`floor3d/floor-labels.js`; the pointer's half is `floor3d/floor-paint.js`'s,
-    its click read by `floor3d/stage-gestures.js`, a touch that ever had two fingers down being none). The cab dialog's drawing is
+    its click read by `floor3d/stage-gestures.js`, a touch that ever had two fingers down being none, nor a press
+    whose pointer ever moved as far as a drag, wherever it comes up). The cab dialog's drawing is
     `floor/cab-paint.js`'s `paintCab()`, which the 3-D renderer hands on as the 2-D painter does, and the band's leaves
     move as the ride's phase says from the one table both floors read (`rideLeaves()` for the 2-D style,
     `rideLeafLevel()` for the 3-D level). **A ride arrives on the route kind it began on**: the floor screen is handed
