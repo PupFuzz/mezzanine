@@ -23,6 +23,17 @@ export class Element extends SvgNode {
     hasAttribute(k) { return Object.hasOwn(this.attrs, k); }
 
     removeAttribute(k) { delete this.attrs[k]; }
+
+    get ownerDocument() { return document; }
+
+    contains(node) { return node === this || this.children.some((child) => child.contains(node)); }
+
+    remove() {
+        if (this.parentNode !== null) {
+            this.parentNode.children = this.parentNode.children.filter((child) => child !== this);
+            this.parentNode = null;
+        }
+    }
 }
 
 /**
@@ -38,6 +49,7 @@ export function openPage({ page, root, http, resources }) {
     Object.assign(page.get('floor').dataset, root);
 
     globalThis.document = {
+        activeElement: null,
         documentElement: new Element('html'),
         getElementById: (id) => page.get(id) ?? null,
         querySelector: (selector) => (selector === 'a.floor-home' ? home : null),

@@ -1791,9 +1791,10 @@ yet* — keeps its label.
 **The panel and the keyboard** (`drilldown/panel-focus.js`, on both floor routes). Selecting a desk moves
 focus to the panel itself, so its heading is what is read and the next Tab is its first control. Closing
 it — its button, **Escape** wherever on the page focus is, or the desk's retirement — hands the focus the
-panel held back to the drawn desk, whether the desk was opened from the drawing, from its row in the list
-or by its address. With no desk drawn, focus goes to the drawing, and on a floor nothing draws to the
-list's own disclosure. A page loaded on a desk's address keeps focus where the browser put it. The panel
+panel held back to where the desk was opened: its row, for one opened from the list
+([§ 4.5](#45-the-viewport-rule-and-the-camera)), and otherwise, or with the row gone, the drawn desk. With
+no desk drawn, focus goes to the drawing, and on a floor nothing draws to the list's own disclosure. A
+page loaded on a desk's address keeps focus where the browser put it. The panel
 is **not modal**: nothing holds focus in it, and a reader who has gone back to the drawing is left there by
 the close and by every repaint. A repaint moves focus that is in the panel only when it withdraws or
 disables the control that had it — *Older activity* on the last page, *Post* while its post is out or once
@@ -1934,7 +1935,9 @@ floor segment now names another floor opens that floor and reads this notice (op
   The rule is here because a list that dropped [§ 7](#7-degradation--how-a-degraded-seat-is-unmistakable)'s marks would be the page's one text render
   showing a degraded seat marked by its raw badge id alone. The list stands BESIDE the drawing and
   never in its place: replacing the drawing with it at some size is the rule the operator's ruling
-  above removed.
+  above removed. **A repaint keeps the reader's place in the list**: a seat's row is one element for as
+  long as the seat is listed, only its changed text is written, and where the order changes the row the
+  keyboard is on is not moved — the others are placed around it (`server/public/js/wire/arrange.js`).
 - **Capabilities the implementer must have, and nothing further:** a renderer able to draw the map and
   the characters **at any camera zoom without resampling artefacts** — that is, a
   **resolution-independent** one, which is a property rather than a technology and is the property

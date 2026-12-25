@@ -73,6 +73,7 @@
  * nowhere else.
  */
 
+import { arrange } from '../wire/arrange.js';
 import { livePage } from '../wire/live-page.js';
 import { startAgeTicker } from '../wire/age-readout.js';
 import { ROUTE_SEGMENTS, floorRoute, startFloorScreen } from './floor-screen.js';
@@ -116,23 +117,27 @@ export function startFloorPage(document, window, { renderer, route }) {
         node.hidden = text === null || text === undefined || text === '';
     }
 
-    /** One `<li>` per line, each line text a model has already decided. */
-    function items(lines) {
-        return lines.map((line) => {
-            const item = document.createElement('li');
+    /** One `<li>` in `node` per line a model has already decided the text of, a line that has not changed left as it is. */
+    function items(node, lines) {
+        const held = [...node.children];
 
-            item.textContent = line;
+        lines.forEach((line, i) => {
+            const item = held[i] ?? document.createElement('li');
 
-            return item;
+            if (item.textContent !== line) {
+                item.textContent = line;
+            }
+
+            if (i >= held.length) {
+                node.append(item);
+            }
         });
+        held.slice(lines.length).forEach((item) => item.remove());
+        node.hidden = lines.length === 0;
     }
 
-    /** A list element rebuilt from lines the model has already decided the text of. */
     function list(id, lines) {
-        const node = el(id);
-
-        node.replaceChildren(...items(lines));
-        node.hidden = lines.length === 0;
+        items(el(id), lines);
     }
 
     const root = el('floor');
@@ -201,9 +206,8 @@ export function startFloorPage(document, window, { renderer, route }) {
     }
 
     /**
-     * Where the keyboard goes as the panel opens, repaints and closes. A close goes to the drawn desk, whichever way it was
-     * opened — the drawing keeps focus on a desk across its paints and the list does not — else to the drawing, else, on a
-     * floor nothing draws, to the list's disclosure.
+     * Where the keyboard goes as the panel opens, repaints and closes. A close goes to the desk's row where the desk was
+     * opened from it, else to the drawn desk, else to the drawing, else, on a floor nothing draws, to the list's disclosure.
      */
     const panelFocus = new PanelFocus(document, el('floor-panel'), (seatId) => [
         stage.querySelector(`:is(a, [tabindex])[data-key="${CSS.escape(keyOf({ seat_id: seatId }))}"]`),
@@ -211,12 +215,27 @@ export function startFloorPage(document, window, { renderer, route }) {
         el('floor-desks').closest('details').querySelector('summary'),
     ]);
 
-    /** § 4.3's "opened by selecting a desk" — from the drawing or the list, one path. */
-    function openDesk(seatId) {
-        panelFocus.opening(seatId);
+    /** § 4.3's "opened by selecting a desk" — from the drawing or the list, one path; `link` is the row's, from the list. */
+    function openDesk(seatId, link = null) {
+        panelFocus.opening(seatId, link);
         window.history.pushState(null, '', routeOf(floorSegment(), seatId));
         screen.openPanel(seatId).then(requestRender);
         requestRender();
+    }
+
+    /** The Desks list's rows by seat, each kept for as long as its seat is listed, so the keyboard stays on its link. */
+    let deskRows = new Map();
+
+    function deskRow(seatId) {
+        const row = { item: document.createElement('li'), link: document.createElement('a'), lines: document.createElement('ul') };
+
+        row.link.addEventListener('click', (event) => {
+            event.preventDefault();
+            openDesk(seatId, row.link);
+        });
+        row.item.append(row.link, row.lines);
+
+        return row;
     }
 
     /**
@@ -232,28 +251,22 @@ export function startFloorPage(document, window, { renderer, route }) {
         const onFloor = new Set([...Object.keys(frame.desk_positions ?? {}), ...(frame.overflow ?? [])]);
         const listed = Object.entries(desks).filter(([key]) => !frame.composed || onFloor.has(key));
 
-        node.replaceChildren(...listed.map(([, desk]) => {
+        deskRows = new Map(listed.map(([key, desk]) => {
             const [first, ...rest] = deskListRow(desk);
-            const item = document.createElement('li');
-            const link = document.createElement('a');
+            const row = deskRows.get(key) ?? deskRow(desk.seat_id);
+            const { link, lines } = row;
 
             link.href = routeOf(floorSegment(), desk.seat_id);
-            link.textContent = first;
-            link.addEventListener('click', (event) => {
-                event.preventDefault();
-                openDesk(desk.seat_id);
-            });
-            item.append(link);
 
-            if (rest.length > 0) {
-                const lines = document.createElement('ul');
-
-                lines.replaceChildren(...items(rest));
-                item.append(lines);
+            if (link.textContent !== first) {
+                link.textContent = first;
             }
 
-            return item;
+            items(lines, rest);
+
+            return [key, row];
         }));
+        arrange(node, [...deskRows.values()].map((row) => row.item));
         node.hidden = listed.length === 0;
         node.dataset.dimmed = String(frame.failure.sign_in !== null);
     }
