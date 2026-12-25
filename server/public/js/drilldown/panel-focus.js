@@ -84,8 +84,9 @@ export class PanelFocus {
         if (held) {
             const pressed = this.#opener.seatId === this.#seat ? this.#opener.place : null;
 
+            // The list is below the drawing, out of the window by then: only its row is scrolled to.
             [pressed, ...this.#places(this.#seat)].some((place) => {
-                place?.focus({ preventScroll: true });
+                place?.focus({ preventScroll: place !== pressed });
 
                 return place !== null && this.#document.activeElement === place;
             });

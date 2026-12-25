@@ -7,10 +7,10 @@
  * argv: the floor's module directory (the shipped `public/js/floor`, or a mutated copy's). stdin: JSON
  * `{ "ids": [<every id the page declares>], "root": {<the page's `#floor` data attributes>}, "http": {<path>: <body>},
  *    "route": "2d" | "3d", "seat": <the desk the panel is opened on>, "other": <another desk>, "steps": [<step>, …] }`.
- * stdout: JSON `[{ "step", "focus", "open", "text", "unsendable", "rows" }, …]` — after each step, where focus is (`body`, an element's id,
+ * stdout: JSON `[{ "step", "focus", "open", "text", "unsendable", "rows", "scrolled" }, …]` — after each step, where focus is (`body`, an element's id,
  * `desk:<seat>` in the drawing, `row:<seat>` or `summary` in the list, or a panel slot's name), whether the panel is open,
  * what the message box holds, whether it is read-only with no button beside it, and the Desks list's rows in order, each
- * `[<its first line>, <its link>, <its other lines>]`.
+ * `[<its first line>, <its link>, <its other lines>]`; and whether a `focus()` in the step let the browser scroll to it.
  *
  * ⛔ WHAT THE STAND-IN DOES WITH FOCUS is a browser's rule and no more: `focus()` does nothing on an element that is
  * hidden, disabled, out of the document or no tab stop, and an element that stops being one of those, with focus on it, drops
@@ -35,6 +35,8 @@ registerHooks({
 
 const CONTROLS = ['a', 'button', 'textarea', 'summary'];
 const ancestry = (node) => (node === null ? [] : [node, ...ancestry(node.parentNode)]);
+
+let scrolled = false;
 
 class Element extends PageElement {
     disabled = false;
@@ -70,9 +72,10 @@ class Element extends PageElement {
             && (CONTROLS.includes(this.name) || this.hasAttribute('tabindex'));
     }
 
-    focus() {
+    focus({ preventScroll = false } = {}) {
         if (this.focusable) {
             document.activeElement = this;
+            scrolled ||= !preventScroll;
         }
     }
 
@@ -202,7 +205,7 @@ const renderer = {
                 }));
 
                 if (on !== null) {
-                    (drawing.children.find((n) => n.getAttribute('data-key') === on) ?? drawing).focus();
+                    (drawing.children.find((n) => n.getAttribute('data-key') === on) ?? drawing).focus({ preventScroll: true });
                 }
             },
             refresh() {},
@@ -305,10 +308,11 @@ function focused() {
 const seen = [];
 
 for (const step of steps) {
+    scrolled = false;
     await STEPS[step]();
     settle();
     seen.push({ step, focus: focused(), open: opened(), text: slots.get('compose-text')?.value ?? null,
-        unsendable: slots.get('compose-text')?.readOnly === true && slots.get('compose-post').hidden, rows: lines() });
+        unsendable: slots.get('compose-text')?.readOnly === true && slots.get('compose-post').hidden, rows: lines(), scrolled });
 }
 
 console.log(JSON.stringify(seen));

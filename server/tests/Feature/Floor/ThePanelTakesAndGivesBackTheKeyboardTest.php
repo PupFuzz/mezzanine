@@ -63,6 +63,28 @@ class ThePanelTakesAndGivesBackTheKeyboardTest extends TestCase
             $this->last(['the desk is opened from the list', 'Escape is pressed', 'the desk is opened from the drawing', 'Close is pressed'], suffix: $suffix));
     }
 
+    /** The list is below the drawing, out of the window by then: a close to a row brings it into view, one to a desk moves nothing. */
+    #[DataProvider('routes')]
+    public function test_a_close_scrolls_to_a_row_and_never_to_a_drawn_desk(string $suffix): void
+    {
+        $this->assertSame([[self::ROW, true], [self::DESK, false]], $this->closes($suffix));
+
+        foreach (['true', 'false'] as $always) {
+            $planted = $this->mutatedModules(['../drilldown/panel-focus.js', 'preventScroll: place !== pressed', "preventScroll: {$always}"]);
+            $this->assertNotSame([[self::ROW, true], [self::DESK, false]], $this->closes($suffix, $planted), "CONTROL (preventScroll always {$always}) did not bite");
+        }
+    }
+
+    /** @return list<array{string, bool}> where a close goes and whether it scrolls there, opened from the list and from the drawing */
+    private function closes(string $suffix, ?string $dir = null): array
+    {
+        return array_map(function (string $opened) use ($suffix, $dir): array {
+            $seen = $this->steps(['the page loads', $opened, 'Escape is pressed'], "/floor/aimla{$suffix}", $dir);
+
+            return [end($seen)['focus'], end($seen)['scrolled']];
+        }, ['the desk is opened from the list', 'the desk is opened from the drawing']);
+    }
+
     /** The reader stays on a row while its own lines change, others come and go, and the list is put in another order. */
     #[DataProvider('routes')]
     public function test_a_repaint_leaves_the_reader_on_the_row_and_the_list_true(string $suffix): void
@@ -183,7 +205,7 @@ class ThePanelTakesAndGivesBackTheKeyboardTest extends TestCase
         }
     }
 
-    /** @return list<array{step: string, focus: string, open: bool, text: string|null, unsendable: bool, rows: list<array{string, string, list<string>}>}> */
+    /** @return list<array{step: string, focus: string, open: bool, text: string|null, unsendable: bool, rows: list<array{string, string, list<string>}>, scrolled: bool}> */
     private function steps(array $steps, string $path = '/floor/aimla', ?string $dir = null): array
     {
         $html = $this->page($path);
