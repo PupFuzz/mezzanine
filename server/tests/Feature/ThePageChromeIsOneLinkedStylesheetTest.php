@@ -31,9 +31,10 @@ use Tests\TestCase;
  *
  * ⛔ THE 3-D FLOOR READS THE SAME HOME. The modules of `public/js/floor3d/` take the page's colours through one function,
  * `cssColour('--…')` (`floor-paint.js`), which throws on a token the sheet does not define and leaves the page its list;
- * so every token named there must be declared on `:root`, each call names its token as a literal this can read, and none
- * carries a fallback, which would be a second copy of the palette. The elevator cab's colours are `CAB_STYLE`'s, which
- * the painter's `STYLE` carries whole.
+ * so every token named there must be declared on `:root`, each call names its token as a literal this can read, and no
+ * call carries a fallback, which would be a second copy of the palette. The check reads the calls only: a fallback where
+ * the returned colour is used, or a hex literal in place of a call, passes it. The elevator cab's colours are
+ * `CAB_STYLE`'s, which the painter's `STYLE` carries whole.
  *
  * ⛔ THE ELEVATOR's TWO COLOURS ARE COPIES, AND THIS IS THEIR DRIFT CHECK (design review r3 MINOR-7).
  * The lobby's `INK.door` / `INK.doorEdge` (`public/js/lobby/building-scene.js`) are hex constants the
