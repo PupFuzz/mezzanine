@@ -611,7 +611,8 @@ controls are configured with, and the probe reads it):
   1's home tilt, so the floor opens as the slab showed it — at the fit distance: set directly from those spherical
   figures, never by a library fit (`camera-controls`'s fit rounds to an axis view; `OrbitControls` has none). *Fit the
   floor* is the same pose, re-derived on resize; a setting, no glide (§ 6.5). The browser leg asserts the polar angle
-  is 50° ± 0.5° at entry and after *Fit*. ⚠ **As built (card#15491): the entry's polar is 36°** — the operator's choice
+  is 50° ± 0.5° at entry and after *Fit*. The pose is first taken once the stage's size is reported and a floor is painted, never
+  before: a tab opened in the background paints the floor and measures nothing until it is shown. ⚠ **As built (card#15491): the entry's polar is 36°** — the operator's choice
   among rendered angles (`FLOOR.md` § 12's *Floor 3-D camera*) — and the browser leg reads `HOME_POLAR`. ⚠ **As built (card#13033, the operator's *"fit the entire floor in the full
   available width of the browser"*): the entry's distance is not the sphere's fit** but the least at which the room
   box's eight corners project inside the stage less `ENTRY_MARGIN` (8 px) — `stack-model.js`'s `framingDistance()`,
