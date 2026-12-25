@@ -150,7 +150,7 @@ class TheThreeDFloorsRideIsNavigationTest extends TestCase
         $sources = $this->floor3dSources();
         foreach ([
             'the renderer\'s own paintCab' => ['floor-paint.js', '                paintCab,', "                paintCab(host, ride) {\n                    host.replaceChildren();\n                },"],
-            'a cab room drawn in floor3d' => ['room-paint.js', "import { CAB_SHADE, CAB_STYLE, LEAF_OPEN, cabTheme, rideLeafLevel } from '../floor/cab-paint.js';",
+            'a cab room drawn in floor3d' => ['room-doors.js', "import { CAB_SHADE, CAB_STYLE, LEAF_OPEN, cabTheme, rideLeafLevel } from '../floor/cab-paint.js';",
                 "import { CAB_SHADE, CAB_STYLE, LEAF_OPEN, cabTheme, rideLeafLevel, drawCabInterior } from '../floor/cab-paint.js';\nconst drawn = (host) => drawCabInterior(host, { x: 0, y: 0, w: 1, h: 1 });"],
         ] as $what => [$file, $from, $to]) {
             $this->assertSame(1, substr_count($sources[$file], $from), "the plant '{$what}' no longer applies — its anchor is gone");
