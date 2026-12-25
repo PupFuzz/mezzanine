@@ -224,7 +224,7 @@ class TheDeskIsReLaidTest extends TestCase
 
     public function test_red_the_anchor_back_at_the_box_mid_height(): void
     {
-        $dir = $this->mutatedModules(['../floor/scene.js',
+        $dir = $this->mutatedModules(['../floor/walks.js',
             '    return Object.freeze({ x: desk.anchor_x, y: desk.anchor_y });', '    return Object.freeze({ x: desk.anchor_x, y: desk.box.y + desk.box.h / 4 });']);
 
         // a quarter of the box's height: inside the plate's rows (card#12444's taller box put its mid-height under them)

@@ -39,6 +39,8 @@ class AMainAgentTurnsBackToItsDeskTest extends TestCase
 
     private const SCENE = '../floor/scene.js';
 
+    private const WALKS = '../floor/walks.js';
+
     private const IN_FLIGHT = '../floor/in-flight.js';
 
     /** Every run of the fixture, the fixture's own list — so a run added there is read here. */
@@ -735,7 +737,7 @@ class AMainAgentTurnsBackToItsDeskTest extends TestCase
     /** Second RED — the turn from the far end: a walk back that starts at the threshold, not where the walker is. */
     public function test_red_the_turn_from_the_threshold(): void
     {
-        $dir = $this->mutatedModules([self::SCENE, "    const h = homeFrom(p, where === 'inside' ? pose.inside_left : 0);", "    const h = homeFrom(at, where === 'inside' ? pose.inside_left : 0);"]);
+        $dir = $this->mutatedModules([self::WALKS, "    const h = homeFrom(way, p, where === 'inside' ? pose.inside_left : 0);", "    const h = homeFrom(way, way.door, where === 'inside' ? pose.inside_left : 0);"]);
 
         $this->assertNotSame([], $this->walkerDefects($this->drawn($this->floorRun('turn-mid-floor', $dir)))[0], 'a walk back began at the threshold and the guard saw nothing');
     }
@@ -743,8 +745,8 @@ class AMainAgentTurnsBackToItsDeskTest extends TestCase
     /** Third RED — the leaves restarted: a turn that stays in an opening cab restarting the leaves, as item 16 drew an intern's. */
     public function test_red_the_leaves_restarted(): void
     {
-        $dir = $this->mutatedModules([self::SCENE, "            if (leaves.state === 'open') {\n                const door = finish(0);\n",
-            "            if (leaves.state === 'open') {\n                const door = Object.freeze({ start: 0, frames: D.close });\n"]);
+        $dir = $this->mutatedModules([self::WALKS, "        if (leaves.state === 'open') {\n            const door = finished(leaves.span, 0);\n",
+            "        if (leaves.state === 'open') {\n            const door = Object.freeze({ start: 0, frames: D.close });\n"]);
 
         $this->assertNotSame([], $this->leafDefects($this->drawn($this->floorRun('turn-round-in-cab', $dir))), 'the leaves restarted from open and the guard saw nothing');
     }
@@ -752,8 +754,8 @@ class AMainAgentTurnsBackToItsDeskTest extends TestCase
     /** Fourth RED — the closing forgotten: a ride that completes without the leaves' closing it rode in. */
     public function test_red_the_closing_forgotten(): void
     {
-        $dir = $this->mutatedModules([self::SCENE, "            door: Object.freeze({ start: R, frames: D.open + D.step + D.close }),\n            ...(leaves.state === 'closing' ? { door_rest: leaves.span } : {}),\n",
-            "            door: Object.freeze({ start: R, frames: D.open + D.step + D.close }),\n"]);
+        $dir = $this->mutatedModules([self::WALKS, "        door: Object.freeze({ start: R, frames: D.open + D.step + D.close }),\n        ...(leaves.state === 'closing' ? { door_rest: leaves.span } : {}),\n",
+            "        door: Object.freeze({ start: R, frames: D.open + D.step + D.close }),\n"]);
 
         $this->assertNotSame([], $this->leafDefects($this->drawn($this->floorRun('turn-in-closing-cab', $dir))), 'the leaves snapped shut mid-closing and the guard saw nothing');
     }
@@ -761,7 +763,7 @@ class AMainAgentTurnsBackToItsDeskTest extends TestCase
     /** Fifth RED — the leaves left behind: leaves opening on a walker that turns on the threshold dropped with its walk. */
     public function test_red_the_leaves_left_behind(): void
     {
-        $dir = $this->mutatedModules([self::SCENE, '    return { legs: [...inside, h.walk], door: null, ...rest, tier: h.tier };', '    return { legs: [...inside, h.walk], door: null, tier: h.tier };']);
+        $dir = $this->mutatedModules([self::WALKS, '    return { legs: [...comingOut(pose), h.walk], door: null, ...leavesLeft(leaves), tier: h.tier };', '    return { legs: [...comingOut(pose), h.walk], door: null, tier: h.tier };']);
 
         $this->assertNotSame([], $this->leafDefects($this->drawn($this->floorRun('turn-doors-opening', $dir))), 'the leaves snapped shut as the walker turned and the guard saw nothing');
     }
@@ -796,7 +798,7 @@ class AMainAgentTurnsBackToItsDeskTest extends TestCase
     /** Ninth RED — the walk back that never ends: the late viewer and the continuous one disagree for good. */
     public function test_red_the_walk_back_that_never_ends(): void
     {
-        $dir = $this->mutatedModules([self::SCENE, '        frames: Math.max(...legs.map((l) => l.start + l.frames), ...spans.map((s) => s.start + s.frames)),',
+        $dir = $this->mutatedModules([self::WALKS, '        frames: Math.max(...legs.map((l) => l.start + l.frames), ...spans.map((s) => s.start + s.frames)),',
             "        frames: (more.leg_kind === 'turn' ? 1e9 : 0) + Math.max(...legs.map((l) => l.start + l.frames), ...spans.map((s) => s.start + s.frames)),"]);
         $result = $this->floorRun('turn-mid-floor', $dir);
         $drawn = $this->drawn($result);
@@ -810,7 +812,7 @@ class AMainAgentTurnsBackToItsDeskTest extends TestCase
     /** Tenth RED — the direction read off the walk's shape (review round 1): a turn-round of a turn-round goes the wrong way. */
     public function test_red_the_direction_from_the_shape(): void
     {
-        $dir = $this->mutatedModules([self::SCENE, "        to: id === 'A1' ? 'desk' : 'elevator',", "        to: (flying.effect.queue ?? null) !== null ? 'desk' : 'elevator',"]);
+        $dir = $this->mutatedModules([self::WALKS, "        to: id === 'A1' ? 'desk' : 'elevator',", "        to: (flying.effect.queue ?? null) !== null ? 'desk' : 'elevator',"]);
         $drawn = $this->drawn($this->floorRun('turn-again-in-reopen', $dir));
 
         $this->assertNotSame([], [...$this->walkerDefects($drawn)[0], ...$this->leafDefects($drawn)], 'a nested turn went the shape\'s way and no guard saw it');
@@ -819,7 +821,7 @@ class AMainAgentTurnsBackToItsDeskTest extends TestCase
     /** Eleventh RED — the leaves read off `door` alone: a turn-round of a ride still closing loses that closing. */
     public function test_red_the_leaves_read_off_door_alone(): void
     {
-        $dir = $this->mutatedModules([self::SCENE, '    const spans = [effect.door_rest, effect.door]', '    const spans = [effect.door]']);
+        $dir = $this->mutatedModules([self::WALKS, '    const spans = [effect.door_rest, effect.door]', '    const spans = [effect.door]']);
 
         $this->assertNotSame([], $this->leafDefects($this->drawn($this->floorRun('turn-again-in-ride', $dir))), 'the closing a ride carried was lost and the guard saw nothing');
     }
@@ -831,7 +833,7 @@ class AMainAgentTurnsBackToItsDeskTest extends TestCase
      */
     public function test_red_the_turn_reads_a_label(): void
     {
-        $dir = $this->mutatedModules([self::SCENE, "    const pose = poseOf(flying);\n    const turned = turn(pose, way);\n",
+        $dir = $this->mutatedModules([self::WALKS, "    const pose = poseOf(flying);\n    const turned = turn(pose, way);\n",
             "    const pose = poseOf(flying);\n    const turned = way.to === 'desk' && flying.effect.legs[pointAt(flying.effect, flying.elapsed_ms).leg].why === 'line' ? { seated: true } : turn(pose, way);\n"]);
 
         $blind = $this->probe(['mode' => 'turn-blind', 'cases' => $this->fuzzed()['blind']], $dir, __DIR__.'/walk-probe.mjs');

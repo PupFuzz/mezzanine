@@ -441,7 +441,7 @@ export class EffectsInFlight {
 
     /**
      * card#12744 — RIDERS STAND APART IN THE CAB (walk note item 10): every walk in flight with a `cab` leg is given a
-     * rider spot (`scene.js`'s `cabSpot()`) and its cab leg stood there (`seatInCab()`), on each render after the queue's
+     * rider spot (`walks.js`'s `cabSpot()`) and its cab leg stood there (`seatInCab()`), on each render after the queue's
      * re-timing. Only where the cab leg stands moves; no frame of any walk is re-timed.
      *
      * - **The lowest spot free over its whole cab leg.** Walks are seated in the order their cab legs begin, ties by key:

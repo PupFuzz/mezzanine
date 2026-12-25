@@ -5,13 +5,13 @@
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ PURE. No DOM, no clock, no `Map`/`Set` iteration order reaches a route: the same inputs give the same path on
- * every engine, every viewer and every reload. `floor/scene.js` builds the lattice and the routes (the painter
+ * every engine, every viewer and every reload. `floor/walks.js` builds the lattice and the routes (the painter
  * decides nothing, `scene.js`'s header), and the painter reads `pointAt()` and `floorStackOrder()` back.
  *
  * ⛔ THE LATTICE IS READ FROM THE MAP, NEVER FROM WHAT WAS DRAWN (walk note item 3). The FEET rule: a cell is
  * blocked iff its half-open rect meets a `wall` tile, a STANDING kind's tile image (the theme registry's kinds minus
  * the plane kinds), another desk's slot or drawn box, or lies outside the floor's extent. A tileset still pending
- * resolves no kind, so its cells are open until it arrives — and the lattice key (`scene.js`'s `latticeKey()`)
+ * resolves no kind, so its cells are open until it arrives — and the lattice key (`walks.js`'s `latticeKey()`)
  * cancels every walk routed without it then. Other walkers are never obstacles.
  *
  * ⛔ A DESK's SEAT LEAVES ITS CHAIR SIDEWAYS ON ITS ANCHOR's ROW OR FROM BEHIND IT (walk note item 3, card#12513). A
