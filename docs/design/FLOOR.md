@@ -8622,7 +8622,7 @@ theme draws INTO and never moves.
    - **plane kinds** — `wall` (the top strip [§ 10.4](#104-the-art-direction-as-a-specification)'s item 4
      rules, one cell wide, a doorway left unpainted, kept out of every `desks` object as before) and `accent`
      (a region of the theme's accent floor — the house theme's oak). Their cells are merged into runs by the
-     scene's one region pass (`tileRegions()`) and handed to the grid's plane document, which draws them in
+     scene's one region pass (`tile-regions.js`'s `tileRegions()`) and handed to the grid's plane document, which draws them in
      the floor, under every standing thing and every desk;
    - **standing kinds** — the scenery: `bookcase`, `plant`, `floor-lamp`, `armchair`, `cushion`,
      `book-pile`, the snack corner's two tables, `snack-table` and `snack-table-low` (card#12749,
