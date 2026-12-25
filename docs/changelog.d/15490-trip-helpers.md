@@ -1,0 +1,1 @@
+- **card#15490** — **Snack trips and restroom breaks on the floor are now built by the same shared code, and look exactly as before.** In `floor/scene.js`, one set of helpers picks the nearest table or door, reads a walk cut short, joins the two routes' clearance and lays out the trip's record, where each kind of trip kept its own copy.

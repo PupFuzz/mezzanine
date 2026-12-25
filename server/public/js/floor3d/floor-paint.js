@@ -94,9 +94,6 @@ import { floorWorld } from '../floor/floor-world.js';
 import { cabTheme, paintCab } from '../floor/cab-paint.js';
 import { DRAG_SLOP_PX } from '../wire/camera-gestures.js';
 
-/** The line round a placeholder where no theme loaded to give one: the house's trim (`--house-trim`). */
-const PLAIN_EDGE = '#1f3540';
-
 /**
  * The 3-D floor's renderer.
  *
@@ -104,6 +101,7 @@ const PLAIN_EDGE = '#1f3540';
  * @param {Window} window
  * @param {{reduce: boolean, lost: function(): void, restored: function(): void}} options reduced motion, read once, and
  *        what the page does when the WebGL context is lost and when it is back
+ * @throws {Error} where the page's stylesheet lacks a colour the floor is painted in — before anything is drawn
  */
 export function worldRenderer(document, window, { reduce, lost, restored }) {
     const canvas = document.getElementById('floor3d-canvas');
@@ -111,7 +109,18 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
     const markLayer = document.getElementById('floor3d-marks');
     const focusLine = document.getElementById('floor3d-focus');
     const css = window.getComputedStyle(document.documentElement);
-    const cssColour = (name) => css.getPropertyValue(name).trim();
+    /** The page's colour `name`, a custom property of its stylesheet — a throw naming it where the sheet defines none. */
+    const cssColour = (name) => {
+        const colour = css.getPropertyValue(name).trim();
+
+        if (colour === '') {
+            throw new Error(`The page's stylesheet defines no ${name} colour`);
+        }
+
+        return colour;
+    };
+    /** The house's trim: the walls' and the boards' colour, and the line round a placeholder, where no theme gives one. */
+    const trim = cssColour('--house-trim');
 
     const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true });
     const scene = new Scene();
@@ -363,7 +372,7 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
 
         // A floor whose theme module and house theme both failed to load (§ 9 F14) draws its desks' placeholders alone,
         // which need no palette, only the edges' colours.
-        const { PALETTE, RULES } = own ?? house ?? { PALETTE: null, RULES: { line: PLAIN_EDGE, highlight: PLACEHOLDER } };
+        const { PALETTE, RULES } = own ?? house ?? { PALETTE: null, RULES: { line: trim, highlight: PLACEHOLDER } };
 
         if (furniture === null || furnitureTheme !== world.theme) {
 
@@ -571,11 +580,9 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
                     paintAt = at;
                     loopFps = sceneIn.loop_fps;
                     tint(sceneIn);
-                    const flat = cssColour('--house-trim') || '#1f3540';
-
-                    boards = boardsShown(palette, flat, phase);
+                    boards = boardsShown(palette, trim, phase);
                     showFloor(boards);
-                    room.paint(world, sceneIn, wallPaint(palette, flat), at);
+                    room.paint(world, sceneIn, wallPaint(palette, trim), at);
                     rugs.stand(world.rugs);
                     // the bodies first: a sitter fitted on its chair stands that chair (`bodies.chairs()`)
                     bodies.paint(world, at);

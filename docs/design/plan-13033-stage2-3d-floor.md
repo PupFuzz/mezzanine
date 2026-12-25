@@ -853,7 +853,9 @@ slice 4.
   offers no WebGL 2; the floor is drawn as a picture on the 2-D floor page*) with a link to `/floor/{floor}`, the list
   view in flow, no renderer constructed — the 2-D page is the fallback, which is one reason it stays (§ 3.8); a
   redirect was rejected because a viewer who opened the 3-D URL for its list would be bounced from it with no word
-  why, and a page that explains itself costs one paragraph. `FLOOR.md` § 4.4's row says the same. A lost context: the
+  why, and a page that explains itself costs one paragraph. `FLOOR.md` § 4.4's row says the same. **A colour the floor
+  is painted in that the page's stylesheet does not define** shows the same statement, its reason naming the colour, and
+  the same list: every one is read as the renderer is made, so nothing is drawn without it. A lost context: the
   statement and the list, the renderer stopped; a restored one rebuilds the scene from the last frame (textures
   re-uploaded from their kept canvases, the kit re-parsed from its held `ArrayBuffer`s), from the camera the viewer
   left: the stage's box while it is withdrawn is no size the renderer takes.
