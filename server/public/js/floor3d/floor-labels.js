@@ -48,7 +48,7 @@
 import { CSS2DObject } from '../vendor/three/examples/jsm/renderers/CSS2DRenderer.js';
 import { anchorPoint } from '../floor/floor-world.js';
 import { cullOverlaps, readingOrder } from './label-cull.js';
-import { ELEVATOR_NAME } from '../floor/cab-paint.js';
+import { ELEVATOR_NAME, onPress } from '../floor/cab-paint.js';
 
 /** Which labels win a contended place on the stage, first to last: every desk's name, then its status, chip, bubble, facts. */
 const PRIORITY = Object.freeze(['name', 'status', 'chip', 'bubble', 'facts']);
@@ -108,14 +108,7 @@ export function floorLabels(container, group, { select, link, focused, ride }) {
     elevator.setAttribute('role', 'button');
     elevator.setAttribute('aria-label', ELEVATOR_NAME);
     elevator.textContent = 'Elevator';
-    elevator.addEventListener('click', () => ride());
-    // A `role="button"` activates on Enter and on Space; Space's default would scroll the page.
-    elevator.addEventListener('keydown', (event) => {
-        if (event.key === 'Enter' || event.key === ' ') {
-            event.preventDefault();
-            ride();
-        }
-    });
+    onPress(elevator, ride);
     elevator.addEventListener('focus', () => focused({ x: doorway.x + doorway.w / 2, z: doorway.z }, 'the elevator'));
 
     const make = (label, desk) => {

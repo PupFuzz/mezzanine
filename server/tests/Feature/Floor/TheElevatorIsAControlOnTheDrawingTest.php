@@ -84,6 +84,9 @@ class TheElevatorIsAControlOnTheDrawingTest extends TestCase
     use DrivesAShippedClientModule;
     use HoldsEveryColourMixToAFallback;
 
+    /** Whose default a press on a drawn button prevents: the two keys that press it, and no other. */
+    private const PREVENTED = ['click' => false, 'enter' => true, 'space' => true, 'tab' => false];
+
     protected function moduleDir(): string
     {
         return realpath(__DIR__.'/../../../public/js/floor') ?: $this->fail('server/public/js/floor does not exist');
@@ -99,6 +102,11 @@ class TheElevatorIsAControlOnTheDrawingTest extends TestCase
         $this->assertSame([], $this->controlDefects($this->run_()));
     }
 
+    public function test_a_desk_opens_on_a_click_enter_and_space(): void
+    {
+        $this->assertSame([], $this->deskDefects($this->run_()));
+    }
+
     public function test_the_band_leaves_follow_each_phase_without_restarting(): void
     {
         $this->assertSame([], $this->leafDefects($this->run_()));
@@ -112,6 +120,11 @@ class TheElevatorIsAControlOnTheDrawingTest extends TestCase
     public function test_the_cab_is_in_the_house_elevator_palette_and_fitted_whole(): void
     {
         $this->assertSame([], $this->paletteDefects($this->run_()));
+    }
+
+    public function test_every_room_through_the_doors_deepens_toward_its_back(): void
+    {
+        $this->assertSame([], $this->shadeDefects($this->run_()));
     }
 
     public function test_the_cab_is_a_room_in_depth(): void
@@ -253,22 +266,28 @@ class TheElevatorIsAControlOnTheDrawingTest extends TestCase
     public function test_each_check_goes_red_against_the_defect_it_exists_to_catch(): void
     {
         foreach ([
-            'no role' => ["                role: 'button',\n                'aria-label': 'the elevator", "                'aria-label': 'the elevator", 'controlDefects'],
+            'no role' => ["                role: 'button',\n                'aria-label': ELEVATOR_NAME", "                'aria-label': ELEVATOR_NAME", 'controlDefects'],
             'no tab stop' => ["                'data-key': 'elevator',\n                tabindex: 0,", "                'data-key': 'elevator',", 'controlDefects'],
             'no key' => ["                'data-key': 'elevator',", "                'data-key': 'lift',", 'controlDefects'],
-            'no name' => ["                'aria-label': 'the elevator — ride to another floor',", '', 'controlDefects'],
-            'Space does not ride' => ["            control.addEventListener('keydown', (event) => {\n                if (event.key === 'Enter' || event.key === ' ') {", "            control.addEventListener('keydown', (event) => {\n                if (event.key === 'Enter') {", 'controlDefects'],
+            'no name' => ["                'aria-label': ELEVATOR_NAME,", '', 'controlDefects'],
+            'Space does not ride' => ["        if (event.key === 'Enter' || event.key === ' ') {", "        if (event.key === 'Enter') {", 'controlDefects'],
+            'Space does not open a desk' => ["        if (event.key === 'Enter' || event.key === ' ') {", "        if (event.key === 'Enter') {", 'deskDefects'],
+            'a click does nothing' => ["    el.addEventListener('click', () => act());\n", '', 'controlDefects'],
+            'a pressed key that also scrolls the page' => ["            event.preventDefault();\n            act();", '            act();', 'controlDefects'],
+            'the elevator wired to no press' => ["            onPress(control, ride);\n", '', 'controlDefects'],
+            'a desk wired to no press' => ["        onPress(group, () => select(desk.seat_id));\n", '', 'deskDefects'],
             'the hit area the frame' => ['node(\'rect\', { x: e.surround.x, y: e.surround.y, width: e.surround.w, height: e.surround.h, class: \'elevator-hit\' }', 'node(\'rect\', { x: e.frame.x, y: e.frame.y, width: e.frame.w, height: e.frame.h, class: \'elevator-hit\' }', 'controlDefects'],
             'never disabled' => ["                'aria-disabled': riding ? 'true' : null,", '', 'controlDefects'],
             'no negative delay' => ['    return { delay: doorDelay - ride.elapsed_ms, motion: ride.ms - doorDelay };', '    return { delay: Math.max(0, doorDelay - ride.elapsed_ms), motion: ride.ms - doorDelay };', 'leafDefects'],
             'the delay without the door offset' => ['    return { delay: doorDelay - ride.elapsed_ms, motion: ride.ms - doorDelay };', '    return { delay: -ride.elapsed_ms, motion: ride.ms - doorDelay };', 'leafDefects'],
             'the leaves closing inside' => ["    }[ride.phase] ?? 'open';", "    }[ride.phase] ?? 'closes';", 'leafDefects'],
+            'an open leaf left wide' => ['export const LEAF_OPEN = 0.12;', 'export const LEAF_OPEN = 0.3;', 'leafDefects'],
             'a walk adding to the ride' => ["            const leaves = riding\n                ? rideLeaves(scene.ride)", "            const leaves = riding && (scene.doors ?? []).length === 0\n                ? rideLeaves(scene.ride)", 'leafDefects'],
             'a word in the cab' => ["    const style = cabLeaves(ride);\n", "    const style = cabLeaves(ride);\n\n    node('text', {}, cab).textContent = 'B';\n", 'cabDefects'],
             // card#12038's RED: the ride's doors quantised again — by any step count — red the step check itself.
             'the ride doors stepped' => ["const RIDE_DOOR_EASING = 'ease-in-out';", "const RIDE_DOOR_EASING = 'steps(2)';", 'steppedDefects'],
-            'the ride doors stepped, the cab alone' => ["        case 'chosen':\n".'            return ride.ms === 0 ? \'transform:scaleX(.12)\' : `animation:leaf-open ${motion}ms ${RIDE_DOOR_EASING}',
-                "        case 'chosen':\n".'            return ride.ms === 0 ? \'transform:scaleX(.12)\' : `animation:leaf-open ${motion}ms steps(4)', 'steppedDefects'],
+            'the ride doors stepped, the cab alone' => ["        case 'chosen':\n".'            return ride.ms === 0 ? `transform:scaleX(${LEAF_OPEN})` : `animation:leaf-open ${motion}ms ${RIDE_DOOR_EASING}',
+                "        case 'chosen':\n".'            return ride.ms === 0 ? `transform:scaleX(${LEAF_OPEN})` : `animation:leaf-open ${motion}ms steps(4)', 'steppedDefects'],
             'the band doors linear' => ['            return `animation:leaf-open ${band.motion}ms ${RIDE_DOOR_EASING} ${band.delay}ms forwards`;',
                 '            return `animation:leaf-open ${band.motion}ms linear ${band.delay}ms forwards`;', 'leafDefects'],
             // card#12039's REDs: the cab cropped again, the palette not carried, a stale palette kept, the frame or the
@@ -295,17 +314,19 @@ class TheElevatorIsAControlOnTheDrawingTest extends TestCase
             'the room alone not answering its back wall' => ['    return { back };', '    return { back: { x: 0, y: 0, w: box.w, h: box.h } };', 'depthDefects'],
             // card#12052's: the ceiling or the back wall left unshaded (§ 4.5 says every surface deepens toward the back).
             'the ceiling unshaded' => ["at(l, top, D)), 'shade-ceiling');", 'at(l, top, D)));', 'depthDefects'],
+            'no surface shaded' => ["        if (overlay !== undefined) {", '        if (false) {', 'shadeDefects'],
+            'the shades clear at the back' => ["'stop-opacity': far[name] }, grad);", "'stop-opacity': 0 }, grad);", 'shadeDefects'],
             'the back wall unshaded' => ["class: 'cab-shade cab-back-shade', 'fill-opacity': FAR }, g);", "class: 'cab-back-shade-gone', 'fill-opacity': FAR }, g);", 'depthDefects'],
             // card#12052's: the office missing, unclipped, peopled, named, painted inline or moving; the band's cab missing,
             // unclipped, over the leaves, moving, adding a door span, sharing the dialog's ids or off the palette; a seam line
             // over either open doorway; a mixed colour with no fallback, or mixing outside its block.
             'the office not drawn' => ["    BEYOND[ride.beyond](node('g', { class: 'cab-beyond' }, cab), L, `cab-\${ride.beyond}`, ride.view);", "    node('g', { class: 'cab-beyond' }, cab);", 'officeDefects'],
-            'the floor unclipped' => ["    const room = clippedTo(g, defs, box, id);\n    const poly = ", "    const room = g;\n    const poly = ", 'officeDefects'],
+            'the floor unclipped' => ["    const room = clippedTo(g, defs, box, id);\n    const face = faceIn(room, id, 'dv-shade');\n    const poly = ", "    const room = g;\n    const face = faceIn(room, id, 'dv-shade');\n    const poly = ", 'officeDefects'],
             'a character in the floor' => ["            drawBody(room, at, pts, b);\n        }\n    }\n\n    return { clip: box };", "            drawBody(room, at, pts, b);\n        }\n    }\n    node('image', { class: 'character', href: 'data:,' }, room);\n    return { clip: box };", 'officeDefects'],
             'a name in the floor' => ["            drawBody(room, at, pts, b);\n        }\n    }\n\n    return { clip: box };", "            drawBody(room, at, pts, b);\n        }\n    }\n    node('text', { class: 'dv-plate' }, room).textContent = 'aimla';\n    return { clip: box };", 'officeDefects'],
-            'an inline hex in the floor' => ["    poly('dv-floor', at(x1, 0, z1)", "    node('polygon', { points: pts(at(x1, 0, z1)), fill: '#c0ffee', class: 'dv-rug' }, room);\n    poly('dv-floor', at(x1, 0, z1)", 'officeDefects'],
+            'an inline hex in the floor' => ["    face('dv-floor', pts(at(x1, 0, z1)", "    node('polygon', { points: pts(at(x1, 0, z1)), fill: '#c0ffee', class: 'dv-rug' }, room);\n    face('dv-floor', pts(at(x1, 0, z1)", 'officeDefects'],
             'the floor moving' => ["            drawBody(room, at, pts, b);\n        }\n    }\n\n    return { clip: box };", "            drawBody(room, at, pts, b);\n        }\n    }\n    node('animateTransform', { attributeName: 'transform', type: 'translate', dur: '4s' }, room);\n    return { clip: box };", 'officeDefects'],
-            'the bare room unclipped' => ["    viewShades(defs, id, 'dv-shade-stop', { 'shade-left': 0.22, 'shade-right': 0.22, 'shade-floor': 0.2, 'shade-ceiling': 0.18 });\n\n    const room = clippedTo(g, defs, box, id);\n    const face = ", "    viewShades(defs, id, 'dv-shade-stop', { 'shade-left': 0.22, 'shade-right': 0.22, 'shade-floor': 0.2, 'shade-ceiling': 0.18 });\n\n    const room = g;\n    const face = ", 'officeDefects'],
+            'the bare room unclipped' => ["    viewShades(defs, id, 'dv-shade-stop', { 'shade-left': 0.22, 'shade-right': 0.22, 'shade-floor': 0.2, 'shade-ceiling': 0.18 });\n\n    const room = clippedTo(g, defs, box, id);\n    const face = faceIn(room, id, 'dv-shade');\n\n", "    viewShades(defs, id, 'dv-shade-stop', { 'shade-left': 0.22, 'shade-right': 0.22, 'shade-floor': 0.2, 'shade-ceiling': 0.18 });\n\n    const room = g;\n    const face = faceIn(room, id, 'dv-shade');\n\n", 'officeDefects'],
             'a desk in the bare room' => ["    face('dv-floor', pts(at(l, 0, 0)", "    face('dv-desk', pts(at(-10, 76, 240), at(130, 76, 240), at(130, 76, 320)));\n    face('dv-floor', pts(at(l, 0, 0)", 'officeDefects'],
             'a face with no anti-seam stroke' => ['.dv-partition{fill:var(--dv-partition,color-mix(in srgb,var(--scene-paper) 70%,var(--house-wall-2)));stroke:var(--dv-partition,color-mix(in srgb,var(--scene-paper) 70%,var(--house-wall-2)));stroke-width:.5}', '.dv-partition{fill:var(--dv-partition,color-mix(in srgb,var(--scene-paper) 70%,var(--house-wall-2)))}', 'officeDefects'],
             'no cab behind the band\'s leaves' => ["            drawCabInterior(cabLayer, doorway, 'band-cab', LANDING);\n", '', 'bandDefects'],
@@ -427,6 +448,40 @@ class TheElevatorIsAControlOnTheDrawingTest extends TestCase
         return ['open' => (int) $m[1], 'step' => (int) $m[2], 'close' => (int) $m[3]];
     }
 
+    /**
+     * The overlays over the cab's surfaces — its ceiling, floor and side walls, and a kick plate on each side wall — and over the
+     * bare room's and the lobby's four, each deepening from clear at its near edge.
+     *
+     * @return list<string>
+     */
+    private function shadeDefects(array $run): array
+    {
+        $defects = [];
+
+        foreach (['cab' => 6, 'office' => 4, 'lobby' => 4] as $room => $surfaces) {
+            $shades = $run['shades'][$room];
+
+            if (count($shades) !== $surfaces || array_filter($shades, static fn (?array $s): bool => $s === null || count($s) !== 2 || $s[0] !== 0 || $s[1] <= 0) !== []) {
+                $defects[] = "the {$room}'s surfaces are not {$surfaces}, each deepening toward the back: ".json_encode($shades);
+            }
+        }
+
+        return $defects;
+    }
+
+    /**
+     * A drawn desk, the drawing's other `role="button"`: each press opens the desk pressed.
+     *
+     * @return list<string>
+     */
+    private function deskDefects(array $run): array
+    {
+        $opened = ['seat-kappa'];
+
+        return $run['desk'] === ['opened' => ['click' => $opened, 'enter' => $opened, 'space' => $opened, 'tab' => []], 'prevented' => self::PREVENTED]
+            ? [] : ['a desk\'s presses: '.json_encode($run['desk']).' — it opens once on a click, Enter and Space, and on no other key'];
+    }
+
     /** @return list<string> */
     private function controlDefects(array $run): array
     {
@@ -437,7 +492,7 @@ class TheElevatorIsAControlOnTheDrawingTest extends TestCase
             return ['the band draws no [data-key="elevator"]'];
         }
 
-        if ($c['attrs']['role'] !== 'button' || $c['attrs']['tabindex'] !== '0' || ($c['attrs']['aria_label'] ?? '') === '') {
+        if ($c['attrs']['role'] !== 'button' || $c['attrs']['tabindex'] !== '0' || $c['attrs']['aria_label'] !== 'the elevator — ride to another floor') {
             $defects[] = 'the elevator is not a named tab-stop button: '.json_encode($c['attrs']);
         }
 
@@ -447,6 +502,10 @@ class TheElevatorIsAControlOnTheDrawingTest extends TestCase
 
         if ($c['presses'] !== ['click' => 1, 'enter' => 1, 'space' => 1, 'tab' => 0]) {
             $defects[] = 'presses: '.json_encode($c['presses']).' — one each for a click, Enter and Space, none for Tab';
+        }
+
+        if ($c['prevented'] !== self::PREVENTED) {
+            $defects[] = 'defaults prevented: '.json_encode($c['prevented']).' — Enter\'s and Space\'s alone';
         }
 
         if ($c['attrs']['aria_disabled'] !== null || $c['disabled_riding'] !== 'true') {
@@ -462,7 +521,7 @@ class TheElevatorIsAControlOnTheDrawingTest extends TestCase
         $d = $this->door();
         $e = $run['elapsed'];
         $defects = [];
-        $held = 'transform:scaleX(.12)';
+        $held = 'transform:scaleX(0.12)';
         // The probe's ride: 750 ms, the doors 250 ms in (opening: 500, at once) — the painter moves them over whatever
         // the phase hands it, eased; how long that is is `ridePhase()`'s (`TheFloorsRideIsNavigationTest`).
         $expect = [
@@ -503,7 +562,7 @@ class TheElevatorIsAControlOnTheDrawingTest extends TestCase
             'entering' => 'animation:leaf-close 500ms ease-in-out '.(250 - $e).'ms both',
             'chosen' => 'animation:leaf-open 500ms ease-in-out '.(250 - $e).'ms both',
             'inside' => null,
-            'leaving' => 'transform:scaleX(.12)',
+            'leaving' => 'transform:scaleX(0.12)',
         ];
 
         foreach ($expect as $phase => $style) {

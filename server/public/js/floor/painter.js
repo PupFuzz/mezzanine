@@ -55,11 +55,11 @@ import { snackAct } from './snack-act.js';
 import { cabSpan, cabStep, floorStackOrder, pointAt } from './route.js';
 import { BIRD_LIFT, HOP_SCALE, arcPath, birdShapes, birdhouseShapes, envelopeShapes, legShapes, ringShapes, standingLegShapes, stillNotes } from './bird.js';
 import { RENDER_STATES } from '../lobby/render-state.js';
-import { CAB_STYLE, LANDING, THEME_REGISTRY, cabTheme, clippedTo, drawCabInterior, node, paintCab, rideLeaves, svgUri, themeModule } from './cab-paint.js';
+import { CAB_STYLE, ELEVATOR_NAME, LANDING, LEAF_OPEN, THEME_REGISTRY, cabTheme, clippedTo, drawCabInterior, node, onPress, paintCab, rideLeaves, svgUri, themeModule } from './cab-paint.js';
 import { keyOf } from '../wire/seat-key.js';
 import { LIGHTING } from '../desk/desk-poses.js';
 
-// The cab's drawing is `cab-paint.js`'s since card#12113 (both pages draw it); its names stay readable from here.
+// The cab's drawing is `cab-paint.js`'s (both pages draw it); its names stay readable from here.
 export { CAB, CAB_STYLE, LANDING, LOBBY_VIEW, OFFICE, THEME_REGISTRY, cabLeaves, cabTheme, drawCabInterior, drawFloorView, drawLobbyView, drawOfficeView, paintCab, rideLeaves, svgUri, themeInputs, themeModule } from './cab-paint.js';
 
 /** The character tree's entry — `resources/characters/index.js`, by the asset route. */
@@ -118,9 +118,9 @@ ${RENDER_STATES.map((state) => `.chip.state-${state}{fill:var(--state-${state});
 .gauge-track{fill:var(--scene-gauge-track)}.gauge-fill{fill:var(--scene-gauge-fill)}
 .bubble{fill:var(--scene-paper);stroke:var(--scene-trim)}.snack-thought-text{font-style:italic}
 .restroom-leaf{transform-box:fill-box;transform-origin:left center}.restroom-leaf rect{fill:var(--door);stroke:var(--door-edge);stroke-width:1.5}.restroom-leaf circle{fill:var(--lamp-dim)}
-${[0, 1, 2, 3, 4].map((n) => `@keyframes restroom-leaf-${n}{from{transform:scaleX(${1 - (n / 4) * 0.88})}to{transform:scaleX(${1 - (n / 4) * 0.88})}}`).join('')}
+${[0, 1, 2, 3, 4].map((n) => `@keyframes restroom-leaf-${n}{from{transform:scaleX(${1 - (n / 4) * (1 - LEAF_OPEN)})}to{transform:scaleX(${1 - (n / 4) * (1 - LEAF_OPEN)})}}`).join('')}
 .restroom-bar{transform-origin:center top}
-${[0, 1, 2, 3, 4].map((n) => `@keyframes restroom-bar-${n}{from{transform:scaleY(${1 - (n / 4) * 0.88})}to{transform:scaleY(${1 - (n / 4) * 0.88})}}`).join('')}
+${[0, 1, 2, 3, 4].map((n) => `@keyframes restroom-bar-${n}{from{transform:scaleY(${1 - (n / 4) * (1 - LEAF_OPEN)})}to{transform:scaleY(${1 - (n / 4) * (1 - LEAF_OPEN)})}}`).join('')}
 ${[0, 1, 2, 3].map((n) => `@keyframes restroom-fade-${n}{from{opacity:${n / 4}}to{opacity:${n / 4}}}`).join('')}
 .restroom-vacant rect{fill:var(--restroom-vacant)}.restroom-occupied rect{fill:var(--restroom-occupied)}.restroom-field-mark{fill:none;stroke:var(--scene-paper);stroke-width:1.6}
 .restroom-occupied{opacity:0;animation-fill-mode:none}.restroom-vacant{animation-fill-mode:none}
@@ -528,14 +528,7 @@ export function createPainter({ host = document.getElementById('floor-drawing'),
             'aria-label': desk.seat_id,
         }, layer);
 
-        group.addEventListener('click', () => select(desk.seat_id));
-        // A `role="button"` activates on Enter and on Space; Space's default would scroll the page.
-        group.addEventListener('keydown', (event) => {
-            if (event.key === 'Enter' || event.key === ' ') {
-                event.preventDefault();
-                select(desk.seat_id);
-            }
-        });
+        onPress(group, () => select(desk.seat_id));
 
         // § 10.6 item 8: the desk's furniture set, generated whole before any of it is drawn; a throw leaves
         // the set undrawn and reported, and the next render draws the desk's placeholder.
@@ -1350,18 +1343,11 @@ export function createPainter({ host = document.getElementById('floor-drawing'),
                 'data-key': 'elevator',
                 tabindex: 0,
                 role: 'button',
-                'aria-label': 'the elevator — ride to another floor',
+                'aria-label': ELEVATOR_NAME,
                 'aria-disabled': riding ? 'true' : null,
             }, g);
 
-            control.addEventListener('click', () => ride());
-            // A `role="button"` activates on Enter and on Space; Space's default would scroll the page.
-            control.addEventListener('keydown', (event) => {
-                if (event.key === 'Enter' || event.key === ' ') {
-                    event.preventDefault();
-                    ride();
-                }
-            });
+            onPress(control, ride);
 
             // The two leaves meet at the seam, each edged in the door's edge colour: the seam is theirs, so it opens with them.
             const left = node('rect', { x: e.x, y: e.y, width: e.seam - e.x - 1, height: e.h, rx: 3, class: 'elevator-leaf left', style: leaves }, control);
@@ -1499,7 +1485,7 @@ export function createPainter({ host = document.getElementById('floor-drawing'),
             const leafRuns = levels.filter((x) => x.level !== step(final));
             const motion = side ? { name: 'restroom-bar', scale: 'scaleY' } : { name: 'restroom-leaf', scale: 'scaleX' };
 
-            leaf.setAttribute('style', `transform:${motion.scale}(${1 - (step(final) / 4) * 0.88})`
+            leaf.setAttribute('style', `transform:${motion.scale}(${1 - (step(final) / 4) * (1 - LEAF_OPEN)})`
                 + (leafRuns.length === 0 ? '' : `;animation:${leafRuns.map((x) => `${motion.name}-${x.level} ${ms(x.to - x.from)}s linear ${ms(x.from)}s`).join(',')}`));
 
             // A side door's visitor's opacity through `windows` (its `inside` legs, in this door's frames): the leaf's level

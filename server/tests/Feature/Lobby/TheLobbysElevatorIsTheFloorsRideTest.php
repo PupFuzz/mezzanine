@@ -289,7 +289,9 @@ class TheLobbysElevatorIsTheFloorsRideTest extends TestCase
         $c = $room['control'];
         $painter = (string) file_get_contents($this->jsRoot().'/floor/painter.js');
 
-        $this->assertSame(1, preg_match("/'aria-label': '([^']+)',/", $painter, $band), "the floor band's elevator name did not parse");
+        // The floor band's control is named by the constant the cab's module declares.
+        $this->assertSame(1, substr_count($painter, "'aria-label': ELEVATOR_NAME,"), "the floor band's elevator is not named by ELEVATOR_NAME");
+        $this->assertSame(1, preg_match("/^export const ELEVATOR_NAME = '([^']+)';$/m", (string) file_get_contents($this->jsRoot().'/floor/cab-paint.js'), $band), "the elevator's name did not parse");
 
         foreach (['role' => 'button', 'tabindex' => '0', 'aria-label' => $band[1], 'data-key' => 'elevator'] as $attr => $value) {
             if (($c['attrs'][$attr] ?? null) !== $value) {

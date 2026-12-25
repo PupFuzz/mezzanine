@@ -57,7 +57,8 @@ const nodes = (n, out = []) => { out.push(n); n.children.forEach((c) => nodes(c,
 const withClass = (root, cls) => nodes(root).filter((n) => (n.getAttribute?.('class') ?? '').split(' ').includes(cls));
 
 let presses = 0;
-const painter = createPainter({ characters: null, themes: {}, failed() {}, select() {}, ride: () => { presses += 1; } });
+let opened = [];
+const painter = createPainter({ characters: null, themes: {}, failed() {}, select: (seat) => { opened.push(seat); }, ride: () => { presses += 1; } });
 
 /** One paint of the band under `ride` (and walks' `doors`): the control and the two leaves' styles. */
 function paint(ride, doors = []) {
@@ -74,16 +75,34 @@ const ride = (phase, elapsed, over = {}) => ({ phase, elapsed_ms: elapsed, ms: 7
 // ── the control ──────────────────────────────────────────────────────────────────────────────────
 const { control } = paint(null);
 const hit = control === null ? null : withClass(control, 'elevator-hit')[0] ?? null;
-const fire = (type, event) => { for (const fn of control?.listeners?.[type] ?? []) fn({ preventDefault() {}, ...event }); };
-const pressesBy = (type, event) => { presses = 0; fire(type, event); return presses; };
+/** Fire `type` on `el` and answer whether a listener prevented its default. */
+const fire = (el, type, event) => {
+    let prevented = false;
+
+    for (const fn of el?.listeners?.[type] ?? []) fn({ preventDefault() { prevented = true; }, ...event });
+
+    return prevented;
+};
+/** What `read` answers of each way to press a drawn button: a click, its two keys, and a key that presses nothing. */
+const byPress = (read) => Object.fromEntries([['click', 'click', {}], ['enter', 'keydown', { key: 'Enter' }], ['space', 'keydown', { key: ' ' }], ['tab', 'keydown', { key: 'Tab' }]]
+    .map(([name, type, event]) => [name, read(type, event)]));
 
 const controlLeg = {
     found: control !== null,
     attrs: control === null ? null : { role: control.getAttribute('role'), tabindex: control.getAttribute('tabindex'), aria_label: control.getAttribute('aria-label'), aria_disabled: control.getAttribute('aria-disabled') },
     hit: hit === null ? null : { x: Number(hit.getAttribute('x')), y: Number(hit.getAttribute('y')), w: Number(hit.getAttribute('width')), h: Number(hit.getAttribute('height')) },
     surround: BAND.elevator.surround,
-    presses: { click: pressesBy('click', {}), enter: pressesBy('keydown', { key: 'Enter' }), space: pressesBy('keydown', { key: ' ' }), tab: pressesBy('keydown', { key: 'Tab' }) },
+    presses: byPress((type, event) => { presses = 0; fire(control, type, event); return presses; }),
+    prevented: byPress((type, event) => fire(control, type, event)),
     disabled_riding: paint(ride('inside', 0)).control?.getAttribute('aria-disabled') ?? null,
+};
+
+// ── a desk, the drawing's other button ───────────────────────────────────────────────────────────
+painter.paint(sceneOf({ desks: [{ key: 'desk-kappa', seat_id: 'seat-kappa', lighting: 'on', placeholder: false, elements: [], bubble: null }] }), { bounds: null });
+const desk = nodes(host).find((n) => n.getAttribute?.('data-key') === 'desk-kappa') ?? null;
+const deskLeg = {
+    opened: byPress((type, event) => { opened = []; fire(desk, type, event); return [...opened]; }),
+    prevented: byPress((type, event) => fire(desk, type, event)),
 };
 
 // ── the band's leaves, per phase, at two elapsed times 300 ms apart ─────────────────────────────
@@ -358,4 +377,14 @@ const lobbyLeg = {
     theme: { module: { props: moduleDialog.style.props, attrs: moduleDialog.attrs }, painter: { props: painterDialog.style.props, attrs: painterDialog.attrs }, unthemed: { props: moduleUnthemed.style.props, attrs: moduleUnthemed.attrs } },
 };
 
-console.log(JSON.stringify({ door_view: doorView, lobby: lobbyLeg, control: controlLeg, leaves: leavesLeg, walks: walksLeg, cab: cabLeg, palette: paletteLeg, depth: depthLeg, office: officeLeg, band: bandLeg, plate: plateLeg, closer: closerLeg, seam: seamLeg, style: STYLE, elapsed: E }));
+// ── the shade over each room's surfaces: each overlay's gradient, as its stops' opacity from the near edge to the back ──────
+const shadesOf = (root) => {
+    const gradients = new Map(nodes(root).filter((n) => n.name === 'linearGradient').map((n) => [`url(#${n.getAttribute('id')})`, n.children.map((s) => Number(s.getAttribute('stop-opacity')))]));
+
+    return nodes(root).filter((n) => / (cab|dv|lobby-view)-shade /.test(` ${n.getAttribute?.('class')} `) && n.getAttribute('fill') !== null).map((n) => gradients.get(n.getAttribute('fill')) ?? null);
+};
+const cabAlone = new Node('g');
+drawCabInterior(cabAlone, { x: 0, y: 0, w: CAB.w, h: CAB.h }, 'probe-cab');
+const shadesLeg = { cab: shadesOf(cabAlone), office: shadesOf(officeAlone), lobby: shadesOf(lobbyAlone) };
+
+console.log(JSON.stringify({ shades: shadesLeg, door_view: doorView, lobby: lobbyLeg, control: controlLeg, desk: deskLeg, leaves: leavesLeg, walks: walksLeg, cab: cabLeg, palette: paletteLeg, depth: depthLeg, office: officeLeg, band: bandLeg, plate: plateLeg, closer: closerLeg, seam: seamLeg, style: STYLE, elapsed: E }));

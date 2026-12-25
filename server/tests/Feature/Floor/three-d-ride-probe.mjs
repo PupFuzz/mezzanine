@@ -206,7 +206,7 @@ const read = {};
 
             rows.push({ reduce, phase, style, start, mid, end });
 
-            const want = style === null ? 'shut' : style.startsWith('transform:scaleX(.12)') ? 'open'
+            const want = style === null ? 'shut' : style.startsWith('transform:scaleX(0.12)') ? 'open'
                 : style.includes('leaf-open') ? 'opens' : style.includes('leaf-close') ? 'closes' : 'unknown';
             const got = !start.moving && !mid.moving && start.open === end.open ? (end.open === 1 ? 'open' : end.open === 0 ? 'shut' : 'unknown')
                 : start.open === 0 && end.open === 1 && mid.moving && mid.open > 0 && mid.open < 1 ? 'opens'
