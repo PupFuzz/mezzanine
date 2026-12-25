@@ -1793,7 +1793,8 @@ focus to the panel itself, so its heading is what is read and the next Tab is it
 it — its button, **Escape** wherever on the page focus is, or the desk's retirement — hands the focus the
 panel held back to where the desk was opened: its row, for one opened from the list
 ([§ 4.5](#45-the-viewport-rule-and-the-camera)), and otherwise, or with the row gone, the drawn desk. With
-no desk drawn, focus goes to the drawing, and on a floor nothing draws to the list's own disclosure. A page loaded on a desk's address keeps focus where the browser put it. The panel
+no desk drawn, focus goes to the drawing, and on a floor nothing draws to the list's own disclosure. A
+page loaded on a desk's address keeps focus where the browser put it. The panel
 is **not modal**: nothing holds focus in it, and a reader who has gone back to the drawing is left there by
 the close and by every repaint. A repaint moves focus that is in the panel only when it withdraws or
 disables the control that had it — *Older activity* on the last page, *Post* while its post is out or once
