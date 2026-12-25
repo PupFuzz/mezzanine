@@ -810,7 +810,7 @@ const ROWS = {
   },
 
   camera: {
-    what: 'the camera: a drag down never takes the eye below the floor, a right-drag and Shift + ArrowUp carry the eye into the office and stop it at the back wall, a pan across stops it at each side wall, a vertical pan slides along the floor, Fit returns to the home tilt, the zoom-in button brings the eye closer and zoom-out takes it back, Page Up / Page Down and Alt + a vertical drag raise and lower the eye and the target together within the room\'s height and turn nothing, and with the target on the floor Page Down lowers the eye alone, tilting toward level, and Page Up retraces it, Shift + a left-drag still pans along the floor, a wheel at the dolly limit scrolls the page, and a two-finger pinch right after it and a wheel away from the limit still zoom; and two fingers, one still over the elevator\'s doorway and lifting first — a pinch, a tap, a tap whose other finger is on a name — open no ride, and one finger\'s tap there after a cancelled two-finger touch does',
+    what: 'the camera: a drag down never takes the eye below the floor, a right-drag and Shift + ArrowUp carry the eye into the office and stop it at the back wall, a pan across stops it at each side wall, a vertical pan slides along the floor, Fit returns to the home tilt, the zoom-in button brings the eye closer and zoom-out takes it back, Page Up / Page Down and Alt + a vertical drag raise and lower the eye and the target together within the room\'s height and turn nothing, and with the target on the floor Page Down lowers the eye alone, tilting toward level, and Page Up retraces it, Shift + a left-drag still pans along the floor, a wheel at the dolly limit scrolls the page, and a two-finger pinch right after it and a wheel away from the limit still zoom; and two fingers, one still over the elevator\'s doorway and lifting first — a pinch, a tap, a tap whose other finger is on a name — open no ride, nor does a drag, by mouse or by one finger, that comes back to the doorway it began on, and one finger\'s tap there after a cancelled two-finger touch does',
     base: { run: quiet(), media: REDUCE },
     plants: [
       ['`maxPolarAngle` widened past 90°', { plant: [P('js/floor3d/view-limits.js', 'export const MAX_POLAR = (88 * Math.PI) / 180;', 'export const MAX_POLAR = (120 * Math.PI) / 180;')] }],
@@ -825,6 +825,7 @@ const ROWS = {
       ['the Alt drag never reaching the rise', { plant: [P(GESTURES, '        rise(event.clientY - rising.y);', '')] }],
       ['a second finger\'s press taken for a click', { plant: [P(GESTURES, 'press = event.isPrimary && event.button === 0 ?', 'press = event.button === 0 ?')] }],
       ['a second finger on a name leaving the first\'s press a click', { plant: [P(GESTURES, '        if (!event.isPrimary) {', '        if (false) {')] }],
+      ['a drag that comes back to its start taken for a click', { plant: [P(GESTURES, '        if (press?.id === event.pointerId && travelled(event)) {', '        if (false) {')] }],
       ['a second finger never forgotten (every later tap dead)', { plant: [P(GESTURES, '        if (!event.isPrimary) {', '        if (!event.isPrimary) {\n            click = () => {};')] }],
     ],
     async run(chrome, c) {
@@ -1053,6 +1054,26 @@ const ROWS = {
           await touch('touchEnd');
           f.pairs[what] = await rode(1000);
           if (f.pairs[what]) { d.push(`${what} opened the elevator`); return { defects: d, facts: f }; }
+        }
+        // one pointer out from the doorway and back to it: the camera turned and turned back, and no press
+        const mouse = (type, { x, y }, buttons) => p.b.page('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons, clickCount: 1 });
+        f.back = {};
+        for (const [by, down, move, up] of [
+          ['mouse', (at) => mouse('mousePressed', at, 1), (at) => mouse('mouseMoved', at, 1), (at) => mouse('mouseReleased', at, 0)],
+          ['finger', (at) => touch('touchStart', at), (at) => touch('touchMove', at), () => touch('touchEnd')],
+        ]) {
+          const { door } = await atHome();
+          const { azimuth } = await p.inspect();
+          await down(door);
+          for (let k = 1; k <= 10; k++) await move({ ...door, x: door.x + 10 * k });
+          const turned = (await rested(p)).azimuth - azimuth;
+          for (let k = 9; k >= 0; k--) await move({ ...door, x: door.x + 10 * k });
+          const { doorway } = await rested(p);
+          const off = Math.hypot(p.stage.x + doorway.x - door.x, p.stage.y + doorway.y - door.y);
+          if (Math.abs(turned) < 1e-3 || off > 4) d.push(`CONTROL: a drag out and back by ${by} turned the camera ${turned.toFixed(4)} rad and left the doorway ${off.toFixed(1)} px from the pointer — not read, or not undone`);
+          await up(door);
+          f.back[by] = { turned, off, rode: await rode(1000) };
+          if (f.back[by].rode) { d.push(`a drag by ${by} that came back to the doorway it began on opened the elevator`); return { defects: d, facts: f }; }
         }
         // two fingers the browser takes back, and then one finger's tap
         const { door, floor } = await atHome();
@@ -2075,10 +2096,11 @@ const ROWS = {
   },
 
   ride: {
-    what: 'the ride from the 3-D floor (FLOOR.md § 4.5): a drag across the doorway turns the camera and rides nothing; a click on the drawn doorway opens the leaves and then the cab dialog, its doors drawn by the one cab path; a floor\'s stop navigates to that floor\'s 3-D route, which arrives; and the elevator\'s keyboard control opens the cab on Enter',
+    what: 'the ride from the 3-D floor (FLOOR.md § 4.5): a drag across the doorway turns the camera and rides nothing; a click on the drawn doorway, its pointer moving by less than a drag\'s slop, opens the leaves and then the cab dialog, its doors drawn by the one cab path; a floor\'s stop navigates to that floor\'s 3-D route, which arrives; and the elevator\'s keyboard control opens the cab on Enter',
     base: { run: quiet() },
     plants: [
       ['the doorway not a pointer target', { plant: [P(PAINT, '        return first !== undefined && room.isDoorway(first.object);', '        return false;')] }],
+      ['a click whose pointer moves at all taken for a drag', { plant: [P(GESTURES, '>= DRAG_SLOP_PX', '> 0')] }],
       ['a 3-D start arriving on the 2-D route (the page handing the screen the 2-D route kind)', { plant: [P('js/floor/floor-page.js', '        route,\n        reduce:', "        route: '2d',\n        reduce:")] }],
       ['the cab drawn by nothing (the renderer\'s own empty `paintCab`)', { plant: [P(PAINT, '                paintCab,', '                paintCab() {},')] }],
       ['the elevator\'s control with no keyboard route', { plant: [P('js/floor/cab-paint.js', "        if (event.key === 'Enter' || event.key === ' ') {", '        if (false) {')] }],
@@ -2107,7 +2129,8 @@ const ROWS = {
         const door = { x: p.stage.x + i.doorway.x, y: p.stage.y + i.doorway.y };
         await p.b.page('Input.dispatchMouseEvent', { type: 'mouseMoved', x: door.x, y: door.y });
         await p.b.page('Input.dispatchMouseEvent', { type: 'mousePressed', x: door.x, y: door.y, button: 'left', buttons: 1, clickCount: 1 });
-        await p.b.page('Input.dispatchMouseEvent', { type: 'mouseReleased', x: door.x, y: door.y, button: 'left', buttons: 0, clickCount: 1 });
+        await p.b.page('Input.dispatchMouseEvent', { type: 'mouseMoved', x: door.x + 2, y: door.y, button: 'left', buttons: 1 });
+        await p.b.page('Input.dispatchMouseEvent', { type: 'mouseReleased', x: door.x + 2, y: door.y, button: 'left', buttons: 0, clickCount: 1 });
         // the leaves open before the cab: read them while the ride is `opening`
         let opened = false;
         let c1 = null;
