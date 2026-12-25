@@ -265,9 +265,9 @@ export function renderDrillDown(root, model) {
  * agent's card can end while the operator is typing. Read-only rather than disabled, so that focus and the caret stay in
  * it and the message can be selected and copied.
  *
- * ⛔ THE TEXT BOX IS WRITTEN ONLY TO CLEAR IT, AND ONLY ON `posted`. Every other render leaves what the
- * operator typed where it is, so a refusal keeps the message ready to edit or resend, and the 1 s age
- * tick that re-renders the panel never erases a sentence half-written.
+ * ⛔ THE TEXT BOX IS WRITTEN ONLY WHEN ANOTHER DESK's MESSAGE BELONGS IN IT, OR ON `posted` TO CLEAR IT. Every other
+ * render leaves what the operator typed where it is, so a refusal keeps the message ready to edit or resend, and the 1 s
+ * age tick that re-renders the panel never erases a sentence half-written.
  */
 export function renderCompose(root, view) {
     const block = root.querySelector('[data-panel-compose]');
@@ -283,8 +283,11 @@ export function renderCompose(root, view) {
     const text = root.querySelector('[data-panel-compose-text]');
 
     if (text !== null) {
-        if (view.clear_text) {
-            text.value = '';
+        const held = text.value;
+        const shown = view.text(held);
+
+        if (shown !== held) {
+            text.value = shown;
         }
 
         text.hidden = view.button === null && text.value.trim() === '';
