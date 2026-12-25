@@ -611,7 +611,8 @@ controls are configured with, and the probe reads it):
   1's home tilt, so the floor opens as the slab showed it — at the fit distance: set directly from those spherical
   figures, never by a library fit (`camera-controls`'s fit rounds to an axis view; `OrbitControls` has none). *Fit the
   floor* is the same pose, re-derived on resize; a setting, no glide (§ 6.5). The browser leg asserts the polar angle
-  is 50° ± 0.5° at entry and after *Fit*. ⚠ **As built (card#15491): the entry's polar is 36°** — the operator's choice
+  is 50° ± 0.5° at entry and after *Fit*. The pose is first taken once the stage's size is reported and a floor is painted, never
+  before: a tab opened in the background paints the floor and measures nothing until it is shown. ⚠ **As built (card#15491): the entry's polar is 36°** — the operator's choice
   among rendered angles (`FLOOR.md` § 12's *Floor 3-D camera*) — and the browser leg reads `HOME_POLAR`. ⚠ **As built (card#13033, the operator's *"fit the entire floor in the full
   available width of the browser"*): the entry's distance is not the sphere's fit** but the least at which the room
   box's eight corners project inside the stage less `ENTRY_MARGIN` (8 px) — `stack-model.js`'s `framingDistance()`,
@@ -852,7 +853,9 @@ slice 4.
   offers no WebGL 2; the floor is drawn as a picture on the 2-D floor page*) with a link to `/floor/{floor}`, the list
   view in flow, no renderer constructed — the 2-D page is the fallback, which is one reason it stays (§ 3.8); a
   redirect was rejected because a viewer who opened the 3-D URL for its list would be bounced from it with no word
-  why, and a page that explains itself costs one paragraph. `FLOOR.md` § 4.4's row says the same. A lost context: the
+  why, and a page that explains itself costs one paragraph. `FLOOR.md` § 4.4's row says the same. **A colour the floor
+  is painted in that the page's stylesheet does not define** shows the same statement, its reason naming the colour, and
+  the same list: every one is read as the renderer is made, so nothing is drawn without it. A lost context: the
   statement and the list, the renderer stopped; a restored one rebuilds the scene from the last frame (textures
   re-uploaded from their kept canvases, the kit re-parsed from its held `ArrayBuffer`s), from the camera the viewer
   left: the stage's box while it is withdrawn is no size the renderer takes.

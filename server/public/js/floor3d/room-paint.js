@@ -239,7 +239,8 @@ const SCREEN = Object.freeze({ w: 256, h: 160 });
  * @param {object} ctx
  * @param {Document} ctx.document
  * @param {object} ctx.renderer the WebGL renderer (its texture cap)
- * @param {function(string): string} ctx.cssColour a custom property of the page's root
+ * @param {function(string): string} ctx.cssColour a colour of the page's stylesheet by its custom property; it throws
+ *        where the sheet defines none
  * @param {boolean} ctx.reduce reduced motion, read once: the cut-away is a cut
  * @param {function(): void} ctx.wake the frame loop's wake
  * @param {function(string[]): void} ctx.failed § 9 F14's report of an asset that could not be drawn
@@ -249,6 +250,20 @@ const SCREEN = Object.freeze({ w: 256, h: 160 });
  * @param {function(): ({frame: string, lamp: string}|null)} ctx.cabPalette the house theme's elevator palette, or `null`
  */
 export function floorRoom({ document, renderer, cssColour, reduce, wake, failed, room, walls: wallGroup, art, cabPalette }) {
+    // Every page colour the room is painted in, read as the room is made, so one the sheet does not define throws before
+    // anything is drawn and never in the middle of a picture.
+    const colours = {
+        floor: cssColour('--scene-floor'),
+        slab: cssColour('--house-trim'),
+        wall: cssColour('--house-wall'),
+        clockFace: cssColour('--scene-clock-face'),
+        ink: cssColour('--scene-ink'),
+        door: cssColour('--door'),
+        vacant: cssColour('--restroom-vacant'),
+        occupied: cssColour('--restroom-occupied'),
+        monitor: cssColour('--scene-monitor'),
+        monitorOn: cssColour('--scene-monitor-on'),
+    };
     let world = null;
     /** the viewer's ride as the last paint read it (`scene.ride`), or `null` */
     let ride = null;
@@ -435,14 +450,13 @@ export function floorRoom({ document, renderer, cssColour, reduce, wake, failed,
         clearRoom();
 
         const max = renderer.capabilities.maxTextureSize;
-        const floorFill = cssColour('--scene-floor') || '#e8dcc4';
 
         // The slab the room stands on (`look.js`'s `slabBox()`), in the 2-D floor's slab colour. Its top lies in the planes'
         // own plane, pushed back in depth so a plane always draws over it; where no plane lies it is the floor seen.
         const s = slabBox(world);
 
         slab = onTerm(new Mesh(new BoxGeometry(s.w, s.h, s.d).translate(s.x + s.w / 2, s.y + s.h / 2, s.z + s.d / 2), toon({
-            color: cssColour('--house-trim') || '#1f3540',
+            color: colours.slab,
             polygonOffset: true,
             polygonOffsetFactor: 1,
             polygonOffsetUnits: 1,
@@ -457,7 +471,7 @@ export function floorRoom({ document, renderer, cssColour, reduce, wake, failed,
             const mesh = canvasMesh(size.width, size.height, new PlaneGeometry(plane.w, plane.d), plane.doc?.asset ?? null, async (c) => {
                 const g = c.getContext('2d');
 
-                g.fillStyle = floorFill;
+                g.fillStyle = colours.floor;
                 g.fillRect(0, 0, c.width, c.height);
 
                 if (plane.doc !== null) {
@@ -489,7 +503,7 @@ export function floorRoom({ document, renderer, cssColour, reduce, wake, failed,
                     }
                 };
 
-                g.fillStyle = cssColour('--house-wall') || '#2a454f';
+                g.fillStyle = colours.wall;
                 g.fillRect(0, 0, c.width, c.height);
                 await put(doc(0));
 
@@ -527,13 +541,13 @@ export function floorRoom({ document, renderer, cssColour, reduce, wake, failed,
                 const cx = (cl.x - b.x + cl.w / 2) * k;
                 const cy = (cl.y - b.y + cl.h / 2) * k;
 
-                g.fillStyle = cssColour('--scene-clock-face') || '#fffaf2';
+                g.fillStyle = colours.clockFace;
                 g.beginPath();
                 g.arc(cx, cy, (cl.w / 2) * k * 0.8, 0, 2 * Math.PI);
                 g.fill();
 
                 if (cl.set) {
-                    g.strokeStyle = cssColour('--scene-ink') || '#3b2f2a';
+                    g.strokeStyle = colours.ink;
                     g.lineCap = 'round';
 
                     for (const [deg, len, width] of [[cl.hour_angle_deg, 0.25, 2.2], [cl.minute_angle_deg, 0.4, 1.4]]) {
@@ -558,7 +572,7 @@ export function floorRoom({ document, renderer, cssColour, reduce, wake, failed,
 
     // ── the elevator's leaves and the cab behind them ─────────────────────────────────────────
     const doorBox = new BoxGeometry(1, 1, 1).translate(0.5, 0.5, 0.5);
-    const leafMaterial = toon({ color: cssColour('--door') || '#dbe5ee' });
+    const leafMaterial = toon({ color: colours.door });
     // The cab is lit by its own light, not the floor's: unlit, as the 2-D cab's flat fills and overlays are. It is clipped
     // to what its doorway shows (`clipCab()`), so it never stands over or beside the band, which it lies behind.
     const cabClip = [new Plane(), new Plane(), new Plane(), new Plane()];
@@ -626,8 +640,8 @@ export function floorRoom({ document, renderer, cssColour, reduce, wake, failed,
     };
 
     // ── the restroom doors ─────────────────────────────────────────────────────────────────────
-    const vacant = new MeshBasicMaterial({ color: cssColour('--restroom-vacant') || '#5f9a62' });
-    const occupied = new MeshBasicMaterial({ color: cssColour('--restroom-occupied') || '#c8553d' });
+    const vacant = new MeshBasicMaterial({ color: colours.vacant });
+    const occupied = new MeshBasicMaterial({ color: colours.occupied });
     /** door id → `{ leaf, field, door }`, `door` the world's */
     let restroom = new Map();
 
@@ -700,11 +714,11 @@ export function floorRoom({ document, renderer, cssColour, reduce, wake, failed,
     const drawScreen = (g, desk, replay) => {
         const on = desk.screen.lit !== 'off';
 
-        g.fillStyle = cssColour('--scene-monitor') || '#2d3342';
+        g.fillStyle = colours.monitor;
         g.fillRect(0, 0, SCREEN.w, SCREEN.h);
 
         if (on && typeof desk.screen.text === 'string') {
-            g.fillStyle = cssColour('--scene-monitor-on') || '#7fd3c4';
+            g.fillStyle = colours.monitorOn;
             g.font = '600 22px system-ui, sans-serif';
             g.textBaseline = 'top';
             wrapText(g, desk.screen.text, 14, 16, 228, 26, replay === undefined ? 5 : 4);
@@ -717,7 +731,7 @@ export function floorRoom({ document, renderer, cssColour, reduce, wake, failed,
             const block = track.w / 4;
             const k = replay === null ? 0 : replay / (REPLAY_LOOP - 1);
 
-            g.fillStyle = cssColour('--scene-monitor-on') || '#7fd3c4';
+            g.fillStyle = colours.monitorOn;
             g.globalAlpha = 0.35;
             g.fillRect(track.x, track.y, track.w, track.h);
             g.globalAlpha = 1;
