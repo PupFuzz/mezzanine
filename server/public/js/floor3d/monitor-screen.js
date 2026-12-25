@@ -1,6 +1,6 @@
 /**
  * WHERE A DESK's SCREEN PICTURE LIES — on the screen face of the monitor `furniture.js` stands at the desk (the kind
- * map's `monitorFrame` file, its `metal` quad), so the picture `room-paint.js` draws turns, tilts and scales with it.
+ * map's `monitorFrame` file, its `metal` quad), so the picture `desk-screens.js` draws turns, tilts and scales with it.
  * `MONITOR` is that file measured; `floor-world-probe.mjs`'s `screens` leg re-measures it and holds the picture in the
  * face's plane and inside its edges at every desk. `docs/design/plan-13033-stage2-3d-floor.md` § 3.4.
  */

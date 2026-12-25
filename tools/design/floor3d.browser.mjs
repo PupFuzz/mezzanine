@@ -565,6 +565,8 @@ const STILL_FISH = P(PAINT, '                reduce,\n                ready: () 
 const CLIP = 'js/floor3d/clip-clock.js';
 const TRANSIENT = 'js/floor3d/transient-paint.js';
 const ROOM = 'js/floor3d/room-paint.js';
+const DOORS = 'js/floor3d/room-doors.js';
+const SCREENS = 'js/floor3d/desk-screens.js';
 const BODIES = 'js/floor3d/body-paint.js';
 const LOOP = 'js/floor3d/frame-loop.js';
 
@@ -1293,7 +1295,7 @@ const ROWS = {
       ['the furniture instancing dropped (a mesh a placement)', { plant: [P('js/floor3d/furniture.js', '        const mesh = new InstancedMesh(drawn, material, matrices.length);', '        for (const m of matrices.slice(1)) { const one = new InstancedMesh(drawn, material, 1); one.setMatrixAt(0, m); group.add(one); meshes.push(one); }\n        const mesh = new InstancedMesh(drawn, material, 1);'), P('js/floor3d/furniture.js', '        matrices.forEach((m, i) => mesh.setMatrixAt(i, m));', '        matrices.slice(0, 1).forEach((m, i) => mesh.setMatrixAt(i, m));')] }],
       ['the wall instancing dropped (a mesh a wall)', { plant: [P(ROOM, "        for (const kind of ['edge', 'partition']) {\n            const of = world.walls.filter((w) => w.kind === kind);", "        for (const kind of world.walls.map((w) => w.id)) {\n            const of = world.walls.filter((w) => w.id === kind);")] }],
       ['every part\'s facets ×4 (a lathe of 96 segments)', { plant: [P('js/floor3d/part-geometry.js', 'seat: Object.freeze({ lathe: 24, sphere: [16, 10], bead: [8, 6], tube: [2, 6], cone: 8, cylinder: 20, torus: [8, 24], curve: 4, bevel: 2 }),', 'seat: Object.freeze({ lathe: 96, sphere: [64, 40], bead: [32, 24], tube: [8, 24], cone: 32, cylinder: 80, torus: [32, 96], curve: 16, bevel: 8 }),'), P('js/floor3d/part-geometry.js', 'chibi: Object.freeze({ lathe: 12, sphere: [10, 7], bead: [6, 4], tube: [1, 4], cone: 6, cylinder: 10, torus: [5, 12], curve: 2, bevel: 1 }),', 'chibi: Object.freeze({ lathe: 48, sphere: [40, 28], bead: [24, 16], tube: [4, 16], cone: 24, cylinder: 40, torus: [20, 48], curve: 8, bevel: 4 }),')] }],
-      ['a second cab room in the doorway', { plant: [P(ROOM, '        cab.geometry = cabGeometry(world.band.cab, world.band, cabRead);', "        cab.geometry = cabGeometry(world.band.cab, world.band, cabRead);\n        doorway.add(onTerm(new Mesh(cab.geometry, cab.material), 'fixed'));")] }],
+      ['a second cab room in the doorway', { plant: [P(DOORS, '        cab.geometry = cabGeometry(world.band.cab, world.band, cabRead);', "        cab.geometry = cabGeometry(world.band.cab, world.band, cabRead);\n        doorway.add(onTerm(new Mesh(cab.geometry, cab.material), 'fixed'));")] }],
       ['every face at the 512 px bucket', { plant: [P('js/floor3d/creature-paint.js', 'export const FACE_TEXTURE = 256;', 'export const FACE_TEXTURE = 512;')] }],
       ['a 3 MB file added to the kind map', { plant: [P('art:floor/models/kenney-furniture-kit/map.js', "    desk: 'desk.glb',", "    desk: 'bulky.glb',")], files: { '/art/floor/models/kenney-furniture-kit/bulky.glb': Buffer.alloc(3 * 1048576) } }],
     ],
@@ -1520,7 +1522,7 @@ const ROWS = {
     what: 'what moves off the bodies: a walker leaving by the elevator walks with the leaves opening over the cab and shut again, and is seen in the cab until they have, its ground shade under it wherever it is drawn and hidden where it is not; a sleeper\'s z\'s and a marker light in turn; the frame loop draws them at the loop\'s rate and stops once they have ended',
     base: { run: later('leave-stale'), media: [] },
     plants: [
-      ['the elevator\'s leaves never moved', { plant: [P(ROOM, '        const shut = 1 - (1 - LEAF_OPEN) * (open ?? leafLevel(world.doors, f));', '        const shut = 1;')] }],
+      ['the elevator\'s leaves never moved', { plant: [P(DOORS, '        const shut = 1 - (1 - LEAF_OPEN) * (open ?? leafLevel(world.doors, f));', '        const shut = 1;')] }],
       ['a rider hidden the moment it leaves the floor', { plant: [P(BODIES, '            c.mesh.visible = p !== null && p.shown;', "            c.mesh.visible = p !== null && p.where === 'floor';")] }],
       ['a walker\'s shade never followed (left where the paint laid it)', { plant: [P(PAINT, '        shade.follow(bodies.foot);\n', '')] }],
       ['the marks lit once and never stepped', { plant: [P(CLIP, 'characters.zLevels(f % characters.SLEEP_LOOP))', 'characters.zLevels(0))'), P(CLIP, 'characters.markerLevel(f % characters.SLEEP_LOOP)]', 'characters.markerLevel(0)]')] }],
@@ -1598,10 +1600,10 @@ const ROWS = {
     what: 'through the elevator\'s leaves, held open, the cab\'s room is seen, each of its surfaces in a colour of its own as the page resolves the 2-D cab\'s, and nothing of it outside the doorway — from the close view and from an eye raised over the band',
     // The leaves are SERVED held open, so the cab is looked at as long as the view takes on a loaded host — the `motion`
     // row holds that they open over a walk; this one is about what they open onto.
-    base: { run: fixtureRun('leave-stale'), media: [], plant: [P(ROOM, '        const shut = 1 - (1 - LEAF_OPEN) * (open ?? leafLevel(world.doors, f));', '        const shut = LEAF_OPEN;')] },
+    base: { run: fixtureRun('leave-stale'), media: [], plant: [P(DOORS, '        const shut = 1 - (1 - LEAF_OPEN) * (open ?? leafLevel(world.doors, f));', '        const shut = LEAF_OPEN;')] },
     plants: [
-      ['the cab never clipped to its doorway', { plant: [P(ROOM, 'new MeshBasicMaterial({ vertexColors: true, clippingPlanes: cabClip })', 'new MeshBasicMaterial({ vertexColors: true })')] }],
-      ['every cab surface given the back wall\'s colour', { plant: [P(ROOM, "surfaces: Object.fromEntries(Object.entries(CAB_SURFACES).map(([name, [cls]]) => [name, bytes(style(cls).fill)])),", "surfaces: Object.fromEntries(Object.entries(CAB_SURFACES).map(([name]) => [name, bytes(style('cab-back').fill)])),")] }],
+      ['the cab never clipped to its doorway', { plant: [P(DOORS, 'new MeshBasicMaterial({ vertexColors: true, clippingPlanes: cabClip })', 'new MeshBasicMaterial({ vertexColors: true })')] }],
+      ['every cab surface given the back wall\'s colour', { plant: [P(DOORS, "surfaces: Object.fromEntries(Object.entries(CAB_SURFACES).map(([name, [cls]]) => [name, bytes(style(cls).fill)])),", "surfaces: Object.fromEntries(Object.entries(CAB_SURFACES).map(([name]) => [name, bytes(style('cab-back').fill)])),")] }],
     ],
     async run(chrome, c) {
       const p = await open(chrome, c, { kit: false });
@@ -1747,7 +1749,7 @@ const ROWS = {
     base: { run: fixtureRun('idle-visit'), media: [] },
     plants: [
       ['the lintel stood on the floor, not at its box\'s foot', { plant: [P(ROOM, 'boxMatrix({ ...w.box, h: w.h })', 'boxMatrix({ ...w.box, y: 0, h: w.h })')] }],
-      ['the side leaf laid across the room as a face-on door\'s, not in the wall', { plant: [P(ROOM, '                leaf.scale.set(b.w, b.h, b.d * shut);', '                leaf.scale.set(b.d * shut, b.h, b.w);')] }],
+      ['the side leaf laid across the room as a face-on door\'s, not in the wall', { plant: [P(DOORS, '                leaf.scale.set(b.w, b.h, b.d * shut);', '                leaf.scale.set(b.d * shut, b.h, b.w);')] }],
       ['a lintel lowered only when the eye meets it, not with its column', { plant: [P(ROOM, ': toward(w.h, w.box.h, cut.has(id) || w.column.some((c) => cut.has(c)), 0);', ': toward(w.h, w.box.h, cut.has(id), 0);')] }],
     ],
     async run(chrome, c) {
@@ -1876,7 +1878,7 @@ const ROWS = {
     what: 'a click at the centre of each call plate beside the elevator\'s doors (FLOOR.md § 12\'s Call plates), where the band draws it, opens the cab as a click on the doorway does — one page per plate',
     base: { run: quiet() },
     plants: [
-      ['the hit area over the frame alone', { plant: [P(ROOM, '        const surround = world.band.surround;', '        const surround = world.band.elevator;')] }],
+      ['the hit area over the frame alone', { plant: [P(DOORS, '        const surround = world.band.surround;', '        const surround = world.band.elevator;')] }],
     ],
     async run(chrome, c) {
       const d = [];
@@ -2070,7 +2072,7 @@ const ROWS = {
     base: { run: degraded(), media: REDUCE },
     plants: [
       ['the bodies never lit as their desk', { plant: [P(BODIES, '        c.light(s.lighting);\n', '')] }],
-      ['the screens never lit as their desk', { plant: [P(ROOM, '            s.light.set(desk.lighting);\n', '')] }],
+      ['the screens never lit as their desk', { plant: [P(SCREENS, '            s.light.set(desk.lighting);\n', '')] }],
       ['the furniture lit in full whatever its desk', { plant: [P('js/floor3d/furniture-placements.js', 'desk: desk.key, lighting: desk.lighting', "desk: desk.key, lighting: 'full'")] }],
       ['the treatment never reaching the pixel', { plant: [P('js/floor3d/desk-light.js', '${treatment(light)}', '${treatment(`vec2( 1.0, ${light}.y )`)}')] }],
       ['a faded desk drawn darker, toward black', { plant: [P('js/floor3d/desk-light.js', 'export const treatment = (light) => ', 'export const treatment = (light) => `gl_FragColor.rgb = mix( vec3( 0.0 ), mix( vec3( dot( gl_FragColor.rgb, ${LUMA} ) ), gl_FragColor.rgb, ${light}.y ), ${light}.x );`; export const unplanted = (light) => ')] }],

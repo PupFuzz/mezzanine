@@ -15,7 +15,7 @@
 //
 // ⛔ A THEME TAKES NO FACT: the inputs are the tile's size and nothing about a seat. The restroom door's leaf and its
 // slider's field are not the theme's (FLOOR.md § 6.7 item 2): the renderer draws them at the scene's rects, the leaf's
-// motion and the field's state the scene's (`floor3d/room-paint.js`).
+// motion and the field's state the scene's (`floor3d/room-doors.js`).
 
 import { block, glass, part, post, swimmer, tableCloth, tilted } from '../parts-3d.js';
 
