@@ -11,14 +11,15 @@
  * elevator's and the restroom's leaves, screens — is `floor3d/room-paint.js`'s, the bodies, their marks and their clock
  * `floor3d/body-paint.js`'s (over `floor3d/clip-clock.js`), the birds and the ring `floor3d/transient-paint.js`'s, the
  * ground shade `floor3d/ground-shade.js`'s (over `floor3d/shade-rects.js`), the light's figures `floor3d/look.js`'s, a
- * degraded desk's dimming `floor3d/desk-light.js`'s (drawn by the furniture, the screens and the bodies), and the one
+ * degraded desk's dimming `floor3d/desk-light.js`'s (drawn by the furniture, the screens and the bodies), the pointer's
+ * gestures `floor3d/stage-gestures.js`'s, what a browser check reads of the floor `floor3d/floor-inspect.js`'s, and the one
  * frame queue `floor3d/frame-loop.js`'s. This file holds the camera and its controls, builds the parts, and draws a
  * frame: each part says when it next needs one, and the soonest is the frame's answer.
  *
  * ⛔ THE CAMERA IS `OrbitControls`, READING THE POINTER ITSELF (the operator's Q2 answer; `FLOOR.md` § 4.5): left-drag or
  * one finger turns, right-drag or two fingers pan ALONG THE FLOOR, the wheel and a pinch dolly, within `limits()` as
- * `view-limits.js`'s `configureControls()` sets them — recomputed on a resize. An Alt +
- * left-drag is taken from the controls before they see it: its vertical movement raises or lowers the eye
+ * `view-limits.js`'s `configureControls()` sets them — recomputed on a resize. An Alt + left-drag is taken from the
+ * controls before they see it (`stage-gestures.js`): its vertical movement raises or lowers the eye
  * (`camera-acts.js`'s `rise()`). After every update the camera is held in the office by `view-limits.js`'s
  * `confineControls()` — the one clamp, which the keys' acts, the rise and a label's focus reach through the same
  * controls, and after which nothing updates the controls before the frame is drawn. A wheel that would
@@ -37,8 +38,8 @@
  * it answers, or fails (`create()`'s `held`), so the bodies first appear in the frame that stands the furniture —
  * each kit piece as its model, or as a box until its file answers (`furniture.js`'s stand-ins).
  *
- * ⛔ THE ELEVATOR's DOORWAY IS A CONTROL (`FLOOR.md` § 4.5; plan § 3.8): a primary press and release on the stage that
- * moved less than `DRAG_SLOP_PX` — a click, not a turn — whose ray meets the doorway (`room-paint.js`'s hit area over its
+ * ⛔ THE ELEVATOR's DOORWAY IS A CONTROL (`FLOOR.md` § 4.5; plan § 3.8): a click on the stage, not a turn
+ * (`stage-gestures.js`), whose ray meets the doorway (`room-paint.js`'s hit area over its
  * surround: frame, leaves, opening and call plates) before any wall, piece of furniture or part of the room calls the page's `ride` once; a
  * body or a bird in front of it does not stand in the way, as the 2-D floor's walkers let the pointer through. Its
  * keyboard route is `floor-labels.js`'s button. The ride's cab is the 2-D floor's — `floor/cab-paint.js`'s `paintCab()`,
@@ -90,9 +91,10 @@ import { LOOK, boardsShown, glowLevel, phaseOf, wallPaint } from './look.js';
 import { showFloor } from './desk-light.js';
 import { shadeRects } from './shade-rects.js';
 import { TERMS, onTerm } from './terms.js';
+import { stageGestures } from './stage-gestures.js';
+import { inspectFloor } from './floor-inspect.js';
 import { floorWorld } from '../floor/floor-world.js';
 import { cabTheme, paintCab } from '../floor/cab-paint.js';
-import { DRAG_SLOP_PX } from '../wire/camera-gestures.js';
 
 /**
  * The 3-D floor's renderer.
@@ -443,68 +445,19 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
                     screen.resize(s);
                     resize(s);
                 },
-                /**
-                 * The pointer is the controls': connected to the stage, its wheel released to the page at a dolly limit.
-                 * The stage's context menu is the controls' to suppress (right-drag pans). An Alt + left press is the
-                 * rise's: its listener is added before the controls' and stops the event there, so they neither turn
-                 * nor pan for it, and the drag's vertical movement raises or lowers the eye until it is released.
-                 */
-                gestures(stage) {
-                    let rising = null;
-
-                    stage.addEventListener('pointerdown', (event) => {
-                        if (!event.altKey || event.button !== 0 || view === null) {
-                            return;
-                        }
-
-                        event.stopImmediatePropagation();
-                        event.preventDefault();
-                        stage.setPointerCapture(event.pointerId);
-                        rising = { id: event.pointerId, y: event.clientY };
-                    });
-                    stage.addEventListener('pointermove', (event) => {
-                        if (rising?.id !== event.pointerId) {
-                            return;
-                        }
-
-                        acts.rise(event.clientY - rising.y);
-                        rising.y = event.clientY;
+                /** The pointer on the stage: the controls', an Alt + left-drag the rise's, a click on the doorway the ride's. */
+                gestures: (stage) => stageGestures(stage, controls, {
+                    framed: () => view !== null,
+                    rise: (dy) => {
+                        acts.rise(dy);
                         wake();
-                    });
-
-                    for (const type of ['pointerup', 'pointercancel']) {
-                        stage.addEventListener(type, (event) => {
-                            if (rising?.id === event.pointerId) {
-                                rising = null;
-                            }
-                        });
-                    }
-
-                    // A click on the doorway rides (the header's rule): a primary press that comes up where it went down.
-                    let press = null;
-
-                    stage.addEventListener('pointerdown', (event) => {
-                        press = event.button === 0 ? { id: event.pointerId, x: event.clientX, y: event.clientY } : null;
-                    });
-                    stage.addEventListener('pointerup', (event) => {
-                        const was = press;
-
-                        press = null;
-
-                        if (was?.id === event.pointerId && hooks !== null && Math.hypot(event.clientX - was.x, event.clientY - was.y) < DRAG_SLOP_PX
-                            && atDoorway(event.clientX, event.clientY)) {
+                    },
+                    click: (clientX, clientY) => {
+                        if (hooks !== null && atDoorway(clientX, clientY)) {
                             hooks.ride();
                         }
-                    });
-
-                    controls.connect(stage);
-                    stage.addEventListener('wheel', (event) => {
-                        const d = controls.getDistance();
-                        const atLimit = event.deltaY < 0 ? d <= controls.minDistance + 1e-6 : d >= controls.maxDistance - 1e-6;
-
-                        controls.enableZoom = !(view !== null && event.deltaY !== 0 && atLimit);
-                    }, { capture: true, passive: true });
-                },
+                    },
+                }),
                 keys: { acts, shortcuts: SHORTCUTS },
             };
         },
@@ -613,120 +566,13 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
                 /** The page's cab dialog in the house theme's elevator palette, as the 2-D floor's (card#12039). */
                 cabTheme: (dialog) => cabTheme(dialog, cabPalette()),
 
-                /**
-                 * What the browser leg reads (`tools/design/floor3d.browser.mjs`): the camera, the frames drawn, the
-                 * walls' heights, the renderer's counters, and § 6's figures term by term after a render of each alone —
-                 * or, with `{ terms: false }`, everything but those renders, a read cheap enough to poll. It carries no
-                 * fact and moves nothing.
-                 */
-                inspect({ terms: byTerm = true } = {}) {
-                    const terms = {};
-
-                    if (byTerm) {
-                        for (const [term, layer] of Object.entries(TERMS)) {
-                            camera.layers.set(layer);
-                            renderer.render(scene, camera);
-                            terms[term] = { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles };
-                        }
-
-                        camera.layers.enableAll();
-                        renderer.render(scene, camera);
-                    }
-
-                    // Every texture the floor holds: the room's and the screens' maps, and each creature's own (its face
-                    // atlas open and shut and its paint) with its skeleton's bone texture (`body-paint.js`'s).
-                    const held = bodies.inspect(camera, surface);
-                    const textures = [...held.textures];
-
-                    scene.traverse((o) => {
-                        if (!held.meshes.has(o) && o.material?.map) {
-                            textures.push({ width: o.material.map.image.width, height: o.material.map.image.height, float: false });
-                        }
-                    });
-
-                    const heights = room.heights();
-                    /** Where the world point `(x, y, z)` is drawn on the stage, CSS px. */
-                    const stageAt = (x, y, z) => {
-                        const q = new Vector3(x, y, z).project(camera);
-
-                        return { x: ((q.x + 1) / 2) * surface.width, y: ((1 - q.y) / 2) * surface.height };
-                    };
-                    // where the doorway's centre is drawn on the stage — what the browser leg clicks
-                    const door = world?.band?.elevator ?? null;
-                    // the cab's room on the stage: its opening's corners and all eight of its box's — what the cab row's
-                    // clip check reads
-                    const r = world?.band?.cab?.room ?? null;
-                    const onStage = (u, v, w) => stageAt(r.x + u * r.w, r.y + v * r.h, r.z + w * r.d);
-                    const corners = [[0, 0], [1, 0], [0, 1], [1, 1]];
-                    const cabSeen = r === null ? null : { opening: corners.map(([u, v]) => onStage(u, v, 1)), box: [0, 1].flatMap((w) => corners.map(([u, v]) => onStage(u, v, w))) };
-
-                    return {
-                        frames,
-                        paints,
-                        paintedAt: paintAt,
-                        clock: held.clock,
-                        marks: [...markLayer.children].map((e) => ({ key: e.dataset.key ?? null, kind: e.dataset.kind ?? 'thought', levels: [...e.children].map((c) => Number(c.dataset.level ?? -1)), text: e.textContent, shown: e.style.display !== 'none' })),
-                        polar: controls.getPolarAngle(),
-                        azimuth: controls.getAzimuthalAngle(),
-                        distance: controls.getDistance(),
-                        limits: view === null ? null : { polar: view.polar, distance: view.distance, near: view.near, far: view.far, bound: view.bound },
-                        target: controls.target.toArray(),
-                        eye: camera.position.toArray(),
-                        doorway: door === null ? null : stageAt(door.x + door.w / 2, door.y + door.h / 2, door.z),
-                        // where each call plate's centre is drawn on the stage — what the call-plate row clicks
-                        callPlates: door === null ? null : Object.fromEntries(Object.entries(world.band.calls).map(([k, c]) => [k, stageAt(c.x + c.w / 2, c.y + c.h / 2, c.z)])),
-                        cab: cabSeen,
-                        walls: heights.walls,
-                        calls: renderer.info.render.calls,
-                        triangles: renderer.info.render.triangles,
-                        memory: { ...renderer.info.memory },
-                        terms,
-                        textures,
-                        bodies: held.bodies,
-                        seats: held.seats,
-                        interns: held.interns,
-                        turns: held.turns,
-                        desks: world === null ? [] : world.desks.map((d) => ({ key: d.key, back: d.slab.back, front: d.slab.front, left: d.slab.left, right: d.slab.right, seat: d.seat_id, lighting: d.lighting,
-                            // a point of its top's right front quarter, clear of its monitor, its props and its sitter, on
-                            // the stage — the browser leg's pixel read of its lighting
-                            top: stageAt(d.slab.left + 0.8 * (d.slab.right - d.slab.left), d.slab.top, d.slab.front - 0.2 * (d.slab.front - d.slab.back)) })),
-                        faces: held.faces,
-                        room: room.inspect(),
-                        rugs: rugs.inspect(),
-                        transient: transients.inspect(),
-                        requested: furniture?.requested() ?? [],
-                        swimmers: furniture?.swimmers() ?? [],
-                        // each desk's furniture as its instances are lit (the bodies' and the screens' are `clock` and `room`)
-                        lit: furniture?.lit() ?? [],
-                        // the furniture's edges: each mesh marked and inked, and the figures its materials share
-                        ink: furniture?.ink() ?? null,
-                        labels: labels.count(),
-                        look: {
-                            phase,
-                            boards,
-                            hemi: { sky: `#${hemi.color.getHexString()}`, ground: `#${hemi.groundColor.getHexString()}`, intensity: hemi.intensity },
-                            sun: { colour: `#${sun.color.getHexString()}`, intensity: sun.intensity, position: sun.position.toArray() },
-                            toneMapping: renderer.toneMapping,
-                            // the canvas's clear, which lets the stage's backdrop through
-                            clearAlpha: renderer.getClearAlpha(),
-                            contextAlpha: renderer.getContext().getContextAttributes().alpha,
-                            pixelRatio: renderer.getPixelRatio(),
-                            shade: shade.inspect(),
-                            // what glows after dark: the level the phase lights it at, and each glowing material
-                            glow: { level: glowLevel(phase), lit: furniture?.glows() ?? [] },
-                            // the world's own counts the shade is held to: the still bodies, the walkers, the placements
-                            // standing on the floor, the area of the wall cells at the floor, the band, the floor lamps
-                            population: world === null ? null : {
-                                still: bodies.still().length,
-                                walking: bodies.walking().length,
-                                standing: furniture?.standing() ?? 0,
-                                wallArea: world.walls.filter((w) => w.box.y === 0).reduce((s, w) => s + w.box.w * w.box.d, 0),
-                                band: world.band === null ? 0 : 1,
-                                lamps: world.pieces.filter((p) => p.kind === LOOK.shade.pool.kind).length,
-                            },
-                        },
-                    };
-                },
+                /** What the browser leg reads, as the floor stands at the call (`floor-inspect.js`). */
+                inspect: (options) => inspectFloor(
+                    { renderer, scene, camera, controls, hemi, sun, markLayer },
+                    { bodies, room, rugs, shade, transients, furniture, labels },
+                    { frames, paints, paintedAt: paintAt, surface, view, world, phase, boards },
+                    options,
+                ),
             };
 
             return drawing;

@@ -11,7 +11,7 @@
  * across the stage makes (`wire/camera.js`'s `turnOf()`, a drag's rate); Shift + an arrow pans the target
  * along the floor by the same step; `+`/`−` and the zoom buttons dolly by the house notch (`ZOOM_STEP`); *Fit the floor*
  * sets the entry pose; Page Up / Page Down raise and lower the eye by `RISE_STEP` (`riseStep()`), and Alt + a vertical
- * drag by its movement (`rise()`, which `floor-paint.js` hands the drag). The keys wire hands each arrow as a drag of the scene (`dx`, `dy`) with its
+ * drag by its movement (`rise()`, which the renderer hands the drag `stage-gestures.js` reads). The keys wire hands each arrow as a drag of the scene (`dx`, `dy`) with its
  * modifiers, so the view moves the way the arrow points, as on every page. Each act ends in the controls' own update
  * (every public method of theirs updates) and the renderer's clamp, and answers the camera the wire gates on.
  *
