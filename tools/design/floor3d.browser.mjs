@@ -656,29 +656,37 @@ const ROWS = {
   },
 
   'no-webgl': {
-    what: 'without WebGL 2 the page shows its statement and link, withdraws the stage and the camera, and its list view still lists every desk — never a redirect',
+    what: 'without WebGL 2, and again with a colour the floor is painted in gone from the stylesheet, the page shows its statement — why, and the link — withdraws the stage and the camera, and its list view still lists every desk — never a redirect',
     base: { run: 'floor_rides', args: ['--disable-3d-apis'] },
-    plants: [['the statement never shown', { plant: [P('js/floor3d/main.js', "    document.getElementById('floor3d-webgl').hidden = available;", "    document.getElementById('floor3d-webgl').hidden = true;")] }]],
+    plants: [['the statement never shown', { plant: [P('js/floor3d/main.js', "    document.getElementById('floor3d-webgl').hidden = available;", "    document.getElementById('floor3d-webgl').hidden = true;")] }],
+      ['a missing colour read as none, and the floor drawn without it', { plant: [P(PAINT, "        if (colour === '') {", '        if (false) {')] }],
+      ['a missing colour\'s failure not caught, and the page never started', { plant: [P('js/floor3d/main.js', '        webgl(false);\n\n        return listOnly();', '        throw error;')] }]],
     async run(chrome, c) {
-      const s = await serve(c);
-      const b = await browser(chrome, 1280, 800, 'never', { args: c.args });
-      try {
-        await b.page('Page.navigate', { url: `${s.base}/floor/aimla/3d` });
-        let r = null;
-        for (let t = 0; t < 200; t++) {
-          r = await b.evaluate(`document.getElementById('floor3d-webgl') === null ? null : ({ path: location.pathname, statement: !document.getElementById('floor3d-webgl').hidden, link: document.querySelector('#floor3d-webgl a')?.getAttribute('href') ?? null, stage: getComputedStyle(document.getElementById('floor-drawing')).visibility, desks: document.querySelectorAll('#floor-desks > li > a').length })`).catch(() => null);
-          if (r !== null && r.desks > 0) break;
-          await sleep(100);
-        }
-        const d = [];
-        if (r === null) return { defects: ['the page never loaded'], facts: {} };
-        if (!r.statement) d.push('the no-WebGL statement is not shown');
-        if (!/\/floor\/aimla$/.test(r.link ?? '')) d.push(`the statement links ${r.link}, not the 2-D floor`);
-        if (r.stage !== 'hidden') d.push('the stage is not withdrawn');
-        if (r.desks === 0) d.push('the list view lists no desk');
-        if (r.path !== '/floor/aimla/3d') d.push(`the page left for ${r.path}`);
-        return { defects: d, facts: r };
-      } finally { b.close(); s.close(); }
+      const d = [];
+      const f = {};
+      const colourless = { ...c, args: [], plant: [...(c.plant ?? []), P('css/mezzanine.css', '    --restroom-vacant: #5f9a62;', '')] };
+      for (const [leg, conditions, why] of [['no WebGL 2', c, 'This browser offers no WebGL 2,'], ['no colour', colourless, 'The page\'s stylesheet defines no --restroom-vacant colour,']]) {
+        const s = await serve(conditions);
+        const b = await browser(chrome, 1280, 800, 'never', { args: conditions.args });
+        try {
+          await b.page('Page.navigate', { url: `${s.base}/floor/aimla/3d` });
+          let r = null;
+          for (let t = 0; t < 200; t++) {
+            r = await b.evaluate(`document.getElementById('floor3d-webgl') === null ? null : ({ path: location.pathname, statement: !document.getElementById('floor3d-webgl').hidden, text: document.getElementById('floor3d-webgl').textContent, link: document.querySelector('#floor3d-webgl a')?.getAttribute('href') ?? null, stage: getComputedStyle(document.getElementById('floor-drawing')).visibility, desks: document.querySelectorAll('#floor-desks > li > a').length })`).catch(() => null);
+            if (r !== null && r.desks > 0) break;
+            await sleep(100);
+          }
+          f[leg] = r;
+          if (r === null) { d.push(`${leg}: the page never loaded`); continue; }
+          if (!r.statement) d.push(`${leg}: the statement is not shown`);
+          if (!r.text.startsWith(why)) d.push(`${leg}: the statement reads "${r.text}", not "${why} …"`);
+          if (!/\/floor\/aimla$/.test(r.link ?? '')) d.push(`${leg}: the statement links ${r.link}, not the 2-D floor`);
+          if (r.stage !== 'hidden') d.push(`${leg}: the stage is not withdrawn`);
+          if (r.desks === 0) d.push(`${leg}: the list view lists no desk`);
+          if (r.path !== '/floor/aimla/3d') d.push(`${leg}: the page left for ${r.path}`);
+        } finally { b.close(); s.close(); }
+      }
+      return { defects: d, facts: f };
     },
   },
 
@@ -1241,7 +1249,7 @@ const ROWS = {
     base: { run: capFloor(), media: REDUCE },
     plants: [
       ['the character merge dropped (an intern\'s laptop parts each a call)', { plant: [P('js/floor3d/creature-paint.js', '        groups.push(mergeGeometries(laptop, false));', '        groups.push(...laptop);'), P('js/floor3d/creature-paint.js', '        materials.push(toon({ map: open, vertexColors: true, transparent: true, opacity: 1 }));', '        for (let i = 1; i < groups.length; i++) materials.push(toon({ map: open, vertexColors: true, transparent: true, opacity: 1 }));')] }],
-      ['the furniture instancing dropped (a mesh a placement)', { plant: [P('js/floor3d/furniture.js', '        const mesh = new InstancedMesh(geometry, material, placements.length);\n\n        placements.forEach((m, i) => mesh.setMatrixAt(i, m));', '        for (const m of placements.slice(1)) { const one = new InstancedMesh(geometry, material, 1); one.setMatrixAt(0, m); group.add(one); meshes.push(one); }\n        const mesh = new InstancedMesh(geometry, material, 1);\n\n        placements.slice(0, 1).forEach((m, i) => mesh.setMatrixAt(i, m));')] }],
+      ['the furniture instancing dropped (a mesh a placement)', { plant: [P('js/floor3d/furniture.js', '        const mesh = new InstancedMesh(drawn, material, matrices.length);', '        for (const m of matrices.slice(1)) { const one = new InstancedMesh(drawn, material, 1); one.setMatrixAt(0, m); group.add(one); meshes.push(one); }\n        const mesh = new InstancedMesh(drawn, material, 1);'), P('js/floor3d/furniture.js', '        matrices.forEach((m, i) => mesh.setMatrixAt(i, m));', '        matrices.slice(0, 1).forEach((m, i) => mesh.setMatrixAt(i, m));')] }],
       ['the wall instancing dropped (a mesh a wall)', { plant: [P(ROOM, "        for (const kind of ['edge', 'partition']) {\n            const of = world.walls.filter((w) => w.kind === kind);", "        for (const kind of world.walls.map((w) => w.id)) {\n            const of = world.walls.filter((w) => w.id === kind);")] }],
       ['every part\'s facets ×4 (a lathe of 96 segments)', { plant: [P('js/floor3d/part-geometry.js', 'seat: Object.freeze({ lathe: 24, sphere: [16, 10], bead: [8, 6], tube: [2, 6], cone: 8, cylinder: 20, torus: [8, 24], curve: 4, bevel: 2 }),', 'seat: Object.freeze({ lathe: 96, sphere: [64, 40], bead: [32, 24], tube: [8, 24], cone: 32, cylinder: 80, torus: [32, 96], curve: 16, bevel: 8 }),'), P('js/floor3d/part-geometry.js', 'chibi: Object.freeze({ lathe: 12, sphere: [10, 7], bead: [6, 4], tube: [1, 4], cone: 6, cylinder: 10, torus: [5, 12], curve: 2, bevel: 1 }),', 'chibi: Object.freeze({ lathe: 48, sphere: [40, 28], bead: [24, 16], tube: [4, 16], cone: 24, cylinder: 40, torus: [20, 48], curve: 8, bevel: 4 }),')] }],
       ['a second cab room in the doorway', { plant: [P(ROOM, '        cab.geometry = cabGeometry(world.band.cab, world.band, cabRead);', "        cab.geometry = cabGeometry(world.band.cab, world.band, cabRead);\n        doorway.add(onTerm(new Mesh(cab.geometry, cab.material), 'fixed'));")] }],
@@ -1293,7 +1301,7 @@ const ROWS = {
       ['the furniture\'s footprints dropped', { plant: [P('js/floor3d/furniture.js', '        footprints: () => footprints,', '        footprints: () => [],')] }],
       ['the light never tinted for the phase', { plant: [P(PAINT, '        phase = phaseOf(sceneIn);', "        phase = 'unset';")] }],
       ['the furniture never given the phase\'s glow', { plant: [P(PAINT, '        furniture.glow(glowLevel(phase));', '        furniture.glow(0);')] }],
-      ['the canvas cleared to the old flat teal field', { plant: [P(PAINT, '    renderer.setClearColor(new Color(0, 0, 0), 0);', "    renderer.setClearColor(new Color(cssColour('--house-trim') || '#1f3540'));")] }],
+      ['the canvas cleared to the old flat teal field', { plant: [P(PAINT, '    renderer.setClearColor(new Color(0, 0, 0), 0);', "    renderer.setClearColor(new Color(cssColour('--house-trim')));")] }],
       ['the slab\'s drop never laid', { plant: [P('js/floor3d/shade-rects.js', "    out.push({ kind: 'drop',", "    if (false) out.push({ kind: 'drop',")] }],
       ['the stage\'s gradient one colour top to bottom (a flat field behind a transparent clear)', { plant: [P('css/mezzanine.css', '    background: linear-gradient(to bottom, var(--house-trim) 0%, var(--ground-deep) 100%);', '    background: linear-gradient(to bottom, var(--house-trim) 0%, var(--house-trim) 100%);')] }],
     ],

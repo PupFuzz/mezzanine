@@ -29,6 +29,12 @@ use Tests\TestCase;
  * reading of the source text, so that reading passed every generated token unread (card#11058 B2). The
  * style is `painter.js`'s exported `STYLE`, evaluated by `node`.
  *
+ * ⛔ THE 3-D FLOOR READS THE SAME HOME. The modules of `public/js/floor3d/` take the page's colours through one function,
+ * `cssColour('--…')` (`floor-paint.js`), which throws on a token the sheet does not define and leaves the page its list;
+ * so every token named there must be declared on `:root`, each call names its token as a literal this can read, and none
+ * carries a fallback, which would be a second copy of the palette. The elevator cab's colours are `CAB_STYLE`'s, which
+ * the painter's `STYLE` carries whole.
+ *
  * ⛔ THE ELEVATOR's TWO COLOURS ARE COPIES, AND THIS IS THEIR DRIFT CHECK (design review r3 MINOR-7).
  * The lobby's `INK.door` / `INK.doorEdge` (`public/js/lobby/building-scene.js`) are hex constants the
  * lobby's room paints as SVG presentation attributes, which read no CSS custom property; the sheet's `--door` / `--door-edge` are the floor's copies of them, and they must
@@ -62,6 +68,31 @@ class ThePageChromeIsOneLinkedStylesheetTest extends TestCase
     public function test_every_token_the_painter_reads_is_declared_on_the_sheet(): void
     {
         $this->assertSame([], $this->tokenDefects($this->painterStyle(), $this->sheet()));
+    }
+
+    public function test_every_token_the_3d_floor_reads_is_declared_on_the_sheet(): void
+    {
+        $this->assertSame([], $this->floor3dTokenDefects($this->floor3dJs(), $this->sheet()));
+    }
+
+    public function test_the_3d_floors_token_check_goes_red_against_the_defect_it_exists_to_catch(): void
+    {
+        $js = $this->floor3dJs();
+        $sheet = $this->sheet();
+
+        foreach ([
+            'a token renamed on the sheet' => ['sheet', '--restroom-vacant:', '--restroom-free:', 'undeclared'],
+            'a token renamed in the room' => ['js', "cssColour('--scene-monitor-on')", "cssColour('--scene-monitor-lit')", 'undeclared'],
+            'a token spelled through a variable' => ['js', "cssColour('--house-wall')", 'cssColour(`--house-${part}`)', 'unread'],
+            'a second copy of a colour' => ['js', "cssColour('--door')", "cssColour('--door') || '#dbe5ee'", 'copy'],
+            'a second reader of the page\'s custom properties' => ['js', "cssColour('--scene-ink')", "css.getPropertyValue('--scene-ink')", 'reader'],
+        ] as $what => [$in, $from, $to, $reason]) {
+            $this->assertSame(1, substr_count($in === 'js' ? $js : $sheet, $from), "CONTROL ({$what}): its anchor is not there exactly once");
+            $defects = $in === 'js'
+                ? $this->floor3dTokenDefects(str_replace($from, $to, $js), $sheet)
+                : $this->floor3dTokenDefects($js, str_replace($from, $to, $sheet));
+            $this->assertArrayHasKey($reason, $defects, "CONTROL ({$what}) did not bite for its reason: ".json_encode($defects));
+        }
     }
 
     public function test_the_floors_elevator_colours_are_the_lobbys(): void
@@ -201,6 +232,37 @@ class ThePageChromeIsOneLinkedStylesheetTest extends TestCase
         return $defects;
     }
 
+    /**
+     * @param  string  $js  every module of `public/js/floor3d/`
+     * @return array<string, string>
+     */
+    private function floor3dTokenDefects(string $js, string $sheet): array
+    {
+        preg_match_all("/\\bcssColour\\('--([a-z0-9_-]+)'\\)/i", $js, $m);
+        $this->assertNotSame([], $m[1], 'the 3-D floor reads no token — the parse has stopped reading it');
+
+        $defects = [];
+        $undeclared = array_values(array_diff(array_unique($m[1]), array_keys($this->rootTokens($sheet))));
+
+        if ($undeclared !== []) {
+            $defects['undeclared'] = 'the 3-D floor reads tokens the sheet does not declare: '.implode(', ', $undeclared);
+        }
+
+        if (preg_match_all('/\bcssColour\(/', $js) !== count($m[1])) {
+            $defects['unread'] = 'a cssColour() call names its token by something other than a literal, so its token goes unchecked';
+        }
+
+        if (preg_match('/\bcssColour\([^)]*\)\s*(\|\||\?\?)/', $js) === 1) {
+            $defects['copy'] = 'a cssColour() call carries a fallback — the palette\'s home is the sheet';
+        }
+
+        if (substr_count($js, 'getPropertyValue(') !== 1) {
+            $defects['reader'] = 'a custom property is read other than through cssColour(), the one reader that throws where it is missing';
+        }
+
+        return $defects;
+    }
+
     /** @return array<string, string> */
     private function doorDefects(string $sheet, string $scene): array
     {
@@ -273,6 +335,11 @@ class ThePageChromeIsOneLinkedStylesheetTest extends TestCase
     {
         return (string) file_get_contents(public_path('js/floor/painter.js'))
             .(string) file_get_contents(public_path('js/floor/cab-paint.js'));
+    }
+
+    private function floor3dJs(): string
+    {
+        return implode("\n", array_map('file_get_contents', (array) glob(public_path('js/floor3d').'/*.js')));
     }
 
     private function buildingSceneJs(): string
