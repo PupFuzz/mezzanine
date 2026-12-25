@@ -281,15 +281,15 @@ const lateDesk = (id = LATE) => {
   };
 };
 
-/** When the churn run's seat leaves and comes back, page time — after the floor has drawn, and far enough apart to settle. */
-const CHURN = { seat: 'aimla-impl-1', leave: 9000, back: 17000 };
-
-/** `leave-then-return`'s seat going offline, and back, each far from the other: a body that goes and a body that comes. */
-const churn = () => {
-  const r = fixtureRun('leave-then-return');
-  const [away, home] = r.messages;
-  return { ...r, until_ms: CHURN.back + 6000, messages: [{ ...away, at_ms: CHURN.leave }, { ...home, at_ms: CHURN.back }] };
-};
+/**
+ * `leave-then-return` with a feed that says nothing of its own: the churn row sends the run's two messages, `away` and `home`,
+ * as `CHURN.seat`, each once the floor has reached the state it is read in — however long a loaded host takes to reach it.
+ */
+const CHURN = (() => {
+  const { messages, ...run } = fixtureRun('leave-then-return');
+  const [away, home] = messages.map((m) => m.envelope);
+  return { seat: away.seat_id, away, home, run: { ...run, messages: [] } };
+})();
 
 /**
  * When the lighting run's seat goes offline and comes back, page time; a feed heartbeat every 10 s keeps the feed live.
@@ -2028,17 +2028,37 @@ const ROWS = {
 
   churn: {
     what: 'a body that leaves gives back what it held: once a seat has left by the elevator and returned, the renderer\'s textures and geometries are back at their count',
-    base: { run: churn(), media: REDUCE },
+    // the page's stream kept within the row's reach, so the row can send on it
+    base: { run: CHURN.run, media: REDUCE, plant: [P('page:floor3d', 'this.url = url; this.readyState = 0;', 'window.__stream = this; this.url = url; this.readyState = 0;')] },
     plants: [['a leaving body\'s dispose skipped', { plant: [P(BODIES, '                b.creature?.dispose();\n', '')] }]],
     async run(chrome, c) {
       const p = await open(chrome, c);
       if (p.failed) return { defects: [p.failed], facts: {} };
       try {
         const d = [];
-        const at = async (ms) => { while ((await p.ev('performance.now()')) < ms) await sleep(200); return (await p.inspect()).memory; };
-        const base = await at(CHURN.leave - 500);
-        const gone = await at(CHURN.back - 500);
-        const back = await at(CHURN.back + 4000);
+        const send = (envelope) => p.ev(`window.__stream.fire('mezzanine', { data: ${JSON.stringify(JSON.stringify(envelope))} })`);
+        /**
+         * The renderer's counts once `CHURN.seat`'s body is drawn (`here`) or gone, every other body the floor wants is built,
+         * and the counts have held for four reads a second apart — a body's or a kit file's late arrival moves them.
+         */
+        const counts = async (here, when) => {
+          const reads = [];
+          const held = () => reads.length >= 4 && reads.slice(-4).every((r) => r !== null && JSON.stringify(r) === JSON.stringify(reads.at(-1)));
+          for (let k = 0; k < 180 && !held(); k++) {
+            await sleep(1000);
+            const i = await p.inspect();
+            const { still, walking } = i.look.population;
+            reads.push(i.clock.some((b) => b.key === CHURN.seat) === here && i.bodies === still + walking ? i.memory : null);
+          }
+          if (!held()) d.push(`CONTROL: ${when}, the floor never came to rest with ${CHURN.seat}'s body ${here ? 'drawn' : 'gone'} — the counts were not measured`);
+          return reads.at(-1) ?? {};
+        };
+        const base = await counts(true, 'before it leaves');
+        await send(CHURN.away);
+        const gone = await counts(false, 'after it left');
+        await send(CHURN.home);
+        const back = await counts(true, 'after it returned');
+        if (d.length > 0) return { defects: d, facts: { base, gone, back } };
         if (!(gone.textures < base.textures)) d.push(`with ${CHURN.seat} gone the renderer holds ${gone.textures} textures, not fewer than the ${base.textures} it held with it — the leaving body kept them`);
         if (back.textures !== base.textures || back.geometries !== base.geometries) d.push(`with ${CHURN.seat} back the renderer holds ${back.textures} textures and ${back.geometries} geometries, not the ${base.textures} and ${base.geometries} it held before it left`);
         return { defects: d, facts: { base, gone, back } };

@@ -125,7 +125,7 @@ export function standingLegShapes() {
  * (`FOOT_Y`, the bird drawn `BIRD_LIFT` px above its flight's point) on the peg's tip, the end nearest the viewer.
  * The portal bird lands here going out and stands here coming in (`floor/scene.js`'s `travel()`).
  *
- * @param {{x: number, top: number, tip: number}} perch the portal's `perch` (`floor/scene.js`'s `birdPortal()`)
+ * @param {{x: number, top: number, tip: number}} perch the portal's `perch` (`floor/back-wall.js`'s `birdPortal()`)
  */
 export function perchPoint(perch) {
     return Object.freeze({ x: perch.x, y: perch.tip + BIRD_LIFT - FOOT_Y });
@@ -161,7 +161,7 @@ export function stillNotes() {
 }
 
 /**
- * THE BIRDHOUSE, at the band's `portal` (`floor/scene.js`'s `birdPortal()`): a gabled house, its body cream
+ * THE BIRDHOUSE, at the band's `portal` (`floor/back-wall.js`'s `birdPortal()`): a gabled house, its body cream
  * edged brown, a wooden roof with a dark eave line, a round hole painted with the windows' own sky (A17's
  * paint, so it never shows a second time of day), a peg perch under the hole (the portal's `perch`, where a portal
  * bird stands — `perchPoint()`) and a bracket under the body.

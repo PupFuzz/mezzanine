@@ -1,6 +1,6 @@
 /**
- * WHAT EVERY WALK ON THE FLOOR IS BUILT FROM (`docs/design/FLOOR.md` § 6.2): the primitives the scene's elevator and intern
- * walks (`scene.js`) and the trips (`trips.js`) share.
+ * WHAT EVERY WALK ON THE FLOOR IS BUILT FROM (`docs/design/FLOOR.md` § 6.2): the primitives the elevator and intern walks
+ * (`walks.js`) and the trips (`trips.js`) share.
  *
  * ⛔ IT IMPORTS NEITHER OF THEM, so both read it without a cycle.
  */

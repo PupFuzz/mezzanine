@@ -7,7 +7,7 @@
  * tiles, routing and input, and `floor/in-flight.js` decides when a planned trip starts and holds it. Every break is a
  * pure function of a walker's key and the clock, through the character tree's seeded draw, which arrives as an input.
  *
- * ⛔ IT NEVER IMPORTS THE SCENE: what it shares with the scene's own walks is `floor/walk-parts.js`'s. `floor/scene.js`
+ * ⛔ IT NEVER IMPORTS THE SCENE: what it shares with the elevator walks (`floor/walks.js`) is `floor/walk-parts.js`'s. `floor/scene.js`
  * re-exports the names a caller of the scene reads.
  */
 
