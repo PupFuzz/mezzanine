@@ -472,6 +472,15 @@ main > section.lobby {
     gap: 6px;
 }
 
+/* What the list holds below its edge: a button of its own row under the list, never over a plaque. */
+.lobby .lobby-directory-more {
+    flex: none;
+    justify-content: center;
+    background: var(--lobby-sign);
+    color: var(--lamp);
+    outline-offset: -4px;
+}
+
 .lobby .lobby-plaque {
     flex: none;
     display: flex;
