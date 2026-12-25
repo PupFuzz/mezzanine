@@ -12,9 +12,12 @@
  *          `{status, body}`, `{status, raw}` (a body that is not JSON), or `"none"` (no response
  *          reached the browser); a case with no `answer` renders the target line only. A case's `later` is the
  *          seat as it is once the message is typed, or the post sent: with no `answer`, `typed` is put in the box,
- *          and the block is drawn over `later` and then over `seat` again.
+ *          and the block is drawn over `later` and then over `seat` again. `desks` — `{ <run>: [ <step>, … ] }`, one panel
+ *          moved between the `seats` it names, each step one of `["open", seat]`, `["type", text]` (the whole of what the
+ *          box then holds), `["press", seat?]` (the seat open, unless one is named), `["answer", seat, answer]` and `["draw"]`.
  * stdout — JSON: `{ name: { target, button, button_hidden, enabled, text_readonly, text_hidden, in_flight, receipt,
- *          text_after, request, ended?, back?, settled? } }`, the last three the block as `block()` reads it.
+ *          text_after, request, ended?, back?, settled? } }`, the last three the block as `block()` reads it; and
+ *          `__desks`, per run the block after each step and, on a press, the `request` it sent or `null`.
  *
  * Any throw exits non-zero with the message on stderr.
  */
@@ -152,6 +155,56 @@ for (const c of payload.cases ?? []) {
     }
 
     out[c.name] = result;
+}
+
+for (const [name, steps] of Object.entries(payload.desks ?? {})) {
+    const root = stubRoot();
+    const waiting = new Map();
+    let sent = null;
+    let open = null;
+
+    const box = new ComposeBox((path, init) => {
+        sent = { path, body: JSON.parse(init.body) };
+
+        return new Promise((resolve) => { waiting.set(path, resolve); });
+    }, { csrf: 'csrf-probe-token', unconfigured: null });
+    const slot = (part) => root.querySelector(`[data-panel-compose-${part}]`);
+    const draw = () => renderCompose(root, box.view(payload.seats[open]));
+
+    (out.__desks ??= {})[name] = [];
+
+    for (const [act, ...given] of steps) {
+        sent = null;
+
+        if (act === 'open') {
+            [open] = given;
+            draw();
+        } else if (act === 'draw') {
+            draw();
+        } else if (act === 'type') {
+            if (slot('text').hidden || slot('text').readOnly) {
+                throw new Error(`${name}: typed in a box the browser would not let anybody type in`);
+            }
+
+            [slot('text').value] = given;
+        } else if (act === 'press') {
+            box.post(payload.seats[given[0] ?? open], slot('text').value);
+        } else {
+            const [seat, { status, body }] = given;
+
+            waiting.get(`/desk/${payload.seats[seat].seat_id}/compose`)({ status, ok: status === 200, json: async () => body });
+            // The answer is held once the promises behind it have run.
+            await new Promise((resolve) => { setTimeout(resolve, 0); });
+        }
+
+        out.__desks[name].push({
+            text: slot('text').value,
+            readonly: slot('text').readOnly,
+            button: slot('post').hidden ? null : slot('post').textContent,
+            receipt: slot('receipt').hidden ? null : slot('receipt').textContent,
+            request: sent,
+        });
+    }
 }
 
 console.log(JSON.stringify(out, null, 2));
