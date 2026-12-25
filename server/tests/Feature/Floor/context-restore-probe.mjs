@@ -1,6 +1,7 @@
 /**
- * THE 3-D FLOOR AFTER A LOST AND RESTORED WebGL CONTEXT — the shipped `floor3d/floor-paint.js` run whole over a scene, its
- * camera read off every frame it draws. argv[2] is the client's `wire/` directory (shipped or a mutated copy), stdin is
+ * THE 3-D FLOOR'S CAMERA BEFORE ITS STAGE IS MEASURED AND ACROSS A LOST WebGL CONTEXT — the shipped
+ * `floor3d/floor-paint.js` run whole over a scene, its camera read off every frame it draws. argv[2] is the client's
+ * `wire/` directory (shipped or a mutated copy), stdin is
  * `{ "scenes": [{ run, scene }, …] }` — the scenes the harness's floor screen drew — and stdout is
  * `{ "legs": { "<leg>": [defect, …] }, "printed": { … } }`.
  *
@@ -14,6 +15,9 @@
  *   moves the eye or the target, or draws at another aspect.
  * - `resized` — a stage whose size changed while the context was lost is drawn at its new aspect once its box is
  *   reported, and a stage resized with the context live at once, each with the camera's pose kept.
+ * - `unsized` — a floor painted before its stage's size is first reported, as in a tab opened in the background, where
+ *   nothing is measured until the tab is shown, opens at the entry once the size is reported — also where the context was
+ *   lost and restored in between — and a view the viewer moves to afterwards is kept when the stage is resized.
  *
  * ⚠ WHAT IT DOES NOT SEE: a WebGL context, the stylesheet's collapse or the browser's own event order, which are stated
  * above and driven here by hand.
@@ -113,13 +117,17 @@ const { worldRenderer } = await import(PAINT);
 const STAGE = { width: 1400, height: 779 };
 /** The stage as the page leaves it while the context is lost. */
 const WITHDRAWN = { width: 1400, height: 1 };
-const legs = { kept: [], resized: [] };
+const legs = { kept: [], resized: [], unsized: [] };
 const printed = {};
 
-/** The floor drawn over `scene`: its canvas's events, its stage's box and its frames, each driven by hand. */
-const floor = async (scene) => {
+/**
+ * The floor painted over `scene`, its stage's size reported before the paint where `sized`: its canvas's events, its
+ * stage's box and its frames, each driven by hand.
+ */
+const floor = async (scene, { sized = true } = {}) => {
     const elements = new Map();
     let queued = null;
+    let painted = false;
 
     drawn = [];
     page.getElementById = (id) => elements.get(id) ?? elements.set(id, new Element()).get(id);
@@ -134,11 +142,11 @@ const floor = async (scene) => {
         clearTimeout() {},
     };
     const renderer = worldRenderer(page, window, { reduce: true, lost() {}, restored() {} });
-    const view = renderer.camera({ resize() {}, camera: () => ({ bounds: { x: 0, y: 0, w: 1, h: 1 } }) });
+    const view = renderer.camera({ resize() {}, camera: () => { painted = true; return { bounds: { x: 0, y: 0, w: 1, h: 1 } }; } });
 
     // the controls read a pan's length off the stage they are connected to
     view.gestures(Object.assign(new Element(), { clientWidth: STAGE.width, clientHeight: STAGE.height }));
-    view.resize(STAGE);
+    if (sized) view.resize(STAGE);
     renderer.create({ themes: { studio: HOUSE }, registry: { HOUSE_THEME: 'studio' }, characters }, { select() {}, link: () => '', ride() {}, failed() {} }).paint(scene);
 
     /** The frame asked for, if one was, drawn; the last one drawn. */
@@ -151,11 +159,14 @@ const floor = async (scene) => {
         return drawn.at(-1);
     };
 
-    // the kit's kind map is no file under node, so its load fails and the scene held for it is painted: the eye, at the
-    // origin until then, stands at the entry
-    for (let k = 0; k < 500 && !(frame()?.pose[1] > 0); k++) {
+    // the kit's kind map is no file under node, so its load fails and the scene held for it is painted, which reads the
+    // screen's camera
+    for (let k = 0; k < 500 && !painted; k++) {
         await new Promise((resolve) => setTimeout(resolve, 10));
     }
+
+    if (!painted) throw new Error('the scene was never painted');
+    frame();
 
     return { view, frame, canvas: elements.get('floor3d-canvas') };
 };
@@ -213,6 +224,29 @@ for (const { run, scene } of scenes) {
     legs.resized.push(...apart(`[${run}] the window widened while the context was lost`, before, frame(), aspectOf(wider)));
     view.resize(STAGE);
     legs.resized.push(...apart(`[${run}] the window resized with the context live`, before, frame(), aspectOf(STAGE)));
+
+    for (const lost of [false, true]) {
+        const what = `[${run}] a floor painted before its stage was measured${lost ? ', its context lost and restored first' : ''}`;
+        const late = await floor(scene, { sized: false });
+
+        if (lost) {
+            lose(late);
+            late.canvas.dispatchEvent(new Event('webglcontextrestored'));
+            late.frame();
+        }
+
+        late.view.resize(STAGE);
+        legs.unsized.push(...apart(`${what}, against the entry`, entry, late.frame(), aspectOf(STAGE)));
+        late.view.keys.acts.drag(60, 40);
+        late.view.keys.acts.zoomStep(2);
+        late.view.show();
+
+        const moved = late.frame();
+
+        if (moved.pose.every((v, k) => Math.abs(v - entry.pose[k]) < 1e-3)) legs.unsized.push(`CONTROL: ${what}: the viewer's acts moved nothing`);
+        late.view.resize(wider);
+        legs.unsized.push(...apart(`${what}, moved by the viewer and then resized`, moved, late.frame(), aspectOf(wider)));
+    }
 }
 
 if (scenes.length === 0) legs.kept.push('CONTROL: no scene was read');

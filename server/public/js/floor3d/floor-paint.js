@@ -141,7 +141,8 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
 
     controls.enableDamping = !reduce;
 
-    let surface = { width: 1, height: 1 };
+    /** the stage's size as last reported, 0 × 0 until it first is: a hidden tab paints the floor and measures nothing */
+    let surface = { width: 0, height: 0 };
     let bounds = null;
     let view = null;
     let world = null;
@@ -158,9 +159,12 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
     /** the pose the clamp last held the camera at — the confinement's `prev` */
     let pose = null;
 
-    /** The world's limits over the stage, re-derived on every resize and every change of the floor's extent. */
+    /**
+     * The world's limits over the stage, re-derived on every resize and every change of the floor's extent. The first
+     * stand the camera at the entry, so none are taken before the stage's size is reported; later ones leave it.
+     */
     const reLimit = () => {
-        if (world === null || character === null) {
+        if (world === null || character === null || surface.width === 0) {
             return;
         }
 
