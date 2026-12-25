@@ -20,7 +20,7 @@ use App\Board\CandidateRead;
  * ⛔ A MISSING COMPOSE TOKEN NEVER FALLS BACK TO THE POLLER's (AT-C4). Empty is `unconfigured`, named.
  *
  * ⛔ THE PAGE AND THE ROUTE ASK THE SAME QUESTION HERE. `refusal()` is what the floor page renders the
- * block disabled from (§ 15.5's first moment) and `resolve()` is what the route refuses on (the second,
+ * block's reason from (§ 15.5's first moment) and `resolve()` is what the route refuses on (the second,
  * "whatever the page said"), so the two cannot disagree about what configured means.
  */
 final class ComposeCredential

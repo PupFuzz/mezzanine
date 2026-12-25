@@ -1,11 +1,11 @@
 /**
  * THE COMPOSE BLOCK, HELD — `docs/design/BOARD-TASK.md § 15.10`, card#9417: the one post a press
- * issues, the in-flight state, and the receipt the answer left. Every sentence and every decision is
- * `compose-model.js`'s; this file holds state and sends one request.
+ * issues, and per desk the unsent message, the in-flight state and the receipt the answer left. Every
+ * sentence and every decision is `compose-model.js`'s; this file holds state and sends one request.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ ONE PRESS, ONE REQUEST, AND NO RETRY. A retried comment is a duplicate comment (§ 15.7), so a
- * press while a post is in flight does nothing, and a failed post is resent only by the operator
+ * press while that desk's post is in flight does nothing, and a failed post is resent only by the operator
  * pressing again — the text stays in the box on every row but `posted` (§ 15.10).
  *
  * ⛔ THE POST CARRIES THE LABEL THE OPERATOR WAS SHOWN (`expected_ref`), not a target. The server
@@ -30,16 +30,15 @@ export class ComposeBox {
 
     #unconfigured;
 
-    /** The `keyOf()` key the receipt below belongs to — a receipt never follows the operator to another desk. */
-    #for = null;
+    /**
+     * Per `keyOf()` key, one desk's side of the block: `text`, what the box held when the panel left the desk;
+     * `inFlight`; `receipt`, the last answer's row or `null`; and `sent`, the message a `posted` answer accepted, until
+     * the render that takes it out of the box.
+     */
+    #desks = new Map();
 
-    /** The last answer's receipt row, or `null`. */
-    #receipt = null;
-
-    #inFlight = false;
-
-    /** Set on `posted`, taken once by the render that clears the text box. */
-    #clear = false;
+    /** The desk the page's one text box was last drawn over: what the box holds now is that desk's. */
+    #shown = null;
 
     /**
      * @param {(path: string, init: object) => Promise<{status: number, ok: boolean, json: () => Promise<any>}>} fetch
@@ -51,48 +50,74 @@ export class ComposeBox {
         this.#unconfigured = page.unconfigured ?? null;
     }
 
+    #desk(seat) {
+        const key = keyOf(seat);
+
+        if (!this.#desks.has(key)) {
+            this.#desks.set(key, { text: '', inFlight: false, receipt: null, sent: null });
+        }
+
+        return this.#desks.get(key);
+    }
+
     /**
-     * The block's view for the open seat: the target line, the button, the receipt line, and whether
-     * this render clears the text box.
+     * The block's view for the open seat: the target line, the button, the receipt line, and `text`, which the render
+     * hands what the box holds and is given what the box shows over this seat.
      */
     view(seat) {
         const target = composeTarget(seat, this.#unconfigured);
-        const here = seat === null ? null : keyOf(seat);
-        const mine = this.#for !== null && this.#for === here;
-        const clear = mine && this.#clear;
-
-        if (clear) {
-            this.#clear = false;
-        }
+        const desk = this.#desk(seat);
 
         return {
             target: target.line,
             button: target.button,
-            enabled: target.enabled && !this.#inFlight,
-            receipt: mine && this.#inFlight ? fill('in_flight') : (mine ? this.#receipt?.sentence ?? null : null),
-            receipt_key: mine && this.#inFlight ? 'in_flight' : (mine ? this.#receipt?.key ?? null : null),
-            clear_text: clear,
+            enabled: target.enabled && !desk.inFlight,
+            receipt: desk.inFlight ? fill('in_flight') : desk.receipt?.sentence ?? null,
+            text: (held) => this.#text(desk, held),
         };
+    }
+
+    #text(desk, held) {
+        let text = held;
+
+        if (desk !== this.#shown) {
+            if (this.#shown !== null) {
+                this.#shown.text = held;
+            }
+
+            this.#shown = desk;
+            text = desk.text;
+        }
+
+        // A box edited between the press and the render that made it read-only no longer holds the message sent: it is kept.
+        if (desk.sent === text) {
+            text = '';
+        }
+
+        desk.sent = null;
+
+        return text;
     }
 
     /**
      * Post `text` to the open seat's target. Resolves once the answer is held; a press the block does
-     * not allow (in flight, or a target the client already knows is a refusal) sends nothing.
+     * not allow sends nothing: one in flight, a target the client already knows is a refusal, or a seat the box is not
+     * drawn over — the page's tick can draw the next desk before the render that makes it the page's open seat.
      */
     async post(seat, text) {
         const target = composeTarget(seat, this.#unconfigured);
+        const desk = this.#desk(seat);
 
         // `enabled` is a card target only (`composeTarget()`), so `label` is the `card#N` shown.
-        if (this.#inFlight || !target.enabled) {
+        if (desk !== this.#shown || desk.inFlight || !target.enabled) {
             return;
         }
 
         const shown = target.label;
 
-        this.#for = keyOf(seat);
-        this.#receipt = null;
-        this.#clear = false;
-        this.#inFlight = true;
+        desk.receipt = null;
+        desk.sent = null;
+        desk.inFlight = true;
 
         let answer = null;
 
@@ -125,8 +150,8 @@ export class ComposeBox {
             answer = null;
         }
 
-        this.#inFlight = false;
-        this.#receipt = receipt(answer, shown);
-        this.#clear = this.#receipt.posted;
+        desk.inFlight = false;
+        desk.receipt = receipt(answer, shown);
+        desk.sent = desk.receipt.posted ? text : null;
     }
 }

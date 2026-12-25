@@ -59,6 +59,7 @@ import { startFailure } from './lobby-model.js';
 import { lobbyScene, surfaceStyle } from './building-scene.js';
 import { paintRoom, roomDrawing, themeRoomCab } from './building-paint.js';
 import { dockingEntry, renderDirectory, showDirectory } from './directory.js';
+import { moreBelow } from './directory-more.js';
 
 /**
  * ⛔ A MISSING ELEMENT THROWS RATHER THAN BEING GUARDED PAST. The guarded form — `if (node === null) return;` at every
@@ -116,6 +117,9 @@ const scene = lobbyScene();
  * surface's `touch-action`, re-asked on every paint, every resize and every change of the page's text size.
  */
 const dock = dockingEntry(window, document, { building, layer, boxes: [[directoryBox, scene.directory], [readingsBox, scene.readings]], scene });
+
+/** The button under the plaques' list that says what the list holds below its edge (§ 4.1), re-read on every paint of them. */
+const showMore = moreBelow(window, document, el('lobby-floors'), el('lobby-floors-more'));
 
 /**
  * The room's drawing surface in CSS px AS THE ROOM IS DRAWN IN IT — the element the camera looks in, at the size the
@@ -219,6 +223,7 @@ function paintScene(frame) {
 function paintDirectory(frame) {
     if (frame.summary !== null) {
         renderDirectory(document, el('lobby-floors'), frame.summary);
+        showMore();
     }
 }
 
@@ -396,7 +401,7 @@ cameraGestures(building, { pan: screen.pan, zoom: screen.zoom, pinch: screen.pin
 cameraKeys(building, zoomButtons, { zoomStep: screen.zoomStep, drag: screen.drag, camera: screen.camera }, show);
 // Focus can scroll the clipping surface; the camera alone moves the view (`unscroll()`).
 building.addEventListener('scroll', unscroll);
-// The keyboard's focus on the elevator, or on a plaque's link, outside the view brings the camera to the elevator's or
+// The keyboard's focus on the elevator, or in the directory, outside the view brings the camera to the elevator's or
 // the board's rect — the screen's `focusElevator()` / `focusBoard()`, which leave a rect already in view where it is.
 // Only the keyboard's focus: a press focuses too, and a press is a click or a pan (`:focus-visible` is the line).
 building.addEventListener('focusin', (event) => {
@@ -406,7 +411,7 @@ building.addEventListener('focusin', (event) => {
 
     const focus = event.target.closest('[data-key="elevator"]') !== null
         ? screen.focusElevator()
-        : event.target.closest('#lobby-floors') !== null ? screen.focusBoard() : null;
+        : event.target.closest('#lobby-directory') !== null ? screen.focusBoard() : null;
 
     if (focus !== null) {
         glideTo(focus.from, focus.to, focus.glide_ms);

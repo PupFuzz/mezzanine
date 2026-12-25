@@ -10,9 +10,14 @@
  *
  * stdin  — JSON: `{ "cases": [ { "name", "seat", "unconfigured"?, "answer"? } ] }` where `answer` is
  *          `{status, body}`, `{status, raw}` (a body that is not JSON), or `"none"` (no response
- *          reached the browser); a case with no `answer` renders the target line only.
- * stdout — JSON: `{ name: { target, button, button_hidden, enabled, in_flight, receipt, text_after,
- *          request } }`
+ *          reached the browser); a case with no `answer` renders the target line only. A case's `later` is the
+ *          seat as it is once the message is typed, or the post sent: with no `answer`, `typed` is put in the box,
+ *          and the block is drawn over `later` and then over `seat` again. `desks` — `{ <run>: [ <step>, … ] }`, one panel
+ *          moved between the `seats` it names, each step one of `["open", seat]`, `["type", text]` (the whole of what the
+ *          box then holds), `["press", seat?]` (the seat open, unless one is named), `["answer", seat, answer]` and `["draw"]`.
+ * stdout — JSON: `{ name: { target, button, button_hidden, enabled, text_readonly, text_hidden, in_flight, receipt,
+ *          text_after, request, ended?, back?, settled? } }`, the last three the block as `block()` reads it; and
+ *          `__desks`, per run the block after each step and, on a press, the `request` it sent or `null`.
  *
  * Any throw exits non-zero with the message on stderr.
  */
@@ -42,7 +47,7 @@ function stubRoot() {
     return {
         querySelector(selector) {
             if (!slots.has(selector)) {
-                slots.set(selector, { textContent: '', hidden: false, disabled: false, value: '', dataset: {}, parentElement: { hidden: false } });
+                slots.set(selector, { textContent: '', hidden: false, disabled: false, readOnly: false, value: '', dataset: {}, parentElement: { hidden: false } });
             }
 
             return slots.get(selector);
@@ -85,6 +90,20 @@ for (const c of payload.cases ?? []) {
         receipt: root.slot('[data-panel-compose-receipt]')?.hidden ? null : root.slot('[data-panel-compose-receipt]')?.textContent ?? null,
     });
 
+    const block = () => {
+        const text = root.slot('[data-panel-compose-text]');
+
+        return {
+            target: read().target,
+            button_hidden: root.slot('[data-panel-compose-post]').hidden,
+            text: text.value,
+            text_hidden: text.hidden,
+            text_readonly: text.readOnly,
+            text_disabled: text.disabled,
+        };
+    };
+    const later = c.later ?? c.seat;
+
     renderCompose(root, box.view(c.seat));
 
     const first = read();
@@ -93,16 +112,26 @@ for (const c of payload.cases ?? []) {
         button: root.slot('[data-panel-compose-post]').textContent,
         button_hidden: root.slot('[data-panel-compose-post]').hidden,
         enabled: !root.slot('[data-panel-compose-post]').disabled,
-        text_disabled: root.slot('[data-panel-compose-text]').disabled,
+        text_readonly: root.slot('[data-panel-compose-text]').readOnly,
+        text_hidden: root.slot('[data-panel-compose-text]').hidden,
     };
+
+    if (c.answer === undefined && c.later !== undefined) {
+        root.slot('[data-panel-compose-text]').value = c.typed;
+        renderCompose(root, box.view(later));
+        result.ended = block();
+        renderCompose(root, box.view(c.seat));
+        result.back = block();
+    }
 
     if (c.answer !== undefined) {
         root.slot('[data-panel-compose-text]').value = c.text ?? 'the message';
 
         const pending = box.post(c.seat, c.text ?? 'the message');
 
-        renderCompose(root, box.view(c.seat));
+        renderCompose(root, box.view(later));
         result.in_flight = read().receipt;
+        result.text_hidden_in_flight = root.slot('[data-panel-compose-text]').hidden;
 
         // A second press while the first is in flight sends nothing (§ 15.7: no duplicate comment).
         const before = sent;
@@ -112,7 +141,8 @@ for (const c of payload.cases ?? []) {
         release();
         await pending;
 
-        renderCompose(root, box.view(c.seat));
+        renderCompose(root, box.view(later));
+        result.settled = block();
         result.receipt = read().receipt;
         result.text_after = root.slot('[data-panel-compose-text]').value;
 
@@ -125,6 +155,56 @@ for (const c of payload.cases ?? []) {
     }
 
     out[c.name] = result;
+}
+
+for (const [name, steps] of Object.entries(payload.desks ?? {})) {
+    const root = stubRoot();
+    const waiting = new Map();
+    let sent = null;
+    let open = null;
+
+    const box = new ComposeBox((path, init) => {
+        sent = { path, body: JSON.parse(init.body) };
+
+        return new Promise((resolve) => { waiting.set(path, resolve); });
+    }, { csrf: 'csrf-probe-token', unconfigured: null });
+    const slot = (part) => root.querySelector(`[data-panel-compose-${part}]`);
+    const draw = () => renderCompose(root, box.view(payload.seats[open]));
+
+    (out.__desks ??= {})[name] = [];
+
+    for (const [act, ...given] of steps) {
+        sent = null;
+
+        if (act === 'open') {
+            [open] = given;
+            draw();
+        } else if (act === 'draw') {
+            draw();
+        } else if (act === 'type') {
+            if (slot('text').hidden || slot('text').readOnly) {
+                throw new Error(`${name}: typed in a box the browser would not let anybody type in`);
+            }
+
+            [slot('text').value] = given;
+        } else if (act === 'press') {
+            box.post(payload.seats[given[0] ?? open], slot('text').value);
+        } else {
+            const [seat, { status, body }] = given;
+
+            waiting.get(`/desk/${payload.seats[seat].seat_id}/compose`)({ status, ok: status === 200, json: async () => body });
+            // The answer is held once the promises behind it have run.
+            await new Promise((resolve) => { setTimeout(resolve, 0); });
+        }
+
+        out.__desks[name].push({
+            text: slot('text').value,
+            readonly: slot('text').readOnly,
+            button: slot('post').hidden ? null : slot('post').textContent,
+            receipt: slot('receipt').hidden ? null : slot('receipt').textContent,
+            request: sent,
+        });
+    }
 }
 
 console.log(JSON.stringify(out, null, 2));
