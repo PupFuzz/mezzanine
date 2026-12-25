@@ -647,6 +647,55 @@ function spotTaken(taken, id, k, at, spacing) {
 const NO_SPOT = Object.freeze({ full: true });
 
 /**
+ * The door a visit takes and its routes: of `doors`, the nearest to the walker's `anchor` even where the visit sets off from
+ * another point (`from`); `direct` to its threshold and `back` from it — or `null` where one of them does not connect.
+ */
+function visitRoutes(doors, anchor, from, routed) {
+    const best = nearestBy(doors, (d) => routed(anchor, d.threshold));
+
+    if (best === null) {
+        return null;
+    }
+
+    const direct = from === null ? best.r : routed(from, best.t.threshold);
+    const back = routed(best.t.threshold, anchor);
+
+    return direct === null || back === null ? null : { d: best.t, direct, back };
+}
+
+/** A walker standing `frames` at `at` from frame `start`, for the reason `why`. */
+const standLeg = (start, frames, at, why) => Object.freeze({ kind: 'stand', start, frames, at, why });
+
+/**
+ * A VISIT FROM THE THRESHOLD ON (§ 6.7 item 4): its last legs — the stand while the leaf opens, the stay `inside` for
+ * `dwell` frames, the walk home along `homePoints` — once the leg `reached` has brought the walker to `at`, with the
+ * door's own timeline over them: `leaf`, `occupied` and `claim`, and the visit's whole `frames`.
+ */
+function doorTimeline(reached, at, dwell, homePoints) {
+    const D = ELEVATOR_DOOR;
+    const atDoor = standLeg(reached.start + reached.frames, D.open, at, 'door');
+    const inside = Object.freeze({ kind: 'inside', start: atDoor.start + D.open, frames: D.close + dwell + D.open, at });
+    const home = walkLeg(inside.start + inside.frames, homePoints);
+
+    return {
+        legs: [atDoor, inside, home],
+        // The door's leaf (§ 12's *Restroom door motion*, the elevator's leaves' frames): opening as the walker
+        // arrives at the threshold, closing over it, opening when the dwell ends, closing a step after it walks away.
+        leaf: Object.freeze([
+            Object.freeze({ start: atDoor.start, frames: D.open, from: 0, to: 1 }),
+            Object.freeze({ start: inside.start, frames: D.close, from: 1, to: 0 }),
+            Object.freeze({ start: inside.start + D.close + dwell, frames: D.open, from: 0, to: 1 }),
+            Object.freeze({ start: home.start + D.step, frames: D.close, from: 1, to: 0 }),
+        ]),
+        // The field reads occupied from the closing's end through the dwell (§ 6.7 item 4).
+        occupied: Object.freeze({ start: inside.start + D.close, frames: dwell }),
+        // The door is held from the threshold stand's first frame to the leaf's close behind the walker.
+        claim: Object.freeze({ start: atDoor.start, end: home.start + D.step + D.close }),
+        frames: home.start + home.frames,
+    };
+}
+
+/**
  * THE RESTROOM DOOR OF ONE SCENE (FLOOR.md § 6.7 items 2–5): `doors`, the map's restroom doors, each with its
  * threshold (`null` where none is open) and the rects the painter draws its leaf, its field and its occupant at; `schedule
  * (key, fromS, toS)`, the walker's restroom chain (`snackBreaks()` under `RESTROOM_CHAIN`); `thoughts(effect)`, a visit's
@@ -673,7 +722,6 @@ export function restroomDoor(doors, snack, walking, input, box) {
     const draw = typeof input.draw === 'function' ? input.draw : null;
     const reduce = input.reduce === true;
     const character = input.character;
-    const D = ELEVATOR_DOOR;
     const seat = walkerSize(character);
     const grid = doors.length === 0 ? null : walking.grid(seat);
     const spacing = queueSpacing(character);
@@ -790,6 +838,54 @@ export function restroomDoor(doors, snack, walking, input, box) {
         return spotsOf.get(d.id);
     };
 
+    // The lowest waiting spot of door `d` no trip in `taken` holds and `routeTo` reaches, with its index and the route to
+    // it, or `null` past the last the floor holds.
+    const waitingSpot = (d, routeTo, taken) => {
+        for (let k = 1; ; k++) {
+            const s = spots(d)(k);
+
+            if (s === null) {
+                return null;
+            }
+
+            if (spotTaken(taken, d.id, k, s.at, spacing)) {
+                continue;
+            }
+
+            const there = routeTo(s.at);
+
+            if (there !== null) {
+                return { k, s, there };
+            }
+        }
+    };
+    // A visitor's legs to door `d`'s threshold, the spot it holds and the loosest tier of its way: straight there on
+    // `direct` where the door is free as it arrives (`free`) and the lane clear as its feet enter it (`cleared`), else by
+    // a waiting spot until the later of the two — or `null` where it must wait and no spot is free.
+    const wayToDoor = (d, direct, routeTo, taken, free, cleared) => {
+        const walkOut = walkLeg(0, direct.points);
+        const entry = laneFrame(Object.freeze({ legs: Object.freeze([walkOut]), frames: walkOut.frames, frame_interval_ms: 1000 / LOOP_FPS }), d.lane, 0, true);
+
+        if (free <= walkOut.frames && cleared <= entry) {
+            return { lead: [walkOut], spot: Object.freeze({ table: d.id, index: 0, at: d.threshold, spacing }), tier: direct.tier };
+        }
+
+        const found = waitingSpot(d, routeTo, taken);
+
+        if (found === null) {
+            return null;
+        }
+
+        const out = walkLeg(0, found.there.points);
+        const leave = Math.max(out.frames, free, cleared);
+
+        return {
+            lead: [out, standLeg(out.frames, leave - out.frames, found.s.at, 'wait'), walkLeg(leave, found.s.path)],
+            spot: Object.freeze({ table: d.id, index: found.k, at: found.s.at, spacing }),
+            tier: worstTier(direct.tier, found.there.tier),
+        };
+    };
+
     const plan = (w, brk, { from = null, taken = [], turn = () => 0, clear: laneFree = () => 0 } = {}) => {
         const usable = placed.filter((d) => d.threshold !== null);
 
@@ -800,73 +896,23 @@ export function restroomDoor(doors, snack, walking, input, box) {
         const body = w.kind === 'seat' ? seat : INTERN_SIZE;
         const start = from ?? w.anchor;
         const routed = tripRoutes(walking, w, body);
-        // Nearest to the anchor even where the visit sets off from another point (`from`).
-        const best = nearestBy(usable, (d) => routed(w.anchor, d.threshold));
+        const routes = visitRoutes(usable, w.anchor, from, routed);
 
-        if (best === null) {
+        if (routes === null) {
             return Object.freeze({ no_route: true });
         }
 
-        const d = best.t;
-        const thr = d.threshold;
-        const direct = from === null ? best.r : routed(start, thr);
-        const back = routed(thr, w.anchor);
+        const { d, direct, back } = routes;
 
-        if (direct === null || back === null) {
-            return Object.freeze({ no_route: true });
-        }
-
-        const stand = (from_, frames, where, why) => Object.freeze({ kind: 'stand', start: from_, frames, at: where, why });
-        const walkOut = walkLeg(0, direct.points);
         // The frame, from the visit's start, the door is free for this visitor (the holder's: every visit admitted to it
-        // before this one has freed it), and the frame every walker who came out of it before is clear of
-        // its lane; and the frame this one's walk straight to the door would set foot in that lane.
-        const free = turn(d.id);
-        const cleared = laneFree(d.id);
-        const entry = laneFrame(Object.freeze({ legs: Object.freeze([walkOut]), frames: walkOut.frames, frame_interval_ms: 1000 / LOOP_FPS }), d.lane, 0, true);
-        let lead;
-        let spot;
-        let tier = direct.tier;
+        // before this one has freed it), and the frame every walker who came out of it before is clear of its lane.
+        const way = wayToDoor(d, direct, (to) => routed(start, to), taken, turn(d.id), laneFree(d.id));
 
-        if (free <= walkOut.frames && cleared <= entry) {
-            lead = [walkOut];
-            spot = Object.freeze({ table: d.id, index: 0, at: thr, spacing });
-        } else {
-            let found = null;
-
-            for (let k = 1; found === null; k++) {
-                const s = spots(d)(k);
-
-                if (s === null) {
-                    return NO_SPOT;
-                }
-
-                if (spotTaken(taken, d.id, k, s.at, spacing)) {
-                    continue;
-                }
-
-                const there = routed(start, s.at);
-
-                if (there !== null) {
-                    found = { k, s, there };
-                }
-            }
-
-            const out = walkLeg(0, found.there.points);
-            const leave = Math.max(out.frames, free, cleared);
-            const board = walkLeg(leave, found.s.path);
-
-            lead = [out, stand(out.frames, leave - out.frames, found.s.at, 'wait'), board];
-            spot = Object.freeze({ table: d.id, index: found.k, at: found.s.at, spacing });
-            tier = worstTier(tier, found.there.tier);
+        if (way === null) {
+            return NO_SPOT;
         }
 
-        const reached = lead[lead.length - 1];
-        const atDoor = stand(reached.start + reached.frames, D.open, thr, 'door');
-        const dwell = brk.dwell_s * LOOP_FPS;
-        const inside = Object.freeze({ kind: 'inside', start: atDoor.start + D.open, frames: D.close + dwell + D.open, at: thr });
-        const home = walkLeg(inside.start + inside.frames, back.points);
-        const legs = Object.freeze([...lead, atDoor, inside, home]);
+        const { legs, ...timeline } = doorTimeline(way.lead[way.lead.length - 1], d.threshold, brk.dwell_s * LOOP_FPS, back.points);
 
         return Object.freeze({
             ...tripBase(w, brk, {
@@ -876,31 +922,19 @@ export function restroomDoor(doors, snack, walking, input, box) {
                     // The walk back's line, an index into `return-lines.js`'s restroom list.
                     return_line: brk.return_line,
                     restroom: d.id,
-                    threshold: thr,
+                    threshold: d.threshold,
                     // The door's lane, which the holder reads this walker's way out of (`laneFrame()`).
                     lane: d.lane,
                 },
-                spot,
-                clearance: worstTier(tier, back.tier),
+                spot: way.spot,
+                clearance: worstTier(way.tier, back.tier),
                 lattice_key: walking.key,
                 size: body,
                 box,
                 character,
-                legs,
+                legs: Object.freeze([...way.lead, ...legs]),
             }),
-            // The door's leaf (§ 12's *Restroom door motion*, the elevator's leaves' frames): opening as the walker
-            // arrives at the threshold, closing over it, opening when the dwell ends, closing a step after it walks away.
-            leaf: Object.freeze([
-                Object.freeze({ start: atDoor.start, frames: D.open, from: 0, to: 1 }),
-                Object.freeze({ start: inside.start, frames: D.close, from: 1, to: 0 }),
-                Object.freeze({ start: inside.start + D.close + dwell, frames: D.open, from: 0, to: 1 }),
-                Object.freeze({ start: home.start + D.step, frames: D.close, from: 1, to: 0 }),
-            ]),
-            // The field reads occupied from the closing's end through the dwell (§ 6.7 item 4).
-            occupied: Object.freeze({ start: inside.start + D.close, frames: dwell }),
-            // The door is held from the threshold stand's first frame to the leaf's close behind the walker.
-            claim: Object.freeze({ start: atDoor.start, end: home.start + D.step + D.close }),
-            frames: home.start + home.frames,
+            ...timeline,
         });
     };
 

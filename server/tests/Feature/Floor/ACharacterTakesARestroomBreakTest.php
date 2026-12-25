@@ -2261,8 +2261,8 @@ class ACharacterTakesARestroomBreakTest extends TestCase
     /** card#13033 RED — the door's timeline moved: the claim held a frame past the leaf's close behind the walker. */
     public function test_red_the_door_timeline_moved(): void
     {
-        $dir = $this->planted([self::TRIPS, '            claim: Object.freeze({ start: atDoor.start, end: home.start + D.step + D.close }),',
-            '            claim: Object.freeze({ start: atDoor.start, end: home.start + D.step + D.close + 1 }),']);
+        $dir = $this->planted([self::TRIPS, '        claim: Object.freeze({ start: atDoor.start, end: home.start + D.step + D.close }),',
+            '        claim: Object.freeze({ start: atDoor.start, end: home.start + D.step + D.close + 1 }),']);
 
         $this->assertNotSame([], $this->timelineDefects($dir, ['idle-visit']), 'the claim moved and the timeline guard saw nothing');
     }
@@ -2351,7 +2351,7 @@ class ACharacterTakesARestroomBreakTest extends TestCase
     /** Eighth RED — one point: every waiting visitor at the threshold. */
     public function test_red_one_point(): void
     {
-        $dir = $this->planted([self::TRIPS, '                    found = { k, s, there };', '                    found = { k, s: spots(d)(0), there: routed(start, thr) };']);
+        $dir = $this->planted([self::TRIPS, '                return { k, s, there };', '                return { k, s: spots(d)(0), there: routeTo(d.threshold) };']);
 
         $this->assertContains("two-at-the-door does not stand the first at the threshold and the second at spotsNear()'s spot 1", $this->orderDefects($dir));
     }
@@ -2359,8 +2359,8 @@ class ACharacterTakesARestroomBreakTest extends TestCase
     /** Ninth RED — the third squeezed in past the last spot. */
     public function test_red_the_third_squeezed_in(): void
     {
-        $dir = $this->planted([self::TRIPS, "                if (s === null) {\n                    return NO_SPOT;\n                }",
-            "                if (s === null) {\n                    k = 0;\n                    taken = [];\n\n                    continue;\n                }"]);
+        $dir = $this->planted([self::TRIPS, "            if (s === null) {\n                return null;\n            }",
+            "            if (s === null) {\n                k = 0;\n                taken = [];\n\n                continue;\n            }"]);
 
         $this->assertContains('past-the-last-spot did not send exactly two of its three idle seats', $this->orderDefects($dir));
     }

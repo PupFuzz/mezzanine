@@ -1,57 +1,33 @@
 /**
- * WHAT EVERY WALK ON THE FLOOR IS BUILT FROM — `docs/design/FLOOR.md` § 6.2's walk primitive as the scene's elevator walks
- * and intern walks (`floor/scene.js`) and its breaks and trips (`floor/trips.js`) share it: the walk speed and the glide
- * laid at it, the leaves' frames, the two walkers' bodies, a doorway's lane and the frame a walk crosses it, where an
- * intern sits, and a row's § 6.2 form. Pure functions and constants; it reads no document, no clock and no scene.
+ * WHAT EVERY WALK ON THE FLOOR IS BUILT FROM (`docs/design/FLOOR.md` § 6.2): the primitives the scene's elevator and intern
+ * walks (`scene.js`) and the trips (`trips.js`) share.
  *
- * ⛔ IT IMPORTS NEITHER THE SCENE NOR THE TRIPS, so both read it without a cycle. `floor/scene.js` re-exports the names it
- * exports.
+ * ⛔ IT IMPORTS NEITHER OF THEM, so both read it without a cycle.
  */
 
 import { ANIMATION_SET, loops } from '../wire/animation-set.js';
 import { CHARACTER_SCALE, STOOL_H, STOOL_W, stoolSlots } from './desk-layout.js';
 import { CLEARANCE, CLEARANCE_TIERS, pointAt, polylineLength } from './route.js';
 
-/**
- * The speed a walk's frames are counted from, in scene pixels per frame at § 12's loop rate (§ 12's *Walk speed* row). It
- * decides how many frames a walk takes and carries no fact: every walk of one length takes the same number of frames,
- * whatever the seat.
- */
+/** § 12's *Walk speed*, in scene pixels per loop frame. */
 export const WALK_PX_PER_FRAME = 24;
 
-/**
- * The elevator's leaves, in loop frames (FLOOR § 12's *Elevator leaves* row): opening, the step through the doorway, closing.
- */
+/** § 12's *Elevator leaves*, in loop frames: opening, the step through the doorway, closing. */
 export const ELEVATOR_DOOR = Object.freeze({ open: 4, step: 1, close: 4 });
 
-/**
- * § 12's *Queue spacing*: the least distance between the centres of two spots walkers wait at by the
- * elevator — the seat walker's drawn width (`walkerSize()`) plus the `clear` tier's side margin, so two waiting side by
- * side keep a person's clearance between them. An intern is narrower, so the figure holds for every walker.
- */
+/** § 12's *Queue spacing*, centre to centre. Sized to the seat, and an intern is narrower, so it holds for every walker. */
 export function queueSpacing(character) {
     return walkerSize(character).w + CLEARANCE.margin;
 }
 
 /**
- * A DOORWAY'S LANE (§ 12's *Elevator lane* and *Restroom lane*): the strip of floor in front of a
- * door that no waiting walker's feet stand in, and no incoming walker's feet enter while an outgoing one's are in it. As
- * wide as the doorway — `span`, or a seat's drawn body plus both *Walker clearance* side margins where that is wider, so a
- * narrower door widens it rather than shrinks it — centred on `foot`, the doorway's centre on its floor line, and from that
- * line into the room one drawn body's height (`walkerSize()`), so a walker standing outside it is drawn wholly below the
- * doorway's foot. One lane, sized to the seat, for seats and interns alike.
- * A rect `{x, y, w, h}` in scene px.
+ * A DOORWAY'S LANE (§ 12's *Elevator lane* and *Restroom lane*): the strip of floor in front of a door that no waiting
+ * walker's feet stand in, and no incoming walker's feet enter while an outgoing one's are in it — a rect `{x, y, w, h}` in
+ * scene px. One body deep, so a walker outside it is drawn wholly below the doorway's foot; sized to the seat, for interns
+ * too.
  *
- * A door set into a SIDE wall (`facing` `right` or `left`) turns the rule with it — `foot` the doorway's centre
- * on the wall face, the span along the wall, the depth from the face into the room, one body's height `past` the
- * threshold's line (`restroomLane()` hands it).
- *
- * @param {{x: number, y: number}} foot
- * @param {number} span the doorway's width, px
- * @param {{w: number, h: number}} character the seat character's rect
- * @param {'back'|'right'|'left'} facing the wall the doorway is in
- * @param {number} past how far into the room from the doorway's line the threshold's line lies, px — the lane runs one
- *        drawn body's height past it (0 at a back door and the elevator, whose lane starts on the doorway's line)
+ * @param {{x: number, y: number}} foot the doorway's centre on its floor line, or on the face of a side wall
+ * @param {number} past how far into the room from the doorway's line the threshold's line lies, px: 0 but at a side door
  */
 export function doorLane(foot, span, character, facing = 'back', past = 0) {
     const body = walkerSize(character);
@@ -66,18 +42,16 @@ export function doorLane(foot, span, character, facing = 'back', past = 0) {
 }
 
 /**
- * Whether a walker's FEET at `p` are in a lane (`doorLane()`): the rect's edges included, so the elevator's threshold — on
- * its top edge — is in it. A lane is a rule on feet, never on drawn bodies (§ 12's *Elevator lane*).
+ * Whether a walker's FEET at `p` are in a lane, its edges included so the elevator's threshold, on its top edge, is in it.
+ * A lane is a rule on feet, never on drawn bodies.
  */
 export function inLane(lane, p) {
     return p.x >= lane.x && p.x <= lane.x + lane.w && p.y >= lane.y && p.y <= lane.y + lane.h;
 }
 
 /**
- * THE FRAME A WALKER's FEET CROSS A LANE's EDGE: the first frame of `effect` from `from` at which
- * `pointAt()` has the feet on the floor inside `lane` (`inside` true: the frame a walker heading for a door sets foot in
- * its lane) or not (`inside` false: the frame one leaving a door is clear of it — off the floor, back in the cab, counting
- * as clear), else its last frame. A function of the effect's legs alone, so every render reads one frame off one walk.
+ * The first frame of `effect` from `from` at which the feet are on the floor inside `lane` (`inside` true), or are not
+ * (false — back in the cab counts as clear), else its last frame. Read off the legs alone, so every render agrees.
  */
 export function laneFrame(effect, lane, from, inside) {
     for (let t = from; t < effect.frames; t++) {
@@ -98,28 +72,20 @@ export function walkLeg(start, points) {
     return Object.freeze({ kind: 'walk', start, frames: Math.max(1, Math.ceil(length / WALK_PX_PER_FRAME)), points, length });
 }
 
-/** Whether two points are one. */
 export const samePoint = (a, b) => a.x === b.x && a.y === b.y;
 
-/** The looser of two of `route.js`'s `CLEARANCE_TIERS`: the tier a walk of two routes is reported at. */
+/** The looser of two `CLEARANCE_TIERS`: the tier a walk of two routes is reported at. */
 export const worstTier = (a, b) => CLEARANCE_TIERS[Math.max(CLEARANCE_TIERS.indexOf(a), CLEARANCE_TIERS.indexOf(b))];
 
-/**
- * A walker's drawn rect — the character's at the scene's scale, its feet at its bottom centre: the size a walk effect
- * is drawn at and the body its route keeps clear (`route.js`'s `lattice()`), one value for both.
- */
+/** A seat walker's drawn rect, its feet at its bottom centre: the size it is drawn at and the body its route keeps clear. */
 export function walkerSize(character) {
     return Object.freeze({ w: character.w * CHARACTER_SCALE, h: character.h * CHARACTER_SCALE });
 }
 
-/**
- * An INTERN walker's drawn rect (§ 6.2's *Interns ride the elevator too*, item 13): the intern at its drawn
- * size — the stool's rect, `STOOL_W × STOOL_H`, its feet at its bottom centre — and the body its route keeps clear, as
- * the seat's is `walkerSize()`. Its image is drawn in `STOOL_FRAME`, the frame that holds every chibi's ink.
- */
+/** An intern walker's, as `walkerSize()` is the seat's; its image is drawn in the wider `STOOL_FRAME`. */
 export const INTERN_SIZE = Object.freeze({ w: STOOL_W, h: STOOL_H });
 
-/** § 6.2's form for one row — its class, whether it loops, and § 6.4's rendering. */
+/** § 6.2's form for one row, in § 6.4's reduced rendering where `reduce`. */
 export function form(animationId, reduce) {
     const row = ANIMATION_SET[animationId];
 
@@ -131,10 +97,7 @@ export function form(animationId, reduce) {
     };
 }
 
-/**
- * WHERE AN INTERN SITS, in scene coordinates (item 13): its slot's foot — the slot rect's bottom-centre in the desk's
- * box (`stoolSlots()`), the point the chibi frame stands on — or `null` for a desk this scene does not draw.
- */
+/** Where an intern sits, in scene px: the point its chibi frame stands on, or `null` for a desk this scene does not draw. */
 export function slotFoot(desk, slot, box, character) {
     const s = desk === undefined ? null : stoolSlots(box, character)[slot] ?? null;
 
