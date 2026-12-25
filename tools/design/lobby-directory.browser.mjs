@@ -45,7 +45,7 @@
 //   it shows and reaches its last plaque when scrolled to its end.
 //   **more** (every run) — the button under the plaques' list (`lobby/directory-more.js`) against this tool's own reading of
 //   the rendered rects: shown exactly while a plaque runs past the list's lower edge, inside the face and clear of the
-//   list, its count the floors whose name is past that edge and its *attention* those of them with an attention line;
+//   list, its count the floors whose name is past that edge and its *alerts* the floors with an attention row past it;
 //   gone with the list at its end; a wheel's worth of scroll back shows it again; and pressing it to the end takes no more
 //   presses than there are half-lists to scroll and leaves the focus on the last floor's link.
 //   **dock** (docked runs) — both boxes carry `data-home="dock"` and stand in the page's flow, not the layer; the
@@ -366,12 +366,10 @@ const MORE = `(async () => {
     const shown = !button.hidden;
     if (shown ? !rows.some(MAYBE) : rows.some(SURE)) { wrong.push(when + ': the button is ' + (shown ? 'shown over a list read whole' : 'hidden with a plaque past the edge')); return; }
     if (!shown) return;
-    const counts = (by) => {
-      const hidden = rows.filter((row) => by(row.querySelector('.lobby-plaque-name')));
-      return JSON.stringify([hidden.length, hidden.filter((row) => row.querySelector('.lobby-plaque-attention') !== null).length]);
-    };
-    const said = [Number((button.textContent.match(/^(\\d+) more floors? below/) ?? [0, 0])[1]), Number((button.textContent.match(/, (\\d+) needs? attention$/) ?? [0, 0])[1])];
-    if (![counts(SURE), counts(MAYBE)].includes(JSON.stringify(said))) wrong.push(when + ': it says ' + JSON.stringify(button.textContent) + ' over [floors, needing attention] ' + counts(SURE));
+    const floors = (by) => rows.filter((row) => by(row.querySelector('.lobby-plaque-name'))).length;
+    const alerting = (by) => rows.filter((row) => [...row.querySelectorAll('.lobby-plaque-attention')].some(by)).length;
+    const said = [Number((button.textContent.match(/^(\\d+) more floors? below/) ?? [0, 0])[1]), Number((button.textContent.match(/, alerts on (\\d+) floors?$/) ?? [0, 0])[1])];
+    if (![floors(SURE), floors(MAYBE)].includes(said[0]) || ![alerting(SURE), alerting(MAYBE)].includes(said[1])) wrong.push(when + ': it says ' + JSON.stringify(button.textContent) + ' over ' + floors(SURE) + ' floors, ' + alerting(SURE) + ' with an attention row past the edge');
     const b = button.getBoundingClientRect(), f = face.getBoundingClientRect();
     if (b.top < edge - 0.5 || b.bottom > f.bottom + 0.5 || b.left < f.left - 0.5 || b.right > f.right + 0.5) wrong.push(when + ': the button is not under the list inside the face');
   };

@@ -5,7 +5,7 @@
  *
  * argv: the lobby's module directory (the shipped `public/js/lobby`, or a mutated copy's). stdin: JSON `{ "face": <px>,
  * "rows": [{ "h": <px>, "attention": <bool>, "unclaimed": <bool> }], "steps": [<step>] }`. A row's name ends 25 px down
- * it. A step is `paint`, `press`, `focus` (the button), `wheel:<px>`, `face:<px>` (a resize or a zoom), `dock` (the face as
+ * it and its attention row at its foot. A step is `paint`, `press`, `focus` (the button), `wheel:<px>`, `face:<px>` (a resize or a zoom), `dock` (the face as
  * tall as what it holds) or `rows:<n>` (a paint of the first n rows). stdout: JSON, the state after each step, and how
  * many times the button's text was written in it.
  *
@@ -35,8 +35,9 @@ const rows = payload.rows.map((row, i) => {
     const top = () => payload.rows.slice(0, i).reduce((sum, r) => sum + r.h + GAP, 0);
     const plaque = { querySelector: (q) => (q === '.lobby-plaque-attention' && row.attention ? {} : null) };
     const name = node(top, 25, { focus() { doc.activeElement = name; }, floor: i + 1, closest: () => plaque });
+    const attention = node(() => top() + row.h - 20, 20);
 
-    return node(top, row.h, { name });
+    return node(top, row.h, { name, querySelectorAll: (q) => (q === '.lobby-plaque-attention' && row.attention ? [attention] : []) });
 });
 const content = () => payload.rows.slice(0, shown).reduce((sum, r) => sum + r.h + GAP, -GAP);
 const height = () => (face === null ? content() : face - TITLE - (button.hidden ? 0 : GAP + BUTTON));

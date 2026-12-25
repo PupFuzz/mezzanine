@@ -1235,13 +1235,15 @@ no fact and are not [§ 12](#12-every-number-and-where-it-comes-from) rows — t
   Events Level 3 § 8.2 resolves `touch-action` per element), so a directory left at `auto` would have the
   browser scroll it natively and cancel the pointer stream the hand-off reads, and the edge hand-off above
   would never fire. ⭐ **What the list holds below its edge is said in words, on a button under it** (card#15555):
-  *3 more floors below*, with *, 1 needs attention* after it where any of them does — a row of the face's own under the
+  *3 more floors below*, with *, alerts on 1 floor* after it where an attention row is among what is hidden — a row of the face's own under the
   list, which gives it the room, so it never stands over a plaque; in the title's ink and ground; and a real button, whose
   press scrolls the list on until the first plaque not read whole is at the top (a plaque already there and taller than
   the list moves by half of it). **It is absent while nothing is below**: the list fits, or is at its end, or is no
-  scroller at all, docked and flowing. A floor is counted while its name is past the edge, and as needing
-  attention when its plaque carries an attention row — that row and no second rule; where only the rest of a floor already
-  named is past it, the button says *More below*. The words are re-read on a scroll, on every paint
+  scroller at all, docked and flowing. The two counts are separate. A floor is counted as
+  below while its name is past the edge, and as having alerts while an attention row its plaque carries is past it — that
+  row and no second rule — so a floor half shown, its name in view and its attention row not, is in the second alone, and
+  one whose attention rows are read whole is in neither. Where only the rest of a floor already named is past the edge the
+  words are *More below*, or *More below, alerts on 1 floor*. The words are re-read on a scroll, on every paint
   (the 1 s tick's included) and when the face changes size — a resize, a zoom, a dock. A press that
   reaches the end takes the button away, and the keyboard's focus goes to the last floor's link. The keyboard's focus on a plaque's
   link scrolls the directory to it — the browser's own scroll-into-view inside the directory's box — and
@@ -1484,7 +1486,7 @@ in CI: `tools/design/README.md`). How each is done is the code's own docblocks'.
     name, and the rows in document order. (declared, unchecked: not wired — a check could read the browser's
     accessibility tree; none is built)
 16. **What is below the edge.** The button under the list is shown while a plaque runs past the list's edge and hidden
-    otherwise, says how many floors are below and how many of them need attention, stands clear of the list inside the
+    otherwise, says how many floors' names are below and how many floors, the half-shown one included, have an attention row there, stands clear of the list inside the
     face, and is one element across every paint, so a focus on it stays; pressed to the end it leaves the focus on the last
     floor's link. (held by: `server/tests/Feature/Lobby/TheDirectorySaysWhatIsBelowTest.php`;
     `server/tests/Feature/Lobby/LobbyPageWiringTest.php`::test_the_page_wires_the_ride_and_the_rooms_camera_to_the_screen;
