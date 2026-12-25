@@ -181,7 +181,7 @@ export class Building {
         return [...this.#reported].filter(([, version]) => version !== null).map(([installId]) => installId);
     }
 
-    /** The `layout_version` of the layout held, or `null` when none is — part of what a walk's route reads (`floor/scene.js`). */
+    /** The `layout_version` of the layout held, or `null` when none is — part of what a walk's route reads (`floor/walks.js`). */
     get layoutVersion() {
         return this.#layout === null ? null : this.#layout.layout_version;
     }

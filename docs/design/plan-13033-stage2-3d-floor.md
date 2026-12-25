@@ -1827,7 +1827,7 @@ it.
 upload of `16 × walkers` floats. No draw call, mesh, geometry or pass is added. The frame loop draws while a walker walks
 anyway (§ 3.5), so the shade asks for no frame of its own.
 
-**Reduced motion.** Nothing changes. Under reduced motion the scene gives a walk no legs (`scene.js`'s `noWalk()`, and
+**Reduced motion.** Nothing changes. Under reduced motion the scene gives a walk no legs (`walks.js`'s `noWalk()`, and
 no snack or restroom trip), so the world has no walkers and the list has no walker rect.
 
 **The checks, each seen red once.**

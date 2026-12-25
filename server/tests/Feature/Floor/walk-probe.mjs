@@ -44,7 +44,7 @@
  *   `turn-touched` — card#12466 (AT-D3-36): a seat's walk and the turn-round a later scene drew from it, handed to
  *                `EffectsInFlight` over a render touching the seat by its row and side alone and by each other clause of
  *                the walk note's item 6 as well — whether the turn is held, per clause.
- *   `turn-blind` — card#12466 (AT-D3-36): each case's walk handed to `scene.js`'s `turnRound()` at each of its instants, both
+ *   `turn-blind` — card#12466 (AT-D3-36): each case's walk handed to `walks.js`'s `turnRound()` at each of its instants, both
  *                ways, as drawn and with every label stripped (each leg's `why` and `plate`, the queue part, `leg_kind`, the
  *                animation id, the cause), over stand-in straight routes — every pair of answers that differ, and how many
  *                cases turned a figure on the floor, in the cab and inside a restroom door.
