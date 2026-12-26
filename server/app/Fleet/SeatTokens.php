@@ -231,10 +231,13 @@ final class SeatTokens
      * the new token darkens the seat — it takes `401 unauthenticated`, which EVENT-SCHEMA § 11.5
      * makes the reporter's auth stop.
      *
-     * ⛔ THE SEAT'S ROWS ARE LOCKED BEFORE THE TOKEN'S (`App\Fleet\SeatLock`). `revoked_at` is in the index
+     * ⛔ THE SEAT'S `seats` ROW IS LOCKED BEFORE THE TOKEN'S (`App\Fleet\SeatLock`). `revoked_at` is in the index
      * that serves `fk_token_seat`, so writing it makes the engine lock the token's `seats` row: without the
      * lock first, a revocation holds the token and waits for the seat while a retirement holds the seat and
      * waits for the token. It also makes the answer true, because the rows are read under the lock.
+     *
+     * ⛔ AND ITS `seat_state` ROW IS NOT LOCKED. The fold, the ingest and a rebuild hold that one, a rebuild for
+     * its whole replay, and a leaked token must be revocable meanwhile.
      *
      * The ingest stamps `last_used_at` on the same rows without this lock, so the write can find a row
      * changed since the read (`1020`), and the transaction then runs again.
@@ -255,7 +258,7 @@ final class SeatTokens
 
         return DB::transaction(function () use ($prefix, $by, $seatRefs): SeatTokenRevocation {
             foreach ($seatRefs as $seatRef) {
-                SeatLock::forUpdate((int) $seatRef, ['id']);
+                DB::table('seats')->where('id', $seatRef)->lockForUpdate()->value('id');
             }
 
             $active = SeatIdentity::query()

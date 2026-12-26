@@ -3007,14 +3007,16 @@ nothing but another allocation ([§ 6.13](#613-the-character-allocation--one-spe
 A **re-issue** for an existing seat does take the seat lock, after the mutex: a transaction that locks or
 writes both a seat's `seat_state` row and its `seats` row takes them through `App\Fleet\SeatLock`, which
 locks `seat_state` first and `seats` second — this section's lock-first order, extended to the pair
-(card#12461). The re-issue, the revocation, retirement and the room move are its callers; before it, the re-issue took `seats` first and
+(card#12461). The re-issue, retirement and the room move are its callers; before it, the re-issue took `seats` first and
 deadlocked against a retirement of the same seat.
 **The seat's `ingest_tokens` rows come after both.** The re-issue inserts one and retirement revokes the active
 ones, each under the pair, so a token is either written before the retirement revokes the seat's tokens, and
-revoked with them, or refused. A revocation by prefix takes the pair first too, although it writes neither row:
-`revoked_at` is in the index that serves `fk_token_seat`, so the write makes the engine lock the token's `seats`
-row, and a revocation that held only the token would wait for a seat a retirement holds while the retirement
-waits for the token. The `last_used_at` stamp the ingest writes before its batch transaction takes no seat lock:
+revoked with them, or refused. A revocation by prefix locks the seat's `seats` row first, although it does not
+write it: `revoked_at` is in the index that serves `fk_token_seat`, so the write makes the engine lock the token's
+`seats` row, and a revocation that held only the token would wait for a seat a retirement holds while the
+retirement waits for the token. It does not lock `seat_state` and never needs it, so it closes no cycle with a
+transaction that takes the pair, and a token can be revoked while a fold window, an ingest write or a rebuild holds
+the seat. The `last_used_at` stamp the ingest writes before its batch transaction takes no seat lock:
 it is one autocommitted statement on columns in no index, so it holds the token's row and waits on nothing else.
 A stamp that commits between the first read and the write of a retirement or a revocation is a `1020`, which
 both retry.

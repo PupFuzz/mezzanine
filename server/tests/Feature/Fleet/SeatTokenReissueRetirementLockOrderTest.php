@@ -5,6 +5,7 @@ namespace Tests\Feature\Fleet;
 use App\Fleet\SeatRetirement;
 use App\Fleet\SeatRetirementOutcome;
 use App\Fleet\SeatTokenIssued;
+use App\Fleet\SeatTokenRevocation;
 use App\Fleet\SeatTokens;
 use Illuminate\Database\Connection;
 use Illuminate\Support\Facades\DB;
@@ -173,6 +174,29 @@ class SeatTokenReissueRetirementLockOrderTest extends CommittedSeatTestCase
         $this->assertSame(0, $exit, "the retirement did not succeed: $stderr");
         $this->assertSame(0, $this->deadlocks() - $deadlocksBefore, 'the revocation and the retirement deadlocked');
         $this->assertSame(['first'], $this->revokedBy());
+    }
+
+    /**
+     * A fold window, an ingest write or a rebuild holds the seat's `seat_state` row, a rebuild for its whole
+     * replay. A leaked token is revoked meanwhile: the revocation needs the `seats` row alone.
+     */
+    public function test_a_revocation_does_not_wait_for_a_writer_holding_the_seats_state(): void
+    {
+        $holder = DB::connection(self::WRITER_1);
+        $holder->beginTransaction();
+
+        try {
+            $held = $holder->table('seat_state')->where('seat_ref', $this->seatRef)->lockForUpdate()->value('seat_ref');
+            $this->assertSame($this->seatRef, (int) $held, 'the seat_state row is not held, so nothing could block');
+
+            DB::connection(self::WRITER_2)->statement('SET SESSION innodb_lock_wait_timeout = 1');
+            $result = $this->on(self::WRITER_2, fn () => SeatTokens::revoke($this->binding->prefix, 'urgent'));
+
+            $this->assertSame(SeatTokenRevocation::REVOKED, $result->outcome);
+            $this->assertSame(['urgent'], $this->revokedBy());
+        } finally {
+            $this->release($holder);
+        }
     }
 
     /**
