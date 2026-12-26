@@ -6,6 +6,9 @@ use App\Feed\FeedHeartbeat;
 use App\Feed\FeedStream;
 use App\Fold\Clock;
 use App\Ingest\Counters;
+use Illuminate\Cache\DatabaseStore;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -74,7 +77,8 @@ final class Purge
     public const FEED_OUTBOX_RETENTION_S = FeedStream::STALL_BOUND_S + FeedHeartbeat::INTERVAL_S;
 
     /**
-     * The purge plan, one row per purgeable table, in § 6.7's own order and with its own predicate.
+     * The purge plan, one row per purgeable table, in § 6.7's own order and with its own predicate. The
+     * framework's `cache` table is drained after it, on terms of its own (`expiredCache()`).
      *
      * `sessions`, `calls` and `attention_requests` are retained "**14 days** AFTER THE ROW CLOSED;
      * OPEN ROWS ARE NEVER PURGED", and the reason is AT-D2-10: "a closed fact older than the log it
@@ -147,7 +151,15 @@ final class Purge
         $deleted = [];
 
         foreach (self::PLAN as $table => $column) {
-            $deleted[$table] = $this->drain($table, $column, $this->boundaryFor($table, $retentionDays), $deadlineMs);
+            $deleted[$table] = $this->drain(
+                DB::table($table)->where($column, '<', $this->boundaryFor($table, $retentionDays)),
+                $this->orderColumns($table),
+                $deadlineMs,
+            );
+        }
+
+        if ($this->cacheIsInTheDatabase()) {
+            $deleted['cache'] = $this->drain($this->expiredCache(), ['expiration', 'key'], $deadlineMs);
         }
 
         // § 6.7's visible-fall-behind instrument. Counted AFTER every table has had its turn, over
@@ -157,6 +169,10 @@ final class Purge
 
         foreach (self::PLAN as $table => $column) {
             $backlog += DB::table($table)->where($column, '<', $this->boundaryFor($table, $retentionDays))->count();
+        }
+
+        if ($this->cacheIsInTheDatabase()) {
+            $backlog += $this->expiredCache()->count();
         }
 
         if ($backlog > 0) {
@@ -182,6 +198,29 @@ final class Purge
         return $table === 'feed_outbox'
             ? Clock::sql(now()->subSeconds(self::FEED_OUTBOX_RETENTION_S))
             : Clock::sql(now()->subDays($retentionDays));
+    }
+
+    /**
+     * Whether the application's cache is the framework's database store. That store drops an expired row
+     * only when the row's own key is read again, and it has no prune of its own. `App\Support\FixedWindow` puts the window index in the
+     * key, so a finished window's key is never read again.
+     */
+    private function cacheIsInTheDatabase(): bool
+    {
+        return Cache::store()->getStore() instanceof DatabaseStore;
+    }
+
+    /**
+     * The cache rows past their own `expiration`, by the comparison `DatabaseStore` itself reads a row as
+     * expired with. It is a Unix second on the row and not a retention, so neither `boundaryFor()` nor the
+     * `--retention-days` override applies, and a limit still running is never matched.
+     */
+    private function expiredCache(): Builder
+    {
+        $store = config('cache.stores.'.config('cache.default'));
+
+        return DB::connection($store['connection'])->table($store['table'])
+            ->where('expiration', '<=', now()->getTimestamp());
     }
 
     /**
@@ -230,24 +269,24 @@ final class Purge
      * the same range with no filesort, estimated at 5,000 rows (§ 6.7 carries the timings). `id`
      * last also makes the order total, so a batch boundary between rows with an equal retention value
      * is deterministic.
+     *
+     * @param  Builder  $expired  the rows past retention
+     * @param  list<string>  $order  the full key of the index `$expired` ranges over
      */
-    private function drain(string $table, string $column, string $boundary, int $deadlineMs): int
+    private function drain(Builder $expired, array $order, int $deadlineMs): int
     {
         $total = 0;
-        $order = $this->orderColumns($table);
+
+        foreach ($order as $orderColumn) {
+            $expired->orderBy($orderColumn);
+        }
 
         while (true) {
             if (Clock::toMs(Clock::sql(now())) >= $deadlineMs) {
                 return $total;
             }
 
-            $query = DB::table($table)->where($column, '<', $boundary);
-
-            foreach ($order as $orderColumn) {
-                $query->orderBy($orderColumn);
-            }
-
-            $rows = $query->limit(self::BATCH)->delete();
+            $rows = $expired->limit(self::BATCH)->delete();
 
             $total += $rows;
 

@@ -2,9 +2,11 @@
 
 namespace Tests\Feature\Sweep;
 
+use App\Support\FixedWindow;
 use App\Sweep\PlaneClock;
 use App\Sweep\Purge;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -70,6 +72,8 @@ class PurgeTest extends SweepTestCase
      */
     public function test_the_drain_orders_each_table_by_its_retention_index_key(): void
     {
+        config(['cache.default' => 'database']);      // the `cache` drain runs for that store alone
+
         DB::flushQueryLog();
         DB::enableQueryLog();
 
@@ -90,7 +94,7 @@ class PurgeTest extends SweepTestCase
             }
         }
 
-        foreach ($this->plan() as $table => $column) {
+        foreach ([...$this->plan(), 'cache' => 'expiration'] as $table => $column) {
             $this->assertArrayHasKey($table, $sent, "the pass sent no ordered, bounded DELETE for {$table}");
             $this->assertContains($sent[$table], $this->retentionIndexKeys($table, $column), sprintf(
                 '%s is drained in the order (%s), which is not the full key of an index leading with %s: '
@@ -226,6 +230,50 @@ class PurgeTest extends SweepTestCase
         app(Purge::class)->pass(retentionDays: 30);           // the event retention's override: 30 days
         $this->assertSame($fresh, DB::table('feed_outbox')->count(),
             'the 60 s rows survived — or the fresh ones went — so the override reached the outbox');
+    }
+
+    /**
+     * § 6.7's `cache` row: every rate-limit window mints a key nothing reads again, so the pass deletes
+     * the rows past their own `expiration` — and only those, so a limit still running keeps its count.
+     */
+    public function test_expired_cache_rows_are_deleted_in_batches_and_a_running_limit_keeps_its_count(): void
+    {
+        config(['cache.default' => 'database']);
+        $hit = fn (string $key, int $windowS): int => FixedWindow::hit(Cache::store(), $key, $windowS, 1);
+
+        $hit('short', 60);
+        $this->assertSame(1, $hit('long', 86400));
+
+        DB::table('cache')->insert(array_map(
+            fn (int $i): array => ['key' => 'window:'.$i, 'value' => 'i:0;', 'expiration' => now()->getTimestamp()],
+            range(1, Purge::BATCH),
+        ));
+
+        $this->advanceServerClock(119);
+        app(Purge::class)->pass(budgetSeconds: 0);
+        $this->assertSame(Purge::BATCH, $this->purgeBacklog(), 'the expired rows were not counted, or a live one was');
+
+        // The key's lifetime is two windows, so at 120 s the short one expires exactly now.
+        $this->advanceServerClock(1);
+        $deleted = app(Purge::class)->pass();
+
+        $this->assertSame(Purge::BATCH + 1, $deleted['cache']);
+        $this->assertSame(1, DB::table('cache')->count());
+        $this->assertSame(2, $hit('long', 86400), 'the purge reset a limit still running');
+    }
+
+    public function test_a_cache_held_anywhere_but_the_database_store_is_left_alone(): void
+    {
+        DB::table('cache')->insert(['key' => 'k', 'value' => 'i:0;', 'expiration' => now()->getTimestamp() - 60]);
+
+        $this->assertSame('array', config('cache.default'));
+        $this->assertArrayNotHasKey('cache', app(Purge::class)->pass());
+        $this->assertSame(1, DB::table('cache')->count());
+    }
+
+    private function purgeBacklog(): int
+    {
+        return (int) DB::table('global_counters')->where('name', 'purge_backlog_rows')->value('value');
     }
 
     public function test_the_purge_refuses_a_retention_below_the_dedup_window(): void
