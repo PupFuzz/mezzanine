@@ -26,8 +26,7 @@ use Tests\TestCase;
  *
  * ⚠ WHAT THIS DOES NOT CHECK, named so a green is not read as more than it is: the Label line
  * column, the seven `unknown_reason` sentences and § 7.6's twelve `api_error_type` phrases. Those
- * are the DESK's strings, the desk is not in this slice, and `tools/design/floor-preview.selftest.mjs`
- * already compares all three cell by cell against this same document.
+ * are the DESK's strings, and the desk is not in this slice.
  */
 class LobbyMemberSetMatchesTheDocumentTest extends TestCase
 {
@@ -70,8 +69,8 @@ class LobbyMemberSetMatchesTheDocumentTest extends TestCase
      */
     public function test_the_guard_goes_red_against_each_defect_it_exists_to_catch(): void
     {
-        // CONTROL 1 — the parse itself. Renaming § 7.1's closing anchor is the trap the
-        // floor-preview selftest documents: an `indexOf` miss silently widens the slice, and a
+        // CONTROL 1 — the parse itself. Renaming § 7.1's closing anchor is a trap:
+        // an `indexOf` miss silently widens the slice, and a
         // parser that then finds "ten members somewhere in there" reports agreement over the
         // wrong population. Here the slice fails outright, which is the honest answer.
         $moved = str_replace(self::S71_CLOSE, '### 7.2b Badges', $this->floorMd());

@@ -204,10 +204,7 @@
     <p><strong>What of <code>docs/design/FLOOR.md</code> (D3) this artifact implements</strong> — this is a
     reference implementation of a <em>declared subset</em>, not the build, and the table below is that
     declaration: one row per membership-tested render surface D3 § 5.4 publishes. It is rendered from the
-    artifact's own <code>D3_SCOPE</code> table rather than re-typed, and
-    <code>tools/design/floor-preview.selftest.mjs</code> set-differences that table against § 5.4's own six
-    surfaces <strong>in both directions</strong> on every run — so a surface D3 gains with no row reds the
-    gate, and a row for a surface D3 does not publish reds it too. <em>Not implemented</em> is a ruling and
+    artifact's own <code>D3_SCOPE</code> table rather than re-typed. <em>Not implemented</em> is a ruling and
     not a gap: the floor is built once, by card&nbsp;#7341.</p>
     <div class="scope" id="scope"></div>
 
@@ -270,10 +267,8 @@ const vibeFor=(i,s)=>VIBES[draw(seatKey(i,s),"vibe",VIBES.length)];
    line — a SILENT wrong render, which is the worse half. DO NOT ADD A SECOND MEMBER SET ANYWHERE
    IN THIS FILE, in any spelling: a set literal, a switch over the field, and iterating
    `RENDER_STATES` over a wire value (which is a FILTER — see the lobby summary) are all the same
-   copy. A new § 7.1 member is a ROW here and nothing else;
-   `tools/design/floor-preview.selftest.mjs` re-derives the ten from FLOOR.md § 7.1's own table
-   and reds when this object disagrees, and reds again on a row that omits a cell or names a chip
-   class the stylesheet does not define.
+   copy. A new § 7.1 member is a ROW here and nothing else,
+   and a row carries every cell and names a chip class the stylesheet defines.
 
    A value that is NOT one of the ten renders as UNRECOGNISED (§ 5.4, § 9 F9, AT-D3-11) — never
    as the nearest known member, never as a healthy-looking default, and never as a crash.
@@ -427,11 +422,7 @@ const API_ERROR_TYPES={
    scope* from *absent because missed*. Every ROW below makes that call explicitly, once.
 
    The population is not this file's to choose: it is § 5.4's SIX membership-tested render
-   surfaces — the same six `tools/design/verify-floor.py` G7 closes render over — and
-   `tools/design/floor-preview.selftest.mjs` re-derives them from § 5.4 itself and
-   set-differences them against this table IN BOTH DIRECTIONS on every run. So a surface D3 gains
-   with no row here reds the gate, and a row here for a surface D3 does not publish reds it too.
-   A declaration with no check is a comment; this one is checked, and the check is shown failing.
+   surfaces — the same six `tools/design/verify-floor.py` G7 closes render over.
 
    ⛔ NOT IMPLEMENTED IS A RULING, NOT A GAP TO CLOSE. Making the preview complete against D3
    would make it a second full implementation of D3's render surfaces — the floor built twice —
@@ -504,9 +495,7 @@ function unknownReasonLine(r){
    "carries the raw string either way", with § 7.6's column heading *The line beside the raw
    value*, or with § 5.1's *rendered verbatim*. That tension was reported up rather than resolved
    here, and card#7966 resolved it at D3: § 7.6 now publishes the composed line ONCE and § 7.1's
-   cell is a worked instance of it. So this function renders D3's published form, and
-   floor-preview.selftest.mjs compares the whole line to § 7.1's cell literally — the exemption
-   that stood in for that comparison is gone with the contradiction that justified it.
+   cell is a worked instance of it. So this function renders D3's published form.
    § 5.6: a null draws no error text — the desk keeps its pose and its label without one. */
 function apiErrorLine(t){
   if(t===null||t===undefined)return "API error";
@@ -971,8 +960,7 @@ const FURNITURE={aimla:furnitureAimla,sola:furnitureSola};
    overflow strip below it. The two are separate functions because the invariant that replaced the
    old collision gate is a statement about the boundary BETWEEN them — nothing the floor emits
    reaches below `FH`, nothing the band emits rises above it — and an invariant about two regions
-   needs the two regions to be separately measurable. `tools/design/floor-preview.selftest.mjs` § 8
-   measures exactly these two fragments. */
+   needs the two regions to be separately measurable. */
 function floorInner(seats){
   const inst=seats[0].__install, T=themeFor(inst), P=placeFloor(T,seats);
   return floorBody(inst,T,P)+floorBand(T,P);

@@ -119,7 +119,7 @@ export function sceneryInput(cell, seed, geometry = null, view = 'plan') {
  * tests' probe: every `wall` cell and every standing kind's tile, at the rect the floor would draw it, whether or not the
  * theme draws it — less a restroom door set into a side wall (card#13033, § 6.7 item 2), whose wall cells already block
  * its doorway's line, so its tile returns to the floor. `tools/design/verify-floor.py`'s G-scenery leg 4 is the one copy
- * that cannot import this (Python), held to it by `verify-design-docs.selftest.py`'s drift check.
+ * that cannot import this (Python), held to it by `tools/design/restroom-door-drift.py`.
  *
  * @param {list<object>} cells `mapTiles()` cells
  * @param {list<string>} standing the standing kinds (the theme registry's kinds less `PLANE_KINDS`)
