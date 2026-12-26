@@ -5,6 +5,7 @@ namespace Tests\Feature\Fold;
 use App\Fold\Badges;
 use App\Fold\Clock;
 use App\Sweep\Sweep;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -121,6 +122,37 @@ class RebuildLeavesCountersUnchangedTest extends FoldTestCase
         $this->deliver([$this->seqEvent(1010)]);
         $this->fold();
         $this->assertSame(8, $this->counter('seq_gap'));
+    }
+
+    /** A replay that throws ends the silence too: the next live fold counts as before. */
+    public function test_a_rebuild_that_fails_leaves_the_fold_counting(): void
+    {
+        $this->foldEveryCounter();
+
+        $fail = true;
+        DB::listen(function (QueryExecuted $query) use (&$fail): void {
+            // The replay's first projection write; `reset()` only deletes and updates.
+            if ($fail && str_starts_with($query->sql, 'insert into `sessions`')) {
+                $fail = false;
+
+                throw new \RuntimeException('the replay failed');
+            }
+        });
+
+        try {
+            $this->artisan('mezzanine:rebuild', ['--seat' => self::SEAT])->run();
+            $this->fail('the rebuild did not fail');
+        } catch (\RuntimeException $e) {
+            $this->assertSame('the replay failed', $e->getMessage());
+        }
+
+        $collisions = $this->counter('seq_collision');
+
+        $this->deliver([$this->seqEvent(9000)]);
+        $this->deliver([$this->seqEvent(9000)]);
+        $this->fold();
+
+        $this->assertSame($collisions + 1, $this->counter('seq_collision'));
     }
 
     // ── fixture ──────────────────────────────────────────────────────────────────────────────
