@@ -44,13 +44,7 @@ final class TwoFactorIssuer
 
     private static function fromUrl(string $url): ?string
     {
-        $host = parse_url($url, PHP_URL_HOST);
-
-        if (! is_string($host)) {
-            return null;
-        }
-
-        $host = strtolower(trim($host, '[]'));
+        $host = strtolower(trim((string) parse_url($url, PHP_URL_HOST), '[]'));
 
         if (filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false) {
             return $host;
