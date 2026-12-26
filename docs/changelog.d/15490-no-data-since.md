@@ -1,0 +1,1 @@
+- **card#15490** — **A desk's *no data since* time reads exactly as before, and one rule now decides it.** The time is the last receipt on a `stale` or `offline` seat and empty on every other link state. The check that a change is worth sending and the seat object the pages read both take it from `SeatFacts::noDataSince()`.
