@@ -11712,7 +11712,8 @@ pull request.*
   with `color-mix()` and without it (card#12070); the head script holds only a ride into a
   page that declares the reveal, outside reduced motion, strips `#ride` inside the reveal, arms one bound from its
   own start, and is consumed by the first reveal.
-- **RED (each a plant in a copy of the shipped module):** the route built from a stop's name; the stops captured at the press; a
+- **RED (each a plant in a copy of the shipped module, but the ride's own — its route, stops, stay, prompt, arrival and
+  closed cab — which are planted in the shipped tree by hand):** the route built from a stop's name; the stops captured at the press; a
   stay that never ends, or that closes the drill-down; the ride surviving the sign-in prompt, or pressed under it;
   the ride's doors stepped (card#12038); the cab flattened to a front-on door, its side walls gone or off the palette, a surface
   painted inline, drawn as wide as a room, painted past its opening, its layer behind the leaves missing or over them,
