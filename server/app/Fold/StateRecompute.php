@@ -154,7 +154,7 @@ class StateRecompute
      *
      * @param  array<string, mixed>  $before  `SeatFacts::versionBearing($e->seatRef)`, sampled
      *                                        before the first write of this unit of work
-     * @return bool whether `state_version` was bumped (⇒ a `seat.delta` was published)
+     * @return bool whether `state_version` was bumped
      */
     public function after(FoldEvent $e, array $before): bool
     {
@@ -211,7 +211,7 @@ class StateRecompute
      * @param  bool  $owesRow  true for a job that must record its own cause even when the render
      *                         did not move — § 4.6's orphan close and quiescence both change
      *                         facts under a render that `link_state` may already be masking
-     * @return bool whether `state_version` was bumped (⇒ a `seat.delta` was published)
+     * @return bool whether `state_version` was bumped
      */
     public function forSeat(int $seatRef, array $before, string $cause, array $detail = [], bool $owesRow = false): bool
     {
@@ -271,7 +271,12 @@ class StateRecompute
         // The delta is ENQUEUED here, inside the writer's `Outbox::transaction()`, and inserted as
         // that transaction's last statement (card#9300): it commits with the version it announces
         // or not at all — the same mechanism, for the same reason, `App\Feed\SeatRetired` uses.
-        if ($bumped && $this->publish) {
+        //
+        // ⛔ NOTHING IS PUBLISHED FOR A SEAT THAT WAS ALREADY RETIRED (§ 4.10). Every read surface stops
+        // selecting it at `retired_at`, so a client holds no desk to apply the delta to and its fetch of
+        // the seat answers 404. Read off `$before` and not `$after`: the retirement act samples `$before`
+        // ahead of its own write, so the delta that announces the retirement is still published.
+        if ($bumped && $this->publish && $before['retired'] === null) {
             Publisher::seatDelta($seatRef, $before, $after);
         }
 

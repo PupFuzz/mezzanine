@@ -85,11 +85,9 @@ class At23RetiredSeatTest extends SweepTestCase
      * and the stored render is STILL `retired`, because `retired` short-circuits above both axes
      * (§ 4.2) — and the row is never deleted, whatever the purge does.
      *
-     * ⚠ AFTER card#9078 NOTHING RENDERS WHAT THIS DERIVES: the seat left every read surface at
-     * `retired_at`, so the sweeper's continued recompute of a retired seat now has no reader on
-     * the floor, and it still publishes a `seat.delta` on each pass that moves a version-bearing
-     * fact. That is the CURRENT behaviour, asserted here as current behaviour and not endorsed —
-     * it is reported as a finding on card#9078 rather than changed inside a card about removal.
+     * Nothing renders what this derives: the seat left every read surface at `retired_at`, and the
+     * test below holds that nothing is published for it either.
+     */
     public function test_the_axes_keep_deriving_underneath_and_the_row_is_never_deleted(): void
     {
         $this->deliver($this->cleanTurn());
@@ -116,6 +114,51 @@ class At23RetiredSeatTest extends SweepTestCase
         $this->assertNotNull($seat, 'the row survives its own retention window');
         $this->assertSame('decommissioned', $seat->retired_reason);
         $this->assertNotNull(DB::table('seat_state')->where('seat_ref', $this->seatRef)->first());
+    }
+
+    /**
+     * GREEN — the retirement's own two messages are the last a client is sent about the seat (§ 4.10).
+     * Its token is still accepted, so its reporter's events are still folded and versioned, and the
+     * sweeper still moves its `link_state`; neither puts a message on the feed.
+     */
+    public function test_nothing_is_published_for_a_seat_after_its_retirement(): void
+    {
+        $wire = new OutboxWire;
+
+        [$otherToken] = $this->issueToken(self::INSTALL, 'aimla-moodle');
+        $this->deliver($this->cleanTurn());
+        $this->fold();
+
+        $wire->forget();
+        $this->retire();
+
+        $this->assertCount(1, $wire->ofType('seat.retired'));
+        $deltas = $wire->deltasFor(self::INSTALL, self::SEAT);
+        $this->assertCount(1, $deltas);
+        $this->assertSame('retired', $deltas[0]['payload']['patch']['render_state']);
+
+        $wire->forget();
+        $version = (int) $this->state()->state_version;
+
+        // The fold's route, with a live seat's events beside it as the control.
+        $this->deliver($this->cleanTurn('after-retirement'));
+        $this->deliver($this->cleanTurn('other-session'), token: $otherToken, seat: 'aimla-moodle');
+        $this->fold();
+
+        $folded = (int) $this->state()->state_version;
+        $this->assertGreaterThan($version, $folded, 'the retired seat\'s events moved nothing, so nothing was at stake');
+        $this->assertNotSame([], $wire->deltasFor(self::INSTALL, 'aimla-moodle'));
+        $this->assertCount(0, $wire->deltasFor(self::INSTALL, self::SEAT), 'the fold published for a retired seat');
+
+        // The sweeper's route: both seats go `offline`.
+        $wire->forget();
+        $this->advanceServerClock(1000);
+        app(Sweep::class)->pass();
+
+        $this->assertSame('offline', $this->state()->link_state);
+        $this->assertGreaterThan($folded, (int) $this->state()->state_version);
+        $this->assertNotSame([], $wire->deltasFor(self::INSTALL, 'aimla-moodle'));
+        $this->assertCount(0, $wire->deltasFor(self::INSTALL, self::SEAT), 'the sweeper published for a retired seat');
     }
 
     /**
