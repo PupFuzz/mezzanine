@@ -244,12 +244,9 @@ final class SeatFacts
             'activity' => [
                 $s->last_activity_event_time, $s->last_activity_received_at, $s->last_activity_kind,
             ],
-            // `no_data_since` is § 8.2.1's derived member: non-null only on `stale`/`offline`, and
-            // then equal to `last_receipt_at`. The INPUT is excluded (it is one of the ten); a
-            // derived value computed from an excluded input is not itself excluded (§ 6.5).
-            'no_data_since' => in_array($s->link_state, ['stale', 'offline'], true)
-                ? $s->last_receipt_at
-                : null,
+            // The INPUT, `last_receipt_at`, is excluded (it is one of the ten); a derived value
+            // computed from an excluded input is not itself excluded (§ 6.5).
+            'no_data_since' => self::noDataSince($s),
             'seq_epoch' => $s->last_event_seq_epoch,
             'badges' => Badges::render($s),
             'badges_since' => Badges::since($s),
@@ -416,6 +413,18 @@ final class SeatFacts
         return DB::table('attention_requests')
             ->where('id', $state->open_attention_ref)
             ->value('opened_at');
+    }
+
+    /**
+     * § 8.2.1's `no_data_since` — `last_receipt_at`, and non-null ONLY when the link is `stale` or
+     * `offline`. The condition is the whole content of the field: on a live seat it would be a claim
+     * that data stopped when it did not. Raw, not wire-formatted, like `blockedSince()` above.
+     *
+     * @param  object  $state  a `seat_state` row
+     */
+    public static function noDataSince(object $state): ?string
+    {
+        return in_array($state->link_state, ['stale', 'offline'], true) ? $state->last_receipt_at : null;
     }
 
     /**
