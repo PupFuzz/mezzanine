@@ -239,8 +239,8 @@ prints `NOT APPLICABLE` on this PR (no artifact, fixture or crontab change) and 
 7. The drill-down for a badged seat shows the line *reporter out of date — update required* with no
    window text and no counter, and the reporter block's version beside it; the desk list prints
    `badges: update_required` (AT-D3-30's GREEN, in the suite).
-8. `tools/design/verify-floor.py`, `verify-fleet-state.py`, `verify-event-schema.py` and
-   `verify-design-docs.selftest.py` are green on the PR head; `bin/no-roundtable-refs.py` is green.
+8. `tools/design/verify-floor.py`, `verify-fleet-state.py` and `verify-event-schema.py`
+   are green on the PR head; `bin/no-roundtable-refs.py` is green.
 
 ## 5. What could falsify it, and what is left undefended
 

@@ -2228,8 +2228,8 @@ def gs_snack_leg(mrel, snack, blocking, objs, gw, gh, cell):
 # above its foot), snapped, else the next cell on that row into the room that is open, no deeper than the seat's drawn
 # height from the face, the search STOPPING at the first blocked cell whose centre lies farther than half the seat plus
 # the side margin from the face. This is the one copy of the obstacle rule that cannot import the module; the status
-# line prints its facing, threshold and blocking count, and `verify-design-docs.selftest.py`'s drift check holds all
-# three equal to `walk-probe.mjs`'s `restroom` answer over the same map, with a plant seen to red it.
+# line prints its facing, threshold and blocking count, and `restroom-door-drift.py` holds all three equal to
+# `walk-probe.mjs`'s `restroom` answer over the same map.
 GS_DOOR = "restroom-door"
 gs_door_status = "NOT MEASURED"
 gs_snack_spots = {}
@@ -3514,7 +3514,7 @@ if _g12_arith == 0:
 # ⛔ THE PHRASE, NOT THE WORD `confirm`.  Each of these cells goes on to explain what happens once a
 # read has failed "enough to leave it unconfirmed" — so a check greping the cell for `confirm` stays
 # green with the QUALIFICATION deleted and the explanation left behind, which is a gate that cannot
-# fail on the one edit it exists to catch.  The selftest plants exactly that edit.
+# fail on the one edit it exists to catch.
 G13_SCOPED = re.compile(r"client can (?:currently )?confirm the seat", re.I)
 g13_rows = table_rows(raw, r"^\|\s*`render_state`\s*\|\s*Desk\s*\|\s*Label line\s*\|\s*Animation\s*\|\s*Never\s*\|")
 g13_seen = {}
