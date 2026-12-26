@@ -55,7 +55,7 @@ final class RateLimiter
      */
     public function check(TokenBinding $binding, int $claimedEventCount): ?Refusal
     {
-        $requests = $this->hit(sprintf('ingest:req:%d', $binding->seatRef), self::REQUESTS_WINDOW_S, 1);
+        $requests = FixedWindow::hit($this->cache, sprintf('ingest:req:%d', $binding->seatRef), self::REQUESTS_WINDOW_S, 1);
 
         if ($requests > self::REQUESTS_LIMIT) {
             return Refusal::rateLimited(
@@ -66,7 +66,8 @@ final class RateLimiter
             );
         }
 
-        $events = $this->hit(
+        $events = FixedWindow::hit(
+            $this->cache,
             sprintf('ingest:ev:%d', $binding->seatRef),
             self::EVENTS_WINDOW_S,
             max(0, $claimedEventCount),
@@ -95,22 +96,11 @@ final class RateLimiter
      */
     public function hitFailedAuth(string $ip, string $route = 'ingest'): int
     {
-        return $this->hit(
+        return FixedWindow::hit(
+            $this->cache,
             $route.':authfail:'.hash('sha256', $ip),
             TokenResolver::FAILED_AUTH_WINDOW_S,
             1,
         );
-    }
-
-    /**
-     * @return int the window's running total INCLUDING this hit
-     */
-    private function hit(string $key, int $windowS, int $by): int
-    {
-        // `App\Support\FixedWindow` is the one home of the window-index mechanism; the read
-        // plane (`docs/design/FLEET-STATE.md` § 9) needs the identical one with different
-        // numbers, and two copies would be two chances to lose the property that a window
-        // releases and that a test can advance it.
-        return FixedWindow::hit($this->cache, $key, $windowS, $by);
     }
 }
