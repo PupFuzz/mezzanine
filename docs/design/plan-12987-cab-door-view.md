@@ -777,8 +777,8 @@ as each lands).
    fixture floors of § 6 asserting the cm readings in § 3.5's shape, the under-slab cell's absence, and the
    order on fixture B's partition-and-bookcase pair; `Building#mapless()` hoisted from the floor page's
    expression;
-   `PALETTE.view` in both themes and the selftest's drift leg; `wire/ride.js` `sceneRide()` adds `stop` (its
-   RED in `TheFloorsRideIsNavigationTest`); `cab-paint.js` `loadThemes()` beside `loadHousePalette()` and
+   `PALETTE.view` in both themes and the selftest's drift leg; `wire/ride.js` `sceneRide()` adds `stop` (held
+   by `TheFloorsRideIsNavigationTest`); `cab-paint.js` `loadThemes()` beside `loadHousePalette()` and
    the lobby walk's needles updated to follow every `THEMES` entry; `door-view.js` added to `DOOR_VIEW_ROOTS`.
    **As built:** the selftest is `tools/design/door-view.selftest.mjs`, wired into `design-doc-verifiers.yml`'s
    `design-artifact` job — its *fixtures* leg (§ 6's floors A, B — on the grid and dragged off it by each offset the
