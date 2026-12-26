@@ -338,8 +338,8 @@ class PurgeTest extends SweepTestCase
     public function test_current_state_and_counters_are_never_purged(): void
     {
         // § 6.7's "never" row, and § 4.10's reason for the most important member of it: "`seats` is
-        // retained forever; the 14 days is a READ FILTER, not a deletion, so an operator query can
-        // still find the row and its reason." A seat row also outlives its events deliberately —
+        // retained forever; the disappearance is a READ FILTER, not a deletion, so an operator query
+        // can still find the row and its reason." A seat row also outlives its events deliberately —
         // "a provisioned seat that has never reported must render, not vanish."
         $this->deliver($this->cleanTurn());
         $this->fold();

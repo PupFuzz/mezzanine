@@ -186,9 +186,7 @@ final class Counters
 
     /**
      * One statement, no read-modify-write, so concurrent ingest requests for one seat cannot lose
-     * an increment. The two dialects differ only in the conflict clause; the increment is bound
-     * rather than expressed through `VALUES(value)` (MySQL) or `excluded.value` (SQLite) so that
-     * one statement shape serves the § 6.1 version floor and everything above it.
+     * an increment: the first count inserts the row, and every later one adds to the stored value.
      *
      * `$increasedAt` is `seat_counters.last_increased_at`, and `null` for `global_counters`, which
      * has no such column because no badge is windowed on a fleet counter. It is the LATER of the
@@ -201,14 +199,13 @@ final class Counters
     private static function upsert(string $table, array $key, int $by, ?string $increasedAt): void
     {
         $now = now()->format('Y-m-d H:i:s.v');
-        $columns = array_keys($key) + [];
-        $conflict = implode(', ', $columns);
+        $columns = array_keys($key);
         $stamped = $increasedAt !== null;
 
         $sql = sprintf(
             'INSERT INTO %s (%s, value, updated_at%s) VALUES (%s, ?, ?%s)',
             $table,
-            $conflict,
+            implode(', ', $columns),
             $stamped ? ', last_increased_at' : '',
             implode(', ', array_fill(0, count($columns), '?')),
             $stamped ? ', ?' : '',
@@ -222,16 +219,9 @@ final class Counters
             $bindings[] = $increasedAt;
         }
 
-        $driver = DB::connection()->getDriverName();
-        $set = 'value = value + ?, updated_at = ?'.($stamped
+        $sql .= ' ON DUPLICATE KEY UPDATE value = value + ?, updated_at = ?'.($stamped
             ? ', last_increased_at = CASE WHEN last_increased_at IS NULL OR last_increased_at < ? THEN ? ELSE last_increased_at END'
             : '');
-
-        if ($driver === 'mysql' || $driver === 'mariadb') {
-            $sql .= ' ON DUPLICATE KEY UPDATE '.$set;
-        } else {
-            $sql .= sprintf(' ON CONFLICT (%s) DO UPDATE SET %s', $conflict, $set);
-        }
 
         $bindings[] = $by;
         $bindings[] = $now;

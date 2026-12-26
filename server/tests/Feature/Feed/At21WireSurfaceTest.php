@@ -122,8 +122,8 @@ class At21WireSurfaceTest extends FeedTestCase
 
     /**
      * § 8.2.4's `max_fold_lag_ms` population, which the section argues in terms: it is "the
-     * maximum over **the same population `seats_total` counts** — every seat not retired more than
-     * 14 days ago, NOT ONLY THE LIVE ONES … a `stale` seat 117 s behind would set `fleet.fold` to
+     * maximum over **the same population `seats_total` counts** — every seat no operator has
+     * retired, NOT ONLY THE LIVE ONES … a `stale` seat 117 s behind would set `fleet.fold` to
      * `lagging` while `max_fold_lag_ms` read `0`."
      *
      * Driven with exactly that seat: one that has gone silent AND is behind.

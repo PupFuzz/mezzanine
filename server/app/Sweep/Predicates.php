@@ -44,8 +44,7 @@ use Illuminate\Support\Facades\DB;
  *                                 and the last COMPLETED one.
  *
  * WHY THOSE TWO SHAPES AND NOT A BUCKET TABLE. A per-evaluation bucket row would put a second
- * row-write on the fold's hot path, written by two processes — a second A-B/B-A lock cycle on top
- * of the one already filed on card #7523 (below). Columns on this row add NO new statement:
+ * row-write on the fold's hot path. Columns on this row add NO new statement:
  * `record()` is already a `SELECT` plus one whole-row upsert, and every value below is computed in
  * PHP from the row it had already read.
  *
@@ -211,38 +210,19 @@ final class Predicates
      *                      `call_closed_by_wire`, and recording them one at a time would put 2N
      *                      statements on the fold's hot path for a value that is one addition.
      *
-     * ⛔ THIS IS A READ-MODIFY-WRITE AND IT IS NOT SAFE ON MariaDB. THE EARLIER JUSTIFICATION HERE
-     * WAS FALSE AND IS CORRECTED RATHER THAN SOFTENED — the fix is card #7523's (the store host),
-     * because the race is not reachable from the single-connection suite. ⚠ Card #7833's
-     * columns were chosen PARTLY so that this posture stays UNTOUCHED: they add state to a row this
-     * method already read and already rewrote whole — no new statement, no new writer, no new
-     * lock-order edge.
+     * ⛔ THIS IS A READ-MODIFY-WRITE, AND THE SEAT'S `seat_state` ROW LOCK IS WHAT MAKES IT SAFE. The
+     * run criterion needs the branch the PREVIOUS evaluation took, which is only readable from the row
+     * this write is about to overwrite, so it cannot be one statement as `Counters::upsert()` is.
      *
-     * `Counters::upsert` writes `value = value + ?` in ONE statement precisely so that concurrent
-     * writers for one seat cannot lose an increment. This method cannot do that: the run criterion
-     * needs the branch the PREVIOUS evaluation took, which is only readable from the row this write
-     * is about to overwrite.
+     * A seat's row has writers in more than one process: `call_closed_by_wire` is recorded by the fold
+     * (`Projector.php`) and by the sweeper's orphan close and quiescence (`Sweep.php`). The fold, the
+     * rebuild and the sweep each take the seat's `seat_state` lock as their transaction's FIRST
+     * statement (FLEET-STATE.md § 6.5), so two of them never run on one seat at once: no increment is
+     * lost here, and none of them can hold this row while it waits for `seat_state`. A new caller for
+     * a seat must hold that lock too.
      *
-     * What this docblock USED TO CLAIM made that safe was the write population — "the fold's § 6.5
-     * claim is `SKIP LOCKED` plus a cursor guard, so two workers never hold one seat". THAT LOCK
-     * EXCLUDES OTHER *FOLD* WORKERS AND NOTHING ELSE, and one of these predicates is written by
-     * two different PROCESSES (a second, `attention_resolved_by_wire`, was until card#9527):
-     *
-     *   `call_closed_by_wire`        fold `tool.end` (`Projector.php`) · sweeper orphan close and
-     *                                quiescence (`Sweep.php`)
-     *
-     * A fold transaction and a sweep transaction can therefore interleave on ONE row of
-     * `seat_predicates`: both read the same prior counts and the second write silently discards the
-     * first's increment. On MariaDB that is an ordinary lost update. The suite runs on MariaDB over
-     * ONE connection, so it cannot produce the interleaving — so this is REPORTED, not "tested and
-     * fine".
-     *
-     * ⚠ AND THE SAME TWO WRITERS TAKE THE TWO TABLES IN OPPOSITE ORDERS, which is a deadlock cycle
-     * and not merely a lost update. A sweep transaction writes `seat_predicates` (the orphan close)
-     * and then `seat_state` (the recompute). A fold transaction applies a WINDOW of events, so an
-     * earlier event's recompute writes `seat_state` before a later `tool.end` writes
-     * `seat_predicates`. Same seat, opposite order, both under row locks: A-B versus B-A.
-     * Carried onto card #7523 with the rest of the MariaDB-only exposure.
+     * Two writes are outside it. The `FLEET` row belongs to no seat and is recorded by the sweep pass
+     * alone. `alarm()` updates `alarm_since` and no count, and decides it again on every pass.
      */
     public static function record(int $seatRef, string $name, bool $branch, string $nowSql, int $times = 1): void
     {
