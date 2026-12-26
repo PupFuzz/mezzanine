@@ -511,8 +511,9 @@ for needed in ("docs/design/EVENT-SCHEMA.md", "fleet-reporter/fixtures/**",
                "bin/harness-fixture-drift.py", "tools/design/d1_appendix.py",
                "tools/design/verify-harness-facts.py"):
     eq(f"  … triggered on {needed}", True, f"'{needed}'" in wf)
-eq("  … on pull_request AND on push to the integration branches",
-   True, "pull_request:" in wf and "branches: [dev, main]" in wf)
+# The pull request run already tested what a merge puts on `dev`, so only `main` gets a push run.
+eq("  … on pull_request AND on push to the release branch alone",
+   (True, ["[main]"]), ("pull_request:" in wf, re.findall(r"(?m)^    branches: (.*)$", wf)))
 # CONTROL: the membership test above must be capable of the other answer.
 eq("  … and that path test REJECTS a path the workflow does not list (control)",
    False, "'docs/design/FLOOR.md'" in wf)

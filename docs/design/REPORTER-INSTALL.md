@@ -636,9 +636,9 @@ says; **all** = the three runners, **lin/win/mac** = that runner, **seat** = the
   cloud version history; `unlinked; overwrite best-effort` says so; revocation is the remedy.
 - **The agent opens the file with its Read tool**: forbidden in `AGENT-INSTALL.md`, enforced by nothing;
   R-all-12 keeps the sentence present.
-- **Three runners** triple the reporter workflow's wall time (`fleet-reporter.yml:60-62` records the
-  measured run time); the repository is public, so the minutes are not billed; the latency gate stays
-  Linux-only.
+- **Three runners** run the install suite three times, in jobs side by side
+  (`.github/workflows/fleet-reporter.yml`), so the cost is runner minutes rather than waiting; the
+  repository is public, so the minutes are not billed; the latency gate stays Linux-only.
 - **The two-layout upgrade** rests on the paths being D1's on both existing seats, which the runbook
   and the Windows section state and R-all-7 checks against fixtures of each layout, not against the
   live seats.

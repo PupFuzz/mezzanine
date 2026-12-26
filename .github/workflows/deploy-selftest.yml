@@ -39,8 +39,8 @@
 #
 # NO CREDENTIAL IS NEEDED BY ANY JOB HERE. The `deploy-selftest` job needs no network either:
 # bash + git + util-linux (flock, setsid) + psmisc (fuser) + the checkout, nothing else.
-# `env-mirror-differential` and `bash-floor` DO reach the network — packagist and ftp.gnu.org
-# (falling back to mirrors.kernel.org) respectively — and each says at its own header what it fetches and what a failed fetch means.
+# `env-mirror-differential` and `bash-floor` DO reach the network — packagist and, when its two shells
+# are not cached, ftp.gnu.org (falling back to mirrors.kernel.org) respectively — and each says at its own header what it fetches and what a failed fetch means.
 
 name: Deploy selftest
 
@@ -48,7 +48,13 @@ on:
   pull_request:
     types: [opened, reopened, synchronize]
   push:
-    branches: [dev, main]
+    branches: [main]
+
+# A newer run for the same pull request cancels the older one. Every other event gets a group of its
+# own (`github.run_id`), so a push run is never cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -116,7 +122,8 @@ jobs:
   # to it makes the floor's evidence drift silently; the GNU release tarball and its sha256 do not
   # move. The ubuntu-latest runner supplies the same GNU userland the deploy's real host has.
   #
-  # NEEDS NETWORK (ftp.gnu.org, or mirrors.kernel.org) AND A COMPILER, and nothing else — no credential, no registry login.
+  # NEEDS, when the cache below holds no shells for this run, NETWORK (ftp.gnu.org, or mirrors.kernel.org)
+  # AND A COMPILER, and nothing else — no credential, no registry login.
   # A download or a build that fails FAILS THE JOB: an unbuilt shell measures nothing, and a step
   # that cannot run is never a pass.
   bash-floor:
@@ -161,11 +168,31 @@ jobs:
           echo "below=$below"  >> "$GITHUB_OUTPUT"
           echo "bin/deploy.sh declares BASH_FLOOR=$floor; the control runs at $below"
 
+      # The two built shells, kept between runs. The key holds everything that decides what the build
+      # below produces: both versions, the runner image it compiles and links on, and this file, which
+      # carries the pinned checksums and the build options. No `restore-keys`: a near match would be a
+      # shell built from something else. `actions/cache` saves only when the job passes.
+      - name: Name the runner image the shells are built on
+        id: image
+        run: |
+          set -Eeuo pipefail
+          echo "name=${ImageOS:?the runner does not name its image}-${ImageVersion:?the runner does not name its image version}" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the two built shells
+        id: shells
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: |
+            /tmp/bash-${{ steps.floor.outputs.floor }}
+            /tmp/bash-${{ steps.floor.outputs.below }}
+          key: bash-floor-${{ steps.floor.outputs.floor }}-${{ steps.floor.outputs.below }}-${{ runner.arch }}-${{ steps.image.outputs.name }}-${{ hashFiles('.github/workflows/deploy-selftest.yml') }}
+
       # Two shells, from the GNU release tarballs, each pinned by sha256 — the checksums were read
       # from ftp.gnu.org and cross-checked against mirrors.kernel.org (the fallback source), so
       # the pin is a transport check and not a second copy of a number nobody verified. An
       # unpinned download compiled and RUN in CI is the shape this avoids.
       - name: Build GNU bash at the floor and at the minor below it
+        if: steps.shells.outputs.cache-hit != 'true'
         env:
           FLOOR: ${{ steps.floor.outputs.floor }}
           BELOW: ${{ steps.floor.outputs.below }}
@@ -207,29 +234,25 @@ jobs:
                 CFLAGS="-O1 -std=gnu89 -Wno-implicit-function-declaration -Wno-implicit-int -Wno-incompatible-pointer-types -Wno-int-conversion -Wno-return-mismatch" \
                 && make -j"$(nproc)" && make install ) > "/tmp/build-$v.log" 2>&1 \
               || { echo "::error::building bash $v failed — the last lines of /tmp/build-$v.log follow. An unbuilt shell measures nothing, so this is never a pass."; tail -40 "/tmp/build-$v.log"; exit 1; }
-            mkdir -p "/tmp/path-$v"; ln -sf "/tmp/bash-$v/bin/bash" "/tmp/path-$v/bash"
             echo "built: $("/tmp/bash-$v/bin/bash" -c 'echo "$BASH_VERSION"')"
           done
 
+      # BOTH RUNS AT ONCE, in one step, so `bash-floor` stays one job whose own result is the verdict.
+      # The runs share no state: each suite keeps its fixtures, stubs, locks and daemons in a temp dir
+      # of its own and signals only what it started there. The control's tree is copied and edited
+      # before either starts, and each run writes its own log.
+      #
       # AT THE FLOOR: the whole suite, with that bash FIRST ON PATH so the re-exec after the
       # checkout runs the same interpreter rather than the runner's own. It must pass.
       # ⛔ NOT VERIFIED HERE ON card#9932's BLOCK-FULL SECTION IS A HARD FAILURE HERE TOO — same
       # reasoning as the `deploy-selftest` job's own step of this name; not restated.
-      - name: The suite passes on bash ${{ steps.floor.outputs.floor }} — the floor
-        env:
-          FLOOR: ${{ steps.floor.outputs.floor }}
-        run: |
-          set -Eeuo pipefail
-          "/tmp/bash-$FLOOR/bin/bash" -c 'echo "measuring with: $BASH_VERSION"'
-          PATH="/tmp/path-$FLOOR:$PATH" "/tmp/bash-$FLOOR/bin/bash" bin/deploy.selftest.sh 2>&1 | tee /tmp/floor-run.log
-          if grep -q 'NOT VERIFIED HERE  card#9932: a filesystem out of BLOCKS could not be produced on this runner' /tmp/floor-run.log; then
-            echo "::error::the card#9932 block-full-filesystem section did NOT run on bash $FLOOR — see the deploy-selftest job's step of this name for what that means and why it is a hard failure."
-            exit 1
-          fi
-
+      #
       # THE CONTROL, one minor below — in a COPY of the tree whose BASH_FLOOR is lowered to match,
       # so the gate is not what stops it. It must FAIL, and this step fails if it passes.
-      - name: The same suite FAILS on bash ${{ steps.floor.outputs.below }} — the control
+      #
+      # Both runs are waited for and both are judged before the step exits, so a red names every half
+      # that went wrong.
+      - name: The suite passes on bash ${{ steps.floor.outputs.floor }}, the floor, and FAILS on bash ${{ steps.floor.outputs.below }}, the control
         env:
           BELOW: ${{ steps.floor.outputs.below }}
           FLOOR: ${{ steps.floor.outputs.floor }}
@@ -245,25 +268,55 @@ jobs:
           # the value cannot satisfy it.
           grep -qx "BASH_FLOOR=$BELOW" /tmp/below-tree/bin/deploy.sh \
             || { echo "::error::the below-floor tree still does not declare BASH_FLOOR=$BELOW, so this run would measure the GATE refusing rather than the constructs failing. The sed above did not match; fix it before reading anything into the result."; grep -n '^BASH_FLOOR=' /tmp/below-tree/bin/deploy.sh || true; exit 1; }
-          "/tmp/bash-$BELOW/bin/bash" -c 'echo "measuring with: $BASH_VERSION"'
-          rc=0
+          # Built in this run or restored, each shell must be the version it is measured as.
+          for v in "$FLOOR" "$BELOW"; do
+            got="$("/tmp/bash-$v/bin/bash" -c 'echo "$BASH_VERSION"')"
+            case "$got" in
+              "$v".*) echo "measuring with: $got" ;;
+              *) echo "::error::/tmp/bash-$v/bin/bash is bash '$got', not $v, so this run would not measure what it names"; exit 1 ;;
+            esac
+            mkdir -p "/tmp/path-$v"; ln -sf "/tmp/bash-$v/bin/bash" "/tmp/path-$v/bash"
+          done
+
+          PATH="/tmp/path-$FLOOR:$PATH" "/tmp/bash-$FLOOR/bin/bash" bin/deploy.selftest.sh > /tmp/floor-run.log 2>&1 &
+          floor_pid=$!
           ( cd /tmp/below-tree && PATH="/tmp/path-$BELOW:$PATH" "/tmp/bash-$BELOW/bin/bash" bin/deploy.selftest.sh ) \
-            > /tmp/below-run.log 2>&1 || rc=$?
-          tail -40 /tmp/below-run.log
-          if [ "$rc" -eq 0 ]; then
-            echo "::error::bin/deploy.sh's self-test PASSED on bash $BELOW, so $FLOOR is not the floor — it is merely a version that works. Lower BASH_FLOOR to what the suite really needs, or find the construct that should have failed here."
-            exit 1
+            > /tmp/below-run.log 2>&1 &
+          below_pid=$!
+          floor_rc=0; wait "$floor_pid" || floor_rc=$?
+          below_rc=0; wait "$below_pid" || below_rc=$?
+          bad=0
+
+          echo "── bash $FLOOR, the floor: exit $floor_rc ──"
+          cat /tmp/floor-run.log
+          if [ "$floor_rc" -ne 0 ]; then
+            echo "::error::bin/deploy.sh's self-test exited $floor_rc on bash $FLOOR, the floor, where it must pass. Its output is above."
+            bad=1
           fi
-          # ⛔ AND THE OUTCOME IS ASSERTED, NOT THE EXIT CODE. Any non-zero rc would otherwise read as
+          if grep -q 'NOT VERIFIED HERE  card#9932: a filesystem out of BLOCKS could not be produced on this runner' /tmp/floor-run.log; then
+            echo "::error::the card#9932 block-full-filesystem section did NOT run on bash $FLOOR — see the deploy-selftest job's step of this name for what that means and why it is a hard failure."
+            bad=1
+          fi
+
+          echo "── bash $BELOW, the control: exit $below_rc ──"
+          tail -40 /tmp/below-run.log
+          # ⛔ THE OUTCOME IS ASSERTED, NOT THE EXIT CODE. Any non-zero rc would otherwise read as
           # discrimination — including a run that died for a reason with nothing to do with bash's
           # version (a harness construct, a runner image change, a tool that stopped being installed).
           # The suite's own summary line is the evidence that it RAN and that its ASSERTIONS are what
           # failed; a run that never reached the summary measured nothing.
-          grep -Eq 'assertions, [0-9]+ FAILED$' /tmp/below-run.log \
-            || { echo "::error::the below-floor run exited $rc without reaching its own 'N assertions, M FAILED' summary, so it did not measure the floor — it broke. The tail above is what it printed; this is never a pass."; exit 1; }
-          echo "control discriminated: on bash $BELOW the suite ran and its own assertions failed — $(grep -Eo 'assertions, [0-9]+ FAILED$' /tmp/below-run.log) — where on bash $FLOOR the same suite passed in full."
-          echo "the assertions the control reds on, deduplicated — read them for HOW MANY SITES they come from, since a denominator of one would make the floor unfalsifiable:"
-          grep -E '^  FAIL ' /tmp/below-run.log | sed 's/ —.*//' | sort -u
+          if [ "$below_rc" -eq 0 ]; then
+            echo "::error::bin/deploy.sh's self-test PASSED on bash $BELOW, so $FLOOR is not the floor — it is merely a version that works. Lower BASH_FLOOR to what the suite really needs, or find the construct that should have failed here."
+            bad=1
+          elif ! grep -Eq 'assertions, [0-9]+ FAILED$' /tmp/below-run.log; then
+            echo "::error::the below-floor run exited $below_rc without reaching its own 'N assertions, M FAILED' summary, so it did not measure the floor — it broke. The tail above is what it printed; this is never a pass."
+            bad=1
+          else
+            echo "the control ran and its own assertions failed on bash $BELOW — $(grep -Eo 'assertions, [0-9]+ FAILED$' /tmp/below-run.log)."
+            echo "the assertions the control reds on, deduplicated — read them for HOW MANY SITES they come from, since a denominator of one would make the floor unfalsifiable:"
+            grep -E '^  FAIL ' /tmp/below-run.log | sed 's/ —.*//' | sort -u
+          fi
+          exit "$bad"
 
   # ── the mirror, held against the parser it mirrors ──────────────────────────────────────────────────
   # `bin/deploy.sh` re-implements, in bash, the part of vlucas/phpdotenv that decides where a `.env` line
