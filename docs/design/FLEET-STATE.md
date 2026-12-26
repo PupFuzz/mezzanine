@@ -6485,7 +6485,8 @@ checkable at the wire.
 ## 11. Acceptance tests
 
 Each test names **what to build, what to break to make it RED, and what GREEN asserts.** A test never
-seen to fail is not evidence; it is a decoration that reports the harness ran. Every test here runs
+seen to fail is not evidence; it is a decoration that reports the harness ran. So its builder shows it
+failing once, by hand, on the break its RED names; the suite need not keep that break. Every test here runs
 against the pinned test database ([§ 6.2](#62-database-names-pinned-and-published)) — which is itself
 [AT-D2-14](#at-d2-14-the-store-is-pinned-and-the-pin-bites)'s subject, and that is why AT-D2-14 is the
 one that must pass first.
