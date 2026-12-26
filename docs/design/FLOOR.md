@@ -1852,8 +1852,8 @@ the new floor. ⛔ The seat segment is still `seat_id`, unique site-wide among l
 **The redirect above is on the FLOOR segment and preserves the seat segment**, so the drill-down
 form is covered by *no link dies* too: `/floor/{room}/{seat_id}` arrives at
 `/floor/{floor}/{seat_id}` with the seat untouched, and a published drill-down link resolves for the
-same reason a published floor link does. ⭐ **The `/floor/{floor}` route is served** — [Appendix
-B](#appendix-b--what-an-implementer-builds-from-this) row 8's floor page, landed with card#7341 step 8:
+same reason a published floor link does. ⭐ **The `/floor/{floor}` route is served** —
+[Appendix B](#appendix-b--what-an-implementer-builds-from-this) row 8's floor page, landed with card#7341 step 8:
 the route inside the `auth`+`mfa` middleware group, `resources/views/floor.blade.php`, and
 `server/public/js/floor/main.js` over the hoisted page `floor/floor-page.js`, which constructs the client protocol with a real `EventSource` and
 its stream recovery. The redirect above is performed by that page, from the floor screen's own
@@ -11080,8 +11080,8 @@ only a browser shows. A clause headed BY EYE has no test: a person reads it on t
   length re-summed from its points (H12); the turn's stand is at the anchor, the press at its point, the wait at the
   spot and every other stand and the cab at the threshold; A2's own wait (its queue part's) is its seeded draw,
   re-drawn through `resources/characters/seed.js`'s own `draw()` (H4); and a walk drawn ALONE has the leaves open on
-  it that many frames after its press, or as it reaches its spot when that is later, its door frames [§
-  12](#12-every-number-and-where-it-comes-from)'s *Elevator leaves* row from then.
+  it that many frames after its press, or as it reaches its spot when that is later, its door frames
+  [§ 12](#12-every-number-and-where-it-comes-from)'s *Elevator leaves* row from then.
 - **GREEN — the desk under the walk:** In return-from-stale, under A1's walk the desk draws the empty chair with the
   applied object's label line and chip, and the paint-only refresh at the walk's last frame draws the character,
   drains no journal entry and writes no log row.
@@ -11124,8 +11124,8 @@ only a browser shows. A clause headed BY EYE has no test: a person reads it on t
   inbound under it, and ends with the person seated;
   [AT-D3-36](#at-d3-36-a-main-agent-that-starts-working-again-on-its-way-out-turns-back-to-its-desk) owns the
   turn-round leg by leg.
-- **BY EYE — what else cancels:** a resync that returns the seat, a desk re-slotted under the walk ([§
-  3.3](#33-collision-displacement-and-why-a-desk-move-is-itself-an-event), its A16 drawn as a jump), a `room.map`
+- **BY EYE — what else cancels:** a resync that returns the seat, a desk re-slotted under the walk (
+  [§ 3.3](#33-collision-displacement-and-why-a-desk-move-is-itself-an-event), its A16 drawn as a jump), a `room.map`
   that moves the desk or changes the floor under the path, a layout that moves the elevator, the stilled floor and
   row 5's condition each draw no walker from the render that touches the seat, and its desk as the applied object
   has it.
@@ -12425,9 +12425,9 @@ is the operator's reading of the preview and of the sandbox, recorded on the car
 
 ### AT-D3-34 the elevator queue stands clear of the doors, and a rider steps out before anyone steps in
 
-*Designed for card#12793 (2026-11-02) and built 2026-11-04 on the operator's answers to [§
-14](#14-open-questions-for-the-review-loop) item 47, at [Appendix
-B](#appendix-b--what-an-implementer-builds-from-this) row 37. The queue's spacing and boarding are held by
+*Designed for card#12793 (2026-11-02) and built 2026-11-04 on the operator's answers to
+[§ 14](#14-open-questions-for-the-review-loop) item 47, at
+[Appendix B](#appendix-b--what-an-implementer-builds-from-this) row 37. The queue's spacing and boarding are held by
 [AT-D3-23](#at-d3-23-a-seat-leaves-by-the-elevator-and-returns-by-it)'s queue GREEN. A clause headed BY EYE has no
 test: a person reads it on the running floor. The look of the waiting line and of a rider stepping out past it is
 the operator's reading of the preview and of the sandbox, recorded on the card, and no clause below asserts it.*
