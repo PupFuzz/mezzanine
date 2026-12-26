@@ -6,14 +6,11 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
- * The one write-site for a call the SERVER closes, with no `tool.end` behind it: the session's end
- * (`Projector::sessionEnd()`), the orphan ceiling and offline quiescence (`Sweep`).
+ * The one write-site for a call the SERVER closes, with no `tool.end` behind it. Each caller records its
+ * own counters and the `call_closed_by_wire` predicate.
  *
  * The call's `applied_*` triple is left alone: it orders the seat's own events, and this close is an
  * inference the seat's late `tool.end` may still override (D1 § 12.5).
- *
- * It writes the ledger rows and nothing else. Each caller records its own counters and the
- * `call_closed_by_wire` predicate.
  */
 final class ServerClose
 {
