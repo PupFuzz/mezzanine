@@ -9,6 +9,7 @@ use App\Fold\Derivation;
 use App\Fold\SeatFacts;
 use App\Fold\StateRecompute;
 use App\Ingest\Counters;
+use App\Support\ExceptionFacts;
 use Illuminate\Contracts\Database\ConcurrencyErrorDetector;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -146,10 +147,10 @@ final class Sweep
                 // § 7.2 declares it as `sweep_seat_error`.
                 $failed++;
 
-                Log::error('sweep: seat pass failed; continuing', [
+                rescue(fn () => Log::error('sweep: seat pass failed; continuing', [
                     'seat_ref' => (int) $seatRef,
-                    'exception' => $e,
-                ]);
+                    ...ExceptionFacts::of($e),
+                ]), report: false);
 
                 Counters::seat((int) $seatRef, 'sweep_seat_error');
             }
@@ -185,7 +186,7 @@ final class Sweep
     {
         Counters::seat($seatRef, 'sweep_seat_contended');
 
-        Log::info('sweep: seat contended ('.$why.'); yielding to the next pass', ['seat_ref' => $seatRef]);
+        rescue(fn () => Log::info('sweep: seat contended ('.$why.'); yielding to the next pass', ['seat_ref' => $seatRef]), report: false);
     }
 
     /**

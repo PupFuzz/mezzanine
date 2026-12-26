@@ -5,6 +5,7 @@ namespace App\Fold;
 use App\Feed\Outbox;
 use App\Ingest\Counters;
 use App\Ingest\IngestPipeline;
+use App\Support\ExceptionFacts;
 use Illuminate\Contracts\Database\ConcurrencyErrorDetector;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -496,30 +497,20 @@ final class Fold
     /**
      * Log why the event in `$row` was quarantined: the one record of what to fix before a rebuild.
      * Called after the quarantine has committed, so a quarantine that yielded and is retried on a later
-     * pass logs once.
+     * pass logs once. The event's ids find the stored event, whose own text is not in the line.
      *
-     * ⛔ THE EXCEPTION'S MESSAGE IS LEFT OUT, and so is the exception itself, whose rendering includes it.
-     * A `QueryException`'s message carries the statement with its bound values — descriptors, titles —
-     * and the connection's host and database. Its class, its code (the SQLSTATE of a store error) and
-     * its place carry none of that, and the event's ids find the stored event.
+     * The call is rescued: a log that cannot be written would otherwise end the process, and the fold of
+     * every seat with it.
      */
     private function logQuarantined(int $seatRef, object $row, \Throwable $cause): void
     {
-        // The innermost line of this application's own code: a store error is thrown from the
-        // framework's connection class whatever statement caused it. This class is on every such
-        // trace, so there is always one.
-        $frame = collect([['file' => $cause->getFile(), 'line' => $cause->getLine()], ...$cause->getTrace()])
-            ->first(fn (array $frame) => str_starts_with($frame['file'] ?? '', app_path().'/'));
-
-        Log::error('fold: an event raised twice and is quarantined; fix the cause, then rebuild the seat', [
+        rescue(fn () => Log::error('fold: an event raised twice and is quarantined; fix the cause, then rebuild the seat', [
             'seat_ref' => $seatRef,
             'event_ref' => (int) $row->id,
             'event_id' => $row->event_id,
             'kind' => $row->kind,
-            'exception' => $cause::class,
-            'code' => $cause->getCode(),
-            'at' => substr($frame['file'], strlen(base_path()) + 1).':'.$frame['line'],
-        ]);
+            ...ExceptionFacts::of($cause),
+        ]), report: false);
     }
 
     /**
@@ -622,11 +613,11 @@ final class Fold
 
                 Counters::seat($seatRef, 'fold_quarantine_recompute_error');
 
-                Log::error('fold: the quarantine recompute raised; the event is quarantined without its transition row', [
+                rescue(fn () => Log::error('fold: the quarantine recompute raised; the event is quarantined without its transition row', [
                     'seat_ref' => $seatRef,
                     'event_ref' => (int) $row->id,
-                    'exception' => $e,
-                ]);
+                    ...ExceptionFacts::of($e),
+                ]), report: false);
             }
         });
     }

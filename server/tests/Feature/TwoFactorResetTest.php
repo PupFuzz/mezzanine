@@ -543,7 +543,11 @@ class TwoFactorResetTest extends TestCase
         // And nothing usable was left behind: the row is discarded with the undelivered code.
         $this->assertSame(0, DB::table(TwoFactorReset::TABLE)->whereNull('consumed_at')->count());
 
-        $this->assertStringContainsString('two-factor reset code could not be sent', $this->log());
+        // The failure is logged by its class and place. The refusal's own words name the mail host.
+        $log = $this->log();
+        $this->assertStringContainsString('two-factor reset code could not be sent', $log);
+        $this->assertStringContainsString('TransportException', $log);
+        $this->assertStringNotContainsString('127.0.0.1:2525', $log);
     }
 
     // ── The mail prerequisite, on the live path ─────────────────────────────────────────────

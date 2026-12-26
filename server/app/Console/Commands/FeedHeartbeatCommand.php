@@ -6,6 +6,7 @@ use App\Feed\FeedHeartbeat;
 use App\Feed\Publisher;
 use App\Fold\Clock;
 use App\Read\FleetHealth;
+use App\Support\ExceptionFacts;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Log;
 
@@ -56,9 +57,7 @@ class FeedHeartbeatCommand extends Command
         try {
             $fleet = FleetHealth::build(Clock::toMs(Clock::sql(now())));
         } catch (\Throwable $e) {
-            Log::error('mezzanine.feed: the store could not be read; publishing db=down', [
-                'error' => $e->getMessage(),
-            ]);
+            Log::error('mezzanine.feed: the store could not be read; publishing db=down', ExceptionFacts::of($e));
 
             $fleet = FleetHealth::down();
         }
@@ -76,7 +75,7 @@ class FeedHeartbeatCommand extends Command
         try {
             Publisher::heartbeatTick($fleet);
         } catch (\Throwable $e) {
-            Log::error('mezzanine.feed: could not write feed.heartbeat', ['error' => $e->getMessage()]);
+            Log::error('mezzanine.feed: could not write feed.heartbeat', ExceptionFacts::of($e));
         }
     }
 }

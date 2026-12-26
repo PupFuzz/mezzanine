@@ -14,6 +14,7 @@ use App\Read\SeatObject;
 use App\Read\SeatRow;
 use App\Read\Snapshot;
 use App\Read\TimelineCursor;
+use App\Support\ExceptionFacts;
 use App\Sweep\Predicates;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
@@ -190,9 +191,7 @@ class FleetController extends Controller
                 'fleet' => FleetHealth::build($this->nowMs(), withCounters: true),
             ];
         } catch (QueryException $e) {
-            Log::error('mezzanine.read: the fleet store could not be read on /api/fleet/health', [
-                'error' => $e->getMessage(),
-            ]);
+            Log::error('mezzanine.read: the fleet store could not be read on /api/fleet/health', ExceptionFacts::of($e));
 
             // § 8.2.4 declares `db: "down"` with `counters: null` reachable ON THIS OBJECT, and
             // declares five of its other members non-null while every one of them is read from

@@ -4,6 +4,7 @@ namespace App\Ingest;
 
 use App\Read\SeatIdentity;
 use App\Support\Anchored;
+use App\Support\ExceptionFacts;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -180,7 +181,7 @@ final class TokenResolver
         } catch (\Throwable $e) {
             Log::warning('mezzanine.ingest: could not record token last_used_at', [
                 'token_id' => $tokenId,
-                'error' => $e->getMessage(),
+                ...ExceptionFacts::of($e),
             ]);
         }
     }
