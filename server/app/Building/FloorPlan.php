@@ -57,7 +57,7 @@ final class FloorPlan
 
     /**
      * @param  list<array{floor: string, rooms: list<array<string, mixed>>}>  $floors  normalised floors, as `App\Building\BuildingLayout` produces them
-     * @param  array<string, array{width: int, height: int}>  $extents  each placed room's footprint in pixels
+     * @param  array<string, array{width: int, height: int}>  $extents  every placed room's footprint in pixels, as `App\Building\RoomExtents::resolve()` answers it or refuses by name
      *
      * @throws InvalidBuildingLayout naming both rooms, their floor and both footprints
      */
@@ -72,22 +72,6 @@ final class FloorPlan
                 }
 
                 $install = (string) $room['install'];
-
-                // A placed room with no extent is not this class's refusal to make: the caller
-                // that resolved the extents said what it could and could not answer for, and a
-                // silent skip here would be this check reporting clean over a room it never
-                // measured. `App\Building\RoomExtents` refuses first, by name.
-                if (! isset($extents[$install])) {
-                    throw new InvalidBuildingLayout(sprintf(
-                        'Room `%s` is placed on floor `%s` and no extent was resolved for it, so '
-                        .'the overlap check would have passed over it without measuring it '
-                        .'(docs/design/FLOOR.md § 4.6). This is a bug in the caller rather than a '
-                        .'defect in the layout: App\Building\RoomExtents owns the answer and '
-                        .'refuses by name when it has none.',
-                        $install,
-                        $floor['floor'],
-                    ));
-                }
 
                 $placed[] = [
                     'install' => $install,
