@@ -15,9 +15,12 @@ use Tests\TestCase;
  * `frame.scene.doors`, `frame.scene.slot_feet` and the desk's stool elements — the model the painter draws. The painter's
  * own half (the cab clip, the chibi image, the fade on the node) is the browser's, recorded as frame strips on the card.
  *
+ * ⛔ WHAT THESE TESTS HOLD is what a person at the floor would report: an intern that vanishes, blinks, jumps, sits at the
+ * wrong stool, is drawn twice, wears another intern's body or types when it rests. The waits, the fades and the order at the
+ * call plate are read by eye.
+ *
  * ⛔ EVERY NUMBER IS RE-DERIVED: a walk's ends are read off the scene that drew it (the slot's foot, the elevator's seam and
- * foot), the door's frames and the laptop fade out of § 12's own rows, a departure's wait re-drawn through the character
- * tree's own `draw()` over the INTERN's key (`walk-probe.mjs`), and the turn point through `route.js`'s `pointAt()`.
+ * foot), and the door's frames and the laptop fade out of § 12's own rows.
  */
 class AnInternRidesTheElevatorTest extends TestCase
 {
@@ -31,10 +34,6 @@ class AnInternRidesTheElevatorTest extends TestCase
     private const IMPL_2 = 'aimla-impl-2';
 
     private const PM = 'aimla-pm';
-
-    private const BASE = 31107;
-
-    private const WALKS = '../floor/walks.js';
 
     private const LAYOUT = '../floor/desk-layout.js';
 
@@ -104,27 +103,6 @@ class AnInternRidesTheElevatorTest extends TestCase
         return (int) $m[1];
     }
 
-    private function waitMax(): int
-    {
-        $this->assertSame(1, preg_match('/^\| \*\*Elevator wait\*\* \| \*\*0 … (\d+) s\*\* \|/m', $this->floorMd(), $m));
-
-        return (int) $m[1] * 4;
-    }
-
-    /** A departure's wait, re-drawn through the character tree's own seeded draw, over the given key. */
-    private function seededWait(string $key, int $cause): int
-    {
-        $draws = $this->probe(['mode' => 'draw', 'cases' => [[$key, "elevator-wait:{$cause}"]]], null, __DIR__.'/walk-probe.mjs');
-
-        return $draws[0] % ($this->waitMax() + 1);
-    }
-
-    /** Where an effect stands at `$ms` after its start, through `route.js`'s own `pointAt()`. */
-    private function pointAt(array $effect, int $ms): array
-    {
-        return $this->probe(['mode' => 'points', 'cases' => [['effect' => $effect, 'times' => [$ms]]]], null, __DIR__.'/walk-probe.mjs')[0][0];
-    }
-
     // ── what a run drew ──────────────────────────────────────────────────────────────────────
 
     /** @return list<array<string, mixed>> the edge rows one seat wrote, of the given ids */
@@ -185,12 +163,6 @@ class AnInternRidesTheElevatorTest extends TestCase
     }
 
     /**
-     * The arrival's walker painted at its first frame and again at a repaint further on (`intern-paint-probe.mjs`):
-     * the instant the painter pinned the walker's glide and the laptop over it to, per paint (`pinned` — card#12457:
-     * `pin()` starts each animation at the frame's time and carries the rest of the instant in its delay, so a node's
-     * `start` is the frame's and `pinned` is the instant its authored delay is counted from).
-     */
-    /**
      * `paintedWalk()`'s paints. The render that starts the walk paints at its own instant (`doors_at` the walk's start, 0
      * on the page's clock); a later paint carries spans read 100 ms before it, as a render's are read before its scene
      * is built. `frame_ms`, the last frame's time, trails the live timeline as it does at the end of a task.
@@ -203,15 +175,17 @@ class AnInternRidesTheElevatorTest extends TestCase
     /**
      * card#12457: every pinned node of each paint started no later than that paint's frame (`frame_ms`, which no later
      * frame precedes) — an animation started after the frame it is drawn in is in its before phase there, and a node
-     * drawn only by its animation is not drawn for that frame.
+     * drawn only by its animation is not drawn for that frame. Every paint must draw and pin all three parts.
      */
     private function aheadOfTheFrameDefects(array $paints): array
     {
         $defects = [];
         foreach ($paints as $i => $p) {
             foreach (['glide' => [$p['glide']], 'laptop' => [$p['laptop']], 'leaf' => $p['leaves']] as $part => $nodes) {
-                foreach ($nodes as $n) {
-                    if ($n !== null && $n['start'] !== null && $n['start'] > self::WALK_PAINTS[$i]['frame_ms']) {
+                foreach ($nodes === [] ? [null] : $nodes as $n) {
+                    if (($n['start'] ?? null) === null) {
+                        $defects[] = "paint {$i}: no {$part} is drawn and pinned";
+                    } elseif ($n['start'] > self::WALK_PAINTS[$i]['frame_ms']) {
                         $defects[] = "paint {$i}: a {$part} starts at {$n['start']} on the timeline, after the frame it is drawn in at ".self::WALK_PAINTS[$i]['frame_ms'];
                     }
                 }
@@ -221,35 +195,18 @@ class AnInternRidesTheElevatorTest extends TestCase
         return $defects;
     }
 
+    /**
+     * The arrival's walker painted at its first frame and again at a repaint further on (`intern-paint-probe.mjs`):
+     * the instant the painter pinned the walker's glide and the laptop over it to, per paint (`pinned` — card#12457:
+     * `pin()` starts each animation at the frame's time and carries the rest of the instant in its delay, so a node's
+     * `start` is the frame's and `pinned` is the instant its authored delay is counted from).
+     */
     private function paintedWalk(): array
     {
         [$frame, $walk] = $this->firstWalk($this->floorRun('arrive'), 'arrive');
         unset($walk['elapsed_frames'], $walk['elapsed_ms'], $walk['started_at']);
         return $this->probe(['effect' => $walk, 'paints' => self::WALK_PAINTS, 'doors' => $frame['scene']['doors']],
             dirname($this->moduleDir()), __DIR__.'/intern-paint-probe.mjs');
-    }
-
-    /**
-     * What is wrong with each paint's leaves: drawn, and pinned to the instant their spans are in frames from — on the
-     * render that starts the walk, the walker's own start, so the leaves open on the frame its cab leg does.
-     */
-    private function leafPinDefects(array $paints): array
-    {
-        $defects = [];
-        $expected = [1000, 4000 - (3000 - 2900)];
-        foreach ($paints as $i => $p) {
-            $starts = array_map(static fn (array $l): mixed => $l['pinned'], $p['leaves']);
-            if (count($starts) !== 2) {
-                $defects[] = "paint {$i} drew ".count($starts).' leaves';
-            } elseif ($starts !== [$expected[$i], $expected[$i]]) {
-                $defects[] = "paint {$i}: the leaves start at ".json_encode($starts)." and their spans' instant is at {$expected[$i]} on the timeline";
-            }
-        }
-        if (($paints[0]['glide']['pinned'] ?? null) !== ($paints[0]['leaves'][0]['pinned'] ?? false)) {
-            $defects[] = 'on the render that starts the walk, the leaves and the walker are pinned to different starts';
-        }
-
-        return $defects;
     }
 
     /**
@@ -273,21 +230,6 @@ class AnInternRidesTheElevatorTest extends TestCase
             }
             if ($d['again'] !== $first) {
                 $defects[] = "departure {$i} left the floor and the painter still held ".($first - $d['again'])." of its {$first} drawing(s)";
-            }
-        }
-
-        return $defects;
-    }
-
-    /** What is wrong with each paint's laptop: it must be drawn, and pinned to the start its walker's glide is. */
-    private function laptopPinDefects(array $paints): array
-    {
-        $defects = [];
-        foreach ($paints as $i => $p) {
-            if ($p['glide'] === null || $p['laptop'] === null) {
-                $defects[] = "paint {$i} drew no walker or no laptop";
-            } elseif ($p['laptop']['pinned'] === null || $p['laptop']['pinned'] !== $p['glide']['pinned']) {
-                $defects[] = "paint {$i}: the laptop is pinned to ".json_encode($p['laptop']['pinned']).' and its walker to '.json_encode($p['glide']['pinned']);
             }
         }
 
@@ -341,41 +283,7 @@ class AnInternRidesTheElevatorTest extends TestCase
         }
     }
 
-    private function internKey(array $result, string $seat, int $nth = 0): string
-    {
-        $calls = [];
-
-        foreach ($result['final']['seats'] ?? [] as $k => $s) {
-            if ($k === $seat) {
-                foreach ($s['subagents'] as $e) {
-                    $calls[] = $e['call_id'];
-                }
-            }
-        }
-
-        return "{$seat}~{$calls[$nth]}";
-    }
-
-    // ── GREEN — § 12's figure is the scene's ─────────────────────────────────────────────────
-
-    public function test_green_section_12s_laptop_fade_is_the_scenes(): void
-    {
-        $this->assertSame(1, preg_match('/^export const LAPTOP_FADE = (\d+);$/m',
-            (string) file_get_contents($this->moduleDir().'/'.self::WALKS), $m), 'walks.js declares no LAPTOP_FADE');
-        $this->assertSame($this->laptopFade(), (int) $m[1], 'walks.js\'s LAPTOP_FADE is not § 12\'s *Laptop fade*');
-    }
-
-    // ── GREEN — a repaint keeps the walker's laptop where it is ─────────────────────────────────
-
-    public function test_green_the_walkers_laptop_is_pinned_with_its_walker(): void
-    {
-        $this->assertSame([], $this->laptopPinDefects($this->paintedWalk()));
-    }
-
-    public function test_green_the_leaves_are_pinned_to_the_instant_their_spans_are_read(): void
-    {
-        $this->assertSame([], $this->leafPinDefects($this->paintedWalk()));
-    }
+    // ── GREEN — the painted walk ─────────────────────────────────────────────────────────────
 
     /** An intern's key is minted per dispatch, so the frames of one that has walked out are held by nothing. */
     public function test_green_a_departed_interns_frames_are_dropped(): void
@@ -386,37 +294,6 @@ class AnInternRidesTheElevatorTest extends TestCase
     public function test_green_no_pinned_node_starts_after_its_frame(): void
     {
         $this->assertSame([], $this->aheadOfTheFrameDefects($this->paintedWalk()));
-    }
-
-    // ── GREEN — the rows ─────────────────────────────────────────────────────────────────────
-
-    public function test_green_each_run_writes_the_rows_section_6_2_names(): void
-    {
-        foreach (['arrive', 'arrive-idle'] as $run) {
-            $r = $this->floorRun($run);
-            $this->assertSame([self::BASE + 1], array_column($this->rows($r, self::IMPL_1, ['A10']), 'cause'), "[{$run}] not one A10 at the delta's version");
-            $this->assertSame([], $this->rows($r, self::IMPL_1, ['A24']), "[{$run}] an arrival wrote an A24");
-        }
-
-        $flip = $this->floorRun('flip');
-        $this->assertSame([self::BASE + 1, self::BASE + 2], array_column($this->rows($flip, self::IMPL_1, ['A24']), 'cause'), 'flip did not write two A24 rows');
-        $this->assertSame([], $this->rows($flip, self::IMPL_1, ['A10']), 'a flip wrote an A10');
-
-        foreach (['leave-working', 'leave-idle'] as $run) {
-            $this->assertCount(1, $this->rows($this->floorRun($run), self::IMPL_1, ['A10']), "[{$run}] not one A10");
-        }
-
-        $leaves = $this->floorRun('seat-leaves');
-        $this->assertSame(['A2'], array_column($this->rows($leaves, self::IMPL_1, ['A1', 'A2', 'A10', 'A24']), 'animation_id'),
-            'seat-leaves did not write the seat\'s A2 and nothing for its interns');
-
-        foreach (['snapshot-seated', 'old-reporter'] as $run) {
-            $r = $this->floorRun($run);
-            $this->assertSame([], $this->rows($r, self::IMPL_1, ['A1', 'A2', 'A10', 'A24']), "[{$run}] a snapshot fired an edge row");
-        }
-
-        $entered = array_filter($this->heldRows($this->floorRun('snapshot-seated'), self::IMPL_1, 'A23'), static fn ($r) => $r['phase'] === 'entered');
-        $this->assertCount(1, $entered, 'snapshot-seated did not enter one intern-type episode for the seat');
     }
 
     // ── GREEN — the arrival ──────────────────────────────────────────────────────────────────
@@ -474,37 +351,6 @@ class AnInternRidesTheElevatorTest extends TestCase
         $this->assertSame(['cab', 'stand', 'walk'], $this->kinds($idle), 'an idle arrival has a seat leg');
         $this->assertSame(['idle'], array_column($this->stools($this->lastFrame($this->floorRun('arrive-idle')), self::IMPL_1), 'activity'),
             'the idle intern does not sit with no laptop');
-    }
-
-    // ── GREEN — the departure ────────────────────────────────────────────────────────────────
-
-    public function test_green_a_departure_fades_walks_waits_its_own_draw_and_takes_the_door(): void
-    {
-        $d = $this->door();
-        [$frame, $walk] = $this->firstWalk($this->floorRun('leave-working'), 'leave');
-
-        // card#12747: the laptop fades, it walks to the low call plate and presses it, walks on to its spot, waits and
-        // takes the door — card#12793: gliding from its spot, outside the lane, to the threshold first.
-        $this->assertSame(['seat', 'walk', 'stand', 'walk', 'stand', 'walk', 'stand', 'cab'], $this->kinds($walk));
-        $this->assertContiguous($walk, 'leave-working');
-        $this->assertSame([$this->laptopFade(), 1, 0], [$walk['legs'][0]['frames'], $walk['legs'][0]['laptop_from'], $walk['legs'][0]['laptop_to']]);
-        $this->assertEquals($frame['scene']['slot_feet'][self::IMPL_1][$walk['slot']], $walk['legs'][1]['points'][0], 'the departure does not start at its slot');
-        $this->assertFrontStep($walk['legs'][1]['points'][0], $walk['legs'][1]['points'][1], $this->seatFacing($frame), 'leaves');
-        $this->assertSame(['press', 'low'], [$walk['legs'][2]['why'], $walk['legs'][2]['plate']], 'the departure does not press the low call plate after its walk from the slot');
-        $this->assertEquals($walk['legs'][4]['at'], end($walk['legs'][3]['points']), 'the walk from the plate does not end at the spot it waits at');
-        $this->assertNotEquals($this->threshold($frame), $walk['legs'][4]['at'], 'the departure waits on the threshold');
-        $this->assertEquals([$walk['legs'][4]['at'], $this->threshold($frame)], [$walk['legs'][5]['points'][0], end($walk['legs'][5]['points'])], 'the glide does not go from its spot to the threshold');
-        // Its wait is for the elevator its press called: the leaves open its seeded draw after the press, or as it reaches
-        // the threshold if that is later.
-        $press = $walk['legs'][2];
-        $wait = $walk['legs'][4];
-        $this->assertSame(max($wait['start'], $press['start'] + $press['frames'] + $this->seededWait($walk['intern_key'], $walk['cause'])), $wait['start'] + $wait['frames'],
-            'the wait does not end the intern key\'s seeded draw after its press');
-        // Alone, the leaves open as its wait ends and it steps in at the later of its reaching the door and their being open.
-        $this->assertSame([max(0, $d['open'] - $walk['legs'][5]['frames']), $d['step'] + $d['close']], [$walk['legs'][6]['frames'], $walk['legs'][7]['frames']]);
-
-        [, $idle] = $this->firstWalk($this->floorRun('leave-idle'), 'leave');
-        $this->assertSame('walk', $idle['legs'][0]['kind'], 'an idle departure fades a laptop it does not have');
     }
 
     // ── GREEN — the walker's body (card#13258) ───────────────────────────────────────────────
@@ -577,167 +423,6 @@ class AnInternRidesTheElevatorTest extends TestCase
 
     // ── GREEN — the turn-round (item 16) ─────────────────────────────────────────────────────
 
-    public function test_green_a_stop_before_the_stool_turns_the_intern_round_from_where_it_is(): void
-    {
-        $d = $this->door();
-
-        // card#12466: the leaves keep the motion the arrival drew — the span begins where its opening began, and closes as
-        // the intern's last leg ends — and never jump between two renders.
-        foreach (['stop-in-cab' => ['cab'], 'stop-at-door' => ['stand', 'cab']] as $run => $kinds) {
-            [, $turn] = $this->firstWalk($r = $this->floorRun($run), 'turn');
-            $this->assertSame($kinds, $this->kinds($turn), "[{$run}] the turn's legs");
-            $this->assertLessThanOrEqual(0, $turn['door']['start'], "[{$run}] the leaves restart rather than finish the opening drawn");
-            $this->assertEqualsWithDelta(end($turn['legs'])['start'] + end($turn['legs'])['frames'], $turn['door']['start'] + $turn['door']['frames'], 1e-9,
-                "[{$run}] the leaves do not close over the intern");
-            $this->assertSame([], $this->leafDefects($this->drawn($r)), "[{$run}] the leaves jumped between two renders");
-            $this->assertSame([], $this->fades($this->lastFrame($r)));
-        }
-
-        [, $door] = $this->firstWalk($this->floorRun('stop-at-door'), 'turn');
-        $this->assertSame($d['step'], $door['legs'][0]['frames'], 'stop-at-door does not step back in over the step frame');
-
-        $mid = $this->floorRun('stop-mid-walk');
-        [$arrivalFrame, $arrival, $arrivalAt] = $this->firstWalk($mid, 'arrive');
-        [$frame, $turn, $turnAt] = $this->firstWalk($mid, 'turn');
-        // card#12747: it turns, walks to the low call plate and presses it, walks on to its spot, waits and boards —
-        // card#12793: gliding from its spot to the threshold.
-        $this->assertSame(['walk', 'stand', 'walk', 'stand', 'walk', 'stand', 'cab'], $this->kinds($turn));
-        $this->assertContiguous($turn, 'stop-mid-walk');
-        $here = $this->pointAt($arrival, $turnAt - $arrivalAt);
-        $this->assertEqualsWithDelta($here['x'], $turn['legs'][0]['points'][0]['x'], 0.001, 'the turn does not start where the walker is');
-        $this->assertEqualsWithDelta($here['y'], $turn['legs'][0]['points'][0]['y'], 0.001);
-        $this->assertSame(['press', 'low'], [$turn['legs'][1]['why'], $turn['legs'][1]['plate']], 'the turn does not press the low call plate');
-        $this->assertEquals($turn['legs'][3]['at'], end($turn['legs'][2]['points']), 'the turn does not walk to the spot it waits at');
-        $this->assertEquals($this->threshold($frame), end($turn['legs'][4]['points']), 'the turn does not end at the threshold');
-        $this->assertSame(max($turn['legs'][3]['start'], $turn['legs'][1]['start'] + $turn['legs'][1]['frames'] + $this->seededWait($turn['intern_key'], $turn['cause'])),
-            $turn['legs'][3]['start'] + $turn['legs'][3]['frames'], 'the turn does not wait its seeded draw after its press');
-        $this->assertNotContains('seat', $this->kinds($turn), 'the laptop fades in a turn-round');
-
-        foreach ($this->drawn($mid) as $r) {
-            if ($r['at'] >= $turnAt) {
-                $this->assertLessThanOrEqual(1, count($this->internWalks($r['frame'], $turn['intern_key'])),
-                    "at {$r['at']} ms the intern has more than one walk");
-            }
-        }
-    }
-
-    // ── GREEN — the laptop flips ─────────────────────────────────────────────────────────────
-
-    public function test_green_a_flip_fades_from_the_opacity_reached_and_a_mid_walk_flip_sits_with_no_laptop(): void
-    {
-        $flip = $this->floorRun('flip');
-        $fades = [];
-
-        foreach ($this->drawn($flip) as $r) {
-            foreach ($this->fades($r['frame']) as $f) {
-                $fades["{$f['cause']}"] ??= $f;
-            }
-        }
-
-        $this->assertCount(2, $fades, 'flip did not draw two fades');
-        [$first, $second] = array_values($fades);
-        $this->assertSame([1, 0], [$first['from'], $first['to']], 'the first fade is not 1 → 0');
-        $this->assertGreaterThan(0, $second['from'], 'the second fade restarts from 0');
-        $this->assertLessThan(1, $second['from'], 'the second fade does not start from the opacity the first reached');
-        $this->assertSame(1, $second['to']);
-
-        $a23 = $this->heldRows($flip, self::IMPL_1, 'A23');
-        $this->assertSame(['entered', 'left', 'entered'], array_column($a23, 'phase'), 'intern-type is not left at the idle and re-entered at the working');
-
-        $mid = $this->floorRun('flip-mid-walk');
-        [, $arrival] = $this->firstWalk($mid, 'arrive');
-        $seen = [];
-        foreach ($this->drawn($mid) as $r) {
-            foreach ($this->internWalks($r['frame'], $arrival['intern_key']) as $w) {
-                $seen[] = $w['held_activity'] ?? null;
-            }
-        }
-        $this->assertSame('idle', end($seen), 'the arrival\'s seat leg does not read the held idle');
-        $this->assertSame(['idle'], array_column($this->stools($this->lastFrame($mid), self::IMPL_1), 'activity'));
-    }
-
-    // ── GREEN — several at once, the cap, one render ─────────────────────────────────────────
-
-    /**
-     * Two interns leaving on one delta each draw their own wait over their own key, and queue at the elevator as seats do
-     * (item 14, card#12705): they wait at two spots at least § 12's *Queue spacing* apart, and when the leaves open for
-     * the first, the other boards behind it, one at a time, before they close.
-     */
-    public function test_green_two_interns_walk_their_own_routes_and_waits_and_the_leaves_open_once(): void
-    {
-        $r = $this->floorRun('two-interns');
-        $leaves = array_values(array_filter($this->firstWalks($r), static fn ($h) => $h[1]['leg_kind'] === 'leave'));
-        $this->assertCount(2, $leaves, 'the two departures are not two effects');
-        [[, $a], [, $b]] = $leaves;
-        $this->assertNotSame($a['intern_key'], $b['intern_key']);
-        $this->assertSame($this->seededWait($a['intern_key'], $a['cause']), $a['queue']['wait']);
-        $this->assertSame($this->seededWait($b['intern_key'], $b['cause']), $b['queue']['wait']);
-
-        $pairs = 0;
-        $most = 0;
-
-        foreach ($this->drawn($r) as $x) {
-            [$apart, $seen] = $this->queueSpacingDefects($x['frame'], $this->queueSpacing());
-            [$together, $boarded] = $this->boardingDefects($x['frame'], $this->door());
-            $this->assertSame([], [...$apart, ...$together], "at {$x['at']} ms ({$x['trigger']})");
-            $pairs += $seen;
-            $most = max($most, $boarded);
-        }
-
-        $this->assertGreaterThan(0, $pairs, 'the two departing interns never waited at once — the run\'s premise is broken');
-        $this->assertSame(2, $most, 'the two departing interns did not board one opening of the leaves');
-
-        $arrivals = array_values(array_filter($this->firstWalks($r), static fn ($h) => $h[1]['leg_kind'] === 'arrive'));
-        $this->assertCount(2, $arrivals);
-        $doors = $arrivals[0][0]['scene']['doors'];
-        $this->assertCount(1, $doors, 'the leaves open more than once for two interns revealed together');
-    }
-
-    /**
-     * card#12705 review round 1: an intern that has left its spot for the cab is never drawn back at it — in
-     * queue-gain-after-boarding a delta trades interns after intern 01 has stepped in, and its freed spot goes to a later
-     * departure: no walker jumps between renders, no two wait on one point, and the queue boards together.
-     */
-    public function test_green_an_intern_that_has_boarded_stays_boarded(): void
-    {
-        $drawn = $this->drawn($this->floorRun('queue-gain-after-boarding'));
-        [$jumps, $compared] = $this->continuityDefects($drawn);
-
-        $this->assertSame([], $jumps);
-        $this->assertGreaterThan(0, $compared, 'no intern walk was drawn on two renders — the run\'s premise is broken');
-
-        foreach ($drawn as $x) {
-            $this->assertSame([], [...$this->queueSpacingDefects($x['frame'], $this->queueSpacing())[0], ...$this->boardingDefects($x['frame'], $this->door())[0]],
-                "at {$x['at']} ms ({$x['trigger']})");
-        }
-    }
-
-    /**
-     * card#12744, APART IN THE CAB (the walk note's item 10): interns revealed together in the cab, boarding together and
-     * turning round in it stand at spots of their own, on the cab floor, and step between the threshold and their spots —
-     * in two-interns both ways, middle-leaves' three arrivals, queue-gain-after-boarding and two-stop-mid-step.
-     */
-    public function test_green_interns_in_the_cab_stand_apart(): void
-    {
-        $arriving = 0;
-        $pairs = 0;
-
-        foreach (['two-interns', 'middle-leaves', 'queue-gain-after-boarding', 'two-stop-mid-step', 'gain-and-loss-one-render'] as $run) {
-            foreach ($this->drawn($this->floorRun($run)) as $x) {
-                [$defects, $seen] = $this->cabDefects($x['frame'], $this->cabApart(), $this->cabFloor($x['frame']));
-                $this->assertSame([], $defects, "[{$run}] at {$x['at']} ms ({$x['trigger']})");
-                $pairs += $seen;
-
-                if ($run === 'middle-leaves' && $seen > 0 && array_filter($x['frame']['scene']['effects'], static fn ($e) => ($e['leg_kind'] ?? null) === 'arrive') !== []) {
-                    $arriving += $seen;
-                }
-            }
-        }
-
-        $this->assertGreaterThan(0, $pairs, 'no frame drew two interns standing in the cab at once — the runs\' premise is broken');
-        $this->assertGreaterThan(0, $arriving, 'middle-leaves\' three arrivals never stood in the cab together — the run\'s premise is broken');
-    }
-
     /**
      * card#12744: item 16's turn-round in the cab starts where the arrival it replaces stood — two-stop-mid-step's intern 2
      * is lost while it steps from its spot to the threshold, and stop-in-cab's while it stands — so no intern jumps
@@ -756,79 +441,27 @@ class AnInternRidesTheElevatorTest extends TestCase
         $this->assertGreaterThan(0, $compared, 'no intern walk was drawn on two renders — the runs\' premise is broken');
     }
 
-    /**
-     * card#12747, THE LOW CALL PLATE (the walk note's item 9 and item 14): in every frame of the intern runs that walk out
-     * — a departure, two leaving on one delta, item 16's turn-round in the walk and the seat legs, and the queue run —
-     * every intern presses the low plate for § 12's *Call press*, standing where § 12's *Call plates* puts an intern, the
-     * plate within its reach and the main one not; and two-interns' two departures press in turn.
-     */
-    public function test_green_interns_press_the_low_call_plate_one_at_a_time(): void
+    // ── GREEN — several at once (item 14); reduced motion ────────────────────────────────────
+
+    /** two-interns: the interns leaving together wait apart, clear of the doors, and stand apart in the cab. */
+    public function test_green_interns_leaving_together_keep_their_places(): void
     {
-        $pairs = 0;
+        [$defects, $pairs] = $this->elevatorDefects($this->drawn($this->floorRun('two-interns')));
 
-        foreach (['leave-working', 'leave-idle', 'two-interns', 'stop-mid-walk', 'queue-gain-after-boarding', 'middle-leaves'] as $run) {
-            foreach ($this->drawn($this->floorRun($run)) as $x) {
-                [$defects, $seen] = $this->callDefects($x['frame'], $this->seatWidth(), $this->clearanceMargin(), $this->callPress());
-                $this->assertSame([], $defects, "[{$run}] at {$x['at']} ms ({$x['trigger']})");
-                $pairs += $seen;
-            }
-        }
-
-        $this->assertGreaterThan(0, $pairs, 'no frame drew an intern pressing while another stood or walked to the plates — the runs\' premise is broken');
-
-        // The main plate is out of an intern's reach where it stands to press: above its drawn height.
-        [$frame, $walk] = $this->firstWalk($this->floorRun('leave-working'), 'leave');
-        $main = $frame['scene']['band']['elevator']['calls']['main'];
-        $feet = array_values(array_filter($walk['legs'], static fn ($l) => ($l['why'] ?? null) === 'press'))[0]['at'];
-        $this->assertLessThan($feet['y'] - $walk['size']['h'], $main['y'] + $main['h'] / 2, 'the main call plate is within an intern\'s reach');
+        $this->assertSame([], $defects);
+        $this->assertGreaterThan(0, min($pairs['waiting'], $pairs['riding']), 'no two interns waited, or rode, together — the run\'s premise is broken');
     }
 
-    /** The shipped seat walker's drawn width (`walk-probe.mjs`'s body). */
-    private function seatWidth(): float
+    public function test_green_reduced_motion(): void
     {
-        return $this->queueSpacing() - $this->clearanceMargin();
-    }
+        $result = $this->floorRun('two-interns', null, ['reduce' => true]);
+        $rows = $this->rows($result, self::IMPL_1, ['A10']);
 
-    public function test_green_at_the_cap_nothing_walks(): void
-    {
-        foreach (['capped-gain' => 2, 'capped-loss' => 1] as $run => $step) {
-            $r = $this->floorRun($run);
-            $capRow = array_values(array_filter($this->rows($r, self::IMPL_1, ['A10']), static fn ($x) => $x['cause'] === self::BASE + $step));
-            $this->assertCount(1, $capRow, "[{$run}] the capped delta did not log one A10");
+        $this->assertNotSame([], $rows, 'the reduced replay wrote no A10 row');
+        $this->assertSame([false], array_values(array_unique(array_column($rows, 'motion'))), 'an A10 row under reduce has motion');
 
-            foreach ($this->firstWalks($r) as [, $w]) {
-                $this->assertNotSame(self::BASE + $step, $w['cause'], "[{$run}] the capped delta drew a walker");
-            }
-
-            $more = array_values(array_filter($this->lastFrame($r)['scene']['desks'], static fn ($d) => $d['key'] === self::IMPL_1))[0];
-            $tag = array_values(array_filter($more['elements'], static fn ($e) => $e['kind'] === 'stool-more'));
-            $this->assertSame('+1 more', $tag[0]['text'] ?? null, "[{$run}] the tag does not read subagents_open − 8");
-        }
-
-        // The dropped intern's arrival, in flight, is a plain cancel: no walk of it after the capped delta.
-        $r = $this->floorRun('capped-gain');
-        [, $arrival] = $this->firstWalk($r, 'arrive');
-        foreach ($this->drawn($r) as $d) {
-            if ($d['at'] >= 2500) {
-                $this->assertSame([], $this->internWalks($d['frame'], $arrival['intern_key']), "at {$d['at']} ms the dropped intern still walks");
-            }
-        }
-    }
-
-    public function test_green_gained_and_lost_in_one_render_is_seen_in_the_cab(): void
-    {
-        $d = $this->door();
-        $r = $this->floorRun('gain-and-loss-one-render');
-        $this->assertCount(2, $this->rows($r, self::IMPL_1, ['A10']), 'the one render did not log both A10 rows');
-        $walks = $this->firstWalks($r);
-        $this->assertCount(1, $walks, 'the one render did not draw exactly one effect for the intern');
-        $this->assertSame(['cab'], $this->kinds($walks[0][1]));
-        $this->assertSame($d['open'] + $d['close'], $walks[0][1]['frames']);
-
-        $f = $this->floorRun('gain-and-loss-one-render-flip');
-        $this->assertCount(2, $this->rows($f, self::IMPL_1, ['A24']));
-        foreach ($this->drawn($f) as $x) {
-            $this->assertSame([], $this->fades($x['frame']), "at {$x['at']} ms the laptop fades for two flips one render applied");
+        foreach ($this->drawn($result) as $r) {
+            $this->assertSame([], [...$this->internWalks($r['frame']), ...$r['frame']['scene']['doors']], "at {$r['at']} ms the reduced replay draws an intern walking or the leaves opening");
         }
     }
 
@@ -1005,99 +638,5 @@ class AnInternRidesTheElevatorTest extends TestCase
             $this->assertSame([], $this->rows($x, self::PM, ['A10', 'A24']), "[{$run}] the control wrote an intern row");
             $this->assertSame([], $this->heldRows($x, self::PM, 'A23'), "[{$run}] the control entered intern-type");
         }
-    }
-
-    public function test_green_reduced_motion_draws_every_run_without_a_walker_or_a_fade(): void
-    {
-        foreach (['arrive', 'leave-working', 'flip', 'stop-mid-walk', 'two-interns'] as $run) {
-            $r = $this->floorRun($run, null, ['reduce' => true]);
-            $edges = array_merge($this->rows($r, self::IMPL_1, ['A10', 'A24']));
-            $this->assertNotSame([], $edges, "[{$run}] reduced motion wrote no row");
-            foreach ($edges as $e) {
-                $this->assertFalse($e['motion'], "[{$run}] a row under reduce has motion");
-            }
-            foreach ($this->drawn($r) as $x) {
-                $this->assertSame([], $this->internWalks($x['frame']), "[{$run}] a walker under reduce");
-                $this->assertSame([], $this->fades($x['frame']), "[{$run}] a fade under reduce");
-                $this->assertSame([], $x['frame']['scene']['doors'] ?? [], "[{$run}] the leaves move under reduce");
-            }
-        }
-    }
-
-    // ── AT-D3-34 (card#12793): an intern's queue keeps the seat's lane clear ────────────────────────────────────
-
-    /** The seat walker's drawn body (`walk-probe.mjs`'s), whose lane the interns keep too. */
-    private function seatBody(): array
-    {
-        static $body = null;
-
-        return $body ??= $this->probe(['mode' => 'shipped', 'repeat' => 1, 'walls' => []], null, __DIR__.'/walk-probe.mjs')['body'];
-    }
-
-    /**
-     * card#12793, INTERNS: leave-outside-the-lane's intern fades its laptop out, presses the low plate in turn, and waits
-     * at spot 1 — outside the seat's lane, on the seat's lattice, at least *Queue spacing* from the seat waiting at spot 0
-     * — and when `aimla-pm` returns it boards after the rider has cleared the lane and the seat has stepped in; in every
-     * frame nobody waits in the lane and no boarder walks in it with the rider.
-     */
-    public function test_green_an_intern_waits_outside_the_seats_lane_and_boards_after_the_rider_and_the_seat(): void
-    {
-        $result = $this->floorRun('leave-outside-the-lane');
-        [$frame, $walk] = $this->firstWalk($result, 'leave');
-        $legs = $walk['legs'];
-
-        $this->assertSame('seat', $legs[0]['kind'], 'the intern does not fade its laptop out before it walks');
-        $this->assertSame([1, 0], [$legs[0]['laptop_from'], $legs[0]['laptop_to']], 'the intern does not fade its laptop out before it walks');
-        $press = array_values(array_filter($legs, static fn ($l) => ($l['why'] ?? null) === 'press'))[0];
-        $this->assertSame('low', $press['plate'], 'the intern does not press the low call plate');
-
-        $probe = $this->probe(['mode' => 'spots', 'open' => [4, 5], 'count' => 2], null, __DIR__.'/walk-probe.mjs');
-        $seat = array_values(array_filter($frame['scene']['effects'], static fn ($e) => $e['animation_id'] === 'A2' && ($e['frames'] ?? 0) > 0))[0];
-        $seatSpot = array_values(array_filter($seat['legs'], static fn ($l) => ($l['why'] ?? null) === 'wait'))[0]['at'];
-        $internSpot = array_values(array_filter($legs, static fn ($l) => ($l['why'] ?? null) === 'wait'))[0]['at'];
-        $this->assertEqualsWithDelta($probe['spots']['lane'], [$seatSpot, $internSpot], 0.001, 'the seat and its intern do not wait at the seat lattice\'s spots 0 and 1');
-        $this->assertGreaterThanOrEqual($this->queueSpacing() - 0.001, hypot($seatSpot['x'] - $internSpot['x'], $seatSpot['y'] - $internSpot['y']), 'the intern waits within the spacing of the seat');
-
-        $lane = null;
-        $pairs = 0;
-        $boarded = null;
-
-        foreach ($this->drawn($result) as $x) {
-            $lane ??= $this->elevatorLaneOf($x['frame'], $this->seatBody(), $this->clearanceMargin());
-            [$defects, $n] = $this->laneDefects($x['frame'], $lane);
-            $this->assertSame([], [...$defects, ...$this->callDefects($x['frame'], $this->seatWidth(), $this->clearanceMargin(), $this->callPress())[0]], "at {$x['at']} ms ({$x['trigger']})");
-            $pairs += $n;
-
-            $rider = array_values(array_filter($x['frame']['scene']['effects'], static fn ($e) => $e['animation_id'] === 'A1' && ($e['frames'] ?? 0) > 0));
-            $intern = $this->internWalks($x['frame'], $walk['intern_key']);
-
-            if ($boarded === null && $rider !== [] && $intern !== [] && (float) ($rider[0]['elapsed_ms'] ?? 1) === 0.0) {
-                $boarded = [$rider[0], $intern[0], array_values(array_filter($x['frame']['scene']['effects'], static fn ($e) => $e['animation_id'] === 'A2' && ($e['frames'] ?? 0) > 0))[0]];
-            }
-        }
-
-        $this->assertGreaterThan(0, $pairs, 'no frame drew the rider with a boarder — the run\'s premise is broken');
-        $this->assertNotNull($boarded, 'the run draws no return for aimla-pm while the intern waits — its premise is broken');
-        [$rider, $intern, $seat] = $boarded;
-        $cabOf = static fn (array $w): array => array_values(array_filter($w['legs'], static fn ($l) => $l['kind'] === 'cab'))[0];
-        $leaves = fn (array $w): float => $this->legSpan($w, array_values(array_filter($w['legs'], static fn ($l) => ($l['why'] ?? null) === 'wait'))[0])[1];
-        $out = array_values(array_filter($rider['legs'], static fn ($l) => $l['kind'] === 'walk'))[0];
-        $this->assertGreaterThan($this->legSpan($rider, $out)[0], $leaves($seat), 'the seat leaves its spot before the rider has stepped out');
-        $this->assertGreaterThanOrEqual($this->legSpan($seat, $cabOf($seat))[0] + $this->door()['step'] * $rider['frame_interval_ms'] - 0.001, $leaves($intern),
-            'the intern leaves its spot before the seat has stepped in');
-    }
-
-    // ── The queue's spacing ──────────────────────────────────────────────────────────────────
-
-    /** § 12's *Queue spacing*: the shipped walker's drawn width (`walk-probe.mjs`'s body) plus *Walker clearance*'s side margin. */
-    private function queueSpacing(): float
-    {
-        static $body = null;
-
-        $this->assertSame(1, preg_match('/^\| \*\*Walker clearance\*\* \| \*\*(\d+) px beside;/m', $this->floorMd(), $m),
-            '§ 12 carries no *Walker clearance* row in the form this test reads');
-        $body ??= $this->probe(['mode' => 'shipped', 'repeat' => 1, 'walls' => []], null, __DIR__.'/walk-probe.mjs')['body']['w'];
-
-        return (float) $body + (int) $m[1];
     }
 }

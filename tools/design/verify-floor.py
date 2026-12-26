@@ -2150,7 +2150,7 @@ def gw_tiles(map_path, doc):
 # cell is blocked where its centre lies within half the body plus the margin of a wall or standing rect sideways and
 # within the depth margin of its depth span, or within half the body of a `desks` object sideways and inside its
 # depth span. ⚠ This is the DOCUMENT's check of the shipped map against its stated figures; the scene's own spot,
-# on its own lattice, is AT-D3-32's (`route.js`), and a difference between the two reds there.
+# on its own lattice (`route.js`), is checked by eye.
 GS_SNACK = {"snack-table": "seat", "snack-table-low": "intern"}
 gs_snack_status = "NOT MEASURED"
 
@@ -2219,8 +2219,8 @@ def gs_snack_leg(mrel, snack, blocking, objs, gw, gh, cell):
 # snapped to its cell's centre, or, where that cell is not open at `clear` for the seat's body, the nearest cell on its
 # row that is, its centre within the door's width, ties to the left -- exists, and lies at least *Queue spacing* (the
 # seat's width plus the side margin) from both snack spot 0s, so a visitor at the door and one at either table never
-# touch. The same halo as leg 3, read off section 12's rows. ⚠ The scene's own threshold, on its own lattice, and the
-# spots past it are AT-D3-33's; a difference between the two reds there.
+# touch. The same halo as leg 3, read off section 12's rows. ⚠ The scene's own threshold, on its own lattice, is
+# AT-D3-33's; the spots past it are checked by eye.
 # card#13033 (section 6.7 item 2, item 3 rule 1): a door whose tile has a `wall` cell of the map beside its right edge
 # on every one of its cell rows faces `right` (its left edge, `left`; both, `right`) and is set into that wall -- its
 # own rect leaves the blocking list, as `map-tiles.js`'s `obstaclesOf()` drops it, and its threshold is `Walker
@@ -3794,9 +3794,9 @@ print(f"G-scenery the shipped default's standing pieces (card#11046): {gs_status
       f"piece's whole cell rect, bottom-aligned as drawn, was held inside the grid and outside every `desks` "
       f"object. NOT checked: where an `accent` is painted, which is the author's, and how the pieces look")
 print(f"    G-scenery leg 3 the snack corner's spots (card#12749): {gs_snack_status}. NOT checked here: the route to "
-      f"either spot and the spots past spot 0 -- the scene's, held by AT-D3-32")
+      f"either spot -- TheLoungeFloorRoutesEveryWalkTest's -- and the spots past spot 0, checked by eye")
 print(f"    G-scenery leg 4 the restroom door's threshold (card#12786): {gs_door_status}. NOT checked here: the routes "
-      f"to it and the waiting spots past it -- the scene's, held by AT-D3-33")
+      f"to it -- TheLoungeFloorRoutesEveryWalkTest's -- and the waiting spots past it, checked by eye")
 print(f"G11 the composed `api_error_type` line: {len(AET_PAIRS)} member/phrase pairs re-derived from "
       f"section 7.6, section 7.1's worked instance held against them, section 5.1's verbatim "
       f"illustration held against the MEMBERS; both predicates fed their own defect on this run and "

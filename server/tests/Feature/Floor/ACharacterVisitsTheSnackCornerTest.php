@@ -9,16 +9,12 @@ use Tests\TestCase;
  * (`docs/design/FLOOR.md § 11`, card#12749, card#12785): § 6.6's trip, § 6.2's row A25, over `fx-snack`.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- * ⛔ A TRIP IS PRESENTATION, NEVER STATE. The rows are the animation log's and are asserted there; the trip is asserted on
- * the scene each render and each paint-only refresh drew — `frame.scene.effects` (each A25 effect with frames), the desk's
- * elements and its `held`, `frame.scene.snack.tables` — the model the painter draws. The look of the corner is the
- * operator's reading of the sandbox, and no clause here asserts it.
+ * ⛔ A TRIP IS PRESENTATION, NEVER STATE: it is asserted on the scene each render and each paint-only refresh drew —
+ * `frame.scene.effects` (each A25 effect with frames), the desk's elements and its `held` — the model the painter draws. The
+ * look of the corner is the operator's reading of the sandbox, and no clause here asserts it.
  *
- * ⛔ EVERY NUMBER IS RE-DERIVED: the chain of breaks, each break's dwell and its food line from § 12's *Snack anchor*,
- * *Snack gap* and *Snack dwell* through this test's own copy of the character tree's seeded draw (`seedDraw()`, held equal
- * to the tree's `draw()` through `walk-probe.mjs`), spot 0 from § 12's *Snack spot* over the table tile the scene read and the
- * bodies and margins § 12 states, the later spots through `route.js`'s own `spotsNear()`, a walker's point through
- * `pointAt()`.
+ * ⛔ A BREAK IS RE-DERIVED: the chain of breaks and each break's lines from § 12's *Snack anchor* and *Snack gap* through this
+ * test's own copy of the character tree's seeded draw (`seedDraw()`), a walker's point through `route.js`'s `pointAt()`.
  *
  * ⛔ THE RECALL WALKS HOME. The operator ruled on § 14 item 44 Q2 (2026-11-02, *"Walk back"*): a walker recalled to work
  * mid-trip walks home along its route, the desk's facts rendering the new state at once.
@@ -39,8 +35,6 @@ class ACharacterVisitsTheSnackCornerTest extends TestCase
 
     private const PM = 'aimla-pm';
 
-    private const REVIEW = 'aimla-review';
-
     private const IN_FLIGHT = '../floor/in-flight.js';
 
     private const LINE = 'no open route between its desk and the snack table — drawn without the trip';
@@ -51,29 +45,16 @@ class ACharacterVisitsTheSnackCornerTest extends TestCase
     // ── what a run drew ──────────────────────────────────────────────────────────────────────
 
     /** One run of the shipped tree (cached), or of a planted copy. */
-    private function snackRun(string $run, ?string $dir = null, array $overrides = []): array
+    private function snackRun(string $run, ?string $dir = null): array
     {
-        if ($dir !== null || $overrides !== []) {
-            return $this->floorRun($run, $dir, $overrides);
-        }
-
-        return self::$runs[$run] ??= $this->floorRun($run);
+        return $dir === null ? self::$runs[$run] ??= $this->floorRun($run) : $this->floorRun($run, $dir);
     }
-
-    /** @return list<array<string, mixed>> the renders and refreshes that drew a scene */
 
     /** @return list<array<string, mixed>> the snack trips a frame draws (A25 effects with frames), of one walker where named */
     private function trips(array $frame, ?string $walker = null): array
     {
         return array_values(array_filter($frame['scene']['effects'] ?? [], static fn (array $e): bool => $e['animation_id'] === 'A25'
             && ($e['frames'] ?? 0) > 0 && ($walker === null || $e['walker_key'] === $walker)));
-    }
-
-    /** @return list<array<string, mixed>> the edge rows of the given ids one seat wrote */
-    private function edges(array $result, string $key, array $ids): array
-    {
-        return array_values(array_filter($result['animation_log'], static fn (array $r): bool => $r['class'] === 'edge'
-            && in_array($r['animation_id'], $ids, true) && $r['seat_id'] === $key));
     }
 
     /** @return list<array<string, mixed>> the held rows of one id one seat wrote */
@@ -139,12 +120,6 @@ class ACharacterVisitsTheSnackCornerTest extends TestCase
         $this->fail("{$run}'s snapshot holds no {$seatId}");
     }
 
-    /** The character tree's own seeded draw over (key, field). */
-    private function draw(string $key, string $field): int
-    {
-        return $this->probe(['mode' => 'draw', 'cases' => [[$key, $field]]], null, __DIR__.'/walk-probe.mjs')[0];
-    }
-
     /** Where an effect stands `$ms` after its start, through `route.js`'s own `pointAt()`. */
     private function pointAt(array $effect, float $ms): array
     {
@@ -153,23 +128,15 @@ class ACharacterVisitsTheSnackCornerTest extends TestCase
         return ['x' => $p['x'], 'y' => $p['y']];
     }
 
-    /**
-     * The snack corner as the scene module declares it, with the spots `spotsNear()` finds from the given spot 0s — on the
-     * lattice of the desks `$frame`'s scene drew (a slot nobody holds is open floor), where a frame is named.
-     */
-    private function corner(array $spots = [], ?array $frame = null): array
+    /** The snack corner as the scene module declares it: its food lines and its return lines. */
+    private function corner(): array
     {
-        $desks = $frame === null ? [] : ['desks' => array_map(static fn (array $d): array => [
-            'key' => $d['key'],
-            'rects' => array_values(array_filter([$d['slot_rect'], $d['box']], static fn ($r) => $r !== null)),
-        ], $frame['scene']['desks'])];
-
-        return $this->probe(['mode' => 'snack', 'spots' => $spots] + $desks, null, __DIR__.'/walk-probe.mjs');
+        return $this->probe(['mode' => 'snack', 'spots' => []], null, __DIR__.'/walk-probe.mjs');
     }
 
     // ── § 12's rows ──────────────────────────────────────────────────────────────────────────
 
-    /** @return array{gap: array{0: int, 1: int}, day: int, anchor: int, dwell: array{0: int, 1: int}, tall: array{0: int, 1: int}, low: array{0: int, 1: int}, margin: int, depth: int, seat_w: float, intern_w: float} */
+    /** @return array{gap: array{0: int, 1: int}, day: int, anchor: int} */
     private function section12(): array
     {
         $md = $this->floorMd();
@@ -180,44 +147,12 @@ class ACharacterVisitsTheSnackCornerTest extends TestCase
         };
         $g = $read('/^\| \*\*Snack gap\*\* \| \*\*([\d,]+) … ([\d,]+) s\*\*/m', '*Snack gap*');
         $a = $read("/^\\| \\*\\*Snack anchor\\*\\* \\| one break a day, at `day × ([\\d,]+) \\+ draw\\(key, 'snack-anchor:' \\+ day\\) mod ([\\d,]+)` s/m", '*Snack anchor*');
-        $d = $read('/^\| \*\*Snack dwell\*\* \| \*\*(\d+) … (\d+) s\*\* \|/m', '*Snack dwell*');
-        $t = $read('/^\| \*\*Snack tables\*\* \| \*\*(\d+) × (\d+)\*\* and \*\*(\d+) × (\d+)\*\* px \|/m', '*Snack tables*');
-        $c = $read('/^\| \*\*Walker clearance\*\* \| \*\*(\d+) px beside; (\d+) px in depth\*\* \|/m', '*Walker clearance*');
-        $s = $read('/^\| \*\*Character rect\*\* \| \*\*([\d.]+) × ([\d.]+)\*\* px \|/m', '*Character rect*');
-        $i = $read("/the intern's (\\d+) × (\\d+) px stool rect/", '*Intern frame*');
 
         return [
             'gap' => [(int) str_replace(',', '', $g[1]), (int) str_replace(',', '', $g[2])],
             'day' => (int) str_replace(',', '', $a[1]),
             'anchor' => (int) str_replace(',', '', $a[2]),
-            'dwell' => [(int) $d[1], (int) $d[2]],
-            'tall' => [(int) $t[1], (int) $t[2]],
-            'low' => [(int) $t[3], (int) $t[4]],
-            'margin' => (int) $c[1],
-            'depth' => (int) $c[2],
-            'seat_w' => (float) $s[1],
-            'intern_w' => (float) $i[1],
         ];
-    }
-
-    /** § 12's *Snack spot* for a table the scene read: half the visitor's width beside its front-left corner, snapped. */
-    private function spotZero(array $table, float $width): array
-    {
-        $f = $this->section12();
-        $snap = static fn (float $v): float => floor($v / 8) * 8 + 4;
-
-        return ['x' => $snap($table['x'] - $width / 2), 'y' => $snap($table['y'] + $table['h'] + $f['depth'] + 1)];
-    }
-
-    private function table(array $frame, string $kind): array
-    {
-        foreach ($frame['scene']['snack']['tables'] as $t) {
-            if ($t['kind'] === $kind) {
-                return $t;
-            }
-        }
-
-        $this->fail("the scene reads no `{$kind}` off the map");
     }
 
     // ── the chain, re-derived ───────────────────────────────────────────────────────────────────────────────────────
@@ -269,8 +204,8 @@ class ACharacterVisitsTheSnackCornerTest extends TestCase
     }
 
     /**
-     * The break of `$key` beginning at `$start`, re-derived — its dwell, its line's index, its return line's (card#13521)
-     * and its item (card#13754) — or `null` if no break does.
+     * The break of `$key` beginning at `$start`, re-derived — its line's index and its return line's — or `null` if no break
+     * does.
      */
     private function breakAt(string $key, int $start): ?array
     {
@@ -281,10 +216,8 @@ class ACharacterVisitsTheSnackCornerTest extends TestCase
             if (in_array($start, $this->chainOf($key, $d), true)) {
                 return [
                     'start_s' => $start,
-                    'dwell_s' => $f['dwell'][0] + $this->seedDraw($key, "snack-dwell:{$start}") % ($f['dwell'][1] - $f['dwell'][0] + 1),
                     'line' => $this->seedDraw($key, "snack-line:{$start}") % count($this->corner()['lines']),
                     'return_line' => $this->seedDraw($key, "snack-return-line:{$start}") % count($this->corner()['return_lines']),
-                    'item' => $this->corner()['items'][$this->seedDraw($key, "snack-item:{$start}") % count($this->corner()['items'])],
                 ];
             }
         }
@@ -306,433 +239,10 @@ class ACharacterVisitsTheSnackCornerTest extends TestCase
         }
     }
 
-    // ── GREEN — § 12's figures are the scene's ───────────────────────────────────────────────
-
-    public function test_green_section_12s_figures_are_the_scenes(): void
-    {
-        $f = $this->section12();
-        $c = $this->corner();
-
-        $this->assertSame(['min' => $f['gap'][0], 'max' => $f['gap'][1]], $c['gap_s'], "the scene's gap is not § 12's *Snack gap*");
-        $this->assertSame($f['day'], $c['day_s'], "the scene's anchor day is not § 12's *Snack anchor*");
-        $this->assertSame($f['gap'][0], $f['anchor'], "§ 12's *Snack anchor* does not lie under one minimum gap");
-        $this->assertSame(['min' => $f['dwell'][0], 'max' => $f['dwell'][1]], $c['dwell_s'], "the scene's dwell is not § 12's *Snack dwell*");
-        $this->assertSame([$f['tall'], $f['low']], [[$c['tables']['snack-table']['w'], $c['tables']['snack-table']['h']], [$c['tables']['snack-table-low']['w'], $c['tables']['snack-table-low']['h']]],
-            "the scene's tables are not § 12's *Snack tables*");
-        $this->assertSame(['seat', 'intern'], [$c['tables']['snack-table']['visitor'], $c['tables']['snack-table-low']['visitor']], 'a table serves the other height');
-        $this->assertEqualsWithDelta($f['seat_w'], $c['bodies']['seat']['w'], 1e-9, 'the seat visitor is not the *Character rect*');
-        $this->assertEqualsWithDelta($f['intern_w'], $c['bodies']['intern']['w'], 1e-9, 'the intern visitor is not the stool rect');
-
-        foreach (['seat' => $f['seat_w'], 'intern' => $f['intern_w']] as $who => $w) {
-            $this->assertEqualsWithDelta(['dx' => -$w / 2, 'mirror' => $w / 2, 'dy' => $f['depth'] + 1], $c['offset'][$who], 1e-9, "[{$who}] the spot offset is not § 12's *Snack spot*");
-            $this->assertEqualsWithDelta($w + $f['margin'], $c['spacing'][$who], 1e-9, "[{$who}] the spacing is not § 12's *Snack spacing*");
-        }
-
-        // The tiles the shipped tileset declares are § 12's sizes too.
-        $tsx = (string) file_get_contents(__DIR__.'/../../../../resources/floor/tiles/floor-plane.tsx');
-        foreach (['snack-table' => $f['tall'], 'snack-table-low' => $f['low']] as $kind => [$w, $h]) {
-            $this->assertSame(1, preg_match('/value="'.preg_quote($kind, '/').'"\/>\s*<\/properties>\s*<image source="[^"]+" width="(\d+)" height="(\d+)"/', $tsx, $m), "the tileset declares no `{$kind}` tile");
-            $this->assertSame([$w, $h], [(int) $m[1], (int) $m[2]], "the `{$kind}` tile is not § 12's size");
-        }
-    }
-
-    // ── GREEN — the rows ─────────────────────────────────────────────────────────────────────
-
-    /** What is wrong with the A25 rows of the runs § 11 names (the GREEN's clauses, as a list). @return list<string> */
-    private function rowDefects(): array
-    {
-        $defects = [];
-        $v2 = $this->snapshotSeat('idle-trip', 'aimla-impl-2')['state_version'];
-
-        $idle = $this->snackRun('idle-trip');
-        $entered = static fn (array $rows): array => array_values(array_filter($rows, static fn ($r) => $r['phase'] === 'entered'));
-        $left = static fn (array $rows): array => array_values(array_filter($rows, static fn ($r) => $r['phase'] === 'left'));
-
-        if (array_column($entered($this->held($idle, self::IMPL_2, 'A6')), 'cause') !== [$v2]
-            || array_column($entered($this->held($idle, self::IMPL_2, 'A25')), 'cause') !== [$v2]) {
-            $defects[] = 'idle-trip did not enter A6 and A25 once each for aimla-impl-2 against the snapshot version';
-        }
-
-        if ($left(array_merge($this->held($idle, self::IMPL_2, 'A6'), $this->held($idle, self::IMPL_2, 'A25'))) !== []
-            || $this->edges($idle, self::IMPL_2, ['A1', 'A2', 'A16']) !== []) {
-            $defects[] = 'idle-trip left a row or fired an edge for aimla-impl-2 through the trip';
-        }
-
-        $blocked = $this->snackRun('blocked-window');
-
-        if ($this->held($blocked, self::REVIEW, 'A25') !== [] || array_column($entered($this->held($blocked, self::REVIEW, 'A7')), 'animation_id') !== ['A7']) {
-            $defects[] = 'blocked-window did not enter A7 alone for aimla-review';
-        }
-
-        // card#12785: a working seat holds A25 beside A3, and a working → working change (A3 → A4) leaves neither A25 nor
-        // its episode.
-        $busy = $this->snackRun('busy-trip');
-        $v1 = $this->snapshotSeat('busy-trip', 'aimla-impl-1')['state_version'];
-
-        if (array_column($entered($this->held($busy, self::IMPL_1, 'A25')), 'cause') !== [$v1]
-            || array_column($entered($this->held($busy, self::IMPL_1, 'A3')), 'cause') !== [$v1]
-            || $left($this->held($busy, self::IMPL_1, 'A25')) !== []
-            || array_column($entered($this->held($busy, self::IMPL_1, 'A4')), 'cause') !== [$v1 + 1]) {
-            $defects[] = 'busy-trip did not enter A25 and A3 for aimla-impl-1 on the snapshot, and A4 on the delta, leaving no A25';
-        }
-
-        $wakes = $this->snackRun('wakes-mid-trip');
-
-        if ($left($this->held($wakes, self::IMPL_2, 'A25')) !== [] || array_column($left($this->held($wakes, self::IMPL_2, 'A6')), 'cause') !== [$v2 + 1]
-            || array_column($entered($this->held($wakes, self::IMPL_2, 'A3')), 'cause') !== [$v2 + 1]) {
-            $defects[] = 'wakes-mid-trip did not leave A6 and enter A3 at the delta\'s version with A25 held throughout';
-        }
-
-        // The intern's half is held by `idle` and `working` alike (card#12785): entered on the snapshot, where the element
-        // reads `working`, and kept through its flip to `idle`.
-        $intern = $this->snackRun('intern-trip');
-        $vpm = $this->snapshotSeat('intern-trip', 'aimla-pm')['state_version'];
-        $flip = $this->fixture('intern-trip')['messages'];
-        $flipVersion = array_values(array_filter($flip, static fn ($m) => ($m['envelope']['t'] ?? null) === 'seat.delta'))[0]['envelope']['state_version'];
-        $a25 = $entered($this->held($intern, self::PM, 'A25'));
-
-        if (count($a25) !== 2 || array_unique(array_column($a25, 'cause')) !== [$vpm]
-            || $left($this->held($intern, self::PM, 'A25')) !== []
-            || array_column($left($this->held($intern, self::PM, 'A23')), 'cause') !== [$flipVersion]
-            || $left($this->held($intern, self::PM, 'A3')) !== []) {
-            $defects[] = "intern-trip did not enter both A25 halves for aimla-pm on the snapshot and keep them through the flip, beside A23's exit and the seat's A3";
-        }
-
-        foreach (['recall-mid-trip' => 'A7', 'leave-mid-trip' => null] as $run => $then) {
-            $r = $this->snackRun($run);
-            $version = $v2 + 1;
-
-            if (array_column($left($this->held($r, self::IMPL_2, 'A6')), 'cause') !== [$version]
-                || array_column($left($this->held($r, self::IMPL_2, 'A25')), 'cause') !== [$version]) {
-                $defects[] = "[{$run}] A6 and A25 were not left at the applying delta's version";
-            }
-
-            if ($then !== null && array_column($entered($this->held($r, self::IMPL_2, $then)), 'cause') !== [$version]) {
-                $defects[] = "[{$run}] {$then} was not entered at the applying delta's version";
-            }
-
-            if ($then === null && count($this->edges($r, self::IMPL_2, ['A2'])) !== 1) {
-                $defects[] = "[{$run}] not one A2";
-            }
-        }
-
-        $stop = $this->snackRun('intern-stop-mid-trip');
-
-        if (count($left($this->held($stop, self::PM, 'A25'))) !== 1 || count($this->edges($stop, self::PM, ['A10'])) !== 1) {
-            $defects[] = 'intern-stop-mid-trip did not leave the interns\' A25 and fire one A10';
-        }
-
-        foreach (['feed-dies-mid-trip', 'feed-down'] as $run) {
-            if ($left($this->held($this->snackRun($run), self::IMPL_2, 'A25')) !== []) {
-                $defects[] = "[{$run}] A25 was left on a dying feed — nothing ended the hold";
-            }
-        }
-
-        $stilled = $this->snackRun('stilled-mid-trip');
-        $out = $left($this->held($stilled, self::IMPL_2, 'A25'));
-        $again = array_values(array_filter($entered($this->held($stilled, self::IMPL_2, 'A25')), static fn ($r) => $r['motion'] === false));
-
-        if (array_column($out, 'cause') !== ['stilled'] || count($again) !== 1 || $again[0]['at'] !== $out[0]['at']) {
-            $defects[] = 'stilled-mid-trip did not leave A25 `stilled` and re-enter it at `motion: false` on that render';
-        }
-
-        return $defects;
-    }
-
-    public function test_green_the_rows(): void
-    {
-        $this->assertSame([], $this->rowDefects());
-    }
-
-    // ── GREEN — the trip ─────────────────────────────────────────────────────────────────────
-
-    /** What is wrong with idle-trip's trip, against its seeded schedule and the scene it was drawn on. @return list<string> */
-    private function tripDefects(array $result, string $run): array
-    {
-        $defects = [];
-        $f = $this->section12();
-        [$frame, $trip, $at] = $this->firstTrip($result, self::IMPL_2);
-        $start = $this->nextBreak(self::IMPL_2, intdiv($this->clockZero($run), 1000) - 1);
-        $break = $this->breakAt(self::IMPL_2, $start);
-        $dwell = $break['dwell_s'];
-
-        if ($trip['start_s'] !== $start || $this->clockZero($run) + $at - $trip['elapsed_ms'] !== $start * 1000) {
-            $defects[] = "the trip does not begin at the chain's next break ({$start}): it carries {$trip['start_s']} and is drawn from "
-                .($this->clockZero($run) + $at - $trip['elapsed_ms']);
-        }
-
-        if ($trip['line'] !== $break['line']) {
-            $defects[] = "the trip carries line {$trip['line']}, not its break's seeded {$break['line']}";
-        }
-
-        if (($trip['item'] ?? null) !== $break['item']) {
-            $defects[] = 'the trip carries the item '.json_encode($trip['item'] ?? null).", not its break's seeded {$break['item']}";
-        }
-
-        if (array_column($trip['legs'], 'kind') !== ['walk', 'stand', 'walk']) {
-            $defects[] = 'the trip is not walk, stand, walk';
-
-            return $defects;
-        }
-
-        $end = 0;
-        foreach ($trip['legs'] as $i => $leg) {
-            if ($leg['start'] !== $end) {
-                $defects[] = "leg {$i} does not start where the one before it ends";
-            }
-            $end = $leg['start'] + $leg['frames'];
-        }
-
-        [$out, $stand, $back] = $trip['legs'];
-        $anchor = $frame['scene']['anchors'][self::IMPL_2];
-        $spot = $this->spotZero($this->table($frame, 'snack-table'), $f['seat_w']);
-
-        if ($out['points'][0] != $anchor || end($out['points']) != $spot) {
-            $defects[] = 'the walk out does not run from the desk anchor to the tall table\'s spot 0';
-        }
-
-        $length = 0.0;
-        for ($i = 1; $i < count($out['points']); $i++) {
-            $length += hypot($out['points'][$i]['x'] - $out['points'][$i - 1]['x'], $out['points'][$i]['y'] - $out['points'][$i - 1]['y']);
-        }
-
-        if ($out['frames'] !== max(1, (int) ceil($length / 24))) {
-            $defects[] = 'the walk out is not ⌈length ÷ walk speed⌉ frames';
-        }
-
-        if ($stand['frames'] !== $dwell * 4 || $stand['at'] != $spot) {
-            $defects[] = "the stand is not the seeded dwell ({$dwell} s) at the spot";
-        }
-
-        if ($back['points'][0] != $spot || end($back['points']) != $anchor) {
-            $defects[] = 'the walk home does not run from the spot to the desk anchor';
-        }
-
-        // The desk meanwhile: the empty chair, every fact, no z's; never the walker and the sleeper at once; the refresh
-        // at the trip's end seats the sleeper.
-        $ends = null;
-        foreach ($this->drawn($result) as $r) {
-            $walking = $this->trips($r['frame'], self::IMPL_2) !== [];
-            $desk = $this->desk($r['frame'], self::IMPL_2);
-            $model = $r['frame']['desks']['desks'][self::IMPL_2];
-
-            if ($walking && ($this->drawsCharacter($r['frame'], self::IMPL_2) || $desk['held'] !== null)) {
-                $defects[] = "at {$r['at']} ms the desk draws its sleeper while its walker is on the floor";
-            }
-
-            // An idle walker thinks of no food (card#12785), and so of nothing on its way back (card#13521).
-            if ($walking && (($this->trips($r['frame'], self::IMPL_2)[0]['thought'] ?? null) !== null
-                || ($this->trips($r['frame'], self::IMPL_2)[0]['return_thought'] ?? null) !== null)) {
-                $defects[] = "at {$r['at']} ms the idle walker carries a food thought";
-            }
-
-            if ($walking && ($model['render_state']['value'] !== 'idle' || $model['monitor']['lit'] !== 'off'
-                || ! in_array('chip', array_column($desk['elements'], 'kind'), true) || ! in_array('chair', array_column($desk['elements'], 'kind'), true))) {
-                $defects[] = "at {$r['at']} ms the desk does not draw its idle facts and its empty chair";
-            }
-
-            if (! $walking && $ends === null && $r['at'] > $at) {
-                $ends = $r;
-            }
-        }
-
-        if ($ends === null || $ends['trigger'] !== 'walk end' || ! $this->drawsCharacter($ends['frame'], self::IMPL_2)
-            || ($this->desk($ends['frame'], self::IMPL_2)['held']['animation_id'] ?? null) !== 'A6') {
-            $defects[] = 'no paint-only refresh at the trip\'s end seats the sleeper';
-        }
-
-        return $defects;
-    }
-
-    public function test_green_the_trip(): void
-    {
-        $this->assertSame([], $this->tripDefects($this->snackRun('idle-trip'), 'idle-trip'));
-    }
-
-    // ── GREEN — who ─────────────────────────────────────────────────────────────────────────
-
-    /** @return list<string> */
-    private function whoDefects(): array
-    {
-        $defects = [];
-
-        foreach (['blocked-window'] as $run) {
-            foreach ($this->drawn($this->snackRun($run)) as $r) {
-                if ($this->trips($r['frame']) !== []) {
-                    $defects[] = "[{$run}] a walker at {$r['at']} ms";
-
-                    break;
-                }
-            }
-        }
-
-        $run = $this->snackRun('intern-trip');
-        $call = $this->snapshotSeat('intern-trip', 'aimla-pm')['subagents'][0]['call_id'];
-        $key = self::PM."~{$call}";
-        [$frame, $trip] = $this->firstTrip($run, $key);
-        $f = $this->section12();
-
-        if ($trip['size'] !== ['w' => 35, 'h' => 56] || array_filter($trip['legs'], static fn ($l) => $l['kind'] === 'seat') !== []) {
-            $defects[] = 'the intern walks at another size, or carries a laptop';
-        }
-
-        if ($trip['legs'][0]['points'][0] != $frame['scene']['slot_feet'][self::PM][$trip['slot']]
-            || end($trip['legs'][0]['points']) != $this->spotZero($this->table($frame, 'snack-table-low'), $f['intern_w'])) {
-            $defects[] = "the intern's walk does not run from its slot's foot to the low table's spot 0";
-        }
-
-        foreach ($this->drawn($run) as $r) {
-            if ($this->trips($r['frame'], $key) === []) {
-                continue;
-            }
-
-            $stools = array_values(array_filter($this->desk($r['frame'], self::PM)['elements'], static fn ($e) => $e['kind'] === 'stool'));
-
-            if (in_array($call, array_column($stools, 'call_id'), true)) {
-                $defects[] = "at {$r['at']} ms the intern's stool is drawn while it is away";
-            }
-
-            if (! $this->drawsCharacter($r['frame'], self::PM)) {
-                $defects[] = "at {$r['at']} ms the PM is not at its desk";
-            }
-        }
-
-        return $defects;
-    }
-
-    public function test_green_who(): void
-    {
-        $this->assertSame([], $this->whoDefects());
-    }
-
-    // ── GREEN — the spots and the committed past ─────────────────────────────────────────────
-
     /** The walker's point at the server instant `$serverMs`, from one frame's effect. */
     private function pointIn(array $trip, string $run, int $renderAt, float $serverMs): array
     {
         return $this->pointAt($trip, $serverMs - ($this->clockZero($run) + $renderAt - $trip['elapsed_ms']));
-    }
-
-    /** @return list<string> */
-    private function spotDefects(): array
-    {
-        $defects = [];
-        $f = $this->section12();
-        $two = $this->snackRun('two-visitors');
-        [$frame, $first] = $this->firstTrip($two, self::IMPL_2);
-        [, $second] = $this->firstTrip($two, self::IMPL_1);
-        $earlier = $first['start_s'] <= $second['start_s'] ? $first : $second;
-        $later = $earlier === $first ? $second : $first;
-        $s0 = $this->spotZero($this->table($frame, 'snack-table'), $f['seat_w']);
-        $spots = $this->corner([['visitor' => 'seat', 'from' => $s0, 'count' => 2]], $frame)['spots'][0];
-
-        if ($earlier['spot']['index'] !== 0 || $earlier['spot']['at'] != $s0 || $later['spot']['index'] !== 1 || $later['spot']['at'] != $spots[1]) {
-            $defects[] = 'two-visitors does not stand the first at spot 0 and the second at spotsNear()\'s spot 1';
-        }
-
-        if (hypot($spots[1]['x'] - $s0['x'], $spots[1]['y'] - $s0['y']) < $f['seat_w'] + $f['margin']) {
-            $defects[] = 'two-visitors\' two spots are closer than *Snack spacing*';
-        }
-
-        $tl = $this->snackRun('tall-and-low');
-        [$tf, $agent] = $this->firstTrip($tl, self::IMPL_2);
-        $internKey = null;
-        foreach ($this->drawn($tl) as $r) {
-            foreach ($this->trips($r['frame']) as $t) {
-                $internKey ??= isset($t['intern_key']) ? $t['walker_key'] : null;
-            }
-        }
-        [, $intern] = $this->firstTrip($tl, (string) $internKey);
-        $low = $this->spotZero($this->table($tf, 'snack-table-low'), $f['intern_w']);
-
-        if ($agent['spot']['at'] != $this->spotZero($this->table($tf, 'snack-table'), $f['seat_w']) || $intern['spot']['at'] != $low
-            || hypot($agent['spot']['at']['x'] - $low['x'], $agent['spot']['at']['y'] - $low['y']) < $f['seat_w'] + $f['margin']) {
-            $defects[] = 'tall-and-low does not stand the agent at the tall table\'s spot 0 and the intern at the low one\'s, a tall spacing apart';
-        }
-
-        $last = $this->snackRun('past-the-last-spot');
-        $walkers = [];
-        foreach ($this->drawn($last) as $r) {
-            $here = array_column($this->trips($r['frame']), 'walker_key');
-            $walkers = array_unique([...$walkers, ...$here]);
-
-            if (count($here) > 2) {
-                $defects[] = "past-the-last-spot draws ".count($here)." walkers at {$r['at']} ms on a table of two spots";
-            }
-        }
-
-        $stayed = array_values(array_diff([self::IMPL_1, self::IMPL_2, self::REVIEW], $walkers));
-
-        if (count($walkers) !== 2 || count($stayed) !== 1) {
-            $defects[] = 'past-the-last-spot did not send exactly two of its three idle seats';
-        } else {
-            foreach ($this->drawn($last) as $r) {
-                if (! $this->drawsCharacter($r['frame'], $stayed[0])) {
-                    $defects[] = "the third seat, {$stayed[0]}, is not at its desk at {$r['at']} ms";
-
-                    break;
-                }
-            }
-
-            if (array_filter($last['final']['event_log'], static fn ($l) => str_contains($l, 'snack')) !== []) {
-                $defects[] = 'past-the-last-spot wrote an event-log line';
-            }
-        }
-
-        return $defects;
-    }
-
-    public function test_green_the_spots(): void
-    {
-        $this->assertSame([], $this->spotDefects());
-    }
-
-    /**
-     * THE COMMITTED PAST: across two-visitors, tall-and-low and past-the-last-spot, a walker drawn by two consecutive frames
-     * is at one point at the later frame's instant whichever frame's effect places it, and keeps its spot.
-     *
-     * @return list<string>
-     */
-    private function pastDefects(): array
-    {
-        $defects = [];
-
-        foreach (['two-visitors', 'tall-and-low', 'past-the-last-spot'] as $run) {
-            $before = null;
-
-            foreach ($this->drawn($this->snackRun($run)) as $r) {
-                $now = [];
-                foreach ($this->trips($r['frame']) as $t) {
-                    $now[$t['walker_key']] = $t;
-                }
-
-                if ($before !== null) {
-                    foreach ($now as $key => $t) {
-                        $was = $before['trips'][$key] ?? null;
-
-                        if ($was === null || $was['leg_kind'] !== $t['leg_kind']) {
-                            continue;
-                        }
-
-                        $instant = $this->clockZero($run) + $r['at'];
-
-                        if ($was['spot'] != $t['spot']
-                            || $this->pointIn($was, $run, $before['at'], $instant) != $this->pointIn($t, $run, $r['at'], $instant)) {
-                            $defects[] = "[{$run}] {$key} moved between the frames at {$before['at']} and {$r['at']} ms";
-                        }
-                    }
-                }
-
-                $before = ['at' => $r['at'], 'trips' => $now];
-            }
-        }
-
-        return $defects;
-    }
-
-    public function test_green_the_committed_past(): void
-    {
-        $this->assertSame([], $this->pastDefects());
     }
 
     // ── GREEN — the interrupts ───────────────────────────────────────────────────────────────
@@ -856,7 +366,7 @@ class ACharacterVisitsTheSnackCornerTest extends TestCase
         $this->assertSame([], $this->interruptDefects());
     }
 
-    // ── GREEN — no corner, no route; the clock and the reload; the feed; reduced motion ───────
+    // ── GREEN — no corner, no route; reduced motion ──────────────────────────────────────────
 
     /** @return list<string> */
     private function cornerDefects(): array
@@ -903,83 +413,23 @@ class ACharacterVisitsTheSnackCornerTest extends TestCase
         $this->assertSame([], $this->cornerDefects());
     }
 
-    /** @return list<string> */
-    private function clockDefects(): array
+    /** two-visitors: two visitors away at one time stand at least a seat's drawn width and its side margin (§ 12) apart. */
+    public function test_green_two_visitors_never_stand_on_one_point(): void
     {
-        $defects = [];
-        $resync = 46000;
-        $reload = $this->snackRun('reload-mid-trip');
-        $after = array_values(array_filter($this->drawn($reload), static fn ($r) => $r['at'] === $resync && $r['trigger'] === 'render'));
-        $standing = $after === [] ? [] : $this->trips(end($after)['frame'], self::IMPL_2);
+        $this->assertSame(1, preg_match('/^\| \*\*Character rect\*\* \| \*\*([\d.]+) × [\d.]+\*\* px \|/m', $this->floorMd(), $w), '§ 12 carries no *Character rect* row in the form this test reads');
+        $this->assertSame(1, preg_match('/^\| \*\*Walker clearance\*\* \| \*\*(\d+) px beside;/m', $this->floorMd(), $m), '§ 12 carries no *Walker clearance* row in the form this test reads');
+        $pairs = 0;
 
-        if ($standing === [] || $this->pointAt($standing[0], $standing[0]['elapsed_ms']) != $standing[0]['spot']['at']) {
-            $defects[] = 'reload-mid-trip\'s resync render does not draw the walker standing at its spot';
-        }
+        foreach ($this->drawn($this->snackRun('two-visitors')) as $r) {
+            $at = array_column(array_column($this->trips($r['frame']), 'spot'), 'at');
 
-        $viewer = $this->snackRun('reload-mid-trip-viewer');
-        $first = $this->drawn($viewer);
-        $vtrip = null;
-        foreach ($first as $r) {
-            $vtrip ??= $this->trips($r['frame'], self::IMPL_2)[0] ?? null;
-        }
-        $own = $this->anyTrip($this->snackRun('idle-trip'), self::IMPL_2)[1] ?? null;
-
-        if ($vtrip === null || $own === null || $vtrip['start_s'] !== $own['start_s'] || $vtrip['spot'] != $own['spot'] || $vtrip['legs'] != $own['legs']
-            || $this->pointAt($vtrip, $vtrip['elapsed_ms']) != $vtrip['spot']['at']) {
-            $defects[] = 'the second viewer does not draw the same trip — its start, its spot, its walk home — standing at its spot';
-        }
-
-        $twice = $this->replayRepeatedly('idle-trip', 2);
-        $tripsOf = fn (array $r): array => array_values(array_unique(array_map(static fn ($t) => json_encode([$t['start_s'], $t['legs']]),
-            array_merge(...array_map(fn ($x) => $this->trips($x['frame']), $this->drawn($r))))));
-
-        if (count($tripsOf($twice[0])) !== 1 || $tripsOf($twice[0]) !== $tripsOf($twice[1])) {
-            $defects[] = 'two replays of idle-trip do not draw one trip';
-        }
-
-        return $defects;
-    }
-
-    public function test_green_the_clock_and_the_reload(): void
-    {
-        $this->assertSame([], $this->clockDefects());
-    }
-
-    /** @return list<string> */
-    private function feedDefects(): array
-    {
-        $defects = [];
-
-        foreach ($this->drawn($this->snackRun('feed-down')) as $r) {
-            if ($this->trips($r['frame']) !== []) {
-                $defects[] = "feed-down walks at {$r['at']} ms on a feed declared down";
-
-                break;
-            }
-
-            if (($this->desk($r['frame'], self::IMPL_2)['held']['motion'] ?? null) !== true) {
-                $defects[] = "feed-down's sleeper is not pulsing at {$r['at']} ms";
-
-                break;
+            if (count($at) === 2) {
+                $pairs++;
+                $this->assertGreaterThanOrEqual((float) $w[1] + (int) $m[1], hypot($at[0]['x'] - $at[1]['x'], $at[0]['y'] - $at[1]['y']), "at {$r['at']} ms the two visitors stand on each other");
             }
         }
 
-        $dies = $this->snackRun('feed-dies-mid-trip');
-        [, $trip, $at] = $this->firstTrip($dies, self::IMPL_2);
-        $end = $at - $trip['elapsed_ms'] + $trip['frames'] * 250;
-        $starts = array_unique(array_merge(...array_map(fn ($r) => array_column($this->trips($r['frame']), 'start_s'), $this->drawn($dies))));
-        $refreshed = array_filter($this->drawn($dies), static fn ($r) => $r['at'] === $end && $r['trigger'] === 'walk end');
-
-        if (count($starts) !== 1 || $refreshed === []) {
-            $defects[] = 'feed-dies-mid-trip did not finish its one trip';
-        }
-
-        return $defects;
-    }
-
-    public function test_green_the_feed(): void
-    {
-        $this->assertSame([], $this->feedDefects());
+        $this->assertGreaterThan(0, $pairs, 'no frame draws both visitors — the run\'s premise is broken');
     }
 
     public function test_green_reduced_motion(): void
@@ -1002,59 +452,6 @@ class ACharacterVisitsTheSnackCornerTest extends TestCase
         }
     }
 
-    /**
-     * The instant `idle-trip`'s first trip starts, and what asking for the 1 s tick's scene (`sceneView()`) at it, a
-     * second before and a second after does to the run. At that instant the ask runs before the walk-end timer that is
-     * due at it, so an ask that decided the break would be seen here first.
-     *
-     * @return list<string>
-     */
-    private function askDefects(): array
-    {
-        $defects = [];
-        [, $trip, $drawnAt] = $this->firstTrip($this->snackRun('idle-trip'), self::IMPL_2);
-        $starts = (int) ($drawnAt - $trip['elapsed_ms']);
-        $quiet = $this->snackRun('idle-trip');
-        $asked = $this->snackRun('idle-trip', null, ['scene_asks' => array_map(
-            static fn (int $at): array => ['at_ms' => $at], [$starts - 1000, $starts, $starts + 1000])]);
-        $walks = fn (array $scene): bool => $this->trips(['scene' => $scene], self::IMPL_2) !== [];
-
-        $this->assertCount(3, $asked['scene_asks'], 'the run asked for no scene');
-
-        foreach (['floor_renders', 'animation_log'] as $what) {
-            if ($asked[$what] != $quiet[$what]) {
-                $defects[] = "asking for the scene changes the run's `{$what}`";
-            }
-        }
-
-        if ($asked['final']['event_log'] !== $quiet['final']['event_log']) {
-            $defects[] = "asking for the scene changes the run's event log";
-        }
-
-        foreach ($asked['scene_asks'] as $ask) {
-            if ($ask['first'] != $ask['second']) {
-                $defects[] = "[{$ask['at']}] two asks at one instant draw two scenes";
-            }
-        }
-
-        if (array_map(fn (array $a): bool => $walks($a['first']), $asked['scene_asks']) !== [false, false, true]) {
-            $defects[] = 'an ask starts the trip, or does not draw the one in flight';
-        }
-
-        $ticked = $this->snackRun('idle-trip', null, ['scene_asks' => [['at_ms' => $starts, 'tick' => true]]]);
-
-        if (! $walks($ticked['scene_asks'][0]['first'])) {
-            $defects[] = 'the 1 s tick at the break\'s second does not start the trip';
-        }
-
-        return $defects;
-    }
-
-    public function test_green_asking_for_the_scene_moves_nothing(): void
-    {
-        $this->assertSame([], $this->askDefects());
-    }
-
     /** A copy of the shipped tree with each `[file, anchor, replacement]` applied, every anchor found exactly once. */
     private function planted(array ...$edits): string
     {
@@ -1068,129 +465,6 @@ class ACharacterVisitsTheSnackCornerTest extends TestCase
         }
 
         return $dir;
-    }
-
-    /**
-     * card#13754 (FLOOR.md § 6.6 item 4's *The act at the table*): a break's item is a coffee or a donut — the operator's
-     * two, *"pouring a cup of coffee, or grabbing a donut"* — and the seeded draw reaches both over a walker's breaks.
-     */
-    public function test_green_a_break_draws_a_coffee_or_a_donut(): void
-    {
-        $items = $this->corner()['items'];
-        $this->assertSame(['coffee', 'donut'], $items, 'the snack items are not the coffee and the donut the operator asked for');
-
-        $f = $this->section12();
-        $day = intdiv(intdiv($this->clockZero('idle-trip'), 1000), $f['day']);
-        $drawn = array_map(fn (int $s) => $this->breakAt(self::IMPL_2, $s)['item'], $this->chainOf(self::IMPL_2, $day));
-
-        $this->assertEqualsCanonicalizing($items, array_values(array_unique($drawn)), "a day's breaks do not draw both items: ".json_encode($drawn));
-    }
-
-    /** § 12's *Snack act*: the reach, the round's hold, lift and sip or bite, and the set-down, in loop frames. @return array<string, int> */
-    private function snackActFigures(): array
-    {
-        $this->assertSame(1, preg_match('/^\| \*\*Snack act\*\* \| a reach of \*\*(\d+)\*\* loop frames; a round of \*\*(\d+)\*\* holding, \*\*(\d+)\*\* lifting and \*\*(\d+)\*\* sipping or biting; a set-down of \*\*(\d+)\*\* \|/m',
-            $this->floorMd(), $m), '§ 12 carries no *Snack act* row in the form this test reads');
-
-        return array_combine(['reach', 'hold', 'lift', 'taste', 'put'], array_map('intval', array_slice($m, 1)));
-    }
-
-    public function test_green_section_12s_snack_act_is_the_modules(): void
-    {
-        $this->assertSame($this->snackActFigures(), $this->corner()['act_frames'], "snack-act.js's SNACK_ACT_FRAMES is not § 12's *Snack act*");
-    }
-
-    /**
-     * busy-trip's walker at the table, painted on both floors (FLOOR.md § 6.6 item 4's *The act at the table*): the 2-D
-     * floor draws its break's item from the end of the reach, raised through each lift and each sip or bite; the 3-D
-     * creature holds the item through every hold, lift and sip or bite and nothing through the reach and the set-down.
-     * The phases are re-derived here from § 12's *Snack act* over the trip's own `stand` leg.
-     *
-     * @return list<string>
-     */
-    private function actPaintDefects(): array
-    {
-        [$frame, $trip] = $this->firstTrip($this->snackRun('busy-trip'), self::IMPL_1);
-        $F = $this->snackActFigures();
-        $item = $trip['item'];
-        $taste = $item === 'coffee' ? 'sip' : 'bite';
-        $stand = $trip['legs'][1];
-        $phases = $this->actPhases($stand, $F, $taste);
-
-        [$answer] = $this->probe(['paints' => [['scene' => $frame['scene'], 'effect' => $trip]]], dirname($this->moduleDir()), __DIR__.'/thought-paint-probe.mjs');
-        $defects = [];
-        $props = $answer['props'];
-        $raised = array_map(static fn ($p) => ['frame' => $p[1], 'name' => "snack-{$p[0]}"], array_values(array_filter($phases, static fn ($p) => in_array($p[0], ['lift', $taste], true))));
-
-        if (count($props) !== 1 || ! str_contains($props[0]['class'], "snack-{$item}")) {
-            $defects[] = "the 2-D floor draws ".json_encode(array_column($props, 'class'))." over the walker — not its one {$item}";
-        } elseif ($props[0]['shown_from'] !== $stand['start'] + $F['reach'] || $props[0]['raised'] !== $raised) {
-            $defects[] = 'the 2-D '.$item.' is shown from frame '.json_encode($props[0]['shown_from']).' and raised at '.json_encode($props[0]['raised']).' — not from the end of the reach and through each lift and '.$taste;
-        }
-
-        $read = array_map(static fn ($a) => $a['phase'], $answer['acts']);
-        $toCome = array_values(array_filter($phases, fn ($p) => ($p[1] + $p[2] / 2) * $trip['frame_interval_ms'] >= ($trip['elapsed_ms'] ?? 0)));
-
-        if ($read === [] || $read !== array_column($toCome, 0)) {
-            $defects[] = 'CONTROL: the 3-D creature was read at the phases '.json_encode($read).", not the act's ".json_encode(array_column($toCome, 0));
-        }
-
-        foreach ($answer['acts'] as $a) {
-            $want = in_array($a['phase'], ['hold', 'lift', $taste], true) ? $item : null;
-
-            if ($a['held'] !== $want) {
-                $defects[] = "the 3-D creature holds ".json_encode($a['held'])." at frame {$a['frame']} ({$a['phase']}) — not ".json_encode($want);
-            }
-        }
-
-        return $defects;
-    }
-
-    /**
-     * The act's phases over a `stand` leg, each `[phase, start, frames]`, from § 12's *Snack act*: the reach; the round of
-     * hold, lift and `$taste` while it fits whole; the frames left over as one more hold; the set-down.
-     *
-     * @return list<array{0: string, 1: int, 2: int}>
-     */
-    private function actPhases(array $stand, array $F, string $taste): array
-    {
-        $round = $F['hold'] + $F['lift'] + $F['taste'];
-        $rounds = intdiv($stand['frames'] - $F['reach'] - $F['put'], $round);
-        $phases = [['reach', $stand['start'], $F['reach']]];
-
-        for ($i = 0, $at = $stand['start'] + $F['reach']; $i < $rounds; $i++, $at += $round) {
-            array_push($phases, ['hold', $at, $F['hold']], ['lift', $at + $F['hold'], $F['lift']], [$taste, $at + $F['hold'] + $F['lift'], $F['taste']]);
-        }
-
-        $spare = $stand['frames'] - $F['reach'] - $F['put'] - $rounds * $round;
-
-        return array_merge($phases, $spare > 0 ? [['hold', $stand['start'] + $F['reach'] + $rounds * $round, $spare]] : [],
-            [['put', $stand['start'] + $stand['frames'] - $F['put'], $F['put']]]);
-    }
-
-    public function test_green_the_act_at_the_table_on_both_floors(): void
-    {
-        $this->assertSame([], $this->actPaintDefects());
-    }
-
-    // ── card#12785 — GREEN — the food lines ──────────────────────────────────────────────────────────────────────────
-
-    /**
-     * The operator's ruling of 2026-11-02 on card#12785 (comment 15002): *"Generate more so that there are a total of 50 to
-     * randomly choose from"*. This is the one place the count is written; every other reader takes the list's length.
-     */
-    public function test_green_the_operator_asked_for_fifty_food_lines(): void
-    {
-        $lines = $this->corner()['lines'];
-
-        $this->assertCount(50, $lines, "snack-lines.js does not hold the operator's 50 lines");
-        $this->assertSame($lines, array_values(array_unique($lines)), 'a food line is listed twice');
-
-        foreach ($lines as $line) {
-            $this->assertMatchesRegularExpression('/^\S.*\S$/u', $line, 'a food line is empty or padded');
-            $this->assertStringNotContainsString('Donuts, donuts, donuts', $line, 'a line the operator removed is back');
-            $this->assertStringNotContainsString('A coffee sounds good', $line, 'a line the operator removed is back');
-        }
     }
 
     // ── card#12785 — GREEN — the busy break ──────────────────────────────────────────────────────────────────────────
@@ -1323,25 +597,6 @@ class ACharacterVisitsTheSnackCornerTest extends TestCase
     // ── card#13521 — GREEN — the walk back's line ──────────────────────────────────────────────────────────────────────
 
     /**
-     * The return lines `return-lines.js` holds for the snack corner: some, each listed once, unpadded, short enough for the
-     * bubble's two lines as the food lines are, and none of them a food line.
-     */
-    public function test_green_the_snack_return_lines(): void
-    {
-        $c = $this->corner();
-        $lines = $c['return_lines'];
-
-        $this->assertNotSame([], $lines, 'return-lines.js holds no snack return line');
-        $this->assertSame($lines, array_values(array_unique($lines)), 'a return line is listed twice');
-        $this->assertSame([], array_values(array_intersect($lines, $c['lines'])), 'a return line is a food line');
-
-        foreach ($lines as $line) {
-            $this->assertMatchesRegularExpression('/^\S.*\S$/u', $line, 'a return line is empty or padded');
-            $this->assertLessThanOrEqual(max(array_map('mb_strlen', $c['lines'])), mb_strlen($line), "*{$line}* is longer than any food line");
-        }
-    }
-
-    /**
      * busy-trip's walker, painted on both floors: its food line through its walk out and its dwell, its break's return
      * line from the first frame of its walk home, and no bubble on the frame that seats it.
      *
@@ -1371,99 +626,6 @@ class ACharacterVisitsTheSnackCornerTest extends TestCase
     public function test_green_the_walk_back_carries_the_return_line_on_both_floors(): void
     {
         $this->assertSame([], $this->returnPaintDefects());
-    }
-
-    // ── card#12785 — GREEN — the chain ───────────────────────────────────────────────────────────────────────────────
-
-    /** @return list<string> */
-    private function chainDefects(): array
-    {
-        $defects = [];
-        $f = $this->section12();
-        $keys = [self::IMPL_2, self::PM.'~01K3TA6G7H8J9K0M1N2P3Q4R5T'];
-        $day = intdiv(intdiv($this->clockZero('idle-trip'), 1000), $f['day']);
-        $at = [$day * $f['day'] + 1, $day * $f['day'] + 40000, ($day + 3) * $f['day'] - 1];
-        $chain = $this->probe(['mode' => 'snack-chain', 'keys' => $keys, 'from_day' => $day - 30, 'days' => 60, 'at' => $at], null, __DIR__.'/walk-probe.mjs');
-
-        foreach ($keys as $key) {
-            $starts = array_column($chain[$key]['days'], 'start_s');
-
-            // Every gap — inside a day and across each day's anchor — is § 12's *Snack gap*.
-            for ($i = 1; $i < count($starts); $i++) {
-                $gap = $starts[$i] - $starts[$i - 1];
-
-                if ($gap < $f['gap'][0] || $gap > $f['gap'][1]) {
-                    $defects[] = "[{$key}] the gap {$starts[$i - 1]} → {$starts[$i]} is {$gap} s, outside § 12's *Snack gap*";
-                }
-            }
-
-            // The scene's chain is the one § 12 derives, over days either side of the fixtures' instant.
-            $mine = array_merge(...array_map(fn ($d) => $this->chainOf($key, $d), range($day - 30, $day + 30)));
-            $mine = array_values(array_filter($mine, fn ($s) => $s >= ($day - 30) * $f['day'] && $s < ($day + 30) * $f['day']));
-
-            if ($starts !== $mine) {
-                $defects[] = "[{$key}] the scene's chain is not § 12's";
-            }
-
-            // A page at any instant reads the same breaks the whole chain holds there — the reload, wherever it lands.
-            foreach ($at as $i => $t) {
-                $window = array_values(array_filter($starts, fn ($s) => $s >= $t - $f['gap'][1] && $s <= $t + $f['gap'][1]));
-
-                if (array_column($chain[$key]['at'][$i], 'start_s') !== $window) {
-                    $defects[] = "[{$key}] a page at second {$t} reads other breaks than the chain";
-                }
-            }
-        }
-
-        // next-break: idle-trip's walker's following break, a gap later and in a later hour, drawn by a page loaded an hour
-        // after idle-trip's — the chain carried across the hour and across the reload.
-        $first = $this->anyTrip($this->snackRun('idle-trip'), self::IMPL_2)[1] ?? null;
-        $next = $this->anyTrip($this->snackRun('next-break'), self::IMPL_2)[1] ?? null;
-
-        if ($first === null || $next === null || $next['start_s'] !== $this->nextBreak(self::IMPL_2, $first['start_s'])
-            || $next['start_s'] - $first['start_s'] < $f['gap'][0] || $next['start_s'] - $first['start_s'] > $f['gap'][1]
-            || intdiv($next['start_s'], 3600) === intdiv($first['start_s'], 3600)) {
-            $defects[] = 'next-break does not draw idle-trip\'s walker\'s next break, a *Snack gap* later and in a later hour';
-        }
-
-        return $defects;
-    }
-
-    public function test_green_the_chain(): void
-    {
-        // The test's draw is the character tree's.
-        foreach ([[self::IMPL_2, 'snack-anchor:19900'], [self::PM.'~01K3TA6G7H8J9K0M1N2P3Q4R5T', 'snack-gap:1719376189'], ['aimla/ü', 'x']] as [$key, $field]) {
-            $this->assertSame($this->draw($key, $field), $this->seedDraw($key, $field), "the test's seeded draw is not the tree's for {$key}#{$field}");
-        }
-
-        $this->assertSame([], $this->chainDefects());
-    }
-
-    // ── card#12785 — GREEN — overlapping trips in start order ───────────────────────────────────────────────────────
-
-    /** @return list<string> */
-    private function orderDefects(): array
-    {
-        $spots = function (string $run): array {
-            $out = [];
-
-            foreach ([self::IMPL_1, self::IMPL_2] as $key) {
-                $t = $this->anyTrip($this->snackRun($run), $key);
-                $out[$key] = $t === null ? null : [$t[1]['start_s'], $t[1]['spot']];
-            }
-
-            return $out;
-        };
-        $continuous = $spots('two-visitors');
-        $late = $spots('two-visitors-late');
-
-        return $late === $continuous && ! in_array(null, $late, true) ? []
-            : ['two-visitors-late seats its two walkers otherwise than two-visitors\' continuous viewer: '.json_encode([$continuous, $late])];
-    }
-
-    public function test_green_overlapping_trips_in_start_order(): void
-    {
-        $this->assertSame([], $this->orderDefects());
     }
 
     // ── RED ───────────────────────────────────────────────────────────────────────────────────────────

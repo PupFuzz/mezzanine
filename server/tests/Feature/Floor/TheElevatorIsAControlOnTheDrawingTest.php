@@ -523,7 +523,7 @@ class TheElevatorIsAControlOnTheDrawingTest extends TestCase
         $defects = [];
         $held = 'transform:scaleX(0.12)';
         // The probe's ride: 750 ms, the doors 250 ms in (opening: 500, at once) — the painter moves them over whatever
-        // the phase hands it, eased; how long that is is `ridePhase()`'s (`TheFloorsRideIsNavigationTest`).
+        // the phase hands it, eased; how long that is is `ridePhase()`'s (`TheLobbysElevatorIsTheFloorsRideTest`).
         $expect = [
             'opening' => [fn ($t) => 'animation:leaf-open 500ms ease-in-out '.(0 - $t).'ms forwards'],
             'entering' => [fn () => $held], 'inside' => [fn () => $held], 'chosen' => [fn () => $held], 'leaving' => [fn () => $held],

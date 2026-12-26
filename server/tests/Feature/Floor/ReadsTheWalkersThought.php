@@ -6,7 +6,7 @@ namespace Tests\Feature\Floor;
  * card#13521 — WHICH BUBBLE A TRIP's WALKER CARRIES ON EACH LEG, AS BOTH FLOORS DRAW IT (`docs/design/FLOOR.md` § 6.6 item
  * 4, § 6.7 item 4): one walker's effect of a drawn frame painted through the shipped 2-D painter and placed by the shipped
  * 3-D bodies (`thought-paint-probe.mjs`), held to its line out before its walk home and its return line from that walk's
- * first frame. Shared by AT-D3-32 (the snack trip) and AT-D3-33 (the restroom visit), whose runs supply the frames.
+ * first frame. AT-D3-32 (the snack trip) supplies the frames; a restroom visit's bubble goes through the same painters.
  */
 trait ReadsTheWalkersThought
 {
