@@ -412,11 +412,8 @@ card#12260's.
 
    | File | Rule | Match | Disposition |
    |---|---|---|---|
-   | `bin/pr-body-lint.selftest.py` | `bare` | a planted PR body with a `FROM:` and a `TO:` line (L245–246) | **exempt** `(path, bare)` — the attribution-line rule's RED fixture |
-   | `bin/pr-body-lint.selftest.py` | `quoted` | the same shape inside string literals (L551, L563, L581, L607, L613, L614, L909, L1101 — the pinned regex over `origin/dev:bin/pr-body-lint.selftest.py` prints them) | **exempt** `(path, quoted)` — the same fixture's one-line forms |
-   | `bin/pr-body-lint-fixtures/fw891-v0.51.0-body-2026-09-10T140853Z.md.txt` | `bare` | a `FROM:` line (L1) | **exempt** `(path, bare)` — a recorded PR body the linter's fixtures hold |
-   | `bin/change-pr-body.selftest.py` | `quoted` | a `"FROM: …"` literal (L239) | **exempt** `(path, quoted)` — the PR-body generator's attribution test; its `bare` rule stays live |
    | — | `header` | no file | — |
+   | — | `bare`, `quoted` | no file: the four hits the design measured were in selftests of the PR-body linter and generator, which this repository no longer carries | their four pairs are gone from `lint-exemptions.txt` with them |
 
    `bin/pr-body-lint.py` L112 is **not** a hit under the pinned case-sensitive `bare` rule (a backtick
    precedes `FROM:`), and r4's reading that it was exempt is withdrawn with it. The reviewer's r3 hits
@@ -937,7 +934,7 @@ and its gate's tests landed, each RED planted and seen to fail.
 
 | Step | State | What landed, or why not |
 |---|---|---|
-| 0a | built, but for the floor fixtures | the spec, the synthesizer (`--check`, `--lint`), `tools/coord/lint-exemptions.txt` with the four `origin/dev` pairs and no others (see [§ 3.5](#35-synthetic-fixtures-mechanically) item 5), the selftest, the capture tool, `coord-fixtures.yml`, `Tests\Support\CoordSpec`. **Not done:** moving `fx-coord`, `fx-elevator` and `fx-refusals` onto generated arrays. They stay hand-authored synthetic fixtures (ids `T1`, `R1`…, no captured text); step 8 gave their objects the `scope` member and their `R2`/`R3` the r5 `targets` rule, by hand, and `DrivesTheCoordClient`'s helpers still transcribe D2's worked objects |
+| 0a | built, but for the floor fixtures | the spec, the synthesizer (`--check`, `--lint`), `tools/coord/lint-exemptions.txt`, which holds no pair (see [§ 3.5](#35-synthetic-fixtures-mechanically) item 5), the selftest, the capture tool, `coord-fixtures.yml`, `Tests\Support\CoordSpec`. **Not done:** moving `fx-coord`, `fx-elevator` and `fx-refusals` onto generated arrays. They stay hand-authored synthetic fixtures (ids `T1`, `R1`…, no captured text); step 8 gave their objects the `scope` member and their `R2`/`R3` the r5 `targets` rule, by hand, and `DrivesTheCoordClient`'s helpers still transcribe D2's worked objects |
 | 0b | built | the three tables; `active_key` is `IF(revoked_at IS NULL, 1, NULL)` because MariaDB refuses a generated column that reads `AUTO_INCREMENT` (D2 § 6.4 carries it); the purge's digest row on the 14-day retention |
 | 1–4 | built | the two commands, the receipt route, `App\Coord\Derive` (the round only), the one-transaction write |
 | 5 | built | the reporter's read, check, heartbeat members and counters; the registry, fold, columns, seat object and delta map; the bound loop's code homes; the `selftest` member as **`rt_name_ok`** (10 B), inside D1 § 6.14's existing 256 B cap with neither cap moved — D1's arithmetic re-derived to 254 B, and D2's `reporter.selftest_failed` count bound to 0…9 names (its byte bound, and so the seat object's worst case, unchanged). The reporter selftest holds its pass/fail per check state, red first |

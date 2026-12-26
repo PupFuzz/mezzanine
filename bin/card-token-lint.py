@@ -37,9 +37,7 @@ different question from the accept grammar — "did the author MEAN a card refer
 is deliberately BROADER than both the accept grammar and the mover's own `NEAR_MISS_RE`. The
 mover's probe does not match the PLURAL form at all (`cards #7343`), and the plural is an
 OBSERVED near-miss shape upstream, so extracting it here would have inherited a blind spot.
-The superset relation is not asserted by this comment: `bin/card-token-lint.selftest.py` § 4
-extracts `NEAR_MISS_RE` from the mover and measures that every near-miss it flags is also
-card-ish here.
+Every near-miss the mover's `NEAR_MISS_RE` flags must be card-ish here; no check measures it.
 
 PER-OCCURRENCE, NOT PER-STRING — the deliberate divergence from the mover's own near-miss
 warning, which goes quiet when the SAME line also carries a parseable token. That suppression

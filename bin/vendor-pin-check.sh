@@ -99,8 +99,6 @@ MANIFEST=(
   ".github/workflows/dependency-advisory-notices.yml|coord 0.81.0 @ e73e10f5cac7779b642f6f00bca0b6fc7dfcbb19|1f9ff54767fe1dc64ecf52143249010156d607805685be95b2bf90acd8585120|#"
   "bin/dependency-advisory-notices.selftest.sh|coord 0.81.0 @ e73e10f5cac7779b642f6f00bca0b6fc7dfcbb19|c6066258f6acddfb932d244e7fb850783ed5c093e21d3900369f6f42f04270a2|#"
   "bin/dependency-advisory-notices-shape.selftest.sh|coord 0.81.0 @ e73e10f5cac7779b642f6f00bca0b6fc7dfcbb19|4f60270f4c02ff503a35361d67cdb28e05d64f98e6ec5ea973c41faf3d7bccd4|#"
-  "bin/coord-ask-operator|coord 0.81.0 @ e73e10f5cac7779b642f6f00bca0b6fc7dfcbb19|cab2ea9974ddd4d49d1c37b72be216abf8f017edee1e0832369d2c3b79433c95|#"
-  "bin/_operator_registry.py|coord 0.81.0 @ e73e10f5cac7779b642f6f00bca0b6fc7dfcbb19|41f9f3a779a16f3759da7c7ef95d2f6444603f5c005edc74ca4c7a1f1cb5b7eb|#"
   ".github/workflows/dl-traceability.yml|coord 0.81.0 @ e73e10f5cac7779b642f6f00bca0b6fc7dfcbb19|f1701aff7752dad7a0c2144f6124ce978ffd4b58a9e609e7e1e12310213a5ac9|#"
   "server/public/js/vendor/three/three.module.js|three 0.187.0 @ 7e89746a687bb88271253698fa108b1dd59825d0 (npm, r187)|104f56145899722094556490d787aae0617cc2fc3382f31df02d724ea1aee341|//"
   "server/public/js/vendor/three/three.core.js|three 0.187.0 @ 7e89746a687bb88271253698fa108b1dd59825d0 (npm, r187)|613e370f76638fdef83926642bf256dc9615684922de1ce1f63a8583e5d78578|//"
@@ -137,7 +135,6 @@ FRAGMENTS=(
   ".github/workflows/dependency-audit.yml|(2) the CUSTOMIZE ZONE's pointer to this repo's selftest path|runs verbatim (bin/dependency-audit.selftest.sh"
   ".github/workflows/dependency-ref-matrix.yml|(1) the uses: slug names this repo|uses: PupFuzz/mezzanine/.github/workflows/dependency-audit.yml@dev"
   "bin/dependency-selftest-lib.sh|(1) the fixtures path bin/dependency-audit-fixtures/|HERE/dependency-audit-fixtures\""
-  "bin/coord-ask-operator|card#13794 (1), the rt citation example spelled in two parts|\"rt\" + \"#1234\""
 )
 
 # --- The version leg: <repo-relative path>|<lockfile, repo-relative>|<the lockfile's packages key>

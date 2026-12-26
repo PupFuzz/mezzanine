@@ -54,15 +54,16 @@
 # rules, plus `attribution-line`. Keeping the local pair would have been a second divergent
 # implementation of a capability the framework already owns (canon #5).
 #
+# ITS SELFTEST IS UPSTREAM'S AND RUNS THERE. The body below names `pr-body-lint.selftest.py` and its arms;
+# this repository does not carry that suite, and the pin is what holds this copy to the program it tests.
+#
 # WHERE IT RUNS. The `pr-body-lint` job of `.github/workflows/card-token-lint.yml` runs this
 # program on an open PR's body. What that job does with this program's exit code, and why, is
 # owned by that job's own block and is not restated here — one home per claim.
 #
 # RE-VENDORING. Take the fresh upstream file, put this header back on top of it with all three
-# provenance figures re-derived, re-vendor the sibling `.selftest.py`, `pr-body-lint-fixtures/`,
-# `coord-ask-operator` and `_operator_registry.py` from the SAME commit, re-apply every declared
-# local edit in each (or drop one ON PURPOSE, from its list AND from `bin/vendor-pin-check.sh`'s
-# FRAGMENTS table), then follow the steps `bin/vendor-pin-check.sh` prints on a red. Run
+# provenance figures re-derived, re-apply every declared local edit (or drop one ON
+# PURPOSE, from its list AND from `bin/vendor-pin-check.sh`'s FRAGMENTS table), then follow the steps `bin/vendor-pin-check.sh` prints on a red. Run
 # `bin/no-roundtable-refs.py` after `git add`: it reads tracked files only, and new upstream text
 # brought new private-name sites at the v0.77.0 re-vendor, which edit (1) above then covered.
 #

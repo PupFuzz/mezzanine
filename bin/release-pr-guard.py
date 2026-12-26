@@ -314,8 +314,7 @@ SEMVER: TWO DIFFERENT QUESTIONS, DELIBERATELY ANSWERED BY TWO DIFFERENT THINGS. 
 accepted spelling?" is the repo's ruling and comes from the extracted regex. "Which of these
 two is greater?" is semver.org § 11, a published spec that no file in this repo restates — so
 it is implemented here, structurally, rather than derived from a regex that says nothing about
-ordering. `bin/release-pr-guard.selftest.py § 5` holds that implementation against the spec's
-own worked chain.
+ordering.
 
 THE HEAD BRANCH IS REFUSED GENERICALLY, NOT BY NAMING `dev`. `delete_branch_on_merge` deletes
 WHATEVER branch heads the PR; the harm is proportional to how much that branch was worth, and

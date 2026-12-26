@@ -13,6 +13,8 @@ That is not a hypothetical. It DIVERGED under the card#7930 implementer's hands 
 work, and every check stayed green while it was diverged; they noticed only because they
 happened to be editing both ends.
 
+WHO RUNS IT. The author of a change to § 17, with `--write`, in the same change. No CI job runs it.
+
 WHY A GUARD RATHER THAN A POINTER. Canon #16's remedy for a duplicated claim is delete-and-
 point where the consumer can follow a pointer, and guard where it cannot. `selftest` runs on
 the seat at install time and LOADS these fixtures inline; a program cannot follow a prose

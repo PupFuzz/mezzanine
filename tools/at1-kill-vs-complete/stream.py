@@ -4,8 +4,8 @@
 A spool line is D1 § 11.2's envelope: `{"v":1,"t":…,"e":{…}}`. The events are returned in
 spool order with the spool's own `t` attached as `_t`.
 
-This exists once, rather than in each of `analyze.py` / `derive.py` / `selftest.py`, because
-two divergent readers of one format is how two of them come to disagree about what a run said.
+This exists once, rather than in each of `analyze.py` / `derive.py`, because two
+divergent readers of one format is how two of them come to disagree about what a run said.
 """
 import glob
 import json
