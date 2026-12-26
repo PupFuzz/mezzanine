@@ -136,9 +136,9 @@ class At3LinkStateTest extends FoldTestCase
 
     public function test_render_precedence_collapses_in_the_stated_order(): void
     {
-        // § 4.2, read top-down, first match wins. `retired` is true regardless of what the seat is
-        // still doing — a retired seat that keeps reporting is a misconfiguration, and rendering it
-        // as `working` would hide that.
+        // § 4.2, read top-down, first match wins. `retired` is true regardless of what the seat was
+        // doing — events accepted before the retirement still fold after it, and rendering the seat as
+        // `working` would hide that it is gone.
         $this->assertSame('retired', Derivation::render(true, 'live', 'working'));
         $this->assertSame('retired', Derivation::render(true, 'offline', 'idle'));
         $this->assertSame('stale', Derivation::render(false, 'stale', 'idle'));

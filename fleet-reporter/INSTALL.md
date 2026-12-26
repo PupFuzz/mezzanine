@@ -698,7 +698,7 @@ contiguous, its token and URL unchanged.
 `node install.js remove-site <name>` rewrites the config without it through the writer (it refuses the last site:
 uninstall instead) and restarts the flusher; the next start drops the site's `state.json` entry (D1 § 3.1 rule 4),
 and that site sees the seat go `stale`, then `offline`, until its operator retires the desk there. Revoke the
-site's token after the restart.
+site's token after the restart; retiring the desk there revokes it too.
 
 ## Several seats on one account
 
@@ -777,7 +777,7 @@ one.
    later step has still shown them; and the crontab is read (Linux), so a crontab it cannot read refuses before
    anything is removed. The prefix is not secret. Revoking is the operator's act; to take the desk off the floor
    too, the site's operator runs `php artisan mezzanine:retire --seat=<seat_id> --by=<operator>
-   --reason=<why>` (FLEET-STATE § 4.10).
+   --reason=<why>` (FLEET-STATE § 4.10), which also revokes every token of the seat.
 2. **The hooks, removed structurally**: every entry whose command parses as the reporter's for this artifact, the
    `statusLine` deleted when it is the reporter's and the config's `wrapped_statusline` is `null`, or set back to
    it when it is not, and the to-do key removed only when `todo-tools-set` says this install set it and it still

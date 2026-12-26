@@ -94,11 +94,19 @@ class SeatConsoleTest extends SweepTestCase
 
         $operator = $this->operator();
 
+        // The page the operator retires from says what else it does, before the act.
+        $this->actingAs($operator)->get(route('admin.agents.index'))
+            ->assertSee('Retiring a seat also ends its access: its tokens stop working for good.');
+
         $this->actingAs($operator)
             ->post(route('admin.agents.retire', self::SEAT), [
                 'reason' => 'the box was decommissioned',
             ])
-            ->assertRedirect(route('admin.agents.index'));
+            ->assertRedirect(route('admin.agents.index'))
+            ->assertSessionHas('status', fn (string $status) => str_contains($status, 'Its access tokens no longer work.'));
+
+        $this->assertSame([$operator->email], DB::table('ingest_tokens')->where('seat_ref', $this->seatRef)
+            ->pluck('revoked_by')->unique()->all(), 'a token of the retired seat is not revoked by the operator who retired it');
 
         $page = $this->actingAs($operator)->get(route('admin.agents.index'))->assertOk();
 

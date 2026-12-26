@@ -19,8 +19,15 @@ use Illuminate\Support\Facades\DB;
  * re-issue path held `seats` and waited on `seat_state` while `SeatRetirement` held `seat_state` and
  * waited on `seats`, and MariaDB broke the cycle with `1213`.
  *
- * WHO CALLS THIS. `SeatTokens::issue()` (re-issue of an existing seat), `SeatRetirement` (the act) and
- * `SeatMove` (a room move, card#13117).
+ * THE SEAT'S `ingest_tokens` ROWS COME AFTER BOTH. `SeatTokens::issue()` inserts one and `SeatRetirement` revokes
+ * the active ones, each once it holds the pair, so a token racing a retirement is revoked by it or refused.
+ * `SeatTokens::revoke()` takes the pair first as well, although it writes neither row: the foreign key check on its
+ * write locks the `seats` row, which a retirement of that seat may hold while it waits for the token. The ingest's
+ * `last_used_at` stamp takes no seat lock: it is one autocommitted statement on columns in no index, so it holds
+ * the token's row and waits on nothing else.
+ *
+ * WHO CALLS THIS. `SeatTokens::issue()` (re-issue of an existing seat), `SeatTokens::revoke()`, `SeatRetirement`
+ * (the act) and `SeatMove` (a room move, card#13117).
  * The population is re-derived, not listed: `git grep -nE "lockForUpdate|FOR UPDATE|sharedLock" --
  * server/app` lists every locking read, and `docs/design/FLEET-STATE.md § 6.5` gives the command that
  * lists every write statement. A transaction that locks or writes a seat's `seat_state` row only, or its

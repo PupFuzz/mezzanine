@@ -158,7 +158,7 @@ class SeatController extends Controller
             ? $seat.' was already retired — no-op. The original author, time and reason are kept; '
                 .'the record is below, under retired seats.'
             : $seat.' retired — state_version '.$outcome->version
-                .'. Its desk left every connected floor in the same transaction; the record, with '
+                .'. Its access tokens no longer work. Its desk left every connected floor in the same transaction; the record, with '
                 .'when it was retired, is below, under retired seats.';
 
         return redirect()->route('admin.agents.index')->with('status', $message);

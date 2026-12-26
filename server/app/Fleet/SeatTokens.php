@@ -6,6 +6,7 @@ use App\Characters\SpeciesList;
 use App\Read\SeatIdentity;
 use App\Support\Anchored;
 use App\Support\Slug;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -48,9 +49,9 @@ use Illuminate\Support\Facades\DB;
  *
  * ⛔ A RETIRED SEAT IS REFUSED A TOKEN — the one behaviour this extraction ADDED, applied to both
  * callers because a precondition lives in the act (`SeatRetirement` holds its own the same way).
- * There is no un-retire, and nothing in `App\Ingest` reads `retired_at`, so a token issued to a
- * retired seat is a credential for a desk that can never render. Before card#12331 the CLI issued
- * one silently.
+ * There is no un-retire, and nothing in `App\Ingest` reads `retired_at`: what refuses a retired seat's
+ * posts is that it holds no active token. Its retirement revokes every one it has (`revokeSeat()`), and
+ * this refusal is why it never gets another.
  */
 final class SeatTokens
 {
@@ -229,58 +230,87 @@ final class SeatTokens
      * THE THIRD STEP OF THE ROTATION, and it must not be the first: revoking before the seat holds
      * the new token darkens the seat — it takes `401 unauthenticated`, which EVENT-SCHEMA § 11.5
      * makes the reporter's auth stop.
+     *
+     * ⛔ THE SEAT'S ROWS ARE LOCKED BEFORE THE TOKEN'S (`App\Fleet\SeatLock`). `revoked_at` is in the index
+     * that serves `fk_token_seat`, so writing it makes the engine lock the token's `seats` row: without the
+     * lock first, a revocation holds the token and waits for the seat while a retirement holds the seat and
+     * waits for the token. It also makes the answer true, because the rows are read under the lock.
+     *
+     * The ingest stamps `last_used_at` on the same rows without this lock, so the write can find a row
+     * changed since the read (`1020`), and the transaction then runs again.
      */
     public static function revoke(string $prefix, string $by): SeatTokenRevocation
     {
-        $rows = SeatIdentity::query()
-            ->join('ingest_tokens', 'ingest_tokens.seat_ref', '=', 'seats.id')
-            ->where('ingest_tokens.prefix', $prefix)
-            ->select([
-                'ingest_tokens.id',
-                'ingest_tokens.seat_ref',
-                'ingest_tokens.revoked_at',
-                'seats.seat_id',
-            ])
-            ->get();
+        // Read before the transaction, so that its snapshot opens only once the locks are held. A token's
+        // prefix and seat never change. In id order, so two revocations lock the seats the same way round.
+        $seatRefs = DB::table('ingest_tokens')->where('prefix', $prefix)
+            ->orderBy('seat_ref')->distinct()->pluck('seat_ref');
 
         // A miss is reported as its own outcome rather than shrugged off. "Nothing to revoke" and
         // "revoked" must not look alike to an operator part-way through a rotation, because the
         // next thing they do is delete the old value from the seat.
-        if ($rows->isEmpty()) {
+        if ($seatRefs->isEmpty()) {
             return SeatTokenRevocation::noSuchPrefix($prefix);
         }
 
-        $active = $rows->whereNull('revoked_at');
+        return DB::transaction(function () use ($prefix, $by, $seatRefs): SeatTokenRevocation {
+            foreach ($seatRefs as $seatRef) {
+                SeatLock::forUpdate((int) $seatRef, ['id']);
+            }
 
-        if ($active->isEmpty()) {
-            return SeatTokenRevocation::alreadyRevoked($prefix);
-        }
+            $active = SeatIdentity::query()
+                ->join('ingest_tokens', 'ingest_tokens.seat_ref', '=', 'seats.id')
+                ->where('ingest_tokens.prefix', $prefix)
+                ->whereNull('ingest_tokens.revoked_at')
+                ->select(['ingest_tokens.id', 'ingest_tokens.seat_ref', 'seats.seat_id'])
+                ->get();
 
-        $now = now()->format('Y-m-d H:i:s.v');
+            if ($active->isEmpty()) {
+                return SeatTokenRevocation::alreadyRevoked($prefix);
+            }
 
-        // Guarded on `revoked_at IS NULL`, so a concurrent revocation of the same row is a no-op
-        // and the first author and time are the ones kept.
-        DB::table('ingest_tokens')
-            ->whereIn('id', $active->pluck('id'))
-            ->whereNull('revoked_at')
-            ->update([
-                'revoked_at' => $now,
-                'revoked_by' => $by,
-            ]);
+            self::markRevoked(
+                DB::table('ingest_tokens')->whereIn('id', $active->pluck('id')),
+                now()->format('Y-m-d H:i:s.v'),
+                $by,
+            );
 
-        $revoked = [];
+            $revoked = [];
 
-        foreach ($active as $row) {
-            $revoked[] = [
-                'seatId' => (string) $row->seat_id,
-                'remaining' => DB::table('ingest_tokens')
-                    ->where('seat_ref', $row->seat_ref)
-                    ->whereNull('revoked_at')
-                    ->count(),
-            ];
-        }
+            foreach ($active as $row) {
+                $revoked[] = [
+                    'seatId' => (string) $row->seat_id,
+                    'remaining' => DB::table('ingest_tokens')
+                        ->where('seat_ref', $row->seat_ref)
+                        ->whereNull('revoked_at')
+                        ->count(),
+                ];
+            }
 
-        return SeatTokenRevocation::revoked($prefix, $revoked);
+            return SeatTokenRevocation::revoked($prefix, $revoked);
+        }, SeatRetirement::LOCK_ATTEMPTS);
+    }
+
+    /**
+     * Revoke every active token of the seat `$seatRef` — the retirement act's part (`App\Fleet\SeatRetirement`,
+     * `docs/design/FLEET-STATE.md § 4.10`), run inside its transaction once `SeatLock::forUpdate()` holds the
+     * seat. `issue()` takes that lock before it writes a token, so none can appear beside this write.
+     */
+    public static function revokeSeat(int $seatRef, string $at, string $by): void
+    {
+        self::markRevoked(DB::table('ingest_tokens')->where('seat_ref', $seatRef), $at, $by);
+    }
+
+    /**
+     * The one write of a revocation, over the rows `$tokens` selects. Only an active row is written, so a
+     * token already revoked keeps its first author and time.
+     */
+    private static function markRevoked(Builder $tokens, string $at, string $by): void
+    {
+        $tokens->whereNull('revoked_at')->update([
+            'revoked_at' => $at,
+            'revoked_by' => $by,
+        ]);
     }
 
     /**
