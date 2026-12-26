@@ -406,10 +406,10 @@ own level on every frame (§ 3.4).
 - **`tools/design/verify-floor.py` G-scenery leg 4** — derives the facing from the map's `wall` cells beside the tile,
   the threshold by facing with the stop rule (round 3, item 6: the rule now in all three copies — `scene.js`,
   `walk-probe.mjs`, `verify-floor.py`), and drops a side door's rect from `blocking` as `obstaclesOf()` does; its status
-  line prints the facing, the threshold and the blocking count. The DRIFT CHECK in `verify-design-docs.selftest.py`
+  line prints the facing, the threshold and the blocking count. The DRIFT CHECK, `tools/design/restroom-door-drift.py`,
   runs `walk-probe.mjs`'s `restroom` mode over the default and holds all three equal to leg 4's (default: `right`,
-  (1,732, 628), 304), with a plant — a side door's rect left in leg 4's list — seen to move the reading. The selftest's
-  leg-4 plant (the door moved five rows down) no longer reds under the side rule; it is replaced by a `wall` column at
+  (1,732, 628), 304), with a plant — a side door's rect left in leg 4's list — seen to move the reading. The hand plant
+  for leg 4 (the door moved five rows down) does not red under the side rule; the one that does is a `wall` column at
   **x 1,712** (col 214) from row 70 to the front edge. Measured with `walk-probe.mjs`'s `walks` and `walls` under the
   stop rule: columns at x 1,688, 1,696, 1,704, 1,712 and 1,720 each leave no threshold, x 1,680 leaves (1,732, 628) open
   (the first drafts' *x 1,704 does NOT* was measured without the stop). 1,712 is chosen because only there does the red
@@ -553,8 +553,8 @@ What this plan can say durably: the files slice 1 edits that the siblings have b
   door's timeline moved (*the door timeline moved* RED); the lane measured from the face rather than the threshold
   (AT-D3-35 over the re-cut corridor: the second walker would wait at (1,652, 628), on the axis — the RED *the lane not
   passed* reds it, and `test_green_the_restroom_lane_is_section_12s` holds the 164 px); a threshold found past another
-  piece (F8's stop, in all three copies; the selftest's x 1,712 plant reds only with it); the Python copy of the obstacle
-  rule drifting from `obstaclesOf()` (the selftest's drift check and its plant).
+  piece (F8's stop, in all three copies; § 6's x 1,712 plant reds only with it); the Python copy of the obstacle
+  rule drifting from `obstaclesOf()` (`tools/design/restroom-door-drift.py`).
 - **At a side door the lane clears with the door** (measured at the build): the walker coming out crosses one body's
   height past the threshold in the step and closing frames at *Walk speed*, so `laneFrame()` lands one frame after the
   door frees on the re-cut corridor. AT-D3-35's Second RED (*released as the leaf closes*) therefore cannot red there —
