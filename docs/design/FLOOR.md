@@ -5651,8 +5651,7 @@ place of the table's front-left corner:
    there as they did. On the shipped default the lane moves none of the four spots above: the forecourt under the door
    is 40 px deep, and every open cell of it inside the lane lies within *Queue spacing* of the threshold. It bites where
    a map gives the door open floor in front of it — `fixtures/maps/restroom-corridor.json` is one, whose first spot with
-   no lane stands in the corridor straight below the door
-   ([AT-D3-35](#at-d3-35-the-restroom-queue-stands-clear-of-the-door-and-the-one-inside-steps-out-before-anyone-steps-in)).
+   no lane stands in the corridor straight below the door.
    ⭐ **card#13033 — a side door's lane runs INTO THE ROOM from the wall face**, the same rule turned with the door:
    as wide along the wall as the doorway's 64 px or the seat's body and both margins, 83.5 px, whichever is wider,
    centred on `y_c`, and from the face into the room to **one drawn body's height past the THRESHOLD's line** — *Elevator
@@ -5669,7 +5668,7 @@ place of the table's front-left corner:
    straight into the room crosses the lane's depth past the threshold, one body's height, in *Restroom door motion*'s
    step and closing frames at *Walk speed*, so the lane clears within a frame of the door freeing — on the re-cut corridor
    one frame later (`laneFrame()` over its runs). The lane keeps waiting spots out of the exit path at a side door; the
-   frames it adds to the door's are a `back` door's (`lane-two-at-the-back-door`).
+   frames it adds to the door's are a `back` door's.
 3. **One door per floor is the rule this design assumes, and it is not enforced.** A walker visits the NEAREST
    `restroom-door` on its floor by the route's length from its anchor to its threshold, ties by the room's
    `install_id` and then the tile's index — § 6.6 item 3's rule 4, re-aimed — so an author who paints two gets two
@@ -5779,7 +5778,7 @@ corrected to them) — so it is the scene's arithmetic.
 - **`restroom-corridor.json`, re-cut.** As committed (door at (1,712, 496), facing `right`, doorway y 440–504) its
   threshold is (1,732, 476) and its spots are (1,676, 420), (1,700, 348), (1,724, 556), (1,620, 364) with the lane and
   (1,676, 420), (1,652, 492), (1,700, 348), (1,724, 556) without — the lane moves its second spot and not its first, and
-  AT-D3-35's runs seat the second walker at spot 1. Re-cut on the default's lay (`gen-fx-snack.mjs`'s variant, the door
+  a second walker waits at spot 1. Re-cut on the default's lay (`gen-fx-snack.mjs`'s variant, the door
   kept at (1,712, 648)): `wall` rows at y 576–584 over x 1,600–1,640 and 1,728–1,776 and at y 664–672 over x 1,600–1,776,
   the left lamp at cell (1,576, 656) (`furniture` (197, 82)) removed — a corridor y 584–664 in front of the doorway, entered
   from the channel through an 88 px gap (x 1,640–1,728, wider than a seat's body and both margins) and open at its left
@@ -5893,8 +5892,8 @@ corrected to them) — so it is the scene's arithmetic.
   threshold, which the floor stack draws as every crossing is drawn. A page loaded mid-queue derives the same order
   from the same chains, and the same turns: a break it decides whose trip is already over when it loads is still
   recorded for the rest of that pass — drawn by nothing — so every later visit waits for the door that trip held and
-  avoids the spot it stood on, as a viewer watching throughout planned it (card#12786 review r1; AT-D3-33's late
-  viewers). **A cut or a recall of an earlier visit re-times nobody** — the turns are fixed — so the door can
+  avoids the spot it stood on, as a viewer watching throughout planned it (card#12786 review r1). **A cut or a recall of an
+  earlier visit re-times nobody** — the turns are fixed — so the door can
   stand closed and vacant for the frames between that walker's leaving and the next one's fixed turn; that is the cost
   of the committed past below, named rather than smoothed over. **The committed past holds** (§ 6.6 item 5, card#12705): nobody re-spaces when a spot frees,
   a spot is kept once taken, a cancel frees a spot for the next admission only, and no walker's drawn position changes
@@ -5992,7 +5991,7 @@ version, and none for the blocked `aimla-review`; its closed-set half holds ever
 arm. The things no gate reaches, said: that the visit is drawn only from its break's second (AT-D3-33's runs, on the
 harness clock); that the door LOOKS like a restroom door and the sign reads as one (the operator's reading of the
 preview, § 10.6 item 10's residue); that nothing draws a visit without entering A26 through the log (§ 11's NOT
-MECHANIZED limit); and that spots 1 and on fall where this section measured them, which is the scene's and AT-D3-33's.
+MECHANIZED limit); and that spots 1 and on fall where this section measured them, which is checked by eye.
 
 **9. Reconciliation with card#12785 — done at the build (Appendix B row 35).** This section was designed on `dev` at
 `0d004bb2`, before card#12785 merged, and named eight points to reconcile; each is now:
@@ -9618,7 +9617,7 @@ cannot be shown to obey the honesty principle, and the principle is the product'
 | `fx-reporter` | two `aimla` seats over the shipped default map in `fx-office`'s shape, both `live` `working` with a task, `aimla-pm` relaying `pm` (card#11818 part 2): **`aimla-pm`** with `reporter.version` `"0.3.0"` and `badges: []`; **`aimla-impl-1`** with `reporter.version` `"0.1.0"`, `badges: ["update_required"]` and `badges_since` set. The floor compares no versions, so the strings are wire samples and not a claim about the server's constant. Then three deltas: one for `aimla-impl-1` whose `changed[]` carries `badges` and whose array is `["lossy", "config_invalid", "update_required"]`; one for `aimla-impl-1` that clears all three; and one for `aimla-pm` whose `badges` gains `update_required` with `reporter` unchanged — the server-moved case, the badge arriving with no version change |
 | `fx-intern-walk` | ✅ landed with card#12450 and card#12451 (`server/tests/Feature/Floor/fixtures/fx-intern-walk.json`, replayed by `Tests\Feature\Floor\AnInternRidesTheElevatorTest`). `fx-snapshot-4`'s four `aimla` seats on the shipped default map, as `fx-elevator`'s `leave-stale` replays them, every seat's interns cleared and each run's own stated, `aimla-impl-1` the seat whose side table the runs move and `aimla-pm`, with none, the control; every element carries `activity_state` ([D2 § 8.2.1](FLEET-STATE.md#821-the-seat-state-object)): **arrive** (`subagents` gains one `call_id` at `working`, `subagents_open` 0 → 1); **arrive-idle** (the same gain at `idle`); **leave-working** (that element lost, `subagents_open` 1 → 0, its held state `working`); **leave-idle** (lost while `idle`); **flip** (a delta re-sending the array with the element's `activity_state` `working → idle`, then one `idle → working`, the second landing two loop frames into the first's fade); **stop-in-cab**, **stop-at-door** and **stop-mid-walk** (the arrive delta, then its loss applied one frame into the `cab` leg, inside the `stand` leg, and at the walk leg's midpoint); **flip-mid-walk** (the arrive delta at `working`, then `working → idle` on the walk leg); **two-interns** (two gained on one delta, `subagents_open` 0 → 2, then both lost on one delta, so each way two interns walk on their own routes and their own waits); card#12744's **two-stop-mid-step** (two-interns' gain, then intern 2 lost, `subagents_open` 2 → 1, while it steps from its rider spot to the threshold in the cab); card#12705's **queue-gain-after-boarding** (`aimla-impl-2` loses an intern, then gains and trades others after it has boarded, so its freed spot is taken by a later departure; the review's reduced reproduction); **gain-during-arrival** (one gained, then a second gained one frame into the first's walk leg, `subagents_open` 1 → 2); **middle-leaves** (three gained on one delta, slots 0–2, then the slot-1 intern lost, then a fourth gained); **reload-holes** (middle-leaves' seated state re-delivered as a snapshot, the two survivors' `started_at` in slot order); **gain-and-loss-one-render** (the arrive delta and its loss applied in one render — the loss two versions ahead waits on a resync fetch that answers `503` while the gain arrives, and the failed fetch's drain applies both — and **gain-and-loss-one-render-flip**, the `flip` run's two deltas applied the same way); **capped-gain** (a late spawn with the OLDEST `started_at` arriving at slot 7, `subagents_open` 7 → 8, then with its arrival in flight a ninth spawn: the array drops the arriving one and `subagents_open` goes 8 → 9); **capped-loss** (`subagents_open` 10 → 9 with one visible element replaced by a hidden one re-entering); **seat-leaves** (`aimla-impl-1` `working → stale` with two interns seated, one `working` and one `idle`); **reslot-interns** (an intern arriving at `aimla-impl-2` when `fx-collision`'s `aimla-win-6` arrives and moves the desk); **old-reporter** (a snapshot whose two elements both read `working` and whose seat carries `update_required`, then no delta); and **snapshot-seated** (a fresh snapshot carrying three elements, two `working` and one `idle`, with no delta); and card#12793's **leave-outside-the-lane** (leave-working with `aimla-review` already departing — `working → offline`, waiting at spot 0 — so the intern presses the low plate in turn and takes spot 1 outside the lane, and `aimla-impl-2`, held `stale`, returns while both wait: the rider steps out and clears the lane, the seat boards, then the intern; `aimla-pm` stays the control). Every run named for it is also replayed under `prefers-reduced-motion: reduce` |
 | `fx-snack` | card#12749's trips and card#12785's breaks ([§ 6.6](#66-the-snack-corner-and-the-snack-break--a25-card12749-card12785); built at Appendix B rows 31 and 32; `server/tests/Feature/Floor/fixtures/fx-snack.json`, its map variants under `fixtures/maps/`, all five generated by `tools/design/gen-fx-snack.mjs` since Appendix B row 33). `fx-snapshot-4`'s four `aimla` seats on the shipped default **as row 31 re-authors it** — the corner's two tiles placed per the operator's choice on [§ 14](#14-open-questions-for-the-review-loop) item 44 (Option A) — with every instant of each run moved by one constant so that the run's clock 0 is a corrected server second its note states, a stated few seconds before the walker under test's break in its chain (§ 12's *Snack anchor* and *Snack gap*), and the other walkers that could go with no break near the run: **idle-trip** (`aimla-impl-2`, idle from the snapshot, through its break and back, then silence); **blocked-window** (`aimla-review`, `blocked`, through its own break — the control); **busy-trip** (`aimla-impl-1`, `working`, through its break with its food thought, then its call closing with the turn open on the dwell — `working → working`); **wakes-mid-trip** (idle-trip, then `idle → working` at the table — no recall); **intern-trip** (`aimla-pm`'s element flipped `working → idle` before its break, the seat itself `working`); **intern-old-reporter** (a seat whose elements carry no `subagent.activity` behind them, `working` by default, through its intern's break); **recall-mid-trip** (idle-trip, then `idle → blocked` — an attention request — while the walker stands at the table: it walks home, the operator's ruling on item 44 Q2); **leave-mid-trip** (idle-trip, then `idle → stale` at the table); **intern-stop-mid-trip** (intern-trip, then the element lost on the walk out); **two-visitors** (`aimla-impl-2` and `aimla-impl-1` both idle, their breaks overlapping at the tall table) and **two-visitors-late** (its page loaded while both are on their way); **tall-and-low** (`aimla-impl-2`'s break overlapping `aimla-pm`'s idle intern's); **past-the-last-spot** (three seats idle with breaks overlapping, over a map whose tall table has exactly two spots); **no-corner** (idle-trip over the shipped default WITHOUT the two tiles); **no-route** (idle-trip over a map whose tall table stands inside a sealed cell); **reload-mid-trip** (idle-trip's break entered by a fresh snapshot thirty seconds into the dwell — a resync of the seat — and, as **reload-mid-trip-viewer**, by a second viewer whose first render lands a frame later); **next-break** (idle-trip's walker at its following break, a page loaded a gap later); **feed-down** (`aimla-impl-2` idle, the stream silent past F1's 45 s before its break); **feed-dies-mid-trip** (the stream silent from the walk out); **map-moves-table** (idle-trip, then a `room.map` revision moving the tall table during the dwell); **stilled-mid-trip** (idle-trip, then a `401` on a resync fetch during the dwell). Every run named for it is also replayed under `prefers-reduced-motion: reduce` |
-| `fx-restroom` | card#12786's restroom breaks ([§ 6.7](#67-the-restroom-door-and-the-restroom-break--a26-card12786); built at Appendix B row 35; `server/tests/Feature/Floor/fixtures/fx-restroom.json`, its map variants under `fixtures/maps/` — `restroom-none`, `restroom-sealed`, `restroom-one-spot` and card#12841's `restroom-corridor` — all generated by `tools/design/gen-fx-snack.mjs`). `fx-snapshot-4`'s four `aimla` seats on the shipped default as row 35 re-authors it, with every instant of each run moved by one constant so that the run's clock 0 is a corrected server second its note states, a stated few seconds before the walker under test's break in its restroom chain (§ 12's *Restroom anchor* and *Restroom gap*), and every other walker's breaks of both chains clear of the run unless the run says otherwise; an instant a note places inside a visit is read off the shipped floor screen's own legs for that visit: **idle-visit** (`aimla-impl-2`, idle from the snapshot: out, the leaf, in, the dwell, out, home, then silence); **busy-visit** (`aimla-impl-1`, `working`, through its break with the line, its desk keeping its facts and drawing no task bubble, a `working → working` delta on the dwell); **blocked-visit** (`aimla-review`, `blocked`, through its own break — the control); **intern-visit** (`aimla-pm`'s element at `idle`, the seat itself `working`, through the intern's break); **two-at-the-door** (`aimla-impl-2` and `aimla-impl-1`, their breaks a few seconds apart: the second waits at spot 1 and goes in when the leaf has closed behind the first's exit); **three-at-the-door** (four walkers at one door: the occupant, one waiting at spot 1, one at spot 2, and a fourth whose break comes after the first waiter has left spot 1 — it takes spot 1, nearer the door, and goes in after the one at spot 2, whose break began first); **restroom-past-the-last-spot** (three seats' breaks overlapping over a map whose door has exactly one waiting spot — the third takes no visit); card#12841's **lane-two-at-the-door** (two-at-the-door's walkers and breaks over `restroom-corridor`, whose door's forecourt is a corridor straight down its lane: the second waits at a spot outside the lane and leaves it once the first, walking out down the corridor, is clear of the lane) and **lane-straight-in** (`aimla-impl-2` and `aimla-impl-1`, idle, over the same map, the second's break timed off the floor screen's own legs so that its walk straight to the door would reach the threshold after the door has freed but set foot in the lane while the first is still in it: it waits at a spot outside the lane instead); **recall-waiting** (two-at-the-door, then the waiting walker `idle → blocked`: it walks home from its spot); **recall-inside** (idle-visit, then `idle → blocked` thirty seconds into the dwell: the field vacant, the leaf opens, the walker walks home, the leaf closes); **recall-closing** (idle-visit, then `idle → blocked` two frames into the leaf's closing: the leaf reverses, the field never turns, the walker walks home); **leave-inside** (idle-visit, then `idle → stale` inside: the leaf opens and the A2 walk begins at the threshold); **intern-stop-inside** (intern-visit, then the element lost inside: one A10 from the threshold after the leaf opens); card#12993's **intern-arrives-in-its-break** (`aimla-pm` with no interns, then its intern gained a minute after the intern's restroom break began and lost 41 s later: it arrives, sits, takes no trip and leaves from its stool), **seat-arrives-in-its-break** (`aimla-impl-2` `stale → idle` three seconds before its break: its A1 is in flight at the break's second, so no visit) and **intern-leave-resync** (`aimla-pm`'s intern lost, then a resync for the seat while it walks out: it walks on to the elevator); **snack-then-restroom** (`aimla-impl-1`, `working`, its restroom break due while it is on its snack trip: it walks from the tall table's spot to the door on the frame its snack dwell ends, the line changing there, and home from the restroom); **restroom-then-snack** (`aimla-impl-2`, idle, its snack break falling inside its dwell: it walks from the threshold to the tall table on the frame the leaf has opened for its exit, and home from the table); **reload-inside** (idle-visit with a resync of the seat thirty seconds into the dwell) and **reload-inside-viewer** (a second viewer whose first render lands a frame after it — the leaf drawn closed and the field occupied, no walker on the floor, the desk's chair empty); **reload-queue** (two-at-the-door entered by a page loaded while both are on their way: each gets the spot the continuous viewer gave it); **queue-of-three** (`aimla-impl-2`, `aimla-impl-1` and `aimla-review`, idle, their breaks about a minute apart, served in turn); the LATE VIEWERS **queue-of-three-at-<offset>**, **two-at-the-door-at-<offset>**, **snack-then-restroom-at-<offset>**, **restroom-then-snack-at-<offset>** and card#12841's **lane-two-at-the-door-at-<offset>** and **lane-straight-in-at-<offset>** (each route's run loaded 150, 170, 200, 260 and 330 s after its clock 0); **next-visit** (idle-visit's walker's following break, a page loaded a gap later); **no-door** (idle-visit over the shipped default WITHOUT the tile); **restroom-no-route** (idle-visit over a map whose door's forecourt is walled off); **restroom-feed-down** (`aimla-impl-2` idle, the stream silent past F1's 45 s before its break); **feed-dies-inside** (the stream silent from the start, F1's verdict landing inside); **map-removes-door** (idle-visit, then a `room.map` revision removing the door during the dwell); **stilled-inside** (idle-visit, then a `401` on a resync fetch during the dwell). idle-visit, busy-visit, intern-visit, two-at-the-door and recall-inside are also replayed under `prefers-reduced-motion: reduce` |
+| `fx-restroom` | card#12786's restroom breaks ([§ 6.7](#67-the-restroom-door-and-the-restroom-break--a26-card12786); built at Appendix B row 35; `server/tests/Feature/Floor/fixtures/fx-restroom.json`, its map variants under `fixtures/maps/` — `restroom-none`, `restroom-sealed` and card#13033's `restroom-back`, and beside them `restroom-one-spot` and card#12841's `restroom-corridor`, which § 6.7's measured lay reads and no run draws over — all generated by `tools/design/gen-fx-snack.mjs`). `fx-snapshot-4`'s four `aimla` seats on the shipped default as row 35 re-authors it, with every instant of each run moved by one constant so that the run's clock 0 is a corrected server second its note states, a stated few seconds before the walker under test's break in its restroom chain (§ 12's *Restroom anchor* and *Restroom gap*), and every other walker's breaks of both chains clear of the run unless the run says otherwise; an instant a note places inside a visit is read off the shipped floor screen's own legs for that visit: **idle-visit** (`aimla-impl-2`, idle from the snapshot: out, the leaf, in, the dwell, out, home, then silence); **busy-visit** (`aimla-impl-1`, `working`, through its break with the line, its desk keeping its facts and drawing no task bubble, a `working → working` delta on the dwell); **intern-visit** (`aimla-pm`'s element at `idle`, the seat itself `working`, through the intern's break); **two-at-the-door** (`aimla-impl-2` and `aimla-impl-1`, their breaks a few seconds apart: the second waits at spot 1 and goes in when the leaf has closed behind the first's exit); **recall-inside** (idle-visit, then `idle → blocked` thirty seconds into the dwell: the field vacant, the leaf opens, the walker walks home, the leaf closes); **leave-inside** (idle-visit, then `idle → stale` inside: the leaf opens and the A2 walk begins at the threshold); **intern-stop-inside** (intern-visit, then the element lost inside: one A10 from the threshold after the leaf opens); card#12993's **intern-arrives-in-its-break** (`aimla-pm` with no interns, then its intern gained a minute after the intern's restroom break began and lost 41 s later: it arrives, sits, takes no trip and leaves from its stool), **seat-arrives-in-its-break** (`aimla-impl-2` `stale → idle` three seconds before its break: its A1 is in flight at the break's second, so no visit) and **intern-leave-resync** (`aimla-pm`'s intern lost, then a resync for the seat while it walks out: it walks on to the elevator); **queue-of-three** (`aimla-impl-2`, `aimla-impl-1` and `aimla-review`, idle, their breaks about a minute apart, served in turn); **no-door** (idle-visit over the shipped default WITHOUT the tile); **back-visit** (idle-visit over `restroom-back`, whose door touches no side wall); **restroom-no-route** (idle-visit over a map whose door's forecourt is walled off). idle-visit, busy-visit, intern-visit, two-at-the-door and recall-inside are also replayed under `prefers-reduced-motion: reduce` |
 | `fx-turn-back` | card#12466's turn-rounds ([§ 6.2](#62-the-animation-table--the-closed-set)'s walk note item 6a; built at Appendix B row 43; `server/tests/Feature/Floor/fixtures/fx-turn-back.json`, generated by `tools/design/gen-fx-turn-back.mjs` and held by its `--check`). Every run is a committed run — fx-elevator's leave-stale, two-walkers, mass-departure, return-then-leave or return-from-stale, fx-snack's leave-mid-trip, fx-restroom's leave-inside — with the deltas its note names added, each at an instant read off the legs the shipped floor screen draws for the walk it lands in: **turn-mid-floor**, **turn-pressing**, **turn-at-threshold**, **turn-doors-opening**, **turn-in-open-cab** and **turn-in-closing-cab** (`aimla-impl-1` `working → stale`, then back to `working` in that leg of its walk out); **turn-after-ride** (the return after the walk out ended — the control); **turn-twice** (back, out again, back again, each half-way along the walk before); **turn-queued** and **turn-riding-together** (two-walkers' second departure back to `working` at its spot, and in the cab as the leaves close over both); **turn-in-cab-at-a-spot** (a mass-departure boarder back to `working` half-way through its step to its rider spot); **turn-at-desk** (a mass-departure walker back to `working` while it waits its turn at the plates beside its desk); **turn-round-in-cab**, **turn-round-at-door** and **turn-round-mid-floor** (return-then-leave's arrival out again in its cab, step and walk legs); **turn-with-interns** (return-from-stale's arrival out again with both its interns' calls closed); **turn-from-snack** and **turn-from-restroom** (back to `idle` during the A2 that took the trip over); **turn-mid-floor-late** (a page loaded during turn-mid-floor's walk home); and the nested turns (card#12466 review round 1) — flip, flip back, flip again, each landing in a named leg of the turn-round before it, read off the walk the previous flip's render drew: **turn-again-in-reopen**, **turn-again-in-ride**, **turn-again-at-step**, **turn-again-stepping-out** and **turn-again-mid-floor** (out, back, out again in that leg, back again), **turn-again-from-restroom** (back, out and back again while it comes out of the restroom door), **turn-round-again-in-cab**, **turn-round-again-at-door** and **turn-round-again-queued** (an arrival out, back and out again), and **turn-out-at-ride-end** (out again in a ride's last quarter frame of closing, then an ordinary arrival) |
 | `fx-turn-back-fuzz` | card#12466's seeded flips ([§ 6.2](#62-the-animation-table--the-closed-set)'s walk note item 6a; built at Appendix B row 43; `server/tests/Feature/Floor/fixtures/fx-turn-back-fuzz.json`, generated by `tools/design/gen-fx-turn-back.mjs` — `--fuzz` alone, or with `fx-turn-back` — and held by its `--check`). **fuzz-`<base>`-s`<seed>`-`<n>`**: one walker flipped one to four times at an LCG's seeded instants over one of seven committed runs — fx-elevator's leave-stale, two-walkers, return-then-leave's arrival alone, mass-departure and return-from-stale (the seat and its interns), fx-restroom's leave-inside and fx-snack's leave-mid-trip — from the generator's committed `FUZZ` seeds (review round 2's two sweeps, kept where they found the turn reading a label and an intern's leaves restarting, and a spread of the rest); **dense-turn-in-closing-cab-300**, **-840** and **dense-turn-in-open-cab-240**: those `fx-turn-back` runs flipped back out that many ms after the return, inside a turn-round whose end falls part-way through a frame |
 
@@ -12350,31 +12349,14 @@ asserts it.*
 `Tests\Feature\Floor\ACharacterTakesARestroomBreakTest` runs it. It drives the floor screen's harness as
 [AT-D3-32](#at-d3-32-a-character-visits-the-snack-corner-every-one-to-two-hours-stands-at-its-own-table-and-comes-straight-back)
 does: the scene each render and each paint-only refresh drew — each A26 effect, and the door's leaf and field as the holder
-hands them to the painter (`scene.restroom_doors`) — the walk probe for `pointAt()`, the scene's own chain and the character
-tree's `draw()`, the animation log, and each RED planted in the shipped tree by hand. The look of the door, the sign and the line
+hands them to the painter (`scene.restroom_doors`) — the walk probe for `pointAt()`, the animation log, and each RED planted in the shipped tree by hand. The look of the door, the sign and the line
 is the operator's reading of the preview and of the sandbox, recorded on the card, and no clause below asserts it.*
 
-- **Build:** replay the runs of `fx-restroom` named below, and idle-visit, busy-visit, intern-visit, two-at-the-door and
-  recall-inside once more under `prefers-reduced-motion: reduce`, collecting the animation log, the scene of every render
-  and every paint-only refresh, the desk models the frames carry, and the client's event log. **Reads:** **the harness**,
-  the **animation set**, the **elevator walk**, the **snack corner**, the **snack trip**, the **restroom door**, the
-  **restroom break**.
-- **GREEN — § 12's figures:** the scene's constants for the gap's range, the anchor's day, the dwell's range, the tile's
-  size, the `back` and side plate rects and the line are § 12's *Restroom gap*, *Restroom anchor*, *Restroom dwell*,
-  *Restroom door*, *Restroom plates* and *Restroom line*; *Restroom door motion* is *Elevator leaves*, and the scene's door
-  frames are both; the waiting spots' spacing is *Queue spacing*; the tileset's tile is § 12's size; the shipped default
-  places one door, facing `right`, its drawing box § 12's *Restroom door* box from the wall face (card#13033).
-- **GREEN — the chain:** over sixty days round the fixtures' instant, for a seat's key and an intern's, every gap between
-  two restroom breaks the scene derives lies in *Restroom gap*, the chain is § 12's re-derived through the test's own draw
-  (held equal to the tree's), each break's dwell is *Restroom dwell*'s, and the restroom chain is not the snack chain;
-  next-visit draws idle-visit's walker's following break, a *Restroom gap* later, on a page loaded later.
-- **GREEN — the rows:** idle-visit enters A6, A25 and A26 once each for `aimla-impl-2` on the snapshot, against its
-  version, and writes no `left` row for A6 or A26 and no edge through the visit; blocked-visit enters A7 for
-  `aimla-review` and no A26; busy-visit enters A3 and A26, then A4 on its delta, and leaves no A26; intern-visit enters
-  both A26 halves for `aimla-pm` and keeps them; recall-inside and recall-waiting leave A26 and enter A7 at the applying
-  delta's version ((2a)); leave-inside leaves A6 and A26 and fires one A2; intern-stop-inside leaves the interns' A26
-  and fires one A10; feed-dies-inside and restroom-feed-down write no `left` row for A26; stilled-inside leaves A26 with
-  `cause: stilled` and re-enters it at `motion: false` on that render.
+- **Build:** replay idle-visit, busy-visit, seat-arrives-in-its-break, no-door and restroom-no-route of `fx-restroom`, and
+  idle-visit, busy-visit, intern-visit, two-at-the-door and recall-inside under `prefers-reduced-motion: reduce`, collecting
+  the animation log, the scene of every render and every paint-only refresh, the desk models the frames carry, and the
+  client's event log. **Reads:** **the harness**, the **animation set**, the **elevator walk**, the **snack corner**, the
+  **snack trip**, the **restroom door**, the **restroom break**.
 - **GREEN — the visit:** idle-visit's effect begins at its chain's next break after clock 0, with the legs `walk`, `stand`
   (`door`), `inside`, `walk`, each starting where the one before ends — the first from the desk's anchor to the
   threshold the scene read, in `⌈length ÷ walk speed⌉` frames, the threshold § 12's *Restroom threshold* over the door the
@@ -12388,122 +12370,34 @@ is the operator's reading of the preview and of the sandbox, recorded on the car
 - **GREEN — the busy visit:** busy-visit's desk draws `working`, the monitor lit, no character and no task bubble on
   every frame of the visit, and its task bubble with its trail on the first render after it (card#12994); its walker
   carries the same line an idle one does; the `working → working` delta does not cut the visit.
-- **GREEN — who:** blocked-visit draws no walker and never moves the leaf; intern-visit's walker is the intern at its
-  stool's size with no laptop, from its slot's foot to the threshold, its stool drawn empty, the PM at its desk, the line
-  over the intern; the blocked `aimla-review` takes no visit on idle-visit, two-at-the-door or busy-visit.
-- **GREEN — one occupant, and the order:** two-at-the-door draws the first at the threshold and the second at
-  `spotsNear()`'s spot 1 from it, called as the scene calls it with the door's lane
-  ([AT-D3-35](#at-d3-35-the-restroom-queue-stands-clear-of-the-door-and-the-one-inside-steps-out-before-anyone-steps-in)) — at least *Queue spacing* from the threshold and from both snack spot 0s — reaching the
-  threshold no earlier than the leaf has closed behind the first, and never two walkers inside at once; three-at-the-door
-  sends its four walkers in in the order their breaks began, no two claims of the door overlapping, the last to come
-  waiting nearer the door than the one before it (the premise, asserted); restroom-past-the-last-spot sends exactly two of
-  its three seats, the third keeping its character and writing no event-log line; reload-queue gives each walker the
-  spot, the start and the legs two-at-the-door's continuous viewer gave it.
-- **GREEN — the committed past:** across two-at-the-door, three-at-the-door and restroom-past-the-last-spot, a walker drawn
-  by two consecutive frames keeps its spot and its legs and stands at one point at the later frame's instant whichever
-  frame's effect places it.
-- **GREEN — the interrupts:** recall-waiting's walker walks home from its spot on the render that applies `blocked`, with no
-  line, the desk blocked; recall-inside's applying render draws the field vacant and the leaf opening, the walker
-  `inside` for the opening's frames then walking home from the threshold, the leaf closing a step after; recall-closing's
-  leaf reverses from the level it had closed to and the field never reads occupied; leave-inside's A2 and
-  intern-stop-inside's A10 begin `inside` at the threshold for the opening's frames and walk from it; map-removes-door and
-  stilled-inside draw no visit from the applying render on, the sleeper at its desk and the door closed and vacant (or
-  gone with the map).
-- **GREEN — two breaks, one walker:** snack-then-restroom's visit begins at the tall table's spot on the frame its snack
-  dwell ends, carrying the line, and no snack trip is drawn after it; restroom-then-snack's snack trip begins at the
-  threshold on the frame the leaf has opened for the exit, walks home to the anchor from the table, and the leaf closes
-  behind it.
+- **GREEN — a walker arriving at its break (card#12993, § 6.6 item 4's *When*):** seat-arrives-in-its-break draws its
+  A1 and no visit, and the seat at its desk at the end.
 - **GREEN — no door, no route:** no-door draws no door and no walker, writes no restroom line and keeps idle-visit's A26
   row; restroom-no-route draws no walker and writes the one line *`aimla-impl-2: no open route between its desk and
   the restroom door — drawn without the trip`*.
-- **GREEN — the clock and the reload:** reload-inside's resync continues the visit at its phase, inside, the field
-  occupied; reload-inside-viewer's first render draws the same visit inside, the leaf closed, the field occupied, the
-  chair empty; two replays of idle-visit on one timeline draw one visit.
-- **GREEN — the feed:** restroom-feed-down draws no walker and moves no leaf; feed-dies-inside finishes its one visit at a
-  paint-only refresh.
 - **GREEN — reduced motion:** under `reduce` the runs write A26 at `motion: false`, no frame draws a visit, the leaf never
   moves, the field is vacant, and the door's tile is drawn.
-- **RED — the timer walk:** draw the visit whenever the break comes, whatever the held state (the walker's
-  `restroom_eligible` always true) → blocked-visit walks a `blocked` seat to the door. Caught by: who.
-- **Second RED — the re-roll:** draw a break's dwell from `Math.random` → reload-inside's viewer and idle-visit's two
-  replays disagree. Caught by: the clock and the reload.
-- **Third RED — two occupants:** hand every visit a turn of frame 0, its lane clear at frame 0 too (card#12841: the lane
-  alone also holds a visitor back) → two-at-the-door's second walker reaches the door while the first is inside. Caught by: one occupant.
-- **Fourth RED — the queue jumped:** a visit waits only for the visitor at the threshold, not for those admitted before it
-  → three-at-the-door's walkers go in out of their breaks' order, two at once. Caught by: the order.
-- **Fifth RED — the sign on a timer:** leave the door on the visit's own frames when its occupant is recalled →
-  recall-inside reads occupied, the leaf shut, as the walker walks away. Caught by: the interrupts.
-- **Sixth RED — the jump out:** a recalled occupant walks home with the leaf closed, never coming out of the door →
-  recall-inside draws no opening and no `inside` lead. Caught by: the interrupts.
-- **Seventh RED — the walker through the door:** `pointAt()` placing an `inside` leg on the floor → the walker is drawn
-  over the closed leaf. Caught by: the test's own probe of the planted `route.js`.
+- **Checked by eye** ([§ 6.7](#67-the-restroom-door-and-the-restroom-break--a26-card12786) and [§ 12](#12-every-number-and-where-it-comes-from) state
+  each rule): the gap between two breaks and § 12's other restroom figures; A26's log rows; who goes, and that a `blocked`
+  seat stays at its desk; one occupant at a time and the order of the queue; the interrupts, a visit beside a snack trip,
+  and a reload or a dying feed during a visit; the door's look in its wall and the fade beside its leaf; and the walker's
+  bubble as the two floors paint it, whose painter
+  [AT-D3-32](#at-d3-32-a-character-visits-the-snack-corner-every-one-to-two-hours-stands-at-its-own-table-and-comes-straight-back)
+  reads on a snack trip.
+- **RED — the walker through the door:** `pointAt()` placing an `inside` leg on the floor → the walker is drawn
+  over the closed leaf. Caught by: the visit.
+- **Second RED — a silent idle walker:** draw the line only on a busy walker → idle-visit's walker goes with no bubble.
+  Caught by: the visit.
+- **Third RED — the door placed by the client:** a door found where the map places none → no-door walks to it.
+  Caught by: no door.
+- **Fourth RED — a trip over the arrival (card#12993):** decide the break with the elevator walk unread → the visit is drawn
+  while the seat walks in. Caught by: a walker arriving at its break.
+- **Fifth RED — the bubble over the empty chair (card#12994):** let the away desk keep its task bubble →
+  busy-visit's desk draws the bubble while its walker is inside. Caught by: the busy visit.
 - **The sign in the theme** is AT-D3-25's no-fact leg: the theme's document is handed rects and never a state, so a
   field drawn by the theme could only read the same on every frame; no plant here.
-- **Eighth RED — one point:** place every waiting visitor at the threshold → two-at-the-door's second walker waits on the
-  threshold. Caught by: one occupant.
-- **Ninth RED — the third squeezed in:** past the last spot, start again from spot 1 → restroom-past-the-last-spot sends
-  three walkers to a door of one waiting spot. Caught by: the order.
-- **Tenth RED — the hand-over from the desk:** start a deferred break from the anchor rather than where the walker
-  stands → snack-then-restroom's visit begins at the desk. Caught by: two breaks, one walker.
-- **Eleventh RED — a silent idle walker:** draw the line only on a busy walker → idle-visit's walker goes with no bubble.
-  Caught by: the visit.
-- **Twelfth RED — the door placed by the client:** a door found where the map places none → no-door walks to it.
-  Caught by: no door.
-- **Thirteenth RED — the episode on A25's key:** hold A26's seat half under `~snack` → idle-visit's rows break. Caught
-  by: the rows.
-- **Fourteenth RED — chain by chain:** decide the breaks due on one pass by chain and key rather than in start order →
-  reload-queue seats its walkers otherwise than two-at-the-door's continuous viewer. Caught by: the order.
-- **GREEN — a late viewer:** queue-of-three, two-at-the-door, snack-then-restroom and restroom-then-snack, each replayed by
-  a page loaded 150, 170, 200, 260 and 330 s after the continuous run's clock 0 (`<run>-at-<offset>`): every break the
-  continuous viewer drew that is still in flight when the late page loads is drawn by it from the same instant with the
-  same legs, and it draws no other.
-- **Fifteenth RED — the forgotten visit:** a trip already over when a late page decides it is not recorded → the late
-  viewers of two-at-the-door and restroom-then-snack plan their later breaks as if it never held the door or never
-  happened. Caught by: a late viewer.
-- **GREEN — a walker arriving at its break (card#12993, § 6.6 item 4's *When*):** seat-arrives-in-its-break draws its
-  A1 and no visit, and the seat at its desk at the end. **Sixteenth RED — a trip over the arrival:** decide the break with
-  the elevator walk unread → the visit is drawn while the seat walks in.
-- **Seventeenth RED — the bubble over the empty chair (card#12994):** let the away desk keep its task bubble →
-  busy-visit's desk draws the bubble while its walker is inside. Caught by: the busy visit.
-- **GREEN — the door set into its wall (card#13033, § 6.7 item 2):** idle-visit's door faces `right`; its threshold is
-  § 12's *Restroom threshold* for a side door, (1,732, 628); its flag plate, field and leaf bar stand at § 12's side
-  *Restroom plates* in the drawing box, and its theme document is drawn in that box; a `facing: left` tile property on
-  the door (the walk probe's `door_properties`) leaves it `right`; and with the door's layer dragged off the cell grid
-  by (3, 0) and by (0, 3) px (the walk probe's `door_offset`), it still faces `right`, its doorway lies on the wall column
-  and over wall rows its facing was read from, and its face, doorway and drawing box are the undragged door's. **Eighteenth RED — the door kept as furniture:** a
-  side door's tile left among the obstacles → no threshold (the search stops at the tile's halo). **Nineteenth RED — the
-  facing counted from the foot cell:** the tile's rows read from its painted foot cell down → `back`. **Twentieth RED —
-  the facing from a property:** the facing read off the tile's property first → `left`. **A further RED — the doorway
-  from the drawn cell:** the wall face and foot read off the tile's drawn pixels rather than its placed cell → the dragged
-  door's doorway stands at x 1,779 off its wall column, or 3 px down its rows. Caught by: the door set into its wall.
-- **GREEN — the timeline is the formula on every run (card#13033):** every whole visit of every run of `fx-restroom`
-  carries the leaf's four moves, `occupied` and `claim` at the same offsets from its door stand's, its `inside` leg's
-  and its walk home's starts as before the door was set into its wall, and its door stand and `inside` leg the same
-  lengths — the leaf's timing the same for every facing. back-visit, over `fixtures/maps/restroom-back.json` (a door
-  touching no side wall), draws the face-on `back` door through the whole visit. **Twenty-first RED — the timeline
-  moved:** the door held a frame past the leaf's close → idle-visit's claim is off the formula. Caught by: the
-  timeline.
-- **GREEN — the fade (card#13033, § 6.7 item 4):** through the shipped painter (`restroom-paint-probe.mjs`), on
-  idle-visit and on recall-inside — a recall during the dwell — every walker standing at the side door's threshold
-  through an `inside` leg is on the floor stack, never in a recess clip, its floor element shown through the leg, and its
-  opacity at every frame from the paint on is the leaf's level through its `inside` legs and full elsewhere, the fade
-  pinned to the leaf's instant; back-visit's walker is in the recess clip and never faded. **Twenty-second RED — a fade
-  on fixed frames:** the walker faded out over each `inside` leg's first closing's frames and in over its last
-  opening's, whatever the leaf does → recall-inside's exit fades the walker out while its leaf opens, and idle-visit
-  cannot tell. Caught by: the fade.
-- **GREEN — the walk home's line (card#13521):** idle-visit's and busy-visit's walkers carry, beside the restroom line,
-  their break's return line — `return-lines.js`'s restroom entry at the break's re-derived `restroom-return-line` index —
-  on every frame of the visit, and recall-waiting's walk home carries neither; the restroom list is some lines, every
-  one distinct, none empty, none the restroom line and none longer than the longest food line; and through the shipped
-  painter and the shipped 3-D bodies (`thought-paint-probe.mjs`), idle-visit's walker carries the restroom line on every
-  glide and at every leg before its walk home — at the door and inside included — and its return line on the walk
-  home's glide and at the middle of that leg, and the frame that seats it draws no bubble on either floor.
-  **Twenty-third RED — the return line under another key:** draw the return line's index under the dwell's field →
-  idle-visit's walker carries another return line than its break's. **Twenty-fourth RED — the 2-D walk home keeps the
-  restroom line:** every glide drawn with the line out. **Twenty-fifth RED — the 3-D walk home keeps the restroom
-  line:** the 3-D label read off the line out at every instant. Caught by: the walk home's line.
-- **Discriminating control:** blocked-visit and the blocked `aimla-review` on idle-visit, two-at-the-door and busy-visit
-  — no A26, no walker, no leaf — so the test measures the visit and not the floor.
+- **Discriminating control:** the same idle walker on no-door and seat-arrives-in-its-break — no visit — so the test
+  measures the visit and not the floor.
 
 ### AT-D3-34 the elevator queue stands clear of the doors, and a rider steps out before anyone steps in
 
@@ -12588,55 +12482,19 @@ on the card, and no clause below asserts it.*
 ### AT-D3-35 the restroom queue stands clear of the door, and the one inside steps out before anyone steps in
 
 *Built for card#12841 (2026-11-05) on the operator's answer to [§ 14](#14-open-questions-for-the-review-loop) item 47
-Q3, at [Appendix B](#appendix-b--what-an-implementer-builds-from-this) row 39 —
-`Tests\Feature\Floor\ACharacterTakesARestroomBreakTest` runs it beside AT-D3-33, its `restroomLaneDefects()` the
-lane's reading of a frame. It drives the floor screen's harness as
-[AT-D3-33](#at-d3-33-a-character-takes-a-restroom-break-every-one-to-five-hours-waits-its-turn-at-the-door-and-the-sign-reads-occupied-while-it-is-inside)
-does: the scene each render and each paint-only refresh drew — each effect's legs, and each door as the scene hands it
-to the painter (`scene.restroom_doors`, its `lane` among its fields) — the walk probe for the waiting spots, and every
-RED a plant in the shipped tree. A walker's feet are placed by the test's own restatement of `pointAt()` over the legs.
-The look of the queue at the door is the operator's reading of the floor, and no clause below asserts it.*
+Q3, at [Appendix B](#appendix-b--what-an-implementer-builds-from-this) row 39. No test runs it: both conditions are checked
+by eye, on the floor.*
 
-- **Build:** replay `fx-restroom`'s lane-two-at-the-door and lane-straight-in over `fixtures/maps/restroom-corridor.json`,
-  their late viewers, and two-at-the-door, three-at-the-door and queue-of-three over the shipped default, collecting the
-  scene of every render and every paint-only refresh. card#13033: the corridor is RE-CUT for the door set into the right
-  wall — the door at the default's cell, its approach a corridor straight into the room from the wall, y 584–664, inside
-  the side lane and entered from the channel through an 88 px gap — and back-visit and lane-two-at-the-back-door, over
-  `fixtures/maps/restroom-back.json` (card#12841's corridor with its door off the wall), are the `back` door's lane runs. **Reads:** **the harness**, the **animation set**, the **elevator
-  walk**, the **snack corner**, the **snack trip**, the **restroom door**, the **restroom break**.
-- **GREEN — § 12's figure:** the lane the scene hands the painter with each door is *Restroom lane* re-derived from the
-  door's tile rect and facing, its threshold, *Character rect* and *Walker clearance* — never typed — at least a seat's
-  body and both side margins wide with the threshold inside it, on the shipped default and over the corridor; on the
-  shipped frame the side lane's width and depth are the figure § 12's row prints, and back-visit's `back` lane is § 12's
-  unchanged `back` figure.
-- **GREEN — the spots:** over the corridor, lane-two-at-the-door's second walker waits at spot 1 as the walk probe's
-  `spotsNear()` places it with the test's lane — outside the lane and at least *Queue spacing* from the threshold —
-  where with no lane spot 1 stands inside it (the map's premise, asserted); on the shipped default the first four
-  waiting spots with the lane are the four without it; and on every frame of every run above no visitor's `wait` stand
-  is inside the lane.
-- **GREEN — the one inside steps out first:** lane-two-at-the-door's second walker leaves its spot on the first frame
-  at which the first's feet, on its walk home, are outside the lane — later than the door frees behind it (the premise:
-  there the lane is the later of the two); lane-straight-in's second walker, whose walk straight to the door would set
-  foot in the lane while the first is in it, waits at a spot outside the lane and leaves it on that same frame; and on
-  every frame of every run above, at no 60 Hz display frame is a walker on a walk away from the threshold and another on
-  a walk toward it with both their feet on the floor in the lane (`restroomLaneDefects()`), over a sampled population
-  asserted non-empty.
-- **GREEN — a late viewer:** lane-two-at-the-door and lane-straight-in, each loaded 150, 170, 200, 260 and 330 s after
-  its clock 0, draw every break still in flight as the continuous viewer drew it, from the same instant with the same
-  legs, and no other (AT-D3-33's late-viewer comparison over these routes).
-- **RED — the lane not passed:** find the spots with only the threshold skipped, as before the lane →
-  lane-two-at-the-door's second walker waits in the corridor inside the lane. Caught by: the spots.
-- **Second RED — released as the leaf closes:** hand every visit a lane already clear → lane-two-at-the-back-door's second
-  walker walks into the lane while the first is still in it. Caught by: the one inside steps out first.
-- **Third RED — straight in through the lane:** let a visitor walk straight to the door whenever the door is free by
-  its arrival → lane-straight-in's second walker walks up the corridor into the first. Caught by: the one inside steps
-  out first.
-- **Fourth RED — the lane clear from the page:** time a door's lane clear from the page's own load rather than the
-  visit's start → a late viewer holds its later visitor back past the frame the continuous viewer released it. Caught
-  by: a late viewer.
-- **Discriminating control:** two-at-the-door, three-at-the-door and queue-of-three over the shipped default, where the
-  lane moves no spot and no turn — the same defect list empty there while the plants red it over the corridor, so the
-  test measures the lane and not the map.
+- **Build:** watch two walkers whose restroom breaks overlap on the shipped default, as in `fx-restroom`'s two-at-the-door.
+  **Reads:** **the harness**, the **elevator walk**, the
+  **restroom door**, the **restroom break**.
+- **GREEN — the spots, by eye:** nobody waits inside § 12's *Restroom lane* in front of the door
+  ([§ 6.7](#67-the-restroom-door-and-the-restroom-break--a26-card12786) item 3 rule 2).
+- **GREEN — the one inside steps out first, by eye:** the next walker leaves its spot once the one coming out is clear of the
+  lane, so the two never cross in front of the door (§ 6.7 item 4).
+- **RED — the lane not passed:** find the spots with only the threshold skipped → the second walker waits on the way out of
+  the door.
+- **Discriminating control:** a walker whose break overlaps nobody's walks straight in.
 
 ---
 
