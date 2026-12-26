@@ -100,6 +100,11 @@ on:
   pull_request:
     types: [opened, reopened, synchronize]
 
+# A newer push to the pull request cancels the run for the older one.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 
