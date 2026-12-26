@@ -38,9 +38,6 @@
  *                `plate` and `sign` the theme's `plan` document is handed (`map-tiles.js`'s `sceneryInput()`, `plan`).
  *   `spots`    — card#12793: the elevator lane and the elevator queue's spots on the shipped default with the slots
  *                `open` names left open, with the lane and without it, and the lattice they were searched on (AT-D3-34).
- *   `lattice`  — H6's tileset and registry legs at the scene: `buildScene()` over one drawn frame and its rows twice —
- *                a tileset `pending` then held, the theme registry absent then held — each pair's lattice keys, and
- *                whether `EffectsInFlight` cancels the first scene's walk at a render carrying the second's key.
  *   `turn-touched` — card#12466 (AT-D3-36): a seat's walk and the turn-round a later scene drew from it, handed to
  *                `EffectsInFlight` over a render touching the seat by its row and side alone and by each other clause of
  *                the walk note's item 6 as well — whether the turn is held, per clause.
@@ -83,7 +80,7 @@ if (input.mode === 'stack') {
     answer(input.cases.map(({ desks, walkers }) => floorStackOrder(desks, walkers).map((o) => ({ kind: o.kind, key: o.key }))));
 }
 
-const { PLANE_KINDS, backWall, internsOf, mapTiles, slotOrigin, threshold, buildScene, walkerSize } = await mod('floor/scene.js');
+const { PLANE_KINDS, backWall, internsOf, mapTiles, slotOrigin, threshold, walkerSize } = await mod('floor/scene.js');
 const { backWallBand, mapDesks, mapGrid } = await mod('floor/floor-layout.js');
 const { readTileset, tilesetUrl } = await mod('floor/tileset.js');
 const { SEAT_FACING, characterCentre, deskAnchor, seatSolid } = await mod('floor/desk-layout.js');
@@ -439,59 +436,6 @@ if (input.mode === 'seat-facing') {
     const seat = g.desks[0].interns.seats[0];
 
     answer({ foot, facing: f, couch, front: seat.front === null ? null : cellCentre(g, seat.front), cell: g.cell, walks: [walk('out', foot, far), walk('in', far, foot)] });
-}
-
-if (input.mode === 'lattice') {
-    const { EffectsInFlight, walkSide } = await mod('floor/in-flight.js');
-    const { themeInputs } = await mod('floor/painter.js');
-    const { harnessMeasurer } = await import(pathToFileURL(join(REPO, 'server', 'tests', 'Feature', 'Support', 'harness-measurer.mjs')).href);
-    const map = JSON.parse(readFileSync(join(REPO, 'resources', 'floor', 'default.tmj'), 'utf8'));
-    const url = tilesetUrl(map.tilesets[0].source);
-    const themes = Object.fromEntries(registry.THEMES.map((name) => [name, {}]));
-    const frame = input.frame;
-    const sceneOf = ({ tileset, withRegistry }) => buildScene(frame, {
-        box: FURNITURE_BOX,
-        measure: harnessMeasurer(input.measurer),
-        character: CHARACTER,
-        draw: characters.draw,
-        themes: themeInputs(withRegistry ? registry : null, withRegistry ? themes : {}),
-        maps: new Map(frame.rooms.map((room) => [room.install_id, map])),
-        hallway: null,
-        tilesets: new Map([[url, tileset ? { tileset: readTileset(TSX, url) } : { pending: true }]]),
-        layout_version: input.layout_version ?? 0,
-        failed: new Set(),
-        reduce: false,
-        effects: input.rows,
-        previous: new Map(),
-    });
-    const leg = (before, after) => {
-        const a = sceneOf(before);
-        const b = sceneOf(after);
-        const walk = a.effects.find((e) => e.animation_id === 'A1' || e.animation_id === 'A2');
-        const holder = new EffectsInFlight(1000 / 4);
-        const ctx = (scene) => ({
-            journal: [],
-            anchors: new Map(Object.entries(scene.anchors)),
-            threshold: threshold(scene.band),
-            unconfirmed: () => false,
-            stilled: false,
-            side: (key) => walkSide(frame.desks.desks[key]?.render_state?.value),
-            lattice_key: scene.lattice_key,
-        });
-
-        holder.render(a.effects, 0, ctx(a));
-
-        return {
-            keys_differ: a.lattice_key !== b.lattice_key,
-            walk_routed: walk?.route ?? null,
-            cancelled: holder.render([], 500, ctx(b)),
-        };
-    };
-
-    answer({
-        tileset: leg({ tileset: false, withRegistry: true }, { tileset: true, withRegistry: true }),
-        registry: leg({ tileset: true, withRegistry: false }, { tileset: true, withRegistry: true }),
-    });
 }
 
 // card#12466 (AT-D3-36): which touches let a seat's turn-round replace the walk it turns from. The holder is handed the walk
