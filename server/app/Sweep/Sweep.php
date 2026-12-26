@@ -472,7 +472,7 @@ final class Sweep
 
         // NOTHING BELOW RUNS UNLESS THERE IS SOMETHING TO CLOSE. This job is level-triggered, so an
         // offline seat is visited on every one of the 5,760 passes a day and has nothing left open after
-        // the first; an open turn and an open compaction each sit on a session that has not ended. It is
+        // the first: turns and compactions are closed below only on sessions that have not ended. It is
         // also what lets the settle at the foot owe its row unconditionally: a seat with nothing open
         // must not be given a transition row and a delta on every pass.
         //

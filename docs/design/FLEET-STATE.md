@@ -871,8 +871,8 @@ lands on `unknown` / `session_closed_turn_open` rather than on a null `L`); an o
 marked `ended_at` with `closed_by: server_offline`, counting `offline_quiesced_sessions`. Nothing is
 synthesized onto the wire
 ([§ 4.8](#48-what-may-never-mint-a-state)); these are ledger writes only. An offline seat is visited on
-every pass, and one with no open call and no session left open is left as it is: an open turn and an open
-compaction each sit on an open session, so there is nothing to close.
+every pass, and one with no open call and no session left open is left as it is: this job closes turns and
+compactions only on sessions that have not ended, so there is nothing for it to close.
 
 **The turn's `last_turn_ended_at` and the session's `ended_at` are stamped on the SEAT's clock**
 (card#11559): one millisecond after the newest `event_time` the fold had applied to any of the seat's
