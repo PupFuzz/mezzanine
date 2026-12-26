@@ -240,7 +240,7 @@ assertion that reds under load is worse than no assertion: it teaches the next m
 re-run until green, or to loosen the bound until it stops complaining.
 
 So the default suite run prints both figures and asserts neither, and the gate lives in a
-dedicated non-concurrent perf run (`FLEET_REPORTER_PERF=1`, run as its own CI step). **If you
+dedicated non-concurrent perf run (`FLEET_REPORTER_PERF=1`, run as its own CI job, `latency-gate`). **If you
 find this failing, do not raise the bound** — either the machine is loaded, in which case the
 number is not about the code, or the reporter genuinely regressed, in which case the fix is in
 the reporter. What is *always* asserted, because neither is load-sensitive, is that every hook
