@@ -233,41 +233,39 @@ export function mapGrid(map) {
  * `group`, and its `desks` row finds that layer at any depth — which is what the server's reader
  * (`App\Floor\FloorMap`) does at the write. Each entry carries what it and its enclosing groups
  * contribute — the summed `offsetx`/`offsety` (the layer's own included, which is the sum the
- * server's `FloorMap::offset()` judges a desk at), the multiplied `opacity`, and whether it and
- * every group above it are `visible` — so a reader decides which of those apply to it rather than
- * re-walking the tree.
+ * server's `FloorMap::offset()` judges a desk at) and whether it and every group above it are
+ * `visible` — so a reader decides which of those apply to it rather than re-walking the tree.
  *
  * ⛔ THE ONE WALK OF A MAP'S LAYER TREE ON THIS CLIENT. The tiles (`floor/map-tiles.js`'s `mapTiles()`)
  * and the desk slots (`mapDesks()` below) both read it; a reader that looked at `map.layers` itself
  * would see the top level only, which is how a map the console accepted with its `desks` inside a
  * group was drawn with `S = 0` and every seat in the overflow row (card#11187).
  *
- * @returns {list<{layer: object, offset: {x: number, y: number}, opacity: number, visible: boolean}>}
+ * @returns {list<{layer: object, offset: {x: number, y: number}, visible: boolean}>}
  */
 export function mapLayers(map) {
     const out = [];
 
-    const walk = (layers, offset, opacity, visible) => {
+    const walk = (layers, offset, visible) => {
         for (const layer of Array.isArray(layers) ? layers : []) {
             if (layer === null || typeof layer !== 'object') {
                 continue;
             }
 
             const here = { x: offset.x + (layer.offsetx ?? 0), y: offset.y + (layer.offsety ?? 0) };
-            const alpha = opacity * (layer.opacity ?? 1);
             const shown = visible && layer.visible !== false;
 
             if (layer.type === 'group') {
-                walk(layer.layers, here, alpha, shown);
+                walk(layer.layers, here, shown);
 
                 continue;
             }
 
-            out.push(Object.freeze({ layer, offset: Object.freeze(here), opacity: alpha, visible: shown }));
+            out.push(Object.freeze({ layer, offset: Object.freeze(here), visible: shown }));
         }
     };
 
-    walk(map?.layers, { x: 0, y: 0 }, 1, true);
+    walk(map?.layers, { x: 0, y: 0 }, true);
 
     return out;
 }

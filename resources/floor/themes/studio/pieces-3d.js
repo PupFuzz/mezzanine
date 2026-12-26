@@ -204,9 +204,6 @@ function sideDoor(P, { w, h, facing, wall, flag }, { line: ink }) {
     ];
 }
 
-/** The kinds this module draws. */
-export const KINDS_3D = Object.freeze(Object.keys(PIECES));
-
 /** One donut at `c`, lying in its box tipped toward the front: a dough ring, its topping over its top half, sprinkles on one. */
 function donut(P, c, k, topping) {
     const R = 2.8 * k, t = 1.3 * k, tip = -60;

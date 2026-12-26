@@ -1194,10 +1194,6 @@ main > section.lobby {
     font-weight: 700;
 }
 
-.floor-back {
-    margin: 16px 0 0;
-}
-
 /* Cards over the floor: the sign-in prompt, centred on the window; the drill-down, docked over the room. */
 #floor-signin,
 #floor-panel {

@@ -133,8 +133,8 @@ export function obstaclesOf(cells, standing, geometryOf) {
 }
 
 /**
- * Every tile a map draws, in document order bottom first (§ 10.3's `layers[]` row), each cell
- * resolved to its tileset image and source rectangle — an image-collection tile is drawn at its own
+ * Every tile of a map's visible layers, in document order bottom first (§ 10.3's `layers[]` row), each cell
+ * resolved to its tile's kind and properties and its rect on the floor — an image-collection tile at its own
  * size, bottom-aligned to its cell, as Tiled draws one.
  */
 export function mapTiles(map, origin, tilesetFor, owner) {
@@ -149,14 +149,13 @@ export function mapTiles(map, origin, tilesetFor, owner) {
         .map((entry) => ({
             firstgid: entry?.firstgid ?? 1,
             tileset: typeof entry?.source === 'string' ? tilesetFor(tilesetUrl(entry.source)) : safeEmbedded(entry),
-            url: typeof entry?.source === 'string' ? tilesetUrl(entry.source) : null,
         }))
         .sort((a, b) => b.firstgid - a.firstgid);
 
     const out = [];
 
     // § 10.3's layer tree, groups walked, through the one walk `mapDesks()` reads it by too.
-    for (const { layer, offset: here, opacity: alpha, visible } of mapLayers(map)) {
+    for (const { layer, offset: here, visible } of mapLayers(map)) {
         if (!visible || layer.type !== 'tilelayer' || !Array.isArray(layer.data)) {
             continue;
         }
@@ -192,16 +191,6 @@ export function mapTiles(map, origin, tilesetFor, owner) {
                 y: origin.y + here.y + (row + 1) * grid.tileheight - h + offsetY,
                 w,
                 h,
-                image: tile?.image ?? null,
-                // The image's own size, so a sheet tile is drawn as a window onto its sheet.
-                iw: tile?.iw ?? w,
-                ih: tile?.ih ?? h,
-                tileset: set.url,
-                sx: tile?.sx ?? 0,
-                sy: tile?.sy ?? 0,
-                sw: w,
-                sh: h,
-                opacity: alpha,
                 properties: tile?.properties ?? null,
                 // § 10.6 item 6: what the floor's theme draws the tile as — never its image.
                 kind: typeof tile?.properties?.kind === 'string' ? tile.properties.kind : null,

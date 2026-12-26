@@ -10,9 +10,8 @@ use Tests\TestCase;
  * **The camera's page wire — one for every page with a camera.** `docs/design/FLOOR.md` Appendix B rows 15
  * and 16 (card#7343 r1, r2): `wire/camera-gestures.js`, the wheel, the drag and the touch pinch, and `wire/camera-keys.js`,
  * the keyboard and the zoom buttons, which the floor and the lobby wire to their screen's camera acts; and
- * `wire/camera-view.js`, how each page shows the camera — at once, or as a glide, and for the lobby's ride
- * a COMMITTED glide. Each wire also takes an option the 2-D callers do not pass (the wheel's point, a page's own glide
- * step and arrival, the keys' shortcuts), which the legs here hold the 2-D callers unchanged by.
+ * `wire/camera-view.js`, how each page shows the camera — at once, or as a glide. The gestures and the keys each take
+ * an option (the wheel's point, the keys' shortcuts), and the legs that pass none hold the callers that pass none.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ THE SHIPPED MODULES, UNDER `node`, WITH STAND-IN ELEMENTS AND A STUBBED FRAME CLOCK
@@ -48,17 +47,13 @@ use Tests\TestCase;
  * selectable again after, however it ended.
  *
  * ⛔ AN INTERRUPTED GLIDE STOPS WHERE IT IS — the floor's fit, the lobby's *Fit the lobby* and its focus glides alike.
- * (Until card#12113 the lobby's ride glided the camera to a plate COMMITTED, finishing on an interruption; the ride is
- * now § 4.5's cab, and the committed glide went with it.)
  *
  * ⛔ A GESTURE OVER AN ELEMENT THAT DECLARES IT SCROLLS IS ITS OWN WHILE IT CAN MOVE (card#12113, § 4.1's directory):
  * the wheel, and the drag decided at its first move and kept — `scrollerDefects()`.
  *
  * ⛔ THE WIRES' OPTIONS, EACH DEFAULTING TO WHAT THE FLOOR AND THE LOBBY DO: the plain wheel hands
- * `pan()` the cursor beside its deltas; `cameraView()` steps on a page's own `between` and tells its `onArrive` when a glide
- * that ran its length, or a cut, reaches its destination — never an interrupted one — and answers `gliding()`; `offerKeys()`
- * names the shortcuts a page gives it. The legs above, which pass none of them, are the controls that the floor and the
- * lobby see no change.
+ * `pan()` the cursor beside its deltas; `offerKeys()` names the shortcuts a page gives it. The legs above, which pass none
+ * of them, are the controls that the floor and the lobby see no change.
  *
  * ⚠ WHAT THIS DOES NOT HOLD: that a browser delivers these events to these listeners, honours
  * `user-select` (or its WebKit-prefixed form), or paints what is applied — card#11045 PR-B drove the pages
@@ -116,39 +111,34 @@ class TheCameraWireIsOneForEveryPageTest extends TestCase
         $this->assertNotSame([['applied' => 'from'], ['applied' => 'between'], ['applied' => 'other']], $log, 'CONTROL (a glide never stopped) did not bite');
     }
 
-    // ── The wires' options: the wheel's point, a page's own glide step and arrival, the keys ──
-
     /**
-     * A page's own step, and its arrival hook: the glide steps on the page's `between` — not `camera.js`'s, which the
-     * calls with no option still glide on (`test_green_a_glide_ends_on_its_destination_whether_it_glides_or_cuts`, the
-     * control) — and arrives once, after the step that applied the destination or after a cut, and never after an
-     * interruption; `gliding()` is true exactly while a glide is in flight.
+     * The camera a render draws with (`current()`): a glide in flight keeps its step, and once it has run its length, or
+     * was interrupted, or cut, the render's own camera stands.
      */
-    public function test_green_a_pages_own_step_and_its_arrival(): void
+    public function test_green_a_render_keeps_a_glide_in_flight_and_no_other(): void
     {
-        $this->assertSame([], $this->optionDefects());
+        $this->assertSame([], $this->currentDefects());
     }
 
     /** @return array<string, array{0: string, 1: string}> */
-    public static function optionPlants(): array
+    public static function currentPlants(): array
     {
         return [
-            'the page\'s step ignored' => ['            shown = between(from, to, t);', '            shown = cameraBetween(from, to, t);'],
-            'a glide that runs its length never arriving' => ["            glide = null;\n            onArrive(to);\n", "            glide = null;\n"],
-            'a cut that never arrives' => ["            show(to);\n            onArrive(to);\n", "            show(to);\n"],
-            'an interrupted glide arriving' => ["            cancelAnimationFrame(glide.frame);\n", "            cancelAnimationFrame(glide.frame);\n            onArrive(shown);\n"],
-            'a glide never seen in flight' => ['        return glide !== null;', '        return false;'],
-            'a glide seen in flight after it arrived' => ["            glide = null;\n            onArrive(to);\n", "            onArrive(to);\n"],
+            'a render that takes the camera from a glide in flight' => ['        shown = glide === null ? camera : shown;', '        shown = camera;'],
+            'a glide still in flight after it ran its length' => ["                return;\n            }\n\n            glide = null;\n", "                return;\n            }\n"],
+            'a glide still in flight after an interruption' => ["            cancelAnimationFrame(glide.frame);\n            glide = null;\n", "            cancelAnimationFrame(glide.frame);\n"],
         ];
     }
 
-    #[DataProvider('optionPlants')]
-    public function test_red_each_option_defect(string $anchor, string $replacement): void
+    #[DataProvider('currentPlants')]
+    public function test_red_each_current_defect(string $anchor, string $replacement): void
     {
         $dir = $this->mutatedModules(['camera-view.js', $anchor, $replacement]);
 
-        $this->assertNotSame([], $this->optionDefects($dir), 'the planted option defect did not bite');
+        $this->assertNotSame([], $this->currentDefects($dir), 'the planted defect in the camera a render draws with did not bite');
     }
+
+    // ── The wires' options: the wheel's point, the keys ──
 
     /** The plain wheel hands the cursor on the drawing to `pan()` beside its deltas — the deltas first, as before. */
     public function test_green_the_plain_wheel_hands_pan_its_point(): void
@@ -177,23 +167,21 @@ class TheCameraWireIsOneForEveryPageTest extends TestCase
     }
 
     /** @return list<string> */
-    private function optionDefects(?string $dir = null): array
+    private function currentDefects(?string $dir = null): array
     {
-        $options = ['between' => true, 'on_arrive' => true];
-        $run = fn (array $ops): array => $this->probe(['view' => $ops, 'options' => $options], $dir)['log'];
+        $read = ['op' => 'current'];
         $defects = [];
 
-        // A glide that runs its length: the page's steps (logged `other`), the destination, one arrival — in flight until then.
-        $glided = $run([['op' => 'gliding'], ['op' => 'glide', 'ms' => 850], ['op' => 'gliding'], ['op' => 'frame', 'ms' => 400], ['op' => 'gliding'], ['op' => 'frame', 'ms' => 500], ['op' => 'gliding'], ['op' => 'frame', 'ms' => 500]]);
-        $want = [['gliding' => false], ['applied' => 'from'], ['gliding' => true], ['applied' => 'other'], ['gliding' => true], ['applied' => 'to'], ['arrived' => 'to'], ['gliding' => false]];
-        array_push($defects, ...$this->logDefects($glided, $want, 'glided'));
-
-        // A cut (reduced motion) arrives at once and is never in flight.
-        array_push($defects, ...$this->logDefects($run([['op' => 'glide', 'ms' => 0], ['op' => 'gliding']]), [['applied' => 'from'], ['applied' => 'to'], ['arrived' => 'to'], ['gliding' => false]], 'cut'));
-
-        // An interrupted glide never arrives, and is not in flight after it.
-        $interrupted = $run([['op' => 'glide', 'ms' => 850], ['op' => 'frame', 'ms' => 100], ['op' => 'show'], ['op' => 'gliding'], ['op' => 'frame', 'ms' => 1000]]);
-        array_push($defects, ...$this->logDefects($interrupted, [['applied' => 'from'], ['applied' => 'other'], ['applied' => 'other'], ['gliding' => false]], 'interrupted'));
+        foreach ([
+            'glided' => [[$read, ['op' => 'glide', 'ms' => 850], ['op' => 'frame', 'ms' => 400], $read, ['op' => 'frame', 'ms' => 500], $read],
+                [['current' => 'from'], ['applied' => 'from'], ['applied' => 'between'], ['current' => 'between'], ['applied' => 'to'], ['current' => 'from']]],
+            'cut' => [[['op' => 'glide', 'ms' => 0], $read],
+                [['applied' => 'from'], ['applied' => 'to'], ['current' => 'from']]],
+            'interrupted' => [[['op' => 'glide', 'ms' => 850], ['op' => 'frame', 'ms' => 100], ['op' => 'show'], $read],
+                [['applied' => 'from'], ['applied' => 'between'], ['applied' => 'other'], ['current' => 'from']]],
+        ] as $what => [$ops, $want]) {
+            array_push($defects, ...$this->logDefects($this->glideLog($ops, $dir), $want, $what));
+        }
 
         return $defects;
     }
