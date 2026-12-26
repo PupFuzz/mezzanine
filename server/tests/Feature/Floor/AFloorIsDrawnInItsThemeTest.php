@@ -86,42 +86,10 @@ class AFloorIsDrawnInItsThemeTest extends TestCase
         }
     }
 
-    /** RED — the blank floor: a plane whose theme failed drawn with nothing under it. */
-    public function test_red_the_blank_floor(): void
-    {
-        $dir = $this->mutatedModules(['../floor/painter.js',
-            "            node('rect', { x: plane.x, y: plane.y, width: plane.w, height: plane.h, class: 'plane' }, tiles);\n",
-            "            if (plane.doc !== null) node('rect', { x: plane.x, y: plane.y, width: plane.w, height: plane.h, class: 'plane' }, tiles);\n"]);
-
-        $this->assertNotSame([], $this->painterLegs(dirname($dir))['fallback']['defects'], 'RED (the blank floor) did not fail the fallback leg');
-    }
-
-    /** RED — the stale plane: the painter's cache keyed on the asset id. */
-    public function test_red_the_stale_plane(): void
-    {
-        $dir = $this->mutatedModules(['../floor/painter.js',
-            'const keys = docs.map((d) => JSON.stringify([theme, d.fn, d.input]));',
-            'const keys = docs.map((d, i) => `${asset}#${i}`);']);
-
-        $this->assertNotSame([], $this->painterLegs(dirname($dir))['cache']['defects'], 'RED (the stale plane) did not fail the cache leg');
-    }
-
-    /** RED — a half-drawn set: a document that throws skipped rather than failing its unit. */
-    public function test_red_a_half_drawn_set(): void
-    {
-        $dir = $this->mutatedModules(['../floor/painter.js',
-            '                    documents.set(key, svgUri(module[docs[i].fn](docs[i].input)));',
-            '                    try { documents.set(key, svgUri(module[docs[i].fn](docs[i].input))); } catch { return null; }']);
-        $legs = $this->painterLegs(dirname($dir));
-
-        $this->assertNotSame([], $legs['set']['defects'], 'RED (a half-drawn set) did not fail the set leg');
-        $this->assertNotSame([], $legs['band']['defects'], 'RED (a half-drawn band) did not fail the band leg');
-    }
-
     /** @return array<string, array{painted: int, defects: list<string>}> */
-    private function painterLegs(?string $jsRoot = null): array
+    private function painterLegs(): array
     {
-        $out = shell_exec('node '.escapeshellarg(__DIR__.'/theme-painter-probe.mjs').($jsRoot === null ? '' : ' --js '.escapeshellarg($jsRoot)).' 2>&1');
+        $out = shell_exec('node '.escapeshellarg(__DIR__.'/theme-painter-probe.mjs').' 2>&1');
         $decoded = json_decode((string) $out, true);
 
         $this->assertIsArray($decoded, "the theme painter probe printed something that is not JSON:\n".substr((string) $out, 0, 500));

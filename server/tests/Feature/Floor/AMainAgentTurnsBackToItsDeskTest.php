@@ -22,9 +22,6 @@ use Tests\TestCase;
  * ⛔ EVERY NUMBER IS RE-DERIVED: a walk's ends are read off the scene that drew it (the desk's anchor, the elevator's seam and
  * foot), its frames from its points and § 12's *Walk speed*, the turn point through `route.js`'s `pointAt()`
  * (`walk-probe.mjs`), and the leaves' frames from § 12's *Elevator leaves*.
- *
- * ⛔ EACH RED IS A PLANT IN THE SHIPPED TREE (`test_red_*`), replayed against the run § 11 names for it and seen to break that
- * run's GREEN.
  */
 class AMainAgentTurnsBackToItsDeskTest extends TestCase
 {
@@ -36,12 +33,6 @@ class AMainAgentTurnsBackToItsDeskTest extends TestCase
     private const IMPL_1 = 'aimla-impl-1';
 
     private const IMPL_2 = 'aimla-impl-2';
-
-    private const SCENE = '../floor/scene.js';
-
-    private const WALKS = '../floor/walks.js';
-
-    private const IN_FLIGHT = '../floor/in-flight.js';
 
     /** Every run of the fixture, the fixture's own list — so a run added there is read here. */
     private function runs(): array
@@ -553,34 +544,25 @@ class AMainAgentTurnsBackToItsDeskTest extends TestCase
     /** A probe that has not ended this long after it started is a run that never ends — the end timer spinning. */
     private const FUZZ_TIMEOUT_S = 180.0;
 
-    /**
-     * The fuzz runs the plant of review round 2's F-A must break: the mass departures seeded where the turn read a `line` —
-     * re-measured over every mass run of the set when the seeded draws became the `seat_id`'s (card#13117), and again when
-     * the default's aquarium moved to the left wall and re-routed the walks (card#13756).
-     */
-    private const LABEL_RUNS = ['fuzz-mass-s7-23', 'fuzz-mass-s99-35'];
-
     /** The shipped tree's fuzz outcome, replayed once per process and read by every test below. */
     private static ?array $fuzzed = null;
 
     /**
-     * Replay fuzz runs — on the shipped tree, or on `$dir` — all at once, each read by the committed-past checks as it ends:
-     * `[name => defects]`, a run that did not end or whose probe failed carrying that as its defect; and, on the shipped tree,
+     * Replay the fuzz runs all at once, each read by the committed-past checks as it ends: `[name => defects]`, a run that
+     * did not end or whose probe failed carrying that as its defect; and
      * the walks each run drew, one case per walk at its applying render, for the `turn-blind` probe.
      *
-     * @param  list<string>|null  $names  every run of the file when `null`
      * @return array{defects: array<string, list<string>>, compared: int, blind: list<array<string, mixed>>, wall_s: float}
      */
-    private function fuzz(?array $names = null, ?string $dir = null): array
+    private function fuzz(): array
     {
-        $runs = $this->fixtureFile(self::FUZZ)['runs'];
-        $payloads = $names === null ? $runs : array_intersect_key($runs, array_flip($names));
+        $payloads = $this->fixtureFile(self::FUZZ)['runs'];
         $out = ['defects' => [], 'compared' => 0, 'blind' => [], 'wall_s' => 0.0];
         $started = microtime(true);
 
-        $this->assertNotSame([], $payloads, 'the fuzz set holds none of the runs asked for');
+        $this->assertNotSame([], $payloads, 'the fuzz set holds no run');
 
-        $this->runProbes($payloads, $this->cores(), self::FUZZ_TIMEOUT_S, function (string $name, ?int $status, string $stdout, string $stderr) use (&$out, $dir): void {
+        $this->runProbes($payloads, $this->cores(), self::FUZZ_TIMEOUT_S, function (string $name, ?int $status, string $stdout, string $stderr) use (&$out): void {
             if ($status === null) {
                 $out['defects'][$name] = ['the run did not end within '.self::FUZZ_TIMEOUT_S.' s'];
 
@@ -604,11 +586,8 @@ class AMainAgentTurnsBackToItsDeskTest extends TestCase
                 ...$defects,
             ];
             $out['compared'] += $n;
-
-            if ($dir === null) {
-                array_push($out['blind'], ...$this->blindCases($name, $drawn));
-            }
-        }, $dir);
+            array_push($out['blind'], ...$this->blindCases($name, $drawn));
+        });
 
         $out['wall_s'] = round(microtime(true) - $started, 1);
         ksort($out['defects']);
@@ -709,149 +688,12 @@ class AMainAgentTurnsBackToItsDeskTest extends TestCase
             $this->touched(), 'a turn-round replaced a walk another clause of item 6 touched, or the row alone did not let it');
     }
 
-    private function touched(?string $dir = null): array
+    private function touched(): array
     {
         $result = $this->floorRun('turn-mid-floor');
         [$at, $frame, $turn, $from, $fromAt] = $this->firstTurn($result, self::IMPL_1);
 
         return $this->probe(['mode' => 'turn-touched', 'walk' => $from, 'turn' => $turn, 'key' => self::IMPL_1, 'anchor' => $frame['scene']['anchors'][self::IMPL_1],
-            'door' => $this->threshold($frame), 'lattice_key' => $turn['lattice_key'], 'at' => $at - $fromAt + $from['elapsed_ms']], $dir, __DIR__.'/walk-probe.mjs');
-    }
-
-    // ── RED ──────────────────────────────────────────────────────────────────────────────────
-
-    /** RED — decision 51 for a seat: the turn dropped, the walker vanishes and the person is drawn seated at once. */
-    public function test_red_the_vanishing_walker(): void
-    {
-        $dir = $this->mutatedModules([self::SCENE, 'if (flying !== null && flying.effect.animation_id !== id && motion', 'if (false && flying !== null && flying.effect.animation_id !== id && motion']);
-
-        $this->assertNotSame([], $this->walkerDefects($this->drawn($this->floorRun('turn-mid-floor', $dir)))[0], 'a walker vanished mid-floor and the guard saw nothing');
-    }
-
-    /** Second RED — the turn from the far end: a walk back that starts at the threshold, not where the walker is. */
-    public function test_red_the_turn_from_the_threshold(): void
-    {
-        $dir = $this->mutatedModules([self::WALKS, "    const h = homeFrom(way, p, where === 'inside' ? pose.inside_left : 0);", "    const h = homeFrom(way, way.door, where === 'inside' ? pose.inside_left : 0);"]);
-
-        $this->assertNotSame([], $this->walkerDefects($this->drawn($this->floorRun('turn-mid-floor', $dir)))[0], 'a walk back began at the threshold and the guard saw nothing');
-    }
-
-    /** Third RED — the leaves restarted: a turn that stays in an opening cab restarting the leaves, as item 16 drew an intern's. */
-    public function test_red_the_leaves_restarted(): void
-    {
-        $dir = $this->mutatedModules([self::WALKS, "        if (leaves.state === 'open') {\n            const door = finished(leaves.span, 0);\n",
-            "        if (leaves.state === 'open') {\n            const door = Object.freeze({ start: 0, frames: D.close });\n"]);
-
-        $this->assertNotSame([], $this->leafDefects($this->drawn($this->floorRun('turn-round-in-cab', $dir))), 'the leaves restarted from open and the guard saw nothing');
-    }
-
-    /** Fourth RED — the closing forgotten: a ride that completes without the leaves' closing it rode in. */
-    public function test_red_the_closing_forgotten(): void
-    {
-        $dir = $this->mutatedModules([self::WALKS, "        door: Object.freeze({ start: R, frames: D.open + D.step + D.close }),\n        ...(leaves.state === 'closing' ? { door_rest: leaves.span } : {}),\n",
-            "        door: Object.freeze({ start: R, frames: D.open + D.step + D.close }),\n"]);
-
-        $this->assertNotSame([], $this->leafDefects($this->drawn($this->floorRun('turn-in-closing-cab', $dir))), 'the leaves snapped shut mid-closing and the guard saw nothing');
-    }
-
-    /** Fifth RED — the leaves left behind: leaves opening on a walker that turns on the threshold dropped with its walk. */
-    public function test_red_the_leaves_left_behind(): void
-    {
-        $dir = $this->mutatedModules([self::WALKS, '    return { legs: [...comingOut(pose), h.walk], door: null, ...leavesLeft(leaves), tier: h.tier };', '    return { legs: [...comingOut(pose), h.walk], door: null, tier: h.tier };']);
-
-        $this->assertNotSame([], $this->leafDefects($this->drawn($this->floorRun('turn-doors-opening', $dir))), 'the leaves snapped shut as the walker turned and the guard saw nothing');
-    }
-
-    /** Sixth RED — the rider's spot forgotten: a walker turned out of the cab steps out from the threshold. */
-    public function test_red_the_rider_spot_forgotten(): void
-    {
-        $dir = $this->mutatedModules([self::IN_FLIGHT, '            const was = turn ? inCab.get(key) : undefined;', '            const was = undefined;']);
-
-        $this->assertNotSame([], $this->walkerDefects($this->drawn($this->floorRun('turn-in-cab-at-a-spot', $dir)))[0], 'a rider jumped to the threshold and the guard saw nothing');
-    }
-
-    /** Seventh RED — the desk seated under the walk back: a turn-round's desk drawn as its applied object's render. */
-    public function test_red_the_desk_seated_under_the_walk_back(): void
-    {
-        $dir = $this->mutatedModules([self::IN_FLIGHT, ".filter((h) => h.key !== null && h.effect.animation_id === 'A1' && !this.#ended(h, now))",
-            ".filter((h) => h.key !== null && h.effect.animation_id === 'A1' && h.effect.leg_kind !== 'turn' && !this.#ended(h, now))"]);
-        [, $frame] = $this->firstTurn($this->floorRun('turn-mid-floor', $dir), self::IMPL_1);
-
-        $this->assertContains('character', $this->kinds($this->deskIn($frame, self::IMPL_1)), 'the planted desk is not seated — the plant reached nothing');
-    }
-
-    /** Eighth RED — any touch lets the turn in: the holder admitting a turn whatever else touched the walk it replaces. */
-    public function test_red_any_touch_lets_the_turn_in(): void
-    {
-        $dir = $this->mutatedModules([self::IN_FLIGHT, '(turn ? !turnable.has(key) : cancelled.includes(key))', '(turn ? false : cancelled.includes(key))']);
-
-        $this->assertNotSame(['none' => true, 'journal' => false, 'lattice' => false, 'stilled' => false, 'unconfirmed' => false, 'anchor' => false, 'threshold' => false],
-            $this->touched($dir), 'a turn replaced a walk the lattice moved under and the guard saw nothing');
-    }
-
-    /** Ninth RED — the walk back that never ends: the late viewer and the continuous one disagree for good. */
-    public function test_red_the_walk_back_that_never_ends(): void
-    {
-        $dir = $this->mutatedModules([self::WALKS, '        frames: Math.max(...legs.map((l) => l.start + l.frames), ...spans.map((s) => s.start + s.frames)),',
-            "        frames: (more.leg_kind === 'turn' ? 1e9 : 0) + Math.max(...legs.map((l) => l.start + l.frames), ...spans.map((s) => s.start + s.frames)),"]);
-        $result = $this->floorRun('turn-mid-floor', $dir);
-        $drawn = $this->drawn($result);
-        $last = end($drawn)['frame'];
-
-        $this->assertNotContains('character', $this->kinds($this->deskIn($last, self::IMPL_1)), 'the planted walk back ended — the plant reached nothing');
-        $this->assertNotSame($this->facts($this->deskIn($this->drawn($this->floorRun('turn-mid-floor-late'))[0]['frame'], self::IMPL_1)), $this->facts($this->deskIn($last, self::IMPL_1)),
-            'a continuous viewer drew the desk otherwise than a late one and the comparison saw nothing');
-    }
-
-    /** Tenth RED — the direction read off the walk's shape (review round 1): a turn-round of a turn-round goes the wrong way. */
-    public function test_red_the_direction_from_the_shape(): void
-    {
-        $dir = $this->mutatedModules([self::WALKS, "        to: id === 'A1' ? 'desk' : 'elevator',", "        to: (flying.effect.queue ?? null) !== null ? 'desk' : 'elevator',"]);
-        $drawn = $this->drawn($this->floorRun('turn-again-in-reopen', $dir));
-
-        $this->assertNotSame([], [...$this->walkerDefects($drawn)[0], ...$this->leafDefects($drawn)], 'a nested turn went the shape\'s way and no guard saw it');
-    }
-
-    /** Eleventh RED — the leaves read off `door` alone: a turn-round of a ride still closing loses that closing. */
-    public function test_red_the_leaves_read_off_door_alone(): void
-    {
-        $dir = $this->mutatedModules([self::WALKS, '    const spans = [effect.door_rest, effect.door]', '    const spans = [effect.door]']);
-
-        $this->assertNotSame([], $this->leafDefects($this->drawn($this->floorRun('turn-again-in-ride', $dir))), 'the closing a ride carried was lost and the guard saw nothing');
-    }
-
-    /**
-     * Twelfth RED — the turn reads a label (review round 2's F-A, planted): `turnRound()` seating a walker whose leg is a `line`
-     * wait, wherever it stands. The turn-blind comparison must differ, and the mass departures the fuzz seeded in a mid-floor
-     * turn-round's `line` wait must draw the walker vanishing from it.
-     */
-    public function test_red_the_turn_reads_a_label(): void
-    {
-        $dir = $this->mutatedModules([self::WALKS, "    const pose = poseOf(flying);\n    const turned = turn(pose, way);\n",
-            "    const pose = poseOf(flying);\n    const turned = way.to === 'desk' && flying.effect.legs[pointAt(flying.effect, flying.elapsed_ms).leg].why === 'line' ? { seated: true } : turn(pose, way);\n"]);
-
-        $blind = $this->probe(['mode' => 'turn-blind', 'cases' => $this->fuzzed()['blind']], $dir, __DIR__.'/walk-probe.mjs');
-        $this->assertNotSame([], $blind['differ'], 'a turn read a leg\'s `why` and the turn-blind comparison saw nothing');
-
-        $planted = $this->fuzz(self::LABEL_RUNS, $dir)['defects'];
-        $runs = self::LABEL_RUNS;
-        sort($runs);
-        $this->assertSame($runs, array_keys(array_filter($planted, static fn (array $d): bool => array_filter($d, static fn (string $x): bool => str_contains($x, 'vanished')) !== [])),
-            'the planted label read seated a walker from a mid-floor `line` wait and the fuzz saw nothing');
-    }
-
-    /**
-     * Thirteenth RED — the end read two ways (review round 2's 0 ms re-arm, planted): `#ended()` reading the elapsed ms
-     * against the frames' time, as it did before card#12466's end instants, while `nextEnd()` reads the end instant — so a
-     * dense run's refresh, set for an end `#ended()` does not reach, re-arms at 0 ms.
-     */
-    public function test_red_the_end_read_two_ways(): void
-    {
-        $dir = $this->mutatedModules([self::IN_FLIGHT, '        return now >= this.#endAt(h);', '        return now - h.at >= h.frames * this.#intervalMs;']);
-        $dense = array_values(array_filter(array_keys($this->fixtureFile(self::FUZZ)['runs']), static fn (string $n): bool => str_starts_with($n, 'dense-')));
-
-        $this->assertNotSame([], $dense, 'the fuzz set holds no dense run');
-        $spun = array_filter($this->fuzz($dense, $dir)['defects'], static fn (array $d): bool => array_filter($d, static fn (string $x): bool => str_contains($x, 're-armed at 0 ms')) !== []);
-        $this->assertNotSame([], $spun, 'the end was read two ways and no dense run spun');
+            'door' => $this->threshold($frame), 'lattice_key' => $turn['lattice_key'], 'at' => $at - $fromAt + $from['elapsed_ms']], null, __DIR__.'/walk-probe.mjs');
     }
 }

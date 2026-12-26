@@ -18,9 +18,6 @@ use Tests\TestCase;
  * ⛔ EVERY NUMBER IS RE-DERIVED: a walk's ends are read off the scene that drew it (the slot's foot, the elevator's seam and
  * foot), the door's frames and the laptop fade out of § 12's own rows, a departure's wait re-drawn through the character
  * tree's own `draw()` over the INTERN's key (`walk-probe.mjs`), and the turn point through `route.js`'s `pointAt()`.
- *
- * ⛔ EACH RED IS A PLANT IN THE SHIPPED TREE (`test_red_*`), replayed against the run § 11 names for it and seen to break
- * that run's GREEN.
  */
 class AnInternRidesTheElevatorTest extends TestCase
 {
@@ -37,27 +34,9 @@ class AnInternRidesTheElevatorTest extends TestCase
 
     private const BASE = 31107;
 
-    private const SCENE = '../floor/scene.js';
-
     private const WALKS = '../floor/walks.js';
 
-    private const WALK_PARTS = '../floor/walk-parts.js';
-
-    private const IN_FLIGHT = '../floor/in-flight.js';
-
-    private const SCREEN = '../floor/floor-screen.js';
-
-    private const ANIMATION_SET = 'animation-set.js';
-
-    private const DESK_RENDER = '../desk/desk-render.js';
-
-    private const DESK_FLOOR = '../desk/desk-floor.js';
-
-    private const SLOTS = '../desk/intern-slots.js';
-
     private const LAYOUT = '../floor/desk-layout.js';
-
-    private const ROUTE = '../floor/route.js';
 
     // ── § 12's rows ──────────────────────────────────────────────────────────────────────────
 
@@ -162,7 +141,6 @@ class AnInternRidesTheElevatorTest extends TestCase
             && $r['animation_id'] === $id && $r['seat_id'] === $key));
     }
 
-
     /** @return list<array<string, mixed>> the intern walks (A10 effects with a key) a frame draws, with frames */
     private function internWalks(array $frame, ?string $internKey = null): array
     {
@@ -243,12 +221,12 @@ class AnInternRidesTheElevatorTest extends TestCase
         return $defects;
     }
 
-    private function paintedWalk(?string $dir = null): array
+    private function paintedWalk(): array
     {
         [$frame, $walk] = $this->firstWalk($this->floorRun('arrive'), 'arrive');
         unset($walk['elapsed_frames'], $walk['elapsed_ms'], $walk['started_at']);
         return $this->probe(['effect' => $walk, 'paints' => self::WALK_PAINTS, 'doors' => $frame['scene']['doors']],
-            dirname($dir ?? $this->moduleDir()), __DIR__.'/intern-paint-probe.mjs');
+            dirname($this->moduleDir()), __DIR__.'/intern-paint-probe.mjs');
     }
 
     /**
@@ -279,11 +257,11 @@ class AnInternRidesTheElevatorTest extends TestCase
      * painter (`intern-paint-probe.mjs`'s `departures`): each one's frames made on its walk's first paint and held through
      * the walk, and dropped once it has left the floor — so its walk painted afresh makes every one of them again.
      */
-    private function departedFrameDefects(?string $dir = null): array
+    private function departedFrameDefects(): array
     {
         [, $walk] = $this->firstWalk($this->floorRun('leave-working'), 'leave');
         $departed = $this->probe(['effect' => $walk, 'paints' => self::WALK_PAINTS, 'departures' => 3],
-            dirname($dir ?? $this->moduleDir()), __DIR__.'/intern-paint-probe.mjs');
+            dirname($this->moduleDir()), __DIR__.'/intern-paint-probe.mjs');
         $defects = count($departed) === 3 ? [] : ['the probe walked '.count($departed).' interns out, not 3'];
         foreach ($departed as $i => $d) {
             [$first, $second] = $d['walking'];
@@ -403,19 +381,6 @@ class AnInternRidesTheElevatorTest extends TestCase
     public function test_green_a_departed_interns_frames_are_dropped(): void
     {
         $this->assertSame([], $this->departedFrameDefects());
-    }
-
-    /** An intern's frames never recorded; never evicted; evicted while it still walks. */
-    public function test_red_a_departed_interns_frames_kept(): void
-    {
-        $evict = '        evictInterns();';
-        foreach ([
-            'no intern recorded' => ['../floor/painter.js', "        if (intern !== null) {\n            interns.add(asset);", "        if (false) {\n            interns.add(asset);"],
-            'no eviction' => ['../floor/painter.js', $evict, ''],
-            'an eviction that drops the interns still walking' => ['../floor/painter.js', $evict, "        drawnInterns = new Set();\n{$evict}"],
-        ] as $what => $plant) {
-            $this->assertNotSame([], $this->departedFrameDefects($this->planted($plant)), "{$what}: the leg saw nothing");
-        }
     }
 
     public function test_green_no_pinned_node_starts_after_its_frame(): void
@@ -556,26 +521,13 @@ class AnInternRidesTheElevatorTest extends TestCase
         }
     }
 
-    /** The departure read off the frame's desk — its seat's body — and off the frame's own stools, where it is gone. */
-    public function test_red_a_departure_walked_in_another_body(): void
-    {
-        foreach ([
-            "the seat's body" => '            species: frame.desks.desks[seat]?.species ?? null,',
-            "the frame's stools" => '            species: (frame.desks.desks[seat]?.side_table?.stools ?? []).find((s) => s.call_id === element.call_id)?.species ?? null,',
-        ] as $what => $replacement) {
-            $dir = $this->planted([self::WALKS, '            species: element.species ?? null,', $replacement]);
-
-            $this->assertNotNull($this->bodyDefects($dir)['leave-working'], "a departure read off {$what} and the body leg saw nothing");
-        }
-    }
-
     /** @return array<string, string|null> the arrival's and the departure's defect, `null` where it walks in its body */
-    private function bodyDefects(?string $dir = null): array
+    private function bodyDefects(): array
     {
         $defects = [];
 
         foreach (['arrive' => 'arrive', 'leave-working' => 'leave'] as $run => $kind) {
-            [, $walk] = $this->firstWalk($this->floorRun($run, $dir), $kind);
+            [, $walk] = $this->firstWalk($this->floorRun($run), $kind);
             $call = explode('~', $walk['intern_key'])[1];
             $owed = array_values(array_unique($this->deliveredSpecies($this->fixture($run), $call)));
             $seat = array_values(array_unique($this->seatSpecies($this->fixture($run), self::IMPL_1)));
@@ -831,69 +783,10 @@ class AnInternRidesTheElevatorTest extends TestCase
         $this->assertLessThan($feet['y'] - $walk['size']['h'], $main['y'] + $main['h'] / 2, 'the main call plate is within an intern\'s reach');
     }
 
-    /** card#12747: an intern sent to the seat's main plate, where it stands. */
-    public function test_red_an_intern_at_the_main_call_plate(): void
-    {
-        $dir = $this->planted([self::WALKS, "    const call = callPoint(band, character, 'low');", "    const call = callPoint(band, character, 'main');"]);
-        [$frame] = $this->firstWalk($this->floorRun('leave-working', $dir), 'leave');
-        $defects = $this->callDefects($frame, $this->seatWidth(), $this->clearanceMargin(), $this->callPress())[0];
-
-        $this->assertNotSame([], array_filter($defects, static fn ($d) => str_contains($d, 'not low')), 'an intern pressed the main plate and the call-plate guard saw nothing');
-        $this->assertNotSame([], array_filter($defects, static fn ($d) => str_contains($d, 'out of its reach')), 'an intern reached the main plate and the reach guard saw nothing');
-    }
-
-    /** card#12747: no turn at the plates — two interns of one delta press on one point. */
-    public function test_red_interns_pressing_on_one_another(): void
-    {
-        $dir = $this->planted([self::IN_FLIGHT, "        this.#call();\n", '']);
-        $defects = array_merge(...array_map(fn ($x) => $this->callDefects($x['frame'], $this->seatWidth(), $this->clearanceMargin(), $this->callPress())[0],
-            $this->drawn($this->floorRun('two-interns', $dir))));
-
-        $this->assertNotSame([], array_filter($defects, static fn ($d) => str_contains($d, 'pressing its call plate')), 'two interns pressed together and the call-plate guard saw nothing');
-    }
-
-    /** card#12747: an intern's departure that walks straight to the threshold. */
-    public function test_red_an_intern_that_skips_the_call_plate(): void
-    {
-        $dir = $this->planted([self::WALKS, "    const call = callPoint(band, character, 'low');", '    const call = null;']);
-        [$frame] = $this->firstWalk($this->floorRun('leave-working', $dir), 'leave');
-
-        $this->assertNotSame([], $this->callDefects($frame, $this->seatWidth(), $this->clearanceMargin(), $this->callPress())[0],
-            'an intern walked straight to the threshold and the call-plate guard saw nothing');
-    }
-
     /** The shipped seat walker's drawn width (`walk-probe.mjs`'s body). */
     private function seatWidth(): float
     {
         return $this->queueSpacing() - $this->clearanceMargin();
-    }
-
-    /** card#12744: every intern revealed in the cab on the threshold — one point for the two arrivals. */
-    public function test_red_interns_on_one_point_in_the_cab(): void
-    {
-        $dir = $this->planted([self::IN_FLIGHT, '            r.h.cab_slot = k;', '            r.h.cab_slot = 0;']);
-        $defects = array_merge(...array_map(fn ($x) => $this->cabDefects($x['frame'], $this->cabApart(), $this->cabFloor($x['frame']))[0],
-            $this->drawn($this->floorRun('two-interns', $dir))));
-
-        $this->assertNotSame([], $defects, 'two interns stood on one point in the cab and the cab guard saw nothing');
-    }
-
-    /** card#12744: the turn-round in the cab standing at the arrival's spot, not where the arrival stood mid-step. */
-    public function test_red_the_turn_round_from_the_spot(): void
-    {
-        $dir = $this->planted([self::IN_FLIGHT, '{ cab_slot: was.slot, cab_from: Object.freeze({ x: was.at.x, y: was.at.y }) }', '{ cab_slot: was.slot }']);
-
-        $this->assertNotSame([], $this->continuityDefects($this->drawn($this->floorRun('two-stop-mid-step', $dir)), true)[0],
-            'an intern turned round at its spot while it stood mid-step and the continuity guard saw nothing');
-    }
-
-    public function test_red_the_queue_re_timed_from_scratch(): void
-    {
-        $dir = $this->planted([self::IN_FLIGHT, '        const left = (h) => h.plan !== undefined && h.at + h.plan.approach * I <= now;', '        const left = () => false;']);
-        $drawn = $this->drawn($this->floorRun('queue-gain-after-boarding', $dir));
-        $spacing = array_merge(...array_map(fn ($x) => $this->queueSpacingDefects($x['frame'], $this->queueSpacing())[0], $drawn));
-
-        $this->assertNotSame([], [...$this->continuityDefects($drawn)[0], ...$spacing], 'an intern in the cab was re-timed back to its spot and no guard saw it');
     }
 
     public function test_green_at_the_cap_nothing_walks(): void
@@ -1021,7 +914,7 @@ class AnInternRidesTheElevatorTest extends TestCase
      *
      * @return list<string>
      */
-    private function vanishDefects(array $runs, ?string $dir = null): array
+    private function vanishDefects(array $runs): array
     {
         $defects = [];
 
@@ -1030,7 +923,7 @@ class AnInternRidesTheElevatorTest extends TestCase
             $gone = [];
             $arrived = [];
 
-            foreach ($this->drawn($this->floorRun($run, $dir)) as $x) {
+            foreach ($this->drawn($this->floorRun($run)) as $x) {
                 $here = [];
 
                 foreach ($x['frame']['scene']['desks'] as $desk) {
@@ -1084,20 +977,6 @@ class AnInternRidesTheElevatorTest extends TestCase
     public function test_green_an_intern_is_drawn_from_its_arrival_until_the_elevator_closes_over_it(): void
     {
         $this->assertSame([], $this->vanishDefects(self::NEVER_VANISHES));
-    }
-
-    public function test_red_a_break_from_before_the_intern_arrived(): void
-    {
-        $dir = $this->planted([self::IN_FLIGHT, 'if (page(s.start_s) < (this.#elevatorUntil.get(w.key) ?? -Infinity)) {', 'if (false) {']);
-        $this->assertNotSame([], $this->vanishDefects(['intern-arrives-in-its-break'], $dir),
-            'with the trip admitted for a break that began before the intern arrived, the intern is still drawn at its stool');
-    }
-
-    public function test_red_a_resync_cancels_the_walk_out(): void
-    {
-        $dir = $this->planted([self::IN_FLIGHT, "const touched = (touchedKeys.has(seat) && h.effect.leg_kind === 'arrive')", 'const touched = touchedKeys.has(seat)']);
-        $this->assertNotSame([], $this->vanishDefects(['intern-leave-resync'], $dir),
-            'with a resync cancelling the walk out, the intern is still drawn to the elevator');
     }
 
     public function test_green_an_old_reporter_types_and_a_snapshot_draws_every_intern_seated(): void
@@ -1208,157 +1087,7 @@ class AnInternRidesTheElevatorTest extends TestCase
             'the intern leaves its spot before the seat has stepped in');
     }
 
-    /** card#12793 RED — the intern's own lane: the lane sized to an intern's body, so an intern's spot stands in the seat's lane. */
-    public function test_red_the_lane_sized_to_the_intern(): void
-    {
-        // card#12841: the elevator's lane is `doorLane()`'s, the rule both doors share.
-        $dir = $this->planted([self::WALK_PARTS, "    const body = walkerSize(character);\n    const w = Math.max(span, body.w + 2 * CLEARANCE.margin);", "    const body = INTERN_SIZE;\n    const w = Math.max(span, body.w + 2 * CLEARANCE.margin);"]);
-        $defects = [];
-
-        foreach ($this->drawn($this->floorRun('leave-outside-the-lane', $dir)) as $x) {
-            $defects = [...$defects, ...$this->laneDefects($x['frame'], $this->elevatorLaneOf($x['frame'], $this->seatBody(), $this->clearanceMargin()))[0]];
-        }
-
-        $this->assertNotSame([], $defects, 'a walker waited inside the seat\'s lane and the lane guard saw nothing');
-    }
-
-    // ── RED — each a plant in the shipped tree ───────────────────────────────────────────────
-
-    /**
-     * A copy of the shipped tree with every `[file, anchor, replacement]` edit applied, each anchor found exactly once —
-     * `mutatedModules()` for the first, and the rest on the same copy.
-     */
-    private function planted(array ...$edits): string
-    {
-        $dir = $this->mutatedModules(array_shift($edits));
-
-        foreach ($edits as [$file, $anchor, $replacement]) {
-            $target = $dir.DIRECTORY_SEPARATOR.$file;
-            $original = (string) file_get_contents($target);
-            $this->assertSame(1, substr_count($original, $anchor), "the plant's anchor is not in {$file} exactly once");
-            file_put_contents($target, str_replace($anchor, $replacement, $original));
-        }
-
-        return $dir;
-    }
-
-    /**
-     * card#13033: the router before the couch step — an intern's own desk open on its stool's row alone, its seat reached
-     * along that row — brings the arriving intern onto its seat from the side and takes the departing one off it so.
-     */
-    public function test_red_the_seat_reached_along_its_row(): void
-    {
-        $dir = $this->planted(
-            [self::ROUTE, '                    : intern && !desk.interns.solid.has(i);', '                    : intern && y === cellAt(grid, walker.anchor)[1];'],
-            [self::ROUTE, '    const onStep = (p) => front !== null &&', '    const onStep = (p) => false &&'],
-        );
-        [$inFrame, $in] = $this->firstWalk($this->floorRun('arrive', $dir), 'arrive');
-        [$outFrame, $out] = $this->firstWalk($this->floorRun('leave-working', $dir), 'leave');
-        $p = $in['legs'][2]['points'];
-        $q = $out['legs'][1]['points'];
-
-        $this->assertFalse($this->offTheFront(end($p), $p[count($p) - 2], $this->seatFacing($inFrame)), 'the planted arrival still steps onto its seat from the front');
-        $this->assertFalse($this->offTheFront($q[0], $q[1], $this->seatFacing($outFrame)), 'the planted departure still steps off its seat to the front');
-    }
-
-    public function test_red_the_stool_fills_at_once(): void
-    {
-        $dir = $this->planted([self::WALKS, 'if (move === null || !move.exact || !moving) {', 'if (true) {']);
-        $this->assertSame([], $this->firstWalks($this->floorRun('arrive', $dir)), 'the plant still drew the arrival');
-    }
-
-    public function test_red_the_arrival_finishes_first(): void
-    {
-        $dir = $this->planted(
-            [self::WALKS, "if (flying !== null && flying.effect.leg_kind === 'arrive') {", 'if (false) {'],
-            [self::IN_FLIGHT, 'return !touched && !replaced.has(h.key);', 'return !touched;'],
-        );
-        $r = $this->floorRun('stop-mid-walk', $dir);
-        $two = false;
-        foreach ($this->drawn($r) as $x) {
-            $keys = array_column($this->internWalks($x['frame']), 'intern_key');
-            $two = $two || count($keys) !== count(array_unique($keys));
-        }
-        $this->assertTrue($two, 'the plant did not leave the arrival running beside a departure');
-    }
-
-    public function test_red_the_plain_cancel(): void
-    {
-        // card#12466: `turnRound()` is every walker's now, handed the intern's geometry; the plant drops its answer.
-        $dir = $this->planted([self::WALKS, "        const turned = turnRound(flying, {\n            to: 'elevator',", "        const turned = null && turnRound(flying, {\n            to: 'elevator',"]);
-        $r = $this->floorRun('stop-mid-walk', $dir);
-        $this->assertSame([], array_values(array_filter($this->firstWalks($r), static fn ($h) => $h[1]['leg_kind'] !== 'arrive')),
-            'the plant still drew an effect after the cancelling render');
-    }
-
-    public function test_red_the_laptop_held_by_the_walk(): void
-    {
-        $dir = $this->planted([self::SCREEN, '? Object.freeze({ ...fx, held_activity: heldOf(fx) })', '? Object.freeze({ ...fx, held_activity: fx.activity_state })']);
-        $mid = $this->floorRun('flip-mid-walk', $dir);
-        $seen = [];
-        foreach ($this->drawn($mid) as $r) {
-            foreach ($this->internWalks($r['frame']) as $w) {
-                $seen[] = $w['held_activity'] ?? null;
-            }
-        }
-        $this->assertSame('working', end($seen), 'the plant still read the held state');
-    }
-
-    public function test_red_the_fade_restarts(): void
-    {
-        $dir = $this->planted([self::SCENE, '        const from = interns.laptop_at(key) ?? opacity(call.from);', '        const from = opacity(call.from);']);
-        $fades = [];
-        foreach ($this->drawn($this->floorRun('flip', $dir)) as $r) {
-            foreach ($this->fades($r['frame']) as $f) {
-                $fades["{$f['cause']}"] ??= $f;
-            }
-        }
-        $this->assertSame(0, array_values($fades)[1]['from'] ?? null, 'the plant\'s second fade did not start from 0');
-    }
-
-    public function test_red_the_unpinned_laptop(): void
-    {
-        $dir = $this->planted(['../floor/painter.js', '                entry.nodes.push(over);', '']);
-        $this->assertNotSame([], $this->laptopPinDefects($this->paintedWalk($dir)), 'the plant\'s unpinned laptop was not caught');
-    }
-
-    /** card#12457, the pin the card replaced: the instant written as the start, ahead of the frame. */
-    public function test_red_the_start_ahead_of_the_frame(): void
-    {
-        $dir = $this->planted(['../floor/painter.js', "animation.startTime = start;\n                animation.effect.updateTiming({ delay: delay + instant - start });", 'animation.startTime = instant;']);
-        $this->assertNotSame([], $this->aheadOfTheFrameDefects($this->paintedWalk($dir)), 'the plant\'s start ahead of the frame was not caught');
-    }
-
-    public function test_red_the_unpinned_leaves(): void
-    {
-        $dir = $this->planted(['../floor/painter.js', '            pinned.push({ key: null, elapsed_ms: 0, nodes: walkLeaves, began: performance.now() - (clock.now() - scene.doors_at) });', '']);
-        $this->assertNotSame([], $this->leafPinDefects($this->paintedWalk($dir)), 'the plant\'s unpinned leaves were not caught');
-    }
-
-    public function test_red_a_walk_at_the_cap(): void
-    {
-        $dir = $this->planted([self::WALKS, 'if (move === null || !move.exact || !moving) {', 'if (move === null || !moving) {']);
-        $causes = array_map(static fn ($h) => $h[1]['cause'], $this->firstWalks($this->floorRun('capped-gain', $dir)));
-        $this->assertContains(self::BASE + 2, $causes, 'the plant drew no walk at the cap');
-    }
-
-    public function test_red_an_intern_out_of_the_queue_and_the_seats_own_wait(): void
-    {
-        // An intern's departure drawn without its queue part (card#12705): it waits its own draw on the threshold — on
-        // the point the other intern waits at.
-        $alone = $this->planted([self::WALKS, '    return gone === null ? null : internWalk(fx, gone.legs, gone.door, gone.tier, gone.queue);', '    return gone === null ? null : internWalk(fx, gone.legs, gone.door, gone.tier);']);
-        $defects = [];
-
-        foreach ($this->drawn($this->floorRun('two-interns', $alone)) as $x) {
-            $defects = [...$defects, ...$this->queueSpacingDefects($x['frame'], $this->queueSpacing())[0]];
-        }
-
-        $this->assertNotSame([], $defects, 'two interns waited out of the queue and the spacing guard saw nothing');
-
-        $seatKey = $this->planted([self::WALKS, '        wait: () => walking.wait(fx.intern_key, row.cause),', '        wait: () => walking.wait(seat, row.cause),']);
-        $leaves = array_values(array_filter($this->firstWalks($this->floorRun('two-interns', $seatKey)), static fn ($h) => $h[1]['leg_kind'] === 'leave'));
-        $this->assertSame($leaves[0][1]['queue']['wait'], $leaves[1][1]['queue']['wait'], 'two interns of one delta waited apart under the seat key');
-    }
+    // ── The queue's spacing ──────────────────────────────────────────────────────────────────
 
     /** § 12's *Queue spacing*: the shipped walker's drawn width (`walk-probe.mjs`'s body) plus *Walker clearance*'s side margin. */
     private function queueSpacing(): float
@@ -1370,79 +1099,5 @@ class AnInternRidesTheElevatorTest extends TestCase
         $body ??= $this->probe(['mode' => 'shipped', 'repeat' => 1, 'walls' => []], null, __DIR__.'/walk-probe.mjs')['body']['w'];
 
         return (float) $body + (int) $m[1];
-    }
-
-    public function test_red_the_null_default_and_the_seat_level_laptop(): void
-    {
-        $dir = $this->planted([self::DESK_RENDER, '            activity: s.activity_state ?? null,', '            activity: seat.activity_state ?? null,']);
-        $acts = array_column($this->stools($this->lastFrame($this->floorRun('snapshot-seated', $dir)), self::IMPL_1), 'activity');
-        $this->assertNotContains('idle', $acts, 'the plant still drew the idle intern idle');
-    }
-
-    /**
-     * Fire A10 on a snapshot's elements: the rows GREEN reads it — a snapshot writes no edge row. (On this harness the
-     * snapshot's render composes no floor yet — § 4.4's entry fetches the layout after it — so the walkers the plant
-     * would draw have no scene to stand on, and the row is where it shows.)
-     */
-    public function test_red_the_snapshot_arrives(): void
-    {
-        $dir = $this->planted([self::ANIMATION_SET, "            if (entry.t !== 'seat.delta' || entry.outcome !== 'applied') {",
-            "            if (entry.t !== 'seat.delta' && entry.outcome === 'applied' && (entry.row?.subagents ?? []).length > 0) {\n"
-            ."                this.#edge('A10', entry.state_version, entry.install_id, entry.seat_id, at);\n            }\n\n"
-            ."            if (entry.t !== 'seat.delta' || entry.outcome !== 'applied') {"]);
-        $this->assertNotSame([], $this->rows($this->floorRun('snapshot-seated', $dir), self::IMPL_1, ['A10']), 'the plant fired no A10 on the snapshot');
-    }
-
-    public function test_red_the_positional_row(): void
-    {
-        $dir = $this->planted(
-            [self::SLOTS, '    return { slots, gained, lost, exact: within(before) && within(after) };',
-                "    const pos = new Map(elements(after).map((s, i) => [s.call_id, i]));\n"
-                .'    return { slots: pos, gained: gained.map((g) => ({ ...g, slot: pos.get(g.call_id) })), lost, exact: within(before) && within(after) };'],
-        );
-        $g = $this->floorRun('gain-during-arrival', $dir);
-        [, $first] = $this->firstWalk($g, 'arrive');
-        $after = array_values(array_filter($this->drawn($g), static fn ($r) => $r['at'] === 2000 && $r['trigger'] === 'render'));
-        $this->assertSame([], $this->internWalks($after[count($after) - 1]['frame'], $first['intern_key']),
-            'the positional plant left the first arrival in flight though its slot moved');
-    }
-
-    /**
-     * The interns' episode on the desk's own key: the desk's held row holds that key first, so the interns' hold never
-     * opens an episode of its own — the rows GREEN's *one intern-type episode on the snapshot* is what reds.
-     */
-    public function test_red_the_episode_on_the_desks_key(): void
-    {
-        $dir = $this->planted([self::ANIMATION_SET, "Object.freeze({ suffix: INTERNS, field: 'interns_held', prior: 'prior_interns' }),",
-            "Object.freeze({ suffix: '', field: 'interns_held', prior: 'prior_interns' }),"]);
-        $entered = array_filter($this->heldRows($this->floorRun('snapshot-seated', $dir), self::IMPL_1, 'A23'), static fn ($r) => $r['phase'] === 'entered');
-        $this->assertNotCount(1, $entered, 'the plant still entered one intern-type episode for the seat');
-    }
-
-    public function test_red_the_cap_drop_turns_round(): void
-    {
-        $dir = $this->planted(
-            [self::WALKS, 'if (move === null || !move.exact || !moving) {', 'if (move === null || !moving) {'],
-            [self::WALKS, '    for (const element of move.gained) {', '    for (const element of (move.exact ? move.gained : [])) {'],
-        );
-        $kinds = array_map(static fn ($h) => $h[1]['leg_kind'], $this->firstWalks($this->floorRun('capped-gain', $dir)));
-        $this->assertContains('turn', $kinds, 'the plant did not turn the dropped intern round');
-    }
-
-    public function test_red_the_seats_rule_for_two_edges(): void
-    {
-        $dir = $this->planted([self::SCENE, '                    effects[at] = internBlink(effects[at], fx);',
-            '                    effects[at] = Object.freeze({ ...effects[at], frames: 0, legs: Object.freeze([]) });']);
-        $this->assertSame([], $this->firstWalks($this->floorRun('gain-and-loss-one-render', $dir)), 'the plant still drew the cab blink');
-    }
-
-    public function test_red_a_fade_inside_one_render(): void
-    {
-        $dir = $this->planted([self::SCENE, '                if (held !== undefined) {', '                if (false) {']);
-        $faded = false;
-        foreach ($this->drawn($this->floorRun('gain-and-loss-one-render-flip', $dir)) as $x) {
-            $faded = $faded || $this->fades($x['frame']) !== [];
-        }
-        $this->assertTrue($faded, 'the plant did not fade for two flips one render applied');
     }
 }

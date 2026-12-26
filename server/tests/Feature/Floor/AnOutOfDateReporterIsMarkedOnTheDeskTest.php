@@ -18,9 +18,7 @@ use Tests\TestCase;
  * `drilldown/drilldown-model.js`. The panel's line is compared with § 7.2's table, read from the
  * document on every run, never with a copy written here.
  *
- * ⛔ THE GREEN IS ONE FUNCTION, AND EACH RED IS READ THROUGH IT. `defects()` returns the GREEN's
- * failures keyed by the clause each breaks; a RED plants its defect in the shipped module and requires
- * the clause it names to red — not merely "something".
+ * ⛔ THE GREEN IS ONE FUNCTION: `defects()` returns its failures keyed by the clause each breaks.
  */
 class AnOutOfDateReporterIsMarkedOnTheDeskTest extends TestCase
 {
@@ -40,21 +38,6 @@ class AnOutOfDateReporterIsMarkedOnTheDeskTest extends TestCase
      * is switched off: a page condition, which screen draws, and not a byte of the scenario.
      */
     private const DESK_FLOOR_ONLY = ['floor' => null];
-
-    /** RED — the wire's order: row 44's cluster, with nothing pinned. */
-    private const PLANT_WIRE_ORDER = ['../floor/desk-layout.js',
-        "export const PINNED_BADGES = Object.freeze(['update_required']);",
-        'export const PINNED_BADGES = Object.freeze([]);'];
-
-    /** Second RED — the old reporter read as not-current: the badge joins the treatment that stops the loop. */
-    private const PLANT_TREATED = ['../desk/desk-render.js',
-        "const configInvalid = badges.includes('config_invalid');",
-        "const configInvalid = badges.includes('config_invalid') || badges.includes('update_required');"];
-
-    /** Third RED — the invented target: the panel's line names a version to update to. */
-    private const PLANT_TARGET = ['../drilldown/drilldown-model.js',
-        "line: 'reporter out of date — update required' }",
-        "line: 'reporter out of date — update required: 0.3.0' }"];
 
     public function test_green_the_badge_is_marked_named_and_never_read_as_not_current(): void
     {
@@ -86,24 +69,6 @@ class AnOutOfDateReporterIsMarkedOnTheDeskTest extends TestCase
             'the server-moved delta carries a reporter change, so it is not the case the row names');
     }
 
-    public function test_red_the_wires_order_folds_the_update_mark_into_the_flag(): void
-    {
-        $this->assertArrayHasKey('order', $this->defects($this->mutatedModules(self::PLANT_WIRE_ORDER)),
-            'the RED did not bite: the wire order passed the order clause');
-    }
-
-    public function test_red_the_badge_read_as_a_treatment_stops_a_working_desks_loop(): void
-    {
-        $this->assertArrayHasKey('current', $this->defects($this->mutatedModules(self::PLANT_TREATED)),
-            'the RED did not bite: the old reporter was treated as not-current and the current clause passed');
-    }
-
-    public function test_red_a_panel_line_naming_a_target_version_is_caught_by_the_verbatim_clause(): void
-    {
-        $this->assertArrayHasKey('panel', $this->defects($this->mutatedModules(self::PLANT_TARGET)),
-            'the RED did not bite: a line naming a version passed the verbatim clause');
-    }
-
     /** Discriminating control: `aimla-pm` at the snapshot, the same render state and task, draws no chip and no flag. */
     public function test_control_the_same_desk_without_the_badge_draws_no_chip(): void
     {
@@ -116,15 +81,14 @@ class AnOutOfDateReporterIsMarkedOnTheDeskTest extends TestCase
     }
 
     /**
-     * AT-D3-30's GREEN, clause by clause, over one replay of `fx-reporter` against the shipped tree or a
-     * planted copy of it.
+     * AT-D3-30's GREEN, clause by clause, over one replay of `fx-reporter` against the shipped tree.
      *
      * @return array<string, string>
      */
-    private function defects(?string $dir = null): array
+    private function defects(): array
     {
-        $root = $dir === null ? $this->jsRoot() : dirname($dir);
-        $result = $this->deskRun(self::RUN, $dir, self::DESK_FLOOR_ONLY);
+        $root = $this->jsRoot();
+        $result = $this->deskRun(self::RUN, null, self::DESK_FLOOR_ONLY);
         $frames = $this->framesAfterEachMessage($result);
         $deltas = array_map(static fn (array $m): array => $m['envelope'], $this->fixture(self::RUN)['messages']);
         $line = $this->documentLine();

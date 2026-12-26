@@ -24,7 +24,7 @@ trait ReadsTheWalkersThought
      *
      * @return list<string>
      */
-    private function thoughtPaintDefects(string $label, array $frame, array $effect, ?array $seated = null, ?string $dir = null): array
+    private function thoughtPaintDefects(string $label, array $frame, array $effect, ?array $seated = null): array
     {
         $defects = [];
         $out = $this->bubbleText($effect['thought'] ?? null);
@@ -41,7 +41,7 @@ trait ReadsTheWalkersThought
             $paints[] = ['scene' => $seated['scene'], 'effect' => null];
         }
 
-        $answer = $this->probe(['paints' => $paints], dirname($dir ?? $this->moduleDir()), __DIR__.'/thought-paint-probe.mjs');
+        $answer = $this->probe(['paints' => $paints], dirname($this->moduleDir()), __DIR__.'/thought-paint-probe.mjs');
         [$walk, $sit] = $answer + [1 => null];
 
         if (count($walk['glides']) < 2) {

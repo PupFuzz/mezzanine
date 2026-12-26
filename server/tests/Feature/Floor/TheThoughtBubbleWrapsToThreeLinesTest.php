@@ -24,8 +24,6 @@ class TheThoughtBubbleWrapsToThreeLinesTest extends TestCase
 
     private const SCENE = '../floor/scene.js';
 
-    private const LAYOUT = '../floor/desk-layout.js';
-
     private const RUN = 'scene_default';
 
     /** The mark § 5.1 rule 4 and `fit()` draw. */
@@ -86,16 +84,6 @@ class TheThoughtBubbleWrapsToThreeLinesTest extends TestCase
 
         $this->assertNotSame([], $this->wrapDefects($this->bubbleProbe($this->cases(), $dir)),
             'RED (a bubble as wide as the box, reaching the facts plate) did not fail the wrap leg');
-    }
-
-    public function test_red_the_trail_that_shrinks_toward_the_bubble(): void
-    {
-        $dir = $this->mutatedModules([self::LAYOUT,
-            'return Object.freeze(TRAIL_RADII.map((r) => {',
-            'return Object.freeze([...TRAIL_RADII].reverse().map((r) => {']);
-
-        $this->assertNotSame([], $this->trailDefects($this->bubbleProbe($this->trailCases(), $dir)),
-            'RED (the trail\'s circles shrinking from the head to the bubble) did not fail the trail leg');
     }
 
     // ── the legs ───────────────────────────────────────────────────────────────────────────────

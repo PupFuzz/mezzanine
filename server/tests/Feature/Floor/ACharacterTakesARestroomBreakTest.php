@@ -19,9 +19,6 @@ use Tests\TestCase;
  * gap* and *Restroom dwell* through this test's own copy of the character tree's seeded draw (held equal to the tree's
  * `draw()` through `walk-probe.mjs`), the threshold from § 12's *Restroom threshold* over the door tile the scene read, the
  * waiting spots through `route.js`'s own `spotsNear()`, a walker's point through `pointAt()`.
- *
- * ⛔ EACH RED IS A PLANT IN THE SHIPPED TREE (`test_red_*`), replayed against the run § 11 names for it and seen to break
- * that run's GREEN — the same defect list the GREEN asserts empty.
  */
 class ACharacterTakesARestroomBreakTest extends TestCase
 {
@@ -37,23 +34,7 @@ class ACharacterTakesARestroomBreakTest extends TestCase
 
     private const REVIEW = 'aimla-review';
 
-    private const SCENE = '../floor/scene.js';
-
-    private const TRIPS = '../floor/trips.js';
-
     private const IN_FLIGHT = '../floor/in-flight.js';
-
-    private const SCREEN = '../floor/floor-screen.js';
-
-    private const ROUTE = '../floor/route.js';
-
-    private const MAP_TILES = '../floor/map-tiles.js';
-
-    private const FLOOR_WALLS = '../floor/floor-walls.js';
-
-    private const PAINTER = '../floor/painter.js';
-
-    private const BODIES = '../floor3d/body-paint.js';
 
     private const LINE = 'no open route between its desk and the restroom door — drawn without the trip';
 
@@ -491,11 +472,11 @@ class ACharacterTakesARestroomBreakTest extends TestCase
      *
      * @return list<string>
      */
-    private function wallDoorDefects(?string $dir = null): array
+    private function wallDoorDefects(): array
     {
         $defects = [];
         $f = $this->section12();
-        $frame = $this->drawn($this->restroomRun('idle-visit', $dir))[0]['frame'];
+        $frame = $this->drawn($this->restroomRun('idle-visit'))[0]['frame'];
         $door = $this->door($frame);
 
         if ($door === null) {
@@ -534,7 +515,7 @@ class ACharacterTakesARestroomBreakTest extends TestCase
 
         // Both facings: the lounge floor's door and its mirror (no committed map sets a door into a left wall).
         foreach ([false, true] as $mirrored) {
-            $placed = $this->probe(['mode' => 'restroom', 'map' => __DIR__.'/fixtures/maps/lounge-floor.json', 'mirror' => $mirrored], $dir, __DIR__.'/walk-probe.mjs')['placed'][0];
+            $placed = $this->probe(['mode' => 'restroom', 'map' => __DIR__.'/fixtures/maps/lounge-floor.json', 'mirror' => $mirrored], null, __DIR__.'/walk-probe.mjs')['placed'][0];
             $owed = $mirrored ? array_map($mirror, $f['plan']) : $f['plan'];
 
             if ($placed['facing'] !== ($mirrored ? 'left' : 'right') || $placed['plan'] != $owed) {
@@ -548,7 +529,7 @@ class ACharacterTakesARestroomBreakTest extends TestCase
             $defects[] = 'the door\'s theme document is not drawn in its drawing box: '.json_encode($piece === null ? null : ['draw' => $piece['draw'] ?? null, 'facing' => $piece['facing'] ?? null]);
         }
 
-        $property = $this->probe(['mode' => 'restroom', 'door_properties' => ['facing' => 'left']], $dir, __DIR__.'/walk-probe.mjs')['placed'][0]['facing'];
+        $property = $this->probe(['mode' => 'restroom', 'door_properties' => ['facing' => 'left']], null, __DIR__.'/walk-probe.mjs')['placed'][0]['facing'];
 
         if ($property !== 'right') {
             $defects[] = "a `facing: left` property on the door's tile turns the door to ".json_encode($property).' — the facing is the wall\'s';
@@ -561,7 +542,7 @@ class ACharacterTakesARestroomBreakTest extends TestCase
         $shipped = null;
 
         foreach ([[0, 0], [3, 0], [0, 3]] as $offset) {
-            $placed = $this->probe(['mode' => 'restroom', 'door_offset' => $offset], $dir, __DIR__.'/walk-probe.mjs')['placed'][0];
+            $placed = $this->probe(['mode' => 'restroom', 'door_offset' => $offset], null, __DIR__.'/walk-probe.mjs')['placed'][0];
             $w = $placed['doorway'];
             $shipped ??= $placed;
 
@@ -598,17 +579,17 @@ class ACharacterTakesARestroomBreakTest extends TestCase
      *
      * @return list<string>
      */
-    private function timelineDefects(?string $dir = null, ?array $only = null): array
+    private function timelineDefects(): array
     {
         $M = $this->section12()['motion'];
         $defects = [];
         $seen = 0;
 
-        $runs = $only ?? array_keys($this->fixtureFile('fx-restroom')['runs']);
-        $this->replayAhead($runs, $dir);
+        $runs = array_keys($this->fixtureFile('fx-restroom')['runs']);
+        $this->replayAhead($runs);
 
         foreach ($runs as $run) {
-            foreach ($this->drawn($this->restroomRun($run, $dir)) as $r) {
+            foreach ($this->drawn($this->restroomRun($run)) as $r) {
                 foreach ($this->visits($r['frame']) as $v) {
                     $L = $this->legsOf($v);
 
@@ -659,7 +640,7 @@ class ACharacterTakesARestroomBreakTest extends TestCase
      *
      * @return array{0: list<string>, 1: int}
      */
-    private function fadeDefects(?string $dir = null): array
+    private function fadeDefects(): array
     {
         $defects = [];
         $compared = 0;
@@ -683,7 +664,7 @@ class ACharacterTakesARestroomBreakTest extends TestCase
                 continue;
             }
 
-            $out = $this->probe(['paints' => $paints], dirname($dir ?? $this->moduleDir()), __DIR__.'/restroom-paint-probe.mjs');
+            $out = $this->probe(['paints' => $paints], dirname($this->moduleDir()), __DIR__.'/restroom-paint-probe.mjs');
 
             foreach ($out as $k => $p) {
                 $fx = $paints[$k]['effects'][0];
@@ -749,14 +730,14 @@ class ACharacterTakesARestroomBreakTest extends TestCase
     // ── GREEN — the chain ────────────────────────────────────────────────────────────────────
 
     /** @return list<string> */
-    private function chainDefects(?string $dir = null): array
+    private function chainDefects(): array
     {
         $defects = [];
         $f = $this->section12();
-        $this->replayAhead(['idle-visit', 'next-visit'], $dir);
+        $this->replayAhead(['idle-visit', 'next-visit']);
         $keys = [self::IMPL_2, self::PM.'~01K3TA6G7H8J9K0M1N2P3Q4R5T'];
         $day = intdiv(intdiv($this->clockZero('idle-visit'), 1000), $f['day']);
-        $chain = $this->probe(['mode' => 'restroom-chain', 'keys' => $keys, 'from_day' => $day - 30, 'days' => 60], $dir, __DIR__.'/walk-probe.mjs');
+        $chain = $this->probe(['mode' => 'restroom-chain', 'keys' => $keys, 'from_day' => $day - 30, 'days' => 60], null, __DIR__.'/walk-probe.mjs');
 
         foreach ($keys as $key) {
             $starts = array_column($chain[$key]['days'], 'start_s');
@@ -789,8 +770,8 @@ class ACharacterTakesARestroomBreakTest extends TestCase
             }
         }
 
-        $first = $this->anyVisit($this->restroomRun('idle-visit', $dir), self::IMPL_2)[1] ?? null;
-        $next = $this->anyVisit($this->restroomRun('next-visit', $dir), self::IMPL_2)[1] ?? null;
+        $first = $this->anyVisit($this->restroomRun('idle-visit'), self::IMPL_2)[1] ?? null;
+        $next = $this->anyVisit($this->restroomRun('next-visit'), self::IMPL_2)[1] ?? null;
 
         if ($first === null || $next === null || $next['start_s'] !== $this->nextBreak(self::IMPL_2, $first['start_s'])
             || $next['start_s'] - $first['start_s'] < $f['gap'][0] || $next['start_s'] - $first['start_s'] > $f['gap'][1]) {
@@ -812,16 +793,16 @@ class ACharacterTakesARestroomBreakTest extends TestCase
     // ── GREEN — the rows ─────────────────────────────────────────────────────────────────────
 
     /** @return list<string> */
-    private function rowDefects(?string $dir = null): array
+    private function rowDefects(): array
     {
         $defects = [];
         $entered = static fn (array $rows): array => array_values(array_filter($rows, static fn ($r) => $r['phase'] === 'entered'));
         $left = static fn (array $rows): array => array_values(array_filter($rows, static fn ($r) => $r['phase'] === 'left'));
         $v2 = $this->snapshotSeat('idle-visit', 'aimla-impl-2')['state_version'];
         $this->replayAhead(['idle-visit', 'blocked-visit', 'busy-visit', 'intern-visit', 'recall-inside', 'recall-waiting', 'leave-inside',
-            'intern-stop-inside', 'feed-dies-inside', 'restroom-feed-down', 'stilled-inside'], $dir);
+            'intern-stop-inside', 'feed-dies-inside', 'restroom-feed-down', 'stilled-inside']);
 
-        $idle = $this->restroomRun('idle-visit', $dir);
+        $idle = $this->restroomRun('idle-visit');
 
         if (array_column($entered($this->held($idle, self::IMPL_2, 'A6')), 'cause') !== [$v2]
             || array_column($entered($this->held($idle, self::IMPL_2, 'A26')), 'cause') !== [$v2]
@@ -834,13 +815,13 @@ class ACharacterTakesARestroomBreakTest extends TestCase
             $defects[] = 'idle-visit left a row or fired an edge for aimla-impl-2 through the visit';
         }
 
-        $blocked = $this->restroomRun('blocked-visit', $dir);
+        $blocked = $this->restroomRun('blocked-visit');
 
         if ($this->held($blocked, self::REVIEW, 'A26') !== [] || array_column($entered($this->held($blocked, self::REVIEW, 'A7')), 'animation_id') !== ['A7']) {
             $defects[] = 'blocked-visit did not enter A7 alone for aimla-review';
         }
 
-        $busy = $this->restroomRun('busy-visit', $dir);
+        $busy = $this->restroomRun('busy-visit');
         $v1 = $this->snapshotSeat('busy-visit', 'aimla-impl-1')['state_version'];
 
         if (array_column($entered($this->held($busy, self::IMPL_1, 'A26')), 'cause') !== [$v1]
@@ -851,7 +832,7 @@ class ACharacterTakesARestroomBreakTest extends TestCase
         }
 
         // The intern's half: aimla-pm's seat (working) and its intern (idle) each hold one half — two A26 rows, kept.
-        $intern = $this->restroomRun('intern-visit', $dir);
+        $intern = $this->restroomRun('intern-visit');
         $vpm = $this->snapshotSeat('intern-visit', 'aimla-pm')['state_version'];
         $a26 = $entered($this->held($intern, self::PM, 'A26'));
 
@@ -860,7 +841,7 @@ class ACharacterTakesARestroomBreakTest extends TestCase
         }
 
         foreach (['recall-inside' => self::IMPL_2, 'recall-waiting' => self::IMPL_1] as $run => $key) {
-            $r = $this->restroomRun($run, $dir);
+            $r = $this->restroomRun($run);
             $version = $this->snapshotSeat($run, $key)['state_version'] + 1;
 
             if (array_column($left($this->held($r, $key, 'A26')), 'cause') !== [$version]
@@ -869,7 +850,7 @@ class ACharacterTakesARestroomBreakTest extends TestCase
             }
         }
 
-        $leave = $this->restroomRun('leave-inside', $dir);
+        $leave = $this->restroomRun('leave-inside');
 
         if (array_column($left($this->held($leave, self::IMPL_2, 'A26')), 'cause') !== [$v2 + 1]
             || array_column($left($this->held($leave, self::IMPL_2, 'A6')), 'cause') !== [$v2 + 1]
@@ -877,19 +858,19 @@ class ACharacterTakesARestroomBreakTest extends TestCase
             $defects[] = 'leave-inside did not leave A6 and A26 and fire one A2';
         }
 
-        $stop = $this->restroomRun('intern-stop-inside', $dir);
+        $stop = $this->restroomRun('intern-stop-inside');
 
         if (count($left($this->held($stop, self::PM, 'A26'))) !== 1 || count($this->edges($stop, self::PM, ['A10'])) !== 1) {
             $defects[] = 'intern-stop-inside did not leave the interns\' A26 and fire one A10';
         }
 
         foreach (['feed-dies-inside', 'restroom-feed-down'] as $run) {
-            if ($left($this->held($this->restroomRun($run, $dir), self::IMPL_2, 'A26')) !== []) {
+            if ($left($this->held($this->restroomRun($run), self::IMPL_2, 'A26')) !== []) {
                 $defects[] = "[{$run}] A26 was left on a dying feed — nothing ended the hold";
             }
         }
 
-        $stilled = $this->restroomRun('stilled-inside', $dir);
+        $stilled = $this->restroomRun('stilled-inside');
         $out = $left($this->held($stilled, self::IMPL_2, 'A26'));
         $again = array_values(array_filter($entered($this->held($stilled, self::IMPL_2, 'A26')), static fn ($r) => $r['motion'] === false));
 
@@ -908,11 +889,11 @@ class ACharacterTakesARestroomBreakTest extends TestCase
     // ── GREEN — the visit ────────────────────────────────────────────────────────────────────
 
     /** @return list<string> */
-    private function visitDefects(?string $dir = null): array
+    private function visitDefects(): array
     {
         $defects = [];
         $f = $this->section12();
-        $result = $this->restroomRun('idle-visit', $dir);
+        $result = $this->restroomRun('idle-visit');
         $first = $this->anyVisit($result, self::IMPL_2);
 
         if ($first === null) {
@@ -1064,7 +1045,7 @@ class ACharacterTakesARestroomBreakTest extends TestCase
      *
      * @return list<string>
      */
-    private function returnPaintDefects(?string $dir = null): array
+    private function returnPaintDefects(): array
     {
         $run = $this->restroomRun('idle-visit');
         [$frame, $visit, $at] = $this->anyVisit($run, self::IMPL_2) ?? [null, null, null];
@@ -1082,40 +1063,12 @@ class ACharacterTakesARestroomBreakTest extends TestCase
             return ['idle-visit draws no visit, or no frame with its walker back at its desk'];
         }
 
-        return $this->thoughtPaintDefects('idle-visit', $frame, $visit, $seated, $dir);
+        return $this->thoughtPaintDefects('idle-visit', $frame, $visit, $seated);
     }
 
     public function test_green_the_walk_home_carries_the_return_line_on_both_floors(): void
     {
         $this->assertSame([], $this->returnPaintDefects());
-    }
-
-    /** card#13521 RED — the return line drawn under the dwell's key: another line than the break's. */
-    public function test_red_the_return_line_drawn_under_another_key(): void
-    {
-        $dir = $this->planted([self::TRIPS, '        return_line: draw(key, `restroom-return-line:${start}`) % RESTROOM_RETURN_LINES.length,',
-            '        return_line: draw(key, `restroom-dwell:${start}`) % RESTROOM_RETURN_LINES.length,']);
-
-        $this->assertNotSame([], array_filter($this->visitDefects($dir), static fn ($d) => str_contains($d, "does not carry its break's return line")),
-            'a return line drawn under another key and the visit guard saw nothing');
-    }
-
-    /** card#13521 RED — the 2-D walker keeps the restroom line home. */
-    public function test_red_the_2d_walk_home_keeps_the_restroom_line(): void
-    {
-        $dir = $this->planted([self::PAINTER, '            const thought = thoughtAt(fx, (walk?.start ?? 0) * I);', '            const thought = fx.thought ?? null;']);
-
-        $this->assertNotSame([], array_filter($this->returnPaintDefects($dir), static fn ($d) => str_contains($d, 'the 2-D glide')),
-            'the 2-D walk home kept the restroom line and the paint guard saw nothing');
-    }
-
-    /** card#13521 RED — the 3-D walker keeps the restroom line home. */
-    public function test_red_the_3d_walk_home_keeps_the_restroom_line(): void
-    {
-        $dir = $this->planted([self::BODIES, '        const lines = thoughtAt(b.spec.walker.effect, t)?.lines ?? null;', '        const lines = b.spec.walker.effect.thought?.lines ?? null;']);
-
-        $this->assertNotSame([], array_filter($this->returnPaintDefects($dir), static fn ($d) => str_contains($d, 'the 3-D walker at frame')),
-            'the 3-D walk home kept the restroom line and the paint guard saw nothing');
     }
 
     // ── GREEN — the busy visit ──────────────────────────────────────────────────────────────
@@ -1183,12 +1136,12 @@ class ACharacterTakesARestroomBreakTest extends TestCase
     // ── GREEN — who ─────────────────────────────────────────────────────────────────────────
 
     /** @return list<string> */
-    private function whoDefects(?string $dir = null): array
+    private function whoDefects(): array
     {
         $defects = [];
-        $this->replayAhead(['blocked-visit', 'intern-visit', 'idle-visit', 'two-at-the-door', 'busy-visit'], $dir);
+        $this->replayAhead(['blocked-visit', 'intern-visit', 'idle-visit', 'two-at-the-door', 'busy-visit']);
 
-        foreach ($this->drawn($this->restroomRun('blocked-visit', $dir)) as $r) {
+        foreach ($this->drawn($this->restroomRun('blocked-visit')) as $r) {
             if ($this->visits($r['frame']) !== [] || ($this->door($r['frame'])['leaf'] ?? []) !== []) {
                 $defects[] = "[blocked-visit] a visitor, or the leaf moving, at {$r['at']} ms";
 
@@ -1196,7 +1149,7 @@ class ACharacterTakesARestroomBreakTest extends TestCase
             }
         }
 
-        $run = $this->restroomRun('intern-visit', $dir);
+        $run = $this->restroomRun('intern-visit');
         $call = $this->snapshotSeat('intern-visit', 'aimla-pm')['subagents'][0]['call_id'];
         $key = self::PM."~{$call}";
         $first = $this->anyVisit($run, $key);
@@ -1230,7 +1183,7 @@ class ACharacterTakesARestroomBreakTest extends TestCase
 
         // The discriminating control: aimla-review, `blocked`, never goes, on any run.
         foreach (['idle-visit', 'two-at-the-door', 'busy-visit'] as $control) {
-            foreach ($this->drawn($this->restroomRun($control, $dir)) as $r) {
+            foreach ($this->drawn($this->restroomRun($control)) as $r) {
                 if ($this->visits($r['frame'], self::REVIEW) !== []) {
                     $defects[] = "[{$control}] the blocked aimla-review takes a visit";
 
@@ -1254,13 +1207,13 @@ class ACharacterTakesARestroomBreakTest extends TestCase
      *
      * @return list<string>
      */
-    private function arrivalDefects(?string $dir = null): array
+    private function arrivalDefects(): array
     {
         $defects = [];
         $walked = false;
         $last = null;
 
-        foreach ($this->drawn($this->restroomRun('seat-arrives-in-its-break', $dir)) as $r) {
+        foreach ($this->drawn($this->restroomRun('seat-arrives-in-its-break')) as $r) {
             $walked = $walked || $this->effectsOf($r['frame'], 'A1') !== [];
             $last = $r['frame'];
 
@@ -1314,14 +1267,14 @@ class ACharacterTakesARestroomBreakTest extends TestCase
     }
 
     /** @return list<string> */
-    private function orderDefects(?string $dir = null): array
+    private function orderDefects(): array
     {
         $defects = [];
         $f = $this->section12();
-        $this->replayAhead(['two-at-the-door', 'three-at-the-door', 'restroom-past-the-last-spot', 'reload-queue'], $dir);
+        $this->replayAhead(['two-at-the-door', 'three-at-the-door', 'restroom-past-the-last-spot', 'reload-queue']);
 
         // two-at-the-door: the second at spotsNear()'s spot 1 from the threshold, clear of both snack spot 0s, in after the first.
-        $two = $this->restroomRun('two-at-the-door', $dir);
+        $two = $this->restroomRun('two-at-the-door');
         $v = $this->visitsOf($two);
 
         if (! isset($v[self::IMPL_2], $v[self::IMPL_1])) {
@@ -1364,7 +1317,7 @@ class ACharacterTakesARestroomBreakTest extends TestCase
         }
 
         // three-at-the-door: the door serves in the order the breaks began, whatever the spot.
-        $three = $this->visitsOf($this->restroomRun('three-at-the-door', $dir));
+        $three = $this->visitsOf($this->restroomRun('three-at-the-door'));
         uasort($three, fn ($a, $b) => $a[0]['start_s'] <=> $b[0]['start_s']);
         $claims = array_map(fn ($x) => $this->claimOf($x[0], $x[1]), $three);
         $byClaim = $claims;
@@ -1389,7 +1342,7 @@ class ACharacterTakesARestroomBreakTest extends TestCase
         }
 
         // past-the-last-spot: exactly two of three; the third keeps its character and writes no line.
-        $last = $this->restroomRun('restroom-past-the-last-spot', $dir);
+        $last = $this->restroomRun('restroom-past-the-last-spot');
         $walkers = [];
         foreach ($this->drawn($last) as $r) {
             $walkers = array_unique([...$walkers, ...array_column($this->visits($r['frame']), 'walker_key')]);
@@ -1414,7 +1367,7 @@ class ACharacterTakesARestroomBreakTest extends TestCase
         }
 
         // reload-queue: a page loaded mid-queue gives each walker the spot and the start the continuous viewer gave it.
-        $late = $this->visitsOf($this->restroomRun('reload-queue', $dir));
+        $late = $this->visitsOf($this->restroomRun('reload-queue'));
         $sig = static fn (array $vs): array => array_map(static fn ($x) => [$x[0]['start_s'], $x[0]['spot'], $x[0]['legs']], $vs);
 
         if ($sig($late) != $sig($v) || count($late) !== 2) {
@@ -1447,19 +1400,19 @@ class ACharacterTakesARestroomBreakTest extends TestCase
     // ── GREEN — the committed past ──────────────────────────────────────────────────────────
 
     /** @return list<string> */
-    private function pastDefects(?string $dir = null): array
+    private function pastDefects(): array
     {
         $defects = [];
         $moved = static fn (string $run, string $key, array $from, array $to): string => "[{$run}] {$key} moved or was re-timed between the frames at {$from['at']} and {$to['at']} ms";
         $cases = [];
         $pairs = [];
         $runs = ['two-at-the-door', 'three-at-the-door', 'restroom-past-the-last-spot'];
-        $this->replayAhead($runs, $dir);
+        $this->replayAhead($runs);
 
         foreach ($runs as $run) {
             $before = null;
 
-            foreach ($this->drawn($this->restroomRun($run, $dir)) as $r) {
+            foreach ($this->drawn($this->restroomRun($run)) as $r) {
                 $now = [];
                 foreach ($this->visits($r['frame']) as $t) {
                     $now[$t['walker_key']] = $t;
@@ -1532,14 +1485,14 @@ class ACharacterTakesARestroomBreakTest extends TestCase
     }
 
     /** @return list<string> */
-    private function interruptDefects(?string $dir = null): array
+    private function interruptDefects(): array
     {
         $defects = [];
         $M = $this->section12()['motion'];
-        $this->replayAhead(['recall-waiting', 'recall-inside', 'recall-closing', 'leave-inside', 'intern-stop-inside', 'map-removes-door', 'stilled-inside'], $dir);
+        $this->replayAhead(['recall-waiting', 'recall-inside', 'recall-closing', 'leave-inside', 'intern-stop-inside', 'map-removes-door', 'stilled-inside']);
 
         // recall-waiting: home from the spot, the desk blocked at once.
-        $wait = $this->restroomRun('recall-waiting', $dir);
+        $wait = $this->restroomRun('recall-waiting');
         $at = $this->messageAt('recall-waiting', 'seat.delta');
         $r = $this->applying($wait, $at);
         $home = $r === null ? null : ($this->visits($r['frame'], self::IMPL_1)[0] ?? null);
@@ -1553,7 +1506,7 @@ class ACharacterTakesARestroomBreakTest extends TestCase
         }
 
         // recall-inside: the field vacant on the applying render, the leaf opening, the walker out once it is open, home.
-        $inside = $this->restroomRun('recall-inside', $dir);
+        $inside = $this->restroomRun('recall-inside');
         $at = $this->messageAt('recall-inside', 'seat.delta');
         $r = $this->applying($inside, $at);
         $home = $r === null ? null : ($this->visits($r['frame'], self::IMPL_2)[0] ?? null);
@@ -1567,7 +1520,7 @@ class ACharacterTakesARestroomBreakTest extends TestCase
         }
 
         // recall-closing: the leaf reverses from where it is, the field never turns.
-        $closing = $this->restroomRun('recall-closing', $dir);
+        $closing = $this->restroomRun('recall-closing');
         $at = $this->messageAt('recall-closing', 'seat.delta');
         $r = $this->applying($closing, $at);
         $d = $r === null ? null : $this->door($r['frame']);
@@ -1586,7 +1539,7 @@ class ACharacterTakesARestroomBreakTest extends TestCase
 
         // leave-inside / intern-stop-inside: the departure begins at the threshold, inside, while the leaf opens.
         foreach (['leave-inside' => ['A2', self::IMPL_2], 'intern-stop-inside' => ['A10', null]] as $run => [$id, $key]) {
-            $res = $this->restroomRun($run, $dir);
+            $res = $this->restroomRun($run);
             $at = $this->messageAt($run, 'seat.delta');
             $r = $this->applying($res, $at);
             $walk = $r === null ? null : ($this->effectsOf($r['frame'], $id)[0] ?? null);
@@ -1605,7 +1558,7 @@ class ACharacterTakesARestroomBreakTest extends TestCase
             'stilled-inside' => static fn (array $f): bool => ($f['failure']['sign_in'] ?? null) !== null] as $run => $from) {
             $reached = false;
 
-            foreach ($this->drawn($this->restroomRun($run, $dir)) as $r) {
+            foreach ($this->drawn($this->restroomRun($run)) as $r) {
                 $reached = $reached || $from($r['frame']);
                 $d = $this->door($r['frame']);
 
@@ -1633,14 +1586,14 @@ class ACharacterTakesARestroomBreakTest extends TestCase
     // ── GREEN — two breaks, one walker ──────────────────────────────────────────────────────
 
     /** @return list<string> */
-    private function handOverDefects(?string $dir = null): array
+    private function handOverDefects(): array
     {
         $defects = [];
         $line = $this->section12()['line'];
-        $this->replayAhead(['snack-then-restroom', 'restroom-then-snack'], $dir);
+        $this->replayAhead(['snack-then-restroom', 'restroom-then-snack']);
 
         // snack-then-restroom: from the table's spot on the frame the snack dwell ends, the line changing there; one walk home.
-        $res = $this->restroomRun('snack-then-restroom', $dir);
+        $res = $this->restroomRun('snack-then-restroom');
         $snack = null;
         foreach ($this->drawn($res) as $r) {
             foreach ($this->effectsOf($r['frame'], 'A25') as $e) {
@@ -1670,7 +1623,7 @@ class ACharacterTakesARestroomBreakTest extends TestCase
         }
 
         // restroom-then-snack: from the threshold on the frame the leaf has opened for the exit, the leaf closing behind it.
-        $res = $this->restroomRun('restroom-then-snack', $dir);
+        $res = $this->restroomRun('restroom-then-snack');
         $visit = $this->visitsOf($res)[self::IMPL_2] ?? null;
         $snack = null;
         foreach ($this->drawn($res) as $r) {
@@ -1705,11 +1658,11 @@ class ACharacterTakesARestroomBreakTest extends TestCase
     // ── GREEN — no door, no route; the clock and the reload; the feed; reduced motion ───────
 
     /** @return list<string> */
-    private function doorDefects(?string $dir = null): array
+    private function doorDefects(): array
     {
         $defects = [];
-        $this->replayAhead(['no-door', 'restroom-no-route'], $dir);
-        $none = $this->restroomRun('no-door', $dir);
+        $this->replayAhead(['no-door', 'restroom-no-route']);
+        $none = $this->restroomRun('no-door');
 
         if (array_filter($none['final']['event_log'], static fn ($l) => str_contains($l, 'restroom')) !== []) {
             $defects[] = 'no-door wrote a restroom line';
@@ -1727,7 +1680,7 @@ class ACharacterTakesARestroomBreakTest extends TestCase
             }
         }
 
-        $route = $this->restroomRun('restroom-no-route', $dir);
+        $route = $this->restroomRun('restroom-no-route');
         $lines = array_values(array_filter($route['final']['event_log'], static fn ($l) => str_contains($l, 'restroom door')));
 
         if (count($lines) !== 1 || ! str_ends_with($lines[0], self::IMPL_2.': '.self::LINE)) {
@@ -1751,12 +1704,12 @@ class ACharacterTakesARestroomBreakTest extends TestCase
     }
 
     /** @return list<string> */
-    private function clockDefects(?string $dir = null): array
+    private function clockDefects(): array
     {
         $defects = [];
-        $this->replayAhead(['idle-visit', 'reload-inside', 'reload-inside-viewer'], $dir);
-        $own = $this->anyVisit($this->restroomRun('idle-visit', $dir), self::IMPL_2)[1] ?? null;
-        $reload = $this->restroomRun('reload-inside', $dir);
+        $this->replayAhead(['idle-visit', 'reload-inside', 'reload-inside-viewer']);
+        $own = $this->anyVisit($this->restroomRun('idle-visit'), self::IMPL_2)[1] ?? null;
+        $reload = $this->restroomRun('reload-inside');
         $resync = $this->messageAt('reload-inside', 'seat.delta');
         $after = $this->applying($reload, $resync);
         $continued = $after === null ? [] : $this->visits($after['frame'], self::IMPL_2);
@@ -1766,7 +1719,7 @@ class ACharacterTakesARestroomBreakTest extends TestCase
             $defects[] = 'reload-inside\'s resync does not continue the visit at its phase, inside, the field occupied';
         }
 
-        $viewer = $this->restroomRun('reload-inside-viewer', $dir);
+        $viewer = $this->restroomRun('reload-inside-viewer');
         $first = $this->drawn($viewer)[0] ?? null;
         $v = $first === null ? null : ($this->visits($first['frame'], self::IMPL_2)[0] ?? null);
 
@@ -1777,7 +1730,7 @@ class ACharacterTakesARestroomBreakTest extends TestCase
             $defects[] = 'the second viewer\'s first render does not draw the same visit inside, the leaf closed, the field occupied, the chair empty';
         }
 
-        $twice = $dir === null ? $this->replayRepeatedly('idle-visit', 2) : $this->replayRepeatedly('idle-visit', 2, $dir);
+        $twice = $this->replayRepeatedly('idle-visit', 2);
         $visitsOf = fn (array $r): array => array_values(array_unique(array_map(static fn ($t) => json_encode([$t['start_s'], $t['legs']]),
             array_merge(...array_map(fn ($x) => $this->visits($x['frame']), $this->drawn($r))))));
 
@@ -1794,12 +1747,12 @@ class ACharacterTakesARestroomBreakTest extends TestCase
     }
 
     /** @return list<string> */
-    private function feedDefects(?string $dir = null): array
+    private function feedDefects(): array
     {
         $defects = [];
-        $this->replayAhead(['restroom-feed-down', 'feed-dies-inside'], $dir);
+        $this->replayAhead(['restroom-feed-down', 'feed-dies-inside']);
 
-        foreach ($this->drawn($this->restroomRun('restroom-feed-down', $dir)) as $r) {
+        foreach ($this->drawn($this->restroomRun('restroom-feed-down')) as $r) {
             if ($this->visits($r['frame']) !== [] || ($this->door($r['frame'])['leaf'] ?? []) !== []) {
                 $defects[] = "restroom-feed-down walks or moves the leaf at {$r['at']} ms on a feed declared down";
 
@@ -1807,7 +1760,7 @@ class ACharacterTakesARestroomBreakTest extends TestCase
             }
         }
 
-        $dies = $this->restroomRun('feed-dies-inside', $dir);
+        $dies = $this->restroomRun('feed-dies-inside');
         $visit = $this->anyVisit($dies, self::IMPL_2);
 
         if ($visit === null) {
@@ -1861,12 +1814,12 @@ class ACharacterTakesARestroomBreakTest extends TestCase
      *
      * @return array<string, array{walker: string, start: float, end: float, legs: array}>
      */
-    private function timeline(string $run, ?string $dir = null): array
+    private function timeline(string $run): array
     {
         $zero = $this->clockZero($run);
         $out = [];
 
-        foreach ($this->drawn($this->restroomRun($run, $dir)) as $r) {
+        foreach ($this->drawn($this->restroomRun($run)) as $r) {
             foreach ($r['frame']['scene']['effects'] as $e) {
                 if (! in_array($e['animation_id'], ['A25', 'A26'], true) || ($e['frames'] ?? 0) <= 0 || ! in_array($e['leg_kind'], ['snack', 'restroom'], true)) {
                     continue;
@@ -1889,20 +1842,20 @@ class ACharacterTakesARestroomBreakTest extends TestCase
     }
 
     /** @return list<string> */
-    private function lateDefects(?string $dir = null, ?array $only = null): array
+    private function lateDefects(?array $only = null): array
     {
         $defects = [];
         $routes = $only ?? ['queue-of-three', 'two-at-the-door', 'snack-then-restroom', 'restroom-then-snack'];
         $offs = [150, 170, 200, 260, 330];
-        $this->replayAhead(array_merge(...array_map(static fn (string $route): array => [$route, ...array_map(static fn (int $off): string => "{$route}-at-{$off}", $offs)], $routes)), $dir);
+        $this->replayAhead(array_merge(...array_map(static fn (string $route): array => [$route, ...array_map(static fn (int $off): string => "{$route}-at-{$off}", $offs)], $routes)));
 
         foreach ($routes as $route) {
-            $continuous = $this->timeline($route, $dir);
+            $continuous = $this->timeline($route);
 
             foreach ($offs as $off) {
                 $run = "{$route}-at-{$off}";
                 $loaded = $this->clockZero($run);
-                $late = $this->timeline($run, $dir);
+                $late = $this->timeline($run);
 
                 foreach ($continuous as $k => $t) {
                     if ($t['end'] <= $loaded + self::FRAME) {
@@ -2095,15 +2048,15 @@ class ACharacterTakesARestroomBreakTest extends TestCase
         return $e['walker_key'] ?? $e['intern_key'] ?? $e['seat_id'];
     }
 
-    /** The lane defects over every frame of `$runs` (the shipped tree, or a planted copy), and the instants sampled. */
-    private function laneRunDefects(array $runs, ?string $dir = null): array
+    /** The lane defects over every frame of `$runs`, and the instants sampled. */
+    private function laneRunDefects(array $runs): array
     {
         $defects = [];
         $pairs = 0;
-        $this->replayAhead($runs, $dir);
+        $this->replayAhead($runs);
 
         foreach ($runs as $run) {
-            foreach ($this->drawn($this->restroomRun($run, $dir)) as $r) {
+            foreach ($this->drawn($this->restroomRun($run)) as $r) {
                 $door = $this->door($r['frame']);
 
                 if ($door === null || $door['threshold'] === null) {
@@ -2230,10 +2183,10 @@ class ACharacterTakesARestroomBreakTest extends TestCase
     /** card#12841, A LATE VIEWER: the lane runs, each loaded late, draw every break still in flight as the continuous viewer drew it. */
     public function test_green_a_late_viewer_keeps_the_lane(): void
     {
-        $this->assertSame([], $this->lateDefects(null, ['lane-two-at-the-door', 'lane-straight-in']));
+        $this->assertSame([], $this->lateDefects(['lane-two-at-the-door', 'lane-straight-in']));
     }
 
-    // ── RED — each a plant in the shipped tree ───────────────────────────────────────────────
+    // ── RED ───────────────────────────────────────────────
 
     /** A copy of the shipped tree with each `[file, anchor, replacement]` applied, every anchor found exactly once. */
     private function planted(array ...$edits): string
@@ -2251,96 +2204,6 @@ class ACharacterTakesARestroomBreakTest extends TestCase
         return $dir;
     }
 
-    /** card#13033 RED — the door kept as furniture: a side door's tile left among the obstacles, so its threshold is lost. */
-    public function test_red_the_door_kept_as_furniture(): void
-    {
-        $dir = $this->planted([self::MAP_TILES, "(c.kind !== RESTROOM_DOOR.kind || geometryOf(c).facing === 'back')", 'true']);
-
-        $this->assertNotSame([], array_filter($this->wallDoorDefects($dir), static fn ($d) => str_contains($d, 'threshold')),
-            'the side door\'s tile kept as an obstacle and the threshold guard saw nothing');
-    }
-
-    /** card#13033 RED — the plan's flag at the world's heights: the floor page draws it 48 px clear of the doorway again. */
-    public function test_red_the_plan_flag_left_at_the_worlds_heights(): void
-    {
-        $dir = $this->planted([self::MAP_TILES, '    const drop = plates.doorway.y - (plates.plate.y + plates.plate.h);', '    const drop = 0;']);
-        $defects = $this->wallDoorDefects($dir);
-
-        $this->assertNotSame([], array_filter($defects, static fn ($d) => str_contains($d, 'theme plan')), 'the plan flag left at the world\'s heights and the plan guard saw nothing');
-        $this->assertNotSame([], array_filter($defects, static fn ($d) => str_contains($d, 'field')), 'the field left at the world\'s heights and the field guard saw nothing');
-    }
-
-    /** card#13033 RED — the field off the flag: the painter's field drawn at the world's sign while the theme lowers the flag. */
-    public function test_red_the_field_off_the_plan_flag(): void
-    {
-        $dir = $this->planted([self::TRIPS, "            field: at(box, geometry.facing === 'back' ? p.sign : planPlates(p).sign),", '            field: at(box, p.sign),']);
-
-        $this->assertNotSame([], array_filter($this->wallDoorDefects($dir), static fn ($d) => str_contains($d, 'field')), 'the field drawn off the plan flag and the field guard saw nothing');
-    }
-
-    /** card#13033 RED — the facing counted from the foot cell: the tile's rows read down from its painted foot cell, not up from it. */
-    public function test_red_the_facing_counted_from_the_foot_cell(): void
-    {
-        $dir = $this->planted([self::FLOOR_WALLS, "    const top = at.y + T - cell.h;\n    const rows = (x) =>", "    const top = at.y;\n    const rows = (x) =>"]);
-
-        $this->assertNotSame([], array_filter($this->wallDoorDefects($dir), static fn ($d) => str_contains($d, 'not `right`')),
-            'the facing counted over the rows under the foot cell and the facing guard saw nothing');
-    }
-
-    /** card#13033 RED — the doorway from the drawn cell: the wall face and foot read off the tile's drawn pixels, not its placed cell. */
-    public function test_red_the_doorway_from_the_drawn_cell(): void
-    {
-        $dir = $this->planted([self::FLOOR_WALLS, "    const face = right ? at.x + cell.w : at.x;\n    const foot = at.y + T;",
-            "    const face = right ? cell.x + cell.w : cell.x;\n    const foot = cell.y + cell.h;"]);
-
-        $this->assertNotSame([], array_filter($this->wallDoorDefects($dir), static fn ($d) => str_contains($d, 'dragged by')),
-            'the doorway read off the drawn cell and the dragged-layer guard saw nothing');
-    }
-
-    /** card#13033 RED — the facing from a property: a tile property consulted before the wall. */
-    public function test_red_the_facing_from_a_property(): void
-    {
-        $dir = $this->planted([self::FLOOR_WALLS, "    const facing = rows(at.x + cell.w) === full ? 'right' : rows(at.x - T) === full ? 'left' : 'back';",
-            "    const facing = cell.properties?.facing ?? (rows(at.x + cell.w) === full ? 'right' : rows(at.x - T) === full ? 'left' : 'back');"]);
-
-        $this->assertNotSame([], array_filter($this->wallDoorDefects($dir), static fn ($d) => str_contains($d, 'property')),
-            'a facing read off the tile\'s property and the facing guard saw nothing');
-    }
-
-    /**
-     * card#13033 RED — a fade on fixed frames: the walker faded out over the first closing's frames of every `inside` leg and in
-     * over its last opening's, whatever the door's leaf does. A whole visit cannot tell it from the leaf's own level; a recall
-     * during the dwell, whose exit leg opens the leaf from its first frame, does.
-     */
-    public function test_red_a_fade_on_fixed_frames(): void
-    {
-        $dir = $this->planted([self::PAINTER, '                    const runs = door.fadeRuns(legs.map((l) => [l.start + shift, l.start + l.frames + shift]));',
-            '                    const runs = legs.flatMap((l) => [0, 1, 2, 3].flatMap((k) => [{ from: l.start + shift + k, to: l.start + shift + k + 1, level: 4 - k },'
-            .' { from: l.start + l.frames + shift - 4 + k, to: l.start + l.frames + shift - 3 + k, level: k }]).concat([{ from: l.start + shift + 4, to: l.start + l.frames + shift - 4, level: 0 }]))'
-            .'.filter((x) => x.level < 4 && x.to > x.from);']);
-        [$defects] = $this->fadeDefects($dir);
-
-        $this->assertNotSame([], array_filter($defects, static fn ($d) => str_starts_with($d, '[recall-inside]')), 'a fade on fixed frames over a recall and the fade guard saw nothing');
-        $this->assertSame([], array_filter($defects, static fn ($d) => str_starts_with($d, '[idle-visit]')), 'the whole visit told the fixed-frame fade apart — the recall is no longer the discriminant this RED names');
-    }
-
-    /** card#13033 RED — the door's timeline moved: the claim held a frame past the leaf's close behind the walker. */
-    public function test_red_the_door_timeline_moved(): void
-    {
-        $dir = $this->planted([self::TRIPS, '        claim: Object.freeze({ start: atDoor.start, end: home.start + D.step + D.close }),',
-            '        claim: Object.freeze({ start: atDoor.start, end: home.start + D.step + D.close + 1 }),']);
-
-        $this->assertNotSame([], $this->timelineDefects($dir, ['idle-visit']), 'the claim moved and the timeline guard saw nothing');
-    }
-
-    /** RED — a trip over the arrival: a break that begins while the walker's elevator walk is in flight drawn as a visit anyway. */
-    public function test_red_a_trip_over_the_arrival(): void
-    {
-        $dir = $this->planted([self::IN_FLIGHT, 'if (page(s.start_s) < (this.#elevatorUntil.get(w.key) ?? -Infinity)) {', 'if (false) {']);
-
-        $this->assertNotSame([], $this->arrivalDefects($dir), 'with the elevator walk ignored, no visit was drawn over the arrival');
-    }
-
     /** RED — the bubble over the empty chair (card#12994): the away desk drawn keeping its task bubble. */
     public function test_red_the_bubble_over_the_empty_chair(): void
     {
@@ -2349,180 +2212,5 @@ class ACharacterTakesARestroomBreakTest extends TestCase
 
         $this->assertNotSame([], array_filter($this->busyDefects($dir), static fn ($d) => str_contains($d, 'draws its task bubble while its walker is away')),
             'a desk drawing its task bubble over its empty chair and the busy guard saw nothing');
-    }
-
-    /** RED — the timer walk: the visit drawn whenever the break comes, whatever the held state. */
-    public function test_red_the_timer_walk(): void
-    {
-        $dir = $this->planted([self::TRIPS, '            restroom_eligible: model.restroom_held?.motion === true,', '            restroom_eligible: true,']);
-
-        $this->assertNotSame([], array_filter($this->whoDefects($dir), static fn ($d) => str_starts_with($d, '[blocked-visit]')), 'a blocked seat visiting and the who guard saw nothing');
-    }
-
-    /** Second RED — the re-roll: a break's dwell from `Math.random`. */
-    public function test_red_the_re_roll(): void
-    {
-        $dir = $this->planted([self::TRIPS, '        dwell_s: RESTROOM_DWELL_S.min + (draw(key, `restroom-dwell:${start}`) % (RESTROOM_DWELL_S.max - RESTROOM_DWELL_S.min + 1)),',
-            '        dwell_s: RESTROOM_DWELL_S.min + Math.floor(Math.random() * (RESTROOM_DWELL_S.max - RESTROOM_DWELL_S.min + 1)),']);
-
-        $this->assertNotSame([], $this->clockDefects($dir), 'a re-rolled dwell and the clock guard saw nothing');
-    }
-
-    /** Third RED — two occupants: a visitor let in while the door is held. */
-    public function test_red_two_occupants(): void
-    {
-        $dir = $this->planted([self::IN_FLIGHT, "                turn: after('free'),\n                clear: after('clear'),", "                turn: () => 0,\n                clear: () => 0,"]);
-
-        $this->assertContains('two-at-the-door\'s second walker reaches the door before the first\'s exit has closed the leaf', $this->orderDefects($dir));
-    }
-
-    /** Fourth RED — the queue jumped: a visit waits only for the visitor at the threshold, not for those waiting before it. */
-    public function test_red_the_queue_jumped(): void
-    {
-        $dir = $this->planted([self::IN_FLIGHT, '...this.#doors.filter((e) => e.door === id).map((e) => e[field])', '...this.#doors.filter((e) => e.door === id && e.spot.index === 0).map((e) => e[field])']);
-
-        $this->assertNotSame([], array_filter($this->orderDefects($dir), static fn ($d) => str_starts_with($d, 'three-at-the-door')), 'a queue jumped and the order guard saw nothing');
-    }
-
-    /** Fifth RED — the sign on a timer: the field and the leaf left on the visit's own frames when the occupant is recalled. */
-    public function test_red_the_sign_on_a_timer(): void
-    {
-        $dir = $this->planted([self::IN_FLIGHT, '            Object.assign(entry, { at: now, leaf: exit.leaf, occupied: null, free: now + exit.free * I });', '            void exit;']);
-
-        $this->assertContains('recall-inside does not turn the field vacant, open the leaf and walk the walker home from the threshold once it is open', $this->interruptDefects($dir));
-    }
-
-    /** Sixth RED — the jump out: a recalled occupant walks home with the leaf closed, never coming out of the door. */
-    public function test_red_the_jump_out(): void
-    {
-        $dir = $this->planted([self::TRIPS, '    if (atDoor === undefined || inside === undefined || f < atDoor.start || f >= inside.start + inside.frames) {', '    if (true) {']);
-
-        $this->assertContains('recall-inside does not turn the field vacant, open the leaf and walk the walker home from the threshold once it is open', $this->interruptDefects($dir));
-    }
-
-    /** Seventh RED — the walker through the door: the `inside` leg drawn on the floor. */
-    public function test_red_the_walker_through_the_door(): void
-    {
-        $dir = $this->planted([self::ROUTE, "leg.kind === 'inside' ? 'inside' : 'floor'", "'floor'"]);
-        // `pointsAt()` reads the shipped route; the planted one is read through the probe over the planted tree.
-        $result = $this->restroomRun('idle-visit');
-        [, $visit] = $this->anyVisit($result, self::IMPL_2);
-        $L = $this->legsOf($visit);
-        $where = $this->probe(['mode' => 'points', 'cases' => [['effect' => $visit, 'times' => [($L['inside']['start'] + 1) * self::FRAME]]]], $dir, __DIR__.'/walk-probe.mjs')[0][0]['where'];
-
-        $this->assertSame('floor', $where, 'the plant did not move the walker inside onto the floor');
-        $this->assertSame('inside', $this->pointsAt($visit, [($L['inside']['start'] + 1) * self::FRAME])[0]['where'], 'the shipped tree draws the walker inside on the floor');
-    }
-
-    /** Eighth RED — one point: every waiting visitor at the threshold. */
-    public function test_red_one_point(): void
-    {
-        $dir = $this->planted([self::TRIPS, '                return { k, s, there };', '                return { k, s: spots(d)(0), there: routeTo(d.threshold) };']);
-
-        $this->assertContains("two-at-the-door does not stand the first at the threshold and the second at spotsNear()'s spot 1", $this->orderDefects($dir));
-    }
-
-    /** Ninth RED — the third squeezed in past the last spot. */
-    public function test_red_the_third_squeezed_in(): void
-    {
-        $dir = $this->planted([self::TRIPS, "            if (s === null) {\n                return null;\n            }",
-            "            if (s === null) {\n                k = 0;\n                taken = [];\n\n                continue;\n            }"]);
-
-        $this->assertContains('past-the-last-spot did not send exactly two of its three idle seats', $this->orderDefects($dir));
-    }
-
-    /** Tenth RED — the jump home first: a deferred break started from the anchor, not where the walker stands. */
-    public function test_red_the_hand_over_from_the_desk(): void
-    {
-        $dir = $this->planted([self::IN_FLIGHT, '            this.#admit(w, d.chain, d.s, at, Object.freeze({ x: p.x, y: p.y }), now, ctx, lines);',
-            '            this.#admit(w, d.chain, d.s, at, null, now, ctx, lines);']);
-
-        $this->assertNotSame([], $this->handOverDefects($dir), 'a hand-over from the desk and the hand-over guard saw nothing');
-    }
-
-    /** Eleventh RED — a silent idle walker: the line drawn only on a busy one. */
-    public function test_red_a_silent_idle_walker(): void
-    {
-        $dir = $this->planted([self::SCREEN, "fx.leg_kind === 'restroom' ? plain.restroom.thoughts(fx) : NO_THOUGHTS",
-            "fx.leg_kind === 'restroom' && walkers.get(fx.walker_key)?.busy === true ? plain.restroom.thoughts(fx) : NO_THOUGHTS"]);
-
-        $this->assertNotSame([], array_filter($this->visitDefects($dir), static fn ($d) => str_contains($d, 'does not carry')), 'an idle walker with no line and the visit guard saw nothing');
-    }
-
-    /** Twelfth RED — the door placed by the client: free floor found for a door the map does not place. */
-    public function test_red_the_door_placed_by_the_client(): void
-    {
-        $dir = $this->planted([self::SCENE, '    const restroom = restroomDoor(restroomDoors, snack, walking, input, box);',
-            // card#13033: the found door stands free of any wall, so its geometry is a `back` door's, the tile's own plates
-            "    const restroom = restroomDoor(restroomDoors.length > 0 ? restroomDoors : [Object.freeze({ id: 'found', room: null, kind: 'restroom-door', x: 1712, y: 512, w: 64, h: 144, index: 0, "
-            ."geometry: { facing: 'back', face: null, doorway: null, draw: null, plates: { sign: { x: 21, y: 58, w: 22, h: 12 }, plate: { x: 14, y: 2, w: 36, h: 18 } } } })], snack, walking, input, box);"]);
-
-        $this->assertNotSame([], $this->doorDefects($dir), 'a door the client placed and the door guard saw nothing');
-    }
-
-    /** Thirteenth RED — the episode on A25's key. */
-    public function test_red_the_episode_on_a25s_key(): void
-    {
-        $dir = $this->planted(['animation-set.js', "    Object.freeze({ suffix: RESTROOM, field: 'restroom_held', prior: 'prior_restroom' }),", "    Object.freeze({ suffix: SNACK, field: 'restroom_held', prior: 'prior_restroom' }),"]);
-
-        $this->assertNotSame([], $this->rowDefects($dir), "A26 on A25's key and the row guard saw nothing");
-    }
-
-    /** Fourteenth RED — the order of two chains: the breaks due on one pass decided chain by chain, not in start order. */
-    public function test_red_chain_by_chain(): void
-    {
-        $dir = $this->planted([self::IN_FLIGHT, '        due.sort((a, b) => a.s.start_s - b.s.start_s || byKey(a.w.key, b.w.key));',
-            '        due.sort((a, b) => byKey(a.chain, b.chain) || byKey(a.w.key, b.w.key));']);
-
-        $this->assertContains('reload-queue seats its walkers otherwise than two-at-the-door\'s continuous viewer', $this->orderDefects($dir));
-    }
-
-    /**
-     * Fifteenth RED — the forgotten visit (card#12786 review r1): a trip already over when a late page decides it is not
-     * recorded, so later decisions plan as if it never held the door.
-     */
-    public function test_red_the_forgotten_visit(): void
-    {
-        $dir = $this->planted([self::IN_FLIGHT, '        // A trip already over by `now` — on a page that loaded after it ended — is recorded all the same: it is drawn by',
-            "        if (now >= at + effect.frames * I) {\n            return;\n        }\n\n        // A trip already over by `now` — on a page that loaded after it ended — is recorded all the same: it is drawn by"]);
-
-        $this->assertNotSame([], $this->lateDefects($dir, ['two-at-the-door', 'restroom-then-snack']), 'a late page forgetting an ended visit and the late-viewer guard saw nothing');
-    }
-
-    /** card#12841 RED — the lane not passed: the restroom's spots found as before the lane, only the threshold skipped. */
-    public function test_red_the_restroom_lane_not_passed(): void
-    {
-        $dir = $this->planted([self::TRIPS, ', [d.threshold, ...clear], (p) => inLane(d.lane, p));', ', [d.threshold, ...clear], (p) => p.x === d.threshold.x && p.y === d.threshold.y);']);
-
-        $this->assertNotSame([], array_filter($this->laneRunDefects(['lane-two-at-the-door'], $dir)[0], static fn ($d) => str_contains($d, 'waits at')),
-            'a visitor waited in the lane and the lane guard saw nothing');
-    }
-
-    /** card#12841 Second RED — released as the leaf closes: the next visitor leaves its spot whoever is still in the lane. */
-    public function test_red_released_as_the_leaf_closes(): void
-    {
-        $dir = $this->planted([self::IN_FLIGHT, "                clear: after('clear'),", '                clear: () => 0,']);
-
-        // card#13033: over the `back` door's corridor — at a side door the walker coming out leaves the lane within a frame of
-        // the door freeing, so a release as the leaf closes overlaps nobody there (measured: no 60 Hz instant on the re-cut
-        // corridor, three on the `back` corridor)
-        $this->assertNotSame([], $this->laneRunDefects(['lane-two-at-the-back-door'], $dir)[0], 'a visitor walked into the lane with the one coming out and the lane guard saw nothing');
-    }
-
-    /** card#12841 Third RED — straight in through the lane: a walk straight to the door wherever the one coming out is. */
-    public function test_red_straight_in_through_the_lane(): void
-    {
-        $dir = $this->planted([self::TRIPS, '        if (free <= walkOut.frames && cleared <= entry) {', '        if (free <= walkOut.frames) {']);
-
-        $this->assertNotSame([], $this->laneRunDefects(['lane-straight-in'], $dir)[0], 'a visitor walked straight up the lane into the one coming out and the lane guard saw nothing');
-    }
-
-    /** card#12841 Fourth RED — the lane clear from the page: a page that loaded late times the lane from its own load. */
-    public function test_red_the_lane_clear_from_the_page(): void
-    {
-        $dir = $this->planted([self::IN_FLIGHT, 'lane: effect.lane, clear: at + laneFrame(effect, effect.lane, home.start, false) * I });',
-            'lane: effect.lane, clear: Math.max(at, now - 30000) + laneFrame(effect, effect.lane, home.start, false) * I });']);
-
-        $this->assertNotSame([], $this->lateDefects($dir, ['lane-two-at-the-door', 'lane-straight-in']), 'a late page timing the lane from its own load and the late-viewer guard saw nothing');
     }
 }

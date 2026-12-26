@@ -28,17 +28,16 @@ trait DrivesTheScene
     private static array $lastDrawn = [];
 
     /**
-     * A probe's answer over the last scene each of `$runs` drew (`lastDrawnScenes()`, read once per test class), its
-     * client modules `$dir`'s: `{ legs: { <leg>: [defect, …] }, printed }`.
+     * A probe's answer over the last scene each of `$runs` drew (`lastDrawnScenes()`, read once per test class): `{ legs: { <leg>: [defect, …] }, printed }`.
      *
      * @param  list<string>  $runs
      * @return array{legs: array<string, list<string>>, printed: array<string, mixed>}
      */
-    protected function sceneProbe(string $script, array $runs, ?string $dir = null): array
+    protected function sceneProbe(string $script, array $runs): array
     {
         $scenes = self::$lastDrawn[implode(',', $runs)] ??= $this->lastDrawnScenes($runs);
 
-        return $this->probe(['scenes' => $scenes], $dir, $script);
+        return $this->probe(['scenes' => $scenes], null, $script);
     }
 
     /**
@@ -54,19 +53,6 @@ trait DrivesTheScene
     }
 
     /**
-     * `sceneProbe()` over a copy of the client tree with `$edit` planted reds `$leg`.
-     *
-     * @param  list<string>  $runs
-     * @param  array{0: string, 1: string, 2: string}  $edit  [file, anchor, replacement]
-     */
-    protected function assertPlantRedsLeg(string $script, array $runs, array $edit, string $leg): void
-    {
-        $legs = $this->sceneProbe($script, $runs, $this->mutatedModules($edit))['legs'];
-
-        $this->assertNotSame([], $legs[$leg], "the plant did not red the {$leg} leg: ".json_encode(array_filter($legs)));
-    }
-
-    /**
      * The last scene a run drew.
      *
      * @param  array<string, mixed>  $overrides
@@ -79,17 +65,17 @@ trait DrivesTheScene
 
     /**
      * The last scene each run drew, as the probes over the floor screen's scenes take them: `run`, the render's index `i`
-     * and its `scene`, drawn by the client modules `$dir`'s.
+     * and its `scene`.
      *
      * @param  list<string>  $runs
      * @return list<array{run: string, i: int, scene: array<string, mixed>}>
      */
-    protected function lastDrawnScenes(array $runs, ?string $dir = null): array
+    protected function lastDrawnScenes(array $runs): array
     {
         $scenes = [];
 
         foreach ($runs as $run) {
-            $renders = $this->floorRun($run, $dir)['floor_renders'];
+            $renders = $this->floorRun($run)['floor_renders'];
             $drawn = array_values(array_filter(array_keys($renders), fn (int $i): bool => is_array($renders[$i]['frame']['scene'] ?? null)));
 
             $this->assertNotSame([], $drawn, "[{$run}] no frame drew a scene");

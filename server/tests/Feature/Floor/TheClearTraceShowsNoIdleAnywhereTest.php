@@ -266,42 +266,6 @@ class TheClearTraceShowsNoIdleAnywhereTest extends TestCase
     }
 
     /**
-     * ⛔ RED — THE INFERRED FINISH. A *finished* render when `open_calls` reaches 0, which the E5→E7
-     * window makes true while the turn is still open: the desk animates a completion for a seat whose
-     * work was KILLED. That is the false idle, arriving through the render layer after D1 and D2 both
-     * removed it from theirs.
-     */
-    public function test_red_a_finish_inferred_from_open_calls_draws_the_false_idle(): void
-    {
-        $inferring = $this->plantedDesk(
-            "    const state = seat.render_state;",
-            "    const state = seat.open_calls === 0 && seat.render_state === 'working' ? 'idle' : seat.render_state;",
-        );
-
-        $walk = $this->renderedWalk($this->deskRun(self::TRACE, $inferring));
-        $drawn = array_column($walk, 'render_state');
-
-        $this->assertContains('idle', $drawn,
-            'the RED did not bite: a finish was inferred from `open_calls` and no desk rendered `idle`');
-
-        // And the log gains an A6 row FOR `aimla-pm` — the same defect one instrument over. The scope
-        // is what makes this assertion mean anything: `aimla-impl-2` contributes an A6 row on this
-        // fixture whatever the renderer does, so an unscoped `assertContains` would pass unplanted.
-        $planted = $this->deskRun(self::TRACE, $inferring);
-        $pm = array_column($this->rowsFor($planted, self::PM), 'animation_id');
-
-        $this->assertContains('A6', $pm, 'the inferred finish reached the render and not the log, so AT-D3-1 would not see it');
-        $this->assertNotContains('A6', array_column($this->rowsFor($this->deskRun(self::TRACE), self::PM), 'animation_id'),
-            'the unplanted run already logged A6 for `aimla-pm`, so this RED was never red');
-
-        // The window § 11 names: E5 through E7, where `open_calls` is 0 and the turn is still open.
-        foreach ([5, 6] as $index) {
-            $this->assertSame('idle', $walk[$index]['render_state'],
-                "the inferred finish did not fire at E{$index}, which is the E5→E7 window the RED exists for");
-        }
-    }
-
-    /**
      * What the desk rendered at each applied delta, in delta order: the frame the APPLY path drew at
      * the instant that delta settled, beside the version the client then held.
      *

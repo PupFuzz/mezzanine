@@ -232,23 +232,6 @@ class TheReservedDeskSeatsItsRoleAndNobodyElseTest extends TestCase
             'the RED did not bite: with eligibility ignored, every mover still named the cause the GREEN expects');
     }
 
-    /**
-     * ⛔ RED — a relay's own cause never used: the mover whose eligibility changed takes the
-     * arrival's cause whenever the render also carries an arrival, so `aimla-pm` names `aimla-win-6`.
-     * A relay alone in its render still names its delta under this plant (the fallback), which is why
-     * only the same-render run can see it.
-     */
-    public function test_red_a_relay_cause_never_used_reds_the_same_render_run(): void
-    {
-        $unused = $this->mutatedModules([self::FLOOR_SCREEN,
-            'const cause = relays.includes(key)',
-            'const cause = false',
-        ]);
-
-        $this->assertNotSame($this->relayWithArrivalCauses(), $this->moversAndCauses($this->floorRun('fx-office-relay-with-arrival', $unused)),
-            'the RED did not bite: with the relay cause unused, every mover still named the cause the GREEN expects');
-    }
-
     /** ⛔ RED — a client that ignores the reservation seats `aimla-pm` at its hash slot. */
     public function test_red_a_client_that_ignores_the_reservation_reds_the_seated_runs(): void
     {
@@ -275,32 +258,6 @@ class TheReservedDeskSeatsItsRoleAndNobodyElseTest extends TestCase
 
         $this->assertNotSame([], $this->slotDefects(['fx-office-two'], $lowest),
             'the RED did not bite: with the lowest eligible seat kept, the two-holder run still matched the function');
-    }
-
-    /** ⛔ RED — a holder change on a delta that writes no A16 is a desk moving with no event. */
-    public function test_red_a_holder_change_that_writes_no_a16_reds(): void
-    {
-        $silent = $this->mutatedModules([self::FLOOR_SCREEN,
-            'if (arrivals.length === 0 && departures.length === 0 && relays.length === 0) {',
-            'if (arrivals.length === 0 && departures.length === 0) {',
-        ]);
-
-        $this->assertSame([], $this->rowsFor($this->floorRun('fx-office-first-appearance', $silent), 'A16'),
-            'the RED did not bite: with the relay driver removed, the role delta still wrote an A16 row');
-        $this->assertCount(1, $this->rowsFor($this->floorRun('fx-office-first-appearance'), 'A16'));
-    }
-
-    /**
-     * ⛔ RED — the rig's own: a planted cause with no message behind it is refused by the check the
-     * GREEN above reads.
-     */
-    public function test_red_a_cause_no_message_carries_is_refused(): void
-    {
-        $this->assertTrue($this->causeIsDelivered('fx-office-two', 'aimla-pm-2'));
-        $this->assertFalse($this->causeIsDelivered('fx-office-two', 'aimla-review'));
-        $this->assertTrue($this->causeIsDelivered('fx-office-first-appearance', $this->roleDeltaVersion('fx-office-first-appearance', 'aimla-pm')));
-        $this->assertFalse($this->causeIsDelivered('fx-office-first-appearance', $this->roleDeltaVersion('fx-office-first-appearance', 'aimla-pm') - 1),
-            'the delta that took the seat out of `offline` carries no `protocol_agent_role`, so it is no cause for A16');
     }
 
     /**

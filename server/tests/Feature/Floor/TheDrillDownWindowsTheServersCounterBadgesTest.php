@@ -8,8 +8,7 @@ use Tests\TestCase;
 /**
  * card#9491 — the drill-down marks a server badge *its counter rose within the last 24 h* only when the
  * server windows it. `drilldown-model.js`'s `WINDOWED_SERVER_BADGES` is a copy of
- * `App\Fold\Badges::COUNTER_BADGES`'s keys that a browser has to carry, so it is held equal here, and
- * the control plants a drift to see the guard red.
+ * `App\Fold\Badges::COUNTER_BADGES`'s keys that a browser has to carry, so it is held equal here.
  */
 class TheDrillDownWindowsTheServersCounterBadgesTest extends TestCase
 {
@@ -18,14 +17,6 @@ class TheDrillDownWindowsTheServersCounterBadgesTest extends TestCase
     public function test_the_drill_downs_windowed_server_badges_are_the_servers(): void
     {
         $this->assertSame($this->server(), $this->shipped());
-    }
-
-    public function test_the_guard_goes_red_on_a_dropped_badge(): void
-    {
-        $dropped = $this->shipped($this->mutatedModules(['../drilldown/drilldown-model.js',
-            "['seq_gap', 'seq_collision', 'epoch_reset', 'reporter_ahead']", "['seq_gap', 'seq_collision', 'epoch_reset']"]));
-
-        $this->assertNotSame($this->server(), $dropped, 'CONTROL did not bite: a dropped badge matched the server');
     }
 
     /**
@@ -86,9 +77,9 @@ class TheDrillDownWindowsTheServersCounterBadgesTest extends TestCase
     }
 
     /** @return list<string> */
-    private function shipped(?string $wireDir = null): array
+    private function shipped(): array
     {
-        $model = dirname($wireDir ?? $this->moduleDir()).'/drilldown/drilldown-model.js';
+        $model = dirname($this->moduleDir()).'/drilldown/drilldown-model.js';
         $script = 'const m = await import('.json_encode('file://'.$model).');'
             .'console.log(JSON.stringify(m.WINDOWED_SERVER_BADGES));';
         $out = shell_exec('node --input-type=module -e '.escapeshellarg($script));

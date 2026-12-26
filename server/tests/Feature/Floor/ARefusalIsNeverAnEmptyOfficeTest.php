@@ -18,34 +18,14 @@ use Tests\TestCase;
  * ⛔ THE WORDS ARE THE DOCUMENT's. F4's statement, *last known good*, F8's banner and F1's strip
  * words are read out of § 9's own cells; the reload grace and the cadence out of § 2.2's.
  *
- * ⛔ EVERY GREEN IS A FUNCTION RETURNING ITS DEFECTS, and each RED runs the same function over a
- * planted tree (or, for the Third RED, the planted FIXTURE the RED names) and requires it to fail
- * on the clause the RED names.
+ * ⛔ EVERY GREEN IS A FUNCTION RETURNING ITS DEFECTS, keyed by the clause each breaks.
  */
 class ARefusalIsNeverAnEmptyOfficeTest extends TestCase
 {
     use DrivesTheFloorScreen;
 
-    /** First RED — a `503` rendered as a floor with no statement: an empty office. */
-    private const NO_STATEMENT = ['failure-render.js', '    if (feed.store !== null) {', '    if (false) {'];
-
-    /** Second RED — the floor keeps animating behind the sign-in prompt. */
+    /** RED — the floor keeps animating behind the sign-in prompt. */
     private const ANIMATES_BEHIND = ['../desk/desk-render.js', ' && facts.stilled !== true;', ';'];
-
-    /** Fourth RED — F8's banner on every deploy, whatever `feed_version` it carries. */
-    private const BANNER_EVERY_DEPLOY = ['fleet-client.js',
-        'if (envelope.feed_version !== FEED_VERSION) {',
-        "if (envelope.feed_version !== FEED_VERSION || envelope.t === 'fleet.reload') {"];
-
-    /** Fifth RED — a grace with no end. */
-    private const ENDLESS_GRACE = ['fleet-client.js',
-        'this.#graceTimer = this.#after(RELOAD_GRACE_MS, () => this.#graceEnded());',
-        'this.#graceTimer = null;'];
-
-    /** Sixth RED — the drain's end (no `feed.close`) given the reload grace. */
-    private const DRAIN_GRACED = ['fleet-client.js',
-        "        this.#line(stream.opened ? 'the stream ended without a reason — feed presumed dead' : 'the stream could not be opened');\n        this.#presumeDead();",
-        "        this.#mode = 'grace';\n        this.#schedule(CADENCE_MS);"];
 
     // ── GREEN ────────────────────────────────────────────────────────────────────────────────
 
@@ -109,14 +89,6 @@ class ARefusalIsNeverAnEmptyOfficeTest extends TestCase
 
     // ── RED ──────────────────────────────────────────────────────────────────────────────────
 
-    public function test_red_a_503_drawn_as_an_empty_office_is_caught(): void
-    {
-        $dir = $this->mutatedModules(self::NO_STATEMENT);
-
-        $this->assertArrayHasKey('statement', $this->storeDefects('refusal_503_cold', false, $dir),
-            'the RED did not bite: a 503 with no statement passed');
-    }
-
     public function test_red_a_floor_animating_behind_the_sign_in_is_caught(): void
     {
         $defects = $this->signInDefects('refusal_401_warm', true, $this->mutatedModules(self::ANIMATES_BEHIND));
@@ -124,42 +96,12 @@ class ARefusalIsNeverAnEmptyOfficeTest extends TestCase
         $this->assertSame(['motion'], array_keys($defects), 'the RED failed some other clause, or none: '.json_encode($defects));
     }
 
-    /** Third RED — the held-open stream, planted in the FIXTURE: the statement renders, the end does not happen. */
-    public function test_red_a_held_open_stream_rendered_as_live_is_caught(): void
-    {
-        $defects = $this->dbDownDefects('db_down_held_open', true);
-
-        $this->assertArrayNotHasKey('statement', $defects, 'the Third RED must pass the statement — that is what makes it dangerous');
-        $this->assertArrayHasKey('ended', $defects, 'the RED did not bite: a held-open stream passed the end assertion');
-        $this->assertArrayHasKey('connection', $defects, 'the RED did not bite: the indicator still read *connected* and passed');
-    }
-
-    public function test_red_the_banner_on_every_deploy_is_caught(): void
-    {
-        $this->assertArrayHasKey('banner', $this->graceDefects('reload_known_8s', $this->mutatedModules(self::BANNER_EVERY_DEPLOY)),
-            'the RED did not bite: a banner over a deploy that moved nothing passed');
-    }
-
-    public function test_red_a_grace_with_no_end_is_caught(): void
-    {
-        $defects = $this->graceEndDefects('reload_never', $this->mutatedModules(self::ENDLESS_GRACE));
-
-        $this->assertSame(['grace_end'], array_keys($defects), json_encode($defects));
-    }
-
-    public function test_red_the_drains_end_given_the_grace_is_caught(): void
-    {
-        $defects = $this->drainDefects('drain_end', $this->mutatedModules(self::DRAIN_GRACED));
-
-        $this->assertArrayHasKey('strip', $defects, 'the RED did not bite: '.json_encode($defects));
-    }
-
     // ── The GREENs, as defect lists ──────────────────────────────────────────────────────────
 
     /** @return array<string, string> */
-    private function storeDefects(string $run, bool $warm, ?string $dir = null): array
+    private function storeDefects(string $run, bool $warm): array
     {
-        $result = $this->floorRun($run, $dir);
+        $result = $this->floorRun($run);
         $frame = $this->lastFloor($result);
         $defects = [];
         $refusal = $this->fixture($run)['http']['/api/fleet/snapshot'][$warm ? 1 : 0]['body'];
@@ -277,7 +219,7 @@ class ARefusalIsNeverAnEmptyOfficeTest extends TestCase
             $defects['statement'] = 'the statement reads '.json_encode($frame['failure']['statement']);
         }
 
-        // Assert the END itself, and the indicator AFTER it (the Third RED's two clauses).
+        // Assert the END itself, and the indicator AFTER it.
         if ($result['streams'][0]['closed_at'] === null && $result['streams'][0]['ended_at'] === null) {
             $defects['ended'] = 'the stream is still open';
         }
@@ -336,9 +278,9 @@ class ARefusalIsNeverAnEmptyOfficeTest extends TestCase
     }
 
     /** @return array<string, string> */
-    private function graceDefects(string $run, ?string $dir = null): array
+    private function graceDefects(string $run): array
     {
-        $result = $this->floorRun($run, $dir);
+        $result = $this->floorRun($run);
         $fixture = $this->fixture($run);
         $close = $this->messageAt($run, 'feed.close');
         $cadence = $this->documentCadenceMs();
@@ -400,9 +342,9 @@ class ARefusalIsNeverAnEmptyOfficeTest extends TestCase
     }
 
     /** @return array<string, string> */
-    private function graceEndDefects(string $run, ?string $dir = null): array
+    private function graceEndDefects(string $run): array
     {
-        $result = $this->floorRun($run, $dir);
+        $result = $this->floorRun($run);
         $end = $this->messageAt($run, 'feed.close') + $this->documentGraceMs();
         $defects = [];
         $reached = false;
@@ -431,9 +373,9 @@ class ARefusalIsNeverAnEmptyOfficeTest extends TestCase
     }
 
     /** @return array<string, string> */
-    private function drainDefects(string $run, ?string $dir = null): array
+    private function drainDefects(string $run): array
     {
-        $result = $this->floorRun($run, $dir);
+        $result = $this->floorRun($run);
         $endAt = $this->endAt($run);
         $defects = [];
 

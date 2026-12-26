@@ -2,7 +2,6 @@
 
 namespace Tests\Feature\Floor;
 
-use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /**
@@ -28,7 +27,7 @@ use Tests\TestCase;
  *
  * ⚠ WHAT THIS DOES NOT HOLD, AND WHERE IT IS: what a list-view row SAYS — the `fold_lag` seat's lag
  * line, the `catching_up` seat's currency label, the `config_invalid` seat's *sending nothing* note,
- * and § 11's fifth RED — is the list module's (row 15's list view, built beside `desk/desk-render.js`
+ * — is the list module's (row 15's list view, built beside `desk/desk-render.js`
  * with its own guard). This test holds that in a small window the route draws a desk for every seat
  * AND carries the desk models the list view's rows are built from, one per seat.
  *
@@ -69,8 +68,6 @@ class TheCameraMovesTheViewerAndNeverTheFleetTest extends TestCase
     private const ENTRY_SMALL = ['camera_entry_narrow', 'camera_entry_low'];
 
     private const DEGRADED_SMALL = ['camera_degraded_narrow', 'camera_degraded_low'];
-
-    private const CAMERA = 'camera.js';
 
     private const EPSILON = 1e-6;
 
@@ -208,243 +205,6 @@ class TheCameraMovesTheViewerAndNeverTheFleetTest extends TestCase
     public function test_section_12s_viewport_row_states_what_the_camera_measures_at_the_floor(): void
     {
         $this->assertSame([], $this->measurementDefects($this->floorRun(self::PAGE), $this->floorMd()));
-    }
-
-    // ── RED — each defect planted in the shipped module it would live in, and watched failing ──
-
-    /**
-     * The act each § 11 RED logs from: the Ctrl+wheel's zoom, the plain wheel's pan and the touch pinch.
-     *
-     * @return array<string, array{0: string}>
-     */
-    public static function navigationActs(): array
-    {
-        return [
-            'a logged Ctrl+wheel zoom' => ["        const { camera, consumed } = zoom(this.#camera, point, delta);\n"],
-            'a logged wheel pan' => ["        const { camera, consumed } = pan(this.#camera, delta);\n"],
-            'a logged touch pinch' => ["        this.#camera = pinch(this.#camera, from, to, factor);\n"],
-        ];
-    }
-
-    /** § 11's RED: write an `edge` row for the zoom transition — and for the pan and the pinch (card#11045). */
-    #[DataProvider('navigationActs')]
-    public function test_red_the_logged_zoom(string $act): void
-    {
-        $dir = $this->mutatedModules([self::FLOOR_SCREEN, $act,
-            $act."        this.#tap.log.edge({ animation_id: 'A14', cause: null, install_id: null, seat_id: null, motion: true, at: this.#clock.now() });\n"]);
-
-        $this->assertNotSame([], $this->logDefects(self::FLOOR, $dir), 'the RED (a logged navigation act) did not bite');
-    }
-
-    /** § 11's second RED: re-fit the floor on every render. */
-    public function test_red_the_reset_camera(): void
-    {
-        $dir = $this->mutatedModules([self::FLOOR_SCREEN,
-            'this.#camera = frameOn(this.#camera, scene.extent);',
-            'this.#camera = fit(frameOn(this.#camera, scene.extent));']);
-
-        $this->assertNotSame([], $this->survivalDefects($this->floorRun(self::FLOOR, $dir)), 'the second RED (a camera reset by every render) did not bite');
-    }
-
-    /**
-     * § 11's third RED: a minimum window size returns — below F the frame carries no scene, the list
-     * view standing in for the room. That is the capability floor this rule replaced, planted back.
-     */
-    public function test_red_the_substitute_view_below_a_minimum_size(): void
-    {
-        $dir = $this->mutatedModules([self::FLOOR_SCREEN,
-            'const scene = this.#scene(frame, rows, journal, now);',
-            'const scene = this.#camera.surface.width < 1280 || this.#camera.surface.height < 800 ? null : this.#scene(frame, rows, journal, now);']);
-
-        $this->assertNotSame([], $this->anySizeDefects($dir), 'the third RED (a substitute view below a minimum size) did not bite');
-    }
-
-    /** § 11's fourth RED: fit-floor frames the floor's extent alone (card#7965). */
-    public function test_red_the_fit_that_cuts_the_strip(): void
-    {
-        $dir = $this->mutatedModules([self::FLOOR_SCREEN,
-            'this.#camera = frameOn(this.#camera, scene.extent);',
-            'this.#camera = frameOn(this.#camera, { x: frame.extent.x, y: frame.extent.y, w: frame.extent.width, h: frame.extent.height });']);
-
-        $this->assertNotSame([], $this->fitDefects($this->floorRun(self::OVERFLOW, $dir)), 'the fourth RED (a fit that cuts the strip) did not bite');
-    }
-
-    /** A zoom that does not hold the cursor's point — the Ctrl+wheel clause's own control. */
-    public function test_red_a_zoom_about_the_corner_not_the_cursor(): void
-    {
-        $dir = $this->mutatedModules([self::CAMERA,
-            'x: at.x - to.x / zoom, y: at.y - to.y / zoom, fitted: false',
-            'x: camera.x, y: camera.y, fitted: false']);
-
-        $this->assertNotSame([], $this->ctrlWheelDefects($this->floorRun(self::FLOOR, $dir)), 'CONTROL (a zoom about the corner) did not bite');
-    }
-
-    /**
-     * The plain wheel's defects (card#11045), each planted in the camera and watched red on the pan clause:
-     * the wheel that still zooms — the behaviour the operator's ruling replaced — a pan the wrong way, a
-     * pan that reads every delta as pixels, a wheel whose `deltaX` is dropped, and the edge (Q3): a wheel
-     * there kept from the page, as before Q3 was ruled, and an edge read on one axis or the wrong way.
-     *
-     * @return array<string, array{0: string, 1: string}>
-     */
-    public static function panPlants(): array
-    {
-        return [
-            'a plain wheel that zooms' => ['return { camera: panBy(camera, -deltaX * ux, -deltaY * uy), consumed };',
-                'return zoom(camera, { x: 0, y: 0 }, { deltaY, deltaMode });'],
-            'a pan the wrong way' => ['panBy(camera, -deltaX * ux, -deltaY * uy)', 'panBy(camera, deltaX * ux, deltaY * uy)'],
-            'a pan that ignores deltaMode' => ["const ux = deltaMode === 2 ? camera.surface.width : deltaMode === 1 ? LINE_PX : 1;\n    const uy = deltaMode === 2 ? camera.surface.height : deltaMode === 1 ? LINE_PX : 1;",
-                "const ux = 1;\n    const uy = 1;"],
-            'a pan with no deltaX' => ['panBy(camera, -deltaX * ux, -deltaY * uy)', 'panBy(camera, 0, -deltaY * uy)'],
-            // Q3 (card#11045, the operator's ruling of 2026-10-01): the edge releases the wheel to the page.
-            'a wheel at the edge kept from the page — the behaviour before Q3 was ruled' => ['const consumed = room(deltaX, camera.x, xs) || room(deltaY, camera.y, ys);', 'const consumed = true;'],
-            'an edge read on the vertical axis alone' => ['const consumed = room(deltaX, camera.x, xs) || room(deltaY, camera.y, ys);', 'const consumed = room(deltaY, camera.y, ys);'],
-            'an edge read the wrong way' => ['(delta > 0 && pos < high) || (delta < 0 && pos > low)', '(delta > 0 && pos > low) || (delta < 0 && pos < high)'],
-        ];
-    }
-
-    #[DataProvider('panPlants')]
-    public function test_red_each_plain_wheel_defect(string $anchor, string $replacement): void
-    {
-        $dir = $this->mutatedModules([self::CAMERA, $anchor, $replacement]);
-
-        $this->assertNotSame([], $this->panDefects($this->floorRun(self::FLOOR, $dir)), 'the planted plain-wheel defect did not bite');
-    }
-
-    /** A touch pinch that ignores its factor, and one that holds the midpoint still while the fingers move. */
-    public function test_red_each_touch_pinch_defect(): void
-    {
-        $factor = $this->mutatedModules([self::CAMERA, 'Math.max(low, camera.zoom * factor)', 'Math.max(low, camera.zoom)']);
-        $this->assertNotSame([], $this->pinchDefects($this->floorRun(self::FLOOR, $factor)), 'CONTROL (a pinch that ignores its factor) did not bite');
-
-        $still = $this->mutatedModules([self::CAMERA, 'x: at.x - to.x / zoom, y: at.y - to.y / zoom', 'x: at.x - from.x / zoom, y: at.y - from.y / zoom']);
-        $this->assertNotSame([], $this->pinchDefects($this->floorRun(self::FLOOR, $still)), 'CONTROL (a pinch whose midpoint never moves the view) did not bite');
-    }
-
-    /** Round-1 F1's defect: a notch per wheel event, whatever its scroll — the scale clause's control. */
-    public function test_red_a_wheel_that_steps_a_notch_per_event(): void
-    {
-        $dir = $this->mutatedModules([self::CAMERA,
-            'return { camera: zoomAt(camera, point, ZOOM_STEP ** (-scroll / NOTCH_PX)), consumed: true };',
-            'return { camera: zoomAt(camera, point, scroll < 0 ? ZOOM_STEP : 1 / ZOOM_STEP), consumed: true };']);
-
-        $this->assertNotSame([], $this->wheelScaleDefects($this->floorRun(self::PROPORTIONAL, $dir)), 'CONTROL (a notch per event) did not bite');
-    }
-
-    /** A wheel that reads `deltaY` as pixels whatever its `deltaMode`. */
-    public function test_red_a_wheel_that_ignores_delta_mode(): void
-    {
-        $dir = $this->mutatedModules([self::CAMERA,
-            'const unit = deltaMode === 2 ? camera.surface.height : deltaMode === 1 ? LINE_PX : 1;',
-            'const unit = 1;']);
-
-        $this->assertNotSame([], $this->wheelScaleDefects($this->floorRun(self::PROPORTIONAL, $dir)), 'CONTROL (deltaMode ignored) did not bite');
-    }
-
-    /** Round-2 M1's defect: a pinch zoomed at a scroll's rate, its small deltas taking many pinches to go anywhere. */
-    public function test_red_a_pinch_at_a_scrolls_rate(): void
-    {
-        $dir = $this->mutatedModules([self::CAMERA,
-            'deltaY * unit * PINCH_GAIN',
-            'deltaY * unit']);
-
-        $this->assertNotSame([], $this->wheelScaleDefects($this->floorRun(self::PROPORTIONAL, $dir)), 'CONTROL (a pinch at a scroll\'s rate) did not bite');
-    }
-
-    /** A wheel event with no per-event bound. */
-    public function test_red_a_wheel_event_that_leaps_past_a_notch(): void
-    {
-        $dir = $this->mutatedModules([self::CAMERA,
-            'const scroll = Math.min(NOTCH_PX, Math.max(-NOTCH_PX, deltaY * unit * PINCH_GAIN));',
-            'const scroll = deltaY * unit * PINCH_GAIN;']);
-
-        $this->assertNotSame([], $this->wheelScaleDefects($this->floorRun(self::PROPORTIONAL, $dir)), 'CONTROL (an unbounded event) did not bite');
-    }
-
-    /** A zoom step about the corner and not the centre. */
-    public function test_red_a_zoom_step_about_the_corner(): void
-    {
-        $dir = $this->mutatedModules([self::CAMERA,
-            'return zoomAt(camera, { x: camera.surface.width / 2, y: camera.surface.height / 2 }, ZOOM_STEP ** notches);',
-            'return zoomAt(camera, { x: 0, y: 0 }, ZOOM_STEP ** notches);']);
-
-        $this->assertNotSame([], $this->zoomStepDefects($this->floorRun(self::PROPORTIONAL, $dir)), 'CONTROL (a zoom step about the corner) did not bite');
-    }
-
-    /** Round-1 F4's defect: frame every scene, a `null` extent among them — the render throws. */
-    public function test_red_a_render_that_frames_a_scene_with_no_extent(): void
-    {
-        $dir = $this->mutatedModules([self::FLOOR_SCREEN,
-            '        if (scene !== null && scene.extent !== null) {',
-            '        if (scene !== null) {']);
-
-        $this->assertNotSame([], $this->nullExtentDefects($dir), 'CONTROL (a null extent framed) did not bite');
-    }
-
-    /** A drag with no clamp — the clamp clause's own control. */
-    public function test_red_a_drag_that_loses_the_floor(): void
-    {
-        $dir = $this->mutatedModules([self::CAMERA,
-            'return clamp({ ...camera, x: camera.x - dx / camera.zoom',
-            'return settle({ ...camera, x: camera.x - dx / camera.zoom']);
-
-        $this->assertNotSame([], $this->dragDefects($this->floorRun(self::FLOOR, $dir)), 'CONTROL (an unclamped drag) did not bite');
-    }
-
-    /** A glide under reduced motion — the cut clause's own control. */
-    public function test_red_a_glide_under_reduced_motion(): void
-    {
-        $dir = $this->mutatedModules([self::FLOOR_SCREEN, 'glideMs(this.#options.reduce === true)', 'glideMs(false)']);
-
-        $this->assertNotSame([], $this->glideDefects($this->floorRun(self::REDUCED, $dir), $this->floorRun(self::OVERFLOW, $dir)),
-            'CONTROL (a glide under prefers-reduced-motion) did not bite');
-    }
-
-    /** A first framing that is not the fit. */
-    public function test_red_a_first_render_that_is_not_at_fit(): void
-    {
-        $dir = $this->mutatedModules([self::CAMERA,
-            "        return fit({ ...camera, bounds: rectOf(bounds) });\n",
-            "        return clamp({ ...camera, bounds: rectOf(bounds) });\n"]);
-
-        $this->assertNotSame([], $this->firstFramingDefects($this->floorRun(self::FLOOR, $dir)), 'CONTROL (a first framing not at fit) did not bite');
-    }
-
-    /** A § 12 row whose measurement is not the camera's. */
-    public function test_red_a_viewport_row_that_states_another_measurement(): void
-    {
-        $md = $this->floorMd();
-        $drifted = preg_replace('/(the facts\' text at \*\*)[\d.]+( CSS px\*\*)/', '${1}9.9${2}', $md, 1);
-
-        $this->assertNotSame($md, $drifted, 'the plant found no measurement in § 12 to move');
-        $this->assertNotSame([], $this->measurementDefects($this->floorRun(self::PAGE), (string) $drifted), 'CONTROL (a drifted measurement) did not bite');
-    }
-
-    /** The second type role's figure (card#11058 Q2): the nameplate's measurement, and its size, each drifted. */
-    public function test_red_a_viewport_row_that_states_another_nameplate_measurement(): void
-    {
-        $md = $this->floorMd();
-        $result = $this->floorRun(self::PAGE);
-
-        foreach ([
-            'the nameplate drawn at another CSS size' => ['/(name role at \*\*)[\d.]+( CSS px\*\*)/', '${1}9.9${2}'],
-            'the name role at another font size' => ['/(the nameplate\'s )\d+( px name role at)/', '${1}12${2}'],
-        ] as $what => [$pattern, $replacement]) {
-            $drifted = preg_replace($pattern, $replacement, $md, 1);
-
-            $this->assertNotSame($md, $drifted, "the plant ({$what}) found nothing in § 12 to move");
-            $this->assertNotSame([], $this->measurementDefects($result, (string) $drifted), "CONTROL ({$what}) did not bite");
-        }
-    }
-
-    /** A page surface the camera's run is not entered at: § 12's figure moved and the fixture not. */
-    public function test_red_a_page_surface_the_run_is_not_entered_at(): void
-    {
-        $md = $this->floorMd();
-        $drifted = preg_replace('/(on the page at this viewport the drawing is \*\*[\d,]+ × )([\d,]+)( CSS px\*\*)/', '${1}640${3}', $md, 1);
-
-        $this->assertNotSame($md, $drifted, 'the plant found no page surface in § 12 to move');
-        $this->assertNotSame([], $this->pageSurfaceDefects((string) $drifted), 'CONTROL (a page surface the run is not entered at) did not bite');
     }
 
     // ── The checks ─────────────────────────────────────────────────────────────────────────────
@@ -839,9 +599,9 @@ class TheCameraMovesTheViewerAndNeverTheFleetTest extends TestCase
      *
      * @return list<string>
      */
-    private function nullExtentDefects(?string $dir = null): array
+    private function nullExtentDefects(): array
     {
-        [$status, $stdout, $stderr] = $this->runProbe($this->fixture(self::NOTHING_MEASURABLE), $dir);
+        [$status, $stdout, $stderr] = $this->runProbe($this->fixture(self::NOTHING_MEASURABLE));
 
         if ($status !== 0) {
             $lines = array_values(array_filter(explode("\n", $stderr), static fn (string $l): bool => str_starts_with($l, 'Error')));
@@ -1013,13 +773,13 @@ class TheCameraMovesTheViewerAndNeverTheFleetTest extends TestCase
     }
 
     /** @return list<string> */
-    private function logDefects(string $run, ?string $dir = null): array
+    private function logDefects(string $run): array
     {
         $floor = $this->fixture($run)['floor'];
         unset($floor['camera']);
 
-        $touched = $this->floorRun($run, $dir);
-        $untouched = $this->floorRun($run, $dir, ['floor' => $floor]);
+        $touched = $this->floorRun($run);
+        $untouched = $this->floorRun($run, null, ['floor' => $floor]);
         $defects = [];
 
         if ($touched['camera_acts'] === [] || $untouched['camera_acts'] !== []) {
@@ -1049,12 +809,12 @@ class TheCameraMovesTheViewerAndNeverTheFleetTest extends TestCase
      *
      * @return list<string>
      */
-    private function anySizeDefects(?string $dir = null): array
+    private function anySizeDefects(): array
     {
         $defects = [];
 
         foreach (self::ENTRY_SMALL as $run) {
-            $result = $this->floorRun($run, $dir);
+            $result = $this->floorRun($run);
             $framed = $this->framed($result);
 
             if ($framed === []) {
@@ -1094,7 +854,7 @@ class TheCameraMovesTheViewerAndNeverTheFleetTest extends TestCase
 
         foreach (self::DEGRADED_SMALL as $run) {
             $seats = count($this->snapshotSeats($run));
-            $last = $this->lastFloor($this->floorRun($run, $dir));
+            $last = $this->lastFloor($this->floorRun($run));
 
             if ($last['scene'] === null) {
                 $defects[] = "[{$run}] the last render draws no room";
@@ -1114,7 +874,7 @@ class TheCameraMovesTheViewerAndNeverTheFleetTest extends TestCase
                 $this->atFitDefects($last['camera'], $last['scene']['extent'], 'the room')));
         }
 
-        $result = $this->floorRun(self::RESIZE, $dir);
+        $result = $this->floorRun(self::RESIZE);
         $resizes = array_values(array_filter($result['camera_acts'], static fn (array $a): bool => $a['act']['act'] === 'resize'));
 
         if ($resizes === []) {

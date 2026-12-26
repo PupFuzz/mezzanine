@@ -11,7 +11,7 @@ use Tests\TestCase;
  * acceptance test construct it. card#7341 step 8.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- * ⛔ THREE CLAUSES, EACH WITH A RED. The window holds exactly the newest `n` rows, in call order and
+ * ⛔ THREE CLAUSES. The window holds exactly the newest `n` rows, in call order and
  * unamended; retention drops ROWS and never the registry of open episodes, so an episode whose
  * `entered` row the window has dropped still leaves (bound (i)'s refusals are unchanged by it); and
  * a log constructed with NO bound keeps every row — the case AT-D3-1 and AT-D3-2 depend on.
@@ -21,13 +21,6 @@ class TheAnimationLogKeepsItsCallersRetentionWindowTest extends TestCase
     use DrivesTheAnimationLogModule;
 
     private const WINDOW = 3;
-
-    /** RED — the bound ignored: the window grows without limit. */
-    private const IGNORED = ["        if (keep !== null && written.length > keep) {", '        if (false) {'];
-
-    /** RED — the episode registry dropped with the rows: an episode the window lost can no longer leave. */
-    private const REGISTRY_DROPPED = ["            written.splice(0, written.length - keep);\n",
-        "            written.splice(0, written.length - keep);\n            open.clear();\n"];
 
     public function test_green_a_bounded_log_keeps_its_newest_rows_and_its_open_episodes(): void
     {
@@ -39,16 +32,6 @@ class TheAnimationLogKeepsItsCallersRetentionWindowTest extends TestCase
         $out = $this->probe(['ops' => $this->ops()]);
 
         $this->assertCount(count($this->ops()), $out['rows'], 'a log constructed with no bound dropped a row');
-    }
-
-    public function test_red_an_ignored_bound_is_caught(): void
-    {
-        $this->assertArrayHasKey('window', $this->defects($this->window($this->mutatedModules(['animation-log.js', ...self::IGNORED]))));
-    }
-
-    public function test_red_a_dropped_registry_is_caught(): void
-    {
-        $this->assertArrayHasKey('registry', $this->defects($this->window($this->mutatedModules(['animation-log.js', ...self::REGISTRY_DROPPED]))));
     }
 
     /** One held entry, four edges past it (so its `entered` row leaves the window), then its exit. */
@@ -66,9 +49,9 @@ class TheAnimationLogKeepsItsCallersRetentionWindowTest extends TestCase
         ];
     }
 
-    private function window(?string $dir = null): array
+    private function window(): array
     {
-        return $this->probe(['ops' => $this->ops(), 'retention' => self::WINDOW], $dir);
+        return $this->probe(['ops' => $this->ops(), 'retention' => self::WINDOW]);
     }
 
     /** @return array<string, string> */

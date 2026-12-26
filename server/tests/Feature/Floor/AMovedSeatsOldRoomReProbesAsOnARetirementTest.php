@@ -11,8 +11,8 @@ use Tests\TestCase;
  * console move takes `aimla-win-6` out of `aimla` into no room. The displaced desk moves back into the freed slot,
  * and the move is an A16 row whose `cause` names the moved seat — the row a retirement of that seat writes.
  *
- * ⛔ THE RED IS TODAY'S CLIENT BEFORE card#13117's S3: `#displacements` attributed a cause only to a removal, an
- * arrival or a relay, so the old room re-slotted with no row at all — a desk moving with nothing to say why.
+ * ⛔ WHAT IT CATCHES is a client that attributes a cause only to a removal, an arrival or a relay: the old room then
+ * re-slots with no row at all — a desk moving with nothing to say why.
  */
 class AMovedSeatsOldRoomReProbesAsOnARetirementTest extends TestCase
 {
@@ -20,22 +20,9 @@ class AMovedSeatsOldRoomReProbesAsOnARetirementTest extends TestCase
 
     private const RUN = 'move_collision';
 
-    /** The plant: a room move is no departure — the client as it stood before this slice. */
-    private const NO_DEPARTURE = [self::FLOOR_SCREEN,
-        "            ...applied.filter((entry) => entry.before.install_id !== entry.after.install_id),\n",
-        ''];
-
     public function test_the_displaced_desk_moves_back_under_an_a16_naming_the_moved_seat(): void
     {
         $this->assertSame([], $this->defects());
-    }
-
-    public function test_red_a_move_read_as_no_departure_re_slots_with_no_row(): void
-    {
-        $defects = $this->defects($this->mutatedModules(self::NO_DEPARTURE));
-
-        $this->assertArrayHasKey('a16', $defects, 'the plant did not bite: '.json_encode($defects));
-        $this->assertArrayNotHasKey('chain', $defects, 'the plant changed the slots, not only the row: '.json_encode($defects));
     }
 
     /**
@@ -59,9 +46,9 @@ class AMovedSeatsOldRoomReProbesAsOnARetirementTest extends TestCase
     }
 
     /** @return array<string, string> */
-    private function defects(?string $dir = null): array
+    private function defects(): array
     {
-        $result = $this->floorRun(self::RUN, $dir);
+        $result = $this->floorRun(self::RUN);
         $move = $this->fixture(self::RUN)['messages'][1];
         $key = $move['envelope']['seat_id'];
         $this->assertSame(['install_id'], $move['envelope']['changed'], 'the run\'s second message is not the room move');

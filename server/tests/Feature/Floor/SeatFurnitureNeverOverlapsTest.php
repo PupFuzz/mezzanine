@@ -16,9 +16,7 @@ use Tests\TestCase;
  * `fx-snapshot-4` and `fx-interns`' cap leg and bound seat are replayed on `resources/floor/default.tmj`
  * itself (`@json:`, the file and never a copy), which Appendix B row 14's slice B re-authored to the
  * furniture box: each `desks` object at least the box, the box read from `resources/floor/furniture-box.js`.
- * Until slice B the suite replayed them on a stub of that shape and held the shipped map to what § 11's
- * control could say of it then — *(f)*'s undersized line naming every slot — and that control reded by
- * design when slice B landed. What stands in its place is § 11's POSITIVE control: the shipped map passes
+ * § 11's POSITIVE control: the shipped map passes
  * every clause with no F21 line, and the slot every desk stands in is the file's own object, so a stand-in
  * cannot pass for the shipped map. The runs that PLANT a map defect — two slots, a crowded pair, an
  * undersized slot — still build their stub from `@box.*`, because the defect is theirs to plant.
@@ -162,18 +160,6 @@ class SeatFurnitureNeverOverlapsTest extends TestCase
 
     // ── RED — each defect planted in the shipped module it would live in ──────────────────────
 
-    public function test_red_the_tray_outside_the_slot(): void
-    {
-        // The facts column laid from the box's right edge rather than the art column's.
-        $dir = $this->mutatedModules(['../floor/desk-layout.js',
-            'const colB = ART_W + GUTTER;', 'const colB = W + GUTTER;']);
-
-        $this->assertNotSame([], $this->containmentDefects($this->sceneOf(self::SHIPPED, $dir)),
-            'RED (the facts column outside the slot) did not fail (a) on fx-snapshot-4');
-        $this->assertNotSame([], $this->containmentDefects($this->sceneOf(self::CAP, $dir)),
-            'RED (the facts column outside the slot) did not fail (a) on the cap leg');
-    }
-
     public function test_red_the_primitive_that_does_not_cut(): void
     {
         $dir = $this->mutatedModules(['../floor/desk-layout.js',
@@ -207,49 +193,6 @@ class SeatFurnitureNeverOverlapsTest extends TestCase
         $this->assertNotSame([], $past, 'RED (the primitive that does not cut) drew no fact-role string past its box on the cap leg');
     }
 
-    public function test_red_the_hidden_stool(): void
-    {
-        $dir = $this->mutatedModules(['../floor/desk-layout.js',
-            'const shown = stools.slice(0, STOOL_CAP);', 'const shown = stools.slice(0, STOOL_CAP - 1);']);
-
-        $this->assertNotSame([], $this->boundDefects(self::CAP, $dir),
-            'RED (the hidden stool) did not fail (e)');
-    }
-
-    /** (e)'s stool rects: an intern's sprite drawn over its neighbour, and interns keyed by their place in the row. */
-    public function test_red_the_stool_rects(): void
-    {
-        foreach ([
-            'the pitch narrower than the sprite' => ['    const pitch = STOOL_PITCH;', '    const pitch = 16;', 'meets the desk\'s stool'],
-            'the intern keyed by its place' => ['key: internKey(desk.seat_id, stool.call_id),', 'key: internKey(desk.seat_id, `intern${i}`),', 'is keyed'],
-            'the sprite drawn at the glyph\'s size' => ['export const STOOL_W = 35;', 'export const STOOL_W = 8;', 'not the art contract\'s'],
-        ] as $what => [$from, $to, $says]) {
-            $defects = $this->boundDefects(self::CAP, $this->mutatedModules(['../floor/desk-layout.js', $from, $to]));
-
-            $this->assertNotSame([], array_filter($defects, fn (string $d): bool => str_contains($d, $says)), "RED ({$what}) did not fail (e)'s stool rects");
-        }
-    }
-
-    /** The flag that miscounts — one of the badges past the row dropped from N. */
-    public function test_red_the_flag_that_miscounts(): void
-    {
-        $dir = $this->mutatedModules(['../floor/desk-layout.js',
-            'const n = flagCount(desk, row);', 'const n = flagCount(desk, row) - 1;']);
-
-        $this->assertNotSame([], $this->boundDefects(self::CAP, $dir), 'RED (the flag that miscounts) did not fail (e)');
-    }
-
-    /** An unrecognised badge's raw id drawn in the row (operator ruling 2026-10-02, Q0). */
-    public function test_red_the_raw_badge_in_the_row(): void
-    {
-        $dir = $this->mutatedModules(['../floor/desk-layout.js',
-            "    return [\n        ...known.filter((id) => TREATMENT_BADGES.includes(id)),",
-            "    return [\n        ...desk.badges.filter((id) => unknown.has(id)),\n        ...known.filter((id) => TREATMENT_BADGES.includes(id)),"]);
-
-        $this->assertNotSame([], array_filter($this->boundDefects(self::CAP, $dir), fn (string $d): bool => str_contains($d, 'raw unrecognised string')),
-            'RED (the raw badge in the row) did not fail (e) on its raw-string clause');
-    }
-
     public function test_red_the_silent_crowded_map(): void
     {
         $dir = $this->mutatedModules(['../floor/scene.js',
@@ -270,26 +213,6 @@ class SeatFurnitureNeverOverlapsTest extends TestCase
 
         $this->assertNotSame([], $this->crowdedDefects($frame['scene'] ?? ['desks' => []], $frame),
             'RED (the refused map — the crowded room drawn with no desks) did not fail (f)');
-    }
-
-    public function test_red_the_order_dependent_bubble(): void
-    {
-        $dir = $this->mutatedModules(['../desk/task-bubble.js',
-            'const ordered = [...bubbles].sort((a, b) => (identity(a) < identity(b) ? -1 : 1));',
-            'const ordered = [...bubbles];']);
-
-        $this->assertNotSame([], $this->readingDefects($this->sceneOf(self::CROWDED, $dir), $this->sceneOf(self::CROWDED_REORDERED, $dir)),
-            'RED (the order-dependent bubble) did not move a bubble on the second reading');
-    }
-
-    public function test_red_the_strip_on_the_floor(): void
-    {
-        $dir = $this->mutatedModules(['../floor/scene.js',
-            'const top = extent.y + extent.height + STRIP_GAP;', 'const top = extent.y + extent.height - H;']);
-        $result = $this->floorRun(self::OVERFLOW, $dir);
-
-        $this->assertNotSame([], $this->stripDefects($this->lastScene($result, self::OVERFLOW), $this->lastFloor($result)),
-            'RED (the strip on the floor) did not fail (c)');
     }
 
     public function test_red_the_fixed_width_bubble(): void

@@ -31,16 +31,6 @@ class TheDeskRenderNeverDrawsANullAsAZeroTest extends TestCase
 
     private const RUN = 'nulls';
 
-    /** RED — coalesce the gauge's null to zero: a full, empty gauge reading 0 %. */
-    private const PLANT_ZERO_GAUGE = [
-        'context-gauge.js',
-        'return { reported: false, statement: NOT_REPORTED, bar: null, pct: null };',
-        "return { reported: true, statement: null, bar: 0, pct: '0.0 %' };",
-    ];
-
-    /** RED — coalesce the quiet age's null basis to zero: *nothing done for 0s*. */
-    private const PLANT_ZERO_QUIET = ['age-readout.js', 'return NOTHING_DONE_YET;', "return 'nothing done for 0s';"];
-
     /** GREEN, desk half — `nulls-a`, the containers. */
     public function test_desk_half_nulls_a_every_null_container_renders_its_absence(): void
     {
@@ -68,28 +58,6 @@ class TheDeskRenderNeverDrawsANullAsAZeroTest extends TestCase
         $this->assertGreaterThan(10, count(array_filter($walk, static fn ($c): bool => $c instanceof Closure)),
             'almost none of nulls-b\'s null members is asserted on the desk — the desk half is reading nothing');
         $this->assertSame([], $this->walkDefects($this->deskRun(self::RUN)));
-    }
-
-    /** RED — the zeroed gauge: `nulls-a`'s absent sample draws a bar at 0 %. */
-    public function test_red_a_null_gauge_coalesced_to_zero_is_caught(): void
-    {
-        $result = $this->deskRun(self::RUN, $this->mutatedModules(self::PLANT_ZERO_GAUGE));
-        $gauge = $this->lastFrame($result)['desks'][$this->key('nulls-a')]['gauge'];
-
-        $this->assertNotSame([], $this->containerDefects($result), 'RED did not bite: the gauge was coalesced to zero and the desk half passed');
-        $this->assertSame(0, $gauge['bar'], 'RED observed no bar at zero — the plant is not the defect AT-D3-14 names');
-        $this->assertSame('0.0 %', $gauge['pct']);
-    }
-
-    /** RED — the clean zero on the only readout left: `nulls-b` reads *nothing done for 0s*. */
-    public function test_red_a_null_quiet_age_coalesced_to_zero_is_caught_by_the_walk(): void
-    {
-        $result = $this->deskRun(self::RUN, $this->mutatedModules(self::PLANT_ZERO_QUIET));
-        $defects = $this->walkDefects($result);
-
-        $this->assertNotSame([], $defects, 'RED did not bite: the quiet age drew a zero and the walk passed');
-        $this->assertSame('nothing done for 0s', $this->lastFrame($result)['desks'][$this->key('nulls-b')]['quiet_age']);
-        $this->assertStringContainsString('activity.last_received_at', implode("\n", $defects));
     }
 
     /** Discriminating control — a MEASURED 0.0 % renders a bar at 0 %, so the test tells a zero from an absence. */

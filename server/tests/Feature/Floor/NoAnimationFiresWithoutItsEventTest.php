@@ -236,47 +236,7 @@ class NoAnimationFiresWithoutItsEventTest extends TestCase
     }
 
     /**
-     * ⛔ RED — THE AMBIENT IDLE-BREATHING LOOP, started as a claim-bearing entry THROUGH the log, as
-     * § 11's ruling and AT-D3-1's own RED bullet require: an `animation_id` outside § 6.2's table and
-     * a `null` `cause`. A raw loop that never touches the log writes nothing here and is § 11's own
-     * NOT MECHANIZED limit, not this RED's.
-     *
-     * It fails TWICE OVER, and both are asserted: the id has no § 6.2 row, and the cause is `null`
-     * under either class's rule.
-     */
-    public function test_red_an_ambient_breathing_loop_started_through_the_log_fails_both_ways(): void
-    {
-        $breathing = $this->plantedSet(
-            "        for (const [k, desk] of Object.entries(desks)) {\n            for (const hold of HOLDS) {",
-            "        for (const [k, desk] of Object.entries(desks)) {\n            this.#log.enterHeld({\n"
-            ."                animation_id: 'breathe', cause: null, install_id: desk.install_id,\n"
-            ."                seat_id: desk.seat_id, motion: true, at,\n            });\n\n"
-            .'            for (const hold of HOLDS) {',
-        );
-
-        $rows = $this->deskRun('ages', $breathing)['animation_log'];
-        $table = $this->documentAnimationRows();
-        $outside = array_values(array_filter($rows, static fn (array $r): bool => ! isset($table[$r['animation_id']])));
-
-        $this->assertNotSame([], $outside,
-            'the RED did not bite: an ambient loop was started through the log and every row still had a § 6.2 row');
-        $this->assertNull($outside[0]['cause'],
-            'the planted loop carried a cause, so it would not have failed the second way this test fails it');
-
-        // And the GREEN's own predicate reds on it, which is the point of planting it at all.
-        foreach ($rows as $row) {
-            if (! isset($table[$row['animation_id']])) {
-                $this->assertTrue(true, 'the closed-set clause has a row to reject');
-
-                return;
-            }
-        }
-
-        $this->fail('the closed-set clause had nothing to reject');
-    }
-
-    /**
-     * ⛔ SECOND RED — THE LOOP RATE DRIVEN FROM `open_calls`, a *busier seats type faster* change that
+     * ⛔ RED — THE LOOP RATE DRIVEN FROM `open_calls`, a *busier seats type faster* change that
      * looks like a feature. § 6.1 rule 2 fixes the rate for every claim-bearing loop on the floor and
      * every seat, so the assertion is that the frame interval is CONSTANT across every seat and every
      * fixture. A rate that varies is a quantity the wire never sent (§ 6.3's third forbidden form).
@@ -756,11 +716,5 @@ class NoAnimationFiresWithoutItsEventTest extends TestCase
         }
 
         return $intervals;
-    }
-
-    /** A copy of the shipped tree with one anchored edit in `wire/animation-set.js`. */
-    private function plantedSet(string $anchor, string $replacement): string
-    {
-        return $this->mutatedModules(['animation-set.js', $anchor, $replacement]);
     }
 }

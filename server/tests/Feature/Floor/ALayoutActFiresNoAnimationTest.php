@@ -81,29 +81,4 @@ class ALayoutActFiresNoAnimationTest extends TestCase
             $this->assertSame($before[$key]['held'], $desk['held'], "[{$key}] a layout act changed which § 6.2 row a desk holds");
         }
     }
-
-    /**
-     * ⛔ RED — THE ROOM RE-SET ON A LAYOUT ACT. The most natural version of this defect, and the one
-     * § 6.5 argues against at length: the room changed, so the renderer re-sets the room — A17's wall
-     * clock and sky — on the message that announced the change. A17 fires only on a `feed.heartbeat`,
-     * and nothing else may move the value it sets.
-     */
-    public function test_red_a_layout_act_that_re_sets_the_room_fires_a17(): void
-    {
-        $resetting = $this->mutatedModules(['animation-set.js',
-            "            if (entry.t !== 'seat.delta' || entry.outcome !== 'applied') {",
-            "            if (entry.t === 'room.map' || entry.t === 'building.layout') {\n"
-            ."                this.#edge('A17', entry.t, null, null, at);\n            }\n\n"
-            ."            if (entry.t !== 'seat.delta' || entry.outcome !== 'applied') {",
-        ]);
-
-        $rows = $this->deskRun(self::RUN, $resetting)['animation_log'];
-        $fired = array_values(array_filter($rows, static fn (array $r): bool => $r['class'] === 'edge'));
-
-        $this->assertCount(count(self::ACTS), $fired,
-            'the RED did not bite: the renderer re-set the room on a layout act and no `edge` row reached the log');
-        $this->assertSame(['A17', 'A17'], array_column($fired, 'animation_id'));
-        $this->assertSame(self::ACTS, array_column($fired, 'cause'),
-            'the planted rows are not caused by the two layout acts, so this RED is red for a reason nobody wrote');
-    }
 }

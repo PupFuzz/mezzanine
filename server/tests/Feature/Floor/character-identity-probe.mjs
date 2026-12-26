@@ -3,8 +3,7 @@
  * body the 2-D painter draws and every body the 3-D floor builds, over the same scenes, is the same character — the same
  * key handed to the character tree, drawn as the same species, so the same colourway, face, girth, size, tilt, worn
  * things and, for an intern, laptop. argv[2] is the client's `wire/` directory (the shipped one or a MUTATED COPY of the
- * tree); stdin carries `{ "scenes": [ { "run", "i", "scene" } ], "tree"? }` — `tree` the character tree's directory,
- * `resources/characters` by default or a mutated copy — and stdout is `{ "legs": { "<leg>": [defect, …] }, "printed": { … } }`.
+ * tree); stdin carries `{ "scenes": [ { "run", "i", "scene" } ] }` — and stdout is `{ "legs": { "<leg>": [defect, …] }, "printed": { … } }`.
  *
  * ⛔ BOTH SIDES ARE THE SHIPPED RENDERERS, NOT A RESTATEMENT OF THEM. The 2-D side is `floor/painter.js`'s `paint()` over a
  * fake DOM; the 3-D side is `floor/floor-world.js`'s `floorWorld()` handed to `floor3d/body-paint.js`'s `floorBodies()`,
@@ -50,7 +49,8 @@ const THREE = pathToFileURL(join(root, 'vendor', 'three', 'three.module.js')).hr
 
 registerHooks({ resolve: (specifier, context, next) => (specifier === 'three' ? { url: THREE, shortCircuit: true } : next(specifier, context)) });
 
-const { scenes, tree = join(HERE, '..', '..', '..', '..', 'resources', 'characters') } = JSON.parse(readFileSync(0, 'utf8'));
+const { scenes } = JSON.parse(readFileSync(0, 'utf8'));
+const tree = join(HERE, '..', '..', '..', '..', 'resources', 'characters');
 const C = await import(pathToFileURL(join(tree, 'index.js')).href);
 
 // ---- the fake page both renderers draw on ----

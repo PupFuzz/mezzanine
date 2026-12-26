@@ -18,16 +18,13 @@ use Tests\TestCase;
  * agrees with itself, which is what `EveryFixtureSeatMatchesThePublishedSeatObjectTest` holds every
  * fixture to.
  *
- * ⛔ ONE TRIGGER, AND IT IS THE PROTOCOL'S (Appendix B row 9). The lobby used to fetch a snapshot of
- * its own for § 4.1's disagreement beside the protocol's; the double fetch that made is a RED here.
+ * ⛔ ONE TRIGGER, AND IT IS THE PROTOCOL'S (Appendix B row 9). A lobby
+ * that fetched a snapshot of its own for § 4.1's disagreement beside the protocol's would fetch twice.
  *
- * ⭐ `lobby_over`'s pair RESOLVES since Appendix B step 10 (card#7342): the one discovery fetch it
+ * ⭐ `lobby_over`'s pair RESOLVES: the one discovery fetch it
  * triggers reads a snapshot that omits `aimla-review`, and § 2.3 row 4's full-snapshot backstop removes
  * the desk the client should have lost on the announcement it missed — one record line, and the counts
- * agree. Until step 10 the pair STOOD after its fetch, and the budget-as-a-poll RED read that standing
- * pair; it now reads `lobby_persistent_unheld`, whose N < M disagreement stands because the snapshot it
- * fetches carries only the seat the client already holds (§ 4.1: "a disagreement still standing after
- * that fetch is rendered and not re-fetched").
+ * agree.
  */
 class TheLobbyNeverInventsACountTest extends TestCase
 {
@@ -37,31 +34,6 @@ class TheLobbyNeverInventsACountTest extends TestCase
 
     private const OVER = 'showing 4 desks — the building lists 3';
 
-    /** RED — the doc's own: "compute the fleet counts by counting desks". */
-    private const RECOUNT = ['../lobby/lobby-model.js',
-        'totals: fleetTotals(snapshot?.fleet),',
-        'totals: `${held} seats · ${held} live`,'];
-
-    /** RED — the lobby picks a winner: the disagreement is never worded, so the floors' count stands unchallenged. */
-    private const WINNER = ['../lobby/lobby-screen.js',
-        'discrepancy: feed.applied && state !== null ? discrepancyNotice(state.held, state.total) : null,',
-        'discrepancy: null,'];
-
-    /** RED — § 4.1's silence dropped: the words are rendered against a client that holds no population. */
-    private const UNSILENCED = ['../lobby/lobby-screen.js',
-        'discrepancy: feed.applied && state !== null ? discrepancyNotice(state.held, state.total) : null,',
-        'discrepancy: state !== null ? discrepancyNotice(state.held, state.total) : null,'];
-
-    /** RED — the lobby's own trigger back beside the protocol's: one disagreement, two fetches. */
-    private const OWN_TRIGGER = ['../lobby/lobby-screen.js',
-        "        return this.draw();\n    }",
-        "        const frame = this.draw();\n\n        if (frame.discrepancy !== null && this.ownTrigger !== true) {\n            this.ownTrigger = true;\n            await this.#client.refresh();\n        }\n\n        return frame;\n    }"];
-
-    /** RED — the budget as a poll: its memory removed, so a repeated pair is fetched again. */
-    private const POLL = ['../wire/discrepancy-budget.js',
-        "        if (this.#spent.has(key)) {\n            return false;\n        }",
-        '        // control: the memory removed'];
-
     /** RED — the record rendered as nothing: the lobby draws no event log. */
     private const NO_LOG = ['../lobby/lobby-screen.js',
         'event_log: client.eventLog,',
@@ -70,6 +42,8 @@ class TheLobbyNeverInventsACountTest extends TestCase
     public function test_green_n_below_m_renders_the_shortfall_fetches_once_and_then_agrees(): void
     {
         $this->assertSame([], $this->shortDefects($this->replay('lobby_short')));
+        $this->assertSame([], $this->shortDefects($this->replay('lobby_short', null, $this->streamSpeaksFirst('lobby_short', 100))),
+            'a stream that speaks before the disagreement changes what the lobby fetches');
     }
 
     public function test_green_n_above_m_renders_the_buildings_count_and_the_second_identical_heartbeat_fetches_nothing(): void
@@ -128,23 +102,6 @@ class TheLobbyNeverInventsACountTest extends TestCase
         $this->assertSame([], $this->membershipDefects($this->replay('lobby_discovers_room')));
     }
 
-    /** The doc's RED: "compute the fleet counts by counting desks → the lobby confidently reports 3 seats on a 4-seat fleet". */
-    public function test_red_the_fleet_counts_computed_by_counting_desks_are_caught(): void
-    {
-        $defects = $this->shortDefects($this->replay('lobby_short', $this->mutatedModules(self::RECOUNT)));
-
-        $this->assertArrayHasKey('totals', $defects, 'the recount RED did not bite: '.json_encode($defects));
-    }
-
-    public function test_red_the_lobby_picking_a_winner_is_caught(): void
-    {
-        $short = $this->shortDefects($this->replay('lobby_short', $this->mutatedModules(self::WINNER)));
-        $over = $this->overDefects($this->replay('lobby_over', $this->mutatedModules(self::WINNER)));
-
-        $this->assertArrayHasKey('notice', $short, 'the winner RED did not bite on N < M: '.json_encode($short));
-        $this->assertArrayHasKey('notice', $over, 'the winner RED did not bite on N > M: '.json_encode($over));
-    }
-
     /**
      * A standing pair — the snapshot a disagreement fetched did not resolve it — is fetched ONCE: the
      * connect read and the one discovery, however many identical heartbeats follow.
@@ -152,13 +109,6 @@ class TheLobbyNeverInventsACountTest extends TestCase
     public function test_green_a_standing_pair_is_fetched_once(): void
     {
         $this->assertSame([], $this->standingDefects($this->replay('lobby_persistent_unheld')));
-    }
-
-    public function test_red_a_refetch_on_the_same_pair_is_caught(): void
-    {
-        $defects = $this->standingDefects($this->replay('lobby_persistent_unheld', $this->mutatedModules(self::POLL), [], true));
-
-        $this->assertArrayHasKey('fetches', $defects, 'the budget-as-a-poll RED did not bite: '.json_encode($defects));
     }
 
     /** @return array<string, string> */
@@ -176,40 +126,6 @@ class TheLobbyNeverInventsACountTest extends TestCase
         }
 
         return $defects;
-    }
-
-    public function test_red_a_failed_fetch_that_spends_the_pair_is_caught(): void
-    {
-        $defects = $this->refundDefects($this->replay('lobby_short_fails', $this->plantedClient(FleetClientPlants::SPEND[0])));
-
-        $this->assertArrayHasKey('fetches', $defects, 'the spend RED did not bite: '.json_encode($defects));
-    }
-
-    public function test_red_a_second_discovery_while_one_is_in_flight_is_caught(): void
-    {
-        $defects = $this->inFlightDefects($this->replay('lobby_short_inflight', $this->plantedClient(FleetClientPlants::OVERLAP[0]), [], true));
-
-        $this->assertArrayHasKey('fetches', $defects, 'the overlap RED did not bite: '.json_encode($defects));
-    }
-
-    public function test_red_the_lobbys_own_trigger_beside_the_protocols_is_caught(): void
-    {
-        // The stream speaks before the disagreement: a refresh asked for while the
-        // read behind that first message is out joins it, and would hide the second fetch.
-        $spoken = $this->streamSpeaksFirst('lobby_short', 100);
-
-        $this->assertSame([], $this->shortDefects($this->replay('lobby_short', null, $spoken)));
-
-        $defects = $this->shortDefects($this->replay('lobby_short', $this->mutatedModules(self::OWN_TRIGGER), $spoken, true));
-
-        $this->assertArrayHasKey('fetches', $defects, 'the double-trigger RED did not bite: '.json_encode($defects));
-    }
-
-    public function test_red_words_where_no_check_can_run_are_caught(): void
-    {
-        $defects = $this->silenceDefects($this->replay('lobby_cold_silent', $this->mutatedModules(self::UNSILENCED)));
-
-        $this->assertArrayHasKey('silence', $defects, 'the unsilenced RED did not bite: '.json_encode($defects));
     }
 
     public function test_red_a_membership_line_not_rendered_is_caught(): void

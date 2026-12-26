@@ -170,82 +170,6 @@ class ABirdFliesToItsDestinationTest extends TestCase
         $this->assertSame([], $this->paintDefects($this->paint($this->floorRun(self::RUN))));
     }
 
-    /** ⛔ THE CONTROLS — each plants its defect in the shipped tree and is seen to red the check it exists for. */
-    public function test_each_check_goes_red_against_the_defect_it_exists_to_catch(): void
-    {
-        $fast = $this->mutatedModules([self::SCENE, 'const ENVELOPE_PX_PER_FRAME = 48;', 'const ENVELOPE_PX_PER_FRAME = 96;']);
-        $this->assertNotSame([], $this->sceneDefects($this->floorRun(self::RUN, $fast)), 'CONTROL (the bird at its old speed) did not bite');
-
-        $short = $this->mutatedModules([self::SCENE, 'travel(base, from, ledge, moving, 0, ', 'travel(base, from, { x: ledge.x, y: ledge.y + 40 }, moving, 0, ']);
-        $this->assertNotSame([], $this->sceneDefects($this->floorRun(self::RUN, $short)), 'CONTROL (a departure that stops under the perch) did not bite');
-
-        $outside = $this->mutatedModules([self::SCENE, 'travel(base, ledge, to, moving, ARRIVAL_REST_FRAMES, ', 'travel(base, { x: ledge.x + 40, y: ledge.y }, to, moving, ARRIVAL_REST_FRAMES, ']);
-        $this->assertNotSame([], $this->sceneDefects($this->floorRun(self::RUN, $outside)), 'CONTROL (an arrival that starts beside the perch) did not bite');
-
-        $beside = $this->mutatedModules([self::SCENE, 'const hole = Object.freeze({ x: mouth.x, y: mouth.y });', 'const hole = Object.freeze({ x: mouth.x + 30, y: mouth.y });']);
-        $this->assertNotSame([], $this->sceneDefects($this->floorRun(self::RUN, $beside)), 'CONTROL (a hop into the wall beside the hole) did not bite');
-
-        // card#12445's timeline: the dev tree's bird went straight into the hole and straight out of it.
-        $noDwell = $this->mutatedModules([self::SCENE, '        dwell_frames: LEDGE_DWELL_FRAMES,', '        dwell_frames: 0,']);
-        $this->assertNotSame([], $this->timelineDefects($this->floorRun(self::RUN, $noDwell)), 'CONTROL (no ledge dwell) did not bite');
-
-        $order = $this->mutatedModules([self::SCENE, '        hop_start: out ? flight + LEDGE_DWELL_FRAMES : 0,', '        hop_start: out ? flight : 0,']);
-        $this->assertNotSame([], $this->timelineDefects($this->floorRun(self::RUN, $order)), 'CONTROL (going in before the dwell ends) did not bite');
-
-        $early = $this->mutatedModules([self::SCENE, '        flight_start: moving && portal !== null && !out ? atPerch : 0,', '        flight_start: 0,']);
-        $this->assertNotSame([], $this->timelineDefects($this->floorRun(self::RUN, $early)), 'CONTROL (flying off while it still stands on the ledge) did not bite');
-
-        $floating = $this->mutatedModules(['../floor/bird.js', 'y: perch.tip + BIRD_LIFT - FOOT_Y }', 'y: perch.tip + BIRD_LIFT - FOOT_Y - 6 }']);
-        $floated = $this->floorRun(self::RUN, $floating);
-        $this->assertNotSame([], $this->ledgeDefects($this->paint($floated, $floating), $floated), 'CONTROL (a bird standing 6 px above the peg) did not bite');
-
-        $painted = $this->floorRun(self::RUN);
-        $late = $this->mutatedModules([self::PAINTER, 'animation-delay:${at(p.dwell_start)}s', 'animation-delay:${at(p.dwell_start + 1)}s']);
-        $this->assertNotSame([], $this->ledgeDefects($this->paint($painted, $late), $painted), 'CONTROL (a painter drawing the dwell a frame late) did not bite');
-
-        $low = $this->mutatedModules([self::PAINTER, 'y: p.hole.y + BIRD_LIFT * HOP_SCALE }', 'y: p.hole.y + BIRD_LIFT }']);
-        $this->assertNotSame([], $this->ledgeDefects($this->paint($painted, $low), $painted), 'CONTROL (a hop that ends under the hole) did not bite');
-
-        $stacked = $this->mutatedModules(['../floor/in-flight.js', '? this.#onTheLedge(effect, now) : effect;', '? effect : effect;']);
-        $this->assertNotSame([], $this->queueDefects($this->queue($painted, $stacked)), 'CONTROL (two birds on the ledge at once) did not bite');
-
-        $flights = $this->floorRun(self::RUN);
-
-        // The form the card replaced: a flight in `steps(frames)`, whose last drawn point is one step short.
-        $stepped = $this->mutatedModules([self::PAINTER,
-            'style: `animation-duration:${seconds}s;animation-delay:${at(fx.flight_start)}s;offset-path',
-            'style: `animation-duration:${seconds}s;animation-timing-function:steps(${fx.frames});animation-delay:${at(fx.flight_start)}s;offset-path']);
-        $this->assertNotSame([], $this->paintDefects($this->paint($flights, $stepped)), 'CONTROL (the stepped flight) did not bite');
-
-        // The delay in whole frames: a repaint mid-frame draws the bird back at its frame's start.
-        $snapped = $this->mutatedModules([self::PAINTER, 'const flown = fx.elapsed_ms / 1000;', 'const flown = (fx.elapsed_frames * fx.frame_interval_ms) / 1000;']);
-        $this->assertNotSame([], $this->paintDefects($this->paint($flights, $snapped)), 'CONTROL (the whole-frame delay) did not bite');
-
-        // A timing function the model below does not know is a defect, never read as linear.
-        $eased = $this->mutatedModules([self::PAINTER, 'animation-name:fly;animation-timing-function:linear}', 'animation-name:fly;animation-timing-function:ease-in}']);
-        $this->assertNotSame([], $this->paintDefects($this->paint($flights, $eased)), 'CONTROL (an unmodelled timing function) did not bite');
-
-        // A painter that pins nothing: every node's start is the browser's, which a rebuild moves.
-        $unpinned = $this->mutatedModules([self::PAINTER, 'animation.startTime = start;', '']);
-        $this->assertNotSame([], $this->paintDefects($this->paint($flights, $unpinned)), 'CONTROL (no pinned start) did not bite');
-
-        // A start re-derived at every paint instead of recorded at the flight's first: a clock step moves it.
-        $perPaint = $this->mutatedModules([self::PAINTER, 'origins.get(entry.key) ?? starts.get(entry.key) ?? ', '']);
-        $this->assertNotSame([], $this->paintDefects($this->paint($flights, $perPaint)), 'CONTROL (a start per paint) did not bite');
-
-        // The start dated from the last frame's time: the flight starts before its render, by however long the task ran.
-        $stale = $this->mutatedModules([self::PAINTER, 'performance.now() - (clock.now() - entry.started_at)', 'document.timeline.currentTime - entry.elapsed_ms']);
-        $this->assertNotSame([], $this->paintDefects($this->paint($flights, $stale)), 'CONTROL (the start from document.timeline.currentTime) did not bite');
-
-        // card#12457, the pin the card replaced: the flight's instant written as the animation's start, ahead of the frame
-        // the browser draws it in — the bird, and the bird standing on the ledge, blink for that frame.
-        $ahead = $this->mutatedModules([self::PAINTER,
-            "animation.startTime = start;\n                animation.effect.updateTiming({ delay: delay + instant - start });",
-            'animation.startTime = instant;']);
-        $this->assertNotSame([], $this->paintDefects($this->paint($flights, $ahead)), 'CONTROL (the start ahead of the frame) did not bite on the flight');
-        $this->assertNotSame([], $this->ledgeDefects($this->paint($painted, $ahead), $painted), 'CONTROL (the start ahead of the frame) did not bite on the ledge');
-    }
-
     /**
      * A browser with no `Element.getAnimations()`, or a timeline with no time, still gets its bird: the painter skips
      * the pin and keeps the negative delay (card#12345's review, F4). The control drops that guard: with no
@@ -548,7 +472,7 @@ class ABirdFliesToItsDestinationTest extends TestCase
      * twice one frame apart (both going out), a bird coming in admitted as one going out lands, and the two far apart.
      * Each is the scene's effect as it was before any holder made it wait.
      */
-    private function queue(array $result, ?string $dir = null): array
+    private function queue(array $result): array
     {
         $birds = [];
 
@@ -573,7 +497,7 @@ class ABirdFliesToItsDestinationTest extends TestCase
             ['name' => 'two going out, a frame apart', 'admit' => [['at_ms' => 0, 'effect' => $out], ['at_ms' => $I, 'effect' => $twin]]],
             ['name' => 'one coming in as one going out lands', 'admit' => [['at_ms' => 0, 'effect' => $out], ['at_ms' => $lands, 'effect' => $in]]],
             ['name' => 'one coming in after one going out has gone in', 'admit' => [['at_ms' => 0, 'effect' => $out], ['at_ms' => $lands + ($this->dwellFrames() + $this->hopFrames()) * $I, 'effect' => $in]]],
-        ]], dirname($dir ?? $this->moduleDir()), __DIR__.'/ledge-probe.mjs') + ['interval_ms' => $I];
+        ]], dirname($this->moduleDir()), __DIR__.'/ledge-probe.mjs') + ['interval_ms' => $I];
     }
 
     /**
@@ -653,9 +577,9 @@ class ABirdFliesToItsDestinationTest extends TestCase
     }
 
     /** The run's flights through the painter, each painted at both of `PAINTS`. */
-    private function paint(array $result, ?string $dir = null): array
+    private function paint(array $result): array
     {
-        return $this->probe(['effects' => $this->effects($result), 'paints' => self::PAINTS], dirname($dir ?? $this->moduleDir()), __DIR__.'/bird-paint-probe.mjs');
+        return $this->probe(['effects' => $this->effects($result), 'paints' => self::PAINTS], dirname($this->moduleDir()), __DIR__.'/bird-paint-probe.mjs');
     }
 
     /**

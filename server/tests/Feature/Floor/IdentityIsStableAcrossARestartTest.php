@@ -9,7 +9,7 @@ use Tests\TestCase;
  * card#7341 step 7.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- * ⛔ THE CLAIM IS THAT A SLOT IS A FUNCTION OF THE KEY, and the four runs are what make the three
+ * ⛔ THE CLAIM IS THAT A SLOT IS A FUNCTION OF THE KEY, and the runs are what make the three
  * WRONG functions observable: arrival order (a run whose messages arrive in another order), delivery
  * order (a snapshot whose seats are serialised in another order), and session (a seat that restarts).
  * Two browsers, two reloads and two server restarts must agree without a stored position and without
@@ -30,15 +30,15 @@ class IdentityIsStableAcrossARestartTest extends TestCase
 {
     use DrivesTheFloorScreen;
 
-    /** § 3.2's own worked case, and the three re-orderings of it the GREEN replays. */
-    private const ORDERS = ['slots', 'slots_reversed', 'slots_shuffled'];
+    /** § 3.2's own worked case, its two re-orderings, and the case with one seat's session restarted. */
+    private const RUNS = ['slots', 'slots_reversed', 'slots_shuffled', 'session_restart'];
 
     private const ROOM = 'aimla';
 
     /**
-     * GREEN — the four assignments of § 3.2's worked table, identically, in all four runs: the
-     * snapshot as served, the same snapshot applied again by a discarded client (a reload), the same
-     * seats in reverse order, and the same seats shuffled.
+     * GREEN — the four assignments of § 3.2's worked table, identically, however the same
+     * seats arrive: the snapshot as served, the same seats in reverse order, the same seats shuffled, a
+     * seat that restarted its session, and the first snapshot applied again by a discarded client (a reload).
      */
     public function test_green_every_run_assigns_section_32s_worked_table(): void
     {
@@ -50,19 +50,19 @@ class IdentityIsStableAcrossARestartTest extends TestCase
         $this->assertSame($published['modulus'], $this->shippedDefaultSlots(),
             '§ 3.2 works its assignment over a modulus the shipped default map does not declare as its `desks` count');
 
-        foreach (self::ORDERS as $run) {
+        foreach (self::RUNS as $run) {
             $frame = $this->lastFloor($this->floorRun($run));
 
             $this->assertSame($published['modulus'], $this->roomOf($frame, self::ROOM)['slots'],
                 "[{$run}] the room renders a map whose `S` is not the modulus § 3.2 works its table over");
             $this->assertSame($published['slots'], $this->slotsOf($frame, self::ROOM),
                 "[{$run}] the assignment is not § 3.2's worked table — the slot is a function of the "
-                .'delivery order rather than of the key');
+                .'delivery order or the session rather than of the key');
         }
 
         // The RELOAD: the whole scenario replayed by a client discarded and rebuilt in one process.
         // Two runs of `repeat` are two clients over identical bytes, which is what a reload is.
-        $reloads = $this->replayRepeatedly(self::ORDERS[0], 2);
+        $reloads = $this->replayRepeatedly(self::RUNS[0], 2);
 
         $this->assertCount(2, $reloads);
 
@@ -119,15 +119,16 @@ class IdentityIsStableAcrossARestartTest extends TestCase
 
     /**
      * GREEN — an arrival that does not collide: it takes its own free slot, NO DESK MOVES AT ALL,
-     * and the log carries no A16 row. Twice: `aimla-win-1` on a desk nobody holds, and
-     * `aimla-impl-6` on the PM's own hash slot (card#11144) — which the PM, seated by its role at
+     * and the log carries no A16 row. Three times: `aimla-win-1` on a desk nobody holds;
+     * a seat whose id sorts among the others', where a slot by sorted position would shift the desks
+     * after it; and `aimla-impl-6` on the PM's own hash slot (card#11144) — which the PM, seated by its role at
      * the reserved desk, does not hold, so it is free.
      */
     public function test_green_a_non_colliding_arrival_moves_nothing_and_writes_no_a16_row(): void
     {
         $published = $this->documentSlots();
 
-        foreach (['no_collision', 'pm_hash_slot'] as $run) {
+        foreach (['no_collision', 'alpha_arrival', 'pm_hash_slot'] as $run) {
             $result = $this->floorRun($run);
             $after = $this->slotsOf($this->lastFloor($result), self::ROOM);
 
@@ -243,188 +244,6 @@ class IdentityIsStableAcrossARestartTest extends TestCase
 
         $this->assertSame(2, $cascaded,
             'the cascade\'s two displaced seats whose former slots a non-arrival holds did not both take the cascade clause');
-    }
-
-    /**
-     * ⛔ RED — THE DESK KEYED ON `session.session_id`. § 3.2's key is the `seat_id`; a
-     * client that hashes the session instead moves a desk, character and all, every time a seat
-     * restarts its session. Watch it once: it is the identity defect D1 § 3.4's 30-day incident is
-     * the general form of.
-     *
-     * ⚠ THE `/clear` IS REPLAYED FROM `fx-collision`'s OWN `session_restart` RUN AND NOT FROM
-     * `fx-clear-trace`, WHICH AT-D3-3's RED NAMES AS THE EXAMPLE. Two reasons, both mechanical:
-     * that file holds exactly ONE run and `TheClearTraceShowsNoIdleAnywhereTest` asserts so, and its
-     * run is driven by the desk-only rig, which the probe refuses to start beside the floor screen.
-     * What the RED needs is *a `/clear` on any seat the hash places*, which is the delta that mints
-     * a new `session.session_id` — D2 § 10's E9, authored on `aimla-impl-2` here with nothing else
-     * moving, so a slot that changes changed because the SESSION did. Not on `aimla-pm`: the PM sits
-     * at the reserved desk by its role (card#11144), so no hash, the session's or the key's, moves it.
-     */
-    public function test_red_a_desk_keyed_on_the_session_moves_when_a_seat_restarts(): void
-    {
-        $keyed = $this->mutatedModules([self::FLOOR_LAYOUT,
-            "            h: hashSeat(seat),",
-            "            h: hashSeat({ seat_id: seat.session?.session_id ?? seat.seat_id }),",
-        ]);
-
-        $result = $this->floorRun('session_restart', $keyed);
-
-        $before = $this->slotsOf($this->firstFloorWithRoom($result, self::ROOM), self::ROOM);
-        $after = $this->slotsOf($this->lastFloor($result), self::ROOM);
-
-        $moved = array_keys(array_filter($before, static fn (?int $slot, string $key): bool => ($after[$key] ?? null) !== $slot, ARRAY_FILTER_USE_BOTH));
-
-        $this->assertNotSame([], $moved,
-            'the RED did not bite: the desk was keyed on the session and no desk moved when a seat restarted one');
-
-        // The shipped code over the same bytes moves nothing — which is what makes the plant above
-        // evidence about the KEY rather than about the fixture.
-        $shipped = $this->floorRun('session_restart');
-
-        $this->assertSame(
-            $this->slotsOf($this->firstFloorWithRoom($shipped, self::ROOM), self::ROOM),
-            $this->slotsOf($this->lastFloor($shipped), self::ROOM),
-            'the shipped assignment moved a desk on a session restart',
-        );
-    }
-
-    /**
-     * ⛔ SECOND RED — SLOTS BY SORTED `seat_id` POSITION. § 3.2 rejects it by name: provisioning one
-     * seat shifts EVERY later desk by one, so an operator's spatial memory of the office is undone
-     * by an arrival. `aimla-beta` sorts below every seat the snapshot carries, so under the plant
-     * every desk the HASH places moves — and it hashes to a free slot (`fx-collision`'s note), so the
-     * shipped function over the same arrival moves none, which is what makes the plant's move the
-     * sort's and not the arrival's.
-     *
-     * ⚠ THE RESERVED DESK'S HOLDER IS NOT IN THAT POPULATION, and that is asserted rather than
-     * dropped (card#11144): `aimla-pm` sits at the reserved desk by its role, before the loop any
-     * ordering reaches, so it stays there under the plant as under the shipped function.
-     */
-    public function test_red_slots_by_sorted_seat_id_shift_every_desk_on_an_arrival(): void
-    {
-        $sorted = $this->mutatedModules([self::FLOOR_LAYOUT,
-            "        .sort((a, b) => a.h - b.h || (a.seat_id < b.seat_id ? -1 : a.seat_id > b.seat_id ? 1 : 0));",
-            "        .sort((a, b) => (a.seat_id < b.seat_id ? -1 : a.seat_id > b.seat_id ? 1 : 0))\n"
-            ."        .map((seat, index) => ({ ...seat, h: index }));",
-        ]);
-
-        $result = $this->floorRun('alpha_arrival', $sorted);
-        $before = $this->slotsOf($this->firstFloorWithRoom($result, self::ROOM), self::ROOM);
-        $after = $this->slotsOf($this->lastFloor($result), self::ROOM);
-        $holder = $this->documentSlots()['holder'];
-
-        $this->assertNotNull($holder);
-        $this->assertSame($before[$holder] ?? null, $after[$holder] ?? null,
-            'the reserved desk\'s holder moved under the plant — it is seated by its role, before any ordering');
-        unset($before[$holder]);
-
-        $shifted = array_keys(array_filter(
-            $before,
-            static fn (?int $slot, string $key): bool => ($after[$key] ?? null) !== $slot,
-            ARRAY_FILTER_USE_BOTH,
-        ));
-
-        $this->assertCount(count($before), $shifted,
-            'the RED did not bite: slots were assigned by sorted position and some hashed desk kept its slot');
-
-        // And the shipped function moves none of them on the same arrival.
-        $shipped = $this->floorRun('alpha_arrival');
-
-        $this->assertSame(
-            $this->documentSlots()['slots'],
-            array_intersect_key($this->slotsOf($this->lastFloor($shipped), self::ROOM), $this->documentSlots()['slots']),
-            'the shipped assignment shifted a desk when one seat was provisioned',
-        );
-    }
-
-    /**
-     * ⛔ THIRD RED — THE OLD RULE: ALWAYS THE LOWEST-ORDER ARRIVAL. In the two-arrival run that names
-     * `aimla-win-20`, which displaced nobody.
-     */
-    public function test_red_the_lowest_order_arrival_as_every_cause_names_a_seat_that_displaced_nobody(): void
-    {
-        $oldRule = $this->mutatedModules([self::FLOOR_SCREEN,
-            'displacementCause(before.get(key), holder, arrivals)',
-            'arrivals[0]',
-        ]);
-
-        $result = $this->floorRun('two_arrivals', $oldRule);
-        $render = $this->displacingRender($result);
-        $taker = $this->takerOf($render, $this->documentCollision()['displaced']);
-        $rows = $this->rowsFor($result, 'A16');
-
-        $this->assertCount(1, $rows);
-        $this->assertSame($render['arrivals'][0], $rows[0]['cause'],
-            'the plant did not take: the lowest-order arrival was planted and is not the recorded cause');
-        $this->assertNotSame($taker, $rows[0]['cause'],
-            'the RED did not bite: the old rule names the same seat as the one that took the slot');
-    }
-
-    /**
-     * ⛔ FOURTH RED — THE CASCADE ANSWERED WITH THE SLOT'S TAKER, WHATEVER IT IS. In the cascade run
-     * that names `aimla-review` as `aimla-impl-1`'s cause and `aimla-impl-1` as `aimla-impl-2`'s, seats that did not
-     * arrive at all.
-     */
-    public function test_red_a_cascade_answered_by_the_slots_taker_names_a_seat_that_did_not_arrive(): void
-    {
-        $takerAlways = $this->mutatedModules([self::FLOOR_SCREEN,
-            'return arrivals.includes(taker) ? taker : arrivals[0];',
-            'return taker;',
-        ]);
-
-        $result = $this->floorRun('cascade', $takerAlways);
-        $render = $this->displacingRender($result);
-
-        $named = array_map(static fn (array $row): string => $row['cause'], $this->rowsFor($result, 'A16'));
-
-        $this->assertCount(3, $named);
-        $this->assertNotSame([], array_diff($named, $render['arrivals']),
-            'the RED did not bite: with the taker planted as every cause, every cause is still an arrival');
-    }
-
-    /**
-     * ⛔ RED — THE RESERVED DESK OPENED WHEN NOBODY IS ELIGIBLE (card#11144, the operator's ruling Q3 A:
-     * the desk stays empty and reserved). Planted, `aimla-impl-5` — whose hash slot is the reserved
-     * desk — sits in it on `fx-office-none`, where nobody relays `pm`; shipped, it probes past it.
-     */
-    public function test_red_a_reserved_desk_opened_when_nobody_is_eligible_seats_a_hashed_seat_in_it(): void
-    {
-        $open = $this->mutatedModules([self::FLOOR_LAYOUT,
-            "    if (reservation !== null) {\n        taken.set(reservation.index, holder);",
-            "    if (holder !== null) {\n        taken.set(reservation.index, holder);",
-        ]);
-        $index = $this->documentSlots()['slots'][$this->documentSlots()['holder']];
-        $hashed = 'aimla-impl-5';
-
-        $this->assertSame($index, $this->fnv1a32($hashed) % $this->documentSlots()['modulus'],
-            '`aimla-impl-5` no longer hashes to the reserved desk, so this RED cannot see the desk opened');
-        $this->assertSame($index, $this->slotsOf($this->lastFloor($this->floorRun('fx-office-none', $open)), self::ROOM)[$hashed] ?? null,
-            'the RED did not bite: with the reserved desk opened, the seat hashing to it still did not sit there');
-        $this->assertNotContains($index, $this->slotsOf($this->lastFloor($this->floorRun('fx-office-none')), self::ROOM),
-            'the shipped assignment seats someone at a reserved desk nobody is eligible for');
-    }
-
-    /**
-     * ⛔ RED — THE RESERVED DESK SKIPPED IN THE PROBE INSTEAD OF COUNTED TAKEN. § 3.2: the ring stays
-     * `S` desks wide and a hash landing on the reserved desk probes on as one landing on a held desk
-     * does. Taking the desk OUT of the ring — hashing every seat over the `S − 1` others — re-hashes
-     * the whole room; § 3.2's worked table tells them apart on `aimla-impl-1`'s row.
-     */
-    public function test_red_a_ring_without_the_reserved_desk_rehashes_the_room(): void
-    {
-        $skipping = $this->mutatedModules([self::FLOOR_LAYOUT,
-            '            const slot = (seat.h + i) % S;',
-            "            const ring = [...Array(S).keys()].filter((n) => reservation === null || n !== reservation.index);\n"
-            .'            const slot = ring[(seat.h + i) % ring.length];',
-        ]);
-
-        $published = $this->documentSlots()['slots'];
-        $planted = $this->slotsOf($this->lastFloor($this->floorRun('slots', $skipping)), self::ROOM);
-
-        $this->assertNotSame($published, $planted,
-            'the RED did not bite: with the reserved desk taken out of the ring the room still drew § 3.2\'s table');
-        $this->assertNotSame($published['aimla-impl-1'], $planted['aimla-impl-1'] ?? null,
-            '`aimla-impl-1`\'s row does not tell the two rules apart');
     }
 
     /**

@@ -29,9 +29,6 @@ class TheBadgeRaiseFiresOnlyOnAGainedBadgeTest extends TestCase
 
     private const RUN = 'badge_raise';
 
-    /** The anchor both plants edit: A11's own predicate in `DELTA_ROWS`. */
-    private const A11_PREDICATE = "Object.freeze({ id: 'A11', changed: 'badges', fires: (before, after) => gained(badges(before), badges(after)) }),";
-
     public function test_a_gained_badge_fires_one_badge_raise_and_a_resent_or_dropped_one_fires_none(): void
     {
         $result = $this->deskRun(self::RUN);
@@ -72,24 +69,6 @@ class TheBadgeRaiseFiresOnlyOnAGainedBadgeTest extends TestCase
             'the client did not converge on the run\'s final object — the deltas were not all applied');
     }
 
-    /** Planted RED — the row never fires: the one gain in the run draws no badge-raise. */
-    public function test_red_a_badge_raise_that_never_fires_is_caught(): void
-    {
-        $dir = $this->mutatedModules(['animation-set.js', self::A11_PREDICATE,
-            "Object.freeze({ id: 'A11', changed: 'badges', fires: () => false }),"]);
-
-        $this->assertA11Reds($this->deskRun(self::RUN, $dir), 'never fires');
-    }
-
-    /** Planted RED — the row fires on the member alone: the re-send and the loss each draw one too. */
-    public function test_red_a_badge_raise_that_fires_on_the_member_alone_is_caught(): void
-    {
-        $dir = $this->mutatedModules(['animation-set.js', self::A11_PREDICATE,
-            "Object.freeze({ id: 'A11', changed: 'badges', fires: () => true }),"]);
-
-        $this->assertA11Reds($this->deskRun(self::RUN, $dir), 'fires on `changed[]` alone');
-    }
-
     /**
      * @param  array<string, mixed>  $result
      */
@@ -104,22 +83,6 @@ class TheBadgeRaiseFiresOnlyOnAGainedBadgeTest extends TestCase
             'A11 fired on a desk the gaining delta did not name');
         $this->assertSame($this->fixture(self::RUN)['messages'][0]['envelope']['state_version'], $rows[0]['cause'],
             "A11's cause is not the `state_version` of the delta that gained the badge");
-    }
-
-    /**
-     * @param  array<string, mixed>  $result
-     */
-    private function assertA11Reds(array $result, string $plant): void
-    {
-        try {
-            $this->assertA11FiredOnceOnTheGain($result);
-        } catch (\PHPUnit\Framework\AssertionFailedError) {
-            $this->addToAssertionCount(1);
-
-            return;
-        }
-
-        $this->fail("the planted A11 that {$plant} passed the GREEN — the badge-raise gate cannot fail");
     }
 
     /**

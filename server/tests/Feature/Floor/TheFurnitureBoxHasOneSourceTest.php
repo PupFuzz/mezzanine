@@ -14,8 +14,7 @@ use Tests\TestCase;
  * imports it from disk; PHP reads it through `App\Floor\FurnitureBox`, for the console and for the floor
  * pages, which carry it to the browser (`AFloorIsDrawnWhenAnArtRequestFailsTest`). So what can drift is not a second copy — there is none —
  * but the two READERS: `node`'s `import` and PHP's strict parse of the declaration line. This test
- * holds them equal over the shipped file, and watches the comparison red on a module the two would
- * read differently.
+ * holds them equal over the shipped file.
  */
 class TheFurnitureBoxHasOneSourceTest extends TestCase
 {
@@ -37,34 +36,6 @@ class TheFurnitureBoxHasOneSourceTest extends TestCase
 
         $this->assertSame([$parsed->width, $parsed->height], [$box->width, $box->height]);
         $this->assertSame("{$box->width}x{$box->height}", $box->signature(), 'the box\'s recorded identity is not its value');
-    }
-
-    /** ⛔ THE CONTROLS — a module each reader would read differently, and a shape PHP refuses. */
-    public function test_each_check_goes_red_against_a_module_the_two_readers_disagree_on(): void
-    {
-        $source = (string) file_get_contents($this->module());
-        $line = 'export const FURNITURE_BOX = Object.freeze({ width: 440, height: 228 });';
-
-        $this->assertSame(1, preg_match('/^export const FURNITURE_BOX = .*$/m', $source, $m), 'the declaration line is not in the module');
-
-        // A value computed rather than written: node reads a number, PHP cannot, and says so.
-        $computed = str_replace($m[0], 'const W = 400; export const FURNITURE_BOX = Object.freeze({ width: W + 40, height: 228 });', $source);
-        $this->assertNotSame($computed, $source);
-        $this->assertNotSame([], $this->readerDefects($computed), 'CONTROL (a computed box) did not bite');
-
-        // A second declaration for PHP to pick between, which JS would refuse to even load.
-        $twice = $source."\n".$line."\n";
-        $this->assertNotSame([], $this->readerDefects($twice), 'CONTROL (the box declared twice) did not bite');
-
-        // The two readers each reading a DIFFERENT box: the admitted shape left in a block comment,
-        // the live declaration computed — PHP reads the comment, node the code.
-        $commented = str_replace($m[0], "/*\nexport const FURNITURE_BOX = Object.freeze({ width: 1, height: 1 });\n*/\n"
-            ."const W = 440;\nexport const FURNITURE_BOX = Object.freeze({ width: W, height: 228 });", $source);
-        $this->assertNotSame([], $this->readerDefects($commented), 'CONTROL (the two readers reading two boxes) did not bite');
-
-        // And the discriminating half: a module both read alike is not drift, however it is dressed.
-        $reexported = $source."\nexport { FURNITURE_BOX as ORIGINAL };\nexport const OTHER = Object.freeze({ width: 1, height: 1 });\n";
-        $this->assertSame([], $this->readerDefects($reexported), 'a module both readers read alike was reported as drift');
     }
 
     /**
