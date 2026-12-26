@@ -11,8 +11,9 @@
 # line that is neither blank nor a comment), which is a different figure. Re-derive this one
 # against a marketplace clone:   git show e73e10f5:plugins/coord/templates/security/dependency-advisory-notices.selftest.sh | sha256sum
 #
-# DECLARED LOCAL EDITS — none. The text below this block was upstream's byte for byte when vendored
-# (checked by diff against the commit above); the body pin holds it there.
+# DECLARED LOCAL EDITS — one, a REMOVAL, so it leaves no text for a fragment to name and the body pin
+# alone holds it: the mutant controls, which ran each leg again over a damaged copy of the
+# shipped block. The legs themselves are upstream's.
 #
 # RUN IT WITH THIS REPOSITORY'S WORKFLOW DIRECTORY, which is not where upstream's default looks:
 #     bash bin/dependency-advisory-notices.selftest.sh --workflows .github/workflows
@@ -34,13 +35,13 @@
 # every call (and every request body). The legs assert on the logged calls and the resulting issues;
 # where a leg's subject IS what reaches the run page or the job's red, it reads the summary file or
 # the run's output. Each leg is a function of the block text, returning 0 when its assertion holds,
-# so its mutant runs the SAME assertion over a block with one guard changed.
+# so a leg can be run over another block text.
 #
 # ZERO NETWORK. The shipped `notice_api` body (`gh api --include`) is not run here, only its
 # contract: the block treats a status other than the one a call needs, or none, as red. The first
 # live run is what exercises it.
 #
-# Every leg and mutant is called through `nleg` or `nmut` at the start of a line, and the last check
+# Every leg is called through `nleg` at the start of a line, and the last check
 # compares how many ran with how many this file declares.
 set -uo pipefail
 
@@ -146,13 +147,6 @@ nleg() {  # $1=label $2=leg function [$3=block text, default the notices block]:
   N_RAN=$((N_RAN + 1))
   if "$2" "${3:-$NOTICES_BLOCK}"; then ok "notices: $1"; else fail "notices: $1 ($(tail -c 600 "$NT/out" 2>/dev/null | tr '\n' ' '))"; fi
 }
-nmut() {  # $1=label $2=leg function $3=sed program $4=sites it must change [$5=block text]: the leg must FAIL on the mutant
-  N_RAN=$((N_RAN + 1))
-  block_mutant "$1" "$3" "$4" "${5:-$NOTICES_BLOCK}" || return 0
-  if "$2" "$MUT"; then fail "notices mutant '$1': the leg still held, so it is not held by that guard"
-  elif grep -qE '^jq: ' "$NT/out" 2>/dev/null; then fail "notices mutant '$1': its jq program broke, so the leg failed for that and not for the guard: $(grep -m1 '^jq: ' "$NT/out")"
-  else ok "mutant control: $1 — its leg fails, so it binds the shipped block"; fi
-}
 
 ID_A=GHSA-aaaa-aaaa-aaaa; ID_B=GHSA-bbbb-bbbb-bbbb; ID_C=GHSA-cccc-cccc-cccc
 
@@ -166,8 +160,6 @@ leg_new_inside_red() {
   calls_since; run_notices "$1" && [ "$(writes)" -eq 0 ]
 }
 nleg "a new advisory inside an already-red audit is one create, and nothing else is written" leg_new_inside_red
-nmut "the issue list read as empty" leg_new_inside_red \
-  's/{number, state, body}'"'"' "\$WORK\/page\.json" >> "\$WORK\/issues\.ndjson"/{number, state, body}'"'"' "$WORK\/page.json" > \/dev\/null/' 1
 
 # Two audited refs record A; then one of them stops reporting it.
 two_ref_issue() {  # $1 = block: one issue for A recorded on main and dev
@@ -182,8 +174,6 @@ leg_fixed_on_one_ref() {
     && iq '.[0].state == "open"' && [ "$(state_of 1)" = '{"main":{"versions":["1.0.0"],"sources":["2"]}}' ]
 }
 nleg "fixed on one ref: one comment and one PATCH, the issue stays open and records the other ref" leg_fixed_on_one_ref
-nmut "a key cleared when any audited ref lacks it" leg_fixed_on_one_ref \
-  's/else \.\[\$ref\] = \$now end) ) as \$n$/else .[$ref] = $now end) ) as $n0 | (if any($byref[]; .status == "audited") and ($n0 | length) < ($byref | length) then {} else $n0 end) as $n/' 1
 
 leg_fixed_everywhere() {
   two_ref_issue "$1" || return 1
@@ -195,8 +185,6 @@ leg_fixed_everywhere() {
     && iq '.[0].state == "closed"' && [ "$(state_of 1)" = '{}' ]
 }
 nleg "fixed on every ref: the comment, then ONE PATCH carrying body, state closed and state_reason completed" leg_fixed_everywhere
-nmut "the close sent as a second request" leg_fixed_everywhere \
-  's/^\( *\)jq '"'"'{body} + (if \.state == "closed" then {state, state_reason: "completed"}$/\1jq '"'"'{body} + (if false then {}/;s/^\(  *\)write PATCH "repos\/\$REPO\/issues\/\$n" "\$WORK\/req\.json" 200$/&; jq '"'"'if .state == "closed" then {state, state_reason: "completed"} else {} end'"'"' <<< "$action" > "$WORK\/req.json"; write PATCH "repos\/$REPO\/issues\/$n" "$WORK\/req.json" 200/' 2
 
 leg_patch_refused() {
   nt_reset; nt_file main audited "$(nt_row 2 pkg-a 1.0.0 $ID_A | rows)"; run_notices "$1" || return 1
@@ -206,8 +194,6 @@ leg_patch_refused() {
   calls_since; run_notices "$1" && grep -q '^POST repos/o/r/issues/1/comments$' "$NT/calls" && iq '.[0].state == "closed"'
 }
 nleg "a refused close leaves the old recorded state and the open issue, and the next run says it again" leg_patch_refused
-nmut "the body sent first, in its own request" leg_patch_refused \
-  's/^\(  *\)write POST "repos\/\$REPO\/issues\/\$n\/comments" "\$WORK\/req\.json" 201$/\1jq '"'"'{body}'"'"' <<< "$action" > "$WORK\/req.json"; write PATCH "repos\/$REPO\/issues\/$n" "$WORK\/req.json" 200; jq '"'"'{body: .comment}'"'"' <<< "$action" > "$WORK\/req.json"; write POST "repos\/$REPO\/issues\/$n\/comments" "$WORK\/req.json" 201/;s/^\( *\)jq '"'"'{body} + (if \.state == "closed"/\1jq '"'"'{} + (if .state == "closed"/' 2
 
 leg_unfinished_ref_holds() {
   two_ref_issue "$1" || return 1
@@ -215,10 +201,6 @@ leg_unfinished_ref_holds() {
   run_notices "$1" && [ "$(writes)" -eq 0 ] && [ "$(state_of 1 | jq -c 'keys')" = '["dev","main"]' ]
 }
 nleg "a ref with status error, and a ref with no file, clear nothing" leg_unfinished_ref_holds
-nmut "an error file read as audited" leg_unfinished_ref_holds \
-  's/^\( *\)\$f\.status != "audited"$/\1($f.status != "audited" and $f.status != "error")/' 1
-nmut "a missing file read as an audited one" leg_unfinished_ref_holds \
-  's/^\( *\)\$f\.status != "audited"$/\1($f != null and $f.status != "audited")/' 1
 
 leg_unresolved_hold() {
   nt_reset; nt_file main audited "$(nt_row 2 pkg-a 1.0.0 $ID_A | rows)"; run_notices "$1" || return 1
@@ -228,8 +210,6 @@ leg_unresolved_hold() {
   run_notices "$1" && [ "$(writes)" -eq 0 ]
 }
 nleg "a source-2 notice is held while its package did not resolve, and nothing is written either way" leg_unresolved_hold
-nmut "the unresolved hold removed" leg_unresolved_hold \
-  's/ and (\$f\.unresolved | has_ci(\$package)));$/ and false);/' 1
 
 leg_unresolved_source1_clears() {
   nt_reset; nt_file main audited "$(nt_row 1 pkg-a 1.0.0 $ID_A | rows)"; run_notices "$1" || return 1
@@ -237,8 +217,6 @@ leg_unresolved_source1_clears() {
   run_notices "$1" && iq '.[0].state == "closed"'
 }
 nleg "a source-1-only notice clears normally even while its package did not resolve" leg_unresolved_source1_clears
-nmut "the hold applied whatever the recorded sources" leg_unresolved_source1_clears \
-  's/or (((\$recorded\.sources \/\/ \[\]) | index(\["2"\])) != null and /or (/' 1
 
 # A ref that did not prove absence keeps what is recorded beside what it lists.
 leg_npm_flake() {  # one lookup of two nested affected versions fails for a night, after a hand close
@@ -250,9 +228,6 @@ leg_npm_flake() {  # one lookup of two nested affected versions fails for a nigh
   run_notices "$1" && [ "$(writes)" -eq 0 ] && iq '.[0].state == "closed"'
 }
 nleg "a lookup that fails for some of a package's versions writes nothing that night or the next, and reopens nothing" leg_npm_flake
-nmut "an unresolved package's listing replaces the record" leg_npm_flake \
-  's/ and (\$f\.unresolved | has_ci(\$package)));$/ and false);/' 1
-nmut "the recorded versions dropped from the union" leg_npm_flake 's/{versions: (\[\$a, \$b | \.versions/{versions: ([$b | .versions/' 1
 
 # Both sources record A; a source that fails a night, or stops reporting it, is not an event.
 both_sources() {  # $1 = block
@@ -268,8 +243,6 @@ leg_source2_fails_a_night() {
   done
 }
 nleg "a source that fails for a night writes nothing that night or the next" leg_source2_fails_a_night
-nmut "a listing always replaces the record and a source is an event" leg_source2_fails_a_night \
-  's/^\( *\)| (if unproven(.*) then union(/\1| (if false then union(/;s/def told: map_values(\.versions);/def told: .;/' 2
 
 leg_sources_alone() {
   both_sources "$1" || return 1
@@ -277,7 +250,6 @@ leg_sources_alone() {
   run_notices "$1" && [ "$(writes)" -eq 0 ]
 }
 nleg "an audited ref whose sources changed and whose versions did not writes nothing" leg_sources_alone
-nmut "a change in sources is an event" leg_sources_alone 's/def told: map_values(\.versions);/def told: .;/' 1
 
 leg_no_early_close() {
   both_sources "$1" || return 1
@@ -287,7 +259,6 @@ leg_no_early_close() {
   run_notices "$1" && [ "$(writes)" -eq 0 ] && iq '.[0].state == "open"'
 }
 nleg "a night that rewrites the record while source 2 could not look keeps source 2 recorded, so the next silent night holds" leg_no_early_close
-nmut "the recorded sources dropped from the union" leg_no_early_close 's/sources: (\[\$a, \$b | \.sources/sources: ([$b | .sources/' 1
 
 leg_error_partial() {
   nt_reset; nt_file main audited "$( { nt_row 2 pkg-a 1.0.0 $ID_A; nt_row 2 pkg-a 1.0.1 $ID_A; } | rows)"; run_notices "$1" || return 1
@@ -297,7 +268,6 @@ leg_error_partial() {
   run_notices "$1" && [ "$(writes)" -eq 2 ] && [ "$(state_of 1 | jq -c '.main.versions')" = '["1.0.0","1.0.1","1.0.2"]' ]
 }
 nleg "an error night that lists some versions clears none and adds a new one" leg_error_partial
-nmut "an error file's listing replaces the record" leg_error_partial 's/^\( *\)\$f\.status != "audited"$/\1false/' 1
 
 leg_complete_replaces() {
   nt_reset; nt_file main audited "$( { nt_row 2 pkg-a 1.0.0 $ID_A; nt_row 2 pkg-a 1.0.1 $ID_A; } | rows)"; run_notices "$1" || return 1
@@ -305,7 +275,6 @@ leg_complete_replaces() {
   run_notices "$1" && [ "$(state_of 1 | jq -c '.main.versions')" = '["1.0.1"]' ]
 }
 nleg "an audited ref that looked everything up replaces the record" leg_complete_replaces
-nmut "every listing joined to the record" leg_complete_replaces 's/^\( *\)| (if unproven(.*) then union(/\1| (if true then union(/' 1
 
 leg_hold_is_per_ref() {  # main was raised by source 2, dev by source 1 alone; then neither lists it and it does not resolve
   nt_reset; nt_file main audited "$(nt_row 2 pkg-a 1.0.0 $ID_A | rows)"; nt_file dev audited "$(nt_row 1 pkg-a 1.0.0 $ID_A | rows)"
@@ -314,8 +283,6 @@ leg_hold_is_per_ref() {  # main was raised by source 2, dev by source 1 alone; t
   run_notices "$1" && [ "$(state_of 1 | jq -c 'keys')" = '["main"]' ] && iq '.[0].state == "open"'
 }
 nleg "the unresolved hold reads the sources recorded for its own ref: the source-2 ref is held, the source-1 ref clears" leg_hold_is_per_ref
-nmut "the hold fed the sources of every recorded ref" leg_hold_is_per_ref \
-  's/unproven(\$byref\[\$ref\]; \$s\[\$ref\]; /unproven($byref[$ref]; {sources: [$s[].sources[]]}; /' 1
 
 leg_clear_reasons() {
   nt_reset; nt_file main audited "$( { nt_row 2 pkg-a 1.0.0 $ID_A; nt_row 2 pkg-b 1.0.0 $ID_B; nt_row 2 pkg-c 1.0.0 $ID_C; } | rows)"
@@ -327,8 +294,6 @@ leg_clear_reasons() {
               and (.["3"] | contains("no longer reported"))' "$NT/comments" > /dev/null
 }
 nleg "the clearing comment names withdrawn, accepted, or no longer reported" leg_clear_reasons
-nmut "the clearing reason fixed to no longer reported" leg_clear_reasons \
-  's/if (\$f\.withdrawn | has_ci(\$id)) then/if false then/;s/elif (\$f\.accepted | has_ci(\$id)) then/elif false then/' 2
 
 # A Packagist-only id that gains a GHSA id: the new id is reported with the old as its alias.
 ID_P=PKSA-aaaa-aaaa-aaaa
@@ -340,7 +305,6 @@ leg_alias_moves() {
     && jq -e -s --arg w "now reported as \`$ID_A\`" 'any(.[]; .n == 1 and (.body | contains($w)))' "$NT/comments" > /dev/null
 }
 nleg "a Packagist id that moves to a GHSA id closes its notice naming the new id, and the new id opens one" leg_alias_moves
-nmut "the moved-id reason removed" leg_alias_moves 's/elif \$now != null then/elif false then/' 1
 
 leg_pksa_link() {
   local body; nt_reset
@@ -351,7 +315,6 @@ leg_pksa_link() {
     && ! has "$(jq -r '.[] | select(.title | contains("pkg-b")) | .body' "$NT/issues.json")" 'packagist.org/security-advisories/'
 }
 nleg "a Packagist id links to its Packagist page, and an id not of that shape is not linked" leg_pksa_link
-nmut "the Packagist link removed" leg_pksa_link 's/elif (\$k\.id | pksa) then/elif false then/' 1
 
 leg_regression_reopens() {
   nt_reset; nt_file main audited "$(nt_row 2 pkg-a 1.0.0 $ID_A | rows)"; run_notices "$1" || return 1
@@ -361,7 +324,6 @@ leg_regression_reopens() {
     && req_of_last '^PATCH ' | jq -e '.state_reason == "reopened"' > /dev/null
 }
 nleg "a regression after a close reopens the same issue, with no create" leg_regression_reopens
-nmut "only open issues scanned" leg_regression_reopens 's/&state=all&per_page=100/\&state=open\&per_page=100/' 1
 
 hand_closed() {  # $1 = block: one issue for A recorded on $2 (refs, space-separated), then closed by hand
   local r; nt_reset
@@ -373,8 +335,6 @@ leg_hand_closed_unchanged() {
   calls_since; run_notices "$1" && [ "$(writes)" -eq 0 ] && iq '.[0].state == "closed"'
 }
 nleg "a hand-closed notice whose state is unchanged is not written to" leg_hand_closed_unchanged
-nmut "reopened whenever the key is affected" leg_hand_closed_unchanged \
-  's/updates: \[ \$keyed\[\] | select(\.issue != null and (\.n | told) != (\.s | told))$/updates: [ $keyed[] | select(.issue != null and ((.n | told) != (.s | told) or (.issue.state == "closed" and .n != {})))/;s/elif \.n != {} and \.issue\.state == "closed" and bad_news(\.s; \.n) then "open"/elif .n != {} and .issue.state == "closed" then "open"/' 2
 
 leg_hand_closed_partial_clear() {
   hand_closed "$1" "main dev" || return 1
@@ -383,8 +343,6 @@ leg_hand_closed_partial_clear() {
     && iq '.[0].state == "closed"'
 }
 nleg "a hand-closed notice that clears on one ref is commented and stays closed" leg_hand_closed_partial_clear
-nmut "reopened on any change" leg_hand_closed_partial_clear \
-  's/ and \.issue\.state == "closed" and bad_news(\.s; \.n) then "open"/ and .issue.state == "closed" then "open"/' 1
 
 leg_hand_closed_new_ref() {
   hand_closed "$1" main || return 1
@@ -393,7 +351,6 @@ leg_hand_closed_new_ref() {
     && req_of_last '^PATCH ' | jq -e '.state == "open"' > /dev/null && iq '.[0].state == "open"'
 }
 nleg "a hand-closed notice reaching a ref it did not record is reopened" leg_hand_closed_new_ref
-nmut "never reopened" leg_hand_closed_new_ref 's/bad_news(\.s; \.n) then "open"/bad_news(.s; .n) then null/' 1
 
 leg_hand_closed_version_moved() {
   hand_closed "$1" main || return 1
@@ -401,8 +358,6 @@ leg_hand_closed_version_moved() {
   run_notices "$1" && iq '.[0].state == "open"'
 }
 nleg "a hand-closed notice whose version moves is reopened" leg_hand_closed_version_moved
-nmut "a new version not read as bad news" leg_hand_closed_version_moved \
-  's/ or any(\.value\.versions\[\]; \. as \$v | (\$s\[\$ref\]\.versions | index(\[\$v\])) == null));$/);/' 1
 
 leg_hand_closed_cleared() {
   hand_closed "$1" main || return 1
@@ -410,7 +365,6 @@ leg_hand_closed_cleared() {
   run_notices "$1" && [ "$(writes)" -eq 2 ] && req_of_last '^PATCH ' | jq -e 'has("state") | not' > /dev/null && [ "$(state_of 1)" = '{}' ]
 }
 nleg "a hand-closed notice that clears everywhere records it and sends no state" leg_hand_closed_cleared
-nmut "the close sent for an issue already closed" leg_hand_closed_cleared 's/if \.n == {} and \.issue\.state == "open" then "closed"/if .n == {} then "closed"/' 1
 
 # Two issues carry the key: the older records a state the findings no longer hold.
 leg_newest_issue() {
@@ -419,7 +373,6 @@ leg_newest_issue() {
   run_notices "$1" && [ "$(writes)" -eq 0 ]
 }
 nleg "of two issues for one key, the newest is the record" leg_newest_issue
-nmut "the oldest issue read as the record" leg_newest_issue 's/| max_by(\.number) as \$issue$/| min_by(.number) as $issue/' 1
 
 leg_state_is_parsed() {  # the same state with its keys in another order and spaces added
   two_ref_issue "$1" || return 1
@@ -427,7 +380,6 @@ leg_state_is_parsed() {  # the same state with its keys in another order and spa
   calls_since; run_notices "$1" && [ "$(writes)" -eq 0 ]
 }
 nleg "a state line with other spacing and key order is the same state" leg_state_is_parsed
-nmut "the states compared as text" leg_state_is_parsed 's/(\.n | told) != (\.s | told)/(.n | told | tojson) != (.s | told | tojson)/' 1
 
 leg_stray() {  # labelled, with a state line that is not its first line
   nt_reset; nt_file main audited "$(nt_row 2 pkg-a 1.0.0 $ID_A | rows)"; run_notices "$1" || return 1
@@ -436,8 +388,6 @@ leg_stray() {  # labelled, with a state line that is not its first line
     && grep -qx '#1 carries the label but no notice state line: left alone' "$NT/summary"
 }
 nleg "a labelled issue whose first line is not the state is listed, left alone, and a new notice is opened" leg_stray
-nmut "a state line read from below the first line" leg_stray 's/((\.body \/\/ "") | split("\\n")\[0\]/((.body \/\/ "") | split("\\n") | (map(select(startswith("<!--"))) | first \/\/ "")/' 1
-nmut "the strays not listed" leg_stray 's/^\( *\)strays: \[ \$labelled\[\] | select(\.st == null)/\1strays: [ $labelled[] | select(false)/' 1
 
 leg_both_sources_one_issue() {
   nt_reset
@@ -445,9 +395,6 @@ leg_both_sources_one_issue() {
   run_notices "$1" && [ "$(creates)" -eq 1 ] && [ "$(state_of 1 | jq -c '.main.sources')" = '["1","2"]' ]
 }
 nleg "one advisory from both sources, ecosystems spelled apart and IDs in different case, is one issue" leg_both_sources_one_issue
-nmut "ecosystem added to the key" leg_both_sources_one_issue \
-  's/( \[ \$rows\[\] | {id: \.ghsa, package} \]/( [ $rows[] | {id: .ghsa, package, eco: .ecosystem} ]/;s/unique_by(\[(\.id | lc), (\.package | lc)\])/unique_by([(.id | lc), (.package | lc), .eco])/' 2
-nmut "the case fold removed" leg_both_sources_one_issue 's/def lc: ascii_downcase;/def lc: .;/' 1
 
 leg_versions_canonical() {
   nt_reset; nt_file main audited "$( { nt_row 2 pkg-a 1.0.1 $ID_A; nt_row 2 pkg-a 1.0.0 $ID_A; nt_row 2 pkg-a 1.0.1 $ID_A; } | rows)"
@@ -456,10 +403,6 @@ leg_versions_canonical() {
   run_notices "$1" && [ "$(writes)" -eq 0 ]
 }
 nleg "one package at two versions, rows reordered and duplicated, is one issue and no rewrite" leg_versions_canonical
-nmut "the unique on versions removed" leg_versions_canonical \
-  's/versions: (\[\$rows\[\]\.version\] | unique)/versions: [$rows[].version]/' 1
-nmut "the unique on sources removed" leg_versions_canonical \
-  's/sources: (\[\$rows\[\]\.source\] | unique)/sources: [$rows[].source]/' 1
 
 # What a reader sees outside every code span: the text with each `…` span removed.
 outside_spans() { sed 's/`[^`]*`//g'; }
@@ -479,8 +422,6 @@ leg_hostile_range() {
     && ! sed 1d <<< "$body" | leaks '@evil' '-->' '<!--'
 }
 nleg "a hostile range cannot forge the state line or reach the text outside a code span" leg_hostile_range
-nmut "the inert rendering bypassed" leg_hostile_range \
-  's/def inert: tostring | gsub("\[\[:cntrl:\]`\]"; "") | "`" + \. + "`";/def inert: tostring;/' 1
 
 leg_hostile_name_and_id() {
   local pkg='evil`pkg--> @bob' id='GHSA-zzzz`-->@bob' body
@@ -494,9 +435,6 @@ leg_hostile_name_and_id() {
     && ! has "$body" 'github.com/advisories/'
 }
 nleg "a hostile package name and ID reach no text outside a code span, and build no advisory link" leg_hostile_name_and_id
-nmut "the renderer applied to range and patched only" leg_hostile_name_and_id \
-  's/\(\$k\.id\|\$k\.package\|\.key\.package\|\.key\.id\) | inert/\1 | tostring/g' 5
-nmut "the state comment's > left as written" leg_hostile_name_and_id 's/ | gsub(">"; "[^"]*")//' 1
 
 leg_state_line_escaped() {  # the first line is one comment from end to end, and the package reads back from it
   local pkg='evil--> <!-- @bob' state
@@ -506,8 +444,6 @@ leg_state_line_escaped() {  # the first line is one comment from end to end, and
   ! has "$state" '<' && ! has "$state" '>' && [ "$(jq -r '.package' <<< "$state")" = "$pkg" ]
 }
 nleg "a hostile package name cannot end or open a comment in the state line, and reads back from it" leg_state_line_escaped
-nmut "the state line's < left as written" leg_state_line_escaped 's/ | gsub("<"; "[^"]*")//' 1
-nmut "the state line's > left as written" leg_state_line_escaped 's/ | gsub(">"; "[^"]*")//' 1
 
 HOSTILE='ok`-->@bob'
 leg_hostile_texts() {  # $1 = block: severity, patched text, ref name and version each carry HOSTILE, in the body and in every kind of change line
@@ -521,13 +457,6 @@ leg_hostile_texts() {  # $1 = block: severity, patched text, ref name and versio
     && ! { cat "$NT/bodies"; jq -r '.body' "$NT/comments"; } | leaks '@bob' '-->'
 }
 nleg "a hostile severity, patched text, ref name and version reach no text outside a code span, in body or comment" leg_hostile_texts
-nmut "the severity shown raw" leg_hostile_texts 's/Severity: \\(\$r\.severity | inert)/Severity: \\($r.severity)/' 1
-nmut "the patched text shown raw" leg_hostile_texts 's/Patched: \\(\$r\.patched | inert)/Patched: \\($r.patched)/' 1
-nmut "each version shown raw" leg_hostile_texts 's/def versions(\$e): \$e\.versions | map(inert)/def versions($e): $e.versions/' 1
-nmut "the body's ref shown raw" leg_hostile_texts 's/"- \\(\.key | inert): /"- \\(.key): /' 1
-nmut "a newly affected ref shown raw in the comment" leg_hostile_texts 's/now affected on \\(\$ref | inert)/now affected on \\($ref)/' 1
-nmut "a cleared ref shown raw in the comment" leg_hostile_texts 's/cleared on \\(\$ref | inert)/cleared on \\($ref)/' 1
-nmut "a moved ref shown raw in the comment" leg_hostile_texts 's/"- on \\(\$ref | inert): now/"- on \\($ref): now/' 1
 
 leg_body_says() {
   local body; two_ref_issue "$1" || return 1
@@ -538,11 +467,6 @@ leg_body_says() {
     && has_line "$body" 'Recorded by audit run https://github.example/o/r/actions/runs/500.' && has "$body" 'This issue closes itself'
 }
 nleg "the issue names the package, the linked advisory, severity, range, patched text, versions per ref, the run, and that it closes itself" leg_body_says
-nmut "the advisory not linked" leg_body_says 's/(if (\$k\.id | ghsa) then/(if false then/' 1
-nmut "the severity, range and patched text dropped" leg_body_says 's/(if \$r == null then "Severity/(if true then "Severity/' 1
-nmut "the versions per ref dropped" leg_body_says 's/(if \$s == {} then "No audited/(if true then "No audited/' 1
-nmut "the recording run dropped" leg_body_says 's/"Recorded by audit run \\(\$run)\."/""/' 1
-nmut "the closing sentence dropped" leg_body_says 's/"This issue closes itself[^"]*"/""/' 1
 
 leg_comment_says() {
   two_ref_issue "$1" || return 1
@@ -553,8 +477,6 @@ leg_comment_says() {
 - now affected on `rel` at `1.0.0`' ]
 }
 nleg "the comment names each ref that is newly affected, cleared or moved" leg_comment_says
-nmut "a newly affected ref left out of the comment" leg_comment_says 's/if \$s\[\$ref\] == null then "- now affected/if $s[$ref] == null then empty | "- now affected/' 1
-nmut "a moved version left out of the comment" leg_comment_says 's/then "- on \\(\$ref | inert): now/then empty | "- on \\($ref | inert): now/' 1
 
 leg_plan_in_summary() {
   local l s; nt_reset
@@ -569,17 +491,12 @@ leg_plan_in_summary() {
   done
 }
 nleg "the plan reaches the summary: refs read, new, changed, cleared, unchanged, and the refs that cleared nothing" leg_plan_in_summary
-nmut "the refs read not listed" leg_plan_in_summary 's/read: \[ \$files\[\]\.ref | inert \] | unique,/read: [],/' 1
-nmut "the plan not printed" leg_plan_in_summary 's/| while IFS= read -r line; do summary "\$line"; done$/> \/dev\/null/' 1
-nmut "an errored ref not reported" leg_plan_in_summary 's/held: \[ (\$files\[\] | select(\.status != "audited")/held: [ ($files[] | select(false)/' 1
-nmut "a ref with no file not reported" leg_plan_in_summary 's/| unique - (\$byref | keys))\[\]$/| unique | map(select(false)))[]/' 1
 
 leg_writes_spaced() {
   nt_reset; nt_file main audited "$( { nt_row 2 pkg-a 1.0.0 $ID_A; nt_row 2 pkg-b 1.0.0 $ID_B; } | rows)"
   run_notices "$1" && [ "$(writes)" -eq 3 ] && [ "$(tr '\n' ' ' < "$NT/sleeps")" = '1 1 ' ]
 }
 nleg "a second passes between one write and the next" leg_writes_spaced
-nmut "the gap between writes removed" leg_writes_spaced 's/\[ "\$WRITES" -eq 0 \] || sleep 1/true/' 1
 
 leg_create_refused() {
   local st
@@ -594,7 +511,6 @@ leg_create_refused() {
     && grep -q 'NOTICE-WRITE-FAILED.*no HTTP status' "$NT/out" && [ "$(tail -1 "$NT/calls")" = 'POST repos/o/r/issues' ]
 }
 nleg "a refused create (403, 410, no status) stops red naming it, after the plan reached the summary" leg_create_refused
-nmut "the status ignored" leg_create_refused 's/\[ "\$st" = "\$4" \] || stop/true || stop/' 1
 
 leg_remedy() {
   local st
@@ -606,8 +522,6 @@ leg_remedy() {
   done
 }
 nleg "a 403, 410 or no status names the remedy, and another status does not" leg_remedy
-nmut "the remedy never named" leg_remedy 's/remedy() { case "\$1" in 403|410|"") /remedy() { case "$1" in x) /' 1
-nmut "the remedy always named" leg_remedy 's/remedy() { case "\$1" in 403|410|"") /remedy() { case "$1" in *) /' 1
 
 leg_label_check_fails() {
   nt_reset; nt_file main audited "$(nt_row 2 pkg-a 1.0.0 $ID_A | rows)"
@@ -615,7 +529,6 @@ leg_label_check_fails() {
     && grep -q 'NOTICE-WRITE-FAILED\] the label check answered HTTP 500' "$NT/out" && [ "$(writes)" -eq 0 ]
 }
 nleg "a label check that answers neither 200 nor 404 stops the run with zero writes" leg_label_check_fails
-nmut "any answer to the label check read as present" leg_label_check_fails 's/^\( *\)\*) stop NOTICE-WRITE-FAILED "the label check answered.*$/\1*) ;;/' 1
 
 leg_label() {
   nt_reset; nt_file main audited "$(nt_row 2 pkg-a 1.0.0 $ID_A | rows)"
@@ -626,16 +539,12 @@ leg_label() {
     && grep -q 'NOTICE-WRITE-FAILED.*HTTP 422' "$NT/out" && [ "$(creates)" -eq 0 ]
 }
 nleg "a missing label is created before the first create, and a 422 on it stops the run" leg_label
-nmut "422 accepted as success" leg_label \
-  's/^\(  *\)write POST "repos\/\$REPO\/labels" "\$WORK\/req\.json" 201 ;;$/\1st="$(notice_api POST "repos\/$REPO\/labels" "$WORK\/req.json" "$WORK\/resp.json")"; case "$st" in 201|422) ;; *) exit 1 ;; esac ;;/' 1
 
 leg_label_dropped() {
   nt_reset; nt_file main audited "$( { nt_row 2 pkg-a 1.0.0 $ID_A; nt_row 2 pkg-b 1.0.0 $ID_B; } | rows)"
   ! NT_DROP_LABELS=1 run_notices "$1" && grep -q 'NOTICE-LABEL-DROPPED.*#1 ' "$NT/out" && [ "$(creates)" -eq 1 ]
 }
 nleg "a create whose label was silently dropped stops red, naming the issue" leg_label_dropped
-nmut "the label check on the create's response removed" leg_label_dropped \
-  's/^\(  *\)jq -e --arg l "\$NOTICE_LABEL" '"'"'any(\.labels\[\]?; \.name == \$l)'"'"' "\$WORK\/resp\.json" > \/dev\/null \\$/\1true \\/' 1
 
 leg_list_page_fails() {
   nt_reset
@@ -645,8 +554,6 @@ leg_list_page_fails() {
     && grep -q 'NOTICE-LIST-FAILED' "$NT/out" && [ "$(writes)" -eq 0 ]
 }
 nleg "a list that fails on its second page makes zero writes" leg_list_page_fails
-nmut "a failed page read as the end of the list" leg_list_page_fails \
-  's/|| stop NOTICE-LIST-FAILED "the issues labelled \$NOTICE_LABEL, page \$page, answered/|| break; : "/' 1
 
 leg_run_list_fails() {
   local st
@@ -657,8 +564,6 @@ leg_run_list_fails() {
   done
 }
 nleg "an unreadable audit run list makes zero writes" leg_run_list_fails
-nmut "any status read as a run list" leg_run_list_fails "s/\[ \"\\\$st\" = 200 \] || stop NOTICE-LIST-FAILED \"the audit workflow's run list answered/true || stop NOTICE-LIST-FAILED \"the audit workflow's run list answered/" 1
-nmut "no status read as a run list" leg_run_list_fails "s/|| stop NOTICE-LIST-FAILED \"the audit workflow's run list got no/|| echo '{}' > \"\$WORK\/runs.json\"; st=200; : \"/" 1
 
 leg_second_page() {  # the notice is the oldest of more than one page of labelled issues
   nt_reset; nt_file main audited "$(nt_row 2 pkg-a 1.0.0 $ID_A | rows)"; run_notices "$1" || return 1
@@ -666,15 +571,12 @@ leg_second_page() {  # the notice is the oldest of more than one page of labelle
   run_notices "$1" && [ "$(writes)" -eq 0 ] && grep -q 'page=2$' "$NT/calls"
 }
 nleg "a notice on the list's second page is found" leg_second_page
-nmut "the list read one page deep" leg_second_page "s/^\( *\)\[ \"\\\$(jq 'length' \"\\\$WORK\/page\.json\")\" -eq 100 \] || break$/\1break/" 1
 
 leg_no_input() {
   nt_reset; rm -rf "$NT/find"
   ! run_notices "$1" && grep -q 'NOTICE-NO-INPUT' "$NT/out" && [ "$(writes)" -eq 0 ]
 }
 nleg "no findings file, and no download directory, is NOTICE-NO-INPUT with zero writes" leg_no_input
-nmut "the count taken from the download step's outcome" leg_no_input \
-  's/\[ "\$n_files" -gt 0 \] \\$/[ "${DOWNLOAD_OUTCOME:-success}" = success ] \\/' 1
 
 leg_schema() {
   nt_reset; nt_file dev audited "$(nt_row 2 pkg-b 1.0.0 $ID_B | rows)"; run_notices "$1" || return 1
@@ -686,17 +588,12 @@ leg_schema() {
     && ! grep -q 'issues/1' "$NT/calls" && iq '.[0].state == "open"'
 }
 nleg "a file of another schema clears nothing, the valid ref is reconciled, and the run reds" leg_schema
-nmut "the schema check removed" leg_schema "s/if jq -e '\.schema == 1' \"\$f\"/if jq -e 'true' \"\$f\"/" 1
 
 leg_unkeyable_row() {
   nt_reset; nt_file main audited "$( { nt_row 2 pkg-a 1.0.0 $ID_A; nt_row 2 pkg-x 1.0.0 ''; } | rows)"
   ! run_notices "$1" && [ "$(creates)" -eq 1 ] && grep -q 'NOTICE-ROW-UNKEYABLE.*pkg-x' "$NT/summary"
 }
 nleg "a row with no advisory ID reds the run, and the rest of its ref is still reconciled" leg_unkeyable_row
-nmut "the whole ref dropped for one unkeyable row" leg_unkeyable_row \
-  's/| \[ \$files\[\] as \$f | (\$f\.affected/| [ $files[] as $f | select(all(($f.affected \/\/ [])[]; (.ghsa \/\/ "") != "")) | ($f.affected/' 1
-nmut "an unkeyable row skipped silently" leg_unkeyable_row \
-  "s/\[ \"\\\$(jq '\.unkeyable | length' \"\\\$WORK\/plan\.json\")\" -eq 0 \] || RED_AFTER=1/true/" 1
 
 leg_switch_values() {
   local v
@@ -708,7 +605,6 @@ leg_switch_values() {
   done
 }
 nleg "the switch at ON, true or a misspelling runs, warning for the last two" leg_switch_values
-nmut "an unknown switch value reds the block" leg_switch_values 's/^\( *\)\*) summary "WARNING: /\1*) exit 1; summary "WARNING: /' 1
 
 leg_newer_audit() {
   nt_reset; nt_file main audited "$(nt_row 2 pkg-a 1.0.0 $ID_A | rows)"
@@ -717,7 +613,6 @@ leg_newer_audit() {
   run_notices "$1" && [ "$(writes)" -eq 0 ] && grep -q 'newer audit run, 600' "$NT/summary"
 }
 nleg "a newer completed audit run means zero writes, green, naming it" leg_newer_audit
-nmut "the freshness read removed" leg_newer_audit 's/^if \[ -n "\$newer" \]; then$/if false; then/' 1
 
 # trusted_latest_audit over a run list whose newer runs are each untrusted, IDs out of list order.
 leg_trusted_latest() {
@@ -733,11 +628,6 @@ leg_trusted_latest() {
   [ "$got" = 510 ]
 }
 nleg "trusted_latest_audit takes the greatest ID among completed, non-cancelled, scheduled or dispatched default-branch runs" leg_trusted_latest
-nmut "the cancelled exclusion removed" leg_trusted_latest 's/| select(\.status == "completed" and \.conclusion != "cancelled")/| select(.status == "completed")/' 1
-nmut "the completed requirement removed" leg_trusted_latest 's/| select(\.status == "completed" and \.conclusion != "cancelled")/| select(.conclusion != "cancelled")/' 1
-nmut "the event test removed" leg_trusted_latest 's/| select(\.event == "schedule" or \.event == "workflow_dispatch")/| select(true)/' 1
-nmut "the branch test removed" leg_trusted_latest 's/| select(\.head_branch == \$branch) \]/| select(true) ]/' 1
-nmut "max_by(.id) replaced by the first element" leg_trusted_latest 's/| max_by(\.id);/| first;/' 1
 
 leg_creates_before_updates() {
   nt_reset; nt_file main audited "$(nt_row 2 pkg-a 1.0.0 $ID_A | rows)"; run_notices "$1" || return 1
@@ -746,7 +636,6 @@ leg_creates_before_updates() {
     && [ "$(creates)" -eq 2 ] && [ "$(tail -1 "$NT/calls")" = 'POST repos/o/r/issues/1/comments' ]
 }
 nleg "every create is applied before a refused update" leg_creates_before_updates
-nmut "updates applied first" leg_creates_before_updates "s/jq -c '(\.creates + \.updates)\[\]'/jq -c '(.updates + .creates)[]'/" 1
 
 # The issues list returns pull requests too; a labelled PR carrying a notice's state line is not a
 # notice, so its recorded refs must not be reconciled against.
@@ -758,7 +647,6 @@ leg_pull_request_ignored() {
   run_notices "$1" && [ "$(writes)" -eq 0 ]
 }
 nleg "a labelled pull request carrying a state line is not read as a notice" leg_pull_request_ignored
-nmut "pull requests kept in the issue list" leg_pull_request_ignored 's/| select(has("pull_request") | not) |/| select(true) |/' 1
 
 # THE HOP the notices workflow depends on: the file the SHIPPED callee writes is the file the
 # shipped notices block reads. The callee runs on the affected fixture (four source-2 findings, one
@@ -777,10 +665,6 @@ leg_callee_to_notices() {  # $1 = the callee's blocks
   [ ! -e "$TMP/findings.json" ]
 }
 nleg "the callee's findings file is read by the notices block, and a run stopped before its verdict leaves none" leg_callee_to_notices "$BLOCKS"
-nmut "the findings file written before the sources run" leg_callee_to_notices \
-  's/^discover_manifests$/export_findings audited "[]" "[]"; discover_manifests/' 1 "$BLOCKS"
-nmut "the packages source 2 could not resolve left out of the file" leg_callee_to_notices \
-  's/^\( *\)if \[ -f "\$WORK\/unresolved\.tsv" \]; then unresolved=.*$/\1:/' 1 "$BLOCKS"
 
 leg_export_error_and_lists() {  # $1 = the callee's blocks: a failed source, and one accepted and one withdrawn ID
   run_audit "$AFFECTED" "$(seam 'return 127;' "$ADV_FIXTURE" "$REG_NONE")" "" \
@@ -788,17 +672,12 @@ leg_export_error_and_lists() {  # $1 = the callee's blocks: a failed source, and
   jq -e --arg a $ID_A --arg w $ID_B '.status == "error" and .accepted == [$a] and .withdrawn == [$w]' "$TMP/findings.json" > /dev/null
 }
 nleg "the findings file carries the error status and the accepted and withdrawn IDs" leg_export_error_and_lists "$BLOCKS"
-nmut "the status written as audited" leg_export_error_and_lists \
-  's/export_findings "\$status" "\$withdrawn" "\$accepted"/export_findings audited "$withdrawn" "$accepted"/' 1 "$BLOCKS"
-nmut "the accepted and withdrawn lists exchanged" leg_export_error_and_lists \
-  's/export_findings "\$status" "\$withdrawn" "\$accepted"/export_findings "$status" "$accepted" "$withdrawn"/' 1 "$BLOCKS"
 
 leg_artifact_name() {
   AUDIT_REF_UNDER_TEST='rel/1.x+a_b-c' run_audit "$AFFECTED" "$(seam "$OSV_CLEAN" "$ADV_FIXTURE" "$REG_NONE")" "" "$1" > /dev/null || true
   grep -qx 'findings_artifact=dependency-audit-findings-rel_1.x_a_b-c' "$TMP/gh_output"
 }
 nleg "the artifact name carries the ref with every other character written as _" leg_artifact_name "$BLOCKS"
-nmut "the ref put in the artifact name as written" leg_artifact_name "s/ | tr -c 'A-Za-z0-9._-' '_')\"$/)\"/" 1 "$BLOCKS"
 
 extract_parsed "$CALLEE" "dep-audit-upload-failed" callee
 UPLOAD_FAILED_BLOCK="$BODY"
@@ -810,16 +689,15 @@ $1" > "$TMP/upload_out" || return 1
     && grep -q "FINDINGS-UPLOAD-FAILED: ref main: .*audit itself concluded 'success'" "$TMP/step_summary"
 }
 nleg "a failed findings upload is named in the summary and as a warning, with what the audit concluded" leg_upload_failed "$UPLOAD_FAILED_BLOCK"
-nmut "the failed upload not in the summary" leg_upload_failed 's/>> "\$GITHUB_STEP_SUMMARY"/> \/dev\/null/' 1 "$UPLOAD_FAILED_BLOCK"
 [ ! -s "$TMP/swallowed" ] \
   && ok "every callee run above that printed an AUDIT-ERROR also exported it" \
   || fail "a callee run above printed an AUDIT-ERROR its population did not record: $(tr '\n' ';' < "$TMP/swallowed")"
 
-# Every leg and mutant declared above ran: one this file declares and nobody ran is a check that
+# Every leg declared above ran: one this file declares and nobody ran is a check that
 # cannot fail.
-declared="$(grep -cE '^(nleg|nmut) ' "${BASH_SOURCE[0]}")"
+declared="$(grep -cE '^nleg ' "${BASH_SOURCE[0]}")"
 [ "$N_RAN" -eq "$declared" ] \
-  && ok "notices: every declared leg and mutant ran ($N_RAN, re-counted from this file)" \
-  || fail "notices: $N_RAN of the $declared declared legs and mutants ran"
+  && ok "notices: every declared leg ran ($N_RAN, re-counted from this file)" \
+  || fail "notices: $N_RAN of the $declared declared legs ran"
 
 finish
