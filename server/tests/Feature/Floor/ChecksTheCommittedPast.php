@@ -15,7 +15,7 @@ namespace Tests\Feature\Floor;
  *   elapsed instants, are as open by the earlier frame's spans as by the later frame's.
  * - **One walk per seat** (`oneWalkDefects()`).
  *
- * Used by AT-D3-36 (`AMainAgentTurnsBackToItsDeskTest`), over its runs and its seeded fuzz set, and by AT-D3-23
+ * Used by AT-D3-36 (`AMainAgentTurnsBackToItsDeskTest`), over its runs, and by AT-D3-23
  * (`ASeatLeavesByTheElevatorAndReturnsByItTest`), over its queue runs. A walker is placed by `ChecksTheElevatorQueue`'s
  * `queuedAt()`, the queue checks' own reader of a walk's legs, so both sets of checks place a walker one way.
  */
