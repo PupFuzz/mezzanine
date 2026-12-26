@@ -119,7 +119,7 @@ once both declare, and the desk-to-desk bird is one admin-console act away ([§ 
 **Zero per-install coordination repositories.** `~/.config/coord/coordination.config.json` on this box
 has `coordination_repo: null` and a one-member roster (`mezzanine`, role `solo`); the `kanban` install is
 the other solo seat's and is the same shape. A solo install has no coordination repo by the framework's
-own definition (this repository's `CLAUDE.md` § Explicitly absent). The `install`-scope binding
+own definition (its `templates/solo-CLAUDE.md` § Explicitly absent). The `install`-scope binding
 therefore has **nothing to bind on this fleet today**; it is designed, built and tested by replay all the
 same.
 
