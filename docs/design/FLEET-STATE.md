@@ -1214,7 +1214,7 @@ recompute then agrees with it on every later pass rather than racing it, because
 | Where does the record live once the desk is gone? | the **admin console** (card#9070's agent module). The retirement record does not disappear; it moves off a floor that cannot hold it — a desk was never a queryable home for *who retired this seat, when and why*, and it cost a slot on a finite floor to be one badly |
 | What do connected clients see at the moment of retirement? | the `seat.retired` feed message and the delta carrying `render_state: "retired"`, **both published by the retirement act in the transaction that sets the columns** ([§ 2.1](#21-processes), [§ 8.3](#83-the-websocket-delta-feed)) — so the change is immediate rather than up to one sweep pass late, it carries `cause: operator` rather than `staleness_sweep`, and `seat.retired` reaches the wire at all, which nothing else in this document would have done. ⭐ **Those two messages ARE the removal**: [FLOOR.md § 3.5](FLOOR.md#35-retirement-and-the-only-removal) takes the desk off the floor on them, and a client that missed them learns from the next full snapshot instead. A desk still never disappears because data went missing — only because a retirement was announced |
 | Does retirement free the seat's character? | **Yes, by the same read filter and by no write** (card#12443, [§ 6.13](#613-the-character-allocation--one-species-per-seat-allocated-at-creation-and-kept-for-life)): the allocation reads the live population — `retired_at IS NULL`, the one predicate above — so the species a retired seat holds is free for the next seat from `retired_at` on, in the same transaction that announces the retirement. `seats.species` is untouched, so the record keeps the creature the seat wore, and the console's retired list shows it |
-| Does `link_state` or `activity_state` change? | Retirement itself changes neither — it is an administrative fact, not a transport or activity one. But **the axes keep deriving**: the sweeper recomputes `link_state` for every seat on every pass ([§ 2.1](#21-processes), [§ 4.5](#45-link-states)), so a retired seat that stops reporting still reaches `stale` at 300 s and `offline` at 900 s underneath, and `retired` short-circuits above both in [§ 4.2](#42-render-precedence) so the stored render stays right. ⚠ **Since card#9078 nothing RENDERS what that derivation produces** — the seat is off every read surface — so what those columns serve is the ledger and an operator query, not a desk. Whether the sweeper should keep visiting a retired seat at all is [§ 14](#14-open-questions-for-the-review-loop)'s to settle, not this section's: it is a live question the ruling opened rather than a behaviour it decided |
+| Does `link_state` or `activity_state` change? | Retirement itself changes neither — it is an administrative fact, not a transport or activity one. But **the axes keep deriving**: the sweeper recomputes `link_state` for every seat on every pass ([§ 2.1](#21-processes), [§ 4.5](#45-link-states)), so a retired seat that stops reporting still reaches `stale` at 300 s and `offline` at 900 s underneath, and `retired` short-circuits above both in [§ 4.2](#42-render-precedence) so the stored render stays right. **Nothing of it is published**: from the retirement's own delta on, a write to the seat still bumps `state_version` and still writes the ledger's rows, and enqueues no `seat.delta` ([§ 6.5](#65-the-fold)). ⚠ **Since card#9078 nothing RENDERS what that derivation produces** — the seat is off every read surface — so what those columns serve is the ledger and an operator query, not a desk. Whether the sweeper should keep visiting a retired seat at all is [§ 14](#14-open-questions-for-the-review-loop)'s to settle, not this section's: it is a live question the ruling opened rather than a behaviour it decided |
 
 ⭐ **RETIREMENT ALSO CLEARS THE SEAT'S BOARD-USER MAPPING, IN THE SAME TRANSACTION (`card#7582`).**
 `seats.board_user_id` goes back to `NULL` and the seat's `seat_board_task` row is deleted
@@ -1340,6 +1340,7 @@ can only say `no`.
    `getenv()` is a defect.
 2. **Every predicate reports both branch counts** into `seat_predicates` ([§ 6.4](#64-ddl)), on every
    evaluation, and the sweeper alarms when one branch goes constant against its stated criterion.
+   A rebuild's replay records again the two the fold evaluates, `turn_clean` and `call_closed_by_wire` ([§ 6.6](#66-rebuild-from-the-log)).
 3. **Every predicate names the control that proves it can produce both answers**, and that control is a
    test, not a paragraph ([AT-D2-13](#at-d2-13-every-predicate-can-answer-both-ways)).
 
@@ -2610,7 +2611,12 @@ writers are the fold above; the **sweeper**, whose every pass recomputes `link_s
 for every seat ([§ 2.1](#21-processes), [§ 4.5](#45-link-states)); and the two operator acts on a seat,
 **the retirement act** and, since card#13117, **the room move**
 ([§ 4.10](#410-retirement-is-a-rendered-state)), each of which states its own bump and publish — all of
-them through the one shared recompute (`App\Fold\StateRecompute`). The sweeper is
+them through the one shared recompute (`App\Fold\StateRecompute`). **The one exception is a seat that was
+already retired when the write began:** its version still advances and no delta is enqueued, because every
+read surface stopped selecting it at `retired_at` ([§ 4.10](#410-retirement-is-a-rendered-state)) — no
+client holds a desk to apply the delta to, and the seat fetch it would start answers `404`. The retirement
+act's own delta is not one of these: the seat was live when that write began. Retirement has no reverse act,
+so there is no return to announce. The sweeper is
 named explicitly because its `live → stale` transition is the **only** delta a permanently quiet desk
 will ever get, and leaving that one to be inferred from a rule written inside the fold's loop would
 leave exactly the seat this document exists to make legible depending on an implementer's reading.
@@ -3032,6 +3038,10 @@ already badged `derivation_error` moves nothing version-bearing, so without that
 written at the version the last one already announced and no client would ever be told the event was
 skipped. The event stays in `events`: the fix plus `mezzanine:rebuild --seat` recovers the seat exactly,
 which is only true because the log is the source of truth and the projections are derived.
+**The cause goes to the server log, once per quarantined event**: the seat (`seat_ref`), the event
+(`events.id`, its `event_id` and `kind`) and the exception's class, code and place in the application's
+code. The exception's message is left out, because a store error's message carries the statement's bound
+values — the event's own text — and the connection's details.
 
 **The quarantine never depends on the step that failed (card#11573).** It writes nothing projected from
 the skipped event — no activity column, no `seq` high-water mark, no batch reporter field — and runs the
@@ -3095,14 +3105,18 @@ projections, resets its cursor — `fold_cursor_event_id` to `0` and `fold_curso
 [§ 2.3](#23-a-frozen-fold-is-the-dangerous-degradation)'s lag stays computable and honest for the
 length of the run — and replays `events` in `id` order through the identical `project()`
 path used by the live fold, counting `state_rebuilds`. **The command shares the fold's code, not a copy
-of it** — a rebuild that runs different code is a rebuild that proves nothing. **The replay counts
-nothing** (card#11549): every `seat_counters` write the fold makes for the seat being replayed is
+of it** — a rebuild that runs different code is a rebuild that proves nothing. **The replay adds
+nothing to `seat_counters`** (card#11549): every `seat_counters` write the fold makes for the seat being replayed is
 dropped for the length of the replay (`Counters::replaying()`), so each counter keeps the `value` and
 `last_increased_at` the live pipeline gave it. The fold's counters record what the live fold observed,
 and a replay re-applies events they already counted; [§ 7.2](#72-this-planes-own-counters-and-badges)
 never resets them, because a row counts events the retention window has since purged, which no replay
 can count back. `state_rebuilds` and `rebuild_truncated` are the command's own, counted after the
-replay. The replay's transaction
+replay. **The replay does record the predicates again** ([§ 5](#5-server-side-predicates-and-their-controls)):
+`turn_clean` and `call_closed_by_wire` count once more for every replayed event that evaluates them, so their
+absolute counts rise with each rebuild. A call the sweeper had closed is reopened by the replay and closed
+again at a later sweep, which records its `false` again too, so after a full rebuild
+`call_closed_by_wire` has counted both its branches a second time and its share stays roughly what it was. The replay's transaction
 takes the seat's `seat_state` row lock as its first statement, before anything is deleted, and is run
 again from a clean rollback on a concurrency error ([§ 6.5](#65-the-fold), card#9466).
 
@@ -3136,6 +3150,14 @@ Bounded honestly: a rebuild can only reconstruct what the retention window still
 after 14 days starts from the oldest retained event, so calls opened before the window are absent and
 the seat derives from what it has — with `rebuild_truncated` counted and a transition row recording it,
 rather than a silently shortened history.
+
+**A `--since` the command cannot use is refused before anything is written.** It takes a UTC day, a time to
+the minute, second or millisecond, or RFC 3339 ending in `Z`, and refuses every other value: MariaDB compares
+a string it cannot read as a date as the earliest time there is, so a typing error would replay the whole
+history under the name of a part of it. A valid `--since` later than the seat's newest event is refused too,
+with that event's receipt in the message. It asks for a shorter window, and an empty one is not a window: the
+cursor's clock is defined above by the oldest event about to be replayed, and with none the cursor would stay
+at `0`, from which the live fold applies the whole retained history as new, counted and published.
 
 ### 6.7 Retention and purge
 
@@ -3976,7 +3998,7 @@ for the same reason: a counter with no stated home is a counter two implementers
 
 | Counter | Stored | Exposed | Incremented when | Consequence |
 |---|---|---|---|---|
-| `fold_error` | `seat_counters`; `seat_state.fold_errors` | seat detail | a wire event raised twice in `project()` and its cursor was advanced past it | seat badges `derivation_error`; the event is replayable |
+| `fold_error` | `seat_counters`; `seat_state.fold_errors` | seat detail | a wire event raised twice in `project()` and its cursor was advanced past it | seat badges `derivation_error`; the event is replayable, and the server log names what raised ([§ 6.5](#65-the-fold)) |
 | `fold_quarantine_recompute_error` | `seat_counters` | seat detail | the recompute inside a `fold_error` quarantine raised as well, so that quarantine committed its `fold_error`, `fold_errors` and cursor advance without its transition row ([§ 6.5](#65-the-fold), card#11573) | the seat's derived columns could not be computed at that moment; `derivation_error` appears at its next recompute that succeeds, and the server log carries the exception |
 | `fold_lag_alarm_entered` | `seat_counters` | seat detail | a seat's `fold_lag_ms` first crossed 60 s in a lag episode. An event folded promptly after a quiet spell is not one ([§ 2.3](#23-a-frozen-fold-is-the-dangerous-degradation)) | seat badges `fold_lag`; `fleet.fold` degrades past 300 s |
 | `server_orphan_closes` | `seat_counters` | seat detail | the sweeper closed a call at its materialized `orphan_due_at` | the server-side twin of D1's `orphan_timeout_closes`, counted separately because one is D1's ledger rule and one is this sweeper's execution of it — a divergence between them means the sweeper is not running |
@@ -4853,7 +4875,7 @@ reconnect cadence is the client's ([FLOOR.md § 2.2](FLOOR.md#22-connect-snapsho
 
 | Message `t` | Direction | When | Payload |
 |---|---|---|---|
-| `seat.delta` | server → client | a seat's `state_version` advanced — ⭐ a room move among them (card#13117, [§ 4.10](#410-retirement-is-a-rendered-state)): `changed[]` names `install_id`, `patch` carries the new room, and the message's own `install_id` is that room. A move is not a removal: the consumer keeps the seat under its `seat_id` and draws it in the new room ([FLOOR.md § 3.5](FLOOR.md#35-retirement-and-the-only-removal)) | `install_id`, `seat_id`, `state_version`, `at`, `changed[]`, `patch{}` |
+| `seat.delta` | server → client | a seat's `state_version` advanced, except on a seat already retired ([§ 6.5](#65-the-fold)) — ⭐ a room move among them (card#13117, [§ 4.10](#410-retirement-is-a-rendered-state)): `changed[]` names `install_id`, `patch` carries the new room, and the message's own `install_id` is that room. A move is not a removal: the consumer keeps the seat under its `seat_id` and draws it in the new room ([FLOOR.md § 3.5](FLOOR.md#35-retirement-and-the-only-removal)) | `install_id`, `seat_id`, `state_version`, `at`, `changed[]`, `patch{}` |
 | `feed.heartbeat` | server → client | every **15 s**, one row fleet-wide, unconditionally | `server_time`, `fleet{}` (the same health object the snapshot carries) |
 | `seat.retired` | server → client | the retirement act ran, from either of its operator entry points ([§ 2.1](#21-processes), [§ 4.10](#410-retirement-is-a-rendered-state)) — one implementation, so one producer. ⭐ **This message is a REMOVAL instruction**: the consumer drops the seat ([FLOOR.md § 3.5](FLOOR.md#35-retirement-and-the-only-removal)), and it is the only message on this feed that does | `install_id`, `seat_id`, `reason`, `at` |
 | `fleet.reload` | server → client | a deploy — written by `mezzanine:feed-reload` ([§ 2.1](#21-processes)) before the deploy's opcache wait — no deploy reloads PHP-FPM, and the deploy user cannot — carrying the release's `feed_version` whether or not it changed, because the deploy is the one act that knows the code moved. ⛔ **Terminal**: the handler ends the stream after delivering it — **and writes `feed.close{reason:"reload"}` first**, so the end is a stated server decision rather than the unexplained silence [FLOOR.md § 9](FLOOR.md#9-failure-paths-and-their-observables) F3 routes to the dead-feed render (the `feed.close` row below owns that member) — which is what takes an open stream off the previous release's code, since opcache revalidation reaches new requests only. ⚠ **The message is written on every deploy; the client's RELOAD BANNER is not raised by every one** — it is raised on a `feed_version` the client does not know ([§ 8.1](#81-two-surfaces-two-compatibility-postures), [FLOOR.md § 9](FLOOR.md#9-failure-paths-and-their-observables) F8), which is unchanged by this row. An unchanged `feed_version` after a deploy means **the wire did not move**, and a client whose bundle is one release old is by that definition still correct on it — so it reconnects, keeps rendering, and is asked to reload only when the wire actually changes. Reading the terminal end as a reload prompt would put a banner in front of every viewer on every deploy | `feed_version`, `reason` |

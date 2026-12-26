@@ -410,6 +410,7 @@ final class Fold
 
         foreach ($this->readable($seatRef, $cursor) as $row) {
             $ok = false;
+            $cause = null;
 
             // "Retried ALONE ONCE" — two attempts, and only the second failure quarantines. One
             // attempt would quarantine a transient failure (a lost connection) as though the event
@@ -456,6 +457,7 @@ final class Fold
                     }
 
                     // Attempt 1 falls through and retries; attempt 2 falls out to the quarantine.
+                    $cause = $e;
                 }
             }
 
@@ -464,6 +466,7 @@ final class Fold
             } else {
                 try {
                     $this->quarantine($seatRef, $cursor, $row);
+                    $this->logQuarantined($seatRef, $row, $cause);
                 } catch (CursorRaced) {
                     return $applied;
                 } catch (SeatLockYielded) {
@@ -488,6 +491,35 @@ final class Fold
         }
 
         return $applied;
+    }
+
+    /**
+     * Log why the event in `$row` was quarantined: the one record of what to fix before a rebuild.
+     * Called after the quarantine has committed, so a quarantine that yielded and is retried on a later
+     * pass logs once.
+     *
+     * ⛔ THE EXCEPTION'S MESSAGE IS LEFT OUT, and so is the exception itself, whose rendering includes it.
+     * A `QueryException`'s message carries the statement with its bound values — descriptors, titles —
+     * and the connection's host and database. Its class, its code (the SQLSTATE of a store error) and
+     * its place carry none of that, and the event's ids find the stored event.
+     */
+    private function logQuarantined(int $seatRef, object $row, \Throwable $cause): void
+    {
+        // The innermost line of this application's own code: a store error is thrown from the
+        // framework's connection class whatever statement caused it. This class is on every such
+        // trace, so there is always one.
+        $frame = collect([['file' => $cause->getFile(), 'line' => $cause->getLine()], ...$cause->getTrace()])
+            ->first(fn (array $frame) => str_starts_with($frame['file'] ?? '', app_path().'/'));
+
+        Log::error('fold: an event raised twice and is quarantined; fix the cause, then rebuild the seat', [
+            'seat_ref' => $seatRef,
+            'event_ref' => (int) $row->id,
+            'event_id' => $row->event_id,
+            'kind' => $row->kind,
+            'exception' => $cause::class,
+            'code' => $cause->getCode(),
+            'at' => substr($frame['file'], strlen(base_path()) + 1).':'.$frame['line'],
+        ]);
     }
 
     /**
