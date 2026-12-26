@@ -1338,7 +1338,7 @@ can only say `no`.
    `getenv()` is a defect.
 2. **Every predicate reports both branch counts** into `seat_predicates` ([§ 6.4](#64-ddl)), on every
    evaluation, and the sweeper alarms when one branch goes constant against its stated criterion.
-   A rebuild's replay is not an evaluation and records nothing ([§ 6.6](#66-rebuild-from-the-log)).
+   A rebuild's replay records again the two the fold evaluates, `turn_clean` and `call_closed_by_wire` ([§ 6.6](#66-rebuild-from-the-log)).
 3. **Every predicate names the control that proves it can produce both answers**, and that control is a
    test, not a paragraph ([AT-D2-13](#at-d2-13-every-predicate-can-answer-both-ways)).
 
@@ -3094,18 +3094,18 @@ projections, resets its cursor — `fold_cursor_event_id` to `0` and `fold_curso
 [§ 2.3](#23-a-frozen-fold-is-the-dangerous-degradation)'s lag stays computable and honest for the
 length of the run — and replays `events` in `id` order through the identical `project()`
 path used by the live fold, counting `state_rebuilds`. **The command shares the fold's code, not a copy
-of it** — a rebuild that runs different code is a rebuild that proves nothing. **The replay counts
-nothing** (card#11549): every `seat_counters` write the fold makes for the seat being replayed is
+of it** — a rebuild that runs different code is a rebuild that proves nothing. **The replay adds
+nothing to `seat_counters`** (card#11549): every `seat_counters` write the fold makes for the seat being replayed is
 dropped for the length of the replay (`Counters::replaying()`), so each counter keeps the `value` and
-`last_increased_at` the live pipeline gave it. The fold's `seat_predicates` writes are dropped by the same
-scope, so `turn_clean` and `call_closed_by_wire` ([§ 5](#5-server-side-predicates-and-their-controls)) keep
-their branch counts, run, window and `alarm_since`. The scope ends when the replay ends, a failed one
-included. The fold's counters record what the live fold observed,
+`last_increased_at` the live pipeline gave it. The fold's counters record what the live fold observed,
 and a replay re-applies events they already counted; [§ 7.2](#72-this-planes-own-counters-and-badges)
 never resets them, because a row counts events the retention window has since purged, which no replay
-can count back. An event the live fold had not reached when the rebuild began is replayed under the same
-silence, so what it would have counted is not counted. `state_rebuilds` and `rebuild_truncated` are the command's own, counted after the
-replay. The replay's transaction
+can count back. `state_rebuilds` and `rebuild_truncated` are the command's own, counted after the
+replay. **The replay does record the predicates again** ([§ 5](#5-server-side-predicates-and-their-controls)):
+`turn_clean` and `call_closed_by_wire` count once more for every replayed event that evaluates them, so their
+absolute counts rise with each rebuild. A call the sweeper had closed is reopened by the replay and closed
+again at a later sweep, which records its `false` again too, so after a full rebuild
+`call_closed_by_wire` has counted both its branches a second time and its share stays roughly what it was. The replay's transaction
 takes the seat's `seat_state` row lock as its first statement, before anything is deleted, and is run
 again from a clean rollback on a concurrency error ([§ 6.5](#65-the-fold), card#9466).
 

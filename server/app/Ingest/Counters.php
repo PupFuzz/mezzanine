@@ -66,7 +66,7 @@ final class Counters
      */
     public static function seat(int $seatRef, string $name, int $by = 1, ?string $at = null): void
     {
-        if ($by === 0 || self::isReplaying($seatRef)) {
+        if ($by === 0 || $seatRef === self::$replaying) {
             return;
         }
 
@@ -79,8 +79,7 @@ final class Counters
     private static ?int $replaying = null;
 
     /**
-     * Run `$replay` with every per-seat count for `$seatRef` dropped, and every predicate evaluation
-     * with them (`App\Sweep\Predicates::record()` asks `isReplaying()`) — `mezzanine:rebuild`'s
+     * Run `$replay` with every per-seat count for `$seatRef` dropped — `mezzanine:rebuild`'s
      * replay, and nothing else (D2 § 6.6, § 7.2, card#11549).
      *
      * THE COUNTERS ARE THE RECORD OF WHAT THE LIVE PIPELINE OBSERVED, AND A REPLAY OBSERVES
@@ -114,12 +113,6 @@ final class Counters
         } finally {
             self::$replaying = null;
         }
-    }
-
-    /** Whether `replaying()` is re-applying this seat's events now, so what they show is not a new observation. */
-    public static function isReplaying(int $seatRef): bool
-    {
-        return $seatRef === self::$replaying;
     }
 
     /**

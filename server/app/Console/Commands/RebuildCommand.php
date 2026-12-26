@@ -127,10 +127,9 @@ class RebuildCommand extends Command
         DB::transaction(function () use ($seatRef, $events, $oldest, $projector, $recompute, $since) {
             $this->reset($seatRef, $oldest);
 
-            // ⛔ THE REPLAY COUNTS NOTHING (card#11549). `seat_counters` and `seat_predicates` are
-            // the record of what the live pipeline observed, and neither is reset, so the fold's
-            // counters and predicates, run again over events they already counted, would add one
-            // whole replay to every row.
+            // ⛔ THE REPLAY COUNTS NOTHING (card#11549). `seat_counters` is the record of what the
+            // live pipeline observed and § 7.2 never resets it, so the fold's counters, run again
+            // over events they already counted, would add one whole replay to every row.
             // `state_rebuilds` and `rebuild_truncated` below are this command's own observations
             // and are counted outside the scope. See `Counters::replaying()`.
             $count = Counters::replaying($seatRef, function () use ($seatRef, $events, $projector, $recompute): int {
