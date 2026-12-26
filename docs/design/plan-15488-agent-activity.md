@@ -335,7 +335,7 @@ The prefix reads the step's **own** call and the step's **own** session, never t
 `open_turn`. `open_turn` is *any unended session of the seat has a turn open*
 (`SeatFacts::for()`), so it is true for a step whose session is not the one working, and false for a
 session resumed after an ordinary exit, whose `ended_at` the fold leaves set
-(`Projector::sessionRef()` reopens only a close the server or the flusher inferred). A running
+(`Projector::ensureSession()` reopens only a close the server or the flusher inferred). A running
 command is *Now:* whatever the turn record says.
 
 `step.asked` is true when an unresolved attention request of the seat names the step's call
