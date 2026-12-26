@@ -11856,8 +11856,8 @@ nothing. Its home is `Tests\Feature\Floor\TheDirectoryPlaqueReadsWhatTheClientHo
 `lobby_dispatch`, `lobby_attention_quiet`, `lobby_dark_blocked`, `lobby_stalled`, `lobby_markers`), each plaque
 read off the frame drawn after the run's heartbeat at the corrected clock it was drawn at; whether a seat draws a
 character is asked of the shipped predicate through the desk's probe, and (b)'s population of
-`lobby/lobby-model.js`'s `contextCandidates()` through the lobby's. Every RED below is a planted control there,
-and so is the discriminating control.*
+`lobby/lobby-model.js`'s `contextCandidates()` through the lobby's. The REDs below are planted controls there or are
+planted in the shipped tree by hand; the discriminating control is held there.*
 
 - **Build:** replay `fx-lobby`'s **plaque**, **attention**, **dispatch**, **attention-quiet**, **dark-blocked**,
   **stalled** and **markers** runs through the lobby screen, collecting each render's directory as data — per
