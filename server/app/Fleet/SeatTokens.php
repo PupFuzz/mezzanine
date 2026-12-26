@@ -3,6 +3,7 @@
 namespace App\Fleet;
 
 use App\Characters\SpeciesList;
+use App\Fold\Clock;
 use App\Ingest\TokenResolver;
 use App\Read\SeatIdentity;
 use App\Support\Anchored;
@@ -104,7 +105,7 @@ final class SeatTokens
         $prefix = substr($token, 0, 12);
         $hash = hash('sha256', $token);
 
-        $now = now()->format('Y-m-d H:i:s.v');
+        $now = Clock::sql(now());
 
         $written = DB::transaction(function () use ($seatId, $by, $prefix, $hash, $now) {
             // ⛔ THE SPECIES MUTEX IS THE TRANSACTION'S FIRST STATEMENT, ON EVERY PATH (card#12443,
@@ -276,7 +277,7 @@ final class SeatTokens
 
             self::markRevoked(
                 DB::table('ingest_tokens')->whereIn('id', $active->pluck('id')),
-                now()->format('Y-m-d H:i:s.v'),
+                Clock::sql(now()),
                 $by,
             );
 

@@ -2,6 +2,7 @@
 
 namespace App\Admin;
 
+use App\Fold\Clock;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -37,13 +38,13 @@ final class SeatTokenIssueKey
         $now = now();
 
         DB::table('seat_token_issue_keys')
-            ->where('created_at', '<', $now->copy()->subSeconds(self::ttl())->format('Y-m-d H:i:s.v'))
+            ->where('created_at', '<', Clock::sql($now->copy()->subSeconds(self::ttl())))
             ->delete();
 
         DB::table('seat_token_issue_keys')->insert([
             'key_hash' => hash('sha256', $key),
             'user_id' => $user->getKey(),
-            'created_at' => $now->format('Y-m-d H:i:s.v'),
+            'created_at' => Clock::sql($now),
         ]);
 
         return $key;
@@ -61,7 +62,7 @@ final class SeatTokenIssueKey
         return DB::table('seat_token_issue_keys')
             ->where('key_hash', hash('sha256', $given))
             ->where('user_id', $user->getKey())
-            ->where('created_at', '>=', now()->subSeconds(self::ttl())->format('Y-m-d H:i:s.v'))
+            ->where('created_at', '>=', Clock::sql(now()->subSeconds(self::ttl())))
             ->delete() === 1;
     }
 

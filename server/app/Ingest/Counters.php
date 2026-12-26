@@ -2,6 +2,7 @@
 
 namespace App\Ingest;
 
+use App\Fold\Clock;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -70,7 +71,7 @@ final class Counters
             return;
         }
 
-        self::upsert('seat_counters', ['seat_ref' => $seatRef, 'name' => $name], $by, $at ?? now()->format('Y-m-d H:i:s.v'));
+        self::upsert('seat_counters', ['seat_ref' => $seatRef, 'name' => $name], $by, $at ?? Clock::sql(now()));
     }
 
     /**
@@ -198,7 +199,7 @@ final class Counters
      */
     private static function upsert(string $table, array $key, int $by, ?string $increasedAt): void
     {
-        $now = now()->format('Y-m-d H:i:s.v');
+        $now = Clock::sql(now());
         $columns = array_keys($key);
         $stamped = $increasedAt !== null;
 
