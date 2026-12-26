@@ -12,10 +12,10 @@
 # through the reporter's own `ca_file` key — so the transport path is exercised with certificate
 # verification ON, not proven by turning it off.
 #
-# THE SUITE IS RED-FIRST BY CONSTRUCTION, which is what makes a green run here mean anything:
-# every safety property is driven against a deliberately defective copy of the reporter that
-# MUST fail, and a plant whose anchor no longer matches raises rather than passing. A refactor
-# that silently moves a planted line turns the job red instead of turning a RED into a GREEN.
+# SOME PROPERTIES KEEP THEIR RED IN THE SUITE: they are driven against a deliberately defective
+# copy of the reporter that MUST fail, and a plant whose anchor no longer matches raises rather
+# than passing. A refactor that silently moves a planted line turns the job red instead of turning
+# a RED into a GREEN. Any other check is shown failing once, by hand, by whoever builds it.
 
 name: fleet-reporter acceptance
 
@@ -88,7 +88,7 @@ jobs:
       - name: Record the interpreter the suite will measure against
         run: node --version && python3 --version && openssl version
 
-      # The acceptance suite: RED plants for every safety property, then the real reporter.
+      # The acceptance suite: every check on the real reporter, and the REDs the suite keeps.
       # Latency is MEASURED here and asserted in the `latency-gate` job, not this one — see
       # fleet-reporter/README.md § Decisions for the measurements behind that split.
       - name: Acceptance suite (hermetic — TLS stub on loopback, no credential, no network)

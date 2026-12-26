@@ -62,14 +62,13 @@ trait DrivesTheDrillDownClient
      *
      * ⛔ `strpos` RESULTS ARE CHECKED BEFORE THEY ARE USED AS BOUNDS. A renamed header answers
      * `false`, and `false` in arithmetic is `0` — which silently hands the parse the whole
-     * document from its start. `DurationFormatMatchesTheDocumentTest`'s CONTROL 1 plants that
-     * rename and requires this to stop returning rows.
+     * document from its start.
      *
      * @return list<array{string, string}>
      */
-    protected function documentDurations(?string $md = null): array
+    protected function documentDurations(): array
     {
-        $md ??= $this->floorMd();
+        $md = $this->floorMd();
         $open = strpos($md, self::S24_TABLE);
 
         if ($open === false) {

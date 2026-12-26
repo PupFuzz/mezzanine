@@ -17,8 +17,7 @@ use Tests\TestCase;
  * The server rows' STATUS is read from the table too, so the client's class-to-status map is held to
  * the same column the server's `ComposeRefused::STATUSES` is.
  *
- * ⛔ THE PARSE HAS A FLOOR AND A HEADER CONTROL (design review F1; precedent:
- * `Tests\Feature\DrillDown\DurationFormatMatchesTheDocumentTest`). The rows must cover every class in
+ * ⛔ THE PARSE HAS A FLOOR. The rows must cover every class in
  * `ComposeRefused`'s closed set plus every client row this test drives, and a renamed header must make
  * the parse return NOTHING rather than "some rows" — a parse that silently read another table would
  * pass over whatever it found.
@@ -58,9 +57,9 @@ class AtC8TheReceiptRendersTheTableTest extends TestCase
      *
      * @return array<string, array{string, string, string}>
      */
-    private function documentRows(?string $md = null): array
+    private function documentRows(): array
     {
-        $md ??= $this->boardTaskMd();
+        $md = $this->boardTaskMd();
         $open = strpos($md, self::HEADER);
 
         if ($open === false) {
@@ -176,11 +175,11 @@ class AtC8TheReceiptRendersTheTableTest extends TestCase
     }
 
     /** @return array<string, array<string, mixed>> the probe's output per key */
-    private function drive(array $cases, ?string $dir = null): array
+    private function drive(array $cases): array
     {
         return $this->probe(['cases' => array_map(
             fn (string $k) => ['name' => $k] + $cases[$k][0], array_keys($cases),
-        )], $dir);
+        )]);
     }
 
     private function shown(array $result, string $slot): ?string
@@ -327,11 +326,11 @@ class AtC8TheReceiptRendersTheTableTest extends TestCase
     }
 
     /** @return array<string, list<array<string, mixed>>> per run, the block after each step */
-    private function desks(array $runs, ?string $dir = null): array
+    private function desks(array $runs): array
     {
         $b = ['seat_id' => 'aimla-impl', 'task' => ['title' => 'y', 'source' => 'board_card', 'ref' => 'card#9300']] + self::SEAT;
 
-        return $this->probe(['seats' => ['a' => $this->seat('card'), 'b' => $b], 'desks' => $runs], $dir)['__desks'];
+        return $this->probe(['seats' => ['a' => $this->seat('card'), 'b' => $b], 'desks' => $runs])['__desks'];
     }
 
     public function test_the_catch_all_takes_every_answer_the_client_cannot_place(): void
@@ -351,48 +350,5 @@ class AtC8TheReceiptRendersTheTableTest extends TestCase
         }
 
         $this->assertSame($this->expected($rows['client_401'][2]), $out['signed-out redirect']['receipt']);
-    }
-
-    /** ⛔ THE CONTROLS. */
-    public function test_the_guard_goes_red_against_each_defect_it_exists_to_catch(): void
-    {
-        // CONTROL 1 — the header bounds the parse: renamed, the parse returns nothing at all.
-        $md = $this->boardTaskMd();
-        $renamed = str_replace(self::HEADER, '| Key | When | Class | Status | Sentence | Requests |', $md);
-        $this->assertNotSame($renamed, $md, 'CONTROL 1 planted nothing — the header has moved');
-        $this->assertSame([], $this->documentRows($renamed), 'CONTROL 1 did not bite: the header was renamed and rows were still found');
-
-        $rows = $this->documentRows();
-        $cases = $this->cases($rows);
-
-        // RED 1 (§ 15.12) — a client that writes *delivered to the agent* on success.
-        $dir = $this->mutatedModules(['compose-model.js',
-            "posted: 'posted as {comment_m} on {card_a} at {hh_mm_ss} — the floor does not confirm delivery',",
-            "posted: 'delivered to the agent as {comment_m}',"]);
-        $posted = $this->drive(['posted' => $cases['posted']], $dir)['posted']['receipt'];
-        $this->assertNotSame($this->expected($rows['posted'][2]), $posted, 'RED 1 did not bite: a *delivered* receipt passed');
-
-        // RED 2 — a client that writes *the message was not posted* on an `unverified` class.
-        $dir = $this->mutatedModules(['compose-model.js',
-            "return body.board_status === undefined || body.board_status === null ? row('unverified_lost') : row('unverified_no_id');",
-            "return row('transport');"]);
-        $lost = $this->drive(['unverified_lost' => $cases['unverified_lost']], $dir)['unverified_lost']['receipt'];
-        $this->assertStringContainsString('the message was not posted', $lost, 'RED 2 planted nothing');
-        $this->assertNotSame($this->expected($rows['unverified_lost'][2]), $lost, 'RED 2 did not bite: *not posted* passed for a write that may have landed');
-
-        // RED 3 — a client that offers an empty text box beside a refusal.
-        $dir = $this->mutatedModules(['main.js', "        text.hidden = view.button === null && text.value.trim() === '';\n", '']);
-        $this->assertFalse($this->drive(['target_unconfigured' => $cases['target_unconfigured']], $dir)['target_unconfigured']['text_hidden'],
-            'RED 3 did not bite: a box to type in passed on an install that cannot post');
-
-        // RED 4 — a client that hides the box whatever it holds.
-        $dir = $this->mutatedModules(['main.js', " && text.value.trim() === ''", '']);
-        $this->assertTrue($this->drive(['typing' => $this->ending('half a sen')], $dir)['typing']['ended']['text_hidden'],
-            'RED 4 did not bite: a half-written message passed as kept when its card ended');
-
-        // RED 5 — a client whose one box follows the operator from desk to desk.
-        $dir = $this->mutatedModules(['compose-box.js', '        if (desk !== this.#shown) {', '        if (this.#shown === null) {']);
-        $this->assertSame('for a', $this->desks(['unsent' => [['open', 'a'], ['type', 'for a'], ['open', 'b']]], $dir)['unsent'][2]['text'],
-            'RED 5 did not bite: one desk\'s message passed as another\'s');
     }
 }

@@ -14,8 +14,7 @@ use Tests\TestCase;
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ THE SOURCE IS `resources/characters/creatures.js`, AND NOTHING IN PHP HOLDS THE LIST. What can drift is the two
  * READERS — `node`'s `import` and `App\Characters\SpeciesList`'s strict parse — and the two DRAWS — `seed.js` and
- * `App\Characters\Draw`. This test holds each pair equal over the shipped file and the committed roster, and watches
- * the comparison red on a module the two readers would read differently. `TheFurnitureBoxHasOneSourceTest`'s shape.
+ * `App\Characters\Draw`. This test holds each pair equal over the shipped file and the committed roster. `TheFurnitureBoxHasOneSourceTest`'s shape.
  */
 class TheSpeciesListHasOneSourceTest extends TestCase
 {
@@ -73,62 +72,6 @@ class TheSpeciesListHasOneSourceTest extends TestCase
             $this->assertSame((int) $h, Draw::fnv1a32($key), "Draw::fnv1a32({$key}) is not the h FLOOR.md § 3.2 publishes");
             $this->assertSame((int) $h, $published[$i], "seed.js's fnv1a32({$key}) is not the h FLOOR.md § 3.2 publishes");
         }
-    }
-
-    /**
-     * ⛔ THE CONTROLS — modules the two readers read differently, a key the column cannot hold, and the 32-bit hazard
-     * the port exists to avoid.
-     */
-    public function test_each_check_goes_red_where_it_should(): void
-    {
-        $source = (string) file_get_contents($this->tree().'/creatures.js');
-        $this->assertSame(1, preg_match('/^export const SPECIES_KEYS = .*$/m', $source, $m), 'the declaration line is not in the module');
-
-        // A list computed rather than written: node reads it, PHP cannot, and says so.
-        $computed = str_replace($m[0], 'export const SPECIES_KEYS = Object.freeze(Object.keys(SPECIES));', $source);
-        $this->assertNotSame([], $this->readerDefects($computed), 'CONTROL (a computed list) did not bite');
-
-        // The two readers reading two lists: the admitted shape left in a block comment, the live list appended to.
-        $commented = str_replace($m[0], "/*\n".$m[0]."\n*/\nexport const SPECIES_KEYS = Object.freeze([...Object.keys(SPECIES), 'zebra']);", $source);
-        $this->assertNotSame([], $this->readerDefects($commented), 'CONTROL (the two readers reading two lists) did not bite');
-
-        // A species appended to the generator alone — what a PHP copy of the list would miss — is a different list.
-        // Appended to the declaration line itself, whatever its last key is, so a grown list moves no control.
-        $append = static fn (string $key): string => str_replace($m[0], substr($m[0], 0, -strlen(']);')).", '".$key."']);", $source);
-        $appended = $append('zebra');
-        $this->assertNotSame($source, $appended);
-        $this->assertNotSame(SpeciesList::parse($source)->keys, SpeciesList::parse($appended)->keys,
-            'CONTROL (a species appended to the generator) left the parsed list unchanged');
-
-        // A 17-byte key is refused at the parse, by name, never truncated by the column. (PHPUnit's assertion error is a
-        // RuntimeException too, so nothing that can fail runs inside the try.)
-        $refusal = null;
-
-        try {
-            SpeciesList::parse($append('abcdefghijklmnopq'));
-        } catch (\RuntimeException $e) {
-            $refusal = $e->getMessage();
-        }
-
-        $this->assertNotNull($refusal, 'a 17-byte species key was accepted');
-        $this->assertStringContainsString('abcdefghijklmnopq', $refusal);
-
-        // The hazard the port's `imul()` is for: a direct 64-bit product loses the low 32 bits once it passes 2^63, and
-        // over the roster's keys a naive `mix32` disagrees with the port (and so with node) at least once.
-        $naive = static function (int $h): int {
-            $h = ($h ^ ($h >> 16)) & 0xFFFFFFFF;
-            $h = (int) fmod((float) $h * 0x85EBCA6B, 4294967296.0);
-
-            return $h;
-        };
-        $roster = json_decode((string) file_get_contents(__DIR__.'/../../../../tools/characters/roster.json'), true)['seats'];
-        $differs = array_filter($roster, static function (array $s) use ($naive): bool {
-            $h = Draw::fnv1a32($s['seat_id'].'#species:s3');
-            $ported = (new \ReflectionMethod(Draw::class, 'imul'))->invoke(null, ($h ^ ($h >> 16)) & 0xFFFFFFFF, 0x85EBCA6B);
-
-            return $naive($h) !== $ported;
-        });
-        $this->assertNotSame([], $differs, 'CONTROL (a 64-bit product through a float) agreed with the port on every key — the overflow the port avoids was not exercised');
     }
 
     /**

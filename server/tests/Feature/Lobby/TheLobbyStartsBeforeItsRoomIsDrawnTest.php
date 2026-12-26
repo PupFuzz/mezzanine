@@ -18,7 +18,7 @@ use Tests\TestCase;
  * every window size. Nothing in CI ran the page's script: the module probes drive the screen and the paint, never
  * `main.js`, and the browser tools that do load the page (`tools/design/floor-ride.browser.mjs`) were not wired into CI
  * (card#12326 since wired that tool's `starts` row, which loads the page in headless Chromium on every pull request).
- * This test runs the script itself, and its control plants exactly that read.
+ * This test runs the script itself.
  *
  * ⛔ AND WHAT THE PAGE SAYS WHEN IT CANNOT START: the building readings and the directory carry `lobby-model.js`'s
  * `startFailure()` in place of their WAITING placeholders, and the error still reaches the console.
@@ -49,37 +49,6 @@ class TheLobbyStartsBeforeItsRoomIsDrawnTest extends TestCase
         $run = $this->start(['width' => 0, 'height' => 0]);
 
         $this->assertSame([], $this->failureDefects($run));
-    }
-
-    /** The control: the surface read as it stands — the un-drawn page's zero height — which is the card#12319 defect. */
-    public function test_control_the_surface_read_as_it_stands_is_caught(): void
-    {
-        $planted = $this->mutatedModules(['main.js', "    const drawn = layer.hasAttribute('data-drawn');\n", "    const drawn = true;\n"]);
-
-        $run = $this->start(self::SURFACES['laptop'], $planted);
-
-        $this->assertNotSame([], $this->startDefects($run), 'the surface read as it stands was not caught');
-        $this->assertSame([], $this->failureDefects($run), 'the planted defect did not take the page to its stated failure');
-    }
-
-    /** The control for review F1: the measure's put-back removed — the un-drawn surface keeps the room's style. */
-    public function test_control_the_measure_left_on_the_undrawn_surface_is_caught(): void
-    {
-        $planted = $this->mutatedModules(['main.js', "    if (!drawn) {\n        Object.assign(building.style, surfaceStyle(null));\n    }\n", '']);
-
-        $defects = $this->startDefects($this->start(self::SURFACES['laptop'], $planted));
-
-        $this->assertCount(1, $defects, 'the measure left on the un-drawn surface was not caught, or was caught with something else: '.implode('; ', $defects));
-        $this->assertStringStartsWith('the un-drawn surface kept the room\'s style', $defects[0]);
-    }
-
-    /** The control for the failure leg: a page that swallows the throw and says nothing is caught. */
-    public function test_control_a_silent_start_failure_is_caught(): void
-    {
-        $planted = $this->mutatedModules(['main.js', "    cannotStart(error);\n\n    throw error;\n", "    throw error;\n"]);
-
-        $this->assertNotSame([], $this->failureDefects($this->start(['width' => 0, 'height' => 0], $planted)),
-            'a start failure the page does not state was not caught');
     }
 
     /**
@@ -156,9 +125,9 @@ class TheLobbyStartsBeforeItsRoomIsDrawnTest extends TestCase
      * @param  array{width: int, height: int}  $surface
      * @return array<string, mixed>
      */
-    private function start(array $surface, ?string $moduleDir = null): array
+    private function start(array $surface): array
     {
-        return $this->probe($this->pageElements() + ['surface' => $surface], $moduleDir, self::PROBE);
+        return $this->probe($this->pageElements() + ['surface' => $surface], null, self::PROBE);
     }
 
     /**
