@@ -118,8 +118,8 @@ class At23RetiredSeatTest extends SweepTestCase
 
     /**
      * GREEN — the retirement's own two messages are the last a client is sent about the seat (§ 4.10).
-     * Its token is still accepted, so its reporter's events are still folded and versioned, and the
-     * sweeper still moves its `link_state`; neither puts a message on the feed.
+     * Events the ingest accepted before it are still folded and versioned after it, and the sweeper still
+     * moves its `link_state`; neither puts a message on the feed.
      */
     public function test_nothing_is_published_for_a_seat_after_its_retirement(): void
     {
@@ -128,6 +128,9 @@ class At23RetiredSeatTest extends SweepTestCase
         [$otherToken] = $this->issueToken(self::INSTALL, 'aimla-moodle');
         $this->deliver($this->cleanTurn());
         $this->fold();
+
+        // Accepted and stored before the retirement, folded after it.
+        $this->deliver($this->cleanTurn('before-retirement'));
 
         $wire->forget();
         $this->retire();
@@ -141,7 +144,6 @@ class At23RetiredSeatTest extends SweepTestCase
         $version = (int) $this->state()->state_version;
 
         // The fold's route, with a live seat's events beside it as the control.
-        $this->deliver($this->cleanTurn('after-retirement'));
         $this->deliver($this->cleanTurn('other-session'), token: $otherToken, seat: 'aimla-moodle');
         $this->fold();
 

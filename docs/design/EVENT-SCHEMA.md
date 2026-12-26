@@ -1738,6 +1738,10 @@ overlap window because seats are upgraded by their own owners on their own sched
 ([`docs/VERSIONING.md § Deploy is not a tag`](../VERSIONING.md#deploy-is-not-a-tag--and-mezzanine-has-two-targets)),
 and a week spans one weekend plus slack.
 
+**Retiring the seat revokes every active token it holds, for good**, in the retirement's own transaction —
+`D2-CITED:` [D2 § 4.10](FLEET-STATE.md#410-retirement-is-a-rendered-state). There is no overlap, because there is nothing
+to rotate to: a retired seat is never issued a token, and its replacement takes a new `seat_id` and a new token.
+
 This rule is not the only place the doctrine applies. The **database** credential of an install that
 runs this application beside the agent webhook bridge is shared the same way — one MariaDB login,
 two consumers — and it rotates in the same order and with the same add-before-retire shape, but its
@@ -6637,7 +6641,8 @@ No act on the server makes the token the config holds acceptable again: `mezzani
 mints a new plaintext and stores only its hash, so the new value exists nowhere but on the issuer's
 screen — the CLI's, or the console's *Seat tokens* page, which performs the same act (card#12331) —
 and in a token file made from it (the page's *Save token file* button, or `install.js issue-file`, card#12571)
-until the seat's file is written; `revoke`, from the CLI or that page, is permanent; and there is no re-bind (`server/app/Console/Commands` holds `issue`
+until the seat's file is written; `revoke`, from the CLI or that page, is permanent, and so is the revocation a
+seat's retirement makes ([§ 3.3](#33-authentication-and-the-identity-binding-rule)); and there is no re-bind (`server/app/Console/Commands` holds `issue`
 and `revoke` and no third command, and the page is not a command). A `401` is fixed by a
 token that resolves and a `403` by one issued for this seat's pair — both reach the file by the
 writer's `set-token` mode and the running flusher by a restart — one command since card#12571,

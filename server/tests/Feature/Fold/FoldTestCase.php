@@ -10,6 +10,7 @@ use App\Ingest\SchemaVersions;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Testing\TestResponse;
 use Tests\Support\Rooms;
 use Tests\TestCase;
 
@@ -130,6 +131,28 @@ abstract class FoldTestCase extends TestCase
         ?string $seat = null,
         bool $age = true,
     ): void {
+        $this->postBatch($events, $envelope, $token, $install, $seat)->assertStatus(202);
+
+        // `age: false` leaves the clock where the POST found it, for a test whose subject is the
+        // batch's own age — AT-D2-22's control, a fresh batch folding on the very next pass.
+        if ($age) {
+            $this->advanceServerClock(self::DELIVERY_GAP_S);
+        }
+    }
+
+    /**
+     * POST a batch through the real ingest and answer its response, whatever the status.
+     *
+     * @param  list<array<string, mixed>>  $events
+     * @param  array<string, mixed>  $envelope
+     */
+    protected function postBatch(
+        array $events,
+        array $envelope = [],
+        ?string $token = null,
+        ?string $install = null,
+        ?string $seat = null,
+    ): TestResponse {
         $install ??= self::INSTALL;
         $seat ??= self::SEAT;
 
@@ -162,7 +185,7 @@ abstract class FoldTestCase extends TestCase
             'events' => $events,
         ];
 
-        $response = $this->call(
+        return $this->call(
             'POST', '/api/ingest/events',
             server: [
                 'REMOTE_ADDR' => self::REPORTER_IP,
@@ -171,14 +194,6 @@ abstract class FoldTestCase extends TestCase
             ],
             content: json_encode($body, JSON_UNESCAPED_SLASHES),
         );
-
-        $response->assertStatus(202);
-
-        // `age: false` leaves the clock where the POST found it, for a test whose subject is the
-        // batch's own age — AT-D2-22's control, a fresh batch folding on the very next pass.
-        if ($age) {
-            $this->advanceServerClock(self::DELIVERY_GAP_S);
-        }
     }
 
     /** Run fold passes until the fleet is caught up (bounded, so a wedge fails rather than hangs). */

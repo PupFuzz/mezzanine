@@ -43,10 +43,8 @@ final readonly class SeatTokenRefusal
 
     /**
      * A token for a retired seat is a credential for a desk that can never render: there is no
-     * un-retire — "a seat that reports again after being retired is a misconfiguration, not a
-     * return" (the Agents page, `console/seats/index.blade.php`; `docs/design/FLEET-STATE.md § 4.2`:
-     * "a retired seat that keeps reporting is a misconfiguration") — and nothing in `App\Ingest`
-     * reads `retired_at`, so the token would post into a seat no read surface shows.
+     * un-retire, its retirement revoked every token it held (`docs/design/FLEET-STATE.md § 4.10`), and
+     * nothing in `App\Ingest` reads `retired_at`, so a new one would post into a seat no read surface shows.
      */
     public static function seatRetired(string $seatId, string $at, ?string $by, ?string $reason): self
     {

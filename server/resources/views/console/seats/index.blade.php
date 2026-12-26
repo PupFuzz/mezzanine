@@ -24,6 +24,11 @@
         binding is bound to.
     </p>
 
+    <p>
+        <strong>Retiring a seat also ends its access: its tokens stop working for good.</strong> There is no
+        un-retire. A replacement needs a new seat id and a new token.
+    </p>
+
     @foreach (session('warnings', []) as $warning)
         <p role="alert">Warning: {{ $warning }}</p>
     @endforeach
@@ -121,7 +126,6 @@
     <p>
         The row, its author and its reason are kept for good, and the seat's events stay queryable
         for as long as the retention window holds them
-        (<code>docs/design/FLEET-STATE.md § 6.7</code>). There is no un-retire on this console: a
-        seat that reports again after being retired is a misconfiguration, not a return.
+        (<code>docs/design/FLEET-STATE.md § 6.7</code>). There is no un-retire.
     </p>
 @endsection
