@@ -13,9 +13,8 @@
 // `fx-snapshot-4` and `fx-interns`. The painter's and the scene's legs — a theme that fails keeps every fact,
 // the hallway's plane, the cache keyed on the inputs — are `Tests\Feature\Floor\AFloorIsDrawnInItsThemeTest`.
 
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
