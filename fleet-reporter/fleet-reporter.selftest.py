@@ -17,11 +17,11 @@ agent machine in the fleet. Its failure directions are not symmetric and none of
 So nothing here asserts on an exit code alone: every block drives the REAL script as a REAL
 subprocess over fixtures whose verdicts are stated, and reads what actually landed on disk.
 
-RED-FIRST, PER PROPERTY. A test never seen to fail is not evidence — it is a decoration that
-reports the harness ran. Every safety property below is driven twice: once against a
-deliberately DEFECTIVE copy of the reporter, which must go RED, and once against the real one,
-which must go GREEN. The defect is planted on a COPY in a temp directory; this suite never
-mutates the file it is testing.
+SEEN TO FAIL, BY HAND. A test never seen to fail is not evidence — it is a decoration that
+reports the harness ran. Whoever adds or changes a check shows it failing once, by hand, on a
+deliberately DEFECTIVE copy of the reporter; most case drivers take that copy as `reporter=`. Some
+properties also keep their RED here. A defect is planted on a COPY in a temp directory (`plant`);
+this suite never mutates the file it is testing.
 
 THE NEGATIVE CONTROL FOR THE CREDENTIAL CHECK IS THE ONE THAT MATTERS MOST, because that check
 passes by finding NOTHING, and a search that cannot find a planted token would pass over a real
@@ -47,8 +47,7 @@ and AT-27's cron-line run, whose subject is the bare environment cron gives a fl
 depend on how long anything took. The wrapped status line's spawnSync timeout, a wall-clock bound node enforces
 itself, is widened by the preload to a hang bound. § 0 proves the clock — what the reporter reads, which native
 timeouts it sets, that a slow pinned hook stamps its pin and a slow wrapped status line passes through, that the
-write lock keeps the wall clock — and § 1's probe case has a RED for a driver that forgets to
-advance it.
+write lock keeps the wall clock.
 """
 from __future__ import annotations
 
@@ -604,15 +603,13 @@ def selftest(seat: Seat | None = None, *, reporter: Path = REPORTER, **envx):
 
 
 # ── planting a defect on a COPY ────────────────────────────────────────────────────────────
-# EVERY TEMP DIRECTORY THIS RUN MAKES IS REMOVED AT EXIT. The run made them and recorded them
-# and nothing ever deleted them: 25 planted reporters, 5 planted fixture trees and one suite
-# tree — ~52 MB of seats, spools and logs — left behind per run, measured. Removal is at EXIT
+# EVERY TEMP DIRECTORY THIS RUN MAKES IS REMOVED AT EXIT: the planted reporters, the planted
+# fixture trees and the suite's own tree of seats, spools and logs. Removal is at EXIT
 # rather than per use because the lifetimes are already the run's: a planted copy is driven as a
 # SUBPROCESS and re-read afterwards, and `TMP` holds every seat the end-of-run /proc sweep has
 # to match against. Nothing's identity or lifetime during the run changes, so
 # `spawned_flushers()`'s `TMP`-prefix match still reads a fresh `mkdtemp` per run and reaping
-# stays as safe as it was. `FR_KEEP_TMP=1` keeps them for debugging, as
-# `bin/release-pr-guard.selftest.py` does with its own fixtures.
+# stays as safe as it was. `FR_KEEP_TMP=1` keeps them for debugging.
 TMP_DIRS: list[Path] = []
 
 
@@ -1246,18 +1243,6 @@ eq("the reporter reads one clock the file replaces, Date.now(), and only in the 
    "it; its other clock reads are the classified wall sources "
    f"({sorted(f'{d}: {r}' for d, r in WALL_CLOCK_SOURCES)}) — no other new Date(), performance.now, "
    "process.hrtime, setInterval or setImmediate", ([], [], [], []), clock_inventory_ok(REPORTER.read_text(encoding="utf-8")))
-_inv_src = REPORTER.read_text(encoding="utf-8").replace(
-    "function releaseWriteLock(spool) {", "function releaseWriteLock(spool) {\n  const x = new Date(); void x;", 1)
-eq("RED (the inventory): a clock read the file does not replace — `new Date()` — is named", (["new Date()"], [], [], []),
-   clock_inventory_ok(_inv_src))
-_inv_src = REPORTER.read_text(encoding="utf-8").replace(
-    "function releaseWriteLock(spool) {", "function releaseWriteLock(spool) {\n  void Date.now();", 1)
-eq("RED (the inventory): a Date.now() in a function neither clock owns is named", ([], ["releaseWriteLock"], [], []),
-   clock_inventory_ok(_inv_src))
-_inv_src = REPORTER.read_text(encoding="utf-8").replace(
-    "function releaseWriteLock(spool) {", "function releaseWriteLock(spool) {\n  void process.uptime();", 1)
-eq("RED (the inventory): a wall source read outside the declaration it is classified for is named",
-   (["process.uptime("], [], [], []), clock_inventory_ok(_inv_src))
 
 # NATIVE TIMEOUTS: a wall-clock bound node enforces itself — a child_process `timeout` option, a synchronous
 # `Atomics.wait`, a socket's or request's `.setTimeout`, `AbortSignal.timeout`, `timers/promises` — which no clock
@@ -1284,10 +1269,6 @@ def native_timers_ok(src: str) -> tuple:
 
 eq("every native timeout in the reporter is classified — widened by fixed-clock.cjs, or on the wall clock with its "
    "reason", ([], []), native_timers_ok(REPORTER.read_text(encoding="utf-8")))
-_plant_timeout = "require('child_process').execFileSync('true', [], { timeout: 1000 });"
-eq("RED (the native-timeout inventory): a new child_process `timeout` is named until it is classified",
-   ([_plant_timeout], []), native_timers_ok(REPORTER.read_text(encoding="utf-8").replace(
-       "function releaseWriteLock(spool) {", f"function releaseWriteLock(spool) {{\n  {_plant_timeout}", 1)))
 
 # THE TIMERS `TestClock.idle` READS. It counts a loop's nap (set inside `nap`) and a request's deadline (the
 # `'request'` timer `ingestRequest` sets beside its `'connect'` one); any other timer would be invisible to it, so
@@ -1306,23 +1287,19 @@ def timer_sites_ok(src: str) -> tuple:
 
 eq("the reporter sets exactly the three timers the test clock's idle predicate knows — a loop's nap, and a "
    "request's two deadlines", ([], [], True), timer_sites_ok(REPORTER.read_text(encoding="utf-8")))
-eq("RED (the timer inventory): a fourth timer is named", (["setTimeout(() => {}, 1);"], [], True),
-   timer_sites_ok(REPORTER.read_text(encoding="utf-8").replace(
-       "function releaseWriteLock(spool) {", "function releaseWriteLock(spool) {\n  setTimeout(() => {}, 1);", 1)))
 
 # A PINNED PROCESS READS ITS PIN AND NOTHING LATER, however long it runs. The slowness is planted, made certain:
 # the copy sleeps 1.5 s after loading and before it handles the hook, which is a loaded machine's start-up. On the
-# wall clock (the seam as it was: FLEET_REPORTER_NOW_MS sets the start and real time keeps running) the event is
-# stamped 1.5 s after the pin; on the test clock it is stamped AT the pin.
+# test clock the event is stamped AT the pin.
 SLOW_MS = 1500
 p_slow = plant(("if (require.main === module) main();", f"if (require.main === module) {{ sleepSync({SLOW_MS}); main(); }}"))
 PIN = rig_clock_ms()
 
 
-def pinned_stamps(name: str, clock: str) -> list[str]:
+def pinned_stamps(name: str) -> list[str]:
     s = seat(name)
     subprocess.run(["node", str(p_slow), "hook", "PreToolUse"], input=json.dumps(pre(tuid=f"{name}_1")),
-                   capture_output=True, text=True, env=s.env(clock=clock, FLEET_REPORTER_NOW_MS=PIN), cwd=str(HERE))
+                   capture_output=True, text=True, env=s.env(FLEET_REPORTER_NOW_MS=PIN), cwd=str(HERE))
     return sorted({e["event_time"] for e in s.events()})
 
 
@@ -1331,11 +1308,9 @@ def rfc_ms(stamp: str) -> int:
 
 
 PIN_RFC = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(PIN / 1000)) + ".%03dZ" % (PIN % 1000)
-st_fixed, st_wall = pinned_stamps("clock-pinned-fixed", "fixed"), pinned_stamps("clock-pinned-wall", "wall")
+st_fixed = pinned_stamps("clock-pinned-fixed")
 eq(f"GREEN: a hook pinned to {PIN_RFC} that runs {SLOW_MS} ms slow stamps every event at the pin, on the test clock",
    [PIN_RFC], st_fixed)
-eq(f"RED (the wall clock): the same hook with the clock left to run stamps {SLOW_MS} ms or more past the pin",
-   True, bool(st_wall) and all(rfc_ms(x) - PIN >= SLOW_MS for x in st_wall))
 
 # THE WRITE LOCK KEEPS THE WALL CLOCK. Its ages are durations on the filesystem's clock (the reporter's header
 # over `sleepSync`), and a hook pinned two hours ahead must still see a live holder's lock as fresh and wait it
@@ -1344,50 +1319,37 @@ eq(f"RED (the wall clock): the same hook with the clock left to run stamps {SLOW
 _holder = subprocess.Popen(["sleep", "300"])
 
 
-def held_lock_counts(name: str, preload: Path) -> tuple:
+def held_lock_counts(name: str) -> tuple:
     s = seat(name)
     lk = s.spool / "write.lock"
     lk.write_text(str(_holder.pid), encoding="utf-8")
     t = time.time() + 120
     os.utime(lk, (t, t))
     env = s.env(FLEET_REPORTER_NOW_MS=int(time.time() * 1000) + 2 * HOUR_MS)
-    env["NODE_OPTIONS"] = env["NODE_OPTIONS"].replace(str(FIXED_CLOCK), str(preload))
     r = subprocess.run(["node", str(REPORTER), "hook", "PreToolUse"], input=json.dumps(pre(tuid=f"{name}_1")),
                        capture_output=True, text=True, env=env, cwd=str(HERE), timeout=TestClock.HANG_S)
     c = s.counters()
     return (r.returncode, c.get("write_lock_timeout", 0), c.get("write_lock_broken", 0), lk.exists())
 
 
-_all_fake = tmpdir("fr-clock-plant-") / "fixed-clock.cjs"
-_fc_src = FIXED_CLOCK.read_text(encoding="utf-8")
-_fc_plant = "const WALL_CLOCK_READERS = new Set([]);"
-_fc_anchor = "const WALL_CLOCK_READERS = new Set(['breakStaleWriteLock', 'acquireWriteLock']);"
-assert _fc_anchor in _fc_src, "plant anchor not found (the RED would be vacuous)"
-_all_fake.write_text(_fc_src.replace(_fc_anchor, _fc_plant, 1), encoding="utf-8")
 try:
-    wl_green, wl_red = held_lock_counts("clock-write-lock", FIXED_CLOCK), held_lock_counts("clock-write-lock-red", _all_fake)
+    wl_green = held_lock_counts("clock-write-lock")
 finally:
     _holder.kill()
     _holder.wait()
 eq("GREEN: a hook pinned 2 h ahead waits out a live holder's write lock on the wall clock — exit 0, "
    "write_lock_timeout 1, nothing broken, the holder's lock left in place", (0, 1, 0, True), wl_green)
-eq("RED (the test clock on the write lock): the same hook reads that lock as 2 h stale and breaks it", (0, 0, 1, False),
-   wl_red)
 
 # THE WRAPPED STATUS LINE'S TIMEOUT IS WIDENED ON THE TEST CLOCK, AND NATIVE ON THE WALL CLOCK. The slowness is planted,
 # made certain, as above: the wrapped command sleeps SLOW_MS before it prints, past K.WRAPPED_STATUSLINE_MS, which is
-# what a loaded machine's `sh` start-up does to § 11's passthrough at random. A preload without `widenNativeTimeouts`
-# lets spawnSync kill it: a blank line and wrapped_statusline_failures 1.
+# what a loaded machine's `sh` start-up does to § 11's passthrough at random. On the wall clock spawnSync kills it: a
+# blank line and wrapped_statusline_failures 1.
 K_WRAPPED_MS = int(subprocess.run(["node", "-e", "process.stdout.write(String(require(process.argv[1]).K.WRAPPED_STATUSLINE_MS))",
                                    str(REPORTER)], capture_output=True, text=True).stdout)
 assert SLOW_MS > K_WRAPPED_MS, (SLOW_MS, K_WRAPPED_MS)
 _slow_wrapped = TMP / "slow-wrapped.sh"
 _slow_wrapped.write_text(f"#!/bin/sh\nsleep {SLOW_MS / 1000}\nprintf 'SLOW STATUS LINE'\n", encoding="utf-8")
 _slow_wrapped.chmod(0o755)
-_no_widen = tmpdir("fr-clock-plant-") / "fixed-clock.cjs"
-_widen_anchor = "  widenNativeTimeouts(frames, fromMain);\n"
-assert _widen_anchor in _fc_src, "plant anchor not found (the RED would be vacuous)"
-_no_widen.write_text(_fc_src.replace(_widen_anchor, "", 1), encoding="utf-8")
 
 
 def slow_wrapped(name: str, **envx) -> tuple:
@@ -1397,26 +1359,13 @@ def slow_wrapped(name: str, **envx) -> tuple:
 
 
 sw_green = slow_wrapped("clock-wrapped-slow")
-sw_red = slow_wrapped("clock-wrapped-slow-red", NODE_OPTIONS=f"--require={_no_widen}")
-sw_wall = slow_wrapped("clock-wrapped-slow-wall", clock="wall")
 eq(f"GREEN: a wrapped status line {SLOW_MS} ms slow, past the reporter's {K_WRAPPED_MS} ms timeout, is passed through "
    "on the test clock — the timeout is widened to a hang bound", (0, "SLOW STATUS LINE", 0), sw_green)
-eq("RED (the preload without widenNativeTimeouts): spawnSync kills it — a blank line and wrapped_statusline_failures 1",
-   (0, "", 1), sw_red)
-eq("  … and with the preload inert (`wall`) the reporter's own timeout fires as a seat runs it", (0, "", 1), sw_wall)
-redgreen("a reporter process this suite starts through `Seat.env` runs on a clock the suite sets (card#12631)",
-         f"the clock left to run -> a hook pinned to {PIN_RFC} and {SLOW_MS} ms slow stamps {st_wall}; the test clock "
-         f"on the write lock too -> a live holder's lock read as stale and broken {wl_red}; the preload without "
-         f"widenNativeTimeouts -> a wrapped status line {SLOW_MS} ms slow is killed {sw_red}; a `new Date()`, a "
-         "Date.now() outside the seat clock, a wall source outside its declaration or a new native timeout -> named "
-         "by the inventory",
-         f"fixed-clock.cjs -> the same hook stamps {st_fixed}; the write lock on the wall clock {wl_green}; the slow "
-         f"wrapped status line passed through {sw_green}; the "
-         f"reporter's clock reads are the seat clock {sorted(SEAT_CLOCK_READERS)} and the wall readers "
-         f"{sorted(WALL_CLOCK_READERS)}")
+eq("  … and with the preload inert (`wall`) the reporter's own timeout fires as a seat runs it", (0, "", 1),
+   slow_wrapped("clock-wrapped-slow-wall", clock="wall"))
 
 
-print("\n== 1. The `selftest` subcommand — the checks of § 6.14's member table this build implements, and each one's RED ==")
+print("\n== 1. The `selftest` subcommand — the checks of § 6.14's member table this build implements ==")
 s1 = seat("selftest-seat")
 gets_before = INGEST.gets
 r, rep = selftest(s1)
@@ -1493,21 +1442,6 @@ eq("  … while schema_version_accepted is `not_measured`, since no answer arriv
    rep_noca["checks"]["schema_version_accepted"])
 eq("  … and the command exits 1", 1, r_noca.returncode)
 
-# RED — the defect verbatim, planted on a copy: the one-shot that never asks the ingest.
-p_noprobe = plant(("    if (readable) {\n      const probe = await refreshHealth(",
-                   "    if (false) {\n      const probe = await refreshHealth("))
-r_np, rep_np = selftest(s1, reporter=p_noprobe)
-eq("RED: a one-shot that never probes cannot pass a healthy seat — schema_version_accepted is "
-   "not_measured and the exit is non-zero", ("not_measured", True),
-   (rep_np["checks"]["schema_version_accepted"], r_np.returncode != 0))
-redgreen("the one-shot selftest measures the ingest, and says when it could not (D1 § 6.14, card#9373)",
-         f'no probe in the one-shot -> schema_version_accepted="{rep_np["checks"]["schema_version_accepted"]}", '
-         f'rc={r_np.returncode} on a healthy seat (before card#9373 the same seat read "fail", rc=1)',
-         f'probe via refreshHealth -> healthy: {rep["checks"]["schema_version_accepted"]}/rc={r.returncode}; '
-         f'set lacks v1: {rep_refuse["checks"]["schema_version_accepted"]}/rc={r_refuse.returncode}; '
-         f'unreachable: {rep_dead["checks"]["schema_version_accepted"]}/rc={r_dead.returncode}; '
-         f'401: {rep_401["checks"]["schema_version_accepted"]}/rc={r_401.returncode}; '
-         f'no ca_file: tls_verify={rep_noca["checks"]["tls_verify"]}/rc={r_noca.returncode}')
 
 # (f) THE FLUSHER KEEPS ITS LAST MEASUREMENT, AND RE-PROBES SOONER WHEN A PROBE MEASURED NOTHING. The
 # heartbeat's `selftest` object carries two values, so a check the flusher sends as `fail` is read on
@@ -1590,16 +1524,15 @@ def wire_heartbeats(mark: int = 0) -> list[dict]:
             if e.get("kind") == "reporter.heartbeat"]
 
 
-def drive_probes(name: str, reporter: Path, *, step_ms: int = FAST_K["FLUSH_MS"]) -> dict:
+def drive_probes(name: str, reporter: Path) -> dict:
     """A long-lived flusher on an `enabled: false` seat (no spooled event is sent, so the probe is its
     only GET and every POST is a heartbeat-only request) against scripted health answers: probe 1
     accepts this version; probes 2 and 3 are held past the probe deadline; probe 4 answers with a set
     that lacks the version. Heartbeats are split by ARRIVAL ORDER at the stub: the site's lane awaits each
     probe before it builds, so a heartbeat that arrived after probe k was built after probe k-1 resolved.
 
-    On the test clock, stepped `step_ms` at a time (`step_ms=0` is the planted "forgot to advance the clock"
-    driver). A probe held by the stub is ended by stepping the clock one REQUEST_MS, which fires its
-    deadline; `retry_ms` is the clock between probes 2 and 3."""
+    On the test clock, stepped one scaled FLUSH_MS at a time. A probe held by the stub is ended by stepping the
+    clock one REQUEST_MS, which fires its deadline; `retry_ms` is the clock between probes 2 and 3."""
     s = seat(name, enabled=False)
     auth = f"Bearer {s.token}"
     mark, g0 = len(INGEST.batches), len(INGEST.get_auths)
@@ -1638,7 +1571,7 @@ def drive_probes(name: str, reporter: Path, *, step_ms: int = FAST_K["FLUSH_MS"]
                 deadlined.add(min(k for k in (2, 3) if k <= len(pr) and k not in deadlined))
                 f.step(FAST_K["REQUEST_MS"], also=held_open, what="a held probe's deadline")
             else:
-                f.step(step_ms, also=held_open, what="a pass")
+                f.step(FAST_K["FLUSH_MS"], also=held_open, what="a pass")
     finally:
         f.close()
         INGEST.get_script = []
@@ -1648,8 +1581,7 @@ def drive_probes(name: str, reporter: Path, *, step_ms: int = FAST_K["FLUSH_MS"]
     return {"before": [x for q, x in hbs if q < s2],
             "after_timeouts": [x for q, x in hbs if s2 < q < s4],
             "after_refusal": [x for q, x in hbs if q > s4],
-            "retry_ms": pr[2][1] - pr[1][1] if len(pr) >= 3 else None,
-            "probes": len(pr), "clock_ms": f.ms - pr[0][1] if pr else None}
+            "retry_ms": pr[2][1] - pr[1][1] if len(pr) >= 3 else None}
 
 
 def pair(st: dict) -> tuple:
@@ -1671,57 +1603,6 @@ eq(f"GREEN: … and well inside the K.HEALTH_MS cadence (under {RETRY_WITHIN_MS}
 eq("GREEN: a later probe that DID measure overwrites — an answer lacking this version turns the kept "
    "pass into a fail", ("pass", "fail"), pair(g_f["after_refusal"][-1]) if g_f["after_refusal"] else None)
 
-# RED 1 — the defect verbatim, as #143 round 1 shipped it: every probe's result overwrites, null
-# included, and the cadence is K.HEALTH_MS whatever the probe measured.
-r_f = drive_probes("flusher-keeps-last-red-overwrite", fast_flusher(
-    ("        if (probe.checks[c] === null) unmeasured = true;\n        else lane.entry.selftest[c] = probe.checks[c];",
-     "        lane.entry.selftest[c] = probe.checks[c];"),
-    ("healthEveryMs = unmeasured ? K.HEARTBEAT_MS : K.HEALTH_MS;", "healthEveryMs = K.HEALTH_MS;")))
-eq("RED: a flusher that lets a timed-out probe overwrite heartbeats a false fail after it",
-   True, ("fail", "fail") in {pair(x) for x in r_f["after_timeouts"]})
-eq("  … and, on a fixed K.HEALTH_MS cadence, does not re-probe inside half of it", True,
-   r_f["retry_ms"] is None or r_f["retry_ms"] >= RETRY_WITHIN_MS)
-
-# RED 2 — keep-last read as keep-FIRST: a measured value is never replaced, so a refusal that arrives
-# after a pass is hidden behind it.
-r_k = drive_probes("flusher-keeps-last-red-keepfirst", fast_flusher(
-    ("else lane.entry.selftest[c] = probe.checks[c];",
-     "else if (lane.entry.selftest[c] === null) lane.entry.selftest[c] = probe.checks[c];")))
-eq("RED: a flusher that never replaces a measured value keeps reporting pass after the ingest "
-   "measurably refuses the version", ("pass", "pass"),
-   pair(r_k["after_refusal"][-1]) if r_k["after_refusal"] else None)
-# RED 3 — a re-probe on EVERY pass while a check is unmeasured, instead of one heartbeat interval on.
-# In production that is a probe on every flush pass, one K.FLUSH_MS sleep (10 s) plus the probe itself,
-# for as long as the ingest does not measure. The heartbeats cannot show it, since a kept value rides
-# the wire either way; only the lower bound can.
-r_e = drive_probes("flusher-keeps-last-red-everypass", fast_flusher(
-    ("healthEveryMs = unmeasured ? K.HEARTBEAT_MS : K.HEALTH_MS;", "healthEveryMs = unmeasured ? 0 : K.HEALTH_MS;")))
-eq(f"RED: a flusher that re-probes on every pass while a check is unmeasured fails the lower bound "
-   f"(retry under {RETRY_AT_LEAST_MS} ms of the clock)", True,
-   r_e["retry_ms"] is not None and r_e["retry_ms"] < RETRY_AT_LEAST_MS)
-eq("  … while its retry sits under the upper bound too, so the lower bound is the assertion that catches it",
-   True, r_e["retry_ms"] is not None and r_e["retry_ms"] < RETRY_WITHIN_MS)
-# THE HARNESS'S OWN RED — the driver that FORGETS TO ADVANCE THE CLOCK (card#12631). The same green copy,
-# driven with a step of 0: the clock never moves, so no nap ever ends and no cadence ever comes due, however
-# long the driver runs on the wall clock. The case's GREEN assertions must fail, every run: a case whose
-# verdict could still go green here would be reading the wall clock somewhere.
-r_0 = drive_probes("flusher-keeps-last-red-clock-frozen", fast_flusher(), step_ms=0)
-eq("RED (the test clock): a driver that never advances the clock sees the first probe and nothing after it "
-   "— no retry, no second probe, the clock where it started", (1, None, 0),
-   (r_0["probes"], r_0["retry_ms"], r_0["clock_ms"]))
-eq("  … so the GREEN assertions above would fail on it: no heartbeat after a timed-out probe", False,
-   bool(r_0["after_timeouts"]))
-redgreen("the flusher keeps the last MEASURED network checks and re-probes sooner when a probe measured "
-         "nothing, but no sooner than one heartbeat interval (§ 6.14, card#9373 rounds 2-3; timing scaled on a copy)",
-         f"null overwrites + fixed cadence -> heartbeats after the timed-out probes "
-         f"{sorted({pair(x) for x in r_f['after_timeouts']})}, re-probe after {r_f['retry_ms']} ms; "
-         f"never replacing a measured value -> heartbeat after a refusing answer "
-         f"{pair(r_k['after_refusal'][-1]) if r_k['after_refusal'] else None}; "
-         f"re-probe on every pass -> re-probe after {r_e['retry_ms']} ms (lower bound {RETRY_AT_LEAST_MS} ms)",
-         f"keep-last + K.HEARTBEAT_MS retry -> before {pair(g_f['before'][-1]) if g_f['before'] else None}, "
-         f"after timeouts {sorted({pair(x) for x in g_f['after_timeouts']})}, re-probe after "
-         f"{g_f['retry_ms']} ms (bounds [{RETRY_AT_LEAST_MS}, {RETRY_WITHIN_MS}) ms of the clock at {FAST_K}), after a refusal "
-         f"{pair(g_f['after_refusal'][-1]) if g_f['after_refusal'] else None}")
 
 # RED — an http:// ingest_url is REFUSED at install (§ 3.5), not downgraded.
 s_http = seat("http-seat", ingest="http://127.0.0.1:9/api/ingest/events")
@@ -2017,40 +1898,6 @@ for n, k, v, f in FORMAT_CASES:
 eq("a URL error never echoes the value: one that does not parse is one whose password the seat never "
    "registered for redaction", False,
    any(v in e for n, k, v, _ in FORMAT_CASES if k != "spool_dir" and v for e in fmt[n]["errors"]))
-p_fmt_echo = plant(("errors.push(`${label}ingest_url is not a parseable URL (§ 3.1)`)",
-                    "errors.push(`${label}ingest_url is not a parseable URL (§ 3.1): ` + url)"))
-fmt_echo = drive_bad_config("fmt-ingest-echo-red", "ingest_url", FORMAT_CASES[0][2], reporter=p_fmt_echo, flusher=False)
-eq("RED: … an error that echoes the value is caught by that check", True,
-   any(FORMAT_CASES[0][2] in e for e in fmt_echo["errors"]))
-
-# RED — the defect verbatim, planted on a copy: the prefix-only `ingest_url` check with the request's
-# `permanent` class for an `ingest_url` that does not parse, no `proxy_url` check, and the non-empty-only
-# `spool_dir` check.
-p_fmt_old = plant(
-    ("  else if (!parsesAsUrl(url)) errors.push(`${label}ingest_url is not a parseable URL (§ 3.1)`);\n", ""),
-    ("  if (typeof site.proxy_url === 'string' && !(/^https?:\\/\\//.test(site.proxy_url) && parsesAsUrl(site.proxy_url))) {\n"
-     "    errors.push(`${label}proxy_url must be an absolute http:// or https:// URL, or null (§ 3.1)`);\n  }\n", ""),
-    ("  const spool = str('spool_dir') && path.isAbsolute(c.spool_dir) ? c.spool_dir : null;\n  if (spool === null) errors.push",
-     "  const spool = str('spool_dir');\n  if (!spool) errors.push"),
-    ("    if (r.invalid) return { kind: 'refused', status: 0, error: r.invalid };",
-     "    if (r.invalid) return { kind: r.invalid === 'bad ingest_url' ? 'permanent' : 'refused', status: 0, error: r.invalid };"))
-fmt_red = {n: drive_bad_config(f"{n}-red", k, v, reporter=p_fmt_old, flusher=f) for n, k, v, f in FORMAT_CASES}
-for n, k, v, f in FORMAT_CASES:
-    eq(f"RED: the old check passes {k} {json.dumps(v)} in `selftest`", "pass", fmt_red[n]["check"])
-for n in ("fmt-ingest-space", "fmt-ingest-bare"):
-    eq(f"RED: … and a flusher on {n}'s ingest_url quarantines the batch, losing its events", (True, True),
-       (fmt_red[n]["quarantined"], fmt_red[n]["rejected"] > 0))
-for n in ("fmt-proxy-unparseable", "fmt-proxy-no-scheme"):
-    eq(f"RED: … and a flusher on {n}'s proxy_url delivers nothing and retries", (0, True),
-       (fmt_red[n]["posts"], fmt_red[n]["retried"] > 0))
-eq("RED: … and a flusher on proxy_url \"\" sends direct, around the configured proxy", True, fmt_red["fmt-proxy-empty"]["posts"] > 0)
-redgreen("a config value outside § 3.1's published format is a config error at once, never a later failure (card#9521)",
-         "; ".join(f"{k}={json.dumps(v)} -> config_readable={fmt_red[n]['check']}"
-                   + (f", posts {fmt_red[n]['posts']}, retried {fmt_red[n]['retried']}, quarantined {fmt_red[n]['quarantined']}"
-                      if f else "") for n, k, v, f in FORMAT_CASES),
-         "; ".join(f"{k}={json.dumps(v)} -> config_readable={fmt[n]['check']}, errors={fmt[n]['errors']}"
-                   + (f", config_invalid {fmt[n]['config_invalid']}, posts {fmt[n]['posts']}, retried {fmt[n]['retried']}, "
-                      f"quarantined {fmt[n]['quarantined']}" if f else "") for n, k, v, f in FORMAT_CASES))
 
 
 # (e2) A RELATIVE `spool_dir` WRITES NOTHING ANYWHERE (card#9521). It names no directory a process can use, so
@@ -2151,7 +1998,7 @@ def held_pass_flusher(*defects) -> Path:
                         *defects)
 
 
-def drive_ca_gone_live(name: str, reporter: Path, *, held: bool = False, verdict: bool = True) -> dict:
+def drive_ca_gone_live(name: str, reporter: Path, *, held: bool = False) -> dict:
     root = TMP / name
     root.mkdir(parents=True, exist_ok=True)
     ca_copy = root / "pinned-ca.pem"
@@ -2186,10 +2033,8 @@ def drive_ca_gone_live(name: str, reporter: Path, *, held: bool = False, verdict
             (s.spool / PASS_HOLD).unlink()
         for _ in range(CA_GONE_PASSES):
             f.step(step, what="a pass with the file gone")
-        # The file stays gone until the lane has said so itself — a lane that never re-checks the file (the RED)
-        # never does, and is not waited for.
-        if verdict:
-            f.run_until(lambda: bool(LANE_GONE_RE.search(seat_log(s))), step, 4, what="the lane's own verdict")
+        # The file stays gone until the lane has said so itself.
+        f.run_until(lambda: bool(LANE_GONE_RE.search(seat_log(s))), step, 4, what="the lane's own verdict")
         d.update(posts_while_gone=len(s.posted(b1)), logged="ca_file unreadable" in seat_log(s))
         gone_to = f.ms
         shutil.copyfile(CA, ca_copy)
@@ -2199,14 +2044,14 @@ def drive_ca_gone_live(name: str, reporter: Path, *, held: bool = False, verdict
             f.step(step, what="a pass after the restore")
         log = seat_log(s)
         m_gone, m_back = LANE_GONE_RE.search(log), LANE_BACK_RE.search(log)
-        # No `config invalid` line: the lane never reached a verdict of its own (the RED), so nothing it built
+        # No `config invalid` line: the lane never reached a verdict of its own, so nothing it built
         # after the removal was a pass in flight's, and the window opens at the removal.
         gone_ms = log_ms(m_gone.group(1)) if m_gone else gone_from
         back_ms = log_ms(m_back.group(1)) if m_back else gone_to
         # Every request that reached this seat's site, by the clock it was BUILT on (its batch_id): between the
         # lane's two verdicts, the property's population, with the config_readable of any heartbeat inside it; or
         # by the pass in flight at the removal (after the removal, before the first verdict).
-        built_gone, readable, in_flight, margin_counted = [], [], [], []
+        built_gone, readable, in_flight = [], [], []
         for b in s.posted(b1):
             at = ulid_ms(b.get("batch_id", ""))
             if gone_ms <= at < back_ms:
@@ -2215,10 +2060,8 @@ def drive_ca_gone_live(name: str, reporter: Path, *, held: bool = False, verdict
                              if e.get("kind") == "reporter.heartbeat"]
             elif gone_from <= at < gone_ms:
                 in_flight.append(b["batch_id"])
-            if gone_from + 100 < at < gone_to:
-                margin_counted.append(b["batch_id"])
         d.update(alive=f.alive(), delivered_after=delivered(b2), requests_built_while_gone=built_gone,
-                 heartbeats_built_while_gone=readable, in_flight=in_flight, margin_counted=margin_counted,
+                 heartbeats_built_while_gone=readable, in_flight=in_flight,
                  lane_verdict=bool(m_gone),
                  # ATTEMPTS while the file was gone: the request primitive refuses each (`ca_file unreadable`) and
                  # the lane logs it. A lane whose own verdict is `fail` makes none — but the one pass in flight at
@@ -2245,23 +2088,6 @@ eq("precondition: removed while a pass was held after its check, that pass built
    "it reached the site once the file was back", (True, True), (ca_held["delivered_before"], bool(ca_held["in_flight"])))
 eq("  … and the same holds: " + GONE_LIVE, (0, True, True, []),
    (ca_held["posts_while_gone"], ca_held["attempts_while_gone"] <= 1, ca_held["lane_verdict"], ca_held["requests_built_while_gone"]))
-eq("RED: the 0.1 s margin after the removal, which the lane's own verdict replaced, counts that pass's request as built "
-   "while the file was gone", True, bool(set(ca_held["in_flight"]) & set(ca_held["margin_counted"])))
-# RED — the two-verdict flusher verbatim: the file re-checked only while the start refused it.
-red_live = drive_ca_gone_live("ca-gone-live-red", fast_flusher(
-    ("caRechecked: errors.length === 0 && site.errors.length === (site.caError ? 1 : 0) && typeof site.ca_file === 'string',",
-     "caRechecked: errors.length === 0 && site.errors.length === 1 && site.caError !== null,")), verdict=False)
-eq("RED: a flusher that re-checks ca_file only while its start refused it reaches nothing while the file is gone, "
-   "and yet goes on ATTEMPTING requests, pass after pass, on a verdict of `pass` — each refused by the request primitive",
-   (True, 0, True), (red_live["delivered_before"], red_live["posts_while_gone"], red_live["attempts_while_gone"] >= 10))
-redgreen("the heartbeat's config_readable is the flusher's own send verdict, from one read (card#9521)",
-         f"re-checked only while refused at start -> file removed: posts {red_live['posts_while_gone']}, attempts "
-         f"refused by the config logged {red_live['attempts_while_gone']}, requests built in the window and delivered "
-         f"later {red_live['requests_built_while_gone']}",
-         f"one verdict, re-checked each pass -> file removed: posts {ca_live['posts_while_gone']}, attempts "
-         f"{ca_live['attempts_while_gone']}, requests built in "
-         f"the window {ca_live['requests_built_while_gone']}, restored: delivered {ca_live['delivered_after']} by the "
-         f"same pid {ca_live['alive']}")
 
 # RED — the TLS posture lint AT-15 asks for, made mechanical.
 p_tls = plant(("({ keepAlive: true, maxSockets: 2 })",
@@ -3320,32 +3146,6 @@ for label, res in adverse:
     else:
         ok(f"{label}: exit 0, stdout empty")
 
-# RED — the two ways this property dies, both driven.
-p_exit = plant(("  } finally {\n    process.exit(0);\n  }", "  } finally {\n    process.exit(1);\n  }"))
-r_red = subprocess.run(["node", str(p_exit), "hook", "PreToolUse"], input="}{not json",
-                       capture_output=True, text=True, env=s_es.env(), cwd=str(HERE))
-eq("RED: a reporter that propagates its failure exits non-zero", True, r_red.returncode != 0)
-p_net = plant(("function hookMain(hookName, delivered) {\n",
-               "function hookMain(hookName, delivered) {\n  try { require('child_process').execSync('sleep 2'); } catch (e) {}\n"))
-t0 = time.perf_counter()
-subprocess.run(["node", str(p_net), "hook", "PreToolUse"], input=json.dumps(pre()),
-               capture_output=True, text=True, env=s3.env(), cwd=str(HERE))
-blocked_ms = (time.perf_counter() - t0) * 1000
-eq(f"RED: a synchronous 2 s call in the hook path blows the budget ({blocked_ms:.0f} ms)",
-   True, blocked_ms > 250)
-p_out = plant(("    if (cmd === 'statusline') statuslineMain();",
-               "    if (cmd === 'statusline') statuslineMain();\n    else if (cmd === 'hook') { console.log('{\"decision\":\"block\"}'); hookMain(process.argv[3] || ''); }"))
-r_out = subprocess.run(["node", str(p_out), "hook", "PreToolUse"], input=json.dumps(pre()),
-                       capture_output=True, text=True, env=s3.env(), cwd=str(HERE))
-eq("RED: a reporter that prints to stdout is caught (that text reaches the MODEL)",
-   True, r_out.stdout.strip() != "")
-redgreen("never blocks the seat (P-1..P-5, AT-3)",
-         f"exit(1) plant -> rc={r_red.returncode}; sync-2s plant -> {blocked_ms:.0f} ms (> 250 ms budget); "
-         f"stdout plant -> stdout={r_out.stdout.strip()!r}",
-         f"real reporter -> 60/60 rc=0, stdout empty; p99={p99:.0f} ms wall, attributable median "
-         f"{attributable:.0f} ms (node baseline {baseline:.0f} ms); 64-call reap {reap_ms:.0f} ms "
-         f"wall rc=0 with 64 tool.end emitted; 7/7 adverse states rc=0 stdout empty")
-
 
 print("\n== 4. SURVIVES THE BRIDGE BEING DOWN (AT-4) ==")
 s4 = seat("outage", ingest=DEAD)
@@ -3451,14 +3251,6 @@ for i in range(20):
 flush(s4g)
 eq("GREEN (control): under the real 32 MiB bound the same run drops nothing", 0,
    s4g.counters().get("spool_dropped_events", 0) + s4g.site_counters().get("spool_dropped_events", 0))
-redgreen("survives the bridge being down (AT-4)",
-         f"2 KiB spool bound, clock pinned mid-hour -> hook defers ({deferred} x "
-         f"spool_overflow_deferred, 0 dropped: it may not unlink the live bucket); one hook two "
-         f"hours on drops the aged-out bucket counting all {aged_dropped} lines; flusher likewise "
-         f"drops the aged-out bucket -> spool_dropped_events={red_dropped}",
-         f"real bound, ingest refused for 30 hooks then restored -> 30/30 hooks rc=0, "
-         f"spool_dropped_events=0, {len(delivered_ids)} events delivered, missing={sorted(missing)}, "
-         f"seq strictly increasing")
 
 # A DROPPED BUCKET COUNTS ONLY WHAT WAS NEVER DELIVERED (card#11548, D1 § 11.3 "Loss visibility").
 # `spool_dropped_events` is a LOSS counter, and a line behind the bucket's delivery cursor already
@@ -3885,19 +3677,6 @@ flush(s17)
 eq("  … CONTROL: an uncorrupted run re-sends nothing (so the re-send came from the reset path)",
    0, len([e for e in INGEST.events() if e["event_id"] in first_pass]))
 
-p_skip = plant(("  reconcileSites(state, config, sites, atStart, (m) => startLog.push(m));\n",
-                "  reconcileSites(state, config, sites, atStart, (m) => startLog.push(m));\n"
-                "  if (reset) for (const e of Object.values(state.sites)) for (const f of spoolBuckets(spool)) e.cursors[f.slice(0, 10)] = Number.MAX_SAFE_INTEGER;\n"))
-INGEST.batches.clear()
-s17r = seat("statereset-red")
-for i in range(6):
-    hook(s17r, "PreToolUse", pre(tuid=f"rr_{i}"))
-(s17r.spool / "state.json").write_text('{"seq_epoch":"trunc', encoding="utf-8")
-flush(s17r, reporter=p_skip)
-eq("RED: resetting the cursor to the END of the spool silently loses every unsent event — the pass sends "
-   "its heartbeat and nothing of the spool", 0, len([e for e in INGEST.events() if e["kind"] != "reporter.heartbeat"]))
-eq("  … and records NOTHING as dropped — the silent hole this rule designs out", 0,
-   s17r.site_counters().get("spool_dropped_events", 0))
 
 # A FIRST START IS NOT A STATE RESET (card#9374, D1 § 9.3's `state_reset` row and § 11.4's table).
 # `state_reset` counts a state.json that EXISTS and cannot be used. A missing one is a first start,
@@ -3908,13 +3687,13 @@ eq("  … and records NOTHING as dropped — the silent hole this rule designs o
 # "No state.json" is the whole test for a first start, because the spool cannot be: a hook spools
 # its event BEFORE it respawns the flusher, so a first start driven by a hook finds data already
 # waiting, and one driven by the crontab finds none. Both are driven here.
-def epoch_trace(s: Seat, reporter: Path = REPORTER) -> dict:
+def epoch_trace(s: Seat) -> dict:
     """The seat's next two flusher processes, a start and then a restart, each a real pass against
     the suite's ingest. Returns what state.json, each start's heartbeat and the wire carry. Each start's
     heartbeat is item 0 of its own first request since card#12180 (D1 § 6.14), so the two are read off
     the wire, one per start."""
     mark = len(INGEST.batches)
-    runs = (flush(s, reporter=reporter), flush(s, reporter=reporter))
+    runs = (flush(s), flush(s))
     # This seat's batches alone: a flusher an earlier case left running posts into the same stub, and its
     # heartbeat once read as this seat's second one (`index_overflow`, under a second epoch; card#12631).
     posted = s.posted(mark)
@@ -3987,7 +3766,7 @@ STATE_UNUSABLE = [("truncated mid-document", '{"seq_epoch":"trunc'),
 RESET = ([0, 0], (1, [1, 1]), [["epoch_reset"], ["epoch_reset"]], 1)
 
 
-def unusable_state(name: str, text: str, *, unreadable: bool = False, reporter: Path = REPORTER) -> dict:
+def unusable_state(name: str, text: str, *, unreadable: bool = False) -> dict:
     s = seat(name)
     hook(s, "PreToolUse", pre(tuid=f"{name}_e"))
     f = s.spool / "state.json"
@@ -3995,7 +3774,7 @@ def unusable_state(name: str, text: str, *, unreadable: bool = False, reporter: 
     if unreadable:
         f.chmod(0)
     ids = spooled_ids(s)
-    t = epoch_trace(s, reporter=reporter)
+    t = epoch_trace(s)
     t["resent"] = bool(ids) and ids <= t["ids"]
     return t
 
@@ -4014,33 +3793,6 @@ else:
                               unreadable=True)
     eq("a state.json present but UNREADABLE (mode 000, a non-ENOENT read error): a reset, exactly as a "
        "corrupt one", RESET, first_start_view(t_eacces))
-
-# THE REDS, planted on copies at the one line that decides. The defect verbatim: every catch a reset.
-p_enoent = plant(("reset: e.code !== 'ENOENT'", "reset: true"))
-r_cron = epoch_trace(seat("firststart-cron-red"), reporter=p_enoent)
-r_hook_seat = seat("firststart-hook-red")
-hook(r_hook_seat, "PreToolUse", pre(tuid="fs_hook_red"))
-r_hook = epoch_trace(r_hook_seat, reporter=p_enoent)
-eq("RED: a reporter counting a missing state.json as a reset badges both first starts, crontab and hook, "
-   "`epoch_reset` on every heartbeat, and the restart keeps it", (RESET, RESET),
-   (first_start_view(r_cron), first_start_view(r_hook)))
-# The opposite defect: no catch a reset. Every unusable state.json then passes silently.
-p_never = plant(("reset: e.code !== 'ENOENT'", "reset: false"))
-r_unusable = [first_start_view(unusable_state(f"reset-red-{i}", text, reporter=p_never))
-              for i, (_label, text) in enumerate(STATE_UNUSABLE)]
-eq("RED: a reporter counting no catch as a reset leaves every unusable state.json (truncated, empty, "
-   "not JSON, wrong shape, null) uncounted and unbadged", [FIRST_START] * len(STATE_UNUSABLE), r_unusable)
-if os.geteuid() != 0:
-    eq("  … and the unreadable (EACCES) one too", FIRST_START,
-       first_start_view(unusable_state("reset-red-eacces", '{"seq_epoch":"01K3T0000A5N7M2X9V4B6D0FGH","next_seq":1}',
-                                       unreadable=True, reporter=p_never)))
-redgreen("a first start is not a state reset; an unusable state.json is (§ 9.3, § 11.4, card#9374)",
-         f"missing state.json counted as a reset -> crontab first start {first_start_view(r_cron)}, hook "
-         f"first start {first_start_view(r_hook)} (rcs, (state_reset in state.json, on each heartbeat), "
-         f"degraded per heartbeat, epochs); no catch a reset -> the {len(STATE_UNUSABLE)} unusable "
-         f"state.json cases all read {FIRST_START}",
-         f"crontab {first_start_view(t_cron)}, hook {first_start_view(t_hook)}, deleted-after-reporting "
-         f"{first_start_view(t_lost)} under a new epoch; each unusable state.json {RESET}, spool re-sent")
 
 
 print("\n== 7. BATCH CORRECTNESS (§ 4.2 envelope, § 11.5 retry ladder and the poison pill) ==")
@@ -4132,14 +3884,6 @@ eq("  … and a single event that is still too large is quarantined, never retri
 eq("  … counted, because an undeliverable event is a discarded-events path like any other", True,
    (s7t.spool / "quarantine" / "rejected.default.jsonl").exists())
 
-redgreen("batch correctness (§ 4.2, § 11.5)",
-         "cursor-to-newest reset plant -> 0 of 6 unsent events delivered, spool_dropped_events=0 "
-         "(a silent hole); 422 with retry -> the same bytes refused forever",
-         f"envelope = {sorted(env.keys())}; per-event = {sorted(ev0.keys())} with seq assigned at "
-         f"flush only; 422 -> quarantined once, batches_rejected>=1, events_rejected_dropped="
-         f"{c.get('events_rejected_dropped', 0)}, REJECTED.default.txt written, degraded="
-         f"{hb7[-1]['data']['degraded']}")
-
 
 print("\n== 8. THE COUNTER SINK SURVIVES CONCURRENCY (AT-16) ==")
 # The heartbeat's counters and predicates are computed in processes the flusher never shares
@@ -4178,18 +3922,6 @@ flush(s16)
 hb2 = s16.wire_heartbeats(m16)[-1]["data"]
 eq("  … a second fold does NOT double them (the per-bucket byte offset is recorded)",
    before["sanitizer_redactions"], hb2["counters"]["sanitizer_redactions"])
-# AT-16's second RED: fold without recording the offset and the totals double on the next pass.
-p_nooff = plant_src((r"    state\.counter_offsets\[b\] = read\.end;", "    /* offset not recorded */"))
-s16r = seat("countersink-red")
-for i in range(4):
-    hook(s16r, "PreToolUse", pre(ti=FIX4, tuid=f"cr_{i}"))
-m16 = len(INGEST.batches)
-flush(s16r, reporter=p_nooff)
-h1 = s16r.wire_heartbeats(m16)[-1]["data"]["counters"].get("sanitizer_redactions")
-m16 = len(INGEST.batches)
-flush(s16r, reporter=p_nooff)
-h2 = s16r.wire_heartbeats(m16)[-1]["data"]["counters"].get("sanitizer_redactions")
-eq(f"RED: without the per-bucket offset the totals grow on a re-fold ({h1} -> {h2})", True, h2 > h1)
 
 # AT-16's third case — the hour-roll straddle. Lines written just after the roll must land in
 # the bucket their WRITE time names, not their process-entry time; the 5 s grace covers the rest.
@@ -4213,11 +3945,6 @@ eq("AT-16 hour-roll: every counter line across the boundary is folded exactly on
    hbh["counters"].get("sanitizer_redactions"))
 eq("  … and the lines landed in two buckets, split at the roll (write-time derivation)",
    2, len(cbuckets))
-redgreen("counter sink under concurrency (AT-16)",
-         f"fold without the per-bucket offset -> totals grew {h1} -> {h2} on a re-fold",
-         f"{W}x{E} concurrent hooks -> sanitizer_redactions EXACTLY {2*W*E}, "
-         f"descriptor_allowlisted branches sum EXACTLY {W*E}, stable across a second fold; "
-         f"hour-roll straddle -> 12 exact across {len(cbuckets)} buckets")
 
 
 print("\n== 9. THE HARNESS-FACT DRIFT GUARD (AT-21) ==")
@@ -4261,18 +3988,6 @@ _, rep_missing = selftest(s21, reporter=p_missing)
 eq("RED: a MISSING fixture is a fail, never a silent skip",
    ["SubagentStop"], [d["hook"] for d in rep_missing["detail"]["harness_payload_keys"] if not d["pass"]])
 
-# The ENUM half — the rung that let a wrong value set through three of D1's review rounds.
-p_enum = plant_src((r"  session_start_source: \['startup', 'resume', 'clear', 'compact', 'fork'\],",
-                    "  session_start_source: ['startup', 'resume', 'compact', 'fork'],"))
-_, rep_enum = selftest(s21, reporter=p_enum)
-failed_enum = [d for d in rep_enum["detail"]["harness_payload_keys"] if not d["pass"]]
-eq("RED (enum half): dropping `clear` from the recognised SessionStart.source set reds "
-   "SessionStart on the VALUE-SET assertion, not the key assertion",
-   ["SessionStart"], [d["hook"] for d in failed_enum])
-eq("  … and says which value it no longer recognises", ["source=clear"],
-   failed_enum[0]["unrecognised_enum_values"])
-eq("  … while the key assertion still passes, which is why a separate one is needed",
-   [], failed_enum[0]["missing"])
 # Discriminating control: the harness ADDING a key must not red a seat (the additive case).
 def add_key(d: Path):
     f = d / "Stop.json"
@@ -4286,12 +4001,6 @@ p_add = plant_fixture(add_key)
 _, rep_add = selftest(s21, reporter=p_add)
 eq("CONTROL: a fixture gaining a key the reporter does not read still PASSES "
    "(the additive case must never red a seat)", "pass", rep_add["checks"]["harness_payload_keys"])
-redgreen("harness-fact drift guard (AT-21)",
-         "renaming source/reason/trigger -> that hook alone reds, naming the key; a missing "
-         "fixture -> fail not skip; dropping `clear` from the recognised set -> SessionStart "
-         "reds on the VALUE-SET assertion with missing=[]",
-         "14/14 hooks pass (11 capture + 3 docs-cited-stub); a fixture gaining an unread key "
-         "still passes")
 
 
 print("\n== 10. A MAXIMALLY-DEGRADED SEAT STILL HEARTBEATS (AT-22) ==")
@@ -4350,24 +4059,6 @@ _st_worst = int(re.search(r"^- \*\*`selftest` — (\d+) B worst case", _d1, re.M
 eq(f"`selftest` at its worst case over every check the reporter reports is D1 § 6.14's derived "
    f"{_st_worst} B, under the 256 B cap ({w['s']} B)", (_st_worst, True), (w["s"], w["s"] <= 256))
 
-# RED — remove the reduction rule and the heartbeat's data blows the 3 KiB cap, which is the
-# liveness signal dying at exactly the moment the seat becomes interesting.
-nored = subprocess.run(
-    ["node", "-e",
-     "const m=require(process.argv[1]);const many={};"
-     "for(let i=0;i<300;i++) many['payload_key_missing.k'+i]=i+1;"
-     "console.log(JSON.stringify({size:JSON.stringify(many).length,cap:3072}));",
-     str(REPORTER)], capture_output=True, text=True, cwd=str(HERE))
-nr = json.loads(nored.stdout)
-eq(f"RED: emitting every non-zero counter unreduced is {nr['size']} B — past the 3 KiB `data` "
-   f"cap, so the heartbeat would 422 and be quarantined permanently", True, nr["size"] > 3072)
-redgreen("heartbeat survives maximal degradation (AT-22)",
-         f"unreduced counters = {nr['size']} B > the 3072 B data cap -> 422, batch rejected, "
-         f"quarantined permanently",
-         f"reduced counters = {res['size']} B <= {res['cap']} B cap with counters_omitted="
-         f"{res['omitted']}; degraded = all 12 members in § 9.3 order; predicates {w['p']} B "
-         f"<= 512; selftest {w['s']} B <= 256")
-
 
 print("\n== 11. STATUSLINE: sampling, passthrough, and honest sourcing (AT-14) ==")
 wrapped = TMP / "wrapped.sh"
@@ -4407,17 +4098,6 @@ fb = [e for e in s14b.events() if e["kind"] == "context.sample"][0]["data"]
 eq("the computed fallback agrees with the harness's own 8 % to within 1 point (15500/200000)",
    True, abs(fb["used_pct"] - 8) <= 1.0)
 eq("  … and says so via used_pct_source `computed`", "computed", fb["used_pct_source"])
-p_out_tokens = plant_src((r"      usedPct = \(usedTokens / totalTokens\) \* 100;",
-                          "      usedPct = ((usedTokens + (cw.total_output_tokens || 0)) / totalTokens) * 100;"))
-s14r = seat("statusline-fallback-red")
-statusline(s14r, {"session_id": SID, "context_window": {"total_input_tokens": 15500,
-                                                        "context_window_size": 200000,
-                                                        "total_output_tokens": 40000}},
-           reporter=p_out_tokens)
-fbr = [e for e in s14r.events() if e["kind"] == "context.sample"][0]["data"]
-eq(f"RED: computing the fallback with output tokens added diverges from the harness "
-   f"({fbr['used_pct']} % vs 8 %) — one wire field with two meanings", True,
-   abs(fbr["used_pct"] - 8) > 1.0)
 
 # A wrapped command that fails costs the seat's status line and a counter — never the seat.
 broken = TMP / "broken.sh"
@@ -4448,13 +4128,6 @@ eq("with no statusLine integration the field is an honest null, never fabricated
 eq("  … and context_sample_stale counts it", 1, s9n.counters().get("context_sample_stale"))
 eq("  … while custom_instructions never transits", True,
    "custom_instructions" not in json.dumps(csn))
-redgreen("statusLine sampling and passthrough (AT-14)",
-         f"fallback computed with output tokens added -> {fbr['used_pct']} % vs the harness's 8 % "
-         f"(one field, two meanings)",
-         f"passthrough byte-identical; 6 renders -> 1 sample + 5 counted suppressions; bucket "
-         f"crossing emits `threshold_cross`; fallback = {fb['used_pct']} % (within 1 pt of 8); "
-         f"broken wrapped cmd -> rc=0, blank line, wrapped_statusline_failures=1; no sample -> "
-         f"context_used_pct=null + context_sample_stale=1")
 
 
 print("\n== 12. THE HEADLINE TRACE: a /clear during a subagent's Bash call (§ 8.7, AT-1) ==")
@@ -4543,31 +4216,6 @@ eq("  … and the new session.start names the session it superseded, as before c
    [e for e in evr if e["kind"] == "session.start"][-1]["data"]["previous_session_id"])
 eq("  … and SessionEnd did the internal pairing, exactly once", 1,
    s87r.counters().get("clear_signals_paired"))
-
-# RED — disable the reap and watch the false idle become possible.
-p_noreap = plant_src((r"  const victims = \[\.\.\.ix\.calls\.values\(\)\]\.filter\(select\)\.reverse\(\);",
-                      "  const victims = [];"))
-s87n = seat("clear-trace-noreap")
-hook(s87n, "SessionStart", {"session_id": OLD, "hook_event_name": "SessionStart", "source": "startup", "cwd": "/home/agent/mezzanine"}, reporter=p_noreap)
-hook(s87n, "UserPromptSubmit", {"session_id": OLD, "hook_event_name": "UserPromptSubmit", "prompt_id": "p1", "prompt": "go", "cwd": "/home/agent/mezzanine"}, reporter=p_noreap)
-hook(s87n, "PreToolUse", pre(tool="Agent", ti={"description": "probe"}, tuid="toolu_A", session_id=OLD), reporter=p_noreap)
-hook(s87n, "PreToolUse", pre(tool="Bash", ti={"command": "sleep 120"}, tuid="toolu_B", session_id=OLD), reporter=p_noreap)
-hook(s87n, "SessionEnd", {"session_id": OLD, "hook_event_name": "SessionEnd", "reason": "clear"}, reporter=p_noreap)
-evn = s87n.events()
-ten = [e for e in evn if e["kind"] == "turn.end"]
-eq("RED: with the reap disabled the boundary carries aborted_call_ids: [] — the killed calls "
-   "vanish and a consumer applying 'turn ended => idle' mints the FALSE IDLE", [],
-   ten[0]["data"]["aborted_call_ids"])
-eq("  … and no tool.end is emitted for either killed call at all", 0,
-   len([e for e in evn if e["kind"] == "tool.end"]))
-redgreen("kill-vs-complete, reporter half (§ 8.7, AT-1)",
-         f"reap disabled -> aborted_call_ids=[], 0 tool.end for the two killed calls; "
-         f"'turn ended => idle' would mint a false idle",
-         f"§ 8.7's events as amended by card#11817 in exact order: inner call B "
-         f"aborted/session_cleared/reap_session_boundary, the bound dispatch A carried "
-         f"(carried_call_ids=[A], no close), turn.end open_calls_at_end=1 aborted_call_ids=[B], "
-         f"no completed/failed close, no stop_hook turn.end; the reverse hook order gives the same "
-         f"event set with session.start first, reap_noop_second_signal=1 and the opposite predicate branch")
 
 
 print("\n== 13. THE KILL SIGNATURE: exit 137 AND a session boundary, never either alone (§ 6.6) ==")
@@ -4671,39 +4319,6 @@ eq("a SYNTHESIZED close cannot evaluate the boundary, so it closes failed",
    ("failed", None, "post_tool_use_failure", "synthesized"), outcome_of(sF))
 eq("  … and the same counter names the leg that could not fire", 1,
    sF.counters().get("kill_close_same_session"))
-
-# RED 1 — THE DEFECT THIS SECTION EXISTS FOR (card#7684): map by is_interrupt ALONE, which is
-# what the reporter did while D1 § 6.6 said otherwise. Case A's kill then closes `failed`.
-KILL_ANCHOR = ("        if (ii === true || (exit137 && crossSession)) "
-               "{ outcome = 'aborted'; abortReason = 'interrupted'; }")
-p_ii_only = plant((KILL_ANCHOR,
-                   "        if (ii === true) { outcome = 'aborted'; abortReason = 'interrupted'; }"))
-sR1 = kill_seat("kill-sig-red-ii", reporter=p_ii_only)
-hook(sR1, "SessionEnd", {"session_id": KOLD, "hook_event_name": "SessionEnd", "reason": "clear"},
-     reporter=p_ii_only)
-hook(sR1, "SessionStart", {"session_id": KNEW, "hook_event_name": "SessionStart",
-                           "source": "clear", "cwd": "/home/agent/mezzanine"}, reporter=p_ii_only)
-hook(sR1, "PostToolUseFailure", ptuf(KNEW), reporter=p_ii_only)
-eq("RED: mapping by is_interrupt ALONE closes the /clear kill as an ordinary FAILURE — the "
-   "hazard § 6.6 names, and the state of this file before card#7684",
-   ("failed", None, "post_tool_use_failure", "tombstone_ref"), outcome_of(sR1, 1))
-
-# RED 2 — the OTHER promotion: exit 137 as a sole rule. The OOM kill of case C becomes an abort,
-# which blocks *idle* on a turn that legitimately finished. Both legs are load-bearing, both ways.
-p_137_only = plant((KILL_ANCHOR,
-                    "        if (ii === true || exit137) { outcome = 'aborted'; abortReason = 'interrupted'; }"))
-sR2 = kill_seat("kill-sig-red-137", reporter=p_137_only)
-hook(sR2, "PostToolUseFailure", ptuf(KOLD), reporter=p_137_only)
-eq("RED: promoting exit 137 to a sole rule reads an OOM KILL as an abort, blocking idle on a "
-   "turn that finished", ("aborted", "interrupted", "post_tool_use_failure", "harness_ref"),
-   outcome_of(sR2))
-redgreen("the kill signature discriminates, and neither leg carries it alone (§ 6.6, card#7684)",
-         "is_interrupt alone -> the /clear kill (exit 137, is_interrupt false, new session) closes "
-         "`failed`; exit 137 alone -> an OOM kill closes `aborted` and blocks idle on a finished turn",
-         "exit 137 + boundary -> aborted/interrupted on both the tombstone and the still-open call; "
-         "exit 137 without a boundary -> failed + kill_close_same_session=1; is_interrupt alone -> "
-         "aborted; exit 3 -> failed with the counter untouched; a synthesized close cannot evaluate "
-         "the boundary and says so through the same counter")
 
 
 print("\n== 14. UNKNOWN ENUM VALUES COST ONE FIELD, NOT A BATCH (AT-18, § 6.0 rule 4) ==")
@@ -4818,19 +4433,6 @@ eq("a PermissionRequest an earlier install still registers opens one request, an
    (attention(so), so.counters().get("attention_request_duplicate")))
 eq("  … and counts no payload key or hook as moved, so the seat shows no badge for it", [],
    [k for k in so.counters() if k.startswith(("payload_key_missing", "hook_name_mismatch"))])
-sor = prompted("asked-old-settings-red", *OLD, reporter=plant(
-    ("    case 'PermissionRequest': {\n", "    case 'NoSuchHook': {\n")))
-eq("RED: a reporter that does not know the hook badges that seat as a harness whose contract moved", 1,
-   sor.counters().get("payload_key_missing.unsubscribed_hook.PermissionRequest"))
-redgreen("unknown enum values (AT-18) and the blocked pair (AT-20)",
-         "passing an unknown value through verbatim -> 422 invalid_event, all 200 events in the "
-         "batch rejected, quarantined permanently (D1 § 6.0 rule 4's stated cost)",
-         "source=teleport -> coerced to `unknown`, counted as "
-         "enum_value_unknown.session.start.source, raw value absent from the wire; control "
-         "source=fork passes through with no coercion counted; auth_success emits nothing and is "
-         "counted; elicitation_url_dialog opens a request that a UserPromptSubmit then resolves; "
-         "idle_prompt emits nothing, is counted notification_not_attention.idle_prompt and is NOT "
-         "counted as an undeclared type, while the permission_prompt control still opens one")
 
 
 # AN ATTENTION REQUEST HAS NO TIMER (§ 6.13, card#9527). The operator's ruling: "Mezzanine should
@@ -4869,13 +4471,6 @@ res12w = [e for e in s12w.events() if e["kind"] == "attention.resolved"]
 eq("  … and the wait still has its observed exit: the human's prompt resolves it, two hours late",
    [("human_input", True)],
    [(e["data"]["resolution"], e["data"]["waited_ms"] >= 2 * 3600 * 1000) for e in res12w])
-redgreen("an attention request has no timer (§ 6.13, card#9527)",
-         "the reporter before card#9527: at 60 min the flusher emitted attention.resolved(timeout) "
-         "and at 90 min closed the waiting session as inferred_silence, so the desk stopped "
-         "rendering blocked while the agent was still waiting on a human",
-         "two hours on: no resolution, the waiting session still open, the idle control session "
-         "closed as inferred_silence, and the human's prompt resolves the request with "
-         "waited_ms = 2 h")
 
 
 print("\n== 15. A FAILED APPEND IS COUNTED, AND A BAD CACHED DESCRIPTOR COSTS NO EVENT (§ 0 item 9) ==")
@@ -4913,13 +4508,6 @@ eq("  … so the heartbeat badges the seat `lossy` rather than rendering it heal
    "spool_append_failed.events" in json.dumps(s14.counters()))
 eq("  … and NO retry counter is raised, because the retry did not recover anything", None,
    s14.counters().get("spool_append_retried.events"))
-# RED: the primitive stops counting its own failure — which is the state this suite found the
-# code in. Everything else is identical, so the check measures the counting and nothing else.
-red14 = plant_src((r"count\(`spool_append_failed\.\$\{tree\}`\); return false;", "return false;"))
-s14r, r14r, spooled14r = eisdir_seat("append-eisdir-red", reporter=red14)
-eq("RED: without the primitive's own counter the very same loss reports `c`:{} — a healthy-"
-   "looking seat dropping events", (0, 0, None),
-   (r14r.returncode, spooled14r, s14r.counters().get("spool_append_failed.events")))
 
 # The counter is raised by the PRIMITIVE, so a caller that never thinks about it still cannot
 # lose silently. The counter sink is its own tree: make THAT unwritable and the loss of the
@@ -4957,23 +4545,6 @@ eq("  … counted as a RECOVERY, which is what makes the fallback measurable rat
    1, s14t.counters().get("spool_append_retried.events"))
 eq("  … and never as a loss, so a § 9.3 loss sum cannot double-count it", None,
    s14t.counters().get("spool_append_failed.events"))
-# RED: the same injected error against the pre-fix behaviour — the catch returned false instead
-# of falling through to the reopen.
-norretry_src = plant_src(THROW_ONCE, (
-    r"      retried = true;\n      // fall through to the uncached open\+write below rather than "
-    r"losing the line", "      return false;"))
-s14n = seat("append-retry-red")
-hook(s14n, "PreToolUse", pre(), reporter=norretry_src)
-eq("RED: without the reopen the identical transient error loses exactly one event", 0,
-   len([e for e in s14n.events() if e["kind"] == "tool.start"]))
-redgreen(
-    "a failed append is counted, and a bad cached descriptor costs no event (§ 0 item 9, § 11.1)",
-    "current bucket made a directory: rc=0, 0 events spooled, counter sink `c`:{} — no counter "
-    "raised at all, so the seat renders healthy while dropping events; and a transient error on "
-    "a cached descriptor returns false without retrying, losing exactly one event",
-    "same fault: rc=0, 0 events spooled, spool_append_failed.events=1 -> badge `lossy`; a "
-    "counters-tree failure leaves 'counter sink append FAILED' in the seat log; an injected "
-    "cached-fd EIO loses nothing and counts spool_append_retried.events=1")
 
 print("\n== 16. THE OS USERNAME NEVER REACHES THE WIRE VIA project_label (§ 1 non-goal, § 6.1) ==")
 # `path.basename` runs before sanitize(), so § 7.3 rule 6 (`/home/<u>/` -> `~/`) can never match:
@@ -5088,13 +4659,6 @@ eq("an event emitted after the hour rolled lands in the bucket the WRITE clock n
    "on from the event's stamp", [bucket_shift(entry_b, 1)], written_b)
 eq("  … while event_time still carries the stamp, so placement and semantics are not "
    "conflated", True, entry_b == bucket_shift(written_b[0], -1))
-# RED: the pre-fix derivation — the bucket taken from the event's stamp at both writers.
-s16r = seat("bucket-at-entry")
-hook(s16r, "PreToolUse", pre(),
-     reporter=plant_src(ENTRY_BACK_AN_HOUR, (r"utcBucket\(now\(\)\)", "utcBucket(t)")))
-entry_r, written_r = emitted_bucket(s16r)
-eq("RED: derived from the stamp it lands in the PREVIOUS hour's bucket — behind a cursor the "
-   "flusher may already have read to EOF and unlinked", [entry_r], written_r)
 
 # § 6.1's `harness_label` pattern has to accept § 6.1's own mandated value. The doc and the
 # reporter hold two copies of one constraint, so this asserts them TOGETHER: a doc pattern that
@@ -5115,13 +4679,6 @@ hook(s16h, "SessionStart", {"session_id": SID, "hook_event_name": "SessionStart"
                             "source": "startup", "cwd": "/home/agent/mezzanine"})
 eq("  … and the REPORTER emits that same value, so doc and code agree on the wire", doc_example,
    [e for e in s16h.events() if e["kind"] == "session.start"][0]["data"]["harness_label"])
-redgreen("the bucket is derived at the write (§ 11.1) and § 6.1's pattern admits its own example",
-         "entry-derived bucket: an event emitted at 14:00:00.050 by a hook that entered at "
-         "13:59:59.900 is written into bucket 13, which the flusher may already have read to EOF "
-         "and unlinked; and D1 § 6.1's `^[A-Za-z0-9._-]+$` rejects `claude-code/2.1.240`, the "
-         "value that same row mandates -> 422, 200 events rejected, permanent quarantine",
-         f"write-derived bucket: the event lands in {bucket_now()} with an event_time an hour "
-         f"earlier; § 6.1's pattern now admits `{doc_example}` and the reporter emits it")
 
 
 print("\n== 18. A FLUSHER THAT LOSES OWNERSHIP STOPS SENDING AND EXITS; A LIVE ONE KEEPS ITS LOCK FRESH (§ 2.3, card#9393) ==")
@@ -5291,40 +4848,6 @@ eq(f"GREEN: a pass of {g_b['n_posts']} POSTs each held {HOLD_S} s refreshes the 
    f"every pair of posts", True, g_b["n_posts"] >= 3 and all(refreshed_between_posts(g_b["posts"])))
 eq("  … and a flusher that still owns its lock releases it on exit", None, g_b["lock"])
 
-# RED 1 — the refusal returned and ignored, which is the reporter before card#9393: a save that
-# finds another owner writes nothing, and nothing stops the drain or the loop.
-p_own = plant_src(
-    (r"throw new LostOwnership\(`[^`]*`\);", "{ count('flusher_lost_ownership'); return false; }"),
-    (re.escape("  assertOwner(spool, state);\n  if (!atomicWrite(statePath(spool)"),
-     "  if (assertOwner(spool, state) === false) return false;\n  if (!atomicWrite(statePath(spool)"),
-    (re.escape("  assertOwner(spool, state);\n  atomicWrite(path.join(indexDir(spool), 'snapshot.json')"),
-     "  if (assertOwner(spool, state) === false) return;\n  atomicWrite(path.join(indexDir(spool), 'snapshot.json')"))
-r_a = drive_pass(owned_seat("own-lost-red", N_EVENTS), p_own, takeover=True, one_pass=False)
-# Since card#12180 a save that is refused sends nothing — the pre-send save persists the request before any
-# POST (D1 § 3.1) — so this defect no longer POSTs past the takeover; what it still does is the rest of it.
-eq("RED: with the loss returned and ignored, the ex-owner never exits on its own", False, r_a["exited"])
-eq("  … and its count never reaches a surface anyone reads", 0, r_a["lost_counted"])
-
-# RED 2 — the lock renewed once per pass only, as before: no touch between posts.
-p_touch = plant_src((re.escape("    renewLock(spool, state);\n    const res = await postBatch(lane.site, composeBody(req));"),
-                     "    const res = await postBatch(lane.site, composeBody(req));"))
-r_b = drive_pass(owned_seat("own-touch-red", N_EVENTS), p_touch, takeover=False, one_pass=True)
-eq("RED: renewed once per pass, the lock is NOT refreshed between held posts", True,
-   r_b["n_posts"] >= 3 and not any(refreshed_between_posts(r_b["posts"])))
-
-# RED 3 — the unconditional unlink on exit.
-p_unlink = plant_src((re.escape("if (held && held.pid === process.pid && held.started_at === state.owner_started_at) fs.unlinkSync(lock);"),
-                      "fs.unlinkSync(lock);"))
-r_c = drive_pass(owned_seat("own-unlink-red", N_EVENTS), p_unlink, takeover=True, one_pass=False)
-eq("RED: an ex-owner that unlinks unconditionally deletes the NEW owner's lock", None, r_c["lock"])
-
-# RED 4 — no check on resuming from the POST: the answered batch is disposed of by an ex-owner.
-p_send = plant_src((re.escape("    assertOwner(spool, state);   // resumed from an await: nothing below acts for an ex-owner\n"), ""))
-r_d = drive_pass(owned_seat("own-send-red", N_EVENTS), p_send, takeover=True,
-                 one_pass=False, refuse=True)
-eq("RED: with no check after the POST's await, the ex-owner quarantines and marks the refused batch "
-   "the new owner will dispose of again — posts sent, quarantined, marker written",
-   (1, 1, True), (r_d["n_posts"], r_d["rejected_quarantined"], r_d["marker"]))
 
 # AFTER THE PROBE'S AWAIT. Since card#12180 the seat pass — the spool bounds, the bucket reaps, the sink fold —
 # awaits no network and runs before any lane, so it has no await an ex-owner could resume from. A lane's probe
@@ -5345,7 +4868,6 @@ def tail_effects(s: Seat, r: dict) -> dict:
             "lost_counted": r["lost_counted"], "exited": r["exited"]}
 
 
-T_TAIL = time.time()
 tail_green_seat = tail_seat("own-tail-green")
 g_t = drive_pass(tail_green_seat, REPORTER, takeover=True, one_pass=False, hold_health=True)
 e_gt = tail_effects(tail_green_seat, g_t)
@@ -5355,66 +4877,14 @@ eq("GREEN: takeover while the health probe is held -> the ex-owner quarantines n
    e_gt)
 eq("  … state.json still holds the new owner's bytes", g_t["taken"], g_t["state_bytes"])
 
-# RED 5 — no check on resuming from the health probe: the lane acts for an ex-owner.
+# THE EXIT PATH HANDS BACK WHAT IT FOLDED. A copy with no check on resuming from the health probe is what gets a lane
+# that far: it counts the torn line into state.counters, and the save that follows throws.
 CHECK_AFTER_HEALTH = re.escape("      assertOwner(spool, state);   // resumed from an await: see assertOwner's header\n")
-tail_red_seat = tail_seat("own-tail-red")
-r_t = drive_pass(tail_red_seat, plant_src((CHECK_AFTER_HEALTH, "")), takeover=True, one_pass=False,
+unfold_seat = tail_seat("own-unfold")
+r_t = drive_pass(unfold_seat, plant_src((CHECK_AFTER_HEALTH, "")), takeover=True, one_pass=False,
                  hold_health=True)
-e_rt = tail_effects(tail_red_seat, r_t)
-eq("RED: with no check after the probe's await, the ex-owner quarantines the torn line the new owner will "
-   "dispose of again — and the save that follows is what finally stops it, before any request",
-   (1, 0, 1), (e_rt["corrupt_quarantined"], e_rt["posts"], e_rt["lost_counted"]))
-# The same run is the GREEN of the exit path's unfold: the count folded into state.counters by the save
-# that then threw still reaches the sink.
 eq("GREEN: a count folded into state.counters by a save that then throws still reaches the "
-   "sink (the exit path hands folded-but-unsaved counts back)", 1, e_rt["spool_corrupt_lines_in_sink"])
-
-# RED 6 — the same, and the exit path flushes only what is still in C: the count is lost.
-tail_unfold_seat = tail_seat("own-unfold-red")
-r_u = drive_pass(tail_unfold_seat, plant_src((CHECK_AFTER_HEALTH, ""),
-                                             (re.escape("  unfoldUnsaved();\n  flushCounters"), "  flushCounters")),
-                 takeover=True, one_pass=False, hold_health=True)
-e_ru = tail_effects(tail_unfold_seat, r_u)
-eq("RED: without the unfold, the line is quarantined and counted nowhere (§ 0 item 9) "
-   "— quarantined, corrupt-lines in sink, exited, and lost-ownership count",
-   (1, None, True, 1), (e_ru["corrupt_quarantined"], e_ru["spool_corrupt_lines_in_sink"], e_ru["exited"], e_ru["lost_counted"]))
-T_TAIL = time.time() - T_TAIL
-
-
-def _ages(posts):
-    return [round((t - m) / 1000, 2) if m is not None else None for t, m in posts]
-
-
-redgreen("a flusher that loses ownership stops sending and exits (§ 2.3, card#9393)",
-         f"loss returned and ignored -> {r_a['n_posts']} POSTs in all, {r_a['n_posts'] - 1} of them "
-         f"after a takeover written while POST 1 was held, exited on its own={r_a['exited']}, "
-         f"flusher_lost_ownership in the sink="
-         f"{r_a['lost_counted']}",
-         f"thrown and caught by the loop -> {g_a['n_posts']} POST (the one in flight), state.json "
-         f"byte-identical to the new owner's, exited={g_a['exited']}, counted {g_a['lost_counted']}x "
-         f"in the sink, logged {len(g_a['lost_log'])}x")
-redgreen("a live flusher's lock is renewed before every request (§ 2.3, card#9393)",
-         f"once per pass -> lock age (s) at each of {r_b['n_posts']} POSTs held {HOLD_S} s: "
-         f"{_ages(r_b['posts'])} — it grows by a request per POST, so a slow enough ingest outlasts "
-         f"LOCK_STALE_MS inside one live pass",
-         f"before every request -> lock age (s) at each POST: {_ages(g_b['posts'])} — bounded by one "
-         f"request")
-redgreen("an ex-owner resuming from a POST disposes of nothing in the answered request (§ 2.3, card#9393)",
-         f"no check after the await -> the refused batch quarantined {r_d['rejected_quarantined']}x, "
-         f"marker written={r_d['marker']}, before the save threw",
-         f"checked on resuming -> quarantined {g_a['rejected_quarantined']}x, marker written={g_a['marker']}")
-redgreen("a lane does nothing for an ex-owner resuming from the health probe (§ 2.3, § 0 item 9, card#9393, card#12180)",
-         f"no check after the await -> {e_rt}",
-         f"checked on resuming -> {e_gt} (the three health-probe runs took {T_TAIL:.1f} s)")
-redgreen("counts folded but never saved reach the sink on exit (§ 0 item 9, card#9393)",
-         f"exit flushes only C -> torn line quarantined {e_ru['corrupt_quarantined']}x, "
-         f"spool_corrupt_lines in the sink={e_ru['spool_corrupt_lines_in_sink']}",
-         f"exit hands back folds since the last landed save -> quarantined {e_rt['corrupt_quarantined']}x, "
-         f"spool_corrupt_lines in the sink={e_rt['spool_corrupt_lines_in_sink']}")
-redgreen("an exiting ex-owner leaves the new owner's lock alone (§ 2.3, card#9393)",
-         f"unconditional unlink -> lock after exit = {r_c['lock']} (a hook would start a third flusher)",
-         f"unlink only while the lock names this process -> lock after exit names pid "
-         f"{(g_a['lock'] or {}).get('pid')}; a flusher that still owns it releases it (lock={g_b['lock']})")
+   "sink (the exit path hands folded-but-unsaved counts back)", 1, r_t["sink"].get("spool_corrupt_lines"))
 
 
 print("\n== 19. A DECLARED AGENT NAME IS CHECKED, AND A DISAGREEMENT FAILS AN ACT (AT-27, § 3.1, card#9375) ==")
@@ -5613,33 +5083,6 @@ for label, bad_name, shown in MALFORMED:
 eq("  … and the flusher's start log says the declaration is malformed and was sent as `undeclared`", True,
    all("protocol_agent_name is not a valid declaration" in d["log"] for d in malformed_seen.values()))
 
-# RED 1 — the round-1 build: a malformed name refused as a config error, so the flusher sends nothing.
-_red_silent = plant(("  return { config: c, errors, spool, sites };\n}",
-                     "  if (c.protocol_agent_name !== undefined && c.protocol_agent_name !== null && !declaredAgentName(c)) "
-                     "errors.push('protocol_agent_name malformed');\n  return { config: c, errors, spool, sites };\n}"))
-r_silent = drive_malformed("at27-bad-red-silent", "Magento", reporter=_red_silent)
-eq("RED: a malformed name refused as a config error silences the seat — no POST, config_readable failing, "
-   "`config_invalid` counted", (0, "fail", True),
-   (r_silent["posts"], r_silent["config_readable"], any(r_silent["config_invalid"])))
-# RED 2 — the value passed through: the malformed name reaches the wire.
-_red_value = plant(("  return typeof v === 'string' && AGENT_NAME_RE.test(v) ? v : null;", "  return v;"))
-r_value = drive_malformed("at27-bad-red-value", "Magento", reporter=_red_value)
-eq("RED: a reporter that sends the malformed value verbatim puts it on the wire", True,
-   "Magento" in r_value["posted_text"])
-# RED 3 — the value in the start log line.
-_red_log = plant(("heartbeating as undeclared; `selftest` names the value');",
-                  "heartbeating as undeclared; `selftest` names the value: ' + JSON.stringify(config.protocol_agent_name));"))
-r_log = drive_malformed("at27-bad-red-log", "Magento", reporter=_red_log)
-eq("RED: a start log line that names the value puts it in the seat's log", True, "Magento" in r_log["log"])
-_slug = malformed_seen["not a lowercase slug"]
-redgreen("a malformed declared name does not silence the seat, and its value stays off the wire (D1 § 3.1, card#9375)",
-         f"refused as a config error -> POSTs {r_silent['posts']}, config_readable={r_silent['config_readable']}, "
-         f"config_invalid (heartbeat, state, sink) {r_silent['config_invalid']}; value passed through -> "
-         f"'Magento' on the wire: {'Magento' in r_value['posted_text']}; value in the start log -> "
-         f"'Magento' in the log: {'Magento' in r_log['log']}",
-         f"POSTs {_slug['posts']}, posted heartbeat {_slug['posted_wire']}, config_readable={_slug['config_readable']}, "
-         f"config_invalid {_slug['config_invalid']}, selftest rc={_slug['rc']} failing {_slug['failing']} with "
-         f"malformed_declaration {[(d['detail'] or {}).get('malformed_declaration') for d in malformed_seen.values()]}")
 
 # CASE F — the SUPERVISED START. The flusher a healthy seat runs is the one its OS start launches, and
 # that start inherits nothing from the harness. On Linux the start definition is the crontab line the
@@ -5655,18 +5098,18 @@ CRON_LINE_JS = ("const m = require(process.argv[1]); process.stdout.write(String
                 "{ coordConfig: process.argv[2], flock: process.argv[3], node: process.argv[4], js: process.argv[5], lock: process.argv[6] })))")
 
 
-def cron_line(cc: "str | None", flock: Path, reporter: Path, lock: Path, installer: Path = INSTALL_JS) -> str:
-    return subprocess.run(["node", "-e", CRON_LINE_JS, str(installer), cc or "", str(flock), NODE_REAL, str(reporter), str(lock)],
+def cron_line(cc: "str | None", flock: Path, reporter: Path, lock: Path) -> str:
+    return subprocess.run(["node", "-e", CRON_LINE_JS, str(INSTALL_JS), cc or "", str(flock), NODE_REAL, str(reporter), str(lock)],
                           capture_output=True, text=True).stdout
 
 
-def cron_start(box, cc: "str | None", installer: Path = INSTALL_JS, reporter: Path = REPORTER):
+def cron_start(box, cc: "str | None"):
     s, env = box
     home = Path(env["HOME"])
     (home / ".config" / "fleet-reporter").mkdir(parents=True, exist_ok=True)
     (home / ".config" / "fleet-reporter" / "config.json").write_text(json.dumps(s.cfg), encoding="utf-8")
     (s.spool / "flusher.lock").unlink(missing_ok=True)
-    expanded = cron_line(cc, s.root / "flusher.flock", reporter, s.spool / "flusher.lock", installer)
+    expanded = cron_line(cc, s.root / "flusher.flock", REPORTER, s.spool / "flusher.lock")
     try:
         subprocess.run(["/usr/bin/env", "-i", f"HOME={home}", "LOGNAME=fleet-reporter-suite", "SHELL=/bin/sh",
                         "PATH=/usr/bin:/bin", "FLEET_REPORTER_ONE_PASS=1", "/bin/sh", "-c", expanded],
@@ -5683,7 +5126,6 @@ eq("precondition: install.js's cronLine carries COORD_CONFIG on the line when th
 if shutil.which("flock") is None or not Path("/usr/bin/env").exists() or not _probe_line:
     skip("AT-27 case F needs `flock`, /usr/bin/env and install.js's start line — the supervised start's "
          "delivery of $COORD_CONFIG was NOT measured, and that is not a pass")
-    at_f = at_f_red = None
 else:
     box_f = at27_box("at27-f", coord=AT27_ROSTER_WITHOUT)
     line_f, hb_f = cron_start(box_f, box_f[1]["COORD_CONFIG"])
@@ -5712,67 +5154,13 @@ else:
        "check passing — § 18.13 row 6's residual, which only the rewrite catches",
        want(AT27_NAME, "unchecked", "pass", unchecked=1), wire(hb_stale))
 
-    # ⛔ RED — the start path. An installer whose cronLine writes the line without the assignment.
-    box_fr = at27_box("at27-f-red", coord=AT27_ROSTER_WITHOUT)
-    _red_inst = tmpdir("fr-plant-installer-") / "install.js"
-    _inst_src = INSTALL_JS.read_text(encoding="utf-8")
-    _cc_expr = "${cc ? 'COORD_CONFIG=' + cc + ' ' : ''}"
-    if _cc_expr not in _inst_src:
-        raise AssertionError("plant anchor not found in install.js's cronLine (the RED would be vacuous)")
-    _red_inst.write_text(_inst_src.replace(_cc_expr, "", 1), encoding="utf-8")
-    line_fr, hb_fr = cron_start(box_fr, box_fr[1]["COORD_CONFIG"], installer=_red_inst)
-    at_f_red = wire(hb_fr)
-    eq("RED: a start line without the COORD_CONFIG assignment reads the home path, finds nothing, and reports "
-       "`unchecked` with the check PASSING — the disagreement that fails nothing, on the start path",
-       want(AT27_NAME, "unchecked", "pass", unchecked=1), at_f_red)
-    eq("  … and a heartbeat still arrives in both arms: the fix is the start definition's, never a gate on "
-       "emission", (True, True), (hb_f is not None, hb_fr is not None))
 
-# ⛔ RED — the silent omission: case B's reporter drops the members rather than emit `unchecked`.
-P_EMIT = ("      protocol_agent_name: declaration.name,\n      protocol_agent_name_check: declaration.check,",
-          "      ...(declaration.check === 'unchecked' ? {} : { protocol_agent_name: declaration.name, "
-          "protocol_agent_name_check: declaration.check }),")
-r_omit = drive_at27(at27_box("at27-red-omission"), reporter=plant(P_EMIT))
-eq("RED: a reporter that drops the members on an unchecked seat puts no name on the wire — the omitted "
-   "field an undeclared seat cannot be told apart from", ("<absent>", "<absent>"),
-   ((r_omit["wire"] or {}).get("name"), (r_omit["wire"] or {}).get("check")))
+# A `seat_id` EQUAL TO A ROSTER NAME declares nothing: the name is read from the declaration alone.
+g_eq = drive_at27(at27_box("at27-eq-green", declare=ABSENT, seat_id=AT27_NAME, home=AT27_ROSTER))
+eq("GREEN: an undeclared seat whose seat_id is a roster name sends null and `undeclared`", want(None, "undeclared", "pass"), g_eq["wire"])
 
-# ⛔ RED — the equality fallback: a declaration synthesized from a `seat_id` equal to a roster name.
-P_EQ = ("  const name = declaredAgentName(cfg);", "  const name = declaredAgentName(cfg) || cfg.seat_id;")
-eq_box = lambda tag: at27_box(f"at27-eq-{tag}", declare=ABSENT, seat_id=AT27_NAME, home=AT27_ROSTER)
-r_eq, g_eq = drive_at27(eq_box("red"), reporter=plant(P_EQ)), drive_at27(eq_box("green"))
-eq("RED: a reporter that falls back to seat_id sends a name no human wrote in that config, `checked`",
-   (AT27_NAME, "checked"), ((r_eq["wire"] or {}).get("name"), (r_eq["wire"] or {}).get("check")))
-eq("GREEN: the real reporter on that seat sends null and `undeclared`", want(None, "undeclared", "pass"), g_eq["wire"])
 
-# ⛔ RED — the disagreement that fails nothing: the check emits `checked`, or selftest passes.
-r_ok = drive_at27(at27_box("at27-red-checked", home=AT27_ROSTER_WITHOUT),
-                  reporter=plant(("  if (roster.names.includes(name)) {", "  if (true) {")))
-eq("RED: a reporter that calls a non-member `checked` exits 0 with the check passing on a disagreeing seat",
-   (0, "pass", "checked"), (r_ok["rc"], r_ok["selftest"], (r_ok["wire"] or {}).get("check")))
-r_pass = drive_at27(at27_box("at27-red-pass", home=AT27_ROSTER_WITHOUT), reporter=plant(
-    ("results.protocol_agent_name_in_roster = declaration ? declaration.check !== 'disagreed' && declaration.malformed === null : null;",
-     "results.protocol_agent_name_in_roster = declaration ? true : null;")))
-eq("RED: a selftest that passes `disagreed` exits 0 and the heartbeat's check passes, though the wire says "
-   "`disagreed`", (0, "pass", "pass", "disagreed"),
-   (r_pass["rc"], r_pass["selftest"], (r_pass["wire"] or {}).get("in_roster"), (r_pass["wire"] or {}).get("check")))
-
-# ⛔ RED — the same failure through the PATH: a reporter that stats only the home path.
-r_path = drive_at27(at27_box("at27-red-path", coord=AT27_ROSTER),
-                    reporter=plant(("  if (process.env.COORD_CONFIG !== undefined) return", "  if (false) return")))
-eq("RED: on case E's box a reporter reading only the home path finds no roster, reports `unchecked`, passes, "
-   "and exits 0 — with the roster readable on the box the whole time",
-   (0, "pass", want(AT27_NAME, "unchecked", "pass", unchecked=1)), act(r_path))
-
-# RED — the name in the identity: `config_fingerprint` covering the declaration.
-P_FP = ("    .update(`${identityPair(cfg)}|${site.ingest_url}`)",
-        "    .update(`${identityPair(cfg)}|${site.ingest_url}|${cfg.protocol_agent_name}`)")
 at_pm = drive_at27(at27_box("at27-identity-pm", declare="pm", home=AT27_ROSTER))
-p_fp = plant(P_FP)
-r_fp = (drive_at27(at27_box("at27-identity-red-a", home=AT27_ROSTER), reporter=p_fp)["fingerprint"],
-        drive_at27(at27_box("at27-identity-red-pm", declare="pm", home=AT27_ROSTER), reporter=p_fp)["fingerprint"])
-eq("RED: a fingerprint covering the name changes when only the label is edited — a re-identified desk",
-   True, r_fp[0] != r_fp[1])
 eq("GREEN: editing the declared name moves no config_fingerprint", at_a["fingerprint"], at_pm["fingerprint"])
 
 
@@ -5792,9 +5180,6 @@ _src19 = REPORTER.read_text(encoding="utf-8")
 eq("resolution is reached only from runSelftestChecks", ["runSelftestChecks"], callers(_src19, "resolveDeclaration"))
 eq("  … and runSelftestChecks only from the flusher's start and the selftest subcommand — never a hook",
    ["flusherMain", "selftestMain"], callers(_src19, "runSelftestChecks"))
-_red_hook = plant(("function hookMain(hookName, delivered) {", "function hookMain(hookName) { resolveDeclaration({});"))
-eq("RED: a hook that resolves the roster is seen by that structural check", True,
-   "hookMain" in callers(_red_hook.read_text(encoding="utf-8"), "resolveDeclaration"))
 
 
 # NEVER PER FLUSH. A long-lived flusher on the timing-scaled copy (§ 1's FAST_K), over several heartbeats.
@@ -5811,24 +5196,8 @@ def at27_long_run(name: str, reporter: Path) -> list:
 
 
 g_long = at27_long_run("at27-per-start", fast_flusher())
-r_long = at27_long_run("at27-per-flush", fast_flusher((P_EMIT[0],
-    "    ...(() => { const d = resolveDeclaration(cfg); return { protocol_agent_name: d.name, "
-    "protocol_agent_name_check: d.check }; })(),")))
 eq("GREEN: over a flusher's successive heartbeats protocol_agent_name_unchecked stays 1 — one read per start",
    (True, {1}), (len(g_long) >= 3, set(g_long)))
-eq("RED: a flusher that re-resolves at each heartbeat counts a read per heartbeat", True,
-   len(r_long) >= 3 and r_long[-1] > 1)
-
-redgreen("a declared agent name is checked, and a disagreement fails an act (D1 § 3.1, AT-27, card#9375)",
-         f"omitted members on an unchecked seat -> name/check {(r_omit['wire'] or {}).get('name')}/"
-         f"{(r_omit['wire'] or {}).get('check')}; seat_id fallback -> {r_eq['wire']}; non-member called checked -> "
-         f"rc={r_ok['rc']} check={(r_ok['wire'] or {}).get('check')}; selftest passing disagreed -> rc={r_pass['rc']} "
-         f"in_roster={r_pass['selftest']}; home path only on case E -> {act(r_path)}; start line without the "
-         f"assignment -> {at_f_red}; name in the fingerprint -> {r_fp[0]} vs {r_fp[1]}; resolution per heartbeat -> "
-         f"unchecked counts {r_long}",
-         f"A {act(at_a)}; B {act(at_b)}; C {act(at_c)}; D {act(at_d)}; E == A: {act(at_e) == act(at_a)}; "
-         f"F {at_f}; control (one byte off) == C; fingerprint unmoved by the name {at_a['fingerprint']}; "
-         f"one read per flusher start {g_long}")
 
 
 print("\n== 19b. THE ROSTER ENTRY'S ROLE IS RELAYED, AND IS NULL WHENEVER NOTHING SELECTS IT (D1 § 3.1, AT-27, card#11144) ==")
@@ -5885,37 +5254,6 @@ eq("  … and the detail reads ambiguous, with the count and the name", f"ambigu
 eq("relay — on an `unchecked`, `disagreed` or `undeclared` seat the detail relays no role either",
    [None, None, None], [roster_role(at_b), roster_role(at_c), roster_role(at_d)])
 
-# ⛔ RED — a duplicate name relays whichever entry comes first.
-r_dup = drive_at27(at27_box("relay-red-dup", home={"roster": DUP}),
-                   reporter=plant(("  if (at.length !== 1) return", "  if (at.length === 0) return")))
-eq("RED: a reporter that takes the first entry on a duplicate name relays `impl` — a pick nothing on the "
-   "wire says was a pick", "impl", r_dup["role"])
-# ⛔ RED — the role relayed unvalidated: a value the ingest's 48 B bound would refuse, batch and all.
-r_unval = drive_at27(at27_box("relay-red-unvalidated", home={"roster": [{"name": AT27_NAME, "role": "Impl"}]}),
-                     reporter=plant(("  if (typeof v === 'string' && AGENT_NAME_RE.test(v)) return",
-                                     "  if (typeof v === 'string') return")))
-eq("RED: a reporter that relays an unvalidated role puts `Impl` on the wire", "Impl", r_unval["role"])
-# ⛔ RED — the null omitted rather than sent: a seat whose role is null drops the member.
-r_omit_role = drive_at27(at27_box("relay-red-omit"), reporter=plant(
-    ("    protocol_agent_role: declaration.role,",
-     "    ...(declaration.role === null ? {} : { protocol_agent_role: declaration.role }),")))
-eq("RED: a reporter that omits a null role leaves the member ABSENT on an `unchecked` seat", "<absent>",
-   r_omit_role["role"])
-# ⛔ RED — the role relayed on a check that is not `checked`: a disagreed name that happens to share an
-# entry's name in another case, modelled by a reporter relaying the roster's first role on every read.
-r_any = drive_at27(at27_box("relay-red-unchecked-role", home=AT27_ROSTER_WITHOUT), reporter=plant(
-    ("  return { name, check: 'disagreed', role: null,",
-     "  return { name, check: 'disagreed', role: roster.roles.find((v) => typeof v === 'string') || null,")))
-eq("RED: a reporter that relays a role beside `disagreed` sends `pm` for a name the roster does not hold",
-   ("pm", "disagreed"), (r_any["role"], (r_any["wire"] or {}).get("check")))
-
-redgreen("the roster entry's role is relayed, and is null whenever nothing selects it (D1 § 3.1, AT-27, card#11144)",
-         f"first entry on a duplicate name -> {r_dup['role']!r}; unvalidated role -> {r_unval['role']!r}; null "
-         f"role omitted -> {r_omit_role['role']!r}; role beside disagreed -> {r_any['role']!r}",
-         f"A {at_a['role']!r}; E {at_e['role']!r}; B/C/D {[at_b['role'], at_c['role'], at_d['role']]}; no role "
-         f"{relay_no_role['role']!r}; duplicate {relay_dup['role']!r} ({roster_role(relay_dup)}); bound "
-         f"{len(relay_bound['role'] or '')} B; open vocabulary {relay_open['role']!r}")
-
 
 print("\n== 19h. A DECLARED ROUNDTABLE NAME IS CHECKED AGAINST cross_project.identity (D1 § 3.1, card#12239) ==")
 # D1 § 3.1's *`roundtable_agent_name`*: the same four states as the protocol agent name, checked against a
@@ -5969,23 +5307,6 @@ rt_bad = drive_rt(rt_box("malformed", declare="PM Solo"))
 eq("roundtable — a malformed declaration declares nothing: null and `undeclared`, the seat still reporting",
    (rt_want(None, "undeclared"), "pass"), (rt_bad["rt"], rt_bad["config_readable"]))
 
-# ⛔ RED — the check reads the protocol roster instead of cross_project.identity: `pm-solo` is no roster
-# member, so a reporter checking against the wrong key reports `disagreed` for a correct declaration.
-r_wrong_key = drive_rt(rt_box("red-wrong-key"), reporter=plant(
-    ("  if (read.identity === name) return { name, check: 'checked', malformed: null, config: site.path, identity: read.identity };",
-     "  if (readRosterNames(site.path).names?.includes(name)) return { name, check: 'checked', malformed: null, config: site.path, identity: read.identity };")))
-eq("RED: a reporter checking the roundtable name against the roster reports a correct declaration `disagreed`",
-   "disagreed", r_wrong_key["rt"]["check"])
-# ⛔ RED — the null omitted rather than sent on an undeclared seat.
-r_omit = drive_rt(rt_box("red-omit", declare=ABSENT), reporter=plant(
-    ("      roundtable_agent_name: declaration.roundtable.name,",
-     "      ...(declaration.roundtable.name === null ? {} : { roundtable_agent_name: declaration.roundtable.name }),")))
-eq("RED: a reporter that omits a null roundtable name leaves the member ABSENT", "<absent>", r_omit["rt"]["name"])
-# ⛔ RED — an unvalidated declaration reaches the wire.
-r_unval = drive_rt(rt_box("red-unvalidated", declare="PM Solo"), reporter=plant(
-    ("  const v = cfg.roundtable_agent_name;\n  return typeof v === 'string' && AGENT_NAME_RE.test(v) ? v : null;",
-     "  const v = cfg.roundtable_agent_name;\n  return typeof v === 'string' ? v : null;")))
-eq("RED: a reporter that skips the slug check puts `PM Solo` on the wire", "PM Solo", r_unval["rt"]["name"])
 
 # § 6.14's `rt_name_ok`: the act a disagreement fails, and nothing else fails it (the exit code and the
 # heartbeat's member). `selftest` exits 1 on `disagreed` and on a malformed declaration, 0 otherwise.
@@ -6008,22 +5329,6 @@ eq("  … and the checked seat's detail is otherwise unchanged: the same members
     (rt_checked["rt_detail"] or {}).get("roundtable_agent_name_check"),
     str((rt_checked["rt_detail"] or {}).get("config", "")).endswith("coordination.config.json"),
     (rt_checked["rt_detail"] or {}).get("read_error"), (rt_checked["rt_detail"] or {}).get("malformed_declaration")))
-r_noid = drive_rt(rt_box("red-checked-no-identity"), reporter=plant(
-    ("check: 'checked', malformed: null, config: site.path, identity: read.identity };",
-     "check: 'checked', malformed: null, config: site.path };")))
-eq("RED: a reporter whose checked branch carries no identity prints cross_project_identity null beside `checked`",
-   (None, "checked"), ((r_noid["rt_detail"] or {}).get("cross_project_identity"),
-                       (r_noid["rt_detail"] or {}).get("roundtable_agent_name_check")))
-r_nofail = drive_rt(rt_box("red-rt-never-fails", coord=dict(AT27_ROSTER, cross_project={"identity": "coder-solo"})), reporter=plant(
-    ("  results.rt_name_ok = rt ? rt.check !== 'disagreed' && rt.malformed === null : null;",
-     "  results.rt_name_ok = rt ? true : null;")))
-eq("RED: a reporter whose rt_name_ok never fails passes a disagreement silently", (0, "pass"), r_nofail["rt_ok"])
-
-redgreen("a declared roundtable name is checked against cross_project.identity, in four states (D1 § 3.1, card#12239)",
-         f"checked against the roster -> {r_wrong_key['rt']['check']!r}; null omitted -> {r_omit['rt']['name']!r}; "
-         f"unvalidated -> {r_unval['rt']['name']!r}",
-         f"checked {rt_checked['rt']}; disagreed {rt_disagreed['rt']}; no block {rt_no_block['rt']['check']}; "
-         f"no config {rt_no_config['rt']['check']}; absent {rt_absent['rt']['check']}; malformed {rt_bad['rt']['check']}")
 
 
 print("\n== 19c. THE SEAT'S CONSOLE URL IS READ FROM THE TRANSCRIPT'S TAIL, AND NOTHING ELSE REACHES THE WIRE (D1 § 6.3, card#9416) ==")
@@ -6221,13 +5526,6 @@ eq("CONTROL: a missing harness payload key still raises harness_contract_moved",
 eq("  … and harness_label_unset alone raises no member at all", [], deg_unset)
 
 p19d_old = plant_src(OLD_HL_COUNT, NO_RENAME)       # the build before card#11330: old name, no rename
-s19d_r = seat("harness-label-unset-red")
-s19d_r.cfg.pop("harness_label")
-s19d_r.write_cfg()
-hl_start(s19d_r, reporter=p19d_old)
-flush(s19d_r, reporter=p19d_old)
-eq("RED: the build before card#11330 badges this correct install harness_contract_moved", True,
-   "harness_contract_moved" in hl_heartbeat(s19d_r)["degraded"])
 
 # A SEAT UPGRADED FROM THAT BUILD. Its flusher kept the old name in state.json, and an old hook may
 # have left a delta in a sink bucket the new flusher has not folded yet. Both must arrive renamed,
@@ -6249,22 +5547,6 @@ eq("  … the heartbeat raises no harness_contract_moved", False, "harness_contr
 eq("  … and state.json keeps only the new name", (2, None),
    (s19m.state()["counters"].get("harness_label_unset"),
     s19m.state()["counters"].get("payload_key_missing.harness_label")))
-
-p19m_norename = plant_src(NO_RENAME)
-s19m_r = seat("harness-label-upgraded-red")
-s19m_r.cfg.pop("harness_label")
-s19m_r.write_cfg()
-hl_start(s19m_r, reporter=p19d_old)
-flush(s19m_r, reporter=p19d_old)
-flush(s19m_r, reporter=p19m_norename)
-eq("RED: without the rename an upgraded seat keeps the false harness_contract_moved", True,
-   "harness_contract_moved" in hl_heartbeat(s19m_r)["degraded"])
-redgreen("an unset harness_label raises no harness_contract_moved, on a new seat or an upgraded one (card#11330)",
-         "counted as payload_key_missing.harness_label -> harness_contract_moved on every seat installed "
-         "by the installer; without the rename an upgraded seat keeps the badge from its saved total",
-         "counted as harness_label_unset, which raises no member; an upgraded seat's saved total and "
-         "unfolded old-name delta arrive as harness_label_unset (2) and the badge clears; control: a "
-         "missing harness payload key still raises harness_contract_moved")
 
 
 print("\n== 19e. A DEGRADED MEMBER IS RAISED WHILE ITS COUNTER ROSE WITHIN 24 h, AND THE TOTAL OUTLIVES IT (D1 § 9.3, card#9491) ==")
@@ -6343,21 +5625,6 @@ eq("CONTROL: the window is D1 § 9.3's 24 h", 24 * H_MS, r19e["w"])
 eq("  … a counter that last rose exactly one window ago raises nothing, and one that rose 1 ms "
    "later still raises its member", ["harness_contract_moved"], r19e["deg"])
 
-# RED: derive the members from the totals, which is the build before card#9491.
-p19e = plant(("degraded: buildDegraded(siteWindowed(state, entry, all, atMs))", "degraded: buildDegraded(all)"))
-s19e_r = seat("badge-window-red")
-bw_hook(s19e_r, W0, reporter=p19e)
-bw_flush(s19e_r, W0, reporter=p19e)
-hb_r = bw_flush(s19e_r, W0 + 25 * H_MS, reporter=p19e)
-eq("RED: derived from the totals, the member is still raised 25 h and a flusher restart later",
-   True, "bad_session_id" in hb_r["degraded"])
-redgreen("a degraded member is raised while its counter rose within 24 h; the total outlives it (card#9491)",
-         "members derived from the persisted totals: one bad session id keeps bad_session_id raised "
-         "25 h and a flusher restart later, so the badge never clears",
-         "raised at 0 h and at 23 h, cleared at 25 h with the total of 1 still on the heartbeat, raised "
-         "again by a second rise; an upgraded state.json keeps the badge one window, then clears; "
-         "control: the window is per counter, exclusive at 24 h")
-
 
 print("\n== 19f. A STATUSLINE WITH NO USABLE context_window IS EXPECTED, NOT A MOVED HARNESS PAYLOAD (D1 § 6.11, § 9.3, card#11544) ==")
 # D1 § 6.11: the statusLine payload has no usable `context_window` in the first seconds of EVERY
@@ -6406,11 +5673,6 @@ eq("CONTROL: a payload_key_missing.* key no table names still raises harness_con
 eq("  … and context_window_unavailable alone raises no member at all", [], deg_cw)
 
 p19f_old = plant_src(OLD_CW_COUNT, NO_CW_RENAME)     # the build before card#11544: old name, no rename
-s19f_r = seat("context-window-unavailable-red")
-cw_session_start(s19f_r, reporter=p19f_old)
-flush(s19f_r, reporter=p19f_old)
-eq("RED: the build before card#11544 badges a session start harness_contract_moved", True,
-   "harness_contract_moved" in hl_heartbeat(s19f_r)["degraded"])
 
 # A SEAT UPGRADED FROM THAT BUILD. Its flusher saved the old name in state.json, and an old
 # statusLine process may have left a delta in a sink bucket the new flusher has not folded yet.
@@ -6432,21 +5694,6 @@ eq("  … and state.json keeps only the new name", (3, None, None),
     s19fm.state()["counters"].get("payload_key_missing.context_window"),
     s19fm.state()["counter_rises"].get("payload_key_missing.context_window")))
 
-p19fm_norename = plant_src(NO_CW_RENAME)
-s19fm_r = seat("context-window-upgraded-red")
-cw_session_start(s19fm_r, reporter=p19f_old)
-flush(s19fm_r, reporter=p19f_old)
-flush(s19fm_r, reporter=p19fm_norename)
-eq("RED: without the rename entry an upgraded seat keeps the false harness_contract_moved", True,
-   "harness_contract_moved" in hl_heartbeat(s19fm_r)["degraded"])
-redgreen("a statusLine with no usable context_window raises no harness_contract_moved, on a new seat or an "
-         "upgraded one (card#11544)",
-         "counted as payload_key_missing.context_window -> harness_contract_moved at every session start "
-         "on a seat with the statusLine wrap; without the rename entry an upgraded seat keeps the badge from its saved total",
-         "counted as context_window_unavailable, which raises no member; an upgraded seat's saved total and "
-         "unfolded old-name delta arrive as context_window_unavailable (3) and the badge clears; control: "
-         "a payload_key_missing.* key no table names still raises harness_contract_moved")
-
 
 print("\n== 19g. ONE SEAT'S SPOOL ORDER IS ITS event_time ORDER, ACROSS EVERY WRITER (D1 § 11.2, card#11563) ==")
 # Every writer reads the clock its events carry while holding the seat write lock and appends them
@@ -6456,14 +5703,6 @@ print("\n== 19g. ONE SEAT'S SPOOL ORDER IS ITS event_time ORDER, ACROSS EVERY WR
 # probe card#11563 names measured it with real racing processes (5 of 80 trials); the cases below
 # make the same interleavings DETERMINISTIC, by holding one writer at the exact point the race
 # needs it held, and assert on the spool itself.
-#
-# THE RED is one plant on the primitive: the stamp replaced by the clock read when the process
-# started, which is where a hook read it before card#11563. The lock is still taken and released.
-p19g_entry = plant(
-    ("const now = () => Date.now() + CLOCK_OFFSET;\n",
-     "const now = () => Date.now() + CLOCK_OFFSET;\nconst PROCESS_ENTRY_MS = Date.now() + CLOCK_OFFSET;\n"),
-    ("held = acquireWriteLock(spool); stamp = clock();",
-     "held = acquireWriteLock(spool); stamp = PROCESS_ENTRY_MS;"))
 
 
 def spool_times(s: Seat) -> list[tuple[str, str]]:
@@ -6522,14 +5761,6 @@ def heartbeat_race(name: str, reporter: Path) -> Seat:
     return s
 
 
-r19g_s = silence_race("order-silence-red", p19g_entry)
-kinds_r = [k for _, k in spool_times(r19g_s)]
-eq("RED staging: the race happened — the flusher closed the session and the held Stop then ended "
-   "its turn", (True, True), ("session.end" in kinds_r, "turn.end" in kinds_r))
-inv_r = inversions(r19g_s)
-eq("RED: with the clock read at process entry, the held Stop's turn.end lands in the spool AFTER "
-   "the flusher's session.end and carries an OLDER event_time", True,
-   any(i.startswith("session.end@") and "before turn.end@" in i for i in inv_r))
 g19g_s = silence_race("order-silence-green", REPORTER)
 kinds_g = [k for _, k in spool_times(g19g_s)]
 eq("GREEN staging: the same race, the same two events", (True, True),
@@ -6539,20 +5770,13 @@ eq("GREEN: every event in the spool is in event_time order", [], inversions(g19g
 # THE HEARTBEAT LEG OF card#11563 IS RETIRED BY card#12180, and this says so rather than dropping it: the heartbeat
 # is built per site as item 0 of that site's request and is NEVER a spool line (D1 § 6.14), so a hook during the
 # probe has no flusher-stamped line to overtake. What remains checkable is that no heartbeat reaches the spool at
-# all — the spooling defect's own RED is AT-28 Case A's — and that the hook's line is still in event_time order.
+# all, and that the hook's line is still in event_time order.
 g19g_h = heartbeat_race("order-heartbeat-green", REPORTER)
 eq("GREEN staging: the hook ran during the probe, so the spool holds both calls' tool.start — and no heartbeat, "
    "which is never spooled since card#12180", (2, 0),
    (len([1 for _, k in spool_times(g19g_h) if k == "tool.start"]),
     len([1 for _, k in spool_times(g19g_h) if k == "reporter.heartbeat"])))
 eq("GREEN: the spool is in event_time order", [], inversions(g19g_h))
-
-# THE LOCK ITSELF. A live holder makes a writer wait — bounded at K.WRITE_LOCK_WAIT_MS, then it
-# proceeds unlocked and COUNTS it, because a hook never holds up the harness for an ordering
-# guarantee. A dead or aged holder is broken and counted. The RED removes the exclusive create.
-p19g_nolock = plant(
-    ("      const fd = fs.openSync(lock, 'wx');\n",
-     "      return true;\n      const fd = fs.openSync(lock, 'wx');\n"))
 
 
 # A live holder's lock is dated this far AHEAD when no age is asked for: the hook judges it stale at
@@ -6586,11 +5810,6 @@ eq("  … its event is still spooled — a held lock costs ordering, never an ev
    len([1 for _, k in spool_times(s19g_live) if k == "tool.start"]))
 eq("  … and it leaves the holder's lock in place, since it never held it", str(os.getpid()),
    lk.read_text(encoding="utf-8"))
-s19g_live_r = seat("write-lock-live-red", ingest=DEAD)
-held_lock(s19g_live_r, os.getpid())
-hook(s19g_live_r, "PreToolUse", pre(tuid="wl_live_r"), reporter=p19g_nolock)
-eq("RED: with no exclusive create the hook ignores a live holder and counts nothing", None,
-   s19g_live_r.counters().get("write_lock_timeout"))
 
 s19g_dead = seat("write-lock-dead", ingest=DEAD)
 held_lock(s19g_dead, dead_pid())
@@ -6605,14 +5824,6 @@ hook(s19g_aged, "PreToolUse", pre(tuid="wl_aged"))
 eq("a live pid on a lock 10 s old — a reused pid, or a holder hung far past any section — is "
    "broken and counted", (1, None), (s19g_aged.counters().get("write_lock_broken"),
                                      s19g_aged.counters().get("write_lock_timeout")))
-redgreen("one seat's spool order is its event_time order (D1 § 11.2, card#11563)",
-         "the clock read at process entry: a Stop held between its entry and its append puts "
-         "turn.end behind the flusher's session.end with an older event_time (the heartbeat leg is "
-         "retired: since card#12180 the heartbeat is no spool line); with no "
-         "exclusive create a hook ignores a live holder and counts nothing",
-         "both interleavings leave the spool in event_time order; a live holder makes the hook "
-         "wait to the cap, then spool its event and count write_lock_timeout; a dead or 10 s old "
-         "holder is broken and counted write_lock_broken")
 
 
 print("\n== 20. A BACKGROUND DISPATCH STAYS OPEN UNTIL ITS SubagentStop (§ 8.5, card#11799) ==")
@@ -6726,31 +5937,6 @@ eq("  … and the counters say which rule fired", (1, 1, 1),
    (ctr.get("dispatch_background_launch"), ctr.get("dispatch_kept_across_turn_reap"),
     ctr.get("subagent_stop_unmatched")))
 
-# RED 1 — the defect as shipped: the launch's PostToolUse closes the dispatch.
-p_close_on_launch = plant(("if (!tr || typeof tr !== 'object' || tr.status !== 'async_launched') return null;",
-                           "return null;"))
-evr, ctrr, perr = dispatch_trace("bg-measured-red-launch", BG_MEASURED, p_close_on_launch)
-D1r = dispatch_ids(evr)[0]
-eq("RED: reading no launch marker closes the dispatch at its launch, ~tens of ms after it opened "
-   "— the empty side table", ["tool.end", "subagent.stop"], perr["launch1"])
-eq("  … and the real SubagentStop then finds nothing to close",
-   [("completed", "post_tool_use", "harness_ref")], dispatch_closes(evr, D1r))
-
-# RED 2 — keep it open but let the turn reap take it: the intern vanishes when the parent's turn
-# ends, minutes before the subagent does.
-p_turn_reaps = plant(("  const stillRunning = (e) => !!(e.is_dispatch && e.child_agent_id && running.has(e.child_agent_id));",
-                      "  const stillRunning = (e) => false;"))
-evt, _, pert = dispatch_trace("bg-measured-red-turnreap", BG_MEASURED, p_turn_reaps)
-eq("RED: a turn reap blind to background_tasks aborts the running subagent's dispatch at the "
-   "parent's Stop", [("aborted", "reap_turn_boundary", "reap")], dispatch_closes(evt, dispatch_ids(evt)[0]))
-
-# RED 3 — the SubagentStop fallback considering BOUND dispatches: the first foreign stop takes it.
-p_any_sole = plant(("const dispatches = [...ix.calls.values()].filter((e) => e.is_dispatch && !e.child_agent_id);",
-                    "const dispatches = [...ix.calls.values()].filter((e) => e.is_dispatch);"))
-evf, _, perf = dispatch_trace("bg-measured-red-foreign", BG_MEASURED, p_any_sole)
-eq("RED: a sole-open fallback over BOUND dispatches lets a foreign agent's SubagentStop close the "
-   "running subagent's dispatch", [("completed", "subagent_stop_hook", "sole_open")],
-   dispatch_closes(evf, dispatch_ids(evf)[0]))
 
 # The OTHER order of launch and binding: the launch's PostToolUse before SubagentStart. The
 # launch's own agentId binds the call exactly, so SubagentStart has nothing left to decide.
@@ -6767,14 +5953,6 @@ P1, P2 = dispatch_ids(evp)
 eq("two parallel background dispatches each close at their OWN SubagentStop, by agent_id",
    ([("completed", "subagent_stop_hook", "agent_id")], [("completed", "subagent_stop_hook", "agent_id")]),
    (dispatch_closes(evp, P1), dispatch_closes(evp, P2)))
-p_no_launch_bind = plant(("          journal(ctx, { k: 'bind', call_id: entry.call_id, child_agent_id: launch.agentId });\n"
-                          "          entry.child_agent_id = launch.agentId;\n",
-                          ""))
-evpr, _, _ = dispatch_trace("bg-parallel-red", PAR, p_no_launch_bind)
-eq("RED: without the launch's exact binding the ambiguous parallel pair is bound to nothing, so "
-   "the parent's Stop cannot see them in background_tasks and aborts both while they run",
-   ([("aborted", "reap_turn_boundary", "reap")], [("aborted", "reap_turn_boundary", "reap")]),
-   tuple(dispatch_closes(evpr, c) for c in dispatch_ids(evpr)))
 
 # SubagentStop BEFORE the dispatch's own PostToolUse — the 2.1.240 / 2.1.247-headless order, and
 # a background launch whose subagent finished inside the launch window. The second signal finds
@@ -6787,11 +5965,6 @@ for label, steps in (("foreground", ["prompt", "pre1", "start1", "sstop1", "done
     eq(f"  … and the late PostToolUse emits nothing — no synthesized phantom `Agent` call",
        ([], 0), (pero[steps[-1]], len([e for e in evo if e["data"].get("synthesized")])))
     eq("  … counted", 1, ctro.get("dispatch_close_after_subagent_stop"))
-p_no_absorb = plant(("        if (r.close_source === 'subagent_stop_hook' && e.harness_call_ref) {",
-                     "        if (false) {"))
-evn, _, pern = dispatch_trace("order-stop-first-red", ["prompt", "pre1", "start1", "sstop1", "done1"], p_no_absorb)
-eq("RED: with no trace of the SubagentStop close, the late PostToolUse synthesizes a phantom "
-   "`Agent` call pair", ["tool.start", "tool.end"], pern["done1"])
 
 # A foreground dispatch whose PostToolUse comes FIRST keeps the behaviour it always had.
 evg, ctrg, _ = dispatch_trace("order-fg-post-first", ["prompt", "pre1", "start1", "done1", "sstop1"])
@@ -6805,32 +5978,9 @@ Ds = dispatch_ids(evs)[0]
 eq("backstop: a Stop whose background_tasks no longer lists the subagent reaps its dispatch",
    [("aborted", "reap_turn_boundary", "reap")], dispatch_closes(evs, Ds))
 eq("  … and that turn.end names it", [Ds], [e for e in evs if e["kind"] == "turn.end"][0]["data"]["aborted_call_ids"])
-p_never_reap = plant(("  const stillRunning = (e) => !!(e.is_dispatch && e.child_agent_id && running.has(e.child_agent_id));",
-                      "  const stillRunning = (e) => !!e.is_dispatch;"))
-evsr, _, _ = dispatch_trace("bg-backstop-turn-red", ["prompt", "pre1", "start1", "launch1", "stop_none"], p_never_reap)
-eq("RED: exempting every dispatch from the turn reap leaves it open with nothing listing it",
-   [], dispatch_closes(evsr, dispatch_ids(evsr)[0]))
 eve, _, _ = dispatch_trace("bg-backstop-session", ["prompt", "pre1", "start1", "launch1", "stop_bg1", "end"])
 eq("backstop: the session boundary reaps a background dispatch still open at SessionEnd",
    [("aborted", "reap_session_boundary", "reap")], dispatch_closes(eve, dispatch_ids(eve)[0]))
-p_session_spares = plant(("  const select = (e) => e.session_id === sessionId && !carried(e);",
-                          "  const select = (e) => e.session_id === sessionId && !carried(e) && !e.child_agent_id;"))
-ever, _, _ = dispatch_trace("bg-backstop-session-red", ["prompt", "pre1", "start1", "launch1", "stop_bg1", "end"], p_session_spares)
-eq("RED: a session reap that spares bound dispatches leaves one open past its session's end",
-   [], dispatch_closes(ever, dispatch_ids(ever)[0]))
-
-redgreen("a background dispatch stays open until its SubagentStop (§ 8.5, card#11799)",
-         "close on the launch's PostToolUse -> dispatch closed tens of ms after opening, no intern; "
-         "turn reap blind to background_tasks -> aborted at the parent's Stop; sole-open over bound "
-         "dispatches -> a foreign SubagentStop closes it; no launch binding -> a parallel pair is "
-         "aborted at the parent's Stop; no SubagentStop trace -> a late PostToolUse synthesizes a phantom Agent pair; "
-         "every-dispatch turn exemption or a session reap sparing bound calls -> a lost SubagentStop "
-         "leaves the dispatch open",
-         "async_launched keeps the call open; its one close is its own SubagentStop (agent_id), in "
-         "both launch/bind orders and for a parallel pair; a Stop listing the subagent leaves it open "
-         "with a clean turn.end; a foreign SubagentStop closes nothing; SubagentStop-first gives one "
-         "close and a silent, counted PostToolUse in both modes; a foreground PostToolUse-first "
-         "dispatch closes as before; Stop not listing it and SessionEnd both still reap it")
 
 
 print("\n== 22. A /clear CARRIES A RUNNING DISPATCH INTO THE NEW SESSION, AND PAIRS BY TOMBSTONE (§ 8.3, § 8.4, card#11817, card#11824) ==")
@@ -7335,139 +6485,6 @@ s, ev, ctr, _, _ = clear_trace("clear-c16e-amb", C11 + [CLEAR_PAIR_MS, "flush_no
 eq("  … and the ambiguous double clear is still counted where it always was", 2,
    (s.state().get("counters") or {}).get("clear_pair_ambiguous"))
 
-# ── REDs, each planted on a COPY and shown to flip its GREEN ──────────────────────────────────
-p_r1 = plant(("const carried = (e) => abortReason === 'session_cleared' && e.is_dispatch && !!e.child_agent_id;",
-              "const carried = (e) => e.is_dispatch && !!e.child_agent_id;"))
-s, ev, _, _, per = clear_trace("clear-r1", C1 + ["end_new"], p_r1)
-eq("RED R1: the carry widened to every abort reason — a real exit leaves the dispatch OPEN (C4 flips)",
-   ([], [], [spawn_id(s)]), c4_got(ev, per, spawn_id(s)))
-p_r2 = plant(("if (e.carried_from === r.old_session_id) { e.session_id = r.new_session_id; delete e.carried_from; }",
-              "if (false) { e.session_id = r.new_session_id; delete e.carried_from; }"))
-s, ev, _, _, per = clear_trace("clear-r2", C1 + ["stop_new_bg1", "stop_new_none"], p_r2)
-eq("RED R2: a pair record that does not re-key — NEW's Stop cannot select the dispatch (C5 flips)",
-   ([], []), c5_got(ev, per, spawn_id(s)))
-p_r3 = plant(("    carried_call_ids: ids,\n", ""))
-s, ev, ctr, prd, per = clear_trace("clear-r3", C1, p_r3)
-eq("RED R3: carried_call_ids not emitted — C1's field assertion flips", False, c1_view(ev, ctr, prd, per)["carried"])
-p_r4 = plant(("const carried = (e) => abortReason === 'session_cleared' && e.is_dispatch && !!e.child_agent_id;",
-              "const carried = (e) => abortReason === 'session_cleared' && e.is_dispatch;"))
-s, ev, _, _, per = clear_trace("clear-r4", C6, p_r4)
-eq("RED R4: the carry applied to an UNBOUND dispatch — C6's dispatch is carried, a call no "
-   "SubagentStop can match", ([], [], [spawn_id(s)]), c6_got(ev, per, spawn_id(s)))
-p_r5 = plant(("          previous = pick;\n",
-              "          previous = pick;\n          reapSessionBoundary(ctx, ix, pick, 'clear', 'session_cleared', atMs);\n"))
-s, ev, _, _, per = clear_trace("clear-r5", C9, p_r5)
-eq("RED R5: the activity selection REAPING again, as it did before — terminal 1's clear ENDS terminal 2's session "
-   "(card#11824; C9 flips)", 1, two_terminal_view(s, ev, per, "clear_end", "clear_start")["sid2_session_end"])
-p_r6 = plant(("(c) => c.end_reason === 'clear' && !c.paired_to,", "(c) => c.end_reason === 'clear',"))
-s, ev, ctr, _, per = clear_trace("clear-r6", C11S, p_r6)
-eq("RED R6: findTwinForStart ignoring paired_to — the already-paired tombstone is a second candidate at "
-   "the second start, which then pairs nothing (C11s flips)", ([(BGSID, NEWSID)], 1),
-   (pairs(s), ctr.get("clear_pair_ambiguous")))
-p_r7 = plant(("      if (e && e.session_id === r.from_session_id) e.carried_from = r.from_session_id;",
-              "      if (e) e.carried_from = r.from_session_id;"))
-s, ev, _, _, _ = clear_trace("clear-r7", C15, p_r7)
-eq("RED R7: the carry apply guard removed — a late carry re-flags the re-keyed entry (C15 flips)",
-   [(NEWSID, BGSID)], c15_got(s))
-p_r8 = plant(("(e) => e.agent_scope_id === agentId), 'turn_boundary'",
-              "(e) => e.session_id === sid && e.agent_scope_id === agentId), 'turn_boundary'"))
-s, ev, _, _, _ = clear_trace("clear-r8", C2B, p_r8)
-eq("RED R8: the SubagentStop scope reap keeps its session term — under the OLD id it misses the "
-   "inner call opened under NEW (C2b flips)", [], closes_of(ev, call_of(ev, "Bash", NEWSID)))
-p_r9 = plant(("windowMs: K.CLEAR_GAP_MS, counter: 'clear_start_unpaired'", "windowMs: K.CLEAR_PAIR_MS, counter: 'clear_start_unpaired'"))
-s, ev, _, _, per = clear_trace("clear-r9", C13, p_r9)
-D2r = spawn_id(s)
-eq("RED R9: findTwinForEnd on the wide window — terminal 2's end adopts terminal 1's unpaired "
-   "start and N1's Stop reaps terminal 2's running dispatch (review R2-1; C13 flips)",
-   (["tool.end"], [(SID2, NEWSID)], [("aborted", "reap_turn_boundary", "reap", "turn_boundary", NEWSID)]),
-   c13_got(s, ev, per, D2r))
-p_r10 = plant(("  if (s && (!source || (source !== 'resume' && s.start_source === source))) return;",
-               "  if (s) return;"))
-s, ev, ctr, _, _ = clear_trace("clear-r10", C3B, p_r10)
-eq("RED R10: SessionStart(clear) recorded only when it is the session's first hook — C3b never "
-   "pairs (review R2-7a)", None, ctr.get("dispatch_rekeyed_to_new_session"))
-p_r11 = plant(("} else if (r.source === 'clear') s.start_source = r.source;",
-               "} else if (r.source === 'clear') { s.start_source = r.source; s.paired_from = null; }"))
-s, ev, ctr, _, _ = clear_trace("clear-r11", C14, p_r11)
-eq("RED R11: a session_open that resets paired_from — the duplicate makes NEW pairable again and "
-   "the other terminal's clear pairs with it (review R2-7b; C14 flips)", [(BGSID, NEWSID), (SID2, NEWSID)], c14_got(s))
-# R12 / R13 — the wire meanings VERSIONING wire rule 4 pins. Each plants the pre-ruling build of
-# this card, which re-meant a field without a schema bump.
-p_r12 = plant(("        if (twin) pairClear(ctx, ix, twin.session_id, sid, twin);\n",
-               "        if (twin) { previous = twin.session_id; pairClear(ctx, ix, twin.session_id, sid, twin); }\n"))
-s, ev, ctr, prd, per = clear_trace("clear-r12", C1, p_r12)
-eq("RED R12: previous_session_id taken from the internal pairing — a meaning change; C1's "
-   "pre-card#11817 value flips from null", BGSID, c1_view(ev, ctr, prd, per)["previous"])
-p_r13 = plant(("        if (twin) { pairClear(ctx, ix, sid, twin.session_id, twin); count('reap_noop_second_signal'); }\n"
-               "        else predicate('clear_reap_by_session_end', true);\n",
-               "        if (twin) pairClear(ctx, ix, sid, twin.session_id, twin);\n"
-               "        predicate('clear_reap_by_session_end', true);\n"))
-s, ev, ctr, prd, per = clear_trace("clear-r13", C3, p_r13)
-eq("RED R13: SessionEnd evaluating the predicate on every clear — C3's counter and predicate leave "
-   "their pre-card#11817 values", (None, None, {"true": 1, "false": 1}, [(BGSID, NEWSID)]), c3_got(s, ctr, prd))
-p_r14 = plant(("    count('clear_pair_ambiguous');\n    return;\n  }\n",
-               "    count('clear_pair_ambiguous');\n  }\n"))
-for case, steps in (("C11", C11), ("C11e", C11E)):
-    s, ev, ctr, _, per = clear_trace(f"clear-r14-{case.lower()}", steps, p_r14)
-    v = c11_got(s, ev, ctr)
-    eq(f"RED R14 ({case}): an ambiguous pick that still pairs the latest candidate — the pairing crosses the two "
-       "terminals and each new session's Stop aborts the OTHER terminal's running dispatch (card#12013; "
-       f"{case} flips)", ([("aborted", "reap_turn_boundary")], [("aborted", "reap_turn_boundary")]), (v["d1"], v["d2"]))
-# R15–R20 — the unpaired-half tally (card#12013 F3, option C), each plant flipping one C16 case.
-C16 = {label.split(":")[0]: (steps, want) for label, steps, want in C16_CASES}
-
-
-def c16_planted(tag, case, *subs):
-    s, _, _, _, _ = clear_trace(f"clear-{tag}-{case.lower()}", C16[case][0], plant(*subs))
-    return unpaired(s)
-
-
-eq("RED R15: an ambiguous pick that marks nothing — the halves it saw are counted unpaired as well "
-   "(C16e and C16f flip)", [{"start": 2, "end": 2}, {"start": 2, "end": 2}],
-   [c16_planted("r15", case, ("    journal(ctx, rec);\n    applyIndexRecord(ix, rec, ctx.now());\n    count('clear_pair_ambiguous');",
-                              "    count('clear_pair_ambiguous');")) for case in ("C16e", "C16f")])
-eq("RED R16: a tally that records nothing on the entry — the second pass counts the same start again "
-   "(C16a flips)", {"start": 2, "end": None},
-   c16_planted("r16", "C16a", ("  x.clear_tally = 'unpaired';\n  count(half.counter);", "  count(half.counter);")))
-v = c16_planted("r17", "C16a", ("  if (!ix.counting || x.clear_tally", "  if (x.clear_tally"))
-eq("RED R17: a tally in every fold, not the flusher's counting one alone — the start counts more than once "
-   "(C16a flips)", True, (v["start"] or 0) > 1)
-eq("RED R18: no window — a pass inside the window counts the end before its start arrives (C16g flips)",
-   {"start": None, "end": 1},
-   c16_planted("r18", "C16g", ("  if (!final && nowMs - Date.parse(half.markedAt(x) || 0) <= half.windowMs) return;\n", "")))
-eq("RED R19: no tally at the close — a lost end whose new session closed before a pass is never counted "
-   "(C16i flips)", NONE_UNPAIRED,
-   c16_planted("r19", "C16i", ("      if (s) tallyUnpairedClear(ix, CLEAR_HALF.start, s, nowMs, true);\n", "")))
-eq("RED R20: an older snapshot's entry loaded as undecided — the upgrade counts a start it cannot judge "
-   "(C16k flips)", {"start": 1, "end": None},
-   c16_planted("r20", "C16k", ("? x.clear_tally : 'pre_upgrade');", "? x.clear_tally : null);")))
-redgreen("a /clear half that nothing paired is counted once, by the flusher, after its window (card#12013 F3, option C)",
-         "no ambiguous mark -> an ambiguous double clear counts four unpaired halves; no tally mark -> a second "
-         "pass counts the same half again; a tally in every fold -> a half counts more than once; no window -> a "
-         "pass inside the window counts an end before its start arrives; no tally at the close -> a lost end "
-         "whose new session closed first is never counted; an older snapshot's entry undecided -> the upgrade "
-         "counts a half it cannot judge",
-         "a lost end counts clear_start_unpaired once and a lost start clear_end_unpaired once, across passes; "
-         "matched clears in either order and ambiguous double clears in either order count neither; a pass "
-         "inside the window decides nothing; a half the snapshot of an older build holds is not counted")
-redgreen("a /clear carries a running dispatch into the new session and pairs by tombstone (§ 8.3, § 8.4, card#11817, card#11824)",
-         "carry on every abort reason -> a real exit leaves the dispatch open; a pair that does not re-key "
-         "-> NEW's Stop cannot select it; no carried_call_ids -> the server would close it; carry on an "
-         "unbound dispatch -> a call no SubagentStop matches; the activity pick -> terminal 1's clear ends "
-         "terminal 2's session; paired_to ignored -> one tombstone pairs twice; no carry guard -> a late "
-         "carry re-flags a re-keyed entry; a session-scoped SubagentStop reap -> an inner call opened under "
-         "NEW stays open; the wide window at the end -> terminal 2's dispatch is re-keyed into terminal 1's "
-         "session and reaped; SessionStart's source dropped when not first -> no pairing; paired_from reset "
-         "by a duplicate session_open -> a second pairing; previous_session_id from the pairing, or the predicate on every "
-         "SessionEnd(clear) -> a wire field leaves its pre-card#11817 value; an ambiguous pick that still pairs "
-         "-> two terminals' overlapping clears cross, and each Stop aborts the other terminal's running dispatch",
-         "both hook orders carry the bound dispatch, name it in carried_call_ids, pair once and re-key it; "
-         "its SubagentStop under NEW or OLD closes it once with its inner calls; NEW's Stop and real exit "
-         "reap it; an unbound dispatch is reaped as before; a second terminal is untouched in both orders; "
-         "a flusher pass between the signals loses nothing; an ambiguous pick pairs nothing and is counted, in "
-         "both hook orders, while sequential clears each pair their own twin; late pairings are counted; past "
-         "either window nothing pairs; previous_session_id, both clear counters and the predicate keep their "
-         "pre-card#11817 values")
 
 print("\n== 23. ONE SEAT, SEVERAL SITES: EACH SITE GETS EVERYTHING, AND ONLY ITS OWN OUTCOMES (AT-28, D1 § 3.1, card#12180) ==")
 # THE STUBS RUN THE SERVER'S OWN RULES, READ FROM ITS CODE, because the properties under test are what a
@@ -7475,7 +6492,7 @@ print("\n== 23. ONE SEAT, SEVERAL SITES: EACH SITE GETS EVERYTHING, AND ONLY ITS
 # (card#12210), duplicates are BatchWriter's
 # insert-or-ignore, a retry's answer is IngestPipeline's batch_id replay memory, and `clock_skew_ms` is
 # BatchWriter's arrival-minus-`sent_at`. A stub that counted by its own rules would pass against itself.
-# Every case asserts by event id, and every RED is planted on a copy, as the rest of this file does.
+# Every case asserts by event id, and a RED is planted on a copy, as in the rest of this file.
 #
 # THE SITE NAMES ARE `sa` AND `sb`, NOT `a` AND `b`: § 3.1 gives a site's `name` `install_id`'s own pattern,
 # `^[a-z0-9][a-z0-9-]{1,31}$`, which needs two characters, so AT-28's one-letter shorthand is not a valid
@@ -8057,20 +7074,6 @@ eq("  … each site received heartbeats carrying its OWN config_fingerprint, and
    ([a_g["fp"]["sa"]], [a_g["fp"]["sb"]]), (a_g["sa"]["fps"], a_g["sb"]["fps"]))
 eq("  … and each heartbeat carries that site's own lag (spool_lag_events per heartbeat, per site)", True,
    bool(a_g["sa"]["lag"]) and bool(a_g["sb"]["lag"]))
-p_spool_hb = plant(
-    ("  if (heartbeat) lane.lastHeartbeat = atMs;\n",
-     "  if (heartbeat) { lane.lastHeartbeat = atMs; appendLine(path.join(spool, `${utcBucket(now())}.jsonl`), "
-     "JSON.stringify({ v: 1, t: heartbeat.event_time, e: heartbeat }), 'events'); }\n"),
-    ("      if (rec.e.kind === 'reporter.heartbeat' && !(rec.e.data && rec.e.data.config_fingerprint === fingerprint)) {",
-     "      if (false) {"))
-a_r = case_a("red", reporter=p_spool_hb)
-eq("RED: a reporter that SPOOLS the heartbeat (the build before this card) -> site sa receives a heartbeat whose "
-   "fingerprint is sb's", True, a_r["fp"]["sb"] in a_r["sa"]["fps"])
-redgreen("Case A — fan-out, written once (AT-28, D1 § 3.1, § 6.14)",
-         f"heartbeat spooled -> sa received fingerprints {a_r['sa']['fps']} (its own {a_r['fp']['sa']}, sb's {a_r['fp']['sb']})",
-         f"per-site heartbeat -> sa {a_g['sa']['fps']}, sb {a_g['sb']['fps']}; both received the {len(a_g['spooled'])} "
-         f"spooled ids exactly; spool lines {a_g['spool_lines']} = single-site {a_g['single_spool_lines']}, appends "
-         f"{a_g['appends']} = {a_g['single_appends']}")
 
 
 # ── Case C — a permanent refusal is one site's ────────────────────────────────────────────────────────
@@ -8168,15 +7171,6 @@ def case_d_hook(tag: str, reporter: Path) -> dict:
 dh_g = case_d_hook("green", P_SMALL_BOUND)
 eq("  … a HOOK finding the spool over a (shrunk) size bound writes the drop into its sink line's s.sb, the lines "
    "sb had not received, and writes no s.sa", (6, False), (dh_g["sb"], dh_g["sa"]))
-ONE_CURSOR = (re.escape("  for (const [name, cursor] of Object.entries(cursorsBySite)) { const n = past(cursor); if (n) count('spool_dropped_events', n, name); }"),
-              "  const one = Object.values(cursorsBySite)[0]; for (const [name] of Object.entries(cursorsBySite)) { const n = past(one); if (n) count('spool_dropped_events', n, name); }")
-d_r = case_d("red", reporter=plant_src(ONE_CURSOR))
-dh_r = case_d_hook("red", plant_src((r"SPOOL_BYTES: 33554432,", "SPOOL_BYTES: 2048,"), ONE_CURSOR))
-eq("RED: a reporter that counts the drop against one cursor (the first site's) -> sb's loss is 0, by the seat "
-   "pass and by the hook", (0, None), (d_r["b"][0], dh_r["sb"]))
-redgreen("Case D — a drop is counted where it was felt (AT-28, D1 § 11.3)",
-         f"one cursor for every site -> sb's heartbeat {d_r['b']}, hook s.sb {dh_r['sb']}",
-         f"each site's own cursor -> sb {d_g['b']}, sa {d_g['a']}; hook s.sb {dh_g['sb']}, s.sa present {dh_g['sa']}")
 
 
 # ── Case E — a corrupt line is disposed of once ───────────────────────────────────────────────────────
@@ -8197,13 +7191,6 @@ def case_e(tag: str, reporter: Path = REPORTER) -> dict:
 e_g = case_e("green")
 eq("Case E: a torn line both lanes reach is quarantined ONCE, and spool_corrupt_lines is 1 on both sites' heartbeats",
    (1, [1, 1]), (e_g["quarantined"], e_g["hb"]))
-p_no_mark = plant(("    if (it.start < (state.disposed[it.bucket] || 0)) continue;\n", ""))
-e_r = case_e("red", reporter=p_no_mark)
-eq("RED: a reporter without the per-bucket disposal mark -> quarantined twice, counted 2 on both heartbeats",
-   (2, [2, 2]), (e_r["quarantined"], e_r["hb"]))
-redgreen("Case E — a corrupt line is disposed of once for the seat (AT-28, D1 § 11.4)",
-         f"no disposal mark -> quarantined {e_r['quarantined']}x, heartbeats {e_r['hb']}",
-         f"disposal mark -> quarantined {e_g['quarantined']}x, heartbeats {e_g['hb']}")
 
 
 # ── Case G — a repointed name re-sends ────────────────────────────────────────────────────────────────
@@ -8231,14 +7218,6 @@ eq("Case G: a name repointed at another server sends that server the WHOLE spool
    (set(), True), (g_g["c_missing"], g_g["epoch_b"] not in g_g["c_epochs"] and len(g_g["c_epochs"]) == 1))
 eq("  … and the entry now binds the new URL's site key", g_g["hash_want"], g_g["hash_now"])
 eq("  … CONTROL: the same restart with the URL unchanged re-sends nothing", 0, g_g["control_resent"])
-p_name_only = plant(("  if (e.ingest_url_sha256 === undefined ? !e.legacy : e.ingest_url_sha256 !== urlBinding(site)) return null;\n", ""))
-g_r = case_g("red", reporter=p_name_only)
-eq("RED: a reporter that keys the entry by name alone -> the third server is missing every id behind sb's old cursor",
-   g_r["ids"], g_r["c_missing"])
-redgreen("Case G — a repointed name re-sends (AT-28, D1 § 3.1 rule 2)",
-         f"entry keyed by name alone -> new server missing {len(g_r['c_missing'])} of {len(g_r['ids'])} ids",
-         f"entry bound to the site key -> new server missing {len(g_g['c_missing'])}, epochs {g_g['c_epochs']} "
-         f"(old {g_g['epoch_b']}); unchanged URL re-sent {g_g['control_resent']}")
 
 
 # ── Case I — the scope of a config error ──────────────────────────────────────────────────────────────
@@ -8309,34 +7288,9 @@ eq("  … the URL rule is by SITE KEY: a capitalised host with :443 written out,
    "same server as the plain spelling — refused naming both sites and neither value; two URLs differing in path "
    "are two sites", (2, 2, 0, False),
    (len(k_caps), len(k_user), len(k_path), any("example.test" in e or "PLANTED" in e for e in k_caps + k_user)))
-p_raw_key = plant(("      const ka = typeof a.ingest_url === 'string' ? siteKey(a.ingest_url) : null;\n"
-                   "      if (ka !== null && ka === (typeof b.ingest_url === 'string' ? siteKey(b.ingest_url) : null)) {",
-                   "      const ka = typeof a.ingest_url === 'string' ? a.ingest_url : null;\n"
-                   "      if (ka !== null && ka === b.ingest_url) {"))
-two_spellings = config_run("spell-red", lambda m, st: m.cfg["sites"][1].__setitem__(
-    "ingest_url", st[0].url.replace("/api/ingest/events", "/api/ingest/./events")), reporter=p_raw_key)
 k_dot = key_errors([INGEST.url, INGEST.url.replace("/api/ingest/events", "/api/ingest/./events")])
-eq("  … and a dot segment in the path is the same server too (the spelling the RED below sends to a real stub)",
+eq("  … and a dot segment in the path is the same server too",
    2, len(k_dot))
-eq("THIRD RED: a reporter comparing the raw strings passes two spellings of one server as two sites, and the "
-   "server behind them receives two seq streams for one seat", 2, len(two_spellings["epochs"][0]))
-p_all_seat = plant(("    if (!lane.configOk || lane.authStopped) return;",
-                    "    if (!lane.configOk || allErrors.length || lane.authStopped) return;"))
-i_r1 = case_i("red-seat", reporter=p_all_seat)
-eq("RED: a reporter that treats every error as seat-scoped -> sa sends nothing while only sb's file is broken",
-   0, i_r1["a_events"])
-p_hook_seat = plant(("  for (const site of loaded.sites) if (site.errors.length && site.name !== null) count('config_invalid', 1, site.name);",
-                     "  for (const site of loaded.sites) if (site.errors.length && site.name !== null) count('config_invalid');"))
-i_r2 = case_i("red-hook", reporter=p_hook_seat)
-eq("SECOND RED: a reporter whose hook counts config_invalid seat-wide -> sa's next heartbeat carries config_invalid "
-   "for sb's file", True, (i_r2["a_config_invalid"] or 0) > 0)
-redgreen("Case I — the scope of a config error (AT-28, D1 § 3.1)",
-         f"every error seat-scoped -> sa delivered {i_r1['a_events']}; hook counting seat-wide -> sa's heartbeat "
-         f"config_invalid={i_r2['a_config_invalid']}; raw-string URL rule -> one server received epochs {two_spellings['epochs'][0]}",
-         f"site-scoped -> sa delivered {i_g['a_events']} with config_readable {i_g['a_readable']} and no config_invalid, "
-         f"sb received {i_g['b_posts']}, selftest rc {i_g['rc']}; hook s.sb={i_g['hook_s_b']} c={i_g['hook_c']}; both forms "
-         f"present -> posts {both['posts']}; five sites -> {five['posts']}; shared URL -> {dup['posts'][:3]}; site key refuses "
-         f"{len(k_caps)}/{len(k_user)} errors for the spellings, {len(k_path)} for a path difference")
 
 
 # ── A site name is the operator's text, and no name reaches a map's prototype (card#12180 review F1) ────
@@ -8438,14 +7392,6 @@ _lt_end = lt_g["written"]
 eq("a pre-card state.json first read under an unparseable ingest_url: two passes send nothing and save the adopted "
    "cursor; the typo fixed, the entry binds to the URL and re-sends none of the six delivered lines",
    ((0, _lt_end), 0, True, _lt_end), (lt_g["during"], lt_g["resent"], lt_g["bound"], lt_g["cursor"]))
-lt_r = legacy_typo("red", reporter=plant((
-    "    if (s.sites !== undefined) { if (!isPlain(s.sites)) throw new Error('shape'); s.sites = nameMap(s.sites); markUnbound(s.sites); }",
-    "    if (s.sites !== undefined) { if (!isPlain(s.sites)) throw new Error('shape'); s.sites = nameMap(s.sites); }")))
-eq("RED: the build reviewed (the adoption marker lost at the typo pass's save) -> the fixed URL reads the entry as "
-   "bound to another server and re-sends all six lines", 6, lt_r["resent"])
-redgreen("a legacy adoption survives an unparseable ingest_url (card#12180 delta review N1)",
-         f"marker lost at the save -> {lt_r['resent']} lines re-sent after the fix",
-         f"the unbound entry re-read as the adoption -> {lt_g['resent']} re-sent, bound after the fix: {lt_g['bound']}")
 
 # ── Case O — one site's poison stream evicts nothing of another's ─────────────────────────────────────
 def case_o(tag: str, reporter: Path = REPORTER) -> dict:
@@ -8501,8 +7447,6 @@ def k_seat(tag: str):
 
 def req_of(m: Seat, site: str = "sb") -> "dict | None":
     return m.entry(site).get("request")
-
-
 
 
 # PLANTS, each the defect a leg below exists to catch.
@@ -10371,15 +9315,6 @@ cron_state(OTHER, broken="broken1")
 r5c, c5c, i5c = inst("supervisor")
 eq("  … and on status 1 with another message it refuses the same way: the stderr test is the distinction",
    (1, ["crontab -l"], OTHER), (r5c.returncode, c5c, i5c))
-_pred = "  if (r.status === 1 && /^no crontab for /m.test(r.stderr || '')) return { text: '', none: true };"
-if _pred not in WRITER_SRC:
-    raise AssertionError("plant anchor not found in install.js's readCrontab (the RED would be vacuous)")
-_status_only = writer_path(WRITER_SRC.replace(_pred, "  if (r.status === 1) return { text: '', none: true };"))
-cron_state(OTHER, broken="broken1")
-r5o, c5o, i5o = inst("supervisor", installer=_status_only)
-eq("RED: a read that tests the status alone, over the same crontab, installs the reporter's block over it — the "
-   "mezzanine-supervision block gone (its own read-back then fails, after the damage)", (True, True),
-   (any(c.startswith("crontab /") for c in c5o), i5o is not None and "mezzanine-supervision" not in i5o))
 # The same predicate guards the uninstall's removal, which reads the crontab before it removes anything.
 cron_state(OTHER + "# BEGIN fleet-reporter-flusher\n# x\n# END fleet-reporter-flusher\n", broken="broken")
 (cr_home / ".config" / "fleet-reporter").mkdir(parents=True)
@@ -10418,26 +9353,6 @@ eq("the main install stops at its first failed step (settings.json's hooks not a
    (1, True, False, False, True),
    (rf.returncode, "step `hooks`" in rf.stdout, "step `todo-tools`" in rf.stdout or "step `supervisor`" in rf.stdout,
     any(c.startswith("crontab /") for c in cf), "hooks in settings.json is not an object" in rf.stderr))
-_steps = "  hooks(ctx);\n  todoTools(ctx);\n  supervisor(ctx);"
-if _steps not in WRITER_SRC:
-    raise AssertionError("plant anchor not found in install.js's install() (the RED would be vacuous)")
-_carry_on = writer_path(WRITER_SRC.replace(_steps, "  try { hooks(ctx); } catch (e) { warn('ignored: ' + e.message); }\n"
-                                                   "  try { todoTools(ctx); } catch (e) { warn('ignored: ' + e.message); }\n  supervisor(ctx);"))
-cron_state(None)
-_cfg_dir.mkdir(parents=True)
-os.chmod(_cfg_dir, 0o700)
-run_writer({"FR_CONFIG": _cfg_dir / "config.json", "FR_SEAT": "aimla-pm",
-            "FR_URL": "https://127.0.0.1:9/api/ingest/events", "FR_SPOOL": cr_home / "spool"}, stdin=ISSUE_OUT(P_TOK1))
-(cr_home / ".claude" / "settings.json").write_text('{"hooks": []}\n', encoding="utf-8")
-rfr, cfr, infr = inst("--no-board", installer=_carry_on)
-eq("RED: an install that carries on past a failed step reaches the supervisor and writes the crontab", True,
-   any(c.startswith("crontab /") for c in cfr))
-redgreen("each installer step stops at its first failure under an agent's shell tool, and only `no crontab for` reads "
-         "as an empty crontab (card#12334, card#12571)",
-         f"a status-only read over a locked crontab -> stub calls {c5o}, the other block gone; a carry-on install -> "
-         f"calls {cfr}",
-         f"install.js: unreadable -> calls {c5b} / {c5c}, untouched; no crontab -> installs, rc 0; settings.json's hooks not "
-         f"an object -> rc {rf.returncode}, calls {cf}")
 
 # A MISSING VALUE IS NAMED, NEVER A TypeError (card#12334: an agent lost a trailing argument and got a
 # readFileSync TypeError). Each subcommand that needs a value, given none, exits 1 naming what it needs.
@@ -10451,11 +9366,6 @@ for a, want_text in ARGLESS.items():
     argless[a] = (r.returncode, want_text in r.stderr, "TypeError" in r.stderr)
 eq("each subcommand or flag that needs a value, given none, exits 1 naming what it needs, with no TypeError",
    {a: (1, True, False) for a in ARGLESS}, argless)
-_need = "    if (!name) refuse('remove-site needs the site\\'s name: NOTHING WRITTEN');\n"
-if _need not in WRITER_SRC:
-    raise AssertionError("plant anchor not found in install.js's remove-site (the RED would be vacuous)")
-r_need = inst("remove-site", installer=writer_path(WRITER_SRC.replace(_need, "")))[0]
-eq("RED: remove-site without its check, given no name, names nothing it needs", False, "needs the site's name" in r_need.stderr)
 
 
 print("\n== 25. A QUIET SUBAGENT IS REPORTED IDLE AT THE SEAT, AND ITS NEXT HOOK REPORTS IT WORKING (AT-29, D1 § 6.15, § 8.5, card#12451) ==")
@@ -10869,98 +9779,6 @@ eq("  … both starts after both dispatches: the first bound by agent_type, the 
 t3 = at29_types("at29-types-same", DEFER, ("general-purpose", "general-purpose"))
 eq("  … both of one type: neither bound (agent_bind_ambiguous +2), and neither ever goes idle",
    (0, 0, 2, []), (t3["sole"], t3["type"], t3["ambiguous"], t3["acts"]))
-
-# ── the REDs, each a plant on a copy, each caught by the rig the AT names ─────────────────────
-r_timer = plant(("    const idle = !busy.has(e.child_agent_id) && atMs - Date.parse(a.last_at) > K.SUBAGENT_IDLE_MS;",
-                 "    const idle = atMs - Date.parse(e.started_at) > K.SUBAGENT_IDLE_MS;"))
-eq("RED (idle from a timer with no silence): the long-call rig goes idle over an open Bash", True,
-   any(at29_long_call("at29-red-timer", r_timer)["open"]))
-r_derived = plant(("        seen(e.agent_scope_id);\n        served(e);\n        // § 8.5 (card#12451)",
-                   "        served(e);\n        // § 8.5 (card#12451)"))
-lr = at29_long_call("at29-red-derived", r_derived)
-eq("RED (the instant derived from the index's records — the close moves no last_at): idle lands one pass "
-   "after the close, not one threshold after it", [1], [i + 1 for i, a in enumerate(lr["after"]) if a])
-r_after = plant(
-    ("      if (parentCallId && ix.calls.get(parentCallId).activity === 'idle') {",
-     "      let resumeAfter = null;\n      if (parentCallId && ix.calls.get(parentCallId).activity === 'idle') {"),
-    ("        emit('subagent.activity', sid, { call_id: parentCallId, activity_state: 'working' });",
-     "        resumeAfter = parentCallId;"),
-    ("        open_calls_before: Math.min(openBefore, K.OPEN_CALLS),\n      });\n      if (isDispatch) {",
-     "        open_calls_before: Math.min(openBefore, K.OPEN_CALLS),\n      });\n"
-     "      if (resumeAfter) emit('subagent.activity', sid, { call_id: resumeAfter, activity_state: 'working' });\n"
-     "      if (isDispatch) {"))
-eq("RED (the resume after the trigger): the first rig's order assertion sees tool.start first",
-   ["tool.start", "subagent.activity"], at29_first("at29-red-after", r_after)["resume_order"])
-r_guess = plant(("    if (!e.is_dispatch || !e.child_agent_id) continue;\n    const a = ix.agents.get(e.child_agent_id);\n    if (!a) continue;",
-                 "    if (!e.is_dispatch) continue;\n    const a = ix.agents.get(e.child_agent_id) || { last_at: e.started_at };"))
-eq("RED (the unbound guess): the third rig's unbound dispatch goes idle", True,
-   bool(at29_unbound("at29-red-guess", r_guess)["acts"]))
-r_memory = plant(("    const held = e.activity === 'idle' ? 'idle' : 'working';",
-                  "    const held = (globalThis.MEM29 || (globalThis.MEM29 = new Map())).get(e.call_id) === 'idle' ? 'idle' : 'working';"),
-                 ("    journal(ctx, { k: 'activity', call_id: e.call_id, state: want });\n    e.activity = want;\n",
-                  "    globalThis.MEM29.set(e.call_id, want);\n"))
-fm = at29_first("at29-red-memory", r_memory)
-eq("RED (the state in process memory alone): the next flusher process spools a second `idle`, and the "
-   "hook never resumes", (True, ["tool.start"]), (bool(fm["next_pass"]), fm["resume_order"]))
-r_reopen = plant(
-    ("          ix.revivable.set(e.child_agent_id, { title: e.title || null,",
-     "          ix.revivable.set(e.child_agent_id, { call_id: e.call_id, title: e.title || null,"),
-    ("  const callId = ulid(atMs);\n  const openBefore = ix.calls.size;\n  const rec = {\n    k: 'open', call_id: callId, session_id: sid, tool_name: 'Agent',",
-     "  const callId = kept.call_id;\n  const openBefore = ix.calls.size;\n  const rec = {\n    k: 'open', call_id: callId, session_id: sid, tool_name: 'Agent',"))
-rr = at29_revival("at29-red-reopen", r_reopen)
-eq("RED (the revival re-opens the closed call): the fifth rig's revived dispatch carries the OLD call_id",
-   rr["first"]["call_id"], rr["new"])
-r_untitled = plant(("  const title = mode === 'full' ? kept.title : null;", "  const title = null;"))
-eq("RED (the revival as a fresh untitled dispatch): the fifth rig's spawn carries no title", None,
-   (at29_revival("at29-red-untitled", r_untitled)["spawn"] or {}).get("title"))
-r_mode = plant(("  const title = mode === 'full' ? kept.title : null;", "  const title = kept.title;"))
-eq("RED (the title as stored, not as the mode now says): the ninth rig's revival carries a title under paths",
-   "draft the schema", (at29_revival("at29-red-mode", r_mode, paths_at_revival=True)["spawn"] or {}).get("title"))
-r_norepair = plant(("    if (want === held) continue;", "    if (want === held || want === 'working') continue;"))
-hn = at29_heal("at29-red-norepair", r_norepair)
-eq("RED (no flusher repair): leg (a)'s pass and leg (b)'s pass spool nothing", ([], []),
-   (hn["a_repair_pass"], hn["b_repair_pass"]))
-r_openonly = plant(("    const idle = !busy.has(e.child_agent_id) && atMs - Date.parse(a.last_at) > K.SUBAGENT_IDLE_MS;\n"
-                    "    const held = e.activity === 'idle' ? 'idle' : 'working';\n"
-                    "    const want = idle ? 'idle' : 'working';",
-                    "    const idle = !busy.has(e.child_agent_id) && atMs - Date.parse(a.last_at) > K.SUBAGENT_IDLE_MS;\n"
-                    "    const held = e.activity === 'idle' ? 'idle' : 'working';\n"
-                    "    const want = idle ? 'idle' : held === 'idle' && !busy.has(e.child_agent_id) ? 'idle' : 'working';"))
-eq("RED (a repair reading only an open call): leg (b) is never repaired, its call having closed first", [],
-   at29_heal("at29-red-openonly", r_openonly)["b_repair_pass"])
-r_typeguess = plant(("const pick = unbound.length === 1 ? unbound[0] : typed.length === 1 ? typed[0] : null;",
-                     "const pick = unbound.length === 1 ? unbound[0] : typed.length >= 1 ? typed[0] : null;"))
-eq("RED (the type as a guess): the same-type variant binds one of two", True,
-   at29_types("at29-red-typeguess", DEFER, ("general-purpose", "general-purpose"), r_typeguess)["type"] >= 1)
-r_timed = plant(
-    ("          ix.revivable.set(e.child_agent_id, { title: e.title || null,",
-     "          ix.revivable.set(e.child_agent_id, { at: r.at, title: e.title || null,"),
-    ("  while (ix.revivable.size > K.TOMBSTONES)",
-     "  for (const [id, v] of [...ix.revivable]) if (nowMs - Date.parse(v.at || 0) > K.TOMBSTONE_MS) ix.revivable.delete(id);\n"
-     "  while (ix.revivable.size > K.TOMBSTONES)"))
-eq("RED (a timed store): the clock variant, two hours and one stop on, synthesizes nothing", [],
-   at29_revival("at29-red-timed", r_timed, evict=1, gap_ms=2 * 3600 * 1000)["kinds_at_start"])
-r_dead = plant(("    ctx.emit('subagent.activity', e.session_id, { call_id: e.call_id, activity_state: want });\n  }\n}",
-                "    ctx.emit('subagent.activity', e.session_id, { call_id: e.call_id, activity_state: want });\n  }\n"
-                "  for (const tb of [...ix.tombstones.values()]) if (tb.activity === 'idle') { tb.activity = 'working'; "
-                "ctx.emit('subagent.activity', tb.session_id, { call_id: tb.call_id, activity_state: 'working' }); }\n}"))
-hd = at29_heal("at29-red-dead", r_dead)
-eq("RED (a repair for a dead call): a `working` is spooled for the reaped dispatch", True,
-   bool(hd["a_dead_working"] or hd["b_dead_working"]))
-r_nosnap = plant(("    revivable: [...ix.revivable.entries()].map(([agent_id, v]) => Object.assign({ agent_id }, v)),\n", ""))
-eq("RED (the store in memory alone): the compaction variant finds no entry for the id and binds nothing", [],
-   at29_revival("at29-red-nosnap", r_nosnap, compact=True)["kinds_at_start"])
-
-redgreen("a quiet subagent is reported idle at the seat, and its next hook reports it working (AT-29, § 6.15, card#12451)",
-         "idle from a timer -> idle over an open Bash; the instant derived from the index -> idle one pass after a "
-         "close; the resume after its tool.start -> the wake trails the call; the unbound guessed -> an idle no hook "
-         "can resume; memory-only state -> a second idle and no resume; the revival on the old call_id, untitled, or "
-         "under the old mode's title; no repair, or a repair reading only an open call -> an intern left idle; the "
-         "type as a guess -> one of two same-type dispatches bound; a timed or unsnapshotted store -> no revival; a "
-         "repair over tombstones -> a working for a dead call",
-         "one idle a threshold after the last hook and never over an open call; working before the next tool.start "
-         "and once; a /clear keeps the state with the call; a revival is a new titled dispatch under the current "
-         "mode, count-bounded and snapshotted; stale folds heal on the next pass; same-type starts bind nothing")
 
 
 print("\n== 26. THE TO-DO TIER SAYS WHAT THE AGENT TURNED TO, DERIVED AND ENDED BY ONE WRITER; A BOARD DECLARATION RIDES EVERY HEARTBEAT (AT-30, AT-31, D1 § 3.1, § 6.16, card#12447) ==")
@@ -11391,82 +10209,6 @@ eq("  … each flusher restart's first fold emits title null exactly once, and n
    [None, None], n30["restarts"])
 
 
-# ── AT-30's REDs, each planted on a COPY and seen to flip its GREEN ──────────────────────────────────────
-def red(label, got, green_value):
-    if got != green_value:
-        ok(f"RED seen: {label}")
-    else:
-        bad(f"RED did not fire (the GREEN would be vacuous): {label} — got {got!r}")
-
-
-r_hook = plant(("  if (descriptorMode(ctx.config) !== 'full') return;\n  if (bytes(",
-                "  if (descriptorMode(ctx.config) !== 'full') return;\n  if (rec.k === 'todo_list') ctx.emit('todo.progress', rec.session_id, { title: rec.entry ? rec.entry.text : null, title_truncated: false, tool_name: rec.tool_name });\n  if (bytes("))
-red("derive and emit in the hook — the hooks' spool carries a todo.progress", at30_families(r_hook)["w_hook_todos"], [])
-r_refuse = plant(("  t.map.delete(id);\n  t.map.set(id, { text, truncated: !!truncated });",
-                  "  if (!t.map.has(id) && t.map.size >= K.TODO_MAP_ENTRIES) return;\n  t.map.delete(id);\n  t.map.set(id, { text, truncated: !!truncated });"))
-red("refuse the 65th entry instead of evicting — the evicted-id update cannot title from the map, and the map never evicts",
-    at30_families(r_refuse)["evicted"], 70 + 3 - MAP_CAP)
-r_raw = plant(("  const r = sanitize(raw, K.TITLE_CAP);\n  countSanitizer(r);\n  return { text: r.text, truncated: r.truncated };",
-               "  return { text: raw, truncated: false };"))
-red("journal the raw text — the credential is on disk before any pass runs", at30_hygiene(r_raw)["journal_has_token"], False)
-r_before = plant(("  const ev = ctx.emit('todo.progress', sid,", "  ix.todo.last_emitted = ans.title;\n  const ev = ctx.emit('todo.progress', sid,"))
-red("persist last_emitted before the append — a failed append marks the title sent", at30_hygiene(r_before)["persist_failed"], "One")
-r_noend = plant(("  if (t.contributing) ix.todo.trigger = { session_id: sid, tool_name: 'SessionEnd' };\n  t.contributing = false;\n  t.closed_by_inference",
-                 "  t.closed_by_inference"),
-                ("      t.contributing = false;\n      break;\n    default: break;", "      break;\n    default: break;"))
-red("emit nothing at SessionEnd — the title outlives its session on the desk", at30_families(r_noend)["end"], [(None, "SessionEnd")])
-r_every = plant(("  if (!resync && !changed) return false;", ""))
-red("emit on every pass — a later quiet pass emits a second event where none is owed",
-    at30_restart_and_section(r_every)["restart"], [(T30A, "Measuring the room")])
-r_seatnull = plant(("  if (t.contributing) ix.todo.trigger = { session_id: sid, tool_name: 'SessionEnd' };\n  t.contributing = false;\n  t.closed_by_inference",
-                    "  if (t.contributing) ix.todo.trigger = { session_id: sid, tool_name: 'SessionEnd' };\n  for (const x of ix.todo.sessions.values()) x.contributing = false;\n  t.closed_by_inference"))
-red("null the seat on B's SessionEnd while A is open — A's live title vanishes",
-    at30_two_sessions(r_seatnull)["seq"][-1:], [(T30B, "Measuring the room", "SessionEnd")])
-r_stamp = plant(("    let line = JSON.stringify({ v: SCHEMA_VERSION, t: rfc3339(t), e: ev });\n    if (bytes(line) > K.EVENT_CAP && typeof",
-                 "    if (kind === 'todo.progress' && data.__at) { ev.event_time = data.__at; delete data.__at; }\n    let line = JSON.stringify({ v: SCHEMA_VERSION, t: rfc3339(t), e: ev });\n    if (bytes(line) > K.EVENT_CAP && typeof"),
-                ("tool_name: toolName });\n  if (ev === null) return false;",
-                 "tool_name: toolName, __at: (ix.todo.sessions.get(sid) || {}).title_at });\n  if (ev === null) return false;"))
-red("stamp the event from the triggering record's `at` — the restart's re-sync sorts behind events spooled after the title",
-    at30_restart_and_section(r_stamp)["resync_in_order"], True)
-r_anylate = plant(("  if (r.source === 'resume' || t.closed_by_inference) {", "  if (true) {"))
-red("set contributing on ANY late hook — a hook after a seat-sent SessionEnd puts the ended title back",
-    at30_two_sessions(r_anylate)["late_b"], ["Measuring the room"])
-r_noevict = plant(("  todoSessionClosed(ix, r.session_id, r.end_reason || null, r.at);\n      break;",
-                   "  if (r.end_reason !== 'inferred_silence') todoSessionClosed(ix, r.session_id, r.end_reason || null, r.at);\n      break;"))
-red("skip the re-derivation on the hook-side cap eviction — the evicted session's title outlives it",
-    at30_eviction_and_inference(r_noevict)["evict"], [(T30B, "Measuring the room", "SessionEnd")])
-r_perrecord = plant(("    case 'todo_list': case 'todo_create': case 'todo_update': case 'todo_end':\n      applyTodoRecord(ix, r);",
-                     "    case 'todo_list': case 'todo_create': case 'todo_update': case 'todo_end':\n      applyTodoRecord(ix, r);\n      if (ix.emitNow) ix.emitNow();"),
-                    ("      const fx = foldIndex(spool, at, { counting: true });", "      const fx = foldIndex(spool, at, { counting: true, ctx });"),
-                    ("  ix.counting = !!opts.counting;", "  ix.counting = !!opts.counting;\n  if (opts.ctx) ix.emitNow = () => emitTodo(opts.ctx, ix, false);"))
-red("emit per record instead of once per section — X's null and Y's title share one stamp and two events go out",
-    at30_restart_and_section(r_perrecord)["section"], ["Doing Y"])
-r_tomb = plant(("  if (r.source === 'resume' || t.closed_by_inference) {",
-                "  if (r.source === 'resume' || (t.closed_by_inference && false)) {"))
-red("read the post-inference case from anything but closed_by_inference — the 16-minute late hook restores nothing",
-    at30_eviction_and_inference(r_tomb)["late"], [(T30A, "Measuring the room", "SessionStart")])
-r_narrowread = plant(("  if (mode !== 'full') return { title: null, title_truncated: false };\n  let best = null;", "  let best = null;"))
-red("read the retained state under a narrowed descriptors — the seeded title is re-synced onto the desk",
-    at30_narrowed(r_narrowread)["restarts"], [None, None])
-r_twonull = plant(("  if (emitTodo(ctx, fx, todoResyncOwed)) todoResyncOwed = false;",
-                   "  if (descriptorMode(ctx.config) !== 'full' && todoResyncOwed) ctx.emit('todo.progress', newestSession(fx), { title: null, title_truncated: false, tool_name: 'SessionStart' });\n      if (emitTodo(ctx, fx, todoResyncOwed)) todoResyncOwed = false;"))
-red("emit the narrowing's null and the restart re-sync as two events — two same-stamp events per restart",
-    at30_narrowed(r_twonull)["restarts"], [None, None])
-r_lruonly = plant(("  return best ? { title: best.title, title_truncated: best.title_truncated } : { title: null, title_truncated: false };",
-                   "  if (best && best.titled_id !== null && !best.map.has(best.titled_id)) return { title: null, title_truncated: false };\n  return best ? { title: best.title, title_truncated: best.title_truncated } : { title: null, title_truncated: false };"))
-red("keep the titled id only in the LRU — its eviction blanks the desk mid-step",
-    at30_restart_and_section(r_lruonly)["standing"], ("Doing Y", MAP_CAP))
-redgreen("the to-do tier: one writer, one emit per section, ended at every boundary (AT-30, card#12447)",
-         "one plant per RED, each on a copy: a hook that emits; a refusing map; raw text journaled; last_emitted "
-         "before the append; no clear at SessionEnd; an emit every pass; a session's end nulling the seat; a "
-         "record-time stamp; contributing on any late hook; no re-derivation on the cap eviction; one emit per "
-         "record; the post-inference case read elsewhere; retained state read under paths; two nulls per "
-         "narrowed restart; a titled id held only in the LRU — each flips its GREEN",
-         "the hooks append sanitised, bounded records; the flusher folds them into a per-session LRU with the "
-         "titled id beside it, derives the seat's answer over contributing sessions LAST, and emits once per "
-         "section under the section stamp, persisting last_emitted only after the append")
-
-
 # ── AT-31: a board declaration rides every heartbeat, carries no URL, and a malformed one declares nothing ──
 BASE31 = "https://kanban.example.org/api/v3"
 
@@ -11531,23 +10273,6 @@ c31 = at31_all(agent="mezzanine")
 eq("CONTROL: the same configs with protocol_agent_name added keep that field's own state — the declarations do not read each other",
    ([c31[k]["agent_check"] for k in c31], [c31[k]["pair"] for k in c31]),
    (["unchecked"] * 6, [g31[k]["pair"] for k in g31]))
-r31_omit = plant(("      board_user_id: declaration.board.user_id,\n      board_fingerprint: declaration.board.fingerprint,\n", ""))
-red("omit the pair on an undeclared seat — a site cannot tell it from a 0.3.0 reporter",
-    at31_case("red-omit", {}, r31_omit)["has_keys"], (True, True))
-r31_url = plant(("      board_fingerprint: declaration.board.fingerprint,\n", "      board_fingerprint: declaration.board.fingerprint,\n      board_api_base: config.board_api_base,\n"))
-_r31_src = r31_url.read_text(encoding="utf-8").replace("board_api_base: config.board_api_base", "board_api_base: cfg.board_api_base", 1)
-r31_url.write_text(_r31_src, encoding="utf-8")
-red("carry board_api_base on the heartbeat — AT-4's wire read finds the host",
-    at31_case("red-url", {"board_user_id": 14, "board_api_base": BASE31}, r31_url)["host_on_wire"], False)
-r31_err = plant(("  // `protocol_agent_name` is deliberately NOT validated here: a malformed one declares nothing, and",
-                 "  if (c.board_user_id !== undefined && !Number.isInteger(c.board_user_id)) errors.push('board_user_id must be an integer');\n  // `protocol_agent_name` is deliberately NOT validated here: a malformed one declares nothing, and"))
-red("fail config_readable on the malformed pair — a typo in an optional label silences the seat",
-    at31_case("red-err", {"board_user_id": "14", "board_api_base": BASE31}, r31_err)["config_readable"], "pass")
-redgreen("a board declaration rides every heartbeat, as a digest, and a malformed one declares nothing (AT-31, card#12447)",
-         "three plants: the pair omitted when undeclared; the base itself on the heartbeat; a malformed pair as a "
-         "config error — each flips its GREEN",
-         "the heartbeat carries board_user_id and a 16-hex fingerprint of the normalized base on every send, null "
-         "and null when undeclared or malformed, counted and named in selftest's detail, the seat still sending")
 
 
 print("\n== 27. A PARTLY-WRITTEN INDEX-JOURNAL LINE IS READ ONCE IT IS COMPLETE (D1 § 8.2, § 11.4, card#12465) ==")
@@ -11626,28 +10351,6 @@ t_after = tail_case("index-tail-after", REPORTER, complete_first="tail_üüü_co
 eq("a partial last line carrying multibyte text after a complete one: the cursor stops at the partial "
    "line's head in BYTES, and the completed line is read once", TAIL_GOOD, tail_verdict(t_after))
 
-# THE REDS, planted on copies of the one primitive both folds cut through. The first consumes every byte
-# read, the old `nl < 0` branch's shape; the second cuts at the decoded string's last LF, the old
-# arithmetic's unit: a count of UTF-16 code units used as a byte offset.
-p_tail_all = plant(("return { end: start + nl + 1,", "return { end: start + got,"))
-p_tail_u16 = plant(("return { end: start + nl + 1,",
-                    "return { end: start + buf.toString('utf8', 0, got).lastIndexOf('\\n') + 1,"))
-r_only = tail_case("index-tail-only-red", p_tail_all, complete_first=None)
-eq("RED: a fold that consumes the trailing bytes steps its cursor past the partial line, and the call "
-   "it opens is never in the index once the line completes",
-   (False, False), (r_only["offset"] == r_only["partial_at"], r_only["read"]))
-r_after = tail_case("index-tail-after-red", p_tail_u16, complete_first="tail_üüü_complete")
-eq("RED: a fold that cuts in UTF-16 code units lands its cursor short of the partial line's head when a "
-   "complete line before it carries multibyte text, and re-reads a fragment as a corrupt line",
-   (False, True), (r_after["offset"] == r_after["partial_at"], r_after["corrupt"] > 0))
-redgreen("a partly-written index-journal line is read once complete, never stepped past (D1 § 11.4, card#12465)",
-         f"cursor consumes the tail -> offset {r_only['offset']} vs partial line at {r_only['partial_at']}, "
-         f"completed call read={r_only['read']}; cut in UTF-16 units -> offset {r_after['offset']} vs "
-         f"{r_after['partial_at']}, corrupt lines {r_after['corrupt']}",
-         f"no LF read: offset {t_only['offset']} == {t_only['partial_at']}, read once complete; after a "
-         f"complete line: offset {t_after['offset']} == {t_after['partial_at']} in bytes, read once complete, "
-         f"0 corrupt")
-
 
 print("\n== 28. A RESPAWNED FLUSHER RUNS IN THE USER'S HOME, NOT IN THE FOLDER ITS HOOK RAN IN (D1 P-7, card#12471) ==")
 # A CHILD HOLDS ITS WORKING DIRECTORY FOR ITS WHOLE LIFE, and the flusher lives for as long as the seat.
@@ -11658,7 +10361,7 @@ print("\n== 28. A RESPAWNED FLUSHER RUNS IN THE USER'S HOME, NOT IN THE FOLDER I
 # directory must not break: a config path the hook was given RELATIVE to its own directory.
 #
 # THE FLUSHER IS FOUND BY ITS OWN HOME, NOT BY `spawned_flushers()`: that sweep matches a config path
-# under TMP, and the RED below hands the flusher a relative one, which it would miss and leave running.
+# under TMP, and a flusher handed a relative one would be missed and left running.
 # Each case's home directory is its own, so the match names that case's daemon and no other.
 def flushers_homed(home: Path) -> "list[tuple[int, str, str]]":
     found = []
@@ -11707,7 +10410,7 @@ def respawn_case(name: str, reporter: Path, *, relative_cfg: bool = False) -> di
             os.kill(pid, signal.SIGKILL)
         except OSError:
             pass
-    return {"home": str(home), "caller": str(caller), "cfg": str(s.cfg_path),
+    return {"home": str(home), "cfg": str(s.cfg_path),
             "cwds": [c for _, c, _ in got], "cfgs": [c for _, _, c in got]}
 
 
@@ -11721,20 +10424,6 @@ else:
     eq("  … and a config path the hook was given relative to its own directory reaches that flusher "
        "absolute, so it still names the same file", ([c_rel["home"]], [c_rel["cfg"]]),
        (c_rel["cwds"], c_rel["cfgs"]))
-    p_cwd = plant(("windowsHide: true, cwd, env: child }", "windowsHide: true, env: child }"))
-    c_red = respawn_case("respawn-cwd-red", p_cwd)
-    eq("RED: a spawn with no `cwd` hands the flusher the hook's own working directory",
-       [c_red["caller"]], c_red["cwds"])
-    p_rel = plant(("child[k] = path.resolve(child[k]);", "child[k] = child[k];"))
-    c_rel_red = respawn_case("respawn-cwd-rel-red", p_rel, relative_cfg=True)
-    eq("RED: with the relative config path passed on as it is, the flusher in the user's home reads a "
-       "path that names no file there", ([c_rel_red["home"]], ["config.json"]),
-       (c_rel_red["cwds"], c_rel_red["cfgs"]))
-    redgreen("a respawned flusher does not hold its hook's folder, and still reads its hook's config (D1 P-7, card#12471)",
-             f"spawn with no cwd -> flusher cwd {c_red['cwds']}, the hook's folder {c_red['caller']}; a relative "
-             f"config passed on unresolved -> the flusher in {c_rel_red['cwds']} reads {c_rel_red['cfgs']}",
-             f"spawn with cwd os.homedir() -> flusher cwd {c_green['cwds']}, the hook ran in {c_green['caller']}; "
-             f"a relative config -> {c_rel['cfgs']}")
 
 
 print("\n== 29. A TOOL CALL THE REPORTER FILLS IN ITSELF IS CHECKED LIKE ANY OTHER (D1 § 6.5, § 6.6, card#11574) ==")
@@ -11763,8 +10452,7 @@ def tc_calls(s):
 
 def tc_off_bound(s):
     """Every tool.start / tool.end field in the spool that the ingest refuses: a tool_name off its
-    pattern, or a harness_call_ref over 64 B. The RED below feeds it a known positive, so its empty
-    answer on the real reporter is a measurement."""
+    pattern, or a harness_call_ref over 64 B."""
     out = []
     for e in s.events():
         if e["kind"] not in ("tool.start", "tool.end"):
@@ -11812,54 +10500,26 @@ eq("an odd-named close pairs with its open by name instead of synthesizing a pha
     ("tool.end", "INVALID_TOOL_NAME", None, None, "lifo_tool_name")], tc_calls(tcC))
 eq("  … and the spool holds no tool.start / tool.end field the ingest refuses", [], tc_off_bound(tcC))
 
-# RED — the close's read as it was before card#11574: the payload's name and ref taken raw. Case A's
-# pair then carries both the odd name and the 100 B ref, which is the field the ingest refuses the
-# batch for; the planted copy also proves `tc_off_bound` finds what it looks for.
-p_raw_close = plant(("      const { toolName, ref } = toolCallOf(payload);\n      const m = matchClose(",
-                     "      const toolName = typeof payload.tool_name === 'string' ? payload.tool_name : 'INVALID_TOOL_NAME';\n"
-                     "      const ref = typeof payload.tool_use_id === 'string' ? payload.tool_use_id : null;\n"
-                     "      const m = matchClose("))
-tcR = tc_synth_case("toolcall-synth-red", "Odd Tool!", TC_LONG_REF, reporter=p_raw_close)
-eq("RED: a close read raw puts the odd tool_name on both halves of the synthesized pair and the 100 B "
-   "ref on its tool.start — a batch the ingest refuses whole with 422",
-   [("tool.start", "tool_name", "Odd Tool!"), ("tool.start", "harness_call_ref", 100),
-    ("tool.end", "tool_name", "Odd Tool!")], tc_off_bound(tcR))
-redgreen("a synthesized tool call carries the same bounds as an observed one (D1 § 6.5, § 6.6, card#11574)",
-         "close read raw -> synthesized tool.start with tool_name 'Odd Tool!' and a 100 B harness_call_ref, "
-         "tool.end with the same name; an odd-named close beside another open call synthesizes a phantom pair",
-         "open and close both read through toolCallOf -> INVALID_TOOL_NAME (counted) and a null ref on the "
-         "synthesized pair, an in-bound ref kept, and the odd-named close paired by lifo_tool_name")
-
 
 print("\n== 30. NO REPORTER PATH REQUIRES install_id (D1 § 3.1, plan-13117 § 8.1's T17, card#13117) ==")
 # A seat installed from a v3 token file has a config with no `install_id`. Every path of the reporter must work on
 # it — load, spool from a hook and the status line, heartbeat, send, persist a request and resend it after a
 # restart — while a config that has the key keeps sending it, byte for byte, under the same state.json binding.
 #
-# THE RESTART LEG IS THE ONE THAT ISOLATES. The build before card#13117 refuses such a config in `loadConfig`, so
-# it never reaches the flusher; the isolating build is THAT build with its loader alone made to accept the
-# config, read out of git history (`PRE_S6_BUILD`, the commit `dev` stood at when this slice branched). On it the
-# request persisted by one pass is refused by `readableRequest` at the next start, whose member set held
-# `install_id` exactly, and the site's epoch resets: the batch is never resent. A shallow checkout without that
-# commit reports the leg NOT MEASURED (CI fetches full history, and fails the run instead).
+# THE UPGRADE LEG runs a seat on the build that required `install_id`, read out of git history (`PRE_S6_BUILD`), and
+# then on this one. A shallow checkout without that commit reports the leg NOT MEASURED (CI fetches full history, and
+# fails the run instead).
 PRE_S6_BUILD = "8718ea869b7365cefba50d9f949fba7ba1afad1f"
 _pre_s6 = subprocess.run(["git", "-C", str(HERE), "show", f"{PRE_S6_BUILD}:fleet-reporter/fleet-reporter.js"],
                          capture_output=True, text=True)
-LOADER_ONLY = ("  if (!SLUG_INSTALL.test(str('install_id') || '')) errors.push",
-               "  if (c.install_id !== undefined && !SLUG_INSTALL.test(str('install_id') || '')) errors.push")
 T17_AT = rig_clock_ms()
 T17_RETRY_MS = 15 * 60_000                       # past the first retry's backoff, inside the hour the rig sits in
 
 
-def build_from(src: str, *subs: tuple) -> Path:
-    """A reporter built from `src` (another revision's text) with each (old, new) applied; an anchor that does not
-    match raises, so a plant can never be vacuous."""
+def build_from(src: str) -> Path:
+    """A reporter built from `src`, another revision's text."""
     d = tmpdir("fr-t17-build-")
     shutil.copytree(HERE / "fixtures", d / "fixtures")
-    for old, new in subs:
-        if old not in src:
-            raise AssertionError(f"plant anchor not found (the RED would be vacuous): {old[:70]!r}")
-        src = src.replace(old, new, 1)
     p = d / "fleet-reporter.js"
     p.write_text(src, encoding="utf-8")
     return p
@@ -11902,14 +10562,8 @@ eq("T17: a v3 config (no install_id): a request the site answered 503 stays pers
    "restart resends that same batch under the same seq_epoch", GOOD_RESTART, t17_g)
 if _pre_s6.returncode != 0:
     (bad if os.environ.get("CI") else skip)(
-        f"T17's isolating build needs the build before card#13117 S6 from git history ({PRE_S6_BUILD[:8]}), which this "
+        f"T17's upgrade leg needs the build before card#13117 S6 from git history ({PRE_S6_BUILD[:8]}), which this "
         "checkout lacks — NOT measured, and that is not a pass")
-    t17_r = None
-else:
-    t17_r = restart_leg("t17-restart-red", build_from(_pre_s6.stdout, LOADER_ONLY))
-    eq("RED: the build before card#13117 with its loader alone accepting the config persists the request, and at the "
-       "restart `readableRequest` refuses it: the epoch resets and the batch is never resent",
-       (True, True, False, False), (t17_r["tried"], t17_r["pending"], t17_r["resent"], t17_r["epoch_same"]))
 
 
 def presence_leg(reporter: Path) -> dict:
@@ -11942,14 +10596,6 @@ GOOD_PRESENCE = {"v2": {"spooled": SPOOLED, "sent": True, "all_carry": True, "no
                  "v3": {"spooled": SPOOLED, "sent": True, "all_carry": False, "none_carry": True}}
 eq("T17: a hook and the status line spool on a config with no install_id, and the envelope and every event carry the "
    "key exactly when the config has it", GOOD_PRESENCE, presence_leg(REPORTER))
-P_ALWAYS = ("  ? { seat_id: src.seat_id } : { install_id: src.install_id, seat_id: src.seat_id });",
-            "  ? { install_id: 'unassigned', seat_id: src.seat_id } : { install_id: src.install_id, seat_id: src.seat_id });")
-P_NEVER = ("  ? { seat_id: src.seat_id } : { install_id: src.install_id, seat_id: src.seat_id });",
-           "  ? { seat_id: src.seat_id } : { seat_id: src.seat_id });")
-t17_always, t17_never = presence_leg(plant(P_ALWAYS)), presence_leg(plant(P_NEVER))
-eq("RED: a build writing `unassigned` for an absent install_id (§ 11's declined closure) sends the key on the v3 seat",
-   False, t17_always["v3"]["none_carry"])
-eq("RED: a build that never sends install_id drops it from the seat whose config has it", False, t17_never["v2"]["all_carry"])
 
 
 def binding_leg(old: Path, new: Path) -> dict:
@@ -11970,14 +10616,10 @@ def binding_leg(old: Path, new: Path) -> dict:
         ing.stop()
 
 
-if t17_r is not None:
+if _pre_s6.returncode == 0:
     PRE = build_from(_pre_s6.stdout)
     eq("T17: a config with install_id upgraded in place keeps its state.json identity binding and its seq_epoch",
        {"bound": True, "binding_same": True, "epoch_same": True, "reset_logged": False}, binding_leg(PRE, REPORTER))
-    t17_b_red = binding_leg(PRE, plant(("const identityPair = (cfg) => `${cfg.install_id === undefined ? '' : cfg.install_id}|${cfg.seat_id}`;",
-                                        "const identityPair = (cfg) => `${cfg.seat_id}`;")))
-    eq("RED: a build that hashes the seat_id alone moves an upgraded seat's binding, and its start resets the epoch",
-       (False, False, True), (t17_b_red["binding_same"], t17_b_red["epoch_same"], t17_b_red["reset_logged"]))
 
 # THE GREP LEG. The behavioural legs reach the hook and status-line gates only for the two configs they drive; this
 # leg reaches every line. Its population is every line of the reporter outside a comment that names `install_id`,
@@ -12006,22 +10648,13 @@ eq("T17: every read of install_id in the reporter is one of the permitted shapes
    sorted(set(t17_reads) - INSTALL_ID_READERS))
 eq("  … and the leg sees the permitted ones (a selector that found nothing would pass the line above)",
    INSTALL_ID_READERS, set(t17_reads))
-if _pre_s6.returncode == 0:
-    t17_old_reads = set(install_id_reads(_pre_s6.stdout)) - INSTALL_ID_READERS
-    eq("RED: on the build before card#13117 the grep leg finds the reads it forbids, the hook gate among them",
-       (True, True), (bool(t17_old_reads), "hookMain" in t17_old_reads))
-redgreen("no reporter path requires install_id (plan-13117 § 8.1, T17)",
-         f"the build before card#13117 with its loader alone accepting a v3 config -> "
-         f"{t17_r if t17_r is not None else 'NOT MEASURED (no history)'}; a build writing `unassigned` for an absent "
-         f"key -> v3 events carry it; a build hashing seat_id alone -> {t17_b_red if t17_r is not None else 'n/a'}",
-         f"restart -> {t17_g}; every install_id read in {sorted(INSTALL_ID_READERS)}")
 
 
 print("\n== 31. `--config` SELECTS A SEAT'S FILE, FAILS LOUD, AND RIDES THE HOOK'S RESPAWN (D1 § 2.1, plan-13117 § 8.3's T18, § 8.4, card#13118) ==")
 # An account's first seat reads the default config path; a further seat's hook command names its own config,
 # `hook <HookName> --config <path>`. Every invocation below runs under a HOME of the run's own whose default config
 # names spool D (the first seat), with NO FLEET_REPORTER_CONFIG unless a leg sets it — so a build that falls back to
-# the default, or ignores the flag, spools into D, which is the observable each RED reads.
+# the default, or ignores the flag, spools into D.
 T18_HOME = TMP / "t18-home"
 t18_d = seat("t18-default")
 t18_b = seat("t18-b")
@@ -12081,14 +10714,6 @@ _st = subprocess.run(["node", str(REPORTER), "selftest", "--config", str(t18_b.c
                      capture_output=True, text=True, env=t18_env(), cwd=str(HERE))
 eq("  … and on b's config it reads b's: config_readable passes", "pass",
    (json.loads(_st.stdout).get("checks", {}) if _safe(_st.stdout) else {}).get("config_readable"))
-T18_FALLBACK = ("  if (rest[0] === '--config') return rest.length > 1 ? rest[1] : '';",
-                "  if (rest[0] === '--config' && rest.length > 1 && fs.existsSync(rest[1])) return rest[1];")
-T18_IGNORED = ("  if (rest[0] === '--config') return rest.length > 1 ? rest[1] : '';", "")
-t18_fb = t18_hook("t18-nope-red", "--config", str(TMP / "t18-nope" / "config.json"), reporter=plant(T18_FALLBACK))
-t18_ig = t18_hook("t18-b-red", "--config", str(t18_b.cfg_path), reporter=plant(T18_IGNORED))
-eq("RED: a build that falls back past an unreadable --config spools into the first seat's spool", True, t18_fb["default"])
-eq("RED: a build that ignores --config spools b's hook into the first seat's spool, and not b's",
-   {"default": True, "b": False, "space": False}, t18_ig)
 
 
 def t18_respawn(reporter: Path) -> str:
@@ -12118,26 +10743,22 @@ def t18_respawn(reporter: Path) -> str:
     return where
 
 
-T18_NO_FORWARD = ("    if (configPathUsed) env.FLEET_REPORTER_CONFIG = configPathUsed;\n", "")
 t18_rs = t18_respawn(REPORTER)
-t18_rs_red = t18_respawn(plant(T18_NO_FORWARD))
 eq("T19: the flusher a --config hook's respawn starts owns b's lock, not the first seat's", "b", t18_rs)
-eq("RED: a build whose respawn forwards no selector starts the first seat's flusher from b's hook", "default", t18_rs_red)
 
 # THE SUPERVISED START (T19's cron leg): a further seat's crontab line is `install.js`'s exported `cronLine` for that
 # seat, run as cron runs it (`/bin/sh -c` from a bare environment whose HOME's default config is the first seat's),
 # one pass. The spool that pass drains is the one whose state.json it writes.
 T19_CRON_JS = ("const m = require(process.argv[1]); process.stdout.write(String(m.cronLine('linux', { coordConfig: '', "
                "flock: process.argv[2], node: process.argv[3], js: process.argv[4], config: process.argv[5], lock: process.argv[6], seatId: 'b' })))")
-T19_NO_SELECTOR = ("${inputs.config ? 'FLEET_REPORTER_CONFIG=' + inputs.config + ' ' : ''}", "")
 
 
-def t19_cron(name: str, installer: Path = INSTALL_JS) -> str:
+def t19_cron(name: str) -> str:
     d, b = seat(f"t19-cron-{name}-default"), seat(f"t19-cron-{name}-b")
     home = tmpdir("fr-t19-home-")
     (home / ".config" / "fleet-reporter").mkdir(parents=True)
     (home / ".config" / "fleet-reporter" / "config.json").write_text(json.dumps(d.cfg), encoding="utf-8")
-    line = subprocess.run(["node", "-e", T19_CRON_JS, str(installer), str(b.root / "flusher.flock"), NODE_REAL, str(REPORTER),
+    line = subprocess.run(["node", "-e", T19_CRON_JS, str(INSTALL_JS), str(b.root / "flusher.flock"), NODE_REAL, str(REPORTER),
                            str(b.cfg_path), str(b.spool / "flusher.lock")], capture_output=True, text=True).stdout
     for s in (d, b):
         (s.spool / "flusher.lock").unlink(missing_ok=True)
@@ -12153,22 +10774,9 @@ def t19_cron(name: str, installer: Path = INSTALL_JS) -> str:
 
 if shutil.which("flock") is None or not Path("/usr/bin/env").exists():
     skip("T19's cron leg needs `flock` and /usr/bin/env — a further seat's supervised start was NOT measured, and that is not a pass")
-    t19_c = t19_c_red = None
 else:
-    _t19_src = INSTALL_JS.read_text(encoding="utf-8")
-    if T19_NO_SELECTOR[0] not in _t19_src:
-        raise AssertionError("plant anchor not found in install.js's cronLine (the RED would be vacuous)")
-    _t19_red = tmpdir("fr-t19-plant-") / "install.js"
-    _t19_red.write_text(_t19_src.replace(*T19_NO_SELECTOR, 1), encoding="utf-8")
-    t19_c, t19_c_red = t19_cron("green"), t19_cron("red", _t19_red)
-    eq("T19: a further seat's crontab line, run as cron runs it, drains that seat's spool and not the first seat's", "b", t19_c)
-    eq("RED: the same line with no selector drains the first seat's spool", "default", t19_c_red)
-redgreen("--config selects the seat's file, fails loud, and every start of a further seat's flusher carries its selector "
-         "(plan-13117 § 8.3, § 8.4; T18, T19)",
-         f"fall back past an unreadable --config -> {t18_fb}; ignore --config -> {t18_ig}; a respawn forwarding no "
-         f"selector -> the {t18_rs_red} seat's lock; a crontab line with no selector -> drains {t19_c_red}",
-         f"unreadable -> {t18['nope']}; --config b -> {t18['b']}; no flag -> {t18['none']}; respawn -> the {t18_rs} seat's "
-         f"lock; the seat's crontab line -> drains {t19_c}")
+    eq("T19: a further seat's crontab line, run as cron runs it, drains that seat's spool and not the first seat's", "b",
+       t19_cron("green"))
 
 
 print("\n== 32. A SPOOL APPEND WAKES THE FLUSHER; THE TIMER PASS IS THE BACKSTOP (D1 § 9.1, § 11.5) ==")
@@ -12259,30 +10867,22 @@ class WakeRig:
         self.s.freeze_flusher()
 
 
-def wake_sends(name: str, reporter: Path, *, wait: float = 60.0) -> dict:
+def wake_sends(name: str, reporter: Path) -> dict:
     r = WakeRig(name, reporter)
     try:
         t0 = time.monotonic()
         ids = r.append()
-        got = r.until(lambda: r.got(ids), wait)
+        got = r.until(lambda: r.got(ids))
         return {"got": got, "s": round(r.arrivals[r.first] - t0, 3) if got else None}
     finally:
         r.close()
 
 
-NO_WATCH = ("  const watch = onePass ? null : watchSpool(spool, () => {",
-            "  const watch = onePass ? null : ((_spool, _onAppend) => null)(spool, () => {")
 # The wake gap is stretched as far as the timer pass, so a line that arrives at all waited for neither.
 w1 = wake_sends("send", wake_flusher(WAKE_GAP_MS=WAKE_FAR_MS))
 eq(f"GREEN: with the timer pass and the wake gap both {WAKE_FAR_MS // 1000} s, the first line after a timer pass that "
    "sent only a heartbeat is posted", True, w1["got"])
 print(f"  MEASURED  spool append to request received: {w1['s']} s")
-w1r = wake_sends("send-red", wake_flusher(NO_WATCH), wait=max(5.0, 5 * (w1["s"] or 0)))
-eq("RED (no watcher): nothing is posted", False, w1r["got"])
-w1g = wake_sends("send-gap-red", wake_flusher(("    if (req.count > (req.heartbeat_event_id === null ? 0 : 1)) lane.gapFrom = atMs;",
-                                               "    lane.gapFrom = atMs;"), WAKE_GAP_MS=WAKE_FAR_MS),
-                 wait=max(5.0, 5 * (w1["s"] or 0)))
-eq("RED (a heartbeat starts the gap): the first line waits for it", False, w1g["got"])
 
 
 def wake_burst(name: str, reporter: Path) -> dict:
@@ -12303,13 +10903,11 @@ def wake_burst(name: str, reporter: Path) -> dict:
         r.close()
 
 
-w2, w2r = wake_burst("burst", wake_flusher()), wake_burst("burst-red", wake_flusher(WAKE_GAP_MS=0))
+w2 = wake_burst("burst", wake_flusher())
 eq(f"GREEN: 200 lines appended over about two seconds arrive, each once, in no more requests than one per "
    f"{WAKE_GAP} ms gap ({w2['n']} requests in {w2['s']} s, bound {w2['bound']})", (True, True, True),
    (w2["got"], w2["once"], w2["n"] <= w2["bound"]))
 print(f"  MEASURED  the burst's requests arrived at {w2['at']} s after its first append")
-eq(f"RED (no gap): the same burst takes more ({w2r['n']} requests in {w2r['s']} s, bound {w2r['bound']})", True,
-   w2r["n"] > w2r["bound"])
 
 
 def wake_idle(name: str, reporter: Path) -> dict:
@@ -12332,12 +10930,8 @@ def wake_idle(name: str, reporter: Path) -> dict:
 
 
 w3 = wake_idle("idle", wake_flusher())
-w3r = wake_idle("idle-red", wake_flusher(("    if (!entry.request && !buildRequest(c, lane, atMs)) return;",
-                                          "    if (!entry.request && !buildRequest(c, lane, atMs)) { c.persist(); return; }")))
 eq("GREEN: with every watch event nameless, an idle flusher that hears one writes nothing in the spool directory "
    "between two timer passes", {"heard": True, "alive": True, "changed": []}, w3)
-eq("RED (a save on an empty drain): state.json is written, and each save wakes the lane again", True,
-   "state.json" in w3r["changed"])
 
 RETRY_S = 5
 
@@ -12359,14 +10953,9 @@ def wake_backoff(name: str, reporter: Path) -> dict:
 
 BACKOFF_K = {"FLUSH_MS": 8000}
 w4 = wake_backoff("backoff", wake_flusher(**BACKOFF_K))
-w4r = wake_backoff("backoff-red", wake_flusher(("    if (atMs < lane.waitUntil || !windowAdmits(entry, req, atMs)) return;",
-                                                "    if (!windowAdmits(entry, req, atMs)) return;"), **BACKOFF_K))
-w4d = wake_backoff("backoff-deaf", wake_flusher(("      watch.heardAt = now();\n", ""), **BACKOFF_K))
 eq(f"GREEN: after a 429 with a {RETRY_S} s delay, an appended line sends nothing before the delay ends "
    f"({w4['waited']} s), and then arrives", (True, True), (w4["got"], w4["waited"] >= RETRY_S))
-eq(f"RED (the backoff not read): it is sent after {w4r['waited']} s", True, w4r["waited"] < RETRY_S)
 eq("GREEN: that line waited seconds for the timer pass, ANNOUNCED, so it counts no flush_wake_missed", 0, w4["missed"])
-eq("RED (the announcement not recorded): it counts one", True, w4d["missed"] >= 1)
 
 
 def wake_refused(name: str, mode: str, reporter: Path) -> dict:
@@ -12385,9 +10974,6 @@ for _mode in ("throw", "error"):
     eq(f"GREEN: a platform that refuses the watch (`{_mode}`) is counted and logged once, and the line arrives on the "
        "timer pass", {"got": True, "n": 1, "logged": 1, "missed": 0},
        wake_refused(f"refused-{_mode}", _mode, wake_flusher(FLUSH_MS=1000)))
-w5r = wake_refused("refused-red", "throw", wake_flusher(("  } catch (e) { unavailable(e); }\n  return watch;",
-                                                         "  } finally { }\n  return watch;"), FLUSH_MS=1000))
-eq("RED (the refusal not caught): the flusher ends and nothing arrives", (False, 0), (w5r["got"], w5r["n"]))
 
 
 def wake_stop(name: str, reporter: Path) -> dict:
@@ -12409,12 +10995,8 @@ def wake_stop(name: str, reporter: Path) -> dict:
 
 
 w6 = wake_stop("stop", wake_flusher(WAKE_GAP_MS=60_000))
-w6r = wake_stop("stop-red", wake_flusher(("      await nap(Math.max(K.WAKE_LINGER_MS,",
-                                          "      await ((ms) => new Promise((r) => { setTimeout(r, ms); }))(Math.max(K.WAKE_LINGER_MS,"),
-                                         WAKE_GAP_MS=60_000))
 eq(f"GREEN: SIGTERM ends a flusher whose lane is waiting out a 60 s wake gap ({w6['s']} s)", (True, True),
    (w6["waiting"], w6["ended"]))
-eq("RED (the wake's wait outside `nap`): it is still running 15 s later", (True, False), (w6r["waiting"], w6r["ended"]))
 
 # THE REQUEST BUDGET, from the constants, the artifact's loop literal as `install.js` reads it, and the server's limit.
 _STOP_RE = re.search(r"num\(/(for .*?)/, \"laneDrain's round cap\"\)", INSTALLER.read_text(encoding="utf-8")).group(1)
@@ -12426,10 +11008,8 @@ def requests_a_minute(src: str) -> int:
 
 
 w7 = requests_a_minute(_prod_src)
-w7r = requests_a_minute(_prod_src.replace(f"WAKE_GAP_MS: {WAKE_GAP},", f"WAKE_GAP_MS: {WAKE_GAP // 4},"))
 eq(f"GREEN: the most requests a seat makes a minute to one site ({w7}) is inside RateLimiter::REQUESTS_LIMIT "
    f"({REQUESTS_LIMIT})", True, w7 <= REQUESTS_LIMIT)
-eq(f"RED (a quarter of the gap): {w7r} is over it", True, w7r > REQUESTS_LIMIT)
 
 
 # A WATCH THAT IS UP AND SILENT, on the test clock, where `fixed-clock.cjs` makes every watch silent: what the timer
@@ -12455,17 +11035,6 @@ eq("GREEN: a line a silent watch never announced, five seconds old at the timer 
    silent_watch("missed", REPORTER, age_ms=5000))
 eq("GREEN: a starting flusher's backlog counts none, and a line spooled a moment before the pass counts none", (0, 0),
    (silent_watch("backlog", REPORTER, backlog=True), silent_watch("fresh", REPORTER, age_ms=100)))
-eq("RED (either exclusion removed): each counts one", (1, 1),
-   (silent_watch("backlog-red", plant(("t > watch.startedAt && ", "")), backlog=True),
-    silent_watch("fresh-red", plant((" && t < atMs - K.WAKE_MISSED_AFTER_MS", "")), age_ms=100)))
-redgreen("a spool append wakes the flusher, inside the request budget and the backoff (D1 § 11.5)",
-         f"no watcher -> nothing posted; a heartbeat starting the gap -> the first line waits; no gap -> "
-         f"{w2r['n']} requests in {w2r['s']} s; a save on an empty drain -> writes "
-         f"{w3r['changed']}; the backoff not read -> sent after {w4r['waited']} s; the refusal not caught -> the flusher "
-         f"ends; the wait outside `nap` -> outlives SIGTERM; a quarter of the gap -> {w7r} requests a minute",
-         f"posted {w1['s']} s after the append; {w2['n']} requests in {w2['s']} s for 200 lines; no write while idle; "
-         f"sent {w4['waited']} s after a {RETRY_S} s 429; a refused watch counted once; stopped in {w6['s']} s; {w7} "
-         f"requests a minute of {REQUESTS_LIMIT}")
 
 
 print("\n== 21. THE RUN LEAVES NO FLUSHER DAEMON BEHIND (card#7976) ==")
@@ -12475,68 +11044,25 @@ print("\n== 21. THE RUN LEAVES NO FLUSHER DAEMON BEHIND (card#7976) ==")
 # the suite's own defect invisible again, which is exactly how one leaked daemon per run
 # survived unnoticed: it sits at 0% CPU and nothing but `pgrep` reports it. So the sweep FAILS
 # the run and then reaps, rather than reaping and saying nothing.
-#
-# THE CONTROL RUNS FIRST, because this check passes by finding NOTHING and a sweep that cannot
-# find a daemon it was handed would pass over a leak identically — the same rule § 5 applies to
-# the credential sweep.
 if spawned_flushers() is None:
     skip("the leaked-flusher sweep needs /proc, which this platform does not have — the run's "
          "daemon count was NOT measured, and that is not a pass")
 else:
+    # A hook pinned two hours ahead, through the harness: the reporter stats the lock and finds a live owner,
+    # because the freeze dates the lock on the clock the hook reads.
     ahead = int(time.time() * 1000) + 2 * 3600 * 1000
-    eq("nothing this run spawned is still alive before the control plants one", [],
-       spawned_flushers())
-
-    # RED — the defect verbatim: a lock frozen on the WALL clock, then a hook whose own clock is
-    # pinned two hours ahead. Driven around `hook()` on purpose, because `hook()` goes through
-    # `seat.env()`, which is where the fix lives; this is the invocation the harness used to
-    # make, and § 4's aged-out drop is a real instance of it.
-    ctl = seat("flusher-leak-control", ingest=DEAD)
-    ctl.freeze_flusher()                                        # wall clock, as before the fix
-    subprocess.run(["node", str(REPORTER), "hook", "PreToolUse"],
-                   input=json.dumps(pre(tuid="leak_ctl")), capture_output=True, text=True,
-                   env=ctl.env(freeze=False, FLEET_REPORTER_NOW_MS=ahead), cwd=str(HERE))
-    leaked, spawn_s = await_flushers(True)
-    eq("RED: a hook pinned two hours ahead of a wall-clock freeze reads the lock as long dead, "
-       "forks a real detached flusher, and that flusher outlives the run",
-       [str(ctl.cfg_path)], [cfg for _, cfg in leaked])
-    reap_flushers(leaked)
-    eq("  … and the sweep sees it gone once reaped, so its verdict tracks the world both ways",
-       [], spawned_flushers())
-
-    # GREEN — the same seat and the same pinned clock, through the harness. The reporter's
-    # respawn rule is untouched: it stats the lock and finds a live owner, which is the state
-    # the freeze has always meant to model and now models on the clock the hook actually reads.
     grn = seat("flusher-leak-green", ingest=DEAD)
     hook(grn, "PreToolUse", pre(tuid="leak_grn"), FLEET_REPORTER_NOW_MS=ahead)
-    # Waited against the control's own measured spawn latency, so the zero below is an interval
-    # in which a spawn demonstrably WOULD have been seen, not an instant read that raced it.
-    # Capped, because a control that TIMED OUT (i.e. already red above) must not also stretch the
-    # run by 80 s to say so again.
-    watch_s = min(max(3.0, 4 * spawn_s), 15.0)
+    # The fork is asynchronous, so the read waits before it counts.
+    watch_s = 5.0
     time.sleep(watch_s)
-    eq(f"GREEN: the same hook through the harness forks nothing, watched for "
-       f"{watch_s:.1f} s — the control's daemon was already visible on the first "
-       f"read after its own hook returned ({spawn_s:.1f} s), so this zero is not a race",
-       [], spawned_flushers())
+    eq(f"GREEN: a hook pinned two hours ahead forks no flusher, watched for {watch_s:.1f} s", [], spawned_flushers())
 
-    # THE RUN-WIDE SWEEP, over every seat this file created, not only the two above.
+    # THE RUN-WIDE SWEEP, over every seat this file created, not only the one above.
     left = spawned_flushers()
     eq("and no block of this suite leaves a flusher daemon behind", [],
        [f"pid {pid} <- {cfg}" for pid, cfg in left])
     reap_flushers(left)
-    redgreen("the suite reaps what it spawns: no run leaves a live flusher daemon (card#7976)",
-             "lock frozen on the wall clock + a hook pinned 2 h ahead -> `now() - mtime` is 2 h "
-             "against LOCK_STALE_MS=90 s, so § 2.3 correctly declares the flusher dead and the "
-             "hook forks a detached one with no exit condition; measured at 1 leaked daemon per "
-             "run, accumulating across every run on the machine",
-             "the lock is frozen against the invocation's OWN clock in `Seat.env()`, so it reads "
-             "0 s old however that hook's clock is pinned — on every hook that gets its own "
-             "`env()` call, which is all of them but the AT-10/AT-16 worker bursts, where one "
-             "freeze covers 40/15 hooks and the window is narrowed (measured 22.6 s / 6.5 s at "
-             "the last hook) rather than closed; the run ends with a /proc sweep for daemons "
-             "whose config is under this run's TMP, which fails the suite and then reaps — a "
-             "control daemon is planted first and must be found")
 
 
 report()

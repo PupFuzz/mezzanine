@@ -56,7 +56,7 @@ and nothing catches a refusal but the outermost handler, which prints it and exi
 tool, which runs a command as `eval '<command>' && …`, the exit code is the node process's own, so the
 card#12334 failure — a bash subshell block that carried on past a failed `crontab -l` and installed a
 crontab holding the reporter's block alone — has no layer to recur in. `fleet-reporter.selftest.py` § 24
-holds that property against a planted carry-on.
+holds that property.
 
 **Every line `install.js` prints passes a filter that replaces a token-shaped string with `<redacted>`**,
 its children's output included (the reporter's `selftest`, a `crontab` error). Nothing prints a token on
@@ -435,7 +435,7 @@ empty crontab; any other non-zero exit, or a `1` with other text, is a read fail
 never writes. `spawnSync` reports status `1` for both, so the stderr test is the whole distinction: a read of the
 status alone would install a crontab holding the reporter's block and nothing else, which on the sandbox would
 delete `bin/supervision.sh`'s block. The backup and the uninstall read through the same predicate.
-`fleet-reporter.selftest.py` § 24 holds it, against a planted status-only read.
+`fleet-reporter.selftest.py` § 24 holds it.
 
 **Two locks, and they are not redundant.** `flock -n` stops cron stacking a new `node` on its own running copy
 every minute; the reporter's own `flusher.lock` (D1 § 2.3) makes the flusher exclusive across every start,
