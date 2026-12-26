@@ -3,6 +3,7 @@
 namespace App\Fold;
 
 use App\Ingest\Counters;
+use App\Ingest\KindRegistry;
 use App\Ingest\Wire;
 
 /**
@@ -204,11 +205,13 @@ final class FoldEvent
     private array $refused = [];
 
     /**
-     * @param  list<string>  $members
+     * One of the members `KindRegistry` declares for this kind's `$key`, or `null` for anything else.
+     * The registry is the list the ingest checks the same field against.
      */
-    public function enum(string $key, array $members): ?string
+    public function enum(string $key): ?string
     {
         $value = Wire::field($this->data, $key);
+        $members = KindRegistry::KINDS[$this->kind]['enums'][$key]['members'];
 
         return is_string($value) && in_array($value, $members, true) ? $value : null;
     }

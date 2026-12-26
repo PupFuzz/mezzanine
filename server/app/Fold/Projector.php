@@ -4,7 +4,6 @@ namespace App\Fold;
 
 use App\Fleet\InternSpecies;
 use App\Ingest\Counters;
-use App\Ingest\KindRegistry;
 use App\Ingest\Wire;
 use App\Support\Slug;
 use App\Sweep\Predicates;
@@ -197,7 +196,7 @@ class Projector
         $ref = $this->ensureSession($e);
         $row = DB::table('sessions')->where('id', $ref)->first();
 
-        $source = $e->enum('source', ['startup', 'resume', 'clear', 'compact', 'fork', 'unknown']);
+        $source = $e->enum('source');
 
         // One session id has a start for each time it is run — a resume keeps the id — and the group
         // describes the NEWEST run, so it is guarded on its own `started_at` like every other group:
@@ -249,9 +248,7 @@ class Projector
         if (! $resumed) {
             $update += [
                 'ended_at' => $e->eventTime,
-                'end_reason' => $e->enum('end_reason', [
-                    'clear', 'resume', 'logout', 'prompt_input_exit', 'other', 'inferred_silence',
-                ]),
+                'end_reason' => $e->enum('end_reason'),
                 // The wire said so. § 6.4's other member, `server_offline`, belongs to § 4.6's offline
                 // quiescence — the sweeper's (`Sweep::quiesce`).
                 'closed_by' => 'wire',
@@ -560,9 +557,7 @@ class Projector
             return;
         }
 
-        $endReason = $e->enum('end_reason', [
-            'stop_hook', 'api_error', 'session_cleared', 'session_ended',
-        ]);
+        $endReason = $e->enum('end_reason');
 
         $aborted = Wire::field($e->data, 'aborted_call_ids') ?? [];
 
@@ -596,11 +591,7 @@ class Projector
         if ($endReason === 'api_error') {
             $update['stalled_since'] = $e->eventTime;
             $update['stalled_cleared_by'] = null;
-            $update['api_error_type'] = $e->enum('api_error_type', [
-                'rate_limit', 'overloaded', 'server_error', 'authentication_failed',
-                'billing_error', 'invalid_request', 'model_not_found', 'max_output_tokens',
-                'oauth_org_not_allowed', 'account_on_hold', 'unknown', 'unrecognised',
-            ]);
+            $update['api_error_type'] = $e->enum('api_error_type');
         }
 
         // A SESSION CLOSE NEWER THAN THIS EVENT HAS ALREADY BEEN APPLIED (card#11561), so in order
@@ -659,7 +650,7 @@ class Projector
             'descriptor' => $e->str('descriptor', 200),
             'descriptor_truncated' => (bool) Wire::field($e->data, 'descriptor_truncated'),
             'purpose' => $e->str('purpose', 120),
-            'agent_scope' => $e->enum('agent_scope', ['main', 'subagent']),
+            'agent_scope' => $e->enum('agent_scope'),
             'parent_call_id' => $e->conforming('parent_call_id', Wire::ULID),
             'harness_call_ref' => $e->conforming('harness_call_ref', Wire::HARNESS_CALL_REF),
             'synthesized' => (bool) Wire::field($e->data, 'synthesized'),
@@ -718,30 +709,21 @@ class Projector
         }
 
         $call = $this->call($e->seatRef, $callId);
-        $match = $e->enum('match', [
-            'harness_ref', 'sole_open', 'lifo_tool_name', 'agent_id', 'tombstone_ref',
-            'synthesized', 'reap',
-        ]);
+        $match = $e->enum('match');
 
         $close = [
             'closed_at' => $e->eventTime,
             'closed_received_at' => $e->receivedAt,
-            'outcome' => $e->enum('outcome', ['completed', 'failed', 'aborted']),
-            'abort_reason' => $e->enum('abort_reason', [
-                'session_cleared', 'session_ended', 'turn_boundary', 'api_error', 'interrupted',
-                'reporter_restart',
-            ]),
+            'outcome' => $e->enum('outcome'),
+            'abort_reason' => $e->enum('abort_reason'),
             'duration_ms' => $e->int('duration_ms'),
-            'duration_source' => $e->enum('duration_source', ['harness', 'index', 'none']),
+            'duration_source' => $e->enum('duration_source'),
             'match_kind' => $match,
         ];
 
         // SET rather than defaulted, so § 6.4's own `DEFAULT 'post_tool_use'` is the one home of
         // that default and this class does not carry a second copy of it.
-        $closeSource = $e->enum('close_source', [
-            'post_tool_use', 'post_tool_use_failure', 'reap_session_boundary',
-            'reap_turn_boundary', 'reap_reporter_restart', 'subagent_stop_hook',
-        ]);
+        $closeSource = $e->enum('close_source');
 
         if ($closeSource !== null) {
             $close['close_source'] = $closeSource;
@@ -894,18 +876,12 @@ class Projector
         $close = [
             'closed_at' => $e->eventTime,
             'closed_received_at' => $e->receivedAt,
-            'outcome' => $e->enum('outcome', ['completed', 'failed', 'aborted']),
-            'abort_reason' => $e->enum('abort_reason', [
-                'session_cleared', 'session_ended', 'turn_boundary', 'api_error', 'interrupted',
-                'reporter_restart',
-            ]),
+            'outcome' => $e->enum('outcome'),
+            'abort_reason' => $e->enum('abort_reason'),
             'duration_ms' => $e->int('duration_ms'),
         ];
 
-        $closeSource = $e->enum('close_source', [
-            'post_tool_use', 'post_tool_use_failure', 'reap_session_boundary',
-            'reap_turn_boundary', 'reap_reporter_restart', 'subagent_stop_hook',
-        ]);
+        $closeSource = $e->enum('close_source');
 
         if ($closeSource !== null) {
             $close['close_source'] = $closeSource;
@@ -967,7 +943,7 @@ class Projector
             return;
         }
 
-        $state = $e->enum('activity_state', KindRegistry::KINDS['subagent.activity']['enums']['activity_state']['members']);
+        $state = $e->enum('activity_state');
         $call = $this->call($e->seatRef, $callId);
 
         if ($state === null || $call === null || $call->closed_at !== null || ! $call->is_dispatch) {
@@ -1054,7 +1030,7 @@ class Projector
             'context_used_pct' => Wire::field($e->data, 'used_pct'),
             'context_used_tokens' => $e->int('used_tokens'),
             'context_total_tokens' => $e->int('total_tokens'),
-            'context_source' => $e->enum('used_pct_source', ['harness', 'computed']),
+            'context_source' => $e->enum('used_pct_source'),
             'context_sampled_at' => $e->eventTime,
             'context_sampled_received_at' => $e->receivedAt,
             'model_label' => $e->str('model_label', 48),
@@ -1127,10 +1103,8 @@ class Projector
             'seat_ref' => $e->seatRef,
             'session_ref' => $sessionRef,
             'request_id' => $requestId,
-            'source' => $e->enum('source', ['permission_request_hook', 'notification_hook']),
-            'notification_kind' => $e->enum('notification_kind', [
-                'permission_required', 'input_awaited', 'elicitation',
-            ]),
+            'source' => $e->enum('source'),
+            'notification_kind' => $e->enum('notification_kind'),
             'call_id' => $e->conforming('call_id', Wire::ULID),
             // NO CEILING IS MATERIALIZED (card#9527). The request stays open until the seat says
             // something: § 4.4's exits are all events, and none of them is a clock.
@@ -1175,12 +1149,8 @@ class Projector
 
         DB::table('attention_requests')->where('id', $request->id)->update([
             'resolved_at' => $e->eventTime,
-            'resolution' => $e->enum('resolution', [
-                'granted', 'denied', 'human_input', 'session_ended', 'timeout',
-            ]),
-            'resolution_source' => $e->enum('resolution_source', [
-                'permission_denied_hook', 'call_close', 'user_prompt_submit', 'session_end', 'timeout',
-            ]),
+            'resolution' => $e->enum('resolution'),
+            'resolution_source' => $e->enum('resolution_source'),
             'waited_ms' => $waited,
             'applied_event_time' => $e->eventTime,
             'applied_seq_epoch' => $e->seqEpoch,
@@ -1277,13 +1247,9 @@ class Projector
             // so a value off the pattern — a non-ASCII one would fail the ASCII column and take the
             // whole heartbeat with it (card#9346) — reaches the column as `null` and is counted
             // `format_refused.<field>`. The pattern is `Slug::AGENT_NAME`, which carries D1 § 6.14's
-            // 48 B bound; the check's member set is READ from the ingest's registry, not restated
-            // here — `EventSchemaDriftTest` holds that registry to D1 § 6.14.
+            // 48 B bound.
             'protocol_agent_name' => $e->conforming('protocol_agent_name', Slug::AGENT_NAME),
-            'protocol_agent_name_check' => $e->enum(
-                'protocol_agent_name_check',
-                KindRegistry::KINDS['reporter.heartbeat']['enums']['protocol_agent_name_check']['members'],
-            ),
+            'protocol_agent_name_check' => $e->enum('protocol_agent_name_check'),
             // card#11144: the roster entry's ROLE the reporter relays (D1 § 3.1), last heartbeat's
             // value verbatim under the same rules as the pair above — heartbeat-only, an omitted key
             // writes `null`, and the name's own slug pattern and bound hold it (D1 § 6.14).
@@ -1291,12 +1257,9 @@ class Projector
             // card#12239: the seat's DECLARED roundtable name and its check against the same config's
             // `cross_project.identity` (D1 § 3.1's *`roundtable_agent_name`*), under exactly the rules
             // of the name pair above — heartbeat-only, an omitted key writes `null`, the name's slug
-            // pattern and bound hold it, and the check's member set is read from the registry.
+            // pattern and bound hold it.
             'roundtable_agent_name' => $e->conforming('roundtable_agent_name', Slug::AGENT_NAME),
-            'roundtable_agent_name_check' => $e->enum(
-                'roundtable_agent_name_check',
-                KindRegistry::KINDS['reporter.heartbeat']['enums']['roundtable_agent_name_check']['members'],
-            ),
+            'roundtable_agent_name_check' => $e->enum('roundtable_agent_name_check'),
             'board_user_declared' => $boardUser,
             'board_fingerprint_declared' => $boardUser === null ? null : $fingerprint,
             'reporter_uptime_s' => $e->int('uptime_s'),
