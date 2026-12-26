@@ -1,5 +1,5 @@
-# release-facts.yml — run `bin/release-facts.py` on every PR and push, and prove its selftest can fail
-# (card#9684).
+# release-facts.yml — run `bin/release-facts.py` on every PR and on every push to `main`, and prove its
+# selftest can fail (card#9684).
 #
 # WHAT IT DOES. Runs the reporter's hermetic selftest, then the reporter itself over this checkout, and
 # puts the report in the job log and the run's step summary. The report is `bin/release-facts.py`'s
@@ -30,7 +30,13 @@ on:
   pull_request:
     types: [opened, reopened, synchronize]
   push:
-    branches: [dev, main]
+    branches: [main]
+
+# A newer run for the same pull request cancels the older one. Every other event gets a group of its
+# own (`github.run_id`), so a push run is never cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read

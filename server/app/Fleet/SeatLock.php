@@ -19,6 +19,14 @@ use Illuminate\Support\Facades\DB;
  * re-issue path held `seats` and waited on `seat_state` while `SeatRetirement` held `seat_state` and
  * waited on `seats`, and MariaDB broke the cycle with `1213`.
  *
+ * THE SEAT'S `ingest_tokens` ROWS COME AFTER BOTH. `SeatTokens::issue()` inserts one and `SeatRetirement` revokes
+ * the active ones, each once it holds the pair, so a token racing a retirement is revoked by it or refused.
+ * `SeatTokens::revoke()` locks the `seats` row first, not through this class, although it does not write it: the
+ * foreign key check on its write locks that row, which a retirement of the seat may hold while it waits for the
+ * token. It never needs `seat_state`, so it closes no cycle and does not wait for a fold or a rebuild. The ingest's
+ * `last_used_at` stamp takes no seat lock: it is one autocommitted statement on columns in no index, so it holds
+ * the token's row and waits on nothing else.
+ *
  * WHO CALLS THIS. `SeatTokens::issue()` (re-issue of an existing seat), `SeatRetirement` (the act) and
  * `SeatMove` (a room move, card#13117).
  * The population is re-derived, not listed: `git grep -nE "lockForUpdate|FOR UPDATE|sharedLock" --

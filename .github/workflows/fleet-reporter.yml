@@ -36,7 +36,7 @@ on:
       - 'server/app/Ingest/**'
       - 'server/app/Fold/StateRecompute.php'
   push:
-    branches: [dev, main]
+    branches: [main]
     paths:
       - 'fleet-reporter/**'
       - '.github/workflows/fleet-reporter.yml'
@@ -52,23 +52,31 @@ on:
       - 'server/app/Ingest/**'
       - 'server/app/Fold/StateRecompute.php'
 
+# A newer run for the same pull request cancels the older one. Every other event gets a group of its
+# own (`github.run_id`), so a push run is never cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 
 jobs:
+  # THE LINUX SUITES, ONE JOB EACH SO THEY RUN SIDE BY SIDE: `acceptance`, `latency-gate` and
+  # `install-suite-linux`. Each suite makes its own fixtures and removes them, and none reads a file, a
+  # process or any state another leaves.
   acceptance:
     runs-on: ubuntu-latest
-    # The suite runs twice below (about 25 minutes each on a loaded host, measured for card#12180), so the bound
-    # is generous; a run past it is hung, not slow.
-    timeout-minutes: 90
+    # Several times the suite's usual run; a run past it is hung, not slow.
+    timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          # FULL HISTORY, because AT-28 Case F runs the PREVIOUS build (the reporter before card#12180,
-          # read with `git show <commit>:fleet-reporter/fleet-reporter.js`) to write the state.json and spool
-          # the upgrade is tested against. A shallow clone lacks that commit, and the suite then reports the
-          # case NOT MEASURED rather than passing it.
+          # FULL HISTORY, because the suite reads earlier builds of the reporter out of git
+          # (`git show <commit>:fleet-reporter/fleet-reporter.js`): AT-28 Case F, for one, has the previous
+          # build write the state.json and spool the upgrade is tested against. A shallow clone lacks
+          # those commits, and the suite then cannot measure those cases.
           fetch-depth: 0
 
       # NO setup-node STEP, deliberately, matching how card-token-lint.yml treats python3: the
@@ -77,6 +85,48 @@ jobs:
       # and the suite's latency block measures the interpreter's own baseline on whatever
       # runner it lands on rather than assuming one — so a runner image bump moves the measured
       # baseline and the assertion with it, instead of silently invalidating a hard-coded number.
+      - name: Record the interpreter the suite will measure against
+        run: node --version && python3 --version && openssl version
+
+      # The acceptance suite: RED plants for every safety property, then the real reporter.
+      # Latency is MEASURED here and asserted in the `latency-gate` job, not this one — see
+      # fleet-reporter/README.md § Decisions for the measurements behind that split.
+      - name: Acceptance suite (hermetic — TLS stub on loopback, no credential, no network)
+        run: python3 fleet-reporter/fleet-reporter.selftest.py
+
+  # THE LATENCY GATE, ALONE ON ITS MACHINE. P-5 is a real requirement and it does have a gate — it
+  # just cannot share a machine with anything else, because the measurement is load-sensitive
+  # enough that a concurrent step turns it into a coin flip. ADD NO OTHER SUITE TO THIS JOB: an
+  # otherwise-idle runner is what makes its verdict mean something. It re-runs the WHOLE acceptance
+  # suite, because the suite has no way to run the latency legs alone.
+  latency-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          # Full history for the same reason as `acceptance`: this is the same suite.
+          fetch-depth: 0
+
+      - name: Record the interpreter the suite will measure against
+        run: node --version && python3 --version && openssl version
+
+      - name: Latency gate (P-5, asserted — runs alone so the measurement is about the code)
+        run: FLEET_REPORTER_PERF=1 python3 fleet-reporter/fleet-reporter.selftest.py
+
+  # THE INSTALLER'S SUITE ON LINUX, and the two checks too short to need a machine of their own.
+  install-suite-linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          # Full history: the install suite reads the runbook at 188e5fce (R-lin-1) and the previous
+          # release's reporter out of git.
+          fetch-depth: 0
+
       - name: Record the interpreter the suite will measure against
         run: node --version && python3 --version && openssl version
 
@@ -100,47 +150,30 @@ jobs:
               sys.exit(1)
           PY
 
-      # THE INSTALLER'S SUITE (card#7336, card#12571), before the long one: it takes minutes, not tens of
-      # them. It drives `install.js` in throwaway HOMEs against TLS stubs and a stub `crontab`: a fresh
-      # install from a token file, a second run, upgrades from the layout install.sh left, rotation, sites,
-      # uninstall, and each RED of D6 § 7 it owns. It records every exec of the install with strace, to show
-      # the token in no argv or environment; the suite refuses to run without strace rather than skip that
-      # check, so the step installs it when the image lacks it. R-lin-1 reads the runbook at 188e5fce from
-      # this clone's history, which the full-history checkout above provides. Its docstring owns what it
-      # proves; the `install-suite-windows` and `install-suite-macos` jobs below run it there.
+      # THE INSTALLER'S SUITE. It drives `install.js` in throwaway HOMEs against TLS stubs and a stub
+      # `crontab`: a fresh install from a token file, a second run, upgrades from the layout install.sh
+      # left, rotation, sites, uninstall, and each RED of D6 § 7 it owns. It records every exec of the
+      # install with strace, to show the token in no argv or environment; the suite refuses to run without
+      # strace rather than skip that check, so the step installs it when the image lacks it. Its docstring
+      # owns what it proves; the `install-suite-windows` and `install-suite-macos` jobs below run it there.
       - name: Install suite (hermetic — throwaway HOME, stub crontab, TLS stub on loopback)
         run: |
           command -v strace > /dev/null || { sudo apt-get update -q && sudo apt-get install -y -q strace; }
           python3 fleet-reporter/install.selftest.py
 
-      # The acceptance suite: RED plants for every safety property, then the real reporter.
-      # Latency is MEASURED here and asserted in the step below, not this one — see
-      # fleet-reporter/README.md § Decisions for the measurements behind that split.
-      - name: Acceptance suite (hermetic — TLS stub on loopback, no credential, no network)
-        run: python3 fleet-reporter/fleet-reporter.selftest.py
-
       # THE LIGHT HOOKS (D1 § 2.4), Linux's alone: the shell step under dash and `bash --posix`, the in-memory tray
-      # under /dev/shm, and the flusher's drain of it. It takes minutes; its docstring owns what it proves.
+      # under /dev/shm, and the flusher's drain of it. Its docstring owns what it proves.
       - name: Light hook suite (hermetic — throwaway seats, no network)
         run: python3 fleet-reporter/light-hook.selftest.py
-
-      # THE LATENCY GATE, ON ITS OWN, SEQUENTIALLY. P-5 is a real requirement and it does have a
-      # gate — it just cannot share a run with anything else, because the measurement is
-      # load-sensitive enough that a concurrent step turns it into a coin flip. Running it as a
-      # separate step on an otherwise-idle job is what makes its verdict mean something. It
-      # re-runs the WHOLE suite — the suite has no way to run the latency legs alone — which doubles the job's
-      # time (about 25 minutes a run since card#12180's AT-28); that is the price of a number that can be trusted.
-      - name: Latency gate (P-5, asserted — runs alone so the measurement is about the code)
-        run: FLEET_REPORTER_PERF=1 python3 fleet-reporter/fleet-reporter.selftest.py
 
   # THE INSTALLER ON WINDOWS AND macOS (card#12571, D6 § 3.3 and § 7). `install.js` is one implementation for
   # three operating systems, and its Windows legs (the owner-only ACL through PowerShell and icacls, the
   # quoted forward-slash hook form, the installer's own flusher start, the roaming refusal) and its macOS legs
   # (the launchd plist and its loaded states against a stub `launchctl`, the gui-domain refusal, `ps` for
-  # flusher control) only run on those runners. The suite is the same file the Linux job runs; each check
+  # flusher control) only run on those runners. The suite is the same file `install-suite-linux` runs; each check
   # names the D6 id it implements, and the ids a runner cannot measure are printed NOT MEASURED there, never
   # passed (the strace leg is Linux's). The latency gate stays Linux-only. No setup-node or setup-python:
-  # the runners' stock `node` and Python are the dependency, as in the job above.
+  # the runners' stock `node` and Python are the dependency, as in the jobs above.
   #
   # TWO PLAIN JOBS, NOT A MATRIX, deliberately: a matrix job's status context is `install-suite (<os>)`,
   # never its job id, so no ruleset could require it by the id `bin/release-facts.py` joins on, and that

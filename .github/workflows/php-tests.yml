@@ -1,20 +1,29 @@
 # php-tests.yml — actually run `server/`'s PHPUnit suite, against MariaDB, on every PR and on every
-# push to a long-lived branch. card#7344's PHP half; card#9250 brought MariaDB into CI; card#9328
+# push to `main`. card#7344's PHP half; card#9250 brought MariaDB into CI; card#9328
 # made it the only engine the suite runs on.
 #
 # ⭐ ONE ENGINE. MariaDB is the only store this application supports — production, sandbox, CI and
 # local development alike. **SQLite is not a supported configuration** (`docs/PLAN.md` D-15 and its
-# card#9328 amendment, the operator's ruling). `php-tests` runs every migration and the whole
-# suite against a pinned MariaDB service container.
+# card#9328 amendment, the operator's ruling). This workflow runs every migration and the whole
+# suite against pinned MariaDB service containers.
 #
-# WHAT IT DOES. Installs PHP with `pdo_mysql` (and no SQLite driver), restores composer's download
-# cache, installs `server/`'s dependencies from `composer.lock`, asserts that the suite REFUSES BY
+# HOW THE SUITE IS SPLIT. The `php-suite-<n>` jobs each run one part of the suite, side by side, each
+# on a MariaDB of its own; `tools/suite-parts.php` says which test file is in which part, and a new
+# test file needs no edit here. `php-tests` is the one check that speaks for all of them: it is red
+# unless every part succeeded. The checks that ask about the repository or the migrations rather than
+# about a part's run are in the first part only, among them the one that the parts together are the
+# whole suite.
+#
+# WHAT A PART DOES, the first one all of it. Installs PHP with `pdo_mysql` (and no SQLite driver),
+# restores composer's download cache, installs `server/`'s dependencies from `composer.lock` (the
+# first part checks that lock against `composer.json`), asserts that the suite REFUSES BY
 # NAME while there is still no `.env` on disk — the configuration every fresh checkout is in, and
 # the one this lane used to test by nothing (card#9754) — makes a `.env` from the committed
 # template and asserts the template still selects the only supported engine, mints an `APP_KEY`,
 # proves the server is MariaDB at § 6.1's floor and the schema empty, runs every migration and
-# proves they landed there, empties the schema again, and runs **the repo's own `composer test`
-# script** — `artisan config:clear` then `artisan test` — then proves the SUITE landed there too.
+# proves they landed there, empties the schema again, and runs its test files through **the repo's
+# own `composer test` script** — `artisan config:clear` then `artisan test` — then proves the SUITE
+# landed there too and prints the classes that took the longest.
 # It does not spell out a phpunit command line: `server/composer.json` already owns what "run the
 # tests" means here, and a second spelling in CI is a second thing to keep in step with it.
 #
@@ -83,9 +92,8 @@
 #     to the exact minimum would surface — without freezing this lane on a PHP that has stopped
 #     receiving security patches, and without depending on `setup-php` resolving an exact patch
 #     level.
-#     Widening to several versions means a matrix, and a matrix multiplies the check CONTEXT
-#     (`php-tests (8.4)`, `php-tests (8.5)`, …) — a required-check-list question, not a free
-#     change. One version, one context, on purpose.
+#     Widening to several versions means running every part once per version, and GitHub limits how
+#     many jobs run at once. One version, on purpose.
 #
 #   * **TLS, `down()`, and concurrency on the store.** The engine itself IS covered, and so is the
 #     session time zone: `server/config/database.php`'s `timezone` key sets it on every connection and
@@ -115,15 +123,28 @@ on:
   pull_request:
     types: [opened, reopened, synchronize]
   push:
-    branches: [dev, main]
+    branches: [main]
+
+# A newer run for the same pull request cancels the older one. Every other event gets a group of its
+# own (`github.run_id`), so a push run is never cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
+# How many parts the suite is split into. Each part is one `php-suite-<n>` job below, and `php-tests`
+# is red while the jobs it reads are not exactly this many. Keep it low: every part is a job
+# counted against GitHub's limit on jobs running at once.
+env:
+  SUITE_PARTS: 4
+
 jobs:
-  # The job id is the status-check CONTEXT a ruleset matches — never the workflow's display
-  # name. Keep it stable: renaming it silently un-requires the check wherever it is required.
-  php-tests:
+  # One job per part, all of them this one: the others are aliases of it, and a job takes its part from
+  # the number its id ends in. Plain jobs and not a matrix, because `bin/release-facts.py` requires every
+  # job a pull request runs to report under its own job id.
+  php-suite-1: &part
     runs-on: ubuntu-latest
 
     # ⛔ THE TAG IS A LITERAL BECAUSE IT CANNOT BE ANYTHING ELSE — `services:` is resolved before
@@ -238,6 +259,7 @@ jobs:
       # ⚠ It is NOT the floor check. It was CLEAN for the whole time card#9203's defect was live:
       # the hash matched, and composer.json's declared platform simply could not install the lock.
       - name: The lock must be in step with composer.json
+        if: endsWith(github.job, '-1')
         working-directory: server
         run: composer validate --strict --no-check-publish
 
@@ -286,6 +308,7 @@ jobs:
       # source rather than what the suite DOES, and the thing being checked is the suite's behaviour
       # in a configuration, not the presence of an `if`.
       - name: With no server/.env the suite refuses by name
+        if: endsWith(github.job, '-1')
         working-directory: server
         env:
           # ⛔ THE PIN IS THE FIRST LINE OF THE REFUSAL, AND IT CARRIES NO PATH. The guard prints the
@@ -335,6 +358,7 @@ jobs:
       # still possible and now points the other way. Its sibling for `phpunit.xml`'s declaration is
       # `Tests\Feature\DatabasePinTest`, which the export hides in the same way.
       - name: The committed template selects the only supported engine
+        if: endsWith(github.job, '-1')
         working-directory: server
         run: grep -qx 'DB_CONNECTION=mysql' .env || { echo "::error::server/.env.example no longer sets DB_CONNECTION=mysql. MariaDB, through Laravel's mysql connection, is the only supported engine (docs/PLAN.md D-15; SQLite is not a supported configuration, card#9328)."; grep -n '^DB_CONNECTION=' .env; exit 1; }
 
@@ -344,10 +368,17 @@ jobs:
         working-directory: server
         run: php artisan key:generate
 
+      # A test that is in no part would go unrun with every part green, so the parts are compared with
+      # what `phpunit.xml` selects, test by test.
+      - name: The parts together are the whole suite
+        if: endsWith(github.job, '-1')
+        run: php tools/suite-parts.php check "$SUITE_PARTS"
+
       # ⭐ THE CONTROL HALF. A measured-empty schema is what makes the measured-non-empty one
       # after the migration mean anything; without it "there are tables" is satisfied by tables
       # that were already there. It also gates on the engine and on § 6.1's version floor, so a
-      # wrong server fails here rather than three steps later inside a migration error.
+      # wrong server fails here rather than three steps later inside a migration error. In the parts
+      # that skip the migration steps it is the control for the suite's own migration below.
       - name: The store is MariaDB at the pinned floor, and it is empty
         run: php tools/ci-store-probe.php --expect-tables=none
 
@@ -355,10 +386,12 @@ jobs:
       # run on. `--force` because artisan's destructive-command guard prompts without it on a
       # non-interactive runner.
       - name: Run every migration against MariaDB
+        if: endsWith(github.job, '-1')
         working-directory: server
         run: php artisan migrate --force
 
       - name: The migrations landed on MariaDB
+        if: endsWith(github.job, '-1')
         run: php tools/ci-store-probe.php --expect-tables=some
 
       # The control half again, for the suite this time. `db:wipe` empties the schema so that the
@@ -366,19 +399,52 @@ jobs:
       # which is the only proof available from outside the PHP process that the suite resolved to
       # this store; `Tests\TestCase`'s guard is the proof from inside it.
       - name: Empty the schema so the suite's own migration is the thing measured
+        if: endsWith(github.job, '-1')
         working-directory: server
         run: php artisan db:wipe --force
 
       - name: The schema is empty again before the suite runs
+        if: endsWith(github.job, '-1')
         run: php tools/ci-store-probe.php --expect-tables=none
 
       # The repo's own entry point, not a hand-rolled phpunit invocation. `config:clear` is the
       # first half of that script and it is not ceremony: a stale `bootstrap/cache/config.php`
       # outranks every `<env>` in phpunit.xml, which is how a suite ends up asserting against a
       # configuration nobody can see.
-      - name: Run the test suite
+      - name: Run this part of the test suite
         working-directory: server
-        run: composer test
+        run: |
+          files="$(php ../tools/suite-parts.php files "${GITHUB_JOB##*-}" "$SUITE_PARTS")"
+          # shellcheck disable=SC2086  # one argument per file
+          composer test -- --log-junit "$RUNNER_TEMP/junit.xml" $files
 
       - name: The suite ran against MariaDB
         run: php tools/ci-store-probe.php --expect-tables=some
+
+      # For judging by eye whether the parts still take about the same time.
+      - name: The slowest classes of this part
+        run: php tools/suite-parts.php slowest "$RUNNER_TEMP/junit.xml"
+
+  php-suite-2: *part
+  php-suite-3: *part
+  php-suite-4: *part
+
+  # The job id is the status-check CONTEXT a ruleset matches — never the workflow's display
+  # name. Keep it stable: renaming it silently un-requires the check wherever it is required.
+  #
+  # `always()` because GitHub counts a skipped required job as passing, and without it this job is
+  # skipped whenever a part fails. `needs` holds one result per part: `success`, `failure`,
+  # `cancelled` or `skipped`.
+  php-tests:
+    needs: [php-suite-1, php-suite-2, php-suite-3, php-suite-4]
+    if: always()
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Every part of the suite succeeded
+        env:
+          PARTS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$PARTS"
+          jq -e --argjson parts "$SUITE_PARTS" 'length == $parts and all(.[]; .result == "success")' <<<"$PARTS" >/dev/null ||
+            { echo "::error::php-tests needs $SUITE_PARTS parts of the suite, every one of them a success; the lines above are what it got."; exit 1; }

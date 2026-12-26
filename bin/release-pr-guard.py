@@ -306,11 +306,9 @@ which doc owns it, not to pretend it was derived.
 ⚠ THE INTEGRATION BRANCH WAS LOOKED FOR AND IS NOT THERE, which is why R6's is a literal while
 the RELEASE branch next to it is derived. `.release-pr.json`'s `_note` explicitly refuses a
 `dev_branch` key ("nothing here reads them today … a second copy would be free to drift"), and
-`branches: [dev, main]` appears across this repo's workflow triggers as an ALLOWLIST of two —
-which states that pushes to either are built, not which one is the integration branch. Deriving
-it by eliminating the release branch from those lists would be clever, would depend on every one
-of those files keeping the same shape, and would answer a question none of them asks. The named
-literal below, with its owning prose section cited, is the honest form.
+no workflow states it either: their push triggers name the release branch alone, and a schedule
+that lists both branches does not say which one is the integration branch. The named literal
+below, with its owning prose section cited, is the honest form.
 
 SEMVER: TWO DIFFERENT QUESTIONS, DELIBERATELY ANSWERED BY TWO DIFFERENT THINGS. "Is this an
 accepted spelling?" is the repo's ruling and comes from the extracted regex. "Which of these

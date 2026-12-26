@@ -386,7 +386,7 @@ batch (`docs/design/FLOOR.md § 3.4`) — a new seat under *unassigned*, on a fl
 is placed in a room. A seat that already holds a token gets a second one beside it,
 which is a rotation: revoke the old prefix on the same page once the seat's config holds the new one.
 A revoked token is refused on the seat's next request, and the list keeps who revoked it and when;
-a revocation takes no reason. A retired seat is refused a token; its replacement takes a new seat id. The same act runs from a
+a revocation takes no reason. Retiring an agent revokes all its tokens for good. A retired seat is refused a token; its replacement takes a new seat id. The same act runs from a
 shell as `php artisan mezzanine:ingest-token:issue <seat_id>` and
 `mezzanine:ingest-token:revoke <prefix>`.
 
