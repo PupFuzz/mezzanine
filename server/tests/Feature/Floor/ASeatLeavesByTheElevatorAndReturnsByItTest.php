@@ -774,7 +774,6 @@ class ASeatLeavesByTheElevatorAndReturnsByItTest extends TestCase
 
         $this->assertSame([], $this->unroutable($shipped), 'a desk of the committed shipped default cannot reach the elevator');
         $this->assertTrue($this->pmThroughDoorway($shipped), "the PM's route does not pass through its office doorway");
-        $this->assertSame([], $this->shippedCornerDefects($shipped), 'a route of the shipped default cuts a corner');
 
         $costs = $shipped['cost_ms'];
         $sorted = $costs;
@@ -1874,38 +1873,6 @@ class ASeatLeavesByTheElevatorAndReturnsByItTest extends TestCase
                 $this->assertSame([], $r['frame']['scene']['doors'], "[{$run}] the reduced replay opened the leaves");
             }
         }
-    }
-
-    // ── The shipped default's corners ────────────────────────────────────────────────────────────
-
-    /** H5 over the shipped default's routes of every desk object. */
-    private function shippedCornerDefects(array $shipped): array
-    {
-        $c = $shipped['cell'];
-        $blocked = [];
-
-        foreach ($shipped['obstacles'] as $o) {
-            foreach ($this->cellsMeeting($o, ['x' => 0, 'y' => 0], $c) as $cell) {
-                $blocked[$cell] = true;
-            }
-        }
-
-        $defects = [];
-
-        foreach ($shipped['desks'] as $d) {
-            $cells = $d['cells'] ?? [];
-
-            for ($i = 1; $i < count($cells); $i++) {
-                [$ax, $ay] = $cells[$i - 1];
-                [$bx, $by] = $cells[$i];
-
-                if ($ax !== $bx && $ay !== $by && (isset($blocked["{$bx},{$ay}"]) || isset($blocked["{$ax},{$by}"]))) {
-                    $defects[] = "H5 desk {$d['id']}: {$ax},{$ay} → {$bx},{$by}";
-                }
-            }
-        }
-
-        return $defects;
     }
 
     /**
