@@ -97,17 +97,14 @@ jobs:
   # THE LATENCY GATE, ALONE ON ITS MACHINE. P-5 is a real requirement and it does have a gate — it
   # just cannot share a machine with anything else, because the measurement is load-sensitive
   # enough that a concurrent step turns it into a coin flip. ADD NO OTHER SUITE TO THIS JOB: an
-  # otherwise-idle runner is what makes its verdict mean something. It re-runs the WHOLE acceptance
-  # suite, because the suite has no way to run the latency legs alone.
+  # otherwise-idle runner is what makes its verdict mean something. FLEET_REPORTER_PERF=1 runs the suite's
+  # latency legs alone, with their limits asserted; the rest of the suite is the `acceptance` job's.
   latency-gate:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          # Full history for the same reason as `acceptance`: this is the same suite.
-          fetch-depth: 0
 
       - name: Record the interpreter the suite will measure against
         run: node --version && python3 --version && openssl version
