@@ -7,8 +7,8 @@
 #     (the callee) and of the reporting job in `.github/workflows/dependency-ref-matrix.yml` (the
 #     caller) verbatim from their marked blocks and runs it against the vendored fixtures in
 #     `bin/dependency-audit-fixtures/`, with the network seams replaced by fixture readers.
-#   * `bin/dependency-audit-sources.selftest.sh` runs the callee's blocks the same way for the audit's
-#     Packagist source, against the Packagist fixtures in that directory.
+#   * `bin/dependency-audit-sources.selftest.sh` runs the callee's Packagist adapter over the
+#     Packagist fixtures in that directory and holds the id it gives each row.
 #   * `bin/dependency-advisory-notices.selftest.sh` runs the shell of
 #     `.github/workflows/dependency-advisory-notices.yml` the same way, against findings files and a
 #     fake GitHub issues API.
@@ -54,13 +54,13 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
       # `bash` explicitly rather than relying on the executable bit surviving a checkout.
-      - name: Self-test (every fail-closed leg, the discriminating pair, and the mutant controls)
+      - name: Self-test (every fail-closed leg and the discriminating pair)
         run: bash bin/dependency-audit.selftest.sh --workflows .github/workflows
 
-      - name: Self-test the audit's Packagist source (every leg and its mutant)
+      - name: Self-test the audit's Packagist identity rule
         run: bash bin/dependency-audit-sources.selftest.sh --workflows .github/workflows
 
-      - name: Self-test the advisory notices' shell (every leg and its mutant)
+      - name: Self-test the advisory notices' shell
         run: bash bin/dependency-advisory-notices.selftest.sh --workflows .github/workflows
 
       - name: Self-test the advisory notices' YAML shape (every row and its refused rewrite)

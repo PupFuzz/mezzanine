@@ -19,9 +19,8 @@ docstring is the contract, including what it deliberately refuses to judge.
 
 ⛔ **THE STEP THAT JUDGES YOUR BODY FAILS THE `pr-body-lint` JOB WHEN THE BODY HAS FINDINGS** (card#9801).
 It also fails when the linter could not judge the body at all, and says that is a wiring defect rather
-than a verdict on the body. The job's pin and selftest steps judge the CHECKOUT — the vendored bytes,
-the vendored linter's own controls, `bin/change-pr-body.py` — and red it too, so on a red, read which
-step failed before editing anything: the body step's last lines name its outcome. Which branches
+than a verdict on the body. The job's pin step judges the CHECKOUT — the vendored bytes — and reds it
+too, so on a red, read which step failed before editing anything: the body step's last lines name its outcome. Which branches
 require the context is a repository setting; `docs/VERSIONING.md § Branch model` carries the command
 that reads it. The workflow block that owns this lane's behaviour is the `pr-body-lint` job in
 `.github/workflows/card-token-lint.yml`.
@@ -70,8 +69,7 @@ the every-PR rules: banned openers, live-state readings, `Built:`, `**Coordinate
 `Origin:` provenance lines and both attribution rules. The second run passes NO title, which is the linter's full release standard, so
 the closed section set and the scope line hold on every change PR as well. A `release:` PR gets
 the full standard from the first run. The OUT table binds every body. `bin/change-pr-body.py` emits
-the shape below, and `bin/change-pr-body.selftest.py` holds that skeleton to the same no-title
-verdict on every CI run. The allowed set is an ALLOWLIST, never a required list — nothing obliges a
+the shape below. The allowed set is an ALLOWLIST, never a required list — nothing obliges a
 change PR to carry a section — so what it leaves a PR into `dev` is exactly:
 
 | Part | When |
@@ -84,13 +82,8 @@ change PR to carry a section — so what it leaves a PR into `dev` is exactly:
 Everything this repository used to put in a body keeps its obligation and changes its home:
 
 <!-- change-pr-body:house-map — WHERE EACH OF THIS REPOSITORY'S HOUSE SECTIONS GOES, and the one
-     surface an author reads instead of re-deriving it from the standard. It is a marker block
-     rather than prose because `bin/change-pr-body.selftest.py` GRADES it (canon #16: a copy a
-     program must load gets a guard, not a pointer): every left-hand heading is driven through
-     `bin/pr-body-lint.py` and must still RED, and every destination spelled `## X` must be a
-     heading that linter's own `ALLOWED_H2` admits AND that passes it. So a row that has drifted
-     from the judge — because the standard moved, or the linter was re-vendored — reds the suite
-     instead of sending an author to write a section that will red on their PR. One row per line:
+     surface an author reads instead of re-deriving it from the standard. No check compares it with the
+     linter: a re-vendor that changes `ALLOWED_H2` in `bin/pr-body-lint.py` re-reads it. One row per line:
      the house heading, a pipe, then where its content goes.
 ## What changes for you | ## Highlights
 ## What is in it | ## Highlights

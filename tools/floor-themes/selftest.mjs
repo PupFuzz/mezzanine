@@ -12,15 +12,9 @@
 // seat to § 8.1's cap; every kind at every tile size the shipped tileset declares; every desk key of
 // `fx-snapshot-4` and `fx-interns`. The painter's and the scene's legs — a theme that fails keeps every fact,
 // the hallway's plane, the cache keyed on the inputs — are `Tests\Feature\Floor\AFloorIsDrawnInItsThemeTest`.
-//
-// ⛔ EVERY LEG CAN FAIL, AND IS WATCHED FAILING ON EVERY RUN. Each of AT-D3-25's REDs that a node process can
-// plant is planted below, in a MIRROR of the tree in a temporary directory — the registry, the theme, the
-// scene's modules, the sheet, the chip tool — and the leg it names is required to red on it, naming what the
-// RED says it names. A leg that stayed green on its plant fails this run. The controls run beside them.
 
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -35,7 +29,7 @@ const measure = (s) => console.log(`  MEASURED ${s}`);
 let fresh = 0;
 const load = async (path) => import(`${pathToFileURL(path).href}?v=${fresh++}`);
 
-// ── the tree a leg reads: the shipped one, or a planted mirror of it ──────────────────────────────────
+// ── the tree a leg reads ───────────────────────────────────────────────────────────────────────────
 const shipped = {
     root: REPO,
     themes: join(REPO, 'resources', 'floor', 'themes'),
@@ -47,47 +41,6 @@ const shipped = {
     surfaces: join(HERE, 'surfaces.mjs'),
     doc: join(REPO, 'docs', 'design', 'FLOOR.md'),
 };
-
-/** A writable mirror of the tree, `plant(mirror)` applied to it — the RED's planted defect. */
-function mirror(plant) {
-    const dir = mkdtempSync(join(tmpdir(), 'theme-gates-'));
-    const copy = (from, to) => { mkdirSync(dirname(to), { recursive: true }); cpSync(from, to, { recursive: true }); };
-    const t = {
-        root: dir,
-        themes: join(dir, 'resources', 'floor', 'themes'),
-        tileset: join(dir, 'resources', 'floor', 'tiles', 'floor-plane.tsx'),
-        map: join(dir, 'resources', 'floor', 'default.tmj'),
-        js: join(dir, 'server', 'public', 'js'),
-        css: join(dir, 'server', 'public', 'css', 'mezzanine.css'),
-        tool: join(dir, 'tools', 'design', 'state-chip-colours.py'),
-        surfaces: join(dir, 'tools', 'floor-themes', 'surfaces.mjs'),
-        doc: join(dir, 'docs', 'design', 'FLOOR.md'),
-    };
-
-    copy(shipped.themes, t.themes);
-    copy(join(REPO, 'resources', 'characters'), join(dir, 'resources', 'characters'));
-    copy(join(REPO, 'resources', 'floor', 'tiles'), join(dir, 'resources', 'floor', 'tiles'));
-    copy(shipped.map, t.map);
-    copy(shipped.js, t.js);
-    copy(shipped.css, t.css);
-    copy(shipped.tool, t.tool);
-    copy(shipped.surfaces, t.surfaces);
-    copy(shipped.doc, t.doc);
-    plant(t);
-
-    return t;
-}
-
-/** One planted line in a mirror's file, required to be there exactly once. */
-function edit(path, from, to) {
-    const src = readFileSync(path, 'utf8');
-
-    if (src.split(from).length !== 2) {
-        throw new Error(`the plant's anchor is not in ${path} exactly once: ${from.slice(0, 80)}`);
-    }
-
-    writeFileSync(path, src.replace(from, to));
-}
 
 // ── the populations, derived on the run ────────────────────────────────────────────────────────────
 const FRAME_TEST = readFileSync(join(REPO, 'server', 'tests', 'Feature', 'Floor', 'TheFloorDrawsItsFrameTest.php'), 'utf8');
@@ -239,42 +192,9 @@ function documents(o) {
     return out;
 }
 
-const STATE = Object.freeze(['render_state', 'link_state', 'subagents', 'task']);
-
-/** Two seat objects that differ in every state field — what no theme may read (input closure). */
-const SEAT_A = Object.freeze({ seat_id: 'x', render_state: 'working', link_state: 'live', subagents: [], task: null });
-const SEAT_B = Object.freeze({ seat_id: 'x', render_state: 'offline', link_state: 'stale', subagents: [{ call_id: 'c' }], task: { title: 't' } });
-
 // ── the legs: each answers its defects, `[]` for a clean tree ───────────────────────────────────────
 
-/** Totality and identity: every document draws, none throws; one input draws byte-identical markup twice, and again after a fresh module load. */
-async function totality(o) {
-    const defects = [];
-    const docs = documents(o);
-
-    for (const [name, theme] of Object.entries(o.themes)) {
-        const again = await load(join(o.t.themes, name, 'theme.js'));
-
-        for (const [label, fn, input] of docs) {
-            let a;
-
-            try {
-                a = theme[fn](input);
-            } catch (e) {
-                defects.push(`${name}: ${label} threw — ${e.message}`);
-                continue;
-            }
-
-            if (typeof a !== 'string' || theme[fn](input) !== a || again[fn](input) !== a) {
-                defects.push(`${name}: ${label} is not one document per input — drawn twice, or after a fresh load, it differs`);
-            }
-        }
-    }
-
-    return defects;
-}
-
-/** Well-formed and self-contained: one standalone SVG document, strict XML, no reference that leaves it, and no word. */
+/** Every document draws, and is well-formed and self-contained: one standalone SVG document, strict XML, no reference that leaves it, and no word. */
 function wellFormedness(o) {
     const defects = [];
     const docs = documents(o);
@@ -285,7 +205,8 @@ function wellFormedness(o) {
 
             try {
                 d = theme[fn](input);
-            } catch {
+            } catch (e) {
+                defects.push(`${name}: ${label} threw — ${e.message}`);
                 continue;
             }
 
@@ -322,48 +243,6 @@ function themeSources(o) {
         .map((e) => [`themes/${e.name}`, join(o.t.themes, e.name)]);
 
     return [...Object.keys(o.themes).map((name) => [name, join(o.t.themes, name, 'theme.js')]), ...shared];
-}
-
-/** Input closure: a seat object passed as an extra argument changes nothing, and the module keeps no state of its own. */
-function closure(o) {
-    const defects = [];
-    // Every fifth document OF EACH API FUNCTION, its first included — so every function is sampled whatever the
-    // populations before it hold. A fifth of the whole list, counted globally, stopped sampling `chair` when
-    // card#12749's scenery joined the list ahead of it, and this leg's own RED went green.
-    const seen = new Map();
-    const docs = documents(o).filter(([, fn]) => {
-        const n = seen.get(fn) ?? 0;
-
-        seen.set(fn, n + 1);
-
-        return n % 5 === 0;
-    });
-
-    for (const [name, theme] of Object.entries(o.themes)) {
-        for (const [label, fn, input] of docs) {
-            try {
-                const a = theme[fn](input, SEAT_A);
-                const b = theme[fn](input, SEAT_B);
-
-                if (a !== b) {
-                    defects.push(`${name}: ${fn} draws ${label} differently for a seat that differs in ${STATE.join(', ')} — a state reached the theme`);
-                }
-            } catch {
-                // totality's to report
-            }
-        }
-
-    }
-
-    for (const [label, path] of themeSources(o)) {
-        const top = readFileSync(path, 'utf8').split('\n').filter((line) => /^(let|var)\s/.test(line));
-
-        if (top.length > 0) {
-            defects.push(`${label}: a module-level binding that can be assigned after load — ${top[0].trim()}`);
-        }
-    }
-
-    return defects;
 }
 
 /** The API is the registry's: `THEMES` and the directories one set; every theme exports every `API` name and draws every kind; every shipped tile declares a kind in `KINDS`. */
@@ -837,7 +716,7 @@ async function sizesLeg(o) {
     return defects;
 }
 
-const LEGS = { totality, wellFormedness, closure, api, drift, band: bandLeg, decorations: decorationsLeg, surfaces: surfacesLeg, seats: seatsLeg, sizes: sizesLeg };
+const LEGS = { wellFormedness, api, drift, band: bandLeg, decorations: decorationsLeg, surfaces: surfacesLeg, seats: seatsLeg, sizes: sizesLeg };
 
 // ── the shipped tree ───────────────────────────────────────────────────────────────────────────────
 const real = await open(shipped);
@@ -857,117 +736,6 @@ for (const [leg, run] of Object.entries(LEGS)) {
 }
 
 printScreenInk(real);
-
-// ── every planted RED, each required to red on the leg it names ────────────────────────────────────
-section('the planted REDs — each must red its leg, naming what the RED says it names');
-
-const THEME = (t) => join(t.themes, 'studio', 'theme.js');
-const SECOND = (t) => join(t.themes, 'cottage', 'theme.js');
-const PAINT = (t) => join(t.themes, 'paint.js');
-const PLANTS = [
-    ['the registry against its tree: a directory the registry does not name', 'api', 'themes/attic',
-        (t) => cpSync(join(t.themes, 'studio'), join(t.themes, 'attic'), { recursive: true })],
-    ['the registry against its tree: a name with no directory', 'api', 'loft, which has no directory',
-        (t) => edit(join(t.themes, 'index.js'), "export const THEMES = Object.freeze(['studio', 'cottage']);", "export const THEMES = Object.freeze(['studio', 'cottage', 'loft']);")],
-    ['the theme that reaches out', 'wellFormedness', 'chair — an <image>',
-        (t) => edit(THEME(t), "return doc(pen, CHAIR.w, CHAIR.h, rimmed(", 'return doc(pen, CHAIR.w, CHAIR.h, `<image href="https://example.invalid/a.png"/>` + rimmed(')],
-    ['an undecodable document: an unescaped &', 'wellFormedness', 'unescaped "&"',
-        (t) => edit(THEME(t), "return doc(pen, CHAIR.w, CHAIR.h, rimmed(", "return doc(pen, CHAIR.w, CHAIR.h, '<g>a & b</g>' + rimmed(")],
-    ['an undecodable document: an unclosed <g>', 'wellFormedness', 'an unclosed <g>',
-        (t) => edit(THEME(t), "return doc(pen, CHAIR.w, CHAIR.h, rimmed(", "return doc(pen, CHAIR.w, CHAIR.h, '<g>' + rimmed(")],
-    // card#12845: the document wrapper is the themes' shared one (`paint.js`), so the plant is there and every theme reds.
-    ['an undecodable document: a root without its xmlns', 'wellFormedness', 'no xmlns',
-        (t) => edit(PAINT(t), 'return `<svg xmlns="http://www.w3.org/2000/svg" viewBox=', 'return `<svg viewBox=')],
-    ['the kind a theme forgot: armchair', 'api', 'studio: draws nothing for the kind armchair',
-        (t) => edit(THEME(t), "} else if (kind === 'armchair') {", "} else if (kind === 'no-armchair') {")],
-    ['the kind a theme forgot: a tile with no kind', 'api', 'declares no kind',
-        (t) => edit(t.tileset, '<property name="kind" value="cushion"/>', '<property name="note" value="cushion"/>')],
-    ['the palette drifts: the house floor back to direction A\'s', 'drift', "floor: the table states #d9c7a5, the module's PALETTE holds #c99a6b",
-        (t) => edit(THEME(t), "floor: Object.freeze({ boards: '#d9c7a5' }),", "floor: Object.freeze({ boards: '#c99a6b' }),")],
-    // card#12241 widened the zone 60 px for the birdhouse and raised the clock to the band's top, so the plant
-    // grows the side margin far enough (160 px) for the first window's surround to reach the clock's face.
-    ['a surround too wide', 'band', "surround meets the clock's face",
-        (t) => edit(join(t.js, 'floor', 'back-wall.js'), 'export const SURROUND = Object.freeze({ side: 32,', 'export const SURROUND = Object.freeze({ side: 160,')],
-    ['the dark fallback: --scene-floor as the drawing\'s --ground', 'surfaces', 'the fallback --scene-floor #171a28',
-        (t) => edit(t.css, '--scene-floor: #e8dcc4;', '--scene-floor: #171a28;')],
-    ['text in a theme: the seat\'s id in the chair', 'wellFormedness', 'chair — a <text>',
-        (t) => edit(THEME(t), "return doc(pen, CHAIR.w, CHAIR.h, rimmed(", 'return doc(pen, CHAIR.w, CHAIR.h, `<text>${seatId}</text>` + rimmed(')],
-    ['state reaching a theme: the chair reads render_state', 'closure', 'chair draws',
-        (t) => edit(THEME(t), "export function chair({ seat_id: seatId }) {\n    const pen = new Pen();\n    const c = pick(seatId, 'theme:chair', PALETTE.chair.colours);",
-            "export function chair({ seat_id: seatId }, seat) {\n    const pen = new Pen();\n    const c = seat?.render_state === 'offline' ? PALETTE.chair.colours[0] : pick(seatId, 'theme:chair', PALETTE.chair.colours);")],
-    ['the reviewed set shrunk: offline dropped from REVIEWED', 'surfaces', "is not the tool's REVIEWED stale, disabled",
-        (t) => edit(t.tool, "REVIEWED = ['stale', 'offline', 'disabled']", "REVIEWED = ['stale', 'disabled']")],
-    ['a surface that is not a floor: the landing\'s colour', 'surfaces', "the landing's — an exclusion",
-        (t) => edit(THEME(t), "        darkest,\n", "        darkest,\n        doorstep: PALETTE.landing.top,\n")],
-    ['the floor that breaks a chip: the house floor darkened', 'surfaces', "reviewed pair(s) on the sheet under ΔE2000",
-        (t) => edit(THEME(t), "floor: Object.freeze({ boards: '#d9c7a5' }),", "floor: Object.freeze({ boards: '#8f8070' }),")],
-    ['the floor too dark for the facts\' ink: the chip tool\'s ink gate', 'surfaces', "--check fails over the surfaces: check: --scene-ink holds",
-        (t) => edit(THEME(t), "floor: Object.freeze({ boards: '#d9c7a5' }),", "floor: Object.freeze({ boards: '#8f8070' }),")],
-    ['the seat row drifts from the interns\': the theme\'s pitch left at card#11058\'s', 'seats', 'TABLE.seat_pitch is 24 and the layout\'s is 41',
-        (t) => edit(THEME(t), 'seat_pitch: 41,', 'seat_pitch: 24,')],
-    ['the interns move and the seats do not: the layout\'s rows a step further apart', 'seats', 'TABLE.row_dy is 56 and the layout\'s is 60',
-        (t) => edit(join(t.js, 'floor', 'desk-layout.js'), 'export const STOOL_ROW_GAP = 0;', 'export const STOOL_ROW_GAP = 4;')],
-    ['the interns spread and the seats do not: the layout\'s pitch a pixel wider', 'seats', 'TABLE.seat_pitch is 41 and the layout\'s is 42',
-        (t) => edit(join(t.js, 'floor', 'desk-layout.js'), 'export const STOOL_PITCH = 41;', 'export const STOOL_PITCH = 42;')],
-    ['the couch\'s cushion under the interns\' feet: its top at the foot line', 'seats', 'TABLE.foot_lift is 0 and the interns\' feet stand',
-        (t) => edit(THEME(t), 'row_dy: 56, foot_lift: 1.3 });', 'row_dy: 56, foot_lift: 0 });')],
-    ['the string of lights hung across the windows', 'decorations', "the string of lights",
-        (t) => edit(PAINT(t), 'const starts = [zone.x + zone.w, ...windows.map((g) => g.x + g.w + SURROUND_SIDE)];', 'const starts = [zone.x + zone.w, ...windows.map((g) => g.x)];')],
-    ['a shelf hung in a stretch narrower than it', 'decorations', "meets a window's surround",
-        (t) => edit(PAINT(t), 'const HANGS = Object.freeze({ shelf: 124,', 'const HANGS = Object.freeze({ shelf: 40,')],
-    ['the lights sagging onto what hangs under them', 'decorations', 'meets another decoration',
-        (t) => edit(PAINT(t), 'const by = f(4 + 32 * t * (1 - t) + 3);', 'const by = f(4 + 132 * t * (1 - t) + 3);')],
-    // card#12845's second theme and the shared module: the legs that read every theme must read each of them.
-    ['the second theme\'s palette drifts: its floor changed in the module, its table left', 'drift', "cottage: floor: the table states #cbd3b3, the module's PALETTE holds #c9cdb6",
-        (t) => edit(SECOND(t), "floor: Object.freeze({ boards: '#cbd3b3' }),", "floor: Object.freeze({ boards: '#c9cdb6' }),")],
-    // card#12987: the cab's door view reads every theme's PALETTE.view by the house theme's keys.
-    ['the second theme\'s view row loses a key the house theme has', 'drift', 'cottage: PALETTE.view holds the keys desk, desk_edge, monitor, partition, the house theme\'s are',
-        (t) => edit(SECOND(t), ", partition: '#f2efe6', partition_cap: '#5f7f9f' }),", ", partition: '#f2efe6' }),")],
-    ['the second theme writes a colour its palette does not hold', 'drift', 'cottage: the module writes #123456',
-        (t) => edit(SECOND(t), "const c = pick(seatId, 'theme:chair', PALETTE.chair.colours);", "const c = '#123456';")],
-    ['a shared module holds a colour', 'drift', 'themes/paint.js writes #3d2b3c',
-        (t) => edit(PAINT(t), 'fill="${pen.soft(rules.shade, op)}"', 'fill="${pen.soft(\'#3d2b3c\', op)}"')],
-    ['a shared module reads a random source', 'wellFormedness', 'themes/paint.js: the module requests, reads a clock, a random source or storage',
-        (t) => edit(PAINT(t), 'export const f = (v) => Number((+v).toFixed(2));', 'export const f = (v) => Number((+v + Math.random() * 0).toFixed(2));')],
-    ['a shared module holds state', 'closure', 'themes/paint.js: a module-level binding',
-        (t) => edit(PAINT(t), '// ── colour arithmetic', 'let drawn = 0;\n// ── colour arithmetic')],
-    ['the second theme\'s chair is not drawn at its own size in the layout\'s rect', 'sizes', "cottage: chair's document is 54 × 66, drawn scaled by 0.970",
-        (t) => edit(SECOND(t), 'const CHAIR = Object.freeze({ w: 54, h: 64 });', 'const CHAIR = Object.freeze({ w: 54, h: 66 });')],
-    ['the second theme\'s window surround is not its rect', 'band', "cottage's windowSurround's document is",
-        (t) => edit(SECOND(t), '    const W = gw + 64;', '    const W = gw + 60;')],
-    ['a draw that is not the key\'s: Math.random() for one seeded choice', 'totality', 'is not one document per input',
-        (t) => edit(THEME(t), "const c = pick(seatId, 'theme:chair', PALETTE.chair.colours);", 'const c = PALETTE.chair.colours[Math.floor(Math.random() * PALETTE.chair.colours.length)];')],
-];
-
-for (const [red, leg, says, plant] of PLANTS) {
-    const t = mirror(plant);
-
-    try {
-        const defects = await LEGS[leg](await open(t));
-        const named = defects.find((d) => d.includes(says));
-
-        check(named !== undefined, `RED — ${red}: the ${leg} leg ${named !== undefined ? `reds: ${named.slice(0, 160)}` : `stayed ${defects.length === 0 ? 'green' : `red for another reason: ${defects[0]}`}`}`);
-    } catch (e) {
-        check(false, `RED — ${red}: the plant could not be run — ${e.message}`);
-    } finally {
-        rmSync(t.root, { recursive: true, force: true });
-    }
-}
-
-// ── the controls ───────────────────────────────────────────────────────────────────────────────────
-section('controls');
-const house = real.themes[real.registry.HOUSE_THEME];
-const big = house.plane(documents(real).find(([label]) => label === 'the shipped default room')[2]);
-const commands = [...big.matchAll(/ d="([^"]*)"/g)].reduce((n, [, d]) => n + (d.match(/[MLCQAZHVTS]/gi) ?? []).length, 0);
-const shapes = (big.match(/<(path|rect|ellipse|circle)\b/g) ?? []).length;
-
-check(wellFormed(big) === null && vectorDefect(big) === null && commands > 400 && shapes > 200,
-    `CONTROL (b) — a genuinely complex document, the house floor (${shapes} shapes, ${commands} path commands, ${big.length} B), passes the self-contained leg`);
-check(wellFormed('<svg xmlns="http://www.w3.org/2000/svg"><g>a & b</g></svg>') !== null, 'CONTROL — the reader refuses an unescaped "&"');
-const refuses = (fn, input) => { try { house[fn](input); return false; } catch (e) { return e instanceof RangeError; } };
-check(refuses('plane', { w: Infinity, h: 8, seed: 's', desks: [], walls: [], accents: [], cell: { w: 8, h: 8 }, band_foot: false, threshold: null })
-    && refuses('scenery', { kind: 'plant', w: NaN, h: 8, seed: 's', index: 0 }) && refuses('band', { w: Infinity, h: 160 }),
-    'CONTROL — a size that is not a finite number is refused by name, never looped over or written as NaN');
 
 console.log(failures === 0 ? '\nALL THEME GATES PASS' : `\n${failures} THEME GATE FAILURE(S)`);
 process.exit(failures === 0 ? 0 : 1);

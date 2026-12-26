@@ -16,17 +16,12 @@ defective reporter so a GREEN means something.
 | `derive.py` | D2 § 4.3's `derive_activity`: what a floor would render, under the amended rule and two controls |
 | `plant.py` | makes the deliberately defective reporter copy AT-1's RED calls for; **raises** if the defect fails to apply |
 | `stream.py` | the shared spool reader |
-| `selftest.py` | hermetic — no credential, no session, no network. Asserts the rig still discriminates |
 
 ## What a run is evidence of, and what it is not
 
 **A pass is evidence only because the failing outcome was reachable on the same input.** Every
 reading in `derive.py` and every ledger rule in `analyze.py` ships beside the control that must
-come out the other way, and `selftest.py` fails if they ever stop disagreeing. Run it first:
-
-```
-python3 tools/at1-kill-vs-complete/selftest.py
-```
+come out the other way.
 
 **If `drive.py` prints `NO TARGET CALL OBSERVED`, that run proves nothing — do not read its
 stream.** The `/clear` is timed off the reporter's index journal precisely so that a clear

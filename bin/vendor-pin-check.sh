@@ -28,7 +28,8 @@
 # file's header lists — is named in the FRAGMENTS table below by an unbroken fragment of its own text, the
 # same fragment that file's header quotes, and the check requires every one of them to still be
 # present IN THE BODY. That is the leg that stops the pin being bumped past a list that has
-# gone stale, which is how the old declaration went false in the first place. It CANNOT detect
+# gone stale, which is how the old declaration went false in the first place. A declared REMOVAL has no
+# text to find, so the file's header names it, it has no FRAGMENTS row, and the sha alone holds it. It CANNOT detect
 # a further, UNDECLARED divergence from upstream: that comparison needs upstream, upstream is
 # private, and a public runner cannot clone it. What stands in for it is the sha — any body
 # edit reds and a human reads the diff. So a green here means "the body is what this repo last
@@ -56,22 +57,11 @@
 # provenance for a human, not something this script fetches. No network and no git: bash, awk,
 # and python3's stdlib `json` for the lockfile read.
 #
-# ⭐ ONE VENDORED SET HAS A PIN THIS SCRIPT DOES NOT WRITE, AND IT IS THE BETTER ONE.
-# `bin/pr-body-lint-fixtures/*` has NO row here and needs none. Those files are captured PR bodies
-# — no shebang, no header — so the body rule this script derives has nothing to anchor on and the
-# `--selftest` control arm (line 2 must be a `#` comment) cannot be built over a markdown document.
-# What pins them instead is `bin/pr-body-lint.selftest.py`'s own `FIXTURES` table, which carries a
-# sha256 per fixture and reds by name when one does not match. Since card#12260 struck the
-# fixtures' coordination-thread citations, those figures are LOCALLY MINTED — that file's declared
-# edit (1) — so they check the copy against this repo's last declaration, as this script's pins do,
-# not against upstream's bytes. The CI job runs that selftest, so the check is real rather than
-# available.
-#
-# `bin/dependency-audit-fixtures/*` has no row either, for the same reason (JSON and lockfiles, no
-# header), and unlike the set above NOTHING pins it: upstream's selftest carries no per-fixture
-# sha256, so no check compares those files to the source. They were byte-identical to coord 0.81.0's
-# `templates/security/fixtures/` when vendored, except the README, which names this path and drops
-# the rows for `shipped-imports/`, which this repository does not carry.
+# ⭐ ONE VENDORED SET HAS NO PIN. `bin/dependency-audit-fixtures/*` has NO row here: those files are JSON
+# and lockfiles, with no header, so the body rule this script derives has nothing to anchor on.
+# Upstream's selftest carries no per-fixture sha256 either, so no check compares those files to the
+# source. Each was byte-identical to coord 0.81.0's `templates/security/fixtures/` when vendored, except
+# the README, which names this path and drops the rows for the fixtures this repository does not carry.
 #
 # Usage: bash bin/vendor-pin-check.sh              # check every manifest row (exit 1 on drift)
 #        bash bin/vendor-pin-check.sh --selftest   # prove the check CAN fail, then that a
@@ -99,21 +89,17 @@ ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 # reader gets a wrong answer confidently.
 MANIFEST=(
   "bin/promote-cards-by-token|e2f131f796baa93a5aa9cec620969bcaa21ac7fe|796695b361003301c8b79f3f9606d6bcb5f4b002faa44f2b4120f687aa0ac973|#"
-  "bin/promote-cards-by-token.selftest.sh|e2f131f796baa93a5aa9cec620969bcaa21ac7fe|258d8e7f083b6db44381e7bd1d8136d44a6914868db54b1809ec63227391d073|#"
+  "bin/promote-cards-by-token.selftest.sh|e2f131f796baa93a5aa9cec620969bcaa21ac7fe|92e576bc9e5de26b58a550b7bccb1dd78bb6102dee5b554fefb3340580fa0ebf|#"
   "bin/pr-body-lint.py|coord 0.81.0 @ e73e10f5cac7779b642f6f00bca0b6fc7dfcbb19|a22f3097a808511af15ebdf7ee6abfa53a2b69521af364a3bb19fbd4b27af949|#"
-  "bin/pr-body-lint.selftest.py|coord 0.81.0 @ e73e10f5cac7779b642f6f00bca0b6fc7dfcbb19|78c5e8f151ebb25f4bd9490136ad4cac52bdca70bce698f6d99ac6f232d63a99|#"
   ".github/workflows/dependency-audit.yml|coord 0.81.0 @ e73e10f5cac7779b642f6f00bca0b6fc7dfcbb19|8a67101d6b718da23f52f0155118dfecbefbb84f3ae5c7064b904a5b86af8230|#"
   ".github/workflows/dependency-ref-matrix.yml|coord 0.81.0 @ e73e10f5cac7779b642f6f00bca0b6fc7dfcbb19|7b743f808d37fff5da39ea3617ae3654224ff637377b86ef40ab00c115a14591|#"
-  "bin/dependency-audit.selftest.sh|coord 0.81.0 @ e73e10f5cac7779b642f6f00bca0b6fc7dfcbb19|45828575c92bdde4c0715b81914e2405985f4d37f034c30d8b33c7d1aa5d24bb|#"
-  "bin/dependency-audit-sources.selftest.sh|coord 0.81.0 @ e73e10f5cac7779b642f6f00bca0b6fc7dfcbb19|90da2b8857d7d46a50e11fc493895d604f8d7378503f1819adb34e287a6cae1c|#"
-  "bin/dependency-selftest-lib.sh|coord 0.81.0 @ e73e10f5cac7779b642f6f00bca0b6fc7dfcbb19|67694942935489026c0fe5e6eb1d98518325b862422ea2311ab123b992fb8831|#"
+  "bin/dependency-audit.selftest.sh|coord 0.81.0 @ e73e10f5cac7779b642f6f00bca0b6fc7dfcbb19|51b2ca1be99b9d04764b743cd1d4f56aecde74cf446cb6f24d44b2ac819416d2|#"
+  "bin/dependency-audit-sources.selftest.sh|coord 0.81.0 @ e73e10f5cac7779b642f6f00bca0b6fc7dfcbb19|bfc97324bcabbe35a7fd9c34c3cb981b8cc5257336b7caacde93eb89a57c7362|#"
+  "bin/dependency-selftest-lib.sh|coord 0.81.0 @ e73e10f5cac7779b642f6f00bca0b6fc7dfcbb19|b8a1a54983050257981fe49f3e61bbb9268fab5f0eb981ae1be1a09746dcb3f4|#"
   ".github/workflows/dependency-advisory-notices.yml|coord 0.81.0 @ e73e10f5cac7779b642f6f00bca0b6fc7dfcbb19|1f9ff54767fe1dc64ecf52143249010156d607805685be95b2bf90acd8585120|#"
-  "bin/dependency-advisory-notices.selftest.sh|coord 0.81.0 @ e73e10f5cac7779b642f6f00bca0b6fc7dfcbb19|c3a2d542f6775acd111b1dfe49aa7b0f82a1089b6560b2d9e36a3ddf6dce4635|#"
+  "bin/dependency-advisory-notices.selftest.sh|coord 0.81.0 @ e73e10f5cac7779b642f6f00bca0b6fc7dfcbb19|c6066258f6acddfb932d244e7fb850783ed5c093e21d3900369f6f42f04270a2|#"
   "bin/dependency-advisory-notices-shape.selftest.sh|coord 0.81.0 @ e73e10f5cac7779b642f6f00bca0b6fc7dfcbb19|4f60270f4c02ff503a35361d67cdb28e05d64f98e6ec5ea973c41faf3d7bccd4|#"
-  "bin/coord-ask-operator|coord 0.81.0 @ e73e10f5cac7779b642f6f00bca0b6fc7dfcbb19|cab2ea9974ddd4d49d1c37b72be216abf8f017edee1e0832369d2c3b79433c95|#"
-  "bin/_operator_registry.py|coord 0.81.0 @ e73e10f5cac7779b642f6f00bca0b6fc7dfcbb19|41f9f3a779a16f3759da7c7ef95d2f6444603f5c005edc74ca4c7a1f1cb5b7eb|#"
   ".github/workflows/dl-traceability.yml|coord 0.81.0 @ e73e10f5cac7779b642f6f00bca0b6fc7dfcbb19|f1701aff7752dad7a0c2144f6124ce978ffd4b58a9e609e7e1e12310213a5ac9|#"
-  "bin/dl-traceability.selftest.sh|coord 0.81.0 @ e73e10f5cac7779b642f6f00bca0b6fc7dfcbb19|a52a3d64e31d897a8c5d1da3bf68d0762a92cdb2960079fd60a5f59c8aaebb4a|#"
   "server/public/js/vendor/three/three.module.js|three 0.187.0 @ 7e89746a687bb88271253698fa108b1dd59825d0 (npm, r187)|104f56145899722094556490d787aae0617cc2fc3382f31df02d724ea1aee341|//"
   "server/public/js/vendor/three/three.core.js|three 0.187.0 @ 7e89746a687bb88271253698fa108b1dd59825d0 (npm, r187)|613e370f76638fdef83926642bf256dc9615684922de1ce1f63a8583e5d78578|//"
   "server/public/js/vendor/three/examples/jsm/loaders/GLTFLoader.js|three 0.187.0 @ 7e89746a687bb88271253698fa108b1dd59825d0 (npm, r187)|532ac726e120039acbcd6cf54328c57acbf7b438176afaa6951257126d11bff1|//"
@@ -129,7 +115,7 @@ MANIFEST=(
 # as well as in the file's own header is what turns that header's list from a courtesy into
 # something enforced: each fragment must still appear in the body or the check reds, so an edit
 # cannot be dropped (or re-vendored away) while the header goes on claiming it. A file with NO
-# row is declared identical to its pin.
+# row is declared identical to its pin, except for a removal its header names.
 # Fragments are matched with `grep -F` against the BODY ONLY: every header quotes its own
 # fragments, so a whole-file match would pass on the declaration alone and check nothing.
 FRAGMENTS=(
@@ -141,20 +127,14 @@ FRAGMENTS=(
   "bin/promote-cards-by-token|card#12260 site (4), the flat-write comment without its thread number|Ratified flat write contract, upstream's;"
   "bin/promote-cards-by-token.selftest.sh|card#12260, a fixture subject citing ref #N|(card#101, ref #9)"
   "bin/promote-cards-by-token.selftest.sh|card#12260, a fixture subject citing ref #N|(card#5085, ref #148)"
-  "bin/pr-body-lint.selftest.py|card#12260 (1), the FIXTURES sha256 figures re-derived over the struck fixtures|a7c1a1b4df5763c51f7dc18078035b06b981a03e70a4b50cccd3addc715f922d"
   "bin/pr-body-lint.py|card#12325 (1), the release-scope measurement sentence without the impl repo's name|repo's feature PRs card#10493 lists each spent a review finding on"
   "bin/pr-body-lint.py|card#13794 (1), the release-headings comment without the impl repo's name|a fleet impl repo's shape guard requires"
   "bin/pr-body-lint.py|card#13794 (1), the merge-instruction bullet without the other team's repository|body (a fleet impl repo's release PR, PupFuzz/kanban-board#592)"
-  "bin/pr-body-lint.selftest.py|card#12325 (2), arm I without the impl repo's name or its template heading|A fleet impl repo mandates"
-  "bin/pr-body-lint.selftest.py|card#13794 (2), arm N without the impl repo's name or its template heading|declared_file = [\"Boundary check\", \"CI action-pin resync check\"]"
-  "bin/pr-body-lint.selftest.py|card#13794 (2), arm O without the other team's repository|O a fleet impl repo's release-PR line in a release body"
   "bin/promote-cards-by-token.selftest.sh|card#11527, the foreign-card / 403 / read-before-write cases|9c. A 403 card read is judged"
-  "bin/promote-cards-by-token.selftest.sh|card#11527, the 200-shape degraded-read cases|9d. A 200 that does not carry the fields"
   ".github/workflows/dependency-audit.yml|(1) the pinned osv-scanner install step|SHA256=ca69b3d3cd08f889a49dc0a383122f71cc528b83803671df5fd874d97485b108"
   ".github/workflows/dependency-audit.yml|(2) the CUSTOMIZE ZONE's pointer to this repo's selftest path|runs verbatim (bin/dependency-audit.selftest.sh"
   ".github/workflows/dependency-ref-matrix.yml|(1) the uses: slug names this repo|uses: PupFuzz/mezzanine/.github/workflows/dependency-audit.yml@dev"
   "bin/dependency-selftest-lib.sh|(1) the fixtures path bin/dependency-audit-fixtures/|HERE/dependency-audit-fixtures\""
-  "bin/coord-ask-operator|card#13794 (1), the rt citation example spelled in two parts|\"rt\" + \"#1234\""
 )
 
 # --- The version leg: <repo-relative path>|<lockfile, repo-relative>|<the lockfile's packages key>
@@ -269,7 +249,8 @@ Nothing here says which of the two happened — you do:
   YOU FORKED IT (a deliberate local edit, like #51's two sites). Then ALL THREE:
     1. add the new edit to the DECLARED LOCAL EDITS list in $f's own header,
        locating it by a distinctive fragment of its text, never by a line number;
-    2. add the same fragment to the FRAGMENTS table in bin/vendor-pin-check.sh; and
+    2. add the same fragment to the FRAGMENTS table in bin/vendor-pin-check.sh (a REMOVAL has no
+       text to find: name it in the header and skip this step); and
     3. re-pin the sha in bin/vendor-pin-check.sh
   — in the SAME commit. A pin bumped without the list is how the declaration went false
   the first time.

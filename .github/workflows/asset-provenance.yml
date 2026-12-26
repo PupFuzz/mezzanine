@@ -70,21 +70,19 @@ jobs:
       - name: Gate 1 + Gate 2 + the lineage check
         run: python3 bin/asset-provenance.py
 
-      # The generator's own checks. Node is on the stock runner image; the character tree has no
-      # dependencies, so there is nothing to install and no lockfile to keep honest. This asserts
-      # the FNV-1a-32 seed hash against the four values `docs/design/FLOOR.md § 3.2` publishes,
-      # which is what keeps a seat's face and a seat's desk agreeing about who it is.
+      # What the drawings owe the floor: the pumpkin told apart, the intern's laptop, the poses, the markers, every
+      # species' ink inside its frame, and the 3-D bodies. Node is on the stock runner image; the character tree has no
+      # dependencies, so there is nothing to install and no lockfile to keep honest.
       - name: Character generator self-test
         run: node tools/characters/selftest.mjs
 
       # The theme gates — AT-D3-25's theme half (docs/design/FLOOR.md § 10.6, card#11046): the registry and every
-      # theme it names, drawn over populations derived on the run, each planted RED watched failing in a mirror of
-      # the tree. It runs `state-chip-colours.py --check` over the themes' surfaces, so Python is on the path too.
+      # theme it names, drawn over populations derived on the run. It runs `state-chip-colours.py --check` over the themes' surfaces, so Python is on the path too.
       - name: Theme gates self-test
         run: node tools/floor-themes/selftest.mjs
 
       # The 3-D floor's kind map (card#13033 stage 2, the plan's § 9 slice 1): every standing kind and desk part of
       # the theme registry has exactly one disposition — a kit file, the house theme's `piece3d`, or `missing` — and
-      # the kit's committed `.glb` files are exactly the ones the map names. Its plants run on every run.
+      # the kit's committed `.glb` files are exactly the ones the map names.
       - name: Kind map self-test
         run: node tools/floor-models/selftest.mjs

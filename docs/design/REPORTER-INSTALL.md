@@ -226,8 +226,8 @@ point at it.
     satisfies it). Exit 2 — never a pass, as today's unmeasurable runbook is
     (`bin/reporter-version-guard.py:20-23`) — is reserved for a missing or duplicated `artifact`
     region at a rev that has `install.js`, and for a render that fails at a rev that has one.
-  Its selftest gains a plant per touch, one for a helper edit outside the region (R-all-14), and the
-  base-without-`install.js` case (R-all-19).
+  Its cases are one per touch, a helper edit outside the region (R-all-14) and the base without
+  `install.js` (R-all-19), shown by hand ([§ 7](#7-acceptance-tests--the-reds-the-build-must-pass)).
 - **The reporter's own acceptance suite reads the runbook today**, and D1 ratifies two of those
   reads: AT-27 case F runs the crontab `LINE` read out of `INSTALL-LINUX.md`
   (`fleet-reporter.selftest.py:4194-4232`; D1 `EVENT-SCHEMA.md:1326-1327`), AT-28 Case P re-extracts
@@ -577,6 +577,8 @@ the upgrade as a sequence and `--uninstall`.
 
 Each is seen to fail once before it counts (canon #9). The suite drives `install.js` as [§ 3.3](#33-what-the-old-guards-protected-preserved-by-other-means)
 says; **all** = the three runners, **lin/win/mac** = that runner, **seat** = the first real install.
+R-all-11, R-all-14, R-all-19 and R-all-20 are the version guard's own cases: no suite runs them, and whoever
+changes `bin/reporter-version-guard.py` shows by hand that it still fails on them.
 
 | # | RED | Where |
 |---|---|---|

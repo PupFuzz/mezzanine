@@ -53,8 +53,6 @@ export function seatKey(seatId) {
  * selection reads the LOW BITS of hashes over inputs differing by a few tail bytes — and FNV-1a
  * gives its last byte exactly one xor and one multiply of mixing. Without a finaliser, `#pal`
  * and `#eyes` can correlate across seats and the fleet acquires a house style nobody chose.
- * `tools/characters/selftest.mjs` asserts every bucket of every field is reachable, with a
- * control that reds the same assertion against a constant draw.
  *
  * @param {number} h uint32 @returns {number} uint32
  */

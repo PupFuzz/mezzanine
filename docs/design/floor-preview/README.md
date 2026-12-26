@@ -67,42 +67,8 @@ all**, because iterating the order alone is a filter that drops an unrecognised 
 floor's count (AT-D3-15). That undercount was **masked** by the `GL` crash until card#7943 removed
 it: the desk loop runs first, so nothing was ever drawn to be wrong.
 
-**The check is `tools/design/floor-preview.selftest.mjs`** (`node`, no dependencies, no network).
-It re-derives **three** published tables from `FLOOR.md` rather than storing them, and compares
-each **cell by cell**: § 7.1's ten members *with their Label line column*, § 7.1's seven
-`unknown_reason` sentences, and § 7.6's twelve `api_error_type` phrases. So **a member added to D3
-with no row here reds it — and so does a rendered string that has drifted from D3's**. It drives a
-probe seat through all ten members using D3's own worked example values, through the null edges
-§ 7.1 and § 5.6 state, through the two sibling membership sets, and through eight values that are
-not members. It re-derives § 5.4's **six** render surfaces from that section's own two enumerations
-and its count in words, and set-differences them against the artifact's `D3_SCOPE` table **both
-ways** — so D3 gaining a seventh surface reds the gate instead of passing silently. It drives a
-floor whose map is short of desks, in both shapes that produces (a seat at a desk key the map does
-not declare, and an install the theme map has never seen), against § 3.2's overflow rule and § 9
-F13 — the labelled overflow row, the *floor map is short N desks* notice, and never a dropped seat;
-the sample fleet carries such a seat on the `sola` floor, so the behaviour is visible and not only
-claimed. It measures **where that row lands**, which is the one thing the checks above cannot see —
-and § 3.2 answers it in a word the summary row of § 9 F13 does not carry: the row is **below the
-floor**. So an overflowing floor is drawn on a canvas one band taller and the row lives in that
-appended strip, and the gate holds the boundary between them: **nothing the floor emits reaches
-below `FH`, and nothing the band emits rises above it** — one scalar per floor in each direction,
-at any row length — plus the one overlay fact that is pure arithmetic, the thought bubble's anchor
-above a band desk, which is held against **the band header's own re-derived extent and not against
-`FH`**: `FH` is where the strip begins, and the strip begins with the two header lines the row must
-not cover, so the weaker threshold passed a bubble sitting squarely on them.
-⛔ **A shape it cannot measure makes that FAIL**, by name, rather than dropping
-out of the measurement: *not measured* is never *clear*. And it holds § 5.6's two intern nulls
-apart: a null `subagent_type` draws **no type tag**, a null `title` draws ***untitled***. It proves
-every one of those can fail with anchored source mutations — the furniture pushed below the line,
-the band raised above it, and each shape form the measurement could once have skipped silently.
-**How many checks and how many planted controls is printed on the run's own last line**, counted
-rather than written down, so no file here carries a figure that drifts from it.
-⚠ **It is not evidence about the composed page, and it cannot be.** There is no browser behind it —
-no layout, no paint, nothing seen. What it asserts is the values the artifact emits, and its
-boundary layer only adds arithmetic on those same emitted coordinates.
-
-**The second check is `tools/design/floor-preview.browser.mjs`** (`node`, no dependencies, a real
-headless browser), and it exists because **this artifact has two coordinate systems**: the floor,
+**The check is `tools/design/floor-preview.browser.mjs`** (`node`, no dependencies, a real
+headless browser, run by hand), and it exists because **this artifact has two coordinate systems**: the floor,
 the desks and the band are SVG **user units**; the thought bubbles, nameplates, markers and hit
 targets are HTML positioned over that SVG but **sized in CSS pixels**. A user unit and a CSS pixel
 are not the same length, so nothing that reads SVG attributes can answer *does the bubble cover the

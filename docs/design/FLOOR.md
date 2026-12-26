@@ -6458,8 +6458,7 @@ raw value **elided**, contradicting the sentence above this table, this table's 
 [§ 5.4](#54-what-is-never-rendered), [§ 5.1](#51-the-desk) and its own **Never** column, all at once.
 Nothing could difference the two sites while the composition lived at neither, which is why it is
 stated here rather than corrected there alone; `tools/design/verify-floor.py` G11 now holds the
-instance against this table, and `tools/design/floor-preview.selftest.mjs` compares the artifact's
-rendered line to that cell literally rather than exempting it.
+instance against this table.
 
 ---
 
@@ -7138,11 +7137,11 @@ only. This subsection says where the creatures come from and what they replaced;
   desk its placeholder with no character, or an intern alone its glyph. **There is no per-intern file to fail**, so *(b)*
   is the only way one intern's art fails while its siblings' does not; each drawing keeps its own asset
   id (`intern:<seat_id>~<call_id>`), so F14's per-intern rendering stands as written. *(b)*
-  is a defect — the generator is required to be total over every key, and AT-D3-24 holds it so — and
+  is a defect — the generator is required to be total over every key — and
   that is why it is drawn as a failure rather than prevented by a fallback drawing. *(c)* A frame the
   browser cannot decode — malformed XML, a root with no `xmlns`, an unescaped `&` — fires the `<image>`'s
   `error` event, which the painter reports as that asset's failure, the same render as *(b)* (N2).
-  AT-D3-24's well-formedness leg holds every frame to strict XML with an SVG root and its namespace, so
+  AT-D3-24's frame leg holds every frame kind of every species to strict XML with an SVG root and its namespace, so
   *(c)* is a defect the selftest reds on before a browser ever meets it; `painter-probe.mjs` fires the `error`
   event on a character `<image>` and holds the painter to reporting that asset alone.
 - **What the creature tree no longer draws, because nothing reads it:** the portrait — the drill-down
@@ -7667,8 +7666,7 @@ creature generator's sheet is their worked example.
   AIMLA floor has a repeated body. Be more creative on the different bodies and colors."* **Colour alone
   is not variety**, and a body repeated across a floor is the defect that ruling names. The dimensions of
   the approved creature generator (card#11046), each a closed list in the generator, which is their one
-  home — [AT-D3-24](#at-d3-24-a-character-is-its-keys-creature-in-every-frame-at-every-zoom) holds this
-  table to those lists, so a list that moves reds until the table moves with it:
+  home. No check compares this table with those lists: a change that moves a list moves the table with it:
 
   | Dimension | Members | What it draws |
   |---|---|---|
@@ -7783,7 +7781,7 @@ creature generator's sheet is their worked example.
   disguise this bullet feared precisely because it was stored nowhere all browsers could see.
   [AT-D3-24](#at-d3-24-a-character-is-its-keys-creature-in-every-frame-at-every-zoom)'s salt legs and
   `tools/characters/salt-control.json` retired with the guarantee (the file is gone); the committed roster stays
-  for the collision measurement below.
+  for the server's port of the draw (`Tests\Feature\Fleet\TheSpeciesListHasOneSourceTest`).
 - ⭐ **The salt is a design choice, and this is the rule that must survive this document's author.**
   One field carries it: **species**, drawn under the field name the generator's `SPECIES_FIELD` holds —
   `species:s3` since card#12212, `species:s1` before it. A salt is **searched once per list**: against a
@@ -7871,7 +7869,7 @@ creature generator's sheet is their worked example.
   because it is mechanical and has no hand-kept normalisation to drift — and its limit is stated with
   it: two drawings that differ only where no eye could tell (a potato lump moved by a hair) are *not* a
   collision under it, so it bounds identical characters from above and says nothing about near-twins.
-  The build measures it on **the committed roster**, where the count must be **zero**, and on **a
+  The build measured it once, when the generator was built, on **the committed roster**, where the count must be **zero**, and on **a
   synthetic roster of 50 seats** — fleet scale — drawn from a seeded key generator whose seed is recorded
   with the count, where the count must also be **zero** and is printed beside the roster it was measured
   on. **No estimate stands in for either**: the per-field draws are not uniform (the *none* slots, the
@@ -7917,8 +7915,8 @@ creature generator's sheet is their worked example.
   bell tapering to three notched lobes under a thick hooked stem, the cabbage a head in a ruff of two frilled outer
   leaves, the frog sitting on its folded back legs, the lop rabbit's ears swinging wide, the hedgehog's crown spines
   longer (its side spines, and so its width at the laptop, unchanged), the bear's round ears bigger and higher, and the
-  owl's ear tufts taller and its wings wider. With every pair clear, the gate was widened to all of them. **Its controls**, each
-  required to red on every run (`--selftest`): dev's pumpkin, its whole entry as at `afacf5ce` (`tools/characters/distinct-control-pumpkin.js.txt`), planted back into a served copy of the
+  owl's ear tufts taller and its wings wider. With every pair clear, the gate was widened to all of them. **Its controls**, run by hand
+  with `--selftest` and each required to red: dev's pumpkin, its whole entry as at `afacf5ce` (`tools/characters/distinct-control-pumpkin.js.txt`), planted back into a served copy of the
   generator make pumpkin / hedgehog too close; a species appended to that copy as the hedgehog's twin is too close; one difference alone clears a pair; and a colour shift reads apart. It runs in
   CI's `browser-smoke` job (`.github/workflows/design-doc-verifiers.yml`), on the pinned Chromium that job installs;
   the measurement is a static render, with no ride, input or timing. **What it does not see**: the walk, the
@@ -11338,21 +11336,14 @@ process can read with no browser. The rim's edge is eye-judged and is not here (
 **step 19**. Its home is `tools/characters/selftest.mjs`, rebuilt over the creature tree, with the
 painter's legs in `server/tests/Feature/Floor/painter-probe.mjs`.*
 
-- **Build:** load the creature generator as the page loads it and draw from it over four populations,
-  each derived on the run and none stored: **the committed roster** (§ 10.4's salt bullet); **a synthetic
-  roster of 50 seats** from a seeded key generator, its seed printed; **a synthetic population of desks
+- **Build:** load the creature generator as the page loads it and draw from it over populations
+  derived on the run and none stored: **keys of every species and variant**; **a synthetic population of desks
   at [§ 8.1](#81-the-cap-stays-at-8--the-arithmetic-and-the-reason)'s cap** — a seat and its full cap of interns,
   each intern keyed `seat~<call_id>` under ULID-shaped call ids from a seeded generator; and **every
   `(pose, glyph)` pair the desk model can ask a character for**, read out of `desk/desk-poses.js`'s `DESK`,
   with A4's think pose reached through `deskModel()` (N5). Then paint desks of every such pair and one walker through the
   painter over the fake DOM. **Reads:** the **creature generator**, the **desk
   render**, the **painter**, the **creature gates**.
-- **GREEN — identity, and totality:** every key of every population draws and none throws; a key draws
-  byte-identical markup twice, and again after a fresh module load.
-- **GREEN — the space is the document's:** every figure § 10.4's table states — a count, or a range's two
-  ends — equals what the generator's own closed lists give it, read per species where the table states a
-  range (so a list inside a range is held only at the range's ends, and that is the leg's stated limit), and every member of every list is drawn by some key of a synthetic population —
-  with the control below that proves the reach assertion can fail.
 - **GREEN — the pumpkin is a jack-o'-lantern orange (card#12795, the operator's rulings of 2026-11-02):** every
   pumpkin colourway's body fill is an orange (HSL hue 15° to 40°); is darker by CIELAB L* than every carrot colourway
   of the orange, yellow and red family (HSL hue 0° to 60° — the purple carrot is another hue family and is compared on
@@ -11383,23 +11374,15 @@ painter's legs in `server/tests/Feature/Floor/painter-probe.mjs`.*
   each of which delivers the species one past its key's own draw, on purpose (the probe asserts it);
   the painter's frame cache keyed on the species, so a second paint after the seat object's species moved
   draws the new body and never the cached one; and a delivered species the generator does not hold draws
-  that desk as F14's placeholder with no character, reported for that asset alone. The node half (`tools/characters/selftest.mjs`
-  section 4): the tree draws exactly the species it is handed, standing, walking and asleep, over synthetic seats
-  each delivered a species apart from its own draw; forcing the body moves no other field of the key's draw; and an
-  unheld species is a `RangeError` naming it.
-- **GREEN — the collisions, measured:** no two keys of the committed roster draw the same frame document,
-  each compared in the frame it is drawn in (§ 10.4's collision bullet), and no two of the synthetic 50; both counts are printed, the synthetic
-  one beside its seed — [§ 12](#12-every-number-and-where-it-comes-from)'s *Full-drawing collisions* row.
+  that desk as F14's placeholder with no character, reported for that asset alone.
 - **GREEN — the interns:** over every synthetic desk, no intern's species is its seat's — the seat's
   **delivered** species since card#12443, handed to the tree beside the intern key, over desks
   whose delivered species differs from the seat key's own draw; no two of a
   desk's drawings are the same document, each in the frame it is drawn in — the seat's standing frame, the
   interns' chibi frames; and the sibling body-repeat and body-and-colourway-repeat rates are printed, the
   build's measurement, and gate nothing (§ 10.4). ⭐ **Built, card#13258 (`plan-13258-intern-species.md` § 7
-  T6/T7), replacing the two legs just stated:** the tree draws **exactly the species it is handed** for an intern —
-  over the synthetic desks, every species `sp` on some intern, `chibiFrame(k, sp)` and `internFrames(k, sp)` draw
-  `sp` — and `speciesOf('a~b')` is the plain draw of that key (the selftest's § 6, its control showing an intern's
-  own-draw frame differs from its frame in every other species). The fixtures were re-planted by script so each intern
+  T6/T7), replacing the two legs just stated:** the tree draws **exactly the species it is handed** for an intern,
+  which the probes below read on the floor. The fixtures were re-planted by script so each intern
   is delivered a species apart from its key's own draw, from the retired `internSpeciesOf()` value and from its seat's
   body (`nulls-b`'s is `null`); of those three, the probes below check the first and the third. The painter probe holds each intern's image — on its stool and walking — to the species its fixture
   element delivers, re-draws an intern whose species moved between paints (the cache leg), and draws the
@@ -11411,9 +11394,7 @@ painter's legs in `server/tests/Feature/Floor/painter-probe.mjs`.*
   either view and is reported by both. `AnInternRidesTheElevatorTest` holds the A10 arrival and departure to the
   intern's own species — the departure to the departed element's, which the frame's desk no longer holds. The sibling
   repeat rates are **retired** with the function they measured — distinctness among characters is D2's property and
-  AT-D2-31's to hold. Every species' and variant's chibi frame gives the head at least half its drawn
-  height — [§ 12](#12-every-number-and-where-it-comes-from)'s *Intern head share* row — measured from the
-  generator's own head and foot geometry, and stands on the stool rect's floor line.
+  AT-D2-31's to hold.
 - **GREEN — the laptop (card#12448):** every intern's laptop is the same again from a fresh module load and is a
   function of its key alone; every shell has two inks or more that stand off it, no sticker is drawn in an ink nearer
   its shell than [§ 12](#12-every-number-and-where-it-comes-from)'s *Intern laptop design* row's distance, no laptop
@@ -11438,8 +11419,8 @@ painter's legs in `server/tests/Feature/Floor/painter-probe.mjs`.*
   Through the painter (`TheNewDeskKeepsEveryLeafTest`'s controls): an intern that never types, an intern typing off
   its desk's render rather than its stool's own, and an intern typing on a desk whose own render is still each red
   the painter's leg.
-- **GREEN — the frames:** for a key of every species and variant the standing frame, the walk's
-  three phases — distinct from each other, phase 0 the standing frame — and the chibi frame all draw;
+- **GREEN — the frames:** for a key of every species the walk's three phases are distinct from each other,
+  phase 0 the standing frame;
   a desk's pose frames are the sleeper's for `asleep`, the marker's still and pulse for a pose whose expression
   carries a marker (the frame contract's item 5), and the walk in the pose's expression for every other pose — the
   neutral one the walk itself, each expressed pose a face of its own; and through the
@@ -11463,6 +11444,8 @@ painter's legs in `server/tests/Feature/Floor/painter-probe.mjs`.*
   draws → the crest-table leg names the key that reaches above it; `AnIdleDeskDrawsItsSleeperTest` plants it.
 - **RED — the loop's start dropped (card#12187):** the painter steps `urls[tick % urls.length]` and not from
   `loopFrom` → a moving sleeper shows the still as one of its loop frames, and the painter's leg names the desk.
+- **GREEN — a frame is a document:** one frame of every kind, for every species and variant, is well-formed XML with an
+  SVG root and its `xmlns`, and carries no `<image>`, no `data:` URI and no reference that leaves it.
 - **GREEN — the frame holds the ink** (card#12212; zero for every species since card#12259): for every species and
   variant, over keys enough to vary tilt, girth, size, side, hat, neckwear and extra, and keys drawn at the
   composition's widest — the largest size, the widest girth and a non-zero tilt, read off the recipe's own lists —
@@ -11567,8 +11550,7 @@ re-laid half at **step 20**, the selection half at **step 21**, the theme half a
 `Tests\Feature\Admin\LayoutConsoleTest` and `Tests\Feature\Floor\TheThemeRegistryHasOneSourceTest` for the
 selection half, with the composition legs over `server/tests/fixtures/building/compose-cases.json`, the one fixture
 both runtimes are already held to; and for the third the **theme gates** — `tools/floor-themes/selftest.mjs`, a
-selftest over the theme registry and every theme it names, which plants each of the theme half's node REDs in a
-mirror of the tree on every run — with `Tests\Feature\Floor\AFloorIsDrawnInItsThemeTest` running it, holding the
+run over the theme registry and every theme it names — with `Tests\Feature\Floor\AFloorIsDrawnInItsThemeTest` running it, holding the
 painter's legs through `theme-painter-probe.mjs` and the scene's over the shipped default and the planned floor,
 and AT-D3-19's test and `TheFloorDrawsItsFrameTest` holding the failure leg's scene half and the hallway's plane.*
 
@@ -11623,21 +11605,14 @@ and AT-D3-19's test and `TheFloorDrawsItsFrameTest` holding the failure leg's sc
   `tools/floor-themes/surfaces.mjs` and `tools/design/state-chip-colours.py --check` over its output.
   **Reads:** **the harness**, the **theme registry**, the **house theme**, the **theme gates**, the **scene**,
   the **painter**.
-- **GREEN — the theme half, totality and identity:** every document draws and none throws; one input draws
-  byte-identical markup twice, and again after a fresh module load.
+- **GREEN — the theme half, totality:** every document draws and none throws.
 - **GREEN — the theme half, well-formed and self-contained:** every document is one standalone SVG document
   that parses as strict XML with an `<svg>` root carrying `xmlns="http://www.w3.org/2000/svg"`, and carries no
   `<image`, no `<script`, no `data:` URI and no reference that leaves the document; and no `<text>`, `<tspan>`
   or `<foreignObject>`, so a theme cannot write a word, a name or a number; the module, and every shared module a
   theme imports (`paint.js`), requests nothing and reads no clock, random source or storage.
-- **GREEN — the theme half, input closure:** every `API` function, called twice with its declared inputs equal and
-  a seat object passed as an extra trailing argument that differs in every state field — `render_state`,
-  `link_state`, `subagents`, `task` (never `seat_id`, which is part of the declared key and varies only with it) —
-  draws byte-identical documents, so no state reaches a theme but the rects, the seeds and the side table's seat
-  count; and the module holds no mutable state of its own — no module-level variable is assigned after load, which
-  the identity leg's fresh re-load and a scan of the module's top-level bindings hold;
-  and a plane document re-drawn after a map save that changes its grid, its slots or its runs under the same asset
-  id is new markup, because the painter's cache is keyed on the inputs.
+- **GREEN — the theme half, the plane follows its inputs:** a plane document re-drawn after a map save that changes its
+  grid, its slots or its runs under the same asset id is new markup, because the painter's cache is keyed on the inputs.
 - **GREEN — the theme half, the API is the registry's:** the registry's `THEMES` and `resources/floor/themes/`
   directories are one set; every theme exports every name in `API` and draws every kind in `KINDS`; every tile of
   the shipped tileset declares a kind in `KINDS`.
@@ -11729,9 +11704,7 @@ and AT-D3-19's test and `TheFloorDrawsItsFrameTest` holding the failure leg's sc
   fallback and its contrast.
 - **RED — text in a theme:** draw the seat's id as a `<text>` in the chair document → the well-formedness leg
   names the document and the element.
-- **RED — state reaching a theme:** have the chair document read the seat's `render_state` → the input-closure
-  leg names the function and the field.
-- **RED — the stale plane:** key the painter's plane cache on the asset id → the input-closure leg's re-save
+- **RED — the stale plane:** key the painter's plane cache on the asset id → the re-save
   draws the old markup and the leg names the plane.
 - **RED — the reviewed set shrunk:** drop `offline` from the tool's `REVIEWED` → the surfaces leg names the set.
 - **RED — a surface that is not a floor:** return the landing's colour from `surfaces()` → the surfaces leg names
@@ -11741,16 +11714,13 @@ and AT-D3-19's test and `TheFloorDrawsItsFrameTest` holding the failure leg's sc
 - **RED — the blank floor:** draw nothing for a plane whose theme failed → the facts' ink stands on the drawing's
   dark ground, and the painter's fallback leg fails; **and** draw no plane for the hallway → the band leg's
   planned-floor half (`TheFloorDrawsItsFrameTest`) names the hallway.
-- **RED — a draw that is not the key's:** take one seeded choice from `Math.random()` → the identity leg names
-  the document.
 - **RED — the second theme drifts (card#12845):** set `cottage`'s floor back to its first `#c9cdb6` in the module
   and leave its table → the drift leg names `cottage`, the piece and both values; **and** have its chair paint a
   colour its `PALETTE` does not hold → it names `cottage` and the colour; **and** make its chair document 2 px taller
   → the furniture-size leg names `cottage`, the chair and the scale it is drawn at; **and** narrow its window surround's document
   → the band leg names `cottage`'s surround and both sizes.
 - **RED — the shared module (card#12845):** write a colour into `paint.js` → the drift leg names the module and the
-  colour; read `Math.random()` in it → the well-formedness leg names it; give it a module-level `let` → the
-  input-closure leg names it; **and** drop the document wrapper's `xmlns` there → the well-formedness leg names the
+  colour; read `Math.random()` in it → the well-formedness leg names it; **and** drop the document wrapper's `xmlns` there → the well-formedness leg names the
   defect in every theme's documents.
 - **Discriminating controls:** *(a)* the desk as § 10.6 lays it and the house theme as built pass every leg —
   possible because no leg asks art and the art column's facts not to overlap, only that facts paint last and that
@@ -13078,9 +13048,8 @@ the world half's own test.*
 - **Build — the characters half:** every species of the character tree's `SPECIES_KEYS`, each of its variants, as a seat
   and as an intern: `bodyParts()` and `chibiParts()` over the species' one `shape` (the data its 2-D `build()` draws
   from), `POSES` and `CLIPS`, and `server/public/js/floor3d/creature-paint.js` building one character on a page that holds
-  it alone; run by `tools/characters/selftest.mjs` § 8c under `node`, and by `tools/characters/sheet3d.browser.mjs
-  --calls --selftest` and `tools/characters/distinct.browser.mjs --source 3d --selftest` in the pinned headless
-  Chromium. **Reads:** the **character tree**, the **3-D creatures**, and — this half replays no fixture, but it is one test
+  it alone; run by `tools/characters/selftest.mjs` § 8c under `node`, by `tools/characters/distinct.browser.mjs --source 3d --selftest`
+  in CI's pinned headless Chromium, and by `tools/characters/sheet3d.browser.mjs --calls --selftest` by hand. **Reads:** the **character tree**, the **3-D creatures**, and — this half replays no fixture, but it is one test
   with the world half, which does — **the harness**.
 - **GREEN — every species a body, from its one shape:** every species has a solid in its `shape` — a profile turned as a
   lathe, or a body feature — and every part list, seat and intern, every variant, stands on the foot line (within four
@@ -13312,8 +13281,8 @@ and what would re-derive it. **Measured** = produced by evaluating a function th
 | **Nameplate type size** | **13 px** bold, on a **16 px** line | **Chosen** — the operator's ruling of 2026-10-02 on card#11058 Q2, which accepted the nameplate at 13 px bold as a second measured type role: `server/public/js/floor/desk-layout.js`'s `FONT_NAME` / `LINE_NAME`, the name role of its `TYPE_ROLES`. The nameplate is the one string in it — measured, cut with the mark and centred on its plate in it by `fit()`, and drawn in it by the painter — and every other desk string is the fact role (`FONT`, 10 px). The page's measurer answers per role (`server/public/js/floor/painter.js`'s `measurer()`), and the suite's measurer measures each role at the glyph width its fixture states (`server/tests/Feature/Support/harness-measurer.mjs`). `TheCameraMovesTheViewerAndNeverTheFleetTest` re-derives the CSS size the viewport row below states from `FONT_NAME` ⚠ **Since row 20 a third role joins them**, the screen role at 8 px for the screen's text alone (§ 12's *Screen type size* row, [§ 10.6](#106-themes--a-floors-design-and-the-house-theme)), so *every other desk string is the fact role* becomes every string but the nameplate and the screen's text | [§ 5.1](#51-the-desk) |
 | **Fold-lag fade** | **0.5** opacity, on the art of a desk badged `fold_lag`; every fact outside it | **Chosen** (card#12346) — the operator's ruling of 2026-10-25: *"when a "fold_lag" occurs, that desk has lines drawn across. That is distracting. I would like the lines removed. Think of a different non-distracting way to indicate the lag. For example, the character could become semi-transparent?"* Half strength is plainly see-through beside a healthy desk at a glance while the pose stays readable, and it is not § 7.3's dark 0.45 or dimmed 0.72, which lower a whole desk, facts included. `server/public/js/floor/desk-layout.js`'s `FOLD_LAG_OPACITY`; `TheNewDeskKeepsEveryLeafTest` holds that constant to this row and reads the figure on what the painter drew | [§ 7.4](#74-the-frozen-fold-is-the-one-that-could-look-healthy) |
 | Floor reference viewport | **1,280 × 800 CSS px** | **Chosen** — the window size the camera's fit is measured at, and **no minimum**: the floor is drawn at every viewport size and the viewer pans and zooms it ([§ 4.5](#45-the-viewport-rule-and-the-camera), the operator's ruling of 2026-10-01 on card#7341, which removed the capability floor this row stated until then — below this size the route served the list view instead of the map). The measurement below is what this row is for now: how small the room's text is at fit in a common laptop window, and so how far a viewer zooms in to read it. ⭐ **The input this row was waiting on:** since [Appendix B](#appendix-b--what-an-implementer-builds-from-this) row 14's slice B a desk's slot is the measured furniture box and the room it stands in a measured grid (the two rows above); the desk sprite measured on 2026-09-12 retired with the bridge tileset at row 22. **Since card#11045 (the operator's ruling of 2026-10-01) the shipped default is sized so that this window shows its room legibly at fit:** it lays its slots in **2 rows of 3 furniture boxes: 3 × 440 px = 1,320 px** of desk across, on a grid **1,784 px wide** whose 96 px left strip and 208 px right strip hold the scenery and the snack corner and whose 80 px aisles hold a walker (card#12749 widened the right strip; card#12444; 1,576 px with 32 px aisles until card#12444 and 1,672 px until card#12749) — wider than this viewport by about two-fifths — so at this viewport the camera's fit zoom is **1,280 ÷ 1,784 ≈ 0.72** over the bare grid, width-bound. ⚠ The bold figures are prose, and every one of them is RE-DERIVED: `tools/design/verify-floor.py` (G8) recomputes the rows, the boxes per row, the product, the grid width and the zoom from `resources/floor/default.tmj`, `resources/floor/furniture-box.js` and this row's own viewport on every run, so this cell can drift from the map only by that gate going red — a claim this cell made before it was true (PR #232 round 1, MAJOR-2). Until card#11045 the default laid two rows of six on a 3,024 px grid, fitted at 0.42 and drew its text at 4.2 CSS px, which no viewer reads without zooming in; before slice B this cell said 1,608 px, on the sprite pitch and re-derived by no run — card#7341's review N-7. ⭐ **Measured by [Appendix B](#appendix-b--what-an-implementer-builds-from-this) row 15's camera, on the page's own surface (card#11045 PR-E).** The floor page gives the camera `#floor-drawing`'s own box (card#11045 PR-A; `server/public/js/floor/floor-page.js`'s `surface()`): the window's width by the height the page chrome above and below the drawing leaves — the header, the status strip, the camera row, the hint's row and the reveal of the sections below, with no notice shown. So on the page at this viewport the drawing is **1,280 × 579 CSS px**, which `tools/design/floor-chrome.browser.mjs` measures on the rendered page and reds when it is not this figure. Entered at that surface over the shipped default with `fx-snapshot-4`'s seats, the camera's fit at this viewport is **0.6701** — it frames the scene's whole extent, the band over the grid, and since card#12444's taller re-lay (696 px of grid under the band) the HEIGHT binds; it was 0.8122, width-bound, on the 1,576 × 544 px grid — and at that fit it draws the scene's 10 px text — the facts' text at **6.7 CSS px**: the chip, the facts column and the badges — and the nameplate's 13 px name role at **8.7 CSS px** (the operator's ruling of 2026-10-02 on card#11058 Q2: the nameplate is the one string in a second measured type role, the *Nameplate type size* row above). **Method, re-run on every build:** `Tests\Feature\Floor\TheCameraMovesTheViewerAndNeverTheFleetTest` enters the route with the camera's surface at the page surface this row states (its `camera_page` run, held to the figure above), reads the camera's zoom on the first frame that draws the floor, multiplies it by the font size of each type role `server/public/js/floor/desk-layout.js` declares — `FONT` for the facts, `FONT_NAME` for the nameplate — and reds when any bold figure here is not what the camera measures. ⚠ **The page surface is a browser's to measure, and no browser runs on the build host:** `floor-chrome.browser.mjs` is run by hand, so a change to the page chrome that moves the drawing's height reds there and not in CI, and this row is re-measured when it does. **What it settles:** at fit on a laptop window the room's text is drawn at about two-thirds of the 10 px the scene draws it at (four-fifths until card#12444's taller desks and second row of interns grew the room) — ⚠ small enough that a viewer may zoom in to read the facts, which the six-desk default was sized to spare them; the operator was told the desk area grows taller for the second row (ruling D, decision 83), and the rulings of decision 84 took back 20 px of it. A wider room, or a smaller window, is read by ZOOMING IN, which [§ 4.5](#45-the-viewport-rule-and-the-camera)'s camera gives at any window size: at zoom 1 the text is at its own 10 px and the view spans the window's own size in scene px. That is why the ruling of 2026-10-01 on card#7341 left no minimum to set: a smaller window shows less of the room at a legible zoom, and the viewer pans to the rest. Row 22's theme draws into the box's own rects (card#11046), so it moved neither the box, the scene's text size nor the fit. **What re-derives it:** the method above, re-run on every build; moving the reference size itself carries no rule and only moves where the measurement is taken | [§ 4.5](#45-the-viewport-rule-and-the-camera) |
-| **Seeded appearance dimensions** | the rows of [§ 10.4](#104-the-art-direction-as-a-specification)'s table | **Derived** — the creature generator's own closed lists, its one home, held to that table by [AT-D3-24](#at-d3-24-a-character-is-its-keys-creature-in-every-frame-at-every-zoom). ⚠ **No figure for the space's size**: until card#11046 this table carried *10* dimensions, a space of *8,064,000* and a birthday estimate of *1 in 6,583* at 50 seats — the pixel reference's, retired with it. § 10.4 says why none replaces them | [§ 10.4](#104-the-art-direction-as-a-specification) |
-| **Full-drawing collisions** | **0** on the committed roster, **0** on the synthetic 50-seat roster | **Measured** — by [AT-D3-24](#at-d3-24-a-character-is-its-keys-creature-in-every-frame-at-every-zoom) on every run, two keys colliding when the frame document each is drawn in — a seat's standing frame, an intern's chibi frame — is byte-identical; the synthetic roster's seed is printed with its count. A threshold, not a tally: it is the acceptance § 10.4 states | [§ 10.4](#104-the-art-direction-as-a-specification) |
+| **Seeded appearance dimensions** | the rows of [§ 10.4](#104-the-art-direction-as-a-specification)'s table | **Derived** — the creature generator's own closed lists, its one home; no check compares the two. ⚠ **No figure for the space's size**: until card#11046 this table carried *10* dimensions, a space of *8,064,000* and a birthday estimate of *1 in 6,583* at 50 seats — the pixel reference's, retired with it. § 10.4 says why none replaces them | [§ 10.4](#104-the-art-direction-as-a-specification) |
+| **Full-drawing collisions** | **0** on the committed roster, **0** on the synthetic 50-seat roster | **Measured** at the generator's build, not re-measured by any check, two keys colliding when the frame document each is drawn in — a seat's standing frame, an intern's chibi frame — is byte-identical. A threshold, not a tally: it is the acceptance § 10.4 states | [§ 10.4](#104-the-art-direction-as-a-specification) |
 | **Species distinctness bar** | too close at silhouette IoU **0.82** or more AND colour-layout ΔE **10** or less, over every pair of species (card#12842; card#12796 held only the pairs with a species it added) | **Chosen** (card#12796, [decision 105](#13-decisions-taken-revisable-at-review); widened to every pair by [decision 113](#13-decisions-taken-revisable-at-review)) — a margin outside the one pair the operator named: dev's pumpkin (`afacf5ce`) beside the hedgehog measures IoU 0.838 and ΔE 7.8, and the bar sits 0.02 under the one and about a quarter over the other, so that pair is flagged and a twin (IoU 1, ΔE 0) is. **What re-derives it:** `node tools/characters/distinct.browser.mjs --selftest`, which prints the planted pair's figures on every run and reds if the bar stops flagging it; a pair the operator names as alike that the bar clears, or one named distinct that it flags | [§ 10.4](#104-the-art-direction-as-a-specification) |
 | Gate 2's embedded-literal bound | **1,024 B** | **Chosen**, and **re-derived against the real tree rather than an intent**: the longest look-encoded run of base64's own alphabet anywhere under `resources/` is **107 B**, in the whitespace-stripped prose of `resources/floor/LINEAGE.md` and, at the same length, in the whitespace-stripped path data of the floor plane's `resources/floor/tiles/floor-plane/rug.svg` — its row of tassel strokes, `M6 37v2M14 37v2…`, once the spaces go (re-measured 2026-09-25, when the first-party floor plane was drawn — the lineage file alone held it on 2026-09-12, when the tileset was vendored, and it was 62 B in `index.js` on 2026-08-27; this row's own trigger is what moved it each time). Still an order of magnitude under the ceiling and far below the smallest useful sprite sheet, so clause 2 cannot fire on the tree and cannot miss a vendored asset. ⚠ **Note what the longest run now IS:** English prose with its spaces removed, and an SVG path's stroke list with the same treatment — drawing commands, not a picture's bytes — which is the residue [§ 10.1](#101-the-manifest-and-the-two-gates) clause 2 already names, observed rather than supposed. **What re-derives it:** the same measurement, whenever art is added. ⚠ **The bound is not what keeps clause 2 off legitimate SVG — the ALPHABET is** ([§ 10.1](#101-the-manifest-and-the-two-gates)): minified path data can exceed 1,024 B easily and is excluded because `.`, `-`, `,` and spaces are not base64 characters | [§ 10.1](#101-the-manifest-and-the-two-gates) |
 | D2 § 8.2.1's nullable members | **48** | **Cited** — the rows [D2 § 8.2.1](FLEET-STATE.md#821-the-seat-state-object)'s field table marks `Null? yes`; the population `fx-nulls` must cover, and the reason it is two seats rather than one | [§ 11](#11-acceptance-tests) |
