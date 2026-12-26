@@ -39,8 +39,8 @@
 #
 # NO CREDENTIAL IS NEEDED BY ANY JOB HERE. The `deploy-selftest` job needs no network either:
 # bash + git + util-linux (flock, setsid) + psmisc (fuser) + the checkout, nothing else.
-# `env-mirror-differential` and `bash-floor` DO reach the network — packagist and ftp.gnu.org
-# (falling back to mirrors.kernel.org) respectively — and each says at its own header what it fetches and what a failed fetch means.
+# `env-mirror-differential` and `bash-floor` DO reach the network — packagist and, when its two shells
+# are not cached, ftp.gnu.org (falling back to mirrors.kernel.org) respectively — and each says at its own header what it fetches and what a failed fetch means.
 
 name: Deploy selftest
 
@@ -116,7 +116,8 @@ jobs:
   # to it makes the floor's evidence drift silently; the GNU release tarball and its sha256 do not
   # move. The ubuntu-latest runner supplies the same GNU userland the deploy's real host has.
   #
-  # NEEDS NETWORK (ftp.gnu.org, or mirrors.kernel.org) AND A COMPILER, and nothing else — no credential, no registry login.
+  # NEEDS, when the cache below holds no shells for this run, NETWORK (ftp.gnu.org, or mirrors.kernel.org)
+  # AND A COMPILER, and nothing else — no credential, no registry login.
   # A download or a build that fails FAILS THE JOB: an unbuilt shell measures nothing, and a step
   # that cannot run is never a pass.
   bash-floor:
@@ -161,11 +162,31 @@ jobs:
           echo "below=$below"  >> "$GITHUB_OUTPUT"
           echo "bin/deploy.sh declares BASH_FLOOR=$floor; the control runs at $below"
 
+      # The two built shells, kept between runs. The key holds everything that decides what the build
+      # below produces: both versions, the runner image it compiles and links on, and this file, which
+      # carries the pinned checksums and the build options. No `restore-keys`: a near match would be a
+      # shell built from something else. `actions/cache` saves only when the job passes.
+      - name: Name the runner image the shells are built on
+        id: image
+        run: |
+          set -Eeuo pipefail
+          echo "name=${ImageOS:?the runner does not name its image}-${ImageVersion:?the runner does not name its image version}" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the two built shells
+        id: shells
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: |
+            /tmp/bash-${{ steps.floor.outputs.floor }}
+            /tmp/bash-${{ steps.floor.outputs.below }}
+          key: bash-floor-${{ steps.floor.outputs.floor }}-${{ steps.floor.outputs.below }}-${{ runner.arch }}-${{ steps.image.outputs.name }}-${{ hashFiles('.github/workflows/deploy-selftest.yml') }}
+
       # Two shells, from the GNU release tarballs, each pinned by sha256 — the checksums were read
       # from ftp.gnu.org and cross-checked against mirrors.kernel.org (the fallback source), so
       # the pin is a transport check and not a second copy of a number nobody verified. An
       # unpinned download compiled and RUN in CI is the shape this avoids.
       - name: Build GNU bash at the floor and at the minor below it
+        if: steps.shells.outputs.cache-hit != 'true'
         env:
           FLOOR: ${{ steps.floor.outputs.floor }}
           BELOW: ${{ steps.floor.outputs.below }}
@@ -207,7 +228,6 @@ jobs:
                 CFLAGS="-O1 -std=gnu89 -Wno-implicit-function-declaration -Wno-implicit-int -Wno-incompatible-pointer-types -Wno-int-conversion -Wno-return-mismatch" \
                 && make -j"$(nproc)" && make install ) > "/tmp/build-$v.log" 2>&1 \
               || { echo "::error::building bash $v failed — the last lines of /tmp/build-$v.log follow. An unbuilt shell measures nothing, so this is never a pass."; tail -40 "/tmp/build-$v.log"; exit 1; }
-            mkdir -p "/tmp/path-$v"; ln -sf "/tmp/bash-$v/bin/bash" "/tmp/path-$v/bash"
             echo "built: $("/tmp/bash-$v/bin/bash" -c 'echo "$BASH_VERSION"')"
           done
 
@@ -242,8 +262,14 @@ jobs:
           # the value cannot satisfy it.
           grep -qx "BASH_FLOOR=$BELOW" /tmp/below-tree/bin/deploy.sh \
             || { echo "::error::the below-floor tree still does not declare BASH_FLOOR=$BELOW, so this run would measure the GATE refusing rather than the constructs failing. The sed above did not match; fix it before reading anything into the result."; grep -n '^BASH_FLOOR=' /tmp/below-tree/bin/deploy.sh || true; exit 1; }
+          # Built in this run or restored, each shell must be the version it is measured as.
           for v in "$FLOOR" "$BELOW"; do
-            "/tmp/bash-$v/bin/bash" -c 'echo "measuring with: $BASH_VERSION"'
+            got="$("/tmp/bash-$v/bin/bash" -c 'echo "$BASH_VERSION"')"
+            case "$got" in
+              "$v".*) echo "measuring with: $got" ;;
+              *) echo "::error::/tmp/bash-$v/bin/bash is bash '$got', not $v, so this run would not measure what it names"; exit 1 ;;
+            esac
+            mkdir -p "/tmp/path-$v"; ln -sf "/tmp/bash-$v/bin/bash" "/tmp/path-$v/bash"
           done
 
           PATH="/tmp/path-$FLOOR:$PATH" "/tmp/bash-$FLOOR/bin/bash" bin/deploy.selftest.sh > /tmp/floor-run.log 2>&1 &
