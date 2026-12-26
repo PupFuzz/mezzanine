@@ -502,7 +502,7 @@ class StateRecompute
      * not yet running a command would have every call it has walked, on every fold and sweeper pass.
      *
      * A null `agent_scope` is not a helper's call, so the comparison is null-safe. A resume reopens its
-     * session (`Projector::sessionRef()`), so the end of the run before it is read from `started_at`, the
+     * session (`Projector::ensureSession()`), so the end of the run before it is read from `started_at`, the
      * newest run's start: a call older than that belongs to a run that ended. A session can still carry an
      * `ended_at` older than the call: an offline close is stamped just after the newest event applied to a
      * session, which a `tool.start` is not, and a resume's `session.start` can be lost. A call whose event

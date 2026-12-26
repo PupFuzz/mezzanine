@@ -194,7 +194,7 @@ class Projector
 
     private function sessionStart(FoldEvent $e): void
     {
-        $ref = $this->sessionRef($e);
+        $ref = $this->ensureSession($e);
         $row = DB::table('sessions')->where('id', $ref)->first();
 
         $source = $e->enum('source', ['startup', 'resume', 'clear', 'compact', 'fork', 'unknown']);
@@ -222,7 +222,7 @@ class Projector
 
     private function sessionEnd(FoldEvent $e): void
     {
-        $ref = $this->sessionRef($e);
+        $ref = $this->ensureSession($e);
         $row = DB::table('sessions')->where('id', $ref)->first();
 
         // Guard the close group on `ended_at`, not on the row triple: a re-delivered or superseded
@@ -234,7 +234,7 @@ class Projector
         }
 
         // AN EXIT OLDER THAN THE RESUME AFTER IT ended the run before that resume, and in order the
-        // resume then reopened the session (`sessionRef()`): the session stays open, and nothing below
+        // resume then reopened the session (`ensureSession()`): the session stays open, and nothing below
         // touches a turn, a call, a stall or a request that began after this event. Only a resume gives
         // a session an earlier run. On any other an end stamped before the start is a seat clock that
         // stepped back, and it closes the session and everything open in it.
@@ -282,35 +282,28 @@ class Projector
 
         // D1 § 8.3 (card#11817): a `/clear` does not end a running subagent — the harness re-homes it
         // to the new session — so the reporter CARRIES its open dispatch call and names it here. Those
-        // calls are the seat's still-running interns, not orphans of this session: both sweeps below
-        // leave them open, and they close on their own `tool.end` under the new session or at the
+        // calls are the seat's still-running interns, not orphans of this session: the close below
+        // leaves them open, and they close on their own `tool.end` under the new session or at the
         // 60-minute dispatch ceiling. Absent (an older reporter) reads as nothing carried.
         $raw = Wire::field($e->data, 'carried_call_ids');
         $carried = is_array($raw) ? array_values(array_filter($raw, [Wire::class, 'isUlid'])) : [];
+
+        // § 4.3: a `session.end` clears `C`, so every call of the session still open closes with it,
+        // whether or not a turn was open.
+        $orphans = DB::table('calls')
+            ->where('seat_ref', $e->seatRef)->where('session_ref', $ref)->whereNull('closed_at')
+            ->when($resumed, $beforeExit)->whereNotIn('call_id', $carried)
+            ->pluck('id');
+
+        ServerClose::calls($orphans, $e->eventTime, $e->receivedAt, 'session_close', 'server_session_close');
+        Counters::seat($e->seatRef, 'session_close_orphans', $orphans->count());
+        $this->recordCallCloses($e, false, $orphans->count());
 
         // § 4.6.1 — the server closes a turn its session closed under, because D1's kind table
         // lists `turn.end` as hook-emitted only and the flusher's `inferred_silence` close is not
         // a hook. Without this, `L` stays null, rule 5 fires, and `session_closed_turn_open` would
         // be an `unknown_reason` member no path can select.
         if ($turnOpen) {
-            $orphans = DB::table('calls')
-                ->where('seat_ref', $e->seatRef)->where('session_ref', $ref)->whereNull('closed_at')
-                ->when($resumed, $beforeExit)->whereNotIn('call_id', $carried)
-                ->get(['id']);
-
-            foreach ($orphans as $call) {
-                DB::table('calls')->where('id', $call->id)->update([
-                    'closed_at' => $e->eventTime,
-                    'closed_received_at' => $e->receivedAt,
-                    'outcome' => 'aborted',
-                    'abort_reason' => 'session_close',
-                    'close_source' => 'server_session_close',
-                ]);
-            }
-
-            Counters::seat($e->seatRef, 'session_close_orphans', $orphans->count());
-            $this->recordCallCloses($e, false, $orphans->count());
-
             $update += [
                 'turn_open' => false,
                 'turn_close_source' => 'session_close',
@@ -320,25 +313,6 @@ class Projector
                 'last_turn_tool_calls' => null,
                 'last_turn_failed_calls' => null,
             ];
-        }
-
-        // Every call of the session still open with NO turn open is closed too: § 4.3 says a
-        // `session.end` clears `T`, `C` and `S`, and a call the boundary reap should have closed
-        // on the wire is the `session_close_orphans` case whether or not a turn was open.
-        if (! $turnOpen) {
-            $orphans = DB::table('calls')
-                ->where('seat_ref', $e->seatRef)->where('session_ref', $ref)->whereNull('closed_at')
-                ->when($resumed, $beforeExit)->whereNotIn('call_id', $carried)
-                ->update([
-                    'closed_at' => $e->eventTime,
-                    'closed_received_at' => $e->receivedAt,
-                    'outcome' => 'aborted',
-                    'abort_reason' => 'session_close',
-                    'close_source' => 'server_session_close',
-                ]);
-
-            Counters::seat($e->seatRef, 'session_close_orphans', $orphans);
-            $this->recordCallCloses($e, false, $orphans);
         }
 
         // Seat-wide, not by `session_ref`: after a second `/clear` a carried row's `session_ref` still
@@ -399,8 +373,7 @@ class Projector
      *
      * ⚠ THE SERVER-CLOSE BRANCH HAS THREE WRITERS AND THIS IS ONLY ONE OF THEM. The other two are
      * the sweeper's orphan close and its offline quiescence (§ 4.6), which record the same `false`
-     * from `App\Sweep\Sweep`. That is why this is a shared helper rather than an inline call: one
-     * predicate, one branch, three sites, no third spelling of the meaning.
+     * from `App\Sweep\Sweep`.
      */
     private function recordCallCloses(FoldEvent $e, bool $byWire, int $count): void
     {
@@ -482,7 +455,7 @@ class Projector
 
     private function turnStart(FoldEvent $e): void
     {
-        $ref = $this->sessionRef($e);
+        $ref = $this->ensureSession($e);
         $row = DB::table('sessions')->where('id', $ref)->first();
 
         // Out-of-order, § 10.2. A `turn.start` older than the turn record already stored must not
@@ -564,9 +537,9 @@ class Projector
             return;
         }
 
-        // `sessionRef()` re-opens a session the server closed. One the seat itself ended stays ended,
-        // and a turn left open in it would come back with a later resume.
-        DB::table('sessions')->where('id', $this->sessionRef($e))->whereNull('ended_at')->update([
+        // `ensureSession()` re-opens a session the server closed. One the seat itself ended stays
+        // ended, and a turn left open in it would come back with a later resume.
+        DB::table('sessions')->where('id', $this->ensureSession($e))->whereNull('ended_at')->update([
             'turn_open' => true,
             'turn_close_source' => null,
             'updated_at' => $e->receivedAt,
@@ -575,7 +548,7 @@ class Projector
 
     private function turnEnd(FoldEvent $e): void
     {
-        $ref = $this->sessionRef($e);
+        $ref = $this->ensureSession($e);
         $row = DB::table('sessions')->where('id', $ref)->first();
 
         // AT-D2-11: "a superseded `turn.end` must not overwrite a newer one" — guarded on the time
@@ -681,7 +654,7 @@ class Projector
         $call = $this->call($e->seatRef, $callId);
 
         $open = [
-            'session_ref' => $e->sessionId === null ? null : $this->sessionRef($e),
+            'session_ref' => $e->sessionId === null ? null : $this->ensureSession($e),
             'tool_name' => $e->conforming('tool_name', Wire::TOOL_NAME, Wire::INVALID_TOOL_NAME),
             'descriptor' => $e->str('descriptor', 200),
             'descriptor_truncated' => (bool) Wire::field($e->data, 'descriptor_truncated'),
@@ -785,7 +758,7 @@ class Projector
             DB::table('calls')->insert($close + [
                 'seat_ref' => $e->seatRef,
                 'call_id' => $callId,
-                'session_ref' => $e->sessionId === null ? null : $this->sessionRef($e),
+                'session_ref' => $e->sessionId === null ? null : $this->ensureSession($e),
                 'tool_name' => $toolName,
                 'is_dispatch' => in_array($toolName, self::DISPATCH_TOOLS, true),
                 'synthesized' => $match === 'synthesized',
@@ -815,7 +788,7 @@ class Projector
 
         if ($isLateCompletion) {
             $openedIn = $call->session_ref;
-            $arrivingIn = $e->sessionId === null ? null : $this->sessionRef($e);
+            $arrivingIn = $e->sessionId === null ? null : $this->ensureSession($e);
 
             // D1 § 12.5's CROSS-SESSION EXCLUSION (card #7337 Q2): the same close arriving under a
             // different `session_id` is REFUSED and the abort stands. It is not a late observation
@@ -876,7 +849,7 @@ class Projector
             DB::table('calls')->insert([
                 'seat_ref' => $e->seatRef,
                 'call_id' => $callId,
-                'session_ref' => $e->sessionId === null ? null : $this->sessionRef($e),
+                'session_ref' => $e->sessionId === null ? null : $this->ensureSession($e),
                 'tool_name' => 'Agent',
                 'is_dispatch' => true,
                 'opened_at' => $e->eventTime,
@@ -942,7 +915,7 @@ class Projector
             DB::table('calls')->insert($close + [
                 'seat_ref' => $e->seatRef,
                 'call_id' => $callId,
-                'session_ref' => $e->sessionId === null ? null : $this->sessionRef($e),
+                'session_ref' => $e->sessionId === null ? null : $this->ensureSession($e),
                 'tool_name' => 'Agent',
                 'is_dispatch' => true,
             ] + $this->triple($e));
@@ -1021,7 +994,7 @@ class Projector
 
     private function compactionStart(FoldEvent $e): void
     {
-        $ref = $this->sessionRef($e);
+        $ref = $this->ensureSession($e);
 
         // § 4.8: `compaction.start` refreshes `last_activity_*` — it IS activity, § 3.2 — and sets
         // this column; it mints NO activity state. A compaction is the harness reclaiming context,
@@ -1050,7 +1023,7 @@ class Projector
 
     private function compactionEnd(FoldEvent $e): void
     {
-        $ref = $this->sessionRef($e);
+        $ref = $this->ensureSession($e);
 
         DB::table('sessions')->where('id', $ref)->update([
             'compaction_open_since' => null,
@@ -1094,7 +1067,7 @@ class Projector
      *
      * ⛔ IT RESOLVES NO SESSION ROW, AND THAT IS THE DESIGN (D2 § 6.5, design review r5). The event carries
      * the TRIGGERING record's `session_id` — for a boundary emit the session the reporter just closed — and
-     * `sessionRef()` reopens a session the server holds closed by `inferred_silence`: the reporter's own
+     * `ensureSession()` reopens a session the server holds closed by `inferred_silence`: the reporter's own
      * boundary `null` would reopen the session it reports the end of, a phantom open session with
      * `session_reopened` counted on every silence close.
      *
@@ -1132,7 +1105,7 @@ class Projector
             return;
         }
 
-        $sessionRef = $e->sessionId === null ? null : $this->sessionRef($e);
+        $sessionRef = $e->sessionId === null ? null : $this->ensureSession($e);
 
         if (DB::table('attention_requests')
             ->where('seat_ref', $e->seatRef)->where('request_id', $requestId)->exists()) {
@@ -1349,10 +1322,12 @@ class Projector
     // ── shared ───────────────────────────────────────────────────────────────────────────────
 
     /**
-     * The session row for this event, created if the events that would have opened it have not
-     * arrived. § 6.4 makes `started_at` nullable exactly for this: "null if never seen".
+     * The id of this event's session row, WRITING the row where the event calls for it. It is created
+     * if the events that would have opened it have not arrived — § 6.4 makes `started_at` nullable
+     * exactly for this: "null if never seen" — and a closed one is re-opened by an event that
+     * disproves the close, counting `session_reopened` when the close was `inferred_silence`.
      */
-    private function sessionRef(FoldEvent $e): int
+    private function ensureSession(FoldEvent $e): int
     {
         $existing = DB::table('sessions')
             ->where('seat_ref', $e->seatRef)->where('session_id', $e->sessionId)

@@ -6576,15 +6576,15 @@ and the gate on trusting the derived signal at all.*
   remains, `A`'s `close_source` is `subagent_stop_hook`, no call carries a `server_`-prefixed close,
   and `late_close_cross_session` is unchanged. **Controls:** `carried_call_ids: []` (an older
   reporter) → `A` closed `server_session_close` and `session_close_orphans` +1; a non-array value →
-  both sweeps run; a member off the ULID format → ignored, `A` spared; a second clear naming `A`
-  again while its `session_ref` is still the first session → `session_close_carried` +1 again (the
-  count is seat-wide). **The turn-open variant (card#12013):** the same stream with the parent's
-  `turn.end` lost, so the `session.end` finds the turn open and the server's turn-open sweep closes the
-  turn → `A` is still open, `session_close_carried` is 1 and `session_close_orphans` is unchanged. The
-  two sweeps are separate queries and each must spare a carried call; this variant is the case γ
-  stream that reaches the turn-open one with a call carried. **RED:** the server ignoring `carried_call_ids` → the GREEN's first
-  half fails, `A` closed `server_session_close` at the `session.end`; the turn-open sweep alone
-  ignoring it → the turn-open variant fails the same way.
+  nothing reads as carried and `A` closes the same way; a member off the ULID format → ignored, `A`
+  spared; a second clear naming `A` again while its `session_ref` is still the first session →
+  `session_close_carried` +1 again (the count is seat-wide). **The turn-open variant (card#12013):**
+  the same stream with the parent's `turn.end` lost, so the `session.end` finds the turn open and
+  the server closes the turn → `A` is still open, `session_close_carried` is 1 and
+  `session_close_orphans` is unchanged. One query closes the session's open calls whether or not a
+  turn was open; this variant is the case γ stream that reaches it with a turn open and a call
+  carried. **RED:** the server ignoring `carried_call_ids` → the GREEN's first half fails, `A`
+  closed `server_session_close` at the `session.end`, and the turn-open variant fails the same way.
 
 ### AT-D2-3 stale, offline and disabled are rendered, never idle
 
@@ -7661,7 +7661,7 @@ precedence, its one home on the seat, its reporter-owned life and its reproducib
 - **RED, each seen to fail:** give tier 4 a 30-minute clock — the title drops mid-step with
   `task.degraded` true; clear the slot in the `session.end` projection or at quiescence — a second
   writer of one fact, and the reporter's `resume` re-emit then finds a slot it did not clear;
-  **resolve `sessionRef()` in the to-do projection** — the `inferred_silence` boundary's own event
+  **resolve `ensureSession()` in the to-do projection** — the `inferred_silence` boundary's own event
   reopens the session it reports the end of, and `session_reopened` climbs on every silence close; let
   `reset()` skip the three columns — a rebuilt seat carries a title the replay never re-derived; set
   `task_degraded` on the tier-4 branch without reading whether tier 1 dropped — a to-do seat with no

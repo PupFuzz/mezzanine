@@ -7,6 +7,7 @@ use App\Fold\Badges;
 use App\Fold\Clock;
 use App\Fold\Derivation;
 use App\Fold\SeatFacts;
+use App\Fold\ServerClose;
 use App\Fold\StateRecompute;
 use App\Ingest\Counters;
 use App\Support\ExceptionFacts;
@@ -287,7 +288,7 @@ final class Sweep
             ->whereNull('closed_at')
             ->whereNotNull('orphan_due_at')
             ->where('orphan_due_at', '<=', $nowSql)
-            ->get(['id']);
+            ->pluck('id');
 
         if ($due->isEmpty()) {
             return;
@@ -308,16 +309,8 @@ final class Sweep
         // before the first WRITE of the unit of work).
         $before = SeatFacts::versionBearing($seatRef);
 
-        foreach ($due as $call) {
-            DB::table('calls')->where('id', $call->id)->update([
-                // The server's own close time on both clocks: it observed nothing on the seat's.
-                'closed_at' => $nowSql,
-                'closed_received_at' => $nowSql,
-                'outcome' => 'aborted',
-                'abort_reason' => 'orphan_timeout',
-                'close_source' => 'server_orphan',
-            ]);
-        }
+        // The server's own close time on both clocks: it observed nothing on the seat's.
+        ServerClose::calls($due, $nowSql, $nowSql, 'orphan_timeout', 'server_orphan');
 
         // § 5's `call_closed_by_wire`, SERVER branch: one evaluation per call closed above, recorded in
         // one write.
@@ -459,7 +452,7 @@ final class Sweep
      * must not inherit an hour-old open call as CURRENT WORK, and because the facts feed counters
      * and the drill-down." The projections are idempotent upserts precisely so the return path is
      * ordinary: a `tool.end` for a call the server already closed is D1 § 12.5's late close, and an
-     * event stamped after the close re-opens a session this job closed (`Projector::sessionRef`,
+     * event stamped after the close re-opens a session this job closed (`Projector::ensureSession`,
      * card#11547, card#11561). That reopen does NOT count `session_reopened`, whose consequence is
      * the 90-minute `inferred_silence` rule; this job's close was counted here, by
      * `offline_quiesced_sessions`.
@@ -468,7 +461,7 @@ final class Sweep
     {
         $calls = DB::table('calls')
             ->where('seat_ref', $seatRef)->whereNull('closed_at')
-            ->get(['id']);
+            ->pluck('id');
 
         // NOTHING BELOW RUNS UNLESS THERE IS SOMETHING TO CLOSE. This job is level-triggered, so an
         // offline seat is visited on every one of the 5,760 passes a day and has nothing left open after
@@ -506,17 +499,9 @@ final class Sweep
         $newest = DB::table('sessions')->where('seat_ref', $seatRef)->max('applied_event_time');
         $sealSql = $newest === null ? null : Clock::fromMs(Clock::toMs($newest) + 1);
 
-        foreach ($calls as $call) {
-            DB::table('calls')->where('id', $call->id)->update([
-                'closed_at' => $nowSql,
-                'closed_received_at' => $nowSql,
-                'outcome' => 'aborted',
-                'abort_reason' => 'seat_offline',
-                'close_source' => 'server_offline',
-            ]);
-
-        }
-
+        // The server's instant on both clocks, unlike the turn's and the session's below: no rule orders
+        // a seat event against a call's `closed_at` (FLEET-STATE.md § 4.6).
+        ServerClose::calls($calls, $nowSql, $nowSql, 'seat_offline', 'server_offline');
         Predicates::record($seatRef, 'call_closed_by_wire', false, $nowSql, $calls->count());
 
         $turns = DB::table('sessions')

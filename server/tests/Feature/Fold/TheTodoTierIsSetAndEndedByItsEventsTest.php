@@ -12,7 +12,7 @@ use Tests\Feature\Board\BoardTaskTestCase;
  * On the board rig because one leg needs a real tier-1 row from a real poll, and the sweeper's because the
  * quiescence leg ARRIVES through a sweep pass. Every RED the AT names is held by a GREEN assertion here, and
  * each was seen to fail by planting it in the code under test (the build record lists them): a 30-minute clock
- * on tier 4, a clear in the `session.end` projection, `sessionRef()` resolved in the projection, `reset()`
+ * on tier 4, a clear in the `session.end` projection, `ensureSession()` resolved in the projection, `reset()`
  * skipping the triple, `task_degraded` set on tier 4 without reading tier 1, and no version gate.
  *
  * ⚠ WHAT IT CANNOT SEE: that the REPORTER emits the `null` at the right boundary — D1's AT-30, in
