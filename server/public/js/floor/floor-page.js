@@ -458,10 +458,12 @@ export function startFloorPage(document, window, { renderer, route }) {
     }
 
     // § 2.5's 1 s tick: the ages over the desks the last render read — and the open panel's — with nothing drained.
+    // The breaks move on first, so the scene the drawing is refreshed from is this instant's.
     startAgeTicker(screen.desks, clock, window, (readouts) => {
         if (lastFrame !== null) {
             const desks = screen.desks.view(readouts);
 
+            screen.advance();
             drawing?.refresh(screen.sceneView(desks));
             paintDesks(lastFrame, desks.desks);
 
