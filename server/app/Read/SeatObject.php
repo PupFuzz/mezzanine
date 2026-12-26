@@ -22,10 +22,11 @@ use Illuminate\Support\Facades\DB;
  *                              freeze with the thing it measures.
  *   `badges` / `badges_since`  `Badges::render()` / `Badges::since()`.
  *   `action` / `step` /        `SeatFacts::action()` / `::step()` / `::longestOpenCall()` / `::session()` /
- *   `longest_open_call` /      `::apiErrorType()` / `::blockedSince()` / `::openSubagents()` —
+ *   `longest_open_call` /      `::apiErrorType()` / `::blockedSince()` / `::noDataSince()` / `::openSubagents()` —
  *   `session` /                the same reads the fold's own version-bearing FINGERPRINT is
  *   `api_error_type` /         built from, so the wire object and the thing that decides
  *   `blocked_since` /          whether to emit it cannot disagree.
+ *   `delivery.no_data_since` /
  *   `subagents`
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -169,13 +170,7 @@ final class SeatObject
             'delivery' => [
                 'last_receipt_at' => Clock::wire($state->last_receipt_at),
                 'last_heartbeat_at' => Clock::wire($state->last_heartbeat_received_at),
-                // § 8.2.1: non-null ONLY when `link_state ∈ {stale, offline}`, and then equal to
-                // `last_receipt_at`. The condition is the whole content of the field — a
-                // `no_data_since` on a live seat would be a claim that data stopped when it did
-                // not.
-                'no_data_since' => in_array($state->link_state, ['stale', 'offline'], true)
-                    ? Clock::wire($state->last_receipt_at)
-                    : null,
+                'no_data_since' => Clock::wire(SeatFacts::noDataSince($state)),
                 'clock_skew_ms' => $state->clock_skew_ms === null ? null : (int) $state->clock_skew_ms,
                 'spool_lag_events' => $state->spool_lag_events === null ? null : (int) $state->spool_lag_events,
                 'oldest_unsent_age_s' => $state->oldest_unsent_age_s === null ? null : (int) $state->oldest_unsent_age_s,
