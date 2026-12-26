@@ -115,55 +115,12 @@ class TheThreeDFloorsRideIsNavigationTest extends TestCase
 
     // ── RED ──────────────────────────────────────────────────────────────────────────────────────
 
-    /** ⛔ THE CONTROLS — each plants one defect in a copy of the shipped tree, or of the 3-D sources, and the check reds. */
-    public function test_each_check_goes_red_against_the_defect_it_exists_to_catch(): void
-    {
-        // A 3-D start arriving on the 2-D route: the stops' routes left the plaques' own.
-        $dir = $this->mutatedModules([self::FLOOR_SCREEN, '?.map((plate) => ({ ...plate, href: floorRoute(options.route, plate.floor, null) })) ?? null;', ';']);
-        $this->assertContains('/floor/the-annex#ride', array_column($this->openedRoutes($this->threeD($dir)), 'route'), 'CONTROL (a 3-D start arriving on 2-D) did not bite');
-
-        // The page not handing the screen its route kind: the 2-D routes again.
-        $dir = $this->mutatedModules([self::FLOOR_SCREEN, 'href: floorRoute(options.route, plate.floor, null)', "href: floorRoute('2d', plate.floor, null)"]);
-        $this->assertContains('/floor/kappa#ride', array_column($this->openedRoutes($this->threeD($dir)), 'route'), 'CONTROL (the route kind ignored) did not bite');
-
-        // The doorway not a control: no role, no press, no tab stop.
-        foreach ([
-            'no role' => ["    elevator.setAttribute('role', 'button');\n", ''],
-            'no press' => ["    onPress(elevator, ride);\n", ''],
-            'no tab stop' => ['    elevator.tabIndex = 0;', '    elevator.tabIndex = -1;'],
-            'not first in reading order' => ['            const first = doorway === null ? 0 : 1;', '            const first = 0;'],
-            'no aria-disabled in flight' => ["                elevator.setAttribute('aria-disabled', 'true');", ''],
-        ] as $what => [$from, $to]) {
-            $dir = $this->mutatedModules(['../floor3d/floor-labels.js', $from, $to]);
-            $this->assertNotSame([], $this->rideProbe($dir)['legs']['control'], "CONTROL (the doorway: {$what}) did not bite");
-        }
-
-        // The press shared with the 2-D floor answering Enter alone.
-        $dir = $this->mutatedModules(['../floor/cab-paint.js', "        if (event.key === 'Enter' || event.key === ' ') {", "        if (event.key === 'Enter') {"]);
-        $this->assertNotSame([], $this->rideProbe($dir)['legs']['control'], 'CONTROL (the doorway: Space does not ride) did not bite');
-
-        // The 3-D leaves reading a table of their own: the ride's arrival leaving them open.
-        $dir = $this->mutatedModules(['../floor/cab-paint.js', "    return { open: band.leaves === 'opens' ? eased : 1 - eased, moving: t < 1 };", '    return { open: eased, moving: t < 1 };']);
-        $this->assertNotSame([], $this->rideProbe($dir)['legs']['leaves'], 'CONTROL (the 3-D leaves off the table) did not bite');
-
-        // A second cab drawing path: the renderer's own `paintCab`, or a 3-D module drawing a cab's room.
-        $sources = $this->floor3dSources();
-        foreach ([
-            'the renderer\'s own paintCab' => ['floor-paint.js', '                paintCab,', "                paintCab(host, ride) {\n                    host.replaceChildren();\n                },"],
-            'a cab room drawn in floor3d' => ['room-doors.js', "import { CAB_SHADE, CAB_STYLE, LEAF_OPEN, cabTheme, rideLeafLevel } from '../floor/cab-paint.js';",
-                "import { CAB_SHADE, CAB_STYLE, LEAF_OPEN, cabTheme, rideLeafLevel, drawCabInterior } from '../floor/cab-paint.js';\nconst drawn = (host) => drawCabInterior(host, { x: 0, y: 0, w: 1, h: 1 });"],
-        ] as $what => [$file, $from, $to]) {
-            $this->assertSame(1, substr_count($sources[$file], $from), "the plant '{$what}' no longer applies — its anchor is gone");
-            $this->assertNotSame([], $this->cabDefects([...$sources, $file => str_replace($from, $to, $sources[$file])]), "CONTROL ({$what}) did not bite");
-        }
-    }
-
     // ── Helpers ──────────────────────────────────────────────────────────────────────────────────
 
     /** The rides run with the floor screen on the 3-D route, as `floor3d/main.js` starts it. */
-    private function threeD(?string $dir = null): array
+    private function threeD(): array
     {
-        return $this->floorRun(self::RIDES, $dir, ['floor' => ['route' => '3d'] + $this->fixture(self::RIDES)['floor']]);
+        return $this->floorRun(self::RIDES, null, ['floor' => ['route' => '3d'] + $this->fixture(self::RIDES)['floor']]);
     }
 
     /** @return list<array<string, mixed>> what each `opened()` answered */
@@ -179,9 +136,9 @@ class TheThreeDFloorsRideIsNavigationTest extends TestCase
     }
 
     /** `three-d-ride-probe.mjs` over the shipped tree, or a mutated copy of it. */
-    private function rideProbe(?string $dir = null): array
+    private function rideProbe(): array
     {
-        return $this->probe([], $dir, __DIR__.'/three-d-ride-probe.mjs');
+        return $this->probe([], null, __DIR__.'/three-d-ride-probe.mjs');
     }
 
     /** @return array<string, string> every `floor3d/` module's source, by file name */

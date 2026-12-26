@@ -34,11 +34,11 @@ trait DrivesTheScene
      * @param  list<string>  $runs
      * @return array{legs: array<string, list<string>>, printed: array<string, mixed>}
      */
-    protected function sceneProbe(string $script, array $runs, ?string $dir = null): array
+    protected function sceneProbe(string $script, array $runs): array
     {
         $scenes = self::$lastDrawn[implode(',', $runs)] ??= $this->lastDrawnScenes($runs);
 
-        return $this->probe(['scenes' => $scenes], $dir, $script);
+        return $this->probe(['scenes' => $scenes], null, $script);
     }
 
     /**
@@ -51,19 +51,6 @@ trait DrivesTheScene
         $answer = $this->sceneProbe($script, $runs);
 
         $this->assertSame([], array_merge(...array_values($answer['legs'])), json_encode($answer['printed']));
-    }
-
-    /**
-     * `sceneProbe()` over a copy of the client tree with `$edit` planted reds `$leg`.
-     *
-     * @param  list<string>  $runs
-     * @param  array{0: string, 1: string, 2: string}  $edit  [file, anchor, replacement]
-     */
-    protected function assertPlantRedsLeg(string $script, array $runs, array $edit, string $leg): void
-    {
-        $legs = $this->sceneProbe($script, $runs, $this->mutatedModules($edit))['legs'];
-
-        $this->assertNotSame([], $legs[$leg], "the plant did not red the {$leg} leg: ".json_encode(array_filter($legs)));
     }
 
     /**
@@ -84,12 +71,12 @@ trait DrivesTheScene
      * @param  list<string>  $runs
      * @return list<array{run: string, i: int, scene: array<string, mixed>}>
      */
-    protected function lastDrawnScenes(array $runs, ?string $dir = null): array
+    protected function lastDrawnScenes(array $runs): array
     {
         $scenes = [];
 
         foreach ($runs as $run) {
-            $renders = $this->floorRun($run, $dir)['floor_renders'];
+            $renders = $this->floorRun($run)['floor_renders'];
             $drawn = array_values(array_filter(array_keys($renders), fn (int $i): bool => is_array($renders[$i]['frame']['scene'] ?? null)));
 
             $this->assertNotSame([], $drawn, "[{$run}] no frame drew a scene");

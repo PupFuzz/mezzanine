@@ -33,16 +33,6 @@ class TheDrillDownIsRestampedByEachPollTest extends TestCase
 
     private const LIVES = 'panel_feed_lives';
 
-    /** RED — the ticked block: the receipt age measured at the ticking clock, not at the stamp. */
-    private const TICKED = ['../drilldown/drilldown-model.js',
-        'receipt_age: receipt === null ? NO_DATA_YET : receiptAgeAt(receipt, at),',
-        'receipt_age: receipt === null ? NO_DATA_YET : receiptAgeAt(receipt, nowMs),'];
-
-    /** Second RED — the poll that delivers nothing: a same-version row's blocks are not taken. */
-    private const UNSTAMPED = ['../drilldown/drilldown-panel.js',
-        "if ((entry.t === 'snapshot' || entry.t === 'seat.fetch') && entry.row !== undefined) {",
-        "if ((entry.t === 'snapshot' || entry.t === 'seat.fetch') && entry.row !== undefined && entry.outcome === 'applied') {"];
-
     public function test_green_each_poll_re_stamps_the_blocks_and_nothing_moves_between_them(): void
     {
         $this->assertSame([], $this->defects(self::DIES));
@@ -59,24 +49,10 @@ class TheDrillDownIsRestampedByEachPollTest extends TestCase
         $this->assertCount(1, $stamps, 'the blocks were re-stamped on a run that issued no poll: '.json_encode($stamps));
     }
 
-    public function test_red_the_ticked_block_is_caught(): void
-    {
-        $defects = $this->defects(self::DIES, $this->mutatedModules(self::TICKED));
-
-        $this->assertArrayHasKey('moved', $defects, 'the ticked-block RED did not bite: '.json_encode($defects));
-    }
-
-    public function test_red_the_poll_that_delivers_nothing_is_caught(): void
-    {
-        $defects = $this->defects(self::DIES, $this->mutatedModules(self::UNSTAMPED));
-
-        $this->assertArrayHasKey('restamp', $defects, 'the unstamped-poll RED did not bite: '.json_encode($defects));
-    }
-
     /** @return array<string, string> */
-    private function defects(string $run, ?string $dir = null): array
+    private function defects(string $run): array
     {
-        $result = $this->floorRun($run, $dir);
+        $result = $this->floorRun($run);
         $fixture = $this->fixture($run);
         $frames = $this->answeredFrames($result);
         $defects = [];

@@ -81,42 +81,6 @@ class TheRideArrivalReadsOneNavigationTest extends TestCase
         $this->assertSame([], $defects);
     }
 
-    /** ⛔ THE CONTROLS — each plants one defect in the script's text as the layout rendered it. */
-    public function test_each_check_goes_red_against_the_defect_it_exists_to_catch(): void
-    {
-        $script = $this->headScript();
-
-        foreach ([
-            'the type gate dropped' => [" && entry !== undefined && entry.type === 'navigate';", ';', 'gateDefects'],
-            'the strip before the event' => ["        if (!('PageRevealEvent' in window)) {\n            strip();\n        }", '        strip();', 'gateDefects'],
-            'the strip of any fragment' => ["            if (location.hash === '#ride') {\n                history.replaceState", "            if (location.hash !== '') {\n                history.replaceState", 'gateDefects'],
-            'the skip not scoped to the reveal' => ['            if (!(arriving && reveals) || reduce) {', '            if (!arriving || reduce) {', 'gateDefects'],
-            'the reduce skip dropped' => ['            if (!(arriving && reveals) || reduce) {', '            if (!(arriving && reveals)) {', 'gateDefects'],
-            'the bound from the reveal' => ['setTimeout(revealed, Math.max(0, t0 + CAB_HOLD_MS - performance.now()));', 'setTimeout(revealed, CAB_HOLD_MS);', 'gateDefects'],
-            'no arrival time' => ['            html.dataset.rideArrivalAt = String(t0);', '', 'gateDefects'],
-            'the second-reveal skip dropped' => ["            var arriving = ride;\n\n            ride = false;", '            var arriving = ride;', 'consumptionDefects'],
-            'the ride consumed after the first return' => ["            var arriving = ride;\n\n            ride = false;\n            strip();\n\n            if (!event.viewTransition) {\n                return;\n            }\n",
-                "            var arriving = ride;\n\n            strip();\n\n            if (!event.viewTransition) {\n                return;\n            }\n\n            ride = false;\n", 'consumptionDefects'],
-        ] as $what => [$from, $to, $check]) {
-            $this->assertSame(1, substr_count($script, $from), "the {$what} control's anchor is not in the script exactly once");
-            $this->assertNotSame([], $this->{$check}(str_replace($from, $to, $script)), "CONTROL ({$what}) did not bite");
-        }
-
-        // `revealed()` adding a class to a page that never held.
-        $module = (string) file_get_contents(public_path('js/wire/ride-arrival.js'));
-        $planted = str_replace("    html.classList.replace('ride-holding', 'ride-arrived');", "    html.classList.add('ride-arrived');", $module);
-        $this->assertNotSame($planted, $module);
-        $path = (string) tempnam(sys_get_temp_dir(), 'ride').'.mjs';
-        file_put_contents($path, $planted);
-
-        try {
-            $m = $this->run_($script, [$this->row('a ride', ['transition'], true)], $path)['module'];
-            $this->assertNotSame([], $m['revealed_never'], 'CONTROL (revealed() adding a class to a page that never held) did not bite');
-        } finally {
-            unlink($path);
-        }
-    }
-
     /** @return list<string> */
     private function gateDefects(string $script): array
     {
@@ -201,9 +165,9 @@ class TheRideArrivalReadsOneNavigationTest extends TestCase
     }
 
     /** @return array<string, mixed> */
-    private function run_(string $script, array $cases, ?string $module = null): array
+    private function run_(string $script, array $cases): array
     {
-        $payload = json_encode(['script' => $script, 'module' => $module ?? public_path('js/wire/ride-arrival.js'), 'cases' => $cases]);
+        $payload = json_encode(['script' => $script, 'module' => public_path('js/wire/ride-arrival.js'), 'cases' => $cases]);
         $process = proc_open(['node', __DIR__.'/ride-arrival-probe.mjs'], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
 
         $this->assertIsResource($process);

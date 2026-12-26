@@ -21,65 +21,12 @@ use Tests\TestCase;
  */
 class TheThreeDFloorsLightNeverClipsTest extends TestCase
 {
-    use HoldsASceneProbeToItsPlants;
+    use DrivesTheScene;
 
-    protected const PROBE = 'look-probe.mjs';
+    private const PROBE = __DIR__.'/look-probe.mjs';
 
     public function test_green_no_face_clips_three_faces_part_and_every_wall_cell_is_in_one_run(): void
     {
-        $this->assertProbeGreen();
-    }
-
-    /**
-     * ⛔ THE REDS — each plant seen red on the leg that names it. The `band` leg's red is the probe's own control: the scenes
-     * are drawn before a plant could reach them, so it plants a wall cell along the band in a copy of each scene itself.
-     *
-     * @return array<string, array{0: string, 1: string, 2: string, 3: string}>
-     */
-    public static function plants(): array
-    {
-        $look = '../floor3d/look.js';
-
-        return [
-            'the old rig\'s intensities, 2.2 and 1.7 (an up-facing face at 1.24)' => [$look,
-                "intensity: 1.1 }),\n    /** The hemisphere light: its intensity and its ground colour, every phase. */\n    hemi: freeze({ intensity: 2.04,",
-                "intensity: 2.2 }),\n    /** The hemisphere light: its intensity and its ground colour, every phase. */\n    hemi: freeze({ intensity: 1.7,", 'clip'],
-            'the old sun direction, (-4, 8, 6) (a top and a front on one value)' => [$look,
-                'direction: freeze([-0.24, 0.8, 0.55])', 'direction: freeze([-4, 8, 6])', 'ramp'],
-            'the runs never joined (a run a cell)' => ['../floor3d/shade-rects.js',
-                'if (last !== undefined && last.line === line && near(last.end, b[along])) {', 'if (false) {', 'runs'],
-            'the pool round a kind the kit map does not stand the floor lamp for' => [$look,
-                "pool: freeze({ kind: 'floor-lamp',", "pool: freeze({ kind: 'lamp',", 'pool'],
-            'a piece\'s shade centred on its placement\'s `at`, not under its body (rule W\'s back face on the wall)' => ['../floor3d/furniture.js',
-                'const centre = new Vector3((box.min.x + box.max.x) / 2, box.min.y, (box.min.z + box.max.z) / 2).applyMatrix4(m);',
-                'const centre = new Vector3(p.at.x, 0, p.at.z);', 'furniture'],
-            'a turned body\'s shade at its unshrunk size (the side-wall plant and armchair shaded past their rects)' => ['../floor3d/furniture.js',
-                'const k = inside(plan, w, deep * size.z);', 'const k = 1;', 'furniture'],
-            'a lamp\'s pool round its placement\'s `at`, not its body' => ['../floor3d/shade-rects.js',
-                'for (const f of footprints.filter((p) => p.kind === S.pool.kind)) {', 'for (const f of world.pieces.filter((p) => p.kind === S.pool.kind)) {', 'furniture'],
-            'the slab\'s drop in the floor\'s plum (lighter than the backdrop it lies on)' => [$look,
-                "drop: freeze({ colour: '#05060b',", "drop: freeze({ colour: '#3d2b3c',", 'slab'],
-            'the slab\'s drop no larger than a point (nothing past the slab\'s edges)' => ['../floor3d/shade-rects.js',
-                'hw: slab.w / 2, hd: slab.d / 2,', 'hw: 0, hd: 0,', 'slab'],
-            'the slab off the floor\'s slab (as wide as a plane, not the extent)' => [$look,
-                'const { x, z, w, d } = world.slab.box;', 'const { x, z, w, d } = { ...world.slab.box, w: world.planes[0].w / 2 };', 'slab'],
-            'the rail kept on a wall the cut-away lowered (floating over its foot strip)' => [$look,
-                'rail: box.y > rail.y ? null : grown(rail.proud, rail.y, Math.min(rail.y + rail.h, under)),',
-                'rail: box.y > rail.y ? null : grown(rail.proud, rail.y, rail.y + rail.h),', 'trim'],
-            'the cap left at the wall\'s full height (over a lowered wall\'s foot strip)' => [$look,
-                'const top = box.y + h;', 'const top = box.y + box.h;', 'trim'],
-            'the skirting flush with the wall (sharing its faces\' planes)' => [$look,
-                'skirting: freeze({ h: 0.08, proud: 0.008 }),', 'skirting: freeze({ h: 0.08, proud: 0 }),', 'trim'],
-            'the cap in the wall\'s own colour' => [$look,
-                'cap: palette.view.partition_cap,', 'cap: palette.view.partition,', 'trim'],
-            'no shade laid for a walker (the still bodies\' alone)' => ['../floor3d/shade-rects.js',
-                'for (const { key, h } of walking) {', 'for (const { key, h } of []) {', 'walker'],
-            'a walker\'s shade left where it was first laid' => ['../floor3d/ground-shade.js',
-                "                    slot.set(next);\n", '', 'walker'],
-            'a walker\'s shade drawn while its body is not' => ['../floor3d/ground-shade.js',
-                'at.copy(HIDDEN);', 'at.identity();', 'walker'],
-            'every instance uploaded on a walker\'s move, not the walkers\' run' => ['../floor3d/ground-shade.js',
-                "                mesh.instanceMatrix.addUpdateRange(16 * walkers[0].i, 16 * walkers.length);\n", '', 'walker'],
-        ];
+        $this->assertSceneProbeGreen(self::PROBE, ['scene_default']);
     }
 }

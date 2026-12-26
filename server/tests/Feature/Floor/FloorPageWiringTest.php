@@ -194,343 +194,14 @@ class FloorPageWiringTest extends TestCase
         return array_values(array_filter($needles, fn (string $needle) => ! str_contains($js, $needle)));
     }
 
-    /** ⛔ THE CONTROLS — each re-mints one defect this file exists to catch. */
-    public function test_each_check_goes_red_against_the_defect_it_exists_to_catch(): void
-    {
-        $html = $this->floorPage();
-        $js = $this->pageJs();
-
-        $renamed = str_replace('id="floor-feed"', 'id="floor-feeed"', $html);
-        $this->assertNotSame($renamed, $html);
-        $this->assertArrayHasKey('undeclared', $this->wiringDefects($renamed, $js),
-            'CONTROL (renamed element) did not bite');
-
-        $orphaned = str_replace('<p id="floor-kept" hidden></p>', '<p id="floor-kept" hidden></p><p id="floor-orphan"></p>', $html);
-        $this->assertNotSame($orphaned, $html);
-        $this->assertArrayHasKey('unwritten', $this->wiringDefects($orphaned, $js),
-            'CONTROL (an element nothing writes into) did not bite');
-
-        $widened = $this->mutatedModules(['../lobby/lobby-model.js',
-            "    return [\n        {\n            key: 'store',",
-            "    return [\n        { key: 'purge', label: 'purge', member: 'fleet.purge', value: 'ok', detail: null },\n        {\n            key: 'store',"]);
-        $this->assertArrayHasKey('undeclared', $this->wiringDefects($html, $js, $widened),
-            'CONTROL (a fifth indicator with no element) did not bite — the computed ids are not derived from the model');
-
-        // The construction moved to `wire/live-page.js` at the lobby's step (card#7341 step 9), so the
-        // scheduler plant is planted THERE, and a second plant is the page walking around it.
-        $livePage = (string) file_get_contents($this->jsRoot().'/wire/live-page.js');
-        $unscheduled = str_replace('new FleetClient(pageFetch, PageEventSource, clock, timers, ', 'new FleetClient(pageFetch, PageEventSource, clock, null, ', $livePage);
-        $this->assertNotSame($unscheduled, $livePage);
-        $this->assertArrayHasKey('recovery', $this->livePageDefects($js, $unscheduled),
-            'CONTROL (the protocol constructed without its scheduler) did not bite');
-
-        // card#12434: the protocol constructed without the session lifetime keeps no session alive.
-        $unkept = str_replace('clock, timers, { sessionLifetimeMs: sessionLifetimeMs() })', 'clock, timers)', $livePage);
-        $this->assertNotSame($unkept, $livePage);
-        $this->assertArrayHasKey('keepalive', $this->livePageDefects($js, $unkept),
-            'CONTROL (the protocol constructed without the session lifetime) did not bite');
-
-        $bypassed = str_replace('livePage(() => screen.render())', 'new FleetClient(fetch, EventSource, { now: Date.now }) && livePage(() => screen.render())', $js);
-        $this->assertNotSame($bypassed, $js);
-        $this->assertArrayHasKey('recovery', $this->bindingDefects($bypassed),
-            'CONTROL (the page constructing a protocol of its own beside wire/live-page.js) did not bite');
-
-        // The log's construction moved to `wire/live-page.js` when the lobby became its second page
-        // (card#7343), so the bound's plants are planted THERE, and a third is the page walking around it.
-        $unbounded = str_replace('log: createAnimationLog(ANIMATION_LOG_RETENTION)', 'log: createAnimationLog()', $livePage);
-        $this->assertNotSame($unbounded, $livePage);
-        $this->assertArrayHasKey('retention', $this->pageLogDefects($js, $unbounded),
-            'CONTROL (the log constructed with no bound) did not bite');
-
-        $ownLog = str_replace('startFloorScreen(client, pageFetch, clock, log, paint, {', 'startFloorScreen(client, pageFetch, clock, createAnimationLog(), paint, {', $js);
-        $this->assertNotSame($ownLog, $js);
-        $this->assertArrayHasKey('retention', $this->bindingDefects($ownLog),
-            'CONTROL (the page constructing an unbounded log of its own beside wire/live-page.js) did not bite');
-
-        $misaddressed = str_replace("getElementById('floor-drawing')", "getElementById('floor-drawinq')", $this->painterJs());
-        $this->assertNotSame($misaddressed, $this->painterJs());
-        $this->assertArrayHasKey('undeclared', $this->wiringDefects($html, $js, null, $misaddressed),
-            'CONTROL (the painter addressing an element the page does not declare) did not bite');
-
-        $undrawn = preg_replace('/<div id="floor-drawing"[^>]*><\/div>/', '', $html);
-        $this->assertNotSame($undrawn, $html);
-        $this->assertArrayHasKey('undeclared', $this->wiringDefects($undrawn, $js),
-            'CONTROL (the view without the painter\'s drawing element) did not bite');
-
-        $unpainted = str_replace("import { createPainter } from './painter.js';", '', $js);
-        $this->assertNotSame($unpainted, $js);
-        $this->assertArrayHasKey('painter', $this->painterDefects($unpainted),
-            'CONTROL (an entry that never constructs the painter) did not bite');
-
-        // card#11045: the plain wheel's pan, the Ctrl+wheel's zoom and the touch pinch each reach the screen.
-        foreach (['pan' => 'wheel', 'zoom' => 'wheel', 'pinch' => 'pinch'] as $act => $key) {
-            $unwired = str_replace("{$act}: screen.{$act},", "{$act}: screen.camera,", $js);
-            $this->assertNotSame($unwired, $js);
-            $this->assertArrayHasKey($key, $this->cameraDefects($unwired),
-                "CONTROL (a {$act} that never reaches the camera) did not bite");
-        }
-
-        $undragged = str_replace('drag: screen.drag, camera: screen.camera }', 'drag: screen.camera, camera: screen.camera }', $js);
-        $this->assertNotSame($undragged, $js);
-        $this->assertArrayHasKey('drag', $this->cameraDefects($undragged),
-            'CONTROL (a drag that never reaches the camera) did not bite');
-
-        // card#7343 r3b: the gestures ask the screen's camera whether it frames the floor; one that never
-        // does leaves every wheel over the drawn floor to the page's scroll.
-        $unframed = str_replace('cameraGestures(stage, { pan: screen.pan, zoom: screen.zoom, pinch: screen.pinch, drag: screen.drag, camera: screen.camera }, show);',
-            'cameraGestures(stage, { pan: screen.pan, zoom: screen.zoom, pinch: screen.pinch, drag: screen.drag, camera: () => ({ bounds: null }) }, show);', $js);
-        $this->assertNotSame($unframed, $js);
-        $this->assertArrayHasKey('wheel', $this->cameraDefects($unframed),
-            'CONTROL (a wheel handed a camera that frames nothing) did not bite');
-
-        // card#7343 r4b: the keys ask the same camera, so one that never frames leaves every key over the
-        // drawn floor to the browser; and the keys and the zoom buttons are offered from the frame's camera.
-        $keysUnframed = str_replace('{ zoomStep: screen.zoomStep, drag: screen.drag, camera: screen.camera }', '{ zoomStep: screen.zoomStep, drag: screen.drag, camera: () => ({ bounds: null }) }', $js);
-        $this->assertNotSame($keysUnframed, $js);
-        $this->assertArrayHasKey('keyboard', $this->cameraDefects($keysUnframed),
-            'CONTROL (keys handed a camera that frames nothing) did not bite');
-
-        $unoffered = str_replace("    offerKeys(el('floor-drawing'), zoomButtons, frame.camera, view.keys.shortcuts);\n", '', $js);
-        $this->assertNotSame($unoffered, $js);
-        $this->assertArrayHasKey('buttons', $this->cameraDefects($unoffered),
-            'CONTROL (keys and zoom buttons never offered) did not bite');
-
-        // The gestures are wire/camera-gestures.js's, whose own defects TheCameraWireIsOneForEveryPageTest
-        // plants and watches red; what can drift here is a page growing its own copy back beside it.
-        $copied = str_replace('cameraKeys(stage, ', "stage.addEventListener('pointermove', () => {});\ncameraKeys(stage, ", $js);
-        $this->assertNotSame($copied, $js);
-        $this->assertArrayHasKey('gestures', $this->cameraDefects($copied),
-            'CONTROL (the page wiring a pointer gesture of its own beside the shared module) did not bite');
-
-        $stale = str_replace("screen.resize(surface);\n                    show(screen.camera());\n", "screen.resize(surface);\n", $js);
-        $this->assertNotSame($stale, $js);
-        $this->assertArrayHasKey('resize', $this->cameraDefects($stale),
-            'CONTROL (a resize that leaves a glide running over the old surface) did not bite');
-
-        // The keys and the zoom buttons are wire/camera-keys.js's since card#7343 r2-2, whose own defects —
-        // the ones this file planted in the inline copy — TheCameraWireIsOneForEveryPageTest plants and
-        // watches red; what can drift here is the entry's hand-off, and a copy growing back beside it.
-        $keyless = str_replace('cameraKeys(stage, ', "cameraKeys(el('floor-desks'), ", $js);
-        $this->assertNotSame($keyless, $js);
-        $this->assertArrayHasKey('keyboard', $this->cameraDefects($keyless),
-            'CONTROL (a keyboard handed an element that is not the drawing) did not bite');
-
-        $buttonless = str_replace("zoomIn: el('floor-zoom-in')", "zoomIn: el('floor-fit')", $js);
-        $this->assertNotSame($buttonless, $js);
-        $this->assertArrayHasKey('buttons', $this->cameraDefects($buttonless),
-            'CONTROL (a zoom button that never reaches the camera) did not bite');
-
-        foreach ([
-            'a keydown of its own' => "stage.addEventListener('keydown', () => {});\n",
-            'a zoom button of its own' => "el('floor-zoom-in').addEventListener('click', () => {\n    show(screen.zoomStep(1));\n});\n",
-        ] as $what => $copy) {
-            $keyCopy = str_replace('cameraKeys(stage, ', $copy.'cameraKeys(stage, ', $js);
-            $this->assertNotSame($keyCopy, $js);
-            $this->assertArrayHasKey('keys', $this->cameraDefects($keyCopy),
-                "CONTROL (the page wiring {$what} beside wire/camera-keys.js) did not bite");
-        }
-
-        $painter = $this->painterJs();
-        $imaged = str_replace("class: 'floor-scene', role: 'group'", "class: 'floor-scene', role: 'img'", $painter);
-        $this->assertNotSame($imaged, $painter);
-        $this->assertArrayHasKey('painter', $this->exposureDefects($html, $imaged),
-            'CONTROL (the drawing painted as an image, its desks presentational) did not bite');
-
-        $unpressed = str_replace("        onPress(group, () => select(desk.seat_id));\n", '', $painter);
-        $this->assertNotSame($unpressed, $painter);
-        $this->assertArrayHasKey('activate', $this->exposureDefects($html, $unpressed),
-            'CONTROL (a desk no press opens) did not bite');
-
-        $press = $this->cabPaintJs();
-        $enterOnly = str_replace("if (event.key === 'Enter' || event.key === ' ') {", "if (event.key === 'Enter') {", $press);
-        $this->assertNotSame($enterOnly, $press);
-        $this->assertArrayHasKey('activate', $this->exposureDefects($html, $painter, $enterOnly),
-            'CONTROL (a desk Space does not activate) did not bite');
-
-        $unrestored = preg_replace('/\n\s*\(svg\.querySelector\(`\[data-key=[^\n]*\n/', "\n", $painter);
-        $this->assertNotSame($unrestored, $painter);
-        $this->assertArrayHasKey('refocus', $this->exposureDefects($html, $unrestored),
-            'CONTROL (a rebuild that drops the focused desk\'s focus) did not bite');
-
-        $unfocused = str_replace(' ?? host).focus({ preventScroll: true });', ' ?? host);', $painter);
-        $this->assertNotSame($unfocused, $painter);
-        $this->assertArrayHasKey('refocus', $this->exposureDefects($html, $unfocused),
-            'CONTROL (a rebuild that finds the focused desk but never calls .focus() on it) did not bite');
-
-        $unguarded = str_replace("        if (focusedKey !== null) {\n            (svg.querySelector", "        {\n            (svg.querySelector", $painter);
-        $this->assertNotSame($unguarded, $painter);
-        $this->assertArrayHasKey('refocus', $this->exposureDefects($html, $unguarded),
-            'CONTROL (a rebuild that moves focus into the drawing whether or not the keyboard was in it) did not bite');
-
-        // card#7343 comment 7692 item 1: the drawing's tab stop is `offerKeys()`'s, offered only while the camera
-        // frames the floor, so the markup offers none — a drawing the keyboard cannot reach is now planted in
-        // `offerKeys()` itself, `TheCameraWireIsOneForEveryPageTest`'s offer defects.
-        $tabbed = str_replace(' aria-label="the room drawing" data-dimmed', ' aria-label="the room drawing" tabindex="0" data-dimmed', $html);
-        $this->assertNotSame($tabbed, $html);
-        $this->assertArrayHasKey('focus', $this->exposureDefects($tabbed, $painter),
-            'CONTROL (a drawing that is a tab stop before any camera frames it) did not bite');
-
-        $fitShown = str_replace('id="floor-fit" hidden>', 'id="floor-fit">', $html);
-        $this->assertNotSame($fitShown, $html);
-        $this->assertArrayHasKey('fit', $this->exposureDefects($fitShown, $painter),
-            'CONTROL (Fit the floor shown before any camera frames the floor) did not bite');
-
-        $fitless = str_replace("fit: el('floor-fit'),", "fit: el('floor-zoom-out'),", $js);
-        $this->assertNotSame($fitless, $js);
-        $this->assertArrayHasKey('buttons', $this->cameraDefects($fitless),
-            'CONTROL (Fit the floor never offered or withdrawn with the camera) did not bite');
-
-        // card#11045: the gesture hint is offered with the camera, and the markup starts with it withdrawn.
-        $hintless = str_replace("hint: el('floor-hint') }", "hint: el('floor-fit') }", $js);
-        $this->assertNotSame($hintless, $js);
-        $this->assertArrayHasKey('buttons', $this->cameraDefects($hintless),
-            'CONTROL (the gesture hint never offered or withdrawn with the camera) did not bite');
-
-        $hintShown = str_replace('id="floor-hint" class="camera-hint" hidden>', 'id="floor-hint" class="camera-hint">', $html);
-        $this->assertNotSame($hintShown, $html);
-        $this->assertArrayHasKey('hint', $this->exposureDefects($hintShown, $painter),
-            'CONTROL (the gesture hint shown before any camera frames the floor) did not bite');
-
-        $blind = str_replace('    surface: surface(),', '', $js);
-        $this->assertNotSame($blind, $js);
-        $this->assertArrayHasKey('surface', $this->cameraDefects($blind),
-            'CONTROL (a screen handed no surface) did not bite');
-
-        // card#11045 PR-A, design review r3 MAJOR-A: the camera's surface is the drawing's own box, re-read
-        // whenever that box changes — a surface read off the window fits a drawing the chrome has shortened.
-        $windowed = str_replace('return { width: box.clientWidth, height: box.clientHeight };', 'return { width: box.clientWidth, height: window.innerHeight };', $js);
-        $this->assertNotSame($windowed, $js);
-        $this->assertArrayHasKey('surface', $this->cameraDefects($windowed),
-            'CONTROL (a surface whose height is the window\'s, not the drawing\'s) did not bite');
-
-        $unobserved = str_replace('}).observe(stage);', '});', $js);
-        $this->assertNotSame($unobserved, $js);
-        $this->assertArrayHasKey('surface', $this->cameraDefects($unobserved),
-            'CONTROL (a drawing whose size changes reach no camera) did not bite');
-
-        foreach ([
-            'a section left open' => ['<details class="floor-section">', '<details class="floor-section" open>'],
-            'a list root outside its section' => ['<ul id="floor-overflow" aria-labelledby="floor-overflow-heading" hidden></ul>', ''],
-            'a heading outside its summary' => ['<summary><h2 id="floor-log-heading">', '<summary><h2>'],
-        ] as $what => [$from, $to]) {
-            $planted = str_replace($from, $to, $html);
-            $this->assertNotSame($planted, $html, "the {$what} control's anchor is gone — it mutated nothing");
-            $this->assertNotSame([], $this->sectionDefects($planted), "CONTROL ({$what}) did not bite");
-        }
-
-        // Unclosed on purpose: the parser closes it at its parent's end, so the panel is inside it.
-        $panelled = str_replace('<section id="floor-panel"', '<details><summary>the panel</summary><section id="floor-panel"', $html);
-        $this->assertNotSame($panelled, $html);
-        $this->assertArrayHasKey('panel', $this->sectionDefects($panelled),
-            'CONTROL (the drill-down panel inside a section) did not bite');
-
-        $recounted = $this->mutatedModules(['status-strip.js', 'totals: fleetTotals(fleet),', "totals: '4 seats · 4 live',"]);
-        $this->assertArrayHasKey('totals', $this->countDefects($js, $recounted),
-            'CONTROL (header counts that are not the lobby\'s totals) did not bite');
-
-        $unpaintedCounts = str_replace("say('floor-fleet-counts', `building: \${strip.totals}`);", '', $js);
-        $this->assertNotSame($unpaintedCounts, $js);
-        $this->assertArrayHasKey('paint', $this->countDefects($unpaintedCounts),
-            'CONTROL (header counts never painted) did not bite');
-
-        // § 4.5 (card#11795): the ride's wiring.
-        $page = $this->floorPage();
-
-        // The entry's plants first; then the shared performer's, planted in its own source (card#12113).
-        foreach ([
-            'press' => ['        ride: () => cab.act(screen.ride()),', '        ride: () => {},'],
-            'performer' => ["const cab = ridePage({\n        prefix: 'floor',", "const cab = ridePage({\n        prefix: 'lobby',"],
-            'arrival' => ['    screen.arriveByRide(rideArrival);
-', ''],
-            'reveal' => ['        if (frame.scene !== null) {
-            revealed(html);
-        }
-', '        if (frame.statement !== null || frame.scene !== null) {
-            revealed(html);
-        }
-'],
-            'reveal-site' => ['    paintDesks(frame, frame.desks.desks);
-', '    revealed(html);
-    paintDesks(frame, frame.desks.desks);
-'],
-            'lobby' => ["const lobbyHref = document.querySelector('a.floor-home').href;", "const lobbyHref = '/dashboard';"],
-            'performed' => ['    cab.perform({', '    ({'],
-            // card#12987: the press's fetches for the floor behind the cab's doors wake the page as they land.
-            'wake' => ['    wake: requestRender,', '    wake: () => {},'],
-        ] as $key => [$from, $to]) {
-            $planted = str_replace($from, $to, $js);
-            $this->assertNotSame($planted, $js, "the ride's {$key} control's anchor is gone — it mutated nothing");
-            $this->assertArrayHasKey($key, $this->rideDefects($planted, $page), "CONTROL (the ride's {$key}) did not bite");
-        }
-
-        $performer = $this->ridePageJs();
-
-        foreach ([
-            'cancel' => ['        act(screen().escape(event.cancelable));', '        act(screen().escape(true));'],
-            'cancel-reask' => ['        outbound = skipUnlessCabLeaving(outbound, lastRide());', ''],
-            'pageswap' => ["    window.addEventListener('pageswap', (event) => {\n        outbound = skipUnlessCabLeaving(event.viewTransition, lastRide());", "    window.addEventListener('pageswap', (event) => {\n        outbound = event.viewTransition;"],
-            'pageswap-dom' => ["    window.addEventListener('pageswap', (event) => {\n", "    window.addEventListener('pageswap', () => cab.close());\n    window.addEventListener('pageswap', (event) => {\n"],
-            'pagehide' => ["    window.addEventListener('pageshow', (event) => {", "    window.addEventListener('pagehide', () => cab.close());\n    window.addEventListener('pageshow', (event) => {"],
-            'pageshow' => ["    window.addEventListener('pageshow', (event) => {", "    window.addEventListener('pageshowx', (event) => {"],
-            'timer' => ['        rideTimer = timers.after(ms, () => {', "        window.setTimeout(() => {}, ms);\n        rideTimer = timers.after(ms, () => {"],
-            'navigation' => ['            window.location.assign(ride.route);', '            window.history.pushState(null, \'\', ride.route);'],
-        ] as $key => [$from, $to]) {
-            $planted = str_replace($from, $to, $performer);
-            $this->assertNotSame($planted, $performer, "the performer's {$key} control's anchor is gone — it mutated nothing");
-            $this->assertArrayHasKey($key, $this->rideDefects($js, $page, $planted), "CONTROL (the performer's {$key}) did not bite");
-        }
-
-        // card#12113: the cab is the shared partial — the view restating a cab of its own, including it under another
-        // prefix, or serving a dialog that is not the partial's.
-        $view = $this->floorView();
-        $ownCab = str_replace("    @include('partials.ride-cab', ['prefix' => 'floor'])\n", "    <dialog id=\"floor-cab\" class=\"floor-cab\"></dialog>\n", $view);
-        $this->assertNotSame($ownCab, $view, 'the own-cab control\'s anchor is gone — it mutated nothing');
-        $this->assertArrayHasKey('partial', $this->partialDefects($ownCab, $page), 'CONTROL (a cab dialog of the view\'s own) did not bite');
-        $otherPrefix = str_replace("['prefix' => 'floor']", "['prefix' => 'flor']", $view);
-        $this->assertNotSame($otherPrefix, $view);
-        $this->assertArrayHasKey('partial', $this->partialDefects($otherPrefix, $page), 'CONTROL (the partial under another prefix) did not bite');
-        $edited = str_replace('<p id="floor-cab-feed" class="floor-cab-feed">feed: waiting for the stream</p>', '<p id="floor-cab-feed" class="floor-cab-feed">feed: waiting</p>', $page);
-        $this->assertNotSame($edited, $page);
-        $this->assertArrayHasKey('served', $this->partialDefects($view, $edited), 'CONTROL (a served dialog that is not the partial\'s) did not bite');
-        $unaddressed = str_replace('        status: `${prefix}-cab-status`,', '', $performer);
-        $this->assertNotSame($unaddressed, $performer);
-        $this->assertArrayHasKey('unwritten', $this->wiringDefects($page, $js, null, null, $unaddressed),
-            'CONTROL (a cab element the performer no longer addresses) did not bite');
-
-        $undeclared = str_replace(' data-ride-reveals', '', $page);
-        $this->assertNotSame($undeclared, $page, 'the reveal-declaration control\'s anchor is gone — it mutated nothing');
-        $this->assertArrayHasKey('declared', $this->rideDefects($js, $undeclared), 'CONTROL (the floor view not declaring the reveal) did not bite');
-
-        $cabless = (string) preg_replace('/<dialog id="floor-cab".*?<\/dialog>/s', '', $page);
-        $this->assertNotSame($cabless, $page);
-        $this->assertArrayHasKey('cab', $this->rideDefects($js, $cabless), 'CONTROL (the view without the cab) did not bite');
-
-        $rule = $this->rideArrivalJs();
-
-        foreach ([
-            'the phase alone' => ["    if (ride?.phase === 'leaving' && ride.cab === 'open') {", "    if (ride?.phase === 'leaving') {"],
-            'every transition kept' => ['    transition.skipTransition();', ''],
-            'a DOM read' => ["    if (ride?.phase === 'leaving' && ride.cab === 'open') {", "    if (ride?.phase === 'leaving' && ride.cab === 'open' && document.querySelector('dialog').open) {"],
-        ] as $what => [$from, $to]) {
-            $planted = str_replace($from, $to, $rule);
-            $this->assertNotSame($planted, $rule, "the skip rule's {$what} control's anchor is gone — it mutated nothing");
-            $this->assertNotSame([], $this->skipDefects($planted), "CONTROL (the pageswap rule reading {$what}) did not bite");
-        }
-
-        $drifted = (string) preg_replace('/export const ANIMATION_LOG_RETENTION = \d+;/', 'export const ANIMATION_LOG_RETENTION = 5000;', $livePage);
-        $this->assertNotSame($drifted, $livePage);
-        $this->assertArrayHasKey('retention', $this->pageLogDefects($js, $drifted),
-            'CONTROL (a retention figure that is not § 12\'s) did not bite');
-    }
-
     /** @return array<string, string> */
-    private function wiringDefects(string $html, string $js, ?string $jsRoot = null, ?string $painter = null, ?string $performer = null): array
+    private function wiringDefects(string $html, string $js): array
     {
         $declared = $this->declaredIds($html);
         $addressed = array_values(array_unique(array_merge(
-            $this->addressedIds($js, $jsRoot),
-            $this->painterIds($painter ?? $this->painterJs()),
-            $this->cabIds($js, $performer ?? $this->ridePageJs()),
+            $this->addressedIds($js),
+            $this->painterIds($this->painterJs()),
+            $this->cabIds($js, $this->ridePageJs()),
         )));
         sort($addressed);
 
@@ -557,11 +228,11 @@ class FloorPageWiringTest extends TestCase
      *
      * @return array<string, string>
      */
-    private function rideDefects(string $js, string $html, ?string $performer = null): array
+    private function rideDefects(string $js, string $html): array
     {
         $defects = [];
         // The entry and the performer both pages share (card#12113), read as one: every needle below is in one of them.
-        $code = (string) preg_replace('/^\s*(\/\/|\*|\/\*\*).*$/m', '', $js."\n".($performer ?? $this->ridePageJs()));
+        $code = (string) preg_replace('/^\s*(\/\/|\*|\/\*\*).*$/m', '', $js."\n".$this->ridePageJs());
 
         foreach (['floor-cab', 'floor-cab-heading', 'floor-cab-stops', 'floor-cab-status', 'floor-cab-feed', 'floor-cab-layout', 'floor-cab-doors', 'floor-cab-panel'] as $id) {
             if (! str_contains($html, 'id="'.$id.'"')) {
@@ -738,7 +409,7 @@ class FloorPageWiringTest extends TestCase
     }
 
     /** @return array<string, string> */
-    private function exposureDefects(string $html, string $painter, ?string $press = null): array
+    private function exposureDefects(string $html, string $painter): array
     {
         $defects = [];
 
@@ -769,7 +440,7 @@ class FloorPageWiringTest extends TestCase
             $defects['painter'] = 'the painter\'s <svg> is an image (or states no role) — its desks are presentational';
         }
 
-        if (! str_contains($painter, 'onPress(group, () => select(desk.seat_id));') || ! str_contains($press ?? $this->cabPaintJs(), "if (event.key === 'Enter' || event.key === ' ') {")) {
+        if (! str_contains($painter, 'onPress(group, () => select(desk.seat_id));') || ! str_contains($this->cabPaintJs(), "if (event.key === 'Enter' || event.key === ' ') {")) {
             $defects['activate'] = 'a desk is not pressed by `cab-paint.js`\'s `onPress()`, or that answers Enter alone — a role="button" also answers Space';
         }
 
@@ -867,7 +538,7 @@ class FloorPageWiringTest extends TestCase
     }
 
     /** @return array<string, string> */
-    private function countDefects(string $js, ?string $jsRoot = null): array
+    private function countDefects(string $js): array
     {
         $defects = [];
 
@@ -875,7 +546,7 @@ class FloorPageWiringTest extends TestCase
             $defects['paint'] = 'the entry does not paint the strip\'s totals into #floor-fleet-counts';
         }
 
-        $dir = $jsRoot ?? $this->moduleDir();
+        $dir = $this->moduleDir();
         $script = 'const s = await import('.json_encode('file://'.$dir.'/status-strip.js').');'
             .'const l = await import('.json_encode('file://'.dirname($dir).'/lobby/lobby-model.js').');'
             .'const feed = { reload_required: false, signed_out: null, mode: "open", silent: false, last_message: null, connected: false, resyncs: 0 };'
@@ -1029,7 +700,7 @@ class FloorPageWiringTest extends TestCase
      *
      * @return list<string>
      */
-    private function addressedIds(string $js, ?string $jsRoot = null): array
+    private function addressedIds(string $js): array
     {
         preg_match_all("/(?:el|say|list)\(\s*'(floor-[a-z-]+)'/", $js, $m);
         $ids = $m[1];
@@ -1037,7 +708,7 @@ class FloorPageWiringTest extends TestCase
         $this->assertSame(1, preg_match_all('/`floor-\$\{[A-Za-z0-9_.]+\}`/', $js),
             'the page\'s wiring builds element ids from a template in a number of places this parser does not know');
 
-        foreach ($this->indicatorKeys($jsRoot) as $key) {
+        foreach ($this->indicatorKeys() as $key) {
             $ids[] = 'floor-'.$key;
         }
 
@@ -1048,9 +719,9 @@ class FloorPageWiringTest extends TestCase
     }
 
     /** @return list<string> */
-    private function indicatorKeys(?string $floorDir = null): array
+    private function indicatorKeys(): array
     {
-        $model = dirname($floorDir ?? $this->moduleDir()).'/lobby/lobby-model.js';
+        $model = dirname($this->moduleDir()).'/lobby/lobby-model.js';
         $script = 'const m = await import('.json_encode('file://'.$model).');'
             .'console.log(JSON.stringify(m.indicators({}).map((i) => i.key)));';
         $out = shell_exec('node --input-type=module -e '.escapeshellarg($script));

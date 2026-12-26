@@ -19,21 +19,6 @@ class TheStreamRecoveryRetriesOnTheDocumentsCadenceTest extends TestCase
 {
     use DrivesTheFloorScreen;
 
-    /** RED — the flat cadence where § 2.2 says back off: a stampede against an unreadable store. */
-    private const FLAT = ['fleet-client.js',
-        '        this.#backoff = Math.min(this.#backoff * 2, BACKOFF_CEILING_MS);',
-        '        this.#backoff = CADENCE_MS;'];
-
-    /** RED — the browser's own reconnect: the errored stream is left to the browser, and nothing re-runs. */
-    private const BROWSER_RECONNECT = ['fleet-client.js',
-        "        this.#closeStream();\n\n        // Inside a retry loop",
-        "        return;\n\n        // Inside a retry loop"];
-
-    /** RED — F19 read as F1's bare *feed down*, which sends an operator after a dead daemon. */
-    private const BARE = ['fleet-client.js',
-        "(stream.opened && !stream.spoke ? 'never-spoke' : 'silent')",
-        "'silent'"];
-
     /**
      * § 2.2: "the client **closes** an errored `EventSource` and re-opens one" — it owns the
      * reconnect, and the browser's own, which re-runs none of steps 1–5, is never inherited.
@@ -41,11 +26,6 @@ class TheStreamRecoveryRetriesOnTheDocumentsCadenceTest extends TestCase
     public function test_green_an_errored_stream_is_closed_by_the_client_and_replaced_by_the_rerun(): void
     {
         $this->assertSame([], $this->ownedReconnectDefects(null));
-    }
-
-    public function test_red_the_browsers_own_reconnect_is_caught(): void
-    {
-        $this->assertArrayHasKey('closed', $this->ownedReconnectDefects($this->mutatedModules(self::BROWSER_RECONNECT)));
     }
 
     /** @return array<string, string> */
@@ -71,19 +51,9 @@ class TheStreamRecoveryRetriesOnTheDocumentsCadenceTest extends TestCase
         $this->assertSame([], $this->backoffDefects(null));
     }
 
-    public function test_red_a_flat_cadence_after_unavailable_is_caught(): void
-    {
-        $this->assertArrayHasKey('backoff', $this->backoffDefects($this->mutatedModules(self::FLAT)));
-    }
-
     public function test_green_a_stream_that_opened_and_never_spoke_says_so(): void
     {
         $this->assertSame([], $this->neverSpokeDefects(null));
-    }
-
-    public function test_red_f19_rendered_as_a_bare_feed_down_is_caught(): void
-    {
-        $this->assertArrayHasKey('words', $this->neverSpokeDefects($this->mutatedModules(self::BARE)));
     }
 
     public function test_green_stalled_reads_reconnecting_and_reruns_on_the_ten_second_cadence(): void

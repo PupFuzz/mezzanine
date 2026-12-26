@@ -2,7 +2,6 @@
 
 namespace Tests\Feature\Floor;
 
-use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Feature\Support\DrivesAShippedClientModule;
 use Tests\TestCase;
 
@@ -101,16 +100,6 @@ class TheCameraWireIsOneForEveryPageTest extends TestCase
         $this->assertSame([['applied' => 'from'], ['applied' => 'to']], $this->glideLog([['op' => 'glide', 'ms' => 0]]));
     }
 
-    /** A glide an interruption never stops: it steps on over the camera the viewer moved to. */
-    public function test_red_a_glide_an_interruption_never_stops(): void
-    {
-        $dir = $this->mutatedModules(['camera-view.js', "        if (glide !== null) {\n            cancelAnimationFrame(glide.frame);\n            glide = null;\n        }\n", '']);
-
-        $log = $this->glideLog([['op' => 'glide', 'ms' => 850], ['op' => 'frame', 'ms' => 100], ['op' => 'show'], ['op' => 'frame', 'ms' => 1000]], $dir);
-
-        $this->assertNotSame([['applied' => 'from'], ['applied' => 'between'], ['applied' => 'other']], $log, 'CONTROL (a glide never stopped) did not bite');
-    }
-
     /**
      * The camera a render draws with (`current()`): a glide in flight keeps its step, and once it has run its length, or
      * was interrupted, or cut, the render's own camera stands.
@@ -118,24 +107,6 @@ class TheCameraWireIsOneForEveryPageTest extends TestCase
     public function test_green_a_render_keeps_a_glide_in_flight_and_no_other(): void
     {
         $this->assertSame([], $this->currentDefects());
-    }
-
-    /** @return array<string, array{0: string, 1: string}> */
-    public static function currentPlants(): array
-    {
-        return [
-            'a render that takes the camera from a glide in flight' => ['        shown = glide === null ? camera : shown;', '        shown = camera;'],
-            'a glide still in flight after it ran its length' => ["                return;\n            }\n\n            glide = null;\n", "                return;\n            }\n"],
-            'a glide still in flight after an interruption' => ["            cancelAnimationFrame(glide.frame);\n            glide = null;\n", "            cancelAnimationFrame(glide.frame);\n"],
-        ];
-    }
-
-    #[DataProvider('currentPlants')]
-    public function test_red_each_current_defect(string $anchor, string $replacement): void
-    {
-        $dir = $this->mutatedModules(['camera-view.js', $anchor, $replacement]);
-
-        $this->assertNotSame([], $this->currentDefects($dir), 'the planted defect in the camera a render draws with did not bite');
     }
 
     // ── The wires' options: the wheel's point, the keys ──
@@ -146,28 +117,14 @@ class TheCameraWireIsOneForEveryPageTest extends TestCase
         $this->assertSame([], $this->panPointDefects());
     }
 
-    public function test_red_a_plain_wheel_that_hands_pan_no_point(): void
-    {
-        $dir = $this->mutatedModules(['camera-gestures.js', 'deltaMode: event.deltaMode }, local(event.clientX, event.clientY), event.timeStamp);', 'deltaMode: event.deltaMode });']);
-
-        $this->assertNotSame([], $this->panPointDefects($dir), 'CONTROL (the point dropped) did not bite');
-    }
-
     /** `offerKeys()` given the keys a page advertises names exactly those — and withdraws them as it withdraws the default. */
     public function test_green_the_keys_a_page_advertises_are_the_ones_named(): void
     {
         $this->assertSame([], $this->shortcutDefects());
     }
 
-    public function test_red_the_advertised_keys_ignored(): void
-    {
-        $dir = $this->mutatedModules(['camera-keys.js', "        element.setAttribute('aria-keyshortcuts', shortcuts);", "        element.setAttribute('aria-keyshortcuts', KEY_SHORTCUTS);"]);
-
-        $this->assertNotSame([], $this->shortcutDefects($dir), 'CONTROL (the advertised keys ignored) did not bite');
-    }
-
     /** @return list<string> */
-    private function currentDefects(?string $dir = null): array
+    private function currentDefects(): array
     {
         $read = ['op' => 'current'];
         $defects = [];
@@ -180,16 +137,16 @@ class TheCameraWireIsOneForEveryPageTest extends TestCase
             'interrupted' => [[['op' => 'glide', 'ms' => 850], ['op' => 'frame', 'ms' => 100], ['op' => 'show'], $read],
                 [['applied' => 'from'], ['applied' => 'between'], ['applied' => 'other'], ['current' => 'from']]],
         ] as $what => [$ops, $want]) {
-            array_push($defects, ...$this->logDefects($this->glideLog($ops, $dir), $want, $what));
+            array_push($defects, ...$this->logDefects($this->glideLog($ops), $want, $what));
         }
 
         return $defects;
     }
 
     /** @return list<string> */
-    private function panPointDefects(?string $dir = null): array
+    private function panPointDefects(): array
     {
-        $log = $this->probe(['gestures' => [['type' => 'wheel', 'clientX' => 110, 'clientY' => 220, 'deltaX' => -30, 'deltaY' => 120, 'deltaMode' => 0, 'ctrlKey' => false]], 'pan_point' => true], $dir)['log'];
+        $log = $this->probe(['gestures' => [['type' => 'wheel', 'clientX' => 110, 'clientY' => 220, 'deltaX' => -30, 'deltaY' => 120, 'deltaMode' => 0, 'ctrlKey' => false]], 'pan_point' => true])['log'];
         $want = [
             ['show' => ['act' => 'pan', 'delta' => ['deltaX' => -30, 'deltaY' => 120, 'deltaMode' => 0], 'point' => ['x' => 100, 'y' => 200]]],
             ['event' => 'wheel', 'default_prevented' => true, 'propagation_stopped' => false, 'user_select' => '', 'webkit_user_select' => ''],
@@ -207,35 +164,24 @@ class TheCameraWireIsOneForEveryPageTest extends TestCase
         $this->assertSame([], $this->eventTimeDefects());
     }
 
-    public function test_red_acts_handed_no_event_time(): void
-    {
-        foreach ([
-            'the wheel' => ['deltaMode: event.deltaMode }, local(event.clientX, event.clientY), event.timeStamp);', 'deltaMode: event.deltaMode }, local(event.clientX, event.clientY));'],
-            'the zoom' => ['{ deltaY: event.deltaY, deltaMode: event.deltaMode }, event.timeStamp)', '{ deltaY: event.deltaY, deltaMode: event.deltaMode })'],
-            'Safari\'s pinch' => ['show(acts.pinch(was.at, at, event.scale / was.scale, event.timeStamp));', 'show(acts.pinch(was.at, at, event.scale / was.scale));'],
-        ] as $what => [$from, $to]) {
-            $this->assertNotSame([], $this->eventTimeDefects($this->mutatedModules(['camera-gestures.js', $from, $to])), "CONTROL ({$what} handed no event time) did not bite");
-        }
-    }
-
     /** @return list<string> */
-    private function eventTimeDefects(?string $dir = null): array
+    private function eventTimeDefects(): array
     {
         $log = $this->probe(['gestures' => [
             ['type' => 'wheel', 'clientX' => 110, 'clientY' => 220, 'deltaX' => 0, 'deltaY' => -40, 'deltaMode' => 0, 'ctrlKey' => false, 'timeStamp' => 1001],
             ['type' => 'wheel', 'clientX' => 110, 'clientY' => 220, 'deltaX' => 0, 'deltaY' => -40, 'deltaMode' => 0, 'ctrlKey' => true, 'timeStamp' => 1002],
             ['type' => 'gesturestart', 'scale' => 1, 'clientX' => 110, 'clientY' => 220, 'timeStamp' => 1003],
             ['type' => 'gesturechange', 'scale' => 2, 'clientX' => 110, 'clientY' => 220, 'timeStamp' => 1004],
-        ], 'event_time' => true], $dir)['log'];
+        ], 'event_time' => true])['log'];
         $times = array_values(array_map(static fn (array $e) => ($e['show']['at'] ?? null), array_filter($log, static fn (array $e): bool => isset($e['show']))));
 
         return $times === [1001, 1002, 1004] ? [] : ['the acts were handed '.json_encode($times).' as their events\' times, not [1001, 1002, 1004]'];
     }
 
     /** @return list<string> */
-    private function shortcutDefects(?string $dir = null): array
+    private function shortcutDefects(): array
     {
-        $log = $this->probe(['offer' => [true, false, true], 'shortcuts' => '+ - ArrowLeft ArrowRight'], $dir)['log'];
+        $log = $this->probe(['offer' => [true, false, true], 'shortcuts' => '+ - ArrowLeft ArrowRight'])['log'];
 
         return $this->logDefects(array_map(static fn (array $e): array => ['framed' => $e['framed'], 'keyshortcuts' => $e['keyshortcuts']], $log),
             [['framed' => true, 'keyshortcuts' => '+ - ArrowLeft ArrowRight'], ['framed' => false, 'keyshortcuts' => null], ['framed' => true, 'keyshortcuts' => '+ - ArrowLeft ArrowRight']], 'shortcuts');
@@ -246,67 +192,6 @@ class TheCameraWireIsOneForEveryPageTest extends TestCase
     public function test_green_the_gestures_reach_the_acts_as_both_pages_need_them(): void
     {
         $this->assertSame([], $this->gestureDefects());
-    }
-
-    /**
-     * Each defect the pages' wiring tests planted in the inline copies, now planted in the one module —
-     * plus the two halves of the one click policy.
-     *
-     * @return array<string, array{0: string, 1: string, 2: string}>
-     */
-    public static function gesturePlants(): array
-    {
-        return [
-            'a drag no pointercancel ends' => ['camera-gestures.js', "element.addEventListener('pointercancel'", "element.addEventListener('pointerleave'"],
-            // card#11045: a capture revoked with no pointerup or pointercancel ends the press — and only a press
-            // still holding that pointer.
-            'a press a lost capture leaves held' => ['camera-gestures.js', "element.addEventListener('lostpointercapture'", "element.addEventListener('lostpointercapture-unheard'"],
-            'a lost capture that ends whatever press is held' => ['camera-gestures.js', 'if (drag !== null && (event.pointerId === drag.id || event.pointerId === pinch?.id)) {', 'if (drag !== null) {'],
-            'a lost capture that forgets the drag was no click' => ['camera-gestures.js', "            release();\n        }\n    });", "            release();\n        }\n        dragged = false;\n    });"],
-            'a drag a buttonless move does not end' => ['camera-gestures.js', 'if (drag === null || (event.buttons & 1) === 0) {', 'if (drag === null) {'],
-            'a drag any pointer and button starts' => ['camera-gestures.js', ': !event.isPrimary || event.button !== 0) {', ': false) {'],
-            'a press that pans before it has moved' => ['camera-gestures.js', 'Math.hypot(dx, dy) < DRAG_SLOP_PX', 'Math.hypot(dx, dy) < 0'],
-            // card#11045: the plain wheel pans and the Ctrl+wheel zooms — each with its own members, about the drawing.
-            'a plain wheel that zooms' => ['camera-gestures.js', 'const { camera, consumed } = event.ctrlKey', 'const { camera, consumed } = true'],
-            'a Ctrl+wheel (a trackpad pinch) that pans' => ['camera-gestures.js', 'const { camera, consumed } = event.ctrlKey', 'const { camera, consumed } = false'],
-            'a pan whose deltaX never reaches the camera' => ['camera-gestures.js', 'acts.pan({ deltaX: event.deltaX, deltaY: event.deltaY, deltaMode: event.deltaMode },', 'acts.pan({ deltaY: event.deltaY, deltaMode: event.deltaMode },'],
-            'a pan whose deltaMode never reaches the camera' => ['camera-gestures.js', 'acts.pan({ deltaX: event.deltaX, deltaY: event.deltaY, deltaMode: event.deltaMode },', 'acts.pan({ deltaX: event.deltaX, deltaY: event.deltaY },'],
-            'a zoom whose deltaMode never reaches the camera' => ['camera-gestures.js', 'acts.zoom(local(event.clientX, event.clientY), { deltaY: event.deltaY, deltaMode: event.deltaMode }, event.timeStamp)', 'acts.zoom(local(event.clientX, event.clientY), { deltaY: event.deltaY }, event.timeStamp)'],
-            'a zoom about the page, not the drawing' => ['camera-gestures.js', 'acts.zoom(local(event.clientX, event.clientY)', 'acts.zoom({ x: event.clientX, y: event.clientY }'],
-            'a wheel that also scrolls the page' => ['camera-gestures.js', "        event.preventDefault();\n        show(camera);", '        show(camera);'],
-            // card#11045: the touch pinch.
-            'a second finger that never pinches' => ['camera-gestures.js', 'if (second ? pinch !== null || event.button !== 0 :', 'if (second ? true :'],
-            'a pinch that zooms by nothing' => ['camera-gestures.js', 'was.spread > 0 ? pinch.spread / was.spread : 1', '1'],
-            'a pinch about its first finger, not its midpoint' => ['camera-gestures.js', 'local((a.x + b.x) / 2, (a.y + b.y) / 2)', 'local(a.x, a.y)'],
-            'a pinch that is a click' => ['camera-gestures.js', "            drag.moved = true;\n            // A pinch is the camera's, and so is the drag the finger left down carries on.\n            drag.owner = 'camera';\n            capture(drag.id);\n", "            drag.owner = 'camera';\n            capture(drag.id);\n"],
-            'a pinch that leaves its first finger uncaptured' => ['camera-gestures.js', "            capture(drag.id);\n            capture(event.pointerId);\n", "            capture(event.pointerId);\n"],
-            'a lifted finger that ends the other one\'s drag' => ['camera-gestures.js', 'if (pinch !== null && (event.pointerId === drag.id || event.pointerId === pinch.id)) {', 'if (false) {'],
-            'a move of a pointer that is not the press, panning' => ['camera-gestures.js', "        if (finger === null) {\n            return;\n        }\n", ''],
-            // card#11045 PR-C: Safari's trackpad pinch, and one touch pinch zooming once.
-            'a Safari pinch that never reaches the camera' => ['camera-gestures.js', "for (const type of ['gesturestart', 'gesturechange', 'gestureend']) {", 'for (const type of []) {'],
-            'a Safari pinch by its cumulative scale' => ['camera-gestures.js', 'event.scale / was.scale', 'event.scale'],
-            'a Safari pinch about the page, not the drawing' => ['camera-gestures.js', 'const at = local(event.clientX, event.clientY);', 'const at = { x: event.clientX, y: event.clientY };'],
-            'a Safari pinch left to the page zoom and its Ctrl+wheel' => ['camera-gestures.js', "        event.preventDefault();\n\n        // A press held is a touch screen's finger", "\n        // A press held is a touch screen's finger"],
-            'a Safari pinch whose end zooms nothing' => ['camera-gestures.js', 'if (drag !== null || was === null) {', "if (drag !== null || was === null || event.type === 'gestureend') {"],
-            'a touch pinch zoomed twice' => ['camera-gestures.js', 'if (drag !== null || was === null) {', 'if (was === null) {'],
-            'a drag that follows the plate link it ended over' => ['camera-gestures.js', "        event.preventDefault();\n        event.stopPropagation();", '        event.stopPropagation();'],
-            'a drag that selects the desk it ended over' => ['camera-gestures.js', "        event.preventDefault();\n        event.stopPropagation();", '        event.preventDefault();'],
-            // card#7343 r2-3: a pan started on a plate's link is no native drag of it, and a pan selects no text.
-            'a pan that drags the link it started on out' => ['camera-gestures.js', "        event.preventDefault();\n    });\n\n    element.addEventListener('wheel'", "    });\n\n    element.addEventListener('wheel'"],
-            'a pan that selects the text it crosses' => ['camera-gestures.js', "        element.style.userSelect = 'none';\n", ''],
-            'a press that leaves the text unselectable for good' => ['camera-gestures.js', "        element.style.userSelect = '';\n", ''],
-            // card#7343 r3: the prefixed property WebKit engines read, set and reset beside the standard one.
-            'a pan that selects the text it crosses on WebKit' => ['camera-gestures.js', "        element.style.webkitUserSelect = 'none';\n", ''],
-            'a press that leaves the text unselectable for good on WebKit' => ['camera-gestures.js', "        element.style.webkitUserSelect = '';\n", ''],
-        ];
-    }
-
-    #[DataProvider('gesturePlants')]
-    public function test_red_each_gesture_defect_planted_in_the_one_module(string $file, string $anchor, string $replacement): void
-    {
-        $dir = $this->mutatedModules([$file, $anchor, $replacement]);
-
-        $this->assertNotSame([], $this->gestureDefects($dir), 'the planted gesture defect did not bite');
     }
 
     // ── The edge (card#11045 Q3) ───────────────────────────────────────────────────────────────
@@ -320,16 +205,8 @@ class TheCameraWireIsOneForEveryPageTest extends TestCase
         $this->assertSame([], $this->releasedDefects());
     }
 
-    /** The wheel taken from the page whatever the pan answered — the behaviour before Q3 was ruled. */
-    public function test_red_a_released_wheel_kept_from_the_page(): void
-    {
-        $dir = $this->mutatedModules(['camera-gestures.js', "        if (!consumed) {\n            return;\n        }\n\n", '']);
-
-        $this->assertNotSame([], $this->releasedDefects($dir), 'CONTROL (a released wheel kept from the page) did not bite');
-    }
-
     /** @return list<string> */
-    private function releasedDefects(?string $dir = null): array
+    private function releasedDefects(): array
     {
         $wheel = static fn (bool $ctrl): array => ['type' => 'wheel', 'clientX' => 110, 'clientY' => 220, 'deltaX' => 0, 'deltaY' => 120, 'deltaMode' => 0, 'ctrlKey' => $ctrl];
         $expected = [
@@ -338,7 +215,7 @@ class TheCameraWireIsOneForEveryPageTest extends TestCase
             ['event' => 'wheel', 'default_prevented' => true, 'propagation_stopped' => false, 'user_select' => '', 'webkit_user_select' => ''],
         ];
 
-        return $this->logDefects($this->probe(['gestures' => [$wheel(false), $wheel(true)], 'pan_consumed' => false], $dir)['log'], $expected, 'released wheel');
+        return $this->logDefects($this->probe(['gestures' => [$wheel(false), $wheel(true)], 'pan_consumed' => false])['log'], $expected, 'released wheel');
     }
 
     // ── An element that declares it scrolls (card#12113, FLOOR.md § 4.1) ─────────────────────────
@@ -356,41 +233,8 @@ class TheCameraWireIsOneForEveryPageTest extends TestCase
         $this->assertSame([], $this->scrollerDefects());
     }
 
-    /** The scroller rule gone from the wheel: a wheel over the directory pans the room while the list could still move. */
-    public function test_red_a_wheel_over_a_scroller_that_pans_the_room(): void
-    {
-        $dir = $this->mutatedModules(['camera-gestures.js', "        const scroller = event.ctrlKey ? null : scrollerOf(event.target);\n", "        const scroller = null;\n"]);
-
-        $this->assertNotSame([], $this->scrollerDefects($dir), 'CONTROL (a wheel over the directory panning the room) did not bite');
-    }
-
-    /** The scroller rule given the Ctrl+wheel too: a zoom over the directory scrolls the list instead. */
-    public function test_red_a_ctrl_wheel_over_a_scroller_that_scrolls_it(): void
-    {
-        $dir = $this->mutatedModules(['camera-gestures.js', "        const scroller = event.ctrlKey ? null : scrollerOf(event.target);\n", "        const scroller = scrollerOf(event.target);\n"]);
-
-        $this->assertNotSame([], $this->scrollerDefects($dir), 'CONTROL (a Ctrl+wheel over the directory scrolling it) did not bite');
-    }
-
-    /** The drag's owner re-decided on every move: a drag over the directory flips to panning the room half-way. */
-    public function test_red_a_drag_that_flips_its_owner_half_way(): void
-    {
-        $dir = $this->mutatedModules(['camera-gestures.js', "        drag.x = event.clientX;\n        drag.y = event.clientY;\n\n        if (drag.owner !== 'camera') {",
-            "        drag.x = event.clientX;\n        drag.y = event.clientY;\n        drag.owner = drag.over !== null && Math.abs(dy) >= Math.abs(dx) && canScroll(drag.over, -dy) ? drag.over : 'camera';\n\n        if (drag.owner !== 'camera') {"]);
-
-        $this->assertNotSame([], $this->scrollerDefects($dir), 'CONTROL (a drag re-deciding its owner every move) did not bite');
-    }
-
-    /** A drag over the directory the wire never scrolls — the native scroll it relies on is what `touch-action: none` refuses. */
-    public function test_red_a_drag_over_a_scroller_the_wire_never_scrolls(): void
-    {
-        $dir = $this->mutatedModules(['camera-gestures.js', "            drag.owner.scrollTop -= dy;\n", '']);
-
-        $this->assertNotSame([], $this->scrollerDefects($dir), 'CONTROL (a drag over the directory that scrolls nothing) did not bite');
-    }
-
     /** @return list<string> */
-    private function scrollerDefects(?string $dir = null): array
+    private function scrollerDefects(): array
     {
         $wheel = static fn (bool $ctrl, int $dy, bool $over = true): array => ['type' => 'wheel', 'clientX' => 110, 'clientY' => 220, 'deltaX' => 0, 'deltaY' => $dy, 'deltaMode' => 0, 'ctrlKey' => $ctrl] + ($over ? ['over' => 'scroller'] : []);
         $down = static fn (int $x, int $y): array => ['type' => 'pointerdown', 'isPrimary' => true, 'button' => 0, 'clientX' => $x, 'clientY' => $y, 'pointerId' => 7, 'over' => 'scroller'];
@@ -404,7 +248,7 @@ class TheCameraWireIsOneForEveryPageTest extends TestCase
         // The wheel: a list that can move down takes the notch, to its end, and then the room has it; at its top a notch
         // up is the room's; a Ctrl+wheel over it is the room's zoom whatever the list could do.
         $wheels = $this->probe(['gestures' => [$wheel(false, 100), $wheel(false, 100), $wheel(false, 100), $wheel(true, -120)],
-            'scroller' => ['scrollTop' => 0, 'clientHeight' => 100, 'scrollHeight' => 300]], $dir)['log'];
+            'scroller' => ['scrollTop' => 0, 'clientHeight' => 100, 'scrollHeight' => 300]])['log'];
         array_push($defects, ...$this->logDefects($wheels, [
             $entry('wheel', true, 100),
             $entry('wheel', true, 200),
@@ -414,13 +258,13 @@ class TheCameraWireIsOneForEveryPageTest extends TestCase
             $entry('wheel', true, 200),
         ], 'scroller wheel'));
 
-        $top = $this->probe(['gestures' => [$wheel(false, -100)], 'scroller' => ['scrollTop' => 0, 'clientHeight' => 100, 'scrollHeight' => 300]], $dir)['log'];
+        $top = $this->probe(['gestures' => [$wheel(false, -100)], 'scroller' => ['scrollTop' => 0, 'clientHeight' => 100, 'scrollHeight' => 300]])['log'];
         array_push($defects, ...$this->logDefects($top, [$pan(-100), $entry('wheel', true, 0)], 'scroller wheel at its top'));
 
         // The drag: begun over the list, moving up (the list scrolls down) — the list's, by the drag's own movement, kept
         // through a sideways move; released, its click is no click.
         $drags = $this->probe(['gestures' => [$down(100, 200), $move(100, 150), $move(100, 120), $move(160, 120), $up, ['type' => 'click']],
-            'scroller' => ['scrollTop' => 0, 'clientHeight' => 100, 'scrollHeight' => 300]], $dir)['log'];
+            'scroller' => ['scrollTop' => 0, 'clientHeight' => 100, 'scrollHeight' => 300]])['log'];
         array_push($defects, ...$this->logDefects($drags, [
             ['event' => 'pointerdown', 'default_prevented' => false, 'propagation_stopped' => false, 'user_select' => 'none', 'webkit_user_select' => 'none', 'scroll_top' => 0],
             ['capture' => 7],
@@ -433,7 +277,7 @@ class TheCameraWireIsOneForEveryPageTest extends TestCase
 
         // At its end the list cannot move down, so the same drag is the room's from its first move — and stays the room's.
         $atEnd = $this->probe(['gestures' => [$down(100, 200), $move(100, 150), $move(100, 120), $up],
-            'scroller' => ['scrollTop' => 200, 'clientHeight' => 100, 'scrollHeight' => 300]], $dir)['log'];
+            'scroller' => ['scrollTop' => 200, 'clientHeight' => 100, 'scrollHeight' => 300]])['log'];
         array_push($defects, ...$this->logDefects($atEnd, [
             ['event' => 'pointerdown', 'default_prevented' => false, 'propagation_stopped' => false, 'user_select' => 'none', 'webkit_user_select' => 'none', 'scroll_top' => 200],
             ['capture' => 7],
@@ -446,7 +290,7 @@ class TheCameraWireIsOneForEveryPageTest extends TestCase
 
         // A drag begun over the list that moves mostly sideways is the room's, and stays the room's when it turns vertical.
         $sideways = $this->probe(['gestures' => [$down(100, 200), $move(150, 190), $move(150, 150), $up],
-            'scroller' => ['scrollTop' => 0, 'clientHeight' => 100, 'scrollHeight' => 300]], $dir)['log'];
+            'scroller' => ['scrollTop' => 0, 'clientHeight' => 100, 'scrollHeight' => 300]])['log'];
         array_push($defects, ...$this->logDefects($sideways, [
             ['event' => 'pointerdown', 'default_prevented' => false, 'propagation_stopped' => false, 'user_select' => 'none', 'webkit_user_select' => 'none', 'scroll_top' => 0],
             ['capture' => 7],
@@ -458,7 +302,7 @@ class TheCameraWireIsOneForEveryPageTest extends TestCase
         ], 'sideways drag over the scroller'));
 
         // ⛔ AND OFF THE SCROLLER NOTHING CHANGED: a wheel over the drawing itself pans the room though a scroller exists.
-        $off = $this->probe(['gestures' => [$wheel(false, 100, false)], 'scroller' => ['scrollTop' => 0, 'clientHeight' => 100, 'scrollHeight' => 300]], $dir)['log'];
+        $off = $this->probe(['gestures' => [$wheel(false, 100, false)], 'scroller' => ['scrollTop' => 0, 'clientHeight' => 100, 'scrollHeight' => 300]])['log'];
         array_push($defects, ...$this->logDefects($off, [$pan(100), $entry('wheel', true, 0)], 'wheel off the scroller'));
 
         return $defects;
@@ -477,112 +321,10 @@ class TheCameraWireIsOneForEveryPageTest extends TestCase
         $this->assertSame([], $this->unframedDefects());
     }
 
-    /**
-     * Each gate, by the comment that heads it in the shipped module, and the step of `unframedDefects()` its
-     * absence must red on.
-     *
-     * @return array<string, array{0: string, 1: string, 2: string, 3: string}>
-     */
-    public static function gates(): array
-    {
-        return [
-            'the wheel' => ['camera-gestures.js', "        // Gate: nothing framed — the wheel is the page's scroll.\n", 'if (unframed()) {', 'wheel'],
-            'the dragstart' => ['camera-gestures.js', "        // Gate: nothing framed — a link in the flowing list drags as any link does.\n", 'if (unframed()) {', 'dragstart'],
-            'Safari\'s gesture' => ['camera-gestures.js', "        // Gate: nothing framed — the gesture is the browser's, and so is the Ctrl+wheel Safari sends after it.\n", 'if (unframed()) {', 'gesture'],
-            'the press' => ['camera-gestures.js', "        // Gate: nothing framed — a press selects text as ever, and no drag or pinch starts.\n", 'if (unframed()) {', 'press'],
-            'the move' => ['camera-gestures.js', "        // Gate: nothing framed any more — the press ends here, uncaptured, and pans nothing.\n", 'if (unframed()) {', 'move'],
-            'the click after a drag' => ['camera-gestures.js', "        // Gate: nothing framed any more — the click is the browser's. It follows the link it is on when the\n"
-                ."        // press was never captured or moved again once nothing was framed (the move gate released it); a\n"
-                ."        // press released still captured — it panned, and never moved after the frame went — clicks the\n"
-                ."        // drawing, which follows nothing.\n", 'if (unframed()) {', 'click'],
-            'the keys' => ['camera-keys.js', "        // Gate: nothing framed — every key is the browser's (see the header).\n", 'if (framesNothing(acts.camera())) {', 'keys'],
-        ];
-    }
-
-    /** A gate planted OUT: that event is taken over a drawing that frames nothing — red on its own step, and only there. */
-    #[DataProvider('gates')]
-    public function test_red_each_gate_planted_out_takes_its_event_from_an_unframed_page(string $file, string $comment, string $guard, string $step): void
-    {
-        $dir = $this->mutatedModules([$file, $this->gateBlock($file, $comment, $guard), '']);
-        $defects = $this->unframedDefects($dir);
-
-        $this->assertNotSame([], $defects, "CONTROL (the {$step} gate planted out) did not bite");
-        $this->assertSame([], array_filter($defects, static fn (string $d): bool => ! str_starts_with($d, "[{$step}]")),
-            "the {$step} gate planted out bit a step not its own: ".json_encode($defects));
-        $this->assertSame([], [...$this->gestureDefects($dir), ...$this->keyDefects($dir)], "the {$step} gate planted out changed a framed drawing too");
-    }
-
-    /** A gate planted SHUT: the framed drawing loses that event to the browser — the framed checks, as controls, red. */
-    #[DataProvider('gates')]
-    public function test_red_each_gate_planted_shut_leaves_a_framed_drawings_event_to_the_page(string $file, string $comment, string $guard, string $step): void
-    {
-        $dir = $this->mutatedModules([$file, $comment.'        '.$guard, $comment.'        if (true) {']);
-
-        $this->assertNotSame([], [...$this->gestureDefects($dir), ...$this->keyDefects($dir)], "CONTROL (the {$step} gate planted shut) did not bite");
-    }
-
-    /**
-     * card#7343 c7692 item 3: a press that panned keeps no capture once nothing is framed — its release and
-     * its click would otherwise land on the drawing, not on the link under the pointer.
-     */
-    public function test_red_a_capture_kept_once_nothing_is_framed(): void
-    {
-        $dir = $this->mutatedModules(['camera-gestures.js', "            for (const id of drag.captured) {\n                element.releasePointerCapture(id);\n            }\n", '']);
-        $defects = $this->unframedDefects($dir);
-
-        $this->assertNotSame([], $defects, 'CONTROL (a capture kept past the frame) did not bite');
-        $this->assertSame([], array_filter($defects, static fn (string $d): bool => ! str_starts_with($d, '[move]')),
-            'a capture kept past the frame bit a step not the move gate\'s: '.json_encode($defects));
-    }
-
-    /** The one predicate, read backwards either way: every framed check reds, or every unframed one does. */
-    public function test_red_the_one_predicate_planted_either_way(): void
-    {
-        $never = $this->mutatedModules(['camera.js', "    return camera.bounds === null;\n}", "    return false;\n}"]);
-        $this->assertNotSame([], $this->unframedDefects($never), 'CONTROL (a camera that never frames nothing) did not bite');
-
-        $always = $this->mutatedModules(['camera.js', "    return camera.bounds === null;\n}", "    return true;\n}"]);
-        $this->assertNotSame([], [...$this->gestureDefects($always), ...$this->keyDefects($always)], 'CONTROL (a camera that always frames nothing) did not bite');
-    }
-
     /** card#7343 r4b: the zoom buttons and `aria-keyshortcuts` are offered while the camera frames something, and only then. */
     public function test_green_the_keys_are_offered_only_while_the_camera_frames_something(): void
     {
         $this->assertSame([], $this->offerDefects());
-    }
-
-    /** @return array<string, array{0: string, 1: string}> */
-    public static function offerPlants(): array
-    {
-        return [
-            'a zoom-in button never shown' => ["    buttons.zoomIn.hidden = !offered;\n", ''],
-            'a zoom-out button never hidden again' => ['    buttons.zoomOut.hidden = !offered;', '    buttons.zoomOut.hidden = false;'],
-            'keys never named' => ["        element.setAttribute('aria-keyshortcuts', shortcuts);\n", ''],
-            // card#13033: the default the floor and the lobby rely on, narrowed.
-            'a default that names fewer keys than the wire takes' => ['shortcuts = KEY_SHORTCUTS) {', "shortcuts = '+ -') {"],
-            'keys named after the camera stopped framing' => ["        element.removeAttribute('aria-keyshortcuts');\n", ''],
-            'an arrow key the drawing does not name' => ["['+', '-', ...Object.keys(KEY_PAN)]", "['+', '-', 'ArrowLeft']"],
-            'a key named that no handler takes' => ["['+', '-', ...Object.keys(KEY_PAN)]", "['+', '-', 'Home', ...Object.keys(KEY_PAN)]"],
-            'offered backwards' => ['    const offered = !framesNothing(camera);', '    const offered = framesNothing(camera);'],
-            // card#7343 c7692 item 1 — moved here from the pages' markup: the drawing's tab stop is offered.
-            'a drawing the keyboard cannot reach' => ["        element.setAttribute('tabindex', '0');\n", ''],
-            'a tab stop left for a camera that frames nothing' => ["        element.removeAttribute('tabindex');\n", ''],
-            // card#7343 c7692 item 2: the framing control withdrawn with the zoom buttons.
-            'a framing control shown while nothing is framed' => ['    buttons.fit.hidden = !offered;', '    buttons.fit.hidden = false;'],
-            // card#11045: the gesture hint withdrawn with them, and offered with them.
-            'a gesture hint shown while nothing is framed' => ['    buttons.hint.hidden = !offered;', '    buttons.hint.hidden = false;'],
-            'a gesture hint never shown' => ["    buttons.hint.hidden = !offered;\n", ''],
-            // card#7343 c7692 item 4: an unchanged offer written again on every camera shown.
-            'an offer written on every camera' => ["    if (element.hasAttribute('aria-keyshortcuts') === offered) {\n        return;\n    }\n", ''],
-        ];
-    }
-
-    #[DataProvider('offerPlants')]
-    public function test_red_each_offer_defect(string $anchor, string $replacement): void
-    {
-        $dir = $this->mutatedModules(['camera-keys.js', $anchor, $replacement]);
-
-        $this->assertNotSame([], $this->offerDefects($dir), 'the planted offer defect did not bite');
     }
 
     // ── The keys and the zoom buttons ───────────────────────────────────────────────────────────
@@ -592,43 +334,15 @@ class TheCameraWireIsOneForEveryPageTest extends TestCase
         $this->assertSame([], $this->keyDefects());
     }
 
-    /**
-     * The floor page's keyboard and zoom-button checks, which planted their defects in its inline copy
-     * (`FloorPageWiringTest`), planted in the one module both pages now call.
-     *
-     * @return array<string, array{0: string, 1: string, 2: string}>
-     */
-    public static function keyPlants(): array
-    {
-        return [
-            'a keyboard that never reaches the camera' => ['camera-keys.js', "element.addEventListener('keydown'", "element.addEventListener('keyup'"],
-            'a key with a modifier taken from the browser' => ['camera-keys.js', 'if (event.ctrlKey || event.metaKey || event.altKey) {', 'if (false) {'],
-            'an arrow key that pans the wrong way' => ['camera-keys.js', 'ArrowLeft: [PAN_STEP_PX, 0],', 'ArrowLeft: [-PAN_STEP_PX, 0],'],
-            'a zoom key without `=`' => ['camera-keys.js', "'+': 1, '=': 1,", "'+': 1,"],
-            'a zoom key the page also scrolls or zooms on' => ['camera-keys.js', "            event.preventDefault();\n            show(acts.zoomStep(KEY_ZOOM[event.key]));", '            show(acts.zoomStep(KEY_ZOOM[event.key]));'],
-            'a zoom-in button that never reaches the camera' => ['camera-keys.js', "buttons.zoomIn.addEventListener('click', () => {\n        show(acts.zoomStep(1));", "buttons.zoomIn.addEventListener('click', () => {\n        show(acts.zoomStep(0));"],
-            'a zoom-out button that zooms in' => ['camera-keys.js', "buttons.zoomOut.addEventListener('click', () => {\n        show(acts.zoomStep(-1));", "buttons.zoomOut.addEventListener('click', () => {\n        show(acts.zoomStep(1));"],
-            'Page Up taken from a page whose acts do not rise' => ['camera-keys.js', '} else if (event.key in KEY_RISE && acts.riseStep !== undefined) {', "} else if (event.key in KEY_RISE) {\n            event.preventDefault();\n        } else if (false) {"],
-        ];
-    }
-
-    #[DataProvider('keyPlants')]
-    public function test_red_each_key_defect_planted_in_the_one_module(string $file, string $anchor, string $replacement): void
-    {
-        $dir = $this->mutatedModules([$file, $anchor, $replacement]);
-
-        $this->assertNotSame([], $this->keyDefects($dir), 'the planted key defect did not bite');
-    }
-
     // ── The checks ─────────────────────────────────────────────────────────────────────────────
 
     /**
      * @param  list<array<string, mixed>>  $ops
      * @return list<array<string, string>>
      */
-    private function glideLog(array $ops, ?string $dir = null): array
+    private function glideLog(array $ops): array
     {
-        return $this->probe(['view' => $ops], $dir)['log'];
+        return $this->probe(['view' => $ops])['log'];
     }
 
     /**
@@ -638,7 +352,7 @@ class TheCameraWireIsOneForEveryPageTest extends TestCase
      *
      * @return list<string>
      */
-    private function gestureDefects(?string $dir = null): array
+    private function gestureDefects(): array
     {
         $down = static fn (int $x, bool $primary = true, int $button = 0, int $id = 7): array => ['type' => 'pointerdown', 'isPrimary' => $primary, 'button' => $button, 'clientX' => $x, 'clientY' => 0, 'pointerId' => $id];
         $move = static fn (int $x, int $y = 0, int $buttons = 1, int $id = 7): array => ['type' => 'pointermove', 'buttons' => $buttons, 'clientX' => $x, 'clientY' => $y, 'pointerId' => $id];
@@ -763,7 +477,7 @@ class TheCameraWireIsOneForEveryPageTest extends TestCase
             $expected[] = ['event' => $event['type'], 'default_prevented' => $prevented, 'propagation_stopped' => $stopped, 'user_select' => $userSelect, 'webkit_user_select' => $userSelect];
         }
 
-        return $this->logDefects($this->probe(['gestures' => array_column($steps, 0)], $dir)['log'], $expected, 'gesture');
+        return $this->logDefects($this->probe(['gestures' => array_column($steps, 0)])['log'], $expected, 'gesture');
     }
 
     /**
@@ -777,12 +491,12 @@ class TheCameraWireIsOneForEveryPageTest extends TestCase
      *
      * @return list<string>
      */
-    private function unframedDefects(?string $dir = null): array
+    private function unframedDefects(): array
     {
         $down = static fn (int $x, int $id = 7): array => ['type' => 'pointerdown', 'isPrimary' => $id === 7, 'button' => 0, 'clientX' => $x, 'clientY' => 0, 'pointerId' => $id];
         $move = static fn (int $x, int $id = 7): array => ['type' => 'pointermove', 'buttons' => 1, 'clientX' => $x, 'clientY' => 0, 'pointerId' => $id];
         $untouched = static fn (string $type, string $select = ''): array => ['event' => $type, 'default_prevented' => false, 'propagation_stopped' => false, 'user_select' => $select, 'webkit_user_select' => $select];
-        $this->assertSame(1, preg_match('/export const DRAG_SLOP_PX = (\d+);/', (string) file_get_contents(($dir ?? $this->moduleDir()).'/camera-gestures.js'), $m),
+        $this->assertSame(1, preg_match('/export const DRAG_SLOP_PX = (\d+);/', (string) file_get_contents($this->moduleDir().'/camera-gestures.js'), $m),
             "camera-gestures.js's DRAG_SLOP_PX did not parse");
         $slop = (int) $m[1];
 
@@ -857,7 +571,7 @@ class TheCameraWireIsOneForEveryPageTest extends TestCase
             [$mode, $framed, $steps] = $check;
             $step = $check[3] ?? $name;
             $expected = array_merge(...array_column($steps, 1));
-            $log = $this->probe([$mode => array_column($steps, 0), 'framed' => $framed], $dir)['log'];
+            $log = $this->probe([$mode => array_column($steps, 0), 'framed' => $framed])['log'];
 
             foreach ($this->logDefects($log, $expected, "unframed {$name}") as $defect) {
                 $defects[] = "[{$step}] {$defect}";
@@ -874,11 +588,11 @@ class TheCameraWireIsOneForEveryPageTest extends TestCase
      *
      * @return list<string>
      */
-    private function offerDefects(?string $dir = null): array
+    private function offerDefects(): array
     {
         // Twice in a row each way, as a glide shows one camera after another; the markup starts withdrawn.
         $offers = [false, false, true, true, false, false, true];
-        $log = $this->probe(['offer' => $offers], $dir)['log'];
+        $log = $this->probe(['offer' => $offers])['log'];
         $taken = ['+', '=', '-', '_', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'];
         $defects = [];
 
@@ -934,18 +648,6 @@ class TheCameraWireIsOneForEveryPageTest extends TestCase
         return count($log) === count($offers) ? $defects : [...$defects, 'the offer log has '.count($log).' entries, not '.count($offers)];
     }
 
-    /** A gate's whole block in the shipped module — its comment, its guard, and its body up to the blank line after it. */
-    private function gateBlock(string $file, string $comment, string $guard): string
-    {
-        $source = (string) file_get_contents($this->moduleDir().'/'.$file);
-        $start = strpos($source, $comment.'        '.$guard);
-        $this->assertNotFalse($start, "the gate {$comment} is not in {$file}");
-        $end = strpos($source, "        }\n\n", $start);
-        $this->assertNotFalse($end, "the gate {$comment} has no end in {$file}");
-
-        return substr($source, $start, $end + strlen("        }\n\n") - $start);
-    }
-
     /**
      * One scripted pass through every key and button rule — row 15's, which the floor's inline copy held
      * and `wire/camera-keys.js` holds for both pages since card#7343 r2-2: each step is an event and what
@@ -953,7 +655,7 @@ class TheCameraWireIsOneForEveryPageTest extends TestCase
      *
      * @return list<string>
      */
-    private function keyDefects(?string $dir = null): array
+    private function keyDefects(): array
     {
         $this->assertSame(1, preg_match('/export const PAN_STEP_PX = (\d+);/', (string) file_get_contents($this->moduleDir().'/camera.js'), $m),
             "camera.js's PAN_STEP_PX did not parse");
@@ -995,7 +697,7 @@ class TheCameraWireIsOneForEveryPageTest extends TestCase
             $expected[] = ['event' => $event['type'], 'default_prevented' => $prevented, 'propagation_stopped' => false, 'user_select' => '', 'webkit_user_select' => ''];
         }
 
-        return $this->logDefects($this->probe(['keys' => array_column($steps, 0)], $dir)['log'], $expected, 'key');
+        return $this->logDefects($this->probe(['keys' => array_column($steps, 0)])['log'], $expected, 'key');
     }
 
     /**

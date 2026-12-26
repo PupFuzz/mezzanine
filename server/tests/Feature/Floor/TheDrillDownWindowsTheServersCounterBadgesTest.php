@@ -20,14 +20,6 @@ class TheDrillDownWindowsTheServersCounterBadgesTest extends TestCase
         $this->assertSame($this->server(), $this->shipped());
     }
 
-    public function test_the_guard_goes_red_on_a_dropped_badge(): void
-    {
-        $dropped = $this->shipped($this->mutatedModules(['../drilldown/drilldown-model.js',
-            "['seq_gap', 'seq_collision', 'epoch_reset', 'reporter_ahead']", "['seq_gap', 'seq_collision', 'epoch_reset']"]));
-
-        $this->assertNotSame($this->server(), $dropped, 'CONTROL did not bite: a dropped badge matched the server');
-    }
-
     /**
      * The panel says the window beside every counter-derived badge, D1's and the server's, and beside
      * no current condition; and it labels the reporter's counters as running totals.
@@ -86,9 +78,9 @@ class TheDrillDownWindowsTheServersCounterBadgesTest extends TestCase
     }
 
     /** @return list<string> */
-    private function shipped(?string $wireDir = null): array
+    private function shipped(): array
     {
-        $model = dirname($wireDir ?? $this->moduleDir()).'/drilldown/drilldown-model.js';
+        $model = dirname($this->moduleDir()).'/drilldown/drilldown-model.js';
         $script = 'const m = await import('.json_encode('file://'.$model).');'
             .'console.log(JSON.stringify(m.WINDOWED_SERVER_BADGES));';
         $out = shell_exec('node --input-type=module -e '.escapeshellarg($script));

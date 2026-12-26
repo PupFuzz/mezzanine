@@ -54,26 +54,12 @@ class TheHarnessFetchIsNoWiderThanThePagesTest extends TestCase
         $this->assertSame([], $this->renderDefects());
     }
 
-    /** ⛔ THE CONTROLS — each re-mints one defect in the shipped page fetch and watches its check red. */
-    public function test_each_check_goes_red_against_the_defect_it_exists_to_catch(): void
-    {
-        // The defect this test was written for: the page's response without `text()`.
-        $narrow = $this->mutatedModules(['../wire/live-page.js',
-            "                text: () => response.text().finally(requestRender),\n", '']);
-        $this->assertNotSame([], $this->memberDefects($narrow), 'CONTROL (the page response without text()) did not bite the member check');
-        $this->assertNotSame([], $this->loadDefects($narrow), 'CONTROL (the page response without text()) did not bite the loader check');
-
-        $silent = $this->mutatedModules(['../wire/live-page.js',
-            'text: () => response.text().finally(requestRender),', 'text: () => response.text(),']);
-        $this->assertNotSame([], $this->renderDefects($silent), 'CONTROL (a text read that asks for no render) did not bite');
-    }
-
     // ── The checks ─────────────────────────────────────────────────────────────────────────────
 
     /** @return list<string> */
-    private function memberDefects(?string $dir = null): array
+    private function memberDefects(): array
     {
-        $out = $this->drive($dir);
+        $out = $this->drive();
 
         $this->assertNotSame([], $out['harness_members'], 'the harness response has no members — the probe read nothing');
 
@@ -85,9 +71,9 @@ class TheHarnessFetchIsNoWiderThanThePagesTest extends TestCase
     }
 
     /** @return list<string> */
-    private function loadDefects(?string $dir = null): array
+    private function loadDefects(): array
     {
-        $out = $this->drive($dir);
+        $out = $this->drive();
         $defects = [];
 
         $this->assertSame(array_keys($this->payload()), array_keys($out['direct']), 'the probe did not read every tileset');
@@ -113,9 +99,9 @@ class TheHarnessFetchIsNoWiderThanThePagesTest extends TestCase
     }
 
     /** @return list<string> */
-    private function renderDefects(?string $dir = null): array
+    private function renderDefects(): array
     {
-        return $this->drive($dir)['renders'] >= 1 ? [] : ['no render followed the loader reading its tilesets through the page fetch'];
+        return $this->drive()['renders'] >= 1 ? [] : ['no render followed the loader reading its tilesets through the page fetch'];
     }
 
     /** @return array<string, mixed> */

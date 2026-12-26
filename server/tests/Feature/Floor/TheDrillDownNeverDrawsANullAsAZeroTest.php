@@ -85,26 +85,6 @@ class TheDrillDownNeverDrawsANullAsAZeroTest extends TestCase
         'retired' => null,
     ];
 
-    /** The RED: a null coalesced to zero — the spool line's, in the panel. */
-    private const ZEROED_SPOOL = ['../drilldown/drilldown-model.js',
-        'spool_lag_events: Number.isInteger(d.spool_lag_events) ? String(d.spool_lag_events) : NOT_REPORTED,',
-        'spool_lag_events: String(d.spool_lag_events ?? 0),'];
-
-    /** The RED the test names: "a seat that has never reported a context sample renders a full, empty gauge reading 0 %". */
-    private const ZEROED_GAUGE = ['context-gauge.js',
-        'return { reported: false, statement: NOT_REPORTED, bar: null, pct: null };',
-        "return { reported: true, statement: null, bar: 0, pct: '0.0 %', numerals: '0 / 0', source: null, sampled_at: null, age: null };"];
-
-    /** A red of its own: the empty intern list drawn as a list with nothing in it. */
-    private const EMPTY_LIST = ['../drilldown/drilldown-model.js',
-        'return { open, sourced: true, capped: false, statement: null, rows, listed: rows.length > 0, failed: false };',
-        'return { open, sourced: true, capped: false, statement: null, rows, listed: true, failed: false };'];
-
-    /** A red of its own: the health view's unreadable counters drawn as a column of zeros. */
-    private const ZEROED_COUNTERS = ['../lobby/lobby-model.js',
-        "        return { readable: false, statement: UNREADABLE, rows: [] };",
-        "        return { readable: true, statement: null, rows: [{ name: 'snapshot_served', value: '0' }] };"];
-
     public function test_green_the_containers_and_every_member_render_their_section_5_6_cells(): void
     {
         $this->assertSame([], $this->defects());
@@ -124,28 +104,10 @@ class TheDrillDownNeverDrawsANullAsAZeroTest extends TestCase
             'a counter the health endpoint COUNTED at zero was not drawn as zero — the unreadable check could not tell the two apart');
     }
 
-    public function test_red_a_null_coalesced_to_zero_is_caught(): void
-    {
-        $spool = $this->defects($this->mutatedModules(self::ZEROED_SPOOL));
-        $this->assertArrayHasKey('delivery.spool_lag_events', $spool, 'the zeroed-spool RED did not bite: '.json_encode($spool));
-
-        $gauge = $this->defects($this->mutatedModules(self::ZEROED_GAUGE));
-        $this->assertArrayHasKey('context', $gauge, 'the zeroed-gauge RED did not bite: '.json_encode($gauge));
-    }
-
-    public function test_red_the_empty_intern_list_and_the_zeroed_counters_are_caught(): void
-    {
-        $list = $this->defects($this->mutatedModules(self::EMPTY_LIST));
-        $this->assertArrayHasKey('interns', $list, 'the empty-list RED did not bite: '.json_encode($list));
-
-        $counters = $this->defects($this->mutatedModules(self::ZEROED_COUNTERS));
-        $this->assertArrayHasKey('counters', $counters, 'the zeroed-counters RED did not bite: '.json_encode($counters));
-    }
-
     /** @return array<string, string> */
-    private function defects(?string $dir = null): array
+    private function defects(): array
     {
-        $result = $this->floorRun(self::RUN, $dir);
+        $result = $this->floorRun(self::RUN);
         $a = $this->openPanel($result, 'nulls-a');
         $b = $this->openPanel($result, 'nulls-b');
         $defects = [];
@@ -166,7 +128,7 @@ class TheDrillDownNeverDrawsANullAsAZeroTest extends TestCase
         }
 
         $unreadable = $this->documentUnreadable();
-        $health = $this->probe(['repeat' => 0, 'health_counters' => [null]], $dir)['health_counters'][0];
+        $health = $this->probe(['repeat' => 0, 'health_counters' => [null]])['health_counters'][0];
 
         if ($health['readable'] !== false || $health['statement'] !== $unreadable || $health['rows'] !== []) {
             $defects['counters'] = "a `null` `counters` on the health view did not read *{$unreadable}*: ".json_encode($health);

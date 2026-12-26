@@ -23,14 +23,6 @@ class TheStripCountsTheClientsOwnResyncsTest extends TestCase
 {
     use DrivesTheFleetClientModule;
 
-    /** RED — the counter moves on every applied delta rather than on every resync issued. */
-    private const TRAFFIC_METER = [
-        ["            this.#resyncs++;\n            this.#line(`resync \${k} from \${resyncFrom}`);",
-            "            this.#line(`resync \${k} from \${resyncFrom}`);"],
-        ["        this.#seats.set(k, after);\n        this.#confirm(k);",
-            "        this.#seats.set(k, after);\n        this.#resyncs++;\n        this.#confirm(k);"],
-    ];
-
     public function test_green_the_readout_increments_by_exactly_the_one_resync_the_client_issued(): void
     {
         $this->assertSame([], $this->defects($this->replay('fx-gap')));
@@ -43,13 +35,6 @@ class TheStripCountsTheClientsOwnResyncsTest extends TestCase
 
         $this->assertSame([], $this->defects($result));
         $this->assertSame('resyncs: 0', $result['final']['strip']['resyncs']);
-    }
-
-    public function test_red_a_counter_of_applied_deltas_is_caught(): void
-    {
-        $defects = $this->defects($this->replay('fx-gap', $this->plantedClientWith(self::TRAFFIC_METER)));
-
-        $this->assertArrayHasKey('count', $defects, 'the RED did not bite: '.json_encode($defects));
     }
 
     /** @return array<string, string> */

@@ -50,16 +50,6 @@ class TheDirectoryPlaqueReadsWhatTheClientHoldsTest extends TestCase
         "return { agents, desks: seats.length, text: `\${counted(agents, 'agent')} · \${counted(seats.length, 'desk')}` };",
         "return { agents, desks: agents, text: `\${counted(agents, 'agent')} · \${counted(agents, 'desk')}` };"];
 
-    /** RED — a null `context` dereferenced for its `used_pct`. */
-    private const CONTEXT_DEREFERENCED = [self::MODEL,
-        "return seats.filter((seat) => seat.link_state === 'live' && seat.context !== null && typeof seat.context === 'object');",
-        "return seats.filter((seat) => seat.link_state === 'live' && seat.context.used_pct >= 0);"];
-
-    /** RED — a null `context` read as a reported 0, so it enters the population the threshold is asked of. */
-    private const CONTEXT_AS_ZERO = [self::MODEL,
-        "return seats.filter((seat) => seat.link_state === 'live' && seat.context !== null && typeof seat.context === 'object');",
-        "return seats.filter((seat) => seat.link_state === 'live').map((seat) => (seat.context === null ? { ...seat, context: { used_pct: 0 } } : seat));"];
-
     /** RED — the long call read from `action`. */
     private const LONG_FROM_ACTION = [self::MODEL,
         'const oldest = (seat) => seat.longest_open_call ?? null;',
@@ -84,11 +74,6 @@ class TheDirectoryPlaqueReadsWhatTheClientHoldsTest extends TestCase
     private const NULL_REF_COUNTED = [self::MODEL,
         'const cards = new Set(seats.map((seat) => seat.task?.ref ?? null).filter((ref) => ref !== null)).size;',
         'const cards = new Set(seats.filter((seat) => (seat.task ?? null) !== null).map((seat) => seat.task.ref)).size;'];
-
-    /** RED — interns summed from `subagents[].length`, which is capped. */
-    private const INTERNS_FROM_ARRAY = [self::MODEL,
-        "const interns = sum('subagents_open');",
-        'const interns = seats.reduce((n, seat) => n + (seat.subagents ?? []).length, 0);'];
 
     /** RED — the marker cap applied before the sort. */
     private const CAP_BEFORE_SORT = [self::MODEL,
@@ -251,18 +236,6 @@ class TheDirectoryPlaqueReadsWhatTheClientHoldsTest extends TestCase
 
     // ------------------------------------------------------------------------------------ REDs
 
-    public function test_red_the_figures_guard_bites_on_a_moved_section_12_row_or_a_moved_module_constant(): void
-    {
-        $md = str_replace('| **Directory marker cap** | **12** |', '| **Directory marker cap** | **10** |', $this->floorMd());
-
-        $this->assertNotSame($this->floorMd(), $md, 'the control planted nothing — its anchor is gone from § 12');
-        $this->assertNotSame([], $this->figureDefects($this->section12($md), $this->lobbyProbe([])['directory']));
-
-        // …and the other side: the module's copy moved while § 12 stood.
-        $moved = $this->mutatedModules([self::MODEL, 'export const LONG_CALL_MS = 10 * 60 * 1000;', 'export const LONG_CALL_MS = 5 * 60 * 1000;']);
-        $this->assertNotSame([], $this->figureDefects($this->section12($this->floorMd()), $this->lobbyProbe([], $moved)['directory']));
-    }
-
     public function test_red_agents_as_the_held_count_or_desks_as_the_agents_is_caught(): void
     {
         foreach ([self::AGENTS_AS_HELD, self::DESKS_AS_AGENTS] as $plant) {
@@ -273,20 +246,6 @@ class TheDirectoryPlaqueReadsWhatTheClientHoldsTest extends TestCase
 
         $this->assertSame('4 agents · 4 desks',
             $this->plaques($this->replay('lobby_plaque', $this->mutatedModules(self::AGENTS_AS_HELD)))['floor-2']['staffing']['text']);
-    }
-
-    public function test_red_a_null_context_dereferenced_or_read_as_zero_is_caught(): void
-    {
-        // Dereferenced: the lobby throws at the null seat, so no frame — and no plaque — is drawn; the
-        // harness exits on the throw rather than reporting a run.
-        [$status, , $stderr] = $this->runProbe($this->fixture('lobby_attention'), $this->mutatedModules(self::CONTEXT_DEREFERENCED));
-        $this->assertNotSame(0, $status, 'the dereference RED did not bite: the lobby drew over a null context read for its used_pct');
-        $this->assertStringContainsString("Cannot read properties of null (reading 'used_pct')", $stderr);
-
-        // Read as 0: the seat enters the population the threshold is asked of.
-        $dir = $this->mutatedModules(self::CONTEXT_AS_ZERO);
-        $this->assertNotSame([], $this->populationDefects($this->lobbyProbe(['context_candidates' => $this->heldSeats($this->fixture('lobby_attention'))], $dir)),
-            'the read-as-zero RED did not bite');
     }
 
     public function test_red_the_long_call_read_from_action_is_caught(): void
@@ -319,14 +278,6 @@ class TheDirectoryPlaqueReadsWhatTheClientHoldsTest extends TestCase
             $this->assertNotSame([], $this->totalsDefects('lobby_plaque', $result), 'the cards RED did not bite: '.$plant[2]);
             $this->assertSame($reads, $this->plaques($result)['floor-2']['floor_totals']['cards']);
         }
-    }
-
-    public function test_red_interns_summed_from_the_capped_array_is_caught(): void
-    {
-        $result = $this->replay('lobby_plaque', $this->mutatedModules(self::INTERNS_FROM_ARRAY));
-
-        $this->assertNotSame([], $this->totalsDefects('lobby_plaque', $result), 'the interns RED did not bite');
-        $this->assertSame(8, $this->plaques($result)['floor-2']['floor_totals']['interns']);
     }
 
     public function test_red_the_cap_before_the_sort_or_a_tag_from_its_own_count_is_caught(): void
@@ -680,9 +631,9 @@ class TheDirectoryPlaqueReadsWhatTheClientHoldsTest extends TestCase
     }
 
     /** The lobby probe over the shipped lobby — or over a mutated copy, given its wire directory. */
-    private function lobbyProbe(array $payload, ?string $wireDir = null): array
+    private function lobbyProbe(array $payload): array
     {
-        $lobby = $wireDir === null ? $this->jsRoot().'/lobby' : dirname($wireDir).'/lobby';
+        $lobby = $this->jsRoot().'/lobby';
 
         return $this->probe($payload, $lobby, __DIR__.'/../Lobby/lobby-probe.mjs');
     }

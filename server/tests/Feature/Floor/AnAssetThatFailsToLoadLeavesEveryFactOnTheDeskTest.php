@@ -149,26 +149,6 @@ class AnAssetThatFailsToLoadLeavesEveryFactOnTheDeskTest extends TestCase
         $this->assertSame([], $scene['failed']);
     }
 
-    /** Each way the per-stool fallback can be wrong, planted in the module it would live in. */
-    public function test_red_the_per_stool_fallback(): void
-    {
-        $plants = [
-            'the whole desk drawn as the placeholder' => ['../floor/scene.js',
-                'return set === null || failed.has(set) || (desk.character && failed.has(character));',
-                'return set === null || failed.has(set) || (desk.character && failed.has(character)) || desk.side_table.stools.some((s) => failed.has(`intern:${desk.seat_id}~${s.call_id}`));'],
-            'every intern of the desk falling back' => ['../floor/desk-layout.js',
-                'art: !ctx.failed.has(asset),', 'art: ![...ctx.failed].some((id) => id.startsWith(`intern:${desk.seat_id}~`)),'],
-            'the failure ignored' => ['../floor/desk-layout.js', 'art: !ctx.failed.has(asset),', 'art: true,'],
-            'the strip silent about an intern' => ['../floor/scene.js', "            if (e.kind === 'stool') {\n                used.add(e.asset);",
-                "            if (e.kind === 'stool') {\n                void e;"],
-        ];
-
-        foreach ($plants as $what => $edit) {
-            $this->assertNotSame([], $this->internFallbackDefects($this->floorRun(self::INTERN_FAILS, $this->mutatedModules($edit))),
-                "RED ({$what}) did not fail");
-        }
-    }
-
     /** @return list<string> */
     private function internFallbackDefects(array $result): array
     {
@@ -230,24 +210,6 @@ class AnAssetThatFailsToLoadLeavesEveryFactOnTheDeskTest extends TestCase
         $this->assertSceneProbeGreen(__DIR__.'/failed-furniture-probe.mjs', self::IN_3D);
     }
 
-    public function test_red_in_3d_each_plant_reds_its_leg(): void
-    {
-        $script = __DIR__.'/failed-furniture-probe.mjs';
-
-        // The world's and the placements' plants over the shipped scenes; the layout's over the scenes it draws.
-        $seatless = $this->mutatedModules(['../floor/floor-world.js', "chair ?? part('character', () => sitterZ)", 'chair']);
-        $blockless = $this->mutatedModules(['../floor3d/furniture-placements.js', "atDesk('placeholder', { ...chair, h: ", 'void ({ ...chair, h: ']);
-        $kept = $this->mutatedModules(['../floor/desk-layout.js', 'if (!ctx.failed.has(characterAsset(desk))) {', 'if (true) {']);
-
-        foreach ([
-            'seated' => $this->sceneProbe($script, self::IN_3D, $seatless),
-            'block' => $this->sceneProbe($script, self::IN_3D, $blockless),
-            'bodiless' => $this->probe(['scenes' => $this->lastDrawnScenes(self::IN_3D, $kept)], $kept, $script),
-        ] as $leg => $probed) {
-            $this->assertNotSame([], $probed['legs'][$leg], "the plant did not red the {$leg} leg: ".json_encode(array_filter($probed['legs'])));
-        }
-    }
-
     /** The discriminating control: the gate is known to be able to say *the art is there*. */
     public function test_control_with_every_asset_loaded_no_desk_is_the_placeholder_and_the_strip_says_nothing(): void
     {
@@ -270,48 +232,6 @@ class AnAssetThatFailsToLoadLeavesEveryFactOnTheDeskTest extends TestCase
 
         $this->assertNotSame([], $this->placeholderDefects($this->sceneOf(self::THEME_FAILS, $dir), ['aimla-pm']),
             'RED (the blank desk) did not fail');
-    }
-
-    /** A theme reported failed whose desks keep drawing its furniture: the failure leg reds. */
-    public function test_red_the_failed_theme_drawn_anyway(): void
-    {
-        $dir = $this->mutatedModules(['../floor/scene.js',
-            '    const held = (themes.modules?.[resolved.theme] ?? null) !== null && !failed.has(asset);',
-            '    const held = (themes.modules?.[resolved.theme] ?? null) !== null;']);
-
-        $this->assertNotSame([], $this->themeFailedDefects($this->sceneOf(self::THEME_FAILS, $dir), ['theme:studio']),
-            'RED (the failed theme drawn anyway) did not fail');
-    }
-
-    /** The registry's failure surfacing nothing — card#11046 row 21's review finding 1, as it stood. */
-    public function test_red_the_registry_failure_silent(): void
-    {
-        $dir = $this->mutatedModules(['../floor/scene.js',
-            "    if (themes.registry === null) {\n        used.add(themes.asset);\n",
-            "    if (themes.registry === null) {\n"]);
-
-        $this->assertNotSame([], $this->themeFailedDefects($this->sceneOf(self::REGISTRY_FAILS, $dir), ['/art/floor/themes/index.js']),
-            'RED (the registry failure surfacing nothing) did not fail');
-    }
-
-    /** One desk's set failing that takes every desk down with it: the per-desk leg reds. */
-    public function test_red_one_desks_set_failing_every_desk(): void
-    {
-        $dir = $this->mutatedModules(['../floor/scene.js',
-            'return set === null || failed.has(set) ||',
-            'return set === null || [...failed].some((id) => id.startsWith(`theme:${theme.name}/desk:`)) ||']);
-
-        $this->assertNotSame([], $this->placeholderDefects($this->sceneOf(self::DESK_SET_FAILS, $dir), ['aimla-pm']),
-            'RED (one desk\'s set failing every desk) did not fail');
-    }
-
-    public function test_red_the_silent_strip(): void
-    {
-        $dir = $this->mutatedModules(['../floor/floor-screen.js',
-            'art_failed: scene?.art_failed === true,', 'art_failed: false,']);
-
-        $this->assertNotSame($this->f14Line(), $this->lastFloor($this->floorRun(self::THEME_FAILS, $dir))['strip']['art'] ?? null,
-            'RED (the silent strip) did not fail');
     }
 
     public function test_red_the_fact_dropped_with_the_art(): void

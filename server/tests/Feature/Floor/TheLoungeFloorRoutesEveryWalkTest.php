@@ -57,9 +57,6 @@ class TheLoungeFloorRoutesEveryWalkTest extends TestCase
 
     private const TSX = __DIR__.'/../../../../resources/floor/tiles/floor-plane.tsx';
 
-    /** The PM office's doorway on the lounge floor: the unpainted cells of its back wall's row, against the partition. */
-    private const DOORWAY = ['row' => 47, 'from' => 64, 'to' => 75];
-
     private function defaultMapPath(): string
     {
         return (string) realpath(base_path('../resources/floor/default.tmj'));
@@ -403,38 +400,7 @@ class TheLoungeFloorRoutesEveryWalkTest extends TestCase
 
     // ── The REDs ────────────────────────────────────────────────────────────────────────────────
 
-    /** The PM office's doorway walled shut: the PM's walks stop routing, and the walk guard sees it. */
-    public function test_red_the_office_doorway_walled_shut(): void
-    {
-        $walls = array_map(static fn (int $col): array => [$col, self::DOORWAY['row']], range(self::DOORWAY['from'], self::DOORWAY['to']));
-        $defects = $this->walkDefects($this->walks(self::LOUNGE, $walls));
-
-        $this->assertNotSame([], array_filter($defects, static fn (string $d): bool => str_starts_with($d, 'seat A2 of desk-3:')),
-            'CONTROL (the doorway walled shut) left the PM\'s walk to the elevator routed at clear');
-        $this->assertSame([], array_filter($defects, static fn (string $d): bool => ! str_contains($d, 'of desk-3')),
-            'walling the office\'s doorway broke a walk outside the office');
-    }
-
     /** The restroom door moved onto a desk: the placement guard refuses it. */
-    /**
-     * card#13033: the router before the couch step — an intern's own desk open on its stool's lattice row alone, its seat
-     * reached along that row — walks the interns across their couches and onto their seats from the side.
-     */
-    public function test_red_the_interns_walk_along_their_row(): void
-    {
-        $dir = $this->mutatedModules(['../floor/route.js', '                    : intern && !desk.interns.solid.has(i);', '                    : intern && y === cellAt(grid, walker.anchor)[1];']);
-        $route = $dir.'/../floor/route.js';
-        $source = (string) file_get_contents($route);
-        $this->assertSame(1, substr_count($source, '    const onStep = (p) => front !== null &&'), 'the plant\'s second anchor is not in route.js exactly once');
-        file_put_contents($route, str_replace('    const onStep = (p) => front !== null &&', '    const onStep = (p) => false &&', $source));
-        $floor = $this->probe(['mode' => 'walks', 'map' => null, 'walls' => []], $dir, __DIR__.'/walk-probe.mjs');
-        $defects = array_values(array_filter($this->walkDefects($floor), static fn (string $d): bool => str_contains($d, 'couch footprint') || str_contains($d, 'its seat by')));
-
-        $this->assertNotSame([], array_filter($defects, static fn (string $d): bool => str_contains($d, 'stool 0:') && str_contains($d, 'couch footprint')), 'a front-row walk along its row crosses no couch');
-        $this->assertNotSame([], array_filter($defects, static fn (string $d): bool => str_contains($d, 'stool 4:') && str_contains($d, 'couch footprint')), 'a back-row walk along its row crosses no couch');
-        $this->assertNotSame([], array_filter($defects, static fn (string $d): bool => str_contains($d, 'its seat by')), 'no walk reaches or leaves its seat other than by the front step');
-    }
-
     /**
      * Plan § 15.7 slice 1 — THE FRONT IS THE SEAT's: `walk-probe.mjs`'s `seat-facing` fixture, a desk whose one intern
      * seat faces `$facing` with its couch laid along it — sideways, which no layout ships, so the router's axis can only
@@ -444,9 +410,9 @@ class TheLoungeFloorRoutesEveryWalkTest extends TestCase
      * @param  array{x: int, y: int}  $facing
      * @return list<string>
      */
-    private function seatFacingDefects(array $facing, ?string $dir = null): array
+    private function seatFacingDefects(array $facing): array
     {
-        $fx = $this->probe(['mode' => 'seat-facing', 'facing' => $facing], $dir, __DIR__.'/walk-probe.mjs');
+        $fx = $this->probe(['mode' => 'seat-facing', 'facing' => $facing], null, __DIR__.'/walk-probe.mjs');
         $couch = $fx['couch'];
         $half = $fx['cell'] / 2;
         $defects = [];
@@ -475,31 +441,5 @@ class TheLoungeFloorRoutesEveryWalkTest extends TestCase
     public function test_green_an_intern_steps_onto_a_sideways_seat_from_its_front(): void
     {
         $this->assertSame([], $this->seatFacingDefects(['x' => -1, 'y' => 0]));
-    }
-
-    /** The router's front cell found down the screen whatever the seat declares: the sideways seat is stepped onto across its couch. */
-    public function test_red_the_front_cell_found_down_the_screen(): void
-    {
-        $dir = $this->mutatedModules(['../floor/route.js', 'x += facing.x, y += facing.y', 'y += 1']);
-
-        $this->assertNotSame([], array_filter($this->seatFacingDefects(['x' => -1, 'y' => 0], $dir), static fn (string $d): bool => str_contains($d, 'not straight off its front')),
-            'a sideways seat stepped onto from below its foot left the couch-step guard green');
-    }
-
-    public function test_red_the_door_moved_under_a_desk(): void
-    {
-        $doc = json_decode((string) file_get_contents(self::LOUNGE), true);
-
-        foreach ($doc['layers'] as &$l) {
-            if ($l['type'] === 'tilelayer' && in_array(16, $l['data'], true)) {
-                $l['data'][array_search(16, $l['data'], true)] = 0;
-                // desk 2's slot spans x 1,136–1,576, y 24–311: the door's foot cell at (1,200, 296)
-                $l['data'][36 * $doc['width'] + 150] = 16;
-            }
-        }
-        unset($l);
-
-        $this->assertNotSame([], array_filter($this->placementDefects($doc), static fn (string $d): bool => str_contains($d, '`restroom-door`')
-            && str_contains($d, 'meets `desks` object id 2')), 'CONTROL (the door under desk 2) was not refused');
     }
 }

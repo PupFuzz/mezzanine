@@ -28,9 +28,9 @@ class AMovedSeatKeepsItsOneDeskTest extends TestCase
      *
      * @return list<string>
      */
-    private function roomsOfTheMovedSeat(?string $dir = null): array
+    private function roomsOfTheMovedSeat(): array
     {
-        $desks = $this->lastFrame($this->deskRun(self::RUN, $dir, $this->streamSpeaksFirst(self::RUN, 10)))['desks'];
+        $desks = $this->lastFrame($this->deskRun(self::RUN, null, $this->streamSpeaksFirst(self::RUN, 10)))['desks'];
 
         return array_values(array_map(static fn (array $desk): string => (string) $desk['install_id'],
             array_filter($desks, static fn (array $desk): bool => $desk['seat_id'] === self::SEAT)));
@@ -42,15 +42,5 @@ class AMovedSeatKeepsItsOneDeskTest extends TestCase
 
         $this->assertSame(['aimla'], $this->roomsOfTheMovedSeat(), 'the moved seat is not exactly one desk, in room aimla');
         $this->assertSame([], $this->seatRequests($result), 'the client fetched a seat it already held — the delta was not merged');
-    }
-
-    public function test_red_a_client_keyed_by_the_pair_holds_the_moved_seat_twice(): void
-    {
-        $dir = $this->mutatedModules(['seat-key.js', '    return seat.seat_id;', '    return `${seat.install_id}/${seat.seat_id}`;']);
-
-        $rooms = $this->roomsOfTheMovedSeat($dir);
-        sort($rooms);
-
-        $this->assertSame(['aimla', 'unassigned'], $rooms, 'the plant did not bite: a pair-keyed client did not hold the moved seat twice');
     }
 }

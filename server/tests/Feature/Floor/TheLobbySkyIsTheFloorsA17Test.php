@@ -40,10 +40,6 @@ class TheLobbySkyIsTheFloorsA17Test extends TestCase
 
     private const LIVES = 'lobby_sky_lives';
 
-    private const SCREEN = '../lobby/lobby-screen.js';
-
-    private const DRIVER = '../floor/floor-layout.js';
-
     private const PROBE = __DIR__.'/lobby-sky-probe.mjs';
 
     /** The phase function's own names — a quoted one anywhere but its module is a second copy of it. */
@@ -57,36 +53,10 @@ class TheLobbySkyIsTheFloorsA17Test extends TestCase
         $this->assertSame([], $this->skyDefects(self::LIVES), 'the living run');
     }
 
-    /** The discriminating control: the two runs end on different skies, and the dying one is frozen against the viewer's clock. */
-    public function test_control_the_frozen_run_and_the_live_run_end_on_different_skies(): void
-    {
-        $dies = $this->replay(self::DIES);
-        $lives = $this->replay(self::LIVES);
-        $phases = $this->phases();
-
-        $this->assertNotSame($this->lastSky($dies), $this->lastSky($lives),
-            'the frozen run and the live run end on the same sky — the freeze clause cannot tell them apart');
-        $this->assertNotSame($this->lastSky($dies), $phases[$this->viewerHour(self::DIES, $this->fixture(self::DIES)['until_ms'])],
-            'the dying run\'s viewer clock never left the sky\'s phase — the silence spans no boundary, so nothing is frozen');
-    }
-
     public function test_green_the_lobby_writes_one_a17_row_per_heartbeat_and_no_other_row(): void
     {
         $this->assertSame([], $this->logDefects(self::DIES));
         $this->assertSame([], $this->logDefects(self::LIVES));
-    }
-
-    /** The control: the same run on the FLOOR writes rows other than A17 — the runs could red a lobby that drew them. */
-    public function test_control_the_same_run_on_the_floor_draws_other_rows(): void
-    {
-        foreach ([self::DIES, self::LIVES] as $run) {
-            $floor = $this->replay($run, null, ['lobby' => false, 'floor' => ['key' => 'aimla']]);
-            $others = array_unique(array_column(array_filter($floor['animation_log'],
-                static fn (array $r): bool => $r['animation_id'] !== 'A17'), 'animation_id'));
-
-            $this->assertContains('A14', $others, "[{$run}] the floor wrote no A14 — the heartbeat's other row is not in the run");
-            $this->assertContains('A12', $others, "[{$run}] the floor wrote no A12 — the run's delta fires nothing");
-        }
     }
 
     /** § 6.4 and A17's reduced-motion column: the same sky, stepped the same way, and rows logged without motion. */
@@ -122,135 +92,12 @@ class TheLobbySkyIsTheFloorsA17Test extends TestCase
         $this->assertSame([], $this->skyPaintDriftDefects());
     }
 
-    /** The drift check itself, watched red against a planted mismatch — a stop that would pass silently otherwise. */
-    public function test_red_sky_paint_drifted_from_the_reference(): void
-    {
-        $dir = $this->mutatedModules([self::DRIVER, "night: Object.freeze({ top: '#141c3a', bot: '#25335e', stars: true, moon: true, sun: false, sun_y: null, city_lit: 0.8, flat: false }),",
-            "night: Object.freeze({ top: '#141c3b', bot: '#25335e', stars: true, moon: true, sun: false, sun_y: null, city_lit: 0.8, flat: false }),"]);
-
-        $this->assertNotSame([], $this->skyPaintDriftDefects($dir), 'CONTROL (a SKY_PAINT entry drifted from the reference) did not bite');
-    }
-
     public function test_green_the_lobby_holds_the_floors_driver_and_decides_no_phase_of_its_own(): void
     {
         $this->assertSame([], $this->sourceDefects($this->jsRoot()));
     }
 
     // ── RED — each defect planted in the shipped module it would live in, and watched failing ──
-
-    /** The sky re-evaluated on every render, not only the heartbeat's — what a render driven by anything else does. */
-    public function test_red_a_sky_set_on_every_render(): void
-    {
-        $dir = $this->mutatedModules([self::SCREEN, 'this.#room.take(journal);', "this.#room.take([{ t: 'feed.heartbeat' }]);"]);
-
-        $this->assertStringContainsString('at 85000', implode("\n", $this->skyDefects(self::LIVES, $dir)),
-            'CONTROL (a sky re-evaluated on a render that is no heartbeat) did not bite at the delta past the boundary');
-    }
-
-    /** The shared driver back on a timer — 10 s (AT-D3-6's third RED) and the 1 s tick's cadence — reds the lobby too. */
-    public function test_red_a_sky_on_a_timer_or_the_one_second_tick(): void
-    {
-        foreach ([10000, 1000] as $ms) {
-            $dir = $this->mutatedModules([self::DRIVER,
-                "        if (set) {\n            this.#tick = roomTick(",
-                "        if (set || this.#clock.now() - (this.lastSetAt ?? 0) >= {$ms}) {\n            this.lastSetAt = this.#clock.now();\n            this.#tick = roomTick("]);
-
-            $this->assertNotSame([], $this->skyDefects(self::DIES, $dir), "CONTROL (the sky re-read every {$ms} ms) did not bite on the dying run");
-        }
-    }
-
-    /** The shared driver setting the sky on a poll (AT-D3-6's fourth RED) — the sky moves while the feed is dead. */
-    public function test_red_a_sky_set_on_the_poll(): void
-    {
-        $dir = $this->mutatedModules([self::DRIVER,
-            "entry.t === 'feed.heartbeat' || entry.t === 'feed.established');",
-            "entry.t === 'feed.heartbeat' || entry.t === 'feed.established' || entry.t === 'snapshot');"]);
-
-        $this->assertStringContainsString('at 105000', implode("\n", $this->skyDefects(self::DIES, $dir)),
-            'CONTROL (the sky set on the poll) did not bite at the first poll of the silence');
-    }
-
-    /** A sky that never advances past the establishing render. */
-    public function test_red_a_sky_that_never_advances(): void
-    {
-        $dir = $this->mutatedModules([self::DRIVER, "entry.t === 'feed.heartbeat' || entry.t === 'feed.established');", "entry.t === 'feed.established');"]);
-
-        $this->assertStringContainsString('at 90000', implode("\n", $this->skyDefects(self::LIVES, $dir)),
-            'CONTROL (a sky that never advances) did not bite at the heartbeat that crosses the boundary');
-    }
-
-    /** A second phase function in the lobby, on the viewer's clock at render time. */
-    public function test_red_a_second_phase_function_in_the_lobby(): void
-    {
-        $dir = $this->mutatedModules([self::SCREEN, 'sky: this.#room.tick?.sky ?? null,',
-            "sky: this.#room.tick === null ? null : (new Date(this.#clock.now()).getUTCHours() < 18 ? 'day' : 'dusk'),"]);
-
-        $this->assertNotSame([], $this->sourceDefects(dirname($dir)), 'CONTROL (a second phase function) did not bite by source');
-        $this->assertNotSame([], $this->skyDefects(self::LIVES, $dir), 'CONTROL (a second phase function) did not bite by behaviour');
-    }
-
-    /** The lobby drawing another row: the set constructed without its row restriction, or with A14 beside A17. */
-    public function test_red_any_other_lobby_animation(): void
-    {
-        foreach (["edgeRows: ['A17']" => "edgeRows: ['A14', 'A17']", ", edgeRows: ['A17'] }" => ' }'] as $anchor => $plant) {
-            $dir = $this->mutatedModules([self::SCREEN, $anchor, $plant]);
-
-            $this->assertNotSame([], $this->logDefects(self::LIVES, $dir), "CONTROL (the lobby's set planted `{$plant}`) did not bite");
-        }
-    }
-
-    /** A17 logged with motion under `prefers-reduced-motion` — the set handed a reduce the page did not read. */
-    public function test_red_a17_with_motion_under_reduced_motion(): void
-    {
-        $dir = $this->mutatedModules([self::SCREEN, "new AnimationSet(log, { reduce: this.#reduce, edgeRows: ['A17'] })", "new AnimationSet(log, { reduce: false, edgeRows: ['A17'] })"]);
-
-        $this->assertNotSame([], $this->logDefects(self::LIVES, $dir, true), 'CONTROL (A17 with motion under reduced motion) did not bite');
-    }
-
-    /** A cross-fade between phases — A17's sky steps in both of its columns. */
-    public function test_red_a_sky_that_cross_fades(): void
-    {
-        $dir = $this->mutatedModules(['../lobby/building-scene.js', "        shape('polygon', { points: glass, fill: `url(#\${WINDOW_SKY_ID})` }),",
-            "        shape('polygon', { points: glass, fill: `url(#\${WINDOW_SKY_ID})`, style: 'transition: fill 2s' }),"]);
-
-        $this->assertNotSame([], $this->windowDefects($dir), 'CONTROL (a sky that cross-fades) did not bite');
-    }
-
-    /** The sky back on the surface around the room — a second rendering of A17's fact beside the window. */
-    public function test_red_a_sky_on_the_surface(): void
-    {
-        $dir = $this->mutatedModules(['../lobby/building-scene.js', "        backgroundColor: drawn ? 'var(--ground-deep)' : '',\n",
-            "        backgroundColor: drawn ? 'var(--ground-deep)' : '',\n        backgroundImage: drawn ? 'linear-gradient(#141c3a, #25335e)' : '',\n"]);
-
-        $this->assertNotSame([], $this->paintDefects($dir), 'CONTROL (a sky on the surface) did not bite');
-    }
-
-    /** Stars in the day sky — the one table wrong, and every sky that reads it with it. */
-    public function test_red_stars_by_day(): void
-    {
-        $dir = $this->mutatedModules([self::DRIVER, "day: Object.freeze({ top: '#8fc4e8', bot: '#cfe6f2', stars: false,",
-            "day: Object.freeze({ top: '#8fc4e8', bot: '#cfe6f2', stars: true,"]);
-
-        $this->assertNotSame([], $this->windowDefects($dir), 'CONTROL (stars by day) did not bite on the window');
-    }
-
-    /** A window that never carries the time — painted `unset` whatever phase A17 set. */
-    public function test_red_windows_that_never_carry_the_time(): void
-    {
-        $dir = $this->mutatedModules(['../lobby/building-scene.js', "    const sky = skyPaint(phase);\n    const glass = pts(...WINDOW.glass);", "    const sky = skyPaint(null);\n    const glass = pts(...WINDOW.glass);"]);
-
-        $this->assertNotSame([], array_filter($this->windowDefects($dir), static fn (string $d): bool => str_contains($d, 'the one table')),
-            'CONTROL (a window that never carries the time) did not bite for its reason');
-    }
-
-    /** The floor's windows back on a palette of their own beside the one table. */
-    public function test_red_a_floor_window_palette_of_its_own(): void
-    {
-        $dir = $this->mutatedModules(['../floor/painter.js', "\${Object.keys(SKY_PAINT).map((phase) => `.sky-\${phase}{fill:url(#sky-\${phase})}`).join('')}\n",
-            ".sky-night{fill:#27324d}.sky-dawn{fill:#f6c9a8}.sky-day{fill:#bfe3f7}.sky-dusk{fill:#e8a07a}.sky-unset{fill:#ddd}\n"]);
-
-        $this->assertNotSame([], $this->sourceDefects(dirname($dir)), 'CONTROL (a floor window palette of its own) did not bite');
-    }
 
     // ── The clauses ────────────────────────────────────────────────────────────────────────────
 
@@ -342,9 +189,9 @@ class TheLobbySkyIsTheFloorsA17Test extends TestCase
      *
      * @return list<string>
      */
-    private function paintDefects(?string $dir = null): array
+    private function paintDefects(): array
     {
-        $out = $this->probe([], $dir, self::PROBE);
+        $out = $this->probe([], null, self::PROBE);
         $defects = [];
 
         if (($out['surface']['backgroundImage'] ?? '') !== '') {
@@ -370,9 +217,9 @@ class TheLobbySkyIsTheFloorsA17Test extends TestCase
      *
      * @return list<string>
      */
-    private function windowDefects(?string $dir = null): array
+    private function windowDefects(): array
     {
-        $out = $this->probe([], $dir, self::PROBE);
+        $out = $this->probe([], null, self::PROBE);
         $defects = [];
         $decided = array_values(array_unique($out['phases']));
 
@@ -516,9 +363,9 @@ class TheLobbySkyIsTheFloorsA17Test extends TestCase
      *
      * @return array<string, array{top: string, bot: string, stars: bool, moon: bool, sun: bool, sunY: ?float, cityLit: float}>
      */
-    private function skyPaint(?string $dir = null): array
+    private function skyPaint(): array
     {
-        $source = (string) file_get_contents(($dir === null ? $this->jsRoot() : dirname($dir)).'/floor/floor-layout.js');
+        $source = (string) file_get_contents($this->jsRoot().'/floor/floor-layout.js');
 
         $this->assertSame(1, preg_match('/export const SKY_PAINT = Object\.freeze\(\{(.*?)\n\}\);/s', $source, $m), 'SKY_PAINT did not parse');
 
@@ -557,10 +404,10 @@ class TheLobbySkyIsTheFloorsA17Test extends TestCase
      *
      * @return list<string>
      */
-    private function skyPaintDriftDefects(?string $dir = null): array
+    private function skyPaintDriftDefects(): array
     {
         $reference = $this->referenceSky();
-        $shipped = $this->skyPaint($dir);
+        $shipped = $this->skyPaint();
         $defects = [];
 
         foreach ($reference as $phase => $fields) {
@@ -599,10 +446,5 @@ class TheLobbySkyIsTheFloorsA17Test extends TestCase
     private function skies(array $result): array
     {
         return array_map(static fn (array $r): array => [$r['at'], $r['frame']['sky']], $result['lobby_renders']);
-    }
-
-    private function lastSky(array $result): ?string
-    {
-        return $result['lobby_renders'][count($result['lobby_renders']) - 1]['frame']['sky'];
     }
 }

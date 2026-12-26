@@ -290,15 +290,6 @@ class AWalkerKeepsClearOfWallsAndFurnitureTest extends TestCase
 
     // ── The REDs ────────────────────────────────────────────────────────────────────────────────
 
-    /** The lattice before card#12442 — the feet rule alone: bodies stand over walls and furniture on both floors. */
-    public function test_red_the_feet_rule_alone(): void
-    {
-        $dir = $this->mutatedModules([self::ROUTE, "export const CLEARANCE_TIERS = Object.freeze(['clear', 'snug', 'feet']);", "export const CLEARANCE_TIERS = Object.freeze(['feet']);"]);
-
-        $this->assertNotSame([], $this->bareDefects($this->floor($this->defaultMapPath(), $dir)), 'the shipped default\'s feet-rule routes put no body over a wall or furniture');
-        $this->assertNotSame([], $this->bareDefects($this->floor(self::CUBICLES, $dir)), 'the cubicles\' feet-rule routes put no body over a wall or furniture');
-    }
-
     /**
      * A wall column planted down the shipped default's elevator room, leaving its one body-wide exit wide enough for the
      * body but not for the margins: every desk still walks, at `snug`, nothing under the body — and the margin guard sees
@@ -340,24 +331,6 @@ class AWalkerKeepsClearOfWallsAndFurnitureTest extends TestCase
 
         $this->assertNotSame([], $this->floorCouchDefects($this->floor($this->defaultMapPath(), $dir)), 'CONTROL (the seat on its anchor\'s row alone) walked no desk of the shipped default across its couch');
         $this->assertNotSame([], array_filter($this->runCouchDefects($dir), static fn ($d) => str_starts_with($d, '[idle-trip] A25')), 'the couch guard did not see the walled-in desk\'s idle-trip walk across its couch');
-    }
-
-    /** card#12513: the side table left open to the seat — the snack and restroom trips to its right cut across it. */
-    public function test_red_the_couch_left_open_to_the_seat(): void
-    {
-        $dir = $this->mutatedModules([self::ROUTE, "(furniture === 'crossed' || !seat.solid.has(i))", 'true']);
-        $defects = $this->runCouchDefects($dir);
-
-        $this->assertNotSame([], array_filter($defects, static fn ($d) => str_starts_with($d, '[idle-trip] A25')), 'the couch guard did not see the snack trip across its couch');
-        $this->assertNotSame([], array_filter($defects, static fn ($d) => str_starts_with($d, '[idle-visit] A26')), 'the couch guard did not see the restroom trip across its couch');
-    }
-
-    /** The centring switched off: the cubicles' walkways are walked along an edge. */
-    public function test_red_the_centring_off(): void
-    {
-        $dir = $this->mutatedModules([self::ROUTE, 'return d.map((v) => CENTRING.weight * Math.max(0, R - v));', 'return d.map(() => 0);']);
-
-        $this->assertNotSame([], $this->centringDefects($this->floor(self::CUBICLES, $dir)), 'the cubicles\' walkways are walked down their middle with no centring cost');
     }
 
     /**

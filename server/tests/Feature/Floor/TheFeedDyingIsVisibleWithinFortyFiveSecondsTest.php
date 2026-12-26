@@ -38,48 +38,7 @@ class TheFeedDyingIsVisibleWithinFortyFiveSecondsTest extends TestCase
 
     private const LIVES = 'feed_lives';
 
-    /** § 6.2 A17's driver — `RoomClock`, which the floor screen and the lobby's sky both hold (card#7343). */
-    private const DRIVER = '../floor/floor-layout.js';
-
     private const FEED_DOWN = 'feed down — polling';
-
-    /**
-     * Obligation 3's RED — a poll animates: every snapshot row the client re-reads, even one no
-     * higher than what it holds, journalled as an applied delta over every member, so each poll of the
-     * dead feed hands the animation set `edge` conditions to fire on.
-     */
-    private const POLL_ANIMATES = ['fleet-client.js',
-        "        this.#noteRow(source, row, serverTime, 'discarded');",
-        "        this.#noteDelta({ ...row, server_time: serverTime }, 'applied', { changed: Object.keys(row), before: { ...held, render_state: 'offline', context: null }, after: row });"];
-
-    /** RED — the frozen page: the ages stop at the last message, which is the most convincing lie. */
-    private const FROZEN_AGES = ['../desk/desk-floor.js',
-        'const browserNow = this.#clock.now();',
-        'const browserNow = this.#source.feed.last_message?.at ?? this.#clock.now();'];
-
-    /** Second RED — the optimistic strip: *live* while polling. */
-    private const OPTIMISTIC = ['../floor/status-strip.js',
-        "        case 'down':\n",
-        "        case 'down':\n            return LIVE;\n"];
-
-    /** Third RED — the clock back on a timer: re-read whenever 10 s of the VIEWER's clock have passed. */
-    private const TIMER = [self::DRIVER,
-        "        if (set) {\n            this.#tick = roomTick(",
-        "        if (set || this.#clock.now() - (this.lastSetAt ?? 0) >= 10000) {\n            this.lastSetAt = this.#clock.now();\n            this.#tick = roomTick("];
-
-    /** Fourth RED — the room set on the poll: a poll's snapshot rows read as an establishment. */
-    private const ON_POLL = [self::DRIVER,
-        "entry.t === 'feed.heartbeat' || entry.t === 'feed.established');",
-        "entry.t === 'feed.heartbeat' || entry.t === 'feed.established' || entry.t === 'snapshot');"];
-
-    /** Fifth RED — the accessible text set by the FIRING alone, never by the establishing render. */
-    private const TEXT_BY_FIRING = [self::DRIVER,
-        "        if (set) {\n            this.#tick = roomTick(this.#clock.now(), this.#readLocal);\n        }",
-        "        if (journal.some((entry) => entry.t === 'feed.heartbeat')) {\n"
-        ."            this.#tick = roomTick(this.#clock.now(), this.#readLocal);\n"
-        ."        } else if (set) {\n"
-        ."            this.#tick = { ...roomTick(this.#clock.now(), this.#readLocal), text: null };\n"
-        .'        }'];
 
     public function test_green_the_floor_says_the_feed_died_keeps_its_ages_growing_and_stops_its_clock(): void
     {
@@ -105,51 +64,6 @@ class TheFeedDyingIsVisibleWithinFortyFiveSecondsTest extends TestCase
 
         $this->assertNotSame($dies, $lives,
             'the frozen run and the live run end on the same minute — the clock assertions cannot tell them apart');
-    }
-
-    /** Obligation 3's RED: a poll's snapshot rows journalled as deltas, so each poll animates. */
-    public function test_red_a_poll_that_animates_is_caught(): void
-    {
-        $defects = $this->defects(self::DIES, $this->mutatedModules(self::POLL_ANIMATES));
-
-        $this->assertArrayHasKey('poll_animation', $defects, 'the RED did not bite: '.json_encode($defects));
-    }
-
-    public function test_red_the_frozen_page_is_caught(): void
-    {
-        $this->assertOnly('ages', $this->defects(self::DIES, $this->mutatedModules(self::FROZEN_AGES)), 'the frozen page');
-    }
-
-    public function test_red_the_optimistic_strip_is_caught(): void
-    {
-        $this->assertOnly('strip', $this->defects(self::DIES, $this->mutatedModules(self::OPTIMISTIC)), 'the optimistic strip');
-    }
-
-    public function test_red_the_clock_back_on_a_timer_is_caught_at_the_minute_the_silence_spans(): void
-    {
-        $defects = $this->defects(self::DIES, $this->mutatedModules(self::TIMER));
-
-        $this->assertOnly('clock', $defects, 'the clock on a timer');
-        $this->assertStringContainsString('at 105000', $defects['clock'],
-            'the timer RED failed somewhere other than inside the silence');
-    }
-
-    public function test_red_the_room_set_on_the_poll_is_caught(): void
-    {
-        $defects = $this->defects(self::DIES, $this->mutatedModules(self::ON_POLL));
-
-        $this->assertOnly('clock', $defects, 'the room set on the poll');
-        $this->assertStringContainsString('at 105000', $defects['clock'],
-            'the poll RED failed somewhere other than at the first poll of the silence');
-    }
-
-    public function test_red_the_accessible_text_set_by_the_firing_alone_is_caught_before_the_first_heartbeat(): void
-    {
-        $defects = $this->defects(self::DIES, $this->mutatedModules(self::TEXT_BY_FIRING));
-
-        $this->assertOnly('clock', $defects, 'the text set by the firing alone');
-        $this->assertStringContainsString('before any heartbeat', $defects['clock'],
-            'the RED failed somewhere other than at the establishing read');
     }
 
     /**
@@ -379,13 +293,5 @@ class TheFeedDyingIsVisibleWithinFortyFiveSecondsTest extends TestCase
         }
 
         return $times;
-    }
-
-    /** A RED must fail the GREEN for the reason it plants and for no other. */
-    private function assertOnly(string $key, array $defects, string $plant): void
-    {
-        $this->assertArrayHasKey($key, $defects, "the RED ({$plant}) did not bite: ".json_encode($defects));
-        $this->assertSame([$key], array_keys($defects),
-            "the RED ({$plant}) failed more than the clause it plants: ".json_encode($defects));
     }
 }

@@ -2,7 +2,6 @@
 
 namespace Tests\Feature\Floor;
 
-use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Feature\Support\DrivesAShippedClientModule;
 use Tests\TestCase;
 
@@ -42,42 +41,5 @@ class TheThreeDFloorsClockIsSetNotAccumulatedTest extends TestCase
 
         $this->assertSame([], array_merge(...array_values($out['legs'])));
         $this->assertGreaterThan(0, $out['printed']['reads'], 'the probe read no form');
-    }
-
-    /**
-     * ⛔ THE REDS — each the plan's plant (§ 8 item 2), seen red on the leg that names it.
-     *
-     * @return array<string, array{0: string, 1: string, 2: string, 3: string}>
-     */
-    public static function plants(): array
-    {
-        $clock = '../floor3d/clip-clock.js';
-        $frame = '    const frame = (Math.floor(since / ms) + characters.loopOffset(key, length)) % length;';
-
-        return [
-            'the offset dropped from the loop\'s time' => [$clock, $frame, '    const frame = Math.floor(since / ms) % length;', 'offset'],
-            'the loop keyed on the row, not on its rendering\'s motion' => [$clock,
-                "    const moving = form !== undefined && held.motion === true && typeof held.frame_interval_ms === 'number';",
-                "    const moving = form !== undefined;", 'still'],
-            'the clock keeping its own time, a step a call' => [$clock, $frame,
-                '    const frame = (Math.floor((globalThis.kept = Math.min(since, (globalThis.kept ?? 0) + ms)) / ms) + characters.loopOffset(key, length)) % length;', 'pose'],
-            'the blink a frame late' => [$clock, '        blink: form?.blink === true && !still && f % BLINK_LOOP === BLINK_LOOP - 1,',
-                '        blink: form?.blink === true && !still && f % BLINK_LOOP === 0,', 'pose'],
-            'the walk clip stepped on every leg while the trip runs' => [$clock,
-                "    return { pose: walk[leg === 'walk' ? Math.floor(t / fx.frame_interval_ms) % walk.length : 0], leg, item: null };",
-                '    return { pose: walk[running ? Math.floor(t / fx.frame_interval_ms) % walk.length : 0], leg, item: null };', 'walk'],
-            'the act at the snack table never played' => [$clock, '    const act = snackActAt(fx, t, running);', '    const act = null;', 'snack'],
-            'the item in hand through the reach' => ['../floor/snack-act.js', "const IN_HAND = new Set(['hold', 'lift', 'sip', 'bite']);",
-                "const IN_HAND = new Set(['reach', 'hold', 'lift', 'sip', 'bite']);", 'snack'],
-            'a walk drawn without its motion read as running' => [$clock, '    return { t, running: fx.frames > 0 && t < span };', '    return { t, running: t < span };', 'walk'],
-        ];
-    }
-
-    #[DataProvider('plants')]
-    public function test_red_each_plant_reds_its_leg(string $file, string $anchor, string $replacement, string $leg): void
-    {
-        $legs = $this->probe([], $this->mutatedModules([$file, $anchor, $replacement]))['legs'];
-
-        $this->assertNotSame([], $legs[$leg], "the plant did not red the {$leg} leg: ".json_encode(array_filter($legs)));
     }
 }

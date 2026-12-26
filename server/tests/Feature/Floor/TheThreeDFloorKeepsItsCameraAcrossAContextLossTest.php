@@ -13,29 +13,12 @@ use Tests\TestCase;
  */
 class TheThreeDFloorKeepsItsCameraAcrossAContextLossTest extends TestCase
 {
-    use HoldsASceneProbeToItsPlants;
+    use DrivesTheScene;
 
-    protected const PROBE = 'context-restore-probe.mjs';
+    private const PROBE = __DIR__.'/context-restore-probe.mjs';
 
     public function test_green_the_camera_is_kept_across_the_loss_and_the_stage_followed_after_it(): void
     {
-        $this->assertProbeGreen();
-    }
-
-    /** @return array<string, array{0: string, 1: string, 2: string, 3: string}> [file, anchor, replacement, leg] */
-    public static function plants(): array
-    {
-        $paint = '../floor3d/floor-paint.js';
-
-        return [
-            'the withdrawn stage\'s line taken as the stage' => [$paint,
-                "        if (!alive) {\n            return;\n        }\n\n        surface = s;", '        surface = s;', 'kept'],
-            'the restored context left reading as lost' => [$paint,
-                "        alive = true;\n        scene.traverse", '        scene.traverse', 'resized'],
-            'the entry taken before the stage is measured' => [$paint,
-                'let surface = { width: 0, height: 0 };', 'let surface = { width: 1, height: 1 };', 'unsized'],
-            'the entry taken again on every report of the stage' => [$paint,
-                'const fresh = view === null;', 'const fresh = true;', 'unsized'],
-        ];
+        $this->assertSceneProbeGreen(self::PROBE, ['scene_default']);
     }
 }

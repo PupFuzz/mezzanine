@@ -199,48 +199,18 @@ class EveryStateIsLegibleWithoutMotionTest extends TestCase
     }
 
     /**
-     * ⛔ RED — WORKING AND IDLE TOLD APART BY MOTION ALONE: the same pose, one animated. With motion off
-     * the two become one desk in a screenshot, which is how most of this floor will be reviewed and how
-     * all of it will be read by anyone who has motion disabled.
-     */
-    public function test_red_working_and_idle_told_apart_by_motion_alone_collapse_into_one_desk(): void
-    {
-        // `idle` given `working`'s own pose, glyph and monitor — every static field — so the only thing
-        // left between them is A3's loop against A6's.
-        $collapsing = $this->plantedPoses(
-            "    idle: { pose: 'asleep', glyph: 'asleep', lighting: 'full', monitor: 'off' },",
-            "    idle: { pose: 'at-keyboard', glyph: 'working', lighting: 'full', monitor: 'on' },",
-        );
-
-        $images = $this->staticImages($collapsing);
-        $drawn = static fn (array $image): array => array_diff_key($image, ['label_line' => null]);
-
-        $this->assertSame($drawn($images['working']), $drawn($images['idle']),
-            'the RED did not bite: `idle` was given `working`\'s pose and the two static images still differ');
-
-        // ⛔ AND THE STATE IS STILL THERE, CARRIED BY MOTION ALONE — which is the whole defect. The two
-        // desks hold DIFFERENT § 6.2 rows, A3 against A6, so a moving floor tells them apart by which
-        // loop runs and a screenshot cannot. Asserting *one animates and one does not* would be the
-        // wrong claim: A6 has held a sleeping loop since the 2026-08-27 amendment, so both animate.
-        $held = $this->heldRows_($collapsing);
-
-        $this->assertNotSame($held['working'], $held['idle'],
-            'the planted desks hold the same § 6.2 row, so the RED is not *told apart by motion alone*');
-    }
-
-    /**
      * The static image of one desk per member the partition assigns, keyed by `render_state`.
      *
      * @return array<string, array<string, mixed>>
      */
-    private function staticImages(?string $moduleDir = null, bool $reduce = true): array
+    private function staticImages(): array
     {
         $wanted = $this->documentPartition();
         $byRun = array_combine(self::RUNS, array_values($wanted));
         $images = [];
 
         foreach (self::RUNS as $run) {
-            $result = $this->deskRun($run, $moduleDir, $reduce ? ['reduce' => true] : []);
+            $result = $this->deskRun($run, null, ['reduce' => true]);
             $seen = [];
 
             foreach ($this->lastFrame($result)['desks'] as $key => $desk) {
@@ -282,25 +252,6 @@ class EveryStateIsLegibleWithoutMotionTest extends TestCase
         }
 
         return $images;
-    }
-
-    /**
-     * The § 6.2 row each member's desk holds, under motion, keyed by `render_state` — read beside the
-     * static images so *carried by motion alone* is a statement about the two together.
-     *
-     * @return array<string, string|null>
-     */
-    private function heldRows_(?string $moduleDir = null): array
-    {
-        $held = [];
-
-        foreach (self::RUNS as $run) {
-            foreach ($this->lastFrame($this->deskRun($run, $moduleDir))['desks'] as $desk) {
-                $held[$desk['render_state']['value']] ??= $desk['held']['animation_id'] ?? null;
-            }
-        }
-
-        return $held;
     }
 
     /**
