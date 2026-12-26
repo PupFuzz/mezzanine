@@ -9,7 +9,7 @@ use Tests\TestCase;
 /**
  * **AT-D3-26 on the 3-D floor — the ride from `/floor/{floor}/3d` is navigation to the destination's 3-D floor**
  * (`docs/design/FLOOR.md` § 4.5; `docs/design/plan-13033-stage2-3d-floor.md` § 3.8 and § 9 slice 6, card#13033). The
- * shape is `TheFloorsRideIsNavigationTest`'s, which holds every phase, guard and arrival of the ride on the 2-D floor;
+ * shape is `TheFloorsRideIsNavigationTest`'s, which holds the stops, the route, the end and the arrival of a ride on the 2-D floor;
  * the ride is one state machine for every page (`wire/ride.js`), so what this file adds is what the route kind changes,
  * and the 3-D floor's own control and cab.
  *

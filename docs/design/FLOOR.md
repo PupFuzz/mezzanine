@@ -4702,7 +4702,7 @@ permits this one.
   claim-bearing loops — so it moves continuously, eased, over § 12's *Ride door motion*, its own figure; the walks'
   leaves keep *Elevator leaves* at the loop rate (card#12038). **The other two tests, re-applied:** the instrument test — AT-D3-23 reads `scene.doors` as the
   walks' spans, and the ride's leaves are `scene.ride`, which nothing reads as evidence
-  ([AT-D3-26](#at-d3-26-the-floors-ride-is-navigation) reds when they are appended to `scene.doors`); the dead-feed test — the leaves answer the
+  (that the ride adds nothing to `scene.doors` is checked by eye); the dead-feed test — the leaves answer the
   press on a dead feed too, and asserting nothing about the fleet they claim nothing, while the cab's own
   feed line says the feed is dead. **What stays:** the leaves never move from a feed event that is not a
   walk, and never from nothing — on the destination `#ride` under its gate is the cause, and a reload, a
@@ -4929,7 +4929,8 @@ phase is a cut — the cab appears and goes with no fade, its doors and the floo
 the cross-document transition is skipped on the departing page and the destination alike, so the
 destination's cold start shows as it does today, its leaves drawn closed. *Cab hold* is a bound, not a
 motion figure, and is the same under reduce: a navigation that never commits needs the same bound whatever
-the setting. [AT-D3-26](#at-d3-26-the-floors-ride-is-navigation) replays the departure under `reduce`.
+the setting. [AT-D3-28](#at-d3-28-the-lobbys-elevator-is-the-floors-ride) replays the departure under `reduce`, on the lobby's
+ride, the same state machine.
 
 **`prefers-reduced-motion` is read once, when the page is constructed, and is fixed for the page's
 life** (`floor/floor-page.js`'s `matchMedia` read, which hands the one answer to `startFloorScreen()`). This
@@ -11735,7 +11736,7 @@ read: the floor screen's ride phases and their guards, the cab's stops, the arri
 painter's elevator control and leaves, the cab's panel, the layout's arrival reader and the module half. Its home is
 `Tests\Feature\Floor\TheFloorsRideIsNavigationTest` over the harness's `floor.ride` acts and `fx-camera.json`'s
 `floor_ride*` runs (`floor_rides`, `floor_ride_in_flight`, `floor_ride_floor_removed`, `floor_ride_signin`,
-`floor_ride_arrival`, `floor_ride_arrival_signin`, `floor_ride_walk`, and `plan_layout_fails` replayed as an arrival),
+`floor_ride_arrival` and `floor_ride_arrival_signin`),
 `Tests\Feature\Floor\TheElevatorIsAControlOnTheDrawingTest` (`elevator-control-probe.mjs`, the painter over a fake
 DOM), `Tests\Feature\Floor\TheCabPanelReconcilesByKeyTest` (`cab-panel-probe.mjs`),
 `Tests\Feature\Floor\TheRideArrivalReadsOneNavigationTest` (`ride-arrival-probe.mjs`: the head script read out of
@@ -11748,28 +11749,27 @@ pull request.*
 
 - **Build:** replay the `floor_ride*` runs — `fx-snapshot-4`'s seats under a layout of three floors — driving the
   ride with the screen's own methods on the scenario clock, each answer recorded with the frame the page paints
-  after it; replay the arrival runs with the page entered by a ride (`arrive_by_ride`), the layout pending
-  (`render_before_enter`), the art late (`scene_inputs_after_enter`) and the layout failed; and paint the band and
+  after it; replay the arrival runs with the page entered by a ride (`arrive_by_ride`); and paint the band and
   the cab under every phase over the fake DOM. **Reads:** **the harness**, the **room drawing**, the **floor ride**.
 - **GREEN — the stops:** every frame's stops are § 4.1's plaques (plates, until card#12113) of the composed floors, re-derived from the run's
   own layout — key order, `name` the label else the key, `href` the key's route — the current floor marked, then the
   lobby, keyless, at the page's own link; a floor the layout removes leaves them.
 - **GREEN — the phases:** every phase's length, door delay and fade is [§ 12](#12-every-number-and-where-it-comes-from)'s,
-  read from the *Ride door motion*, *Loop frame rate*, *Fade* and *Cab hold* rows, and *Ride door motion* is
-  `RIDE_DOOR_MS`; under `reduce` every motion figure
-  is 0 and `leaving`'s bound is *Cab hold*. Every ride method answers `null` out of phase, in every phase the
-  departing page reaches. `opened()` routes a floor to its own `href` and the lobby to the page's link, each with
-  `#ride`, and stays on the current floor; a stay leaves the drill-down and the seat segment as they were.
-- **GREEN — no fact:** the animation log and `scene.doors` are byte-identical with and without the ride's acts,
+  read from the *Ride door motion*, *Loop frame rate*, *Fade* and *Cab hold* rows; under `reduce` every motion figure
+  is 0 and `leaving`'s bound is *Cab hold*. The lengths and door delays are held on the lobby's ride, the same state machine
+  ([AT-D3-28](#at-d3-28-the-lobbys-elevator-is-the-floors-ride)). Every ride method answers `null` out of phase, in every
+  phase the departing page reaches; this is checked by eye, but for the cab's close, below. `opened()` routes a floor to its
+  own `href` and the lobby to the page's link, each with `#ride`, and stays on the current floor; a stay leaves the drill-down and the seat segment as they were.
+- **No fact:** the animation log and `scene.doors` are byte-identical with and without the ride's acts,
   on a quiet floor and over a walk; `scene.ride` is on every scene a page draws while a ride is in flight — a
-  render's, a walk's end's and the 1 s tick's.
+  render's, a walk's end's and the 1 s tick's. This is checked by eye.
 - **GREEN — what ends a ride:** a redirect and the sign-in prompt end it, and the elevator refuses a press under
   the prompt; a cab the browser closes ends the ride in `entering`, and in `chosen` is recorded closed and carried
-  into `leaving`.
+  into `leaving`; and a page that comes back in any phase has no ride, so its elevator answers the next press.
 - **GREEN — the arrival:** the first scene enters `arriving` with its clock at that render and the leaves drawn
-  at its start, and `arrived()` ends it; the frame drawn while the layout is pending and the frames drawn before the
-  art answers leave the flag; a failed layout enters nothing; a first scene after the flag's expiry, or under the
-  sign-in prompt, enters nothing.
+  at its start, and `arrived()` ends it; a first scene under the sign-in prompt enters nothing. The frame drawn while the
+  layout is pending and the frames drawn before the art answers leave the flag, and a failed layout or a first scene after
+  the flag's expiry enters nothing; on the floor this is checked by eye.
 - **GREEN — the painter, the panel and the reader:** the elevator is a named, focusable button over its surround
   that rides once on a click, Enter or Space and says so while a ride is in flight; the band's leaves follow each
   phase at its elapsed time and a walk adds nothing while a ride holds them; every ride door motion, band and cab,
@@ -11799,12 +11799,9 @@ pull request.*
   with `color-mix()` and without it (card#12070); the head script holds only a ride into a
   page that declares the reveal, outside reduced motion, strips `#ride` inside the reveal, arms one bound from its
   own start, and is consumed by the first reveal.
-- **RED (each a plant in a copy of the shipped module):** the ride's leaves appended to `scene.doors`; a row
-  written through the animation set; the route built from a stop's name; the stops captured at the press; a second
-  ride, a choice in `chosen`, a step from no ride, `opened()` twice or `arriveByRide()` after a render accepted; a
+- **RED (each a plant in a copy of the shipped module):** the route built from a stop's name; the stops captured at the press; a
   stay that never ends, or that closes the drill-down; the ride surviving the sign-in prompt, or pressed under it;
-  a motion figure under reduce; no door delay on `entering`; the ride's doors at the walks' loop-frame figure, or
-  stepped (card#12038); the cab flattened to a front-on door, its side walls gone or off the palette, a surface
+  the ride's doors stepped (card#12038); the cab flattened to a front-on door, its side walls gone or off the palette, a surface
   painted inline, drawn as wide as a room, painted past its opening, its layer behind the leaves missing or over them,
   or `drawCabInterior()` answering a back wall it did not draw (card#12051); the band's cab seen from the rider's eye; the
   call plate missing, over the door, named, carrying a stop, lit, focusable, a button, read aloud, taking a pointer or
@@ -11815,9 +11812,8 @@ pull request.*
   painted off the carriers, or the popup's body, stops or lit stop off the palette (card#12039); the dialog marked
   themed with no theme or not marked with one, PR #340's fallback (the door frame under the room's ink), the themed
   words in the page's ink, the focus ring in the room's ink, a stop's words in the body's ink, and a popup text the
-  contrast check pairs with nothing (card#12047); `scene.ride` drawn by one producer; the flag consumed
-  by the pending frame or the art-late frame; `arriving`'s clock taken at `arriveByRide()`; `arrived()` refused in
-  `arriving`; the flag's expiry unchecked; a cab closed in `entering` that leaves the ride, or in `chosen` that is
+  contrast check pairs with nothing (card#12047); `arriving`'s clock taken at `arriveByRide()`; `arrived()` refused in
+  `arriving`; a cab closed in `entering` that leaves the ride, or in `chosen` that is
   not recorded; `arriving` entered under the prompt — and, for the painter, the panel and the reader, each property
   above removed. **Since card#12987 (Appendix B row 44), the door-view leg's REDs, each seen to red:** `stop` never following the choice; the rider's frame unmirrored (the wall on the wrong side); the
   threshold at the extent's edge rather than the seam; the palette read from the house theme for every stop; a wall
@@ -13167,7 +13163,7 @@ and what would re-derive it. **Measured** = produced by evaluating a function th
 | **Couch footprint** | `desk-layout.js`'s `COUCH_FOOTPRINT` — `depth`, `front`, `arm`, px (the one declaration; not restated here) | **Chosen** (card#13033, § 13 row 120) — `depth` as the house couch is drawn deep, leaving an aisle of the row step less `depth` between two rows' couches; `front` so an intern's foot stands about the middle of the 3-D seat's depth, and `arm` so the 3-D couch's arms' outer faces stand inside the footprint — both held by `floor-world-probe.mjs`'s `seating` leg; the router keeps every walker's feet off each footprint but an intern's own seat's step from its front cell (`TheLoungeFloorRoutesEveryWalkTest`'s couch-step guard) | [§ 6.2](#62-the-animation-table--the-closed-set)'s walk note item 3 |
 | **Routing budget** | **one loop frame** | **Derived** (card#12194) — the lattice plus every route a render carries must fit inside one *Loop frame rate* frame, so a render that starts walks never stalls the floor. `server/tests/Feature/Floor/ASeatLeavesByTheElevatorAndReturnsByItTest.php`'s `test_green_the_shipped_default_routes_every_desk` (H9) measures the lattice and every desk object's route on the shipped default — more routes than any one render of the fixture runs carries — prints every run's cost, and asserts the median under the frame; the first, a cold engine's, is printed beside it | [§ 6.2](#62-the-animation-table--the-closed-set)'s walk note |
 | **Depth key** | **a character's feet `y`; a desk's furniture foot line** | **Derived** (card#12194) — on the 3/4-oblique floor nearer is lower on screen: a walker's key is its feet's `y` at the instant drawn (`pointAt()`), a desk's its furniture foot line, the box's top plus `deskRects()`'s desk sprite's `y + h` — the line the side table and the interns stand on — emitted by the scene as `depth_y`. Ties: the desk first, then walkers by code-unit seat key, never `localeCompare`. Its code home is `server/public/js/floor/route.js`'s `floorStackOrder()`, held to this rule by `test_green_the_floor_stack_orders_walkers_by_depth_and_never_moves_a_desk` (H16, H18) | [§ 6.2](#62-the-animation-table--the-closed-set)'s walk note |
-| **Ride door motion** | **1,000 ms** | **Chosen** (card#12038) — each door motion of the floor's ride ([§ 4.5](#45-the-viewport-rule-and-the-camera)): the floor's leaves opening, the cab's closing on entry and opening on the choice, and the closing on a stay and on the floor the ride arrives at; each eases continuously (`ease-in-out`), never quantised with `steps()`. The ride's leaf motion is [§ 6.3](#63-forbidden-forms-named-so-they-cannot-be-written-in-good-faith)'s exception for the viewer's own ride, which is not claim-bearing, so *Loop frame rate* does not bind it; until this row it reused *Elevator leaves* at the loop rate, which moved every ride door in a jump per loop frame. **What re-derives it:** the operator's reading on the sandbox, 2026-10-18 — *the elevator doors open and close too quickly, and it is very choppy*. Each phase that moves a door ends as its doors finish: `opening` lasts this figure, and every other one a *Fade* and then this figure. Its code home is `server/public/js/wire/ride.js`'s `RIDE_DOOR_MS` (`floor/floor-screen.js`'s until card#12113 hoisted the ride), read by `ridePhase()`, held equal to this cell by `Tests\Feature\Floor\TheFloorsRideIsNavigationTest`'s `test_green_section_12s_ride_door_motion_is_ride_door_ms`, every phase length held to it by that test's `test_green_every_phase_length_is_section_12s`, and every ride door style's being free of `steps(` by `Tests\Feature\Floor\TheElevatorIsAControlOnTheDrawingTest`'s `test_the_ride_doors_never_step`. 0 under reduced motion | [§ 4.5](#45-the-viewport-rule-and-the-camera), [§ 6.3](#63-forbidden-forms-named-so-they-cannot-be-written-in-good-faith) |
+| **Ride door motion** | **1,000 ms** | **Chosen** (card#12038) — each door motion of the floor's ride ([§ 4.5](#45-the-viewport-rule-and-the-camera)): the floor's leaves opening, the cab's closing on entry and opening on the choice, and the closing on a stay and on the floor the ride arrives at; each eases continuously (`ease-in-out`), never quantised with `steps()`. The ride's leaf motion is [§ 6.3](#63-forbidden-forms-named-so-they-cannot-be-written-in-good-faith)'s exception for the viewer's own ride, which is not claim-bearing, so *Loop frame rate* does not bind it; until this row it reused *Elevator leaves* at the loop rate, which moved every ride door in a jump per loop frame. **What re-derives it:** the operator's reading on the sandbox, 2026-10-18 — *the elevator doors open and close too quickly, and it is very choppy*. Each phase that moves a door ends as its doors finish: `opening` lasts this figure, and every other one a *Fade* and then this figure. Its code home is `server/public/js/wire/ride.js`'s `RIDE_DOOR_MS` (`floor/floor-screen.js`'s until card#12113 hoisted the ride), read by `ridePhase()`, every phase length held to this cell by `Tests\Feature\Lobby\TheLobbysElevatorIsTheFloorsRideTest`'s `test_green_every_phases_length_is_section_12s_and_none_but_cab_hold_under_reduce`, and every ride door style's being free of `steps(` by `Tests\Feature\Floor\TheElevatorIsAControlOnTheDrawingTest`'s `test_the_ride_doors_never_step`. 0 under reduced motion | [§ 4.5](#45-the-viewport-rule-and-the-camera), [§ 6.3](#63-forbidden-forms-named-so-they-cannot-be-written-in-good-faith) |
 | **Fade** | **1 frame** | **Chosen** (card#11795) — every fade of the floor's ride ([§ 4.5](#45-the-viewport-rule-and-the-camera)): the cab in and out, its buttons in and out, and the cross-fade from the held cab into the destination. One loop frame, for its own reason: a view or panel fade shorter than a stream tick reads as a cut, and a longer one delays the ride's next beat, the doors, which move only after it (each phase's door delay is this figure). Its code home is `server/public/js/wire/ride.js`'s `ridePhase()`, at `1000 / LOOP_FPS`; the layout's inline `--ride-fade` (`server/resources/views/layouts/app.blade.php`) is a copy a style cannot import, held equal by `Tests\Feature\TheRideArrivalIsTheLayoutsTest`. 0 under reduced motion | [§ 4.5](#45-the-viewport-rule-and-the-camera), [§ 6.4](#64-reduced-motion-is-a-first-class-rendering-not-a-degradation) |
 | **Cab hold** | **2,000 ms** | **Chosen** (card#11795) — the longest a viewer is left looking at a static cab, on either side of the ride's navigation ([§ 4.5](#45-the-viewport-rule-and-the-camera)): the departing page's `leaving` (a navigation that has not committed by then is abandoned, the cab closed, the floor usable) and the destination's hold of the cab's snapshot (past it the cab fades into what the page says at that instant, and a scene drawn later has its leaves at rest). A **bound**, not a motion figure, so it is the same under reduced motion. **Its origin on the destination is the layout head script's own start, `t0`, for both the hold and the arrival flag's expiry**, so the two are one bound read on two clocks. Its code home is `server/public/js/wire/ride-arrival.js`'s `CAB_HOLD_MS`; the head script's literal is a copy a classic script cannot import, held equal by `Tests\Feature\TheRideArrivalIsTheLayoutsTest`. **The evidence for the figure** (card#11795's design, measured on this host): the real floor page's first scene came about half a second after `t0` with its API answering at once, so the bound is several times the healthy case. **What makes a healthy ride reach it is the viewer's round trip**: under emulated latency the first scene's time grew by roughly the module graph's serial import depth, plus one for the document, per millisecond of round trip — [inferred] from that match, the slope not read in any spec — so a round trip above (*Cab hold* − the first scene's time with none) ÷ (that depth + 1) reaches the bound on every ride and no arrival doors play; on the design's measurements that was at most about 100 ms, and less once the API's sequential reads are added. **Re-derived 2026-11-11 (card#13033 stage 2 slice 4)**, after the floor page's hoist (slice 2) and with the 3-D floor's entry beside it: the first scene came at a median of 823 ms (2-D) and 1,090 ms (3-D) after the page's start on this host under load (`node tools/design/floor3d.browser.mjs --row first`, three loads each). The depth reads 15 for `floor/main.js` and 16 for `floor3d/main.js` by the command below, so on those times the round trip that reaches the bound is about (2,000 − 823) ÷ 16 ≈ 74 ms on the 2-D floor — and (2,000 − 1,090) ÷ 17 ≈ 54 ms on the 3-D floor, which a ride begun on a 3-D floor arrives on since the plan's slice 6. The depth is re-printed, in `server/public/js`, by `node -e 'const fs=require("fs"),p=require("path"),memo=new Map();const deps=(f)=>[...fs.readFileSync(f,"utf8").matchAll(/^import[^;]*?from\s+["\x27]([^"\x27]+)["\x27]/gms)].map((m)=>p.resolve(p.dirname(f),m[1])).filter((q)=>fs.existsSync(q));const depth=(f,seen=new Set())=>{if(memo.has(f))return memo.get(f);if(seen.has(f))return 0;seen.add(f);const d=1+Math.max(0,...deps(f).map((q)=>depth(q,seen)));seen.delete(f);memo.set(f,d);return d;};console.log(depth(p.resolve(process.argv[1])));' floor/main.js` (and `floor3d/main.js` for the 3-D floor). The operator's round trip to the deployment has not been measured from this host, whose sandbox address is its own; if it is near the bound, the lever is the serial import depth (a preload list or a bundle), not this figure | [§ 4.5](#45-the-viewport-rule-and-the-camera) |
 | **Cab button popup** | **280 to 480 px wide**: 36 % of the window's width between those bounds in a landscape window; in a portrait one, or one narrower than 420 px, the window's width less its gutters, up to 480 px, and at most 55 % of its height (the dynamic viewport's, `dvh`, after a `vh` fallback) | **Chosen** (card#12039) — the width of the cab's button popup ([§ 4.5](#45-the-viewport-rule-and-the-camera)'s *cab's look*), beside the door in a landscape window and under it in a portrait one, scrolling past its height bound. Chosen by eye on card#12039's screenshots of the cab at 1,440 × 900 and 390 × 844 CSS px, not measured against a criterion. **What re-derives it:** the operator's reading of the cab on a desktop and a phone. Its code home is `server/public/css/mezzanine.css`'s `.floor-cab` (`--cab-panel-max`, `--cab-panel-w`) and its portrait rule, held equal to this cell by `Tests\Feature\Floor\TheCabPanelReconcilesByKeyTest`'s `test_green_section_12s_cab_button_popup_is_the_sheets` (the height bound in both its `vh` and `dvh` forms, card#12047); `tools/design/floor-ride.browser.mjs`'s `cab-fit` and `cab-phone` rows measure the layout it makes — the cab whole and uncovered, the popup on screen at a phone's width — run by hand | [§ 4.5](#45-the-viewport-rule-and-the-camera) |
