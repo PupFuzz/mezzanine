@@ -259,11 +259,11 @@ export class FloorScreen {
     /** The timer that ends the next walk in flight with a paint-only refresh, or `null`. */
     #walkTimer = null;
 
-    /** card#12749: the snack corner of the last scene built (`trips.js`'s `snackCorner()`), or `null`. */
-    #snack = null;
-
-    /** card#12786: the restroom of the last scene built (`trips.js`'s `restroomDoor()`), or `null`. */
-    #restroom = null;
+    /**
+     * What the break pass reads of the last scene a render or a walk's end built (`#breaksOf()`), or `null` before one:
+     * the corners with every walker and its hold, which move with a render and never with an age.
+     */
+    #breaks = null;
 
     /** Who is handed a walk's paint-only refresh — the page's paint, the harness's record. */
     #onRefresh = null;
@@ -788,38 +788,49 @@ export class FloorScreen {
         this.#anchors = new Map(Object.entries(plain.anchors));
         // § 4.5: the arrival flag's one consumer is the first render that draws a scene — this one.
         this.#ride.arrive(frame, now);
+        this.#breaks = this.#breaksOf(frame, plain);
+        this.#advanceBreaks(now);
 
         return this.#overlay(frame, plain, now);
     }
 
-    /**
-     * A scene with the effects in flight on it: every one at its elapsed frame (item 8), the elevator's
-     * leaves from the walks' door frames (item 10), and each desk whose agent is not at it — an A1 walker still on
-     * its way to it (item 4), or a walker on a break — drawn as `in-flight.js`'s `awayDesk()` draws it.
-     */
-    #overlay(frame, plain, now) {
-        // card#12749 (FLOOR.md § 6.6): the break pass — a recall walks its walker home, and a break whose second has come
-        // is decided — over the scene just built, before anything is drawn from the holder; card#12786 (§ 6.7): the
-        // restroom's breaks in the same pass.
-        this.#snack = plain.snack ?? null;
-        this.#restroom = plain.restroom ?? null;
-
-        for (const line of this.#inFlight.breaks(now, {
-            snack: this.#snack,
-            restroom: this.#restroom,
-            server_ms: correctedNowMs(this.#client.clockOffsetMs, now),
-            // § 6.6 item 1: a trip STARTS only while § 5.5's feed status reads *live* — a permission, never a driver.
-            live: feedStatus(this.#client.feed) === LIVE,
+    /** The scene's half of what `in-flight.js`'s `breaks()` reads (FLOOR.md § 6.6, § 6.7), off a scene just built. */
+    #breaksOf(frame, plain) {
+        return {
+            snack: plain.snack ?? null,
+            restroom: plain.restroom ?? null,
             unconfirmed: (key) => frame.desks?.desks?.[key]?.unconfirmed ?? null,
             stilled: (frame.failure?.sign_in ?? null) !== null,
             threshold: threshold(plain.band),
             lattice_key: plain.lattice_key ?? null,
+        };
+    }
+
+    /**
+     * The break pass at `now`, run before anything is drawn from the holder: a recall walks its walker home, a snack or
+     * restroom break whose second has come is decided, each line the pass owes is recorded, and the timer is set for the
+     * next effect to end or break to begin.
+     */
+    #advanceBreaks(now) {
+        for (const line of this.#inFlight.breaks(now, {
+            ...this.#breaks,
+            server_ms: correctedNowMs(this.#client.clockOffsetMs, now),
+            // § 6.6 item 1: a trip STARTS only while § 5.5's feed status reads *live* — a permission, never a driver.
+            live: feedStatus(this.#client.feed) === LIVE,
         })) {
             this.#client.record(line);
         }
 
         this.#armWalkEnd(now);
+    }
 
+    /**
+     * A scene with the effects in flight on it: every one at its elapsed frame (item 8), the elevator's
+     * leaves from the walks' door frames (item 10), and each desk whose agent is not at it — an A1 walker still on
+     * its way to it (item 4), or a walker on a break — drawn as `in-flight.js`'s `awayDesk()` draws it. It reads what is
+     * in flight and moves none of it.
+     */
+    #overlay(frame, plain, now) {
         const inbound = this.#inFlight.inbound(now);
         const inboundInterns = this.#inFlight.inboundInterns(now);
         // A walker away on a break (§ 6.6 item 4, § 6.7): its stool draws empty, and its desk, like an A1 walker's, is
@@ -920,7 +931,7 @@ export class FloorScreen {
 
         // card#12749: the next break's second paints too, so a trip begins on its own second (card#12786: either chain's,
         // and a deferred break's hand-over).
-        const ends = [this.#inFlight.nextEnd(now), this.#inFlight.nextBreak(now, this.#snack, this.#restroom, correctedNowMs(this.#client.clockOffsetMs, now))]
+        const ends = [this.#inFlight.nextEnd(now), this.#inFlight.nextBreak(now, this.#breaks?.snack, this.#breaks?.restroom, correctedNowMs(this.#client.clockOffsetMs, now))]
             .filter((v) => v !== null);
         const ms = ends.length === 0 ? null : Math.min(...ends);
 
@@ -963,6 +974,11 @@ export class FloorScreen {
 
         this.#armWalkEnd(now);
 
+        if (plain !== null) {
+            this.#breaks = this.#breaksOf(frame, plain);
+            this.#advanceBreaks(now);
+        }
+
         this.#lastDrawn = Object.freeze({
             ...this.#lastDrawn,
             desks,
@@ -982,9 +998,19 @@ export class FloorScreen {
     }
 
     /**
+     * The 1 s tick's step: the break pass at the browser's instant, over what the last scene built left it. The page calls
+     * it before it asks for `sceneView()`, which draws what this has moved.
+     */
+    advance() {
+        if (this.#breaks !== null) {
+            this.#advanceBreaks(this.#clock.now());
+        }
+    }
+
+    /**
      * The scene at the browser's instant — the 1 s tick's half (§ 2.5: "every age readout, and
      * nothing else"): the last frame's floor with the desks re-read over fresh ages, draining
-     * nothing and drawing no § 6.2 row, since a tick is not an apply.
+     * nothing and drawing no § 6.2 row, since a tick is not an apply. A read: it starts, ends and decides nothing.
      */
     sceneView(desks) {
         if (this.#sceneInput === null || this.#lastFrame === null || this.#lastFrame.floor === null) {
@@ -1566,6 +1592,7 @@ export function startFloorScreen(client, fetchImpl, clock, log, draw, options = 
         sceneInputs: (inputs) => screen.sceneInputs(inputs),
         assetsFailed: (ids) => screen.assetsFailed(ids),
         tilesets: () => screen.tilesets,
+        advance: () => screen.advance(),
         sceneView: (desks) => screen.sceneView(desks),
         // Appendix B row 15: the drawing surface's size, and the viewer's camera acts. None renders; the
         // page repaints the drawing's view from the camera each returns.
