@@ -6,6 +6,7 @@ use App\Fold\Clock;
 use App\Ingest\Counters;
 use App\Ingest\TokenResolver;
 use App\Support\ExceptionFacts;
+use App\Support\RandomToken;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -118,8 +119,7 @@ final class ReadTokens
     /** Mint a `mzr_` credential. Returns the PLAINTEXT — the only moment it exists outside a seat. */
     public static function issue(string $name, string $createdBy): string
     {
-        $token = TokenResolver::READ_PREFIX
-            .rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
+        $token = TokenResolver::READ_PREFIX.RandomToken::base64url(32);
 
         DB::table('feed_tokens')->insert([
             'name' => $name,

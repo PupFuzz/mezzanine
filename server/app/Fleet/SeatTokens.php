@@ -3,8 +3,10 @@
 namespace App\Fleet;
 
 use App\Characters\SpeciesList;
+use App\Ingest\TokenResolver;
 use App\Read\SeatIdentity;
 use App\Support\Anchored;
+use App\Support\RandomToken;
 use App\Support\Slug;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
@@ -98,7 +100,7 @@ final class SeatTokens
         // standard floor for a bearer credential with no rate-limit-independent guessing defence"
         // — and § 12.3 is explicit that the failed-auth limit is NOT that defence, so this entropy
         // is the whole of it.
-        $token = 'mzn_'.rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
+        $token = TokenResolver::INGEST_PREFIX.RandomToken::base64url(32);
         $prefix = substr($token, 0, 12);
         $hash = hash('sha256', $token);
 
