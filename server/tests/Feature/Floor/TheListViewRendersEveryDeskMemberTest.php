@@ -134,7 +134,7 @@ class TheListViewRendersEveryDeskMemberTest extends TestCase
 
     /**
      * Every desk model the fixtures' runs drew, deduplicated, and how many distinct desks each run
-     * contributed — collected once per tree, because it is ~one `node` process per run.
+     * contributed — collected once per tree, because it replays every one of those runs.
      *
      * @return array{desks: list<array{run: string, key: string, model: array<string, mixed>}>, per_run: array<string, int>}
      */
@@ -148,8 +148,7 @@ class TheListViewRendersEveryDeskMemberTest extends TestCase
             return $cache[$slot];
         }
 
-        $desks = [];
-        $perRun = [];
+        $scenarios = [];
 
         foreach ($this->fixtureFileNames() as $file) {
             if ($onlyFile !== null && $file !== $onlyFile) {
@@ -164,25 +163,33 @@ class TheListViewRendersEveryDeskMemberTest extends TestCase
                     continue;
                 }
 
-                $floor = array_key_exists('floor', $scenario);
-                $result = $this->replay($run, $dir, $floor || ($scenario['desk_floor'] ?? false) === true ? [] : ['desk_floor' => true]);
-                $perRun[$run] = 0;
+                $scenarios[$run] = array_key_exists('floor', $scenario) || ($scenario['desk_floor'] ?? false) === true ? [] : ['desk_floor' => true];
+            }
+        }
 
-                $frames = $floor
-                    ? array_map(fn (array $r): array => $r['frame']['desks']['desks'], $result['floor_renders'])
-                    : array_map(fn (array $r): array => $r['frame']['desks'], $result['desk_renders']);
+        // Each run's distinct models as it ends; merged in the fixtures' order below, whatever order the runs ended in.
+        $models = [];
 
-                foreach ($frames as $frame) {
-                    foreach ($frame as $key => $model) {
-                        $hash = md5((string) json_encode($model));
+        $this->replayEach($scenarios, function (string $run, array $result) use (&$models): void {
+            $frames = [
+                ...array_map(fn (array $r): array => $r['frame']['desks']['desks'], $result['floor_renders']),
+                ...array_map(fn (array $r): array => $r['frame']['desks'], $result['desk_renders']),
+            ];
+            $models[$run] = [];
 
-                        if (! isset($desks[$hash])) {
-                            $desks[$hash] = ['run' => $run, 'key' => (string) $key, 'model' => $model];
-                            $perRun[$run]++;
-                        }
-                    }
+            foreach ($frames as $frame) {
+                foreach ($frame as $key => $model) {
+                    $models[$run][md5((string) json_encode($model))] ??= ['run' => $run, 'key' => (string) $key, 'model' => $model];
                 }
             }
+        }, $dir, shared: true);
+
+        $desks = [];
+        $perRun = [];
+
+        foreach (array_keys($scenarios) as $run) {
+            $perRun[$run] = count(array_diff_key($models[$run], $desks));
+            $desks += $models[$run];
         }
 
         $this->assertNotSame([], $desks, 'no fixture run drew a desk — the guard would read nothing');

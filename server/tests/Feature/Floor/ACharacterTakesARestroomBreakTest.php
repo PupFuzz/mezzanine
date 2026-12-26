@@ -66,16 +66,28 @@ class ACharacterTakesARestroomBreakTest extends TestCase
     /** @var array<string, array<string, mixed>> the shipped tree's runs, replayed once per process */
     private static array $runs = [];
 
+    /** @var array<string, array<string, array<string, mixed>>> the planted copy under test → its runs, each replayed once; `planted()` starts it anew */
+    private static array $plantedRuns = [];
+
     // ── what a run drew ──────────────────────────────────────────────────────────────────────
 
-    /** One run of the shipped tree (cached), or of a planted copy, or with page conditions. */
-    private function restroomRun(string $run, ?string $dir = null, array $overrides = []): array
+    /** One run of the shipped tree, or of a planted copy, replayed once. */
+    private function restroomRun(string $run, ?string $dir = null): array
     {
-        if ($dir !== null || $overrides !== []) {
-            return $this->floorRun($run, $dir, $overrides);
-        }
+        $this->replayAhead([$run], $dir);
 
-        return self::$runs[$run] ??= $this->floorRun($run);
+        return $dir === null ? self::$runs[$run] : self::$plantedRuns[$dir][$run];
+    }
+
+    /** The runs a check is about to read, those not yet replayed replayed at once rather than one after another. */
+    private function replayAhead(array $runs, ?string $dir = null): void
+    {
+        if ($dir === null) {
+            self::$runs += $this->floorRuns(array_values(array_diff($runs, array_keys(self::$runs))));
+        } else {
+            $held = self::$plantedRuns[$dir] ?? [];
+            self::$plantedRuns[$dir] = $held + $this->floorRuns(array_values(array_diff($runs, array_keys($held))), $dir);
+        }
     }
 
     /** @return list<array<string, mixed>> the restroom visits a frame draws (A26 effects with frames), of one walker where named */
@@ -186,9 +198,16 @@ class ACharacterTakesARestroomBreakTest extends TestCase
 
     private function pointAt(array $effect, float $ms): array
     {
-        $p = $this->pointsAt($effect, [$ms])[0];
+        return $this->pointsOf([[$effect, $ms]])[0];
+    }
 
-        return ['x' => $p['x'], 'y' => $p['y']];
+    /** `pointAt()` over many `[effect, ms]` cases, in one probe. @return list<array{x: float, y: float}> */
+    private function pointsOf(array $cases): array
+    {
+        $out = $this->probe(['mode' => 'points', 'cases' => array_map(static fn (array $c): array => ['effect' => $c[0], 'times' => [$c[1]]], $cases)],
+            null, __DIR__.'/walk-probe.mjs');
+
+        return array_map(static fn (array $p): array => ['x' => $p[0]['x'], 'y' => $p[0]['y']], $out);
     }
 
     /** The walker's point at the run's instant `$runMs`, from one frame's effect. */
@@ -221,8 +240,17 @@ class ACharacterTakesARestroomBreakTest extends TestCase
 
     // ── § 12's rows ──────────────────────────────────────────────────────────────────────────
 
+    /** @var array<string, mixed>|null § 12's figures, read out of the document once per process */
+    private static ?array $section12 = null;
+
     /** @return array<string, mixed> */
     private function section12(): array
+    {
+        return self::$section12 ??= $this->readSection12();
+    }
+
+    /** @return array<string, mixed> */
+    private function readSection12(): array
     {
         $md = $this->floorMd();
         $read = function (string $re, string $what) use ($md): array {
@@ -385,13 +413,16 @@ class ACharacterTakesARestroomBreakTest extends TestCase
         return null;
     }
 
+    /** @var list<string>|null `return-lines.js`'s restroom list, read out of the shipped module once per process */
+    private static ?array $returnLines = null;
+
     /**
      * card#13521 — the return line of `$key`'s restroom break beginning at `$start`, re-derived: `return-lines.js`'s restroom
      * list at `draw(key, 'restroom-return-line:' + start)` mod its length.
      */
     private function returnLineAt(string $key, int $start): string
     {
-        $lines = $this->restroom()['return_lines'];
+        $lines = self::$returnLines ??= $this->restroom()['return_lines'];
 
         return $lines[$this->seedDraw($key, "restroom-return-line:{$start}") % count($lines)];
     }
@@ -573,7 +604,10 @@ class ACharacterTakesARestroomBreakTest extends TestCase
         $defects = [];
         $seen = 0;
 
-        foreach ($only ?? array_keys($this->fixtureFile('fx-restroom')['runs']) as $run) {
+        $runs = $only ?? array_keys($this->fixtureFile('fx-restroom')['runs']);
+        $this->replayAhead($runs, $dir);
+
+        foreach ($runs as $run) {
             foreach ($this->drawn($this->restroomRun($run, $dir)) as $r) {
                 foreach ($this->visits($r['frame']) as $v) {
                     $L = $this->legsOf($v);
@@ -719,6 +753,7 @@ class ACharacterTakesARestroomBreakTest extends TestCase
     {
         $defects = [];
         $f = $this->section12();
+        $this->replayAhead(['idle-visit', 'next-visit'], $dir);
         $keys = [self::IMPL_2, self::PM.'~01K3TA6G7H8J9K0M1N2P3Q4R5T'];
         $day = intdiv(intdiv($this->clockZero('idle-visit'), 1000), $f['day']);
         $chain = $this->probe(['mode' => 'restroom-chain', 'keys' => $keys, 'from_day' => $day - 30, 'days' => 60], $dir, __DIR__.'/walk-probe.mjs');
@@ -783,6 +818,8 @@ class ACharacterTakesARestroomBreakTest extends TestCase
         $entered = static fn (array $rows): array => array_values(array_filter($rows, static fn ($r) => $r['phase'] === 'entered'));
         $left = static fn (array $rows): array => array_values(array_filter($rows, static fn ($r) => $r['phase'] === 'left'));
         $v2 = $this->snapshotSeat('idle-visit', 'aimla-impl-2')['state_version'];
+        $this->replayAhead(['idle-visit', 'blocked-visit', 'busy-visit', 'intern-visit', 'recall-inside', 'recall-waiting', 'leave-inside',
+            'intern-stop-inside', 'feed-dies-inside', 'restroom-feed-down', 'stilled-inside'], $dir);
 
         $idle = $this->restroomRun('idle-visit', $dir);
 
@@ -1149,6 +1186,7 @@ class ACharacterTakesARestroomBreakTest extends TestCase
     private function whoDefects(?string $dir = null): array
     {
         $defects = [];
+        $this->replayAhead(['blocked-visit', 'intern-visit', 'idle-visit', 'two-at-the-door', 'busy-visit'], $dir);
 
         foreach ($this->drawn($this->restroomRun('blocked-visit', $dir)) as $r) {
             if ($this->visits($r['frame']) !== [] || ($this->door($r['frame'])['leaf'] ?? []) !== []) {
@@ -1280,6 +1318,7 @@ class ACharacterTakesARestroomBreakTest extends TestCase
     {
         $defects = [];
         $f = $this->section12();
+        $this->replayAhead(['two-at-the-door', 'three-at-the-door', 'restroom-past-the-last-spot', 'reload-queue'], $dir);
 
         // two-at-the-door: the second at spotsNear()'s spot 1 from the threshold, clear of both snack spot 0s, in after the first.
         $two = $this->restroomRun('two-at-the-door', $dir);
@@ -1411,8 +1450,13 @@ class ACharacterTakesARestroomBreakTest extends TestCase
     private function pastDefects(?string $dir = null): array
     {
         $defects = [];
+        $moved = static fn (string $run, string $key, array $from, array $to): string => "[{$run}] {$key} moved or was re-timed between the frames at {$from['at']} and {$to['at']} ms";
+        $cases = [];
+        $pairs = [];
+        $runs = ['two-at-the-door', 'three-at-the-door', 'restroom-past-the-last-spot'];
+        $this->replayAhead($runs, $dir);
 
-        foreach (['two-at-the-door', 'three-at-the-door', 'restroom-past-the-last-spot'] as $run) {
+        foreach ($runs as $run) {
             $before = null;
 
             foreach ($this->drawn($this->restroomRun($run, $dir)) as $r) {
@@ -1429,14 +1473,27 @@ class ACharacterTakesARestroomBreakTest extends TestCase
                             continue;
                         }
 
-                        if ($was['spot'] != $t['spot'] || $was['legs'] != $t['legs']
-                            || $this->pointIn($was, $before['at'], $r['at']) != $this->pointIn($t, $r['at'], $r['at'])) {
-                            $defects[] = "[{$run}] {$key} moved or was re-timed between the frames at {$before['at']} and {$r['at']} ms";
+                        if ($was['spot'] != $t['spot'] || $was['legs'] != $t['legs']) {
+                            $defects[] = $moved($run, $key, $before, $r);
+
+                            continue;
                         }
+
+                        // The point both frames give this instant, read for every pair at once below.
+                        array_push($cases, [$was, $r['at'] - $this->startedAt($was, $before['at'])], [$t, $r['at'] - $this->startedAt($t, $r['at'])]);
+                        $pairs[] = $moved($run, $key, $before, $r);
                     }
                 }
 
                 $before = ['at' => $r['at'], 'visits' => $now];
+            }
+        }
+
+        $points = $this->pointsOf($cases);
+
+        foreach ($pairs as $i => $defect) {
+            if ($points[2 * $i] != $points[2 * $i + 1]) {
+                $defects[] = $defect;
             }
         }
 
@@ -1479,6 +1536,7 @@ class ACharacterTakesARestroomBreakTest extends TestCase
     {
         $defects = [];
         $M = $this->section12()['motion'];
+        $this->replayAhead(['recall-waiting', 'recall-inside', 'recall-closing', 'leave-inside', 'intern-stop-inside', 'map-removes-door', 'stilled-inside'], $dir);
 
         // recall-waiting: home from the spot, the desk blocked at once.
         $wait = $this->restroomRun('recall-waiting', $dir);
@@ -1579,6 +1637,7 @@ class ACharacterTakesARestroomBreakTest extends TestCase
     {
         $defects = [];
         $line = $this->section12()['line'];
+        $this->replayAhead(['snack-then-restroom', 'restroom-then-snack'], $dir);
 
         // snack-then-restroom: from the table's spot on the frame the snack dwell ends, the line changing there; one walk home.
         $res = $this->restroomRun('snack-then-restroom', $dir);
@@ -1649,6 +1708,7 @@ class ACharacterTakesARestroomBreakTest extends TestCase
     private function doorDefects(?string $dir = null): array
     {
         $defects = [];
+        $this->replayAhead(['no-door', 'restroom-no-route'], $dir);
         $none = $this->restroomRun('no-door', $dir);
 
         if (array_filter($none['final']['event_log'], static fn ($l) => str_contains($l, 'restroom')) !== []) {
@@ -1694,6 +1754,7 @@ class ACharacterTakesARestroomBreakTest extends TestCase
     private function clockDefects(?string $dir = null): array
     {
         $defects = [];
+        $this->replayAhead(['idle-visit', 'reload-inside', 'reload-inside-viewer'], $dir);
         $own = $this->anyVisit($this->restroomRun('idle-visit', $dir), self::IMPL_2)[1] ?? null;
         $reload = $this->restroomRun('reload-inside', $dir);
         $resync = $this->messageAt('reload-inside', 'seat.delta');
@@ -1736,6 +1797,7 @@ class ACharacterTakesARestroomBreakTest extends TestCase
     private function feedDefects(?string $dir = null): array
     {
         $defects = [];
+        $this->replayAhead(['restroom-feed-down', 'feed-dies-inside'], $dir);
 
         foreach ($this->drawn($this->restroomRun('restroom-feed-down', $dir)) as $r) {
             if ($this->visits($r['frame']) !== [] || ($this->door($r['frame'])['leaf'] ?? []) !== []) {
@@ -1771,8 +1833,7 @@ class ACharacterTakesARestroomBreakTest extends TestCase
 
     public function test_green_reduced_motion(): void
     {
-        foreach (['idle-visit', 'busy-visit', 'intern-visit', 'two-at-the-door', 'recall-inside'] as $run) {
-            $r = $this->floorRun($run, null, ['reduce' => true]);
+        foreach ($this->floorRuns(['idle-visit', 'busy-visit', 'intern-visit', 'two-at-the-door', 'recall-inside'], null, ['reduce' => true]) as $run => $r) {
             $rows = array_values(array_filter($r['animation_log'], static fn ($x) => $x['animation_id'] === 'A26'));
 
             $this->assertNotSame([], $rows, "[{$run}] reduced motion wrote no A26 row");
@@ -1831,11 +1892,14 @@ class ACharacterTakesARestroomBreakTest extends TestCase
     private function lateDefects(?string $dir = null, ?array $only = null): array
     {
         $defects = [];
+        $routes = $only ?? ['queue-of-three', 'two-at-the-door', 'snack-then-restroom', 'restroom-then-snack'];
+        $offs = [150, 170, 200, 260, 330];
+        $this->replayAhead(array_merge(...array_map(static fn (string $route): array => [$route, ...array_map(static fn (int $off): string => "{$route}-at-{$off}", $offs)], $routes)), $dir);
 
-        foreach ($only ?? ['queue-of-three', 'two-at-the-door', 'snack-then-restroom', 'restroom-then-snack'] as $route) {
+        foreach ($routes as $route) {
             $continuous = $this->timeline($route, $dir);
 
-            foreach ([150, 170, 200, 260, 330] as $off) {
+            foreach ($offs as $off) {
                 $run = "{$route}-at-{$off}";
                 $loaded = $this->clockZero($run);
                 $late = $this->timeline($run, $dir);
@@ -2036,6 +2100,7 @@ class ACharacterTakesARestroomBreakTest extends TestCase
     {
         $defects = [];
         $pairs = 0;
+        $this->replayAhead($runs, $dir);
 
         foreach ($runs as $run) {
             foreach ($this->drawn($this->restroomRun($run, $dir)) as $r) {
@@ -2173,6 +2238,7 @@ class ACharacterTakesARestroomBreakTest extends TestCase
     /** A copy of the shipped tree with each `[file, anchor, replacement]` applied, every anchor found exactly once. */
     private function planted(array ...$edits): string
     {
+        self::$plantedRuns = [];
         $dir = $this->mutatedModules(array_shift($edits));
 
         foreach ($edits as [$file, $anchor, $replacement]) {

@@ -140,6 +140,8 @@
  *    }`
  *   A message entry `{ "at_ms": N, "end": true }` ends the current stream at N — the server closing
  *   it, which a browser reports as `error` — rather than delivering an envelope.
+ *   or `{ "scenarios": [ <a fixture run>, … ] }`, each replayed in turn in this one process and answered
+ *   with a line of its own, in that order, each line what a payload of that one run prints.
  * stdout — JSON: `{ "runs": [ <one run per repeat> ], "durations": [ … ], "health_counters": [ … ] }`, each run
  *   `{ "records": [ … ], "final": <the last record>, "unscripted": [], "listeners": [ {type: n} ],
  *      "pending_timers": N, "rejections": [], "age_renders": [ {at, readouts} ],
@@ -313,7 +315,7 @@ function substitute(node) {
     return node;
 }
 
-const fx = substitute(JSON.parse(readFileSync(0, 'utf8') || '{}'));
+const input = JSON.parse(readFileSync(0, 'utf8') || '{}');
 
 let rejections = [];
 process.on('unhandledRejection', (error) => {
@@ -325,19 +327,25 @@ const turn = () => new Promise((resolve) => setImmediate(resolve));
 /** More walk-end refreshes at one instant than this is the end timer spinning, never a run's walks ending together. */
 const WALK_END_SPIN = 20;
 
-const runs = [];
-
-for (let i = 0; i < (fx.repeat ?? 1); i++) {
-    runs.push(await replay(fx));
+for (const scenario of input.scenarios ?? [input]) {
+    console.log(JSON.stringify(await answer(substitute(scenario))));
 }
 
-console.log(JSON.stringify({
-    runs,
-    durations: (fx.durations ?? []).map((seconds) => formatDuration(seconds)),
-    // § 5.3's fleet-counters render, sampled on the `counters` objects the caller names — the shipped
-    // function, for AT-D3-14's panel half (`health_counters: [<counters>|null, …]`).
-    health_counters: (fx.health_counters ?? []).map((counters) => healthCounters(counters)),
-}, null, 2));
+async function answer(fx) {
+    const runs = [];
+
+    for (let i = 0; i < (fx.repeat ?? 1); i++) {
+        runs.push(await replay(fx));
+    }
+
+    return {
+        runs,
+        durations: (fx.durations ?? []).map((seconds) => formatDuration(seconds)),
+        // § 5.3's fleet-counters render, sampled on the `counters` objects the caller names — the shipped
+        // function, for AT-D3-14's panel half (`health_counters: [<counters>|null, …]`).
+        health_counters: (fx.health_counters ?? []).map((counters) => healthCounters(counters)),
+    };
+}
 
 /**
  * A screen's frame as the run records it: a copy, with the floor model behind the cab's doors (`scene.ride.view`,

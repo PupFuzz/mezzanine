@@ -95,8 +95,16 @@ trait DrivesAShippedClientModule
      */
     protected function probe(array $payload, ?string $moduleDir = null, ?string $script = null): array
     {
-        [$status, $stdout, $stderr] = $this->runProbe($payload, $moduleDir, $script);
+        return $this->probeAnswer(...$this->runProbe($payload, $moduleDir, $script));
+    }
 
+    /**
+     * What a probe that ended printed, decoded — the probe having exited clean.
+     *
+     * @return array<string, mixed>
+     */
+    protected function probeAnswer(?int $status, string $stdout, string $stderr): array
+    {
         $this->assertSame(0, $status, "the client probe failed:\n".$stderr);
 
         $decoded = json_decode($stdout, true);
@@ -218,6 +226,12 @@ trait DrivesAShippedClientModule
                 }
             }
         }
+    }
+
+    /** How many probes to run at once: the runner's own cores, as `nproc` counts them. */
+    protected function cores(): int
+    {
+        return max(1, (int) trim((string) shell_exec('nproc 2>/dev/null')));
     }
 
     /**

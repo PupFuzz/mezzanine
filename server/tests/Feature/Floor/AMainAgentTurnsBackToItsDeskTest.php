@@ -563,12 +563,6 @@ class AMainAgentTurnsBackToItsDeskTest extends TestCase
     /** The shipped tree's fuzz outcome, replayed once per process and read by every test below. */
     private static ?array $fuzzed = null;
 
-    /** How many probes run at once: the runner's own cores, as `nproc` counts them. */
-    private function cores(): int
-    {
-        return max(1, (int) trim((string) shell_exec('nproc 2>/dev/null')));
-    }
-
     /**
      * Replay fuzz runs — on the shipped tree, or on `$dir` — all at once, each read by the committed-past checks as it ends:
      * `[name => defects]`, a run that did not end or whose probe failed carrying that as its defect; and, on the shipped tree,
