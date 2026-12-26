@@ -105,9 +105,9 @@ class TheHarnessFetchIsNoWiderThanThePagesTest extends TestCase
     }
 
     /** @return array<string, mixed> */
-    private function drive(?string $dir): array
+    private function drive(): array
     {
-        return $this->probe(['tilesets' => array_values($this->payload())], $dir);
+        return $this->probe(['tilesets' => array_values($this->payload())]);
     }
 
     /**

@@ -207,7 +207,7 @@ class TheAnimationLogRecordsEveryClaimBearingEpisodeTest extends TestCase
     {
         $out = $this->scenario([
             $this->opening('A3'),
-            $this->opening('A7', null, ['seat_id' => 'aimla-review']),
+            $this->opening('A7', ['seat_id' => 'aimla-review']),
             $this->opening('A5'),
         ]);
 
@@ -249,7 +249,7 @@ class TheAnimationLogRecordsEveryClaimBearingEpisodeTest extends TestCase
     /** @return array<string, string> */
     private function nullSeatDefects(): array
     {
-        $out = $this->scenario(array_map(fn (string $id): array => $this->opening($id, null, [
+        $out = $this->scenario(array_map(fn (string $id): array => $this->opening($id, [
             'cause' => 'hb-1', 'install_id' => null, 'seat_id' => null, 'motion' => true, 'at' => 1000,
         ]), ['A14', 'A17']));
 
@@ -346,8 +346,8 @@ class TheAnimationLogRecordsEveryClaimBearingEpisodeTest extends TestCase
     private function callerClockDefects(): array
     {
         $out = $this->scenario([
-            $this->opening('A5', null, ['at' => 1000]),
-            $this->opening('A3', null, ['at' => 999999999999]),
+            $this->opening('A5', ['at' => 1000]),
+            $this->opening('A3', ['at' => 999999999999]),
             $this->withoutAt($this->opening('A5')),
             $this->withoutAt($this->opening('A3')),
             ['op' => 'leaveHeld', 'episode' => ['returned_by' => 1], 'args' => ['cause' => 'v-9']],
@@ -391,7 +391,7 @@ class TheAnimationLogRecordsEveryClaimBearingEpisodeTest extends TestCase
     private function orderingDefects(): array
     {
         $out = $this->scenario([
-            $this->opening('A3', null, ['at' => 2000]),
+            $this->opening('A3', ['at' => 2000]),
             ['op' => 'leaveHeld', 'episode' => ['returned_by' => 0], 'args' => ['cause' => 'v-9', 'at' => 1000]],
         ]);
 
@@ -414,7 +414,7 @@ class TheAnimationLogRecordsEveryClaimBearingEpisodeTest extends TestCase
      * @param  list<array<string, mixed>>  $ops
      * @return array{results: list<array<string, mixed>>, rows: list<array<string, mixed>>, stale: array<string, string>}
      */
-    private function scenario(array $ops, ?string $moduleDir): array
+    private function scenario(array $ops): array
     {
         $stale = [];
 
@@ -428,7 +428,7 @@ class TheAnimationLogRecordsEveryClaimBearingEpisodeTest extends TestCase
             }
         }
 
-        return $this->drive($ops, $moduleDir) + ['stale' => $stale];
+        return $this->drive($ops) + ['stale' => $stale];
     }
 
     /**
@@ -437,9 +437,9 @@ class TheAnimationLogRecordsEveryClaimBearingEpisodeTest extends TestCase
      * @param  array<string, mixed>  $args  the fields that differ from `seatRow()`'s
      * @return array{op: string, args: array<string, mixed>}
      */
-    private function opening(string $animationId, ?string $md = null, array $args = []): array
+    private function opening(string $animationId, array $args = []): array
     {
-        $class = $this->documentAnimationClasses($md)[$animationId]
+        $class = $this->documentAnimationClasses()[$animationId]
             ?? $this->fail("{$animationId} is not a row of § 6.2's table as parsed — a scenario names an id the document does not carry");
 
         return ['op' => $class === 'held' ? 'enterHeld' : 'edge', 'args' => $args + $this->seatRow($animationId)];

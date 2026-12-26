@@ -61,8 +61,8 @@ class TheLobbySkyIsTheFloorsA17Test extends TestCase
     public function test_green_under_reduced_motion_the_sky_is_the_same_and_its_rows_carry_no_motion(): void
     {
         foreach ([self::DIES, self::LIVES] as $run) {
-            $this->assertSame([], $this->skyDefects($run, null, true), "[{$run}] reduced");
-            $this->assertSame([], $this->logDefects($run, null, true), "[{$run}] reduced");
+            $this->assertSame([], $this->skyDefects($run, true), "[{$run}] reduced");
+            $this->assertSame([], $this->logDefects($run, true), "[{$run}] reduced");
             $this->assertSame($this->skies($this->replay($run)), $this->skies($this->replay($run, null, ['reduce' => true])),
                 "[{$run}] the sky under reduced motion is not the sky without it");
         }
@@ -104,9 +104,9 @@ class TheLobbySkyIsTheFloorsA17Test extends TestCase
      *
      * @return list<string>
      */
-    private function skyDefects(string $run, ?string $dir = null, bool $reduce = false): array
+    private function skyDefects(string $run, bool $reduce = false): array
     {
-        $result = $this->replay($run, $dir, $reduce ? ['reduce' => true] : []);
+        $result = $this->replay($run, null, $reduce ? ['reduce' => true] : []);
         $heartbeats = $this->heartbeatTimes($run);
         $phases = $this->phases();
         $established = null;
@@ -149,9 +149,9 @@ class TheLobbySkyIsTheFloorsA17Test extends TestCase
      *
      * @return list<string>
      */
-    private function logDefects(string $run, ?string $dir = null, bool $reduce = false): array
+    private function logDefects(string $run, bool $reduce = false): array
     {
-        $rows = $this->replay($run, $dir, $reduce ? ['reduce' => true] : [])['animation_log'];
+        $rows = $this->replay($run, null, $reduce ? ['reduce' => true] : [])['animation_log'];
         $defects = [];
 
         foreach ($rows as $row) {

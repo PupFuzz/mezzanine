@@ -47,7 +47,7 @@ class TheFeedDyingIsVisibleWithinFortyFiveSecondsTest extends TestCase
 
     public function test_green_under_reduced_motion_the_same_facts_hold_and_the_last_message_readout_stops(): void
     {
-        $this->assertSame([], $this->defects(self::DIES, null, true), 'AT-D3-6 floor half, the `reduce` run');
+        $this->assertSame([], $this->defects(self::DIES, true), 'AT-D3-6 floor half, the `reduce` run');
     }
 
     /**
@@ -71,9 +71,9 @@ class TheFeedDyingIsVisibleWithinFortyFiveSecondsTest extends TestCase
      *
      * @return array<string, string>
      */
-    private function defects(string $run, ?string $dir = null, bool $reduce = false): array
+    private function defects(string $run, bool $reduce = false): array
     {
-        $result = $this->floorRun($run, $dir, $reduce ? ['reduce' => true] : []);
+        $result = $this->floorRun($run, null, $reduce ? ['reduce' => true] : []);
         $fixture = $this->fixture($run);
         $silence = $this->documentSilenceMs();
         $heartbeats = $this->heartbeatTimes($fixture);

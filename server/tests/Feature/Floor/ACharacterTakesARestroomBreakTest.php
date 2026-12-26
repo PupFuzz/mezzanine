@@ -1814,12 +1814,12 @@ class ACharacterTakesARestroomBreakTest extends TestCase
      *
      * @return array<string, array{walker: string, start: float, end: float, legs: array}>
      */
-    private function timeline(string $run, ?string $dir = null): array
+    private function timeline(string $run): array
     {
         $zero = $this->clockZero($run);
         $out = [];
 
-        foreach ($this->drawn($this->restroomRun($run, $dir)) as $r) {
+        foreach ($this->drawn($this->restroomRun($run)) as $r) {
             foreach ($r['frame']['scene']['effects'] as $e) {
                 if (! in_array($e['animation_id'], ['A25', 'A26'], true) || ($e['frames'] ?? 0) <= 0 || ! in_array($e['leg_kind'], ['snack', 'restroom'], true)) {
                     continue;
@@ -1842,20 +1842,20 @@ class ACharacterTakesARestroomBreakTest extends TestCase
     }
 
     /** @return list<string> */
-    private function lateDefects(?string $dir = null, ?array $only = null): array
+    private function lateDefects(?array $only = null): array
     {
         $defects = [];
         $routes = $only ?? ['queue-of-three', 'two-at-the-door', 'snack-then-restroom', 'restroom-then-snack'];
         $offs = [150, 170, 200, 260, 330];
-        $this->replayAhead(array_merge(...array_map(static fn (string $route): array => [$route, ...array_map(static fn (int $off): string => "{$route}-at-{$off}", $offs)], $routes)), $dir);
+        $this->replayAhead(array_merge(...array_map(static fn (string $route): array => [$route, ...array_map(static fn (int $off): string => "{$route}-at-{$off}", $offs)], $routes)));
 
         foreach ($routes as $route) {
-            $continuous = $this->timeline($route, $dir);
+            $continuous = $this->timeline($route);
 
             foreach ($offs as $off) {
                 $run = "{$route}-at-{$off}";
                 $loaded = $this->clockZero($run);
-                $late = $this->timeline($run, $dir);
+                $late = $this->timeline($run);
 
                 foreach ($continuous as $k => $t) {
                     if ($t['end'] <= $loaded + self::FRAME) {
@@ -2183,7 +2183,7 @@ class ACharacterTakesARestroomBreakTest extends TestCase
     /** card#12841, A LATE VIEWER: the lane runs, each loaded late, draw every break still in flight as the continuous viewer drew it. */
     public function test_green_a_late_viewer_keeps_the_lane(): void
     {
-        $this->assertSame([], $this->lateDefects(null, ['lane-two-at-the-door', 'lane-straight-in']));
+        $this->assertSame([], $this->lateDefects(['lane-two-at-the-door', 'lane-straight-in']));
     }
 
     // ── RED ───────────────────────────────────────────────

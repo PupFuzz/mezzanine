@@ -25,13 +25,13 @@ class TheStreamRecoveryRetriesOnTheDocumentsCadenceTest extends TestCase
      */
     public function test_green_an_errored_stream_is_closed_by_the_client_and_replaced_by_the_rerun(): void
     {
-        $this->assertSame([], $this->ownedReconnectDefects(null));
+        $this->assertSame([], $this->ownedReconnectDefects());
     }
 
     /** @return array<string, string> */
-    private function ownedReconnectDefects(?string $dir): array
+    private function ownedReconnectDefects(): array
     {
-        $result = $this->floorRun('drain_end', $dir);
+        $result = $this->floorRun('drain_end');
         $end = 2000;
         $defects = [];
 
@@ -48,12 +48,12 @@ class TheStreamRecoveryRetriesOnTheDocumentsCadenceTest extends TestCase
 
     public function test_green_unavailable_backs_off_by_doubling_to_its_ceiling_and_resets_on_a_live_stream(): void
     {
-        $this->assertSame([], $this->backoffDefects(null));
+        $this->assertSame([], $this->backoffDefects());
     }
 
     public function test_green_a_stream_that_opened_and_never_spoke_says_so(): void
     {
-        $this->assertSame([], $this->neverSpokeDefects(null));
+        $this->assertSame([], $this->neverSpokeDefects());
     }
 
     public function test_green_stalled_reads_reconnecting_and_reruns_on_the_ten_second_cadence(): void
@@ -75,9 +75,9 @@ class TheStreamRecoveryRetriesOnTheDocumentsCadenceTest extends TestCase
     }
 
     /** @return array<string, string> */
-    private function backoffDefects(?string $dir): array
+    private function backoffDefects(): array
     {
-        $result = $this->floorRun('unavailable_backoff', $dir);
+        $result = $this->floorRun('unavailable_backoff');
         $cadence = $this->cadenceMs();
         $ceiling = $this->ceilingMs();
         $opened = array_column($result['streams'], 'opened_at');
@@ -113,9 +113,9 @@ class TheStreamRecoveryRetriesOnTheDocumentsCadenceTest extends TestCase
     }
 
     /** @return array<string, string> */
-    private function neverSpokeDefects(?string $dir): array
+    private function neverSpokeDefects(): array
     {
-        $result = $this->floorRun('never_spoke', $dir);
+        $result = $this->floorRun('never_spoke');
         $words = $this->documentNeverSpoke();
         $defects = [];
 
