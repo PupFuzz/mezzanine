@@ -56,8 +56,8 @@ use Laravel\Fortify\Actions\DisableTwoFactorAuthentication;
  * transport a matched address is measurably slower than an unmatched one.
  * Queueing the notification would flatten that, and is deliberately NOT done here: this
  * application registers no queued jobs and no host runs a worker (`routes/console.php` schedules
- * `mezzanine:purge` and nothing else), so `ShouldQueue` against `.env.example`'s
- * `QUEUE_CONNECTION=database` would mean the mail is never sent at all, on every host, silently —
+ * `mezzanine:purge` and nothing else), so `ShouldQueue` against Laravel's default queue connection,
+ * `database`, would mean the mail is never sent at all, on every host, silently —
  * trading a timing oracle for a broken feature. The PR body carries this on the unclosed list.
  *
  * ⛔ THE RETIREMENT FILTER SITS IN FRONT OF BOTH HALVES. `User::scopeActive()` is the one spelling

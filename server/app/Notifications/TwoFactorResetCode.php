@@ -17,8 +17,8 @@ use Illuminate\Notifications\Notification;
  *
  * ⚠ IT IS NOT `ShouldQueue`, AND THAT IS A MEASURED CHOICE RATHER THAN AN OVERSIGHT: nothing in
  * this application implements `ShouldQueue` and no host runs `queue:work` (`routes/console.php`
- * schedules `mezzanine:purge` and nothing else), so against `.env.example`'s
- * `QUEUE_CONNECTION=database` a queued notification would sit in the `jobs` table forever while the
+ * schedules `mezzanine:purge` and nothing else), so against Laravel's default
+ * queue connection, `database`, a queued notification would sit in the `jobs` table forever while the
  * user waits for mail that never arrives. `App\Auth\TwoFactorReset`'s docblock names the timing
  * residual that sending synchronously leaves open.
  *
