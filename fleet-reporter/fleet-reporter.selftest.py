@@ -12128,15 +12128,23 @@ fs.watch = function (dir, opts, cb) {
 """, encoding="utf-8")
 
 
+# FR_PASS_LOG gets a byte as each of the lane's timer passes ends, just before the lane starts to serve wakes. A line
+# appended after that byte is sent by a wake or by the next timer pass, never by the pass that ended.
+PASS_ENDED = ("      if (!await serveWakes(lane, wakeDrain)) break;",
+              "      fs.appendFileSync(process.env.FR_PASS_LOG, '.');\n      if (!await serveWakes(lane, wakeDrain)) break;")
+
+
 def wake_flusher(*defects, **k) -> Path:
-    """The reporter with its timing constants set for a case, and any defect planted on top."""
+    """The reporter with its timing constants set for a case, its timer passes' ends logged, and any defect planted
+    on top."""
     ks = {"FLUSH_MS": WAKE_FAR_MS, **k}
-    return plant_src(*[(rf"\b{n}: \d+,", f"{n}: {v},") for n, v in ks.items()],
+    return plant_src(*[(rf"\b{n}: \d+,", f"{n}: {v},") for n, v in ks.items()], (re.escape(PASS_ENDED[0]), PASS_ENDED[1]),
                      *[(re.escape(old), new) for old, new in defects])
 
 
 class WakeRig:
-    """One single-site seat whose real flusher runs on the wall clock, and the arrival time of every request."""
+    """One single-site seat whose real flusher (a `wake_flusher` build) runs on the wall clock, and the arrival time
+    of every request."""
 
     def __init__(self, name: str, reporter: Path, *, watch: str = ""):
         self.arrivals: list[float] = []
@@ -12145,13 +12153,16 @@ class WakeRig:
         self.st.default = self.note
         self.s = seat(f"wake-{name}", ingest=self.st.url)
         self.watch_log = self.s.root / "watch.log"
-        env = self.s.env(freeze=False, clock="wall", FR_WATCH_MODE=watch, FR_WATCH_LOG=self.watch_log)
+        pass_log = self.s.root / "pass.log"
+        env = self.s.env(freeze=False, clock="wall", FR_WATCH_MODE=watch, FR_WATCH_LOG=self.watch_log, FR_PASS_LOG=pass_log)
         env["NODE_OPTIONS"] += f" --require={_watch_shim}"
         (self.s.spool / "flusher.lock").unlink(missing_ok=True)
         self.proc = subprocess.Popen(["node", str(reporter), "flusher"], env=env, cwd=str(HERE),
                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        # Started: the first pass's request (its heartbeat) is answered and the answer saved.
-        self.until(lambda: not self.alive() or (bool(self.arrivals) and self.s.entry().get("request", 1) is None))
+        # Started: the first pass has ended, its request (the heartbeat) answered. The saved answer alone is too
+        # early: the pass reads the spool once more after that save, and would send a line appended before the read.
+        eq(f"  the {name} case's flusher finished its first pass, or ended", True, self.until(lambda: not self.alive() or (
+            pass_log.exists() and bool(self.arrivals) and self.s.entry().get("request", 1) is None)))
         self.first = len(self.arrivals)
 
     def alive(self) -> bool:
