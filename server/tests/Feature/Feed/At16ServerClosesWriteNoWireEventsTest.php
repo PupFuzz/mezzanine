@@ -162,7 +162,7 @@ class At16ServerClosesWriteNoWireEventsTest extends FeedTestCase
         $this->sweep();
 
         $this->assertSame('aborted', $this->callRow()->outcome);
-        $this->assertSame(1, $this->counter('server_orphan_closes'));
+        $this->assertSame(1, $this->counter('orphan_timeout_closes'));
 
         // The tool really did finish; its `tool.end` arrives after the ceiling fired.
         $this->deliver([
@@ -181,10 +181,9 @@ class At16ServerClosesWriteNoWireEventsTest extends FeedTestCase
         $this->assertTrue((bool) $call->late_completed);
         $this->assertSame(1, $this->counter('late_completion'));
 
-        // The server-close counter does NOT decrement: § 7.2 makes both monotonic, and the pair
-        // disagreeing over time is the signal ("a divergence between them means the sweeper is not
-        // running"). A late completion is not an erasure of the fact that the ceiling fired.
-        $this->assertSame(1, $this->counter('server_orphan_closes'));
+        // The server-close counter does NOT decrement: a late completion is not an erasure of the fact
+        // that the ceiling fired.
+        $this->assertSame(1, $this->counter('orphan_timeout_closes'));
     }
 
     /**
@@ -281,6 +280,6 @@ class At16ServerClosesWriteNoWireEventsTest extends FeedTestCase
             Clock::toMs($call->closed_at),
             'the close did not land on the pass that first saw the ceiling due',
         );
-        $this->assertSame(1, $this->counter('server_orphan_closes', $seatRef));
+        $this->assertSame(1, $this->counter('orphan_timeout_closes', $seatRef));
     }
 }

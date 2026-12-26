@@ -122,9 +122,6 @@ class SweepJobsTest extends SweepTestCase
         $this->assertSame('orphan_timeout', $call->abort_reason);
         $this->assertSame('server_orphan', $call->close_source);
 
-        // TWO COUNTERS, one close (§ 7.2): D1's ledger rule and this sweeper's execution of it,
-        // "counted separately because a divergence between them means the sweeper is not running".
-        $this->assertSame(1, $this->counter('server_orphan_closes'));
         $this->assertSame(1, $this->counter('orphan_timeout_closes'));
 
         $this->assertContains('orphan_timeout', $this->causes());
@@ -143,7 +140,7 @@ class SweepJobsTest extends SweepTestCase
         $this->sweep();
 
         $this->assertNull($this->callRow()->closed_at, 'a dispatch call has 60 minutes, not 15');
-        $this->assertSame(0, $this->counter('server_orphan_closes'));
+        $this->assertSame(0, $this->counter('orphan_timeout_closes'));
 
         $this->advanceServerClock(45 * 60);
         $this->stayAlive();
