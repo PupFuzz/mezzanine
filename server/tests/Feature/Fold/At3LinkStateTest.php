@@ -2,7 +2,11 @@
 
 namespace Tests\Feature\Fold;
 
+use App\Fold\Clock;
 use App\Fold\Derivation;
+use App\Fold\SeatFacts;
+use App\Read\SeatObject;
+use Illuminate\Support\Facades\DB;
 
 /**
  * AT-D2-3 — stale, offline and disabled are RENDERED, never idle.
@@ -116,6 +120,20 @@ class At3LinkStateTest extends FoldTestCase
         $this->assertSame('live', Derivation::link($fresh, true, 300, $now));
     }
 
+    public function test_the_fingerprint_dates_no_data_since_on_stale_and_offline_alone(): void
+    {
+        $this->assertNoDataSinceFollowsTheLink(
+            fn (): ?string => Clock::wire(SeatFacts::versionBearing($this->seatRef)['no_data_since']),
+        );
+    }
+
+    public function test_the_seat_object_dates_no_data_since_on_stale_and_offline_alone(): void
+    {
+        $this->assertNoDataSinceFollowsTheLink(
+            fn (): ?string => SeatObject::forSeatRef($this->seatRef, $this->clockMs)['delivery']['no_data_since'],
+        );
+    }
+
     public function test_render_precedence_collapses_in_the_stated_order(): void
     {
         // § 4.2, read top-down, first match wins. `retired` is true regardless of what the seat is
@@ -127,5 +145,31 @@ class At3LinkStateTest extends FoldTestCase
         $this->assertSame('catching_up', Derivation::render(false, 'catching_up', 'working'));
         $this->assertSame('working', Derivation::render(false, 'live', 'working'));
         $this->assertSame('idle', Derivation::render(false, 'live', 'idle'));
+    }
+
+    /**
+     * § 8.2.1: `no_data_since` is `last_receipt_at` on `stale` and `offline`, and null on every other link.
+     *
+     * @param  \Closure(): ?string  $read
+     */
+    private function assertNoDataSinceFollowsTheLink(\Closure $read): void
+    {
+        $this->deliver($this->cleanTurn());
+        $this->fold();
+
+        $receipt = Clock::wire($this->state()->last_receipt_at);
+        $this->assertNotNull($receipt, 'the control: the seat has a receipt to date the silence from');
+
+        $seen = [];
+
+        foreach (['live', 'catching_up', 'stale', 'offline', 'disabled'] as $link) {
+            DB::table('seat_state')->where('seat_ref', $this->seatRef)->update(['link_state' => $link]);
+            $seen[$link] = $read();
+        }
+
+        $this->assertSame(
+            ['live' => null, 'catching_up' => null, 'stale' => $receipt, 'offline' => $receipt, 'disabled' => null],
+            $seen,
+        );
     }
 }
