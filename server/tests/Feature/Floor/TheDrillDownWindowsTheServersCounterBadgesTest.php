@@ -8,8 +8,7 @@ use Tests\TestCase;
 /**
  * card#9491 — the drill-down marks a server badge *its counter rose within the last 24 h* only when the
  * server windows it. `drilldown-model.js`'s `WINDOWED_SERVER_BADGES` is a copy of
- * `App\Fold\Badges::COUNTER_BADGES`'s keys that a browser has to carry, so it is held equal here, and
- * the control plants a drift to see the guard red.
+ * `App\Fold\Badges::COUNTER_BADGES`'s keys that a browser has to carry, so it is held equal here.
  */
 class TheDrillDownWindowsTheServersCounterBadgesTest extends TestCase
 {

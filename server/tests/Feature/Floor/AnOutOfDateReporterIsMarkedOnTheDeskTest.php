@@ -81,8 +81,7 @@ class AnOutOfDateReporterIsMarkedOnTheDeskTest extends TestCase
     }
 
     /**
-     * AT-D3-30's GREEN, clause by clause, over one replay of `fx-reporter` against the shipped tree or a
-     * planted copy of it.
+     * AT-D3-30's GREEN, clause by clause, over one replay of `fx-reporter` against the shipped tree.
      *
      * @return array<string, string>
      */

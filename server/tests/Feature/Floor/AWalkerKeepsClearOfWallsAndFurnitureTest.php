@@ -27,8 +27,7 @@ use Tests\TestCase;
  * (`desk-layout.js`'s `seatSolid()`, read back through the probe) are the furniture a seat's walk keeps its feet off,
  * sampled every pixel along its drawn polyline, on the shipped default's routes and on the routed runs below — one per
  * walk kind and desk whose walk went the long way round across its side table before card#12513 (the detour the
- * operator saw: past the far end of the couch and back along its front). Its REDs are the router before card#12513
- * (the seat on its anchor's row alone) and the side table left open to the seat (the chair's column alone).
+ * operator saw: past the far end of the couch and back along its front).
  */
 class AWalkerKeepsClearOfWallsAndFurnitureTest extends TestCase
 {
