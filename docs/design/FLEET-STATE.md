@@ -1338,6 +1338,7 @@ can only say `no`.
    `getenv()` is a defect.
 2. **Every predicate reports both branch counts** into `seat_predicates` ([§ 6.4](#64-ddl)), on every
    evaluation, and the sweeper alarms when one branch goes constant against its stated criterion.
+   A rebuild's replay is not an evaluation and records nothing ([§ 6.6](#66-rebuild-from-the-log)).
 3. **Every predicate names the control that proves it can produce both answers**, and that control is a
    test, not a paragraph ([AT-D2-13](#at-d2-13-every-predicate-can-answer-both-ways)).
 
@@ -3096,10 +3097,14 @@ path used by the live fold, counting `state_rebuilds`. **The command shares the 
 of it** — a rebuild that runs different code is a rebuild that proves nothing. **The replay counts
 nothing** (card#11549): every `seat_counters` write the fold makes for the seat being replayed is
 dropped for the length of the replay (`Counters::replaying()`), so each counter keeps the `value` and
-`last_increased_at` the live pipeline gave it. The fold's counters record what the live fold observed,
+`last_increased_at` the live pipeline gave it. The fold's `seat_predicates` writes are dropped by the same
+scope, so `turn_clean` and `call_closed_by_wire` ([§ 5](#5-server-side-predicates-and-their-controls)) keep
+their branch counts, run, window and `alarm_since`. The scope ends when the replay ends, a failed one
+included. The fold's counters record what the live fold observed,
 and a replay re-applies events they already counted; [§ 7.2](#72-this-planes-own-counters-and-badges)
 never resets them, because a row counts events the retention window has since purged, which no replay
-can count back. `state_rebuilds` and `rebuild_truncated` are the command's own, counted after the
+can count back. An event the live fold had not reached when the rebuild began is replayed under the same
+silence, so what it would have counted is not counted. `state_rebuilds` and `rebuild_truncated` are the command's own, counted after the
 replay. The replay's transaction
 takes the seat's `seat_state` row lock as its first statement, before anything is deleted, and is run
 again from a clean rollback on a concurrency error ([§ 6.5](#65-the-fold), card#9466).
@@ -3134,6 +3139,14 @@ Bounded honestly: a rebuild can only reconstruct what the retention window still
 after 14 days starts from the oldest retained event, so calls opened before the window are absent and
 the seat derives from what it has — with `rebuild_truncated` counted and a transition row recording it,
 rather than a silently shortened history.
+
+**A `--since` the command cannot use is refused before anything is written.** It takes a UTC day, a time to
+the minute, second or millisecond, or RFC 3339 ending in `Z`, and refuses every other value: MariaDB compares
+a string it cannot read as a date as the earliest time there is, so a typing error would replay the whole
+history under the name of a part of it. A valid `--since` later than the seat's newest event is refused too,
+with that event's receipt in the message. It asks for a shorter window, and an empty one is not a window: the
+cursor's clock is defined above by the oldest event about to be replayed, and with none the cursor would stay
+at `0`, from which the live fold applies the whole retained history as new, counted and published.
 
 ### 6.7 Retention and purge
 

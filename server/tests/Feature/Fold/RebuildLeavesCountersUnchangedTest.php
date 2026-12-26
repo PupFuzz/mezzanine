@@ -5,6 +5,7 @@ namespace Tests\Feature\Fold;
 use App\Fold\Badges;
 use App\Fold\Clock;
 use App\Sweep\Sweep;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -16,6 +17,9 @@ use Illuminate\Support\Facades\DB;
  * something counts it again on that replay unless the replay is told not to. Before this card one
  * rebuild took `seq_epoch_change` from 1 to 2, and every fold-derived count on the drill-down rose by
  * one whole replay. Each case below drives the real ingest, the real fold and the real command.
+ *
+ * `seat_predicates` is held to the same rule: § 5's branch counts record evaluations the live
+ * pipeline made, and a replay makes no new one.
  */
 class RebuildLeavesCountersUnchangedTest extends FoldTestCase
 {
@@ -123,6 +127,61 @@ class RebuildLeavesCountersUnchangedTest extends FoldTestCase
         $this->assertSame(8, $this->counter('seq_gap'));
     }
 
+    /**
+     * Every column of every row the fold wrote, `alarm_since`, the run and the window included. Both
+     * fold-written predicates are asserted present first, so the equality is not over an empty table.
+     */
+    public function test_a_rebuild_leaves_every_predicate_unchanged(): void
+    {
+        $this->deliver($this->cleanTurn());
+        $this->fold();
+
+        $before = $this->predicateRows();
+        $this->assertSame(['call_closed_by_wire', 'turn_clean'], array_keys($before));
+
+        $this->advanceServerClock(3600);
+        $this->rebuild();
+
+        $this->assertSame($before, $this->predicateRows());
+    }
+
+    /** A replay that throws ends the silence too: the next live fold counts and records as before. */
+    public function test_a_rebuild_that_fails_leaves_the_fold_counting(): void
+    {
+        $this->foldEveryCounter();
+        $this->deliver($this->cleanTurn());
+        $this->fold();
+        $before = $this->predicateRows();
+
+        $fail = true;
+        DB::listen(function (QueryExecuted $query) use (&$fail): void {
+            // The replay's first projection write; `reset()` only deletes and updates.
+            if ($fail && str_starts_with($query->sql, 'insert into `sessions`')) {
+                $fail = false;
+
+                throw new \RuntimeException('the replay failed');
+            }
+        });
+
+        try {
+            $this->artisan('mezzanine:rebuild', ['--seat' => self::SEAT])->run();
+            $this->fail('the rebuild did not fail');
+        } catch (\RuntimeException $e) {
+            $this->assertSame('the replay failed', $e->getMessage());
+        }
+
+        $this->assertSame($before, $this->predicateRows());
+        $collisions = $this->counter('seq_collision');
+
+        $this->deliver([$this->seqEvent(9000)]);
+        $this->deliver([$this->seqEvent(9000)]);
+        $this->deliver($this->cleanTurn());
+        $this->fold();
+
+        $this->assertSame($collisions + 1, $this->counter('seq_collision'));
+        $this->assertSame($before['turn_clean']['true_count'] + 1, $this->predicateRows()['turn_clean']['true_count']);
+    }
+
     // ── fixture ──────────────────────────────────────────────────────────────────────────────
 
     private function foldEveryCounter(): void
@@ -196,6 +255,13 @@ class RebuildLeavesCountersUnchangedTest extends FoldTestCase
         $this->assertArrayHasKey($name, $rows, 'the '.$name.' row is gone');
 
         return $rows[$name];
+    }
+
+    /** @return array<string, array<string, mixed>> the seat's `seat_predicates` rows, keyed by name */
+    private function predicateRows(): array
+    {
+        return DB::table('seat_predicates')->where('seat_ref', $this->seatRef)->orderBy('name')->get()
+            ->mapWithKeys(fn ($r) => [$r->name => (array) $r])->all();
     }
 
     private function sweepAt(int $ms): void

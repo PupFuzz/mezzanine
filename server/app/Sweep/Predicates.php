@@ -3,6 +3,7 @@
 namespace App\Sweep;
 
 use App\Fold\Clock;
+use App\Ingest\Counters;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -20,7 +21,8 @@ use Illuminate\Support\Facades\DB;
  * § 5's three binding rules, and where each one lands in this file:
  *   1. NO PREDICATE GATES ON AN UNDOCUMENTED ENVIRONMENT MARKER. Every input below is a stored
  *      column or a constant in `CRITERIA`. A predicate that would need `getenv()` is a defect.
- *   2. Both branch counts, on every evaluation — `record()`, which never takes a "skip" path.
+ *   2. Both branch counts, on every evaluation — `record()`, which skips a rebuild's replay alone:
+ *      that re-applies events, and evaluates nothing new.
  *   3. Every predicate names the control that proves it can produce both answers, and that control
  *      is a TEST, not a paragraph (AT-D2-13). The controls are § 5's table; the tests are the
  *      suite's.
@@ -200,9 +202,10 @@ final class Predicates
     /**
      * Record ONE evaluation of one predicate. § 5 rule 2: both branch counts, on every evaluation.
      *
-     * There is deliberately no early return and no "unknown" branch. A predicate that declines to
-     * answer records nothing, and a row that stops moving is indistinguishable from a predicate
-     * nobody evaluates — which is the 30-day-dark shape in miniature.
+     * There is deliberately no "unknown" branch. A predicate that declines to answer records
+     * nothing, and a row that stops moving is indistinguishable from a predicate nobody evaluates —
+     * which is the 30-day-dark shape in miniature. A call for the seat `Counters::replaying()` is
+     * replaying is dropped, as that seat's counters are.
      */
     /**
      * @param  int  $times  how many evaluations of this branch to record in one write. Always 1 for
@@ -246,7 +249,7 @@ final class Predicates
      */
     public static function record(int $seatRef, string $name, bool $branch, string $nowSql, int $times = 1): void
     {
-        if ($times < 1) {
+        if ($times < 1 || Counters::isReplaying($seatRef)) {
             return;
         }
 

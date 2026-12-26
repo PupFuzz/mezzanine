@@ -29,7 +29,7 @@ class RebuildCommand extends Command
 {
     protected $signature = 'mezzanine:rebuild
         {--seat= : the seat id}
-        {--since= : replay only events received at or after this timestamp}';
+        {--since= : replay only events received at or after this UTC time, such as 2026-08-23 or "2026-08-23 14:23:14"}';
 
     protected $description = 'Replay a seat\'s events through the fold (docs/design/FLEET-STATE.md § 6.6)';
 
@@ -53,6 +53,14 @@ class RebuildCommand extends Command
      * still hold a row the replay touches.
      */
     public const REPLAY_LOCK_ATTEMPTS = 3;
+
+    /**
+     * The spellings `--since` takes, all UTC: a day, a time to the minute, second or millisecond, and
+     * RFC 3339 with or without milliseconds, which is how the read API writes a receipt.
+     */
+    private const SINCE_FORMATS = [
+        'Y-m-d', 'Y-m-d H:i', 'Y-m-d H:i:s', Clock::FORMAT, 'Y-m-d\TH:i:s\Z', 'Y-m-d\TH:i:s.v\Z',
+    ];
 
     /** Test seam: runs at the top of `reset()`, before the seat lock, once per attempt. */
     public static $beforeReset = null;
@@ -90,18 +98,39 @@ class RebuildCommand extends Command
         $seatRef = (int) $seatRef;
         $since = $this->option('since');
 
+        if ($since !== null && ($since = self::sinceSql($since)) === null) {
+            $this->error('--since is not a date and time this command reads: give a UTC one, such as 2026-08-23 or "2026-08-23 14:23:14".');
+
+            return self::INVALID;
+        }
+
         $events = DB::table('events')->where('seat_ref', $seatRef)
             ->when($since !== null, fn ($q) => $q->where('received_at', '>=', $since))
             ->orderBy('id');
 
         $oldest = (clone $events)->value('received_at');
 
+        // A `--since` that leaves nothing to replay is refused, not run as an empty rebuild. `reset()`
+        // deletes the projections and sets the cursor to 0, and only a replayed event moves it on, so
+        // the live fold would then apply the seat's whole retained history as new, counted and published.
+        if ($since !== null && $oldest === null) {
+            $newest = DB::table('events')->where('seat_ref', $seatRef)->max('received_at');
+
+            $this->error($newest === null
+                ? 'nothing to rebuild from: the seat has no events.'
+                : sprintf('no event of %s was received at or after %s; its newest was received at %s. '
+                    .'Give that time or an earlier one, or leave --since out to replay every event kept.', $seat, $since, $newest));
+
+            return self::FAILURE;
+        }
+
         DB::transaction(function () use ($seatRef, $events, $oldest, $projector, $recompute, $since) {
             $this->reset($seatRef, $oldest);
 
-            // ⛔ THE REPLAY COUNTS NOTHING (card#11549). `seat_counters` is the record of what the
-            // live pipeline observed and § 7.2 never resets it, so the fold's counters, run again
-            // over events they already counted, would add one whole replay to every row.
+            // ⛔ THE REPLAY COUNTS NOTHING (card#11549). `seat_counters` and `seat_predicates` are
+            // the record of what the live pipeline observed, and neither is reset, so the fold's
+            // counters and predicates, run again over events they already counted, would add one
+            // whole replay to every row.
             // `state_rebuilds` and `rebuild_truncated` below are this command's own observations
             // and are counted outside the scope. See `Counters::replaying()`.
             $count = Counters::replaying($seatRef, function () use ($seatRef, $events, $projector, $recompute): int {
@@ -173,6 +202,21 @@ class RebuildCommand extends Command
         }, self::REPLAY_LOCK_ATTEMPTS);
 
         return self::SUCCESS;
+    }
+
+    /** The stored form of a `--since` in one of `SINCE_FORMATS`, or null for anything else. */
+    private static function sinceSql(string $since): ?string
+    {
+        foreach (self::SINCE_FORMATS as $format) {
+            $at = \DateTimeImmutable::createFromFormat('!'.$format, $since, new \DateTimeZone('UTC'));
+
+            // PHP rolls 2026-02-30 over to a day in March; only a value that reads back the same is a real one.
+            if ($at !== false && $at->format($format) === $since) {
+                return Clock::sql($at);
+            }
+        }
+
+        return null;
     }
 
     /**
