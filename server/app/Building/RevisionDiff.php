@@ -52,7 +52,9 @@ final class RevisionDiff
 
         return [
             'layers' => $left === null || $right === null ? [] : self::layers($left, $right),
-            'slots' => ['before' => self::slots($before), 'after' => self::slots($after)],
+            // § 3.2's `S`, `null` where there is no map to read: a removal, a layout revision, or a map
+            // this store would no longer accept.
+            'slots' => ['before' => FloorMap::readable($before)?->slots, 'after' => FloorMap::readable($after)?->slots],
             ...self::lines(self::pretty($before), self::pretty($after)),
             'structural' => $left !== null && $right !== null,
         ];
@@ -120,20 +122,6 @@ final class RevisionDiff
         }
 
         return $found;
-    }
-
-    /**
-     * § 3.2's `S`, before and after — `null` where the document is a removal or is one this store
-     * would no longer accept. It is derived by the one parser that owns it (`App\Floor\FloorMap`)
-     * rather than counted here, so the console can never show a diff whose `S` disagrees with the
-     * `S` the write refused or the list renders.
-     */
-    private static function slots(?string $document): ?int
-    {
-        // A layout revision, and a map from before a rule tightened, both answer `null` — neither
-        // has an `S` to show and neither is an error in the DIFF, because the line half still
-        // reads. `App\Floor\FloorMap` owns that derivation for every reader of it.
-        return FloorMap::slotsOf($document);
     }
 
     /** @return array<mixed>|null */
