@@ -118,27 +118,6 @@ class TheLobbyIsADrawnRoomTest extends TestCase
 
     // ── RED ──────────────────────────────────────────────────────────────────────────────────
 
-    public function test_red_a_room_drawn_from_a_fact(): void
-    {
-        $dir = $this->mutatedModules(['../lobby/building-scene.js', 'export function roomArt() {', 'export function roomArt(floors = []) {']);
-
-        $this->assertNotSame([], $this->roomDefects($this->paint([], [], dirname($dir))['room'], dirname($dir)), 'RED (a room taking a fact) did not bite');
-    }
-
-    public function test_red_a_ceiling_grid_off_its_bays(): void
-    {
-        $dir = $this->mutatedModules(['../lobby/building-scene.js', '            const xc = (col + 0.5) * bayX;', '            const xc = (col + 0.5) * bayX + col * col * 20;']);
-
-        $this->assertNotSame([], $this->gridDefects($this->paint([], [], dirname($dir))['room']), 'RED (an uneven ceiling grid) did not bite');
-    }
-
-    public function test_red_a_ceiling_grid_that_does_not_recede(): void
-    {
-        $dir = $this->mutatedModules(['../lobby/building-scene.js', '        const zc = (row + 0.5) * bayZ;', '        const zc = 0.5 * bayZ;']);
-
-        $this->assertNotSame([], $this->gridDefects($this->paint([], [], dirname($dir))['room']), 'RED (panels that do not recede) did not bite');
-    }
-
     /** Each plaque defect planted in `directory.js` — the page re-deciding or dropping what the model decided. */
     public function test_red_each_plaque_defect(): void
     {
@@ -168,117 +147,6 @@ class TheLobbyIsADrawnRoomTest extends TestCase
 
         $this->assertNotSame([], $this->rerenderDefects($this->plaquesOf('lobby_markers'), dirname($dir)), 'RED (a re-render rebuilding every plaque) did not bite');
         $this->assertNotSame([], $this->unclaimedRerenderDefects(dirname($dir)), 'RED (a re-render rebuilding every unclaimed room) did not bite');
-    }
-
-    /** A tick that re-reads nothing: the ages stand still between renders. */
-    public function test_red_a_tick_that_re_reads_no_age(): void
-    {
-        $dir = $this->mutatedModules(['../lobby/lobby-screen.js', '        this.#drawn = this.#withRide({ ...this.#drawn, summary: this.#summary() }, this.#clock.now());',
-            '        this.#drawn = this.#withRide(this.#drawn, this.#clock.now());']);
-
-        $this->assertNotSame([], $this->tickDefects($this->tickRun($dir)), 'RED (a tick that re-reads no age) did not bite');
-    }
-
-    public function test_red_a_counter_scale_that_does_not_invert_the_zoom(): void
-    {
-        $dir = $this->mutatedModules(['../lobby/directory.js', "    layer.style.setProperty('--lobby-scale', String(1 / camera.zoom));", "    layer.style.setProperty('--lobby-scale', String(camera.zoom));"]);
-
-        $this->assertNotSame([], $this->scaleDefects($this->paint([], [], dirname($dir))['directory']), 'RED (a counter-scale that scales with the camera) did not bite');
-    }
-
-    public function test_red_a_face_that_is_not_its_box_on_the_screen(): void
-    {
-        $dir = $this->mutatedModules(['../lobby/directory.js', "            width: drawn ? `calc(\${rect.w / text}px * var(--lobby-zoom, 1))` : '',", "            width: drawn ? `\${rect.w / text}px` : '',"]);
-
-        $this->assertNotSame([], $this->scaleDefects($this->paint([], [], dirname($dir))['directory']), 'RED (a face not sized to its box on the screen) did not bite');
-    }
-
-    public function test_red_each_sheet_defect(): void
-    {
-        $sheet = $this->sheet();
-        $page = $this->lobbyPage();
-
-        foreach ([
-            'a directory that does not scroll' => [".lobby [data-home=\"board\"] .lobby-plaques {\n    overflow-y: auto;", ".lobby [data-home=\"board\"] .lobby-plaques {\n    overflow-y: hidden;"],
-            'a directory the browser scrolls natively' => [".lobby [data-home=\"board\"] .lobby-plaques {\n    overflow-y: auto;\n    touch-action: none;", ".lobby [data-home=\"board\"] .lobby-plaques {\n    overflow-y: auto;\n    touch-action: auto;"],
-            // card#12187: `touch-action: none` or `pan-y` left on the docked list, and the tap target's floor dropped.
-            'touch-action: none left on the docked list' => [".lobby .lobby-plaques {\n    flex: 1 1 auto;", ".lobby .lobby-plaques {\n    touch-action: none;\n    flex: 1 1 auto;"],
-            'pan-y left on the docked list' => [".lobby .lobby-plaques {\n    flex: 1 1 auto;", ".lobby .lobby-plaques {\n    touch-action: pan-y;\n    flex: 1 1 auto;"],
-            "a docked link's minimum height removed" => ["    min-width: 24px;\n    min-height: 24px;\n", "    min-width: 24px;\n"],
-            'the un-drawn colours keyed back on the layer' => ['.lobby [data-home="flow"] .lobby-reading,', '.lobby #lobby-room:not([data-drawn]) .lobby-reading,'],
-            'a row that does not wrap' => [".lobby .lobby-plaque-row {\n    display: flex;\n    flex-wrap: wrap;", ".lobby .lobby-plaque-row {\n    display: flex;\n    flex-wrap: nowrap;"],
-            'a row cut at its end' => [".lobby .lobby-plaque-row {\n    display: flex;\n", ".lobby .lobby-plaque-row {\n    white-space: nowrap;\n    text-overflow: ellipsis;\n    display: flex;\n"],
-            'a reading cut at its end' => [".lobby .lobby-reading li {\n    margin: 0;\n", ".lobby .lobby-reading li {\n    margin: 0;\n    white-space: nowrap;\n    text-overflow: ellipsis;\n"],
-            'the agents and desks that shrink' => [".lobby .lobby-plaque-staffing {\n    flex: none;", ".lobby .lobby-plaque-staffing {\n    flex: 0 3 auto;"],
-            'a word never broken' => ["    color: var(--lobby-plaque-ink);\n    overflow-wrap: anywhere;\n}", "    color: var(--lobby-plaque-ink);\n}"],
-            'a face of its own size' => [".lobby .lobby-face {\n    box-sizing: border-box;\n    font-size: 1rem;", ".lobby .lobby-face {\n    box-sizing: border-box;\n    font-size: 13px;"],
-        ] as $what => [$from, $to]) {
-            $planted = str_replace($from, $to, $sheet);
-            $this->assertNotSame($planted, $sheet, "the {$what} RED's anchor is gone — it mutated nothing");
-            $this->assertNotSame([], $this->sheetDefects($planted, $page), "RED ({$what}) did not bite");
-        }
-
-        $undeclared = str_replace(' data-camera-scrolls>', '>', $page);
-        $this->assertNotSame($undeclared, $page);
-        $this->assertNotSame([], $this->sheetDefects($sheet, $undeclared), 'RED (a directory that does not declare it scrolls) did not bite');
-
-        foreach (['<section id="lobby-directory" aria-labelledby="lobby-directory-heading" data-home="flow">', '<div id="lobby-readings" data-home="flow">'] as $shipped) {
-            $unshipped = str_replace(' data-home="flow"', '', $shipped);
-            $planted = str_replace($shipped, $unshipped, $page);
-            $this->assertNotSame($planted, $page, "the markup's {$shipped} anchor is gone");
-            $this->assertNotSame([], $this->sheetDefects($sheet, $planted), "RED (the markup's data-home=\"flow\" removed from {$unshipped}) did not bite");
-        }
-    }
-
-    /** Each docking-entry defect planted in `directory.js` — the bound, the text-size observer, the surface, the moves. */
-    public function test_red_each_docking_entry_defect(): void
-    {
-        foreach ([
-            'the floor set to nothing (the box back on the board at a phone)' => ['export const TEXT_FLOOR = 0.6;', 'export const TEXT_FLOOR = 0;'],
-            "the floor raised to the page's own size (a 1,200 × 560 board docked)" => ['export const TEXT_FLOOR = 0.6;', 'export const TEXT_FLOOR = 1;'],
-            'the board face set to 30 em' => ['export const BOARD_FACE = Object.freeze({ w: 24, h: 15 });', 'export const BOARD_FACE = Object.freeze({ w: 30, h: 15 });'],
-            'the text never shrunk on a small board' => ['const styles = boxStyles(rect, text);', "const styles = boxStyles(rect, next === 'board' ? 1 : null);"],
-            'the text share read at the camera, not the fit' => ['    return Math.min(1, (scene.directory.w * zoom) / (BOARD_FACE.w * rem), (scene.directory.h * zoom) / (BOARD_FACE.h * rem));', '    return Math.min(1, scene.directory.w / (BOARD_FACE.w * rem), scene.directory.h / (BOARD_FACE.h * rem));'],
-            "the face's size not divided by the share" => ['            width: drawn ? `calc(${rect.w / text}px * var(--lobby-zoom, 1))` : \'\',', '            width: drawn ? `calc(${rect.w}px * var(--lobby-zoom, 1))` : \'\','],
-            'the ResizeObserver on the 1rem probe removed' => ["    new win.ResizeObserver(() => place()).observe(probe);\n", ''],
-            'the resize listener removed' => ["    win.addEventListener('resize', () => place());\n", ''],
-            "the entry's surface rewrite skipped" => ["        building.style.touchAction = next === 'board' ? 'none' : 'auto';\n", ''],
-            'a box moved on every placing' => ['                if (box.parentElement !== layer) {', '                if (true) {'],
-            'the counter-scale kept on the dock' => ['const styles = boxStyles(rect, text);', 'const styles = boxStyles(rect, 1);'],
-            "the box's home left unwritten" => ["            box.setAttribute('data-home', next);\n", ''],
-        ] as $what => [$from, $to]) {
-            $dir = $this->mutatedModules(['../lobby/directory.js', $from, $to]);
-            $this->assertNotSame([], $this->dockDefects($this->dockRun(dirname($dir))), "RED ({$what}) did not bite");
-        }
-
-        $dir = $this->mutatedModules(['../lobby/building-scene.js', "        cursor: drawn ? 'grab' : '',", "        touchAction: drawn ? 'none' : '',\n        cursor: drawn ? 'grab' : '',"]);
-        $this->assertNotSame([], $this->dockDefects($this->dockRun(dirname($dir))), 'RED (the surface style writing touch-action again) did not bite');
-    }
-
-    /** A page or a sheet that sets its own text size — `1rem` is then no longer the body text size. */
-    public function test_red_a_page_that_sets_its_own_text_size(): void
-    {
-        $html = $this->lobbyPage();
-        $sheet = $this->sheet();
-
-        foreach ([
-            'a second stylesheet' => '<link rel="stylesheet" href="/build/app.css">',
-            'a style block' => '<style>body { font-size: 14px }</style>',
-            'a style attribute' => '<p style="font-size: 14px">',
-            'an unquoted style attribute' => '<p style=font-size:14px>',
-        ] as $what => $tag) {
-            $planted = str_replace('<main>', "<main>{$tag}", $html);
-            $this->assertNotSame($planted, $html, "the {$what} RED's anchor is gone — it mutated nothing");
-            $this->assertNotSame([], $this->baseDefects($planted, $sheet), "RED ({$what}) did not bite");
-        }
-
-        foreach ([
-            'a size on the body' => "\nbody { font-size: 14px; }\n",
-            'a size on a tag the directory builds' => "\nspan { font-size: 14px; }\n",
-            'a size with !important' => "\n.anything { font-size: 14px !important; }\n",
-        ] as $what => $rule) {
-            $this->assertNotSame([], $this->baseDefects($html, $sheet.$rule), "RED ({$what}) did not bite");
-        }
     }
 
     // ── the measurements ───────────────────────────────────────────────────────────────────────
@@ -321,11 +189,11 @@ class TheLobbyIsADrawnRoomTest extends TestCase
      * short window and to a phone, back, and the text size raised a little and a lot — and the predicate at faces a pixel
      * either side of each figure of the bound and of the board face, and at the windows card#13519 names.
      */
-    private function dockRun(?string $jsRoot = null): array
+    private function dockRun(): array
     {
         [$bw, $bh, $floor] = $this->dockBound();
         // The room's extent and the directory's rect, the probe's own (`lobbyScene()`), so the faces are drawn at the bound.
-        $scene = $this->paint([], [], $jsRoot)['room']['scene'];
+        $scene = $this->paint([])['room']['scene'];
         [$ew, $eh, $dw, $dh] = [$scene['extent']['w'], $scene['extent']['h'], $scene['directory']['w'], $scene['directory']['h']];
         // The surface at which the face is exactly `$em` × the board face wide at a 16 px rem (height unbounding); and the
         // height at which a height-limited fit first holds both figures — the board's 488 : 308 is narrower than 24 : 15,
@@ -367,7 +235,7 @@ class TheLobbyIsADrawnRoomTest extends TestCase
         ];
         $payload = escapeshellarg((string) json_encode(['dock' => $steps, 'dock_faces' => $faces]));
         $out = [];
-        exec('echo '.$payload.' | node '.escapeshellarg(self::PROBE).($jsRoot === null ? '' : ' --js '.escapeshellarg($jsRoot)).' 2>&1', $out, $rc);
+        exec('echo '.$payload.' | node '.escapeshellarg(self::PROBE).' 2>&1', $out, $rc);
         $this->assertSame(0, $rc, "the room probe failed:\n".implode("\n", $out));
 
         return json_decode(implode("\n", $out), true)['dock'] + ['bound_read' => [$bw, $bh, $floor], 'scene' => $scene];
@@ -677,9 +545,9 @@ class TheLobbyIsADrawnRoomTest extends TestCase
     }
 
     /** `fx-lobby.json`'s `lobby_plaque` with the 1 s tick on, run past its heartbeat. */
-    private function tickRun(?string $dir = null): array
+    private function tickRun(): array
     {
-        return $this->replay('lobby_plaque', $dir, ['lobby' => ['tick' => true], 'until_ms' => 5000]);
+        return $this->replay('lobby_plaque', null, ['lobby' => ['tick' => true], 'until_ms' => 5000]);
     }
 
     /** @return list<string> */

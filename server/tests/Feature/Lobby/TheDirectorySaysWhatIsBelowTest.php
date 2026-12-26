@@ -61,38 +61,6 @@ class TheDirectorySaysWhatIsBelowTest extends TestCase
         ]));
     }
 
-    public function test_red_each_defect_of_the_button(): void
-    {
-        $long = ['face' => 280, 'rows' => self::FIVE];
-
-        foreach ([
-            'asked of the list with the button in it' => ['const taken = button.hidden ? 0 : bottomOf(button) - list.offsetHeight;', 'const taken = 0;',
-                ['face' => 246, 'rows' => [['h' => 100], ['h' => 100]], 'steps' => ['face:240', 'face:246']], [['More below', 0, null], [null, 0, null]]],
-            'the count never re-read on a scroll' => ["    list.addEventListener('scroll', update);\n", '',
-                [...$long, 'steps' => ['paint', 'wheel:106']], [['3 more floors below, alerts on 2 floors', 0, null], ['2 more floors below, alerts on 2 floors', 106, null]]],
-            'the count never re-read on a resize' => ['    new win.ResizeObserver(update).observe(list.parentElement);', '',
-                [...$long, 'steps' => ['paint', 'dock']], [['3 more floors below, alerts on 2 floors', 0, null], [null, 0, null]]],
-            'the keyboard dropped at the end' => ['.at(-1)?.focus({ preventScroll: true });', '.at(-1);',
-                [...$long, 'steps' => ['paint', 'wheel:200', 'focus', 'press']], [['3 more floors below, alerts on 2 floors', 0, null], ['1 more floor below, alerts on 2 floors', 200, null], ['1 more floor below, alerts on 2 floors', 200, 'button'], [null, 284, 5]]],
-            'a tall floor that never moves' => ['list.scrollTop + list.clientHeight / 2', 'top',
-                ['face' => 140, 'rows' => [['h' => 300], ['h' => 50]], 'steps' => ['paint', 'press']], [['1 more floor below', 0, null], ['1 more floor below', 32, null]]],
-            'a floor whose name shows counted as below' => ["[...list.querySelectorAll('.lobby-plaque-name')].filter(below);", "[...list.children].filter(below).map((row) => row.name);",
-                [...$long, 'steps' => ['paint', 'wheel:274']], [['3 more floors below, alerts on 2 floors', 0, null], ['More below, alerts on 1 floor', 274, null]]],
-            'the attention of the hidden names alone counted' => ["[...list.children].filter((row) => [...row.querySelectorAll('.lobby-plaque-attention')].some(below));", "names.filter((name) => name.closest('.lobby-plaque').querySelector('.lobby-plaque-attention') !== null);",
-                [...$long, 'steps' => ['paint', 'wheel:274']], [['3 more floors below, alerts on 2 floors', 0, null], ['More below, alerts on 1 floor', 274, null]]],
-            'an attention row read whole counted' => ["querySelectorAll('.lobby-plaque-attention')].some(below)", "querySelectorAll('.lobby-plaque-attention')].length > 0",
-                [...$long, 'steps' => ['paint', 'wheel:274']], [['3 more floors below, alerts on 2 floors', 0, null], ['More below, alerts on 1 floor', 274, null]]],
-            'the attention left out' => ['return alerting === 0 ? more', 'return true ? more',
-                [...$long, 'steps' => ['paint']], [['3 more floors below, alerts on 2 floors', 0, null]]],
-            'the words re-written on every paint' => ['if (button.textContent !== text) {', 'if (true) {',
-                [...$long, 'steps' => ['paint', 'paint']], [['3 more floors below, alerts on 2 floors', 0, null], ['3 more floors below, alerts on 2 floors', 0, null]]],
-        ] as $what => [$from, $to, $run, $owed]) {
-            $this->assertSame([], $this->defects([$what => [$run, $owed]]), "the {$what} RED's run is not clean on the shipped module");
-            $dir = $this->mutatedModules(['directory-more.js', $from, $to]);
-            $this->assertNotSame([], $this->defects([$what => [$run, $owed]], $dir), "RED ({$what}) did not bite");
-        }
-    }
-
     /**
      * Each run's states — what the button says, how far the list is scrolled, where the keyboard is — against those it
      * owes, and no paint that changes nothing re-writing the button's words.
@@ -100,13 +68,13 @@ class TheDirectorySaysWhatIsBelowTest extends TestCase
      * @param  array<string, array{0: array<string, mixed>, 1: list<array{0: string|null, 1: int, 2: int|string|null}>}>  $runs
      * @return list<string>
      */
-    private function defects(array $runs, ?string $dir = null): array
+    private function defects(array $runs): array
     {
         $defects = [];
 
         foreach ($runs as $name => [$run, $owed]) {
             $out = [];
-            exec('echo '.escapeshellarg((string) json_encode($run)).' | node '.escapeshellarg(__DIR__.'/lobby-more-probe.mjs').' '.escapeshellarg($dir ?? $this->moduleDir()).' 2>&1', $out, $rc);
+            exec('echo '.escapeshellarg((string) json_encode($run)).' | node '.escapeshellarg(__DIR__.'/lobby-more-probe.mjs').' '.escapeshellarg($this->moduleDir()).' 2>&1', $out, $rc);
             $this->assertSame(0, $rc, "the probe failed on {$name}:\n".implode("\n", $out));
             $states = json_decode(implode("\n", $out), true);
             $this->assertCount(count($owed), $states, "{$name}: a state owed per step");

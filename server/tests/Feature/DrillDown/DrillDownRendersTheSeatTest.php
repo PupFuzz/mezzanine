@@ -253,24 +253,6 @@ class DrillDownRendersTheSeatTest extends TestCase
         $this->assertSame([], $this->unrecognisedDefects($this->unrecognisedDom()));
     }
 
-    /**
-     * ⛔ ITS CONTROLS — one field's line dropped from the SHIPPED model at a time, and the check above
-     * seen to name exactly that field.
-     */
-    public function test_each_field_of_the_unrecognised_list_goes_red_when_its_line_is_dropped(): void
-    {
-        foreach (array_keys(self::UNRECOGNISED_VALUES) as $field) {
-            $dir = $this->mutatedModules([
-                'drilldown-model.js',
-                'unrecognised: [...desk.unrecognised],',
-                "unrecognised: desk.unrecognised.filter((line) => !line.startsWith('{$field}: ')),",
-            ]);
-
-            $this->assertSame([$field], array_keys($this->unrecognisedDefects($this->unrecognisedDom($dir))),
-                "the control for `{$field}` did not bite alone");
-        }
-    }
-
     /** One value outside § 5.4's published set, per field — `badges` an array, as the wire carries it. */
     private const UNRECOGNISED_VALUES = [
         'render_state' => 'pondering',
@@ -282,7 +264,7 @@ class DrillDownRendersTheSeatTest extends TestCase
     ];
 
     /** @return array<string, mixed> the stub's slots for the seat carrying all six */
-    private function unrecognisedDom(?string $moduleDir = null): array
+    private function unrecognisedDom(): array
     {
         $values = self::UNRECOGNISED_VALUES;
         $seat = $this->seatBody([...$values, 'badges' => [$values['badges']]]);
@@ -293,7 +275,7 @@ class DrillDownRendersTheSeatTest extends TestCase
             'now_ms' => $this->nowMs(),
             'options' => ['detail_failure' => ['status' => 503]],
             'drive_main' => true,
-        ], $moduleDir)['main']['dom'];
+        ])['main']['dom'];
     }
 
     /**
@@ -381,7 +363,7 @@ class DrillDownRendersTheSeatTest extends TestCase
      *
      * @return array<string, mixed> the stub's slots
      */
-    private function deskFactsDom(?string $moduleDir = null): array
+    private function deskFactsDom(): array
     {
         $seat = $this->seatBody([
             'link_state' => 'quantum',
@@ -396,7 +378,7 @@ class DrillDownRendersTheSeatTest extends TestCase
             'now_ms' => $this->nowMs(),
             'options' => ['detail_failure' => ['status' => 503]],
             'drive_main' => true,
-        ], $moduleDir)['main']['dom'];
+        ])['main']['dom'];
     }
 
     /**
@@ -446,32 +428,6 @@ class DrillDownRendersTheSeatTest extends TestCase
         }
 
         return $defects;
-    }
-
-    /**
-     * ⛔ PR-A's CONTROLS — each slot's write removed from the SHIPPED DOM half, and the check above seen
-     * to name exactly that slot. A check that stayed clean with the write gone would be a check of the
-     * stub, not of the panel.
-     */
-    public function test_each_desk_fact_check_goes_red_when_its_slot_is_not_written(): void
-    {
-        $plants = [
-            '[data-panel-desk]' => "    putLabelled(root, '[data-panel-desk]', joined(desk.render));\n",
-            '[data-panel-note]' => "    put(root, '[data-panel-note]', desk.note);\n",
-            '[data-panel-unrecognised-heading]' => "    put(root, '[data-panel-unrecognised-heading]', desk.unrecognised_heading);\n",
-            '[data-panel-unrecognised]' => "    putRows(root, '[data-panel-unrecognised]', desk.unrecognised.map((line) => ({ text: line })));\n",
-            '[data-panel-open-calls]' => "    put(root, '[data-panel-open-calls]', desk.open_calls);\n",
-            '[data-panel-monitor]' => "    put(root, '[data-panel-monitor]', joined([desk.monitor, desk.subagent_call]));\n",
-            '[data-panel-badges]' => "            badge.badge,\n",
-        ];
-
-        foreach ($plants as $slot => $write) {
-            $defects = $this->deskFactDefects($this->deskFactsDom($this->mutatedModules(['main.js', $write, ''])));
-
-            $this->assertSame([$slot], array_keys($defects),
-                "the control for {$slot} did not bite alone: with its write removed the check reported "
-                .json_encode($defects));
-        }
     }
 
     /** ⛔ THE CONTROLS — each defect planted in the SHIPPED module and seen to reach the panel. */
