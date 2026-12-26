@@ -10,11 +10,13 @@
 # line that is neither blank nor a comment), which is a different figure. Re-derive this one
 # against a marketplace clone:   git show e73e10f5:plugins/coord/templates/security/dependency-selftest-lib.sh | sha256sum
 #
-# DECLARED LOCAL EDITS — each is also a FRAGMENTS row in `bin/vendor-pin-check.sh`, which reds
-# when one leaves the body. Outside these edits, the text below this block was upstream's byte for
+# DECLARED LOCAL EDITS — edit (1) is also a FRAGMENTS row in `bin/vendor-pin-check.sh`, which reds
+# when it leaves the body. Outside these edits, the text below this block was upstream's byte for
 # byte when vendored (checked by diff against the commit above); the body pin holds it there.
 #   (1) the fixtures path is this repo's `bin/dependency-audit-fixtures/`, beside the selftest,
 #       rather than upstream's `fixtures/` (fragment: `HERE/dependency-audit-fixtures"`).
+#   (2) `block_mutant` is removed: no suite here damages a block. A removal leaves no text for a
+#       fragment to name, so the body pin alone holds it.
 #   This repository carries every suite upstream's header below names, beside this file
 #   in `bin/`.
 #   ShellCheck's findings on this file are recorded in bin/shell-lint.baseline.tsv rather than
@@ -215,18 +217,6 @@ mkrepo() {  # $1=name, then pairs of "src:dest"
 }
 
 pop() { jq -r --arg k "$1" '(.[$k] // "MISSING") | tostring' <<< "$(sed -n 's/^population=//p' "$TMP/gh_output")"; }
-
-block_mutant() {  # $1=label $2=sed program $3=sites expected [$4=text to mutate, default the callee blocks] -> MUT; 0 when it isolates its guard and parses
-  local n base="${4:-$BLOCKS}"
-  MUT="$(printf '%s\n' "$base" | sed "$2")"
-  n="$(diff <(printf '%s\n' "$base") <(printf '%s\n' "$MUT") | grep -c '^>' || true)"
-  if [ "$n" -ne "$3" ]; then
-    fail "block mutant '$1' matched $n site(s), not $3 — it no longer isolates the guard it names"; return 1
-  fi
-  if ! bash -n <(printf 'set -euo pipefail\n%s\n' "$MUT") 2>/dev/null; then
-    fail "block mutant '$1' does not parse — its verdict would prove nothing"; return 1
-  fi
-}
 
 # GRANTS_AWK prints one line per job of a workflow, "<job><TAB><its grants, in file order>": `{}` or
 # any other inline value as written, the block mapping's entries joined by ", ", or NONE when the job

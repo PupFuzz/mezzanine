@@ -21,10 +21,8 @@
 # room. That is the gap this lane closes.
 #
 # THE CHECK ITSELF IS CHECKED FIRST. `bin/deploy-gate-inputs.selftest.sh` runs FIRST below: it builds
-# fixture repositories from this checkout, changes ONE thing in each, and watches the check answer —
-# each content predicate red beside a control, a bare `git` inside a gate stopping it, a reader the
-# declaration does not name stopping it, and the exit-1/exit-2 line between a finding about the
-# release and the check having failed. A verdict from a check that no longer discriminates is worth
+# fixture repositories from this checkout, changes ONE thing in each, and watches the check refuse it
+# in the gate's own words, each content predicate red beside a control. A verdict from a check that no longer discriminates is worth
 # nothing, in either direction.
 #
 # ⛔ WHAT A GREEN HERE DOES NOT ESTABLISH IS NAMED IN ONE PLACE — the `NOT PROVED BY A GREEN` block the

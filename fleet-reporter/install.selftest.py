@@ -57,7 +57,7 @@ REDs plant their own defect in a copy and need no outside plant; those say so wh
   R-win-1..4, R-mac-1..4: the per-OS supervision, ACLs, quoting, roaming refusal, launchd states.
 
   R-all-13 (the crontab read predicate) is `fleet-reporter.selftest.py` § 24's, beside card#12334's history;
-  R-all-11, -14, -19 and -20 are `bin/reporter-version-guard.py --selftest`'s; R-srv-1 is the server's.
+  R-all-11, -14, -19 and -20 are `bin/reporter-version-guard.py`'s and no suite runs them; R-srv-1 is the server's.
 
 HERMETIC. Every home is a temp directory. On Linux `crontab` is a stub on PATH and cron is a thread that runs
 the stub's `* * * * *` lines through a copy of /bin/sh named `cron`; on macOS `launchctl` is a stub that

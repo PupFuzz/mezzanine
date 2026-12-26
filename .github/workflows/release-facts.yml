@@ -1,11 +1,11 @@
-# release-facts.yml — run `bin/release-facts.py` on every PR and on every push to `main`, and prove its
-# selftest can fail (card#9684).
+# release-facts.yml — run `bin/release-facts.py` on every PR and on every push to `main`, and check that
+# it never prints the token it reads with.
 #
-# WHAT IT DOES. Runs the reporter's hermetic selftest, then the reporter itself over this checkout, and
+# WHAT IT DOES. Runs the reporter's token selftest, then the reporter itself over this checkout, and
 # puts the report in the job log and the run's step summary. The report is `bin/release-facts.py`'s
 # docstring to describe; it is not restated here.
 #
-# WHAT CAN RED IT. The selftest (a reporter whose cases no longer discriminate), and the reporter's
+# WHAT CAN RED IT. The selftest (a reporter that printed the token), and the reporter's
 # exit 1: a job a pull_request runs declaring a key that makes its status context differ from its job id.
 # That is the one fact the reporter CHECKS rather than prints, because every "is this lane required?"
 # answer in this repository joins a ruleset's context against a job id. A live read that fails, a
@@ -48,9 +48,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
-      # FIRST, because a report from a reporter whose cases no longer red is worth nothing. The suite
-      # re-runs every case against a mutated copy of the script and requires it to fail there.
-      - name: Self-test (every case seen to fail against a mutant)
+      # FIRST: this repository is public, and the step below hands the reporter a real token.
+      - name: Self-test (the token is in neither output stream, whatever the transport does)
         run: python3 bin/release-facts.selftest.py
 
       # `set -o pipefail` so `tee` cannot swallow the reporter's exit status, and `|| rc=$?` so the

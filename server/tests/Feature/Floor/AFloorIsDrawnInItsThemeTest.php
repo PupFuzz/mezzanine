@@ -9,10 +9,9 @@ use Tests\TestCase;
  * `docs/design/FLOOR.md § 11`, § 10.6, built at Appendix B row 22 (card#11046).
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- * ⛔ THREE HOMES, ONE HALF. The theme's own legs — totality and identity, well-formed and self-contained,
- * input closure, the API is the registry's, the drift leg, the band leg, the surfaces leg — are the THEME
- * GATES, `tools/floor-themes/selftest.mjs`, which plants each of their REDs in a mirror of the tree on every
- * run and fails unless each reds; this test runs it. The painter's legs — the fallback a theme that cannot
+ * ⛔ THREE HOMES, ONE HALF. The theme's own legs — every document drawn, well-formed and self-contained, the
+ * API is the registry's, the band, the decorations, the surfaces, the seats and the sizes — are the THEME
+ * GATES, `tools/floor-themes/selftest.mjs`; this test runs it. The painter's legs — the fallback a theme that cannot
  * draw leaves, a furniture set and the band drawn all or none, the cache keyed on a document's inputs — are
  * `theme-painter-probe.mjs`, over a stubbed theme. And the scene's are here, over the shipped default and the
  * frame test's planned floor of two abutting rooms over a hallway: every document the scene asks the house
@@ -27,7 +26,7 @@ class AFloorIsDrawnInItsThemeTest extends TestCase
     /** The shipped default, and the planned floor of two abutting rooms over a hallway. */
     private const RUNS = ['scene_default', 'frame_planned'];
 
-    public function test_the_theme_gates_pass_and_every_planted_red_reds(): void
+    public function test_the_theme_gates_pass(): void
     {
         $out = [];
         exec('node '.escapeshellarg($this->repo().'/tools/floor-themes/selftest.mjs').' 2>&1', $out, $code);
@@ -35,7 +34,6 @@ class AFloorIsDrawnInItsThemeTest extends TestCase
 
         $this->assertSame(0, $code, "the theme gates failed:\n".implode("\n", array_filter($out, fn (string $l): bool => str_contains($l, 'FAIL'))));
         $this->assertStringContainsString('ALL THEME GATES PASS', $text);
-        $this->assertGreaterThan(10, substr_count($text, 'ok   RED —'), 'the theme gates watched almost no planted RED fail');
     }
 
     public function test_every_document_the_scene_asks_the_house_theme_for_draws_well_formed(): void

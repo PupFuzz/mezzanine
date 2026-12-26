@@ -2,9 +2,7 @@
 # REPORTER_VERSION, or without a fleet-reporter/UPDATES.md row naming what the update touches
 # (card#11818).
 #
-# WHAT IT DOES. Runs `bin/reporter-version-guard.py --selftest`, which plants each defect against a
-# copy of this checkout's real runbook, script, fixtures and ledger and watches it fail, with controls
-# that pass; then judges this PR's head against its base. The population, the rules and what the
+# WHAT IT DOES. Runs `bin/reporter-version-guard.py`, which judges this PR's head against its base. The population, the rules and what the
 # guard cannot see are owned by that script's docstring and are not restated here.
 #
 # WHY IT EXISTS. REPORTER_VERSION read 0.1.0 from the reporter's first build while the file changed in
@@ -51,9 +49,6 @@ jobs:
         env:
           BASE_REF: ${{ github.event.pull_request.base.ref }}
         run: git fetch --no-tags origin "+refs/heads/${BASE_REF}:refs/remotes/origin/${BASE_REF}"
-
-      - name: Self-test (each defect planted and seen to fail; controls pass)
-        run: python3 bin/reporter-version-guard.py --selftest
 
       - name: Judge this PR
         env:

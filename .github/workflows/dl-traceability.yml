@@ -17,9 +17,6 @@
 # `sync/` are the prefixes this repository's release and integration-sync PRs use, and the
 # Dependabot entries cost nothing while this repository receives no Dependabot PRs.
 #
-# ITS SELFTEST is `bin/dl-traceability.selftest.sh`, also vendored unedited, which
-# `.github/workflows/dl-traceability-selftest.yml` runs against THIS file by passing its path.
-#
 # TO RE-VENDOR: copy upstream's file over everything below this block on a coord version bump, never
 # hand-patch an arm (the plugin's `docs/DL-TRACEABILITY.md` § 6 says why), then re-pin with the
 # command `bin/vendor-pin-check.sh` prints on a red.

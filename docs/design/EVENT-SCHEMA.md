@@ -9043,14 +9043,12 @@ reporter against it. The reporter vendors them as `fixtures/hooks/<HookEventName
 `bin/harness-fixture-drift.py` regenerates the whole `fleet-reporter/fixtures/hooks/`
 directory from the payloads below — grouped by `hook_event_name`, in the order they appear
 here, each group tagged with the `_source` its region declares (`capture` in this section,
-`docs-cited-stub` in § 17.1) — and refuses a committed byte that differs. It runs in CI on any
-change to **either** end, and `--write` brings the fixtures back to whatever this appendix
-says; a fixture is a generated file and hand-editing one is how the next divergence starts.
-**Until card#7946 there was no such check, and editing this appendix alone left the fixtures
-stale with every gate green**: the reporter's `harness_payload_keys` check reads the
-*fixtures*, this document's verifiers read the *appendix*, and neither could see the seam
-between them. That is not a hypothesis — it happened during card#7930 and was caught only
-because one person happened to be editing both ends.
+`docs-cited-stub` in § 17.1) — and refuses a committed byte that differs. **No CI job runs it: run
+it with `--write` in the change that edits this appendix**, which brings the fixtures back to whatever
+the appendix says; a fixture is a generated file and hand-editing one is how the next divergence
+starts. Every gate stays green over a stale fixture: the reporter's `harness_payload_keys` check reads
+the *fixtures*, this document's verifiers read the *appendix*, and neither can see the seam between
+them.
 
 | | |
 |---|---|
