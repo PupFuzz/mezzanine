@@ -1,6 +1,6 @@
 /**
- * card#13521 — A TRIP WALKER's THOUGHT, AS BOTH FLOORS DRAW IT: the probe `ACharacterVisitsTheSnackCornerTest` and
- * `ACharacterTakesARestroomBreakTest` read which bubble text a snack or restroom walker carries on each leg through. The
+ * card#13521 — A TRIP WALKER's THOUGHT, AS BOTH FLOORS DRAW IT: the probe `ACharacterVisitsTheSnackCornerTest` reads
+ * which bubble text a trip's walker carries on each leg through. The
  * 2-D side is `floor/painter.js`'s `paint()` over a fake DOM — per glide (one a walk leg), the frame its walk begins at and
  * the thought text drawn inside it; the 3-D side is `floor/floor-world.js`'s `floorWorld()` handed to
  * `floor3d/body-paint.js`'s `floorBodies()` and placed at the middle frame of each of the walker's legs from the paint
