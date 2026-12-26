@@ -77,7 +77,7 @@ class AFailureLogLineCarriesNoPrivateTextTest extends FeedTestCase
                 '#^select .* from `seat_state`#', fn (self $t) => $t->asMachine($t->readToken(), '/api/fleet/health')],
             'the snapshot counter' => ['could not record snapshot_served', 'app/Ingest/Counters.php',
                 '#^INSERT INTO global_counters#', $snapshot],
-            'a read token\'s last use' => ['could not record feed token last_used_at', 'app/Read/ReadTokens.php',
+            'a read token\'s last use' => ['could not record feed token last_used_at', 'app/Ingest/TokenResolver.php',
                 '#^update `feed_tokens`#', $snapshot],
             'a seat token\'s last use' => ['could not record token last_used_at', 'app/Ingest/TokenResolver.php',
                 '#^update `ingest_tokens`#', fn (self $t) => $t->deliver($t->cleanTurn())],

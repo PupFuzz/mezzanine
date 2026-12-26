@@ -118,14 +118,11 @@ abstract class CommittedSeatTestCase extends TestCase
             Rooms::place($this->seat(), $this->install());
         });
 
-        $token = DB::connection(self::FIXTURE)->table('ingest_tokens')
+        $this->seatRef = (int) DB::connection(self::FIXTURE)->table('ingest_tokens')
             ->join('seats', 'seats.id', '=', 'ingest_tokens.seat_ref')
             ->whereNull('seats.retired_at')->where('seats.seat_id', $this->seat())
-            ->select(['ingest_tokens.id', 'ingest_tokens.prefix', 'ingest_tokens.seat_ref'])
-            ->first();
-
-        $this->seatRef = (int) $token->seat_ref;
-        $this->binding = new TokenBinding((int) $token->id, $token->prefix, $this->seatRef, $this->seat());
+            ->value('ingest_tokens.seat_ref');
+        $this->binding = new TokenBinding($this->seatRef, $this->seat());
     }
 
     protected function tearDown(): void

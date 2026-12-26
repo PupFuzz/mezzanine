@@ -334,7 +334,7 @@ final class SeatRetirement
             // IN THE TRANSACTION, WHICH IS WHERE § 4.10 PUTS IT — enqueued here and inserted as the
             // transaction's LAST statement by `Outbox::transaction()` (card#9300), after the delta
             // `forSeat()` above enqueued, at the one version both carry. A rollback leaves neither row.
-            Outbox::enqueue(new SeatRetired($seatRef, $installId, $seatId, $at, $by, $reason, $version));
+            Outbox::enqueue(new SeatRetired($installId, $seatId, $at, $reason, $version));
 
             return SeatRetirementOutcome::retired($at, $version);
         }, self::LOCK_ATTEMPTS);
