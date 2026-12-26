@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Console\ByOption;
 use App\Console\OutsideAnyWorktree;
 use App\Coord\BindingRefused;
 use App\Coord\HookBinding;
@@ -87,7 +88,7 @@ class IssueCoordHook extends Command
                     (string) $this->option('scope'),
                     $this->option('room') === null ? null : (string) $this->option('room'),
                     $shared === 'true',
-                    (string) ($this->option('by') ?: (get_current_user() ?: 'unknown')),
+                    ByOption::author($this->option('by')),
                 );
             }
         } catch (BindingRefused $e) {
