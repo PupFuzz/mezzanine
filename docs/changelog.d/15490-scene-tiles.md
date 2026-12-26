@@ -1,1 +1,0 @@
-- **card#15490** — **The floor's walls and accent areas look exactly as before, and the code that joins their tiles has a file of its own.** `floor/tile-regions.js` holds the pass that merges a room's neighbouring `wall` and `accent` tiles into the runs its floor drawing receives; it moved unchanged. `floor/scene.js` re-exports every name it exported.
