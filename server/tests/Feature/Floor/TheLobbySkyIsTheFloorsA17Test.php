@@ -28,9 +28,7 @@ use Tests\TestCase;
  * `TheFeedDyingIsVisibleWithinFortyFiveSecondsTest`.
  *
  * ⛔ ONE DRIVER, ONE PHASE FUNCTION. The lobby holds `floor/floor-layout.js`'s `RoomClock` — the floor
- * screen's own — so the plants that re-mint AT-D3-6's timer and poll defects in THAT module red the lobby
- * too; and no module but `floor-layout.js` may decide a phase, which a planted second copy in the lobby
- * reds both by source and by behaviour.
+ * screen's own — and no module but `floor-layout.js` may decide a phase.
  */
 class TheLobbySkyIsTheFloorsA17Test extends TestCase
 {
@@ -96,8 +94,6 @@ class TheLobbySkyIsTheFloorsA17Test extends TestCase
     {
         $this->assertSame([], $this->sourceDefects($this->jsRoot()));
     }
-
-    // ── RED — each defect planted in the shipped module it would live in, and watched failing ──
 
     // ── The clauses ────────────────────────────────────────────────────────────────────────────
 

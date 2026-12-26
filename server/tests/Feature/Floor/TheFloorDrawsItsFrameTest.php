@@ -24,9 +24,6 @@ use Tests\TestCase;
  * (F21) can be narrower than one furniture box, and design review r3 MINOR-1 is that such a band draws no
  * window rather than one inside the reserved zone.
  *
- * ⛔ EVERY RED IS PLANTED IN THE SHIPPED MODULE THE DEFECT WOULD LIVE IN — a mutated copy of the tree — and
- * watched failing on the clause it names.
- *
  * ⚠ WHAT A GREEN HERE IS NOT: evidence the frame LOOKS right — there is no browser on the build host. The
  * screenshots on the PR's review round are where the look is checked.
  */
@@ -142,9 +139,7 @@ class TheFloorDrawsItsFrameTest extends TestCase
         $this->assertSame([], $this->figureDefects($this->floorMd(), $this->frameSources()));
     }
 
-    // ── RED — each defect planted in the shipped module it would live in ──────────────────────
-
-    // ── The clauses, each a list of defects so a GREEN and its RED read one check ─────────────
+    // ── The clauses, each a list of defects ─────────────
 
     /** @return list<string> */
     private function frameDefects(array $scene, array $frame): array

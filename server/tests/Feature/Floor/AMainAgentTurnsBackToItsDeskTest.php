@@ -22,9 +22,6 @@ use Tests\TestCase;
  * ⛔ EVERY NUMBER IS RE-DERIVED: a walk's ends are read off the scene that drew it (the desk's anchor, the elevator's seam and
  * foot), its frames from its points and § 12's *Walk speed*, the turn point through `route.js`'s `pointAt()`
  * (`walk-probe.mjs`), and the leaves' frames from § 12's *Elevator leaves*.
- *
- * ⛔ EACH RED IS A PLANT IN THE SHIPPED TREE (`test_red_*`), replayed against the run § 11 names for it and seen to break that
- * run's GREEN.
  */
 class AMainAgentTurnsBackToItsDeskTest extends TestCase
 {
@@ -699,6 +696,4 @@ class AMainAgentTurnsBackToItsDeskTest extends TestCase
         return $this->probe(['mode' => 'turn-touched', 'walk' => $from, 'turn' => $turn, 'key' => self::IMPL_1, 'anchor' => $frame['scene']['anchors'][self::IMPL_1],
             'door' => $this->threshold($frame), 'lattice_key' => $turn['lattice_key'], 'at' => $at - $fromAt + $from['elapsed_ms']], null, __DIR__.'/walk-probe.mjs');
     }
-
-    // ── RED ──────────────────────────────────────────────────────────────────────────────────
 }

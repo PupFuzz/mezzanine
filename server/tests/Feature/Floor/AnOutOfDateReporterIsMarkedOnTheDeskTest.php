@@ -18,9 +18,7 @@ use Tests\TestCase;
  * `drilldown/drilldown-model.js`. The panel's line is compared with § 7.2's table, read from the
  * document on every run, never with a copy written here.
  *
- * ⛔ THE GREEN IS ONE FUNCTION, AND EACH RED IS READ THROUGH IT. `defects()` returns the GREEN's
- * failures keyed by the clause each breaks; a RED plants its defect in the shipped module and requires
- * the clause it names to red — not merely "something".
+ * ⛔ THE GREEN IS ONE FUNCTION: `defects()` returns its failures keyed by the clause each breaks.
  */
 class AnOutOfDateReporterIsMarkedOnTheDeskTest extends TestCase
 {

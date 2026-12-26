@@ -18,15 +18,13 @@ use Tests\TestCase;
  * ⛔ THE WORDS ARE THE DOCUMENT's. F4's statement, *last known good*, F8's banner and F1's strip
  * words are read out of § 9's own cells; the reload grace and the cadence out of § 2.2's.
  *
- * ⛔ EVERY GREEN IS A FUNCTION RETURNING ITS DEFECTS, and each RED runs the same function over a
- * planted tree (or, for the Third RED, the planted FIXTURE the RED names) and requires it to fail
- * on the clause the RED names.
+ * ⛔ EVERY GREEN IS A FUNCTION RETURNING ITS DEFECTS, keyed by the clause each breaks.
  */
 class ARefusalIsNeverAnEmptyOfficeTest extends TestCase
 {
     use DrivesTheFloorScreen;
 
-    /** Second RED — the floor keeps animating behind the sign-in prompt. */
+    /** RED — the floor keeps animating behind the sign-in prompt. */
     private const ANIMATES_BEHIND = ['../desk/desk-render.js', ' && facts.stilled !== true;', ';'];
 
     // ── GREEN ────────────────────────────────────────────────────────────────────────────────
@@ -221,7 +219,7 @@ class ARefusalIsNeverAnEmptyOfficeTest extends TestCase
             $defects['statement'] = 'the statement reads '.json_encode($frame['failure']['statement']);
         }
 
-        // Assert the END itself, and the indicator AFTER it (the Third RED's two clauses).
+        // Assert the END itself, and the indicator AFTER it.
         if ($result['streams'][0]['closed_at'] === null && $result['streams'][0]['ended_at'] === null) {
             $defects['ended'] = 'the stream is still open';
         }

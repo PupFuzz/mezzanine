@@ -15,7 +15,7 @@
  *   - CACHE: a plane re-drawn after a map save that changes its runs under the SAME asset id is new markup, and
  *     the theme was asked again — the painter's cache is keyed on the document's inputs, never on its asset id.
  *
- * argv: `--js <tree>` (default: the shipped tree). stdout: `{ legs: { <leg>: { painted, defects } } }`.
+ * stdout: `{ legs: { <leg>: { painted, defects } } }`.
  */
 
 import { dirname, join } from 'node:path';
@@ -23,8 +23,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Node } from './fake-svg-node.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const args = process.argv.slice(2);
-const JS = args.includes('--js') ? args[args.indexOf('--js') + 1] : join(HERE, '..', '..', '..', 'public', 'js');
+const JS = join(HERE, '..', '..', '..', 'public', 'js');
 const host = new Node('div');
 
 globalThis.document = {

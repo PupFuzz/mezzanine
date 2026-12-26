@@ -16,8 +16,7 @@ use Tests\TestCase;
  *
  * ⛔ THE COUNT IS OF THIS CLIENT's OWN REQUESTS (§ 5.5). The GREEN counts the resync requests the
  * client actually issued — `?resync_from=` on the request list — and requires the readout to say that
- * number; the RED counts applied deltas instead, which on a healthy feed is a traffic meter that
- * never reads zero.
+ * number: a count of applied deltas would be a traffic meter, which on a healthy feed never reads zero.
  */
 class TheStripCountsTheClientsOwnResyncsTest extends TestCase
 {

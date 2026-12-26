@@ -11,7 +11,7 @@ use Tests\TestCase;
  * acceptance test construct it. card#7341 step 8.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- * ⛔ THREE CLAUSES, EACH WITH A RED. The window holds exactly the newest `n` rows, in call order and
+ * ⛔ THREE CLAUSES. The window holds exactly the newest `n` rows, in call order and
  * unamended; retention drops ROWS and never the registry of open episodes, so an episode whose
  * `entered` row the window has dropped still leaves (bound (i)'s refusals are unchanged by it); and
  * a log constructed with NO bound keeps every row — the case AT-D3-1 and AT-D3-2 depend on.

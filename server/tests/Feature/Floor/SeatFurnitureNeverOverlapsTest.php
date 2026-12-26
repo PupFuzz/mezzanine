@@ -16,9 +16,7 @@ use Tests\TestCase;
  * `fx-snapshot-4` and `fx-interns`' cap leg and bound seat are replayed on `resources/floor/default.tmj`
  * itself (`@json:`, the file and never a copy), which Appendix B row 14's slice B re-authored to the
  * furniture box: each `desks` object at least the box, the box read from `resources/floor/furniture-box.js`.
- * Until slice B the suite replayed them on a stub of that shape and held the shipped map to what § 11's
- * control could say of it then — *(f)*'s undersized line naming every slot — and that control reded by
- * design when slice B landed. What stands in its place is § 11's POSITIVE control: the shipped map passes
+ * § 11's POSITIVE control: the shipped map passes
  * every clause with no F21 line, and the slot every desk stands in is the file's own object, so a stand-in
  * cannot pass for the shipped map. The runs that PLANT a map defect — two slots, a crowded pair, an
  * undersized slot — still build their stub from `@box.*`, because the defect is theirs to plant.

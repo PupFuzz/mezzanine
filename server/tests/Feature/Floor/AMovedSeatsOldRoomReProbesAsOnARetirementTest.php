@@ -11,8 +11,8 @@ use Tests\TestCase;
  * console move takes `aimla-win-6` out of `aimla` into no room. The displaced desk moves back into the freed slot,
  * and the move is an A16 row whose `cause` names the moved seat — the row a retirement of that seat writes.
  *
- * ⛔ THE RED IS TODAY'S CLIENT BEFORE card#13117's S3: `#displacements` attributed a cause only to a removal, an
- * arrival or a relay, so the old room re-slotted with no row at all — a desk moving with nothing to say why.
+ * ⛔ WHAT IT CATCHES is a client that attributes a cause only to a removal, an arrival or a relay: the old room then
+ * re-slots with no row at all — a desk moving with nothing to say why.
  */
 class AMovedSeatsOldRoomReProbesAsOnARetirementTest extends TestCase
 {

@@ -630,7 +630,7 @@ class TheDirectoryPlaqueReadsWhatTheClientHoldsTest extends TestCase
         return $this->probe(['character_probe' => array_values($states)], $desk, __DIR__.'/../Desk/desk-probe.mjs')['characters'];
     }
 
-    /** The lobby probe over the shipped lobby — or over a mutated copy, given its wire directory. */
+    /** The lobby probe over the shipped lobby. */
     private function lobbyProbe(array $payload): array
     {
         $lobby = $this->jsRoot().'/lobby';

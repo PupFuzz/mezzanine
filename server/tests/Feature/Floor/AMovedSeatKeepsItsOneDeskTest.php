@@ -9,7 +9,7 @@ use Tests\TestCase;
  * whose `changed[]` names `install_id`, and the client — keyed by `seat_id` (`public/js/wire/seat-key.js`) —
  * merges it into the seat it already holds. The desk floor then draws ONE desk for the seat, in its new room.
  *
- * ⛔ THE RED IS THE PAIR KEY. A client keyed by `install_id/seat_id` holds no key for the seat's new room, answers
+ * ⛔ WHAT IT CATCHES IS THE PAIR KEY. A client keyed by `install_id/seat_id` holds no key for the seat's new room, answers
  * the delta as a seat it does not hold (FLOOR.md § 2.3 row 1's insert fetch), and ends holding the seat twice: the
  * old room's object and the fetched one. `fx-room-move`'s served seat body is that client's answer.
  */

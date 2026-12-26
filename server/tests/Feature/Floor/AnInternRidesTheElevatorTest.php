@@ -18,9 +18,6 @@ use Tests\TestCase;
  * ⛔ EVERY NUMBER IS RE-DERIVED: a walk's ends are read off the scene that drew it (the slot's foot, the elevator's seam and
  * foot), the door's frames and the laptop fade out of § 12's own rows, a departure's wait re-drawn through the character
  * tree's own `draw()` over the INTERN's key (`walk-probe.mjs`), and the turn point through `route.js`'s `pointAt()`.
- *
- * ⛔ EACH RED IS A PLANT IN THE SHIPPED TREE (`test_red_*`), replayed against the run § 11 names for it and seen to break
- * that run's GREEN.
  */
 class AnInternRidesTheElevatorTest extends TestCase
 {
@@ -143,7 +140,6 @@ class AnInternRidesTheElevatorTest extends TestCase
         return array_values(array_filter($result['animation_log'], static fn (array $r): bool => $r['class'] === 'held'
             && $r['animation_id'] === $id && $r['seat_id'] === $key));
     }
-
 
     /** @return list<array<string, mixed>> the intern walks (A10 effects with a key) a frame draws, with frames */
     private function internWalks(array $frame, ?string $internKey = null): array
@@ -1091,7 +1087,7 @@ class AnInternRidesTheElevatorTest extends TestCase
             'the intern leaves its spot before the seat has stepped in');
     }
 
-    // ── RED — each a plant in the shipped tree ───────────────────────────────────────────────
+    // ── The queue's spacing ──────────────────────────────────────────────────────────────────
 
     /** § 12's *Queue spacing*: the shipped walker's drawn width (`walk-probe.mjs`'s body) plus *Walker clearance*'s side margin. */
     private function queueSpacing(): float

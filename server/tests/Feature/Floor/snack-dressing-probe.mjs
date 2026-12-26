@@ -1,9 +1,8 @@
 /**
  * The probe `Tests\Feature\Floor\TheSnackTablesAreDressedIn3dTest` reads the 3-D floor's snack tables through
  * (`docs/design/FLOOR.md` § 10.6 item 1's `dressing3d`, § 6.6 item 2; card#13033). argv[2] is the client's `wire/`
- * directory (the shipped one or a MUTATED COPY of the tree); stdin carries `{ "scenes": [ { "run", "i", "scene" } ],
- * "themes": <dir> | null }` — scenes the harness's floor screen drew, and the theme tree to read every theme from (the
- * repository's unless a plant hands a copy) — and stdout is `{ "legs": { "<leg>": [defect, …] }, "printed": { … } }`.
+ * directory; stdin carries `{ "scenes": [ { "run", "i", "scene" } ] }` — scenes the harness's floor screen drew — and
+ * stdout is `{ "legs": { "<leg>": [defect, …] }, "printed": { … } }`.
  *
  * ⛔ IT DRIVES THE SHIPPED MODULES AND JUDGES WHAT THEY STAND: `floor/floor-world.js` lifts each scene, the shipped
  * `floor3d/furniture-placements.js` places its furniture with each registry theme's own `dressing3d()` in turn — every
@@ -34,12 +33,12 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const wire = process.argv[2];
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..');
-const { scenes, themes } = JSON.parse(readFileSync(0, 'utf8'));
+const { scenes } = JSON.parse(readFileSync(0, 'utf8'));
 const W = await import(pathToFileURL(join(wire, '..', 'floor', 'floor-world.js')).href);
 const { placementsOf, dressingOf, inputsOf } = await import(pathToFileURL(join(wire, '..', 'floor3d', 'furniture-placements.js')).href);
 const { partGeometry, DETAIL } = await import(pathToFileURL(join(wire, '..', 'floor3d', 'part-geometry.js')).href);
 const { DRESSED } = await import(pathToFileURL(join(REPO, 'resources', 'floor', 'models', 'kenney-furniture-kit', 'map.js')).href);
-const THEMES = themes ?? join(REPO, 'resources', 'floor', 'themes');
+const THEMES = join(REPO, 'resources', 'floor', 'themes');
 const registry = await import(pathToFileURL(join(THEMES, 'index.js')).href);
 const modules = Object.fromEntries(await Promise.all(registry.THEMES.map(async (t) => [t, await import(pathToFileURL(join(THEMES, t, 'theme.js')).href)])));
 /** Every colour a palette row holds, its lists flattened. */

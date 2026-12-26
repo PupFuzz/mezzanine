@@ -18,16 +18,13 @@ use Tests\TestCase;
  * agrees with itself, which is what `EveryFixtureSeatMatchesThePublishedSeatObjectTest` holds every
  * fixture to.
  *
- * ⛔ ONE TRIGGER, AND IT IS THE PROTOCOL'S (Appendix B row 9). The lobby used to fetch a snapshot of
- * its own for § 4.1's disagreement beside the protocol's; the double fetch that made is a RED here.
+ * ⛔ ONE TRIGGER, AND IT IS THE PROTOCOL'S (Appendix B row 9). A lobby
+ * that fetched a snapshot of its own for § 4.1's disagreement beside the protocol's would fetch twice.
  *
- * ⭐ `lobby_over`'s pair RESOLVES since Appendix B step 10 (card#7342): the one discovery fetch it
+ * ⭐ `lobby_over`'s pair RESOLVES: the one discovery fetch it
  * triggers reads a snapshot that omits `aimla-review`, and § 2.3 row 4's full-snapshot backstop removes
  * the desk the client should have lost on the announcement it missed — one record line, and the counts
- * agree. Until step 10 the pair STOOD after its fetch, and the budget-as-a-poll RED read that standing
- * pair; it now reads `lobby_persistent_unheld`, whose N < M disagreement stands because the snapshot it
- * fetches carries only the seat the client already holds (§ 4.1: "a disagreement still standing after
- * that fetch is rendered and not re-fetched").
+ * agree.
  */
 class TheLobbyNeverInventsACountTest extends TestCase
 {

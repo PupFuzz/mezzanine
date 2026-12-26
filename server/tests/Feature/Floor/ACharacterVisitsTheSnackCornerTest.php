@@ -20,12 +20,8 @@ use Tests\TestCase;
  * bodies and margins § 12 states, the later spots through `route.js`'s own `spotsNear()`, a walker's point through
  * `pointAt()`.
  *
- * ⛔ EACH RED IS A PLANT IN THE SHIPPED TREE (`test_red_*`), replayed against the run § 11 names for it and seen to break
- * that run's GREEN — the same defect list the GREEN asserts empty.
- *
  * ⛔ THE RECALL WALKS HOME. The operator ruled on § 14 item 44 Q2 (2026-11-02, *"Walk back"*): a walker recalled to work
- * mid-trip walks home along its route, the desk's facts rendering the new state at once. The design's Eleventh RED was the
- * walk; it is now the CUT — the trip ended on the recall and the character drawn at its desk on the applying render.
+ * mid-trip walks home along its route, the desk's facts rendering the new state at once.
  *
  * ⛔ A BUSY CHARACTER GOES TOO (card#12785, the operator's ruling of 2026-11-02): a `working` seat or intern takes its
  * break with a food thought over its head, its desk keeping every fact at the desk; `blocked` and the degraded states
@@ -1059,8 +1055,6 @@ class ACharacterVisitsTheSnackCornerTest extends TestCase
         $this->assertSame([], $this->askDefects());
     }
 
-    // ── RED — each a plant in the shipped tree ───────────────────────────────────────────────
-
     /** A copy of the shipped tree with each `[file, anchor, replacement]` applied, every anchor found exactly once. */
     private function planted(array ...$edits): string
     {
@@ -1472,9 +1466,9 @@ class ACharacterVisitsTheSnackCornerTest extends TestCase
         $this->assertSame([], $this->orderDefects());
     }
 
-    // ── card#12785 — REDs ───────────────────────────────────────────────────────────────────────────────────────────
+    // ── RED ───────────────────────────────────────────────────────────────────────────────────────────
 
-    /** Thirteenth RED — the bubble over the empty chair (card#12994): the away desk drawn keeping its task bubble. */
+    /** RED — the bubble over the empty chair (card#12994): the away desk drawn keeping its task bubble. */
     public function test_red_the_bubble_over_the_empty_chair(): void
     {
         $dir = $this->planted([self::IN_FLIGHT, "    return Object.freeze({ ...model, character: false, pose: 'empty-chair', bubble: null, held: null });",
@@ -1483,6 +1477,4 @@ class ACharacterVisitsTheSnackCornerTest extends TestCase
         $this->assertNotSame([], array_filter($this->busyDefects($dir), static fn ($d) => str_contains($d, 'draws its task bubble while its walker is away')),
             'a desk drawing its task bubble over its empty chair and the busy guard saw nothing');
     }
-
-    // ── card#13521 — REDs ───────────────────────────────────────────────────────────────────────────────────────────
 }

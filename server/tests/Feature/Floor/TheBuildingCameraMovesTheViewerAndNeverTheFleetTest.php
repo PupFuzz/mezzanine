@@ -34,14 +34,13 @@ use Tests\TestCase;
  * graph of each module the cab's door view imports (`DOOR_VIEW_ROOTS`), walked as roots beside it. Two things the
  * graph cannot see are held elsewhere: `lobby/main.js` holds the page's log without importing it, and
  * `LobbyPageWiringTest` holds it to handing that log to the screen and using it nowhere else; and a camera act writing a
- * row through the lobby's own set, on the one path, is caught by the replayed log (the planted *Fit the lobby* below).
+ * row through the lobby's own set, on the one path, is caught by the replayed log.
  * The walk reads, in each module's code (its comments blanked), every string-literal specifier after `from`, after a
  * bare `import` and inside `import(` (`Tests\Feature\Support\ModuleSpecifiers`) and follows each that starts `./` or `../`;
  * every other specifier is a DEFECT it cannot follow, never one it skips (card#7343 r2-1) — with ONE declared exception,
  * followed rather than skipped: `floor/cab-paint.js`'s `loadThemes()`, whose two dynamic imports load the asset
  * route's theme registry and the theme modules it names (the cab's palette, § 4.5, and the floor behind the cab's doors,
- * card#12987), are walked into `resources/floor/themes/` by name — every theme the registry's `THEMES` line names. Its REDs plant the import in
- * each form into the room's drawing (`lobby/building-scene.js`), each held to the reason it must red for.
+ * card#12987), are walked into `resources/floor/themes/` by name — every theme the registry's `THEMES` line names.
  *
  * ⚠ WHAT THIS DOES NOT HOLD: the room drawn as the reference's room and the directory painted on its board —
  * `Tests\Feature\Lobby\TheLobbyIsADrawnRoomTest`, where they are drawn — and the elevator's ride
@@ -170,20 +169,20 @@ class TheBuildingCameraMovesTheViewerAndNeverTheFleetTest extends TestCase
 
     // ── RED — each defect planted in the shipped module it would live in, and watched failing ──
 
-    /** § 11's sixth RED: a plaque linking to `/floor/{name}` rather than its key, the slug of the name (card#13117). */
+    /** RED — a plaque linking to `/floor/{name}` rather than its key, the slug of the name */
     public function test_red_the_name_in_the_link(): void
     {
         $dir = $this->mutatedModules(['../lobby/lobby-model.js', 'href: `/floor/${encodeURIComponent(floor)}`,', 'href: `/floor/${encodeURIComponent(name)}`,']);
 
-        $this->assertNotSame([], $this->plaqueDefects($this->replay(self::RUN, $dir)), 'the sixth RED (the name in the link) did not bite');
+        $this->assertNotSame([], $this->plaqueDefects($this->replay(self::RUN, $dir)), 'the RED (the name in the link) did not bite');
     }
 
-    /** § 11's seventh RED: the floor's desks drawn on its plaque. */
+    /** RED — the floor's desks drawn on its plaque. */
     public function test_red_the_desks_on_the_plaque(): void
     {
         $dir = $this->mutatedModules(['../lobby/lobby-model.js', 'held: seats.length,', "held: seats.length,\n        desks: seats,"]);
 
-        $this->assertNotSame([], $this->plaqueDefects($this->replay(self::RUN, $dir)), 'the seventh RED (the desks on the plaque) did not bite');
+        $this->assertNotSame([], $this->plaqueDefects($this->replay(self::RUN, $dir)), 'the RED (the desks on the plaque) did not bite');
     }
 
     /** A commented-out import is no import: the walk reads code, and documentation naming a module does not red. */

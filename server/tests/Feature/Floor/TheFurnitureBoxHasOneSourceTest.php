@@ -14,8 +14,7 @@ use Tests\TestCase;
  * imports it from disk; PHP reads it through `App\Floor\FurnitureBox`, for the console and for the floor
  * pages, which carry it to the browser (`AFloorIsDrawnWhenAnArtRequestFailsTest`). So what can drift is not a second copy — there is none —
  * but the two READERS: `node`'s `import` and PHP's strict parse of the declaration line. This test
- * holds them equal over the shipped file, and watches the comparison red on a module the two would
- * read differently.
+ * holds them equal over the shipped file.
  */
 class TheFurnitureBoxHasOneSourceTest extends TestCase
 {

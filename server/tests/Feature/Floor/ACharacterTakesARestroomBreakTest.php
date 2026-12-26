@@ -19,9 +19,6 @@ use Tests\TestCase;
  * gap* and *Restroom dwell* through this test's own copy of the character tree's seeded draw (held equal to the tree's
  * `draw()` through `walk-probe.mjs`), the threshold from § 12's *Restroom threshold* over the door tile the scene read, the
  * waiting spots through `route.js`'s own `spotsNear()`, a walker's point through `pointAt()`.
- *
- * ⛔ EACH RED IS A PLANT IN THE SHIPPED TREE (`test_red_*`), replayed against the run § 11 names for it and seen to break
- * that run's GREEN — the same defect list the GREEN asserts empty.
  */
 class ACharacterTakesARestroomBreakTest extends TestCase
 {
@@ -2051,7 +2048,7 @@ class ACharacterTakesARestroomBreakTest extends TestCase
         return $e['walker_key'] ?? $e['intern_key'] ?? $e['seat_id'];
     }
 
-    /** The lane defects over every frame of `$runs` (the shipped tree, or a planted copy), and the instants sampled. */
+    /** The lane defects over every frame of `$runs`, and the instants sampled. */
     private function laneRunDefects(array $runs): array
     {
         $defects = [];
@@ -2189,7 +2186,7 @@ class ACharacterTakesARestroomBreakTest extends TestCase
         $this->assertSame([], $this->lateDefects(null, ['lane-two-at-the-door', 'lane-straight-in']));
     }
 
-    // ── RED — each a plant in the shipped tree ───────────────────────────────────────────────
+    // ── RED ───────────────────────────────────────────────
 
     /** A copy of the shipped tree with each `[file, anchor, replacement]` applied, every anchor found exactly once. */
     private function planted(array ...$edits): string

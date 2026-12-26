@@ -27,9 +27,6 @@ use Tests\TestCase;
  * renderer's `paintCab` is `floor/cab-paint.js`'s own function — imported and handed on, as the 2-D painter hands it —
  * and no file of `floor3d/` draws a cab of its own.
  *
- * ⛔ THE CONTROLS plant each defect this file exists to catch, and watch it red: the doorway not a control (no role; no
- * keyboard route), a 3-D start arriving on the 2-D route, and a second cab drawing path.
- *
  * ⚠ WHAT A GREEN HERE IS NOT: a pointer's press on the drawn doorway (it needs WebGL), the cab dialog shown, or the
  * navigation a browser commits — `tools/design/floor3d.browser.mjs`'s `ride` row presses the doorway and reads the cab and
  * the navigation.
@@ -113,8 +110,6 @@ class TheThreeDFloorsRideIsNavigationTest extends TestCase
         $this->assertSame([], $this->cabDefects($this->floor3dSources()));
     }
 
-    // ── RED ──────────────────────────────────────────────────────────────────────────────────────
-
     // ── Helpers ──────────────────────────────────────────────────────────────────────────────────
 
     /** The rides run with the floor screen on the 3-D route, as `floor3d/main.js` starts it. */
@@ -135,7 +130,7 @@ class TheThreeDFloorsRideIsNavigationTest extends TestCase
         return array_values(array_filter($result['floor_renders'], static fn (array $r): bool => ($r['frame']['ride'] ?? null) !== null));
     }
 
-    /** `three-d-ride-probe.mjs` over the shipped tree, or a mutated copy of it. */
+    /** `three-d-ride-probe.mjs` over the shipped tree. */
     private function rideProbe(): array
     {
         return $this->probe([], null, __DIR__.'/three-d-ride-probe.mjs');

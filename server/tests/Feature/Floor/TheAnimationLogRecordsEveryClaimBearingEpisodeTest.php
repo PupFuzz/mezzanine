@@ -11,12 +11,8 @@ use Tests\TestCase;
  * `AnimationLogClassPopulationMatchesTheDocumentTest`'s.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- * ⛔ EVERY CHECK IS A DEFECT LIST, AND THE SAME LIST IS WHAT ITS CONTROL READS. Each bound is one
- * method returning the defects it finds in a module directory; the bound's test requires that list
- * to be empty on the shipped module, and `test_the_guard_goes_red_against_each_defect_it_exists_to_catch`
- * plants the defect the bound exists to refuse into a copy and requires the SAME method to name it.
- * A control that re-asserted the predicate in its own words would be a second copy of the check,
- * free to pass while the first had gone blind.
+ * ⛔ EVERY CHECK IS A DEFECT LIST: each bound is one method returning the defects it finds in the
+ * shipped module, and the bound's test requires that list to be empty.
  *
  * ⛔ A REFUSAL IS REQUIRED BY CLASS AND MESSAGE, AND THE LOG MUST NOT MOVE. "It threw" is not the
  * bound: a module that lost its episode guard still throws — a `TypeError` off an `undefined`

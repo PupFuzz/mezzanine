@@ -28,8 +28,7 @@ trait DrivesTheScene
     private static array $lastDrawn = [];
 
     /**
-     * A probe's answer over the last scene each of `$runs` drew (`lastDrawnScenes()`, read once per test class), its
-     * client modules `$dir`'s: `{ legs: { <leg>: [defect, …] }, printed }`.
+     * A probe's answer over the last scene each of `$runs` drew (`lastDrawnScenes()`, read once per test class): `{ legs: { <leg>: [defect, …] }, printed }`.
      *
      * @param  list<string>  $runs
      * @return array{legs: array<string, list<string>>, printed: array<string, mixed>}
@@ -66,7 +65,7 @@ trait DrivesTheScene
 
     /**
      * The last scene each run drew, as the probes over the floor screen's scenes take them: `run`, the render's index `i`
-     * and its `scene`, drawn by the client modules `$dir`'s.
+     * and its `scene`.
      *
      * @param  list<string>  $runs
      * @return list<array{run: string, i: int, scene: array<string, mixed>}>

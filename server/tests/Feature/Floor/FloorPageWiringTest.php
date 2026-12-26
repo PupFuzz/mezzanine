@@ -9,9 +9,8 @@ use Tests\TestCase;
 
 /**
  * **The floor page's own gate** — `docs/design/FLOOR.md` Appendix B row 8: "every element the DOM
- * entry addresses exists on the Blade view and every element the view declares is written into, the
- * view serves the entry as a module whose every import resolves, and a control plants each defect
- * the check exists to catch and watches it red". Shaped like `Tests\Feature\Lobby\LobbyPageWiringTest`.
+ * entry addresses exists on the Blade view and every element the view declares is written into, and the
+ * view serves the entry as a module whose every import resolves". Shaped like `Tests\Feature\Lobby\LobbyPageWiringTest`.
  * card#7341 step 8.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -37,8 +36,8 @@ use Tests\TestCase;
  * `wire/camera-gestures.js` (the lobby's too since card#7343 r1; the pan and the pinch card#11045's)
  * and the keyboard and the zoom buttons through `wire/camera-keys.js` (the lobby's too since card#7343
  * r2-2) — the rules of both — `deltaMode` and `ctrlKey`, the primary button only, the end on a
- * `pointercancel` or a buttonless move, which key zooms and which way an arrow pans — are held and
- * planted by `TheCameraWireIsOneForEveryPageTest`, and here only that the entry hands those modules its
+ * `pointercancel` or a buttonless move, which key zooms and which way an arrow pans — are held
+ * by `TheCameraWireIsOneForEveryPageTest`, and here only that the entry hands those modules its
  * drawing, its zoom buttons and the screen's acts, with no copy of its own — and the fit-floor control
  * and a resize (which
  * re-shows the camera at once, stopping a glide) to the screen's camera acts — a camera no event

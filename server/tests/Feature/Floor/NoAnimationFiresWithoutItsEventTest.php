@@ -236,7 +236,7 @@ class NoAnimationFiresWithoutItsEventTest extends TestCase
     }
 
     /**
-     * ⛔ SECOND RED — THE LOOP RATE DRIVEN FROM `open_calls`, a *busier seats type faster* change that
+     * ⛔ RED — THE LOOP RATE DRIVEN FROM `open_calls`, a *busier seats type faster* change that
      * looks like a feature. § 6.1 rule 2 fixes the rate for every claim-bearing loop on the floor and
      * every seat, so the assertion is that the frame interval is CONSTANT across every seat and every
      * fixture. A rate that varies is a quantity the wire never sent (§ 6.3's third forbidden form).

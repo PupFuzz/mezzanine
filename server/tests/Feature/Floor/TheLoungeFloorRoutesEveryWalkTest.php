@@ -41,11 +41,6 @@ use Tests\TestCase;
  * ⛔ THE FRONT IS THE SEAT's (plan § 15.7): the couch-step guard reads each seat's front along the facing its desk
  * declares, and a fixture desk whose seat faces sideways — which no layout ships — routes its intern on and off that seat
  * from its front cell along the facing, over no cell of its couch.
- *
- * ⛔ EACH RED IS A PLANT seen to break the GREEN it guards: the PM office's doorway walled shut (the PM's walks stop
- * routing), the restroom door moved under a desk (the placement rule refuses it), the router before card#13033 — an
- * intern's own desk open on its stool's row alone, and no step — which walks every intern along its row across the couch,
- * and the front cell found down the screen whatever the seat declares, which steps the sideways seat on from below.
  */
 class TheLoungeFloorRoutesEveryWalkTest extends TestCase
 {
@@ -62,7 +57,7 @@ class TheLoungeFloorRoutesEveryWalkTest extends TestCase
         return (string) realpath(base_path('../resources/floor/default.tmj'));
     }
 
-    /** @var array<string, array<string, mixed>> one probe per map and plant, shared across this class's tests */
+    /** @var array<string, array<string, mixed>> one probe per map, shared across this class's tests */
     private static array $walked = [];
 
     /** @return array<string, mixed> every walk of a floor (`walk-probe.mjs`'s `walks`), its map mirrored in x where asked */
@@ -398,9 +393,6 @@ class TheLoungeFloorRoutesEveryWalkTest extends TestCase
         $this->assertSame([], $this->walkDefects(['walks' => $walks] + $floor));
     }
 
-    // ── The REDs ────────────────────────────────────────────────────────────────────────────────
-
-    /** The restroom door moved onto a desk: the placement guard refuses it. */
     /**
      * Plan § 15.7 slice 1 — THE FRONT IS THE SEAT's: `walk-probe.mjs`'s `seat-facing` fixture, a desk whose one intern
      * seat faces `$facing` with its couch laid along it — sideways, which no layout ships, so the router's axis can only

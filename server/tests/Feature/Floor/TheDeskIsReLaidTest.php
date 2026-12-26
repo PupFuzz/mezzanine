@@ -19,8 +19,6 @@ use Tests\TestCase;
  * ⛔ THE PAINT ORDER IS READ OFF WHAT THE PAINTER PAINTS (`painter-probe.mjs`, which consumes the painted
  * nodes in element order and reds when a fact's node precedes an art node), and the ink off what the
  * painter's stylesheet names — `public/css/mezzanine.css`'s tokens, through `painter.js`'s rules.
- *
- * Every RED is planted in the shipped module the defect would live in, a mutated copy of the tree.
  */
 class TheDeskIsReLaidTest extends TestCase
 {
@@ -95,8 +93,6 @@ class TheDeskIsReLaidTest extends TestCase
         $this->assertSame([], $this->inkDefects($this->jsRoot().'/floor/painter.js'));
         $this->assertSame([], $this->plateInkDefects($this->jsRoot().'/floor/painter.js'));
     }
-
-    // ── RED ───────────────────────────────────────────────────────────────────────────────────────
 
     // ── the legs ──────────────────────────────────────────────────────────────────────────────────
 
@@ -334,7 +330,7 @@ class TheDeskIsReLaidTest extends TestCase
 
         $defects = [];
 
-        // The lit screen alone: since card#12187 no state draws a dimmed screen (FLOOR.md § 10.6), so its RED is retired.
+        // The lit screen alone: no state draws a dimmed screen (FLOOR.md § 10.6).
         foreach (['on' => 'lit-on'] as $lit => $class) {
             $ink = preg_match('/\.t-monitor-text\.'.$class.'\{fill:var\(--([a-z0-9-]+)\)\}/', $style, $a) === 1 ? $a[1] : null;
             $fill = preg_match('/\.monitor\.'.$class.'\{fill:var\(--([a-z0-9-]+)\)\}/', $style, $b) === 1 ? $b[1] : null;

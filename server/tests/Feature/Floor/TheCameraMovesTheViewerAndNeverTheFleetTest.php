@@ -27,7 +27,7 @@ use Tests\TestCase;
  *
  * ⚠ WHAT THIS DOES NOT HOLD, AND WHERE IT IS: what a list-view row SAYS — the `fold_lag` seat's lag
  * line, the `catching_up` seat's currency label, the `config_invalid` seat's *sending nothing* note,
- * and § 11's fifth RED — is the list module's (row 15's list view, built beside `desk/desk-render.js`
+ * — is the list module's (row 15's list view, built beside `desk/desk-render.js`
  * with its own guard). This test holds that in a small window the route draws a desk for every seat
  * AND carries the desk models the list view's rows are built from, one per seat.
  *
@@ -206,8 +206,6 @@ class TheCameraMovesTheViewerAndNeverTheFleetTest extends TestCase
     {
         $this->assertSame([], $this->measurementDefects($this->floorRun(self::PAGE), $this->floorMd()));
     }
-
-    // ── RED — each defect planted in the shipped module it would live in, and watched failing ──
 
     // ── The checks ─────────────────────────────────────────────────────────────────────────────
 

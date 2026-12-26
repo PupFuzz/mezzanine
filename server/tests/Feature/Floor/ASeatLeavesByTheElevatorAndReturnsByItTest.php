@@ -23,10 +23,6 @@ use Tests\TestCase;
  * length; the cells a path may not enter are the map's `wall` and standing tiles as `walk-probe.mjs` resolves them
  * through the scene's tile reader, and the desks the scene drew — so nothing here is a copy free to agree with a wrong
  * module.
- *
- * ⛔ EACH RED IS A PLANT IN THE SHIPPED TREE, replayed against the run § 11 names for it, and seen to
- * break that run's GREEN (`test_red_*`). § 11's *Caught by* lists every run a plant breaks; each test
- * below drives the first of them.
  */
 class ASeatLeavesByTheElevatorAndReturnsByItTest extends TestCase
 {
@@ -1880,7 +1876,7 @@ class ASeatLeavesByTheElevatorAndReturnsByItTest extends TestCase
         }
     }
 
-    // ── The REDs: each plant, replayed against the run § 11 names, breaks that run's GREEN ─────
+    // ── The shipped default's corners ────────────────────────────────────────────────────────────
 
     /** H5 over the shipped default's routes of every desk object. */
     private function shippedCornerDefects(array $shipped): array

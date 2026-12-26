@@ -14,11 +14,7 @@ use Tests\TestCase;
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ THE SHIPPED MODULES, UNDER `node`, WITH STAND-IN ELEMENTS AND A STUBBED FRAME CLOCK
- * (`camera-wire-probe.mjs`). These files were exercised by nothing until this: the gestures and the keys
- * lived inline in the floor page's DOM entry (and the gestures in the lobby's too), checked only as source
- * lines by the pages' wiring tests, and the glide was the browser's frame clock. Each defect below is
- * planted in the shipped file and watched red — the floor's own keyboard and zoom-button checks among
- * them, moved here with the code they check (card#7343 r2-2).
+ * (`camera-wire-probe.mjs`).
  *
  * ⛔ THE WHEEL CHOOSES BY `ctrlKey`, AND TWO FINGERS PINCH (§ 4.5, the operator's ruling of 2026-10-01 on
  * card#11045): a plain wheel is the screen's `pan()` with its `deltaX`, `deltaY` and `deltaMode`; a
@@ -29,7 +25,7 @@ use Tests\TestCase;
  * Safari's trackpad pinch, its own `gesture*` events (card#11045 PR-C), is a `pinch()` about the cursor by
  * each scale over the last, taken from the page so Safari sends no Ctrl+wheel after it; a touch pinch iOS
  * also reports as gesture events zooms once, by its pointers; and a lobby mid-ride takes the gesture as it
- * takes the wheel. Each rule is planted out in the shipped module and watched red.
+ * takes the wheel.
  *
  * ⛔ NOTHING FRAMED, NOTHING TAKEN (card#7343 r4b, the seat's ruling, widening r3b's on the wheel): over a
  * drawing whose camera frames nothing — the uncomposed lobby, whose list flows in the page — every event is
@@ -37,9 +33,8 @@ use Tests\TestCase;
  * the click after a drag, and the arrow and zoom keys, a capture a pan took being released at the move;
  * and nothing of the camera is offered — the zoom buttons, the page's framing control and its gesture hint hidden, the
  * drawing no tab stop and naming no `aria-keyshortcuts` — with an unchanged offer written nowhere
- * (`offerKeys()`; card#7343 comment 7692). Each gate is planted out alone and watched red on its own
- * step of `unframedDefects()`, and planted always-shut and watched red on the framed checks, which are the
- * controls that a framed drawing keeps every behaviour.
+ * (`offerKeys()`; card#7343 comment 7692). `unframedDefects()` reads each gate at its own
+ * step, and the framed checks hold that a framed drawing keeps every behaviour.
  *
  * ⛔ A PRESS NEVER DRAGS AN ELEMENT OUT AND NEVER SELECTS TEXT (card#7343 r2-3): a `dragstart` in the
  * drawing is refused, and the drawing is `user-select: none` from a primary press until it ends — and
@@ -308,8 +303,6 @@ class TheCameraWireIsOneForEveryPageTest extends TestCase
         return $defects;
     }
 
-
-
     // ── The framing gate ───────────────────────────────────────────────────────────────────────
 
     /**
@@ -566,7 +559,7 @@ class TheCameraWireIsOneForEveryPageTest extends TestCase
 
         $defects = [];
 
-        // Each check reds on its gate's step: its own name, or the step it names as its fourth member.
+        // Each defect names its gate's step: its own name, or the step it names as its fourth member.
         foreach ($checks as $name => $check) {
             [$mode, $framed, $steps] = $check;
             $step = $check[3] ?? $name;
