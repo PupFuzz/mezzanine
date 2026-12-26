@@ -55,19 +55,6 @@ final class Draw
         return self::mix32(self::fnv1a32($key.'#'.$field));
     }
 
-    /**
-     * `seed.js`'s `pick(key, field, choices)`.
-     *
-     * @template T
-     *
-     * @param  list<T>  $choices
-     * @return T
-     */
-    public static function pick(string $key, string $field, array $choices): mixed
-    {
-        return $choices[self::draw($key, $field) % count($choices)];
-    }
-
     /** The low 32 bits of `$a * $b`, for two uint32 values, without leaving the integer range. */
     private static function imul(int $a, int $b): int
     {
