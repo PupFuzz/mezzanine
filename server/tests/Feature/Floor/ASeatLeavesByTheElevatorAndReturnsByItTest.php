@@ -501,8 +501,8 @@ class ASeatLeavesByTheElevatorAndReturnsByItTest extends TestCase
         foreach ($this->instants($walk) as $t) {
             $p = $this->feetAt($walk, $t);
 
-            // In the cab the feet are on the cab's floor behind the leaves, never on the floor's grid (card#12744):
-            // `ChecksTheElevatorQueue`'s `cabDefects()` holds them there.
+            // In the cab the feet are on the cab's floor behind the leaves, never on the floor's grid (card#12744);
+            // `cabDefects()` holds them there over the runs of `test_green_no_walker_jumps_between_renders`.
             if ($p['where'] === 'cab') {
                 continue;
             }
@@ -729,13 +729,15 @@ class ASeatLeavesByTheElevatorAndReturnsByItTest extends TestCase
     }
 
     /**
-     * card#12705 review round 1, STILL: no walker's drawn position changes between two consecutive renders — in the queue
-     * runs, and in queue-return-after-boarding, where an arrival's leaves open while a departure is already in the cab:
-     * the walker that has stepped in stays in, and the queue keeps its spacing and boards together.
+     * No walker's drawn position changes between two consecutive renders — in the queue runs, and in
+     * queue-return-after-boarding, where an arrival's leaves open while a departure is already in the cab: the walker that
+     * has stepped in stays in. In each of them nobody waits on another or in front of the doors, nobody steps in on a rider
+     * stepping out, riders stand apart on the cab's floor, and the queue boards one at a time.
      */
     public function test_green_no_walker_jumps_between_renders(): void
     {
         $compared = 0;
+        $pairs = ['waiting' => 0, 'crossing' => 0, 'riding' => 0];
 
         foreach (['two-walkers', 'mass-departure', 'crossing', 'queue-return-after-boarding', 'lane-arrival-meets-queue'] as $run) {
             $drawn = $this->drawn($this->floorRun($run));
@@ -745,22 +747,20 @@ class ASeatLeavesByTheElevatorAndReturnsByItTest extends TestCase
             // card#12466: the committed past AT-D3-36 holds — no walker jumps or vanishes, the leaves keep their motion.
             $this->assertSame([], $this->committedPastDefects($drawn)[0], "[{$run}] the committed past broke");
 
+            [$defects, $read] = $this->elevatorDefects($drawn);
+            $this->assertSame([], $defects, "[{$run}]");
+
+            foreach ($read as $kind => $n) {
+                $pairs[$kind] += $n;
+            }
+
             foreach ($drawn as $r) {
-                $this->assertSame([], [...$this->queueSpacingDefects($r['frame'], $this->queueSpacing())[0], ...$this->boardingDefects($r['frame'], $this->door())[0]],
-                    "[{$run}] at {$r['at']} ms ({$r['trigger']})");
+                $this->assertSame([], $this->boardingDefects($r['frame'], $this->door())[0], "[{$run}] at {$r['at']} ms ({$r['trigger']})");
             }
         }
 
         $this->assertGreaterThan(0, $compared, 'no walk was drawn on two renders — the runs\' premise is broken');
-    }
-
-    /** § 12's *Queue spacing*: the shipped walker's drawn width plus *Walker clearance*'s side margin. */
-    private function queueSpacing(): float
-    {
-        $this->assertSame(1, preg_match('/^\| \*\*Walker clearance\*\* \| \*\*(\d+) px beside;/m', $this->floorMd(), $m),
-            '§ 12 carries no *Walker clearance* row in the form this test reads');
-
-        return (float) $this->shipped()['body']['w'] + (int) $m[1];
+        $this->assertGreaterThan(0, min($pairs), 'no two waited, crossed at the doors or rode together — the runs\' premise is broken: '.json_encode($pairs));
     }
 
     public function test_green_reduced_motion(): void

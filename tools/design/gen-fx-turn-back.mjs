@@ -368,6 +368,17 @@ for (const [name, at, where, what] of lone) {
     '`offline` half-way along its walk to the desk, `working` again while it waits at the elevator, and `offline` again half-way along its walk home');
 }
 
+// ── a turn whose frames end part-way through a frame, where an end instant read two ways re-arms the holder's
+// end timer at 0 ms for ever.
+{
+    const base = runs['turn-in-closing-cab'];
+    const last = base.messages.filter((m) => m.envelope.t === 'seat.delta').at(-1);
+    const at = last.at_ms + 300;
+
+    add('turn-out-mid-frame', make(base, [delta(at, 'aimla-impl-1', last.envelope.state_version + 1, STALE, lc)], '', at + 30000));
+    notes['turn-out-mid-frame'] = `turn-in-closing-cab, then \`aimla-impl-1\` \`working → stale\` again at ${at} ms, 300 ms after its return and inside the turn-round that return drew: it turns from where it is, and the run ends — its turn-round ends part-way through a frame, where the holder's end instant must be read one way or its end timer re-arms at 0 ms for ever.`;
+}
+
 // ── the late viewer: a page loaded during turn-mid-floor's walk home. ───────────────────────────────────────────────────────
 {
     const t = inLeg(alone, isLeg('walk'), 0.5);

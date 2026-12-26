@@ -441,6 +441,30 @@ class AnInternRidesTheElevatorTest extends TestCase
         $this->assertGreaterThan(0, $compared, 'no intern walk was drawn on two renders — the runs\' premise is broken');
     }
 
+    // ── GREEN — several at once (item 14); reduced motion ────────────────────────────────────
+
+    /** two-interns: the interns leaving together wait apart, clear of the doors, and stand apart in the cab. */
+    public function test_green_interns_leaving_together_keep_their_places(): void
+    {
+        [$defects, $pairs] = $this->elevatorDefects($this->drawn($this->floorRun('two-interns')));
+
+        $this->assertSame([], $defects);
+        $this->assertGreaterThan(0, min($pairs['waiting'], $pairs['riding']), 'no two interns waited, or rode, together — the run\'s premise is broken');
+    }
+
+    public function test_green_reduced_motion(): void
+    {
+        $result = $this->floorRun('two-interns', null, ['reduce' => true]);
+        $rows = $this->rows($result, self::IMPL_1, ['A10']);
+
+        $this->assertNotSame([], $rows, 'the reduced replay wrote no A10 row');
+        $this->assertSame([false], array_values(array_unique(array_column($rows, 'motion'))), 'an A10 row under reduce has motion');
+
+        foreach ($this->drawn($result) as $r) {
+            $this->assertSame([], [...$this->internWalks($r['frame']), ...$r['frame']['scene']['doors']], "at {$r['at']} ms the reduced replay draws an intern walking or the leaves opening");
+        }
+    }
+
     // ── GREEN — the slots (item 13) ──────────────────────────────────────────────────────────
 
     public function test_green_each_intern_keeps_its_slot(): void

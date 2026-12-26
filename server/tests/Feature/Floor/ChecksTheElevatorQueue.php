@@ -621,6 +621,46 @@ trait ChecksTheElevatorQueue
         return ['x' => $e['seam'] - $w / 2, 'y' => $e['y'] + $e['h'], 'w' => $w, 'h' => $body['h']];
     }
 
+    /**
+     * What a viewer at the elevator would see go wrong over every frame a run drew: two waiting closer than *Queue spacing*
+     * (`queueSpacingDefects()`), one waiting in front of the doors or boarding into a rider still stepping out
+     * (`laneDefects()`), two riders on one spot of the cab or one off its floor (`cabDefects()`) — and how many pairs of
+     * waiters, of rider and boarder, and of riders were read.
+     *
+     * @param  list<array<string, mixed>>  $drawn
+     * @return array{0: list<string>, 1: array{waiting: int, crossing: int, riding: int}}
+     */
+    private function elevatorDefects(array $drawn): array
+    {
+        [$body, $margin, $apart] = [$this->seatBody(), $this->clearanceMargin(), $this->cabApart()];
+        $defects = [];
+        $pairs = ['waiting' => 0, 'crossing' => 0, 'riding' => 0];
+
+        foreach ($drawn as $r) {
+            $read = [
+                'waiting' => $this->queueSpacingDefects($r['frame'], $body['w'] + $margin),
+                'crossing' => $this->laneDefects($r['frame'], $this->elevatorLaneOf($r['frame'], $body, $margin)),
+                'riding' => $this->cabDefects($r['frame'], $apart, $this->cabFloor($r['frame'])),
+            ];
+
+            foreach ($read as $kind => [$found, $n]) {
+                $pairs[$kind] += $n;
+                array_push($defects, ...array_map(static fn (string $d): string => "at {$r['at']} ms ({$r['trigger']}): {$d}", $found));
+            }
+        }
+
+        return [$defects, $pairs];
+    }
+
+    /** § 12's *Character rect*: a seat's drawn body, px. @return array{w: float, h: float} */
+    private function seatBody(): array
+    {
+        $this->assertSame(1, preg_match('/^\| \*\*Character rect\*\* \| \*\*([\d.]+) × ([\d.]+)\*\* px \|/m', $this->floorMd(), $m),
+            '§ 12 carries no *Character rect* row in the form this test reads');
+
+        return ['w' => (float) $m[1], 'h' => (float) $m[2]];
+    }
+
     /** § 12's *Walker clearance* side margin, px. */
     private function clearanceMargin(): float
     {

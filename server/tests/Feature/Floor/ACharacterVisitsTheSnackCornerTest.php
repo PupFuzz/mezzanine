@@ -413,6 +413,25 @@ class ACharacterVisitsTheSnackCornerTest extends TestCase
         $this->assertSame([], $this->cornerDefects());
     }
 
+    /** two-visitors: two visitors away at one time stand at least a seat's drawn width and its side margin (§ 12) apart. */
+    public function test_green_two_visitors_never_stand_on_one_point(): void
+    {
+        $this->assertSame(1, preg_match('/^\| \*\*Character rect\*\* \| \*\*([\d.]+) × [\d.]+\*\* px \|/m', $this->floorMd(), $w), '§ 12 carries no *Character rect* row in the form this test reads');
+        $this->assertSame(1, preg_match('/^\| \*\*Walker clearance\*\* \| \*\*(\d+) px beside;/m', $this->floorMd(), $m), '§ 12 carries no *Walker clearance* row in the form this test reads');
+        $pairs = 0;
+
+        foreach ($this->drawn($this->snackRun('two-visitors')) as $r) {
+            $at = array_column(array_column($this->trips($r['frame']), 'spot'), 'at');
+
+            if (count($at) === 2) {
+                $pairs++;
+                $this->assertGreaterThanOrEqual((float) $w[1] + (int) $m[1], hypot($at[0]['x'] - $at[1]['x'], $at[0]['y'] - $at[1]['y']), "at {$r['at']} ms the two visitors stand on each other");
+            }
+        }
+
+        $this->assertGreaterThan(0, $pairs, 'no frame draws both visitors — the run\'s premise is broken');
+    }
+
     public function test_green_reduced_motion(): void
     {
         foreach (['idle-trip', 'intern-trip', 'two-visitors', 'recall-mid-trip', 'busy-trip'] as $run) {

@@ -515,7 +515,7 @@ class ACharacterTakesARestroomBreakTest extends TestCase
         $this->assertSame([], $this->arrivalDefects());
     }
 
-    // ── GREEN — no door, no route; reduced motion ──────────────────────────────────────────
+    // ── GREEN — no door, no route ──────────────────────────────────────────
 
     /** @return list<string> */
     private function doorDefects(): array
@@ -561,6 +561,68 @@ class ACharacterTakesARestroomBreakTest extends TestCase
     {
         $this->assertSame([], $this->doorDefects());
     }
+
+    // ── GREEN — one at a time; the recall ──────────────────────────────────────────────────
+
+    /** two-at-the-door: at no instant are two characters inside, read off every pair of visits a frame draws. */
+    public function test_green_never_two_inside_at_once(): void
+    {
+        $pairs = 0;
+
+        foreach ($this->drawn($this->restroomRun('two-at-the-door')) as $r) {
+            $inside = [];
+
+            foreach ($this->visits($r['frame']) as $v) {
+                $leg = $this->legsOf($v)['inside'];
+                $from = $leg['start'] * self::FRAME - $v['elapsed_ms'];
+                $inside[] = [$from, $from + $leg['frames'] * self::FRAME, $v['walker_key']];
+            }
+
+            foreach ($inside as $i => $a) {
+                foreach (array_slice($inside, $i + 1) as $b) {
+                    $pairs++;
+                    $this->assertFalse($a[0] < $b[1] && $b[0] < $a[1], "at {$r['at']} ms {$a[2]} and {$b[2]} are inside together");
+                }
+            }
+        }
+
+        $this->assertGreaterThan(0, $pairs, 'no frame draws two visits — the run\'s premise is broken');
+    }
+
+    /**
+     * recall-inside: the seat goes `blocked` while its character is inside. The character walks home before its dwell would
+     * have ended and is drawn at its desk, and the sign, occupied until the recall, reads free from its leaving on.
+     */
+    public function test_green_a_recalled_character_leaves_and_the_sign_reads_free(): void
+    {
+        $drawn = $this->drawn($this->restroomRun('recall-inside'));
+        $dwellEnds = null;
+        $occupied = false;
+        $home = null;
+
+        foreach ($drawn as $r) {
+            $visit = $this->visits($r['frame'], self::IMPL_2)[0] ?? null;
+
+            if ($r['frame']['desks']['desks'][self::IMPL_2]['render_state']['value'] !== 'blocked') {
+                $occupied = $occupied || $this->door($r['frame'])['occupied_now'];
+                $dwellEnds = $visit === null ? $dwellEnds : $this->startedAt($visit, $r['at']) + ($visit['occupied']['start'] + $visit['occupied']['frames']) * self::FRAME;
+            } elseif ($visit !== null && $visit['leg_kind'] !== 'restroom') {
+                $home ??= $r['at'];
+            }
+
+            if ($home !== null) {
+                $this->assertFalse($this->door($r['frame'])['occupied_now'], "at {$r['at']} ms the sign reads occupied after the character left");
+            }
+        }
+
+        $this->assertTrue($occupied, 'the sign never read occupied before the recall — the run\'s premise is broken');
+        $this->assertNotNull($home, 'the recalled character is never drawn walking home');
+        $this->assertLessThan($dwellEnds, $home, 'the recalled character stays its whole dwell inside');
+        $this->assertSame([], $this->visits(end($drawn)['frame'], self::IMPL_2), 'the recalled character is still away at the run\'s end');
+        $this->assertTrue($this->drawsCharacter(end($drawn)['frame'], self::IMPL_2), 'the recalled character is not at its desk at the run\'s end');
+    }
+
+    // ── GREEN — reduced motion ───────────────────────────────────────────────────────────────
 
     public function test_green_reduced_motion(): void
     {
