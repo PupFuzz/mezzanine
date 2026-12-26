@@ -1800,8 +1800,8 @@ the close and by every repaint. A repaint moves focus that is in the panel only 
 disables the control that had it — *Older activity* on the last page, *Post* while its post is out or once
 the desk's card has ended, an empty message box when that card ends — and then to the panel. Escape in the elevator's cab is the cab's
 ([§ 4.5](#45-the-viewport-rule-and-the-camera)), and in an input method's composition the composition's.
-On the 3-D floor, focus handed back by a close does not move the camera, which a keyboard focus on a
-desk's name otherwise does.
+On the 3-D floor, a keyboard focus on a desk's name moves the camera to the desk. A mouse or touch press on
+the name does not, and neither does the focus a close hands back.
 
 **The desk's render, the unrecognised values, the open-call count, the monitor and the badge ids are read
 off the seat object alone**, so each draws whether or not the detail request answered

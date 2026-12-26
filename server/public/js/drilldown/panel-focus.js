@@ -75,7 +75,11 @@ export class PanelFocus {
         }
     }
 
-    /** The panel closed: the focus it held goes to the first of its places the browser will focus. */
+    /**
+     * The panel closed: the focus it held goes to the first of its places the browser will focus. The panel carries
+     * `data-handing-back` meanwhile, for a place that answers a focus: the browser has already dropped the hidden panel's
+     * focus by then, so the place's focus event names no `relatedTarget`.
+     */
     close() {
         const held = this.#panel.contains(this.#document.activeElement);
 
@@ -84,12 +88,14 @@ export class PanelFocus {
         if (held) {
             const pressed = this.#opener.seatId === this.#seat ? this.#opener.place : null;
 
+            this.#panel.dataset.handingBack = '';
             // The list is below the drawing, out of the window by then: only its row is scrolled to.
             [pressed, ...this.#places(this.#seat)].some((place) => {
                 place?.focus({ preventScroll: place !== pressed });
 
                 return place !== null && this.#document.activeElement === place;
             });
+            delete this.#panel.dataset.handingBack;
         }
     }
 }

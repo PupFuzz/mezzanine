@@ -975,7 +975,8 @@ recorded on the card*.
    dropped → the shell's frame rate); the walk fixture's walker changes position between two frames with motion on
    and not under the shell's reduced-motion emulation, and **its pose at a frame is the clip's pose at that frame's
    `T`** (plant: the mixer advanced by a delta → a stalled frame drifts the pose); a Tab onto a desk label moves the
-   target to its desk. `--selftest` plants each seen red; `--out` saves a picture for the operator's reading.
+   target to its desk, and a mouse or touch press on one opens the desk's panel and moves nothing (the `name-press` row;
+   plant: a press's focus moving the camera). `--selftest` plants each seen red; `--out` saves a picture for the operator's reading.
 
 ## 9. The slice plan, for the coder
 

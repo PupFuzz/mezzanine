@@ -14,7 +14,8 @@
  *
  * ⛔ EVERY STRING IS THE WORLD's, which are the scene's (the status the screen's strings, the operator's Q4 answer): this
  * file writes them and decides none. The name is a link to the desk's drill-down, and a plain click opens the panel in
- * place, as the 2-D floor's desks do; focusing it is handed to the renderer, which moves the camera's target to it.
+ * place, as the 2-D floor's desks do; the keyboard's focus on it is handed to the renderer, which moves the camera's
+ * target to it, and a press's is not.
  *
  * ⛔ THE STATUS AND THE BUBBLE STAND BESIDE THEIR SITTER, ON THE VIEWER's RIGHT: each anchor carries a reach
  * (`floor-world.js`'s `anchorPoint()`), its point is moved that far along the camera's right on every frame (`place()`),
@@ -83,8 +84,8 @@ function linesOf(label) {
  * @param {object} group the scene's `Group` the label objects stand in
  * @param {{select: function(string): void, link: function(string): string,
  *          focused: function({x: number, z: number}, string): void, ride: function(): void}} hooks
- *        open a desk's panel, the desk's drill-down URL, a control taking focus — the point on the floor it stands over
- *        and what it is (a desk's seat, the elevator) — and the elevator's press
+ *        open a desk's panel, the desk's drill-down URL, a control taking the keyboard's focus — the point on the floor it
+ *        stands over and what it is (a desk's seat, the elevator) — and the elevator's press
  */
 export function floorLabels(container, group, { select, link, focused, ride }) {
     const document = container.ownerDocument;
@@ -123,9 +124,11 @@ export function floorLabels(container, group, { select, link, focused, ride }) {
                 event.preventDefault();
                 select(desk.seat_id);
             });
-            element.addEventListener('focus', (event) => {
-                // Focus a closing panel hands back is not the reader going to the desk: the view stays where he left it.
-                if (event.relatedTarget?.closest('#floor-panel[hidden]')) {
+            element.addEventListener('focus', () => {
+                // Only the keyboard's focus is the reader going to the desk. A press focuses the name too, and a camera moved
+                // then takes the name from under the pointer before its release, which loses the click. Focus a closing panel
+                // hands back leaves the view where the reader left it.
+                if (!element.matches(':focus-visible') || document.querySelector('#floor-panel[data-handing-back]') !== null) {
                     return;
                 }
 
