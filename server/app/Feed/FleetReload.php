@@ -35,9 +35,6 @@ final class FleetReload implements FeedMessage
     /** @return array<string, mixed> */
     public function body(): array
     {
-        // `feed_version` appears TWICE by § 8.3's own construction — once in the envelope every
-        // message carries, and once as this message's declared payload member. Same constant, so
-        // they cannot disagree; both are kept because § 8.3's Payload column lists it.
-        return ['feed_version' => self::FEED_VERSION, 'reason' => $this->reason];
+        return ['reason' => $this->reason];
     }
 }
