@@ -2,7 +2,6 @@
 
 namespace App\Models;
 
-// use Illuminate\Contracts\Auth\MustVerifyEmail;
 use App\Auth\AccountSessions;
 use App\Auth\RememberedBrowser;
 use App\Auth\TwoFactorIssuer;
@@ -89,7 +88,6 @@ class User extends Authenticatable
     protected function casts(): array
     {
         return [
-            'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'two_factor_confirmed_at' => 'datetime',
             'retired_at' => 'datetime',
