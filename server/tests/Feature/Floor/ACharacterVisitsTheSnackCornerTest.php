@@ -1020,6 +1020,59 @@ class ACharacterVisitsTheSnackCornerTest extends TestCase
         }
     }
 
+    /**
+     * The instant `idle-trip`'s first trip starts, and what asking for the 1 s tick's scene (`sceneView()`) at it, a
+     * second before and a second after does to the run. At that instant the ask runs before the walk-end timer that is
+     * due at it, so an ask that decided the break would be seen here first.
+     *
+     * @return list<string>
+     */
+    private function askDefects(?string $dir = null): array
+    {
+        $defects = [];
+        [, $trip, $drawnAt] = $this->firstTrip($this->snackRun('idle-trip'), self::IMPL_2);
+        $starts = (int) ($drawnAt - $trip['elapsed_ms']);
+        $quiet = $this->snackRun('idle-trip', $dir);
+        $asked = $this->snackRun('idle-trip', $dir, ['scene_asks' => array_map(
+            static fn (int $at): array => ['at_ms' => $at], [$starts - 1000, $starts, $starts + 1000])]);
+        $walks = fn (array $scene): bool => $this->trips(['scene' => $scene], self::IMPL_2) !== [];
+
+        $this->assertCount(3, $asked['scene_asks'], 'the run asked for no scene');
+
+        foreach (['floor_renders', 'animation_log'] as $what) {
+            if ($asked[$what] != $quiet[$what]) {
+                $defects[] = "asking for the scene changes the run's `{$what}`";
+            }
+        }
+
+        if ($asked['final']['event_log'] !== $quiet['final']['event_log']) {
+            $defects[] = "asking for the scene changes the run's event log";
+        }
+
+        foreach ($asked['scene_asks'] as $ask) {
+            if ($ask['first'] != $ask['second']) {
+                $defects[] = "[{$ask['at']}] two asks at one instant draw two scenes";
+            }
+        }
+
+        if (array_map(fn (array $a): bool => $walks($a['first']), $asked['scene_asks']) !== [false, false, true]) {
+            $defects[] = 'an ask starts the trip, or does not draw the one in flight';
+        }
+
+        $ticked = $this->snackRun('idle-trip', $dir, ['scene_asks' => [['at_ms' => $starts, 'tick' => true]]]);
+
+        if (! $walks($ticked['scene_asks'][0]['first'])) {
+            $defects[] = 'the 1 s tick at the break\'s second does not start the trip';
+        }
+
+        return $defects;
+    }
+
+    public function test_green_asking_for_the_scene_moves_nothing(): void
+    {
+        $this->assertSame([], $this->askDefects());
+    }
+
     // ── RED — each a plant in the shipped tree ───────────────────────────────────────────────
 
     /** A copy of the shipped tree with each `[file, anchor, replacement]` applied, every anchor found exactly once. */
@@ -1035,6 +1088,14 @@ class ACharacterVisitsTheSnackCornerTest extends TestCase
         }
 
         return $dir;
+    }
+
+    /** RED — the read that decides: the scene's read runs the break pass itself. */
+    public function test_red_the_read_that_decides(): void
+    {
+        $dir = $this->planted([self::SCREEN, "    sceneView(desks) {\n", "    sceneView(desks) {\n        this.advance();\n\n"]);
+
+        $this->assertContains("asking for the scene changes the run's `floor_renders`", $this->askDefects($dir));
     }
 
     /** RED — the timer walk: the trip drawn whenever the break comes, whatever the held state. */

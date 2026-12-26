@@ -106,6 +106,11 @@
  *                                               //  event at N followed by a render — the art answering
  *                                               //  after the layout, which a page meets on every cold load:
  *                                               //  the frames before it carry a floor and no scene
+ *      "scene_asks": [ { "at_ms": N, "tick": bool } ]
+ *                                               // with a `floor.scene`: the 1 s tick's scene (`sceneView()`) asked
+ *                                               //  for TWICE at N over the desks at that instant's ages, recorded in
+ *                                               //  `scene_asks[]`; with `tick`, `advance()` first, as the page's
+ *                                               //  ticker calls it. None is followed by a render
  *      "render_before_enter": true              // with a `floor`: one `render()` BEFORE § 4.4's
  *                                               //  `enter()`, as the page draws one while that entry's
  *                                               //  layout request is still in flight — its
@@ -144,6 +149,7 @@
  *      after a ride act (`rideView()`), "ride_acts": [ {at, act, answer, ride, scene_view_ride} ] — each ride act's
  *      answer, the `ride` of the frame painted after it (`null` when it answered `null` and nothing was painted)
  *      and the `ride` of the 1 s tick's scene over that frame's desks (`sceneView()`),
+ *      "scene_asks": [ {at, tick, first, second} ] — the two scenes each ask drew,
  *      "lobby_renders": [ {at, trigger, frame} ] — `trigger` `render`, `ride` for the frame a page paints
  *      after a ride act (`rideView()`) and `tick` for the 1 s tick's (`tickView()`) — "camera_acts": [ {at,
  *      act, before, after, glide_ms} ] on either page —
@@ -252,7 +258,7 @@ if (typeof dir !== 'string' || dir === '') {
 
 const { FleetClient } = await import(pathToFileURL(join(dir, 'fleet-client.js')).href);
 const { keyOf } = await import(pathToFileURL(join(dir, 'seat-key.js')).href);
-const { startAgeTicker } = await import(pathToFileURL(join(dir, 'age-readout.js')).href);
+const { floorAgeReadouts, startAgeTicker } = await import(pathToFileURL(join(dir, 'age-readout.js')).href);
 const { formatDuration } = await import(pathToFileURL(join(dir, 'duration.js')).href);
 const { createAnimationLog } = await import(pathToFileURL(join(dir, 'animation-log.js')).href);
 const { startDeskFloor } = await import(pathToFileURL(join(dir, '..', 'desk', 'desk-floor.js')).href);
@@ -773,7 +779,7 @@ async function replay(scenario) {
             act,
             answer: answer === null ? null : JSON.parse(JSON.stringify(answer)),
             ride: frame === null ? null : JSON.parse(JSON.stringify(frame.ride)),
-            // The 1 s tick's scene over the same frame, as the page's ticker would draw it now — the floor's `sceneView()`
+            // The 1 s tick's scene over the same frame, as the page's ticker would ask for it now — the floor's `sceneView()`
             // over its desks, the lobby's `tickView()` (whose scene the tick re-reads).
             scene_view_ride: frame === null ? null : JSON.parse(JSON.stringify(
                 screen !== null ? screen.sceneView(frame.desks)?.ride ?? null : lobby.tickView()?.scene?.ride ?? null)),
@@ -784,6 +790,24 @@ async function replay(scenario) {
 
     for (const act of [...(scenario.floor?.ride ?? []), ...(lobbyRun?.ride ?? [])]) {
         schedule(act.at_ms, `ride ${act.act}`, () => (rider() === null ? 'no screen' : rideAct(act)));
+    }
+
+    // The 1 s tick's scene, asked for as `floor-page.js`'s ticker asks — and twice, since a read answers alike.
+    const sceneAsks = [];
+
+    for (const ask of scenario.scene_asks ?? []) {
+        schedule(ask.at_ms, 'scene ask', () => {
+            const desks = screen.desks.view(floorAgeReadouts(screen.desks.seats, screen.desks.clockOffsetMs, now));
+            const scene = () => JSON.parse(JSON.stringify(screen.sceneView(desks)));
+
+            if (ask.tick === true) {
+                screen.advance();
+            }
+
+            sceneAsks.push({ at: now, tick: ask.tick === true, first: scene(), second: scene() });
+
+            return 'asked';
+        });
     }
 
     if (rider() !== null && scenario.arrive_by_ride !== undefined) {
@@ -1008,7 +1032,7 @@ async function replay(scenario) {
         // A tick re-reads ages, a camera act moves the viewer's head, a ride act is the viewer's own ride
         // (§ 4.5), and a walk's end is a paint-only refresh (FLOOR § 6.2's walk note item 4): none is an
         // apply, and a page renders after none.
-        if (timer.label !== 'age tick' && timer.label !== 'walk end' && !timer.label.startsWith('camera ') && !timer.label.startsWith('ride ')) {
+        if (timer.label !== 'age tick' && timer.label !== 'scene ask' && timer.label !== 'walk end' && !timer.label.startsWith('camera ') && !timer.label.startsWith('ride ')) {
             floor?.render();
 
             if (screen !== null) {
@@ -1049,6 +1073,7 @@ async function replay(scenario) {
         lobby_renders: lobbyRenders,
         camera_acts: cameraActs,
         ride_acts: rideActs,
+        scene_asks: sceneAsks,
         animation_log: log.rows,
     };
 }

@@ -1,0 +1,1 @@
+- **card#15490** — **The floor looks and behaves exactly as before, with drawing it and moving it now two separate steps.** Each second the floor page first moves the snack and restroom breaks on (`advance()`), then reads the scene it refreshes the desks' ages from (`sceneView()`). Reading the scene starts no trip, records no line and sets no timer, however often it is asked.
