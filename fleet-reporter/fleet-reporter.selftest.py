@@ -960,6 +960,237 @@ def pre(tool="Bash", ti=None, tuid="toolu_1", **extra):
     return p
 
 
+# ── the multi-site rig: seats, spools and the constants its cases read ──────────────────────
+_prod_src = REPORTER.read_text(encoding="utf-8")
+
+
+def k_of(src: str, name: str) -> int:
+    """One of the reporter's `K` constants, read from its source: digits and `*` only, so the eval runs
+    nothing but arithmetic."""
+    expr = re.search(rf"\b{name}: ([0-9 *]+),", src).group(1)
+    assert re.fullmatch(r"[0-9 *]+", expr)
+    return int(eval(expr))
+
+
+K_BATCH = k_of(_prod_src, "BATCH_EVENTS")
+
+
+def site_cfg(name: str, url: str, *, token: "str | None" = None, ca: "str | None" = CA, proxy=None) -> dict:
+    return {"name": name, "ingest_url": url, "token": token or seat_token(f"site:{name}:{url}"),
+            "ca_file": ca, "proxy_url": proxy}
+
+
+def multi_seat(name: str, sites: list, **kw) -> Seat:
+    """A seat in § 3.1's multi-site form: the four top-level transport keys removed, `sites` written."""
+    s = seat(name, **kw)
+    for k in ("ingest_url", "token", "ca_file", "proxy_url"):
+        s.cfg.pop(k, None)
+    s.cfg["sites"] = sites
+    s.write_cfg()
+    return s
+
+
+EIDS = iter(range(1, 10**12))
+
+
+def spool_events(s: Seat, n: int, at_ms: int, *, kind: str = "tool.start", tag: str = "x", pad: int = 0,
+                 install_id: str = "aimla", seat_id: str = "aimla-pm") -> list[str]:
+    """Write `n` spool lines in the reporter's own line format (D1 § 11.2) into the bucket `at_ms` names,
+    and return their event ids. Faster than `n` hook processes, and the flusher reads them identically."""
+    b = time.strftime("%Y%m%d%H", time.gmtime(at_ms / 1000))
+    ids = []
+    with (s.spool / f"{b}.jsonl").open("a", encoding="utf-8") as fh:
+        for i in range(n):
+            t = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime((at_ms + i) / 1000)) + f".{(at_ms + i) % 1000:03d}Z"
+            eid = f"01{tag.upper()[:4]:_<4}{next(EIDS):020d}"
+            ev = {"event_id": eid, "schema_version": 1, "kind": kind, "event_time": t, "install_id": install_id,
+                  "seat_id": seat_id, "session_id": SID,
+                  "data": {"call_id": f"c-{tag}-{i}", "tool_name": "Bash", "pad": "p" * pad}}
+            fh.write(json.dumps({"v": 1, "t": t, "e": ev}) + "\n")
+            ids.append(eid)
+    return ids
+
+
+def fl(s: Seat, at_ms: "int | None" = None, reporter: Path = REPORTER, **envx):
+    """One flusher pass (one seat pass and one drain by every lane) on the injected clock."""
+    if at_ms is not None:
+        envx["FLEET_REPORTER_NOW_MS"] = at_ms
+    return flush(s, reporter=reporter, **envx)
+
+
+def tree_lines(s: Seat) -> int:
+    """Every line a hook appended: the spool, the index journal and the counter sink (D1 § 2.2 P-4)."""
+    n = 0
+    for pat in ("*.jsonl", "index/*.jsonl", "counters/*.jsonl"):
+        for f in s.spool.glob(pat):
+            n += len([l for l in f.read_text(encoding="utf-8").splitlines() if l])
+    return n
+
+
+# A copy with only the spool's size bound shrunk to 2 KiB, so a hook drops a bucket (§ 11.3) — as AT-4 drives it.
+P_SMALL_BOUND = plant_src((r"SPOOL_BYTES: 33554432,", "SPOOL_BYTES: 2048,"))
+DOWN_503 = {"status": 503, "body": {"error": "server_error", "message": "x", "detail": "store_failed"}}
+
+
+# ── THE LATENCY LEGS ────────────────────────────────────────────────────────────────────────
+# Both are functions because two runs drive them: the full suite, in §§ 3 and 23, where their figures are printed, and
+# the latency gate (`FLEET_REPORTER_PERF=1`), which runs them alone and asserts the figures.
+PERF = bool(os.environ.get("FLEET_REPORTER_PERF"))
+perf_checks = 0
+
+
+def perf_eq(what: str, want, got) -> None:
+    """A timing check, counted: the gate fails when it asserted none."""
+    global perf_checks
+    perf_checks += 1
+    eq(f"PERF: {what}", want, got)
+
+
+def hook_latency() -> dict:
+    """P-1..P-5 on the ordinary hook and on its worst case, the 64-call reap: exit code and output asserted always,
+    the cost printed always and asserted under PERF."""
+    s3 = seat("neverblocks")
+    timings = []
+    # The latency figures are of the reporter as a seat runs it: no test-clock preload (`clock="off"`).
+    for i in range(60):
+        t0 = time.perf_counter()
+        r = hook(s3, "PreToolUse", pre(tuid=f"toolu_{i}"), clock="off")
+        timings.append((time.perf_counter() - t0) * 1000)
+        if r.returncode != 0 or r.stdout:
+            bad(f"PreToolUse #{i} exit={r.returncode} stdout={r.stdout!r}")
+            break
+    else:
+        ok(f"60/60 PreToolUse invocations exit 0 with EMPTY stdout")
+    p99 = statistics.quantiles(timings, n=100)[98]
+
+    # ── LATENCY IS MEASURED AND PRINTED; IT IS ASSERTED ONLY UNDER FLEET_REPORTER_PERF=1 ─────────
+    # D1 § 2.2 derives P-5's 250 ms against "Node cold start on a modern machine is 30-60 ms and
+    # dominates". Two things are true here and they point the same way:
+    #
+    #   1. The interpreter's own start-up dwarfs the reporter's work on this class of machine, so an
+    #      ABSOLUTE assertion would be red no matter what this file contains — a check pinned red by
+    #      the interpreter discriminates nothing about the code.
+    #   2. An ATTRIBUTABLE assertion (hook time minus a node baseline) was tried and MEASURED not to
+    #      be robust. With baseline and reporter samples interleaved so both see the same
+    #      contemporaneous load: idle -> attributable median 53 ms, p99-difference 75 ms; under six
+    #      busy cores -> median 82 ms then 163 ms, and the p99-difference swung to -1070 ms and then
+    #      +520 ms ON IDENTICAL CODE. The median is the better statistic and still triples under
+    #      load; the p99 difference is noise. So subtracting a baseline does not isolate the code
+    #      well enough to carry a bound, and an assertion that reds under load is worse than none:
+    #      it teaches the next maintainer to re-run until green, or to loosen the bound.
+    #
+    # So the default run MEASURES AND PRINTS, and the gate lives in a dedicated, non-concurrent perf
+    # run. This is the same treatment the absolute figure already had, applied to both.
+    base, rep = [], []
+    for _ in range(20):                       # interleaved, so both see the same load
+        t0 = time.perf_counter()
+        hook(s3, "PreToolUse", pre(tuid=f"lat_{_}"), clock="off")
+        rep.append((time.perf_counter() - t0) * 1000)
+        t0 = time.perf_counter()
+        subprocess.run(["node", "-e", ""], capture_output=True)
+        base.append((time.perf_counter() - t0) * 1000)
+    baseline = statistics.median(base)
+    attributable = statistics.median(rep) - baseline
+    print(f"  MEASURED  hook p99 = {p99:.0f} ms against P-5's 250 ms budget. Interleaved medians: "
+          f"reporter {statistics.median(rep):.0f} ms, bare `node -e ''` {baseline:.0f} ms, "
+          f"ATTRIBUTABLE {attributable:.0f} ms (D1 § 2.2 assumes a 30-60 ms interpreter start; "
+          f"this machine is {baseline:.0f} ms). Absolute budget: {'WITHIN' if p99 < 250 else 'OVER'}.")
+    if PERF:
+        # D1's own arithmetic: 250 ms total, of which it budgets 30-60 ms for the interpreter,
+        # leaving ~190 ms for everything the reporter does.
+        perf_eq(f"reporter-attributable median within D1's own ~190 ms headroom "
+                f"({attributable:.0f} ms)", True, attributable < 190)
+    else:
+        print("  (latency is measured, not asserted — set FLEET_REPORTER_PERF=1 on a quiet machine "
+              "to gate on it; see fleet-reporter/README.md § Decisions)")
+
+    # The worst case the budget is DERIVED against is not the cheap path — it is a session-boundary
+    # reap at the 64-open-call cap (~130 appends from one hook process). Measuring only the cheap
+    # path would report a budget nothing tests.
+    s3b = seat("reap-at-cap")
+    for i in range(64):
+        hook(s3b, "PreToolUse", pre(tool="Bash", tuid=f"cap_{i}"))
+    t0 = time.perf_counter()
+    r = hook(s3b, "SessionEnd", {"session_id": SID, "hook_event_name": "SessionEnd", "reason": "clear"}, clock="off")
+    reap_ms = (time.perf_counter() - t0) * 1000
+    # The reap is the worst case the budget is derived against, so it is measured the same way:
+    # its EXIT CODE and its OUTPUT are asserted always (those are not load-sensitive), its cost is
+    # printed always, and gated only under PERF.
+    eq("a 64-call reap exits 0 with empty stdout", (0, ""), (r.returncode, r.stdout))
+    print(f"  MEASURED  64-call reap = {reap_ms:.0f} ms wall, {reap_ms - baseline:.0f} ms attributable")
+    if PERF:
+        perf_eq(f"the 64-call reap's attributable cost is inside the headroom "
+                f"({reap_ms - baseline:.0f} ms)", True, (reap_ms - baseline) < 190)
+    ends = [e for e in s3b.events() if e["kind"] == "tool.end"]
+    eq("  … and closes all 64 calls it was holding", 64, len(ends))
+    return {"seat": s3, "p99": p99, "baseline": baseline, "attributable": attributable, "reap_ms": reap_ms}
+
+
+def at3_run(tag: str, n_sites: int) -> dict:
+    stubs = [Ingest(tmpdir("fr-at3-")) for _ in range(n_sites)]
+    s = multi_seat(f"at28-at3-{tag}", [site_cfg(f"s{i}", st.url, ca=str(st.crt)) for i, st in enumerate(stubs)])
+    # A full request persisted for every site: each answers 503, so each lane keeps its 200-event request.
+    spool_events(s, 260, int(time.time() * 1000) - 7200_000, tag="at3", pad=900)
+    for st in stubs:
+        st.status, st.body_override = DOWN_503["status"], DOWN_503["body"]
+    fl(s)
+    state_bytes = (s.spool / "state.json").stat().st_size
+    full = all((s.entry(f"s{i}").get("request") or {}).get("count") == K_BATCH for i in range(n_sites))
+    walls, lines0 = [], tree_lines(s)
+    for i in range(20):
+        # Each hook finds the spool over the shrunk bound, so each reads state.json for the per-site cursors (§ 11.3).
+        spool_events(s, 4, int(time.time() * 1000) - 7200_000 - (i + 1) * 3600_000, tag=f"at3o{i}", pad=900)
+        t0 = time.perf_counter()
+        hook(s, "PreToolUse", pre(tuid=f"at3{tag}{i}"), reporter=P_SMALL_BOUND, clock="off")
+        walls.append((time.perf_counter() - t0) * 1000)
+    return {"full": full, "state_bytes": state_bytes, "median": statistics.median(walls),
+            "p99": max(walls), "appends": tree_lines(s) - lines0}
+
+
+def four_site_latency(baseline: float) -> None:
+    """AT-3 with four sites: the append count asserted always, the hook's cost over `baseline` under PERF."""
+    at3_1, at3_4 = at3_run("one", 1), at3_run("four", 4)
+    eq("AT-3 precondition: every site's entry holds a full 200-event request", (True, True), (at3_1["full"], at3_4["full"]))
+    print(f"  MEASURED  AT-3 with the hook's state.json read on every invocation (spool over a shrunk bound): one site — "
+          f"state.json {at3_1['state_bytes']} B, hook median {at3_1['median']:.0f} ms, max {at3_1['p99']:.0f} ms; four sites — "
+          f"state.json {at3_4['state_bytes']} B, hook median {at3_4['median']:.0f} ms, max {at3_4['p99']:.0f} ms")
+    eq("AT-3: the hook path appends the same with four sites as with one — nothing per site runs in it but the drop's "
+       "counts, which take the one sink line", at3_1["appends"], at3_4["appends"])
+    if PERF:
+        perf_eq(f"with four full requests in state.json the hook's median stays inside D1's ~190 ms headroom over the "
+                f"interpreter ({at3_4['median']:.0f} ms against baseline {baseline:.0f} ms)", True, at3_4["median"] - baseline < 190)
+
+
+def report() -> None:
+    """The run's evidence and verdict: exits 1 when a check failed."""
+    print("\n" + "=" * 92)
+    print("RED / GREEN EVIDENCE, PER SAFETY PROPERTY")
+    print("=" * 92)
+    for e in _evidence:
+        print(e)
+    print("=" * 92)
+    if _skipped:
+        # Reprinted here rather than left in the scroll: a check that could not run is the one thing
+        # a reader of a green run would otherwise take for a pass.
+        print("\nNOT MEASURED ON THIS PLATFORM — not passes:")
+        for s in _skipped:
+            print(f"  - {s}")
+    if fails:
+        print(f"\nfleet-reporter.selftest: {fails} check(s) FAILED", file=sys.stderr)
+        sys.exit(1)
+    print(f"\nfleet-reporter.selftest: all checks passed"
+          f"{f' ({len(_skipped)} not measured here)' if _skipped else ''}")
+
+
+if PERF:
+    print("== THE LATENCY GATE (P-5, AT-3) — the timing legs alone ==")
+    four_site_latency(hook_latency()["baseline"])
+    if not perf_checks:
+        bad("the latency gate asserted no timing check")
+    report()
+    sys.exit(0)
+
+
 print("== 0. THE TEST CLOCK — the reporter processes here read a clock the suite sets (card#12631) ==")
 # `fixed-clock.cjs` replaces the reporter's clock read; `Seat.env` puts every invocation on it (`fixed`, or a
 # `TestClock` for a long-running flusher). This block proves what the rest of the suite leans on:
@@ -1315,7 +1546,6 @@ EVERY_PASS_RETRY_MS = FAST_K["REQUEST_MS"] + FAST_K["FLUSH_MS"]   # the defect: 
 RETRY_WITHIN_MS = FAST_K["HEALTH_MS"] // 2         # UPPER BOUND: half the full cadence, a retry and not the next round
 WINDOW_MS = 9 * FAST_K["HEALTH_MS"] // 10          # past this a fixed-cadence flusher could probe again
 
-_prod_src = REPORTER.read_text(encoding="utf-8")
 PROD_K = {k: int(re.search(rf"\b{k}: (\d+),", _prod_src).group(1)) for k in K_ORDER}
 eq(f"precondition: the reporter's own intervals are in the order the retry bounds rely on "
    f"({' < '.join(K_ORDER)}; {PROD_K})", True,
@@ -3054,81 +3284,9 @@ redgreen("`purpose` (D1 § 6.5, § 7.1)",
 
 
 print("\n== 3. NEVER BLOCKS THE SEAT (P-1..P-5, AT-3) ==")
-s3 = seat("neverblocks")
-timings = []
-# The latency figures are of the reporter as a seat runs it: no test-clock preload (`clock="off"`).
-for i in range(60):
-    t0 = time.perf_counter()
-    r = hook(s3, "PreToolUse", pre(tuid=f"toolu_{i}"), clock="off")
-    timings.append((time.perf_counter() - t0) * 1000)
-    if r.returncode != 0 or r.stdout:
-        bad(f"PreToolUse #{i} exit={r.returncode} stdout={r.stdout!r}")
-        break
-else:
-    ok(f"60/60 PreToolUse invocations exit 0 with EMPTY stdout")
-p99 = statistics.quantiles(timings, n=100)[98]
-
-# ── LATENCY IS MEASURED AND PRINTED; IT IS ASSERTED ONLY UNDER FLEET_REPORTER_PERF=1 ─────────
-# D1 § 2.2 derives P-5's 250 ms against "Node cold start on a modern machine is 30-60 ms and
-# dominates". Two things are true here and they point the same way:
-#
-#   1. The interpreter's own start-up dwarfs the reporter's work on this class of machine, so an
-#      ABSOLUTE assertion would be red no matter what this file contains — a check pinned red by
-#      the interpreter discriminates nothing about the code.
-#   2. An ATTRIBUTABLE assertion (hook time minus a node baseline) was tried and MEASURED not to
-#      be robust. With baseline and reporter samples interleaved so both see the same
-#      contemporaneous load: idle -> attributable median 53 ms, p99-difference 75 ms; under six
-#      busy cores -> median 82 ms then 163 ms, and the p99-difference swung to -1070 ms and then
-#      +520 ms ON IDENTICAL CODE. The median is the better statistic and still triples under
-#      load; the p99 difference is noise. So subtracting a baseline does not isolate the code
-#      well enough to carry a bound, and an assertion that reds under load is worse than none:
-#      it teaches the next maintainer to re-run until green, or to loosen the bound.
-#
-# So the default run MEASURES AND PRINTS, and the gate lives in a dedicated, non-concurrent perf
-# run. This is the same treatment the absolute figure already had, applied to both.
-base, rep = [], []
-for _ in range(20):                       # interleaved, so both see the same load
-    t0 = time.perf_counter()
-    hook(s3, "PreToolUse", pre(tuid=f"lat_{_}"), clock="off")
-    rep.append((time.perf_counter() - t0) * 1000)
-    t0 = time.perf_counter()
-    subprocess.run(["node", "-e", ""], capture_output=True)
-    base.append((time.perf_counter() - t0) * 1000)
-baseline = statistics.median(base)
-attributable = statistics.median(rep) - baseline
-PERF = bool(os.environ.get("FLEET_REPORTER_PERF"))
-print(f"  MEASURED  hook p99 = {p99:.0f} ms against P-5's 250 ms budget. Interleaved medians: "
-      f"reporter {statistics.median(rep):.0f} ms, bare `node -e ''` {baseline:.0f} ms, "
-      f"ATTRIBUTABLE {attributable:.0f} ms (D1 § 2.2 assumes a 30-60 ms interpreter start; "
-      f"this machine is {baseline:.0f} ms). Absolute budget: {'WITHIN' if p99 < 250 else 'OVER'}.")
-if PERF:
-    # D1's own arithmetic: 250 ms total, of which it budgets 30-60 ms for the interpreter,
-    # leaving ~190 ms for everything the reporter does.
-    eq(f"PERF: reporter-attributable median within D1's own ~190 ms headroom "
-       f"({attributable:.0f} ms)", True, attributable < 190)
-else:
-    print("  (latency is measured, not asserted — set FLEET_REPORTER_PERF=1 on a quiet machine "
-          "to gate on it; see fleet-reporter/README.md § Decisions)")
-
-# The worst case the budget is DERIVED against is not the cheap path — it is a session-boundary
-# reap at the 64-open-call cap (~130 appends from one hook process). Measuring only the cheap
-# path would report a budget nothing tests.
-s3b = seat("reap-at-cap")
-for i in range(64):
-    hook(s3b, "PreToolUse", pre(tool="Bash", tuid=f"cap_{i}"))
-t0 = time.perf_counter()
-r = hook(s3b, "SessionEnd", {"session_id": SID, "hook_event_name": "SessionEnd", "reason": "clear"}, clock="off")
-reap_ms = (time.perf_counter() - t0) * 1000
-# The reap is the worst case the budget is derived against, so it is measured the same way:
-# its EXIT CODE and its OUTPUT are asserted always (those are not load-sensitive), its cost is
-# printed always, and gated only under PERF.
-eq("a 64-call reap exits 0 with empty stdout", (0, ""), (r.returncode, r.stdout))
-print(f"  MEASURED  64-call reap = {reap_ms:.0f} ms wall, {reap_ms - baseline:.0f} ms attributable")
-if PERF:
-    eq(f"PERF: the 64-call reap's attributable cost is inside the headroom "
-       f"({reap_ms - baseline:.0f} ms)", True, (reap_ms - baseline) < 190)
-ends = [e for e in s3b.events() if e["kind"] == "tool.end"]
-eq("  … and closes all 64 calls it was holding", 64, len(ends))
+hook_cost = hook_latency()
+s3, p99, baseline = hook_cost["seat"], hook_cost["p99"], hook_cost["baseline"]
+attributable, reap_ms = hook_cost["attributable"], hook_cost["reap_ms"]
 
 # ADVERSE CONDITIONS — every one of these is a real seat state, and none may reach the agent.
 adverse = []
@@ -7333,18 +7491,9 @@ eq("precondition: the stubs' known-kind set is KindRegistry::KINDS' keys, and ho
        r"'((?:session|turn|tool|subagent|compaction|context|attention|reporter)\.[a-z]+)'", _prod_src)) <= KINDS_KNOWN)
 
 
-def k_of(src: str, name: str) -> int:
-    """One of the reporter's `K` constants, read from its source: digits and `*` only, so the eval runs
-    nothing but arithmetic."""
-    expr = re.search(rf"\b{name}: ([0-9 *]+),", src).group(1)
-    assert re.fullmatch(r"[0-9 *]+", expr)
-    return int(eval(expr))
-
-
 K_RES_MS = k_of(_prod_src, "RESIDENCY_MS")
 K_HB_MS = k_of(_prod_src, "HEARTBEAT_MS")
 K_FLUSH_MS = k_of(_prod_src, "FLUSH_MS")
-K_BATCH = k_of(_prod_src, "BATCH_EVENTS")
 K_SITE_EPH = k_of(_prod_src, "SITE_EVENTS_PER_HOUR")
 K_HEADROOM = k_of(_prod_src, "HEARTBEAT_HEADROOM")
 
@@ -7711,48 +7860,7 @@ def site_stub(name: str) -> SiteStub:
     return st
 
 
-def site_cfg(name: str, url: str, *, token: "str | None" = None, ca: "str | None" = CA, proxy=None) -> dict:
-    return {"name": name, "ingest_url": url, "token": token or seat_token(f"site:{name}:{url}"),
-            "ca_file": ca, "proxy_url": proxy}
-
-
-def multi_seat(name: str, sites: list, **kw) -> Seat:
-    """A seat in § 3.1's multi-site form: the four top-level transport keys removed, `sites` written."""
-    s = seat(name, **kw)
-    for k in ("ingest_url", "token", "ca_file", "proxy_url"):
-        s.cfg.pop(k, None)
-    s.cfg["sites"] = sites
-    s.write_cfg()
-    return s
-
-
-EIDS = iter(range(1, 10**12))
 AT28_T0 = (int(time.time()) // 3600 - 30) * 3600 * 1000 + 1_200_000   # 30 h ago, 20 min into an hour
-
-
-def spool_events(s: Seat, n: int, at_ms: int, *, kind: str = "tool.start", tag: str = "x", pad: int = 0,
-                 install_id: str = "aimla", seat_id: str = "aimla-pm") -> list[str]:
-    """Write `n` spool lines in the reporter's own line format (D1 § 11.2) into the bucket `at_ms` names,
-    and return their event ids. Faster than `n` hook processes, and the flusher reads them identically."""
-    b = time.strftime("%Y%m%d%H", time.gmtime(at_ms / 1000))
-    ids = []
-    with (s.spool / f"{b}.jsonl").open("a", encoding="utf-8") as fh:
-        for i in range(n):
-            t = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime((at_ms + i) / 1000)) + f".{(at_ms + i) % 1000:03d}Z"
-            eid = f"01{tag.upper()[:4]:_<4}{next(EIDS):020d}"
-            ev = {"event_id": eid, "schema_version": 1, "kind": kind, "event_time": t, "install_id": install_id,
-                  "seat_id": seat_id, "session_id": SID,
-                  "data": {"call_id": f"c-{tag}-{i}", "tool_name": "Bash", "pad": "p" * pad}}
-            fh.write(json.dumps({"v": 1, "t": t, "e": ev}) + "\n")
-            ids.append(eid)
-    return ids
-
-
-def fl(s: Seat, at_ms: "int | None" = None, reporter: Path = REPORTER, **envx):
-    """One flusher pass (one seat pass and one drain by every lane) on the injected clock."""
-    if at_ms is not None:
-        envx["FLEET_REPORTER_NOW_MS"] = at_ms
-    return flush(s, reporter=reporter, **envx)
 
 
 def sink_lines(s: Seat) -> list[dict]:
@@ -7900,19 +8008,6 @@ def fp_of(url: str) -> str:
     import hashlib
     return hashlib.sha256(f"aimla|aimla-pm|{url}".encode()).hexdigest()[:16]
 
-
-def tree_lines(s: Seat) -> int:
-    """Every line a hook appended: the spool, the index journal and the counter sink (D1 § 2.2 P-4)."""
-    n = 0
-    for pat in ("*.jsonl", "index/*.jsonl", "counters/*.jsonl"):
-        for f in s.spool.glob(pat):
-            n += len([l for l in f.read_text(encoding="utf-8").splitlines() if l])
-    return n
-
-
-# A copy with only the spool's size bound shrunk to 2 KiB, so a hook drops a bucket (§ 11.3) — as AT-4 drives it.
-P_SMALL_BOUND = plant_src((r"SPOOL_BYTES: 33554432,", "SPOOL_BYTES: 2048,"))
-DOWN_503 = {"status": 503, "body": {"error": "server_error", "message": "x", "detail": "store_failed"}}
 
 COMMIT_DROP = {"commit_drop": True}
 TOO_LARGE = {"status": 413, "body": {"error": "batch_too_large", "message": "x", "max_bytes": 1, "received_bytes": 2}}
@@ -9688,37 +9783,7 @@ for kind in ("reset", "missing"):
 
 
 # ── AT-3, re-measured with four sites each holding a full persisted request ──────────────────────────
-def at3_run(tag: str, n_sites: int) -> dict:
-    stubs = [site_stub(f"at3-{tag}-{i}") for i in range(n_sites)]
-    s = multi_seat(f"at28-at3-{tag}", [site_cfg(f"s{i}", st.url) for i, st in enumerate(stubs)])
-    # A full request persisted for every site: each answers 503, so each lane keeps its 200-event request.
-    spool_events(s, 260, int(time.time() * 1000) - 7200_000, tag="at3", pad=900)
-    for st in stubs:
-        st.default = DOWN_503
-    fl(s)
-    state_bytes = (s.spool / "state.json").stat().st_size
-    full = all((s.entry(f"s{i}").get("request") or {}).get("count") == K_BATCH for i in range(n_sites))
-    walls, lines0 = [], tree_lines(s)
-    for i in range(20):
-        # Each hook finds the spool over the shrunk bound, so each reads state.json for the per-site cursors (§ 11.3).
-        spool_events(s, 4, int(time.time() * 1000) - 7200_000 - (i + 1) * 3600_000, tag=f"at3o{i}", pad=900)
-        t0 = time.perf_counter()
-        hook(s, "PreToolUse", pre(tuid=f"at3{tag}{i}"), reporter=P_SMALL_BOUND, clock="off")
-        walls.append((time.perf_counter() - t0) * 1000)
-    return {"full": full, "state_bytes": state_bytes, "median": statistics.median(walls),
-            "p99": max(walls), "appends": tree_lines(s) - lines0}
-
-
-at3_1, at3_4 = at3_run("one", 1), at3_run("four", 4)
-eq("AT-3 precondition: every site's entry holds a full 200-event request", (True, True), (at3_1["full"], at3_4["full"]))
-print(f"  MEASURED  AT-3 with the hook's state.json read on every invocation (spool over a shrunk bound): one site — "
-      f"state.json {at3_1['state_bytes']} B, hook median {at3_1['median']:.0f} ms, max {at3_1['p99']:.0f} ms; four sites — "
-      f"state.json {at3_4['state_bytes']} B, hook median {at3_4['median']:.0f} ms, max {at3_4['p99']:.0f} ms")
-eq("AT-3: the hook path appends the same with four sites as with one — nothing per site runs in it but the drop's "
-   "counts, which take the one sink line", at3_1["appends"], at3_4["appends"])
-if PERF:
-    eq(f"PERF: with four full requests in state.json the hook's median stays inside D1's ~190 ms headroom over the "
-       f"interpreter ({at3_4['median']:.0f} ms against baseline {baseline:.0f} ms)", True, at3_4["median"] - baseline < 190)
+four_site_latency(hook_cost["baseline"])
 
 
 # ── Case F — the single-site form keeps what § 3.1 says it keeps; the upgrade re-sends nothing, collides with nothing ─
@@ -12474,20 +12539,4 @@ else:
              "control daemon is planted first and must be found")
 
 
-print("\n" + "=" * 92)
-print("RED / GREEN EVIDENCE, PER SAFETY PROPERTY")
-print("=" * 92)
-for e in _evidence:
-    print(e)
-print("=" * 92)
-if _skipped:
-    # Reprinted here rather than left in the scroll: a check that could not run is the one thing
-    # a reader of a green run would otherwise take for a pass.
-    print("\nNOT MEASURED ON THIS PLATFORM — not passes:")
-    for s in _skipped:
-        print(f"  - {s}")
-if fails:
-    print(f"\nfleet-reporter.selftest: {fails} check(s) FAILED", file=sys.stderr)
-    sys.exit(1)
-print(f"\nfleet-reporter.selftest: all checks passed"
-      f"{f' ({len(_skipped)} not measured here)' if _skipped else ''}")
+report()
