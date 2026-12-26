@@ -6728,7 +6728,9 @@ status update — so every exit below is an event and none is a clock.*
   renders the pre-drop state indefinitely. Assert the divergence by comparing the client's object to
   `seat_state` field by field; a test that only checks "no error was thrown" would pass here.
 - **Discriminating control:** drop **zero** deltas in an otherwise identical run → no resync, no counter.
-  Without it, a client that resyncs constantly would pass the GREEN. **Second control:** fetch the same
+  Without it, a client that resyncs constantly would pass the GREEN. Two tests hold it: `At7SnapshotThenDeltasTest`'s
+  `test_a_change_inside_the_window_reaches_the_client` (no delta lost, no resync) and `At8DeltaGapTest`'s
+  `test_second_control_an_ordinary_drill_down_open_moves_no_counter` (no gap, no counter). **Second control:** fetch the same
   endpoint **without** `resync_from` (an ordinary drill-down open) → `feed_gap_detected` does not move,
   which is what proves the counter measures gaps and not panel opens.
 

@@ -11048,9 +11048,19 @@ if spawned_flushers() is None:
     skip("the leaked-flusher sweep needs /proc, which this platform does not have — the run's "
          "daemon count was NOT measured, and that is not a pass")
 else:
+    ahead = int(time.time() * 1000) + 2 * 3600 * 1000
+    # THE CONTROL RUNS FIRST: the two checks after it pass by finding nothing, so the sweep must first name a flusher
+    # that is alive. The lock is frozen on the wall clock, which a hook pinned two hours ahead reads as dead.
+    ctl = seat("flusher-leak-control", ingest=DEAD)
+    ctl.freeze_flusher()
+    subprocess.run(["node", str(REPORTER), "hook", "PreToolUse"], input=json.dumps(pre(tuid="leak_ctl")),
+                   capture_output=True, text=True, env=ctl.env(freeze=False, FLEET_REPORTER_NOW_MS=ahead), cwd=str(HERE))
+    leaked, _ = await_flushers(True)
+    eq("CONTROL: the sweep names the one flusher a hook left behind", [str(ctl.cfg_path)], [cfg for _, cfg in leaked])
+    reap_flushers(leaked)
+
     # A hook pinned two hours ahead, through the harness: the reporter stats the lock and finds a live owner,
     # because the freeze dates the lock on the clock the hook reads.
-    ahead = int(time.time() * 1000) + 2 * 3600 * 1000
     grn = seat("flusher-leak-green", ingest=DEAD)
     hook(grn, "PreToolUse", pre(tuid="leak_grn"), FLEET_REPORTER_NOW_MS=ahead)
     # The fork is asynchronous, so the read waits before it counts.
@@ -11058,7 +11068,7 @@ else:
     time.sleep(watch_s)
     eq(f"GREEN: a hook pinned two hours ahead forks no flusher, watched for {watch_s:.1f} s", [], spawned_flushers())
 
-    # THE RUN-WIDE SWEEP, over every seat this file created, not only the one above.
+    # THE RUN-WIDE SWEEP, over every seat this file created, not only the two above.
     left = spawned_flushers()
     eq("and no block of this suite leaves a flusher daemon behind", [],
        [f"pid {pid} <- {cfg}" for pid, cfg in left])
