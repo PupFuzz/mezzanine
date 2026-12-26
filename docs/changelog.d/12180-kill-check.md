@@ -1,1 +1,0 @@
-- **card#12180** — **The reporter's test suite gives the same answer however busy the machine is.** The check that stops the flusher between a site's accept and the save of that answer now holds both sites' answers, so the other site's save can no longer hide the planted defect it looks for.

@@ -1800,8 +1800,8 @@ the close and by every repaint. A repaint moves focus that is in the panel only 
 disables the control that had it — *Older activity* on the last page, *Post* while its post is out or once
 the desk's card has ended, an empty message box when that card ends — and then to the panel. Escape in the elevator's cab is the cab's
 ([§ 4.5](#45-the-viewport-rule-and-the-camera)), and in an input method's composition the composition's.
-On the 3-D floor, focus handed back by a close does not move the camera, which a keyboard focus on a
-desk's name otherwise does.
+On the 3-D floor, a keyboard focus on a desk's name moves the camera to the desk. A mouse or touch press on
+the name does not, and neither does the focus a close hands back.
 
 **The desk's render, the unrecognised values, the open-call count, the monitor and the badge ids are read
 off the seat object alone**, so each draws whether or not the detail request answered
@@ -2117,7 +2117,8 @@ floor segment now names another floor opens that floor and reads this notice (op
     layer's reading order (the band is the room's back), Enter and Space riding as on the 2-D floor, `aria-disabled`
     while a ride is in flight, and its focus moving the camera's target to the doorway as a desk's name does to its
     desk (`floor3d/floor-labels.js`; the pointer's half is `floor3d/floor-paint.js`'s,
-    its click read by `floor3d/stage-gestures.js`, a touch that ever had two fingers down being none). The cab dialog's drawing is
+    its click read by `floor3d/stage-gestures.js`, a touch that ever had two fingers down being none, nor a press
+    whose pointer ever moved as far as a drag, wherever it comes up). The cab dialog's drawing is
     `floor/cab-paint.js`'s `paintCab()`, which the 3-D renderer hands on as the 2-D painter does, and the band's leaves
     move as the ride's phase says from the one table both floors read (`rideLeaves()` for the 2-D style,
     `rideLeafLevel()` for the 3-D level). **A ride arrives on the route kind it began on**: the floor screen is handed
