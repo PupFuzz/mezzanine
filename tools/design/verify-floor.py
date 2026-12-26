@@ -2150,7 +2150,7 @@ def gw_tiles(map_path, doc):
 # cell is blocked where its centre lies within half the body plus the margin of a wall or standing rect sideways and
 # within the depth margin of its depth span, or within half the body of a `desks` object sideways and inside its
 # depth span. ⚠ This is the DOCUMENT's check of the shipped map against its stated figures; the scene's own spot,
-# on its own lattice (`route.js`), is held to section 12 by `TheLoungeFloorRoutesEveryWalkTest`.
+# on its own lattice, is AT-D3-32's (`route.js`), and a difference between the two reds there.
 GS_SNACK = {"snack-table": "seat", "snack-table-low": "intern"}
 gs_snack_status = "NOT MEASURED"
 
@@ -3794,7 +3794,7 @@ print(f"G-scenery the shipped default's standing pieces (card#11046): {gs_status
       f"piece's whole cell rect, bottom-aligned as drawn, was held inside the grid and outside every `desks` "
       f"object. NOT checked: where an `accent` is painted, which is the author's, and how the pieces look")
 print(f"    G-scenery leg 3 the snack corner's spots (card#12749): {gs_snack_status}. NOT checked here: the route to "
-      f"either spot -- TheLoungeFloorRoutesEveryWalkTest's -- and the spots past spot 0, checked by eye")
+      f"either spot and the spots past spot 0 -- the scene's, held by AT-D3-32")
 print(f"    G-scenery leg 4 the restroom door's threshold (card#12786): {gs_door_status}. NOT checked here: the routes "
       f"to it -- TheLoungeFloorRoutesEveryWalkTest's -- and the waiting spots past it, checked by eye")
 print(f"G11 the composed `api_error_type` line: {len(AET_PAIRS)} member/phrase pairs re-derived from "
