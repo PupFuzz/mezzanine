@@ -756,7 +756,7 @@ section "card#9745 — the READ LEDGER, and the declaration it holds TRUE"
 #   LEG 2 — every host-free row, run ON ITS OWN over the same commit (library mode — the card#9644 seam),
 #           reads exactly what the gate phase_a called read with it.
 # Leg 3 — every git process of a gate run is a git_at call — is bin/deploy-gate-inputs.sh's, which runs
-# on the real tree; bin/deploy-gate-inputs.selftest.sh is where it is seen to fail.
+# on the real tree.
 
 # lib <deploy.sh> <command…> — <deploy.sh> SOURCED, in a shell of its own, with this fixture as its root,
 # then <command…>. The first consumer of the card#9644 seam that is a test: until card#9745 nothing sourced

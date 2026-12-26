@@ -139,7 +139,7 @@ chmod +x "$WORK/shim/git"
 #     not_established itself: that exit also carries git_read_at's refusal of an entry that is not a
 #     regular file — a symlink committed where a file belongs — which IS a finding about the release,
 #     and must stay a refusal. Nothing else of the deploy is replaced. If git_read_failed is renamed,
-#     this replacement stops applying, and bin/deploy-gate-inputs.selftest.sh's failed-read case reds.
+#     this replacement stops applying: rename it here too.
 #   · The command is held in variables ACROSS the source: a file sourced with no arguments shares its
 #     caller's positional parameters, and bin/deploy.sh's library mode clears them (`set --`).
 lib_run() {
