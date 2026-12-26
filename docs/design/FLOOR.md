@@ -1852,8 +1852,8 @@ the new floor. ⛔ The seat segment is still `seat_id`, unique site-wide among l
 **The redirect above is on the FLOOR segment and preserves the seat segment**, so the drill-down
 form is covered by *no link dies* too: `/floor/{room}/{seat_id}` arrives at
 `/floor/{floor}/{seat_id}` with the seat untouched, and a published drill-down link resolves for the
-same reason a published floor link does. ⭐ **The `/floor/{floor}` route is served** —
-[Appendix B](#appendix-b--what-an-implementer-builds-from-this) row 8's floor page, landed with card#7341 step 8:
+same reason a published floor link does. ⭐ **The `/floor/{floor}` route is served** — [Appendix
+B](#appendix-b--what-an-implementer-builds-from-this) row 8's floor page, landed with card#7341 step 8:
 the route inside the `auth`+`mfa` middleware group, `resources/views/floor.blade.php`, and
 `server/public/js/floor/main.js` over the hoisted page `floor/floor-page.js`, which constructs the client protocol with a real `EventSource` and
 its stream recovery. The redirect above is performed by that page, from the floor screen's own
