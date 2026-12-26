@@ -1802,7 +1802,7 @@ export const SPECIES = Object.freeze(Object.fromEntries(Object.entries(APPROVED)
  * `export const SPECIES_KEYS = Object.freeze([ … ]);`, single-quoted ASCII keys of at most 16 bytes (the width of
  * `seats.species`) — to allocate each seat's body (docs/design/FLEET-STATE.md § 6.13), so the list has one source and
  * two readers, and `TheSpeciesListHasOneSourceTest` holds the PHP reading equal to what `node` imports. Keep it on one
- * line and written out. `tools/characters/selftest.mjs` holds it equal, in order, to `Object.keys(SPECIES)`.
+ * line and written out, equal, in order, to `Object.keys(SPECIES)`.
  *
  * The list GROWS BY APPENDING and never shrinks under a seat: a seat's species is stored at its creation, so an
  * appended species moves no seat (FLOOR.md § 10.4's growth bullet); removing one is D2 § 6.13's process rule.
