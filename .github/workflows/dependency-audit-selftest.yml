@@ -35,7 +35,7 @@ on:
   pull_request:
     types: [opened, reopened, synchronize]
   push:
-    branches: [dev, main]
+    branches: [main]
 
 permissions:
   contents: read

@@ -54,7 +54,7 @@ on:
       - 'tools/design/verify-harness-facts.py'
       - '.github/workflows/harness-fixture-drift.yml'
   push:
-    branches: [dev, main]
+    branches: [main]
     paths:
       - 'docs/design/EVENT-SCHEMA.md'
       - 'fleet-reporter/fixtures/**'

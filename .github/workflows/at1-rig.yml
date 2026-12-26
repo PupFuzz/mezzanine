@@ -27,7 +27,7 @@ on:
       - '.github/workflows/at1-rig.yml'
       - 'fleet-reporter/fleet-reporter.js'
   push:
-    branches: [dev, main]
+    branches: [main]
     paths:
       - 'tools/at1-kill-vs-complete/**'
       - '.github/workflows/at1-rig.yml'

@@ -1,5 +1,5 @@
-# release-facts.yml — run `bin/release-facts.py` on every PR and push, and prove its selftest can fail
-# (card#9684).
+# release-facts.yml — run `bin/release-facts.py` on every PR and on every push to `main`, and prove its
+# selftest can fail (card#9684).
 #
 # WHAT IT DOES. Runs the reporter's hermetic selftest, then the reporter itself over this checkout, and
 # puts the report in the job log and the run's step summary. The report is `bin/release-facts.py`'s
@@ -30,7 +30,7 @@ on:
   pull_request:
     types: [opened, reopened, synchronize]
   push:
-    branches: [dev, main]
+    branches: [main]
 
 permissions:
   contents: read

@@ -177,6 +177,13 @@ required — read a lane's `on:` block before requiring it. The pending trap is 
 (card#9732): every PR that can still merge is open, so the job still produces a completed run
 under the same context, and being required is unaffected.
 
+**A merge into `dev` starts no test run.** The workflows that test the code run on `pull_request`
+and on a push to `main`, never on a push to `dev`: the pull request's run already tested the tree the
+squash puts there. That holds only while the head contains the newest `dev` when it merges.
+`solo-self-merge` refuses a head that does not; a merge made any other way, the back-merge included,
+owes that check by hand. To see how a commit on `dev` tested, read the runs of the pull request that
+brought it: the commit itself has none.
+
 **Two rulesets beyond the two branch rulesets are load-bearing on the release flow**, and what
 each is FOR is the part this document owns — their contents are settings, read the same way as
 everything above. The list, and then one of them by id:

@@ -1,5 +1,5 @@
 # php-tests.yml — actually run `server/`'s PHPUnit suite, against MariaDB, on every PR and on every
-# push to a long-lived branch. card#7344's PHP half; card#9250 brought MariaDB into CI; card#9328
+# push to `main`. card#7344's PHP half; card#9250 brought MariaDB into CI; card#9328
 # made it the only engine the suite runs on.
 #
 # ⭐ ONE ENGINE. MariaDB is the only store this application supports — production, sandbox, CI and
@@ -115,7 +115,7 @@ on:
   pull_request:
     types: [opened, reopened, synchronize]
   push:
-    branches: [dev, main]
+    branches: [main]
 
 permissions:
   contents: read

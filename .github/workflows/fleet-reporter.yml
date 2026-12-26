@@ -36,7 +36,7 @@ on:
       - 'server/app/Ingest/**'
       - 'server/app/Fold/StateRecompute.php'
   push:
-    branches: [dev, main]
+    branches: [main]
     paths:
       - 'fleet-reporter/**'
       - '.github/workflows/fleet-reporter.yml'
