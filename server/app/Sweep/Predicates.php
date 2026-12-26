@@ -130,11 +130,6 @@ final class Predicates
      * went. `n` is the evaluation floor. `window_s` bounds the run's age and is `null` where § 5
      * states no window — "2 consecutive passes" is a criterion about the transition and nothing
      * else, and a bound on its age would be a threshold § 5 never chose.
-     *
-     * `batched` is `false` on the two predicates whose only writer is the sweeper's own per-pass
-     * loop. It is NOT an arithmetic constraint — a batch of N same-branch evaluations extends a run
-     * by N correctly — it is the assertion that these two have no batching caller, so a `$times`
-     * above 1 is a wiring mistake and raises instead of being absorbed.
      */
     private const CRITERIA = [
         // Constant-TRUE is deliberately NOT a criterion here: "a fleet in which no seat is ever
@@ -179,14 +174,14 @@ final class Predicates
         // The predicate that separates "every seat died" from "our pipe is broken" — without it a
         // fleet-wide ingest outage renders as 40 independently-stale desks.
         'ingest_receiving' => [
-            'kind' => 'run', 'direction' => 'false', 'n' => 2, 'window_s' => null, 'batched' => false,
+            'kind' => 'run', 'direction' => 'false', 'n' => 2, 'window_s' => null,
         ],
 
         // Reachable ONLY because the sweeper and the fold are different processes and the lag's
         // basis is a timestamp TWO processes write (§ 2.3). A stored lag the fold wrote would
         // freeze with it and this predicate could never flip.
         'fold_current' => [
-            'kind' => 'run', 'direction' => 'false', 'n' => 2, 'window_s' => null, 'batched' => false,
+            'kind' => 'run', 'direction' => 'false', 'n' => 2, 'window_s' => null,
         ],
     ];
 
@@ -230,15 +225,7 @@ final class Predicates
             return;
         }
 
-        $criterion = self::CRITERIA[$name] ?? null;
-
-        // A batched write collapses N evaluations into one row state at one instant. Neither of the
-        // two predicates that declare `batched => false` has a batching caller — both are per-pass,
-        // one per seat and one fleet-wide — so this combination is a wiring mistake, and it raises
-        // rather than silently answering about a run the caller never actually evaluated.
-        if ($criterion !== null && ($criterion['batched'] ?? true) === false && $times !== 1) {
-            throw new \LogicException($name.' has no batching caller and cannot be batched');
-        }
+        $criterion = self::CRITERIA[$name];
 
         $nowMs = Clock::toMs($nowSql);
 
@@ -281,7 +268,7 @@ final class Predicates
         // overwrite, so an alarm pass running later over the stored counts could not reconstruct
         // it — and because the verdict LATCHES (class docblock), a cold recomputation would
         // withdraw an alarm whose run had merely outgrown its own window.
-        if ($criterion !== null && $criterion['kind'] === 'run') {
+        if ($criterion['kind'] === 'run') {
             $directionMet = $criterion['direction'] === 'either'
                 || $branch === ($criterion['direction'] === 'true');
 
@@ -303,7 +290,7 @@ final class Predicates
         }
 
         // ── THE TUMBLING WINDOW, maintained for the `share` kind alone ────────────────────────
-        if ($criterion !== null && $criterion['kind'] === 'share') {
+        if ($criterion['kind'] === 'share') {
             $w = self::rolled($prior, $nowMs, $criterion['window_s'] * 1000);
 
             $row['window_start'] = Clock::fromMs($w['start']);
@@ -338,10 +325,6 @@ final class Predicates
 
         $t = $prior->last_true_at === null ? null : Clock::toMs($prior->last_true_at);
         $f = $prior->last_false_at === null ? null : Clock::toMs($prior->last_false_at);
-
-        if ($t === null && $f === null) {
-            return null;
-        }
 
         if ($t === null) {
             return false;
