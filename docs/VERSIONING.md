@@ -68,7 +68,8 @@ specific to Mezzanine and has no counterpart there.
    **admin bypass that exists solely so this merge commit can land**: the admin identity merges
    the back-merge with `gh pr merge <N> --merge`, never with `solo-self-merge`, which always
    squashes. [§ Branch model](#branch-model) carries why that bypass exists and the command
-   that re-derives it.
+   that re-derives it. Its head must contain the newest `dev` when it merges: nothing refuses a
+   stale one, and no test run on `dev` follows. Step 11 of the release steps has the check.
 
 ---
 
@@ -177,8 +178,8 @@ required — read a lane's `on:` block before requiring it. The pending trap is 
 (card#9732): every PR that can still merge is open, so the job still produces a completed run
 under the same context, and being required is unaffected.
 
-**A merge into `dev` starts no test run.** The workflows that test the code run on `pull_request`
-and on a push to `main`, never on a push to `dev`: the pull request's run already tested the tree the
+**A merge into `dev` starts no test run.** The workflows that test the code run on `pull_request`,
+most of them also on a push to `main`, and none on a push to `dev`: the pull request's run already tested the tree the
 squash puts there. That holds only while the head contains the newest `dev` when it merges.
 `solo-self-merge` refuses a head that does not; a merge made any other way, the back-merge included,
 owes that check by hand. To see how a commit on `dev` tested, read the runs of the pull request that
@@ -482,6 +483,10 @@ command. The rule is cheap; the failure is not recoverable in the moment you not
     release PR's does. `dev` is squash-only, so the admin identity
     lands it through the ruleset's admin bypass with `gh pr merge <N> --merge`
     ([§ Branch model](#branch-model)); not with `solo-self-merge`, which always squashes.
+    **Right before merging**, run
+    `git fetch origin && git merge-base --is-ancestor origin/dev origin/sync/main-to-dev-post-v<version>`.
+    A non-zero exit means `dev` has moved: merge `dev` into the sync branch, push, and wait for
+    its tests, because nothing tests the combination after the merge.
 12. **Deploy** what the release actually requires deploying, then exercise it for real. A tag
     is not a deploy — next section.
 13. **Archive the previous release.** Once step 11's back-merge has landed on `dev`, move the
