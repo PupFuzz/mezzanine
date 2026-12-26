@@ -107,20 +107,19 @@ class Projector
      * ⛔ NO FABRICATED FALLBACK ON A NOT-NULL WIRE FIELD, AND THE OMISSION IS THE DESIGN.
      *
      * `tool_name`, `attention.request`'s `source` and its `notification_kind` are declared NON-NULL
-     * and REPORTER-MINTED by D1 (§ 6.5, § 6.12), so the ingest already refuses a batch missing one
-     * with a `422 invalid_event` — a null here is a state no conforming producer can reach. An
-     * earlier revision of this class defaulted them anyway (`?? 'INVALID_TOOL_NAME'`,
-     * `?? 'notification_hook'`, `?? 'permission_required'`), and the middle one is why all three
-     * are gone: defaulting `notification_kind` would MINT A `blocked` STATE carrying a notification
-     * kind no seat ever sent, which is the fabrication this whole plane exists to prevent, arriving
-     * through a defensive line rather than through a rule.
+     * and REPORTER-MINTED by D1 (§ 6.5, § 6.12), so no conforming reporter leaves one out. The ingest
+     * does not refuse an event that does: `EventValidator` checks the values that are present and
+     * requires no `data` field, so the event is stored and the fold is the first to meet the null.
+     * None of the three is defaulted here, because defaulting `notification_kind` would MINT A
+     * `blocked` STATE carrying a notification kind no seat ever sent, which is the fabrication this
+     * whole plane exists to prevent.
      *
      * What happens instead is better and is already designed: the column is `NOT NULL`, the insert
      * raises, and § 6.5's poison-event rule quarantines that one event, badges the seat
      * `derivation_error`, LEAVES THE REST OF ITS STATE STANDING, and keeps the event in `events`
      * for replay after a fix. A labelled anomaly on one desk beats a fabricated value on the wire.
      *
-     * `INVALID_TOOL_NAME` was the worst of the three in a second way: D1 § 6.5 defines that literal
+     * `INVALID_TOOL_NAME` would be wrong as a default in a second way: D1 § 6.5 defines that literal
      * as the REPORTER's own substitution for a name that failed its pattern, so reusing it here for
      * a name that never arrived would put two different facts in one value. A name that DID arrive
      * and fails § 6.5's pattern is that same fact, and is written as that literal

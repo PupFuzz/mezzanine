@@ -45,11 +45,11 @@ use Illuminate\Support\Facades\DB;
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ONE POPULATION, NAMED ONCE (§ 8.2.4's `max_fold_lag_ms` row).
  *
- * `seats_total`, `seats_live` and `max_fold_lag_ms` are all computed over EVERY SEAT NOT RETIRED
- * MORE THAN 14 DAYS AGO — not only the live ones. § 8.2.4 argues the case on `max_fold_lag_ms`
- * and it is why `population()` below exists as one query builder rather than three: "two fields
- * of one object reading two populations can disagree: a `stale` seat 117 s behind would set
- * `fleet.fold` to `lagging` while `max_fold_lag_ms` read `0`".
+ * `seats_total`, `seats_live` and `max_fold_lag_ms` are all computed over EVERY SEAT NO OPERATOR
+ * HAS RETIRED — a seat leaves at `retired_at` — and not only the live ones. § 8.2.4 argues the case
+ * on `max_fold_lag_ms` and it is why `population()` below exists as one query builder rather than
+ * three: "two fields of one object reading two populations can disagree: a `stale` seat 117 s behind
+ * would set `fleet.fold` to `lagging` while `max_fold_lag_ms` read `0`".
  *
  * ⚠ REPORTED, NOT PATCHED — WHAT § 8.2.4 DOES NOT SAY. Five of the nine members are declared
  * non-null (`fold`, `sweep`, `max_fold_lag_ms`, `seats_total`, `seats_live`) and all five are

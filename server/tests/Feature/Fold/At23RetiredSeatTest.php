@@ -106,7 +106,7 @@ class At23RetiredSeatTest extends SweepTestCase
         $this->assertSame('retired', $state->render_state, '`retired` short-circuits above both');
 
         // A DELETION IS WHAT IS FORBIDDEN, and the purge is the only thing in this design that
-        // deletes. § 4.10: "Is it purged? **No.** `seats` is retained forever; the 14 days is a READ
+        // deletes. § 4.10: "Is it purged? **No.** `seats` is retained forever; the disappearance is a READ
         // FILTER, not a deletion, so an operator query can still find the row AND ITS REASON."
         $this->artisan('mezzanine:purge')->assertSuccessful();
 

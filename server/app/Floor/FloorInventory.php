@@ -22,7 +22,7 @@ use Illuminate\Support\Collection;
  * `installs[].install_id` in the snapshot, and `App\Read\RetirementFilter` is what decides which
  * seats that is. A hand-written `select … from installs` here would list floors the floor screen
  * does not draw and count seats it does not render, and the first thing the two would disagree
- * about is `docs/design/FLEET-STATE.md § 4.10`'s 14-day read filter. The agent module states the
+ * about is `docs/design/FLEET-STATE.md § 4.10`'s read filter. The agent module states the
  * same rule for the same reason.
  *
  * ⚠ THE POPULATION IS THE UNION of the installs the snapshot renders, the installs a map has been

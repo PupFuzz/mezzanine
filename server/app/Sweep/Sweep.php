@@ -317,11 +317,10 @@ final class Sweep
                 'abort_reason' => 'orphan_timeout',
                 'close_source' => 'server_orphan',
             ]);
-
-            // § 5's `call_closed_by_wire`, SERVER branch. Recorded at the close, which is the
-            // predicate's own evaluation site ("per call close — ~1,000–3,000/seat/day").
         }
 
+        // § 5's `call_closed_by_wire`, SERVER branch: one evaluation per call closed above, recorded in
+        // one write.
         Predicates::record($seatRef, 'call_closed_by_wire', false, $nowSql, $due->count());
 
         // TWO COUNTERS FOR ONE CLOSE, AND § 7.2 SAYS WHY: `orphan_timeout_closes` is D1's LEDGER
