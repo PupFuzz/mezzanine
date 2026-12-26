@@ -224,17 +224,17 @@ final class SeatObject
     /**
      * The one seat, joined and built — the shape both the delta and the drill-down need.
      *
-     * @return array<string, mixed>|null null when the seat row is gone (never for a retired seat:
-     *                                   § 4.10's disappearance is a READ FILTER and this is not
-     *                                   it — this read is how the retirement's own delta and
-     *                                   `seat.retired` still carry the seat they announce)
+     * A retired seat is answered too: § 4.10's disappearance is a READ FILTER and this is not it — this
+     * read is how the retirement's own delta carries the seat it announces.
+     *
+     * @return array<string, mixed>
      */
-    public static function forSeatRef(int $seatRef, int $nowMs): ?array
+    public static function forSeatRef(int $seatRef, int $nowMs): array
     {
         $seat = SeatIdentity::byRef($seatRef);
 
         $state = DB::table('seat_state')->where('seat_ref', $seatRef)->first();
 
-        return $seat === null || $state === null ? null : self::build($seat, $state, $nowMs);
+        return self::build($seat, $state, $nowMs);
     }
 }
