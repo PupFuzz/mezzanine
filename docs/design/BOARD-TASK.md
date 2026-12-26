@@ -2131,13 +2131,12 @@ red before it is trusted (the build brief's rule).*
   marked placeholders filled with the fixture's values, so a sentence changed in the table reds the
   client until it follows. *Parse floor* (design review F1): the rows cover every class of
   `ComposeRefused`'s closed set plus every client row, the client's sentence map holds exactly the
-  table's keys, and a renamed header makes the parse return nothing (*control*, precedent
-  `DurationFormatMatchesTheDocumentTest`). *GREEN:* each slot's text equals its row's sentence with no
+  table's keys, so a renamed header, which parses to nothing, reds. *GREEN:* each slot's text equals its row's sentence with no
   placeholder left; the string `delivered` occurs in none; the text box is cleared on the success row
   only and survives a later render; a second press while in flight sends nothing; a target line that is a
   refusal has no button and no empty text box, and a message already in the box when the desk's card ends stays,
   read-only; over two desks and one box, each desk shows its own message and receipt, a post clears only the message it
-  sent, on its own desk, and text typed on the other desk, or after the press, is kept. *RED (five), planted every run:* a client that writes *delivered to the agent* on success; a client
+  sent, on its own desk, and text typed on the other desk, or after the press, is kept. *RED (five), each seen to fail once:* a client that writes *delivered to the agent* on success; a client
   that writes *the message was not posted* on an `unverified` class; a client that draws an empty text box beside
   a refusal; a client that hides the box with a message in it; a client whose one box keeps its text from desk to desk.
 

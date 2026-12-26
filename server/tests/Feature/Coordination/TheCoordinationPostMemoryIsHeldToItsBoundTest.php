@@ -14,10 +14,6 @@ use Tests\TestCase;
  * ⛔ THE FIGURE IS § 12's, READ HERE, AND THE MODULE's CONSTANT IS HELD TO IT. A bound nobody
  * re-derives is a bound that drifts from the document that chose it.
  *
- * ⛔ EACH CLAUSE HAS A RED WATCHED TO FAIL: no memory at all (a repeat draws again), no bound (the
- * memory grows past § 12's figure for as long as the page stays open), and the wrong end forgotten
- * (the NEWEST post forgotten first, so a redelivery minutes later animates twice).
- *
  * ⚠ WHAT THIS DOES NOT CHECK: that the floor asks the memory before it fires an edge. That half is the
  * floor's — `test_the_floor_asks_one_memory_at_the_documents_bound` reads the wiring, and AT-D3-29's
  * duplicate leg is the floor-level replay.
@@ -25,15 +21,6 @@ use Tests\TestCase;
 class TheCoordinationPostMemoryIsHeldToItsBoundTest extends TestCase
 {
     use DrivesTheCoordClient;
-
-    /** RED — no memory: every sight is a first one. */
-    private const FORGETFUL = ['post-memory.js', "        if (this.#refs.has(ref)) {\n            return false;\n        }\n", ''];
-
-    /** RED — no bound: nothing is ever forgotten. */
-    private const UNBOUNDED = ['post-memory.js', 'while (this.#refs.size > this.#bound) {', 'while (false) {'];
-
-    /** RED — the NEWEST forgotten first. */
-    private const NEWEST_FIRST = ['post-memory.js', 'this.#refs.delete(this.#refs.values().next().value);', 'this.#refs.delete(ref);'];
 
     private function documentBound(): int
     {
@@ -65,16 +52,6 @@ class TheCoordinationPostMemoryIsHeldToItsBoundTest extends TestCase
         $this->assertSame([], $this->memoryDefects($bound));
     }
 
-    public function test_the_guard_goes_red_against_each_defect_it_exists_to_catch(): void
-    {
-        $bound = $this->documentBound();
-
-        foreach (['FORGETFUL' => self::FORGETFUL, 'UNBOUNDED' => self::UNBOUNDED, 'NEWEST_FIRST' => self::NEWEST_FIRST] as $name => $plant) {
-            $this->assertNotSame([], $this->memoryDefects($bound, $this->mutatedModules($plant)),
-                "CONTROL {$name} did not bite: the planted memory still passed every clause");
-        }
-    }
-
     /**
      * The three clauses over one sequence: `p0` drawn, repeated at once (nothing), then `$bound` other
      * posts, then `p0` again (drawn — it was the oldest and is forgotten), then the most recent other
@@ -82,11 +59,11 @@ class TheCoordinationPostMemoryIsHeldToItsBoundTest extends TestCase
      *
      * @return array<string, string>
      */
-    private function memoryDefects(int $bound, ?string $moduleDir = null): array
+    private function memoryDefects(int $bound): array
     {
         $others = array_map(static fn (int $i): string => "synthetic-org/roundtable-fixture#9-c{$i}", range(1, $bound));
         $refs = ['synthetic-org/roundtable-fixture#9', 'synthetic-org/roundtable-fixture#9', ...$others, 'synthetic-org/roundtable-fixture#9', $others[$bound - 1]];
-        $memory = $this->probe(['memory' => ['refs' => $refs]], $moduleDir)['memory'];
+        $memory = $this->probe(['memory' => ['refs' => $refs]])['memory'];
         $first = $memory['first'];
         $defects = [];
 

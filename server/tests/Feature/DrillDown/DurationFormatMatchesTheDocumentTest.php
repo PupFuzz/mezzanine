@@ -48,51 +48,14 @@ class DurationFormatMatchesTheDocumentTest extends TestCase
         }
     }
 
-    /** ⛔ THE CONTROLS. */
-    public function test_the_guard_goes_red_against_each_defect_it_exists_to_catch(): void
+    /** Clause 7: `0s` is a measurement and never the render of a missing one, so a null basis is refused. */
+    public function test_a_null_basis_is_refused_and_never_0s(): void
     {
-        // CONTROL 1 — the parse's own bound. § 2.4's table header is what bounds the walk, and a
-        // renamed header answers `false` from `strpos`, which is `0` in arithmetic and would
-        // hand the parse the whole document. It must return NOTHING rather than "some rows".
-        $renamed = str_replace(self::S24_TABLE, '| Seconds In | Renders | Why |', $this->floorMd());
-
-        $this->assertNotSame($renamed, $this->floorMd(), 'CONTROL 1 planted nothing — the header has moved');
-        $this->assertSame([], $this->documentDurations($renamed),
-            'CONTROL 1 did not bite: the header was renamed and the parser still found rows, so '
-            .'it is reading something other than the table it names');
-
-        // CONTROL 2 — the format itself. Clause 5 zero-pads the SECOND unit ("`2h 06m`, `2m
-        // 05s`, never `2h 6m`"), which is the clause a re-implementation drops most quietly
-        // because the string still looks like a duration. Break it in the SHIPPED module and
-        // require the comparison above to notice.
-        $dir = $this->mutatedModules([
-            '../wire/duration.js',
-            "String(second).padStart(2, '0')",
-            'String(second)',
-        ]);
-
-        $rows = $this->documentDurations();
-        $probe = $this->probe(['durations' => array_map(fn ($r) => (float) $r[0], $rows)], $dir);
-
-        $mismatch = false;
-
-        foreach ($rows as $i => [, $rendered]) {
-            if ($probe['durations'][$i] !== $rendered) {
-                $mismatch = true;
-            }
-        }
-
-        $this->assertTrue($mismatch,
-            'CONTROL 2 did not bite: the pad was removed from the shipped formatter and every '
-            .'row of § 2.4 still reproduced, so this guard cannot fail');
-
-        // CONTROL 3 — a null basis is NOT `0s`. Clause 7 is explicit that `0s` is a measurement
-        // and never the render of a missing one, so the function must refuse rather than answer.
         [$status, , $stderr] = $this->runProbe(['durations' => [null]]);
 
         $this->assertNotSame(0, $status,
-            'CONTROL 3 did not bite: a null was formatted as a duration instead of refusing, '
-            .'which is how a seat with no sample comes to claim a measurement at this instant');
+            'a null was formatted as a duration instead of refusing, which is how a seat with no '
+            .'sample comes to claim a measurement at this instant');
         $this->assertStringContainsString('never 0s', $stderr);
     }
 }

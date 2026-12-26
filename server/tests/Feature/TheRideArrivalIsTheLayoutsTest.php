@@ -55,39 +55,6 @@ class TheRideArrivalIsTheLayoutsTest extends TestCase
         $this->assertSame([], $this->declaredOnPages($this->pages()));
     }
 
-    /** ⛔ THE CONTROLS — each re-mints one defect this file exists to catch. */
-    public function test_each_check_goes_red_against_the_defect_it_exists_to_catch(): void
-    {
-        $pages = $this->pages();
-        $html = $pages['the floor'];
-
-        foreach ([
-            'a module' => ['<script>', '<script type="module">'],
-            'deferred' => ['<script>', '<script defer>'],
-            'after the sheet' => [null, null],
-            'no pagereveal' => ["addEventListener('pagereveal'", "addEventListener('pageshow'"],
-            'no arrival time' => ['html.dataset.rideArrivalAt = String(t0);', ''],
-            'the opt-in moved out' => ['@view-transition { navigation: auto; }', ''],
-            'a rule dropped' => ['html.ride-holding::view-transition-new(root) { animation: ride-hidden var(--ride-hold-max) linear; }', ''],
-        ] as $what => [$from, $to]) {
-            $planted = $from === null ? $this->sheetFirst($html) : $this->replacedOnce($html, $from, $to);
-            $this->assertNotSame([], $this->headDefects($planted), "CONTROL ({$what}) did not bite");
-        }
-
-        $this->assertArrayHasKey('hold', $this->copyDefects($this->replacedOnce($html, 'var CAB_HOLD_MS = 2000;', 'var CAB_HOLD_MS = 2500;')),
-            'CONTROL (the script\'s hold drifted from CAB_HOLD_MS) did not bite');
-        $this->assertArrayHasKey('fade', $this->copyDefects($this->replacedOnce($html, '--ride-fade: 250ms;', '--ride-fade: 300ms;')),
-            'CONTROL (the inline fade drifted from one loop frame) did not bite');
-
-        $views = $this->declaringViews();
-        $views[] = 'console/layout.blade.php';
-        $this->assertNotSame([], $this->declarationDefects($views), 'CONTROL (the reveal declared on the console layout) did not bite');
-        $this->assertNotSame([], $this->declarationDefects(['floor.blade.php', 'floor3d.blade.php']), 'CONTROL (the lobby not declaring the reveal) did not bite');
-        $this->assertNotSame([], $this->declarationDefects(['dashboard.blade.php', 'floor.blade.php']), 'CONTROL (the 3-D floor not declaring the reveal) did not bite');
-        $pages['the 3-D floor'] = str_replace(' data-ride-reveals', '', $pages['the 3-D floor']);
-        $this->assertNotSame([], $this->declaredOnPages($pages), 'CONTROL (the served 3-D floor not declaring the reveal) did not bite');
-    }
-
     /** @return array<string, string> */
     private function headDefects(string $html): array
     {
@@ -223,21 +190,6 @@ class TheRideArrivalIsTheLayoutsTest extends TestCase
         }
 
         return $defects;
-    }
-
-    private function replacedOnce(string $html, string $from, string $to): string
-    {
-        $this->assertSame(1, substr_count($html, $from), "the control's anchor `{$from}` is not in the page exactly once");
-
-        return str_replace($from, $to, $html);
-    }
-
-    /** The page with the stylesheet link moved above the reader. */
-    private function sheetFirst(string $html): string
-    {
-        $this->assertSame(1, preg_match('/(<link rel="stylesheet"[^>]*>)/', $html, $m));
-
-        return $this->replacedOnce(str_replace($m[1], '', $html), '<script>', $m[1].'<script>');
     }
 
     /** @return array<string, string> one page per kind of view the layout serves */

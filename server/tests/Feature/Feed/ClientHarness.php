@@ -50,8 +50,6 @@ final class ClientHarness
 
     public bool $subscribed = false;
 
-    // ── the knobs the REDs turn, each one a client mistake § 11 names ────────────────────────
-
     /**
      * RED (AT-D2-7, second): "apply every buffered delta UNCONDITIONALLY".
      *
@@ -68,9 +66,6 @@ final class ClientHarness
      * in D2 is wrong.
      */
     public bool $useWatermark = true;
-
-    /** RED (AT-D2-8): ignore `state_version` and apply on arrival. */
-    public bool $checkVersion = true;
 
     public function subscribe(): void
     {
@@ -147,7 +142,7 @@ final class ClientHarness
         $key = $delta['seat_id'];
         $held = $this->seats[$key]['state_version'] ?? null;
 
-        if ($this->checkVersion && $held !== null) {
+        if ($held !== null) {
             if ($delta['state_version'] <= $held) {
                 return;
             }

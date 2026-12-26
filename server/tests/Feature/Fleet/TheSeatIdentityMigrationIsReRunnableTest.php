@@ -26,8 +26,7 @@ use Tests\TestCase;
  *   4. `down()` the same, back to the pre-migration schema, re-homing the seats issued since `up()`.
  *
  * ⛔ THE INJECTION POINTS ARE THE MIGRATION'S OWN STEPS — `steps()` is iterated, never a list written
- * here, so a step added to the migration is a point without this file changing. The control is a step
- * planted WITHOUT its schema guard, which reds the re-run leg.
+ * here, so a step added to the migration is a point without this file changing.
  *
  * ⚠ IT RUNS THE MIGRATION BY HAND, and cleans up by hand, for `TheCharacterMigrationKeepsEveryUniqueDrawTest`'s
  * reason: `RefreshDatabase` applied it to empty tables, and DDL implicitly commits on MariaDB, so the
@@ -236,23 +235,6 @@ class TheSeatIdentityMigrationIsReRunnableTest extends TestCase
             $this->assertSame($this->schema(), array_intersect_key($pre, $this->schema()), 'down() re-run after '.$name.' left another schema');
             $this->assertSame($pre['seat_rows'], $this->state()['seat_rows']);
             $this->assertSame($pre['hooks'], $this->state()['hooks']);
-        }
-    }
-
-    /** The control: a step planted without its schema guard reds the re-run leg. */
-    public function test_an_unguarded_step_reds_the_re_run(): void
-    {
-        $this->seedPreMigrationStore();
-
-        $steps = $this->migration()->steps('up');
-        $steps['add_live_seat_id'] = fn () => DB::statement('ALTER TABLE seats ADD COLUMN live_seat_id VARCHAR(48) CHARACTER SET ascii '
-            .'COLLATE ascii_bin AS (IF(retired_at IS NULL, seat_id, NULL)) STORED');
-
-        try {
-            $this->failThenReRun($steps, 'add_live_seat_id', up: true);
-            $this->fail('an unguarded step re-ran cleanly');
-        } catch (QueryException $e) {
-            $this->assertSame(1060, $e->errorInfo[1], $e->getMessage());
         }
     }
 

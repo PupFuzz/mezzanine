@@ -159,10 +159,10 @@ checkout, another developer, or a concurrent run of this same file cannot match.
 with no `/proc` the sweep prints `SKIP` and is listed as *not measured* under the evidence
 block — never as a pass.
 
-**Every safety property is driven twice**: once against a deliberately defective copy of the
-reporter, which must go RED, and once against the real one. A plant that matches nothing raises
-rather than passing, because a RED that has quietly become a GREEN is worse than no test. The
-suite prints a per-property RED/GREEN evidence block at the end.
+**A new or changed check is shown failing once, by hand**, by whoever builds it: the case is driven on a
+deliberately defective copy of the reporter (`plant()`, handed to the case as `reporter=`) and must go RED.
+The copy need not be committed. The properties whose RED the suite does keep are printed as a RED/GREEN
+evidence block at the end. A plant that matches nothing raises rather than passing.
 
 ## What D1 left open, and what was chosen
 

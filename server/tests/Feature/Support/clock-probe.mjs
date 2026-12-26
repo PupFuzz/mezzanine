@@ -1,5 +1,5 @@
 // Drives `wire/clock.js` — the one time converter (card#9446) — over the cases on stdin, under the
-// module directory named by argv[2] (the shipped `public/js`, or a planted copy of it). Each case is
+// module directory named by argv[2] (the shipped `public/js`). Each case is
 // `[wire, zone]`; a null zone is the runtime's own, which is `TZ` under node and the browser's on a page.
 import { readFileSync } from 'node:fs';
 
