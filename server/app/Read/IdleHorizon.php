@@ -31,10 +31,6 @@ final class IdleHorizon
     {
         $raw = config('mezzanine.idle_nudge_after_s');
 
-        if (is_int($raw)) {
-            return $raw >= 1 && $raw <= self::MAX_S ? $raw : null;
-        }
-
         if (is_string($raw) && preg_match('/^[1-9][0-9]{0,4}$/', $raw) === 1 && (int) $raw <= self::MAX_S) {
             return (int) $raw;
         }

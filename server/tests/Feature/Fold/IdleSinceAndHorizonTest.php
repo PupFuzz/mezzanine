@@ -179,7 +179,7 @@ class IdleSinceAndHorizonTest extends FeedTestCase
 
     public function test_the_configured_horizon_rides_every_seat_object_beside_idle_since(): void
     {
-        config(['mezzanine.idle_nudge_after_s' => 900]);
+        config(['mezzanine.idle_nudge_after_s' => '900']);
 
         $this->deliver($this->cleanTurn());
         $this->fold();
