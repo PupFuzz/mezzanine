@@ -88,6 +88,13 @@ on:
     # bridge will parse, so dropping it would let the near-miss this gate exists to catch
     # reach the bridge with nothing between it and the drop.
 
+# A newer push to the pull request cancels the run for the older one. An `edited` run keeps a group of
+# its own (`github.run_id`), so it neither cancels nor is cancelled: a push and an edit seconds apart
+# can reach a shared group in either order, and the run left cancelled could be the newest on that head.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.action != 'edited' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 

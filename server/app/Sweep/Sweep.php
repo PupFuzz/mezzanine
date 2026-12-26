@@ -226,6 +226,11 @@ final class Sweep
         $this->orphanCloses($seatRef, $nowSql);                  // JOB 2
         $this->compactionCeilings($seatRef, $nowMs);             // JOB 4 (JOB 3 is retired)
 
+        // The `api_error_type` a connected client holds, read before JOB 5 clears the stall it is read
+        // from. `$state` still names the client's activity: a stall outranks an open call (§ 4.3), so
+        // JOB 2 cannot have moved the seat into or out of `stalled`.
+        $apiErrorType = SeatFacts::apiErrorType($seatRef, (string) $state->activity_state);
+
         if (in_array($link, ['stale', 'offline'], true)) {
             $this->leavingLive($seatRef, $nowSql);               // JOB 5
         }
@@ -239,27 +244,16 @@ final class Sweep
         // version-bearing field moved. `staleness_sweep` is § 4.5's cause value for both the
         // render itself and the leaving-live writes: "one rule, one cause value".
         //
-        // ⚠ SAMPLED HERE, WHICH IS EXACTLY WHERE `forSeat()` USED TO SAMPLE FOR ITSELF, AND THAT
-        // LEAVES ONE INSTANCE OF CARD #7837's CLASS OPEN ON PURPOSE. Jobs 2 and 6 each settle
-        // their own writes and each now samples before them, so the fingerprint here is the one
-        // the last published delta left the client holding — for everything except JOB 5. JOB 5
-        // (`leavingLive`) deliberately has NO settle of its own and defers to this one, so its
-        // `sessions.stalled_since = NULL` write lands ABOVE this sample and the member that reads
-        // it — `api_error_type` — is identical on both sides. A seat that was `stalled` and then
-        // went quiet therefore keeps a stale `api_error_type` on a connected client until it
-        // resyncs.
+        // THE FINGERPRINT IS SAMPLED HERE, WITH JOB 5's ONE MEMBER CARRIED OVER FROM ABOVE IT. Jobs 2 and
+        // 6 sample before their own writes and settle them, so what is read here is what the client
+        // holds, except for JOB 5's: it settles through this recompute, so its clear is already in the
+        // store and `api_error_type` would read the same on both sides and never reach the patch.
         //
-        // NOT FIXED BY MOVING THIS SAMPLE ABOVE JOB 5, WHICH WAS MEASURED AND IS WORSE: JOB 6
-        // settles between here and there and writes `render_state`, so a `$before` from above it
-        // sees a render change JOB 6's row already recorded and mints a SECOND transition row for
-        // one physical event — the duplication § 4.6 refuses in terms ("one physical event, one
-        // set of values, one counter"). The real fix is a decision about which settle OWNS JOB 5's
-        // writes — give `leavingLive()` its own `forSeat($seatRef, $before, 'staleness_sweep')`,
-        // which keeps § 4.5's one cause value but moves the row's writer — and that is a change to
-        // the sweeper's documented job ordering, not to the fold. Reported on card #7837's PR.
+        // Sampling the whole fingerprint above JOB 5 instead would be wrong: JOB 6 settles in between
+        // and moves `render_state`, so this recompute would record that render change a second time.
         $this->recompute->forSeat(
             $seatRef,
-            SeatFacts::versionBearing($seatRef),
+            [...SeatFacts::versionBearing($seatRef), 'api_error_type' => $apiErrorType],
             'staleness_sweep',
             ['job' => 'sweep', 'link_state' => $link],
         );
@@ -476,23 +470,25 @@ final class Sweep
             ->where('seat_ref', $seatRef)->whereNull('closed_at')
             ->get(['id']);
 
+        // NOTHING BELOW RUNS UNLESS THERE IS SOMETHING TO CLOSE. This job is level-triggered, so an
+        // offline seat is visited on every one of the 5,760 passes a day and has nothing left open after
+        // the first: turns and compactions are closed below only on sessions that have not ended. It is
+        // also what lets the settle at the foot owe its row unconditionally: a seat with nothing open
+        // must not be given a transition row and a delta on every pass.
+        //
+        // Read from the ledger under the seat's lock, which the fold also takes first, so no fold can
+        // open a call or a session between this check and the commit; whatever a fold opens afterwards,
+        // the next pass finds here.
+        if ($calls->isEmpty()
+            && DB::table('sessions')->where('seat_ref', $seatRef)->whereNull('ended_at')->doesntExist()) {
+            return;
+        }
+
         // ⛔ SAMPLED BEFORE THE CLOSES BELOW — card #7837, the same defect `orphanCloses()` above
         // carries and with a wider population, because this job closes EVERY open call and EVERY
         // open session. Sampled afterwards, `subagents` / `subagents_open` (read from `calls`) and
         // `api_error_type` (read from a `stalled_since IS NOT NULL AND ended_at IS NULL` session)
         // are already at their post-write values on both sides and never reach the patch.
-        //
-        // ⚠ AND UNLIKE THE TWO JOBS ABOVE THIS ONE HAS NO EARLY RETURN TO SIT UNDER, SO IT COSTS
-        // A LONG-OFFLINE SEAT A HANDFUL OF INDEXED SELECTS PER PASS THAT IT DID NOT COST BEFORE
-        // (card#11559's seal read below is one more). The reason
-        // is structural rather than an oversight: the settle at the foot of this method is guarded
-        // on `$calls + $turns + $sessions > 0`, and `$turns` and `$sessions` are the affected-row
-        // counts of UPDATEs that have not run yet — so "will this job act" is not knowable here
-        // without a query of its own, and the job is level-triggered (§ 4.6: an offline seat is
-        // visited on every one of the 5,760 passes a day). Closing it properly means an emptiness
-        // guard around the whole job, which would also skip three UPDATEs that match zero rows
-        // today and would move `Predicates::record()`'s zero-count observation — card #7712's job
-        // shape and card #7834's budget, not this card's. NAMED rather than absorbed.
         $before = SeatFacts::versionBearing($seatRef);
 
         // ⛔ THE TURN AND SESSION CLOSES ARE STAMPED ON THE SEAT'S CLOCK, NEVER ON `$nowSql`
@@ -551,20 +547,14 @@ final class Sweep
         Counters::seat($seatRef, 'offline_quiesced_sessions', $sessions);
         Counters::seat($seatRef, 'compaction_ceiling_closed', $compactions);
 
-        // A ROW ONLY WHEN SOMETHING WAS ACTUALLY CLOSED. This job is level-triggered, so an offline
-        // seat is visited on every one of the 5,760 passes a day; owing a row unconditionally would
-        // write 5,760 transition rows and 5,760 deltas for a desk that is doing nothing. Owing one
-        // when it acted is what gives § 6.4's `offline_quiesce` cause a writer at all — without it
-        // the member would be unreachable, which is the defect § 4.10 names for `operator`.
-        if ($calls->count() + $turns + $sessions > 0) {
-            $this->recompute->forSeat(
-                $seatRef,
-                $before,
-                'offline_quiesce',
-                ['job' => 'offline_quiesce', 'calls' => $calls->count(), 'turns' => $turns, 'sessions' => $sessions],
-                owesRow: true,
-            );
-        }
+        // The row is owed: something was closed, and `offline_quiesce` is its cause (§ 6.4).
+        $this->recompute->forSeat(
+            $seatRef,
+            $before,
+            'offline_quiesce',
+            ['job' => 'offline_quiesce', 'calls' => $calls->count(), 'turns' => $turns, 'sessions' => $sessions],
+            owesRow: true,
+        );
     }
 
     // ── JOB 7: predicates (§ 5) ──────────────────────────────────────────────────────────────
