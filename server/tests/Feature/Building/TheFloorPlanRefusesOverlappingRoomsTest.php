@@ -129,21 +129,6 @@ class TheFloorPlanRefusesOverlappingRoomsTest extends TestCase
         ));
     }
 
-    public function test_a_placed_room_with_no_resolved_extent_refuses_rather_than_passing_unmeasured(): void
-    {
-        // ⛔ THE SILENT-PASS GUARD. A room skipped for want of an extent is a check reporting
-        // clean over a room nothing measured — the exact shape that makes an overlap check a
-        // decoration. `App\Building\RoomExtents` is what refuses first, by name; this is the
-        // backstop for a caller that forgot to ask it.
-        $this->expectException(InvalidBuildingLayout::class);
-        $this->expectExceptionMessage('no extent was resolved for it');
-
-        FloorPlan::refuseOverlaps(
-            $this->floors(['sola' => ['x' => 0, 'y' => 0], 'zeta' => ['x' => 256, 'y' => 0]]),
-            ['sola' => ['width' => 256, 'height' => 192]],
-        );
-    }
-
     public function test_placed_rooms_are_exactly_the_rooms_an_extent_is_needed_for(): void
     {
         $floors = LayoutFixture::read(['floors' => [

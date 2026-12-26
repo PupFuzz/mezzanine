@@ -2,6 +2,7 @@
 
 namespace App\Ingest;
 
+use App\Fold\Clock;
 use App\Fold\FoldWake;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -285,7 +286,7 @@ final class IngestPipeline
         $row = DB::table('batches')
             ->where('seat_ref', $seatRef)
             ->where('batch_id', $batchId)
-            ->where('received_at', '>=', $now->modify('-24 hours')->format('Y-m-d H:i:s.v'))
+            ->where('received_at', '>=', Clock::sql($now->modify('-24 hours')))
             ->orderByDesc('received_at')
             ->first();
 

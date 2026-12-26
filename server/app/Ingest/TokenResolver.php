@@ -2,6 +2,7 @@
 
 namespace App\Ingest;
 
+use App\Fold\Clock;
 use App\Read\SeatIdentity;
 use App\Support\Anchored;
 use App\Support\ExceptionFacts;
@@ -175,7 +176,7 @@ final class TokenResolver
     {
         try {
             DB::table('ingest_tokens')->where('id', $tokenId)->update([
-                'last_used_at' => now()->format('Y-m-d H:i:s.v'),
+                'last_used_at' => Clock::sql(now()),
                 'last_used_ip' => @inet_pton($ip) ?: null,
             ]);
         } catch (\Throwable $e) {

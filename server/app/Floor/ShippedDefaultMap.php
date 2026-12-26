@@ -18,27 +18,15 @@ namespace App\Floor;
  * pull and card#9269 a floor plan placing a room with **no authored map** was refused by name
  * rather than measured against a grid nothing derived (`App\Building\RoomExtents`). That window is
  * closed; the refusal it left behind now answers for a broken deployment instead.
- *
- * ⛔ ONE SPELLING IS READ, AND THE OTHER IS A LOUD REFUSAL RATHER THAN AN ABSENCE. § 10.1 clause 1
- * admits `.tmj` and `.tmx` and leaves the choice to the implementer; `App\Floor\FloorMap` made
- * that choice for the store — the JSON one, one parser for one set of rules. A default shipped in
- * the XML spelling would therefore be a map this application cannot read, and reporting it as *no
- * default is shipped* would be a false statement about the repository at the exact moment
- * somebody had just added one.
  */
 final class ShippedDefaultMap
 {
-    /** § 10.3 declares the path; the stem is shared with the spelling this store does not read. */
+    /** The file's name without its extension; § 10.3 declares the path. */
     public const STEM = 'default';
 
     public static function path(): string
     {
         return FloorAssets::root().'/'.self::STEM.'.tmj';
-    }
-
-    public static function exists(): bool
-    {
-        return is_file(self::path());
     }
 
     /**
@@ -48,16 +36,7 @@ final class ShippedDefaultMap
      */
     public static function map(): ?FloorMap
     {
-        if (! self::exists()) {
-            if (is_file(FloorAssets::root().'/'.self::STEM.'.tmx')) {
-                throw new InvalidFloorMap(
-                    'The shipped default map is vendored in the `.tmx` (XML) spelling and this '
-                    .'application reads the JSON one (docs/design/FLOOR.md § 10.1 clause 1 admits '
-                    .'both; App\Floor\FloorMap chose one parser for one set of rules). Re-export '
-                    .'it as `resources/floor/'.self::STEM.'.tmj`.'
-                );
-            }
-
+        if (! is_file(self::path())) {
             return null;
         }
 

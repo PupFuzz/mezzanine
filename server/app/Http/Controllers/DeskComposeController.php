@@ -42,13 +42,11 @@ class DeskComposeController extends Controller
 {
     public function store(Request $request, string $seatId): JsonResponse
     {
-        $seat = $seatId;
-
         // Step 0, first half: the seat exists and renders — the read plane's own `404`.
         $row = SeatRow::find($seatId);
 
         if ($row === null) {
-            Log::info(sprintf('compose refused seat=%s class=seat_not_found status=404 url=-', $seat));
+            Log::info(sprintf('compose refused seat=%s class=seat_not_found status=404 url=-', $seatId));
 
             return ReadRefusal::seatNotFound()->response();
         }
@@ -91,7 +89,7 @@ class DeskComposeController extends Controller
         } catch (ComposeRefused $refused) {
             Log::info(sprintf(
                 'compose refused seat=%s class=%s status=%d board_status=%s url=%s',
-                $seat, $refused->class, $refused->status,
+                $seatId, $refused->class, $refused->status,
                 $refused->boardStatus === null ? '-' : (string) $refused->boardStatus,
                 $refused->redactedUrl ?? '-',
             ));
@@ -101,7 +99,7 @@ class DeskComposeController extends Controller
 
         Log::info(sprintf(
             'compose posted seat=%s card=%s comment=%s user=%d',
-            $seat, (string) $receipt->address, substr($receipt->ref, strlen('comment#')), (int) $request->user()->id,
+            $seatId, (string) $receipt->address, substr($receipt->ref, strlen('comment#')), (int) $request->user()->id,
         ));
 
         return new JsonResponse([

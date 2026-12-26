@@ -45,7 +45,7 @@ class SeatObjectMatchesTheDocumentTest extends FeedTestCase
         // § 8.2.1's `idle_nudge_after_s` is ABSENT from the object when the install declares no
         // horizon (card#9418), so a horizon is configured here or the declared member could never
         // be found present. Its absence when unconfigured is `IdleSinceAndHorizonTest`'s.
-        config(['mezzanine.idle_nudge_after_s' => 600]);
+        config(['mezzanine.idle_nudge_after_s' => '600']);
 
         // An OPEN DISPATCH beside the clean turn, so `subagents[]` has an element and its members — `species`
         // (card#13258) among them — are compared too; with an empty array they are exempt as a null parent's.

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Fold\Clock;
 use App\Ingest\Counters;
 use App\Ingest\IngestPipeline;
 use App\Ingest\RateLimiter;
@@ -64,7 +65,7 @@ class IngestController extends Controller
 
         return new JsonResponse([
             'accepted_schema_versions' => SchemaVersions::ACCEPTED,
-            'server_time' => now()->utc()->format('Y-m-d\TH:i:s.v\Z'),
+            'server_time' => Clock::wire(Clock::sql(now()->utc())),
             'min_reporter_version' => SchemaVersions::MIN_REPORTER_VERSION,
             'current_reporter_version' => SchemaVersions::CURRENT_REPORTER_VERSION,
         ]);

@@ -7487,7 +7487,7 @@ test over `CharacterAllocation::choose()` with no store.*
   third witness that the mutex statement came first. The outcome run is what tells *the mutex is held* from *the mutex is held
   FIRST*.
 - **GREEN — rule 1:** the first `SPECIES_KEYS.length` seats hold all-distinct species, and each whose
-  own draw (`Draw::pick` at `SPECIES_FIELD`) was free at its creation holds exactly that draw; and
+  own draw (`SpeciesList::drawOf()`) was free at its creation holds exactly that draw; and
   while rule 1 answers, `Layouts::read()` is not called (a spy on the reader, or the unreadable row left
   in place with no refusal and no count).
 - **GREEN — rules 2 and 3:** the next seat holds a species no live seat of its install holds (the

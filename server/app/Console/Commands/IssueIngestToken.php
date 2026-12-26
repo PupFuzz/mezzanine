@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Console\ByOption;
 use App\Console\SecretLine;
 use App\Fleet\SeatTokenRefusal;
 use App\Fleet\SeatTokens;
@@ -57,7 +58,7 @@ class IssueIngestToken extends Command
     {
         $result = SeatTokens::issue(
             (string) $this->argument('seat_id'),
-            (string) ($this->option('by') ?: (get_current_user() ?: 'unknown')),
+            ByOption::author($this->option('by')),
         );
 
         if ($result instanceof SeatTokenRefusal) {

@@ -2,6 +2,7 @@
 
 namespace App\Ingest;
 
+use App\Fold\Clock;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -156,13 +157,13 @@ final class BatchWriter
             // value written to `events`, `batches` and the seat's receipt columns here. It is the
             // APPLICATION's clock (`now()`), so `travel()` reaches it.
             $receivedAt = now()->utc()->toDateTimeImmutable();
-            $receivedAtSql = $receivedAt->format('Y-m-d H:i:s.v');
+            $receivedAtSql = Clock::sql($receivedAt);
 
             $batchRef = DB::table('batches')->insertGetId([
                 'seat_ref' => $binding->seatRef,
                 'batch_id' => $batch->batchId,
                 'seq_epoch' => $batch->seqEpoch,
-                'sent_at' => $batch->sentAt->format('Y-m-d H:i:s.v'),
+                'sent_at' => Clock::sql($batch->sentAt),
                 'received_at' => $receivedAtSql,
                 'clock_skew_ms' => $clockSkewMs,
                 'event_count' => count($batch->events),
@@ -195,7 +196,7 @@ final class BatchWriter
                         // rewriting this to `received_at` — the plausible "normalise the clock"
                         // edit — collapses the ordering key onto arrival order and a late batch
                         // reopens a call that already closed.
-                        'event_time' => $event->eventTime->format('Y-m-d H:i:s.v'),
+                        'event_time' => Clock::sql($event->eventTime),
                         'received_at' => $receivedAtSql,
                         'seq_epoch' => $batch->seqEpoch,
                         'seq' => $event->seq,

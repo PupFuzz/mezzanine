@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Console\ByOption;
 use App\Fleet\SeatTokenRevocation;
 use App\Fleet\SeatTokens;
 use Illuminate\Console\Command;
@@ -42,7 +43,7 @@ class RevokeIngestToken extends Command
 
         $result = SeatTokens::revoke(
             $prefix,
-            (string) ($this->option('by') ?: (get_current_user() ?: 'unknown')),
+            ByOption::author($this->option('by')),
         );
 
         if ($result->outcome === SeatTokenRevocation::NO_SUCH_PREFIX) {

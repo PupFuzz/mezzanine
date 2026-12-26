@@ -2,6 +2,7 @@
 
 namespace App\Coord;
 
+use App\Support\RandomToken;
 use Illuminate\Support\Facades\Crypt;
 
 /**
@@ -23,7 +24,7 @@ final class HookSecret
     /** 32 random bytes from a CSPRNG → 43 base64url characters, the seat token's own floor (D1 § 3.3). */
     public static function mint(): string
     {
-        return rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
+        return RandomToken::base64url(32);
     }
 
     public static function prefix(#[\SensitiveParameter] string $secret): string

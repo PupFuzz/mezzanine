@@ -126,8 +126,6 @@ class SeatController extends Controller
             ]);
         }
 
-        $seat = $seatId;
-
         try {
             $outcome = $retirement->retire($seatId, $by, $validated['reason']);
         } catch (\Throwable $e) {
@@ -140,14 +138,14 @@ class SeatController extends Controller
             }
 
             return redirect()->route('admin.agents.index')->withErrors([
-                'retire' => 'Busy: '.$seat.' was held by another writer for longer than retirement waits. '
+                'retire' => 'Busy: '.$seatId.' was held by another writer for longer than retirement waits. '
                     .'Nothing was changed — try again.',
             ]);
         }
 
         if ($outcome->outcome === SeatRetirementOutcome::NO_SUCH_SEAT) {
             return redirect()->route('admin.agents.index')->withErrors([
-                'retire' => 'No such seat: '.$seat.'. Nothing was changed.',
+                'retire' => 'No such seat: '.$seatId.'. Nothing was changed.',
             ]);
         }
 
@@ -155,9 +153,9 @@ class SeatController extends Controller
         // could not reach the viewer's zone; the record below, under retired seats, carries the
         // instant through the one converter (`<x-utc-time>`).
         $message = $outcome->outcome === SeatRetirementOutcome::ALREADY_RETIRED
-            ? $seat.' was already retired — no-op. The original author, time and reason are kept; '
+            ? $seatId.' was already retired — no-op. The original author, time and reason are kept; '
                 .'the record is below, under retired seats.'
-            : $seat.' retired — state_version '.$outcome->version
+            : $seatId.' retired — state_version '.$outcome->version
                 .'. Its access tokens no longer work. Its desk left every connected floor in the same transaction; the record, with '
                 .'when it was retired, is below, under retired seats.';
 
