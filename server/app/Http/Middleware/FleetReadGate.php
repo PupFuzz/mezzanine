@@ -9,6 +9,7 @@ use App\Ingest\TokenResolver;
 use App\Read\ReadGrant;
 use App\Read\ReadRefusal;
 use App\Read\ReadTokens;
+use App\Support\ExceptionFacts;
 use App\Support\FixedWindow;
 use Closure;
 use Illuminate\Http\Request;
@@ -119,9 +120,7 @@ class FleetReadGate
             // § 2.2, read-token verification: the token store unreachable is CLOSED — "`503`,
             // never a cached or assumed grant. There is no posture in which 'we could not check,
             // so we allowed it' is correct."
-            Log::error('mezzanine.read: the token store could not be read; refusing', [
-                'error' => $e->getMessage(),
-            ]);
+            Log::error('mezzanine.read: the token store could not be read; refusing', ExceptionFacts::of($e));
 
             return ReadRefusal::fleetUnavailable();
         }
@@ -255,7 +254,7 @@ class FleetReadGate
             // this counter unwritable — the same reason § 8.2.4 reports `counters: null` rather
             // than zero in that posture. Refusing the response over a failed counter write would
             // turn a legible 503 into a 500.
-            Log::warning('mezzanine.read: could not record '.$name, ['error' => $e->getMessage()]);
+            Log::warning('mezzanine.read: could not record '.$name, ExceptionFacts::of($e));
         }
 
         return $response;

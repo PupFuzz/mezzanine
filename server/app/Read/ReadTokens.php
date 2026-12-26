@@ -5,6 +5,7 @@ namespace App\Read;
 use App\Fold\Clock;
 use App\Ingest\Counters;
 use App\Ingest\TokenResolver;
+use App\Support\ExceptionFacts;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -146,7 +147,7 @@ final class ReadTokens
             // case — that one raises out of the SELECT above, before any grant is decided.
             Log::warning('mezzanine.read: could not record feed token last_used_at', [
                 'token_id' => $tokenId,
-                'error' => $e->getMessage(),
+                ...ExceptionFacts::of($e),
             ]);
         }
     }

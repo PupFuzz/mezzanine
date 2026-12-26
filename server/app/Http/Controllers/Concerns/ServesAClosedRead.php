@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Concerns;
 
 use App\Fold\Clock;
 use App\Read\ReadRefusal;
+use App\Support\ExceptionFacts;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Log;
@@ -34,7 +35,7 @@ trait ServesAClosedRead
         try {
             $body = $build();
         } catch (QueryException $e) {
-            Log::error('mezzanine.read: the fleet store could not be read', ['error' => $e->getMessage()]);
+            Log::error('mezzanine.read: the fleet store could not be read', ExceptionFacts::of($e));
 
             return ReadRefusal::fleetUnavailable()->response();
         }

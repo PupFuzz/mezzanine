@@ -86,7 +86,10 @@ class AQuarantineLogsItsCauseTest extends FoldTestCase
             'kind' => 'tool.start',
             'exception' => QueryException::class,
             'code' => $projector->raised[0]->getCode(),
+            'driver_code' => $projector->raised[0]->errorInfo[1],
         ], $context);
+
+        $this->assertIsInt($context['driver_code']);
 
         // The projector's own statement, not the framework file every store error is thrown from.
         $this->assertMatchesRegularExpression('#^app/Fold/Projector\.php:\d+$#', $at);
