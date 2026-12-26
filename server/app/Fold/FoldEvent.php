@@ -3,6 +3,7 @@
 namespace App\Fold;
 
 use App\Ingest\Counters;
+use App\Ingest\KindRegistry;
 use App\Ingest\Wire;
 
 /**
@@ -25,9 +26,9 @@ use App\Ingest\Wire;
  * `field()` answers for both shapes, which is the whole reason it is the accessor here.
  *
  * What is NOT tolerated is a value outside a column's declared ENUM, because that is a write
- * MariaDB refuses. While the suite ran on SQLite (until card#9328) it was also a write the test
- * store silently accepted, which is how such a value could pass every run. `enum()` maps anything
- * unrecognised to `null`, which every one of those columns is declared to hold. A string the store
+ * MariaDB refuses. `enum()` maps anything unrecognised to `null`. An `attention.request`'s `source`
+ * and `notification_kind` have NOT NULL columns, so there the insert still fails and § 6.5's
+ * poison-event rule answers it, as `Projector`'s note on fabricated fallbacks says. A string the store
  * keeps in an ASCII column is the same case — a non-ASCII value is a write MariaDB refuses — and
  * `conforming()` answers it the same way, holding the value to its published format (card#9346).
  */
@@ -204,11 +205,13 @@ final class FoldEvent
     private array $refused = [];
 
     /**
-     * @param  list<string>  $members
+     * One of the members `KindRegistry` declares for this kind's `$key`, or `null` for anything else.
+     * The registry is the list the ingest checks the same field against.
      */
-    public function enum(string $key, array $members): ?string
+    public function enum(string $key): ?string
     {
         $value = Wire::field($this->data, $key);
+        $members = KindRegistry::KINDS[$this->kind]['enums'][$key]['members'];
 
         return is_string($value) && in_array($value, $members, true) ? $value : null;
     }
