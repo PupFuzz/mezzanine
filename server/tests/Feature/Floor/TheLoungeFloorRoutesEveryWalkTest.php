@@ -294,8 +294,8 @@ class TheLoungeFloorRoutesEveryWalkTest extends TestCase
      * The probe's spots are the ones the scene walks to. The restroom threshold: the shipped scene's own, read off a real
      * floor run over the shipped default (`scene_default`). Each snack table's spot 0: § 12's *Snack spot* — half the
      * visitor's drawn width left of the table's front-left corner, *Walker clearance*'s depth plus 1 px below its foot,
-     * snapped to its 8 px cell's centre, the rule `ACharacterVisitsTheSnackCornerTest` holds the scene's trips to — on the
-     * shipped default and on the lounge floor, where both tables stand with that corner open.
+     * snapped to its 8 px cell's centre — on the shipped default and on the lounge floor, where both
+     * tables stand with that corner open.
      */
     public function test_green_the_probes_spots_are_the_scenes(): void
     {
