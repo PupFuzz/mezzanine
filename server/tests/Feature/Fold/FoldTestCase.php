@@ -240,6 +240,67 @@ abstract class FoldTestCase extends TestCase
         ];
     }
 
+    /**
+     * The five events most fold tests send, each in its ordinary form. A value a test turns on is
+     * written in `$over` at its call, even where it equals the one below.
+     *
+     * @param  array<string, mixed>  $over
+     * @return array<string, mixed>
+     */
+    protected function toolStart(
+        string $call, string $tool = 'Bash', array $over = [], ?string $sessionId = null, ?int $seatClockMs = null,
+    ): array {
+        return $this->event('tool.start', $over + [
+            'call_id' => $call, 'tool_name' => $tool, 'descriptor' => null,
+            'descriptor_truncated' => false, 'agent_scope' => 'main', 'parent_call_id' => null,
+            'harness_call_ref' => null, 'open_calls_before' => 0,
+        ], $sessionId, $seatClockMs);
+    }
+
+    /**
+     * @param  array<string, mixed>  $over
+     * @return array<string, mixed>
+     */
+    protected function toolEnd(
+        string $call, string $tool = 'Bash', array $over = [], ?string $sessionId = null, ?int $seatClockMs = null,
+    ): array {
+        return $this->event('tool.end', $over + [
+            'call_id' => $call, 'tool_name' => $tool, 'outcome' => 'completed',
+            'abort_reason' => null, 'duration_ms' => 1000, 'duration_source' => 'harness',
+            'close_source' => 'post_tool_use', 'match' => 'harness_ref',
+        ], $sessionId, $seatClockMs);
+    }
+
+    /**
+     * @param  array<string, mixed>  $over
+     * @return array<string, mixed>
+     */
+    protected function turnEnd(array $over = [], ?string $sessionId = null): array
+    {
+        return $this->event('turn.end', $over + [
+            'end_reason' => 'stop_hook', 'api_error_type' => null, 'duration_ms' => 4000,
+            'open_calls_at_end' => 0, 'aborted_call_ids' => [], 'stop_hook_active' => false,
+            'background_tasks_open' => 0, 'tool_calls' => 1, 'failed_calls' => 0,
+        ], $sessionId);
+    }
+
+    /** @return array<string, mixed> */
+    protected function sessionStart(string $source, ?string $sessionId = null): array
+    {
+        return $this->event('session.start', [
+            'source' => $source, 'project_label' => 'mezzanine',
+            'harness_label' => 'claude-code/2.1.240', 'previous_session_id' => null,
+        ], $sessionId);
+    }
+
+    /** @return array<string, mixed> */
+    protected function sessionEnd(string $reason, ?string $sessionId = null): array
+    {
+        return $this->event('session.end', [
+            'end_reason' => $reason, 'duration_ms' => 9000, 'turns' => 1, 'aborted_calls' => 0,
+        ], $sessionId);
+    }
+
     /** § 11's `clean_turn`: turn.start, tool.start/tool.end(completed), turn.end(stop_hook, []). */
     protected function cleanTurn(?string $sessionId = null): array
     {

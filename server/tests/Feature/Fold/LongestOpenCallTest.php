@@ -22,26 +22,6 @@ use Tests\Feature\Feed\FeedTestCase;
  */
 class LongestOpenCallTest extends FeedTestCase
 {
-    /** @return array<string, mixed> */
-    private function toolStart(string $call, string $tool, string $scope = 'main', ?string $parent = null, ?int $seatClockMs = null): array
-    {
-        return $this->event('tool.start', [
-            'call_id' => $call, 'tool_name' => $tool, 'descriptor' => null,
-            'descriptor_truncated' => false, 'agent_scope' => $scope,
-            'parent_call_id' => $parent, 'harness_call_ref' => null, 'open_calls_before' => 0,
-        ], seatClockMs: $seatClockMs);
-    }
-
-    /** @return array<string, mixed> */
-    private function toolEnd(string $call, string $tool): array
-    {
-        return $this->event('tool.end', [
-            'call_id' => $call, 'tool_name' => $tool, 'outcome' => 'completed',
-            'abort_reason' => null, 'duration_ms' => 1000, 'duration_source' => 'harness',
-            'close_source' => 'post_tool_use', 'match' => 'harness_ref',
-        ]);
-    }
-
     /** The server-clock receipt of call `$call`'s open, on the wire. */
     private function receivedAt(string $call): string
     {
@@ -91,7 +71,7 @@ class LongestOpenCallTest extends FeedTestCase
         // E3 — the intern's call, RECEIVED LATER (`deliver()` moves the server clock past the
         // first batch), replaces the dispatch as `action`; the dispatch stays the longest.
         $mark = $this->wire->mark();
-        $this->deliver([$this->toolStart($intern, 'Bash', 'subagent', $dispatch)]);
+        $this->deliver([$this->toolStart($intern, 'Bash', ['agent_scope' => 'subagent', 'parent_call_id' => $dispatch])]);
         $this->fold();
 
         $this->assertNotSame($this->receivedAt($dispatch), $this->receivedAt($intern),
@@ -205,7 +185,7 @@ class LongestOpenCallTest extends FeedTestCase
             $this->event('turn.start', ['prompt_chars' => 412]),
             $this->toolStart($dispatch, 'Agent'),
         ]);
-        $this->deliver([$this->toolStart($intern, 'Bash', 'subagent', $dispatch)]);
+        $this->deliver([$this->toolStart($intern, 'Bash', ['agent_scope' => 'subagent', 'parent_call_id' => $dispatch])]);
         $this->fold();
 
         $folded = $this->servedSeat()['longest_open_call'];

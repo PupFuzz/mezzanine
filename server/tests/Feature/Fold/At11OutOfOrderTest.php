@@ -360,21 +360,6 @@ class At11OutOfOrderTest extends FoldTestCase
         );
     }
 
-    private function sessionStart(string $source): array
-    {
-        return $this->event('session.start', [
-            'source' => $source, 'project_label' => 'mezzanine',
-            'harness_label' => 'claude-code/2.1.240', 'previous_session_id' => null,
-        ]);
-    }
-
-    private function sessionEnd(string $reason): array
-    {
-        return $this->event('session.end', [
-            'end_reason' => $reason, 'duration_ms' => 9000, 'turns' => 1, 'aborted_calls' => 0,
-        ]);
-    }
-
     /**
      * Deliver `$prefix`, then the pair NEWER-FIRST on this suite's seat and OLDER-FIRST on a control
      * seat, one batch and one fold per event so each is projected in its arrival order, and assert

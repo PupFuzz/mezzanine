@@ -24,11 +24,7 @@ class AnInternsActivityIsTheReportersWordTest extends FeedTestCase
     /** @return array<string, mixed> */
     private function dispatch(string $call, ?int $seatClockMs = null): array
     {
-        return $this->event('tool.start', [
-            'call_id' => $call, 'tool_name' => 'Agent', 'descriptor' => null,
-            'descriptor_truncated' => false, 'agent_scope' => 'main',
-            'parent_call_id' => null, 'harness_call_ref' => 'toolu_d', 'open_calls_before' => 0,
-        ], seatClockMs: $seatClockMs);
+        return $this->toolStart($call, 'Agent', ['harness_call_ref' => 'toolu_d'], seatClockMs: $seatClockMs);
     }
 
     /** @return array<string, mixed> */
@@ -42,20 +38,8 @@ class AnInternsActivityIsTheReportersWordTest extends FeedTestCase
     /** @return array<string, mixed> */
     private function childStart(string $call, string $parent): array
     {
-        return $this->event('tool.start', [
-            'call_id' => $call, 'tool_name' => 'Bash', 'descriptor' => null,
-            'descriptor_truncated' => false, 'agent_scope' => 'subagent',
-            'parent_call_id' => $parent, 'harness_call_ref' => null, 'open_calls_before' => 1,
-        ]);
-    }
-
-    /** @return array<string, mixed> */
-    private function end(string $call, string $tool, string $source = 'post_tool_use'): array
-    {
-        return $this->event('tool.end', [
-            'call_id' => $call, 'tool_name' => $tool, 'outcome' => 'completed',
-            'abort_reason' => null, 'duration_ms' => 1000, 'duration_source' => 'harness',
-            'close_source' => $source, 'match' => 'harness_ref',
+        return $this->toolStart($call, 'Bash', [
+            'agent_scope' => 'subagent', 'parent_call_id' => $parent, 'open_calls_before' => 1,
         ]);
     }
 
@@ -88,7 +72,7 @@ class AnInternsActivityIsTheReportersWordTest extends FeedTestCase
         $this->deliverAndFold([
             $this->event('turn.start', ['prompt_chars' => 40]),
             $this->dispatch($dispatch), $this->spawn($dispatch),
-            $this->childStart($child, $dispatch), $this->end($child, 'Bash'),
+            $this->childStart($child, $dispatch), $this->toolEnd($child, 'Bash'),
         ]);
         $this->assertSame('working', $this->servedSeat()['subagents'][0]['activity_state'],
             'the control: an open dispatch reads working before any activity event');
@@ -153,7 +137,7 @@ class AnInternsActivityIsTheReportersWordTest extends FeedTestCase
         $this->deliverAndFold([
             $this->event('turn.start', ['prompt_chars' => 40]),
             $this->dispatch($dispatch), $this->spawn($dispatch),
-            $this->childStart($child, $dispatch), $this->end($child, 'Bash'),
+            $this->childStart($child, $dispatch), $this->toolEnd($child, 'Bash'),
         ]);
         // Hours of server time pass with no hook under the subagent; the server mints nothing.
         $this->advanceServerClock(3 * 3600);
@@ -234,7 +218,7 @@ class AnInternsActivityIsTheReportersWordTest extends FeedTestCase
         $dispatch = $this->ulid();
         $mark = $this->wire->mark();
         $open = $this->dispatch($dispatch);
-        $close = $this->end($dispatch, 'Agent');
+        $close = $this->toolEnd($dispatch, 'Agent');
         $this->deliverAndFold([$this->event('turn.start', ['prompt_chars' => 40]), $open, $close]);
 
         $arrays = array_map(
