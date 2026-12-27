@@ -20,19 +20,12 @@
 
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { Node } from './fake-svg-node.mjs';
+import { openDrawing } from './fake-svg-node.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const JS = join(HERE, '..', '..', '..', 'public', 'js');
-const host = new Node('div');
 
-globalThis.document = {
-    activeElement: null,
-    getElementById: (id) => (id === 'floor-drawing' ? host : null),
-    createElementNS: (ns, name) => new Node(name),
-    createElement: () => ({ getContext: () => ({ font: '', measureText: (t) => ({ width: String(t).length }) }) }),
-};
-globalThis.CSS = { escape: (s) => s };
+const { host } = openDrawing({ context: { font: '' } });
 globalThis.setInterval = () => 1;
 globalThis.clearInterval = () => {};
 

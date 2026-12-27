@@ -51,7 +51,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { Node } from './fake-svg-node.mjs';
+import { openDrawing } from './fake-svg-node.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, '..', '..', '..', '..');
@@ -60,15 +60,7 @@ const TREE = join(REPO, 'resources', 'characters');
 const mod = async (p) => import(pathToFileURL(join(JS, p)).href);
 
 // ── the fake DOM ──────────────────────────────────────────────────────────────────────────────────
-const host = new Node('div');
-
-globalThis.document = {
-    activeElement: null,
-    getElementById: (id) => (id === 'floor-drawing' ? host : null),
-    createElementNS: (ns, name) => new Node(name),
-    createElement: () => ({ getContext: () => ({ font: '', measureText: (t) => ({ width: String(t).length }) }) }),
-};
-globalThis.CSS = { escape: (s) => s };
+const { host } = openDrawing({ context: { font: '' } });
 const loops = [];
 globalThis.setInterval = (fn) => { loops.push(fn); return loops.length; };
 globalThis.clearInterval = () => {};

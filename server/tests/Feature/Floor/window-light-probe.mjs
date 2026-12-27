@@ -27,22 +27,15 @@ import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { Node } from './fake-svg-node.mjs';
+import { openDrawing } from './fake-svg-node.mjs';
 
 const wire = process.argv[2];
 const { scenes } = JSON.parse(readFileSync(0, 'utf8'));
 const js = (path) => pathToFileURL(join(wire, '..', path)).href;
 const THREE = js('vendor/three/three.module.js');
-const host = new Node('div');
 
 registerHooks({ resolve: (specifier, context, next) => (specifier === 'three' ? { url: THREE, shortCircuit: true } : next(specifier, context)) });
-globalThis.document = {
-    activeElement: null,
-    getElementById: (id) => (id === 'floor-drawing' ? host : null),
-    createElementNS: (ns, name) => new Node(name),
-    createElement: () => ({ getContext: () => ({ font: '', measureText: (t) => ({ width: String(t).length }) }) }),
-};
-globalThis.CSS = { escape: (s) => s };
+const { host } = openDrawing({ context: { font: '' } });
 globalThis.setInterval = () => 1;
 globalThis.clearInterval = () => {};
 
