@@ -57,6 +57,7 @@ class DrillDownRendersTheSeatTest extends TestCase
 
         // § 2.4's quiet age, verbatim.
         $this->assertSame('nothing done for 19m 55s', $model['quiet_age']['line']);
+        $this->assertSame('14:23:09 (seat clock) — seat clock is +412 ms from the server\'s', $model['quiet_age']['last_event_time']);
 
         // § 4.3's CONTEXT GAUGE: the percentage to one decimal, the token pair, the sample's own
         // age (from the SERVER-clock receipt) and `context.source`.
@@ -66,6 +67,8 @@ class DrillDownRendersTheSeatTest extends TestCase
         $this->assertSame('146401 / 200000', $model['context']['numerals']);
         $this->assertSame('harness', $model['context']['source']);
         $this->assertSame('2m 05s', $model['context']['age']);
+        $this->assertSame('14:41:00 (seat clock) — seat clock is +412 ms from the server\'s', $model['context']['sampled_at']);
+        $this->assertSame('14:22:40 (seat clock) — seat clock is +412 ms from the server\'s', $model['session']['started_at']);
 
         // § 5.2's timeline: only the fields something upstream declares on a stored event.
         $this->assertSame('tool.start', $model['activity']['rows'][0]['kind']);

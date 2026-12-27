@@ -167,17 +167,6 @@ export function deskAgeReadout(seat, nowMs) {
         action_elapsed: actionElapsedLine(seat.action ?? null, nowMs),
         receipt_age: receiptAgeLine(seat, nowMs),
         context_age: context === null || nowMs === null ? null : ageFrom(context.sampled_received_at ?? null, nowMs),
-        seat_clock: {
-            action_started_at: seatClock(seat.action?.started_at ?? null),
-            activity_last_event_time: seatClock(seat.activity?.last_event_time ?? null),
-            context_sampled_at: seatClock(context?.sampled_at ?? null),
-            session_started_at: seatClock(seat.session?.started_at ?? null),
-            blocked_since: seatClock(seat.blocked_since ?? null),
-            subagents: (seat.subagents ?? []).map((s) => ({
-                call_id: s.call_id ?? null,
-                started_at: seatClock(s.started_at ?? null),
-            })),
-        },
     };
 }
 
