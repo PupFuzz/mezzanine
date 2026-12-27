@@ -190,30 +190,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
-      # The same PHP and composer steps `php-tests.yml` runs, without its MariaDB: the views render
-      # with no request, session or database behind them.
-      - name: Derive the PHP floor from server/composer.json, and check it against the lock
-        id: php-floor
-        run: python3 tools/verify-php-floor.py --github-output
-
-      - name: Set up PHP
-        uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240  # 2.37.2
-        with:
-          php-version: ${{ steps.php-floor.outputs.minor }}
-          coverage: none
-          tools: composer:v2
-
-      - name: Locate composer's download cache
-        id: composer-cache
-        working-directory: server
-        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
-
-      - name: Restore composer's download cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
-        with:
-          path: ${{ steps.composer-cache.outputs.dir }}
-          key: composer-${{ runner.os }}-php${{ steps.php-floor.outputs.minor }}-${{ hashFiles('server/composer.lock') }}
-          restore-keys: composer-${{ runner.os }}-php${{ steps.php-floor.outputs.minor }}-
+      # No `pdo_mysql`: the views render with no request, session or database behind them.
+      - name: Set up PHP and restore composer's download cache
+        uses: ./.github/actions/setup-php-composer
 
       - name: Install dependencies
         working-directory: server

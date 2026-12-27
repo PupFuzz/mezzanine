@@ -150,9 +150,9 @@ jobs:
     #
     # Pinned to the floor EXACTLY (not `11.8`, not `lts`): the point of this lane is to execute
     # the minimum the document promises, and a floating tag tests whatever happened to be newest
-    # on the day. Contrast the PHP pin below, which is the floor's MINOR by design — there the
-    # exact-minimum gap is closed statically by `tools/verify-php-floor.py`, and no such static
-    # check exists for a database server.
+    # on the day. Contrast the PHP pin (`.github/actions/setup-php-composer`), which is the floor's
+    # MINOR by design — there the exact-minimum gap is closed statically by
+    # `tools/verify-php-floor.py`, and no such static check exists for a database server.
     #
     # No root password at all rather than a fake one: an ephemeral loopback container on a
     # single-use runner has nothing to protect, and a literal credential in a public workflow
@@ -195,53 +195,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
-      # ⛔ THE FLOOR IS READ, NEVER RETYPED — card#9203. `server/composer.json`'s `require.php` is
-      # the one place this repository states which PHP it runs on; `bin/deploy.sh` derives its
-      # precondition from it and this lane derives its pin from it, so no copy exists to drift.
-      # A retyped copy is precisely what failed: this file said 8.4 while composer.json said ^8.3
-      # and the lock needed >=8.4.1, and every one of the three was internally consistent.
-      #
-      # The step does two things and reds on either: it CHECKS that the declared floor can carry
-      # every package `composer.lock` pins (the invariant that was false, and that
-      # `composer validate` does NOT check — see the tool's docstring), and it emits the version
-      # for the step below. Running before `setup-php` is deliberate: `python3` is on the runner
-      # image and PHP is not needed to read two JSON files, so a floor that cannot carry the lock
-      # fails in seconds instead of after an install.
-      - name: Derive the PHP floor from server/composer.json, and check it against the lock
-        id: php-floor
-        run: python3 tools/verify-php-floor.py --github-output
-
-      # ⛔ `pdo_mysql` AND NO SQLITE DRIVER, and the omission is load-bearing. SQLite is not a
-      # supported configuration; if anything in this lane ever resolves to the framework's stock
-      # `sqlite` connection — which Laravel merges in whether or not `config/database.php` declares
-      # one — it must fail loudly on a missing driver rather than quietly run the suite on an engine
-      # production never uses. § 6.2 finding 4 is what that silence costs: green, and testing
-      # nothing.
-      - name: Set up PHP
-        uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240  # 2.37.2
+      - name: Set up PHP and restore composer's download cache
+        uses: ./.github/actions/setup-php-composer
         with:
-          php-version: ${{ steps.php-floor.outputs.minor }}
           extensions: pdo_mysql
-          coverage: none
-          tools: composer:v2
-
-      # Ask composer where its cache lives rather than hardcoding `~/.composer/cache`: the path
-      # moved once already (XDG), and a cache step pointed at the wrong directory does not fail —
-      # it silently caches nothing and reports a hit rate of zero that nobody looks at.
-      - name: Locate composer's download cache
-        id: composer-cache
-        working-directory: server
-        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
-
-      # Keyed on the LOCK, not on composer.json: the lock is what `composer install` reads, so a
-      # composer.json edit that does not move the lock must not invalidate the cache. The PHP
-      # version is in the key because dist archives are resolved per platform.
-      - name: Restore composer's download cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
-        with:
-          path: ${{ steps.composer-cache.outputs.dir }}
-          key: composer-${{ runner.os }}-php${{ steps.php-floor.outputs.minor }}-${{ hashFiles('server/composer.lock') }}
-          restore-keys: composer-${{ runner.os }}-php${{ steps.php-floor.outputs.minor }}-
 
       # The OTHER half of card#9203's invariant, and the half `tools/verify-php-floor.py` does
       # not do: composer's own content hash, which reds when `composer.json` has moved and the
