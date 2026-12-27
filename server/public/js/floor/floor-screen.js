@@ -496,11 +496,6 @@ export class FloorScreen {
         }
     }
 
-    /** The tilesets held — `url → {tileset}|{failure}|{pending}`. */
-    get tilesets() {
-        return this.#tilesets?.held ?? new Map();
-    }
-
     /**
      * § 4.4's `/floor/{floor}` entry: the layout, then each room's map whose version the client does
      * not already hold.
@@ -1026,7 +1021,7 @@ export class FloorScreen {
      * a scene; the rest of the press's guard — no ride in flight, and no `endsRide()` holding of the frame — is
      * `wire/ride.js`'s `press()`. Every ride method is synchronous, answers `null` out of phase and `{ phase }`
      * (the phase it left the ride in, `null` when it ended it) otherwise; the page paints `rideView()` after each
-     * one that answered. Each below is `wire/ride.js`'s method of the same name, which states its phase.
+     * one that answered.
      *
      * @returns {{phase: string|null}|null}
      */
@@ -1047,40 +1042,9 @@ export class FloorScreen {
         return answer;
     }
 
-    entered() {
-        return this.#ride.entered();
-    }
-
-    shut() {
-        return this.#ride.shut();
-    }
-
-    choose(key) {
-        return this.#ride.choose(key);
-    }
-
-    opened() {
-        return this.#ride.opened();
-    }
-
-    abandoned() {
-        return this.#ride.abandoned();
-    }
-
-    arrived() {
-        return this.#ride.arrived();
-    }
-
-    returned() {
-        return this.#ride.returned();
-    }
-
-    cabClosed() {
-        return this.#ride.cabClosed();
-    }
-
-    escape(cancelable) {
-        return this.#ride.escape(cancelable);
+    /** The ride's acts a page may call on its own (`wire/ride.js`'s `acts`) — the press and the arrival are guarded, here. */
+    get rideActs() {
+        return this.#ride.acts;
     }
 
     /**
@@ -1589,7 +1553,6 @@ export function startFloorScreen(client, fetchImpl, clock, log, draw, options = 
         // Appendix B row 14: the scene's inputs, and the painter's report of what failed to load.
         sceneInputs: (inputs) => screen.sceneInputs(inputs),
         assetsFailed: (ids) => screen.assetsFailed(ids),
-        tilesets: () => screen.tilesets,
         advance: () => screen.advance(),
         sceneView: (desks) => screen.sceneView(desks),
         // Appendix B row 15: the drawing surface's size, and the viewer's camera acts. None renders; the
@@ -1605,15 +1568,7 @@ export function startFloorScreen(client, fetchImpl, clock, log, draw, options = 
         // § 4.5's elevator ride (card#11795): each synchronous, each answering `null` out of phase; the page
         // paints `rideView()` after each that answered.
         ride: () => screen.ride(),
-        entered: () => screen.entered(),
-        shut: () => screen.shut(),
-        choose: (key) => screen.choose(key),
-        opened: () => screen.opened(),
-        abandoned: () => screen.abandoned(),
-        arrived: () => screen.arrived(),
-        returned: () => screen.returned(),
-        cabClosed: () => screen.cabClosed(),
-        escape: (cancelable) => screen.escape(cancelable),
+        ...screen.rideActs,
         arriveByRide: (arrival) => screen.arriveByRide(arrival),
         rideView: () => screen.rideView(),
     };

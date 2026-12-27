@@ -309,7 +309,7 @@ export class LobbyScreen {
      * THE ELEVATOR's RIDE (§ 4.5): the press on the drawn elevator, accepted only on a frame that drew the room; the
      * rest of the press's guard — no ride in flight, and no `endsRide()` holding of the frame — is `wire/ride.js`'s
      * `press()`. Every ride method is synchronous, answers `null` out of phase and `{ phase }` otherwise; the page
-     * paints `rideView()` after each one that answered. Each below is `wire/ride.js`'s method of the same name.
+     * paints `rideView()` after each one that answered.
      *
      * @returns {{phase: string|null}|null}
      */
@@ -330,40 +330,9 @@ export class LobbyScreen {
         return answer;
     }
 
-    entered() {
-        return this.#ride.entered();
-    }
-
-    shut() {
-        return this.#ride.shut();
-    }
-
-    choose(key) {
-        return this.#ride.choose(key);
-    }
-
-    opened() {
-        return this.#ride.opened();
-    }
-
-    abandoned() {
-        return this.#ride.abandoned();
-    }
-
-    arrived() {
-        return this.#ride.arrived();
-    }
-
-    returned() {
-        return this.#ride.returned();
-    }
-
-    cabClosed() {
-        return this.#ride.cabClosed();
-    }
-
-    escape(cancelable) {
-        return this.#ride.escape(cancelable);
+    /** The ride's acts a page may call on its own (`wire/ride.js`'s `acts`) — the press and the arrival are guarded, here. */
+    get rideActs() {
+        return this.#ride.acts;
     }
 
     /**
@@ -515,15 +484,7 @@ export function startLobbyScreen(client, fetchImpl, clock, log, draw, options) {
         // § 4.5's elevator ride: each synchronous, each answering `null` out of phase; the page paints `rideView()`
         // after each that answered.
         ride: () => screen.ride(),
-        entered: () => screen.entered(),
-        shut: () => screen.shut(),
-        choose: (key) => screen.choose(key),
-        opened: () => screen.opened(),
-        abandoned: () => screen.abandoned(),
-        arrived: () => screen.arrived(),
-        returned: () => screen.returned(),
-        cabClosed: () => screen.cabClosed(),
-        escape: (cancelable) => screen.escape(cancelable),
+        ...screen.rideActs,
         arriveByRide: (arrival) => screen.arriveByRide(arrival),
         // Appendix B row 24: the viewer's camera at room scale. None renders; the page shows the camera each returns.
         fitLobby: () => screen.fitLobby(),
