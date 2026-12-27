@@ -52,6 +52,7 @@ import { cameraGestures } from '../wire/camera-gestures.js';
 import { cameraKeys, offerKeys } from '../wire/camera-keys.js';
 import { framesNothing } from '../wire/camera.js';
 import { arrival, revealed } from '../wire/ride-arrival.js';
+import { pageElement, sayIn } from '../wire/page-element.js';
 import { ridePage } from '../wire/ride-page.js';
 import { cabTheme, loadHousePalette, paintCab } from '../floor/cab-paint.js';
 import { startLobbyScreen } from './lobby-screen.js';
@@ -62,29 +63,12 @@ import { dockingEntry, renderDirectory, showDirectory } from './directory.js';
 import { moreBelow } from './directory-more.js';
 
 /**
- * ⛔ A MISSING ELEMENT THROWS RATHER THAN BEING GUARDED PAST. The guarded form — `if (node === null) return;` at every
- * site — IS the silent no-op that is this layer's whole risk: the page renders, the fetch runs, and one fact is written
- * nowhere at all. A throw leaves the page's own placeholders standing — each of which says it is WAITING, never a
- * zero and never a calm fleet — and puts the cause in the console; `LobbyPageWiringTest` makes it unreachable in the
- * first place by set-differencing these ids against the page's, in both directions.
+ * A missing element throws (`wire/page-element.js`), leaving the page's own placeholders standing — each of which says it
+ * is WAITING, never a zero and never a calm fleet. `LobbyPageWiringTest` makes it unreachable in the first place by
+ * set-differencing these ids against the page's, in both directions.
  */
-function el(id) {
-    const node = document.getElementById(id);
-
-    if (node === null) {
-        throw new Error(`the lobby page declares no element #${id} — the client and the page have drifted`);
-    }
-
-    return node;
-}
-
-/** Text into an element, hidden when there is none. */
-function say(id, text) {
-    const node = el(id);
-
-    node.textContent = text ?? '';
-    node.hidden = text === null || text === undefined || text === '';
-}
+const el = (id) => pageElement(document, 'the lobby page', id);
+const say = (id, text) => sayIn(el(id), text);
 
 /** A list element rebuilt from lines the model has already decided the text of. */
 function list(id, lines) {

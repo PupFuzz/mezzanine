@@ -27,6 +27,7 @@
  */
 
 import { cabPanel } from '../floor/cab-panel.js';
+import { pageElement, sayIn } from './page-element.js';
 import { skipUnlessCabLeaving } from './ride-arrival.js';
 
 /** The phases whose cab is drawn with the doors' view in sight, so a floor model that arrives during one repaints it (card#12987). */
@@ -64,19 +65,7 @@ export function cabIds(prefix) {
  */
 export function ridePage({ prefix, screen, paint, paintCab, elevator, lastRide, timers }) {
     const ids = cabIds(prefix);
-    const el = (id) => {
-        const node = document.getElementById(id);
-
-        if (node === null) {
-            throw new Error(`the page has no #${id}`);
-        }
-
-        return node;
-    };
-    const say = (node, text) => {
-        node.textContent = text ?? '';
-        node.hidden = text === null || text === undefined || text === '';
-    };
+    const el = (id) => pageElement(document, 'the page', id);
     const cab = el(ids.cab);
     const doors = el(ids.doors);
     const panel = el(ids.panel);
@@ -198,11 +187,11 @@ export function ridePage({ prefix, screen, paint, paintCab, elevator, lastRide, 
 
         if (ride !== null) {
             stops.reconcile(ride.stops);
-            say(lines.status, ride.status);
+            sayIn(lines.status, ride.status);
         }
 
-        say(lines.feed, view.feed);
-        say(lines.layout, view.layout);
+        sayIn(lines.feed, view.feed);
+        sayIn(lines.layout, view.layout);
 
         const phase = ride?.phase ?? null;
 
