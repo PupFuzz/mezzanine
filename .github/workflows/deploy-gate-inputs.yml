@@ -7,18 +7,15 @@
 # credential — git and bash over the object database.
 #
 # ⛔ SINCE card#9745 IT ASSERTS THE GATES' CONTENT PREDICATES, not only that their files are present: an
-# `ALTER` on `events` with no `ALGORITHM=`, a `trustProxies('*')`, a PHP constraint A6 cannot evaluate, a
-# lockfileVersion A12 cannot map. Operator ruling, card#9745 comment 5701. A red names the deploy gate
+# `ALTER` on `events` with no `ALGORITHM=`, a `trustProxies('*')`, a PHP constraint A6 cannot evaluate.
+# Operator ruling, card#9745 comment 5701. A red names the deploy gate
 # that refused and prints its own reason.
 #
-# WHY IT EXISTS. `bin/deploy.sh`'s A12 required `server/package-lock.json`, a file this repository
-# had never contained, so every real deploy refused at phase A from the day that gate landed — and
-# kept refusing through three fix rounds and four adversarial reviews of the script. `deploy-selftest`
-# was green the whole time and structurally had to be: it runs the gates against FIXTURE repositories
-# and its fixtures mint a lockfile, so it proves the gate behaves correctly given a well-formed
-# release and says nothing about whether this repo IS one. The suite's fixtures were more complete
-# than the repository. Nothing else in CI ever put the deploy's demands and this tree in the same
-# room. That is the gap this lane closes.
+# WHY IT EXISTS. A phase-A gate that asks for something this repository does not hold makes every real
+# deploy refuse, and `deploy-selftest` stays green, structurally: it runs the gates against FIXTURE
+# repositories whose files it mints, so it proves a gate behaves correctly given a well-formed release and
+# says nothing about whether this repo IS one. This lane puts the deploy's demands and this tree in the
+# same room.
 #
 # THE CHECK ITSELF IS CHECKED FIRST. `bin/deploy-gate-inputs.selftest.sh` runs FIRST below: it builds
 # fixture repositories from this checkout, changes ONE thing in each, and watches the check refuse it

@@ -2,15 +2,12 @@
 # deploy-gate-inputs.sh — does THIS REPOSITORY pass the gates bin/deploy.sh's phase A holds the release
 # it is handed to? card#9637, card#9745
 #
-# WHY IT EXISTS. `bin/deploy.sh`'s A12 required `server/package-lock.json` — a file this repository
-# had never contained — so EVERY real `bin/deploy.sh --ref <anything>` refused at phase A from the
-# day that gate landed, and went on refusing through three fix rounds and four adversarial reviews
-# of the script. Nothing caught it, and `bin/deploy.selftest.sh` structurally could not:
-# it builds FIXTURE repositories and runs the gates against those, and its fixtures MINT a lockfile
-# (`printf '{"lockfileVersion":3}'`). It therefore proves the gate behaves correctly given a
-# well-formed release and says nothing about whether THIS repo is one. **The suite's fixtures were
-# more complete than the repository.** That asymmetry is what this file closes — not the lockfile,
-# which card#9631 committed.
+# WHY IT EXISTS. A phase-A gate that asks for something this repository does not hold makes EVERY real
+# `bin/deploy.sh --ref <anything>` refuse, and `bin/deploy.selftest.sh` structurally cannot see it: it
+# builds FIXTURE repositories and runs the gates against those, and its fixtures MINT the files the gates
+# read. It therefore proves a gate behaves correctly given a
+# well-formed release and says nothing about whether THIS repo is one. That asymmetry is what this file
+# closes.
 #
 # WHAT IT DOES (card#9745). It RUNS the deploy's own target-tree gates over the commit under test —
 # the functions `bin/deploy.sh` at that commit declares host-free in GATE_TREE_READERS — with the
@@ -20,7 +17,7 @@
 # deploy's own words for it.
 #   ⛔ SO THIS LANE ASSERTS THE GATES' CONTENT PREDICATES, NOT ONLY THE PRESENCE OF THEIR FILES — an
 #   `ALTER` on `events` with no `ALGORITHM=`, a `trustProxies('*')`, a PHP constraint A6 cannot
-#   evaluate, a lockfileVersion A12 cannot map. That is an operator ruling (card#9745 comment 5701):
+#   evaluate. That is an operator ruling (card#9745 comment 5701):
 #   each of those refuses the production deploy of the commit, and a PR is a cheaper place to meet it.
 #
 # THE POPULATION IS OBSERVED, NEVER PARSED. Until card#9745 this file answered "which paths does phase
@@ -261,7 +258,7 @@ fi
 cat <<'EXCLUDED'
 
   NOT RUN HERE, and why — each needs something CI has no business having or faking:
-    A0 A1 A1b A1c A2 A3     properties of the deploy HOST and its checkout (uid, installed
+    A0 A1 A1b A2 A3         properties of the deploy HOST and its checkout (uid, installed
     A3c A4 A9               binaries and their versions, timing knobs, the failure marker, git,
                             the remotes, a clean prod tree, the currently-deployed sha). A CI
                             runner is not that host.
@@ -270,7 +267,7 @@ cat <<'EXCLUDED'
     A7 A8                   fetch, and "is this commit contained in origin/main". A branch under
                             test deliberately is not. This lane asserts DEPLOYABILITY, not
                             release-readiness; requiring the latter would red every dev PR.
-    A6 A6b A12 (comparison) the host's php, bash and npm against the floors the release declares.
+    A6 A6b (comparison)     the host's php and bash against the floors the release declares.
                             On a runner they are the runner's, so a green would be a claim about
                             the runner. The floors themselves ARE read and judged above.
     A10b (comparison)       the release's .env.example keys against the host's .env.

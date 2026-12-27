@@ -85,16 +85,12 @@ run() { # run — commit $DIR's mutation and ask the checker about it
 # ── findings about the RELEASE — exit 1, the gate named, and the deploy's own words ────────────
 section "FINDINGS — a gate REFUSES this commit, so a real deploy of it would"
 
-mkcase; rm -f "$DIR/server/package-lock.json"; run
-exits "an absent lockfile: exit 1 (a finding, not a failure)" 1
-has "absent lockfile: the refusing gate is named"      "REFUSES" "$OUT"
-has "absent lockfile: …as the gate function"            "REFUSED  gate_a12_target_lockfile" "$OUT"
-has "absent lockfile: in the deploy's own words"        "server/package-lock.json is missing from" "$OUT"
-has "absent lockfile: says it is the deploy's gate, not a rule of this lane" "This is the deploy's OWN gate" "$OUT"
-
 mkcase; : > "$DIR/server/composer.json"; run
-exits "an empty composer.json: exit 1"                   1
-has "empty composer.json: A6's refusal"                "server/composer.json is missing or empty" "$OUT"
+exits "an empty composer.json: exit 1 (a finding, not a failure)" 1
+has "empty composer.json: the refusing gate is named"  "REFUSES" "$OUT"
+has "empty composer.json: …as the gate function"        "REFUSED  gate_a6_target_php_floor" "$OUT"
+has "empty composer.json: A6's refusal, in the deploy's own words" "server/composer.json is missing or empty" "$OUT"
+has "empty composer.json: says it is the deploy's gate, not a rule of this lane" "This is the deploy's OWN gate" "$OUT"
 
 mkcase; rm -f "$DIR/server/bootstrap/app.php"; ln -s ../top.txt "$DIR/server/bootstrap/app.php"; run
 exits "app.php committed as a SYMLINK: exit 1"           1
@@ -169,14 +165,10 @@ run
 exits "a held writer: trustProxies('*') early in a long app.php: exit 1" 1
 has "a held writer: A11's refusal"                     "trusts ALL proxies" "$OUT"
 
-mkcase; printf '{"lockfileVersion":9}\n' > "$DIR/server/package-lock.json"; run
-exits "a lockfileVersion A12 cannot map: exit 1"         1
-has "unmappable lockfileVersion: A12's refusal"        "which A12 cannot map to an npm floor" "$OUT"
-
 # Every gate is run, not only the first to refuse: a PR author learns every refusal in one round.
-mkcase; rm -f "$DIR/server/package-lock.json"; : > "$DIR/server/composer.json"; run
+mkcase; rm -f "$DIR/bin/supervision.sh"; : > "$DIR/server/composer.json"; run
 exits "two gates refuse at once: exit 1"                 1
-has "two refusals: both are named"                     "gate_a6_target_php_floor gate_a12_target_lockfile" "$OUT"
+has "two refusals: both are named"                     "gate_a6_target_php_floor gate_a13_target_source" "$OUT"
 
 printf '\n──────────────────────────────────────────────\n'
 if [ "$fails" -eq 0 ]; then

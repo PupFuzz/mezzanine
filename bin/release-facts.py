@@ -39,7 +39,6 @@ import http.client
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
 import urllib.error
@@ -175,9 +174,9 @@ def tree_section(root: Path):
     return lanes, broken
 
 
-def _run(root: Path, argv, **kw):
+def _run(root: Path, argv):
     try:
-        p = subprocess.run(argv, cwd=root, capture_output=True, text=True, timeout=60, **kw)
+        p = subprocess.run(argv, cwd=root, capture_output=True, text=True, timeout=60)
     except (OSError, subprocess.TimeoutExpired) as e:
         return None, f"{type(e).__name__}: {e}"
     return p.returncode, (p.stdout + p.stderr).strip()
@@ -197,12 +196,6 @@ def floors(root: Path, lanes) -> None:
     how = ("measured at it and one minor below by job `bash-floor`" if "bash-floor" in lanes
            else "NO `bash-floor` job in this tree, so nothing measures it")
     _quote("bash:", f"bin/deploy.sh bash_floor_declared; {how}", rc, out)
-    npm = shutil.which("npm")  # A12 compares a host npm against the release's lockfile: it needs one
-    rc, out = _run(root, [npm, "--version"]) if npm else (None, "npm not on PATH")
-    if rc == 0:
-        rc, out = _run(root, ["bash", "-c", src + 'gate_a12_asset_lockfile HEAD "$RF_HOST_NPM"'],
-                       env={**os.environ, "RF_HOST_NPM": out})  # not argv: sourcing resets "$@"
-    _quote("npm:", "bin/deploy.sh A12 gate_a12_asset_lockfile at HEAD", rc, out)
     rc, out = _run(root, [sys.executable, "tools/verify-php-floor.py", "--root", str(root)])
     _quote("php:", "tools/verify-php-floor.py (reads the checkout)", rc, out)
     print("  git:  no declared number, and no gate compares one")
@@ -321,8 +314,8 @@ def unverifiable_section(root: Path, hidden_bypass, unread_branches) -> None:
         print(f"      {h}")
     print("  - organisation rulesets: this script reads the repository's branch rules and the rulesets they"
           " cite; whether an organisation ruleset exists that this credential cannot see is not established")
-    print("  - whether the TARGET HOST meets the floors in § 1: only bin/deploy.sh's phase A (A1, A6,"
-          " A12) knows, on that host, at deploy time")
+    print("  - whether the TARGET HOST meets the floors in § 1: only bin/deploy.sh's phase A (A1, A6)"
+          " knows, on that host, at deploy time")
     print("  - bypass actors: " + (f"not visible for ruleset(s) {', '.join(hidden_bypass)} — none and"
           " redacted cannot be told apart with this credential" if hidden_bypass else
           "visible for every ruleset read above") + (f"; the rulesets on {', '.join(unread_branches)}"

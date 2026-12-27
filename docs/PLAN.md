@@ -618,8 +618,8 @@ rule violations anyone could have committed at the time.
   `APP_DEBUG=true`, empty `APP_KEY`, a `DB_CONNECTION` other than `mysql`, a store on another host without `MYSQL_ATTR_SSL_CA`, a
   non-persistent `CACHE_STORE`, a key A5 reads written in a form other than plain `KEY=value`, a file Laravel's
   own parser does not read as the lines it is written in, a file carrying a NUL byte), the PHP floor, a commit not contained in `origin/main` (`--allow-unreleased` is the deliberate escape), a
-  same-commit no-op (`--redeploy`), `trustProxies('*')`, a missing npm lockfile, **a host whose
-  `bash`, `git` or `npm` is too old** (card#9616 — each by name, in phase A, before anything is
+  same-commit no-op (`--redeploy`), `trustProxies('*')`, **a host whose
+  `bash` is too old** (card#9616 — by name, in phase A, before anything is
   touched; the detail is the bullet below this list), a migration that
   ALTERs `events` without stating its algorithm (`docs/design/FLEET-STATE.md § 6.9` rule 1 —
   *"the deploy checks it"*, and this is that check), a missing `crontab`, `flock`, `fuser`
@@ -815,9 +815,9 @@ rule violations anyone could have committed at the time.
   host's `.env` does not set. It also warns, naming it, when the document root it reads a `.user.ini`
   from does not exist, and when the release carries no `server/.env.example` for the check that reads
   it — each a gap it says out loud rather than a state it calls safe.
-- **The host's own tool VERSIONS are refused by name, before anything is touched** (card#9616), which
-  until that card was true of PHP alone: A1 asked of every other binary in its list only whether it was
-  PRESENT.
+- **The host's bash VERSION is refused by name, before anything is touched** (card#9616), as its PHP's
+  is (A6). Of every other binary in its list A1 asks only whether it is PRESENT. The deploy needs no
+  Node tools: no page uses a package from `server/package-lock.json`, so nothing is installed from it.
   - **bash.** `BASH_FLOOR` at the top of `bin/deploy.sh` is the one home of the number, and the value is
     **measured, not read off the constructs**. A scan for version-gated syntax finds `mapfile` (4.0) and
     `exec {fd}<` (4.1) and stops a whole minor short, because the binding construct is not syntax:
@@ -855,13 +855,6 @@ rule violations anyone could have committed at the time.
     standing in for PATH's `bash`, requires that neither the window nor A13 appears in its log —
     reverting either hand-over reds exactly that case. The ordinary cases cannot see the difference,
     because they start the deploy through its shebang, where the two interpreters are one process.
-  - **npm.** A12 reads the `lockfileVersion` out of the TARGET tree's `server/package-lock.json` and
-    refuses an `npm --version` below what it implies — 3 needs npm 7, from npm's own documentation,
-    which is quoted at the gate and marked **documented, not measured**; any other version, 1 and 2
-    included, is refused rather than guessed at. Read from the target
-    because the release that MOVES to a newer lockfile format is exactly the one the serving checkout's
-    lockfile says nothing about. `npm ci` runs inside the window, so the refusal is that failure moved to
-    before anything is touched.
   - **And the COMPARISON every one of those gates makes refuses operands it cannot read** (card#9984),
     which until that card it answered instead. `ver_ge` fell through to zeros: an operand that is not a
     version left every field 0, 0 is neither greater nor less than 0 at any field, and the answer
@@ -869,9 +862,9 @@ rule violations anyone could have committed at the time.
     an `if` — so nothing died, and A1 certified a `BASH_FLOOR` it had not read while the deploy carried
     on with no bash floor enforced at any point. **A comparison that could not be performed is not a
     comparison that passed**, and there is no third return value a caller could read, so it does not
-    return at all: it refuses by name, the way A1c already refuses an `npm --version` that is not a
+    return at all: it refuses by name, the way A6b refuses a declared floor that is not a
     version. **The predicate is therefore not total** — a caller wanting a stricter reading
-    establishes its operand first, as A1, A1c, A6 and A6b each do.
+    establishes its operand first, as A1, A6 and A6b each do.
     It also no longer splits its operands with a here-string, which is a temporary file on every bash
     below 5.1 and therefore on a supported host: a read that failed there reached the same
     fall-through with no bad input at all. ⚠ **What makes that read fail is narrower than it looks and
@@ -886,23 +879,8 @@ rule violations anyone could have committed at the time.
     `"4 4"` begins with a digit and reads as 4.0. **A floor read as far as it parses and then passed is
     the same defect as one never read at all.** A line that is missing or blank is refused by A1 as
     itself, with the banner, where the first expansion of it would otherwise die under `set -u`.
-    ⚠ **A1c reads a host version, the `npm --version`, and does NOT take
-    `bash_floor_is_version`**, because a floor and a host version are not the same shape: an npm may
-    legitimately print a prerelease suffix, which `ver_ge` truncates on purpose. So there are
-    **a named predicate for each, and no EXECUTABLE `[0-9]*.[0-9]*` glob beside them** — check it
-    rather than trusting this sentence:
-    `grep -n '\[0-9\]\*\.\[0-9\]\*' bin/deploy.sh | grep -v ':[[:space:]]*#'`
-    should print nothing, the remaining hits being comments that name the glob they
-    replaced. `bash_floor_is_version` is for a declaration,
-    and **`ver_is_comparable`** for a version a tool reported — two or more fields, each
-    beginning with a digit. Among the three fields `ver_ge` actually reads, that is exactly the
-    condition under which it reads each as written instead of substituting 0; beyond them the
-    predicate is deliberately STRICTER than the comparison needs, which the function's own
-    header argues for rather than leaving as an accident (a fourth non-numeric field is never
-    read, so it could not have been misread — it is refused so the rule stays one sentence, and
-    so nothing couples this predicate to `ver_ge`'s field depth). A6 keeps neither: it is handed
-    `${HOST_PHP_VERSION:-0}`, whose `0` sentinel means *php could not be read* and which
-    `ver_ge` already refuses to compare.
+    A6 does not take it: it is handed `${HOST_PHP_VERSION:-0}`, whose `0` sentinel means *php could not
+    be read* and is below every floor, so A6 refuses it.
     The floor predicate is STRICTER than the `[0-9]*.[0-9]*` glob it replaces in A6b, which
     also admitted `4.4x` and `4.x.5`; the second
     is the one that mattered, since a release declaring it was enforced as the floor 4.0.5 — a
