@@ -23,10 +23,10 @@ use Tests\TestCase;
  */
 abstract class IngestTestCase extends TestCase
 {
-    use RefreshDatabase;
     use IssuesSeatTokens;
     use MintsWireValues;
     use ReadsGlobalCounters;
+    use RefreshDatabase;
 
     protected const INSTALL = 'aimla';
 

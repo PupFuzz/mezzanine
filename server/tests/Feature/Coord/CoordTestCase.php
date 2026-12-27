@@ -20,8 +20,8 @@ use Tests\TestCase;
  */
 abstract class CoordTestCase extends TestCase
 {
-    use RefreshDatabase;
     use ReadsGlobalCounters;
+    use RefreshDatabase;
 
     /** @var array{hook: string, secret: string} */
     protected array $install;
