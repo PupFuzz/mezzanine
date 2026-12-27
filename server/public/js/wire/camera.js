@@ -2,7 +2,8 @@
  * THE CAMERA — `docs/design/FLOOR.md` Appendix B row 15's model: § 4.5's viewport, as a view
  * transform over a scene's space. Zoom and pan, the clamp that keeps what is framed in view, and the
  * fit that frames its whole extent — exposed as data, a frozen value every function below returns a
- * new copy of.
+ * new copy of. The module holds no camera: a screen holds its own, and `heldCameraActs()` states once the
+ * acts every screen gives its page over the camera it holds.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ ONE MACHINERY AT TWO SCALES (card#7341's scope addition, operator 2026-08-26: "same one zoom/pan
@@ -305,6 +306,33 @@ export function resize(camera, surface) {
         x: centre.x - size.width / camera.zoom / 2,
         y: centre.y - size.height / camera.zoom / 2,
     });
+}
+
+/**
+ * The viewer's acts over a camera a screen holds: what each screen's start object spreads, so a page holds these and
+ * never the screen's field. Each reads the camera as it stands (`held`), hands the one it leaves to the screen
+ * (`hold`), and renders nothing. `pan` and `zoom` answer `{ camera, consumed }`; every other act answers the camera.
+ * `drag` takes the pointer's offset and an arrow key's alike.
+ *
+ * @param {function(): object} held
+ * @param {function(object): void} hold
+ */
+export function heldCameraActs(held, hold) {
+    const keep = (camera) => {
+        hold(camera);
+
+        return camera;
+    };
+    const keepWheeled = ({ camera, consumed }) => ({ camera: keep(camera), consumed });
+
+    return {
+        pan: (delta) => keepWheeled(pan(held(), delta)),
+        zoom: (point, delta) => keepWheeled(zoom(held(), point, delta)),
+        pinch: (from, to, factor) => keep(pinch(held(), from, to, factor)),
+        zoomStep: (notches) => keep(zoomStep(held(), notches)),
+        drag: (dx, dy) => keep(panBy(held(), dx, dy)),
+        resize: (surface) => keep(resize(held(), surface)),
+    };
 }
 
 /** The scene point under a point on the surface. */
