@@ -55,6 +55,7 @@
 # job runs the character species distinctness check (card#12796, card#12842, `tools/characters/distinct.browser.mjs`):
 # a static render of the generator's standing frames — and its 3-D
 # source (card#13033 stage 2 slice 3, `--source 3d --selftest`), the 3-D bodies' front silhouettes under the same bar, with its planted controls.
+# The sleeper's z's (`sleeper-zs.browser.mjs`, reduced to a few keys of every species and variant) run there too, a static render.
 # The job also runs `seat-token-file.selftest.mjs` (card#12571), which needs its PHP and no browser.
 #
 # WHAT IS DELIBERATELY NOT WIRED HERE, AND WHY — the gates in `tools/design/` named below.
@@ -83,8 +84,8 @@
 #       absent for the same reason, and it also runs `php` to render the floor view it draws in.
 #   `floor-ride.browser.mjs --selftest`, every row but `starts` — the same browser, resolved the same
 #       way (card#11795): absent for the same reason. Its `starts` row is the `browser-smoke` job.
-#   `sleeper-zs.browser.mjs` — the same browser, resolved the same way (card#12187): absent for
-#       the same reason.
+#   `sleeper-zs.browser.mjs`'s full scan and `--selftest` — run by hand for their length: they rasterise a hundred keys of
+#       every species and variant, once per control. Its reduced run is the `browser-smoke` job's.
 #   `floor3d.browser.mjs --selftest`, its `url`, `panel-over`, `camera`, `cutaway`, `loop`, `labels`, `name-press`, `face`, `budget`, `churn` and
 #       `first` and `furnished` rows — the same browser (card#13033 stage 2): each times a gesture, a tween, a frame rate or a load on
 #       the shell, which nobody has measured on a runner. Its `still` and `no-webgl` rows are the `browser-smoke` job's.
@@ -252,3 +253,9 @@ jobs:
       - name: The 3-D creatures are told apart from the front (the same bar), with the check's planted twin
         if: ${{ !cancelled() }}
         run: node tools/characters/distinct.browser.mjs --source 3d --selftest
+
+      # Every species and variant asleep: its z's clear of its head, face and furniture, and its drawing at or under the
+      # crest the z's are placed by, over a few keys each. A static render: no timing.
+      - name: The sleepers' z's stand clear above their heads (a few keys of every species)
+        if: ${{ !cancelled() }}
+        run: node tools/design/sleeper-zs.browser.mjs --keys 1 --scan-eyes 10 --scan-crest 10

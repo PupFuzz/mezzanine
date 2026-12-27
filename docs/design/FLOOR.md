@@ -8180,7 +8180,7 @@ creature generator's sheet is their worked example.
      `turnip` 27, and, for card#12212's species, as the floor of the topmost ink `tools/design/svg-document.mjs`'s
      `inkBounds` finds over the sleeper's own documents without their z's: `broccoli` 15, `cabbage` 47, `corn` 45,
      `deer` 37, `penguin` 56, `pepper` 42, `sheep` 68 and `snail` 64, and, for card#12796's species, the same floor:
-     `apple` 51, `avocado` 70, `axolotl` 86, `banana` 51, `capybara` 63, `cat` 58, `dragonfruit` 55, `duck` 76, `elephant` 77, `kiwi` 90, `koala` 71, `lemon` 77, `lion` 72, `mango` 57, `panda` 63, `peach` 67, `pig` 72, `pineapple` 35, `raccoon` 67, `sloth` 73, `starfruit` 76, `strawberry` 53, `turtle` 85 and `watermelon` 61 — and the tool holds every scanned seat's drawing at or below it
+     `apple` 51, `avocado` 70, `axolotl` 85, `banana` 51, `capybara` 63, `cat` 58, `dragonfruit` 55, `duck` 76, `elephant` 74, `kiwi` 90, `koala` 71, `lemon` 77, `lion` 72, `mango` 57, `panda` 61, `peach` 67, `pig` 72, `pineapple` 35, `raccoon` 67, `sloth` 73, `starfruit` 76, `strawberry` 53, `turtle` 85 and `watermelon` 56 — and the tool holds every scanned seat's drawing at or below it
      (an undercut table reds, naming the key), while
      [AT-D3-24](#at-d3-24-a-character-is-its-keys-creature-in-every-frame-at-every-zoom)'s frame-bounds leg holds every
      species' and variant's entry, over its own keys, at or above that ink on every run. This is the table decision 70's earlier round declined as unheld; the tool is the gate that holds it.
@@ -11350,8 +11350,8 @@ painter's legs in `server/tests/Feature/Floor/painter-probe.mjs`.*
   sleeper's own legs — every species asleep, its three z's above the head, fixed and lit in turn, its still and its
   loop, painted — are `server/tests/Feature/Floor/AnIdleDeskDrawsItsSleeperTest.php`'s (card#12159, rewritten by
   card#12187), and the layout's measured legs — over head, z on z, the face, clearance, the glow, the chase and the
-  crest table, over the seats it picks by the extremes — are `tools/design/sleeper-zs.browser.mjs`'s, run by hand, which
-  is not wired in CI ([§ 12](#12-every-number-and-where-it-comes-from)'s *Sleeper* rows give each bound).
+  crest table, over the seats it picks by the extremes — are `tools/design/sleeper-zs.browser.mjs`'s, which
+  CI's `browser-smoke` job runs over a few keys of every species and variant and which is run in full by hand ([§ 12](#12-every-number-and-where-it-comes-from)'s *Sleeper* rows give each bound).
 - **RED — the pulse reversed or constant (card#12187):** run the bubble of brightness from z3 down to z1, or leave
   every z at full brightness in every frame → the chase leg names the seat and the frame whose levels are not the
   table's (`tools/design/sleeper-zs.browser.mjs --selftest`: `above3-reversed` and `above3-constant`).
