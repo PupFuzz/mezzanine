@@ -567,8 +567,8 @@ What this plan can say durably: the files slice 1 edits that the siblings have b
   on the re-cut corridor the second walker would wait at (1,652, 628), on the axis.
 - **Hazards with no standing check**: the facing read from a tile property — no check gives the tile one; the door's
   timeline moved on any other run of `fx-restroom`; and a threshold found past another piece (F8's stop, in all three
-  copies) — on the shipped default the first cell past the wall's own halo is open, so no standing check reds without
-  the stop; only § 6's x 1,712 plant, made by hand, does.
+  copies) — on the shipped default the first cell past the wall's own halo is open, so no standing check notices
+  the stop removed; § 6's x 1,712 plant, made by hand, does: leg 4 reds on it with the stop and passes without it.
 - **At a side door the lane clears with the door** (measured at the build): the walker coming out crosses one body's
   height past the threshold in the step and closing frames at *Walk speed*, so `laneFrame()` lands one frame after the
   door frees on the re-cut corridor. Releasing the next walker as the leaf closes therefore looks the same there —
