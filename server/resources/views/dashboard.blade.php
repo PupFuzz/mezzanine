@@ -161,12 +161,8 @@
     </section>
 
     {{--
-        Native ES modules, no bundler and no `@vite` (§ 1.2 leaves the choice to the implementer).
-        The reason this slice was written that way — no `package-lock.json`, so `npm ci` could not
-        run and a build step was a dependency it could not honestly gate — ENDED with card#9631,
-        which committed the lockfile. What did not change is this page: moving it onto `@vite`
-        means a built manifest this script tag would then depend on, which is its own card, and a
-        stale reason left standing here would read as one.
+        Native ES modules, no bundler (§ 1.2 leaves the choice to the implementer): the browser loads
+        the committed files as they are, so a page depends on no build output.
     --}}
     <script type="module" src="{{ \App\Support\PublicAsset::url('js/lobby/main.js') }}"></script>
 

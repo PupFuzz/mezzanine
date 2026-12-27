@@ -68,13 +68,9 @@
 # ─────────────────────────────────────────────────────────────────────────────────────────────
 # WHAT THIS LANE DELIBERATELY DOES **NOT** COVER.
 #
-#   * **The JS half of card#7344.** `server/package.json` declares exactly two scripts, `build`
-#     and `dev`; no JS test framework is installed anywhere in `server/`. A JS *test* lane would
-#     have nothing to run and would be decoration. A `npm ci && npm run build` lane WOULD be
-#     meaningful, and card#9631 removed the reason it could not be built: `server/package-lock.json`
-#     is committed, so `npm ci` has the file it requires. Building that lane is a card of its own —
-#     this one records only that the dependency on a lockfile is discharged. That half of card#7344
-#     stays open.
+#   * **The JS half of card#7344.** `server/package.json` declares no scripts and no JS test
+#     framework is installed anywhere in `server/`, so a JS *test* lane would have nothing to run
+#     and would be decoration. That half of card#7344 stays open.
 #
 #   * **Any PHP but the one the floor names.** The version is DERIVED from
 #     `server/composer.json`'s `require.php`, by `tools/verify-php-floor.py`, and is not written
@@ -108,10 +104,8 @@
 #     LOCKED`). Still untested, and card#7523's: two fold workers splitting the claim, the
 #     `Predicates::record()` lost update, and the ABBA ordering.
 #
-#   * **The front-end build.** The suite passes with no `node_modules` and no `public/build`
-#     (measured on this tree), so there is no `npm` step here. If a test ever renders a `@vite`
-#     directive it will fail on the missing manifest — which is this lane asking for a build step,
-#     not a flake.
+#   * **`npm ci`.** There is no front-end build: the pages load the repository's own files as
+#     committed, and the suite passes with no `node_modules`, so there is no `npm` step here.
 #
 #   * **Coverage.** `coverage: none` — no xdebug/pcov is installed. Nothing in this repo consumes
 #     a coverage number, and installing a coverage driver to produce one nobody reads costs every
