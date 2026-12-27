@@ -48,7 +48,7 @@ export class DoorViews {
      * @param {{building: object, tilesets: object, rows: function(): (list<object>|null), themes?: function(): (object|null),
      *          loadThemes?: (function(): Promise<object|null>)|null, wake?: function(): void}} page
      *        `building` the page's `wire/building.js` `Building`; `tilesets` its `floor/tileset.js` `TilesetLoader`; `rows` the
-     *        stops' plaque rows the cab offers (`lobby/building-model.js`'s `plates()`, the ride's own stops), `null` with no
+     *        stops' plaque rows the cab offers (`lobby/lobby-model.js`'s `floors()`, the ride's own stops), `null` with no
      *        layout; `themes` the themes the page already holds (the floor page's scene input), when it holds them;
      *        `loadThemes` the loader the press runs when it does not (the lobby: `cab-paint.js`'s `loadThemes()`); `wake` the
      *        page's render request, asked after each press's fetch answers

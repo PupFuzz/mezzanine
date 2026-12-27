@@ -136,7 +136,7 @@ Each derived from the code, so a reader re-runs it rather than trusting a figure
   the rest standing pieces); **themes** — `THEMES` (read `studio`, `cottage`); the theme API's furniture set —
   `chair`, `desk`, `monitorFrame`, `deskProps`, `sideTable` (`API`). Every standing kind and every furniture piece
   needs a 3-D form per theme (§ 3.4).
-- **The floors** — `lobby/building-model.js`'s `plates()`, the same list stage 1 covers; ⚠ not re-read for this
+- **The floors** — `lobby/lobby-model.js`'s `floors()`, the same list stage 1 covers; ⚠ not re-read for this
   plan (no `.env` in the worktree; the live checkout is not this plan's to enter). The coder re-runs
   `plan-12987-cab-door-view.md` § 1's three `tinker` commands before slice 4 and records the readings on the card.
 - **The scene's and the painter's consumers** — `grep -rln "createPainter(\|buildScene(" server/public/js` — read

@@ -67,14 +67,6 @@ import { ageFrom, wireMs } from '../wire/duration.js';
 import { NOT_REPORTED } from '../wire/null-render.js';
 
 /**
- * ⚠ `clockTime` MOVED to `../wire/clock.js` at its second caller (card#8300's coordination
- * client needs the identical function), and is re-exported here so this module stays the
- * lobby's one import. Its reasoning — why it shows every instant in the viewer's browser zone
- * (card#9446) — moved with it rather than being copied.
- */
-export { clockTime };
-
-/**
  * § 5.6's default, in decision 13's own word: "a null is rendered as **not reported**, never as a
  * zero … where the element's own space is drawn unconditionally, it reads *not reported*". The
  * three indicators and the two fleet readouts are drawn unconditionally, so they take this.
@@ -300,7 +292,7 @@ export function floors(snapshot, layout, nowMs = null, authored = []) {
  * `nowMs` (`null` before the client has one, which draws no age and asks no age threshold).
  *
  * ⭐ `name` IS RENDERED AND `floor` IS ROUTED (§ 4.6): the key is the slug of the name, computed by the
- * server and delivered — `href`, the sort in `floors()` and the cab's stop in `building-model.js` read the
+ * server and delivered — `href`, the sort in `floors()` and the cab's stops (`wire/ride.js`) read the
  * key, and every surface that names the floor reads `name`. `aliases` are the addresses the floor route
  * redirects from (`floor/floor-screen.js`'s `resolveRoute()`).
  *

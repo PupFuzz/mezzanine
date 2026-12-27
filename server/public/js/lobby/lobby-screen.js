@@ -43,7 +43,7 @@
  * ⭐ THE ELEVATOR's RIDE IS THE FLOOR's (§ 4.5, card#12113): `wire/ride.js`'s `Ride`, the one state machine both screens
  * hold, constructed with what is the lobby's own — `endsRide()`, the sign-in prompt alone (the lobby has no redirect
  * and no floor to lose); `currentStop`, the lobby's `null` with *Lobby* as its name; and the stops, § 4.1's plaques of
- * the composed floors (`building-model.js`'s `plates()`), re-derived on every frame — and asked on every frame for
+ * the composed floors (`lobby-model.js`'s `floors()`), re-derived on every frame — and asked on every frame for
  * `frame.ride` (`rideFrame()`) and `scene.ride` (`sceneRide()`, the leaves and the view behind the cab's doors, with the
  * floor's model behind them attached by `floor/door-views.js`, card#12987). A press is accepted only on a frame that drew
  * the room, and the arrival flag `arriveByRide()` records is consumed by
@@ -65,12 +65,11 @@ import { createCamera, fit, focusOn, frameOn, glideMs, pan, panBy, pinch, resize
 import { failureRender } from '../wire/failure-render.js';
 import { Ride, LOBBY_STOP } from '../wire/ride.js';
 import { statusStrip } from '../floor/status-strip.js';
-import { plates } from './building-model.js';
 import { lobbyScene } from './building-scene.js';
 import { DoorViews } from '../floor/door-views.js';
 import { TilesetLoader } from '../floor/tileset.js';
 import { loadThemes } from '../floor/cab-paint.js';
-import { discrepancyNotice, heldBody, lobbyModel } from './lobby-model.js';
+import { discrepancyNotice, floors, heldBody, lobbyModel } from './lobby-model.js';
 
 /**
  * THE ONE PREDICATE THAT ENDS A LOBBY RIDE (§ 4.5): the sign-in prompt — any read's `401` (§ 9 F6). The lobby has no
@@ -137,7 +136,7 @@ export class LobbyScreen {
         this.#set = new AnimationSet(log, { reduce: this.#reduce, edgeRows: ['A17'] });
 
         // The cab's stops — the plaques, which the ride offers and whose floors the door view draws.
-        const stops = () => plates(this.#body(), this.#building.floors, null, this.#building.authored);
+        const stops = () => floors(this.#body(), this.#building.floors, null, this.#building.authored);
 
         this.#ride = new Ride({
             clock,

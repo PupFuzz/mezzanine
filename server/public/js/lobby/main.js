@@ -3,7 +3,7 @@
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ THIS FILE DECIDES NOTHING. Every string it writes comes from `lobby-screen.js`'s frame — built over
- * `lobby-model.js`, `building-model.js`, `../floor/status-strip.js`, `../wire/failure-render.js` and `../wire/ride.js`
+ * `lobby-model.js`, `../floor/status-strip.js`, `../wire/failure-render.js` and `../wire/ride.js`
  * — and every one of those is exercised headlessly under `node`. What IS checked of this layer is that every element
  * id it addresses exists on the page and the reverse, and how it wires the protocol, the camera and the ride
  * (`LobbyPageWiringTest`); the room's paint and the directory's are `building-paint.js`'s and `directory.js`'s, which

@@ -71,7 +71,7 @@ export const VIEW_CARRIERS = Object.freeze([
 /**
  * The view behind the cab's doors at a floor's stop.
  *
- * @param {object|null} stopRow `lobby/building-model.js`'s `plates()` row for the stop (`floor`, `name`, `rooms`, `hallway`,
+ * @param {object|null} stopRow `lobby/lobby-model.js`'s `floors()` row for the stop (`floor`, `name`, `rooms`, `hallway`,
  *        `theme`), or `null` for a stop the stops no longer offer
  * @param {{room: function(string): object|null, mapless: function(string): boolean}} building the page's `wire/building.js` `Building`
  * @param {{held: Map<string, object>}} tilesets the page's `floor/tileset.js` `TilesetLoader`
