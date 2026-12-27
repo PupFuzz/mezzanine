@@ -219,15 +219,10 @@ point at it.
     `--render-shipping` **refuses** rather than falling through to an install. The guard runs it with
     a temporary `HOME` and a `PATH` holding no `crontab` or `launchctl`, so a regression in either
     rule is a visible failure, not a crontab written on a CI runner (R-all-21).
-  - **A base with no `install.js`** — which is the build PR itself, and `reporter-version` is a
-    required check on `dev` — is **not** exit 2: the base side of the diff is today's runbook
-    population, the `install` lines and the crontab entry read as the guard reads them now, so the
-    head either reproduces them (no touch owed) or differs (the touch owed, and the ledger row
-    satisfies it). Exit 2 — never a pass, as today's unmeasurable runbook is
-    (`bin/reporter-version-guard.py:20-23`) — is reserved for a missing or duplicated `artifact`
-    region at a rev that has `install.js`, and for a render that fails at a rev that has one.
-  Its cases are one per touch, a helper edit outside the region (R-all-14) and the base without
-  `install.js` (R-all-19), shown by hand ([§ 7](#7-acceptance-tests--the-reds-the-build-must-pass)).
+  - **A rev with no `install.js` is exit 2**, never a pass, and so is a missing or duplicated
+    `artifact` region and a render that fails. Every release from `v0.13.0` on has the file.
+  Its cases are one per touch and a helper edit outside the region (R-all-14), shown by hand
+  ([§ 7](#7-acceptance-tests--the-reds-the-build-must-pass)).
 - **The reporter's own acceptance suite reads the runbook today**, and D1 ratifies two of those
   reads: AT-27 case F runs the crontab `LINE` read out of `INSTALL-LINUX.md`
   (`fleet-reporter.selftest.py:4194-4232`; D1 `EVENT-SCHEMA.md:1326-1327`), AT-28 Case P re-extracts
@@ -577,7 +572,7 @@ the upgrade as a sequence and `--uninstall`.
 
 Each is seen to fail once before it counts (canon #9). The suite drives `install.js` as [§ 3.3](#33-what-the-old-guards-protected-preserved-by-other-means)
 says; **all** = the three runners, **lin/win/mac** = that runner, **seat** = the first real install.
-R-all-11, R-all-14, R-all-19 and R-all-20 are the version guard's own cases: no suite runs them, and whoever
+R-all-11, R-all-14 and R-all-20 are the version guard's own cases: no suite runs them, and whoever
 changes `bin/reporter-version-guard.py` shows by hand that it still fails on them.
 
 | # | RED | Where |
@@ -592,7 +587,6 @@ changes `bin/reporter-version-guard.py` shows by hand that it still fails on the
 | R-win-3 | a `settings.json` fixture in the documented quoted forward-slash form (`INSTALL-LINUX.md:2502-2503`): an upgrade leaves it **byte-equal** (no second entry per hook); `--uninstall` removes exactly those entries; a backslash-form entry planted beside them is recognised as the reporter's too | win |
 | R-all-13 | the crontab read: stderr `no crontab for <user>` with status 1 ⇒ empty, the block written; any other failure (a stub exiting 1 with other text, or exiting 2) ⇒ the step refuses and `crontab` is never called with a file, at install and at uninstall | lin |
 | R-all-14 | `reporter-version-guard.py`: a helper edited **outside** the `artifact` region that changes `--render-shipping`'s crontab, plist or hook output ⇒ FAIL naming `supervisor` or `hooks`; a missing or duplicated region at a rev that has `install.js`, or a render failing at such a rev ⇒ exit 2 | all |
-| R-all-19 | the guard on the build PR's own shape: a base **without** `install.js` (today's runbook) and a head with it plus the ledger row ⇒ PASS; the same head without the row ⇒ FAIL naming the touches the runbook population and the render differ on; never exit 2 for the absent base | all |
 | R-all-20 | the render's platform is an argument: an edit to the `win32` hook-command branch alone, run on `ubuntu-latest`, ⇒ FAIL naming `hooks`; a render input carrying an unknown key ⇒ rendered unchanged | lin |
 | R-all-21 | the render has no side effects: run with a temporary `HOME` and a `PATH` without `crontab`/`launchctl`, the trace shows no spawn and the `HOME` is untouched afterwards; `--render-shipping` with any other flag ⇒ refused, nothing run; a plant that makes the render spawn `crontab` is caught by the empty `PATH` and the trace | lin |
 | R-all-22 | `issue-file`: a piped issue output with one token line ⇒ the file written `0600`, the other lines echoed with every token-shaped substring `<redacted>`, the prefix printed; zero or two token lines ⇒ refused; a stdin that is a terminal without `--prompt` ⇒ refused; `--prompt` on `win32` ⇒ refused by name; `--prompt` under a pty on lin/mac ⇒ the token read with echo off and the terminal mode restored, also after a planted failure mid-read and after `SIGINT` | all (the pty case lin mac) |
