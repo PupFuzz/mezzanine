@@ -353,24 +353,25 @@ own level on every frame (§ 3.4).
 
 ## 6. Tests, fixtures and tools — what is regenerated, and the RED each must keep
 
-- **`ACharacterTakesARestroomBreakTest`** — its § 12 reader (`section12()`) reads the rewritten *Restroom door* row (its
-  drawing box), the *Restroom plates* row's `back` and side rects and the *Restroom lane* row's `back` and side figures
-  (design review round 3, item 4: the design commits had broken all three regexes);
-  `test_green_section_12s_figures_are_the_scenes` holds `RESTROOM_PLATES.back` and `.side` to § 12 and the default's door
-  to `right` and its drawing box. The test's threshold restatement (`thresholdOf()`) and lane (`laneOf()`) are by facing,
-  so every visit and lane GREEN reads the side rule; `test_green_the_restroom_lane_is_section_12s` holds the side lane to
-  § 12's 83.5 × 164 and, over `back-visit`, the `back` lane to its unchanged 83.5 × 120 (round 3, item 8).
-  `test_red_the_walker_through_the_door` keeps its RED exactly as it is. New:
-  - **GREEN — the door in its wall** (`wallDoorDefects()`): the default's door faces `right`, its threshold is § 12's
-    (1,732, 628), its plate, sign and bar are § 12's side plates in the drawing box, its theme document is drawn in that
-    box, and a `facing: left` tile property (`walk-probe.mjs`'s `door_properties`) leaves it `right`. **REDs**, each
-    planted in the shipped tree: the door kept as furniture (`obstaclesOf()` keeping a side door's rect → no threshold,
-    the search stopping at the tile's halo, x 1,732, 44 px from the face); the facing counted from the foot cell (`top =
-    at.y` → `back`); the facing from a property (the primitive reading `cell.properties.facing` → `left`).
-  - **GREEN — the timeline is the formula on every run** (`timelineDefects()`, round 3, item 3, replacing *the
-    regenerated fixture's legs equal today's*, which could not pass once the routes moved): over every run of
-    `fx-restroom`, every whole visit's four leaf moves, `occupied`, `claim`, its door stand's and `inside` leg's lengths
-    stand at today's offsets from its `atDoor`, `inside` and `home` starts. **RED**: the claim held a frame longer.
+- **`ACharacterTakesARestroomBreakTest`** — its § 12 reader (`section12()`) reads the restroom's gap, anchor, dwell, line and
+  door motion, *Walker clearance* and *Character rect*, and `thresholdOf()` restates § 12's *Restroom threshold* for the
+  shipped default's door, set into the right wall. `test_green_the_visit` holds the threshold the scene read to that
+  restatement and, by `pointAt()`, the walker `inside` and off the floor through its `inside` leg. The door's
+  other properties, each with what holds it:
+  - **The plates and the drawing box — checked by eye, not a test** (`FLOOR.md` AT-D3-33's *Checked by eye*, *§ 12's other
+    restroom figures* and *the door's look in its wall*): the default's door is drawn in § 12's side drawing box with its
+    plate, sign and bar at § 12's side plates.
+  - **The lane — checked by eye, not a test** (`FLOOR.md` AT-D3-35): nobody waits inside § 12's *Restroom lane*, 83.5 × 164
+    at a side door and 83.5 × 120 at a `back` one, and the next walker leaves its spot once the one coming out is clear
+    of it.
+  - **The door in its wall, on the shipped default** — `tools/design/restroom-door-drift.py`: `restroomDoorGeometry()`'s
+    facing, the threshold and the obstacle count equal `verify-floor.py`'s own reading of the map, `right` at
+    (1,732, 628). It reds with the facing counted from the foot cell (`top = at.y` → `back`) and with `obstaclesOf()`
+    keeping a side door's rect (no threshold: the search stops at the tile's halo, x 1,732, 44 px from the face).
+    `TheFloorIsTheScenesThirdRendererTest` plants the second as well. No check gives the tile a `facing` property.
+  - **The timeline is the formula, on `idle-visit`** — `test_green_the_visit`: the door stand's and `inside` leg's lengths,
+    the four leaf moves and `occupied` stand at § 12's *Restroom door motion* and *Restroom dwell* from the visit's own
+    legs. No test holds it over every run of `fx-restroom`, or holds `claim`.
   - **The fade — checked by eye, not a test** (`FLOOR.md` AT-D3-33's *Checked by eye*, *the fade beside its leaf*): on
     `idle-visit` (the whole visit) and on `recall-inside` (a recall during the dwell, whose exit hands the walker the
     door's reversing timeline), every walker standing at the side door through an `inside` leg is on the floor stack,
@@ -383,9 +384,11 @@ own level on every frame (§ 3.4).
     tree before this slice and the tree after it replay `back-visit` through the floor screen, and every frame's A26
     effects (legs, leaf, `occupied`, `claim`, frames, threshold, lane, spot) and every door's timeline and rects are the
     same bytes over all 34 frames; the same comparison over `idle-visit` (a side door) differs, so it can red.
-- **`TheLoungeFloorRoutesEveryWalkTest`** — re-derives the side threshold and holds the spots and every route of § 4's
-  lounge row; `test_red_the_door_moved_under_a_desk` keeps its RED unchanged — it plants the door's cell inside desk 2's
-  slot and reads the placement defect (*meets `desks` object id 2*), which no facing rule touches. New: **GREEN — the
+- **`TheLoungeFloorRoutesEveryWalkTest`** — holds the probe's threshold to the scene's on the shipped default
+  (`test_green_the_probes_spots_are_the_scenes`), and every walk of the lounge floor at `clear`
+  (`test_green_the_lounge_floor_routes_every_walk`). `test_green_the_lounge_floor_places_its_corner_and_door_by_their_rules`
+  holds the placement — a door's cell inside desk 2's slot reads *meets `desks` object id 2*, which no facing rule
+  touches — and the threshold at least *Queue spacing* from both snack spot 0s. **GREEN — the
   mirrored lounge** (`test_green_the_mirrored_lounge_sets_its_door_into_the_left_wall`): the lounge floor mirrored in x
   by `walk-probe.mjs`'s `mirror` faces `left`, its threshold and first four waiting spots are the lounge's mirrored
   ((52, 628), (108, 572), (124, 668), (84, 500), (164, 516)), and every walk to and from the door and the snack tables
@@ -396,15 +399,17 @@ own level on every frame (§ 3.4).
   and a `back` fixture **derived from card#12841's committed corridor** (round 2, F9) as a `gen-fx-snack.mjs` variant,
   `fixtures/maps/restroom-back.json`: its door five columns off the wall at `furniture` (209, 62) — tile x 1,672–1,736,
   y 360–504, touching no wall — facing `back`, face-on threshold **(1,716, 508)**, every desk routing to it at `clear`
-  (2,230 / 1,710 / 1,377 / 2,217 / 1,403 / 883 px), and the run `back-visit` over it, which the lane and fade GREENs read.
+  (2,230 / 1,710 / 1,377 / 2,217 / 1,403 / 883 px), and the run `back-visit` over it, the face-on door
+  `TheFloorIsTheScenesThirdRendererTest` reads.
 - **`walk-probe.mjs`** — `restroom` and `walks` modes derive the threshold by facing (`thresholdOn()`, the test's
   restatement of § 12's rule), answer the door's `facing` (and in `restroom` its `face`, drawing box and the obstacle
-  list's length); EVERY construction of an obstacle list in the file — `floorOf()`'s, the `snack` mode's, the `restroom`
-  mode's and the `spots` mode's — is REPLACED by `read()`, which imports `map-tiles.js`'s `obstaclesOf()` and
+  list's length); EVERY construction of an obstacle list in the file — `floorOf()`'s, the `snack` mode's and the `restroom`
+  mode's — is `read()`, which imports `map-tiles.js`'s `obstaclesOf()` and
   `floor-walls.js`'s `restroomDoorGeometry()`; `git grep -n "'wall' ||" -- server/tests/Feature/Floor/walk-probe.mjs`
-  answers nothing. The probe reads no lane of its own: its `restroom` mode takes the lane the test's `laneOf()` derives.
+  answers nothing. The probe reads no lane of its own: its `restroom` mode takes the lane
+  `TheLoungeFloorRoutesEveryWalkTest`'s `doorSpots()` derives.
 - **`tools/design/verify-floor.py` G-scenery leg 4** — derives the facing from the map's `wall` cells beside the tile,
-  the threshold by facing with the stop rule (round 3, item 6: the rule now in all three copies — `scene.js`,
+  the threshold by facing with the stop rule (round 3, item 6: the rule now in all three copies — `trips.js`,
   `walk-probe.mjs`, `verify-floor.py`), and drops a side door's rect from `blocking` as `obstaclesOf()` does; its status
   line prints the facing, the threshold and the blocking count. The DRIFT CHECK, `tools/design/restroom-door-drift.py`,
   runs `walk-probe.mjs`'s `restroom` mode over the default and holds all three equal to leg 4's (default: `right`,
@@ -418,16 +423,17 @@ own level on every frame (§ 3.4).
 - **`floor-world-probe.mjs`** — the `restroom` leg holds the lintel cells, the leaf box, the flag and the field in the
   world against the scene's rects and facing; its control still reds over scenes with no door. **New RED**: the lintel's
   `box.y` left at 0 → a wall cell stands through the doorway.
-- **`TheFloorIsTheScenesThirdRendererTest`** — its plant table (L113–115) gains *the piece placed without its turn* and
-  *the lintel left solid*; nothing for the walker or the bubble, which are unchanged (§ 3.6).
-- **`door-view-leg.mjs`** — once § 7 Q4 is answered: `hrefsOf()` (L199–201) passes the `view`, and the leg gains a
-  restroom door fixture (F3, F6): the elevation in the wall's plane, the flag billboard facing the eye at the near jamb,
-  the wall bodies over the doorway and the footprint's side strips on those rows carrying the lintel `y1`; REDs: the
-  billboard stood face-on at the tile (today's placement); the side strip left whole behind the cut; the flag's href
-  drawn from the `plan` document. Not in slice 1.
+- **`TheFloorIsTheScenesThirdRendererTest`** — its plant table holds *the piece placed without its turn*,
+  *the lintel left solid* and *the obstacle rule keeping a side door's tile*; nothing for the walker or the bubble,
+  which are unchanged (§ 3.6).
+- **`door-view-leg.mjs`** — its S10, read by `TheElevatorIsAControlOnTheDrawingTest`'s
+  `test_the_floor_behind_the_doors_is_that_floors`: over `foxtrot`, whose restroom doors stand in its side walls, in each
+  theme, the left-edge door is not billboarded face-on at its tile, the side strips over its doorway are cut to the
+  lintel, the recess and the lintel's undersides are drawn, and the flag faces the eye at the near jamb with the theme's
+  `flag` document. `hrefsOf()` passes the `flag` view of each door.
 - **`tools/floor-themes/selftest.mjs`** — the restroom door set into the right wall and into the left, each in every
-  view of `DOOR_VIEWS` (`plan` in the drawing box, `flag` at 36 × 32; `elevation` at 64 × 144 until § 7 Q4's removal), each held textless and well-formed as
-  every scenery document is, through `sceneryInput()`.
+  view of `DOOR_VIEWS` (`plan` in the drawing box, `flag` at 36 × 32), each held textless and well-formed as every
+  scenery document is, through `sceneryInput()`.
 - **`gen-fx-snack.mjs`** — the `restroom-corridor` variant re-cut as § 4's last row: the door kept at `furniture` (214, 81),
   the snack tables kept, `walls` painted at row 72 over cols 200–204 and 216–221 and at row 83 over cols 200–221, the left
   lamp at `furniture` (197, 82) (GID 9) removed — the variant's `from` guard holds each cell's current GID, so a wrong
@@ -437,14 +443,17 @@ own level on every frame (§ 3.4).
   `restroom-one-spot` re-measured and KEPT: one waiting spot, (1,668, 676), every desk at `snug`. The `restroom-back`
   variant and its `back-visit` run are new. `fx-restroom.json` regenerated (`--check` first: `fx-restroom` and the three
   maps moved, `fx-snack` did not).
-- **`gen-fx-turn-back.mjs`** — `leave-inside` re-run over the new route; `AMainAgentTurnsBackToItsDeskTest`'s leaf
-  comparison (L506–507) reads the moves unchanged.
+- **`gen-fx-turn-back.mjs`** — `leave-inside` re-run over the new route. `AMainAgentTurnsBackToItsDeskTest` replays
+  the turns taken from it and holds that no walker jumps; its `leafDefects()` reads the elevator's leaves, and no test
+  compares the restroom door's leaf across a turn.
 - **`NoAnimationFiresWithoutItsEventTest`, `ALayoutActFiresNoAnimationTest`, `DrivesTheDeskFloor`, `AnInternRidesTheElevatorTest`,
   `AWalkerKeepsClearOfWallsAndFurnitureTest`** — read the fixtures; re-run, no edit expected.
-- **`tools/design/door-view.selftest.mjs`** — the new `sceneryInput()` arguments at L163/193 (geometry and `view`), once
-  § 7 Q4 is answered; unchanged in slice 1, its calls handing no geometry and drawing the `back` picture the view draws.
+- **`tools/design/door-view.selftest.mjs`** — over `foxtrot`, in both themes, its left-edge, right-edge and partition doors
+  through `sceneryInput()`'s geometry and `flag` view: none face-on at its tile, the flag at the near jamb, an edge
+  door's column and side strips cut to the lintel over the doorway alone, a partition no taller left out over it; and its
+  `back` door face-on at its tile.
 - **`tools/design/floor3d.browser.mjs`** — the `restroom` rows read the flag's field; the fixed term is unchanged.
-- **`FLOOR.md`** landing with the slices: AT-D3-33's *the visit* GREEN and seventh RED, AT-D3-35's fixture sentence,
+- **`FLOOR.md`** landing with the slices: AT-D3-33's *the visit* GREEN and its *Checked by eye*, AT-D3-35,
   AT-D3-38's restroom GREEN and seventeenth RED; § 13 row 121, § 14 item 50 (§ 7's questions and their answers),
   Appendix B row 58; § 10.6 item 6's `restroom-door` sentence (L8113).
 
