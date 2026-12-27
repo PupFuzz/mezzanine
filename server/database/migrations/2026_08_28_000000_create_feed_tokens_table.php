@@ -56,13 +56,11 @@ return new class extends Migration
 
             // ⛔ THE LENGTH IS LOAD-BEARING AND ITS ABSENCE IS SILENT. § 6.4 declares
             // `VARBINARY(16)`; `MySqlGrammar::typeBinary()` emits `varbinary({$length})` only
-            // `if ($column->length)` and falls through to **`blob`** otherwise — so
-            // `binary('last_used_ip')` with no length shipped a `blob` under a document saying
-            // `VARBINARY(16)`, on both engines, with nothing failing. 16 is `inet_pton()`'s
-            // widest output (an IPv6 address; IPv4 is 4), which is what `ReadTokens` writes here.
-            // `Tests\Feature\MySqlColumnTypeTest` is the guard, and it compiles the real MySQL
-            // grammar — written while the suite's store was SQLite, which could not tell the two
-            // apart.
+            // `if ($column->length)` and falls through to **`blob`** otherwise, and no migration
+            // or write fails on the difference. 16 is `inet_pton()`'s widest output (an IPv6
+            // address; IPv4 is 4), which is what `ReadTokens` writes here.
+            // `Tests\Feature\MySqlColumnTypeTest` is the guard: it reads the migrated column's
+            // type from MariaDB's `information_schema`.
             $table->binary('last_used_ip', 16)->nullable();
 
             $table->unique('token_hash', Ddl::index('feed_tokens', 'uq_hash'));

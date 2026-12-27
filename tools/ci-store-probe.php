@@ -35,7 +35,7 @@
  *      through anything this script can see — ran on MariaDB rather than on some other backend.
  *
  * ⛔ WHAT IT IS NOT. It is not a schema check: it counts tables, it does not compare them to
- * `§ 6.4`. `Tests\Feature\MySqlColumnTypeTest` owns the emitted DDL, and the migrations
+ * `§ 6.4`. `Tests\Feature\MySqlColumnTypeTest` owns the binary and digest columns, and the migrations
  * themselves own whether they apply. This file only proves WHERE they applied.
  *
  * WHERE IT CONNECTS is the application's answer, not this file's (card#10318). It boots only the
