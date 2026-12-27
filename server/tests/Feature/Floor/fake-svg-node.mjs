@@ -1,8 +1,8 @@
 /**
- * The fake DOM node the floor's painter probes paint into — exactly what `floor/painter.js` touches, and
- * nothing more. `painter-probe.mjs` (the desks) and `tile-seams-probe.mjs` (the tiles) both read what
- * `createPainter().paint()` wrote through it; each builds its own `document` around it, because what the
- * page's canvas answers is each probe's own question.
+ * The fake DOM the floor's painter probes paint into — exactly what `floor/painter.js` touches, and nothing more:
+ * `Node`, which a probe reads what `createPainter().paint()` wrote through, and `openDrawing()`, the page around it. A
+ * probe whose page answers something else of its own (`painter-probe.mjs`'s canvas records every measurement) builds
+ * its own `document` around `Node`.
  */
 export class Node {
     constructor(name) {
@@ -106,4 +106,41 @@ export function animationOf(n) {
 
     // To the microsecond: the subtraction of a delay read back in floating point is not exact.
     return { start: a.startTime, delay, authored: a.authored, pinned: a.startTime === null ? null : Math.round((a.startTime + delay - a.authored) * 1000) / 1000 };
+}
+
+/**
+ * The page the painter draws on, put behind `document` and `CSS`: its one element, `#floor-drawing`, is the `host`
+ * returned, and its canvas measures a text at one px a character. Call it before importing `painter.js`.
+ *
+ * The page has no `document.timeline` unless `timeline` asks for one, and without one the painter pins no animation's
+ * start. Asked for, the page's time is the probe's to set: `timeline.currentTime`, `performance.now()` through
+ * `clocks.timeline`, and `clocks.page` for the clock the probe hands the painter; no interval ever fires.
+ *
+ * @param {{context?: object, timeline?: boolean}} page what the canvas's context carries beside `measureText`, and
+ *        whether the page has a timeline
+ */
+export function openDrawing({ context = {}, timeline: timed = false } = {}) {
+    const host = new Node('div');
+
+    globalThis.document = {
+        activeElement: null,
+        getElementById: (id) => (id === 'floor-drawing' ? host : null),
+        createElementNS: (ns, name) => new Node(name),
+        createElement: () => ({ getContext: () => ({ ...context, measureText: (t) => ({ width: String(t).length }) }) }),
+    };
+    globalThis.CSS = { escape: (s) => s };
+
+    if (!timed) {
+        return { host };
+    }
+
+    const timeline = { currentTime: 0 };
+    const clocks = { timeline: 0, page: 0 };
+
+    globalThis.document.timeline = timeline;
+    Object.defineProperty(globalThis, 'performance', { value: { now: () => clocks.timeline }, configurable: true });
+    globalThis.setInterval = () => 0;
+    globalThis.clearInterval = () => {};
+
+    return { host, timeline, clocks };
 }
