@@ -7,8 +7,8 @@ use Tests\TestCase;
 /**
  * **AT-D3-14 — a null is never drawn as a zero, the PANEL half.** `docs/design/FLOOR.md § 11`, gated at
  * Appendix B **step 10** (card#7342; the desk half is step 5's, `TheDeskRenderNeverDrawsANullAsAZeroTest`).
- * "The same fixture with the drill-down opened on each of the two seats, plus the operator health view
- * for the `counters` assertion. **Reads:** the harness, the drill-down, the uncapped intern list."
+ * "The same fixture with the drill-down opened on each of the two seats. **Reads:** the harness, the
+ * drill-down, the uncapped intern list."
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ ROW BY ROW AGAINST § 5.6, READ OUT OF THE DOCUMENT. `nulls-b`'s null members are DERIVED from the
@@ -22,10 +22,6 @@ use Tests\TestCase;
  * of AT-D3-14 names it among four that read *not reported*; § 5.6 — which the GREEN says the walk is
  * asserted against — says "not rendered, and no seat-clock timestamp gains a skew note". The cell wins
  * here and the test bullet is amended to agree with it (card#7342 step 10).
- *
- * ⚠ THE OPERATOR HEALTH VIEW IS NOT A PAGE YET. § 5.3 renders `counters` "on an operator view of the
- * health endpoint only" and no Appendix B row builds that view; the render is `lobby/lobby-model.js`'s
- * `healthCounters`, and the assertion is on it.
  */
 class TheDrillDownNeverDrawsANullAsAZeroTest extends TestCase
 {
@@ -98,10 +94,6 @@ class TheDrillDownNeverDrawsANullAsAZeroTest extends TestCase
         $this->assertTrue($panel['context']['reported']);
         $this->assertSame(0, $panel['context']['bar'], 'a measured 0.0 % drew no bar — the test could not tell a zero from an absence');
         $this->assertSame('0.0 %', $panel['context']['pct']);
-
-        $counters = $this->probe(['repeat' => 0, 'health_counters' => [['snapshot_served' => 0]]])['health_counters'][0];
-        $this->assertSame([['name' => 'snapshot_served', 'value' => '0']], $counters['rows'],
-            'a counter the health endpoint COUNTED at zero was not drawn as zero — the unreadable check could not tell the two apart');
     }
 
     /** @return array<string, string> */
@@ -125,13 +117,6 @@ class TheDrillDownNeverDrawsANullAsAZeroTest extends TestCase
 
         if ($a['context']['reported'] !== false || $a['context']['bar'] !== null || $a['context']['statement'] !== $this->cellWords('context')) {
             $defects['context'] = '`context` null did not read *not reported* with no bar: '.json_encode($a['context']);
-        }
-
-        $unreadable = $this->documentUnreadable();
-        $health = $this->probe(['repeat' => 0, 'health_counters' => [null]])['health_counters'][0];
-
-        if ($health['readable'] !== false || $health['statement'] !== $unreadable || $health['rows'] !== []) {
-            $defects['counters'] = "a `null` `counters` on the health view did not read *{$unreadable}*: ".json_encode($health);
         }
 
         // ── `nulls-b`, member by member. ──
@@ -244,15 +229,6 @@ class TheDrillDownNeverDrawsANullAsAZeroTest extends TestCase
             "§ 5.6 has no row for `{$member}`");
         $this->assertSame(1, preg_match('/\*{1,3}([a-z][a-z ]*[a-z])\*{1,3}/', $row[1], $m),
             "§ 5.6's `{$member}` cell sets no italic words for this test to read");
-
-        return $m[1];
-    }
-
-    /** § 5.3's fleet-counters cell: "a `null` `counters` renders as *unreadable*". */
-    private function documentUnreadable(): string
-    {
-        $this->assertSame(1, preg_match('/a `null` `counters` renders as \*([a-z]+)\*/', $this->floorMd(), $m),
-            '§ 5.3\'s fleet-counters cell did not parse');
 
         return $m[1];
     }

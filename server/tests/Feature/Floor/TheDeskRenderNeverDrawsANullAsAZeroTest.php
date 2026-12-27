@@ -8,9 +8,8 @@ use Tests\TestCase;
 /**
  * `docs/design/FLOOR.md` AT-D3-14 — a null is never drawn as a zero — its **desk half**, gating
  * Appendix B row 5: the **desk render** and its **side table**, observed through **the harness**
- * over `fx-nulls`. The panel half (the drill-down, the uncapped intern list, the health view's
- * `counters`) is Appendix B step 10's, asserted by `TheDrillDownNeverDrawsANullAsAZeroTest`; each
- * member this file hands to it is named.
+ * over `fx-nulls`. The panel half (the drill-down, the uncapped intern list) is Appendix B step 10's,
+ * asserted by `TheDrillDownNeverDrawsANullAsAZeroTest`; each member this file hands to it is named.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ THE `nulls-b` WALK IS DRIVEN BY THE FIXTURE'S NULL POPULATION, NOT BY A LIST OF MEMBERS. The

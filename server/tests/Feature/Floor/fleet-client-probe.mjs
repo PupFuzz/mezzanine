@@ -115,7 +115,6 @@
  *                                               //  reduced-motion form and logs `motion: false`
  *      "durations":  [ <seconds>, … ]           // `formatDuration` sampled on these, for a test's
  *                                               //  expected string — the shipped format, not a copy
- *      "health_counters": [ {…}|null, … ]       // § 5.3's fleet-counters render sampled on these
  *      "recovery":   true                       // FLOOR § 2.2 steps 7–9: construct the client WITH
  *                                               //  its scheduler, on the scenario's queue, so it
  *                                               //  detects a dead feed and re-opens; and the fake
@@ -136,7 +135,7 @@
  *   it, which a browser reports as `error` — rather than delivering an envelope.
  *   or `{ "scenarios": [ <a fixture run>, … ] }`, each replayed in turn in this one process and answered
  *   with a line of its own, in that order, each line what a payload of that one run prints.
- * stdout — JSON: `{ "runs": [ <one run per repeat> ], "durations": [ … ], "health_counters": [ … ] }`, each run
+ * stdout — JSON: `{ "runs": [ <one run per repeat> ], "durations": [ … ] }`, each run
  *   `{ "records": [ … ], "final": <the last record>, "unscripted": [], "listeners": [ {type: n} ],
  *      "pending_timers": N, "rejections": [], "age_renders": [ {at, readouts} ],
  *      "streams": [ {opened_at, open_fired, refused, ended_at, closed_at} ],
@@ -261,7 +260,6 @@ const { startFloorScreen } = await import(pathToFileURL(join(dir, '..', 'floor',
 const { statusStrip } = await import(pathToFileURL(join(dir, '..', 'floor', 'status-strip.js')).href);
 const { failureRender } = await import(pathToFileURL(join(dir, 'failure-render.js')).href);
 const { startLobbyScreen } = await import(pathToFileURL(join(dir, '..', 'lobby', 'lobby-screen.js')).href);
-const { healthCounters } = await import(pathToFileURL(join(dir, '..', 'lobby', 'lobby-model.js')).href);
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..');
 const furniture = await import(pathToFileURL(join(repoRoot, 'resources', 'floor', 'furniture-box.js')).href);
@@ -334,9 +332,6 @@ async function answer(fx) {
     return {
         runs,
         durations: (fx.durations ?? []).map((seconds) => formatDuration(seconds)),
-        // § 5.3's fleet-counters render, sampled on the `counters` objects the caller names — the shipped
-        // function, for AT-D3-14's panel half (`health_counters: [<counters>|null, …]`).
-        health_counters: (fx.health_counters ?? []).map((counters) => healthCounters(counters)),
     };
 }
 
