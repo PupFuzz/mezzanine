@@ -424,9 +424,12 @@ final class Fold
                 // row inside this attempt's transaction: an attempt that rolls back takes its count
                 // with it and leaves the instance's memory standing, so an instance shared with
                 // attempt 2 landed the event counted zero times.
-                $event = FoldEvent::fromRow($row);
-
+                //
+                // INSIDE THE `try`: a row whose `data` is not a JSON object raises here, and outside it
+                // that raise would leave `pass()` and stop the fold of every seat.
                 try {
+                    $event = FoldEvent::fromRow($row);
+
                     Outbox::transaction(function () use ($event, $seatRef, $cursor, $row) {
                         if (! $this->lockSeatOrYield($seatRef)) {
                             throw new SeatLockYielded;
