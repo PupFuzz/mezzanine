@@ -78,7 +78,7 @@ Rejected, each with its mechanism and cost:
   doorway in the floor's own idiom (walls are plan strips, § 10.3) and hanging the one upright thing, the flag, where the
   3/4 view can see it.
 - **A map property or a rotated tile for the facing**: ruled out by the seat; and `mapTiles()` strips the flip bits by
-  § 10.6 item 6 (`splitGid`), so a rotated tile would be a second channel for one fact the wall already states.
+  § 10.6 item 6 (`gidOf()`), so a rotated tile would be a second channel for one fact the wall already states.
 - **Keep the tile as an obstacle** (the forecourt as laid): the door would block floor on the room side of a wall it is
   inside. Measured both ways (§ 4): dropping the rect keeps every route at `clear`; keeping it buys nothing.
 - **A lane one body's height deep from the wall FACE** (the elevator's figure carried over literally): the first cell on

@@ -9,7 +9,7 @@
  */
 
 import { mapGrid, mapLayers } from './floor-layout.js';
-import { readEmbedded, splitGid, tilesetUrl } from './tileset.js';
+import { gidOf, readEmbedded, tilesetUrl } from './tileset.js';
 
 /**
  * FLOOR.md § 10.6 item 6's two classes of tile kind: the PLANE kinds, whose cells are merged into runs by the
@@ -164,7 +164,7 @@ export function mapTiles(map, origin, tilesetFor, owner) {
 
         layer.data.forEach((cell, i) => {
             // Tiled's flip bits are stripped and never carried: the floor draws every tile unrotated (§ 10.6 item 6).
-            const { gid } = splitGid(cell);
+            const gid = gidOf(cell);
 
             if (gid === 0) {
                 return;
