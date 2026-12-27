@@ -13,8 +13,8 @@
 #         bin/supervision.sh. And THE DAEMON RESTART: flock, fuser, setsid, kill and /proc run for real (fuser
 #         behind a pass-through that one case slows by 0.3 s, to know when a lock is first sampled; mktemp,
 #         too, is the real one, behind a pass-through § card#9816
-#         makes fail after a set number of calls; and git, behind one the card#9616 cases turn into a git
-#         without `:(literal)` pathspec magic) against stub daemons holding locks inside the temp dir, so
+#         makes fail after a set number of calls; and git, behind one that makes two of its answers
+#         unreadable) against stub daemons holding locks inside the temp dir, so
 #         "the old process is gone and a new one holds the lock" is observed, not merely recorded.
 #   STUB: php (and the daemons it runs), php-fpm<minor>, composer, npm, crontab, curl, id, cgi-fcgi — on PATH,
 #         recording every call to $CALL_LOG. The crontab stub reads and writes one file per fixture;
@@ -56,8 +56,7 @@
 #     fleet.reload left alone — and the same run with the release's kill cut out, where it survives;
 #   - the host's version floors (card#9616): the bash floor moved above this host's bash on the SERVING
 #     copy and, separately, on the TARGET release alone — each beside the same fixture at a floor this
-#     bash meets; a git without `:(literal)` in both of the ways one answers, beside a git that cannot
-#     list a tree at all; and the release's lockfileVersion against npm 6.14.0 and npm 9.2.0;
+#     bash meets; and the release's lockfileVersion against npm 6.14.0 and npm 9.2.0;
 #   - MEZZ_REMOTE (card#9832): a credential-bearing URL refused WITHOUT the value reaching the output,
 #     beside a remote NAMED with that same string, which deploys and prints it — so the absence is a
 #     measurement rather than a needle the output could never have carried; `backup@nas`, a legal
@@ -404,12 +403,7 @@ fi
 exec "$REAL_MKTEMP" "$@"
 STUB
 } > "$T/bin/mktemp"
-# git: the REAL one — turned, by a knob, into a git that does not accept `:(literal)` pathspec magic
-# (card#9616, A3b). ⭐ BOTH of the ways such a git answers are produced, because a probe reading only
-# the STATUS would pass the second: `128` fails any invocation carrying the magic, as git does on a
-# pathspec it cannot parse, and `empty` exits 0 listing nothing, as a git taking the whole string for
-# a literal path would. `plain128` instead fails the probe's PLAIN form (`ls-tree … -- VERSION`) —
-# a git that cannot list a tree at all, which must not be blamed on the magic it never reached.
+# git: the REAL one, behind a pass-through with the two knobs described inside it.
 {
   printf '#!/usr/bin/env bash\nKNOBS=%q\nREAL_GIT=%q\n' "$T/knobs" "$REAL_GIT"
   cat <<'STUB'
@@ -441,18 +435,6 @@ if [ -e "$KNOBS/git_stderr_unreadable" ]; then
       if [ -f "$errf" ]; then "$REAL_GIT" "$@"; rc=$?; chmod 000 "$errf"; exit "$rc"; fi
     fi ;;
   esac
-fi
-mode="$(cat "$KNOBS/git_magic" 2>/dev/null)"
-if [ -n "$mode" ]; then
-  for a in "$@"; do
-    case "$mode:$a" in
-      128:':(literal)'*) echo "fatal: Invalid pathspec magic 'literal' in ':(literal)VERSION' (selftest shim)" >&2; exit 128 ;;
-      empty:':(literal)'*) exit 0 ;;
-    esac
-  done
-  if [ "$mode" = plain128 ] && [ "${*: -2}" = "-- VERSION" ]; then
-    echo "fatal: unable to read tree (selftest shim)" >&2; exit 128
-  fi
 fi
 exec "$REAL_GIT" "$@"
 STUB
@@ -561,7 +543,7 @@ reset_stubs() {
         MEZZ_REMOTE MEZZ_GIT_READ_LEDGER STUB_FPM_STDERR STUB_FPM_BROKEN
   kill_streams
   : > "$T/knobs/dies_after_start"; : > "$T/knobs/ignores_term"; : > "$T/knobs/transient_loser"
-  rm -f "$T/knobs/slow_fuser" "$T/knobs/mktemp_passes" "$T/knobs/git_magic" \
+  rm -f "$T/knobs/slow_fuser" "$T/knobs/mktemp_passes" \
         "$T/knobs/bash_calls" "$T/knobs/git_remote_fail" "$T/knobs/mktemp_fill_after" \
         "$T/knobs/git_stderr_unreadable" "$T/knobs/clock" "$T/knobs/sleeps" "$T/knobs/polls"
   # 9.2.0 is ABOVE the npm 7 the fixture's lockfileVersion 3 implies without BEING it, so a case
@@ -2930,18 +2912,9 @@ has "dash --ref with rev syntax: the note fires, one variable away" "carries rev
 # reachable through this script today. Both halves of that are asserted rather than assumed: git
 # really does answer that way, and the deploy really does stop before git_ref_oid is reached.
 #
-# ⛔ WHICH GATE MEETS IT HAS MOVED TWICE, and each move is stated rather than left for a reader to
-# re-derive from an old sentence. It first said A7's `git fetch` meets it. Measured, git 2.53.0, on
-# this fixture: `rev-parse --git-dir` (A3) exits 0 — it does not read the refs — while `status
-# --porcelain` (A4) and `fetch` BOTH answer `fatal: couldn't read .git/packed-refs: Permission
-# denied` at 128, and A4 ran first once card#9646 gave A4 its own status reading.
-# ⇒ NOW IT IS A3b (card#9616), which runs between A3 and A4 and probes git's `:(literal)` pathspec
-# magic. Its PLAIN form — `git ls-tree HEAD -- VERSION`, the step that makes a failure of the magic
-# form attributable to the magic — resolves HEAD, which reads the refs, so this fixture answers it
-# 128 and loud. Measured on this fixture. That is the right answer and not a regression: the cause
-# named is "git could not list HEAD's tree", git's own `packed-refs` message is printed with it, and
-# nothing is claimed about the release or about the pathspec support that was never reached. A4's
-# refusal and A7's are the ones behind it, exercised on their own fixtures.
+# THE GATE THAT MEETS IT IS A4. Measured, git 2.53.0, on this fixture: `rev-parse --git-dir` (A3) exits
+# 0 — it does not read the refs — while `status --porcelain` (A4) and `fetch` (A7) both answer `fatal:
+# couldn't read .git/packed-refs: Permission denied` at 128, and A4 runs first.
 #
 # ⛔ AND WHAT "STOPS" MEANT WAS NOT GOOD ENOUGH, which is card#9646's finding here rather than a
 # tidy-up. `neq 0` was the assertion, and it passed identically before and after the fix: the
@@ -2963,12 +2936,10 @@ has  "answer other-loud: the ⛔ REFUSED banner, so the 1 is a verdict and not a
 has  "answer other-loud: the phase-A promise" \
   "Nothing was changed. The previous release is still serving." "$OUT"
 has  "answer other-loud: named as the read that failed, with the status git gave" \
-  "git could not list HEAD's tree in $ROOT (\`git ls-tree HEAD -- VERSION\` exited 128)" "$OUT"
+  "git could not read the state of $ROOT (\`git status --porcelain\` exited 128)" "$OUT"
 has  "answer other-loud: git's own error is what the operator gets" "packed-refs" "$OUT"
 hasnt "answer other-loud: and nothing claims the ref is absent" \
   "does not resolve to a commit on" "$OUT"
-hasnt "answer other-loud: nor blamed on a pathspec support the probe never got to ask about" \
-  "does not accept" "$OUT"
 chmod 644 "$ROOT/.git/packed-refs"
 
 # ══════════════════════════════════════════════════════════════════════════════════════════════
@@ -3446,12 +3417,11 @@ unlogged "the re-exec with no marker: the app is NEVER brought up" "artisan up"
 unset MEZZ_DEPLOY_IN_WINDOW
 
 # ══════════════════════════════════════════════════════════════════════════════════════════════
-section "card#9616 — the host's bash, git and npm, each refused BY NAME before anything is touched"
+section "card#9616 — the host's bash and npm, each refused BY NAME before anything is touched"
 # Until this card A1 asked only whether each tool was PRESENT (`command -v`), for all twelve. PHP was
 # the exception and still is: A6 has read the floor out of the release since card#9203. So a host whose
-# bash, git or npm was too old got PARTWAY IN — npm ≤ 6 failed `npm ci` in phase B with the site
-# already down, a git without `:(literal)` failed every read of the release and was reported as a
-# release missing its files, and a bash below 4.4 DIED on `"${ref_note[@]}"` at A7's refusal, exiting 1
+# bash or npm was too old got PARTWAY IN — npm ≤ 6 failed `npm ci` in phase B with the site
+# already down, and a bash below 4.4 DIED on `"${ref_note[@]}"` at A7's refusal, exiting 1
 # with no ⛔ banner and no "Nothing was changed" promise — the code the exit table reserves for
 # "refused, nothing was touched", reached by a death.
 #
@@ -3461,7 +3431,7 @@ section "card#9616 — the host's bash, git and npm, each refused BY NAME before
 
 # ── the bash floor ─────────────────────────────────────────────────────────────────────────────
 # ⛔ BASH_VERSINFO CANNOT BE FAKED INSIDE A RUNNING BASH, so there is no knob that puts this host's
-# bash below a floor. The COMPARISON is therefore a predicate of its own and is driven here with the
+# bash below a floor. The COMPARISON (`ver_ge`) is therefore driven here with the
 # versions either side of the floor — DERIVED from the declaration, never retyped — and the two GATES
 # are driven end to end by moving the FLOOR instead: a copy of deploy.sh whose floor is above the bash
 # running this suite is, to that copy, a host below its floor.
@@ -3481,17 +3451,17 @@ HOST_BASH_FULL="$(bash -c 'printf %s "$BASH_VERSION"')"
 # so the BANNER is the discriminator and a bare `return 1` is not mistaken for it.
 bash_pred() {
   local out rc=0
-  out="$(env_lib "$T/none" bash_meets_floor "$@" 2>&1)" || rc=$?
+  out="$(env_lib "$T/none" ver_ge "$@" 2>&1)" || rc=$?
   case "$out" in *"⛔ REFUSED — "*) echo refused; return 0 ;; esac
   [ "$rc" -eq 0 ] && echo meets || echo below
 }
-eq "bash_meets_floor: $floor_below is BELOW the floor $BASH_FLOOR_HERE" below "$(bash_pred "$floor_below" "$BASH_FLOOR_HERE")"
-eq "bash_meets_floor: $BASH_FLOOR_HERE is exactly the floor, and meets it" meets "$(bash_pred "$BASH_FLOOR_HERE" "$BASH_FLOOR_HERE")"
-eq "bash_meets_floor: a later major meets it" meets "$(bash_pred "$((floor_major + 1)).0" "$BASH_FLOOR_HERE")"
+eq "ver_ge: $floor_below is BELOW the floor $BASH_FLOOR_HERE" below "$(bash_pred "$floor_below" "$BASH_FLOOR_HERE")"
+eq "ver_ge: $BASH_FLOOR_HERE is exactly the floor, and meets it" meets "$(bash_pred "$BASH_FLOOR_HERE" "$BASH_FLOOR_HERE")"
+eq "ver_ge: a later major meets it" meets "$(bash_pred "$((floor_major + 1)).0" "$BASH_FLOOR_HERE")"
 # Minors compare as NUMBERS, not as text — bash 4.10 would sort below 4.4 as a string.
-eq "bash_meets_floor: $floor_major.10 is not below $floor_major.4" meets "$(bash_pred "$floor_major.10" "$floor_major.4")"
-eq "bash_meets_floor: 4.3 is below 4.4" below "$(bash_pred 4.3 4.4)"
-eq "bash_meets_floor: 4.4 meets 4.4" meets "$(bash_pred 4.4 4.4)"
+eq "ver_ge: $floor_major.10 is not below $floor_major.4" meets "$(bash_pred "$floor_major.10" "$floor_major.4")"
+eq "ver_ge: 4.3 is below 4.4" below "$(bash_pred 4.3 4.4)"
+eq "ver_ge: 4.4 meets 4.4" meets "$(bash_pred 4.4 4.4)"
 
 # ── ver_ge: the fields, and the operands it will not compare (card#9984) ───────────────────────
 # The split behind this predicate no longer goes through a here-string (bin/deploy.sh states why).
@@ -3526,14 +3496,14 @@ eq "ver_ge: a floor that is not a version at all is refused, not truncated to 0"
    refused "$(bash_pred "$BASH_FLOOR_HERE" banana)"
 eq "ver_ge: a HOST version that is not a version is refused too" refused "$(bash_pred banana "$BASH_FLOOR_HERE")"
 # …and the refusal says what it could not do, rather than reporting a floor verdict it never reached.
-VER_GE_OUT="$(env_lib "$T/none" bash_meets_floor "" "" 2>&1)"; VER_GE_RC=$?
+VER_GE_OUT="$(env_lib "$T/none" ver_ge "" "" 2>&1)"; VER_GE_RC=$?
 exits  "ver_ge refusal: exit 1" 1 "$VER_GE_RC" "$VER_GE_OUT"
 has "ver_ge refusal: the ⛔ REFUSED banner, so it is a verdict and not a death" "⛔ REFUSED — " "$VER_GE_OUT"
 has "ver_ge refusal: names the comparison it could not perform" \
     "a version comparison this deploy cannot perform" "$VER_GE_OUT"
 has "ver_ge refusal: names BOTH operands as at fault when both are" "NOT A VERSION: the first, ''; the second, ''" "$VER_GE_OUT"
 has "ver_ge refusal: names the chain it was called through, so the gate that asked is identifiable" \
-    "Called through: ver_ge bash_meets_floor" "$VER_GE_OUT"
+    "Called through: ver_ge " "$VER_GE_OUT"
 hasnt "ver_ge refusal: reports no floor verdict, since it reached none" "is below this script's floor" "$VER_GE_OUT"
 no_shell_death "ver_ge refusal" "$VER_GE_OUT"
 # ONE READER: what A6b takes out of a release's text, and what deploy-selftest.yml reads this file's
@@ -3544,7 +3514,7 @@ eq "bash_floor_declared reads deploy.sh's own floor back as declared" "$BASH_FLO
 # …and it reads the declaration's SHAPES as one value: quoted, or with a trailing comment.
 eq "bash_floor_declared: a quoted value with a trailing comment, and only the FIRST declaration" 4.4 \
    "$(printf 'x=1\nBASH_FLOOR="4.4"  # measured\nBASH_FLOOR=9.9\n' | env_lib "$T/none" bash_floor_declared 2>/dev/null)"
-eq "bash_floor_declared: no declaration, no floor — which is every release before this card" "" \
+eq "bash_floor_declared: no declaration, no floor" "" \
    "$(printf '#!/usr/bin/env bash\n# BASH_FLOOR=9.9 in a comment is not a declaration\n' | env_lib "$T/none" bash_floor_declared 2>/dev/null)"
 
 # A1 — the SERVING copy's floor. The v1 mutator raises the floor of the copy the HOST is running, so
@@ -3576,14 +3546,11 @@ exits  "control: a release whose floor IS this host's bash deploys" 0
 has "control: and says which floor it held the bash to, and where it read it" \
   "ok — bash $HOST_BASH_MM meets BASH_FLOOR=$HOST_BASH_MM, declared by bin/deploy.sh at" "$OUT"
 
-# A release cut before this card declares no floor. That is NOT a refusal — it could not have declared
-# one — and the run says exactly what WAS enforced for it instead of going quiet.
+# A release that declares no floor is refused: there is nothing to hold this host's bash to.
 drop_bash_floor() { sed -i '/^BASH_FLOOR=/d' "$1/bin/deploy.sh"; }
 mkfix bash_target_no_floor drop_bash_floor
-run --dry-run
-exits  "a release with no BASH_FLOOR line: deploys" 0
-has "a release with no BASH_FLOOR line: says so, and names the floor enforced instead" \
-  "declares no BASH_FLOOR (it predates card#9616); only this copy's floor, $BASH_FLOOR_HERE, was enforced (A1)" "$OUT"
+run_refusal "a release with no BASH_FLOOR line (A6b)" \
+  "declares BASH_FLOOR='', which is not a version" --dry-run
 
 # nonsense_bash_floor — writes a BASH_FLOOR that is not a version into <tree>'s bin/deploy.sh. The
 # VALUE is the knob `BAD_FLOOR`, defaulting to `banana`, so the separator table further down drives
@@ -3717,18 +3684,14 @@ unset BAD_FLOOR   # …so every later use of nonsense_bash_floor is `banana` aga
 # and before this card's own guard: with the `BASH_FLOOR=` line deleted from the serving copy, the first expansion
 # of `$BASH_FLOOR` died under `set -u` with `BASH_FLOOR: unbound variable` — exit 1, no ⛔ banner,
 # no promise, which the exit table at the top of bin/deploy.sh says means *refused, nothing was
-# touched*. `drop_bash_floor` is A6b's own mutator, reused: there it produces the SURVIVABLE
-# "predates card#9616" path for a release, and here, on the SERVING copy, it must refuse — the two
-# are different facts about different copies and the suite holds both.
+# touched*. `drop_bash_floor` is A6b's own mutator, reused here on the SERVING copy.
 # ⚠ NO v2 MUTATOR HERE, and that is not an omission: `floor_at_host` replaces a line, and this
 # fixture has deleted it, so it would match nothing. The RELEASE therefore declares no floor
-# either — A6b's survivable path — which changes nothing about what is asserted, because A1
+# either, which changes nothing about what is asserted, because A1
 # refuses first and that is the whole of what this case measures.
 mkfix bash_serving_floor_absent '' drop_bash_floor
 run_refusal "this copy declares no BASH_FLOOR at all (A1)" \
   "this copy of bin/deploy.sh declares no BASH_FLOOR" --dry-run
-has "an absent serving floor: says a release without one is a different matter" \
-  "predates card#9616 (A6b)" "$OUT"
 hasnt "an absent serving floor: not a bash death — no unbound-variable diagnostic" \
   "unbound variable" "$OUT"
 hasnt "an absent serving floor: never reported as a floor this host's bash MET" "meets BASH_FLOOR" "$OUT"
@@ -3740,8 +3703,7 @@ run_refusal "this copy's BASH_FLOOR is blank (A1)" \
 hasnt "a blank serving floor: not a bash death" "unbound variable" "$OUT"
 unset BAD_FLOOR
 
-# A6b's END, tightened with it: a RELEASE declaring `4.x.5` used to pass that gate's
-# `[0-9]*.[0-9]*` glob and be enforced as the floor 4.0.5 — a floor it never declared. Refused now.
+# A RELEASE declaring `4.x.5` is refused, not enforced as the floor 4.0.5 it never declared.
 BAD_FLOOR='4.x.5'
 mkfix bash_target_floor_partly_readable nonsense_bash_floor
 run_refusal "a release whose BASH_FLOOR parses only partly (A6b)" \
@@ -3766,46 +3728,10 @@ unset STUB_PHP_VERSION
 no_deploy_sh() { rm -f "$1/bin/deploy.sh"; }
 mkfix bash_target_no_deploy_sh no_deploy_sh
 run_refusal "a release with no bin/deploy.sh for the re-exec to run" "bin/deploy.sh is missing from" --dry-run
-# An EMPTY one is a different fact, and must not be read as the survivable "declares no floor".
+# An EMPTY one declares no floor, so it takes the same refusal as a release without the line.
 empty_deploy_sh() { : > "$1/bin/deploy.sh"; }
 mkfix bash_target_empty_deploy_sh empty_deploy_sh
-run_refusal "a release whose bin/deploy.sh is empty" "bin/deploy.sh at" --dry-run
-has "empty bin/deploy.sh: refused as empty, not as a release that predates the floor" \
-  "is empty" "$OUT"
-hasnt "empty bin/deploy.sh: not reported as a release that simply declares no floor" \
-  "declares no BASH_FLOOR (it predates card#9616)" "$OUT"
-
-# ── git — `:(literal)` pathspec magic, PROBED after A3 (design review r1, F9) ──────────────────
-mkfix git_no_magic_128; printf '128' > "$T/knobs/git_magic"
-run_refusal "a git that rejects :(literal) with an error" \
-  "this host's git does not accept \`:(literal)\` pathspec magic" --dry-run
-has "git without magic (128): says what the MAGIC form did, which is the one variable" \
-  "\`git ls-tree HEAD -- ':(literal)VERSION'\` exited 128" "$OUT"
-has "git without magic (128): git's own message reaches the operator" "Invalid pathspec magic" "$OUT"
-hasnt "git without magic (128): not misreported as a failed read of the release" "git could not read" "$OUT"
-hasnt "git without magic (128): refused before any gate read the release" "ok — PHP" "$OUT"
-
-# ⭐ THE ASYMMETRIC ONE. A probe reading only the STATUS passes this, and every read of the release
-# through _git_ls_at would then list NOTHING at status 0 — which downstream is "no such path", a real
-# answer. That is why the probe requires the exact line.
-mkfix git_no_magic_empty; printf 'empty' > "$T/knobs/git_magic"
-run_refusal "a git that answers :(literal) with exit 0 and nothing listed" \
-  "this host's git does not accept \`:(literal)\` pathspec magic" --dry-run
-has "git without magic (empty): names the STATUS and the OUTPUT, because the status alone was 0" \
-  "exited 0 and printed ''" "$OUT"
-has "git without magic (empty): and says what it had to print" "must print exactly VERSION" "$OUT"
-
-# The PLAIN form runs first, and that is what makes a failure of the magic form attributable to magic.
-mkfix git_plain_unreadable; printf 'plain128' > "$T/knobs/git_magic"
-run_refusal "a git that cannot list HEAD's tree at all" \
-  "git could not list HEAD's tree in $ROOT (\`git ls-tree HEAD -- VERSION\` exited 128)" --dry-run
-hasnt "plain form unreadable: not blamed on the pathspec magic, which was never reached" \
-  "does not accept" "$OUT"
-
-no_version_file() { rm -f "$1/VERSION"; }
-mkfix git_probe_no_version '' no_version_file
-run_refusal "a checkout whose HEAD carries no VERSION for the probe to stand on" \
-  "does not list VERSION" --dry-run
+run_refusal "a release whose bin/deploy.sh is empty" "declares BASH_FLOOR='', which is not a version" --dry-run
 
 # ── npm — the floor the TARGET release's lockfile implies (A12) ────────────────────────────────
 mkfix npm_below_lockfile_floor; export STUB_NPM_VERSION=6.14.0
@@ -3825,18 +3751,16 @@ has "control: says which floor it held npm to, and where that floor came from" \
 logged "control: the host's npm really was asked for its version" "npm --version"
 
 # READ FROM THE TARGET TREE: the serving release's lockfile is v2, the release being deployed moves to
-# v3. A gate reading the CHECKOUT's lockfile passes this — and `npm ci` then fails inside the window.
+# v3. A gate reading the CHECKOUT's lockfile refuses for the wrong version here.
 lockfile_v2() { printf '{\n    "name": "server",\n    "lockfileVersion": 2,\n    "requires": true\n}\n' > "$1/server/package-lock.json"; }
 lockfile_v3() { printf '{\n    "name": "server",\n    "lockfileVersion": 3,\n    "requires": true\n}\n' > "$1/server/package-lock.json"; }
 mkfix npm_target_raises_lockfile lockfile_v3 lockfile_v2; export STUB_NPM_VERSION=6.14.0
 run_refusal "a release that moves its lockfile to v3, on npm 6.14.0" \
   "npm 6.14.0 is below npm 7, which lockfileVersion 3 in server/package-lock.json at" --dry-run
-# …and the other way round: a v2 release, for which npm's docs state no floor, deploys on npm 6.
-mkfix npm_target_lockfile_v2 lockfile_v2 lockfile_v2; export STUB_NPM_VERSION=6.14.0
-run --dry-run
-exits  "control: a lockfileVersion 2 release on npm 6.14.0 deploys (npm's docs: v2 is backwards compatible to v1)" 0
-has "control: and says it compared NOTHING, rather than that npm met a floor" \
-  "is lockfileVersion 2, for which npm's docs state no floor; npm 6.14.0 was not compared" "$OUT"
+# …and the other way round: a v2 release is one this gate has no npm floor for.
+mkfix npm_target_lockfile_v2 lockfile_v2
+run_refusal "a lockfileVersion 2 release" \
+  "declares lockfileVersion '2', which A12 cannot map to an npm floor" --dry-run
 
 lockfile_unmapped() { printf '{\n    "name": "server",\n    "lockfileVersion": 4\n}\n' > "$1/server/package-lock.json"; }
 mkfix npm_lockfile_unmapped lockfile_unmapped
@@ -3846,16 +3770,11 @@ lockfile_versionless() { printf '{\n    "name": "server"\n}\n' > "$1/server/pack
 mkfix npm_lockfile_versionless lockfile_versionless
 run_refusal "a lockfile with no lockfileVersion at all" \
   "declares lockfileVersion '(none)', which A12 cannot map to an npm floor" --dry-run
-# …and an EMPTY lockfile is a different fact from one whose version this gate does not know: the
-# mapping refusal's remediation ("teach A12 the new lockfile version") is the wrong instruction for a
-# file with nothing in it. A6b draws the same line about an empty bin/deploy.sh.
+# …and an EMPTY lockfile declares no version either.
 lockfile_empty() { : > "$1/server/package-lock.json"; }
 mkfix npm_lockfile_empty lockfile_empty
-run_refusal "an empty server/package-lock.json" "server/package-lock.json at" --dry-run
-has "empty lockfile: refused as empty" "is empty" "$OUT"
-hasnt "empty lockfile: not reported as a lockfileVersion the gate does not know" \
-  "cannot map to an npm floor" "$OUT"
-hasnt "empty lockfile: and not as a MISSING one, which it is not" "is missing from" "$OUT"
+run_refusal "an empty server/package-lock.json" \
+  "declares lockfileVersion '(none)', which A12 cannot map to an npm floor" --dry-run
 
 mkfix npm_version_fails; export STUB_NPM_VERSION_RC=1
 run_refusal "an npm that cannot answer --version" "\`npm --version\` exited 1" --dry-run
@@ -3975,14 +3894,14 @@ section "NO ROOT — nothing in the deploy path escalates or reaches systemd"
 escalations() { sed 's/[[:space:]]#.*$//' "$1" | grep -nE '(^|[^[:alnum:]_])(sudo|systemctl|pkexec|doas|su)([^[:alnum:]_]|$)' | grep -vE '^[0-9]+:[[:space:]]*#'; }
 eq "deploy.sh: no non-comment line names sudo, su, doas, pkexec or systemctl" "" "$(escalations "$DEPLOY")"
 eq "supervision.sh: likewise"                                               "" "$(escalations "$HERE/supervision.sh")"
-mutate_restart() { sed "s|^  php artisan queue:restart .*|  $1|" "$DEPLOY" > "$T/deploy.mutant.sh"; }
-mutate_restart 'sudo -n systemctl restart php8.5-fpm'
+mutate_line() { sed "s|^  php artisan event:cache$|  $1|" "$DEPLOY" > "$T/deploy.mutant.sh"; }
+mutate_line 'sudo -n systemctl restart php8.5-fpm'
 neq "mutant: the check sees an injected sudo/systemctl command" "" "$(escalations "$T/deploy.mutant.sh")"
 for form in 'ESC="sudo"' 'X="${ESCALATE:-sudo}"' 'ESC="$(command -v sudo)"'; do
-  mutate_restart "$form"
+  mutate_line "$form"
   neq "mutant: the check sees $form" "" "$(escalations "$T/deploy.mutant.sh")"
 done
-mutate_restart 'php artisan queue:restart   # never sudo here'
+mutate_line 'php artisan event:cache   # never sudo here'
 eq  "control: the word only in a trailing comment is not flagged" "" "$(escalations "$T/deploy.mutant.sh")"
 
 section "THE SUPERVISED SET — bin/supervision.sh against FLEET-STATE.md § 2.1"
@@ -4138,7 +4057,6 @@ has "full run: reports success"                         "✔ DEPLOYED" "$OUT"
 eq "full run: the failure marker is gone"               "absent" "$([ -e "$ROOT/.deploy-failed" ] && echo present || echo absent)"
 logged   "full run: opened the window"                  "artisan down"
 logged   "full run: closed the window"                  "artisan up"
-logged   "full run: restarted queue workers"            "artisan queue:restart"
 eq       "full run: read the FPM posture in phase A AND again in the window" 2 "$(grep -c 'php-fpm8.4 -i' "$CALL_LOG")"
 logged   "full run: forward-only — never rolls back"    "artisan migrate --force"
 unlogged "full run: forward-only — no rollback"         "migrate:rollback"

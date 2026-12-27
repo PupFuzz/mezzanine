@@ -207,8 +207,6 @@ def main(argv: list[str] | None = None) -> int:
 if __name__ == "__main__":
     try:
         sys.exit(main())
-    except SystemExit:
-        raise
     except Exception:                                  # noqa: BLE001 — see below
         # AN UNEXPECTED FAILURE IS EXIT 2, NEVER EXIT 1. Left to propagate, Python exits 1 —
         # this gate's DRIFT code — so an unreadable file or a permission error would arrive at

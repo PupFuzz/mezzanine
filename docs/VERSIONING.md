@@ -407,8 +407,8 @@ command. The rule is cheap; the failure is not recoverable in the moment you not
    or a typo of that declaration, which reads empty in exactly the same way.
 
    ⚠ **No tag up to `v0.5.0` prints a bash floor**, because `BASH_FLOOR=` entered `bin/deploy.sh`
-   with card#9616, later than all of them — and those tags are immutable, so that stays true. The
-   first release cut after card#9616 will print one. **How the older tags fail is NOT uniform, so
+   later than all of them, and A6b refuses to deploy every one of them.
+   **How the older tags fail this block is NOT uniform, so
    run the block over them rather than taking a list from here:** substitute each tag for `rev=`
    above, or read one rev directly with
    `git show <rev>:bin/deploy.sh | grep -c '^BASH_FLOOR='` (`0` = the file is there and declares
@@ -432,8 +432,8 @@ command. The rule is cheap; the failure is not recoverable in the moment you not
    so a copy of the script without its sibling — or a run from the wrong directory — fails at that
    source, and stderr is the only place that says so. Sourcing runs no deploy: the script's own
    `main` function runs only when the file is executed (§ library mode), which is what lets a
-   checker call one gate without deploying anything. git is the exception with no floor to print —
-   A3b PROBES the host instead, by design. What the host must satisfy is `bin/deploy.sh`'s header
+   checker call one gate without deploying anything. git has no floor to print:
+   no gate compares its version. What the host must satisfy is `bin/deploy.sh`'s header
    block *"⚑ WHAT THIS HOST'S TOOLS MUST BE"* to state; this step only says the notes must carry
    it.
 6. **State the wire verdict** if the accepted schema set moved — see
@@ -507,7 +507,7 @@ command. The rule is cheap; the failure is not recoverable in the moment you not
     size gate beyond R7's backstop. **`release-pr-guard` R7 enforces this step** on the NEXT
     release PR — see the note below.
     ⚠ **Do it BEFORE the next release branch is cut.** An archive PR that lands on `dev` after
-    the cut makes `docs/changelog/*.md` R6a residue on that release PR, because the release head
+    the cut makes `docs/changelog/*.md` R6 residue on that release PR, because the release head
     will not have the files `dev` has just gained. The answer is the refresh from `dev` that R6
     demands anyway — never a `Release-excludes:` line, which would declare an exclusion that is
     not one.
@@ -524,13 +524,12 @@ command. The rule is cheap; the failure is not recoverable in the moment you not
 > ✅ **And since card#9707, step 2's "off `dev`" is checked as a statement about CONTENT, not
 > only about where the branch was cut.** The same guard's **R6** asserts that the release head
 > carries what `dev` carries — every path differing from `origin/dev` outside `VERSION` and
-> `docs/CHANGELOG.md`, and every card `dev` bullets under `## [Unreleased]` that the head's
-> changelog dropped, is residue. Residue is allowed only when the PR body says so exactly, in a
-> `Release-excludes: <tokens> — <reason>` line, because **deliberately shipping without recent
-> work is legitimate and shipping without noticing is not**. `docs/changelog/` is residue to R6a
+> `docs/CHANGELOG.md` is residue. Residue is allowed only when the PR body says so exactly, in a
+> `Release-excludes: <paths> — <reason>` line, because **deliberately shipping without recent
+> work is legitimate and shipping without noticing is not**. `docs/changelog/` is residue to R6
 > like any other path — `RELEASE_ARTIFACT_PATHS` is `VERSION` and `docs/CHANGELOG.md` and nothing
 > else — which is why step 13 lands its move on `dev` first rather than riding the release
-> branch. The one other difference R6a accepts is step 4's own: a note in `docs/changelog.d/`
+> branch. The one other difference R6 accepts is step 4's own: a note in `docs/changelog.d/`
 > that the head deleted is excused only when that note's exact line, as `dev` holds it, is in the
 > head's changelog — so a note `dev` gained or edited after the cut is residue (card#12935). The rule, the escape hatch and the reason it is a tree comparison rather than an
 > ancestry test are the guard docstring's; they are not restated here. What this document adds is the measurement that bought it: PR #176

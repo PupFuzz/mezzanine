@@ -53,9 +53,6 @@ use Illuminate\Support\Env;
  */
 const LOOPBACK_HOSTS = ['localhost', '127.0.0.1', '::1', '[::1]'];
 
-/** Cache drivers that keep nothing past the request that wrote it (docs/PLAN.md § 5). */
-const EPHEMERAL_CACHE_DRIVERS = ['array', 'null'];
-
 function fail(string $message): never
 {
     fwrite(STDERR, "env-mirror-diff.oracle.php: $message\n");

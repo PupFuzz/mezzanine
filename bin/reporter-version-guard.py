@@ -25,14 +25,8 @@ THE POPULATION — what a reporter update ships, read from the installer rather 
     (the guard sees a win32-only edit from Linux), spawns nothing and writes nothing; the guard runs it with
     a temporary HOME and a PATH that holds no directory at all, `node` by its absolute path, so a render
     that tried to run `crontab` or `launchctl` fails instead of reaching one.
-  * A REVISION WITH NO `install.js` — the build PR's own base, card#12571 — reads as the population before
-    it: the `install -m 0600 <checkout>/…` lines of `fleet-reporter/INSTALL-LINUX.md` for the files, and its
-    crontab entry (`LINE="…"` and the `printf` of the `# BEGIN/END fleet-reporter-flusher` block), expanded
-    HERE, in Python, for the same input, as the Linux crontab block. Nothing else renders at such a revision,
-    so every other render key is a difference at the head. Never exit 2 for that base: it is the measurement
-    of the PR that adds install.js, and `reporter-version` is a required check.
-Exit 2 — never a pass — at a revision that HAS install.js but no single `artifact` region, an empty one, or
-a render that fails; at a revision with neither install.js nor the runbook's population; and on a missing rev.
+Exit 2 — never a pass — at a revision with no `install.js`, no single `artifact` region, an empty one, or a
+render that fails; and on a missing rev.
 
 THE SERVER'S COPY OF THE VERSION, on EVERY PR whatever it touches: the head's
 `server/app/Ingest/SchemaVersions.php` declares `CURRENT_REPORTER_VERSION` exactly once, equal to the
@@ -46,8 +40,8 @@ WHAT IT ASSERTS, when the PR changes any member of the population against the me
     claiming the same next version;
   * `fleet-reporter/UPDATES.md` at the head holds one ledger row for that version, and the rows after
     the base's version up to it name, between them, at least every touch the diff shows (artifact,
-    fixtures, hooks, supervisor), each spelled from `TOUCHES` — `cron`, the 0.2.0 row's name for
-    `supervisor`, is read as it. The union, because a seat on the base applies every one of those rows.
+    fixtures, hooks, supervisor), each spelled from `TOUCHES`. The union, because a seat on the base
+    applies every one of those rows.
 `config` cannot be read off a diff — whether a release changes what a seat's config must hold is the
 author's statement — so the guard checks only that it is spelled from the vocabulary.
 A PR that changes no member is NOT APPLICABLE and exits 0.
@@ -79,19 +73,14 @@ import sys
 import tempfile
 
 INSTALLER = "fleet-reporter/install.js"
-RUNBOOK = "fleet-reporter/INSTALL-LINUX.md"
 SCRIPT = "fleet-reporter/fleet-reporter.js"
 FIXTURES = "fleet-reporter/fixtures/hooks"
 LEDGER = "fleet-reporter/UPDATES.md"
 SERVER_VERSIONS = "server/app/Ingest/SchemaVersions.php"
 TOUCHES = ("artifact", "fixtures", "hooks", "supervisor", "config")
-ALIASES = {"cron": "supervisor"}
 
 REGION_BEGIN = "// reporter-version-guard: BEGIN artifact"
 REGION_END = "// reporter-version-guard: END artifact"
-INSTALL_RE = re.compile(r"^install -m 0600 <checkout>/(\S+) ", re.M)
-LINE_RE = re.compile(r'^\s*LINE="(.+)"\s*$', re.M)
-CRON_BLOCK_RE = re.compile(r"^\s*printf '%s\\n' '# BEGIN fleet-reporter-flusher'.*?'# END fleet-reporter-flusher'", re.M | re.S)
 VERSION_RE = re.compile(r"^const REPORTER_VERSION = '([^']*)';$", re.M)
 CURRENT_RE = re.compile(r"^\s*public const CURRENT_REPORTER_VERSION = '([^']*)';$", re.M)
 LEDGER_RE = re.compile(r"<!-- reporter-updates:ledger BEGIN -->\n(.*?)<!-- reporter-updates:ledger END -->", re.S)
@@ -184,39 +173,12 @@ def render(src: str, rev: str, inp: dict) -> dict:
         shutil.rmtree(tmp, ignore_errors=True)
 
 
-def expand(word: str, env: dict) -> str:
-    """POSIX parameter expansion of the two forms the runbook's crontab entry uses: `${V:+text}` and `$V`."""
-    def plus(m):
-        return expand(m.group(2), env) if env.get(m.group(1)) else ""
-    word = re.sub(r"\$\{([A-Z_]+):\+([^}]*)\}", plus, word)
-    return re.sub(r"\$([A-Z_]+)", lambda m: env.get(m.group(1), ""), word)
-
-
-def legacy_render(doc: str, rev: str, inp: dict) -> dict:
-    """The runbook's crontab block for the render's input, as its Step 5 wrote it — by substitution, never by
-    running the revision's shell text."""
-    line = LINE_RE.search(doc)
-    blk = CRON_BLOCK_RE.search(doc)
-    if not line or not blk:
-        raise Unmeasurable(f"{RUNBOOK} at {rev} has no crontab entry (`LINE=` and its `printf` block)")
-    env = {"CC": inp["coord_config"], "FLOCK": HOME + "/.local/state/fleet-reporter-flusher.flock", "NODE": inp["node"],
-           "JS": HOME + "/.local/share/fleet-reporter/fleet-reporter.js"}
-    env["LINE"] = expand(line.group(1), env)
-    words = re.findall(r"'([^']*)'|\"([^\"]*)\"", blk.group(0).split("'%s\\n'", 1)[1])
-    lines = [s if s or not d else expand(d, env) for s, d in words]
-    return {"linux": {"crontab_block": "\n".join(lines) + "\n"}}
-
-
 def population(repo: str, rev: str, inp: dict) -> "tuple[list, dict]":
     """(the file patterns, the render) at `rev`."""
     src = show(repo, rev, INSTALLER)
-    if src is not None:
-        return region_patterns(src, rev), render(src, rev, inp)
-    doc = show(repo, rev, RUNBOOK)
-    pats = sorted(set("fleet-reporter/" + p if not p.startswith("fleet-reporter/") else p for p in INSTALL_RE.findall(doc or "")))
-    if doc is None or not pats:
-        raise Unmeasurable(f"neither {INSTALLER} nor {RUNBOOK}'s `install -m 0600 <checkout>/…` lines are at {rev}: no population")
-    return pats, legacy_render(doc, rev, inp)
+    if src is None:
+        raise Unmeasurable(f"{INSTALLER} is not at {rev}: no population")
+    return region_patterns(src, rev), render(src, rev, inp)
 
 
 def render_touches(base: dict, head: dict) -> "list[tuple[str, str]]":
@@ -267,8 +229,8 @@ def judge(repo: str, base_rev: str, head_rev: str) -> "tuple[int, list[str]]":
         findings.append(f"{SERVER_VERSIONS} declares CURRENT_REPORTER_VERSION '{sv}' and {SCRIPT} declares "
                         f"REPORTER_VERSION '{hv}' at the head: they move together, in the same PR "
                         "(docs/VERSIONING.md § The reporter's own version)")
-    out.append(f"population, from {INSTALLER if show(repo, head_rev, INSTALLER) is not None else RUNBOOK} at the head: "
-               f"{', '.join(patterns)}; the --render-shipping output for every platform")
+    out.append(f"population, from {INSTALLER} at the head: {', '.join(patterns)}; "
+               "the --render-shipping output for every platform")
     b, h = blobs(repo, mb), blobs(repo, head_rev)
     need = set()
     for p in patterns:
@@ -320,7 +282,7 @@ def judge(repo: str, base_rev: str, head_rev: str) -> "tuple[int, list[str]]":
         # Every row after the base's version: a seat on the base applies all of them, and a PR that
         # carries several bumps (a release PR does) owes its diff's touches across their union.
         span = [r for r in rows if hp_ and bp_ and bp_ < parse_version(r.group(1)) <= hp_]
-        got = {ALIASES.get(t.strip(), t.strip()) for r in span for t in r.group(2).split(",") if t.strip()}
+        got = {t.strip() for r in span for t in r.group(2).split(",") if t.strip()}
         unknown = sorted(got - set(TOUCHES))
         missing = [t for t in TOUCHES if t in need and t not in got]
         if len(mine) != 1:

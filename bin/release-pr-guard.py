@@ -46,7 +46,7 @@ also WARNS off it):
     `Unreleased` is precisely the not-yet-released state).
   * R6 — CURRENT WITH THE INTEGRATION BRANCH, or saying what it leaves out. The release
     head's CONTENT equals `origin/dev`'s, modulo the release's own two edits (`VERSION` and
-    `docs/CHANGELOG.md`), and the changelog edit does not DROP a card `dev` holds. Residue is
+    `docs/CHANGELOG.md`) and the changelog notes it assembled into the second. Residue is
     permitted, but only DECLARED: a `Release-excludes:` line in the PR body naming exactly the
     residue and why. See WHY R6 EXISTS and ⛔ R6 IS NOT AN ANCESTRY TEST below.
   * R7 — RELEASE FLOW STEP 13 WAS DONE. `docs/CHANGELOG.md` at the head carries at most TWO
@@ -193,7 +193,7 @@ R6'S ESCAPE HATCH IS A DECLARATION, NOT AN OPT-OUT, AND IT IS CHECKED FOR EQUALI
 release that deliberately excludes recent work is legitimate, so the rule is "current, or say
 what you are leaving out" and never "always current". The saying-so is a line in the PR body:
 
-    Release-excludes: <paths and/or card#NNNN tokens> — <reason>
+    Release-excludes: <paths> — <reason>
 
 and it must name EXACTLY the residue R6 measured. A hatch satisfied by any non-empty
 acknowledgement would be worth nothing — it would be a checkbox, and it would let a
@@ -290,10 +290,8 @@ failure is exit 2 — never a fallback to a guessed value:
     mover's copy of the bridge accept-set, and the ONLY spelling of that grammar in this repo.
     `bin/card-token-lint.py` reads the same line for the same reason. R4 must consider exactly
     the tokens the correlators consider: a private copy here would either invent an obligation
-    for a token no board move will ever see, or miss one that does.
-    ⚠ The GRAMMAR has one home; the twenty lines that READ it now exist twice, here and in
-    `bin/card-token-lint.py`. Hoisting them into a shared helper is the right fix and is filed
-    rather than done: it edits `card-token-lint.py`, which this change's scope excludes.
+    for a token no board move will ever see, or miss one that does. `bin/card_grammar.py` is the one
+    reader of that line, for both.
 
 THE REMAINING LITERALS ARE NAMED RATHER THAN HIDDEN. `release/`, `VERSION`, `docs/CHANGELOG.md`,
 the `## [Unreleased]` heading, the `- **card#NNNN**` bullet form, the INTEGRATION BRANCH, the
@@ -325,14 +323,14 @@ is not called `dev`.
 USAGE
     release-pr-guard.py --base-ref REF --head-ref REF [--title TEXT] [--repo DIR]
                         [--head-rev REV] [--base-rev REV] [--integration-rev REV]
-                        [--body TEXT | --body-file PATH]
-`--base-ref`/`--head-ref` are the PR's branch NAMES, `--title` its title and `--body` (or
-`--body-file`, `-` for stdin) its body — all from the event. `--head-rev` (default `HEAD`),
+                        [--body TEXT]
+`--base-ref`/`--head-ref` are the PR's branch NAMES, `--title` its title and `--body`
+its body — all from the event. `--head-rev` (default `HEAD`),
 `--base-rev` (default `origin/<base ref>`) and `--integration-rev` (default
 `origin/<integration branch>`, R6's subject) are the git revisions whose CONTENT is measured;
 all are read with `git show` / `git diff`, so this never depends on a working tree matching the
 refs it claims to judge.
-⚠ THE BODY IS PASSED, NOT READ FROM THE EVENT, and an ABSENT `--body`/`--body-file` is not the
+⚠ THE BODY IS PASSED, NOT READ FROM THE EVENT, and an ABSENT `--body` is not the
 same state as an EMPTY body. A PR with no body is a real state and means "no declaration"
 (R6 reds if there is residue); a run that was never TOLD the body cannot see a declaration that
 may well be there, so R6 exits 2 rather than refusing a PR for a line it was not shown.
@@ -343,7 +341,7 @@ Exit 1 = this PR breaks a rule — the author fixes the PR.
 Exit 2 = the guard COULD NOT MEASURE — missing `VERSION`, unreadable base rev, an unresolvable
          integration branch (R6), a run not given the PR body while R6 has residue to declare,
          unparseable semver, absent `docs/CHANGELOG.md`, no `## [Unreleased]` heading at the head
-         for R8 (any PR off the release path) or at the integration tip for R6b, a
+         for R8 (any PR off the release path), a
          `docs/changelog.d/` listing git cannot produce, a shallow clone R5 cannot measure
          growth in, an archive directory R7 cannot list (its one unmeasurable state off the
          release path — it reads no AUTHORITY there), or an authority that moved. Someone fixes
@@ -365,6 +363,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+from card_grammar import (GRAMMAR_SOURCE, POSIX_CLASS_RE, GrammarUnreadable,
+                          load_card_grammar)
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 # The changelog-fragment primitive (card#12935): what a fragment is, how the CHANGELOG's headings
@@ -378,10 +379,6 @@ _CF_SPEC.loader.exec_module(cf)
 # --- The authorities, by path. Each is read at run time; none is restated. -------------------
 TAG_WORKFLOW = ".github/workflows/auto-tag-version.yml"
 RELEASE_CONFIG = ".release-pr.json"
-# The vendored mover's copy of the bridge accept-set — the only spelling of the card-token
-# grammar in this repo, and the same line `bin/card-token-lint.py` extracts.
-CARD_GRAMMAR_SOURCE = "bin/promote-cards-by-token"
-CARD_GRAMMAR_CONST = "CARD_RE"
 
 # --- The literals with no machine-readable owner in this repo. -------------------------------
 # `docs/VERSIONING.md § Release flow` step 2 ("Branch `release/v<version>` off `dev`") and
@@ -400,7 +397,7 @@ CHANGELOG_PATH = "docs/CHANGELOG.md"
 INTEGRATION_BRANCH = "dev"
 # The only two paths a release PR is EXPECTED to carry differently from the integration branch:
 # release flow steps 3 and 4 ARE these two edits. Step 4 also DELETES the fragments it assembled,
-# and R6a excuses each deletion only when the fragment's exact line is in the head's changelog
+# and R6 excuses each deletion only when the fragment's exact line is in the head's changelog
 # (`currency_residue`); every other differing path is residue.
 RELEASE_ARTIFACT_PATHS = (VERSION_PATH, CHANGELOG_PATH)
 # `docs/PLAN.md § 4` (card#12935): one changelog note per change, in its own file. The directory
@@ -450,17 +447,6 @@ _TAG_TRIGGER_RE = re.compile(
 # The tagger's `VERSION` validation: a bash single-quoted ERE handed to `grep -qE`. Bash single
 # quotes admit no escapes, so `[^']*` consumes the whole literal.
 _SEMVER_AUTHORITY_RE = re.compile(r"grep -qE '([^']*)'")
-
-# POSIX bracket classes mean something else to Python's `re` (a syntax error before 3.12, a
-# character set of `[:space]` after). The guard REFUSES rather than translating, for the reason
-# `bin/card-token-lint.py` gives: a silent mistranslation of an ACCEPT grammar is a confidently
-# wrong gate, and here it would decide whether a release version is legal.
-_POSIX_CLASS_RE = re.compile(r"\[:[a-z]+:\]")
-
-# The card-grammar authority is a BASH single-quoted assignment: `CARD_RE='…'`. Bash single
-# quotes admit no escapes, so `[^']*` consumes the whole literal. Same extraction shape as the
-# two above, and the same refusal to keep a private copy.
-_CARD_AUTHORITY_LINE_RE = re.compile(r"^" + CARD_GRAMMAR_CONST + r"='([^']*)'\s*$", re.M)
 
 # A line-initial changelog bullet naming a card, in the ONE spelling `docs/PLAN.md § 4`
 # accepts. `^-[ ]\*\*card#N\*\*` and nothing looser: § 4 records that bold-anywhere was tried
@@ -551,7 +537,7 @@ def load_version_pattern(repo: Path) -> re.Pattern:
             f"This guard must accept EXACTLY what the tagger accepts; a private copy here "
             f"would green a release the tagger then reds after the merge.")
     pattern = found[0]
-    posix = _POSIX_CLASS_RE.findall(pattern)
+    posix = POSIX_CLASS_RE.findall(pattern)
     if posix:
         raise Unmeasurable(
             f"the VERSION validation in {TAG_WORKFLOW} uses the POSIX bracket class(es) "
@@ -563,37 +549,6 @@ def load_version_pattern(repo: Path) -> re.Pattern:
     except re.error as exc:
         raise Unmeasurable(f"the VERSION validation in {TAG_WORKFLOW} does not compile as a "
                            f"Python regex ({exc}): {pattern!r}.") from exc
-
-
-def load_card_grammar(repo: Path) -> re.Pattern:
-    """The card-token accept grammar, extracted from the vendored mover (R4's authority).
-
-    Same doctrine as the two loaders above and as `bin/card-token-lint.py`: the grammar has one
-    home in this repo and this is not it. A private copy would decide, on the first upstream
-    widening, that a token the bridge correlates carries no changelog obligation — or that one
-    it drops does.
-    """
-    text = _read_authority(repo, CARD_GRAMMAR_SOURCE)
-    found = _CARD_AUTHORITY_LINE_RE.findall(text)
-    if len(found) != 1:
-        raise Unmeasurable(
-            f"expected exactly one `{CARD_GRAMMAR_CONST}='…'` line in {CARD_GRAMMAR_SOURCE}, "
-            f"found {len(found)} — the card-token grammar authority moved, was renamed, or was "
-            f"duplicated. R4 must consider exactly the tokens the correlators consider; teach "
-            f"this guard the new location rather than hardcoding the grammar here.")
-    pattern = found[0]
-    posix = _POSIX_CLASS_RE.findall(pattern)
-    if posix:
-        raise Unmeasurable(
-            f"`{CARD_GRAMMAR_CONST}` in {CARD_GRAMMAR_SOURCE} uses the POSIX bracket class(es) "
-            f"{sorted(set(posix))}, which Python's `re` does not read the same way. Refusing to "
-            f"guess a translation of an ACCEPT grammar — the same refusal "
-            f"`bin/card-token-lint.py` makes about this same line.")
-    try:
-        return re.compile(pattern, re.I)
-    except re.error as exc:
-        raise Unmeasurable(f"`{CARD_GRAMMAR_CONST}` in {CARD_GRAMMAR_SOURCE} does not compile "
-                           f"as a Python regex ({exc}): {pattern!r}.") from exc
 
 
 # --- Content, read from git revisions --------------------------------------------------------
@@ -848,18 +803,13 @@ def unreleased_region(text: str) -> str | None:
     """The lines under the first `## [Unreleased]` heading, up to the next level-2 heading.
 
     None means there is NO Unreleased heading — which is not "no bullets", it is a changelog
-    R8's and R6b's rules cannot be applied to, and the caller turns it into exit 2.
+    R8's rule cannot be applied to, and the caller turns it into exit 2.
     """
     lines = text.splitlines()
     span = cf.unreleased_span(lines)
     if span is None:
         return None
     return "\n".join(lines[span[0] + 1:span[1]])
-
-
-def bulleted_card_ids(region: str) -> set[str]:
-    """Card ids carrying a line-initial `- **card#N**` bullet in this region."""
-    return set(_BULLET_RE.findall(region))
 
 
 def check_changelog(text: str, version: str) -> list[str]:
@@ -907,12 +857,11 @@ def changed_paths(repo: Path, head_rev: str, other_rev: str) -> list[str]:
     return [ln for ln in r.stdout.splitlines() if ln.strip()]
 
 
-def currency_residue(paths: list[str], head_changelog: str, integration_region: str,
-                     head_frags: dict[str, bytes],
+def currency_residue(paths: list[str], head_changelog: str, head_frags: dict[str, bytes],
                      integration_frags: dict[str, bytes]) -> list[str]:
-    """R6's two measurements, composed into ONE set of residue tokens.
+    """R6's measurement: the paths that make the release head differ from the integration branch.
 
-    R6a — CONTENT. Every differing path, minus the release's own two edits. The name-diff is
+    Every differing path, minus the release's own two edits. The name-diff is
     SYMMETRIC on purpose and no direction test is applied: the release branch is cut FROM the
     integration branch, so a non-artifact difference is either `dev` moving after the cut (the
     harm card#9707 measured) or the release branch carrying a feature edit of its own — which
@@ -924,16 +873,6 @@ def currency_residue(paths: list[str], head_changelog: str, integration_region: 
     the cut is not in the head's changelog, and neither is the new text of a note `dev` edited
     after the cut, so both stay residue: the same harm card#9707 measured, now arriving as a file
     rather than as a bullet.
-
-    R6b — CARDS. R6a excuses `docs/CHANGELOG.md`, and that file is exactly where the named harm
-    hides: "four fewer cards than `dev` held" IS a changelog difference and nothing else, so
-    without R6b the one path the excuse covers would be the one path the defect travels on. So
-    every card bulleted under the integration branch's `## [Unreleased]` must be bulleted
-    SOMEWHERE in the head's changelog. Not scoped to `[Unreleased]` at the head, deliberately:
-    release flow step 4 moves those entries under the new version's heading, so a scoped rule
-    would red every correctly-executed release. (Since card#12935 R8 keeps `dev`'s
-    `[Unreleased]` empty, so R6b finds nothing there in the normal state; the notes it held
-    before are R6a's ⭐ case above.)
     """
     head_lines = set(head_changelog.splitlines())
     prefix = FRAGMENT_DIR + "/"
@@ -948,9 +887,7 @@ def currency_residue(paths: list[str], head_changelog: str, integration_region: 
             return False
         return cf.is_fragment_name(name) and line in head_lines
 
-    residue = sorted(p for p in paths if p not in RELEASE_ARTIFACT_PATHS and not assembled(p))
-    dropped = bulleted_card_ids(integration_region) - bulleted_card_ids(head_changelog)
-    return residue + [f"card#{c}" for c in sorted(dropped, key=int)]
+    return sorted(p for p in paths if p not in RELEASE_ARTIFACT_PATHS and not assembled(p))
 
 
 def parse_release_excludes(body: str | None) -> tuple[set[str] | None, list[str], list[str]]:
@@ -975,7 +912,7 @@ def parse_release_excludes(body: str | None) -> tuple[set[str] | None, list[str]
         if not sep or not reason.strip():
             problems.append(
                 f"R6 declaration: `{EXCLUDES_KEYWORD}{spec}` gives no reason. The form is "
-                f"`{EXCLUDES_KEYWORD} <paths and/or card#NNNN tokens> — <why>`, with an em "
+                f"`{EXCLUDES_KEYWORD} <paths> — <why>`, with an em "
                 f"dash: a release that leaves work out says WHY, and a bare list is the blanket "
                 f"acknowledgement this hatch exists in order not to be.")
             continue
@@ -1043,12 +980,10 @@ def cards_named(accept_re: re.Pattern, surfaces: list[tuple[str, str]]) -> dict[
     named: dict[str, list[str]] = {}
     for name, text in surfaces:
         for m in accept_re.finditer(text or ""):
-            digits = re.search(r"[0-9]+", m.group(0))
-            if digits is None:          # unreachable for this grammar; not defended against
-                continue                # beyond skipping, because inventing an id is worse
-            named.setdefault(digits.group(0), [])
-            if name not in named[digits.group(0)]:
-                named[digits.group(0)].append(name)
+            cid = re.search(r"[0-9]+", m.group(0)).group(0)
+            named.setdefault(cid, [])
+            if name not in named[cid]:
+                named[cid].append(name)
     return named
 
 
@@ -1401,41 +1336,12 @@ def check_step13(excess: list[tuple[str, str | None]], section_count: int, tag_f
 
 # --- Entry point -----------------------------------------------------------------------------
 
-def _strip_ref(ref: str) -> str:
-    return ref[len("refs/heads/"):] if ref.startswith("refs/heads/") else ref
-
-
-def read_body(args) -> str | None:
-    """The PR body, or None when this run was not given one at all.
-
-    The `--x` / `--x-file` pairing is the convention this repo already uses (`bin/pr-body-lint.py
-    --body-file=-`), and the FILE form is the one to prefer from a workflow: a PR body is
-    attacker-controlled free text on a fork PR, so it reaches the process through `env:` or a
-    file, never through `${{ }}` interpolated into a `run:` block.
-    """
-    if args.body is not None and args.body_file is not None:
-        raise Unmeasurable(
-            "both --body and --body-file were given. They are two spellings of one input and "
-            "this guard will not pick between them — a run that silently preferred one would "
-            "judge R6's declaration against a body nobody meant.")
-    if args.body_file is not None:
-        if args.body_file == "-":
-            return sys.stdin.read()
-        try:
-            return Path(args.body_file).read_text(encoding="utf-8")
-        except OSError as exc:
-            raise Unmeasurable(f"--body-file {args.body_file!r} is unreadable ({exc}). R6's "
-                               f"declaration lives in the PR body; an unread body is not an "
-                               f"empty one.") from exc
-    return args.body
-
-
 def run(args) -> int:
     repo = Path(args.repo).resolve()
-    base_ref = _strip_ref(args.base_ref)
-    head_ref = _strip_ref(args.head_ref)
+    base_ref, head_ref = args.base_ref, args.head_ref
     title = args.title or ""
-    body = read_body(args)
+    # None when this run was not given the body at all, which is not an empty body.
+    body = args.body
 
     release_branch = load_release_branch(repo)
     is_release_pr = base_ref == release_branch
@@ -1466,7 +1372,7 @@ def run(args) -> int:
                       if base_raw is not None else None)
 
     # The changelog notes (card#12935), both sides: R4 and R8 compare them off the release path,
-    # R9 and R6a read the head's on it.
+    # R9 and R6 read the head's on it.
     head_frags = fragments_at(repo, head_sha)
     base_frags = fragments_at(repo, base_sha)
 
@@ -1523,24 +1429,8 @@ def run(args) -> int:
                   f"(`.github/workflows/release-pr-guard.yml`, 'Fetch the integration branch "
                   f"tip'). R6 exits 2 rather than passing: a release gate that cannot see the "
                   f"branch it is comparing against must red."))
-        integration_raw = read_bytes_at(repo, integration_sha, CHANGELOG_PATH)
-        if integration_raw is None:
-            raise Unmeasurable(
-                f"{CHANGELOG_PATH} does not exist at the `{INTEGRATION_BRANCH}` tip "
-                f"({integration_sha[:7]}), so R6b cannot ask which cards that branch holds. "
-                f"That is a broken integration branch, not a release this guard can certify.")
-        integration_changelog = decode_changelog(
-            integration_raw, f"`{INTEGRATION_BRANCH}` tip ({integration_sha[:7]})")
-        integration_region = unreleased_region(integration_changelog)
-        if integration_region is None:
-            raise Unmeasurable(
-                f"{CHANGELOG_PATH} at the `{INTEGRATION_BRANCH}` tip ({integration_sha[:7]}) "
-                f"has no `{UNRELEASED_HEADING}` heading. R6b asks which cards that section "
-                f"holds, so with no such heading the rule cannot be applied at all — which is a "
-                f"broken changelog on the integration branch, not a release that satisfies it "
-                f"({CHANGELOG_CANON_DOC}).")
         residue = currency_residue(changed_paths(repo, head_sha, integration_sha),
-                                   changelog, integration_region, head_frags,
+                                   changelog, head_frags,
                                    fragments_at(repo, integration_sha))
         residue_desc = (", ".join(residue) if residue
                         else "none — the head carries what that branch carries")
@@ -1550,7 +1440,7 @@ def run(args) -> int:
         if residue and body is None:
             raise Unmeasurable(
                 f"R6 measured residue ({', '.join(residue)}) but this run was never given the "
-                f"PR body (`--body`/`--body-file`), so it cannot see a `{EXCLUDES_KEYWORD}` "
+                f"PR body (`--body`), so it cannot see a `{EXCLUDES_KEYWORD}` "
                 f"declaration that may well be there. Refusing the PR for a line it was not "
                 f"shown would be a false red; passing it would be a false clean. Pass the "
                 f"body — the workflow does, through `env:`.")
@@ -1589,10 +1479,13 @@ def run(args) -> int:
                 f"PR that satisfies it. Restore the heading ({CHANGELOG_CANON_DOC}).")
         base_region = (unreleased_region(base_changelog)
                        if base_changelog is not None else None)
-        accept_re = load_card_grammar(repo)
+        try:
+            accept_re = load_card_grammar(repo / GRAMMAR_SOURCE)
+        except GrammarUnreadable as exc:
+            raise Unmeasurable(str(exc)) from exc
         named = cards_named(accept_re, [("head ref " + repr(head_ref), head_ref),
                                         ("PR title", title)])
-        print(f"                card grammar `{accept_re.pattern}` <- {CARD_GRAMMAR_SOURCE}")
+        print(f"                card grammar `{accept_re.pattern}` <- {GRAMMAR_SOURCE}")
         if not named:
             print(f"  R4 NOT APPLICABLE — neither the head ref nor the PR title names a card, "
                   f"so no changelog note is owed ({CHANGELOG_CANON_DOC}: tokenless PRs owe "
@@ -1712,8 +1605,6 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--body", default=None,
                     help="the PR body (R6's declaration surface; absent is not the same as "
                          "empty — see the module docstring's USAGE)")
-    ap.add_argument("--body-file", default=None,
-                    help="read the PR body from this file, or from stdin with `-`")
     args = ap.parse_args(argv)
     try:
         return run(args)
