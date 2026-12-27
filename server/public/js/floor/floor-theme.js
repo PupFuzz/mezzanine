@@ -16,18 +16,14 @@ export function unshippedThemeNotice(name, floorName) {
 /**
  * The theme a floor is drawn in (FLOOR.md § 10.6 item 5): the one its layout entry names when the registry
  * holds it; the house theme when it names none; and the house theme under § 9 F23's notice when it names
- * one the build does not ship. With no registry held (`themes` absent — it failed to load, which is § 9
- * F14's), nothing is resolved and nothing is claimed.
+ * one the build does not ship. A caller whose registry failed to load (§ 9 F14) resolves no theme and does
+ * not ask.
  *
  * @param {{theme: string|null, name: string}} floor the frame's floor
- * @param {{names: list<string>, house: string}|null|undefined} themes the registry's `THEMES` and `HOUSE_THEME`
- * @returns {{theme: string|null, notice: string|null}}
+ * @param {{names: list<string>, house: string}} themes the registry's `THEMES` and `HOUSE_THEME`
+ * @returns {{theme: string, notice: string|null}}
  */
 export function floorTheme(floor, themes) {
-    if (themes === null || themes === undefined) {
-        return { theme: null, notice: null };
-    }
-
     if (floor.theme === null || floor.theme === undefined) {
         return { theme: themes.house, notice: null };
     }
