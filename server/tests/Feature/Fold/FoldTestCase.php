@@ -7,6 +7,7 @@ use App\Fleet\SeatRetirement;
 use App\Fold\Clock;
 use App\Fold\Fold;
 use App\Ingest\SchemaVersions;
+use App\Sweep\Sweep;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -197,6 +198,20 @@ abstract class FoldTestCase extends TestCase
     protected function behind(): bool
     {
         return DB::table('seat_state')->whereColumn('fold_cursor_event_id', '<', 'head_event_id')->exists();
+    }
+
+    /** Deliver one batch and fold it whole. @param  list<array<string, mixed>>  $events */
+    protected function deliverAndFold(array $events): void
+    {
+        $this->deliver($events);
+        $this->fold();
+    }
+
+    /** One sweep pass with the server clock at `$ms`. */
+    protected function sweepAt(int $ms): void
+    {
+        Carbon::setTestNow(Carbon::createFromTimestampMs($ms, 'UTC'));
+        app(Sweep::class)->pass();
     }
 
     // ── event builders ───────────────────────────────────────────────────────────────────────
@@ -461,6 +476,12 @@ abstract class FoldTestCase extends TestCase
         return $events;
     }
 
+    /** @return array<string, mixed> one heartbeat numbered `$seq` */
+    protected function seqEvent(int $seq): array
+    {
+        return array_replace($this->heartbeats(1)[0], ['seq' => $seq]);
+    }
+
     // ── reading ──────────────────────────────────────────────────────────────────────────────
 
     protected function state(?int $seatRef = null): object
@@ -476,5 +497,17 @@ abstract class FoldTestCase extends TestCase
             ->get()
             ->map(fn ($r) => ['from' => $r->from_render_state, 'to' => $r->to_render_state, 'cause' => $r->cause])
             ->all();
+    }
+
+    /** @return list<string> */
+    protected function serverBadges(): array
+    {
+        return json_decode((string) $this->state()->server_badges, true) ?: [];
+    }
+
+    /** The server clock, in ms — every age the server computes is against this. */
+    protected function nowMs(): int
+    {
+        return Clock::toMs(Clock::sql(now()));
     }
 }

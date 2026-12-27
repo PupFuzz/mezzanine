@@ -23,29 +23,13 @@ use Tests\Feature\Feed\FeedTestCase;
  */
 class ProtocolAgentNameDeclarationTest extends FeedTestCase
 {
-    /** @return array<string, mixed> the seat's § 8.2.1 object as a consumer receives it */
-    private function served(): array
-    {
-        return $this->asMachine($this->readToken(), '/api/fleet/seats/'.self::SEAT)
-            ->assertOk()->json();
-    }
-
-    /** @return list<array<string, mixed>> the `seat.delta` messages since `$mark` naming `$member` */
-    private function deltasCarrying(string $member, int $mark): array
-    {
-        return array_values(array_filter(
-            $this->wire->ofTypeFrom('seat.delta', $mark),
-            fn ($d) => in_array($member, $d['payload']['changed'], true),
-        ));
-    }
-
     public function test_a_heartbeat_carrying_the_declaration_projects_it_and_rides_the_delta(): void
     {
         // ── BEFORE THE FIRST HEARTBEAT: an activity-only seat has said nothing ─────────────────
         $this->deliver($this->cleanTurn());
         $this->fold();
 
-        $seat = $this->served();
+        $seat = $this->servedSeat();
         $this->assertArrayHasKey('protocol_agent_name', $seat);
         $this->assertArrayHasKey('protocol_agent_name_check', $seat);
         $this->assertNull($seat['protocol_agent_name'], '§ 8.2.1: `null` before the first heartbeat');
@@ -60,7 +44,7 @@ class ProtocolAgentNameDeclarationTest extends FeedTestCase
         $this->assertSame('pm', $this->state()->protocol_agent_name);
         $this->assertSame('checked', $this->state()->protocol_agent_name_check);
 
-        $seat = $this->served();
+        $seat = $this->servedSeat();
         $this->assertSame('pm', $seat['protocol_agent_name'], '§ 8.2.1: the last heartbeat\'s declaration');
         $this->assertSame('checked', $seat['protocol_agent_name_check'], '§ 8.2.1: D1\'s check, verbatim');
 
@@ -83,7 +67,7 @@ class ProtocolAgentNameDeclarationTest extends FeedTestCase
         $this->assertSame('disagreed', $flip[0]['payload']['patch']['protocol_agent_name_check']);
         $this->assertSame([], $this->deltasCarrying('protocol_agent_name', $mark),
             'the delta named an unchanged `protocol_agent_name` as changed');
-        $this->assertSame('pm', $this->served()['protocol_agent_name'],
+        $this->assertSame('pm', $this->servedSeat()['protocol_agent_name'],
             'D1 § 3.1: a `disagreed` name is emitted exactly as declared, and this plane carries it so');
     }
 
@@ -97,7 +81,7 @@ class ProtocolAgentNameDeclarationTest extends FeedTestCase
         $this->deliver([$beat]);
         $this->fold();
 
-        $seat = $this->served();
+        $seat = $this->servedSeat();
         $this->assertNull($seat['protocol_agent_name'], '§ 8.2.1: `null` on a seat that declares none');
         $this->assertSame('undeclared', $seat['protocol_agent_name_check'],
             '§ 8.2.1: the check is what tells a non-declaring seat from one that never heartbeated');
@@ -130,7 +114,7 @@ class ProtocolAgentNameDeclarationTest extends FeedTestCase
         $this->assertSame(90_000, (int) $this->state()->reporter_uptime_s,
             'the omitting heartbeat never landed, so the assertions below would prove nothing');
 
-        $seat = $this->served();
+        $seat = $this->servedSeat();
         $this->assertNull($seat['protocol_agent_name'], 'an omitted declaration outlived the heartbeat that dropped it');
         $this->assertNull($seat['protocol_agent_name_check'], 'an omitted check outlived the heartbeat that dropped it');
 

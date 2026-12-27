@@ -129,17 +129,7 @@ class AQuarantineDoesNotDependOnTheStepThatFailedTest extends FoldTestCase
     {
         // The poison event is the window's LAST, so nothing applied after it can overwrite what a
         // quarantine wrote from it. Its projection raises; its recompute would not.
-        $poison = new class extends Projector
-        {
-            public function apply(FoldEvent $e): void
-            {
-                if ($e->kind === 'turn.end') {
-                    throw new \RuntimeException('unprojectable');
-                }
-
-                parent::apply($e);
-            }
-        };
+        $poison = new ProjectorRaisingOn('turn.end');
 
         $turn = $this->cleanTurn();
         $this->deliver($turn);
