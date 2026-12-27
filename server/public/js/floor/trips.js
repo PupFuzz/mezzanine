@@ -605,7 +605,6 @@ export function snackCorner(tables, desks, models, anchors, walking, input, box)
                         // What the walker takes at the table and acts out on its stand there (`snack-act.js`).
                         item: schedule.item,
                         table: best.t.id,
-                        table_kind: best.t.kind,
                     },
                     spot: Object.freeze({ table: best.t.id, index: k, at: s.at, spacing }),
                     clearance: worstTier(there.tier, home.tier),

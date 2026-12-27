@@ -404,9 +404,6 @@ export class FleetClient {
             down_cause: this.#mode === 'down' ? this.#downCause : null,
             silent: now - since >= SILENCE_MS,
             connected: stream !== null && stream.opened && !stream.ended,
-            stream_opened: stream?.opened ?? false,
-            stream_spoke: stream?.spoke ?? false,
-            stream_refused: stream?.refused ?? false,
             last_message: this.#lastMessage === null ? null : Object.freeze({ ...this.#lastMessage }),
             store: this.#store === null ? null : Object.freeze({ ...this.#store }),
             refusal: this.#refusal === null ? null : Object.freeze({ ...this.#refusal }),
@@ -1453,8 +1450,6 @@ export class FleetClient {
                 this.#note(envelope.t, 'applied', {
                     server_time: envelope.server_time,
                     install_id: round?.install_id ?? null,
-                    // § 11's `cause` for A19/A20/A22 — the post's identity.
-                    coord_ref: round?.post_ref ?? null,
                     round,
                 });
                 break;

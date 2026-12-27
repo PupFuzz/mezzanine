@@ -84,9 +84,4 @@ export class DiscrepancyBudget {
     hasSpent(held, total) {
         return this.#spent.has(`${held}/${total}`);
     }
-
-    /** How many fetches this budget has admitted — the client's own count of its own acts. */
-    get spent() {
-        return this.#spent.size;
-    }
 }
