@@ -871,7 +871,7 @@ rule violations anyone could have committed at the time.
     comparison that passed**, and there is no third return value a caller could read, so it does not
     return at all: it refuses by name, the way A1c already refuses an `npm --version` that is not a
     version. **The predicate is therefore not total** — a caller wanting a stricter reading
-    establishes its operand first, as A1c, A6 and A6b each do.
+    establishes its operand first, as A1, A1c, A6 and A6b each do.
     It also no longer splits its operands with a here-string, which is a temporary file on every bash
     below 5.1 and therefore on a supported host: a read that failed there reached the same
     fall-through with no bad input at all. ⚠ **What makes that read fail is narrower than it looks and
@@ -880,12 +880,12 @@ rule violations anyone could have committed at the time.
     self-test pins is the property rather than one host condition that reached it.
   - **And what a BASH_FLOOR IS is ONE test, wherever it is read** (card#9984): **`bash_floor_is_version`
     states it once** — `<digits>.<digits>`, exactly two fields. A6b holds the TARGET release's
-    declaration to it, and the `bash-floor` job's floor step holds the declaration in every PR's own tree
-    to it, on every PR, so a missing or malformed line reds there and does not reach a host. A1
-    compares this copy's floor without checking it again. `ver_ge`'s leading-digit check alone would be
-    far too loose for a bash floor: a line mistyped as `4,4`, `4.x`, `4-4`, `4x`, `4` or `"4 4"` begins
-    with a digit and reads as 4.0. **A floor read as far as it parses and then passed is the same defect
-    as one never read at all.**
+    declaration to it, A1 holds this copy's own to it before comparing anything, and the `bash-floor`
+    job's floor step holds the declaration in every PR's own tree to it. `ver_ge`'s leading-digit check
+    alone would be far too loose for a bash floor: a line mistyped as `4,4`, `4.x`, `4-4`, `4x`, `4` or
+    `"4 4"` begins with a digit and reads as 4.0. **A floor read as far as it parses and then passed is
+    the same defect as one never read at all.** A line that is missing or blank is refused by A1 as
+    itself, with the banner, where the first expansion of it would otherwise die under `set -u`.
     ⚠ **A1c reads a host version, the `npm --version`, and does NOT take
     `bash_floor_is_version`**, because a floor and a host version are not the same shape: an npm may
     legitimately print a prerelease suffix, which `ver_ge` truncates on purpose. So there are

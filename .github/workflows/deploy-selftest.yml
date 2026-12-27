@@ -140,11 +140,10 @@ jobs:
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
 
       # DERIVED from bin/deploy.sh, through bin/deploy.sh's OWN reader (`bash_floor_declared`) and
-      # its OWN validator (`bash_floor_is_version`) — the two A6b uses — never by a pattern
+      # its OWN validator (`bash_floor_is_version`) — the two A1 and A6b use — never by a pattern
       # of this file's. A second pattern here is the restatement that drifts away from the gate it
-      # claims to measure. THIS STEP IS WHERE THIS COPY'S OWN DECLARATION IS HELD TO BE A FLOOR: A1
-      # compares it as `ver_ge` reads it, which takes a mistyped `4,4` as 4.0, so a missing or
-      # malformed line has to red here.
+      # claims to measure, and card#9984 is what that costs: the copies of "is this a floor?" had
+      # drifted apart, and A1's was loose enough to pass `4,4` and read it as 4.0.
       - name: Read BASH_FLOOR out of bin/deploy.sh, with the script's own reader and validator
         id: floor
         run: |
@@ -159,7 +158,7 @@ jobs:
             *.*.*) echo "::error::BASH_FLOOR='$floor' has three components; this job compares <major>.<minor>, which is what A1 and A6b compare too. Declare the floor as <major>.<minor>."; exit 1 ;;
           esac
           ( . ./bin/deploy.sh >/dev/null 2>&1; bash_floor_is_version "$floor" ) \
-            || { echo "::error::BASH_FLOOR='$floor' is not <major>.<minor> — bin/deploy.sh's own bash_floor_is_version refuses it, so A6b would refuse to deploy this tree and there is nothing here to measure"; exit 1; }
+            || { echo "::error::BASH_FLOOR='$floor' is not <major>.<minor> — bin/deploy.sh's own bash_floor_is_version refuses it, so A1 would refuse this tree before anything is touched and there is nothing here to measure"; exit 1; }
           major="${floor%%.*}"; minor="${floor#*.}"
           # The control is the minor BELOW. A floor at `.0` has no predecessor this arithmetic can
           # name, so it stops rather than measuring the wrong pair.

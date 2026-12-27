@@ -1884,7 +1884,9 @@ php_require_constraint() {
 # a floor operand that is EMPTY and one reading `banana` each answered MEETS. Nothing died on the way,
 # because every call site invokes it where `set -e` does not apply (left of a `||`, or inside an
 # `if`), so A1 certified a `BASH_FLOOR` it had not read and the deploy carried on with no bash floor
-# enforced at all — a check that cannot fail on the population it guards (canon #9), failing OPEN.
+# enforced at all — a check that cannot fail on the population it guards (canon #9), failing OPEN,
+# and the asymmetry is that A6b has always refused exactly that value in the TARGET release's
+# declaration while this copy's own went unread.
 # A comparison that could not be performed is not a comparison that passed, and there is no third
 # RETURN VALUE a caller could read: every call site is `… || refuse` or `if ! …`, so a non-zero
 # status means "below the floor" there and the NEXT caller added would inherit that same two-valued
@@ -1974,16 +1976,20 @@ bash_floor_declared() {
 
 # bash_floor_is_version <value> — true when <value> is a BASH_FLOOR a floor gate may act on:
 # `<digits>.<digits>`, exactly two fields, nothing else. A PREDICATE only — it prints nothing and
-# refuses nothing, because each caller speaks about a DIFFERENT copy of the declaration (the
-# release's, the tree CI is measuring) and owes its own words.
+# refuses nothing, because each caller speaks about a DIFFERENT copy of the declaration (this
+# script's, the release's, the tree CI is measuring) and owes its own words.
 #
-# ⛔ ONE TEST, for the same reason `bash_floor_declared` above is one reader (card#9984): A6b holds the
-# release's declaration to it, and `.github/workflows/deploy-selftest.yml`'s `bash-floor` job holds this
-# file's to it on every PR, which is why A1 does not check its own copy again at run time.
-# `ver_ge`'s leading-digit check is right for THAT predicate (A6 hands it three-field PHP versions and
-# A12 a bare `7`) and far too loose for a bash floor: `4,4`, `4.x`, `4-4`, `4x`, `4` and `"4 4"` each
-# begin with a digit, so it truncates them at the first non-digit and reads the floor as 4.0.0, which
-# almost any bash meets. A partly-read floor passing is the same defect as an unread one passing.
+# ⛔ ONE TEST, for the same reason `bash_floor_declared` above is one reader (card#9984). A1, A6b
+# and `.github/workflows/deploy-selftest.yml`'s floor step each held this value to a test of their
+# own, and A1's was the weakest — `ver_ge`'s leading-digit check, which is right for THAT predicate
+# (A6 hands it three-field PHP versions and A12 a bare `7`) and far too loose for a bash floor.
+# MEASURED by DELETING A1's `bash_floor_is_version "$BASH_FLOOR" || refuse` guard, which puts a
+# tree back in the state that guard fixed. Library-mode, host bash 4.0, against a serving copy
+# whose floor line was meant to read `4.4`: `4,4`, `4.x`, `4-4`, `4x`, `4` and `"4 4"` each
+# begin with a digit, so the
+# comparison RAN, truncated the floor at the first non-digit, read it as 4.0.0 and answered MEETS —
+# bash 4.0 deploying past a 4.4 floor. A mistyped separator is the likelier typo than `banana`, and
+# a partly-read floor passing is the same defect as an unread one passing.
 # (The last of those is only a DECLARATION when quoted: `BASH_FLOOR=4 4` unquoted is an assignment
 # followed by the command `4`, so that copy dies at 127 before `main` and no gate ever sees it.)
 #
@@ -2027,8 +2033,8 @@ bash_floor_is_version() {
 # ⛔ THE OTHER PREDICATE, AND NOT A LOOSER SPELLING OF THE ONE ABOVE (card#9984 r4).
 # They answer different questions and the difference is deliberate:
 #   · `bash_floor_is_version` — what a BASH_FLOOR DECLARATION may be. Exactly two fields, all
-#     digits, no suffix, because that is the shape this file's header declares and the shape A6b
-#     and the `bash-floor` job hold a declaration to.
+#     digits, no suffix, because that is the shape this file's header declares and the shape A1,
+#     A6b and the `bash-floor` job all compare.
 #   · `ver_is_comparable`     — what a HOST VERSION reported by a tool may be. Two fields or more,
 #     and a non-numeric SUFFIX on a field is fine.
 # A suffix is fine because `ver_ge` truncating it is DOCUMENTED and deliberate — `8.5.0RC1` is
@@ -2545,6 +2551,44 @@ phase_a() {
   # ⚠ `set -e` DOES NOT APPLY TO THE LEFT OF THE `||` BELOW, which is why the comparison must be
   # incapable of answering wrongly rather than merely incapable of lying (card#9984): a failure
   # inside `ver_ge` there does not end the run, it just looks like a verdict.
+  #
+  # ⛔ SO THE FLOOR IS ESTABLISHED TO BE A VERSION FIRST, HERE, AND NOT BY THE COMPARISON.
+  # `ver_ge` refuses an operand it cannot read AT ALL, which is the right test for a predicate A6
+  # hands three-field PHP versions and A12 a bare `7` — and it is far too loose for this one: it
+  # passes `4,4` and `4.x`, which begin with a digit, and the floor then silently becomes 4.0.
+  # `ver_ge`'s own header says that predicate is not total and that a caller wanting a stricter
+  # reading establishes its operand itself. A1 is such a caller, and this is where it does it,
+  # through the SAME `bash_floor_is_version` A6b holds the release's declaration to — so the two
+  # gates cannot disagree about what a floor is. Only then are there two things left that reach the
+  # comparison: the floor being MET and the floor being MISSED.
+  # ⛔ AND THE LINE BEING GONE IS REFUSED AS ITSELF, FIRST — which until card#9984 r2 was the one
+  # shape in this class that still reached the operator as a DEATH. MEASURED at `9c4d67f`, and
+  # reproducible here by deleting this guard: remove the `BASH_FLOOR=` line from a copy and the
+  # first expansion of `$BASH_FLOOR` dies under `set -u` with `BASH_FLOOR: unbound variable`,
+  # exit 1, NO ⛔ banner and NO "Nothing was changed" promise — the exit code the table at the top
+  # of this file reserves for *refused, nothing was touched*, reached by a death, which is the
+  # exact confusion `refuse` exists to prevent. `${BASH_FLOOR-}` is what lets it be answered
+  # instead, and an empty declaration (`BASH_FLOOR=`) takes the same refusal: the remedy for both
+  # is to write the line. A6b refuses a RELEASE that declares none, in its own words.
+  [ -n "${BASH_FLOOR-}" ] || refuse \
+    "this copy of bin/deploy.sh declares no BASH_FLOOR" \
+    "That line is the oldest bash this script is known to run on, and A1 holds the bash running" \
+    "this deploy to it. Without it there is no floor to enforce, and this refusal is deliberately" \
+    "not the silence a missing declaration used to produce." \
+    "" \
+    "Restore it at the top of this file — \`BASH_FLOOR=<major>.<minor>\`, alone on its line, at" \
+    "column 0 — and read the comment above it, which says how the number is arrived at."
+  bash_floor_is_version "$BASH_FLOOR" || refuse \
+    "this copy of bin/deploy.sh declares BASH_FLOOR='$BASH_FLOOR', which is not a version" \
+    "BASH_FLOOR is the oldest bash this script is known to run on, and A1 holds the bash running" \
+    "this deploy to it. A declaration this cannot read is not a floor, and it is refused rather" \
+    "than read as far as it parses: a value like '4,4' or '4.x' would otherwise be taken as 4.0," \
+    "which is a floor nobody wrote and which almost any bash meets." \
+    "" \
+    "The line is \`BASH_FLOOR=<major>.<minor>\`, alone on its line, at column 0, unquoted or" \
+    "quoted — exactly two numeric fields. The comment at the top of this file says how the number" \
+    "is arrived at, and that it moves by re-running the measurement rather than by being retyped." \
+    "A6b holds the release being deployed to this same test, so nothing was read about it either."
   ver_ge "$HOST_BASH_VERSION" "$BASH_FLOOR" || refuse \
     "bash $BASH_VERSION is below this script's floor, BASH_FLOOR=$BASH_FLOOR" \
     "bin/deploy.sh is MEASURED to pass its own selftest on bash $BASH_FLOOR and to FAIL it on the" \

@@ -3553,7 +3553,8 @@ run_refusal "a release with no BASH_FLOOR line (A6b)" \
   "declares BASH_FLOOR='', which is not a version" --dry-run
 
 # nonsense_bash_floor — writes a BASH_FLOOR that is not a version into <tree>'s bin/deploy.sh. The
-# VALUE is the knob `BAD_FLOOR`, defaulting to `banana` (the same shape as this suite's STUB_ knobs).
+# VALUE is the knob `BAD_FLOOR`, defaulting to `banana`, so the separator table further down drives
+# this ONE mutator instead of minting six (canon #5, and the same shape as this suite's STUB_ knobs).
 # No value used with it contains a `|` or an `&`, which is what lets the `sed` stay this simple.
 # ⛔ THE VALUE IS WRITTEN QUOTED, which is not cosmetic: `BASH_FLOOR=4 4` unquoted is an assignment
 # followed by the COMMAND `4`, so under `set -Eeuo pipefail` that copy of deploy.sh dies at 127 with
@@ -3561,15 +3562,19 @@ run_refusal "a release with no BASH_FLOOR line (A6b)" \
 # that does not run. MEASURED. Quoted is a shape this file's own header permits ("unquoted or
 # quoted") and `bash_floor_declared` strips, so every value below is a declaration a gate really
 # sees.
-nonsense_bash_floor() { sed -i "s|^BASH_FLOOR=.*|BASH_FLOOR=\"${BAD_FLOOR:-banana}\"|" "$1/bin/deploy.sh"; }
+# ⚠ `${BAD_FLOOR-banana}`, NOT `${BAD_FLOOR:-banana}`. The colon form treats an EMPTY value as
+# unset, so `BAD_FLOOR=''` would have written `banana` and the blank-declaration case below would
+# have tested the wrong thing — measured: it did, and the case reded on the wrong refusal, which
+# is the whole reason that case asserts the message and not just the exit code.
+nonsense_bash_floor() { sed -i "s|^BASH_FLOOR=.*|BASH_FLOOR=\"${BAD_FLOOR-banana}\"|" "$1/bin/deploy.sh"; }
 mkfix bash_target_floor_unreadable nonsense_bash_floor
 run_refusal "a release whose BASH_FLOOR is not a version" \
   "declares BASH_FLOOR='banana', which is not a version" --dry-run
 
 # ── what a BASH_FLOOR IS, held to ONE test wherever it is read (card#9984) ─────────────────────
 # ⛔ `bash_floor_is_version` IS THAT TEST, and it is a predicate rather than a refusal because each
-# of its two callers speaks about a different copy of the declaration — A6b about the release's,
-# deploy-selftest.yml's floor step about the tree it is measuring — so
+# of its three callers speaks about a different copy of the declaration — A1 about this script's,
+# A6b about the release's, deploy-selftest.yml's floor step about the tree it is measuring — so
 # each owes its own words while none of them owes its own PATTERN. Driven here directly, because
 # what it accepts is the whole of what the gates will act on.
 floor_ok() { env_lib "$T/none" bash_floor_is_version "$1" >/dev/null 2>&1 && echo version || echo not; }
@@ -3642,6 +3647,62 @@ eq "…and is NOT a bash floor, which carries no suffix" not "$(floor_ok 8.5.0RC
 eq "the two agree: a plain two-field version is both" comparable "$(comparable 4.4)"
 eq "…and a bash floor" version "$(floor_ok 4.4)"
 
+# ⭐ AND A1 NOW HOLDS THIS COPY'S OWN DECLARATION TO IT, BEFORE COMPARING ANYTHING (card#9984 r2).
+# A6b has always refused a non-version floor in the TARGET release; A1 handed its own straight to
+# `ver_ge`, whose leading-digit test is the right one for a predicate A6 gives three-field PHP
+# versions and A12 a bare `7`, and much too loose for a bash floor. MEASURED by DELETING A1's
+# `bash_floor_is_version "$BASH_FLOOR" || refuse` guard — which is the mutation these cases red
+# on, runnable in this tree, where a SHA no published ref reaches would not be. Library-mode,
+# host bash 4.0, against a serving copy whose floor line was meant to read `4.4`:
+# every value in the loop below was read as 4.0.0 and answered MEETS — bash 4.0 deploying past a
+# 4.4 floor. `banana` was caught, because it does not start with a digit; a mistyped SEPARATOR is
+# the likelier typo and was not. A floor read as far as it parses and then passed is the same
+# defect as one never read at all.
+# The v1 mutator breaks the SERVING copy's line; `floor_at_host` — A6b's own control mutator,
+# reused — gives the RELEASE a floor this host meets, so the release is well-formed and A1 is the
+# only gate at issue. Each `hasnt` is a step the old code reached and this one must not, which is
+# what makes these cases a measurement of A1 rather than of whichever later gate stopped the run.
+bad_floor_n=0
+for BAD_FLOOR in 'banana' '4,4' '4.x' '4-4' '4x' '4' '4 4'; do
+  bad_floor_n=$((bad_floor_n + 1))
+  mkfix "bash_serving_floor_bad$bad_floor_n" floor_at_host nonsense_bash_floor
+  run_refusal "this copy's BASH_FLOOR is '$BAD_FLOOR' (A1)" \
+    "this copy of bin/deploy.sh declares BASH_FLOOR='$BAD_FLOOR', which is not a version" --dry-run
+  hasnt "serving floor '$BAD_FLOOR': never reported as a floor this host's bash MET" \
+    "meets BASH_FLOOR" "$OUT"
+  hasnt "serving floor '$BAD_FLOOR': refused in A1, before any gate read the release" "ok — PHP" "$OUT"
+  # ⚠ NOT a `hasnt` on `declares BASH_FLOOR='…'`: A1's own refusal now uses those very words, so
+  # that needle would fire on the refusal being asserted. A6b's own preamble is what names A6b.
+  hasnt "serving floor '$BAD_FLOOR': not blamed on the release, whose floor is intact" \
+    "the floor that release declares" "$OUT"
+  no_shell_death "serving floor '$BAD_FLOOR'" "$OUT"
+done
+unset BAD_FLOOR   # …so every later use of nonsense_bash_floor is `banana` again.
+
+# ⛔ AND THE LINE BEING GONE — the member of this class that was still a DEATH rather than a
+# refusal, found auditing the separator table above for siblings (canon #7). Measured at `9c4d67f`
+# and before this card's own guard: with the `BASH_FLOOR=` line deleted from the serving copy, the first expansion
+# of `$BASH_FLOOR` died under `set -u` with `BASH_FLOOR: unbound variable` — exit 1, no ⛔ banner,
+# no promise, which the exit table at the top of bin/deploy.sh says means *refused, nothing was
+# touched*. `drop_bash_floor` is A6b's own mutator, reused here on the SERVING copy.
+# ⚠ NO v2 MUTATOR HERE, and that is not an omission: `floor_at_host` replaces a line, and this
+# fixture has deleted it, so it would match nothing. The RELEASE therefore declares no floor
+# either, which changes nothing about what is asserted, because A1
+# refuses first and that is the whole of what this case measures.
+mkfix bash_serving_floor_absent '' drop_bash_floor
+run_refusal "this copy declares no BASH_FLOOR at all (A1)" \
+  "this copy of bin/deploy.sh declares no BASH_FLOOR" --dry-run
+hasnt "an absent serving floor: not a bash death — no unbound-variable diagnostic" \
+  "unbound variable" "$OUT"
+hasnt "an absent serving floor: never reported as a floor this host's bash MET" "meets BASH_FLOOR" "$OUT"
+# …and an EMPTY declaration takes that same refusal: the remedy is the same line either way.
+BAD_FLOOR=''
+mkfix bash_serving_floor_blank floor_at_host nonsense_bash_floor
+run_refusal "this copy's BASH_FLOOR is blank (A1)" \
+  "this copy of bin/deploy.sh declares no BASH_FLOOR" --dry-run
+hasnt "a blank serving floor: not a bash death" "unbound variable" "$OUT"
+unset BAD_FLOOR
+
 # A RELEASE declaring `4.x.5` is refused, not enforced as the floor 4.0.5 it never declared.
 BAD_FLOOR='4.x.5'
 mkfix bash_target_floor_partly_readable nonsense_bash_floor
@@ -3651,7 +3712,8 @@ has "a partly-readable target floor: says it will not read one as far as it pars
   "nor read it as far as it parses" "$OUT"
 unset BAD_FLOOR
 
-# ⛔ AND `ver_ge`'s OWN REFUSAL IS REACHED FROM A GATE. A6 is the caller that proves the wiring —
+# ⛔ AND `ver_ge`'s OWN REFUSAL IS STILL REACHED FROM A GATE, which the A1 cases above no longer
+# show: A1 now stops at the floor test, one step earlier. A6 is the caller that proves the wiring —
 # it validates its FLOOR operand (`floor_min`, out of server/composer.json) and is handed
 # `${HOST_PHP_VERSION:-0}` unvalidated, so a `php` that answers with something that is not a
 # version reaches `ver_ge` and is refused there rather than compared.
