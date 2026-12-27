@@ -102,8 +102,6 @@ class ASeatLeavesByTheElevatorAndReturnsByItTest extends TestCase
         return array_values(array_filter($frame['scene']['effects'] ?? [], static fn (array $e): bool => in_array($e['animation_id'], ['A1', 'A2'], true)));
     }
 
-    /** The drawn frames that carry a scene, each `{at, trigger, frame}`. */
-
     private function frameAt(array $result, int $at, string $trigger = 'render', bool $last = true): array
     {
         $hits = array_values(array_filter($this->drawn($result), static fn (array $r): bool => $r['at'] === $at && $r['trigger'] === $trigger));

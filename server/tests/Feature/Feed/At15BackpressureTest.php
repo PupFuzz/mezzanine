@@ -4,7 +4,6 @@ namespace Tests\Feature\Feed;
 
 use App\Feed\FeedStream;
 use App\Feed\FleetReload;
-use App\Feed\Outbox;
 use App\Fold\Clock;
 use App\Sweep\Purge;
 use Illuminate\Support\Facades\DB;

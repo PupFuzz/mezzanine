@@ -33,7 +33,7 @@
  *                        "tileset_images": "<url>" | "assets": [ "<id>", … ] } ],  // every image of
  *                                               //  a held tileset, or the ids named
  *                      "panel": [ { "at_ms": N, //  the drill-down's USER actions, on the scenario
- *                        "action": "open" | "close" | "retry" | "more",   // clock: `open` names
+ *                        "action": "open" | "close" | "more",   // clock: `open` names
  *                        "install_id": "…", "seat_id": "…" } ],           // the desk (§ 4.3)
  *                      "viewport": {width, height},  //  the viewer's window in CSS px, which is the
  *                                               //  drawing surface the screen is handed (Appendix B
@@ -844,9 +844,6 @@ async function replay(scenario) {
                     break;
                 case 'close':
                     screen.closePanel();
-                    break;
-                case 'retry':
-                    screen.retryPanel();
                     break;
                 case 'more':
                     screen.morePanel();
