@@ -1,0 +1,62 @@
+# The steps every job that runs `server/`'s PHP starts with: the PHP `server/composer.json` declares,
+# composer, and composer's download cache. The caller checks the repository out first, because a local
+# action is read from the workspace, and runs its own `composer install` afterwards.
+
+name: Set up PHP and composer's cache
+description: Installs the PHP that server/composer.json declares, with composer, and restores composer's download cache.
+
+inputs:
+  extensions:
+    description: The `extensions` value handed to setup-php. A job that opens the database passes pdo_mysql.
+    required: false
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    # ⛔ THE FLOOR IS READ, NEVER RETYPED. `server/composer.json`'s `require.php` is the one place this
+    # repository states which PHP it runs on; `bin/deploy.sh` derives its precondition from it and this
+    # action derives its pin from it, so no copy exists to drift.
+    #
+    # The step does two things and reds on either: it CHECKS that the declared floor can carry every
+    # package `composer.lock` pins (which `composer validate` does NOT check — see the tool's
+    # docstring), and it emits the version for the steps below. Running before `setup-php` is
+    # deliberate: `python3` is on the runner image and PHP is not needed to read two JSON files, so a
+    # floor that cannot carry the lock fails in seconds instead of after an install.
+    - name: Derive the PHP floor from server/composer.json, and check it against the lock
+      id: php-floor
+      shell: bash
+      run: python3 tools/verify-php-floor.py --github-output
+
+    # ⛔ `pdo_mysql` AND NO SQLITE DRIVER, and the omission is load-bearing: no caller asks for a SQLite
+    # driver. SQLite is not a supported configuration; if anything in a lane ever resolves to the
+    # framework's stock `sqlite` connection — which Laravel merges in whether or not
+    # `config/database.php` declares one — it must fail loudly on a missing driver rather than quietly
+    # run on an engine production never uses. `docs/design/FLEET-STATE.md § 6.2` finding 4 is what that
+    # silence costs: green, and testing nothing.
+    - name: Set up PHP
+      uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240  # 2.37.2
+      with:
+        php-version: ${{ steps.php-floor.outputs.minor }}
+        extensions: ${{ inputs.extensions }}
+        coverage: none
+        tools: composer:v2
+
+    # Ask composer where its cache lives rather than hardcoding `~/.composer/cache`: the path depends on
+    # composer's version and the XDG variables, and a cache step pointed at the wrong directory does not
+    # fail — it silently caches nothing and reports a hit rate of zero that nobody looks at.
+    - name: Locate composer's download cache
+      id: composer-cache
+      shell: bash
+      working-directory: server
+      run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
+
+    # Keyed on the LOCK, not on composer.json: the lock is what `composer install` reads, so a
+    # composer.json edit that does not move the lock must not invalidate the cache. The PHP version is
+    # in the key because dist archives are resolved per platform.
+    - name: Restore composer's download cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+      with:
+        path: ${{ steps.composer-cache.outputs.dir }}
+        key: composer-${{ runner.os }}-php${{ steps.php-floor.outputs.minor }}-${{ hashFiles('server/composer.lock') }}
+        restore-keys: composer-${{ runner.os }}-php${{ steps.php-floor.outputs.minor }}-
