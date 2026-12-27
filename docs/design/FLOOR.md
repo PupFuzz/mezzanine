@@ -14573,8 +14573,8 @@ reason to leave two readings live.
 
     Where it lands: [§ 10.4](#104-the-art-direction-as-a-specification)'s *A third view* (the names as labels
     over the stage, the slab's picture without them); [§ 12](#12-every-number-and-where-it-comes-from)'s *Building
-    view text* row; and the plan's §§ 2.1 and 3.4. The one change it makes to the floor page's own code is the
-    painter's `omit` option, which the floor page leaves empty (plan § 2 item 3); the floor page's drawing is
+    view text* row; and the plan's §§ 2.1 and 3.4. The one change it made to the floor page's own code was the
+    painter's `omit` option (plan § 2 item 3), which is not in the tree (Appendix B row 47); the floor page's drawing is
     unchanged. The camera this answer was first built with — a free flight aimed at the floor under the pointer —
     was withdrawn by the answer of the same day below. Stage 2 is unchanged by it and stays PROPOSED above.
 
