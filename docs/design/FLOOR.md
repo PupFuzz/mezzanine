@@ -92,7 +92,10 @@ it, and what it must never draw.
    GET /api/fleet/stream (SSE)   ─────┼─▶ deltas    ──▶ floor  (N rooms, S desk slots each)
    GET /api/fleet/seats/<s> ───────────┼─▶ detail    ──▶ drill-down panel
    GET …/timeline?limit=&before= ──────┼─▶ events    ──▶ recent-activity timeline
-   GET /api/fleet/health ──────────────┼─▶ fleet{}   ──▶ banners
+   fleet{} in the snapshot and in ─────┼─▶ fleet{}   ──▶ fleet indicators and counts
+   the stream's fleet.health and       │
+   feed.heartbeat messages             │
+   GET /api/fleet/health               │  never requested by the browser: an operator's read
                                        │
                                        │  the client holds: seat objects, a clock offset,
                                        │  and nothing else it did not receive
