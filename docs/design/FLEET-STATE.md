@@ -4237,6 +4237,14 @@ whose `api_version` it did not read, so a bump ahead of its reader would have tu
 accepts versions 1 and 2, which it does from `agent-webhook-bridge` v0.113.0. A bridge older than that
 reads every idle nudge as *unmeasured* against a server at version 2.
 
+**One member left under version 2 without a bump.** `detail.open_calls[].orphan_due_at` is no longer
+in the seat answer (card#15924), and `api_version` stayed at 2. The removal rule above protects a
+consumer that upgrades separately; the one this repository can read, the bridge's
+`FleetSnapshotReader`, fetches `/api/fleet/snapshot` only and never read the member, and it refuses
+every version but 1 and 2, so a move to 3 would have turned every idle nudge *unmeasured* to protect
+a reader nobody has. A removal of a member that a machine consumer reads still owes the bump and the
+window.
+
 ### 8.2 REST
 
 All four fleet endpoints require authentication ([§ 9](#9-read-side-authentication)). All responses
