@@ -62,8 +62,8 @@
  * than the room is one the viewer pans and zooms across. The camera is held
  * HERE, beside the episode state, because the render that must leave it alone is this module's: every
  * `draw()` hands the camera the scene's extent and the camera keeps the viewer's zoom and pan (the
- * first framing alone fits), and the viewer's acts — `pan()`, `zoom()`, `pinch()`, `zoomStep()`, `drag()`, `fitFloor()`
- * — move the camera and nothing else: they drain nothing, draw nothing and write no animation-log
+ * first framing alone fits), and the viewer's acts — `fitFloor()` and `wire/camera.js`'s `heldCameraActs()`, which every
+ * screen gives its page — move the camera and nothing else: they drain nothing, draw nothing and write no animation-log
  * row. A navigation act is never state (§ 4.5), and AT-D3-21 reds the day one of them reaches the log.
  *
  * ⛔ THE ELEVATOR's RIDE IS THIS SCREEN's STATE TOO (§ 4.5, card#11795), AND IT IS NEVER A FACT. The state
@@ -94,7 +94,7 @@ import { LIVE, feedStatus, statusStrip } from './status-strip.js';
 import { failureRender } from '../wire/failure-render.js';
 import { buildScene, threshold } from './scene.js';
 import { EffectsInFlight, awayDesk, walkSide } from './in-flight.js';
-import { createCamera, fit, frameOn, glideMs, pan, panBy, pinch, resize, zoom, zoomStep } from '../wire/camera.js';
+import { createCamera, fit, frameOn, glideMs, heldCameraActs } from '../wire/camera.js';
 import { TilesetLoader, namedTilesets } from './tileset.js';
 import { DoorViews } from './door-views.js';
 import { RoomClock } from './floor-layout.js';
@@ -324,76 +324,16 @@ export class FloorScreen {
         });
     }
 
-    /**
-     * The drawing surface changed size (Appendix B row 15). A camera still at fit stays at fit; one the
-     * viewer moved keeps its zoom and its centre, clamped to the floor (`wire/camera.js`'s `resize()`).
-     */
-    resize(surface) {
-        this.#camera = resize(this.#camera, surface);
-    }
-
     /** The camera as it stands — the viewer's head, as data. */
     get camera() {
         return this.#camera;
     }
 
-    /**
-     * A plain wheel event — a mouse's notch or a trackpad's two-finger scroll: a pan, the view moving the
-     * way the page would scroll, and whether it consumed the event — not at an edge the view can pass no
-     * further the wheel's way, where the page scrolls on (§ 4.5; `wire/camera.js`'s `pan()`).
-     *
-     * @param {{deltaX?: number, deltaY?: number, deltaMode?: number}} delta
-     * @returns {{camera: object, consumed: boolean}}
-     */
-    pan(delta) {
-        const { camera, consumed } = pan(this.#camera, delta);
-
-        this.#camera = camera;
-
-        return { camera, consumed };
-    }
-
-    /**
-     * A Ctrl+wheel event — a mouse's Ctrl+notch or a trackpad's pinch — at a point on the drawing surface:
-     * a zoom about that point in proportion to the scroll (§ 4.5; `wire/camera.js`'s `zoom()`).
-     *
-     * @param {{x: number, y: number}} point
-     * @param {{deltaY: number, deltaMode?: number}} delta
-     * @returns {{camera: object, consumed: boolean}}
-     */
-    zoom(point, delta) {
-        const { camera, consumed } = zoom(this.#camera, point, delta);
-
-        this.#camera = camera;
-
-        return { camera, consumed };
-    }
-
-    /**
-     * One step of a touch screen's two-finger pinch: a zoom by `factor` about the fingers' midpoint, which
-     * moved from `from` to `to` (§ 4.5; `wire/camera.js`'s `pinch()`).
-     */
-    pinch(from, to, factor) {
-        this.#camera = pinch(this.#camera, from, to, factor);
-
-        return this.#camera;
-    }
-
-    /**
-     * `notches` zoom steps about the drawing's centre — the keyboard's `+`/`-` and the zoom buttons,
-     * which have no cursor (§ 4.5): positive in, negative out.
-     */
-    zoomStep(notches) {
-        this.#camera = zoomStep(this.#camera, notches);
-
-        return this.#camera;
-    }
-
-    /** A drag by `dx`, `dy` CSS px: a pan, clamped to keep the floor in view (§ 4.5). */
-    drag(dx, dy) {
-        this.#camera = panBy(this.#camera, dx, dy);
-
-        return this.#camera;
+    /** The viewer's camera acts a page may call (`wire/camera.js`'s `heldCameraActs()`), over the camera this screen holds. */
+    get cameraActs() {
+        return heldCameraActs(() => this.#camera, (camera) => {
+            this.#camera = camera;
+        });
     }
 
     /**
@@ -1557,13 +1497,8 @@ export function startFloorScreen(client, fetchImpl, clock, log, draw, options = 
         sceneView: (desks) => screen.sceneView(desks),
         // Appendix B row 15: the drawing surface's size, and the viewer's camera acts. None renders; the
         // page repaints the drawing's view from the camera each returns.
-        resize: (surface) => screen.resize(surface),
+        ...screen.cameraActs,
         camera: () => screen.camera,
-        pan: (delta) => screen.pan(delta),
-        zoom: (point, delta) => screen.zoom(point, delta),
-        pinch: (from, to, factor) => screen.pinch(from, to, factor),
-        zoomStep: (notches) => screen.zoomStep(notches),
-        drag: (dx, dy) => screen.drag(dx, dy),
         fitFloor: () => screen.fitFloor(),
         // § 4.5's elevator ride (card#11795): each synchronous, each answering `null` out of phase; the page
         // paints `rideView()` after each that answered.

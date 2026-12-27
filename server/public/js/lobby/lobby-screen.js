@@ -61,7 +61,7 @@ import { Building } from '../wire/building.js';
 import { AnimationSet } from '../wire/animation-set.js';
 import { correctedNowMs } from '../wire/duration.js';
 import { RoomClock } from '../floor/floor-layout.js';
-import { createCamera, fit, focusOn, frameOn, glideMs, pan, panBy, pinch, resize, unframe, zoom, zoomStep } from '../wire/camera.js';
+import { createCamera, fit, focusOn, frameOn, glideMs, heldCameraActs, unframe } from '../wire/camera.js';
 import { failureRender } from '../wire/failure-render.js';
 import { Ride, LOBBY_STOP } from '../wire/ride.js';
 import { statusStrip } from '../floor/status-strip.js';
@@ -391,59 +391,11 @@ export class LobbyScreen {
         return { from, to: this.#camera, glide_ms: glideMs(this.#reduce) };
     }
 
-    /**
-     * A plain wheel event — a pan, `wire/camera.js`'s `pan()`, which leaves a wheel at the room's edge to the page's
-     * scroll. Renders nothing.
-     *
-     * @returns {{camera: object, consumed: boolean}}
-     */
-    pan(delta) {
-        const { camera, consumed } = pan(this.#camera, delta);
-
-        this.#camera = camera;
-
-        return { camera, consumed };
-    }
-
-    /**
-     * A Ctrl+wheel event at a point on the surface — a zoom, `wire/camera.js`'s `zoom()`. Renders nothing.
-     *
-     * @returns {{camera: object, consumed: boolean}}
-     */
-    zoom(point, delta) {
-        const { camera, consumed } = zoom(this.#camera, point, delta);
-
-        this.#camera = camera;
-
-        return { camera, consumed };
-    }
-
-    /** One step of a touch screen's two-finger pinch — `wire/camera.js`'s `pinch()`. Renders nothing. */
-    pinch(from, to, factor) {
-        this.#camera = pinch(this.#camera, from, to, factor);
-
-        return this.#camera;
-    }
-
-    /** `notches` wheel notches about the surface's centre — the keyboard's zoom and the zoom buttons'. Renders nothing. */
-    zoomStep(notches) {
-        this.#camera = zoomStep(this.#camera, notches);
-
-        return this.#camera;
-    }
-
-    /** A drag by `dx`, `dy` CSS px — the pointer's, or an arrow key's. Renders nothing. */
-    drag(dx, dy) {
-        this.#camera = panBy(this.#camera, dx, dy);
-
-        return this.#camera;
-    }
-
-    /** The room's drawing surface changed size; a camera still at fit stays at fit. */
-    resize(surface) {
-        this.#camera = resize(this.#camera, surface);
-
-        return this.#camera;
+    /** The viewer's camera acts a page may call (`wire/camera.js`'s `heldCameraActs()`), over the camera this screen holds. */
+    get cameraActs() {
+        return heldCameraActs(() => this.#camera, (camera) => {
+            this.#camera = camera;
+        });
     }
 }
 
@@ -490,12 +442,7 @@ export function startLobbyScreen(client, fetchImpl, clock, log, draw, options) {
         fitLobby: () => screen.fitLobby(),
         focusElevator: () => screen.focusElevator(),
         focusBoard: () => screen.focusBoard(),
-        pan: (delta) => screen.pan(delta),
-        zoom: (point, delta) => screen.zoom(point, delta),
-        pinch: (from, to, factor) => screen.pinch(from, to, factor),
-        zoomStep: (notches) => screen.zoomStep(notches),
-        drag: (dx, dy) => screen.drag(dx, dy),
-        resize: (surface) => screen.resize(surface),
+        ...screen.cameraActs,
         camera: () => screen.camera,
     };
 }
