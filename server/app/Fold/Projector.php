@@ -479,7 +479,10 @@ class Projector
             // card#9416: the session's console URL, as of its NEWEST turn. Written on every newest
             // turn, `null` included: the reporter sends `null` when the bridge has ended, and that
             // must take the link away.
-            $update['console_url'] = $this->consoleUrl($e);
+            //
+            // ⛔ THE PATTERN IS CHECKED HERE, BEFORE THE STORE: the value becomes an `href` on the
+            // drill-down, and the ingest refuses a byte bound and never a pattern (D1 § 12.1 step 10).
+            $update['console_url'] = $e->conforming('console_url', Wire::CONSOLE_URL);
         }
 
         if (! $superseded) {
@@ -498,19 +501,6 @@ class Projector
 
         DB::table('sessions')->where('id', $ref)->update($update);
         $this->touchApplied($ref, $e);
-    }
-
-    /**
-     * D1 § 6.3's `console_url`, or `null`. ⛔ THE PATTERN IS CHECKED HERE, BEFORE THE STORE, because
-     * nothing upstream does: the ingest refuses a byte bound and never a pattern (§ 12.1 step 10), and
-     * the value becomes an `href` on the drill-down. A value that fails it is not stored and is
-     * counted (`format_refused.console_url`, D2 § 7.2) — a conforming reporter drops it first, so a
-     * count here is a reporter that does not, or a value that did not come from one. It is the case
-     * `FoldEvent::conforming()` was generalised from (card#9346), and it goes through it.
-     */
-    private function consoleUrl(FoldEvent $e): ?string
-    {
-        return $e->conforming('console_url', Wire::CONSOLE_URL);
     }
 
     /**

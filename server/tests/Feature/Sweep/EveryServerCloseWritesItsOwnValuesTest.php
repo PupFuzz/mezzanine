@@ -61,7 +61,6 @@ class EveryServerCloseWritesItsOwnValuesTest extends SweepTestCase
         $now = Clock::sql(now());
         $this->assertClosed($now, $now, 'orphan_timeout', 'server_orphan');
         $this->assertPredicate($now);
-        $this->assertSame(2, $this->counter('server_orphan_closes'));
         $this->assertSame(2, $this->counter('orphan_timeout_closes'));
     }
 

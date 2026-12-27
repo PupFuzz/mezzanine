@@ -133,7 +133,7 @@ class SeatTokenReissueRetirementLockOrderTest extends CommittedSeatTestCase
 
         SeatRetirement::$afterBefore = function () use (&$child) {
             if ($child === null) {
-                $child = $this->startCommand('mezzanine:ingest-token:revoke', $this->binding->prefix, '--by=late');
+                $child = $this->startCommand('mezzanine:ingest-token:revoke', $this->token()->prefix, '--by=late');
                 $this->awaitLockWait($child);
             }
         };
@@ -160,7 +160,7 @@ class SeatTokenReissueRetirementLockOrderTest extends CommittedSeatTestCase
         $revoker->beginTransaction();
 
         try {
-            $this->on(self::WRITER_1, fn () => SeatTokens::revoke($this->binding->prefix, 'first'));
+            $this->on(self::WRITER_1, fn () => SeatTokens::revoke($this->token()->prefix, 'first'));
 
             $child = $this->startRetirement();
             $this->awaitLockWait($child);
@@ -190,7 +190,7 @@ class SeatTokenReissueRetirementLockOrderTest extends CommittedSeatTestCase
             $this->assertSame($this->seatRef, (int) $held, 'the seat_state row is not held, so nothing could block');
 
             DB::connection(self::WRITER_2)->statement('SET SESSION innodb_lock_wait_timeout = 1');
-            $result = $this->on(self::WRITER_2, fn () => SeatTokens::revoke($this->binding->prefix, 'urgent'));
+            $result = $this->on(self::WRITER_2, fn () => SeatTokens::revoke($this->token()->prefix, 'urgent'));
 
             $this->assertSame(SeatTokenRevocation::REVOKED, $result->outcome);
             $this->assertSame(['urgent'], $this->revokedBy());
@@ -210,7 +210,7 @@ class SeatTokenReissueRetirementLockOrderTest extends CommittedSeatTestCase
         SeatRetirement::$afterBefore = function () use (&$stamped) {
             if (! $stamped) {
                 $stamped = DB::connection(self::WRITER_1)->table('ingest_tokens')
-                    ->where('id', $this->binding->tokenId)->update(['last_used_at' => '2026-08-26 11:59:59.000']) === 1;
+                    ->where('id', $this->token()->id)->update(['last_used_at' => '2026-08-26 11:59:59.000']) === 1;
             }
         };
 
@@ -221,6 +221,12 @@ class SeatTokenReissueRetirementLockOrderTest extends CommittedSeatTestCase
         $this->assertTrue($stamped, 'nothing was written to the token under the retirement');
         $this->assertSame(SeatRetirementOutcome::RETIRED, $outcome->outcome);
         $this->assertSame(['operator'], $this->revokedBy());
+    }
+
+    /** The one token row the fixture issued the seat, read outside the writers' transactions. */
+    private function token(): object
+    {
+        return DB::connection(self::FIXTURE)->table('ingest_tokens')->where('seat_ref', $this->seatRef)->sole(['id', 'prefix']);
     }
 
     /** @return list<string|null> who revoked each of the seat's tokens, null for an active one */

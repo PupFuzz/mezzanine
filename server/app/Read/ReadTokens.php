@@ -5,7 +5,6 @@ namespace App\Read;
 use App\Fold\Clock;
 use App\Ingest\Counters;
 use App\Ingest\TokenResolver;
-use App\Support\ExceptionFacts;
 use App\Support\RandomToken;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -111,7 +110,9 @@ final class ReadTokens
             return ReadRefusal::tokenExpired((string) $row->expires_at);
         }
 
-        self::touch((int) $row->id, (string) $request->ip());
+        // A failed stamp refuses nothing: this request authenticated. The store being unreachable is not
+        // this case; that raises out of the SELECT above, before any grant is decided.
+        TokenResolver::touch('feed_tokens', (int) $row->id, (string) $request->ip(), 'mezzanine.read: could not record feed token last_used_at');
 
         return new ReadGrant((int) $row->id, (string) $row->prefix, (string) $row->name);
     }
@@ -132,23 +133,5 @@ final class ReadTokens
         ]);
 
         return $token;
-    }
-
-    private static function touch(int $tokenId, string $ip): void
-    {
-        try {
-            DB::table('feed_tokens')->where('id', $tokenId)->update([
-                'last_used_at' => Clock::sql(now()),
-                'last_used_ip' => @inet_pton($ip) ?: null,
-            ]);
-        } catch (\Throwable $e) {
-            // The same posture `App\Ingest\TokenResolver::touch()` takes: bookkeeping that fails
-            // must not refuse a request that authenticated. This is NOT the store-unreachable
-            // case — that one raises out of the SELECT above, before any grant is decided.
-            Log::warning('mezzanine.read: could not record feed token last_used_at', [
-                'token_id' => $tokenId,
-                ...ExceptionFacts::of($e),
-            ]);
-        }
     }
 }

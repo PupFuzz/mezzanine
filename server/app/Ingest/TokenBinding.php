@@ -22,8 +22,6 @@ namespace App\Ingest;
 final class TokenBinding
 {
     public function __construct(
-        public readonly int $tokenId,
-        public readonly string $prefix,
         public readonly int $seatRef,
         public readonly string $seatId,
     ) {}

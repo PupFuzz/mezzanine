@@ -48,12 +48,6 @@ final class BoardPoll
     /** D2 § 7.2 — "a board poll was degraded … and therefore wrote nothing". */
     public const FAILED = 'board_poll_failed';
 
-    /** § 12 — the search endpoint's documented maximum page size; `CandidateRead` owns it. */
-    public const PAGE_SIZE = CandidateRead::PAGE_SIZE;
-
-    /** § 12 — a runaway guard, not a truncation policy; `CandidateRead` owns it. */
-    public const PAGE_CAP = CandidateRead::PAGE_CAP;
-
     /**
      * § 12 — how far back the every-minute read looks. It decides cost and never the winner: a seat
      * whose newest card is older is settled by `settle()`.

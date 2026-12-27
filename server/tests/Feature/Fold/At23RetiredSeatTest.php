@@ -414,8 +414,7 @@ class At23RetiredSeatTest extends SweepTestCase
         $this->deliver($this->cleanTurn());
         $this->fold();
 
-        $message = fn () => new SeatRetired($this->seatRef, self::INSTALL, self::SEAT,
-            Clock::sql(now()), 'operator@aimla', 'decommissioned', 1);
+        $message = fn () => new SeatRetired(self::INSTALL, self::SEAT, Clock::sql(now()), 'decommissioned', 1);
 
         try {
             Outbox::transaction(function () use ($message) {

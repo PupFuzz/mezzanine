@@ -35,7 +35,7 @@ class OutboxRetryTest extends CommittedSeatTestCase
                 $attempt++;
 
                 Outbox::enqueue(new SeatRetired(
-                    $this->seatRef, $this->install(), $this->seat(), '2026-08-26 12:00:00.000', 'suite', 'attempt '.$attempt, 1,
+                    $this->install(), $this->seat(), '2026-08-26 12:00:00.000', 'attempt '.$attempt, 1,
                 ));
 
                 if ($attempt === 1) {

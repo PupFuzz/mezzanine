@@ -129,7 +129,7 @@ class OneSeatIdentityPrimitiveTest extends TestCase
         $this->assertSame([['seatId' => self::SEAT, 'remaining' => 0]], $revoked->revoked);
 
         // retirement, and the state delta and the announcement it publishes — read through
-        // `SeatObject::forSeatRef()`, which answering null would turn into no delta at all
+        // `SeatObject::forSeatRef()`, which has to find a seat in no room
         $outbox = (int) DB::table('feed_outbox')->max('id');
         $this->assertSame(0, Artisan::call('mezzanine:retire', ['--seat' => self::SEAT, '--by' => 'suite', '--reason' => 'T21']), Artisan::output());
         $this->assertNotNull(DB::table('seats')->where('id', $issued->seatRef)->value('retired_at'));

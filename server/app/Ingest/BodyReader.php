@@ -24,7 +24,7 @@ final class BodyReader
     private const INFLATE_CHUNK = 1024;
 
     /**
-     * @return array{array<mixed>, string}|Refusal [decoded batch, raw json] or the refusal
+     * @return array<mixed>|Refusal the decoded batch, or the refusal
      */
     public function read(Request $request): array|Refusal
     {
@@ -136,7 +136,7 @@ final class BodyReader
         // must be reachable even for a batch that is wrong in other ways". `{}` is refused
         // either way — it is `400 unsupported_schema_version` naming the accepted set instead of
         // `400 malformed_body`, which is the answer a stuck seat can act on.
-        return [(array) $decoded, $raw];
+        return (array) $decoded;
     }
 
     /**

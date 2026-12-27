@@ -622,7 +622,7 @@ class StateRecompute
         $todo = DB::table('seat_state')->where('seat_ref', $seatRef)
             ->first(['todo_title', 'todo_as_of', 'reporter_version']);
 
-        if ($todo !== null && $todo->todo_title !== null
+        if ($todo->todo_title !== null
             && SchemaVersions::reporterAtLeast($todo->reporter_version, SchemaVersions::TODO_AND_BOARD_DECLARATION_FROM)) {
             return [
                 'task_title' => $todo->todo_title,

@@ -113,11 +113,9 @@ final class TokenResolver
             return Refusal::unauthenticated();
         }
 
-        $this->touch((int) $row->token_id, $ip);
+        self::touch('ingest_tokens', (int) $row->token_id, $ip, 'mezzanine.ingest: could not record token last_used_at');
 
         return new TokenBinding(
-            tokenId: (int) $row->token_id,
-            prefix: (string) $row->prefix,
             seatRef: (int) $row->seat_ref,
             seatId: (string) $row->seat_id,
         );
@@ -171,16 +169,19 @@ final class TokenResolver
      * Best-effort, and outside the ingest transaction on purpose: `last_used_at` answers "is this
      * credential in use, and from where", which is a rotation question, not a correctness one. A
      * failure to write it must never cost a batch, so it is not allowed to abort anything.
+     *
+     * The read plane's tokens are stamped through it too (`App\Read\ReadTokens`); `$failure` is the log
+     * line the calling plane writes when the stamp fails.
      */
-    private function touch(int $tokenId, string $ip): void
+    public static function touch(string $table, int $tokenId, string $ip, string $failure): void
     {
         try {
-            DB::table('ingest_tokens')->where('id', $tokenId)->update([
+            DB::table($table)->where('id', $tokenId)->update([
                 'last_used_at' => Clock::sql(now()),
                 'last_used_ip' => @inet_pton($ip) ?: null,
             ]);
         } catch (\Throwable $e) {
-            Log::warning('mezzanine.ingest: could not record token last_used_at', [
+            Log::warning($failure, [
                 'token_id' => $tokenId,
                 ...ExceptionFacts::of($e),
             ]);

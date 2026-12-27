@@ -33,13 +33,6 @@ final class Publisher
     {
         $object = SeatObject::forSeatRef($seatRef, Clock::toMs(Clock::sql(now())));
 
-        if ($object === null) {
-            // Unreachable through the three writers — each holds a `seat_state` row it just
-            // wrote — and NOT defended against beyond this: returning is what a caller with no
-            // seat can honestly do, and raising here would take down a fold pass over a message.
-            return;
-        }
-
         Outbox::enqueue(SeatDelta::between($before, $after, $object));
     }
 

@@ -316,10 +316,6 @@ final class Sweep
         // one write.
         Predicates::record($seatRef, 'call_closed_by_wire', false, $nowSql, $due->count());
 
-        // TWO COUNTERS FOR ONE CLOSE, AND § 7.2 SAYS WHY: `orphan_timeout_closes` is D1's LEDGER
-        // rule and `server_orphan_closes` is this sweeper's EXECUTION of it, "counted separately
-        // because a divergence between them means the sweeper is not running".
-        Counters::seat($seatRef, 'server_orphan_closes', $due->count());
         Counters::seat($seatRef, 'orphan_timeout_closes', $due->count());
 
         $this->recompute->forSeat(

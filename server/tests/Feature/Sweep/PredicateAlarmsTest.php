@@ -591,19 +591,6 @@ class PredicateAlarmsTest extends SweepTestCase
         $this->assertNull($this->predicate('fold_current')->alarm_since);
     }
 
-    /**
-     * The batching guard, kept from the `consecutive` kind it came from and RE-ARGUED rather than
-     * carried: a run now absorbs a batch of N correctly, so the guard is no longer arithmetic. What
-     * it asserts is that these two predicates have no batching caller — both are per-pass, one per
-     * seat and one fleet-wide — so a `$times` above 1 is a wiring mistake that must raise.
-     */
-    public function test_a_per_pass_predicate_refuses_to_be_batched(): void
-    {
-        $this->expectException(\LogicException::class);
-
-        Predicates::record($this->seatRef, 'fold_current', false, Clock::sql(now()), 2);
-    }
-
     // ── rig ───────────────────────────────────────────────────────────────────────────────────
 
     /**

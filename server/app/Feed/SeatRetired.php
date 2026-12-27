@@ -36,11 +36,9 @@ final class SeatRetired implements FeedMessage
     use FeedEnvelope;
 
     public function __construct(
-        public readonly int $seatRef,
         public readonly string $installId,
         public readonly string $seatId,
         public readonly string $retiredAt,
-        public readonly string $retiredBy,
         public readonly string $retiredReason,
         public readonly int $stateVersion,
     ) {}
