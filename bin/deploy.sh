@@ -3647,8 +3647,7 @@ gate_a11_trusted_proxies() {
 
 # gate_a12_target_lockfile <sha> — A12's TARGET-TREE half. HOST-FREE: server/package-lock.json at <sha>,
 # and the npm floor its lockfileVersion implies, published as A12_LOCK_VERSION and A12_NPM_FLOOR
-# for gate_a12_asset_lockfile to compare. It refuses a release
-# with no lockfile, and one whose lockfileVersion it cannot map: each a property of the tree alone.
+# for gate_a12_asset_lockfile to compare. It refuses a release with no lockfile, and one whose lockfileVersion it cannot map: each a property of the tree alone.
 gate_a12_target_lockfile() {
   local SHA="$1"
   # A12 — a lockfile for the asset build. `npm ci` is used below and requires one; more to the
@@ -3676,9 +3675,10 @@ gate_a12_target_lockfile() {
   # 2026-09-19): "1: The lockfile version used by npm v5 and v6. … 2: The lockfile version used by
   # npm v7 and v8. Backwards compatible to v1 lockfiles. 3: The lockfile version used by npm v9 and
   # above. Backwards compatible to npm v7." So 3 implies npm >= 7. No npm below 7 was RUN against it by
-  # this repository. 3 is the only version this project's lockfile has ever had. A lockfileVersion this
-  # mapping does not name — none, a 1, a 2, a non-number, a 4 — is REFUSED rather than guessed at, in the same direction A6 refuses a PHP
-  # constraint it cannot evaluate: a guess that is wrong is discovered inside the window.
+  # this repository. 3 is the version this project's lockfile has. A lockfileVersion this mapping does
+  # not name — none, a 1, a 2, a non-number, a 4 — is REFUSED rather than guessed at, in the same
+  # direction A6 refuses a PHP constraint it cannot evaluate: a guess that is wrong is discovered
+  # inside the window.
   lock_version="$(printf '%s\n' "$lock" | npm_lockfile_version)"
   case "$lock_version" in
     3) npm_floor=7 ;;
