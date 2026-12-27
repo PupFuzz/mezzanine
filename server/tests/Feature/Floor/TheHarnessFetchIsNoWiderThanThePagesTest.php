@@ -22,7 +22,7 @@ use Tests\TestCase;
  *
  * ⛔ THE LOADER IS DRIVEN OVER THE REAL `livePage()` WITH A REAL `Response`. `node` has the WHATWG
  * `Response`; the probe's global `fetch` answers with one, so what reaches `live-page.js` is what the
- * browser hands it, and the loader's result is compared tile-image for tile-image with `readTileset`
+ * browser hands it, and the loader's result is compared tile for tile with `readTileset`
  * over the same bytes with no fetch in between.
  */
 class TheHarnessFetchIsNoWiderThanThePagesTest extends TestCase
@@ -78,9 +78,9 @@ class TheHarnessFetchIsNoWiderThanThePagesTest extends TestCase
 
         $this->assertSame(array_keys($this->payload()), array_keys($out['direct']), 'the probe did not read every tileset');
 
-        foreach ($out['direct'] as $url => $images) {
-            $this->assertIsArray($images, "{$url} does not decode with no fetch at all — the fixture, not the page, is broken: ".json_encode($images));
-            $this->assertNotSame([], $images, "{$url} decodes to no images — a comparison over it would prove nothing");
+        foreach ($out['direct'] as $url => $tiles) {
+            $this->assertIsArray($tiles, "{$url} does not decode with no fetch at all — the fixture, not the page, is broken: ".json_encode($tiles));
+            $this->assertNotSame([], array_filter($tiles), "{$url} decodes to no tiles — a comparison over it would prove nothing");
 
             $held = $out['held'][$url] ?? null;
 
@@ -90,8 +90,8 @@ class TheHarnessFetchIsNoWiderThanThePagesTest extends TestCase
                 continue;
             }
 
-            if ($held['images'] !== $images) {
-                $defects[] = "{$url}: images over the page fetch differ from readTileset over the same bytes";
+            if ($held['tiles'] !== $tiles) {
+                $defects[] = "{$url}: tiles over the page fetch differ from readTileset over the same bytes";
             }
         }
 
@@ -114,7 +114,7 @@ class TheHarnessFetchIsNoWiderThanThePagesTest extends TestCase
      * Every tileset the shipped default map names, read from `resources/floor/default.tmj` on every run —
      * the files the page actually fetches — keyed by the URL the asset route serves each at.
      *
-     * @return array<string, array{url: string, status: int, text: string}>
+     * @return array<string, array{url: string, status: int, text: string, ids: list<int>}>
      */
     private function payload(): array
     {
@@ -124,10 +124,18 @@ class TheHarnessFetchIsNoWiderThanThePagesTest extends TestCase
 
         foreach ($map['tilesets'] ?? [] as $entry) {
             $url = '/art/floor/'.$entry['source'];
+            $text = (string) file_get_contents($root.'/'.$entry['source']);
+            $ids = [];
+
+            foreach (simplexml_load_string($text)->tile as $tile) {
+                $ids[] = (int) $tile['id'];
+            }
+
             $out[$url] = [
                 'url' => $url,
                 'status' => 200,
-                'text' => (string) file_get_contents($root.'/'.$entry['source']),
+                'text' => $text,
+                'ids' => $ids,
             ];
         }
 

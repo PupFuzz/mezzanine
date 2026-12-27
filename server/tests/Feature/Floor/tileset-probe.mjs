@@ -4,7 +4,7 @@
  * dependencies, no DOM.
  *
  * stdin  — `{ "tilesets": [ { "url": "/art/floor/…", "text": "<the file>", "ids": [ … ] } ] }`
- * stdout — one entry per tileset: `{ ok, error, images, offset, tilewidth, tileheight,
+ * stdout — one entry per tileset: `{ ok, error, offset, tilewidth, tileheight,
  *          tiles: { "<id>": <tile()> } }`, every id asked for, in order.
  */
 
@@ -23,7 +23,6 @@ console.log(JSON.stringify(payload.tilesets.map(({ url, text, ids }) => {
         return {
             ok: true,
             error: null,
-            images: [...tileset.images].sort(),
             offset: tileset.offset,
             tilewidth: tileset.tilewidth,
             tileheight: tileset.tileheight,
