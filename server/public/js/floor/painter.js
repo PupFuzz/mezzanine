@@ -571,7 +571,6 @@ export function createPainter({ characters, themes = {}, failed, select, ride = 
 
                     break;
                 }
-                case 'bar':
                 case 'gauge-bar':
                     node('rect', { x: e.x, y: e.y, width: e.w, height: e.h, class: 'gauge-track' }, g);
                     node('rect', { x: e.x, y: e.y, width: e.w * (e.pct / 100), height: e.h, class: 'gauge-fill' }, g);
