@@ -1,19 +1,20 @@
 #!/usr/bin/env bash
-# ── VENDORED from coord 0.81.0 — the selftest of the dependency-advisory audit's Packagist source. A body edit reds bin/vendor-pin-check.sh until declared below. ──
+# ── VENDORED from coord 0.89.0 — the selftest of the dependency-advisory audit's Packagist source. A body edit reds bin/vendor-pin-check.sh until declared below. ──
 #
 #   upstream repo     PupFuzz/agent-board-framework  (PRIVATE — a public CI runner cannot clone it)
 #   upstream path     plugins/coord/templates/security/dependency-audit-sources.selftest.sh
-#   vendored from     e73e10f5cac7779b642f6f00bca0b6fc7dfcbb19   (marketplace, the v0.81.0 release merge)
-#   plugin version    coord 0.81.0
-#   upstream sha256   f7dfd5ed5254f0eeddfaa027856eda9d2ea8773e25d9c88e82a4a132a061f817
+#   vendored from     5aed714d194868ca3d864a90c08844feffabdbc8   (marketplace, the v0.89.0 release merge)
+#   plugin version    coord 0.89.0
+#   upstream sha256   e3ce05e2bb2ff5a3c751ddc504f40b69361a4c8c759a9f8f8ddce09b22f5a291
 #
 # That sha256 is the WHOLE upstream file; `bin/vendor-pin-check.sh` pins the BODY (from the first
 # line that is neither blank nor a comment), which is a different figure. Re-derive this one
-# against a marketplace clone:   git show e73e10f5:plugins/coord/templates/security/dependency-audit-sources.selftest.sh | sha256sum
+# against a marketplace clone:   git show 5aed714d:plugins/coord/templates/security/dependency-audit-sources.selftest.sh | sha256sum
 #
 # DECLARED LOCAL EDITS — one, a REMOVAL, so it leaves no text for a fragment to name and the body pin
 # alone holds it: the legs over the audit run itself (which rows red, fail-closed reads,
-# who is asked, the blind-to count, the range, aliases). The identity legs are upstream's.
+# who is asked, the blind-to count, the range, aliases, the judging helper's error arms). The
+# identity legs are upstream's.
 #
 # RUN IT WITH THIS REPOSITORY'S WORKFLOW DIRECTORY, which is not where upstream's default looks:
 #     bash bin/dependency-audit-sources.selftest.sh --workflows .github/workflows

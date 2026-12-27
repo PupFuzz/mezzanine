@@ -230,7 +230,12 @@ jobs:
       # the release section set and scope line. Drop it and every PR is judged as a release again,
       # which the linter announces in this step's log. The AUTHOR TYPE is GitHub's own `User` |
       # `Bot` | `Organization`, and a `Bot` PR is not asked for `Built:` / `**Coordinated in:**`;
-      # nothing else is waived. `edited` fires on a retitle too, so a PR retitled to or from a
+      # nothing else is waived. The AUTHOR ID is the account's numeric id: where the PR's base carries
+      # `.github/coord-agent-app.json`, a `Bot` that file lists is not waived either, because it writes
+      # for agents. Without that file the id changes nothing. The next line is upstream's marker for a
+      # copy that passes the id:
+      # agent-app-rule: 1
+      # `edited` fires on a retitle too, so a PR retitled to or from a
       # release is re-judged. The variable names are upstream's, which is why they carry its `COORD_` prefix.
       # ⛔ MEZZANINE HOLDS A CHANGE PR TO THE RELEASE SECTION SET TOO, AND THE SECOND RUN BELOW IS WHAT
       # ENFORCES IT (seat ruling on #298). The titled run judges a change PR by the every-PR rules
@@ -256,6 +261,7 @@ jobs:
         env:
           COORD_PR_BODY: ${{ github.event.pull_request.body }}
           COORD_PR_AUTHOR_TYPE: ${{ github.event.pull_request.user.type }}
+          COORD_PR_AUTHOR_ID: ${{ github.event.pull_request.user.id }}
           COORD_PR_TITLE: ${{ github.event.pull_request.title }}
           COORD_PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PR_NUMBER: ${{ github.event.pull_request.number }}

@@ -60,7 +60,7 @@
 # ⭐ ONE VENDORED SET HAS NO PIN. `bin/dependency-audit-fixtures/*` has NO row here: those files are JSON
 # and lockfiles, with no header, so the body rule this script derives has nothing to anchor on.
 # Upstream's selftest carries no per-fixture sha256 either, so no check compares those files to the
-# source. Each was byte-identical to coord 0.81.0's `templates/security/fixtures/` when vendored, except
+# source. Each was byte-identical to coord 0.89.0's `templates/security/fixtures/` when vendored, except
 # the README, which names this path and drops the rows for the fixtures this repository does not carry.
 #
 # Usage: bash bin/vendor-pin-check.sh              # check every manifest row (exit 1 on drift)
@@ -90,15 +90,15 @@ ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 MANIFEST=(
   "bin/promote-cards-by-token|e2f131f796baa93a5aa9cec620969bcaa21ac7fe|796695b361003301c8b79f3f9606d6bcb5f4b002faa44f2b4120f687aa0ac973|#"
   "bin/promote-cards-by-token.selftest.sh|e2f131f796baa93a5aa9cec620969bcaa21ac7fe|92e576bc9e5de26b58a550b7bccb1dd78bb6102dee5b554fefb3340580fa0ebf|#"
-  "bin/pr-body-lint.py|coord 0.81.0 @ e73e10f5cac7779b642f6f00bca0b6fc7dfcbb19|a22f3097a808511af15ebdf7ee6abfa53a2b69521af364a3bb19fbd4b27af949|#"
-  ".github/workflows/dependency-audit.yml|coord 0.81.0 @ e73e10f5cac7779b642f6f00bca0b6fc7dfcbb19|8a67101d6b718da23f52f0155118dfecbefbb84f3ae5c7064b904a5b86af8230|#"
-  ".github/workflows/dependency-ref-matrix.yml|coord 0.81.0 @ e73e10f5cac7779b642f6f00bca0b6fc7dfcbb19|7b743f808d37fff5da39ea3617ae3654224ff637377b86ef40ab00c115a14591|#"
-  "bin/dependency-audit.selftest.sh|coord 0.81.0 @ e73e10f5cac7779b642f6f00bca0b6fc7dfcbb19|51b2ca1be99b9d04764b743cd1d4f56aecde74cf446cb6f24d44b2ac819416d2|#"
-  "bin/dependency-audit-sources.selftest.sh|coord 0.81.0 @ e73e10f5cac7779b642f6f00bca0b6fc7dfcbb19|bfc97324bcabbe35a7fd9c34c3cb981b8cc5257336b7caacde93eb89a57c7362|#"
-  "bin/dependency-selftest-lib.sh|coord 0.81.0 @ e73e10f5cac7779b642f6f00bca0b6fc7dfcbb19|b8a1a54983050257981fe49f3e61bbb9268fab5f0eb981ae1be1a09746dcb3f4|#"
-  ".github/workflows/dependency-advisory-notices.yml|coord 0.81.0 @ e73e10f5cac7779b642f6f00bca0b6fc7dfcbb19|1f9ff54767fe1dc64ecf52143249010156d607805685be95b2bf90acd8585120|#"
-  "bin/dependency-advisory-notices.selftest.sh|coord 0.81.0 @ e73e10f5cac7779b642f6f00bca0b6fc7dfcbb19|c6066258f6acddfb932d244e7fb850783ed5c093e21d3900369f6f42f04270a2|#"
-  "bin/dependency-advisory-notices-shape.selftest.sh|coord 0.81.0 @ e73e10f5cac7779b642f6f00bca0b6fc7dfcbb19|4f60270f4c02ff503a35361d67cdb28e05d64f98e6ec5ea973c41faf3d7bccd4|#"
+  "bin/pr-body-lint.py|coord 0.89.0 @ 5aed714d194868ca3d864a90c08844feffabdbc8|4493a446a6a7183a4535f38b0d2e164ceb8187c2ac43406a13f833d2313b7ed1|#"
+  ".github/workflows/dependency-audit.yml|coord 0.89.0 @ 5aed714d194868ca3d864a90c08844feffabdbc8|6f375305c2120b7ff0989551e9948d2fba872528cef7d0ff34c1acc3cafed7d8|#"
+  ".github/workflows/dependency-ref-matrix.yml|coord 0.89.0 @ 5aed714d194868ca3d864a90c08844feffabdbc8|2e19785ca76c6efddff7742cd7a468955c6d5584b95b257aa7da9c9678d04bd4|#"
+  "bin/dependency-audit.selftest.sh|coord 0.89.0 @ 5aed714d194868ca3d864a90c08844feffabdbc8|3bfbfe820b1289efd2f466760df2b2da111442d0e2b82a33a1deb248cdd2f593|#"
+  "bin/dependency-audit-sources.selftest.sh|coord 0.89.0 @ 5aed714d194868ca3d864a90c08844feffabdbc8|bfc97324bcabbe35a7fd9c34c3cb981b8cc5257336b7caacde93eb89a57c7362|#"
+  "bin/dependency-selftest-lib.sh|coord 0.89.0 @ 5aed714d194868ca3d864a90c08844feffabdbc8|736899bb95603708338ac1318d70791d05dc3354f66e0135b83652ed271cba77|#"
+  ".github/workflows/dependency-advisory-notices.yml|coord 0.89.0 @ 5aed714d194868ca3d864a90c08844feffabdbc8|1f9ff54767fe1dc64ecf52143249010156d607805685be95b2bf90acd8585120|#"
+  "bin/dependency-advisory-notices.selftest.sh|coord 0.89.0 @ 5aed714d194868ca3d864a90c08844feffabdbc8|c6066258f6acddfb932d244e7fb850783ed5c093e21d3900369f6f42f04270a2|#"
+  "bin/dependency-advisory-notices-shape.selftest.sh|coord 0.89.0 @ 5aed714d194868ca3d864a90c08844feffabdbc8|4f60270f4c02ff503a35361d67cdb28e05d64f98e6ec5ea973c41faf3d7bccd4|#"
   ".github/workflows/dl-traceability.yml|coord 0.81.0 @ e73e10f5cac7779b642f6f00bca0b6fc7dfcbb19|f1701aff7752dad7a0c2144f6124ce978ffd4b58a9e609e7e1e12310213a5ac9|#"
   "server/public/js/vendor/three/three.module.js|three 0.187.0 @ 7e89746a687bb88271253698fa108b1dd59825d0 (npm, r187)|104f56145899722094556490d787aae0617cc2fc3382f31df02d724ea1aee341|//"
   "server/public/js/vendor/three/three.core.js|three 0.187.0 @ 7e89746a687bb88271253698fa108b1dd59825d0 (npm, r187)|613e370f76638fdef83926642bf256dc9615684922de1ce1f63a8583e5d78578|//"
@@ -127,9 +127,9 @@ FRAGMENTS=(
   "bin/promote-cards-by-token|card#12260 site (4), the flat-write comment without its thread number|Ratified flat write contract, upstream's;"
   "bin/promote-cards-by-token.selftest.sh|card#12260, a fixture subject citing ref #N|(card#101, ref #9)"
   "bin/promote-cards-by-token.selftest.sh|card#12260, a fixture subject citing ref #N|(card#5085, ref #148)"
-  "bin/pr-body-lint.py|card#12325 (1), the release-scope measurement sentence without the impl repo's name|repo's feature PRs card#10493 lists each spent a review finding on"
-  "bin/pr-body-lint.py|card#13794 (1), the release-headings comment without the impl repo's name|a fleet impl repo's shape guard requires"
-  "bin/pr-body-lint.py|card#13794 (1), the merge-instruction bullet without the other team's repository|body (a fleet impl repo's release PR, PupFuzz/kanban-board#592)"
+  "bin/pr-body-lint.py|card#13794 (1), the release-scope measurement sentence without the template's domain word|/ \`## Boundary check\` / \`## CI action-pin resync"
+  "bin/pr-body-lint.py|card#13794 (1), the release-headings comment without the template's domain word|# \`## Boundary check\` and \`## CI action-pin resync check\` at level 2"
+  "bin/pr-body-lint.py|card#13794 (1), the headings-file format docstring without the template's domain word|AS IT APPEARS AFTER \`## \` — \`Boundary check\`,"
   "bin/promote-cards-by-token.selftest.sh|card#11527, the foreign-card / 403 / read-before-write cases|9c. A 403 card read is judged"
   ".github/workflows/dependency-audit.yml|(1) the pinned osv-scanner install step|SHA256=ca69b3d3cd08f889a49dc0a383122f71cc528b83803671df5fd874d97485b108"
   ".github/workflows/dependency-audit.yml|(2) the CUSTOMIZE ZONE's pointer to this repo's selftest path|runs verbatim (bin/dependency-audit.selftest.sh"

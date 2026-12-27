@@ -7,33 +7,32 @@
 # holds that claim to a sha256 so it cannot quietly stop being true.
 #
 #   DECLARED LOCAL EDITS — this is the COMPLETE list. Anything else below is a defect.
-#     (1) card#12325, extended by card#13794 — no private name. Upstream names another team's
-#         private implementation repository, the organisation holding another, and a heading of
-#         one's PR template; this public repository carries none of them. The sites: the ⛔
-#         RELEASE-SCOPE block's measurement sentence, the line carrying `repo's feature PRs
-#         card#10493 lists each spent a review finding on` ("a fleet impl repo"); the same block's
-#         merge-instruction bullet, which cites the other team's PR as `a fleet impl repo's
-#         release PR` rather than by its repository and number; the
-#         comment above `RELEASE_HEADINGS_FILE`, the line carrying `a fleet impl repo's shape guard
-#         requires`; and `read_release_headings`' docstring. Every heading upstream spells with that
-#         template's domain word is `Boundary check` here. Comments and docstrings only — no rule
-#         and no output moves.
+#     (1) card#13794 — no heading of another team's PR template. Upstream spells that template's
+#         boundary-check heading with a domain word; every site spells it `Boundary check` here. The
+#         sites: the ⛔ RELEASE-SCOPE block's measurement sentence, the line carrying
+#         "/ `## Boundary check` / `## CI action-pin resync"; the comment above
+#         `RELEASE_HEADINGS_FILE`, the line carrying "# `## Boundary check` and `## CI action-pin
+#         resync check` at level 2"; and `read_release_headings`' docstring, whose first line of the
+#         format carries "AS IT APPEARS AFTER `## ` — `Boundary check`,". Comments and docstrings
+#         only — no rule and no output moves.
+#     Retired at the v0.89.0 re-vendor: the edits replacing other teams' repository and organisation
+#     names (card#12325, card#13794). Upstream's own text no longer carries them.
 #     Retired at the v0.77.0 re-vendor: card#12260's edit, the ratification sentence without its
 #     coordination-thread number. Upstream's own sentence no longer carries the number.
 #
 #   upstream repo     PupFuzz/agent-board-framework  (PRIVATE — a public CI runner cannot clone it,
 #                     which is why this is a vendored copy and not an install step)
 #   upstream path     plugins/coord/templates/bin/pr-body-lint.py
-#   vendored from     e73e10f5cac7779b642f6f00bca0b6fc7dfcbb19   (marketplace, the v0.81.0 release merge)
-#   plugin version    coord 0.81.0
-#   upstream sha256   2d49635b0c9dd3c78e4d0c81dd4c8b1fe76f3850e7ae1c5fe5df431883e8f818
+#   vendored from     5aed714d194868ca3d864a90c08844feffabdbc8   (marketplace, the v0.89.0 release merge)
+#   plugin version    coord 0.89.0
+#   upstream sha256   033388d9ca6a6fc2e303199c5903ffa9d19e6786028f2e45fc9205abfa277165
 #
 # ⚠ THAT sha256 IS THE WHOLE UPSTREAM FILE AND IS **NOT** THE FIGURE `bin/vendor-pin-check.sh` PINS,
 # which is the BODY — this header excluded — and therefore a different number. Two figures, two
 # questions, so neither can be substituted for the other. Re-derive this one against a marketplace
 # clone (an agent's machine has one; a runner does not):
 #
-#   git show e73e10f5:plugins/coord/templates/bin/pr-body-lint.py | sha256sum
+#   git show 5aed714d:plugins/coord/templates/bin/pr-body-lint.py | sha256sum
 #
 # and re-derive the body pin with the command `bin/vendor-pin-check.sh` prints on a red.
 #
@@ -149,11 +148,11 @@ STANDARD USED TO REQUIRE. A PR body carries no `FROM:` / `TO:` attribution line,
 (operator, 2026-09-11, card#9229 → card#9073 leg E). Those lines are the COORDINATION channel's —
 an issue body and a comment still carry them, unchanged, and the coord plugin's
 `docs/protocol-spec.md` § Addressing owns the rule for all three surfaces. A PR is attributed by
-the ROSTER'S REPO BINDING instead (the coordination repo → pm; an impl repo → the seat whose roster
+the ROSTER'S REPO BINDING instead (the coordination repo → the PM seat; an impl repo → the seat whose roster
 entry owns it), which is what `templates/bin/handoff-check.py`'s `attribute_pr` now reads and what
 the coordination repo's protocol-integrity Action now enforces on `pull_request_target`. The pair
 that discriminates this rule is one PR again: fw#891's body as it stood at `2026-09-10T14:08:53Z`
-(it opened on `FROM: pm`) against the same body after the operator's ruling.
+(it opened on a `FROM:` line) against the same body after the operator's ruling.
 
 ⛔ A BOT-AUTHORED PR IS EXEMPT FROM THE TWO AUDIT ROWS — AND FROM `origin-missing` AND
 `design-approved-missing`, FOR THE SAME REASON (card#11037) — AND FROM NOTHING ELSE (card#9927). A
@@ -184,6 +183,16 @@ add when an adopter installs a bot this repo has never heard of. The coordinatio
 and it states the fleet fact that makes the exemption safe here too: agents post through a SHARED
 PAT and come back `user.type: "User"`, so no agent-authored PR is exempted by this.
 
+⛔ THE INSTALL'S OWN GITHUB APP IS NOT AN EXEMPT BOT. Agents that write through it open PRs whose
+author is of type `Bot`. A repo they write to lists the app's bot user id in
+`.github/coord-agent-app.json`, `{"bot_user_ids": [<n>]}`. `judged_author_type` is where the author's
+id (CI passes it in `COORD_PR_AUTHOR_ID`) is compared with that list, and `read_agent_app_ids` reads
+the file from the BASE of the PR's merge commit, so a PR cannot edit itself into the exemption. A
+repo without the file is judged as this block describes above. With the file, every doubt withholds
+the exemption: no author id, a file that cannot be read as that object, or a checkout that has the
+file and no base commit to read it from (`fetch-depth: 1`). One case escapes: in such a checkout, a PR
+that deletes the file is judged as in a repo without it, because no trace of the list is left there.
+
 AND IT FAILS CLOSED, WHICH IS THE ONLY DIRECTION AVAILABLE TO A PROVENANCE CHECK. Nothing but the
 exact string `Bot` is a bot: no author at all (a `--body-file` run from a terminal, and every
 caller that passes none), a variable that is unset, an empty or
@@ -195,8 +204,8 @@ red the author can see, never a silent pass.
 
 ⛔ THE RELEASE STANDARD JUDGES RELEASE PRs, AND ONLY THEM (card#10493). `ALLOWED_H2`'s members are
 RELEASE nouns — `Bundled` and `Release artifacts` mean nothing on a feature PR — so while every
-rule ran on every body, a feature PR failed this lint BY CONSTRUCTION. Measured: a fleet impl
-repo's feature PRs card#10493 lists each spent a review finding on
+rule ran on every body, a feature PR failed this lint BY CONSTRUCTION. Measured: the
+adopting repo's feature PRs card#10493 lists each spent a review finding on
 `heading-not-allowed` for `## Summary` / `## Boundary check` / `## CI action-pin resync
 check`, headings that repo's own PR template and shape guard REQUIRE. A non-release PR's section
 shape is its repo's to define, so only the rules that model that SHAPE are scoped:
@@ -205,9 +214,9 @@ shape is its repo's to define, so only the rules that model that SHAPE are scope
     section shape.
   * RELEASE ONLY TOO — `merge-instruction` (card#13034), for a different reason: it is § PR body's
     merge-method note, which names the release case, and every instance measured was a release
-    body (a fleet impl repo's release PR, PupFuzz/kanban-board#592). A feature PR in this fleet is
-    often ABOUT merge tooling, so its body names merge methods as its subject; the rule was scoped
-    to the release PR on that ground.
+    body (one adopting repo's release PR, and PupFuzz/kanban-board#592). A feature PR in this fleet is often
+    ABOUT merge tooling, so its body names merge methods as its subject; the rule was scoped to the
+    release PR on that ground.
   * EVERY PR — everything else. `banned-opener` and `live-state-reading` are § PR body's OUT table,
     and the OUT table's relocations (narration, the audit trail, findings and readings go to the
     review-request round) bind every PR body whatever its section shape — § PR body says so, and
@@ -246,12 +255,12 @@ the CI of every repo that has adopted `templates/workflows/pr-body-lint.yml`, on
 / synchronize, and as the same command in `coord-preflight`; (2) inside the review path, where
 `hooks/bin/review-prep.py` loads it as a module and transports its answer into the digest
 `coord-review prepare` builds — the same delegation, for the same reason, that `review-prep`
-already applies to `ci-read`; and (3) in `coord-post`'s PR-body pre-flight, through
-`coord_protocol.pr_body_findings`. A second implementation of one verdict is the divergence canon
-#5 forbids, and it would be the divergence that matters here (two answers to "does this body meet
+already applies to `ci-read`; (3) in `coord-post`'s PR-body pre-flight, through
+`coord_protocol.pr_body_findings`; and (4) in `coord-build finish`, before it opens a PR. A second
+implementation of one verdict is the divergence canon #5 forbids, and it would be the divergence that matters here (two answers to "does this body meet
 the standard", one of them green). ONE INPUT BESIDES THE BODY AND TITLE CAN MOVE THE VERDICT: the
-repo's declared release headings (`RELEASE_HEADINGS_FILE`). Consumers (1) and (2) both read that
-file and both parse it with `parse_release_headings`; `findings()`'s docstring names what each
+repo's declared release headings (`RELEASE_HEADINGS_FILE`). Consumers (1), (2) and (4) read that
+file and parse it with `parse_release_headings`; `findings()`'s docstring names what each
 caller passes for it.
 
 ⛔ SO IT IS A SINGLE SELF-CONTAINED FILE, IMPORTING NOTHING BUT THE STDLIB, AND THE FENCE TRACKER
@@ -311,7 +320,7 @@ also the merge gate's reader, and the two must not disagree.
   * **`live-state-reading` judges its CLOSED shape table and nothing else.** A CI / push / base
     claim in words no shape matches PASSES here, so a green says only that no line matched one
     of those shapes. Named residues, each pinned by a driven row in the selftest: a base other
-    than `dev` or `main` (`3 commits behind release`) is NOT judged — pm ruling on card#9073 leg
+    than `dev` or `main` (`3 commits behind release`) is NOT judged — PM ruling on card#9073 leg
     B-2, and the table is not to be widened with a pattern; markdown emphasis BETWEEN a shape's
     words (`CI is **green** at <sha>`) is not judged, because no decoration is stripped inside a
     line; a reading split across table cells is not judged, because no shape crosses a `|`. And,
@@ -352,70 +361,18 @@ import argparse
 import json
 import os
 import re
+import shutil
+import subprocess
 import sys
 import traceback
 
 # VENDOR-BEGIN(stdio-encoding)
-# GENERATED — do not edit; source: plugins/coord/_vendor/stdio-encoding.py.txt; regenerate (framework repo only): python3 tools/gen-vendored.py; fragment-sha256: 9107d70a8af83298
+# GENERATED — do not edit; source: plugins/coord/_vendor/stdio-encoding.py.txt; regenerate (framework repo only): python3 tools/gen-vendored.py; fragment-sha256: f6cbed7ced49b9d6
 # jscpd:ignore-start
 def pin_std_streams():
-    """Pin this program's stdout and stderr so no character it writes can KILL the write.
-
-    THE DEFECT THIS ENDS. Python's text streams encode with the `strict` error handler, and
-    outside a UTF-8 locale their codec is the platform's — `cp1252` on the fleet's Windows
-    seat, for a redirected stream as well as for an old console. The first character that
-    codec cannot represent raises `UnicodeEncodeError` *inside* the write, so the process
-    dies with a traceback and the stream it was writing to is left EMPTY. Measured on the
-    tool whose whole subject is refusing empty answers: `git-object-id --help` under
-    `PYTHONIOENCODING=cp1252` exits 1 with ZERO BYTES on stdout, because the contract it
-    prints contains one `⛔`. A reader who asks a tool what it promises, and is handed
-    nothing, reads that as "the tool has nothing to say" — the wrong-population zero,
-    produced by the help path of the tool written to forbid it.
-
-    THREE PROPERTIES, AND EACH IS LOAD-BEARING ON ITS OWN.
-      * `encoding="utf-8"` — the tooling's text IS UTF-8 (arrows, em-dashes, box drawing,
-        accented names come out of coordination data, not out of decoration), so the stream
-        is pinned to the codec that can carry all of it rather than left on whatever the
-        machine's locale happens to be. This is also what makes a redirected stream a FILE
-        of known bytes instead of a file whose encoding depends on which seat produced it.
-      * `errors="backslashreplace"` — the residue after that pin. UTF-8 still cannot encode
-        a LONE SURROGATE, which is exactly what an undecodable byte in a filename becomes
-        once it has been through the filesystem's `surrogateescape` decode, so a program
-        that prints a path it did not choose can still meet a character its stream refuses.
-        The handler makes that one character print as `\\udcXX` and lets the rest of the
-        line through. THE DIRECTION IS THE POINT: an unprintable character must cost its own
-        glyph, never the whole message.
-      * `newline="\\n"` — Windows opens a text stream in TEXT MODE and translates every
-        `\\n` written into `\\r\\n`. Any consumer that captures this program's stdout and
-        compares, splits or evaluates a field then compares a value with a carriage return
-        welded onto it, and the mismatch names nothing. Pinning at the PRODUCER is what lets
-        a reader rely on it, rather than every reader stripping `\\r` for itself.
-
-    WHY THE ERROR HANDLER IS NOT LEFT STRICT once the encoding is pinned: `strict` is the
-    setting that turns an unrepresentable character into NO OUTPUT AT ALL. There is no
-    caller anywhere for whom that is the better answer — a diagnostic that cannot be printed
-    is not a diagnostic — and the two settings are independent, so pinning one and leaving
-    the other is how the crash survives a fix aimed at it. Note that `reconfigure(encoding=)`
-    RESETS the handler to `strict` when `errors=` is omitted (measured, CPython 3.14), which
-    is why the two travel together in one call and never in two — and why NOTHING LATER IN A
-    HOST MAY CALL `reconfigure(encoding=…)` AGAIN. A second such call, however well meant,
-    silently undoes this one on both streams and leaves the program back at the setting that
-    prints nothing; the framework repo's population guard reds on it two ways, statically and
-    by reading the handler the program leaves installed at runtime.
-
-    STDIN IS DELIBERATELY NOT TOUCHED. This is an ENCODE failure — a property of what the
-    program writes — and stdin's decode is a different question with a different right
-    answer per program: a reader that must not corrupt bytes reads `sys.stdin.buffer` and
-    decodes explicitly, and pinning the text layer underneath it would say something about a
-    stream that program never uses.
-
-    A STREAM THAT CANNOT BE RECONFIGURED IS LEFT ALONE, and that is the whole of the failure
-    handling. `reconfigure` exists on a real `TextIOWrapper`; a stream replaced by a test
-    harness, or absent entirely, has neither the method nor the defect. There is no second
-    attempt with fewer arguments, because no stream accepts one of these keywords and
-    refuses another — a fallback rung there would be code for a state that cannot arise, and
-    it would hide the one case worth knowing about by making it look handled.
-    """
+    """Outside a UTF-8 locale one unencodable character raises and leaves the stream empty, and
+    Windows text mode adds a carriage return to every line. Pass `encoding` and `errors` together,
+    and never call `reconfigure(encoding=...)` again: without `errors` it goes back to `strict`."""
     for _stream in (sys.stdout, sys.stderr):
         try:
             _stream.reconfigure(encoding="utf-8", errors="backslashreplace", newline="\n")
@@ -423,18 +380,7 @@ def pin_std_streams():
             pass
 
 
-# THE CALL IS SCOPED TO THE PROGRAM, and the scope is load-bearing. A host in this group can also
-# be a LIBRARY — `coord_credentials.py` is imported by the `coord-gh` / `xproj-gh` / `impl-ro-gh`
-# wrappers, by `git-credential-coord`, by `coord-credential-migrate.py`, by `hooks/bin/_ghcred.py`
-# and by `templates/hooks/coord-merge-guard.py` — and an unconditional call re-pins the IMPORTER's
-# streams as a side effect of the import. Measured: `coord-merge-guard.py` ended at
-# `backslashreplace` when `coord_credentials.py` happened to sit in `~/.local/bin` and at `strict`
-# when it did not, so a program's own stdout was a function of another file's install layout. A
-# module choosing an encoding for a program that never asked is this file's own defect one level
-# up — the caller's stream is the CALLER's to declare — and a pin that arrives only sometimes is
-# worse than none, because nothing downstream can rely on either state. Every host here is
-# executed directly, so this still fires for every PROGRAM run; what it no longer does is fire for
-# a reader that only wanted a function.
+# Only as a program: an importer's streams are the importer's to declare.
 if __name__ == "__main__":
     pin_std_streams()
 # jscpd:ignore-end
@@ -442,7 +388,7 @@ if __name__ == "__main__":
 
 
 # VENDOR-BEGIN(fence-mask)
-# GENERATED — do not edit; source: plugins/coord/_vendor/fence-mask.py.txt; regenerate (framework repo only): python3 tools/gen-vendored.py; fragment-sha256: 261bd08478c8a48f
+# GENERATED — do not edit; source: plugins/coord/_vendor/fence-mask.py.txt; regenerate (framework repo only): python3 tools/gen-vendored.py; fragment-sha256: 3b9b327f14a99379
 # jscpd:ignore-start
 _FENCE_RE = re.compile(r'^ {0,3}(?P<f>`{3,}|~{3,})(?P<info>.*)$')
 _HTML_COMMENT_OPEN_RE = re.compile(r'^ {0,3}<!--')
@@ -450,37 +396,22 @@ _HTML_COMMENT_OPEN_RE = re.compile(r'^ {0,3}<!--')
 
 def fenced_flags(text, html_comments=False):
     """Per-line booleans over ``text.split("\\n")``: True when that line lies inside a fenced
-    code block, the opening and closing fence lines INCLUDED (they are part of the example,
-    not content).
+    code block, the opening and closing fence lines INCLUDED.
 
-    MARKDOWN STRUCTURE ONLY COUNTS OUTSIDE A FENCED CODE BLOCK. Inside a fence, a line that
-    looks like a marker / a heading / a divider is an EXAMPLE OF one, quoted for a human — it
-    is the thing being written ABOUT, not an instance of it. Every structural scanner that
-    shipped without that distinction mis-parsed the same way, which is why this is ONE tracker
-    every one of them consults rather than N local patches.
+    MARKDOWN STRUCTURE ONLY COUNTS OUTSIDE A FENCED CODE BLOCK: a marker or heading inside a
+    fence is an EXAMPLE of one, so every structural scanner consults this one tracker.
 
-    THE GRAMMAR, stated here because this fragment is spliced whole into hosts that have no
-    other description of it: CommonMark's fenced-code rules, minus what nothing here emits. An
-    opening fence is >=3 backticks or tildes indented <=3 spaces (a backtick fence's info
-    string may not itself contain a backtick); it closes on the first line with >= as many of
-    the SAME character and nothing but whitespace after; an unclosed fence runs to end of
-    document. Indented (4-space) code blocks are NOT tracked, and the PRECONDITION that makes
-    that safe belongs to the caller, not to this: a scanner anchored at column 0 excludes an
-    indented example BY ITS OWN ANCHOR. This sentence used to assert that as a fact about "the
-    scanners that care", and a scanner that deliberately tolerates leading whitespace falsified
-    it (`dispatch-grant.MARKERISH_RE`, which must still see a HAND-MANGLED marker and therefore
-    cannot anchor at column 0). A caller that tolerates indentation reads an indented example as
-    real and owns that remainder itself — as that one does, in writing, beside the pattern.
+    THE GRAMMAR is CommonMark's fenced code: an opening fence is >=3 backticks or tildes
+    indented <=3 spaces (a backtick fence's info string holds no backtick); it closes on the
+    first line with >= as many of the SAME character and only whitespace after; unclosed, it
+    runs to end of document. Indented (4-space) code blocks are NOT tracked: a caller whose
+    pattern tolerates leading whitespace reads an indented example as real and owns that.
 
-    `html_comments=True` ALSO flags every line of an HTML comment BLOCK — a caller's opt-in, for
-    a caller that judges what a reader SEES (a comment's own text is not rendered). A block opens
-    on a line whose first text, indented <=3 spaces, is `<!--`, and closes on the first line
-    holding `-->`, the opening line included; unclosed, it runs to end of document. That is
-    CommonMark's HTML-block rule for a comment. It is tracked in THIS loop, not a second pass,
-    because the two blocks hide each other: a `<!--` inside a fence opens no comment, and a fence
-    line inside a comment opens no fence. The flag is per LINE, so text after `-->` on the
-    closing line is flagged with it although a reader DOES see that text — a known false pass
-    for a caller judging what is seen — and a `<!--` that does not open its line flags nothing."""
+    `html_comments=True` also flags every line of an HTML comment block (opt-in, for a caller
+    judging what a reader SEES): it opens on a line whose first text, indented <=3 spaces, is
+    `<!--`, and closes on the first line holding `-->`. It is tracked in this loop because the
+    two blocks hide each other. The flag is per LINE, so text after `-->` is flagged although a
+    reader sees it — a known false pass — and a `<!--` mid-line flags nothing."""
     flags, fence_char, fence_len = [], None, 0
     in_comment = False
     for ln in text.split("\n"):
@@ -507,22 +438,13 @@ def fenced_flags(text, html_comments=False):
 
 
 def mask_fenced(text):
-    """`text` with every fenced-code line blanked to SPACES. SAME LENGTH, same newline
-    positions, so an offset found in the mask indexes the ORIGINAL unchanged — which is what
-    lets a caller splice on it.
+    """`text` with every fenced-code line blanked to SPACES: same length and newline
+    positions, so an offset found in the mask indexes the original.
 
-    THE MASK DOCTRINE, BOTH CONJUNCTS — THIS DOCSTRING IS ITS SINGLE OWNER, and a caller
-    arguing a pattern safe argues it HERE, against both. Blanking to spaces withholds a match
-    ONLY for a pattern that (i) cannot span a line boundary AND (ii) cannot match a run of
-    spaces or an all-space line. A pattern failing (ii) can GAIN matches on masked text: an
-    all-space line is a line the mask MANUFACTURED, so ``^\\s*$`` and ``^ {3}$`` both match more
-    often after masking, not less. Every wiring must be argued safe under BOTH clauses.
-
-    THIS DOCSTRING USED TO STATE ONLY THE WITHHELD HALF — "the only thing the mask can do is
-    withhold a match that a fenced example would otherwise have won". That was measurably
-    false, not merely loose, and the gained direction was executed against this very function
-    before the sentence was replaced. The withheld half is still true and still the point; it
-    was never the whole statement."""
+    THE MASK DOCTRINE — this docstring is its single owner. Blanking withholds a match ONLY for
+    a pattern that (i) cannot span a line boundary AND (ii) cannot match a run of spaces or an
+    all-space line. A pattern failing (ii) can GAIN matches: ``^\\s*$`` matches the lines the
+    mask manufactured. Every wiring must be argued safe under BOTH clauses."""
     return "\n".join(" " * len(ln) if f else ln
                      for ln, f in zip(text.split("\n"), fenced_flags(text)))
 # jscpd:ignore-end
@@ -530,66 +452,25 @@ def mask_fenced(text):
 
 
 # VENDOR-BEGIN(bodylint-core)
-# GENERATED — do not edit; source: plugins/coord/_vendor/bodylint-core.py.txt; regenerate (framework repo only): python3 tools/gen-vendored.py; fragment-sha256: a36db6b9fbcf91c6
+# GENERATED — do not edit; source: plugins/coord/_vendor/bodylint-core.py.txt; regenerate (framework repo only): python3 tools/gen-vendored.py; fragment-sha256: 3a9a568476011d29
 # ── The body-lint kernel ──────────────────────────────────────────────────────────────────────
-# WHAT THIS FRAGMENT IS, AND WHY IT IS A FRAGMENT RATHER THAN A SECOND COPY (card#9550 leg 1).
-#
-# A body lint is a program that reads ONE markdown body a human or an agent authored, decides
-# whether it is in the SHAPE a standard describes, and refuses it with a message that teaches the
-# standard. This repo now has two such programs, enforcing two UNRELATED standards:
-# `templates/bin/pr-body-lint.py` (the PR-body standard) and `templates/bin/coord-ask-operator`
-# (the operator-question shape). Their RULES share nothing — different closed heading sets, for
-# different reasons, owned by different documents — but the machinery under the rules is the same
-# five things, and NONE of those five is about either standard's content:
-#
-#   * `LINE_CLIP` / `Finding` — one rule, one line, that line's own text, clipped for an echo.
-#     Never a tally.
-#   * `scan` — a fence-aware per-line view of the body, with the zip-length assertion that keeps
-#     a truncated answer from reading like a clean one. It and `field_values` read the body through
-#     `fold_newlines`, the one newline fold, so a body parses the same whoever decoded it.
-#   * `field_values` / `field_value` — the machine-read-line grammar: `Name:` or `**Name:**` at
-#     the start of an unfenced line, with a non-blank value.
-#   * `read_body` — the `--body-file` / `--env` dual source, with `--env` existing for the
-#     shell-injection reason the workflow template states; `env_text` is its environment read,
-#     for a host's other environment values too.
-#
-# ⛔ THE ARGUMENT FOR HOISTING IT IS THE HOST'S OWN HISTORY, NOT A PREFERENCE. `field_value`'s
-# ancestor `_audit_field` was itself a consolidation: `Built:` and `Coordinated in:` had been
-# matched by TWO hand-written regexes strict in OPPOSITE directions, so each rejected the spelling
-# the other required and a compliant PR was reported ABSENT. `pr-body-lint.py`'s own docstring for
-# that function calls two regexes for one family "the measured defect this consolidation fixed."
-# Hand-copying the same five mechanisms into a second lint re-creates, one layer out, exactly the
-# shape that consolidation ended (canon #5: a second divergent implementation of one behavior is a
-# defect, not a style choice).
-#
-# ⛔ WHAT IT DOES NOT CARRY, AND THE LINE IS THE POINT. No rule, no heading set, no phrase table,
-# no exit-code dispatch, no CLI parser. A standard's CONTENT is its own program's, and a rule that
-# drifted in here would be this fragment inventing a standard for two hosts at once. Host-specific
-# reasoning — why THIS host needed the kernel, what its fields mean, what it measured — stays
-# OUTSIDE the markers, hand-authored, per host, the same rule the `fence-mask` group states.
-#
-# ⛔ IT ASSUMES `os`, `re` AND `sys` ARE IMPORTED IN THE HOST, and `mask_fenced` / `fenced_flags`
-# — the `fence-mask` group. Every host here is a copy of that group too; a host that were not
-# would fail on the first body it read rather than silently, because `field_value` calls
-# `mask_fenced` unconditionally.
+# The machinery under every body lint (a program that reads one authored markdown body and refuses
+# it with a message that teaches its standard), shared so no lint hand-copies it (canon #5):
+#   * `LINE_CLIP` / `Finding` — one rule, one line, that line's own text. Never a tally.
+#   * `scan` — a fence-aware per-line view; it and `field_values` read through `fold_newlines`.
+#   * `field_values` / `field_value` — the machine-read-line grammar.
+#   * `read_body` / `env_text` — the `--body-file` / `--env` dual source and its one decoder.
+# It carries no rule, heading set or CLI: a standard's CONTENT is its own program's. It assumes
+# `os`, `re` and `sys` are imported in the host, and the `fence-mask` group beside it.
 
-# The per-finding echo cap. An authored line is text of unbounded length and a finding becomes one
-# line of a CI log, a review digest or a terminal refusal; an unclipped echo of a 70 KB line is a
-# finding nobody can read. The number is this fragment's own and nothing is measured against it —
-# it is not a threshold.
+# The per-finding echo cap, so a finding stays one readable log line. Not a threshold.
 LINE_CLIP = 200
 
 
 class Finding:
-    """One rule, one line, the line's own text. NEVER a tally.
-
-    A COUNT IS A FIGURE THAT IS FALSE ON THE NEXT EDIT (canon #16), and a lint that reports "3
-    findings" has told the author nothing they can act on. Every finding names its rule, points at
-    a line, quotes that line, and states the fix in prose."""
+    """One rule, one line, the line's own text, and the fix in prose. NEVER a tally."""
 
     def __init__(self, rule, line, text, message):
-        # A quoted line carries no `\r`: every line a rule quotes comes from `scan`, which folds
-        # the body's newlines before it splits (`fold_newlines`).
         self.rule, self.line, self.text, self.message = rule, line, text, message
 
     def clipped(self):
@@ -604,25 +485,17 @@ class Finding:
 def fold_newlines(text):
     r"""`text` with every `\r\n` and every lone `\r` turned into `\n` — THE ONE NEWLINE FOLD.
 
-    ⛔ IT IS APPLIED WHERE THE KERNEL PARSES (`scan`, `field_values`), NOT ONLY WHERE A HOST READS
-    (card#10815 r1 review, m1). `review-prep.py` hands the lint an API body straight to
-    `findings()` / `audit_fields()`, never through `read_body`; when the fold lived in the read
-    alone, a lone-CR body was clean under `--env` and `built-missing` from the direct call — the
-    review digest and the CI red were two verdicts. `_body_text` calls this too, because what a
-    host STORES (a filed item's `raw_body`) is the decoded text, not the parse."""
+    Applied where the kernel PARSES (`scan`, `field_values`), not only where a host reads: a
+    caller may hand an API body straight to the parse, and the two paths must give one verdict."""
     return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
 def scan(body, html_comments=False):
     r"""`[(lineno, text, fenced)]`, one row per line of `fold_newlines(body)`, 1-based.
-    `html_comments` is `fenced_flags`'s own opt-in: True also marks an HTML comment block's lines
-    in the `fenced` column, so a rule that skips a fenced line skips a commented one.
+    `html_comments` is `fenced_flags`'s opt-in: it also marks an HTML comment block's lines.
 
-    ⛔ THE LINE LISTS ARE NEVER ZIPPED ACROSS TWO PROVENANCES WITHOUT THE LENGTH ASSERTED —
-    `zip` TRUNCATES SILENTLY to the shorter, and a per-line answer that ran out halfway would
-    report the tail of a body as unfenced and read exactly like a clean scan. `hooks/bin/_fence.py`
-    states the same rule over the same tracker; both are consumers of one fragment, not two
-    opinions about it.
+    The length is asserted before the zip: `zip` truncates silently, and a per-line answer that
+    ran out halfway would read like a clean scan.
     """
     body = fold_newlines(body)
     lines = body.split("\n")
@@ -637,24 +510,11 @@ def scan(body, html_comments=False):
 def field_values(body, name):
     r"""EVERY value of the machine-read line `name` in `body`, in document order — `[]` for none.
 
-    ⛔ ONE GRAMMAR FOR EVERY MACHINE-READ LINE IN EVERY HOST. Both accepted spellings are
-    `**Name:**` and plain `Name:`, line-anchored, at the start of the line, with a non-blank value.
-    Both are measured-live in this repo's own PR bodies (`pr-body-lint._audit_field`'s docstring
-    owns that measurement and the sample it came from); the colon-OUTSIDE spelling `**Name**:`
-    appears zero times in it and is deliberately NOT accepted, because tolerating an unmeasured
-    form widens the guard for nobody (canon #3).
-
-    ⛔ `[ \t]*`, NEVER `\s*`, BETWEEN THE FIELD NAME AND ITS VALUE. `\s` matches `\n`, so the
-    shipped pattern once matched ACROSS a newline (driven: `"Built:\ndispatched (…)"` matched,
-    taking the NEXT line as the value). Read over the fence mask that makes a quoted example
-    payload, that spanning arm would take the first non-blank line AFTER a fenced block as the
-    field's value — the fence rule manufacturing the machine line it exists to suppress.
-
-    ⛔ AND IT IS READ OUTSIDE THE BODY'S FENCES. A body that DOCUMENTS this grammar in a fenced
-    example — ordinary in a repo whose bodies are largely about the lines these tools read — would
-    otherwise have its EXAMPLE read as its FIELD. The fail-safe direction is deliberate: a body
-    whose only `Name:` line is inside a fence reads as ABSENT, which is a finding the author fixes
-    by unfencing their own line, rather than a PASS computed from somebody else's text.
+    ONE GRAMMAR FOR EVERY HOST: `**Name:**` or plain `Name:` at the start of a line, with a
+    non-blank value. `**Name**:` is deliberately NOT accepted: no body uses it (canon #3).
+    `[ \t]*`, NEVER `\s*`, before the value: `\s` matches `\n` and would take the next line —
+    after a fenced block, the first line past it — as the value. Read OUTSIDE the body's fences,
+    so a documented example is not the field; a field only inside a fence reads as ABSENT.
     """
     body = fold_newlines(body or "")
     pattern = r"^(?:\*\*%(n)s:\*\*|%(n)s:)[ \t]*(?P<v>\S.*)$" % {"n": re.escape(name)}
@@ -663,12 +523,8 @@ def field_values(body, name):
 
 
 def field_value(body, name):
-    """The FIRST value of the machine-read line `name`, or `None` when the body carries none.
-
-    One arity over `field_values`, never a second regex: a field a standard declares once and a
-    field it allows to repeat are read by the SAME grammar, and the only difference is which
-    program wants how many. Two patterns for one family is the defect this fragment's header
-    names."""
+    """The FIRST value of the machine-read line `name`, or `None`: one arity over
+    `field_values`, never a second regex."""
     values = field_values(body, name)
     return values[0] if values else None
 
@@ -676,24 +532,11 @@ def field_value(body, name):
 def read_body(args):
     """The body text, from the ONE source the caller named. Raises `ValueError` on a fault.
 
-    TWO SOURCES AND NO DEFAULT. `--body-file` is what a caller with the text already on disk uses;
-    `--env` exists because a body interpolated into a `run:` script or any other shell argument is
-    an injection by construction — double quotes do not stop backticks or `$(...)` — and the same
-    value passed through the environment is not. Every host offers both for that reason, and the
-    choice of which is the CALLER's; a default here would make one of them the silent path.
-
-    ⛔ EVERY SOURCE DECODES THE SAME BYTES TO THE SAME TEXT, because all three read BYTES and
-    hand them to ONE decoder, `_body_text`: UTF-8, an undecodable byte becoming U+FFFD, and `\\r\\n`
-    or a lone `\\r` becoming `\\n`. The environment hands POSIX Python an undecodable byte as a
-    lone surrogate (`\\xff` arrives as `\\udcff`, PEP 383), and `sys.stdin`'s text layer decodes
-    with the locale's codec and error handler; read that way, the same bytes that file cleanly
-    from a file reached a host's UTF-8 write as a surrogate and died there with a traceback
-    (card#10815 r3). The `surrogateescape` re-encode in `env_text` gives back the exact bytes on
-    POSIX; `env_text` owns the Windows case. NEWLINES ARE PART OF THAT PROMISE (card#10815 r4,
-    m2): before they were, only the text-mode file open translated them, and a CRLF body through
-    the environment or stdin kept a `\\r` on every line — which `coord-ask-operator` read as
-    `## Background\\r`, no section at all, and refused the item `section-missing` (exit 1,
-    nothing filed)."""
+    TWO SOURCES AND NO DEFAULT: `--env` exists because a body interpolated into a shell argument
+    is an injection by construction. Every source reads BYTES into ONE decoder, `_body_text`
+    (UTF-8, U+FFFD for an undecodable byte, newlines folded), so the same bytes give the same
+    text whichever way they came: read through the text layer, an undecodable byte arrived as
+    a surrogate and killed the host's UTF-8 write, and a CRLF body read `## Background\\r`."""
     if args.body_file:
         if args.body_file == "-":
             return _body_text(sys.stdin.buffer.read())
@@ -710,17 +553,11 @@ def read_body(args):
 
 
 def env_text(name):
-    """The environment variable `name` as `read_body` decodes a body, or `None` when unset.
+    """The environment variable `name` as `read_body` decodes a body, or `None` when unset: the
+    ONE environment read for any value a host writes as text.
 
-    The ONE environment read for any value a host writes as text — a body through
-    `--env`, and an identity such as `COORD_AGENT` stored in a record (card#10815 r4, m1: read
-    raw, a non-UTF-8 byte in it reached the record's UTF-8 write as a lone surrogate and died
-    there with a traceback).
-
-    ⛔ IT NEVER RAISES ON THE VALUE (card#10815 r1 review, m2). A Windows environment is text
-    already, and a lone surrogate in it outside `\\udc80`-`\\udcff` fails the `surrogateescape`
-    re-encode. `surrogatepass` encodes it instead, to bytes that are not UTF-8, which `_body_text`
-    then turns into U+FFFD like any other undecodable byte."""
+    It never raises on the value: a Windows lone surrogate outside `\\udc80`-`\\udcff` fails the
+    `surrogateescape` re-encode, so `surrogatepass` encodes it to bytes `_body_text` replaces."""
     if name not in os.environ:
         return None
     value = os.environ[name]
@@ -769,7 +606,7 @@ def _body_text(raw):
 ALLOWED_H2 = ("Highlights", "Upgrade warnings", "Bundled", "Release artifacts")
 
 # THE ONE WIDENING OF THAT SET, AND IT IS THE ADOPTING REPO'S, NOT THIS FILE'S (card#12387). A repo
-# can REQUIRE a section on every PR — a fleet impl repo's shape guard requires
+# can REQUIRE a section on every PR — one adopting repo's shape guard requires
 # `## Boundary check` and `## CI action-pin resync check` at level 2 — and the closed set above
 # reds that section on a release PR, so no release body could satisfy both checks. The repo declares
 # its extra release H2s in this file, relative to the directory the lint runs in (the repo root in
@@ -809,8 +646,8 @@ _MACHINE_LINE_RE = re.compile(r"^(?:\*\*(?:Built|Coordinated in|Origin|Design-ap
 # The attribution rows the coordination protocol puts on an ISSUE body and a COMMENT, and which a
 # PR body must not carry. Indent-TOLERANT, `>`-INTOLERANT, and both halves are deliberate: the
 # protocol's own parser (`templates/bin/coord_attribution.py` / the Action's `parseBody`) TRIMS
-# each line before its `startswith`, so `  FROM: pm` is an attribution line to every consumer that
-# matters and refusing it here is reading the same population they read; a `> FROM: pm` is a
+# each line before its `startswith`, so `  FROM: <PM>` is an attribution line to every consumer that
+# matters and refusing it here is reading the same population they read; a `> FROM: <PM>` is a
 # QUOTATION of somebody else's attribution (the approval-marker fragment owns that distinction and
 # was measured on it), and a body quoting a coordination post is not making the claim itself.
 # `[ \t]`, never `\s`, for the mask doctrine's reason — see `_DECORATION_RE` below.
@@ -854,7 +691,7 @@ _H2_RE = re.compile(r"^##[ \t]+(?P<name>.+?)[ \t]*$")
 # marker block by the same drift check that holds `ALLOWED_H2` / `BANNED_OPENERS` above, and every
 # entry there cites the `Readings` row. A shape added here with no entry there reds.
 #
-# ⛔ IT REFUSES THE SHAPE; IT DOES NOT COMPARE THE CLAIM WITH THE HEAD — pm ruling on the leg B-2
+# ⛔ IT REFUSES THE SHAPE; IT DOES NOT COMPARE THE CLAIM WITH THE HEAD — PM ruling on the leg B-2
 # fork, and the reason is the consumer that gates. In CI this program runs on `pull_request`
 # opened / edited / synchronize with a depth-1 checkout and no API read: it is ITSELF one of the
 # runs on the head, so "every run terminal" is never true while it runs, and nothing re-runs it
@@ -863,7 +700,7 @@ _H2_RE = re.compile(r"^##[ \t]+(?P<name>.+?)[ \t]*$")
 # product question (a reading lives only in a sha-bound artefact; the body carries its
 # derivation), so no head facts are read and there is no not-checked path.
 #
-# ⛔ A QUOTED CLAIM COUNTS — pm ruling, deliberately. fw#873's final body quotes its own first
+# ⛔ A QUOTED CLAIM COUNTS — PM ruling, deliberately. fw#873's final body quotes its own first
 # revision (`Revision 1 asserted "CI has not run on this head; the branch is not pushed"`), and a
 # line like that reds here. `banned-opener` does not separate quoted from asserted text either, and
 # a body quoting a stale reading is narration the OUT table moves out of the body anyway. A FENCED
@@ -875,7 +712,7 @@ _H2_RE = re.compile(r"^##[ \t]+(?P<name>.+?)[ \t]*$")
 # the mask doctrine's reason (see `_DECORATION_RE` above), and no shape crosses a `|`. A sha is 7–40
 # hex characters with at least one digit AND at least one letter, so neither an all-letter word
 # (`defaced`) nor a decimal number (`2026091`) is a sha. Bases are `dev` and `main` BY NAME and only
-# by name (pm ruling; the header names the residue): `(?![\w/-]|\.\w)` ends the name, so a base that
+# by name (PM ruling; the header names the residue): `(?![\w/-]|\.\w)` ends the name, so a base that
 # merely BEGINS with one (`dev-next`, `main-v2`, `origin/main-lts`, `dev/feature`) is another base,
 # while a sentence's closing `.` still ends `main`.
 #
@@ -928,7 +765,7 @@ _LIVE_STATE_RES = tuple((shape, re.compile(pattern, re.IGNORECASE))
 # to create a merge commit` and `will never squash a sync PR` are not judged, while `Merge with …`,
 # `, never squash`, `- Merge button: …` and `- User is the merger` are. The same one-outer-group,
 # no-top-level-`|` and `[^.\n|]` / literal-space conventions hold, for the same reasons; a gap may
-# also cross one backticked span, because the tag a release names carries dots (`aimla-v0.1.1`).
+# also cross one backticked span, because the tag a release names carries dots (`acme-v0.1.1`).
 MERGE_INSTRUCTIONS = (
     ("merge-method",
      r"(?:(?<!\w )\bmerge (?:with|using|via)\b"
@@ -937,7 +774,7 @@ MERGE_INSTRUCTIONS = (
      r"|(?<!\w )\bmerge[ -](?:button|method)(?: intent)?:)"),
     ("merger-named",
      r"(?:\bis the merger\b"
-     r"|(?<!\w )\b(?:the )?(?:user|operator|pm|maintainer|merger) (?:merges|will merge|must merge)"
+     r"|(?<!\w )\b(?:the )?(?:user|operator|PM|maintainer|merger) (?:merges|will merge|must merge)"
      r" (?:this|it|the PR|the release PR)\b)"),
     ("merge-gate-wait",
      r"(?:(?<!\w )\bwait (?:for|until)\b[^.\n|]{0,30}\bmergeStateStatus\b)"),
@@ -1320,6 +1157,28 @@ def author_is_bot(author_type):
     return (author_type or "").strip() == BOT_AUTHOR_TYPE
 
 
+# The install's own app, as the header's ⛔ block on it says. The author's id has no flag: the lint
+# that runs is the base's, and one that predates a flag exits 2 on it, which would red the very PR
+# that brings the workflow and the lint up to date together.
+AGENT_APP_FILE = ".github/coord-agent-app.json"
+AUTHOR_ID_ENV = "COORD_PR_AUTHOR_ID"
+
+
+# agent-app-rule: 1
+def judged_author_type(author_type, author_id, agent_app_ids):
+    """The account type a body is judged under: `author_type`, or `None` (not a bot) for a `Bot`
+    that is, or may be, the install's own app.
+
+    `agent_app_ids` is what `read_agent_app_ids` answers: `()` when the repo lists no app, `None`
+    when it has a list nobody could read. `author_id` is text from the environment or GitHub's
+    number; anything but a whole number leaves the author unknown."""
+    if not author_is_bot(author_type) or agent_app_ids == ():
+        return author_type
+    text = str(author_id).strip()
+    known = agent_app_ids is not None and text.isascii() and text.isdigit()
+    return author_type if known and int(text) not in agent_app_ids else None
+
+
 # ── The release scope — ONE PREDICATE, AND THE TITLE IS ITS WHOLE INPUT (card#10493) ────────────
 # The prefix the release flow gives every release PR's title — `release-pr` SKILL.md's checklist,
 # criterion 5 (`release: vX.Y.Z`). Written once here and compared to, for the reason
@@ -1365,7 +1224,7 @@ def rule_scope_line(rows):
     skipped, so this rule fell through to its no-scope-line finding. Now the attribution line is
     ORDINARY CONTENT: such a body reds on `attribution-line` ALONE, and deleting the line is what
     re-exposes the scope-line question. This rule still checks POSITION and nothing else, so a
-    body opening on `FROM: pm` satisfies it — `rule_attribution_line` is what reds that body, not
+    body opening on a `FROM:` line satisfies it — `rule_attribution_line` is what reds that body, not
     this one. `pr-body-lint.selftest.py`'s `only_attr` row is where that is pinned.
     """
     for lineno, text in _content_rows(rows):
@@ -1446,7 +1305,7 @@ def rule_attribution_line(rows):
                            "the body carries a `%s:` attribution line. A PR body carries none, on "
                            "ANY repo — the coordination channel's `FROM:` / `TO:` lines belong to "
                            "issue bodies and comments, and a PR is attributed by the roster's repo "
-                           "binding (the coordination repo → pm; an impl repo → the seat that owns "
+                           "binding (the coordination repo → the PM seat; an impl repo → the seat that owns "
                            "it). Delete the line; the coord plugin's `docs/protocol-spec.md` "
                            "§ Addressing owns the rule and `skills/release-pr/SKILL.md § PR "
                            "body`'s OUT table carries the row." % match.group("name")))
@@ -1528,6 +1387,8 @@ def rule_merge_instruction(rows):
     return out
 
 
+# A finding on a machine-read line belongs in `rule_audit_rows` or `rule_declarations`:
+# `coord-build finish` refuses exactly the ids those two emit in every repository.
 def rule_audit_rows(body, author_type=None):
     """The IN table's machine-read row, for the two fields it names by name.
 
@@ -1779,10 +1640,10 @@ def findings(body, author_type=None, title=None, release_headings=()):
     consumer of that calls this. (`review-prep.py`'s per-field audit-trail verdicts read
     `rule_audit_rows` alone, the rule that owns those two rows.)
 
-    `author_type` is the PR author's ACCOUNT TYPE as the event payload reports it, or `None` when
+    `author_type` is the PR author's ACCOUNT TYPE as `judged_author_type` leaves it, or `None` when
     the caller has none to give — a terminal run over a file, or `coord_protocol.pr_body_findings`
     pre-flighting a body a seat is about to post. `review-prep.py` passes the reviewed PR's
-    `user.type`. `None` is not a bot.
+    `user.type`, less the install's own app. `None` is not a bot.
 
     `title` is the PR's title, or `None` when the caller has none. It decides which rules run —
     `judged_as_release` is the predicate and the header's ⛔ RELEASE-SCOPE block owns the split.
@@ -1792,8 +1653,8 @@ def findings(body, author_type=None, title=None, release_headings=()):
     `release_headings` is the repo's declared extra release H2s (`parse_release_headings`), empty
     when the caller passes none — the closed set exactly. Only a release PR's section rule reads it.
     WHAT EACH CALLER PASSES: this file's CLI reads the working tree's `RELEASE_HEADINGS_FILE`;
-    `review-prep.py` reads that file at the reviewed PR's head; `coord_protocol.pr_body_findings`
-    passes none. The PRs that last caller judges are `coord-post`'s, and `coord-post` creates and
+    `review-prep.py` reads that file at the reviewed PR's head; `coord-build` reads it in the build
+    worktree; `coord_protocol.pr_body_findings` passes none. The PRs that last caller judges are `coord-post`'s, and `coord-post` creates and
     edits PRs only on the coordination repo (or, for `--cross edit`, the channel repo), so an
     implementation repo's declaration never applies there. The RESIDUE, named: a coordination repo
     that itself declares release headings would have them ignored by that pre-flight.
@@ -1828,6 +1689,105 @@ def read_author_type(args):
     if not args.author_type_env:
         return None
     return os.environ.get(args.author_type_env)
+
+
+def _resolve_tool(name):
+    """ANCHORED path to `name` on PATH, or None — the `resolve-tool-kernel` region."""
+    # VENDOR-BEGIN(resolve-tool-kernel)
+    # GENERATED — do not edit; source: plugins/coord/_vendor/resolve-tool-kernel.py.txt; regenerate (framework repo only): python3 tools/gen-vendored.py; fragment-sha256: 86258f8dfee32210
+    # jscpd:ignore-start
+    w = None
+    if sys.platform == "win32" and not os.path.dirname(name):
+        tries = [os.path.join(d, name)
+                 for d in os.environ.get("PATH", "").split(os.pathsep) if d]
+        w = (next(filter(None, map(shutil.which, tries)), None)
+             or next(filter(os.path.isfile, tries), None))
+    else:
+        w = shutil.which(name)
+    if not w:
+        return None
+    if os.path.isabs(w) and (os.name != "nt" or os.path.splitdrive(w)[0]):
+        return w
+    return os.path.abspath(w)
+    # jscpd:ignore-end
+    # VENDOR-END(resolve-tool-kernel)
+
+
+# VENDOR-BEGIN(git-env)
+# GENERATED — do not edit; source: plugins/coord/_vendor/git-env.py.txt; regenerate (framework repo only): python3 tools/gen-vendored.py; fragment-sha256: a3509fc83e7de9ea
+# jscpd:ignore-start
+def git_env(base=None, **overrides):
+    """An environment for a git aimed at a repository OTHER than the ambient one: every
+    inherited `GIT_*` variable dropped, then `overrides` layered on top.
+
+    `GIT_DIR`, `GIT_INDEX_FILE`, `GIT_WORK_TREE` and their siblings OUTRANK both the child's
+    working directory and `git -C <dir>`. Git exports them to its hooks, and from a LINKED
+    WORKTREE an absolute `GIT_DIR`, so a nested git call from a worktree hook lands in the
+    HOOK'S repository. A main checkout exports none, which is why it stays invisible there.
+
+    THE WHOLE `GIT_` PREFIX, NEVER AN ENUMERATED LIST: a list is always one variable behind.
+
+    NOTHING INHERITED SURVIVES — the keep-list is EMPTY, measured on git 2.53: dropping
+    `GIT_CEILING_DIRECTORIES` can only add a true answer below the repo root; dropping
+    `GIT_CONFIG_GLOBAL` can only turn a `safe.directory` exception into an honest rc 128;
+    `GIT_EXEC_PATH` was probed and is not load-bearing. Add a survivor only with a measurement
+    showing that dropping it answers WRONGLY, never merely less often.
+
+    SCRUB THEN LAYER: `overrides` (`GIT_TERMINAL_PROMPT=0`, a fixture's `GIT_AUTHOR_DATE`) are
+    applied AFTER the drop; the inverse order deletes exactly the value the caller set. `base`
+    defaults to `os.environ`; pass an already-built child environment here rather than
+    scrubbing afterwards. The result is a COPY, so the caller's own ambient git calls keep
+    their environment. Windows is reasoned, not measured: its `os.environ` keys are upper-case.
+    """
+    src = os.environ if base is None else base
+    env = {k: v for k, v in src.items() if not k.startswith("GIT_")}
+    env.update(overrides)
+    return env
+# jscpd:ignore-end
+# VENDOR-END(git-env)
+
+
+def _git(*args):
+    """`git <args>` on the checkout in the working directory: its stdout as bytes, or `None` when it
+    did not run or did not exit 0."""
+    tool = _resolve_tool("git")
+    if tool is None:
+        return None
+    try:
+        done = subprocess.run([tool, *args], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                              stderr=subprocess.DEVNULL, timeout=30, env=git_env())
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return done.stdout if done.returncode == 0 else None
+
+
+def parse_agent_app_ids(raw):
+    """The ids in `raw`, the bytes of an `AGENT_APP_FILE`, or `None` unless it is an object whose
+    `bot_user_ids` is a non-empty list of positive whole numbers."""
+    try:
+        ids = json.loads(raw.decode("utf-8-sig"))["bot_user_ids"]
+    except (ValueError, KeyError, TypeError, RecursionError):
+        return None
+    if not isinstance(ids, list) or not ids or any(type(i) is not int or i < 1 for i in ids):
+        return None
+    return tuple(ids)
+
+
+def read_agent_app_ids():
+    """`AGENT_APP_FILE` as the PR's base has it: its ids, `()` when the base has no such file,
+    `None` when the file could not be read.
+
+    With no base to read (`HEAD` has no first parent here, or this is not a git checkout) the answer
+    is `None` when the file is in `HEAD` or in the working directory: the repo lists an app, and the
+    list to judge by is out of reach. It is `()` when the file is in neither."""
+    if _git("rev-parse", "-q", "--verify", "HEAD~1") is None:
+        in_head = _git("ls-tree", "--full-tree", "HEAD", "--", AGENT_APP_FILE)
+        return None if in_head or os.path.lexists(AGENT_APP_FILE) else ()
+    listed = _git("ls-tree", "--full-tree", "HEAD~1", "--", AGENT_APP_FILE)
+    if listed == b"":
+        return ()
+    raw = _git("cat-file", "blob", "HEAD~1:" + AGENT_APP_FILE) if listed else None
+    return None if raw is None else parse_agent_app_ids(raw)
 
 
 def read_title(args):
@@ -1905,7 +1865,8 @@ def read_release_headings(path=RELEASE_HEADINGS_FILE):
 
 def _write_json(label, body, author_type, title, release_headings, found):
     """The `--json` result on stdout — the review path's transport."""
-    # `author_type` is emitted RAW — the value as read, `null` when none was given — and the
+    # `author_type` is the type the body was JUDGED under: the value as read, `null` when none was
+    # given or when the author is, or may be, the install's own app (`judged_author_type`). The
     # exemption itself is NOT emitted beside it. A consumer that wants to know whether the
     # audit rows were waived reads this field against the one rule (`author_is_bot`); a second
     # boolean here would be that rule restated in the output, free to disagree with it. The
@@ -1919,8 +1880,16 @@ def _write_json(label, body, author_type, title, release_headings, found):
     sys.stdout.write("\n")
 
 
-def _write_scope_notes(author_type, title, release, release_headings):
-    """The text run's statements of how this body was scoped — printed on pass and fail alike."""
+def _write_scope_notes(author_type, title, release, release_headings, withheld=False):
+    """The text run's statements of how this body was scoped — printed on pass and fail alike.
+    `withheld`: the author is a `Bot` that `judged_author_type` did not let through as one."""
+    if withheld:
+        sys.stdout.write("pr-body-lint: the PR's author is a `%s`, and `%s` is there to say "
+                         "which one writes for agents. This author is listed in it, or its id was "
+                         "not given (`%s`), or the checkout has no base commit to read the file "
+                         "from (`fetch-depth: 2` gives it one), or the file is not "
+                         "`{\"bot_user_ids\": [<n>]}`. So no line is waived.\n"
+                         % (BOT_AUTHOR_TYPE, AGENT_APP_FILE, AUTHOR_ID_ENV))
     # ⛔ AN EXEMPTION THAT FIRES SILENTLY IS THE ONE A LATER READER MIS-READS AS A CLEAN BODY. When
     # the two audit rows were waived, the run SAYS SO — on the pass path and the fail path alike,
     # because a bot PR that reds on some other rule must not look like a bot PR that was never
@@ -2013,7 +1982,10 @@ def _parser():
                          "agent-originated origin needs), and from NOTHING else: a `Built:` line "
                          "it does carry is still held to the canonical set. Every other value "
                          "— including an unset variable — is not a bot and those rows are required, "
-                         "which is also what happens when this flag is absent")
+                         "which is also what happens when this flag is absent. Where the base "
+                         "branch has `" + AGENT_APP_FILE + "`, the author's numeric id is read from "
+                         + AUTHOR_ID_ENV + ", and a `Bot` listed there, or with no id, is not "
+                         "exempt")
     ttl = ap.add_mutually_exclusive_group()
     ttl.add_argument("--title",
                      help="the PR's TITLE, literally — what an author passes before `gh pr "
@@ -2039,7 +2011,11 @@ def main(argv):
         sys.stderr.write("pr-body-lint: %s\n" % exc)
         return 2
 
-    author_type = read_author_type(args)
+    given_type = read_author_type(args)
+    author_type = given_type
+    if author_is_bot(given_type):
+        author_type = judged_author_type(given_type, os.environ.get(AUTHOR_ID_ENV),
+                                         read_agent_app_ids())
     title = read_title(args)
     release = judged_as_release(title)
     # Read only for a release PR — the one run whose verdict it can change — so a non-release PR's
@@ -2054,7 +2030,8 @@ def main(argv):
         _write_json(args.label, body, author_type, title, release_headings, found)
         return 1 if found else 0
 
-    _write_scope_notes(author_type, title, release, release_headings)
+    _write_scope_notes(author_type, title, release, release_headings,
+                       withheld=author_type != given_type)
     return _write_verdict(args.label, release, found)
 
 
