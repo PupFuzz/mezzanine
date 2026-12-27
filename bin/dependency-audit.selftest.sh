@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# ── VENDORED from coord 0.81.0 — the selftest of the scheduled dependency-advisory audit. A body edit reds bin/vendor-pin-check.sh until declared below. ──
+# ── VENDORED from coord 0.89.0 — the selftest of the scheduled dependency-advisory audit. A body edit reds bin/vendor-pin-check.sh until declared below. ──
 #
 #   upstream repo     PupFuzz/agent-board-framework  (PRIVATE — a public CI runner cannot clone it)
 #   upstream path     plugins/coord/templates/security/dependency-audit.selftest.sh
-#   vendored from     e73e10f5cac7779b642f6f00bca0b6fc7dfcbb19   (marketplace, the v0.81.0 release merge)
-#   plugin version    coord 0.81.0
-#   upstream sha256   ca0df8cc5cb4acd8ed60c85591b292cd8e86a39c34345f0d3e3d74e4d36d80e4
+#   vendored from     5aed714d194868ca3d864a90c08844feffabdbc8   (marketplace, the v0.89.0 release merge)
+#   plugin version    coord 0.89.0
+#   upstream sha256   4a7581b8c84e56101a5c84ff451a6ea63138139d477bd4687344f0a187b52812
 #
 # That sha256 is the WHOLE upstream file; `bin/vendor-pin-check.sh` pins the BODY (from the first
 # line that is neither blank nor a comment), which is a different figure. Re-derive this one
-# against a marketplace clone:   git show e73e10f5:plugins/coord/templates/security/dependency-audit.selftest.sh | sha256sum
+# against a marketplace clone:   git show 5aed714d:plugins/coord/templates/security/dependency-audit.selftest.sh | sha256sum
 #
 # DECLARED LOCAL EDITS — one, a REMOVAL, so it leaves no text for a fragment to name and the body pin
 # alone holds it: the mutant controls, which ran every leg again over a damaged copy of the
@@ -410,11 +410,15 @@ RANGE_TABLE='>= 1.3.0; <=2.10.1#2.10.1#AFFECTED#commonmark GHSA-97jj-33gv-5xf9 (
 > 1.2.3#1.2.3-RC1-dev#clean#SYNTHETIC: a tag both ecosystems order below its core still reads below it
 = 1.2.3#1.2.3#AFFECTED#SYNTHETIC: exact equality holds on its own version
 = 1.2.3#1.2.4#clean#SYNTHETIC: exact equality does not hold on another version
-1.17.0#1.19.0#RANGE-UNPARSEABLE#axios GHSA-r4gj-5m52-g5wh: a bare version is not read, since its reviewed global record reads ">= 1.17.0, < 1.20.0" (pm ruling card#11106 c-10035; §G decides it)
+1.17.0#1.19.0#RANGE-UNPARSEABLE#axios GHSA-r4gj-5m52-g5wh: a bare version is not read, since its reviewed global record reads ">= 1.17.0, < 1.20.0" (PM ruling card#11106 c-10035; §G decides it)
 1.15.2#1.15.2#AFFECTED#axios GHSA-654m-c8p4-x5fp (card 11604): a bare version holds the version equal to it in every reading (its reviewed global record reads "= 1.15.2")
 1.16.0#1.16.0#AFFECTED#follow-redirects GHSA-8r9p-f939-6h3c (card 11604): the version equal to the bare version
 1.16.0#1.16.1#RANGE-UNPARSEABLE#follow-redirects GHSA-8r9p-f939-6h3c (card 11604): with no patched version, a version above the bare version is not decided
->=1.0.0-a.1 <1.0.0-b.2 || >=3.0.0#2.0.0#clean#SYNTHETIC (card 11604 r3): an unordered pair as one alternative of a composite whose other alternative excludes the version, above both bounds'
+>=1.0.0-a.1 <1.0.0-b.2 || >=3.0.0#2.0.0#clean#SYNTHETIC (card 11604 r3): an unordered pair as one alternative of a composite whose other alternative excludes the version, above both bounds
+>=1.0.0-a.1 <1.0.0-b.2 || >=3.0.0#3.1.0#AFFECTED#SYNTHETIC (card 11664): an unordered pair as one alternative of a composite whose other alternative holds the version, so every reading holds it
+< 2.0.0 ==1.2.0#1.2.0#RANGE-UNPARSEABLE#SYNTHETIC (card 11664 r1 review): an = after a version followed by another = has no two readings, so the text is not read (its first reading would be the text itself)
+< 1.5.0 == 1.0.0#1.2.0#RANGE-UNPARSEABLE#SYNTHETIC (card 11664 r1 review): a spaced == after a version has no two readings either, so the text is not read
+> 0.5.0 =< 2.0.0 =< 2.0.0 =< 2.0.0 =< 2.0.0 =< 2.0.0 =< 2.0.0 =< 2.0.0 =< 2.0.0 =< 2.0.0 =< 2.0.0 =< 2.0.0 =< 2.0.0 =< 2.0.0 =< 2.0.0 =< 2.0.0 =< 2.0.0#1.2.0#RANGE-UNPARSEABLE#SYNTHETIC (card 11664 r2 review): an = after every version, many times over, is not read, and their readings are not multiplied out, so the row returns at once'
 
 LIB_BLOCK="$(extract "$CALLEE" dep-audit-lib)"
 vmatch_prog() {  # $1 = dep-audit-lib block text -> the VMATCH_JQ program that text defines
@@ -422,16 +426,25 @@ vmatch_prog() {  # $1 = dep-audit-lib block text -> the VMATCH_JQ program that t
 $1
 printf '%s' \"\$VMATCH_JQ\""
 }
+# A row whose matcher does not return reads TIMEOUT, so a range the matcher loops on is a named
+# failing row and not a hung suite (the `==` rows of §V). A row returns in well under a second;
+# the bound only has to sit far above that on a loaded runner.
+VERDICT_TIMEOUT=20
 verdict_of() {   # $1=jq program $2=range $3=patched_versions (NULL = a JSON null) $4=version
-                 # [$5=ghsa $6=ecosystem:package $7=reviewed-record map file, none = no record] -> verdict | clean
-  local adv ghsa="${5:-GHSA-tabl-e000-0001}" pkg="${6:-npm:p}" map="${7:-}" eco name
-  eco="${pkg%%:*}"; name="${pkg#*:}"
-  adv="$(jq -cn --arg g "$ghsa" --arg e "$eco" --arg n "$name" --arg r "$2" --arg p "$3" '[{ghsa_id: $g, withdrawn_at: null, vulnerabilities: [{package: {ecosystem: $e, name: $n}, vulnerable_version_range: $r, patched_versions: (if $p == "NULL" then null else $p end)}]}]')"
+                 # [$5=ghsa $6=ecosystem:package $7=reviewed-record map file, none = no record
+                 #  $8=the advisory's package field, absent = the package itself] -> verdict | clean | TIMEOUT
+  local adv ghsa="${5:-GHSA-tabl-e000-0001}" pkg="${6:-npm:p}" map="${7:-}" eco name field out rc
+  eco="${pkg%%:*}"; name="${pkg#*:}"; field="${8-$name}"
+  adv="$(jq -cn --arg g "$ghsa" --arg e "$eco" --arg n "$field" --arg r "$2" --arg p "$3" '[{ghsa_id: $g, withdrawn_at: null, vulnerabilities: [{package: {ecosystem: $e, name: $n}, vulnerable_version_range: $r, patched_versions: (if $p == "NULL" then null else $p end)}]}]')"
   if [ -n "$map" ]; then
-    jq -r --arg package "$name" --arg version "$4" --arg ecosystem "$eco" --slurpfile reviewed "$map" "$1" <<< "$adv"
+    out="$(timeout "$VERDICT_TIMEOUT" jq -r --arg package "$name" --arg version "$4" --arg ecosystem "$eco" --slurpfile reviewed "$map" "$1" <<< "$adv")"
   else
-    jq -r --arg package "$name" --arg version "$4" --arg ecosystem "$eco" "$1" <<< "$adv"
-  fi | jq -r 'if length == 0 then "clean" else .[0].verdict end'
+    out="$(timeout "$VERDICT_TIMEOUT" jq -r --arg package "$name" --arg version "$4" --arg ecosystem "$eco" "$1" <<< "$adv")"
+  fi
+  rc=$?
+  [ "$rc" -eq 124 ] && { echo TIMEOUT; return 0; }
+  [ "$rc" -eq 0 ] || return "$rc"
+  jq -r 'if length == 0 then "clean" else .[0].verdict end' <<< "$out"
 }
 range_rows() {   # $1 = jq program -> "got#range#version#want#source", one per table row
   # The range table carries no patched version (a JSON null), so each row's verdict is the
@@ -459,6 +472,55 @@ while IFS='#' read -r got range version want src; do
   [ "$got" = "$want" ] && ok "range '$range' @ $version → $got  [$src]" \
     || fail "range '$range' @ $version should be $want, got $got  [$src]"
 done <<< "$RANGE_OUT"
+
+# ══ §N THE PACKAGE FIELD — which advisory entries name the audited package (card#11368) ═════
+# The package field is maintainer text, read by names_pkg in the callee. Every row is matched
+# against the range "< 2.0.0", which holds 1.0.0, so a row reads AFFECTED where the field names
+# the package, clean where it names others, and NAME-UNPARSEABLE where it is not read. At a version
+# that does not parse (dev-main), the row reads VERSION-UNPARSEABLE only where the field names the
+# package or is not read. Rows not marked SYNTHETIC copy a live field verbatim
+# (fixtures/advisories/axios@axios.json, laravel@framework.json).
+# Fields are `#`-separated: version#field#ecosystem:package#want#source (the version first, so no
+# package name is followed by `#<digit>`); an empty second field is the empty package field.
+NAME_TABLE='1.0.0#axios/#npm:axios#AFFECTED#axios GHSA-4hjh-wcwx-xvwj: a trailing slash
+1.0.0#laravel/framework, illuminate/database#composer:laravel/framework#AFFECTED#laravel GHSA-4mg9-vhxq-vm7j: two packages in one field, the first
+1.0.0#laravel/framework, illuminate/database#composer:illuminate/database#AFFECTED#laravel GHSA-4mg9-vhxq-vm7j: two packages in one field, the second
+1.0.0#laravel/framework, illuminate/database#composer:illuminate/support#clean#SYNTHETIC: a package the list does not name is not matched
+1.0.0#@hono/node-server/#npm:@hono/node-server#AFFECTED#SYNTHETIC: a scoped name with a trailing slash
+1.0.0# axios #npm:axios#AFFECTED#SYNTHETIC: whitespace around the one name
+1.0.0#Axios#npm:axios#AFFECTED#SYNTHETIC: the field equal to the package in another case
+1.0.0#Some!Pkg#npm:some!pkg#AFFECTED#SYNTHETIC: a field equal to the package names it, even with characters the list reading refuses
+1.0.0#follow-redirects#npm:axios#clean#SYNTHETIC: the name of another package
+1.0.0#axios (npm)#npm:axios#NAME-UNPARSEABLE#SYNTHETIC: words around a name are not read
+1.0.0#axios; follow-redirects#npm:axios#NAME-UNPARSEABLE#SYNTHETIC: a separator other than the comma is not read
+1.0.0#axios,#npm:axios#NAME-UNPARSEABLE#SYNTHETIC: an empty piece is not read
+1.0.0#axios//#npm:axios#NAME-UNPARSEABLE#SYNTHETIC: only one trailing slash is dropped
+1.0.0##npm:axios#NAME-UNPARSEABLE#SYNTHETIC: an empty package field is not read
+1.0.0#@babel/#npm:@babel/core#NAME-UNPARSEABLE#SYNTHETIC: an npm scope with no name after it is not an npm name
+1.0.0#axios/lib#npm:axios#NAME-UNPARSEABLE#SYNTHETIC: a path below an npm name is not an npm name
+1.0.0#laravel/#composer:laravel/framework#NAME-UNPARSEABLE#SYNTHETIC: a Composer vendor with no package after it is not a Composer name
+dev-main#axios/#npm:axios#VERSION-UNPARSEABLE#SYNTHETIC: an uncomparable version, against a field naming the package with a trailing slash
+dev-main#axios (npm)#npm:axios#VERSION-UNPARSEABLE#SYNTHETIC: an uncomparable version, against a field that is not read
+dev-main#follow-redirects#npm:axios#clean#SYNTHETIC: an uncomparable version, against a field naming another package'
+name_rows() {   # $1 = jq program -> "got#field#package@version#want#source", one per table row
+  local prog="$1" field pkg version want src got
+  while IFS='#' read -r version field pkg want src; do
+    [ -n "$pkg" ] || continue
+    got="$(verdict_of "$prog" "< 2.0.0" NULL "$version" "" "$pkg" "" "$field")" || got="JQ-ERROR"
+    printf '%s#%s#%s#%s#%s\n' "$got" "$field" "${pkg#*:}@$version" "$want" "$src"
+  done <<< "$NAME_TABLE"
+}
+NAME_OUT="$(name_rows "$SHIPPED_PROG")"
+n_table="$(grep -c '#' <<< "$NAME_TABLE")"
+n_ran="$(grep -c . <<< "$NAME_OUT")"
+[ "$n_ran" -eq "$n_table" ] && [ "$n_table" -gt 0 ] \
+  && ok "package-field table: every row ran ($n_ran of $n_table)" \
+  || fail "package-field table ran $n_ran of $n_table rows — rows are being dropped by the reader"
+while IFS='#' read -r got field pv want src; do
+  [ -n "$got" ] || continue
+  [ "$got" = "$want" ] && ok "package field '$field' for $pv → $got  [$src]" \
+    || fail "package field '$field' for $pv should be $want, got $got  [$src]"
+done <<< "$NAME_OUT"
 
 # ══ §P THE PATCHED VERSIONS — a version at or above its line's fix is not affected ══════════
 # card#11106. Each row puts one advisory entry (a range and its `patched_versions`) through the
@@ -510,6 +572,7 @@ all versions after 1.0#1.5.3#2.0.0#RANGE-UNPARSEABLE#SYNTHETIC (card 11604): a w
 < 1.5 =< 1.4.0#1.5.0#1.5.2#RANGE-UNPARSEABLE#SYNTHETIC (card 11642 r3): an = between a partial version and a following < can make it <= 1.5, which reaches 1.6.0, so not cleared
 > 1.0.0 < 1.5 => 1.0.0#1.5.0#1.5.2#RANGE-UNPARSEABLE#SYNTHETIC (card 11642 r3): an = between a partial version and a following > can make it <= 1.5, which reaches 1.6.0, so not cleared
 >= 1.0.0, < 1.5 =< 1.4.9#1.5.0#1.5.2#RANGE-UNPARSEABLE#SYNTHETIC (card 11642 r3): after a comma, an = between a partial version and a following < can make it <= 1.5, which reaches 1.6.0, so not cleared
+< 1.5.0 => 1.0.0#1.5.0#0.5.0#clean#SYNTHETIC (card 11664): neither reading of an = after a version (< 1.5.0 >= 1.0.0, <= 1.5.0 > 1.0.0) holds 0.5.0
 < 1.5.0 => 1.0.0#1.5.0#1.5.0#RANGE-UNPARSEABLE#SYNTHETIC (card 11642 r3): the range grammar does not read => as >= where an = after a version can make the < before it inclusive (<= 1.5.0), so the range is not read and not cleared at its fix
 1.17.0#>=1.20.0#1.19.0#RANGE-UNPARSEABLE#axios GHSA-r4gj-5m52-g5wh: a bare version is not read, below the fix; this table hands in no reviewed record (§G does)
 1.17.0#NULL#1.20.0#RANGE-UNPARSEABLE#SYNTHETIC: a bare version with no patched version is not read either
@@ -593,7 +656,7 @@ while IFS='#' read -r got range version want src; do
 done <<< "$PATCHED_OUT"
 
 # ══ §G THE REVIEWED GLOBAL RECORD — an unread range decided by the reviewed split of it ════
-# card#11106 (pm ruling 2026-10-06). Each row puts one repository-advisory entry whose range the
+# card#11106 (PM ruling 2026-10-06). Each row puts one repository-advisory entry whose range the
 # grammar does not read through the SHIPPED matcher, with the reviewed global records handed in
 # the way the shipped caller hands them in (`--slurpfile reviewed`). Rows not marked SYNTHETIC
 # copy the entry verbatim from `gh api repos/<owner>/<repo>/security-advisories` (fetched
@@ -639,14 +702,18 @@ REVIEWED_SYNTH='{
     "vulnerabilities": [{"package": {"ecosystem": "npm", "name": "p"}, "vulnerable_version_range": ">= 2.0.0, < 3.0.0"}]},
   "GHSA-syn0-0000-0017": {"ghsa_id": "GHSA-syn0-0000-0017", "type": "reviewed", "withdrawn_at": null,
     "vulnerabilities": [{"package": {"ecosystem": "npm", "name": "p"}, "vulnerable_version_range": ">= 1.0.0, < 3.0.0"},
-                        {"package": {"ecosystem": "npm", "name": "p"}, "vulnerable_version_range": ">= 2.0.0, < 4.0.0"}]}
+                        {"package": {"ecosystem": "npm", "name": "p"}, "vulnerable_version_range": ">= 2.0.0, < 4.0.0"}]},
+  "GHSA-syn0-0000-0018": {"ghsa_id": "GHSA-syn0-0000-0018", "type": "reviewed", "withdrawn_at": null,
+    "vulnerabilities": [{"package": {"ecosystem": "composer", "name": "laravel/framework/"}, "vulnerable_version_range": ">= 9.0.0, < 9.1.0"}]},
+  "GHSA-syn0-0000-0019": {"ghsa_id": "GHSA-syn0-0000-0019", "type": "reviewed", "withdrawn_at": null,
+    "vulnerabilities": [{"package": {"ecosystem": "npm", "name": "p"}, "vulnerable_version_range": "< 1.0.0"}]}
 }'
 REVIEWED_TABLE='GHSA-gv7v-rgg6-548h#composer:laravel/framework#<6.20.45,>=7,<7.30.7,>=8,<8.83.28,>=9,<9.52.17,>=10,<10.48.23,>=11,<11.31.0#6.20.45,7.30.7,8.83.28,9.52.17,10.48.23,11.31.0#8.83.28#clean#laravel GHSA-gv7v-rgg6-548h: at the fix of its own line
 GHSA-gv7v-rgg6-548h#composer:laravel/framework#<6.20.45,>=7,<7.30.7,>=8,<8.83.28,>=9,<9.52.17,>=10,<10.48.23,>=11,<11.31.0#6.20.45,7.30.7,8.83.28,9.52.17,10.48.23,11.31.0#8.84.1#clean#laravel GHSA-gv7v-rgg6-548h: a later minor of a line whose fix shipped
-GHSA-gv7v-rgg6-548h#composer:laravel/framework#<6.20.45,>=7,<7.30.7,>=8,<8.83.28,>=9,<9.52.17,>=10,<10.48.23,>=11,<11.31.0#6.20.45,7.30.7,8.83.28,9.52.17,10.48.23,11.31.0#v13.30.1#clean#laravel GHSA-gv7v-rgg6-548h: a later major than every range of the record (sola-backend pins v13.30.1)
+GHSA-gv7v-rgg6-548h#composer:laravel/framework#<6.20.45,>=7,<7.30.7,>=8,<8.83.28,>=9,<9.52.17,>=10,<10.48.23,>=11,<11.31.0#6.20.45,7.30.7,8.83.28,9.52.17,10.48.23,11.31.0#v13.30.1#clean#laravel GHSA-gv7v-rgg6-548h: a later major than every range of the record (a backend pins v13.30.1)
 GHSA-gv7v-rgg6-548h#composer:laravel/framework#<6.20.45,>=7,<7.30.7,>=8,<8.83.28,>=9,<9.52.17,>=10,<10.48.23,>=11,<11.31.0#6.20.45,7.30.7,8.83.28,9.52.17,10.48.23,11.31.0#8.83.27#AFFECTED#laravel GHSA-gv7v-rgg6-548h: below the fix of its own line
 GHSA-gv7v-rgg6-548h#composer:laravel/framework#<6.20.45,>=7,<7.30.7,>=8,<8.83.28,>=9,<9.52.17,>=10,<10.48.23,>=11,<11.31.0#6.20.45,7.30.7,8.83.28,9.52.17,10.48.23,11.31.0#v11.30.0#AFFECTED#laravel GHSA-gv7v-rgg6-548h: below the fix of the newest line it lists
-GHSA-78fx-h6xr-vch4#composer:laravel/framework#<11.44.1,>=12,<12.1.1#12.1.1,11.44.1#v13.30.1#clean#laravel GHSA-78fx-h6xr-vch4: a later major than every range of the record (sola-backend pins v13.30.1)
+GHSA-78fx-h6xr-vch4#composer:laravel/framework#<11.44.1,>=12,<12.1.1#12.1.1,11.44.1#v13.30.1#clean#laravel GHSA-78fx-h6xr-vch4: a later major than every range of the record (a backend pins v13.30.1)
 GHSA-78fx-h6xr-vch4#composer:laravel/framework#<11.44.1,>=12,<12.1.1#12.1.1,11.44.1#v12.1.0#AFFECTED#laravel GHSA-78fx-h6xr-vch4: below the fix of the 12 line
 GHSA-78fx-h6xr-vch4#composer:laravel/framework#<11.44.1,>=12,<12.1.1#12.1.1,11.44.1#v10.48.28#AFFECTED#laravel GHSA-78fx-h6xr-vch4: the record splits the 10 line out of the free text "<11.44.1"
 GHSA-66hf-2p6w-jqfw#composer:laravel/framework#>=8.0.0, <8.75.0, >=7.0.0, <7.30.6, <6.20.42#6.20.42, 7.30.6, 8.75.0#v13.30.1#clean#laravel GHSA-66hf-2p6w-jqfw: the record also lists illuminate/view, whose ranges are not read for this package
@@ -689,7 +756,12 @@ GHSA-syn0-0000-0014#npm:p#> 2.0.0, < 2.3.0, > 3.0.0 < 3.2.0#3.2.0#2.5.0#clean#SY
 GHSA-syn0-0000-0015#npm:p#< 6.20.45, >= 7.0.0 < 7.30.7, >= 8.0.0, < 8.83.27#NULL#11.0.0#clean#SYNTHETIC (card 13220 r1 review): laravel-like, two pieces sharing a version leave the range unread, and its reviewed record clears 11.0.0
 GHSA-syn0-0000-0016#npm:p#>= 1.0.0 < 3.0.0, >= 2.0.0 < 4.0.0#NULL#1.5.0#clean#SYNTHETIC (card 13228): bounded pieces sharing a version leave the range unread, and its reviewed record, the AND reading, clears 1.5.0
 GHSA-syn0-0000-0016#npm:p#>= 1.0.0 < 3.0.0, >= 2.0.0 < 4.0.0#NULL#2.5.0#AFFECTED#SYNTHETIC (card 13228): its reviewed record, the AND reading, holds 2.5.0
-GHSA-syn0-0000-0017#npm:p#>= 1.0.0 < 3.0.0, >= 2.0.0 < 4.0.0#NULL#1.5.0#AFFECTED#SYNTHETIC (card 13228): its reviewed record, the OR reading, holds 1.5.0, a version inside one piece only'
+GHSA-syn0-0000-0017#npm:p#>= 1.0.0 < 3.0.0, >= 2.0.0 < 4.0.0#NULL#1.5.0#AFFECTED#SYNTHETIC (card 13228): its reviewed record, the OR reading, holds 1.5.0, a version inside one piece only
+GHSA-syn0-0000-0018#composer:laravel/framework#sometime after 1.0#1.0.0#8.20.0#RANGE-UNPARSEABLE#SYNTHETIC (card 13225): an entry of the reviewed record that names the package with a trailing slash does not decide it
+GHSA-syn0-0000-0019#npm:p#< 1.5.0 => 1.0.0#1.5.0#1.2.0#AFFECTED#SYNTHETIC (card 11664): both readings of an = after a version (< 1.5.0 >= 1.0.0, <= 1.5.0 > 1.0.0) hold 1.2.0, so its reviewed record (< 1.0.0) does not decide it
+GHSA-syn0-0000-0019#npm:p#< 1.5.0 => 1.0.0#1.5.0#1.0.0#clean#SYNTHETIC (card 11664): the readings disagree at 1.0.0 (>= 1.0.0 holds it, > 1.0.0 does not), so its reviewed record (< 1.0.0) decides it
+GHSA-syn0-0000-0019#npm:p#< 1.5.0 => 1.0.0#1.5.0#1.5.0#clean#SYNTHETIC (card 11664): the readings disagree at 1.5.0 (< 1.5.0 excludes it, <= 1.5.0 holds it), so its reviewed record (< 1.0.0) decides it
+GHSA-syn0-0000-0019#npm:p#< 2.0.0 => 0.5.0 || < 5.0.0 => 4.0.0#1.5.0#1.2.0#clean#SYNTHETIC (card 11664 r2 review): every reading of text with an = after a version in each alternative holds 1.2.0, but text with more than one such = is not decided by its readings, so its reviewed record (< 1.0.0) decides it'
 REVIEWED_MAP="$TMP/reviewed-map.json"
 jq -s --argjson syn "$REVIEWED_SYNTH" 'map({(.ghsa_id): .}) | add + $syn' "$FIX"/reviewed/*.json > "$REVIEWED_MAP" \
   || { fail "reviewed table: could not build the map of reviewed records from fixtures/reviewed"; finish; }
@@ -766,6 +838,16 @@ if [ "$rc" -ne 0 ] && [ "$(pop errors)" = "0" ] \
   ok "laravel/framework v11.30.0 → RED with findings=$(pop findings), GHSA-gv7v-rgg6-548h and GHSA-78fx-h6xr-vch4 among them, read off their reviewed records (errors=0)"
 else
   fail "laravel/framework v11.30.0 should red on GHSA-gv7v-rgg6-548h and GHSA-78fx-h6xr-vch4 with errors=0 (rc=$rc, findings='$(pop findings)', errors='$(pop errors)'): $out"
+fi
+# card#11368 end to end: GHSA-3p32-j457-pg5x's package field is "laravel/framework,
+# illuminate/database". Its range is not read, so its reviewed global record decides, and that
+# record holds v8.20.0 (">= 8.0.0, < 8.22.1" for laravel/framework).
+out="$(run_audit "$(laravel_repo laravel-v8 v8.20.0)" "$(seam "$OSV_CLEAN" "$ADV_FIXTURE" "$REG_NONE")")"; rc=$?
+if [ "$rc" -ne 0 ] && has "$out" 'SOURCE2 laravel/framework@v8.20.0 GHSA-3p32-j457-pg5x' \
+   && jq -e 'any(.[]; .ghsa == "GHSA-3p32-j457-pg5x" and .package == "laravel/framework")' <<< "$(aff)" >/dev/null 2>&1; then
+  ok "laravel/framework v8.20.0 → RED on GHSA-3p32-j457-pg5x, whose package field lists two packages, and affected exports it (card#11368)"
+else
+  fail "laravel/framework v8.20.0 should red on GHSA-3p32-j457-pg5x (package field \"laravel/framework, illuminate/database\") and export it (rc=$rc, findings='$(pop findings)', affected='$(aff)'): $out"
 fi
 # Each way a lookup can fail leaves the range unread: RED, with the reason named.
 REV_FAIL='return 22;'
@@ -864,6 +946,39 @@ if [ "$(pop errors)" = "0" ] && pop_has withdrawn GHSA-rm8p-cx58-hcvx \
 else
   fail "axios 1.10.5 should print GHSA-rm8p-cx58-hcvx as a NOTICE, exported in withdrawn, not a finding or an error (rc=$rc, findings='$(pop findings)', errors='$(pop errors)', withdrawn='$(pop withdrawn)'): $out"
 fi
+# card#11368: GHSA-4hjh-wcwx-xvwj names the package "axios/" and its range "<1.11.0" holds 1.10.5.
+has "$out" 'SOURCE2 axios@1.10.5 GHSA-4hjh-wcwx-xvwj' \
+  && ok "axios 1.10.5 → a finding on GHSA-4hjh-wcwx-xvwj, whose package field is \"axios/\" (card#11368)" \
+  || fail "axios 1.10.5 should be a finding on GHSA-4hjh-wcwx-xvwj, whose package field is \"axios/\" (rc=$rc, findings='$(pop findings)'): $out"
+# A package field the audit does not read is RED by name, never skipped, and an uncomparable
+# version against such a field, or against "axios/", is RED too: the advisory set is axios's own,
+# with each entry's field rewritten, so no other entry names the package.
+name_adv() {  # $1 = dir name, $2 = the package field every entry is given -> an advisory seam over it
+  mkdir -p "$TMP/$1/advisories"
+  jq --arg f "$2" '[.[] | select(.ghsa_id == "GHSA-4hjh-wcwx-xvwj") | .vulnerabilities[].package.name = $f]' \
+    "$FIX/advisories/axios@axios.json" > "$TMP/$1/advisories/axios@axios.json"
+  cp "$FIX/advisories/fixture-org@control-repo.json" "$TMP/$1/advisories/"
+  printf 'cat "%s/%s/advisories/$(printf %%s "$1" | tr / @).json";' "$TMP" "$1"
+}
+out="$(run_audit "$(axios_repo axios-name-unread 1.12.0)" "$(seam "$OSV_CLEAN" "$(name_adv name-unread 'axios (npm)')" "$REG_AXIOS")" fixture-org/control-repo)"; rc=$?
+if [ "$rc" -ne 0 ] && [ "$(pop errors)" = "1" ] && pop_has error_codes SOURCE2-NAME-UNPARSEABLE \
+   && has "$out" 'GHSA-4hjh-wcwx-xvwj: its package field "axios (npm)" is not read as package names'; then
+  ok "an advisory whose package field is not read as package names (\"axios (npm)\") → RED with AUDIT-ERROR[SOURCE2-NAME-UNPARSEABLE] recorded, naming the advisory and the field"
+else
+  fail "an advisory whose package field is \"axios (npm)\" should red with SOURCE2-NAME-UNPARSEABLE alone, naming GHSA-4hjh-wcwx-xvwj and the field (rc=$rc, errors='$(pop errors)', codes='$(pop error_codes)'): $out"
+fi
+NOVER_AXIOS="$TMP/nover-axios-11368"; mkdir -p "$NOVER_AXIOS"
+jq -n '{name: "fixture-app", lockfileVersion: 3, requires: true, packages: {"": {name: "fixture-app", version: "0.0.0"}, "node_modules/axios": {}}}' > "$NOVER_AXIOS/package-lock.json"
+red_because "a lockfile entry with no version, whose only advisory names the package \"axios/\"" \
+  "$NOVER_AXIOS" "$(seam "$OSV_CLEAN" "$(name_adv nover-slash 'axios/')" "$REG_AXIOS")" SOURCE2-VERSION-UNCOMPARABLE \
+  fixture-org/control-repo
+out="$(run_audit "$NOVER_AXIOS" "$(seam "$OSV_CLEAN" "$(name_adv nover-unread 'axios (npm)')" "$REG_AXIOS")" fixture-org/control-repo)"; rc=$?
+if [ "$rc" -ne 0 ] && [ "$(pop errors)" = "1" ] && pop_has error_codes SOURCE2-VERSION-UNCOMPARABLE \
+   && has "$out" 'GHSA-4hjh-wcwx-xvwj (package field "axios (npm)", not read)'; then
+  ok "a lockfile entry with no version, whose only advisory has a package field that is not read → RED as SOURCE2-VERSION-UNCOMPARABLE, naming the advisory and the field"
+else
+  fail "a lockfile entry with no version against an advisory whose package field is \"axios (npm)\" should red as SOURCE2-VERSION-UNCOMPARABLE naming GHSA-4hjh-wcwx-xvwj and the field (rc=$rc, errors='$(pop errors)', codes='$(pop error_codes)'): $out"
+fi
 
 # card#11604 end to end, over the live advisory sets the daily red was measured on
 # (fixtures/advisories/follow-redirects@follow-redirects.json, expressjs@express.json,
@@ -914,7 +1029,7 @@ nover_lock() {  # $1 = dir name -> a repo whose npm lockfile pins follow-redirec
 out="$(run_audit "$(nover_lock nover-10810)" "$(seam "$OSV_CLEAN" "$ADV_FIXTURE" "$REG_11604" "$REV_LOGGED_FAIL")")"; rc=$?
 if [ "$rc" -ne 0 ] && [ "$(pop resolved)" = "1" ] && pop_has error_codes SOURCE2-VERSION-UNCOMPARABLE \
    && ! pop_has error_codes SOURCE2-MATCH-FAILED && ! pop_has error_codes SOURCE2-FETCH-FAILED \
-   && has "$out" "follow-redirects@ (follow-redirects/follow-redirects) has advisories, and '' cannot be compared"; then
+   && has "$out" "follow-redirects@ (follow-redirects/follow-redirects): '' cannot be compared against the ranges of the advisories that name follow-redirects or may name it — GHSA-"; then
   ok "an npm entry with no version, on a package WITH advisories → RED as SOURCE2-VERSION-UNCOMPARABLE against follow-redirects/follow-redirects"
 else
   fail "an npm entry with no version must red as SOURCE2-VERSION-UNCOMPARABLE against follow-redirects/follow-redirects (rc=$rc, codes='$(pop error_codes)', resolved='$(pop resolved)'): $out"
@@ -933,7 +1048,7 @@ jq -n '{packages: [{name: "laravel/framework", source: {type: "git", url: "https
 out="$(run_audit "$NOVERC" "$(seam "$OSV_CLEAN" "$ADV_FIXTURE" "$REG_NONE")")"; rc=$?
 if [ "$rc" -ne 0 ] && [ "$(pop resolved)" = "1" ] && [ "$(pop unresolved)" = "0" ] \
    && pop_has error_codes SOURCE2-VERSION-UNCOMPARABLE && ! pop_has error_codes SOURCE2-MATCH-FAILED \
-   && has "$out" "laravel/framework@ (laravel/framework) has advisories, and '' cannot be compared"; then
+   && has "$out" "laravel/framework@ (laravel/framework): '' cannot be compared against the ranges of the advisories that name laravel/framework or may name it — GHSA-"; then
   ok "a composer package with no version is RESOLVED to laravel/framework and reds as SOURCE2-VERSION-UNCOMPARABLE"
 else
   fail "a composer package with no version must resolve to laravel/framework and red as SOURCE2-VERSION-UNCOMPARABLE (rc=$rc, codes='$(pop error_codes)', resolved='$(pop resolved)', unresolved='$(pop unresolved)'): $out"

@@ -86,8 +86,8 @@ bin/dependency-audit-sources.selftest.sh	SC2015	2
 bin/dependency-audit-sources.selftest.sh	SC2016	2
 bin/dependency-audit-sources.selftest.sh	SC2034	1
 bin/dependency-audit.selftest.sh	SC1091	1
-bin/dependency-audit.selftest.sh	SC2015	50
-bin/dependency-audit.selftest.sh	SC2016	22
+bin/dependency-audit.selftest.sh	SC2015	53
+bin/dependency-audit.selftest.sh	SC2016	23
 bin/dependency-audit.selftest.sh	SC2018	1
 bin/dependency-audit.selftest.sh	SC2034	2
 bin/dependency-audit.selftest.sh	SC2153	1
@@ -100,7 +100,7 @@ bin/deploy.selftest.sh	SC2016	19
 bin/deploy.selftest.sh	SC2034	2
 bin/deploy.selftest.sh	SC2086	2
 bin/deploy.selftest.sh	SC2217	1
-bin/deploy.selftest.sh	SC2317	68
+bin/deploy.selftest.sh	SC2317	67
 bin/deploy.sh	SC1003	5
 bin/deploy.sh	SC2016	3
 bin/deploy.sh	SC2034	1
