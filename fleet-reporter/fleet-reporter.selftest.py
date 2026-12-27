@@ -5485,8 +5485,6 @@ print("\n== 19d. AN UNSET harness_label IS A CONFIG GAP, NOT A MOVED HARNESS PAY
 # and § 9.3 maps that family to `harness_contract_moved`: every correct install was badged "the
 # harness payload moved under this reporter". The case is driven end to end, hook -> sink -> flusher
 # -> heartbeat, because the badge is what the operator reads and the counter name alone is not.
-OLD_HL_COUNT = (r"count\('harness_label_unset'\)", "count('payload_key_missing.harness_label')")
-NO_RENAME = (r"\n  renameCounters\(state\.counters\);\n\}", "\n}")
 
 
 def hl_heartbeat(s: Seat) -> dict:
@@ -5524,29 +5522,6 @@ deg_payload, deg_unset = json.loads(mod19d.stdout)
 eq("CONTROL: a missing harness payload key still raises harness_contract_moved", True,
    "harness_contract_moved" in deg_payload)
 eq("  … and harness_label_unset alone raises no member at all", [], deg_unset)
-
-p19d_old = plant_src(OLD_HL_COUNT, NO_RENAME)       # the build before card#11330: old name, no rename
-
-# A SEAT UPGRADED FROM THAT BUILD. Its flusher kept the old name in state.json, and an old hook may
-# have left a delta in a sink bucket the new flusher has not folded yet. Both must arrive renamed,
-# or replacing the artifact leaves the false badge on exactly the seats that reported it.
-s19m = seat("harness-label-upgraded")
-s19m.cfg.pop("harness_label")
-s19m.write_cfg()
-hl_start(s19m, reporter=p19d_old)
-flush(s19m, reporter=p19d_old)
-eq("the old build saved payload_key_missing.harness_label in state.json", 1,
-   s19m.site_counters().get("payload_key_missing.harness_label"))
-hl_start(s19m, reporter=p19d_old)          # a sink delta under the old name, not folded yet
-flush(s19m)
-hb19m = hl_heartbeat(s19m)
-eq("after the upgrade both the saved total and the unfolded delta arrive as harness_label_unset",
-   (2, None), (hb19m["counters"].get("harness_label_unset"),
-               hb19m["counters"].get("payload_key_missing.harness_label")))
-eq("  … the heartbeat raises no harness_contract_moved", False, "harness_contract_moved" in hb19m["degraded"])
-eq("  … and state.json keeps only the new name", (2, None),
-   (s19m.state()["counters"].get("harness_label_unset"),
-    s19m.state()["counters"].get("payload_key_missing.harness_label")))
 
 
 print("\n== 19e. A DEGRADED MEMBER IS RAISED WHILE ITS COUNTER ROSE WITHIN 24 h, AND THE TOTAL OUTLIVES IT (D1 § 9.3, card#9491) ==")
@@ -5633,8 +5608,6 @@ print("\n== 19f. A STATUSLINE WITH NO USABLE context_window IS EXPECTED, NOT A M
 # `harness_contract_moved`: every session start re-raised "the harness payload moved under this
 # reporter", so card#9491's 24 h window never cleared it on an active seat. Driven end to end,
 # statusLine -> sink -> flusher -> heartbeat, because the badge is what the operator reads.
-OLD_CW_COUNT = (r"count\('context_window_unavailable'\)", "count('payload_key_missing.context_window')")
-NO_CW_RENAME = (r"\n  \['payload_key_missing\.context_window', 'context_window_unavailable'\],", "")
 # The two shapes § 6.11 names: no `context_window` at all, and one whose `used_percentage` is null
 # with no token counts to compute it from (`current_usage` null early in a session).
 CW_NONE = {"session_id": SID, "model": {"display_name": "claude-opus-5"}}
@@ -5671,28 +5644,6 @@ deg_new_key, deg_cw = json.loads(mod19f.stdout)
 eq("CONTROL: a payload_key_missing.* key no table names still raises harness_contract_moved", True,
    "harness_contract_moved" in deg_new_key)
 eq("  … and context_window_unavailable alone raises no member at all", [], deg_cw)
-
-p19f_old = plant_src(OLD_CW_COUNT, NO_CW_RENAME)     # the build before card#11544: old name, no rename
-
-# A SEAT UPGRADED FROM THAT BUILD. Its flusher saved the old name in state.json, and an old
-# statusLine process may have left a delta in a sink bucket the new flusher has not folded yet.
-# Both must arrive renamed, or replacing the artifact leaves the false badge on every 4(b) seat.
-s19fm = seat("context-window-upgraded")
-cw_session_start(s19fm, reporter=p19f_old)
-flush(s19fm, reporter=p19f_old)
-eq("the old build saved payload_key_missing.context_window in state.json", 2,
-   s19fm.site_counters().get("payload_key_missing.context_window"))
-statusline(s19fm, CW_NONE, reporter=p19f_old)       # a sink delta under the old name, not folded yet
-flush(s19fm)
-hb19fm = hl_heartbeat(s19fm)
-eq("after the upgrade both the saved total and the unfolded delta arrive as context_window_unavailable",
-   (3, None), (hb19fm["counters"].get("context_window_unavailable"),
-               hb19fm["counters"].get("payload_key_missing.context_window")))
-eq("  … the heartbeat raises no harness_contract_moved", False, "harness_contract_moved" in hb19fm["degraded"])
-eq("  … and state.json keeps only the new name", (3, None, None),
-   (s19fm.state()["counters"].get("context_window_unavailable"),
-    s19fm.state()["counters"].get("payload_key_missing.context_window"),
-    s19fm.state()["counter_rises"].get("payload_key_missing.context_window")))
 
 
 print("\n== 19g. ONE SEAT'S SPOOL ORDER IS ITS event_time ORDER, ACROSS EVERY WRITER (D1 § 11.2, card#11563) ==")

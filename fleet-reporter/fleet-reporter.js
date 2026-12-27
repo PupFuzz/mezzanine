@@ -4089,29 +4089,6 @@ function foldCounterSink(spool, state) {
     }
     state.counter_offsets[b] = read.end;
   }
-  renameCounters(state.counters);
-}
-
-/* A COUNTER AN EARLIER BUILD WROTE UNDER THE WRONG NAME, MOVED TO ITS RIGHT ONE (card#11330,
- * card#11544). The totals live in state.json across flusher restarts, so renaming a counter in the
- * code does not rename it on a seat that already counted it: the old name stays in the total, and
- * every heartbeat keeps raising the member that name maps to. Each entry below is a gap an earlier
- * build counted under `payload_key_missing.*`, which `DEGRADED` maps to `harness_contract_moved`,
- * although the gap is expected on a correct install: an unset `harness_label` config key
- * (card#11330), and a statusLine render with no usable `context_window` (card#11544). This runs at
- * the end of every sink fold, and a fold opens every flusher pass, so it moves the total an earlier
- * flusher saved AND a delta an older hook or statusLine process wrote into a sink bucket not folded
- * yet. Applied again to a total that holds no old name, it changes nothing. */
-const RENAMED_COUNTERS = [
-  ['payload_key_missing.harness_label', 'harness_label_unset'],
-  ['payload_key_missing.context_window', 'context_window_unavailable'],
-];
-function renameCounters(counters) {
-  for (const [from, to] of RENAMED_COUNTERS) {
-    if (!(from in counters)) continue;
-    counters[to] = (counters[to] || 0) + counters[from];
-    delete counters[from];
-  }
 }
 
 /* THE BUCKET-DELETION PRECONDITION, one rule for all four trees (§ 11.1): a bucket may be
