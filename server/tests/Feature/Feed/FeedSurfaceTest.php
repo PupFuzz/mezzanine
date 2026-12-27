@@ -7,7 +7,6 @@ use App\Feed\FeedHeartbeat;
 use App\Feed\FeedStream;
 use App\Feed\FleetHealthMessage;
 use App\Feed\FleetReload;
-use App\Feed\Outbox;
 use App\Feed\SeatDelta;
 use App\Fold\Clock;
 use App\Ingest\Counters;

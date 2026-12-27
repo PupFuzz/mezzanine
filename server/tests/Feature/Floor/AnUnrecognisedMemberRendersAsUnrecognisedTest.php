@@ -272,10 +272,7 @@ class AnUnrecognisedMemberRendersAsUnrecognisedTest extends TestCase
         $module = ($dir ?? $this->moduleDir()).'/member-sets.js';
         $script = 'const m = await import('.json_encode('file://'.$module).');'
             .'console.log(JSON.stringify(Object.fromEntries(["BADGES","LINK_STATES","ACTIVITY_STATES"].map((k) => [k, [...m[k]].sort()]))));';
-        $out = shell_exec('node --input-type=module -e '.escapeshellarg($script));
 
-        $this->assertIsString($out, 'node could not read wire/member-sets.js');
-
-        return json_decode($out, true);
+        return $this->evaluated($script, 'wire/member-sets.js');
     }
 }

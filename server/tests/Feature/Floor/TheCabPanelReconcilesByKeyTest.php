@@ -148,12 +148,7 @@ class TheCabPanelReconcilesByKeyTest extends TestCase
     /** @return array<string, mixed> */
     private function run_(?string $jsRoot = null): array
     {
-        $out = [];
-        exec('node '.escapeshellarg($this->probeScript()).($jsRoot === null ? '' : ' --js '.escapeshellarg($jsRoot)).' 2>&1', $out, $rc);
-
-        $this->assertSame(0, $rc, "the panel probe failed:\n".implode("\n", $out));
-
-        return json_decode(implode("\n", $out), true);
+        return $this->treeProbe($this->probeScript(), 'the panel probe', $jsRoot);
     }
 
     /** The sheet's cab block: from its § 4.5 comment to the sign-in card's rule that follows it. */

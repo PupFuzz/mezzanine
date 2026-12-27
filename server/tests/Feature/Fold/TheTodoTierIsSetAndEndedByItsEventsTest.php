@@ -107,7 +107,7 @@ class TheTodoTierIsSetAndEndedByItsEventsTest extends BoardTaskTestCase
         $row = DB::table('sessions')->where('seat_ref', $this->seatRef)->where('session_id', $sid)->first();
         $this->assertNotNull($row->ended_at, 'the reporter\'s boundary event reopened the session it reports the end of');
         $this->assertSame($reopenedBefore, (int) $row->reopened);
-        $this->assertSame(0, $this->seatCounter('session_reopened'));
+        $this->assertSame(0, $this->counter('session_reopened'));
         $this->assertNull($this->state()->todo_title);
     }
 

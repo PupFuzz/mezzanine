@@ -3,10 +3,7 @@
 namespace Tests\Feature\Fold;
 
 use App\Fold\Badges;
-use App\Fold\Clock;
-use App\Sweep\Sweep;
 use Illuminate\Database\Events\QueryExecuted;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -192,15 +189,6 @@ class RebuildLeavesCountersUnchangedTest extends FoldTestCase
         $this->fold();
     }
 
-    /** @return array<string, mixed> */
-    private function seqEvent(int $seq): array
-    {
-        $e = $this->heartbeats(1)[0];
-        $e['seq'] = $seq;
-
-        return $e;
-    }
-
     /** @param  array<string, string>  $options */
     private function rebuild(array $options = []): void
     {
@@ -228,22 +216,5 @@ class RebuildLeavesCountersUnchangedTest extends FoldTestCase
         $this->assertArrayHasKey($name, $rows, 'the '.$name.' row is gone');
 
         return $rows[$name];
-    }
-
-    private function sweepAt(int $ms): void
-    {
-        Carbon::setTestNow(Carbon::createFromTimestampMs($ms, 'UTC'));
-        app(Sweep::class)->pass();
-    }
-
-    private function nowMs(): int
-    {
-        return Clock::toMs(Clock::sql(now()));
-    }
-
-    /** @return list<string> */
-    private function serverBadges(): array
-    {
-        return json_decode((string) $this->state()->server_badges, true) ?: [];
     }
 }

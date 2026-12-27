@@ -36,7 +36,7 @@ class AtD4_12AnUndeclaredHeartbeatClearsOnlyFromAReporterThatSendsTest extends B
 
         $this->assertSame([null, null], $this->mapping());
         $this->assertNull($this->boardRow());
-        $this->assertSame(1, $this->seatCounter(LinkPass::CLEARED));
+        $this->assertSame(1, $this->counter(LinkPass::CLEARED));
         $this->sweep();
         $this->assertSame('telemetry', $this->renderedTask()['source']);
         $this->assertFalse($this->renderedTask()['degraded'], 'a seat that stopped declaring renders degraded');
@@ -49,7 +49,7 @@ class AtD4_12AnUndeclaredHeartbeatClearsOnlyFromAReporterThatSendsTest extends B
         $this->declare(null, version: '0.4.0');
         $this->assertSame(0, $this->poll()[0]);
         $this->assertSame([14, 'declared'], $this->mapping(), 'a reporter that predates the member was unmapped');
-        $this->assertSame(0, $this->seatCounter(LinkPass::CLEARED));
+        $this->assertSame(0, $this->counter(LinkPass::CLEARED));
     }
 
     public function test_a_mapped_seat_with_no_batch_since_the_mapping_is_untouched(): void

@@ -3,7 +3,6 @@
 namespace Tests\Feature\Feed;
 
 use App\Feed\FleetReload;
-use App\Feed\Outbox;
 use App\Sweep\Purge;
 use Illuminate\Support\Facades\DB;
 

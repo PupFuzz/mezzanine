@@ -206,11 +206,11 @@ class IngestFieldByteBoundsTest extends IngestTestCase
      */
     public function test_the_refusal_is_counted_against_the_seat(): void
     {
-        $before = $this->seatCounter('batches_refused.invalid_event');
+        $before = $this->counter('batches_refused.invalid_event');
 
         $this->postBatch($this->validBatch($this->threeWithOneDescriptor($this->overLongDescriptor())))
             ->assertStatus(422);
 
-        $this->assertSame($before + 1, $this->seatCounter('batches_refused.invalid_event'));
+        $this->assertSame($before + 1, $this->counter('batches_refused.invalid_event'));
     }
 }

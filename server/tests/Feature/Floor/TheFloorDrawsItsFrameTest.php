@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Floor;
 
+use Tests\Feature\Support\MeasuresContrast;
 use Tests\Feature\Support\ReadsTheRenderStates;
 use Tests\TestCase;
 
@@ -30,6 +31,7 @@ use Tests\TestCase;
 class TheFloorDrawsItsFrameTest extends TestCase
 {
     use DrivesTheScene;
+    use MeasuresContrast;
     use ReadsTheRenderStates;
 
     private const ONE_DESK = 'frame_one_desk';
@@ -447,7 +449,7 @@ class TheFloorDrawsItsFrameTest extends TestCase
                 continue;
             }
 
-            $ratio = $this->contrast($tokens['state-ink'], $fill);
+            $ratio = $this->contrastRatio($this->rgbOf($tokens['state-ink']), $this->rgbOf($fill));
 
             if ($ratio < self::CHIP_INK_FLOOR) {
                 $defects[] = sprintf('--state-%s (%s) holds --state-ink at %.2f:1, under %.1f:1', $member, $fill, $ratio, self::CHIP_INK_FLOOR);
@@ -471,25 +473,6 @@ class TheFloorDrawsItsFrameTest extends TestCase
         preg_match_all('/--([a-z0-9_-]+)\s*:\s*(#[0-9a-f]{6})\s*;/i', $root, $m);
 
         return array_combine($m[1], $m[2]);
-    }
-
-    /** WCAG 2's contrast ratio between two `#rrggbb` colours. */
-    private function contrast(string $a, string $b): float
-    {
-        $luminance = static function (string $hex): float {
-            $channel = static function (int $c): float {
-                $s = $c / 255;
-
-                return $s <= 0.03928 ? $s / 12.92 : (($s + 0.055) / 1.055) ** 2.4;
-            };
-            [$r, $g, $bl] = array_map('hexdec', str_split(ltrim($hex, '#'), 2));
-
-            return 0.2126 * $channel($r) + 0.7152 * $channel($g) + 0.0722 * $channel($bl);
-        };
-        $la = $luminance($a);
-        $lb = $luminance($b);
-
-        return (max($la, $lb) + 0.05) / (min($la, $lb) + 0.05);
     }
 
     /** Q1: every desk on the floor is a seat's; no element of the scene stands in an unused slot. @return list<string> */

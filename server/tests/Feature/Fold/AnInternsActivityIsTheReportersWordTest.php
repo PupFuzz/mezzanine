@@ -65,38 +65,6 @@ class AnInternsActivityIsTheReportersWordTest extends FeedTestCase
         return $this->event('subagent.activity', ['call_id' => $call, 'activity_state' => $state], seatClockMs: $seatClockMs);
     }
 
-    /** @return array<string, mixed> the seat's § 8.2.1 object from the seat REST */
-    private function served(): array
-    {
-        return $this->asMachine($this->readToken(), '/api/fleet/seats/'.self::SEAT)
-            ->assertOk()->json();
-    }
-
-    /** @return array<string, mixed> the same seat's object from the snapshot */
-    private function snapshotted(): array
-    {
-        $snapshot = $this->asMachine($this->readToken('snap'), '/api/fleet/snapshot')->assertOk()->json();
-
-        foreach ($snapshot['installs'] as $install) {
-            foreach ($install['seats'] as $seat) {
-                if ($seat['seat_id'] === self::SEAT) {
-                    return $seat;
-                }
-            }
-        }
-
-        $this->fail('the snapshot carries no '.self::SEAT);
-    }
-
-    /** @return list<array<string, mixed>> every seat.delta after `$mark` whose `changed[]` names `subagents` */
-    private function subagentDeltas(int $mark): array
-    {
-        return array_values(array_filter(
-            $this->wire->ofTypeFrom('seat.delta', $mark),
-            fn ($d) => in_array('subagents', $d['payload']['changed'], true),
-        ));
-    }
-
     /** The seat-state columns an intern's activity must never move (§ 4.8). */
     private function seatFacts(): array
     {
@@ -108,13 +76,6 @@ class AnInternsActivityIsTheReportersWordTest extends FeedTestCase
         return $row;
     }
 
-    /** Deliver one batch and fold it whole. */
-    private function pass(array $events): void
-    {
-        $this->deliver($events);
-        $this->fold();
-    }
-
     /**
      * Seat 1 — idle then working, each in its own pass: one delta per flip, the whole array patched,
      * and nothing about the SEAT moves.
@@ -124,21 +85,21 @@ class AnInternsActivityIsTheReportersWordTest extends FeedTestCase
         $dispatch = $this->ulid();
         $child = $this->ulid();
 
-        $this->pass([
+        $this->deliverAndFold([
             $this->event('turn.start', ['prompt_chars' => 40]),
             $this->dispatch($dispatch), $this->spawn($dispatch),
             $this->childStart($child, $dispatch), $this->end($child, 'Bash'),
         ]);
-        $this->assertSame('working', $this->served()['subagents'][0]['activity_state'],
+        $this->assertSame('working', $this->servedSeat()['subagents'][0]['activity_state'],
             'the control: an open dispatch reads working before any activity event');
 
         $facts = $this->seatFacts();
         $transitions = count($this->transitions());
 
         $mark = $this->wire->mark();
-        $this->pass([$this->activity($dispatch, 'idle')]);
+        $this->deliverAndFold([$this->activity($dispatch, 'idle')]);
 
-        $deltas = $this->subagentDeltas($mark);
+        $deltas = $this->deltasCarrying('subagents', $mark);
         $this->assertCount(1, $deltas, 'the idle pass did not produce exactly one delta naming subagents');
         $this->assertSame([['call_id' => $dispatch, 'activity_state' => 'idle']],
             array_map(fn ($s) => ['call_id' => $s['call_id'], 'activity_state' => $s['activity_state']],
@@ -150,24 +111,24 @@ class AnInternsActivityIsTheReportersWordTest extends FeedTestCase
         $this->assertSame('working', $this->state()->activity_state,
             'the seat left working while a dispatch call is open');
         $this->assertCount($transitions, $this->transitions(), 'an intern flip wrote a transition row');
-        foreach (['seat REST' => $this->served(), 'snapshot' => $this->snapshotted()] as $surface => $seat) {
+        foreach (['seat REST' => $this->servedSeat(), 'snapshot' => $this->snapshottedSeat()] as $surface => $seat) {
             $this->assertSame('idle', $seat['subagents'][0]['activity_state'], "{$surface}: the element is not idle");
         }
 
         $mark = $this->wire->mark();
-        $this->pass([$this->activity($dispatch, 'working')]);
+        $this->deliverAndFold([$this->activity($dispatch, 'working')]);
 
-        $deltas = $this->subagentDeltas($mark);
+        $deltas = $this->deltasCarrying('subagents', $mark);
         $this->assertCount(1, $deltas, 'the working pass did not produce exactly one delta naming subagents');
         $this->assertSame('working', $deltas[0]['payload']['patch']['subagents'][0]['activity_state']);
         $this->assertSame($facts, $this->seatFacts(), 'an intern resuming moved a fact of the SEAT (§ 4.8)');
         $this->assertCount($transitions, $this->transitions(), 'an intern flip wrote a transition row');
-        $this->assertSame('working', $this->served()['subagents'][0]['activity_state']);
+        $this->assertSame('working', $this->servedSeat()['subagents'][0]['activity_state']);
 
         // The uncapped list agrees with the capped array element by element (§ 8.2.3), and an
         // ordinary call carries no intern state.
-        $this->pass([$this->childStart($this->ulid(), $dispatch)]);
-        $seat = $this->served();
+        $this->deliverAndFold([$this->childStart($this->ulid(), $dispatch)]);
+        $seat = $this->servedSeat();
         $byCall = [];
         foreach ($seat['detail']['open_calls'] as $c) {
             $byCall[$c['call_id']] = $c;
@@ -189,7 +150,7 @@ class AnInternsActivityIsTheReportersWordTest extends FeedTestCase
         $dispatch = $this->ulid();
         $child = $this->ulid();
 
-        $this->pass([
+        $this->deliverAndFold([
             $this->event('turn.start', ['prompt_chars' => 40]),
             $this->dispatch($dispatch), $this->spawn($dispatch),
             $this->childStart($child, $dispatch), $this->end($child, 'Bash'),
@@ -200,7 +161,7 @@ class AnInternsActivityIsTheReportersWordTest extends FeedTestCase
 
         $this->assertSame(0, DB::table('events')->where('kind', 'subagent.activity')->count(),
             'the control: no activity event was stored');
-        foreach (['seat REST' => $this->served(), 'snapshot' => $this->snapshotted()] as $surface => $seat) {
+        foreach (['seat REST' => $this->servedSeat(), 'snapshot' => $this->snapshottedSeat()] as $surface => $seat) {
             $this->assertArrayHasKey('activity_state', $seat['subagents'][0], "{$surface}: the member is absent");
             $this->assertSame('working', $seat['subagents'][0]['activity_state'],
                 "{$surface}: an intern with no reporter word is not working");
@@ -211,23 +172,23 @@ class AnInternsActivityIsTheReportersWordTest extends FeedTestCase
     public function test_the_later_event_time_wins_whatever_the_arrival_order(): void
     {
         $dispatch = $this->ulid();
-        $this->pass([$this->event('turn.start', ['prompt_chars' => 40]), $this->dispatch($dispatch), $this->spawn($dispatch)]);
+        $this->deliverAndFold([$this->event('turn.start', ['prompt_chars' => 40]), $this->dispatch($dispatch), $this->spawn($dispatch)]);
 
         $earlier = $this->clockMs + 10_000;
         $later = $this->clockMs + 20_000;
 
-        $this->pass([$this->activity($dispatch, 'working', $later)]);
-        $this->pass([$this->activity($dispatch, 'idle', $earlier)]);
+        $this->deliverAndFold([$this->activity($dispatch, 'working', $later)]);
+        $this->deliverAndFold([$this->activity($dispatch, 'idle', $earlier)]);
 
-        $this->assertSame('working', $this->served()['subagents'][0]['activity_state'],
+        $this->assertSame('working', $this->servedSeat()['subagents'][0]['activity_state'],
             'the earlier idle, arriving second, overwrote the later working (no LWW guard)');
     }
 
     /** Seat 4 — an activity for a `call_id` no row holds is stored and projects nothing. */
     public function test_an_activity_for_an_unknown_call_creates_nothing(): void
     {
-        $this->pass([$this->event('turn.start', ['prompt_chars' => 40])]);
-        $before = $this->served();
+        $this->deliverAndFold([$this->event('turn.start', ['prompt_chars' => 40])]);
+        $before = $this->servedSeat();
         $calls = DB::table('calls')->count();
         // Every counter but `accepted`, which counts the batch itself and is meant to rise.
         $counters = fn () => DB::table('seat_counters')->where('seat_ref', $this->seatRef)
@@ -235,11 +196,11 @@ class AnInternsActivityIsTheReportersWordTest extends FeedTestCase
         $countersBefore = $counters();
 
         $orphan = $this->ulid();
-        $this->pass([$this->activity($orphan, 'idle')]);
+        $this->deliverAndFold([$this->activity($orphan, 'idle')]);
 
         $this->assertSame(1, DB::table('events')->where('kind', 'subagent.activity')->count(), 'the event was not stored');
         $this->assertSame($calls, DB::table('calls')->count(), 'an activity event for no call created a calls row');
-        $after = $this->served();
+        $after = $this->servedSeat();
         $this->assertSame($before['subagents'], $after['subagents'], 'an intern appeared that nobody opened');
         $this->assertSame($before['subagents_open'], $after['subagents_open']);
         $this->assertSame($before['state_version'], $after['state_version'], 'a seat-object member moved');
@@ -251,7 +212,7 @@ class AnInternsActivityIsTheReportersWordTest extends FeedTestCase
     {
         $dispatch = $this->ulid();
         $mark = $this->wire->mark();
-        $this->pass([
+        $this->deliverAndFold([
             $this->event('turn.start', ['prompt_chars' => 40]),
             $this->dispatch($dispatch), $this->spawn($dispatch),
             $this->activity($dispatch, 'idle'), $this->activity($dispatch, 'working'),
@@ -259,7 +220,7 @@ class AnInternsActivityIsTheReportersWordTest extends FeedTestCase
 
         $states = array_map(
             fn ($d) => $d['payload']['patch']['subagents'][0]['activity_state'] ?? null,
-            $this->subagentDeltas($mark),
+            $this->deltasCarrying('subagents', $mark),
         );
         // The open and the spawn's title each version the array too; the last two are the flips.
         $this->assertGreaterThanOrEqual(3, count($states), 'the pass did not version each projected event');
@@ -274,11 +235,11 @@ class AnInternsActivityIsTheReportersWordTest extends FeedTestCase
         $mark = $this->wire->mark();
         $open = $this->dispatch($dispatch);
         $close = $this->end($dispatch, 'Agent');
-        $this->pass([$this->event('turn.start', ['prompt_chars' => 40]), $open, $close]);
+        $this->deliverAndFold([$this->event('turn.start', ['prompt_chars' => 40]), $open, $close]);
 
         $arrays = array_map(
             fn ($d) => array_column($d['payload']['patch']['subagents'], 'call_id'),
-            $this->subagentDeltas($mark),
+            $this->deltasCarrying('subagents', $mark),
         );
         $this->assertSame([[$dispatch], []], $arrays,
             'the dispatch was not carried by one version and dropped by the next');
@@ -298,15 +259,15 @@ class AnInternsActivityIsTheReportersWordTest extends FeedTestCase
         $dispatch = $this->ulid();
         $base = $this->clockMs;
 
-        $this->pass([
+        $this->deliverAndFold([
             $this->event('turn.start', ['prompt_chars' => 40], seatClockMs: $base + 1_000),
             $this->dispatch($dispatch, $base + 2_000),
         ]);
-        $this->pass([$this->activity($dispatch, 'idle', $base + 10_000)]);
-        $this->pass([$this->spawn($dispatch, 'a title that arrived late', $base + 30_000)]);
-        $this->pass([$this->activity($dispatch, 'working', $base + 20_000)]);
+        $this->deliverAndFold([$this->activity($dispatch, 'idle', $base + 10_000)]);
+        $this->deliverAndFold([$this->spawn($dispatch, 'a title that arrived late', $base + 30_000)]);
+        $this->deliverAndFold([$this->activity($dispatch, 'working', $base + 20_000)]);
 
-        $element = $this->served()['subagents'][0];
+        $element = $this->servedSeat()['subagents'][0];
         $this->assertSame('a title that arrived late', $element['title'], 'the spawn was refused');
         $this->assertSame('working', $element['activity_state'],
             'the working, older than the spawn but newer than the idle, was refused by the row\'s applied triple');

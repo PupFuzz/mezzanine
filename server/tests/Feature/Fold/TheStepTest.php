@@ -28,13 +28,6 @@ class TheStepTest extends FeedTestCase
         return $seat['step'];
     }
 
-    /** @param list<array<string, mixed>> $events */
-    private function foldAll(array $events): void
-    {
-        $this->deliver($events);
-        $this->fold();
-    }
-
     private function prompt(?string $session = null): array
     {
         return $this->event('turn.start', ['prompt_chars' => 40], $session);
@@ -90,7 +83,7 @@ class TheStepTest extends FeedTestCase
         $call = $this->ulid();
         $mark = $this->wire->mark();
 
-        $this->foldAll([
+        $this->deliverAndFold([
             $this->prompt(),
             $this->start($call, data: ['purpose' => 'Run the export tests', 'purpose_truncated' => false]),
         ]);
@@ -117,14 +110,14 @@ class TheStepTest extends FeedTestCase
         $this->assertSame($expected, $this->step(), 'the rebuild lost the purpose');
 
         // The control for the counter: a key § 6.5 does not declare does move it.
-        $this->foldAll([$this->start($this->ulid(), data: ['purpos' => 'x'])]);
+        $this->deliverAndFold([$this->start($this->ulid(), data: ['purpos' => 'x'])]);
         $this->assertSame(1, $this->counter('ignored_unknown_fields'));
     }
 
     /** Every reporter that does not send the key: the event is ordinary and the purpose is null. */
     public function test_a_tool_start_without_the_key_is_a_step_with_no_purpose(): void
     {
-        $this->foldAll([$this->prompt(), $this->start($this->ulid(), data: ['descriptor' => 'Bash: composer test'])]);
+        $this->deliverAndFold([$this->prompt(), $this->start($this->ulid(), data: ['descriptor' => 'Bash: composer test'])]);
 
         $this->assertSame('Bash', $this->step()['tool_name']);
         $this->assertNull($this->step()['purpose']);
@@ -137,50 +130,50 @@ class TheStepTest extends FeedTestCase
     {
         $call = $this->ulid();
 
-        $this->foldAll([$this->prompt(), $this->start($call)]);
+        $this->deliverAndFold([$this->prompt(), $this->start($call)]);
         $this->assertTrue($this->step()['open']);
 
-        $this->foldAll([$this->finish($call)]);
+        $this->deliverAndFold([$this->finish($call)]);
         $this->assertNull($this->state()->current_call_ref, 'the control: no call is open');
         $this->assertSame([false, true], [$this->step()['open'], $this->step()['turn_open']]);
 
-        $this->foldAll([$this->turnEnd()]);
+        $this->deliverAndFold([$this->turnEnd()]);
         $this->assertSame([false, false], [$this->step()['open'], $this->step()['turn_open']]);
     }
 
     public function test_a_prompt_in_any_session_of_the_seat_ends_the_step(): void
     {
         // The same terminal.
-        $this->foldAll([$this->prompt(), $this->start($a = $this->ulid()), $this->finish($a), $this->turnEnd()]);
+        $this->deliverAndFold([$this->prompt(), $this->start($a = $this->ulid()), $this->finish($a), $this->turnEnd()]);
         $this->assertNotNull($this->step(), 'the control: there is a step to end');
-        $this->foldAll([$this->prompt()]);
+        $this->deliverAndFold([$this->prompt()]);
         $this->assertNull($this->step());
 
         // A second terminal, while the first one's command is still running.
-        $this->foldAll([$this->start($this->ulid())]);
+        $this->deliverAndFold([$this->start($this->ulid())]);
         $this->assertTrue($this->step()['open'], 'the control: the first terminal has a running step');
-        $this->foldAll([$this->sessionStart('startup', self::OTHER_SESSION)]);
+        $this->deliverAndFold([$this->sessionStart('startup', self::OTHER_SESSION)]);
         $this->assertNotNull($this->step(), 'opening a terminal is not a prompt');
-        $this->foldAll([$this->prompt(self::OTHER_SESSION)]);
+        $this->deliverAndFold([$this->prompt(self::OTHER_SESSION)]);
         $this->assertNull($this->step(), "the first terminal's step survived the second one's prompt");
         $this->assertNull(DB::table('sessions')->where('session_id', $this->sessionId)->value('ended_at'),
             'the control: the first session never reported its end, as a killed harness never does');
 
         // Either terminal's next command is the step.
-        $this->foldAll([$this->start($this->ulid(), 'Read')]);
+        $this->deliverAndFold([$this->start($this->ulid(), 'Read')]);
         $this->assertSame('Read', $this->step()['tool_name']);
     }
 
     public function test_the_end_of_the_steps_session_ends_the_step(): void
     {
-        $this->foldAll([$this->prompt(), $this->start($a = $this->ulid()), $this->finish($a), $this->turnEnd()]);
+        $this->deliverAndFold([$this->prompt(), $this->start($a = $this->ulid()), $this->finish($a), $this->turnEnd()]);
         $this->assertNotNull($this->step(), 'the control: there is a step to end');
 
-        $this->foldAll([$this->sessionEnd('prompt_input_exit')]);
+        $this->deliverAndFold([$this->sessionEnd('prompt_input_exit')]);
         $this->assertNull($this->step());
 
         // Resumed under the same id: the session is open again, and the call belongs to the run before it.
-        $this->foldAll([$this->sessionStart('resume')]);
+        $this->deliverAndFold([$this->sessionStart('resume')]);
         $this->assertNull($this->sessionRow()->ended_at, 'the control: the resume reopened the session');
         $this->assertNull($this->step(), 'a call opened before its session ended came back as the step');
     }
@@ -190,21 +183,21 @@ class TheStepTest extends FeedTestCase
         $own = $this->ulid();
         $dispatch = $this->ulid();
 
-        $this->foldAll([$this->prompt(), $this->start($own, 'Read'), $this->finish($own, 'Read')]);
+        $this->deliverAndFold([$this->prompt(), $this->start($own, 'Read'), $this->finish($own, 'Read')]);
         $before = $this->step();
         $this->assertSame('Read', $before['tool_name']);
 
-        $this->foldAll([$this->start($dispatch, 'Agent')]);
+        $this->deliverAndFold([$this->start($dispatch, 'Agent')]);
         $this->assertSame($before, $this->step(), 'a dispatch became the step');
 
-        $this->foldAll([$this->start($this->ulid(), 'Bash', ['agent_scope' => 'subagent', 'parent_call_id' => $dispatch])]);
+        $this->deliverAndFold([$this->start($this->ulid(), 'Bash', ['agent_scope' => 'subagent', 'parent_call_id' => $dispatch])]);
         $this->assertSame($before, $this->step(), "a helper's call became the step");
     }
 
     /** D1 § 6.5: `agent_scope` is null when the payload could not be read. That is not a helper's call. */
     public function test_a_call_with_no_agent_scope_is_the_main_agents(): void
     {
-        $this->foldAll([$this->prompt(), $this->start($this->ulid(), 'Grep', ['agent_scope' => null])]);
+        $this->deliverAndFold([$this->prompt(), $this->start($this->ulid(), 'Grep', ['agent_scope' => null])]);
 
         $this->assertNull(DB::table('calls')->where('seat_ref', $this->seatRef)->value('agent_scope'), 'the control');
         $this->assertSame('Grep', $this->step()['tool_name'] ?? null);
@@ -212,11 +205,11 @@ class TheStepTest extends FeedTestCase
 
     public function test_a_session_resumed_after_an_exit_has_its_new_command_as_the_step(): void
     {
-        $this->foldAll([
+        $this->deliverAndFold([
             $this->prompt(), $this->start($a = $this->ulid(), 'Read'), $this->finish($a, 'Read'), $this->turnEnd(),
             $this->sessionEnd('prompt_input_exit'),
         ]);
-        $this->foldAll([$this->sessionStart('resume'), $this->prompt(), $this->start($this->ulid())]);
+        $this->deliverAndFold([$this->sessionStart('resume'), $this->prompt(), $this->start($this->ulid())]);
 
         $this->assertNull($this->sessionRow()->ended_at, 'the control: the resume reopened the session');
         $this->assertTrue((bool) $this->state()->open_turn);
@@ -231,7 +224,7 @@ class TheStepTest extends FeedTestCase
      */
     public function test_a_seat_that_goes_offline_keeps_its_step_closed_and_picks_up_on_return(): void
     {
-        $this->foldAll([$this->prompt(), $this->start($this->ulid(), 'Read')]);
+        $this->deliverAndFold([$this->prompt(), $this->start($this->ulid(), 'Read')]);
 
         $this->advanceServerClock(901);
         $this->sweep();
@@ -240,7 +233,7 @@ class TheStepTest extends FeedTestCase
         $this->assertSame(['Read', false, false],
             [$this->step()['tool_name'], $this->step()['open'], $this->step()['turn_open']]);
 
-        $this->foldAll([$this->start($this->ulid(), 'Bash')]);
+        $this->deliverAndFold([$this->start($this->ulid(), 'Bash')]);
         $this->assertNull($this->sessionRow()->ended_at, 'the control: the event reopened the session');
         $this->assertSame(['Bash', true, true],
             [$this->step()['tool_name'], $this->step()['open'], $this->step()['turn_open']]);
@@ -249,25 +242,25 @@ class TheStepTest extends FeedTestCase
     /** A session the reporter closed for silence ends its step; the next command after it is the step. */
     public function test_a_silence_close_ends_the_step_and_the_next_command_is_the_new_one(): void
     {
-        $this->foldAll([$this->prompt(), $this->start($a = $this->ulid(), 'Read'), $this->finish($a, 'Read'), $this->turnEnd()]);
-        $this->foldAll([$this->sessionEnd('inferred_silence')]);
+        $this->deliverAndFold([$this->prompt(), $this->start($a = $this->ulid(), 'Read'), $this->finish($a, 'Read'), $this->turnEnd()]);
+        $this->deliverAndFold([$this->sessionEnd('inferred_silence')]);
         $this->assertNull($this->step());
 
-        $this->foldAll([$this->start($this->ulid())]);
+        $this->deliverAndFold([$this->start($this->ulid())]);
         $this->assertSame('Bash', $this->step()['tool_name'] ?? null);
     }
 
     /** A turn of ten commands with a gap after each: there is a step at every instant after the first starts. */
     public function test_a_working_turn_has_a_step_at_every_instant_after_its_first_command(): void
     {
-        $this->foldAll([$this->prompt()]);
+        $this->deliverAndFold([$this->prompt()]);
         $this->assertNull($this->step(), 'a prompt with no command yet has no step');
 
         foreach (range(1, 10) as $i) {
             $call = $this->ulid();
-            $this->foldAll([$this->start($call, data: ['purpose' => "Step {$i}"])]);
+            $this->deliverAndFold([$this->start($call, data: ['purpose' => "Step {$i}"])]);
             $this->assertSame(["Step {$i}", true], [$this->step()['purpose'], $this->step()['open']]);
-            $this->foldAll([$this->finish($call)]);
+            $this->deliverAndFold([$this->finish($call)]);
             $this->assertSame(["Step {$i}", false], [$this->step()['purpose'], $this->step()['open']], "blank in the gap after step {$i}");
         }
     }
@@ -277,7 +270,7 @@ class TheStepTest extends FeedTestCase
     /** The state every seat is in when the column is added: no pointer, and no event on its way. */
     public function test_one_sweeper_pass_fills_a_null_pointer_with_no_new_event(): void
     {
-        $this->foldAll([$this->prompt(), $this->start($this->ulid())]);
+        $this->deliverAndFold([$this->prompt(), $this->start($this->ulid())]);
         $folded = $this->step();
         $this->assertNotNull($folded, 'the control');
 
@@ -292,7 +285,7 @@ class TheStepTest extends FeedTestCase
     {
         $dispatch = $this->ulid();
 
-        $this->foldAll([
+        $this->deliverAndFold([
             $this->prompt(), $this->start($a = $this->ulid(), 'Read'), $this->finish($a, 'Read'), $this->turnEnd(),
             $this->sessionEnd('prompt_input_exit'), $this->sessionStart('resume'), $this->prompt(),
             $this->start($own = $this->ulid(), 'Edit', ['descriptor' => 'Edit: ~/app/Sweep.php']), $this->finish($own, 'Edit'),
@@ -329,22 +322,22 @@ class TheStepTest extends FeedTestCase
             'request_id' => $id, 'resolution' => 'denied', 'resolution_source' => 'permission_denied_hook', 'waited_ms' => 10,
         ]);
 
-        $this->foldAll([$this->prompt(), $this->start($other), $this->start($step)]);
+        $this->deliverAndFold([$this->prompt(), $this->start($other), $this->start($step)]);
         $this->assertFalse($this->step()['asked']);
 
         foreach (['no call' => null, 'another call' => $other] as $named => $call) {
             [$id, $event] = $request($call);
-            $this->foldAll([$event]);
+            $this->deliverAndFold([$event]);
             $this->assertNotNull($this->state()->open_attention_ref, "the control: a request naming {$named} is open");
             $this->assertFalse($this->step()['asked'], "a request naming {$named} marked the step as asked about");
-            $this->foldAll([$resolve($id)]);
+            $this->deliverAndFold([$resolve($id)]);
         }
 
         [$id, $event] = $request($step);
-        $this->foldAll([$event]);
+        $this->deliverAndFold([$event]);
         $this->assertTrue($this->step()['asked']);
 
-        $this->foldAll([$resolve($id)]);
+        $this->deliverAndFold([$resolve($id)]);
         $this->assertFalse($this->step()['asked'], 'a resolved request still marks the step');
     }
 
@@ -366,10 +359,10 @@ class TheStepTest extends FeedTestCase
             ['Glob', 'Glob: src/*.php', false, null],
         ];
 
-        $this->foldAll([$this->prompt()]);
+        $this->deliverAndFold([$this->prompt()]);
 
         foreach ($cases as [$tool, $descriptor, $truncated, $file]) {
-            $this->foldAll([$this->start($this->ulid(), $tool, ['descriptor' => $descriptor, 'descriptor_truncated' => $truncated])]);
+            $this->deliverAndFold([$this->start($this->ulid(), $tool, ['descriptor' => $descriptor, 'descriptor_truncated' => $truncated])]);
             $this->assertSame([$tool, $file], [$this->step()['tool_name'], $this->step()['file']], (string) $descriptor);
         }
     }
@@ -387,7 +380,7 @@ class TheStepTest extends FeedTestCase
      */
     public function test_the_step_read_is_bounded_by_the_newest_prompt(): void
     {
-        $this->foldAll([$this->prompt()]);
+        $this->deliverAndFold([$this->prompt()]);
 
         $old = fn (int $secondsBefore): string => Clock::fromMs($this->clockMs - $secondsBefore * 1000);
         $applied = ['applied_event_time' => $old(9000), 'applied_seq_epoch' => '01K3T0000A5N7M2X9V4B6D0FGH', 'applied_seq' => 1];

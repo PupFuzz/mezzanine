@@ -3,8 +3,6 @@
 namespace Tests\Feature\Fold;
 
 use App\Fold\Fold;
-use App\Fold\FoldEvent;
-use App\Fold\Projector;
 use App\Fold\SeatFacts;
 use App\Fold\StateRecompute;
 use Illuminate\Support\Facades\DB;
@@ -89,17 +87,7 @@ class StateVersionAnnouncesEveryTransitionTest extends FoldTestCase
         // third and fourth quarantine move nothing version-bearing at all. That is the case where
         // the version bump and the transition row disagree; a poisoned `tool.end` would hide the
         // defect behind the activity columns it drags along.
-        $poison = new class extends Projector
-        {
-            public function apply(FoldEvent $e): void
-            {
-                if ($e->kind === 'reporter.heartbeat') {
-                    throw new \RuntimeException('unprojectable');
-                }
-
-                parent::apply($e);
-            }
-        };
+        $poison = new ProjectorRaisingOn('reporter.heartbeat');
 
         for ($i = 0; $i < 4; $i++) {
             $this->deliver($this->heartbeats(1));

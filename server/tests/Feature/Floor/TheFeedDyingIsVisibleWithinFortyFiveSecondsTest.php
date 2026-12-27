@@ -139,7 +139,7 @@ class TheFeedDyingIsVisibleWithinFortyFiveSecondsTest extends TestCase
 
         // ── The polls: one per 10 s from the moment of detection, and none before it but the connect's two
         // reads, as it opens and behind its stream's first message. ──
-        $polls = $this->snapshotRequestTimes($result);
+        $polls = $this->requestTimes($result, '/api/fleet/snapshot');
         $want = [0, min(array_column($fixture['messages'], 'at_ms')),
             ...($dies ? range($lastHeartbeat + $silence, $fixture['until_ms'], 10000) : [])];
 
@@ -272,26 +272,5 @@ class TheFeedDyingIsVisibleWithinFortyFiveSecondsTest extends TestCase
         }
 
         $this->fail("no heartbeat at {$at}");
-    }
-
-    /**
-     * When each snapshot request was issued, read off the records the probe took after every event.
-     *
-     * @return list<int>
-     */
-    private function snapshotRequestTimes(array $result): array
-    {
-        $times = [];
-        $seen = 0;
-
-        foreach ($result['records'] as $record) {
-            $count = count(array_filter($record['requests'], static fn (string $p): bool => $p === '/api/fleet/snapshot'));
-
-            for (; $seen < $count; $seen++) {
-                $times[] = $record['at'];
-            }
-        }
-
-        return $times;
     }
 }

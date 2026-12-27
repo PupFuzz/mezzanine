@@ -7,12 +7,10 @@ use App\Feed\FleetReload;
 use App\Feed\Outbox;
 use App\Feed\SessionRecheck;
 use App\Feed\StreamClock;
-use App\Fold\Clock;
 use App\Models\User;
 use App\Read\ReadTokens;
 use Illuminate\Session\Store;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 use Tests\Feature\Sweep\SweepTestCase;
 
@@ -174,18 +172,6 @@ abstract class FeedTestCase extends SweepTestCase
         ], fn ($v) => $v !== null));
     }
 
-    /** The server clock, in ms — every read surface computes ages against this. */
-    protected function nowMs(): int
-    {
-        return Clock::toMs(Clock::sql(now()));
-    }
-
-    protected function globalCounter(string $name): int
-    {
-        return (int) (DB::table('global_counters')
-            ->where('name', $name)->value('value') ?? 0);
-    }
-
     /**
      * Provision a SECOND seat and drive it, so every "the rest of the fleet is untouched" control
      * has a fleet to be untouched.
@@ -197,5 +183,52 @@ abstract class FeedTestCase extends SweepTestCase
         [$token, $seatRef] = $this->issueToken(self::INSTALL, $seatId);
 
         return [$token, $seatRef];
+    }
+
+    /** @return array<string, mixed> the suite's seat as `GET /api/fleet/seats/{seat}` serves it (§ 8.2.1) */
+    protected function servedSeat(): array
+    {
+        return $this->asMachine($this->readToken(), '/api/fleet/seats/'.self::SEAT)
+            ->assertOk()->json();
+    }
+
+    /** @return array<string, mixed> the same seat's object from the snapshot */
+    protected function snapshottedSeat(): array
+    {
+        $snapshot = $this->asMachine($this->readToken('snap'), '/api/fleet/snapshot')->assertOk()->json();
+
+        foreach ($snapshot['installs'] as $install) {
+            foreach ($install['seats'] as $seat) {
+                if ($seat['seat_id'] === self::SEAT) {
+                    return $seat;
+                }
+            }
+        }
+
+        $this->fail('the snapshot carries no '.self::SEAT);
+    }
+
+    /** @return array<string, mixed> the snapshot's first seat as the FLOOR receives it, beside the snapshot's own `server_time` */
+    protected function firstSnapshotSeatAndTime(): array
+    {
+        $body = $this->asMachine($this->readToken(), '/api/fleet/snapshot')->assertOk()->json();
+
+        return $body['installs'][0]['seats'][0] + ['server_time' => $body['server_time']];
+    }
+
+    /** @return list<array<string, mixed>> the `seat.delta` messages since `$mark` whose `changed[]` names `$member` */
+    protected function deltasCarrying(string $member, int $mark): array
+    {
+        return array_values(array_filter(
+            $this->wire->ofTypeFrom('seat.delta', $mark),
+            fn ($d) => in_array($member, $d['payload']['changed'], true),
+        ));
+    }
+
+    protected function wireToMs(string $wire): int
+    {
+        return (int) round((float) \DateTimeImmutable::createFromFormat(
+            'Y-m-d\TH:i:s.v\Z', $wire, new \DateTimeZone('UTC')
+        )->format('U.u') * 1000);
     }
 }

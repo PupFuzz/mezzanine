@@ -83,6 +83,7 @@ class TheElevatorIsAControlOnTheDrawingTest extends TestCase
 {
     use DrivesAShippedClientModule;
     use HoldsEveryColourMixToAFallback;
+    use ReadsTheElevatorLeavesRow;
 
     /** Whose default a press on a drawn button prevents: the two keys that press it, and no other. */
     private const PREVENTED = ['click' => false, 'enter' => true, 'space' => true, 'tab' => false];
@@ -431,21 +432,7 @@ class TheElevatorIsAControlOnTheDrawingTest extends TestCase
     /** @return array<string, mixed> */
     private function run_(?string $jsRoot = null): array
     {
-        $out = [];
-        exec('node '.escapeshellarg($this->probeScript()).($jsRoot === null ? '' : ' --js '.escapeshellarg($jsRoot)).' 2>&1', $out, $rc);
-
-        $this->assertSame(0, $rc, "the elevator probe failed:\n".implode("\n", $out));
-
-        return json_decode(implode("\n", $out), true);
-    }
-
-    /** @return array{open: int, step: int, close: int} § 12's *Elevator leaves* row */
-    private function door(): array
-    {
-        $this->assertSame(1, preg_match('/^\| \*\*Elevator leaves: opening \/ step \/ closing\*\* \| \*\*(\d+) \/ (\d+) \/ (\d+) frames\*\* \|/m', $this->floorMd(), $m),
-            '§ 12 carries no *Elevator leaves* row in the form this test reads');
-
-        return ['open' => (int) $m[1], 'step' => (int) $m[2], 'close' => (int) $m[3]];
+        return $this->treeProbe($this->probeScript(), 'the elevator probe', $jsRoot);
     }
 
     /**

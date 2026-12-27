@@ -11,7 +11,6 @@ use App\Fold\Clock;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
-use Tests\Support\SeatRows;
 use Tests\TestCase;
 
 /**
@@ -40,6 +39,7 @@ use Tests\TestCase;
  */
 class TheConsoleHoldsDeskSlotsToTheFurnitureBoxTest extends TestCase
 {
+    use ProvisionsARoom;
     use RefreshDatabase;
 
     private const INSTALL = 'aimla';
@@ -51,24 +51,6 @@ class TheConsoleHoldsDeskSlotsToTheFurnitureBoxTest extends TestCase
     private function operator(): User
     {
         return $this->operator ??= User::factory()->twoFactorConfirmed()->create(['email' => self::OPERATOR]);
-    }
-
-    /** A seat in the room, so the console's form admits it (`FloorInventory::renderedInstalls()`). */
-    private function provisionTheRoom(): void
-    {
-        $now = now()->format('Y-m-d H:i:s.v');
-        $installRef = DB::table('installs')->insertGetId(['install_id' => self::INSTALL, 'created_at' => $now]);
-        $seatRef = SeatRows::insert($installRef, 'aimla-pm', ['created_at' => $now]);
-
-        DB::table('seat_state')->insert([
-            'seat_ref' => $seatRef,
-            'render_state' => 'offline',
-            'link_state' => 'offline',
-            'activity_state' => 'unknown',
-            'unknown_reason' => 'no_data_yet',
-            'state_computed_at' => $now,
-            'updated_at' => $now,
-        ]);
     }
 
     private function save(string $document): int
@@ -161,7 +143,7 @@ class TheConsoleHoldsDeskSlotsToTheFurnitureBoxTest extends TestCase
 
     public function test_a_save_of_two_intersecting_desk_slots_is_refused_on_the_form_naming_both(): void
     {
-        $this->provisionTheRoom();
+        $this->provisionTheRoom(self::INSTALL);
 
         $this->actingAs($this->operator())
             ->post(route('admin.floors.store'), ['install_id' => self::INSTALL, 'map' => FloorMapFixture::intersectingDesks()])
@@ -216,7 +198,7 @@ class TheConsoleHoldsDeskSlotsToTheFurnitureBoxTest extends TestCase
     {
         // The legacy revision is OLDER than what is current — a map authored before the refusal
         // existed and edited since, which is what a restore reaches back for.
-        $this->provisionTheRoom();
+        $this->provisionTheRoom(self::INSTALL);
         $legacy = $this->plantALegacyRevision(FloorMapFixture::intersectingDesks());
         $this->save(FloorMapFixture::valid(12));
         $this->save(FloorMapFixture::valid(8));
@@ -241,7 +223,7 @@ class TheConsoleHoldsDeskSlotsToTheFurnitureBoxTest extends TestCase
 
     public function test_a_save_of_a_desk_slot_smaller_than_the_box_is_refused_naming_it(): void
     {
-        $this->provisionTheRoom();
+        $this->provisionTheRoom(self::INSTALL);
         $box = FurnitureBox::current();
 
         $this->actingAs($this->operator())
@@ -281,7 +263,7 @@ class TheConsoleHoldsDeskSlotsToTheFurnitureBoxTest extends TestCase
      */
     public function test_a_reserved_desk_slot_smaller_than_the_box_is_refused_naming_it(): void
     {
-        $this->provisionTheRoom();
+        $this->provisionTheRoom(self::INSTALL);
         $box = FurnitureBox::current();
 
         $this->actingAs($this->operator())
@@ -301,7 +283,7 @@ class TheConsoleHoldsDeskSlotsToTheFurnitureBoxTest extends TestCase
 
     public function test_a_restore_of_a_desk_slot_smaller_than_the_box_is_refused_naming_it(): void
     {
-        $this->provisionTheRoom();
+        $this->provisionTheRoom(self::INSTALL);
         $legacy = $this->plantALegacyRevision(FloorMapFixture::undersizedDesk());
         $passing = $this->plantALegacyRevision(FloorMapFixture::valid(8));
         $this->save(FloorMapFixture::valid(12));
@@ -327,7 +309,7 @@ class TheConsoleHoldsDeskSlotsToTheFurnitureBoxTest extends TestCase
 
     public function test_a_room_whose_stored_map_fails_a_changed_box_is_listed_on_the_index_and_not_refused(): void
     {
-        $this->provisionTheRoom();
+        $this->provisionTheRoom(self::INSTALL);
         $before = FurnitureBox::current();
         $document = FloorMapFixture::valid(2);
         $this->assertSame(1, $this->save($document));
@@ -379,7 +361,7 @@ class TheConsoleHoldsDeskSlotsToTheFurnitureBoxTest extends TestCase
     {
         // The pre-existing-revision decision: `furniture_box` NULL is *validated against no recorded
         // box*, which differs from every signature, so the map is judged on the index today.
-        $this->provisionTheRoom();
+        $this->provisionTheRoom(self::INSTALL);
         $this->plantALegacyCurrentMap(FloorMapFixture::undersizedDesk());
 
         $this->actingAs($this->operator())
@@ -398,7 +380,7 @@ class TheConsoleHoldsDeskSlotsToTheFurnitureBoxTest extends TestCase
     {
         // THE CONTROL for the arm above: a NULL signature is a reason to JUDGE the map, never a
         // finding — a legacy map that passes today's box is not listed.
-        $this->provisionTheRoom();
+        $this->provisionTheRoom(self::INSTALL);
         $this->plantALegacyCurrentMap(FloorMapFixture::valid(4));
 
         $this->actingAs($this->operator())
@@ -414,7 +396,7 @@ class TheConsoleHoldsDeskSlotsToTheFurnitureBoxTest extends TestCase
         // write, so the index trusts that and does not re-parse it — the planted row below is one
         // no writer can produce (a failing map recorded as validated), used only to show that the
         // signature, and nothing else, is what sends a map to be re-judged.
-        $this->provisionTheRoom();
+        $this->provisionTheRoom(self::INSTALL);
         $this->plantALegacyCurrentMap(FloorMapFixture::undersizedDesk(), FurnitureBox::current()->signature());
 
         $this->actingAs($this->operator())

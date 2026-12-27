@@ -12,7 +12,6 @@ use App\Fold\Clock;
 use App\Read\SeatObject;
 use Illuminate\Support\Facades\DB;
 use Tests\Feature\Feed\FeedTestCase;
-use Tests\Support\Rooms;
 
 /**
  * AT-D2-31's intern legs (card#13258, `docs/design/FLEET-STATE.md § 6.13`'s card#13258 paragraph,

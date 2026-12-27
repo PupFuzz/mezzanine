@@ -16,12 +16,6 @@ use App\Board\LinkPass;
  */
 class AtD4_11TheSiteAndTheBoardAreCheckedFirstTest extends BoardTaskTestCase
 {
-    /** @return array{string, int} */
-    private function seat(string $seatId): array
-    {
-        return $this->issueToken(self::INSTALL, $seatId);
-    }
-
     /** @return array<string, int> seat label ⇒ seat ref, each declaring as its label says */
     private function fixture(): array
     {
@@ -35,7 +29,7 @@ class AtD4_11TheSiteAndTheBoardAreCheckedFirstTest extends BoardTaskTestCase
             'caseslash' => [25, 'https://BOARD.example.test/api/v3/'],
         ];
         foreach ($plan as $label => [$user, $base]) {
-            [$tok, $ref] = $this->seat('impl-'.$label);
+            [$tok, $ref] = $this->issueToken(self::INSTALL, 'impl-'.$label);
             $this->declare($user, $base, $tok, 'impl-'.$label);
             $seats[$label] = $ref;
         }
@@ -61,7 +55,7 @@ class AtD4_11TheSiteAndTheBoardAreCheckedFirstTest extends BoardTaskTestCase
         $want = ['site' => LinkPass::SITE_MISMATCH, 'unknown' => LinkPass::UNKNOWN_USER,
             'disabled' => LinkPass::UNKNOWN_USER];
         foreach ($want as $label => $counter) {
-            $this->assertSame(1, $this->seatCounter($counter, $seats[$label]), $label.' was not refused by '.$counter);
+            $this->assertSame(1, $this->counter($counter, $seats[$label]), $label.' was not refused by '.$counter);
             $this->assertSame([null, null], $this->mapping($seats[$label]), $label.' was written');
         }
         $this->assertSame([24, 'declared'], $this->mapping($seats['human']),
@@ -96,8 +90,8 @@ class AtD4_11TheSiteAndTheBoardAreCheckedFirstTest extends BoardTaskTestCase
 
         $this->declare(23);
         $this->assertSame(0, $this->poll()[0]);
-        $this->assertSame(1, $this->seatCounter(LinkPass::UNKNOWN_USER));
-        $this->assertSame(1, $this->seatCounter(LinkPass::CLEARED));
+        $this->assertSame(1, $this->counter(LinkPass::UNKNOWN_USER));
+        $this->assertSame(1, $this->counter(LinkPass::CLEARED));
         $this->assertSame([null, null], $this->mapping(), 'the desk keeps 14\'s mapping for a seat that says it is someone else');
         $this->assertNull($this->boardRow(), 'the cleared mapping left its row');
     }

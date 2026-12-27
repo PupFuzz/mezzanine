@@ -2,8 +2,8 @@
 
 namespace Tests\Feature\Lobby;
 
-use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Feature\Support\ReadsAServedPage;
 use Tests\TestCase;
 
 /**
@@ -50,6 +50,7 @@ use Tests\TestCase;
 class LobbyPageWiringTest extends TestCase
 {
     use DrivesTheLobbyClient;
+    use ReadsAServedPage;
     use RefreshDatabase;
 
     public function test_every_element_the_client_addresses_exists_on_the_page_and_the_reverse(): void
@@ -564,15 +565,6 @@ class LobbyPageWiringTest extends TestCase
         return array_map(static fn (string $suffix): string => 'lobby'.$suffix, $m[1]);
     }
 
-    /** The rendered page, as an MFA-satisfied session actually receives it. */
-    private function lobbyPage(): string
-    {
-        return $this->actingAs(User::factory()->twoFactorConfirmed()->create())
-            ->get('/dashboard')
-            ->assertOk()
-            ->getContent() ?: '';
-    }
-
     private function mainJs(): string
     {
         return (string) file_get_contents($this->moduleDir().'/main.js');
@@ -642,27 +634,5 @@ class LobbyPageWiringTest extends TestCase
         $model = $this->probe(['snapshot' => ['fleet' => [], 'installs' => []]], $moduleDir)['model'];
 
         return array_column($model['indicators'], 'key');
-    }
-
-    /**
-     * Ids that are legitimately not written into: the ones the page's own `aria-labelledby`
-     * attributes point at, which are headings and are named by the markup itself.
-     *
-     * @param  list<string>  $addressed
-     * @return list<string>
-     */
-    private function accountedFor(string $html, array $addressed): array
-    {
-        preg_match_all('/aria-labelledby="([^"]+)"/', $html, $m);
-
-        $aria = [];
-
-        foreach ($m[1] as $value) {
-            foreach (preg_split('/\s+/', $value) ?: [] as $id) {
-                $aria[] = $id;
-            }
-        }
-
-        return array_values(array_unique(array_merge($addressed, $aria)));
     }
 }

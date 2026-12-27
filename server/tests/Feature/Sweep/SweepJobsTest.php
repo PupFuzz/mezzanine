@@ -786,9 +786,4 @@ class SweepJobsTest extends SweepTestCase
             'every predicate § 5 declares must have an evaluation site that actually runs',
         );
     }
-
-    private function nowMs(): int
-    {
-        return Clock::toMs(Clock::sql(now()));
-    }
 }

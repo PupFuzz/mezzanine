@@ -314,10 +314,4 @@ class SeqGapCountsEveryReceivedBatchTest extends FoldTestCase
     {
         return DB::table('batches')->where('seat_ref', $this->seatRef)->where('batch_id', $batchId)->first();
     }
-
-    /** @return list<string> */
-    private function serverBadges(): array
-    {
-        return json_decode((string) $this->state()->server_badges, true) ?: [];
-    }
 }

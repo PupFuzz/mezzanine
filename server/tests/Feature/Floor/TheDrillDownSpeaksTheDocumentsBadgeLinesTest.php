@@ -60,11 +60,7 @@ class TheDrillDownSpeaksTheDocumentsBadgeLinesTest extends TestCase
         $model = dirname($wireDir ?? $this->moduleDir()).'/drilldown/drilldown-model.js';
         $script = 'const m = await import('.json_encode('file://'.$model).');'
             .'console.log(JSON.stringify({ lines: m.BADGE_LINE, raised_by: m.RAISED_BY }));';
-        $out = shell_exec('node --input-type=module -e '.escapeshellarg($script));
-
-        $this->assertIsString($out, 'node could not read the drill-down model');
-
-        $decoded = json_decode($out, true);
+        $decoded = $this->evaluated($script, 'the drill-down model');
         ksort($decoded['lines']);
         ksort($decoded['raised_by']);
 

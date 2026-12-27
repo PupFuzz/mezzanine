@@ -3,10 +3,10 @@
 namespace Tests\Feature;
 
 use App\Models\User;
-use Database\Factories\UserFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Fortify\Fortify;
 use PragmaRX\Google2FA\Google2FA;
+use Tests\Support\DrivesTheAccountForms;
 use Tests\TestCase;
 
 /**
@@ -26,6 +26,7 @@ use Tests\TestCase;
  */
 class TwoFactorEnrolmentStatesTest extends TestCase
 {
+    use DrivesTheAccountForms;
     use RefreshDatabase;
 
     /**
@@ -38,16 +39,10 @@ class TwoFactorEnrolmentStatesTest extends TestCase
         $user = User::factory()->twoFactorUnenrolled()->create();
 
         $this->actingAs($user);
-        $this->post(route('password.confirm.store'), ['password' => UserFactory::password()])
-            ->assertSessionHasNoErrors();
+        $this->confirmPassword();
         $this->post(route('two-factor.enable'))->assertSessionHasNoErrors();
 
         return $user->fresh();
-    }
-
-    private function secretOf(User $user): string
-    {
-        return Fortify::currentEncrypter()->decrypt($user->two_factor_secret);
     }
 
     /**

@@ -219,11 +219,6 @@ abstract class BoardTaskTestCase extends SweepTestCase
         $this->fold();
     }
 
-    protected function seatCounter(string $name, ?int $seatRef = null): int
-    {
-        return (int) (DB::table('seat_counters')->where('seat_ref', $seatRef ?? $this->seatRef)->where('name', $name)->value('value') ?? 0);
-    }
-
     /** @return array{?int, ?string} the seat's `board_user_id` and `board_user_source` */
     protected function mapping(?int $seatRef = null): array
     {
@@ -273,16 +268,17 @@ abstract class BoardTaskTestCase extends SweepTestCase
         ])->assertSuccessful();
     }
 
+    /** Run the seat→board-user command on the suite's seat, and return its exit code. @param  array<string, mixed>  $args */
+    protected function seatBoardUser(array $args): int
+    {
+        return $this->artisan('mezzanine:seat-board-user', ['--seat' => self::SEAT] + $args)->run();
+    }
+
     protected function boardRow(?int $seatRef = null): ?array
     {
         $row = DB::table('seat_board_task')->where('seat_ref', $seatRef ?? $this->seatRef)->first();
 
         return $row === null ? null : (array) $row;
-    }
-
-    protected function globalCounter(string $name): int
-    {
-        return (int) (DB::table('global_counters')->where('name', $name)->value('value') ?? 0);
     }
 
     /** @return array{int, int} board_poll_ok, board_poll_failed */

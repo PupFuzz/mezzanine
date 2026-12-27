@@ -55,7 +55,7 @@ class IngestDedupTest extends IngestTestCase
             ->assertJson(['accepted' => 1, 'duplicates' => 1]);
 
         $this->assertSame(2, $this->storedEvents());
-        $this->assertSame(1, $this->seatCounter('duplicates'));
+        $this->assertSame(1, $this->counter('duplicates'));
     }
 
     public function test_duplicates_never_trigger_the_rejection_path(): void
@@ -71,7 +71,7 @@ class IngestDedupTest extends IngestTestCase
             $this->postBatch($this->validBatch([$event]))->assertStatus(202);
         }
 
-        $this->assertSame(0, $this->seatCounter('batches_refused.invalid_event'));
+        $this->assertSame(0, $this->counter('batches_refused.invalid_event'));
         $this->assertSame(1, $this->storedEvents());
     }
 

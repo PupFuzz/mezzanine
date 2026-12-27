@@ -2,10 +2,10 @@
 
 namespace Tests\Feature\Lobby;
 
-use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Feature\Floor\DrivesTheFleetClientModule;
 use Tests\Feature\Support\ModuleSpecifiers;
+use Tests\Feature\Support\ReadsAServedPage;
 use Tests\TestCase;
 
 /**
@@ -34,6 +34,7 @@ use Tests\TestCase;
 class TheLobbysElevatorIsTheFloorsRideTest extends TestCase
 {
     use DrivesTheFleetClientModule;
+    use ReadsAServedPage;
     use RefreshDatabase;
 
     private const RIDE = 'lobby_ride';
@@ -623,10 +624,5 @@ class TheLobbysElevatorIsTheFloorsRideTest extends TestCase
     private function lobbyView(): string
     {
         return (string) file_get_contents(resource_path('views/dashboard.blade.php'));
-    }
-
-    private function lobbyPage(): string
-    {
-        return $this->actingAs(User::factory()->twoFactorConfirmed()->create())->get('/dashboard')->assertOk()->getContent() ?: '';
     }
 }

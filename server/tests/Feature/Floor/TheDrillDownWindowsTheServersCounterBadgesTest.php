@@ -57,11 +57,7 @@ class TheDrillDownWindowsTheServersCounterBadgesTest extends TestCase
             .'const r = m.drillDownModel('.json_encode($seat).', [], {});'
             .'console.log(JSON.stringify({ windows: Object.fromEntries(r.badges.rows.map((b) => [b.badge, b.window])),'
             .' reporter_since: r.counters.reporter?.since ?? null }));';
-        $out = shell_exec('node --input-type=module -e '.escapeshellarg($script));
-
-        $this->assertIsString($out, 'node could not run the drill-down model');
-        $decoded = json_decode($out, true);
-        $this->assertIsArray($decoded, 'the drill-down model printed no JSON: '.$out);
+        $decoded = $this->evaluated($script, 'the drill-down model');
         ksort($decoded['windows']);
 
         return $decoded;
@@ -82,11 +78,7 @@ class TheDrillDownWindowsTheServersCounterBadgesTest extends TestCase
         $model = dirname($this->moduleDir()).'/drilldown/drilldown-model.js';
         $script = 'const m = await import('.json_encode('file://'.$model).');'
             .'console.log(JSON.stringify(m.WINDOWED_SERVER_BADGES));';
-        $out = shell_exec('node --input-type=module -e '.escapeshellarg($script));
-
-        $this->assertIsString($out, 'node could not read the drill-down model');
-
-        $decoded = json_decode($out, true);
+        $decoded = $this->evaluated($script, 'the drill-down model');
         sort($decoded);
 
         return $decoded;

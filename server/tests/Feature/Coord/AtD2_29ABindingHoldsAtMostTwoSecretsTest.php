@@ -2,7 +2,6 @@
 
 namespace Tests\Feature\Coord;
 
-use App\Coord\HookBinding;
 use Illuminate\Support\Facades\DB;
 
 /**

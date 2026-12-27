@@ -104,7 +104,7 @@ class AtD2_27TheDigestAndTheFeedRowsCommitTogetherTest extends CoordTestCase
 
         $this->assertCount(1, $this->rounds());
         $this->assertSame(1, DB::table('coord_deliveries')->count());
-        $this->assertSame(1, $this->counter(CoordCounters::DUPLICATE));
+        $this->assertSame(1, $this->globalCounter(CoordCounters::DUPLICATE));
     }
 
     /**
@@ -128,7 +128,7 @@ class AtD2_27TheDigestAndTheFeedRowsCommitTogetherTest extends CoordTestCase
 
         $this->deliver('comment', $this->install)->assertStatus(202)->assertJson(['status' => 'duplicate']);
         $this->assertSame([], $this->rounds(), 'the losing twin enqueued a second message for one post');
-        $this->assertSame(1, $this->counter(CoordCounters::DUPLICATE));
+        $this->assertSame(1, $this->globalCounter(CoordCounters::DUPLICATE));
     }
 
     /** Two DISTINCT deliveries share no row: both commit, two digests and two rounds. */

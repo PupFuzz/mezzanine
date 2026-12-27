@@ -285,6 +285,28 @@ trait DrivesTheFleetClientModule
     }
 
     /**
+     * The scenario instants at which each request for `$path` was issued, read off the records the probe took after every event.
+     *
+     * @param  array<string, mixed>  $result
+     * @return list<int>
+     */
+    protected function requestTimes(array $result, string $path): array
+    {
+        $seen = 0;
+        $at = [];
+
+        foreach ($result['records'] as $record) {
+            $count = count(array_filter($record['requests'], static fn (string $p): bool => $p === $path));
+
+            for (; $seen < $count; $seen++) {
+                $at[] = $record['at'];
+            }
+        }
+
+        return $at;
+    }
+
+    /**
      * The LAST record written at an instant — assertions that read the middle of a run, not only
      * its end, are what make a buffered-then-drained value observable at all.
      *
@@ -411,26 +433,12 @@ trait DrivesTheFleetClientModule
     }
 
     /**
-     * The same, for the three plants that need more than one anchored edit. Each anchor is still
-     * asserted present exactly once, by applying them one at a time to the same copy.
+     * The same, for the plants that need more than one anchored edit, applied in order to one copy.
      *
      * @param  list<array{0: string, 1: string}>  $edits
      */
     protected function plantedClientWith(array $edits): string
     {
-        $dir = $this->plantedClient($edits[0]);
-        $target = $dir.DIRECTORY_SEPARATOR.self::MODULE;
-
-        foreach (array_slice($edits, 1) as [$anchor, $replacement]) {
-            $source = (string) file_get_contents($target);
-
-            $this->assertSame(1, substr_count($source, $anchor),
-                'a multi-edit plant’s anchor is not in '.self::MODULE.' exactly once — it has been '
-                .'renamed, so this control would mutate less than it claims');
-
-            file_put_contents($target, str_replace($anchor, $replacement, $source));
-        }
-
-        return $dir;
+        return $this->mutatedModules(...array_map(static fn (array $e): array => [self::MODULE, ...$e], $edits));
     }
 }

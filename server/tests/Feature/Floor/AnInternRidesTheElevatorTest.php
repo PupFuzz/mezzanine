@@ -39,14 +39,6 @@ class AnInternRidesTheElevatorTest extends TestCase
 
     // ── § 12's rows ──────────────────────────────────────────────────────────────────────────
 
-    /** @return array{open: int, step: int, close: int} */
-    private function door(): array
-    {
-        $this->assertSame(1, preg_match('/^\| \*\*Elevator leaves: opening \/ step \/ closing\*\* \| \*\*(\d+) \/ (\d+) \/ (\d+) frames\*\* \|/m', $this->floorMd(), $m));
-
-        return ['open' => (int) $m[1], 'step' => (int) $m[2], 'close' => (int) $m[3]];
-    }
-
     private function laptopFade(): int
     {
         $this->assertSame(1, preg_match('/^\| \*\*Laptop fade\*\* \| \*\*(\d+)\*\* loop frames \|/m', $this->floorMd(), $m),
@@ -239,13 +231,7 @@ class AnInternRidesTheElevatorTest extends TestCase
     /** @return list<array<string, mixed>> the stool elements a frame's desk draws */
     private function stools(array $frame, string $key): array
     {
-        foreach ($frame['scene']['desks'] as $desk) {
-            if ($desk['key'] === $key) {
-                return array_values(array_filter($desk['elements'], static fn (array $e): bool => $e['kind'] === 'stool'));
-            }
-        }
-
-        $this->fail("the scene draws no desk {$key}");
+        return array_values(array_filter($this->deskIn($frame, $key)['elements'], static fn (array $e): bool => $e['kind'] === 'stool'));
     }
 
     private function deskModel(array $frame, string $key): array
@@ -267,7 +253,7 @@ class AnInternRidesTheElevatorTest extends TestCase
         return ['x' => $e['seam'], 'y' => $e['y'] + $e['h']];
     }
 
-    private function kinds(array $walk): array
+    private function legKinds(array $walk): array
     {
         return array_column($walk['legs'], 'kind');
     }
@@ -304,7 +290,7 @@ class AnInternRidesTheElevatorTest extends TestCase
         $run = $this->floorRun('arrive');
         [$frame, $walk] = $this->firstWalk($run, 'arrive');
 
-        $this->assertSame(['cab', 'stand', 'walk', 'seat'], $this->kinds($walk));
+        $this->assertSame(['cab', 'stand', 'walk', 'seat'], $this->legKinds($walk));
         $this->assertContiguous($walk, 'arrive');
         $this->assertSame([$d['open'], $d['step']], [$walk['legs'][0]['frames'], $walk['legs'][1]['frames']]);
 
@@ -348,7 +334,7 @@ class AnInternRidesTheElevatorTest extends TestCase
             'the intern is not seated at the arrival\'s end');
 
         [, $idle] = $this->firstWalk($this->floorRun('arrive-idle'), 'arrive');
-        $this->assertSame(['cab', 'stand', 'walk'], $this->kinds($idle), 'an idle arrival has a seat leg');
+        $this->assertSame(['cab', 'stand', 'walk'], $this->legKinds($idle), 'an idle arrival has a seat leg');
         $this->assertSame(['idle'], array_column($this->stools($this->lastFrame($this->floorRun('arrive-idle')), self::IMPL_1), 'activity'),
             'the idle intern does not sit with no laptop');
     }

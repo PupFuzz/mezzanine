@@ -33,7 +33,7 @@ class AFetchedSeatArrivesWithoutAnArrivalAnimationTest extends TestCase
     public function test_the_inserted_desk_renders_without_an_arrival_animation(): void
     {
         $result = $this->deskRun(self::RUN);
-        $rows = $this->rowsFor($result, self::INSERTED);
+        $rows = $this->loggedRows($result, self::INSERTED);
 
         // THE PRESENCE HALF FIRST: the desk is drawn, and it entered the render its state requires.
         $desk = $this->lastFrame($result)['desks'][self::INSERTED] ?? null;
@@ -64,25 +64,10 @@ class AFetchedSeatArrivesWithoutAnArrivalAnimationTest extends TestCase
     public function test_second_red_an_animated_insert_walks_a_seat_in_that_came_online_hours_ago(): void
     {
         $animating = $this->plantedClient(FleetClientPlants::SNAPSHOT_AS_DELTA[0]);
-        $rows = $this->rowsFor($this->deskRun(self::RUN, $animating), self::INSERTED);
+        $rows = $this->loggedRows($this->deskRun(self::RUN, $animating), self::INSERTED);
 
         $this->assertContains('A1', array_column($rows, 'animation_id'),
             'the RED did not bite: the insert went through the delta journal as a seat leaving `offline` '
             .'and no arrival fired');
-    }
-
-    /**
-     * Every log row one seat wrote, whatever its class — the A1 clause is about an `edge` row, which
-     * `DrivesTheDeskFloor::heldRows()` filters out.
-     *
-     * @param  array<string, mixed>  $result
-     * @return list<array<string, mixed>>
-     */
-    private function rowsFor(array $result, string $key): array
-    {
-        return array_values(array_filter(
-            $result['animation_log'],
-            static fn (array $row): bool => $row['seat_id'] === $key,
-        ));
     }
 }

@@ -8,6 +8,7 @@ use App\Fleet\SeatTokens;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Tests\Feature\Fold\CommittedSeatTestCase;
+use Tests\Support\DerivesTheSpeciesOrder;
 use Tests\Support\Rooms;
 
 /**
@@ -32,6 +33,8 @@ use Tests\Support\Rooms;
  */
 class SeatCharacterAllocationLockOrderTest extends CommittedSeatTestCase
 {
+    use DerivesTheSpeciesOrder;
+
     private const MUTEX_SQL = '/^select `id` from `species_allocation_lock` where `id` = \? limit 1 for update$/';
 
     private const NOWAIT = 'SELECT id FROM species_allocation_lock WHERE id = 1 FOR UPDATE NOWAIT';
@@ -39,20 +42,6 @@ class SeatCharacterAllocationLockOrderTest extends CommittedSeatTestCase
     protected function install(): string
     {
         return 'species-lock-order';
-    }
-
-    /**
-     * The preference order AS PUBLISHED (§ 6.13): the list rotated to start at the key's own draw — derived here from
-     * the draw and the list, never through `SpeciesList::preference()`, the code under test.
-     *
-     * @return list<string>
-     */
-    private function preferenceOf(string $key): array
-    {
-        $keys = SpeciesList::current()->keys;
-        $at = (int) array_search(SpeciesList::current()->drawOf($key), $keys, true);
-
-        return array_merge(array_slice($keys, $at), array_slice($keys, 0, $at));
     }
 
     /**

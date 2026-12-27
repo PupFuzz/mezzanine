@@ -7,6 +7,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\CoordSpec;
+use Tests\Support\ReadsGlobalCounters;
 use Tests\TestCase;
 
 /**
@@ -19,6 +20,7 @@ use Tests\TestCase;
  */
 abstract class CoordTestCase extends TestCase
 {
+    use ReadsGlobalCounters;
     use RefreshDatabase;
 
     /** @var array{hook: string, secret: string} */
@@ -64,10 +66,5 @@ abstract class CoordTestCase extends TestCase
     {
         return DB::table('feed_outbox')->where('t', 'coord.round')->orderBy('id')->get()
             ->map(fn ($r) => json_decode($r->message, true)['coord_round'])->all();
-    }
-
-    protected function counter(string $name): int
-    {
-        return (int) (DB::table('global_counters')->where('name', $name)->value('value') ?? 0);
     }
 }

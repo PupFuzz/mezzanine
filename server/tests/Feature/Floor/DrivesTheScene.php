@@ -200,4 +200,10 @@ trait DrivesTheScene
 
         return [$m['glyph_w'][$role], $m['line_h'][$role]];
     }
+
+    /** What the painter paints for the desks of `painter-probe.mjs`, from the shipped tree or a planted copy. @return array<string, mixed> */
+    protected function painterRun(?string $jsRoot = null): array
+    {
+        return $this->treeProbe(__DIR__.'/painter-probe.mjs', 'the painter probe', $jsRoot);
+    }
 }

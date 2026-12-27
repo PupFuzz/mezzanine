@@ -1,9 +1,6 @@
 <?php
 
-use App\Building\BuildingLayout;
-use App\Building\InvalidBuildingLayout;
 use App\Building\Revisions;
-use App\Fold\Clock;
 use App\Support\Ddl;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
@@ -22,56 +19,23 @@ use Illuminate\Support\Facades\Schema;
  * it". § 6.4's rule over this block is that "names are final; a builder may reorder columns and
  * add nothing", and nothing here adds a column that section does not declare.
  *
- * ⛔ TWO INVARIANTS THIS MIGRATION MUST ESTABLISH, NOT JUST DECLARE, and both are about rows that
- * already exist:
+ * ⛔ ONE INVARIANT THIS MIGRATION MUST ESTABLISH, NOT JUST DECLARE, and it is about rows that
+ * already exist: **no current row without a revision behind it.** § 6.11: "the migration that adds
+ * `map_version` seeds one `room_map` revision 1 per `floors` row from the row's own `map`,
+ * `updated_by` and `updated_at`, so the invariant holds from the first migration onward." Without
+ * it, every map authored before this ran would be a room whose history starts with a hole, and the
+ * console's *restore* would have nothing to offer for exactly the rooms an operator has been drawing
+ * longest.
  *
- *   1. **No current row without a revision behind it.** § 6.11: "the migration that adds
- *      `map_version` seeds one `room_map` revision 1 per `floors` row from the row's own `map`,
- *      `updated_by` and `updated_at`, so the invariant holds from the first migration onward."
- *      Without it, every map authored before today would be a room whose history starts with a
- *      hole, and the console's *restore* would have nothing to offer for exactly the rooms an
- *      operator has been drawing longest.
- *
- *   2. **The operator's configured layout is not silently dropped.** Until this change the layout
- *      lived in `config/building.php`, a deploy-time file, and this is the change that retires it
- *      (`docs/design/FLOOR.md § 4.6`, Appendix B row 11). If that document still declares floors
- *      when this runs, they are seeded as the store's revision 1 — VALIDATED FIRST, and the
- *      migration fails loudly rather than seeding a document the reader would refuse per request.
- *      ⚠ THE ROOM SHAPE MOVED IN THE SAME CARD: card#9292 made a room's value a RECORD
- *      (`['form' => …]`) where it was a bare form string, so the seed rewrites what it reads —
- *      the one place in this application that knows the pre-card#9292 shape, and it is a
- *      migration, which is what that shape is.
- *
- * ⚠ AND THE ORDER THIS SEED CANNOT CONTROL, STATED RATHER THAN LEFT TO BITE. `bin/deploy.sh`
- * checks the new code out and then migrates, so a deployment that had EDITED
- * `config/building.php` in its own checkout loses that edit at the checkout, before this runs —
- * `config()` then answers with the shipped empty document (or a cached config from the previous
- * release, which is the one case the seed below still catches). The shipped file declares NO
- * floors (verified on this repository at the commit that removes it) and this product has one
- * deployment, so the seed's real job is to be correct for a checkout that carried a document, not
- * to be the only way one survives: re-authoring a layout in the console is now one save, which is
- * the point of the reversal.
- *
- * ⛔ NO SEED WHEN NOTHING WAS AUTHORED, AND THAT IS A STATEMENT RATHER THAN AN OMISSION. § 8.7:
+ * ⛔ NO LAYOUT IS SEEDED, AND THAT IS A STATEMENT RATHER THAN AN OMISSION. § 8.7:
  * "`layout_version` is `0` with an empty `floors` when no layout was ever saved: today's
  * building, one floor per install." A seeded revision 1 carrying an empty document would claim an
  * operator pressed save, and *undo* would then have a revision to go back to that nobody made.
  */
 return new class extends Migration
 {
-    /** § 6.11: the seed's author is the file it came from, because no operator pressed save. */
-    private const SEEDED_BY = 'config/building.php';
-
     public function up(): void
     {
-        // ⛔ THE CONFIGURED LAYOUT IS READ AND VALIDATED **BEFORE ANY DDL**, and the order is the
-        // whole of what makes this migration re-runnable. A refusal after the tables exist leaves
-        // a migration that is neither applied nor recorded: the next `migrate` re-enters `up()`
-        // and dies on *table already exists*, so the operator's only way out of a typo would be
-        // to drop tables by hand. Validated first, a refusal leaves the schema exactly as it was
-        // and the fix is *edit the document, migrate again*.
-        $configured = $this->theConfiguredLayout();
-
         Schema::create('authored_revisions', function (Blueprint $table) {
             $table->increments('id');
 
@@ -139,10 +103,6 @@ return new class extends Migration
         Schema::table('floors', function (Blueprint $table) {
             $table->unsignedInteger('map_version')->nullable(false)->change();
         });
-
-        if ($configured !== null) {
-            $this->seed($configured);
-        }
     }
 
     public function down(): void
@@ -156,7 +116,7 @@ return new class extends Migration
     }
 
     /**
-     * § 6.11's invariant 1: one `room_map` revision 1 per existing `floors` row, from that row's
+     * § 6.11's invariant: one `room_map` revision 1 per existing `floors` row, from that row's
      * own `map`, `updated_by` and `updated_at` — the row's own history, not a new authorship.
      */
     private function seedARevisionPerAuthoredMap(): void
@@ -174,98 +134,5 @@ return new class extends Migration
 
             DB::table('floors')->where('id', $floor->id)->update(['map_version' => 1]);
         }
-    }
-
-    /**
-     * § 6.11's invariant 2, first half: the deploy-time document, translated and VALIDATED — the
-     * text to seed, or `null` where nothing was ever configured. It writes nothing, so that the
-     * refusal below can happen before the schema moves.
-     */
-    private function theConfiguredLayout(): ?string
-    {
-        $floors = config('building.floors');
-
-        if (! is_array($floors) || $floors === []) {
-            return null;
-        }
-
-        $text = (string) json_encode(
-            ['floors' => array_map($this->toRecords(...), array_values($floors))],
-            JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE,
-        );
-
-        // The TEXT that will be seeded is what is validated, through the reader's own decode
-        // (card#9322), so the refusal below is about the bytes the store will hold.
-        try {
-            BuildingLayout::fromJson($text);
-        } catch (InvalidBuildingLayout $e) {
-            // ⛔ FAIL LOUD RATHER THAN SEED A DOCUMENT THE READER WILL REFUSE PER REQUEST. The
-            // deploy stops here with the reason in front of the person running it; seeding it
-            // would put the same refusal on every page load of the console and the floor, with
-            // nothing saying where it came from.
-            throw new RuntimeException(
-                'The building layout in config/building.php cannot be seeded into the authored '
-                .'building store, because this reader refuses it: '.$e->getMessage()
-                .' Fix that document (or empty its `floors` list, which is the default building — '
-                .'every room on the Unassigned floor) and run the migration again.',
-                previous: $e,
-            );
-        }
-
-        return $text;
-    }
-
-    /** § 6.11's invariant 2, second half: the validated document, as the store's revision 1. */
-    private function seed(string $text): void
-    {
-        // The instant the store LEARNED this document, which is what actually happened: nobody
-        // pressed save, and a timestamp copied from the file's mtime or from a floors row would
-        // be a claim about when it was authored that this migration cannot make.
-        $at = Clock::sql(now());
-
-        DB::table('authored_revisions')->insert([
-            'kind' => Revisions::LAYOUT,
-            'subject' => Revisions::LAYOUT_SUBJECT,
-            'revision' => 1,
-            'document' => $text,
-            'restored_from' => null,
-            'authored_by' => self::SEEDED_BY,
-            'authored_at' => $at,
-        ]);
-
-        DB::table('building_layout')->insert([
-            'id' => 1,
-            'document' => $text,
-            'layout_version' => 1,
-            'updated_by' => self::SEEDED_BY,
-            'updated_at' => $at,
-        ]);
-    }
-
-    /**
-     * ⚠ THE PRE-card#9292 ROOM SHAPE, TRANSLATED — and this migration is the only place in the
-     * application that knows it. § 4.6: a room's value was the bare form string and is now a
-     * record, "the one shape, paid for now". A reader that accepted both would be two shapes
-     * living forever; a migration that translated neither would drop the operator's floors at the
-     * refusal above.
-     *
-     * @return array<string, mixed>
-     */
-    private function toRecords(mixed $entry): array
-    {
-        if (! is_array($entry) || ! is_array($entry['rooms'] ?? null)) {
-            // Not a shape this translation understands. It is handed on unchanged so that the
-            // REFUSAL above is the one that names it — a second refusal here would say the same
-            // thing in worse words, from a place with no reader's authority.
-            return is_array($entry) ? $entry : ['rooms' => $entry];
-        }
-
-        $rooms = [];
-
-        foreach ($entry['rooms'] as $installId => $record) {
-            $rooms[(string) $installId] = is_string($record) ? ['form' => $record] : $record;
-        }
-
-        return ['rooms' => $rooms] + array_diff_key($entry, ['rooms' => null]);
     }
 };

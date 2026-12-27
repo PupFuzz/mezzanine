@@ -7,11 +7,14 @@ use App\Fleet\SeatRetirement;
 use App\Fold\Clock;
 use App\Fold\Fold;
 use App\Ingest\SchemaVersions;
+use App\Sweep\Sweep;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
-use Tests\Support\Rooms;
+use Tests\Support\IssuesSeatTokens;
+use Tests\Support\MintsWireValues;
+use Tests\Support\ReadsGlobalCounters;
 use Tests\TestCase;
 
 /**
@@ -28,6 +31,9 @@ use Tests\TestCase;
  */
 abstract class FoldTestCase extends TestCase
 {
+    use IssuesSeatTokens;
+    use MintsWireValues;
+    use ReadsGlobalCounters;
     use RefreshDatabase;
 
     protected const INSTALL = 'aimla';
@@ -87,27 +93,6 @@ abstract class FoldTestCase extends TestCase
         Carbon::setTestNow();
 
         parent::tearDown();
-    }
-
-    /** @return array{string, int} */
-    protected function issueToken(string $install, string $seat): array
-    {
-        $this->artisan('mezzanine:ingest-token:issue', ['seat_id' => $seat, '--by' => 'suite'])->assertSuccessful();
-
-        // Issued in no room since card#13117; the fixture's seat is in `$install`'s room.
-        $seatRef = Rooms::place($seat, $install);
-
-        $token = 'mzn_'.rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
-
-        DB::table('ingest_tokens')->insert([
-            'token_hash' => hash('sha256', $token),
-            'prefix' => substr($token, 0, 12),
-            'seat_ref' => $seatRef,
-            'created_at' => Clock::sql(now()),
-            'created_by' => 'suite',
-        ]);
-
-        return [$token, $seatRef];
     }
 
     // ── driving ──────────────────────────────────────────────────────────────────────────────
@@ -215,9 +200,18 @@ abstract class FoldTestCase extends TestCase
         return DB::table('seat_state')->whereColumn('fold_cursor_event_id', '<', 'head_event_id')->exists();
     }
 
-    protected function advanceServerClock(int $seconds): void
+    /** Deliver one batch and fold it whole. @param  list<array<string, mixed>>  $events */
+    protected function deliverAndFold(array $events): void
     {
-        Carbon::setTestNow(Carbon::now()->addSeconds($seconds));
+        $this->deliver($events);
+        $this->fold();
+    }
+
+    /** One sweep pass with the server clock at `$ms`. */
+    protected function sweepAt(int $ms): void
+    {
+        Carbon::setTestNow(Carbon::createFromTimestampMs($ms, 'UTC'));
+        app(Sweep::class)->pass();
     }
 
     // ── event builders ───────────────────────────────────────────────────────────────────────
@@ -482,6 +476,12 @@ abstract class FoldTestCase extends TestCase
         return $events;
     }
 
+    /** @return array<string, mixed> one heartbeat numbered `$seq` */
+    protected function seqEvent(int $seq): array
+    {
+        return array_replace($this->heartbeats(1)[0], ['seq' => $seq]);
+    }
+
     // ── reading ──────────────────────────────────────────────────────────────────────────────
 
     protected function state(?int $seatRef = null): object
@@ -499,28 +499,15 @@ abstract class FoldTestCase extends TestCase
             ->all();
     }
 
-    protected function counter(string $name, ?int $seatRef = null): int
+    /** @return list<string> */
+    protected function serverBadges(): array
     {
-        return (int) (DB::table('seat_counters')
-            ->where('seat_ref', $seatRef ?? $this->seatRef)->where('name', $name)->value('value') ?? 0);
+        return json_decode((string) $this->state()->server_badges, true) ?: [];
     }
 
-    protected function ulid(): string
+    /** The server clock, in ms — every age the server computes is against this. */
+    protected function nowMs(): int
     {
-        $alphabet = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
-        $out = '';
-
-        for ($i = 0; $i < 26; $i++) {
-            $out .= $alphabet[random_int(0, 31)];
-        }
-
-        return $out;
-    }
-
-    protected function wireTime(int $ms): string
-    {
-        return (new \DateTimeImmutable('@'.intdiv($ms, 1000), new \DateTimeZone('UTC')))
-            ->modify('+'.($ms % 1000).' milliseconds')
-            ->format('Y-m-d\TH:i:s.v\Z');
+        return Clock::toMs(Clock::sql(now()));
     }
 }
