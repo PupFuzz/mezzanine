@@ -4,11 +4,9 @@
  * (`local-times.js` rewrites each `<time data-utc>` the server emitted).
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- * ⚠ HOISTED AT ITS SECOND CALLER (card#8300), not at its Nth. `lobby/lobby-model.js` wrote this
- * for card#7341; `coord/coord-model.js` needs exactly it, and a second copy of one behaviour is
- * a defect rather than a style choice — the first thing two copies do is agree with each other
- * until one of them is edited. Anything a third screen needs of the wire's clock belongs here
- * too rather than beside it.
+ * ⚠ ONE COPY. The lobby, the drill-down and the age readouts import it from here: a second copy of one
+ * behaviour is a defect rather than a style choice — the first thing two copies do is agree with each
+ * other until one of them is edited. Anything another screen needs of the wire's clock belongs here too.
  *
  * ⛔ THE VIEWER'S BROWSER ZONE, AND NOTHING ELSE (card#9446, the operator's ruling of 2026-09-14).
  * Storage and the wire stay UTC; the server emits UTC only; the zone an instant is SHOWN in is

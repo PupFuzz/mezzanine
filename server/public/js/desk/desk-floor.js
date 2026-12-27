@@ -6,13 +6,13 @@
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ TWO TRIGGERS, AND THEY RE-RENDER DIFFERENT THINGS (§ 2.5).
- *   · `render()` is the APPLY path — a snapshot, a delta, a fetch the protocol has just applied.
+ *   · `renderWith()` is the APPLY path — a snapshot, a delta, a fetch the protocol has just applied.
  *     It re-reads the held seats, re-derives every desk, and is the ONLY caller of the animation
- *     set's own entries. Its caller is whoever applied something: today the harness after each
- *     settled event, and the floor page (`floor/main.js`, step 8), through the floor screen.
- *   · the 1 s TICK is `wire/age-readout.js`'s `startAgeTicker` — its first shipped caller, rather
- *     than a second ticker — and it re-renders "every age readout, and nothing else". It reads
- *     the seats as the last `render()` left them, never the protocol's live map: a delta applied
+ *     set's own entries. Its caller is whoever applied something: the floor page (`floor/main.js`),
+ *     through the floor screen, which drains the protocol's journal and hands it here.
+ *   · the 1 s TICK is `wire/age-readout.js`'s `startAgeTicker`, started by the page, which
+ *     draws `view()` on it — and it re-renders "every age readout, and nothing else". It reads
+ *     the seats as the last `renderWith()` left them, never the protocol's live map: a delta applied
  *     since then is a state change, and a state change drawn by the tick would be a desk moved
  *     by the clock with no held-render row behind it (§ 6.3's second forbidden form).
  *
@@ -35,7 +35,7 @@
  * what a desk looks like once it has.
  */
 
-import { floorAgeReadouts, startAgeTicker } from '../wire/age-readout.js';
+import { floorAgeReadouts } from '../wire/age-readout.js';
 import { AnimationSet } from '../wire/animation-set.js';
 import { correctedNowMs } from '../wire/duration.js';
 import { deskModel, unrecognisedValues } from './desk-render.js';
@@ -51,10 +51,10 @@ export class DeskFloor {
 
     #options;
 
-    /** The seats as the last `render()` read them — what the tick draws ages over. */
+    /** The seats as the last `renderWith()` read them — what the tick draws ages over. */
     #held = new Map();
 
-    /** key → what only the protocol knows about the seat, read at the last `render()`. */
+    /** key → what only the protocol knows about the seat, read at the last `renderWith()`. */
     #facts = new Map();
 
     /**
@@ -63,7 +63,7 @@ export class DeskFloor {
      */
     #slots = new Map();
 
-    /** Whether the last `render()` drew the floor stilled (§ 9 F6) — § 11's precedence compares with it. */
+    /** Whether the last `renderWith()` drew the floor stilled (§ 9 F6) — § 11's precedence compares with it. */
     #stilled = false;
 
     /**
@@ -74,8 +74,8 @@ export class DeskFloor {
     #unrecognisedSeen = new Set();
 
     /**
-     * @param {object} source  a `FleetClient` — its `seats`, `clockOffsetMs`, `readStatus(key)`,
-     *                         `stampOf(key, member)` and `takeWire()`
+     * @param {object} source  a `FleetClient` — its `seats`, `clockOffsetMs`, `readStatus(key)` and
+     *                         `stampOf(key, member)`
      * @param {{now: function(): number}} clock  the browser's own clock, corrected here by the
      *                         protocol's offset before any row is dated with it
      * @param {object} log     `wire/animation-log.js`'s `createAnimationLog()`
@@ -102,7 +102,7 @@ export class DeskFloor {
     }
 
     /**
-     * Whether the last `render()` drew the floor stilled (§ 9 F6) — read by a screen above this one
+     * Whether the last `renderWith()` drew the floor stilled (§ 9 F6) — read by a screen above this one
      * for what it draws beside the desks (`floor/floor-screen.js`'s effects in flight), so the floor is
      * stilled by one derivation and not by a second reading of the feed.
      */
@@ -110,7 +110,7 @@ export class DeskFloor {
         return this.#stilled;
     }
 
-    /** The seats the last `render()` read — the age ticker's population (§ 2.5's tick row). */
+    /** The seats the last `renderWith()` read — the age ticker's population (§ 2.5's tick row). */
     get seats() {
         return new Map(this.#held);
     }
@@ -118,21 +118,6 @@ export class DeskFloor {
     /** § 2.4's offset, read through from the protocol: the tick's ages are measured on it. */
     get clockOffsetMs() {
         return this.#source.clockOffsetMs;
-    }
-
-    /**
-     * § 2.5's apply path for a screen that draws DESKS AND NOTHING ELSE: drain the journal and
-     * draw over it.
-     *
-     * ⛔ THE DRAIN BELONGS TO WHOEVER OWNS THE APPLY, which is the SCREEN. This entry is the
-     * desk-only screen's — the one step 5 built, when a floor of desks was the whole of what a
-     * renderer was. `floor/floor-screen.js` (step 7) draws desks BESIDE a room, a composition and a
-     * coordination line from the same journal, so it drains once itself and calls `renderWith()`
-     * below. The two are mutually exclusive by construction: a screen that owns the drain never
-     * calls this, so there is one drain per apply on either path and never two.
-     */
-    render() {
-        return this.renderWith(this.#source.takeWire());
     }
 
     /**
@@ -299,7 +284,7 @@ export class DeskFloor {
     }
 
     /**
-     * Every desk over one set of age readouts, from the seats and facts the last `render()` read.
+     * Every desk over one set of age readouts, from the seats and facts the last `renderWith()` read.
      * Pure: this is what the 1 s tick calls, and it enters and leaves nothing.
      */
     view(readouts) {
@@ -315,24 +300,4 @@ export class DeskFloor {
 
         return { now_ms: readouts.now_ms, desks };
     }
-}
-
-/**
- * The floor, started: the 1 s tick running over it and `render()` handed back for the apply path.
- *
- * @param {object} source   a `FleetClient`
- * @param {{now: function(): number}} clock
- * @param {{setInterval: Function, clearInterval: Function}} timers  injected, as the ticker's are
- * @param {object} log      the animation log every § 6.2 row is recorded in
- * @param {function(object, string): void} draw  receives each frame and its trigger, `apply` or `tick`
- * @param {object} [options] `{ reduce }`
- */
-export function startDeskFloor(source, clock, timers, log, draw, options = {}) {
-    const floor = new DeskFloor(source, clock, log, options);
-    const ticker = startAgeTicker(floor, clock, timers, (readouts) => draw(floor.view(readouts), 'tick'));
-
-    return {
-        render: () => draw(floor.render(), 'apply'),
-        stop: () => ticker.stop(),
-    };
 }

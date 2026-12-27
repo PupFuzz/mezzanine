@@ -306,30 +306,24 @@ class TheLobbyFetchesTheBuildingTest extends FeedTestCase
     }
 
     /**
-     * F17's refusal lives in the composition primitive, so a caller that reaches `floors()` or `plates()`
+     * F17's refusal lives in the composition primitive, so a caller that reaches `floors()`
      * with no layout held (Appendix B step 7's floor route is the next one) gets no building, and not
      * the EMPTY layout's building. The empty layout, an actual `[]`, is § 4.6's legal document and still
      * composes — every reported room on the Unassigned floor (card#13117).
      */
-    public function test_the_composition_primitives_compose_no_building_from_no_layout(): void
+    public function test_the_composition_primitive_composes_no_building_from_no_layout(): void
     {
         $this->deliver($this->cleanTurn());
         $this->fold();
 
         $snapshot = $this->served(self::SNAPSHOT)['body'];
 
-        $primitives = $this->probe(['snapshot' => $snapshot, 'primitives' => [[], [null], [[]]]])['primitives'];
+        [$absent, $null, $empty] = $this->probe(['snapshot' => $snapshot, 'primitives' => [[], [null], [[]]]])['primitives']['floors'];
 
-        foreach (['floors', 'plates'] as $primitive) {
-            [$absent, $null, $empty] = $primitives[$primitive];
-
-            $this->assertNull($absent, "$primitive() called with no layout composed a building");
-            $this->assertNull($null, "$primitive() called with a null layout composed a building");
-            $this->assertSame(['unassigned'], array_column($empty, 'floor'),
-                "$primitive() no longer composes the empty layout as the Unassigned floor");
-        }
-
-        $this->assertSame(0, $primitives['plates'][2][0]['level']);
+        $this->assertNull($absent, 'floors() called with no layout composed a building');
+        $this->assertNull($null, 'floors() called with a null layout composed a building');
+        $this->assertSame(['unassigned'], array_column($empty, 'floor'),
+            'floors() no longer composes the empty layout as the Unassigned floor');
     }
 
     public function test_a_layout_request_that_fails_after_a_building_layout_keeps_the_last_known_layout(): void

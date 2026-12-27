@@ -14,10 +14,10 @@
  *                              layout, every room on the Unassigned floor>,
  *                   "notices": [[held, total], …],           // § 4.1's words for each pair
  *                   "context_candidates": <absent, or seat objects for § 4.1's (b) population>,
- *                   "primitives": <absent, or a list of argument lists for `floors()` / `plates()`>,
+ *                   "primitives": <absent, or a list of argument lists for `floors()`>,
  *                   "scenario": <absent, or a scripted run of the building surface — below> }`
  * stdout — JSON: `{ "render_states": [...], "model": {...}, "plates": [...] | null,
- *                   "primitives": { "floors": [...], "plates": [...] } | null, "notices": [...],
+ *                   "primitives": { "floors": [...] } | null, "notices": [...],
  *                   "directory": { "marker_cap", "context_attention_pct", "long_call_ms",
  *                                  "context_candidates": [<seat_id>, …] | null },
  *                   "scenario": [<one record per step>] | null }`
@@ -59,7 +59,6 @@ const url = (file) => pathToFileURL(join(dir, file)).href;
 
 const { RENDER_STATES, isRenderState } = await import(url('render-state.js'));
 const model = await import(url('lobby-model.js'));
-const building = await import(url('building-model.js'));
 
 const payload = JSON.parse(readFileSync(0, 'utf8') || '{}');
 
@@ -78,15 +77,14 @@ console.log(JSON.stringify({
     membership: Object.fromEntries((payload.membership_probe ?? []).map((v) => [String(v), isRenderState(v)])),
     // `authored`: the rooms with an authored map (`GET /api/building`'s `rooms[]`), for the Unassigned floor.
     model: payload.snapshot === undefined ? null : model.lobbyModel(payload.snapshot, layout, null, null, payload.authored ?? []),
-    // § 4.1's floor list as the directory and both cabs read it (`building-model.js`'s `plates()`), over the layout
-    // named (absent, the empty layout's floors).
-    plates: payload.snapshot === undefined ? null : building.plates(payload.snapshot, layout, null, payload.authored ?? []),
-    // The composition PRIMITIVES, called directly: `floors()` and `plates()`, once per argument list
+    // § 4.1's floor list as the directory and both cabs read it (`lobby-model.js`'s `floors()`), over the layout
+    // named (absent, one floor per install).
+    plates: payload.snapshot === undefined ? null : model.floors(payload.snapshot, layout, null, payload.authored ?? []),
+    // The composition PRIMITIVE, called directly: `floors()`, once per argument list
     // named here, each list spread after the snapshot. So `[]` calls with no layout argument at all
     // and `[null]` passes `null`, the two a JSON `layout` member cannot tell apart.
     primitives: payload.primitives === undefined ? null : {
         floors: payload.primitives.map((args) => model.floors(payload.snapshot, ...args)),
-        plates: payload.primitives.map((args) => building.plates(payload.snapshot, ...args)),
     },
     // § 4.1's two ratified sentences, worded for each `(held, total)` pair named here.
     notices: (payload.notices ?? []).map(([held, total]) => model.discrepancyNotice(held, total)),

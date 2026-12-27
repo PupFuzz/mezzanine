@@ -384,7 +384,7 @@ class TheNewDeskKeepsEveryLeafTest extends TestCase
                 "heldArt(g, drawn, e, cls, e.key);",
                 "heldArt(g, drawn, { ...e, animation: desk.held }, cls, e.key);"],
             'an intern typing on a desk whose treatment stills it' => ['../desk/desk-render.js',
-                "return heldRendering('A23', permitted, reduce);", "return heldRendering('A23', true, reduce);"],
+                'return heldRendering(id, permitted, reduce);', 'return heldRendering(id, true, reduce);'],
             // card#11046 — AT-D3-24's painter half, each planted in the shipped module the painter draws it through.
             'a character shown through an image that is not an SVG document (a raster frame)' => ['../floor/cab-paint.js',
                 'export const svgUri = (doc) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(doc)}`;',
@@ -549,7 +549,7 @@ class TheNewDeskKeepsEveryLeafTest extends TestCase
     public function test_11_the_panel_home_holds_without_detail_and_its_slots_are_the_pages(): void
     {
         $dir = $this->mutatedModules(['../drilldown/main.js', "putLabelled(root, '[data-panel-quiet]', transport.quiet_age);",
-            "putLabelled(root, '[data-panel-quiet]', model.interns.sourced ? transport.quiet_age : null);"]);
+            "putLabelled(root, '[data-panel-quiet]', model.interns.statement === null ? transport.quiet_age : null);"]);
 
         $this->assertNotSame([], array_filter($this->probeRun([$dir])['results'][0]['findings'], fn ($f) => $f['rule'] === 'i-panel-without-detail'),
             'CONTROL (a slot drawn only when detail answered) did not red F11');

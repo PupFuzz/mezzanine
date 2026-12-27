@@ -23,10 +23,9 @@
  *      no portal departure (the operator, card#12239 round 4).
  */
 
-import { COORD_ROUND_MEMBERS, COORD_ROUND_MESSAGE } from './coord-members.js';
+import { COORD_ROUND_MESSAGE } from './coord-members.js';
 import { NO_DECLARING_SEAT, UNCHECKED_WORDS, reasonWords } from '../floor/coord-join.js';
 import { roomOf } from '../wire/seat-key.js';
-import { clockTime } from '../wire/clock.js';
 
 /**
  * What a caller supplies BESIDE the join — D2 § 8.3.3 rule 1's two unresolved reasons, and the
@@ -34,13 +33,6 @@ import { clockTime } from '../wire/clock.js';
  * A caller with no builder passes none and every unresolved name takes rule 1's own default token.
  */
 const EMPTY_META = Object.freeze({ reasons: Object.freeze({}), checks: Object.freeze({}) });
-
-/**
- * ⚠ `clockTime` IS SHARED, NOT COPIED. It was the lobby's; card#8300 is its second caller, so it
- * was hoisted to `../wire/clock.js` rather than duplicated here — two copies of one function
- * agree with each other right up until one of them is edited.
- */
-export { clockTime };
 
 /** D2 § 8.3.3's own words for the two `targets` answers this client may never collapse. */
 export const REACHED_NOBODY = 'this post reached nobody';
@@ -141,21 +133,13 @@ export function roundRender(round, join, meta = EMPTY_META) {
 
     return Object.freeze({
         post_ref: typeof r.post_ref === 'string' ? r.post_ref : null,
-        thread_ref: typeof r.thread_ref === 'string' ? r.thread_ref : null,
-        // D2 § 8.3.3: which declaration joins this post's names, and whether it has a room at all
-        // (card#12239). Raw: a value this client has not met selects no arm (§ 5.7's `scope` row).
-        scope: typeof r.scope === 'string' ? r.scope : null,
-        install_id: typeof r.install_id === 'string' ? r.install_id : null,
         origin: attributedName(r.from, r.attribution, join, meta),
         // The address AS WRITTEN. `all` is a literal member and is never expanded here.
         to,
         broadcast: to.includes('all'),
         targets: fanout(r.targets, join, meta),
-        carrier: typeof r.carrier === 'string' ? r.carrier : null,
         // Somebody performed the close act. NOT a convergence, and not worded as one.
         declares_close: r.declares_close === true,
-        received: clockTime(r.received_at),
-        posted: clockTime(r.posted_at),
     });
 }
 
@@ -210,15 +194,14 @@ export function unresolvedEnds(round) {
  * animates in the room its binding names and in no other (§ 5.7 property 3), and a fleet-scope post is
  * `fleetModel()`'s. The scope was `install` until card#13117, which renamed it with the server in one
  * deploy (the feed is browser-only, D2 § 8.1 row 2). A post repeated in the list is drawn once (`post_ref` is a post's identity).
+ *
+ * @param {list<object>} messages the feed's envelopes, in arrival order
+ * @param {{install_id: string|null, join: object|null, reasons: object, checks: object}} options `join` `null` with no join:
+ *        every name is then unresolved
  */
 export function coordModel(messages, options) {
-    const opts = options === null || typeof options !== 'object' ? {} : options;
-    const room = typeof opts.install_id === 'string' ? opts.install_id : null;
-    const join = opts.join === null || typeof opts.join !== 'object' ? null : opts.join;
-    const meta = Object.freeze({
-        reasons: opts.reasons === null || typeof opts.reasons !== 'object' ? EMPTY_META.reasons : opts.reasons,
-        checks: opts.checks === null || typeof opts.checks !== 'object' ? EMPTY_META.checks : opts.checks,
-    });
+    const { install_id: room, join, reasons, checks } = options;
+    const meta = Object.freeze({ reasons, checks });
     const rounds = [];
     const seen = new Set();
     let offFloor = 0;
@@ -280,13 +263,8 @@ export const FLEET_SCOPE = 'fleet';
  * @param {{join: object, reasons: object, checks: object, here: Set<string>}} options
  */
 export function fleetModel(messages, options) {
-    const opts = options === null || typeof options !== 'object' ? {} : options;
-    const join = opts.join === null || typeof opts.join !== 'object' ? null : opts.join;
-    const meta = Object.freeze({
-        reasons: opts.reasons === null || typeof opts.reasons !== 'object' ? EMPTY_META.reasons : opts.reasons,
-        checks: opts.checks === null || typeof opts.checks !== 'object' ? EMPTY_META.checks : opts.checks,
-    });
-    const here = opts.here instanceof Set ? opts.here : new Set();
+    const { join, reasons, checks, here } = options;
+    const meta = Object.freeze({ reasons, checks });
     const rounds = [];
     const seen = new Set();
 
@@ -382,6 +360,3 @@ export function edgesOf(round, room, held) {
 
     return Object.freeze(out);
 }
-
-/** The member set and message type, re-exported so a probe reads one module. */
-export { COORD_ROUND_MEMBERS, COORD_ROUND_MESSAGE };

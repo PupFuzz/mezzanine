@@ -9,9 +9,9 @@
  *
  * stdin  — JSON: `{ "messages": [<feed envelope>, …], "install_id": "<room>",
  *                   "join": { "<agent name>": "<seat_id>" } | null,
- *                   "reasons": {…}, "checks": {…}, "clock_probe": ["<rfc3339>", …],
+ *                   "reasons": {…}, "checks": {…},
  *                   "memory": { "bound": <n> | absent, "refs": ["<post_ref>", …] } }`
- * stdout — JSON: `{ "round_members", "messages", "model", "unresolved", "clock", "memory" }` —
+ * stdout — JSON: `{ "round_members", "messages", "model", "unresolved", "memory" }` —
  *          `unresolved` is `unresolvedEnds()` per drawn round, the client's event-log line for it, and
  *          `memory` is `post-memory.js` driven over `refs`: each sight's `first()` answer, the size
  *          after, and the module's `POST_MEMORY` (card#12239).
@@ -33,6 +33,7 @@ if (typeof dir !== 'string' || dir === '') {
 
 const model = await import(pathToFileURL(joinPath(dir, 'coord-model.js')).href);
 
+const { COORD_ROUND_MEMBERS, COORD_ROUND_MESSAGE } = await import(pathToFileURL(joinPath(dir, 'coord-members.js')).href);
 const { POST_MEMORY, PostMemory } = await import(pathToFileURL(joinPath(dir, 'post-memory.js')).href);
 
 const payload = JSON.parse(readFileSync(0, 'utf8') || '{}');
@@ -52,10 +53,9 @@ const built = model.coordModel(payload.messages ?? [], {
 });
 
 console.log(JSON.stringify({
-    round_members: model.COORD_ROUND_MEMBERS,
-    messages: [model.COORD_ROUND_MESSAGE],
+    round_members: COORD_ROUND_MEMBERS,
+    messages: [COORD_ROUND_MESSAGE],
     model: built,
     unresolved: built.rounds.map((round) => model.unresolvedEnds(round)),
-    clock: (payload.clock_probe ?? []).map((v) => model.clockTime(v)),
     memory,
 }, null, 2));

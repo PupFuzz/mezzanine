@@ -32,18 +32,16 @@
  */
 
 import {
-    CanvasTexture,
     Color,
     InstancedBufferAttribute,
     InstancedMesh,
     Matrix4,
     PlaneGeometry,
-    SRGBColorSpace,
     ShaderMaterial,
 } from '../vendor/three/three.module.js';
 import { LOOK } from './look.js';
 import { BLEND } from './shade-rects.js';
-import { rasterise, textureSize } from './svg-texture.js';
+import { rasterise, textureOf, textureSize } from './svg-texture.js';
 import { onTerm } from './terms.js';
 import { toon } from './toon.js';
 
@@ -263,9 +261,8 @@ export function floorRugs({ document, group, maxTexture, art, wake, failed }) {
         canvas.width = size.width;
         canvas.height = size.height;
 
-        const texture = new CanvasTexture(canvas);
+        const texture = textureOf(canvas);
 
-        texture.colorSpace = SRGBColorSpace;
         texture.anisotropy = RUG_ANISOTROPY;
         (async () => rasterise(canvas, art().themes[theme][fn](input), size.width, size.height))().then(() => {
             texture.needsUpdate = true;

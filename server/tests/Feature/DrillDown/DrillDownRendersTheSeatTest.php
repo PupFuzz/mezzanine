@@ -94,7 +94,7 @@ class DrillDownRendersTheSeatTest extends TestCase
         ])['model'];
 
         $this->assertSame('14:23:09 (seat clock)', $unskewed['action']['started_at']);
-        $this->assertNull($unskewed['skew']);
+        $this->assertNull($unskewed['transport']['clock_skew']);
     }
 
     /** § 5.6, member by member, over the same object with each nullable member nulled. */
@@ -156,7 +156,6 @@ class DrillDownRendersTheSeatTest extends TestCase
         // so rather than looking like a seat with nothing to report (§ 2.4, § 9).
         $noClock = $this->probe(['seat' => $this->seatBody(), 'timeline' => $this->timelineBody()])['model'];
 
-        $this->assertFalse($noClock['ages_available']);
         $this->assertNotNull($noClock['no_clock_statement']);
         $this->assertNull($noClock['action']['elapsed']);
         // …and the quiet age is not drawn either: § 5.6's *nothing done yet* is the render of a
@@ -470,7 +469,7 @@ class DrillDownRendersTheSeatTest extends TestCase
             'seat' => $this->seatBody(), 'timeline' => $this->timelineBody(),
         ], $wallClock)['model'];
 
-        $this->assertTrue($drifted['ages_available'],
+        $this->assertNull($drifted['no_clock_statement'],
             'CONTROL 2 did not bite: the wall-clock fallback was planted and the model still '
             .'reported no ages, so the corrected-clock assertion cannot fail');
         $this->assertNotNull($drifted['action']['elapsed']);

@@ -14,7 +14,7 @@
  * ⛔ WHAT IS THE SCREEN's, AND ONLY THE SCREEN's, IS HANDED IN (§ 4.5's interface): `endsRide(frame)` — the one
  * predicate that ends a ride on a frame drawn while one is in flight, and refuses a press on one; `currentStop(frame)`
  * — the stop the page stands at, `{ current, current_name }`, `current` a floor's key or `null` for the lobby, read at
- * the press and at the arrival; and `stops()` — the composed floors' plaques (`lobby/building-model.js`'s `plates()`),
+ * the press and at the arrival; and `stops()` — the composed floors' plaques (`lobby/lobby-model.js`'s `floors()`),
  * RE-DERIVED ON EVERY FRAME and never captured at the press, to which this module appends the lobby stop last. Which
  * frame a press may land on (the floor's: one that drew a scene) and when the arrival flag is consumed (the first
  * scene) stay the screen's: it calls `press()` and `arrive()` there.

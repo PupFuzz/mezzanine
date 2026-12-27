@@ -62,7 +62,8 @@ globalThis.document = {
 };
 
 const url = (file) => pathToFileURL(join(JS, file)).href;
-const { ELEVATOR_NAME, paintRoom, roomDrawing, themeRoomCab } = await import(url('lobby/building-paint.js'));
+const { ELEVATOR_NAME } = await import(url('floor/cab-paint.js'));
+const { paintRoom, roomDrawing, themeRoomCab } = await import(url('lobby/building-paint.js'));
 const { CEILING_GRID, INK, ROOM, lobbyScene, roomArt, surfaceStyle, windowArt } = await import(url('lobby/building-scene.js'));
 const { BOARD_FACE, TEXT_FLOOR, boardText, boxStyles, dockingEntry, homeFor, plaqueRow, renderDirectory, showDirectory, unclaimedRow } = await import(url('lobby/directory.js'));
 const { createCamera, frameOn, unframe } = await import(url('wire/camera.js'));

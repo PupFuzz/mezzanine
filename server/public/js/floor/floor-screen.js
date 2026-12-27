@@ -18,9 +18,8 @@
  * included, on every frame shape.
  *
  * ⛔ THE DRAIN IS HERE, AND THE DESK FLOOR IS HANDED WHAT THIS SCREEN DRAINED. § 2.5's apply path
- * belongs to whoever owns the apply, which is the screen; `desk/desk-floor.js` keeps its own
- * `render()` for the desk-only rig step 5 built and this module calls `renderWith()`. One drain per
- * apply on either path, and the two paths are mutually exclusive.
+ * belongs to whoever owns the apply, which is the screen; `desk/desk-floor.js`'s `renderWith()` takes
+ * the journal and drains nothing, so there is one drain per apply.
  *
  * ⛔ ONE ANIMATION SET, WHICH IS THE DESK FLOOR'S. A19/A20/A22 and A16 are written through the same
  * `wire/animation-set.js` instance the desks' held renders go through, because "a second way into
@@ -70,7 +69,7 @@
  * ⛔ THE ELEVATOR's RIDE IS THIS SCREEN's STATE TOO (§ 4.5, card#11795), AND IT IS NEVER A FACT. The state
  * machine is `wire/ride.js`'s `Ride`, which the lobby screen holds too (card#12113: one ride, one module); this
  * screen constructs it with what is the floor's own — `endsRide()`, the departure's one ending predicate; the
- * stop the page stands at, its floor's key and name; and the stops' source, `plates()` of the composed floors,
+ * stop the page stands at, its floor's key and name; and the stops' source, `floors()` over the building's layout,
  * re-derived on every frame, each floor's `href` its route on the page's kind (`floorRoute()`) — and asks it on every frame for `frame.ride` (`rideFrame()`) and `scene.ride`
  * (`sceneRide()`, the leaves and the view behind the cab's doors, with the floor's model behind them attached by
  * `floor/door-views.js`, whose press-time fetches wake the page as they land: card#12987). The press is accepted
@@ -89,7 +88,6 @@ import { PostMemory } from '../coord/post-memory.js';
 import { correctedNowMs } from '../wire/duration.js';
 import { floorAgeReadouts } from '../wire/age-readout.js';
 import { floors, heldBody, roomsOf } from '../lobby/lobby-model.js';
-import { plates } from '../lobby/building-model.js';
 import { Ride } from '../wire/ride.js';
 import { buildFleetJoin, buildJoin } from './coord-join.js';
 import { LIVE, feedStatus, statusStrip } from './status-strip.js';
@@ -306,7 +304,7 @@ export class FloorScreen {
 
         // The cab's stops — the plaques, which the ride offers and whose floors the door view draws — each floor's `href`
         // its route on this page's kind (§ 4.5): the ride arrives on the route kind it began on.
-        const stops = () => plates(this.#snapshotShape(), this.#building.floors, null, this.#building.authored)
+        const stops = () => this.#composed()
             ?.map((plate) => ({ ...plate, href: floorRoute(options.route, plate.floor, null) })) ?? null;
 
         this.#ride = new Ride({

@@ -8,7 +8,7 @@ use Tests\Feature\Support\ModuleSpecifiers;
 
 /**
  * `docs/design/FLOOR.md § 4.1`'s floor list as the lobby's directory and both cabs read it — one plaque per FLOOR,
- * `building-model.js`'s `plates()` over `lobby-model.js`'s `floors()` — driven over REAL `GET /api/fleet/snapshot`
+ * `lobby-model.js`'s `floors()` — driven over REAL `GET /api/fleet/snapshot`
  * bodies, with and without a building layout composing them.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -84,14 +84,9 @@ class TheDirectoryListsTheComposedFloorsTest extends FeedTestCase
         foreach ($plates as $i => $plate) {
             $row = $probe['model']['floors'][$i];
 
-            $this->assertSame($row, array_diff_key($plate, ['level' => null]),
-                'plate '.$i.' is not § 4.1’s own floor row with a stack position added — the '
-                .'cross-section has grown a second derivation of the floor list');
+            $this->assertSame($row, $plate,
+                'plate '.$i.' is not § 4.1’s own floor row — the cab has grown a second derivation of the floor list');
         }
-
-        // The stack position itself: dense, ascending, one per plate. A gap or a repeat is a
-        // building with two floors numbered the same.
-        $this->assertSame([0, 1, 2], array_column($plates, 'level'));
 
         // § 4.4's published route, still the plate's own link.
         $this->assertSame(['/floor/aimla', '/floor/sola', '/floor/zeta'], array_column($plates, 'href'),
@@ -300,7 +295,7 @@ class TheDirectoryListsTheComposedFloorsTest extends FeedTestCase
 
         // ⛔ CONTROL 19 — card#9273's shipped defect, in its card#12113 shape: the cab's stops composed without the layout,
         // so the ride and the directory beside it name two buildings.
-        $recomposed = str_replace('plates(this.#body(), this.#building.floors, null, this.#building.authored)', 'plates(this.#body(), [], null, this.#building.authored)', $js);
+        $recomposed = str_replace('floors(this.#body(), this.#building.floors, null, this.#building.authored)', 'floors(this.#body(), [], null, this.#building.authored)', $js);
 
         $this->assertNotSame($recomposed, $js, "CONTROL 19's anchor is gone — it mutated nothing");
         $this->assertNotSame([], $this->labelMissingFrom($recomposed), 'CONTROL 19 did not bite: the cab composed the building without the layout');
@@ -309,7 +304,7 @@ class TheDirectoryListsTheComposedFloorsTest extends FeedTestCase
     /**
      * Every way the page-facing client can have stopped drawing a floor as the model decided it: the plaque's name
      * and its key's link written by `directory.js`, and every composition of the floors in the lobby screen — the
-     * directory's (`lobbyModel()`) and the cab's stops (`plates()`) — handed the layout the building holds.
+     * directory's (`lobbyModel()`) and the cab's stops (`floors()`) — handed the layout the building holds.
      *
      * @return list<string>
      */
@@ -325,8 +320,8 @@ class TheDirectoryListsTheComposedFloorsTest extends FeedTestCase
             $missing[] = 'the directory no longer links a plaque by its own href — the key\'s route (FLOOR.md § 4.4)';
         }
 
-        // Read in the code alone: the modules' comments name `plates()` and `lobbyModel()` in prose.
-        preg_match_all('/\b(?:plates|lobbyModel)\(([^;]*)\)/', ModuleSpecifiers::withoutComments($js), $m);
+        // Read in the code alone: the modules' comments name `floors()` and `lobbyModel()` in prose.
+        preg_match_all('/\b(?:floors|lobbyModel)\(([^;]*)\)/', ModuleSpecifiers::withoutComments($js), $m);
 
         if ($m[0] === []) {
             $missing[] = 'the lobby screen composes no floor list at all';

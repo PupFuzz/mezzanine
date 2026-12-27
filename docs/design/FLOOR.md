@@ -2085,9 +2085,8 @@ floor segment now names another floor opens that floor and reads this notice (op
   the lobby seeds `null`, the lobby stop's key, with `current_name` beside it — the floor's name as the
   frame carries it, *Lobby* on the lobby — which the status line's *staying on …* reads; and the **stops
   source** — the composed floors' plaques, re-derived on every frame from the building the screen holds
-  (`building-model.js`'s `plates()` over `lobby-model.js`'s `floors()`, which **survives** this card: the
-  floor screen's `#stops()` already reads it, and the lobby's directory and cab read the same list;
-  what retires in `building-model.js` is `elevator()` with `NO_STOPS` / `ONE_STOP`), to which the module
+  (`lobby-model.js`'s `floors()`, the one list the floor screen's cab, the lobby's directory and its cab all
+  read), to which the module
   appends the lobby stop last, `current` true on whichever stop's key equals `currentStop` (so the
   `LOBBY_STOP` row, `current: false` while it was `floor-screen.js`'s, is `current: currentStop === null`).
   The module owns every phase, timer step and guard, `rideFrame()` and `sceneRide()`, and **declares

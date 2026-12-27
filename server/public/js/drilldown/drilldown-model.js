@@ -45,28 +45,12 @@ import {
 import { BADGES } from '../wire/member-sets.js';
 import { isRenderState } from '../lobby/render-state.js';
 import { taskFacts } from '../wire/task.js';
-import { LABEL, deskModel, wasLabel } from '../desk/desk-render.js';
+import { LABEL, UNRECOGNISED, deskModel, wasLabel } from '../desk/desk-render.js';
 import { MONITOR, MOVING, STILL, SUBAGENT_CALL, UNCONFIRMED } from '../desk/desk-list.js';
 import { OPEN_CALLS, STOOL_CAP } from '../floor/desk-layout.js';
 
-/**
- * § 4.3's `task` members are decided by the ONE implementation of that member's rules —
- * `wire/task.js`'s `taskFacts`, which the desk's thought bubble shares. The degraded wording is
- * RE-EXPORTED from there rather than re-spelled.
- */
-export { STALE_TITLE_DROPPED } from '../wire/task.js';
-
-/**
- * § 5.6's shared words — *not reported*, *untitled* — are `wire/null-render.js`'s. RE-EXPORTED, NOT
- * RE-SPELLED: this panel's published surface keeps both names.
- */
-export { NOT_REPORTED, UNTITLED } from '../wire/null-render.js';
-
 /** § 5.2, verbatim: an empty timeline window is a fact, not an empty panel. */
 export const NO_ACTIVITY = 'no activity in this window';
-
-/** § 5.4 / AT-D3-11: an unrecognised member renders as unrecognised, carrying the raw string. */
-export const UNRECOGNISED = 'unrecognised';
 
 /** § 5.5: the client narrating its own request outcome, never a seat's fact. */
 export const WINDOW_NOT_FETCHED = 'the recent-activity window has not been fetched';
@@ -271,14 +255,10 @@ export function drillDownModel(seat, timeline, options = {}) {
         render_state: member(seat?.render_state),
         header: header(seat, desk, options, skew),
         desk: deskBlock(desk),
-        ages_available: ages,
         // § 9's rule for every failure path: the viewer SEES it. A panel that quietly dropped
         // every age because one response arrived without a server clock would look like a seat
         // with nothing to report, which is the confusion this whole product exists to prevent.
         no_clock_statement: ages ? null : NO_CORRECTED_CLOCK,
-        // § 5.2's clock skew, "beside EVERY seat-clock timestamp in the panel" while non-null — and
-        // with it null, "no seat-clock timestamp gains a skew note" (§ 5.6).
-        skew,
         task: taskBlock(seat?.task ?? null),
         step: stepBlock(seat?.step ?? null),
         action: actionBlock(seat?.action ?? null, nowMs, sc),
@@ -508,7 +488,7 @@ function internBlock(seat, detailFailed, missingDetail, sc) {
     const detail = seat?.detail ?? null;
 
     if ((detail === null || detail === undefined) && missingDetail === WAITING) {
-        return { open, sourced: false, capped: false, statement: LIST_WAITING, rows: [], listed: false, failed: false };
+        return { open, statement: LIST_WAITING, rows: [], listed: false, failed: false };
     }
 
     if (detail === null || detail === undefined) {
@@ -527,7 +507,7 @@ function internBlock(seat, detailFailed, missingDetail, sc) {
             orphan_due_at: null,
         }));
 
-        return { open, sourced: false, capped: true, statement: LIST_NOT_SOURCED, rows, listed: rows.length > 0, failed: detailFailed };
+        return { open, statement: LIST_NOT_SOURCED, rows, listed: rows.length > 0, failed: detailFailed };
     }
 
     const rows = internCalls(detail.open_calls).map((call) => ({
@@ -543,14 +523,12 @@ function internBlock(seat, detailFailed, missingDetail, sc) {
         // has been running*" — there is no server-clock start for a subagent on any read
         // surface, so no duration exists to render and none is invented.
         started_at: sc(call.opened_at),
-        // Not a duration: the ceiling the server will orphan this call at, drawn as the instant it
-        // is. It is `detail`'s own member and is rendered because an intern that is about to be
-        // closed by a ceiling rather than by its own stop is a different fact from one that is
-        // running.
+        // Not a duration: the ceiling the server will orphan this call at, as the instant it is.
+        // `drilldown/main.js` draws no line for it.
         orphan_due_at: clockTime(call.orphan_due_at ?? null),
     }));
 
-    return { open, sourced: true, capped: false, statement: null, rows, listed: rows.length > 0, failed: false };
+    return { open, statement: null, rows, listed: rows.length > 0, failed: false };
 }
 
 /**

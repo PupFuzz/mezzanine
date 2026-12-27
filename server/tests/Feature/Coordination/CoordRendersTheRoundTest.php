@@ -112,28 +112,22 @@ class CoordRendersTheRoundTest extends TestCase
     }
 
     /**
-     * ⛔ NO DURATION, ANYWHERE — § 5.7 property 4. The receipt clocks render as labelled timestamps
-     * and nothing is subtracted.
+     * ⛔ NO DURATION, ANYWHERE — § 5.7 property 4: the post's two clocks drive no render, and nothing
+     * is subtracted.
      */
     public function test_no_value_this_client_renders_is_a_duration(): void
     {
         $probe = $this->probe([
             'install_id' => 'aimla',
-            'clock_probe' => ['2026-08-27T09:14:02.000Z', '2026-08-27T16:02:11.775Z', null],
             'messages' => [$this->roundMessage()],
         ]);
 
-        $this->assertSame('09:14:02', $probe['model']['rounds'][0]['posted']);
-        $this->assertSame('09:14:03', $probe['model']['rounds'][0]['received']);
+        $this->assertCount(1, $probe['model']['rounds'], 'the model rendered no post — the sweep below would read nothing');
 
         // § 2.4's own format: `4m 12s`, `11m`, `2h 06m`, `0s`. Any string of that shape anywhere
         // in this client's output is a wording nobody ratified.
         preg_match_all('/"(\d+[hms](?: \d{2}[hms])?)"/', (string) json_encode($probe['model']), $hits);
         $this->assertSame([], $hits[1], 'the coordination render emitted a § 2.4-shaped duration: '.implode(', ', $hits[1]));
-
-        // The shared `wire/clock.js`, in the suite's UTC (`tests/bootstrap.php`) — a null in gives a
-        // null out, and the caller applies its own absence render rather than a zero.
-        $this->assertSame(['09:14:02', '16:02:11', null], $probe['clock']);
     }
 
     /** An empty layer is the ordinary state of a page that has just loaded, not a verdict. */
@@ -230,8 +224,8 @@ class CoordRendersTheRoundTest extends TestCase
             'messages' => [$this->roundMessage()],
         ], $this->mutatedModules([
             'coord-model.js',
-            '        received: clockTime(r.received_at),',
-            "        received: clockTime(r.received_at),\n        age: '4m 12s',",
+            '        declares_close: r.declares_close === true,',
+            "        declares_close: r.declares_close === true,\n        age: '4m 12s',",
         ]))['model'];
         preg_match_all('/"(\d+[hms](?: \d{2}[hms])?)"/', (string) json_encode($timed), $hits);
         $this->assertNotSame([], $hits[1],

@@ -167,8 +167,8 @@ class TheLobbysElevatorIsTheFloorsRideTest extends TestCase
 
     public function test_red_the_stops_captured_at_the_press(): void
     {
-        $dir = $this->mutatedModules([self::SCREEN, '        const stops = () => plates(this.#body(), this.#building.floors, null, this.#building.authored);',
-            '        const stops = (() => { let held; return () => (held ??= plates(this.#body(), this.#building.floors, null, this.#building.authored)); })();']);
+        $dir = $this->mutatedModules([self::SCREEN, '        const stops = () => floors(this.#body(), this.#building.floors, null, this.#building.authored);',
+            '        const stops = (() => { let held; return () => (held ??= floors(this.#body(), this.#building.floors, null, this.#building.authored)); })();']);
 
         $this->assertNotSame([], $this->stopDefects($this->replay(self::RIDE, $dir)), 'RED (the stops captured at the press) did not bite');
     }

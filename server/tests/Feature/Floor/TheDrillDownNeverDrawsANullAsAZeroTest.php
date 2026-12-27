@@ -168,7 +168,7 @@ class TheDrillDownNeverDrawsANullAsAZeroTest extends TestCase
         $this->assertGreaterThan(20, $walked, 'the member walk read almost nothing — it is not the population § 5.6 names');
 
         // § 5.6's skew half: with the skew null, NO seat-clock timestamp on the panel gains a note.
-        if ($b['skew'] !== null || str_contains(json_encode($b), 'from the server')) {
+        if ($b['transport']['clock_skew'] !== null || str_contains(json_encode($b), 'from the server')) {
             $defects['delivery.clock_skew_ms'] ??= 'a seat-clock timestamp gained a skew note on a seat whose skew is null';
         }
 

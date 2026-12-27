@@ -289,7 +289,7 @@ export function floorLabels(container, group, { select, link, focused, ride }) {
             }));
             const rank = (id) => PRIORITY.indexOf(held.get(id).kind) * order.length + order.indexOf(id);
             // `cullOverlaps()` keeps in reading order over `at`; the order handed it here is the priority above.
-            const { culled } = cullOverlaps(drawn.map((id) => ({ key: id, at: { x: 0, y: rank(id) } })), boxes, null);
+            const { culled } = cullOverlaps(drawn.map((id) => ({ key: id, at: { x: 0, y: rank(id) } })), boxes);
 
             for (const [id, entry] of held) {
                 entry.element.toggleAttribute('data-culled', culled.has(id));

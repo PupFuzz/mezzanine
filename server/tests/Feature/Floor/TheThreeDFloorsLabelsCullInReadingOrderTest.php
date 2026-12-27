@@ -7,7 +7,7 @@ use Tests\TestCase;
 
 /**
  * **The 3-D floor's label cull and texture size** — `floor3d/label-cull.js`'s `cullOverlaps()` keeps, of labels whose
- * boxes overlap, the first in reading order (or the named leader), and `floor3d/svg-texture.js`'s `textureSize()`
+ * boxes overlap, the first in reading order, and `floor3d/svg-texture.js`'s `textureSize()`
  * holds a drawing's texture under the cap, both driven under `node` by `label-cull-probe.mjs`. The labels drawn over
  * a real camera are `tools/design/floor3d.browser.mjs`'s rows.
  */

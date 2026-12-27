@@ -39,7 +39,7 @@ class DrillDownRendersTheInternsTest extends TestCase
 
         // "the drill-down, opened against a stubbed detail response carrying 9 open dispatch
         // calls, lists 9" — uncapped, from `detail` and not from `subagents[]`.
-        $this->assertTrue($interns['sourced']);
+        $this->assertNull($interns['statement']);
         $this->assertCount(9, $interns['rows']);
 
         // ⛔ THE COUNT IS THE WIRE'S. AT-D3-4's second RED is a count read off the array, which
@@ -109,8 +109,6 @@ class DrillDownRendersTheInternsTest extends TestCase
             'options' => ['detail_failure' => ['status' => 503]]]);
         $model = $probe['model'];
 
-        $this->assertFalse($model['interns']['sourced']);
-        $this->assertTrue($model['interns']['capped']);
         $this->assertSame(array_column($seat['subagents'], 'call_id'), array_column($model['interns']['rows'], 'call_id'));
         // F11's ratified wording, read out of the document that publishes it rather than spelled
         // here — so the module's copy (a browser cannot read FLOOR.md) reds when the two diverge.

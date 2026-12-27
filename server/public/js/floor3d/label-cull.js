@@ -15,21 +15,18 @@ export function readingOrder(labels) {
 const overlaps = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
 /**
- * THE CULL: the labels walked once in reading order — the leader first when one is named — each kept when its
+ * THE CULL: the labels walked once in reading order, each kept when its
  * box meets no box already kept.
  *
  * @param {list<{key: string, at: {x: number, y: number}}>} labels one floor's
  * @param {Map<string, {x: number, y: number, w: number, h: number}>} boxes each label's box on the stage, by key
- * @param {string|null} leader the key of the label that leads, or `null`
  * @returns {{kept: Set<string>, culled: Set<string>}}
  */
-export function cullOverlaps(labels, boxes, leader) {
-    const order = readingOrder(labels);
-    const led = leader === null ? order : [...order.filter((l) => l.key === leader), ...order.filter((l) => l.key !== leader)];
+export function cullOverlaps(labels, boxes) {
     const kept = [];
     const culled = new Set();
 
-    for (const label of led) {
+    for (const label of readingOrder(labels)) {
         const box = boxes.get(label.key);
 
         if (kept.some((key) => overlaps(boxes.get(key), box))) {
