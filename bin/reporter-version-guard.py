@@ -40,8 +40,8 @@ WHAT IT ASSERTS, when the PR changes any member of the population against the me
     claiming the same next version;
   * `fleet-reporter/UPDATES.md` at the head holds one ledger row for that version, and the rows after
     the base's version up to it name, between them, at least every touch the diff shows (artifact,
-    fixtures, hooks, supervisor), each spelled from `TOUCHES` — `cron`, the 0.2.0 row's name for
-    `supervisor`, is read as it. The union, because a seat on the base applies every one of those rows.
+    fixtures, hooks, supervisor), each spelled from `TOUCHES`. The union, because a seat on the base
+    applies every one of those rows.
 `config` cannot be read off a diff — whether a release changes what a seat's config must hold is the
 author's statement — so the guard checks only that it is spelled from the vocabulary.
 A PR that changes no member is NOT APPLICABLE and exits 0.
@@ -78,7 +78,6 @@ FIXTURES = "fleet-reporter/fixtures/hooks"
 LEDGER = "fleet-reporter/UPDATES.md"
 SERVER_VERSIONS = "server/app/Ingest/SchemaVersions.php"
 TOUCHES = ("artifact", "fixtures", "hooks", "supervisor", "config")
-ALIASES = {"cron": "supervisor"}
 
 REGION_BEGIN = "// reporter-version-guard: BEGIN artifact"
 REGION_END = "// reporter-version-guard: END artifact"
@@ -283,7 +282,7 @@ def judge(repo: str, base_rev: str, head_rev: str) -> "tuple[int, list[str]]":
         # Every row after the base's version: a seat on the base applies all of them, and a PR that
         # carries several bumps (a release PR does) owes its diff's touches across their union.
         span = [r for r in rows if hp_ and bp_ and bp_ < parse_version(r.group(1)) <= hp_]
-        got = {ALIASES.get(t.strip(), t.strip()) for r in span for t in r.group(2).split(",") if t.strip()}
+        got = {t.strip() for r in span for t in r.group(2).split(",") if t.strip()}
         unknown = sorted(got - set(TOUCHES))
         missing = [t for t in TOUCHES if t in need and t not in got]
         if len(mine) != 1:
