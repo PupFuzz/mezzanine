@@ -180,6 +180,37 @@ trait ChecksTheElevatorQueue
         return [$defects, $compared];
     }
 
+    /** Every half loop frame from a frame's instant to a walk's end, in ms. @return list<float> */
+    private function halfFrames(array $walk): array
+    {
+        $end = $walk['frames'] * $walk['frame_interval_ms'] - $walk['elapsed_ms'];
+        $instants = [];
+
+        for ($t = 0.0; $t <= $end; $t += $walk['frame_interval_ms'] / 2) {
+            $instants[] = $t;
+        }
+
+        return $instants;
+    }
+
+    /** Every half loop frame of these walks, and both sides of each of their legs' boundaries, in ms from the frame's instant. @return list<float> */
+    private function sampled(array $walks): array
+    {
+        $instants = [];
+
+        foreach ($walks as $w) {
+            array_push($instants, ...$this->halfFrames($w));
+
+            foreach ($w['legs'] as $l) {
+                [$from, $to] = $this->legSpan($w, $l);
+                $instants[] = max(0.0, $from);
+                $instants[] = max(0.0, $to - 0.001);
+            }
+        }
+
+        return array_values(array_unique($instants, SORT_REGULAR));
+    }
+
     /**
      * APART: the defects where two departures waiting at one instant stand closer than `$spacing`, and the number of
      * waiting pairs sampled — every half loop frame over the frame's horizon, and every leg boundary.
@@ -189,27 +220,10 @@ trait ChecksTheElevatorQueue
     private function queueSpacingDefects(array $frame, float $spacing): array
     {
         $walks = $this->departures($frame);
-        $instants = [];
-
-        foreach ($walks as $w) {
-            $end = $w['frames'] * $w['frame_interval_ms'] - $w['elapsed_ms'];
-
-            for ($t = 0.0; $t <= $end; $t += $w['frame_interval_ms'] / 2) {
-                $instants[] = $t;
-            }
-
-            foreach ($w['legs'] as $l) {
-                [$from, $to] = $this->legSpan($w, $l);
-                $instants[] = max(0.0, $from);
-                $instants[] = max(0.0, $to - 0.001);
-            }
-        }
-
-        $instants = array_values(array_unique($instants, SORT_REGULAR));
         $defects = [];
         $pairs = 0;
 
-        foreach ($instants as $t) {
+        foreach ($this->sampled($walks) as $t) {
             for ($i = 0; $i < count($walks); $i++) {
                 for ($j = $i + 1; $j < count($walks); $j++) {
                     if (! $this->waitingAt($walks[$i], $t) || ! $this->waitingAt($walks[$j], $t)) {
@@ -398,23 +412,6 @@ trait ChecksTheElevatorQueue
         $riders = array_values(array_filter($frame['scene']['effects'] ?? [], static fn (array $e): bool => ($e['frames'] ?? 0) > 0
             && array_filter($e['legs'] ?? [], static fn (array $l): bool => $l['kind'] === 'cab') !== []));
         $cabOf = static fn (array $w): array => array_values(array_filter($w['legs'], static fn (array $l): bool => $l['kind'] === 'cab'))[0];
-        $instants = [];
-
-        foreach ($riders as $w) {
-            $end = $w['frames'] * $w['frame_interval_ms'] - $w['elapsed_ms'];
-
-            for ($t = 0.0; $t <= $end; $t += $w['frame_interval_ms'] / 2) {
-                $instants[] = $t;
-            }
-
-            foreach ($w['legs'] as $l) {
-                [$from, $to] = $this->legSpan($w, $l);
-                $instants[] = max(0.0, $from);
-                $instants[] = max(0.0, $to - 0.001);
-            }
-        }
-
-        $instants = array_values(array_unique($instants, SORT_REGULAR));
         $defects = [];
         $pairs = 0;
         $key = fn (array $w): string => "{$w['animation_id']} {$this->walkerKey($w)}";
@@ -435,7 +432,7 @@ trait ChecksTheElevatorQueue
             return ['x' => $p['x'], 'y' => $p['y'], 'standing' => ! $stepping];
         };
 
-        foreach ($instants as $t) {
+        foreach ($this->sampled($riders) as $t) {
             $at = array_map(static fn (array $w) => $inCab($w, $t), $riders);
 
             foreach ($at as $i => $p) {
@@ -562,12 +559,8 @@ trait ChecksTheElevatorQueue
             // When the rider's walk began, in ms from this frame's instant: a boarder that left its spot before then is
             // the committed past.
             $began = -$r['elapsed_ms'];
-            $instants = [];
             $end = $r['frames'] * $r['frame_interval_ms'] - $r['elapsed_ms'];
-
-            for ($t = 0.0; $t <= $end; $t += $r['frame_interval_ms'] / 2) {
-                $instants[] = $t;
-            }
+            $instants = $this->halfFrames($r);
 
             foreach ($walks as $b) {
                 $wait = array_values(array_filter($b['legs'], static fn (array $l): bool => ($l['why'] ?? null) === 'wait'))[0] ?? null;
