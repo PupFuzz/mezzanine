@@ -32,10 +32,6 @@ class CoordModuleWiringTest extends TestCase
         $found = $this->assertEveryRelativeImportResolves($dir);
 
         $this->assertGreaterThan(0, $found, 'no relative import was found — the check measured nothing');
-        $this->assertStringContainsString("from '../wire/clock.js'",
-            (string) file_get_contents($dir.'/coord-model.js'),
-            'the coord client no longer imports the shared wire clock — if it grew its own copy, '
-            .'that copy is free to diverge from the lobby’s render of the same wire form');
     }
 
     /** One `clockTime` in the shipped tree, and it is `wire/clock.js`'s. */
@@ -67,7 +63,7 @@ class CoordModuleWiringTest extends TestCase
         // see, so it is planted as a `../` one deliberately: a control that plants a `./` typo
         // would pass against the old resolver too and prove nothing about the repair.
         $dir = $this->mutatedModules([
-            'coord-model.js', "from '../wire/clock.js'", "from '../wire/clocks.js'",
+            'coord-model.js', "from '../wire/seat-key.js'", "from '../wire/seat-keys.js'",
         ]);
 
         $failed = false;
@@ -87,6 +83,6 @@ class CoordModuleWiringTest extends TestCase
         $this->assertNotSame(0, $status,
             'CONTROL 3 did not bite: the module with the broken import still loaded, so the '
             .'resolver above is guarding something that cannot actually fail');
-        $this->assertStringContainsString('clocks.js', $stderr);
+        $this->assertStringContainsString('seat-keys.js', $stderr);
     }
 }
