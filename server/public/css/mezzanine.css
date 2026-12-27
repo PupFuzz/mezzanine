@@ -60,7 +60,6 @@
     --line: #323850;
     --ink: #eef0f6;
     --dim: #aab1c6;
-    --faint: #707890;
     --lamp: #ffcf7d;
     --lamp-dim: #a8834e;
     --warn: #f0b455;
@@ -893,7 +892,6 @@ main > section.lobby {
     position: relative;
     /* `CSS2DRenderer` numbers every label's z-index by depth: kept in here, none is drawn over the panel or a card. */
     isolation: isolate;
-    cursor: grab;
     background: linear-gradient(to bottom, var(--house-trim) 0%, var(--ground-deep) 100%);
 }
 
