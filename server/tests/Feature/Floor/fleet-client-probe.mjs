@@ -30,8 +30,7 @@
  *                        "box": {width, height} //  SCENE_W/SCENE_H, and — only in a planted control —
  *                      },                       //  a box other than resources/floor/furniture-box.js's
  *                      "asset_failures": [ { "at_ms": N,  //  § 9 F14 as the painter reports it:
- *                        "tileset_images": "<url>" | "assets": [ "<id>", … ] } ],  // every image of
- *                                               //  a held tileset, or the ids named
+ *                        "assets": [ "<id>", … ] } ],  // the ids named
  *                      "panel": [ { "at_ms": N, //  the drill-down's USER actions, on the scenario
  *                        "action": "open" | "close" | "more",   // clock: `open` names
  *                        "install_id": "…", "seat_id": "…" } ],           // the desk (§ 4.3)
@@ -817,20 +816,14 @@ async function replay(scenario) {
     }
 
     // § 9 F14, as the painter reports it — each an event on the scenario queue, followed by a render
-    // like any other event. `tileset_images` names a HELD tileset and fails every image it declares.
+    // like any other event.
     for (const failure of scenario.floor?.asset_failures ?? []) {
         schedule(failure.at_ms, 'asset failure', () => {
             if (screen === null) {
                 return 'no floor';
             }
 
-            const held = failure.tileset_images === undefined ? null : screen.tilesets().get(failure.tileset_images);
-
-            if (failure.tileset_images !== undefined && held?.tileset === undefined) {
-                throw new Error(`asset_failures names the tileset ${failure.tileset_images}, which the page does not hold`);
-            }
-
-            screen.assetsFailed(held === null ? failure.assets : held.tileset.images);
+            screen.assetsFailed(failure.assets);
 
             return 'reported';
         });
