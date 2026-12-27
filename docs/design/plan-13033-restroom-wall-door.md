@@ -371,14 +371,14 @@ own level on every frame (§ 3.4).
     regenerated fixture's legs equal today's*, which could not pass once the routes moved): over every run of
     `fx-restroom`, every whole visit's four leaf moves, `occupied`, `claim`, its door stand's and `inside` leg's lengths
     stand at today's offsets from its `atDoor`, `inside` and `home` starts. **RED**: the claim held a frame longer.
-  - **GREEN — the fade** (`fadeDefects()`, round 3, item 2), through the shipped painter over a fake DOM
-    (`restroom-paint-probe.mjs`): on `idle-visit` (the whole visit) and on `recall-inside` (a recall during the dwell,
-    whose exit hands the walker the door's reversing timeline), every walker standing at the side door through an
-    `inside` leg is on the floor stack, never clipped, its floor element shown through the leg, and its opacity at every
-    frame from the paint on is the leaf's level through its `inside` legs and full elsewhere, the fade pinned to the
-    leaf's instant; on `back-visit` the walker is in the recess clip, never faded. **RED — a fade on fixed frames**: the
-    first drafts' 1 → 0 over the leg's first `D.close` frames and 0 → 1 over its last `D.open` → `recall-inside` reds and
-    `idle-visit` does not, which is why the recall is in the GREEN.
+  - **The fade — checked by eye, not a test** (`FLOOR.md` AT-D3-33's *Checked by eye*, *the fade beside its leaf*): on
+    `idle-visit` (the whole visit) and on `recall-inside` (a recall during the dwell, whose exit hands the walker the
+    door's reversing timeline), every walker standing at the side door through an `inside` leg is on the floor stack,
+    never clipped, its floor element shown through the leg, and its opacity at every frame from the paint on is the
+    leaf's level through its `inside` legs and full elsewhere, the fade pinned to the leaf's instant; on `back-visit` the
+    walker is in the recess clip, never faded. A fade on fixed frames — 1 → 0 over the leg's first `D.close` frames and
+    0 → 1 over its last `D.open` — looks right on `idle-visit` and wrong on `recall-inside`, which is why the recall is
+    looked at too.
   - **Byte-identical on the `back` fixture** (round 3, item 3's second check) — measured at the build, not a test: the
     tree before this slice and the tree after it replay `back-visit` through the floor screen, and every frame's A26
     effects (legs, leaf, `occupied`, `claim`, frames, threshold, lane, spot) and every door's timeline and rects are the
