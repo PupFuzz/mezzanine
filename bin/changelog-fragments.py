@@ -9,7 +9,7 @@ Now each change PR adds ONE small file, `docs/changelog.d/<card>.md`, and two PR
 the same path; the release PR gathers the files into the version's section and deletes them.
 
 THIS FILE IS THE ONE PRIMITIVE FOR THAT FORMAT. `bin/release-pr-guard.py` imports it (R4, R8,
-R9 and R6a's fragment excuse) and the release flow runs it (`docs/VERSIONING.md § Release flow`
+R9 and R6's fragment excuse) and the release flow runs it (`docs/VERSIONING.md § Release flow`
 step 4), so the guard that admits a fragment and the assembler that consumes it cannot disagree
 about what a fragment is. `docs/changelog.d/README.md` is the author-facing statement of the
 format; `docs/PLAN.md § 4` owns the changelog rules themselves.
