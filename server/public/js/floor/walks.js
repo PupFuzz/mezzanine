@@ -762,10 +762,6 @@ export function turnRound(flying, way) {
  *          `null` where no route exists or nothing is left to draw
  */
 function turn(pose, way) {
-    if (way.door === null) {
-        return null;
-    }
-
     return way.to === 'elevator' ? turnToElevator(pose, way) : turnToDesk(pose, way);
 }
 
