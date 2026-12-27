@@ -30,9 +30,6 @@ import { lobbyScene, roomArt, windowArt } from './building-scene.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
-/** The elevator control's accessible name — `floor/cab-paint.js`'s, the floor's band's own (§ 4.1, § 4.5). */
-export { ELEVATOR_NAME };
-
 /**
  * One of `building-scene.js`'s shapes as an SVG element — its attributes and its text, or the shapes it holds (a paint
  * server: `<defs>`, a gradient, its stops), deciding nothing.

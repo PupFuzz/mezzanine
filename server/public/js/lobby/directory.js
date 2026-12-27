@@ -42,12 +42,6 @@
 
 import { fitZoom, framesNothing } from '../wire/camera.js';
 
-/** The directory's title line (§ 4.1, AT-D3-15's label): the board's heading and the plaques' list's name. */
-export const DIRECTORY_TITLE = 'FLOOR DIRECTORY';
-
-/** … and the half of it AT-D3-15 requires: the per-floor figures are counts of the seats this client holds. */
-export const DIRECTORY_HELD = '— counts the seats this client holds';
-
 /** A room the fleet reports no seat for, in § 4.6's words. */
 export const ROOM_NOT_REPORTED = 'no seats reported for this room';
 
