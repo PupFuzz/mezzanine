@@ -13,9 +13,9 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Notifications\ChannelManager;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
 use ReflectionProperty;
+use Tests\Feature\Support\CapturesTheLog;
 use Tests\TestCase;
 
 /**
@@ -32,9 +32,8 @@ use Tests\TestCase;
  */
 class TwoFactorResetTest extends TestCase
 {
+    use CapturesTheLog;
     use RefreshDatabase;
-
-    private string $logFile;
 
     protected function setUp(): void
     {
@@ -43,36 +42,6 @@ class TwoFactorResetTest extends TestCase
         config(['mail.default' => 'smtp']);
 
         Notification::fake();
-
-        // The same live-log capture `AuthSecretsNeverSurfaceTest` uses, including its canary — an
-        // empty log file proves nothing until the file has been shown to capture something.
-        $this->logFile = tempnam(sys_get_temp_dir(), 'mezzanine-9077-').'.log';
-
-        config([
-            'logging.default' => 'single',
-            'logging.channels.single' => ['driver' => 'single', 'path' => $this->logFile, 'level' => 'debug'],
-        ]);
-
-        Log::forgetChannel();
-    }
-
-    protected function tearDown(): void
-    {
-        @unlink($this->logFile);
-
-        parent::tearDown();
-    }
-
-    private function log(): string
-    {
-        Log::error('canary-line-proving-this-file-is-live');
-
-        $contents = is_file($this->logFile) ? (string) file_get_contents($this->logFile) : '';
-
-        $this->assertStringContainsString('canary-line-proving-this-file-is-live', $contents,
-            'the log capture is not live, so nothing below is a measurement');
-
-        return $contents;
     }
 
     /**

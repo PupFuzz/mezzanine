@@ -7,9 +7,9 @@ use App\Models\User;
 use Illuminate\Contracts\Hashing\Hasher;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Support\ViewErrorBag;
+use Tests\Feature\Support\CapturesTheLog;
 use Tests\TestCase;
 
 /**
@@ -18,39 +18,16 @@ use Tests\TestCase;
  * not tell a caller whether the address exists.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- * ⚠ EVERY ARM BELOW ASSERTS ON A SURFACE THAT COULD ACTUALLY CARRY THE VALUE, and the log arm
- * carries a CANARY: an empty log file proves nothing until the file has been shown to capture
- * something, because "no secret in the log" and "no log" are the same bytes.
+ * ⚠ EVERY ARM BELOW ASSERTS ON A SURFACE THAT COULD ACTUALLY CARRY THE VALUE; for the log,
+ * `CapturesTheLog` proves it.
  */
 class AuthSecretsNeverSurfaceTest extends TestCase
 {
+    use CapturesTheLog;
     use RefreshDatabase;
 
     /** Distinctive enough that a substring search for it cannot match anything incidental. */
     private const SECRET = 'zaphod-beeblebrox-42-improbability';
-
-    private string $logFile;
-
-    protected function setUp(): void
-    {
-        parent::setUp();
-
-        $this->logFile = tempnam(sys_get_temp_dir(), 'mezzanine-canon20-').'.log';
-
-        config([
-            'logging.default' => 'single',
-            'logging.channels.single' => ['driver' => 'single', 'path' => $this->logFile, 'level' => 'debug'],
-        ]);
-
-        Log::forgetChannel();
-    }
-
-    protected function tearDown(): void
-    {
-        @unlink($this->logFile);
-
-        parent::tearDown();
-    }
 
     /**
      * Every message the last response flashed, flattened.
@@ -70,21 +47,6 @@ class AuthSecretsNeverSurfaceTest extends TestCase
         }
 
         return collect((array) $errors)->flatten()->map(fn ($m) => (string) $m)->all();
-    }
-
-    private function log(): string
-    {
-        // THE CANARY — written after the exercise, read back with it. If this string is missing,
-        // the file is not the log this application writes to and every "absent" assertion beside
-        // it is meaningless rather than reassuring.
-        Log::error('canary-line-proving-this-file-is-live');
-
-        $contents = is_file($this->logFile) ? (string) file_get_contents($this->logFile) : '';
-
-        $this->assertStringContainsString('canary-line-proving-this-file-is-live', $contents,
-            'the log capture is not live, so nothing below is a measurement');
-
-        return $contents;
     }
 
     // ── The console's create form ───────────────────────────────────────────────────────────
