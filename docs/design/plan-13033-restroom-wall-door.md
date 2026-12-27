@@ -424,8 +424,8 @@ own level on every frame (§ 3.4).
   world against the scene's rects and facing; its control still reds over scenes with no door. **New RED**: the lintel's
   `box.y` left at 0 → a wall cell stands through the doorway.
 - **`TheFloorIsTheScenesThirdRendererTest`** — its plant table holds *the piece placed without its turn*,
-  *the lintel left solid* and *the obstacle rule keeping a side door's tile*; nothing for the walker or the bubble,
-  which are unchanged (§ 3.6).
+  *the lintel left solid* and *the obstacle rule keeping a side door's tile* for the door; the door adds no plant
+  for the walker or the bubble, which it leaves unchanged (§ 3.6).
 - **`door-view-leg.mjs`** — its S10, read by `TheElevatorIsAControlOnTheDrawingTest`'s
   `test_the_floor_behind_the_doors_is_that_floors`: over `foxtrot`, whose restroom doors stand in its side walls, in each
   theme, the left-edge door is not billboarded face-on at its tile, the side strips over its doorway are cut to the
@@ -545,7 +545,8 @@ What this plan can say durably: the files slice 1 edits that the siblings have b
 - **A door touching a wall that ends part-way up the tile**: `back`, drawn face-on beside a wall stub. Not defended; the
   rule is strict so the author's intent is never guessed. An author who wants a side door extends the wall.
 - **A side door whose threshold row is blocked within 120 px** (a desk slot against the wall below the doorway): no
-  threshold, the door serves nobody, § 5.5's line — the existing failure, reached by `test_red_the_door_moved_under_a_desk`.
+  threshold, the door serves nobody, § 5.5's line, as for a door no route reaches. A map with no threshold reds on the shipped default (`verify-floor.py`
+  leg 4) and on the lounge floor (`TheLoungeFloorRoutesEveryWalkTest`'s `spotDefects()`); no check covers another map's.
 - **A door whose tile touches the footprint's top row**: `wallBodies()` leaves that row out (the band stands there), so
   the facing test counts one row fewer than the tile's height and answers `back` — the door drawn face-on against the
   side wall, its threshold under the tile. Not defended: a 144 px tile reaching the top row stands its sign plate in the
@@ -556,21 +557,26 @@ What this plan can say durably: the files slice 1 edits that the siblings have b
   out standing in the room and reappears there; a viewer watching closely sees a person dissolve a body's half-width
   short of the doorway rather than pass it. Accepted by the seat's ruling, named here: the alternative was the walk
   through the wall and the five mechanisms it needed.
-- **Hazards with a check**: the facing counted from the anchor row (*the facing counted from the foot cell* RED); the fade
-  on fixed frames rather than the leaf's (*a fade on fixed frames* RED, over a recall during the dwell); the obstacle kept
-  (*the door kept as furniture* RED); the facing read from anywhere but the wall (*the facing from a property* RED); the
-  door's timeline moved (*the door timeline moved* RED); the lane measured from the face rather than the threshold
-  (AT-D3-35 over the re-cut corridor: the second walker would wait at (1,652, 628), on the axis — the RED *the lane not
-  passed* reds it, and `test_green_the_restroom_lane_is_section_12s` holds the 164 px); a threshold found past another
-  piece (F8's stop, in all three copies; § 6's x 1,712 plant reds only with it); the Python copy of the obstacle
-  rule drifting from `obstaclesOf()` (`tools/design/restroom-door-drift.py`).
+- **Hazards with a check**: the facing counted from the anchor row, and the Python copy of the obstacle rule drifting from
+  `obstaclesOf()` (`tools/design/restroom-door-drift.py`); the obstacle kept (the same, and
+  `TheFloorIsTheScenesThirdRendererTest`'s plant on its `lattice` leg); the door's timeline moved, on `idle-visit` alone
+  (`test_green_the_visit`).
+- **Hazards checked by eye, with no test**: the fade on fixed frames rather than the leaf's (`FLOOR.md` AT-D3-33's *Checked
+  by eye*), seen on a recall during the dwell; the lane measured from the face rather than the threshold (AT-D3-35), where
+  on the re-cut corridor the second walker would wait at (1,652, 628), on the axis.
+- **Hazards with no standing check**: the facing read from a tile property — no check gives the tile one; the door's
+  timeline moved on any other run of `fx-restroom`; and a threshold found past another piece (F8's stop, in all three
+  copies) — on the shipped default the first cell is open, so the stop is reached only by § 6's x 1,712 plant, made by
+  hand.
 - **At a side door the lane clears with the door** (measured at the build): the walker coming out crosses one body's
   height past the threshold in the step and closing frames at *Walk speed*, so `laneFrame()` lands one frame after the
-  door frees on the re-cut corridor. AT-D3-35's Second RED (*released as the leaf closes*) therefore cannot red there —
-  measured: no 60 Hz instant of overlap — and runs over `lane-two-at-the-back-door` (the `back` corridor, three instants).
-- **What the build did NOT cover, named**: the cab's door view (§ 7 Q4); the 3-D figures, which are lifts of the 2-D
-  ones and slice 2's, held by `floor-world-probe.mjs`; and how the fade LOOKS — the probe reads the written keyframes,
-  not a rendered frame (the screenshots on the card are the eye's check).
+  door frees on the re-cut corridor. Releasing the next walker as the leaf closes therefore looks the same there —
+  measured: no 60 Hz instant of overlap. No test compares the two releases, at a side door or a `back` one: AT-D3-35 is
+  checked by eye.
+- **What slice 1's build did NOT cover, named**: the cab's door view (§ 7 Q4), which is slice 3's, held by
+  `door-view-leg.mjs` and `door-view.selftest.mjs`; the 3-D figures, which are lifts of the 2-D ones and slice 2's, held
+  by `floor-world-probe.mjs`; and the fade, its frames and its look alike, which no probe reads (the screenshots on the
+  card are the eye's check).
 
 ## 10. Seat rulings in this plan, reversible by the operator
 
