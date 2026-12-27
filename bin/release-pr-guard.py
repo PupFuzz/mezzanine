@@ -323,14 +323,14 @@ is not called `dev`.
 USAGE
     release-pr-guard.py --base-ref REF --head-ref REF [--title TEXT] [--repo DIR]
                         [--head-rev REV] [--base-rev REV] [--integration-rev REV]
-                        [--body TEXT | --body-file PATH]
-`--base-ref`/`--head-ref` are the PR's branch NAMES, `--title` its title and `--body` (or
-`--body-file`, `-` for stdin) its body — all from the event. `--head-rev` (default `HEAD`),
+                        [--body TEXT]
+`--base-ref`/`--head-ref` are the PR's branch NAMES, `--title` its title and `--body`
+its body — all from the event. `--head-rev` (default `HEAD`),
 `--base-rev` (default `origin/<base ref>`) and `--integration-rev` (default
 `origin/<integration branch>`, R6's subject) are the git revisions whose CONTENT is measured;
 all are read with `git show` / `git diff`, so this never depends on a working tree matching the
 refs it claims to judge.
-⚠ THE BODY IS PASSED, NOT READ FROM THE EVENT, and an ABSENT `--body`/`--body-file` is not the
+⚠ THE BODY IS PASSED, NOT READ FROM THE EVENT, and an ABSENT `--body` is not the
 same state as an EMPTY body. A PR with no body is a real state and means "no declaration"
 (R6 reds if there is residue); a run that was never TOLD the body cannot see a declaration that
 may well be there, so R6 exits 2 rather than refusing a PR for a line it was not shown.
@@ -980,12 +980,10 @@ def cards_named(accept_re: re.Pattern, surfaces: list[tuple[str, str]]) -> dict[
     named: dict[str, list[str]] = {}
     for name, text in surfaces:
         for m in accept_re.finditer(text or ""):
-            digits = re.search(r"[0-9]+", m.group(0))
-            if digits is None:          # unreachable for this grammar; not defended against
-                continue                # beyond skipping, because inventing an id is worse
-            named.setdefault(digits.group(0), [])
-            if name not in named[digits.group(0)]:
-                named[digits.group(0)].append(name)
+            cid = re.search(r"[0-9]+", m.group(0)).group(0)
+            named.setdefault(cid, [])
+            if name not in named[cid]:
+                named[cid].append(name)
     return named
 
 
@@ -1338,41 +1336,12 @@ def check_step13(excess: list[tuple[str, str | None]], section_count: int, tag_f
 
 # --- Entry point -----------------------------------------------------------------------------
 
-def _strip_ref(ref: str) -> str:
-    return ref[len("refs/heads/"):] if ref.startswith("refs/heads/") else ref
-
-
-def read_body(args) -> str | None:
-    """The PR body, or None when this run was not given one at all.
-
-    The `--x` / `--x-file` pairing is the convention this repo already uses (`bin/pr-body-lint.py
-    --body-file=-`), and the FILE form is the one to prefer from a workflow: a PR body is
-    attacker-controlled free text on a fork PR, so it reaches the process through `env:` or a
-    file, never through `${{ }}` interpolated into a `run:` block.
-    """
-    if args.body is not None and args.body_file is not None:
-        raise Unmeasurable(
-            "both --body and --body-file were given. They are two spellings of one input and "
-            "this guard will not pick between them — a run that silently preferred one would "
-            "judge R6's declaration against a body nobody meant.")
-    if args.body_file is not None:
-        if args.body_file == "-":
-            return sys.stdin.read()
-        try:
-            return Path(args.body_file).read_text(encoding="utf-8")
-        except OSError as exc:
-            raise Unmeasurable(f"--body-file {args.body_file!r} is unreadable ({exc}). R6's "
-                               f"declaration lives in the PR body; an unread body is not an "
-                               f"empty one.") from exc
-    return args.body
-
-
 def run(args) -> int:
     repo = Path(args.repo).resolve()
-    base_ref = _strip_ref(args.base_ref)
-    head_ref = _strip_ref(args.head_ref)
+    base_ref, head_ref = args.base_ref, args.head_ref
     title = args.title or ""
-    body = read_body(args)
+    # None when this run was not given the body at all, which is not an empty body.
+    body = args.body
 
     release_branch = load_release_branch(repo)
     is_release_pr = base_ref == release_branch
@@ -1471,7 +1440,7 @@ def run(args) -> int:
         if residue and body is None:
             raise Unmeasurable(
                 f"R6 measured residue ({', '.join(residue)}) but this run was never given the "
-                f"PR body (`--body`/`--body-file`), so it cannot see a `{EXCLUDES_KEYWORD}` "
+                f"PR body (`--body`), so it cannot see a `{EXCLUDES_KEYWORD}` "
                 f"declaration that may well be there. Refusing the PR for a line it was not "
                 f"shown would be a false red; passing it would be a false clean. Pass the "
                 f"body — the workflow does, through `env:`.")
@@ -1636,8 +1605,6 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--body", default=None,
                     help="the PR body (R6's declaration surface; absent is not the same as "
                          "empty — see the module docstring's USAGE)")
-    ap.add_argument("--body-file", default=None,
-                    help="read the PR body from this file, or from stdin with `-`")
     args = ap.parse_args(argv)
     try:
         return run(args)
