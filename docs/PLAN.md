@@ -857,8 +857,8 @@ rule violations anyone could have committed at the time.
     because they start the deploy through its shebang, where the two interpreters are one process.
   - **npm.** A12 reads the `lockfileVersion` out of the TARGET tree's `server/package-lock.json` and
     refuses an `npm --version` below what it implies — 3 needs npm 7, from npm's own documentation,
-    which is quoted at the gate and marked **documented, not measured**; 1 and 2 state no floor and none
-    is invented for them, and any other version is refused rather than guessed at. Read from the target
+    which is quoted at the gate and marked **documented, not measured**; any other version, 1 and 2
+    included, is refused rather than guessed at. Read from the target
     because the release that MOVES to a newer lockfile format is exactly the one the serving checkout's
     lockfile says nothing about. `npm ci` runs inside the window, so the refusal is that failure moved to
     before anything is touched.

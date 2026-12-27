@@ -2042,7 +2042,7 @@ bash_floor_is_version() {
 # the partly-parseable shape this card refuses everywhere else — a version read as far as it
 # parses and then acted on.
 # ⚠ THE VERDICT DID NOT CHANGE at the floors A12 can currently produce, because its
-# `lockfileVersion` case yields the bare major `7` or nothing, so only the FIRST field decides and
+# `lockfileVersion` case yields the bare major `7`, so only the FIRST field decides and
 # the glob already guaranteed that one is a digit. That is luck, not design: it holds only while no
 # floor here has a minor, nothing re-checks it, and the next floor with one would make the
 # substitution decide a gate. Closed at the predicate rather than left as a note that decays.
@@ -3646,8 +3646,8 @@ gate_a11_trusted_proxies() {
 }
 
 # gate_a12_target_lockfile <sha> — A12's TARGET-TREE half. HOST-FREE: server/package-lock.json at <sha>,
-# and the npm floor its lockfileVersion implies, published as A12_LOCK_VERSION and A12_NPM_FLOOR (EMPTY
-# where npm's documentation states no floor) for gate_a12_asset_lockfile to compare. It refuses a release
+# and the npm floor its lockfileVersion implies, published as A12_LOCK_VERSION and A12_NPM_FLOOR
+# for gate_a12_asset_lockfile to compare. It refuses a release
 # with no lockfile, and one whose lockfileVersion it cannot map: each a property of the tree alone.
 gate_a12_target_lockfile() {
   local SHA="$1"
@@ -3675,21 +3675,19 @@ gate_a12_target_lockfile() {
   # than summarised. docs.npmjs.com, "package-lock.json", § lockfileVersion (the v11 page, read
   # 2026-09-19): "1: The lockfile version used by npm v5 and v6. … 2: The lockfile version used by
   # npm v7 and v8. Backwards compatible to v1 lockfiles. 3: The lockfile version used by npm v9 and
-  # above. Backwards compatible to npm v7." So 3 implies npm >= 7, and that is the only floor those
-  # words state: 2 carries the v1 `dependencies` section precisely so npm v6 can read it, and 1 is
-  # v5/v6's own format. No npm below 7 was RUN against any of them by this repository, and nothing
-  # here invents a floor for 1 or 2. A lockfileVersion this mapping does not name — none, a
-  # non-number, a 4 — is REFUSED rather than guessed at, in the same direction A6 refuses a PHP
+  # above. Backwards compatible to npm v7." So 3 implies npm >= 7. No npm below 7 was RUN against it by
+  # this repository. 3 is the only version this project's lockfile has ever had. A lockfileVersion this
+  # mapping does not name — none, a 1, a 2, a non-number, a 4 — is REFUSED rather than guessed at, in the same direction A6 refuses a PHP
   # constraint it cannot evaluate: a guess that is wrong is discovered inside the window.
   lock_version="$(printf '%s\n' "$lock" | npm_lockfile_version)"
   case "$lock_version" in
-    3)     npm_floor=7 ;;
-    1 | 2) npm_floor="" ;;
+    3) npm_floor=7 ;;
     *) refuse "server/package-lock.json at $short declares lockfileVersion '${lock_version:-(none)}', which A12 cannot map to an npm floor" \
-         "A12 knows lockfileVersion 1, 2 and 3, from npm's own documentation (this gate's comment" \
+         "A12 knows lockfileVersion 3, from npm's own documentation (this gate's comment" \
          "quotes it), and refuses any other rather than guess which npm \`npm ci\` would need — a" \
          "guess that is wrong is found inside the maintenance window, with the app down." \
-         "Teach A12 the new lockfile version from npm's docs, deliberately, and re-read this gate." ;;
+         "Either regenerate the lockfile (\`npm install\` in server/) with an npm that writes version 3," \
+         "or teach A12 the new version from npm's docs, deliberately, and re-read this gate." ;;
   esac
   A12_LOCK_VERSION="$lock_version"; A12_NPM_FLOOR="$npm_floor"
 }
@@ -3701,19 +3699,15 @@ gate_a12_asset_lockfile() {
   local SHA="$1" npmver="$2" short lock_version npm_floor
   gate_a12_target_lockfile "$SHA"
   short="$(git_at rev-parse --short "$SHA")"; lock_version="$A12_LOCK_VERSION"; npm_floor="$A12_NPM_FLOOR"
-  if [ -n "$npm_floor" ]; then
-    ver_ge "$npmver" "$npm_floor" || refuse \
-      "npm $npmver is below npm $npm_floor, which lockfileVersion $lock_version in server/package-lock.json at $short needs" \
-      "npm's own documentation says lockfileVersion 3 is \"backwards compatible to npm v7\" and no" \
-      "further. \`npm ci\` reads that lockfile in phase B, inside the" \
-      "maintenance window, with the app already down. This refusal is that failure, moved to" \
-      "before anything is touched." \
-      "" \
-      "Upgrade this host's npm to $npm_floor or later (\`npm --version\` is what was read)."
-    say "  ok — npm $npmver meets npm $npm_floor, which lockfileVersion $lock_version in server/package-lock.json at $short needs"
-  else
-    say "  ok — server/package-lock.json at $short is lockfileVersion $lock_version, for which npm's docs state no floor; npm $npmver was not compared"
-  fi
+  ver_ge "$npmver" "$npm_floor" || refuse \
+    "npm $npmver is below npm $npm_floor, which lockfileVersion $lock_version in server/package-lock.json at $short needs" \
+    "npm's own documentation says lockfileVersion 3 is \"backwards compatible to npm v7\" and no" \
+    "further. \`npm ci\` reads that lockfile in phase B, inside the" \
+    "maintenance window, with the app already down. This refusal is that failure, moved to" \
+    "before anything is touched." \
+    "" \
+    "Upgrade this host's npm to $npm_floor or later (\`npm --version\` is what was read)."
+  say "  ok — npm $npmver meets npm $npm_floor, which lockfileVersion $lock_version in server/package-lock.json at $short needs"
 }
 
 # gate_a13_target_source <sha> — A13's TARGET-TREE half. HOST-FREE: the TARGET release's bin/supervision.sh,
@@ -4245,7 +4239,6 @@ phase_b_post_checkout() {
   # daemons actually execute. How they are stopped, started and proven: restart_daemons.
   FAILED_STEP="restarting daemons"
   step "Restarting the supervised daemons (cron + flock — no systemd)"
-  php artisan queue:restart   # graceful; a no-op where no worker is running
   restart_daemons
 
   # ── PHP-FPM: no reload ──────────────────────────────────────────────────────────────────────
@@ -4415,7 +4408,7 @@ main() {
   3  re-exec the deployed release's own bin/deploy.sh
   4  composer install --no-dev · npm ci · npm run build
   5  optimize:clear → migrate --force → config/route/view/event:cache
-  6  queue:restart · install the release's crontab block · SIGTERM every holder of the checkout's daemon lock files · relaunch $TARGET_DAEMONS (cron's command)
+  6  install the release's crontab block · SIGTERM every holder of the checkout's daemon lock files · relaunch $TARGET_DAEMONS (cron's command)
   6b mezzanine:feed-reload · SIGTERM the [${MEZZ_STREAM_POOL:-}] streams still open after ${FEED_DRAIN_CEILING_S} s · wait out opcache revalidation (no FPM reload)
   7  php artisan up · GET \$APP_URL/up
 PLAN

@@ -3689,18 +3689,16 @@ has "control: says which floor it held npm to, and where that floor came from" \
 logged "control: the host's npm really was asked for its version" "npm --version"
 
 # READ FROM THE TARGET TREE: the serving release's lockfile is v2, the release being deployed moves to
-# v3. A gate reading the CHECKOUT's lockfile passes this — and `npm ci` then fails inside the window.
+# v3. A gate reading the CHECKOUT's lockfile refuses for the wrong version here.
 lockfile_v2() { printf '{\n    "name": "server",\n    "lockfileVersion": 2,\n    "requires": true\n}\n' > "$1/server/package-lock.json"; }
 lockfile_v3() { printf '{\n    "name": "server",\n    "lockfileVersion": 3,\n    "requires": true\n}\n' > "$1/server/package-lock.json"; }
 mkfix npm_target_raises_lockfile lockfile_v3 lockfile_v2; export STUB_NPM_VERSION=6.14.0
 run_refusal "a release that moves its lockfile to v3, on npm 6.14.0" \
   "npm 6.14.0 is below npm 7, which lockfileVersion 3 in server/package-lock.json at" --dry-run
-# …and the other way round: a v2 release, for which npm's docs state no floor, deploys on npm 6.
-mkfix npm_target_lockfile_v2 lockfile_v2 lockfile_v2; export STUB_NPM_VERSION=6.14.0
-run --dry-run
-exits  "control: a lockfileVersion 2 release on npm 6.14.0 deploys (npm's docs: v2 is backwards compatible to v1)" 0
-has "control: and says it compared NOTHING, rather than that npm met a floor" \
-  "is lockfileVersion 2, for which npm's docs state no floor; npm 6.14.0 was not compared" "$OUT"
+# …and the other way round: a v2 release is one this gate has no npm floor for.
+mkfix npm_target_lockfile_v2 lockfile_v2
+run_refusal "a lockfileVersion 2 release" \
+  "declares lockfileVersion '2', which A12 cannot map to an npm floor" --dry-run
 
 lockfile_unmapped() { printf '{\n    "name": "server",\n    "lockfileVersion": 4\n}\n' > "$1/server/package-lock.json"; }
 mkfix npm_lockfile_unmapped lockfile_unmapped
@@ -3834,14 +3832,14 @@ section "NO ROOT — nothing in the deploy path escalates or reaches systemd"
 escalations() { sed 's/[[:space:]]#.*$//' "$1" | grep -nE '(^|[^[:alnum:]_])(sudo|systemctl|pkexec|doas|su)([^[:alnum:]_]|$)' | grep -vE '^[0-9]+:[[:space:]]*#'; }
 eq "deploy.sh: no non-comment line names sudo, su, doas, pkexec or systemctl" "" "$(escalations "$DEPLOY")"
 eq "supervision.sh: likewise"                                               "" "$(escalations "$HERE/supervision.sh")"
-mutate_restart() { sed "s|^  php artisan queue:restart .*|  $1|" "$DEPLOY" > "$T/deploy.mutant.sh"; }
-mutate_restart 'sudo -n systemctl restart php8.5-fpm'
+mutate_line() { sed "s|^  php artisan event:cache$|  $1|" "$DEPLOY" > "$T/deploy.mutant.sh"; }
+mutate_line 'sudo -n systemctl restart php8.5-fpm'
 neq "mutant: the check sees an injected sudo/systemctl command" "" "$(escalations "$T/deploy.mutant.sh")"
 for form in 'ESC="sudo"' 'X="${ESCALATE:-sudo}"' 'ESC="$(command -v sudo)"'; do
-  mutate_restart "$form"
+  mutate_line "$form"
   neq "mutant: the check sees $form" "" "$(escalations "$T/deploy.mutant.sh")"
 done
-mutate_restart 'php artisan queue:restart   # never sudo here'
+mutate_line 'php artisan event:cache   # never sudo here'
 eq  "control: the word only in a trailing comment is not flagged" "" "$(escalations "$T/deploy.mutant.sh")"
 
 section "THE SUPERVISED SET — bin/supervision.sh against FLEET-STATE.md § 2.1"
@@ -3997,7 +3995,6 @@ has "full run: reports success"                         "✔ DEPLOYED" "$OUT"
 eq "full run: the failure marker is gone"               "absent" "$([ -e "$ROOT/.deploy-failed" ] && echo present || echo absent)"
 logged   "full run: opened the window"                  "artisan down"
 logged   "full run: closed the window"                  "artisan up"
-logged   "full run: restarted queue workers"            "artisan queue:restart"
 eq       "full run: read the FPM posture in phase A AND again in the window" 2 "$(grep -c 'php-fpm8.4 -i' "$CALL_LOG")"
 logged   "full run: forward-only — never rolls back"    "artisan migrate --force"
 unlogged "full run: forward-only — no rollback"         "migrate:rollback"
