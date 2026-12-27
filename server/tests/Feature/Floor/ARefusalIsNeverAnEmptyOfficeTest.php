@@ -271,7 +271,7 @@ class ARefusalIsNeverAnEmptyOfficeTest extends TestCase
         $close = $this->messageAt('reload_known_8s', 'feed.close');
         $mute = ['until_ms' => 80000, 'messages' => array_values(array_filter($this->fixture('reload_known_8s')['messages'],
             static fn (array $m): bool => $m['at_ms'] <= $close))];
-        $reads = array_values(array_filter($this->snapshotRequestTimes($this->replay('reload_known_8s', null, $mute)),
+        $reads = array_values(array_filter($this->requestTimes($this->replay('reload_known_8s', null, $mute), '/api/fleet/snapshot'),
             static fn (int $at): bool => $at > $close));
 
         $this->assertSame([$close + 60000, $close + 70000], $reads);
@@ -323,7 +323,7 @@ class ARefusalIsNeverAnEmptyOfficeTest extends TestCase
 
         // No snapshot poll before the stream re-opened, and one read once it speaks. The page's load
         // reads twice: at once, and again behind its stream's first message.
-        $polls = $this->snapshotRequestTimes($result);
+        $polls = $this->requestTimes($result, '/api/fleet/snapshot');
 
         if ($polls !== [0, min(array_column($fixture['messages'], 'at_ms')), $spoke]) {
             $defects['poll'] = 'snapshot requests at ['.implode(', ', $polls).']';
@@ -385,7 +385,7 @@ class ARefusalIsNeverAnEmptyOfficeTest extends TestCase
             }
         }
 
-        if (! in_array($endAt, $this->snapshotRequestTimes($result), true)) {
+        if (! in_array($endAt, $this->requestTimes($result, '/api/fleet/snapshot'), true)) {
             $defects['poll'] = 'no poll was issued at the end';
         }
 
@@ -425,23 +425,6 @@ class ARefusalIsNeverAnEmptyOfficeTest extends TestCase
         }
 
         $this->fail("[{$run}] carries no {$type}");
-    }
-
-    /** @return list<int> */
-    private function snapshotRequestTimes(array $result): array
-    {
-        $times = [];
-        $seen = 0;
-
-        foreach ($result['records'] as $record) {
-            $count = count(array_filter($record['requests'], static fn (string $p): bool => $p === '/api/fleet/snapshot'));
-
-            for (; $seen < $count; $seen++) {
-                $times[] = $record['at'];
-            }
-        }
-
-        return $times;
     }
 
     private function nineRow(string $id): string

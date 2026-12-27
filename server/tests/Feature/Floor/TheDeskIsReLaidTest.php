@@ -401,15 +401,4 @@ class TheDeskIsReLaidTest extends TestCase
     }
 
     // ── helpers ───────────────────────────────────────────────────────────────────────────────────
-
-    /** @return array{desks: int, painted: int, bubbles: int, defects: list<string>} */
-    private function painterRun(): array
-    {
-        $out = shell_exec('node '.escapeshellarg(__DIR__.'/painter-probe.mjs').' 2>&1');
-        $decoded = json_decode((string) $out, true);
-
-        $this->assertIsArray($decoded, "the painter probe printed something that is not JSON:\n".substr((string) $out, 0, 500));
-
-        return $decoded;
-    }
 }

@@ -432,12 +432,7 @@ class TheElevatorIsAControlOnTheDrawingTest extends TestCase
     /** @return array<string, mixed> */
     private function run_(?string $jsRoot = null): array
     {
-        $out = [];
-        exec('node '.escapeshellarg($this->probeScript()).($jsRoot === null ? '' : ' --js '.escapeshellarg($jsRoot)).' 2>&1', $out, $rc);
-
-        $this->assertSame(0, $rc, "the elevator probe failed:\n".implode("\n", $out));
-
-        return json_decode(implode("\n", $out), true);
+        return $this->treeProbe($this->probeScript(), 'the elevator probe', $jsRoot);
     }
 
     /**

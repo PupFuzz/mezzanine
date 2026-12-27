@@ -2,9 +2,9 @@
 
 namespace Tests\Feature\Lobby;
 
-use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Feature\Floor\DrivesTheFleetClientModule;
+use Tests\Feature\Support\ReadsAServedPage;
 use Tests\TestCase;
 
 /**
@@ -29,6 +29,7 @@ use Tests\TestCase;
 class TheLobbyIsADrawnRoomTest extends TestCase
 {
     use DrivesTheFleetClientModule;
+    use ReadsAServedPage;
     use RefreshDatabase;
 
     private const PROBE = __DIR__.'/lobby-room-probe.mjs';
@@ -823,10 +824,5 @@ class TheLobbyIsADrawnRoomTest extends TestCase
     private function sheet(): string
     {
         return (string) file_get_contents(public_path('css/mezzanine.css'));
-    }
-
-    private function lobbyPage(): string
-    {
-        return $this->actingAs(User::factory()->twoFactorConfirmed()->create())->get('/dashboard')->assertOk()->getContent() ?: '';
     }
 }

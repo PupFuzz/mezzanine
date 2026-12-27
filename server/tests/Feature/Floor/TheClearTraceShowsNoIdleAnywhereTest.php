@@ -135,7 +135,7 @@ class TheClearTraceShowsNoIdleAnywhereTest extends TestCase
         // renderer suppressing it would make the floor go still on a seat that really has finished
         // (§ 6.3, decision 3). What AT-D3-2 forbids is an A6 row on the seat whose work was KILLED,
         // which is also why its own control drives a DIFFERENT seat to a clean finish and requires one.
-        $pm = array_column($this->rowsFor($result, self::PM), 'animation_id');
+        $pm = array_column($this->loggedRows($result, self::PM), 'animation_id');
 
         $this->assertNotContains('A6', $pm, 'the log carries an `idle` row (A6) for the seat the `/clear` killed');
         $this->assertNotContains('A2', $pm, 'the log carries a `depart` row (A2) on a seat that never went offline');
@@ -296,21 +296,6 @@ class TheClearTraceShowsNoIdleAnywhereTest extends TestCase
         }
 
         return $walk;
-    }
-
-    /**
-     * Every log row one seat wrote, whatever its class — `heldRows()` filters to `held`, and the A2
-     * clause above is about an `edge` row.
-     *
-     * @param  array<string, mixed>  $result
-     * @return list<array<string, mixed>>
-     */
-    private function rowsFor(array $result, string $key): array
-    {
-        return array_values(array_filter(
-            $result['animation_log'],
-            static fn (array $row): bool => $row['seat_id'] === $key,
-        ));
     }
 
     /**

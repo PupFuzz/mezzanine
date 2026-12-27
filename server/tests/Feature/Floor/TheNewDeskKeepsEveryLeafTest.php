@@ -568,17 +568,6 @@ class TheNewDeskKeepsEveryLeafTest extends TestCase
         }
     }
 
-    /** @return array{desks: int, painted: int, interns: array<string, int>, defects: list<string>} */
-    private function painterRun(?string $jsRoot = null): array
-    {
-        $out = shell_exec('node '.escapeshellarg(__DIR__.'/painter-probe.mjs').($jsRoot === null ? '' : ' --js '.escapeshellarg($jsRoot)).' 2>&1');
-        $decoded = json_decode((string) $out, true);
-
-        $this->assertIsArray($decoded, "the painter probe printed something that is not JSON:\n".substr((string) $out, 0, 500));
-
-        return $decoded;
-    }
-
     // ── 11. The panel holds without `detail`; PR-A's slots exist ───────────────────────────────
 
     public function test_11_the_panel_home_holds_without_detail_and_its_slots_are_the_pages(): void

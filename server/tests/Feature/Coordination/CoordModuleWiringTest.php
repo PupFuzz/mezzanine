@@ -54,23 +54,6 @@ class CoordModuleWiringTest extends TestCase
             .'`wire/clock.js` at its second caller precisely so there is one');
     }
 
-    /** @return list<string> every shipped `.js`, so the sweep above has a stated population */
-    private function jsFiles(): array
-    {
-        $out = [];
-        $walk = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($this->jsRoot(), \FilesystemIterator::SKIP_DOTS));
-
-        foreach ($walk as $entry) {
-            if ($entry->isFile() && $entry->getExtension() === 'js') {
-                $out[] = $entry->getPathname();
-            }
-        }
-
-        sort($out);
-
-        return $out;
-    }
-
     /** ⛔ THE CONTROLS. */
     public function test_the_guard_goes_red_against_each_defect_it_exists_to_catch(): void
     {

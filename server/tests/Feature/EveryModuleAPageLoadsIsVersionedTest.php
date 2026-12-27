@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Support\PublicAsset;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Feature\Support\ModuleSpecifiers;
+use Tests\Feature\Support\ReadsAServedPage;
 use Tests\TestCase;
 
 /**
@@ -35,6 +36,7 @@ use Tests\TestCase;
  */
 class EveryModuleAPageLoadsIsVersionedTest extends TestCase
 {
+    use ReadsAServedPage;
     use RefreshDatabase;
 
     private const PROBE = 'js/zz-card-12158-probe.js';
@@ -87,7 +89,7 @@ class EveryModuleAPageLoadsIsVersionedTest extends TestCase
     public function test_the_checks_bite(): void
     {
         $population = $this->modulesOnDisk();
-        $html = $this->lobby();
+        $html = $this->lobbyPage();
 
         $this->assertSame([], $this->moduleDefects($html, $population), 'the unmutated lobby is not clean — the controls below prove nothing');
 
@@ -156,7 +158,7 @@ class EveryModuleAPageLoadsIsVersionedTest extends TestCase
             $grown = $this->modulesOnDisk();
             $this->assertArrayHasKey(self::PROBE, $grown, 'the walk did not see the planted module');
             $this->assertArrayHasKey('map-missing', $this->moduleDefects($html, $grown), 'CONTROL (a module the page predates) did not bite');
-            $this->assertSame([], $this->moduleDefects($this->lobby(), $grown), 'the page rendered after the module was added does not map it');
+            $this->assertSame([], $this->moduleDefects($this->lobbyPage(), $grown), 'the page rendered after the module was added does not map it');
         } finally {
             unlink($probe);
         }
@@ -360,11 +362,6 @@ class EveryModuleAPageLoadsIsVersionedTest extends TestCase
         sort($found);
 
         return $found;
-    }
-
-    private function lobby(): string
-    {
-        return $this->actingAs(User::factory()->twoFactorConfirmed()->create())->get('/dashboard')->assertOk()->getContent() ?: '';
     }
 
     /** @return array<string, string> */

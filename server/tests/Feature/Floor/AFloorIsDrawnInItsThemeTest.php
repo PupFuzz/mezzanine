@@ -89,12 +89,7 @@ class AFloorIsDrawnInItsThemeTest extends TestCase
     /** @return array<string, array{painted: int, defects: list<string>}> */
     private function painterLegs(): array
     {
-        $out = shell_exec('node '.escapeshellarg(__DIR__.'/theme-painter-probe.mjs').' 2>&1');
-        $decoded = json_decode((string) $out, true);
-
-        $this->assertIsArray($decoded, "the theme painter probe printed something that is not JSON:\n".substr((string) $out, 0, 500));
-
-        return $decoded['legs'];
+        return $this->treeProbe(__DIR__.'/theme-painter-probe.mjs', 'the theme painter probe')['legs'];
     }
 
     /**

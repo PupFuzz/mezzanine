@@ -68,6 +68,23 @@ trait DrivesAShippedClientModule
             ?: $this->fail('server/public/js does not exist — there is no shipped client to drive');
     }
 
+    /** @return list<string> every shipped `.js`, so a sweep over them has a stated population */
+    protected function jsFiles(): array
+    {
+        $out = [];
+        $walk = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($this->jsRoot(), \FilesystemIterator::SKIP_DOTS));
+
+        foreach ($walk as $entry) {
+            if ($entry->isFile() && $entry->getExtension() === 'js') {
+                $out[] = $entry->getPathname();
+            }
+        }
+
+        sort($out);
+
+        return $out;
+    }
+
     /** D3, read from the repository on every run rather than restated in a fixture. */
     protected function floorMd(): string
     {
@@ -226,6 +243,36 @@ trait DrivesAShippedClientModule
                 }
             }
         }
+    }
+
+    /**
+     * What `node` printed for these already-escaped arguments, decoded — `node` having exited clean, and having printed a
+     * JSON object or list. `$what` names the run in a failure.
+     *
+     * @return array<array-key, mixed>
+     */
+    protected function nodeAnswer(string $args, string $what): array
+    {
+        exec('node '.$args.' 2>&1', $lines, $rc);
+        $out = implode("\n", $lines);
+
+        $this->assertSame(0, $rc, "{$what} failed:\n".$out);
+        $decoded = json_decode($out, true);
+        $this->assertIsArray($decoded, "{$what} printed something that is not JSON:\n".substr($out, 0, 500));
+
+        return $decoded;
+    }
+
+    /** `nodeAnswer()` of a script given as text — an ES module that imports a shipped file and prints what it exports. @return array<array-key, mixed> */
+    protected function evaluated(string $script, string $what): array
+    {
+        return $this->nodeAnswer('--input-type=module -e '.escapeshellarg($script), $what);
+    }
+
+    /** `nodeAnswer()` of a probe file that reads its tree from `--js`: the shipped tree, or a planted copy. @return array<array-key, mixed> */
+    protected function treeProbe(string $script, string $what, ?string $jsRoot = null): array
+    {
+        return $this->nodeAnswer(escapeshellarg($script).($jsRoot === null ? '' : ' --js '.escapeshellarg($jsRoot)), $what);
     }
 
     /** How many probes to run at once: the runner's own cores, as `nproc` counts them. */

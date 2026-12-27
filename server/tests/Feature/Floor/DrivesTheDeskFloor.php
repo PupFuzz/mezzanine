@@ -100,6 +100,20 @@ trait DrivesTheDeskFloor
             && $row['seat_id'] === $key && ! in_array($row['animation_id'], $beside, true)));
     }
 
+    /**
+     * Every log row one seat wrote, whatever its class — an `edge` row included, which `heldRows()` leaves out.
+     *
+     * @param  array<string, mixed>  $result
+     * @return list<array<string, mixed>>
+     */
+    protected function loggedRows(array $result, string $key): array
+    {
+        return array_values(array_filter(
+            $result['animation_log'],
+            static fn (array $row): bool => $row['seat_id'] === $key,
+        ));
+    }
+
     /** A copy of the shipped tree with one anchored edit in `desk/desk-render.js`. */
     protected function plantedDesk(string $anchor, string $replacement): string
     {

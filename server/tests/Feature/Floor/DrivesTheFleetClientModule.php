@@ -285,6 +285,28 @@ trait DrivesTheFleetClientModule
     }
 
     /**
+     * The scenario instants at which each request for `$path` was issued, read off the records the probe took after every event.
+     *
+     * @param  array<string, mixed>  $result
+     * @return list<int>
+     */
+    protected function requestTimes(array $result, string $path): array
+    {
+        $seen = 0;
+        $at = [];
+
+        foreach ($result['records'] as $record) {
+            $count = count(array_filter($record['requests'], static fn (string $p): bool => $p === $path));
+
+            for (; $seen < $count; $seen++) {
+                $at[] = $record['at'];
+            }
+        }
+
+        return $at;
+    }
+
+    /**
      * The LAST record written at an instant — assertions that read the middle of a run, not only
      * its end, are what make a buffered-then-drained value observable at all.
      *

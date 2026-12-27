@@ -5,6 +5,7 @@ namespace Tests\Feature\Floor;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Feature\Support\DrivesAShippedClientModule;
+use Tests\Feature\Support\ReadsAServedPage;
 use Tests\TestCase;
 
 /**
@@ -65,6 +66,7 @@ use Tests\TestCase;
 class FloorPageWiringTest extends TestCase
 {
     use DrivesAShippedClientModule;
+    use ReadsAServedPage;
     use RefreshDatabase;
 
     protected function moduleDir(): string
@@ -551,11 +553,8 @@ class FloorPageWiringTest extends TestCase
             .'const feed = { reload_required: false, signed_out: null, mode: "open", silent: false, last_message: null, connected: false, resyncs: 0 };'
             .'const fleets = [{ seats_total: 9, seats_live: 8 }, { seats_total: 2, seats_live: 0 }, { db: "down" }, null];'
             .'console.log(JSON.stringify(fleets.map((f) => [s.statusStrip(feed, f).totals, l.fleetTotals(f)])));';
-        $out = shell_exec('node --input-type=module -e '.escapeshellarg($script));
 
-        $this->assertIsString($out, 'node could not read the status strip');
-
-        foreach (json_decode($out, true) as [$strip, $lobby]) {
+        foreach ($this->evaluated($script, 'the status strip') as [$strip, $lobby]) {
             if ($strip !== $lobby) {
                 $defects['totals'] = "the strip's totals read `{$strip}` where the lobby's read `{$lobby}`";
             }
@@ -723,26 +722,7 @@ class FloorPageWiringTest extends TestCase
         $model = dirname($this->moduleDir()).'/lobby/lobby-model.js';
         $script = 'const m = await import('.json_encode('file://'.$model).');'
             .'console.log(JSON.stringify(m.indicators({}).map((i) => i.key)));';
-        $out = shell_exec('node --input-type=module -e '.escapeshellarg($script));
 
-        $this->assertIsString($out, 'node could not read the lobby model');
-
-        return json_decode($out, true);
-    }
-
-    /** @return list<string> */
-    private function accountedFor(string $html, array $addressed): array
-    {
-        preg_match_all('/aria-labelledby="([^"]+)"/', $html, $m);
-
-        $aria = [];
-
-        foreach ($m[1] as $value) {
-            foreach (preg_split('/\s+/', $value) ?: [] as $id) {
-                $aria[] = $id;
-            }
-        }
-
-        return array_values(array_unique(array_merge($addressed, $aria)));
+        return $this->evaluated($script, 'the lobby model');
     }
 }

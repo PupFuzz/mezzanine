@@ -3,10 +3,7 @@
 namespace Tests\Feature\DrillDown;
 
 use App\Models\User;
-use FilesystemIterator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use RecursiveDirectoryIterator;
-use RecursiveIteratorIterator;
 use Tests\TestCase;
 
 /**
@@ -183,22 +180,5 @@ class DrillDownModuleWiringTest extends TestCase
     private function mainJs(): string
     {
         return (string) file_get_contents($this->moduleDir().'/main.js');
-    }
-
-    /** @return list<string> every shipped `.js`, so the sweep above has a stated population */
-    private function jsFiles(): array
-    {
-        $out = [];
-        $walk = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($this->jsRoot(), FilesystemIterator::SKIP_DOTS));
-
-        foreach ($walk as $entry) {
-            if ($entry->isFile() && $entry->getExtension() === 'js') {
-                $out[] = $entry->getPathname();
-            }
-        }
-
-        sort($out);
-
-        return $out;
     }
 }
