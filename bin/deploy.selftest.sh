@@ -13,8 +13,8 @@
 #         bin/supervision.sh. And THE DAEMON RESTART: flock, fuser, setsid, kill and /proc run for real (fuser
 #         behind a pass-through that one case slows by 0.3 s, to know when a lock is first sampled; mktemp,
 #         too, is the real one, behind a pass-through § card#9816
-#         makes fail after a set number of calls; and git, behind one the card#9616 cases turn into a git
-#         without `:(literal)` pathspec magic) against stub daemons holding locks inside the temp dir, so
+#         makes fail after a set number of calls; and git, behind one that makes two of its answers
+#         unreadable) against stub daemons holding locks inside the temp dir, so
 #         "the old process is gone and a new one holds the lock" is observed, not merely recorded.
 #   STUB: php (and the daemons it runs), php-fpm<minor>, composer, npm, crontab, curl, id, cgi-fcgi — on PATH,
 #         recording every call to $CALL_LOG. The crontab stub reads and writes one file per fixture;
@@ -56,8 +56,7 @@
 #     fleet.reload left alone — and the same run with the release's kill cut out, where it survives;
 #   - the host's version floors (card#9616): the bash floor moved above this host's bash on the SERVING
 #     copy and, separately, on the TARGET release alone — each beside the same fixture at a floor this
-#     bash meets; a git without `:(literal)` in both of the ways one answers, beside a git that cannot
-#     list a tree at all; and the release's lockfileVersion against npm 6.14.0 and npm 9.2.0;
+#     bash meets; and the release's lockfileVersion against npm 6.14.0 and npm 9.2.0;
 #   - MEZZ_REMOTE (card#9832): a credential-bearing URL refused WITHOUT the value reaching the output,
 #     beside a remote NAMED with that same string, which deploys and prints it — so the absence is a
 #     measurement rather than a needle the output could never have carried; `backup@nas`, a legal
@@ -404,12 +403,7 @@ fi
 exec "$REAL_MKTEMP" "$@"
 STUB
 } > "$T/bin/mktemp"
-# git: the REAL one — turned, by a knob, into a git that does not accept `:(literal)` pathspec magic
-# (card#9616, A3b). ⭐ BOTH of the ways such a git answers are produced, because a probe reading only
-# the STATUS would pass the second: `128` fails any invocation carrying the magic, as git does on a
-# pathspec it cannot parse, and `empty` exits 0 listing nothing, as a git taking the whole string for
-# a literal path would. `plain128` instead fails the probe's PLAIN form (`ls-tree … -- VERSION`) —
-# a git that cannot list a tree at all, which must not be blamed on the magic it never reached.
+# git: the REAL one, behind a pass-through with the two knobs described inside it.
 {
   printf '#!/usr/bin/env bash\nKNOBS=%q\nREAL_GIT=%q\n' "$T/knobs" "$REAL_GIT"
   cat <<'STUB'
@@ -441,18 +435,6 @@ if [ -e "$KNOBS/git_stderr_unreadable" ]; then
       if [ -f "$errf" ]; then "$REAL_GIT" "$@"; rc=$?; chmod 000 "$errf"; exit "$rc"; fi
     fi ;;
   esac
-fi
-mode="$(cat "$KNOBS/git_magic" 2>/dev/null)"
-if [ -n "$mode" ]; then
-  for a in "$@"; do
-    case "$mode:$a" in
-      128:':(literal)'*) echo "fatal: Invalid pathspec magic 'literal' in ':(literal)VERSION' (selftest shim)" >&2; exit 128 ;;
-      empty:':(literal)'*) exit 0 ;;
-    esac
-  done
-  if [ "$mode" = plain128 ] && [ "${*: -2}" = "-- VERSION" ]; then
-    echo "fatal: unable to read tree (selftest shim)" >&2; exit 128
-  fi
 fi
 exec "$REAL_GIT" "$@"
 STUB
@@ -561,7 +543,7 @@ reset_stubs() {
         MEZZ_REMOTE MEZZ_GIT_READ_LEDGER STUB_FPM_STDERR STUB_FPM_BROKEN
   kill_streams
   : > "$T/knobs/dies_after_start"; : > "$T/knobs/ignores_term"; : > "$T/knobs/transient_loser"
-  rm -f "$T/knobs/slow_fuser" "$T/knobs/mktemp_passes" "$T/knobs/git_magic" \
+  rm -f "$T/knobs/slow_fuser" "$T/knobs/mktemp_passes" \
         "$T/knobs/bash_calls" "$T/knobs/git_remote_fail" "$T/knobs/mktemp_fill_after" \
         "$T/knobs/git_stderr_unreadable" "$T/knobs/clock" "$T/knobs/sleeps" "$T/knobs/polls"
   # 9.2.0 is ABOVE the npm 7 the fixture's lockfileVersion 3 implies without BEING it, so a case
@@ -2930,18 +2912,9 @@ has "dash --ref with rev syntax: the note fires, one variable away" "carries rev
 # reachable through this script today. Both halves of that are asserted rather than assumed: git
 # really does answer that way, and the deploy really does stop before git_ref_oid is reached.
 #
-# ⛔ WHICH GATE MEETS IT HAS MOVED TWICE, and each move is stated rather than left for a reader to
-# re-derive from an old sentence. It first said A7's `git fetch` meets it. Measured, git 2.53.0, on
-# this fixture: `rev-parse --git-dir` (A3) exits 0 — it does not read the refs — while `status
-# --porcelain` (A4) and `fetch` BOTH answer `fatal: couldn't read .git/packed-refs: Permission
-# denied` at 128, and A4 ran first once card#9646 gave A4 its own status reading.
-# ⇒ NOW IT IS A3b (card#9616), which runs between A3 and A4 and probes git's `:(literal)` pathspec
-# magic. Its PLAIN form — `git ls-tree HEAD -- VERSION`, the step that makes a failure of the magic
-# form attributable to the magic — resolves HEAD, which reads the refs, so this fixture answers it
-# 128 and loud. Measured on this fixture. That is the right answer and not a regression: the cause
-# named is "git could not list HEAD's tree", git's own `packed-refs` message is printed with it, and
-# nothing is claimed about the release or about the pathspec support that was never reached. A4's
-# refusal and A7's are the ones behind it, exercised on their own fixtures.
+# THE GATE THAT MEETS IT IS A4. Measured, git 2.53.0, on this fixture: `rev-parse --git-dir` (A3) exits
+# 0 — it does not read the refs — while `status --porcelain` (A4) and `fetch` (A7) both answer `fatal:
+# couldn't read .git/packed-refs: Permission denied` at 128, and A4 runs first.
 #
 # ⛔ AND WHAT "STOPS" MEANT WAS NOT GOOD ENOUGH, which is card#9646's finding here rather than a
 # tidy-up. `neq 0` was the assertion, and it passed identically before and after the fix: the
@@ -2963,12 +2936,10 @@ has  "answer other-loud: the ⛔ REFUSED banner, so the 1 is a verdict and not a
 has  "answer other-loud: the phase-A promise" \
   "Nothing was changed. The previous release is still serving." "$OUT"
 has  "answer other-loud: named as the read that failed, with the status git gave" \
-  "git could not list HEAD's tree in $ROOT (\`git ls-tree HEAD -- VERSION\` exited 128)" "$OUT"
+  "git could not read the state of $ROOT (\`git status --porcelain\` exited 128)" "$OUT"
 has  "answer other-loud: git's own error is what the operator gets" "packed-refs" "$OUT"
 hasnt "answer other-loud: and nothing claims the ref is absent" \
   "does not resolve to a commit on" "$OUT"
-hasnt "answer other-loud: nor blamed on a pathspec support the probe never got to ask about" \
-  "does not accept" "$OUT"
 chmod 644 "$ROOT/.git/packed-refs"
 
 # ══════════════════════════════════════════════════════════════════════════════════════════════
@@ -3446,12 +3417,11 @@ unlogged "the re-exec with no marker: the app is NEVER brought up" "artisan up"
 unset MEZZ_DEPLOY_IN_WINDOW
 
 # ══════════════════════════════════════════════════════════════════════════════════════════════
-section "card#9616 — the host's bash, git and npm, each refused BY NAME before anything is touched"
+section "card#9616 — the host's bash and npm, each refused BY NAME before anything is touched"
 # Until this card A1 asked only whether each tool was PRESENT (`command -v`), for all twelve. PHP was
 # the exception and still is: A6 has read the floor out of the release since card#9203. So a host whose
-# bash, git or npm was too old got PARTWAY IN — npm ≤ 6 failed `npm ci` in phase B with the site
-# already down, a git without `:(literal)` failed every read of the release and was reported as a
-# release missing its files, and a bash below 4.4 DIED on `"${ref_note[@]}"` at A7's refusal, exiting 1
+# bash or npm was too old got PARTWAY IN — npm ≤ 6 failed `npm ci` in phase B with the site
+# already down, and a bash below 4.4 DIED on `"${ref_note[@]}"` at A7's refusal, exiting 1
 # with no ⛔ banner and no "Nothing was changed" promise — the code the exit table reserves for
 # "refused, nothing was touched", reached by a death.
 #
@@ -3774,38 +3744,6 @@ has "empty bin/deploy.sh: refused as empty, not as a release that predates the f
   "is empty" "$OUT"
 hasnt "empty bin/deploy.sh: not reported as a release that simply declares no floor" \
   "declares no BASH_FLOOR (it predates card#9616)" "$OUT"
-
-# ── git — `:(literal)` pathspec magic, PROBED after A3 (design review r1, F9) ──────────────────
-mkfix git_no_magic_128; printf '128' > "$T/knobs/git_magic"
-run_refusal "a git that rejects :(literal) with an error" \
-  "this host's git does not accept \`:(literal)\` pathspec magic" --dry-run
-has "git without magic (128): says what the MAGIC form did, which is the one variable" \
-  "\`git ls-tree HEAD -- ':(literal)VERSION'\` exited 128" "$OUT"
-has "git without magic (128): git's own message reaches the operator" "Invalid pathspec magic" "$OUT"
-hasnt "git without magic (128): not misreported as a failed read of the release" "git could not read" "$OUT"
-hasnt "git without magic (128): refused before any gate read the release" "ok — PHP" "$OUT"
-
-# ⭐ THE ASYMMETRIC ONE. A probe reading only the STATUS passes this, and every read of the release
-# through _git_ls_at would then list NOTHING at status 0 — which downstream is "no such path", a real
-# answer. That is why the probe requires the exact line.
-mkfix git_no_magic_empty; printf 'empty' > "$T/knobs/git_magic"
-run_refusal "a git that answers :(literal) with exit 0 and nothing listed" \
-  "this host's git does not accept \`:(literal)\` pathspec magic" --dry-run
-has "git without magic (empty): names the STATUS and the OUTPUT, because the status alone was 0" \
-  "exited 0 and printed ''" "$OUT"
-has "git without magic (empty): and says what it had to print" "must print exactly VERSION" "$OUT"
-
-# The PLAIN form runs first, and that is what makes a failure of the magic form attributable to magic.
-mkfix git_plain_unreadable; printf 'plain128' > "$T/knobs/git_magic"
-run_refusal "a git that cannot list HEAD's tree at all" \
-  "git could not list HEAD's tree in $ROOT (\`git ls-tree HEAD -- VERSION\` exited 128)" --dry-run
-hasnt "plain form unreadable: not blamed on the pathspec magic, which was never reached" \
-  "does not accept" "$OUT"
-
-no_version_file() { rm -f "$1/VERSION"; }
-mkfix git_probe_no_version '' no_version_file
-run_refusal "a checkout whose HEAD carries no VERSION for the probe to stand on" \
-  "does not list VERSION" --dry-run
 
 # ── npm — the floor the TARGET release's lockfile implies (A12) ────────────────────────────────
 mkfix npm_below_lockfile_floor; export STUB_NPM_VERSION=6.14.0

@@ -432,8 +432,8 @@ command. The rule is cheap; the failure is not recoverable in the moment you not
    so a copy of the script without its sibling — or a run from the wrong directory — fails at that
    source, and stderr is the only place that says so. Sourcing runs no deploy: the script's own
    `main` function runs only when the file is executed (§ library mode), which is what lets a
-   checker call one gate without deploying anything. git is the exception with no floor to print —
-   A3b PROBES the host instead, by design. What the host must satisfy is `bin/deploy.sh`'s header
+   checker call one gate without deploying anything. git has no floor to print:
+   no gate compares its version. What the host must satisfy is `bin/deploy.sh`'s header
    block *"⚑ WHAT THIS HOST'S TOOLS MUST BE"* to state; this step only says the notes must carry
    it.
 6. **State the wire verdict** if the accepted schema set moved — see

@@ -262,7 +262,7 @@ cat <<'EXCLUDED'
 
   NOT RUN HERE, and why — each needs something CI has no business having or faking:
     A0 A1 A1b A1c A2 A3     properties of the deploy HOST and its checkout (uid, installed
-    A3b A3c A4 A9           binaries and their versions, timing knobs, the failure marker, git,
+    A3c A4 A9               binaries and their versions, timing knobs, the failure marker, git,
                             the remotes, a clean prod tree, the currently-deployed sha). A CI
                             runner is not that host.
     A5                      reads the live host's server/.env. There is none on a runner, and

@@ -75,15 +75,13 @@
 #     bash   `BASH_FLOOR` below, and the floor the RELEASE BEING DEPLOYED declares on its own copy
 #            of that line (A1, A6b). The value is MEASURED, not read off the constructs; the block
 #            that declares it says how, and what each measurement answered.
-#     git    accepts `:(literal)` pathspec magic — PROBED on this checkout, no version parsed
-#            (A3b). Every read of the release out of the object database passes a path that way.
 #     npm    at least what the RELEASE's `server/package-lock.json` `lockfileVersion` implies, per
 #            npm's own documentation (A1c reads the host's, A12 makes the comparison).
 #     PHP    satisfies the RELEASE's `server/composer.json` `require.php` (A6), and FPM's opcache
 #            will re-read changed code (A14).
-#   Every one of them but git's is read out of the TARGET tree rather than out of this checkout,
+#   Every one of them is read out of the TARGET tree as well as, or rather than, out of this checkout,
 #   because the deploy that RAISES a floor is exactly the deploy whose own checkout does not show
-#   the new one. git's is a property of the host binary alone, so it is probed here.
+#   the new one.
 #
 # EXIT CODES — deliberately distinct, because "refused" and "broke" are different events:
 #   0  deployed, smoke-checked, app up
@@ -1894,8 +1892,9 @@ php_require_constraint() {
 # status means "below the floor" there and the NEXT caller added would inherit that same two-valued
 # reading. The answer therefore does not come back at all — it exits through `refuse`, by name, the
 # way A1c refuses an `npm --version` that is not a version rather than reading it as a version of
-# nothing. `refuse`, not `not_established`: every caller runs only from `phase_a` (A3b's note states
-# that rule and why).
+# nothing. `refuse`, not `not_established`: that one is for a precondition that can fail on EITHER side
+# of the maintenance window, and every caller of this runs only from `phase_a`, which `main` calls only
+# when POST_CHECKOUT_SHA is empty.
 # ⇒ THIS PREDICATE IS NOT TOTAL. A future caller that wants a soft answer for a string that may not
 # be a version establishes that itself first, as A1c, A6 and A6b each already do for their floors.
 #
@@ -2730,64 +2729,6 @@ phase_a() {
   fi
   [ -f "$APP_DIR/artisan" ] || refuse "$APP_DIR/artisan not found — MEZZ_DEPLOY_ROOT is not a Mezzanine checkout"
 
-  # A3b — this host's git accepts `:(literal)` PATHSPEC MAGIC (card#9616). Every read this deploy
-  # makes of the release out of the object database goes through _git_ls_at, which passes its path
-  # as `:(literal)<path>`. A git that does not know the magic fails, or mis-answers, EVERY one of
-  # them — and the first would arrive as "git could not read server/composer.json at <sha>", a
-  # statement about the RELEASE that is not the real cause. One probe here names the cause once.
-  #
-  # ⛔ PROBED, NOT PARSED. `git --version` is a claim about which build does what, and a distro
-  # backport makes that claim wrong in both directions; the probe asks THIS build. So no version
-  # number is compared here and none is declared. (The history is settled and recorded on card#9616
-  # — `:(literal)` entered git at 5c6933d201fab183a9779dca0fe43bf2f1eca098, first stable tag
-  # v1.8.5 — and it is history, not what decides this line.)
-  #
-  # AFTER A3, NEVER BEFORE IT. A3 has established that git can OPEN this repository; without that,
-  # a probe that failed would be read as "this git lacks the magic" when the real cause is a
-  # checkout git cannot open at all. And the PLAIN form runs first, for the same reason one step
-  # further in: it establishes that this git can list HEAD's tree, so that a failure of the MAGIC
-  # form differs from it by exactly one thing — the magic.
-  #
-  # ⚠ AND IT EXITS THROUGH `refuse`, NOT `not_established` (card#9816), which is a deliberate call
-  # and not an oversight: `not_established` exists for a precondition that can fail on EITHER side
-  # of the maintenance window, and names the precondition's line when it fails in it. Every gate this
-  # card adds — this one, A1's bash floor, A1c's npm read, A6b and A12's comparison — runs only
-  # from `phase_a`, which `main` calls only when POST_CHECKOUT_SHA is empty. Routing them through
-  # it would buy nothing and would tell the next reader they are reachable in-window, which they
-  # are not. A6 and A10–A13 refuse the same way for the same reason.
-  #
-  # ⭐ BOTH OF A MAGIC-LESS GIT'S ANSWERS ARE REFUSED, and the second is why the probe asserts the
-  # OUTPUT and not the status: such a git can also exit 0 having listed NOTHING, taking the whole
-  # string `:(literal)VERSION` for a literal path that is not in the tree. That is status 0 with an
-  # empty answer — indistinguishable, to every reader downstream, from "the release does not carry
-  # this path". So what is required is the exact line, not the exit code.
-  local probe="" probe_rc=0
-  probe="$(git_at ls-tree --name-only HEAD -- VERSION)" || probe_rc=$?
-  [ "$probe_rc" -eq 0 ] || refuse \
-    "git could not list HEAD's tree in $DEPLOY_ROOT (\`git ls-tree HEAD -- VERSION\` exited $probe_rc)" \
-    "What git printed is above this refusal. A3 passed — git opened the repository — and what" \
-    "failed is the read of a TREE, which is what every precondition that judges the release makes." \
-    "Until that works, whether this git accepts the pathspec those reads use (\`:(literal)\`) cannot" \
-    "be probed either, so this is not a statement about the release or about git's pathspec support."
-  [ "$probe" = VERSION ] || refuse \
-    "HEAD's tree in $DEPLOY_ROOT does not list VERSION (git printed '$probe')" \
-    "A Mezzanine checkout carries VERSION at its root. This precondition probes git's pathspec" \
-    "magic against that path, and a path that is not there cannot tell a git which accepts the" \
-    "magic from one which does not — both would print nothing."
-  probe_rc=0
-  probe="$(git_at ls-tree --name-only HEAD -- ':(literal)VERSION')" || probe_rc=$?
-  if [ "$probe_rc" -ne 0 ] || [ "$probe" != VERSION ]; then
-    refuse "this host's git does not accept \`:(literal)\` pathspec magic" \
-      "\`git ls-tree HEAD -- VERSION\` listed VERSION on this same checkout, one line ago." \
-      "\`git ls-tree HEAD -- ':(literal)VERSION'\` exited $probe_rc and printed '$probe', where it" \
-      "must print exactly VERSION. What git printed on stderr, if anything, is above this refusal." \
-      "Every read this deploy makes of the release out of git passes its path that way (_git_ls_at)," \
-      "so on this git each of them would fail, or list nothing and be read as a release that does" \
-      "not carry the file. Upgrade git on this host: \`:(literal)\` has been in git since v1.8.5." \
-      "" \
-      "$(git --version 2>/dev/null || echo 'git --version printed nothing')"
-  fi
-
   # A3c — MEZZ_REMOTE NAMES A REMOTE OF THIS CHECKOUT (card#9832). `git fetch` takes a URL as
   # happily as a name, and a URL can carry a credential — so `MEZZ_REMOTE=https://user:token@host/…`
   # is a configuration git accepts and an operator deploying a private checkout may reasonably
@@ -2858,11 +2799,11 @@ phase_a() {
   # guess by another route, one more rule to keep true, and wrong the first time a value that looks
   # safe is not. The list of names that WOULD have worked is what makes the typo findable instead.
   #
-  # AFTER A3, NEVER BEFORE IT, for A3b's reason one step along: without A3 a failed `git remote`
+  # AFTER A3, NEVER BEFORE IT: without A3 a failed `git remote`
   # would be read as "MEZZ_REMOTE is wrong" when the real cause is a checkout git cannot open at
   # all. And BEFORE A7, which is where `$REMOTE` is first printed — that ordering is what makes
   # this a gate rather than a second opinion. It refuses through `refuse`, like every other gate
-  # reachable only from `phase_a` (A3b states why).
+  # reachable only from `phase_a` (ver_ge's comment states why).
   #
   # ⛔ AND `git remote`'s OWN STATUS IS READ (card#9646's class). Unguarded under `set -Eeuo
   # pipefail` a failure here would end phase A with git's status and no banner and no promise. THE
@@ -3415,7 +3356,6 @@ GATE_TREE_READERS=(
   'gate_a12_target_lockfile host-free'
   'gate_a13_target_source host-free'
   "fpm_code_reload_ready A14 — the .user.ini it reads out of the release is NAMED by this host's PHP-FPM (user_ini.filename), so with no FPM there is no path to read"
-  "phase_a A3b — its \`:(literal)\` probe lists VERSION in the SERVING checkout's HEAD, which is this host's tree and not the release's"
 )
 A6_FLOOR_CONSTRAINT=""; A6_FLOOR_MIN=""; A6_FLOOR_MAX=""; A6B_FLOOR=""; A10B_KEYS=""; A10C_RULE=""
 A12_LOCK_VERSION=""; A12_NPM_FLOOR=""; A13_TARGET_SUP=""

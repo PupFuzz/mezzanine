@@ -205,7 +205,7 @@ def floors(root: Path, lanes) -> None:
     _quote("npm:", "bin/deploy.sh A12 gate_a12_asset_lockfile at HEAD", rc, out)
     rc, out = _run(root, [sys.executable, "tools/verify-php-floor.py", "--root", str(root)])
     _quote("php:", "tools/verify-php-floor.py (reads the checkout)", rc, out)
-    print("  git:  no declared number — probed on the host at deploy time by bin/deploy.sh A3b")
+    print("  git:  no declared number, and no gate compares one")
 
 
 def credential():
@@ -321,7 +321,7 @@ def unverifiable_section(root: Path, hidden_bypass, unread_branches) -> None:
         print(f"      {h}")
     print("  - organisation rulesets: this script reads the repository's branch rules and the rulesets they"
           " cite; whether an organisation ruleset exists that this credential cannot see is not established")
-    print("  - whether the TARGET HOST meets the floors in § 1: only bin/deploy.sh's phase A (A1, A3b, A6,"
+    print("  - whether the TARGET HOST meets the floors in § 1: only bin/deploy.sh's phase A (A1, A6,"
           " A12) knows, on that host, at deploy time")
     print("  - bypass actors: " + (f"not visible for ruleset(s) {', '.join(hidden_bypass)} — none and"
           " redacted cannot be told apart with this credential" if hidden_bypass else

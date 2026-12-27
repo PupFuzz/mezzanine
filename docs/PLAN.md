@@ -856,15 +856,6 @@ rule violations anyone could have committed at the time.
     standing in for PATH's `bash`, requires that neither the window nor A13 appears in its log —
     reverting either hand-over reds exactly that case. The ordinary cases cannot see the difference,
     because they start the deploy through its shebang, where the two interpreters are one process.
-  - **git.** Every read of the release out of the object database passes its path as `:(literal)<path>`,
-    so a git that does not know pathspec magic fails or mis-answers all of them — and the first arrives
-    as *"git could not read server/composer.json"*, a statement about the release that is not the cause.
-    A3b PROBES it instead of parsing `git --version`, which a distro backport makes wrong in both
-    directions: first `git ls-tree HEAD -- VERSION` on this checkout, which establishes that git can list
-    a tree at all, then the same read with the magic, which must print exactly `VERSION`. **The output is
-    what is required, not the status** — a magic-less git can also exit 0 having listed nothing, taking
-    the whole string for a literal path, and that is indistinguishable downstream from a release that
-    does not carry the file.
   - **npm.** A12 reads the `lockfileVersion` out of the TARGET tree's `server/package-lock.json` and
     refuses an `npm --version` below what it implies — an EMPTY lockfile being refused as that rather
     than as a version the gate cannot map, since the remediation differs — 3 needs npm 7, from npm's own documentation,
