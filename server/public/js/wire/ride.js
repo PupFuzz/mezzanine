@@ -249,6 +249,24 @@ export class Ride {
     }
 
     /**
+     * The acts a page may call on its own, bound to this ride: what each screen's start object spreads, so a page holds
+     * these and never the `Ride`. `press()` and `arriveByRide()` are absent because each screen guards them first.
+     */
+    get acts() {
+        return {
+            entered: () => this.entered(),
+            shut: () => this.shut(),
+            choose: (key) => this.choose(key),
+            opened: () => this.opened(),
+            abandoned: () => this.abandoned(),
+            arrived: () => this.arrived(),
+            returned: () => this.returned(),
+            cabClosed: () => this.cabClosed(),
+            escape: (cancelable) => this.escape(cancelable),
+        };
+    }
+
+    /**
      * This document was entered by a ride (the layout's head script read it off the navigation; § 4.5): the first
      * frame the screen hands `arrive()` before `expires_in_ms` has passed enters `arriving`. Accepted once, and
      * never over a ride in flight; the screen refuses it after its first render.
