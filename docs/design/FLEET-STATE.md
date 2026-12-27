@@ -3077,7 +3077,10 @@ at all), it rolls back alone, `fold_quarantine_recompute_error` increments
 `seat_state.fold_errors` and the cursor advance. Such a quarantine has no transition row; the badge
 follows from `fold_errors` at the seat's next recompute that succeeds. So a poison event is always either
 applied or quarantined, and the cursor always moves past it — a raise inside the quarantine used to leave
-`pass()`, and the seat, still the furthest behind, failed the same way on every pass.
+`pass()`, and the seat, still the furthest behind, failed the same way on every pass. The rule covers
+reading the stored row as well as projecting it: a row whose `data` is not a JSON object, which the ingest
+never writes, raises when the fold reads it and is quarantined like any other. A rebuild has no quarantine:
+it stops at such a row with the error, and its transaction leaves the seat as it was.
 
 **A `data` string off its published format costs that field, never the event (card#9346).** The ingest
 refuses a field over its byte bound and checks no pattern ([D1 § 12.1](EVENT-SCHEMA.md#121-validation-order)
