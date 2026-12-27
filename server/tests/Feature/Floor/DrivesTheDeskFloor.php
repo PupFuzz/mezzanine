@@ -9,9 +9,9 @@ namespace Tests\Feature\Floor;
  * restated here.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- * ⛔ WHAT A "RENDERED DESK" IS, HEADLESSLY. The probe starts the SHIPPED `desk/desk-floor.js` over
- * the SHIPPED client protocol, calls its `render()` after every settled event the way a page calls
- * it after an apply, and lets its own 1 s tick run on the scenario's timer. Every frame either
+ * ⛔ WHAT A "RENDERED DESK" IS, HEADLESSLY. The probe builds the SHIPPED `desk/desk-floor.js` over
+ * the SHIPPED client protocol, calls its `renderWith()` after every settled event the way the floor
+ * screen does after an apply, and runs the shipped 1 s tick over it on the scenario's timer. Every frame either
  * trigger draws is recorded with the trigger that drew it (`desk_renders[]`), and every row the
  * floor wrote into the shipped animation log is returned beside them (`animation_log`). A frame is
  * the model a drawing layer would draw, and nothing about where on a canvas it lands — that is a

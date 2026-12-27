@@ -14,9 +14,9 @@
  *      "repeat":     N                          // run the same scenario N times IN ONE PROCESS
  *      "browser_clock_ms": N                    // the BROWSER's clock at scenario t=0 (default 0)
  *      "age_ticker": true                       // start `age-readout.js`'s 1 s ticker after start()
- *      "desk_floor": true                       // start `desk/desk-floor.js` after start(): its own
- *                                               //  1 s tick, and `render()` after every settled
- *                                               //  event that is not a tick
+ *      "desk_floor": true                       // run `desk/desk-floor.js` after start(): the 1 s
+ *                                               //  tick over it, and `renderWith()` after every
+ *                                               //  settled event that is not a tick
  *      "floor":      { "key": "<floor>",        // start `floor/floor-screen.js` after start():
  *                      "local_hours": N,        //  `enter()` once, then `render()` after every
  *                      "local_minutes": N,      //  settled event. `local_*` is the VIEWER's civil
@@ -257,7 +257,7 @@ const { keyOf } = await import(pathToFileURL(join(dir, 'seat-key.js')).href);
 const { startAgeTicker } = await import(pathToFileURL(join(dir, 'age-readout.js')).href);
 const { formatDuration } = await import(pathToFileURL(join(dir, 'duration.js')).href);
 const { createAnimationLog } = await import(pathToFileURL(join(dir, 'animation-log.js')).href);
-const { startDeskFloor } = await import(pathToFileURL(join(dir, '..', 'desk', 'desk-floor.js')).href);
+const { DeskFloor } = await import(pathToFileURL(join(dir, '..', 'desk', 'desk-floor.js')).href);
 const { startFloorScreen } = await import(pathToFileURL(join(dir, '..', 'floor', 'floor-screen.js')).href);
 const { statusStrip } = await import(pathToFileURL(join(dir, '..', 'floor', 'status-strip.js')).href);
 const { failureRender } = await import(pathToFileURL(join(dir, 'failure-render.js')).href);
@@ -625,14 +625,13 @@ async function replay(scenario) {
     }
 
     if (scenario.desk_floor === true) {
-        // What each apply render drained, observed at the one drain rather than re-derived: the
-        // desk floor calls `takeWire()` once per `render()`, and never on a tick.
+        const desks = new DeskFloor(client, clock, log, { reduce: scenario.reduce === true });
+        // What each apply render drained: the journal is taken once per apply and handed to
+        // `renderWith()`, as the floor screen does, and never on a tick.
         let drained = [];
-        const takeWire = client.takeWire.bind(client);
-        client.takeWire = () => (drained = takeWire());
         let logged = 0;
 
-        floor = startDeskFloor(client, clock, timersImpl, log, (frame, trigger) => {
+        const draw = (frame, trigger) => {
             const render = { at: now, trigger, frame: JSON.parse(JSON.stringify(frame)) };
 
             // AT-D3-1's per-render record (Appendix B row 15 (c)): what § 11's precedence compares
@@ -654,7 +653,15 @@ async function replay(scenario) {
             }
 
             deskRenders.push(render);
-        }, { reduce: scenario.reduce === true });
+        };
+
+        startAgeTicker(desks, clock, timersImpl, (readouts) => draw(desks.view(readouts), 'tick'));
+        floor = {
+            render: () => {
+                drained = client.takeWire();
+                draw(desks.renderWith(drained), 'apply');
+            },
+        };
     }
 
     if ((scenario.floor ?? null) !== null) {
