@@ -504,7 +504,6 @@ function internBlock(seat, detailFailed, missingDetail, sc) {
             // never an age (the wire carries no instant for it).
             activity: s.activity_state ?? null,
             started_at: sc(s.started_at),
-            orphan_due_at: null,
         }));
 
         return { open, statement: LIST_NOT_SOURCED, rows, listed: rows.length > 0, failed: detailFailed };
@@ -523,9 +522,6 @@ function internBlock(seat, detailFailed, missingDetail, sc) {
         // has been running*" — there is no server-clock start for a subagent on any read
         // surface, so no duration exists to render and none is invented.
         started_at: sc(call.opened_at),
-        // Not a duration: the ceiling the server will orphan this call at, as the instant it is.
-        // `drilldown/main.js` draws no line for it.
-        orphan_due_at: clockTime(call.orphan_due_at ?? null),
     }));
 
     return { open, statement: null, rows, listed: rows.length > 0, failed: false };
