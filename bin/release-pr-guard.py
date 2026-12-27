@@ -290,10 +290,8 @@ failure is exit 2 — never a fallback to a guessed value:
     mover's copy of the bridge accept-set, and the ONLY spelling of that grammar in this repo.
     `bin/card-token-lint.py` reads the same line for the same reason. R4 must consider exactly
     the tokens the correlators consider: a private copy here would either invent an obligation
-    for a token no board move will ever see, or miss one that does.
-    ⚠ The GRAMMAR has one home; the twenty lines that READ it now exist twice, here and in
-    `bin/card-token-lint.py`. Hoisting them into a shared helper is the right fix and is filed
-    rather than done: it edits `card-token-lint.py`, which this change's scope excludes.
+    for a token no board move will ever see, or miss one that does. `bin/card_grammar.py` is the one
+    reader of that line, for both.
 
 THE REMAINING LITERALS ARE NAMED RATHER THAN HIDDEN. `release/`, `VERSION`, `docs/CHANGELOG.md`,
 the `## [Unreleased]` heading, the `- **card#NNNN**` bullet form, the INTEGRATION BRANCH, the
@@ -365,6 +363,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+from card_grammar import (GRAMMAR_SOURCE, POSIX_CLASS_RE, GrammarUnreadable,
+                          load_card_grammar)
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 # The changelog-fragment primitive (card#12935): what a fragment is, how the CHANGELOG's headings
@@ -378,10 +379,6 @@ _CF_SPEC.loader.exec_module(cf)
 # --- The authorities, by path. Each is read at run time; none is restated. -------------------
 TAG_WORKFLOW = ".github/workflows/auto-tag-version.yml"
 RELEASE_CONFIG = ".release-pr.json"
-# The vendored mover's copy of the bridge accept-set — the only spelling of the card-token
-# grammar in this repo, and the same line `bin/card-token-lint.py` extracts.
-CARD_GRAMMAR_SOURCE = "bin/promote-cards-by-token"
-CARD_GRAMMAR_CONST = "CARD_RE"
 
 # --- The literals with no machine-readable owner in this repo. -------------------------------
 # `docs/VERSIONING.md § Release flow` step 2 ("Branch `release/v<version>` off `dev`") and
@@ -450,17 +447,6 @@ _TAG_TRIGGER_RE = re.compile(
 # The tagger's `VERSION` validation: a bash single-quoted ERE handed to `grep -qE`. Bash single
 # quotes admit no escapes, so `[^']*` consumes the whole literal.
 _SEMVER_AUTHORITY_RE = re.compile(r"grep -qE '([^']*)'")
-
-# POSIX bracket classes mean something else to Python's `re` (a syntax error before 3.12, a
-# character set of `[:space]` after). The guard REFUSES rather than translating, for the reason
-# `bin/card-token-lint.py` gives: a silent mistranslation of an ACCEPT grammar is a confidently
-# wrong gate, and here it would decide whether a release version is legal.
-_POSIX_CLASS_RE = re.compile(r"\[:[a-z]+:\]")
-
-# The card-grammar authority is a BASH single-quoted assignment: `CARD_RE='…'`. Bash single
-# quotes admit no escapes, so `[^']*` consumes the whole literal. Same extraction shape as the
-# two above, and the same refusal to keep a private copy.
-_CARD_AUTHORITY_LINE_RE = re.compile(r"^" + CARD_GRAMMAR_CONST + r"='([^']*)'\s*$", re.M)
 
 # A line-initial changelog bullet naming a card, in the ONE spelling `docs/PLAN.md § 4`
 # accepts. `^-[ ]\*\*card#N\*\*` and nothing looser: § 4 records that bold-anywhere was tried
@@ -551,7 +537,7 @@ def load_version_pattern(repo: Path) -> re.Pattern:
             f"This guard must accept EXACTLY what the tagger accepts; a private copy here "
             f"would green a release the tagger then reds after the merge.")
     pattern = found[0]
-    posix = _POSIX_CLASS_RE.findall(pattern)
+    posix = POSIX_CLASS_RE.findall(pattern)
     if posix:
         raise Unmeasurable(
             f"the VERSION validation in {TAG_WORKFLOW} uses the POSIX bracket class(es) "
@@ -563,37 +549,6 @@ def load_version_pattern(repo: Path) -> re.Pattern:
     except re.error as exc:
         raise Unmeasurable(f"the VERSION validation in {TAG_WORKFLOW} does not compile as a "
                            f"Python regex ({exc}): {pattern!r}.") from exc
-
-
-def load_card_grammar(repo: Path) -> re.Pattern:
-    """The card-token accept grammar, extracted from the vendored mover (R4's authority).
-
-    Same doctrine as the two loaders above and as `bin/card-token-lint.py`: the grammar has one
-    home in this repo and this is not it. A private copy would decide, on the first upstream
-    widening, that a token the bridge correlates carries no changelog obligation — or that one
-    it drops does.
-    """
-    text = _read_authority(repo, CARD_GRAMMAR_SOURCE)
-    found = _CARD_AUTHORITY_LINE_RE.findall(text)
-    if len(found) != 1:
-        raise Unmeasurable(
-            f"expected exactly one `{CARD_GRAMMAR_CONST}='…'` line in {CARD_GRAMMAR_SOURCE}, "
-            f"found {len(found)} — the card-token grammar authority moved, was renamed, or was "
-            f"duplicated. R4 must consider exactly the tokens the correlators consider; teach "
-            f"this guard the new location rather than hardcoding the grammar here.")
-    pattern = found[0]
-    posix = _POSIX_CLASS_RE.findall(pattern)
-    if posix:
-        raise Unmeasurable(
-            f"`{CARD_GRAMMAR_CONST}` in {CARD_GRAMMAR_SOURCE} uses the POSIX bracket class(es) "
-            f"{sorted(set(posix))}, which Python's `re` does not read the same way. Refusing to "
-            f"guess a translation of an ACCEPT grammar — the same refusal "
-            f"`bin/card-token-lint.py` makes about this same line.")
-    try:
-        return re.compile(pattern, re.I)
-    except re.error as exc:
-        raise Unmeasurable(f"`{CARD_GRAMMAR_CONST}` in {CARD_GRAMMAR_SOURCE} does not compile "
-                           f"as a Python regex ({exc}): {pattern!r}.") from exc
 
 
 # --- Content, read from git revisions --------------------------------------------------------
@@ -1589,10 +1544,13 @@ def run(args) -> int:
                 f"PR that satisfies it. Restore the heading ({CHANGELOG_CANON_DOC}).")
         base_region = (unreleased_region(base_changelog)
                        if base_changelog is not None else None)
-        accept_re = load_card_grammar(repo)
+        try:
+            accept_re = load_card_grammar(repo / GRAMMAR_SOURCE)
+        except GrammarUnreadable as exc:
+            raise Unmeasurable(str(exc)) from exc
         named = cards_named(accept_re, [("head ref " + repr(head_ref), head_ref),
                                         ("PR title", title)])
-        print(f"                card grammar `{accept_re.pattern}` <- {CARD_GRAMMAR_SOURCE}")
+        print(f"                card grammar `{accept_re.pattern}` <- {GRAMMAR_SOURCE}")
         if not named:
             print(f"  R4 NOT APPLICABLE — neither the head ref nor the PR title names a card, "
                   f"so no changelog note is owed ({CHANGELOG_CANON_DOC}: tokenless PRs owe "
