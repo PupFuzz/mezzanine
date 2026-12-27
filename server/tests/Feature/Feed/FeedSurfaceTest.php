@@ -767,6 +767,17 @@ class FeedSurfaceTest extends FeedTestCase
         $this->assertNotEmpty($body['detail']['open_calls']);
         $this->assertNotNull($body['detail']['attention']);
 
+        // No page shows the moment the sweeper would time a call out, so the answer does not carry
+        // it. The store's own row is read first: the open call HAS the moment, so its absence from
+        // the answer is the read surface's choice and not an empty column.
+        $this->assertNotNull(DB::table('calls')->whereNull('closed_at')
+            ->where('call_id', $body['detail']['open_calls'][0]['call_id'])->value('orphan_due_at'));
+
+        foreach ($body['detail']['open_calls'] as $call) {
+            $this->assertArrayNotHasKey('orphan_due_at', $call,
+                'the seat detail sends the time-out moment of an open call, which no page shows');
+        }
+
         // ⚠ `predicates` — `Predicates::alarm()`'s verdict reaches a consumer here, and § 8.2.3
         // does not declare the member. Reported in card #7827's PR body; § 8.2.4 was NOT its home.
         // Since card #7833 there is no third outcome to lose: `alarm_since` below IS the verdict.
@@ -784,11 +795,10 @@ class FeedSurfaceTest extends FeedTestCase
     }
 
     /**
-     * ⛔ EVERY TIMESTAMP `detail` CARRIES IS § 8.2.1's `rfc3339_ms`, AND UNTIL card#7342 SIX WERE
+     * ⛔ EVERY TIMESTAMP `detail` CARRIES IS § 8.2.1's `rfc3339_ms`, AND UNTIL card#7342 SOME WERE
      * THE STORE'S `DATETIME(3)`. `open_calls`, `attention` and `session` were handed out as raw
-     * selected rows, so `opened_at`, `orphan_due_at`, `ceiling_at`, `turn_started_at` and
-     * `last_turn_ended_at` reached the drill-down as `2026-08-23 14:23:31.004` while every other
-     * timestamp on this plane was `2026-08-23T14:23:31.004Z` (§ 6.3 is why the store's spelling
+     * selected rows, so `opened_at`, `turn_started_at` and `last_turn_ended_at` reached the
+     * drill-down as `2026-08-23 14:23:31.004` while every other timestamp on this plane was `2026-08-23T14:23:31.004Z` (§ 6.3 is why the store's spelling
      * is what it is; § 8.2.1 is why the wire's is what it is).
      *
      * ⛔ THE CONSUMER'S FAILURE IS SILENT, WHICH IS WHAT MAKES THIS WORTH A CHECK RATHER THAN A
@@ -798,7 +808,7 @@ class FeedSurfaceTest extends FeedTestCase
      *
      * ⛔ THE POPULATION IS DERIVED FROM THE RESPONSE, NOT LISTED HERE. A written list of member
      * paths is a copy of the response's shape that goes stale the first time a column is added
-     * to one of those three selects — which is exactly how the six got out. The walk below finds
+     * to one of those three selects — which is exactly how those got out. The walk below finds
      * every `…_at` / `…_since` member at any depth and asserts the shape of each.
      */
     public function test_every_timestamp_the_seat_detail_carries_is_the_wire_spelling(): void

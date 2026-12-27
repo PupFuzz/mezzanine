@@ -8445,8 +8445,8 @@
                 "counters": { "accepted": 48211, "seq_gap": 0 },
                 "predicates": [],
                 "open_calls": [
-                  { "call_id": "01K3TA6G7H8J9K0M1N2P3Q4R5T", "tool_name": "Agent", "descriptor": null, "agent_scope": "main", "parent_call_id": null, "is_dispatch": 1, "title": "draft the D1 event schema", "subagent_type": "coder", "activity_state": "working", "opened_at": "2026-08-23T14:23:31.004Z", "orphan_due_at": "2026-08-23T15:23:10.000Z" },
-                  { "call_id": "01K3TA4E5F6G7H8J9K0M1N2P3Q", "tool_name": "Bash", "descriptor": "Bash: composer test", "agent_scope": "main", "parent_call_id": null, "is_dispatch": 0, "title": null, "subagent_type": null, "activity_state": null, "opened_at": "2026-08-23T14:23:09.882Z", "orphan_due_at": "2026-08-23T14:38:09.882Z" }
+                  { "call_id": "01K3TA6G7H8J9K0M1N2P3Q4R5T", "tool_name": "Agent", "descriptor": null, "agent_scope": "main", "parent_call_id": null, "is_dispatch": 1, "title": "draft the D1 event schema", "subagent_type": "coder", "activity_state": "working", "opened_at": "2026-08-23T14:23:31.004Z" },
+                  { "call_id": "01K3TA4E5F6G7H8J9K0M1N2P3Q", "tool_name": "Bash", "descriptor": "Bash: composer test", "agent_scope": "main", "parent_call_id": null, "is_dispatch": 0, "title": null, "subagent_type": null, "activity_state": null, "opened_at": "2026-08-23T14:23:09.882Z" }
                 ],
                 "attention": null,
                 "session": null

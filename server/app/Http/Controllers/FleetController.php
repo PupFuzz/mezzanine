@@ -258,12 +258,10 @@ class FleetController extends Controller
      * `sweep_seat_error` (card #7832) needs no new home and gets none: it is a `seat_counters`
      * row, and "this plane's `seat_counters` rows" is already what this member returns.
      *
-     * ⛔ EVERY TIMESTAMP THIS MEMBER CARRIES IS THE WIRE'S SPELLING, AND UNTIL card#7342 SIX OF
+     * ⛔ EVERY TIMESTAMP THIS MEMBER CARRIES IS THE WIRE'S SPELLING, AND UNTIL card#7342 SOME OF
      * THEM WERE THE STORE'S. `open_calls`, `attention` and `session` were selected and handed
-     * out as raw rows, so `opened_at`, `orphan_due_at`, `ceiling_at` (a column card#9527 later
-     * dropped), `turn_started_at` and
-     * `last_turn_ended_at` reached a consumer as `2026-08-23 14:23:31.004` — `DATETIME(3)`,
-     * § 6.3's stored form — while every other timestamp on this read plane is § 8.2.1's
+     * out as raw rows, so `opened_at`, `turn_started_at` and `last_turn_ended_at` reached
+     * a consumer as `2026-08-23 14:23:31.004` — `DATETIME(3)`, § 6.3's stored form — while every other timestamp on this read plane is § 8.2.1's
      * `rfc3339_ms`. One response carried BOTH spellings of one fact: `blocked_since` is the
      * promotion of `attention.opened_at` (§ 8.2.1) and goes through `Clock::wire()`, so the
      * drill-down could read the same instant twice and get two different strings.
@@ -317,8 +315,8 @@ class FleetController extends Controller
             'open_calls' => DB::table('calls')->where('seat_ref', $seatRef)->whereNull('closed_at')
                 ->orderByDesc('opened_at')->get([
                     'call_id', 'tool_name', 'descriptor', 'agent_scope', 'parent_call_id',
-                    'is_dispatch', 'title', 'subagent_type', 'activity_state', 'opened_at', 'orphan_due_at',
-                ])->map(fn ($c) => self::onTheWire(self::dispatchActivity($c), ['opened_at', 'orphan_due_at']))->all(),
+                    'is_dispatch', 'title', 'subagent_type', 'activity_state', 'opened_at',
+                ])->map(fn ($c) => self::onTheWire(self::dispatchActivity($c), ['opened_at']))->all(),
             'attention' => self::onTheWire(
                 DB::table('attention_requests')->where('seat_ref', $seatRef)
                     ->whereNull('resolved_at')->orderBy('opened_at')

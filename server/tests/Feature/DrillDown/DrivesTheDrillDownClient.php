@@ -237,7 +237,6 @@ trait DrivesTheDrillDownClient
                 'title' => $last ? null : 'draft the D1 event schema',
                 'subagent_type' => 'coder',
                 'opened_at' => '2026-08-23T14:23:31.004Z',
-                'orphan_due_at' => '2026-08-23T15:23:31.004Z',
             ];
         }
 
@@ -260,7 +259,6 @@ trait DrivesTheDrillDownClient
                     'title' => null,
                     'subagent_type' => null,
                     'opened_at' => '2026-08-23T14:23:09.882Z',
-                    'orphan_due_at' => '2026-08-23T14:38:09.882Z',
                 ],
                 // A call the INTERN is running. It is what § 5.2's stated predicate selects and
                 // what § 8's label rows cannot draw: no title, no type, ever.
@@ -274,7 +272,6 @@ trait DrivesTheDrillDownClient
                     'title' => null,
                     'subagent_type' => null,
                     'opened_at' => '2026-08-23T14:24:02.500Z',
-                    'orphan_due_at' => '2026-08-23T14:39:02.500Z',
                 ],
             ],
             'attention' => null,
