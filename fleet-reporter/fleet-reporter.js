@@ -70,7 +70,7 @@ const lazy = (name) => require(name);
  * change to a file a reporter update ships, and `bin/reporter-version-guard.py` fails a PR that changes
  * one without moving it, so two different builds never report the same version. Each version's row in
  * `fleet-reporter/UPDATES.md` says what an upgrading seat must apply. */
-const REPORTER_VERSION = '0.11.2';
+const REPORTER_VERSION = '0.11.3';
 const SCHEMA_VERSION = 1;
 
 /* ── Every number, from § 14 and the section that derives it ──────────────────────────────── */
@@ -242,9 +242,8 @@ const SELFTEST_CHECKS = ['config_readable', 'tls_verify', 'schema_version_accept
 const SITE_CHECKS = ['config_readable', 'tls_verify', 'schema_version_accepted', 'token_accepted'];
 const NETWORK_CHECKS = ['tls_verify', 'schema_version_accepted', 'token_accepted'];
 
-/* § 9.3's PER-SITE delivery set (card#12180): kept in each site's `state.json` entry under these names,
- * and the subset rule 3 moves out of a legacy `state.json`'s top-level totals into `default`'s entry. A
- * heartbeat carries, for each, that site's total plus the seat-level total of the same name. */
+/* § 9.3's PER-SITE delivery set (card#12180): kept in each site's `state.json` entry under these names.
+ * A heartbeat carries, for each, that site's total plus the seat-level total of the same name. */
 const PER_SITE_COUNTERS = ['events_sent', 'batches_ok', 'batches_retried', 'batches_rejected',
   'events_rejected_dropped', 'oversize_event_dropped', 'spool_dropped_events',
   'quarantine_rejected_dropped', 'config_invalid', 'auth_refused'];
@@ -3758,54 +3757,11 @@ const isPlain = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
 const nameMap = (from) => Object.assign(Object.create(null), from || {});
 const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 
-/* § 3.1 rule 3 — A `state.json` WRITTEN BEFORE CARD#12180 is read as the entry of the site named
- * `default`, under either config form. ONLY THE CURSORS AND THE PER-SITE COUNTERS ARE CARRIED: the old
- * build rebuilt every retry from the cursor and persisted nothing of an attempt, so its last batch may be
- * committed with the answer lost, and its `next_seq` may name seqs the site holds — under which this
- * build's first request would put different events (review round 4's F1). A fresh `seq_epoch`, `next_seq`
- * 1 and no request make that collision unreachable; the lines ahead of the carried cursor arrive again
- * and are answered as duplicates. The cost is one `epoch_reset` per upgraded seat: since card#12210 the
- * ingest counts `seq_gap` over every seq a batch carried, duplicates included, so the re-send counts no gap
- * (§ 10.2). The entry records no
- * URL until a flusher start whose configured URL parses binds it; `legacy` (not serialized) is what `siteEntry`
- * reads that by, set here at the adoption and again by `markUnbound` at every later read of an entry saved before
- * that binding — a first start under an unparseable URL saves the entry unbound (delta review N1). */
-function adoptLegacyState(s, atMs) {
-  const counters = isPlain(s.counters) ? s.counters : {};
-  const rises = isPlain(s.counter_rises) ? s.counter_rises : {};
-  const entry = {
-    seq_epoch: ulid(atMs), next_seq: 1, cursors: isPlain(s.cursors) ? s.cursors : {}, counters: {}, counter_rises: {},
-    selftest: { tls_verify: null, schema_version_accepted: null, token_accepted: null },
-    request: null, window: {},
-  };
-  for (const k of PER_SITE_COUNTERS) {
-    if (k in counters) { entry.counters[k] = counters[k]; delete counters[k]; }
-    if (k in rises) { entry.counter_rises[k] = rises[k]; delete rises[k]; }
-  }
-  Object.defineProperty(entry, 'legacy', { value: true, enumerable: false });
-  delete s.seq_epoch; delete s.next_seq; delete s.cursors;
-  s.counters = counters; s.counter_rises = rises;
-  s.sites = nameMap();
-  s.sites.default = entry;
-}
-
-/* An entry with NO `ingest_url_sha256` member is a legacy adoption not bound yet: `adoptLegacyState` is the only
- * writer of an entry without it (`newEntry` always writes the member, `null` under a URL that does not parse), and
- * the binding is written only at a start whose URL parses (`reconcileSites`). So the marker the adoption set, which
- * no save serializes, is re-read from that absence, and fixing the URL later still finds the adopted cursor. */
-function markUnbound(sites) {
-  for (const e of Object.values(sites)) {
-    if (isPlain(e) && !hasOwn(e, 'ingest_url_sha256')) Object.defineProperty(e, 'legacy', { value: true, enumerable: false });
-  }
-}
-
 function loadState(spool, atMs) {
   try {
     const s = JSON.parse(fs.readFileSync(statePath(spool), 'utf8'));
-    if (!isPlain(s)) throw new Error('shape');
-    if (s.sites !== undefined) { if (!isPlain(s.sites)) throw new Error('shape'); s.sites = nameMap(s.sites); markUnbound(s.sites); }
-    else if (typeof s.seq_epoch === 'string' && s.seq_epoch && typeof s.next_seq === 'number') adoptLegacyState(s, atMs);
-    else throw new Error('shape');
+    if (!isPlain(s) || !isPlain(s.sites)) throw new Error('shape');
+    s.sites = nameMap(s.sites);
     s.counters = isPlain(s.counters) ? s.counters : {}; s.predicates = isPlain(s.predicates) ? s.predicates : {};
     // A state.json an earlier build saved has no `counter_rises`. Its first heartbeat records every
     // non-zero total as rising then (`windowedCounters`), so an upgrade keeps each badge it showed
@@ -3875,10 +3831,10 @@ function usableEntry(e) {
 
 /* § 3.1's ONE ENTRY PREDICATE, shared by the flusher and the hook — and the only reader of `state.sites`.
  * Three outcomes: `{ entry, reset: false }`, the entry this site owns (its `ingest_url_sha256` is the hash
- * of the configured site key, or it is a legacy adoption whose hash is not recorded yet); `{ entry, reset:
- * true }`, the same entry MARKED FOR RESET because it was built under an identity pair the config no longer
- * carries — the flusher's start performs the reset and nothing else does, and the hook reads its kept
- * cursors unchanged; or `null`: no entry, an unusable one, or one bound to another server (rule 2). */
+ * of the configured site key); `{ entry, reset: true }`, the same entry MARKED FOR RESET because it was
+ * built under an identity pair the config no longer carries — the flusher's start performs the reset and
+ * nothing else does, and the hook reads its kept cursors unchanged; or `null`: no entry, an unusable one,
+ * or one bound to another server (rule 2). */
 function siteEntry(state, site, cfg) {
   if (!state || !isPlain(state.sites) || site.name === null || !Object.prototype.hasOwnProperty.call(state.sites, site.name)) return null;
   const e = state.sites[site.name];
@@ -3888,8 +3844,8 @@ function siteEntry(state, site, cfg) {
   // statement of what that server holds — until a URL that parses decides. Replacing it would re-send the
   // whole spool the moment the typo is fixed.
   if (urlBinding(site) === null) return { entry: e, reset: false };
-  if (e.ingest_url_sha256 === undefined ? !e.legacy : e.ingest_url_sha256 !== urlBinding(site)) return null;
-  return { entry: e, reset: e.identity_sha256 !== undefined && e.identity_sha256 !== identityBinding(cfg) };
+  if (e.ingest_url_sha256 !== urlBinding(site)) return null;
+  return { entry: e, reset: e.identity_sha256 !== identityBinding(cfg) };
 }
 
 /* THE EXPLICIT EPOCH RESET of a site (§ 3.1, *One request per site*): the age rule's, and the identity
@@ -3903,10 +3859,10 @@ function resetSiteEpoch(entry, atMs) {
   entry.next_seq = 1;
 }
 
-/* THE FLUSHER'S START, per site (§ 3.1 rules 1–4): each configured site gets its entry through the one
+/* THE FLUSHER'S START, per site (§ 3.1's rules): each configured site gets its entry through the one
  * predicate — an entry marked for reset is reset here, before anything is built; an entry the predicate
- * refuses is replaced by a new one (rule 1, rule 2); a legacy entry records its bindings at this first
- * save — and an entry for a name the config no longer carries is dropped, logged by name (rule 4). */
+ * refuses is replaced by a new one (rule 1, rule 2) — and an entry for a name the config no longer
+ * carries is dropped, logged by name (rule 4). */
 function reconcileSites(state, cfg, sites, atMs, log) {
   const prior = isPlain(state.sites) ? state.sites : nameMap();
   const kept = nameMap();
@@ -3925,7 +3881,6 @@ function reconcileSites(state, cfg, sites, atMs, log) {
       entry = newEntry(site, cfg, atMs);
     } else {
       entry = found.entry;
-      if (entry.legacy) log(`site ${site.name}: adopted the state.json of a build before card#12180 — cursors carried, new seq_epoch (§ 3.1 rule 3)`);
       if (found.reset) {
         log(`site ${site.name}: the config names another identity pair than this entry was built under — new seq_epoch, cursors kept (§ 3.1)`);
         resetSiteEpoch(entry, atMs);
@@ -3937,8 +3892,7 @@ function reconcileSites(state, cfg, sites, atMs, log) {
   }
   for (const name of Object.keys(prior)) {
     if (hasOwn(kept, name)) continue;
-    if (prior[name] && prior[name].legacy) log('the state.json of a build before card#12180 is read as site `default`, and no site is named `default`: its cursor is not carried, and every site sends from the oldest bucket (§ 3.1 rule 3)');
-    else log(`site ${name}: no longer configured — its state entry is dropped (§ 3.1 rule 4)`);
+    log(`site ${name}: no longer configured — its state entry is dropped (§ 3.1 rule 4)`);
   }
   state.sites = kept;
 }
