@@ -406,9 +406,9 @@ class TheElevatorIsAControlOnTheDrawingTest extends TestCase
             'the root styled with no module' => ["        style: palette === null ? null : Object.entries(palette)", "        style: palette === null ? '--dv-floor:undefined;' : Object.entries(palette)", 'doorViewDefects'],
             'the arrival never repainted' => ['            if (REPAINTED.includes(phase) && view.cab !== null && view.cab.view !== paintedView) {', '            if (false) {', 'doorViewDefects', '../wire/ride-page.js'],
             'the arrival repainted every frame' => ['            if (REPAINTED.includes(phase) && view.cab !== null && view.cab.view !== paintedView) {', '            if (REPAINTED.includes(phase) && view.cab !== null) {', 'doorViewDefects', '../wire/ride-page.js'],
-            'the press\'s wake removed' => ['        this.#wake = wake;', '        this.#wake = () => {};', 'doorViewDefects', 'floor-data.js'],
+            'the press\'s wake removed' => ['        this.#wake = wake;', '        this.#wake = () => {};', 'doorViewDefects', 'door-views.js'],
             'the memo dropped' => ['        if (held !== undefined) {', '        if (false) {', 'doorViewDefects', 'door-views.js'],
-            'the press refetching the layout' => ["    prefetch() {\n        const steps", "    prefetch() {\n        this.#building.fetchLayout();\n        const steps", 'doorViewDefects', 'floor-data.js'],
+            'the press refetching the layout' => ["    prefetch() {\n        const steps", "    prefetch() {\n        this.#building.fetchLayout();\n        const steps", 'doorViewDefects', 'door-views.js'],
             // card#13033 slice 3: a side restroom door drawn in its wall — billboarded face-on again, its lintels' undersides
             // not drawn, or its recess in the wall's colour.
             'the side door billboarded face-on' => ["            } else if (door !== null && door.facing !== 'back') {", '            } else if (false) {', 'doorViewDefects', 'door-view.js'],
