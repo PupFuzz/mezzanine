@@ -114,7 +114,7 @@ class At13AtomicBatchRejectionTest extends IngestTestCase
 
         // § 12.7 `batches_refused.<error>`, keyed by error code, counted against the token's
         // binding. This is the server's half of "nothing is discarded uncounted".
-        $this->assertSame(1, $this->seatCounter('batches_refused.invalid_event'));
+        $this->assertSame(1, $this->counter('batches_refused.invalid_event'));
     }
 
     public function test_the_stream_continues_with_the_next_batch(): void

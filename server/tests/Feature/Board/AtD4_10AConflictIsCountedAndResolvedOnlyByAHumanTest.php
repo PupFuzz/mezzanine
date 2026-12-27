@@ -37,13 +37,13 @@ class AtD4_10AConflictIsCountedAndResolvedOnlyByAHumanTest extends BoardTaskTest
         $this->assertSame(0, $this->poll()[0]);
         $this->assertSame([14, 'declared'], $this->mapping(), 'the holder lost its user to a copied declaration');
         $this->assertSame([null, null], $this->mapping($refB));
-        $this->assertSame(1, $this->seatCounter(LinkPass::CONFLICT, $refB));
-        $this->assertSame(0, $this->seatCounter(LinkPass::CONFLICT), 'the holder was counted');
+        $this->assertSame(1, $this->counter(LinkPass::CONFLICT, $refB));
+        $this->assertSame(0, $this->counter(LinkPass::CONFLICT), 'the holder was counted');
         Log::shouldHaveReceived('warning')->withArgs(fn ($m) => is_string($m)
             && $m === 'board link conflict: user 14 declared by aimla-impl, held by aimla-pm')->once();
 
         $this->assertSame(0, $this->poll()[0]);
-        $this->assertSame(2, $this->seatCounter(LinkPass::CONFLICT, $refB), 'the conflict is not counted on every poll');
+        $this->assertSame(2, $this->counter(LinkPass::CONFLICT, $refB), 'the conflict is not counted on every poll');
 
         // Retire A: the retirement act clears its mapping, row and source; the next poll maps B.
         $this->artisan('mezzanine:retire', ['--seat' => self::SEAT, '--by' => 'suite', '--reason' => 'replaced'])
@@ -68,7 +68,7 @@ class AtD4_10AConflictIsCountedAndResolvedOnlyByAHumanTest extends BoardTaskTest
         $this->assertSame(0, $this->poll()[0]);
         $this->assertSame([[null, null], [null, null]], [$this->mapping($refC), $this->mapping($refD)],
             'a contender was mapped: the answer depends on the read order');
-        $this->assertSame([1, 1], [$this->seatCounter(LinkPass::CONFLICT, $refC), $this->seatCounter(LinkPass::CONFLICT, $refD)]);
+        $this->assertSame([1, 1], [$this->counter(LinkPass::CONFLICT, $refC), $this->counter(LinkPass::CONFLICT, $refD)]);
         Log::shouldHaveReceived('warning')->withArgs(fn ($m) => is_string($m) && str_starts_with($m, 'board link conflict: user 16 declared by '))->twice();
 
         $this->artisan('mezzanine:seat-board-user', ['--seat' => 'aimla-impl-d', '--refuse' => true])->assertSuccessful();
@@ -88,6 +88,6 @@ class AtD4_10AConflictIsCountedAndResolvedOnlyByAHumanTest extends BoardTaskTest
 
         $this->assertSame(0, $this->poll()[0]);
         $this->assertSame([[14, 'declared'], [15, 'declared']], [$this->mapping(), $this->mapping($refB)]);
-        $this->assertSame(0, $this->seatCounter(LinkPass::CONFLICT, $refB));
+        $this->assertSame(0, $this->counter(LinkPass::CONFLICT, $refB));
     }
 }

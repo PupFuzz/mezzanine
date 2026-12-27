@@ -93,7 +93,7 @@ class At18UnknownEnumTest extends IngestTestCase
         $stored = DB::table('events')->where('kind', 'session.start')->value('data');
 
         $this->assertSame('fork', json_decode($stored, true)['source']);
-        $this->assertSame(0, $this->seatCounter('coerced_enum_values'));
+        $this->assertSame(0, $this->counter('coerced_enum_values'));
     }
 
     public function test_every_harness_sourced_enum_coerces_to_its_own_unknown_member(): void
@@ -147,7 +147,7 @@ class At18UnknownEnumTest extends IngestTestCase
             ->assertJson(['accepted' => 199, 'ignored_unknown_kinds' => 1]);
 
         $this->assertSame(199, $this->storedEvents());
-        $this->assertSame(1, $this->seatCounter('ignored_unknown_kinds'));
+        $this->assertSame(1, $this->counter('ignored_unknown_kinds'));
     }
 
     public function test_an_unknown_data_key_at_a_known_kind_is_ignored_and_counted(): void
@@ -157,7 +157,7 @@ class At18UnknownEnumTest extends IngestTestCase
             $this->event(['data' => ['prompt_chars' => 412, 'project_label' => 'm', 'invented_later' => 7]]),
         ]))->assertStatus(202)->assertJson(['accepted' => 1]);
 
-        $this->assertSame(1, $this->seatCounter('ignored_unknown_fields'));
+        $this->assertSame(1, $this->counter('ignored_unknown_fields'));
 
         // Ignored means "not validated and not counted against the batch", NOT "stripped". The
         // `data` blob is stored opaque (D2 § 6.3) and the fold projects what it knows.
@@ -256,6 +256,6 @@ class At18UnknownEnumTest extends IngestTestCase
             ]),
         ]))->assertStatus(202)->assertJson(['accepted' => 1]);
 
-        $this->assertSame(0, $this->seatCounter('ignored_unknown_fields'));
+        $this->assertSame(0, $this->counter('ignored_unknown_fields'));
     }
 }

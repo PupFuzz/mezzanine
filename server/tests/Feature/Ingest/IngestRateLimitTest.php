@@ -35,7 +35,7 @@ class IngestRateLimitTest extends IngestTestCase
                 'window_s' => 60,
             ]);
 
-        $this->assertSame(1, $this->seatCounter('batches_refused.rate_limited'));
+        $this->assertSame(1, $this->counter('batches_refused.rate_limited'));
     }
 
     public function test_the_request_limit_releases_after_its_window(): void
@@ -163,7 +163,7 @@ class IngestRateLimitTest extends IngestTestCase
 
         // § 12.1's attribution table: step 4 degrades no seat, "because a token that resolves to
         // nothing names no seat". Nothing may have landed on the real seat's row.
-        $this->assertSame(0, $this->seatCounter('batches_refused.unauthenticated'));
+        $this->assertSame(0, $this->counter('batches_refused.unauthenticated'));
     }
 
     public function test_a_revoked_token_is_counted_separately_and_does_not_consume_the_failed_auth_budget(): void

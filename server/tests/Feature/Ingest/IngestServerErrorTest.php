@@ -80,7 +80,7 @@ class IngestServerErrorTest extends IngestTestCase
         $this->assertSame($before->last_receipt_at, $after->last_receipt_at);
 
         $this->assertCountedAsFailed('store_failed', true, $globals);
-        $this->assertSame(0, $this->seatCounter('accepted'));
+        $this->assertSame(0, $this->counter('accepted'));
         Exceptions::assertReported(QueryException::class);
     }
 
@@ -104,8 +104,8 @@ class IngestServerErrorTest extends IngestTestCase
 
         $this->assertSame(2, $this->storedEvents());
         $this->assertSame(1, DB::table('batches')->where('batch_id', $batch['batch_id'])->count());
-        $this->assertSame(2, $this->seatCounter('accepted'));
-        $this->assertSame(1, $this->seatCounter('batches_failed.store_failed'));
+        $this->assertSame(2, $this->counter('accepted'));
+        $this->assertSame(1, $this->counter('batches_failed.store_failed'));
         $this->assertSame(0, $this->seatRefusals());
     }
 
@@ -210,7 +210,7 @@ class IngestServerErrorTest extends IngestTestCase
 
         // Nothing could be counted, so the log is the only surface: both failures are reported.
         $this->assertSame($globals, $this->globalCounters());
-        $this->assertSame(0, $this->seatCounter('batches_failed.store_failed'));
+        $this->assertSame(0, $this->counter('batches_failed.store_failed'));
         Exceptions::assertReportedCount(2);
     }
 
@@ -244,7 +244,7 @@ class IngestServerErrorTest extends IngestTestCase
     {
         $name = 'batches_failed.'.$detail;
 
-        $this->assertSame($attributed ? 1 : 0, $this->seatCounter($name), "the seat's {$name}");
+        $this->assertSame($attributed ? 1 : 0, $this->counter($name), "the seat's {$name}");
         $this->assertSame(0, $this->seatRefusals(), 'a fault was counted as a refusal on the seat');
 
         $moved = [];

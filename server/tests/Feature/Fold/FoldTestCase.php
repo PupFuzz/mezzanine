@@ -11,7 +11,9 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
-use Tests\Support\Rooms;
+use Tests\Support\IssuesSeatTokens;
+use Tests\Support\MintsWireValues;
+use Tests\Support\ReadsGlobalCounters;
 use Tests\TestCase;
 
 /**
@@ -29,6 +31,9 @@ use Tests\TestCase;
 abstract class FoldTestCase extends TestCase
 {
     use RefreshDatabase;
+    use IssuesSeatTokens;
+    use MintsWireValues;
+    use ReadsGlobalCounters;
 
     protected const INSTALL = 'aimla';
 
@@ -87,27 +92,6 @@ abstract class FoldTestCase extends TestCase
         Carbon::setTestNow();
 
         parent::tearDown();
-    }
-
-    /** @return array{string, int} */
-    protected function issueToken(string $install, string $seat): array
-    {
-        $this->artisan('mezzanine:ingest-token:issue', ['seat_id' => $seat, '--by' => 'suite'])->assertSuccessful();
-
-        // Issued in no room since card#13117; the fixture's seat is in `$install`'s room.
-        $seatRef = Rooms::place($seat, $install);
-
-        $token = 'mzn_'.rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
-
-        DB::table('ingest_tokens')->insert([
-            'token_hash' => hash('sha256', $token),
-            'prefix' => substr($token, 0, 12),
-            'seat_ref' => $seatRef,
-            'created_at' => Clock::sql(now()),
-            'created_by' => 'suite',
-        ]);
-
-        return [$token, $seatRef];
     }
 
     // ── driving ──────────────────────────────────────────────────────────────────────────────
@@ -213,11 +197,6 @@ abstract class FoldTestCase extends TestCase
     protected function behind(): bool
     {
         return DB::table('seat_state')->whereColumn('fold_cursor_event_id', '<', 'head_event_id')->exists();
-    }
-
-    protected function advanceServerClock(int $seconds): void
-    {
-        Carbon::setTestNow(Carbon::now()->addSeconds($seconds));
     }
 
     // ── event builders ───────────────────────────────────────────────────────────────────────
@@ -497,30 +476,5 @@ abstract class FoldTestCase extends TestCase
             ->get()
             ->map(fn ($r) => ['from' => $r->from_render_state, 'to' => $r->to_render_state, 'cause' => $r->cause])
             ->all();
-    }
-
-    protected function counter(string $name, ?int $seatRef = null): int
-    {
-        return (int) (DB::table('seat_counters')
-            ->where('seat_ref', $seatRef ?? $this->seatRef)->where('name', $name)->value('value') ?? 0);
-    }
-
-    protected function ulid(): string
-    {
-        $alphabet = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
-        $out = '';
-
-        for ($i = 0; $i < 26; $i++) {
-            $out .= $alphabet[random_int(0, 31)];
-        }
-
-        return $out;
-    }
-
-    protected function wireTime(int $ms): string
-    {
-        return (new \DateTimeImmutable('@'.intdiv($ms, 1000), new \DateTimeZone('UTC')))
-            ->modify('+'.($ms % 1000).' milliseconds')
-            ->format('Y-m-d\TH:i:s.v\Z');
     }
 }

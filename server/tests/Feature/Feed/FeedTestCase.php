@@ -180,12 +180,6 @@ abstract class FeedTestCase extends SweepTestCase
         return Clock::toMs(Clock::sql(now()));
     }
 
-    protected function globalCounter(string $name): int
-    {
-        return (int) (DB::table('global_counters')
-            ->where('name', $name)->value('value') ?? 0);
-    }
-
     /**
      * Provision a SECOND seat and drive it, so every "the rest of the fleet is untouched" control
      * has a fleet to be untouched.

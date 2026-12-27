@@ -40,12 +40,12 @@ class AtD4_9ADeclarationIsMappedAndAPinOrRefusalOutranksItTest extends BoardTask
         // Poll 1: mapped from the declaration, and the card read in the same poll writes its row.
         $this->assertSame(0, $this->poll()[0]);
         $this->assertSame([14, 'declared'], $this->mapping());
-        $this->assertSame(1, $this->seatCounter(LinkPass::MAPPED));
+        $this->assertSame(1, $this->counter(LinkPass::MAPPED));
         $this->assertSame(9234, (int) ($this->boardRow()['card_id'] ?? 0), 'the same poll did not write the new mapping\'s row');
 
         // Poll 2: the same declaration is already done — nothing written, nothing counted.
         $this->assertSame(0, $this->poll()[0]);
-        $this->assertSame(1, $this->seatCounter(LinkPass::MAPPED), 'an unchanged declaration was mapped again');
+        $this->assertSame(1, $this->counter(LinkPass::MAPPED), 'an unchanged declaration was mapped again');
 
         // The operator pins 15: the row goes in that transaction, and poll 3 leaves 15 standing.
         $this->assertSame(0, $this->seatBoardUser(['--board-user' => '15']));
@@ -64,10 +64,10 @@ class AtD4_9ADeclarationIsMappedAndAPinOrRefusalOutranksItTest extends BoardTask
         $this->assertSame(0, $this->seatBoardUser(['--refuse' => true]));
         $this->assertSame([null, 'refused'], $this->mapping());
         $this->assertNull($this->boardRow());
-        $mapped = $this->seatCounter(LinkPass::MAPPED);
+        $mapped = $this->counter(LinkPass::MAPPED);
         $this->assertSame(0, $this->poll()[0]);
         $this->assertSame([null, 'refused'], $this->mapping(), 'the pass filled a refused seat');
-        $this->assertSame($mapped, $this->seatCounter(LinkPass::MAPPED));
+        $this->assertSame($mapped, $this->counter(LinkPass::MAPPED));
         $this->assertNull($this->boardRow());
     }
 
@@ -92,7 +92,7 @@ class AtD4_9ADeclarationIsMappedAndAPinOrRefusalOutranksItTest extends BoardTask
 
         $this->assertSame([null, null], $this->mapping());
         foreach ([LinkPass::MAPPED, LinkPass::CLEARED, LinkPass::CONFLICT, LinkPass::UNKNOWN_USER] as $c) {
-            $this->assertSame(0, $this->seatCounter($c), $c.' moved for a seat that declares nothing');
+            $this->assertSame(0, $this->counter($c), $c.' moved for a seat that declares nothing');
         }
         $this->assertNull($this->boardRow());
     }
