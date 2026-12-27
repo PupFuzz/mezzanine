@@ -235,7 +235,7 @@ trait DrivesAShippedClientModule
     }
 
     /**
-     * A copy of the shipped modules with one anchored edit applied — the planted control's
+     * A copy of the shipped modules with each anchored edit applied in turn — the planted control's
      * subject. Returns the directory to hand `probe()`.
      *
      * ⛔ IT COPIES THE WHOLE `public/js` TREE, LAYOUT AND ALL, not one directory's `.js`. A
@@ -245,11 +245,10 @@ trait DrivesAShippedClientModule
      * that reds for the wrong reason is not a control.
      *
      * @param  array{0: string, 1: string, 2: string}  $edit  [file, anchor, replacement]
+     * @param  array{0: string, 1: string, 2: string}  ...$more  further edits to the same copy
      */
-    protected function mutatedModules(array $edit): string
+    protected function mutatedModules(array $edit, array ...$more): string
     {
-        [$file, $anchor, $replacement] = $edit;
-
         $dir = (string) tempnam(sys_get_temp_dir(), 'client');
         unlink($dir);
         mkdir($dir);
@@ -263,17 +262,19 @@ trait DrivesAShippedClientModule
         $relative = trim(substr($this->moduleDir(), strlen($root)), DIRECTORY_SEPARATOR);
         $moduleDir = $dir.DIRECTORY_SEPARATOR.$relative;
 
-        $target = $moduleDir.DIRECTORY_SEPARATOR.$file;
-        $original = (string) file_get_contents($target);
+        foreach ([$edit, ...$more] as [$file, $anchor, $replacement]) {
+            $target = $moduleDir.DIRECTORY_SEPARATOR.$file;
+            $original = (string) file_get_contents($target);
 
-        $this->assertSame(
-            1,
-            substr_count($original, $anchor),
-            "the control's anchor is not in {$file} exactly once — it has been renamed, so this "
-            .'control would mutate nothing and pass against unmodified code',
-        );
+            $this->assertSame(
+                1,
+                substr_count($original, $anchor),
+                "the control's anchor is not in {$file} exactly once — it has been renamed, so this "
+                .'control would mutate less than it claims, and could pass against unmodified code',
+            );
 
-        file_put_contents($target, str_replace($anchor, $replacement, $original));
+            file_put_contents($target, str_replace($anchor, $replacement, $original));
+        }
 
         return $moduleDir;
     }

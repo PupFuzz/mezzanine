@@ -647,25 +647,10 @@ class ACharacterTakesARestroomBreakTest extends TestCase
 
     // ── RED ───────────────────────────────────────────────
 
-    /** A copy of the shipped tree with each `[file, anchor, replacement]` applied, every anchor found exactly once. */
-    private function planted(array ...$edits): string
-    {
-        $dir = $this->mutatedModules(array_shift($edits));
-
-        foreach ($edits as [$file, $anchor, $replacement]) {
-            $target = $dir.DIRECTORY_SEPARATOR.$file;
-            $original = (string) file_get_contents($target);
-            $this->assertSame(1, substr_count($original, $anchor), "the plant's anchor is not in {$file} exactly once");
-            file_put_contents($target, str_replace($anchor, $replacement, $original));
-        }
-
-        return $dir;
-    }
-
     /** RED — the bubble over the empty chair (card#12994): the away desk drawn keeping its task bubble. */
     public function test_red_the_bubble_over_the_empty_chair(): void
     {
-        $dir = $this->planted([self::IN_FLIGHT, "    return Object.freeze({ ...model, character: false, pose: 'empty-chair', bubble: null, held: null });",
+        $dir = $this->mutatedModules([self::IN_FLIGHT, "    return Object.freeze({ ...model, character: false, pose: 'empty-chair', bubble: null, held: null });",
             "    return Object.freeze({ ...model, character: false, pose: 'empty-chair', held: null });"]);
 
         $this->assertNotSame([], array_filter($this->busyDefects($dir), static fn ($d) => str_contains($d, 'draws its task bubble while its walker is away')),
