@@ -18,7 +18,7 @@ under `## [Unreleased]` here, or that carries a malformed note. **R5** holds thi
 `1 MiB − the bytes it grew in the last 14 days`, so it reds while there is still time to archive
 released sections rather than after the contents API has begun returning it empty. **R6**
 (card#9707) compares a release PR against `dev`, so a release cannot quietly ship with fewer
-notes or cards than `dev` holds; it accepts the release deleting a note only when that note's line
+notes than `dev` holds; it accepts the release deleting a note only when that note's line
 is in the release's copy of this file. **R7** (card#9814) refuses a release PR whose copy of this
 file carries more than two released sections, and so enforces the archiving below. **R9**
 (card#12935) refuses a release PR that leaves a note in `docs/changelog.d/` unassembled.

@@ -46,7 +46,7 @@ also WARNS off it):
     `Unreleased` is precisely the not-yet-released state).
   * R6 — CURRENT WITH THE INTEGRATION BRANCH, or saying what it leaves out. The release
     head's CONTENT equals `origin/dev`'s, modulo the release's own two edits (`VERSION` and
-    `docs/CHANGELOG.md`), and the changelog edit does not DROP a card `dev` holds. Residue is
+    `docs/CHANGELOG.md`) and the changelog notes it assembled into the second. Residue is
     permitted, but only DECLARED: a `Release-excludes:` line in the PR body naming exactly the
     residue and why. See WHY R6 EXISTS and ⛔ R6 IS NOT AN ANCESTRY TEST below.
   * R7 — RELEASE FLOW STEP 13 WAS DONE. `docs/CHANGELOG.md` at the head carries at most TWO
@@ -193,7 +193,7 @@ R6'S ESCAPE HATCH IS A DECLARATION, NOT AN OPT-OUT, AND IT IS CHECKED FOR EQUALI
 release that deliberately excludes recent work is legitimate, so the rule is "current, or say
 what you are leaving out" and never "always current". The saying-so is a line in the PR body:
 
-    Release-excludes: <paths and/or card#NNNN tokens> — <reason>
+    Release-excludes: <paths> — <reason>
 
 and it must name EXACTLY the residue R6 measured. A hatch satisfied by any non-empty
 acknowledgement would be worth nothing — it would be a checkbox, and it would let a
@@ -341,7 +341,7 @@ Exit 1 = this PR breaks a rule — the author fixes the PR.
 Exit 2 = the guard COULD NOT MEASURE — missing `VERSION`, unreadable base rev, an unresolvable
          integration branch (R6), a run not given the PR body while R6 has residue to declare,
          unparseable semver, absent `docs/CHANGELOG.md`, no `## [Unreleased]` heading at the head
-         for R8 (any PR off the release path) or at the integration tip for R6b, a
+         for R8 (any PR off the release path), a
          `docs/changelog.d/` listing git cannot produce, a shallow clone R5 cannot measure
          growth in, an archive directory R7 cannot list (its one unmeasurable state off the
          release path — it reads no AUTHORITY there), or an authority that moved. Someone fixes
@@ -397,7 +397,7 @@ CHANGELOG_PATH = "docs/CHANGELOG.md"
 INTEGRATION_BRANCH = "dev"
 # The only two paths a release PR is EXPECTED to carry differently from the integration branch:
 # release flow steps 3 and 4 ARE these two edits. Step 4 also DELETES the fragments it assembled,
-# and R6a excuses each deletion only when the fragment's exact line is in the head's changelog
+# and R6 excuses each deletion only when the fragment's exact line is in the head's changelog
 # (`currency_residue`); every other differing path is residue.
 RELEASE_ARTIFACT_PATHS = (VERSION_PATH, CHANGELOG_PATH)
 # `docs/PLAN.md § 4` (card#12935): one changelog note per change, in its own file. The directory
@@ -803,18 +803,13 @@ def unreleased_region(text: str) -> str | None:
     """The lines under the first `## [Unreleased]` heading, up to the next level-2 heading.
 
     None means there is NO Unreleased heading — which is not "no bullets", it is a changelog
-    R8's and R6b's rules cannot be applied to, and the caller turns it into exit 2.
+    R8's rule cannot be applied to, and the caller turns it into exit 2.
     """
     lines = text.splitlines()
     span = cf.unreleased_span(lines)
     if span is None:
         return None
     return "\n".join(lines[span[0] + 1:span[1]])
-
-
-def bulleted_card_ids(region: str) -> set[str]:
-    """Card ids carrying a line-initial `- **card#N**` bullet in this region."""
-    return set(_BULLET_RE.findall(region))
 
 
 def check_changelog(text: str, version: str) -> list[str]:
@@ -862,12 +857,11 @@ def changed_paths(repo: Path, head_rev: str, other_rev: str) -> list[str]:
     return [ln for ln in r.stdout.splitlines() if ln.strip()]
 
 
-def currency_residue(paths: list[str], head_changelog: str, integration_region: str,
-                     head_frags: dict[str, bytes],
+def currency_residue(paths: list[str], head_changelog: str, head_frags: dict[str, bytes],
                      integration_frags: dict[str, bytes]) -> list[str]:
-    """R6's two measurements, composed into ONE set of residue tokens.
+    """R6's measurement: the paths that make the release head differ from the integration branch.
 
-    R6a — CONTENT. Every differing path, minus the release's own two edits. The name-diff is
+    Every differing path, minus the release's own two edits. The name-diff is
     SYMMETRIC on purpose and no direction test is applied: the release branch is cut FROM the
     integration branch, so a non-artifact difference is either `dev` moving after the cut (the
     harm card#9707 measured) or the release branch carrying a feature edit of its own — which
@@ -879,16 +873,6 @@ def currency_residue(paths: list[str], head_changelog: str, integration_region: 
     the cut is not in the head's changelog, and neither is the new text of a note `dev` edited
     after the cut, so both stay residue: the same harm card#9707 measured, now arriving as a file
     rather than as a bullet.
-
-    R6b — CARDS. R6a excuses `docs/CHANGELOG.md`, and that file is exactly where the named harm
-    hides: "four fewer cards than `dev` held" IS a changelog difference and nothing else, so
-    without R6b the one path the excuse covers would be the one path the defect travels on. So
-    every card bulleted under the integration branch's `## [Unreleased]` must be bulleted
-    SOMEWHERE in the head's changelog. Not scoped to `[Unreleased]` at the head, deliberately:
-    release flow step 4 moves those entries under the new version's heading, so a scoped rule
-    would red every correctly-executed release. (Since card#12935 R8 keeps `dev`'s
-    `[Unreleased]` empty, so R6b finds nothing there in the normal state; the notes it held
-    before are R6a's ⭐ case above.)
     """
     head_lines = set(head_changelog.splitlines())
     prefix = FRAGMENT_DIR + "/"
@@ -903,9 +887,7 @@ def currency_residue(paths: list[str], head_changelog: str, integration_region: 
             return False
         return cf.is_fragment_name(name) and line in head_lines
 
-    residue = sorted(p for p in paths if p not in RELEASE_ARTIFACT_PATHS and not assembled(p))
-    dropped = bulleted_card_ids(integration_region) - bulleted_card_ids(head_changelog)
-    return residue + [f"card#{c}" for c in sorted(dropped, key=int)]
+    return sorted(p for p in paths if p not in RELEASE_ARTIFACT_PATHS and not assembled(p))
 
 
 def parse_release_excludes(body: str | None) -> tuple[set[str] | None, list[str], list[str]]:
@@ -930,7 +912,7 @@ def parse_release_excludes(body: str | None) -> tuple[set[str] | None, list[str]
         if not sep or not reason.strip():
             problems.append(
                 f"R6 declaration: `{EXCLUDES_KEYWORD}{spec}` gives no reason. The form is "
-                f"`{EXCLUDES_KEYWORD} <paths and/or card#NNNN tokens> — <why>`, with an em "
+                f"`{EXCLUDES_KEYWORD} <paths> — <why>`, with an em "
                 f"dash: a release that leaves work out says WHY, and a bare list is the blanket "
                 f"acknowledgement this hatch exists in order not to be.")
             continue
@@ -1478,24 +1460,8 @@ def run(args) -> int:
                   f"(`.github/workflows/release-pr-guard.yml`, 'Fetch the integration branch "
                   f"tip'). R6 exits 2 rather than passing: a release gate that cannot see the "
                   f"branch it is comparing against must red."))
-        integration_raw = read_bytes_at(repo, integration_sha, CHANGELOG_PATH)
-        if integration_raw is None:
-            raise Unmeasurable(
-                f"{CHANGELOG_PATH} does not exist at the `{INTEGRATION_BRANCH}` tip "
-                f"({integration_sha[:7]}), so R6b cannot ask which cards that branch holds. "
-                f"That is a broken integration branch, not a release this guard can certify.")
-        integration_changelog = decode_changelog(
-            integration_raw, f"`{INTEGRATION_BRANCH}` tip ({integration_sha[:7]})")
-        integration_region = unreleased_region(integration_changelog)
-        if integration_region is None:
-            raise Unmeasurable(
-                f"{CHANGELOG_PATH} at the `{INTEGRATION_BRANCH}` tip ({integration_sha[:7]}) "
-                f"has no `{UNRELEASED_HEADING}` heading. R6b asks which cards that section "
-                f"holds, so with no such heading the rule cannot be applied at all — which is a "
-                f"broken changelog on the integration branch, not a release that satisfies it "
-                f"({CHANGELOG_CANON_DOC}).")
         residue = currency_residue(changed_paths(repo, head_sha, integration_sha),
-                                   changelog, integration_region, head_frags,
+                                   changelog, head_frags,
                                    fragments_at(repo, integration_sha))
         residue_desc = (", ".join(residue) if residue
                         else "none — the head carries what that branch carries")
