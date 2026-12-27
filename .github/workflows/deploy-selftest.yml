@@ -2,7 +2,7 @@
 #
 # WHAT IT DOES. Runs `bin/deploy.selftest.sh` over this checkout: every precondition refusal, the
 # down-and-stay-down path, the anti-"bare re-run" guard, the daemon restarts and the load-bearing
-# cache order, each against a throwaway git fixture with php/php-fpm/composer/npm/crontab/curl
+# cache order, each against a throwaway git fixture with php/php-fpm/composer/crontab/curl
 # stubbed on PATH — and the daemon restart itself run for real (flock, fuser, setsid, kill) against
 # stub daemons inside the temp dir. It deploys nothing and reaches no host; the prod host (docs/PLAN.md
 # D-08) has never been deployed to.

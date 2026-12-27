@@ -16,7 +16,7 @@
 #         makes fail after a set number of calls; and git, behind one that makes two of its answers
 #         unreadable) against stub daemons holding locks inside the temp dir, so
 #         "the old process is gone and a new one holds the lock" is observed, not merely recorded.
-#   STUB: php (and the daemons it runs), php-fpm<minor>, composer, npm, crontab, curl, id, cgi-fcgi — on PATH,
+#   STUB: php (and the daemons it runs), php-fpm<minor>, composer, crontab, curl, id, cgi-fcgi — on PATH,
 #         recording every call to $CALL_LOG. The crontab stub reads and writes one file per fixture;
 #         the php-fpm stub prints a phpinfo whose opcache values each case sets, beside a fixture
 #         php-fpm.conf and pool directory shaped like the Virtualmin sandbox's.
@@ -56,7 +56,9 @@
 #     fleet.reload left alone — and the same run with the release's kill cut out, where it survives;
 #   - the host's version floors (card#9616): the bash floor moved above this host's bash on the SERVING
 #     copy and, separately, on the TARGET release alone — each beside the same fixture at a floor this
-#     bash meets; and the release's lockfileVersion against npm 6.14.0 and npm 9.2.0;
+#     bash meets;
+#   - a deploy that needs no Node tools (card#15923): every case here runs with no npm, node or npx on PATH and
+#     a release that has no lockfile, and one full run has all three on PATH, recording, and calls none;
 #   - MEZZ_REMOTE (card#9832): a credential-bearing URL refused WITHOUT the value reaching the output,
 #     beside a remote NAMED with that same string, which deploys and prints it — so the absence is a
 #     measurement rather than a needle the output could never have carried; `backup@nas`, a legal
@@ -209,6 +211,9 @@ host_path_dirs() { local d; local IFS=:; for d in $1; do case "$d" in /*) [ -d "
 # `ln` refuses a name already linked, so the first directory on PATH to hold a command is the one it runs from.
 while IFS= read -r d; do ln -s -t "$T/host" "$d"/* 2>/dev/null; done < <(host_path_dirs "$PATH")
 rm -f "$T/host/crontab"
+# Nor is npm, node or npx, whether or not this machine has them: the deploy needs no Node tools, so a step that
+# calls one fails every full run here, and a gate that asks for one refuses every fixture (card#15923).
+rm -f "$T/host/npm" "$T/host/node" "$T/host/npx"
 
 # THE TRIPWIRE (card#11575): the md5 of this user's real `crontab -l` at the start, compared at the end
 # (§ THE REAL CRONTAB, at the bottom). Read with the real binary by absolute path — the one crontab call
@@ -277,25 +282,14 @@ fi
 exit 0
 STUB
 } > "$T/bin/php"
-for c in composer npm; do
-cat > "$T/bin/$c" <<STUB
+cat > "$T/bin/composer" <<'STUB'
 #!/usr/bin/env bash
-printf '$c %s\n' "\$*" >> "\$CALL_LOG"
-# \`npm --version\` is A1c's read of THIS HOST's npm, which A12 holds to the floor the release's
-# lockfile implies (card#9616). The stub answers it from a knob, and can fail it. composer is never
-# asked its version by this script — A6 reads the floor out of the release, not out of composer.
-if [ "$c" = npm ] && [ "\${1:-}" = --version ]; then
-  if [ "\${STUB_NPM_VERSION_RC:-0}" -ne 0 ]; then
-    echo "stub npm: cannot determine version" >&2; exit "\$STUB_NPM_VERSION_RC"
-  fi
-  printf '%s\n' "\${STUB_NPM_VERSION:-9.2.0}"; exit 0
-fi
-if [ -n "\${STUB_FAIL_RE:-}" ] && printf '$c %s' "\$*" | grep -Eq "\$STUB_FAIL_RE"; then
-  echo "stub $c: forced failure" >&2; exit 1
+printf 'composer %s\n' "$*" >> "$CALL_LOG"
+if [ -n "${STUB_FAIL_RE:-}" ] && printf 'composer %s' "$*" | grep -Eq "$STUB_FAIL_RE"; then
+  echo "stub composer: forced failure" >&2; exit 1
 fi
 exit 0
 STUB
-done
 # php-fpm<minor>: its phpinfo, the FPM SAPI's view of opcache (A14). One script, one name per minor
 # the cases below run, so the binary deploy.sh derives from the host's PHP is always resolvable.
 cat > "$T/bin/php-fpm-stub" <<'STUB'
@@ -546,9 +540,6 @@ reset_stubs() {
   rm -f "$T/knobs/slow_fuser" "$T/knobs/mktemp_passes" \
         "$T/knobs/bash_calls" "$T/knobs/git_remote_fail" "$T/knobs/mktemp_fill_after" \
         "$T/knobs/git_stderr_unreadable" "$T/knobs/clock" "$T/knobs/sleeps" "$T/knobs/polls"
-  # 9.2.0 is ABOVE the npm 7 the fixture's lockfileVersion 3 implies without BEING it, so a case
-  # that passes A12 here is not passing on an accidental exact match (card#9616).
-  export STUB_NPM_VERSION=9.2.0 STUB_NPM_VERSION_RC=0
   # The document root A14 reads a .user.ini from. Never the default ($HOME/public_html): on the host
   # this runs on that is a REAL vhost's, and a selftest that read it would not be hermetic.
   export MEZZ_DOCROOT="$T/docroot"; rm -rf "$MEZZ_DOCROOT"; mkdir -p "$MEZZ_DOCROOT"
@@ -631,7 +622,6 @@ mkfix() {
   printf '#!/usr/bin/env php\n' > "$SRC/server/artisan"
   printf '<?php return Application::configure()->withRouting(health: "/up")->create();\n' \
     > "$SRC/server/bootstrap/app.php"
-  printf '{"lockfileVersion":3}\n' > "$SRC/server/package-lock.json"
   # The REAL APP_URL rule, so A10c runs the class the application boots with (and a change that stops it
   # loading on its own reds the A10c controls).
   mkdir -p "$SRC/server/app/Support"
@@ -2139,10 +2129,6 @@ has   "a key written \`export KEY=\`: reported as written in a form this deploy 
 hasnt "a key written \`export KEY=\`: NOT reported as a key the host does not set" "does not set: DB_PASSWORD" "$OUT"
 hasnt "a key written \`export KEY=\`: no DB password is printed" "$FAKE_PW" "$OUT"
 
-no_lockfile() { rm -f "$1/server/package-lock.json"; }
-mkfix no_lock no_lockfile
-run_refusal "no npm lockfile" "package-lock.json is missing" --dry-run
-
 trust_star() {
   printf '<?php return Application::configure()->trustProxies(at: "*")->create();\n' \
     > "$1/server/bootstrap/app.php"
@@ -3417,11 +3403,10 @@ unlogged "the re-exec with no marker: the app is NEVER brought up" "artisan up"
 unset MEZZ_DEPLOY_IN_WINDOW
 
 # ══════════════════════════════════════════════════════════════════════════════════════════════
-section "card#9616 — the host's bash and npm, each refused BY NAME before anything is touched"
-# Until this card A1 asked only whether each tool was PRESENT (`command -v`), for all twelve. PHP was
-# the exception and still is: A6 has read the floor out of the release since card#9203. So a host whose
-# bash or npm was too old got PARTWAY IN — npm ≤ 6 failed `npm ci` in phase B with the site
-# already down, and a bash below 4.4 DIED on `"${ref_note[@]}"` at A7's refusal, exiting 1
+section "card#9616 — the host's bash, refused BY NAME before anything is touched"
+# For every other tool but PHP, whose floor A6 reads out of the release, A1 asks only whether it is
+# PRESENT (`command -v`). With no floor on bash, a host whose bash is too old gets PARTWAY IN: a bash
+# below 4.4 DIES on `"${ref_note[@]}"` at A7's refusal, exiting 1
 # with no ⛔ banner and no "Nothing was changed" promise — the code the exit table reserves for
 # "refused, nothing was touched", reached by a death.
 #
@@ -3466,14 +3451,14 @@ eq "ver_ge: 4.4 meets 4.4" meets "$(bash_pred 4.4 4.4)"
 # ── ver_ge: the fields, and the operands it will not compare (card#9984) ───────────────────────
 # The split behind this predicate no longer goes through a here-string (bin/deploy.sh states why).
 # These hold the REPLACEMENT to the same field semantics the old one had — A6 hands it three-field
-# PHP versions and A12 hands it a bare major, so neither shape is incidental.
+# PHP versions, and a bare `0` for a PHP it could not read, so neither shape is incidental.
 eq "ver_ge: the third field is compared too" below "$(bash_pred 8.4.1 8.4.2)"
 eq "ver_ge: a field the operand does not have reads as 0, so 8.4 is below 8.4.2" below "$(bash_pred 8.4 8.4.2)"
 eq "ver_ge: …and 8.4 therefore MEETS 8.4.0" meets "$(bash_pred 8.4 8.4.0)"
 eq "ver_ge: a non-numeric suffix is truncated, so 8.5.0RC1 counts as its release" meets "$(bash_pred 8.5.0RC1 8.5.0)"
 eq "ver_ge: a leading-zero field is decimal and not octal (4.09 is 4.9)" meets "$(bash_pred 4.09 4.9)"
-eq "ver_ge: a bare major is a floor of its own — A12 compares npm against \`7\`" meets "$(bash_pred 9.2.0 7)"
-eq "ver_ge: …and npm 6.14.0 is below that same bare 7" below "$(bash_pred 6.14.0 7)"
+eq "ver_ge: a bare major is a floor of its own — 9.2.0 meets \`7\`" meets "$(bash_pred 9.2.0 7)"
+eq "ver_ge: …and 6.14.0 is below that same bare 7" below "$(bash_pred 6.14.0 7)"
 
 # ⛔ AND THE OPERANDS A COMPARISON CANNOT BE MADE OUT OF — the fails-open half of card#9984, driven
 # straight into the predicate with the VALUES that produce it. Until that card each of these
@@ -3537,7 +3522,7 @@ has "raised bash floor: says the SERVING copy's own floor was met, so the operat
   "This copy's own floor ($BASH_FLOOR_HERE) was met — A1 checked it." "$OUT"
 has "raised bash floor: says why a floor the serving copy does not declare still binds" \
   "re-execs THAT release's bin/deploy.sh" "$OUT"
-unlogged "raised bash floor: npm ci never ran" "npm ci"
+unlogged "raised bash floor: composer install never ran" "composer install"
 # The control, one variable away: the same deploy with the release's floor AT this host's own bash.
 floor_at_host() { sed -i "s/^BASH_FLOOR=.*/BASH_FLOOR=$HOST_BASH_MM/" "$1/bin/deploy.sh"; }
 mkfix bash_at_target_floor floor_at_host
@@ -3599,58 +3584,10 @@ eq "bash_floor_is_version: a leading v is not a version" not "$(floor_ok v4.4)"
 eq "bash_floor_is_version: a leading dot is not a version" not "$(floor_ok '.4')"
 eq "bash_floor_is_version: a trailing dot is not a version" not "$(floor_ok '4.')"
 
-# ── and the OTHER predicate, which is not a looser spelling of it (card#9984 r4) ───────────────
-# `ver_is_comparable` asks a different question of a HOST version: does every dot-field begin
-# with a digit? A1c holds `npm --version` to it. The two predicates are driven side by side
-# because the difference between them is what a future editor is most likely to get wrong —
-# a floor is exactly two numeric fields, a host version is two or more and may carry a suffix
-# `ver_ge` truncates on purpose.
-# ⚠ IT IS STRICTER THAN `ver_ge` NEEDS, deliberately: `ver_ge` reads three fields, so a fourth
-# that is not digit-led could not have been misread — it is never read. The cases below pin
-# that surplus as INTENDED rather than leaving it to look like an oversight; bin/deploy.sh's
-# header says why it is not narrowed to the first three.
-comparable() { env_lib "$T/none" ver_is_comparable "$1" >/dev/null 2>&1 && echo comparable || echo not; }
-eq "ver_is_comparable: an ordinary three-field version is" comparable "$(comparable 9.2.0)"
-eq "ver_is_comparable: two fields are enough" comparable "$(comparable 9.2)"
-eq "ver_is_comparable: a prerelease suffix is fine — ver_ge truncates it on purpose" \
-   comparable "$(comparable '9.2.0-pre.1')"
-eq "ver_is_comparable: …as is the RC form ver_ge's own header documents" comparable "$(comparable 8.5.0RC1)"
-# The shape A1c's old glob admitted: a field that STARTS with a non-digit, which ver_ge reads as 0.
-eq "ver_is_comparable: a non-numeric MIDDLE field is not (ver_ge would read it as 0)" \
-   not "$(comparable '9.x.5')"
-eq "ver_is_comparable: …the same shape lower down the range" not "$(comparable '6.x.9')"
-eq "ver_is_comparable: a bare major is not — A1c needs a dotted version" not "$(comparable 9)"
-eq "ver_is_comparable: a leading v is not" not "$(comparable v9.2)"
-eq "ver_is_comparable: a word is not" not "$(comparable banana)"
-eq "ver_is_comparable: an empty answer is not" not "$(comparable '')"
-eq "ver_is_comparable: an empty middle field is not" not "$(comparable '9..2')"
-eq "ver_is_comparable: a trailing dot is not" not "$(comparable '9.2.')"
-# ⛔ THE SURPLUS STRICTNESS, PINNED AS INTENDED. `ver_ge` reads three fields, so a FOURTH that is
-# not digit-led could not have been misread — it is never read. These are refused anyway, and
-# these cases exist so that the next reader finds a decision rather than an oversight, and so that
-# narrowing the predicate to the first three fields reds here rather than passing quietly.
-eq "ver_is_comparable: a non-numeric FOURTH field is refused, though ver_ge never reads it" \
-   not "$(comparable '1.0.0-alpha.beta')"
-eq "ver_is_comparable: …and semver build metadata likewise" not "$(comparable '9.2.0+build.abc')"
-# The twin, one field away: npm's own prerelease convention is `-<tag>.<number>`, so its fourth
-# field IS digit-led and is accepted — which is why the strictness costs nothing real.
-eq "ver_is_comparable: npm's own prerelease shape has a digit-led fourth field, and passes" \
-   comparable "$(comparable '7.0.0-beta.0')"
-eq "ver_is_comparable: …as does the one A1c's control deploys with" comparable "$(comparable '9.2.0-pre.1')"
-# ⛔ THE PREDICATES DISAGREE, ON PURPOSE, and these pin the disagreement so that neither can be
-# quietly swapped for the other: a bash floor may not carry a suffix or a third field, and a host
-# version may.
-eq "the two differ: 9.2.0 is a comparable host version…" comparable "$(comparable 9.2.0)"
-eq "…and is NOT a bash floor, which is exactly two fields" not "$(floor_ok 9.2.0)"
-eq "the two differ: 8.5.0RC1 is a comparable host version…" comparable "$(comparable 8.5.0RC1)"
-eq "…and is NOT a bash floor, which carries no suffix" not "$(floor_ok 8.5.0RC1)"
-eq "the two agree: a plain two-field version is both" comparable "$(comparable 4.4)"
-eq "…and a bash floor" version "$(floor_ok 4.4)"
-
 # ⭐ AND A1 NOW HOLDS THIS COPY'S OWN DECLARATION TO IT, BEFORE COMPARING ANYTHING (card#9984 r2).
 # A6b has always refused a non-version floor in the TARGET release; A1 handed its own straight to
 # `ver_ge`, whose leading-digit test is the right one for a predicate A6 gives three-field PHP
-# versions and A12 a bare `7`, and much too loose for a bash floor. MEASURED by DELETING A1's
+# versions, and much too loose for a bash floor. MEASURED by DELETING A1's
 # `bash_floor_is_version "$BASH_FLOOR" || refuse` guard — which is the mutation these cases red
 # on, runnable in this tree, where a SHA no published ref reaches would not be. Library-mode,
 # host bash 4.0, against a serving copy whose floor line was meant to read `4.4`:
@@ -3732,83 +3669,6 @@ run_refusal "a release with no bin/deploy.sh for the re-exec to run" "bin/deploy
 empty_deploy_sh() { : > "$1/bin/deploy.sh"; }
 mkfix bash_target_empty_deploy_sh empty_deploy_sh
 run_refusal "a release whose bin/deploy.sh is empty" "declares BASH_FLOOR='', which is not a version" --dry-run
-
-# ── npm — the floor the TARGET release's lockfile implies (A12) ────────────────────────────────
-mkfix npm_below_lockfile_floor; export STUB_NPM_VERSION=6.14.0
-run_refusal "npm 6.14.0 against a lockfileVersion 3 release" \
-  "npm 6.14.0 is below npm 7, which lockfileVersion 3 in server/package-lock.json at" --dry-run
-unlogged "npm 6.14.0: npm ci never ran" "npm ci"
-has "npm 6.14.0: says the failure was moved out of the window" "with the app already down" "$OUT"
-
-mkfix npm_at_lockfile_floor; export STUB_NPM_VERSION=7.0.0
-run --dry-run
-exits  "control: npm 7.0.0 is EXACTLY lockfileVersion 3's floor, and deploys" 0
-mkfix npm_above_lockfile_floor
-run --dry-run
-exits  "control: npm 9.2.0 deploys a lockfileVersion 3 release" 0
-has "control: says which floor it held npm to, and where that floor came from" \
-  "ok — npm 9.2.0 meets npm 7, which lockfileVersion 3 in server/package-lock.json at" "$OUT"
-logged "control: the host's npm really was asked for its version" "npm --version"
-
-# READ FROM THE TARGET TREE: the serving release's lockfile is v2, the release being deployed moves to
-# v3. A gate reading the CHECKOUT's lockfile refuses for the wrong version here.
-lockfile_v2() { printf '{\n    "name": "server",\n    "lockfileVersion": 2,\n    "requires": true\n}\n' > "$1/server/package-lock.json"; }
-lockfile_v3() { printf '{\n    "name": "server",\n    "lockfileVersion": 3,\n    "requires": true\n}\n' > "$1/server/package-lock.json"; }
-mkfix npm_target_raises_lockfile lockfile_v3 lockfile_v2; export STUB_NPM_VERSION=6.14.0
-run_refusal "a release that moves its lockfile to v3, on npm 6.14.0" \
-  "npm 6.14.0 is below npm 7, which lockfileVersion 3 in server/package-lock.json at" --dry-run
-# …and the other way round: a v2 release is one this gate has no npm floor for.
-mkfix npm_target_lockfile_v2 lockfile_v2
-run_refusal "a lockfileVersion 2 release" \
-  "declares lockfileVersion '2', which A12 cannot map to an npm floor" --dry-run
-
-lockfile_unmapped() { printf '{\n    "name": "server",\n    "lockfileVersion": 4\n}\n' > "$1/server/package-lock.json"; }
-mkfix npm_lockfile_unmapped lockfile_unmapped
-run_refusal "a lockfileVersion this gate has no npm floor for" \
-  "declares lockfileVersion '4', which A12 cannot map to an npm floor" --dry-run
-lockfile_versionless() { printf '{\n    "name": "server"\n}\n' > "$1/server/package-lock.json"; }
-mkfix npm_lockfile_versionless lockfile_versionless
-run_refusal "a lockfile with no lockfileVersion at all" \
-  "declares lockfileVersion '(none)', which A12 cannot map to an npm floor" --dry-run
-# …and an EMPTY lockfile declares no version either.
-lockfile_empty() { : > "$1/server/package-lock.json"; }
-mkfix npm_lockfile_empty lockfile_empty
-run_refusal "an empty server/package-lock.json" \
-  "declares lockfileVersion '(none)', which A12 cannot map to an npm floor" --dry-run
-
-mkfix npm_version_fails; export STUB_NPM_VERSION_RC=1
-run_refusal "an npm that cannot answer --version" "\`npm --version\` exited 1" --dry-run
-has "npm --version failed: says what is NOT established, rather than assuming a version" \
-  "is NOT established" "$OUT"
-mkfix npm_version_garbage; export STUB_NPM_VERSION='not a version'
-run_refusal "an npm whose --version is not a version" \
-  "\`npm --version\` printed 'not a version', which is not a version" --dry-run
-
-# ⛔ AND ONE IT COULD READ ONLY AS FAR AS IT PARSES — A1c's own copy of the shape this card
-# refuses everywhere else, and the FOURTH copy of `[0-9]*.[0-9]*`, left behind when the other
-# three were consolidated (card#9984 r4). `9.x.5` begins with a digit and has a digit after a
-# dot, so the old glob passed it, and A12 then compared it as 9.0.5 — a number this host never
-# reported. Restore that glob in place of A1c's `ver_is_comparable` call to watch these red.
-# ⚠ THE VERDICT DOES NOT CHANGE at the floors A12 can produce today (its lockfileVersion case
-# yields the bare major `7` or nothing, so only the first field decides). That is why this is the
-# predicate's job and not a comment: nothing re-checks that luck, and the next floor with a minor
-# would let the substitution decide the gate.
-mkfix npm_version_partly_readable; export STUB_NPM_VERSION='9.x.5'
-run_refusal "an npm --version this deploy can read only as far as it parses" \
-  "\`npm --version\` printed '9.x.5', which is not a version" --dry-run
-# ⚠ THE NEEDLE MUST LIVE ON ONE LINE: `refuse` prints each argument as its own indented line, so
-# a phrase spanning two of them is never found. Measured — this assertion reded on exactly that.
-has "a partly-readable npm version: says it will not compare one read only as far as it parses" \
-  "read only as far as it parses" "$OUT"
-hasnt "a partly-readable npm version: no npm floor verdict it never reached" "is below npm" "$OUT"
-# The twin, one variable away: a PRERELEASE suffix is NOT this shape and must still deploy —
-# `ver_ge` truncating it is documented and deliberate, and refusing it would strand a host that
-# can install the lockfile perfectly well.
-mkfix npm_version_prerelease; export STUB_NPM_VERSION='9.2.0-pre.1'
-run --dry-run
-exits  "control: an npm whose version carries a prerelease suffix deploys" 0
-has "control: and it was compared as its release, not refused" \
-  "ok — npm 9.2.0-pre.1 meets npm 7" "$OUT"
 
 # ── the floor's DENOMINATOR: the other empty-array sites, each reached by a fixture ────────────
 # ⛔ THE BACKSTOP HAD A DENOMINATOR OF ONE. The header of bin/deploy.sh declares the rule "a new
@@ -4076,9 +3936,8 @@ has "full run: the proof names the new pids alive a settle later" "started after
 has "full run: PHP-FPM was not reloaded, and says what replaced it" "since the last code write" "$OUT"
 eq  "full run: lock and log files leave the checkout clean (git-ignored)" "" "$(git -C "$ROOT" status --porcelain)"
 before "order: down before anything is built"           "artisan down" "composer install"
-before "order: composer before npm"                     "composer install" "npm ci"
-before "order: npm ci before migrate"                   "npm ci" "artisan migrate"
-unlogged "full run: runs no npm script — server/package.json declares none" "npm run"
+before "order: composer install before migrate"         "composer install" "artisan migrate"
+eq  "control: this run had no npm, node or npx on PATH, so the exit 0 above needed none" "" "$(command -v npm node npx)"
 before "order: caches CLEARED before migrate"           "optimize:clear" "artisan migrate"
 before "order: migrate before the caches are rebuilt"   "artisan migrate" "config:cache"
 before "order: config:cache first of the four"          "config:cache" "route:cache"
@@ -4092,6 +3951,27 @@ no_shell_death "full run" "$OUT"
 hasnt "full run leaks no APP_KEY"                       "$FAKE_KEY" "$OUT"
 hasnt "full run leaks no DB password"                   "$FAKE_PW"  "$OUT"
 hasnt "full run never mentions systemctl"               "systemctl" "$OUT"
+
+section "NO NODE TOOLS — a deploy never calls npm, node or npx, even where a host has them (card#15923)"
+# THE FULL RUN shows a deploy completing with none of the three on PATH. This one puts all three there, recording,
+# and gives the release this repository's own package.json and lockfile, so a step that ran only where a tool or a
+# lockfile is present would be seen.
+mkdir -p "$T/nodebin"
+for c in npm node npx; do
+cat > "$T/nodebin/$c" <<STUB
+#!/usr/bin/env bash
+printf '$c %s\n' "\$*" >> "\$CALL_LOG"
+STUB
+chmod +x "$T/nodebin/$c"
+done
+with_node_files() { cp "$REPO/server/package.json" "$REPO/server/package-lock.json" "$1/server/"; }
+mkfix node_tools_present with_node_files
+: > "$CALL_LOG"; PATH="$T/nodebin:$PATH" npm probe
+logged "control: an npm on this PATH is recorded when it is called" "^npm probe$"
+PATH="$T/nodebin:$PATH" run
+exits    "Node tools on PATH: exit 0"                       0
+has      "Node tools on PATH: reports success"              "✔ DEPLOYED" "$OUT"
+unlogged "Node tools on PATH: npm, node and npx never called" "^\(npm\|node\|npx\) "
 
 section "THE OPCACHE WAIT — seen to fail against a release that skips it"
 # revalidate_freq=3 and no daemon settle, so the wait's is the only sleep of whole seconds that is not 0. The mutant

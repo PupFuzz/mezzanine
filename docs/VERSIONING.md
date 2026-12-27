@@ -371,33 +371,27 @@ command. The rule is cheap; the failure is not recoverable in the moment you not
    that says nothing about a target has not said "nothing to do" about it.
    Where the verdict states what a host must satisfy, **derive the floors from the gates that
    enforce them — never copy a number into the notes, and never restate a mapping.**
-   `bin/deploy.sh` declares the bash floor and reads its own declaration; A12 owns the mapping
-   from a lockfile format to an npm floor and is the only thing that should ever state that
-   floor; `tools/verify-php-floor.py` is the PHP one's reader. Run from the repo root of the tree
+   `bin/deploy.sh` declares the bash floor and reads its own declaration;
+   `tools/verify-php-floor.py` is the PHP one's reader. Run from the repo root of the tree
    being released:
 
    ```
    ( . ./bin/deploy.sh >/dev/null
-     rev=HEAD                                   # or a release's sha — BOTH lines below then speak for that tree
+     rev=HEAD                                   # or a release's sha — the bash line then speaks for that tree
      floor=$(git show "$rev":bin/deploy.sh | bash_floor_declared)
      [ -n "$floor" ] \
        && echo "bash floor declared by $rev: $floor" \
-       || echo "NO BASH FLOOR READ AT $rev — a failed read, never 'that tree has no floor'" >&2
-     gate_a12_asset_lockfile "$rev" "$(npm --version)" )
+       || echo "NO BASH FLOOR READ AT $rev — a failed read, never 'that tree has no floor'" >&2 )
    python3 tools/verify-php-floor.py
    ```
 
-   A12's line names the npm floor and the lockfile version it came from, so **the note quotes that
-   line rather than a number**. ⚠ `npm_lockfile_version` is NOT that floor — it prints the
-   lockfile's own `lockfileVersion`, a file-format number, and a note that carries it as a host
-   requirement asks for an npm that does not exist. The gate needs a checkout that HAS `$rev` (it
-   reads the tree out of the object database, not off disk) and an `npm` on the machine, only so
-   there is a version to compare against.
+   **A server needs no Node tools for a deploy**, so the notes state no Node or npm requirement. The bash
+   line needs a checkout that HAS `$rev` (it reads the tree out of the object database, not off disk).
 
    ⚠ **`verify-php-floor.py` is the odd one out: it reads the CHECKOUT, never a rev** — its only
-   input is `--root <directory>`. So the first two lines speak for whatever `$rev` you name, and
+   input is `--root <directory>`. So the bash line speaks for whatever `$rev` you name, and
    the PHP line speaks for the files on disk; **be checked out on the tree you are releasing** and
-   all three agree. Ask about a release you are not checked out on and the PHP line is answering
+   the two agree. Ask about a release you are not checked out on and the PHP line is answering
    about a different tree.
 
    ⚠ **The bash line tests the VALUE, not itself, and that is the whole reason it is written the
@@ -415,17 +409,15 @@ command. The rule is cheap; the failure is not recoverable in the moment you not
    nothing) and `git ls-tree --name-only <rev> -- ':(literal)bin/deploy.sh'` (empty = the file is
    not in that tree at all).
 
-   ⛔ **Where the rev does not carry `bin/deploy.sh`, git's own error REPLACES the refusal and
-   A12's line does not print either.** Sourcing `bin/deploy.sh` sets `set -Eeuo pipefail` in the
+   ⛔ **Where the rev does not carry `bin/deploy.sh`, git's own error REPLACES the refusal.**
+   Sourcing `bin/deploy.sh` sets `set -Eeuo pipefail` in the
    CALLING shell — its header says so — so a `git show` that cannot resolve the path fails the
-   assignment and the subshell ABORTS right there, before the `||` and before the gate. The
-   earliest tags are that case. A12 can also refuse on its own (a tree with no
-   `server/package-lock.json`), printing its `⛔ REFUSED` banner instead of its ok-line and
-   exiting the subshell the same way. Fewer lines, same verdict: anything short of three is
+   assignment and the subshell ABORTS right there, before the `||`. The
+   earliest tags are that case. Fewer lines, same verdict: anything short of two is
    FAILED, and the stderr text says which of these it was.
 
    ⛔ **Keep stderr. Never `2>&1` or `2>/dev/null` here**, and read the block as FAILED unless
-   **all three** lines printed — the bash floor, A12's npm line, and the PHP floor line. One
+   **both** lines printed — the bash floor and the PHP floor line. One
    missing line is a failure, not a floor that does not apply, and **the exit status is not the
    tell**: the missing line and the refusal on stderr are.
    `bin/deploy.sh` sources `bin/supervision.sh` from beside itself,

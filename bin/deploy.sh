@@ -75,8 +75,6 @@
 #     bash   `BASH_FLOOR` below, and the floor the RELEASE BEING DEPLOYED declares on its own copy
 #            of that line (A1, A6b). The value is MEASURED, not read off the constructs; the block
 #            that declares it says how, and what each measurement answered.
-#     npm    at least what the RELEASE's `server/package-lock.json` `lockfileVersion` implies, per
-#            npm's own documentation (A1c reads the host's, A12 makes the comparison).
 #     PHP    satisfies the RELEASE's `server/composer.json` `require.php` (A6), and FPM's opcache
 #            will re-read changed code (A14).
 #   Every one of them is read out of the TARGET tree as well as, or rather than, out of this checkout,
@@ -1858,8 +1856,8 @@ daemon_timings() {
 # php_require_constraint — read `require.php` from composer.json on stdin; print nothing if it
 # is not there. Scoped to the TOP-LEVEL `require` object on purpose: `require-dev` and a
 # `config.platform.php` both carry a `"php"` key and neither of them is the floor.
-# It reads to the END rather than exiting at the first hit, as npm_lockfile_version does and for
-# the reason text_matches states (card#11562): A6 feeds it composer.json through a pipe.
+# It reads to the END rather than exiting at the first hit, for the
+# reason text_matches states (card#11562): A6 feeds it composer.json through a pipe.
 php_require_constraint() {
   awk '
     /^[ \t]*"require"[ \t]*:/ && !seen { inreq = 1; seen = 1; next }
@@ -1891,12 +1889,12 @@ php_require_constraint() {
 # RETURN VALUE a caller could read: every call site is `… || refuse` or `if ! …`, so a non-zero
 # status means "below the floor" there and the NEXT caller added would inherit that same two-valued
 # reading. The answer therefore does not come back at all — it exits through `refuse`, by name, the
-# way A1c refuses an `npm --version` that is not a version rather than reading it as a version of
+# way A6b refuses a declared floor that is not a version rather than reading it as a version of
 # nothing. `refuse`, not `not_established`: that one is for a precondition that can fail on EITHER side
 # of the maintenance window, and every caller of this runs only from `phase_a`, which `main` calls only
 # when POST_CHECKOUT_SHA is empty.
 # ⇒ THIS PREDICATE IS NOT TOTAL. A future caller that wants a soft answer for a string that may not
-# be a version establishes that itself first, as A1c, A6 and A6b each already do for their floors.
+# be a version establishes that itself first, as A1, A6 and A6b each already do for their floors.
 #
 # ⛔ AND NO HERE-STRING, WHICH IS WHAT THE SPLIT BELOW IS FOR. Both operands used to be read with
 # `IFS=. read -r -a a <<< "$1"`, and a here-string is a TEMPORARY FILE on every bash below 5.1 —
@@ -1942,10 +1940,10 @@ ver_ge() {
     "" \
     "Called through: ${FUNCNAME[*]}." \
     "" \
-    "The operands are this host's own versions (\`\$BASH_VERSINFO\`, \`php -r 'echo PHP_VERSION;'\`," \
-    "\`npm --version\`) and a floor declared by a release (\`BASH_FLOOR=\` at the top of" \
-    "bin/deploy.sh, \`require.php\` in server/composer.json, \`lockfileVersion\` in" \
-    "server/package-lock.json). Whichever of the two above is not a version is what to fix."
+    "The operands are this host's own versions (\`\$BASH_VERSINFO\`, \`php -r 'echo PHP_VERSION;'\`)" \
+    "and a floor declared by a release (\`BASH_FLOOR=\` at the top of bin/deploy.sh," \
+    "\`require.php\` in server/composer.json). Whichever of the two above is not a version is" \
+    "what to fix."
   # The fields, consumed from the front — as many as the loop below names, which is the same
   # depth the indexed read it replaces compared. A field an operand does not have leaves the
   # remainder empty, which reads as 0 below, exactly as the old `${a[i]:-0}` did.
@@ -1961,7 +1959,7 @@ ver_ge() {
   return 0
 }
 
-# ── the bash and npm floors (card#9616) ───────────────────────────────────────────────────────
+# ── the bash floor (card#9616) ────────────────────────────────────────────────────────────────
 
 # bash_floor_declared — the BASH_FLOOR a copy of this script declares, read from its TEXT on stdin:
 # the first line beginning `BASH_FLOOR=`, with quotes and any trailing comment removed. It prints
@@ -1982,7 +1980,7 @@ bash_floor_declared() {
 # ⛔ ONE TEST, for the same reason `bash_floor_declared` above is one reader (card#9984). A1, A6b
 # and `.github/workflows/deploy-selftest.yml`'s floor step each held this value to a test of their
 # own, and A1's was the weakest — `ver_ge`'s leading-digit check, which is right for THAT predicate
-# (A6 hands it three-field PHP versions and A12 a bare `7`) and far too loose for a bash floor.
+# (A6 hands it three-field PHP versions) and far too loose for a bash floor.
 # MEASURED by DELETING A1's `bash_floor_is_version "$BASH_FLOOR" || refuse` guard, which puts a
 # tree back in the state that guard fixed. Library-mode, host bash 4.0, against a serving copy
 # whose floor line was meant to read `4.4`: `4,4`, `4.x`, `4-4`, `4x`, `4` and `"4 4"` each
@@ -2009,61 +2007,6 @@ bash_floor_is_version() {
   esac
 }
 
-# ver_is_comparable <value> — true when EVERY dot-separated field of <value> begins with a digit,
-# and there are two or more of them. That is the rule, stated as the code has it.
-#
-# ⚠ IT IS STRICTER THAN `ver_ge` NEEDS, AND THE SURPLUS IS DELIBERATE (card#9984 r5). `ver_ge`
-# reads three fields, so a fourth that does not begin with a digit could not have been misread —
-# it is never read at all. This predicate refuses it anyway. Drive it to see: `1.0.0-alpha.beta`
-# and `9.2.0+build.abc` are legal semver, are REFUSED here, and `ver_ge` would have compared
-# them as `1.0.0` and `9.2.0`, exactly as written. The cases in bin/deploy.selftest.sh pin both.
-#   · Refusing them costs nothing that is real: npm's prerelease convention is `-<tag>.<number>`,
-#     so `9.2.0-pre.1` and `7.0.0-beta.0` have a digit-led fourth field and ARE accepted. This
-#     card's independent verification swept npm's published versions from the registry and
-#     found none that A1c's old glob accepted and this predicate refuses — not measured here.
-#   · It fails CLOSED, in phase A, with the banner and the offending string — a legible refusal an
-#     operator can act on, never a silent misread.
-#   · And the alternative is worse: stopping the walk at the third field would hard-code `ver_ge`'s
-#     depth in a SECOND place, so a later change to that depth would make this predicate wrong in
-#     the PERMISSIVE direction — the exact failure class this card exists to close. Being stricter
-#     than necessary degrades safely; being coupled to a constant elsewhere does not.
-# ⇒ DO NOT "fix" the mismatch by loosening this to the first three fields. If a real tool is ever
-# refused here, the fix is a case naming that tool's output, decided deliberately.
-#
-# ⛔ THE OTHER PREDICATE, AND NOT A LOOSER SPELLING OF THE ONE ABOVE (card#9984 r4).
-# They answer different questions and the difference is deliberate:
-#   · `bash_floor_is_version` — what a BASH_FLOOR DECLARATION may be. Exactly two fields, all
-#     digits, no suffix, because that is the shape this file's header declares and the shape A1,
-#     A6b and the `bash-floor` job all compare.
-#   · `ver_is_comparable`     — what a HOST VERSION reported by a tool may be. Two fields or more,
-#     and a non-numeric SUFFIX on a field is fine.
-# A suffix is fine because `ver_ge` truncating it is DOCUMENTED and deliberate — `8.5.0RC1` is
-# treated as its release — and MEASURED to be the permissive direction that matters here: a real
-# prerelease npm prints one, and holding A1c to "all fields numeric" would refuse a host that is
-# perfectly able to install the lockfile. A field that STARTS with a non-digit is the opposite
-# case: among the three `ver_ge` reads, it becomes a 0 nobody reported — which is the defect —
-# and beyond them it is refused by the surplus strictness stated above.
-# MEASURED by restoring A1c's old `[0-9]*.[0-9]*` glob in place of the call it now makes:
-# `9.x.5` passed it and `ver_ge` read it as 9.0.5; `6.x.9` passed and read as 6.0.9. Both are
-# the partly-parseable shape this card refuses everywhere else — a version read as far as it
-# parses and then acted on.
-# ⚠ THE VERDICT DID NOT CHANGE at the floors A12 can currently produce, because its
-# `lockfileVersion` case yields the bare major `7`, so only the FIRST field decides and
-# the glob already guaranteed that one is a digit. That is luck, not design: it holds only while no
-# floor here has a minor, nothing re-checks it, and the next floor with one would make the
-# substitution decide a gate. Closed at the predicate rather than left as a note that decays.
-# ⛔ NOT USED BY A6, deliberately: it is handed `${HOST_PHP_VERSION:-0}`, whose `0` sentinel is a
-# single field and means "php could not be read", which `ver_ge` already refuses to compare.
-ver_is_comparable() {
-  local v="$1" f
-  case "$v" in *.*) ;; *) return 1 ;; esac   # a single field is not a host version here
-  while :; do
-    f="${v%%.*}"
-    case "$f" in [0-9]*) ;; *) return 1 ;; esac
-    case "$v" in *.*) v="${v#*.}" ;; *) return 0 ;; esac
-  done
-}
-
 # text_matches <grep options> <pattern> <text> — true when a LINE of <text> matches <pattern>, matched
 # by grep, line by line, under <grep options> (`-E`, `-Ei`, `-F`). The gates that judge a file's TEXT ask
 # through this (A10, A11).
@@ -2087,17 +2030,6 @@ ver_is_comparable() {
 # ⚠ NOT A HERE-STRING (`grep -q … <<< "$text"`): below bash 5.1 that is a temporary file, which ver_ge's
 # comment says why this file avoids where it can.
 text_matches() { [ "$(printf '%s' "$3" | grep -c "$1" -- "$2")" -gt 0 ] 2>/dev/null; }
-
-# npm_lockfile_version — the TOP-LEVEL `lockfileVersion` of a package-lock.json on stdin, or nothing
-# if it has none. npm writes that key once, at the top level, and in no package entry, so the first
-# match is the file's. It reads to the END rather than exiting at the first hit: exiting early makes
-# a writer feeding it a large lockfile through a pipe take a SIGPIPE, which under `pipefail` is a
-# failure of the caller's whole pipeline.
-npm_lockfile_version() {
-  awk '!seen && match($0, /"lockfileVersion"[ \t]*:[ \t]*[^,} \t]+/) {
-         v = substr($0, RSTART, RLENGTH); sub(/^"lockfileVersion"[ \t]*:[ \t]*/, "", v); seen = 1 }
-       END { printf "%s", v }'
-}
 
 # ── PHP-FPM: new code without a reload ────────────────────────────────────────────────────────
 # The pool master is root's (a Virtualmin per-domain pool), so this user cannot reload it — and it
@@ -2524,8 +2456,8 @@ fpm_status() {
 phase_a() {
   step "Preconditions"
 
-  # A0 — never as root. `composer install` and `npm ci` write vendor/ and node_modules/;
-  # run as root they leave root-owned files that the FPM user cannot rewrite, and
+  # A0 — never as root. `composer install` writes vendor/;
+  # run as root it leaves root-owned files that the FPM user cannot rewrite, and
   # the NEXT deploy fails on a permission error whose cause is two deploys old. A root run would
   # also relaunch the daemons as root, and a daemon log created by root is one the cron-started
   # copies — running as this user — cannot append to, so cron's next relaunch fails at the
@@ -2554,7 +2486,7 @@ phase_a() {
   #
   # ⛔ SO THE FLOOR IS ESTABLISHED TO BE A VERSION FIRST, HERE, AND NOT BY THE COMPARISON.
   # `ver_ge` refuses an operand it cannot read AT ALL, which is the right test for a predicate A6
-  # hands three-field PHP versions and A12 a bare `7` — and it is far too loose for this one: it
+  # hands three-field PHP versions — and it is far too loose for this one: it
   # passes `4,4` and `4.x`, which begin with a digit, and the floor then silently becomes 4.0.
   # `ver_ge`'s own header says that predicate is not total and that a caller wanting a stricter
   # reading establishes its operand itself. A1 is such a caller, and this is where it does it,
@@ -2601,34 +2533,10 @@ phase_a() {
     "release's bin/supervision.sh under — every bash this deploy starts. So there is one bash to fix," \
     "and the \`bash\` that happens to be first on PATH is not consulted by any of the three."
   local missing=()
-  for c in git php composer npm curl crontab flock fuser setsid cgi-fcgi timeout; do
+  for c in git php composer curl crontab flock fuser setsid cgi-fcgi timeout; do
     command -v "$c" >/dev/null 2>&1 || missing+=("$c")
   done
   [ ${#missing[@]} -eq 0 ] || refuse "missing required command(s): ${missing[*]}"
-
-  # A1c — npm's VERSION, read here beside npm's presence and handed to A12, which holds it to the
-  # floor the RELEASE's lockfile implies. Read here so that gate stays host-free (§ PHASE A's
-  # TARGET-TREE GATES), exactly as A6 is handed $HOST_PHP_VERSION.
-  # ⛔ AND ITS STATUS IS READ (card#9646): an npm that cannot answer `--version` is refused as THAT,
-  # never read as a version of nothing — and what it printed has to BE a version, or there is
-  # nothing for A12 to compare and a `[ -z … ]` on it would certify an npm it never asked.
-  local npm_version="" npm_rc=0
-  npm_version="$(npm --version)" || npm_rc=$?
-  [ "$npm_rc" -eq 0 ] || refuse "\`npm --version\` exited $npm_rc" \
-    "What npm printed is above this refusal. Which npm this host runs is NOT established, so" \
-    "whether it can install the release's lockfile (A12) is not established either — and \`npm ci\`" \
-    "runs in phase B, inside the maintenance window, with the app already down."
-  # ⛔ `ver_is_comparable`, NOT AN INLINE GLOB (card#9984 r4). This was the FOURTH copy of
-  # `[0-9]*.[0-9]*`, left behind when r2 consolidated the other three, and it admitted the same
-  # partly-parseable shape the rest of this card refuses: `9.x.5` passed it and A12 then compared
-  # it as 9.0.5 — restore the glob here to measure that. The predicate is the HOST-VERSION one,
-  # not the bash-floor one: a floor is exactly two numeric fields, while an npm may legitimately
-  # print a prerelease suffix `ver_ge` truncates on purpose. Its header states the difference.
-  ver_is_comparable "$npm_version" || refuse \
-    "\`npm --version\` printed '$npm_version', which is not a version" \
-    "A12 compares this host's npm against the floor the release's lockfile implies. It will not" \
-    "make that comparison against something it cannot read as a version, nor against one it can" \
-    "read only as far as it parses — which would compare a number this host never reported."
 
   # A1b — the restart's timings. restart_daemons does arithmetic on them inside the window, where a value it
   # cannot read would stop the deploy with the app down.
@@ -3267,7 +3175,7 @@ phase_a() {
   fi
 
   # ── THE TARGET-TREE GATES, called in the order they refuse in (card#9644) ────────────────────
-  # A6, A6b and A10–A13 decide about the RELEASE BEING DEPLOYED rather than about this host: each reads
+  # A6, A6b, A10, A10b, A10c, A11 and A13 decide about the RELEASE BEING DEPLOYED rather than about this host: each reads
   # the tree at $SHA out of the object database and refuses before the checkout. They are functions
   # of their own — § PHASE A's TARGET-TREE GATES, below — so that a checker can run one over a real
   # commit with no host to run it against. Inline, the only ways to reach a content predicate were
@@ -3283,7 +3191,6 @@ phase_a() {
   gate_a10b_config_drift "$SHA"
   gate_a10c_app_url "$SHA"
   gate_a11_trusted_proxies "$SHA"
-  gate_a12_asset_lockfile "$SHA" "$npm_version"
   gate_a13_supervision "$SHA"
 
   # A14 — PHP-FPM will serve the new code without a reload. The reasoning and the measurement are at
@@ -3311,11 +3218,11 @@ phase_a() {
 # HOST-FREE is stated per function and it is a promise about the FUNCTION, not about this file:
 # sourcing bin/deploy.sh has its own effects (§ library mode). A function marked host-free reads the
 # object database of $DEPLOY_ROOT and its arguments, and nothing else. A gate that also compares the
-# release against THIS HOST — A6, A6b and A12 against a version they are handed, A10b and A10c against the
+# release against THIS HOST — A6 and A6b against a version they are handed, A10b and A10c against the
 # host's `.env`, A13 against its crontab and the SERVING release's locks — is carved into a TARGET-TREE
 # half, `gate_<id>_target_…`, which reads the release and refuses on what the release alone decides,
 # and the gate phase_a calls, which runs that half and then makes the comparison. A half publishes what
-# it read in upper-case globals (A6_FLOOR_…, A6B_FLOOR, A10B_KEYS, A10C_RULE, A12_…, A13_TARGET_SUP), as A13 already
+# it read in upper-case globals (A6_FLOOR_…, A6B_FLOOR, A10B_KEYS, A10C_RULE, A13_TARGET_SUP), as A13 already
 # published TARGET_DAEMONS: a refusal exits the process, so nothing needs handing back but the values.
 
 # GATE_TREE_READERS — THE DECLARATION of every function phase A reads a PATH out of a tree through
@@ -3339,12 +3246,11 @@ GATE_TREE_READERS=(
   'gate_a10b_target_keys host-free'
   'gate_a10c_target_rule host-free'
   'gate_a11_trusted_proxies host-free'
-  'gate_a12_target_lockfile host-free'
   'gate_a13_target_source host-free'
   "fpm_code_reload_ready A14 — the .user.ini it reads out of the release is NAMED by this host's PHP-FPM (user_ini.filename), so with no FPM there is no path to read"
 )
 A6_FLOOR_CONSTRAINT=""; A6_FLOOR_MIN=""; A6_FLOOR_MAX=""; A6B_FLOOR=""; A10B_KEYS=""; A10C_RULE=""
-A12_LOCK_VERSION=""; A12_NPM_FLOOR=""; A13_TARGET_SUP=""
+A13_TARGET_SUP=""
 
 # gate_a6_target_php_floor <sha> — A6's TARGET-TREE half. HOST-FREE: it derives the PHP floor from
 # server/composer.json at <sha> and publishes it (A6_FLOOR_CONSTRAINT, A6_FLOOR_MIN, A6_FLOOR_MAX — MAX empty
@@ -3687,68 +3593,6 @@ gate_a11_trusted_proxies() {
       "It is also where docs/PLAN.md § 5's trusted proxies are declared, and which proxies that" \
       "release trusts cannot be read either."
   fi
-}
-
-# gate_a12_target_lockfile <sha> — A12's TARGET-TREE half. HOST-FREE: server/package-lock.json at <sha>,
-# and the npm floor its lockfileVersion implies, published as A12_LOCK_VERSION and A12_NPM_FLOOR
-# for gate_a12_asset_lockfile to compare. It refuses a release with no lockfile, and one whose lockfileVersion it cannot map: each a property of the tree alone.
-gate_a12_target_lockfile() {
-  local SHA="$1"
-  # A12 — a lockfile for `npm ci`. Phase B runs `npm ci`, which installs exactly the packages the
-  # lockfile names and fails without one. Refusing here is that failure moved to before the window.
-  local lock="" lock_version="" npm_floor="" short
-  short="$(git_at rev-parse --short "$SHA")"
-  # The CONTENT, not just the presence (card#9616): the lockfile's own `lockfileVersion` is what
-  # says which npm can install it. `git_read_at`'s 1 is "no such path at this commit" — a git read
-  # that FAILED never returns here at all (§ reading the TARGET RELEASE out of git).
-  git_read_at lock "$SHA" server/package-lock.json || refuse \
-    "server/package-lock.json is missing from $short" \
-    "\`npm ci\` installs exactly the packages the lockfile names, and fails without one. It runs" \
-    "inside the maintenance window, so without a lockfile the site would be down when it failed." \
-    "Commit the lockfile (\`npm install\` in server/, commit server/package-lock.json)."
-  # …AND AN NPM THAT CAN INSTALL IT. `npm ci` runs in phase B, inside the window: an npm too old
-  # for the release's lockfile fails there with the app already down. The floor is read from the
-  # TARGET tree, because a release that MOVES to a newer lockfile format is exactly the one whose
-  # floor the serving checkout's own lockfile does not show — the same reasoning as A6 and A6b.
-  #
-  # ⚠ THE MAPPING IS DOCUMENTED, NOT MEASURED — and it is npm's own documentation, quoted rather
-  # than summarised. docs.npmjs.com, "package-lock.json", § lockfileVersion (the v11 page, read
-  # 2026-09-19): "1: The lockfile version used by npm v5 and v6. … 2: The lockfile version used by
-  # npm v7 and v8. Backwards compatible to v1 lockfiles. 3: The lockfile version used by npm v9 and
-  # above. Backwards compatible to npm v7." So 3 implies npm >= 7. No npm below 7 was RUN against it by
-  # this repository. 3 is the version this project's lockfile has. A lockfileVersion this mapping does
-  # not name — none, a 1, a 2, a non-number, a 4 — is REFUSED rather than guessed at, in the same
-  # direction A6 refuses a PHP constraint it cannot evaluate: a guess that is wrong is discovered
-  # inside the window.
-  lock_version="$(printf '%s\n' "$lock" | npm_lockfile_version)"
-  case "$lock_version" in
-    3) npm_floor=7 ;;
-    *) refuse "server/package-lock.json at $short declares lockfileVersion '${lock_version:-(none)}', which A12 cannot map to an npm floor" \
-         "A12 knows lockfileVersion 3, from npm's own documentation (this gate's comment" \
-         "quotes it), and refuses any other rather than guess which npm \`npm ci\` would need — a" \
-         "guess that is wrong is found inside the maintenance window, with the app down." \
-         "Either regenerate the lockfile (\`npm install\` in server/) with an npm that writes version 3," \
-         "or teach A12 the new version from npm's docs, deliberately, and re-read this gate." ;;
-  esac
-  A12_LOCK_VERSION="$lock_version"; A12_NPM_FLOOR="$npm_floor"
-}
-
-# gate_a12_asset_lockfile <sha> <host npm version> — A12: the release's lockfile and the npm floor it
-# implies (gate_a12_target_lockfile, above), compared against the npm version it is HANDED (A1c read it),
-# as A6 is handed the host's PHP.
-gate_a12_asset_lockfile() {
-  local SHA="$1" npmver="$2" short lock_version npm_floor
-  gate_a12_target_lockfile "$SHA"
-  short="$(git_at rev-parse --short "$SHA")"; lock_version="$A12_LOCK_VERSION"; npm_floor="$A12_NPM_FLOOR"
-  ver_ge "$npmver" "$npm_floor" || refuse \
-    "npm $npmver is below npm $npm_floor, which lockfileVersion $lock_version in server/package-lock.json at $short needs" \
-    "npm's own documentation says lockfileVersion 3 is \"backwards compatible to npm v7\" and no" \
-    "further. \`npm ci\` reads that lockfile in phase B, inside the" \
-    "maintenance window, with the app already down. This refusal is that failure, moved to" \
-    "before anything is touched." \
-    "" \
-    "Upgrade this host's npm to $npm_floor or later (\`npm --version\` is what was read)."
-  say "  ok — npm $npmver meets npm $npm_floor, which lockfileVersion $lock_version in server/package-lock.json at $short needs"
 }
 
 # gate_a13_target_source <sha> — A13's TARGET-TREE half. HOST-FREE: the TARGET release's bin/supervision.sh,
@@ -4220,7 +4064,7 @@ phase_b_post_checkout() {
   drain_timing || { echo "$TIMING_NOT_READY" >&2; false; }
 
   # ── dependencies ────────────────────────────────────────────────────────────────────────────
-  # Every artisan/composer/npm call below runs from the app directory (D-16) rather than in a
+  # Every artisan/composer call below runs from the app directory (D-16) rather than in a
   # `( cd … )` subshell — see the note in phase_b_open_window on the doubled ERR trap.
   cd "$APP_DIR"
 
@@ -4228,20 +4072,14 @@ phase_b_post_checkout() {
   step "composer install (no-dev)"
   composer install --no-dev --optimize-autoloader --no-interaction --prefer-dist
 
-  FAILED_STEP="npm ci"
-  step "npm ci"
-  # Installs the packages server/package-lock.json locks. Nothing it installs is served: the
-  # pages load the repository's own files as committed, and never one from node_modules/.
-  npm ci
-
   # ── caches and schema — THE ORDER IS LOAD-BEARING ───────────────────────────────────────────
   # 1. CLEAR FIRST. The config/route/view/event caches on disk were built from the PREVIOUS
   #    release. `migrate` is an artisan command like any other: run against a stale config cache
   #    it resolves the old connection settings — the one command where being one release behind
   #    can write to the wrong database. Clearing also removes a compiled view or route cache that
   #    names classes the new autoloader no longer has.
-  # 2. MIGRATE SECOND — after composer (the migration's own classes must be autoloadable) and
-  #    after `npm ci` (a failed install must not leave a migrated schema behind).
+  # 2. MIGRATE SECOND — after composer: the migration's own classes must be autoloadable, and a
+  #    failed install must not leave a migrated schema behind.
   # 3. REBUILD LAST, and only then bring the app up. Caching before `migrate` would cache a
   #    config the migration might invalidate; bringing the app up before caching hands the first
   #    real requests the job of compiling every route and view at once, at the moment traffic
@@ -4442,7 +4280,7 @@ main() {
   1  php artisan down
   2  git checkout --detach $(git_at rev-parse --short "$SHA")
   3  re-exec the deployed release's own bin/deploy.sh
-  4  composer install --no-dev · npm ci
+  4  composer install --no-dev
   5  optimize:clear → migrate --force → config/route/view/event:cache
   6  install the release's crontab block · SIGTERM every holder of the checkout's daemon lock files · relaunch $TARGET_DAEMONS (cron's command)
   6b mezzanine:feed-reload · SIGTERM the [${MEZZ_STREAM_POOL:-}] streams still open after ${FEED_DRAIN_CEILING_S} s · wait out opcache revalidation (no FPM reload)
