@@ -460,49 +460,38 @@ export function deskModel(seat, ages, facts = {}, options = {}) {
         // unconfirmed seat too — the bubble module reads `render_state` alone and cannot know.
         bubble: character ? taskBubble(seat) : null,
         held,
-        interns_held: internsHeld(table, permitted && dark === null, options.reduce === true),
+        interns_held: internsHeld('A23', ['working'], table, permitted && dark === null, options.reduce === true),
         // § 6.2 A25 (card#12749, card#12785): the snack break's two halves — the seat's, held by its own `idle` or
         // `working` (`SNACK_HELD`), and its interns'.
         snack_held: character && SNACK_HELD.includes(state) ? heldRendering('A25', permitted && dark === null, options.reduce === true) : null,
-        snack_interns_held: breakInternsHeld('A25', table, permitted && dark === null, options.reduce === true),
+        snack_interns_held: internsHeld('A25', SNACK_HELD, table, permitted && dark === null, options.reduce === true),
         // § 6.2 A26 (card#12786): the restroom break's two halves, held by the same values (`SNACK_HELD`).
         restroom_held: character && SNACK_HELD.includes(state) ? heldRendering('A26', permitted && dark === null, options.reduce === true) : null,
-        restroom_interns_held: breakInternsHeld('A26', table, permitted && dark === null, options.reduce === true),
+        restroom_interns_held: internsHeld('A26', SNACK_HELD, table, permitted && dark === null, options.reduce === true),
     };
 }
 
 /**
- * A BREAK's INTERNS' HALF — § 6.2 A25 `snack` (card#12749, card#12785; FLOOR.md § 6.6 item 1) or A26 `restroom`
- * (card#12786, § 6.7 item 1), `id`: held while an intern the desk draws reads a `subagents[].activity_state` in
- * `SNACK_HELD` — `idle` or `working` — `null` while none does, whatever the seat's own state, since the field is the
- * intern's (the operator's ruling of 2026-11-02, *"5. Yes, it goes"*, and its widening the same day to busy subagents). An
- * element with no `activity_state`, or an unrecognised one, holds nothing. Whether it draws MOTION is A23's verdict: the
- * desk's treatment permits it and the desk is not drawn dark.
+ * The INTERNS' HALF of a held rendering, `id`: held while an intern the desk draws reads a
+ * `subagents[].activity_state` in `states`, `null` while none does, whatever the seat's own state, since the field is
+ * the intern's. An element with no `activity_state`, or an unrecognised one, holds nothing. The rows:
+ *  · § 6.2 A23 `intern-type` (card#12448, card#12451) while one is `working` (FLOOR.md § 8's *Working and idle
+ *    interns*). The driving fact is the reporter's word on the intern (D1 § 6.15): a working intern types at its laptop,
+ *    an idle one sits still with no laptop, and a reporter that never says either leaves every open dispatch `working`
+ *    (D2 § 8.2.1).
+ *  · § 6.2 A25 `snack` (card#12749, card#12785; FLOOR.md § 6.6 item 1) and A26 `restroom` (card#12786, § 6.7 item 1)
+ *    while one is in `SNACK_HELD` — `idle` or `working` (the operator's ruling of 2026-11-02, *"5. Yes, it goes"*, and
+ *    its widening the same day to busy subagents).
+ *
+ * Whether it draws MOTION is the desk's treatment verdict, `permitted` — no lag, no `config_invalid`, no unrecognised
+ * value, the floor not stilled — with the desk not drawn dark: the facts of a dark desk (`stale`, `offline`) are as old
+ * as its last delivery, and a loop there would be motion no current fact holds (§ 6.3's first form). Otherwise the working
+ * interns keep their laptops and sit still, which is A23's reduced form.
  */
-function breakInternsHeld(id, table, permitted, reduce) {
-    if (!table.stools.some((s) => SNACK_HELD.includes(s.activity))) {
+function internsHeld(id, states, table, permitted, reduce) {
+    if (!table.stools.some((s) => states.includes(s.activity))) {
         return null;
     }
 
     return heldRendering(id, permitted, reduce);
-}
-
-/**
- * § 6.2 A23 `intern-type` (card#12448, card#12451): the side table's held rendering — held while an intern the desk
- * draws reads `subagents[].activity_state == "working"`, `null` while none does (FLOOR.md § 8's *Working and idle
- * interns*). The driving fact is the INTERN's own, the reporter's word on it (D1 § 6.15): a working intern types at its
- * laptop, an idle one sits still with no laptop, and a reporter that never says either leaves every open dispatch
- * `working` (D2 § 8.2.1).
- *
- * Whether it draws MOTION is the desk's treatment verdict, `permitted` — no lag, no `config_invalid`, no unrecognised
- * value, the floor not stilled — and a desk drawn dark (`stale`, `offline`), whose facts are as old as its last
- * delivery: a typing loop there would be motion no current fact holds (§ 6.3's first form). Under those the working
- * interns keep their laptops and sit still, which is A23's reduced form.
- */
-function internsHeld(table, permitted, reduce) {
-    if (!table.stools.some((s) => s.activity === 'working')) {
-        return null;
-    }
-
-    return heldRendering('A23', permitted, reduce);
 }
