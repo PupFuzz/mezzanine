@@ -37,6 +37,9 @@ export function mix(a, b, t) {
     return hex(A.map((v, i) => v + (B[i] - v) * t));
 }
 
+/** `c` under a layer of `over` at opacity `a` — sRGB source-over, as the browser composites the plane. */
+const over = (c, layer, a) => mix(c, layer, a);
+
 /**
  * A size a theme draws over, REFUSED when it is not a finite number: no scene hands one (every size comes from a
  * validated, byte-capped map or the scene's own constants), and a loop over an infinite or `NaN` width would never
@@ -258,11 +261,22 @@ export function stringLights(input, { wire, bulbs }) {
     return out.join('');
 }
 
+/** The restroom pictogram — two round-headed figures side by side, one in a triangle skirt — across the given rect, in `ink`. */
+export function pictogram({ x, y, w: pw, h: ph }, ink) {
+    const fig = (cx, skirt) => `<circle cx="${f(cx)}" cy="${f(y + ph * 0.3)}" r="${f(ph * 0.14)}" fill="${ink}"/>`
+        + (skirt
+            ? `<path d="M${f(cx)} ${f(y + ph * 0.46)}L${f(cx + ph * 0.24)} ${f(y + ph * 0.86)}H${f(cx - ph * 0.24)}Z" fill="${ink}"/>`
+            : `<path d="${rr(cx - ph * 0.12, y + ph * 0.46, ph * 0.24, ph * 0.4, ph * 0.08)}" fill="${ink}"/>`);
+
+    return fig(x + pw * 0.36, false) + fig(x + pw * 0.64, true);
+}
+
 /**
  * A THEME's BRUSHES, under its paint rules `{shade, highlight, line}` (§ 10.6's paint rules, the creatures' own): a
  * shade leans toward `shade`, a highlight toward `highlight`, and a line is its fill mixed halfway to `line`; the
  * `Pen` that holds one document's gradients, lit from the top-left; the faint rim a standing thing carries, in the
- * highlight; and the soft contact shadow at a foot, in the shade.
+ * highlight; the soft contact shadow at a foot, in the shade; a floor board's colour at its tone; and the rim of the
+ * restroom sign's slider plate.
  */
 export function brushes(rules) {
     const shade = (c, t) => mix(c, rules.shade, t);
@@ -326,5 +340,45 @@ export function brushes(rules) {
     /** A soft contact shadow at a foot, in the shade. */
     const shadow = (pen, cx, cy, rx, ry, op = 0.28) => `<ellipse cx="${f(cx)}" cy="${f(cy)}" rx="${f(rx)}" ry="${f(ry)}" fill="${pen.soft(rules.shade, op)}"/>`;
 
-    return Object.freeze({ shade, tint, line, Pen, rimmed, shadow });
+    /** A board's colour at seeded tone `t`, a lighter one tinted `lift` times its tone — the plane's arithmetic and `deskSurfaces()`'s. */
+    function boardColour(base, t, lift) {
+        return t > 0 ? tint(base, t * lift) : shade(base, -t);
+    }
+
+    /** The slider plate's rim, of `rim`, round the scene's `sign` rect, where the painter draws the vacant / occupied field. */
+    function signRim(sign, rim) {
+        return `<path d="${rr(sign.x - 1.5, sign.y - 1.5, sign.w + 3, sign.h + 3, 3)}" fill="none" stroke="${rim}" stroke-width="2"/>`
+            + `<path d="${rr(sign.x - 2.5, sign.y - 2.5, sign.w + 5, sign.h + 5, 3.5)}" fill="none" stroke="${line(rim)}" stroke-width=".6"/>`;
+    }
+
+    return Object.freeze({ shade, tint, line, Pen, rimmed, shadow, boardColour, signRim });
+}
+
+/**
+ * THE COLOURS A DESK GROUP CAN STAND ON in a theme (§ 10.6 item 1), from its `PALETTE`, its floor's `LIGHT` and its paint
+ * `RULES` — what the theme's own `surfaces()` returns.
+ *
+ * @returns {Object<string, string>} `name → #rrggbb`
+ */
+export function deskSurfaces(palette, light, rules) {
+    const { boardColour } = brushes(rules);
+    const base = palette.floor.boards;
+    const A = palette.accent;
+    const dark = boardColour(base, -light.tone / 2, light.tone_lift);
+    // the darkest corner: the front darkening and a side's, each at its edge, over the darkest board
+    const darkest = over(over(dark, rules.shade, light.front), rules.shade, light.side);
+    const warm = (c) => over(c, A.warmth, light.warmth);
+
+    return Object.freeze({
+        'boards-light': boardColour(base, light.tone / 2, light.tone_lift),
+        'boards-dark': dark,
+        pool: over(base, palette.light.lamplight, light.pool),
+        darkest,
+        rug: palette.rug.wool,
+        'rug-stitch': palette.rug.stitch,
+        'accent-top': warm(A.top),
+        'accent-bottom': warm(A.bottom),
+        'accent-pool': over(warm(A.bottom), palette.light.lamplight, light.pool * light.accent_pool),
+        'accent-darkest': over(over(warm(A.bottom), rules.shade, light.front), rules.shade, light.side),
+    });
 }
