@@ -1205,8 +1205,9 @@ export function deskLayout(desk, ctx) {
             asset,
             art: !ctx.failed.has(asset),
             // § 6.2 A23 (card#12448): the interns' held rendering, which the desk model derives — whether the
-            // interns type, § 6.4's form, and the interval their sway steps at.
-            animation: desk.interns_held,
+            // interns type, § 6.4's form, and the interval their sway steps at. It is held once for the side table, while
+            // any intern at it works, so an idle intern's stool carries none: it sits still (FLOOR.md § 8).
+            animation: stool.activity === 'idle' ? null : desk.interns_held,
             // card#12451: the intern's own state — `working` draws its laptop, `idle` none (FLOOR.md § 8).
             activity: stool.activity,
         });
