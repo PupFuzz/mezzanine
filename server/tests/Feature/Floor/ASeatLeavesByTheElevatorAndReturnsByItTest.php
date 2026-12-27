@@ -40,15 +40,6 @@ class ASeatLeavesByTheElevatorAndReturnsByItTest extends TestCase
 
     // ── § 12's rows, read out of the document ────────────────────────────────────────────────
 
-    /** @return array{open: int, step: int, close: int} */
-    private function door(): array
-    {
-        $this->assertSame(1, preg_match('/^\| \*\*Elevator leaves: opening \/ step \/ closing\*\* \| \*\*(\d+) \/ (\d+) \/ (\d+) frames\*\* \|/m', $this->floorMd(), $m),
-            '§ 12 carries no *Elevator leaves* row in the form this test reads');
-
-        return ['open' => (int) $m[1], 'step' => (int) $m[2], 'close' => (int) $m[3]];
-    }
-
     /** § 12's loop rate, frames per second. */
     private function loopFps(): int
     {
@@ -89,13 +80,6 @@ class ASeatLeavesByTheElevatorAndReturnsByItTest extends TestCase
             array_filter($this->edgeRows($result), static fn (array $r): bool => in_array($r['animation_id'], ['A1', 'A2'], true))));
     }
 
-    /** @return list<array<string, mixed>> the walks a frame's scene draws (A1/A2 effects with frames) */
-    private function walks(array $frame): array
-    {
-        return array_values(array_filter($frame['scene']['effects'] ?? [], static fn (array $e): bool => in_array($e['animation_id'], ['A1', 'A2'], true)
-            && ($e['frames'] ?? 0) > 0));
-    }
-
     /** @return list<array<string, mixed>> every A1/A2 effect a frame's scene carries, drawn with its walk or without */
     private function walkEffects(array $frame): array
     {
@@ -109,23 +93,6 @@ class ASeatLeavesByTheElevatorAndReturnsByItTest extends TestCase
         $this->assertNotSame([], $hits, "no {$trigger} at {$at} ms drew a scene");
 
         return $hits[$last ? count($hits) - 1 : 0]['frame'];
-    }
-
-    private function deskIn(array $frame, string $key): array
-    {
-        foreach ($frame['scene']['desks'] as $desk) {
-            if ($desk['key'] === $key) {
-                return $desk;
-            }
-        }
-
-        $this->fail("the scene draws no desk {$key}");
-    }
-
-    /** @return list<string> the element kinds a desk draws */
-    private function kinds(array $desk): array
-    {
-        return array_column($desk['elements'], 'kind');
     }
 
     /** card#12466: the walks of `aimla-impl-1` a run draws from `$from` ms on that are NOT a turn-round — a chain, where one is drawn. */
@@ -161,11 +128,6 @@ class ASeatLeavesByTheElevatorAndReturnsByItTest extends TestCase
         }
 
         return $out;
-    }
-
-    private function keyOf(array $walk): string
-    {
-        return $walk['seat_id'];
     }
 
     /** Each distinct walk a run drew, at the frame that first drew it (its applying render): `[frame, walk]`. */

@@ -36,35 +36,6 @@ class AMainAgentTurnsBackToItsDeskTest extends TestCase
 
     // ── reading a run ────────────────────────────────────────────────────────────────────────
 
-    private function keyOf(array $e): string
-    {
-        return $e['seat_id'];
-    }
-
-    /** @return list<array<string, mixed>> the seat walks (A1/A2 effects with frames) a frame draws */
-    private function walks(array $frame, ?string $key = null): array
-    {
-        return array_values(array_filter($frame['scene']['effects'] ?? [], fn (array $e): bool => in_array($e['animation_id'], ['A1', 'A2'], true)
-            && ($e['frames'] ?? 0) > 0 && ($key === null || $this->keyOf($e) === $key)));
-    }
-
-    private function deskIn(array $frame, string $key): array
-    {
-        foreach ($frame['scene']['desks'] as $desk) {
-            if ($desk['key'] === $key) {
-                return $desk;
-            }
-        }
-
-        $this->fail("the scene draws no desk {$key}");
-    }
-
-    /** @return list<string> */
-    private function kinds(array $desk): array
-    {
-        return array_column($desk['elements'], 'kind');
-    }
-
     /** The last frame's instant at which `$key` draws no walk any more — its walk's end. */
     private function settled(array $result, string $key): array
     {
