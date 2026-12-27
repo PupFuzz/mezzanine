@@ -2466,12 +2466,11 @@ function projectLabel(payload) {
  * a version written once goes stale at Claude Code's next self-update.
  * Filed as a D1 amendment request rather than guessed at.
  *
- * THE GAP IS COUNTED `harness_label_unset`, NEVER `payload_key_missing.*` (card#11330). The key is
- * a CONFIG value the runbook leaves unset, not a harness payload key, and `payload_key_missing.*`
- * raises `harness_contract_moved` (§ 9.3) — so counting it there badged every correctly installed
- * seat "the harness payload moved under this reporter", and taught the operator to ignore the one
- * badge that reports a Claude Code upgrade moving the hook payloads. A seat that counted it under
- * the old name keeps that total in state.json; `RENAMED_COUNTERS` moves it. */
+ * THE GAP IS COUNTED `harness_label_unset`, NEVER `payload_key_missing.*`. The key is a CONFIG
+ * value the runbook leaves unset, not a harness payload key, and `payload_key_missing.*` raises
+ * `harness_contract_moved` (§ 9.3) — counted there, it would badge every correctly installed seat
+ * "the harness payload moved under this reporter", and teach the operator to ignore the one badge
+ * that reports a Claude Code upgrade moving the hook payloads. */
 function harnessLabel(cfg) {
   const v = typeof cfg.harness_label === 'string' ? cfg.harness_label : null;
   if (!v) { count('harness_label_unset'); return null; }
@@ -3648,12 +3647,11 @@ function sampleContext(ctx, payload, atMs) {
     // every seat during the first seconds of a session, and counted precisely because a silent
     // one is how a signal dies unnoticed (§ 3.4).
     //
-    // COUNTED `context_window_unavailable`, NEVER `payload_key_missing.*` (card#11544). That family
-    // raises `harness_contract_moved` (§ 9.3), and this gap is expected at the start of every
-    // session, so the old name re-raised "the harness payload moved under this reporter" at every
-    // session start on every Step 4(b) seat, and the 24 h window never cleared it on an active
-    // seat. A seat that counted it under the old name keeps that total in state.json;
-    // `RENAMED_COUNTERS` moves it.
+    // COUNTED `context_window_unavailable`, NEVER `payload_key_missing.*`. That family raises
+    // `harness_contract_moved` (§ 9.3), and this gap is expected at the start of every session, so
+    // counted there it would raise "the harness payload moved under this reporter" at every session
+    // start on every seat that wraps the statusLine, and the 24 h window would never clear it on an
+    // active seat.
     count('context_window_unavailable');
     return;
   }

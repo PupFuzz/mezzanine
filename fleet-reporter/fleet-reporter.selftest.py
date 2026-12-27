@@ -7145,7 +7145,7 @@ eq("Case E: a torn line both lanes reach is quarantined ONCE, and spool_corrupt_
 
 # ── Case G — a repointed name re-sends ────────────────────────────────────────────────────────────────
 def case_g(tag: str, reporter: Path = REPORTER) -> dict:
-    sa, sb, sc = site_stub(f"g-a-{tag}"), site_stub(f"g-b-{tag}"), site_stub(f"g-c-{tag}")
+    sa, sb, sc, sd = (site_stub(f"g-{x}-{tag}") for x in "abcd")
     m = multi_seat(f"at28-g-{tag}", [site_cfg("sa", sa.url), site_cfg("sb", sb.url)])
     ids = set(spool_events(m, 12, AT28_T0, tag="g"))
     fl(m, AT28_T0 + 60_000, reporter=reporter)
@@ -7154,12 +7154,21 @@ def case_g(tag: str, reporter: Path = REPORTER) -> dict:
     n_b = len(sb.posts)
     fl(m, AT28_T0 + 120_000, reporter=reporter)
     control = [e for b in sb.posts[n_b:] for e in b["events"] if e["kind"] != "reporter.heartbeat"]
-    m.cfg["sites"][1]["ingest_url"] = sc.url
+    # A site is added beside them: the existing sites keep their place.
+    n_a = len(sa.posts)
+    m.cfg["sites"].append(site_cfg("sd", sd.url))
     m.write_cfg()
     fl(m, AT28_T0 + 180_000, reporter=reporter)
+    after = [e for b in sa.posts[n_a:] for e in b["events"]]
+    added = {"new_has_all": ids <= sd.received_ids(), "resent": [e["event_id"] for e in after if e["kind"] != "reporter.heartbeat"],
+             "epoch_reset": ["epoch_reset" in e["data"]["degraded"] for e in after if e["kind"] == "reporter.heartbeat"],
+             "epoch_change": sa.store.seq_epoch_change}
+    m.cfg["sites"][1]["ingest_url"] = sc.url
+    m.write_cfg()
+    fl(m, AT28_T0 + 240_000, reporter=reporter)
     import hashlib
     return {"ids": ids, "c_missing": ids - sc.received_ids(), "c_epochs": sorted({b["seq_epoch"] for b in sc.posts}),
-            "epoch_b": epoch_b, "control_resent": len(control),
+            "epoch_b": epoch_b, "control_resent": len(control), "added": added,
             "hash_now": m.entry("sb").get("ingest_url_sha256"), "hash_want": hashlib.sha256(sc.url.encode()).hexdigest()}
 
 
@@ -7168,6 +7177,9 @@ eq("Case G: a name repointed at another server sends that server the WHOLE spool
    (set(), True), (g_g["c_missing"], g_g["epoch_b"] not in g_g["c_epochs"] and len(g_g["c_epochs"]) == 1))
 eq("  … and the entry now binds the new URL's site key", g_g["hash_want"], g_g["hash_now"])
 eq("  … CONTROL: the same restart with the URL unchanged re-sends nothing", 0, g_g["control_resent"])
+eq("  … a site added to the config receives the whole spool, and the restart re-sends nothing to a site already there: "
+   "its one heartbeat shows no epoch_reset, and the site counts no epoch change",
+   {"new_has_all": True, "resent": [], "epoch_reset": [False], "epoch_change": 0}, g_g["added"])
 
 
 # ── Case I — the scope of a config error ──────────────────────────────────────────────────────────────

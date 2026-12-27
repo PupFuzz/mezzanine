@@ -787,8 +787,9 @@ this replaces. Four rules decide what an entry is on each start, each the safe d
    site.
 3. **A `state.json` with no `sites` object is not read.** It is the wrong shape, so the flusher takes
    [§ 11.4](#114-corruption-the-torn-last-line-and-a-missing-or-unreadable-statejson)'s state reset:
-   every site starts by rule 1, `state_reset` counts 1, and the totals the file held start again from
-   nothing. Only builds that report `0.1.0` wrote such a file, with `seq_epoch`, `next_seq` and
+   every site starts by rule 1, `state_reset` counts 1, and the totals the file held are not carried
+   over. The sink's fold offsets go with them, so the new totals start from the counter buckets still on
+   disk, counts the old totals already held included. Only builds that report `0.1.0` wrote such a file, with `seq_epoch`, `next_seq` and
    `cursors` at the top level; every version from `0.2.0` on writes `sites`. No event is lost or stored
    twice: the lines a site already holds are answered as `duplicates`
    ([§ 10.3](#103-idempotency-and-the-dedup-window)). Versions `0.2.0` to `0.11.2` read that file and
@@ -8124,7 +8125,8 @@ property.
 - **Case G — a repointed name re-sends.** Change `sb`'s `ingest_url` to a third stub, keep its name,
   restart. **GREEN:** the third stub receives the whole spool under a new `seq_epoch`; the entry's
   `ingest_url_sha256` is now the new URL's. **Control:** the same restart with the URL unchanged →
-  nothing is re-sent. **RED:** a reporter that keys the entry by name alone → the third stub is
+  nothing is re-sent. **Added site:** a restart with a new site in the config sends the new site the
+  whole spool and re-sends nothing to `sa`, which shows no `epoch_reset`. **RED:** a reporter that keys the entry by name alone → the third stub is
   missing every id behind `sb`'s old cursor.
 - **Case H — `selftest` names the site, and a refused token fails it.** With `sb` unreachable: exit
   `2`, `checks.tls_verify` `not_measured`, `sites.sa.tls_verify` `pass`, `sites.sb.tls_verify`

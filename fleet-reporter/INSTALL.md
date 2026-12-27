@@ -640,8 +640,8 @@ first, then the stop, then the OS's start, then the holder check — and it appl
 [`UPDATES.md`](UPDATES.md) row can name except `config`, whose row names its own change. A seat several versions
 behind applies the union of the rows newer than the one it runs; one installed before `0.2.0` reads `0.1.0`. A
 `0.1.0` seat upgrades straight to this version: its first start sends the spool again, up to 8 days of events, the
-site keeps one copy of each and shows `epoch_reset` for a day, and the reporter's running totals start again from
-zero. To keep the send position and the totals, upgrade it first to any version from `0.2.0` to `0.11.2`, let its
+site keeps one copy of each and shows `epoch_reset` for a day, and the reporter's running totals are not carried
+over: they start from the counter files still on disk, normally the current hour's. To keep the send position and the totals, upgrade it first to any version from `0.2.0` to `0.11.2`, let its
 flusher start once, then upgrade to this one. The
 upgrade's evidence is the run's own lines: `PASS: the lock holder runs the artifact installed at …`, `selftest
 rc=0`, and each site's `installed <v>, server current <v>: current`. Reply to the announcement with those
