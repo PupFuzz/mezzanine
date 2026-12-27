@@ -1143,9 +1143,8 @@ migration is one step, so the re-run leg runs it after the step with the store m
 must stay on Unassigned), and the control is a copy of the migration with its *already named* guard removed, which
 materialises that room on the re-run. (5) An alias is written only where the old key is itself an address (a fixed point of
 the slug): an `install_id` such as `a--b` is not one, and the room-key arm of the precedence reaches it instead. (6) The
-historic `2026_09_12_000100` migration validates a configured layout with today's reader, so a configured `label` is now
-refused there; no deployment holds `config/building.php` (it left the tree with card#9208), and its test's documents carry
-`name`. (7) The browser composer takes the authored rooms as a fourth argument (`floors(snapshot, layout, nowMs,
+historic `2026_09_12_000100` migration reads no configured layout: no deployment holds `config/building.php` (it left the
+tree with card#9208), so there is no `label` for it to meet. (7) The browser composer takes the authored rooms as a fourth argument (`floors(snapshot, layout, nowMs,
 authored)`), read from `wire/building.js`'s `Building#authored` — `rooms[]`, then each map answer — at every composition
 site. (8) Every fixture whose served layout was the empty building now places its reported installs as the migration would,
 so no scene moved; the runs that enter a floor ride to its new key (`the-big-room`, `two-rooms`, `the-empty-room`), and the
