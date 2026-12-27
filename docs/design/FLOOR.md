@@ -8540,7 +8540,9 @@ theme draws INTO and never moves.
    module, `resources/floor/themes/paint.js`** (card#12845, hoisted out of the house theme at its second caller):
    the colour arithmetic, the seeded draws, the `Pen` that holds one document's gradients, the document wrapper,
    the drawing primitives, the brushes made from a theme's paint rules (`brushes(RULES)`: shade, tint, line, the
-   rim and the contact shadow) and where a `wall` run's straight strips and free ends lie (`wallRuns()`). It is not
+   rim, the contact shadow, a floor board's colour at its tone and the rim of the restroom sign's slider plate), the
+   restroom pictogram, the colours each theme's `surfaces()` returns (`deskSurfaces()`, handed that theme's `PALETTE`,
+   its floor's `LIGHT` and its `RULES`) and where a `wall` run's straight strips and free ends lie (`wallRuns()`). It is not
    a theme — not in `THEMES` and not a directory — and it **holds no colour**: every colour reaches it as an
    argument, so each theme's drift leg still reads every colour that theme paints in its own module. It imports
    `seed.js` by a relative path that resolves the same on disk and under the asset route, because both trees sit

@@ -32,7 +32,7 @@
 // field names of its own (`theme:…`). The colour arithmetic, the seeded draws, the `Pen`, the document wrapper, the
 // drawing primitives and where a wall's strips and free ends are, are the themes' shared ones (`../paint.js`).
 
-import { brushes, doc, draw, f, finite, leafPath, mix, pick, rr, rugDocument, stream, stringLights, wallHangings, wallRuns } from '../paint.js';
+import { brushes, deskSurfaces, doc, draw, f, finite, leafPath, pick, pictogram, rr, rugDocument, stream, stringLights, wallHangings, wallRuns } from '../paint.js';
 import { dressings3d } from './pieces-3d.js';
 
 /** The paint rules (§ 10.6, the creatures' own): the shade, the highlight and the line colour. */
@@ -130,7 +130,7 @@ const LIGHT = Object.freeze({
 
 // ── the brushes: the shared paint primitives (`../paint.js`) under this theme's paint rules ─────────
 
-const { shade, tint, line, Pen, rimmed, shadow } = brushes(RULES);
+const { shade, tint, line, Pen, rimmed, shadow, boardColour, signRim } = brushes(RULES);
 
 /** A five-petalled flower, its centre at (x, y), radius `r`. */
 function flower(pen, x, y, r, petal, centre) {
@@ -482,14 +482,6 @@ export function clockCase() {
 
 // ── the plane ─────────────────────────────────────────────────────────────────────────────────
 
-/** A board's colour at seeded tone `t` in [−tone / 2, tone / 2] — the plane's arithmetic and `surfaces()`'s. */
-function boardColour(base, t) {
-    return t > 0 ? tint(base, t * LIGHT.tone_lift) : shade(base, -t);
-}
-
-/** `c` under a layer of `over` at opacity `a` — sRGB source-over, as the browser composites the plane. */
-const over = (c, layer, a) => mix(c, layer, a);
-
 /**
  * A GRID's PLANE (§ 10.6 items 2, 6 and 7), at the grid's origin and its size: limed sage boards RUNNING TOWARD THE
  * VIEWER — columns of seeded widths, each board a seeded length with its own seeded tone, a faint grain and its butt
@@ -523,7 +515,7 @@ export function plane({ w, h, seed, desks, walls, accents, cell, band_foot: band
 
         for (let y = -next() * 260; y < h;) {
             const len = 220 + next() * 280;
-            const c = boardColour(base, (next() - 0.5) * LIGHT.tone);
+            const c = boardColour(base, (next() - 0.5) * LIGHT.tone, LIGHT.tone_lift);
             const top = Math.max(0, y);
             const bottom = Math.min(h, y + len);
 
@@ -645,26 +637,7 @@ export function rug(input) {
  * @returns {Object<string, string>} `name → #rrggbb`
  */
 export function surfaces() {
-    const base = PALETTE.floor.boards;
-    const A = PALETTE.accent;
-    const light = boardColour(base, LIGHT.tone / 2);
-    const dark = boardColour(base, -LIGHT.tone / 2);
-    // the darkest corner: the front darkening and a side's, each at its edge, over the darkest board
-    const darkest = over(over(dark, RULES.shade, LIGHT.front), RULES.shade, LIGHT.side);
-    const warm = (c) => over(c, A.warmth, LIGHT.warmth);
-
-    return Object.freeze({
-        'boards-light': light,
-        'boards-dark': dark,
-        pool: over(base, PALETTE.light.lamplight, LIGHT.pool),
-        darkest,
-        rug: PALETTE.rug.wool,
-        'rug-stitch': PALETTE.rug.stitch,
-        'accent-top': warm(A.top),
-        'accent-bottom': warm(A.bottom),
-        'accent-pool': over(warm(A.bottom), PALETTE.light.lamplight, LIGHT.pool * LIGHT.accent_pool),
-        'accent-darkest': over(over(warm(A.bottom), RULES.shade, LIGHT.front), RULES.shade, LIGHT.side),
-    });
+    return deskSurfaces(PALETTE, LIGHT, RULES);
 }
 
 // ── the scenery ───────────────────────────────────────────────────────────────────────────────
@@ -924,33 +897,14 @@ function restroomDoor(pen, w, foot, { sign, plate, facing, view, doorway, leaf }
 
     if (plate !== null) {
         out.push(rimmed(`<path d="${rr(plate.x, plate.y, plate.w, plate.h, plate.h / 2)}" fill="${pen.face(P.plate, 0.12, 0.18)}" stroke="${P.figure}" stroke-width="1.4"/>`
-            + pictogram(plate)));
+            + pictogram(plate, P.figure)));
     }
 
     if (sign !== null) {
-        out.push(signRim(sign));
+        out.push(signRim(sign, P.rim));
     }
 
     return out.join('');
-}
-
-/** The restroom pictogram — two round-headed figures side by side, one in a triangle skirt — across `r`, in the plate's navy. */
-function pictogram({ x, y, w: pw, h: ph }) {
-    const ink = PALETTE['restroom-door'].figure;
-    const fig = (fx, skirt) => `<circle cx="${f(fx)}" cy="${f(y + ph * 0.3)}" r="${f(ph * 0.14)}" fill="${ink}"/>`
-        + (skirt
-            ? `<path d="M${f(fx)} ${f(y + ph * 0.46)}L${f(fx + ph * 0.24)} ${f(y + ph * 0.86)}H${f(fx - ph * 0.24)}Z" fill="${ink}"/>`
-            : `<path d="${rr(fx - ph * 0.12, y + ph * 0.46, ph * 0.24, ph * 0.4, ph * 0.08)}" fill="${ink}"/>`);
-
-    return fig(x + pw * 0.36, false) + fig(x + pw * 0.64, true);
-}
-
-/** The slider plate's brass rim round the scene's `sign` rect, where the painter draws the vacant / occupied field. */
-function signRim(sign) {
-    const P = PALETTE['restroom-door'];
-
-    return `<path d="${rr(sign.x - 1.5, sign.y - 1.5, sign.w + 3, sign.h + 3, 3)}" fill="none" stroke="${P.rim}" stroke-width="2"/>`
-        + `<path d="${rr(sign.x - 2.5, sign.y - 2.5, sign.w + 5, sign.h + 5, 3.5)}" fill="none" stroke="${line(P.rim)}" stroke-width=".6"/>`;
 }
 
 /**
@@ -961,7 +915,7 @@ function flagPlate(pen, plate, sign) {
     const P = PALETTE['restroom-door'];
 
     return rimmed(`<path d="${rr(plate.x, plate.y, plate.w, plate.h, 6)}" fill="${pen.face(P.plate, 0.12, 0.18)}" stroke="${P.figure}" stroke-width="1.4"/>`
-        + pictogram({ x: plate.x, y: plate.y, w: plate.w, h: 18 })) + signRim(sign);
+        + pictogram({ x: plate.x, y: plate.y, w: plate.w, h: 18 }, P.figure)) + signRim(sign, P.rim);
 }
 
 /**
