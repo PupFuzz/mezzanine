@@ -2524,8 +2524,8 @@ fpm_status() {
 phase_a() {
   step "Preconditions"
 
-  # A0 — never as root. `composer install` and `npm ci` write vendor/, node_modules/ and
-  # public/build/; run as root they leave root-owned files that the FPM user cannot rewrite, and
+  # A0 — never as root. `composer install` and `npm ci` write vendor/ and node_modules/;
+  # run as root they leave root-owned files that the FPM user cannot rewrite, and
   # the NEXT deploy fails on a permission error whose cause is two deploys old. A root run would
   # also relaunch the daemons as root, and a daemon log created by root is one the cron-started
   # copies — running as this user — cannot append to, so cron's next relaunch fails at the
@@ -3694,11 +3694,8 @@ gate_a11_trusted_proxies() {
 # for gate_a12_asset_lockfile to compare. It refuses a release with no lockfile, and one whose lockfileVersion it cannot map: each a property of the tree alone.
 gate_a12_target_lockfile() {
   local SHA="$1"
-  # A12 — a lockfile for the asset build. `npm ci` is used below and requires one; more to the
-  # point, package.json floats (vite ^8, tailwind ^4), so a lockfile-less prod build can ship
-  # different JavaScript from the same commit on two consecutive days, and nothing in the repo
-  # would record which. Refusing here is not this script being strict — it is the only place the
-  # question is still cheap.
+  # A12 — a lockfile for `npm ci`. Phase B runs `npm ci`, which installs exactly the packages the
+  # lockfile names and fails without one. Refusing here is that failure moved to before the window.
   local lock="" lock_version="" npm_floor="" short
   short="$(git_at rev-parse --short "$SHA")"
   # The CONTENT, not just the presence (card#9616): the lockfile's own `lockfileVersion` is what
@@ -3706,8 +3703,8 @@ gate_a12_target_lockfile() {
   # that FAILED never returns here at all (§ reading the TARGET RELEASE out of git).
   git_read_at lock "$SHA" server/package-lock.json || refuse \
     "server/package-lock.json is missing from $short" \
-    "The prod asset build must be reproducible: package.json floats (vite ^8, tailwind ^4)," \
-    "so without a lockfile the same commit can build different assets on different days." \
+    "\`npm ci\` installs exactly the packages the lockfile names, and fails without one. It runs" \
+    "inside the maintenance window, so without a lockfile the site would be down when it failed." \
     "Commit the lockfile (\`npm install\` in server/, commit server/package-lock.json)."
   # …AND AN NPM THAT CAN INSTALL IT. `npm ci` runs in phase B, inside the window: an npm too old
   # for the release's lockfile fails there with the app already down. The floor is read from the
@@ -4233,14 +4230,9 @@ phase_b_post_checkout() {
 
   FAILED_STEP="npm ci"
   step "npm ci"
-  # `npm ci` and NOT `npm ci --omit=dev`: vite, tailwind and the laravel plugin are all
-  # devDependencies, so omitting them removes the build itself. The build OUTPUT is what prod
-  # serves; node_modules/ is not served and is not part of the runtime.
+  # Installs the packages server/package-lock.json locks. Nothing it installs is served: the
+  # pages load the repository's own files as committed, and never one from node_modules/.
   npm ci
-
-  FAILED_STEP="npm run build"
-  step "npm run build"
-  npm run build
 
   # ── caches and schema — THE ORDER IS LOAD-BEARING ───────────────────────────────────────────
   # 1. CLEAR FIRST. The config/route/view/event caches on disk were built from the PREVIOUS
@@ -4249,7 +4241,7 @@ phase_b_post_checkout() {
   #    can write to the wrong database. Clearing also removes a compiled view or route cache that
   #    names classes the new autoloader no longer has.
   # 2. MIGRATE SECOND — after composer (the migration's own classes must be autoloadable) and
-  #    after the asset build (a failed build must not leave a migrated schema behind).
+  #    after `npm ci` (a failed install must not leave a migrated schema behind).
   # 3. REBUILD LAST, and only then bring the app up. Caching before `migrate` would cache a
   #    config the migration might invalidate; bringing the app up before caching hands the first
   #    real requests the job of compiling every route and view at once, at the moment traffic
@@ -4450,7 +4442,7 @@ main() {
   1  php artisan down
   2  git checkout --detach $(git_at rev-parse --short "$SHA")
   3  re-exec the deployed release's own bin/deploy.sh
-  4  composer install --no-dev · npm ci · npm run build
+  4  composer install --no-dev · npm ci
   5  optimize:clear → migrate --force → config/route/view/event:cache
   6  install the release's crontab block · SIGTERM every holder of the checkout's daemon lock files · relaunch $TARGET_DAEMONS (cron's command)
   6b mezzanine:feed-reload · SIGTERM the [${MEZZ_STREAM_POOL:-}] streams still open after ${FEED_DRAIN_CEILING_S} s · wait out opcache revalidation (no FPM reload)

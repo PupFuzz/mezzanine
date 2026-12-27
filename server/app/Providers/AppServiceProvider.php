@@ -9,6 +9,7 @@ use App\Floor\FurnitureBox;
 use App\Models\User;
 use App\Support\AppUrl;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Foundation\DevCommands;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
@@ -42,6 +43,10 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->pinUrlOrigin();
+
+        // `artisan dev` (`composer dev`) adds a `vite` process running `npm run dev` wherever a
+        // package.json exists. This application's declares no `dev` script: there is no front-end build.
+        DevCommands::except('vite');
 
         /*
          * ⛔ THE `eloquent` PROVIDER DRIVER IS REPLACED, NOT ADDED BESIDE. Card#9070's D2 makes a
