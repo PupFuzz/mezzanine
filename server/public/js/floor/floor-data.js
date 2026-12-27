@@ -13,10 +13,6 @@
  * through `cab-paint.js`'s one loader. NO `Building#fetchLayout()`: that sets the failure both screens state as F17's and
  * refuse on at 401, and a prefetch is a request for data, not a reading of the layout.
  *
- * ⛔ `roomTilesets()` ENTERS NO ROOM. It loads the tilesets one room's HELD map names, and nothing else: `enterRooms()`
- * re-requests every room whose last request failed (`wire/building.js`), so a caller that already has a room's new map in
- * hand — a `room.map` applied — and ran `prefetch()` again would re-fetch every other failed room too.
- *
  * Driven by `Tests\Feature\Floor\TheElevatorIsAControlOnTheDrawingTest`'s door-view leg (`door-view-leg.mjs`).
  */
 
@@ -84,17 +80,5 @@ export class FloorData {
         }
 
         return Promise.all(steps).then(() => undefined);
-    }
-
-    /**
-     * The tilesets one room's held map names — the tileset step of `prefetch()` for that room alone, entering no room —
-     * the page woken once they answer.
-     *
-     * @param {string} installId the room whose held map's tilesets are loaded
-     * @returns {Promise<void>}
-     */
-    async roomTilesets(installId) {
-        await this.#tilesets.load(namedTilesets([this.#building.room(installId)?.held?.map ?? null]));
-        this.#wake();
     }
 }
