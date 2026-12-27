@@ -545,8 +545,9 @@ What this plan can say durably: the files slice 1 edits that the siblings have b
 - **A door touching a wall that ends part-way up the tile**: `back`, drawn face-on beside a wall stub. Not defended; the
   rule is strict so the author's intent is never guessed. An author who wants a side door extends the wall.
 - **A side door whose threshold row is blocked within 120 px** (a desk slot against the wall below the doorway): no
-  threshold, the door serves nobody, § 5.5's line, as for a door no route reaches. A map with no threshold reds on the shipped default (`verify-floor.py`
-  leg 4) and on the lounge floor (`TheLoungeFloorRoutesEveryWalkTest`'s `spotDefects()`); no check covers another map's.
+  threshold, the door serves nobody, § 5.5's line, as for a door no route reaches. A map with no threshold reds on the
+  shipped default (`verify-floor.py` leg 4) and on the lounge floor (`TheLoungeFloorRoutesEveryWalkTest`'s
+  `spotDefects()`); no check covers a side door on any other committed map, or on a map an operator authors.
 - **A door whose tile touches the footprint's top row**: `wallBodies()` leaves that row out (the band stands there), so
   the facing test counts one row fewer than the tile's height and answers `back` — the door drawn face-on against the
   side wall, its threshold under the tile. Not defended: a 144 px tile reaching the top row stands its sign plate in the
@@ -566,8 +567,8 @@ What this plan can say durably: the files slice 1 edits that the siblings have b
   on the re-cut corridor the second walker would wait at (1,652, 628), on the axis.
 - **Hazards with no standing check**: the facing read from a tile property — no check gives the tile one; the door's
   timeline moved on any other run of `fx-restroom`; and a threshold found past another piece (F8's stop, in all three
-  copies) — on the shipped default the first cell is open, so the stop is reached only by § 6's x 1,712 plant, made by
-  hand.
+  copies) — on the shipped default the first cell past the wall's own halo is open, so no standing check reds without
+  the stop; only § 6's x 1,712 plant, made by hand, does.
 - **At a side door the lane clears with the door** (measured at the build): the walker coming out crosses one body's
   height past the threshold in the step and closing frames at *Walk speed*, so `laneFrame()` lands one frame after the
   door frees on the re-cut corridor. Releasing the next walker as the leaf closes therefore looks the same there —
