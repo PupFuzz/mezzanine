@@ -124,7 +124,7 @@ class At5BlockedTest extends FoldTestCase
         $this->fold();
         $this->assertSame('blocked', $this->state()->activity_state);
 
-        $this->deliver([$this->toolEnd($call)]);
+        $this->deliver([$this->writeEnd($call)]);
         $this->fold();
 
         $request = $this->requestRow();
@@ -256,7 +256,7 @@ class At5BlockedTest extends FoldTestCase
             "another session's inferred_silence close" => [$this->event('session.end', [
                 'end_reason' => 'inferred_silence', 'duration_ms' => null, 'turns' => 0, 'aborted_calls' => 0,
             ], $other)],
-            'a tool.end stamped before the request' => [$this->toolEnd($this->ulid(), $openedMs - 5000)],
+            'a tool.end stamped before the request' => [$this->writeEnd($this->ulid(), $openedMs - 5000)],
             "the flusher start-up reap's tool.end (reap_reporter_restart)" => [$this->event('tool.end', [
                 'call_id' => $waitingCall, 'tool_name' => 'Write', 'outcome' => 'aborted',
                 'abort_reason' => 'reporter_restart', 'duration_ms' => null, 'duration_source' => 'none',
@@ -292,7 +292,7 @@ class At5BlockedTest extends FoldTestCase
         $this->fold();
 
         $this->deliver([
-            $this->toolEnd($call),
+            $this->writeEnd($call),
             $this->event('attention.resolved', [
                 'request_id' => $requestId, 'resolution' => 'granted',
                 'resolution_source' => 'call_close', 'waited_ms' => 1000,
@@ -322,7 +322,7 @@ class At5BlockedTest extends FoldTestCase
         $this->fold();
 
         $this->deliver([
-            $this->toolEnd($call, $openedMs + 59 * 60_000),
+            $this->writeEnd($call, $openedMs + 59 * 60_000),
         ]);
         $this->fold();
         $this->assertSame(0, $this->counter('attention_long_wait'), '59 minutes is not a long wait');
@@ -336,7 +336,7 @@ class At5BlockedTest extends FoldTestCase
         $this->fold();
 
         $this->deliver([
-            $this->toolEnd($call, $openedMs + 60 * 60_000),
+            $this->writeEnd($call, $openedMs + 60 * 60_000),
             $this->event('attention.resolved', [
                 'request_id' => $requestId, 'resolution' => 'granted',
                 'resolution_source' => 'call_close', 'waited_ms' => 3_600_000,
@@ -366,12 +366,8 @@ class At5BlockedTest extends FoldTestCase
     }
 
     /** @return array<string, mixed> */
-    private function toolEnd(string $call, ?int $seatClockMs = null): array
+    private function writeEnd(string $call, ?int $seatClockMs = null): array
     {
-        return $this->event('tool.end', [
-            'call_id' => $call, 'tool_name' => 'Write', 'outcome' => 'completed',
-            'abort_reason' => null, 'duration_ms' => 900, 'duration_source' => 'harness',
-            'close_source' => 'post_tool_use', 'match' => 'sole_open',
-        ], null, $seatClockMs);
+        return $this->toolEnd($call, 'Write', ['duration_ms' => 900, 'match' => 'sole_open'], seatClockMs: $seatClockMs);
     }
 }

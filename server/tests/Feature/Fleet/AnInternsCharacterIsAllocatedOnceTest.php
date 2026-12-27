@@ -102,11 +102,7 @@ class AnInternsCharacterIsAllocatedOnceTest extends FeedTestCase
     /** @return array<string, mixed> */
     private function dispatch(string $call, string $tool = 'Agent'): array
     {
-        return $this->event('tool.start', [
-            'call_id' => $call, 'tool_name' => $tool, 'descriptor' => null,
-            'descriptor_truncated' => false, 'agent_scope' => 'main',
-            'parent_call_id' => null, 'harness_call_ref' => 'toolu_d', 'open_calls_before' => 0,
-        ]);
+        return $this->toolStart($call, $tool, ['harness_call_ref' => 'toolu_d']);
     }
 
     /** @return array<string, mixed> */
@@ -114,16 +110,6 @@ class AnInternsCharacterIsAllocatedOnceTest extends FeedTestCase
     {
         return $this->event('subagent.spawn', [
             'call_id' => $call, 'title' => 'draft the schema', 'title_truncated' => false, 'subagent_type' => 'coder',
-        ]);
-    }
-
-    /** @return array<string, mixed> */
-    private function end(string $call, string $tool = 'Agent'): array
-    {
-        return $this->event('tool.end', [
-            'call_id' => $call, 'tool_name' => $tool, 'outcome' => 'completed',
-            'abort_reason' => null, 'duration_ms' => 1000, 'duration_source' => 'harness',
-            'close_source' => 'post_tool_use', 'match' => 'harness_ref',
         ]);
     }
 
@@ -206,7 +192,7 @@ class AnInternsCharacterIsAllocatedOnceTest extends FeedTestCase
 
         // The close frees it: #1 ends, and #3, whose own draw is #1's species, takes it — #1's row still holds it.
         $s1 = $this->speciesOf($c1);
-        $this->pass([$this->end($c1)]);
+        $this->pass([$this->toolEnd($c1, 'Agent')]);
         $c3 = $this->callDrawing(self::SEAT, fn (string $d): bool => $d === $s1);
         $this->pass([$this->dispatch($c3)]);
         $this->assertSame($s1, $this->speciesOf($c3), "a closed intern's species was not freed");
@@ -353,7 +339,7 @@ class AnInternsCharacterIsAllocatedOnceTest extends FeedTestCase
     public function test_a_rebuild_over_closed_dispatch_history_allocates_nothing(): void
     {
         $calls = [$this->ulid(), $this->ulid()];
-        $this->pass([$this->dispatch($calls[0]), $this->end($calls[0]), $this->dispatch($calls[1]), $this->end($calls[1])]);
+        $this->pass([$this->dispatch($calls[0]), $this->toolEnd($calls[0], 'Agent'), $this->dispatch($calls[1]), $this->toolEnd($calls[1], 'Agent')]);
         $this->assertNotNull($this->speciesOf($calls[1]), 'the control: the history has its rows');
 
         $reads = 0;

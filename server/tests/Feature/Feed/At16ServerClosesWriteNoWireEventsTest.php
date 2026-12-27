@@ -232,11 +232,7 @@ class At16ServerClosesWriteNoWireEventsTest extends FeedTestCase
 
         return [
             $this->event('turn.start', ['prompt_chars' => 40]),
-            $this->event('tool.start', [
-                'call_id' => $this->lastOpenCallId, 'tool_name' => 'Agent', 'descriptor' => null,
-                'descriptor_truncated' => false, 'agent_scope' => 'main', 'parent_call_id' => null,
-                'harness_call_ref' => null, 'open_calls_before' => 0,
-            ]),
+            $this->toolStart($this->lastOpenCallId, 'Agent', ['descriptor' => null]),
         ];
     }
 

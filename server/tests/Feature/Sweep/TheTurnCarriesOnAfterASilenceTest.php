@@ -12,45 +12,10 @@ use PHPUnit\Framework\Attributes\DataProvider;
  */
 class TheTurnCarriesOnAfterASilenceTest extends SweepTestCase
 {
-    private function command(string $callId): array
-    {
-        return $this->event('tool.start', [
-            'call_id' => $callId, 'tool_name' => 'Bash', 'descriptor' => 'Bash: ls',
-            'descriptor_truncated' => false, 'agent_scope' => 'main', 'parent_call_id' => null,
-            'harness_call_ref' => null, 'open_calls_before' => 0,
-        ]);
-    }
-
     private function commandEnd(string $callId, array $with = []): array
     {
-        return $this->event('tool.end', $with + [
-            'call_id' => $callId, 'tool_name' => 'Bash', 'outcome' => 'completed',
-            'abort_reason' => null, 'duration_ms' => 900, 'duration_source' => 'harness',
-            'close_source' => 'post_tool_use', 'match' => 'harness_ref',
-        ]);
-    }
-
-    private function turnEnd(): array
-    {
-        return $this->event('turn.end', [
-            'end_reason' => 'stop_hook', 'api_error_type' => null, 'duration_ms' => 9000,
-            'open_calls_at_end' => 0, 'aborted_call_ids' => [], 'stop_hook_active' => false,
-            'background_tasks_open' => 0, 'tool_calls' => 1, 'failed_calls' => 0,
-        ]);
-    }
-
-    private function sessionEnd(string $reason): array
-    {
-        return $this->event('session.end', [
-            'end_reason' => $reason, 'duration_ms' => 9000, 'turns' => 1, 'aborted_calls' => 0,
-        ]);
-    }
-
-    private function sessionStart(string $source): array
-    {
-        return $this->event('session.start', [
-            'source' => $source, 'project_label' => 'mezzanine',
-            'harness_label' => 'claude-code/2.1.240', 'previous_session_id' => null,
+        return $this->toolEnd($callId, 'Bash', $with + [
+            'outcome' => 'completed', 'duration_ms' => 900, 'close_source' => 'post_tool_use', 'match' => 'harness_ref',
         ]);
     }
 
@@ -104,7 +69,7 @@ class TheTurnCarriesOnAfterASilenceTest extends SweepTestCase
         $this->lidShut();
 
         $next = $this->ulid();
-        $this->send($this->command($next));
+        $this->send($this->toolStart($next, 'Bash', ['descriptor' => 'Bash: ls']));
         $this->assertTrue((bool) $this->sessionRow()->turn_open);
 
         // Its close is a reap, which opens nothing: the start is what this test measures.
@@ -123,7 +88,7 @@ class TheTurnCarriesOnAfterASilenceTest extends SweepTestCase
         $this->assertSame('session_close', $this->sessionRow()->turn_close_source, 'the control');
 
         $next = $this->ulid();
-        $this->send($this->command($next), $this->commandEnd($next));
+        $this->send($this->toolStart($next, 'Bash', ['descriptor' => 'Bash: ls']), $this->commandEnd($next));
 
         $this->assertWorkingBetweenCommands();
     }
@@ -146,7 +111,7 @@ class TheTurnCarriesOnAfterASilenceTest extends SweepTestCase
         $this->assertWorkingBetweenCommands();
 
         match ($how) {
-            'turn' => $this->send($this->turnEnd()),
+            'turn' => $this->send($this->turnEnd(['duration_ms' => 9000, 'background_tasks_open' => 0])),
             'exit' => $this->send($this->sessionEnd('prompt_input_exit')),
             'silence' => $this->send($this->sessionEnd('inferred_silence')),
             'offline' => $this->lidShut(),
@@ -162,7 +127,7 @@ class TheTurnCarriesOnAfterASilenceTest extends SweepTestCase
     {
         $this->deliver($this->openCall());
         $this->fold();
-        $spooled = [$this->commandEnd($this->lastOpenCallId), $this->turnEnd()];
+        $spooled = [$this->commandEnd($this->lastOpenCallId), $this->turnEnd(['duration_ms' => 9000, 'background_tasks_open' => 0])];
         $this->advanceServerClock(1000);
         $this->sweep();
 
@@ -249,7 +214,7 @@ class TheTurnCarriesOnAfterASilenceTest extends SweepTestCase
         $this->artisan('mezzanine:rebuild', ['--seat' => self::SEAT])->assertSuccessful();
         $this->assertWorkingBetweenCommands();
 
-        $this->send($this->turnEnd());
+        $this->send($this->turnEnd(['duration_ms' => 9000, 'background_tasks_open' => 0]));
         $live = $this->turnAndState();
         $this->assertSame('idle', $live['activity_state']);
 
