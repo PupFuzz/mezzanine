@@ -1372,7 +1372,7 @@ def run(args) -> int:
                       if base_raw is not None else None)
 
     # The changelog notes (card#12935), both sides: R4 and R8 compare them off the release path,
-    # R9 and R6a read the head's on it.
+    # R9 and R6 read the head's on it.
     head_frags = fragments_at(repo, head_sha)
     base_frags = fragments_at(repo, base_sha)
 
