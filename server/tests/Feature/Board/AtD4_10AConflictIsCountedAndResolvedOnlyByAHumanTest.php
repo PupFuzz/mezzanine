@@ -15,11 +15,6 @@ use Illuminate\Support\Facades\Log;
  */
 class AtD4_10AConflictIsCountedAndResolvedOnlyByAHumanTest extends BoardTaskTestCase
 {
-    private function seat(string $seatId): array
-    {
-        return $this->issueToken(self::INSTALL, $seatId);
-    }
-
     public function test_a_held_user_is_refused_on_the_declaring_seat_and_a_retirement_frees_it(): void
     {
         $this->members = [self::BOARD => ['data' => [$this->member(14), $this->member(15)]]];
@@ -30,7 +25,7 @@ class AtD4_10AConflictIsCountedAndResolvedOnlyByAHumanTest extends BoardTaskTest
         $this->assertSame(0, $this->poll()[0]);
         $this->assertSame([14, 'declared'], $this->mapping());
 
-        [$tokB, $refB] = $this->seat('aimla-impl');
+        [$tokB, $refB] = $this->issueToken(self::INSTALL, 'aimla-impl');
         $this->declare(14, token: $tokB, seat: 'aimla-impl');
 
         Log::spy();
@@ -58,8 +53,8 @@ class AtD4_10AConflictIsCountedAndResolvedOnlyByAHumanTest extends BoardTaskTest
         $this->members = [self::BOARD => ['data' => [$this->member(16)]]];
         $this->board([self::BOARD => [1 => $this->page([])]]);
 
-        [$tokC, $refC] = $this->seat('aimla-impl-c');
-        [$tokD, $refD] = $this->seat('aimla-impl-d');
+        [$tokC, $refC] = $this->issueToken(self::INSTALL, 'aimla-impl-c');
+        [$tokD, $refD] = $this->issueToken(self::INSTALL, 'aimla-impl-d');
         // D declares FIRST, so the rows' declaration order is the reverse of their id order.
         $this->declare(16, token: $tokD, seat: 'aimla-impl-d');
         $this->declare(16, token: $tokC, seat: 'aimla-impl-c');
@@ -83,7 +78,7 @@ class AtD4_10AConflictIsCountedAndResolvedOnlyByAHumanTest extends BoardTaskTest
         $this->members = [self::BOARD => ['data' => [$this->member(14), $this->member(15)]]];
         $this->board([self::BOARD => [1 => $this->page([])]]);
         $this->declare(14);
-        [$tokB, $refB] = $this->seat('aimla-impl');
+        [$tokB, $refB] = $this->issueToken(self::INSTALL, 'aimla-impl');
         $this->declare(15, token: $tokB, seat: 'aimla-impl');
 
         $this->assertSame(0, $this->poll()[0]);

@@ -268,6 +268,12 @@ abstract class BoardTaskTestCase extends SweepTestCase
         ])->assertSuccessful();
     }
 
+    /** Run the seat→board-user command on the suite's seat, and return its exit code. @param  array<string, mixed>  $args */
+    protected function seatBoardUser(array $args): int
+    {
+        return $this->artisan('mezzanine:seat-board-user', ['--seat' => self::SEAT] + $args)->run();
+    }
+
     protected function boardRow(?int $seatRef = null): ?array
     {
         $row = DB::table('seat_board_task')->where('seat_ref', $seatRef ?? $this->seatRef)->first();

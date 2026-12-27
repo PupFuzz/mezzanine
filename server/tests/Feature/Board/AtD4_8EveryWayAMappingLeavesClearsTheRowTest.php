@@ -32,11 +32,6 @@ class AtD4_8EveryWayAMappingLeavesClearsTheRowTest extends BoardTaskTestCase
         $this->assertSame('board_card', $this->renderedTask()['source'], 'the fixture must start board-titled');
     }
 
-    private function seatBoardUser(array $args): int
-    {
-        return $this->artisan('mezzanine:seat-board-user', ['--seat' => self::SEAT] + $args)->run();
-    }
-
     public function test_clear_nulls_the_column_and_deletes_the_row_and_the_next_recompute_renders_tier_3(): void
     {
         $this->boardTitledSeat();

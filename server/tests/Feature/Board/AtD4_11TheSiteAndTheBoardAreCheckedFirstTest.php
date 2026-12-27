@@ -16,12 +16,6 @@ use App\Board\LinkPass;
  */
 class AtD4_11TheSiteAndTheBoardAreCheckedFirstTest extends BoardTaskTestCase
 {
-    /** @return array{string, int} */
-    private function seat(string $seatId): array
-    {
-        return $this->issueToken(self::INSTALL, $seatId);
-    }
-
     /** @return array<string, int> seat label ⇒ seat ref, each declaring as its label says */
     private function fixture(): array
     {
@@ -35,7 +29,7 @@ class AtD4_11TheSiteAndTheBoardAreCheckedFirstTest extends BoardTaskTestCase
             'caseslash' => [25, 'https://BOARD.example.test/api/v3/'],
         ];
         foreach ($plan as $label => [$user, $base]) {
-            [$tok, $ref] = $this->seat('impl-'.$label);
+            [$tok, $ref] = $this->issueToken(self::INSTALL, 'impl-'.$label);
             $this->declare($user, $base, $tok, 'impl-'.$label);
             $seats[$label] = $ref;
         }

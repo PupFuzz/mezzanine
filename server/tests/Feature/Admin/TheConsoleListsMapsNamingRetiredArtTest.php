@@ -10,7 +10,6 @@ use App\Fold\Clock;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
-use Tests\Support\SeatRows;
 use Tests\TestCase;
 
 /**
@@ -27,6 +26,7 @@ use Tests\TestCase;
  */
 class TheConsoleListsMapsNamingRetiredArtTest extends TestCase
 {
+    use ProvisionsARoom;
     use RefreshDatabase;
 
     private const INSTALL = 'aimla';
@@ -35,7 +35,7 @@ class TheConsoleListsMapsNamingRetiredArtTest extends TestCase
 
     public function test_a_map_naming_the_retired_kit_is_listed_with_the_tileset_and_still_served(): void
     {
-        $this->provisionTheRoom();
+        $this->provisionTheRoom(self::INSTALL);
         $this->plantACurrentMap($this->naming('tiles/furniture-kit.tsx', 1));
 
         $this->index()
@@ -47,7 +47,7 @@ class TheConsoleListsMapsNamingRetiredArtTest extends TestCase
 
     public function test_a_map_placing_the_retired_planks_is_listed_with_the_tile_and_its_cells(): void
     {
-        $this->provisionTheRoom();
+        $this->provisionTheRoom(self::INSTALL);
         $this->plantACurrentMap($this->naming('tiles/floor-plane.tsx', 1));
 
         $this->index()
@@ -58,7 +58,7 @@ class TheConsoleListsMapsNamingRetiredArtTest extends TestCase
     /** THE CONTROL: a map naming only what ships is not listed — the listing is not satisfied by listing every room. */
     public function test_a_map_naming_only_what_ships_is_not_listed(): void
     {
-        $this->provisionTheRoom();
+        $this->provisionTheRoom(self::INSTALL);
         $this->plantACurrentMap(FloorMapFixture::valid(2));
 
         $this->assertSame([], RetiredArt::of(FloorMapFixture::valid(2)));
@@ -87,7 +87,7 @@ class TheConsoleListsMapsNamingRetiredArtTest extends TestCase
      */
     public function test_on_a_planned_floor_a_map_naming_the_kit_blocks_a_layout_save_until_it_is_re_saved(): void
     {
-        $this->provisionTheRoom();
+        $this->provisionTheRoom(self::INSTALL);
         $this->plantACurrentMap($this->naming('tiles/furniture-kit.tsx', 1));
         $layout = (string) json_encode(['floors' => [['name' => 'beta', 'rooms' => [
             self::INSTALL => ['form' => 'open', 'origin' => ['x' => 0, 'y' => 0]],
@@ -126,24 +126,6 @@ class TheConsoleListsMapsNamingRetiredArtTest extends TestCase
     private function operator(): User
     {
         return $this->operator ??= User::factory()->twoFactorConfirmed()->create(['email' => 'ops@example.com']);
-    }
-
-    /** A seat in the room, so the floors module lists it. */
-    private function provisionTheRoom(): void
-    {
-        $now = now()->format('Y-m-d H:i:s.v');
-        $installRef = DB::table('installs')->insertGetId(['install_id' => self::INSTALL, 'created_at' => $now]);
-        $seatRef = SeatRows::insert($installRef, 'aimla-pm', ['created_at' => $now]);
-
-        DB::table('seat_state')->insert([
-            'seat_ref' => $seatRef,
-            'render_state' => 'offline',
-            'link_state' => 'offline',
-            'activity_state' => 'unknown',
-            'unknown_reason' => 'no_data_yet',
-            'state_computed_at' => $now,
-            'updated_at' => $now,
-        ]);
     }
 
     /** A current map as a store written before row 22 holds it — appended to the log and made current. */

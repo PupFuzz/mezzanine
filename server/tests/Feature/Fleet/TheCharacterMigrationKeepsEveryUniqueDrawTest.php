@@ -8,6 +8,7 @@ use App\Fleet\SeatTokens;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Tests\Support\DerivesTheSpeciesOrder;
 use Tests\Support\Rooms;
 use Tests\TestCase;
 
@@ -30,6 +31,7 @@ use Tests\TestCase;
  */
 class TheCharacterMigrationKeepsEveryUniqueDrawTest extends TestCase
 {
+    use DerivesTheSpeciesOrder;
     use RefreshDatabase;
 
     private const INSTALL = 'mig-12443';
@@ -58,20 +60,6 @@ class TheCharacterMigrationKeepsEveryUniqueDrawTest extends TestCase
     private function list(): SpeciesList
     {
         return SpeciesList::current();
-    }
-
-    /**
-     * The preference order AS PUBLISHED (§ 6.13): the list rotated to start at the key's own draw — derived here from
-     * the draw and the list, never through `SpeciesList::preference()`, the code under test.
-     *
-     * @return list<string>
-     */
-    private function preferenceOf(string $key): array
-    {
-        $keys = SpeciesList::current()->keys;
-        $at = (int) array_search(SpeciesList::current()->drawOf($key), $keys, true);
-
-        return array_merge(array_slice($keys, $at), array_slice($keys, 0, $at));
     }
 
     private function draw(string $seatId): string
