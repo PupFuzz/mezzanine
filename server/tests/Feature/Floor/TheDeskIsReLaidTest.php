@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Floor;
 
+use Tests\Feature\Support\MeasuresContrast;
 use Tests\TestCase;
 
 /**
@@ -23,6 +24,7 @@ use Tests\TestCase;
 class TheDeskIsReLaidTest extends TestCase
 {
     use DrivesTheScene;
+    use MeasuresContrast;
 
     private const SHIPPED = 'scene_default';
 
@@ -342,7 +344,7 @@ class TheDeskIsReLaidTest extends TestCase
             }
 
             foreach (['full' => 1.0, 'desaturated' => 0.3] as $light => $sat) {
-                $c = $this->contrast($this->saturate($this->rgb($tok[$ink]), $sat), $this->saturate($this->rgb($tok[$fill]), $sat));
+                $c = $this->contrastRatio($this->saturate($this->rgbOf($tok[$ink]), $sat), $this->saturate($this->rgbOf($tok[$fill]), $sat));
 
                 if ($c < 4.5) {
                     $defects[] = sprintf('the %s screen holds its text at %.2f:1 at %s light, under 4.5:1', $lit, $c, $light);
@@ -377,7 +379,7 @@ class TheDeskIsReLaidTest extends TestCase
         $defects = str_contains((string) $rule, 'fill-opacity') || str_contains((string) $rule, ';opacity') ? ['the facts plate is not opaque'] : [];
 
         foreach (['full' => 1.0, 'desaturated' => 0.3] as $light => $sat) {
-            $ratio = $this->contrast($this->saturate($this->rgb($tok[$ink]), $sat), $this->saturate($this->rgb($tok[$fill]), $sat));
+            $ratio = $this->contrastRatio($this->saturate($this->rgbOf($tok[$ink]), $sat), $this->saturate($this->rgbOf($tok[$fill]), $sat));
 
             if ($ratio < 4.5) {
                 $defects[] = sprintf('the facts on their plate hold %.2f:1 at %s light, under 4.5:1', $ratio, $light);
@@ -385,12 +387,6 @@ class TheDeskIsReLaidTest extends TestCase
         }
 
         return $defects;
-    }
-
-    /** @return array{0: float, 1: float, 2: float} */
-    private function rgb(string $hex): array
-    {
-        return [hexdec(substr($hex, 1, 2)) / 255, hexdec(substr($hex, 3, 2)) / 255, hexdec(substr($hex, 5, 2)) / 255];
     }
 
     /** Filter Effects Level 1's saturate() matrix, in sRGB. */
@@ -402,18 +398,6 @@ class TheDeskIsReLaidTest extends TestCase
             [0.213 - 0.213 * $s, 0.715 - 0.715 * $s, 0.072 + 0.928 * $s]];
 
         return array_map(fn (array $row): float => max(0.0, min(1.0, $row[0] * $r + $row[1] * $g + $row[2] * $b)), $m);
-    }
-
-    private function contrast(array $a, array $b): float
-    {
-        $l = function (array $c): float {
-            $lin = fn (float $v): float => $v <= 0.04045 ? $v / 12.92 : (($v + 0.055) / 1.055) ** 2.4;
-
-            return 0.2126 * $lin($c[0]) + 0.7152 * $lin($c[1]) + 0.0722 * $lin($c[2]);
-        };
-        [$x, $y] = [$l($a), $l($b)];
-
-        return (max($x, $y) + 0.05) / (min($x, $y) + 0.05);
     }
 
     // ── helpers ───────────────────────────────────────────────────────────────────────────────────
