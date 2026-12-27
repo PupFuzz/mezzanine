@@ -92,6 +92,9 @@ decoration).
 """
 import json, re, sys, pathlib
 
+from design_doc import (anchors_of, cells, check_links, check_placeholders, check_severed_tables, heading_index,
+                        section, strip_code, table_rows)
+
 ROOT = pathlib.Path(__file__).parent.parent.parent
 DOC = ROOT / "docs/design/FLEET-STATE.md"
 D1 = ROOT / "docs/design/EVENT-SCHEMA.md"
@@ -101,7 +104,7 @@ D1 = ROOT / "docs/design/EVENT-SCHEMA.md"
 # in this file reads it, and FLOOR.md's own gate stays verify-floor.py.
 D3 = ROOT / "docs/design/FLOOR.md"
 
-fail, notes = [], []
+fail = []
 raw = DOC.read_text()
 lines = raw.split("\n")
 d1_raw = D1.read_text()
@@ -118,31 +121,6 @@ WORD = {"zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 
 
 
 # ---------------------------------------------------------------- helpers ----
-def anchors_of(path):
-    """GitHub-flavoured heading anchors.  Same algorithm as verify-event-schema.py's."""
-    out, seen = set(), {}
-    for line in path.read_text().splitlines():
-        m = re.match(r"^(#{1,6})\s+(.*?)\s*$", line)
-        if not m:
-            continue
-        text = re.sub(r"`([^`]*)`", r"\1", m.group(2))
-        text = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", text)
-        text = re.sub(r"[*~]", "", text)
-        a = re.sub(r"[^\w\- ]", "", text.lower()).replace(" ", "-")
-        if a in seen:
-            seen[a] += 1
-            a = f"{a}-{seen[a]}"
-        else:
-            seen[a] = 0
-        out.add(a)
-    return out
-
-
-def strip_code(s):
-    s = re.sub(r"```.*?```", lambda m: "\n" * m.group(0).count("\n"), s, flags=re.S)
-    return re.sub(r"`[^`\n]*`", lambda m: " " * len(m.group(0)), s)
-
-
 def fenced_lines(text):
     """(1-based line numbers inside a ``` fenced block, whether a fence was left OPEN).
 
@@ -171,33 +149,6 @@ def fenced_lines(text):
     return out, opener is not None
 
 
-def heading_index(text):
-    """[(level, title, anchor, start_line, end_line)] for every heading, in order."""
-    hs, seen = [], {}
-    src = text.split("\n")
-    for i, line in enumerate(src):
-        m = re.match(r"^(#{1,6})\s+(.*?)\s*$", line)
-        if not m:
-            continue
-        title = m.group(2)
-        a = re.sub(r"`([^`]*)`", r"\1", title)
-        a = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", a)
-        a = re.sub(r"[*~]", "", a)
-        a = re.sub(r"[^\w\- ]", "", a.lower()).replace(" ", "-")
-        if a in seen:
-            seen[a] += 1
-            a = f"{a}-{seen[a]}"
-        else:
-            seen[a] = 0
-        hs.append([len(m.group(1)), title, a, i, len(src)])
-    for k in range(len(hs)):
-        for j in range(k + 1, len(hs)):
-            if hs[j][0] <= hs[k][0]:
-                hs[k][4] = hs[j][3]
-                break
-    return hs
-
-
 HEADS = heading_index(raw)
 BY_ANCHOR = {h[2]: h for h in HEADS}
 D3_BY_ANCHOR = {h[2]: h for h in heading_index(d3_raw)}
@@ -205,8 +156,7 @@ FENCED, FENCE_OPEN = fenced_lines(raw)      # G7 carries the CONTROLs on both
 
 
 def section_text(anchor):
-    h = BY_ANCHOR.get(anchor)
-    return None if h is None else "\n".join(lines[h[3]:h[4]])
+    return section(anchor, lines, BY_ANCHOR)
 
 
 def section_fenced_lines(anchor):
@@ -218,25 +168,7 @@ def section_fenced_lines(anchor):
 
 def d3_section_text(anchor):
     """G12 only.  Same resolver, over FLOOR.md -- see the note at D3's definition."""
-    h = D3_BY_ANCHOR.get(anchor)
-    return None if h is None else "\n".join(d3_lines[h[3]:h[4]])
-
-
-def table_rows(text, header_re):
-    """Data rows of the first table in `text` whose header line matches."""
-    src = text.split("\n")
-    for i, line in enumerate(src):
-        if re.search(header_re, line):
-            out, j = [], i + 2
-            while j < len(src) and src[j].startswith("|"):
-                out.append(src[j])
-                j += 1
-            return out
-    return None
-
-
-def cells(row):
-    return [c.strip() for c in row.strip().strip("|").split("|")]
+    return section(anchor, d3_lines, D3_BY_ANCHOR)
 
 
 def json_blocks():
@@ -272,44 +204,15 @@ def flatten(obj, prefix=""):
 SER = lambda o: len(json.dumps(o, separators=(",", ":")).encode())
 
 
-def near(stated, want, tol=0.0):
-    return abs(stated - want) <= tol
-
-
 # ---------------------------------------------------- 0. structural checks ----
 doc_anchors = anchors_of(DOC)
-n_links = 0
-for m in re.finditer(r"\]\(([^)\s]+)\)", strip_code(raw)):
-    target, line = m.group(1), raw[:m.start()].count("\n") + 1
-    n_links += 1
-    if target.startswith("#"):
-        if target[1:] not in doc_anchors:
-            fail.append(f"L{line}: dead in-doc anchor {target}")
-    elif target.startswith("http"):
-        continue
-    else:
-        path, _, frag = target.partition("#")
-        fp = (DOC.parent / path).resolve()
-        if not fp.exists():
-            fail.append(f"L{line}: missing file {target}")
-        elif frag and frag not in anchors_of(fp):
-            fail.append(f"L{line}: dead anchor in {path}: #{frag}")
+n_links = check_links(DOC, raw, fail)
 if n_links < 100:
     fail.append(f"CONTROL: only {n_links} markdown links found — the link extractor is broken, "
                 f"and a link check that reads no links reports clean over everything")
 
-for i, line in enumerate(lines, 1):
-    if re.search(r"\b(TODO|TBD|FIXME|XXX)\b", line):
-        fail.append(f"L{i}: placeholder marker: {line.strip()[:90]}")
-
-# a blank line between two table rows severs the table (D1's check 8, same defect shape)
-for i in range(1, len(lines) - 1):
-    if lines[i].strip() or not (lines[i - 1].startswith("|") and lines[i + 1].startswith("|")):
-        continue
-    nxt = lines[i + 2] if i + 2 < len(lines) else ""
-    if not re.match(r"^\|[\s\-:|]+\|\s*$", nxt):
-        fail.append(f"L{i + 1}: blank line severs a table body — the row below it renders as a "
-                    f"new table's header and every row after it loses its column names")
+check_placeholders(lines, fail)
+check_severed_tables(lines, fail)
 
 # ------------------------------------- G1. DDL ENUM member reachability -------
 # A member this document MINTS must be produced by some rule this document states; a member it

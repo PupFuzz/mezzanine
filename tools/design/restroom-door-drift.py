@@ -22,8 +22,9 @@ VERIFIER = ROOT / "tools" / "design" / "verify-floor.py"
 LEG4 = re.compile(r"G-scenery leg 4 [^\n]*?faces `(\w+)` and has its threshold at \(([\d.]+), ([\d.]+)\), open at `clear` for "
                   r"the seat's body over (\d+) blocking rects")
 DROP_DOOR = "blocking = [b for b in blocking if b != (x, y, w_t, h_t)]"
-# Runs the source on stdin as if it were the file named in argv[1], so the verifier reads this checkout.
-RUN_AS = "import sys; exec(compile(sys.stdin.read(), sys.argv[1], 'exec'), {'__name__': '__main__', '__file__': sys.argv[1]})"
+# Runs the source on stdin as if it were the file named in argv[1], so the verifier reads this checkout and imports
+# the modules beside it.
+RUN_AS = "import os, sys; sys.path[0] = os.path.dirname(sys.argv[1]); exec(compile(sys.stdin.read(), sys.argv[1], 'exec'), {'__name__': '__main__', '__file__': sys.argv[1]})"
 
 
 def leg4_reading(source):

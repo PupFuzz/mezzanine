@@ -221,7 +221,7 @@ for (const { seat, interns } of desks) {
 measure(`laptop repeat rates at the cap of ${CAP} (gate nothing): a repeated shell on ${shellRepeat}/${DESKS} desks (${(shellRepeat / DESKS).toFixed(3)}), a repeated whole design (shell, both stickers and both inks) on ${designRepeat}/${DESKS} (${(designRepeat / DESKS).toFixed(3)}), seed ${SEED}`);
 // THE FRAMES: the still, then INTERN_LOOP loop frames — centre, left, centre, right — so frames 1 and 3 are the still
 // (the centre) and 2 and 4 lean opposite ways; the still carries the laptop and the plain chibi frame does not.
-const [ii, ik] = ['desk-0', desks[0].interns[0]];
+const ik = desks[0].interns[0];
 const IF = C.internFrames(ik);
 check(IF.loopFrom === 1 && IF.frames.length === 1 + C.INTERN_LOOP, `internFrames draws the still and ${C.INTERN_LOOP} loop frames, loopFrom 1 (got ${IF.frames.length} documents, loopFrom ${IF.loopFrom})`);
 check(IF.frames[1] === IF.frames[0] && IF.frames[3] === IF.frames[0] && IF.frames[2] !== IF.frames[0] && IF.frames[4] !== IF.frames[0] && IF.frames[2] !== IF.frames[4],
@@ -507,7 +507,7 @@ check(STOOL_ROW_GAP >= 0 && closer.some((a, i) => closer.some((b, j) => i !== j 
 const least = leastBoxHeight(FURNITURE_BOX.width, { w: C.SCENE_W, h: C.SCENE_H });
 check(FURNITURE_BOX.height === least,
   `furniture-box.js's height (${FURNITURE_BOX.height}) is leastBoxHeight() for its width (${least}) — the box is the desk's need, not a guess`);
-const [si, ss] = [anySeat.install_id, anySeat.seat_id];
+const ss = anySeat.seat_id;
 const asleep = C.poseFrames(ss, { pose: 'asleep', deskTop: DESK_TOP, clear: CLEAR });
 const own = C.sleepFrames(ss, DESK_TOP, CLEAR);
 check(asleep.loopFrom === 1 && asleep.frames.length === 1 + C.SLEEP_LOOP && asleep.frames.join() === own.frames.join() && own.loopFrom === 1,

@@ -41,17 +41,16 @@
 // the run), and drawn with its map's reservation removed (the PLANT) must give different bytes.
 
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { createServer } from 'node:http';
 import { dirname, extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { fixtureRun, referenceViewport } from './fixture-run.mjs';
 import { browser, findChrome } from './headless-chromium.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, '..', '..');
-const FIXTURES = join(REPO, 'server', 'tests', 'Feature', 'Floor', 'fixtures');
-const FLOOR_MD = join(REPO, 'docs', 'design', 'FLOOR.md');
 
 /** How long after the run's `until_ms` the shot waits: the last render, its art, and more than one 1 s age tick on the stopped clock. */
 const SETTLE_MS = 2500;
@@ -61,36 +60,6 @@ const STABLE_TRIES = 20;
 
 const argv = process.argv.slice(2);
 const argOf = (flag) => { const i = argv.indexOf(flag); return i >= 0 ? argv[i + 1] : null; };
-
-/** § 12's reference viewport, read as `floor-chrome.browser.mjs` reads it. */
-function referenceViewport() {
-  const row = readFileSync(FLOOR_MD, 'utf8').split('\n').find((l) => l.startsWith('| Floor reference viewport |')) ?? '';
-  const m = /^\| Floor reference viewport \| \*\*([\d,]+) × ([\d,]+) CSS px\*\*/.exec(row);
-  if (m === null) throw new Error("§ 12's viewport row states no reference viewport in the form this tool reads");
-  return { w: Number(m[1].replace(/,/g, '')), h: Number(m[2].replace(/,/g, '')) };
-}
-
-/** The run, from whichever fixture file holds it — refused when none does, or more than one. */
-export function fixtureRun(name) {
-  const holders = readdirSync(FIXTURES).filter((f) => f.endsWith('.json'))
-    .map((f) => [f, JSON.parse(readFileSync(join(FIXTURES, f), 'utf8'))])
-    .filter(([, body]) => Object.hasOwn(body.runs ?? {}, name));
-  if (holders.length !== 1) throw new Error(`the run ${name} is held by ${holders.length} fixture files, not one`);
-  return resolveRefs(holders[0][1].runs[name]);
-}
-
-/** The rig's references (`fleet-client-probe.mjs`): `@json:<path>` parsed, `@text:<path>` as text. */
-function resolveRefs(node) {
-  if (typeof node === 'string') {
-    if (node.startsWith('@json:')) return JSON.parse(readFileSync(join(REPO, node.slice(6)), 'utf8'));
-    if (node.startsWith('@text:')) return readFileSync(join(REPO, node.slice(6)), 'utf8');
-    if (node.startsWith('@')) throw new Error(`a fixture reference this tool does not resolve: ${node.slice(0, 40)}`);
-    return node;
-  }
-  if (Array.isArray(node)) return node.map(resolveRefs);
-  if (node !== null && typeof node === 'object') return Object.fromEntries(Object.entries(node).map(([k, v]) => [k, resolveRefs(v)]));
-  return node;
-}
 
 /** The page's own scripted world, installed before its module runs (see the header). */
 const STAGE = (run) => `<script>

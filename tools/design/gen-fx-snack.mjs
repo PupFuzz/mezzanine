@@ -8,9 +8,8 @@
 //                                                 would write (a stale copy after a default.tmj change, or a hand edit)
 //   node tools/design/gen-fx-snack.mjs <run>      print that one run of either fixture as JSON to stdout, write nothing
 //
-// The fixture is built in two stages, each its card's own derivation: stage 1 lays card#12749's runs over the hourly
-// windows; stage 2 is card#12785's transform of them onto the chained breaks, which moves each run's clock and adds
-// the runs that card introduced. Stage 1's runs exist only as stage 2's input.
+// Every run is built at its own clock 0: a corrected server second a stated few seconds before the walker under test's
+// break on its chain (`scene.js`'s `snackDay()`), found by a search that keeps every other walker's break away from it.
 //
 // Each variant map is `resources/floor/default.tmj` with a stated edit — so a layout change to the default (card#12787
 // moved the PM's desk) is carried into every variant by re-running this, never by editing four copies by hand. An
@@ -20,7 +19,7 @@
 // fx-snack's runs reference the default by `@json:` and carry no copy of it, and every instant in them comes from the
 // seeded snack schedule, never from a route length — so a re-laid desk changes the maps and leaves fx-snack.json as it
 // was; `--check` says so. fx-restroom's runs are the same, but for the instants a note places INSIDE a visit, which are
-// read off the shipped floor screen's own legs (stage 3) — a re-laid route moves those, and `--check` says so too.
+// read off the shipped floor screen's own legs — a re-laid route moves those, and `--check` says so too.
 import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -115,7 +114,7 @@ function variant(base, name) {
     return map;
 }
 
-// ─── stage 1: card#12749's runs, over the hourly windows ───────────────────────────────────────────────────────────
+// ─── one run ───────────────────────────────────────────────────────────────────────────────────────────────────────
 const snap4 = JSON.parse(readFileSync(join(FX, 'fx-snapshot-4.json'), 'utf8'));
 const walk = JSON.parse(readFileSync(join(FX, 'fx-intern-walk.json'), 'utf8'));
 const tpl = walk.runs.arrive;
@@ -123,7 +122,6 @@ const BASE = snap4.runs.instrument.http['/api/fleet/snapshot'][0].body;
 const T0 = Date.parse(BASE.server_time);
 // Every REST body this generator writes carries the snapshot's own `api_version`.
 const API_VERSION = BASE.api_version;
-const WIN = 3600;
 
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const iso = (ms) => new Date(ms).toISOString();
@@ -140,27 +138,12 @@ function shift(node, d) {
     }
     return node;
 }
-const startOf = (key, hour) => hour * WIN + (draw(key, `snack:${hour}`) % WIN);
-const dwellOf = (key, hour) => 45 + (draw(key, `snack-dwell:${hour}`) % 31);
-const H0 = Math.floor(T0 / 1000 / WIN);
-
-/** The first hour from H0 on whose windows for `keys` all begin within `span` s of the first, and not in its first `lead` s. */
-function hourWhere(keys, within, lead) {
-    for (let h = H0; h < H0 + 200000; h++) {
-        const starts = keys.map((k) => startOf(k, h));
-        if (Math.max(...starts) - Math.min(...starts) <= within && Math.min(...starts) - h * WIN >= lead + 2) {
-            return h;
-        }
-    }
-    throw new Error(`no hour found for ${keys}`);
-}
 
 const SEATS = Object.fromEntries(BASE.installs[0].seats.map((s) => [s.seat_id, s]));
 const PM_CALL = SEATS['aimla-pm'].subagents[0].call_id;
-const K = { pm: 'aimla-pm', i1: 'aimla-impl-1', i2: 'aimla-impl-2', rv: 'aimla-review', pmIntern: `aimla-pm~${PM_CALL}` };
 
 /**
- * One run: the snapshot `seats` (seat_id → patch over fx-snapshot-4's object), its window anchor (`at_s`, the corrected
+ * One run: the snapshot `seats` (seat_id → patch over fx-snapshot-4's object), its clock 0 (`at_s`, the corrected
  * server second the run's browser clock 0 stands at, which shifts every instant of the run), the deltas, heartbeats.
  */
 function run({ note, at_s, seats = {}, deltas = [], beats = null, until_ms, map = '@json:resources/floor/default.tmj', maps = null, extra_http = {}, reduce = false }) {
@@ -204,41 +187,7 @@ function range(from, to, step) {
     return out;
 }
 
-const LEAD = 5;
-const runs = {};
-
-// idle-trip: aimla-impl-2 idle; the run's clock 0 stands LEAD s before its window.
-{
-    const h = hourWhere([K.i2], 0, LEAD);
-    const s = startOf(K.i2, h);
-    runs['idle-trip'] = run({ note: `\`aimla-impl-2\`, idle from the snapshot, through its window and back, then silence. The run's clock 0 is the corrected server second ${iso(s * 1000 - LEAD * 1000)}: hour ${h}'s window for \`${K.i2}\` begins ${LEAD} s later (draw('${K.i2}', 'snack:${h}') mod 3600 = ${s - h * WIN}), and its dwell is ${dwellOf(K.i2, h)} s.`,
-        at_s: s - LEAD, until_ms: 150000 });
-}
-
-// working-window: aimla-impl-1 working through its own window — the control.
-{
-    const h = hourWhere([K.i1], 0, LEAD);
-    const s = startOf(K.i1, h);
-    runs['working-window'] = run({ note: `\`aimla-impl-1\`, \`working\`, through its own window (hour ${h}, second ${s - h * WIN}): the control — no trip.`, at_s: s - LEAD, until_ms: 40000 });
-}
-
-// intern-trip: aimla-pm's element flipped working → idle before its window; the seat itself working.
-{
-    const h = hourWhere([K.pmIntern], 0, LEAD);
-    const s = startOf(K.pmIntern, h);
-    runs['intern-trip'] = run({ note: `\`aimla-pm\`'s intern \`${PM_CALL}\` flipped \`working → idle\` at 2 s, before its window (hour ${h}, ${LEAD} s after clock 0; dwell ${dwellOf(K.pmIntern, h)} s); the seat stays \`working\`.`,
-        at_s: s - LEAD, until_ms: 150000,
-        deltas: [{ at_ms: 2000, seat: 'aimla-pm', v: SEATS['aimla-pm'].state_version + 1, patch: { subagents: [{ ...SEATS['aimla-pm'].subagents[0], activity_state: 'idle' }] } }] });
-}
-
 const IDLE = { render_state: 'idle', link_state: 'live', activity_state: 'idle', open_calls: 0, open_turn: false, action: null, longest_open_call: null };
-const i2 = (() => {
-    const h = hourWhere([K.i2], 0, LEAD);
-
-    return { h, s: startOf(K.i2, h), dwell: dwellOf(K.i2, h) };
-})();
-const i2note = `hour ${i2.h}'s window for \`${K.i2}\` begins ${LEAD} s after clock 0 (second ${i2.s - i2.h * WIN} of the hour), its dwell ${i2.dwell} s`;
-const V2 = SEATS['aimla-impl-2'].state_version;
 const seatBody = (seatId, v, atMs, base) => {
     const seat = shift(clone(SEATS[seatId]), base * 1000 - T0);
 
@@ -247,79 +196,23 @@ const seatBody = (seatId, v, atMs, base) => {
     return { api_version: API_VERSION, server_time: iso(base * 1000 + atMs), ...seat, detail: null };
 };
 
-runs['intern-old-reporter'] = (() => {
-    const h = hourWhere([K.pmIntern], 0, LEAD);
-    const s = startOf(K.pmIntern, h);
-    return run({ note: `\`aimla-pm\` badged \`update_required\`, its one element reading \`working\` — what a reporter that never sends \`subagent.activity\` leaves every open dispatch at (fx-intern-walk's \`old-reporter\`) — through its intern's window (hour ${h}, ${LEAD} s after clock 0): never idle, so no trip.`,
-        at_s: s - LEAD, until_ms: 40000, seats: { 'aimla-pm': { badges: ['lossy', 'update_required'] } } });
-})();
-
-runs['recall-mid-trip'] = run({ note: `idle-trip (${i2note}), then at 35 s, while the walker stands at the table, \`idle → working\`: the desk renders \`working\` at once and the walker walks home along its route, sitting down to work on arrival (the operator's ruling of 2026-11-02, *"Walk back"*).`,
-    at_s: i2.s - LEAD, until_ms: 90000, deltas: [{ at_ms: 35000, seat: 'aimla-impl-2', v: V2 + 1, patch: { render_state: 'working', activity_state: 'working' } }] });
-
-runs['leave-mid-trip'] = run({ note: `idle-trip (${i2note}), then at 35 s, while the walker stands at the table, \`idle → stale\`: one A2, walked from the spot.`,
-    at_s: i2.s - LEAD, until_ms: 100000, deltas: [{ at_ms: 35000, seat: 'aimla-impl-2', v: V2 + 1, patch: { render_state: 'stale', link_state: 'stale' } }] });
-
-runs['intern-stop-mid-trip'] = (() => {
-    const h = hourWhere([K.pmIntern], 0, LEAD);
-    const s = startOf(K.pmIntern, h);
-    const pm = SEATS['aimla-pm'];
-
-    return run({ note: `intern-trip (hour ${h}, ${LEAD} s after clock 0), then at 7 s, on its walk out, the element lost (\`subagents_open\` 1 → 0): one A10, walked from where the intern is.`,
-        at_s: s - LEAD, until_ms: 90000,
-        deltas: [
-            { at_ms: 2000, seat: 'aimla-pm', v: pm.state_version + 1, patch: { subagents: [{ ...pm.subagents[0], activity_state: 'idle' }] } },
-            { at_ms: 7000, seat: 'aimla-pm', v: pm.state_version + 2, patch: { subagents: [], subagents_open: 0 } },
-        ] });
-})();
-
-runs['two-visitors'] = (() => {
-    const h = hourWhere([K.i2, K.i1], 20, LEAD);
-    const first = Math.min(startOf(K.i2, h), startOf(K.i1, h));
-
-    return run({ note: `\`aimla-impl-2\` and \`aimla-impl-1\` both idle; hour ${h}'s windows begin ${startOf(K.i2, h) - h * WIN} and ${startOf(K.i1, h) - h * WIN} s into the hour, the first ${LEAD} s after clock 0 — both at the tall table at once.`,
-        at_s: first - LEAD, until_ms: 170000, seats: { 'aimla-impl-1': IDLE } });
-})();
-
-runs['no-corner'] = run({ note: `idle-trip (${i2note}) over \`fixtures/maps/snack-none.json\`, the shipped default without the two snack tiles: a floor with no corner.`,
-    at_s: i2.s - LEAD, until_ms: 40000, map: `@json:${MAPS}/snack-none.json` });
-
-runs['no-route'] = run({ note: `idle-trip (${i2note}) over \`fixtures/maps/snack-sealed.json\`, the shipped default with a wall from the office's front return to the front edge at x 1584: the tall table stands where no route reaches.`,
-    at_s: i2.s - LEAD, until_ms: 40000, map: `@json:${MAPS}/snack-sealed.json` });
-
-runs['map-moves-table'] = run({ note: `idle-trip (${i2note}), then at 35 s, during the dwell, a \`room.map\` revision — \`fixtures/maps/snack-moved.json\`, the tall table moved into the left strip, as map version 4: the lattice key moved, so the trip ends and the sleeper is at its desk.`,
-    at_s: i2.s - LEAD, until_ms: 60000,
-    maps: [{ status: 200, body: { install_id: 'aimla', source: 'default', map_version: null, map: '@json:resources/floor/default.tmj' } },
-        { status: 200, body: { install_id: 'aimla', source: 'authored', map_version: 4, map: `@json:${MAPS}/snack-moved.json` } }],
-    deltas: [{ at_ms: 35000, t: 'room.map', map_version: 4, revision_id: 912 }] });
-
-runs['stilled-mid-trip'] = run({ note: `idle-trip (${i2note}), then at 35 s, during the dwell, a delta two versions ahead for \`aimla-impl-1\` whose resync fetch answers 401: the floor stilled (§ 9 F6), the trip ends and the sleeper is at its desk.`,
-    at_s: i2.s - LEAD, until_ms: 60000,
-    deltas: [{ at_ms: 35000, seat: 'aimla-impl-1', v: SEATS['aimla-impl-1'].state_version + 2, patch: { activity_state: 'working' } }],
-    extra_http: { '/api/fleet/seats/aimla-impl-1': [{ status: 401, body: { api_version: API_VERSION, server_time: iso((i2.s - LEAD) * 1000 + 35000), error: 'token_revoked' } }] } });
-
-// ─── stage 2: card#12785's chained breaks ───────────────────────────────────────────────────────────────────────
-// card#12785 re-derived every run from stage 1's: each timeline moved by ONE constant (every ISO instant in it), so a
-// run's content is stage 1's and only its clock 0 lands where the walker under test's chained break (`trips.js`'s
-// `snackDay()`) begins a stated few seconds later; its new runs are derived from stage 1's. Ported verbatim from that
-// card's build, inside a function so its names do not meet stage 1's.
+// ─── the snack corner's trips, fx-snack ──────────────────────────────────────────────────────────────────────────
 const sc = await import(pathToFileURL(join(ROOT, 'server', 'public', 'js', 'floor', 'scene.js')).href);
 
-function chained(old) {
+function snackRuns() {
     const PM = 'aimla-pm';
     const I1 = 'aimla-impl-1';
     const I2 = 'aimla-impl-2';
     const RV = 'aimla-review';
-    const N = 'aimla-pm~01K3TA6G7H8J9K0M1N2P3Q4R5T';
+    const N = `aimla-pm~${PM_CALL}`;
     const ALL = [PM, I1, I2, RV, N];
 
     const breaks = (key, from, to) => sc.snackBreaks(draw, key, from, to);
     const quiet = (key, from, to) => breaks(key, from, to).length === 0;
-    const c0Of = (run) => Date.parse(run.http['/api/fleet/snapshot'][0].body.server_time) / 1000;
     const iso = (s) => new Date(Math.round(s * 1000)).toISOString();
 
-    // card#12786: no walker's RESTROOM break falls in a run's window — from 400 s before its clock 0 to 200 s after —
-    // so a snack run draws no restroom visit (the shipped default places the door since that card).
+    // No walker's RESTROOM break falls in a run's window — from 400 s before its clock 0 to 200 s after — so a snack run
+    // draws no restroom visit.
     const restroomQuiet = (ref) => ALL.every((k) => sc.snackBreaks(draw, k, ref - 400, ref + 200, sc.RESTROOM_CHAIN).length === 0);
 
     // Search days [d0, d1) for a reference second `ref` (the run's clock 0) satisfying `ok(ref)`, the primary walker's
@@ -335,41 +228,18 @@ function chained(old) {
         throw new Error(`no instant for ${primary}`);
     }
 
-    // Shift every ISO instant of a value by `d` seconds.
-    function shift(v, d) {
-        return JSON.parse(JSON.stringify(v).replace(/"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z)"/g, (_, t) => `"${new Date(Date.parse(t) + d * 1000).toISOString()}"`));
-    }
-
-    const runs = {};
-    const notes = {};
-    const W = (s) => s; // documentation helper
-
-    // ── Timeline A: aimla-impl-2 (idle) at clock 0 + 5; its following break clear of every other walker's too. ──────────
-    const A_old = c0Of(old.runs['idle-trip']);
+    // ── The clock 0s, each walker's break five seconds after its own. ───────────────────────────────────────────────────
+    // A: aimla-impl-2 (idle); its following break clear of every other walker's too.
     const A = search(I2, (ref, s) => {
         const next = breaks(I2, s + 1, s + 7200)[0].start_s;
 
         return [PM, I1, N].every((k) => quiet(k, ref - 400, ref + 200) && quiet(k, next - 5 - 400, next - 5 + 160)) && restroomQuiet(next - 5);
     });
     const A_s = A + 5;
-    const dA = A - A_old;
-    const brk = (k, s) => sc.snackBreak(draw, k, s);
-    const A_b = brk(I2, A_s);
-
-    for (const name of ['idle-trip', 'recall-mid-trip', 'leave-mid-trip', 'no-corner', 'no-route', 'map-moves-table', 'stilled-mid-trip']) {
-        runs[name] = shift(old.runs[name], dA);
-    }
-
-    // ── Timeline C: aimla-pm's intern at clock 0 + 5. ───────────────────────────────────────────────────────────────────
+    // C: aimla-pm's intern. E: aimla-impl-1 (working).
     const C = search(N, (ref) => [PM, I1, I2].every((k) => quiet(k, ref - 400, ref + 160)));
-    for (const name of ['intern-trip', 'intern-old-reporter', 'intern-stop-mid-trip']) {
-        runs[name] = shift(old.runs[name], C - c0Of(old.runs['intern-trip']));
-    }
-
-    // ── Timeline E: aimla-impl-1 (working) at clock 0 + 5 — busy-trip. ──────────────────────────────────────────────────
     const E = search(I1, (ref) => [PM, I2, N].every((k) => quiet(k, ref - 400, ref + 160)));
-
-    // ── two-visitors: impl-2 at + 5 and impl-1 3–15 s later. ───────────────────────────────────────────────
+    // TV: aimla-impl-2, and aimla-impl-1's break 3–15 s after its.
     let tvGap = null;
     const TV = search(I2, (ref, s) => {
         const other = breaks(I1, s + 3, s + 15);
@@ -382,62 +252,37 @@ function chained(old) {
 
         return true;
     });
-    runs['two-visitors'] = shift(old.runs['two-visitors'], TV - c0Of(old.runs['two-visitors']));
 
-    // ── derived runs ────────────────────────────────────────────────────────────────────────────────────────────────────
-    const deltaOf = (run) => run.messages.find((m) => m.envelope.t === 'seat.delta');
-    const clone = (v) => JSON.parse(JSON.stringify(v));
-
-    // recall-mid-trip: idle → blocked (attention) at 35 s, while the walker stands at the table.
-    {
-        const r = runs['recall-mid-trip'];
-        const m = deltaOf(r);
-        m.envelope.changed = ['render_state', 'activity_state', 'blocked_since'];
-        m.envelope.patch = { render_state: 'blocked', activity_state: 'blocked', blocked_since: m.envelope.at };
-    }
-
-    // wakes-mid-trip: the old recall — idle → working at 35 s; the trip goes on, and the walker thinks of food.
-    runs['wakes-mid-trip'] = shift(old.runs['recall-mid-trip'], dA);
-    runs['wakes-mid-trip'].until_ms = 120000;
-
-    // busy-trip: aimla-impl-1, working, through its break; at 35 s, on the dwell, its call closes with the turn open
-    // (A3 → A4, working → working): the trip goes on.
-    {
-        const r = shift(clone(old.runs['working-window']), E - c0Of(old.runs['working-window']));
-        const hb = r.messages.filter((m) => m.envelope.t === 'feed.heartbeat');
-        const proto = hb[hb.length - 1];
-        const msgs = [];
-
-        for (let at = 500; at < 150000; at += 15000) {
-            const m = clone(proto);
-            const t = E + at / 1000;
-            m.at_ms = at;
-            m.envelope.server_time = iso(t);
-            m.envelope.fleet.sweep_last_run_at = iso(t - 2);
-            m.envelope.fleet.ingest_last_receipt_at = iso(t);
-            msgs.push(m);
-        }
-
-        const seat = r.http['/api/fleet/snapshot'][0].body.installs[0].seats.find((x) => x.seat_id === 'aimla-impl-1');
-        msgs.push({
-            at_ms: 35000,
-            envelope: {
-                feed_version: 4,
-                t: 'seat.delta',
-                server_time: iso(E + 35),
-                install_id: 'aimla',
-                seat_id: 'aimla-impl-1',
-                state_version: seat.state_version + 1,
-                at: iso(E + 35),
-                changed: ['action', 'longest_open_call', 'open_calls'],
-                patch: { action: null, longest_open_call: null, open_calls: 0 },
-            },
-        });
-        msgs.sort((a, b) => a.at_ms - b.at_ms);
-        r.messages = msgs;
-        r.until_ms = 150000;
-        runs['busy-trip'] = r;
-    }
+    const pm = SEATS[PM];
+    // Its `started_at` is not the snapshot's: it stands 80.4 s later than the instant the snapshot gives the same intern.
+    const internIdle = { at_ms: 2000, seat: PM, v: pm.state_version + 1, patch: { subagents: [{ ...pm.subagents[0], activity_state: 'idle', started_at: iso(C + 97.004) }] } };
+    // A delta to aimla-impl-2 at 35 s, while its walker stands at the table.
+    const atTheTable = (patch) => [{ at_ms: 35000, seat: I2, v: SEATS[I2].state_version + 1, patch }];
+    const make = (o) => run({ ...o, note: '' });
+    const runs = {
+        'idle-trip': make({ at_s: A, until_ms: 150000 }),
+        // At 35 s, on the dwell, the call closes with the turn open (A3 → A4, working → working): the trip goes on.
+        'busy-trip': make({ at_s: E, until_ms: 150000,
+            deltas: [{ at_ms: 35000, seat: I1, v: SEATS[I1].state_version + 1, patch: { action: null, longest_open_call: null, open_calls: 0 } }] }),
+        'wakes-mid-trip': make({ at_s: A, until_ms: 120000, beats: range(500, 90000, 15000), deltas: atTheTable({ render_state: 'working', activity_state: 'working' }) }),
+        'intern-trip': make({ at_s: C, until_ms: 150000, deltas: [internIdle] }),
+        'intern-old-reporter': make({ at_s: C, until_ms: 40000, seats: { [PM]: { badges: ['lossy', 'update_required'] } } }),
+        'recall-mid-trip': make({ at_s: A, until_ms: 90000, deltas: atTheTable({ render_state: 'blocked', activity_state: 'blocked', blocked_since: iso(A + 35) }) }),
+        'leave-mid-trip': make({ at_s: A, until_ms: 100000, deltas: atTheTable({ render_state: 'stale', link_state: 'stale' }) }),
+        'intern-stop-mid-trip': make({ at_s: C, until_ms: 90000,
+            deltas: [internIdle, { at_ms: 7000, seat: PM, v: pm.state_version + 2, patch: { subagents: [], subagents_open: 0 } }] }),
+        'two-visitors': make({ at_s: TV, until_ms: 170000, seats: { [I1]: IDLE } }),
+        'no-corner': make({ at_s: A, until_ms: 40000, map: `@json:${MAPS}/snack-none.json` }),
+        'no-route': make({ at_s: A, until_ms: 40000, map: `@json:${MAPS}/snack-sealed.json` }),
+        'map-moves-table': make({ at_s: A, until_ms: 60000,
+            maps: [{ status: 200, body: { install_id: 'aimla', source: 'default', map_version: null, map: '@json:resources/floor/default.tmj' } },
+                { status: 200, body: { install_id: 'aimla', source: 'authored', map_version: 4, map: `@json:${MAPS}/snack-moved.json` } }],
+            deltas: [{ at_ms: 35000, t: 'room.map', map_version: 4, revision_id: 912 }] }),
+        'stilled-mid-trip': make({ at_s: A, until_ms: 60000,
+            deltas: [{ at_ms: 35000, seat: I1, v: SEATS[I1].state_version + 2, patch: { activity_state: 'working' } }],
+            extra_http: { [`/api/fleet/seats/${I1}`]: [{ status: 401, body: { api_version: API_VERSION, server_time: iso(A + 35), error: 'token_revoked' } }] } }),
+    };
+    const notes = {};
 
     // ── notes ───────────────────────────────────────────────────────────────────────────────────────────────────────────
     const at = (k, s) => {
@@ -445,13 +290,14 @@ function chained(old) {
         const days = [day - 1, day].map((d) => sc.snackDay(draw, k, d));
         const d = days[1].includes(s) ? day : day - 1;
         const i = sc.snackDay(draw, k, d).indexOf(s);
+        const { dwell_s, line } = sc.snackBreak(draw, k, s);
 
-        return `break ${i} of day ${d}'s chain for \`${k}\` (second ${s}; dwell ${brk(k, s).dwell_s} s, line ${brk(k, s).line})`;
+        return `break ${i} of day ${d}'s chain for \`${k}\` (second ${s}; dwell ${dwell_s} s, line ${line})`;
     };
     const clock = (ref) => `The run's clock 0 is the corrected server second ${iso(ref)}`;
     const aNote = `${clock(A)}: ${at(I2, A_s)} begins 5 s later`;
     notes['idle-trip'] = `\`aimla-impl-2\`, idle from the snapshot, through its break and back, then silence. ${aNote}.`;
-    notes['intern-trip'] = `\`aimla-pm\`'s intern \`01K3TA6G7H8J9K0M1N2P3Q4R5T\` flipped \`working → idle\` at 2 s, before its break (${at(N, C + 5)}, 5 s after clock 0); the seat stays \`working\`. ${clock(C)}.`;
+    notes['intern-trip'] = `\`aimla-pm\`'s intern \`${PM_CALL}\` flipped \`working → idle\` at 2 s, before its break (${at(N, C + 5)}, 5 s after clock 0); the seat stays \`working\`. ${clock(C)}.`;
     notes['intern-old-reporter'] = `\`aimla-pm\` badged \`update_required\`, its one element reading \`working\` — what a reporter that never sends \`subagent.activity\` leaves every open dispatch at (fx-intern-walk's \`old-reporter\`) — through its intern's break (${at(N, C + 5)}, 5 s after clock 0): busy at its word, so it goes with a food thought. ${clock(C)}.`;
     notes['recall-mid-trip'] = `idle-trip (${aNote}), then at 35 s, while the walker stands at the table, \`idle → blocked\` (an attention request): the desk renders \`blocked\` at once and the walker walks home along its route, raising its hand on arrival (the operator's ruling of 2026-11-02, *"Walk back"*, card#12785's attention clause).`;
     notes['wakes-mid-trip'] = `idle-trip (${aNote}), then at 35 s, while the walker stands at the table, \`idle → working\`: no recall (card#12785) — the trip goes on, the walker carrying its break's food thought from that render, and sits down to work at its end.`;
@@ -464,19 +310,13 @@ function chained(old) {
     notes['map-moves-table'] = `idle-trip (${aNote}), then at 35 s, during the dwell, a \`room.map\` revision — \`fixtures/maps/snack-moved.json\`, the tall table moved into the left strip, as map version 4: the lattice key moved, so the trip ends and the sleeper is at its desk.`;
     notes['stilled-mid-trip'] = `idle-trip (${aNote}), then at 35 s, during the dwell, a delta two versions ahead for \`aimla-impl-1\` whose resync fetch answers 401: the floor stilled (§ 9 F6), the trip ends and the sleeper is at its desk.`;
 
-    const ORDER = ['idle-trip', 'busy-trip', 'wakes-mid-trip', 'intern-trip', 'intern-old-reporter', 'recall-mid-trip', 'leave-mid-trip',
-        'intern-stop-mid-trip', 'two-visitors', 'no-corner', 'no-route', 'map-moves-table', 'stilled-mid-trip'];
     return {
         note: "docs/design/FLOOR.md § 11's `fx-snack` (card#12749, card#12785; AT-D3-32): the snack corner's trips. Every run is fx-snapshot-4's four `aimla` seats over the shipped default map (or the stated variant under `fixtures/maps/`), with every instant of the run moved by one constant so that the run's clock 0 is the corrected server second its note states — each walker's breaks are the chain `scene.js`'s `snackDay()` derives from the day's anchor, `day × 86400 + draw(key, 'snack-anchor:' + day) mod 3600`, each break `3600 + draw(key, 'snack-gap:' + s) mod …` seconds after the one before, re-derived by the test through the character tree's own `draw()`. Heartbeats every 15 s keep the feed live where the run's note does not say otherwise. Generated by `tools/design/gen-fx-snack.mjs`; regenerate rather than edit.",
-        runs: Object.fromEntries(ORDER.map((k) => {
-            const { note, ...rest } = runs[k];
-
-            return [k, { note: notes[k], ...rest }];
-        })),
+        runs: Object.fromEntries(Object.entries(runs).map(([k, r]) => [k, { ...r, note: notes[k] }])),
     };
 }
 
-// ─── stage 3: card#12786's restroom visits, fx-restroom ───────────────────────────────────────────────────────────
+// ─── the restroom visits, fx-restroom ────────────────────────────────────────────────────────────────────────────────
 // Every run is fx-snapshot-4's four `aimla` seats over the shipped default (or a stated variant), its clock 0 a corrected
 // server second a stated few seconds before the walker under test's RESTROOM break (`trips.js`'s `snackDay()` under
 // `RESTROOM_CHAIN`), with no other walker's break of either chain near the run unless the run says so. The frames a visit's
@@ -697,8 +537,7 @@ function restroomRuns() {
 }
 
 // ─── output ──────────────────────────────────────────────────────────────────────────────────────────────────────
-const stage1 = { runs };
-const out = chained(stage1);
+const out = snackRuns();
 const restroom = restroomRuns();
 if (ONLY !== null) {
     const held = out.runs[ONLY] ?? restroom.runs[ONLY] ?? null;

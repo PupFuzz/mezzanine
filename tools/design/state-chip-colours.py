@@ -50,7 +50,7 @@ and measures:
         [--surfaces <json>, default `node tools/floor-themes/surfaces.mjs` under --repo] [--json out.json]
         [--selftest] [--check] [--search] [--model]
 """
-import argparse, json, math, os, re, subprocess, sys
+import argparse, json, math, re, subprocess, sys
 from pathlib import Path
 
 ap = argparse.ArgumentParser()

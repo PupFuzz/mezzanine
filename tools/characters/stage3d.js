@@ -9,7 +9,7 @@
 // the repository root by a static server, with an import map naming `three` (the vendored add-ons import it bare).
 
 import {
-  Box3, Color, DirectionalLight, HemisphereLight, OrthographicCamera, Scene, Vector3, WebGLRenderer,
+  Color, DirectionalLight, HemisphereLight, OrthographicCamera, Scene, Vector3, WebGLRenderer,
 } from '/server/public/js/vendor/three/three.module.js';
 import { LOOK } from '/server/public/js/floor3d/look.js';
 
@@ -58,7 +58,5 @@ export function stage(width, height, { canvas = document.createElement('canvas')
       scene.remove(object);
       return renderer.info.render.calls;
     },
-    /** The box an object fills, world units. */
-    bounds(object) { return new Box3().setFromObject(object, true); },
   };
 }

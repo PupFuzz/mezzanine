@@ -41,25 +41,21 @@ import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { figure, referenceViewport, viewportRow } from './fixture-run.mjs';
 import { browser, findChrome } from './headless-chromium.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SHEET = join(HERE, '..', '..', 'server', 'public', 'css', 'mezzanine.css');
 
-const FLOOR_MD = join(HERE, '..', '..', 'docs', 'design', 'FLOOR.md');
-
 /** § 12's reference viewport and the page surface its viewport row states at it. */
 function statedSurface() {
-  const row = readFileSync(FLOOR_MD, 'utf8').split('\n').find((l) => l.startsWith('| Floor reference viewport |')) ?? '';
-  const view = /^\| Floor reference viewport \| \*\*([\d,]+) × ([\d,]+) CSS px\*\*/.exec(row);
-  const page = /on the page at this viewport the drawing is \*\*([\d,]+) × ([\d,]+) CSS px\*\*/.exec(row);
-  if (view === null || page === null) {
-    console.error('FAIL — § 12\'s viewport row states no reference viewport or no page surface in the form this tool reads');
+  const page = /on the page at this viewport the drawing is \*\*([\d,]+) × ([\d,]+) CSS px\*\*/.exec(viewportRow());
+  if (page === null) {
+    console.error('FAIL — § 12\'s viewport row states no page surface in the form this tool reads');
     process.exit(1);
   }
-  const n = (v) => Number(v.replace(/,/g, ''));
 
-  return { w: n(view[1]), h: n(view[2]), drawing: { w: n(page[1]), h: n(page[2]) } };
+  return { ...referenceViewport(), drawing: { w: figure(page[1]), h: figure(page[2]) } };
 }
 
 const STATED = statedSurface();
