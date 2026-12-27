@@ -41,13 +41,7 @@ final class OutboxWire
     /** @return list<array{id: int, t: string, install_id: ?string, payload: array<string, mixed>, raw: string}> every message since `forget()` */
     public function all(): array
     {
-        return $this->since($this->from);
-    }
-
-    /** @return list<array{id: int, t: string, install_id: ?string, payload: array<string, mixed>, raw: string}> every message written after `$mark` */
-    public function allFrom(int $mark): array
-    {
-        return $this->since($mark);
+        return $this->allFrom($this->from);
     }
 
     /** @return list<array{id: int, t: string, install_id: ?string, payload: array<string, mixed>, raw: string}> */
@@ -59,7 +53,7 @@ final class OutboxWire
     /** @return list<array{id: int, t: string, install_id: ?string, payload: array<string, mixed>, raw: string}> every `$type` written after `$mark` */
     public function ofTypeFrom(string $type, int $mark): array
     {
-        return array_values(array_filter($this->since($mark), fn ($m) => $m['t'] === $type));
+        return array_values(array_filter($this->allFrom($mark), fn ($m) => $m['t'] === $type));
     }
 
     /** @return list<array{id: int, t: string, install_id: ?string, payload: array<string, mixed>, raw: string}> every `seat.delta` for one desk */
@@ -71,8 +65,8 @@ final class OutboxWire
         ));
     }
 
-    /** @return list<array{id: int, t: string, install_id: ?string, payload: array<string, mixed>, raw: string}> */
-    private function since(int $mark): array
+    /** @return list<array{id: int, t: string, install_id: ?string, payload: array<string, mixed>, raw: string}> every message written after `$mark` */
+    public function allFrom(int $mark): array
     {
         return DB::table('feed_outbox')->where('id', '>', $mark)->orderBy('id')->get()
             ->map(fn ($row) => [
