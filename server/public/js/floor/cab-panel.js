@@ -22,6 +22,8 @@
  * ⚠ NO FLOOR-SPECIFIC IMPORT, so the lobby's cab (card#11800) can draw its panel through this module too.
  */
 
+import { arrange } from '../wire/arrange.js';
+
 /**
  * @param {HTMLElement} list the panel's stop list (`<ul>`)
  * @param {function(string|null): void} choose a press, as the stop's key — `null` the lobby
@@ -85,13 +87,6 @@ export function cabPanel(list, choose) {
             const wanted = stops.map((stop) => stop.key ?? '');
             const focusLost = [...held.entries()].some(([key, li]) => !wanted.includes(key) && li.contains(doc.activeElement));
 
-            for (const [key, li] of held) {
-                if (!wanted.includes(key)) {
-                    li.remove();
-                    held.delete(key);
-                }
-            }
-
             stops.forEach((stop) => {
                 const key = stop.key ?? '';
                 const li = held.get(key) ?? item(stop.key);
@@ -109,14 +104,7 @@ export function cabPanel(list, choose) {
                 }
             });
 
-            // In the stops' order — moving only what is out of place, since a moved node loses focus.
-            wanted.forEach((key, i) => {
-                const li = held.get(key);
-
-                if (list.children[i] !== li) {
-                    list.insertBefore(li, list.children[i] ?? null);
-                }
-            });
+            arrange(list, wanted.map((key) => held.get(key)));
 
             if (focusLost) {
                 current()?.focus();

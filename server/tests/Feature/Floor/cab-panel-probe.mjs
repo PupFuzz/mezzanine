@@ -19,7 +19,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
 const JS = args.includes('--js') ? args[args.indexOf('--js') + 1] : join(HERE, '..', '..', '..', 'public', 'js');
 
-/** The few HTML element behaviours `cab-panel.js` uses, and nothing more. */
+/** The few HTML element behaviours `cab-panel.js` and `wire/arrange.js` use, and nothing more. */
 class El {
     constructor(doc, tag) {
         this.ownerDocument = doc;
@@ -48,6 +48,10 @@ class El {
     get textContent() { return this._text + this.children.map((c) => c.textContent).join(''); }
 
     get firstElementChild() { return this.children[0] ?? null; }
+
+    get parentNode() { return this.parent; }
+
+    get nextSibling() { return this.parent?.children[this.parent.children.indexOf(this) + 1] ?? null; }
 
     set type(v) { this.attrs.type = v; }
 

@@ -154,12 +154,6 @@ export const KEEPALIVE_SHARE = 4;
  */
 const MAX_TIMER_MS = 2147483647;
 
-/** Every `t` D2 § 8.3 publishes. Anything else is D2's forward-compatibility case: ignore and count. */
-const KNOWN_TYPES = new Set([
-    'seat.delta', 'seat.retired', 'fleet.health', 'feed.heartbeat', 'fleet.reload', 'feed.close',
-    'room.map', 'building.layout', 'coord.round',
-]);
-
 /**
  * § 3.5's removal line: "naming the seat, the **reason** and the **time** — the two its payload
  * carries". The reason and the instant are the wire's, verbatim; a member the wire left empty is said
@@ -410,9 +404,6 @@ export class FleetClient {
             down_cause: this.#mode === 'down' ? this.#downCause : null,
             silent: now - since >= SILENCE_MS,
             connected: stream !== null && stream.opened && !stream.ended,
-            stream_opened: stream?.opened ?? false,
-            stream_spoke: stream?.spoke ?? false,
-            stream_refused: stream?.refused ?? false,
             last_message: this.#lastMessage === null ? null : Object.freeze({ ...this.#lastMessage }),
             store: this.#store === null ? null : Object.freeze({ ...this.#store }),
             refusal: this.#refusal === null ? null : Object.freeze({ ...this.#refusal }),
@@ -1459,19 +1450,14 @@ export class FleetClient {
                 this.#note(envelope.t, 'applied', {
                     server_time: envelope.server_time,
                     install_id: round?.install_id ?? null,
-                    // § 11's `cause` for A19/A20/A22 — the post's identity.
-                    coord_ref: round?.post_ref ?? null,
                     round,
                 });
                 break;
             }
             default:
-                // D2 § 8.3: an unrecognised `t` is ignored AND COUNTED. Every known `t` has its own
-                // case above, so what reaches here is unrecognised.
-                if (!KNOWN_TYPES.has(envelope.t)) {
-                    this.#unknownTypes++;
-                }
-
+                // D2 § 8.3: an unrecognised `t` is ignored AND COUNTED. Every `t` it publishes has its
+                // own case above, so what reaches here is unrecognised.
+                this.#unknownTypes++;
                 this.#note(envelope.t, 'ignored', { server_time: envelope.server_time });
                 break;
         }

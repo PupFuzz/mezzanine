@@ -26,10 +26,7 @@
 /** The URL prefix the asset route mounts the floor tree at (Appendix B row 14). */
 export const FLOOR_ART = '/art/floor/';
 
-/** Tiled's GID flip flags — the top three bits of a cell (Tiled's own documented layout). */
-const FLIP_H = 0x80000000;
-const FLIP_V = 0x40000000;
-const FLIP_D = 0x20000000;
+/** A cell's GID without Tiled's three flip flags — the top three bits of a cell (Tiled's own documented layout). */
 const GID_MASK = 0x1fffffff;
 
 export class TilesetError extends Error {
@@ -99,16 +96,9 @@ export function namedTilesets(docs) {
         .map((entry) => tilesetUrl(entry.source));
 }
 
-/** A cell's GID split into the tile it names and Tiled's three flip flags. */
-export function splitGid(cell) {
-    const raw = Number(cell) >>> 0;
-
-    return {
-        gid: raw & GID_MASK,
-        flip_h: (raw & FLIP_H) !== 0,
-        flip_v: (raw & FLIP_V) !== 0,
-        flip_d: (raw & FLIP_D) !== 0,
-    };
+/** The tile a cell names: its GID, Tiled's flip flags stripped and never read (FLOOR.md § 10.6 item 6). */
+export function gidOf(cell) {
+    return Number(cell) & GID_MASK;
 }
 
 /**

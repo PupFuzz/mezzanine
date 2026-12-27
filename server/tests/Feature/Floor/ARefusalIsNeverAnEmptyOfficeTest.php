@@ -160,8 +160,9 @@ class ARefusalIsNeverAnEmptyOfficeTest extends TestCase
         $frame = $this->lastFloor($result);
         $signIn = $frame['failure']['sign_in'];
 
-        if ($signIn['dimmed'] !== true || preg_match('/^not live since (\d{2}:\d{2}:\d{2}|not reported)$/', $signIn['label']) !== 1) {
-            $defects['dimmed'] = 'the floor beneath is not dimmed and labelled *not live since HH:MM:SS*: '.json_encode($signIn);
+        // The page dims the floor beneath on `sign_in` standing at all.
+        if ($signIn === null || preg_match('/^not live since (\d{2}:\d{2}:\d{2}|not reported)$/', $signIn['label']) !== 1) {
+            $defects['dimmed'] = 'the last frame has no sign-in to dim the floor beneath on, or does not label it *not live since HH:MM:SS*: '.json_encode($signIn);
         }
 
         // "and the client closes the stream" — every stream it opened is closed, none opened after.

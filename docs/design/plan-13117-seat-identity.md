@@ -663,8 +663,7 @@ published as any save is.
    and — S4's share — the migrated layout of § 6.3 built and validated in memory by the new reader, which also catches a
    `label` that slugs like a reported unplaced install's materialised name (a label `sola` on a floor while
    install `sola` is unplaced and reported — round 1's m5), refused naming both floors with the remedy printed. The
-   sandbox's four labels (§ 0) collide with none of its unplaced installs. The precedent is
-   `2026_09_12_000100_create_the_authored_building_store.php`, which validates before any DDL.
+   sandbox's four labels (§ 0) collide with none of its unplaced installs.
 2. **Every step is idempotent and guarded by a check of the schema** — `information_schema` for a column, an index
    or an enum's value set; a `WHERE` that matches nothing on a re-run for a data step; `insertOrIgnore` on
    `uq_install` for the minted rooms — so a step that already applied is skipped, never re-attempted and never

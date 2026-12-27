@@ -74,6 +74,7 @@
  */
 
 import { arrange } from '../wire/arrange.js';
+import { pageElement, sayIn } from '../wire/page-element.js';
 import { livePage } from '../wire/live-page.js';
 import { startAgeTicker } from '../wire/age-readout.js';
 import { ROUTE_SEGMENTS, floorRoute, startFloorScreen } from './floor-screen.js';
@@ -98,24 +99,8 @@ import { keyOf } from '../wire/seat-key.js';
 export function startFloorPage(document, window, { renderer, route }) {
     const kind = ROUTE_SEGMENTS[route];
 
-    /** A missing element throws rather than being guarded past — the lobby's rule, for its reason. */
-    function el(id) {
-        const node = document.getElementById(id);
-
-        if (node === null) {
-            throw new Error(`the floor page has no #${id}`);
-        }
-
-        return node;
-    }
-
-    /** Text into an element, hidden when there is none. */
-    function say(id, text) {
-        const node = el(id);
-
-        node.textContent = text ?? '';
-        node.hidden = text === null || text === undefined || text === '';
-    }
+    const el = (id) => pageElement(document, 'the floor page', id);
+    const say = (id, text) => sayIn(el(id), text);
 
     /** One `<li>` in `node` per line a model has already decided the text of, a line that has not changed left as it is. */
     function items(node, lines) {

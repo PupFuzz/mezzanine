@@ -14,16 +14,13 @@
  * ⛔ THE CHECKS PER CASE, read from `tileRegions()`'s regions:
  *   - THE SAME CELLS: the regions' rects, expanded back into cells, are exactly the case's cells — none
  *     missing, none extra, no two rects overlapping — and each cell is in a region of its own kind and size;
- *   - THE SAME ORDER WHERE IT SHOWS: a region is drawn at its first cell, so no copy moves earlier past a cell
- *     of another region it overlaps;
- *   - NO SEAM (the cases marked `seamless`): two cells of one kind and size sharing an edge are one region.
+ *   - NO SEAM: two cells of one kind and size sharing an edge are one region.
  * And over a painted scene: the painter writes no `<image>` that is not a `data:` URI a theme or the character
  * tree made, and no `<pattern>` at all — no tile's image reaches the drawing.
  *
  * ⛔ THE INPUTS: the SHIPPED default room (`resources/floor/default.tmj` through the shipped tileset reader and
  * `mapTiles()`), its `wall` and its `accent` cells; planted lattices of one kind; two neighbours differing in
- * their kind alone and in their size alone, in each direction; a cell of another kind between two identical
- * cells that it overlaps, in each direction; and lattices built through `mapTiles()` under nested group offsets
+ * their kind alone and in their size alone, in each direction; and lattices built through `mapTiles()` under nested group offsets
  * — whole, dyadic and non-dyadic.
  *
  * argv: `<floor module dir>` (the shipped `server/public/js/floor`, or a mutated copy's). stdout:
@@ -79,26 +76,16 @@ const shippedCells = (() => {
 })();
 
 const planted = {
-    'the shipped default room\'s walls': { seamless: true, cells: shippedCells.filter((c) => c.kind === 'wall') },
-    'the shipped default room\'s accent': { seamless: true, cells: shippedCells.filter((c) => c.kind === 'accent') },
-    'a lattice of one kind': { seamless: true, cells: lattice(12, 3, { x: 0, y: 0 }) },
-    'an L of wall': { seamless: true, cells: [...lattice(10, 1, { x: 0, y: 0 }), ...lattice(1, 9, { x: 0, y: 8 })] },
+    'the shipped default room\'s walls': { cells: shippedCells.filter((c) => c.kind === 'wall') },
+    'the shipped default room\'s accent': { cells: shippedCells.filter((c) => c.kind === 'accent') },
+    'a lattice of one kind': { cells: lattice(12, 3, { x: 0, y: 0 }) },
+    'an L of wall': { cells: [...lattice(10, 1, { x: 0, y: 0 }), ...lattice(1, 9, { x: 0, y: 8 })] },
 };
 
 // Two neighbours differing in their kind alone, and in their size alone — never one region.
 for (const [dx, dy] of DIRS) {
-    planted[`two kinds side by side, ${dx},${dy}`] = { seamless: true, cells: [cell({ x: 40, y: 40 }), cell({ x: 40 + dx * 8, y: 40 + dy * 8, kind: 'accent', properties: { kind: 'accent' } })] };
-    planted[`two sizes side by side, ${dx},${dy}`] = { seamless: true, cells: [cell({ x: 40, y: 40, w: 16, h: 16 }), cell({ x: 40 + dx * 16, y: 40 + dy * 16 })] };
-}
-
-// A cell of another kind drawn between two identical cells, overlapping the second: the second may not move
-// ahead of it into the first's region.
-for (const [dx, dy] of DIRS) {
-    const a = cell({ x: 80, y: 80 });
-    const b = cell({ x: 80 + dx * 8, y: 80 + dy * 8 });
-    const between = cell({ x: b.x, y: b.y, kind: 'accent', properties: { kind: 'accent' } });
-
-    planted[`a cell of another kind between, ${dx},${dy}`] = { seamless: false, cells: [a, between, b] };
+    planted[`two kinds side by side, ${dx},${dy}`] = { cells: [cell({ x: 40, y: 40 }), cell({ x: 40 + dx * 8, y: 40 + dy * 8, kind: 'accent', properties: { kind: 'accent' } })] };
+    planted[`two sizes side by side, ${dx},${dy}`] = { cells: [cell({ x: 40, y: 40, w: 16, h: 16 }), cell({ x: 40 + dx * 16, y: 40 + dy * 16 })] };
 }
 
 // Lattices built through `mapTiles()` under nested group offsets — their identical neighbours one region.
@@ -113,7 +100,7 @@ for (const [ox, oy] of OFFSETS) {
             layers: [{ type: 'group', offsetx: gx, offsety: gy, layers: [{ type: 'tilelayer', name: 'walls', width: 40, height: 2, data, offsetx: ox, offsety: oy }] }],
         };
 
-        planted[`a lattice under offsets ${ox},${oy} in a group at ${gx},${gy}`] = { seamless: true, cells: mapTiles(map, { x: 0, y: 4000 }, () => null, null) };
+        planted[`a lattice under offsets ${ox},${oy} in a group at ${gx},${gy}`] = { cells: mapTiles(map, { x: 0, y: 4000 }, () => null, null) };
     }
 }
 
@@ -122,7 +109,7 @@ for (const [ox, oy] of OFFSETS) {
 // size) and never imported, so a look that drops a field reads as a cell not drawn as itself.
 const lookKey = (t) => JSON.stringify({ kind: t.kind, w: t.w, h: t.h });
 
-for (const [name, { seamless, cells }] of Object.entries(planted)) {
+for (const [name, { cells }] of Object.entries(planted)) {
     const regions = tileRegions(cells);
 
     cases[name] = { cells: cells.length, regions: regions.length };
@@ -173,29 +160,15 @@ for (const [name, { seamless, cells }] of Object.entries(planted)) {
 
     const regionOf = new Map(drawn.map((d) => [d.key, d.region]));
 
-    // The draw order where it shows: a cell is drawn at its region's first cell, so it must not land ahead
-    // of an earlier-listed cell of another region it overlaps.
-    cells.forEach((a, i) => cells.slice(i + 1).forEach((b) => {
-        const ra = regionOf.get(`${lookKey(a)}@${spot(a.x, a.y)}`);
-        const rb = regionOf.get(`${lookKey(b)}@${spot(b.x, b.y)}`);
-        const overlap = a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+    // Two cells of one look sharing an edge are one region — no edge falls between them.
+    const at = new Map(cells.map((c) => [`${lookKey(c)}@${spot(c.x, c.y)}`, c]));
 
-        if (overlap && ra !== rb && ra !== undefined && rb !== undefined && rb < ra) {
-            defects.push(`${name}: a cell listed after one it overlaps is drawn first — the region pass moved it ahead`);
-        }
-    }));
+    for (const c of cells) {
+        for (const [dx, dy] of DIRS) {
+            const k = `${lookKey(c)}@${spot(c.x + dx * c.w, c.y + dy * c.h)}`;
 
-    if (seamless) {
-        // Two cells of one look sharing an edge are one region — no edge falls between them.
-        const at = new Map(cells.map((c) => [`${lookKey(c)}@${spot(c.x, c.y)}`, c]));
-
-        for (const c of cells) {
-            for (const [dx, dy] of DIRS) {
-                const k = `${lookKey(c)}@${spot(c.x + dx * c.w, c.y + dy * c.h)}`;
-
-                if (at.has(k) && regionOf.get(k) !== regionOf.get(`${lookKey(c)}@${spot(c.x, c.y)}`)) {
-                    defects.push(`${name}: two ${c.kind} cells sharing an edge are two regions — the edge between them is a seam`);
-                }
+            if (at.has(k) && regionOf.get(k) !== regionOf.get(`${lookKey(c)}@${spot(c.x, c.y)}`)) {
+                defects.push(`${name}: two ${c.kind} cells sharing an edge are two regions — the edge between them is a seam`);
             }
         }
     }

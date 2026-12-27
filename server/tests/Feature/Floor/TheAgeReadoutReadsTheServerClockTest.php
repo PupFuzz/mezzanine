@@ -96,39 +96,38 @@ class TheAgeReadoutReadsTheServerClockTest extends TestCase
         }
     }
 
-    /** GREEN — every seat-clock timestamp is a labelled claim, never an age. */
-    public function test_every_seat_clock_instant_renders_as_a_labelled_claim(): void
+    /** GREEN — every seat-clock timestamp a desk draws is a labelled claim, never an age. */
+    public function test_every_seat_clock_instant_a_desk_draws_is_a_labelled_claim(): void
     {
+        $claim = static fn (?string $wire): ?string => $wire === null ? null : substr($wire, 11, 8).' (seat clock)';
+
         foreach (self::RUNS as $run) {
             $seats = $this->snapshotSeats($run);
             $checked = 0;
+            $result = $this->replay($run, null, ['desk_floor' => true, 'browser_clock_ms' => $this->serverTimeMs($run) + self::THREE_HOURS_MS]);
 
-            foreach ($this->ageRenders($run, self::THREE_HOURS_MS) as $r) {
-                foreach ($r['readouts']['desks'] as $key => $desk) {
+            foreach ($result['desk_renders'] as $r) {
+                foreach ($r['frame']['desks'] as $key => $desk) {
                     $seat = $seats[$key];
+                    $started = array_column($seat['subagents'], 'started_at', 'call_id');
                     $claims = [
-                        'action_started_at' => $seat['action']['started_at'] ?? null,
-                        'activity_last_event_time' => $seat['activity']['last_event_time'] ?? null,
-                        'context_sampled_at' => $seat['context']['sampled_at'] ?? null,
-                        'session_started_at' => $seat['session']['started_at'] ?? null,
-                        'blocked_since' => $seat['blocked_since'] ?? null,
+                        'action' => [$seat['action']['started_at'] ?? null, $desk['action']['started_at'] ?? null],
+                        'last event' => [$seat['activity']['last_event_time'] ?? null, $desk['last_event_time']],
+                        'context sample' => [$seat['context']['sampled_at'] ?? null, $desk['gauge']['sampled_at'] ?? null],
                     ];
 
-                    foreach ($claims as $slot => $wire) {
-                        $this->assertSame($wire === null ? null : substr($wire, 11, 8).' (seat clock)', $desk['seat_clock'][$slot],
-                            "[{$run}] {$key}'s {$slot} is not the seat's own instant, labelled");
-                        $checked += $wire === null ? 0 : 1;
+                    foreach ($desk['side_table']['stools'] as $stool) {
+                        $claims["intern {$stool['call_id']}"] = [$started[$stool['call_id']], $stool['started_at']];
                     }
 
-                    foreach ($seat['subagents'] as $i => $sub) {
-                        $this->assertSame(substr($sub['started_at'], 11, 8).' (seat clock)', $desk['seat_clock']['subagents'][$i]['started_at']);
-                        $checked++;
+                    foreach ($claims as $what => [$wire, $drawn]) {
+                        $this->assertSame($claim($wire), $drawn, "[{$run}] {$key}'s {$what} instant is not the seat's own, labelled");
+                        $checked += $wire === null ? 0 : 1;
                     }
                 }
             }
 
-            // AT-D3-10 names four seat-clock members and the fixture carries each of them.
-            $this->assertGreaterThan(30, $checked, "[{$run}] almost no seat-clock claim was rendered — the check read nothing");
+            $this->assertGreaterThan(30, $checked, "[{$run}] almost no seat-clock claim was drawn — the check read nothing");
         }
     }
 
