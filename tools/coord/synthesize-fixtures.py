@@ -31,7 +31,6 @@ import datetime as dt
 import difflib
 import filecmp
 import json
-import os
 import re
 import subprocess
 import sys

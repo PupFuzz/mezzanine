@@ -2,76 +2,20 @@
 """Verification gate for the D1 design doc: links, anchors, JSON, bans, finding ids."""
 import json, re, sys, pathlib
 
+from design_doc import anchors_of, check_links, check_placeholders, check_severed_tables
+
 ROOT = pathlib.Path(__file__).parent.parent.parent
 DOC = ROOT / "docs/design/EVENT-SCHEMA.md"
 fail = []
-
-def anchors_of(path):
-    """GitHub-flavoured heading anchors for a markdown file."""
-    out = set()
-    seen = {}
-    for line in path.read_text().splitlines():
-        m = re.match(r"^(#{1,6})\s+(.*?)\s*$", line)
-        if not m:
-            continue
-        text = m.group(2)
-        text = re.sub(r"`([^`]*)`", r"\1", text)          # code spans
-        text = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", text)  # links
-        text = re.sub(r"[*~]", "", text)                   # emphasis (NOT _: GitHub keeps it)
-        a = text.lower()
-        a = re.sub(r"[^\w\- ]", "", a)                     # drop punctuation
-        a = a.replace(" ", "-")
-        if a in seen:
-            seen[a] += 1
-            a = f"{a}-{seen[a]}"
-        else:
-            seen[a] = 0
-        out.add(a)
-    return out
-
-def strip_code(s):
-    """Blank out inline code spans and fenced blocks so regex literals are not read as links."""
-    s = re.sub(r"```.*?```", lambda m: "\n" * m.group(0).count("\n"), s, flags=re.S)
-    return re.sub(r"`[^`\n]*`", lambda m: " " * len(m.group(0)), s)
 
 doc_anchors = anchors_of(DOC)
 raw = DOC.read_text()
 text = raw
 
 # ---- 1. links -----------------------------------------------------------------
-for m in re.finditer(r"\]\(([^)\s]+)\)", strip_code(text)):
-    target = m.group(1)
-    line = text[:m.start()].count("\n") + 1
-    if target.startswith("#"):
-        if target[1:] not in doc_anchors:
-            fail.append(f"L{line}: dead in-doc anchor {target}")
-    elif target.startswith("http"):
-        continue
-    else:
-        path, _, frag = target.partition("#")
-        fp = (DOC.parent / path).resolve()
-        if not fp.exists():
-            fail.append(f"L{line}: missing file {target}")
-        elif frag and frag not in anchors_of(fp):
-            fail.append(f"L{line}: dead anchor in {path}: #{frag}")
-
-# links inside VERSIONING.md too (we edited it)
+check_links(DOC, text, fail)
 V = ROOT / "docs/VERSIONING.md"
-vt = V.read_text()
-v_anchors = anchors_of(V)
-for m in re.finditer(r"\]\(([^)\s]+)\)", strip_code(vt)):
-    target = m.group(1)
-    line = vt[:m.start()].count("\n") + 1
-    if target.startswith("#"):
-        if target[1:] not in v_anchors:
-            fail.append(f"VERSIONING L{line}: dead anchor {target}")
-    elif not target.startswith("http"):
-        path, _, frag = target.partition("#")
-        fp = (V.parent / path).resolve()
-        if not fp.exists():
-            fail.append(f"VERSIONING L{line}: missing file {target}")
-        elif frag and frag not in anchors_of(fp):
-            fail.append(f"VERSIONING L{line}: dead anchor in {path}: #{frag}")
+check_links(V, V.read_text(), fail, "VERSIONING ")
 
 # ---- 2. json fences -----------------------------------------------------------
 n_json = 0
@@ -151,9 +95,7 @@ for i, line in enumerate(lines, 1):
                     f"table — it inherits neither the rule-4 nor the rule-7 obligation")
 
 # ---- 6. TODO / TBD ------------------------------------------------------------
-for i, line in enumerate(text.splitlines(), 1):
-    if re.search(r"\b(TODO|TBD|FIXME|XXX)\b", line):
-        fail.append(f"L{i}: placeholder marker: {line.strip()[:100]}")
+check_placeholders(lines, fail)
 
 # ---- 7. counter-name grammar (§ 6.0 rule 4) -----------------------------------
 # Rule 4 states the grammar once — `<family>.<wire field>`, the field's FULL dotted name,
@@ -193,23 +135,7 @@ for i, line in enumerate(lines, 1):
         fail.append(f"L{i}: counter name `{name}` violates § 6.0 rule 4's grammar: {why}")
 
 # ---- 8. no blank line severs a table body -------------------------------------
-# A blank line between two `|`-rows ends the table in GitHub markdown: the row below it
-# becomes a new table's HEADER and every row after it loses its column names.  This has now
-# been hand-deleted in two consecutive rounds and re-minted in the same commit as its own
-# fix, which is what makes it a check rather than a third manual delete.  Legitimate table
-# separations are kept: those are followed by a real header, i.e. a `|---|` delimiter row.
-n_table_breaks = 0
-for i in range(1, len(lines) - 1):
-    if lines[i].strip() or not (lines[i - 1].startswith("|") and lines[i + 1].startswith("|")):
-        continue
-    n_table_breaks += 1
-    nxt = lines[i + 2] if i + 2 < len(lines) else ""
-    if re.match(r"^\|[\s\-:|]+\|\s*$", nxt):
-        continue
-    fail.append(f"L{i + 1}: blank line severs a table body — the row below it is a data row, "
-                f"so it renders as a new table's header and the rows after it lose their "
-                f"column names. A legitimate table separation is followed by a header row "
-                f"plus its `|---|` delimiter")
+n_table_breaks, _ = check_severed_tables(lines, fail)
 
 # ---- 9. capped objects: every one is dispositioned, and the exempt ones' arithmetic ------
 # § 6.0 rule 5 obliges a reduction rule of every capped object A SEAT CAN GROW past its cap,

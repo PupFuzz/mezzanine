@@ -22,8 +22,8 @@ three look questions are now seat rulings the operator can reverse.
 the draw order is one total order over them (rows far to near, a row boundary's bodies between the rows it
 parts, outer to inner within a row), so `tileRegions()`, the stacking question r2's A1 named, the pre-split,
 the pairwise graph and its topological sort, the cycle split and the long-side wall rule are gone from the
-3D path (§ 3.2, § 3.3), and the tool re-prints every count from the cells and checks the order against an
-exact ray cast; **cut 2** — the press-time `fetchLayout()` (r2's A2) is deleted and the rule it broke is
+3D path (§ 3.2, § 3.3), and the design round's planning tool printed every count from the cells and checked the order
+against an exact ray cast; **cut 2** — the press-time `fetchLayout()` (r2's A2) is deleted and the rule it broke is
 stated: the door view's data fetching writes nothing a screen reads as a fact, and its only failure signal is
 `bare` (§ 4, § 6's S8). The minors that survive the cuts are folded (m-b's complete retarget list, m-c's
 `deskSlab(foot)`, m-f, m-g, m-h, m-i, m-j); m-d and m-e are dissolved by cut 1 and say so where they stood.
@@ -321,12 +321,13 @@ in `map-tiles.js` reds in slice 1.
   deleted, and with them r2's A1 (the tool's stacked rects were never the build's bodies — now the cells
   are, on both sides), m-d (every body has a place; nothing is reported as a defect or falls back to the bare
   room) and m-e (there is nothing to detect).
-- **Evidence (re-printed by the tool).** ⚠ The tool's ray cast below SKIPS a pair one ray meets at one depth — a
-  tie — and that is how M1 passed it: a coplanar piece and far wall were never measured. The build's check
-  (`tools/design/door-view.selftest.mjs`, § 10) counts every tie against the order its shared plane owes. `node tools/design/door-view-plan.mjs <map.tmj>` builds the bodies
-  above from a map and checks the order against an EXACT RAY CAST — 4,000 rays from the eye through the
-  doorway; for every pair of bodies one ray meets at different depths the nearer must be painted later — and
-  prints the violations per order, for this order and two others: the nearest-point sort over the same
+- **Evidence (the design round's).** The figures here are what a planning tool printed on 2026-11-08; the repository
+  does not hold it, and the check that runs is the build's, `tools/design/door-view.selftest.mjs` (§ 10). ⚠ The planning
+  tool's ray cast SKIPPED a pair one ray meets at one depth — a tie — and that is how M1 passed it: a coplanar piece and
+  far wall were never measured. The build's check counts every tie against the order its shared plane owes. The
+  planning tool built the bodies above from a map and checked the order against an EXACT RAY CAST — 4,000 rays from the
+  eye through the doorway; for every pair of bodies one ray meets at different depths the nearer must be painted later — and
+  printed the violations per order, for this order and two others: the nearest-point sort over the same
   bodies, and *pieces last* (every billboard after every other body, the floor page's plane-then-scenery
   habit). On 2026-11-08 over the three live maps its `ray cast` lines read `row violations 0` on each;
   `piecesLast violations 73 — bookcase@8,416 painted over partition ×50; bookcase@8,552 painted over
@@ -346,7 +347,7 @@ in `map-tiles.js` reds in slice 1.
 - **Inside the doorway always:** the whole view is drawn into `clippedTo()`'s group, as the office and the
   lobby are; the existing checks (`officeDefects`' clip leg, `seamDefects`) hold it.
 - **Cost, derived rather than asserted.** The model is one pass over `mapTiles()`'s cells and one sort; the
-  paint is one pass over the sorted bodies. The counts are the tool's `bodies` and `faces inside the
+  paint is one pass over the sorted bodies. The counts are the planning tool's `bodies` and `faces inside the
   frustum` lines — on 2026-11-08: default `bodies 534 … inside the doorway's frustum 181`, `per cell 160
   over 80 cells … desk-strip faces 57; billboards 3`, accent runs `0 of 39` in the frustum; aimla `510 … 208`,
   `per cell 267 over 116 cells; merged along row runs 162 over 81 runs; desk-strip faces 27; billboards 4`,
@@ -354,7 +355,7 @@ in `map-tiles.js` reds in slice 1.
   77 runs; desk-strip faces 60; billboards 0`, accent `74 of 222`. So the heaviest live floor paints about
   five hundred SVG nodes per model, once per model and memoised (§ 4); no per-frame work. **Merging faces
   along a row run** (adjacent same-class cells of one row as one body — the run inherits the row and takes
-  `min |X|` over its span, so the order is unchanged) is the optimisation the tool prices beside the per-cell
+  `min |X|` over its span, so the order is unchanged) is the optimisation the planning tool priced beside the per-cell
   figure; it is NOT in the build: it halves the face count on aimla and solo-agents and buys nothing on the
   default (every wall in its frustum runs along Z), and five hundred nodes is under what the floor page
   paints for one room. Accent needs its row merge regardless (16,206 cells on solo-agents); that merge is
@@ -393,16 +394,14 @@ in `map-tiles.js` reds in slice 1.
 
 ### 3.5 The three examples, verified against the live maps
 
-The plans below are printed by `tools/design/door-view-plan.mjs` over the live store's maps and the shipped
-default (`node tools/design/door-view-plan.mjs <map.tmj>` after dumping a room's map with the `tinker` line
-in its header): it reads `resources/floor/tiles/floor-plane.tsx` for each gid's `kind`, classifies each
-`wall` CELL as WALL or PARTITION by § 3.2's per-cell rule, and converts to the rider's frame with
+The plans below were printed on 2026-11-08 by the design round's planning tool (§ 3.3's *Evidence*) over the live
+store's maps and the shipped default: it read `resources/floor/tiles/floor-plane.tsx` for each gid's `kind`, classified
+each `wall` CELL as WALL or PARTITION by § 3.2's per-cell rule, and converted to the rider's frame with
 `SCALE = 200/144` and the seam at `x = 74`; the tables below quote its lines, which group a column or row of
-same-class cells on one line FOR PRINTING ONLY (the model never merges them). It is a design-time reader kept
-independent of the build's `door-view.js` so the two can be compared; it assumes a single-room floor, which
-every floor on the sandbox is. One character is 32 px; `#` wall, `.` accent, `D` a desk slot's
+same-class cells on one line FOR PRINTING ONLY (the model never merges them). It assumed a single-room floor, which
+every floor on the sandbox was. One character is 32 px; `#` wall, `.` accent, `D` a desk slot's
 outline, `P` the reserved desk, letters standing kinds, `E` the threshold; the plans are ABRIDGED to the rows
-that carry a wall, a desk edge or the threshold (the tool prints every row). The cm columns are what the
+that carry a wall, a desk edge or the threshold (the tool printed every row). The cm columns are what the
 rider's frame makes of them: `X` positive to the RIGHT. Sight lines are from the eye at `(0, 155, −120)`.
 
 **sola — the shipped default (`resources/floor/default.tmj`, 1784 × 696 px, studio).**
@@ -449,7 +448,7 @@ wainscot and not a defect.)
 | the row of wall cells `x8..512 y376..384` — 63 cells, none on a footprint edge → PARTITION, 120 cm (the cell at `x0` in that row is the perimeter column's, a WALL) | `X −608..+92 cm` at `Z 522..533 cm` | **the PM's cubicle wall in the distance**: 5.2 m ahead, crossing the whole view (half-width 294 cm there), a 120-cm panel with the room's far wall 4.5 m behind it; 63 bodies in one row, painted outer to inner |
 | desk #3, reserved `pm` (slab `X −306..−56`, `Z 815..899 cm`) | behind the partition | the sight line over the panel's top from the eye at `(155 cm, Z −120)` reaches the desk at `155 − 35 · (815 + 120) / (522 + 120) ≈ 104 cm`: its top (76 cm) is hidden and the monitor's back (to ~147 cm) shows over the panel. A 150-cm panel would hide the desk entirely — § 12's *Partition height* row is where that is decided |
 | the column of wall cells `x608..616 y376..688` (39 cells, interior → PARTITION) and its last cell `y688..696` on the footprint's bottom edge (→ a 222-cm WALL post, § 3.2's accepted artefact, standing against the far wall) | `X −753..−742 cm`, `Z 522..967 cm` | the cubicle's far side, left, past the partition |
-| the bookcase at `x8..80`, foot `y528` (`Z 733 cm`, `X −8..+92 cm`) against the right wall, BEHIND the partition | | **the pair the order's RED is pinned on**: a billboard on the boundary `y = 528`, painted before the partition's row (`y376..384`) by the row key; *pieces last* would paint it over the panel — the tool's `piecesLast violations 73` on this map |
+| the bookcase at `x8..80`, foot `y528` (`Z 733 cm`, `X −8..+92 cm`) against the right wall, BEHIND the partition | | **the pair the order's RED is pinned on**: a billboard on the boundary `y = 528`, painted before the partition's row (`y376..384`) by the row key; *pieces last* would paint it over the panel — the planning tool's `piecesLast violations 73` on this map |
 | the lounge nook (`bookcase@208,0`, `plant@288,0`, `aquarium@376,0`, armchairs at `y 192`) | `X −186..−531 cm` at `Z 0..~200 cm` | beside the doorway, inside the frame's cut (half-width 55–147 cm at those depths): a corner of the armchair at most |
 | the floor and walls | cottage boards `#cbd3b3`, walls `#d7e6ee`/`#c4d8e4`, skirting `#5f7f9f`, accent `#e0cfa8` | **the cottage theme** |
 
@@ -685,7 +684,7 @@ let through:
 | `floor/door-view.js`: the palette from `themes[registry.HOUSE_THEME]` (the house theme for every stop) | S2 | aimla in studio colours |
 | `floor/door-view.js`: a cell under a desk's slab drawn (the slab predicate dropped) | S1 | a partition post poking through a desk top wherever an author laid a wall tile under a slot |
 | `floor/door-view.js`: `bare` from `held.map === null` alone (the failure and the tileset ignored) | S3b, S6 | a stale map drawn with confidence under F16's failure (R2 over a held map — S3 alone would not catch it, since there `held` is `null` too); a floor with no walls where a tileset is missing |
-| `floor/door-view.js`: the billboards appended after every other body (`[...bodies, ...billboards]` in place of their place in the one order) | S2 | a piece behind a partition painted over it — aimla's bookcase over the PM's cubicle wall, the tool's `piecesLast violations 73` |
+| `floor/door-view.js`: the billboards appended after every other body (`[...bodies, ...billboards]` in place of their place in the one order) | S2 | a piece behind a partition painted over it — aimla's bookcase over the PM's cubicle wall, the planning tool's `piecesLast violations 73` |
 | `floor/door-view.js`: the top-row cells drawn (their `y === footprint.y` exclusion dropped) | S2 | a 222-cm slab across the doorway |
 | `floor/door-view.js`: walls from the union extent in place of each footprint | S6 | walls where no room ends on a two-height floor |
 | `floor/cab-paint.js`: `BEYOND.office` drawing `drawOfficeView` (the model ignored) | S1 | today's one office |
@@ -748,7 +747,7 @@ locally (§ 4's hop).
   it halves the face count on the two authored maps and keeps the order — not a return to the region pass.
 - **A huge map**: the model is one pass over `mapTiles()`'s cells (the floor page already runs it per
   paint) and one sort, once per model, memoised; the paint is linear in the bodies inside the frustum,
-  which the tool prints. Not defended further; the probe records the counts.
+  which the planning tool printed. Not defended further; the probe records the counts.
 - **Reduced motion**: every phase is a cut and the view is painted at entry as today. Nothing new.
 - **A browser without `color-mix()`**: every new mixed rule is in `MIXED`, so `unmixed()` derives its
   fallback and the existing check holds it.

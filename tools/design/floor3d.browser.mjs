@@ -32,12 +32,13 @@
 // rate on any device — SwiftShader on a loaded host measures none of those. The draw calls, triangles and texture memory
 // ARE what this engine reports for the cap floor, and they are what § 6 budgets.
 
-import { existsSync, readFileSync, readdirSync, statSync, writeFileSync, mkdirSync } from 'node:fs';
+import { existsSync, readFileSync, statSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { inflateSync } from 'node:zlib';
 import { browser, findChrome } from './headless-chromium.mjs';
-import { StaleAnchor, fixtureRun, serve } from './served-pages.mjs';
+import { fixtureRun } from './fixture-run.mjs';
+import { StaleAnchor, serve } from './served-pages.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, '..', '..');

@@ -114,10 +114,12 @@ import ast
 import json
 import math
 import re
-import struct
 import sys
 import pathlib
 import xml.etree.ElementTree as ET
+
+from design_doc import (anchors_of, cells, check_links, check_placeholders, check_severed_tables, heading_index,
+                        section, strip_code, table_rows)
 
 ROOT = pathlib.Path(__file__).parent.parent.parent
 DOC = ROOT / "docs/design/FLOOR.md"
@@ -142,93 +144,14 @@ NUM = {v: k for k, v in WORD.items()}
 
 
 # ---------------------------------------------------------------- helpers ----
-def anchors_of(path):
-    """GitHub-flavoured heading anchors.  Same algorithm as the D1 and D2 verifiers'."""
-    out, seen = set(), {}
-    for line in path.read_text().splitlines():
-        m = re.match(r"^(#{1,6})\s+(.*?)\s*$", line)
-        if not m:
-            continue
-        text = re.sub(r"`([^`]*)`", r"\1", m.group(2))
-        text = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", text)
-        text = re.sub(r"[*~]", "", text)
-        a = re.sub(r"[^\w\- ]", "", text.lower()).replace(" ", "-")
-        if a in seen:
-            seen[a] += 1
-            a = f"{a}-{seen[a]}"
-        else:
-            seen[a] = 0
-        out.add(a)
-    return out
-
-
-def heading_index(text):
-    """[level, title, anchor, start_line, end_line] for every heading, in order."""
-    hs, seen = [], {}
-    src = text.split("\n")
-    for i, line in enumerate(src):
-        m = re.match(r"^(#{1,6})\s+(.*?)\s*$", line)
-        if not m:
-            continue
-        title = m.group(2)
-        a = re.sub(r"`([^`]*)`", r"\1", title)
-        a = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", a)
-        a = re.sub(r"[*~]", "", a)
-        a = re.sub(r"[^\w\- ]", "", a.lower()).replace(" ", "-")
-        if a in seen:
-            seen[a] += 1
-            a = f"{a}-{seen[a]}"
-        else:
-            seen[a] = 0
-        hs.append([len(m.group(1)), title, a, i, len(src)])
-    for k in range(len(hs)):
-        for j in range(k + 1, len(hs)):
-            if hs[j][0] <= hs[k][0]:
-                hs[k][4] = hs[j][3]
-                break
-    return hs
-
-
 HEADS = heading_index(raw)
 BY_ANCHOR = {h[2]: h for h in HEADS}
 D2_HEADS = heading_index(d2_raw)
 D1_HEADS = heading_index(d1_raw)
 
 
-def section_text(anchor, src_lines=None, index=None):
-    idx = index if index is not None else BY_ANCHOR
-    h = idx.get(anchor)
-    if h is None:
-        return None
-    src = src_lines if src_lines is not None else lines
-    return "\n".join(src[h[3]:h[4]])
-
-
-def strip_code(s):
-    s = re.sub(r"```.*?```", lambda m: "\n" * m.group(0).count("\n"), s, flags=re.S)
-    return re.sub(r"`[^`\n]*`", lambda m: " " * len(m.group(0)), s)
-
-
-def cells(row):
-    return [c.strip() for c in row.strip().strip("|").split("|")]
-
-
-def table_rows(text, header_re):
-    """Data rows of the first table in `text` whose header line matches.
-
-    INDENT-TOLERANT, and that is not a nicety: a markdown table nested under a list item is indented,
-    and a `^\\|` test reads every one of its rows as prose.  This file's own header patterns are
-    `^\\|`-anchored, so both the header test and the row walk normalise with `lstrip()` and the rows
-    are returned LEFT-STRIPPED -- every caller's `^\\|` regex then reads an indented row unchanged."""
-    src = text.split("\n")
-    for i, line in enumerate(src):
-        if re.search(header_re, line.lstrip()):
-            out, j = [], i + 2
-            while j < len(src) and src[j].lstrip().startswith("|"):
-                out.append(src[j].lstrip())
-                j += 1
-            return out
-    return None
+def section_text(anchor, src_lines=lines, index=BY_ANCHOR):
+    return section(anchor, src_lines, index)
 
 
 def table_rows_all(text, header_re):
@@ -315,39 +238,13 @@ def field_tokens(cell):
 
 # ---------------------------------------------------- 0. structural checks ----
 doc_anchors = anchors_of(DOC)
-n_links = 0
-for m in re.finditer(r"\]\(([^)\s]+)\)", strip_code(raw)):
-    target, line = m.group(1), raw[:m.start()].count("\n") + 1
-    n_links += 1
-    if target.startswith("#"):
-        if target[1:] not in doc_anchors:
-            fail.append(f"L{line}: dead in-doc anchor {target}")
-    elif target.startswith("http"):
-        continue
-    else:
-        path, _, frag = target.partition("#")
-        fp = (DOC.parent / path).resolve()
-        if not fp.exists():
-            fail.append(f"L{line}: missing file {target}")
-        elif frag and frag not in anchors_of(fp):
-            fail.append(f"L{line}: dead anchor in {path}: #{frag}")
+n_links = check_links(DOC, raw, fail)
 if n_links < 150:
     fail.append(f"CONTROL: only {n_links} markdown links found — the link extractor is broken, and "
                 f"a link check that reads no links reports clean over everything")
 
-for i, line in enumerate(lines, 1):
-    if re.search(r"\b(TODO|TBD|FIXME|XXX)\b", line):
-        fail.append(f"L{i}: placeholder marker: {line.strip()[:90]}")
-
-n_table_breaks = 0
-for i in range(1, len(lines) - 1):
-    if lines[i].strip() or not (lines[i - 1].startswith("|") and lines[i + 1].startswith("|")):
-        continue
-    nxt = lines[i + 2] if i + 2 < len(lines) else ""
-    if not re.match(r"^\|[\s\-:|]+\|\s*$", nxt):
-        n_table_breaks += 1
-        fail.append(f"L{i + 1}: blank line severs a table body — the row below it renders as a new "
-                    f"table's header and every row after it loses its column names")
+check_placeholders(lines, fail)
+_, n_table_breaks = check_severed_tables(lines, fail)
 
 # ------------------------------------------- the D2 populations, re-derived ---
 d2_by_anchor = {h[2]: h for h in D2_HEADS}
@@ -356,7 +253,6 @@ sec_821 = section_text("821-the-seat-state-object", d2_lines, d2_by_anchor)
 sec_824 = section_text("824-the-fleet-health-object", d2_lines, d2_by_anchor)
 sec_823 = section_text("823-the-seat-detail-response", d2_lines, d2_by_anchor)
 sec_83 = section_text("83-the-websocket-delta-feed", d2_lines, d2_by_anchor)
-sec_42 = section_text("42-render-precedence", d2_lines, d2_by_anchor)
 sec_43 = section_text("43-the-derivation-function", d2_lines, d2_by_anchor)
 
 d2_fields, d2_fleet, d2_msgs, d2_detail = set(), set(), set(), set()

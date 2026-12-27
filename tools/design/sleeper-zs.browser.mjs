@@ -17,7 +17,7 @@
 //
 //   node tools/design/sleeper-zs.browser.mjs                       # judge the tree's own frames against § 12
 //   node tools/design/sleeper-zs.browser.mjs --layout above3       # the ruled layout laid on the tree's sleepers (before the build, or against any tree)
-//   node tools/design/sleeper-zs.browser.mjs --layout <name>       # …or any other LAYOUTS / FIXED entry: ruled, card12159, r1-column, diagonal, beside, on-face, above3-reversed, above3-constant
+//   node tools/design/sleeper-zs.browser.mjs --layout <name>       # …or any other LAYOUTS / FIXED entry: ruled, card12159, on-face, above3-reversed, above3-constant
 //   node tools/design/sleeper-zs.browser.mjs --selftest            # …and require every control to red the bound it exists to (below)
 //   node tools/design/sleeper-zs.browser.mjs --tree <dir>          # judge another tree
 //   node tools/design/sleeper-zs.browser.mjs --keys 3 --phases 16  # first keys per species and variant (3); phases per RISING layout loop (16; a fixed layout is judged on its still)
@@ -168,12 +168,8 @@ function sameDrawing(a, b) {
   const na = a.match(num) ?? [], nb = b.match(num) ?? [];
   return na.length === nb.length && na.every((v, i) => Math.abs(Number(v) - Number(nb[i])) <= 0.03);
 }
-const Z_RE = /<g data-part="z" data-t="([\d.-]+)" data-x="([\d.-]+)" data-y="([\d.-]+)" data-h="([\d.-]+)" opacity="([\d.-]+)"><path d="[^"]*" stroke="([^"]+)"[^>]*\/><path d="[^"]*" stroke="([^"]+)"[^>]*\/><\/g>/g;
 const Z3_RE = /<g data-part="z" data-k="(\d+)" data-level="(\d)" data-x="([\d.-]+)" data-y="([\d.-]+)" data-h="([\d.-]+)"><path d="[^"]*" stroke="([^"]+)"[^>]*\/><path d="[^"]*" stroke="([^"]+)"[^>]*\/><\/g>/g;
-const zsOf = (doc) => [
-  ...[...doc.matchAll(Z_RE)].map((m) => ({ markup: m[0], t: +m[1], x: +m[2], y: +m[3], h: +m[4], o: +m[5], ink: m[6], fill: m[7] })),
-  ...[...doc.matchAll(Z3_RE)].map((m) => ({ markup: m[0], k: +m[1], level: +m[2], x: +m[3], y: +m[4], h: +m[5], o: 1, ink: m[6], core: m[7] })),
-];
+const zsOf = (doc) => [...doc.matchAll(Z3_RE)].map((m) => ({ markup: m[0], k: +m[1], level: +m[2], x: +m[3], y: +m[4], h: +m[5], o: 1, ink: m[6], core: m[7] }));
 /** The sleeper's closed eyes alone, where its document draws them (the head's own transform kept). */
 function eyesOnly(doc) {
   const head = doc.match(/<g data-part="head" transform="([^"]+)">[\s\S]*?(<g data-part="eyes-closed">(?:<path[^>]*\/>)+<\/g>)/);
@@ -197,22 +193,13 @@ const fade = (t) => Math.min(1, t / 0.15, (1 - t) / 0.4);
 /**
  * THE LAYOUTS — each a pure function of the sleeper's eye line and roll side and of the loop's phase in [0, 1), placing
  * every z. `card12159` is the path the card replaced (three z's from over the head on the roll's side, 24 → 11 units;
- * its start is card#12159's `min(56, eyes - 16)`, the crown term dropped — the crown is not in the document); `r1-column`
- * is round 1's ruling (three z's, 40 → 20, in a column on the roll-away side), which the z-on-z bound refused;
- * `diagonal` (two z's crossing the frame) and `beside` (two z's born at a fixed height beside the head) are decision
- * 70's alternatives (C) and (D); `on-face` is the face control; `ruled` is § 10.4 item 4's: two z's sized per seat by
- * `zLargeFor()`, in the roll-away edge column, the lower box `Z_EYE_GAP` above the eye line. `--layout two:…`,
- * `three:…` and `col:…` (below) are the parametric forms the search ran over.
+ * its start is card#12159's `min(56, eyes - 16)`, the crown term dropped — the crown is not in the document); `on-face`
+ * is the face control; `ruled` is round 3's column: two z's sized per seat by `zLargeFor()`, in the roll-away edge
+ * column, the lower box `Z_EYE_GAP` above the eye line.
  */
 const LAYOUTS = {
   card12159: ({ eyes, dir }, phase) => rise({ N: 3, L: 24, S: 11, amp: 3 }, phase,
     { x: 54 + dir * 2, y: Math.min(56, eyes - 24 / 2 - 4) }, { x: 54 + dir * 46, y: 11 }),
-  'r1-column': ({ eyes, dir }, phase) => rise({ N: 3, L: 40, S: 20, amp: 3, clamp: true }, phase,
-    { x: 54 - dir * (54 - 40 * 0.4 - 2), y: eyes - 40 / 2 - 2 }, { x: 54 - dir * (54 - 20 * 0.4 - 5), y: 20 / 2 + 2 }),
-  diagonal: ({ eyes, dir }, phase) => rise({ N: 2, L: 40, S: 20, amp: 0, clamp: true }, phase,
-    { x: 54 - dir * 38, y: eyes - 40 / 2 - 2 }, { x: 54 + dir * 38, y: halfBox(20).h + 1 }),
-  beside: ({ dir }, phase) => rise({ N: 2, L: 40, S: 20, amp: 0, clamp: true }, phase,
-    { x: 54 - dir * 54, y: 100 }, { x: 54 - dir * 54, y: halfBox(20).h + 1 }),
   'on-face': ({ eyes }, phase) => rise({ N: 2, L: 24, S: 20, amp: 0 }, phase, { x: 54, y: eyes + 2 }, { x: 54, y: eyes - 30 }),
   ruled: ({ eyes, dir }, phase) => {
     const L = zLargeFor(eyes);
@@ -484,20 +471,18 @@ function framesOf(C, seat, layout, mirror, env) {
   const total = C.SLEEP_LOOP + 1;
   const own = Array.from({ length: total }, (_, frame) => C.sleepDocument(seat.key, { species: seat.sp, frame, deskTop: DESK_TOP, clear: env.clear }));
   const ownZs = own.map((doc) => { const hs = halosOf(doc); return zsOf(doc).map((z) => ({ ...z, glow: hs.find((h) => h.k === z.k)?.markup ?? '', halo: hs.find((h) => h.k === z.k) ?? null })); });
-  const fixedOwn = ownZs[0].length > 0 && ownZs[0][0].level !== undefined;
+  const fixedOwn = ownZs[0].length > 0;
   const pale = fixedOwn ? ownZs[0][0].core : null;
   own.forEach((doc, i) => {
     for (const z of ownZs[i]) {
-      const redrawn = z.level !== undefined ? z3Markup({ ...z, k: z.k }, z.level, z.ink, pale) : zMarkup(z, z.ink, z.fill);
-      if (!sameDrawing(redrawn, z.markup)) mirror.push(`${seat.key}: ${z.markup.slice(0, 120)}…`);
-      if (z.level !== undefined && !sameDrawing(glowMarkup(z, z.level), z.glow)) mirror.push(`${seat.key}: halo ${z.glow.slice(0, 100)}…`);
+      if (!sameDrawing(z3Markup(z, z.level, z.ink, pale), z.markup)) mirror.push(`${seat.key}: ${z.markup.slice(0, 120)}…`);
+      if (!sameDrawing(glowMarkup(z, z.level), z.glow)) mirror.push(`${seat.key}: halo ${z.glow.slice(0, 100)}…`);
     }
   });
   if (layout === null) return own.map((doc, i) => ({ doc: inView(doc), pose: poseOf(doc), zs: ownZs[i], fixed: fixedOwn, raster: !fixedOwn || i === 0 }));
   const base = inView(own[0]);
   const pose = poseOf(base);
-  const [first] = ownZs[0];
-  const ink = first.ink, fill = first.fill ?? first.core;
+  const [{ ink, core: fill }] = ownZs[0];
   const put = (zs) => base.replace(/<g data-part="zs">[\s\S]*<\/g><\/svg>$/, `<g data-part="zs"><g data-part="glow">${zs.map((z) => z.glow ?? '').join('')}</g>${zs.map((z) => z.markup).join('')}</g></svg>`);
   if (layout in FIXED) {
     const { L } = above3Plan(env.crown, pose.dir, env.clear);
@@ -828,17 +813,7 @@ async function strip(chrome, tree, layout, out, species) {
   for (const sp of species) {
     const key = `sleep/${sp}/any/0`;
     const variant = C.recipe(key, sp).variant;
-    let crown = (C.CREST_TOP ?? {})[variant ? `${sp}/${variant}` : sp];
-    if (crown === undefined) {
-      const probe = await browser(chrome, 300, 500, 'ready');
-      try {
-        await probe.load('data:text/html,<title>ready</title>');
-        const doc = C.sleepDocument(key, { species: sp, frame: 0, deskTop: DESK_TOP, clear: env.clear });
-        crown = (await probe.evaluate(`(${PAGE_CREST})(${JSON.stringify({ body: withoutZs(inView(doc)), w: VIEW.w, h: VIEW.h, scale: SCALE, alpha: ALPHA, eyesRow: poseOf(doc).eyes - 8, vy: VIEW.y })})`)).top;
-      } finally {
-        probe.close();
-      }
-    }
+    const crown = C.CREST_TOP[variant ? `${sp}/${variant}` : sp];
     rowsDocs.push(framesOf(C, { sp, key }, layout, [], { ...env, crown }).map((fr) => fr.doc));
   }
   const W = Math.round(SHOT_PX * VIEW.w / 108), H = Math.round(W * VIEW.h / VIEW.w);
@@ -856,21 +831,6 @@ async function strip(chrome, tree, layout, out, species) {
   console.log(`strip: ${out} (${species.join(', ')}; ${cols} frames each — the still, then loop frames 0–${cols - 2}; ${layout ?? 'the tree\'s own'} z's)`);
 }
 
-// `--layout two:L,S,fx,tx` — a two-z candidate on the ruled law: from `fx` units off centre on the roll-away side just
-// above the eyes, to `tx` units off centre on the roll-away side (negative: the roll's side) at the frame's top.
-const custom = LAYOUT?.match(/^(two|three):(\d+),(\d+),(-?\d+),(-?\d+)(?:,(-?\d+))?$/);
-if (custom) {
-  const [, n, L, S, fx, tx, drop = '0'] = custom;
-  LAYOUTS[LAYOUT] = ({ eyes, dir }, phase) => rise({ N: n === 'two' ? 2 : 3, L: +L, S: +S, amp: 0, clamp: true }, phase,
-    { x: 54 - dir * +fx, y: eyes - +L / 2 - 2 + +drop }, { x: 54 - dir * +tx, y: halfBox(+S).h + 1 });
-}
-// `--layout col:L,S,Y` — two z's in the roll-away edge column, the lowest born at a fixed frame height `Y`.
-const col = LAYOUT?.match(/^col:(\d+),(\d+),(\d+)$/);
-if (col) {
-  const [, L, S, Y] = col.map(Number);
-  LAYOUTS[LAYOUT] = ({ dir }, phase) => rise({ N: 2, L, S, amp: 0, clamp: true }, phase,
-    { x: 54 - dir * 54, y: Y }, { x: 54 - dir * 54, y: halfBox(S).h + 1 });
-}
 if (LAYOUT !== null && !(LAYOUT in LAYOUTS) && !(LAYOUT in FIXED)) {
   console.error(`FAIL — no layout «${LAYOUT}»; the layouts are ${[...Object.keys(LAYOUTS), ...Object.keys(FIXED)].join(', ')}`);
   process.exit(1);

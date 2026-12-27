@@ -6,32 +6,14 @@
 // `floor-ride.browser.mjs`'s header owns what a row may change and why.
 
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { dirname, extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { fixtureRun } from './fixture-run.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, '..', '..');
-const FIXTURES = join(REPO, 'server', 'tests', 'Feature', 'Floor', 'fixtures');
-
-/** The run, from whichever fixture file holds it, with the rig's `@json:` / `@text:` references resolved. */
-export function fixtureRun(name) {
-  const holders = readdirSync(FIXTURES).filter((f) => f.endsWith('.json'))
-    .map((f) => JSON.parse(readFileSync(join(FIXTURES, f), 'utf8'))).filter((body) => Object.hasOwn(body.runs ?? {}, name));
-  if (holders.length !== 1) throw new Error(`the run ${name} is held by ${holders.length} fixture files, not one`);
-  const resolve = (node) => {
-    if (typeof node === 'string') {
-      if (node.startsWith('@json:')) return JSON.parse(readFileSync(join(REPO, node.slice(6)), 'utf8'));
-      if (node.startsWith('@text:')) return readFileSync(join(REPO, node.slice(6)), 'utf8');
-      return node;
-    }
-    if (Array.isArray(node)) return node.map(resolve);
-    if (node !== null && typeof node === 'object') return Object.fromEntries(Object.entries(node).map(([k, v]) => [k, resolve(v)]));
-    return node;
-  };
-  return resolve(holders[0].runs[name]);
-}
 
 /**
  * Each view the layout serves here, rendered once, its absolute origins made local — in markup, and in the import map's

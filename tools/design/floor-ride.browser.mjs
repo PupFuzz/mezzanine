@@ -41,28 +41,20 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fixtureRun, referenceViewport } from './fixture-run.mjs';
 import { browser, findChrome } from './headless-chromium.mjs';
-import { StaleAnchor, VIEWS, fixtureRun, serve } from './served-pages.mjs';
+import { StaleAnchor, VIEWS, serve } from './served-pages.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, '..', '..');
 /** The elevator's call plates, in its surround's px from its top-left — the rects the theme draws them at. */
 const { CALL_PLATES } = await import(pathToFileURL(join(REPO, 'server', 'public', 'js', 'floor', 'scene.js')).href);
-const FLOOR_MD = join(REPO, 'docs', 'design', 'FLOOR.md');
 
 const argv = process.argv.slice(2);
 const argOf = (flag) => { const i = argv.indexOf(flag); return i >= 0 ? argv[i + 1] : null; };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /** `--shots <dir>`: the cab rows save a screenshot of each window they measure there. */
 const SHOTS = argOf('--shots');
-
-/** § 12's reference viewport, read as `floor-chrome.browser.mjs` reads it. */
-function referenceViewport() {
-  const row = readFileSync(FLOOR_MD, 'utf8').split('\n').find((l) => l.startsWith('| Floor reference viewport |')) ?? '';
-  const m = /^\| Floor reference viewport \| \*\*([\d,]+) × ([\d,]+) CSS px\*\*/.exec(row);
-  if (m === null) throw new Error("§ 12's viewport row states no reference viewport in the form this tool reads");
-  return { w: Number(m[1].replace(/,/g, '')), h: Number(m[2].replace(/,/g, '')) };
-}
 
 /** The shipped hold, read from the module the page imports (the head script's copy is held equal by the suite). */
 const CAB_HOLD_MS = Number(/export const CAB_HOLD_MS = (\d+);/.exec(readFileSync(join(REPO, 'server', 'public', 'js', 'wire', 'ride-arrival.js'), 'utf8'))[1]);
