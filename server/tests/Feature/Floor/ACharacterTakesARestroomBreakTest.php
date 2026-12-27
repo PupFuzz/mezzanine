@@ -21,8 +21,12 @@ use Tests\TestCase;
  */
 class ACharacterTakesARestroomBreakTest extends TestCase
 {
-    use ReadsTheDrawnScenes;
+    use FollowsACharactersBreak;
     use DrivesTheFloorScreen;
+
+    private const BREAK = 'restroom';
+
+    private const BREAK_ROW = 'A26';
 
     private const IMPL_1 = 'aimla-impl-1';
 
@@ -35,23 +39,7 @@ class ACharacterTakesARestroomBreakTest extends TestCase
     /** One loop frame, ms (§ 12's loop rate). */
     private const FRAME = 250;
 
-    /** @var array<string, array<string, mixed>> the shipped tree's runs, replayed once per process */
-    private static array $runs = [];
-
     // ── what a run drew ──────────────────────────────────────────────────────────────────────
-
-    /** One run of the shipped tree (cached), or of a planted copy. */
-    private function restroomRun(string $run, ?string $dir = null): array
-    {
-        return $dir === null ? self::$runs[$run] ??= $this->floorRun($run) : $this->floorRun($run, $dir);
-    }
-
-    /** @return list<array<string, mixed>> the restroom visits a frame draws (A26 effects with frames), of one walker where named */
-    private function visits(array $frame, ?string $walker = null): array
-    {
-        return array_values(array_filter($frame['scene']['effects'] ?? [], static fn (array $e): bool => $e['animation_id'] === 'A26'
-            && ($e['frames'] ?? 0) > 0 && ($walker === null || $e['walker_key'] === $walker)));
-    }
 
     /** @return list<array<string, mixed>> the effects of one row with frames a frame draws */
     private function effectsOf(array $frame, string $id): array
@@ -63,49 +51,6 @@ class ACharacterTakesARestroomBreakTest extends TestCase
     private function door(array $frame): ?array
     {
         return $frame['scene']['restroom_doors'][0] ?? null;
-    }
-
-    /** @return list<array<string, mixed>> the held rows of one id one seat wrote */
-    private function held(array $result, string $key, string $id): array
-    {
-        return array_values(array_filter($result['animation_log'], static fn (array $r): bool => $r['class'] === 'held'
-            && $r['animation_id'] === $id && $r['seat_id'] === $key));
-    }
-
-    private function desk(array $frame, string $key): array
-    {
-        foreach ($frame['scene']['desks'] as $desk) {
-            if ($desk['key'] === $key) {
-                return $desk;
-            }
-        }
-
-        $this->fail("the scene draws no desk {$key}");
-    }
-
-    private function drawsCharacter(array $frame, string $key): bool
-    {
-        return in_array('character', array_column($this->desk($frame, $key)['elements'], 'kind'), true);
-    }
-
-    /** The first frame drawing a visit of the walker, its effect and its instant — or `null`. */
-    private function anyVisit(array $result, string $walker): ?array
-    {
-        foreach ($this->drawn($result) as $r) {
-            foreach ($this->visits($r['frame'], $walker) as $v) {
-                return [$r['frame'], $v, $r['at']];
-            }
-        }
-
-        return null;
-    }
-
-    /** The run's clock 0 as a corrected server instant, ms — its snapshot's `server_time`. */
-    private function clockZero(string $run): int
-    {
-        $time = $this->fixture($run)['http']['/api/fleet/snapshot'][0]['body']['server_time'];
-
-        return (int) round((float) (new \DateTimeImmutable($time))->format('U.u') * 1000);
     }
 
     /** An effect's start on the run's clock, ms. */
@@ -201,46 +146,6 @@ class ACharacterTakesARestroomBreakTest extends TestCase
 
     // ── the chain, re-derived ───────────────────────────────────────────────────────────────────────────────────────
 
-    /** The character tree's seeded draw (`resources/characters/seed.js`): FNV-1a over `key#field`, then fmix32. */
-    private function seedDraw(string $key, string $field): int
-    {
-        $mul = static fn (int $a, int $b): int => (($a * ($b & 0xFFFF)) + ((($a * ($b >> 16)) & 0xFFFF) << 16)) & 0xFFFFFFFF;
-        $h = 2166136261;
-
-        foreach (unpack('C*', "{$key}#{$field}") as $byte) {
-            $h = $mul($h ^ $byte, 16777619);
-        }
-
-        $h ^= $h >> 16;
-        $h = $mul($h, 0x85EBCA6B);
-        $h ^= $h >> 13;
-        $h = $mul($h, 0xC2B2AE35);
-
-        return $h ^ ($h >> 16);
-    }
-
-    /** @var array<string, list<int>> */
-    private static array $chains = [];
-
-    /** § 12's *Restroom anchor* and *Restroom gap*, re-derived: walker `$key`'s restroom breaks of day `$day`. @return list<int> */
-    private function chainOf(string $key, int $day): array
-    {
-        return self::$chains["{$key} {$day}"] ??= (function () use ($key, $day): array {
-            $f = $this->section12();
-            $anchor = fn (int $d): int => $d * $f['day'] + $this->seedDraw($key, "restroom-anchor:{$d}") % $f['anchor'];
-            $next = $anchor($day + 1);
-            $starts = [$anchor($day)];
-
-            for ($s = $starts[0]; $next - $s > $f['gap'][1];) {
-                $hi = min($f['gap'][1], $next - $s - $f['gap'][0]);
-                $s += $f['gap'][0] + $this->seedDraw($key, "restroom-gap:{$s}") % ($hi - $f['gap'][0] + 1);
-                $starts[] = $s;
-            }
-
-            return $starts;
-        })();
-    }
-
     /** § 12's *Restroom dwell* for the break of `$key` beginning at `$start`, or `null` if no restroom break does. */
     private function dwellAt(string $key, int $start): ?int
     {
@@ -270,20 +175,6 @@ class ACharacterTakesARestroomBreakTest extends TestCase
         return $lines[$this->seedDraw($key, "restroom-return-line:{$start}") % count($lines)];
     }
 
-    /** The first restroom break of `$key` after second `$after`, re-derived. */
-    private function nextBreak(string $key, int $after): int
-    {
-        $f = $this->section12();
-
-        for ($d = intdiv($after, $f['day']) - 1; ; $d++) {
-            foreach ($this->chainOf($key, $d) as $s) {
-                if ($s > $after) {
-                    return $s;
-                }
-            }
-        }
-    }
-
     // ── GREEN — the visit ────────────────────────────────────────────────────────────────────
 
     /** @return list<string> */
@@ -291,8 +182,8 @@ class ACharacterTakesARestroomBreakTest extends TestCase
     {
         $defects = [];
         $f = $this->section12();
-        $result = $this->restroomRun('idle-visit');
-        $first = $this->anyVisit($result, self::IMPL_2);
+        $result = $this->breakRun('idle-visit');
+        $first = $this->anyTrip($result, self::IMPL_2);
 
         if ($first === null) {
             return ['idle-visit draws no visit'];
@@ -369,8 +260,8 @@ class ACharacterTakesARestroomBreakTest extends TestCase
         $occ = [$started + $visit['occupied']['start'] * self::FRAME, $started + ($visit['occupied']['start'] + $visit['occupied']['frames']) * self::FRAME];
         $ends = null;
         foreach ($this->drawn($result) as $r) {
-            $walking = $this->visits($r['frame'], self::IMPL_2) !== [];
-            $desk = $this->desk($r['frame'], self::IMPL_2);
+            $walking = $this->trips($r['frame'], self::IMPL_2) !== [];
+            $desk = $this->deskIn($r['frame'], self::IMPL_2);
             $model = $r['frame']['desks']['desks'][self::IMPL_2];
             $d = $this->door($r['frame']);
 
@@ -379,12 +270,12 @@ class ACharacterTakesARestroomBreakTest extends TestCase
                 $defects[] = "at {$r['at']} ms the desk draws its sleeper, or not its idle facts, while its walker is away";
             }
 
-            if ($walking && ($this->visits($r['frame'], self::IMPL_2)[0]['thought']['text'] ?? null) !== $f['line']) {
+            if ($walking && ($this->trips($r['frame'], self::IMPL_2)[0]['thought']['text'] ?? null) !== $f['line']) {
                 $defects[] = "at {$r['at']} ms the walker does not carry *{$f['line']}*";
             }
 
             // card#13521: and its break's return line for the walk home, beside it.
-            if ($walking && ($this->visits($r['frame'], self::IMPL_2)[0]['return_thought']['text'] ?? null) !== $this->returnLineAt(self::IMPL_2, $start)) {
+            if ($walking && ($this->trips($r['frame'], self::IMPL_2)[0]['return_thought']['text'] ?? null) !== $this->returnLineAt(self::IMPL_2, $start)) {
                 $defects[] = "at {$r['at']} ms the walker does not carry its break's return line";
             }
 
@@ -404,7 +295,7 @@ class ACharacterTakesARestroomBreakTest extends TestCase
         }
 
         if ($ends === null || $ends['trigger'] !== 'walk end' || ! $this->drawsCharacter($ends['frame'], self::IMPL_2)
-            || ($this->desk($ends['frame'], self::IMPL_2)['held']['animation_id'] ?? null) !== 'A6') {
+            || ($this->deskIn($ends['frame'], self::IMPL_2)['held']['animation_id'] ?? null) !== 'A6') {
             $defects[] = 'no paint-only refresh at the visit\'s end seats the sleeper';
         }
 
@@ -422,8 +313,8 @@ class ACharacterTakesARestroomBreakTest extends TestCase
     private function busyDefects(?string $dir = null): array
     {
         $defects = [];
-        $busy = $this->restroomRun('busy-visit', $dir);
-        $first = $this->anyVisit($busy, self::IMPL_1);
+        $busy = $this->breakRun('busy-visit', $dir);
+        $first = $this->anyTrip($busy, self::IMPL_1);
         $line = $this->section12()['line'];
 
         if ($first === null) {
@@ -435,11 +326,11 @@ class ACharacterTakesARestroomBreakTest extends TestCase
         $back = null;
 
         foreach ($this->drawn($busy) as $r) {
-            if ($this->visits($r['frame'], self::IMPL_1) === []) {
+            if ($this->trips($r['frame'], self::IMPL_1) === []) {
                 $back ??= $seen ? $r : null;
             }
 
-            foreach ($this->visits($r['frame'], self::IMPL_1) as $v) {
+            foreach ($this->trips($r['frame'], self::IMPL_1) as $v) {
                 $seen = true;
                 $kinds[] = $v['leg_kind'];
 
@@ -447,7 +338,7 @@ class ACharacterTakesARestroomBreakTest extends TestCase
                     $defects[] = "at {$r['at']} ms busy-visit's walker does not carry the line, or its break's return line";
                 }
 
-                $desk = $this->desk($r['frame'], self::IMPL_1);
+                $desk = $this->deskIn($r['frame'], self::IMPL_1);
                 $model = $r['frame']['desks']['desks'][self::IMPL_1];
 
                 if ($model['render_state']['value'] !== 'working' || $model['monitor']['lit'] === 'off' || $this->drawsCharacter($r['frame'], self::IMPL_1)) {
@@ -461,8 +352,8 @@ class ACharacterTakesARestroomBreakTest extends TestCase
             }
         }
 
-        if ($back === null || ($this->desk($back['frame'], self::IMPL_1)['bubble']['text'] ?? null) === null
-            || ($this->desk($back['frame'], self::IMPL_1)['bubble']['trail'] ?? []) === []) {
+        if ($back === null || ($this->deskIn($back['frame'], self::IMPL_1)['bubble']['text'] ?? null) === null
+            || ($this->deskIn($back['frame'], self::IMPL_1)['bubble']['trail'] ?? []) === []) {
             $defects[] = 'busy-visit\'s task bubble, with its trail, is not back when its walker sits down again';
         }
 
@@ -493,11 +384,11 @@ class ACharacterTakesARestroomBreakTest extends TestCase
         $walked = false;
         $last = null;
 
-        foreach ($this->drawn($this->restroomRun('seat-arrives-in-its-break')) as $r) {
+        foreach ($this->drawn($this->breakRun('seat-arrives-in-its-break')) as $r) {
             $walked = $walked || $this->effectsOf($r['frame'], 'A1') !== [];
             $last = $r['frame'];
 
-            if ($this->visits($r['frame'], self::IMPL_2) !== []) {
+            if ($this->trips($r['frame'], self::IMPL_2) !== []) {
                 $defects[] = "[seat-arrives-in-its-break] a visit at {$r['at']} ms for a break that began while aimla-impl-2 walked in";
 
                 break;
@@ -521,7 +412,7 @@ class ACharacterTakesARestroomBreakTest extends TestCase
     private function doorDefects(): array
     {
         $defects = [];
-        $none = $this->restroomRun('no-door');
+        $none = $this->breakRun('no-door');
 
         if (array_filter($none['final']['event_log'], static fn ($l) => str_contains($l, 'restroom')) !== []) {
             $defects[] = 'no-door wrote a restroom line';
@@ -532,14 +423,14 @@ class ACharacterTakesARestroomBreakTest extends TestCase
         }
 
         foreach ($this->drawn($none) as $r) {
-            if ($this->visits($r['frame']) !== [] || $this->door($r['frame']) !== null) {
+            if ($this->trips($r['frame']) !== [] || $this->door($r['frame']) !== null) {
                 $defects[] = "no-door draws a door or walks to one at {$r['at']} ms";
 
                 break;
             }
         }
 
-        $route = $this->restroomRun('restroom-no-route');
+        $route = $this->breakRun('restroom-no-route');
         $lines = array_values(array_filter($route['final']['event_log'], static fn ($l) => str_contains($l, 'restroom door')));
 
         if (count($lines) !== 1 || ! str_ends_with($lines[0], self::IMPL_2.': '.self::LINE)) {
@@ -547,7 +438,7 @@ class ACharacterTakesARestroomBreakTest extends TestCase
         }
 
         foreach ($this->drawn($route) as $r) {
-            if ($this->visits($r['frame']) !== []) {
+            if ($this->trips($r['frame']) !== []) {
                 $defects[] = "restroom-no-route walks at {$r['at']} ms";
 
                 break;
@@ -569,10 +460,10 @@ class ACharacterTakesARestroomBreakTest extends TestCase
     {
         $pairs = 0;
 
-        foreach ($this->drawn($this->restroomRun('two-at-the-door')) as $r) {
+        foreach ($this->drawn($this->breakRun('two-at-the-door')) as $r) {
             $inside = [];
 
-            foreach ($this->visits($r['frame']) as $v) {
+            foreach ($this->trips($r['frame']) as $v) {
                 $leg = $this->legsOf($v)['inside'];
                 $from = $leg['start'] * self::FRAME - $v['elapsed_ms'];
                 $inside[] = [$from, $from + $leg['frames'] * self::FRAME, $v['walker_key']];
@@ -595,13 +486,13 @@ class ACharacterTakesARestroomBreakTest extends TestCase
      */
     public function test_green_a_recalled_character_leaves_and_the_sign_reads_free(): void
     {
-        $drawn = $this->drawn($this->restroomRun('recall-inside'));
+        $drawn = $this->drawn($this->breakRun('recall-inside'));
         $dwellEnds = null;
         $occupied = false;
         $home = null;
 
         foreach ($drawn as $r) {
-            $visit = $this->visits($r['frame'], self::IMPL_2)[0] ?? null;
+            $visit = $this->trips($r['frame'], self::IMPL_2)[0] ?? null;
 
             if ($r['frame']['desks']['desks'][self::IMPL_2]['render_state']['value'] !== 'blocked') {
                 $occupied = $occupied || $this->door($r['frame'])['occupied_now'];
@@ -618,7 +509,7 @@ class ACharacterTakesARestroomBreakTest extends TestCase
         $this->assertTrue($occupied, 'the sign never read occupied before the recall — the run\'s premise is broken');
         $this->assertNotNull($home, 'the recalled character is never drawn walking home');
         $this->assertLessThan($dwellEnds, $home, 'the recalled character stays its whole dwell inside');
-        $this->assertSame([], $this->visits(end($drawn)['frame'], self::IMPL_2), 'the recalled character is still away at the run\'s end');
+        $this->assertSame([], $this->trips(end($drawn)['frame'], self::IMPL_2), 'the recalled character is still away at the run\'s end');
         $this->assertTrue($this->drawsCharacter(end($drawn)['frame'], self::IMPL_2), 'the recalled character is not at its desk at the run\'s end');
     }
 
@@ -636,7 +527,7 @@ class ACharacterTakesARestroomBreakTest extends TestCase
             }
 
             foreach ($this->drawn($r) as $x) {
-                $this->assertSame([], $this->visits($x['frame']), "[{$run}] a visit under reduce");
+                $this->assertSame([], $this->trips($x['frame']), "[{$run}] a visit under reduce");
                 $d = $this->door($x['frame']);
                 $this->assertNotNull($d, "[{$run}] the door is not read under reduce");
                 $this->assertSame([[], false, 0], [$d['leaf'], $d['occupied_now'], $d['level']], "[{$run}] the door moves or reads occupied under reduce");
