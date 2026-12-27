@@ -2587,8 +2587,8 @@ export const CREST_TOP = Object.freeze({
   // sleeper's own documents (without their z's) across the selftest's keys — tools/characters/selftest.mjs § 8b holds
   // every entry at or above that ink on every run, beside the tool's raster scan
   penguin: 56, snail: 64, sheep: 68, deer: 37, corn: 45, broccoli: 15, pepper: 42, cabbage: 47,
-  // card#12796's species, derived the same way
-  cat: 58, panda: 63, koala: 71, raccoon: 67, duck: 76, axolotl: 86, capybara: 63, pig: 72, elephant: 77, turtle: 85, sloth: 73, lion: 72, strawberry: 53, apple: 51, banana: 51, lemon: 77, dragonfruit: 55, peach: 67, pineapple: 35, watermelon: 61, avocado: 70, mango: 57, kiwi: 90, starfruit: 76,
+  // card#12796's species, the same floor over the raster scan's 100 keys, whose hats the selftest's fewer keys do not all wear
+  cat: 58, panda: 61, koala: 71, raccoon: 67, duck: 76, axolotl: 85, capybara: 63, pig: 72, elephant: 74, turtle: 85, sloth: 73, lion: 72, strawberry: 53, apple: 51, banana: 51, lemon: 77, dragonfruit: 55, peach: 67, pineapple: 35, watermelon: 56, avocado: 70, mango: 57, kiwi: 90, starfruit: 76,
 });
 
 /**
