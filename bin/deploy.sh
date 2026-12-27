@@ -1884,9 +1884,7 @@ php_require_constraint() {
 # a floor operand that is EMPTY and one reading `banana` each answered MEETS. Nothing died on the way,
 # because every call site invokes it where `set -e` does not apply (left of a `||`, or inside an
 # `if`), so A1 certified a `BASH_FLOOR` it had not read and the deploy carried on with no bash floor
-# enforced at all — a check that cannot fail on the population it guards (canon #9), failing OPEN,
-# and the asymmetry is that A6b has always refused exactly that value in the TARGET release's
-# declaration while this copy's own went unread.
+# enforced at all — a check that cannot fail on the population it guards (canon #9), failing OPEN.
 # A comparison that could not be performed is not a comparison that passed, and there is no third
 # RETURN VALUE a caller could read: every call site is `… || refuse` or `if ! …`, so a non-zero
 # status means "below the floor" there and the NEXT caller added would inherit that same two-valued
@@ -1963,18 +1961,9 @@ ver_ge() {
 
 # ── the bash and npm floors (card#9616) ───────────────────────────────────────────────────────
 
-# bash_meets_floor <major.minor> <floor> — THE comparison A1 and A6b both make, and a predicate of
-# its own for one reason: `BASH_VERSINFO` cannot be faked inside a running bash, so a selftest
-# cannot drive A1 by lying about the host. It drives THIS with the versions either side of the
-# floor, and drives the two gates end to end by moving the FLOOR instead.
-# ⚠ IT INHERITS `ver_ge`'s THIRD ANSWER (card#9984) and is therefore not two-valued either: an
-# operand that is not a version ends the run through `refuse` rather than returning a verdict, so
-# `bash_meets_floor … || refuse` below cannot report "below the floor" for a floor it never read.
-bash_meets_floor() { ver_ge "$1" "$2"; }
-
 # bash_floor_declared — the BASH_FLOOR a copy of this script declares, read from its TEXT on stdin:
 # the first line beginning `BASH_FLOOR=`, with quotes and any trailing comment removed. It prints
-# NOTHING when there is no such line, which is every release cut before card#9616.
+# NOTHING when there is no such line.
 # ⛔ ONE READER, on purpose: A6b reads the TARGET release with this and deploy-selftest.yml reads
 # THIS file with it, so CI cannot measure a floor A6b would not see. A second pattern in the
 # workflow is the restatement that drifts.
@@ -1985,20 +1974,16 @@ bash_floor_declared() {
 
 # bash_floor_is_version <value> — true when <value> is a BASH_FLOOR a floor gate may act on:
 # `<digits>.<digits>`, exactly two fields, nothing else. A PREDICATE only — it prints nothing and
-# refuses nothing, because each caller speaks about a DIFFERENT copy of the declaration (this
-# script's, the release's, the tree CI is measuring) and owes its own words.
+# refuses nothing, because each caller speaks about a DIFFERENT copy of the declaration (the
+# release's, the tree CI is measuring) and owes its own words.
 #
-# ⛔ ONE TEST, for the same reason `bash_floor_declared` above is one reader (card#9984). A1, A6b
-# and `.github/workflows/deploy-selftest.yml`'s floor step each held this value to a test of their
-# own, and A1's was the weakest — `ver_ge`'s leading-digit check, which is right for THAT predicate
-# (A6 hands it three-field PHP versions and A12 a bare `7`) and far too loose for a bash floor.
-# MEASURED by DELETING A1's `bash_floor_is_version "$BASH_FLOOR" || refuse` guard, which puts a
-# tree back in the state that guard fixed. Library-mode, host bash 4.0, against a serving copy
-# whose floor line was meant to read `4.4`: `4,4`, `4.x`, `4-4`, `4x`, `4` and `"4 4"` each
-# begin with a digit, so the
-# comparison RAN, truncated the floor at the first non-digit, read it as 4.0.0 and answered MEETS —
-# bash 4.0 deploying past a 4.4 floor. A mistyped separator is the likelier typo than `banana`, and
-# a partly-read floor passing is the same defect as an unread one passing.
+# ⛔ ONE TEST, for the same reason `bash_floor_declared` above is one reader (card#9984): A6b holds the
+# release's declaration to it, and `.github/workflows/deploy-selftest.yml`'s `bash-floor` job holds this
+# file's to it on every PR, which is why A1 does not check its own copy again at run time.
+# `ver_ge`'s leading-digit check is right for THAT predicate (A6 hands it three-field PHP versions and
+# A12 a bare `7`) and far too loose for a bash floor: `4,4`, `4.x`, `4-4`, `4x`, `4` and `"4 4"` each
+# begin with a digit, so it truncates them at the first non-digit and reads the floor as 4.0.0, which
+# almost any bash meets. A partly-read floor passing is the same defect as an unread one passing.
 # (The last of those is only a DECLARATION when quoted: `BASH_FLOOR=4 4` unquoted is an assignment
 # followed by the command `4`, so that copy dies at 127 before `main` and no gate ever sees it.)
 #
@@ -2042,8 +2027,8 @@ bash_floor_is_version() {
 # ⛔ THE OTHER PREDICATE, AND NOT A LOOSER SPELLING OF THE ONE ABOVE (card#9984 r4).
 # They answer different questions and the difference is deliberate:
 #   · `bash_floor_is_version` — what a BASH_FLOOR DECLARATION may be. Exactly two fields, all
-#     digits, no suffix, because that is the shape this file's header declares and the shape A1,
-#     A6b and the `bash-floor` job all compare.
+#     digits, no suffix, because that is the shape this file's header declares and the shape A6b
+#     and the `bash-floor` job hold a declaration to.
 #   · `ver_is_comparable`     — what a HOST VERSION reported by a tool may be. Two fields or more,
 #     and a non-numeric SUFFIX on a field is fine.
 # A suffix is fine because `ver_ge` truncating it is DOCUMENTED and deliberate — `8.5.0RC1` is
@@ -2191,7 +2176,7 @@ npm_lockfile_version() {
 #     "opcache is off, every request reads the disk, this deploy needs no reload" — the same
 #     fail-open direction, on a host whose real opcache may be on with timestamps off.
 #   · And `set -e` is off for the whole dynamic extent: `fpm_code_reload_ready` is invoked left of
-#     a `||` at both of its call sites, exactly as `bash_meets_floor` was.
+#     a `||` at both of its call sites, exactly as `ver_ge` is in A1 and A6b.
 # ⇒ SO THE SHAPE IS THE SAME. What differs, and is why it is not the same defect: the FIRST
 # here-string `fpm_code_reload_ready` reaches is the `Server API` read, and an empty answer there
 # is `"" != "FPM/FastCGI"`, which REFUSES. A host condition that breaks here-strings at all breaks
@@ -2559,51 +2544,8 @@ phase_a() {
   #
   # ⚠ `set -e` DOES NOT APPLY TO THE LEFT OF THE `||` BELOW, which is why the comparison must be
   # incapable of answering wrongly rather than merely incapable of lying (card#9984): a failure
-  # inside `bash_meets_floor` there does not end the run, it just looks like a verdict.
-  #
-  # ⛔ SO THE FLOOR IS ESTABLISHED TO BE A VERSION FIRST, HERE, AND NOT BY THE COMPARISON.
-  # `ver_ge` refuses an operand it cannot read AT ALL, which is the right test for a predicate A6
-  # hands three-field PHP versions and A12 a bare `7` — and it is far too loose for this one: it
-  # passes `4,4` and `4.x`, which begin with a digit, and the floor then silently becomes 4.0.
-  # `ver_ge`'s own header says that predicate is not total and that a caller wanting a stricter
-  # reading establishes its operand itself. A1 is such a caller, and this is where it does it,
-  # through the SAME `bash_floor_is_version` A6b holds the release's declaration to — so the two
-  # gates cannot disagree about what a floor is. Only then are there two things left that reach the
-  # comparison: the floor being MET and the floor being MISSED.
-  # ⛔ AND THE LINE BEING GONE IS REFUSED AS ITSELF, FIRST — which until card#9984 r2 was the one
-  # shape in this class that still reached the operator as a DEATH. MEASURED at `9c4d67f`, and
-  # reproducible here by deleting this guard: remove the `BASH_FLOOR=` line from a copy and the
-  # first expansion of `$BASH_FLOOR` dies under `set -u` with `BASH_FLOOR: unbound variable`,
-  # exit 1, NO ⛔ banner and NO "Nothing was changed" promise — the exit code the table at the top
-  # of this file reserves for *refused, nothing was touched*, reached by a death, which is the
-  # exact confusion `refuse` exists to prevent. `${BASH_FLOOR-}` is what lets it be answered
-  # instead, and an empty declaration (`BASH_FLOOR=`) takes the same refusal: the remedy for both
-  # is to write the line, so they are not split the way A6b splits absent from empty.
-  # ⚠ NOT SYMMETRIC WITH A6b, deliberately. A RELEASE that declares no floor is the survivable
-  # predates-card#9616 path, because it could not have declared one. THIS copy is the script
-  # running now, its own header calls that line its one home, and a copy of it with the line
-  # removed is edited, not old.
-  [ -n "${BASH_FLOOR-}" ] || refuse \
-    "this copy of bin/deploy.sh declares no BASH_FLOOR" \
-    "That line is the oldest bash this script is known to run on, and A1 holds the bash running" \
-    "this deploy to it. Without it there is no floor to enforce, and this refusal is deliberately" \
-    "not the silence a missing declaration used to produce." \
-    "" \
-    "Restore it at the top of this file — \`BASH_FLOOR=<major>.<minor>\`, alone on its line, at" \
-    "column 0 — and read the comment above it, which says how the number is arrived at. A release" \
-    "that declares none is a different matter and still deploys: it predates card#9616 (A6b)."
-  bash_floor_is_version "$BASH_FLOOR" || refuse \
-    "this copy of bin/deploy.sh declares BASH_FLOOR='$BASH_FLOOR', which is not a version" \
-    "BASH_FLOOR is the oldest bash this script is known to run on, and A1 holds the bash running" \
-    "this deploy to it. A declaration this cannot read is not a floor, and it is refused rather" \
-    "than read as far as it parses: a value like '4,4' or '4.x' would otherwise be taken as 4.0," \
-    "which is a floor nobody wrote and which almost any bash meets." \
-    "" \
-    "The line is \`BASH_FLOOR=<major>.<minor>\`, alone on its line, at column 0, unquoted or" \
-    "quoted — exactly two numeric fields. The comment at the top of this file says how the number" \
-    "is arrived at, and that it moves by re-running the measurement rather than by being retyped." \
-    "A6b holds the release being deployed to this same test, so nothing was read about it either."
-  bash_meets_floor "$HOST_BASH_VERSION" "$BASH_FLOOR" || refuse \
+  # inside `ver_ge` there does not end the run, it just looks like a verdict.
+  ver_ge "$HOST_BASH_VERSION" "$BASH_FLOOR" || refuse \
     "bash $BASH_VERSION is below this script's floor, BASH_FLOOR=$BASH_FLOOR" \
     "bin/deploy.sh is MEASURED to pass its own selftest on bash $BASH_FLOOR and to FAIL it on the" \
     "minor below (.github/workflows/deploy-selftest.yml runs both on every PR, and the top of this" \
@@ -3433,9 +3375,8 @@ gate_a6_php_floor() {
 }
 
 # gate_a6b_target_bash_floor <sha> — A6b's TARGET-TREE half. HOST-FREE: it reads the BASH_FLOOR that
-# bin/deploy.sh at <sha> declares and publishes it as A6B_FLOOR — EMPTY for a release that declares none
-# (it predates card#9616), which gate_a6b_bash_floor says rather than refuses. It refuses a release with
-# no bin/deploy.sh, an empty one, and a floor that is not a version: each a property of the tree alone.
+# bin/deploy.sh at <sha> declares and publishes it as A6B_FLOOR. It refuses a release with no
+# bin/deploy.sh, and one whose floor is missing or not a version: each a property of the tree alone.
 gate_a6b_target_bash_floor() {
   local SHA="$1"
   # A6b — THE BASH FLOOR OF THE RELEASE BEING DEPLOYED (card#9616). A1 held this bash to THIS
@@ -3447,7 +3388,7 @@ gate_a6b_target_bash_floor() {
   # place in the order, as A6's PHP floor: the two differ on exactly the deploy that moves a floor.
   local src="" floor="" short
   short="$(git_at rev-parse --short "$SHA")"
-  # Absent is a refusal of its own and not "no floor": bin/deploy.sh at <sha> is the file the
+  # Absent is a refusal of its own: bin/deploy.sh at <sha> is the file the
   # re-exec RUNS, so a release without it cannot run its own window at all. A13 refuses a release
   # with no bin/supervision.sh for the same reason and in the same words.
   git_read_at src "$SHA" bin/deploy.sh || refuse \
@@ -3455,32 +3396,10 @@ gate_a6b_target_bash_floor() {
     "After the checkout, phase B re-execs the deployed release's own bin/deploy.sh to run the" \
     "maintenance window. A release without it would be checked out with the app down and then have" \
     "nothing left to run."
-  # …and an EMPTY one is refused as itself, not read as a release that declares no floor. The two
-  # are different facts about the release and only the second is survivable: a file with no bytes
-  # in it cannot run the window either. A6 refuses an empty server/composer.json for the same reason.
-  [ -n "$src" ] || refuse \
-    "bin/deploy.sh at $short is empty" \
-    "It is the file phase B re-execs to run the maintenance window, so an empty one is a release" \
-    "that cannot deploy itself. This is NOT \"it declares no bash floor\" — a release that predates" \
-    "card#9616 declares none and deploys; this one has nothing in it at all."
   floor="$(printf '%s\n' "$src" | bash_floor_declared)"
   A6B_FLOOR="$floor"
-  [ -n "$floor" ] || return 0     # declares none: gate_a6b_bash_floor says so, and why that is not a refusal
-  # ⛔ THE SAME TEST A1 HOLDS THIS COPY'S OWN DECLARATION TO (card#9984). It used to be an inline
-  # `[0-9]*.[0-9]*` here — a third copy of the pattern, beside A1's looser one and the workflow's —
-  # and it admitted `4.4x` and `4.x.5`; the second was enforced as the floor 4.0.5, which is not
-  # the floor that release declared. `bash_floor_is_version` states what a floor is, once.
-  # ⚠ TIGHTENING THIS GATE STRANDS NO RELEASE, and that was checked rather than assumed, because
-  # refusing a release nobody can re-cut is the failure the empty-floor branch exists to avoid. Every
-  # tag this repository has published was read (`git show <tag>:bin/deploy.sh`) and NONE declares
-  # a BASH_FLOOR, so this predicate rejects nothing that is out there — but they do not all reach
-  # it by the same route, and the earlier wording said they did:
-  #   · the tags that CARRY bin/deploy.sh declare no floor and take the survivable path (the
-  #     `return 0` above, then gate_a6b_bash_floor's empty-floor branch);
-  #   · the earliest tags carry no bin/deploy.sh at all, so A6b refuses them at the `git_read_at`
-  #     branch further up — which it already did before this card, and for a different reason.
-  # Re-derive rather than trusting either sentence: for each tag, `git cat-file -e <tag>:bin/
-  # deploy.sh` says which group it is in. A rollback to a tag that HAS the file is unaffected.
+  # A release that declares no floor leaves this empty, and is refused here with the ones that declare
+  # something else. Read as far as it parses instead, `4.x.5` would be enforced as the floor 4.0.5.
   bash_floor_is_version "$floor" || refuse \
     "bin/deploy.sh at $short declares BASH_FLOOR='$floor', which is not a version" \
     "A6b compares this host's bash against the floor that release declares, and will not guess" \
@@ -3496,17 +3415,7 @@ gate_a6b_bash_floor() {
   local SHA="$1" bashver="$2" short floor
   gate_a6b_target_bash_floor "$SHA"
   short="$(git_at rev-parse --short "$SHA")"; floor="$A6B_FLOOR"
-  if [ -z "$floor" ]; then
-    # ⛔ NOT A REFUSAL, and this is the deliberate part. Every release cut before card#9616 declares
-    # no BASH_FLOOR, and that is a fact about WHEN it was written, not a claim that it runs on any
-    # bash. What is enforced for such a release is what exists: A1's floor, on the copy running now.
-    # Refusing instead would make every older release undeployable by this one — a ROLLBACK
-    # included, which is the deploy most likely to be run under pressure — for want of a
-    # declaration it could not have made.
-    say "  ok — bin/deploy.sh at $short declares no BASH_FLOOR (it predates card#9616); only this copy's floor, $BASH_FLOOR, was enforced (A1)"
-    return 0
-  fi
-  bash_meets_floor "$bashver" "$floor" || refuse \
+  ver_ge "$bashver" "$floor" || refuse \
     "bash $bashver is below the floor the release being deployed declares: BASH_FLOOR=$floor in bin/deploy.sh at $short" \
     "This copy's own floor ($BASH_FLOOR) was met — A1 checked it. But after \`artisan down\` and the" \
     "checkout, phase B re-execs THAT release's bin/deploy.sh, and on a bash below its floor it dies" \
@@ -3739,7 +3648,7 @@ gate_a11_trusted_proxies() {
 # gate_a12_target_lockfile <sha> — A12's TARGET-TREE half. HOST-FREE: server/package-lock.json at <sha>,
 # and the npm floor its lockfileVersion implies, published as A12_LOCK_VERSION and A12_NPM_FLOOR (EMPTY
 # where npm's documentation states no floor) for gate_a12_asset_lockfile to compare. It refuses a release
-# with no lockfile, an empty one, and a lockfileVersion it cannot map: each a property of the tree alone.
+# with no lockfile, and one whose lockfileVersion it cannot map: each a property of the tree alone.
 gate_a12_target_lockfile() {
   local SHA="$1"
   # A12 — a lockfile for the asset build. `npm ci` is used below and requires one; more to the
@@ -3757,18 +3666,6 @@ gate_a12_target_lockfile() {
     "The prod asset build must be reproducible: package.json floats (vite ^8, tailwind ^4)," \
     "so without a lockfile the same commit can build different assets on different days." \
     "Commit the lockfile (\`npm install\` in server/, commit server/package-lock.json)."
-  # …and an EMPTY one is refused as itself, not folded into "a lockfileVersion this gate cannot map"
-  # (the review at `f2ee3d0`, card#9616 comment 5831). The mapping refusal tells the operator to teach A12 a new lockfile version
-  # from npm's docs, which is the wrong instruction for a file that declares nothing because it holds
-  # nothing: what they have is a truncated or half-written lockfile, and `npm ci` would refuse it too.
-  # A6b makes the same distinction about bin/deploy.sh, for the same reason.
-  [ -n "$lock" ] || refuse \
-    "server/package-lock.json at $short is empty" \
-    "\`npm ci\` reads that file in phase B, inside the maintenance window, and an empty one is not a" \
-    "lockfile it can install from — nor does it declare the lockfileVersion this gate reads to decide" \
-    "which npm the release needs. This is NOT \"a lockfileVersion A12 does not know\": there is no" \
-    "version in it to know, and nothing to teach this gate." \
-    "Regenerate it (\`npm install\` in server/) and commit the result."
   # …AND AN NPM THAT CAN INSTALL IT. `npm ci` runs in phase B, inside the window: an npm too old
   # for the release's lockfile fails there with the app already down. The floor is read from the
   # TARGET tree, because a release that MOVES to a newer lockfile format is exactly the one whose

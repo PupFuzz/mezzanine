@@ -407,8 +407,8 @@ command. The rule is cheap; the failure is not recoverable in the moment you not
    or a typo of that declaration, which reads empty in exactly the same way.
 
    ⚠ **No tag up to `v0.5.0` prints a bash floor**, because `BASH_FLOOR=` entered `bin/deploy.sh`
-   with card#9616, later than all of them — and those tags are immutable, so that stays true. The
-   first release cut after card#9616 will print one. **How the older tags fail is NOT uniform, so
+   later than all of them, and A6b refuses to deploy every one of them.
+   **How the older tags fail this block is NOT uniform, so
    run the block over them rather than taking a list from here:** substitute each tag for `rev=`
    above, or read one rev directly with
    `git show <rev>:bin/deploy.sh | grep -c '^BASH_FLOOR='` (`0` = the file is there and declares
