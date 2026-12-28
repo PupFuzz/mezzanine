@@ -103,6 +103,17 @@ class TheLobbysElevatorIsTheFloorsRideTest extends TestCase
             'an arrival whose flag expired before the room was drawn still entered `arriving`');
     }
 
+    /** A room painted again during the arrival's fade — the render the layout's answer asks for, or a live update's — leaves the doors where the reveal put them. */
+    public function test_green_a_repaint_during_the_fade_does_not_bring_the_doors_forward(): void
+    {
+        $doors = $this->room([null])['arrival_doors'];
+        $owed = array_fill(0, 2, ['name' => 'leaf-close', 'starts' => $doors['fade']]);
+
+        $this->assertGreaterThan(0, $doors['fade']);
+        $this->assertSame($owed, $doors['first'], 'the first room\'s leaves do not start to close one fade after the reveal');
+        $this->assertSame($owed, $doors['again'], 'a repaint during the fade moved the start of the doors');
+    }
+
     public function test_green_under_f17_the_room_is_drawn_and_the_cab_offers_the_lobby_alone(): void
     {
         $this->assertSame([], $this->unclaimedDefects($this->replay(self::UNCLAIMED, null, ['lobby' => ['lobby_href' => self::LOBBY_HREF, 'ride' => [['at_ms' => 1500, 'act' => 'ride']]]])));

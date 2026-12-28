@@ -12115,7 +12115,8 @@ and back, and the doors held half open on each page showing the view the stop ow
   fact, no motion — for `lobby`, and the stop's floor (`drawFloorView()`) for `office`, each clipped to the doorway,
   and `LOBBY_VIEW` equals [§ 12](#12-every-number-and-where-it-comes-from)'s *Lobby view* row.
 - **GREEN — the arrival:** the lobby page entered by a ride enters `arriving` on its first drawn room with its
-  leaves open and closing, and the hold ends on that room — on nothing else; a lobby under
+  leaves open and closing, and the hold ends on that room — on nothing else; a room painted again during the fade
+  draws new leaves placed at the phase's elapsed time, so the doors still start one fade after the reveal; a lobby under
   [§ 9](#9-failure-paths-and-their-observables) F17 draws its room, lists its installs unclaimed, and its cab
   offers *Lobby* alone.
 - **GREEN — no fact:** the lobby's animation log is A17 rows alone with and without the ride's acts; no
