@@ -579,3 +579,26 @@ recommendation:
 1. **Two changes or one.** Recommended: two (§ 3).
 2. **Fix (c).** Recommended: leave it for the next reporter bump (§ 11). Folding it in turns this build into
    reporter `0.11.5`, with a ledger row and an update on every seat.
+
+## 15. Amendments from the design review
+
+Both decisions of § 14 are taken as recommended: two changes, and fix (c) waits for the next reporter bump.
+The review found nothing that blocks. These points bind the build and override the sections they name.
+
+1. **Change A carries its own changelog note** (overrides § 10). `bin/release-pr-guard.py` rule R4 wants a note
+   in `docs/changelog.d/` for any card the head branch or title names, and `[no-close]` is no exemption. Change
+   A adds `docs/changelog.d/14228.md`; change B extends it.
+2. **Imports are checked against exports** (adds to § 9.4, change B). Destructuring a name the other module does
+   not export yields `undefined` and passes `no-undef`; a missing constant such as `RESTART_WAIT_S` then makes a
+   bound `NaN` and a wait endless. The build adds a check that every name destructured from a module in
+   `install/` is an own key of that module's exports, and sees it fail once on a dropped export.
+3. **Change A runs `no-undef` too** (adds to § 9.4, § 5.3). `lockHolderByTicks` uses `pid` on the lines it
+   takes; it reads it from `held.pid` or takes it as an argument. Change A adds one suite case with a malformed
+   `start_ticks`, the refusal no suite reaches today.
+4. **Three documents name a location the move changes** (adds to § 7, change B): `docs/design/EVENT-SCHEMA.md`
+   `grep -n 'const WRITE_MODES' fleet-reporter/install.js` (prints nothing after the move) and its `lightCommand`
+   mention, and `fleet-reporter/INSTALL.md` on `START_SLACK_MS`.
+5. **The move is compared by declaration, as well as by sorted line** (adds to § 9.3, change B). Sorting hides a
+   line that landed in the wrong function. The build compares each moved top-level declaration's text, keyed by
+   name, before and after.
+6. **Two names § 4 did not place:** `reporterModule` goes to `base.js`, `mySid` to `owner-only.js`.
