@@ -76,7 +76,6 @@ import hashlib
 import http.server
 import json
 import os
-import platform as _platform
 import re
 import secrets
 import shutil

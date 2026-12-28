@@ -2242,9 +2242,6 @@ SILENT_PROXY = ConnectProxy(INGEST.port, answer=False)
 DEAD_TARGET = "CONNECT 127.0.0.1:9"          # what a tunnel to DEAD's host:port asks the proxy for
 K_CONNECT_S = int(re.search(r"\bCONNECT_MS: (\d+),", _prod_src).group(1)) / 1000
 K_REQUEST_S = PROD_K["REQUEST_MS"] / 1000
-# A pass bounded by the connect deadline ends near K_CONNECT_S; one that waits out the request deadline
-# ends past K_REQUEST_S. Their midpoint tells the two apart with node's start-up on either side.
-DEADLINE_SPLIT_S = (K_CONNECT_S + K_REQUEST_S) / 2
 eq(f"precondition: § 3.5's connect deadline sits below its request deadline "
    f"({K_CONNECT_S} s < {K_REQUEST_S} s), so a proxy that never answers is told apart from a hang",
    True, K_CONNECT_S < K_REQUEST_S)
