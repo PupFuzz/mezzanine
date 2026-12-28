@@ -37,8 +37,8 @@
  * the floor screen holds it: framing the drawn room (`building-scene.js`'s `lobbyScene()`) from the first frame that
  * draws it — fit, § 6.5's setting and not a move — and keeping the viewer's zoom and pan on every later render. The
  * room is drawn once a full snapshot has applied, with or without a layout (the room carries no fact, § 9 F17).
- * *Fit the lobby* is `fit()`; the keyboard's focus on the elevator or on a plaque's link outside the view brings the
- * camera to the elevator's or the board's rect (`focusOn()`), and moves nothing when it is already in view.
+ * *Fit the lobby* is `fit()`; the keyboard's focus on the elevator outside the view brings the camera to the
+ * elevator's rect (`focusOn()`), and moves nothing when it is already in view.
  *
  * ⭐ THE ELEVATOR's RIDE IS THE FLOOR's (§ 4.5, card#12113): `wire/ride.js`'s `Ride`, the one state machine both screens
  * hold, constructed with what is the lobby's own — `endsRide()`, the sign-in prompt alone (the lobby has no redirect
@@ -366,20 +366,7 @@ export class LobbyScreen {
      * `null` — and nothing moves — when it is, or with no room drawn.
      */
     focusElevator() {
-        return this.#focus('elevator');
-    }
-
-    /**
-     * The keyboard's focus on a plaque's link: the camera brought to the board's rect when it is not wholly in view
-     * (the browser's own scroll-into-view scrolls the directory to the plaque); `null` when it is, or with no room.
-     */
-    focusBoard() {
-        return this.#focus('board');
-    }
-
-    /** The camera to `part`'s rect of the drawn room, or `null` when it is already in view or nothing is drawn. */
-    #focus(part) {
-        const rect = this.#drawn?.room?.[part] ?? null;
+        const rect = this.#drawn?.room?.elevator ?? null;
         const from = this.#camera;
 
         if (rect === null || within(from.view, rect)) {
@@ -430,7 +417,6 @@ export function startLobbyScreen(client, fetchImpl, clock, log, draw, options) {
         // Appendix B row 24: the viewer's camera at room scale. None renders; the page shows the camera each returns.
         fitLobby: () => screen.fitLobby(),
         focusElevator: () => screen.focusElevator(),
-        focusBoard: () => screen.focusBoard(),
         ...screen.cameraActs,
         camera: () => screen.camera,
     };

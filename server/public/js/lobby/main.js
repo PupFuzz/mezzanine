@@ -24,16 +24,14 @@
  * ⭐ THE ROOM, THE DIRECTORY AND THE CAMERA (§ 4.1, § 4.5). `#lobby-building` is the drawing surface — a clipping
  * drawing only while the room is drawn (`building-scene.js`'s `surfaceStyle()`) — and `#lobby-room` the camera's layer
  * in it: the room's drawing (`building-paint.js`'s `roomDrawing()`) and, while the room is drawn and the board's fitted
- * face is not under § 12's *Directory dock width*, the directory's box at the board's rect, moved and scaled by the
- * camera's one transform, its text shrunk on a small board. Under the bound — a phone, or a window far smaller than a
- * laptop's — the directory docks in the page's flow under the surface. Where it stands, its `data-home` and the
- * surface's `touch-action` are `directory.js`'s `dockingEntry()`'s alone, which this file calls on every paint (decision 72). The
- * camera hook, `view()`, is the one place a camera is shown — fit, wheel, pinch, key, drag, every glide step, resize —
- * and it calls `directory.js`'s `showDirectory()`, the one writer of the directory's counter-scale, on every camera it
+ * face is not under § 12's *Board dock width*, the building line's box at the board's rect, moved and scaled by the
+ * camera's one transform, its text shrunk on a small board. Otherwise the line stands above the room. Where it stands,
+ * its `data-home` and the surface's `touch-action` are `directory.js`'s `dockingEntry()`'s alone, which this file calls
+ * on every paint (decision 72). The directory stands beside the room, or under it in a narrow window, as tall as its
+ * plaques: the page scrolls and it never does, and the camera never moves for it. The camera hook, `view()`, is the one place a camera is shown — fit, wheel, pinch, key, drag, every glide step, resize —
+ * and it calls `directory.js`'s `showDirectory()`, the one writer of the line's counter-scale, on every camera it
  * shows and never from a render. The wheel, the drag, the pinch, the keys, the zoom buttons and *Fit the lobby* are
- * the floor page's own wires (`wire/camera-gestures.js`, `wire/camera-keys.js`, `wire/camera-view.js`); the directory
- * declares that it scrolls (`data-camera-scrolls`), and the gesture wire gives it the wheel and the drag while it can
- * move their way.
+ * the floor page's own wires (`wire/camera-gestures.js`, `wire/camera-keys.js`, `wire/camera-view.js`).
  *
  * ⭐ THE ELEVATOR RIDES AS THE FLOOR's DOES (§ 4.5, card#12113). The drawn elevator is a control in the room
  * (`building-paint.js`), and its press is the screen's `ride()`; everything after it — each phase's entry, the ride's
@@ -66,7 +64,6 @@ import { needPersonLine, startFailure } from './lobby-model.js';
 import { lobbyScene, surfaceStyle } from './building-scene.js';
 import { paintRoom, roomDrawing, themeRoomCab } from './building-paint.js';
 import { chipSpans, dockingEntry, renderDirectory, showDirectory } from './directory.js';
-import { moreBelow } from './directory-more.js';
 
 /**
  * A missing element throws (`wire/page-element.js`), leaving the page's own placeholders standing — each of which says it
@@ -98,25 +95,20 @@ const timers = { after: (ms, fire) => window.setTimeout(fire, ms), cancel: (id) 
 
 const building = el('lobby-building');
 const layer = el('lobby-room');
-const directoryBox = el('lobby-directory');
 const scene = lobbyScene();
 
 /**
- * THE DOCKING ENTRY (§ 4.1, decision 72) — the one writer of where the directory stands, its `data-home` and the
+ * THE DOCKING ENTRY (§ 4.1, decision 72) — the one writer of where the building line stands, its `data-home` and the
  * surface's `touch-action`, re-asked on every paint, every resize and every change of the page's text size.
  */
-const dock = dockingEntry(window, document, { building, layer, boxes: [[directoryBox, scene.directory]], scene });
-
-/** The button under the plaques' list that says what the list holds below its edge (§ 4.1), re-read on every paint of them. */
-const showMore = moreBelow(window, document, el('lobby-floors'), el('lobby-floors-more'));
+const dock = dockingEntry(window, document, { building, layer, box: el('lobby-line'), scene });
 
 /**
  * The room's drawing surface in CSS px AS THE ROOM IS DRAWN IN IT — the element the camera looks in, at the size the
  * camera frames the room at.
  *
  * ⛔ WHILE THE ROOM IS NOT DRAWN THE SURFACE HAS NO SIZE OF ITS OWN, so it is measured under the drawn style and put
- * back (card#12319). Un-drawn, `#lobby-building` holds only the empty camera's layer — the directory flows after it
- * (card#12187) — and `surfaceStyle(null)` gives it no height, so it measures ZERO high in every browser at every
+ * back (card#12319). Un-drawn, `#lobby-building` holds only the empty camera's layer, and `surfaceStyle(null)` gives it no height, so it measures ZERO high in every browser at every
  * window size; and `wire/camera.js` rightly refuses a surface with no area. Read as it stood, the page's first read —
  * the screen's camera, before any snapshot — threw, and the lobby never opened its stream. Both writes are in this
  * one synchronous call, so no frame is ever painted with the drawn style on an un-drawn page; `surfaceStyle()` sets
@@ -140,10 +132,10 @@ function surface() {
 
 /**
  * ⛔ THE CAMERA IS THE ONLY THING THAT MOVES THE VIEW. While it draws the room `#lobby-building` clips the layer, and a
- * clipping element can still be SCROLLED — focus moving to a plaque's link scrolls it into view — which slides the room
- * out from under the camera. So its scroll is held at the origin on every camera shown and on every scroll the browser
- * makes, and what the browser's scroll-into-view was for, a focused control the viewer can see, is the camera's
- * instead (the `focusin` below). The directory's own list is its box's scroller and is the browser's to scroll.
+ * clipping element can still be SCROLLED — focus moving to the drawn elevator scrolls it into view — which slides the
+ * room out from under the camera. So its scroll is held at the origin on every camera shown and on every scroll the
+ * browser makes, and what the browser's scroll-into-view was for, a focused control the viewer can see, is the camera's
+ * instead (the `focusin` below).
  */
 function unscroll() {
     building.scrollTop = 0;
@@ -158,7 +150,7 @@ const zoomButtons = { zoomIn: el('lobby-zoom-in'), zoomOut: el('lobby-zoom-out')
 
 /**
  * THE PAGE's ONE CAMERA HOOK: one camera on the room — `wire/camera.js`'s `view` as the layer's CSS transform — and the
- * directory's counter-scale from that SAME camera (`showDirectory()`), on EVERY camera this function shows. Nothing
+ * building line's counter-scale from that SAME camera (`showDirectory()`), on EVERY camera this function shows. Nothing
  * framed is no transform at all: the placeholders as they flow. The camera is offered only while it frames something
  * (card#7343 r4b): the keys, the zoom buttons, *Fit the lobby* and the drawing's tab stop are `offerKeys()`'s, from the
  * screen's camera, never a glide's step towards it.
@@ -193,7 +185,7 @@ const room = roomDrawing(document, () => cab.act(screen.ride()));
 /** The phase the room's window was last painted at, threaded through `paintRoom()`. */
 let painted = null;
 
-/** The room and the directory's box for one frame — every member set either way. */
+/** The room and the building line's box for one frame — every member set either way. */
 function paintScene(frame) {
     const drawn = frame.scene !== null;
 
@@ -202,12 +194,12 @@ function paintScene(frame) {
         ? { position: 'relative', width: `${scene.extent.w}px`, height: `${scene.extent.h}px`, transformOrigin: '0 0' }
         : { position: '', width: '', height: '', transformOrigin: '' });
 
-    // Where the directory stands — on the board, docked, or flowing with no room drawn — over the surface as just styled.
+    // Where the building line stands — on the board, docked, or flowing with no room drawn — over the surface as just styled.
     dock.place(drawn);
 
     room.art.style.display = drawn ? 'block' : 'none';
     // The layer's record that the room is drawn, which a browser tool waits on (`tools/design/floor-ride.browser.mjs`);
-    // no style reads it — the directory's colours are keyed on its own `data-home`.
+    // no style reads it.
     layer.toggleAttribute('data-drawn', drawn);
 
     if (drawn) {
@@ -219,7 +211,6 @@ function paintScene(frame) {
 function paintDirectory(frame) {
     if (frame.summary !== null) {
         renderDirectory(document, el('lobby-floors'), frame.summary);
-        showMore();
     }
 }
 
@@ -304,8 +295,9 @@ function paint(frame) {
     list('lobby-log', [...frame.event_log]);
     el('lobby-log-link').hidden = frame.event_log.length === 0;
 
-    // The surface is a drawing that clips only while the room is drawn — applied BEFORE `surface()` is read below,
-    // because that style is what can change the surface's own measured size.
+    // The directory's height is what gives the page its scrollbar, and the drawn room's style its size: both are applied
+    // BEFORE `surface()` is read below, so the camera is asked over the width the room is left with.
+    paintDirectory(frame);
     paintScene(frame);
 
     const summary = frame.summary;
@@ -315,8 +307,6 @@ function paint(frame) {
         const camera = size.width === frame.camera.surface.width && size.height === frame.camera.surface.height
             ? frame.camera
             : screen.resize(size);
-
-        paintDirectory(frame);
 
         // § 4.5: a floor's ride into the lobby holds the cab's snapshot until the first drawn room, and ends it there.
         revealed(html);
@@ -404,7 +394,7 @@ try {
     throw error;
 }
 
-// The room's drawing stands first in the camera's layer, under the directory's box.
+// The room's drawing stands first in the camera's layer, under the building line's box.
 layer.prepend(room.art);
 
 // § 4.5 (card#12039): the cab's drawing, its button popup and the room's cab in the house theme's elevator palette.
@@ -449,22 +439,20 @@ el('lobby-fit').addEventListener('click', () => {
 // A plain wheel or a trackpad's two-finger scroll pans; a Ctrl+wheel or a trackpad's pinch zooms about the cursor; one
 // finger or the primary button drags to pan, and two fingers pinch to zoom about their midpoint (§ 4.5, the operator's
 // ruling of 2026-10-01 on card#11045) — the floor's wires, each leaving its event to the browser while the camera
-// frames nothing, and each giving a wheel or a drag begun over the directory to the directory while it can move.
+// frames nothing.
 cameraGestures(building, { pan: screen.pan, zoom: screen.zoom, pinch: screen.pinch, drag: screen.drag, camera: screen.camera }, show);
 cameraKeys(building, zoomButtons, { zoomStep: screen.zoomStep, drag: screen.drag, camera: screen.camera }, show);
 // Focus can scroll the clipping surface; the camera alone moves the view (`unscroll()`).
 building.addEventListener('scroll', unscroll);
-// The keyboard's focus on the elevator, or in the directory, outside the view brings the camera to the elevator's or
-// the board's rect — the screen's `focusElevator()` / `focusBoard()`, which leave a rect already in view where it is.
+// The keyboard's focus on the elevator outside the view brings the camera to the elevator's rect — the screen's
+// `focusElevator()`, which leaves a rect already in view where it is.
 // Only the keyboard's focus: a press focuses too, and a press is a click or a pan (`:focus-visible` is the line).
 building.addEventListener('focusin', (event) => {
-    if (!event.target.matches(':focus-visible')) {
+    if (!event.target.matches(':focus-visible') || event.target.closest('[data-key="elevator"]') === null) {
         return;
     }
 
-    const focus = event.target.closest('[data-key="elevator"]') !== null
-        ? screen.focusElevator()
-        : event.target.closest('#lobby-directory') !== null ? screen.focusBoard() : null;
+    const focus = screen.focusElevator();
 
     if (focus !== null) {
         glideTo(focus.from, focus.to, focus.glide_ms);

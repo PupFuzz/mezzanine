@@ -7524,10 +7524,6 @@
             "act": "focus_elevator"
           },
           {
-            "at_ms": 2650,
-            "act": "focus_board"
-          },
-          {
             "at_ms": 3000,
             "act": "zoom",
             "notches": 6
@@ -7545,14 +7541,6 @@
           {
             "at_ms": 3200,
             "act": "focus_elevator"
-          },
-          {
-            "at_ms": 3300,
-            "act": "focus_board"
-          },
-          {
-            "at_ms": 3400,
-            "act": "focus_board"
           }
         ]
       }
@@ -8095,10 +8083,6 @@
             "act": "focus_elevator"
           },
           {
-            "at_ms": 2650,
-            "act": "focus_board"
-          },
-          {
             "at_ms": 3000,
             "act": "zoom",
             "notches": 6
@@ -8116,14 +8100,6 @@
           {
             "at_ms": 3200,
             "act": "focus_elevator"
-          },
-          {
-            "at_ms": 3300,
-            "act": "focus_board"
-          },
-          {
-            "at_ms": 3400,
-            "act": "focus_board"
           }
         ]
       },

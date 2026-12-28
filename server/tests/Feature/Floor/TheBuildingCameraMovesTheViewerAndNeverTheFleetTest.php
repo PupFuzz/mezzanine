@@ -18,9 +18,7 @@ use Tests\TestCase;
  * ⛔ THE RUNS ARE `fixtures/fx-camera.json`'s `building_room` and `building_room_reduced`: `fx-snapshot-4` under a layout of
  * two floors, one of them labelled, entered at the lobby through the harness (`fleet-client-probe.mjs` with
  * `lobby.camera`) — the wheel, a Ctrl+wheel, a pinch, a drag and an arrow key over the room, *Fit the lobby*, the
- * keyboard's focus on the elevator and on a plaque's link, in view and out of it — and the same under
- * `prefers-reduced-motion`. A wheel or a drag begun over the DIRECTORY is the gesture wire's
- * (`wire/camera-gestures.js`'s scroller rule), held where that wire is driven, `TheCameraWireIsOneForEveryPageTest`.
+ * keyboard's focus on the elevator, in view and out of it — and the same under `prefers-reduced-motion`.
  *
  * ⛔ THE LOG CLAUSE HAS ITS TEETH IN THE IMPORT GRAPH, AND THIS SAYS WHY. The lobby's one § 6.2 row is A17 — the room's
  * window, fired by each `feed.heartbeat` (§ 4.1) — so the harness's log holds the run's heartbeats' A17 rows, and the
@@ -42,7 +40,7 @@ use Tests\TestCase;
  * route's theme registry and the theme modules it names (the cab's palette, § 4.5, and the floor behind the cab's doors,
  * card#12987), are walked into `resources/floor/themes/` by name — every theme the registry's `THEMES` line names.
  *
- * ⚠ WHAT THIS DOES NOT HOLD: the room drawn as the reference's room and the directory painted on its board —
+ * ⚠ WHAT THIS DOES NOT HOLD: the room drawn as the reference's room and the building line on its board —
  * `Tests\Feature\Lobby\TheLobbyIsADrawnRoomTest`, where they are drawn — and the elevator's ride
  * (`Tests\Feature\Lobby\TheLobbysElevatorIsTheFloorsRideTest`). As on the floor, no test here can see a wheel, a drag or a
  * click reach these acts in a browser: `lobby/main.js` wires them and decides nothing, and `LobbyPageWiringTest` holds
@@ -107,7 +105,7 @@ class TheBuildingCameraMovesTheViewerAndNeverTheFleetTest extends TestCase
             $this->assertSame(1, count(array_filter($floors, static fn (array $f): bool => $f['name'] !== $f['floor'])), "[{$run}] not exactly one floor is named apart from its key");
             $acts = array_unique(array_column($fixture['lobby']['camera'], 'act'));
 
-            foreach ([...self::MOVES, 'fit', 'focus_elevator', 'focus_board'] as $act) {
+            foreach ([...self::MOVES, 'fit', 'focus_elevator'] as $act) {
                 $this->assertContains($act, $acts, "[{$run}] the run has no {$act}");
             }
         }
@@ -141,7 +139,7 @@ class TheBuildingCameraMovesTheViewerAndNeverTheFleetTest extends TestCase
         $this->assertSame([], $this->actDefects($this->replay(self::RUN)));
     }
 
-    /** The keyboard's focus on the elevator or a plaque outside the view brings the camera to it, and moves nothing in view. */
+    /** The keyboard's focus on the elevator outside the view brings the camera to it, and moves nothing in view. */
     public function test_green_a_focus_out_of_view_is_brought_into_it_and_one_in_view_moves_nothing(): void
     {
         $this->assertSame([], $this->focusDefects($this->replay(self::RUN)));
@@ -258,11 +256,11 @@ class TheBuildingCameraMovesTheViewerAndNeverTheFleetTest extends TestCase
             $defects[] = 'two buildings draw '.count($rooms).' rooms — the room is drawn from a fact';
         }
 
-        // The directory and the readings stand on the board's wall, the directory inside the board.
+        // The building line stands inside the board.
         $room = $a[0]['room'];
 
-        if (! $this->contains($room['board'], $room['directory'])) {
-            $defects[] = "the directory's box is not inside the board";
+        if (! $this->contains($room['board'], $room['board_face'])) {
+            $defects[] = "the building line's box is not inside the board";
         }
 
         return $defects;
@@ -398,35 +396,29 @@ class TheBuildingCameraMovesTheViewerAndNeverTheFleetTest extends TestCase
             return ['the lobby never drew the room'];
         }
 
-        $moved = ['focus_elevator' => 0, 'focus_board' => 0];
-        $stayed = ['focus_elevator' => 0, 'focus_board' => 0];
+        $moved = 0;
+        $stayed = 0;
 
-        foreach (['focus_elevator' => 'elevator', 'focus_board' => 'board'] as $act => $part) {
-            foreach ($this->acts($result, $act) as $a) {
-                $inView = $this->contains($a['before']['view'], $room[$part]);
+        foreach ($this->acts($result, 'focus_elevator') as $a) {
+            if ($this->contains($a['before']['view'], $room['elevator'])) {
+                $stayed++;
 
-                if ($inView) {
-                    $stayed[$act]++;
-
-                    if ($a['before'] != $a['after'] || $a['glide_ms'] !== null) {
-                        $defects[] = "the {$act} at {$a['at']} ms moved the camera though the {$part} was in view";
-                    }
-
-                    continue;
+                if ($a['before'] != $a['after'] || $a['glide_ms'] !== null) {
+                    $defects[] = "the focus_elevator at {$a['at']} ms moved the camera though the elevator was in view";
                 }
 
-                $moved[$act]++;
+                continue;
+            }
 
-                if (! $this->contains($a['after']['view'], $room[$part])) {
-                    $defects[] = "the {$act} at {$a['at']} ms did not bring the {$part} into view";
-                }
+            $moved++;
+
+            if (! $this->contains($a['after']['view'], $room['elevator'])) {
+                $defects[] = "the focus_elevator at {$a['at']} ms did not bring the elevator into view";
             }
         }
 
-        foreach ($moved as $act => $n) {
-            if ($n === 0 || $stayed[$act] === 0) {
-                $defects[] = "the run has no {$act} out of view and in view both — the clause measured half of itself";
-            }
+        if ($moved === 0 || $stayed === 0) {
+            $defects[] = 'the run has no focus_elevator out of view and in view both — the clause measured half of itself';
         }
 
         return $defects;
@@ -544,7 +536,7 @@ class TheBuildingCameraMovesTheViewerAndNeverTheFleetTest extends TestCase
     {
         $defects = [];
 
-        foreach (['fit', 'focus_elevator', 'focus_board'] as $act) {
+        foreach (['fit', 'focus_elevator'] as $act) {
             $cuts = array_filter($this->acts($reduced, $act), static fn (array $a): bool => $a['glide_ms'] !== null);
             $glides = array_filter($this->acts($moving, $act), static fn (array $a): bool => $a['glide_ms'] !== null);
 

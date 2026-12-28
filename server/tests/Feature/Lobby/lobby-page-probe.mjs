@@ -147,9 +147,9 @@ for (const id of payload.ids ?? []) {
     byId.set(id, node);
 }
 
-// The document is flat but for what the startup path walks: the directory holds its face as its first child
-// (`.lobby-face`, which `directory.js`'s `dockingEntry()` styles), as the page's markup does.
-byId.get('lobby-directory')?.append(new FakeNode('div'));
+// The document is flat but for what the startup path walks: the building line's box holds its face as its first child
+// (`.lobby-line-face`, which `directory.js`'s `dockingEntry()` styles), as the page's markup does.
+byId.get('lobby-line')?.append(new FakeNode('div'));
 
 // The page's `#lobby` carries the lobby's own route, as the Blade page writes it.
 byId.get('lobby')?.dataset && (byId.get('lobby').dataset.lobbyHref = '/dashboard');

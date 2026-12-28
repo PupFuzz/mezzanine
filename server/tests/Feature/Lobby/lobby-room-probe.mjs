@@ -198,15 +198,15 @@ const directoryOut = {
     unclaimed,
     empty: tree(emptyList),
     shown: { framed: scaled(framed), zoomed: scaled({ ...framed, zoom: framed.zoom * 2 }), unframed: scaled(unframe(framed)), zoom: framed.zoom },
-    boxes: { drawn: boxStyles(lobbyScene().directory, 1), undrawn: boxStyles(lobbyScene().directory, null) },
+    boxes: { drawn: boxStyles(lobbyScene().board_face, 1), undrawn: boxStyles(lobbyScene().board_face, null) },
 };
 
 // ── The docking entry (§ 4.1, decision 72; card#12187) ───────────────────────────────────────
 //
-// `payload.dock` — a list of steps, each `{ drawn, surface: {width, height}, rem, via }`: the surface measured and the
-// page's `1rem` the probe reads at that step, and how the entry is asked — `place` (a paint), `resize` (the window's
+// `payload.dock` — a list of steps, each `{ drawn, beside, surface: {width, height}, rem, via }`: whether the window is
+// wide enough for two columns, the surface measured and the page's `1rem` the probe reads at that step, and how the entry is asked — `place` (a paint), `resize` (the window's
 // event) or `text` (the `1rem` probe's ResizeObserver, a change of the text size the browser fires no resize for). After
-// each step: each box's home as its parent says it (`layer`, `page` — the section, after the surface — or elsewhere), its `data-home`,
+// each step: the building line's home as its parent says it (`layer`, `page` — the room's column — or elsewhere), its `data-home`,
 // its face's counter-scale and size, the surface's `touch-action`, and how many moves the entry made.
 
 /** A stand-in element: a parent, ordered children, attributes, a style object, a measured size. */
@@ -229,40 +229,43 @@ class Box {
 
     append(...nodes) { for (const n of nodes) { n.detach(); n.parentElement = this; this.children.push(n); moves.count++; } }
 
-    after(...nodes) { const p = this.parentElement; let at = p.children.indexOf(this) + 1; for (const n of nodes) { n.detach(); n.parentElement = p; p.children.splice(at, 0, n); at++; moves.count++; } }
+    prepend(n) { n.detach(); n.parentElement = this; this.children.unshift(n); moves.count++; }
 }
 
 const moves = { count: 0 };
 let dockOut = null;
 
 if (payload.dock !== undefined) {
-    const section = new Box('section');
+    const column = new Box('column');
     const building = new Box('building');
     const layer = new Box('layer');
-    const directory = new Box('directory');
+    const line = new Box('line');
     let probe = null;
     const observed = [];
     const win = {
         listeners: {},
+        media: null,
         addEventListener(type, fn) { (this.listeners[type] ??= []).push(fn); },
+        matchMedia(query) { this.media = { query, matches: false }; return this.media; },
         ResizeObserver: class { constructor(fn) { this.fn = fn; } observe(el) { observed.push({ el, fn: this.fn }); } },
     };
     const doc = { createElement: (name) => { probe = new Box(name); return probe; } };
 
-    section.append(building, directory);
+    column.append(line, new Box('nav'), building);
     building.append(layer);
-    directory.append(new Box('face'));
-    directory.setAttribute('data-home', 'flow');
+    line.append(new Box('face'));
+    line.setAttribute('data-home', 'flow');
     moves.count = 0;
 
     const scene = lobbyScene();
-    const entry = dockingEntry(win, doc, { building, layer, boxes: [[directory, scene.directory]], scene });
-    const homeOf = (box) => (box.parentElement === layer ? 'layer' : box.parentElement === section ? 'page' : 'elsewhere');
+    const entry = dockingEntry(win, doc, { building, layer, box: line, scene });
+    const homeOf = (box) => (box.parentElement === layer ? 'layer' : box.parentElement === column ? 'page' : 'elsewhere');
     const steps = [];
     let drawn = false;
 
     for (const step of payload.dock) {
         building.size = step.surface;
+        win.media.matches = step.beside;
 
         if (probe !== null) {
             probe.size = { width: step.rem, height: step.rem };
@@ -281,11 +284,11 @@ if (payload.dock !== undefined) {
 
         steps.push({
             step,
-            stands: homeOf(directory),
-            after_surface: section.children.indexOf(directory) === section.children.indexOf(building) + 1,
-            data_home: directory.getAttribute('data-home'),
-            face_transform: directory.firstElementChild.style.transform ?? null,
-            face_size: [directory.firstElementChild.style.width ?? null, directory.firstElementChild.style.height ?? null],
+            stands: homeOf(line),
+            first: column.children[0] === line,
+            data_home: line.getAttribute('data-home'),
+            face_transform: line.firstElementChild.style.transform ?? null,
+            face_size: [line.firstElementChild.style.width ?? null, line.firstElementChild.style.height ?? null],
             touch_action: building.style.touchAction ?? null,
             moves: moves.count - before,
             entry_home: entry.home(),
@@ -294,13 +297,14 @@ if (payload.dock !== undefined) {
 
     dockOut = {
         bound: { face: BOARD_FACE, floor: TEXT_FLOOR },
-        probe: probe === null ? null : { parent: probe.parentElement === section, style: { ...probe.style }, hidden: probe.getAttribute('aria-hidden') },
+        media: win.media.query,
+        probe: probe === null ? null : { parent: probe.parentElement === column, style: { ...probe.style }, hidden: probe.getAttribute('aria-hidden') },
         observes_probe: observed.some((o) => o.el === probe),
         listens_resize: (win.listeners.resize ?? []).length > 0,
         steps,
         // The predicate and the board's text share alone, at the faces the bound is drawn between (`homeFor()`,
         // `boardText()`), for the test to hold against § 12.
-        predicate: (payload.dock_faces ?? []).map((f) => ({ ...f, home: homeFor(true, f.surface, f.rem, lobbyScene()), text: boardText(f.surface, f.rem, lobbyScene()) })),
+        predicate: (payload.dock_faces ?? []).map((f) => ({ ...f, home: homeFor(true, f.beside, f.surface, f.rem, lobbyScene()), text: boardText(f.surface, f.rem, lobbyScene()) })),
         // The surface's own style writes no `touch-action`: the entry is its one writer (review round 1's F9).
         surface_keys: [...new Set([...Object.keys(surfaceStyle(lobbyScene())), ...Object.keys(surfaceStyle(null))])],
     };

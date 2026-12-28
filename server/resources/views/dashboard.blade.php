@@ -79,78 +79,73 @@
         <p id="lobby-layout-kept" hidden></p>
 
         {{--
-            § 4.1's BUILDING LINE: the whole building in one line above the room, and under it, where the count it qualifies
-            stands, the sentence that says the page holds another number of agents than the building lists.
-        --}}
-        <div class="building-line" role="group" aria-label="the building">
-            <span id="lobby-counts">building: waiting for the fleet snapshot</span>
-            <span id="lobby-needing" hidden></span>
-            <span id="lobby-chips" hidden></span>
-            <span id="lobby-reporting" hidden></span>
-            <span id="lobby-stamp">membership: waiting for the fleet snapshot</span>
-        </div>
-        <p id="lobby-discrepancy" role="status" hidden></p>
+            § 4.1's ROOM, ITS ELEVATOR, ITS BUILDING LINE AND ITS DIRECTORY — Appendix B row 24. Two columns in a wide window
+            and one in a narrow one, in this order: the building line, the room, the plaques. The page scrolls and no part
+            of it does.
 
-        {{-- § 4.5's camera controls — the floor drawing's, in its words — shown only while the camera frames the room. --}}
-        <nav aria-label="the camera">
-            <button type="button" id="lobby-zoom-in" hidden>Zoom in</button>
-            <button type="button" id="lobby-zoom-out" hidden>Zoom out</button>
-            <button type="button" id="lobby-fit" hidden>Fit the lobby</button>
-        </nav>
+            `#lobby-building` is the drawing surface and `#lobby-room` the camera's layer in it
+            (`public/js/wire/camera.js`, held by `lobby-screen.js`): `public/js/lobby/main.js` stands the drawn room in it
+            (`building-paint.js`, the elevator the one control on its wall). ⛔ Nothing here carries a size or a clip of its
+            own: the surface is a clipping drawing only once a full snapshot has applied (`building-scene.js`'s
+            `surfaceStyle()`), and before it everything flows in the page with its placeholders, each saying it is WAITING.
+        --}}
+        <div class="lobby-columns">
+            <div class="lobby-room-column">
+                {{--
+                    The whole building in one line. It ships here, above the room; `directory.js`'s `dockingEntry()` — the
+                    one writer of where it stands and of `data-home` — moves the box onto the room's board while the board
+                    is large enough to be read (§ 4.1, decision 72).
+                --}}
+                <div id="lobby-line" data-home="flow">
+                    <div class="lobby-line-face">
+                        <div class="building-line" role="group" aria-label="the building">
+                            <span id="lobby-counts">building: waiting for the fleet snapshot</span>
+                            <span id="lobby-needing" hidden></span>
+                            <span id="lobby-chips" hidden></span>
+                            <span id="lobby-reporting" hidden></span>
+                            <span id="lobby-stamp">membership: waiting for the fleet snapshot</span>
+                        </div>
+                    </div>
+                </div>
 
-        {{--
-            § 4.1's ROOM, ITS DIRECTORY AND ITS ELEVATOR — Appendix B row 24 (card#12113). `#lobby-building` is the
-            drawing surface and `#lobby-room` the camera's layer in it (`public/js/wire/camera.js`, held by
-            `lobby-screen.js`): `public/js/lobby/main.js` stands the drawn room in it (`building-paint.js`, the
-            elevator the one control on its wall) and, on a surface where the board's face can be read, the directory
-            below at the board's inner rectangle on the room's far wall — moved and scaled by the camera's one
-            transform, its text counter-scaled to the page's own size (`directory.js`). The wheel or a two-finger scroll pans, Ctrl+wheel
-            or a pinch zooms about the pointer, and one finger or the mouse drags to pan (card#11045), as `#lobby-hint`
-            says; a wheel or a drag begun over the directory on the board scrolls it while it can. ⛔ Nothing here carries a size or a clip of its own: the surface is
-            a clipping drawing only once a full snapshot has applied (`building-scene.js`'s `surfaceStyle()`), and
-            before it everything below flows in the page with its placeholders, each saying it is WAITING.
+                {{-- The page holds another number of agents than the building lists: an alarm, so it never waits on the board's size. --}}
+                <p id="lobby-discrepancy" role="status" hidden></p>
 
-            ⛔ THE ELEMENTS ARE THE CONTRACT WITH `public/js/lobby/main.js`, AND THE IDS ARE CHECKED BOTH WAYS
-            (`Tests\Feature\Lobby\LobbyPageWiringTest`): a `getElementById` answering `null` is a silent no-op.
-        --}}
-        <div id="lobby-building" role="group" aria-label="the lobby drawing">
-            <div id="lobby-room"></div>
-        </div>
-        {{--
-            ⭐ THE DIRECTORY STANDS HERE, IN THE PAGE's FLOW, AND SHIPS `data-home="flow"` (§ 4.1, decision 72; card#12187).
-            `public/js/lobby/directory.js`'s `dockingEntry()` — the one writer of where it stands — moves it into
-            `#lobby-room`, onto the board, only while the room is drawn and the board's fitted face is not under § 12's
-            *Directory dock width*, writing `data-home="board"`; under it it stays here, docked under the room
-            (`data-home="dock"`). Shipped as `flow`, so the placeholders are styled for the page's ground from the first
-            paint, before and without any script.
-        --}}
-        {{--
-            § 4.1's directory. ⛔ THE TITLE IS REQUIRED, NOT DECORATION (§ 2.1 row 5, AT-D3-15): the per-floor
-            figures count the seats THIS CLIENT HOLDS, stated once over the list. HTML in the directory's own
-            counter-scaled face, never a word painted into the drawn board.
-        --}}
-        <section id="lobby-directory" aria-labelledby="lobby-directory-heading" data-home="flow">
-            <div class="lobby-face lobby-directory-face">
-                <h3 id="lobby-directory-heading"><span class="lobby-directory-title">FLOOR DIRECTORY</span> <span>— counts the seats this client holds</span></h3>
-                <ol id="lobby-floors" class="lobby-plaques" aria-labelledby="lobby-directory-heading" data-camera-scrolls>
+                {{-- § 4.5's camera controls — the floor drawing's, in its words — shown only while the camera frames the room. --}}
+                <nav aria-label="the camera">
+                    <button type="button" id="lobby-zoom-in" hidden>Zoom in</button>
+                    <button type="button" id="lobby-zoom-out" hidden>Zoom out</button>
+                    <button type="button" id="lobby-fit" hidden>Fit the lobby</button>
+                </nav>
+
+                <div id="lobby-building" role="group" aria-label="the lobby drawing">
+                    <div id="lobby-room"></div>
+                </div>
+
+                @include('partials.camera-hint', ['id' => 'lobby-hint'])
+                @include('partials.zone-note')
+
+                {{-- § 2.3 names "the lobby's refresh control" as a path to a fresh membership picture. --}}
+                <button type="button" id="lobby-refresh">Refresh</button>
+            </div>
+
+            {{--
+                § 4.1's directory. ⛔ THE TITLE IS REQUIRED, NOT DECORATION (§ 2.1 row 5, AT-D3-15): the per-floor
+                figures count the agents THIS PAGE HOLDS, stated once over the list.
+            --}}
+            <section id="lobby-directory" aria-labelledby="lobby-directory-heading">
+                <h3 id="lobby-directory-heading"><span class="lobby-directory-title">FLOOR DIRECTORY</span> <span>— counts the agents on this page</span></h3>
+                <ol id="lobby-floors" class="lobby-plaques" aria-labelledby="lobby-directory-heading">
                     <li>waiting for the fleet snapshot</li>
                 </ol>
-                {{-- What the list holds below its edge, in words, and the way on to it (`directory-more.js`). Its text holds a line's height for the first measure. --}}
-                <button type="button" id="lobby-floors-more" class="lobby-directory-more" hidden>More below</button>
-            </div>
-        </section>
-
-        @include('partials.camera-hint', ['id' => 'lobby-hint'])
-        @include('partials.zone-note')
+            </section>
+        </div>
 
         {{--
             THE BUILDING LAYOUT — `docs/design/FLOOR.md § 4.6`, card#9267. ⛔ THIS PAGE CARRIES NONE: the client
             fetches it from `GET /api/building` (`docs/design/FLEET-STATE.md § 8.7`) after the snapshot (Appendix B
             row 13, card#9208); `Tests\Feature\Lobby\TheLobbyFetchesTheBuildingTest` reds if a layout comes back here.
         --}}
-
-        {{-- § 2.3 names "the lobby's refresh control" as a path to a fresh membership picture. --}}
-        <button type="button" id="lobby-refresh">Refresh</button>
 
         {{-- § 5.5's record: this client's own narration, newest first, 200 lines. The readings link to it. --}}
         <details class="floor-section">
