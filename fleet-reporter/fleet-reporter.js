@@ -3431,7 +3431,7 @@ function enforceSpoolBoundFromHook(spool, atMs, config, sites) {
    * with its kept cursors unchanged — and its counts leave by the sink's `s` member. The saved cursor
    * can only lag what the flusher has disposed of, never lead it, so a stale read over-counts and never
    * hides a loss. */
-  const state = loadState(spool, atMs).state;
+  const state = loadState(spool).state;
   dropSpoolBucket(spool, oldest, bucketCursors(state, sites, config, oldest.slice(0, 10)));
 }
 
@@ -3693,12 +3693,12 @@ function sampleContext(ctx, payload, atMs) {
 
 const statePath = (spool) => path.join(spool, 'state.json');
 
-function newState(spool, atMs) {
+/* A state with no owner: `flusherMain` sets `owner_pid`, `owner_started_at` and `started_at` before its first save, and
+ * the hook's bound check, the other caller of `loadState`, reads the site cursors alone. */
+function newState() {
   return {
-    owner_pid: process.pid, owner_started_at: rfc3339(atMs),
-    started_at: rfc3339(atMs),
     counter_offsets: {}, counters: {}, counter_rises: {}, predicates: {},
-    last_hook_at: null, last_session_activity: {},
+    last_hook_at: null,
     /* § 11.4's per-bucket corrupt-line DISPOSAL MARK (card#12180): the offset up to which a bucket's
      * unusable lines have been quarantined and counted, whichever site's lane reached them first, so a
      * torn line is disposed of once for the seat and not once per site. */
@@ -3739,7 +3739,7 @@ const isPlain = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
 const nameMap = (from) => Object.assign(Object.create(null), from || {});
 const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 
-function loadState(spool, atMs) {
+function loadState(spool) {
   try {
     const s = JSON.parse(fs.readFileSync(statePath(spool), 'utf8'));
     if (!isPlain(s) || !isPlain(s.sites)) throw new Error('shape');
@@ -3750,7 +3750,6 @@ function loadState(spool, atMs) {
     // for one window and the next save writes the map.
     s.counter_rises = isPlain(s.counter_rises) ? s.counter_rises : {};
     s.counter_offsets = isPlain(s.counter_offsets) ? s.counter_offsets : {};
-    s.last_session_activity = s.last_session_activity || {};
     s.disposed = isPlain(s.disposed) ? s.disposed : {};
     return { state: s, reset: false, minted: false };
   } catch (e) {
@@ -3773,7 +3772,7 @@ function loadState(spool, atMs) {
      * respawns the flusher, so a first start usually finds data waiting. Lost state on a seat
      * that has already reported is still visible, as the server's `seq_epoch_change` on the new
      * epoch minted here (§ 10.2). */
-    return { state: newState(spool, atMs), reset: e.code !== 'ENOENT', minted: true };
+    return { state: newState(), reset: e.code !== 'ENOENT', minted: true };
   }
 }
 
@@ -5037,7 +5036,7 @@ async function flusherMain() {
   registerConfigSecrets(config);
   ensureDir(spool);
   const atStart = now();
-  const { state, reset, minted } = loadState(spool, atStart);
+  const { state, reset, minted } = loadState(spool);
   state.owner_pid = process.pid; state.owner_started_at = rfc3339(atStart); state.started_at = rfc3339(atStart);
   if (!acquireLock(spool, state)) { logLine(spool, 'flusher', 'another flusher owns the lock; exiting'); return; }
   // § 3.1 rules 1–4, decided once at start and persisted by the claim below, before anything is built.
