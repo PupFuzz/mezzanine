@@ -18,10 +18,10 @@ THE POPULATION — what a reporter update ships, read from the installer rather 
     Read from the HEAD's region, so a new file joins the population in the PR that adds it.
   * THE START DEFINITIONS AND THE HOOK WIRING, COMPARED BY OUTPUT, NOT BY TEXT. `node install.js
     --render-shipping` prints, for every platform, the crontab block, the launchd plist and the hook command
-    set a seat installs. The guard runs it at the merge base and at the head, from one fixed JSON input on
-    stdin, and diffs: a crontab block or a plist that differs is SUPERVISOR; a hook command, matcher or the
-    statusline command that differs is HOOKS — so a helper edited anywhere in the file that changes what a
-    seat installs is seen, whether or not a region encloses it. The render takes the platform as an argument
+    set a seat installs. The guard runs it at the merge base and at the head, over that revision's `install.js`
+    and `install/*.js` alone, from one fixed JSON input on stdin, and diffs: a crontab block or a plist that
+    differs is SUPERVISOR; a hook command, matcher or the statusline command that differs is HOOKS — so a helper
+    edited anywhere in the installer that changes what a seat installs is seen, whether or not a region encloses it. The render takes the platform as an argument
     (the guard sees a win32-only edit from Linux), spawns nothing and writes nothing; the guard runs it with
     a temporary HOME and a PATH that holds no directory at all, `node` by its absolute path, so a render
     that tried to run `crontab` or `launchctl` fails instead of reaching one.
@@ -73,6 +73,7 @@ import sys
 import tempfile
 
 INSTALLER = "fleet-reporter/install.js"
+INSTALLER_MODULES = "fleet-reporter/install/*.js"
 SCRIPT = "fleet-reporter/fleet-reporter.js"
 FIXTURES = "fleet-reporter/fixtures/hooks"
 LEDGER = "fleet-reporter/UPDATES.md"
@@ -145,8 +146,15 @@ def render_input(repo: str, rev: str) -> dict:
     return {"home": HOME, "win32_home": WIN_HOME, "node": NODE_AT, "coord_config": CC, "fixtures": names, "fixture_shapes": shapes}
 
 
-def render(src: str, rev: str, inp: dict) -> dict:
-    """`install.js --render-shipping` from the revision's own text, with a temporary HOME and an empty PATH."""
+def installer_files(repo: str, rev: str) -> dict:
+    """{path under `fleet-reporter/`: text} of the installer at `rev`: `install.js` and its modules, which a revision
+    may have none of."""
+    paths = [INSTALLER, *(p for p in blobs(repo, rev) if matches(INSTALLER_MODULES, p))]
+    return {p.split("/", 1)[1]: git(repo, "show", f"{rev}:{p}") for p in paths}
+
+
+def render(files: dict, rev: str, inp: dict) -> dict:
+    """`install.js --render-shipping` from the revision's own files, with a temporary HOME and an empty PATH."""
     node = shutil.which("node")
     if not node:
         raise Unmeasurable("no `node` on PATH: the render cannot run")
@@ -156,10 +164,12 @@ def render(src: str, rev: str, inp: dict) -> dict:
         home, empty = os.path.join(tmp, "home"), os.path.join(tmp, "path")
         os.makedirs(home)
         os.makedirs(empty)
-        js = os.path.join(tmp, "install.js")
-        with open(js, "w", encoding="utf-8") as f:
-            f.write(src)
-        r = subprocess.run([node, js, "--render-shipping"], input=json.dumps(inp), capture_output=True, text=True,
+        checkout = os.path.join(tmp, "installer")
+        for path, text in files.items():
+            os.makedirs(os.path.dirname(os.path.join(checkout, path)), exist_ok=True)
+            with open(os.path.join(checkout, path), "w", encoding="utf-8") as f:
+                f.write(text)
+        r = subprocess.run([node, os.path.join(checkout, "install.js"), "--render-shipping"], input=json.dumps(inp), capture_output=True, text=True,
                            env={"HOME": home, "PATH": empty}, timeout=60)
         if r.returncode != 0:
             raise Unmeasurable(f"`install.js --render-shipping` at {rev} failed (exit {r.returncode}): {(r.stderr or r.stdout).strip()[:400]}")
@@ -178,7 +188,7 @@ def population(repo: str, rev: str, inp: dict) -> "tuple[list, dict]":
     src = show(repo, rev, INSTALLER)
     if src is None:
         raise Unmeasurable(f"{INSTALLER} is not at {rev}: no population")
-    return region_patterns(src, rev), render(src, rev, inp)
+    return region_patterns(src, rev), render(installer_files(repo, rev), rev, inp)
 
 
 def render_touches(base: dict, head: dict) -> "list[tuple[str, str]]":

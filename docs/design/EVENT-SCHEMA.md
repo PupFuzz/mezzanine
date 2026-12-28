@@ -387,7 +387,7 @@ payloads are not redacted yet, so it is made only where all of these hold, check
 `/run/user/<uid>` is a directory, not a link, owned by this account, with mode exactly 0700, and on a `tmpfs`. The
 kernel empties it when the machine restarts, and the login manager when the account's last session ends.
 
-**The step**, for every hook but `SessionStart`, is `lightCommand` in `install.js`. It exits 0 and prints nothing on
+**The step**, for every hook but `SessionStart`, is `lightCommand` in `fleet-reporter/install/platform.js`. It exits 0 and prints nothing on
 every path. In order:
 
 1. The tray is missing or is not this account's: run today's hook, `node … hook <HookName>`. Nothing is written to
@@ -1044,7 +1044,7 @@ with `wx`, refuse a file that exists. **Since card#12571 the writer is `fleet-re
 `writeConfig`**: each mode below is one of its `mode` values and each `FR_*` input one of its options,
 which `install.js` sets from its own command line rather than from the environment (AT-28 Case P drives
 it under the `FR_*` names through the suite's driver), and it has modes this card did not design —
-`grep -n 'const WRITE_MODES' fleet-reporter/install.js` prints them. Which command performs each act —
+`grep -n 'const WRITE_MODES' fleet-reporter/install/config.js` prints them. Which command performs each act —
 a first install, a rotation, adding or removing a site — is `fleet-reporter/INSTALL.md`'s, not this
 subsection's. Both token routes keep the property that matters — **the token never reaches a
 terminal, an argv, a shell history or a log** — and both are kept unchanged; what changes:

@@ -12,7 +12,7 @@ restates none of it.** Where a rule is cited below it is cited by section, never
 | `fleet-reporter.selftest.py` | the hermetic acceptance suite — no network, no credential, no board |
 | `light-hook.selftest.py` | the light hooks' suite (§ 2.4), Linux: the shell step under two shells, the tray and the flusher's drain, against throwaway seats |
 | `fixed-clock.cjs` | the acceptance suite's test clock, preloaded into the reporter processes the suite starts (§ Running the acceptance suite says which). Not installed on the seat, and `fleet-reporter.js` does not read it |
-| `install.js`, `INSTALL.md`, `AGENT-INSTALL.md` | the install on Linux, Windows and macOS: the one node installer, the reference for what each of its steps does on each OS, and the guide a Claude Code agent follows to run it. None is installed on the seat |
+| `install.js`, `install/`, `INSTALL.md`, `AGENT-INSTALL.md` | the install on Linux, Windows and macOS: the one node installer (its entry point and the modules it requires), the reference for what each of its steps does on each OS, and the guide a Claude Code agent follows to run it. None is installed on the seat |
 | `install.selftest.py` | the installer's hermetic suite, run on Linux, Windows and macOS: every RED of D6 § 7 the suite owns, in throwaway homes against TLS stubs and a stub `crontab` or `launchctl` |
 | `INSTALL-LINUX.md` | a redirect stub to `INSTALL.md`, kept because every Linux seat's crontab block names it |
 | `UPDATES.md` | one row per `REPORTER_VERSION` saying what an upgrading seat must apply, and the template an update is announced with. Not installed on the seat |
@@ -37,7 +37,7 @@ name as `argv[2]` and the hook's JSON payload on stdin.**
 D1 states what an install must produce: the hook wiring (§ 2.1, § 6.0), the per-OS install path
 (§ 2.1), the config (§ 3.1), and the flusher's supervised start (§ 2.3).
 
-**[`install.js`](install.js) is the install, on Linux, Windows and macOS** (card#12571): one node file, every
+**[`install.js`](install.js) is the install, on Linux, Windows and macOS** (card#12571): one node program, every
 step a function and a subcommand, run by the seat's Claude Code agent from [`AGENT-INSTALL.md`](AGENT-INSTALL.md)
 with the path of the token file the site's Seat tokens page saves, so the token never passes through the agent.
 A second run on a current seat changes nothing; the same command upgrades; `--uninstall` reverses it.
