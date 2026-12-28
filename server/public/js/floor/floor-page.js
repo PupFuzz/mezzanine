@@ -50,8 +50,7 @@
  * `wire/camera-keys.js`, which the lobby shares) to the renderer's acts and *Fit the floor* to its fit, and offers them
  * from each frame's camera. The drawing is shown at every window size — there is no minimum and no substitute view
  * (§ 4.5, the operator's ruling of 2026-10-01 on card#7341): a window smaller than the room is one the viewer pans and
- * zooms across, and the desk list — `paintDesks()`, over `deskListRow()` — is painted below it at every size too. The
- * whole-building control is a link to `/` (§ 4.4's lobby route), never a second scale drawn here.
+ * zooms across, and the desk list — `paintDesks()`, over `deskListRow()` — is painted below it at every size too.
  *
  * ⛔ THE DRILL-DOWN IS OPENED FROM A DESK AND CLOSED TO THE FLOOR WITHOUT LEAVING THE PAGE (§ 4, § 4.3; Appendix B row
  * 10). Selecting a desk pushes the seat's URL (§ 4.4) into the browser's history and asks the screen to open the panel;
@@ -136,7 +135,7 @@ export function startFloorPage(document, window, { renderer, route }) {
     /** The document element: the layout head script's record of a ride arrival, and the hold it ended (§ 4.5). */
     const html = document.documentElement;
 
-    /** The page's own *Back to the lobby* link — the one source of the cab's lobby stop (§ 4.5). */
+    /** The header's *Mezzanine* link, which leads to the lobby — the one source of the cab's lobby stop (§ 4.5). */
     const lobbyHref = document.querySelector('a.floor-home').href;
 
     /** The browser's timers, as the screen's walks and the ride's one timer use them. */
@@ -364,8 +363,8 @@ export function startFloorPage(document, window, { renderer, route }) {
         say('floor-not-live', failure.sign_in?.label ?? null);
 
         // § 4.6: the floor's name, as the screen carries it; before a floor is composed the heading names the segment
-        // the route was entered on.
-        el('floor-name').textContent = frame.floor === null ? `The floor ${root.dataset.floor}` : frame.floor.name;
+        // the route was entered on. The page header's nav item for this page carries the same name.
+        el('floor-name').textContent = el('nav-floor').textContent = frame.floor === null ? `The floor ${root.dataset.floor}` : frame.floor.name;
 
         // § 6.5: a room with no value is drawn as having none — "unset", never a plausible time.
         const room = frame.room;

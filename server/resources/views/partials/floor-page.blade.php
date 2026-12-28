@@ -40,8 +40,8 @@
     camera frames it — the wheel or a two-finger scroll to pan, Ctrl+wheel or a pinch to zoom
     about the pointer, one finger or the mouse to drag to pan (the operator's ruling of 2026-10-01 on
     card#11045), `+`/`-` or `#floor-zoom-in`/`#floor-zoom-out` to zoom about the centre, the arrow
-    keys to pan, `#floor-fit` to frame the whole floor, and the whole-building link to `/`, § 4.4's
-    lobby route; `#floor-hint`, under the drawing, says so in a line. Below the drawing `#floor-desks` is § 4.5's list view, the desks as text beside the
+    keys to pan and `#floor-fit` to frame the whole floor; `#floor-hint`, under the drawing, says so in a
+    line. Below the drawing `#floor-desks` is § 4.5's list view, the desks as text beside the
     drawing: each desk's row (Appendix B row 15, slice A: `public/js/desk/desk-list.js`), every
     fact the desk model emits as lines of text, in the first of the sections below the room,
     each a <details> closed by default (card#11045). The status strip, the failure statements, the
@@ -95,8 +95,8 @@
 
     {{--
         The camera row: the floor's name, and Appendix B row 15's camera controls — zoom in and out
-        about the drawing's centre, the fit-floor control and the whole-building link, shown only while
-        the drawn floor is. OUTSIDE the drawing, so no control ever covers a desk at fit (card#11045).
+        about the drawing's centre and the fit-floor control, shown only while the drawn floor is.
+        OUTSIDE the drawing, so no control ever covers a desk at fit (card#11045).
     --}}
     <div class="floor-camera-row">
         <h2 id="floor-name">The floor {{ $floor }} — waiting for the building layout</h2>
@@ -104,7 +104,6 @@
             <button type="button" id="floor-zoom-in" hidden>Zoom in</button>
             <button type="button" id="floor-zoom-out" hidden>Zoom out</button>
             <button type="button" id="floor-fit" hidden>Fit the floor</button>
-            <a class="pill" href="{{ url('/') }}">Lobby</a>
             {{--
                 The other drawing of THIS floor (card#13033 stage 2, the operator's answer Q3 A: the 3-D floor beside
                 the 2-D page first): *3D* from the 2-D page, *2D* back from the 3-D one.

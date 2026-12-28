@@ -19,7 +19,6 @@
                     </a>
                 </li>
             @endforeach
-            <li><a href="{{ route('dashboard') }}">Back to the floor</a></li>
         </ul>
     </nav>
 

@@ -9,6 +9,9 @@
     `docs/design/plan-13033-stage2-3d-floor.md`): the floor page's own body (`partials/floor-page.blade.php`, the
     2-D page's too) with the 3-D stage in the drawing's place, and the 3-D entry, `public/js/floor3d/main.js`.
 --}}
+{{-- The nav's item for this page: *Floor* until `public/js/floor/floor-page.js` knows the floor's name. --}}
+@section('nav-here')<a id="nav-floor" aria-current="page" href="">Floor</a>@endsection
+
 @section('header')
     @include('partials.floor-header')
 @endsection

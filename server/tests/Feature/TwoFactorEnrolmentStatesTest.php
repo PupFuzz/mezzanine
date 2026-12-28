@@ -99,10 +99,11 @@ class TwoFactorEnrolmentStatesTest extends TestCase
 
         $this->assertNotTheEnrolmentForm($response, $user->fresh());
 
-        // It lands on the floor, and says why: the status sentence is
-        // `App\Http\Responses\TwoFactorConfirmedResponse`'s and the second line is the dashboard's.
+        // It lands on the lobby, and says why: the status sentence is
+        // `App\Http\Responses\TwoFactorConfirmedResponse`'s and the last line is the account menu's.
+        $response->assertSee('<section id="lobby"', false);
         $response->assertSee('Two-factor authentication is on. Each sign-in asks for a code from your authenticator app, except on a browser you choose to remember for 30 days.');
-        $response->assertSee('with a confirmed second factor');
+        $response->assertSee('Second factor confirmed');
     }
 
     /**

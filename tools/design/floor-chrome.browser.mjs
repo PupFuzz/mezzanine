@@ -9,7 +9,7 @@
 //   node tools/design/floor-chrome.browser.mjs --chrome <path>   # or $CHROME
 //
 // ⛔ THE PAGE IS THE SERVED MARKUP: `render-floor-view.php` renders `floor.blade.php` through the layout
-// (no request, session or database), and this file serves it with the shipped
+// (no HTTP request or database), and this file serves it with the shipped
 // `server/public/css/mezzanine.css`. The page's module script is dropped: what is measured is the
 // stylesheet's layout of the view, and the camera reads that same box (`main.js`'s `surface()`).
 //
@@ -22,12 +22,16 @@
 //   against the drawing's bottom: each pair must touch, at every height (the tall-viewport gap card#11045's
 //   review r1 found: a capped drawing left the leftover height empty).
 //   **hint** — the gesture hint's row under the drawing (card#11045 PR-B) is its 24 px, offered or not.
-//   **reveal** — while the drawing stands above its own `min-height`, the first summary's top sits exactly
-//   `--reveal` above the window's bottom edge; at its floor, the drawing is exactly that floor and the
-//   summary sits below the fold, which is the floor's purpose (a room too short to use is worse).
+//   **fold** — while the drawing stands above its own `min-height`, the first section starts exactly at the
+//   window's bottom edge; at its floor, the drawing is exactly that floor and the section sits lower, which
+//   is the floor's purpose (a room too short to use is worse).
 //   **panel** — the drill-down card, opened, starts at or below the camera row's bottom, so the strip and
 //   the camera's controls stay in view while it is open (review r1 MINOR-2).
 //   **fill** — the drawing spans the page's width.
+//   **menu** — the page header's account menu, opened, lies wholly inside the window for every viewer of
+//   `MENU_VIEWERS` at every width of `MENU_WIDTHS`. The header wraps where its words stop fitting, so the button the
+//   card hangs from lands somewhere else at each; a short address is its own case, since only a button narrower than
+//   the card lets it reach past the window's left edge.
 //   **surface** — at `docs/design/FLOOR.md` § 12's reference viewport with no notice shown, the drawing's box is
 //   the page surface that row states (card#11045 PR-E): the camera's fit there is measured on that surface by
 //   `TheCameraMovesTheViewerAndNeverTheFleetTest`'s `camera_page` run, so a chrome change that moves the drawing's
@@ -69,18 +73,33 @@ const RUNS = [
   { w: 390, h: 700, notices: 2 },
 ];
 
+/** The widths the account menu is opened at, from a small phone to a desktop. */
+const MENU_WIDTHS = Array.from({ length: 109 }, (_, i) => 320 + 10 * i);
+const MENU_HEIGHT = 800;
+const LONG_ADDRESS = 'averyverylongname.surname@some-company.example';
+/** Whose header is measured: the page, the address, and on a floor its name and whether *Admin* stands in the nav. */
+const MENU_VIEWERS = [
+  { path: '/', email: LONG_ADDRESS, floor: 'The long named floor of ops', admin: true },
+  { path: '/', email: 'a@b.co', floor: 'The long named floor of ops', admin: true },
+  { path: '/', email: 'viewer@example.test', floor: 'aimla', admin: true },
+  { path: '/', email: 'viewer@example.test', floor: 'aimla', admin: false },
+  { path: '/dashboard', email: LONG_ADDRESS },
+  { path: '/dashboard', email: 'viewer@example.test' },
+];
+
 /** One plant per check: [anchor in the sheet, replacement]. */
 const PLANTS = {
   gap: ['    min-height: 320px;\n', '    min-height: 320px;\n    max-height: 1200px;\n'],
   hint: ['.floor-hint-row {\n    flex: 0 0 24px;', '.floor-hint-row {\n    flex: 0 0 40px;'],
-  reveal: ['    min-height: calc(100dvh - var(--reveal));', '    min-height: calc(100dvh - 2 * var(--reveal));'],
+  fold: ['    min-height: 100dvh;', '    min-height: calc(100dvh - 56px);'],
   panel: ['.floor-stage > #floor-panel {\n    top: 12px;', '.floor-stage > #floor-panel {\n    top: -120px;'],
   fill: ['#floor-drawing {\n    flex: 1 1 0;', '#floor-drawing {\n    width: 60% !important;\n    flex: 1 1 0;'],
+  menu: ['    justify-content: flex-end;\n    gap: 6px 16px;', '    gap: 6px 16px;'],
   surface: ['.floor-hint-row {\n    flex: 0 0 24px;', '.floor-hint-row {\n    flex: 0 0 24px;\n    margin-bottom: 8px;'],
 };
 
-function page() {
-  const html = execFileSync('php', [join(HERE, 'render-floor-view.php')], { encoding: 'utf8' });
+function page(view) {
+  const html = execFileSync('php', [join(HERE, 'render-floor-view.php'), view], { encoding: 'utf8' });
 
   return html
     .replace(/<script type="module"[^>]*><\/script>/g, '')
@@ -88,10 +107,11 @@ function page() {
     .replace('</body>', '<script>document.title = "ready";</script></body>');
 }
 
-function serve(html, sheet) {
+/** @param {Record<string, string>} pages the HTML at each path */
+function serve(pages, sheet) {
   const server = createServer((req, res) => {
     const path = new URL(req.url, 'http://x').pathname;
-    if (path === '/') { res.writeHead(200, { 'content-type': 'text/html' }); res.end(html); return; }
+    if (Object.hasOwn(pages, path)) { res.writeHead(200, { 'content-type': 'text/html' }); res.end(pages[path]); return; }
     if (path === '/css/mezzanine.css') { res.writeHead(200, { 'content-type': 'text/css' }); res.end(sheet); return; }
     res.writeHead(404); res.end();
   });
@@ -112,7 +132,6 @@ const MEASURE = (notices) => `(() => {
   return {
     vh: innerHeight,
     vw: document.documentElement.clientWidth,
-    reveal: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--reveal')),
     min: parseFloat(getComputedStyle(drawing).minHeight),
     drawing: box(drawing),
     section: box(document.querySelector('.floor-section')),
@@ -121,6 +140,45 @@ const MEASURE = (notices) => `(() => {
     panel: box(panel),
   };
 })()`;
+
+// In the page: one viewer's words in the header, with the menu open.
+const openMenu = (viewer) => `(({ email, floor, admin }) => {
+  if (floor !== undefined) {
+    const here = document.getElementById('nav-floor');
+    here.textContent = floor;
+    if (admin) here.after(Object.assign(document.createElement('a'), { href: '/admin', textContent: 'Admin' }));
+    document.getElementById('floor-fleet-counts').textContent = 'building: 12 seats · 9 live';
+  }
+  document.querySelector('.account-menu > summary > span').textContent = email;
+  document.querySelector('.account-menu').open = true;
+})(${JSON.stringify(viewer)})`;
+
+/** Each viewer's open account menu at every width, against the window's four edges. */
+async function menuDefects(chrome, url) {
+  const out = [];
+
+  for (const viewer of MENU_VIEWERS) {
+    const b = await browser(chrome, MENU_WIDTHS[0], MENU_HEIGHT, 'ready');
+
+    try {
+      await b.load(new URL(viewer.path, url).href);
+      await b.evaluate(openMenu(viewer));
+
+      for (const width of MENU_WIDTHS) {
+        await b.page('Emulation.setDeviceMetricsOverride', { width, height: MENU_HEIGHT, deviceScaleFactor: 1, mobile: false });
+        const { left, top, right, bottom } = await b.evaluate("document.querySelector('.account-menu-card').getBoundingClientRect().toJSON()");
+
+        if (left < 0 || top < 0 || right > width || bottom > MENU_HEIGHT) {
+          out.push(['menu', `${width}x${MENU_HEIGHT} ${JSON.stringify(viewer)}: the open account menu spans x ${left.toFixed(0)}–${right.toFixed(0)}, y ${top.toFixed(0)}–${bottom.toFixed(0)}, past the window's edge`]);
+        }
+      }
+    } finally {
+      b.close();
+    }
+  }
+
+  return out;
+}
 
 function defects(m, run) {
   const out = [];
@@ -139,12 +197,12 @@ function defects(m, run) {
     out.push(['hint', `${at}: the hint's row is ${m.hint.height} px, not 24`]);
   }
 
-  if (m.drawing.height > m.min + 0.5 && !near(m.section.top, m.vh - m.reveal)) {
-    out.push(['reveal', `${at}: the first section starts ${(m.vh - m.section.top).toFixed(1)} px above the window's bottom, not --reveal (${m.reveal})`]);
+  if (m.drawing.height > m.min + 0.5 && !near(m.section.top, m.vh)) {
+    out.push(['fold', `${at}: the first section starts ${(m.vh - m.section.top).toFixed(1)} px above the window's bottom, not at it`]);
   }
 
   if (m.drawing.height < m.min - 0.5) {
-    out.push(['reveal', `${at}: the drawing is ${m.drawing.height} px, under its own floor ${m.min}`]);
+    out.push(['fold', `${at}: the drawing is ${m.drawing.height} px, under its own floor ${m.min}`]);
   }
 
   if (m.panel.top < m.camera.bottom - 0.5) {
@@ -162,8 +220,8 @@ function defects(m, run) {
   return out;
 }
 
-async function judge(chrome, html, sheet) {
-  const server = await serve(html, sheet);
+async function judge(chrome, pages, sheet) {
+  const server = await serve(pages, sheet);
   const url = `http://127.0.0.1:${server.address().port}/`;
   const found = [];
 
@@ -179,6 +237,8 @@ async function judge(chrome, html, sheet) {
         b.close();
       }
     }
+
+    found.push(...await menuDefects(chrome, url));
   } finally {
     server.close();
   }
@@ -193,9 +253,9 @@ if (chrome === null) {
   process.exit(1);
 }
 
-const html = page();
+const pages = { '/': page('floor'), '/dashboard': page('dashboard') };
 const shipped = readFileSync(SHEET, 'utf8');
-const shippedDefects = await judge(chrome, html, shipped);
+const shippedDefects = await judge(chrome, pages, shipped);
 
 for (const [, line] of shippedDefects) console.log(`DEFECT ${line}`);
 
@@ -209,11 +269,11 @@ if (process.argv.includes('--selftest')) {
       continue;
     }
 
-    const caught = (await judge(chrome, html, shipped.replace(anchor, replacement))).filter(([c]) => c === check);
+    const caught = (await judge(chrome, pages, shipped.replace(anchor, replacement))).filter(([c]) => c === check);
     console.log(`SELFTEST ${check}: ${caught.length > 0 ? `caught (${caught[0][1]})` : 'NOT CAUGHT'}`);
     failed ||= caught.length === 0;
   }
 }
 
-console.log(failed ? 'FAIL' : `PASS — ${RUNS.length} runs${process.argv.includes('--selftest') ? `, ${Object.keys(PLANTS).length} plants caught` : ''}`);
+console.log(failed ? 'FAIL' : `PASS — ${RUNS.length} runs, the account menu at ${MENU_WIDTHS.length} widths for ${MENU_VIEWERS.length} viewers${process.argv.includes('--selftest') ? `, ${Object.keys(PLANTS).length} plants caught` : ''}`);
 process.exit(failed ? 1 : 0);
