@@ -522,7 +522,7 @@ const lightingDefects = (i, when) => {
 const deg = (r) => (r * 180) / Math.PI;
 /** The desks in reading order — the world's own figures, sorted here by back edge, then left edge, then key. */
 const readingOrder = (desks) => [...desks].sort((a, b) => a.back - b.back || a.left - b.left || (a.key < b.key ? -1 : 1)).map((d) => d.key);
-const KINDS = ['name', 'status', 'chip', 'facts', 'bubble'];
+const KINDS = ['name', 'status', 'chip', 'facts', 'bubble', 'prop'];
 /** What the label layer holds, in document order, but the elevator's control (the `ride` row's): `[key, kind, display, text, width]`. */
 const LABELS = `[...document.getElementById('floor3d-labels').children].filter((e) => e.dataset.key !== 'elevator').map((e) => [e.dataset.key, e.dataset.kind, e.style.display, e.textContent, e.getBoundingClientRect().width, e.tagName])`;
 const orderDefects = (labels, desks) => {
@@ -534,7 +534,7 @@ const orderDefects = (labels, desks) => {
   if (JSON.stringify(seen) !== JSON.stringify(keyed)) d.push(`the labels' desks are in the order [${seen.join(', ')}], not reading order [${keyed.join(', ')}]`);
   for (const key of seen) {
     const kinds = labels.filter(([k]) => k === key).map(([, kind]) => kind);
-    if (JSON.stringify(kinds) !== JSON.stringify(KINDS.filter((k) => kinds.includes(k)))) d.push(`${key}'s labels are [${kinds.join(', ')}] — not name, status, chip, facts, bubble`);
+    if (JSON.stringify(kinds) !== JSON.stringify(KINDS.filter((k) => kinds.includes(k)))) d.push(`${key}'s labels are [${kinds.join(', ')}] — not name, status, chip, facts, bubble, prop`);
   }
   return d;
 };

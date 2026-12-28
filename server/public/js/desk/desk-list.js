@@ -103,6 +103,9 @@ export const NOT_LISTED = Object.freeze({
     character: {
         reason: 'the same fact as the pose: the model draws no character exactly when the pose is the empty chair',
     },
+    asking: {
+        reason: 'the pennant the drawing stands on the desk (§ 5.1); this row says the seat waits in its glyph and its label line',
+    },
     'dark.since': {
         reason: "spliced into the label line by `labelLine()` (§ 2.4's dark-only pair); printing it again "
             + 'would be one fact twice',

@@ -205,8 +205,8 @@ const internsMore = (m) => (m.side_table.more ?? 0) + Math.max(0, m.side_table.s
 const art = (v) => !v.placeholder;
 /** § 7.4's fade (card#12346): the art pass a `fold_lag` desk draws faded — § 10.6's art kinds, or F14's placeholder and the character it leaves. */
 const fadedArt = (m, v) => (art(v)
-    ? ['chair', ...(m.character ? ['character'] : []), 'desk-sprite', 'monitor-frame', 'desk-props', 'side-table']
-    : ['placeholder', ...(m.character ? ['character'] : [])]).join(' ');
+    ? ['chair', ...(m.character ? ['character'] : []), 'desk-sprite', 'monitor-frame', 'desk-props', 'side-table', ...(m.asking ? ['prop'] : [])]
+    : ['placeholder', ...(m.character ? ['character'] : []), ...(m.asking ? ['prop'] : [])]).join(' ');
 
 export const EXPECTED = [
     { kind: 'placeholder', when: (m, v) => v.placeholder, value: () => 'present', ruling: '§ 9 F14 — the placeholder stands in for the furniture\'s images only (spec)' },
@@ -221,6 +221,8 @@ export const EXPECTED = [
     { kind: 'desk-sprite', when: (m, v) => art(v), value: () => 'present', ruling: 'furniture — the desk itself (§ 10.4)' },
     { kind: 'monitor-frame', when: (m, v) => art(v), value: () => 'present', ruling: '§ 10.6 — the monitor\'s frame, the art round the screen' },
     { kind: 'desk-props', when: (m, v) => art(v), value: () => 'present', ruling: '§ 10.6 — the desk props, the desk\'s left third' },
+    { kind: 'prop', when: (m) => m.asking, value: () => 'pennant', ruling: '§ 5.1 — the pennant a waiting desk stands' },
+    { kind: 'prop.motion', when: (m) => m.asking, value: (m) => (m.character && m.held?.motion === true ? 'moving' : 'still'), ruling: '§ 6.2 A7 — the pennant waves with the raised hand' },
     { kind: 'monitor.lit', when: () => true, value: (m) => m.monitor.lit, ruling: 'Q1 (B) — the monitor; § 7.1 — disabled\'s monitor is off' },
     {
         kind: 'monitor-text',
@@ -290,6 +292,10 @@ function adapt(desk, m) {
                 break;
             case 'side-table':
                 add('side-table', e.seats);
+                break;
+            case 'prop':
+                add('prop', e.prop);
+                add('prop.motion', e.animation?.motion === true ? 'moving' : 'still');
                 break;
             case 'desk-sprite':
             case 'plate':

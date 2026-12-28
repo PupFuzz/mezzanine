@@ -52,6 +52,7 @@ import { rebuildSlots } from './intern-slots.js';
 import { ACTIVITY_STATES, BADGES, LINK_STATES } from '../wire/member-sets.js';
 import { NO_DATA_YET, UNTITLED } from '../wire/null-render.js';
 import { SEAT_CLOCK, derivationLagLine, pictureLagLine, seatClock } from '../wire/age-readout.js';
+import { isAsking } from '../wire/needs-person.js';
 import { deskDrawsCharacter, taskBubble } from './task-bubble.js';
 import { DESK, THINKING, isThinking } from './desk-poses.js';
 import {
@@ -415,6 +416,8 @@ export function deskModel(seat, ages, facts = {}, options = {}) {
         render_state: { value: state, recognised },
         character,
         unconfirmed,
+        // § 5.1's pennant: the seat waits on a person, whether or not its character is at the desk (`awayDesk()` keeps it).
+        asking: !unconfirmed && isAsking(seat),
         pose: desk.pose,
         glyph: recognised ? desk.glyph : `${UNRECOGNISED}: ${state}`,
         lighting: desk.lighting,

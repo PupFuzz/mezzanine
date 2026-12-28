@@ -82,9 +82,10 @@ export function painterRenderer() {
         },
 
         /** Appendix B row 14: the room drawn by `floor/painter.js`, constructed once the art modules have answered. */
-        create({ characters, themes, registry }, { failed, select, ride, clock }) {
+        create({ characters, props, themes, registry }, { failed, select, ride, clock }) {
             painter = createPainter({
                 characters,
+                props,
                 themes,
                 failed,
                 select,

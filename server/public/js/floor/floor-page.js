@@ -672,8 +672,8 @@ export function startFloorPage(document, window, { renderer, route }) {
 
     // Appendix B row 14: the art modules, by the asset route. The screen draws no scene until they have answered; a
     // module that failed is reported as the failed asset it is (§ 9 F14).
-    loadArt().then(({ characters, registry, themes, failed }) => {
-        drawing = renderer.create({ characters, themes, registry }, {
+    loadArt().then(({ characters, props, registry, themes, failed }) => {
+        drawing = renderer.create({ characters, props, themes, registry }, {
             failed: (ids) => {
                 screen.assetsFailed(ids);
                 requestRender();
