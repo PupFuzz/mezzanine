@@ -136,7 +136,7 @@ export function startFloorPage(document, window, { renderer, route }) {
     /** The document element: the layout head script's record of a ride arrival, and the hold it ended (§ 4.5). */
     const html = document.documentElement;
 
-    /** The page's own *Back to the lobby* link — the one source of the cab's lobby stop (§ 4.5). */
+    /** The header's *Mezzanine* link, which leads to the lobby — the one source of the cab's lobby stop (§ 4.5). */
     const lobbyHref = document.querySelector('a.floor-home').href;
 
     /** The browser's timers, as the screen's walks and the ride's one timer use them. */
@@ -364,8 +364,8 @@ export function startFloorPage(document, window, { renderer, route }) {
         say('floor-not-live', failure.sign_in?.label ?? null);
 
         // § 4.6: the floor's name, as the screen carries it; before a floor is composed the heading names the segment
-        // the route was entered on.
-        el('floor-name').textContent = frame.floor === null ? `The floor ${root.dataset.floor}` : frame.floor.name;
+        // the route was entered on. The page header's nav item for this page carries the same name.
+        el('floor-name').textContent = el('nav-floor').textContent = frame.floor === null ? `The floor ${root.dataset.floor}` : frame.floor.name;
 
         // § 6.5: a room with no value is drawn as having none — "unset", never a plausible time.
         const room = frame.room;

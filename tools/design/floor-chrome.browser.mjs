@@ -9,7 +9,7 @@
 //   node tools/design/floor-chrome.browser.mjs --chrome <path>   # or $CHROME
 //
 // ⛔ THE PAGE IS THE SERVED MARKUP: `render-floor-view.php` renders `floor.blade.php` through the layout
-// (no request, session or database), and this file serves it with the shipped
+// (no HTTP request or database), and this file serves it with the shipped
 // `server/public/css/mezzanine.css`. The page's module script is dropped: what is measured is the
 // stylesheet's layout of the view, and the camera reads that same box (`main.js`'s `surface()`).
 //
@@ -22,9 +22,9 @@
 //   against the drawing's bottom: each pair must touch, at every height (the tall-viewport gap card#11045's
 //   review r1 found: a capped drawing left the leftover height empty).
 //   **hint** — the gesture hint's row under the drawing (card#11045 PR-B) is its 24 px, offered or not.
-//   **reveal** — while the drawing stands above its own `min-height`, the first summary's top sits exactly
-//   `--reveal` above the window's bottom edge; at its floor, the drawing is exactly that floor and the
-//   summary sits below the fold, which is the floor's purpose (a room too short to use is worse).
+//   **fold** — while the drawing stands above its own `min-height`, the first section starts exactly at the
+//   window's bottom edge; at its floor, the drawing is exactly that floor and the section sits lower, which
+//   is the floor's purpose (a room too short to use is worse).
 //   **panel** — the drill-down card, opened, starts at or below the camera row's bottom, so the strip and
 //   the camera's controls stay in view while it is open (review r1 MINOR-2).
 //   **fill** — the drawing spans the page's width.
@@ -73,7 +73,7 @@ const RUNS = [
 const PLANTS = {
   gap: ['    min-height: 320px;\n', '    min-height: 320px;\n    max-height: 1200px;\n'],
   hint: ['.floor-hint-row {\n    flex: 0 0 24px;', '.floor-hint-row {\n    flex: 0 0 40px;'],
-  reveal: ['    min-height: calc(100dvh - var(--reveal));', '    min-height: calc(100dvh - 2 * var(--reveal));'],
+  fold: ['    min-height: 100dvh;', '    min-height: calc(100dvh - 56px);'],
   panel: ['.floor-stage > #floor-panel {\n    top: 12px;', '.floor-stage > #floor-panel {\n    top: -120px;'],
   fill: ['#floor-drawing {\n    flex: 1 1 0;', '#floor-drawing {\n    width: 60% !important;\n    flex: 1 1 0;'],
   surface: ['.floor-hint-row {\n    flex: 0 0 24px;', '.floor-hint-row {\n    flex: 0 0 24px;\n    margin-bottom: 8px;'],
@@ -112,7 +112,6 @@ const MEASURE = (notices) => `(() => {
   return {
     vh: innerHeight,
     vw: document.documentElement.clientWidth,
-    reveal: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--reveal')),
     min: parseFloat(getComputedStyle(drawing).minHeight),
     drawing: box(drawing),
     section: box(document.querySelector('.floor-section')),
@@ -139,12 +138,12 @@ function defects(m, run) {
     out.push(['hint', `${at}: the hint's row is ${m.hint.height} px, not 24`]);
   }
 
-  if (m.drawing.height > m.min + 0.5 && !near(m.section.top, m.vh - m.reveal)) {
-    out.push(['reveal', `${at}: the first section starts ${(m.vh - m.section.top).toFixed(1)} px above the window's bottom, not --reveal (${m.reveal})`]);
+  if (m.drawing.height > m.min + 0.5 && !near(m.section.top, m.vh)) {
+    out.push(['fold', `${at}: the first section starts ${(m.vh - m.section.top).toFixed(1)} px above the window's bottom, not at it`]);
   }
 
   if (m.drawing.height < m.min - 0.5) {
-    out.push(['reveal', `${at}: the drawing is ${m.drawing.height} px, under its own floor ${m.min}`]);
+    out.push(['fold', `${at}: the drawing is ${m.drawing.height} px, under its own floor ${m.min}`]);
   }
 
   if (m.panel.top < m.camera.bottom - 0.5) {

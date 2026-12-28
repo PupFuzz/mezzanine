@@ -82,7 +82,7 @@
  *                                               //  civil time for the sky, as the floor's
  *      "floor.route": "2d" | "3d"               // the page's route kind, as `floor-page.js` hands it — the
  *                                               //  kind of the cab's floor stops' routes (§ 4.5); absent, `2d`
- *      "floor.lobby_href": "<url>"              // the floor page's own *Back to the lobby* link's href,
+ *      "floor.lobby_href": "<url>"              // the page header's *Mezzanine* link's href,
  *                                               //  handed to the screen as the page hands it (§ 4.5's
  *                                               //  ride, card#11795) — the cab's lobby stop
  *      "floor.ride": [ { "at_ms": N, "act": "ride" | "entered" | "shut" | "choose", "key": "<floor>"|null

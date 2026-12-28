@@ -22,13 +22,13 @@
  * classes and ids, and on headings, summaries and controls.
  *
  * ⛔ THE FLOOR's DRAWING HEIGHT IS ONE MECHANISM, A FLEX COLUMN: on the floor page `main` is a column at
- * least `100dvh − --reveal` tall, and the room's stage (`#floor-drawing`, the gesture hint's row under it,
+ * least `100dvh` tall, and the room's stage (`#floor-drawing`, the gesture hint's row under it,
  * and the drill-down card over both) takes ALL the height the chrome above it leaves (the header, the
  * strip, any banner, statement or notice shown, the camera row), the drawing never less than its own
  * `min-height` and with NO ceiling — a ceiling left the rest of a tall window empty between the room and
  * the sections (card#11045 review r1). The sections below the room hang from the column's bottom edge,
- * which is the stage's, so the first section's summary touches the hint's row under the drawing and shows
- * `--reveal` above the window's bottom edge whenever the drawing is above its floor. `tools/design/floor-chrome.browser.mjs` measures both on a rendered page.
+ * which is the stage's, so the first section's summary touches the hint's row under the drawing and starts at
+ * the window's bottom edge whenever the drawing is above its floor. `tools/design/floor-chrome.browser.mjs` measures both on a rendered page.
  * The camera's surface is the drawing's own box (`main.js`'s `surface()`, re-read by a `ResizeObserver`
  * on the drawing), so the chrome growing or shrinking is a resize of the drawing the camera sees.
  *
@@ -159,7 +159,6 @@
     --header-h: 56px;
     --gutter: clamp(12px, 2.5vw, 24px);
     --radius: 10px;
-    --reveal: 56px;
 }
 
 /* ── The shell — every page ──────────────────────────────────────────────────────────────────── */
@@ -199,16 +198,6 @@ main > :not(.app-header) {
     box-sizing: border-box;
     background: var(--panel);
     border-bottom: 1px solid var(--line);
-}
-
-.app-header h1 {
-    margin: 0;
-    margin-right: auto;
-    font-family: var(--face-display);
-    font-size: 22px;
-    font-weight: 700;
-    color: var(--lamp);
-    letter-spacing: 0.01em;
 }
 
 h2,
@@ -364,6 +353,206 @@ main > form:has(label) {
 
 main > form:has(label) input:not([type="checkbox"]):not([type="radio"]) {
     width: 100%;
+}
+
+/* ── The page header — the brand, the nav and the account menu, on every page ─────────────────── */
+
+/* Off the top of the page until the keyboard reaches it. */
+.skip-link {
+    position: absolute;
+    z-index: 40;
+    top: 8px;
+    left: var(--gutter);
+    padding: 6px 14px;
+    border-radius: var(--radius);
+    background: var(--lamp);
+    transform: translateY(-300%);
+}
+
+.skip-link,
+.skip-link:visited {
+    color: var(--state-ink);
+}
+
+.skip-link:focus {
+    transform: none;
+}
+
+/* The skip link's target is a place, not a control. */
+#page:focus {
+    outline: none;
+}
+
+.brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-right: 10px;
+    font-family: var(--face-display);
+    font-size: 21px;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    text-decoration: none;
+}
+
+.brand > svg {
+    width: 24px;
+    height: 24px;
+}
+
+.brand-shade {
+    fill: var(--lamp);
+}
+
+.brand-stand {
+    fill: var(--lamp-dim);
+}
+
+.app-nav {
+    display: flex;
+    gap: 4px;
+    min-width: 0;
+    margin-right: auto;
+    font-size: 14.5px;
+}
+
+.app-nav a {
+    box-sizing: border-box;
+    min-width: 0;
+    max-width: 24ch;
+    height: 34px;
+    padding: 0 13px;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    overflow: hidden;
+    color: var(--ink);
+    font-weight: 600;
+    line-height: 32px;
+    text-decoration: none;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.app-nav a:hover {
+    border-color: var(--line);
+}
+
+.app-nav a[aria-current="page"] {
+    border-color: var(--lamp-dim);
+    background: var(--panel-2);
+    color: var(--lamp);
+}
+
+.account-menu {
+    position: relative;
+}
+
+.account-menu > summary {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    box-sizing: border-box;
+    height: 34px;
+    padding: 0 13px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--panel-2);
+    font-size: 14px;
+    cursor: pointer;
+    list-style: none;
+}
+
+.account-menu > summary::-webkit-details-marker {
+    display: none;
+}
+
+.account-menu > summary:hover,
+.account-menu[open] > summary {
+    border-color: var(--lamp-dim);
+}
+
+.account-menu > summary > span {
+    max-width: 220px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.account-menu > summary::after {
+    content: "\25BE" / "";
+    color: var(--dim);
+}
+
+/* Over the floor's drill-down and under its sign-in prompt. */
+.account-menu-card {
+    position: absolute;
+    z-index: 25;
+    top: calc(100% + 8px);
+    right: 0;
+    box-sizing: border-box;
+    width: 270px;
+    padding: 8px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--panel);
+    box-shadow: 0 16px 48px rgb(0 0 0 / 0.5);
+    font-size: 14px;
+}
+
+.account-menu-card > p {
+    margin: 4px 10px 8px;
+    color: var(--dim);
+    font-size: 13px;
+}
+
+.account-menu-card a,
+.account-menu-card button {
+    display: flex;
+    align-items: center;
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 38px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: var(--ink);
+    text-decoration: none;
+}
+
+.account-menu-card a:hover,
+.account-menu-card button:hover {
+    background: var(--panel-2);
+}
+
+.account-menu-card button[type="submit"] {
+    margin: 0;
+}
+
+.account-menu-card > form {
+    margin-top: 6px;
+    padding-top: 6px;
+    border-top: 1px solid var(--line);
+}
+
+/* The brand and the account share the first row, the nav takes the second and the floor's counts the third. */
+@media (max-width: 600px) {
+    .app-header {
+        padding-block: 8px;
+    }
+
+    .brand {
+        margin-right: auto;
+    }
+
+    .account-menu > summary > span {
+        max-width: 30vw;
+    }
+
+    .app-nav {
+        flex-basis: 100%;
+        order: 2;
+    }
 }
 
 /* ── The console ─────────────────────────────────────────────────────────────────────────────── */
@@ -696,7 +885,7 @@ main > section.lobby {
 .page-floor main {
     display: flex;
     flex-direction: column;
-    min-height: calc(100dvh - var(--reveal));
+    min-height: 100dvh;
     padding-bottom: 0;
 }
 
@@ -721,7 +910,7 @@ main > section.lobby {
     flex: 0 0 auto;
 }
 
-/* The header's floor half: the building's counts and the way to the lobby. */
+/* The header's floor half: the building's counts. */
 .floor-counts {
     margin: 0;
     font-family: var(--face-mono);
@@ -854,8 +1043,7 @@ main > section.lobby {
     content: "\2922" / "";
 }
 
-#floor-camera > .pill:not(.floor-route-pill)::before,
-.floor-home::before {
+#floor-camera > .pill:not(.floor-route-pill)::before {
     content: "\2302" / "";
 }
 
@@ -1556,10 +1744,6 @@ main > section.lobby {
         display: inline;
     }
 
-    .app-header h1 {
-        font-size: 18px;
-    }
-
     .floor-counts {
         flex-basis: 100%;
         order: 3;
@@ -1571,8 +1755,7 @@ main > section.lobby {
     }
 
     #floor-camera > #floor-fit,
-    #floor-camera > .pill:not(.floor-route-pill),
-    .app-header > .floor-home {
+    #floor-camera > .pill:not(.floor-route-pill) {
         width: 34px;
         justify-content: center;
         padding: 0;
@@ -1580,8 +1763,7 @@ main > section.lobby {
     }
 
     #floor-fit::before,
-    #floor-camera > .pill:not(.floor-route-pill)::before,
-    .floor-home::before {
+    #floor-camera > .pill:not(.floor-route-pill)::before {
         margin: 0;
         font-size: 16px;
     }

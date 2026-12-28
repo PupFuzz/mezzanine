@@ -36,7 +36,7 @@
         discrepancy check is the protocol's — this page fetches no snapshot of its own.
     --}}
     <section id="lobby" class="lobby" aria-labelledby="lobby-heading" data-lobby-href="{{ route('dashboard') }}">
-        <h2 id="lobby-heading">Lobby</h2>
+        <h2 id="lobby-heading" class="visually-hidden">Lobby</h2>
 
         {{-- § 9 F8: "a full-width banner", above everything else on the page. --}}
         <p id="lobby-banner" role="alert" hidden></p>
@@ -165,23 +165,4 @@
         the committed files as they are, so a page depends on no build output.
     --}}
     <script type="module" src="{{ \App\Support\PublicAsset::url('js/lobby/main.js') }}"></script>
-
-    <p>Signed in as {{ auth()->user()->email }}, with a confirmed second factor.</p>
-
-    {{-- The console is reachable from here rather than by knowing its URL (card#9070), for the
-         accounts that may open it (card#9415): an observer would only be shown a 403. --}}
-    @can('operate')
-        <p><a href="{{ route('admin.index') }}">Admin console</a></p>
-    @endcan
-
-    {{-- And the recovery codes from here, for the same reason (card#9077): a page nobody can find
-         is the same defect as a page that does not exist, which is how the codes came to be stored,
-         accepted at the challenge, and never once displayed. The same page hosts the move to a new
-         authenticator (card#9471) and the remembered browsers (card#12186). --}}
-    <p><a href="{{ route('two-factor.codes') }}">Two-factor recovery codes, authenticator and remembered browsers</a></p>
-
-    <form method="POST" action="{{ route('logout') }}">
-        @csrf
-        <button type="submit">Sign out</button>
-    </form>
 @endsection

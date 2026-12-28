@@ -75,12 +75,13 @@ class Floor3dPageWiringTest extends TestCase
         $this->assertStringContainsString('data-seat="aimla-pm"', $html);
         // A ride begun on a 3-D floor arrives on one (§ 4.5), so the route declares the arrival hold the 2-D floor does.
         $this->assertMatchesRegularExpression('/<html\b[^>]*\bdata-ride-reveals\b/', $html);
-        // The two floor pages link each other, and each links the lobby.
+        // The two floor pages link each other, and each links the lobby, from the page header's nav.
         $flat = $this->page('/floor/aimla');
         $this->assertMatchesRegularExpression('#<a class="pill floor-route-pill" href="[^"]*/floor/aimla">2D</a>#', $html);
         $this->assertMatchesRegularExpression('#<a class="pill floor-route-pill" href="[^"]*/floor/aimla/3d">3D</a>#', $flat);
-        $this->assertMatchesRegularExpression('#<a class="pill" href="[^"]*">Lobby</a>#', $html);
-        $this->assertMatchesRegularExpression('#<a class="pill" href="[^"]*">Lobby</a>#', $flat);
+        $lobby = '#<nav class="app-nav"[^>]*>\s*<a href="'.preg_quote(route('dashboard'), '#').'"\s*>Lobby</a>#';
+        $this->assertMatchesRegularExpression($lobby, $html);
+        $this->assertMatchesRegularExpression($lobby, $flat);
     }
 
     /** The building view is retired: its address leads to the lobby, and neither floor page nor the lobby links it. */

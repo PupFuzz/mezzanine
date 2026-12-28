@@ -406,7 +406,7 @@ class RememberedBrowserSettingsTest extends TestCase
         $this->actingAs($this->enrolled())
             ->get('/dashboard')
             ->assertOk()
-            ->assertSee('remembered browsers')
+            ->assertSee('Remembered browsers')
             ->assertSee(route('two-factor.codes'));
     }
 }

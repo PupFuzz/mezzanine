@@ -95,8 +95,8 @@
 
     {{--
         The camera row: the floor's name, and Appendix B row 15's camera controls — zoom in and out
-        about the drawing's centre, the fit-floor control and the whole-building link, shown only while
-        the drawn floor is. OUTSIDE the drawing, so no control ever covers a desk at fit (card#11045).
+        about the drawing's centre and the fit-floor control, shown only while the drawn floor is.
+        OUTSIDE the drawing, so no control ever covers a desk at fit (card#11045).
     --}}
     <div class="floor-camera-row">
         <h2 id="floor-name">The floor {{ $floor }} — waiting for the building layout</h2>
@@ -104,7 +104,6 @@
             <button type="button" id="floor-zoom-in" hidden>Zoom in</button>
             <button type="button" id="floor-zoom-out" hidden>Zoom out</button>
             <button type="button" id="floor-fit" hidden>Fit the floor</button>
-            <a class="pill" href="{{ url('/') }}">Lobby</a>
             {{--
                 The other drawing of THIS floor (card#13033 stage 2, the operator's answer Q3 A: the 3-D floor beside
                 the 2-D page first): *3D* from the 2-D page, *2D* back from the 3-D one.

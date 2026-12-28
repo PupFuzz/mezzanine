@@ -2,15 +2,18 @@
 
 /**
  * Prints the floor page's HTML — `server/resources/views/floor.blade.php` rendered through the shared
- * layout, exactly the markup the route serves, with no request, session or database behind it — for
+ * layout, exactly the markup the route serves, with no HTTP request or database behind it — for
  * `floor-chrome.browser.mjs` to lay out under the served stylesheet. A copy of the markup in that tool
  * would be the copy that drifts from the view (card#11045).
  *
  * `floor-ride.browser.mjs` (card#11795) also needs the pages a ride lands on or passes through, each the
  * same way — through the layout, whose head script and inline style ARE what that tool measures: the lobby
- * (`dashboard`), the sign-in page (`login`) and a console page (`console`). Those views read the signed-in
- * user and the session, so an in-memory operator and an array-store session stand behind them; nothing is
- * written anywhere.
+ * (`dashboard`), the sign-in page (`login`) and a console page (`console`).
+ *
+ * The page header reads the signed-in user, the route and the session, so each view is rendered at its own
+ * address with an array-store session, for an in-memory viewer whose second factor is enrolled: an operator,
+ * an observer on the floor pages (whose panel then carries no compose block), nobody on the sign-in page.
+ * Nothing is written anywhere.
  *
  * `seat-token-file.selftest.mjs` (card#12571) needs the Seat tokens page's ISSUE RESPONSE, the one page
  * that carries a plaintext token and the *Save token file* button: `tokens-issued [<app.url>]` renders it
@@ -43,14 +46,17 @@ view()->share('errors', new ViewErrorBag);
 
 $which = $argv[1] ?? 'floor';
 
-if (! in_array($which, ['floor', 'floor3d'], true)) {
-    $user = new User(['email' => 'viewer@example.test']);
-    $user->role = User::OPERATOR;
-    auth()->setUser($user);
+$path = ['floor' => '/floor/aimla', 'floor3d' => '/floor/aimla/3d', 'dashboard' => '/dashboard', 'login' => '/login'][$which] ?? '/admin';
+$request = Request::create($path);
+$request->setLaravelSession($app['session']->driver('array'));
+$request->setRouteResolver(static fn () => $app['router']->getRoutes()->match($request));
+$app->instance('request', $request);
 
-    $request = Request::create('/');
-    $request->setLaravelSession($app['session']->driver('array'));
-    $app->instance('request', $request);
+if ($which !== 'login') {
+    $user = new User(['email' => 'viewer@example.test']);
+    $user->role = str_starts_with($which, 'floor') ? User::OBSERVER : User::OPERATOR;
+    $user->two_factor_confirmed_at = now();
+    auth()->setUser($user);
 }
 
 echo match ($which) {

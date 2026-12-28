@@ -55,7 +55,7 @@ class MfaGateTest extends TestCase
         $this->actingAs($this->enrolled())
             ->get('/dashboard')
             ->assertOk()
-            ->assertSee('confirmed second factor');
+            ->assertSee('Second factor confirmed');
     }
 
     // ── GATE 2 — the feed's stream (it replaced the websocket handshake on card#9300) ─────

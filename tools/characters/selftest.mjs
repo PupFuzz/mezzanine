@@ -344,8 +344,8 @@ check(lapFaults.frame.length === 0, `every laptop's ink is inside the intern's f
 // still shows `LAP_MARGIN` past the laptop on both sides. A slimmer species may be covered edge to edge.
 // THE LOWEST LINE: under a 16:10 lid if the feet allow it, and never down to the feet — the laptop's lowest ink stays at
 // or over the highest foot ink any intern draws.
-// `LAP_FIT` is the fit zoom the margin is measured at — the 1,280 × 800 reference window's (FLOOR.md § 13 row 84's
-// 0.6701, the figure the coordinator's brief states as 0.67) — and one CSS pixel there is the intern's 108 units over its
+// `LAP_FIT` is the fit zoom the margin is measured at — the 1,280 × 800 reference window's when the laptop was drawn
+// (FLOOR.md § 13 row 84's 0.6701, the figure the coordinator's brief states as 0.67) — and one CSS pixel there is the intern's 108 units over its
 // `CHIBI_STOOL.w` floor pixels, over the zoom.
 const LAP_FIT = 0.67;
 const LAP_MARGIN = C.SEAT_RECT.w / C.CHIBI_STOOL.w / LAP_FIT;
