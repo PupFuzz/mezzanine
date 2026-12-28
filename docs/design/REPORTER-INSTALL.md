@@ -375,11 +375,9 @@ build ([§ 3.1](#31-fleet-reporterinstalljs)); it re-applies that seat's own hoo
 update touching `hooks` or `supervisor` needs a run per seat, and a run from a profile holding no seat refuses unless
 `--seat` names one.
 
-**`install.sh` becomes a shim** (Q5): it `exec`s `node install.js "$@"`, except that `--set-token` is
-refused naming `--token-file`, because the mode's meaning changed. It ships with the reporter minor
-that ships `install.js` — `0.6.0` if no other minor lands first (`REPORTER_VERSION` reads `0.5.0` at
-`188e5fce`, `fleet-reporter.js:70`, and the `supervisor` touch makes this a minor) — and is removed in
-the reporter minor after it; the shipping version's `UPDATES.md` row names both numbers.
+**`install.sh` became a shim** (Q5), which ran `install.js` with the same arguments and refused `--set-token`
+naming `--token-file`. It shipped with reporter `0.6.0` and is gone from `0.11.4` on: `node install.js` is the one
+command.
 
 ## 4. The token-file contract
 
@@ -594,7 +592,6 @@ changes `bin/reporter-version-guard.py` shows by hand that it still fails on the
 | R-all-24 | `arrival` judges only the batches accepted during the run (card#12514): a seat whose `state.json` counts `batches_ok` 5 at the run's start and no batch during it ⇒ `NOT ARRIVED`, `rc=2`, after the whole wait, naming both counts; the same seat whose count rises during the run ⇒ `events arrive`, `rc=0`; a count that falls to a non-zero value (the flusher replaced the entry) ⇒ `rc=0`; a `state.json` that cannot be read at the start ⇒ named, and the total judged alone | all |
 | R-all-25 | several seats on one account (card#13118, plan-13117 § 8.4's T19): the first seat installed in `~/.claude`, a second added with `--claude-config-dir` ⇒ its config, token and spool under `seats/<seat_id>/`, its profile recorded, the profile checklist printed, its hooks in that profile naming its config (quoted, through a home holding a space, on `win32`), its own crontab block or launchd label; the first seat's config, `~/.claude/settings.json`, supervisor entry and flusher pid unchanged after the add, after a re-check of either seat (the crontab byte-identical — a plant that appends rather than rewrites in place reds it) and after the second seat's removal; each seat's `PreToolUse` command, run through the shell (`cmd` on `win32`), reaches the site under its own token and never the other's; `selftest` and `holder` read both; a second seat into the same profile, a new seat into a profile whose copied `settings.json` runs the first seat's `statusLine` or hook (refused at `prereqs`, the token file left in place — a plant without that check refuses only at `hooks`, after the file is taken), a bare `--uninstall`, and the first seat's uninstall while another remains ⇒ refused, nothing removed; the further seat's uninstall keeps the artifact; a plant of the pre-card recursive remove takes the other seat's config, and one removing the artifact with any seat takes it; a seat-less account under `CLAUDE_CONFIG_DIR=<home>/.claude-a` ⇒ the per-seat paths and a suffixed label, `~/.claude` untouched; a further seat's table carries no `COORD_CONFIG` cached by the first seat's run (a plant copying it reds). The hook-respawn and crontab-line selector legs, each with its RED, are `fleet-reporter.selftest.py` § 31 (lin) | all |
 | R-all-26 | the stop's bound is read from the installed artifact's text: over this build it is `K.FLUSH_MS + K.REQUEST_MS × 17`; an artifact whose drain loop is worded another way ⇒ `NOTHING SENT` and the flusher left running; an upgrade over the previous release's running flusher stops it, ends `INSTALLED`, the holder on this build | all |
-| R-all-15 | `install.sh --set-token …` ⇒ refused naming `--token-file`, nothing run; `install.sh` with any other arguments ⇒ `install.js` runs with them | lin mac |
 | R-win-4 | a roaming profile (stub `roaming true`) ⇒ refused by name before anything is written, as W1 does today (`INSTALL-LINUX.md:2401-2402`) | win |
 | R-all-8 | hooks: the user's entries and every other key survive byte-equal; the path quoted on win; `todo-tools` set/kept with its marker; board identity from the stub board | all |
 | R-all-9 | rotation: a v3 file matching no site ⇒ refused with the listing, config byte-equal; matching B with `--site-name A` ⇒ refused; matching B alone, or by a URL differing only in case or a trailing slash ⇒ B rotated and A untouched; mismatched `seat_id` ⇒ refused; ⭐ card#13117: a v2 file naming another room for this seat ⇒ B rotated, every other key unchanged | all |

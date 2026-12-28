@@ -649,7 +649,7 @@ rc=0`, and each site's `installed <v>, server current <v>: current`. Reply to th
 
 **The two layouts that exist upgrade with no migration**, because both are D1's paths:
 
-- **A Linux seat installed by `install.sh`**: artifact, config, spool, attempt directories, the `todo-tools-set`
+- **A Linux seat installed by `install.sh`**, the installer before `install.js`: artifact, config, spool, attempt directories, the `todo-tools-set`
   marker and the crontab block are where `install.js` writes them. The first run compares and installs the artifact,
   reads `already wired: nothing applied`, rewrites the crontab block in place to the current line, stops the flusher
   so that line starts the next one, and ends `INSTALLED`. The old attempt directories stay until `--uninstall`.
@@ -657,10 +657,6 @@ rc=0`, and each site's `installed <v>, server current <v>: current`. Reply to th
   `%APPDATA%\fleet-reporter\config.json`, `%LOCALAPPDATA%\fleet-reporter-state`, a `settings.json` in the quoted
   forward-slash form. The first run compares and installs, finds every hook wired by the parsed comparison and
   leaves `settings.json` byte-equal, re-checks the ACLs and starts the flusher.
-
-**`install.sh` is a shim for one release** (the operator's ruling, Q5): it runs `install.js` with its arguments,
-and refuses `--set-token`, naming `--token-file`, because that mode's meaning changed. It ships with reporter
-`0.6.0` and is removed in `0.7.0`.
 
 ## Rotating a site's token
 
