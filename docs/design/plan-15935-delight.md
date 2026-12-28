@@ -219,7 +219,7 @@ symbol to read and leaves the character doing nothing. The goal is that the char
 character at the desk is the main agent, which is why the bubble reads `step` (`task-bubble.js:30-32`). The
 act therefore reads `step` first. It reads `action` second and only behind a scope test
 ([§ 4.1](#41-the-act-table), *the agent's own tool*), because `step` alone loses a command the agent is still
-running. A helper's call is never drawn as the agent's own: it is drawn on a folder, in the helper form
+running. A helper's call is never drawn as the agent's own: it is drawn with the folder's tab, in the helper form
 (row 14).
 
 **Rejected — a tool on every helper** (`subagents[].tool_name`, written by the fold beside
@@ -263,7 +263,7 @@ outranks every act. In priority order, first match wins:
 | 11 | … `TodoWrite`, `TaskCreate`, `TaskUpdate`, `TaskList` | A3 | `plan` | a clipboard gaining a tick; eyes down | the clipboard |
 | 12 | … `AskUserQuestion` | A3 | `question` | **nothing moves**: a card with a question mark stands on the desk, the character sits still and looks out at the viewer | the same |
 | 13 | … any other tool, every `mcp__*` one included | A3 | `tool` | a toolbox with a wrench that tips; eyes on the monitor | the toolbox |
-| 14 | `working`, no own tool, **a helper's command is open** (below) | A3 | `delegate`, with the helper's act | the folder lying still, and on it the prop of the helper's command, moving as that prop moves; eyes on its helpers | the folder and the prop's still form; eyes on the helpers |
+| 14 | `working`, no own tool, **a helper's command is open** (below) | A3 | `delegate`, with the helper's act | the prop of the helper's command, at its full size and moving as that prop moves, with a small folder as a tab at its lower left corner; eyes on its helpers | the prop's still form and the folder tab; eyes on the helpers |
 | 15 | `working`, no own tool, no helper's command open, `subagents_open >= 1` | A3 | `delegate` | the folder alone, sliding toward the couch; eyes on its helpers | the folder; eyes on the helpers |
 | 16 | `working`, anything else | A3 | `work` | today's working face, nothing on the desk | the same |
 
@@ -276,8 +276,8 @@ outranks every act. In priority order, first match wins:
 
 **A helper's command is open**, the one input of row 14, when `action` is non-null, it is a helper's call —
 `action.agent_scope === 'subagent'`, or `action.parent_call_id` is non-null — and its tool is neither `Agent`
-nor `Task`. The helper's act is that tool's act by rows 6 to 13: a helper running `Bash` puts the terminal
-card on the folder, a helper reading puts the book there. The helper test is the one the monitor's
+nor `Task`. The helper's act is that tool's act by rows 6 to 13: a helper running `Bash` shows the terminal
+card with the folder tab, a helper reading shows the book with it. The helper test is the one the monitor's
 *this is a helper's call* marker already makes (`monitor()` in `desk/desk-render.js`, its `subagent_call`
 member); `work-act.js` exports it as `isHelperCall(action)` and `monitor()` calls that, so the two cannot
 disagree.
@@ -294,24 +294,29 @@ What the desk shows in each case the owner's answer raises:
 
 | Case | Wire | The desk |
 |---|---|---|
-| a helper starts a command | `action` becomes that call | row 14: the folder and that command's prop |
+| a helper starts a command | `action` becomes that call | row 14: that command's prop with the folder tab |
 | the newest helper's command ends while others still run a command | `action` falls to the next newest open call, another helper's | row 14 with that helper's prop, after the dwell ([§ 4.2](#42-minimum-display-time--the-act-dwell)) |
 | every helper is between commands, or none has reported one yet | `action` is the dispatch call itself (`Agent` or `Task`, the main agent's), `subagents_open >= 1` | row 15: the folder alone. A helper that is thinking and a helper that has not started are one picture: the wire does not tell them apart |
 | the agent itself starts a command while helpers run | `step.open` is true | rows 6 to 13: the agent's own act. Its own work outranks its helpers' |
-| the last helper returns and the agent thinks | `open_calls == 0`, `open_turn` | row 5: it leans back at once; the folder and prop stand still for what is left of their dwell, then go |
-| the seat turns `blocked` while helpers run | `render_state` is `blocked` | row 2: the pennant, and no prop |
+| the last helper returns and the agent thinks | `open_calls == 0`, `open_turn` | row 5: it leans back at once; the prop and its tab stand still for what is left of their dwell, then go |
+| a helper's command waits for a person's permission | `render_state` is `blocked`: the reporter opens the request for the session, whichever agent's command raised it (`openAttention()` in `fleet-reporter/fleet-reporter.js` reads no agent) | row 2: the pennant, and no prop — **until any other command of that session finishes** (the next row) |
+| a second helper's command finishes while the first still waits for permission | the request is resolved and `render_state` returns to `working`; `action` may be the waiting command | **row 14 with a moving prop over a command that is waiting for a person, and no pennant.** This is the early clearing recorded on card#16008, and its fix lives there ([§ 4.6](#46-the-waiting-signal)) |
+| a dispatch has run for more than 60 minutes and its helper is between commands | the server closed the dispatch call at its ceiling, so `open_calls` is 0 and `subagents_open` no longer counts the helper | row 5 if the agent's turn is open: it leans back. If the turn has ended the seat is `unknown` (row 3). The next helper command brings row 14 back |
 
 Notes that make the table one answer rather than several:
 
-- **Row 14 does not ask for `subagents_open >= 1`.** An open call carrying a helper's label is itself the
-  delivered fact that a helper is at work. In the first sample
-  ([§ 13](#before-anything-is-built-measure-how-often-an-act-would-show)) every working seat with a call
-  open and no own tool had a helper out (`work` was 0 of 1335).
+- **Row 14 does not ask for `subagents_open >= 1`, and on a real seat it must not.** The server closes a
+  dispatch call 60 minutes after it opened (`ORPHAN_DISPATCH_MS` in `server/app/Fold/Projector.php`; the
+  sweep's `orphanCloses()`), while the helper it launched works on. On the seat of the second sample
+  ([§ 13](#before-anything-is-built-measure-how-often-an-act-would-show)) 52 of 450 dispatches ran longer
+  than that, and in 21316 of 63614 moments with a helper's command open no dispatch call was open. A
+  `subagents_open` test would blank the desk in a third of the moments row 14 is for. An open call carrying
+  a helper's label is itself the delivered fact that a helper is at work.
 - **A helper's `AskUserQuestion` is still**, for row 12's reason, and a helper's own dispatch (`Agent` or
   `Task` carrying a helper's label) shows the folder alone: row 15 takes it.
 - **The bubble and the prop can name different commands, and both are right.** The bubble speaks the main
-  agent's `step` — often *Last: …* while it waits. The prop on the folder is a helper's. The folder is what
-  says whose it is; the bubble's text is not changed.
+  agent's `step` — often *Last: …* while it waits. The prop with the folder tab is a helper's. The tab and the
+  `watching` face are what say whose it is; the bubble's text is not changed.
 - **Rows 14 and 15 are one act, `delegate`.** The pose, the `watching` face, the 3-D clip and the held row
   (A3) are the same in both; only the slot's drawing differs. The model carries `act: 'delegate'` and a second
   member, `helper_act`, which is the helper's act in row 14 and `null` everywhere else.
@@ -344,7 +349,9 @@ Notes that make the table one answer rather than several:
   row). With `open_calls == 0` no call is open, so the order only matters for a malformed object.
 - **`blocked` outranks everything a working seat could show**, including a command that was approved and is
   running: the server keeps the seat `blocked` until the request resolves (`FLEET-STATE.md § 4.11`, *`step.asked`
-  is not …*). The floor follows the server and does not second-guess it.
+  is not …*). The floor follows the server and does not second-guess it. **A request can resolve before it is
+  answered**, when the session has more than one command open ([§ 4.6](#46-the-waiting-signal), *its
+  limit*); the floor follows the server there too, and shows `working`.
 - **An act never changes whether motion is drawn**, except row 12 and a helper's `AskUserQuestion` in
   row 14, which are still by definition. `permitted`
   (`desk-render.js:403`) decides the rest, as today. A lagging, mis-configured or stilled desk shows the
@@ -371,11 +378,11 @@ flicker. What is bound is **the prop only**:
   character can have the last command's prop still on its desk.
 - **A prop moves only while its act is the held object's act.** A kept prop whose command has ended is drawn
   in its still form (frame A). Motion says *doing this now*; a still prop says *just did*.
-- **In rows 14 and 15 the prop is the whole slot's drawing**: the folder alone, or the folder with one
-  helper prop on it. The keeper compares the pair (`act`, `helper_act`), so a change from one helper's command
+- **In rows 14 and 15 the prop is the whole slot's drawing**: the folder alone, or one helper prop with
+  the folder tab. The keeper compares the pair (`act`, `helper_act`), so a change from one helper's command
   to another's is a change of prop and waits its dwell like any other. Helpers' commands can change as fast as
-  the agent's own; with several helpers out they overlap, and the dwell is what keeps the folder's prop from
-  flickering. A kept helper prop is still, as any kept prop is: with the folder still under it, nothing in the
+  the agent's own; with several helpers out they overlap, and the dwell is what keeps the helper's prop from
+  flickering. A kept helper prop is still, as any kept prop is: with the tab still beside it, nothing in the
   slot moves until the next prop is drawn.
 - **Only the newest waiting prop is kept.** If three acts arrive inside one dwell, the first prop is shown
   for its 2 s and the third next; the second is never drawn. There is no queue, so the desk is never more
@@ -422,14 +429,16 @@ places every prop. Each moving prop is **two drawings**; the first is the still 
 | `question` | a standing card with a question mark | — (it never moves) |
 | `tool` | a toolbox, a wrench lying | the wrench tipped |
 | `delegate` | a folder | the folder a few units toward the couch, a short dash behind it |
-| `delegate` with a helper's act | the folder's frame A at the slot's lower left, and over its upper right the helper act's frame A at 0.6 of its size | the same folder, and the helper act's frame B at 0.6 |
+| `delegate` with a helper's act | the helper act's frame A at its full size, and over the slot's lower left corner the folder's frame A at 0.4 of its size | the helper act's frame B, and the same tab |
 | pennant ([§ 4.6](#46-the-waiting-signal)) | a pole and a pennant | the pennant's other wave |
 | in-tray ([§ 4.8](#48-context-filling--the-in-tray)) | four static levels | — |
 
 The helper form is **composed, not drawn**: the painter places two fragments `ACT_PROPS` already holds, so it
-adds no art and no asset. A helper's `question` has one frame and never moves. At 0.6 a prop is about 16 px
-wide at the floor's natural size, which is the smallest thing this plan draws; whether it reads is seen only
-on a real floor ([§ 12](#12-what-could-falsify-this-and-what-is-not-defended)).
+adds no art and no asset. A helper's `question` has one frame and never moves. The helper's prop
+keeps the whole slot because the slot is already small: at whole-floor zoom a character's 67.5-unit rect is
+drawn about 40 px wide, so the 26-unit slot is about 15 px and a prop at 0.6 of it would be about 9. The tab
+is then about 6 px, the smallest thing this plan draws. It only has to be seen to be there, not read; whether
+it is, is seen only on a real floor ([§ 12](#12-what-could-falsify-this-and-what-is-not-defended)).
 
 They live in one new asset file, `resources/floor/acts.js`, exporting `ACT_PROPS` — each prop as its SVG
 fragments and its box — with one row in `docs/ATTRIBUTION.md` (`origin: first-party`, `MIT`, this
@@ -461,8 +470,9 @@ face.
 - The scene emits one element of kind `act-prop` per desk that draws a prop; the painter draws it as two
   `<image>` elements and steps them on **the one 250 ms interval it already runs** for held loops
   (`floor/painter.js`, the `setInterval` in `paint()`) — the same list, no new timer. In row 14 the element
-  names two props: the painter draws the folder's frame A as one more `<image>` in the same rect, and the
-  helper act's two frames scaled to 0.6 inside it; only the helper act's frames step. A prop whose desk has
+  names two props: the painter draws the helper act's two frames filling the rect, as it draws any act, and
+  the folder's frame A as one more `<image>` at 0.4 over the rect's lower left corner; only the helper act's
+  frames step. A prop whose desk has
   `motion: false`, or which is kept past its command ([§ 4.2](#42-minimum-display-time--the-act-dwell)), gets
   frame A only.
 - **A dwell's end swaps the prop's two `href`s in place; it does not repaint.** Every `paint()` builds the
@@ -495,7 +505,7 @@ face.
   (`TheThreeDFloorsClockIsSetNotAccumulatedTest`) are unchanged.
 - The prop is a **label** beside the body, the z's class (`floor3d/body-paint.js:15-16`): one element per
   desk holding the prop's SVG, its two frames swapped by `data-frame` on the clock's step. In row 14 the one
-  label holds the composed drawing, the folder and the helper's prop; it is still one label. It draws no
+  label holds the composed drawing, the helper's prop and the folder tab; it is still one label. It draws no
   canvas call. In the label cull (`floor3d/label-cull.js`) it has the lowest priority, so a name or a status
   is never hidden for it. **Not checked:** the cull's behaviour with one more label per desk, and the
   draw-call budget.
@@ -504,14 +514,36 @@ face.
 
 `blocked` is the most practical thing on the floor, so it gets a shape that reads from across a room:
 
-- **A pennant on the desk's right corner**, a pole as tall as the monitor and a triangular pennant in the
+- **A pennant at the desk's right end**, a pole as tall as the monitor and a triangular pennant in the
   attention colour (`--state-blocked`). Shape, not colour alone, carries it.
+- **Its rect is `pennant`: x 199, y 130, 12 wide and 46 high**, in `deskRects()`'s units. The free floor
+  there is 14 px: the monitor's frame ends at x 198 and the side table starts at x 212 (the command in
+  [§ 4.4](#44-the-2-d-floor) prints `monitor-frame` and `side-table`). The pole stands from the slab's top
+  (y 176) to the monitor's top (y 130). At whole-floor zoom that is about 7 px wide and 27 px high, so the
+  pennant reads by its height and its colour and not by its width; whether that is enough from across a room
+  is seen on the first real screenshot ([§ 12](#12-what-could-falsify-this-and-what-is-not-defended)).
+  **Not measured:** that neither theme's art has ink in that strip, and that AT-D3-20 accepts the rect; the
+  builder checks both before fixing the numbers.
 - **It is drawn from the seat, not from the character.** The pennant stands whenever `isAsking(seat)` is true
   on a desk the client can confirm, whether or not the character is at the desk. This matters because a
   walker on a snack or restroom break walks home first when its seat turns `blocked`, and for the length of
   that walk `awayDesk()` draws the desk with `held: null`: no paw and no `!`. Tied to A7's drawing the
   pennant would be hidden exactly when the wait starts. The same holds for a seat that arrives already
   waiting, while its character walks in from the elevator (A1).
+- **Its limit: the pennant is as reliable as `blocked`, and `blocked` clears early when the session has more
+  than one command open.** The reporter records which command a request is about only when exactly one is
+  open, and resolves a request that names no command when **any** command of the session completes
+  (`openAttention()` and `grantOnClose()` in `fleet-reporter/fleet-reporter.js`). The server does the same
+  for any `tool.end` of the session (`resolveOnSeatActivity()` and `SEAT_ACTIVITY_KINDS` in
+  `server/app/Fold/Projector.php`). With a helper out the dispatch call is open beside
+  the helper's own command, so a request rarely names its command, and the server's rule needs no name. So: two helpers out, one's command asks for permission, the other's finishes,
+  and the seat returns to `working` while the first still waits. The pennant drops, and the desk can show
+  row 14's moving prop over the waiting command. The same route exists without helpers, for two commands
+  the agent started together. This plan does not work around it: the pennant, the alert, the wall screen,
+  the notice board and the pet all read the one predicate, and the fix belongs to the reporter and the
+  fold, on card#16008. **Not verified:** that the harness fires its permission hook for a helper's prompt
+  under the parent's session; the reporter's code is keyed on the session and would open the request if it
+  does.
 - **Its motion rule.** While A7 holds the desk and motion is permitted, the pennant waves between its two
   frames on A7's 4-frame-a-second loop. On an away desk, under reduced motion, and wherever A7's loop is not
   running, it stands raised and still. Its presence is the claim; the wave adds nothing the still form
@@ -630,8 +662,8 @@ header); `floor/desk-layout.js`, `floor/scene.js`, `floor/painter.js` (the prop 
 - `TheActTableCoversTheBubblesToolsTest` — the two key sets equal in both directions, with no exception
   list; red on a tool planted in one.
 - `APropIsKeptForItsDwellTest` — three acts inside one dwell draw the first prop then the third; a kept prop
-  is still; three helper commands inside one dwell draw the first helper prop then the third, on a folder
-  that is drawn throughout (the red: a keeper that compares `act` alone, sees `delegate` three times and never
+  is still; three helper commands inside one dwell draw the first helper prop then the third, with the folder
+  tab drawn throughout (the red: a keeper that compares `act` alone, sees `delegate` three times and never
   draws the third); a delta to `blocked` or `idle` inside a dwell leaves no prop on the desk; a snapshot draws the
   held prop at once; a dead feed draws the waiting prop and then nothing; a dwell's end calls `swapProps()`
   and not `paint()`; a dwell's end on the 3-D route throws nothing, with `floor3d/floor-paint.js`'s drawing
@@ -656,6 +688,14 @@ header); `floor/desk-layout.js`, `floor/scene.js`, `floor/painter.js` (the prop 
   pose or face is delayed;
 - `§ 5.1`: the desk's render map gains the act prop, the pennant and the in-tray, with their source members,
   and rule 3 (the away desk) says the pennant stays and the act does not;
+- `§ 5.6`, the null-render table, two cells the act table contradicts as they stand. The `step` cell says
+  that with a null `step` *"no surface reads `action` in its place, because `action` may be a helper's
+  call"*: the act prop does read `action` there, behind the own-tool tests and the helper test, and the cell
+  names that one surface and those tests. The `action.agent_scope` cell says a null scope is *"Never
+  defaulted to `main`"*: `ownTool` draws a call with a null scope and a null parent as the agent's own, as
+  the step's own query does (`stepCall()` in `StateRecompute.php`), and the cell says so for the act prop
+  alone; the monitor's marker keeps the rule as written. Both are changes to recorded rules and are the
+  maintainer's to accept with the pull request that builds the acts;
 - `§ 7.1`: the Desk column's `working` and `blocked` cells;
 - `§ 10.4`: the two faces in the frame contract; `§ 10.1`: the new asset file;
 - `§ 11`: a new acceptance test (AT-D3-39) with its reds; `§ 12`: *Prop dwell* (8 frames), *Finish burst*
@@ -910,19 +950,25 @@ would change what the system accepts and is the owner's to ask for
 
 Off by default, per browser, on every live page.
 
-- **The switch** is a bell control, mounted in a `[data-person-alert]` element this pull request adds to
-  the header section of the live pages: `partials/floor-header.blade.php` for both floor routes and
-  `dashboard.blade.php` for the lobby. It is not added to `layouts/app.blade.php`, which serves every page:
-  the admin pages run no live client and would carry a control nothing fills. Its setting is kept in `localStorage` under `mezzanine.alerts` as
+- **The switch** is a bell control, mounted in one `[data-person-alert]` element this pull request adds to
+  `partials/attention.blade.php`, beside `#attention` and not inside it (that element is hidden while nobody
+  needs a person, and the bell must always show). The partial is the header piece the lobby and both floor
+  routes already include, and no admin view does
+  (`grep -rn "partials.attention" server/resources/views` prints the three), so one element serves every
+  live page and none that runs no live client. Its setting is kept in `localStorage` under `mezzanine.alerts` as
   `{"chime": bool, "notify": bool}` — the first use of browser storage in this client. Nothing about it is
   sent to the server. A `storage` event from another tab applies the new setting at once, so turning the
   bell off in one tab turns it off in all.
 - **The trigger is a comparison of sets, not a message.** After each render of a live page the alert reads
-  the client's held seats and computes the set of seats that need a person: for a waiting seat the pair
-  `(seat key, blocked_since)`, for a stuck one `(seat key, "stuck")`, each only where
-  `needsPerson(seat, confirmed)` is true. It alerts for every member the browser tab has not seen before,
+  the page's own answer to *who needs a person* — `attentionNow()` in `floor/attention.js`, which each live page
+  already calls once a paint for its tab title and header list — and computes a set from its `needing`: for
+  a waiting seat the pair `(seat key, blocked_since)`, for a stuck one `(seat key, "stuck")`. `needing` is
+  already the confirmed seats for which `needsPerson` is true, in the one order every list uses.
+  It alerts for every member the browser tab has not seen before,
   then records the set as seen. Members no longer in the set are forgotten, so a seat that stalls a second
-  time alerts a second time.
+  time alerts a second time. A wait that the server clears early ([§ 4.6](#46-the-waiting-signal), *its
+  limit*) leaves the set like any other, and from then on nothing rings or shows for it: the alert knows what
+  `blocked` knows.
 - **Why not the delta.** The stream has no replay: a client that reconnects starts at the head and
   `Last-Event-ID` is never read (`server/app/Feed/FeedStream.php`, the header's cursor rules). After a
   deploy or a network drop the client reads a snapshot. A wait that started in that gap arrives in the
@@ -935,8 +981,8 @@ Off by default, per browser, on every live page.
   floor, a wall-screen step or a reload in the same tab is not a first time and does not ring again for the
   same waits. While the picture is not current nothing is computed; the first render after it is current
   again compares against what was seen before the gap, so only what started in the gap rings. *Current* is
-  the practical half's `picture()` (`floor/status-strip.js`, added by its first pull request) answering
-  `live` or `polling`, the test the tab title's count uses. A page behind a proxy that buffers the stream
+  `countShown(attention.picture)` (`wire/needs-person.js`): `attentionNow()`'s `picture` answering `live` or
+  `polling`, the test the tab title's count uses. A page behind a proxy that buffers the stream
   has `feed.mode` `down` and reads a full snapshot every 10 s (`fleet-client.js`, `#presumeDead()` calling
   `#rerun()`); its floor is seconds old, its title counts the waiting agent, and the bell rings there too.
 - **This is not an animation.** `FLOOR.md § 6.5` (*a snapshot never animates*) binds the animation set, whose
@@ -958,15 +1004,14 @@ Off by default, per browser, on every live page.
   the task title**, because a notification shows on a lock screen
   ([decision 10](#14-decisions-only-the-product-owner-can-make)). One notification per seat, replaced rather
   than stacked (its tag is the seat's key); activating it focuses the tab at that desk's address.
-- **Where the floor's name and the desk's address come from.** The client holds seats and no map
-  (`fleet-client.js`, the `building.layout` case: *"it holds no layout and no map"*); floors are composed by
-  each page's screen. Each live page therefore hands the alert one function, `placeOf(seat)`, answering the
-  floor's name and the desk's address from the floors that page has composed, or nothing while it holds no
-  layout. That is all of the building's floors, not only the drawn one: the composed floors are private to
-  each screen today, so `startFloorScreen()` and `startLobbyScreen()` each gain a `floors()` that answers the
-  `floors()` rows of `lobby/lobby-model.js`, or `null`. The address is `floorRoute(route, floor, seat_id)`
-  on a floor page, in that page's own route kind, and the 2-D route from the lobby. With nothing, the text is the seat and the tier alone — *bramble needs you* — and activating the
-  notification only focuses the tab.
+- **Where the floor's name and the desk's address come from.** From the list the header already shows.
+  `attentionEntries(needing, floors, hrefOf)` in `floor/attention.js` answers one entry for each seat of
+  `needing`, in the same order, with the desk's address (`href`) and a text of the seat and its floor; each
+  live page already calls it with its composed floors — the floor page with `screen.floors()`, the lobby
+  with `composedFloors(frame)` — and with its own route for a desk. The alert needs the floor's name by
+  itself, so each entry gains one member, `floor`: the floor's name, or `null` where `href` is `null`. With
+  no layout held both are `null`; the text is then the seat and the tier alone — *bramble needs you* — and
+  activating the notification only focuses the tab. Nothing new is composed, and no page gains a `floors()`.
 - **Degraded states are said, not hidden.** Audio suspended: *sound is off until you click this page*. A
   denied permission: *notifications are blocked in this browser*. Storage unavailable: the switch works for
   the page's life and says so. `new Notification()` throws a `TypeError` on nearly all mobile browsers
@@ -974,29 +1019,29 @@ Off by default, per browser, on every live page.
   browser cannot show notifications from a page* and the chime still works. No service worker is added for
   it.
 
-Files: new `server/public/js/wire/person-alert.js` — pure `needingSet(seats, confirmed)`,
+Files: new `server/public/js/wire/person-alert.js` — pure `needingSet(needing)`,
 `unseen(set, seen)`, `alertText(seat, floorName)`, and a controller taking the audio, notification, storage,
-session-storage and lock objects as parameters so node can drive it. It imports `wire/needs-person.js`,
-`picture()` from `floor/status-strip.js`, the two clock functions `picture()` is called with
-(`wire/duration.js`) and `keyOf` (`wire/seat-key.js`), and nothing else of the floor.
-**One mount for every live page:** `wire/live-page.js`'s `livePage()` owns the one
-render loop each live page runs (`requestRender()` awaits the page's `render()`), and it builds the client.
-`livePage(render, { placeOf })` constructs the controller from the browser's globals, and the alert's
-`after(client)` is called there, after each `await render()`. `floor/floor-page.js` and `lobby/main.js`,
-the two callers, each supply `placeOf`; `server/tests/Feature/Floor/page-fetch-probe.mjs`, which shims the
-globals `livePage()` reads, gains the new ones. The lobby and the floor each drain
-the client's journal for themselves (`lobby/lobby-screen.js` and `floor/floor-screen.js`, the first line of
-each `render()`); the alert reads no journal, so it adds no third reader. Tests: a node probe with fakes —
+session-storage and lock objects as parameters so node can drive it. It imports `isAsking` and `countShown`
+from `wire/needs-person.js` and `keyOf` from `wire/seat-key.js`, and nothing of the floor.
+**One controller, fed where the title is fed.** `wire/live-page.js`'s `livePage()` builds the client and
+reads the browser's globals for every live page; it constructs the controller and returns it as `alert`
+beside `client` and `clock`. Each page already has one place where it computes `attentionNow()` and
+`attentionEntries()` and writes the title — `paintAttention()` in `floor/floor-page.js`, and the lobby's
+paint in `lobby/main.js` — and there it calls `alert.after(attention, entries)` with those two values. The
+alert computes nothing the page has not, and reads no journal.
+`floor/attention.js` (`attentionEntries()` gains `floor`); `partials/attention.blade.php` (the mount);
+`server/tests/Feature/Floor/page-fetch-probe.mjs`, which shims the globals `livePage()` reads, gains the
+new ones. Tests: a node probe with fakes —
 the first computation alerts nothing; a seat that starts waiting in a delta alerts once; **a seat that starts
 waiting between two snapshots, with no delta, alerts once**; a seat that starts waiting while the page
-polls alerts once (the red: a gate on `mode === 'normal'`); a seat alerted while `placeOf` answers nothing
+polls alerts once (the red: a gate on `mode === 'normal'`); a seat alerted while its entry's `floor` is `null`
 is named without a floor; the same wait after a reload (seen set kept)
 alerts nothing; a new `blocked_since` on the same seat alerts again; an unconfirmed seat alerts nothing; ten
 seats stalling together chime once and notify ten times; two tabs, one with suspended audio, chime once from
 the running one; the bell turned off in one tab silences the other; a throwing `Notification` leaves the
 chime working; the text carries no purpose, descriptor or task title; the lobby and both floor routes each
-serve exactly one `[data-person-alert]`, and `/admin` serves none (the red: the element removed from one
-view) — each with its planted red;
+serve exactly one `[data-person-alert]`, outside `#attention`, and `/admin` serves none (the reds: the
+partial's include removed from one view; the element moved inside `#attention`) — each with its planted red;
 `EveryModuleAPageLoadsIsVersionedTest`. `FLOOR.md` gains a short `§ 5.8` owning the alert's trigger, its
 text, and the sentence that it is not an animation.
 
@@ -1081,12 +1126,16 @@ text: they already print the step.
 |---|---|
 | A named act is rarely on the wire, so most desks show the folder alone, `work` or `think` | measured once: the agent's own tool was present in 229 of 1335 working moments, which is why the helper rows carry the slice. The third sample in [§ 13](#before-anything-is-built-measure-how-often-an-act-would-show), the first step of the first build, measures the helper rows with its decision rule |
 | The prop is too small to read at whole-floor zoom, so the acts say nothing | the first real screenshot at fit zoom on a sixteen-seat floor; if it fails, the art is redrawn bolder inside the same 26 px before anything else is built |
+| The pennant, about 7 px by 27 px at whole-floor zoom, does not read from across a room | the same screenshot of a `blocked` desk. There is no wider free strip beside the desk; if it fails, the pennant is redrawn taller, above the monitor, before the wall screen is built on it |
 | The prop, drawn in front of the sitter, hides the character's body | the same screenshot, per species size |
-| The helper's prop, at 0.6 of the slot, cannot be read at whole-floor zoom | the same first screenshot, taken of a desk in row 14. If it fails, the helper's prop takes the whole slot and the folder shrinks to a tab at its corner; that is a redraw of two fragments, not a new rect |
+| The folder tab, about 6 px at whole-floor zoom, is not seen, so a helper's prop reads as the agent's own | the first real screenshot at fit zoom, of a desk in row 14 beside one in row 10. The `watching` face is the second cue and is the second pull request's. If neither reads, row 14 is drawn as row 15 until one does: the floor then says less, and nothing false |
 | A helper's prop is nearly always the terminal card, so row 14 says only *a helper is running a command* | the two samples in [§ 13](#before-anything-is-built-measure-how-often-an-act-would-show). The one seat measured for this plan shows exactly that; the fleet sample and the owner decide |
-| A viewer reads the helper's prop as the agent's own work | the folder under it, and the `watching` face; checked by showing the first real screenshot of rows 10 and 14 side by side to someone who has not read this plan |
+| A viewer who sees the tab still reads the helper's prop as the agent's own work | the same two desks, shown to someone who has not read this plan |
 | The bubble says the agent's last command while the folder shows a helper's | by design ([§ 4.1](#41-the-act-table)); the same screenshot |
-| A kept prop disagrees with the bubble long enough to confuse | watch a real busy seat for five minutes; the fallback is a 1 s dwell |
+| A command waiting for a person is drawn as busy: with two commands open in a session, one finishing clears `blocked` while the other still waits, the pennant drops and row 14 can show a moving prop | not caught by anything in this plan. The route and the code are in [§ 4.6](#46-the-waiting-signal); the fix is card#16008's, in the reporter and the fold. Until it lands every waiting signal here under-reports in that case |
+| A helper that outlives its dispatch call's 60 minutes flickers between row 14 and a leaning-back or `unknown` desk in the gaps between its commands | the second sample counts it: 21316 of 63614 helper-command moments had no dispatch open. Seen on a real floor in the first screenshot of a long-running helper. The bound is the server's; the desk draws what it is given |
+| Rows 14 and 15 are drawn over an agent that is not waiting: helpers run in the background, a person prompts, and the agent is writing its reply with a call still open, so row 5 cannot match | the second sample: the main turn was open in 5009 of 70370 waiting moments, which is this case and an agent waiting inside a foreground dispatch together. The wire does not separate them; the `watching` face is then wrong for the first |
+| A kept prop disagrees with the bubble long enough to confuse |
 | A reporter that sends no `step` at all | row 16 draws today's render, or rows 14 and 15 a helper's; nothing breaks |
 | The act slot overlaps a theme's desk art | AT-D3-20, both themes |
 | A pose is delayed with its prop | `TheDrawnPoseIsTheLoggedRowTest` |
@@ -1172,6 +1221,8 @@ ACT = {'Edit': 'write', 'Write': 'write', 'Read': 'read', 'Grep': 'search', 'Glo
        'WebFetch': 'browse', 'WebSearch': 'browse', 'Bash': 'run', 'TodoWrite': 'plan',
        'TaskCreate': 'plan', 'TaskUpdate': 'plan', 'TaskList': 'plan', 'AskUserQuestion': 'question'}
 DISPATCH = ('Agent', 'Task')
+KINDS = ('tool.start', 'tool.end', 'turn.start', 'turn.end')
+HOUR = timedelta(minutes=60)
 when = lambda text: datetime.fromisoformat(text.replace('Z', '+00:00'))
 buckets = sorted(glob.glob(os.path.join(sys.argv[1], '[0-9]*.jsonl')))
 seats, t, held, started = {}, Counter(), Counter(), Counter()
@@ -1179,26 +1230,36 @@ for path in buckets:
     for line in open(path, encoding='utf-8'):
         try:
             e = json.loads(line)['e']
-            if e['kind'] in ('tool.start', 'tool.end'):
-                seats.setdefault((e['install_id'], e['seat_id']), []).append((when(e['event_time']), e['kind'], e['data']))
+            if e['kind'] in KINDS:
+                seats.setdefault((e['install_id'], e['seat_id']), []).append(
+                    (when(e['event_time']), e['kind'], e.get('data') or {}, e.get('session_id')))
         except (ValueError, KeyError, TypeError):
             t['unreadable_lines'] += 1
 for events in seats.values():
     events.sort(key=lambda x: x[0])
-    opened, i, tick = {}, 0, events[0][0]
+    opened, turns, begun, i, tick = {}, set(), {}, 0, events[0][0]
     while tick <= events[-1][0]:
         while i < len(events) and events[i][0] <= tick:
-            at, kind, d = events[i]
+            at, kind, d, session = events[i]
             i += 1
-            if kind == 'tool.end':
+            if kind == 'turn.start':
+                turns.add(session)
+            elif kind == 'turn.end':
+                turns.discard(session)
+            elif kind == 'tool.end':
                 opened.pop(d.get('call_id'), None)
-                continue
-            helper = d.get('agent_scope') == 'subagent' or d.get('parent_call_id') is not None
-            opened[d['call_id']] = (at, d['tool_name'], helper)
-            if helper and d['tool_name'] not in DISPATCH:
-                started[ACT.get(d['tool_name'], 'tool')] += 1
+                if at - begun.pop(d.get('call_id'), at) > HOUR:
+                    t['dispatches_over_60_min'] += 1
+            else:
+                helper = d.get('agent_scope') == 'subagent' or d.get('parent_call_id') is not None
+                opened[d['call_id']] = (at, d['tool_name'], helper)
+                if helper and d['tool_name'] not in DISPATCH:
+                    started[ACT.get(d['tool_name'], 'tool')] += 1
+                elif not helper and d['tool_name'] in DISPATCH:
+                    t['dispatches'] += 1
+                    begun[d['call_id']] = at
         for call in [c for c, (at, tool, _) in opened.items()
-                     if tick - at > timedelta(minutes=60 if tool in DISPATCH else 15)]:
+                     if tick - at > (HOUR if tool in DISPATCH else timedelta(minutes=15))]:
             del opened[call]
             t['closed_by_ceiling'] += 1
         tick += timedelta(seconds=5)
@@ -1208,12 +1269,16 @@ for events in seats.values():
             t['own_command_open'] += 1
             continue
         t['waiting_on_helpers'] += 1
+        t['waiting_with_a_turn_open'] += 1 if turns else 0
         at, tool, helper = max(opened.values(), key=lambda v: v[0])
         if helper and tool not in DISPATCH:
             t['helper_tool'] += 1
             held[ACT.get(tool, 'tool')] += 1
+            if not any(tool in DISPATCH and not helper for _, tool, helper in opened.values()):
+                t['helper_tool_with_no_dispatch_open'] += 1
         else:
             t['helper_none'] += 1
+    t['dispatches_over_60_min'] += sum(1 for at in begun.values() if events[-1][0] - at > HOUR)
 print(json.dumps({'first': os.path.basename(buckets[0]), 'last': os.path.basename(buckets[-1]),
                   'seats': len(seats), **t, 'helper_acts': dict(held.most_common()),
                   'helper_commands_started': dict(started.most_common())}))
@@ -1223,7 +1288,7 @@ print(json.dumps({'first': os.path.basename(buckets[0]), 'last': os.path.basenam
 python3 helper-variety.py <spool_dir>
 ```
 
-It replays the seat's calls and, every five seconds of the span, asks what rows 14 and 15 ask: with no
+It replays the seat's calls and turns and, every five seconds of the span, asks what rows 14 and 15 ask: with no
 command of the agent's own open, is the newest open call a helper's command, and which act is it. A folder
 holding no bucket ends in an error, never in a row of zeros.
 
@@ -1233,27 +1298,36 @@ holding no bucket ends in an error, never in a row of zeros.
 | Count | Value |
 |---|---|
 | `seats` | 1 |
-| `waiting_on_helpers` (five-second moments) | 70168 |
-| `helper_tool` — a helper's command is the newest open call | 63410 |
-| `helper_none` — the dispatch call is | 6758 |
-| `own_command_open` | 7311 |
-| `closed_by_ceiling` | 106 |
-| `helper_acts` | `run` 63028, `read` 292, `write` 49, `browse` 27, `tool` 14 |
-| `helper_commands_started` | `run` 16592, `read` 1020, `write` 283, `tool` 64, `browse` 26 |
+| `waiting_on_helpers` (five-second moments) | 70370 |
+| `helper_tool` — a helper's command is the newest open call | 63614 |
+| `helper_tool_with_no_dispatch_open` — of those, with no dispatch call open | 21316 |
+| `helper_none` — the dispatch call is the newest | 6756 |
+| `waiting_with_a_turn_open` | 5009 |
+| `own_command_open` | 7279 |
+| `dispatches`, `dispatches_over_60_min` | 450, 52 |
+| `closed_by_ceiling` | 107 |
+| `helper_acts` | `run` 63221, `read` 296, `write` 52, `browse` 24, `tool` 21 |
+| `helper_commands_started` | `run` 16772, `read` 1023, `write` 308, `tool` 64, `browse` 26 |
 
 Read plainly:
 
-- **A helper's command is on the wire nine times in ten** (63410 of 70168) while this seat waits on helpers.
+- **A helper's command is on the wire nine times in ten** (63614 of 70370) while this seat waits on helpers.
   Row 14 would show far more often than row 15.
-- **There is almost no variety.** The helper's prop would be the terminal card in 63028 of 63410 such
-  moments. Helpers on this seat start a `Bash` command 16592 times in 17985, and a `Bash` command stays open
+- **There is almost no variety.** The helper's prop would be the terminal card in 63221 of 63614 such
+  moments. Helpers on this seat start a `Bash` command 16772 times in 18193, and a `Bash` command stays open
   far longer than a `Read`. No helper on this seat called `Grep` or `Glob` in the eight days.
 - On this seat, then, row 14 tells a viewer one thing row 15 does not: *a helper is running a command now*
   (the card and its turning cog) against *the helpers are between commands* (the folder alone).
+- **Helpers outlive their dispatch call.** 52 of 450 dispatches ran past the 60 minutes at which the server
+  closes one, and a third of the helper-command moments (21316 of 63614) had no dispatch open. Row 14 keeps
+  showing there because it reads the helper's call; row 15 cannot
+  ([§ 4.1](#41-the-act-table), the case table).
+- **The agent's own turn was open in 5009 of the 70370 waiting moments.** The other moments are helpers
+  running after the agent's turn ended.
 
 **What this sample is not.** It is one seat, the one this plan was written on, whose helpers are given few
 tools besides the shell. It is the reporter's view and not the fold's: a close is taken from `tool.end`, and
-a call with none is closed at the server's own ceilings (15 minutes, 60 for a dispatch; 106 calls). It knows
+a call with none is closed at the server's own ceilings (15 minutes, 60 for a dispatch; 107 calls). It knows
 no `render_state`, so moments the seat spent `blocked` are counted as waiting. `own_command_open` is any
 command of the agent's own, which is a little wider than rows 6 to 13.
 
@@ -1322,16 +1396,21 @@ as a failed sample. **It was not run against the sandbox**; this sample's figure
   `working`: a viewer glancing at a working desk sees a named act at least one time in four. The first
   sample's figures put this near nine in ten, on an estimate from 41 moments.
 - **The helper rows stop** when `helper_tool` is under a quarter of `helper_tool + helper_none`: the wire
-  then seldom carries a helper's command, and row 14 would rarely show. Because the agent's own acts alone
-  measured 229 of 1335, pull requests 1, 2 and 3 stop with them, and the figures go to the owner.
+  then seldom carries a helper's command, and row 14 would rarely show. What happens next reads **this
+  run's** own figures, not the first sample's. If `step_open + own_action` alone is at least a quarter of
+  `working`, pull requests 1, 2 and 3 are built without row 14: a helper's call is drawn as row 15, the
+  folder alone, and `helper_act` is not added. If it is under a quarter, pull requests 1, 2 and 3 stop and
+  the figures go to the owner.
 - **Variety.** Take the largest count in `helper_acts` as a share of `helper_tool`. Under nine tenths,
-  helpers' commands are varied enough for the folder's prop to tell a viewer something from desk to desk,
-  and pull request 1 is built as designed. **At nine tenths or over, the builder stops and the seat takes
-  the figures to the owner before anything is built.** When the owner answered, the only figures on helpers' tools were the
-  one-minute follow-up's; the second sample above already shows 63028 of 63410 on one seat, and an hour of the fleet showing the
-  same would mean the floor's commonest working picture becomes a folder with a terminal card on it. Whether
-  that is the entertaining floor the owner asked for is the owner's to say, with the three figures and a
-  screenshot of the mockup's helper tile ([§ 14](#14-decisions-only-the-product-owner-can-make), note E).
+  helpers' commands are varied enough for the helper's prop to tell a viewer something from desk to desk,
+  and pull request 1 is built as designed. At nine tenths or over the floor's commonest working picture
+  becomes a terminal card with a folder tab, as the second sample already shows for one seat (63221 of
+  63614). Whether that is the entertaining floor the owner asked for is the owner's to say, and **the seat
+  put that question to the owner on 2026-12-28 with the one seat's figures**
+  ([§ 14](#14-decisions-only-the-product-owner-can-make), note E). The builder reads the answer on the card
+  before applying this bullet. An answer to build stands whatever this run's share is, and the run's figures
+  are added to the card. With no answer yet, a share of nine tenths or over stops the build until there is
+  one.
 - **Whatever stops, only pull requests 1, 2 and 3 stop.** The pennant (4), the person alert (5), the finish
   burst (6), the in-tray (7) and the padlock (13) use no act and read nothing this section measures
   ([the order](#the-order) says what each of them needs instead).
@@ -1344,19 +1423,19 @@ pull request is open second rebases; the practical plan's § 14 holds the table 
 
 | # | Pull request | Needs | Against the practical half |
 |---|---|---|---|
-| 1 | **The work acts on the 2-D floor:** the act table with its helper rows (`desk/work-act.js`), the model's `act` and `helper_act`, `awayDesk()`, the prop dwell, `resources/floor/acts.js` with its provenance row, the act slot and the helper form composed in it, `swapProps()`, `FLOOR.md § 6.8`, the tests of [§ 4.9](#49-tests-documents-and-proof) but the pennant's and the burst's. Every act draws today's `working` face | the third sample above, run as this pull request's first step, and its rule met | its *readable desks* pull request (its 5) has merged, so this one is written on it. It shares `desk/desk-render.js`, `floor/desk-layout.js`, `floor/scene.js`, `floor/floor-screen.js`, `floor/floor-page.js` and `floor3d/main.js` with the practical half's agent card (its 6): whichever is open second rebases. It needs none of the practical half's open pull requests merged |
+| 1 | **The work acts on the 2-D floor:** the act table with its helper rows (`desk/work-act.js`), the model's `act` and `helper_act`, `awayDesk()`, the prop dwell, `resources/floor/acts.js` with its provenance row, the act slot and the helper form composed in it, `swapProps()`, `FLOOR.md § 6.8`, the tests of [§ 4.9](#49-tests-documents-and-proof) but the pennant's and the burst's. Every act draws today's `working` face | the third sample above, run as this pull request's first step, and its rule met | its *readable desks* pull request (its 5) has merged, so this one is written on it. That plan's § 6.7 names `floor/floor-page.js` and the page partial for the agent card (its 6); a review of this plan reports that its build also edits `floor/desk-layout.js` and `desk/desk-render.js`, which is not on this tree. Read the open pull requests' file lists before starting; whichever is open second rebases. The same review reports that the agent card moves the `THINKING` pose from `desk/desk-render.js` to `desk/desk-poses.js`; at `17c8b675` it is in `desk-render.js`, and this pull request reads it from wherever it then is. It needs none of the practical half's open pull requests merged |
 | 2 | The two faces, `reading` and `watching`, and selftest 7b's population; `question` changes from the `working` face to `neutral` | 1 | parallel: character generator files only |
 | 3 | The acts on the 3-D floor: poses, clips, the prop label with its helper form, and the body of the 3-D drawing's `swapProps()` | 1 | touches `floor3d/floor-labels.js`, which *readable desks* changed: written on it |
-| 4 | The pennant, both floors, on the away desk too | `wire/needs-person.js`, which is merged. **Not pull request 1** (below) | touches `desk/desk-render.js`, `floor/desk-layout.js`, `floor3d/floor-labels.js`: written on *readable desks*; whichever of this and the agent card (its 6) is open second rebases |
-| 5 | The person alert: `wire/person-alert.js`, the bell and its `[data-person-alert]` mount | `wire/needs-person.js`, `picture()` and the page shell, all merged | it edits `partials/floor-header.blade.php` and the lobby's header section, which the practical half's lobby pull request (its 7) also edits: whichever is open second rebases |
+| 4 | The pennant, both floors, on the away desk too | `wire/needs-person.js`, which is merged; its rect ([§ 4.6](#46-the-waiting-signal)) accepted by AT-D3-20 in both themes. **Not pull request 1** (below) | touches `desk/desk-render.js`, `floor/desk-layout.js`, `floor3d/floor-labels.js`: written on *readable desks*. That plan's § 6.7 names `floor/floor-page.js` and the page partial for the agent card (its 6); a review of this plan reports that its build also edits `floor/desk-layout.js` and `desk/desk-render.js`, which is not on this tree. Read the open pull requests' file lists before starting; whichever is open second rebases |
+| 5 | The person alert: `wire/person-alert.js`, the bell and its `[data-person-alert]` mount | `wire/needs-person.js`, `floor/attention.js` and the page shell, all merged | it edits `floor/floor-page.js`, which the agent card (its 6) also edits, and `partials/attention.blade.php`, `floor/attention.js`, `lobby/main.js` and `wire/live-page.js`; the practical half's lobby pull request (its 7) edits `lobby/main.js` and `dashboard.blade.php`, where the partial is included. Whichever is open second rebases |
 | 6 | The finish burst, A27 | nothing of this plan's or the other's | parallel; it shares `floor/scene.js` and `floor/painter.js` with 1 and 4: whichever is open second rebases |
-| 7 | The context in-tray | a rect found first ([§ 4.8](#48-context-filling--the-in-tray)). **Not pull request 1** (below) | check with the panel's owner that the gauge keeps its place |
+| 7 | The context in-tray | a rect found first ([§ 4.8](#48-context-filling--the-in-tray)). **Not pull request 1** (below) | it edits `floor/desk-layout.js` and `desk/desk-render.js`, as 1, 4 and 13 do: that plan's § 6.7 names `floor/floor-page.js` and the page partial for the agent card (its 6); a review of this plan reports that its build also edits `floor/desk-layout.js` and `desk/desk-render.js`, which is not on this tree. Read the open pull requests' file lists before starting; whichever is open second rebases. Check with the panel's owner that the gauge keeps its place |
 | 8 | Wall-screen mode | the practical half's shell, roster and lobby health line (its 2, 4 and 7) merged | **after them** |
 | 9 | The lobby notice board | the practical half's lobby building line and health line (its 7) and its lobby directory beside the room (its 8), both merged | **after its 7 and its 8.** The owner has chosen the directory beside the room, so its 8 is built; the notice board is placed on the room that pull request leaves and shares `lobby/directory.js`'s docking entry with it |
 | 10 | Lobby walkers, A28 | 9 | parallel |
 | 11 | `GET /api/fleet/headlines` and the board's 24-hour note | 9; the measurements in [§ 6.4](#64-a-later-slice-the-last-24-hours) | parallel |
 | 12 | The pet, A29 | 4 | parallel |
-| 13 | The padlock on an account stall | `wire/needs-person.js`, which is merged. **Not pull request 1** (below) | parallel |
+| 13 | The padlock on an account stall | `wire/needs-person.js`, which is merged; the `act-prop` rect, which it adds to `deskRects()` if 1 has not (the slot is free on a `stalled` desk: an act is drawn only on a `working` one). **Not pull request 1** (below) | not parallel with 1, 4 or 7: it edits `floor/desk-layout.js`, `desk/desk-render.js`, `floor/scene.js` and `floor/painter.js` with them, and needs the same desk-prop plumbing. Whichever is open second rebases |
 | 14 | The snack-corner chat | — | parallel |
 
 If pull request 1 proves too large for one review, the cut is by renderer and by art, never by leaving a
@@ -1371,11 +1450,11 @@ request 2 is unchanged (`watching` was already `delegate`'s face) and still wait
 
 | Pull request | Why it does not wait | What it must bring if it is built before 1 |
 |---|---|---|
-| 5, the person alert with its bell | it reads `needsPerson` and `picture()`; `ls server/public/js/wire/needs-person.js server/public/js/floor/status-strip.js` prints both, and `#floor-health` and the lobby's `header` section are in the views | nothing |
-| 4, the pennant | it reads `isAsking` and draws from the seat, not from an act | the desk-prop plumbing: `resources/floor/acts.js` holding its own drawing, that file's provenance row, the scene's element for a prop on a desk and the painter's stepped `<image>` pair for it. Pull request 1 then adds its props to that file and reuses the element. The pennant's cases of `AnAwayDeskDrawsNoActTest` are that test's first cases |
+| 5, the person alert with its bell | it reads `attentionNow()` and `attentionEntries()`, which the header's list already runs on; `grep -n "^export function" server/public/js/floor/attention.js` prints both, and `grep -rn "partials.attention" server/resources/views` prints the three views its mount reaches | nothing |
+| 4, the pennant | it reads `isAsking` and draws from the seat, not from an act | its rect in `deskRects()`; and the desk-prop plumbing: `resources/floor/acts.js` holding its own drawing, that file's provenance row, the scene's element for a prop on a desk and the painter's stepped `<image>` pair for it. Pull request 1 then adds its props to that file and reuses the element. The pennant's cases of `AnAwayDeskDrawsNoActTest` are that test's first cases |
 | 6, the finish burst | its trigger is a delta's `changed[]` and its drawing is a group over the desk | nothing |
 | 7, the in-tray | it reads `contextGauge()` | its drawing in `resources/floor/acts.js`, creating the file and its provenance row if 4 has not; and its rect, which is still to be found |
-| 13, the padlock | it reads `isStuck` and `api_error_type` | the same file and row, on the same terms |
+| 13, the padlock | it reads `isStuck` and `api_error_type` | the same file and row, on the same terms; the `act-prop` rect, which is the act table's slot and is empty on a `stalled` desk; and the scene's element for a still prop there |
 
 The first of 4, 7 and 13 to be built creates `resources/floor/acts.js`; the others and pull request 1 extend
 it and refresh its hash. This table corrects the *Needs* column as it stood, which named pull request 1 for
@@ -1397,9 +1476,12 @@ those.
 > request 1*): save its `act-rate.mjs` to a scratch folder and run it for its hour against the sandbox with a
 > `fleet_read` token read from a file. Never print the token, never run it with a browser session, and log no
 > request headers. Report the counts it prints, then apply the section's decision rule as written. If the run
-> does not count, run it again at a busier hour. If the helper rows stop, or the largest act in `helper_acts`
-> is nine tenths or more of `helper_tool`, **stop and report the counts: build nothing.** Build only when the
-> rule says *built as designed*.
+> does not count, run it again at a busier hour. Where the rule says *stop*, **stop and report the counts:
+> build nothing.** Where it says the helper rows stop and the agent's own acts still pass, build without
+> `helper_act` and draw a helper's call as the folder alone. For the variety bullet, first read on the card
+> whether the product owner has answered the question put on 2026-12-28 (the terminal card with its folder
+> tab on most working desks, or the folder alone): an answer decides it; with none, a share of nine tenths
+> or more is a stop.
 >
 > **The table.** New `server/public/js/desk/work-act.js`, pure, no DOM, no timer, no clock. Export
 > `ACT_OF_TOOL` (a frozen map from every key of `STEP_PHRASES` to its act: `Edit`, `Write` → `write`; `Read`
@@ -1442,9 +1524,9 @@ those.
 > the command in the plan's § 4.4, in both themes, and stop if a theme's desk art has ink there. The scene
 > emits one `act-prop` element per desk with a prop; the painter draws two `<image>` elements and steps
 > them on its existing 250 ms interval, frame A only where the desk's motion is off or the prop is kept.
-> For `delegate` with a `helper_act` the element names both: the painter draws `delegate`'s frame A, still,
-> at the rect's lower left, and over its upper right the helper act's two frames at 0.6 of their size; only
-> those two step. For `delegate` alone it draws the folder's own two frames. A
+> For `delegate` with a `helper_act` the element names both: the painter draws the helper act's two frames
+> filling the rect, and `delegate`'s frame A, still, at 0.4 of its size over the rect's lower left corner;
+> only the helper act's frames step. For `delegate` alone it draws the folder's own two frames. A
 > dwell's end goes through a new `swapProps(changes)` on the painter that writes attributes on the nodes the
 > last paint made; it must not call `paint()`. One timer in `floor/floor-screen.js` for the earliest end;
 > ends in the same tick are applied together. `startFloorScreen()` gains the option `swapProps`, which
@@ -1473,8 +1555,8 @@ those.
 > Run `python3 tools/design/verify-floor.py`, `python3 bin/changelog-fragments.py check`, the new tests,
 > `tests/Feature/Desk`, the two every-member tests and `SeatFurnitureNeverOverlapsTest`. Then, on the
 > sandbox with real seats: a screenshot of each act while the bubble says the matching phrase, one at
-> whole-floor zoom on the fullest floor, one of a desk waiting on helpers with the folder and a helper's
-> prop beside one of an agent running its own command, one of a working agent away on a break (empty chair,
+> whole-floor zoom on the fullest floor, one of a desk waiting on helpers with a helper's prop and its
+> folder tab beside one of an agent running its own command, one of a working agent away on a break (empty chair,
 > no prop), one under emulated reduced motion; and the time of one `paint()` and the frame time with the busiest floor
 > you can find, before and after, in the change's note. Do not edit `desk/task-bubble.js`. Stop and report
 > if `STEP_PHRASES` has changed shape, if the change grows past one review (cut the 2-D drawing from the
@@ -1484,38 +1566,36 @@ those.
 ### Brief 2 — the person alert
 
 > Build `server/public/js/wire/person-alert.js` for card#15935, from `docs/design/plan-15935-delight.md § 8`.
-> It needs `server/public/js/wire/needs-person.js` and the practical half's page shell, both merged; stop
-> if either is missing. Add `<div data-person-alert></div>` to `partials/floor-header.blade.php`, before
-> `#floor-health` where that exists, and to `dashboard.blade.php`'s `@section('header')`, creating the
-> section if it is absent. Do not add it to `layouts/app.blade.php`: pages without a live client would
-> carry a dead control. Do not write `document.title` or any count: the practical half is their only
-> writer.
+> It is built on what has merged: `wire/needs-person.js`, and `attentionNow()` and `attentionEntries()` in
+> `floor/attention.js`. Read both files first, and stop if either function is missing or no longer answers
+> `{ picture, now_ms, isConfirmed, needing }` and a list of `{ text, href }`. Add one
+> `<div data-person-alert></div>` to `partials/attention.blade.php`, after the `#attention` element and not
+> inside it. Check with `grep -rn "partials.attention" server/resources/views` that the lobby and both floor
+> views include the partial and no admin view does. Do not write `document.title` or any count:
+> `attentionTitle()` is their only writer.
 >
-> Pure parts: `needingSet(seats, confirmed)` — for each seat where `needsPerson(seat, confirmed(seat))` is
-> true, the string `<key>|<blocked_since>` when `isAsking(seat)`, else `<key>|stuck`;
-> `unseen(set, seen)`; `alertText(seat, floorName)` — *`<seat_id>` needs you — `<floor name>`* when asking,
-> *`<seat_id>` is stuck — `<floor name>`* when stuck, and nothing else from the seat; with a null
-> `floorName`, the same without the dash and the floor. A controller,
-> `personAlert({ audio, notifications, storage, session, locks, clock, placeOf })`, with one method
-> `after(client)`.
+> Pure parts: `needingSet(needing)` — for each seat of `attentionNow().needing`, the string
+> `<key>|<blocked_since>` when `isAsking(seat)`, else `<key>|stuck`, with `<key>` from `keyOf`
+> (`wire/seat-key.js`); `unseen(set, seen)`; `alertText(seat, floorName)` — *`<seat_id>` needs you —
+> `<floor name>`* when asking, *`<seat_id>` is stuck — `<floor name>`* when stuck, and nothing else from the
+> seat; with a null `floorName`, the same without the dash and the floor. A controller,
+> `personAlert({ audio, notifications, storage, session, locks })`, with one method
+> `after(attention, entries)`.
 >
-> `livePage(render, { placeOf })` constructs the controller from the browser's globals and its own `clock`.
-> `placeOf(seat)` is supplied by `floor/floor-page.js` and `lobby/main.js`. It answers `{ name, href }` from
-> the floors that page's screen has composed (all of the building's floors, not only the drawn one:
-> `startFloorScreen()` and `startLobbyScreen()` each gain a `floors()` that answers the `floors()` rows of
-> `lobby/lobby-model.js`, or `null`; the address is `floorRoute(route, floor, seat_id)` on a floor page, in
-> that page's own route kind, and the 2-D route from the lobby), or `null` while no layout is held. With `null` the text is
-> the seat and tier alone, and activating the notification only focuses the tab. Seat keys come from
-> `keyOf` (`wire/seat-key.js`). `server/tests/Feature/Floor/page-fetch-probe.mjs` shims the globals
-> `livePage()` reads and gains the new ones.
+> In `floor/attention.js`, `attentionEntries()` gains one member on each entry: `floor`, the floor's name,
+> or `null` where `href` is `null`. `text` and `href` stay as they are; the header's list is unchanged.
+> `livePage()` in `wire/live-page.js` constructs the controller from the browser's globals and returns it as
+> `alert` beside `client` and `clock`. Call `alert.after(attention, entries)` in the two places a page
+> already computes those values and writes the title: `paintAttention()` in `floor/floor-page.js`, and
+> beside `writeAttention(…)` in `lobby/main.js`. Keep each page's one `attentionNow()` call and one
+> `attentionEntries()` call; pass their answers on. `entries[i]` is the entry of `attention.needing[i]`: the
+> alert reads its `floor` and `href`. Mount it nowhere else and read no journal.
+> `server/tests/Feature/Floor/page-fetch-probe.mjs` shims the globals `livePage()` reads and gains the new
+> ones.
 >
-> Call `after(client)` from `wire/live-page.js`, in `livePage()`, after each `await render()`; mount it
-> nowhere else and read no journal. `after` does nothing unless `picture(…)` (`floor/status-strip.js`,
-> called as the tab title calls it: `picture(client.feed, wireMs(client.membershipAsOf),
-> correctedNowMs(client.clockOffsetMs, clock.now()))`, both functions from `wire/duration.js`) is `live` or
-> `polling`. It computes the set with `confirmed` as `!client.readStatus(key).missing`. If
-> `sessionStorage['mezzanine.alerts.seen']` is absent it stores the set and alerts nothing; otherwise it
-> alerts for `unseen`, then stores the current set.
+> `after` does nothing unless `countShown(attention.picture)` (`wire/needs-person.js`) is true. It computes
+> the set from `attention.needing`. If `sessionStorage['mezzanine.alerts.seen']` is absent it stores the set
+> and alerts nothing; otherwise it alerts for `unseen`, then stores the current set.
 >
 > Settings in `localStorage['mezzanine.alerts']` as `{"chime": bool, "notify": bool}`, both false when
 > absent or unreadable; apply a `storage` event for that key at once. The bell control mounts into
@@ -1532,8 +1612,8 @@ those.
 > no delta alerts once (the red: a trigger that reads deltas), a seat that starts waiting while the page
 > polls alerts once (the red: a gate on `mode === 'normal'`), and two tabs with one suspended chime once
 > from the running one (the red: a suspended tab taking the lock), and the lobby and both floor routes
-> each serve exactly one `[data-person-alert]`, and `/admin` serves none (the red: the element removed
-> from one view). Add the module to whatever
+> each serve exactly one `[data-person-alert]`, outside `#attention`, and `/admin` serves none (the reds:
+> the partial's include removed from one view; the element moved inside `#attention`). Add the module to whatever
 > `EveryModuleAPageLoadsIsVersionedTest` reads. Add `FLOOR.md § 5.8` (trigger, text, what is never in the
 > text, and that the alert is not an animation and `§ 6.5` does not bind it); add
 > `docs/changelog.d/15935-alert.md`.
@@ -1603,14 +1683,22 @@ These are behaviours the design has, stated so they are not a surprise. None is 
 - **D. An agent asking through `AskUserQuestion` may show a question card, not a pennant, for a few
   seconds** — and for as long as it waits on a session whose harness does not send the notification
   ([§ 4.1](#41-the-act-table), row 12).
-- **E. On the one seat measured, a desk waiting on helpers shows the folder with a terminal card on it nine
+- **E. On the one seat measured, a desk waiting on helpers shows a terminal card with a folder tab nine
   times in ten, and the folder alone the tenth.** Helpers there run shell commands almost to the exclusion of
-  every other tool (63028 of 63410 sampled moments; [§ 13](#before-anything-is-built-measure-how-often-an-act-would-show),
+  every other tool (63221 of 63614 sampled moments; [§ 13](#before-anything-is-built-measure-how-often-an-act-would-show),
   the second sample). The helper rows are built as the owner answered; what they tell a viewer on such a seat
   is *a helper is running a command now* against *the helpers are between commands*, and not which kind of
-  work a helper is doing. If an hour of the whole fleet shows the same, the build stops and this comes back
-  as a question with those figures: the folder with the terminal card on most working desks, or the folder
-  alone.
+  work a helper is doing. **This was put to the owner as a question on 2026-12-28, with those figures:** the
+  terminal card with its folder tab on most working desks, or the folder alone. The hour of the whole fleet
+  is still taken as pull request 1's first step and its figures join the answer.
+- **F. A wait for a person can stop showing while the agent still waits.** When an agent has two or more
+  commands open — a helper working inside a dispatch is the usual case — any one of them finishing clears
+  `blocked`, although the command that asked is still waiting. The pennant drops, the alert goes quiet, the
+  wall screen moves on, and the desk can show a helper's prop moving over the waiting command
+  ([§ 4.6](#46-the-waiting-signal), *its limit*). This is the server's and the reporter's behaviour today and
+  is recorded, with its fix, on card#16008; nothing in this plan hides it or repairs it. It also bounds
+  note B: the pennant stays up over an approved long command only while no other command of that session
+  finishes.
 
 ---
 
@@ -1638,9 +1726,12 @@ These are behaviours the design has, stated so they are not a surprise. None is 
   `action.agent_scope` and `action.parent_call_id` already arrive; the helper rows add no member to the wire
   and no field to any event.
 - **The practical half** declares `wire/needs-person.js`, `picture()`, the tab title, the header count, the
-  page shell and the bubble's text. This half declares the act table, adds the `[data-person-alert]`
-  element to the live pages' header sections itself, and consumes the module and `picture()`. Neither can check the other's from its own side: the key-set test holds the act
-  table to the bubble's tools, and the module is one file both import. What neither can check alone is that
+  page shell and the bubble's text. This half declares the act table, adds one `[data-person-alert]`
+  element to `partials/attention.blade.php`, adds the member `floor` to the practical half's
+  `attentionEntries()`, and consumes the module, `attentionNow()` and `countShown()`. That plan's § 14 still
+  names `partials/floor-header.blade.php` and the lobby's header section for the mount; the attention
+  partial, which all three live views include, is the one place, and that plan's owner is told. Neither can
+  check the other's from its own side: the key-set test holds the act table to the bubble's tools, and the module is one file both import. What neither can check alone is that
   a new prop, pennant or lobby walker does not overlap the other half's name tags or summary; that is a
   screenshot of both together before either is released.
 - **The headlines endpoint** would declare its window as trailing 24 hours of server clock; the lobby cannot
@@ -1691,14 +1782,18 @@ errors), `act-rate.mjs` against a stand-in server.
   how varied it is, rest on one seat's eight days and on 41 moments of one minute.
 - The second sample is one seat, read from the reporter's side. The fold's `action` was not compared with
   it moment by moment; the two agree only as far as both order open calls by the seat's start time.
-- The helper form at 0.6 of the slot was drawn once, in the mockup, and seen at no real zoom.
-- That a helper's permission request turns the seat `blocked` was not read; the table's `blocked` case holds
-  whatever raises it.
-- That the dispatch call stays open, and `subagents_open` at 1 or more, for as long as a helper launched in
-  the background runs. `EVENT-SCHEMA.md`'s harness table records such a dispatch closing within
-  milliseconds of its helper's start on one measured build. Row 14 does not depend on it; row 15 does, and
-  would then show nothing where a folder belongs. The first sample's `work` of 0 says it did not happen in
-  those twenty minutes.
+- The helper form — the prop at full size with the folder as a tab — was drawn once, in the mockup, and seen
+  at no real zoom.
+- That the harness fires its permission hook for a helper's prompt under the parent's session. The rest of
+  that route was read: the reporter opens a request for the session whatever agent raised it and names its
+  command only when one is open, a request naming none is resolved by any completed command, the server
+  resolves on any `tool.end` of the session, and an open request outranks `working`
+  (`openAttention()`, `grantOnClose()`; `Projector::resolveOnSeatActivity()`; `Derivation::activity()`).
+  No such wait was watched on a real seat.
+- What a desk looks like across the gaps of a helper that has outlived its dispatch call's 60 minutes. That
+  a dispatch launched in the background stays open until its helper stops was read (the reporter's
+  `asyncLaunch()` branch in its `PostToolUse` handling), and so was the server's 60-minute close; the
+  second sample counts how often a helper outlasts it, on one seat.
 - The notice board's rect and text size on the narrower room the directory pull request leaves.
 
 - The mockup was checked to be self-contained (no script, no external reference), each inline SVG parses as
@@ -1718,10 +1813,17 @@ errors), `act-rate.mjs` against a stand-in server.
 - The cost of the 24-hour queries on the live store.
 - The session's lifetime on an unattended screen; browser autoplay behaviour and hidden-tab timer throttling
   for the chime.
-- The practical half's first five pull requests have merged since the first draft. `wire/needs-person.js`
-  and `picture(feed, lastReadMs, nowMs)` are on this tree and answer as [§ 8](#8-slice-13--chime-and-browser-notification)
-  uses them; the rest of that section and Brief 2 were not re-read line by line against the merged code, and
-  Brief 2's builder reads the two modules before relying on a signature. That plan's § 14 table of shared
+- The practical half's first five pull requests have merged since the first draft.
+  [§ 8](#8-slice-13--chime-and-browser-notification)'s trigger, place and mount, and Brief 2, are rewritten
+  on what merged — `attentionNow()` and `attentionEntries()` in `floor/attention.js`, both pages' one call
+  of each, `countShown()`, `livePage()`'s return value and the three views that include
+  `partials/attention.blade.php`, all read at `17c8b675`. The chime, the notification and the storage
+  paragraphs of that section were not re-read against the merged code; they touch none of it.
+- The agent card's file list beyond what the practical half's § 6.7 states. A review of this plan reports
+  that its build edits `floor/desk-layout.js` and `desk/desk-render.js` and moves `THINKING` to
+  `desk/desk-poses.js`; no branch for it is pushed, so [§ 13](#the-order) says where that comes from.
+- The pennant's rect is arithmetic over `deskRects()`'s printed numbers; no theme's art was checked in that
+  strip. That plan's § 14 table of shared
   files still gives the order it had before its *readable desks* pull request merged;
   [§ 13](#the-order) here states the order as it now is.
 - `FLOOR.md` is 14,918 lines and was searched, not read whole; a ruling outside the sections and search terms
