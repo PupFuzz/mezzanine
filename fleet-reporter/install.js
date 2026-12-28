@@ -2432,7 +2432,7 @@ function parseArgs(argv) {
     else if (cmd !== null) pos.push(x);
     else refuse(`unknown argument [${x}]; --help lists them: NOTHING RUN`);
   }
-  return { flags, pos, cmd, n: argv.length };
+  return { flags, pos, cmd };
 }
 async function main(argv) {
   // Before anything is parsed: an argument that is really the token (D6 § 4.4).

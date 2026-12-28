@@ -2157,7 +2157,7 @@ function foldIndex(spool, nowMs, opts = {}) {
  * different, NEWER call, so ranking sole_open above the tombstone would attribute call A's
  * completion to call B — closing a running call and leaving a reaped one permanently aborted,
  * which is worse than either error alone. */
-function matchClose(ix, sessionId, toolName, harnessRef) {
+function matchClose(ix, toolName, harnessRef) {
   if (harnessRef) {
     for (const e of ix.calls.values()) if (e.harness_call_ref && e.harness_call_ref === harnessRef) return { entry: e, match: 'harness_ref', tombstone: false };
     for (const t of ix.tombstones.values()) if (t.harness_call_ref && t.harness_call_ref === harnessRef) return { entry: t, match: 'tombstone_ref', tombstone: true };
@@ -3054,7 +3054,7 @@ function handleHook(ctx, hookName, payload, ix, atMs) {
       // read-modify-write § 8.2 forbids.
       if (!failed && !agentId) todoFromClose(ctx, ix, sid, payload);
       const { toolName, ref } = toolCallOf(payload);
-      const m = matchClose(ix, sid, toolName, ref);
+      const m = matchClose(ix, toolName, ref);
       let entry = m.entry, matchKind = m.match;
       if (!entry) {
         // § 6.6 — a close matching no open call SYNTHESIZES the pair, so the ledger never
@@ -5100,8 +5100,7 @@ async function flusherMain() {
     sleepers.add(done);
   });
   const halt = () => { running = false; for (const done of [...sleepers]) done(); };
-  const stop = () => halt();
-  process.on('SIGTERM', stop); process.on('SIGINT', stop);
+  process.on('SIGTERM', halt); process.on('SIGINT', halt);
   const lost = (e) => {
     /* § 2.3 — another flusher owns the seat: stop every loop, send nothing, write nothing, exit 0. The
      * count reaches the heartbeat through the counter sink at exit, never through state.json, which is
@@ -6015,9 +6014,9 @@ if (require.main === module) main();
  * inside a 200 ms process, so the RED that is supposed to prove interleaving is possible
  * reproduces only by luck. A RED that reproduces by luck is not evidence. The stress harness
  * calls the primitive directly, in a tight loop, from concurrent processes. */
-module.exports = { sanitize, buildDescriptor, truncateBytes, ulid, buildCounters, buildDegraded,
+module.exports = { sanitize, buildDescriptor, buildCounters, buildDegraded,
   windowedCounters,
-  appendLine, K, ENUM, SANITIZER_FIXTURES, SELFTEST_CHECKS, CRED_PREFIX_RE,
+  appendLine, K, SANITIZER_FIXTURES, SELFTEST_CHECKS, CRED_PREFIX_RE,
   /* Rule 6a, exported for the acceptance suite, which gives it to the build it compares the other rules with. */
   HOME_DIR_RE, shortHome,
   /* `loadConfig`, `parseConfig`, `atomicWrite`, `siteKey`, `REPORTER_VERSION` and `procStartTicks` are exported for ONE
