@@ -6,8 +6,9 @@
  * a link of its own and the roster carries the same words.
  */
 
+import { sayIn } from '../wire/page-element.js';
 import { peekPlace, tagMode, tagPlace } from './desk-tags.js';
-import { cardParts, write, writeCard } from './roster-paint.js';
+import { cardParts, writeCard } from './roster-paint.js';
 
 /**
  * The name tags over the 2-D drawing. A camera writes the layer's transform and one custom property, whatever the number of
@@ -66,8 +67,8 @@ export function deskTags(document, box) {
                 node.dataset.key = key;
                 node.dataset.tier = tier;
                 node.dataset.state = state;
-                write(name, row.get(key).name);
-                write(chip, row.get(key).chip);
+                sayIn(name, row.get(key).name);
+                sayIn(chip, row.get(key).chip);
 
                 if (node.dataset.placed !== placed) {
                     node.dataset.placed = placed;
