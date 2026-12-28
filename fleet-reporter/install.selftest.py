@@ -1887,8 +1887,9 @@ console.log(JSON.stringify(out));
                   lk.get("pid") == fp.pid and lk.get("start_ticks") == ticks_of(fp.pid), json.dumps(lk))
             fp.terminate()
             fp.wait()
-        # (c) A live pid in a lock whose started_at is missing or garbled cannot be told from a reused pid: the
-        # uninstall refuses LOUDLY, before it removes anything (fail closed, never open).
+        # (c) A live pid in a lock whose started_at is missing or garbled, or (Linux) whose start_ticks is no whole
+        # number, cannot be told from a reused pid: the uninstall refuses LOUDLY, before it removes anything (fail
+        # closed, never open).
         G = Seat("garbled-lock", coord=False)
         G.node("artifact")
         Path(G.T["configDir"]).mkdir(parents=True)
@@ -1896,12 +1897,17 @@ console.log(JSON.stringify(out));
         try:
             spool = Path(G.T["spool"])
             spool.mkdir(parents=True, exist_ok=True)
-            for label, body in {"garbled": {"pid": holder_proc.pid, "started_at": "not a time"}, "missing": {"pid": holder_proc.pid}}.items():
+            unusable = [("started_at garbled", {"started_at": "not a time"}, "no usable started_at"),
+                        ("started_at missing", {}, "no usable started_at")]
+            if IS_LIN:
+                unusable.append(("start_ticks not a whole number", {"started_at": time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime()),
+                                                                    "start_ticks": "12x"}, "a start_ticks that is not a whole number"))
+            for label, body, why in unusable:
                 spool.mkdir(parents=True, exist_ok=True)        # a regression that removed it fails the check, never the suite
-                (spool / "flusher.lock").write_text(json.dumps(body))
+                (spool / "flusher.lock").write_text(json.dumps({"pid": holder_proc.pid, **body}))
                 r = G.node("--uninstall")
-                check("R-all-10", f"a lock naming a live pid with its started_at {label}: the uninstall refuses loudly, signals "
-                      "nothing and removes nothing", r.returncode == 1 and "no usable started_at" in r.stderr and holder_proc.poll() is None
+                check("R-all-10", f"a lock naming a live pid with its {label}: the uninstall refuses loudly, signals "
+                      "nothing and removes nothing", r.returncode == 1 and f"names live pid {holder_proc.pid} with {why}" in r.stderr and holder_proc.poll() is None
                       and Path(G.T["configDir"]).exists() and Path(G.T["artifactDir"]).exists(), tail(r))
         finally:
             holder_proc.kill()
