@@ -498,7 +498,7 @@ function parseConfig(raw) {
     }
   }
   // `protocol_agent_name` is deliberately NOT validated here: a malformed one declares nothing, and
-  // the seat keeps sending (`declaredAgentName` below, § 3.1's state table).
+  // the seat keeps sending (`declaredName` below, § 3.1's state table).
   return { config: c, errors, spool, sites };
 }
 
@@ -541,17 +541,17 @@ function readCaFile(config) {
  * its whole 200-event batch (§ 12.4). What says it is wrong is `protocol_agent_name_in_roster`,
  * which FAILS, with the value named in the `selftest` subcommand's `detail` and nowhere else: not on
  * the wire, and not in the seat's log. */
-function declaredAgentName(cfg) {
-  const v = cfg.protocol_agent_name;
+function declaredName(cfg, key) {
+  const v = cfg[key];
   return typeof v === 'string' && AGENT_NAME_RE.test(v) ? v : null;
 }
 
 /* The malformed declaration as `selftest`'s detail shows it, or null when the key is absent, null or
  * valid. A string is shown verbatim (the subcommand's output is redacted like every other); any other
  * JSON value by its type alone, e.g. `<number>`. */
-function malformedAgentName(cfg) {
-  const v = cfg.protocol_agent_name;
-  if (v === undefined || v === null || declaredAgentName(cfg) !== null) return null;
+function malformedName(cfg, key) {
+  const v = cfg[key];
+  if (v === undefined || v === null || declaredName(cfg, key) !== null) return null;
   return typeof v === 'string' ? v : `<${Array.isArray(v) ? 'array' : typeof v}>`;
 }
 
@@ -604,8 +604,8 @@ function roleOf(roster, name) {
  * restarts in state.json, so the heartbeat's value is the number of starts that found the state; in
  * the `selftest` subcommand nothing flushes the counters, so it costs no count on the seat. */
 function resolveDeclaration(cfg) {
-  const name = declaredAgentName(cfg);
-  if (name === null) return { name: null, check: 'undeclared', role: null, roster_role: null, roster: null, via: null, error: null, malformed: malformedAgentName(cfg) };
+  const name = declaredName(cfg, 'protocol_agent_name');
+  if (name === null) return { name: null, check: 'undeclared', role: null, roster_role: null, roster: null, via: null, error: null, malformed: malformedName(cfg, 'protocol_agent_name') };
   const site = rosterSite();
   const roster = site.path === null ? { names: null, error: site.error || 'no roster site on this platform' } : readRosterNames(site.path);
   if (roster.names === null) {
@@ -630,11 +630,6 @@ function resolveDeclaration(cfg) {
  * `unchecked` when no config is readable, or the readable one carries no `cross_project` block (or
  * one with no string `identity`): this box knows of no roundtable to compare against, which is not a
  * disagreement. Never throws. */
-function declaredRoundtableName(cfg) {
-  const v = cfg.roundtable_agent_name;
-  return typeof v === 'string' && AGENT_NAME_RE.test(v) ? v : null;
-}
-
 function readCrossProjectIdentity(file) {
   let doc;
   try { doc = JSON.parse(fs.readFileSync(file, 'utf8')); }
@@ -646,13 +641,10 @@ function readCrossProjectIdentity(file) {
 }
 
 function resolveRoundtable(cfg) {
-  const name = declaredRoundtableName(cfg);
-  const v = cfg.roundtable_agent_name;
+  const name = declaredName(cfg, 'roundtable_agent_name');
   // Present and not a valid declaration: it declares nothing, the seat keeps reporting, and `rt_name_ok`
   // fails with the value named in the subcommand's detail and nowhere else — the protocol name's rule.
-  const malformed = name === null && v !== undefined && v !== null
-    ? (typeof v === 'string' ? v : `<${Array.isArray(v) ? 'array' : typeof v}>`) : null;
-  if (name === null) return { name: null, check: 'undeclared', malformed };
+  if (name === null) return { name: null, check: 'undeclared', malformed: malformedName(cfg, 'roundtable_agent_name') };
   const site = rosterSite();
   const read = site.path === null ? { identity: null } : readCrossProjectIdentity(site.path);
   if (read.identity === null) {
