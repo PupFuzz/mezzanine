@@ -209,6 +209,11 @@ function stepText(step, headline) {
     return headline ? text : PREFIX.now + text;
 }
 
+/** What a seat's current step is said to be doing on a line of its own, `null` with no step: the bubble's own words. */
+export function stepLine(step) {
+    return stepText(step, true);
+}
+
 /**
  * The helpers' text, `null` with none: how many (`subagents_open`, which counts past the array's cap), and the titles
  * the wire carries, in its order.

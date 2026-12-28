@@ -6,11 +6,12 @@
  * argv: the floor's module directory (the shipped `public/js/floor`, or a mutated copy's). stdin: JSON
  * `{ "ids": [<every id the page declares>], "root": {<the page's `#floor` data attributes, as `dataset` spells them>},
  *    "route": "2d" | "3d", "http": {<path>: <body>}, "refuse": <an `/art/…` path> | null, "times": <how many of its requests are refused> | null for all }`.
- * stdout: JSON `{ "desks": <how many the last scene painted holds, `null` with no scene>,
+ * The page is painted once more after its desks are drawn. stdout: JSON `{ "desks": <how many the last scene painted holds, `null` with no scene>,
  * "asked": [<every `/art/…` module path imported by address, in order>], "listed": [<each row's link in the Desks list>],
  * "overflow": [<each line of the overflow list>], "statement": <the layout statement>, "notices": [<each notice>],
- * "title": <the browser tab's title>, "name": <the floor's heading>, "nav": <the page header's nav item for this page>,
- * "health": { "pill", "word", "problems": [<each line under the header>], "tones": {<pill and toned reading>: tone}, "last_read", "discrepancy" } }`.
+ * "title": <the browser tab's title>, "attention": <the header's count of who needs a person>, "roster": [<each card's link, or a heading's text>],
+ * "roster_count": <the roster's header>, "name": <the floor's heading>, "nav": <the page header's nav item for this page>,
+ * "health": { "pill", "word", "problems": [<each line under the header>], "problem_writes": [<how many times each one's text was written>], "tones": {<pill and toned reading>: tone}, "last_read", "discrepancy" } }`.
  *
  * ⛔ A REFUSED IMPORT IS A REJECTED `import()`, as a dropped request is in a browser; how a browser answers a SECOND
  * `import()` of an address that failed is not modelled.
@@ -52,17 +53,38 @@ const page = new Map(ids.map((id) => [id, new Element(id)]));
 
 openPage({ page, root, http, resources });
 
+/** By element, how many times its text was written. */
+const written = new Map();
+const make = document.createElement;
+
+document.createElement = (name) => {
+    const element = make(name);
+    let held = element.textContent;
+
+    return Object.defineProperty(element, 'textContent', {
+        get: () => held,
+        set: (text) => { held = text; written.set(element, (written.get(element) ?? 0) + 1); },
+    });
+};
+
 let scene = null;
+let hooks = null;
 const renderer = {
     camera: (screen) => ({
         show() {},
         current: (camera) => camera,
         fit() {},
+        focus() {},
+        uncover() {},
         resize: (surface) => screen.resize(surface),
         gestures() {},
         keys: { acts: {} },
     }),
-    create: () => ({ paint: (painted) => { scene = painted; }, refresh() {}, paintCab() {}, cabTheme() {} }),
+    create: (art, given) => {
+        hooks = given;
+
+        return { paint: (painted) => { scene = painted; }, refresh() {}, paintCab() {}, cabTheme() {} };
+    },
 };
 
 const { startFloorPage } = await import(pathToFileURL(join(dir, 'floor-page.js')).href);
@@ -71,6 +93,12 @@ startFloorPage(document, window, { renderer, route });
 
 // Until the desks are in the scene, or four seconds with none: everything the page waits on here answers at once.
 for (const until = Date.now() + 4000; Date.now() < until && (scene?.desks.length ?? 0) === 0;) {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+}
+
+// One paint more, over the same fleet: a desk's press asks for one.
+if (scene !== null && scene.desks.length > 0) {
+    hooks.select(scene.desks[0].seat_id);
     await new Promise((resolve) => setTimeout(resolve, 50));
 }
 
@@ -85,12 +113,16 @@ console.log(JSON.stringify({
     statement: page.get('floor-layout-statement').textContent,
     notices: lines('floor-notices'),
     title: document.title,
+    attention: text('attention-count'),
+    roster: page.get('floor-roster-cards').children.map((item) => item.children[0]?.href ?? item.textContent),
+    roster_count: text('floor-roster-count'),
     name: page.get('floor-name').textContent,
     nav: page.get('nav-floor').textContent,
     health: {
         pill: text('floor-health-text'),
         word: text('floor-health-word'),
         problems: lines('floor-problems'),
+        problem_writes: page.get('floor-problems').children.map((line) => written.get(line)),
         tones: Object.fromEntries(['pill', 'feed', 'store', 'derivation', 'sweep']
             .map((key) => [key, page.get(key === 'pill' ? 'floor-health-pill' : `floor-${key}`).dataset.tone])),
         last_read: text('floor-last-read'),

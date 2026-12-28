@@ -54,6 +54,8 @@ class TheHealthLineSaysNormalOnlyWhenItIsTest extends TestCase
         'fold lagging' => ['Live · state is running behind', 'Live', [], ['fold_lagging']],
         'a discrepancy' => ['Live · the agent count does not match', 'Live', [], ['discrepancy']],
         'art failed' => ['Live · some pictures failed to load', 'Live', [], ['art']],
+        'a room map failed' => ['Live · a room map failed to load', 'Live', [], ['map']],
+        'no 3-D' => ['Live · the 3-D floor could not be drawn', 'Live', [], ['undrawn']],
         'layout failed' => ['1 problem', '1 problem', ['layout'], []],
         'an unknown value' => ['Live · State calculation: paused', 'Live', [], ['unknown']],
         'a value never sent' => ['Live · Idle-agent check: not reported', 'Live', [], ['unknown']],
@@ -110,6 +112,8 @@ class TheHealthLineSaysNormalOnlyWhenItIsTest extends TestCase
             'a discrepancy not said' => [[$module, '...(discrepancy === null ? [] :', '...(true ? [] :'], 'a discrepancy'],
             'a layout failure not said' => [[$module, "state !== 'connecting' && layout_failure !== null", 'false'], 'layout failed'],
             'failed art not said' => [[$module, '...(art_failed ? [', '...(false ? ['], 'art failed'],
+            'a failed room map not said' => [[$module, '...(map_failed ? [', '...(false ? ['], 'a room map failed'],
+            'a 3-D floor not drawn not said' => [[$module, '...(undrawn ? [', '...(false ? ['], 'no 3-D'],
             'an unknown value read as ok' => [[$module, "if (value === 'ok') {", "if (value === 'ok' || !Object.hasOwn(MEANINGS[key], value)) {"], 'an unknown value'],
             'a sentence cut short' => [[$module, 'may be out of date.', 'may be…'], 'fold and sweep stalled: fold_stalled'],
             'the silence dated by the read alone' => [[$module, '? message : lastRead', '? lastRead : lastRead'], 'silent, the stream heard last: silent'],
@@ -157,6 +161,41 @@ class TheHealthLineSaysNormalOnlyWhenItIsTest extends TestCase
             $this->assertSame('last read 14:23:14', $health['last_read'], $path);
             $this->assertSame('showing 4 of 5 desks — one desk could not be read', $health['discrepancy'], $path);
         }
+    }
+
+    /** A problem's line is an alert: written again with the words it has, a screen reader would say it on every paint. */
+    public function test_a_problem_line_is_written_once_while_its_words_stand(): void
+    {
+        $http = $this->snapshotHttp();
+        $http['/api/fleet/snapshot']['fleet']['fold'] = 'stalled';
+        $always = $this->mutatedModules(['floor-page.js', 'if (node.textContent !== text) {', 'if (true) {']);
+
+        $this->assertSame([1], $this->startedPage('/floor/aimla', $http)['health']['problem_writes']);
+        $this->assertGreaterThan(1, $this->startedPage('/floor/aimla', $http, dir: $always)['health']['problem_writes'][0], 'CONTROL: the page painted the line once only');
+    }
+
+    /** Beside a page's own statement of what it could not draw, the pill does not say that all is well. */
+    public function test_the_pill_owns_up_to_a_room_or_a_floor_that_is_not_drawn(): void
+    {
+        $http = $this->snapshotHttp();
+        $mapless = array_diff_key($http, ['/api/building/rooms/aimla/map' => true]);
+        $this->assertNotSame($http, $mapless);
+        $live = 'Floor loaded — waiting for live updates';
+
+        $this->assertSame($live, $this->startedPage('/floor/aimla', $http)['health']['pill']);
+        $this->assertSame("{$live} · 1 more", $this->startedPage('/floor/aimla', $mapless)['health']['pill']);
+        $this->assertSame("{$live} · 1 more", $this->startedPage('/floor/aimla/3d', $http, root: ['webgl' => 'none'])['health']['pill']);
+    }
+
+    /** A room whose map has not been asked for yet has no map either, and nothing failed. */
+    public function test_a_room_still_waiting_for_its_map_has_not_failed(): void
+    {
+        $held = ['refused' => ['held' => null, 'failure' => ['status' => 503]], 'unreached' => ['held' => null, 'failure' => ['status' => null]], 'waiting' => null];
+        $said = ['refused' => true, 'unreached' => true, 'waiting' => false];
+        $anyMapless = $this->mutatedModules(['floor-compose.js', 'map_failed: (state.state?.failure ?? null) !== null', 'map_failed: mapless']);
+
+        $this->assertSame($said, $this->probe($held, null, __DIR__.'/compose-probe.mjs'));
+        $this->assertNotSame($said, $this->probe($held, $anyMapless, __DIR__.'/compose-probe.mjs'), 'CONTROL: the planted room did not fail');
     }
 
     /** A problem an element of the page already prints is counted by the pill and not printed twice. */
@@ -267,6 +306,8 @@ class TheHealthLineSaysNormalOnlyWhenItIsTest extends TestCase
             'fold lagging' => $this->given([], ['fold' => 'lagging']),
             'a discrepancy' => $this->given([], [], ['discrepancy' => 'showing 4 of 5 desks — one desk could not be read']),
             'art failed' => $this->given([], [], ['art_failed' => true]),
+            'a room map failed' => $this->given([], [], ['map_failed' => true]),
+            'no 3-D' => $this->given([], [], ['undrawn' => true]),
             'layout failed' => $this->given([], [], ['layout_failure' => self::LAYOUT]),
             'an unknown value' => $this->given([], ['fold' => 'paused']),
             'a value never sent' => $this->given([], ['sweep' => null]),
@@ -298,6 +339,8 @@ class TheHealthLineSaysNormalOnlyWhenItIsTest extends TestCase
             'now_ms' => strtotime(self::READ) * 1000 + $afterMs,
             'discrepancy' => null,
             'layout_failure' => null,
+            'map_failed' => false,
+            'undrawn' => false,
             'art_failed' => false,
         ];
     }

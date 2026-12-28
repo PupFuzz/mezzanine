@@ -21,9 +21,8 @@
  * test reaches.
  *
  * ⛔ THE STRINGS BELOW RESTATE PUBLISHED TABLES AND ARE GUARDED, NOT TRUSTED. A browser cannot read
- * FLOOR.md, so § 7.1's seven `unknown_reason` sentences live here as copies, and § 7.1's state
- * sentences and § 7.6's twelve `api_error_type` phrases in `./state-words.js`, which this module
- * re-exports (card#12113 hoisted them there for the lobby) — and
+ * FLOOR.md, so § 7.1's state sentences and seven `unknown_reason` sentences and § 7.6's twelve
+ * `api_error_type` phrases are copies in `./state-words.js`, which this module re-exports — and
  * `Tests\Feature\Desk\TheDeskSpeaksTheDocumentsWordsTest` re-derives each of them from the
  * document on every run and set-differences both directions. § 7.1's cells are WORKED INSTANCES
  * (its own convention: "never a rule"), so what is copied is each cell's fixed words — the values
@@ -54,32 +53,21 @@ import { ACTIVITY_STATES, BADGES, LINK_STATES } from '../wire/member-sets.js';
 import { NO_DATA_YET, UNTITLED } from '../wire/null-render.js';
 import { SEAT_CLOCK, derivationLagLine, seatClock } from '../wire/age-readout.js';
 import { deskDrawsCharacter, taskBubble } from './task-bubble.js';
-import { DESK } from './desk-poses.js';
-import { API_ERROR_PHRASE, DASH, LABEL, UNRECOGNISED, apiErrorLine, blockedLine } from './state-words.js';
+import { DESK, isThinking } from './desk-poses.js';
+import { API_ERROR_PHRASE, DASH, LABEL, UNKNOWN_REASON, UNRECOGNISED, apiErrorLine, blockedLine } from './state-words.js';
 
 /**
- * § 7.1's Label stems, § 7.6's twelve `api_error_type` phrases, the separator and the unrecognised word,
- * re-exported from `./state-words.js` — their one home since card#12113 hoisted them for the lobby's
- * attention line, the second surface to speak them — so this module stays the desk's one import.
+ * § 7.1's Label stems and its seven `unknown_reason` sentences, § 7.6's twelve `api_error_type` phrases, the separator
+ * and the unrecognised word, re-exported from `./state-words.js`, which the lobby and the roster read them from without
+ * importing this module — so this module stays the desk's one import.
  */
-export { API_ERROR_PHRASE, DASH, LABEL, UNRECOGNISED };
+export { API_ERROR_PHRASE, DASH, LABEL, UNKNOWN_REASON, UNRECOGNISED };
 
 /**
  * The desk's non-raw form of an unrecognised `unknown_reason` (§ 7.1's `unknown` row, operator ruling
  * 2026-10-02 Q0: no raw unrecognised string is drawn on the desk). ⚠ NOT RATIFIED — a display form.
  */
 export const UNRECOGNISED_REASON = 'unrecognised reason';
-
-/** § 7.1's seven `unknown_reason` sentences — "one glyph, seven explanations". */
-export const UNKNOWN_REASON = Object.freeze({
-    no_data_yet: 'no data yet — this seat has never reported',
-    turn_aborted_calls: 'the last turn ended with calls aborted',
-    turn_killed_by_clear: 'the last turn was killed by a /clear',
-    turn_ended_with_session: 'the last turn ended with its session',
-    stalled_left_live: 'rate-limited, then the seat went quiet',
-    stalled_session_ended: 'rate-limited, then the session ended',
-    session_closed_turn_open: 'the session closed with a turn still open',
-});
 
 /** § 7.3's `config_invalid` row: "its activity render, with the badge and *sending nothing*". */
 export const SENDING_NOTHING = 'sending nothing';
@@ -373,7 +361,7 @@ export function deskModel(seat, ages, facts = {}, options = {}) {
 
     let desk = recognised ? DESK[state] : null;
 
-    if (state === 'working' && seat.open_calls === 0 && seat.open_turn === true) {
+    if (isThinking(seat)) {
         desk = THINKING;
     }
 

@@ -6,9 +6,10 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 /**
- * **The browser tab's title counts the agents that need a person, while the page's picture is current** —
- * `docs/design/FLOOR.md § 4.4`'s *the tab title*: `wire/needs-person.js` and `floor/status-strip.js`'s `picture()`, driven
- * through `needs-person-probe.mjs`, and both floor routes' own wiring, started by `StartsTheFloorPage`.
+ * **The browser tab's title counts the agents that need a person, while the page's picture is current, and the header lists
+ * the same agents** — `docs/design/FLOOR.md § 4.4`: `wire/needs-person.js`, `floor/attention.js` and
+ * `floor/status-strip.js`'s `picture()`, driven through `needs-person-probe.mjs`, and both floor routes' own wiring,
+ * started by `StartsTheFloorPage`.
  *
  * Each control plants one defect in a copy of the shipped modules and names a case it breaks. The lobby page's
  * title is read by `Tests\Feature\Lobby\TheLobbyStartsBeforeItsRoomIsDrawnTest`.
@@ -50,9 +51,29 @@ class TheTabTitleCountsWhoNeedsAPersonTest extends TestCase
         'reload required' => 'not_current',
         'signed out' => 'not_current',
         'down, read 5 s old' => 'polling',
+        'down, read just under 45 s old' => 'polling',
+        'down, read 45 s old' => 'not_current',
         'down, read 60 s old' => 'not_current',
         'down, read 60 s old, message 5 s old' => 'polling',
         'down, no server time' => 'not_current',
+    ];
+
+    private const PM = ['aimla-pm — The Burrow', '/floor/the-burrow/aimla-pm'];
+
+    private const REVIEW = ['aimla-review — The Burrow', '/floor/the-burrow/aimla-review'];
+
+    /** What the header holds after each of `writes()`, and how many of the list's items stood before it. */
+    private const HEADERS = [
+        'two of them' => ['hidden' => false, 'pill' => '2 need you', 'list' => [self::PM, self::REVIEW], 'kept' => 0],
+        'the same, again' => ['hidden' => false, 'pill' => '2 need you', 'list' => [self::PM, self::REVIEW], 'kept' => 2],
+        'one of them, its floor unknown' => ['hidden' => false, 'pill' => '1 needs you', 'list' => [['aimla-review', null]], 'kept' => 1],
+        'not current' => ['hidden' => true, 'pill' => '', 'list' => [], 'kept' => 0],
+    ];
+
+    /** @var array<string, list<array{text: string, href: string|null}>> */
+    private const PLACES = [
+        'on a floor' => [['text' => self::PM[0], 'href' => self::PM[1]]],
+        'no layout' => [['text' => 'aimla-pm', 'href' => null]],
     ];
 
     public function test_the_count_the_title_and_the_picture(): void
@@ -71,7 +92,15 @@ class TheTabTitleCountsWhoNeedsAPersonTest extends TestCase
             'an unconfirmed seat counted' => [
                 [$module, 'confirmed === true && ', ''], 'counts: asking, read failed'],
             'every write assigned' => [
-                [$module, 'if (text !== written) {', 'if (true) {'], 'assigned'],
+                [$module, 'if (title !== written.title) {', 'if (true) {'], 'assigned'],
+            'the list built again on every write' => [
+                [$module, 'const held = [...list.children];', 'list.replaceChildren(); const held = [];'], 'headers: one of them, its floor unknown'],
+            'the header counting a floor that is not current' => [
+                [$module, 'countShown(picture) ? entries : []', 'entries'], 'headers: not current'],
+            'a floor nobody can name linked' => [
+                [$module, 'if (href === null) {', 'if (false) {'], 'headers: one of them, its floor unknown'],
+            'the bound moved up' => [
+                ['status-strip.js', '< SILENCE_MS ?', '<= SILENCE_MS ?'], 'pictures: down, read 45 s old'],
             'live read off feedStatus() alone' => [
                 self::liveReadOffTheFeedAlone(),
                 'pictures: live, first read refused'],
@@ -79,6 +108,24 @@ class TheTabTitleCountsWhoNeedsAPersonTest extends TestCase
                 ['status-strip.js', "!refused && feed.mode === 'normal'", "!refused && feedStatus(feed) === CONNECTING && feed.mode === 'normal'"],
                 'pictures: the stream spoke, no read yet'],
         ];
+    }
+
+    /**
+     * Every page that counts asks whether each agent could still be read: with that answer planted false, neither the title
+     * nor the header counts anyone.
+     */
+    public function test_no_page_counts_an_agent_it_could_not_re_read(): void
+    {
+        $lost = $this->mutatedModules(['attention.js', '!client.readStatus(keyOf(seat)).missing', 'false']);
+        $http = $this->snapshotHttp();
+
+        foreach (['/floor/aimla', '/floor/aimla/3d'] as $path) {
+            foreach ([[null, '(1) aimla · Mezzanine', '1 needs you'], [$lost, 'aimla · Mezzanine', '']] as [$dir, $title, $pill]) {
+                $page = $this->startedPage($path, $http, dir: $dir);
+
+                $this->assertSame([$title, $pill], [$page['title'], $page['attention']], $path);
+            }
+        }
     }
 
     /** Both floor routes write it: the floor's name, and the asking and the stuck seat of a floor read a moment ago. */
@@ -131,26 +178,56 @@ class TheTabTitleCountsWhoNeedsAPersonTest extends TestCase
                 'not current' => ['Mezzanine', 2, 'not_current'],
             ],
             'pictures' => $this->pictures(),
-            'writes' => [['Mezzanine', 2, 'live'], ['Mezzanine', 2, 'live'], ['Mezzanine', 1, 'live']],
+            'places' => $this->places(),
+            'writes' => $this->writes(),
         ], ($floorDir ?? $this->moduleDir()).'/../wire', self::PROBE);
 
         $defects = [];
 
-        foreach (['counts' => self::COUNTS, 'titles' => self::TITLES, 'pictures' => self::PICTURES] as $group => $expected) {
+        $said['headers'] = array_combine(array_keys(self::HEADERS), $said['headers']);
+
+        foreach (['counts' => self::COUNTS, 'titles' => self::TITLES, 'pictures' => self::PICTURES, 'places' => self::PLACES, 'headers' => self::HEADERS] as $group => $expected) {
             $this->assertSame(array_keys($expected), array_keys($said[$group]), "the probe answered other {$group} than the ones expected");
 
             foreach ($expected as $name => $answer) {
                 if ($said[$group][$name] !== $answer) {
-                    $defects["{$group}: {$name}"] = "`{$said[$group][$name]}`, not `{$answer}`";
+                    $defects["{$group}: {$name}"] = json_encode([$said[$group][$name], 'not', $answer], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
                 }
             }
         }
 
-        if ($said['assigned'] !== ['(2) Mezzanine', '(1) Mezzanine']) {
+        if ($said['assigned'] !== ['(2) Mezzanine', '(1) Mezzanine', '(not current) Mezzanine']) {
             $defects['assigned'] = 'the title was assigned '.json_encode($said['assigned'], JSON_UNESCAPED_UNICODE);
         }
 
         return $defects;
+    }
+
+    /** @return array<string, array{seats: list<array<string, string>>, floors: list<array<string, mixed>>|null}> */
+    private function places(): array
+    {
+        $seats = [['install_id' => 'aimla', 'seat_id' => 'aimla-pm']];
+
+        return [
+            'on a floor' => ['seats' => $seats, 'floors' => [
+                ['floor' => 'attic', 'name' => 'Attic', 'rooms' => [['install_id' => 'sola']]],
+                ['floor' => 'the-burrow', 'name' => 'The Burrow', 'rooms' => [['install_id' => 'kanban'], ['install_id' => 'aimla']]],
+            ]],
+            'no layout' => ['seats' => $seats, 'floors' => null],
+        ];
+    }
+
+    /** @return list<array{string, string, list<array{text: string, href: string|null}>}> the header of each is `HEADERS`' */
+    private function writes(): array
+    {
+        [$pm, $review] = array_map(static fn (array $entry): array => ['text' => $entry[0], 'href' => $entry[1]], [self::PM, self::REVIEW]);
+
+        return [
+            ['Mezzanine', 'live', [$pm, $review]],
+            ['Mezzanine', 'live', [$pm, $review]],
+            ['Mezzanine', 'live', [['text' => 'aimla-review', 'href' => null]]],
+            ['Mezzanine', 'not_current', [$review]],
+        ];
     }
 
     /** @return array<string, list<array{seat: array<string, string>, confirmed: bool}>> */
@@ -198,6 +275,8 @@ class TheTabTitleCountsWhoNeedsAPersonTest extends TestCase
             'reload required' => $case($spoke + ['mode' => 'reload-required', 'reload_required' => true], $read, $soon),
             'signed out' => $case($spoke + ['signed_out' => ['since' => $message($read)['server_time']]], $read, $soon),
             'down, read 5 s old' => $case($down, $read, $soon),
+            'down, read just under 45 s old' => $case($down, $read, $read + 44_999),
+            'down, read 45 s old' => $case($down, $read, $read + 45_000),
             'down, read 60 s old' => $case($down, $read, $read + 60_000),
             'down, read 60 s old, message 5 s old' => $case($down + ['last_message' => $message($read + 55_000)], $read, $read + 60_000),
             'down, no server time' => $case($down, $read, null),

@@ -98,6 +98,13 @@ export function quietAgeLine(activity, nowMs) {
     return quiet === null ? null : `nothing done for ${quiet}`;
 }
 
+/** When a seat, or a floor of them, last did something, over a server-clock instant: *last activity 12m ago*. */
+export function lastActivityLine(receivedAt, nowMs) {
+    const age = nowMs === null ? null : ageFrom(receivedAt, nowMs);
+
+    return age === null ? null : `last activity ${age} ago`;
+}
+
 /**
  * § 2.4's **action elapsed**, verbatim — *running for 2m 05s* — from `action.started_received_at`.
  * "Both ends are the server clock, which is what makes it the one honest duration over an

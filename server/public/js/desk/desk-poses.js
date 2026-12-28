@@ -39,3 +39,8 @@ export const LIGHTING = Object.freeze({
     dimmed: Object.freeze({ fade: 0.72, saturation: 1 }),
     dark: Object.freeze({ fade: 0.45, saturation: 1 }),
 });
+
+/** § 7.1's *thinking*, A4's condition: a `working` seat's turn is open with no call in it. */
+export function isThinking(seat) {
+    return seat.render_state === 'working' && seat.open_calls === 0 && seat.open_turn === true;
+}

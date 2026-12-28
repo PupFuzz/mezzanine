@@ -5,7 +5,7 @@
  *
  * argv[2]: the floor's module directory (the shipped one, or a mutated copy's). stdin: JSON `{ "cases": {<name>: {
  * "feed": <`FleetClient#feed`>, "fleet": <`fleet{}`> | null, "last_read": <wire instant> | null, "now_ms": <n> | null,
- * "discrepancy": <text> | null, "layout_failure": <text> | null, "art_failed": <bool> }} }`.
+ * "discrepancy": <text> | null, "layout_failure": <text> | null, "map_failed": <bool>, "undrawn": <bool>, "art_failed": <bool> }} }`.
  * stdout: JSON `{ "lines": {<name>: {<healthLine()'s answer>, "word": <pillWord()'s>}}, "labels": <PLAIN_LABELS> }`.
  */
 

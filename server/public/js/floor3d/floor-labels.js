@@ -57,6 +57,9 @@ const PRIORITY = Object.freeze(['name', 'status', 'chip', 'bubble', 'facts']);
 /** A label's id among the held ones: its desk's key and its kind, as one map key. */
 const idOf = (label) => JSON.stringify([label.key, label.kind]);
 
+/** The middle of a desk's slab, on the floor. */
+export const middleOf = (slab) => ({ x: (slab.left + slab.right) / 2, z: (slab.back + slab.front) / 2 });
+
 /** A label's text content, line by line — what decides whether its element is rewritten. */
 function linesOf(label) {
     switch (label.kind) {
@@ -134,7 +137,7 @@ export function floorLabels(container, group, { select, link, focused, ride }) {
 
                 const { slab, seat_id: seat } = held.get(idOf(label)).desk;
 
-                focused({ x: (slab.left + slab.right) / 2, z: (slab.back + slab.front) / 2 }, seat);
+                focused(middleOf(slab), seat);
             });
         }
 

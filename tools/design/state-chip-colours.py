@@ -92,8 +92,9 @@ HOLLOW_OPACITY = OPACITY['dimmed']                   # desk/desk-render.js, desk
 # THE LOBBY DIRECTORY's PLAQUE (FLOOR.md § 4.1, card#12113): its chips and its markers stand on the plaque's cream face
 # at FULL light — the directory applies no § 7.3 lighting class, a chip is opaque, and a pale fill keeps its edge by a
 # 1 px outline in the plaque's ink — so the pairs are measured as drawn on that face too: one more surface, read from
-# the sheet's `--lobby-plaque` (never transcribed), every pair held to the same bound in every vision.
-PLAQUE_FACES = {} if a.model else {'lobby/plaque-face': TOK['lobby-plaque']}
+# the sheet's `--lobby-plaque` (never transcribed), every pair held to the same bound in every vision. THE ROSTER's CARD
+# (FLOOR.md § 4.2) draws its chip and its dot the same way, opaque and unlit, on `--panel-2`.
+PLAQUE_FACES = {} if a.model else {'lobby/plaque-face': TOK['lobby-plaque'], 'roster/card-face': TOK['panel-2']}
 CONDITIONS = ('tokens', *(f'hollow@{s}' for s in SURFACES), *(f'drawn@{s}' for s in SURFACES), *(f'plaque@{s}' for s in PLAQUE_FACES))
 
 # The bound a pair must clear, CHOSEN: ΔE2000 5 — about twice the ≈ 2.3 just-noticeable difference, the low
@@ -379,7 +380,7 @@ if a.search:
     print(json.dumps(search()))
     sys.exit(0)
 
-print(f"surfaces measured over: {', '.join(SURFACES)}; and the directory plaque's face, at full light: {', '.join(f'{k} ({v})' for k, v in PLAQUE_FACES.items())}")
+print(f"surfaces measured over: {', '.join(SURFACES)}; and the faces chips stand on at full light: {', '.join(f'{k} ({v})' for k, v in PLAQUE_FACES.items())}")
 cur = report('SHEET (the tokens as read from --repo)', palette({}))
 new = report('PROPOSED', palette(PROPOSED))
 

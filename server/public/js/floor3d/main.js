@@ -33,6 +33,8 @@ function listOnly() {
             show() {},
             current: (camera) => camera,
             fit() {},
+            focus() {},
+            uncover() {},
             resize: (surface) => screen.resize(surface),
             gestures() {},
             // Nothing is framed, so every key and the wheel stay the browser's.

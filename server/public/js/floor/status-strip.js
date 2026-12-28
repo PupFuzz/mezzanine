@@ -322,13 +322,13 @@ export function pillWord({ picture: state, problems }) {
  * the layout are: the fleet's indicators are as old as the picture, so reading them would turn one cause into several.
  *
  * @param {{feed: object, fleet: object|null, strip: object, picture: string, last_read: string|null,
- *        discrepancy: string|null, layout_failure: string|null, art_failed: boolean}} input  `FleetClient#feed`, `#fleet`
+ *        discrepancy: string|null, layout_failure: string|null, map_failed: boolean, undrawn: boolean, art_failed: boolean}} input  `FleetClient#feed`, `#fleet`
  *        and `#membershipAsOf`, `statusStrip()`'s and `picture()`'s answers, and the sentences the page already prints
  * @returns {{picture: string, tone: string, pill: string, problems: Array<{id: string, text: string, stated: string|null}>,
  *        notices: Array<{id: string, text: string}>, rows: Object<string, string>}}  a tone is `ok`, `notice` or `problem`;
  *        `stated` is the id, less the page's prefix, of the element that prints the problem, or `null` where none does
  */
-export function healthLine({ feed, fleet, strip, picture: state, last_read, discrepancy, layout_failure, art_failed }) {
+export function healthLine({ feed, fleet, strip, picture: state, last_read, discrepancy, layout_failure, map_failed, undrawn, art_failed }) {
     const current = state === 'live' || state === 'polling';
     const readings = current ? verdicts(strip, fleet) : [];
     const said = (tone, unknown) => readings.filter((r) => r.tone === tone && (r.id === 'unknown') === unknown);
@@ -349,6 +349,8 @@ export function healthLine({ feed, fleet, strip, picture: state, last_read, disc
             ...(state === 'polling' ? [pollingNotice(feed, last_read)] : []),
             ...said('notice', false).map(({ id, text }) => ({ id, text })),
             ...(discrepancy === null ? [] : [{ id: 'discrepancy', text: 'Live · the agent count does not match' }]),
+            ...(map_failed ? [{ id: 'map', text: 'Live · a room map failed to load' }] : []),
+            ...(undrawn ? [{ id: 'undrawn', text: 'Live · the 3-D floor could not be drawn' }] : []),
             ...(art_failed ? [{ id: 'art', text: 'Live · some pictures failed to load' }] : []),
             ...said('notice', true).map(({ id, text }) => ({ id, text })),
         );

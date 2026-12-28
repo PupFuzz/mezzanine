@@ -442,9 +442,9 @@ face.
 - On the 3-D floor the pennant is a label anchored at the desk's corner at monitor height, so it shows from
   every side of the orbit, where the raised paw does not.
 - **One definition, in one shared module.** `server/public/js/wire/needs-person.js` is created by the
-  practical half's first pull request. It imports nothing and exports `isAsking(seat)`
+  practical half's first pull request. It exports `isAsking(seat)`
   (`render_state` is `blocked`), `isStuck(seat)` (`stalled`), `needsPerson(seat, confirmed)` (confirmed, and
-  either), `attentionCount()`, `titleFor()` and `attentionTitle()`. This plan defines no predicate of its own and writes no tab
+  either), `needingPerson()`, `titleFor()` and `attentionTitle()`. This plan defines no predicate of its own and writes no tab
   title and no header count; the practical half is their only writer. What this plan's surfaces call:
 
   | Surface | Calls |

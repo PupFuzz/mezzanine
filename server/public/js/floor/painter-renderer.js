@@ -10,8 +10,8 @@
  * hoisted page imports neither.
  *
  * ⛔ THE CONTRACT, TWO HALVES (`floor-page.js`'s header states it for every renderer):
- *  · `camera(screen)` at once, before the art answers — `show`, `current`, `fit`, `resize`, `gestures(stage)` and
- *    `keys.acts` — because the page wires its surface, its gestures, its keys and *Fit* at load, so a resize before
+ *  · `camera(screen)` at once, before the art answers — `show`, `current`, `fit`, `focus`, `uncover`, `resize`,
+ *    `gestures(stage)` and `keys.acts` — because the page wires its surface, its gestures, its keys and *Fit* at load, so a resize before
  *    the art answers still reaches the screen;
  *  · `create(art, hooks)` once the art modules have answered (`loadArt()`), answering the drawing: `paint(scene,
  *    camera)`, `refresh(view)`, `paintCab(host, ride)`, `cabTheme(dialog)` — here the painter itself, constructed as
@@ -33,15 +33,30 @@ export function painterRenderer() {
          */
         camera(screen) {
             const { show, glideTo, current } = cameraView((camera) => painter?.view(camera));
+            const glide = ({ from, to, glide_ms: ms }) => glideTo(from, to, ms);
 
             return {
                 show,
                 current,
                 /** *Fit the floor*: the screen's fit, glided to (a cut under `prefers-reduced-motion`, whose glide is 0 ms). */
                 fit() {
-                    const { from, to, glide_ms: ms } = screen.fitFloor();
+                    glide(screen.fitFloor());
+                },
+                /** A desk brought into the part of the drawing `inset` leaves uncovered; a key nothing is drawn under moves nothing. */
+                focus(key, inset) {
+                    const move = screen.focusDesk(key, inset);
 
-                    glideTo(from, to, ms);
+                    if (move !== null) {
+                        glide(move);
+                    }
+                },
+                /** What covered the drawing has gone. A view it had not moved is left as it is, a glide in flight included. */
+                uncover() {
+                    const move = screen.uncover();
+
+                    if (move.to !== move.from) {
+                        glide(move);
+                    }
                 },
                 /**
                  * A resize of the drawing re-shows the screen's camera at once — stopping a glide in flight, whose every

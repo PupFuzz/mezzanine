@@ -9,6 +9,7 @@
 
 {{-- The header's right-hand side, and the page's body: both the floor pages' (`partials/floor-header`, `partials/floor-page`). --}}
 @section('header')
+    @include('partials.attention')
     @include('partials.floor-header')
 @endsection
 

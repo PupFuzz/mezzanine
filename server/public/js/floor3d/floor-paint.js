@@ -82,7 +82,7 @@ import { CSS2DRenderer } from '../vendor/three/examples/jsm/renderers/CSS2DRende
 import { configureControls, confineControls, limits } from './view-limits.js';
 import { SHORTCUTS, cameraActs } from './camera-acts.js';
 import { PLACEHOLDER, createFurniture, loadKitMap } from './furniture.js';
-import { floorLabels } from './floor-labels.js';
+import { floorLabels, middleOf } from './floor-labels.js';
 import { frameLoop } from './frame-loop.js';
 import { floorRoom } from './room-paint.js';
 import { floorBodies } from './body-paint.js';
@@ -442,6 +442,17 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
 
                     wake();
                 },
+                /** A desk to the middle of what `inset` leaves of the stage; a key nothing is drawn under moves nothing. */
+                focus: (key, inset) => {
+                    const desk = world?.desks.find((drawn) => drawn.key === key);
+
+                    if (desk !== undefined) {
+                        acts.lookAt(middleOf(desk.slab), inset);
+                        wake();
+                    }
+                },
+                /** The orbit is held to the room and not to its frame, so a card that goes leaves the view where it is. */
+                uncover: () => {},
                 resize: (s) => {
                     screen.resize(s);
                     resize(s);
@@ -470,14 +481,8 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
                 select: hooks.select,
                 link: hooks.link,
                 focused: (point, what) => {
-                    // Keyboard focus on a desk's name or the elevator: the target to it, the eye moved by the same vector
-                    // — the angles and the distance left as they are (plan § 3.6).
-                    const to = new Vector3(point.x, 0, point.z);
-
-                    camera.position.add(to.clone().sub(controls.target));
-                    controls.target.copy(to);
-                    controls.update();
-                    clamp();
+                    // Keyboard focus on a desk's name or the elevator (plan § 3.6).
+                    acts.lookAt(point);
                     focusLine.textContent = `looking at ${what}`;
                     wake();
                 },
