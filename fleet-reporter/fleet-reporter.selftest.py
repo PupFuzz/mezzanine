@@ -1302,10 +1302,6 @@ def pinned_stamps(name: str) -> list[str]:
     return sorted({e["event_time"] for e in s.events()})
 
 
-def rfc_ms(stamp: str) -> int:
-    return calendar.timegm(time.strptime(stamp[:19], "%Y-%m-%dT%H:%M:%S")) * 1000 + int(stamp[20:23])
-
-
 PIN_RFC = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(PIN / 1000)) + ".%03dZ" % (PIN % 1000)
 st_fixed = pinned_stamps("clock-pinned-fixed")
 eq(f"GREEN: a hook pinned to {PIN_RFC} that runs {SLOW_MS} ms slow stamps every event at the pin, on the test clock",
@@ -6106,6 +6102,18 @@ def snapshot(s):
         return {}
 
 
+def journal(s):
+    """The records of the seat's index journal, a line that does not parse left out."""
+    out = []
+    for f in sorted((s.spool / "index").glob("*.jsonl")):
+        for line in f.read_text(encoding="utf-8").splitlines():
+            try:
+                out.append(json.loads(line))
+            except ValueError:
+                pass
+    return out
+
+
 def strip_tally(s):
     p = s.spool / "index" / "snapshot.json"
     snap = json.loads(p.read_text(encoding="utf-8"))
@@ -6840,10 +6848,6 @@ def sink_lines(s: Seat) -> list[dict]:
     return out
 
 
-def nlines(f: Path) -> int:
-    return len(f.read_text(encoding="utf-8").splitlines()) if f.exists() else 0
-
-
 def config_errors(cfg_path: Path, reporter: Path = REPORTER) -> dict:
     """`loadConfig` on a file, through the reporter's own export (the installer's writer's one caller):
     every error it names, and the sites it read — with no probe, so no name is ever resolved."""
@@ -6966,11 +6970,6 @@ def m_flusher(*defects) -> Path:
 
 
 TRANSPORT_KEYS_PY = ["ingest_url", "token", "ca_file", "proxy_url"]
-
-
-def log_text(s: Seat) -> str:
-    d = s.spool / "log"
-    return "".join(f.read_text(encoding="utf-8") for f in sorted(d.glob("*.log"))) if d.exists() else ""
 
 
 def fp_of(url: str) -> str:
@@ -7136,7 +7135,7 @@ def case_e(tag: str, reporter: Path = REPORTER) -> dict:
     spool_events(m, 3, AT28_T0 + 1000, tag="e2")
     fl(m, AT28_T0 + 60_000, reporter=reporter)
     fl(m, AT28_T0 + 120_000, reporter=reporter)
-    return {"quarantined": nlines(m.spool / "quarantine" / "corrupt.jsonl"),
+    return {"quarantined": _lines(m.spool / "quarantine" / "corrupt.jsonl"),
             "hb": [st.heartbeats()[-1]["data"]["counters"]["spool_corrupt_lines"] for st in (sa, sb)]}
 
 
@@ -8041,7 +8040,7 @@ def m_front(tag: str, reporter: Path, front: str) -> dict:
     finally:
         cf.close(terminate=True)
     marker = (m.spool / "REJECTED.sb.txt").read_text(encoding="utf-8") if (m.spool / "REJECTED.sb.txt").exists() else ""
-    log = log_text(m)
+    log = seat_log(m)
     return {"auth_refused": counters1.get("auth_refused", 0), "rising": rising, "kept": kept,
             "sent_ok": (counters1.get("events_sent", 0), counters1.get("batches_ok", 0)),
             "rejected_file": (m.spool / "quarantine" / "rejected.sb.jsonl").exists(),
@@ -8406,7 +8405,7 @@ def case_l(tag: str, reporter: Path = REPORTER) -> dict:
     proxy.stop()
     marker = (m.spool / "REJECTED.sb.txt").read_text(encoding="utf-8") if (m.spool / "REJECTED.sb.txt").exists() else ""
     return {"hits": l_sweep(m, [r_f.stdout, r_f.stderr, r_s.stdout, r_s.stderr]), "marker": marker,
-            "log": log_text(m), "via_proxy": len(proxy.connects) > 0, "seat": m,
+            "log": seat_log(m), "via_proxy": len(proxy.connects) > 0, "seat": m,
             "state_has_url": "127.0.0.1:" + str(sb.port) in (m.spool / "state.json").read_text(encoding="utf-8")}
 
 
@@ -8482,7 +8481,7 @@ def case_j(tag: str, reporter: Path = REPORTER) -> dict:
             # The loss is logged by the loop that found it; the real reporter halts every loop first, so it then
             # exits with no step of the clock. A loop that ended alone leaves the others napping — one loop fewer
             # is then the idle — and only the clock reaching their next check ends them.
-            f.wait(lambda: "lost ownership" in log_text(s), what="the ex-owner's lost-ownership line")
+            f.wait(lambda: "lost ownership" in seat_log(s), what="the ex-owner's lost-ownership line")
             if f.alive():
                 f.loops = None                # some loops ended; the rest are idle once every one left is napping
                 f.settle(what="the loops the loss left running")
@@ -9236,14 +9235,7 @@ class P29:
         return [e["data"] for e in self.ev() if e["kind"] == "subagent.spawn"]
 
     def index(self):
-        out = []
-        for f in sorted((self.s.spool / "index").glob("*.jsonl")):
-            for line in f.read_text(encoding="utf-8").splitlines():
-                try:
-                    out.append(json.loads(line))
-                except ValueError:
-                    pass
-        return out
+        return journal(self.s)
 
     def journaled(self, call_id):
         """The dispatch's state as its last `activity` record left it (`working` when none)."""
@@ -9630,14 +9622,7 @@ class P30:
         return [t for _, t, _, _ in self.todos()]
 
     def index(self):
-        out = []
-        for f in sorted((self.s.spool / "index").glob("*.jsonl")):
-            for line in f.read_text(encoding="utf-8").splitlines():
-                try:
-                    out.append(json.loads(line))
-                except ValueError:
-                    pass
-        return out
+        return journal(self.s)
 
     def records(self):
         return [r for r in self.index() if str(r.get("k", "")).startswith("todo_")]
@@ -10059,15 +10044,8 @@ print("\n== 27. A PARTLY-WRITTEN INDEX-JOURNAL LINE IS READ ONCE IT IS COMPLETE 
 TAIL_AT = int((time.time() - 3900) * 1000)
 
 
-def snap_of(s: Seat) -> dict:
-    try:
-        return json.loads((s.spool / "index" / "snapshot.json").read_text(encoding="utf-8"))
-    except Exception:
-        return {}
-
-
 def refs_in_index(s: Seat) -> set:
-    sn = snap_of(s)
+    sn = snapshot(s)
     return {e.get("harness_call_ref") for e in (sn.get("entries") or []) + (sn.get("tombstones") or [])}
 
 
@@ -10094,13 +10072,13 @@ def tail_case(name: str, reporter: Path, *, complete_first: "str | None") -> dic
     head = head + b"\n"
     jf[0].write_bytes(head + last[:cut])
     flush(s, reporter=reporter, FLEET_REPORTER_NOW_MS=TAIL_AT)
-    held = {"offset": snap_of(s).get("offset"), "partial_at": len(head),
+    held = {"offset": snapshot(s).get("offset"), "partial_at": len(head),
             "tail_intact": jf[0].read_bytes().endswith(last[:cut])}
     with open(jf[0], "ab") as fh:              # the write in progress finishes
         fh.write(last[cut:] + b"\n")
     flush(s, reporter=reporter, FLEET_REPORTER_NOW_MS=TAIL_AT)
     held.update({"read": "tail_ééé" in refs_in_index(s),
-                 "end_offset": snap_of(s).get("offset"), "size": jf[0].stat().st_size,
+                 "end_offset": snapshot(s).get("offset"), "size": jf[0].stat().st_size,
                  "corrupt": s.site_counters().get("spool_corrupt_lines", 0),
                  "first_read": complete_first is None or complete_first in refs_in_index(s)})
     return held
@@ -10733,7 +10711,7 @@ def wake_refused(name: str, mode: str, reporter: Path) -> dict:
         ids = r.append()
         got = r.until(lambda: r.got(ids) or not r.alive(), 30) and r.alive()
         r.until(lambda: r.counter("spool_watch_unavailable") > 0 or not r.alive(), 10)
-        return {"got": got, "n": r.counter("spool_watch_unavailable"), "logged": log_text(r.s).count("cannot watch the spool"),
+        return {"got": got, "n": r.counter("spool_watch_unavailable"), "logged": seat_log(r.s).count("cannot watch the spool"),
                 "missed": r.counter("flush_wake_missed")}
     finally:
         r.close()
