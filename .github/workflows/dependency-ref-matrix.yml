@@ -1,14 +1,14 @@
-# ── VENDORED from coord 0.89.0 — the CALLER of the scheduled dependency-advisory audit. A body edit reds bin/vendor-pin-check.sh until declared below. ──
+# ── VENDORED from coord 0.90.0 — the CALLER of the scheduled dependency-advisory audit. A body edit reds bin/vendor-pin-check.sh until declared below. ──
 #
 #   upstream repo     PupFuzz/agent-board-framework  (PRIVATE — a public CI runner cannot clone it)
 #   upstream path     plugins/coord/templates/security/workflows/dependency-ref-matrix.yml
-#   vendored from     5aed714d194868ca3d864a90c08844feffabdbc8   (marketplace, the v0.89.0 release merge)
-#   plugin version    coord 0.89.0
-#   upstream sha256   f2f8ba26769228247db44ac32d926b4d6d9788679b1322ac831dfeb2ce07f5a6
+#   vendored from     efff7be27eb572bd2403eac5afc9f8ea2211746f   (marketplace, the v0.90.0 release merge)
+#   plugin version    coord 0.90.0
+#   upstream sha256   3dd89b32eacd239536f7aaedef944d99f8b45957d52cfad1dee7ecd5b5d6bbc1
 #
 # That sha256 is the WHOLE upstream file; `bin/vendor-pin-check.sh` pins the BODY (from the first
 # line that is neither blank nor a comment), which is a different figure. Re-derive this one
-# against a marketplace clone:   git show 5aed714d:plugins/coord/templates/security/workflows/dependency-ref-matrix.yml | sha256sum
+# against a marketplace clone:   git show efff7be2:plugins/coord/templates/security/workflows/dependency-ref-matrix.yml | sha256sum
 #
 # DECLARED LOCAL EDITS — each is also a FRAGMENTS row in `bin/vendor-pin-check.sh`, which reds
 # when one leaves the body. Outside these edits, the text below this block was upstream's byte for
@@ -88,6 +88,7 @@ jobs:
     needs: audit
     if: always()
     runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 30
     # Reads only the audit job's outputs; it checks nothing out and calls no API, so it gets no token scope.
     permissions: {}
     steps:
