@@ -806,7 +806,8 @@ statement), or null.
 | no problem, one or more notices | the first notice's short form; *· N more* when there are others | notice |
 | none of the above | *Live · all systems normal* | ok |
 
-So *all systems normal* requires: the picture is `live`; `fleet.db`, `fleet.fold` and `fleet.sweep`
+So *all systems normal* requires: the picture is `live` (a `polling` picture always raises one of
+the `opening`, `polling` and `reconnecting` notices); `fleet.db`, `fleet.fold` and `fleet.sweep`
 are each exactly `ok`; at least one agent is reporting, or there are no agents; no discrepancy; no
 layout failure; no art failure.
 
@@ -832,6 +833,7 @@ one does.
 
 | Id | When | Short form |
 |---|---|---|
+| `opening` | `picture` is `polling` and `feedStatus(feed)` is *connecting* (a read has landed and the stream has not spoken) | *Floor loaded — waiting for live updates* |
 | `polling` | `picture` is `polling` and the feed is down or never spoke | *Live updates are down — checking every 10 seconds, last read 14:31:05*; when the stream opened and never spoke, the readings keep today's full sentence about the proxy |
 | `reconnecting` | `picture` is `polling` and the feed is reconnecting | *Reconnecting — last read 14:31:05* |
 | `fold_lagging` | `fleet.fold === 'lagging'` | *Live · state is running behind* |
@@ -1223,7 +1225,7 @@ first four are a sequence, not parallel work.
 | 6 | The agent card, the one-character picture helper, the roster's faces | 3 | 5 (same files: `floor-page.js`, the partial) | 7, 10 |
 | 7 | The lobby's building line and health line; the readings leave the board | 4, 6 | 3 | 5, 6, 10 |
 | 8 | The lobby directory — **ask first: owner decision D3**; option A or option B | 6 | 7, and the owner's answer | 5, 6, 10 |
-| 9 | The narrow-screen pass | 7 | 4, 6, 8 | 10 |
+| 9 | The narrow-screen pass | 7 | 4, 6, 7, and 8 if D3 has been answered with an option that builds it | 10 |
 | 10 | The admin landing page | 8 | 2 | any |
 
 There is no pull request for a server field: § 3.3 drops it.
@@ -1457,7 +1459,8 @@ and nav replace the chrome list's lobby links; the reveal is gone and why. § 13
 - *No agent is reporting. The last report from any agent arrived at 09:00:12. Either every agent has
   stopped, or reports are not reaching this server.* (the middle sentence is dropped when
   `ingest_last_receipt_at` is null)
-- Notices: *Live updates are down — checking every 10 seconds, last read 14:31:05* (the 10 is
+- Notices: *Floor loaded — waiting for live updates*; *Live updates are down — checking every 10
+  seconds, last read 14:31:05* (the 10 is
   `CADENCE_MS / 1000`, not a literal); *Reconnecting — last read 14:31:05*; *Live · state is running
   behind*; *Live · the agent count does not match*; *Live · some pictures failed to load*;
   *Live · `<label>`: `<raw>`*.
@@ -1478,6 +1481,8 @@ and nav replace the chrome list's lobby links; the reveal is gone and why. § 13
   indicators); and the same with the stream already speaking → *Connecting…*, no problems;
 - `feed.store` set → exactly one problem, `store`;
 - feed down, a read 5 s old → the polling notice and no problem;
+- a read has landed and the stream has not spoken → the `opening` notice, never *all systems
+  normal* (plant: omit the row);
 - a discrepancy, a layout failure, an art failure each keep the pill from *all systems normal*;
 - an indicator value the page does not know → a notice, its row never `ok` (plant: map it to ok);
 - no problem's text contains an ellipsis; `floor-chrome.browser.mjs` at 390 × 844 measures a
@@ -1540,8 +1545,9 @@ with `fleet.sweep: "stalled"` — the problem state at 1,400 × 1,000 and 390 ×
    keyed and arranged as `paintDesks()` does; a card's click calls `openDesk(seatId)` then
    `view.focus(key, inset)`; a `ResizeObserver` on `#floor-shared` sets `data-dock` on it from
    `dockFor()`; the 1 s tick (line 447) refreshes the rows' lines.
-6. The header count. `partials/floor-header.blade.php` and a new `@section('header')` in
-   `dashboard.blade.php` each add
+6. The header count. `partials/floor-header.blade.php` and `dashboard.blade.php`'s one
+   `@section('header')` (create it only if it is absent: Blade silently drops a second section of
+   the same name) each add
    `<details id="attention" hidden><summary data-attention-count aria-live="polite"></summary><ul data-attention-list></ul></details>`.
    Extend PR 1's writer: `attentionTitle(doc)`'s `write()` also takes the list of agents needing a
    person and writes the pill (*2 need you*, hidden when the count is 0 or not shown) and its list.
@@ -1649,9 +1655,9 @@ The entertaining half's pull requests are named here by their numbers in that pl
   |---|---|---|---|
   | `desk/desk-render.js`, `floor/desk-layout.js`, `floor/scene.js` | PR 5 (the desk's drawn words) | 1 (the 2-D work acts: the act table, the dwell and the props, one pull request); 4 (the pennant, which also needs this half's PR 1); 7 (the context in-tray, drawn in the scene) | **their 1 first**, then PR 5 — unless their measurement stopped the acts, in which case PR 5 waits for nothing of theirs. Their 4 lands first or rebases on PR 5. Their 7: whichever is open second rebases |
   | `floor3d/floor-labels.js` | PR 5 (the 3-D words) | 3 (the 3-D acts' prop label); 4 (the pennant) | theirs land first or rebase on PR 5 |
-  | `floor/floor-page.js`, `partials/floor-page.blade.php`, `floor/floor-screen.js`, `floor3d/main.js` | PRs 1, 3, 4, 5, 6 (`floor-screen.js` and `floor3d/main.js`: PRs 4 and 5) | 1, 8 (wall-screen mode), 10 | whichever is open second rebases; wall-screen after PR 4 |
+  | `floor/floor-page.js`, `partials/floor-page.blade.php`, `floor/floor-screen.js`, `floor3d/main.js` | PRs 1, 3, 4, 5, 6 (`floor-screen.js` and `floor3d/main.js`: PRs 4 and 5) | 1, 5 (the alert's `placeOf`), 8 (wall-screen mode), 10 | whichever is open second rebases; wall-screen after PR 2, 4 and 7 |
   | `partials/floor-header.blade.php`, the lobby's header section | PRs 2, 3, 4 | 5 (the alert mount) | whichever is open second rebases; their 5 after PR 2 |
-  | `dashboard.blade.php`, `lobby/main.js`, `lobby/directory.js` | PRs 1, 4, 7, 8 | 9 (the lobby notice board) and 10 (the walkers) | theirs after PR 7, and after PR 8 if D3 has been answered |
+  | `dashboard.blade.php`, `lobby/main.js`, `lobby/directory.js` | PRs 1, 4, 7, 8 | 5 (the alert's mount and `placeOf`), 9 (the lobby notice board) and 10 (the walkers) | their 5 after PR 2, whichever is open second rebases; their 9 and 10 after PR 7, and after PR 8 if D3 has been answered |
   | `lobby/lobby-model.js`, `lobby/lobby-screen.js`, `lobby/building-scene.js` | PRs 1, 7 | 9, 10 | whichever is open second rebases |
   | `FLOOR.md` § 5.1, § 7.1, § 12, § 13 (decision row numbers) | most | most | whichever is open second rebases, and takes the next free decision row number |
   | `public/css/mezzanine.css` | every PR, a block each | every drawn PR, a block each | no order |

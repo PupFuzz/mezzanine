@@ -546,7 +546,9 @@ header); `floor/desk-layout.js`, `floor/scene.js`, `floor/painter.js` (the prop 
 - `APropIsKeptForItsDwellTest` — three acts inside one dwell draw the first prop then the third; a kept prop
   is still; a delta to `blocked` or `idle` inside a dwell leaves no prop on the desk; a snapshot draws the
   held prop at once; a dead feed draws the waiting prop and then nothing; a dwell's end calls `swapProps()`
-  and not `paint()`; a dwell's end on the 3-D route throws nothing.
+  and not `paint()`; a dwell's end on the 3-D route throws nothing, with `floor3d/floor-paint.js`'s drawing
+  (driven as `context-restore-probe.mjs` drives it) and with `floor3d/main.js` started where
+  `getContext('webgl2')` answers `null` (the red for each: its `swapProps` removed).
 - `TheDrawnPoseIsTheLoggedRowTest` — at every apply of a scripted run that crosses dwells, each desk's drawn
   pose and held row are the row the log holds open for that seat. Red when the pose is delayed with the
   prop.
@@ -748,8 +750,9 @@ A way to leave Mezzanine on a screen across the room. `?wall=1` on the lobby and
 
 - **Hides** the header's nav, attention list and account menu, and the roster; and the zoom buttons, the
   camera hint, the *Desks* list and the signed-in footer. **Keeps** the floor's name, the health pill and
-  the problem lines. The practical half's health line puts the feed's and the store's state in that pill
-  and those lines, inside the header, so the header itself stays and three things in it are hidden. Type on
+  the problem lines. The practical half's health line puts the feed's and the store's state in that pill,
+  which is in the header, and in those lines, which are a list under it; so the header itself stays and
+  three things in it are hidden. Type on
   the name plates, the status and the bubbles is set larger; where each size is set today was
   not read, and on the 2-D floor the fit zoom already scales the drawn type with the floor.
 - **Fits the floor** to the screen on load and after every resize.
@@ -857,7 +860,10 @@ Off by default, per browser, on every live page.
   (`fleet-client.js`, the `building.layout` case: *"it holds no layout and no map"*); floors are composed by
   each page's screen. Each live page therefore hands the alert one function, `placeOf(seat)`, answering the
   floor's name and the desk's address from the floors that page has composed, or nothing while it holds no
-  layout. With nothing, the text is the seat and the tier alone — *bramble needs you* — and activating the
+  layout. That is all of the building's floors, not only the drawn one: the composed floors are private to
+  each screen today, so `startFloorScreen()` and `startLobbyScreen()` each gain a `floors()` that answers the
+  `floors()` rows of `lobby/lobby-model.js`, or `null`. The address is `floorRoute(route, floor, seat_id)`
+  on a floor page, in that page's own route kind, and the 2-D route from the lobby. With nothing, the text is the seat and the tier alone — *bramble needs you* — and activating the
   notification only focuses the tab.
 - **Degraded states are said, not hidden.** Audio suspended: *sound is off until you click this page*. A
   denied permission: *notifications are blocked in this browser*. Storage unavailable: the switch works for
@@ -886,7 +892,9 @@ is named without a floor; the same wait after a reload (seen set kept)
 alerts nothing; a new `blocked_since` on the same seat alerts again; an unconfirmed seat alerts nothing; ten
 seats stalling together chime once and notify ten times; two tabs, one with suspended audio, chime once from
 the running one; the bell turned off in one tab silences the other; a throwing `Notification` leaves the
-chime working; the text carries no purpose, descriptor or task title — each with its planted red;
+chime working; the text carries no purpose, descriptor or task title; the lobby and both floor routes each
+serve exactly one `[data-person-alert]`, and `/admin` serves none (the red: the element removed from one
+view) — each with its planted red;
 `EveryModuleAPageLoadsIsVersionedTest`. `FLOOR.md` gains a short `§ 5.8` owning the alert's trigger, its
 text, and the sentence that it is not an animation.
 
@@ -974,7 +982,7 @@ text: they already print the step.
 | A pose is delayed with its prop | `TheDrawnPoseIsTheLoggedRowTest` |
 | A wait that starts while the stream is down never rings | the probe's two-snapshots case |
 | The bell is silent on a page that is polling behind a buffering proxy | the probe's polling case |
-| A dwell's end on the 3-D route calls a member its drawing lacks | `APropIsKeptForItsDwellTest`'s 3-D case |
+| A dwell's end on the 3-D route calls a member its drawing lacks | `APropIsKeptForItsDwellTest`'s two 3-D cases, one for each drawing |
 | The chime rings again for the same wait after a reload or a floor change | the probe's seen-set case |
 | Two definitions of *needs a person* drift | there is one module; a grep in review for `=== 'blocked'` and `=== 'stalled'` outside `wire/needs-person.js` and the desk's pose map |
 | The wall screen strands itself on an error page | the controller probe's failed-fetch cases |
@@ -1064,7 +1072,9 @@ refused token as a failed sample. **It was not run against the sandbox**; the fi
   still leans back (A4). This is [§ 4.2](#42-minimum-display-time--the-act-dwell)'s kept prop with the
   turn, instead of 2 s, as its bound, and the brief changes by one sentence.
 - **If neither holds**, stop: the wire does not carry enough to act out, and the slice goes back to the
-  owner with the figures.
+  owner with the figures. Only pull requests 1, 2 and 3 stop. The pennant (4), the finish burst (6), the
+  in-tray (7) and the padlock (13) use no act: they then need whatever else their row names and not pull
+  request 1, and the pet (12) still follows 4.
 
 ### The order
 
@@ -1081,7 +1091,7 @@ pull request is open second rebases; the practical plan's § 14 holds the table 
 | 5 | The person alert: `wire/person-alert.js`, the bell and its `[data-person-alert]` mount | the practical half's first pull request and its shell | after both. It edits `partials/floor-header.blade.php` and the lobby's header section, which the practical half's shell, health line and roster pull requests also edit: whichever is open second rebases |
 | 6 | The finish burst, A27 | 1 | parallel |
 | 7 | The context in-tray | 1; a rect found first ([§ 4.8](#48-context-filling--the-in-tray)) | check with the panel's owner that the gauge keeps its place |
-| 8 | Wall-screen mode | the practical half's shell and roster merged | **after them** |
+| 8 | Wall-screen mode | the practical half's shell, roster and lobby health line (its 2, 4 and 7) merged | **after them** |
 | 9 | The lobby notice board | the practical half's lobby building line and health line (its 7) merged; and its lobby directory (its 8) if that plan's owner decision D3 has been answered | **after its 7, and after its 8 if D3 has been answered.** Its 8 waits for the owner and may not be built; the board does not wait for it |
 | 10 | Lobby walkers, A28 | 9 | parallel |
 | 11 | `GET /api/fleet/headlines` and the board's 24-hour note | 9; the measurements in [§ 6.4](#64-a-later-slice-the-last-24-hours) | parallel |
@@ -1152,7 +1162,9 @@ pull request and its shell are merged.
 > trust the test: `TheDeskActsOutItsStepTest`, `TheActTableCoversTheBubblesToolsTest`,
 > `APropIsKeptForItsDwellTest`, `TheDrawnPoseIsTheLoggedRowTest`, and `AnAwayDeskDrawsNoActTest` without its
 > pennant cases, exactly as the plan's § 4.9 lists them and their reds. `APropIsKeptForItsDwellTest`
-> covers the 3-D route too: a dwell's end there throws nothing.
+> covers the 3-D route too: a dwell's end throws nothing with `floor3d/floor-paint.js`'s drawing (driven as
+> `context-restore-probe.mjs` drives it) and with `floor3d/main.js` started where `getContext('webgl2')`
+> answers `null` (the red for each: its `swapProps` removed).
 >
 > Run `python3 tools/design/verify-floor.py`, `python3 bin/changelog-fragments.py check`, the new tests,
 > `tests/Feature/Desk`, the two every-member tests and `SeatFurnitureNeverOverlapsTest`. Then, on the
@@ -1184,7 +1196,10 @@ pull request and its shell are merged.
 >
 > `livePage(render, { placeOf })` constructs the controller from the browser's globals and its own `clock`.
 > `placeOf(seat)` is supplied by `floor/floor-page.js` and `lobby/main.js`. It answers `{ name, href }` from
-> the floors that page's screen has composed, or `null` while no layout is held. With `null` the text is
+> the floors that page's screen has composed (all of the building's floors, not only the drawn one:
+> `startFloorScreen()` and `startLobbyScreen()` each gain a `floors()` that answers the `floors()` rows of
+> `lobby/lobby-model.js`, or `null`; the address is `floorRoute(route, floor, seat_id)` on a floor page, in
+> that page's own route kind, and the 2-D route from the lobby), or `null` while no layout is held. With `null` the text is
 > the seat and tier alone, and activating the notification only focuses the tab. Seat keys come from
 > `keyOf` (`wire/seat-key.js`). `server/tests/Feature/Floor/page-fetch-probe.mjs` shims the globals
 > `livePage()` reads and gains the new ones.
@@ -1211,7 +1226,9 @@ pull request and its shell are merged.
 > the cases listed in the plan's § 8, in particular a seat that starts waiting between two snapshots with
 > no delta alerts once (the red: a trigger that reads deltas), a seat that starts waiting while the page
 > polls alerts once (the red: a gate on `mode === 'normal'`), and two tabs with one suspended chime once
-> from the running one (the red: a suspended tab taking the lock). Add the module to whatever
+> from the running one (the red: a suspended tab taking the lock), and the lobby and both floor routes
+> each serve exactly one `[data-person-alert]`, and `/admin` serves none (the red: the element removed
+> from one view). Add the module to whatever
 > `EveryModuleAPageLoadsIsVersionedTest` reads. Add `FLOOR.md § 5.8` (trigger, text, what is never in the
 > text, and that the alert is not an animation and `§ 6.5` does not bind it); add
 > `docs/changelog.d/15935-alert.md`.
