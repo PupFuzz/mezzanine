@@ -1061,7 +1061,7 @@ main > section.lobby {
     align-items: start;
 }
 
-.lobby-room-column > p {
+.lobby-room-column > p:not([role]) {
     color: var(--dim);
 }
 

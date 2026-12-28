@@ -94,7 +94,7 @@ class TheLobbyIsADrawnRoomTest extends TestCase
     }
 
     /**
-     * § 4.1 claim 14 (decision 72): `directory.js`'s docking entry against § 12's *Board dock width* — the building line
+     * § 4.1 claim 12 (decision 72): `directory.js`'s docking entry against § 12's *Board dock width* — the building line
      * flows with no room drawn, stands on the board above the bound and docks above the room under it and in one column,
      * re-asked on a paint, a resize and a change of the page's text size; on the board the face's text at the page's size on a face that holds the board
      * face and shrunk to fit a smaller one, never under the floor; and it alone writes its `data-home`, its

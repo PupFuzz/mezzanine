@@ -1,6 +1,6 @@
 /**
  * THE LOBBY SCREEN — `docs/design/FLOOR.md § 4.1`'s building summary over the client protocol: the drawn room and the
- * floor directory on its wall, each plaque's figures, the fleet totals, the discrepancy check's words, the membership
+ * floor directory beside it, each plaque's figures, the fleet totals, the discrepancy check's words, the membership
  * stamp, the three indicators, the feed status with its resync count, the client's event record — and § 4.5's ride
  * from the room's elevator. Appendix B rows 9 and 24 (card#7341 step 9; card#12113).
  *
