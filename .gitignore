@@ -22,12 +22,13 @@ node_modules/
 !.env.example
 *.pem*
 auth.json*
-# A token file, and a copy of one named with a dot or a space (`x-token.bak`, `x-token (1)`). There
-# is no plain `*-token*`: it would also ignore source such as `bin/card-token-lint.py`.
+# A token file, and a copy whose added ending starts with a dot, a space, `(` or `_` (`x-token.bak`,
+# `x-token (1)`, `x-token(1)`, `x-token_bak`). There is no plain `*-token*`: it would also ignore
+# source such as `bin/card-token-lint.py`.
 *-token
-*-token[. ]*
+*-token[. (_]*
 # These are source, not credentials. `git add -A` leaves an ignored file out without a word, so a new
-# source file whose name fits the two rules above needs its own line here, by full path.
+# source file whose name fits any rule in this block needs its own `!` line here, by full path.
 !/bin/promote-cards-by-token
 !/bin/promote-cards-by-token.selftest.sh
 !/server/public/js/console/seat-token.js
