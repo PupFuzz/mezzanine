@@ -38,7 +38,7 @@
 // headed Chrome, a back-forward-cache restore (this headless shell never restores — `BackForwardCacheDisabledForDelegate`),
 // a screen reader's reading of the cab, or a real network's round trip. Timings here are a loopback host's.
 
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { fixtureRun, referenceViewport } from './fixture-run.mjs';
@@ -400,8 +400,21 @@ async function within(chrome, c, fn) {
   try { return await fn(s, srv); } finally { s.close(); srv.close(); }
 }
 
+/** How long a destination may take to draw when nothing is served late. */
+const DRAW_MS = 6000;
+/** The shipped modules — at least as many as any one page imports, so a wait derived from them is long enough for every page. */
+const MODULES = readdirSync(join(REPO, 'server', 'public', 'js'), { recursive: true }).filter((f) => f.endsWith('.js')).length;
+/** The requests Chromium has open at once to one host over HTTP/1.1. */
+const REQUESTS_AT_ONCE = 6;
+/**
+ * How long a destination may take to draw under a row's conditions `c`: the modules are fetched `REQUESTS_AT_ONCE` at a
+ * time, each `c.delay` late, so the last is that many rounds of the delay behind; the layout, `c.api`'s late answer, is
+ * asked for after them. It only bounds the wait: a page that draws sooner is read sooner.
+ */
+const drawWithin = (c) => DRAW_MS + Math.ceil(MODULES / REQUESTS_AT_ONCE) * (c.delay ?? 0) + (c.api?.['/api/building'] ?? 0);
+
 /** The destination's record once it has arrived and drawn (or `ms` has passed). */
-async function arrivedRecord(s, ms = 6000) {
+async function arrivedRecord(s, ms = DRAW_MS) {
   await until(async () => { const r = await s.record(); return r.scene !== null && (r.classes.some(([, k]) => k.includes('ride-arrived')) || !r.classes.some(([, k]) => k.includes('ride-holding'))); }, ms, 'the destination never drew');
   await sleep(100);
   return s.record();
@@ -1326,7 +1339,7 @@ const ROWS = {
       { file: MAIN, from: "const root = el('floor');\n", to: "addEventListener('pagereveal', window.__rideReveal);\nconst root = el('floor');\n" }] },
     (chrome, c) => within(chrome, c, async (s) => {
       await rideTo(s, 'the-annex');
-      await until(async () => (await s.record()).scene !== null, 10000, 'the destination never drew');
+      await until(async () => (await s.record()).scene !== null, drawWithin(c), 'the destination never drew');
       const r = await s.record();
       const held = r.classes.find(([, k]) => k.includes('ride-holding'))?.[0] ?? null;
       const moduleRan = r.chrome.find((x) => !x.initial)?.at ?? null;
@@ -1807,7 +1820,7 @@ async function holdPixels(chrome, c) {
     await sleep(Math.max(0, held + 300 - now));
     const mid = await s.pixel();
     const anim = await s.ev("document.getAnimations().filter((a) => a.effect?.pseudoElement).map((a) => [a.effect.pseudoElement, a.animationName])");
-    await arrivedRecord(s);
+    await arrivedRecord(s, drawWithin(c));
     await sleep(800);
     const after = await s.pixel();
     const d = [];

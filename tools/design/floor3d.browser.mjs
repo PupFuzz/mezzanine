@@ -1876,11 +1876,18 @@ const ROWS = {
         const f = { most: 0 };
         let seen = false, shot = false;
         if (argOf('--out') !== null && !(c.plant ?? []).length) await closeUp(p, readingOrder((await p.inspect()).desks)[0], 7);
-        const light = () => p.ev(`document.getElementById('floor3d-canvas').inspect({ terms: false })`);
+        const light = () => p.ev(`({ ...document.getElementById('floor3d-canvas').inspect({ terms: false }), delivered: window.__ride.delivered })`);
+        // The round is over once every message has been delivered, a paint has followed the last of them, and no effect is
+        // in flight. What is drawn does not say so: a paint hides every bird until the next frame places it.
+        const messages = c.run.messages.length;
+        const over = (i) => i.delivered.length === messages && i.paintedAt >= i.delivered.at(-1) && i.transient.held === 0;
+        let last = null;
         for (let t = 0; t < 600; t++) {
           await sleep(50);
+          last = await light();
+          if (seen && over(last)) break;
           // a cheap read to catch a flight, and the full one — every term rendered alone — once a bird is drawn
-          if ((await light()).transient.birds === 0 && !seen) continue;
+          if (last.transient.birds === 0) continue;
           const i = await p.inspect();
           const want = transientOf(i.transient, i.room.fading);
           if (i.transient.birds > 0) {
@@ -1893,9 +1900,12 @@ const ROWS = {
               writeFileSync(join(argOf('--out'), 'floor3d-bird.png'), await p.shot());
               shot = true; f.shot = b;
             }
-          } else if (seen && i.transient.envelopes === 0 && i.transient.rings === 0) break;
+          }
         }
         if (!seen) d.push(`CONTROL: no bird was drawn — the round flew nothing here${p.errors.length > 0 ? ` (uncaught: ${p.errors[0]})` : ''}`);
+        else if (d.length === 0 && !over(last)) d.push(`CONTROL: the round was not seen to end — ${last.delivered.length} of its ${messages} messages delivered, ${last.transient.held} effects in flight`);
+        f.delivered = last.delivered.length;
+        f.held = last.transient.held;
         const i = await p.inspect();
         f.after = i.terms.transient.calls;
         if (seen && i.transient.birds + i.transient.envelopes + i.transient.rings > 0) d.push(`after the round the transient drawings are still drawn: ${JSON.stringify(i.transient)}`);
