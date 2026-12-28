@@ -168,21 +168,30 @@
             parts, and the sheet draws the separator between the ones that show.
         --}}
         <section id="floor-panel" aria-labelledby="floor-panel-heading" tabindex="-1" hidden>
-            <h3 id="floor-panel-heading">Desk <span data-panel-seat></span> — <span data-panel-floor></span></h3>
-            <p><button type="button" id="floor-panel-close">Close — back to the floor</button>
-               <button type="button" id="floor-panel-retry" hidden>Retry what could not be loaded</button></p>
-            <p data-panel-clock role="status" hidden></p>
-            <p>State: <span data-panel-state></span> — <span data-panel-line></span></p>
-            <p data-panel-currency hidden></p>
-            <p data-panel-note hidden></p>
-            <p hidden>Desk: <span data-panel-desk></span></p>
-            <p data-panel-unrecognised-heading hidden></p>
-            <ul data-panel-unrecognised hidden></ul>
+            <div class="panel-head">
+                <img data-panel-portrait class="panel-portrait" alt="" hidden>
+                <h3 id="floor-panel-heading"><span class="visually-hidden">Desk</span> <span data-panel-seat></span> <span class="visually-hidden">—</span> <span data-panel-floor></span></h3>
+                <button type="button" id="floor-panel-close" aria-label="Close — back to the floor">✕</button>
+                <p class="agent-face"><span data-panel-chip class="roster-chip"></span> <span data-panel-plain-line></span></p>
+            </div>
+            <p class="panel-retry"><button type="button" id="floor-panel-retry" hidden>Retry what could not be loaded</button></p>
 
-            <h4>Current task</h4>
-            <p><span data-panel-task></span> <span data-panel-task-ref hidden></span></p>
-            <p>answered by <span data-panel-task-source></span> <span data-panel-task-degraded hidden></span></p>
-            <p hidden>last answered <span data-panel-task-asof></span></p>
+            <div class="panel-warnings">
+                <ul data-panel-flags hidden></ul>
+                <p data-panel-note hidden></p>
+                <p data-panel-clock role="status" hidden></p>
+                <p data-panel-unrecognised-heading hidden></p>
+                <ul data-panel-unrecognised hidden></ul>
+            </div>
+
+            <h4>Task</h4>
+            <p class="panel-task" data-panel-task></p>
+            <p class="panel-parts"><span data-panel-task-ref hidden></span> <span data-panel-task-from hidden></span> <span hidden>last answered <span data-panel-task-asof></span></span> <span data-panel-task-degraded hidden></span></p>
+            <p hidden><a data-panel-console target="_blank" rel="noopener noreferrer" hidden></a></p>
+
+            <h4>Doing now</h4>
+            <p data-panel-doing></p>
+            <p class="panel-parts"><span data-panel-action-elapsed></span> <span data-panel-open-calls hidden></span></p>
 
             {{--
                 BOARD-TASK § 15.10's COMPOSE BLOCK (card#9417) — an OPERATOR's only. ⛔ UNDER `@can('operate')`,
@@ -196,7 +205,7 @@
             @can('operate')
                 <form data-panel-compose data-compose-refusal="{{ ($composeRefusal ?? null)?->class ?? '' }}" data-compose-key="{{ ($composeRefusal ?? null)?->key ?? '' }}">
                     @csrf
-                    <h4>Say something to this desk</h4>
+                    <h4>Say something to this agent</h4>
                     <p data-panel-compose-target></p>
                     <p><textarea data-panel-compose-text rows="3" aria-label="the message" hidden></textarea></p>
                     <p><button type="button" data-panel-compose-post hidden></button></p>
@@ -204,68 +213,87 @@
                 </form>
             @endcan
 
-            <h4>Latest step</h4>
-            <p data-panel-step></p>
-            <p hidden>for: <span data-panel-step-purpose></span></p>
-            <p hidden>file: <span data-panel-step-file></span></p>
-
-            <h4>Current action</h4>
-            <p data-panel-action></p>
-            <p class="panel-parts"><span>started <span data-panel-action-started></span></span> <span data-panel-action-elapsed></span> <span>scope <span data-panel-action-scope></span></span></p>
-            <p data-panel-open-calls hidden></p>
-            <p data-panel-monitor></p>
-            <p>last: <span data-panel-last-kind></span></p>
-
             <h4>Context</h4>
             <p><meter data-panel-context-bar min="0" max="100" hidden></meter> <span data-panel-context></span></p>
-            <p class="panel-parts"><span data-panel-context-tokens></span> <span data-panel-context-source></span> <span data-panel-context-age></span></p>
 
-            <h4>Interns</h4>
-            <p>open: <span data-panel-interns-open></span></p>
+            <h4>Helpers</h4>
+            <p hidden><span data-panel-interns-open></span> open</p>
             <p data-panel-interns-statement hidden></p>
             <ul data-panel-interns hidden></ul>
 
             <h4>Recent activity</h4>
             <p data-panel-activity-statement hidden></p>
-            <ol data-panel-activity hidden></ol>
+            <p data-panel-activity-clock hidden></p>
+            <ol data-panel-activity-plain hidden></ol>
             <p><button type="button" id="floor-panel-more" hidden>Older activity</button></p>
 
-            <h4>Transport — <span data-panel-transport-asof></span></h4>
-            <p class="panel-parts"><span>receipt: <span data-panel-receipt></span></span> <span>quiet: <span data-panel-quiet></span></span> <span>heartbeat age: <span data-panel-heartbeat></span></span></p>
-            <p>no data since <span data-panel-no-data-since></span></p>
-            <p data-panel-skew hidden></p>
-            <p>spool lag (events): <span data-panel-spool></span> · oldest unsent: <span data-panel-oldest-unsent></span></p>
-            <p class="panel-parts"><span>sequence epoch <span data-panel-seq-epoch></span></span> <span>last sequence <span data-panel-last-seq></span></span></p>
+            {{-- The readings as the wire carries them, for whoever is looking for a fault: closed until the viewer opens it, and left as they put it while the page is open. --}}
+            <details class="panel-details">
+                <summary>Details — <span data-panel-details-note></span></summary>
 
-            <h4>Derivation — <span data-panel-derivation-asof></span></h4>
-            <p data-panel-lag></p>
-            <p class="panel-parts"><span>computed <span data-panel-computed-at></span></span> <span>cursor <span data-panel-cursor></span></span></p>
+                @can('operate')
+                    <p hidden>Message: <span data-panel-compose-target-full></span></p>
+                    <p hidden>Last message: <span data-panel-compose-receipt-full></span></p>
+                @endcan
 
-            <h4>Reporter — <span data-panel-reporter-asof></span></h4>
-            <p>version <span data-panel-reporter-version></span> · platform <span data-panel-reporter-platform></span> · uptime <span data-panel-uptime></span></p>
-            <p data-panel-enabled hidden></p>
-            <ul data-panel-selftest hidden></ul>
+                <h4>Desk</h4>
+                <p>State: <span data-panel-state></span> — <span data-panel-line></span></p>
+                <p data-panel-currency hidden></p>
+                <p hidden>Desk: <span data-panel-desk></span></p>
 
-            <h4>Badges</h4>
-            <p data-panel-badges-since hidden></p>
-            <ul data-panel-badges hidden></ul>
+                <p hidden>answered by <span data-panel-task-source></span></p>
 
-            <h4>Session</h4>
-            <p data-panel-session></p>
-            <p class="panel-parts"><span>started <span data-panel-session-started></span></span> <span>source <span data-panel-session-source></span></span></p>
-            <p class="panel-parts"><span>project <span data-panel-session-project></span></span> <span>harness <span data-panel-session-harness></span></span> <span>model <span data-panel-model></span></span></p>
-            <p hidden><a data-panel-console target="_blank" rel="noopener noreferrer" hidden></a></p>
+                <h4>Current action</h4>
+                <p>latest step: <span data-panel-step></span></p>
+                <p hidden>for: <span data-panel-step-purpose></span></p>
+                <p hidden>file: <span data-panel-step-file></span></p>
+                <p>newest open call: <span data-panel-action></span></p>
+                <p class="panel-parts"><span>started <span data-panel-action-started></span></span> <span>scope <span data-panel-action-scope></span></span></p>
+                <p data-panel-monitor></p>
+                <p>last: <span data-panel-last-kind></span></p>
 
-            <h4>Counters — <span data-panel-counters-asof></span></h4>
-            <ul data-panel-counters hidden></ul>
-            <p data-panel-reporter-counters-since hidden></p>
-            <p data-panel-reporter-counters-statement hidden></p>
-            <ul data-panel-reporter-counters hidden></ul>
-            <p data-panel-predicates-statement hidden></p>
-            <ul data-panel-predicates hidden></ul>
+                <h4>Context sample</h4>
+                <p class="panel-parts"><span data-panel-context-tokens></span> <span data-panel-context-source></span> <span data-panel-context-age></span></p>
 
-            <h4>Raw</h4>
-            <p class="panel-parts"><span>state_version <span data-panel-state-version></span></span> <span>seq_epoch <span data-panel-raw-seq-epoch></span></span> <span>last_seq <span data-panel-raw-last-seq></span></span></p>
+                <h4>Recent activity — full rows</h4>
+                <ol data-panel-activity hidden></ol>
+
+                <h4>Transport — <span data-panel-transport-asof></span></h4>
+                <p class="panel-parts"><span>receipt: <span data-panel-receipt></span></span> <span>quiet: <span data-panel-quiet></span></span> <span>heartbeat age: <span data-panel-heartbeat></span></span></p>
+                <p>no data since <span data-panel-no-data-since></span></p>
+                <p data-panel-skew hidden></p>
+                <p>spool lag (events): <span data-panel-spool></span> · oldest unsent: <span data-panel-oldest-unsent></span></p>
+                <p class="panel-parts"><span>sequence epoch <span data-panel-seq-epoch></span></span> <span>last sequence <span data-panel-last-seq></span></span></p>
+
+                <h4>Derivation — <span data-panel-derivation-asof></span></h4>
+                <p data-panel-lag></p>
+                <p class="panel-parts"><span>computed <span data-panel-computed-at></span></span> <span>cursor <span data-panel-cursor></span></span></p>
+
+                <h4>Reporter — <span data-panel-reporter-asof></span></h4>
+                <p>version <span data-panel-reporter-version></span> · platform <span data-panel-reporter-platform></span> · uptime <span data-panel-uptime></span></p>
+                <p data-panel-enabled hidden></p>
+                <ul data-panel-selftest hidden></ul>
+
+                <h4>Badges</h4>
+                <p data-panel-badges-since hidden></p>
+                <ul data-panel-badges hidden></ul>
+
+                <h4>Session</h4>
+                <p data-panel-session></p>
+                <p class="panel-parts"><span>started <span data-panel-session-started></span></span> <span>source <span data-panel-session-source></span></span></p>
+                <p class="panel-parts"><span>project <span data-panel-session-project></span></span> <span>harness <span data-panel-session-harness></span></span> <span>model <span data-panel-model></span></span></p>
+
+                <h4>Counters — <span data-panel-counters-asof></span></h4>
+                <ul data-panel-counters hidden></ul>
+                <p data-panel-reporter-counters-since hidden></p>
+                <p data-panel-reporter-counters-statement hidden></p>
+                <ul data-panel-reporter-counters hidden></ul>
+                <p data-panel-predicates-statement hidden></p>
+                <ul data-panel-predicates hidden></ul>
+
+                <h4>Raw</h4>
+                <p class="panel-parts"><span>state_version <span data-panel-state-version></span></span> <span>seq_epoch <span data-panel-raw-seq-epoch></span></span> <span>last_seq <span data-panel-raw-last-seq></span></span></p>
+            </details>
         </section>
     </div>
 

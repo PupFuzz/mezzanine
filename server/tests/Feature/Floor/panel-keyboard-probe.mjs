@@ -7,12 +7,13 @@
  * argv: the floor's module directory (the shipped `public/js/floor`, or a mutated copy's). stdin: JSON
  * `{ "ids": [<every id the page declares>], "root": {<the page's `#floor` data attributes>}, "http": {<path>: <body>},
  *    "route": "2d" | "3d", "seat": <the desk the panel is opened on>, "other": <another desk>, "steps": [<step>, …] }`.
- * stdout: JSON `[{ "step", "focus", "open", "text", "unsendable", "rows", "scrolled", "moves", "dock", "peek", "tags", "said" }, …]` — after each step, where focus is (`body`, an element's id,
+ * stdout: JSON `[{ "step", "focus", "open", "text", "unsendable", "rows", "scrolled", "moves", "dock", "peek", "tags", "activity", "older", "details", "said" }, …]` — after each step, where focus is (`body`, an element's id,
  * `desk:<seat>` in the drawing, `card:<seat>` in the roster, `row:<seat>` or `summary` in the list, or a panel slot's name), whether the panel is open,
  * what the message box holds, whether it is read-only with no button beside it, and the Desks list's rows in order, each
  * `[<its first line>, <its link>, <its other lines>]`; whether a `focus()` in the step let the browser scroll to it; and the moves the page asked the camera for in the step, each
  * `[<desk key>, <inset>]`, or `uncover` once however often it was asked; where the roster stands; the agent the peek card
- * shows, or `null`; the form of the name tags, `null` where the page has none; and every different
+ * shows, or `null`; the form of the name tags, `null` where the page has none; the card's rows of recent activity, whether it
+ * offers older ones, and what its Details are called; and every different
  * `[<tab title>, <the header's count>, <the roster's header>, <the health pill>]` that stood on the page as the step began, where it was read in
  * the step and at its end, in order.
  *
@@ -76,8 +77,12 @@ class Element extends PageElement {
 
     focus({ preventScroll = false } = {}) {
         if (this.focusable) {
+            const from = document.activeElement;
+
             document.activeElement = this;
             scrolled ||= !preventScroll;
+            moved('focusout', from, this);
+            moved('focusin', this, from);
         }
     }
 
@@ -103,8 +108,16 @@ class Element extends PageElement {
     }
 }
 
+/** A move of focus told to the drawing, where it is out of or into something in it. */
+function moved(type, target, relatedTarget) {
+    if (target !== relatedTarget && drawing.contains(target)) {
+        for (const fire of drawing.listeners[type] ?? []) { fire({ target, relatedTarget }); }
+    }
+}
+
 const body = new Element('body');
 const page = new Map(ids.map((id) => [id, new Element(id)]));
+const drawing = page.get('floor-drawing');
 const slots = new Map();
 
 /** A `[data-panel-*]` slot, in the panel, made when it is first asked for; any other selector finds nothing. */
@@ -195,7 +208,6 @@ function settle() {
 let hooks = null;
 let moves = [];
 let gone = false;
-const drawing = page.get('floor-drawing');
 const renderer = {
     camera: (screen) => ({
         show() {},
@@ -334,6 +346,9 @@ const STEPS = {
     // The 1 s tick, and the render a resize or a delta asks for.
     'the page repaints': () => sleep(1300),
     'the page repaints again': () => sleep(1300),
+    // The 2-D drawing makes its desks again, and the browser says which one the mouse is now over.
+    'the page repaints under the mouse': async () => { await sleep(1300); pointer('pointerover', desk(seat)); },
+    'Older activity is pressed': async () => { click(page.get('floor-panel-more')); await sleep(150); },
     'the mouse comes onto the desk': () => pointer('pointerover', desk(seat)),
     'the window is just tall enough for cards under the room': lowestUnder,
     'a notice takes 35 px': () => sized({ chrome: height.chrome + 35 }),
@@ -385,8 +400,9 @@ for (const step of steps) {
     settle();
     seen.push({ step, focus: focused(), open: opened(), text: slots.get('compose-text')?.value ?? null,
         unsendable: slots.get('compose-text')?.readOnly === true && slots.get('compose-post').hidden, rows: lines(), scrolled, moves,
-        dock: shared.dataset.dock, peek: page.get('floor-peek').hidden ? null : page.get('floor-peek').children[1].textContent,
-        tags: page.get('floor2d-tags')?.dataset.mode ?? null, said: [...shown, says()].filter((line, i, all) => all.indexOf(line) === i).map((line) => JSON.parse(line)) });
+        dock: shared.dataset.dock, peek: page.get('floor-peek').hidden ? null : page.get('floor-peek').children.find((part) => part.getAttribute('class') === 'roster-name').textContent,
+        tags: page.get('floor2d-tags')?.dataset.mode ?? null, activity: (slots.get('activity-plain')?.children ?? []).map((line) => line.textContent),
+        older: !page.get('floor-panel-more').hidden, details: slots.get('details-note')?.textContent ?? null, said: [...shown, says()].filter((line, i, all) => all.indexOf(line) === i).map((line) => JSON.parse(line)) });
 }
 
 console.log(JSON.stringify(seen));

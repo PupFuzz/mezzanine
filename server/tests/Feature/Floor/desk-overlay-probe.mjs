@@ -109,7 +109,7 @@ function walk(steps) {
         dismiss: () => peek.dismiss(),
     };
 
-    peek = deskPeek(document, stage, card, drawnDesk);
+    peek = deskPeek(document, stage, card, drawnDesk, () => null);
     paint(rows);
 
     return steps.map((step) => {
@@ -119,7 +119,7 @@ function walk(steps) {
             return null;
         }
 
-        const name = card.children[1].textContent;
+        const name = card.children.find((part) => part.getAttribute('class') === 'roster-name').textContent;
         const desk = drawnDesk(rows.find((row) => row.name === name).key);
 
         return [name, desk !== null && card.style.left === `${desk.box.right + PEEK_GAP}px` && card.style.top === `${desk.box.top - stage.box.top}px`];

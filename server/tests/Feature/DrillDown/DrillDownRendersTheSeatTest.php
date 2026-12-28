@@ -396,7 +396,7 @@ class DrillDownRendersTheSeatTest extends TestCase
         $expect = [
             // `config_invalid` and an unrecognised value both stop the loop (§ 7.3, § 9 F9).
             '[data-panel-desk]' => 'working · at-keyboard · full · still',
-            '[data-panel-note]' => 'sending nothing',
+            '[data-panel-note]' => 'reporter set-up problem — sending nothing',
             '[data-panel-open-calls]' => '3 open calls',
             '[data-panel-monitor]' => "monitor on · a subagent's call",
             '[data-panel-unrecognised-heading]' => 'unrecognised',
