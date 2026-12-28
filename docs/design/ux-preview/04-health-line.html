@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mezzanine UX preview — One plain health line (card 15935, static mockup)</title>
+<style>
+:root{--ground:#171a28;--ground-deep:#10121c;--panel:#1f2333;--panel-2:#262b3f;--line:#323850;--ink:#eef0f6;--dim:#aab1c6;--lamp:#ffcf7d;--lamp-dim:#a8834e;--warn:#f0b455;--alarm:#d97b6c;--ok:#57c785;--working:#57c785;--idle:#9aa7c0;--blocked:#f0b455;--stalled:#d97b6c;--unknown:#c9a7e8;--dark:#cbd6d8;--state-ink:#1b1f2b;--cream:#fffaf2;--cream-edge:#e7b98f;--cream-ink:#3b2f2a;--cream-dim:#6b5f58;--floor:#e8dcc4;--wall:#f4ead6;--sage:#9aa982;--radius:10px;--display:Quicksand,ui-rounded,"Nunito","Segoe UI",system-ui,sans-serif;--body:"IBM Plex Sans","Segoe UI",system-ui,sans-serif;--mono:"IBM Plex Mono",ui-monospace,Menlo,monospace}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--ground-deep);color:var(--ink);font-family:var(--body);line-height:1.45}
+h1,h2,h3,h4{font-family:var(--display);margin:0}
+a{color:var(--lamp)}
+.note{max-width:1100px;margin:28px auto 10px;padding:0 20px;color:var(--dim);font-size:14px}
+.note h1{font-size:22px;color:var(--lamp);margin-bottom:6px}
+.note code{font-family:var(--mono);font-size:12.5px;color:var(--ink);background:var(--panel);padding:1px 5px;border-radius:5px}
+.cap{max-width:1400px;margin:26px auto 8px;padding:0 20px;font-family:var(--display);font-weight:700;color:var(--lamp);font-size:15px;letter-spacing:.02em}
+.cap small{font-family:var(--body);font-weight:400;color:var(--dim);font-size:13px;margin-left:8px}
+.frame{max-width:1400px;margin:0 auto 26px;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--ground);box-shadow:0 18px 50px rgb(0 0 0/.45)}
+.frame.phone{max-width:390px}
+.shell{display:flex;align-items:center;gap:6px 14px;min-height:56px;padding:0 20px;background:var(--panel);border-bottom:1px solid var(--line);flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:8px;font-family:var(--display);font-weight:700;font-size:21px;color:var(--lamp);text-decoration:none;margin-right:10px}
+.brand svg{width:24px;height:24px}
+.nav{display:flex;gap:4px;margin-right:auto}
+.nav a{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 13px;border-radius:999px;color:var(--ink);text-decoration:none;font-weight:600;font-size:14.5px;border:1px solid transparent}
+.nav a:hover{border-color:var(--line)}
+.nav a[aria-current]{background:var(--panel-2);border-color:var(--lamp-dim);color:var(--lamp)}
+.pill{display:inline-flex;align-items:center;gap:7px;min-height:32px;padding:0 13px;border:1px solid var(--line);border-radius:999px;background:var(--panel-2);color:var(--ink);font-size:14px;text-decoration:none;white-space:nowrap}
+.pill.ok .dot{background:var(--ok)}
+.pill.warn{border-color:var(--warn);color:#ffe3b0}
+.pill.warn .dot{background:var(--warn)}
+.pill.bad{background:#4a2420;border-color:var(--alarm);color:#ffe1db;font-weight:600}
+.pill.bad .dot{background:var(--alarm)}
+.pill.need{background:var(--blocked);border-color:var(--blocked);color:var(--state-ink);font-weight:700}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--dim);flex:none}
+.avatar{width:32px;height:32px;border-radius:50%;background:var(--panel-2);border:1px solid var(--line);display:grid;place-items:center;font-family:var(--display);font-weight:700;color:var(--lamp)}
+.sub{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 20px;background:var(--panel);border-bottom:1px solid var(--line)}
+.sub h2{font-size:18px;margin-right:auto}
+.sub .pill{min-height:30px;font-size:13.5px}
+.chip{display:inline-flex;align-items:center;gap:5px;padding:1px 9px;border-radius:999px;font-size:12.5px;font-weight:700;color:var(--state-ink);border:1px solid rgb(27 31 43/.35);white-space:nowrap}
+.chip.working{background:var(--working)}.chip.idle{background:var(--idle)}.chip.blocked{background:var(--blocked)}.chip.stalled{background:var(--stalled)}.chip.unknown{background:var(--unknown)}.chip.dark{background:var(--dark)}
+.stage{position:relative;background:radial-gradient(ellipse at center,var(--ground) 0%,var(--ground-deep) 75%);overflow:hidden}
+.room{position:absolute;background:var(--floor);border-radius:4px;box-shadow:0 0 0 3px var(--sage) inset}
+.wallband{position:absolute;left:0;right:0;top:0;background:linear-gradient(var(--wall) 0 62%,#cfdcbb 62% 100%);border-bottom:3px solid var(--sage)}
+.win{position:absolute;top:14%;height:40%;background:#1b2450;border:3px solid #f7efe0;border-radius:3px}
+.desk{position:absolute;width:150px;height:96px}
+.desk .rug{position:absolute;inset:34px 4px 6px 4px;background:#edc9b6;border:2px dashed #fbe9dc;border-radius:10px}
+.desk .top{position:absolute;left:14px;top:52px;width:72px;height:26px;background:#b9774d;border-radius:4px;box-shadow:0 3px 0 #8d5636}
+.desk .mon{position:absolute;left:44px;top:34px;width:38px;height:20px;background:#2d3342;border-radius:3px;border:2px solid #20242f}
+.desk .mon.on{background:#7fd3c4}
+.desk .who{position:absolute;left:12px;top:18px;width:34px;height:40px}
+.desk .plate{position:absolute;left:10px;top:82px;width:80px;height:9px;background:#fff;border:1px solid #8a6f5a;border-radius:2px;font-size:5px;color:#3b2f2a;text-align:center;line-height:8px;font-weight:700}
+.desk .tiny{position:absolute;left:96px;top:26px;font-size:4.5px;line-height:6px;color:#3b2f2a;background:#fffaf2;border:1px solid #8a6f5a;border-radius:4px;padding:2px 3px;white-space:nowrap}
+.tag{position:absolute;display:flex;align-items:center;gap:6px;padding:3px 9px 3px 5px;background:var(--cream);border:1.5px solid var(--cream-edge);border-radius:999px;color:var(--cream-ink);font-size:13px;font-weight:700;box-shadow:0 2px 6px rgb(0 0 0/.25);white-space:nowrap}
+.tag .dot{width:11px;height:11px;border:1px solid rgb(27 31 43/.4)}
+.tag.need{background:#fff0cc;border-color:#d9905a;box-shadow:0 0 0 3px rgb(240 180 85/.45),0 2px 6px rgb(0 0 0/.25)}
+.tag small{font-weight:600;color:var(--cream-dim);font-size:12px}
+.roster{background:var(--panel);border-top:1px solid var(--line);padding:10px 14px 12px}
+.roster header{display:flex;align-items:baseline;gap:10px;margin-bottom:8px}
+.roster header h3{font-size:15px}
+.roster header span{color:var(--dim);font-size:13px}
+.cards{display:flex;gap:10px;overflow-x:auto;padding-bottom:4px}
+.card{flex:0 0 232px;display:grid;grid-template-columns:44px 1fr;gap:2px 10px;padding:9px 11px;background:var(--panel-2);border:1px solid var(--line);border-radius:12px;color:var(--ink);text-decoration:none}
+.card:hover,.card:focus-visible{border-color:var(--lamp-dim);outline:none}
+.card.sel{border-color:var(--lamp);box-shadow:0 0 0 2px rgb(255 207 125/.35)}
+.card.need{border-color:var(--blocked);background:#3a3122}
+.card.stuck{border-color:var(--alarm);background:#3a2623}
+.card .face{grid-row:span 3;width:44px;height:48px;align-self:center}
+.card .who{display:flex;align-items:center;gap:7px;font-family:var(--display);font-weight:700;font-size:15px;min-width:0}
+.card .who b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card .task{font-size:13px;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card .age{font-size:12.5px;color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card.need .age{color:#ffe3b0;font-weight:600}.card.stuck .age{color:#ffd0c7;font-weight:600}
+.side{width:300px;flex:none;background:var(--panel);border-left:1px solid var(--line);padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+.side .card{flex:none}
+.side h4{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);margin:6px 2px 0}
+.hint{height:24px;display:flex;align-items:center;padding:0 20px;background:var(--panel);border-top:1px solid var(--line);font-family:var(--mono);font-size:12px;color:var(--dim)}
+.legend{max-width:1100px;margin:0 auto 40px;padding:0 20px;color:var(--dim);font-size:13.5px}
+.legend li{margin:3px 0}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="lamp" viewBox="0 0 24 24"><path d="M7 3h10l3 9H4z" fill="#ffcf7d"/><rect x="11" y="12" width="2" height="7" fill="#a8834e"/><rect x="7" y="19" width="10" height="2.4" rx="1.2" fill="#a8834e"/></symbol>
+<symbol id="fox" viewBox="0 0 44 48"><path d="M8 6l8 9h12l8-9 1 16c2 14-5 22-15 22S5 36 7 22z" fill="#e58a4e"/><path d="M12 30c2 8 18 8 20 0-2 9-5 12-10 12s-8-3-10-12z" fill="#fff3e2"/><circle cx="16" cy="24" r="2.6" fill="#2b1d16"/><circle cx="28" cy="24" r="2.6" fill="#2b1d16"/><circle cx="16.8" cy="23.2" r=".9" fill="#fff"/><circle cx="28.8" cy="23.2" r=".9" fill="#fff"/><ellipse cx="22" cy="30" rx="2" ry="1.4" fill="#2b1d16"/><circle cx="11" cy="30" r="2.4" fill="#f6b3a0" opacity=".7"/><circle cx="33" cy="30" r="2.4" fill="#f6b3a0" opacity=".7"/></symbol>
+<symbol id="bun" viewBox="0 0 44 48"><ellipse cx="15" cy="10" rx="4.5" ry="10" fill="#d9d4cf"/><ellipse cx="29" cy="10" rx="4.5" ry="10" fill="#d9d4cf"/><ellipse cx="15" cy="11" rx="2" ry="7" fill="#f3b9c0"/><ellipse cx="29" cy="11" rx="2" ry="7" fill="#f3b9c0"/><ellipse cx="22" cy="30" rx="16" ry="15" fill="#e9e5e0"/><circle cx="16" cy="27" r="2.6" fill="#2b1d16"/><circle cx="28" cy="27" r="2.6" fill="#2b1d16"/><circle cx="16.8" cy="26.2" r=".9" fill="#fff"/><circle cx="28.8" cy="26.2" r=".9" fill="#fff"/><path d="M20 32q2 2 4 0" stroke="#2b1d16" stroke-width="1.4" fill="none" stroke-linecap="round"/><circle cx="11" cy="32" r="2.4" fill="#f6b3a0" opacity=".7"/><circle cx="33" cy="32" r="2.4" fill="#f6b3a0" opacity=".7"/></symbol>
+<symbol id="bear" viewBox="0 0 44 48"><circle cx="10" cy="12" r="6" fill="#8d5a3b"/><circle cx="34" cy="12" r="6" fill="#8d5a3b"/><ellipse cx="22" cy="28" rx="17" ry="16" fill="#a66d48"/><ellipse cx="22" cy="33" rx="8" ry="6" fill="#f1d9bd"/><circle cx="15" cy="25" r="2.6" fill="#2b1d16"/><circle cx="29" cy="25" r="2.6" fill="#2b1d16"/><circle cx="15.8" cy="24.2" r=".9" fill="#fff"/><circle cx="29.8" cy="24.2" r=".9" fill="#fff"/><ellipse cx="22" cy="31" rx="2.2" ry="1.5" fill="#2b1d16"/></symbol>
+<symbol id="frog" viewBox="0 0 44 48"><circle cx="13" cy="14" r="7" fill="#7fb069"/><circle cx="31" cy="14" r="7" fill="#7fb069"/><ellipse cx="22" cy="30" rx="18" ry="14" fill="#8fc27a"/><circle cx="13" cy="14" r="3" fill="#2b1d16"/><circle cx="31" cy="14" r="3" fill="#2b1d16"/><circle cx="14" cy="13" r="1" fill="#fff"/><circle cx="32" cy="13" r="1" fill="#fff"/><path d="M13 32q9 6 18 0" stroke="#2b1d16" stroke-width="1.5" fill="none" stroke-linecap="round"/><circle cx="9" cy="31" r="2.4" fill="#f6b3a0" opacity=".7"/><circle cx="35" cy="31" r="2.4" fill="#f6b3a0" opacity=".7"/></symbol>
+<symbol id="snooze" viewBox="0 0 44 48"><ellipse cx="22" cy="32" rx="18" ry="13" fill="#cfe3d2"/><path d="M11 31q3 2 6 0M27 31q3 2 6 0" stroke="#2b1d16" stroke-width="1.5" fill="none" stroke-linecap="round"/><text x="28" y="14" font-size="11" font-weight="700" fill="#9a8fe0" font-family="sans-serif">z</text><text x="35" y="8" font-size="8" font-weight="700" fill="#9a8fe0" font-family="sans-serif">z</text></symbol>
+<symbol id="chair" viewBox="0 0 44 48"><rect x="12" y="10" width="20" height="22" rx="5" fill="#c9766a"/><rect x="9" y="30" width="26" height="8" rx="3" fill="#b3625a"/><rect x="20" y="38" width="4" height="6" fill="#6b5f58"/></symbol>
+</svg>
+<style>
+.rowx{display:flex;align-items:center;gap:14px;padding:12px 20px;border-top:1px solid var(--line)}
+.rowx .what{flex:1;color:var(--dim);font-size:13.5px}
+.rowx .is{flex:0 0 52%;min-width:0}
+.pop{margin:0 20px 20px auto;width:430px;background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:0 16px 48px rgb(0 0 0/.45);padding:14px 16px}
+.pop h3{font-size:16px;margin-bottom:8px}
+.pop table{width:100%;border-collapse:collapse;font-size:13.5px}
+.pop td{padding:6px 4px;border-top:1px solid var(--line);vertical-align:top}
+.pop td:first-child{color:var(--ink);font-weight:600;width:44%}
+.pop td small{display:block;font-family:var(--mono);font-size:11.5px;color:var(--dim);font-weight:400}
+.pop .v{display:flex;gap:7px;align-items:center}
+.pbar{display:flex;gap:10px;align-items:flex-start;padding:10px 20px;background:#4a2420;border-bottom:1px solid var(--alarm);border-left:6px solid var(--alarm);color:#ffe1db;font-weight:600;line-height:1.35}
+.pbar ul{margin:0;padding:0 0 0 18px}
+.pbar + .pbar{border-top:0}
+.nbar{display:flex;gap:10px;padding:8px 20px;background:#3a3122;border-bottom:1px solid var(--warn);border-left:6px solid var(--warn);color:#ffe3b0}
+.phone .pbar,.phone .nbar{padding:9px 12px;font-size:13.5px}
+</style>
+<div class="note"><h1>Slice 4 — one plain health line</h1>
+<p>Static mockup for <code>plan-15935-practical-ux.md</code> § 7. One pill in the header replaces the row of readings. While everything is in order it is a quiet pill. A <b>problem is never put in the pill alone</b>: it is a full-width line under the header, in whole sentences, at every window width, and it is never shortened or reduced to a dot. A click on the pill opens the full readings.</p></div>
+
+<div class="cap">The three states of the picture <small>live · checking by request · not current</small></div>
+<div class="frame">
+<div class="rowx" style="border-top:0"><div class="is"><span class="pill ok"><span class="dot"></span>Live · all systems normal</span></div><div class="what"><b>Live.</b> The first full read has landed, the stream is speaking, the database, the state calculation and the idle-agent check all say ok, at least one agent is reporting, and nothing failed to load. The tab title carries the count.</div></div>
+<div class="rowx"><div class="is"><span class="pill warn"><span class="dot"></span>Live updates are down — checking every 10 seconds, last read 14:31:05</span></div><div class="what"><b>Checking by request.</b> The stream is down or never spoke, but full reads keep landing. The floor is seconds old, so the count stays in the tab title.</div></div>
+<div class="rowx"><div class="is"><span class="pill bad"><span class="dot"></span>Not current</span></div><div class="what"><b>Not current.</b> No read has landed, or the last one was refused or is old. The line under the header says why, and the tab title shows no number.</div></div>
+<div class="rowx"><div class="is"><span class="pill"><span class="dot"></span>Connecting…</span></div><div class="what">Page load, before the first read answers. It never reads “normal” and never lists the readings it has not received yet as problems.</div></div>
+<div class="rowx"><div class="is"><span class="pill warn"><span class="dot"></span>Live · state is running behind</span></div><div class="what">A notice: the pill says it, no line is raised.</div></div>
+</div>
+
+<div class="cap">A problem: the pill counts, the line under the header says it in full</div>
+<div class="frame">
+<div class="shell"><a class="brand" href="#"><svg><use href="#lamp"/></svg>Mezzanine</a><nav class="nav"><a href="#">Lobby</a><a href="#" aria-current="page">The Greenhouse</a><a href="#">Admin</a></nav><span class="pill need">2 need you</span><span class="pill bad"><span class="dot"></span>1 problem</span><span class="avatar">R</span></div>
+<div class="pbar" role="alert">⚠ <span>The idle-agent check has stopped (last run 13:02:40). An agent that has died may still be shown as working.</span></div>
+<div class="stage" style="height:90px;opacity:.7"><div class="room" style="left:6%;top:14px;width:88%;height:62px"></div></div>
+</div>
+
+<div class="cap">No agent is reporting <small>every other reading still says ok — this is the case that used to look healthy</small></div>
+<div class="frame">
+<div class="shell"><a class="brand" href="#"><svg><use href="#lamp"/></svg>Mezzanine</a><nav class="nav"><a href="#">Lobby</a><a href="#" aria-current="page">The Greenhouse</a><a href="#">Admin</a></nav><span class="pill bad"><span class="dot"></span>1 problem</span><span class="avatar">R</span></div>
+<div class="pbar" role="alert">⚠ <span>No agent is reporting. The last report from any agent arrived at 09:00:12. Either every agent has stopped, or reports are not reaching this server.</span></div>
+<div class="stage" style="height:90px;opacity:.7"><div class="room" style="left:6%;top:14px;width:88%;height:62px"></div></div>
+</div>
+
+<div class="cap">Several at once: each one named, one per line</div>
+<div class="frame">
+<div class="shell"><a class="brand" href="#"><svg><use href="#lamp"/></svg>Mezzanine</a><nav class="nav"><a href="#">Lobby</a><a href="#" aria-current="page">The Greenhouse</a><a href="#">Admin</a></nav><span class="pill bad"><span class="dot"></span>2 problems</span><span class="avatar">R</span></div>
+<div class="pbar" role="alert">⚠ <ul><li>The floor on this page is not current: the server answered the last read with an error (HTTP 500). Showing what was last received, at 14:18:07.</li><li>The state calculation has stopped. What each agent is shown doing may be out of date.</li></ul></div>
+<div class="stage" style="height:90px;opacity:.7"><div class="room" style="left:6%;top:14px;width:88%;height:62px"></div></div>
+</div>
+
+<div class="cap">The same problem on a phone: the same whole sentence, wrapped</div>
+<div class="frame phone">
+<div class="shell" style="padding:0 12px;min-height:50px"><a class="brand" href="#" style="font-size:18px"><svg><use href="#lamp"/></svg>Mezzanine</a><span style="margin-right:auto"></span><span class="pill need" style="min-height:28px">2</span><span class="pill bad" style="min-height:28px;padding:0 9px"><span class="dot"></span>1 problem</span><span class="avatar" style="width:28px;height:28px">☰</span></div>
+<div class="pbar" role="alert">⚠ <span>The idle-agent check has stopped (last run 13:02:40). An agent that has died may still be shown as working.</span></div>
+<div class="stage" style="height:120px;opacity:.7"><div class="room" style="left:6%;top:14px;width:88%;height:92px"></div></div>
+</div>
+
+<div class="cap">Click the pill: the full readings <small>every reading the strip shows today, one row each, its technical name underneath</small></div>
+<div class="frame">
+<div class="shell"><a class="brand" href="#"><svg><use href="#lamp"/></svg>Mezzanine</a><nav class="nav"><a href="#">Lobby</a><a href="#" aria-current="page">The Greenhouse</a><a href="#">Admin</a></nav><span class="pill ok" style="border-color:var(--lamp)"><span class="dot"></span>Live · all systems normal ▾</span><span class="avatar">R</span></div>
+<div class="pop" role="group" aria-label="System readings">
+<h3>System readings</h3>
+<table>
+<tr><td>Live updates<small>feed</small></td><td><div class="v"><span class="dot" style="background:var(--ok)"></span>live</div></td></tr>
+<tr><td>Connection<small>stream</small></td><td>connected</td></tr>
+<tr><td>Last full read<small>membership as of</small></td><td>14:31:05</td></tr>
+<tr><td>Catch-ups this visit<small>resyncs</small></td><td>0</td></tr>
+<tr><td>Database<small>store · fleet.db</small></td><td><div class="v"><span class="dot" style="background:var(--ok)"></span>ok</div></td></tr>
+<tr><td>State calculation<small>derivation · fleet.fold</small></td><td><div class="v"><span class="dot" style="background:var(--ok)"></span>ok</div></td></tr>
+<tr><td>Idle-agent check<small>sweep · fleet.sweep</small></td><td><div class="v"><span class="dot" style="background:var(--ok)"></span>ok</div> last run 14:31:02</td></tr>
+<tr><td>Last report from any agent<small>ingest</small></td><td>14:31:05</td></tr>
+<tr><td>Building<small>fleet.seats_total · seats_live</small></td><td>16 agents · 14 reporting</td></tr>
+<tr><td>Wall clock and sky<small>your own clock</small></td><td>14:31 · day</td></tr>
+<tr><td>Times shown in</td><td>your local time (GMT−5)</td></tr>
+</table>
+<p style="margin:10px 0 0"><a href="#">This page's event log (12 lines)</a></p>
+</div></div>
+<ul class="legend"><li>The pill is the <code>&lt;summary&gt;</code> of a native <code>&lt;details&gt;</code>, so it opens from the keyboard with no script. A problem line is an alert of its own, so a screen reader hears it without opening anything; the pill itself is not a second live region.</li><li>A value the page does not recognise is never shown as ok: it takes the notice tone and its raw word.</li><li>The dot's colour comes from a tone the readings model assigns per row (<code>ok</code>, <code>notice</code>, <code>problem</code>), and every tone also has its word.</li></ul>
+</body>
+</html>
