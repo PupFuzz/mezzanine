@@ -2,14 +2,14 @@
  * THE LOBBY's ROOM — `docs/design/FLOOR.md` § 4.1's *The room, the directory and the elevator* (card#12113, closing
  * card#11800): one room seen from inside, standing in it and facing the elevator wall, in a one-point perspective, of
  * § 12's *Lobby room drawing* size. Where every part stands in the room's own scene px, so that row 15's camera
- * (`../wire/camera.js`) can frame the room and the page can stand the directory on its board, and what the room is drawn
+ * (`../wire/camera.js`) can frame the room and the page can stand the building line on its board, and what the room is drawn
  * with, as shapes the page paints deciding nothing (`lobby/building-paint.js`).
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ SCENERY CARRYING NO FACT. Nothing here reads a plaque, a floor's key, name or count, or a seat: `lobbyScene()` and
  * `roomArt()` take no argument at all, so two buildings of any two shapes draw ONE room
- * (`Tests\Feature\Lobby\TheLobbyIsADrawnRoomTest`), and the room's only words are the sign's. The directory's figures
- * are HTML in the camera's layer over the board's rect (`lobby/directory.js`), never painted into the board.
+ * (`Tests\Feature\Lobby\TheLobbyIsADrawnRoomTest`), and the room's only words are the sign's. The board's figures
+ * are the building line's HTML in the camera's layer over the board's rect (`lobby/directory.js`), never painted into it.
  *
  * ⛔ NO CAB-POSITION INDICATOR (§ 4.1): no cue, no *at:* sign, no dial reading a floor. The sign over the door reads the
  * building's name; the elevator's leaves move only with the viewer's own ride, which the page draws from the ride frame
@@ -59,10 +59,10 @@ const [WALL_R, WALL_B] = at(ROOM.w, ROOM.h, FAR_Z);
 
 /** Every rect the page stands something at, in scene px — the drawing's, carrying no fact. */
 const PARTS = Object.freeze({
-    // The directory board on the far wall, left of the elevator: its wooden face.
+    // The board on the far wall, left of the elevator: its wooden face.
     board: Object.freeze({ x: 292, y: 198, w: 520, h: 340 }),
-    // The directory's box — the board's inner rectangle, where the plaques stand (§ 4.1).
-    directory: Object.freeze({ x: 308, y: 214, w: 488, h: 308 }),
+    // The board's inner rectangle, where the building line stands (§ 4.1).
+    board_face: Object.freeze({ x: 308, y: 214, w: 488, h: 308 }),
     // The elevator, right of the wall's centre: its sign, frame, call plate and mat — what the keyboard's focus on it
     // brings the camera to.
     elevator: Object.freeze({ x: 816, y: 386, w: 193, h: 294 }),
@@ -73,7 +73,7 @@ const PARTS = Object.freeze({
 });
 
 /**
- * The room's scene: `{ extent, board, directory, elevator, surround, doorway }`, each a rect in scene px —
+ * The room's scene: `{ extent, board, board_face, elevator, surround, doorway }`, each a rect in scene px —
  * `extent` the whole room, which the camera frames (fit on entry and on *Fit the lobby*). The same scene for every
  * building: it takes no argument (the header's ⛔).
  */
@@ -178,7 +178,7 @@ function plant(x, y, size) {
  * The room as shapes for the page to paint, bottom first, in scene px — `{ box, shapes }`, `box` the room's extent:
  * the ceiling with its panel grid, the floor in boards, the two side walls, the far wall, the rail along the three
  * walls and the skirting along their foot, the room's four edges as faint lines, the bench on the left wall, the
- * picture on the right one, the plant in the back right corner, the directory board's wood and fixings, and the
+ * picture on the right one, the plant in the back right corner, the board's wood and fixings, and the
  * elevator's scenery — its frame, the dark recess, the lamp arc over the doors, the sill, the mat, the call plate and
  * the brass sign. The elevator's leaves and the cab behind them are the page's (`building-paint.js`), because they
  * move with the ride; the window is `windowArt()`'s, because it carries A17's sky.
@@ -269,7 +269,7 @@ export function roomArt() {
         shape('rect', { x: 218, y: 690, width: 8, height: 28, fill: INK.wood }),
     );
 
-    // The directory board: a honey face, a darker inset and four brass fixings. Its words are the directory's HTML.
+    // The board: a honey face, a darker inset and four brass fixings. Its words are the building line's HTML.
     const { board } = PARTS;
 
     shapes.push(
@@ -420,7 +420,7 @@ export function windowArt(phase) {
  * (no snapshot yet), so the page's placeholders flow in the page and every event over them is the browser's
  * (`wire/camera-gestures.js`, `wire/camera-keys.js`). Every member is set either way, so a lobby whose room goes away
  * stops clipping. ⛔ It writes no `touch-action`: that is `lobby/directory.js`'s `dockingEntry()`'s, `none` only while
- * the boxes stand on the board (card#12187, decision 72).
+ * the building line stands on the board (decision 72).
  *
  * @param {object|null} scene `lobbyScene()`, or `null` where the room is not drawn
  */

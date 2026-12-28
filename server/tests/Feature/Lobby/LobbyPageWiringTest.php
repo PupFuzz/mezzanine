@@ -83,7 +83,7 @@ class LobbyPageWiringTest extends TestCase
      */
     public function test_the_per_floor_summary_is_labelled_as_a_count_of_held_seats(): void
     {
-        $this->assertStringContainsString('counts the seats this client holds', $this->lobbyPage(),
+        $this->assertStringContainsString('counts the agents on this page', $this->lobbyPage(),
             'the per-floor summary carries no label saying whose count it is');
     }
 
@@ -152,7 +152,7 @@ class LobbyPageWiringTest extends TestCase
             'the performer never told of a frame' => ['ride', "    cab.perform({\n", "    ({\n"],
             'the cab drawn by something else' => ['ride', "    paintCab,\n", "    paintCab: () => {},\n"],
             'focus back on no elevator' => ['ride', '    elevator: () => room.control,', '    elevator: () => null,'],
-            'a pageswap rule reading no frame' => ['ride', "    lastRide: () => lastFrame?.ride ?? null,", "    lastRide: () => null,"],
+            'a pageswap rule reading no frame' => ['ride', '    lastRide: () => lastFrame?.ride ?? null,', '    lastRide: () => null,'],
             'a ride arriving here never told the screen' => ['ride', "    screen.arriveByRide(rideArrival);\n", ''],
             'a press whose fetches wake nothing' => ['ride', '        wake: requestRender,', '        wake: () => {},'],
             // The room's leaves are the ride's: painted from the frame's `scene.ride` and nothing else.
@@ -171,10 +171,9 @@ class LobbyPageWiringTest extends TestCase
             'a hint never offered' => ['keys', "hint: el('lobby-hint') }", "hint: el('lobby-zoom-out') }"],
             'a fit never offered' => ['keys', "fit: el('lobby-fit'),", "fit: el('lobby-zoom-out'),"],
             'keys on another element' => ['keys', 'cameraKeys(building, ', "cameraKeys(el('lobby-floors'), "],
-            // Focus-into-view: the keyboard's, on the elevator and on a plaque.
-            'the elevator\'s focus brought nowhere' => ['focus', '? screen.focusElevator()', '? null'],
-            'a plaque\'s focus brought nowhere' => ['focus', ": event.target.closest('#lobby-directory') !== null ? screen.focusBoard() : null;", ': null;'],
-            'a press moving the camera' => ['focus', "    if (!event.target.matches(':focus-visible')) {\n        return;\n    }\n", ''],
+            // Focus-into-view: the keyboard's, on the elevator alone.
+            'the elevator\'s focus brought nowhere' => ['focus', 'const focus = screen.focusElevator();', 'const focus = null;'],
+            'a press moving the camera' => ['focus', "!event.target.matches(':focus-visible') || ", ''],
             // The clipping surface never scrolled out from under the camera.
             'a camera over a scrolled surface' => ['scroll', "    if (framed) {\n        unscroll();\n    }\n", ''],
             // The surface's style, applied before the surface is measured.
@@ -182,10 +181,8 @@ class LobbyPageWiringTest extends TestCase
             'a camera sized to the old surface' => ['surface', 'view(current(camera));', 'view(current(frame.camera));'],
             // The directory: painted from the frame, on the render and on the 1 s tick.
             'plaques never painted' => ['directory', "        renderDirectory(document, el('lobby-floors'), frame.summary);\n", ''],
-            'the floors below never re-read' => ['directory', "        showMore();\n", ''],
-            'a button of no list' => ['directory', "moreBelow(window, document, el('lobby-floors'), el('lobby-floors-more'))", '() => {}'],
-            // card#12187: the directory never placed — it would flow on every surface, the board never drawn.
-            'a directory never placed' => ['directory', "    dock.place(drawn);\n", ''],
+            // The building line never placed: the board would be blank on every surface.
+            'a building line never placed' => ['directory', "    dock.place(drawn);\n", ''],
             'no tick' => ['tick', 'startAgeTicker(client, clock, window, () => {', 'void (client, clock, window, () => {'],
             'a tick that re-reads nothing' => ['tick', '    const frame = screen.tickView();', '    const frame = lastFrame;'],
             'a pan and zoom that never reach the camera' => ['wheel', 'pan: screen.pan,', 'pan: screen.camera,'],
@@ -469,7 +466,7 @@ class LobbyPageWiringTest extends TestCase
             'palette' => ['loadHousePalette().then((palette) => {', '    cabTheme(cab.dialog, palette);', '    themeRoomCab(room.cab, palette);'],
             'fit' => ["el('lobby-fit').addEventListener('click'", 'screen.fitLobby()'],
             // The camera as it stands, so the wheel is the page's scroll while it frames nothing (card#7343 r3b); the
-            // wheel's two acts and the touch pinch (card#11045) — and over the directory the wire's own scroller rule.
+            // wheel's two acts and the touch pinch (card#11045).
             'wheel' => ["import { cameraGestures } from '../wire/camera-gestures.js';", 'cameraGestures(building, { pan: screen.pan, zoom: screen.zoom, pinch: screen.pinch, drag: screen.drag, camera: screen.camera }, show);'],
             'scroll' => ["import { framesNothing } from '../wire/camera.js';", "function view(camera) {\n    const framed = !framesNothing(camera);\n\n    if (framed) {\n        unscroll();\n    }\n",
                 "building.addEventListener('scroll', unscroll);", "    building.scrollTop = 0;\n    building.scrollLeft = 0;"],
@@ -478,20 +475,19 @@ class LobbyPageWiringTest extends TestCase
                 "const zoomButtons = { zoomIn: el('lobby-zoom-in'), zoomOut: el('lobby-zoom-out'), fit: el('lobby-fit'), hint: el('lobby-hint') };",
                 'cameraKeys(building, zoomButtons, { zoomStep: screen.zoomStep, drag: screen.drag, camera: screen.camera }, show);',
                 '    offerKeys(building, zoomButtons, screen.camera());'],
-            // Focus-into-view: the keyboard's focus on the elevator or on a plaque's link, and never a press's.
-            'focus' => ["building.addEventListener('focusin', (event) => {", "    if (!event.target.matches(':focus-visible')) {\n        return;\n    }\n",
-                "event.target.closest('[data-key=\"elevator\"]') !== null", '? screen.focusElevator()',
-                ": event.target.closest('#lobby-directory') !== null ? screen.focusBoard() : null;", 'glideTo(focus.from, focus.to, focus.glide_ms);'],
+            // Focus-into-view: the keyboard's focus on the elevator, never a press's, and never a plaque's.
+            'focus' => ["building.addEventListener('focusin', (event) => {",
+                "    if (!event.target.matches(':focus-visible') || event.target.closest('[data-key=\"elevator\"]') === null) {\n        return;\n    }\n",
+                '    const focus = screen.focusElevator();', 'glideTo(focus.from, focus.to, focus.glide_ms);'],
             // The surface is a clipping drawing only while the room is drawn, applied BEFORE it is measured.
             'surface' => ["import { lobbyScene, surfaceStyle } from './building-scene.js';", "    Object.assign(building.style, surfaceStyle(frame.scene));\n",
                 ': screen.resize(size);', 'view(current(camera));'],
             'reduced motion' => ["reduce: window.matchMedia('(prefers-reduced-motion: reduce)').matches"],
-            // The directory's plaques and box, `directory.js`'s; painted from the frame's summary.
-            // card#12187: where it stands is the docking entry's alone, placed on every paint over the styled surface.
+            // The directory's plaques, `directory.js`'s, painted from the frame's summary before the surface is measured: the
+            // page's height is what gives it a scrollbar. Where the building line stands is the docking entry's alone, placed on every paint over the styled surface.
             'directory' => ["import { chipSpans, dockingEntry, renderDirectory, showDirectory } from './directory.js';",
-                "        renderDirectory(document, el('lobby-floors'), frame.summary);\n        showMore();\n",
-                "const showMore = moreBelow(window, document, el('lobby-floors'), el('lobby-floors-more'));",
-                'const dock = dockingEntry(window, document, { building, layer, boxes: [[directoryBox, scene.directory]], scene });',
+                "        renderDirectory(document, el('lobby-floors'), frame.summary);\n", "    paintDirectory(frame);\n    paintScene(frame);\n",
+                'const dock = dockingEntry(window, document, { building, layer, box: el(\'lobby-line\'), scene });',
                 '    dock.place(drawn);'],
             // § 2.5's 1 s tick: the directory's ages re-read through the screen, nothing drained.
             'tick' => ["import { startAgeTicker } from '../wire/age-readout.js';", 'startAgeTicker(client, clock, window, () => {', '    const frame = screen.tickView();'],
@@ -533,7 +529,7 @@ class LobbyPageWiringTest extends TestCase
         $this->assertSame(1, preg_match('/function view\(.*?\n\}\n/s', $code, $vw), 'view() did not parse out of main.js');
 
         if (! str_contains($vw[0], 'showDirectory(layer, camera);')) {
-            $defects[] = 'view() does not call showDirectory() — a camera move would leave the directory scaled for the camera before it';
+            $defects[] = 'view() does not call showDirectory() — a camera move would leave the building line scaled for the camera before it';
         }
 
         foreach (['paint', 'paintScene', 'paintDirectory'] as $fn) {

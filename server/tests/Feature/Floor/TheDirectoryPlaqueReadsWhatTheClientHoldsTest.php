@@ -62,7 +62,7 @@ class TheDirectoryPlaqueReadsWhatTheClientHoldsTest extends TestCase
 
     /** RED — the earliest `blocked_since` rendered as an age. */
     private const BLOCKED_AS_AGE = [self::MODEL,
-        "parts.push(line('blocked', waiting, blockedLine(waiting.blocked_since)));",
+        "parts.push(line('blocked', waiting, needsYouLine(waiting)));",
         "parts.push(line('blocked', waiting, `waiting for \${quietAgeLine({ last_received_at: waiting.blocked_since }, nowMs)}`));"];
 
     /** RED — cards counted as seats with a `task`. */
@@ -84,6 +84,11 @@ class TheDirectoryPlaqueReadsWhatTheClientHoldsTest extends TestCase
     private const MORE_FROM_OWN_COUNT = [self::MODEL,
         'const more = seats.length - MARKER_CAP;',
         "const more = seats.filter((seat) => seat.link_state === 'live').length - MARKER_CAP;"];
+
+    /** RED — the ring asked of the agents that ask alone, never of a stuck one. */
+    private const RING_FORGETS_THE_STUCK = [self::MODEL,
+        'needs_person: seats.some((seat) => isAsking(seat) || isStuck(seat)),',
+        'needs_person: seats.some((seat) => isAsking(seat)),'];
 
     /** RED — an *all quiet* string where nothing needs a look. */
     private const ALL_QUIET = [self::MODEL,
@@ -116,14 +121,14 @@ class TheDirectoryPlaqueReadsWhatTheClientHoldsTest extends TestCase
         $this->assertSame($kanban['held'], $kanban['staffing']['desks'], 'the unrecognised seat is a desk');
     }
 
-    /** § 4.1: *no seats held* on a plaque holding none — the composed floor with both rooms emptied. */
-    public function test_green_a_plaque_holding_no_seat_is_named_no_seats_held(): void
+    /** § 4.1: *no agents here* on a plaque holding none — the composed floor with both rooms emptied. */
+    public function test_green_a_plaque_holding_no_seat_is_named_no_agents_here(): void
     {
         $scenario = $this->withoutSeatsOf($this->fixture('lobby_plaque'), ['kanban', 'kanban-bridge']);
         $kanban = $this->plaques($this->probe($scenario)['runs'][0])['the-bridge'];
 
         $this->assertSame(0, $kanban['held']);
-        $this->assertSame('the bridge, no seats held', $kanban['accessible_name']);
+        $this->assertSame('the bridge, no agents here', $kanban['accessible_name']);
         $this->assertSame([], $kanban['chips']);
         $this->assertNull($kanban['attention']);
     }
@@ -143,7 +148,7 @@ class TheDirectoryPlaqueReadsWhatTheClientHoldsTest extends TestCase
         $names = array_column($kanban['markers']['shown'], 'name');
         // § 4.1 (card#13117): a seat on a plaque of several rooms is named by its `seat_id` alone, unique site-wide.
         $this->assertContains('a-01, working', $names);
-        $this->assertContains('b-01, idle', $names, 'a seat of the second room is not named by its seat_id alone');
+        $this->assertContains('b-01, finished', $names, 'a seat of the second room is not named by its seat_id alone');
 
         foreach ($this->plaques($this->replay('lobby_plaque')) as $floor => $plaque) {
             $this->assertNull($plaque['markers']['more'], "{$floor} holds fewer seats than the cap and carries a tag");
@@ -163,7 +168,7 @@ class TheDirectoryPlaqueReadsWhatTheClientHoldsTest extends TestCase
         $this->assertSame(['aimla-review', 'aimla-ctx-b', 'aimla-long'], $this->named($attention));
         $this->assertStringEndsWith(' running for 12m 05s', $attention['attention'][2]['text']);
         $this->assertSame('aimla-ctx-b — context 91.2 %', $attention['attention'][1]['text']);
-        $this->assertContains('aimla-ctx-a, idle', array_column($attention['markers']['shown'], 'name'),
+        $this->assertContains('aimla-ctx-a, finished', array_column($attention['markers']['shown'], 'name'),
             'the seat whose context is null is on the plaque');
         // Each part is a row of its own: the attention plaque is taller than the plaque run's by the
         // parts it adds — the plaque run's own one part being its blocked seat.
@@ -289,6 +294,13 @@ class TheDirectoryPlaqueReadsWhatTheClientHoldsTest extends TestCase
         }
     }
 
+    public function test_red_a_ring_that_forgets_a_stuck_agent_is_caught(): void
+    {
+        $result = $this->replay('lobby_stalled', $this->mutatedModules(self::RING_FORGETS_THE_STUCK));
+
+        $this->assertNotSame([], $this->attentionDefects('lobby_stalled', $result), 'the ring RED did not bite');
+    }
+
     public function test_red_an_all_quiet_string_is_caught(): void
     {
         $result = $this->replay('lobby_attention_quiet', $this->mutatedModules(self::ALL_QUIET));
@@ -344,6 +356,7 @@ class TheDirectoryPlaqueReadsWhatTheClientHoldsTest extends TestCase
     {
         $scenario ??= $this->fixture($run);
         $members = $this->documentMembers();
+        $words = $this->glanceWords();
         $defects = [];
 
         foreach ($this->plaques($result) as $floor => $plaque) {
@@ -354,7 +367,7 @@ class TheDirectoryPlaqueReadsWhatTheClientHoldsTest extends TestCase
 
             foreach ($members as $m) {
                 if (isset($counts[$m])) {
-                    $want[] = "{$counts[$m]} {$m}";
+                    $want[] = $counts[$m].' '.($counts[$m] === 1 ? $words[$m] : preg_replace('/^needs /', 'need ', $words[$m]));
                 }
             }
 
@@ -374,7 +387,7 @@ class TheDirectoryPlaqueReadsWhatTheClientHoldsTest extends TestCase
 
             // card#13117: the floor's name, as the layout entry carries it — `Unassigned` on the Unassigned floor.
             $layout = array_column($scenario['http']['/api/building'][0]['body']['layout']['floors'], 'name', 'floor');
-            $name = ($layout[$floor] ?? 'Unassigned').', '.($want === [] ? 'no seats held' : implode(' · ', $want));
+            $name = ($layout[$floor] ?? 'Unassigned').', '.($want === [] ? 'no agents here' : implode(' · ', $want));
 
             if ($plaque['accessible_name'] !== $name) {
                 $defects[] = "{$floor}: the header's accessible name is `{$plaque['accessible_name']}`, not `{$name}`";
@@ -389,7 +402,7 @@ class TheDirectoryPlaqueReadsWhatTheClientHoldsTest extends TestCase
     {
         $scenario = $this->fixture($run);
         $cap = $this->section12($this->floorMd())['cap'];
-        $members = $this->documentMembers();
+        $words = $this->glanceWords();
         $defects = [];
 
         foreach ($this->plaques($result) as $floor => $plaque) {
@@ -400,7 +413,7 @@ class TheDirectoryPlaqueReadsWhatTheClientHoldsTest extends TestCase
             $want = [];
 
             foreach ($shown as $i => $seat) {
-                $word = in_array($seat['render_state'], $members, true) ? $seat['render_state'] : "unrecognised ({$seat['render_state']})";
+                $word = $words[$seat['render_state']] ?? "unrecognised ({$seat['render_state']})";
                 $want[] = [$seat['seat_id'].", {$word}", $draws[$i] ? 'disc' : 'ring'];
             }
 
@@ -430,6 +443,7 @@ class TheDirectoryPlaqueReadsWhatTheClientHoldsTest extends TestCase
         $scenario = $this->fixture($run);
         $now = $this->nowMs($result);
         $figures = $this->section12($this->floorMd());
+        $glance = $this->glanceWords();
         $defects = [];
 
         foreach ($this->plaques($result) as $floor => $plaque) {
@@ -446,14 +460,14 @@ class TheDirectoryPlaqueReadsWhatTheClientHoldsTest extends TestCase
 
             if ($blocked !== []) {
                 $s = $earliest($blocked, fn (array $s): int => $this->ms($s['blocked_since']));
-                $want[] = ['blocked', $name($s).' — waiting on a human since '.$this->hms($s['blocked_since']).' (seat clock)'];
+                $want[] = ['blocked', $name($s).' — '.$glance['blocked'].' since '.gmdate('H:i', intdiv($this->ms($s['blocked_since']), 1000))];
             } else {
                 $stalled = array_filter($seats, static fn (array $s): bool => $s['render_state'] === 'stalled' && $s['activity']['last_received_at'] !== null);
 
                 if ($stalled !== []) {
                     $s = $earliest($stalled, fn (array $s): int => $this->ms($s['activity']['last_received_at']));
                     $quiet = $this->wording('quiet age', $this->formatDurations([($now - $this->ms($s['activity']['last_received_at'])) / 1000])[0]);
-                    $want[] = ['stalled', $name($s).' — '.$this->apiErrorLine($s['api_error_type']).' — '.$quiet];
+                    $want[] = ['stalled', $name($s).' — '.$glance['stalled'].' — '.$this->errorPhrase($s['api_error_type']).' — '.$quiet];
                 }
             }
 
@@ -475,6 +489,13 @@ class TheDirectoryPlaqueReadsWhatTheClientHoldsTest extends TestCase
             }
 
             $got = $plaque['attention'] === null ? null : array_map(static fn (array $p): array => [$p['part'], $p['text']], $plaque['attention']);
+
+            // The ring stands with the rows that name a person's turn, and a floor nobody waits on carries none.
+            $needs = array_intersect(array_column($seats, 'render_state'), ['blocked', 'stalled']) !== [];
+
+            if ($plaque['needs_person'] !== $needs) {
+                $defects[] = "{$floor}: ".($needs ? 'an agent needs a person and the plaque is not ringed' : 'the plaque is ringed and nobody there needs a person');
+            }
 
             // ⛔ ABSENT, not empty and not a word, when nothing needs a look.
             if ($got !== ($want === [] ? null : $want)) {
@@ -516,7 +537,7 @@ class TheDirectoryPlaqueReadsWhatTheClientHoldsTest extends TestCase
                 'interns' => array_sum(array_column($seats, 'subagents_open')),
                 'last_activity' => $last,
             ];
-            $want['text'] = implode(' · ', [$noun($want['cards'], 'card'), $noun($want['open_calls'], 'open call'), $noun($want['interns'], 'intern'), $last]);
+            $want['text'] = implode(' · ', [$noun($want['cards'], 'card'), $noun($want['open_calls'], 'open call'), $noun($want['interns'], 'helper'), $last]);
 
             if ($plaque['floor_totals'] !== $want) {
                 $defects[] = "{$floor}: the totals are ".json_encode($plaque['floor_totals']).', and the held seats '.json_encode($want);
@@ -596,21 +617,12 @@ class TheDirectoryPlaqueReadsWhatTheClientHoldsTest extends TestCase
         return array_map(static fn (array $p): string => explode(' — ', $p['text'])[0], $plaque['attention'] ?? []);
     }
 
-    /** § 7.6's composed line over a raw value, its lead and its phrase read out of § 7.6. */
-    private function apiErrorLine(string $raw): string
+    /** § 7.6's phrase for a raw value, read out of § 7.6. */
+    private function errorPhrase(string $raw): string
     {
-        $md = $this->floorMd();
+        $this->assertSame(1, preg_match('/^\| `'.preg_quote($raw, '/').'` \| \*([^*]+)\* \|/m', $this->floorMd(), $phrase), "§ 7.6 has no phrase for {$raw}");
 
-        $this->assertSame(1, preg_match('/^\*\*([^*]+?) — \*the raw value\* \(\*the phrase\*\)\*\*/m', $md, $lead), '§ 7.6\'s composed line was not found');
-        $this->assertSame(1, preg_match('/^\| `'.preg_quote($raw, '/').'` \| \*([^*]+)\* \|/m', $md, $phrase), "§ 7.6 has no phrase for {$raw}");
-
-        return "{$lead[1]} — {$raw} ({$phrase[1]})";
-    }
-
-    /** An rfc3339_ms instant as the suite's UTC `HH:MM:SS` — the seat-clock claim as `wire/clock.js` shows it. */
-    private function hms(string $wire): string
-    {
-        return gmdate('H:i:s', intdiv($this->ms($wire), 1000));
+        return $phrase[1];
     }
 
     /**

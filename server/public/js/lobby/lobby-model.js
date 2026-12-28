@@ -23,7 +23,7 @@
  *   the plaque (card#12113) .... § 4.1's rows over the same seats: the tally's chips (`render_state`),
  *                                agents and desks (`render_state`, through `deskDrawsCharacter()`),
  *                                the markers (`render_state`, `install_id`, `seat_id`), the attention
- *                                line (`render_state`, `link_state`, `blocked_since`, `api_error_type`,
+ *                                line and the ring (`render_state`, `link_state`, `blocked_since`, `api_error_type`,
  *                                `activity.last_received_at`, `context.used_pct`, `longest_open_call`)
  *                                and the floor totals (`task.ref`, `open_calls`, `subagents_open`,
  *                                `activity.last_received_at`)
@@ -60,7 +60,7 @@
 
 import { RENDER_STATES, isRenderState } from './render-state.js';
 import { deskDrawsCharacter } from '../desk/task-bubble.js';
-import { DASH, GLANCE_STATE, UNRECOGNISED, apiErrorLine, blockedLine, worded } from '../desk/state-words.js';
+import { DASH, GLANCE_STATE, UNRECOGNISED, glanceReason, needsYouLine, worded } from '../desk/state-words.js';
 import { actionElapsedLine, quietAgeLine } from '../wire/age-readout.js';
 import { clockTime } from '../wire/clock.js';
 import { contextGauge } from '../wire/context-gauge.js';
@@ -93,7 +93,7 @@ export const CONTEXT_ATTENTION_PCT = 80;
 export const LONG_CALL_MS = 10 * 60 * 1000;
 
 /** § 4.1's header accessible name on a plaque holding no seat. */
-export const NO_SEATS_HELD = 'no seats held';
+export const NO_AGENTS_HERE = 'no agents here';
 
 /**
  * `n word`/`n words`, agreeing with its count — every count on the plaque and the discrepancy
@@ -120,9 +120,9 @@ function pick(seats, order) {
 }
 
 /**
- * § 4.1's per-floor state summary: "a count per `render_state` member present, e.g. *2 working ·
- * 1 idle · 1 stale*, in § 7.1's fixed member order" — since card#12113 drawn as one CHIP per member,
- * and this text form the header link's accessible name. `stateChips()` is the derivation and
+ * § 4.1's per-floor state summary: a count per `render_state` member present, in the glance words the desk's chip
+ * says (§ 7.1) — *2 working · 1 finished · 1 gone quiet* — in § 7.1's fixed member order: one CHIP per member, on a plaque
+ * and on the building line, and joined the header link's accessible name. `stateChips()` is the derivation and
  * `floorSummary()` its members joined, so the chips and the line cannot disagree.
  *
  * ⛔ ITERATING § 7.1's ORDER ALONE IS A FILTER, AND A FILTER DROPS A SEAT OUT OF ITS OWN FLOOR'S
@@ -155,12 +155,19 @@ export function stateChips(seats) {
         state: state ?? null,
         count: seen[String(state)],
         recognised,
-        text: recognised ? `${seen[state]} ${state}` : `${seen[String(state)]} ${unrecognisedWord(state)}`,
+        text: `${seen[String(state)]} ${recognised ? glanceWord(state, seen[state]) : unrecognisedWord(state)}`,
     });
 
     return RENDER_STATES.filter((k) => seen[k])
         .map((k) => chip(k, true))
         .concat(unheard.map((v) => chip(v, false)));
+}
+
+/** A known state's glance word, its verb agreeing with its count: *1 needs you*, *2 need you*. `retired` has none (§ 7.1). */
+function glanceWord(state, count = 1) {
+    const word = worded(GLANCE_STATE, state, state);
+
+    return count === 1 ? word : word.replace(/^needs /, 'need ');
 }
 
 /** `stateChips()`'s members as § 4.1's one text line — the header link's accessible name's half. */
@@ -323,11 +330,13 @@ function plate(floor, name, aliases, rooms, held, hallway, theme, nowMs) {
     return {
         ...row,
         // § 4.1: "The text form survives as the header link's accessible name".
-        accessible_name: `${row.name}, ${row.summary === '' ? NO_SEATS_HELD : row.summary}`,
+        accessible_name: `${row.name}, ${row.summary === '' ? NO_AGENTS_HERE : row.summary}`,
         chips: stateChips(seats),
         staffing: staffing(seats),
         markers: markers(seats, seatName),
         attention: attention(seats, seatName, nowMs),
+        // Read off the seats as held, like the chips and the attention rows beside it, so the ring never contradicts them.
+        needs_person: seats.some((seat) => isAsking(seat) || isStuck(seat)),
         floor_totals: floorTotals(seats, nowMs),
     };
 }
@@ -359,13 +368,13 @@ export function staffing(seats) {
  *
  * A marker is a **disc** where `deskDrawsCharacter()` is true and a **ring** where it is not — the same
  * predicate as the agents count, so a ring is exactly a desk the count does not staff. Its name is the
- * seat's name, a comma and the state's word, so the colour is never the only carrier.
+ * seat's name, a comma and the state's glance word, so the colour is never the only carrier.
  */
 export function markers(seats, seatName) {
     const sorted = [...seats].sort(byKey);
     const shown = sorted.slice(0, MARKER_CAP).map((seat) => {
         const recognised = isRenderState(seat.render_state);
-        const word = recognised ? seat.render_state : unrecognisedWord(seat.render_state);
+        const word = recognised ? glanceWord(seat.render_state) : unrecognisedWord(seat.render_state);
 
         return {
             state: seat.render_state ?? null,
@@ -414,7 +423,7 @@ export function hasLongCall(seat, nowMs) {
  * dark seat's sample and open call are history for (§ 7.3, § 14 item 39(11)).
  *
  * ⛔ `blocked_since` IS A SEAT-CLOCK CLAIM: the earliest is found by comparing the seats' own claims and
- * is DRAWN as one, *(seat clock)*, never subtracted from the server clock (§ 2.4).
+ * is drawn as a time of day, never subtracted from the server clock (§ 2.4).
  *
  * ⛔ THE LONG CALL IS `longest_open_call`, NEVER `action` (D2 § 8.2.1, card#12113): `action` is the
  * NEWEST open call, and an intern's call replaces a dispatch there while the dispatch stays open.
@@ -428,7 +437,7 @@ export function attention(seats, seatName, nowMs) {
         (a, b) => wireMs(a.blocked_since) - wireMs(b.blocked_since));
 
     if (waiting !== null) {
-        parts.push(line('blocked', waiting, blockedLine(waiting.blocked_since)));
+        parts.push(line('blocked', waiting, needsYouLine(waiting)));
     } else if (blocked.length === 0) {
         const stalled = pick(
             seats.filter((seat) => isStuck(seat) && wireMs(seat.activity?.last_received_at) !== null),
@@ -436,14 +445,10 @@ export function attention(seats, seatName, nowMs) {
         );
 
         if (stalled !== null) {
-            // § 7.6's composed line by reference, omitted on the null `api_error_type` a `stalled` seat
-            // never carries (D2 § 8.2.1); the quiet age is § 2.4's, absent with no corrected clock.
-            const words = [
-                ...((stalled.api_error_type ?? null) === null ? [] : [apiErrorLine(stalled.api_error_type)]),
-                ...(nowMs === null ? [] : [quietAgeLine(stalled.activity, nowMs)]),
-            ];
+            // The quiet age is § 2.4's, absent with no corrected clock.
+            const quiet = nowMs === null ? [] : [quietAgeLine(stalled.activity, nowMs)];
 
-            parts.push(line('stalled', stalled, ...words));
+            parts.push(line('stalled', stalled, GLANCE_STATE.stalled, glanceReason(stalled), ...quiet));
         }
     }
 
@@ -469,11 +474,11 @@ export function attention(seats, seatName, nowMs) {
 }
 
 /**
- * § 4.1's **floor totals** — *2 cards · 3 open calls · 2 interns · last activity 12s ago* — over EVERY
+ * § 4.1's **floor totals** — *2 cards · 3 open calls · 2 helpers · last activity 12s ago* — over EVERY
  * held seat, dark or live: a count of the picture the client holds (§ 14 item 39(11)).
  *
  * ⛔ CARDS ARE DISTINCT NON-NULL `task.ref`s, never seats with a task: two seats on one card are one
- * card, and a telemetry title with no `ref` is not a card (§ 5.6). ⛔ INTERNS ARE `subagents_open`,
+ * card, and a telemetry title with no `ref` is not a card (§ 5.6). ⛔ HELPERS ARE `subagents_open`,
  * never `subagents[].length`, which is capped (§ 8). OPEN CALLS ARE THE WIRE'S `open_calls`, never a
  * count of `action` objects.
  *
@@ -491,7 +496,7 @@ export function floorTotals(seats, nowMs) {
         open_calls: openCalls,
         interns,
         last_activity: latest,
-        text: [counted(cards, 'card'), counted(openCalls, 'open call'), counted(interns, 'intern'), latest]
+        text: [counted(cards, 'card'), counted(openCalls, 'open call'), counted(interns, 'helper'), latest]
             .filter((part) => part !== null)
             .join(' · '),
     };
@@ -596,19 +601,12 @@ export function buildingLine(seats, floorCount, fleet, nowMs) {
             floorCount === null ? null : counted(floorCount, 'floor'),
             Number.isInteger(total) ? counted(total, 'agent') : `agents: ${NOT_REPORTED}`,
         ]),
-        chips: stateChips(seats).map(glanceChip),
+        chips: stateChips(seats),
         reporting: joined([
             Number.isInteger(total) && Number.isInteger(live) ? `${live} of ${total} reporting` : null,
             lastActivity(seats, nowMs),
         ]),
     };
-}
-
-/** A chip in the glance words the desk's chip says (§ 7.1), its verb agreeing with its count: *1 needs you*, *2 need you*. */
-function glanceChip({ state, count, recognised, text }) {
-    const word = worded(GLANCE_STATE, state, state);
-
-    return { state, recognised, text: recognised ? `${count} ${count === 1 ? word : word.replace(/^needs /, 'need ')}` : text };
 }
 
 /** § 4.1's *3 need a person*, or `null` when none does and while the page's picture is not current (§ 4.4). */

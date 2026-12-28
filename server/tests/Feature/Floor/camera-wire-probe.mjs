@@ -23,9 +23,7 @@
  *    carries its second argument as `point` (card#13033: the wheel's cursor), and without it the pan records its
  *    deltas alone, as a 2-D screen's pan reads them; with `"event_time": true` the pan's, the zoom's and the
  *    pinch's shows also carry their last argument as `at` (card#13033: the input event's own `timeStamp`, which an
- *    event spec sets with its `timeStamp` member); with `"scroller": {scrollTop, clientHeight,
- *    scrollHeight}` a stand-in element inside the drawing that declares it scrolls, the target of every event
- *    spec carrying `"over": "scroller"`, its `scrollTop` logged after each event (card#12113) — and a camera
+ *    event spec sets with its `timeStamp` member); and a camera
  *    that frames a scene — or, with
  *    `"framed": false`, frames nothing (`bounds: null`, the uncomposed lobby's). Each event is
  *    `{ "type", …the event's own members }`, dispatched cancelable — except `{ "type": "reframe",
@@ -185,16 +183,6 @@ if (payload.view !== undefined) {
     element.setPointerCapture = (id) => log.push({ capture: id });
     element.releasePointerCapture = (id) => log.push({ release: id });
 
-    // An element inside the drawing that declares it scrolls (`"scroller": {scrollTop, clientHeight, scrollHeight}`,
-    // the lobby's directory): an event spec with `"over": "scroller"` has it as its target, and the log reads its
-    // `scrollTop` after every event (card#12113).
-    const scroller = payload.scroller === undefined ? null : {
-        ...payload.scroller,
-        closest: (selector) => (selector === '[data-camera-scrolls]' ? scroller : null),
-    };
-
-    element.contains = (node) => node === scroller;
-
     const acts = {
         pan: (delta, point, at) => ({ camera: { act: 'pan', delta, ...(payload.pan_point === true ? { point } : {}), ...(payload.event_time === true ? { at } : {}) }, consumed: payload.pan_consumed !== false }),
         zoom: (point, delta, at) => ({ camera: { act: 'zoom', point, delta, ...(payload.event_time === true ? { at } : {}) }, consumed: true }),
@@ -214,7 +202,7 @@ if (payload.view !== undefined) {
     }
 
     for (const spec of payload.gestures ?? payload.keys) {
-        const { type, on = 'drawing', over = null, timeStamp = null, ...members } = spec;
+        const { type, on = 'drawing', timeStamp = null, ...members } = spec;
 
         if (type === 'reframe') {
             bounds = members.framed ? scene : null;
@@ -229,11 +217,6 @@ if (payload.view !== undefined) {
             Object.defineProperty(event, 'timeStamp', { value: timeStamp });
         }
 
-        // An event begun over the scroller has it as its target, as a browser's would.
-        if (over === 'scroller') {
-            Object.defineProperty(event, 'target', { value: scroller });
-        }
-
         targets[on].dispatchEvent(event);
         log.push({
             event: type,
@@ -242,7 +225,6 @@ if (payload.view !== undefined) {
             user_select: element.style.userSelect ?? '',
             // The prefixed property, which WebKit engines read and which the module sets and resets beside it.
             webkit_user_select: element.style.webkitUserSelect ?? '',
-            ...(scroller === null ? {} : { scroll_top: scroller.scrollTop }),
         });
     }
 } else {

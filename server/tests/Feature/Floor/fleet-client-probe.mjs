@@ -69,7 +69,7 @@
  *                                               //  (`age-readout.js`'s ticker, the page's `tickView()`
  *                                               //  painted with the trigger `tick`), `"camera": [ { "at_ms":
  *                                               //  N, "act": "fit" } | { "act": "focus_elevator" } | {
- *                                               //  "act": "focus_board" } | { "act": "scroll", … } | {
+ *                                               //  "act": "scroll", … } | {
  *                                               //  "act": "ctrl_wheel", … } | { "act": "pinch", … } (the
  *                                               //  floor's three) | { "act": "zoom", "notches" } | {
  *                                               //  "act": "drag", "dx", "dy" } | { "act": "resize",
@@ -912,9 +912,6 @@ async function replay(scenario) {
                     break;
                 case 'focus_elevator':
                     glide = lobby.focusElevator()?.glide_ms ?? null;
-                    break;
-                case 'focus_board':
-                    glide = lobby.focusBoard()?.glide_ms ?? null;
                     break;
                 case 'scroll':
                     ({ consumed } = lobby.pan(scrollDelta(act)));
