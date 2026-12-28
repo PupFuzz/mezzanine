@@ -52,6 +52,22 @@ class TheLobbyStartsBeforeItsRoomIsDrawnTest extends TestCase
     }
 
     /**
+     * The tab's title once the fleet has been read (§ 4.4): it counts the asking and the stuck seat. The building read
+     * answers no layout, so no plaque is drawn — the stand-in carries no DOM for one.
+     */
+    public function test_green_the_tab_title_counts_the_agents_that_need_a_person(): void
+    {
+        $run = json_decode((string) file_get_contents(__DIR__.'/../Floor/fixtures/fx-snapshot-4.json'), true)['runs']['slots'];
+        $snapshot = $run['http']['/api/fleet/snapshot'][0]['body'];
+        $snapshot['installs'][0]['seats'][0]['render_state'] = 'stalled';
+
+        $this->assertSame('(2) Mezzanine', $this->start(self::SURFACES['laptop'], [
+            '/api/fleet/snapshot' => $snapshot,
+            '/api/building' => null,
+        ])['title']);
+    }
+
+    /**
      * @param  array<string, mixed>  $run
      * @return list<string>
      */
@@ -76,6 +92,11 @@ class TheLobbyStartsBeforeItsRoomIsDrawnTest extends TestCase
             if ($kept !== []) {
                 $defects[] = 'the un-drawn surface kept the room\'s style after the startup measured it: '.implode(', ', $kept);
             }
+        }
+
+        // Every read stays pending here, so the tab says the page is connecting and counts nobody.
+        if ($run['title'] !== '(connecting) Mezzanine') {
+            $defects[] = "the tab's title reads `{$run['title']}` before the first read has answered";
         }
 
         if ($run['reads'] === []) {
@@ -123,11 +144,12 @@ class TheLobbyStartsBeforeItsRoomIsDrawnTest extends TestCase
 
     /**
      * @param  array{width: int, height: int}  $surface
+     * @param  array<string, array<string, mixed>|null>  $http  the body each path answers with; a read of any other stays pending
      * @return array<string, mixed>
      */
-    private function start(array $surface): array
+    private function start(array $surface, array $http = []): array
     {
-        return $this->probe($this->pageElements() + ['surface' => $surface], null, self::PROBE);
+        return $this->probe($this->pageElements() + ['surface' => $surface, 'http' => (object) $http], null, self::PROBE);
     }
 
     /**

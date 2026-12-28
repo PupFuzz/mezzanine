@@ -57,7 +57,7 @@ class TheDirectoryPlaqueReadsWhatTheClientHoldsTest extends TestCase
 
     /** RED — the attention line keyed on `activity_state`. */
     private const KEYED_ON_ACTIVITY = [self::MODEL,
-        "const blocked = seats.filter((seat) => seat.render_state === 'blocked');",
+        'const blocked = seats.filter((seat) => isAsking(seat));',
         "const blocked = seats.filter((seat) => seat.activity_state === 'blocked');"];
 
     /** RED — the earliest `blocked_since` rendered as an age. */

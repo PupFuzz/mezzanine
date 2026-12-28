@@ -54,6 +54,10 @@ import { framesNothing } from '../wire/camera.js';
 import { arrival, revealed } from '../wire/ride-arrival.js';
 import { pageElement, sayIn } from '../wire/page-element.js';
 import { ridePage } from '../wire/ride-page.js';
+import { attentionCount, attentionTitle } from '../wire/needs-person.js';
+import { correctedNowMs, wireMs } from '../wire/duration.js';
+import { keyOf } from '../wire/seat-key.js';
+import { picture } from '../floor/status-strip.js';
 import { cabTheme, loadHousePalette, paintCab } from '../floor/cab-paint.js';
 import { startLobbyScreen } from './lobby-screen.js';
 import { startFailure } from './lobby-model.js';
@@ -172,6 +176,10 @@ function view(camera) {
 
 const { show, glideTo, current } = cameraView(view);
 
+/** The browser tab's title (§ 4.4): how many agents need a person, over the title the page was served with. */
+const writeTitle = attentionTitle(document);
+const servedTitle = document.title;
+
 /** The ride of the frame the page last painted — what the departing page's `pageswap` rule reads (§ 4.5). */
 let lastFrame = null;
 
@@ -217,6 +225,11 @@ function paint(frame) {
 
     // § 5.5 / § 4.1: the feed status with the resync count beside it — this page's own connection.
     say('lobby-feed', `feed: ${frame.strip.feed}`);
+    writeTitle(
+        servedTitle,
+        attentionCount(client.seats.values(), (seat) => !client.readStatus(keyOf(seat)).missing),
+        picture(client.feed, wireMs(client.membershipAsOf), correctedNowMs(client.clockOffsetMs, clock.now())),
+    );
     say('lobby-resyncs', frame.strip.resyncs);
 
     // § 9 F4/F5, F6/F7 and F8 — the failure renders, the floor page's words for the lobby too.
