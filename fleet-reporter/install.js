@@ -458,7 +458,7 @@ function rotate(ctx) {
   configCheck(ctx);
   removeTokenFile(named);
   restart(ctx);
-  say(`install.js: the token of site ${name} is replaced. Revoke the old token's prefix on that site's Seat tokens page now.`);
+  say(`install.js: the token of site ${name} is replaced. Revoke the old token's prefix on that site's Agent tokens page now.`);
   return 0;
 }
 function addSite(ctx) {
@@ -510,7 +510,7 @@ async function install(ctx) {
   const hasConfig = exists(T.config);
   if (hasConfig && f['token-file']) return rotate(ctx);
   const tokenFile = f['token-file'] || (!hasConfig && exists(T.tokenFile) ? T.tokenFile : null);
-  if (!hasConfig && !tokenFile) refuse(`no config at ${T.config} yet: pass --token-file <where you saved or copied the token file from the Seat tokens page>: NOTHING RUN`);
+  if (!hasConfig && !tokenFile) refuse(`no config at ${T.config} yet: pass --token-file <where you saved or copied the token file from the Agent tokens page>: NOTHING RUN`);
   prereqs(ctx);
   let fresh = false, boardRewrote = false;
   if (!hasConfig) {
@@ -612,7 +612,7 @@ const STEPS = {
     step('remove-site');
     writeConfig({ mode: 'remove-site', config: c.T.config, siteName: name, platform: c.T.platform });
     restart(c);
-    say(`install.js: site ${name} removed. Revoke its token's prefix on that site's Seat tokens page.`);
+    say(`install.js: site ${name} removed. Revoke its token's prefix on that site's Agent tokens page.`);
     return 0;
   },
   statusline: (c) => { statusline(c); return 0; },
@@ -646,7 +646,7 @@ function parseArgs(argv) {
 async function main(argv) {
   // Before anything is parsed: an argument that is really the token (D6 § 4.4).
   if (argv.some((x) => TOKEN_SHAPE.test(x))) {
-    refuse('an argument looks like a seat token, not a path: NOTHING RUN. That token is now in this shell\'s history and transcript: revoke its prefix on the Seat tokens page and issue another');
+    refuse('an argument looks like a seat token, not a path: NOTHING RUN. That token is now in this shell\'s history and transcript: revoke its prefix on the Agent tokens page and issue another');
   }
   if (argv.includes('--render-shipping')) {
     if (argv.length !== 1) refuse('--render-shipping takes no other argument (its input is one JSON object on stdin): NOTHING RUN');

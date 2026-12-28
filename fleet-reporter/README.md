@@ -39,7 +39,7 @@ D1 states what an install must produce: the hook wiring (§ 2.1, § 6.0), the pe
 
 **[`install.js`](install.js) is the install, on Linux, Windows and macOS** (card#12571): one node program, every
 step a function and a subcommand, run by the seat's Claude Code agent from [`AGENT-INSTALL.md`](AGENT-INSTALL.md)
-with the path of the token file the site's Seat tokens page saves, so the token never passes through the agent.
+with the path of the token file the site's Agent tokens page saves, so the token never passes through the agent.
 A second run on a current seat changes nothing; the same command upgrades; `--uninstall` reverses it.
 [`INSTALL.md`](INSTALL.md) is the reference: what each step does on each OS and why. No root anywhere. The
 supervised start is the user crontab on Linux (INSTALL.md argues why cron and not a `systemd --user` unit), a

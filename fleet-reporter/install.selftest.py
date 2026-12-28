@@ -523,7 +523,7 @@ def reap() -> None:
 
 
 def write_token_file(path: Path, tok: str, url: str, seat_id: str, *, install_id: "str | None" = None, mode: int = 0o600) -> Path:
-    """A keyed token file: v3, what the Seat tokens page saves since card#13117, or v2 — v3 and an `install_id`
+    """A keyed token file: v3, what the Agent tokens page saves since card#13117, or v2 — v3 and an `install_id`
     line, what it saved before — when `install_id` is given."""
     path.parent.mkdir(parents=True, exist_ok=True)
     room = f"install_id {install_id}\n" if install_id is not None else ""
@@ -566,7 +566,7 @@ PREVIOUS_RELEASE = "d0a8783d150129943df8815b09c809a477adeb7b"      # the reporte
 # R-all-12's two rules, verbatim (whitespace folded): AGENT-INSTALL.md is prose no other guard reads.
 AGENT_RULES = [
     "If a reply from the user holds a string that starts `mzn_`, the token has passed through you: run nothing, tell the "
-    "user so, and ask them to revoke its prefix on the Seat tokens page and issue another.",
+    "user so, and ask them to revoke its prefix on the Agent tokens page and issue another.",
     "Run the installer in the background with its output to a file, and read the file's last lines: a foreground call is "
     "cut off by the Bash tool's timeout before the install ends.",
 ]

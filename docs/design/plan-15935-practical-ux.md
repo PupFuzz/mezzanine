@@ -1180,13 +1180,19 @@ asks for action.
 | Agent tokens (today *Seat tokens*) | tokens not revoked | *N issued and never used* |
 
 Each count is read by `ConsoleController` through the same class that module's own index page uses to
-list its rows, so the number on the card and the length of the list it opens cannot differ. Those
-classes are not named here: they were not read for this plan, and the builder's first step is to cite
-each (§ 15).
+list its rows, so the number on the card and the length of the list it opens cannot differ. They
+are `App\Models\User` (accounts), `App\Building\Layouts` (floors, and when the layout was saved),
+`App\Floor\Floors` (room maps), `App\Building\Rooms`, `App\Read\Snapshot` (agents) and
+`App\Fleet\SeatTokens`. A retired room's map stays on the Room maps page as a record on no floor and is
+not counted.
 
 **No "count unavailable" state.** The first draft had one. No reachable route leads to it: the
 counts are read from the same database as the session and the signed-in user, so a database that
-cannot answer has already stopped the page from being served. It is deleted.
+cannot answer has already stopped the page from being served. It is deleted. The one figure that can be
+missing while the page is served is the floors': a stored layout a later rule refuses (`FLOOR.md` § 9
+F17) is not a database failure, and the editor that repairs it is reached from this page. The Floors
+card then shows no number, no room is called unplaced, and the Building layout card says *The saved
+layout cannot be read*.
 
 **Token counts stand outside the password confirmation, on purpose.** The design review notes that
 the token pages ask for the password again and the landing page does not (not re-verified here). A

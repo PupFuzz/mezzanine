@@ -31,51 +31,43 @@ final class ConsoleModules
                 'key' => 'users',
                 'label' => 'Users',
                 'route' => 'admin.users.index',
-                'blurb' => 'Operator accounts: create, edit, and retire. Every account here can '
-                    .'administer this install.',
+                'blurb' => 'Accounts that can sign in: add, edit and retire.',
             ],
             [
                 'key' => 'building',
                 'label' => 'Floors',
                 'route' => 'admin.building.index',
-                'blurb' => 'The floors of the building: name one and its web address follows the name, rename it '
-                    .'and its old links keep working, choose its theme, and put rooms on it.',
+                'blurb' => 'Name a floor, choose its theme, and put rooms on it.',
             ],
             [
                 'key' => 'floors',
                 'label' => 'Room maps',
                 'route' => 'admin.floors.index',
-                'blurb' => 'The Tiled map each room takes its desk slots from. The map says how many '
-                    .'desks a room has and where they sit; which seat sits at which desk stays derived.',
+                'blurb' => 'The map each room takes its desks from. Rooms without one use the standard map.',
             ],
             [
                 'key' => 'layout',
                 'label' => 'Building layout',
                 'route' => 'admin.layout.edit',
-                'blurb' => 'Which rooms share a floor, what each floor is called, and — on a '
-                    .'planned floor — where each room is drawn and what the corridor between '
-                    .'them looks like. Every save is a revision, and any of them can be restored.',
+                'blurb' => 'Which rooms share a floor and where each is drawn. Every save can be restored.',
             ],
             [
                 'key' => 'rooms',
                 'label' => 'Rooms',
                 'route' => 'admin.rooms.index',
-                'blurb' => 'The rooms seats are placed in: create one with its name, put it on a floor, '
-                    .'rename it, and retire it once it is empty.',
+                'blurb' => 'Create, rename and retire the rooms agents sit in.',
             ],
             [
                 'key' => 'agents',
                 'label' => 'Agents',
                 'route' => 'admin.agents.index',
-                'blurb' => 'Seats reporting to this install: their current state, the room each is '
-                    .'placed in, and the operator retirement act that takes one off the floor.',
+                'blurb' => 'Who reports to this install, the room each sits in, and retiring one.',
             ],
             [
                 'key' => 'tokens',
-                'label' => 'Seat tokens',
+                'label' => 'Agent tokens',
                 'route' => 'admin.tokens.index',
-                'blurb' => 'Add a seat by issuing its reporter token, shown once to copy into the '
-                    .'reporter; revoke a token later. Asks for your password first.',
+                'blurb' => 'Add an agent by issuing its reporter token; revoke one later. Asks for your password first.',
             ],
         ];
     }

@@ -3,7 +3,7 @@
 @section('console')
     <p>
         Seats on this install. A seat exists from the moment it is provisioned — its token issued on the
-        <a href="{{ route('admin.tokens.index') }}">Seat tokens</a> page or by the CLI — and shows
+        <a href="{{ route('admin.tokens.index') }}">Agent tokens</a> page or by the CLI — and shows
         <em>no data yet</em> until it first reports (<code>docs/design/FLOOR.md § 3.4</code>). To add an
         agent, issue its seat a token there.
     </p>
