@@ -1188,7 +1188,7 @@ unchanged**: retirement is an operator act, no timeout stands in for one, and no
 three columns. What the extraction prevents is the thing this section was written against — a second
 copy of the act that sets the columns and skips the recompute, the `cause: operator` row and the
 publish. The console's agent module creates no seat; a seat is provisioned by issuing its token — on
-the console's *Seat tokens* page or by the CLI, one act (card#12331) — and exists on the floor from that
+the console's *Agent tokens* page or by the CLI, one act (card#12331) — and exists on the floor from that
 moment, by [FLOOR.md § 3.4](FLOOR.md#34-a-new-seats-first-appearance).
 
 **The command is named because three of the four things retirement is supposed to produce had no
@@ -1240,7 +1240,7 @@ seat never posts again: its reporter's next request is refused `401 unauthentica
 ([D1 § 11.5](EVENT-SCHEMA.md#115-retry-and-backoff)). A request whose token the ingest had already resolved
 when the act committed is still accepted and folded. ⚠ The act covers the tokens of the seat it retires. Re-running
 it on a retired seat is a no-op and revokes nothing, so an active token of a seat retired by a build that did not
-revoke stays active until it is revoked on the console's *Seat tokens* page, which lists it as *(retired)* and
+revoke stays active until it is revoked on the console's *Agent tokens* page, which lists it as *(retired)* and
 active.
 
 ⭐ **A RETIRED `seat_id` IS NEVER ISSUED AGAIN, ANYWHERE ON THE SITE (card#13117).** A seat is known by its

@@ -90,7 +90,7 @@ given a PowerShell 7 module path can fail to load its own modules.
 
 ### The three forms
 
-The site's *Seat tokens* page saves the token as a file, `mezzanine-reporter-token`; that is **v3**
+The site's *Agent tokens* page saves the token as a file, `mezzanine-reporter-token`; that is **v3**
 (card#13117):
 
 ```
@@ -126,7 +126,7 @@ read. Then:
   from the file's `birthtime` when it is later than the `mtime`, else its `ctime` — never its `mtime`, which a
   copy keeps; and on macOS a copy that keeps an older `mtime` moves the file's birth time back to it (APFS,
   measured on `macos-latest`), so a birth time at or before the `mtime` is read as that clamp — the principals that could read it (the local accounts in its group, and other accounts, from
-  `/etc/group` and `/etc/passwd`), and *revoke this prefix on the Seat tokens page and issue again if you are
+  `/etc/group` and `/etc/passwd`), and *revoke this prefix on the Agent tokens page and issue again if you are
   unsure*. A file nobody else could reach is taken with no warning. ⚠ The account enumeration sees local
   files only: a network-mounted home's other readers are outside it. A path under a known sync root
   (iCloud, OneDrive, Dropbox, Google Drive) gets a second warning, which says it is a heuristic.
@@ -728,7 +728,7 @@ fixtures and the attempt directories are the account's, shared. **A seat whose f
 other than `~/.claude` gets the per-seat paths even on an account holding no seat yet**, and `~/.claude` stays
 seat-less until something is installed there.
 
-**Add a seat**: issue its token on the Seat tokens page and save the file, then
+**Add a seat**: issue its token on the Agent tokens page and save the file, then
 `node install.js --token-file <path> --claude-config-dir <dir>`, or the same with no `--claude-config-dir` from
 inside that profile's own session. The file's `seat_id` is compared with every config on the account: **a seat
 the account holds** is that seat's [rotation](#rotating-a-sites-token), and the run must target the profile its
@@ -775,7 +775,7 @@ lock and `restart` restarts every seat, unless `--seat` names one.
 `node install.js --uninstall`, one process, in this order:
 
 1. **The revoke prefixes are read from the config and printed first**, one line per configured site — *revoke
-   prefix `<mzn_xxxxxxxx>` on `<host>`'s Seat tokens page* — before anything is removed, so a run that fails at a
+   prefix `<mzn_xxxxxxxx>` on `<host>`'s Agent tokens page* — before anything is removed, so a run that fails at a
    later step has still shown them; and the crontab is read (Linux), so a crontab it cannot read refuses before
    anything is removed. The prefix is not secret. Revoking is the operator's act; to take the desk off the floor
    too, the site's operator runs `php artisan mezzanine:retire --seat=<seat_id> --by=<operator>

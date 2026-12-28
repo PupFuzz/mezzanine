@@ -13,7 +13,7 @@ use Tests\Feature\Support\DrivesTheSeatTokensPage;
 use Tests\TestCase;
 
 /**
- * The console's *Seat tokens* module — card#12331: an operator issues a seat's reporter token from
+ * The console's *Agent tokens* module — card#12331: an operator issues a seat's reporter token from
  * the site, sees it once, and revokes it later. Each arm is one row of the design's hazard list; the
  * gate arms (signed out, password only, observer, no recent password) are in `ConsoleShellTest`,
  * over the console's whole route population, and the secret-surface arms in

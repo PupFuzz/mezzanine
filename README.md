@@ -44,7 +44,7 @@ posts the JSON. No model is asked to describe itself.
 https://github.com/PupFuzz/mezzanine."* — on Linux, Windows or macOS.
 
 **Agent: read [`fleet-reporter/AGENT-INSTALL.md`](fleet-reporter/AGENT-INSTALL.md) and follow it.** It asks the
-user one thing, where they saved or copied the seat's token file from the site's Seat tokens page, and runs:
+user one thing, where they saved or copied the seat's token file from the site's Agent tokens page, and runs:
 
 ```bash
 git clone --depth 1 https://github.com/PupFuzz/mezzanine ~/.local/src/mezzanine
@@ -327,7 +327,9 @@ who does not want that property leaves `MAIL_MAILER` unconfigured and the path s
 ### The admin console
 
 `/admin`, behind the same session + second factor as the dashboard, **for operators only** — an
-observer is refused it with a `403` and the dashboard does not link it (card#9415). It carries **users** (create,
+observer is refused it with a `403` and the dashboard does not link it (card#9415). It opens on an overview:
+a card for each part of it, with how many it holds and what waits on an operator — a room on no floor, an
+agent whose reporter needs an update, a token never used. It carries **users** (create,
 edit, retire), **agents** (read seat state, the `mezzanine:retire` operator act, the *Room* control that
 moves a seat between rooms, and the **retired seats** record — a removed seat's desk goes from the floor
 immediately, so the console is where *who retired it, when and why* lives, `card#9078`), **rooms** (create,
@@ -335,7 +337,7 @@ rename and retire the rooms seats are placed in, `card#13117`), **floors** (name
 floors of the building and put rooms on them, `card#13117`), **room maps** (each room's Tiled map: how
 many desks it has and where they sit, `card#9085`), the **building layout** (which rooms share a
 floor, what each floor is called, and where each room is drawn on a planned one, `card#9208`) and
-**seat tokens** (issue a seat's reporter token, shown once to copy, and revoke one later,
+**agent tokens** (issue a seat's reporter token, shown once to copy, and revoke one later,
 `card#12331`).
 Pinning a named seat to a chosen desk was ruled out on `card#9071` (2026-09-12) because it would
 store a fact `docs/design/FLOOR.md § 3.2` derives — and a desk object carrying any property but
@@ -375,7 +377,7 @@ the first time an account must exist that may NOT administer other accounts — 
 with the operator's ruling on card#9415. `server/routes/admin.php` carries the same account beside
 the middleware.
 
-**A seat is added on the Seat tokens page** (`/admin/tokens`, card#12331). It asks for your password
+**A seat is added on the Agent tokens page** (`/admin/tokens`, card#12331). It asks for your password
 again before it opens. Type the seat id — one name for the whole site (card#13117): a new id creates the
 seat, in no room, and an id that is already live is a **re-issue** for that seat, which the page says
 with the seat's room and last receipt — and the page shows the seat's reporter token once, with a *Save token file* button that saves it as
