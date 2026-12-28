@@ -21,7 +21,9 @@
  */
 
 import { clockTime } from '../wire/clock.js';
+import { wireMs } from '../wire/duration.js';
 import { notLiveSince } from '../wire/failure-render.js';
+import { SILENCE_MS } from '../wire/fleet-client.js';
 import { NOT_REPORTED } from '../wire/null-render.js';
 import { fleetTotals, indicators } from '../lobby/lobby-model.js';
 
@@ -93,6 +95,45 @@ export function feedStatus(feed) {
 
             return feed.last_message === null ? CONNECTING : LIVE;
     }
+}
+
+/**
+ * Whether the floor this page holds is current — what the tab title's count rests on (`docs/design/FLOOR.md § 4.4`):
+ *  · `connecting`   no read has landed and nothing has failed;
+ *  · `live`         a floor is held, nothing refuses it, and the feed is *live*;
+ *  · `polling`      a floor is held, nothing refuses it, and the last full read or the last stream message is under
+ *                   `SILENCE_MS` old: with the stream down the client reads a full snapshot every few seconds;
+ *  · `not_current`  everything else.
+ *
+ * ⛔ `feedStatus()` ALONE DOES NOT ANSWER THIS. It says *live* from the last message, and the stream's first message
+ * arrives before the first read answers: with no read applied there is no floor to count. For the same reason
+ * `connecting` reads the client's mode and its silence, never whether `feedStatus()` still says *connecting*.
+ *
+ * @param {object} feed   `FleetClient#feed`
+ * @param {number|null} lastReadMs  the last full read's server time (`FleetClient#membershipAsOf`)
+ * @param {number|null} nowMs  the CORRECTED clock (`wire/duration.js`'s `correctedNowMs()`), `null` before any server
+ *        time arrived: `lastReadMs` is the server's time, so an age measured to the browser's own clock would be wrong by
+ *        however far the viewer's clock is out
+ * @returns {'connecting'|'live'|'polling'|'not_current'}
+ */
+export function picture(feed, lastReadMs, nowMs) {
+    const refused = feed.refusal !== null || feed.store !== null || feed.signed_out !== null || feed.reload_required;
+
+    if (!feed.applied) {
+        return !refused && feed.mode === 'normal' && !feed.silent ? 'connecting' : 'not_current';
+    }
+
+    if (refused) {
+        return 'not_current';
+    }
+
+    if (feedStatus(feed) === LIVE) {
+        return 'live';
+    }
+
+    const heard = [lastReadMs, wireMs(feed.last_message?.server_time)].filter((ms) => ms !== null);
+
+    return nowMs !== null && heard.length > 0 && nowMs - Math.max(...heard) < SILENCE_MS ? 'polling' : 'not_current';
 }
 
 /**

@@ -64,6 +64,7 @@ import { clockTime } from '../wire/clock.js';
 import { contextGauge } from '../wire/context-gauge.js';
 import { disagrees } from '../wire/discrepancy-budget.js';
 import { ageFrom, wireMs } from '../wire/duration.js';
+import { isAsking, isStuck } from '../wire/needs-person.js';
 import { NOT_REPORTED } from '../wire/null-render.js';
 
 /**
@@ -410,7 +411,7 @@ export function attention(seats, seatName, nowMs) {
     const parts = [];
     const line = (part, seat, ...words) => ({ part, text: [seatName(seat), ...words].join(DASH) });
 
-    const blocked = seats.filter((seat) => seat.render_state === 'blocked');
+    const blocked = seats.filter((seat) => isAsking(seat));
     const waiting = pick(blocked.filter((seat) => wireMs(seat.blocked_since) !== null),
         (a, b) => wireMs(a.blocked_since) - wireMs(b.blocked_since));
 
@@ -418,7 +419,7 @@ export function attention(seats, seatName, nowMs) {
         parts.push(line('blocked', waiting, blockedLine(waiting.blocked_since)));
     } else if (blocked.length === 0) {
         const stalled = pick(
-            seats.filter((seat) => seat.render_state === 'stalled' && wireMs(seat.activity?.last_received_at) !== null),
+            seats.filter((seat) => isStuck(seat) && wireMs(seat.activity?.last_received_at) !== null),
             (a, b) => wireMs(a.activity.last_received_at) - wireMs(b.activity.last_received_at),
         );
 

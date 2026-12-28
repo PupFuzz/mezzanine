@@ -8,7 +8,8 @@
  *    "route": "2d" | "3d", "http": {<path>: <body>}, "refuse": <an `/art/…` path> | null, "times": <how many of its requests are refused> | null for all }`.
  * stdout: JSON `{ "desks": <how many the last scene painted holds, `null` with no scene>,
  * "asked": [<every `/art/…` module path imported by address, in order>], "listed": [<each row's link in the Desks list>],
- * "overflow": [<each line of the overflow list>], "statement": <the layout statement>, "notices": [<each notice>] }`.
+ * "overflow": [<each line of the overflow list>], "statement": <the layout statement>, "notices": [<each notice>],
+ * "title": <the browser tab's title> }`.
  *
  * ⛔ A REFUSED IMPORT IS A REJECTED `import()`, as a dropped request is in a browser; how a browser answers a SECOND
  * `import()` of an address that failed is not modelled.
@@ -81,5 +82,6 @@ console.log(JSON.stringify({
     overflow: lines('floor-overflow'),
     statement: page.get('floor-layout-statement').textContent,
     notices: lines('floor-notices'),
+    title: document.title,
 }));
 process.exit(0);

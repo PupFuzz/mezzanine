@@ -88,6 +88,9 @@ import { deskListRow } from '../desk/desk-list.js';
 import { arrival, revealed } from '../wire/ride-arrival.js';
 import { ridePage } from '../wire/ride-page.js';
 import { keyOf } from '../wire/seat-key.js';
+import { attentionCount, attentionTitle } from '../wire/needs-person.js';
+import { correctedNowMs, wireMs } from '../wire/duration.js';
+import { picture } from './status-strip.js';
 
 /**
  * Start the floor page over `document` and `window`.
@@ -148,6 +151,13 @@ export function startFloorPage(document, window, { renderer, route }) {
 
     /** The drawing element — the stage the renderer draws on and the keys are pressed on. */
     const stage = el('floor-drawing');
+
+    /**
+     * The browser tab's title (§ 4.4): how many agents need a person, over the page's name — the served one until a floor
+     * is composed.
+     */
+    const writeTitle = attentionTitle(document);
+    const servedTitle = document.title;
 
     let lastFrame = null;
 
@@ -325,6 +335,11 @@ export function startFloorPage(document, window, { renderer, route }) {
         const strip = frame.strip;
 
         say('floor-feed', `feed: ${strip.feed}`);
+        writeTitle(
+            frame.floor === null ? servedTitle : `${frame.floor.name} · Mezzanine`,
+            attentionCount(client.seats.values(), (seat) => !client.readStatus(keyOf(seat)).missing),
+            picture(client.feed, wireMs(client.membershipAsOf), correctedNowMs(client.clockOffsetMs, clock.now())),
+        );
         say('floor-connection', `stream: ${strip.connection}`);
         say('floor-resyncs', strip.resyncs);
         say('floor-fleet-counts', `building: ${strip.totals}`);

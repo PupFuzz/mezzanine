@@ -4,11 +4,12 @@
  * `Tests\Feature\Lobby\TheLobbyStartsBeforeItsRoomIsDrawnTest` (card#12319).
  *
  * argv: the lobby's module directory (the shipped `public/js/lobby`, or a mutated copy's). stdin: JSON
- * `{ "ids": [<every id the page declares>], "hidden": [<each id it ships hidden>], "surface": { "width": n, "height": n } }` — `surface` is what
+ * `{ "ids": [<every id the page declares>], "hidden": [<each id it ships hidden>], "surface": { "width": n, "height": n }, "http": {<path>: <body>} }` — `http`,
+ * which may be left out, is what each API path answers, and `surface` is what
  * `#lobby-building` measures WHILE THE ROOM's STYLE IS ON IT (`building-scene.js`'s `surfaceStyle()` sets an
  * `aspectRatio`). stdout: JSON — what the script threw at startup, the streams it opened and `#lobby-building`'s
  * `surfaceStyle()` members as each opened (card#12319 review F1: the un-drawn style put back after the startup's
- * measure, read before any render could re-write it), the reads it made, and the text the page shows after it.
+ * measure, read before any render could re-write it), the reads it made, the browser tab's title, and the text the page shows after it.
  *
  * ⛔ THE ONE LAYOUT FACT THIS STAND-IN MODELS IS THE ONE card#12319 TURNED ON, AS MEASURED IN CHROMIUM: un-drawn,
  * `#lobby-building` holds only the empty camera's layer and has no height of its own, so it measures ZERO high at its
@@ -137,6 +138,7 @@ const streams = [];
 const reads = [];
 
 globalThis.document = {
+    title: 'Mezzanine',
     documentElement: html,
     body: root,
     getElementById: (id) => byId.get(id) ?? null,
@@ -168,8 +170,12 @@ globalThis.EventSource = class {
 
     close() {}
 };
-// Every read stays pending: the run is about what the page OPENS at startup, not what it does with an answer.
-globalThis.fetch = (path) => { reads.push(String(path)); return new Promise(() => {}); };
+// A read the input answers is answered at once; every other stays pending, as all do in a run about what the page OPENS.
+globalThis.fetch = (path) => {
+    reads.push(String(path));
+
+    return Object.hasOwn(payload.http ?? {}, path) ? Promise.resolve(new Response(JSON.stringify(payload.http[path]))) : new Promise(() => {});
+};
 
 let threw = null;
 
@@ -194,6 +200,7 @@ process.stdout.write(JSON.stringify({
     style_at_stream: styleAtStream,
     reads,
     start_failure: shown('lobby-start-failure'),
+    title: document.title,
     feed: shown('lobby-feed'),
     totals: shown('lobby-totals'),
     floors: (byId.get('lobby-floors')?.children ?? []).map((li) => li.textContent),

@@ -38,7 +38,7 @@ trait StartsTheFloorPage
     /**
      * @param  array<string, array<string, mixed>>  $http  the body each path answers with; a path not named answers 404
      * @param  string|null  $refuse  an `/art/…` path whose requests are refused, `$times` of them or every one
-     * @return array{desks: int|null, asked: list<string>, listed: list<string>, overflow: list<string>, statement: string, notices: list<string>}
+     * @return array{desks: int|null, asked: list<string>, listed: list<string>, overflow: list<string>, statement: string, notices: list<string>, title: string}
      */
     private function startedPage(string $path, array $http, ?string $refuse = null, ?int $times = null, ?string $dir = null): array
     {

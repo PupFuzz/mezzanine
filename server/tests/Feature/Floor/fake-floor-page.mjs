@@ -49,6 +49,7 @@ export function openPage({ page, root, http, resources }) {
     Object.assign(page.get('floor').dataset, root);
 
     globalThis.document = {
+        title: 'Mezzanine — floor',
         activeElement: null,
         documentElement: new Element('html'),
         getElementById: (id) => page.get(id) ?? null,
