@@ -401,7 +401,7 @@ class TheNewDeskKeepsEveryLeafTest extends TestCase
             "a desk drawn in the walk's frames whatever its pose" => ['../floor/painter.js',
                 'characters.poseFrames(seatId, { pose: at.pose, glyph: at.glyph ?? null, deskTop: at.desk_top, clear: at.clear, species })', '{ frames: characters.walkFrames(seatId, species), loopFrom: 0 }'],
             "a pose's frames drawn without the desk's top edge" => ['../floor/desk-layout.js',
-                "desk_top: (R['desk-sprite'].y - R.character.y) / R.character.h,", 'desk_top: 0.5,'],
+                'desk_top: deskTopShare(ctx.box, ctx.character),', 'desk_top: 0.5,'],
             'a held loop that steps three frames whatever the drawing holds' => ['../floor/painter.js',
                 "el.setAttribute('href', uris[loopFrom + ((tick + offset) % (uris.length - loopFrom))]);", "el.setAttribute('href', uris[loopFrom + ((tick + offset) % 3)]);"],
             // card#12187 — § 6.2's per-seat loop phase: a moving loop started at frame 0 whatever its seat's offset.

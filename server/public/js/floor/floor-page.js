@@ -97,6 +97,7 @@ import { clockTime } from '../wire/clock.js';
 import { attentionEntries, attentionNow } from './attention.js';
 import { healthLine, pillWord } from './status-strip.js';
 import { NARROW_PX, dockFor, rosterModel } from '../desk/roster.js';
+import { agentPictures } from './agent-picture.js';
 import { rosterPaint } from './roster-paint.js';
 import { deskPeek, deskTags } from './desk-overlay.js';
 
@@ -213,12 +214,16 @@ export function startFloorPage(document, window, { renderer, route }) {
         return parts.length > at ? decodeURIComponent(parts[at]) : null;
     }
 
+    /** The agents' pictures (`floor/agent-picture.js`), once the art modules have answered; none before. */
+    let pictures = () => null;
+    const pictureOf = (face) => pictures(face);
+
     /** The control a desk is drawn as now, or `null`: a paint may make it again. */
     const drawnDesk = (key) => stage.querySelector(`:is(a, [tabindex])[data-key="${CSS.escape(key)}"]`);
 
     /** The 2-D drawing's name tags (the 3-D floor's labels are a fixed size) and either drawing's peek card (§ 4.2). */
     const tags = route === '2d' ? deskTags(document, el('floor2d-tags')) : null;
-    const peek = deskPeek(document, stage, el('floor-peek'), drawnDesk);
+    const peek = deskPeek(document, stage, el('floor-peek'), drawnDesk, pictureOf);
 
     /** The camera the 2-D drawing was last shown with. */
     let shownAt = null;
@@ -268,7 +273,7 @@ export function startFloorPage(document, window, { renderer, route }) {
     const paintCards = rosterPaint(document, el('floor-roster-cards'), (seatId, link) => {
         openDesk(seatId, link);
         bringing = seatId;
-    });
+    }, pictureOf);
 
     /** The window's size the dock was chosen at, or `null` while there is no choice. */
     let dockedAt = null;
@@ -446,9 +451,9 @@ export function startFloorPage(document, window, { renderer, route }) {
         panelFocus.paint(panel.seat.seat_id, () => {
             const node = el('floor-panel');
 
-            renderDrillDown(node, panel);
+            renderDrillDown(node, panel, pictureOf);
             el('floor-panel-retry').hidden = !panel.can_retry;
-            el('floor-panel-more').hidden = panel.activity.next_before === null;
+            el('floor-panel-more').hidden = !panel.activity.more;
 
             const seat = panelSeat(panel);
 
@@ -714,6 +719,7 @@ export function startFloorPage(document, window, { renderer, route }) {
             ride: () => cab.act(screen.ride()),
             clock,
         });
+        pictures = agentPictures({ characters, chair: themes[registry?.HOUSE_THEME]?.chair ?? null, box: furnitureBox });
         // § 4.5 (card#12039): the cab's drawing and its button popup in the house theme's elevator palette.
         drawing.cabTheme(cab.dialog);
 

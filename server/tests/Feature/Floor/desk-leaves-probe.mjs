@@ -428,7 +428,7 @@ function fakeRoot() {
     const slot = () => ({
         ...element(),
         attrs: {},
-        parentElement: { hidden: false },
+        parentElement: { hidden: false, dataset: {} },
         setAttribute(k, v) { this.attrs[k] = v; },
         removeAttribute(k) { delete this.attrs[k]; },
         replaceChildren(...c) { this.children = c; },
@@ -649,7 +649,7 @@ function renderedPanel(seat, v, withDetail) {
     });
     const root = fakeRoot();
 
-    renderDrillDown(root, pm);
+    renderDrillDown(root, pm, () => null);
 
     const texts = [];
 

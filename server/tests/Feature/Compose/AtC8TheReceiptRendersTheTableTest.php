@@ -26,7 +26,7 @@ class AtC8TheReceiptRendersTheTableTest extends TestCase
 {
     use DrivesAShippedClientModule;
 
-    private const HEADER = '| Key | Condition | Class | Status | Panel sentence | Board requests |';
+    private const HEADER = '| Key | Condition | Class | Status | Panel sentence | Card says | Board requests |';
 
     private const SEAT = ['install_id' => 'aimla', 'seat_id' => 'aimla-pm', 'protocol_agent_name' => null, 'protocol_agent_name_check' => 'undeclared'];
 
@@ -53,9 +53,10 @@ class AtC8TheReceiptRendersTheTableTest extends TestCase
     }
 
     /**
-     * § 15.11's keyed rows: key ⇒ `[class, status, sentence]`, the sentence the cell's one italic span.
+     * § 15.11's keyed rows: key ⇒ `[class, status, sentence, card]`, each of the last two its cell's one italic span and
+     * `card` `null` where the card shows the sentence as it stands.
      *
-     * @return array<string, array{string, string, string}>
+     * @return array<string, array{string, string, string, string|null}>
      */
     private function documentRows(): array
     {
@@ -88,12 +89,13 @@ class AtC8TheReceiptRendersTheTableTest extends TestCase
 
             $cells = array_map(trim(...), explode('|', $line));
 
-            if (count($cells) < 8 || preg_match('/^`([a-z0-9_]+)`$/', $cells[1], $key) !== 1
-                || preg_match('/^\*([^*]+)\*$/', $cells[5], $sentence) !== 1) {
+            if (count($cells) < 9 || preg_match('/^`([a-z0-9_]+)`$/', $cells[1], $key) !== 1
+                || preg_match('/^\*([^*]+)\*$/', $cells[5], $sentence) !== 1
+                || preg_match('/^(?:—|\*([^*]+)\*)$/', $cells[6], $card) !== 1) {
                 continue;
             }
 
-            $rows[$key[1]] = [trim($cells[3], '` '), trim($cells[4], '` '), $sentence[1]];
+            $rows[$key[1]] = [trim($cells[3], '` '), trim($cells[4], '` '), $sentence[1], $card[1] ?? null];
         }
 
         return $rows;
@@ -174,6 +176,12 @@ class AtC8TheReceiptRendersTheTableTest extends TestCase
         return preg_replace_callback('/\{([a-z_]+)\}/', fn ($m) => $values[$m[1]] ?? $m[0], $sentence);
     }
 
+    /** What the card shows for a row, filled. */
+    private function shows(array $row): string
+    {
+        return $this->expected($row[3] ?? $row[2]);
+    }
+
     /** @return array<string, array<string, mixed>> the probe's output per key */
     private function drive(array $cases): array
     {
@@ -215,10 +223,15 @@ class AtC8TheReceiptRendersTheTableTest extends TestCase
         sort($table);
         $this->assertSame($table, $keys, 'the client carries a sentence the table does not, or lacks one it does');
 
+        $this->assertEqualsCanonicalizing(array_keys(array_filter($rows, fn (array $row): bool => $row[3] !== null)), $out['__card_keys'],
+            'the card says a row another way than the table does');
+
         foreach ($cases as $key => [, $slot]) {
             $shown = $this->shown($out[$key], $slot);
 
-            $this->assertSame($this->expected($rows[$key][2]), $shown, "{$key}: the client did not render § 15.11's row");
+            $this->assertSame($this->shows($rows[$key]), $shown, "{$key}: the client did not render § 15.11's row");
+            $this->assertSame($rows[$key][3] === null ? null : $this->expected($rows[$key][2]), $out[$key]['full'][$slot === 'target' ? 'target' : 'receipt'],
+                "{$key}: Details does not hold the sentence the card says another way");
             $this->assertStringNotContainsString('{', (string) $shown, "{$key}: a placeholder was left unfilled");
             $this->assertStringNotContainsString('delivered', (string) $shown, "{$key}: the panel claimed delivery");
 
@@ -254,7 +267,7 @@ class AtC8TheReceiptRendersTheTableTest extends TestCase
     /** The desk's card ends, or its target is otherwise refused, under a box somebody is using. */
     public function test_a_message_already_typed_stays_beside_the_refusal_and_an_empty_box_goes(): void
     {
-        $none = $this->expected($this->documentRows()['target_none'][2]);
+        $none = $this->shows($this->documentRows()['target_none']);
         $answer = ['status' => 200, 'body' => ['ref' => 'comment#117', 'posted_at' => '2026-08-26T12:00:03.000Z']];
         $out = $this->drive([
             'typing' => $this->ending('half a sen'),
@@ -286,7 +299,7 @@ class AtC8TheReceiptRendersTheTableTest extends TestCase
         $posted = ['status' => 200, 'body' => ['ref' => 'comment#117', 'posted_at' => '2026-08-26T12:00:03.000Z']];
         $refused = ['status' => 502, 'body' => ['class' => 'transport']];
         $rows = $this->documentRows();
-        $receipt = fn (string $key): string => $this->expected($rows[$key][2]);
+        $receipt = fn (string $key): string => $this->shows($rows[$key]);
 
         $out = $this->desks([
             'unsent' => [['open', 'a'], ['type', 'for a'], ['open', 'b'], ['type', 'for b'], ['open', 'a'], ['open', 'b']],
@@ -346,9 +359,9 @@ class AtC8TheReceiptRendersTheTableTest extends TestCase
         ]]);
 
         foreach (['class at the wrong status', 'unknown class', '200 without a ref', 'post-write 500'] as $name) {
-            $this->assertSame($this->expected($rows['unrecognised'][2]), $out[$name]['receipt'], $name);
+            $this->assertSame($this->shows($rows['unrecognised']), $out[$name]['receipt'], $name);
         }
 
-        $this->assertSame($this->expected($rows['client_401'][2]), $out['signed-out redirect']['receipt']);
+        $this->assertSame($this->shows($rows['client_401']), $out['signed-out redirect']['receipt']);
     }
 }

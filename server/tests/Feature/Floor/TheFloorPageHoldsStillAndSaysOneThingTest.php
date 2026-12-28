@@ -26,6 +26,7 @@ class TheFloorPageHoldsStillAndSaysOneThingTest extends TestCase
         'the peek card once its desk is gone' => [['the mouse comes onto the desk', 'the desk goes'], 'peek', [self::SEAT, null]],
         'the peek card on Escape' => [['the mouse comes onto the desk', 'Escape is pressed', 'the page repaints'], 'peek', [self::SEAT, null, null]],
         'the peek card under the panel' => [['the mouse comes onto the desk', 'the desk is opened from the drawing'], 'peek', [self::SEAT, null]],
+        'the peek card under the panel, the mouse kept still' => [['the mouse comes onto the desk', 'the desk is opened from the drawing', 'the page repaints under the mouse'], 'peek', [self::SEAT, null, null]],
     ];
 
     #[DataProvider('routes')]
@@ -62,6 +63,7 @@ class TheFloorPageHoldsStillAndSaysOneThingTest extends TestCase
             'the roster on the tall side of the band' => ['floor-page.js', ' && size !== dockedAt', ''],
             'the peek card once its desk is gone' => ['desk-overlay.js', "            close();\n\n            return;\n        }\n\n        const room", "            return;\n        }\n\n        const room"],
             'the peek card on Escape' => ['floor-page.js', "    peek.escape(window);\n", ''],
+            'the peek card under the panel, the mouse kept still' => ['desk-overlay.js', 'if (left(dismissed)) {', 'if (dismissed?.key === key) {'],
             'the peek card under the panel' => ['floor-page.js', "        peek.dismiss();\n        panelFocus", '        panelFocus'],
         ] as $name => $plant) {
             [$steps, $member, $expected] = self::WALKS[$name];

@@ -53,7 +53,7 @@ import { ACTIVITY_STATES, BADGES, LINK_STATES } from '../wire/member-sets.js';
 import { NO_DATA_YET, UNTITLED } from '../wire/null-render.js';
 import { SEAT_CLOCK, derivationLagLine, pictureLagLine, seatClock } from '../wire/age-readout.js';
 import { deskDrawsCharacter, taskBubble } from './task-bubble.js';
-import { DESK, isThinking } from './desk-poses.js';
+import { DESK, THINKING, isThinking } from './desk-poses.js';
 import {
     API_ERROR_PHRASE, DASH, GLANCE_LINE, GLANCE_NEVER_REPORTED, GLANCE_STATE, LABEL, UNKNOWN_REASON, UNRECOGNISED,
     apiErrorLine, blockedLine, chipOf, glanceReason, hourMinute, needsYouLine,
@@ -71,9 +71,6 @@ export const SENDING_NOTHING = 'sending nothing';
 
 /** § 7.2's cluster line for `badges_since` — one line for the whole cluster, never per badge. */
 export const OLDEST_BADGE_SINCE = 'oldest badge since';
-
-/** § 7.1's A4 condition over a `working` seat: a turn open with no call is the THINK pose. */
-const THINKING = { pose: 'leaning-back', glyph: 'thinking', lighting: 'full', monitor: 'on' };
 
 /**
  * § 6.2's `held` rows, by the `render_state` each row's own condition names (and A4's, which adds
@@ -215,7 +212,7 @@ const glanceJoin = (...parts) => parts.filter((part) => part !== null).join(' ·
  * The desk's CURRENCY LABEL (§ 7.3): *before that: working (12:47, agent's clock)*, a state the page does not know as
  * *unrecognised*. The *was:* label with the raw member is the drill-down's and the desk list's.
  */
-function deskCurrency(seat) {
+export function deskCurrency(seat) {
     const word = ACTIVITY_STATES.has(seat.activity_state) ? GLANCE_STATE[seat.activity_state] : UNRECOGNISED;
     const at = clockTime(seat.activity?.last_event_time ?? null);
 

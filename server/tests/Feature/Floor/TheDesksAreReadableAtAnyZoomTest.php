@@ -79,7 +79,7 @@ class TheDesksAreReadableAtAnyZoomTest extends TestCase
             'a repaint read as the keyboard leaving' => [['desk-overlay.js', '            painting = true;', ''], 'closed, and repainted under the keyboard'],
             'a card for a touch' => [['desk-overlay.js', "event.pointerType === 'mouse' && ", ''], 'a touch'],
             'a card for a press' => [['desk-overlay.js', " && event.target.matches(':focus-visible')", ''], 'a press that focuses'],
-            'a closed card that comes back' => [['desk-overlay.js', 'key === dismissed || ', ''], 'closed, and the mouse still there'],
+            'a closed card that comes back' => [['desk-overlay.js', 'key === dismissed?.key || ', ''], 'closed, and the mouse still there'],
         ];
     }
 
