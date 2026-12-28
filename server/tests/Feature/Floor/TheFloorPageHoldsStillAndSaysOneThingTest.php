@@ -61,7 +61,7 @@ class TheFloorPageHoldsStillAndSaysOneThingTest extends TestCase
         foreach ([
             'the roster on the tall side of the band' => ['floor-page.js', ' && size !== dockedAt', ''],
             'the peek card once its desk is gone' => ['desk-overlay.js', "            close();\n\n            return;\n        }\n\n        const room", "            return;\n        }\n\n        const room"],
-            'the peek card on Escape' => ['floor-page.js', "        if (key === 'Escape') {\n            peek.dismiss();", "        if (key === 'Escape') {"],
+            'the peek card on Escape' => ['floor-page.js', "    peek.escape(window);\n", ''],
             'the peek card under the panel' => ['floor-page.js', "        peek.dismiss();\n        panelFocus", '        panelFocus'],
         ] as $name => $plant) {
             [$steps, $member, $expected] = self::WALKS[$name];

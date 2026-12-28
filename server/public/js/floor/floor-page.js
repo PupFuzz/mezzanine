@@ -217,7 +217,7 @@ export function startFloorPage(document, window, { renderer, route }) {
     const drawnDesk = (key) => stage.querySelector(`:is(a, [tabindex])[data-key="${CSS.escape(key)}"]`);
 
     /** The 2-D drawing's name tags (the 3-D floor's labels are a fixed size) and either drawing's peek card (§ 4.2). */
-    const tags = route === '2d' ? deskTags(document, el('floor-tags')) : null;
+    const tags = route === '2d' ? deskTags(document, el('floor2d-tags')) : null;
     const peek = deskPeek(document, stage, el('floor-peek'), drawnDesk);
 
     /** The camera the 2-D drawing was last shown with. */
@@ -725,11 +725,7 @@ export function startFloorPage(document, window, { renderer, route }) {
     // § 4.3: the panel's user actions. Each asks for a render once its requests have answered.
     el('floor-panel-close').addEventListener('click', closePanel);
     panelFocus.escape(window, cab.dialog, closePanel);
-    window.addEventListener('keydown', ({ key }) => {
-        if (key === 'Escape') {
-            peek.dismiss();
-        }
-    });
+    peek.escape(window);
     el('floor-panel-retry').addEventListener('click', () => {
         screen.retryPanel().then(requestRender);
     });

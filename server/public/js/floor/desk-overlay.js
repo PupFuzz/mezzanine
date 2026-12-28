@@ -233,5 +233,14 @@ export function deskPeek(document, stage, card, elementOf) {
         },
 
         dismiss,
+
+        /** Escape closes the card, wherever on the page the reader is. */
+        escape(window) {
+            window.addEventListener('keydown', ({ key }) => {
+                if (key === 'Escape') {
+                    dismiss();
+                }
+            });
+        },
     };
 }

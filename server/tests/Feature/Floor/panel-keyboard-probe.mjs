@@ -386,7 +386,7 @@ for (const step of steps) {
     seen.push({ step, focus: focused(), open: opened(), text: slots.get('compose-text')?.value ?? null,
         unsendable: slots.get('compose-text')?.readOnly === true && slots.get('compose-post').hidden, rows: lines(), scrolled, moves,
         dock: shared.dataset.dock, peek: page.get('floor-peek').hidden ? null : page.get('floor-peek').children[1].textContent,
-        tags: page.get('floor-tags')?.dataset.mode ?? null, said: [...shown, says()].filter((line, i, all) => all.indexOf(line) === i).map((line) => JSON.parse(line)) });
+        tags: page.get('floor2d-tags')?.dataset.mode ?? null, said: [...shown, says()].filter((line, i, all) => all.indexOf(line) === i).map((line) => JSON.parse(line)) });
 }
 
 console.log(JSON.stringify(seen));

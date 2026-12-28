@@ -549,7 +549,7 @@ with a cull, so it needs no tag layer. Nothing else about it changes in this sli
 
 ### 5.3 Layout
 
-`#floor-tags` is one HTML layer over `#floor-drawing`, inside `.floor-stage`. The camera is applied
+`#floor2d-tags` is one HTML layer over `#floor-drawing`, inside `.floor-stage`. The camera is applied
 to the layer as one CSS transform, and each tag counter-scales by one custom property set on the
 layer, which is how the lobby's boxes ride its camera today (`lobby/directory.js:77` `boxStyles()`).
 A tag is 28 px tall, which covers the nameplate and chip under it; the peek card is 300 px wide, placed on the side of the desk with more room and
@@ -1666,7 +1666,7 @@ The entertaining half's pull requests are named here by their numbers in that pl
   This half edits no walk, animation or paint module (`floor/walks.js`, `wire/animation-set.js`,
   `floor3d/*-paint.js`, `lobby/building-paint.js`).
 - **What this half declares:** the stage's box can change size when the roster's dock changes; the
-  renderer already re-reads it. `#floor-tags` sits above the drawing and below the panel and takes no
+  renderer already re-reads it. `#floor2d-tags` sits above the drawing and below the panel and takes no
   pointer events. Each part of the header is an element of its own — the nav, the attention list
   (`#attention`), the account menu, the health pill (`#floor-health`, and the lobby's) — the problem
   lines are a list of their own under the header (`#floor-problems`, `#lobby-problems`), and the
