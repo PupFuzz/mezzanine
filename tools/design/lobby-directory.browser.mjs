@@ -46,8 +46,8 @@
 //   under an overflow that is not `visible`, none taller under one that only hides, and the line's face holds all its lines.
 //   **contrast** (every run) — each render is captured twice, as drawn and with the text transparent; a pixel that differs is
 //   a GLYPH pixel, the second capture is what it stands on, and its WCAG 2.1 ratio (SC 1.4.3) against that pixel and a ring
-//   of pixels 1 and 2 px out from it — kept inside the text's own line box and the window — must reach `MIN_RATIO`, but for
-//   the `RESIDUALS` declared by name, line and band. What stands below the window's edge is not in the capture.
+//   of pixels 1 and 2 px out from it — kept inside the text's own line box and the window — must reach `MIN_RATIO`. What
+//   stands below the window's edge is not in the capture.
 //
 // ⛔ NO BROWSER IS A FAILURE, NEVER A SKIP, AND IT IS NOT WIRED IN CI (`.github/workflows/design-doc-verifiers.yml`
 // names the browser tools and why). Run by hand.
@@ -91,14 +91,14 @@ const PLANTS = {
   'dock (the floor set to nothing)': { check: 'dock', edits: js('export const TEXT_FLOOR = 0.6;', 'export const TEXT_FLOOR = 0;') },
   'dock (one column never asked)': { check: 'dock', edits: js('return !beside || ', 'return ') },
   'columns (one column at every width)': { check: 'columns', edits: css('@media (min-width: 900px) {\n    .lobby-columns {', '@media (min-width: 9000px) {\n    .lobby-columns {') },
-  'columns (the plaques before the room)': { check: 'columns', edits: css('.lobby-columns {\n    display: grid;', '#lobby-directory {\n    order: -1;\n}\n\n.lobby-columns {\n    display: grid;') },
+  'columns (the plaques before the room)': { check: 'columns', edits: css('.lobby-columns {\n    display: grid;', '.lobby-directory {\n    order: -1;\n}\n\n.lobby-columns {\n    display: grid;') },
   'flow (the directory no taller than the window)': { check: 'flow', edits: css('.lobby .lobby-plaques {', '.lobby .lobby-plaques {\n    max-height: 60vh;\n    overflow-y: auto;') },
   'flow (a floor left out)': { check: 'flow', edits: js('...summary.floors.map((plaque, i) =>', '...summary.floors.slice(0, 11).map((plaque, i) =>') },
   'touch (touch-action: none on the list)': { check: 'touch', edits: css('.lobby .lobby-plaques {', '.lobby .lobby-plaques {\n    touch-action: none;') },
   'touch (pan-y on the surface off the board)': { check: 'touch', edits: js("onBoard ? 'none' : 'auto'", "onBoard ? 'none' : 'pan-y'") },
   "touch (the board's surface left to the browser)": { check: 'touch', edits: js("onBoard ? 'none' : 'auto'", "'auto'") },
   "tap (a link's minimum height removed)": { check: 'tap', edits: css('    min-width: 24px;\n    min-height: 24px;\n', '    min-width: 24px;\n    font-size: 14px;\n') },
-  'undrawn (the placeholders in the plaque\'s ink)': { check: 'undrawn', edits: css('.lobby #lobby-directory {', '.lobby #lobby-directory {\n    color: var(--lobby-plaque-ink);') },
+  'undrawn (the placeholders in the plaque\'s ink)': { check: 'undrawn', edits: css('.lobby .lobby-directory {', '.lobby .lobby-directory {\n    color: var(--lobby-plaque-ink);') },
   'undrawn (the markup\'s data-home="flow" removed)': { check: 'undrawn', edits: [{ file: ['blade'], anchor: '<div id="lobby-line" data-home="flow">', replacement: '<div id="lobby-line">' }] },
   'transition (the ResizeObserver on the 1rem probe removed)': { check: 'transition', edits: js('    new win.ResizeObserver(() => place()).observe(probe);\n', '') },
   "transition (the entry's surface rewrite skipped)": { check: 'transition', edits: js("        building.style.touchAction = onBoard ? 'none' : 'auto';\n", '') },
@@ -178,7 +178,7 @@ if (answer.snapshot === null) {
   Object.assign(building.style, surfaceStyle(null));
   dock.place(false);
 } else {
-  const { snapshot, layout, now, needing = 1, held = null } = answer;
+  const { snapshot, layout, now, needing = 2, held = null } = answer;
   const summary = lobbyModel(snapshot, layout, null, now);
   renderDirectory(document, el('lobby-floors'), summary);
   window.__floors = summary.floors.length;
@@ -234,14 +234,13 @@ function serve(plant) {
 // shows; the computed touch-action a finger meets; and every plaque link's box.
 const READ = `(() => {
   const rect = (r) => ({ l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height });
-  const at = (id) => rect(document.getElementById(id).getBoundingClientRect());
   const cam = window.__camera ?? null;
   const building = document.getElementById('lobby-building');
   const layer = document.getElementById('lobby-room');
   const surface = building.getBoundingClientRect();
   const box = document.getElementById('lobby-line');
   const face = box.firstElementChild;
-  const directory = document.getElementById('lobby-directory');
+  const directory = document.querySelector('.lobby-directory');
   const list = document.getElementById('lobby-floors');
   const texts = [];
   const scale = face.getBoundingClientRect().width / face.offsetWidth;
@@ -285,7 +284,7 @@ const READ = `(() => {
   }
   const ta = (e) => getComputedStyle(e).touchAction;
   const read = { texts, box: rect(box.getBoundingClientRect()), face: rect(face.getBoundingClientRect()), expected, held, cut,
-    directory: at('lobby-directory'), column: rect(building.parentElement.getBoundingClientRect()), columns: rect(document.querySelector('.lobby-columns').getBoundingClientRect()),
+    directory: rect(directory.getBoundingClientRect()), column: rect(building.parentElement.getBoundingClientRect()), columns: rect(document.querySelector('.lobby-columns').getBoundingClientRect()),
     plaques: list.querySelectorAll('.lobby-plaque').length, floors: window.__floors ?? null,
     surface: rect(surface), viewport: { l: 0, t: 0, r: innerWidth, b: innerHeight },
     ran: window.__ran === true,
@@ -302,7 +301,7 @@ const READ = `(() => {
 
 // What a glyph stands on: every text made transparent, its decoration killed in both captures alike.
 const KILL_DECORATION = `(() => { const s = document.createElement('style'); s.textContent = '.lobby-columns a{text-decoration:none!important}'; document.head.append(s); return true; })()`;
-const HIDE_TEXT = `(() => { const s = document.createElement('style'); s.textContent = '.lobby-columns :is(#lobby-line, #lobby-directory) *{color:transparent!important;-webkit-text-fill-color:transparent!important}'; document.head.append(s); return true; })()`;
+const HIDE_TEXT = `(() => { const s = document.createElement('style'); s.textContent = '.lobby-columns :is(#lobby-line, .lobby-directory) *{color:transparent!important;-webkit-text-fill-color:transparent!important}'; document.head.append(s); return true; })()`;
 
 // In the page: decode both captures and read the ratio at every glyph pixel and a ring of 1 and 2 px around it.
 const MEASURE = (a, b, spans, area) => `(async () => {
@@ -370,20 +369,6 @@ const TRANSITION = [
   { act: 'resize', w: 1440, h: 900, owed: 'board' },
   { act: 'font', px: 40, owed: 'dock' },
 ];
-
-/**
- * ACCEPTED RESIDUALS, each declared by the run it is in, the line it sits on and a band of y, with the measured count as
- * its cap — anything else under the ratio reds.
- */
-const RESIDUALS = [];
-
-function residualSplit(run, under) {
-  const declared = RESIDUALS.filter((res) => res.match(run));
-  const unexplained = under.filter((s) => !declared.some((res) => s.text === res.text && s.y >= res.yBand[0] && s.y <= res.yBand[1]));
-  const explained = under.length - unexplained.length;
-
-  return { unexplained, ok: unexplained.length === 0 && declared.every((res) => explained <= res.cap) };
-}
 
 /** Off the board: neither `none` nor `pan-y`, and the browser's pinch-zoom allowed. */
 const offBoardTouch = (v) => v !== 'none' && !v.includes('pan-y') && (v === 'auto' || v === 'manipulation' || v.includes('pinch-zoom'));
@@ -494,12 +479,11 @@ async function judge(chrome, plant) {
         await b.evaluate(HIDE_TEXT);
         const bare = await b.shot();
         const m = await b.evaluate(MEASURE(drawn, bare, r.texts, r.viewport));
-        const { unexplained, ok: contrastOk } = residualSplit(run, m.under);
-        const v = verdicts(run, r, contrastOk);
+        const v = verdicts(run, r, m.under.length === 0);
         const measured = run.kind === 'undrawn'
           ? r.texts.length >= 3 && m.glyphs > 500
           : r.texts.length > 20 && m.glyphs > 2000;
-        results.push({ run, v, unexplained, measured, glyphs: m.glyphs, min: m.min, texts: r.texts.length, r,
+        results.push({ run, v, under: m.under, measured, glyphs: m.glyphs, min: m.min, texts: r.texts.length, r,
           ok: measured && Object.values(v).every((f) => f.length === 0) });
       } finally {
         b.close();
@@ -546,7 +530,7 @@ async function transition(chrome, server) {
     b.close();
   }
   const v = { transition: steps.filter((x) => x.wrong.length > 0).map((x) => `after ${x.step.act} ${x.step.w ? `${x.step.w}x${x.step.h}` : `${x.step.px}px`} (owed ${x.step.owed}): ${x.wrong.join(', ')}`) };
-  return { run, v, unexplained: [], measured: steps.length === TRANSITION.length, steps, ok: steps.length === TRANSITION.length && v.transition.length === 0 };
+  return { run, v, under: [], measured: steps.length === TRANSITION.length, steps, ok: steps.length === TRANSITION.length && v.transition.length === 0 };
 }
 
 const report = (x) => {
@@ -558,7 +542,7 @@ const report = (x) => {
     + `${x.texts} texts at ${x.r.texts[0]?.px.toFixed(2)}px, ${x.glyphs} glyph px, min ${x.min?.toFixed(2)}:1; home ${x.r.home}, touch ${x.r.touch.list}/${x.r.touch.surface}; `
     + `checks ${Object.keys(x.v).join(' ')}${x.measured ? '' : '  — NOT MEASURED'}`
     + `${failing.length ? `  failing: ${JSON.stringify(Object.fromEntries(failing.map(([k, f]) => [k, f.slice(0, 4)])))}` : ''}`
-    + `${x.unexplained.length ? `  under e.g. ${JSON.stringify(x.unexplained.slice(0, 4))}` : ''}`;
+    + `${x.under.length ? `  under e.g. ${JSON.stringify(x.under.slice(0, 4))}` : ''}`;
 };
 
 const selftest = process.argv.includes('--selftest');

@@ -14,7 +14,7 @@ build step.
 | `03-agent-card.html` | § 6 the agent panel as a card |
 | `04-health-line.html` | § 7 the health line, its problem lines and its readings; a phone frame for § 10 |
 | `05-page-shell.html` | § 8 the page shell, and § 11's admin landing page |
-| `06-lobby-directory.html` | § 9 the lobby: the building line, and the directory two ways (owner decision D3) |
+| `06-lobby-directory.html` | § 9 the lobby: the building line, and the directory two ways (owner decision D3: option A is built) |
 
 They are pictures of a proposal, not the product: the floor and the characters are simple stand-ins
 for the drawn scene, and every agent, floor and task in them is invented. The plan's wording table

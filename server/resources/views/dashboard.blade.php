@@ -133,7 +133,7 @@
                 § 4.1's directory. ⛔ THE TITLE IS REQUIRED, NOT DECORATION (§ 2.1 row 5, AT-D3-15): the per-floor
                 figures count the agents THIS PAGE HOLDS, stated once over the list.
             --}}
-            <section id="lobby-directory" aria-labelledby="lobby-directory-heading">
+            <section class="lobby-directory" aria-labelledby="lobby-directory-heading">
                 <h3 id="lobby-directory-heading"><span class="lobby-directory-title">FLOOR DIRECTORY</span> <span>— counts the agents on this page</span></h3>
                 <ol id="lobby-floors" class="lobby-plaques" aria-labelledby="lobby-directory-heading">
                     <li>waiting for the fleet snapshot</li>

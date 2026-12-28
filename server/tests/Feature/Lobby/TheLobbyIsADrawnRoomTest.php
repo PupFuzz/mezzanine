@@ -671,7 +671,7 @@ class TheLobbyIsADrawnRoomTest extends TestCase
                 $defects[] = "a lobby rule says `touch-action: {$m[1]}` (`{$selectors}`) — it refuses the page's pinch-zoom";
             }
 
-            if (preg_match('/\.lobby-(columns|plaque(?!-row))|#lobby-(directory|floors)/', $selectors) === 1 && preg_match('/overflow(-y)?:|max-height:|(?<![-\w])height: (?!1\.4em)/', $body, $m) === 1) {
+            if (preg_match('/\.lobby-(columns|directory|plaque(?!-row))|#lobby-floors/', $selectors) === 1 && preg_match('/overflow(-y)?:|max-height:|(?<![-\w])height: (?!1\.4em)/', $body, $m) === 1) {
                 $defects[] = "the directory is held to a height or made a scroller (`{$selectors}`: {$m[0]})";
             }
         }
@@ -710,7 +710,7 @@ class TheLobbyIsADrawnRoomTest extends TestCase
             }
         }
 
-        if (! str_contains($rule('.lobby #lobby-directory'), 'overflow-wrap: anywhere;')) {
+        if (! str_contains($rule('.lobby .lobby-directory'), 'overflow-wrap: anywhere;')) {
             $defects[] = 'a word wider than its plaque is not broken (`overflow-wrap: anywhere;` missing on the directory)';
         }
 
@@ -722,13 +722,13 @@ class TheLobbyIsADrawnRoomTest extends TestCase
             }
         }
 
-        if (preg_match('#<section id="lobby-directory" aria-labelledby="lobby-directory-heading">\s*<h3 id="lobby-directory-heading">(.*?)</h3>\s*<ol id="lobby-floors" class="lobby-plaques" aria-labelledby="lobby-directory-heading">#s', $page, $m) !== 1
+        if (preg_match('#<section class="lobby-directory" aria-labelledby="lobby-directory-heading">\s*<h3 id="lobby-directory-heading">(.*?)</h3>\s*<ol id="lobby-floors" class="lobby-plaques" aria-labelledby="lobby-directory-heading">#s', $page, $m) !== 1
             || trim(strip_tags($m[1])) !== 'FLOOR DIRECTORY — counts the agents on this page') {
             $defects[] = 'the directory is not its HTML title over a list it names';
         }
 
         // The page's own order, which one column keeps: the building line (shipped `data-home="flow"`), the room, the plaques.
-        $order = array_map(static fn (string $needle): int|false => strpos($page, $needle), ['<div id="lobby-line" data-home="flow">', 'id="lobby-building"', 'id="lobby-directory"']);
+        $order = array_map(static fn (string $needle): int|false => strpos($page, $needle), ['<div id="lobby-line" data-home="flow">', 'id="lobby-building"', 'class="lobby-directory"']);
         $sorted = $order;
         sort($sorted);
 
@@ -776,7 +776,7 @@ class TheLobbyIsADrawnRoomTest extends TestCase
             }
         }
 
-        if (! str_contains($html, 'id="lobby-directory"')) {
+        if (! str_contains($html, 'class="lobby-directory"')) {
             $defects[] = 'the page read is not the lobby — it has no directory';
         }
 

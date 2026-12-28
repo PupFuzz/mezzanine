@@ -893,7 +893,7 @@ main > section.lobby {
 
 /* Every line is read whole: a line wider than its box wraps, breaking inside a word only where a word alone is wider
    (FLOOR.md § 4.1), so a plaque grows taller rather than hiding a figure. */
-.lobby #lobby-directory {
+.lobby .lobby-directory {
     display: flex;
     flex-direction: column;
     gap: 6px;
