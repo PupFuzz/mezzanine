@@ -82,14 +82,13 @@
        the lobby's `INK.mat`, held equal by the same test. */
     --lobby-mat: #e7866d;
     /* The lobby directory's plaque (FLOOR.md § 4.1, card#12113): its cream face — a surface the state chips are measured
-       over (`tools/design/state-chip-colours.py`) — its soft frame, its ink, its dimmer ink, the chips' outline, the brass
-       edge of the readings' panels and the dark of its title bar and numerals. */
+       over (`tools/design/state-chip-colours.py`) — its soft frame, its ink, its dimmer ink, the chips' outline and the dark
+       of its title bar and numerals. */
     --lobby-plaque: #fffaf2;
     --lobby-plaque-edge: #e7b98f;
     --lobby-plaque-ink: #3b2f2a;
     --lobby-plaque-dim: #6b5f58;
     --lobby-plaque-outline: rgba(59, 47, 42, 0.35);
-    --lobby-brass: #c9a873;
     --lobby-sign: #3b2f4a;
 
     /* The floor's frame's FALLBACK (docs/design/FLOOR.md § 10.6 item 8): what the painter draws under the
@@ -866,14 +865,60 @@ main > form:has(label) input:not([type="checkbox"]):not([type="radio"]) {
     font-weight: 600;
 }
 
+/*
+ * ── The building line — the whole building in one line above the lobby's room ──
+ *
+ * `docs/design/FLOOR.md` § 4.1. It wraps and is never cut, and stands nowhere while it has nothing to say.
+ */
+.building-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+    margin: 10px 0;
+}
+
+.building-line:not(:has(> :not([hidden]))) {
+    display: none;
+}
+
+#lobby-counts {
+    font-weight: 700;
+}
+
+/* The header's count of who needs a person, in the same amber. */
+#lobby-needing {
+    padding: 1px 11px;
+    border: 1px solid var(--warn);
+    border-radius: 14px;
+    color: var(--warn);
+    font-weight: 600;
+}
+
+#lobby-chips:not([hidden]) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+#lobby-chips > .unrecognised {
+    background: none;
+    color: var(--ink);
+}
+
+#lobby-reporting,
+#lobby-stamp {
+    color: var(--dim);
+}
+
 /* ── The lobby ───────────────────────────────────────────────────────────────────────────────── */
 
 /*
  * THE LOBBY's DRAWN ROOM AND ITS DIRECTORY (FLOOR.md § 4.1, card#12113). `#lobby-building` is the drawing surface and
  * `#lobby-room` the camera's layer: its size, its clip and its transform are `public/js/lobby/main.js`'s (from
  * `building-scene.js`'s `surfaceStyle()` and the camera), never this sheet's, so a placeholder page before the first
- * snapshot flows as text. The directory's and the readings' FACES are counter-scaled by `--lobby-zoom` /
- * `--lobby-scale`, which `directory.js`'s `showDirectory()` alone writes on the layer, so their text is one size at every
+ * snapshot flows as text. The directory's FACE is counter-scaled by `--lobby-zoom` /
+ * `--lobby-scale`, which `directory.js`'s `showDirectory()` alone writes on the layer, so its text is one size at every
  * zoom — the page's own, or less on a small board (`directory.js`'s `boardText()`). ⛔ The plaque's face is a surface
  * `tools/design/state-chip-colours.py` measures the state chips over (`--lobby-plaque`).
  */
@@ -899,7 +944,7 @@ main > section.lobby {
     color: var(--dim);
 }
 
-/* The two faces: the page's own text size — which a small board scales down, face and all (`directory.js`) — and every
+/* The face: the page's own text size — which a small board scales down, face and all (`directory.js`) — and every
    line read whole: a line wider than its box wraps, breaking inside a word only where a word alone is wider (FLOOR.md
    § 4.1), so a plaque grows taller rather than hiding a figure. */
 .lobby .lobby-face {
@@ -1072,44 +1117,6 @@ main > section.lobby {
     flex-direction: row;
 }
 
-/* The readings under the board: two brass-edged panels side by side, each scrolling inside its half and each declaring it
-   (`data-camera-scrolls`), as the directory's list does — stacked one under the other docked and with no room drawn
-   (below). */
-.lobby .lobby-readings-face {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
-    overflow: hidden;
-}
-
-.lobby .lobby-reading {
-    box-sizing: border-box;
-    min-height: 0;
-    padding: 4px 10px;
-    border: 2px solid var(--lobby-brass);
-    border-radius: 8px;
-    background: var(--lobby-plaque);
-    font-family: var(--face-mono);
-    overflow-y: auto;
-}
-
-.lobby .lobby-reading h3 {
-    margin: 0;
-    font-size: 1rem;
-    color: inherit;
-}
-
-.lobby .lobby-reading p,
-.lobby .lobby-reading li {
-    margin: 0;
-}
-
-.lobby .lobby-reading ol {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-}
-
 /*
  * WHERE A BOX STANDS IS ITS OWN `data-home` (FLOOR.md § 4.1, decision 72; card#12187) — `board` in the camera's layer,
  * `dock` in the page's flow under the drawn room, `flow` with no room drawn, the markup's own value — written by
@@ -1126,23 +1133,6 @@ main > section.lobby {
     touch-action: none;
 }
 
-.lobby [data-home="board"] .lobby-reading {
-    touch-action: none;
-}
-
-/* Docked and flowing: the readings' two panels stacked, each a native inner scroll capped at ten of its lines. */
-.lobby #lobby-readings:not([data-home="board"]) {
-    margin-top: 8px;
-}
-
-.lobby :not([data-home="board"]) > .lobby-readings-face {
-    grid-template-columns: minmax(0, 1fr);
-}
-
-.lobby :not([data-home="board"]) > .lobby-readings-face .lobby-reading {
-    max-height: calc(10 * 1.3em + 12px);
-}
-
 /* Docked, a plaque's link is a tap target of at least 24 × 24 CSS px (WCAG 2.2 SC 2.5.8), declared rather than left to
    the inline exception. */
 .lobby [data-home="dock"] .lobby-plaque-name {
@@ -1155,7 +1145,6 @@ main > section.lobby {
     color: var(--ink);
 }
 
-.lobby [data-home="flow"] .lobby-reading,
 .lobby [data-home="flow"] .lobby-plaque {
     background: var(--panel);
     border-color: var(--line);

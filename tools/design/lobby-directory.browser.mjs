@@ -6,7 +6,7 @@
 // whether a list scrolls, whether a line is cut, what `touch-action` an element computes and what a glyph stands on are
 // each a composition only a renderer produces. (card#12113 re-aimed this tool at the plaque's text on the plaque's face;
 // until then it was `lobby-label-contrast.browser.mjs` and measured the cross-section's plate labels. card#12187 added the
-// dock: below § 12's *Directory dock width* the boxes stand in the page's flow under the room.)
+// dock: below § 12's *Directory dock width* the directory stands in the page's flow under the room.)
 //
 //   node tools/design/lobby-directory.browser.mjs              # judge the shipped lobby modules, sheet and markup
 //   node tools/design/lobby-directory.browser.mjs --selftest   # …and see each check red on its own planted defect
@@ -15,30 +15,30 @@
 //   node tools/design/lobby-directory.browser.mjs --chrome <path>   # or $CHROME
 //
 // ⛔ THE PAGE IS NOT THE SERVED ONE, BUT ITS LAYOUT-RELEVANT SHAPE IS THE SHIPPED MARKUP'S: it links the served sheet
-// (`server/public/css/mezzanine.css`, the shipped bytes) and carries the lobby's surface and its two boxes as
+// (`server/public/css/mezzanine.css`, the shipped bytes) and carries the lobby's surface and its directory as
 // `resources/views/dashboard.blade.php` declares them — read out of that file on every run, its Blade comments dropped,
 // `data-home="flow"` and all — inside `<main><section class="lobby">`, and draws them with the shipped modules exactly as
 // `lobby/main.js` does: `surfaceStyle()`, `roomDrawing()`, `renderDirectory()` over `lobby-model.js`'s `lobbyModel()`,
-// `directory.js`'s docking entry placing the boxes, and the camera's transform with `showDirectory()` on the same camera.
+// `directory.js`'s docking entry placing its box, and the camera's transform with `showDirectory()` on the same camera.
 // The plaques are the model's over a fixture's snapshot (`fx-lobby.json`'s `lobby_attention`, read from disk), and, for
 // the long directory, the same installs repeated under new keys.
 //
 // ⛔ WHAT IS RENDERED — every run `RUNS` names, so this sentence is never wider than they cover: BOARD runs, which must
-// stand the boxes on the board (desktop windows and a tall laptop window at the page's text size, at fit, zoomed in and
+// stand the directory on the board (desktop windows and a tall laptop window at the page's text size, at fit, zoomed in and
 // brought to the board; and, with the text shrunk, the two real laptops' page viewports, short laptop-browser windows, a
 // short window, a tablet upright and a window just over the floor — each with the short and the long directory); DOCKED
-// runs, which must dock them (three phones upright and one sideways, and a window just under the floor, each with the
+// runs, which must dock it (three phones upright and one sideways, and a window just under the floor, each with the
 // short and the long directory); and UN-DRAWN runs, before any room is drawn — one with script execution disabled before
 // the module runs at all, one after a fetch that answers no snapshot — at a desktop and a phone width. And one TRANSITION
 // run (`TRANSITION`): loaded at a phone, resized to the desktop window, back, to the desktop again, to a short window, to
 // the desktop again, and its root font size then set to 40 px there.
 //
 // ⛔ WHAT IS MEASURED — per run, the checks that apply to its kind:
-//   **size** (every run) — every text element in the two faces is drawn at the size § 12's *Directory dock width* owes on
+//   **size** (every run) — every text element in the directory's face is drawn at the size § 12's *Directory dock width* owes on
 //   the screen: its computed font size times the face's on-screen scale (its bounding width over its layout width),
 //   within half a px of the page's `1rem` off the board, and on the board of `1rem` times the text share this tool derives
 //   on its own from the surface it measures (`owedShare()`) — `1` on a face that holds the board face at the room's fit.
-//   **board** (board runs) — both boxes carry `data-home="board"` and stand in the camera's layer, and the directory's box
+//   **board** (board runs) — the directory carries `data-home="board"`, is in the camera's layer, and its box
 //   stands on the board's inner rectangle under the camera (the scene rect through the camera's transform, to a px), its
 //   face filling its box, to a px.
 //   **scroll** (board runs) — the plaques' list scrolls (`overflow-y: auto`) and, on the long directory, holds more than
@@ -48,25 +48,22 @@
 //   list, its count the floors whose name is past that edge and its *alerts* the floors with an attention row past it;
 //   gone with the list at its end; a wheel's worth of scroll back shows it again; and pressing it to the end takes no more
 //   presses than there are half-lists to scroll and leaves the focus on the last floor's link.
-//   **dock** (docked runs) — both boxes carry `data-home="dock"` and stand in the page's flow, not the layer; the
-//   directory is the section's full width; the readings' two panels stand one under the other; and neither face is
-//   counter-scaled.
-//   **flow** (docked runs) — the plaques' list is no scroller, the page scrolled to its end shows the last plaque, and
-//   each readings panel is capped at ten of its lines.
-//   **touch** (board, docked and un-drawn runs) — the COMPUTED `touch-action` of the plaques' list, both readings panels
-//   and the surface: `none` on the board; off it neither `none` nor `pan-y` (each refused by name) and allowing the
+//   **dock** (docked runs) — the directory carries `data-home="dock"` and stands in the page's flow, not the layer; it is the
+//   section's full width; and its face is not counter-scaled.
+//   **flow** (docked runs) — the plaques' list is no scroller, and the page scrolled to its end shows the last plaque.
+//   **touch** (board, docked and un-drawn runs) — the COMPUTED `touch-action` of the plaques' list and the surface: `none` on the board; off it neither `none` nor `pan-y` (each refused by name) and allowing the
 //   browser's pinch-zoom (`auto`). Synthetic pointers bypass `touch-action`, so this reads the property, never a finger.
 //   **tap** (docked runs) — every plaque link's box is at least 24 × 24 CSS px (WCAG 2.2 SC 2.5.8).
-//   **undrawn** (un-drawn runs) — both boxes carry `data-home="flow"` — with script disabled, from the markup alone — and
-//   their text meets the contrast check on the page's own ground.
-//   **transition** (the transition run) — after each step, the boxes' `data-home`, the surface's computed `touch-action`
-//   whether each face is counter-scaled and whether the button under the list is shown are the step's owed home's: `dock` at the phone and at 40 px, `board` at the
+//   **undrawn** (un-drawn runs) — the directory carries `data-home="flow"` — with script disabled, from the markup alone — and
+//   its text meets the contrast check on the page's own ground.
+//   **transition** (the transition run) — after each step, the directory's `data-home`, the surface's computed `touch-action`,
+//   whether its face is counter-scaled and whether the button under the list is shown are the step's owed home's: `dock` at the phone and at 40 px, `board` at the
 //   desktop and the short window.
-//   **clip** (every run) — no element of the two faces, the faces included, hides part of what it holds: none is wider
+//   **clip** (every run) — no element of the face, the face included, hides part of what it holds: none is wider
 //   than its box (`scrollWidth > clientWidth`) under an overflow that is not `visible` — a line cut at its end, or a list
 //   scrolling sideways — and none is taller than its box under one that only hides (`hidden`, `clip`), but for the
-//   `CLIP_RESIDUALS` declared by run and element. A list or a panel that scrolls DOWN holds its lines.
-//   **contrast** (every run) — each render is captured twice, as drawn and with every face's text transparent; a pixel
+//   `CLIP_RESIDUALS` declared by run and element. A list that scrolls DOWN holds its lines.
+//   **contrast** (every run) — each render is captured twice, as drawn and with the face's text transparent; a pixel
 //   that differs is a GLYPH pixel, the second capture is what it stands on, and its WCAG 2.1 ratio (SC 1.4.3) against
 //   that pixel and a ring of pixels 1 and 2 px out from it — kept inside the text's own line box, clipped to what its
 //   scroller shows, and to the surface on the board or the window off it — must reach `MIN_RATIO`, but for the
@@ -78,12 +75,12 @@
 // ⛔ THE SELFTEST PLANTS AT LEAST ONE DEFECT PER CHECK AND REQUIRES EACH TO RED ON ITS OWN — `PLANTS`, each an edit to
 // what is SERVED (a module, the sheet or the markup): for the card#12113 checks, the plaque's ink paled to its face
 // (contrast), the face's counter-scale dropped (size), the box moved off the board (board), the board's list made
-// unscrollable (scroll), and the rules card#12113's first review found cutting text re-applied — a plaque row, a reading
-// and the title each one line cut at its end (clip; the name row's old shrinking rooms line and agents and desks are
+// unscrollable (scroll), and the rules card#12113's first review found cutting text re-applied — a plaque row and
+// the title each one line cut at its end (clip; the name row's old shrinking rooms line and agents and desks are
 // no longer planted here: since card#12187 no face is narrow enough for them to cut anything, so no render can red on
 // them, and `TheLobbyIsADrawnRoomTest`'s sheet check refuses those rules by name); for card#12187's,
-// the floor set to nothing (dock) and to the page's own size (board), the docked list left a scroller (flow), the
-// readings left side by side (dock), `touch-action: none` left on the docked list, `pan-y` on the docked list and the
+// the floor set to nothing (dock) and to the page's own size (board), the docked list left a scroller (flow),
+// `touch-action: none` left on the docked list, `pan-y` on the docked list and the
 // surface, and the board's `none` rule removed (touch), a link's minimum height removed (tap), the un-drawn colours keyed
 // back on `#lobby-room` and the markup's `data-home="flow"` removed (undrawn), and the `ResizeObserver` on the `1rem`
 // probe removed and the entry's surface rewrite skipped (transition); for card#13519's, the text never shrunk on a small
@@ -121,7 +118,6 @@ const PLANTS = {
   "board (the floor raised to the page's own size — the 1,200 × 560 board docked)": { check: 'board', edits: [{ file: ['js', 'lobby', 'directory.js'], anchor: 'export const TEXT_FLOOR = 0.6;', replacement: 'export const TEXT_FLOOR = 1;' }] },
   scroll: { edits: [{ file: ['css', 'mezzanine.css'], anchor: '.lobby [data-home="board"] .lobby-plaques {\n    overflow-y: auto;', replacement: '.lobby [data-home="board"] .lobby-plaques {\n    overflow-y: hidden;' }] },
   'dock (the floor set to nothing — the box back on the board at a phone)': { check: 'dock', edits: [{ file: ['js', 'lobby', 'directory.js'], anchor: 'export const TEXT_FLOOR = 0.6;', replacement: 'export const TEXT_FLOOR = 0;' }] },
-  'dock (the readings left side by side)': { check: 'dock', edits: [{ file: ['css', 'mezzanine.css'], anchor: '.lobby :not([data-home="board"]) > .lobby-readings-face {\n    grid-template-columns: minmax(0, 1fr);', replacement: '.lobby :not([data-home="board"]) > .lobby-readings-face {\n    grid-template-columns: repeat(2, minmax(0, 1fr));' }] },
   'flow (the docked list left a scroller)': { check: 'flow', edits: [{ file: ['css', 'mezzanine.css'], anchor: '.lobby [data-home="dock"] .lobby-plaque-name {', replacement: '.lobby [data-home="dock"] .lobby-plaques {\n    overflow-y: auto;\n    max-height: 160px;\n}\n\n.lobby [data-home="dock"] .lobby-plaque-name {' }] },
   'touch (touch-action: none left on the docked list)': { check: 'touch', edits: [{ file: ['css', 'mezzanine.css'], anchor: '.lobby .lobby-plaques {\n    flex: 1 1 auto;', replacement: '.lobby .lobby-plaques {\n    touch-action: none;\n    flex: 1 1 auto;' }] },
   'touch (pan-y left on the docked list and the surface)': { check: 'touch', edits: [
@@ -133,18 +129,16 @@ const PLANTS = {
   "tap (a link's minimum height removed)": { check: 'tap', edits: [{ file: ['css', 'mezzanine.css'], anchor: '    min-width: 24px;\n    min-height: 24px;\n', replacement: '    min-width: 24px;\n' }] },
   'undrawn (the un-drawn colours keyed back on #lobby-room)': { check: 'undrawn', edits: [
     { file: ['css', 'mezzanine.css'], anchor: '.lobby [data-home="flow"] .lobby-face {', replacement: '.lobby #lobby-room:not([data-drawn]) .lobby-face {' },
-    { file: ['css', 'mezzanine.css'], anchor: '.lobby [data-home="flow"] .lobby-reading,\n.lobby [data-home="flow"] .lobby-plaque {', replacement: '.lobby #lobby-room:not([data-drawn]) .lobby-reading,\n.lobby #lobby-room:not([data-drawn]) .lobby-plaque {' },
+    { file: ['css', 'mezzanine.css'], anchor: '.lobby [data-home="flow"] .lobby-plaque {', replacement: '.lobby #lobby-room:not([data-drawn]) .lobby-plaque {' },
   ] },
   'undrawn (the markup\'s data-home="flow" removed)': { check: 'undrawn', edits: [
     { file: ['blade'], anchor: '<section id="lobby-directory" aria-labelledby="lobby-directory-heading" data-home="flow">', replacement: '<section id="lobby-directory" aria-labelledby="lobby-directory-heading">' },
-    { file: ['blade'], anchor: '<div id="lobby-readings" data-home="flow">', replacement: '<div id="lobby-readings">' },
   ] },
   'more (the count never re-read on a scroll)': { check: 'more', edits: [{ file: ['js', 'lobby', 'directory-more.js'], anchor: "    list.addEventListener('scroll', update);\n", replacement: '' }] },
   "transition (the button under the list never re-read on a resize)": { check: 'transition', edits: [{ file: ['js', 'lobby', 'directory-more.js'], anchor: '    new win.ResizeObserver(update).observe(list.parentElement);\n', replacement: '' }] },
   'transition (the ResizeObserver on the 1rem probe removed)': { check: 'transition', edits: [{ file: ['js', 'lobby', 'directory.js'], anchor: '    new win.ResizeObserver(() => place()).observe(probe);\n', replacement: '' }] },
   "transition (the entry's surface rewrite skipped)": { check: 'transition', edits: [{ file: ['js', 'lobby', 'directory.js'], anchor: "        building.style.touchAction = next === 'board' ? 'none' : 'auto';\n", replacement: '' }] },
   clip: { edits: [{ file: ['css', 'mezzanine.css'], anchor: '.lobby .lobby-plaque-row {\n    display: flex;\n    flex-wrap: wrap;', replacement: '.lobby .lobby-plaque-row {\n    white-space: nowrap;\n    text-overflow: ellipsis;\n    display: flex;' }] },
-  'clip (the readings one line)': { check: 'clip', edits: [{ file: ['css', 'mezzanine.css'], anchor: '.lobby .lobby-reading li {\n    margin: 0;', replacement: '.lobby .lobby-reading li {\n    margin: 0;\n    white-space: nowrap;\n    overflow: hidden;\n    text-overflow: ellipsis;' }] },
   'clip (the title one line)': { check: 'clip', edits: [{ file: ['css', 'mezzanine.css'], anchor: '.lobby #lobby-directory-heading {\n    flex: none;', replacement: '.lobby #lobby-directory-heading {\n    white-space: nowrap;\n    overflow: hidden;\n    text-overflow: ellipsis;\n    flex: none;' }] },
 };
 
@@ -181,7 +175,7 @@ function data(floors) {
   return { snapshot: { ...snapshot, installs: floors <= 3 ? snapshot.installs : installs }, layout: floors <= 3 ? layout : placed, now: Date.parse(snapshot.server_time) + 1000 };
 }
 
-/** The lobby's surface and its two boxes, as the Blade page declares them — its comments dropped — under `plant`. */
+/** The lobby's surface and its directory, as the Blade page declares them — its comments dropped — under `plant`. */
 function markup(plant) {
   const blade = planted(readFileSync(BLADE, 'utf8'), plant, ['blade']);
   const from = blade.indexOf('<div id="lobby-building"');
@@ -203,7 +197,7 @@ const q = new URLSearchParams(location.search);
 const scene = lobbyScene();
 const building = document.getElementById('lobby-building');
 const layer = document.getElementById('lobby-room');
-const dock = dockingEntry(window, document, { building, layer, boxes: [[document.getElementById('lobby-directory'), scene.directory], [document.getElementById('lobby-readings'), scene.readings]], scene });
+const dock = dockingEntry(window, document, { building, layer, boxes: [[document.getElementById('lobby-directory'), scene.directory]], scene });
 const showMore = moreBelow(window, document, document.getElementById('lobby-floors'), document.getElementById('lobby-floors-more'));
 const answer = await (await fetch('/data.json?floors=' + q.get('floors') + '&mode=' + q.get('mode'))).json();
 if (answer.snapshot === null) {
@@ -212,13 +206,6 @@ if (answer.snapshot === null) {
   dock.place(false);
 } else {
   const { snapshot, layout, now } = answer;
-  const say = (id, text) => { document.getElementById(id).textContent = text; };
-  say('lobby-feed', 'feed: live'); say('lobby-resyncs', 'resyncs: 0'); say('lobby-totals', '7 seats · 6 live');
-  say('lobby-store', 'store: ok'); say('lobby-derivation', 'derivation: ok'); say('lobby-sweep', 'sweep: ok');
-  say('lobby-ingest', 'ingest: last receipt 14:23:14'); say('lobby-stamp', 'membership as of 14:23:14');
-  const log = document.getElementById('lobby-log');
-  log.replaceChildren(...['14:23:14 · snapshot applied — 7 desks held'].map((t) => Object.assign(document.createElement('li'), { textContent: t })));
-  log.hidden = false;
   Object.assign(building.style, surfaceStyle(scene));
   Object.assign(layer.style, { position: 'relative', width: scene.extent.w + 'px', height: scene.extent.h + 'px', transformOrigin: '0 0' });
   layer.setAttribute('data-drawn', '');
@@ -262,46 +249,43 @@ function serve(plant) {
   return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server)));
 }
 
-// In the page: every text-bearing element of the two faces with its on-screen font size and colour; the boxes, their
-// homes and faces; the list's scroll, inside its box and on the page; every element's computed touch-action that a finger
-// can reach; every plaque link's box; the readings' panels; and the board's expected screen rect.
+// In the page: every text-bearing element of the directory's face with its on-screen font size and colour; its box, its
+// home; the list's scroll, inside its box and on the page; every element's computed touch-action that a finger
+// can reach; every plaque link's box; and the board's expected screen rect.
 const READ = `(() => {
   const rect = (r) => ({ l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height });
   const cam = window.__camera ?? null;
   const building = document.getElementById('lobby-building');
   const layer = document.getElementById('lobby-room');
   const surface = building.getBoundingClientRect();
-  const faces = [...document.querySelectorAll('.lobby-face')];
-  const texts = [];
-  for (const face of faces) {
-    const scale = face.getBoundingClientRect().width / face.offsetWidth;
-    // Each TEXT NODE on its own — its own rects (a range's), in its parent's colour — so a link's numeral, a span of its
-    // own in another ink, is never measured in the link's.
-    const walk = document.createTreeWalker(face, NodeFilter.SHOW_TEXT);
-    for (let n = walk.nextNode(); n !== null; n = walk.nextNode()) {
-      if (n.textContent.trim() === '') continue;
-      const cs = getComputedStyle(n.parentElement);
-      if (cs.display === 'none' || n.parentElement.closest('[hidden]') !== null) continue;
-      const range = document.createRange();
-      range.selectNodeContents(n);
-      // Each line box clipped to what its scroller shows: a line the list has scrolled past shows nothing there, and a
-      // glyph at the scroller's edge stands on its line box, never on the board beyond the clip.
-      // Every ancestor up to the face that clips its overflow clips the line too — a link squeezed to nothing shows none
-      // of its text, though its text node keeps its rects.
-      const clip = { left: -Infinity, top: -Infinity, right: Infinity, bottom: Infinity };
-      for (let a = n.parentElement; a !== null && face.contains(a); a = a.parentElement) {
-        const ac = getComputedStyle(a);
-        if (ac.overflowX === 'visible' && ac.overflowY === 'visible') continue;
-        const ar = a.getBoundingClientRect();
-        clip.left = Math.max(clip.left, ar.left); clip.top = Math.max(clip.top, ar.top);
-        clip.right = Math.min(clip.right, ar.right); clip.bottom = Math.min(clip.bottom, ar.bottom);
-      }
-      texts.push({ text: n.textContent.trim().slice(0, 60), px: parseFloat(cs.fontSize) * scale, color: cs.color,
-        rects: [...range.getClientRects()].map((r) => ({ l: Math.ceil(Math.max(r.left, clip.left)), t: Math.ceil(Math.max(r.top, clip.top)), r: Math.floor(Math.min(r.right, clip.right)), b: Math.floor(Math.min(r.bottom, clip.bottom)) })).filter((r) => r.r > r.l && r.b > r.t) });
-    }
-  }
   const box = document.getElementById('lobby-directory');
-  const readings = document.getElementById('lobby-readings');
+  const face = box.firstElementChild;
+  const texts = [];
+  const scale = face.getBoundingClientRect().width / face.offsetWidth;
+  // Each TEXT NODE on its own — its own rects (a range's), in its parent's colour — so a link's numeral, a span of its
+  // own in another ink, is never measured in the link's.
+  const walk = document.createTreeWalker(face, NodeFilter.SHOW_TEXT);
+  for (let n = walk.nextNode(); n !== null; n = walk.nextNode()) {
+    if (n.textContent.trim() === '') continue;
+    const cs = getComputedStyle(n.parentElement);
+    if (cs.display === 'none' || n.parentElement.closest('[hidden]') !== null) continue;
+    const range = document.createRange();
+    range.selectNodeContents(n);
+    // Each line box clipped to what its scroller shows: a line the list has scrolled past shows nothing there, and a
+    // glyph at the scroller's edge stands on its line box, never on the board beyond the clip.
+    // Every ancestor up to the face that clips its overflow clips the line too — a link squeezed to nothing shows none
+    // of its text, though its text node keeps its rects.
+    const clip = { left: -Infinity, top: -Infinity, right: Infinity, bottom: Infinity };
+    for (let a = n.parentElement; a !== null && face.contains(a); a = a.parentElement) {
+      const ac = getComputedStyle(a);
+      if (ac.overflowX === 'visible' && ac.overflowY === 'visible') continue;
+      const ar = a.getBoundingClientRect();
+      clip.left = Math.max(clip.left, ar.left); clip.top = Math.max(clip.top, ar.top);
+      clip.right = Math.min(clip.right, ar.right); clip.bottom = Math.min(clip.bottom, ar.bottom);
+    }
+    texts.push({ text: n.textContent.trim().slice(0, 60), px: parseFloat(cs.fontSize) * scale, color: cs.color,
+      rects: [...range.getClientRects()].map((r) => ({ l: Math.ceil(Math.max(r.left, clip.left)), t: Math.ceil(Math.max(r.top, clip.top)), r: Math.floor(Math.min(r.right, clip.right)), b: Math.floor(Math.min(r.bottom, clip.bottom)) })).filter((r) => r.r > r.l && r.b > r.t) });
+  }
   const board = { x: 308, y: 214, w: 488, h: 308 };
   const expected = cam === null ? null : { l: surface.left + (board.x - cam.x) * cam.zoom, t: surface.top + (board.y - cam.y) * cam.zoom, w: board.w * cam.zoom, h: board.h * cam.zoom };
   const list = document.getElementById('lobby-floors');
@@ -318,32 +302,28 @@ const READ = `(() => {
   const reachedPage = lastOnPage !== undefined && lastOnPage.bottom <= innerHeight + 1;
   window.scrollTo(0, 0);
   const rows = document.querySelectorAll('.lobby-plaque-row').length;
-  // Every element of the two faces, the faces included, that hides part of what it holds: wider than its box under an
+  // Every element of the face, the face included, that hides part of what it holds: wider than its box under an
   // overflow that is not \`visible\` (a cut line, or a list scrolling sideways), or taller than its box under one that
-  // only hides (\`hidden\` or \`clip\` — a list or a panel that SCROLLS down holds its lines, it does not hide them).
+  // only hides (\`hidden\` or \`clip\` — a list that SCROLLS down holds its lines, it does not hide them).
   const cut = [];
-  for (const face of faces) {
-    for (const e of [face, ...face.querySelectorAll('*')]) {
-      const cs = getComputedStyle(e);
-      const wide = cs.overflowX !== 'visible' && e.scrollWidth > e.clientWidth;
-      const tall = (cs.overflowY === 'hidden' || cs.overflowY === 'clip') && e.scrollHeight > e.clientHeight;
-      if (wide || tall) cut.push({ el: e.id ? '#' + e.id : (e.className || e.tagName), text: e.textContent.trim().replace(/\\s+/g, ' ').slice(0, 70), sw: e.scrollWidth, cw: e.clientWidth, sh: e.scrollHeight, ch: e.clientHeight });
-    }
+  for (const e of [face, ...face.querySelectorAll('*')]) {
+    const cs = getComputedStyle(e);
+    const wide = cs.overflowX !== 'visible' && e.scrollWidth > e.clientWidth;
+    const tall = (cs.overflowY === 'hidden' || cs.overflowY === 'clip') && e.scrollHeight > e.clientHeight;
+    if (wide || tall) cut.push({ el: e.id ? '#' + e.id : (e.className || e.tagName), text: e.textContent.trim().replace(/\\s+/g, ' ').slice(0, 70), sw: e.scrollWidth, cw: e.clientWidth, sh: e.scrollHeight, ch: e.clientHeight });
   }
-  const panels = [...document.querySelectorAll('.lobby-reading')];
   const ta = (e) => getComputedStyle(e).touchAction;
   const section = document.getElementById('lobby');
-  return { texts, box: rect(box.getBoundingClientRect()), face: rect(box.firstElementChild.getBoundingClientRect()), expected,
+  return { texts, box: rect(box.getBoundingClientRect()), face: rect(face.getBoundingClientRect()), expected,
     list: { overflowY, scrollHeight: list.scrollHeight, clientHeight: list.clientHeight, reached, reachedPage, plaques: list.children.length }, rows, cut,
     surface: rect(surface), viewport: { l: 0, t: 0, r: innerWidth, b: innerHeight },
     ran: window.__ran === true,
-    homes: [box, readings].map((b) => b.getAttribute('data-home')),
-    inLayer: [box, readings].map((b) => b.parentElement === layer),
-    afterSurface: building.nextElementSibling === box && box.nextElementSibling === readings,
+    home: box.getAttribute('data-home'),
+    inLayer: box.parentElement === layer,
+    afterSurface: building.nextElementSibling === box,
     sectionWidth: section.clientWidth,
-    scaled: [box, readings].map((b) => getComputedStyle(b.firstElementChild).transform !== 'none'),
-    touch: { list: ta(list), panels: panels.map(ta), surface: ta(building) },
-    panels: panels.map((p) => { const cs = getComputedStyle(p); return { ...rect(p.getBoundingClientRect()), maxHeight: cs.maxHeight, line: parseFloat(cs.lineHeight) }; }),
+    scaled: getComputedStyle(face).transform !== 'none',
+    touch: { list: ta(list), surface: ta(building) },
     links: [...list.querySelectorAll('.lobby-plaque-name')].map((a) => rect(a.getBoundingClientRect())) };
 })()`;
 
@@ -433,7 +413,7 @@ const MEASURE = (a, b, spans, area) => `(async () => {
 
 /**
  * The runs: a viewport, a directory's length, a camera (or, for the un-drawn runs, a mode), and its KIND — which home the
- * boxes must take there (§ 4.1 claim 14), and so which checks apply. The board's viewports at the page's text size are
+ * directory must take there (§ 4.1 claim 14), and so which checks apply. The board's viewports at the page's text size are
  * the windows whose fitted face holds the 24 × 15 em board face; with the text shrunk, the two real laptops' PAGE
  * viewports (a screen less the browser's bars), short laptop-browser windows, a short window, a tablet's and one just
  * over the floor (700 × 700); the docked are the phones', a sideways phone's and one just under the floor (600 × 700).
@@ -518,15 +498,15 @@ const owedShare = (surface) => {
 function verdicts(run, r, contrastOk) {
   const near = (x, y) => Math.abs(x - y) <= 1;
   const out = {};
-  const owedPx = 16 * (r.homes.every((h) => h === 'board') ? owedShare(r.surface) : 1);
+  const owedPx = 16 * (r.home === 'board' ? owedShare(r.surface) : 1);
   out.size = r.texts.filter((t) => Math.abs(t.px - owedPx) > 0.5).map((t) => `${t.text} ${t.px.toFixed(2)}px, owed ${owedPx.toFixed(2)}px`);
   out.clip = r.cut.filter((c) => !CLIP_RESIDUALS.some((res) => res.match(run) && c.el === res.el)).map((c) => `${c.el} "${c.text}" ${c.sw}/${c.cw}w ${c.sh}/${c.ch}h`);
   out.contrast = contrastOk ? [] : ['under the ratio'];
   out.more = r.more.wrong;
-  const touched = [['the list', r.touch.list], ...r.touch.panels.map((v, i) => [`readings panel ${i + 1}`, v]), ['the surface', r.touch.surface]];
+  const touched = [['the list', r.touch.list], ['the surface', r.touch.surface]];
   if (run.kind === 'board') {
     out.board = [
-      ...(r.homes.every((h) => h === 'board') && r.inLayer.every(Boolean) ? [] : [`the boxes are ${r.homes.join('/')} (in the layer: ${r.inLayer.join('/')}), not on the board`]),
+      ...(r.home === 'board' && r.inLayer ? [] : [`the directory is ${r.home} (in the layer: ${r.inLayer}), not on the board`]),
       ...(r.expected !== null && near(r.box.l, r.expected.l) && near(r.box.t, r.expected.t) && near(r.box.w, r.expected.w) && near(r.box.h, r.expected.h)
         && near(r.face.l, r.box.l) && near(r.face.t, r.box.t) && near(r.face.w, r.box.w) && near(r.face.h, r.box.h) ? [] : [`box ${JSON.stringify(r.box)} expected ${JSON.stringify(r.expected)}`]),
     ];
@@ -536,23 +516,20 @@ function verdicts(run, r, contrastOk) {
     out.touch = touched.filter(([, v]) => !offBoardTouch(v)).map(([what, v]) => `${what} is touch-action ${v} off the board${v.includes('pan-y') ? ' — pan-y refuses the page\'s pinch-zoom' : v === 'none' ? ' — none refuses every native touch' : ''}`);
   }
   if (run.kind === 'dock') {
-    const [p1, p2] = r.panels;
     out.dock = [
-      ...(r.homes.every((h) => h === 'dock') && !r.inLayer.some(Boolean) && r.afterSurface ? [] : [`the boxes are ${r.homes.join('/')} (in the layer: ${r.inLayer.join('/')}, after the surface: ${r.afterSurface}), not docked`]),
+      ...(r.home === 'dock' && !r.inLayer && r.afterSurface ? [] : [`the directory is ${r.home} (in the layer: ${r.inLayer}, after the surface: ${r.afterSurface}), not docked`]),
       ...(near(r.box.w, r.sectionWidth) ? [] : [`the directory is ${r.box.w.toFixed(1)} px wide, not the section's ${r.sectionWidth}`]),
-      ...(p1 !== undefined && p2 !== undefined && p2.t >= p1.b - 1 ? [] : ['the readings\' panels stand side by side, not stacked']),
-      ...(r.scaled.some(Boolean) ? [`a docked face is counter-scaled (${r.scaled.join('/')})`] : []),
+      ...(r.scaled ? ['the docked face is counter-scaled'] : []),
     ];
     out.flow = [
       ...(r.list.overflowY !== 'visible' && r.list.scrollHeight > r.list.clientHeight + 1 ? [`the docked list is a scroller (${r.list.overflowY}, ${r.list.scrollHeight}/${r.list.clientHeight})`] : []),
       ...(r.list.reachedPage ? [] : ['the page scrolled to its end does not show the last plaque']),
-      ...r.panels.filter((p) => !(parseFloat(p.maxHeight) <= 10 * p.line + 16)).map((p) => `a readings panel is not capped at ten lines (max-height ${p.maxHeight}, line ${p.line})`),
     ];
     out.tap = r.links.length === 0 ? ['no plaque link was read'] : r.links.filter((l) => l.w < TAP_PX - 0.5 || l.h < TAP_PX - 0.5).map((l) => `a link ${l.w.toFixed(1)} × ${l.h.toFixed(1)} px`);
   }
   if (run.kind === 'undrawn') {
     out.undrawn = [
-      ...(r.homes.every((h) => h === 'flow') && !r.inLayer.some(Boolean) ? [] : [`the boxes are ${r.homes.join('/')} with no room drawn, not flow`]),
+      ...(r.home === 'flow' && !r.inLayer ? [] : [`the directory is ${r.home} with no room drawn, not flow`]),
       ...(r.ran === (run.mode !== 'noscript') ? [] : [`the module ${r.ran ? 'ran' : 'did not run'} in the ${run.mode} run`]),
       ...(contrastOk ? [] : ['the placeholders\' text is under the ratio on the page\'s ground']),
     ];
@@ -601,13 +578,13 @@ async function judge(chrome, plant) {
         if (run.mode === 'noscript') await b.page('Emulation.setScriptExecutionDisabled', { value: false });
         await b.evaluate(HIDE_TEXT);
         const bare = await b.shot();
-        // Glyphs are read where the text stands: inside the surface while the boxes are on the board, in the window
-        // otherwise — so a board run whose boxes docked is still measured, and reds its board check rather than none.
-        const m = await b.evaluate(MEASURE(drawn, bare, r.texts, r.homes.every((h) => h === 'board') ? r.surface : r.viewport));
+        // Glyphs are read where the text stands: inside the surface while the directory is on the board, in the window
+        // otherwise — so a board run whose directory docked is still measured, and reds its board check rather than none.
+        const m = await b.evaluate(MEASURE(drawn, bare, r.texts, r.home === 'board' ? r.surface : r.viewport));
         const { unexplained, ok: contrastOk } = residualSplit(run, m.under);
         const v = verdicts(run, r, contrastOk);
         const measured = run.kind === 'undrawn'
-          ? r.texts.length >= 8 && m.glyphs > 500
+          ? r.texts.length >= 3 && m.glyphs > 500
           : r.texts.length > 20 && m.glyphs > 2000 && r.rows >= 4 * Math.min(run.floors, 3);
         results.push({ run, v, unexplained, measured, glyphs: m.glyphs, min: m.min, texts: r.texts.length, r,
           ok: measured && Object.values(v).every((f) => f.length === 0) });
@@ -628,16 +605,16 @@ async function fullPage(b, w) {
   return `data:image/png;base64,${(await b.page('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip: { x: 0, y: 0, width: w, height: h, scale: 1 } })).data}`;
 }
 
-/** The transition run: each step's act, then the boxes' homes, the surface's touch-action and the faces' counter-scale. */
+/** The transition run: each step's act, then the directory's home, the surface's touch-action and the face's counter-scale. */
 async function transition(chrome, server) {
   const run = { kind: 'transition', w: TRANSITION[0].w, h: TRANSITION[0].h, floors: 3, camera: 'fit' };
   const b = await browser(chrome, run.w, run.h);
   const steps = [];
   try {
     const settle = () => b.evaluate('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 80))))');
-    const state = () => b.evaluate(`(() => { const ids = ['lobby-directory', 'lobby-readings'].map((id) => document.getElementById(id));
-      return { homes: ids.map((e) => e.getAttribute('data-home')), touch: getComputedStyle(document.getElementById('lobby-building')).touchAction,
-        scaled: ids.map((e) => getComputedStyle(e.firstElementChild).transform !== 'none'), more: !document.getElementById('lobby-floors-more').hidden }; })()`);
+    const state = () => b.evaluate(`(() => { const box = document.getElementById('lobby-directory');
+      return { home: box.getAttribute('data-home'), touch: getComputedStyle(document.getElementById('lobby-building')).touchAction,
+        scaled: getComputedStyle(box.firstElementChild).transform !== 'none', more: !document.getElementById('lobby-floors-more').hidden }; })()`);
     for (const step of TRANSITION) {
       if (step.act === 'load') await b.load(`http://127.0.0.1:${server.address().port}/index.html?floors=3&camera=fit&mode=drawn`);
       if (step.act === 'resize') await b.page('Emulation.setDeviceMetricsOverride', { width: step.w, height: step.h, deviceScaleFactor: 1, mobile: false });
@@ -646,9 +623,9 @@ async function transition(chrome, server) {
       const s = await state();
       const board = step.owed === 'board';
       const wrong = [
-        ...(s.homes.every((h) => h === step.owed) ? [] : [`homes ${s.homes.join('/')}`]),
+        ...(s.home === step.owed ? [] : [`home ${s.home}`]),
         ...(s.touch === (board ? 'none' : 'auto') ? [] : [`surface touch-action ${s.touch}`]),
-        ...(s.scaled.every((x) => x === board) ? [] : [`counter-scale ${s.scaled.join('/')}`]),
+        ...(s.scaled === board ? [] : [`counter-scale ${s.scaled}`]),
         ...(s.more === board ? [] : [`the button under the list ${s.more ? 'shown' : 'hidden'}`]),
       ];
       steps.push({ step, s, wrong });
@@ -662,11 +639,11 @@ async function transition(chrome, server) {
 
 const report = (x) => {
   if (x.run.kind === 'transition') {
-    return `${x.ok ? 'PASS' : 'FAIL'}  transition ${x.steps.map((s) => `${s.step.act}${s.step.w ? ` ${s.step.w}x${s.step.h}` : ` ${s.step.px}px`}→${s.s.homes[0]}/${s.s.touch}`).join(' · ')}${x.v.transition.length ? `  wrong: ${JSON.stringify(x.v.transition)}` : ''}`;
+    return `${x.ok ? 'PASS' : 'FAIL'}  transition ${x.steps.map((s) => `${s.step.act}${s.step.w ? ` ${s.step.w}x${s.step.h}` : ` ${s.step.px}px`}→${s.s.home}/${s.s.touch}`).join(' · ')}${x.v.transition.length ? `  wrong: ${JSON.stringify(x.v.transition)}` : ''}`;
   }
   const failing = Object.entries(x.v).filter(([, f]) => f.length > 0);
   return `${x.ok ? 'PASS' : 'FAIL'}  ${x.run.kind.padEnd(7)} ${x.run.w}x${x.run.h} ${String(x.run.floors).padStart(2)} floors ${(x.run.camera ?? x.run.mode).padEnd(10)}  `
-    + `${x.texts} texts at ${x.r.texts[0]?.px.toFixed(2)}px, ${x.glyphs} glyph px, min ${x.min?.toFixed(2)}:1; more ${JSON.stringify(x.r.more.says)}; home ${x.r.homes.join('/')}, touch ${x.r.touch.list}/${x.r.touch.panels.join('/')}/${x.r.touch.surface}; `
+    + `${x.texts} texts at ${x.r.texts[0]?.px.toFixed(2)}px, ${x.glyphs} glyph px, min ${x.min?.toFixed(2)}:1; more ${JSON.stringify(x.r.more.says)}; home ${x.r.home}, touch ${x.r.touch.list}/${x.r.touch.surface}; `
     + `checks ${Object.keys(x.v).join(' ')}${x.measured ? '' : '  — NOT MEASURED'}`
     + `${failing.length ? `  failing: ${JSON.stringify(Object.fromEntries(failing.map(([k, f]) => [k, f.slice(0, 4)])))}` : ''}`
     + `${x.unexplained.length ? `  under e.g. ${JSON.stringify(x.unexplained.slice(0, 4))}` : ''}`;
