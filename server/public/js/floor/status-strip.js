@@ -172,7 +172,7 @@ export function statusStrip(feed, fleet, options = {}) {
     });
 }
 
-/** The readings panel's names for the indicators that carry a verdict; `partials/floor-header.blade.php` prints the same words. */
+/** The readings panel's names for the indicators that carry a verdict; `components/health-line.blade.php` prints the same words. */
 export const PLAIN_LABELS = Object.freeze({ store: 'Database', derivation: 'State calculation', sweep: 'Idle-agent check' });
 
 /**

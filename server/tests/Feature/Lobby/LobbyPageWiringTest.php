@@ -152,7 +152,7 @@ class LobbyPageWiringTest extends TestCase
             'the performer never told of a frame' => ['ride', "    cab.perform({\n", "    ({\n"],
             'the cab drawn by something else' => ['ride', "    paintCab,\n", "    paintCab: () => {},\n"],
             'focus back on no elevator' => ['ride', '    elevator: () => room.control,', '    elevator: () => null,'],
-            'a pageswap rule reading no frame' => ['ride', "    lastRide: () => lastFrame?.ride ?? null,", "    lastRide: () => null,"],
+            'a pageswap rule reading no frame' => ['ride', '    lastRide: () => lastFrame?.ride ?? null,', '    lastRide: () => null,'],
             'a ride arriving here never told the screen' => ['ride', "    screen.arriveByRide(rideArrival);\n", ''],
             'a press whose fetches wake nothing' => ['ride', '        wake: requestRender,', '        wake: () => {},'],
             // The room's leaves are the ride's: painted from the frame's `scene.ride` and nothing else.

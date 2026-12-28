@@ -802,7 +802,7 @@ class TheLobbyIsADrawnRoomTest extends TestCase
             }
 
             if (preg_match('/font(-size)?\s*:[^;]*!\s*important/i', $body) === 1) {
-                $defects[] = "a text size with !important (`".trim($selectors).'`)';
+                $defects[] = 'a text size with !important (`'.trim($selectors).'`)';
             }
 
             foreach (explode(',', $selectors) as $selector) {
