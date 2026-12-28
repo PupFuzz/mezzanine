@@ -95,4 +95,23 @@ trait ReadsTheRenderStates
 
         return $members;
     }
+
+    /**
+     * Each member's glance word — § 4.2's roster table, *The chip* column, by the member its first cell names alone.
+     *
+     * @return array<string, string>
+     */
+    protected function glanceWords(): array
+    {
+        $md = $this->floorMd();
+        $open = strpos($md, '| What the page holds, first match wins | The chip | The line |');
+
+        if ($open === false) {
+            return [];
+        }
+
+        preg_match_all('/^\| `([a-z_]+)` \| \*([^*]+)\* \|/m', substr($md, $open, strpos($md, "\n\n", $open) - $open), $rows);
+
+        return array_combine($rows[1], $rows[2]);
+    }
 }

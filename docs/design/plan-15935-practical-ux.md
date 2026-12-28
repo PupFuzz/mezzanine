@@ -23,7 +23,7 @@ answers it): the health line no longer certifies a dead fleet as healthy and nev
 problem (§ 3.2, § 7); polling keeps the count (§ 3.2); one module decides who needs a person for both
 halves (§ 3.1); five glance words were false and are corrected (§ 3.4); the agent card keeps every
 activity row reachable (§ 6); no pull request ships code that nothing reads (§ 12); the lobby
-directory's move is asked first, with both options drawn (§ 9, D3); the server field for *waiting
+directory's move was asked first, with both options drawn, and is answered (§ 9, D3); the server field for *waiting
 12m* is dropped (§ 3.3).
 
 ---
@@ -552,7 +552,7 @@ with a cull, so it needs no tag layer. Nothing else about it changes in this sli
 `#floor2d-tags` is one HTML layer over `#floor-drawing`, inside `.floor-stage`. The camera is applied
 to the layer as one CSS transform, and each tag counter-scales by one custom property set on the
 layer, which is how the lobby's boxes ride its camera today (`lobby/directory.js:77` `boxStyles()`).
-A tag is 28 px tall, which covers the nameplate and chip under it; the peek card is 300 px wide, placed on the side of the desk with more room and
+A tag is 28 px tall, which covers the nameplate and chip under it; the peek card is 340 px wide and never wider than the drawing, placed on the side of the desk with more room and
 kept inside the stage.
 
 ### 5.4 Data
@@ -980,22 +980,17 @@ Files, tests and proof are PR 2's brief (§ 12).
 
 Mockup: `ux-preview/06-lobby-directory.html`.
 
-### 9.1 Today, and the ruling that stands
+### 9.1 Before the change, and the ruling
 
 The directory's plaques and the readings are HTML boxes moved onto the drawn board while the board's
 face can hold them, and docked under the room otherwise (`lobby/directory.js:133` `homeFor()`,
 `FLOOR.md` § 4.1 and decision 72). On the board the list scrolls inside its box, and
 `directory-more.js` says how many floors are below. Five floors do not fit a face two plaques tall.
 
-**Where the directory stands is an operator ruling, and the latest one keeps it on the board.**
-`FLOOR.md` § 4.1 (line 1215 at `00021d54`) records it: "the operator's ruling on card#13519 (the
-first of three options offered): *keep the directory on the board, in smaller text, and dock it
-below the drawing only on a much smaller window*". Decision 72 (`FLOOR.md:13016`) carries the same
-amendment: "under the 24 × 15 em board face the board's text shrinks, face and all, to fit; the
-boxes dock only where it would be under 0.6 of the page's text size". The first draft of this plan
-proposed moving the directory off the board and cited only the older card#12113. That omission is
-corrected here: the move is owner decision D3, it is asked before anything is built, and until it is
-answered the directory stays on the board.
+**Where the directory stands is an operator ruling, and the latest one moves it off the board.** The
+earlier one, on card#13519 (*keep the directory on the board, in smaller text, and dock it below the
+drawing only on a much smaller window*), was put to the operator again as D3 with both options drawn.
+The answer, of 2026-12-28, is option A: the directory beside the room (§ 16).
 
 So the lobby work is two pull requests. The first does not depend on the answer.
 
@@ -1031,9 +1026,9 @@ So the lobby work is two pull requests. The first does not depend on the answer.
 | the chips | `stateChips()` (`lobby-model.js:140`) over every held seat | the plaque's own function, one more caller |
 | *last activity 3s ago* | the latest `activity.last_received_at` over every held seat | `floorTotals()`'s existing rule and wording (`lobby-model.js:474`) |
 
-### 9.3 PR 8 — the directory itself (asked first: D3)
+### 9.3 PR 8 — the directory itself (D3: option A)
 
-Both options are drawn in the mockup. Either is one pull request.
+Both options are drawn in the mockup. Option A is the one built; B is kept as what was weighed.
 
 **Option A — the directory beside the room.**
 
@@ -1047,15 +1042,20 @@ Both options are drawn in the mockup. Either is one pull request.
   directory at least 340 px. **Under 900 px the order is the building line, the room, then the
   plaques**, so that an elevator ride from a floor still arrives on a room that is in view. (The
   first draft put the room last, below the fold.)
-- `lobby/main.js:398` moves the camera to the board when focus enters `#lobby-directory`
+- `lobby/main.js:398` moved the camera to the board when focus entered `#lobby-directory`
   (`screen.focusBoard()`). With the directory off the board that line would swing the room to the
   wall on every Tab through the plaques. It is removed, with the line `LobbyPageWiringTest` pins for
   it (lines 176 and 484).
 - `directory-more.js`, its button and its test are deleted: with no inner scroll nothing is "below".
+  The gesture wire's branch for a scroller inside a drawing goes with them: the directory was the one
+  element that used it.
+- As built, the building line is on the board from about 1,215 px of window up; between 900 px and
+  that, where the smaller room leaves the board's text under `FLOOR.md` § 12's floor, it stands above
+  the room.
 - *Cost:* it reverses card#13519 and card#12113, and rewrites `FLOOR.md` § 4.1's directory rows,
-  decision 72 and § 12's *Directory dock width*.
+  decision 72 and § 12's *Directory dock width* (now *Board dock width*).
 
-**Option B — the directory stays on the board, in short rows.**
+**Option B, not taken — the directory stays on the board, in short rows.**
 
 - A floor's row on the board is its name, its chips and — only when someone there needs a person —
   one more line naming them. The rooms, the agent and desk counts, the marker row and the totals a
@@ -1103,7 +1103,8 @@ install it always overflows, so the board would be permanently blank.
   line's agent count is the wire's when the held count differs, and the discrepancy sentence stands
   beside it; a start failure is visible with the readings closed; the health cases of PR 3 over the
   lobby's inputs.
-- **PR 8, option A.** Changed: `dashboard.blade.php`, `lobby/main.js`, `lobby/directory.js`,
+- **PR 8.** Changed: `dashboard.blade.php`, `lobby/main.js`, `lobby/directory.js`,
+  `lobby/lobby-model.js`, `lobby/lobby-screen.js`, `lobby/building-scene.js`, `wire/camera-gestures.js`,
   `mezzanine.css`, `FLOOR.md` § 4.1, decision 72, § 12. Deleted: `lobby/directory-more.js`,
   `Lobby/TheDirectorySaysWhatIsBelowTest`, `Lobby/lobby-more-probe.mjs`. Tests that change:
   `Lobby/LobbyPageWiringTest` (the `moreBelow` lines, 186 and 493, and the `focusBoard` lines),
@@ -1112,12 +1113,6 @@ install it always overflows, so the board would be permanently blank.
   `tools/design/lobby-directory.browser.mjs`, `tools/design/sleeper-zs.browser.mjs` and
   `tools/design/headless-chromium.mjs` (each names the directory). New check: a building of twelve
   floors renders twelve plaques and no scrolling ancestor shorter than its content.
-- **PR 8, option B.** Changed: `lobby/directory.js` (`plaqueRow()`), `lobby/directory-more.js` (the
-  button's words), `mezzanine.css`, `FLOOR.md` § 4.1. Tests that change:
-  `Lobby/TheDirectoryListsTheComposedFloorsTest`, `Lobby/TheDirectorySaysWhatIsBelowTest` with
-  `Lobby/lobby-more-probe.mjs`, `Floor/TheDirectoryPlaqueReadsWhatTheClientHoldsTest` (AT-D3-27),
-  `tools/design/lobby-directory.browser.mjs`. New check: with a waiting agent on a floor below the
-  fold, the button names the count.
 - Proof for each: the PHP suite, `tools/design/lobby-directory.browser.mjs`, and before/after
   screenshots of `/dashboard` at 1,400 × 1,000 and 390 × 844.
 
@@ -1230,8 +1225,8 @@ first four are a sequence, not parallel work.
 | 5 | Readable desks: plain words on the desk, name tags, the peek card; the 3-D floor's words | 2 | 4, **and the entertaining half's pull request 1 (the 2-D work acts)** — unless its measurement stopped the acts, in which case 4 alone (§ 14) | 7, 10 |
 | 6 | The agent card, the one-character picture helper, the roster's faces | 3 | 5 (same files: `floor-page.js`, the partial) | 7, 10 |
 | 7 | The lobby's building line and health line; the readings leave the board | 4, 6 | 3 | 5, 6, 10 |
-| 8 | The lobby directory — **ask first: owner decision D3**; option A or option B | 6 | 7, and the owner's answer | 5, 6, 10 |
-| 9 | The narrow-screen pass | 7 | 4, 6, 7, and 8 if D3 has been answered with an option that builds it | 10 |
+| 8 | The lobby directory beside the room (owner decision D3: option A) | 6 | 7 | 5, 6, 10 |
+| 9 | The narrow-screen pass | 7 | 4, 6, 7, 8 | 10 |
 | 10 | The admin landing page | 8 | 2 | any |
 
 There is no pull request for a server field: § 3.3 drops it.
@@ -1620,7 +1615,7 @@ it. None is made by this plan.
 | `FLOOR.md` § 2.4, wording table | the quiet age reads *last activity N ago*; *nothing done yet* reads *no activity yet* | 5 | the verbatim wording of card#9209's table, with the operator's sign-off (D2) |
 | § 4.1, attention-line row; § 4.4 | the shared predicates; the tab title | 1 | nothing |
 | § 4.1, the readings' rows | the building line; the readings move to the health line; where the start failure, the stamp and the discrepancy stand | 7 | the readings box on the board (card#12113) |
-| § 4.1, the directory's rows, decision 72, § 12 *Directory dock width* | option A: the plaques beside the room. Option B: short rows on the board | 8 | A: card#13519 and card#12113. B: the plaque's full content on the board |
+| § 4.1, the directory's rows and the attention line's words, decisions 67, 68 and 72, § 12 *Directory dock width* (renamed *Board dock width*) | the plaques beside the room, the building line on the board, the glance words on the plaques | 8 | card#13519 and card#12113's directory on the wall |
 | § 4.2, *the page around the room* | the header and nav; no reveal (2); the health line in place of the strip row (3); the roster (4) | 2, 3, 4 | card#11045 PR-A's chrome list |
 | § 4.2, *the floor is legible without hover* | name tags under a stated zoom; the peek card | 5 | nothing: it adds the means to the stated end |
 | § 4.3, the panel table | § 6.3's column, row by row; *a warning is never folded*; the *Older activity* rule | 6 | the panel's single-column order |
@@ -1665,7 +1660,7 @@ The entertaining half's pull requests are named here by their numbers in that pl
   | `floor3d/floor-labels.js` | PR 5 (the 3-D words) | 3 (the 3-D acts' prop label); 4 (the pennant) | theirs land first or rebase on PR 5 |
   | `floor/floor-page.js`, `partials/floor-page.blade.php`, `floor/floor-screen.js`, `floor3d/main.js` | PRs 1, 3, 4, 5, 6 (`floor-screen.js` and `floor3d/main.js`: PRs 4 and 5) | 1, 5 (the alert's `placeOf`), 8 (wall-screen mode), 10 | whichever is open second rebases; wall-screen after PR 2, 4 and 7 |
   | `partials/floor-header.blade.php`, the lobby's header section | PRs 2, 3, 4 | 5 (the alert mount) | whichever is open second rebases; their 5 after PR 2 |
-  | `dashboard.blade.php`, `lobby/main.js`, `lobby/directory.js` | PRs 1, 4, 7, 8 | 5 (the alert's mount and `placeOf`), 9 (the lobby notice board) and 10 (the walkers) | their 5 after PR 2, whichever is open second rebases; their 9 and 10 after PR 7, and after PR 8 if D3 has been answered |
+  | `dashboard.blade.php`, `lobby/main.js`, `lobby/directory.js` | PRs 1, 4, 7, 8 | 5 (the alert's mount and `placeOf`), 9 (the lobby notice board) and 10 (the walkers) | their 5 after PR 2, whichever is open second rebases; their 9 and 10 after PRs 7 and 8 |
   | `lobby/lobby-model.js`, `lobby/lobby-screen.js`, `lobby/building-scene.js` | PRs 1, 7 | 9, 10 | whichever is open second rebases |
   | `FLOOR.md` § 5.1, § 7.1, § 12, § 13 (decision row numbers) | most | most | whichever is open second rebases, and takes the next free decision row number |
   | `public/css/mezzanine.css` | every PR, a block each | every drawn PR, a block each | no order |
@@ -1739,8 +1734,6 @@ The entertaining half's pull requests are named here by their numbers in that pl
   `refusal` is set) was not traced; § 7.2's `silent` problem covers a `not_current` picture with no
   named cause.
 - How `floor3d/main.js` moves its orbit target, and so how small `focus()` is there (§ 4.4).
-- The rects of the directory and the readings box on the board (`lobby/building-scene.js`), and so
-  how many plaques fit once the readings leave (§ 9.2), and option B's row heights (§ 9.3).
 - The classes behind each admin count (§ 11), and that the token pages sit behind a password
   confirmation.
 - Contrast figures are computed from the sheet's colour tokens by a script with the WCAG formula,
@@ -1766,7 +1759,7 @@ The entertaining half's pull requests are named here by their numbers in that pl
   used instead and the route if it is ever wanted.
 
 **For the product owner.** Each has a recommendation, and the plan is written to the recommendation
-except where it says a pull request waits.
+except where a decision says how it was answered.
 
 **D2 — The words.** § 3.4's tables, in particular: *needs you*, *stuck*, *finished* (for the sleeping
 agent, where the chip says *asleep* today), *gone quiet*, *away*, *reporting off*, *can't confirm*,
@@ -1776,8 +1769,9 @@ Example: a sleeping agent's chip reads *finished* and its line *finished · last
 **Recommendation: accept the tables;** any word is a one-line change in `desk/state-words.js`
 afterwards.
 
-**D3 — Where the lobby directory stands. PR 8 waits for this answer.**
-The standing ruling is card#13519's: "*keep the directory on the board, in smaller text, and dock it
+**D3 — Where the lobby directory stands. Answered 2026-12-28: (A), beside the room** (card#15935,
+comment 24053). It reverses card#13519's ruling. The question as it was put:
+The ruling then standing was card#13519's: "*keep the directory on the board, in smaller text, and dock it
 below the drawing only on a much smaller window*" (`FLOOR.md` § 4.1). Both options are drawn in
 `ux-preview/06-lobby-directory.html`.
 Example, with five floors and two of them holding someone who waits:
@@ -1787,8 +1781,7 @@ the board shows *5 floors · 16 agents · 3 need a person*. It reverses the ruli
 six quiet floors fit, four to five when floors have someone waiting; past that the board scrolls and
 its button reads *3 more floors below · 1 needs you*. A floor's rooms and totals open on a press.
 **Recommendation: (A),** because the directory is the one list on the lobby a person reads, and (B)
-clips again as the building grows. (B) is the smaller change and honours the ruling; if no answer
-comes, nothing about the directory's place changes. The building line and the health line (PR 7) are
+clips again as the building grows. (B) is the smaller change and honours the ruling. The building line and the health line (PR 7) are
 built either way.
 
 **D4 — *Interns* or *helpers*?** The bubble already says *Helper: …* and the panel and the lobby say
@@ -1827,7 +1820,7 @@ not repeated, § 15 says so.
 | B5 false glance words; faults missing from the roster card | § 3.4 (five rows), § 4.2 (task from the seat, the fault flags) |
 | B6 the agent card drops rows and misstates events | § 6.2 (the button's rule, the warnings, the Details summary), § 6.3 (`activity` kept whole in Details), § 3.4 (the kind words) |
 | N1 dormant pull requests | § 12's order |
-| N2 D3 omitted the latest ruling | § 9.1 quotes it; § 9.3 draws both options; PR 8 waits |
+| N2 D3 omitted the latest ruling | § 9.1 quotes it; § 9.3 draws both options; D3 was asked before PR 8 and answered |
 | N3 the server field is unnecessary | § 3.3 |
 | N4 rebase | every cite is at `00021d54`; § 6.3 places `task-asof`; § 6.7 freezes the slot set there |
 | N5 pan-to-desk needs more files | § 4.4; PR 4, step 4 |

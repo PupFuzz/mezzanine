@@ -1541,7 +1541,7 @@ const ROWS = {
     (chrome, c) => within(chrome, c, async (s) => {
       const d = [];
       await s.open('/dashboard');
-      // The plaque may sit past the directory's fold: the list is scrolled to it, as the keyboard's focus would.
+      // The plaque may sit past the window's fold: the page is scrolled to it, as the keyboard's focus would.
       await s.ev(`document.querySelector('#lobby-floors li[data-floor="the-annex"] a').scrollIntoView({ block: 'nearest' })`);
       await s.click('#lobby-floors li[data-floor="the-annex"] a');
       await until(async () => (await s.ev('location.pathname')) === '/floor/the-annex', 8000, 'the plaque link never arrived');

@@ -16,7 +16,7 @@ use Tests\Feature\Feed\FeedTestCase;
  * ⭐ THE FIXTURE DISCRIMINATES THE ORDER, WHICH IS WHY IT IS THIS FIXTURE. The snapshot serves
  * `aimla`'s seats in seat_id order — `aimla-impl` (`offline`) BEFORE `aimla-pm` (`idle`) — while
  * § 7.1's fixed member order puts `idle` before `offline`. So a summary built in the order the
- * seats arrived, or in the order the counts were first seen, renders *1 offline · 1 idle* and
+ * seats arrived, or in the order the counts were first seen, renders *1 away · 1 finished* and
  * fails. A fixture whose two orders agreed would have asserted nothing about the order at all.
  *
  * ⚠ WHAT IS NOT EXERCISED HERE, AND CANNOT BE: the page. There is no browser on this host, so
@@ -75,8 +75,8 @@ class LobbyRendersTheFleetSnapshotTest extends FeedTestCase
             'the row is the link to § 4.4’s published floor route');
 
         // § 4.1 row 2 — a count per `render_state` member present, in § 7.1's fixed order.
-        $this->assertSame('1 idle · 1 offline', $model['floors'][0]['summary']);
-        $this->assertSame('1 offline', $model['floors'][1]['summary']);
+        $this->assertSame('1 finished · 1 away', $model['floors'][0]['summary']);
+        $this->assertSame('1 away', $model['floors'][1]['summary']);
 
         // …and the order is § 7.1's, re-derived from the document rather than read off the line
         // above. The two assertions are different claims: one pins the string, this one pins
@@ -217,7 +217,7 @@ class LobbyRendersTheFleetSnapshotTest extends FeedTestCase
 
         $summary = $probe['model']['floors'][0]['summary'];
 
-        $this->assertSame('1 idle · 1 unrecognised (pondering)', $summary);
+        $this->assertSame('1 finished · 1 unrecognised (pondering)', $summary);
         $this->assertSame(2, $this->summaryTotal($summary),
             'the floor holds two seats and the summary counted fewer — iterating § 7.1’s order is a FILTER');
         $this->assertStringContainsString('pondering', $summary, '§ 5.4: the raw string is on the line');
@@ -365,7 +365,7 @@ class LobbyRendersTheFleetSnapshotTest extends FeedTestCase
     }
 
     /**
-     * The members named on a summary line appear in § 7.1's order — re-derived from `FLOOR.md`,
+     * The members named on a summary line, each by its glance word, appear in § 7.1's order — re-derived from `FLOOR.md`,
      * never from a list written here.
      */
     private function assertOrderedByTheDocument(string $summary): void
@@ -374,11 +374,13 @@ class LobbyRendersTheFleetSnapshotTest extends FeedTestCase
 
         $this->assertCount(10, $order, 'the § 7.1 parser stopped reading the document');
 
+        $members = array_flip($this->glanceWords());
+
         $positions = [];
 
         foreach (explode(' · ', $summary) as $part) {
-            $member = preg_replace('/^\d+ /', '', $part);
-            $index = array_search($member, $order, true);
+            $word = preg_replace('/^\d+ /', '', $part);
+            $index = array_search($members[$word] ?? null, $order, true);
 
             if ($index !== false) {
                 $positions[] = $index;
