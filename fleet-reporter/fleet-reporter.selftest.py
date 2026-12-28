@@ -3255,8 +3255,9 @@ eq("GREEN (control): under the real 32 MiB bound the same run drops nothing", 0,
 # `spool_dropped_events` is a LOSS counter, and a line behind the bucket's delivery cursor already
 # reached the ingest (or was counted under its own loss counter when it was disposed of). The
 # defect counted every line of a dropped bucket, so a busy seat whose spool sat at its bound with
-# delivered history rendered `lossy` on every drop, with nothing lost. Each case writes a bucket
-# of DROP_N lines and a state.json naming that bucket's cursor, then drives the real drop path.
+# delivered history rendered `lossy` on every drop, with nothing lost. Each case has the flusher
+# write the seat's state.json, adds a bucket of DROP_N lines and that bucket's cursor in the site's
+# entry, then drives the real drop path.
 DROP_N = 5
 DROP_LINE = json.dumps({"v": 1, "t": "2000-01-01T00:00:00.000Z",
                         "e": {"kind": "tool.start", "event_id": "01K11548" + "0" * 18, "pad": "x" * 400}}) + "\n"
@@ -3268,10 +3269,11 @@ def drop_case(name: str, *, cursor_lines, path: str, reporter: Path = REPORTER) 
     s = seat(name, ingest=DEAD, enabled=(path == "hook"))
     age_s = 9 * 86400 if path == "flusher" else 7200
     b = time.strftime("%Y%m%d%H", time.gmtime(time.time() - age_s))
+    flush(s)
+    st = s.state()
     (s.spool / f"{b}.jsonl").write_text(DROP_LINE * DROP_N, encoding="utf-8")
-    st = {"seq_epoch": "01K11548STATE0000000000000", "next_seq": 1, "cursors": {}}
     if cursor_lines is not None:
-        st["cursors"][b] = len(DROP_LINE.encode("utf-8")) * cursor_lines
+        st["sites"]["default"]["cursors"][b] = len(DROP_LINE.encode("utf-8")) * cursor_lines
     (s.spool / "state.json").write_text(json.dumps(st), encoding="utf-8")
     if path == "flusher":
         flush(s, reporter=reporter)
@@ -3760,7 +3762,7 @@ eq("  … and every spooled event is sent again from byte 0, so nothing already 
 STATE_UNUSABLE = [("truncated mid-document", '{"seq_epoch":"trunc'),
                   ("empty", ""),
                   ("not JSON at all", "not json {{{"),
-                  ("JSON of the wrong shape (no next_seq)", '{"seq_epoch":"01K3T0000A5N7M2X9V4B6D0FGH"}'),
+                  ("JSON of the wrong shape (no `sites`)", '{"seq_epoch":"01K3T0000A5N7M2X9V4B6D0FGH"}'),
                   ("JSON null", "null")]
 RESET = ([0, 0], (1, [1, 1]), [["epoch_reset"], ["epoch_reset"]], 1)
 
@@ -3788,8 +3790,8 @@ if os.geteuid() == 0:
     skip("a state.json present but unreadable (EACCES) needs a non-root run: root reads a mode-000 file, "
          "so that branch was NOT measured, and that is not a pass")
 else:
-    t_eacces = unusable_state("reset-eacces", '{"seq_epoch":"01K3T0000A5N7M2X9V4B6D0FGH","next_seq":1}',
-                              unreadable=True)
+    # A state.json the flusher wrote for another seat: usable but for its mode, so the mode is what is measured.
+    t_eacces = unusable_state("reset-eacces", json.dumps(fs_lost.state()), unreadable=True)
     eq("a state.json present but UNREADABLE (mode 000, a non-ENOENT read error): a reset, exactly as a "
        "corrupt one", RESET, first_start_view(t_eacces))
 
