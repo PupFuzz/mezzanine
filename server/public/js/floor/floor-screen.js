@@ -94,7 +94,7 @@ import { LIVE, feedStatus, statusStrip } from './status-strip.js';
 import { failureRender } from '../wire/failure-render.js';
 import { buildScene, threshold } from './scene.js';
 import { EffectsInFlight, awayDesk, walkSide } from './in-flight.js';
-import { createCamera, fit, frameOn, glideMs, heldCameraActs } from '../wire/camera.js';
+import { bringIntoView, createCamera, fit, frameOn, glideMs, heldCameraActs, uncover } from '../wire/camera.js';
 import { TilesetLoader, namedTilesets } from './tileset.js';
 import { DoorViews } from './door-views.js';
 import { RoomClock } from './floor-layout.js';
@@ -344,11 +344,39 @@ export class FloorScreen {
      * @returns {{from: object, to: object, glide_ms: number}}
      */
     fitFloor() {
+        return this.#glideTo(fit(this.#camera));
+    }
+
+    /**
+     * One drawn desk brought into what `inset` leaves of the drawing, at the zoom the viewer has (`wire/camera.js`'s
+     * `bringIntoView()`), or `null` where the last frame draws no desk under `key`.
+     *
+     * @param {string} key a `keyOf()` key
+     * @param {{right?: number, bottom?: number}} inset CSS px of the drawing a card covers
+     * @returns {{from: object, to: object, glide_ms: number}|null}
+     */
+    focusDesk(key, inset) {
+        const desk = this.#lastDrawn?.scene?.desks.find((drawn) => drawn.key === key);
+
+        return desk === undefined ? null : this.#glideTo(bringIntoView(this.#camera, desk.box, inset));
+    }
+
+    /** The card a desk was brought out from behind has gone: the floor back in the whole drawing. */
+    uncover() {
+        return this.#glideTo(uncover(this.#camera));
+    }
+
+    #glideTo(camera) {
         const from = this.#camera;
 
-        this.#camera = fit(from);
+        this.#camera = camera;
 
-        return { from, to: this.#camera, glide_ms: glideMs(this.#options.reduce === true) };
+        return { from, to: camera, glide_ms: glideMs(this.#options.reduce === true) };
+    }
+
+    /** The composed building — `lobby/lobby-model.js`'s `floors()` — or `null` with no layout held. */
+    floors() {
+        return this.#composed();
     }
 
     /**
@@ -1500,6 +1528,9 @@ export function startFloorScreen(client, fetchImpl, clock, log, draw, options = 
         ...screen.cameraActs,
         camera: () => screen.camera,
         fitFloor: () => screen.fitFloor(),
+        focusDesk: (key, inset) => screen.focusDesk(key, inset),
+        uncover: () => screen.uncover(),
+        floors: () => screen.floors(),
         // § 4.5's elevator ride (card#11795): each synchronous, each answering `null` out of phase; the page
         // paints `rideView()` after each that answered.
         ride: () => screen.ride(),

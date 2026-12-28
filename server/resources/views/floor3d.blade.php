@@ -13,6 +13,7 @@
 @section('nav-here')<a id="nav-floor" aria-current="page" href="">Floor</a>@endsection
 
 @section('header')
+    @include('partials.attention')
     @include('partials.floor-header')
 @endsection
 

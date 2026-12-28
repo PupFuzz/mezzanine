@@ -3,6 +3,10 @@
 {{-- § 4.5's ride from a floor arrives here with the cab's snapshot held until the first drawn room (`layouts/app.blade.php`). --}}
 @section('document-attributes', 'data-ride-reveals')
 
+@section('header')
+    @include('partials.attention')
+@endsection
+
 @section('content')
     {{--
         THE LOBBY — `docs/design/FLOOR.md § 4.1`, Appendix B rows 9 and 24 (card#7341 step 9; card#12113).

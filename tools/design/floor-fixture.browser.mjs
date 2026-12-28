@@ -166,7 +166,7 @@ export async function draw(chrome, run, { w, h }) {
     if (unscripted.length > 0) throw new Error(`the page requested what the run scripts no response for: ${unscripted.join(', ')} (${JSON.stringify(await b.evaluate('window.__requests'))})`);
     // The picture is taken once two consecutive shots agree: art that is still arriving on a loaded host
     // is a picture of the host, and the clock is stopped, so a settled page draws the same bytes twice.
-    // Everything below the page's header: the strip, the notices and the drawing. The header's link pill
+    // Everything below the page's header: the notices, the drawing and the roster. The header's link pill
     // drew a handful of pixels differently between two loads of one run (measured: 30 pixels inside it,
     // nowhere else), and it carries nothing a fixture run decides.
     const clip = await b.evaluate(`(() => { const r = document.querySelector('header.app-header').getBoundingClientRect();

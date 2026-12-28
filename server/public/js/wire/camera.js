@@ -36,7 +36,8 @@
  * `surface` the drawing's size in CSS px; `bounds` the framed rect in scene px, `null` while nothing
  * is framed; `zoom` CSS px per scene px; `x`, `y` the scene point at the surface's top-left corner;
  * `fitted` whether the viewer has moved since the last fit; `view` the scene rect the surface shows,
- * which is what a painter sets as its `viewBox`.
+ * which is what a painter sets as its `viewBox`; and, only while a card covers part of the surface (`bringIntoView()`),
+ * `inset` the CSS px it covers.
  */
 
 /** One wheel notch's zoom factor — the reference's `1.18`. */
@@ -130,7 +131,9 @@ export function fit(camera) {
         return camera;
     }
 
-    return settle({ ...centredOn(camera, camera.bounds, fitZoom(camera.surface, camera.bounds)), fitted: true });
+    const { inset, ...bare } = camera;
+
+    return settle({ ...centredOn(bare, bare.bounds, fitZoom(bare.surface, bare.bounds)), fitted: true });
 }
 
 /**
@@ -148,6 +151,53 @@ export function focusOn(camera, rect) {
     const [low, high] = zoomRange(camera);
 
     return clamp({ ...centredOn(camera, r, Math.min(high, Math.max(low, fitZoom(camera.surface, r)))), fitted: false });
+}
+
+/**
+ * A rect brought into the part of the surface `inset` leaves uncovered — a card standing over it covers the rest: the same
+ * camera when the rect is already wholly there, and otherwise the rect centred in that part at the zoom the camera has.
+ * The camera keeps the inset, so the framed rect's edge may stand at the card's edge rather than behind the card, until
+ * the card goes (`uncover()`) or the viewer fits.
+ *
+ * @param {{x: number, y: number, w: number, h: number}} rect
+ * @param {{right?: number, bottom?: number}} inset  CSS px covered from each edge
+ */
+export function bringIntoView(camera, rect, { right = 0, bottom = 0 }) {
+    const seen = { x: camera.x, y: camera.y, w: (camera.surface.width - right) / camera.zoom, h: (camera.surface.height - bottom) / camera.zoom };
+
+    if (within(seen, rect)) {
+        return camera;
+    }
+
+    return clamp({
+        ...camera,
+        inset: { right, bottom },
+        x: rect.x + rect.w / 2 - seen.w / 2,
+        y: rect.y + rect.h / 2 - seen.h / 2,
+        fitted: false,
+    });
+}
+
+/** The card `bringIntoView()` made room for has gone: the framed rect back in the whole surface, at the zoom it has. */
+export function uncover(camera) {
+    if (camera.inset === undefined) {
+        return camera;
+    }
+
+    const { inset, ...bare } = camera;
+
+    return bare.zoom <= fitZoom(bare.surface, bare.bounds) ? fit(bare) : clamp(bare);
+}
+
+/**
+ * Whether `inner` lies wholly inside `outer`, both scene rects — to within a millionth of a scene px, so the arithmetic
+ * of a camera already on the rect never reads as a rect out of view.
+ */
+export function within(outer, inner) {
+    const e = 1e-6;
+
+    return inner.x >= outer.x - e && inner.y >= outer.y - e
+        && inner.x + inner.w <= outer.x + outer.w + e && inner.y + inner.h <= outer.y + outer.h + e;
 }
 
 /** The camera at `zoom` with the centre of `rect` at the surface's centre — the fit's and the focus's one centring. */
@@ -393,18 +443,20 @@ function clamp(camera) {
  * Where the clamp lets the view's top-left stand at the camera's zoom, per axis, as `[low, high]`: where
  * the view is smaller than the framed rect it stays on the rect, and where it is larger the rect stays
  * wholly inside it. The clamp's one statement, and `pan()`'s edge: a camera at `high` on an axis can pan
- * no further that way.
+ * no further that way. What a card covers (`inset`) lets the view go that much further, so the rect's far edge can be
+ * brought out from behind it.
  */
 function panRange(camera) {
     const b = camera.bounds;
-    const axis = (span, start, length) => {
+    const { right = 0, bottom = 0 } = camera.inset ?? {};
+    const axis = (span, start, length, covered) => {
         const a = start;
         const c = start + length - span;
 
-        return [Math.min(a, c), Math.max(a, c)];
+        return [Math.min(a, c), Math.max(a, c + covered / camera.zoom)];
     };
 
-    return [axis(camera.surface.width / camera.zoom, b.x, b.w), axis(camera.surface.height / camera.zoom, b.y, b.h)];
+    return [axis(camera.surface.width / camera.zoom, b.x, b.w, right), axis(camera.surface.height / camera.zoom, b.y, b.h, bottom)];
 }
 
 /**

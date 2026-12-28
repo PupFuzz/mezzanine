@@ -26,6 +26,8 @@ export class Element extends SvgNode {
 
     get ownerDocument() { return document; }
 
+    get parentElement() { return this.parentNode; }
+
     contains(node) { return node === this || this.children.some((child) => child.contains(node)); }
 
     remove() {
@@ -47,6 +49,10 @@ export function openPage({ page, root, http, resources }) {
     const home = new Element('a');
 
     Object.assign(page.get('floor').dataset, root);
+
+    if (page.get('floor-drawing').parentNode === null) {
+        new Element('div').append(page.get('floor-drawing'));
+    }
 
     globalThis.document = {
         title: 'Mezzanine — floor',

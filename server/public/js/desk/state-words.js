@@ -42,6 +42,17 @@ export const LABEL = Object.freeze({
     disabled: 'reporting disabled',
 });
 
+/** § 7.1's seven `unknown_reason` sentences — "one glyph, seven explanations". */
+export const UNKNOWN_REASON = Object.freeze({
+    no_data_yet: 'no data yet — this seat has never reported',
+    turn_aborted_calls: 'the last turn ended with calls aborted',
+    turn_killed_by_clear: 'the last turn was killed by a /clear',
+    turn_ended_with_session: 'the last turn ended with its session',
+    stalled_left_live: 'rate-limited, then the seat went quiet',
+    stalled_session_ended: 'rate-limited, then the session ended',
+    session_closed_turn_open: 'the session closed with a turn still open',
+});
+
 /** § 7.6's twelve `api_error_type` phrases — the plain words beside the raw value, never for it. */
 export const API_ERROR_PHRASE = Object.freeze({
     rate_limit: 'rate limit',
@@ -83,3 +94,38 @@ export function blockedLine(blockedSince) {
 
     return since === null ? null : `${LABEL.blocked} ${since}`;
 }
+
+/** The roster's word for each `render_state` (§ 4.2) — what a glance reads, where § 7.1's Label is the desk's full line. */
+export const GLANCE_STATE = Object.freeze({
+    working: 'working',
+    idle: 'finished',
+    blocked: 'needs you',
+    stalled: 'stuck',
+    unknown: 'unsure',
+    catching_up: 'catching up',
+    stale: 'gone quiet',
+    offline: 'away',
+    disabled: 'reporting off',
+});
+
+/** The roster's words that `render_state` alone does not decide. */
+export const GLANCE_UNCONFIRMED = "can't confirm";
+export const GLANCE_THINKING = 'thinking';
+export const GLANCE_NEVER_REPORTED = 'has not reported yet';
+
+/** The roster's line for each state whose words name no time. */
+export const GLANCE_LINE = Object.freeze({
+    unconfirmed: 'this page could not re-read this agent',
+    stalled: 'an error this page does not know',
+    unknown_no_reason: 'no reason was given',
+    unknown_reason: 'a reason this page does not know',
+    catching_up: 'catching up on older reports',
+    disabled: 'its reporter is switched off — the agent may still be working',
+});
+
+/** The badges the roster names; it counts every other. */
+export const GLANCE_BADGE = Object.freeze({
+    config_invalid: 'set-up problem',
+    fold_lag: 'running behind',
+    update_required: 'update needed',
+});

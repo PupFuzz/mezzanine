@@ -61,7 +61,7 @@ import { Building } from '../wire/building.js';
 import { AnimationSet } from '../wire/animation-set.js';
 import { correctedNowMs } from '../wire/duration.js';
 import { RoomClock } from '../floor/floor-layout.js';
-import { createCamera, fit, focusOn, frameOn, glideMs, heldCameraActs, unframe } from '../wire/camera.js';
+import { createCamera, fit, focusOn, frameOn, glideMs, heldCameraActs, unframe, within } from '../wire/camera.js';
 import { failureRender } from '../wire/failure-render.js';
 import { Ride, LOBBY_STOP } from '../wire/ride.js';
 import { statusStrip } from '../floor/status-strip.js';
@@ -397,17 +397,6 @@ export class LobbyScreen {
             this.#camera = camera;
         });
     }
-}
-
-/**
- * Whether `inner` lies wholly inside `outer`, both scene rects — to within a millionth of a scene px, so the arithmetic
- * of a camera already on the rect never reads as a rect out of view.
- */
-function within(outer, inner) {
-    const e = 1e-6;
-
-    return inner.x >= outer.x - e && inner.y >= outer.y - e
-        && inner.x + inner.w <= outer.x + outer.w + e && inner.y + inner.h <= outer.y + outer.h + e;
 }
 
 /**

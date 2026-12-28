@@ -1707,7 +1707,9 @@ part of a page, and this is the list of the others, in the order the page shows 
 *Mezzanine*, a link to the lobby; the **nav**, whose items are *Lobby*, on a floor page the floor itself by
 its name (*Floor* until the script has the name), and *Admin* for an account that may operate, the current
 page's marked `aria-current="page"`; the page's `<h1>`, its title, kept for assistive technology and not
-drawn; on a floor page the **health line** ([§ 5.5](#55-the-clients-own-narration)); and the **account menu**, a
+drawn; the **count of who needs a person**, on the lobby and the floor pages
+([§ 4.4](#44-routes-and-what-each-one-fetches)'s *the tab title*); on a floor page the **health line**
+([§ 5.5](#55-the-clients-own-narration)); and the **account menu**, a
 native `<details>` under the signed-in address that opens with no script — *Second factor confirmed*,
 *Recovery codes and authenticator*, *Remembered browsers* and *Sign out*. The nav and the account menu are
 drawn only for an account whose second factor is enrolled, which is the `mfa` middleware's own check, so the
@@ -1730,27 +1732,78 @@ while its condition holds; the **camera row** — the floor's name, and the came
 at fit; the **drawing**; the **gesture hint** under it — one line, *scroll to pan · ctrl+scroll or pinch to
 zoom · drag to pan · arrows · + −* (*drag to pan · pinch to zoom* in a narrow window), offered with the
 camera's controls and hidden while the camera frames nothing, its row's height kept either way (card#11045
-PR-B, [§ 4.5](#45-the-viewport-rule-and-the-camera)); and below it **the sections — the desks, the overflow, the coordination
-threads and this page's event log — each a `<details>` closed by default** (the operator's ruling on
-card#11045). The drill-down ([§ 4.3](#43-the-desk-drill-down-panel)) is a card over the room, below the
+PR-B, [§ 4.5](#45-the-viewport-rule-and-the-camera)); the **roster** (below), whose last part is the desks as
+text; and after it **the sections — the overflow and this page's event log — each, like the desks, a
+`<details>` closed by default** (the operator's ruling on card#11045). The drill-down ([§ 4.3](#43-the-desk-drill-down-panel)) is a card over the room, below the
 camera row, so everything the page says above the room stays in view while it is open; the sign-in prompt is a card centred on
-the window; neither is inside one of those sections. **The drawing's height is ALL the viewport's height
-the chrome shown above it leaves**, never under a floor and with no ceiling: the header, the chrome, the
-drawing and its hint line fill the window, and while the drawing is above its 320 px minimum the first
-section starts exactly at the window's bottom edge, one scroll away. The 56 px of the first section that
-stood in view until card#15935 is gone because the room is what the page is for and gains that height, and
-the sections are the text form of what the drawing shows. A ceiling left a tall window's
+the window; neither is inside one of those sections. **The drawing and the roster's dock share ALL the viewport's
+height the chrome shown above them leaves**, the drawing never under a floor and with no ceiling: the header,
+the chrome, the drawing, its hint line and the dock fill the window, and while the drawing is above its 320 px
+minimum the desks' summary starts exactly at the window's bottom edge, one scroll away. Opening a section
+lengthens the page and never shrinks the drawing. A ceiling left a tall window's
 remaining height empty between the room and the sections (card#11045 review r1);
 that figure and the palette are `server/public/css/mezzanine.css`'s, the one stylesheet the
 layout links, and the camera's surface is the drawing's own box, re-read whenever the chrome above it
 changes ([§ 12](#12-every-number-and-where-it-comes-from)'s reference-viewport row says which surface
 its figure is). Only the chrome reflows in a narrow window; the drawing is the same at every size.
 `tools/design/floor-chrome.browser.mjs`, run by hand (not wired in CI: `tools/design/README.md`), renders this view
-under that sheet across a sweep of window sizes and reds on any gap between the drawing, the hint's row and
-the first section, a hint row that is not its 24 px, a first section that does not start at the window's bottom edge, a drill-down over the camera row, an open
-account menu past the window's edge at any width of its sweep, on this page or the lobby, the health line's pill or
-open readings past it or cut on either floor route, a problem line cut in a phone's window, or a drawing
-narrower than the page; `--selftest` plants each in a copy of the sheet and watches it red.
+under that sheet across a sweep of window sizes, in each of the roster's docks, and reds on any gap between the
+drawing, the hint's row, the dock and the first section, a hint row that is not its 24 px, a dock that is not the size
+it was chosen by, a card whose lines run out of it, a first section that does not start at the window's bottom edge or
+that shrinks the drawing when it opens, a drill-down over the camera row, an open account menu past the window's edge at
+any width of its sweep, on this page or the lobby, the count of who needs a person, its list, the health line's pill or
+its open readings past it, the health line cut on either floor route, a problem line cut in a phone's window, or a
+drawing narrower than the room the dock leaves it; `--selftest` plants one defect for each check in a copy of the sheet
+and watches that check red.
+
+**The roster** (card#15935; `server/public/js/desk/roster.js`, on both floor routes) lists every agent on the floor as a
+card, those that need a person first, so that who is asking is read without searching the room. It lists the agents the
+desks' text list holds ([§ 4.5](#45-the-viewport-rule-and-the-camera)). Its header counts them — *2 need a person · 6 on
+this floor*, or *6 on this floor* with nobody asking and while the picture is not current
+([§ 4.4](#44-routes-and-what-each-one-fetches)); with no layout held, *6 in the building*.
+
+**The order:** agents asking (`blocked`), the longest asking first by `blocked_since`; then stuck (`stalled`), the
+longest silent first by `activity.last_received_at`; then every other agent in the floor's desk order. Ties go to the
+seat's key. `blocked_since` is the seat's clock: comparing two of them orders the list, and no duration is taken from
+one ([§ 2.4](#24-the-clock-and-every-age-on-the-page)).
+
+**A card** holds the agent's name, its state in a word, its task, what it is doing and for how long, and its flags. Its
+dot and its chip are the state's own colour ([§ 10.4](#104-the-art-direction-as-a-specification)'s chip fills), and
+the chip's word says the same:
+
+| What the page holds, first match wins | The chip | The line |
+|---|---|---|
+| the page could not re-read the seat ([§ 2.3](#23-membership-a-seat-or-an-install-the-client-does-not-hold) row 5) | *can't confirm* | *this page could not re-read this agent* |
+| `working`, its turn open and no call in it | *thinking* | *last activity 4s ago* |
+| `working` | *working* | its step's words ([§ 5.1](#51-the-desk)) and *2m 05s*, *running for 2m 05s* where the step has none; with no call open, *last activity 4s ago* |
+| `idle` | *finished* | *last activity 42m ago* |
+| `blocked` | *needs you* | *needs you since 14:31 · last activity 12m ago* |
+| `stalled` | *stuck* | the error's phrase ([§ 7.6](#76-the-three-remaining-member-sets-published-so-membership-is-testable)) and *last activity 11m ago*; *an error this page does not know* for any other |
+| `unknown` | *unsure* | the reason's sentence ([§ 7.1](#71-the-render-per-state)); *no reason was given*, or *a reason this page does not know* |
+| `catching_up` | *catching up* | *catching up on older reports* |
+| `stale` | *gone quiet* | *not heard from for 2h 06m* |
+| `offline`, no report of its ever received | *has not reported yet* | none |
+| `offline` | *away* | *not heard from for 2h 06m* |
+| `disabled` | *reporting off* | *its reporter is switched off — the agent may still be working* |
+| any other value | *unrecognised* | none |
+
+The task is the seat's own `task.title`, whatever its state, and *No task reported* where there is none: an agent that
+went quiet in the middle of a task still names it. **The flags** are *⚑ context 91 % full* and *⚑ a call running 40m
+12s*, by the lobby's own two thresholds ([§ 4.1](#41-the-lobby--the-building-summary)'s attention line) and never on an
+agent the page could not re-read; *⚑ set-up problem* (`config_invalid`), *⚑ running behind* (`fold_lag`) and *⚑ update
+needed* (`update_required`); and *⚠ +N* for every other badge the seat carries.
+
+**Where it stands** is the page's choice of three docks, whichever lets the camera draw the floor largest at fit — a
+row of cards **under** the drawing, 148 px high; a one-line **strip** under it, 64 px high; or a column **beside** it,
+300 px wide
+([§ 12](#12-every-number-and-where-it-comes-from)'s *Roster docks*); the earlier of the three where two draw it alike.
+The choice is made over the box the drawing and the roster share, which no dock changes, so it cannot chase itself.
+Under 700 px, and on a page that draws no floor, the roster is a **list** down the page under the drawing, the drawing
+leaving the first card in the window. The strip's cards hold the name, the state and for how long; every other dock
+holds the whole card. The column and the list group the cards under *Needs a person*, *Working*, *Resting* and *Away*.
+
+Pressing a card opens the desk's drill-down ([§ 4.3](#43-the-desk-drill-down-panel)) and brings the desk into view beside
+it ([§ 4.5](#45-the-viewport-rule-and-the-camera)); opening it in a new tab is the link's own.
 
 ### 4.3 The desk drill-down panel
 
@@ -1813,8 +1866,8 @@ yet* — keeps its label.
 **The panel and the keyboard** (`drilldown/panel-focus.js`, on both floor routes). Selecting a desk moves
 focus to the panel itself, so its heading is what is read and the next Tab is its first control. Closing
 it — its button, **Escape** wherever on the page focus is, or the desk's retirement — hands the focus the
-panel held back to where the desk was opened: its row, for one opened from the list
-([§ 4.5](#45-the-viewport-rule-and-the-camera)), and otherwise, or with the row gone, the drawn desk. With
+panel held back to where the desk was opened: its card, for one opened from the roster ([§ 4.2](#42-the-floor)); its row, for
+one opened from the list ([§ 4.5](#45-the-viewport-rule-and-the-camera)); and otherwise, or with the row gone, the drawn desk. With
 no desk drawn, focus goes to the drawing, and on a floor nothing draws to the list's own disclosure. A
 page loaded on a desk's address keeps focus where the browser put it. The panel
 is **not modal**: nothing holds focus in it, and a reader who has gone back to the drawing is left there by
@@ -1908,8 +1961,15 @@ then. The count is a claim about now, so it is shown only while the picture is c
 The 45 s is [§ 9](#9-failure-paths-and-their-observables) F1's bound, on two clocks. In `polling` it is measured
 from the server's own times to [§ 2.4](#24-the-clock-and-every-age-on-the-page)'s corrected clock; the silence
 `connecting` asks about is the time since this page last heard the stream, or first opened it, read on the browser's
-clock alone. `wire/needs-person.js` holds the two tests and is the only module that writes the title
-([§ 13](#13-decisions-taken-revisable-at-review) row 123).
+clock alone.
+
+**The header's count.** The same agents stand in the page header as *2 need you* (*1 needs you*), which opens the list of
+them, each with its floor and linked to its desk there, in the roster's order ([§ 4.2](#42-the-floor)). It is hidden
+wherever the title shows no count, and with nobody asking. While no layout is held the page cannot say where an agent's
+desk is, and an entry is its name alone. `floor/attention.js` reads who needs a person off the page's client once, for the
+title, this list and the roster; `wire/needs-person.js` holds the two tests and is the only module that writes the title,
+its number and the list's being the length of one array ([§ 13](#13-decisions-taken-revisable-at-review) rows 123 and
+126).
 
 Deep-linking to a floor or a desk on a cold start runs the whole of
 [§ 2.2](#22-connect-snapshot-deltas) first — the snapshot is the client's only complete population, and
@@ -1962,7 +2022,7 @@ floor segment now names another floor opens that floor and reads this notice (op
   draws that text at 1,280 × 800. That row's figure is the size the measurement is taken at, and no
   minimum.
 - **The desks are also given as text, below the drawing, at every size — the floor page's list view**,
-  in the first of the sections below the room, a `<details>` closed by default and reached as a
+  the roster's last part ([§ 4.2](#42-the-floor)), a `<details>` closed by default and reached as a
   disclosure by its heading's words ([§ 4.2](#42-the-floor)'s chrome list; the operator's ruling on
   card#11045):
   one row per seat **of the floor drawn above it** — every seat at a drawn desk, and every seat in the
@@ -2000,6 +2060,13 @@ floor segment now names another floor opens that floor and reads this notice (op
   causing message, which [§ 6.1](#61-the-rule-and-what-a-loop-is-allowed-to-mean) forbids, and the
   reason to pin it here rather than leave it obvious is that a zoom transition is the single most
   natural thing to add to a table of animations it does not belong in.
+  **Bringing a desk into view** is a move of the same kind: a roster card's press ([§ 4.2](#42-the-floor)) puts its desk
+  in the part of the drawing the drill-down leaves uncovered — nothing moves for a desk already wholly there; otherwise the
+  desk goes to that part's middle, or as near it as the room's edge allows, at the zoom the viewer has. While the
+  drill-down is open the room may slide that much further than its edge, and closing it puts the room back in the whole
+  drawing. On a page too narrow for a dock ([§ 4.2](#42-the-floor)) the drill-down covers the drawing and nothing moves. On
+  the 3-D floor the eye and its target move together, so the angles and the distance stay, and closing leaves
+  the view where it is.
   ⚠ **Retired 2026-11-20 with the building view** ([§ 13](#13-decisions-taken-revisable-at-review) row 118) — **The building view's 3-D camera was the same viewer's head, and it rested at one of two poses** (card#13033;
   the operator's answer A of 2026-11-09 to the plan's review, [§ 14](#14-open-questions-for-the-review-loop) item
   49): the **overview** — the whole building from the home camera, **50°** from vertical at the distance that fits
@@ -3341,8 +3408,9 @@ picture that is not current with nothing else to explain it. The pill counts the
 **The notices, in order:** *Floor loaded — waiting for live updates*; *Live updates are down — checking every 10
 seconds, last read 14:31:05*; *Reconnecting — last read 14:31:05*; *Live · state is running behind*
 (`fleet.fold: "lagging"`); *Live · the agent count does not match* ([§ 4.1](#41-the-lobby--the-building-summary)'s
-discrepancy, whose full sentence is a reading); *Live · some pictures failed to load*
-([§ 9](#9-failure-paths-and-their-observables) F14); and *Live · Database: `value`*, under the indicator's plain
+discrepancy, whose full sentence is a reading); *Live · a room map failed to load*, beside the room's own notice;
+*Live · the 3-D floor could not be drawn*, on the 3-D route beside the stage's statement; *Live · some pictures failed to
+load* ([§ 9](#9-failure-paths-and-their-observables) F14); and *Live · Database: `value`*, under the indicator's plain
 name, for a value of `db`, `fold` or `sweep` the page does not know, whose dot is never *ok*.
 
 **What is not evaluated.** While the picture is `connecting`, nothing: a page load is not a list of failures.
@@ -5275,8 +5343,8 @@ authored map does:
     intern stand at their own tables at once without touching. The office's bookcase and plant move to the new wall, and the nook's lamp, armchair,
     cushions, book pile and plants move down the strip under the corner. **Cost:** at the camera's fit in a
     width-bound window the room is drawn about 6 % smaller (1,672 ÷ 1,784). At § 12's reference viewport the floor
-    page's fit was HEIGHT-bound at 0.6701 when this was weighed (the drawing 579 px high; card#15935 made it 676 and
-    the fit width-bound), so there it cost nothing; a window whose width binds the fit pays the 6 %.
+    page's fit was HEIGHT-bound at 0.6701 when this was weighed (the drawing 579 px high; card#15935 made it 612
+    and the fit 0.7083, height-bound still), so there it cost nothing; a window whose width binds the fit pays the 6 %.
   - **Option B:** the grid grown downward instead — 1,672 × 808 — and the corner laid along the front edge under
     slot 6, the nook untouched. It costs nothing at a width-bound fit and puts the tables along the room's front
     edge rather than in a corner; a height-bound fit pays the same 6 % the other way.
@@ -5804,7 +5872,7 @@ elevator at `clear`, and desk 3's route to the threshold the one length that mov
 - **Option D — the grid grown downward, 1,784 × 808, the nook along the front edge.** § 6.6 item 3's Option B shape:
   the nook's every piece re-laid in a 141 px front strip under the bottom row, the door at the right strip's foot as
   in A. Not measured; the arithmetic is the 2026-11-02 Option B's. **Cost:** at § 12's reference viewport the floor's
-  fit was HEIGHT-bound when this was weighed (0.6701, until card#15935), so the room draws `696 ÷ 808`, about
+  fit was HEIGHT-bound when this was weighed (0.6701; 0.7083 since card#15935), so the room draws `696 ÷ 808`, about
   14 % smaller, on every reference-sized window, and every room drawn from the default grows 112 px on a planned
   floor (the overlap clause of § 12's *The shipped default's grid* applies a third time).
 - **Option E — no door on the default.** The request unmet on the one floor every unauthored room renders, until an
@@ -9089,7 +9157,7 @@ every other desk's box by AT-D3-20 *(b)*, and that box includes the new art.
   | `aimla-impl-2`, `idle`, dimmed | *finished — nothing done for 1m 23s* | 9 | 13 | 15 | **17** | 20 |
 
   At card#11046's fit the role drew at about 6.5 CSS px (8 × 1,280 ÷ 1,576), under the facts' 8.1; at card#12446's 7 px on
-  card#12444's taller room the camera's fit (0.7175, § 12's viewport row) draws it at about 5.0 CSS px, under the facts' 7.2 — the operator asked
+  card#12444's taller room the camera's fit (0.7083, § 12's viewport row) draws it at about 5.0 CSS px, under the facts' 7.1 — the operator asked
   for smaller to show more, and the measurement is what says how much smaller still reads. The role is
   measured, cut with the mark and drawn in its own font through `fit()` and the page's measurer exactly as the
   name role is, and the suite's measurer states its glyph width as it does the other two
@@ -12926,7 +12994,9 @@ and what would re-derive it. **Measured** = produced by evaluating a function th
 | **The flag** | **⚠ +N** | **Chosen** — the operator's ruling of 2026-10-02 (Q0 a); N is defined once, in [§ 5.1](#51-the-desk)'s *the glance set*, and re-derived by `TheNewDeskKeepsEveryLeafTest` | [§ 5.1](#51-the-desk) |
 | **Nameplate type size** | **13 px** bold, on a **16 px** line | **Chosen** — the operator's ruling of 2026-10-02 on card#11058 Q2, which accepted the nameplate at 13 px bold as a second measured type role: `server/public/js/floor/desk-layout.js`'s `FONT_NAME` / `LINE_NAME`, the name role of its `TYPE_ROLES`. The nameplate is the one string in it — measured, cut with the mark and centred on its plate in it by `fit()`, and drawn in it by the painter — and every other desk string is the fact role (`FONT`, 10 px). The page's measurer answers per role (`server/public/js/floor/painter.js`'s `measurer()`), and the suite's measurer measures each role at the glyph width its fixture states (`server/tests/Feature/Support/harness-measurer.mjs`). `TheCameraMovesTheViewerAndNeverTheFleetTest` re-derives the CSS size the viewport row below states from `FONT_NAME` ⚠ **Since row 20 a third role joins them**, the screen role at 8 px for the screen's text alone (§ 12's *Screen type size* row, [§ 10.6](#106-themes--a-floors-design-and-the-house-theme)), so *every other desk string is the fact role* becomes every string but the nameplate and the screen's text | [§ 5.1](#51-the-desk) |
 | **Fold-lag fade** | **0.5** opacity, on the art of a desk badged `fold_lag`; every fact outside it | **Chosen** (card#12346) — the operator's ruling of 2026-10-25: *"when a "fold_lag" occurs, that desk has lines drawn across. That is distracting. I would like the lines removed. Think of a different non-distracting way to indicate the lag. For example, the character could become semi-transparent?"* Half strength is plainly see-through beside a healthy desk at a glance while the pose stays readable, and it is not § 7.3's dark 0.45 or dimmed 0.72, which lower a whole desk, facts included. `server/public/js/floor/desk-layout.js`'s `FOLD_LAG_OPACITY`; `TheNewDeskKeepsEveryLeafTest` holds that constant to this row and reads the figure on what the painter drew | [§ 7.4](#74-the-frozen-fold-is-the-one-that-could-look-healthy) |
-| Floor reference viewport | **1,280 × 800 CSS px** | **Chosen** — the window size the camera's fit is measured at, and **no minimum**: the floor is drawn at every viewport size and the viewer pans and zooms it ([§ 4.5](#45-the-viewport-rule-and-the-camera), the operator's ruling of 2026-10-01 on card#7341, which removed the capability floor this row stated until then — below this size the route served the list view instead of the map). The measurement below is what this row is for now: how small the room's text is at fit in a common laptop window, and so how far a viewer zooms in to read it. ⭐ **The input this row was waiting on:** since [Appendix B](#appendix-b--what-an-implementer-builds-from-this) row 14's slice B a desk's slot is the measured furniture box and the room it stands in a measured grid (the two rows above); the desk sprite measured on 2026-09-12 retired with the bridge tileset at row 22. **Since card#11045 (the operator's ruling of 2026-10-01) the shipped default is sized so that this window shows its room legibly at fit:** it lays its slots in **2 rows of 3 furniture boxes: 3 × 440 px = 1,320 px** of desk across, on a grid **1,784 px wide** whose 96 px left strip and 208 px right strip hold the scenery and the snack corner and whose 80 px aisles hold a walker (card#12749 widened the right strip; card#12444; 1,576 px with 32 px aisles until card#12444 and 1,672 px until card#12749) — wider than this viewport by about two-fifths — so at this viewport the camera's fit zoom is **1,280 ÷ 1,784 ≈ 0.72** over the bare grid, width-bound. ⚠ The bold figures are prose, and every one of them is RE-DERIVED: `tools/design/verify-floor.py` (G8) recomputes the rows, the boxes per row, the product, the grid width and the zoom from `resources/floor/default.tmj`, `resources/floor/furniture-box.js` and this row's own viewport on every run, so this cell can drift from the map only by that gate going red — a claim this cell made before it was true (PR #232 round 1, MAJOR-2). Until card#11045 the default laid two rows of six on a 3,024 px grid, fitted at 0.42 and drew its text at 4.2 CSS px, which no viewer reads without zooming in; before slice B this cell said 1,608 px, on the sprite pitch and re-derived by no run — card#7341's review N-7. ⭐ **Measured by [Appendix B](#appendix-b--what-an-implementer-builds-from-this) row 15's camera, on the page's own surface (card#11045 PR-E).** The floor page gives the camera `#floor-drawing`'s own box (card#11045 PR-A; `server/public/js/floor/floor-page.js`'s `surface()`): the window's width by the height the page chrome above and below the drawing leaves — the header, the status strip, the camera row and the hint's row, with no notice shown. So on the page at this viewport the drawing is **1,280 × 676 CSS px**, which `tools/design/floor-chrome.browser.mjs` measures on the rendered page and reds when it is not this figure. Entered at that surface over the shipped default with `fx-snapshot-4`'s seats, the camera's fit at this viewport is **0.7175** — it frames the scene's whole extent, the band over the grid, and the WIDTH binds; it was 0.6701, height-bound, while the drawing was 579 px high (card#15935 gave it the 56 px the sections below had shown in and the 41 px of the status strip's row), and 0.8122, width-bound, on the 1,576 × 544 px grid before card#12444's taller re-lay — and at that fit it draws the scene's 10 px text — the facts' text at **7.2 CSS px**: the chip, the facts column and the badges — and the nameplate's 13 px name role at **9.3 CSS px** (the operator's ruling of 2026-10-02 on card#11058 Q2: the nameplate is the one string in a second measured type role, the *Nameplate type size* row above). **Method, re-run on every build:** `Tests\Feature\Floor\TheCameraMovesTheViewerAndNeverTheFleetTest` enters the route with the camera's surface at the page surface this row states (its `camera_page` run, held to the figure above), reads the camera's zoom on the first frame that draws the floor, multiplies it by the font size of each type role `server/public/js/floor/desk-layout.js` declares — `FONT` for the facts, `FONT_NAME` for the nameplate — and reds when any bold figure here is not what the camera measures. ⚠ **The page surface is a browser's to measure, and no browser runs on the build host:** `floor-chrome.browser.mjs` is run by hand, so a change to the page chrome that moves the drawing's height reds there and not in CI, and this row is re-measured when it does. **What it settles:** at fit on a laptop window the room's text is drawn at about seven-tenths of the 10 px the scene draws it at (four-fifths until card#12444's taller desks and second row of interns grew the room) — ⚠ small enough that a viewer may zoom in to read the facts, which the six-desk default was sized to spare them; the operator was told the desk area grows taller for the second row (ruling D, decision 83), and the rulings of decision 84 took back 20 px of it. A wider room, or a smaller window, is read by ZOOMING IN, which [§ 4.5](#45-the-viewport-rule-and-the-camera)'s camera gives at any window size: at zoom 1 the text is at its own 10 px and the view spans the window's own size in scene px. That is why the ruling of 2026-10-01 on card#7341 left no minimum to set: a smaller window shows less of the room at a legible zoom, and the viewer pans to the rest. Row 22's theme draws into the box's own rects (card#11046), so it moved neither the box, the scene's text size nor the fit. **What re-derives it:** the method above, re-run on every build; moving the reference size itself carries no rule and only moves where the measurement is taken | [§ 4.5](#45-the-viewport-rule-and-the-camera) |
+| Floor reference viewport | **1,280 × 800 CSS px** | **Chosen** — the window size the camera's fit is measured at, and **no minimum**: the floor is drawn at every viewport size and the viewer pans and zooms it ([§ 4.5](#45-the-viewport-rule-and-the-camera), the operator's ruling of 2026-10-01 on card#7341, which removed the capability floor this row stated until then — below this size the route served the list view instead of the map). The measurement below is what this row is for now: how small the room's text is at fit in a common laptop window, and so how far a viewer zooms in to read it. ⭐ **The input this row was waiting on:** since [Appendix B](#appendix-b--what-an-implementer-builds-from-this) row 14's slice B a desk's slot is the measured furniture box and the room it stands in a measured grid (the two rows above); the desk sprite measured on 2026-09-12 retired with the bridge tileset at row 22. **Since card#11045 (the operator's ruling of 2026-10-01) the shipped default is sized so that this window shows its room legibly at fit:** it lays its slots in **2 rows of 3 furniture boxes: 3 × 440 px = 1,320 px** of desk across, on a grid **1,784 px wide** whose 96 px left strip and 208 px right strip hold the scenery and the snack corner and whose 80 px aisles hold a walker (card#12749 widened the right strip; card#12444; 1,576 px with 32 px aisles until card#12444 and 1,672 px until card#12749) — wider than this viewport by about two-fifths — so at this viewport the camera's fit zoom is **1,280 ÷ 1,784 ≈ 0.72** over the bare grid, width-bound. ⚠ The bold figures are prose, and every one of them is RE-DERIVED: `tools/design/verify-floor.py` (G8) recomputes the rows, the boxes per row, the product, the grid width and the zoom from `resources/floor/default.tmj`, `resources/floor/furniture-box.js` and this row's own viewport on every run, so this cell can drift from the map only by that gate going red — a claim this cell made before it was true (PR #232 round 1, MAJOR-2). Until card#11045 the default laid two rows of six on a 3,024 px grid, fitted at 0.42 and drew its text at 4.2 CSS px, which no viewer reads without zooming in; before slice B this cell said 1,608 px, on the sprite pitch and re-derived by no run — card#7341's review N-7. ⭐ **Measured by [Appendix B](#appendix-b--what-an-implementer-builds-from-this) row 15's camera, on the page's own surface (card#11045 PR-E).** The floor page gives the camera `#floor-drawing`'s own box (card#11045 PR-A; `server/public/js/floor/floor-page.js`'s `surface()`): the window's width by the height the page chrome above and below the drawing leaves — the header, the camera row, the hint's row and the roster's dock, with no notice shown. So on the page at this viewport the drawing is **1,280 × 612 CSS px**, the roster `strip` ([§ 4.2](#42-the-floor)), which `tools/design/floor-chrome.browser.mjs` measures on the rendered page and reds when it is not this figure. Entered at that surface over the shipped default with `fx-snapshot-4`'s seats, the camera's fit at this viewport is **0.7083** — it frames the scene's whole extent, the band over the grid, and the HEIGHT binds, just under the 0.7175 its width would allow; it was 0.6701 while the drawing was 579 px high (card#15935 gave it the 56 px the sections below had shown in and the 41 px of the status strip's row, and took back the 64 px of the roster's strip), and 0.8122, width-bound, on the 1,576 × 544 px grid before card#12444's taller re-lay — and at that fit it draws the scene's 10 px text — the facts' text at **7.1 CSS px**: the chip, the facts column and the badges — and the nameplate's 13 px name role at **9.2 CSS px** (the operator's ruling of 2026-10-02 on card#11058 Q2: the nameplate is the one string in a second measured type role, the *Nameplate type size* row above). **Method, re-run on every build:** `Tests\Feature\Floor\TheCameraMovesTheViewerAndNeverTheFleetTest` enters the route with the camera's surface at the page surface this row states (its `camera_page` run, held to the figure above), reads the camera's zoom on the first frame that draws the floor, multiplies it by the font size of each type role `server/public/js/floor/desk-layout.js` declares — `FONT` for the facts, `FONT_NAME` for the nameplate — and reds when any bold figure here is not what the camera measures. ⚠ **The page surface is a browser's to measure, and no browser runs on the build host:** `floor-chrome.browser.mjs` is run by hand, so a change to the page chrome that moves the drawing's height reds there and not in CI, and this row is re-measured when it does. **What it settles:** at fit on a laptop window the room's text is drawn at about seven-tenths of the 10 px the scene draws it at (four-fifths until card#12444's taller desks and second row of interns grew the room) — ⚠ small enough that a viewer may zoom in to read the facts, which the six-desk default was sized to spare them; the operator was told the desk area grows taller for the second row (ruling D, decision 83), and the rulings of decision 84 took back 20 px of it. A wider room, or a smaller window, is read by ZOOMING IN, which [§ 4.5](#45-the-viewport-rule-and-the-camera)'s camera gives at any window size: at zoom 1 the text is at its own 10 px and the view spans the window's own size in scene px. That is why the ruling of 2026-10-01 on card#7341 left no minimum to set: a smaller window shows less of the room at a legible zoom, and the viewer pans to the rest. Row 22's theme draws into the box's own rects (card#11046), so it moved neither the box, the scene's text size nor the fit. **What re-derives it:** the method above, re-run on every build; moving the reference size itself carries no rule and only moves where the measurement is taken | [§ 4.5](#45-the-viewport-rule-and-the-camera) |
+| **Roster docks** | under the drawing: **148 px** high; the strip: **64 px** high; beside the drawing: **300 px** wide | **Chosen** (card#15935) — 148 px holds the roster's header, one row of 76 px cards (a name, a task and a line of two) and a scroll bar; 64 px holds one 44 px line of cards; 300 px holds a card's name beside its chip. `server/public/js/desk/roster.js`'s `DOCKS`, over which its `dockFor()` picks the one that lets the camera draw the floor largest at fit, and `server/public/css/mezzanine.css`'s `.floor-shared` rows; `TheRosterPutsWhoNeedsAPersonFirstTest` holds the pick and `tools/design/floor-chrome.browser.mjs` the drawn sizes. **On the shipped default's floor**, whose extent is 1,784 × 864 px, over the header, the camera row and the hint's row, 124 px: a 1,400 × 1,000 window takes the dock under the drawing, 1,440 × 900 and the reference viewport the strip, 1,366 × 657 the dock beside | [§ 4.2](#42-the-floor) |
+| **Narrow floor page** | under **700 px** | **Chosen** (card#15935) — no floor drawn that narrow has text readable at fit, so no dock is worth choosing for the drawing's size and the roster is a list; the health line shortens to one word at the same width ([§ 5.5](#55-the-clients-own-narration)). `server/public/js/desk/roster.js`'s `NARROW_PX` | [§ 4.2](#42-the-floor) |
 | **Seeded appearance dimensions** | the rows of [§ 10.4](#104-the-art-direction-as-a-specification)'s table | **Derived** — the creature generator's own closed lists, its one home; no check compares the two. ⚠ **No figure for the space's size**: until card#11046 this table carried *10* dimensions, a space of *8,064,000* and a birthday estimate of *1 in 6,583* at 50 seats — the pixel reference's, retired with it. § 10.4 says why none replaces them | [§ 10.4](#104-the-art-direction-as-a-specification) |
 | **Full-drawing collisions** | **0** on the committed roster, **0** on the synthetic 50-seat roster | **Measured** at the generator's build, not re-measured by any check, two keys colliding when the frame document each is drawn in — a seat's standing frame, an intern's chibi frame — is byte-identical. A threshold, not a tally: it is the acceptance § 10.4 states | [§ 10.4](#104-the-art-direction-as-a-specification) |
 | **Species distinctness bar** | too close at silhouette IoU **0.82** or more AND colour-layout ΔE **10** or less, over every pair of species (card#12842; card#12796 held only the pairs with a species it added) | **Chosen** (card#12796, [decision 105](#13-decisions-taken-revisable-at-review); widened to every pair by [decision 113](#13-decisions-taken-revisable-at-review)) — a margin outside the one pair the operator named: dev's pumpkin (`afacf5ce`) beside the hedgehog measures IoU 0.838 and ΔE 7.8, and the bar sits 0.02 under the one and about a quarter over the other, so that pair is flagged and a twin (IoU 1, ΔE 0) is. **What re-derives it:** `node tools/characters/distinct.browser.mjs --selftest`, which prints the planted pair's figures on every run and reds if the bar stops flagging it; a pair the operator names as alike that the bar clears, or one named distinct that it flags | [§ 10.4](#104-the-art-direction-as-a-specification) |
@@ -13138,6 +13208,7 @@ review can reverse it deliberately rather than discover it later.
 | 123 | **Decided and built 2026-12-28 — card#15935: the browser tab's title counts the agents that need a person, asking (`blocked`) and stuck (`stalled`) alike, and shows the count only while the page's picture is current** ([§ 4.4](#44-routes-and-what-each-one-fetches)'s *the tab title*) | **(A)** count asking alone — a stuck agent does nothing more until somebody looks, so it would wait unseen; **(B)** count `idle` too — it is an agent's normal resting state, so the number would stay above zero overnight; **(C)** keep the last count while the feed is down | a tab title is read while the page is not, so a number in it has to be true now; with the stream down the client still reads a full snapshot every few seconds, so polling keeps the count | a request a person approved a moment ago still counts until it resolves ([D2 § 4.11](FLEET-STATE.md#411-the-step--what-the-main-agents-latest-command-is)) |
 | 124 | **Decided and built 2026-12-28 — card#15935: every page has one header, holding the brand, a nav that says where the viewer is, and the account menu; and the floor page's chrome and drawing fill the window** ([§ 4.2](#42-the-floor)'s *the page around the room*) | **(A)** each page keeping its own way back — the floor's *Back to the lobby* and its second *Lobby* link, the console's *Back to the floor*, the account links at the foot of the lobby alone: five links to learn, and an account page reachable from one page only; **(B)** the first section's 56 px kept in view under the drawing | one place answers *where am I*, *how do I get back* and *how do I sign out* on every page; a `<details>` works with no script; the sections repeat in text what the drawing shows, so the drawing takes the height | with nothing of the sections in view, only the page's scroll says there is more below the floor; a page whose title was its one visible heading now shows that title in the browser tab, and in the nav where it has an item there |
 | 125 | **Decided and built 2026-12-28 — card#15935: one health line in the floor pages' header replaces the status strip's row, claiming *all systems normal* only where the picture is current and nothing contradicts it, and saying each problem as a whole sentence under the header** ([§ 5.5](#55-the-clients-own-narration)) | **(A)** keep the row of readings — when reports stop reaching the server every one of them still says *ok*, and a stalled sweep is one word in a row that scrolls sideways; **(B)** put the problem in the pill — it would be cut in a narrow window, and a sentence cut in half is another claim; **(C)** colour each reading and leave the verdict to the reader | a viewer asks one question, *can I trust this?*, and the page holds what answers it; the readings stay, unchanged, one press away | the readings take a press to see; a problem line takes its height from the drawing while it stands; the lobby keeps its own readings until it takes the same line |
+| 126 | **Decided and built 2026-12-28 — card#15935: the floor pages list every agent on the floor in a roster beside the drawing, those that need a person first, in a dock chosen for the size it leaves the drawing; and every page's header lists who needs a person in the building** ([§ 4.2](#42-the-floor)'s *the roster*, [§ 4.4](#44-routes-and-what-each-one-fetches)'s *the header's count*) | **(A)** the desks' text list alone — it stands below the window, in desk order, and gives every fact with the same weight; **(B)** one fixed place for the roster — a column costs a wide floor a third of its size in a tall window, and a row costs it as much in a low one; **(C)** the raw state on the card — *idle*, *stale* and *blocked* are the server's words, and a viewer has to learn them; **(D)** a duration since an agent began to ask — its start is the agent's own clock ([§ 2.4](#24-the-clock-and-every-age-on-the-page)) | *who needs me* is the question a floor is opened with, and a drawing answers it only by being searched; the pick is made from the floor's own shape and the window's, so the room stays as large as it can be | the drawing gives the roster 64 px or more of its height, or 300 px of its width; the roster's words and the desk's own differ until the desk's change with them; the dock can change when the window is resized |
 
 ---
 

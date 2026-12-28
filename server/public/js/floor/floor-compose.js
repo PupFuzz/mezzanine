@@ -216,6 +216,8 @@ export function composeFloor(floor, building, seatsByRoom) {
                 map_version: state.state.held.map_version,
             }),
             mapless,
+            // Apart from `mapless`, which a room still waiting for its first answer is too.
+            map_failed: (state.state?.failure ?? null) !== null,
             slots: mapless ? null : slots.length,
             desks: Object.freeze(drawn.map((desk) => Object.freeze(desk))),
             overflow: Object.freeze(assignment.overflow),

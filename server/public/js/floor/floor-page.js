@@ -6,9 +6,10 @@
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ THE RENDERER CONTRACT. `renderer` answers two things, and the page touches no camera module itself:
- *  · `camera(screen)`, called at once — `{ show(camera), current(camera), fit(), resize(surface), gestures(stage),
- *    keys: { acts, shortcuts? } }`: what the page shows a camera with, the camera a paint draws at (`current()`, a
- *    glide's step where one is in flight), *Fit the floor*, what the drawing's `ResizeObserver` calls, the pointer's
+ *  · `camera(screen)`, called at once — `{ show(camera), current(camera), fit(), focus(key, inset), uncover(),
+ *    resize(surface), gestures(stage), keys: { acts, shortcuts? } }`: what the page shows a camera with, the camera a paint
+ *    draws at (`current()`, a glide's step where one is in flight), *Fit the floor*, a desk brought into what a card over
+ *    the drawing leaves of it (`inset`, CSS px) and that card gone, what the drawing's `ResizeObserver` calls, the pointer's
  *    wiring on the stage, and the acts `wire/camera-keys.js` is handed with the shortcuts `offerKeys()` names (its own
  *    default where a renderer gives none). Bound before the art answers because the page wires its surface, gestures,
  *    keys and *Fit* at load, as it did inline: a resize before the art answers still reaches the screen.
@@ -19,11 +20,12 @@
  * floor's, the seat's follows it; `floor/floor-screen.js`'s `floorRoute()` states it), and the kind of the routes the
  * cab's stops lead to — a ride arrives on the route kind it began on (§ 4.5).
  *
- * ⛔ THIS FILE DECIDES NOTHING. Every fact on the page is `floor/floor-screen.js`'s frame — the floor, its desks, the
- * room render, the coordination line, the status strip (`floor/status-strip.js`) and the failure renders
- * (`wire/failure-render.js`) — and every one of those is exercised headlessly under `node`. What IS checked is that every
- * element id it addresses exists on `resources/views/floor.blade.php` and the reverse (`FloorPageWiringTest`). If a rule
- * appears below that is not in one of those modules, it is in the wrong file.
+ * ⛔ THIS FILE DECIDES NO WORD AND NO ORDER. The floor, its desks, the room render, the coordination line and the failure
+ * renders are `floor/floor-screen.js`'s frame; the health line is `floor/status-strip.js`'s; who needs a person — the
+ * tab's title, the header's list, the roster's first rows — is `floor/attention.js`'s over the page's `FleetClient`; and
+ * the roster's cards and its dock are `desk/roster.js`'s. Every one of those is exercised headlessly under `node`. What IS
+ * checked of this file is that every element id it addresses exists on `resources/views/floor.blade.php` and the reverse
+ * (`FloorPageWiringTest`). If a rule appears below that is not in one of those modules, it is in the wrong file.
  *
  * ⛔ THE CLIENT PROTOCOL IS CONSTRUCTED WITH ITS SCHEDULER, AND ONLY WITH IT (Appendix B row 8's ⛔) — by
  * `wire/live-page.js`, which the lobby shares since card#7341 step 9. A real `EventSource` held without the stream
@@ -87,11 +89,13 @@ import { deskListRow } from '../desk/desk-list.js';
 import { arrival, revealed } from '../wire/ride-arrival.js';
 import { ridePage } from '../wire/ride-page.js';
 import { keyOf } from '../wire/seat-key.js';
-import { attentionCount, attentionTitle } from '../wire/needs-person.js';
-import { correctedNowMs, wireMs } from '../wire/duration.js';
+import { attentionTitle } from '../wire/needs-person.js';
 import { discrepancyNotice } from '../lobby/lobby-model.js';
 import { clockTime } from '../wire/clock.js';
-import { healthLine, picture, pillWord } from './status-strip.js';
+import { attentionEntries, attentionNow } from './attention.js';
+import { healthLine, pillWord } from './status-strip.js';
+import { NARROW_PX, dockFor, rosterModel } from '../desk/roster.js';
+import { rosterPaint } from './roster-paint.js';
 
 /**
  * Start the floor page over `document` and `window`.
@@ -106,6 +110,13 @@ export function startFloorPage(document, window, { renderer, route }) {
     const el = (id) => pageElement(document, 'the floor page', id);
     const say = (id, text) => sayIn(el(id), text);
 
+    /** Text into an element that always shows, written only when it changed. */
+    function sayChanged(node, text) {
+        if (node.textContent !== text) {
+            node.textContent = text;
+        }
+    }
+
     /** One `<li>` in `node` per line a model has already decided the text of, a line that has not changed left as it is. */
     function items(node, lines) {
         const held = [...node.children];
@@ -113,9 +124,7 @@ export function startFloorPage(document, window, { renderer, route }) {
         lines.forEach((line, i) => {
             const item = held[i] ?? document.createElement('li');
 
-            if (item.textContent !== line) {
-                item.textContent = line;
-            }
+            sayChanged(item, line);
 
             if (i >= held.length) {
                 node.append(item);
@@ -154,10 +163,10 @@ export function startFloorPage(document, window, { renderer, route }) {
     const stage = el('floor-drawing');
 
     /**
-     * The browser tab's title (§ 4.4): how many agents need a person, over the page's name — the served one until a floor
-     * is composed.
+     * How many agents need a person (§ 4.4): the browser tab's title, over the page's name — the served one until a floor is
+     * composed — and the header's list of them.
      */
-    const writeTitle = attentionTitle(document);
+    const writeAttention = attentionTitle(document);
     const servedTitle = document.title;
 
     let lastFrame = null;
@@ -202,8 +211,8 @@ export function startFloorPage(document, window, { renderer, route }) {
     }
 
     /**
-     * Where the keyboard goes as the panel opens, repaints and closes. A close goes to the desk's row where the desk was
-     * opened from it, else to the drawn desk, else to the drawing, else, on a floor nothing draws, to the list's disclosure.
+     * Where the keyboard goes as the panel opens, repaints and closes. A close goes to the roster card or the Desks row the
+     * desk was opened from, else to the drawn desk, else to the drawing, else, on a floor nothing draws, to the list's disclosure.
      */
     const panelFocus = new PanelFocus(document, el('floor-panel'), (seatId) => [
         stage.querySelector(`:is(a, [tabindex])[data-key="${CSS.escape(keyOf({ seat_id: seatId }))}"]`),
@@ -211,12 +220,95 @@ export function startFloorPage(document, window, { renderer, route }) {
         el('floor-desks').closest('details').querySelector('summary'),
     ]);
 
-    /** § 4.3's "opened by selecting a desk" — from the drawing or the list, one path; `link` is the row's, from the list. */
+    /** The seat whose desk is to be brought out from behind the panel once the panel is drawn, or `null`. */
+    let bringing = null;
+
+    /** § 4.3's "opened by selecting a desk" — from the drawing, the roster or the list, one path; `link` is the one pressed. */
     function openDesk(seatId, link = null) {
+        bringing = null;
         panelFocus.opening(seatId, link);
         window.history.pushState(null, '', routeOf(floorSegment(), seatId));
         screen.openPanel(seatId).then(requestRender);
         requestRender();
+    }
+
+    /** What the drawing and the roster share, and the roster's own cards. */
+    const shared = el('floor-shared');
+    const paintCards = rosterPaint(document, el('floor-roster-cards'), (seatId, link) => {
+        openDesk(seatId, link);
+        bringing = seatId;
+    });
+
+    /**
+     * Where the roster stands (§ 4.2): the dock chosen over the box the drawing and the roster share, which no choice
+     * changes, and the floor's extent; or a stacked list, where the page is too narrow for a choice or draws no floor.
+     * With no floor framed the page keeps the dock it has.
+     */
+    function placeRoster() {
+        const extent = lastFrame?.scene?.extent ?? null;
+        const width = shared.clientWidth;
+        const stacked = width < NARROW_PX || root.dataset.webgl === 'none';
+        const place = { stacked: String(stacked) };
+
+        if (stacked) {
+            place.dock = 'under';
+        } else if (extent !== null) {
+            const chrome = stage.parentElement.clientHeight - stage.clientHeight;
+
+            place.dock = dockFor({ w: width, h: shared.clientHeight - chrome }, extent);
+        }
+
+        for (const [name, value] of Object.entries(place)) {
+            if (shared.dataset[name] !== value) {
+                shared.dataset[name] = value;
+            }
+        }
+    }
+
+    /** The roster over the same agents the Desks list holds; before a floor has been read, the page's own words stand. */
+    function paintRoster(listed) {
+        if (!client.feed.applied) {
+            return;
+        }
+
+        const { picture, now_ms: nowMs, isConfirmed } = attentionNow(client, clock.now());
+        const { header, rows } = rosterModel({
+            // A seat can leave between the render the desks were read at and the tick that re-reads their ages.
+            seats: listed.flatMap(([key]) => client.seats.get(key) ?? []),
+            isConfirmed,
+            nowMs,
+            picture,
+            composed: lastFrame.composed,
+            hrefOf: (seatId) => routeOf(floorSegment(), seatId),
+        });
+
+        sayChanged(el('floor-roster-count'), header);
+        paintCards(rows, shared.dataset.dock === 'beside' || shared.dataset.stacked === 'true');
+    }
+
+    /** What the open panel covers of the drawing: its right in a window with room beside the panel, else its foot. */
+    function covered() {
+        const room = stage.getBoundingClientRect();
+        const card = el('floor-panel').getBoundingClientRect();
+        const [right, bottom] = [room.right - card.left, room.bottom - card.top];
+
+        return room.width - right >= room.height - bottom ? { right } : { bottom };
+    }
+
+    /**
+     * The desk a roster card opened, brought into view beside the panel — and the whole drawing back once the panel goes. On
+     * a stacked page the panel leaves nothing of the drawing to bring a desk into.
+     */
+    function bringDesk(panel) {
+        if (panel === null) {
+            view.uncover();
+        } else if (panel.seat.seat_id === bringing) {
+            if (shared.dataset.stacked === 'false') {
+                view.focus(keyOf(panel.seat), covered());
+            }
+
+            bringing = null;
+        }
     }
 
     /** The Desks list's rows by seat, each kept for as long as its seat is listed, so the keyboard stays on its link. */
@@ -235,18 +327,26 @@ export function startFloorPage(document, window, { renderer, route }) {
     }
 
     /**
-     * The desks, each its list-view row (Appendix B row 15): the row's first line — the nameplate's — is a link to the
-     * desk's own drill-down (§ 4.3: "opened by selecting a desk"), and the rest of its lines follow it. The link is a
-     * real URL (§ 4.4) so it can be opened, copied or bookmarked; a plain click opens the panel in place.
-     *
-     * The rows are the drawn floor's seats (§ 4.5): those the frame placed at a desk and those in its overflow row. With
-     * no layout held the frame cannot tell which floor a seat is on, and every held seat is listed (§ 9 F17).
+     * The agents both lists hold, the drawn floor's (§ 4.5): those the frame placed at a desk and those in its overflow
+     * row. With no layout held the frame cannot tell which floor a seat is on, and every held seat is listed (§ 9 F17).
+     */
+    function listedDesks(frame, desks) {
+        const onFloor = new Set([...Object.keys(frame.desk_positions ?? {}), ...(frame.overflow ?? [])]);
+
+        return Object.entries(desks).filter(([key]) => !frame.composed || onFloor.has(key));
+    }
+
+    /**
+     * The roster, and under it the desks, each its list-view row (Appendix B row 15): the row's first line — the
+     * nameplate's — is a link to the desk's own drill-down (§ 4.3: "opened by selecting a desk"), and the rest of its lines
+     * follow it. The link is a real URL (§ 4.4) so it can be opened, copied or bookmarked; a plain click opens the panel in
+     * place.
      */
     function paintDesks(frame, desks) {
         const node = el('floor-desks');
-        const onFloor = new Set([...Object.keys(frame.desk_positions ?? {}), ...(frame.overflow ?? [])]);
-        const listed = Object.entries(desks).filter(([key]) => !frame.composed || onFloor.has(key));
+        const listed = listedDesks(frame, desks);
 
+        paintRoster(listed);
         deskRows = new Map(listed.map(([key, desk]) => {
             const [first, ...rest] = deskListRow(desk);
             const row = deskRows.get(key) ?? deskRow(desk.seat_id);
@@ -254,10 +354,7 @@ export function startFloorPage(document, window, { renderer, route }) {
 
             link.href = routeOf(floorSegment(), desk.seat_id);
 
-            if (link.textContent !== first) {
-                link.textContent = first;
-            }
-
+            sayChanged(link, first);
             items(lines, rest);
 
             return [key, row];
@@ -265,6 +362,7 @@ export function startFloorPage(document, window, { renderer, route }) {
         arrange(node, [...deskRows.values()].map((row) => row.item));
         node.hidden = listed.length === 0;
         node.dataset.dimmed = String(frame.failure.sign_in !== null);
+        el('floor-roster-cards').dataset.dimmed = node.dataset.dimmed;
     }
 
     /**
@@ -323,9 +421,7 @@ export function startFloorPage(document, window, { renderer, route }) {
         problemLines = new Map(problems.map(({ id, text }) => {
             const line = problemLines.get(id) ?? document.createElement('li');
 
-            if (line.textContent !== text) {
-                line.textContent = text;
-            }
+            sayChanged(line, text);
 
             return [id, line];
         }));
@@ -353,6 +449,8 @@ export function startFloorPage(document, window, { renderer, route }) {
             last_read: client.membershipAsOf,
             discrepancy,
             layout_failure: frame.statement,
+            map_failed: frame.rooms.some((room) => room.map_failed === true),
+            undrawn: root.dataset.webgl === 'none',
             art_failed: frame.strip.art !== null,
         });
 
@@ -391,14 +489,14 @@ export function startFloorPage(document, window, { renderer, route }) {
         }
 
         const strip = frame.strip;
-        const pictured = picture(client.feed, wireMs(client.membershipAsOf), correctedNowMs(client.clockOffsetMs, clock.now()));
+        const attention = attentionNow(client, clock.now());
 
-        paintHealth(frame, pictured);
+        paintHealth(frame, attention.picture);
         say('floor-feed', `feed: ${strip.feed}`);
-        writeTitle(
+        writeAttention(
             frame.floor === null ? servedTitle : `${frame.floor.name} · Mezzanine`,
-            attentionCount(client.seats.values(), (seat) => !client.readStatus(keyOf(seat)).missing),
-            pictured,
+            attention.picture,
+            attentionEntries(attention.needing, screen.floors(), (floor, seatId) => routeOf(floor.floor, seatId)),
         );
         say('floor-connection', `stream: ${strip.connection}`);
         say('floor-resyncs', strip.resyncs);
@@ -453,8 +551,10 @@ export function startFloorPage(document, window, { renderer, route }) {
         // step, and otherwise the drawing shows the screen's camera, which the render left where the viewer put it.
         drawing?.paint(frame.scene ?? null, view.current(frame.camera));
 
+        placeRoster();
         paintDesks(frame, frame.desks.desks);
         paintPanel(frame.panel);
+        bringDesk(frame.panel);
         list('floor-log', client.eventLog);
         el('floor-log-link').hidden = client.eventLog.length === 0;
 
@@ -590,6 +690,8 @@ export function startFloorPage(document, window, { renderer, route }) {
         view.resize(surface());
         requestRender();
     }).observe(stage);
+    // The dock is asked again when the box it is chosen over changes; the drawing's own resize then re-reads its surface.
+    new ResizeObserver(placeRoster).observe(shared);
 
     // Back and forward move the seat segment; the screen resolves it on the next render (§ 4.4).
     window.addEventListener('popstate', () => {

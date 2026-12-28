@@ -2,9 +2,10 @@
  * The lobby, wired to the page — `docs/design/FLOOR.md § 4.1`, § 4.4's `/` row, § 4.5's ride, Appendix B rows 9 and 24.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- * ⛔ THIS FILE DECIDES NOTHING. Every string it writes comes from `lobby-screen.js`'s frame — built over
- * `lobby-model.js`, `../floor/status-strip.js`, `../wire/failure-render.js` and `../wire/ride.js`
- * — and every one of those is exercised headlessly under `node`. What IS checked of this layer is that every element
+ * ⛔ THIS FILE DECIDES NOTHING. The strings it writes come from `lobby-screen.js`'s frame — built over
+ * `lobby-model.js`, `../floor/status-strip.js`, `../wire/failure-render.js` and `../wire/ride.js` — and, for the tab's
+ * title and the header's list of who needs a person, from `../floor/attention.js` over the page's `FleetClient`; every
+ * one of those is exercised headlessly under `node`. What IS checked of this layer is that every element
  * id it addresses exists on the page and the reverse, and how it wires the protocol, the camera and the ride
  * (`LobbyPageWiringTest`); the room's paint and the directory's are `building-paint.js`'s and `directory.js`'s, which
  * probes drive on a stand-in DOM.
@@ -54,10 +55,8 @@ import { framesNothing } from '../wire/camera.js';
 import { arrival, revealed } from '../wire/ride-arrival.js';
 import { pageElement, sayIn } from '../wire/page-element.js';
 import { ridePage } from '../wire/ride-page.js';
-import { attentionCount, attentionTitle } from '../wire/needs-person.js';
-import { correctedNowMs, wireMs } from '../wire/duration.js';
-import { keyOf } from '../wire/seat-key.js';
-import { picture } from '../floor/status-strip.js';
+import { attentionTitle } from '../wire/needs-person.js';
+import { attentionEntries, attentionNow } from '../floor/attention.js';
 import { cabTheme, loadHousePalette, paintCab } from '../floor/cab-paint.js';
 import { startLobbyScreen } from './lobby-screen.js';
 import { startFailure } from './lobby-model.js';
@@ -176,8 +175,8 @@ function view(camera) {
 
 const { show, glideTo, current } = cameraView(view);
 
-/** The browser tab's title (§ 4.4): how many agents need a person, over the title the page was served with. */
-const writeTitle = attentionTitle(document);
+/** How many agents need a person (§ 4.4): the browser tab's title, over the one the page was served with, and the header's list. */
+const writeAttention = attentionTitle(document);
 const servedTitle = document.title;
 
 /** The ride of the frame the page last painted — what the departing page's `pageswap` rule reads (§ 4.5). */
@@ -219,17 +218,21 @@ function paintDirectory(frame) {
     }
 }
 
+/** The frame's composed building, or `null` while no layout places anyone on a floor. */
+function composedFloors(frame) {
+    return frame.summary === null || frame.summary.floors.length === 0 ? null : frame.summary.floors;
+}
+
 /** One lobby frame onto the page. */
 function paint(frame) {
     lastFrame = frame;
 
     // § 5.5 / § 4.1: the feed status with the resync count beside it — this page's own connection.
     say('lobby-feed', `feed: ${frame.strip.feed}`);
-    writeTitle(
-        servedTitle,
-        attentionCount(client.seats.values(), (seat) => !client.readStatus(keyOf(seat)).missing),
-        picture(client.feed, wireMs(client.membershipAsOf), correctedNowMs(client.clockOffsetMs, clock.now())),
-    );
+    const attention = attentionNow(client, clock.now());
+
+    writeAttention(servedTitle, attention.picture, attentionEntries(attention.needing, composedFloors(frame),
+        (floor, seatId) => `${floor.href}/${encodeURIComponent(seatId)}`));
     say('lobby-resyncs', frame.strip.resyncs);
 
     // § 9 F4/F5, F6/F7 and F8 — the failure renders, the floor page's words for the lobby too.

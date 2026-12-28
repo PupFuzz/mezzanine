@@ -59,11 +59,11 @@
 import { RENDER_STATES, isRenderState } from './render-state.js';
 import { deskDrawsCharacter } from '../desk/task-bubble.js';
 import { DASH, UNRECOGNISED, apiErrorLine, blockedLine } from '../desk/state-words.js';
-import { actionElapsedLine, quietAgeLine } from '../wire/age-readout.js';
+import { actionElapsedLine, lastActivityLine, quietAgeLine } from '../wire/age-readout.js';
 import { clockTime } from '../wire/clock.js';
 import { contextGauge } from '../wire/context-gauge.js';
 import { disagrees } from '../wire/discrepancy-budget.js';
-import { ageFrom, wireMs } from '../wire/duration.js';
+import { wireMs } from '../wire/duration.js';
 import { isAsking, isStuck } from '../wire/needs-person.js';
 import { NOT_REPORTED } from '../wire/null-render.js';
 
@@ -390,6 +390,19 @@ export function contextCandidates(seats) {
     return seats.filter((seat) => seat.link_state === 'live' && seat.context !== null && typeof seat.context === 'object');
 }
 
+/** Whether a seat's context has reached the *Context attention threshold*, over a sample it reports now. */
+export function isContextFull(seat) {
+    return contextCandidates([seat]).length === 1 && contextGauge(seat.context, null).reported
+        && seat.context.used_pct >= CONTEXT_ATTENTION_PCT;
+}
+
+/** Whether a `live` seat's OLDEST open call (never `action`, its newest) has run for the *Long-call threshold*. */
+export function hasLongCall(seat, nowMs) {
+    const opened = wireMs(seat.longest_open_call?.started_received_at);
+
+    return seat.link_state === 'live' && nowMs !== null && opened !== null && nowMs - opened >= LONG_CALL_MS;
+}
+
 /**
  * § 4.1's **attention line** — the parts that need a look, each a row of its own and each opening with
  * the seat's name, in the order (a) blocked-else-stalled, (b) context, (c) a long call; `null` when no
@@ -436,8 +449,7 @@ export function attention(seats, seatName, nowMs) {
     }
 
     const full = pick(
-        contextCandidates(seats).filter((seat) => contextGauge(seat.context, null).reported
-            && seat.context.used_pct >= CONTEXT_ATTENTION_PCT),
+        seats.filter(isContextFull),
         (a, b) => b.context.used_pct - a.context.used_pct,
     );
 
@@ -445,16 +457,13 @@ export function attention(seats, seatName, nowMs) {
         parts.push(line('context', full, `context ${contextGauge(full.context, null).pct}`));
     }
 
-    // The seat's OLDEST open call — its one reading here, so no clause below can read `action` instead.
-    const oldest = (seat) => seat.longest_open_call ?? null;
-    const opened = (seat) => wireMs(oldest(seat)?.started_received_at);
-    const long = nowMs === null ? null : pick(
-        seats.filter((seat) => seat.link_state === 'live' && opened(seat) !== null && nowMs - opened(seat) >= LONG_CALL_MS),
-        (a, b) => opened(a) - opened(b),
+    const long = pick(
+        seats.filter((seat) => hasLongCall(seat, nowMs)),
+        (a, b) => wireMs(a.longest_open_call.started_received_at) - wireMs(b.longest_open_call.started_received_at),
     );
 
     if (long !== null) {
-        parts.push(line('long_call', long, `${oldest(long).tool_name} ${actionElapsedLine(oldest(long), nowMs)}`));
+        parts.push(line('long_call', long, `${long.longest_open_call.tool_name} ${actionElapsedLine(long.longest_open_call, nowMs)}`));
     }
 
     return parts.length === 0 ? null : parts;
@@ -479,8 +488,7 @@ export function floorTotals(seats, nowMs) {
     const interns = sum('subagents_open');
     const latest = pick(seats.filter((seat) => wireMs(seat.activity?.last_received_at) !== null),
         (a, b) => wireMs(b.activity.last_received_at) - wireMs(a.activity.last_received_at));
-    const age = latest === null || nowMs === null ? null : ageFrom(latest.activity.last_received_at, nowMs);
-    const lastActivity = latest === null ? NO_ACTIVITY_YET : (age === null ? null : `last activity ${age} ago`);
+    const lastActivity = latest === null ? NO_ACTIVITY_YET : lastActivityLine(latest.activity.last_received_at, nowMs);
 
     return {
         cards,

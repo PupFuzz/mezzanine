@@ -21,14 +21,14 @@
  * `Tests\Feature\Lobby\TheLobbyIsADrawnRoomTest` reads this sheet and reds on each). Text sizes below are set on
  * classes and ids, and on headings, summaries and controls.
  *
- * ⛔ THE FLOOR's DRAWING HEIGHT IS ONE MECHANISM, A FLEX COLUMN: on the floor page `main` is a column at
- * least `100dvh` tall, and the room's stage (`#floor-drawing`, the gesture hint's row under it,
- * and the drill-down card over both) takes ALL the height the chrome above it leaves (the header, the
- * problem lines, any banner, statement or notice shown, the camera row), the drawing never less than its own
- * `min-height` and with NO ceiling — a ceiling left the rest of a tall window empty between the room and
- * the sections (card#11045 review r1). The sections below the room hang from the column's bottom edge,
- * which is the stage's, so the first section's summary touches the hint's row under the drawing and starts at
- * the window's bottom edge whenever the drawing is above its floor. `tools/design/floor-chrome.browser.mjs` measures both on a rendered page.
+ * ⛔ THE FLOOR's DRAWING HEIGHT IS ONE MECHANISM: on the floor page `main` is a column `100dvh` tall, the box the room and
+ * its roster share (`.floor-shared`) takes ALL the height the chrome above it leaves (the header, the problem lines, any
+ * banner, statement or notice shown, the camera row), and that box is a grid whose rows are percentages of it: the stage
+ * (`#floor-drawing`, the gesture hint's row under it, and the drill-down card over both), then the roster's dock. The
+ * drawing is never less than its own `min-height` and has NO ceiling — a ceiling left the rest of a tall window empty
+ * between the room and the sections. The sections after them therefore start at the window's bottom edge whenever the
+ * drawing is above its least height, and opening one lengthens the page and never shrinks the drawing.
+ * `tools/design/floor-chrome.browser.mjs` measures both on a rendered page.
  * The camera's surface is the drawing's own box (`main.js`'s `surface()`, re-read by a `ResizeObserver`
  * on the drawing), so the chrome growing or shrinking is a resize of the drawing the camera sees.
  *
@@ -571,11 +571,13 @@ main > form:has(label) input:not([type="checkbox"]):not([type="radio"]) {
  * another claim. The panel hangs from the header, not from the pill, so it is inside the window on whichever row the pill
  * lands. The dots repeat the tone the words already carry.
  */
-.health {
+.health,
+.attention {
     min-width: 0;
 }
 
-.health > summary {
+.health > summary,
+.attention > summary {
     display: flex;
     align-items: center;
     gap: 7px;
@@ -592,17 +594,21 @@ main > form:has(label) input:not([type="checkbox"]):not([type="radio"]) {
     list-style: none;
 }
 
-.health > summary::-webkit-details-marker {
+.health > summary::-webkit-details-marker,
+.attention > summary::-webkit-details-marker {
     display: none;
 }
 
-.health > summary::after {
+.health > summary::after,
+.attention > summary::after {
     content: "\25BE" / "";
     color: var(--dim);
 }
 
 .health > summary:hover,
-.health[open] > summary {
+.health[open] > summary,
+.attention > summary:hover,
+.attention[open] > summary {
     border-color: var(--lamp-dim);
 }
 
@@ -648,8 +654,17 @@ main > form:has(label) input:not([type="checkbox"]):not([type="radio"]) {
     display: none;
 }
 
+/* The count of who needs a person: amber, as the state chip that asks is. */
+.attention > summary {
+    border-color: var(--warn);
+    color: var(--warn);
+    font-weight: 600;
+    white-space: nowrap;
+}
+
 /* Over the floor's drill-down and under its sign-in prompt, as the account menu's card is. */
-.health-panel {
+.health-panel,
+.attention > ul {
     position: absolute;
     z-index: 25;
     top: calc(100% + 8px);
@@ -664,6 +679,23 @@ main > form:has(label) input:not([type="checkbox"]):not([type="radio"]) {
     background: var(--panel);
     box-shadow: 0 16px 48px rgb(0 0 0 / 0.45);
     font-size: 13.5px;
+}
+
+.attention > ul {
+    width: min(340px, calc(100% - 2 * var(--gutter)));
+    margin: 0;
+    list-style: none;
+}
+
+.attention > ul > li + li {
+    border-top: 1px solid var(--line);
+}
+
+.attention > ul a {
+    display: block;
+    padding: 8px 4px;
+    overflow-wrap: anywhere;
+    color: var(--ink);
 }
 
 .health-panel > h2 {
@@ -1083,7 +1115,7 @@ main > section.lobby {
 .page-floor main {
     display: flex;
     flex-direction: column;
-    min-height: 100dvh;
+    height: 100dvh;
     padding-bottom: 0;
 }
 
@@ -1092,7 +1124,8 @@ main > section.lobby {
 }
 
 .page-floor main > #floor {
-    flex: 1 0 auto;
+    flex: 1 1 0;
+    min-height: 0;
     display: flex;
     flex-direction: column;
     position: relative;
@@ -1102,9 +1135,9 @@ main > section.lobby {
     margin: 0;
 }
 
-/* Every part of the column keeps its own height except the room's stage, which takes the rest — by
+/* Every part of the column keeps its own height except the box the room and its roster share, which takes the rest — by
    selector, so no rule order decides which of the two wins. */
-#floor > :not(.floor-stage) {
+#floor > :not(.floor-shared) {
     flex: 0 0 auto;
 }
 
@@ -1201,9 +1234,335 @@ main > section.lobby {
     content: "\2302" / "";
 }
 
-/* The room's stage — the leftover height of the column; the drawing fills it, the drill-down sits over it. */
-.floor-stage {
+/*
+ * THE ROOM AND ITS ROSTER (FLOOR.md § 4.2) — the leftover height of the column as one grid, whose first rows are the
+ * stage and the roster's dock and together the whole of that height, so what comes after them starts at the window's
+ * bottom edge. `data-dock` is `floor-page.js`'s: a dock under the drawing, a strip under it, or a column beside it;
+ * `desk/roster.js`'s `DOCKS` holds the same three sizes (§ 12). `344px` is the drawing's least height and its hint's row.
+ */
+.floor-shared {
+    --dock: 148px;
+
     flex: 1 1 0;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: max(344px, 100% - var(--dock)) var(--dock);
+    grid-auto-rows: auto;
+}
+
+.floor-shared[data-dock="strip"] {
+    --dock: 64px;
+}
+
+.floor-shared[data-dock="beside"] {
+    grid-template-columns: minmax(0, 1fr) 300px;
+    grid-template-rows: max(344px, 100%);
+}
+
+/* Stacked: the whole list is on the page, and the drawing leaves its first card in the window. */
+.floor-shared[data-stacked="true"] {
+    grid-template-rows: max(344px, 100% - var(--dock)) auto;
+}
+
+#floor[data-webgl="none"] .floor-shared {
+    grid-template-rows: auto;
+}
+
+.floor-shared[data-stacked="true"] > .floor-roster > .roster-dock {
+    min-height: auto;
+}
+
+.floor-roster {
+    display: contents;
+}
+
+.floor-roster > .floor-section,
+.floor-below {
+    grid-column: 1 / -1;
+    margin-inline: var(--gutter);
+}
+
+.roster-dock {
+    box-sizing: border-box;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 6px var(--gutter);
+    border-top: 1px solid var(--line);
+    background: var(--panel);
+}
+
+.roster-header {
+    flex: none;
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+}
+
+.roster-header > h2 {
+    margin: 0;
+    font-size: 15px;
+}
+
+.roster-header > p {
+    margin: 0;
+    color: var(--dim);
+    font-size: 13px;
+}
+
+.roster-cards {
+    flex: 1 1 0;
+    min-height: 0;
+    display: flex;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    overflow: auto hidden;
+    scrollbar-width: thin;
+    list-style: none;
+}
+
+.roster-cards > li {
+    flex: none;
+}
+
+.roster-heading {
+    color: var(--dim);
+    font-size: 12.5px;
+    font-weight: 700;
+}
+
+/* A card: the dot in its state's colour and the chip beside the name, the task, then what it is doing and its flags. */
+.roster-cards > li > a {
+    --face: var(--state-working);
+
+    box-sizing: border-box;
+    width: 248px;
+    height: 76px;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-rows: 18px 15px;
+    grid-auto-rows: minmax(0, auto);
+    align-content: start;
+    align-items: center;
+    column-gap: 6px;
+    padding: 5px 10px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--panel-2);
+    color: var(--ink);
+    text-decoration: none;
+}
+
+.roster-cards > li > a:hover {
+    border-color: var(--lamp-dim);
+}
+
+.roster-cards > li > a:focus-visible {
+    outline-offset: -2px;
+}
+
+.roster-cards > li > a[data-tier="needs"] {
+    border: 2px solid var(--warn);
+    padding: 4px 9px;
+}
+
+.roster-cards > li > a[data-tier="stuck"] {
+    border: 2px solid var(--alarm);
+    padding: 4px 9px;
+}
+
+.roster-cards a[data-state="idle"] {
+    --face: var(--state-idle);
+}
+
+.roster-cards a[data-state="blocked"] {
+    --face: var(--state-blocked);
+}
+
+.roster-cards a[data-state="stalled"] {
+    --face: var(--state-stalled);
+}
+
+.roster-cards a[data-state="unknown"] {
+    --face: var(--state-unknown);
+}
+
+.roster-cards a[data-state="catching_up"] {
+    --face: var(--state-catching_up);
+}
+
+.roster-cards a[data-state="stale"] {
+    --face: var(--state-stale);
+}
+
+.roster-cards a[data-state="offline"] {
+    --face: var(--state-offline);
+}
+
+.roster-cards a[data-state="disabled"] {
+    --face: var(--state-disabled);
+}
+
+.roster-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--face);
+}
+
+.roster-name {
+    font-size: 15px;
+    font-weight: 700;
+    line-height: 18px;
+}
+
+.roster-chip {
+    padding: 0 7px;
+    border-radius: 9px;
+    background: var(--face);
+    color: var(--state-ink);
+    font-size: 11.5px;
+    font-weight: 600;
+    line-height: 17px;
+    white-space: nowrap;
+}
+
+/* A state the page does not know, or cannot confirm: no state's colour, a dashed edge (§ 7.3). */
+.roster-cards a:not([data-state="working"], [data-state="idle"], [data-state="blocked"], [data-state="stalled"], [data-state="unknown"], [data-state="catching_up"], [data-state="stale"], [data-state="offline"], [data-state="disabled"]) > :is(.roster-dot, .roster-chip) {
+    outline: 1px dashed var(--dim);
+    outline-offset: -1px;
+    background: none;
+    color: var(--ink);
+}
+
+.roster-name,
+.roster-task,
+.roster-flags {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.roster-task,
+.roster-line,
+.roster-flags {
+    grid-column: 1 / -1;
+    line-height: 15px;
+}
+
+.roster-task {
+    font-size: 13px;
+}
+
+/* The line wraps to two where no flag needs the second; beside one, what the agent is doing is cut before its time is. */
+.roster-line {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    color: var(--dim);
+    font-size: 12.5px;
+}
+
+.roster-line:has(+ .roster-flags:not([hidden])) {
+    display: flex;
+    white-space: pre;
+}
+
+.roster-line:has(+ .roster-flags:not([hidden])) > .roster-doing {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.floor-shared:not([data-dock="strip"]) .roster-doing:not([hidden]) + .roster-age:not([hidden])::before {
+    content: " \00B7  " / "";
+}
+
+.roster-flags {
+    color: var(--warn);
+    font-size: 12.5px;
+}
+
+/* The strip: one line of cards, each its name, its state and for how long. */
+.floor-shared[data-dock="strip"] .roster-dock {
+    flex-direction: row;
+    align-items: center;
+    gap: 14px;
+}
+
+.floor-shared[data-dock="strip"] .roster-header {
+    flex-direction: column;
+    gap: 0;
+}
+
+.floor-shared[data-dock="strip"] .roster-cards {
+    height: 100%;
+}
+
+.floor-shared[data-dock="strip"] .roster-cards > li > a {
+    width: auto;
+    height: 44px;
+    display: flex;
+    gap: 8px;
+}
+
+.floor-shared[data-dock="strip"] .roster-dot {
+    flex: none;
+}
+
+.floor-shared[data-dock="strip"] .roster-name {
+    max-width: 220px;
+}
+
+.floor-shared[data-dock="strip"] :is(.roster-task, .roster-doing, .roster-flags) {
+    display: none;
+}
+
+.floor-shared[data-dock="strip"] .roster-line {
+    flex: none;
+    display: block;
+}
+
+/* A list down the page: each card the list's width and as tall as what it says. */
+.floor-shared[data-dock="beside"] .roster-dock {
+    border-top: 0;
+    border-left: 1px solid var(--line);
+    padding-inline: 12px;
+}
+
+.floor-shared:is([data-dock="beside"], [data-stacked="true"]) .roster-cards {
+    flex-direction: column;
+    overflow: hidden auto;
+}
+
+.floor-shared[data-stacked="true"] .roster-cards {
+    flex: none;
+    overflow: visible;
+}
+
+.floor-shared:is([data-dock="beside"], [data-stacked="true"]) .roster-cards > li > a {
+    width: 100%;
+    height: auto;
+    min-height: 60px;
+}
+
+.floor-shared:is([data-dock="beside"], [data-stacked="true"]) .roster-line {
+    display: block;
+    white-space: normal;
+}
+
+.floor-shared:is([data-dock="beside"], [data-stacked="true"]) .roster-flags {
+    white-space: normal;
+}
+
+/* The room's stage — the drawing fills it, the drill-down sits over it. */
+.floor-stage {
     display: flex;
     flex-direction: column;
     position: relative;
@@ -1475,13 +1834,9 @@ main > section.lobby {
     filter: saturate(0.4);
 }
 
-/* The sections under the room, just below the column, closed by default. */
+/* The sections under the roster, closed by default. */
 .floor-below {
-    position: absolute;
-    top: 100%;
-    left: 0;
-    right: 0;
-    padding: 0 var(--gutter) 32px;
+    padding-bottom: 32px;
 }
 
 .floor-section {

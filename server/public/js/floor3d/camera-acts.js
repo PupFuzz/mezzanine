@@ -43,7 +43,8 @@ export const SHORTCUTS = '+ - ArrowLeft ArrowRight ArrowUp ArrowDown Shift+Arrow
  *        (`view-limits.js`'s `limits().entry`, re-derived on a resize), the renderer's clamp, and the box the
  *        camera frames (`null` while it frames nothing)
  * @returns {{drag: function(number, number, {shift: boolean}=): object, zoomStep: function(number): object,
- *            rise: function(number): object, riseStep: function(number): object, fit: function(): object, camera: function(): {bounds: object|null}}}
+ *            rise: function(number): object, riseStep: function(number): object, fit: function(): object,
+ *            lookAt: function({x: number, z: number}, {right?: number, bottom?: number}=): object, camera: function(): {bounds: object|null}}}
  */
 export function cameraActs(controls, { surface, entry, clamp, bounds }) {
     const camera = () => Object.freeze({ bounds: bounds() });
@@ -134,6 +135,21 @@ export function cameraActs(controls, { surface, entry, clamp, bounds }) {
         /** The eye and the target raised `steps` key steps (`RISE_STEP` each), lowered for a negative count. */
         riseStep(steps) {
             return lift(steps * RISE_STEP);
+        },
+
+        /**
+         * The target to a point of the floor with the eye moved by the same vector, so the angles and the distance stay;
+         * then both slid by half of what `inset` covers, so the point stands in the middle of the rest of the stage.
+         */
+        lookAt({ x, z }, { right = 0, bottom = 0 } = {}) {
+            const { target, object: { position } } = controls;
+
+            position.set(position.x + x - target.x, position.y - target.y, position.z + z - target.z);
+            target.set(x, 0, z);
+            controls.update();
+            controls.pan(-right / 2, -bottom / 2);
+
+            return settled();
         },
 
         fit() {

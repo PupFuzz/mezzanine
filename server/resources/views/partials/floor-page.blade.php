@@ -43,8 +43,8 @@
     keys to pan and `#floor-fit` to frame the whole floor; `#floor-hint`, under the drawing, says so in a
     line. Below the drawing `#floor-desks` is § 4.5's list view, the desks as text beside the
     drawing: each desk's row (Appendix B row 15, slice A: `public/js/desk/desk-list.js`), every
-    fact the desk model emits as lines of text, in the first of the sections below the room,
-    each a <details> closed by default (card#11045). The problem lines, the failure statements, the
+    fact the desk model emits as lines of text, in the roster's last part, a <details>
+    closed by default like the sections below it (card#11045). The problem lines, the failure statements, the
     camera row and the sign-in prompt are page chrome outside the camera; the page chrome's look and
     the drawing's height are `public/css/mezzanine.css`'s.
 --}}
@@ -90,6 +90,12 @@
         </nav>
     </div>
 
+    {{--
+        THE ROOM AND ITS ROSTER, over one box (§ 4.2): `floor-page.js` puts the roster under the drawing, in a strip under
+        it or beside it (`data-dock`), whichever leaves the drawing the most room, and stacks it as a list where there is
+        no room for a choice (`data-stacked`). The three places are the sheet's (`public/css/mezzanine.css`).
+    --}}
+    <div id="floor-shared" class="floor-shared" data-dock="under" data-stacked="false">
     {{--
         Appendix B row 14's room drawing — the painter's SVG, empty until the art modules answer —
         under row 15's camera. ⛔ ITS SIZE IS THE PAGE CHROME SHEET's (`public/css/mezzanine.css`): the
@@ -259,19 +265,33 @@
     </div>
 
     {{--
-        BELOW THE ROOM: the sections, each a <details> CLOSED BY DEFAULT (the operator's ruling,
-        card#11045), each list root inside its own with the root's heading as its summary — a screen
-        reader reaches every one as a disclosure button by its heading's words. `main.js` paints into
-        the same roots, open or closed.
+        THE ROSTER (§ 4.2): every agent on the floor as a card, those that need a person first
+        (`public/js/desk/roster.js`), and as its last part the list view, each desk's every fact as text.
     --}}
-    <div class="floor-below">
+    <section class="floor-roster" aria-label="Agents on this floor">
+        <div class="roster-dock">
+            <header class="roster-header">
+                <h2>Agents</h2>
+                <p id="floor-roster-count">waiting for the fleet snapshot</p>
+            </header>
+            <ul id="floor-roster-cards" class="roster-cards" data-dimmed="false"></ul>
+        </div>
+
         <details class="floor-section">
             <summary><h2 id="floor-desks-heading">Desks</h2></summary>
             <ul id="floor-desks" aria-labelledby="floor-desks-heading" data-dimmed="false">
                 <li>waiting for the fleet snapshot</li>
             </ul>
         </details>
+    </section>
 
+    {{--
+        BELOW THE ROSTER: the other sections, each a <details> CLOSED BY DEFAULT (the operator's ruling,
+        card#11045), each list root inside its own with the root's heading as its summary — a screen
+        reader reaches every one as a disclosure button by its heading's words. `main.js` paints into
+        the same roots, open or closed.
+    --}}
+    <div class="floor-below">
         <details class="floor-section">
             <summary><h2 id="floor-overflow-heading">Overflow — seats past the map's desks</h2></summary>
             <ul id="floor-overflow" aria-labelledby="floor-overflow-heading" hidden></ul>
@@ -282,6 +302,7 @@
             <summary><h2 id="floor-log-heading">This page's event log</h2></summary>
             <ol id="floor-log" aria-labelledby="floor-log-heading" hidden></ol>
         </details>
+    </div>
     </div>
 
     {{--

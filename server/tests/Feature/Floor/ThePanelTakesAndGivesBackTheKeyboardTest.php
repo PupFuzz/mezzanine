@@ -63,6 +63,29 @@ class ThePanelTakesAndGivesBackTheKeyboardTest extends TestCase
             $this->last(['the desk is opened from the list', 'Escape is pressed', 'the desk is opened from the drawing', 'Close is pressed'], suffix: $suffix));
     }
 
+    /**
+     * A card in the roster brings its desk out from behind the panel, takes the keyboard back on a close, and the drawing is
+     * whole again; a desk opened anywhere else moves no camera.
+     */
+    #[DataProvider('routes')]
+    public function test_a_roster_card_brings_its_desk_into_view_and_takes_the_keyboard_back(string $suffix): void
+    {
+        $walk = fn (string $opened, ?string $dir = null): array => array_map(
+            static fn (array $step): array => [$step['focus'], $step['moves']],
+            array_slice($this->steps(['the page loads', $opened, 'the page repaints', 'Escape is pressed'], "/floor/aimla{$suffix}", $dir), 1),
+        );
+        $from = static fn (string $place, array $moves): array => [['floor-panel', $moves], ['floor-panel', []], [$place, ['uncover']]];
+        $brought = $from('card:'.self::SEAT, [[self::SEAT, ['right' => 476]]]);
+
+        $this->assertSame($brought, $walk('the desk is opened from the roster'));
+        $this->assertSame($from(self::ROW, []), $walk('the desk is opened from the list'));
+        $this->assertSame($from(self::DESK, []), $walk('the desk is opened from the drawing'));
+
+        foreach ([['roster-paint.js', 'open(seatId, link);', 'open(seatId, null);'], ['floor-page.js', '        bringing = seatId;', '']] as $plant) {
+            $this->assertNotSame($brought, $walk('the desk is opened from the roster', $this->mutatedModules($plant)), "CONTROL ({$plant[1]}) did not bite");
+        }
+    }
+
     /** The list is below the drawing, out of the window by then: a close to a row brings it into view, one to a desk moves nothing. */
     #[DataProvider('routes')]
     public function test_a_close_scrolls_to_a_row_and_never_to_a_drawn_desk(string $suffix): void

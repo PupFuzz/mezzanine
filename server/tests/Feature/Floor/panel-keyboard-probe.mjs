@@ -7,10 +7,11 @@
  * argv: the floor's module directory (the shipped `public/js/floor`, or a mutated copy's). stdin: JSON
  * `{ "ids": [<every id the page declares>], "root": {<the page's `#floor` data attributes>}, "http": {<path>: <body>},
  *    "route": "2d" | "3d", "seat": <the desk the panel is opened on>, "other": <another desk>, "steps": [<step>, …] }`.
- * stdout: JSON `[{ "step", "focus", "open", "text", "unsendable", "rows", "scrolled" }, …]` — after each step, where focus is (`body`, an element's id,
- * `desk:<seat>` in the drawing, `row:<seat>` or `summary` in the list, or a panel slot's name), whether the panel is open,
+ * stdout: JSON `[{ "step", "focus", "open", "text", "unsendable", "rows", "scrolled", "moves" }, …]` — after each step, where focus is (`body`, an element's id,
+ * `desk:<seat>` in the drawing, `card:<seat>` in the roster, `row:<seat>` or `summary` in the list, or a panel slot's name), whether the panel is open,
  * what the message box holds, whether it is read-only with no button beside it, and the Desks list's rows in order, each
- * `[<its first line>, <its link>, <its other lines>]`; and whether a `focus()` in the step let the browser scroll to it.
+ * `[<its first line>, <its link>, <its other lines>]`; whether a `focus()` in the step let the browser scroll to it; and the moves the page asked the camera for in the step, each
+ * `[<desk key>, <inset>]`, or `uncover` once however often it was asked.
  *
  * ⛔ WHAT THE STAND-IN DOES WITH FOCUS is a browser's rule and no more: `focus()` does nothing on an element that is
  * hidden, disabled, out of the document or no tab stop, and an element that stops being one of those, with focus on it, drops
@@ -45,7 +46,11 @@ class Element extends PageElement {
 
     value = '';
 
-    get parentElement() { return this.parentNode; }
+    box = { left: 0, top: 0, right: 0, bottom: 0 };
+
+    getBoundingClientRect() {
+        return { ...this.box, width: this.box.right - this.box.left, height: this.box.bottom - this.box.top };
+    }
 
     /** A node that is moved is taken out of the document on the way, and focus in it goes to the body. */
     insertBefore(node, before) {
@@ -138,7 +143,10 @@ for (const id of ['floor-panel-close', 'floor-panel-retry', 'floor-panel-more'])
 const list = new Element('details');
 
 list.append(new Element('summary'), page.get('floor-desks'));
-body.append(page.get('floor-drawing'), page.get('floor-panel'), list);
+body.append(page.get('floor-drawing'), page.get('floor-panel'), page.get('floor-roster-cards'), list);
+// The drill-down stands over the drawing's right-hand 476 px.
+page.get('floor-drawing').box = { left: 0, top: 100, right: 1280, bottom: 740 };
+page.get('floor-panel').box = { left: 804, top: 112, right: 1264, bottom: 728 };
 // As the view declares it.
 page.get('floor-panel').setAttribute('tabindex', '-1');
 page.get('floor-panel').hidden = true;
@@ -176,6 +184,7 @@ function settle() {
 }
 
 let hooks = null;
+let moves = [];
 let gone = false;
 const drawing = page.get('floor-drawing');
 const renderer = {
@@ -183,6 +192,8 @@ const renderer = {
         show() {},
         current: (camera) => camera,
         fit() {},
+        focus: (key, inset) => { moves.push([key, inset]); },
+        uncover: () => { if (!moves.includes('uncover')) { moves.push('uncover'); } },
         resize: (surface) => screen.resize(surface),
         gestures() {},
         keys: { acts: {} },
@@ -223,6 +234,7 @@ startFloorPage(document, window, { renderer, route });
 const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 const desk = (id) => drawing.children.find((n) => n.getAttribute('data-key') === id);
 const row = (id) => page.get('floor-desks').children.flatMap((li) => li.children).find((n) => n.name === 'a' && n.href.endsWith(`/${id}`));
+const card = (id) => page.get('floor-roster-cards').children.flatMap((li) => li.children).find((n) => n.name === 'a' && n.href.endsWith(`/${id}`));
 const click = (element) => { for (const fire of element.listeners.click) { fire({ preventDefault() {} }); } };
 const press = (key, more = {}) => { for (const fire of keys) { fire({ key, isComposing: false, ...more }); } };
 const opened = () => !page.get('floor-panel').hidden;
@@ -249,6 +261,7 @@ const STEPS = {
     'the page loads': () => until(() => desk(seat) !== undefined && row(seat) !== undefined),
     'the desk is opened from the drawing': async () => { desk(seat).focus(); desk(seat).press(); await until(opened); },
     'the desk is opened from the list': async () => { row(seat).focus(); click(row(seat)); await until(opened); },
+    'the desk is opened from the roster': async () => { card(seat).focus(); click(card(seat)); await until(opened); },
     'another desk is opened from the drawing': async () => { desk(other).focus(); desk(other).press(); await sleep(100); },
     'a message is being typed': () => { slot('[data-panel-compose-text]').focus(); slot('[data-panel-compose-text]').value = 'half a sen'; },
     'the reader goes to the message box': () => slot('[data-panel-compose-text]').focus(),
@@ -302,17 +315,18 @@ function focused() {
         return 'body';
     }
 
-    return on.id ?? on.slot ?? (on.name === 'a' ? `row:${on.href.split('/').at(-1)}` : on.name === 'g' ? `desk:${on.getAttribute('data-key')}` : on.name);
+    return on.id ?? on.slot ?? (on.name === 'a' ? `${page.get('floor-roster-cards').contains(on) ? 'card' : 'row'}:${on.href.split('/').at(-1)}` : on.name === 'g' ? `desk:${on.getAttribute('data-key')}` : on.name);
 }
 
 const seen = [];
 
 for (const step of steps) {
     scrolled = false;
+    moves = [];
     await STEPS[step]();
     settle();
     seen.push({ step, focus: focused(), open: opened(), text: slots.get('compose-text')?.value ?? null,
-        unsendable: slots.get('compose-text')?.readOnly === true && slots.get('compose-post').hidden, rows: lines(), scrolled });
+        unsendable: slots.get('compose-text')?.readOnly === true && slots.get('compose-post').hidden, rows: lines(), scrolled, moves });
 }
 
 console.log(JSON.stringify(seen));
