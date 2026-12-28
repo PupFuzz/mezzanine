@@ -187,6 +187,17 @@ class TheHealthLineSaysNormalOnlyWhenItIsTest extends TestCase
         $this->assertSame("{$live} · 1 more", $this->startedPage('/floor/aimla/3d', $http, root: ['webgl' => 'none'])['health']['pill']);
     }
 
+    /** A room whose map has not been asked for yet has no map either, and nothing failed. */
+    public function test_a_room_still_waiting_for_its_map_has_not_failed(): void
+    {
+        $held = ['refused' => ['held' => null, 'failure' => ['status' => 503]], 'unreached' => ['held' => null, 'failure' => ['status' => null]], 'waiting' => null];
+        $said = ['refused' => true, 'unreached' => true, 'waiting' => false];
+        $anyMapless = $this->mutatedModules(['floor-compose.js', 'map_failed: (state.state?.failure ?? null) !== null', 'map_failed: mapless']);
+
+        $this->assertSame($said, $this->probe($held, null, __DIR__.'/compose-probe.mjs'));
+        $this->assertNotSame($said, $this->probe($held, $anyMapless, __DIR__.'/compose-probe.mjs'), 'CONTROL: the planted room did not fail');
+    }
+
     /** A problem an element of the page already prints is counted by the pill and not printed twice. */
     public function test_a_problem_with_an_element_of_its_own_is_not_repeated(): void
     {

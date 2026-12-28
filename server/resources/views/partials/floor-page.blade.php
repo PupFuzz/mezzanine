@@ -270,10 +270,10 @@
     --}}
     <section class="floor-roster" aria-label="Agents on this floor">
         <div class="roster-dock">
-            <header class="roster-header">
+            <div class="roster-header">
                 <h2>Agents</h2>
                 <p id="floor-roster-count">waiting for the fleet snapshot</p>
-            </header>
+            </div>
             <ul id="floor-roster-cards" class="roster-cards" data-dimmed="false"></ul>
         </div>
 

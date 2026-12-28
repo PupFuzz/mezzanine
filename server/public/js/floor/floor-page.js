@@ -258,10 +258,16 @@ export function startFloorPage(document, window, { renderer, route }) {
             place.dock = dockFor({ w: width, h: shared.clientHeight - chrome }, extent);
         }
 
-        for (const [name, value] of Object.entries(place)) {
-            if (shared.dataset[name] !== value) {
-                shared.dataset[name] = value;
-            }
+        const moved = Object.entries(place).filter(([name, value]) => shared.dataset[name] !== value);
+
+        for (const [name, value] of moved) {
+            shared.dataset[name] = value;
+        }
+
+        // At once, and not from the drawing's own observer: the frame being painted may be the one the 3-D floor's entry
+        // pose is taken on, over the stage as the dock leaves it.
+        if (moved.length > 0) {
+            view.resize(surface());
         }
     }
 
@@ -354,7 +360,10 @@ export function startFloorPage(document, window, { renderer, route }) {
 
             link.href = routeOf(floorSegment(), desk.seat_id);
 
-            sayChanged(link, first);
+            if (link.textContent !== first) {
+                link.textContent = first;
+            }
+
             items(lines, rest);
 
             return [key, row];
@@ -547,11 +556,12 @@ export function startFloorPage(document, window, { renderer, route }) {
         // names no keys. Whether a floor is framed is the screen's (`frame.camera`), whichever renderer draws it.
         offerKeys(el('floor-drawing'), zoomButtons, frame.camera, view.keys.shortcuts);
 
+        placeRoster();
+
         // § 4.5: the room is drawn at every window size. A render never moves the viewer: a glide in flight keeps its
         // step, and otherwise the drawing shows the screen's camera, which the render left where the viewer put it.
         drawing?.paint(frame.scene ?? null, view.current(frame.camera));
 
-        placeRoster();
         paintDesks(frame, frame.desks.desks);
         paintPanel(frame.panel);
         bringDesk(frame.panel);

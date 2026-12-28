@@ -425,7 +425,8 @@ async function open(chrome, c, { path = '/floor/aimla/3d', w = 1280, h = 800, ki
   const close = () => { b.close(); s.close(); };
   if (i === null || i.bodies === 0) { close(); return { failed: `the page never drew: ${JSON.stringify(errors.slice(0, 2))}` }; }
   const mouse = (type, x, y, extra = {}) => b.page('Input.dispatchMouseEvent', { type, x, y, ...extra });
-  const stage = await ev(`(() => { const r = document.getElementById('floor-drawing').getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; })()`);
+  const measured = () => ev(`(() => { const r = document.getElementById('floor-drawing').getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; })()`);
+  const stage = await measured();
   const mid = { x: stage.x + stage.w / 2, y: stage.y + stage.h / 2 };
   // The stage point nearest its centre where the canvas itself takes the pointer — where a person grabs the floor, not a
   // label lying over it (a label takes its own pointer events, and a drag begun on it never reaches the controls).
@@ -451,7 +452,7 @@ async function open(chrome, c, { path = '/floor/aimla/3d', w = 1280, h = 800, ki
   };
   const settle = async (ms = 1200) => { await sleep(ms); return inspect(); };
   const shot = async () => Buffer.from((await b.page('Page.captureScreenshot', { format: 'png' })).data, 'base64');
-  return { s, b, ev, inspect, drag, wheel, key, settle, shot, stage, errors, glb, close, first: i };
+  return { s, b, ev, inspect, drag, wheel, key, settle, shot, stage, measured, errors, glb, close, first: i };
 }
 
 /**
@@ -1019,6 +1020,8 @@ const ROWS = {
         const rode = async (ms) => { for (let t = 0; t < ms; t += 100) { if (await riding()) return true; await sleep(100); } return false; };
         const atHome = async () => {
           await p.ev(`document.getElementById('floor-fit').click()`);
+          // measured again: a feed gone quiet puts a problem line above the stage, which moves it down the page
+          Object.assign(p.stage, await p.measured());
           const { doorway } = await rested(p);
           const door = { x: p.stage.x + doorway.x, y: p.stage.y + doorway.y };
           const shown = await p.ev(`(() => { const r = document.getElementById('floor-drawing').getBoundingClientRect(); const canvas = document.getElementById('floor3d-canvas'); const at = (x, y) => document.elementFromPoint(x, y); let floor = null; for (let y = ${door.y} + 80; floor === null && y < r.bottom - 40; y += 8) if (at(${door.x}, y) === canvas && at(${door.x}, y + 16) === canvas) floor = { x: ${door.x}, y }; const name = [...document.querySelectorAll('.floor3d-name')].map((e) => { const b = e.getBoundingClientRect(); return { e, x: b.left + b.width / 2, y: b.top + b.height / 2 }; }).find((n) => n.e.contains(at(n.x, n.y))); return { door: at(${door.x}, ${door.y}) === canvas, floor, name: name === undefined ? null : { x: name.x, y: name.y } }; })()`);
@@ -1252,7 +1255,7 @@ const ROWS = {
       ['the status running past its plaque, cut by nothing', { plant: [P('css/mezzanine.css', '.floor3d-status > span,\n', '')] }],
       ['the bubble as wide as it was before', { plant: [P('css/mezzanine.css', '.floor3d-bubble:not(.floor3d-thought) {\n    max-width: 160px;', '.floor3d-bubble:not(.floor3d-thought) {\n    max-width: 200px;')] }],
       ['the status drawn on the monitor only, with no label', { plant: [P('js/floor3d/floor-labels.js', '            const wanted = [...world.labels]', "            const wanted = [...world.labels].filter((l) => l.kind !== 'status')")] }],
-      ['a focused name leaving the target where it was', { plant: [P('js/floor3d/floor-labels.js', '                focused({ x: (slab.left + slab.right) / 2, z: (slab.back + slab.front) / 2 }, seat);', '')] }],
+      ['a focused name leaving the target where it was', { plant: [P('js/floor3d/floor-labels.js', '                focused(middleOf(slab), seat);', '')] }],
       ['every label centred on its point, the status over its sitter\'s face', { plant: [P('js/floor3d/floor-labels.js', '        object.center.set(label.anchor.pin.x, label.anchor.pin.y);', '')] }],
       ['the bubble hanging from the status\'s point, over the status', { plant: [P('js/floor/floor-world.js', "anchor: beside(PIN.stand), model", "anchor: beside(PIN.hang), model")] }],
       ['the status moved along the floor\'s x, not the camera\'s right (on the viewer\'s left from behind)', { plant: [P('js/floor/floor-world.js', 'return { x: p.x + right.x * reach, y: p.y + anchor.height / UNIT, z: p.z + right.z * reach };', 'return { x: p.x + reach, y: p.y + anchor.height / UNIT, z: p.z };')] }],

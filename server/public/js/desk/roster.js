@@ -178,10 +178,11 @@ function flagsOf(seat, confirmed, nowMs) {
     const badges = seat.badges ?? [];
     const named = Object.keys(GLANCE_BADGE).filter((id) => badges.includes(id));
     const others = badges.length - named.length;
+    const longest = since(seat.longest_open_call?.started_received_at ?? null, nowMs);
 
     return [
         ...(confirmed && isContextFull(seat) ? [`⚑ context ${Math.floor(seat.context.used_pct)} % full`] : []),
-        ...(confirmed && hasLongCall(seat, nowMs) ? [`⚑ a call running ${since(seat.longest_open_call.started_received_at, nowMs)}`] : []),
+        ...(confirmed && hasLongCall(seat, nowMs) ? [`⚑ a call running ${longest}`] : []),
         ...named.map((id) => `⚑ ${GLANCE_BADGE[id]}`),
         ...(others > 0 ? [`⚠ +${others}`] : []),
     ];

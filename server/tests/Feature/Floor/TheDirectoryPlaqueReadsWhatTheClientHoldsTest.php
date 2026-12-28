@@ -52,8 +52,8 @@ class TheDirectoryPlaqueReadsWhatTheClientHoldsTest extends TestCase
 
     /** RED — the long call read from `action`. */
     private const LONG_FROM_ACTION = [self::MODEL,
-        'const oldest = (seat) => seat.longest_open_call ?? null;',
-        'const oldest = (seat) => seat.action ?? null;'];
+        'const opened = wireMs(seat.longest_open_call?.started_received_at);',
+        'const opened = wireMs(seat.action?.started_received_at);'];
 
     /** RED — the attention line keyed on `activity_state`. */
     private const KEYED_ON_ACTIVITY = [self::MODEL,
@@ -63,7 +63,7 @@ class TheDirectoryPlaqueReadsWhatTheClientHoldsTest extends TestCase
     /** RED — the earliest `blocked_since` rendered as an age. */
     private const BLOCKED_AS_AGE = [self::MODEL,
         "parts.push(line('blocked', waiting, blockedLine(waiting.blocked_since)));",
-        "parts.push(line('blocked', waiting, `waiting for \${ageFrom(waiting.blocked_since, nowMs)}`));"];
+        "parts.push(line('blocked', waiting, `waiting for \${lastActivityLine(waiting.blocked_since, nowMs)}`));"];
 
     /** RED — cards counted as seats with a `task`. */
     private const CARDS_AS_TASKS = [self::MODEL,
