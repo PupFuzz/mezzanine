@@ -203,6 +203,7 @@ class FloorPageWiringTest extends TestCase
             $this->addressedIds($js),
             $this->painterIds($this->painterJs()),
             $this->cabIds($js, $this->ridePageJs()),
+            $this->healthIds($js, 'the floor page', 'floor'),
         )));
         sort($addressed);
 

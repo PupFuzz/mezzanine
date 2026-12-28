@@ -82,7 +82,7 @@ class TheLobbyIsADrawnRoomTest extends TestCase
         $this->assertSame([], $this->tickDefects($this->tickRun()));
     }
 
-    /** § 4.1: the one writer of the counter-scale, the boxes at their rects while the room is drawn, and nothing before it. */
+    /** § 4.1: the one writer of the counter-scale, the directory at its rect while the room is drawn, and nothing before it. */
     public function test_green_the_text_is_counter_scaled_by_one_writer_inside_boxes_on_the_board(): void
     {
         $this->assertSame([], $this->scaleDefects($this->paint([])['directory']));
@@ -96,8 +96,8 @@ class TheLobbyIsADrawnRoomTest extends TestCase
 
     /**
      * § 4.1 claim 14 (card#12187, decision 72): `directory.js`'s docking entry against § 12's *Directory dock width* — the
-     * boxes flow with no room drawn, stand on the board above the bound and dock under it, re-asked on a paint, a resize
-     * and a change of the page's text size; on the board the faces' text at the page's size on a face that holds the board
+     * directory flows with no room drawn, stands on the board above the bound and docks under it, re-asked on a paint, a resize
+     * and a change of the page's text size; on the board the face's text at the page's size on a face that holds the board
      * face and shrunk to fit a smaller one, never under the floor; and it alone writes their `data-home`, their
      * counter-scale and text share and the surface's `touch-action`.
      */
@@ -199,7 +199,7 @@ class TheLobbyIsADrawnRoomTest extends TestCase
         // The surface at which the face is exactly `$em` × the board face wide at a 16 px rem (height unbounding); and the
         // height at which a height-limited fit first holds both figures — the board's 488 : 308 is narrower than 24 : 15,
         // so on a short surface the width figure is the one that binds first. At `$em = 1` the text starts to shrink; at
-        // `$em = $floor` the boxes dock.
+        // `$em = $floor` the directory docks.
         $wAt = static fn (float $em): float => $em * $bw * 16 / $dw * $ew;
         $hAt = static fn (float $em): float => $em * max($bw * 16 / $dw, $bh * 16 / $dh) * $eh;
         // A window's surface: its width less the section's 8 px margins, its height the room's aspect capped at 80 vh.
@@ -286,33 +286,29 @@ class TheLobbyIsADrawnRoomTest extends TestCase
             $at = "step {$i} ({$s['step']['via']} at ".json_encode($s['step']['surface']).", rem {$s['step']['rem']})";
             $parent = $owed === 'board' ? 'layer' : 'page';
 
-            if ($s['entry_home'] !== $owed || $s['data_home'] !== [$owed, $owed]) {
-                $defects[] = "{$at}: the boxes are `".implode('/', $s['data_home'])."` (the entry says {$s['entry_home']}), not `{$owed}`";
+            if ($s['entry_home'] !== $owed || $s['data_home'] !== $owed) {
+                $defects[] = "{$at}: the directory is `{$s['data_home']}` (the entry says {$s['entry_home']}), not `{$owed}`";
             }
 
-            if ($s['homes'] !== [$parent, $parent] || ($parent === 'page' && ($s['order'] !== ['directory', 'readings'] || ! $s['after_surface']))) {
-                $defects[] = "{$at}: the boxes stand in ".implode('/', $s['homes']).' — '.json_encode($s['order']).", not in the {$parent}".($parent === 'page' ? ' after the surface, the directory first' : '');
+            if ($s['stands'] !== $parent || ($parent === 'page' && ! $s['after_surface'])) {
+                $defects[] = "{$at}: the directory stands in the {$s['stands']}, not in the {$parent}".($parent === 'page' ? ' after the surface' : '');
             }
 
-            $scaled = array_map(static fn ($t): bool => str_contains((string) $t, 'var(--lobby-scale'), $s['face_transform']);
-
-            if ($scaled !== [$owed === 'board', $owed === 'board']) {
-                $defects[] = "{$at}: the faces' counter-scale is ".json_encode($s['face_transform']).' — set on the board and unset everywhere else';
+            if (str_contains((string) $s['face_transform'], 'var(--lobby-scale') !== ($owed === 'board')) {
+                $defects[] = "{$at}: the face's counter-scale is ".json_encode($s['face_transform']).' — set on the board and unset everywhere else';
             }
 
-            // On the board each face is its box over the text share, counter-scaled and then scaled by the share.
+            // On the board the face is its box over the text share, counter-scaled and then scaled by the share.
             if ($owed === 'board') {
                 $text = self::owedText($s['step']['surface'], (float) $s['step']['rem'], $dock['scene'], $bw, $bh);
 
-                foreach (['directory', 'readings'] as $i => $box) {
-                    $rect = $dock['scene'][$box];
-                    $read = preg_match('/^scale\(var\(--lobby-scale, 1\)\) scale\(([\d.e-]+)\)$/', (string) $s['face_transform'][$i], $t) === 1
-                        && preg_match('/^calc\(([\d.e-]+)px \* var\(--lobby-zoom, 1\)\)$/', (string) $s['face_size'][$i][0], $w) === 1
-                        && preg_match('/^calc\(([\d.e-]+)px \* var\(--lobby-zoom, 1\)\)$/', (string) $s['face_size'][$i][1], $h) === 1;
+                $rect = $dock['scene']['directory'];
+                $read = preg_match('/^scale\(var\(--lobby-scale, 1\)\) scale\(([\d.e-]+)\)$/', (string) $s['face_transform'], $t) === 1
+                    && preg_match('/^calc\(([\d.e-]+)px \* var\(--lobby-zoom, 1\)\)$/', (string) $s['face_size'][0], $w) === 1
+                    && preg_match('/^calc\(([\d.e-]+)px \* var\(--lobby-zoom, 1\)\)$/', (string) $s['face_size'][1], $h) === 1;
 
-                    if (! $read || abs((float) $t[1] - $text) > 1e-9 || abs((float) $w[1] * $text - $rect['w']) > 1e-6 || abs((float) $h[1] * $text - $rect['h']) > 1e-6) {
-                        $defects[] = "{$at}: the {$box}'s face is ".json_encode([$s['face_transform'][$i], $s['face_size'][$i]])." — not its box over the text share {$text}, scaled by it";
-                    }
+                if (! $read || abs((float) $t[1] - $text) > 1e-9 || abs((float) $w[1] * $text - $rect['w']) > 1e-6 || abs((float) $h[1] * $text - $rect['h']) > 1e-6) {
+                    $defects[] = "{$at}: the directory's face is ".json_encode([$s['face_transform'], $s['face_size']])." — not its box over the text share {$text}, scaled by it";
                 }
 
                 if ($text < $floor) {
@@ -372,13 +368,13 @@ class TheLobbyIsADrawnRoomTest extends TestCase
             $defects[] = "the room's drawing is not the room's scene: {$room['art']['attrs']['viewBox']}";
         }
 
-        // The directory's box is the board's inner rectangle; the readings stand under the board; the elevator right of
-        // the wall's centre, the board left of it.
+        // The directory's box is the board's inner rectangle; the elevator right of the wall's centre, the
+        // board left of it.
         $s = $room['scene'];
         $inside = static fn (array $o, array $i): bool => $i['x'] >= $o['x'] && $i['y'] >= $o['y'] && $i['x'] + $i['w'] <= $o['x'] + $o['w'] && $i['y'] + $i['h'] <= $o['y'] + $o['h'];
 
-        if (! $inside($s['board'], $s['directory']) || $s['readings']['y'] < $s['board']['y'] + $s['board']['h']) {
-            $defects[] = 'the directory is not in the board, or the readings are not under it';
+        if (! $inside($s['board'], $s['directory'])) {
+            $defects[] = 'the directory is not in the board';
         }
 
         if (! ($s['board']['x'] + $s['board']['w'] <= $room['room']['w'] / 2 + 100 && $s['elevator']['x'] > $room['room']['w'] / 2)) {
@@ -691,7 +687,7 @@ class TheLobbyIsADrawnRoomTest extends TestCase
 
         $rule('.lobby [data-home="flow"] .lobby-face');
 
-        // § 4.1: every line is read whole — a line wider than its box wraps, and nothing the plaque or the readings show is
+        // § 4.1: every line is read whole — a line wider than its box wraps, and nothing the plaque shows is
         // cut at its end; in the name row the name and the agents and desks never shrink, so the rooms line gives way.
         $row = $rule('.lobby .lobby-plaque-row');
 
@@ -702,7 +698,6 @@ class TheLobbyIsADrawnRoomTest extends TestCase
         foreach ([
             'a plaque\'s row' => $row,
             'the board\'s title' => $rule('.lobby #lobby-directory-heading'),
-            'a reading' => $rule(".lobby .lobby-reading p,\n.lobby .lobby-reading li"),
             'the rooms line' => $rule('.lobby .lobby-plaque-rooms'),
             'the agents and desks' => $rule('.lobby .lobby-plaque-staffing'),
         ] as $what => $body) {
@@ -729,11 +724,7 @@ class TheLobbyIsADrawnRoomTest extends TestCase
             $defects[] = 'a word wider than its box is not broken (`overflow-wrap: anywhere;` missing on the face)';
         }
 
-        // The boxes ship `data-home="flow"` (§ 4.1 claim 14), so the placeholders are the page's colours with no script run.
-        if (preg_match('#<div id="lobby-readings" data-home="flow">#', $page) !== 1) {
-            $defects[] = 'the readings\' box does not ship `data-home="flow"` in the markup';
-        }
-
+        // The directory ships `data-home="flow"` (§ 4.1 claim 14), so the placeholders are the page's colours with no script run.
         if (preg_match('#<section id="lobby-directory" aria-labelledby="lobby-directory-heading" data-home="flow">\s*<div class="lobby-face lobby-directory-face">\s*<h3 id="lobby-directory-heading">(.*?)</h3>\s*<ol id="lobby-floors" class="lobby-plaques" aria-labelledby="lobby-directory-heading" data-camera-scrolls>#s', $page, $m) !== 1
             || trim(strip_tags($m[1])) !== 'FLOOR DIRECTORY — counts the seats this client holds') {
             $defects[] = 'the directory is not its HTML title over a list it names, declaring that it scrolls, shipped `data-home="flow"`';
