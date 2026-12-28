@@ -31,7 +31,7 @@ class TheDeskIsReLaidTest extends TestCase
     private const CAP = 'interns_cap';
 
     /** § 10.6's art elements and the character; every other element of a desk is a fact. */
-    private const ART = ['chair', 'character', 'desk-sprite', 'monitor-frame', 'desk-props', 'side-table'];
+    private const ART = ['chair', 'character', 'desk-sprite', 'monitor-frame', 'desk-props', 'side-table', 'prop'];
 
     /**
      * The facts column, which meets no art (§ 10.6's rule 3, card#11468): the facts plate, the facts on it — whose
@@ -43,7 +43,7 @@ class TheDeskIsReLaidTest extends TestCase
     private const TABLE_KINDS = [
         'the character' => 'character', 'the chair' => 'chair', 'the desk' => 'desk-sprite',
         "the monitor's frame" => 'monitor-frame', 'the screen' => 'monitor', "the screen's text" => 'monitor-text',
-        'the desk props' => 'desk-props', 'the side table' => 'side-table',
+        'the desk props' => 'desk-props', 'the side table' => 'side-table', 'the pennant' => 'prop',
     ];
 
     // ── GREEN ─────────────────────────────────────────────────────────────────────────────────────
@@ -182,7 +182,7 @@ class TheDeskIsReLaidTest extends TestCase
             }
         }
 
-        foreach (['character', 'chair', 'side-table', 'monitor-frame'] as $kind) {
+        foreach (['character', 'chair', 'side-table', 'monitor-frame', 'prop'] as $kind) {
             if (! isset($seen[$kind])) {
                 $defects[] = "no desk drew a `{$kind}` — the table leg read nothing for it";
             }

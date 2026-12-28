@@ -37,7 +37,7 @@ import { rugAround } from './desk-geometry.js';
 import { PLANE_KINDS, RESTROOM_DOOR, mapTiles, obstaclesOf, sceneryInput } from './map-tiles.js';
 import { daylight } from './window-light.js';
 import { deskSlabs, floorCell, restroomDoorGeometry, standingAgainst, wallBodies, wallKeys } from './floor-walls.js';
-import { BUBBLE_MAX_W, BUBBLE_PAD, BUBBLE_TITLE_LINES, LINE, SEAT_FACING, bubbleSeat, characterCentre, cloudOutline, deskAnchor, deskLayout, characterAsset, deskRects, fit, furnitureAsset, stoolSlots, trailCircles, trailFoot, union, wrap } from './desk-layout.js';
+import { BUBBLE_MAX_W, BUBBLE_PAD, BUBBLE_TITLE_LINES, LINE, SEAT_FACING, bubbleSeat, characterCentre, cloudOutline, deskAnchor, deskLayout, characterAsset, deskRects, fit, furnitureAsset, propAsset, stoolSlots, trailCircles, trailFoot, union, wrap } from './desk-layout.js';
 import { bubbleLayout, headlineLines, linesUnder } from '../desk/task-bubble.js';
 import { spotsNear } from './route.js';
 import { tileRegions } from './tile-regions.js';
@@ -445,6 +445,10 @@ export function buildScene(frame, input) {
 
         if (desk.character) {
             used.add(character);
+        }
+
+        if (desk.asking) {
+            used.add(propAsset('pennant'));
         }
 
         if (set !== null) {

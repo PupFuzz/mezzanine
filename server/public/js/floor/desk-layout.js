@@ -424,6 +424,9 @@ function longestRun(points, start, width, measure, role) {
     return lo;
 }
 
+/** The pennant's width (§ 10.6): the strip between the monitor's frame and the side table is 14 px. */
+const PENNANT_W = 12;
+
 /**
  * THE DESK's RECT TABLE — § 2.2's, derived from the box (`resources/floor/furniture-box.js`'s one
  * declaration): every element's rect relative to the box's top-left — the art from the desk's slab, the
@@ -481,6 +484,9 @@ export function deskRects(box, character) {
         'monitor-frame': frame,
         // The desk's left third: the lamp and its light, the mug or the plant (§ 10.6).
         'desk-props': { x: desk.x - 12, y: slab - 34, w: 68, h: 50 },
+        // The free strip between the monitor's frame and the side table, a pixel clear of each: as tall as the monitor and
+        // standing where it stands, at the desk's right end (§ 10.6).
+        pennant: { x: frame.x + frame.w + 1, y: frame.y, w: PENNANT_W, h: frame.h },
         monitor: screen,
         'monitor-text': { x: screen.x + SCREEN_INSET, y: screen.y + SCREEN_INSET, w: screen.w - 2 * SCREEN_INSET, h: screen.h - 2 * SCREEN_INSET },
         chip: { x: mid, y: H - 16, w: CHIP_MAX_W, h: 14 },
@@ -914,6 +920,8 @@ export const DRAWN_MEMBERS = Object.freeze({
     interns_held: ['stool'],
     // Drawn on the chip's hollow dashed form; the desk's dimming is the group's lighting class (FLOOR.md decision 63).
     unconfirmed: ['chip'],
+    // § 5.1: the pennant a waiting desk stands.
+    asking: ['prop'],
 });
 
 /**
@@ -957,7 +965,7 @@ export const NOT_DRAWN_MEMBERS = Object.freeze({
 /**
  * One desk's elements, relative to its box's top-left, in § 2.2's layer order (bottom first): the
  * painter draws them in this order — the art pass first (the chair, the character, the desk, the
- * monitor's frame, the desk props, the side table), then every fact (FLOOR.md § 10.6's rule 2) — so a
+ * monitor's frame, the desk props, the side table, the pennant), then every fact (FLOOR.md § 10.6's rule 2) — so a
  * `fold_lag` desk's faded art (§ 7.4, `FOLD_LAG_OPACITY`) is all under the facts, which keep full opacity.
  *
  * @param {object} desk one desk model (`desk/desk-render.js`'s `deskModel()`)
@@ -1090,6 +1098,17 @@ export function deskLayout(desk, ctx) {
             seat_at: slots.slice(0, seats).map((slot) => ({ dx: slot.x - R['side-table'].x, dy: slot.y + slot.h - SEAT_H - R['side-table'].y })),
             seat: { w: STOOL_W, h: SEAT_H },
             doc: doc('sideTable', { ...key, seats }),
+        });
+    }
+
+    // § 5.1's pennant, over the furniture or its placeholder alike: it stands because the seat waits on a person, so a desk
+    // whose character is away stands it too. It waves on the held loop of the character drawn beside it, and with none drawn
+    // it is still.
+    if (desk.asking) {
+        rect('prop', 'asking', R.pennant, {
+            prop: 'pennant',
+            asset: propAsset('pennant'),
+            animation: elements.some((e) => e.kind === 'character') ? desk.held : null,
         });
     }
 
@@ -1303,6 +1322,11 @@ export function clusterOrder(desk) {
  */
 export function furnitureAsset(theme, desk) {
     return `theme:${theme}/desk:${keyOf(desk)}`;
+}
+
+/** The asset id a desk prop's drawing is reported under when a renderer has none for it (§ 9 F14). */
+export function propAsset(name) {
+    return `prop:${name}`;
 }
 
 /** The asset id a desk's character is reported under when the painter cannot draw it (§ 9 F14). */

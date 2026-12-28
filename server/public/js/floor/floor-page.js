@@ -16,8 +16,10 @@
  *    `moved(camera, led)` with every camera it shows itself, `null` where the view is no scene rect at a zoom; `led` is
  *    whether the view went to where the keyboard's focus did, and not where the viewer moved it.
  *  · `create(art, hooks)`, called once the art modules have answered (`loadArt()`) — the drawing, `{ paint(scene,
- *    camera), refresh(view), paintCab(host, ride), cabTheme(dialog) }`, over `hooks` `{ failed, select, link, ride, clock }`
- *    — `link(seatId)` the desk's drill-down URL on this route, for a renderer that writes its desks as links.
+ *    camera), refresh(view), paintCab(host, ride), cabTheme(dialog) }`, over `hooks` `{ failed, select, link, ride, rideNow,
+ *    clock }` — `link(seatId)` the desk's drill-down URL on this route, for a renderer that writes its desks as links;
+ *    `rideNow()` the ride at this instant or `null`, for a renderer that steps the ride's leaves itself: the ride's clock
+ *    can start again after a paint (§ 4.5's arrival), which the painted scene's `ride` does not see.
  * `route` is `'2d'` or `'3d'`: the URL shape the page reads and writes (§ 4.4; the 3-D floor's segment follows the
  * floor's, the seat's follows it; `floor/floor-screen.js`'s `floorRoute()` states it), and the kind of the routes the
  * cab's stops lead to — a ride arrives on the route kind it began on (§ 4.5).
@@ -672,8 +674,8 @@ export function startFloorPage(document, window, { renderer, route }) {
 
     // Appendix B row 14: the art modules, by the asset route. The screen draws no scene until they have answered; a
     // module that failed is reported as the failed asset it is (§ 9 F14).
-    loadArt().then(({ characters, registry, themes, failed }) => {
-        drawing = renderer.create({ characters, themes, registry }, {
+    loadArt().then(({ characters, props, registry, themes, failed }) => {
+        drawing = renderer.create({ characters, props, themes, registry }, {
             failed: (ids) => {
                 screen.assetsFailed(ids);
                 requestRender();
@@ -681,6 +683,7 @@ export function startFloorPage(document, window, { renderer, route }) {
             select: openDesk,
             link: (seatId) => routeOf(floorSegment(), seatId),
             ride: () => cab.act(screen.ride()),
+            rideNow: () => screen.rideNow(),
             clock,
         });
         pictures = agentPictures({ characters, chair: themes[registry?.HOUSE_THEME]?.chair ?? null, box: furnitureBox });

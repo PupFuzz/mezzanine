@@ -44,7 +44,7 @@
  * surround: frame, leaves, opening and call plates) before any wall, piece of furniture or part of the room calls the page's `ride` once; a
  * body or a bird in front of it does not stand in the way, as the 2-D floor's walkers let the pointer through. Its
  * keyboard route is `floor-labels.js`'s button. The ride's cab is the 2-D floor's — `floor/cab-paint.js`'s `paintCab()`,
- * handed on as the 2-D painter hands it — and the ride's leaves are drawn by `room-doors.js` from `scene.ride`.
+ * handed on as the 2-D painter hands it — and the ride's leaves are drawn by `room-doors.js` from the page's `rideNow`.
  *
  * ⛔ THE CLOCK (plan § 3.5) is `body-paint.js`'s and the CUT-AWAY (plan § 3.7) `room-paint.js`'s; each states its rule.
  *
@@ -251,7 +251,7 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
     const cabPalette = () => art.themes[art.registry?.HOUSE_THEME]?.PALETTE?.elevator ?? null;
 
     // ── the parts, and the one frame ───────────────────────────────────────────────────────────
-    const room = floorRoom({ document, renderer, cssColour, reduce, wake: () => loop.wake(), failed: (ids) => hooks.failed(ids), room: roomGroup, walls: wallGroup, art: () => art, cabPalette });
+    const room = floorRoom({ document, renderer, cssColour, reduce, wake: () => loop.wake(), failed: (ids) => hooks.failed(ids), room: roomGroup, walls: wallGroup, art: () => art, cabPalette, ride: () => hooks.rideNow() });
     const bodies = floorBodies({
         document,
         creatures,
@@ -309,7 +309,7 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
 
     /**
      * One frame at `now`: the controls, the clamp, the cut-away, the bodies and their walkers' shade, the room's moving
-     * parts, the birds and the fish, drawn; when the next one is needed — the soonest any of them asks for.
+     * parts, the birds, the desks' props and the fish, drawn; when the next one is needed — the soonest any of them asks for.
      */
     const draw = (now) => {
         if (!alive) {
@@ -322,7 +322,7 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
         clamp();
 
         const tweening = room.cutaway(now, camera.position, controls.target);
-        const waits = [bodies.place(now), room.place(now), transients.place(now), swimStep(now)].filter((n) => n !== null);
+        const waits = [bodies.place(now), room.place(now), transients.place(now), labels?.step(now - paintAt) ?? null, swimStep(now)].filter((n) => n !== null);
 
         // a walker's shade under its body where this frame placed it
         shade.follow(bodies.foot);
@@ -510,7 +510,8 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
                     wake();
                 },
                 ride: hooks.ride,
-            });
+                failed: hooks.failed,
+            }, { characters: art.characters, props: art.props });
 
             /**
              * The scene a paint was asked for before the kit's kind map answered: the room is drawn whole, so until the

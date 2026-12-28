@@ -154,7 +154,7 @@ const floor = async (scene, { sized = true } = {}) => {
     // the controls read a pan's length off the stage they are connected to
     view.gestures(Object.assign(new Element(), { clientWidth: STAGE.width, clientHeight: STAGE.height }));
     if (sized) view.resize(STAGE);
-    renderer.create({ themes: { studio: HOUSE }, registry: { HOUSE_THEME: 'studio' }, characters }, { select() {}, link: () => '', ride() {}, failed() {} }).paint(scene);
+    renderer.create({ themes: { studio: HOUSE }, registry: { HOUSE_THEME: 'studio' }, characters }, { select() {}, link: () => '', ride() {}, rideNow: () => null, failed() {} }).paint(scene);
 
     /** The frame asked for, if one was, drawn; the last one drawn. */
     const frame = () => {

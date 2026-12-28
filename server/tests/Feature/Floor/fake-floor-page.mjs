@@ -28,7 +28,7 @@ export class Element extends SvgNode {
     /** Whether the browser would draw a focus ring on it: a probe says so. */
     focusVisible = false;
 
-    classList = { replace() {} };
+    classList = { replace() {}, toggle() {} };
 
     hasAttribute(k) { return Object.hasOwn(this.attrs, k); }
 
@@ -48,6 +48,15 @@ export class Element extends SvgNode {
     matches(selector) { return selector === ':focus-visible' && this.focusVisible; }
 
     get parentElement() { return this.parentNode; }
+
+    get firstElementChild() { return this.children[0] ?? null; }
+
+    /** The first element under this one of the class a `.name` selector names; any other selector finds nothing. */
+    querySelector(selector) {
+        const held = (n) => (selector === `.${n.className}` ? n : n.children.reduce((found, child) => found ?? held(child), null));
+
+        return this.children.reduce((found, child) => found ?? held(child), null);
+    }
 
     contains(node) { return node === this || this.children.some((child) => child.contains(node)); }
 
