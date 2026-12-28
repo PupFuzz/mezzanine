@@ -6896,7 +6896,7 @@ def kill_when(p: subprocess.Popen, s: Seat, cond, timeout: float = 30.0) -> bool
 # command's output on stdin through `parseIssueOutput` (Case P's stdin leg, D1 § 13). A variable that is SET is
 # passed, so a seat key set beside a mode reaches `writeConfig`'s own refusal.
 INSTALLER = HERE / "install.js"
-WRITER_SRC = INSTALLER.read_text(encoding="utf-8")
+WRITER_SRC = (HERE / "install" / "config.js").read_text(encoding="utf-8")      # the module that holds `writeConfig`
 WRITER_DRIVER = r"""
 const m = require(process.argv[1]), fs = require('fs'), e = process.env;
 const opt = (k) => (k in e ? e[k] : undefined);
@@ -6923,15 +6923,16 @@ const o = { mode: e.FR_MODE || '', config: e.FR_CONFIG, siteName: opt('FR_SITE_N
 
 
 def writer_path(src: "str | None" = None) -> Path:
-    """`install.js` beside a copy of the reporter it validates with: this checkout's, or `src` — a planted copy
-    of the installer's text (AT-28 Case P's REDs)."""
+    """`install.js` and its modules beside a copy of the reporter they validate with: this checkout's, or with `src`,
+    a planted copy of the config writer's text, in place of `install/config.js` (AT-28 Case P's REDs)."""
     d = tmpdir("fr-writer-")
     os.chmod(d, 0o700)
     shutil.copy(REPORTER, d / "fleet-reporter.js")
     shutil.copytree(HERE / "fixtures", d / "fixtures")      # what the installer installs beside the script
-    f = d / "install.js"
-    f.write_text(src if src is not None else WRITER_SRC, encoding="utf-8")
-    return f
+    shutil.copytree(HERE / "install", d / "install")
+    if src is not None:
+        (d / "install" / "config.js").write_text(src, encoding="utf-8")
+    return Path(shutil.copy(INSTALLER, d / "install.js"))
 
 
 def token_file(token: str) -> Path:
@@ -10743,7 +10744,8 @@ eq(f"GREEN: SIGTERM ends a flusher whose lane is waiting out a 60 s wake gap ({w
    (w6["waiting"], w6["ended"]))
 
 # THE REQUEST BUDGET, from the constants, the artifact's loop literal as `install.js` reads it, and the server's limit.
-_STOP_RE = re.search(r"num\(/(for .*?)/, \"laneDrain's round cap\"\)", INSTALLER.read_text(encoding="utf-8")).group(1)
+_STOP_RE = re.search(r"num\(/(for .*?)/, \"laneDrain's round cap\"\)",
+                     (HERE / "install" / "supervisor.js").read_text(encoding="utf-8")).group(1)
 
 
 def requests_a_minute(src: str) -> int:

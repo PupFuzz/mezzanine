@@ -34,10 +34,12 @@ claude on macos"*).
 1. **The user says one sentence** — *"Install the Mezzanine reporter from
    https://github.com/PupFuzz/mezzanine"* — on any of the three OSes. The agent reads the README's
    Install section, which is short, agent-addressed and points at one entry point.
-2. **`fleet-reporter/install.js` is the implementation.** One file, Node ≥ 18, no dependencies; it
-   does every step in node on all three OSes — paths from a platform table, `fs` for files and
-   modes, the existing ACL helper for Windows owner-only, `crypto` for digests, `spawn` for
-   `crontab`/`launchctl`/the flusher, JSON for the settings file, the config writer as a function.
+2. **`fleet-reporter/install.js` is the implementation.** One implementation behind one entry
+   point, Node ≥ 18, no dependencies (⭐ card#14228: `install.js` and the modules it requires from
+   `fleet-reporter/install/`, [§ 3.1](#31-fleet-reporterinstalljs)); it does every
+   step in node on all three OSes — paths from a platform table, `fs` for files and modes, the existing
+   ACL helper for Windows owner-only, `crypto` for digests, `spawn` for `crontab`/`launchctl`/the
+   flusher, JSON for the settings file, the config writer as a function.
    **No bash block is executed.** r1 and r2 designed a node runner for the runbook's bash blocks and
    the review found the same layer re-minting defects three times over (block state passing, helper
    ordering, per-OS block splits); the maintainer's ruling re-derived the installer here
@@ -109,8 +111,25 @@ section produce; the installer produces the same from node:
 
 ### 3.1 `fleet-reporter/install.js`
 
-**Shape.** One file; its parts are functions, not blocks, and each step is also a subcommand so the
-by-hand fallback and the installer are the same code:
+**Shape.** One implementation behind one entry point; its parts are functions, not blocks, and each step is
+also a subcommand so the by-hand fallback and the installer are the same code.
+
+⭐ **The functions live in `install.js` and in the modules it requires from `fleet-reporter/install/`**
+(card#14228). The first build held them in one file, which grew past what one review could hold. Where a
+function is read changed, and nothing a seat or a caller sees: the command line, the steps, the lines
+printed, the exit codes and what `require('install.js')` exports are the same. `install.js`'s header lists
+the modules and is the one place that does. Three rules stand where *one file* stood:
+
+1. **`install.js` is the only entry point.** Every caller runs it or requires it. A module is named by a
+   test only to plant an edit in its text or to read it.
+2. **No dependencies, and no cycle.** A module requires Node's own modules and modules of `install/`; none
+   requires `install.js`. `install.js` requires every module when it loads, so a checkout that lacks one
+   fails before anything is written.
+3. **The installer runs from a checkout**, which a clone and a pull deliver whole: `install.js` and
+   `install/`, and beside them `fleet-reporter.js` and `fixtures/` for every invocation but
+   `--render-shipping`, `--help` and `--paths`. No file of the installer is installed on the seat.
+
+The parts:
 
 | Part | What it holds |
 |---|---|
@@ -118,7 +137,7 @@ by-hand fallback and the installer are the same code:
 | `token-file` parser | **one** parser for v1, v2 and v3 ([§ 4.2](#42-the-page-writes-the-file-v3)), used by the pre-read of `--token-file` and by the config write — the only reader of the file's bytes, and it never prints them |
 | config writer | today's `write-config.js` logic (`INSTALL-LINUX.md:568-758`) as a function: first write, `set-token`, `add-site`, `remove-site`, `set-descriptors`, the statusLine wrap's `wrapped_statusline`; every result validated with **the checkout's** `fleet-reporter.js` `loadConfig` (`fleet-reporter.js:5303` exports it) — the build about to be installed, never the artifact already on the seat, which an upgrade is replacing |
 | atomic write | **the reporter's own `atomicWrite`** (`fleet-reporter.js:833-862`: a unique temp beside the target, `wx` 0600, optional `fsync`, `rename`), **extended and exported** rather than a second primitive beside it: it gains a `keepMode` option (the target's existing mode, read before the write, applied to the temp) and, on `win32`, a bounded retry of the `rename` on `EPERM`/`EBUSY`, which an antivirus or indexer holding the target raises. The installer uses it for the settings file, the artifact, the config and the plist, writing beside `realpath`'s answer so a symlinked settings file stays a symlink. Today's blocks each spell the temp-and-rename on their own — the derivation is `grep -c 'renameSync' fleet-reporter/INSTALL-LINUX.md`, every hit a copy (the to-do key's removal at `INSTALL-LINUX.md:2104` and its set at `:1324` among them) — and the reporter's own `win32` state writes go through `atomicWrite` with **no** such retry today, so an indexer holding `state.json` loses that pass's save: a sibling of the same shape, named here for the build (canon #7), not fixed by this design |
-| exports | `cronLine(platform, inputs)`, `launchdPlist(inputs)`, `hookCommand(platform, artifactPath, sub, config)`, `writeConfig(…)`, `parseTokenFile(bytes)`, `parseIssueOutput(text)`, `siteKey(url)`, `atomicWrite` — for the reporter's acceptance suite and the version guard ([§ 3.3](#33-what-the-old-guards-protected-preserved-by-other-means)); **`main` runs only under a `require.main === module` guard**, so a `require` of the file runs nothing |
+| exports | `cronLine(platform, inputs)`, `launchdPlist(inputs)`, `hookCommand(platform, artifactPath, sub, config)`, `writeConfig(…)`, `parseTokenFile(bytes)`, `parseIssueOutput(text)`, `siteKey(url)`, `atomicWrite` — for the reporter's acceptance suite and the version guard ([§ 3.3](#33-what-the-old-guards-protected-preserved-by-other-means)); **`main` runs only under a `require.main === module` guard**, so a `require` of the file runs nothing: it loads the modules of `install/`, whose top levels are declarations, and not the reporter beside it |
 | board identity, to-do tools | today's `board-identity.js` and `wire-hooks.js --todo-tools` logic as functions |
 | hook wiring | today's `wire-hooks.js` and `check-preserved.js` as functions: derive the hook set from the installed fixtures, append after the user's entries, remove the installer's own entry for a hook outside the set, hold every other key and every other program's entry unchanged. **The canonical command string is pinned per OS**: `node <abs path> hook <Hook>` on POSIX; on `win32` `node "<C:/…/fleet-reporter.js>" hook <Hook>` — **forward slashes, double-quoted** — which is what the first Windows seat's `settings.json` holds today (`wire-hooks.js` refuses a backslash path and quotes, `INSTALL-LINUX.md:1141`, `:2502-2503`), and what D1 § 2.1's table will say ([§ 11](#11-the-amendment-ledger) row 14; its backslash example is the wrong side). `path.join` on `win32` yields backslashes, so **an entry is recognised by parsing, never by string equality**: the command is split into `node`, the quoted-or-bare path and `hook <Hook>`, and the path compared by `path.win32.resolve` lower-cased on `win32` (`stop-flusher.js`'s own comparison, `INSTALL-LINUX.md:1438`), `path.resolve` elsewhere. Dedupe at install and removal at uninstall use that one comparison, so the existing Windows seat is neither double-wired nor left with entries naming a deleted artifact; **the same parse recognises `node "<path>" statusline`**, so a wrapped statusLine is found and removed by the same rule; and dedupe **collapses** forward-slash and backslash variants of one artifact path to the canonical form, writing the file only when an entry changed |
 | supervisor | `crontab` block write/compare/remove (Linux), `launchd` plist write/compare/bootstrap/bootout (macOS), one bounded flusher start (Windows) — [§ 3.4](#34-supervision-per-os) |
@@ -205,7 +224,7 @@ point at it.
   `artifact`/`fixtures`/`hooks` touches. **The start definitions and the hook wiring are compared by
   output, not by text**: `node install.js --render-shipping` prints the crontab block, the plist and
   the hook command set **for every platform**, and the guard runs it at the base and at the head and
-  diffs — so a helper edited anywhere in the file that changes what a seat installs reds, whether or
+  diffs — so a helper edited anywhere in the installer that changes what a seat installs reds, whether or
   not a region encloses it, mapping to the `supervisor` touch (replacing `cron`; `launchd` is the same
   row) or `hooks`. The render's rules, each with a RED:
   - **The input is a stable cross-rev contract**: one JSON object on stdin — a home, a `node` path, a
@@ -219,6 +238,10 @@ point at it.
     `--render-shipping` **refuses** rather than falling through to an install. The guard runs it with
     a temporary `HOME` and a `PATH` holding no `crontab` or `launchctl`, so a regression in either
     rule is a visible failure, not a crontab written on a CI runner (R-all-21).
+  - **The render needs the installer's own files and no other** (⭐ card#14228): `install.js` and
+    `install/*.js`. The guard writes those, from the revision it is judging, into an empty directory and runs
+    the render there, so a render that came to need the reporter, a fixture or any other file is exit 2. At a
+    revision from before the modules the set is `install.js` alone.
   - **A rev with no `install.js` is exit 2**, never a pass, and so is a missing or duplicated
     `artifact` region and a render that fails. Every release from `v0.13.0` on has the file.
   Its cases are one per touch and a helper edit outside the region (R-all-14), shown by hand
@@ -601,6 +624,7 @@ changes `bin/reporter-version-guard.py` shows by hand that it still fails on the
 | R-lin-1 | the crontab block written once, `INSTALL-LINUX.md:1543`'s line at `188e5fce` for the same inputs with the live-lock test ahead of it and no other byte changed, under `flock -n` with `COORD_CONFIG=`; the cron thread starts the flusher; ancestry PASS; a hook's flusher holding the lock ⇒ ancestry UNVERIFIED, never FAIL | lin |
 | R-lin-2 | the crontab line starts no node while `flusher.lock` was touched in the last minute, and starts one for an absent lock or an older one; RED: the line without the test starts a node under a fresh lock, and a test that ignores the lock's age never replaces a dead flusher | lin |
 | R-all-27 | the reporter's entry for a hook outside the set (`PermissionRequest`): not wired by a fresh install, by `light-hooks on` or off; a re-run takes out the reporter's own entry, ordinary, light or in the Windows backslash form, and names it; another program's entry stays, in the same matcher group too; the run after writes nothing; `--uninstall` takes out one still there | all; the light half lin |
+| R-all-28 | every name `install.js` or a module of `install/` destructures from a module is an own key of that module's exports, and a require in another form ⇒ red; a constant dropped from `base.js`'s exports ⇒ named with the module that takes it | all |
 | R-lin-3 | `light-hooks on`: each refusal by name with nothing written; every hook but `SessionStart` the light command, no `timeout` key, the user's entries and every other key unchanged, the real tray untouched by the trial run, one hook run through the wired command spooled by the running flusher; `hooks` again ⇒ no byte changed, and with no runtime directory ⇒ the ordinary hooks and the reason; `off` ⇒ `settings.json` byte-equal to before and the tray gone; `--uninstall` from light hooks ⇒ no hook and no tray | lin |
 | R-win-1 | the supervisor step starts the flusher and waits for a live lock; with the start disabled it ends `NO FLUSHER` exit 1 and `arrival` is never reached; ACLs on config, token directory and artifact pass | win + seat |
 | R-win-2 | a profile path with a space: the hook command quoted; the installer's own paths handled | win |

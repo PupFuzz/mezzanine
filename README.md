@@ -64,7 +64,7 @@ server/                     the Laravel host + MFA-gated shell   ← exists
 server/public/js/            the pages' ES modules — floor/, lobby/, desk/, wire/ (the camera: wire/camera.js)
 resources/characters/       the creature generator (first-party, vector) ← exists
 resources/floor/            the floor's themes (first-party, vector), its tileset of kinds and the shipped default map ← exists
-fleet-reporter/             cross-platform hook bundle + its installer (install.js), reference and agent guide
+fleet-reporter/             cross-platform hook bundle + its installer (install.js, install/), reference and agent guide
 docs/                       design notes, feed schema, CHANGELOG, ATTRIBUTION
 docs/changelog/             archived releases, one file per tag (v0.2.0.md, …)
 docs/changelog.d/           one changelog note per unreleased change, gathered by the release

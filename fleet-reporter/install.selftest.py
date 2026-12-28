@@ -47,6 +47,7 @@ REDs plant their own defect in a copy and need no outside plant; those say so wh
             states, and an upgrade over the previous release's running flusher stops it and ends INSTALLED.
   R-all-27  PermissionRequest is not wired, on any platform's command form; a re-run takes the reporter's own entry for
             a hook outside the set out of settings.json, leaving another program's, in the same matcher group too.
+  R-all-28  every name `install.js` or a module of `install/` takes from a module is one that module exports.
   R-lin-1   the crontab block is the runbook's at 188e5fce for the same inputs, with the live-lock test ahead of each
             start; cron's start; a hook's flusher holding the lock reads UNVERIFIED in ancestry, never FAIL.
   R-lin-2   the crontab line starts no node while flusher.lock was touched inside the last minute, and starts it for
@@ -638,6 +639,32 @@ console.log(JSON.stringify({cmd:m.hookCommand('win32',js,'hook Stop')===fwd, w1:
               "canonical form; a backslash-form statusline is recognised; uninstall's strip leaves no reporter entry",
               u == {"cmd": True, "w1": [0, 0, True], "w2": [0, 1], "w3": [0, True], "sl": True, "rm": "{}"}, r.stdout + r.stderr)
 
+    # ── R-all-28: the names taken from a module against its exports ───────────────────────────────────
+    if want("R-all-28"):
+        print("== R-all-28: every name taken from a module of install/ is one it exports ==")
+        # Destructuring a name a module does not export gives `undefined`, which fails only where that name is used.
+        exports_js = r"""
+const fs=require('fs'), path=require('path'), root=path.dirname(process.argv[1]), bad=[];
+let names=0;
+for (const f of [process.argv[1], ...fs.readdirSync(path.join(root,'install')).map((n)=>path.join(root,'install',n))]) {
+  const src=fs.readFileSync(f,'utf8'), taken=[...src.matchAll(/^const \{([^}]*)\} = require\('(\.[^']+)'\);$/gm)];
+  if (taken.length !== src.split("require('.").length-1) bad.push(path.basename(f)+': a require of a module in a form this check does not read');
+  for (const [, list, from] of taken) {
+    const m=require(path.resolve(path.dirname(f),from));
+    for (const n of list.split(',').map((x)=>x.trim())) { names++; if (!Object.prototype.hasOwnProperty.call(m,n)) bad.push(path.basename(f)+' takes '+n+' from '+from); }
+  }
+}
+console.log(JSON.stringify({names,bad}));
+"""
+        r = node_eval(exports_js)
+        got = json.loads(r.stdout or "{}")
+        check("R-all-28", "install.js and every module of install/: no name is taken that the module does not export",
+              got.get("names", 0) > 0 and got.get("bad") == [], r.stdout + r.stderr)
+        red = planted_copy("dropped-export", ("install/base.js", " RESTART_WAIT_S,", ""))
+        r = subprocess.run([NODE, "-e", exports_js, str(red / "install.js")], capture_output=True, text=True)
+        check("R-all-28", "RED: a constant dropped from base.js's exports is named, with the module that takes it",
+              json.loads(r.stdout or "{}").get("bad") == ["supervisor.js takes RESTART_WAIT_S from ./base.js"], r.stdout + r.stderr)
+
     # ── R-all-1: the platform table against D1 ────────────────────────────────────────────────────────
     if want("R-all-1"):
         print("== R-all-1: --paths against D1 § 2.1 and § 3.1 ==")
@@ -1113,12 +1140,12 @@ console.log(JSON.stringify(out));
     # ── R-all-26: the stop's bound, read out of the artifact that is running ──────────────────────────
     if A and want("R-all-26"):
         print("== R-all-26: the installer reads how long to wait from the installed artifact, this build's and the previous release's ==")
-        # `stopBoundMs` is run as it stands in install.js, over an artifact named here.
-        bound_of = ("const fs=require('fs'), src=fs.readFileSync(process.argv[1],'utf8').match(/function stopBoundMs\\(T\\) \\{[\\s\\S]*?\\n\\}/)[0];"
+        # `stopBoundMs` is run as it stands in install/supervisor.js, over an artifact named here.
+        bound_of = ("const fs=require('fs'), src=fs.readFileSync(process.argv[2],'utf8').match(/function stopBoundMs\\(T\\) \\{[\\s\\S]*?\\n\\}/)[0];"
                     "const refuse=(m)=>{throw new Error(m)};"
-                    "try { console.log(new Function('fs','refuse',src+'; return stopBoundMs')(fs,refuse)({js:process.argv[2]})); } catch (e) { console.log(e.message); }")
+                    "try { console.log(new Function('fs','refuse',src+'; return stopBoundMs')(fs,refuse)({js:process.argv[3]})); } catch (e) { console.log(e.message); }")
         K = {k: int(re.search(rf"\b{k}: (\d+),", (CO / "fleet-reporter.js").read_text(encoding="utf-8")).group(1)) for k in ("FLUSH_MS", "REQUEST_MS")}
-        r = node_eval(bound_of, str(CO / "fleet-reporter.js"))
+        r = node_eval(bound_of, str(CO / "install" / "supervisor.js"), str(CO / "fleet-reporter.js"))
         check("R-all-26", "over this build: K.FLUSH_MS + K.REQUEST_MS x 17", r.stdout.strip() == str(K["FLUSH_MS"] + K["REQUEST_MS"] * 17), tail(r))
         pid = A.wait_flusher()
         reworded = planted_copy("reworded-loop", ("fleet-reporter.js", "for (let round = 0; round < 8; round++) {", "for (let round = 0; 8 > round; round++) {"))
@@ -1138,7 +1165,7 @@ console.log(JSON.stringify(out));
             # The server names this build as current, so the run's own verdict over an older one is not INSTALLED.
             check("R-all-26", "precondition: the previous release is installed and its flusher holds the lock", pid is not None
                   and Path(A.T["js"]).read_bytes() == prev.stdout and "PASS: the lock holder runs" in r.stdout, tail(r))
-            narrowed = planted_copy("narrowed-bound", ("install.js", r"/for \(let round = 0; round < (\d+);/", r"/\bWAKE_GAP_MS: (\d+)/"))
+            narrowed = planted_copy("narrowed-bound", ("install/supervisor.js", r"/for \(let round = 0; round < (\d+);/", r"/\bWAKE_GAP_MS: (\d+)/"))
             (narrowed / "fleet-reporter.js").write_bytes(prev.stdout + b"\n// another build\n")
             r = A.node(install=narrowed / "install.js")
             check("R-all-26", "RED: an installer that reads a form the previous release lacks stops nothing",
@@ -1313,17 +1340,17 @@ console.log(JSON.stringify(out));
         starts(line_of(INSTALL, "/seat.json"), None)
         check("R-lin-2", "the start still carries the seat's config and COORD_CONFIG", ran.exists() and ran.read_text() == "/seat.json /cc.json /x.js flusher\n",
               ran.read_text() if ran.exists() else "never ran")
-        src = INSTALL.read_text(encoding="utf-8")
+        src = (CO / "install" / "platform.js").read_text(encoding="utf-8")
         test_re = r'\[ -n "\$\(find \$\{inputs\.lock\} -mmin -1 2>/dev/null\)" \] \|\| '
         found = re.search(test_re, src)
         if found:
-            red = planted_copy("cron-no-lock-test", ("install.js", found.group(0), "")) / "install.js"
+            red = planted_copy("cron-no-lock-test", ("install/platform.js", found.group(0), "")) / "install.js"
             check("R-lin-2", "RED: the line without the test starts a node under a lock touched just now", starts(line_of(red), 0) == 1)
-            red = planted_copy("cron-any-lock", ("install.js", " -mmin -1", "")) / "install.js"
+            red = planted_copy("cron-any-lock", ("install/platform.js", " -mmin -1", "")) / "install.js"
             check("R-lin-2", "RED: a test that skips for any lock, whatever its age, never replaces a dead flusher",
                   starts(line_of(red), stale_ms // 1000 + 1) == 0)
         else:
-            check("R-lin-2", "the RED plants find the lock test in install.js", False, "absent")
+            check("R-lin-2", "the RED plants find the lock test in install/platform.js", False, "absent")
 
     # ── R-all-18 / R-all-9: add a site, rotate, remove a site ─────────────────────────────────────────
     if A and want("R-all-18", "R-all-9"):
@@ -1506,8 +1533,8 @@ console.log(JSON.stringify(out));
         check("R-all-21", "under strace, with a temporary HOME and a PATH holding no crontab: one exec (node itself), no file opened "
               "for writing, the HOME untouched", r.returncode == 0 and len(execs) == 1 and writes == [] and list(rh.iterdir()) == [],
               f"{execs}\n{writes}\n{tail(r)}")
-        d = planted_copy("r21", ("install.js", "  const out = {};\n  for (const platform of ['linux', 'darwin', 'win32']) {",
-                                 "  const out = {};\n  cp.spawnSync('crontab', ['-l']);\n  for (const platform of ['linux', 'darwin', 'win32']) {"))
+        d = planted_copy("r21", ("install/platform.js", "  const out = {};\n  for (const platform of ['linux', 'darwin', 'win32']) {",
+                                 "  const out = {};\n  require('child_process').spawnSync('crontab', ['-l']);\n  for (const platform of ['linux', 'darwin', 'win32']) {"))
         r2, execs2, _ = render(d / "install.js")
         check("R-all-21", "RED: a render planted to spawn crontab is caught by the empty PATH and the trace (an exec attempted)",
               len(execs2) > 1 and any("crontab" in e for e in execs2), str(execs2))
@@ -1588,7 +1615,7 @@ console.log(JSON.stringify(out));
                   rc == 0 and pf.exists() and pf.read_text() == tp + "\n" and e_read is True and e_after is True and tp.encode() not in out, out.decode(errors="replace")[-800:])
             rc, out, e_read, e_after = at_pty([str(S.install), "issue-file", "--out", str(S.root / "p-sig"), "--prompt"], None, plant_sigint=True)
             check("R-all-22", "  … after SIGINT mid-read: nothing written, the terminal mode restored", rc != 0 and not (S.root / "p-sig").exists() and e_after is True, f"rc={rc} {out[-400:]!r}")
-            d = planted_copy("r22", ("install.js", "          if (ch === '\\u007f' || ch === '\\b') buf = buf.slice(0, -1); else buf += ch;",
+            d = planted_copy("r22", ("install/token-file.js", "          if (ch === '\\u007f' || ch === '\\b') buf = buf.slice(0, -1); else buf += ch;",
                                      "          if (buf.length > 5) throw new Error('planted failure mid-read');\n          if (ch === '\\u007f' || ch === '\\b') buf = buf.slice(0, -1); else buf += ch;"))
             rc, out, e_read, e_after = at_pty([str(d / "install.js"), "issue-file", "--out", str(S.root / "p-fail"), "--prompt"], (token() + "\r").encode())
             check("R-all-22", "  … after a planted failure mid-read: nothing written, the terminal mode restored",
@@ -1603,7 +1630,7 @@ console.log(JSON.stringify(out));
         W = Seat("seat-w-nostart")
         tw = token()
         INGEST.accepted.add(tw)
-        d = planted_copy("rw1", ("install.js", "  const child = reporter().spawnFlusher(T.js, env);\n",
+        d = planted_copy("rw1", ("install/supervisor.js", "  const child = reporter().spawnFlusher(T.js, env);\n",
                                          "  const child = reporter().spawnFlusher(T.js, env);\n  child.kill();\n"))
         cp_ = run_to_files([NODE, str(d / "install.js"), "--token-file", str(write_token_file(W.root / "t", tw, INGEST.url, "seat-w")), "--ca-file", str(INGEST.crt)],
                            W.env, W.root, timeout=600)
@@ -1967,7 +1994,7 @@ console.log(JSON.stringify(out));
               f"read {h['read']} lock {h['lock']}\n" + tail(h["installed"]))
         check("R-all-7", "a flusher that read the previous artifact before the install and took the lock after it: FAIL, it runs the previous build",
               h["holder"].returncode == 1 and "it runs the previous build" in h["holder"].stdout, tail(h["holder"]))
-        red = planted_copy("held-read-red", ("install.js", "const by = typeof key === 'string' ? key : 'started_at';", "const by = 'started_at';"))
+        red = planted_copy("held-read-red", ("install/supervisor.js", "const by = typeof key === 'string' ? key : 'started_at';", "const by = 'started_at';"))
         hr = held_read_holder("held-read-red", installer=red)
         check("R-all-7", "RED: judged by the lock's started_at, written after the read, the same holder reads as running the installed build",
               hr["read"] == "A" and hr["holder"].returncode == 0 and "PASS: the lock holder runs the artifact" in hr["holder"].stdout, tail(hr["holder"]))
@@ -2116,8 +2143,8 @@ console.log(JSON.stringify(out));
         r = S.node("--uninstall", "--seat", "seat-one")
         check("R-all-25", "the first seat's uninstall while seats/ holds a seat: refused, the other seat's config kept",
               r.returncode == 1 and b_cfg.exists() and Path(S.T["config"]).exists(), tail(r))
-        red = planted_copy("first-last-red", ("install.js", guard, "  if (true) return others;\n  if (others.length) {"),
-                           ("install.js", "  removeSeatDir(T, T.configDir);", "  fs.rmSync(T.configDir, { recursive: true, force: true });"))
+        red = planted_copy("first-last-red", ("install/uninstall.js", guard, "  if (true) return others;\n  if (others.length) {"),
+                           ("install/uninstall.js", "  removeSeatDir(T, T.configDir);", "  fs.rmSync(T.configDir, { recursive: true, force: true });"))
         S2, b2 = two_seat_account("first-last-red", red / "install.js")
         r = S2.node("--uninstall", "--seat", "seat-one")
         check("R-all-25", "RED: with the refusal gone and the recursive remove of before, the first seat's uninstall takes the other seat's config",
@@ -2167,10 +2194,10 @@ console.log(JSON.stringify(out));
                  "process.stdout.write(String(m.seatTable(A,'b','/h/.claude-b').cc === undefined));")
         r = node_eval(cc_js)
         check("R-all-25", "a further seat's table carries no COORD_CONFIG the first seat's run cached", r.stdout == "true", r.stdout + r.stderr)
-        red = planted_copy("seat-cc-red", ("install.js", "    cc: undefined,\n", ""))
+        red = planted_copy("seat-cc-red", ("install/platform.js", "    cc: undefined,\n", ""))
         r = subprocess.run([NODE, "-e", cc_js, str(red / "install.js")], capture_output=True, text=True)
         check("R-all-25", "RED: a table copied with the first seat's cache hands every seat its COORD_CONFIG", r.stdout == "false", r.stdout + r.stderr)
-        red = planted_copy("artifact-last-red", ("install.js", keep, "  if (false) say(`the artifact at"))
+        red = planted_copy("artifact-last-red", ("install/uninstall.js", keep, "  if (false) say(`the artifact at"))
         S3, _ = two_seat_account("artifact-last-red", red / "install.js")
         r = S3.node("--uninstall", "--seat", "seat-two")
         check("R-all-25", "RED: a build that removes the artifact with any seat takes the first seat's hooks' target with it",

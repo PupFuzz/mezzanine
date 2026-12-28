@@ -2,9 +2,10 @@
 
 [`install.js`](install.js) installs, re-checks, upgrades and uninstalls the reporter on a Linux, Windows or
 macOS agent seat, with no root (card#12571; the design is
-[`docs/design/REPORTER-INSTALL.md`](../docs/design/REPORTER-INSTALL.md), D6). It is one node file and the
-only implementation: every step below is a function of it and a subcommand, `node install.js <step>`, so
-the by-hand route and the installer are one code path, and no command on this page is a copy of a step.
+[`docs/design/REPORTER-INSTALL.md`](../docs/design/REPORTER-INSTALL.md), D6). It is the one entry
+point of the only implementation, `install.js` and the modules it requires from `install/`: every step below is
+a function of it and a subcommand, `node install.js <step>`, so the by-hand route and the installer are one
+code path, and no command on this page is a copy of a step.
 [`AGENT-INSTALL.md`](AGENT-INSTALL.md) is the guide a Claude Code agent follows to run it. This page says,
 per step, what `install.js` does on each OS, why, what it prints, and what each exit means.
 
@@ -511,7 +512,7 @@ and no wall-clock step can move either side; a different value is another proces
 
 **Otherwise — macOS, Windows, and a Linux lock written by a flusher before 0.6.0, as every upgrading seat's is on
 its first run — a lock names a running flusher when its pid is alive and that process began no later than the
-lock's own `started_at`** (plus 2.5 s, `START_SLACK_MS` in `install.js`: a start time can read up to 2.1 s late on Linux,
+lock's own `started_at`** (plus 2.5 s, `START_SLACK_MS` in `install/supervisor.js`: a start time can read up to 2.1 s late on Linux,
 whose `/proc/stat` boot time is whole seconds, and up to 1 s on macOS, whose `ps -o etime=` is whole seconds;
 Windows' CIM `CreationDate` is exact). The flusher writes the lock itself, with its pid and `started_at`, after its
 process began, so a pid reused by another process is exactly a live process that began after `started_at`. One
@@ -817,7 +818,8 @@ installer reads. There is no bash copy of a step: a reader who cannot run node h
 `bin/reporter-version-guard.py` holds a PR that changes what an update ships to a `REPORTER_VERSION` bump and an
 `UPDATES.md` row. Its population is `install.js`'s `artifact` region (the files) and `--render-shipping`'s output for
 every platform, diffed between the merge base and the head (the start definitions and the hook commands); its
-docstring owns the rules. The render's input is one JSON object on stdin whose keys are append-only: unknown keys
+docstring owns the rules. It runs the render over `install.js` and `install/*.js` alone, in an empty directory, so
+the render can need no other file. The render's input is one JSON object on stdin whose keys are append-only: unknown keys
 are ignored, and removing one takes two PRs.
 
 ## Windows: what card#12335 learned
