@@ -27,7 +27,7 @@ trait StepsThroughTheFloorPage
 
     /**
      * @param  array<string, array<string, mixed>|null>  $answers  what an API path answers in place of the usual; `null`, a 404
-     * @return list<array{step: string, focus: string, open: bool, text: string|null, unsendable: bool, rows: list<array{string, string, list<string>}>, scrolled: bool, moves: list<mixed>, dock: string, peek: string|null, tags: string|null, activity: list<string>, older: bool, details: string|null, said: list<list<string>>}>
+     * @return list<array{step: string, focus: string, open: bool, text: string|null, unsendable: bool, rows: list<array{string, string, list<string>}>, scrolled: bool, moves: list<mixed>, dock: string, peek: string|null, tags: string|null, activity: list<string>, older: bool, details: string|null, pictures: array<string, string|null>, said: list<list<string>>}>
      */
     private function steps(array $steps, string $path = '/floor/aimla', ?string $dir = null, array $answers = []): array
     {

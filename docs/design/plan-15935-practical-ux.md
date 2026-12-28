@@ -700,7 +700,8 @@ F11), and *there is no retirement block*.
 Desktop: the card stands where the panel does, docked right inside the stage, 440 px wide, the
 window's height less 24 px, scrolling inside. The picture is 92 × 100 px. With the roster docked
 beside the floor, the card covers the roster's column rather than the floor. Phone: a sheet from the
-bottom, at most 85 % of the height (today's rule at `mezzanine.css`'s 600 px query, kept).
+bottom, at most 60 % of the window's height: one of 85 % would cover the whole of § 10's drawing, and no
+desk could be brought into view above it.
 
 ### 6.5 Data
 
@@ -949,9 +950,8 @@ sections that remain below start below the fold, so the 56 px reveal (`--reveal`
 **No mount for the entertaining half's alert control.** That half's bell mounts into a
 `[data-person-alert]` element. This pull request does not add it: an empty element nothing writes
 to is dormant markup. The entertaining half's alert pull request (its pull request 5) adds the
-element itself, after this shell has merged, to the two places that fill the header on the pages
-holding the live stream: `partials/floor-header.blade.php` (both floor routes) and
-`dashboard.blade.php`'s header section. It is never added to `layouts/app.blade.php`: the layout
+element itself, after this shell has merged, to the one partial every page holding the live stream
+includes in its header, `partials/attention.blade.php` (both floor routes and the lobby). It is never added to `layouts/app.blade.php`: the layout
 also serves the admin and account pages, which open no stream, and a bell there would be a control
 that cannot work (§ 14).
 
@@ -1142,7 +1142,10 @@ header and docks the panel at the bottom. The drawing takes every touch (`touch-
 ruling ("no minimum and no substitute view") stands. The page scrolls from the roster, not from the
 drawing, because the drawing owns its touches; 45 % of the height is left for that.
 
-**Files.** `mezzanine.css` only.
+**Files.** `mezzanine.css` for the layout. Three behaviours are outside a stylesheet's reach, a line or two
+each: `floor/floor-page.js` scrolls back to the drawing and brings the desk above the sheet,
+`wire/needs-person.js` puts the count's figure on the pill, and `layouts/app.blade.php` names the account
+inside its menu, whose button has no room for the address.
 **Tests.** `tools/design/floor-chrome.browser.mjs` sweeps window sizes and gains 390 × 844 and
 844 × 390 rows: no horizontal page scroll, the roster's first card within the first screen and a half,
 the panel inside the window. The 390 × 844 measurement that a problem line's text is not clipped (its
@@ -1175,7 +1178,9 @@ asks for action.
 | Agent tokens (today *Seat tokens*) | tokens not revoked | *N issued and never used* |
 
 Each count is read by `ConsoleController` through the same class that module's own index page uses to
-list its rows, so the number on the card and the length of the list it opens cannot differ. They
+list its rows, and is the number of those rows that are in use, not the length of the page: Users, Room
+maps, Rooms, Agents and Agent tokens list retired or revoked rows as well, and Room maps lists the rooms
+with no map yet. `TheConsoleOverviewCountsWhatItsPagesListTest` holds each count to its page's rows. They
 are `App\Models\User` (accounts), `App\Building\Layouts` (floors, and when the layout was saved),
 `App\Floor\Floors` (room maps), `App\Building\Rooms`, `App\Read\Snapshot` (agents) and
 `App\Fleet\SeatTokens`. A retired room's map stays on the Room maps page as a record on no floor and is
@@ -1649,7 +1654,8 @@ The entertaining half's pull requests are named here by their numbers in that pl
   pull request from either half that assigns a title reds it.
 - **The alert control's mount.** The entertaining half's pull request 5 (the alert) adds its
   `[data-person-alert]` element itself, after PR 2 has merged, to
-  `partials/floor-header.blade.php` and to `dashboard.blade.php`'s header section, and never to
+  `partials/attention.blade.php`, beside `#attention` and not inside it: both floor routes and the lobby
+  include that partial in their header section, and no admin view does. It is never added to
   `layouts/app.blade.php` (§ 8.2 says why this half does not add it empty, and why not the layout).
   The entertaining half edits `layouts/app.blade.php` in no pull request.
 - **Order where the two halves edit the same files:**
@@ -1659,7 +1665,7 @@ The entertaining half's pull requests are named here by their numbers in that pl
   | `desk/desk-render.js`, `floor/desk-layout.js`, `floor/scene.js` | PR 5 (the desk's drawn words) | 1 (the 2-D work acts: the act table, the dwell and the props, one pull request); 4 (the pennant, which also needs this half's PR 1); 7 (the context in-tray, drawn in the scene) | **their 1 first**, then PR 5 — unless their measurement stopped the acts, in which case PR 5 waits for nothing of theirs. Their 4 lands first or rebases on PR 5. Their 7: whichever is open second rebases |
   | `floor3d/floor-labels.js` | PR 5 (the 3-D words) | 3 (the 3-D acts' prop label); 4 (the pennant) | theirs land first or rebase on PR 5 |
   | `floor/floor-page.js`, `partials/floor-page.blade.php`, `floor/floor-screen.js`, `floor3d/main.js` | PRs 1, 3, 4, 5, 6 (`floor-screen.js` and `floor3d/main.js`: PRs 4 and 5) | 1, 5 (the alert's `placeOf`), 8 (wall-screen mode), 10 | whichever is open second rebases; wall-screen after PR 2, 4 and 7 |
-  | `partials/floor-header.blade.php`, the lobby's header section | PRs 2, 3, 4 | 5 (the alert mount) | whichever is open second rebases; their 5 after PR 2 |
+  | `partials/attention.blade.php` | PR 4 | 5 (the alert mount) | whichever is open second rebases; their 5 after PR 2 |
   | `dashboard.blade.php`, `lobby/main.js`, `lobby/directory.js` | PRs 1, 4, 7, 8 | 5 (the alert's mount and `placeOf`), 9 (the lobby notice board) and 10 (the walkers) | their 5 after PR 2, whichever is open second rebases; their 9 and 10 after PRs 7 and 8 |
   | `lobby/lobby-model.js`, `lobby/lobby-screen.js`, `lobby/building-scene.js` | PRs 1, 7 | 9, 10 | whichever is open second rebases |
   | `FLOOR.md` § 5.1, § 7.1, § 12, § 13 (decision row numbers) | most | most | whichever is open second rebases, and takes the next free decision row number |
@@ -1734,8 +1740,6 @@ The entertaining half's pull requests are named here by their numbers in that pl
   `refusal` is set) was not traced; § 7.2's `silent` problem covers a `not_current` picture with no
   named cause.
 - How `floor3d/main.js` moves its orbit target, and so how small `focus()` is there (§ 4.4).
-- The classes behind each admin count (§ 11), and that the token pages sit behind a password
-  confirmation.
 - Contrast figures are computed from the sheet's colour tokens by a script with the WCAG formula,
   not measured on a rendered page. `--state-ink` on `--state-stalled` computes to 5.5:1, the lowest
   of the chips used here.

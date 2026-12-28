@@ -57,8 +57,10 @@ const join = (parts) => parts.filter((part) => part !== null).join(' · ') || nu
  */
 export function cardModel(seat, desk, { nowMs, currency, selftest }) {
     const confirmed = !desk.unconfirmed;
+    const there = confirmed && deskDrawsCharacter(seat.render_state);
 
     return {
+        there,
         face: faceOf(seat, confirmed),
         state: confirmed ? seat.render_state : 'unconfirmed',
         chip: chipOf(seat, confirmed),
@@ -72,7 +74,7 @@ export function cardModel(seat, desk, { nowMs, currency, selftest }) {
         // An id the page does not know is listed raw among the unrecognised values.
         badges: (seat.badges ?? []).filter((id) => Object.hasOwn(GLANCE_BADGE, id)).map((id) => ({ id, text: GLANCE_BADGE[id] })),
         task_from: worded(TASK_FROM, seat.task?.source, null),
-        doing: stepWhen(seat.step, confirmed && deskDrawsCharacter(seat.render_state)) ?? NOT_REPORTED,
+        doing: stepWhen(seat.step, there) ?? NOT_REPORTED,
     };
 }
 

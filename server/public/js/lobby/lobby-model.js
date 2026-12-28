@@ -560,12 +560,17 @@ export function heldBody(seats, fleet = null, serverTime = null) {
     };
 }
 
+/** The building's agents as the wire counts them: *16 agents*. */
+function agentsLine(total) {
+    return Number.isInteger(total) ? counted(total, 'agent') : `agents: ${NOT_REPORTED}`;
+}
+
 /**
- * § 4.1 row 3: "*4 seats · 4 live*, read from the wire and **never recounted**" —
+ * § 4.1 row 3: "*4 agents · 4 reporting*, read from the wire and **never recounted**" —
  * `fleet.seats_total` and `fleet.seats_live`, verbatim.
  *
  * ⛔ THE ONE THING THIS FUNCTION MAY NOT DO IS COUNT. AT-D3-15's RED is "compute the fleet counts
- * by counting desks → the lobby confidently reports 3 seats on a 4-seat fleet, and the missing
+ * by counting desks → the lobby confidently reports 3 agents on a 4-seat fleet, and the missing
  * desk is invisible precisely because the count agrees with the floor". It therefore takes the
  * `fleet` object and is not given the installs at all: the defect is unwriteable from here.
  *
@@ -573,10 +578,9 @@ export function heldBody(seats, fleet = null, serverTime = null) {
  * store-derived members being ABSENT rather than defaulted — reads `not reported`, never 0.
  */
 export function fleetTotals(fleet) {
-    const total = Number.isInteger(fleet?.seats_total) ? String(fleet.seats_total) : NOT_REPORTED;
-    const live = Number.isInteger(fleet?.seats_live) ? String(fleet.seats_live) : NOT_REPORTED;
+    const { seats_total: total, seats_live: live } = fleet ?? {};
 
-    return `${total} seats · ${live} live`;
+    return `${agentsLine(total)} · ${Number.isInteger(live) ? `${live} reporting` : `reporting: ${NOT_REPORTED}`}`;
 }
 
 /**
@@ -599,7 +603,7 @@ export function buildingLine(seats, floorCount, fleet, nowMs) {
     return {
         counts: joined([
             floorCount === null ? null : counted(floorCount, 'floor'),
-            Number.isInteger(total) ? counted(total, 'agent') : `agents: ${NOT_REPORTED}`,
+            agentsLine(total),
         ]),
         chips: stateChips(seats),
         reporting: joined([

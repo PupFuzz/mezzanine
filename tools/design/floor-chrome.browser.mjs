@@ -29,10 +29,19 @@
 //   is the floor's purpose (a room too short to use is worse).
 //   **dock** — the roster's dock is the size `desk/roster.js`'s `DOCKS` gives it, which is what the page chose it by; it
 //   lies inside the window's width; a card under or beside the drawing keeps its lines inside itself and a card's name
-//   is never cut to nothing; and a stacked list shows its first card in the window.
+//   is never cut to nothing.
+//   **stage** — over a stacked list the drawing is 55 % of the window's height, and its own `min-height` in a short one.
+//   **card** — the roster's first card ends within the first screen and a half: a stacked list's, and in either window of `PHONES`.
+//   **sideways** — the page gains no sideways scroll.
 //   **open** — opening the first section does not change the drawing's height.
 //   **panel** — the drill-down card, opened, starts at or below the camera row's bottom, so what the page says
-//   above the room and the camera's controls stay in view while it is open (review r1 MINOR-2).
+//   above the room and the camera's controls stay in view while it is open (review r1 MINOR-2). It is
+//   measured holding more than fits, as it is for the two below.
+//   **sheet** — over a stacked list the card is a sheet from the window's foot and leaves at least a third of the window
+//   over itself, where its desk is brought.
+//   **window** — there, and in either window of `PHONES`, the whole card is inside the window.
+//   **press** — on an upright phone, every link, button, field and summary of both floor routes and the lobby, all of them
+//   shown, is at least 44 × 44 px; a link inside a sentence is not asked, nor is what the scripts draw in the scene.
 //   **fill** — the drawing spans the page's width, less a dock beside it.
 //   **menu** — the page header's account menu, opened, lies wholly inside the window for every viewer of
 //   `MENU_VIEWERS` at every width of `MENU_WIDTHS`. The header wraps where its words stop fitting, so the button the
@@ -44,7 +53,7 @@
 //   `floor/status-strip.js`, since its width decides which row of the header it lands on.
 //   **attention** — the header's count of who needs a person, its list open, on both floor routes and the lobby at the
 //   same widths, beside the longest health line: the count and the list lie wholly inside the window.
-//   **problem** — a problem line under the header, on a 390 × 844 window, is as wide as its text needs: nothing cut.
+//   **problem** — a problem line under the header, in each window of `PHONES`, is as wide as its text needs: nothing cut.
 //   **surface** — at `docs/design/FLOOR.md` § 12's reference viewport with no notice shown, the drawing's box is
 //   the page surface that row states (card#11045 PR-E): the camera's fit there is measured on that surface by
 //   `TheCameraMovesTheViewerAndNeverTheFleetTest`'s `camera_page` run, so a chrome change that moves the drawing's
@@ -63,6 +72,10 @@ import { browser, findChrome } from './headless-chromium.mjs';
 import { healthLine, pillWord, statusStrip } from '../../server/public/js/floor/status-strip.js';
 import { DOCKS, NARROW_PX } from '../../server/public/js/desk/roster.js';
 
+/** The least size of a control under `NARROW_PX`, each way, and the drawing's share of a window that narrow. */
+const PRESS_PX = 44;
+const NARROW_STAGE = 0.55;
+
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SHEET = join(HERE, '..', '..', 'server', 'public', 'css', 'mezzanine.css');
 
@@ -79,12 +92,16 @@ function statedSurface() {
 
 const STATED = statedSurface();
 
+/** A phone held upright and on its side. */
+const PHONES = [{ w: 390, h: 844 }, { w: 844, h: 390 }];
+
 const WINDOWS = [
   ...[500, 800, 1000, 1341, 1800, 2400].map((h) => ({ w: 1400, h, notices: 0 })),
   ...[560, 700, 900, 1600].map((h) => ({ w: 390, h, notices: 0 })),
   { w: 1400, h: 1000, notices: 3 },
   { w: 1440, h: 2200, notices: 2 },
   { w: 390, h: 700, notices: 2 },
+  ...PHONES.map((phone) => ({ ...phone, notices: 0, phone: true })),
 ];
 
 /** § 12's viewport in the dock its row names, and every other window in each dock it may have. */
@@ -135,19 +152,25 @@ const HEALTH_VIEWERS = [LONG_ADDRESS, 'a@b.co'].flatMap((email) => [LONGEST, NOR
   { path: '/dashboard', email, health },
 ]));
 
-/** One plant per check: [anchor in the sheet, replacement]. */
+/** One plant per check: [anchor in the sheet, replacement, the windows it must red at, any one where none is named]. */
 const PLANTS = {
   gap: ['    min-height: 320px;\n', '    min-height: 320px;\n    max-height: 1200px;\n'],
   hint: ['.floor-hint-row {\n    flex: 0 0 24px;', '.floor-hint-row {\n    flex: 0 0 40px;'],
   fold: ['    flex-direction: column;\n    height: 100dvh;', '    flex-direction: column;\n    height: calc(100dvh - 56px);'],
   dock: ['.floor-shared[data-dock="strip"] {\n    --dock: 64px;', '.floor-shared[data-dock="strip"] {\n    --dock: 80px;'],
   open: ['max(344px, 100% - var(--dock)) var(--dock);\n    grid-auto-rows', 'minmax(344px, 1fr) var(--dock);\n    grid-auto-rows'],
+  stage: ['max(320px, 55dvh)', 'max(320px, 70dvh)'],
+  card: ['.roster-header {\n    flex: none;', '.roster-header {\n    flex: none;\n    margin-top: 600px;', PHONES],
+  sideways: ['.roster-header {\n    flex: none;', '.roster-header {\n    flex: none;\n    min-width: 900px;', PHONES],
+  sheet: ['        max-height: 60dvh;', '        max-height: 100dvh;'],
+  window: ['.floor-stage > #floor-panel {\n    top: 12px;', '.floor-stage > #floor-panel {\n    margin-bottom: -60px;\n    top: 12px;', PHONES],
+  press: ['        --press: 44px;', '        --press: 40px;'],
   panel: ['.floor-stage > #floor-panel {\n    top: 12px;', '.floor-stage > #floor-panel {\n    top: -120px;'],
   fill: ['#floor-drawing {\n    flex: 1 1 0;', '#floor-drawing {\n    width: 60% !important;\n    flex: 1 1 0;'],
   menu: ['    justify-content: flex-end;\n    gap: 6px 16px;', '    gap: 6px 16px;'],
   health: ['.attention {\n    min-width: 0;\n}', '.attention {\n    min-width: 0;\n}\n\n.health {\n    position: relative;\n}'],
   attention: ['    width: min(340px, calc(100% - 2 * var(--gutter)));', '    width: 340px;'],
-  problem: ['    line-height: 1.35;\n    overflow-wrap: anywhere;', '    line-height: 1.35;\n    overflow: hidden;\n    text-overflow: ellipsis;\n    white-space: nowrap;'],
+  problem: ['    line-height: 1.35;\n    overflow-wrap: anywhere;', '    line-height: 1.35;\n    overflow: hidden;\n    text-overflow: ellipsis;\n    white-space: nowrap;', PHONES],
   surface: ['.floor-hint-row {\n    flex: 0 0 24px;', '.floor-hint-row {\n    flex: 0 0 24px;\n    margin-bottom: 8px;'],
 };
 
@@ -204,6 +227,7 @@ const MEASURE = ({ notices, dock, stacked = false }) => `(() => {
   document.getElementById('floor-camera').hidden = false;
   const panel = document.getElementById('floor-panel');
   panel.hidden = false;
+  panel.append(Object.assign(document.createElement('div'), { style: 'height: 3000px' }));
   const box = (el) => { const r = el.getBoundingClientRect(); return { top: r.top + scrollY, bottom: r.bottom + scrollY, left: r.left, right: r.right, width: r.width, height: r.height }; };
   const drawing = document.getElementById('floor-drawing');
   const section = document.querySelector('.floor-section');
@@ -219,6 +243,7 @@ const MEASURE = ({ notices, dock, stacked = false }) => `(() => {
     spill: Math.max(...cards.map((card) => Math.max(...[...card.children].filter((part) => !part.hidden && getComputedStyle(part).display !== 'none').map((part) => box(part).bottom)) - box(card).bottom)),
     vh: innerHeight,
     vw: document.documentElement.clientWidth,
+    needs: document.documentElement.scrollWidth,
     min: parseFloat(getComputedStyle(drawing).minHeight),
     drawing: box(drawing),
     section: box(section),
@@ -311,12 +336,9 @@ const ATTENTION = {
   judge: async (b, width) => await outside(b, '#attention-count', width) ?? await outside(b, '#attention-list', width),
 };
 
-/** A problem line on a phone's window: its text needs no more width than the line has. */
+/** A problem line in a phone's windows: its text needs no more width than the line has. */
 async function problemDefects(chrome, url) {
-  const b = await browser(chrome, 390, 844, 'ready');
-
-  try {
-    await b.load(url);
+  return phoneDefects(chrome, [url], PHONES, async (b, at) => {
     const { needs, has } = await b.evaluate(`((lines) => {
       const list = document.getElementById('floor-problems');
       list.replaceChildren(...lines.map((textContent) => Object.assign(document.createElement('li'), { textContent })));
@@ -324,10 +346,55 @@ async function problemDefects(chrome, url) {
       return { needs: list.firstChild.scrollWidth, has: list.firstChild.clientWidth };
     })(${JSON.stringify(STOPPED.problems)})`);
 
-    return needs === has ? [] : [['problem', `390x844: a problem line ${has} px wide holds ${needs} px of text`]];
-  } finally {
-    b.close();
+    return needs === has ? [] : [['problem', `${at}: a problem line ${has} px wide holds ${needs} px of text`]];
+  });
+}
+
+/** Every control of the page, shown, its `<details>` open and an empty one given a letter, with the ones the scripts make. */
+async function pressDefects(chrome, url) {
+  return phoneDefects(chrome, ['/', '/3d', '/dashboard'].map((path) => new URL(path, url).href), PHONES.filter(({ w }) => w < NARROW_PX), async (b, at) => {
+    if (!at.endsWith('/dashboard')) await b.evaluate(MEASURE({ notices: 0, dock: 'under', stacked: true }));
+    await b.evaluate(dressHeader({ email: LONG_ADDRESS }));
+
+    const small = await b.evaluate(`(() => {
+      const made = (parent, html) => document.getElementById(parent)?.insertAdjacentHTML('beforeend', html);
+      made('floor-desks', '<li><a href="#">a</a></li>');
+      made('lobby-floors', '<li class="lobby-plaque"><div class="lobby-plaque-row"><a class="lobby-plaque-name" href="#">a</a></div></li>');
+      const controls = [...document.querySelectorAll('a[href], a[data-panel-console], button, input:not([type="hidden"]), select, textarea, summary')];
+      for (const control of controls) {
+        for (let node = control; node !== null; node = node.parentElement) { node.hidden = false; if (node.tagName === 'DETAILS') node.open = true; }
+        if (control.textContent.trim() === '' && !['INPUT', 'TEXTAREA'].includes(control.tagName)) control.textContent = 'a';
+      }
+      const inSentence = (a) => a.tagName === 'A' && a.parentElement.tagName === 'P' && a.parentElement.textContent.trim() !== a.textContent.trim();
+      const small = controls.filter((control) => !inSentence(control)).map((control) => {
+        const { width, height } = control.getBoundingClientRect();
+        return { what: control.id || control.className || control.textContent.trim().slice(0, 30), width, height };
+      }).filter(({ width, height }) => width < ${PRESS_PX} - 0.5 || height < ${PRESS_PX} - 0.5);
+      return controls.length < 10 ? [{ what: 'only ' + controls.length + ' controls', width: 0, height: 0 }] : small;
+    })()`);
+
+    return small.map(({ what, width, height }) => ['press', `${at}: ${what} is ${width.toFixed(1)} × ${height.toFixed(1)} px, under ${PRESS_PX}`]);
+  });
+}
+
+/** Each of `urls` in each window: the defects `judge(b, at)` finds there. */
+async function phoneDefects(chrome, urls, windows, judge) {
+  const out = [];
+
+  for (const { w, h } of windows) {
+    for (const url of urls) {
+      const b = await browser(chrome, w, h, 'ready');
+
+      try {
+        await b.load(url);
+        out.push(...await judge(b, `${w}x${h} ${new URL(url).pathname}`));
+      } finally {
+        b.close();
+      }
+    }
   }
+
+  return out;
 }
 
 function defects(m, run) {
@@ -357,8 +424,16 @@ function defects(m, run) {
     out.push(['dock', `${at}: the dock ends at x ${m.dock.right.toFixed(1)} of ${m.vw}, a card's lines run ${m.spill.toFixed(1)} px past it, its narrowest name is ${m.names.toFixed(1)} px`]);
   }
 
-  if (run.stacked && m.drawing.height > m.min + 0.5 && m.card.bottom > m.vh) {
-    out.push(['dock', `${at}: the first card ends ${(m.card.bottom - m.vh).toFixed(1)} px below the window`]);
+  if (run.stacked && !near(m.drawing.height, Math.max(m.min, NARROW_STAGE * m.vh))) {
+    out.push(['stage', `${at}: the drawing is ${m.drawing.height} px, not ${Math.round(NARROW_STAGE * 100)} % of the window's ${m.vh} nor its least ${m.min}`]);
+  }
+
+  if ((run.stacked || run.phone) && m.card.bottom > 1.5 * m.vh) {
+    out.push(['card', `${at}: the first card ends at y ${m.card.bottom.toFixed(1)}, past a screen and a half of ${m.vh} px`]);
+  }
+
+  if (m.needs > m.vw) {
+    out.push(['sideways', `${at}: the page is ${m.needs} px wide in a ${m.vw} px window`]);
   }
 
   if (!near(m.pushed, m.drawing.height)) {
@@ -377,7 +452,15 @@ function defects(m, run) {
     out.push(['fold', `${at}: the drawing is ${m.drawing.height} px, under its own floor ${m.min}`]);
   }
 
-  if (m.panel.top < m.camera.bottom - 0.5) {
+  if ((run.stacked || run.phone) && (m.panel.top < 0 || m.panel.bottom > m.vh + 0.5)) {
+    out.push(['window', `${at}: the drill-down spans y ${m.panel.top.toFixed(1)}–${m.panel.bottom.toFixed(1)}, not inside the window`]);
+  }
+
+  if (run.stacked && m.panel.top < m.vh / 3) {
+    out.push(['sheet', `${at}: the drill-down leaves ${m.panel.top.toFixed(1)} px of the window over it, under a third`]);
+  }
+
+  if (!run.stacked && m.panel.top < m.camera.bottom - 0.5) {
     out.push(['panel', `${at}: the drill-down starts ${(m.camera.bottom - m.panel.top).toFixed(1)} px above the camera row's bottom, over the controls`]);
   }
 
@@ -414,7 +497,7 @@ async function judge(chrome, pages, sheet) {
       }
     }
 
-    found.push(...await sweepDefects(chrome, url, MENU), ...await sweepDefects(chrome, url, HEALTH), ...await sweepDefects(chrome, url, ATTENTION), ...await problemDefects(chrome, url));
+    found.push(...await sweepDefects(chrome, url, MENU), ...await sweepDefects(chrome, url, HEALTH), ...await sweepDefects(chrome, url, ATTENTION), ...await problemDefects(chrome, url), ...await pressDefects(chrome, url));
   } finally {
     server.close();
   }
@@ -438,7 +521,7 @@ for (const [, line] of shippedDefects) console.log(`DEFECT ${line}`);
 let failed = shippedDefects.length > 0;
 
 if (process.argv.includes('--selftest')) {
-  for (const [check, [anchor, replacement]] of Object.entries(PLANTS)) {
+  for (const [check, [anchor, replacement, windows = []]] of Object.entries(PLANTS)) {
     if (shipped.split(anchor).length !== 2) {
       console.log(`SELFTEST ${check}: the plant's anchor is not in the sheet exactly once — it would plant nothing`);
       failed = true;
@@ -446,8 +529,10 @@ if (process.argv.includes('--selftest')) {
     }
 
     const caught = (await judge(chrome, pages, shipped.replace(anchor, replacement))).filter(([c]) => c === check);
-    console.log(`SELFTEST ${check}: ${caught.length > 0 ? `caught (${caught[0][1]})` : 'NOT CAUGHT'}`);
-    failed ||= caught.length === 0;
+    const missed = windows.filter(({ w, h }) => !caught.some(([, line]) => line.startsWith(`${w}x${h} `)));
+    const bit = caught.length > 0 && missed.length === 0;
+    console.log(`SELFTEST ${check}: ${bit ? `caught (${caught[0][1]})` : `NOT CAUGHT${missed.map(({ w, h }) => ` at ${w}x${h}`).join(',')}`}`);
+    failed ||= !bit;
   }
 }
 

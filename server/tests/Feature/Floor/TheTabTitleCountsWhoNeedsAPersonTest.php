@@ -64,10 +64,10 @@ class TheTabTitleCountsWhoNeedsAPersonTest extends TestCase
 
     /** What the header holds after each of `writes()`, and how many of the list's items stood before it. */
     private const HEADERS = [
-        'two of them' => ['hidden' => false, 'pill' => '2 need you', 'list' => [self::PM, self::REVIEW], 'kept' => 0],
-        'the same, again' => ['hidden' => false, 'pill' => '2 need you', 'list' => [self::PM, self::REVIEW], 'kept' => 2],
-        'one of them, its floor unknown' => ['hidden' => false, 'pill' => '1 needs you', 'list' => [['aimla-review', null]], 'kept' => 1],
-        'not current' => ['hidden' => true, 'pill' => '', 'list' => [], 'kept' => 0],
+        'two of them' => ['hidden' => false, 'pill' => '2 need you', 'count' => 2, 'list' => [self::PM, self::REVIEW], 'kept' => 0],
+        'the same, again' => ['hidden' => false, 'pill' => '2 need you', 'count' => 2, 'list' => [self::PM, self::REVIEW], 'kept' => 2],
+        'one of them, its floor unknown' => ['hidden' => false, 'pill' => '1 needs you', 'count' => 1, 'list' => [['aimla-review', null]], 'kept' => 1],
+        'not current' => ['hidden' => true, 'pill' => '', 'count' => 0, 'list' => [], 'kept' => 0],
     ];
 
     /** @var array<string, list<array{text: string, href: string|null}>> */
@@ -97,6 +97,8 @@ class TheTabTitleCountsWhoNeedsAPersonTest extends TestCase
                 [$module, 'const held = [...list.children];', 'list.replaceChildren(); const held = [];'], 'headers: one of them, its floor unknown'],
             'the header counting a floor that is not current' => [
                 [$module, 'countShown(picture) ? entries : []', 'entries'], 'headers: not current'],
+            'the figure a narrow window shows left off the pill' => [
+                [$module, 'pill.dataset.count = shown.length;', ''], 'headers: two of them'],
             'a floor nobody can name linked' => [
                 [$module, 'if (href === null) {', 'if (false) {'], 'headers: one of them, its floor unknown'],
             'the bound moved up' => [

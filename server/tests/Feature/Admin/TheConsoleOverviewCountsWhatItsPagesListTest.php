@@ -116,14 +116,17 @@ class TheConsoleOverviewCountsWhatItsPagesListTest extends TestCase
 
         $this->assertCard('Agents', 3, null);
         $this->assertCount(3, $this->listed('admin.agents.index', 'seats'));
+        $this->assertSame([], $this->marked());
 
         // The retired one is behind as well, and is not asked for.
         $this->badge(['fox', 'bear'], ['update_required']);
         $this->badge(['bun'], ['clock_skew']);
         $this->assertCard('Agents', 3, '1 needs a reporter update');
+        $this->assertSame(['fox'], $this->marked());
 
         $this->badge(['bun'], ['update_required']);
         $this->assertCard('Agents', 3, '2 need a reporter update');
+        $this->assertSame(['bun', 'fox'], $this->marked());
     }
 
     public function test_the_agent_tokens_card_counts_the_active_tokens_and_names_those_never_used(): void
@@ -190,12 +193,28 @@ class TheConsoleOverviewCountsWhatItsPagesListTest extends TestCase
         $this->assertSame($action, $card['action'], $label);
     }
 
+    /** @return list<string> the agents the Agents page marks as needing a reporter update, by name */
+    private function marked(): array
+    {
+        $marks = $this->xpath('admin.agents.index')->query('//tr/td/strong[normalize-space()="needs a reporter update"]');
+        $names = array_map(static fn (\DOMNode $mark): string => trim($mark->parentNode->firstChild->textContent), iterator_to_array($marks));
+        sort($names);
+
+        return $names;
+    }
+
+    private function xpath(string $route): \DOMXPath
+    {
+        $page = new \DOMDocument;
+        $this->assertTrue(@$page->loadHTML('<?xml encoding="utf-8"?>'.$this->get(route($route))->assertOk()->getContent()));
+
+        return new \DOMXPath($page);
+    }
+
     /** @return array<string, array{heading: string, href: string, text: string, action: string|null}> by module name, in the page's order */
     private function cards(): array
     {
-        $page = new \DOMDocument;
-        $this->assertTrue(@$page->loadHTML('<?xml encoding="utf-8"?>'.$this->get(route('admin.index'))->assertOk()->getContent()));
-        $xpath = new \DOMXPath($page);
+        $xpath = $this->xpath('admin.index');
         $text = fn (\DOMNode $node): string => trim((string) preg_replace('/\s+/', ' ', $node->textContent));
         $cards = [];
 

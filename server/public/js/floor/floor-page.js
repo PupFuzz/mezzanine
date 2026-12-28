@@ -348,14 +348,21 @@ export function startFloorPage(document, window, { renderer, route }) {
     }
 
     /**
-     * The desk a roster card opened, brought into view beside the panel — and the whole drawing back once the panel goes. On
-     * a stacked page the panel leaves nothing of the drawing to bring a desk into.
+     * The desk a roster card opened, brought into view beside the panel — and the whole drawing back once the panel goes. The
+     * page first goes to the drawing's top where the drawing is partly out of the window, and on a stacked page, whose panel
+     * is a sheet over the window's foot. A page that draws no floor has no desk to bring.
      */
     function bringDesk(panel) {
         if (panel === null) {
             view.uncover();
         } else if (panel.seat.seat_id === bringing) {
-            if (shared.dataset.stacked === 'false') {
+            if (root.dataset.webgl !== 'none') {
+                const { top, bottom } = stage.getBoundingClientRect();
+
+                if (shared.dataset.stacked === 'true' || top < 0 || bottom > window.innerHeight) {
+                    stage.scrollIntoView();
+                }
+
                 view.focus(keyOf(panel.seat), covered());
             }
 

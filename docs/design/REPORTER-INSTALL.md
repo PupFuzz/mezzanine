@@ -458,7 +458,7 @@ owner's own entries and foreign ACEs (SYSTEM and Administrators counted as root 
 and a copied file alike: a file some other principal could have read is **taken, with one warning**
 naming the directory, the window — from the file's `birthtime` where the platform has it, else
 `ctime`, never `mtime`, which a copy preserves — the principals that could read it (the local
-accounts for POSIX group/other, the foreign ACEs on Windows), and *"revoke this prefix on the Seat
+accounts for POSIX group/other, the foreign ACEs on Windows), and *"revoke this prefix on the Agent
 tokens page and issue again if you are unsure"*. A file nobody else could reach is taken with no
 warning. This loosens Step 2 (c)'s *treat as exposed* rule for a file given by path, and
 [§ 11](#11-the-amendment-ledger) row 12 records it.

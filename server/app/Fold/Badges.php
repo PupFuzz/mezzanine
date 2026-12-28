@@ -158,6 +158,12 @@ final class Badges
         return array_values(array_unique([...$reporter, ...$server]));
     }
 
+    /** Whether the seat asks an operator to update its reporter: the console's count of those, and its mark on each. */
+    public static function asksForUpdate(object $state): bool
+    {
+        return in_array('update_required', self::render($state), true);
+    }
+
     /**
      * § 7.3's `badges_since` — the minimum of `badge_first_seen`'s values, null when there are
      * none. PER BADGE, not one timestamp for D1's whole twelve-member array: one timestamp cannot

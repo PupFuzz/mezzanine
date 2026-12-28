@@ -110,7 +110,7 @@ needs none. A second `--token-file` run finds the original path gone and refuses
 with no `--token-file`; it ends `ALREADY CURRENT` on a current seat and changes nothing.
 [`UPDATES.md`](UPDATES.md) lists what each reporter version changes; a version whose row lists a `config`
 touch names the change it needs. **Uninstalling** is the same command with `--uninstall` in place of
-`--token-file <path>`; its first lines name each token prefix, which the user revokes on that site's Seat
+`--token-file <path>`; its first lines name each token prefix, which the user revokes on that site's Agent
 tokens page. On an account holding several seats, add `--seat <seat id>` to uninstall one.
 
 ## When a run does not end in `INSTALLED`
