@@ -5,13 +5,15 @@
  *
  * argv: the floor's module directory (the shipped `public/js/floor`, or a mutated copy's). stdin: JSON
  * `{ "ids": [<every id the page declares>], "root": {<the page's `#floor` data attributes, as `dataset` spells them>},
- *    "route": "2d" | "3d", "http": {<path>: <body>}, "refuse": <an `/art/…` path> | null, "times": <how many of its requests are refused> | null for all }`.
+ *    "route": "2d" | "3d", "http": {<path>: <body>}, "refuse": <an `/art/…` path> | null, "times": <how many of its requests are refused> | null for all, "ride": <whether the page was entered by a ride> }`.
  * The page is painted once more after its desks are drawn. stdout: JSON `{ "desks": <how many the last scene painted holds, `null` with no scene>,
  * "asked": [<every `/art/…` module path imported by address, in order>], "listed": [<each row's link in the Desks list>],
  * "overflow": [<each line of the overflow list>], "statement": <the layout statement>, "notices": [<each notice>],
  * "title": <the browser tab's title>, "attention": <the header's count of who needs a person>, "roster": [<each card's link, or a heading's text>],
  * "roster_count": <the roster's header>, "name": <the floor's heading>, "nav": <the page header's nav item for this page>,
- * "health": { "pill", "word", "problems": [<each line under the header>], "problem_writes": [<how many times each one's text was written>], "tones": {<pill and toned reading>: tone}, "last_read", "discrepancy" } }`.
+ * "health": { "pill", "word", "problems": [<each line under the header>], "problem_writes": [<how many times each one's text was written>], "tones": {<pill and toned reading>: tone}, "last_read", "discrepancy" },
+ * "ride": { "at_reveal": <the ride's phase as the page first ended the arrival's hold, or `null`>, "after": <its phase once the desks are drawn, or `null`> } }`.
+ * Reduced motion is on here, so an arrival is over as soon as the page performs it.
  *
  * ⛔ A REFUSED IMPORT IS A REJECTED `import()`, as a dropped request is in a browser; how a browser answers a SECOND
  * `import()` of an address that failed is not modelled.
@@ -24,7 +26,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Element, openPage } from './fake-floor-page.mjs';
 
 const dir = process.argv[2];
-const { ids, root, route, http, refuse, times } = JSON.parse(readFileSync(0, 'utf8'));
+const { ids, root, route, http, refuse, times, ride } = JSON.parse(readFileSync(0, 'utf8'));
 const resources = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..', 'resources');
 const asked = [];
 let refused = 0;
@@ -69,6 +71,17 @@ document.createElement = (name) => {
 
 let scene = null;
 let hooks = null;
+
+/** The ride's phase each time the page ended the arrival's hold. */
+const reveals = [];
+
+document.documentElement.classList = { replace: () => reveals.push(hooks.rideNow()?.phase ?? null) };
+
+if (ride) {
+    // the arrival's record as the layout's head script writes it, far enough ahead that a slow start never outlasts it
+    Object.assign(document.documentElement.dataset, { rideArrival: 'ride', rideArrivalAt: String(performance.now() + 60000) });
+}
+
 const renderer = {
     camera: (screen) => ({
         show() {},
@@ -128,5 +141,6 @@ console.log(JSON.stringify({
         last_read: text('floor-last-read'),
         discrepancy: text('floor-discrepancy'),
     },
+    ride: { at_reveal: reveals[0] ?? null, after: hooks?.rideNow()?.phase ?? null },
 }));
 process.exit(0);

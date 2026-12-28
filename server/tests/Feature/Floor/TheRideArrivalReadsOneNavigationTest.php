@@ -30,11 +30,13 @@ use Tests\TestCase;
  * bound firing after it changes nothing.
  *
  * ⛔ THE ARRIVAL's DOORS COUNT FROM THE REVEAL: the hold ends once the first frame is painted, and the fade with it, so a
- * later paint places the leaves from the reveal and not from before that first paint.
+ * later paint places the leaves from the reveal and not from before that first paint. A floor page, on either route, ends
+ * the hold before it performs the arrival (`floor-art-loss-probe.mjs` starts its wiring); the lobby's page is not started here.
  */
 class TheRideArrivalReadsOneNavigationTest extends TestCase
 {
     use RefreshDatabase;
+    use StartsTheFloorPage;
 
     /** Every gate row: [hash, navigationType, reveals, reduce, hasPageRevealEvent]. */
     private const GATES = [
@@ -92,6 +94,14 @@ class TheRideArrivalReadsOneNavigationTest extends TestCase
         $this->assertSame(['arriving', $doors['repaint_ms']], [$doors['again']['phase'], $doors['again']['elapsed_ms']],
             'a repaint places the leaves by a clock that ran through the first paint, so they lead the fade by it');
         $this->assertSame([$doors['again']['ms']], $doors['timers'], 'the arrival does not end one phase after the reveal, by one timer');
+    }
+
+    public function test_a_floor_page_ends_the_hold_before_it_performs_the_arrival(): void
+    {
+        foreach (['/floor/aimla', '/floor/aimla/3d'] as $path) {
+            $this->assertSame(['at_reveal' => 'arriving', 'after' => null], $this->startedPage($path, $this->snapshotHttp(), ride: true)['ride'],
+                "{$path}: the arrival's clock starts before the hold ends, or the arrival is never performed");
+        }
     }
 
     /** @return list<string> */

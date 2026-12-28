@@ -39,9 +39,10 @@ trait StartsTheFloorPage
      * @param  array<string, array<string, mixed>>  $http  the body each path answers with; a path not named answers 404
      * @param  string|null  $refuse  an `/art/…` path whose requests are refused, `$times` of them or every one
      * @param  array<string, string>  $root  `#floor`'s data attributes set by the page's own script before the wiring starts
-     * @return array{desks: int|null, asked: list<string>, listed: list<string>, overflow: list<string>, statement: string, notices: list<string>, title: string, attention: string, roster: list<string>, roster_count: string, name: string, nav: string, health: array<string, mixed>}
+     * @param  bool  $ride  whether the page was entered by a ride
+     * @return array{desks: int|null, asked: list<string>, listed: list<string>, overflow: list<string>, statement: string, notices: list<string>, title: string, attention: string, roster: list<string>, roster_count: string, name: string, nav: string, health: array<string, mixed>, ride: array{at_reveal: string|null, after: string|null}}
      */
-    private function startedPage(string $path, array $http, ?string $refuse = null, ?int $times = null, ?string $dir = null, array $root = []): array
+    private function startedPage(string $path, array $http, ?string $refuse = null, ?int $times = null, ?string $dir = null, array $root = [], bool $ride = false): array
     {
         $html = $this->page($path);
         $this->assertGreaterThan(0, preg_match_all('/\sid="([^"]+)"/', $html, $ids));
@@ -53,6 +54,7 @@ trait StartsTheFloorPage
             'http' => $http,
             'refuse' => $refuse,
             'times' => $times,
+            'ride' => $ride,
         ], $dir);
     }
 

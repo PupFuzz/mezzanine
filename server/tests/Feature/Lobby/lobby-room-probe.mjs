@@ -31,6 +31,11 @@ class LobbyNode extends Node {
 
     removeAttribute(k) { delete this.attrs[k]; }
 
+    // As the DOM's: the element and its attributes, with no parent, no children and none of the animations it was running.
+    cloneNode() { return Object.assign(new LobbyNode(this.name), { attrs: { ...this.attrs } }); }
+
+    replaceWith(n) { const p = this.parentNode; p.children.splice(p.children.indexOf(this), 1, n); n.parentNode = p; this.parentNode = null; }
+
     toggleAttribute(k, on) { if (on) { this.attrs[k] = ''; } else { delete this.attrs[k]; } }
 
     set className(v) { this.attrs.class = v; }
@@ -67,6 +72,7 @@ const { paintRoom, roomDrawing, themeRoomCab } = await import(url('lobby/buildin
 const { CEILING_GRID, INK, ROOM, lobbyScene, roomArt, surfaceStyle, windowArt } = await import(url('lobby/building-scene.js'));
 const { BOARD_FACE, TEXT_FLOOR, boardText, boxStyles, dockingEntry, homeFor, plaqueRow, renderDirectory, showDirectory, unclaimedRow } = await import(url('lobby/directory.js'));
 const { createCamera, frameOn, unframe } = await import(url('wire/camera.js'));
+const { Ride } = await import(url('wire/ride.js'));
 
 /** Every node under `n`, depth first. */
 const nodes = (n, out = []) => { out.push(n); n.children.forEach((c) => nodes(c, out)); return out; };
@@ -107,6 +113,54 @@ const painted = (payload.rides ?? [null]).map((ride) => {
         disabled: control.attrs['aria-disabled'] ?? null,
     };
 });
+
+/**
+ * An arrival's doors, by the page's order: the first room painted (`PAINT` ms of work), revealed (`shown()`), then the
+ * same room painted again `REPAINT` ms later. Each reading is when each leaf in the drawing starts to move, in ms after
+ * the reveal, by CSS's rule: an animation runs from the first frame that styled its element with it, and a new delay on
+ * that element keeps the start. The fade is the ride's own door delay.
+ */
+function arrivalDoors() {
+    const PAINT = 180;
+    const REPAINT = 100;
+    let now = 1000;
+    const ride = new Ride({
+        clock: { now: () => now },
+        reduce: false,
+        lobby_href: '/dashboard',
+        endsRide: () => false,
+        currentStop: () => ({ current: null, current_name: 'Lobby' }),
+        stops: () => [],
+    });
+    const drawing = roomDrawing(document, () => {});
+    const began = new Map();
+    const read = () => withClass(drawing.control, 'elevator-leaf').map((leaf) => {
+        const [, name, delay] = /^animation:(\S+) \S+ \S+ (-?[\d.]+)ms/.exec(leaf.attrs.style) ?? [null, null, NaN];
+
+        if (began.get(leaf)?.name !== name) {
+            began.set(leaf, { name, at: now });
+        }
+
+        return { name, starts: began.get(leaf).at + Number(delay) - revealed };
+    });
+
+    ride.arriveByRide({ expires_in_ms: 2000 });
+    ride.arrive({}, now);
+    paintRoom(document, drawing, ride.sceneRide(now), 'day', null);
+    now += PAINT;
+    ride.shown();
+
+    const revealed = now;
+    const first = read();
+
+    now += REPAINT;
+
+    const { door_delay_ms: fade } = ride.sceneRide(now);
+
+    paintRoom(document, drawing, ride.sceneRide(now), 'day', 'day');
+
+    return { fade, first, again: read() };
+}
 
 // The window painted at each phase, then the same phase again (nothing repainted).
 const windowPaints = [];
@@ -153,6 +207,7 @@ const roomOut = {
         unthemed,
     },
     painted,
+    arrival_doors: arrivalDoors(),
     window_paints: windowPaints,
     // `roomArt()` read twice: the same shapes — it takes nothing, so nothing can move it.
     art_stable: JSON.stringify(roomArt()) === JSON.stringify(roomArt()),
