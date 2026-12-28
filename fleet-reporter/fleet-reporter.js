@@ -76,7 +76,6 @@ const SCHEMA_VERSION = 1;
 /* ── Every number, from § 14 and the section that derives it ──────────────────────────────── */
 const K = {
   EVENT_CAP: 4096,               // § 4.4 one serialized event
-  DATA_CAP: 3072,                // § 4.3 data object
   DESCRIPTOR_CAP: 200,           // § 7.4
   TITLE_CAP: 120,                // § 7.4
   SANITIZE_MAX: 4096,            // § 7.3 the characters of one value the redactor reads
@@ -120,9 +119,6 @@ const K = {
   SAMPLE_TTL_MS: 86400000,       // § 11.1 24 h
   INDEX_FOLD_MAX: 8388608,       // § 8.2 8 MiB
   COUNTERS_CAP: 1536,            // § 6.14 1.5 KiB
-  PREDICATES_CAP: 512,           // § 6.14
-  SELFTEST_CAP: 256,             // § 6.14
-  DEGRADED_MAX: 12,              // § 9.3 — the member table's size, not a chosen number
   BADGE_WINDOW_MS: 86400000,     // § 9.3 24 h — a member is raised while a counter that raises it
                                  // rose within this window (operator ruling 2026-09-14, card#9491)
   BUCKET_GRACE_MS: 5000,         // § 11.1 20x the P-5 hook budget
@@ -4713,7 +4709,7 @@ function buildHeartbeat(cfg, spool, state, ix, site, entry, selftest, declaratio
       // declares nothing from one that predates the members. The base itself never rides the wire.
       board_user_id: declaration.board.user_id,
       board_fingerprint: declaration.board.fingerprint,
-      degraded: buildDegraded(siteWindowed(state, entry, all, atMs)).slice(0, K.DEGRADED_MAX),
+      degraded: buildDegraded(siteWindowed(state, entry, all, atMs)),
       counters, counters_omitted, predicates, selftest: st,
       config_fingerprint: configFingerprint(cfg, site),
     },
