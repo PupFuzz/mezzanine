@@ -58,7 +58,13 @@
                             <button type="submit">Move</button>
                         </form>
                     </td>
-                    <td>{{ $seat->seat_id }}</td>
+                    <td>
+                        {{ $seat->seat_id }}
+                        {{-- The agents the console's landing page counts, in its words. --}}
+                        @if (\App\Fold\Badges::asksForUpdate($seat))
+                            <strong class="console-mark">needs a reporter update</strong>
+                        @endif
+                    </td>
                     <td>@include('console.seats.species', ['seat' => $seat])</td>
                     <td>{{ $seat->render_state }}</td>
                     <td>{{ $seat->link_state }}</td>

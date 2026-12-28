@@ -64,7 +64,7 @@ class TheLobbyNeverInventsACountTest extends TestCase
             $this->assertNull($render['frame']['discrepancy'], "at {$render['at']} the intact fixture rendered a notice");
         }
 
-        $this->assertSame('4 seats · 4 live', $this->frameAt($result, 16000)['summary']['totals']);
+        $this->assertSame('4 agents · 4 reporting', $this->frameAt($result, 16000)['summary']['totals']);
     }
 
     /** § 4.1: "A fetch that fails … spends nothing, so the next heartbeat retries the same (N, M)". */
@@ -153,8 +153,8 @@ class TheLobbyNeverInventsACountTest extends TestCase
         }
 
         // § 4.1 row 3: `fleet.seats_total` / `fleet.seats_live` VERBATIM — the heartbeat's 4 and 4.
-        if ($at['summary']['totals'] !== '4 seats · 4 live') {
-            $defects['totals'] = "the totals read `{$at['summary']['totals']}` against a heartbeat reporting 4 seats · 4 live";
+        if ($at['summary']['totals'] !== '4 agents · 4 reporting') {
+            $defects['totals'] = "the totals read `{$at['summary']['totals']}` against a heartbeat reporting 4 agents · 4 reporting";
         }
 
         // § 2.1 row 5: the summary counts the seats the client HOLDS, which is three here.
@@ -187,8 +187,8 @@ class TheLobbyNeverInventsACountTest extends TestCase
             $defects['notice'] = 'at the heartbeat the lobby rendered '.json_encode($at['discrepancy']);
         }
 
-        if ($at['summary']['totals'] !== '3 seats · 3 live') {
-            $defects['totals'] = "the totals read `{$at['summary']['totals']}` against a heartbeat reporting 3 seats · 3 live";
+        if ($at['summary']['totals'] !== '3 agents · 3 reporting') {
+            $defects['totals'] = "the totals read `{$at['summary']['totals']}` against a heartbeat reporting 3 agents · 3 reporting";
         }
 
         $fetches = count($this->snapshotRequests($result));

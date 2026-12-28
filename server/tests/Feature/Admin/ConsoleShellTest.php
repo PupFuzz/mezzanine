@@ -460,7 +460,7 @@ class ConsoleShellTest extends TestCase
      * the absence is a test rather than a comment.
      *
      * ⚠ A SEAT IS NOW PROVISIONED FROM THIS CONSOLE (card#12331, superseding card#9070's "no add an
-     * agent" posture on the operator's 2026-10-25 request): issuing a seat's token on the *Seat
+     * agent" posture on the operator's 2026-10-25 request): issuing a seat's token on the *Agent
      * tokens* page creates the seat, by the CLI's own act. It lives under `admin/tokens`, so the
      * `admin/agents` assertion below is unchanged; what is added is that the issue route exists and
      * carries `password.confirm`.

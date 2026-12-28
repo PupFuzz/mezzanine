@@ -209,7 +209,7 @@ class TheDirectoryPlaqueReadsWhatTheClientHoldsTest extends TestCase
             $fleet = $this->fixture($run)['http']['/api/fleet/snapshot'][0]['body']['fleet'];
             $frame = $this->lastFrame($result);
 
-            $this->assertSame("{$fleet['seats_total']} seats · {$fleet['seats_live']} live", $frame['summary']['totals'], $run);
+            $this->assertSame("{$fleet['seats_total']} agents · {$fleet['seats_live']} reporting", $frame['summary']['totals'], $run);
             $this->assertNull($frame['discrepancy'], "[{$run}] the fixture's counts agree and a notice was drawn");
             $this->assertNotSame([], $result['animation_log'], "[{$run}] the run logged nothing — its heartbeat's A17 is the row it owes");
             $this->assertSame(['A17'], array_values(array_unique(array_column($result['animation_log'], 'animation_id'))), $run);

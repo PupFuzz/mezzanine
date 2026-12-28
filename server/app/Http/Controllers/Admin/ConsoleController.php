@@ -54,7 +54,7 @@ class ConsoleController extends Controller
         $rooms = collect(Rooms::listing($layout))->whereNull('retired_at');
         $unplaced = $layout === null ? 0 : $rooms->whereNull('floor')->count();
         $agents = Snapshot::seats();
-        $outdated = $agents->filter(fn (object $seat): bool => in_array('update_required', Badges::render($seat), true))->count();
+        $outdated = $agents->filter(Badges::asksForUpdate(...))->count();
         $tokens = SeatTokens::listing()->whereNull('revoked_at');
         $unused = $tokens->whereNull('last_used_at')->count();
 

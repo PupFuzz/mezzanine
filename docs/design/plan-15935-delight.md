@@ -1728,9 +1728,8 @@ These are behaviours the design has, stated so they are not a surprise. None is 
 - **The practical half** declares `wire/needs-person.js`, `picture()`, the tab title, the header count, the
   page shell and the bubble's text. This half declares the act table, adds one `[data-person-alert]`
   element to `partials/attention.blade.php`, adds the member `floor` to the practical half's
-  `attentionEntries()`, and consumes the module, `attentionNow()` and `countShown()`. That plan's § 14 still
-  names `partials/floor-header.blade.php` and the lobby's header section for the mount; the attention
-  partial, which all three live views include, is the one place, and that plan's owner is told. Neither can
+  `attentionEntries()`, and consumes the module, `attentionNow()` and `countShown()`. That plan's § 14 names
+  the same partial for the mount, the one place all three live views include. Neither can
   check the other's from its own side: the key-set test holds the act table to the bubble's tools, and the module is one file both import. What neither can check alone is that
   a new prop, pennant or lobby walker does not overlap the other half's name tags or summary; that is a
   screenshot of both together before either is released.

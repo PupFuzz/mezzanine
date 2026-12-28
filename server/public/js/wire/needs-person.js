@@ -88,6 +88,8 @@ export function attentionTitle(doc) {
 
         if (listed !== written.list) {
             pill.textContent = shown.length === 0 ? '' : `${shown.length} ${shown.length === 1 ? 'needs' : 'need'} you`;
+            // The figure alone, which is all of the pill a narrow window's sheet draws.
+            pill.dataset.count = shown.length;
             writeEntries(doc, list, shown);
             box.hidden = shown.length === 0;
             written.list = listed;
