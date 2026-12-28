@@ -3,7 +3,6 @@
 namespace Tests\Feature\Floor;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /**
@@ -16,6 +15,7 @@ use Tests\TestCase;
  */
 class TheTabTitleCountsWhoNeedsAPersonTest extends TestCase
 {
+    use PlantsBreakTheirOwnCase;
     use RefreshDatabase;
     use StartsTheFloorPage;
 
@@ -60,13 +60,6 @@ class TheTabTitleCountsWhoNeedsAPersonTest extends TestCase
         $this->assertSame([], $this->defects());
     }
 
-    /** @param list<string> $edit */
-    #[DataProvider('plants')]
-    public function test_red_a_planted_defect_breaks_its_own_case(array $edit, string $broken): void
-    {
-        $this->assertArrayHasKey($broken, $this->defects($this->mutatedModules($edit)));
-    }
-
     /** @return array<string, array{list<string>, string}> */
     public static function plants(): array
     {
@@ -80,7 +73,7 @@ class TheTabTitleCountsWhoNeedsAPersonTest extends TestCase
             'every write assigned' => [
                 [$module, 'if (text !== written) {', 'if (true) {'], 'assigned'],
             'live read off feedStatus() alone' => [
-                ['status-strip.js', '    const refused = ', "    if (feedStatus(feed) === LIVE) {\n        return 'live';\n    }\n\n    const refused = "],
+                self::liveReadOffTheFeedAlone(),
                 'pictures: live, first read refused'],
             'connecting only until the stream speaks' => [
                 ['status-strip.js', "!refused && feed.mode === 'normal'", "!refused && feedStatus(feed) === CONNECTING && feed.mode === 'normal'"],
