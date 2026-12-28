@@ -3438,7 +3438,7 @@ function enforceSpoolBoundFromHook(spool, atMs, config, sites) {
   const buckets = listBuckets(spool);
   const oldest = buckets[0];
   if (!oldest || oldest.slice(0, 10) === cur) { count('spool_overflow_deferred'); return; }
-  if (atMs < bucketEndMs(oldest.slice(0, 10)) + K.BUCKET_GRACE_MS) { count('spool_overflow_deferred'); return; }
+  if (!deletableBucket(oldest.slice(0, 10), atMs)) { count('spool_overflow_deferred'); return; }
   /* A hook holds no state, so it reads each site's cursor from the flusher's state.json, read-only and
    * through the one entry predicate the flusher uses (§ 3.1, card#12180): the flusher writes it by
    * atomic rename, so the read is never torn, and a site with no usable entry gives no cursor, which
@@ -3447,14 +3447,18 @@ function enforceSpoolBoundFromHook(spool, atMs, config, sites) {
    * can only lag what the flusher has disposed of, never lead it, so a stale read over-counts and never
    * hides a loss. */
   const state = loadState(spool, atMs).state;
-  const b = oldest.slice(0, 10);
-  const cursorsBySite = nameMap();
+  dropSpoolBucket(spool, oldest, bucketCursors(state, sites, config, oldest.slice(0, 10)));
+}
+
+/* Each named site's delivery cursor in bucket `b`, `undefined` for a site with none, as `dropSpoolBucket` takes them. */
+function bucketCursors(state, sites, cfg, b) {
+  const out = nameMap();
   for (const site of sites) {
     if (site.name === null) continue;
-    const found = siteEntry(state, site, config);
-    cursorsBySite[site.name] = found ? found.entry.cursors[b] : undefined;
+    const found = siteEntry(state, site, cfg);
+    out[site.name] = found ? found.entry.cursors[b] : undefined;
   }
-  dropSpoolBucket(spool, oldest, cursorsBySite);
+  return out;
 }
 
 /* § 11.3 — `spool_dropped_events` counts the lines of the dropped bucket PAST EACH SITE'S DELIVERY
@@ -4093,13 +4097,7 @@ function enforceSpoolBounds(spool, state, atMs, sites, cfg) {
    * (§ 11.3); no site's persisted request is read or touched, because it carries its own bytes. */
   const drop = (f) => {
     const b = f.slice(0, 10);
-    const cursorsBySite = nameMap();
-    for (const site of sites) {
-      if (site.name === null) continue;
-      const found = siteEntry(state, site, cfg);
-      cursorsBySite[site.name] = found ? found.entry.cursors[b] : undefined;
-    }
-    if (!dropSpoolBucket(spool, f, cursorsBySite)) return;
+    if (!dropSpoolBucket(spool, f, bucketCursors(state, sites, cfg, b))) return;
     for (const e of Object.values(state.sites)) delete e.cursors[b];
     delete state.disposed[b];
   };
