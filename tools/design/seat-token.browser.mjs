@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// THE SEAT TOKENS PAGE, WALKED IN A REAL BROWSER — card#12331. Hand-run against a LIVE server (a local
+// THE AGENT TOKENS PAGE, WALKED IN A REAL BROWSER — card#12331. Hand-run against a LIVE server (a local
 // `php artisan serve` over a private database, or the sandbox), never CI: it signs in as a real operator,
 // second factor included, so it needs an account whose password and TOTP secret the runner holds.
 //
@@ -132,7 +132,7 @@ try {
   await go(`${BASE}/admin/tokens`);
   const asked = (await title()) === 'Confirm your password';
   if (asked) await submit('form:has(input[name=password])', { password: PASSWORD });
-  row('confirm', asked && (await title()) === 'Seat tokens', `password asked first: ${asked}; then "${await title()}"`);
+  row('confirm', asked && (await title()) === 'Agent tokens', `password asked first: ${asked}; then "${await title()}"`);
 
   const pattern = await evaluate(`(() => { const i = document.getElementById('seat_id'), was = i.value;
     i.value = 'Not A Slug'; const bad = i.validity.patternMismatch; i.value = 'good-slug'; const good = i.validity.patternMismatch;

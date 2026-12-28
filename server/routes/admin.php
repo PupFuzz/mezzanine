@@ -45,7 +45,7 @@ use Illuminate\Support\Facades\Route;
 | ⛔ A SEAT IS PROVISIONED BY ONE ACT, AND THIS CONSOLE NOW HAS IT — card#12331. Issuing a seat's
 | token creates the seat — in no room since card#13117 — and its provisioned-but-silent state in one transaction
 | (`App\Fleet\SeatTokens`), and a seat exists on the floor from that moment
-| (`docs/design/FLOOR.md § 3.4`). The *Seat tokens* module below performs that act — the CLI's own,
+| (`docs/design/FLOOR.md § 3.4`). The *Agent tokens* module below performs that act — the CLI's own,
 | through the same primitive — and the "no add an agent" posture this paragraph used to state
 | (card#9070) is superseded by the operator's request of 2026-10-25. What stays out is
 | `card#9071`'s ruling, untouched: nothing here pins a seat to a desk or authors a fact the floor
@@ -191,7 +191,7 @@ Route::post('/layout/revisions/{revision}/restore', [LayoutController::class, 'r
     ->whereNumber('revision')->name('layout.restore');
 
 /*
- * THE SEAT TOKENS MODULE — card#12331. Issue a seat's reporter token (creating the seat, in no room,
+ * THE AGENT TOKENS MODULE — card#12331. Issue a seat's reporter token (creating the seat, in no room,
  * if its id is new — card#13117), shown once on the issue response, and revoke one by its prefix.
  * `App\Http\Controllers\Admin\SeatTokenController` owns the show-once argument.
  *

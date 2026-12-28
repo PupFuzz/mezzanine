@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
- * The *Seat tokens* issue form's one-time key — card#12331.
+ * The *Agent tokens* issue form's one-time key — card#12331.
  *
  * The issue response is the POST's own page (it carries the plaintext once, and a redirect would
  * have to put it in the session), so a reload of that page, a Back/Forward re-POST, a double click

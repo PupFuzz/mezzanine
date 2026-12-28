@@ -8,7 +8,7 @@ on r4's own additions ([§ 13](#13-where-the-review-findings-stand)). The operat
 suites of § 7 (R-srv-1 excepted), and § 11's ledger rows other than row 16. Built in card#12571's server
 change: § 4.2's *Save token file* button, R-srv-1 (`server/tests/Feature/Admin/SeatTokenSaveFileTest.php`,
 `tools/design/seat-token-file.selftest.mjs`, and the hand-run `tools/design/seat-token.browser.mjs` rows), and
-ledger row 16, the Seat tokens page's text, which tells the install `fleet-reporter/AGENT-INSTALL.md` describes
+ledger row 16, the Agent tokens page's text, which tells the install `fleet-reporter/AGENT-INSTALL.md` describes
 rather than the row's shorter wording. Not measured: the macOS and Windows legs on a real seat, which their CI runners and
 the first real installs measure.** Card#12571; the macOS leg was added to the scope by the operator on
 2026-10-29 (*"We will also onboard a macos claude agent. We need a working mezzanine reporter for
@@ -53,7 +53,7 @@ claude on macos"*).
    installer parses and validates the file, writes the config owner-only, and removes the file once
    the config is verified ([§ 4](#4-the-token-file-contract)). An argument that is really the token
    is refused by name and the token treated as exposed.
-4. **The Seat tokens page gains a *Save token file* button** writing the v2 file client-side with the
+4. **The Agent tokens page gains a *Save token file* button** writing the v2 file client-side with the
    ingest URL and seat id (⭐ card#13117: v3, the seat alone), so the installer derives the identity and asks nothing else.
 5. **The same end state on every OS, idempotent; one command installs, re-checks and upgrades;
    `--uninstall` reverses it.** Supervision per OS: the user crontab on Linux,
@@ -87,7 +87,7 @@ What a user meets today, read from the tree at `origin/dev` `188e5fce`:
   count the operator names.
 - **There is no macOS route**: `INSTALL-LINUX.md:254` requires `flock` and `crontab`, and `flock(1)`
   does not exist on macOS ([§ 6](#6-macos)).
-- **The Seat tokens page shows the token once and offers no file**
+- **The Agent tokens page shows the token once and offers no file**
   (`server/resources/views/console/tokens/index.blade.php:14-15`); copying it into an editor is where
   a carriage return gets in (`INSTALL-LINUX.md:2491-2492`).
 
@@ -355,7 +355,7 @@ shape** is removed from every attempt directory — config backups and token fil
 by name, so a copy under another name is caught too; the non-secret backups of this run (the settings
 file, the crontab or plist) are kept, so the operator can see what the uninstall undid. **The revoke
 prefixes are read from the config before anything is removed**, and printed last, one line per
-configured site: *revoke prefix `<mzn_xxxxxxxx>` on `<ingest host>`'s Seat tokens page* (the prefix
+configured site: *revoke prefix `<mzn_xxxxxxxx>` on `<ingest host>`'s Agent tokens page* (the prefix
 is not secret: `AGENT-INSTALL.md:88`). Revoking is the operator's act.
 
 ⭐ **Per seat** (card#13118). `--uninstall --seat <seat_id>` removes one seat: its hooks from its own profile's
@@ -477,7 +477,7 @@ place, the owner-only config directory.
 
 1. **Any argument** matching `/mzn_[A-Za-z0-9_-]{43}/`: *"an argument looks like a seat token, not a
    path: NOTHING RUN. That token is now in this shell's history and transcript: revoke its prefix on
-   the Seat tokens page and issue another"*; the prefix is not printed back.
+   the Agent tokens page and issue another"*; the prefix is not printed back.
 2. **The agent's rule** (`AGENT-INSTALL.md`): a reply holding a `mzn_` string means the token has
    passed through the agent (D1 P-6); the agent runs nothing and says so.
 3. **The file's content** is validated by the one parser, which never echoes it; a refused file's
@@ -503,7 +503,7 @@ to revoke the old prefix. The suite imports `siteKey` rather than re-spelling it
 
 ```
 User:  Install the Mezzanine reporter from https://github.com/PupFuzz/mezzanine
-Agent: One thing I need from you: on the site, open Admin → Seat tokens, issue a token for this seat —
+Agent: One thing I need from you: on the site, open Admin → Agent tokens, issue a token for this seat —
        type seat id "<host name, lower-cased>" unless you want another name — click "Save token file", and tell me where you saved or copied the file on
        this machine (usually ~/Downloads/mezzanine-reporter-token). Don't paste the token itself; the
        file is removed once the token is in the config.
@@ -534,7 +534,7 @@ launchctl reports pid 8812 = flusher.lock`.
 `--uninstall`, then the operator revokes the prefixes it prints.
 
 **`AGENT-INSTALL.md`** states the five moves and three mechanical facts. **The identity the agent
-proposes**: the seat id, the host name lower-cased, offered for the user to type on the Seat tokens
+proposes**: the seat id, the host name lower-cased, offered for the user to type on the Agent tokens
 page, since the page is where it is first fixed (⭐ card#13117: the room is the admin console's, never
 the installer's). **The run time**, derived from the installer's own bounds:
 `restart`'s wait for the supervisor (70 s today, `INSTALL-LINUX.md:1937`) + `arrival`'s window
@@ -676,7 +676,7 @@ All of 2026-10-29, recorded as decided; nothing gates the build.
 | Question | Answer (verbatim) | Where it lands |
 |---|---|---|
 | Q1 macOS supervision: (A) user `launchd` agent, (B) crontab without `flock`, (C) hooks only | **A** | [§ 3.4](#34-supervision-per-os) |
-| Q2 the Seat tokens page gains *Save token file* and keeps showing the plaintext | **yes, both** | [§ 4.2](#42-the-page-writes-the-file-v3) |
+| Q2 the Agent tokens page gains *Save token file* and keeps showing the plaintext | **yes, both** | [§ 4.2](#42-the-page-writes-the-file-v3) |
 | Q3 the token file is removed by default | **yes, by default** | [§ 4.3](#43-the-take-rule); no keep flag |
 | Q4 a token file other accounts could have read | **accept with warning** — covers a saved and a copied file alike | [§ 4.3](#43-the-take-rule); ledger row 12 |
 | Q5 `install.sh` becomes a shim for one release | **yes** | [§ 3.6](#36-upgrading-an-existing-seat-in-place) |
@@ -769,7 +769,7 @@ claim) is folded in r4:
 | F14 foreign crontab line; shim and roaming REDs | **Fixed**: R-all-10, R-all-15, R-win-4 |
 | F15 run time derived; background rule; retry after the take | **Fixed**: § 5 |
 | F16 darwin: lock's `started_at` after the pid check; `LC_ALL=C` | **Fixed**: § 3.1 |
-| F17 the Seat tokens page's text | **Fixed**: ledger row 16 |
+| F17 the Agent tokens page's text | **Fixed**: ledger row 16 |
 | F18 off cites / self-coverage claim | **Fixed**: the claim dropped (the row above) |
 | hygiene — the crontab comment line verbatim | **Fixed**: § 3.4 says so and why |
 

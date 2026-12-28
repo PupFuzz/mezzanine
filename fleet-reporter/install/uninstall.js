@@ -72,7 +72,7 @@ function revokeList(T) {
   const prefixes = sites.map((s) => {
     let host = '<unparseable URL>';
     try { host = new URL(s.ingest_url).host; } catch (e) { /* named so */ }
-    return `revoke prefix \`${s.token.slice(0, 12)}\` on ${host}'s Seat tokens page (site ${s.name})`;
+    return `revoke prefix \`${s.token.slice(0, 12)}\` on ${host}'s Agent tokens page (site ${s.name})`;
   });
   return { cfg, sites, prefixes };
 }

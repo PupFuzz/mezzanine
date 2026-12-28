@@ -15,11 +15,11 @@ process running. [`INSTALL.md`](INSTALL.md) is the reference for what each step 
 ## The token is the one secret, and it never passes through you
 
 The site issues the seat a token, `mzn_…`, that authenticates everything the seat sends. The user saves it
-as a file from the site's *Seat tokens* page, and you pass the installer **the file's path**, nothing else.
+as a file from the site's *Agent tokens* page, and you pass the installer **the file's path**, nothing else.
 Never ask the user to paste the token, never put it in a command, an environment variable or a file of
 your own, and never open the token file with your Read tool or print it: the installer is the only thing
 that reads it, and it removes the file once the token is in the config.
-If a reply from the user holds a string that starts `mzn_`, the token has passed through you: run nothing, tell the user so, and ask them to revoke its prefix on the Seat tokens page and issue another.
+If a reply from the user holds a string that starts `mzn_`, the token has passed through you: run nothing, tell the user so, and ask them to revoke its prefix on the Agent tokens page and issue another.
 
 ## 1. Check the machine and get the code
 
@@ -53,7 +53,7 @@ lower-cased (`hostname`); in a profile other than `~/.claude`, the host name, a 
 name without its leading dot (`myhost-claude-b` for `~/.claude-b`), since every seat on the site needs its own id.
 The user may type another. The admin console places the seat in a room; the installer never asks for one.
 
-> One thing I need from you: on your Mezzanine site, open **Admin → Seat tokens**, issue a token for this
+> One thing I need from you: on your Mezzanine site, open **Admin → Agent tokens**, issue a token for this
 > seat — seat id `<seat id>`, unless you want another name — click **Save token
 > file**, and tell me where you saved or copied the file on this machine (usually
 > `~/Downloads/mezzanine-reporter-token`). Please don't paste the token itself: the installer reads the

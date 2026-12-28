@@ -15,7 +15,7 @@ const { recordProfile } = require('./seats.js');
 // ── the token file: one parser, v1, v2 and v3 ──────────────────────────────────────────────────────────
 
 /* THE ONE READER OF A TOKEN FILE'S BYTES (D6 § 4.2). v1 is the token alone with an optional line feed. v3 —
- * what the Seat tokens page saves since card#13117 — is exactly three `<key> <value>` lines, `token`,
+ * what the Agent tokens page saves since card#13117 — is exactly three `<key> <value>` lines, `token`,
  * `ingest_url` and `seat_id`; v2, saved before it, is those three and `install_id`. Each key once, in any
  * order, LF only. Anything else is refused BY NAME: a message names a line number or a key, never content.
  * A v2 file's `install_id` is held to its pattern and then DISCARDED: the identity is `seat_id` alone, so a v2
@@ -123,7 +123,7 @@ function readTokenFile(T, p) {
     refuse(`cannot read the token file ${p} (${e.code}): NOTHING WRITTEN`);
   }
   try { return parseTokenFile(bytes); } catch (e) {
-    if (e instanceof Refusal) refuse(`${e.message}: NOTHING WRITTEN. Treat the token as exposed: revoke its prefix on the Seat tokens page and issue another`);
+    if (e instanceof Refusal) refuse(`${e.message}: NOTHING WRITTEN. Treat the token as exposed: revoke its prefix on the Agent tokens page and issue another`);
     throw e;
   }
 }
@@ -184,7 +184,7 @@ function tokenTake(ctx, p) {
     // it, as a copy that keeps the mtime does (measured on macos-latest, card#12571) — so then the change time,
     // which that same act sets to now. A file written once at creation has all three about equal.
     const born = st.birthtimeMs > st.mtimeMs ? st.birthtimeMs : st.ctimeMs;
-    say(`token-take: WARNING: ${p}, in ${path.dirname(path.resolve(p))}, could be read by other local accounts for ${Math.max(0, Math.round((Date.now() - born) / 1000))} s (${reach.principals}); revoke this prefix on the Seat tokens page and issue again if you are unsure`);
+    say(`token-take: WARNING: ${p}, in ${path.dirname(path.resolve(p))}, could be read by other local accounts for ${Math.max(0, Math.round((Date.now() - born) / 1000))} s (${reach.principals}); revoke this prefix on the Agent tokens page and issue again if you are unsure`);
   }
   if (SYNC_ROOTS.some((re) => re.test(path.resolve(p)))) say(`token-take: WARNING: ${p} looks like it is in a synced folder (a heuristic, by its path); a sync client may have copied it, which this installer cannot see: revoke this prefix and issue again if you are unsure`);
   ownerOnlyDir(T.platform, T.configDir);
@@ -242,7 +242,7 @@ async function issueFile(ctx) {
   if (exists(out)) refuse(`${out} already exists: NOTHING WRITTEN`);
   let token;
   if (ctx.a.flags.prompt) {
-    if (T.platform === 'win32') refuse('issue-file --prompt reads /dev/tty, which Windows does not have: issue the token on the Seat tokens page and save the file instead: NOTHING WRITTEN');
+    if (T.platform === 'win32') refuse('issue-file --prompt reads /dev/tty, which Windows does not have: issue the token on the Agent tokens page and save the file instead: NOTHING WRITTEN');
     token = await promptToken();
   } else {
     if (process.stdin.isTTY) refuse('the input is a terminal: pipe the issue command in, or use --prompt: NOTHING WRITTEN');
@@ -266,7 +266,7 @@ function promptToken() {
   const tty = require('tty');
   const input = new tty.ReadStream(fd);
   const restore = () => { try { input.setRawMode(false); } catch (e) { /* already restored */ } };
-  fs.writeSync(fd, 'Paste the token from the Seat tokens page (it is not shown), then press Enter: ');
+  fs.writeSync(fd, 'Paste the token from the Agent tokens page (it is not shown), then press Enter: ');
   input.setRawMode(true);
   const onSig = () => { restore(); try { fs.writeSync(fd, '\n'); } catch (e) { /* gone */ } process.exit(130); };
   process.once('SIGINT', onSig);

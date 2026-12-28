@@ -20,7 +20,7 @@ use Illuminate\Http\Request;
  * the three: **manage, move and remove only.**
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- * ⛔ THIS MODULE CREATES NO SEAT; THE SEAT TOKENS MODULE DOES. A seat is provisioned by issuing its
+ * ⛔ THIS MODULE CREATES NO SEAT; THE AGENT TOKENS MODULE DOES. A seat is provisioned by issuing its
  * token (`App\Fleet\SeatTokens::issue()`, from `App\Http\Controllers\Admin\SeatTokenController`
  * or `mezzanine:ingest-token:issue`), and `docs/design/FLOOR.md § 3.4` puts it on the floor from
  * that moment. This docblock used to say a seat exists because it REPORTED and that there is no

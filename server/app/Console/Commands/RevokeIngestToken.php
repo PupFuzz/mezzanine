@@ -10,7 +10,7 @@ use Illuminate\Console\Command;
 /**
  * Revoke a seat token, by prefix — the SHELL surface of `App\Fleet\SeatTokens::revoke()`.
  *
- * ⚠ THE ACT MOVED INTO `App\Fleet\SeatTokens` IN card#12331, when the console's *Seat tokens*
+ * ⚠ THE ACT MOVED INTO `App\Fleet\SeatTokens` IN card#12331, when the console's *Agent tokens*
  * page became its second caller; this file is argument parsing, messages and an exit code, and its
  * output is unchanged. `--by` (default: the OS user) is new and lands in `ingest_tokens.revoked_by`.
  *

@@ -815,6 +815,59 @@ main > form:has(label) input:not([type="checkbox"]):not([type="radio"]) {
     color: var(--lamp);
 }
 
+/* ── The console's landing page — one card per module ─────────────────────────────────────────── */
+
+.console-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr));
+    gap: 14px;
+    margin: 20px 0;
+    padding: 0;
+    font-size: 13.5px;
+    list-style: none;
+}
+
+.console-cards a {
+    display: block;
+    box-sizing: border-box;
+    height: 100%;
+    padding: 14px 16px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--panel);
+    color: var(--dim);
+    text-decoration: none;
+}
+
+.console-cards a:hover {
+    border-color: var(--lamp-dim);
+}
+
+.console-cards h2 {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 10px;
+    margin: 0;
+    color: var(--lamp);
+    font-size: 17px;
+}
+
+.console-cards b {
+    color: var(--ink);
+    font-size: 26px;
+    line-height: 1;
+}
+
+.console-cards p {
+    margin: 6px 0 0;
+}
+
+.console-cards .console-card-action {
+    color: var(--warn);
+    font-weight: 600;
+}
+
 /*
  * ── The building line — the whole building in one line, on the lobby's board or above its room ──
  *
