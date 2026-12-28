@@ -198,6 +198,7 @@
             <h4>Current task</h4>
             <p><span data-panel-task></span> <span data-panel-task-ref hidden></span></p>
             <p>answered by <span data-panel-task-source></span> <span data-panel-task-degraded hidden></span></p>
+            <p hidden>last answered <span data-panel-task-asof></span></p>
 
             {{--
                 BOARD-TASK § 15.10's COMPOSE BLOCK (card#9417) — an OPERATOR's only. ⛔ UNDER `@can('operate')`,

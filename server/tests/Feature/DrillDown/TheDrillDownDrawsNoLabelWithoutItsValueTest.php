@@ -56,7 +56,7 @@ class TheDrillDownDrawsNoLabelWithoutItsValueTest extends TestCase
         $html = $this->floorPage();
         $full = $this->drawn($html, [])['labels'];
 
-        foreach (['answered by', 'started', 'scope', 'last:', 'sequence epoch', 'last sequence', 'computed', 'cursor', 'source', 'project', 'harness'] as $label) {
+        foreach (['answered by', 'last answered', 'started', 'scope', 'last:', 'sequence epoch', 'last sequence', 'computed', 'cursor', 'source', 'project', 'harness'] as $label) {
             $this->assertContains($label, $full, "a full seat's panel lost the label '{$label}'");
         }
 

@@ -21,13 +21,14 @@
  * reduced-motion form, and § 6.5's "a snapshot never animates" covers the fetch it opened on.
  */
 
+import { sayIn } from '../wire/page-element.js';
+
 /** Text into a slot — hidden when the model left it empty — or nothing when the page has no such slot. */
 function put(root, selector, text) {
     const el = root.querySelector(selector);
 
     if (el !== null) {
-        el.textContent = text ?? '';
-        el.hidden = text === null || text === undefined || text === '';
+        sayIn(el, text);
     }
 
     return el;
@@ -107,6 +108,7 @@ export function renderDrillDown(root, model) {
     // § 5.2: the reference is PLAIN TEXT, never a link — the slot is not an anchor.
     put(root, '[data-panel-task-ref]', task.present ? task.ref : null);
     put(root, '[data-panel-task-degraded]', task.present ? task.degraded_note : null);
+    putLabelled(root, '[data-panel-task-asof]', task.present ? task.as_of : null);
 
     const step = model.step;
 

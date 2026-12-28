@@ -1291,7 +1291,7 @@
       "until_ms": 120000
     },
     "panel_feed_lives": {
-      "note": "AT-D3-6's panel-half CONTROL: `feed_lives` with the drill-down opened on `aimla-pm` at 1 s. No poll is ever issued, so nothing re-delivers the `fetch-fresh` blocks and their stamp is the detail response's for the whole run.",
+      "note": "AT-D3-6's panel-half CONTROL: `feed_lives` with the drill-down opened on `aimla-pm` at 1 s. No poll is ever issued, so nothing re-delivers the `fetch-fresh` blocks and their stamp is the detail response's for the whole run. The detail answers at the snapshot's `state_version` with a later `task.as_of`: a poll that re-read the same board card in between.",
       "recovery": true,
       "browser_clock_ms": 1787495010000,
       "floor": {
@@ -2357,7 +2357,7 @@
                 "title": "ingest endpoint",
                 "source": "board_card",
                 "ref": "card#7338",
-                "as_of": "2026-08-23T14:05:00.000Z",
+                "as_of": "2026-08-23T14:23:10.000Z",
                 "degraded": false
               },
               "context": {
