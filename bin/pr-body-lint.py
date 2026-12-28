@@ -23,16 +23,16 @@
 #   upstream repo     PupFuzz/agent-board-framework  (PRIVATE — a public CI runner cannot clone it,
 #                     which is why this is a vendored copy and not an install step)
 #   upstream path     plugins/coord/templates/bin/pr-body-lint.py
-#   vendored from     5aed714d194868ca3d864a90c08844feffabdbc8   (marketplace, the v0.89.0 release merge)
-#   plugin version    coord 0.89.0
-#   upstream sha256   033388d9ca6a6fc2e303199c5903ffa9d19e6786028f2e45fc9205abfa277165
+#   vendored from     efff7be27eb572bd2403eac5afc9f8ea2211746f   (marketplace, the v0.90.0 release merge)
+#   plugin version    coord 0.90.0
+#   upstream sha256   24a87ae85c9a766a43b281793ea770a417fbef185d4c9d636ea27cdada4622c2
 #
 # ⚠ THAT sha256 IS THE WHOLE UPSTREAM FILE AND IS **NOT** THE FIGURE `bin/vendor-pin-check.sh` PINS,
 # which is the BODY — this header excluded — and therefore a different number. Two figures, two
 # questions, so neither can be substituted for the other. Re-derive this one against a marketplace
 # clone (an agent's machine has one; a runner does not):
 #
-#   git show 5aed714d:plugins/coord/templates/bin/pr-body-lint.py | sha256sum
+#   git show efff7be2:plugins/coord/templates/bin/pr-body-lint.py | sha256sum
 #
 # and re-derive the body pin with the command `bin/vendor-pin-check.sh` prints on a red.
 #
@@ -113,7 +113,7 @@ their reasoning (canon #16: point, do not copy). What lives here is the executab
     built-value-forms   the same row's VALUE: a present `Built:` line whose value is none of the
                         forms `docs/built-line.md` § The `Built:` line declares. `BUILT_FORMS`
                         below is that set, held equal to the doc by the framework repo's own
-                        `lint-value-sets-doc-drift` guard (not shipped). It applies to every
+                        `pr-body-lint-doc-drift` guard (not shipped). It applies to every
                         author, a bot included: the exemption covers an ABSENT line, not a wrong
                         one. `review-prep.py` renders its `Built:` verdict from this rule.
     coordinated-missing the IN table's machine-read row.
@@ -932,7 +932,7 @@ def audit_fields(body):
 # `docs/built-line.md` § The `Built:` line owns the set and what each value means. This file
 # deploys as ONE file into an adopting repo's CI, where that doc does not exist, so the set is
 # restated here: a declared restatement with a guard. The framework repo's own
-# `lint-value-sets-doc-drift` guard (not shipped) reds unless this tuple equals the doc's
+# `pr-body-lint-doc-drift` guard (not shipped) reds unless this tuple equals the doc's
 # `- `Built: …`` bullets, in order. `review-prep.py` judges
 # a `Built:` value through `rule_audit_rows` and holds no copy of the set or the matcher.
 #
