@@ -170,6 +170,10 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
     let character = null;
     /** the pose the clamp last held the camera at — the confinement's `prev` */
     let pose = null;
+    /** what the page is told of a camera that moved: that it did, and whether the keyboard's focus led it there */
+    let moved = null;
+    let turned = false;
+    let led = false;
 
     /**
      * The world's limits over the stage, re-derived on every resize and every change of the floor's extent. The first
@@ -330,13 +334,25 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
         markRenderer.render(markScene, camera);
         labels?.cull();
 
+        // told once the labels stand where the camera now sees them
+        if (turned) {
+            turned = false;
+            moved(null, led);
+        }
+
         return settling || tweening ? 0 : waits.length === 0 ? null : Math.min(...waits);
     };
 
     const loop = frameLoop(window, draw, { rested: () => room.rested() });
     const wake = loop.wake;
 
-    controls.addEventListener('change', wake);
+    controls.addEventListener('change', () => {
+        turned = true;
+        wake();
+    });
+    controls.addEventListener('start', () => {
+        led = false;
+    });
 
     canvas.addEventListener('webglcontextlost', (event) => {
         event.preventDefault();
@@ -424,18 +440,22 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
     };
 
     return {
-        camera(screenIn) {
+        camera(screenIn, movedIn) {
             screen = screenIn;
+            moved = movedIn;
 
             return {
                 /** The camera an act left: the 3-D camera is the controls', so showing one is drawing a frame. */
                 show: () => {
+                    led = false;
                     wake();
                 },
                 /** The camera a paint draws at: the controls' own, so the frame's is passed through untouched. */
                 current: (frameCamera) => frameCamera,
                 /** *Fit the floor*: the entry pose, re-derived for the stage as it stands. */
                 fit: () => {
+                    led = false;
+
                     if (view !== null) {
                         acts.fit();
                     }
@@ -447,6 +467,7 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
                     const desk = world?.desks.find((drawn) => drawn.key === key);
 
                     if (desk !== undefined) {
+                        led = false;
                         acts.lookAt(middleOf(desk.slab), inset);
                         wake();
                     }
@@ -461,6 +482,7 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
                 gestures: (stage) => stageGestures(stage, controls, {
                     framed: () => view !== null,
                     rise: (dy) => {
+                        led = false;
                         acts.rise(dy);
                         wake();
                     },
@@ -482,6 +504,7 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
                 link: hooks.link,
                 focused: (point, what) => {
                     // Keyboard focus on a desk's name or the elevator (plan § 3.6).
+                    led = true;
                     acts.lookAt(point);
                     focusLine.textContent = `looking at ${what}`;
                     wake();

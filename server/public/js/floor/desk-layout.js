@@ -47,7 +47,7 @@
  */
 
 import { BUBBLE_SLOTS, TRUNCATION_MARK } from '../desk/task-bubble.js';
-import { UNRECOGNISED } from '../desk/desk-render.js';
+import { GLANCE_BADGE } from '../desk/state-words.js';
 import { ART_W, deskSlab, monitorFrame } from './desk-geometry.js';
 import { keyOf } from '../wire/seat-key.js';
 
@@ -503,6 +503,13 @@ export function deskRects(box, character) {
     });
 }
 
+/** The middle of a desk's nameplate and the chip under it, box-relative: where a name tag stands over them (§ 4.2). */
+export function deskNameplate(box) {
+    const { plate, chip } = deskRects(box, { w: 0, h: 0 });
+
+    return { x: chip.x, y: (plate.y + chip.y + chip.h) / 2 };
+}
+
 /**
  * THE TOP OF THE CHARACTER's FRAME on its centre line (`characterCentre()`), box-relative (§ 5.1): the character rect's
  * top, the line the tallest crest reaches — where the bubble is set, and where the thought trail starts when the scene
@@ -874,7 +881,7 @@ export function flagCount(desk, row) {
  */
 export const DRAWN_MEMBERS = Object.freeze({
     nameplate: ['nameplate'],
-    glyph: ['chip'],
+    chip: ['chip'],
     character: ['character', 'chair'],
     pose: ['character', 'chair'],
     lighting: ['desk-sprite', 'desk-props'],
@@ -909,9 +916,11 @@ export const NOT_DRAWN_MEMBERS = Object.freeze({
     install_id: "the desk's key with `seat_id` (§ 3.1) — it positions the desk; the room is the floor's to name",
     seat_id: 'drawn as the nameplate, which is the same string (§ 5.1)',
     dark: "its two strings are `label_line`'s own — `labelLine()` splices them in, and drawing them again would be one fact twice",
-    label_line: 'drawn in its non-raw form, `desk_label` (Q0: no raw unrecognised string on the desk); the line itself, raw string '
-        + 'included, is the drill-down\'s header and the desk list\'s',
-    currency_label: 'drawn in its non-raw form, `desk_currency` (Q0); the label itself is the drill-down\'s and the desk list\'s',
+    glyph: 'drawn in its glance word, `chip`; the member itself chooses the character\'s face and mark (`character`), and is the '
+        + 'drill-down\'s and the desk list\'s to print',
+    label_line: 'drawn in its glance words, `desk_label`; the line itself, raw string included, is the drill-down\'s header and the '
+        + 'desk list\'s',
+    currency_label: 'drawn in its glance words, `desk_currency`; the label itself is the drill-down\'s and the desk list\'s',
     config_note: "§ 7.3's *sending nothing* — the drill-down's and the desk list's (Q1 B); the desk keeps the `config_invalid` badge "
         + 'and its dimming',
     open_calls: "§ 5.1's *N open calls* — the drill-down's and the desk list's (Q1 B)",
@@ -961,7 +970,7 @@ export function deskLayout(desk, ctx) {
     const carried = {
         label: present(desk.desk_label),
         currency: present(desk.desk_currency),
-        lag: present(desk.lag?.line),
+        lag: present(desk.lag?.glance),
         gauge: desk.gauge.reported,
         badge: badgeRow.length > 0,
         flag: flagCount(desk, badgeRow) > 0,
@@ -1093,21 +1102,19 @@ export function deskLayout(desk, ctx) {
     rect('monitor', 'monitor', R.monitor, { lit: desk.monitor.lit });
 
     if (desk.monitor.lit !== 'off') {
-        // § 5.1: the current action's descriptor, or with no call open the desk's state text — in
-        // its non-raw form (Q0) — in the screen role, in the ink of its lit state.
+        // § 5.1: the current action's descriptor, or with no call open the desk's state line as the
+        // desk draws it, in the screen role, in the ink of its lit state.
         text('monitor-text', 'monitor', desk.action === null ? desk.desk_label : desk.monitor.text, R['monitor-text'],
             { role: 'screen', lit: desk.monitor.lit });
     }
 
     // ── Layer 4: the chip, then the facts column ────────────────────────────────────────────────
-    // Q4 (a): the chip reads the model's glyph; an unrecognised state's glyph carries its raw string,
-    // so its chip reads the fixed word instead (Q0).
-    const chipCut = fit(desk.render_state.recognised ? desk.glyph : UNRECOGNISED, R.chip.w - 2 * CHIP_PAD, measure);
+    const chipCut = fit(desk.chip, R.chip.w - 2 * CHIP_PAD, measure);
     const chipW = Math.min(R.chip.w, chipCut.w + 2 * CHIP_PAD);
 
     elements.push({
         kind: 'chip',
-        member: 'glyph',
+        member: 'chip',
         x: R.chip.x - chipW / 2,
         y: R.chip.y,
         w: chipW,
@@ -1122,7 +1129,7 @@ export function deskLayout(desk, ctx) {
 
     text('label', 'desk_label', desk.desk_label, R.label);
     text('currency', 'desk_currency', desk.desk_currency, R.currency);
-    text('lag', 'lag', desk.lag?.line ?? null, R.lag);
+    text('lag', 'lag', desk.lag?.glance ?? null, R.lag);
 
     const gauge = desk.gauge;
 
@@ -1138,7 +1145,7 @@ export function deskLayout(desk, ctx) {
 
     row.forEach((badge, i) => {
         const x = R.badge.x + i * BADGE_PITCH;
-        const cut = fit(badge, BADGE_W - 2 * BADGE_PAD, measure);
+        const cut = fit(GLANCE_BADGE[badge], BADGE_W - 2 * BADGE_PAD, measure);
 
         elements.push({
             kind: 'badge',
@@ -1217,7 +1224,7 @@ export function deskLayout(desk, ctx) {
         text('stool-more', 'side_table', MORE(more), R['stool-more']);
     }
 
-    // Q5 (b): *nothing done for N* stays on the desk.
+    // Q5 (b): *last activity N ago* stays on the desk.
     text('quiet-age', 'quiet_age', desk.quiet_age, R['quiet-age']);
 
     // The plate: behind every row the stack holds, padded `FACTS_PLATE_PAD` across and `FACTS_PLATE_PAD_Y` down,

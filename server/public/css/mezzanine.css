@@ -1335,13 +1335,11 @@ main > section.lobby {
     font-weight: 700;
 }
 
-/* A card: the dot in its state's colour and the chip beside the name, the task, then what it is doing and its flags. */
-.roster-cards > li > a {
-    --face: var(--state-working);
-
+/* A card, in the roster and beside a desk: the dot in its state's colour and the chip beside the name, the task, then what
+   it is doing and its flags. */
+.roster-cards > li > a,
+.floor-peek {
     box-sizing: border-box;
-    width: 248px;
-    height: 76px;
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
     grid-template-rows: 18px 15px;
@@ -1354,6 +1352,11 @@ main > section.lobby {
     border-radius: 10px;
     background: var(--panel-2);
     color: var(--ink);
+}
+
+.roster-cards > li > a {
+    width: 248px;
+    height: 76px;
     text-decoration: none;
 }
 
@@ -1365,45 +1368,52 @@ main > section.lobby {
     outline-offset: -2px;
 }
 
-.roster-cards > li > a[data-tier="needs"] {
+.roster-cards > li > a[data-tier="needs"],
+.floor-peek[data-tier="needs"] {
     border: 2px solid var(--warn);
     padding: 4px 9px;
 }
 
-.roster-cards > li > a[data-tier="stuck"] {
+.roster-cards > li > a[data-tier="stuck"],
+.floor-peek[data-tier="stuck"] {
     border: 2px solid var(--alarm);
     padding: 4px 9px;
 }
 
-.roster-cards a[data-state="idle"] {
+/* An agent's state as one colour, for the dot and the chip that show it: a roster card's, a name tag's, a peek card's. */
+.agent-face {
+    --face: var(--state-working);
+}
+
+.agent-face[data-state="idle"] {
     --face: var(--state-idle);
 }
 
-.roster-cards a[data-state="blocked"] {
+.agent-face[data-state="blocked"] {
     --face: var(--state-blocked);
 }
 
-.roster-cards a[data-state="stalled"] {
+.agent-face[data-state="stalled"] {
     --face: var(--state-stalled);
 }
 
-.roster-cards a[data-state="unknown"] {
+.agent-face[data-state="unknown"] {
     --face: var(--state-unknown);
 }
 
-.roster-cards a[data-state="catching_up"] {
+.agent-face[data-state="catching_up"] {
     --face: var(--state-catching_up);
 }
 
-.roster-cards a[data-state="stale"] {
+.agent-face[data-state="stale"] {
     --face: var(--state-stale);
 }
 
-.roster-cards a[data-state="offline"] {
+.agent-face[data-state="offline"] {
     --face: var(--state-offline);
 }
 
-.roster-cards a[data-state="disabled"] {
+.agent-face[data-state="disabled"] {
     --face: var(--state-disabled);
 }
 
@@ -1432,7 +1442,7 @@ main > section.lobby {
 }
 
 /* A state the page does not know, or cannot confirm: no state's colour, a dashed edge (§ 7.3). */
-.roster-cards a:not([data-state="working"], [data-state="idle"], [data-state="blocked"], [data-state="stalled"], [data-state="unknown"], [data-state="catching_up"], [data-state="stale"], [data-state="offline"], [data-state="disabled"]) > :is(.roster-dot, .roster-chip) {
+.agent-face:not([data-state="working"], [data-state="idle"], [data-state="blocked"], [data-state="stalled"], [data-state="unknown"], [data-state="catching_up"], [data-state="stale"], [data-state="offline"], [data-state="disabled"]) > :is(.roster-dot, .roster-chip, .tag-dot) {
     outline: 1px dashed var(--dim);
     outline-offset: -1px;
     background: none;
@@ -1480,7 +1490,8 @@ main > section.lobby {
     text-overflow: ellipsis;
 }
 
-.floor-shared:not([data-dock="strip"]) .roster-doing:not([hidden]) + .roster-age:not([hidden])::before {
+.floor-shared:not([data-dock="strip"]) .roster-dock .roster-doing:not([hidden]) + .roster-age:not([hidden])::before,
+.floor-peek .roster-doing:not([hidden]) + .roster-age:not([hidden])::before {
     content: " \00B7  " / "";
 }
 
@@ -1512,19 +1523,19 @@ main > section.lobby {
     gap: 8px;
 }
 
-.floor-shared[data-dock="strip"] .roster-dot {
+.floor-shared[data-dock="strip"] .roster-dock .roster-dot {
     flex: none;
 }
 
-.floor-shared[data-dock="strip"] .roster-name {
+.floor-shared[data-dock="strip"] .roster-dock .roster-name {
     max-width: 220px;
 }
 
-.floor-shared[data-dock="strip"] :is(.roster-task, .roster-doing, .roster-flags) {
+.floor-shared[data-dock="strip"] .roster-dock :is(.roster-task, .roster-doing, .roster-flags) {
     display: none;
 }
 
-.floor-shared[data-dock="strip"] .roster-line {
+.floor-shared[data-dock="strip"] .roster-dock .roster-line {
     flex: none;
     display: block;
 }
@@ -1552,12 +1563,14 @@ main > section.lobby {
     min-height: 60px;
 }
 
-.floor-shared:is([data-dock="beside"], [data-stacked="true"]) .roster-line {
+.floor-shared:is([data-dock="beside"], [data-stacked="true"]) .roster-line,
+.floor-peek > .roster-line {
     display: block;
     white-space: normal;
 }
 
-.floor-shared:is([data-dock="beside"], [data-stacked="true"]) .roster-flags {
+.floor-shared:is([data-dock="beside"], [data-stacked="true"]) .roster-flags,
+.floor-peek > .roster-flags {
     white-space: normal;
 }
 
@@ -1577,6 +1590,96 @@ main > section.lobby {
     touch-action: none;
     cursor: grab;
     background: radial-gradient(ellipse at center, var(--ground) 0%, var(--ground-deep) 75%);
+}
+
+/*
+ * THE NAME TAGS (FLOOR.md § 4.2), over the drawing and under every card. The layer carries the camera's transform and its
+ * zoom as `--floor-zoom` (`floor/desk-overlay.js`); a tag undoes the zoom, so it is one size on the screen, and stands over
+ * the middle of its desk's nameplate, no further left than the desk's own edge and no wider than the desk. The box ends
+ * where the drawing does, above the hint's row.
+ */
+.floor-tags {
+    position: absolute;
+    inset: 0 0 24px;
+    overflow: hidden;
+    pointer-events: none;
+}
+
+.floor-tags[data-mode="off"] {
+    display: none;
+}
+
+.floor-tag-layer {
+    position: absolute;
+    top: 0;
+    left: 0;
+    transform-origin: 0 0;
+}
+
+.floor-tag {
+    position: absolute;
+    box-sizing: border-box;
+    width: max-content;
+    max-width: calc(var(--tag-width) * var(--floor-zoom, 1) * 1px);
+    height: 28px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 8px 0 5px;
+    border: 1px solid var(--lobby-plaque-edge);
+    border-radius: 14px;
+    background: var(--lobby-plaque);
+    color: var(--lobby-plaque-ink);
+    font-size: 13px;
+    line-height: 26px;
+    white-space: nowrap;
+    transform: scale(calc(1 / var(--floor-zoom, 1))) translate(max(-50%, calc(var(--tag-reach) * var(--floor-zoom, 1) * -1px)), -50%);
+    transform-origin: 0 0;
+}
+
+/* An agent that needs a person: a ring beside the dot's colour and the word. */
+.floor-tag[data-tier="needs"] {
+    border-color: var(--lobby-plaque-ink);
+    box-shadow: 0 0 0 3px var(--warn);
+}
+
+.floor-tag[data-tier="stuck"] {
+    border-color: var(--lobby-plaque-ink);
+    box-shadow: 0 0 0 3px var(--alarm);
+}
+
+.tag-dot {
+    flex: none;
+    box-sizing: border-box;
+    width: 11px;
+    height: 11px;
+    border: 1px solid var(--lobby-plaque-outline);
+    border-radius: 50%;
+    background: var(--face);
+}
+
+.tag-name {
+    min-width: 0;
+    overflow: hidden;
+    font-weight: 700;
+    text-overflow: ellipsis;
+}
+
+.tag-word {
+    flex: none;
+}
+
+.floor-tags[data-mode="tight"] .tag-word {
+    display: none;
+}
+
+/* The peek card (FLOOR.md § 4.2): a desk's roster card beside it, over the drawing and under the drill-down. */
+.floor-peek {
+    position: absolute;
+    z-index: 10;
+    width: 300px;
+    pointer-events: none;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
 }
 
 /*

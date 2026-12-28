@@ -45,6 +45,8 @@ const bubble = await import(url('task-bubble.js'));
 const render = await import(url('desk-render.js'));
 const poses = await import(url('desk-poses.js'));
 const absence = await import(url('../wire/null-render.js'));
+const glance = await import(url('state-words.js'));
+const { deskAgeReadout } = await import(url('../wire/age-readout.js'));
 
 const payload = JSON.parse(readFileSync(0, 'utf8') || '{}');
 
@@ -76,6 +78,11 @@ console.log(JSON.stringify({
     no_character_states: [...bubble.NO_CHARACTER_STATES],
     max_chars: bubble.MAX_CHARS,
     truncation_mark: bubble.TRUNCATION_MARK,
+    models: (payload.models ?? []).map(({ seat, missing = false }) => {
+        const { chip, desk_label: line, desk_currency: before, lag } = render.deskModel(seat, deskAgeReadout(seat, payload.now_ms), { missing });
+
+        return [chip, line, before, lag?.glance ?? null];
+    }),
     layout,
     measurer_error: measurerError,
     words: {
@@ -87,5 +94,8 @@ console.log(JSON.stringify({
         oldest_badge_since: render.OLDEST_BADGE_SINCE,
         no_data_yet: absence.NO_DATA_YET,
         dash: render.DASH,
+        glance_state: glance.GLANCE_STATE,
+        glance_badge: glance.GLANCE_BADGE,
+        glance_line: glance.GLANCE_LINE,
     },
 }, null, 2));

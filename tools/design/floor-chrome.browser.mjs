@@ -188,6 +188,7 @@ const MEASURE = ({ notices, dock, stacked = false }) => `(() => {
     const item = document.createElement('li');
     const link = document.createElement('a');
     link.href = '#';
+    link.className = 'agent-face';
     link.dataset.state = i === 1 ? 'blocked' : 'working';
     link.dataset.tier = i === 1 ? 'needs' : 'other';
     link.append(part('dot', ''), part('name', name), part('chip', chip), part('task', task), part('line', '', part('doing', doing), part('age', age)), part('flags', flags));

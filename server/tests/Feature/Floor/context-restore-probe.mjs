@@ -18,6 +18,8 @@
  * - `unsized` — a floor painted before its stage's size is first reported, as in a tab opened in the background, where
  *   nothing is measured until the tab is shown, opens at the entry once the size is reported — also where the context was
  *   lost and restored in between — and a view the viewer moves to afterwards is kept when the stage is resized.
+ * - `brought` — a desk brought into view stands in the middle of the stage, and with a card over the stage's right or foot in
+ *   the middle of the rest of it.
  *
  * ⚠ WHAT IT DOES NOT SEE: a WebGL context, the stylesheet's collapse or the browser's own event order, which are stated
  * above and driven here by hand.
@@ -43,6 +45,9 @@ registerHooks({
             : next(specifier, context)),
 });
 
+/** The camera the last frame was drawn with. */
+let eye = null;
+
 /** Each frame drawn: the eye, the target's direction (the camera's quaternion) and the aspect it was drawn at. */
 let drawn = [];
 
@@ -60,6 +65,7 @@ globalThis.StandInRenderer = class {
     render(scene, camera) {
         scene.updateMatrixWorld();
         camera.updateMatrixWorld();
+        eye = camera;
         drawn.push({ pose: [...camera.position.toArray(), ...camera.quaternion.toArray()], aspect: camera.aspect });
     }
 };
@@ -113,11 +119,12 @@ const repo = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..
 const characters = await import(pathToFileURL(join(repo, 'resources', 'characters', 'index.js')).href);
 const { HOUSE } = await furnitureKit();
 const { worldRenderer } = await import(PAINT);
+const { Vector3 } = await import(THREE);
 
 const STAGE = { width: 1400, height: 779 };
 /** The stage as the page leaves it while the context is lost. */
 const WITHDRAWN = { width: 1400, height: 1 };
-const legs = { kept: [], resized: [], unsized: [] };
+const legs = { kept: [], resized: [], unsized: [], brought: [] };
 const printed = {};
 
 /**
@@ -142,7 +149,7 @@ const floor = async (scene, { sized = true } = {}) => {
         clearTimeout() {},
     };
     const renderer = worldRenderer(page, window, { reduce: true, lost() {}, restored() {} });
-    const view = renderer.camera({ resize() {}, camera: () => { painted = true; return { bounds: { x: 0, y: 0, w: 1, h: 1 } }; } });
+    const view = renderer.camera({ resize() {}, camera: () => { painted = true; return { bounds: { x: 0, y: 0, w: 1, h: 1 } }; } }, () => {});
 
     // the controls read a pan's length off the stage they are connected to
     view.gestures(Object.assign(new Element(), { clientWidth: STAGE.width, clientHeight: STAGE.height }));
@@ -246,6 +253,36 @@ for (const { run, scene } of scenes) {
         if (moved.pose.every((v, k) => Math.abs(v - entry.pose[k]) < 1e-3)) legs.unsized.push(`CONTROL: ${what}: the viewer's acts moved nothing`);
         late.view.resize(wider);
         legs.unsized.push(...apart(`${what}, moved by the viewer and then resized`, moved, late.frame(), aspectOf(wider)));
+    }
+
+    // Close in, so the room's edge holds no view back: the floor's point under the stage's middle, and where a card then puts it.
+    // Up the stage is into the room, so a step there is drawn shorter than one across it: the foot's case allows for that.
+    {
+        const close = await floor(scene);
+        const { view: near } = close;
+        const { key } = scene.desks[Math.floor(scene.desks.length / 2)];
+        const bring = (inset) => {
+            near.focus(key, inset);
+            close.frame();
+        };
+
+        near.keys.acts.zoomStep(8);
+        bring({});
+
+        const point = eye.position.clone();
+        const along = new Vector3(0, 0, 0.5).unproject(eye).sub(point);
+
+        point.addScaledVector(along, -point.y / along.y);
+
+        for (const [what, inset, at] of [['no card', {}, [0, 0]], ['a card on the right', { right: 440 }, [-440 / STAGE.width, 0]], ['a card at the foot', { bottom: 300 }, [0, 300 / STAGE.height]]]) {
+            bring(inset);
+
+            const { x, y } = point.clone().project(eye);
+
+            if (Math.abs(x - at[0]) > 0.02 || Math.abs(y - at[1]) > (at[1] === 0 ? 0.02 : 0.12)) {
+                legs.brought.push(`[${run}] ${what}: the desk stands at (${x.toFixed(3)}, ${y.toFixed(3)}) of the stage, not at (${at.map((n) => n.toFixed(3))})`);
+            }
+        }
     }
 }
 

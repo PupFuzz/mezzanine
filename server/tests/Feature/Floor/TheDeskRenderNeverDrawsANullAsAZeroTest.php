@@ -175,7 +175,7 @@ class TheDeskRenderNeverDrawsANullAsAZeroTest extends TestCase
             'context.total_tokens' => static fn (array $d, array $s): bool => $d['gauge']['numerals'] === 'not reported'
                 && $d['gauge']['pct'] === sprintf('%.1f %%', $s['context']['used_pct']),
             'activity.last_event_time' => static fn (array $d): bool => $d['last_event_time'] === null,
-            'activity.last_received_at' => static fn (array $d): bool => $d['quiet_age'] === 'nothing done yet',
+            'activity.last_received_at' => static fn (array $d): bool => $d['quiet_age'] === 'no activity yet',
             'activity.last_kind' => static fn (array $d): bool => $d['last_kind'] === null,
             'delivery.last_receipt_at' => static fn (array $d): bool => $d['dark']['age'] === null
                 && ! str_contains((string) $d['label_line'], 'no data for'),

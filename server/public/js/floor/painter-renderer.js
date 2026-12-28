@@ -10,7 +10,7 @@
  * hoisted page imports neither.
  *
  * ⛔ THE CONTRACT, TWO HALVES (`floor-page.js`'s header states it for every renderer):
- *  · `camera(screen)` at once, before the art answers — `show`, `current`, `fit`, `focus`, `uncover`, `resize`,
+ *  · `camera(screen, moved)` at once, before the art answers — `show`, `current`, `fit`, `focus`, `uncover`, `resize`,
  *    `gestures(stage)` and `keys.acts` — because the page wires its surface, its gestures, its keys and *Fit* at load, so a resize before
  *    the art answers still reaches the screen;
  *  · `create(art, hooks)` once the art modules have answered (`loadArt()`), answering the drawing: `paint(scene,
@@ -31,8 +31,11 @@ export function painterRenderer() {
          * The camera the drawing shows right now — the screen's, or a glide's step towards it (Appendix B row 15) —
          * shown through `wire/camera-view.js`: `show()` at once, `glideTo()` over a glide's length.
          */
-        camera(screen) {
-            const { show, glideTo, current } = cameraView((camera) => painter?.view(camera));
+        camera(screen, moved) {
+            const { show, glideTo, current } = cameraView((camera) => {
+                painter?.view(camera);
+                moved(camera, false);
+            });
             const glide = ({ from, to, glide_ms: ms }) => glideTo(from, to, ms);
 
             return {

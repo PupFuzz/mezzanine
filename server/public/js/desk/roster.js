@@ -6,21 +6,19 @@
  * for an agent that went quiet in the middle of one.
  */
 
-import { NO_ACTIVITY_YET, hasLongCall, isContextFull } from '../lobby/lobby-model.js';
-import { lastActivityLine } from '../wire/age-readout.js';
-import { clockTime } from '../wire/clock.js';
+import { hasLongCall, isContextFull } from '../lobby/lobby-model.js';
+import { quietAgeLine } from '../wire/age-readout.js';
 import { ageFrom } from '../wire/duration.js';
 import { countShown, isAsking, needingPerson, needsPerson } from '../wire/needs-person.js';
 import { keyOf } from '../wire/seat-key.js';
 import { taskFacts } from '../wire/task.js';
-import { isThinking } from './desk-poses.js';
-import {
-    API_ERROR_PHRASE, GLANCE_BADGE, GLANCE_LINE, GLANCE_NEVER_REPORTED, GLANCE_STATE, GLANCE_THINKING, GLANCE_UNCONFIRMED,
-    UNKNOWN_REASON, UNRECOGNISED,
-} from './state-words.js';
+import { GLANCE_BADGE, GLANCE_LINE, chipOf, glanceReason, needsYouLine, worded } from './state-words.js';
 import { stepLine } from './task-bubble.js';
 
 export const NO_TASK = 'No task reported';
+
+/** The badges a card names, in order; it counts every other. */
+const NAMED_BADGES = Object.freeze(['config_invalid', 'fold_lag', 'update_required']);
 
 /** The docks' sizes beside the drawing and the window width under which there is one, `FLOOR.md` § 12's rows, in CSS px. */
 export const DOCKS = Object.freeze([
@@ -97,34 +95,13 @@ function groupOf(seat, confirmed) {
     return confirmed ? worded({ working: 'Working', idle: 'Resting', unknown: 'Resting' }, seat.render_state, 'Away') : 'Away';
 }
 
-/** ⛔ Whether the seat is confirmed is asked first: its `render_state` is only what was last read. */
-function chipOf(seat, confirmed) {
-    if (!confirmed) {
-        return GLANCE_UNCONFIRMED;
-    }
-
-    if (isThinking(seat)) {
-        return GLANCE_THINKING;
-    }
-
-    if (seat.render_state === 'offline' && lastReceipt(seat) === null) {
-        return GLANCE_NEVER_REPORTED;
-    }
-
-    return Object.hasOwn(GLANCE_STATE, seat.render_state) ? GLANCE_STATE[seat.render_state] : UNRECOGNISED;
-}
-
 function lastReceipt(seat) {
     return seat.delivery?.last_receipt_at ?? null;
 }
 
 const since = (instant, nowMs) => (nowMs === null ? null : ageFrom(instant, nowMs));
 
-function lastActivity(seat, nowMs) {
-    const received = seat.activity?.last_received_at ?? null;
-
-    return received === null ? NO_ACTIVITY_YET : lastActivityLine(received, nowMs);
-}
+const lastActivity = (seat, nowMs) => quietAgeLine(seat.activity ?? null, nowMs);
 
 /**
  * What the agent is doing, and for how long. ⛔ `blocked_since` is the seat's own clock: it is shown as a time of day and
@@ -135,17 +112,15 @@ function lineOf(seat, nowMs) {
 
     switch (seat.render_state) {
         case 'blocked':
-            return said(`needs you since ${clockTime(seat.blocked_since).slice(0, 5)}`, lastActivity(seat, nowMs));
+            return said(needsYouLine(seat), lastActivity(seat, nowMs));
         case 'stalled':
-            return said(worded(API_ERROR_PHRASE, seat.api_error_type, GLANCE_LINE.stalled), lastActivity(seat, nowMs));
+            return said(glanceReason(seat), lastActivity(seat, nowMs));
         case 'working':
             return workLine(seat, nowMs);
         case 'idle':
             return said(null, lastActivity(seat, nowMs));
         case 'unknown':
-            return said((seat.unknown_reason ?? null) === null
-                ? GLANCE_LINE.unknown_no_reason
-                : worded(UNKNOWN_REASON, seat.unknown_reason, GLANCE_LINE.unknown_reason));
+            return said(glanceReason(seat));
         case 'stale':
         case 'offline':
             return said(null, quietFor(since(lastReceipt(seat), nowMs)));
@@ -171,12 +146,10 @@ function workLine(seat, nowMs) {
 
 const quietFor = (age) => (age === null ? null : `not heard from for ${age}`);
 
-const worded = (words, raw, otherwise) => (Object.hasOwn(words, raw) ? words[raw] : otherwise);
-
 /** What is worth a look on a card, whatever its state: a nearly full context, a long call, then the agent's own faults. */
 function flagsOf(seat, confirmed, nowMs) {
     const badges = seat.badges ?? [];
-    const named = Object.keys(GLANCE_BADGE).filter((id) => badges.includes(id));
+    const named = NAMED_BADGES.filter((id) => badges.includes(id));
     const others = badges.length - named.length;
     const longest = since(seat.longest_open_call?.started_received_at ?? null, nowMs);
 

@@ -13,7 +13,7 @@ use Tests\TestCase;
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ ROW BY ROW AGAINST § 5.6, READ OUT OF THE DOCUMENT. `nulls-b`'s null members are DERIVED from the
  * fixture's own object, each is mapped to the place the PANEL draws it, and the words each must read are
- * the ones its § 5.6 cell sets in italics — *not reported*, *no data yet*, *nothing done yet*,
+ * the ones its § 5.6 cell sets in italics — *not reported*, *no data yet*, *no activity yet*,
  * *untitled* — parsed from the cell on every run. A member whose cell says the element is not drawn
  * must render nothing at all. A member only the desk or the coordination line draws is named as such
  * rather than silently skipped.

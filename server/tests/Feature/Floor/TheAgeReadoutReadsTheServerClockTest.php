@@ -70,7 +70,7 @@ class TheAgeReadoutReadsTheServerClockTest extends TestCase
             'fewer than the fixture\'s four desks rendered a quiet age — the population is not the floor');
 
         foreach ($quiet as $q) {
-            $this->assertMatchesRegularExpression('/^nothing done for \d+[ms]( \d{2}s)?$/', $q['line'],
+            $this->assertMatchesRegularExpression('/^last activity \d+[ms]( \d{2}s)? ago$/', $q['line'],
                 "{$q['key']} at t={$q['at']} reads an hour-scale quiet age on a fleet reporting normally");
         }
     }

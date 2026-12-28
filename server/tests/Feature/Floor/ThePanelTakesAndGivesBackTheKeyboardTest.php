@@ -18,22 +18,11 @@ use Tests\TestCase;
 class ThePanelTakesAndGivesBackTheKeyboardTest extends TestCase
 {
     use RefreshDatabase;
-    use StartsTheFloorPage;
-
-    private const SEAT = 'aimla-pm';
-
-    private const OTHER = 'aimla-impl-1';
+    use StepsThroughTheFloorPage;
 
     private const DESK = 'desk:'.self::SEAT;
 
     private const ROW = 'row:'.self::SEAT;
-
-    private const ARRIVAL = 'aimla-arrival';
-
-    protected function probeScript(): string
-    {
-        return __DIR__.'/panel-keyboard-probe.mjs';
-    }
 
     public function test_opening_a_desk_moves_focus_into_the_panel_and_escape_gives_it_back(): void
     {
@@ -235,31 +224,6 @@ class ThePanelTakesAndGivesBackTheKeyboardTest extends TestCase
             $this->assertSame($right, $this->last($steps), "{$name}: the shipped wiring");
             $this->assertNotSame($right, $this->last($steps, $this->mutatedModules($plant)), "CONTROL ({$name}) did not bite");
         }
-    }
-
-    /** @return list<array{step: string, focus: string, open: bool, text: string|null, unsendable: bool, rows: list<array{string, string, list<string>}>, scrolled: bool}> */
-    private function steps(array $steps, string $path = '/floor/aimla', ?string $dir = null): array
-    {
-        $html = $this->page($path);
-        $this->assertGreaterThan(0, preg_match_all('/\sid="([^"]+)"/', $html, $ids));
-
-        $http = $this->snapshotHttp();
-        $snapshot = $http['/api/fleet/snapshot'];
-        $timeline = '/api/fleet/seats/'.self::SEAT.'/timeline?limit=50';
-
-        return $this->probe([
-            'ids' => $ids[1],
-            'root' => $this->rootData($html),
-            'http' => [
-                $timeline => ['events' => [], 'next_before' => 'page-2'],
-                "{$timeline}&before=page-2" => ['events' => [], 'next_before' => null],
-                '/api/fleet/seats/'.self::ARRIVAL => ['seat_id' => self::ARRIVAL, 'server_time' => $snapshot['server_time']] + $snapshot['installs'][0]['seats'][0],
-            ] + $http,
-            'route' => str_contains($path, '/3d') ? '3d' : '2d',
-            'seat' => self::SEAT,
-            'other' => self::OTHER,
-            'steps' => $steps,
-        ], $dir);
     }
 
     /** @return array<string, array{string, bool}> each step's focus, and whether the panel is open */

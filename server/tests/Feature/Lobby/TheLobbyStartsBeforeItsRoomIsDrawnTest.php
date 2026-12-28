@@ -52,19 +52,58 @@ class TheLobbyStartsBeforeItsRoomIsDrawnTest extends TestCase
     }
 
     /**
-     * The tab's title once the fleet has been read (§ 4.4): it counts the asking and the stuck seat. The building read
-     * answers no layout, so no plaque is drawn — the stand-in carries no DOM for one.
+     * The tab and the header once the fleet has been read (§ 4.4): both count the asking and the stuck seat, the asking one
+     * first in the header's list. The building read answers no layout, so no plaque is drawn — the stand-in carries no DOM
+     * for one — and the list links to no desk.
      */
-    public function test_green_the_tab_title_counts_the_agents_that_need_a_person(): void
+    public function test_green_the_tab_and_the_header_name_the_agents_that_need_a_person(): void
+    {
+        $this->assertSame(['(2) Mezzanine', '2 need you', [['aimla-review', null], ['aimla-pm', null]]], $this->attention($this->snapshot()));
+    }
+
+    /** An agent whose three re-reads failed is one the page cannot vouch for: neither the tab nor the header counts it. */
+    public function test_green_an_agent_the_page_could_not_re_read_is_counted_nowhere(): void
+    {
+        $this->assertSame(['(1) Mezzanine', '1 needs you', [['aimla-review', null]]], $this->attention($this->snapshot(), lost: 0));
+
+        // With nobody else asking, there is no count at all.
+        $quiet = $this->snapshot();
+        $quiet['installs'][0]['seats'] = array_map(static fn (array $seat): array => $seat['seat_id'] === 'aimla-review' ? ['render_state' => 'working'] + $seat : $seat,
+            $quiet['installs'][0]['seats']);
+
+        $this->assertSame(['Mezzanine', null, []], $this->attention($quiet, lost: 0));
+
+        // CONTROLS — a count that trusts what was last read, and a header list that is never written.
+        $this->assertSame('(2) Mezzanine', $this->attention($this->snapshot(), 0, ['../wire/needs-person.js', 'confirmed === true && ', ''])[0]);
+        $this->assertSame([], $this->attention($this->snapshot(), null, ['../wire/needs-person.js', '            writeEntries(doc, list, shown);', ''])[2]);
+    }
+
+    /** The four-seat snapshot with its first seat stuck, beside the one that asks. */
+    private function snapshot(): array
     {
         $run = json_decode((string) file_get_contents(__DIR__.'/../Floor/fixtures/fx-snapshot-4.json'), true)['runs']['slots'];
         $snapshot = $run['http']['/api/fleet/snapshot'][0]['body'];
         $snapshot['installs'][0]['seats'][0]['render_state'] = 'stalled';
 
-        $this->assertSame('(2) Mezzanine', $this->start(self::SURFACES['laptop'], [
-            '/api/fleet/snapshot' => $snapshot,
-            '/api/building' => null,
-        ])['title']);
+        return $snapshot;
+    }
+
+    /**
+     * @param  array<string, mixed>  $snapshot
+     * @param  int|null  $lost  the place of the seat whose every re-read fails, after three deltas the page could not apply
+     * @param  list<string>|null  $plant
+     * @return array{string, string|null, list<array{string, string|null}>} the tab's title, the header's count and its list
+     */
+    private function attention(array $snapshot, ?int $lost = null, ?array $plant = null): array
+    {
+        $seat = $snapshot['installs'][0]['seats'][$lost ?? 0];
+        $skipped = static fn (int $n): array => ['install_id' => $seat['install_id'], 'seat_id' => $seat['seat_id'], 'server_time' => $snapshot['server_time'],
+            'at' => $snapshot['server_time'], 'state_version' => $seat['state_version'] + 3 * $n, 'changed' => [], 'patch' => (object) []];
+        $run = $this->start(self::SURFACES['laptop'], ['/api/fleet/snapshot' => $snapshot, '/api/building' => null],
+            $lost === null ? [] : ['refused' => ["/api/fleet/seats/{$seat['seat_id']}"], 'deltas' => array_map($skipped, [1, 2, 3])],
+            $plant === null ? null : $this->mutatedModules($plant));
+
+        return [$run['title'], $run['attention'], $run['attention_list']];
     }
 
     /**
@@ -145,11 +184,12 @@ class TheLobbyStartsBeforeItsRoomIsDrawnTest extends TestCase
     /**
      * @param  array{width: int, height: int}  $surface
      * @param  array<string, array<string, mixed>|null>  $http  the body each path answers with; a read of any other stays pending
+     * @param  array<string, mixed>  $more  the probe's other members
      * @return array<string, mixed>
      */
-    private function start(array $surface, array $http = []): array
+    private function start(array $surface, array $http = [], array $more = [], ?string $dir = null): array
     {
-        return $this->probe($this->pageElements() + ['surface' => $surface, 'http' => (object) $http], null, self::PROBE);
+        return $this->probe($more + $this->pageElements() + ['surface' => $surface, 'http' => (object) $http], $dir, self::PROBE);
     }
 
     /**

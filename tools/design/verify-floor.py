@@ -1338,6 +1338,11 @@ state_rows = table_rows(raw, r"^\| `render_state` \| Desk \| Label line \|") or 
 state_rendered = rendered_members(r"^\| `render_state` \| Desk \| Label line \|")
 ur_rendered = rendered_members(r"^\| `unknown_reason` \| Sentence \|")
 badge_rendered = rendered_members(r"^\| Badge \| Origin \| Rendered on the desk \|")
+for _r in table_rows(raw, r"^\| Badge \| Origin \| Rendered on the desk \|") or []:
+    _c = cells(_r)
+    if _c[0].startswith("`") and not (len(_c) == 5 and re.fullmatch(r"\*[^*`_]+\*", _c[4])):
+        fail.append(f"G7: section 7.2's {_c[0]} row gives no *Glance word* in its last column, so the desk "
+                    f"has nothing but a wire id to draw the badge by")
 # The three sets section 5.4's unrecognised-member rule tests against and section 7.6 publishes.  An
 # earlier revision of section 12 and of tools/design/README.md claimed link_state and activity_state
 # closure that this file did not implement -- the claim was the whole of the check, and `disabled` was

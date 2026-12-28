@@ -28,6 +28,9 @@ class AnOutOfDateReporterIsMarkedOnTheDeskTest extends TestCase
 
     private const BADGE = 'update_required';
 
+    /** Its § 7.2 *Glance word*, which the desk draws. */
+    private const WORD = 'update needed';
+
     private const IMPL = 'aimla-impl-1';
 
     private const PM = 'aimla-pm';
@@ -76,7 +79,7 @@ class AnOutOfDateReporterIsMarkedOnTheDeskTest extends TestCase
         [$pm, $impl] = $this->laidOut([$frame['desks'][self::PM], $frame['desks'][self::IMPL]], $this->jsRoot());
 
         $this->assertSame([[], []], [$this->chips($pm['elements']), $this->flag($pm['elements'])]);
-        $this->assertSame([self::BADGE], $this->chips($impl['elements']), 'the control discriminates nothing: the badged desk draws no chip either');
+        $this->assertSame([self::WORD], $this->chips($impl['elements']), 'the control discriminates nothing: the badged desk draws no chip either');
         $this->assertSame($frame['desks'][self::PM]['pose'], $frame['desks'][self::IMPL]['pose'], 'the two desks are not in the same render state');
     }
 
@@ -98,7 +101,7 @@ class AnOutOfDateReporterIsMarkedOnTheDeskTest extends TestCase
         $snap = $frames[0]['desks'];
         [$pm, $impl] = $this->laidOut([$snap[self::PM], $snap[self::IMPL]], $root);
 
-        if ($this->chips($impl['elements']) !== [self::BADGE] || $this->flag($impl['elements']) !== []) {
+        if ($this->chips($impl['elements']) !== [self::WORD] || $this->flag($impl['elements']) !== []) {
             $defects['snapshot'] = 'aimla-impl-1 draws chips '.json_encode($this->chips($impl['elements'])).' and flag '.json_encode($this->flag($impl['elements']));
         }
 
@@ -132,7 +135,7 @@ class AnOutOfDateReporterIsMarkedOnTheDeskTest extends TestCase
         // ── after the first delta: the treatment badge, then the update mark, and ⚠ +1 for the wire-ordered badge ──
         [$impl1] = $this->laidOut([$frames[1]['desks'][self::IMPL]], $root);
 
-        if ($this->chips($impl1['elements']) !== ['config_invalid', self::BADGE] || $this->flag($impl1['elements']) !== ['⚠ +1']) {
+        if ($this->chips($impl1['elements']) !== ['set-up problem', self::WORD] || $this->flag($impl1['elements']) !== ['⚠ +1']) {
             $defects['order'] = 'after the first delta the chips read '.json_encode($this->chips($impl1['elements']))
                 .' and the flag '.json_encode($this->flag($impl1['elements']));
         }
@@ -150,7 +153,7 @@ class AnOutOfDateReporterIsMarkedOnTheDeskTest extends TestCase
             && $r['seat_id'] === self::PM));
         $pmPanel = $this->panels([$this->finalSeats($result)[self::PM]], $root)[0];
 
-        if ($this->chips($pm3['elements']) !== [self::BADGE]
+        if ($this->chips($pm3['elements']) !== [self::WORD]
             || array_column($a11, 'cause') !== [$deltas[2]['state_version']]
             || $pmPanel['reporter']['version'] !== $this->snapshotSeats(self::RUN)[self::PM]['reporter']['version']) {
             $defects['server_moved'] = 'aimla-pm after its delta: chips '.json_encode($this->chips($pm3['elements']))

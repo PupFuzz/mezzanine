@@ -71,6 +71,8 @@ class TheRosterPutsWhoNeedsAPersonFirstTest extends TestCase
         'behind the card on the right, zoomed in' => ['same' => false, 'zoomed' => false, 'centre' => [480, 364], 'held' => true, 'back' => false],
         'behind the card on the right' => ['same' => false, 'zoomed' => false, 'centre' => [855, 589], 'held' => true, 'back' => true],
         'behind the card at the foot' => ['same' => false, 'zoomed' => false, 'centre' => [667, 255], 'held' => true, 'back' => true],
+        'a drawing that shrank under the card' => ['same' => false, 'zoomed' => false, 'centre' => [855, 589], 'held' => true, 'back' => true],
+        'a drawing that shrank, moved by the viewer' => ['same' => false, 'zoomed' => false, 'centre' => [855, 589], 'held' => true, 'back' => false],
     ];
 
     public function test_every_card_list_dock_and_move_is_the_one_the_document_gives(): void
@@ -86,10 +88,10 @@ class TheRosterPutsWhoNeedsAPersonFirstTest extends TestCase
         $camera = '../wire/camera.js';
 
         return [
-            'the state read before whether the seat is held' => [[$roster, "    if (!confirmed) {\n        return GLANCE_UNCONFIRMED;\n    }\n\n", ''], 'working, the page lost it'],
+            'the state read before whether the seat is held' => [['state-words.js', "    if (!confirmed) {\n        return GLANCE_UNCONFIRMED;\n    }\n\n", ''], 'working, the page lost it'],
             'the task read off the bubble' => [[$roster, 'taskFacts(seat.task)?.title ?? NO_TASK', "(seat.render_state === 'stale' ? null : taskFacts(seat.task)?.title) ?? NO_TASK"], 'gone quiet, holding a card'],
             'a wrong word for a reporter switched off' => [['state-words.js', "disabled: 'reporting off'", "disabled: 'paused'"], 'reporting off'],
-            'away for an agent never heard from' => [[$roster, "seat.render_state === 'offline' && lastReceipt(seat) === null", 'false'], 'never reported'],
+            'away for an agent never heard from' => [['state-words.js', "seat.render_state === 'offline' && (seat.delivery?.last_receipt_at ?? null) === null", 'false'], 'never reported'],
             'a set-up problem only counted' => [['state-words.js', "    config_invalid: 'set-up problem',\n", ''], 'a broken set-up'],
             'a long call read off the newest call' => [['../lobby/lobby-model.js', 'wireMs(seat.longest_open_call?.started_received_at)', 'wireMs(seat.action?.started_received_at)'], 'a long call'],
             'context flagged at any level' => [['../lobby/lobby-model.js', '&& seat.context.used_pct >= CONTEXT_ATTENTION_PCT', ''], 'context under the threshold'],
@@ -106,8 +108,10 @@ class TheRosterPutsWhoNeedsAPersonFirstTest extends TestCase
             'no narrow bound' => [[$roster, 'box.w < NARROW_PX', 'false'], '699 wide, and short'],
             'the camera moved for a desk in view' => [[$camera, 'if (within(seen, rect)) {', 'if (false) {'], 'in view already'],
             'the inset forgotten' => [[$camera, '(camera.surface.width - right) / camera.zoom', 'camera.surface.width / camera.zoom'], 'behind the card on the right'],
-            'a later render pulling the desk back' => [[$camera, "        inset: { right, bottom },\n", ''], 'behind the card on the right'],
+            'a later render pulling the desk back' => [[$camera, "        inset: { right, bottom, refit: camera.fitted || camera.inset?.refit === true },\n", ''], 'behind the card on the right'],
             'the foot forgotten' => [[$camera, 'Math.max(a, c + covered / camera.zoom)', 'Math.max(a, c + (length === b.h ? 0 : covered) / camera.zoom)'], 'behind the card at the foot'],
+            'the fit before the card forgotten' => [[$camera, 'inset.refit || ', ''], 'a drawing that shrank under the card'],
+            'the viewer\'s own move thrown away' => [[$camera, 'refit: false', 'refit: true'], 'a drawing that shrank, moved by the viewer'],
         ];
     }
 
@@ -238,12 +242,15 @@ class TheRosterPutsWhoNeedsAPersonFirstTest extends TestCase
     {
         $rect = static fn (int $x, int $y): array => ['x' => $x, 'y' => $y, 'w' => 100, 'h' => 100];
         $case = static fn (array $rect, array $inset, int $steps = 0): array => ['steps' => $steps, 'surface' => ['width' => 1400, 'height' => 728], 'bounds' => self::EXTENT, 'rect' => $rect, 'inset' => $inset];
+        $shrunk = ['width' => 1400, 'height' => 560];
 
         return [
             'in view already' => $case($rect(120, 284), ['right' => 440]),
             'behind the card on the right, zoomed in' => $case($rect(1200, 400), ['right' => 440], 4),
             'behind the card on the right' => $case($rect(1600, 700), ['right' => 440]),
             'behind the card at the foot' => $case($rect(800, 700), ['bottom' => 384]),
+            'a drawing that shrank under the card' => ['shrunk' => $shrunk] + $case($rect(1600, 700), ['right' => 440]),
+            'a drawing that shrank, moved by the viewer' => ['shrunk' => $shrunk, 'dragged' => 40] + $case($rect(1600, 700), ['right' => 440]),
         ];
     }
 }

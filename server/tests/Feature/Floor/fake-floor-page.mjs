@@ -1,6 +1,6 @@
 /**
  * THE FLOOR PAGE's STAND-IN BROWSER — the document and the window `floor/floor-page.js` is started over by the probes that
- * run the page's own wiring: `floor-art-loss-probe.mjs` and `panel-keyboard-probe.mjs`. An element here is the painter
+ * run the page's own wiring, `floor-art-loss-probe.mjs` and `panel-keyboard-probe.mjs`, and by `desk-overlay-probe.mjs`. An element here is the painter
  * probes' node with the members the page's wiring reads beside them; it lays nothing out and fires nothing by itself.
  */
 
@@ -16,7 +16,17 @@ export class Element extends SvgNode {
 
     clientHeight = 640;
 
+    offsetWidth = 300;
+
+    offsetHeight = 90;
+
     href = 'http://floor.test/';
+
+    /** Its place in the window, which nothing here lays out. */
+    box = { left: 0, top: 0, right: 0, bottom: 0 };
+
+    /** Whether the browser would draw a focus ring on it: a probe says so. */
+    focusVisible = false;
 
     classList = { replace() {} };
 
@@ -25,6 +35,17 @@ export class Element extends SvgNode {
     removeAttribute(k) { delete this.attrs[k]; }
 
     get ownerDocument() { return document; }
+
+    getBoundingClientRect() {
+        return { ...this.box, width: this.box.right - this.box.left, height: this.box.bottom - this.box.top };
+    }
+
+    /** The nearest element, itself included, that `wanted` holds of. */
+    nearest(wanted) { return wanted(this) ? this : this.parentNode?.nearest?.(wanted) ?? null; }
+
+    closest(selector) { return selector === '[data-key]' ? this.nearest((n) => n.hasAttribute('data-key')) : null; }
+
+    matches(selector) { return selector === ':focus-visible' && this.focusVisible; }
 
     get parentElement() { return this.parentNode; }
 
