@@ -60,7 +60,7 @@
 # ⭐ ONE VENDORED SET HAS NO PIN. `bin/dependency-audit-fixtures/*` has NO row here: those files are JSON
 # and lockfiles, with no header, so the body rule this script derives has nothing to anchor on.
 # Upstream's selftest carries no per-fixture sha256 either, so no check compares those files to the
-# source. Each was byte-identical to coord 0.89.0's `templates/security/fixtures/` when vendored, except
+# source. Each was byte-identical to coord 0.90.0's `templates/security/fixtures/` when vendored, except
 # the README, which names this path and drops the rows for the fixtures this repository does not carry.
 #
 # Usage: bash bin/vendor-pin-check.sh              # check every manifest row (exit 1 on drift)
@@ -90,16 +90,17 @@ ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 MANIFEST=(
   "bin/promote-cards-by-token|e2f131f796baa93a5aa9cec620969bcaa21ac7fe|796695b361003301c8b79f3f9606d6bcb5f4b002faa44f2b4120f687aa0ac973|#"
   "bin/promote-cards-by-token.selftest.sh|e2f131f796baa93a5aa9cec620969bcaa21ac7fe|92e576bc9e5de26b58a550b7bccb1dd78bb6102dee5b554fefb3340580fa0ebf|#"
-  "bin/pr-body-lint.py|coord 0.89.0 @ 5aed714d194868ca3d864a90c08844feffabdbc8|4493a446a6a7183a4535f38b0d2e164ceb8187c2ac43406a13f833d2313b7ed1|#"
-  ".github/workflows/dependency-audit.yml|coord 0.89.0 @ 5aed714d194868ca3d864a90c08844feffabdbc8|6f375305c2120b7ff0989551e9948d2fba872528cef7d0ff34c1acc3cafed7d8|#"
-  ".github/workflows/dependency-ref-matrix.yml|coord 0.89.0 @ 5aed714d194868ca3d864a90c08844feffabdbc8|2e19785ca76c6efddff7742cd7a468955c6d5584b95b257aa7da9c9678d04bd4|#"
-  "bin/dependency-audit.selftest.sh|coord 0.89.0 @ 5aed714d194868ca3d864a90c08844feffabdbc8|3bfbfe820b1289efd2f466760df2b2da111442d0e2b82a33a1deb248cdd2f593|#"
-  "bin/dependency-audit-sources.selftest.sh|coord 0.89.0 @ 5aed714d194868ca3d864a90c08844feffabdbc8|bfc97324bcabbe35a7fd9c34c3cb981b8cc5257336b7caacde93eb89a57c7362|#"
-  "bin/dependency-selftest-lib.sh|coord 0.89.0 @ 5aed714d194868ca3d864a90c08844feffabdbc8|736899bb95603708338ac1318d70791d05dc3354f66e0135b83652ed271cba77|#"
-  ".github/workflows/dependency-advisory-notices.yml|coord 0.89.0 @ 5aed714d194868ca3d864a90c08844feffabdbc8|1f9ff54767fe1dc64ecf52143249010156d607805685be95b2bf90acd8585120|#"
-  "bin/dependency-advisory-notices.selftest.sh|coord 0.89.0 @ 5aed714d194868ca3d864a90c08844feffabdbc8|c6066258f6acddfb932d244e7fb850783ed5c093e21d3900369f6f42f04270a2|#"
-  "bin/dependency-advisory-notices-shape.selftest.sh|coord 0.89.0 @ 5aed714d194868ca3d864a90c08844feffabdbc8|4f60270f4c02ff503a35361d67cdb28e05d64f98e6ec5ea973c41faf3d7bccd4|#"
-  ".github/workflows/dl-traceability.yml|coord 0.81.0 @ e73e10f5cac7779b642f6f00bca0b6fc7dfcbb19|f1701aff7752dad7a0c2144f6124ce978ffd4b58a9e609e7e1e12310213a5ac9|#"
+  "bin/pr-body-lint.py|coord 0.90.0 @ efff7be27eb572bd2403eac5afc9f8ea2211746f|5a5b11b07e12f65bbc3da171eedb32077ef32c04f055e997e0fca19d9f1271aa|#"
+  ".github/workflows/dependency-audit.yml|coord 0.90.0 @ efff7be27eb572bd2403eac5afc9f8ea2211746f|40fc6ad5201872a32c294c57331720e7423ce576168bcf450fc631000eccf99a|#"
+  ".github/workflows/dependency-ref-matrix.yml|coord 0.90.0 @ efff7be27eb572bd2403eac5afc9f8ea2211746f|49e0dae72fc1e2f1c034968e7261a92e64b2e859e2cc144b51876bc01bd605b7|#"
+  "bin/dependency-audit.selftest.sh|coord 0.90.0 @ efff7be27eb572bd2403eac5afc9f8ea2211746f|77c4c420674e6b26a108970e06fa4086759824e6357fd01dccb1138ca54499ed|#"
+  "bin/dependency-audit-sources.selftest.sh|coord 0.90.0 @ efff7be27eb572bd2403eac5afc9f8ea2211746f|bfc97324bcabbe35a7fd9c34c3cb981b8cc5257336b7caacde93eb89a57c7362|#"
+  "bin/dependency-selftest-lib.sh|coord 0.90.0 @ efff7be27eb572bd2403eac5afc9f8ea2211746f|3da7a68cfdc34369c65f6b4561fa26ea21af21742c6dca9cc568a2a2ab52cbb1|#"
+  ".github/workflows/dependency-advisory-notices.yml|coord 0.90.0 @ efff7be27eb572bd2403eac5afc9f8ea2211746f|96081d6f1bcc4f74d1a28e0671efa0d00fadbe6da75a1273f17a2d3171d800bf|#"
+  "bin/dependency-advisory-notices.selftest.sh|coord 0.90.0 @ efff7be27eb572bd2403eac5afc9f8ea2211746f|c6066258f6acddfb932d244e7fb850783ed5c093e21d3900369f6f42f04270a2|#"
+  "bin/dependency-advisory-notices-shape.selftest.sh|coord 0.90.0 @ efff7be27eb572bd2403eac5afc9f8ea2211746f|4f60270f4c02ff503a35361d67cdb28e05d64f98e6ec5ea973c41faf3d7bccd4|#"
+  ".github/workflows/dl-traceability.yml|coord 0.90.0 @ efff7be27eb572bd2403eac5afc9f8ea2211746f|378956e41419707b4e75ede8551a192cfa042724fb358e50a49676f457eeff34|#"
+  ".github/dl-traceability.selftest.sh|coord 0.90.0 @ efff7be27eb572bd2403eac5afc9f8ea2211746f|750b7564f135b769489e18bc2cf6fd0bfc106c51c6d508a338266e39ce3d3cb6|#"
   "server/public/js/vendor/three/three.module.js|three 0.187.0 @ 7e89746a687bb88271253698fa108b1dd59825d0 (npm, r187)|104f56145899722094556490d787aae0617cc2fc3382f31df02d724ea1aee341|//"
   "server/public/js/vendor/three/three.core.js|three 0.187.0 @ 7e89746a687bb88271253698fa108b1dd59825d0 (npm, r187)|613e370f76638fdef83926642bf256dc9615684922de1ce1f63a8583e5d78578|//"
   "server/public/js/vendor/three/examples/jsm/loaders/GLTFLoader.js|three 0.187.0 @ 7e89746a687bb88271253698fa108b1dd59825d0 (npm, r187)|532ac726e120039acbcd6cf54328c57acbf7b438176afaa6951257126d11bff1|//"

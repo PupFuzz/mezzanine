@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# ── VENDORED from coord 0.89.0 — the selftest of the advisory-notices workflow's shell. A body edit reds bin/vendor-pin-check.sh until declared below. ──
+# ── VENDORED from coord 0.90.0 — the selftest of the advisory-notices workflow's shell. A body edit reds bin/vendor-pin-check.sh until declared below. ──
 #
 #   upstream repo     PupFuzz/agent-board-framework  (PRIVATE — a public CI runner cannot clone it)
 #   upstream path     plugins/coord/templates/security/dependency-advisory-notices.selftest.sh
-#   vendored from     5aed714d194868ca3d864a90c08844feffabdbc8   (marketplace, the v0.89.0 release merge)
-#   plugin version    coord 0.89.0
+#   vendored from     efff7be27eb572bd2403eac5afc9f8ea2211746f   (marketplace, the v0.90.0 release merge)
+#   plugin version    coord 0.90.0
 #   upstream sha256   9e27e52acb21de1c5e6e2d34e7f3e692bf292b79d2a7893da6a1275f998379ab
 #
 # That sha256 is the WHOLE upstream file; `bin/vendor-pin-check.sh` pins the BODY (from the first
 # line that is neither blank nor a comment), which is a different figure. Re-derive this one
-# against a marketplace clone:   git show 5aed714d:plugins/coord/templates/security/dependency-advisory-notices.selftest.sh | sha256sum
+# against a marketplace clone:   git show efff7be2:plugins/coord/templates/security/dependency-advisory-notices.selftest.sh | sha256sum
 #
 # DECLARED LOCAL EDITS — one, a REMOVAL, so it leaves no text for a fragment to name and the body pin
 # alone holds it: the mutant controls, which ran each leg again over a damaged copy of the
