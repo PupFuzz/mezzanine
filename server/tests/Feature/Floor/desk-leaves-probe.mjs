@@ -684,8 +684,8 @@ function renderedList(m) {
 /**
  * THE BASELINE's LEAVES A LATER RULING RE-VALUED — each by its kind, its exact old value and the seats it applies to,
  * citing the ruling. The fact is still owed by the panel and the list; what is owed is the value the ruling gave it (`to`,
- * or `null` for a leaf owed nowhere, with the reason beside it), and `panel_only` where the ruling took the fact off the
- * desk and its list row and left it to the panel. A leaf not named here is owed as the baseline recorded it.
+ * or `null` for a leaf owed nowhere, with the reason beside it), `panel_only` where the ruling took the fact off the
+ * desk and its list row and left it to the panel, and `list_only` where it left it to the list. A leaf not named here is owed as the baseline recorded it.
  */
 const RULED_SINCE = [
     // card#12187, FLOOR.md decision 71: an `idle` desk's monitor is off, so its list row and drill-down read *monitor
@@ -709,6 +709,11 @@ const RULED_SINCE = [
     { kind: 'bubble.source', from: null, to: (seat, value) => value, panel_only: true, applies: () => true },
     ...['bubble', 'bubble.degraded'].map((kind) => ({
         kind, from: null, to: (seat, value) => value, panel_only: true, applies: (seat, value, m) => seat.task.source === 'telemetry' && m.bubble === null,
+    })),
+    // FLOOR.md § 4.3's *current action* row: with nobody at the desk the agent card says neither how long its last call has
+    // run nor how many are open — the call's start time is still the panel's, and both are still the list's.
+    ...['action-elapsed', 'open-calls'].map((kind) => ({
+        kind, from: null, to: (seat, value) => value, list_only: true, applies: (seat, value, m) => !m.character,
     })),
     // FLOOR.md § 2.4 and § 13 row 127: the quiet age is worded *last activity 8s ago* and its absence *no activity yet*, on its own
     // row and inside the `idle` label line, which a screen with no call open drew too.
@@ -761,7 +766,7 @@ function ruleOne(key, entry) {
         }
 
         const typed = homesOf(kind, member);
-        const homes = ruled?.panel_only === true ? { panel: typed.panel, list: null } : typed;
+        const homes = ruled?.panel_only === true ? { panel: typed.panel, list: null } : ruled?.list_only === true ? { panel: null, list: typed.list } : typed;
         const k = `${JSON.stringify(homes)}\u0000${member}\u0000${value}`;
         const g = groups.get(k) ?? { kinds: new Map(), member, value, homes, kind };
 
@@ -808,7 +813,7 @@ function ruleOne(key, entry) {
                 continue;
             }
 
-            if (!carried(panel, g.homes.panel, g.value)) {
+            if (g.homes.panel !== null && !carried(panel, g.homes.panel, g.value)) {
                 const withDetail = carried(renderedPanel(seat, v, true), g.homes.panel, g.value);
 
                 finding({ rule: withDetail ? 'i-panel-without-detail' : 'i-panel', kind: kinds, member: g.member, value: g.value, homes: g.homes.panel, where });

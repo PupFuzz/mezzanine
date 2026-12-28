@@ -13,7 +13,7 @@
  *    "writes": [[<base>, <picture>, [<entry>, …]], …] }`.
  * stdout: JSON `{ "counts": {<name>: n}, "titles": {<name>: text}, "pictures": {<name>: picture}, "places": {<name>: [<entry>]},
  * "assigned": [<each text one `attentionTitle()` assigned to its document's `title` over `writes`, in order>],
- * "headers": [{ "hidden", "pill", "list": [[<text>, <href>|null]], "kept": <how many of the list's items the last write left> }] }`,
+ * "headers": [{ "hidden", "pill", "count": <the figure alone, as the pill holds it for a narrow window>, "list": [[<text>, <href>|null]], "kept": <how many of the list's items the last write left> }] }`,
  * `headers` one per write.
  */
 
@@ -51,6 +51,7 @@ const headers = writes.map((given) => {
     return {
         hidden: page.get('attention').hidden,
         pill: page.get('attention-count').textContent,
+        count: page.get('attention-count').dataset.count ?? null,
         list: list.map(({ children: [link] }) => [link.textContent, link.getAttribute('href') ?? null]),
         kept,
     };
