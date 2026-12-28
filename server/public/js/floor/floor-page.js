@@ -89,7 +89,9 @@ import { ridePage } from '../wire/ride-page.js';
 import { keyOf } from '../wire/seat-key.js';
 import { attentionCount, attentionTitle } from '../wire/needs-person.js';
 import { correctedNowMs, wireMs } from '../wire/duration.js';
-import { picture } from './status-strip.js';
+import { discrepancyNotice } from '../lobby/lobby-model.js';
+import { clockTime } from '../wire/clock.js';
+import { healthLine, picture, pillWord } from './status-strip.js';
 
 /**
  * Start the floor page over `document` and `window`.
@@ -312,6 +314,63 @@ export function startFloorPage(document, window, { renderer, route }) {
         requestRender();
     }
 
+    /** The problem lines by id, each kept while its problem stands, so only a new or changed one is announced. */
+    let problemLines = new Map();
+
+    function paintProblems(problems) {
+        const node = el('floor-problems');
+
+        problemLines = new Map(problems.map(({ id, text }) => {
+            const line = problemLines.get(id) ?? document.createElement('li');
+
+            if (line.textContent !== text) {
+                line.textContent = text;
+            }
+
+            return [id, line];
+        }));
+        arrange(node, [...problemLines.values()]);
+        node.hidden = problems.length === 0;
+    }
+
+    function tone(node, value) {
+        if (node.dataset.tone !== value) {
+            node.dataset.tone = value;
+        }
+    }
+
+    /** The header's health line (§ 5.5): the pill, the tone of each reading that has one, and the problems no other element prints. */
+    function paintHealth(frame, pictured) {
+        const { feed } = client;
+        const counts = client.discrepancyState();
+        const discrepancy = feed.applied && counts !== null ? discrepancyNotice(counts.held, counts.total) : null;
+        const lastRead = clockTime(client.membershipAsOf);
+        const line = healthLine({
+            feed,
+            fleet: client.fleet,
+            strip: frame.strip,
+            picture: pictured,
+            last_read: client.membershipAsOf,
+            discrepancy,
+            layout_failure: frame.statement,
+            art_failed: frame.strip.art !== null,
+        });
+
+        el('floor-health').hidden = false;
+        tone(el('floor-health-pill'), line.tone);
+        say('floor-health-text', line.pill);
+        say('floor-health-word', pillWord(line));
+        // A narrow window's pill holds one word, so the panel opens with the notice it stands for.
+        say('floor-health-notice', line.tone === 'notice' ? line.pill : null);
+        tone(el('floor-feed'), line.rows.feed);
+        tone(el('floor-store'), line.rows.store);
+        tone(el('floor-derivation'), line.rows.derivation);
+        tone(el('floor-sweep'), line.rows.sweep);
+        say('floor-last-read', lastRead === null ? 'not read yet' : `last read ${lastRead}`);
+        say('floor-discrepancy', discrepancy);
+        paintProblems(line.problems.filter(({ stated }) => stated === null));
+    }
+
     function paint(frame) {
         lastFrame = frame;
 
@@ -332,12 +391,14 @@ export function startFloorPage(document, window, { renderer, route }) {
         }
 
         const strip = frame.strip;
+        const pictured = picture(client.feed, wireMs(client.membershipAsOf), correctedNowMs(client.clockOffsetMs, clock.now()));
 
+        paintHealth(frame, pictured);
         say('floor-feed', `feed: ${strip.feed}`);
         writeTitle(
             frame.floor === null ? servedTitle : `${frame.floor.name} · Mezzanine`,
             attentionCount(client.seats.values(), (seat) => !client.readStatus(keyOf(seat)).missing),
-            picture(client.feed, wireMs(client.membershipAsOf), correctedNowMs(client.clockOffsetMs, clock.now())),
+            pictured,
         );
         say('floor-connection', `stream: ${strip.connection}`);
         say('floor-resyncs', strip.resyncs);
@@ -395,6 +456,7 @@ export function startFloorPage(document, window, { renderer, route }) {
         paintDesks(frame, frame.desks.desks);
         paintPanel(frame.panel);
         list('floor-log', client.eventLog);
+        el('floor-log-link').hidden = client.eventLog.length === 0;
 
         // § 4.5: the arrival's hold ends on the first drawn scene — on nothing else (`wire/ride-arrival.js`).
         if (frame.scene !== null) {

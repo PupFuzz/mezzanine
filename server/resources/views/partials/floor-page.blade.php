@@ -30,7 +30,8 @@
 
     ⭐ THE ROOM IS DRAWN (Appendix B row 14, card#7341 step 11): `#floor-drawing` holds the SVG
     `public/js/floor/painter.js` paints from the floor screen's scene (`floor/scene.js`) — tiles,
-    desks, the band, the thread line — and `#floor-art` is § 9 F14's strip line. The band's
+    desks, the band, the thread line — and § 9 F14's line for art that failed is a reading in the
+    header (`partials/floor-header.blade.php`). The band's
     elevator is the floor's ride control (§ 4.5, card#11795): the painter draws it as a button,
     and its cab is `#floor-cab` below (`partials/ride-cab.blade.php`).
 
@@ -44,7 +45,7 @@
     line. Below the drawing `#floor-desks` is § 4.5's list view, the desks as text beside the
     drawing: each desk's row (Appendix B row 15, slice A: `public/js/desk/desk-list.js`), every
     fact the desk model emits as lines of text, in the first of the sections below the room,
-    each a <details> closed by default (card#11045). The status strip, the failure statements, the
+    each a <details> closed by default (card#11045). The problem lines, the failure statements, the
     camera row and the sign-in prompt are page chrome outside the camera; the page chrome's look and
     the drawing's height are `public/css/mezzanine.css`'s.
 --}}
@@ -52,34 +53,8 @@
     {{-- § 9 F8: "a full-width banner", above everything else on the floor. --}}
     <p id="floor-banner" role="alert" hidden></p>
 
-    {{--
-        § 5.5 / § 4.2: the persistent status strip — the client talking about itself, then the fleet's
-        indicators (never aggregated, § 5.3), then the room render's clock and sky (§ 4.2) — one row of
-        chips in clusters (card#11045 PR-A).
-    --}}
-    <section class="floor-strip" aria-labelledby="floor-strip-heading">
-        <h2 id="floor-strip-heading" class="visually-hidden">Status — this page's own connection, and the fleet's</h2>
-        <div class="floor-chips">
-            <p id="floor-feed">feed: waiting for the stream</p>
-            <p id="floor-connection">stream: waiting for the stream</p>
-            <p id="floor-resyncs">resyncs: waiting for the stream</p>
-            <p id="floor-last-message" hidden></p>
-            {{-- § 9 F14: *some art failed to load*, only while it is true. --}}
-            <p id="floor-art" hidden></p>
-        </div>
-        <div class="floor-chips">
-            <p id="floor-store">store: waiting for the fleet snapshot</p>
-            <p id="floor-derivation">derivation: waiting for the fleet snapshot</p>
-            <p id="floor-sweep">sweep: waiting for the fleet snapshot</p>
-            <p id="floor-ingest">ingest: waiting for the fleet snapshot</p>
-        </div>
-        {{-- § 4.2's one room render: the wall clock and the windows' sky, the viewer's own time — and the zone every stamp on the page is shown in (card#9446). --}}
-        <div class="floor-chips">
-            <p id="floor-clock" aria-label="clock not set">clock not set — waiting for a live feed</p>
-            <p id="floor-sky">sky not set — waiting for a live feed</p>
-            @include('partials.zone-note')
-        </div>
-    </section>
+    {{-- § 5.5: the health line's problems that no other element here prints, each a whole sentence. --}}
+    <ul id="floor-problems" class="problems" role="alert" hidden></ul>
 
     {{-- § 9 F4/F5: the store statement, over the floor it kept or in words on a cold start. --}}
     <p id="floor-statement" role="status" hidden></p>

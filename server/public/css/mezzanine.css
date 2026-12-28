@@ -24,7 +24,7 @@
  * ⛔ THE FLOOR's DRAWING HEIGHT IS ONE MECHANISM, A FLEX COLUMN: on the floor page `main` is a column at
  * least `100dvh` tall, and the room's stage (`#floor-drawing`, the gesture hint's row under it,
  * and the drill-down card over both) takes ALL the height the chrome above it leaves (the header, the
- * strip, any banner, statement or notice shown, the camera row), the drawing never less than its own
+ * problem lines, any banner, statement or notice shown, the camera row), the drawing never less than its own
  * `min-height` and with NO ceiling — a ceiling left the rest of a tall window empty between the room and
  * the sections (card#11045 review r1). The sections below the room hang from the column's bottom edge,
  * which is the stage's, so the first section's summary touches the hint's row under the drawing and starts at
@@ -64,6 +64,10 @@
     --lamp-dim: #a8834e;
     --warn: #f0b455;
     --alarm: #d97b6c;
+    --ok: #57c785;
+    /* A problem, as the health line says it (§ 5.5): 10.9:1. */
+    --problem: #4a2420;
+    --problem-ink: #ffe1db;
 
     /* The floor's elevator leaves, as the lobby's cab draws them — copies, held equal by a test (above) — and
        the seam between them. */
@@ -189,6 +193,8 @@ main > :not(.app-header) {
 }
 
 .app-header {
+    /* The health line's panel hangs from the header itself. */
+    position: relative;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -542,8 +548,7 @@ main > form:has(label) input:not([type="checkbox"]):not([type="radio"]) {
     border-top: 1px solid var(--line);
 }
 
-/* The brand and the account come first, on one row where both fit; the nav takes the next row and the floor's counts
-   the last. */
+/* The brand and the account come first, on one row where both fit; the nav takes a row of its own under them. */
 @media (max-width: 600px) {
     .brand {
         margin-right: auto;
@@ -556,6 +561,195 @@ main > form:has(label) input:not([type="checkbox"]):not([type="radio"]) {
     .app-nav {
         flex-basis: 100%;
         order: 2;
+    }
+}
+
+/*
+ * ── The health line — the pill in the header, its readings, and the problem lines under the header ──
+ *
+ * `docs/design/FLOOR.md` § 5.5. The pill's text wraps and is never cut: it is a claim about the page, and half of one is
+ * another claim. The panel hangs from the header, not from the pill, so it is inside the window on whichever row the pill
+ * lands. The dots repeat the tone the words already carry.
+ */
+.health {
+    min-width: 0;
+}
+
+.health > summary {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    box-sizing: border-box;
+    min-height: 32px;
+    padding: 2px 13px;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: var(--panel-2);
+    color: var(--ink);
+    font-size: 14px;
+    line-height: 18px;
+    cursor: pointer;
+    list-style: none;
+}
+
+.health > summary::-webkit-details-marker {
+    display: none;
+}
+
+.health > summary::after {
+    content: "\25BE" / "";
+    color: var(--dim);
+}
+
+.health > summary:hover,
+.health[open] > summary {
+    border-color: var(--lamp-dim);
+}
+
+.health > summary[data-tone="notice"] {
+    border-color: var(--warn);
+}
+
+.health > summary[data-tone="problem"] {
+    border-color: var(--alarm);
+    background: var(--problem);
+    color: var(--problem-ink);
+    font-weight: 600;
+}
+
+.health [data-tone]::before {
+    content: "";
+    flex: none;
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--dim);
+}
+
+.health dd[data-tone]::before {
+    margin-right: 7px;
+}
+
+.health [data-tone="ok"]::before {
+    background: var(--ok);
+}
+
+.health [data-tone="notice"]::before {
+    background: var(--warn);
+}
+
+.health [data-tone="problem"]::before {
+    background: var(--alarm);
+}
+
+.health-word,
+.health-notice {
+    display: none;
+}
+
+/* Over the floor's drill-down and under its sign-in prompt, as the account menu's card is. */
+.health-panel {
+    position: absolute;
+    z-index: 25;
+    top: calc(100% + 8px);
+    right: var(--gutter);
+    box-sizing: border-box;
+    width: 430px;
+    max-height: 70dvh;
+    padding: 14px 16px;
+    overflow-y: auto;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--panel);
+    box-shadow: 0 16px 48px rgb(0 0 0 / 0.45);
+    font-size: 13.5px;
+}
+
+.health-panel > h2 {
+    margin: 0 0 8px;
+    font-size: 16px;
+}
+
+.health-panel > p {
+    margin: 10px 0 0;
+}
+
+.health-readings {
+    margin: 0;
+}
+
+.health-readings > div {
+    display: grid;
+    grid-template-columns: 44% 1fr;
+    gap: 2px 8px;
+    padding: 6px 4px;
+    border-top: 1px solid var(--line);
+}
+
+.health-readings > div:not(:has(> dd:not([hidden]))) {
+    display: none;
+}
+
+.health-readings dt {
+    font-weight: 600;
+}
+
+.health-readings dd {
+    grid-column: 2;
+    min-width: 0;
+    margin: 0;
+    overflow-wrap: anywhere;
+    color: var(--dim);
+    font-family: var(--face-mono);
+    font-size: 12.5px;
+}
+
+.health-readings dd > p {
+    margin: 0;
+}
+
+.problems {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    list-style: none;
+}
+
+.problems > li {
+    padding: 10px var(--gutter);
+    border-bottom: 1px solid var(--alarm);
+    border-left: 6px solid var(--alarm);
+    background: var(--problem);
+    color: var(--problem-ink);
+    font-weight: 600;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 699.98px) {
+    .health-text {
+        display: none;
+    }
+
+    .health-word {
+        display: inline;
+    }
+
+    .health-panel > .health-notice {
+        display: block;
+        margin: 0 0 10px;
+        font-weight: 600;
+    }
+
+    .health-panel {
+        top: 100%;
+        right: 0;
+        width: 100%;
+        border-inline: 0;
+        border-radius: 0 0 14px 14px;
     }
 }
 
@@ -914,57 +1108,13 @@ main > section.lobby {
     flex: 0 0 auto;
 }
 
-/* The header's floor half: the building's counts. */
-.floor-counts {
-    margin: 0;
-    font-family: var(--face-mono);
-    font-size: 13px;
-    color: var(--dim);
-}
-
 /* § 9 F8's banner, full width over everything else on the floor. */
 #floor-banner {
     border-radius: 0;
     border-left-width: 6px;
 }
 
-/* The status strip: this page's connection | the fleet | the room's clock. */
-.floor-strip {
-    display: flex;
-    align-items: center;
-    gap: 6px 0;
-    min-height: 40px;
-    padding: 0 var(--gutter);
-    background: var(--panel-2);
-    border-bottom: 1px solid var(--line);
-    overflow-x: auto;
-    white-space: nowrap;
-    scrollbar-width: thin;
-}
-
-.floor-chips {
-    display: flex;
-    align-items: center;
-    gap: 16px;
-    padding-inline: 16px;
-}
-
-.floor-chips:first-of-type {
-    padding-left: 0;
-}
-
-.floor-chips + .floor-chips {
-    border-left: 1px solid var(--line);
-}
-
-.floor-chips > p {
-    margin: 0;
-    font-family: var(--face-mono);
-    font-size: 13px;
-    color: var(--dim);
-}
-
-/* The statements and the notices — amber bars under the strip, only while their condition holds. */
+/* The statements and the notices — amber bars under the header, only while their condition holds. */
 #floor-statement,
 #floor-kept,
 #floor-layout-statement,
@@ -1746,12 +1896,6 @@ main > section.lobby {
 
     .camera-hint > .hint-short {
         display: inline;
-    }
-
-    .floor-counts {
-        flex-basis: 100%;
-        order: 3;
-        font-size: 12px;
     }
 
     #floor-name {

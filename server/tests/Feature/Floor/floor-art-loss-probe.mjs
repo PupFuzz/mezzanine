@@ -9,7 +9,8 @@
  * stdout: JSON `{ "desks": <how many the last scene painted holds, `null` with no scene>,
  * "asked": [<every `/art/…` module path imported by address, in order>], "listed": [<each row's link in the Desks list>],
  * "overflow": [<each line of the overflow list>], "statement": <the layout statement>, "notices": [<each notice>],
- * "title": <the browser tab's title>, "name": <the floor's heading>, "nav": <the page header's nav item for this page> }`.
+ * "title": <the browser tab's title>, "name": <the floor's heading>, "nav": <the page header's nav item for this page>,
+ * "health": { "pill", "word", "problems": [<each line under the header>], "tones": {<pill and toned reading>: tone}, "last_read", "discrepancy" } }`.
  *
  * ⛔ A REFUSED IMPORT IS A REJECTED `import()`, as a dropped request is in a browser; how a browser answers a SECOND
  * `import()` of an address that failed is not modelled.
@@ -74,6 +75,7 @@ for (const until = Date.now() + 4000; Date.now() < until && (scene?.desks.length
 }
 
 const lines = (id) => page.get(id).children.map((item) => item.textContent);
+const text = (id) => page.get(id).textContent;
 
 console.log(JSON.stringify({
     desks: scene?.desks.length ?? null,
@@ -85,5 +87,14 @@ console.log(JSON.stringify({
     title: document.title,
     name: page.get('floor-name').textContent,
     nav: page.get('nav-floor').textContent,
+    health: {
+        pill: text('floor-health-text'),
+        word: text('floor-health-word'),
+        problems: lines('floor-problems'),
+        tones: Object.fromEntries(['pill', 'feed', 'store', 'derivation', 'sweep']
+            .map((key) => [key, page.get(key === 'pill' ? 'floor-health-pill' : `floor-${key}`).dataset.tone])),
+        last_read: text('floor-last-read'),
+        discrepancy: text('floor-discrepancy'),
+    },
 }));
 process.exit(0);
