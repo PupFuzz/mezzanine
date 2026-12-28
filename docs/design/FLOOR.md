@@ -2492,8 +2492,8 @@ floor segment now names another floor opens that floor and reads this notice (op
     head script holds the cab's snapshot over the loading page until the page's **first drawn scene**, or
     *Cab hold* from the script's own start, whichever comes first — never on a failure, a statement, a
     `layout` value or a missing status — then cross-fades into the page over one frame. A first scene
-    drawn inside that bound has the destination's leaves drawn open and closing (`arriving`); one drawn
-    after it has them at rest. `#ride` is a parameter of ONE navigation, as `/floor/{floor}` and
+    drawn inside that bound has the destination's leaves drawn open and closing (`arriving`), the phase's
+    clock starting once that scene is painted and the hold ends; one drawn after it has them at rest. `#ride` is a parameter of ONE navigation, as `/floor/{floor}` and
     `/{seat_id}` are: read by the one document that navigation produces, under its gate (the fragment, on a
     `navigate` navigation — a reload, Back and Forward are not rides), stripped before the first frame,
     driving no fact and reaching no model, wire or readout. That is what keeps it from being state under
@@ -11904,7 +11904,8 @@ pull request.*
   the prompt; a cab the browser closes ends the ride in `entering`, and in `chosen` is recorded closed and carried
   into `leaving`; and a page that comes back in any phase has no ride, so its elevator answers the next press.
 - **GREEN — the arrival:** the first scene enters `arriving` with its clock at that render and the leaves drawn
-  at its start, and `arrived()` ends it; a first scene under the sign-in prompt enters nothing. The frame drawn while the
+  at its start, the clock starts again when that scene is painted and revealed, so a repaint places the leaves from
+  the reveal however long the first paint took, and `arrived()` ends it; a first scene under the sign-in prompt enters nothing. The frame drawn while the
   layout is pending and the frames drawn before the art answers leave the flag, and a failed layout or a first scene after
   the flag's expiry enters nothing; on the floor this is checked by eye.
 - **GREEN — the painter, the panel and the reader:** the elevator is a named, focusable button over its surround

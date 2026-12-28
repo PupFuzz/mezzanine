@@ -23,7 +23,8 @@
  * (`returned()`).
  *
  * ⛔ THE ARRIVAL IS NOT HERE: the layout head script records it, the page hands it to its screen before its first render,
- * and the page ends the hold on its first drawn room (`wire/ride-arrival.js` says how the halves meet).
+ * and the page ends the hold on its first drawn room (`wire/ride-arrival.js` says how the halves meet), before the
+ * `perform()` whose `arriving` entry starts the arrival's clock.
  */
 
 import { cabPanel } from '../floor/cab-panel.js';
@@ -168,8 +169,10 @@ export function ridePage({ prefix, screen, paint, paintCab, elevator, lastRide, 
             });
             after(ride.ms, () => screen().arrived());
         },
-        // The destination's doors close after the cab's snapshot has faded into this page (FLOOR.md § 4.5).
+        // The destination's doors close after the cab's snapshot has faded into this page (FLOOR.md § 4.5). The page has
+        // just ended the hold on this frame, so the phase's clock starts here, with the fade.
         arriving: (ride) => {
+            screen().shown();
             elevator()?.focus({ preventScroll: true });
             after(ride.ms, () => screen().arrived());
         },

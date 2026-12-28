@@ -28,6 +28,9 @@ use Tests\TestCase;
  * ⛔ THE MODULE HALF: `arrival()` answers the flag's remaining life from the recorded `t0`, or `null`; `revealed()`
  * swaps `ride-holding` for `ride-arrived` and does nothing to a page that never held or has already arrived; the
  * bound firing after it changes nothing.
+ *
+ * ⛔ THE ARRIVAL's DOORS COUNT FROM THE REVEAL: the hold ends once the first frame is painted, and the fade with it, so a
+ * later paint places the leaves from the reveal and not from before that first paint.
  */
 class TheRideArrivalReadsOneNavigationTest extends TestCase
 {
@@ -79,6 +82,16 @@ class TheRideArrivalReadsOneNavigationTest extends TestCase
         }
 
         $this->assertSame([], $defects);
+    }
+
+    public function test_the_arrivals_doors_count_from_the_reveal(): void
+    {
+        $doors = $this->run_($this->headScript(), [])['doors'];
+
+        $this->assertSame(['arriving', 0], [$doors['first']['phase'], $doors['first']['elapsed_ms']], 'the first frame is not drawn at the start of `arriving`');
+        $this->assertSame(['arriving', $doors['repaint_ms']], [$doors['again']['phase'], $doors['again']['elapsed_ms']],
+            'a repaint places the leaves by a clock that ran through the first paint, so they lead the fade by it');
+        $this->assertSame([$doors['again']['ms']], $doors['timers'], 'the arrival does not end one phase after the reveal, by one timer');
     }
 
     /** @return list<string> */
