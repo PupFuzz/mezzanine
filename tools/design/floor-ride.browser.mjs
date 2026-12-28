@@ -430,7 +430,8 @@ function cut(r, why) {
 
 // Hold every leaf under `root` at `at` (0 shut … 1 open) of its own motion, and answer the doorway as drawn: the gap
 // between the leaves, what of the layer behind them shows in it, and every later-drawn element that crosses it. The
-// painter rebuilds the drawing on every render, so a hold whose leaves were replaced before it was read is retried.
+// painters draw new leaves on a render — the floor's with the whole drawing, the lobby's room under a control that stays —
+// so a hold whose own leaves are off the page before it is read is retried: a leaf off the page measures 0 px.
 async function hold(s, root, behind, layer, at) {
   for (let i = 0; i < 5; i++) {
     const r = await holdOnce(s, root, behind, layer, at);
@@ -445,7 +446,7 @@ const holdOnce = (s, root, behind, layer, at) => s.ev(`(async () => {
   if (anims.length === 0) return { error: 'no leaf motion to hold', styles: leaves.map((l) => l.getAttribute('style')) };
   for (const a of anims) { a.pause(); const t = a.effect.getTiming(); a.currentTime = t.delay + t.duration * ${at}; }
   await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-  if (!root.isConnected) return { replaced: true };
+  if (leaves.some((l) => !l.isConnected)) return { replaced: true };
   const box = (e) => { const b = e.getBoundingClientRect(); return { l: b.left, t: b.top, r: b.right, b: b.bottom }; };
   const [L, R] = leaves.map(box);
   const gap = { l: L.r, t: Math.min(L.t, R.t), r: R.l, b: Math.max(L.b, R.b) };
@@ -1432,7 +1433,11 @@ const ROWS = {
   // leaves open on the cab behind them, the cab's doors closing in `entering` on the lobby (the page's own stop) and
   // opening in `chosen` on the office (a floor's); on a floor, the cab's doors opening on *Lobby* show the lobby.
   'lobby-doors': row('the doors held half open on each page show the view the stop owes: on the lobby, the cab behind the room\'s leaves, the lobby in entering and the floor for a floor; on a floor, the lobby for *Lobby*', {},
-    { plant: [{ file: RIDE, from: "beyond: stop === null ? 'lobby' : 'office'", to: "beyond: stop === null ? 'office' : 'lobby'" }] },
+    [
+      { plant: [{ file: RIDE, from: "beyond: stop === null ? 'lobby' : 'office'", to: "beyond: stop === null ? 'office' : 'lobby'" }] },
+      // The room's leaves drawn shut while their motion runs.
+      { plant: [{ file: 'js/lobby/building-paint.js', from: "leaves[i].setAttribute('style', style);", to: "leaves[i].setAttribute('style', `${style};transform:none!important`);" }] },
+    ],
     async (chrome, c) => {
       const d = [];
       const facts = {};
