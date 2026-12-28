@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mezzanine — delight mockup (card#15935): acts, the waiting signal, the notice board</title>
+<!--
+  A static mockup for docs/design/plan-15935-delight.md. Self-contained: inline SVG and CSS, no script, no network.
+  Every name, floor and task on this page is invented. The creatures here are a stand-in drawn for this page only;
+  the product draws its own (resources/characters/). What this page fixes is the VOCABULARY: which prop stands for
+  which act, how a prop steps (two frames, four a second), what the still form is, and what each headline reads.
+  Every motion here stops under prefers-reduced-motion and leaves the first frame, which carries the same fact.
+-->
+<style>
+:root{--bg:#161a2b;--panel:#20253a;--ink:#e9e6dc;--dim:#9aa0b8;--accent:#f4b860;--floor:#e6c79c;--rug:#eab9a6;--wood:#a9713f;--wood-top:#c58a55;
+  --paper:#fffaf0;--line:#3d2b3c;--attention:#f2a03d;--working:#4fbf7b;--idle:#8fa3c9;--screen:#74d1c6;--cork:#c99a63}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,sans-serif}
+header,main{max-width:1180px;margin:0 auto;padding:16px 20px}
+h1{font-size:22px;color:var(--accent);margin:0 0 4px}
+h2{font-size:18px;color:var(--accent);margin:28px 0 6px}
+p.note{color:var(--dim);margin:4px 0 12px;max-width:95ch}
+code{background:#2a3050;border-radius:4px;padding:0 4px;font-size:12.5px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
+figure{margin:0;background:var(--panel);border-radius:12px;padding:10px 10px 12px}
+figure svg{display:block;width:100%;height:auto;border-radius:8px;background:var(--floor)}
+figcaption{margin-top:8px}
+figcaption b{display:block;font-size:16px}
+figcaption span{display:block;color:var(--dim);font-size:12.5px;margin-top:2px}
+figcaption i{display:block;font-style:normal;font-size:12.5px;margin-top:4px;color:#c9cde0}
+
+/* Two-frame props at the floor's loop rate: frame A and frame B alternate every 250 ms, stepped, never tweened. */
+.fa{animation:fa .5s steps(1) infinite}.fb{opacity:0;animation:fb .5s steps(1) infinite}
+@keyframes fa{0%{opacity:1}50%{opacity:0}}@keyframes fb{0%{opacity:0}50%{opacity:1}}
+/* The body's in-place wiggle, four steps a second (the product's A3/A4 loop). */
+.wig{transform-box:fill-box;transform-origin:50% 100%;animation:wig 1s steps(1) infinite}
+@keyframes wig{0%{transform:rotate(0)}25%{transform:rotate(-1.6deg)}50%{transform:rotate(0)}75%{transform:rotate(1.6deg)}}
+/* The marker's and the flag's pulse: eight stepped frames over two seconds (the sleeper's pulse). */
+.pulse{animation:pulse 2s steps(1) infinite}
+@keyframes pulse{0%{opacity:1}25%{opacity:.75}50%{opacity:.5}75%{opacity:.75}}
+.halo{animation:halo 2s steps(1) infinite}
+@keyframes halo{0%{opacity:.55}25%{opacity:.3}50%{opacity:.08}75%{opacity:.3}}
+/* The finish burst: eight frames, once per finished turn in the product; looped here with a rest so it can be seen. */
+.burst{transform-box:fill-box;transform-origin:50% 100%;animation:burst 6s steps(1) infinite}
+@keyframes burst{0%{opacity:1;transform:scale(.35)}4%{opacity:1;transform:scale(.6)}8%{opacity:1;transform:scale(.8)}12%{opacity:1;transform:scale(.95)}16%{opacity:1;transform:scale(1.05)}21%{opacity:.8;transform:scale(1.1)}25%{opacity:.55;transform:scale(1.14)}29%{opacity:.3;transform:scale(1.18)}33%,100%{opacity:0;transform:scale(1.18)}}
+.zz{animation:pulse 2s steps(1) infinite}
+/* A passer-by in the lobby: one walk from the front of the room to the elevator, glided. */
+.pass{animation:pass 9s linear infinite}
+@keyframes pass{0%{transform:translate(0,0) scale(1)}70%{transform:translate(-330px,-46px) scale(.62)}100%{transform:translate(-330px,-46px) scale(.62)}}
+@media (prefers-reduced-motion:reduce){.fa,.fb,.wig,.pulse,.halo,.burst,.zz,.pass{animation:none}.fb{opacity:0}.burst{opacity:1;transform:none}}
+
+/* The notice board. */
+.board{background:var(--cork);border:10px solid #8a5f38;border-radius:10px;padding:16px;display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px;box-shadow:inset 0 0 0 2px #b78550}
+.board h3{grid-column:1/-1;margin:0;font:700 15px/1 system-ui;letter-spacing:.18em;color:#4a2f18;text-align:center}
+.pin{background:var(--paper);color:#2b2430;border-radius:3px;padding:12px 12px 10px;position:relative;box-shadow:0 2px 0 #0003;transform:rotate(var(--r,0deg))}
+.pin::before{content:"";position:absolute;left:50%;top:-6px;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:var(--tack,#c8553d);box-shadow:0 1px 0 #0005}
+.pin small{display:block;font:700 11px/1.2 system-ui;letter-spacing:.12em;color:#7a5a3a}
+.pin strong{display:block;font-size:17px;line-height:1.25;margin:5px 0 4px}
+.pin em{display:block;font-style:normal;font-size:11.5px;color:#7a6f66;border-top:1px dashed #d8cdb8;padding-top:5px;margin-top:6px}
+.pin.need{background:#ffe9c7;--tack:#f2a03d}.pin.later{background:#f1efe9;border:1.5px dashed #9a8f80;box-shadow:none}
+.wall{background:#0f1220;border-radius:12px;padding:18px 22px;border:1px solid #2c3352}
+.wall .big{font:800 34px/1.15 system-ui;color:#ffd9a0}
+.wall .sub{font:500 18px/1.3 system-ui;color:var(--ink);margin-top:6px}
+.wall .tour{font:500 14px/1.3 system-ui;color:var(--dim);margin-top:10px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:14px}@media (max-width:820px){.row{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <!-- The stand-in creature: feet at (0,0). Body colour is currentColor; the gaze is the custom properties gx and gy. -->
+    <symbol id="critter" overflow="visible">
+      <circle cx="-14" cy="-63" r="7.5" fill="currentColor" stroke="#3d2b3c" stroke-width="1.4"/>
+      <circle cx="14" cy="-63" r="7.5" fill="currentColor" stroke="#3d2b3c" stroke-width="1.4"/>
+      <ellipse cx="0" cy="-22" rx="20" ry="23" fill="currentColor" stroke="#3d2b3c" stroke-width="1.4"/>
+      <circle cx="0" cy="-48" r="19" fill="currentColor" stroke="#3d2b3c" stroke-width="1.4"/>
+      <ellipse cx="0" cy="-42" rx="9" ry="6.5" fill="#fff6e6" opacity=".55"/>
+      <g style="transform:translate(calc(var(--gx,0)*1px),calc(var(--gy,0)*1px))">
+        <circle cx="-7.5" cy="-50" r="3" fill="#2b1f24"/><circle cx="7.5" cy="-50" r="3" fill="#2b1f24"/>
+        <circle cx="-8.4" cy="-51" r="1" fill="#fffaf0"/><circle cx="6.6" cy="-51" r="1" fill="#fffaf0"/>
+      </g>
+      <path d="M-3.5 -42 q3.5 3 7 0" fill="none" stroke="#4e2a2a" stroke-width="1.5" stroke-linecap="round"/>
+      <ellipse cx="-13" cy="-44" rx="3.6" ry="2.3" fill="#f07c6c" opacity=".55"/><ellipse cx="13" cy="-44" rx="3.6" ry="2.3" fill="#f07c6c" opacity=".55"/>
+    </symbol>
+    <!-- A desk tile's furniture: the rug and chair behind the sitter, then the desk, lamp and monitor in front. -->
+    <symbol id="back" overflow="visible">
+      <rect x="6" y="58" width="148" height="70" rx="10" fill="#eab9a6" stroke="#fff6e6" stroke-width="1.5" stroke-dasharray="4 3"/>
+      <rect x="36" y="42" width="48" height="56" rx="11" fill="#c8553d" stroke="#3d2b3c" stroke-width="1.4"/>
+    </symbol>
+    <symbol id="front" overflow="visible">
+      <rect x="14" y="86" width="132" height="34" rx="5" fill="#a9713f" stroke="#3d2b3c" stroke-width="1.4"/>
+      <rect x="14" y="86" width="132" height="8" rx="4" fill="#c58a55"/>
+      <rect x="116" y="78" width="8" height="9" fill="#55607a"/>
+      <rect x="96" y="50" width="48" height="31" rx="4" fill="#2e3a4a" stroke="#3d2b3c" stroke-width="1.4"/>
+      <path d="M22 86 v-20 q0 -6 6 -6" fill="none" stroke="#55607a" stroke-width="2.2" stroke-linecap="round"/>
+      <path d="M24 58 l10 -2 l2 8 l-9 2z" fill="#f4b860" stroke="#3d2b3c" stroke-width="1.1"/>
+    </symbol>
+    <symbol id="arms" overflow="visible">
+      <ellipse cx="-17" cy="-24" rx="5.6" ry="8" transform="rotate(22 -17 -24)" fill="currentColor" stroke="#3d2b3c" stroke-width="1.3"/>
+      <ellipse cx="17" cy="-24" rx="5.6" ry="8" transform="rotate(-22 17 -24)" fill="currentColor" stroke="#3d2b3c" stroke-width="1.3"/>
+    </symbol>
+  </defs>
+</svg>
+
+<header>
+  <h1>Mezzanine — delight mockup</h1>
+  <p class="note">Card#15935, the entertaining half. A reader of this page should be able to say what each agent is doing without reading a word of the labels; the labels are here for the reviewer. Names, floors and tasks are invented. With <code>prefers-reduced-motion</code> set, nothing on this page moves and every tile still says the same thing.</p>
+</header>
+<main>
+
+<h2>1. Work acts — one desk, eight things it can be doing</h2>
+<p class="note">Each act is chosen from members already on the seat object. The prop stands in the act slot on the desk, in front of the sitter, and steps between two drawings four times a second, with the body's existing wiggle. Its first drawing is the still form.</p>
+<div class="grid">
+
+<figure>
+<svg viewBox="0 0 160 136" role="img" aria-label="A creature writing: a sheet of paper and a moving pencil">
+  <use href="#back"/><g class="wig" style="color:#e58b4a;--gx:1;--gy:1.4"><use href="#critter" x="60" y="108"/><use href="#arms" x="60" y="108"/></g><use href="#front"/>
+  <rect x="100" y="54" width="40" height="23" rx="2" fill="#74d1c6"/>
+  <g transform="translate(46,66)">
+    <rect x="3" y="8" width="19" height="18" rx="1.5" fill="#fffaf0" stroke="#3d2b3c" stroke-width="1.1"/>
+    <path d="M6 13h11M6 17h9" stroke="#9a8f80" stroke-width="1.2"/>
+    <g class="fa"><g transform="translate(15,3) rotate(32)"><rect width="4.4" height="15" fill="#f2c44a" stroke="#3d2b3c" stroke-width="1"/><path d="M0 15l2.2 5l2.2 -5z" fill="#3d2b3c"/></g></g>
+    <g class="fb"><path d="M6 21h6" stroke="#9a8f80" stroke-width="1.2"/><g transform="translate(19,7) rotate(32)"><rect width="4.4" height="15" fill="#f2c44a" stroke="#3d2b3c" stroke-width="1"/><path d="M0 15l2.2 5l2.2 -5z" fill="#3d2b3c"/></g></g>
+  </g>
+</svg>
+<figcaption><b>write</b><span><code>step.open</code> and <code>step.tool_name</code> is <code>Edit</code> or <code>Write</code></span><i>juniper — Editing floor-plan.md</i></figcaption>
+</figure>
+
+<figure>
+<svg viewBox="0 0 160 136" role="img" aria-label="A creature reading: an open book whose page turns">
+  <use href="#back"/><g class="wig" style="color:#7fb069;--gx:-.6;--gy:2"><use href="#critter" x="60" y="108"/><use href="#arms" x="60" y="108"/></g><use href="#front"/>
+  <rect x="100" y="54" width="40" height="23" rx="2" fill="#74d1c6"/>
+  <g transform="translate(46,66)">
+    <path d="M1 12Q7.5 8 14 12V26Q7.5 22 1 26Z" fill="#fffaf0" stroke="#3d2b3c" stroke-width="1.1"/>
+    <path d="M14 12Q20.5 8 27 12V26Q20.5 22 14 26Z" fill="#fffaf0" stroke="#3d2b3c" stroke-width="1.1"/>
+    <path d="M4 15q4 -2 7 0M4 19q4 -2 7 0M17 15q4 -2 7 0M17 19q4 -2 7 0" fill="none" stroke="#9a8f80" stroke-width="1"/>
+    <g class="fb"><path d="M14 12Q15 3 21 5.5V20Q16 19 14 26Z" fill="#f3ead8" stroke="#3d2b3c" stroke-width="1.1"/></g>
+  </g>
+</svg>
+<figcaption><b>read</b><span><code>step.open</code> and <code>step.tool_name</code> is <code>Read</code></span><i>moss — Reading seating-chart.json</i></figcaption>
+</figure>
+
+<figure>
+<svg viewBox="0 0 160 136" role="img" aria-label="A creature searching: a magnifier sweeping a page">
+  <use href="#back"/><g class="wig" style="color:#c9a25a;--gx:-.4;--gy:2"><use href="#critter" x="60" y="108"/><use href="#arms" x="60" y="108"/></g><use href="#front"/>
+  <rect x="100" y="54" width="40" height="23" rx="2" fill="#74d1c6"/>
+  <g transform="translate(46,66)">
+    <rect x="2" y="9" width="24" height="17" rx="1.5" fill="#fffaf0" stroke="#3d2b3c" stroke-width="1.1"/>
+    <path d="M5 14h18M5 18h18M5 22h12" stroke="#9a8f80" stroke-width="1.1"/>
+    <g class="fa"><path d="M5 14h8" stroke="#f2a03d" stroke-width="2.2"/><circle cx="9" cy="13" r="6" fill="#dceff4" fill-opacity=".7" stroke="#3d2b3c" stroke-width="1.6"/><path d="M13.4 17.4l5 5" stroke="#3d2b3c" stroke-width="2.4" stroke-linecap="round"/></g>
+    <g class="fb"><path d="M12 18h9" stroke="#f2a03d" stroke-width="2.2"/><circle cx="16" cy="17" r="6" fill="#dceff4" fill-opacity=".7" stroke="#3d2b3c" stroke-width="1.6"/><path d="M20.4 21.4l5 5" stroke="#3d2b3c" stroke-width="2.4" stroke-linecap="round"/></g>
+  </g>
+</svg>
+<figcaption><b>search</b><span><code>step.open</code> and <code>step.tool_name</code> is <code>Grep</code> or <code>Glob</code></span><i>pebble — Searching the code</i></figcaption>
+</figure>
+
+<figure>
+<svg viewBox="0 0 160 136" role="img" aria-label="A creature running a command: a small terminal card with a turning cog">
+  <use href="#back"/><g class="wig" style="color:#b08bd0;--gx:1;--gy:1.4"><use href="#critter" x="60" y="108"/><use href="#arms" x="60" y="108"/></g><use href="#front"/>
+  <rect x="100" y="54" width="40" height="23" rx="2" fill="#74d1c6"/>
+  <g transform="translate(46,66)">
+    <rect x="1" y="10" width="22" height="16" rx="2.5" fill="#2e3a4a" stroke="#3d2b3c" stroke-width="1.1"/>
+    <path d="M5 15l3.5 3l-3.5 3" fill="none" stroke="#74d1c6" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    <g class="fa"><rect x="11" y="19" width="5" height="2" fill="#74d1c6"/><g transform="translate(22,9)"><path d="M-7 0H7M0 -7V7" stroke="#d9b46a" stroke-width="3.2" stroke-linecap="round"/><circle r="4.6" fill="#d9b46a" stroke="#3d2b3c" stroke-width="1"/><circle r="1.6" fill="#3d2b3c"/></g></g>
+    <g class="fb"><g transform="translate(22,9) rotate(45)"><path d="M-7 0H7M0 -7V7" stroke="#d9b46a" stroke-width="3.2" stroke-linecap="round"/><circle r="4.6" fill="#d9b46a" stroke="#3d2b3c" stroke-width="1"/><circle r="1.6" fill="#3d2b3c"/></g></g>
+  </g>
+</svg>
+<figcaption><b>run</b><span><code>step.open</code> and <code>step.tool_name</code> is <code>Bash</code></span><i>thistle — Run the floor tests</i></figcaption>
+</figure>
+
+<figure>
+<svg viewBox="0 0 160 136" role="img" aria-label="A creature looking something up online: a small globe that turns">
+  <use href="#back"/><g class="wig" style="color:#6fa8c9;--gx:-.4;--gy:1.8"><use href="#critter" x="60" y="108"/><use href="#arms" x="60" y="108"/></g><use href="#front"/>
+  <rect x="100" y="54" width="40" height="23" rx="2" fill="#74d1c6"/>
+  <g transform="translate(46,66)">
+    <path d="M9 26h10M14 22v4" stroke="#3d2b3c" stroke-width="2" stroke-linecap="round"/>
+    <circle cx="14" cy="13" r="9.5" fill="#a9d3e3" stroke="#3d2b3c" stroke-width="1.2"/>
+    <path d="M4.5 13h19" stroke="#3d2b3c" stroke-width=".9"/>
+    <g class="fa"><ellipse cx="14" cy="13" rx="4" ry="9.5" fill="none" stroke="#3d2b3c" stroke-width=".9"/><path d="M7 9q3 -3 5 0q-1 3 -4 2z" fill="#7fb069"/></g>
+    <g class="fb"><ellipse cx="14" cy="13" rx="7.5" ry="9.5" fill="none" stroke="#3d2b3c" stroke-width=".9"/><path d="M13 8q3 -3 5 0q-1 3 -4 2z" fill="#7fb069"/></g>
+  </g>
+</svg>
+<figcaption><b>browse</b><span><code>step.open</code> and <code>step.tool_name</code> is <code>WebFetch</code> or <code>WebSearch</code></span><i>clover — Looking something up online</i></figcaption>
+</figure>
+
+<figure>
+<svg viewBox="0 0 160 136" role="img" aria-label="A creature updating its to-do list: a clipboard gaining a tick">
+  <use href="#back"/><g class="wig" style="color:#e9a3b4;--gx:-.4;--gy:2"><use href="#critter" x="60" y="108"/><use href="#arms" x="60" y="108"/></g><use href="#front"/>
+  <rect x="100" y="54" width="40" height="23" rx="2" fill="#74d1c6"/>
+  <g transform="translate(46,66)">
+    <rect x="5" y="5" width="18" height="22" rx="2" fill="#c98f5a" stroke="#3d2b3c" stroke-width="1.1"/>
+    <rect x="7" y="8" width="14" height="17" fill="#fffaf0"/><rect x="10.5" y="3.5" width="7" height="4" rx="1.2" fill="#55607a"/>
+    <path d="M13 12h6M13 16.5h6M13 21h6" stroke="#9a8f80" stroke-width="1.1"/>
+    <path d="M8.5 12l1.4 1.4l2.2 -2.6" fill="none" stroke="#4fbf7b" stroke-width="1.5" stroke-linecap="round"/>
+    <g class="fb"><path d="M8.5 16.5l1.4 1.4l2.2 -2.6" fill="none" stroke="#4fbf7b" stroke-width="1.5" stroke-linecap="round"/></g>
+  </g>
+</svg>
+<figcaption><b>plan</b><span><code>step.open</code> and <code>step.tool_name</code> is <code>TodoWrite</code> or a <code>Task*</code> list tool</span><i>bramble — Updating its to-do list</i></figcaption>
+</figure>
+
+<figure>
+<svg viewBox="0 0 160 136" role="img" aria-label="A creature thinking: leaning back, looking up, nothing in its paws">
+  <use href="#back"/><g transform="rotate(-7 60 108)"><g class="wig" style="color:#e58b4a;--gx:-1.6;--gy:-2.2"><use href="#critter" x="60" y="108"/><use href="#arms" x="60" y="108"/></g></g><use href="#front"/>
+  <rect x="100" y="54" width="40" height="23" rx="2" fill="#74d1c6"/>
+</svg>
+<figcaption><b>think</b> (exists today, A4)<span><code>render_state</code> is <code>working</code>, <code>open_calls</code> is 0, <code>open_turn</code> is true</span><i>juniper — between two commands</i></figcaption>
+</figure>
+
+<figure>
+<svg viewBox="0 0 160 136" role="img" aria-label="A creature waiting on its helpers: it watches the side table, a folder slides toward them">
+  <use href="#back"/><g class="wig" style="color:#7fb069;--gx:2.4;--gy:.6"><use href="#critter" x="60" y="108"/><use href="#arms" x="60" y="108"/></g><use href="#front"/>
+  <rect x="100" y="54" width="40" height="23" rx="2" fill="#74d1c6"/>
+  <g transform="translate(46,66)">
+    <g class="fa"><path d="M2 12h7l2 2h9v12h-18z" fill="#f2c44a" stroke="#3d2b3c" stroke-width="1.1"/></g>
+    <g class="fb"><path d="M7 12h7l2 2h9v12h-18z" fill="#f2c44a" stroke="#3d2b3c" stroke-width="1.1"/><path d="M0 19h4" stroke="#3d2b3c" stroke-width="1.4" stroke-linecap="round"/></g>
+  </g>
+  <g style="color:#b08bd0" transform="translate(136,128) scale(.42)"><use href="#critter"/></g>
+  <g style="color:#6fa8c9" transform="translate(150,128) scale(.42)"><use href="#critter"/></g>
+</svg>
+<figcaption><b>delegate</b><span><code>working</code>, <code>open_calls</code> above 0, no open step of its own, <code>subagents_open</code> at least 1</span><i>moss — 2 helpers: Draw the lobby rug · Check the plant list</i></figcaption>
+</figure>
+
+</div>
+
+<h2>2. Waiting for a person — the one signal that must be seen from across the room</h2>
+<p class="note">The raised paw and the <b>!</b> exist today (A7). The plan adds a pennant on the desk's corner: a shape as well as a colour, readable at whole-floor zoom and from behind on the 3-D floor, raised for exactly as long as <code>render_state</code> is <code>blocked</code>. The wall-screen banner, the chime and the tab title read the same predicate.</p>
+<div class="row">
+<figure>
+<svg viewBox="0 0 160 136" role="img" aria-label="A creature waiting for a person: one paw raised, an exclamation mark over its head and a pennant raised on its desk">
+  <use href="#back"/>
+  <g style="color:#e9a3b4;--gx:0;--gy:-.6"><use href="#critter" x="60" y="108"/>
+    <ellipse cx="38" cy="62" rx="5.6" ry="13" transform="rotate(-14 38 74)" fill="currentColor" stroke="#3d2b3c" stroke-width="1.3"/>
+    <circle cx="35" cy="48" r="6" fill="currentColor" stroke="#3d2b3c" stroke-width="1.2"/>
+    <ellipse cx="77" cy="84" rx="5.6" ry="8" transform="rotate(-22 77 84)" fill="currentColor" stroke="#3d2b3c" stroke-width="1.3"/></g>
+  <use href="#front"/>
+  <rect x="100" y="54" width="40" height="23" rx="2" fill="#74d1c6"/>
+  <circle class="halo" cx="60" cy="20" r="13" fill="#ffcf7d"/>
+  <g class="pulse"><path d="M57.5 9h5l-1.2 13h-2.6z" fill="#f2a03d" stroke="#3d2b3c" stroke-width="1.1"/><circle cx="60" cy="27.5" r="2.6" fill="#f2a03d" stroke="#3d2b3c" stroke-width="1.1"/></g>
+  <path d="M150 88V34" stroke="#3d2b3c" stroke-width="2.4" stroke-linecap="round"/><circle cx="150" cy="33" r="2.2" fill="#d9b46a" stroke="#3d2b3c" stroke-width="1"/>
+  <g class="fa"><path d="M149 36q-9 -3 -17 1q7 4 0 9q9 -3 17 1z" fill="#f2a03d" stroke="#3d2b3c" stroke-width="1.2" stroke-linejoin="round"/></g>
+  <g class="fb"><path d="M149 36q-8 3 -17 -1q8 6 1 11q8 2 16 1z" fill="#f2a03d" stroke="#3d2b3c" stroke-width="1.2" stroke-linejoin="round"/></g>
+</svg>
+<figcaption><b>needs a person</b><span><code>render_state</code> is <code>blocked</code> — held; the bubble says what it asked when <code>step.asked</code> names the command</span><i>bramble — Asking: Delete the old seating charts · waiting on a human since 14:31:00 (seat clock)</i></figcaption>
+</figure>
+<div class="wall" role="img" aria-label="The wall-screen banner for the same fact">
+  <div class="big">bramble needs a person</div>
+  <div class="sub">The Attic · waiting since 14:31 (seat clock)</div>
+  <div class="tour">Wall screen: touring is paused on this floor while someone waits. Next when it clears: The Greenhouse.</div>
+  <div class="tour">Tab title: <code>(1) Mezzanine — The Attic</code> · chime and browser notification only if this browser turned them on.</div>
+</div>
+</div>
+
+<h2>3. A turn finishes, and the context fills</h2>
+<div class="grid">
+<figure>
+<svg viewBox="0 0 160 136" role="img" aria-label="A creature asleep at its desk under a short burst of confetti">
+  <use href="#back"/>
+  <g transform="rotate(16 60 108)" style="color:#6fa8c9"><use href="#critter" x="60" y="108"/></g>
+  <use href="#front"/>
+  <rect x="100" y="54" width="40" height="23" rx="2" fill="#1d2536"/>
+  <g class="zz" fill="none" stroke="#4f4380" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M84 40h7l-7 8h7"/><path d="M95 28h9l-9 10h9" /><path d="M108 13h11l-11 12h11"/></g>
+  <g class="burst"><g transform="translate(60,58)">
+    <path d="M0 -34l2.6 7l7.4 .4l-5.8 4.6l2 7.2l-6.2 -4.2l-6.2 4.2l2 -7.2l-5.8 -4.6l7.4 -.4z" fill="#f2c44a" stroke="#3d2b3c" stroke-width="1"/>
+    <rect x="-30" y="-22" width="5" height="5" fill="#c8553d" transform="rotate(20 -28 -20)"/><rect x="24" y="-26" width="5" height="5" fill="#4fbf7b" transform="rotate(-25 26 -24)"/>
+    <rect x="-20" y="-40" width="4" height="6" fill="#6fa8c9" transform="rotate(40 -18 -37)"/><rect x="16" y="-42" width="4" height="6" fill="#e9a3b4" transform="rotate(-15 18 -39)"/>
+    <circle cx="-36" cy="-36" r="2.4" fill="#b08bd0"/><circle cx="36" cy="-12" r="2.4" fill="#f2a03d"/>
+  </g></g>
+</svg>
+<figcaption><b>finish</b> (new edge, once)<span>a delta that takes <code>render_state</code> from <code>working</code> to <code>idle</code>; never on a snapshot or a reconnect</span><i>pebble — finished · the sleeper is drawn at once, the burst lasts two seconds</i></figcaption>
+</figure>
+<figure>
+<svg viewBox="0 0 160 136" role="img" aria-label="Four in-trays: empty, a few sheets, a pile, and a teetering pile with a warning tab">
+  <rect x="6" y="100" width="148" height="10" rx="4" fill="#c58a55" stroke="#3d2b3c" stroke-width="1.2"/>
+  <g transform="translate(14,0)">
+    <path d="M0 100v-7h26v7" fill="none" stroke="#3d2b3c" stroke-width="1.6"/><text x="13" y="124" text-anchor="middle" font-size="9" fill="#3d2b3c">under 50</text>
+  </g>
+  <g transform="translate(50,0)">
+    <path d="M0 100v-7h26v7" fill="none" stroke="#3d2b3c" stroke-width="1.6"/><g fill="#fffaf0" stroke="#3d2b3c" stroke-width=".9"><rect x="3" y="92" width="20" height="4"/><rect x="2" y="88" width="20" height="4"/></g><text x="13" y="124" text-anchor="middle" font-size="9" fill="#3d2b3c">50 to 80</text>
+  </g>
+  <g transform="translate(86,0)">
+    <path d="M0 100v-7h26v7" fill="none" stroke="#3d2b3c" stroke-width="1.6"/><g fill="#fffaf0" stroke="#3d2b3c" stroke-width=".9"><rect x="3" y="92" width="20" height="4"/><rect x="2" y="88" width="20" height="4"/><rect x="4" y="84" width="20" height="4"/><rect x="3" y="80" width="20" height="4"/><rect x="2" y="76" width="20" height="4"/></g><rect x="22" y="77" width="7" height="3" fill="#f2a03d" stroke="#3d2b3c" stroke-width=".7"/><text x="13" y="124" text-anchor="middle" font-size="9" fill="#3d2b3c">80 to 95</text>
+  </g>
+  <g transform="translate(122,0)">
+    <path d="M0 100v-7h26v7" fill="none" stroke="#3d2b3c" stroke-width="1.6"/><g fill="#fffaf0" stroke="#3d2b3c" stroke-width=".9"><rect x="3" y="92" width="20" height="4"/><rect x="2" y="88" width="20" height="4"/><rect x="4" y="84" width="20" height="4"/><rect x="3" y="80" width="20" height="4"/><rect x="1" y="76" width="20" height="4" transform="rotate(-4 11 78)"/><rect x="5" y="72" width="20" height="4" transform="rotate(5 15 74)"/><rect x="2" y="68" width="20" height="4" transform="rotate(-7 12 70)"/><rect x="6" y="64" width="20" height="4" transform="rotate(8 16 66)"/></g><rect x="24" y="66" width="7" height="3" fill="#c8553d" stroke="#3d2b3c" stroke-width=".7"/><text x="13" y="124" text-anchor="middle" font-size="9" fill="#3d2b3c">95 and over</text>
+  </g>
+  <text x="80" y="22" text-anchor="middle" font-size="10" fill="#3d2b3c">the in-tray on the desk, by context.used_pct</text>
+  <text x="80" y="36" text-anchor="middle" font-size="9" fill="#7a5a3a">no sample: no tray at all, never an empty one</text>
+</svg>
+<figcaption><b>context in-tray</b> (static)<span><code>context.used_pct</code>, in four steps; it changes only when a new sample is delivered and never drifts</span><i>the percentage itself stays on the gauge beside the desk</i></figcaption>
+</figure>
+</div>
+
+<h2>4. The lobby notice board, and someone passing through</h2>
+<p class="note">Each note is one fixed sentence completed from members the lobby already holds; a note with nothing to say is not pinned. The small line under each note is this mockup's annotation of its source and is not drawn in the product.</p>
+<div class="board" role="img" aria-label="A cork notice board with six pinned notes">
+  <h3>NOTICE BOARD</h3>
+  <div class="pin need" style="--r:-1deg"><small>NEEDS A PERSON</small><strong>bramble, on The Attic, has waited since 14:31</strong>seat clock<em>earliest <code>blocked_since</code> among seats whose <code>render_state</code> is <code>blocked</code></em></div>
+  <div class="pin" style="--r:.8deg;--tack:#4fbf7b"><small>BUSIEST DESK</small><strong>juniper has 5 helpers at work</strong>The Greenhouse<em>greatest <code>subagents_open</code> among <code>working</code> seats</em></div>
+  <div class="pin" style="--r:-.6deg;--tack:#6fa8c9"><small>LONGEST COMMAND</small><strong>moss has had one command running for 41m</strong>The Greenhouse<em>oldest <code>longest_open_call.started_received_at</code>, server clock</em></div>
+  <div class="pin" style="--r:1.2deg;--tack:#b08bd0"><small>FULLEST CONTEXT</small><strong>thistle is at 91.2 % context</strong>The Attic<em>greatest <code>context.used_pct</code> at or over 80</em></div>
+  <div class="pin" style="--r:-.4deg;--tack:#e9a3b4"><small>SINCE THIS BOARD OPENED AT 09:12</small><strong>7 turns finished · 3 agents arrived · 1 left</strong>this browser's own count<em>the deltas this page applied; starts again on reload</em></div>
+  <div class="pin later" style="--r:.5deg"><small>THE LAST 24 HOURS — LATER SLICE</small><strong>212 turns finished · most: pebble, 41 · longest wait for a person: 18m</strong>needs one read-only server answer<em>read from <code>seat_state_transitions</code> and <code>attention_requests</code>; stores nothing new</em></div>
+</div>
+<figure style="margin-top:14px">
+<svg viewBox="0 0 560 150" role="img" aria-label="A creature walks from the front of the lobby to the elevator, under a tag with its name and floor" style="background:#efe3d2">
+  <path d="M0 96H560V150H0z" fill="#d9a877"/><path d="M0 96H560" stroke="#b98055" stroke-width="3"/>
+  <rect x="78" y="22" width="76" height="76" rx="3" fill="#c7a06a" stroke="#3d2b3c" stroke-width="1.6"/><rect x="84" y="30" width="31" height="68" fill="#dfe6ee" stroke="#8fa0b3"/><rect x="117" y="30" width="31" height="68" fill="#dfe6ee" stroke="#8fa0b3"/>
+  <rect x="84" y="6" width="64" height="13" rx="3" fill="#3b2e4a"/><text x="116" y="16" text-anchor="middle" font-size="8" fill="#f4b860" letter-spacing="2">MEZZANINE</text>
+  <g class="pass" style="transform-origin:470px 138px"><g style="color:#7fb069;--gx:-1.6;--gy:0"><use href="#critter" x="470" y="138"/><use href="#arms" x="470" y="138"/></g>
+    <rect x="424" y="42" width="92" height="17" rx="8" fill="#fffaf0" stroke="#3d2b3c"/><text x="470" y="54" text-anchor="middle" font-size="10" fill="#2b2430">clover → The Attic</text></g>
+</svg>
+<figcaption><b>passing through</b> (new edge, once per arrival or departure)<span>a delta that takes a seat anywhere in the building from an empty chair to a character walks that seat's own creature to the elevator; the reverse walks it out</span><i>never an invented passer-by: nobody crosses the lobby unless a seat really arrived or left</i></figcaption>
+</figure>
+
+</main>
+</body>
+</html>
