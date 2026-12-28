@@ -28,6 +28,8 @@
  *                                and the floor totals (`task.ref`, `open_calls`, `subagents_open`,
  *                                `activity.last_received_at`)
  *   fleet totals ............... `fleet.seats_total`, `fleet.seats_live` — NEVER RECOUNTED
+ *   the building line .......... the composed floors, the two totals above, and over every held seat `render_state` and
+ *                                `activity.last_received_at` (§ 4.1)
  *   discrepancy ................ the two above, as the client protocol compares them (§ 4.1,
  *                                AT-D3-15) — worded here, decided and rendered by
  *                                `lobby-screen.js` over `FleetClient#discrepancyState()`
@@ -58,13 +60,13 @@
 
 import { RENDER_STATES, isRenderState } from './render-state.js';
 import { deskDrawsCharacter } from '../desk/task-bubble.js';
-import { DASH, UNRECOGNISED, apiErrorLine, blockedLine } from '../desk/state-words.js';
+import { DASH, GLANCE_STATE, UNRECOGNISED, apiErrorLine, blockedLine, worded } from '../desk/state-words.js';
 import { actionElapsedLine, quietAgeLine } from '../wire/age-readout.js';
 import { clockTime } from '../wire/clock.js';
 import { contextGauge } from '../wire/context-gauge.js';
 import { disagrees } from '../wire/discrepancy-budget.js';
 import { wireMs } from '../wire/duration.js';
-import { isAsking, isStuck } from '../wire/needs-person.js';
+import { countShown, isAsking, isStuck } from '../wire/needs-person.js';
 import { NOT_REPORTED } from '../wire/null-render.js';
 
 /**
@@ -475,27 +477,35 @@ export function attention(seats, seatName, nowMs) {
  * never `subagents[].length`, which is capped (§ 8). OPEN CALLS ARE THE WIRE'S `open_calls`, never a
  * count of `action` objects.
  *
- * *Last activity* is the latest `activity.last_received_at` (server clock) as an age at `nowMs` —
- * absent with no corrected clock — and *no activity yet* where every seat's is null, never *0s*.
+ * *Last activity* is `lastActivity()`'s.
  */
 export function floorTotals(seats, nowMs) {
     const cards = new Set(seats.map((seat) => seat.task?.ref ?? null).filter((ref) => ref !== null)).size;
     const sum = (member) => seats.reduce((n, seat) => n + (Number.isInteger(seat[member]) ? seat[member] : 0), 0);
     const openCalls = sum('open_calls');
     const interns = sum('subagents_open');
-    const latest = pick(seats.filter((seat) => wireMs(seat.activity?.last_received_at) !== null),
-        (a, b) => wireMs(b.activity.last_received_at) - wireMs(a.activity.last_received_at));
-    const lastActivity = quietAgeLine(latest?.activity ?? null, nowMs);
+    const latest = lastActivity(seats, nowMs);
 
     return {
         cards,
         open_calls: openCalls,
         interns,
-        last_activity: lastActivity,
-        text: [counted(cards, 'card'), counted(openCalls, 'open call'), counted(interns, 'intern'), lastActivity]
+        last_activity: latest,
+        text: [counted(cards, 'card'), counted(openCalls, 'open call'), counted(interns, 'intern'), latest]
             .filter((part) => part !== null)
             .join(' · '),
     };
+}
+
+/**
+ * The latest `activity.last_received_at` (server clock) over `seats`, as an age at `nowMs` — absent with no corrected
+ * clock — and *no activity yet* where every seat's is null, never *0s*.
+ */
+function lastActivity(seats, nowMs) {
+    const latest = pick(seats.filter((seat) => wireMs(seat.activity?.last_received_at) !== null),
+        (a, b) => wireMs(b.activity.last_received_at) - wireMs(a.activity.last_received_at));
+
+    return quietAgeLine(latest?.activity ?? null, nowMs);
 }
 
 /**
@@ -562,6 +572,52 @@ export function fleetTotals(fleet) {
     const live = Number.isInteger(fleet?.seats_live) ? String(fleet.seats_live) : NOT_REPORTED;
 
     return `${total} seats · ${live} live`;
+}
+
+/**
+ * § 4.1's building line: *5 floors · 16 agents*, a chip per state over every held seat, and *14 of 16 reporting · last
+ * activity 3s ago*.
+ *
+ * ⛔ THE AGENTS ARE THE WIRE's `fleet.seats_total` AND `fleet.seats_live`, NEVER A COUNT OF `seats` (AT-D3-15): the chips
+ * count what this page holds, so where the two disagree the discrepancy sentence under the line has both to stand on.
+ *
+ * @param {Array<object>} seats every held seat
+ * @param {number|null} floorCount the composed floors, `null` with no layout held, which is then not said
+ * @param {object|null} fleet
+ * @param {number|null} nowMs the corrected clock
+ * @returns {{counts: string, chips: Array<{state: *, recognised: boolean, text: string}>, reporting: string}}
+ */
+export function buildingLine(seats, floorCount, fleet, nowMs) {
+    const { seats_total: total, seats_live: live } = fleet ?? {};
+    const joined = (parts) => parts.filter((part) => part !== null).join(' · ');
+
+    return {
+        counts: joined([
+            floorCount === null ? null : counted(floorCount, 'floor'),
+            Number.isInteger(total) ? counted(total, 'agent') : `agents: ${NOT_REPORTED}`,
+        ]),
+        chips: stateChips(seats).map(glanceChip),
+        reporting: joined([
+            Number.isInteger(total) && Number.isInteger(live) ? `${live} of ${total} reporting` : null,
+            lastActivity(seats, nowMs),
+        ]),
+    };
+}
+
+/** A chip in the glance words the desk's chip says (§ 7.1), its verb agreeing with its count: *1 needs you*, *2 need you*. */
+function glanceChip({ state, count, recognised, text }) {
+    const word = worded(GLANCE_STATE, state, state);
+
+    return { state, recognised, text: recognised ? `${count} ${count === 1 ? word : word.replace(/^needs /, 'need ')}` : text };
+}
+
+/** § 4.1's *3 need a person*, or `null` when none does and while the page's picture is not current (§ 4.4). */
+export function needPersonLine({ picture, needing }) {
+    if (!countShown(picture) || needing.length === 0) {
+        return null;
+    }
+
+    return `${needing.length} ${needing.length === 1 ? 'needs' : 'need'} a person`;
 }
 
 /** § 4.1's count agreement for the ending, in words to nine and in digits past it. */
@@ -703,8 +759,8 @@ export function layoutStatement(failure) {
 }
 
 /**
- * The lobby's statement when its page script could not start (card#12319): said in the building readings and the
- * directory in place of their placeholders, which would otherwise say WAITING for a snapshot that no stream will ever
+ * The lobby's statement when its page script could not start (card#12319): said beside the page's other statements and in
+ * the directory, in place of the placeholders, which would otherwise say WAITING for a snapshot that no stream will ever
  * bring. The cause is the thrown error's own message. Not a § 9 failure render — those are the protocol's, and a
  * lobby that did not start has no protocol running — and its wording is not ratified.
  */
@@ -734,8 +790,8 @@ function unclaimedRooms(snapshot) {
 
 /**
  * The lobby's building summary, from the held population in a snapshot body's shape (`heldBody()`)
- * and the building layout `GET /api/building` answered: the floors, the totals, the stamp and the
- * indicators § 4.1's table names. `lobby-screen.js` adds what the client protocol decides — the
+ * and the building layout `GET /api/building` answered: the floors, the building line, the totals, the stamp and
+ * the indicators § 4.1's table names. `lobby-screen.js` adds what the client protocol decides — the
  * discrepancy, the feed status, the failure renders and the event log — and `main.js` renders the
  * strings and decides none of them.
  *
@@ -767,6 +823,12 @@ export function lobbyModel(snapshot, layout, layoutFailure = null, nowMs = null,
         // there are none, so nothing is labelled as kept.
         layout_kept: layoutFailure !== null && composed !== null ? 'last known layout' : null,
         held,
+        building_line: buildingLine(
+            (snapshot?.installs ?? []).flatMap((install) => install.seats),
+            composed === null ? null : composed.length,
+            snapshot?.fleet ?? null,
+            nowMs,
+        ),
         totals: fleetTotals(snapshot?.fleet),
         stamp: membershipStamp(snapshot?.server_time),
         indicators: indicators(snapshot?.fleet),

@@ -2,7 +2,6 @@
 
 namespace Tests\Feature\Lobby;
 
-use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -20,21 +19,17 @@ use Tests\TestCase;
  * (card#12326 since wired that tool's `starts` row, which loads the page in headless Chromium on every pull request).
  * This test runs the script itself.
  *
- * ⛔ AND WHAT THE PAGE SAYS WHEN IT CANNOT START: the building readings and the directory carry `lobby-model.js`'s
- * `startFailure()` in place of their WAITING placeholders, and the error still reaches the console.
+ * ⛔ AND WHAT THE PAGE SAYS WHEN IT CANNOT START: the statement at the top of the page and the directory carry
+ * `lobby-model.js`'s `startFailure()`, every WAITING placeholder is gone, no health line claims anything, and the error
+ * still reaches the console.
  *
  * ⚠ WHAT A GREEN HERE IS NOT: a layout. The stand-in models ONE browser fact — the un-drawn surface's zero height, as
  * measured in Chromium (the probe's header) — and the real-surface check is `floor-ride.browser.mjs`'s lobby rows.
  */
 class TheLobbyStartsBeforeItsRoomIsDrawnTest extends TestCase
 {
-    use DrivesTheLobbyClient;
     use RefreshDatabase;
-
-    private const PROBE = __DIR__.'/lobby-page-probe.mjs';
-
-    /** A laptop's surface and a phone's, each as the room's style draws it (width by the room's aspect, under 80vh). */
-    private const SURFACES = ['laptop' => ['width' => 1384, 'height' => 692], 'phone' => ['width' => 374, 'height' => 187]];
+    use StartsTheLobbyPage;
 
     public function test_green_the_page_opens_its_stream_and_reads_the_snapshot_with_no_room_drawn(): void
     {
@@ -43,7 +38,7 @@ class TheLobbyStartsBeforeItsRoomIsDrawnTest extends TestCase
         }
     }
 
-    public function test_green_a_lobby_that_cannot_start_says_so_in_its_readings_and_its_directory(): void
+    public function test_green_a_lobby_that_cannot_start_says_so_at_the_top_and_in_its_directory(): void
     {
         // A surface with no area even with the room's style on it: the camera cannot start.
         $run = $this->start(['width' => 0, 'height' => 0]);
@@ -96,11 +91,8 @@ class TheLobbyStartsBeforeItsRoomIsDrawnTest extends TestCase
      */
     private function attention(array $snapshot, ?int $lost = null, ?array $plant = null): array
     {
-        $seat = $snapshot['installs'][0]['seats'][$lost ?? 0];
-        $skipped = static fn (int $n): array => ['install_id' => $seat['install_id'], 'seat_id' => $seat['seat_id'], 'server_time' => $snapshot['server_time'],
-            'at' => $snapshot['server_time'], 'state_version' => $seat['state_version'] + 3 * $n, 'changed' => [], 'patch' => (object) []];
         $run = $this->start(self::SURFACES['laptop'], ['/api/fleet/snapshot' => $snapshot, '/api/building' => null],
-            $lost === null ? [] : ['refused' => ["/api/fleet/seats/{$seat['seat_id']}"], 'deltas' => array_map($skipped, [1, 2, 3])],
+            $lost === null ? [] : $this->losing($snapshot, $lost),
             $plant === null ? null : $this->mutatedModules($plant));
 
         return [$run['title'], $run['attention'], $run['attention_list']];
@@ -163,9 +155,20 @@ class TheLobbyStartsBeforeItsRoomIsDrawnTest extends TestCase
         }
 
         if ($statement === null || $statement['hidden'] !== false || ! str_starts_with($statement['text'], 'the lobby could not start — ')) {
-            $defects[] = 'the readings do not say the lobby could not start';
+            $defects[] = 'the page does not say at its top that the lobby could not start';
         } elseif ($run['threw'] !== null && ! str_contains($statement['text'], $run['threw'])) {
             $defects[] = 'the statement does not carry the cause';
+        }
+
+        // Standing, the pill would say *Connecting…* for as long as the page is open.
+        if ($run['says'][0]['pill'] !== null) {
+            $defects[] = "the health line reads `{$run['says'][0]['pill']}` over a lobby that did not start";
+        }
+
+        foreach (['counts', 'stamp'] as $part) {
+            if ($run['says'][0][$part] !== null) {
+                $defects[] = "the building line still says its {$part} over a lobby that did not start";
+            }
         }
 
         foreach (['feed', 'totals'] as $cell) {
@@ -179,47 +182,5 @@ class TheLobbyStartsBeforeItsRoomIsDrawnTest extends TestCase
         }
 
         return $defects;
-    }
-
-    /**
-     * @param  array{width: int, height: int}  $surface
-     * @param  array<string, array<string, mixed>|null>  $http  the body each path answers with; a read of any other stays pending
-     * @param  array<string, mixed>  $more  the probe's other members
-     * @return array<string, mixed>
-     */
-    private function start(array $surface, array $http = [], array $more = [], ?string $dir = null): array
-    {
-        return $this->probe($more + $this->pageElements() + ['surface' => $surface, 'http' => (object) $http], $dir, self::PROBE);
-    }
-
-    /**
-     * Every id the rendered page declares — the stand-in document's elements — and the ones it ships `hidden`.
-     *
-     * @return array{ids: list<string>, hidden: list<string>}
-     */
-    private function pageElements(): array
-    {
-        $html = $this->actingAs(User::factory()->twoFactorConfirmed()->create())
-            ->get('/dashboard')
-            ->assertOk()
-            ->getContent() ?: '';
-
-        preg_match_all('/<[a-z0-9]+\s[^>]*?\bid="([^"]+)"[^>]*>/i', $html, $m, PREG_SET_ORDER);
-
-        $ids = [];
-        $hidden = [];
-
-        foreach ($m as [$tag, $id]) {
-            $ids[] = $id;
-
-            if (preg_match('/\shidden(?=[\s>\/=])/', $tag) === 1) {
-                $hidden[] = $id;
-            }
-        }
-
-        $this->assertContains('lobby-building', $ids, 'the rendered page declares no #lobby-building — the parse has stopped reading it');
-        $this->assertContains('lobby-start-failure', $hidden, 'the page does not ship its start-failure statement hidden — the parse has stopped reading it');
-
-        return ['ids' => array_values(array_unique($ids)), 'hidden' => array_values(array_unique($hidden))];
     }
 }

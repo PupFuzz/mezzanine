@@ -4,7 +4,8 @@
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ THIS FILE DECIDES NOTHING. The strings it writes come from `lobby-screen.js`'s frame — built over
  * `lobby-model.js`, `../floor/status-strip.js`, `../wire/failure-render.js` and `../wire/ride.js` — and, for the tab's
- * title and the header's list of who needs a person, from `../floor/attention.js` over the page's `FleetClient`; every
+ * title, the header's list of who needs a person and the health line, from `../floor/attention.js` over the page's
+ * `FleetClient` and `../floor/status-strip.js`'s `healthLine()`; every
  * one of those is exercised headlessly under `node`. What IS checked of this layer is that every element
  * id it addresses exists on the page and the reverse, and how it wires the protocol, the camera and the ride
  * (`LobbyPageWiringTest`); the room's paint and the directory's are `building-paint.js`'s and `directory.js`'s, which
@@ -23,10 +24,10 @@
  * ⭐ THE ROOM, THE DIRECTORY AND THE CAMERA (§ 4.1, § 4.5). `#lobby-building` is the drawing surface — a clipping
  * drawing only while the room is drawn (`building-scene.js`'s `surfaceStyle()`) — and `#lobby-room` the camera's layer
  * in it: the room's drawing (`building-paint.js`'s `roomDrawing()`) and, while the room is drawn and the board's fitted
- * face is not under § 12's *Directory dock width*, the directory's box at the board's rect and the readings' box under
- * it, all moved and scaled by the camera's one transform, their text shrunk on a small board. Under the bound — a phone,
- * or a window far smaller than a laptop's — the boxes dock in the page's flow under the surface. Where the boxes stand, their `data-home` and the surface's `touch-action` are
- * `directory.js`'s `dockingEntry()`'s alone, which this file calls on every paint (decision 72). The
+ * face is not under § 12's *Directory dock width*, the directory's box at the board's rect, moved and scaled by the
+ * camera's one transform, its text shrunk on a small board. Under the bound — a phone, or a window far smaller than a
+ * laptop's — the directory docks in the page's flow under the surface. Where it stands, its `data-home` and the
+ * surface's `touch-action` are `directory.js`'s `dockingEntry()`'s alone, which this file calls on every paint (decision 72). The
  * camera hook, `view()`, is the one place a camera is shown — fit, wheel, pinch, key, drag, every glide step, resize —
  * and it calls `directory.js`'s `showDirectory()`, the one writer of the directory's counter-scale, on every camera it
  * shows and never from a render. The wheel, the drag, the pinch, the keys, the zoom buttons and *Fit the lobby* are
@@ -58,11 +59,13 @@ import { ridePage } from '../wire/ride-page.js';
 import { attentionTitle } from '../wire/needs-person.js';
 import { attentionEntries, attentionNow } from '../floor/attention.js';
 import { cabTheme, loadHousePalette, paintCab } from '../floor/cab-paint.js';
+import { healthPaint } from '../floor/health-paint.js';
+import { healthLine } from '../floor/status-strip.js';
 import { startLobbyScreen } from './lobby-screen.js';
-import { startFailure } from './lobby-model.js';
+import { needPersonLine, startFailure } from './lobby-model.js';
 import { lobbyScene, surfaceStyle } from './building-scene.js';
 import { paintRoom, roomDrawing, themeRoomCab } from './building-paint.js';
-import { dockingEntry, renderDirectory, showDirectory } from './directory.js';
+import { chipSpans, dockingEntry, renderDirectory, showDirectory } from './directory.js';
 import { moreBelow } from './directory-more.js';
 
 /**
@@ -96,14 +99,13 @@ const timers = { after: (ms, fire) => window.setTimeout(fire, ms), cancel: (id) 
 const building = el('lobby-building');
 const layer = el('lobby-room');
 const directoryBox = el('lobby-directory');
-const readingsBox = el('lobby-readings');
 const scene = lobbyScene();
 
 /**
- * THE DOCKING ENTRY (§ 4.1, decision 72) — the one writer of where the two boxes stand, their `data-home` and the
+ * THE DOCKING ENTRY (§ 4.1, decision 72) — the one writer of where the directory stands, its `data-home` and the
  * surface's `touch-action`, re-asked on every paint, every resize and every change of the page's text size.
  */
-const dock = dockingEntry(window, document, { building, layer, boxes: [[directoryBox, scene.directory], [readingsBox, scene.readings]], scene });
+const dock = dockingEntry(window, document, { building, layer, boxes: [[directoryBox, scene.directory]], scene });
 
 /** The button under the plaques' list that says what the list holds below its edge (§ 4.1), re-read on every paint of them. */
 const showMore = moreBelow(window, document, el('lobby-floors'), el('lobby-floors-more'));
@@ -113,7 +115,7 @@ const showMore = moreBelow(window, document, el('lobby-floors'), el('lobby-floor
  * camera frames the room at.
  *
  * ⛔ WHILE THE ROOM IS NOT DRAWN THE SURFACE HAS NO SIZE OF ITS OWN, so it is measured under the drawn style and put
- * back (card#12319). Un-drawn, `#lobby-building` holds only the empty camera's layer — the two boxes flow after it
+ * back (card#12319). Un-drawn, `#lobby-building` holds only the empty camera's layer — the directory flows after it
  * (card#12187) — and `surfaceStyle(null)` gives it no height, so it measures ZERO high in every browser at every
  * window size; and `wire/camera.js` rightly refuses a surface with no area. Read as it stood, the page's first read —
  * the screen's camera, before any snapshot — threw, and the lobby never opened its stream. Both writes are in this
@@ -179,6 +181,9 @@ const { show, glideTo, current } = cameraView(view);
 const writeAttention = attentionTitle(document);
 const servedTitle = document.title;
 
+/** The health line (§ 5.5): the header's pill, its readings' tones and the problems under the header. */
+const writeHealth = healthPaint(document, 'the lobby page', 'lobby');
+
 /** The ride of the frame the page last painted — what the departing page's `pageswap` rule reads (§ 4.5). */
 let lastFrame = null;
 
@@ -188,7 +193,7 @@ const room = roomDrawing(document, () => cab.act(screen.ride()));
 /** The phase the room's window was last painted at, threaded through `paintRoom()`. */
 let painted = null;
 
-/** The room, the directory's and the readings' boxes for one frame — every member set either way. */
+/** The room and the directory's box for one frame — every member set either way. */
 function paintScene(frame) {
     const drawn = frame.scene !== null;
 
@@ -197,12 +202,12 @@ function paintScene(frame) {
         ? { position: 'relative', width: `${scene.extent.w}px`, height: `${scene.extent.h}px`, transformOrigin: '0 0' }
         : { position: '', width: '', height: '', transformOrigin: '' });
 
-    // Where the boxes stand — on the board, docked, or flowing with no room drawn — over the surface as just styled.
+    // Where the directory stands — on the board, docked, or flowing with no room drawn — over the surface as just styled.
     dock.place(drawn);
 
     room.art.style.display = drawn ? 'block' : 'none';
     // The layer's record that the room is drawn, which a browser tool waits on (`tools/design/floor-ride.browser.mjs`);
-    // no style reads it — the boxes' colours are keyed on their own `data-home`.
+    // no style reads it — the directory's colours are keyed on its own `data-home`.
     layer.toggleAttribute('data-drawn', drawn);
 
     if (drawn) {
@@ -223,16 +228,63 @@ function composedFloors(frame) {
     return frame.summary === null || frame.summary.floors.length === 0 ? null : frame.summary.floors;
 }
 
+/** The chips the building line shows, as written: their elements are replaced only when what they say changes. */
+let chipsWritten = '[]';
+
+/** The building line (§ 4.1), written on change: the figures of the held picture, and who needs a person as `attention` answered. */
+function paintBuildingLine({ building_line: line, stamp }, attention) {
+    const chips = JSON.stringify(line.chips);
+
+    sayIn(el('lobby-counts'), line.counts);
+    sayIn(el('lobby-needing'), needPersonLine(attention));
+
+    if (chips !== chipsWritten) {
+        el('lobby-chips').replaceChildren(...chipSpans(document, line.chips));
+        el('lobby-chips').hidden = line.chips.length === 0;
+        chipsWritten = chips;
+    }
+
+    sayIn(el('lobby-reporting'), line.reporting);
+    sayIn(el('lobby-stamp'), stamp);
+}
+
+/**
+ * What the page says of this instant: whether its picture is current, and who needs a person. One answer, read once, for
+ * the health line, the tab's title, the header's list and the building line, so they change together (§ 4.4) — on every
+ * paint, and on every 1 s tick, since a picture goes out of date with no message to say so.
+ */
+function paintNow(frame) {
+    const attention = attentionNow(client, clock.now());
+
+    writeHealth(healthLine({
+        feed: client.feed,
+        fleet: client.fleet,
+        strip: frame.strip,
+        picture: attention.picture,
+        last_read: client.membershipAsOf,
+        discrepancy: frame.discrepancy,
+        layout_failure: frame.summary?.layout_statement ?? null,
+        // The floor's three: the lobby draws no room map, no 3-D floor and no desk art.
+        map_failed: false,
+        undrawn: false,
+        art_failed: false,
+    }));
+    writeAttention(servedTitle, attention.picture, attentionEntries(attention.needing, composedFloors(frame),
+        (floor, seatId) => `${floor.href}/${encodeURIComponent(seatId)}`));
+
+    if (frame.summary !== null) {
+        paintBuildingLine(frame.summary, attention);
+    }
+}
+
 /** One lobby frame onto the page. */
 function paint(frame) {
     lastFrame = frame;
 
+    paintNow(frame);
+
     // § 5.5 / § 4.1: the feed status with the resync count beside it — this page's own connection.
     say('lobby-feed', `feed: ${frame.strip.feed}`);
-    const attention = attentionNow(client, clock.now());
-
-    writeAttention(servedTitle, attention.picture, attentionEntries(attention.needing, composedFloors(frame),
-        (floor, seatId) => `${floor.href}/${encodeURIComponent(seatId)}`));
     say('lobby-resyncs', frame.strip.resyncs);
 
     // § 9 F4/F5, F6/F7 and F8 — the failure renders, the floor page's words for the lobby too.
@@ -248,8 +300,9 @@ function paint(frame) {
     // § 4.1: the disagreement, rendered rather than resolved by picking a winner.
     say('lobby-discrepancy', frame.discrepancy);
 
-    // § 5.5's record: this client's own narration, newest first.
+    // § 5.5's record: this client's own narration, newest first, and the readings' link to it once it holds a line.
     list('lobby-log', [...frame.event_log]);
+    el('lobby-log-link').hidden = frame.event_log.length === 0;
 
     // The surface is a drawing that clips only while the room is drawn — applied BEFORE `surface()` is read below,
     // because that style is what can change the surface's own measured size.
@@ -277,7 +330,6 @@ function paint(frame) {
         say('lobby-layout-kept', summary.layout_kept);
 
         el('lobby-totals').textContent = summary.totals;
-        el('lobby-stamp').textContent = summary.stamp;
 
         // Three indicators plus § 5.3's ingest recency, each into its OWN element — D2 § 8.2.4's "no aggregate rolls
         // three health facts into one" held by the shape of the page.
@@ -314,13 +366,13 @@ const cab = ridePage({
 });
 
 /** The placeholders that say the page is WAITING — for the stream, or for the fleet snapshot it brings. */
-const WAITING = ['lobby-feed', 'lobby-resyncs', 'lobby-totals', 'lobby-store', 'lobby-derivation', 'lobby-sweep', 'lobby-ingest', 'lobby-stamp'];
+const WAITING = ['lobby-counts', 'lobby-stamp', 'lobby-feed', 'lobby-resyncs', 'lobby-totals', 'lobby-store', 'lobby-derivation', 'lobby-sweep', 'lobby-ingest'];
 
 /**
  * ⛔ A LOBBY THAT CANNOT START SAYS SO, AND NEVER WAITS (card#12319). The screen — its camera included — is built
  * before the stream is opened, so a throw there leaves no stream and no render, and every placeholder would say
- * *waiting for the fleet snapshot* for as long as the page is open. The building readings and the directory say
- * instead that the lobby could not start, and why (`lobby-model.js`'s `startFailure()`); the error is re-thrown, so
+ * *waiting for the fleet snapshot* for as long as the page is open. The statement at the top of the page and the directory
+ * say instead that the lobby could not start, and why (`lobby-model.js`'s `startFailure()`); the error is re-thrown, so
  * the console carries it as well.
  */
 function cannotStart(error) {
@@ -352,7 +404,7 @@ try {
     throw error;
 }
 
-// The room's drawing stands first in the camera's layer, under the directory's and the readings' boxes.
+// The room's drawing stands first in the camera's layer, under the directory's box.
 layer.prepend(room.art);
 
 // § 4.5 (card#12039): the cab's drawing, its button popup and the room's cab in the house theme's elevator palette.
@@ -369,13 +421,14 @@ if (rideArrival !== null) {
     screen.arriveByRide(rideArrival);
 }
 
-// § 2.5's 1 s tick (`wire/age-readout.js`'s ticker, its second page): the directory's ages and its long-call threshold
-// re-read at the corrected clock, nothing drained, no camera moved.
+// § 2.5's 1 s tick (`wire/age-readout.js`'s ticker, its second page): the ages, the directory's long-call threshold and
+// whether the picture is still current, re-read at the corrected clock, nothing drained, no camera moved.
 startAgeTicker(client, clock, window, () => {
     const frame = screen.tickView();
 
     if (frame !== null) {
         lastFrame = frame;
+        paintNow(frame);
         paintDirectory(frame);
     }
 });

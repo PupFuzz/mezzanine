@@ -7,20 +7,11 @@
  */
 
 import { arrange } from '../wire/arrange.js';
-import { pictureIn } from '../wire/page-element.js';
+import { pictureIn, sayIn } from '../wire/page-element.js';
 import { grouped } from '../desk/roster.js';
 
 /** A card's words, in reading order; each but the dot holds the row's member of its name. */
 const PARTS = ['dot', 'name', 'chip', 'task', 'doing', 'age', 'flags'];
-
-/** Text into an element, written only when it changed, the element hidden while there is none. */
-export function write(node, text) {
-    if (node.textContent !== (text ?? '')) {
-        node.textContent = text ?? '';
-    }
-
-    node.hidden = (text ?? '') === '';
-}
 
 /** A card's parts, new and in their places inside `card`. */
 export function cardParts(document, card) {
@@ -52,12 +43,12 @@ export function writeCard(card, parts, row, pictureOf) {
     card.dataset.tier = row.tier;
     card.dataset.state = row.state;
     pictureIn(parts.face, pictureOf(row.face));
-    write(parts.name, row.name);
-    write(parts.chip, row.chip);
-    write(parts.task, row.task);
-    write(parts.doing, row.doing);
-    write(parts.age, row.age);
-    write(parts.flags, row.flags.join(' · '));
+    sayIn(parts.name, row.name);
+    sayIn(parts.chip, row.chip);
+    sayIn(parts.task, row.task);
+    sayIn(parts.doing, row.doing);
+    sayIn(parts.age, row.age);
+    sayIn(parts.flags, row.flags.join(' · '));
 }
 
 /**
