@@ -3420,14 +3420,9 @@ function maybeRespawnFlusher(spool, configPathUsed) {
   } catch (e) { return false; }
 }
 
-function spoolBuckets(spool) {
-  try { return fs.readdirSync(spool).filter((f) => /^\d{10}\.jsonl$/.test(f)).sort(); }
-  catch (e) { return []; }
-}
-
 function spoolBytes(spool) {
   let total = 0;
-  for (const f of spoolBuckets(spool)) { try { total += fs.statSync(path.join(spool, f)).size; } catch (e) { /* raced away */ } }
+  for (const f of listBuckets(spool)) { try { total += fs.statSync(path.join(spool, f)).size; } catch (e) { /* raced away */ } }
   return total;
 }
 
@@ -3440,7 +3435,7 @@ function spoolBytes(spool) {
 function enforceSpoolBoundFromHook(spool, atMs, config, sites) {
   if (spoolBytes(spool) <= K.SPOOL_BYTES) return;
   const cur = utcBucket(atMs);
-  const buckets = spoolBuckets(spool);
+  const buckets = listBuckets(spool);
   const oldest = buckets[0];
   if (!oldest || oldest.slice(0, 10) === cur) { count('spool_overflow_deferred'); return; }
   if (atMs < bucketEndMs(oldest.slice(0, 10)) + K.BUCKET_GRACE_MS) { count('spool_overflow_deferred'); return; }
@@ -4108,13 +4103,13 @@ function enforceSpoolBounds(spool, state, atMs, sites, cfg) {
     for (const e of Object.values(state.sites)) delete e.cursors[b];
     delete state.disposed[b];
   };
-  for (const f of spoolBuckets(spool)) {
+  for (const f of listBuckets(spool)) {
     const b = f.slice(0, 10);
     if (atMs - bucketEndMs(b) > K.RESIDENCY_MS && deletableBucket(b, atMs)) drop(f);
   }
   let guard = 0;
   while (spoolBytes(spool) > K.SPOOL_BYTES && guard++ < 64) {
-    const buckets = spoolBuckets(spool);
+    const buckets = listBuckets(spool);
     const oldest = buckets[0];
     if (!oldest || !deletableBucket(oldest.slice(0, 10), atMs)) { count('spool_overflow_deferred'); break; }
     drop(oldest);
@@ -4130,7 +4125,7 @@ function enforceSpoolBounds(spool, state, atMs, sites, cfg) {
  * nothing counts it, because nothing was lost. The site whose fingerprint it carries delivers it. */
 function collectPending(spool, entry, siteName, fingerprint, limit) {
   const items = [];
-  const buckets = spoolBuckets(spool);
+  const buckets = listBuckets(spool);
   for (const f of buckets) {
     const b = f.slice(0, 10);
     const from = entry.cursors[b] || 0;
@@ -4223,7 +4218,7 @@ function advanceOf(items, upTo) {
 /* Apply an advance map to a site's cursors — for buckets STILL ON DISK: a bucket dropped while a request
  * spanning it was out earns no cursor entry, because there is nothing left for the cursor to describe. */
 function applyAdvance(spool, entry, adv) {
-  const onDisk = new Set(spoolBuckets(spool).map((f) => f.slice(0, 10)));
+  const onDisk = new Set(listBuckets(spool).map((f) => f.slice(0, 10)));
   for (const [b, off] of Object.entries(adv)) if (onDisk.has(b)) entry.cursors[b] = Math.max(entry.cursors[b] || 0, off);
 }
 
@@ -4633,7 +4628,7 @@ function configFingerprint(cfg, site) {
 /* What is behind ONE SITE'S cursor (§ 6.14's `spool_lag_events` and `oldest_unsent_age_s`, per site). */
 function spoolLag(spool, entry) {
   let lines = 0, oldest = null;
-  for (const f of spoolBuckets(spool)) {
+  for (const f of listBuckets(spool)) {
     const b = f.slice(0, 10);
     const from = entry.cursors[b] || 0;
     try {
@@ -4704,7 +4699,7 @@ function buildHeartbeat(cfg, spool, state, ix, site, entry, selftest, declaratio
     data: {
       uptime_s: Math.max(0, Math.round((atMs - Date.parse(state.started_at)) / 1000)),
       spool_bytes: Math.min(spoolBytes(spool), K.SPOOL_BYTES),
-      spool_files: Math.min(spoolBuckets(spool).length, 400),
+      spool_files: Math.min(listBuckets(spool).length, 400),
       spool_lag_events: lag.lines,
       oldest_unsent_age_s: lag.oldest ? Math.max(0, Math.round((atMs - Date.parse(lag.oldest)) / 1000)) : null,
       last_hook_at: state.last_hook_at || null,
