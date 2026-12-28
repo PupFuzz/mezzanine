@@ -73,7 +73,7 @@ const lazy = (name) => require(name);
 const REPORTER_VERSION = '0.11.4';
 const SCHEMA_VERSION = 1;
 
-/* ── Every number, from § 14 and the section that derives it ──────────────────────────────── */
+/* ── Every number this file uses, from § 14 and the section that derives it ──────────────────────────────── */
 const K = {
   EVENT_CAP: 4096,               // § 4.4 one serialized event
   DESCRIPTOR_CAP: 200,           // § 7.4
@@ -536,7 +536,7 @@ function readCaFile(config) {
  * and the heartbeat never carries a value the ingest would refuse — one over-bound name would cost
  * its whole 200-event batch (§ 12.4). What says it is wrong is `protocol_agent_name_in_roster`,
  * which FAILS, with the value named in the `selftest` subcommand's `detail` and nowhere else: not on
- * the wire, and not in the seat's log. */
+ * the wire, and not in the seat's log. `key` is the config key: `roundtable_agent_name` is read by the same rule. */
 function declaredName(cfg, key) {
   const v = cfg[key];
   return typeof v === 'string' && AGENT_NAME_RE.test(v) ? v : null;
@@ -616,16 +616,7 @@ function resolveDeclaration(cfg) {
   return { name, check: 'disagreed', role: null, roster_role: null, roster: site.path, via: site.via, error: null, roster_names: roster.names, malformed: null };
 }
 
-/* ── The declared ROUNDTABLE name, and its check (§ 3.1's *`roundtable_agent_name`*, card#12239) ─────
- * The same declaration as the protocol agent name above, one key over: the identity this seat posts
- * under on the fleet's cross-install coordination repository. The same four states, the same bound and
- * the same malformed-declares-nothing rule, checked against a DIFFERENT key of the SAME config — that
- * config's `cross_project.identity`, read through `rosterSite()`'s one resolution order. Resolved with
- * the protocol name, at flusher start and on `selftest`, never per flush.
- *
- * `unchecked` when no config is readable, or the readable one carries no `cross_project` block (or
- * one with no string `identity`): this box knows of no roundtable to compare against, which is not a
- * disagreement. Never throws. */
+/* A readable config's `cross_project.identity`, or null and why it is not there. */
 function readCrossProjectIdentity(file) {
   let doc;
   try { doc = JSON.parse(fs.readFileSync(file, 'utf8')); }
@@ -636,6 +627,16 @@ function readCrossProjectIdentity(file) {
   return { identity: cp.identity, error: null };
 }
 
+/* ── The declared ROUNDTABLE name, and its check (§ 3.1's *`roundtable_agent_name`*, card#12239) ─────
+ * The same declaration as the protocol agent name above, one key over: the identity this seat posts
+ * under on the fleet's cross-install coordination repository. The same four states, the same bound and
+ * the same malformed-declares-nothing rule, checked against a DIFFERENT key of the SAME config — that
+ * config's `cross_project.identity`, read through `rosterSite()`'s one resolution order. Resolved with
+ * the protocol name, at flusher start and on `selftest`, never per flush.
+ *
+ * `unchecked` when no config is readable, or the readable one carries no `cross_project` block (or
+ * one with no string `identity`): this box knows of no roundtable to compare against, which is not a
+ * disagreement. Never throws. */
 function resolveRoundtable(cfg) {
   const name = declaredName(cfg, 'roundtable_agent_name');
   // Present and not a valid declaration: it declares nothing, the seat keeps reporting, and `rt_name_ok`
