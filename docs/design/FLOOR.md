@@ -11905,7 +11905,8 @@ pull request.*
   into `leaving`; and a page that comes back in any phase has no ride, so its elevator answers the next press.
 - **GREEN — the arrival:** the first scene enters `arriving` with its clock at that render and the leaves drawn
   at its start, the clock starts again when that scene is painted and revealed, so a repaint places the leaves from
-  the reveal however long the first paint took, and `arrived()` ends it; a first scene under the sign-in prompt enters nothing. The frame drawn while the
+  the reveal however long the first paint took, and `arrived()` ends it; a first scene under the sign-in prompt
+  enters nothing. The frame drawn while the
   layout is pending and the frames drawn before the art answers leave the flag, and a failed layout or a first scene after
   the flag's expiry enters nothing; on the floor this is checked by eye.
 - **GREEN — the painter, the panel and the reader:** the elevator is a named, focusable button over its surround
@@ -12092,7 +12093,8 @@ and back, and the doors held half open on each page showing the view the stop ow
   fact, no motion — for `lobby`, and the stop's floor (`drawFloorView()`) for `office`, each clipped to the doorway,
   and `LOBBY_VIEW` equals [§ 12](#12-every-number-and-where-it-comes-from)'s *Lobby view* row.
 - **GREEN — the arrival:** the lobby page entered by a ride enters `arriving` on its first drawn room with its
-  leaves open and closing, and the hold ends on that room — on nothing else; a lobby under
+  leaves open and closing, and the hold ends on that room — on nothing else; a room painted again during the fade
+  draws new leaves placed at the phase's elapsed time, so the doors still start one fade after the reveal; a lobby under
   [§ 9](#9-failure-paths-and-their-observables) F17 draws its room, lists its installs unclaimed, and its cab
   offers *Lobby* alone.
 - **GREEN — no fact:** the lobby's animation log is A17 rows alone with and without the ride's acts; no
