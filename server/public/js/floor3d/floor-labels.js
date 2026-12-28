@@ -1,11 +1,11 @@
 /**
  * THE 3-D FLOOR's LABELS — every label the floor world carries (`floor/floor-world.js`'s `labels`: per desk its name,
- * status, chip, facts and bubble), as an HTML element `CSS2DRenderer` positions over the canvas at its anchor.
+ * status, chip, facts and bubble, and what stands on it), as an HTML element `CSS2DRenderer` positions over the canvas at its anchor.
  * `docs/design/plan-13033-stage2-3d-floor.md` § 3.9 (card#13033 stage 2 slice 4).
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ DOCUMENT ORDER IS READING ORDER, ON EVERY RENDER: the desks in `readingOrder()` (`floor3d/label-cull.js`, the
- * cull's order too) and within a desk name, status, chip, facts, bubble — the world's order. `CSS2DRenderer` appends an
+ * cull's order too) and within a desk name, status, chip, facts, bubble, props — the world's order. `CSS2DRenderer` appends an
  * element only when it is not already a child of its container, so every element is INSERTED here at its index before
  * the render that would append it, and a desk that arrives later (a fetched seat, a displacement) is inserted at its
  * index the same way, never appended at the end. A screen reader therefore hears the floor in one order whatever the
@@ -29,6 +29,11 @@
  * through, but stays in its place in the document, so the accessibility tree is unchanged and its box is still measured
  * on the next frame. A culled name that takes the keyboard's focus is shown.
  *
+ * ⛔ A PROP IS A DRAWING, NOT WORDS (the pennant a waiting desk stands, `floor/desk-layout.js`): its element holds the
+ * prop's frames as images, `data-frame` naming the one shown, stepped by the held loop it moves on (`step()`), its still
+ * wherever that loop does not run. It is hidden from the accessibility tree, the status and the chip saying in words what it
+ * stands for, and it takes no part in the cull: it is never culled, and it hides no label.
+ *
  * ⛔ A11's BADGE FADES IN ON THE FACTS LABEL (plan § 3.5's A11 row): while the world carries an A11 row in flight for a
  * desk, its facts label's badge line runs one fade over the row's frames from the instant the paint read (its
  * `elapsed_ms` in the past) — a CSS animation, so it draws no frame of the canvas — once per row; under reduced motion
@@ -49,13 +54,14 @@
 import { CSS2DObject } from '../vendor/three/examples/jsm/renderers/CSS2DRenderer.js';
 import { anchorPoint } from '../floor/floor-world.js';
 import { cullOverlaps, readingOrder } from './label-cull.js';
-import { ELEVATOR_NAME, onPress } from '../floor/cab-paint.js';
+import { loopAt } from './clip-clock.js';
+import { ELEVATOR_NAME, onPress, svgUri } from '../floor/cab-paint.js';
 
 /** Which labels win a contended place on the stage, first to last: every desk's name, then its status, chip, bubble, facts. */
 const PRIORITY = Object.freeze(['name', 'status', 'chip', 'bubble', 'facts']);
 
-/** A label's id among the held ones: its desk's key and its kind, as one map key. */
-const idOf = (label) => JSON.stringify([label.key, label.kind]);
+/** A label's id among the held ones: its desk's key, its kind and, for a prop, which one, as one map key. */
+const idOf = (label) => JSON.stringify([label.key, label.kind, label.prop ?? null]);
 
 /** The middle of a desk's slab, on the floor. */
 export const middleOf = (slab) => ({ x: (slab.left + slab.right) / 2, z: (slab.back + slab.front) / 2 });
@@ -86,11 +92,14 @@ function linesOf(label) {
  * @param {HTMLElement} container
  * @param {object} group the scene's `Group` the label objects stand in
  * @param {{select: function(string): void, link: function(string): string,
- *          focused: function({x: number, z: number}, string): void, ride: function(): void}} hooks
+ *          focused: function({x: number, z: number}, string): void, ride: function(): void,
+ *          failed: function(list<string>): void}} hooks
  *        open a desk's panel, the desk's drill-down URL, a control taking the keyboard's focus — the point on the floor it
- *        stands over and what it is (a desk's seat, the elevator) — and the elevator's press
+ *        stands over and what it is (a desk's seat, the elevator) — the elevator's press, and § 9 F14's report of a prop with no drawing
+ * @param {{characters: object|null, props: object|null}} art the character tree, whose per-key offset a prop steps from,
+ *        and the props' drawings (`resources/floor/acts.js`)
  */
-export function floorLabels(container, group, { select, link, focused, ride }) {
+export function floorLabels(container, group, { select, link, focused, ride, failed }, { characters, props }) {
     const document = container.ownerDocument;
     /** `idOf()` → `{ object, element, lines, desk, kind }` */
     const held = new Map();
@@ -141,6 +150,27 @@ export function floorLabels(container, group, { select, link, focused, ride }) {
             });
         }
 
+        if (label.kind === 'prop') {
+            const drawing = props?.ACT_PROPS[label.prop] ?? null;
+
+            element.setAttribute('aria-hidden', 'true');
+            element.dataset.prop = label.prop;
+            element.dataset.frame = '0';
+
+            if (drawing === null) {
+                failed([label.asset]);
+            } else {
+                element.append(...drawing.frames.map((_, i) => {
+                    const img = document.createElement('img');
+
+                    img.src = svgUri(props.propDocument(drawing, i));
+                    img.alt = '';
+
+                    return img;
+                }));
+            }
+        }
+
         const object = new CSS2DObject(element);
 
         // the point of its box the world stands on the anchor's point (`PIN`)
@@ -148,7 +178,7 @@ export function floorLabels(container, group, { select, link, focused, ride }) {
 
         group.add(object);
 
-        return { object, element, lines: null, desk, kind: label.kind, raised: null, anchor: label.anchor };
+        return { object, element, lines: null, desk, kind: label.kind, raised: null, anchor: label.anchor, animation: null };
     };
 
     const write = (entry, label) => {
@@ -259,7 +289,12 @@ export function floorLabels(container, group, { select, link, focused, ride }) {
 
                 entry.desk = desk;
                 entry.anchor = label.anchor;
-                write(entry, label);
+
+                if (label.kind === 'prop') {
+                    entry.animation = label.animation;
+                } else {
+                    write(entry, label);
+                }
 
                 if (label.kind === 'facts') {
                     raise(entry, label, raises.get(label.key));
@@ -281,10 +316,33 @@ export function floorLabels(container, group, { select, link, focused, ride }) {
             }
         },
 
+        /**
+         * Every prop's drawing `since` ms after the paint that drew it: its loop's frame while the loop it moves on runs, else
+         * its still. Answers the ms to the next step, or `null` when none moves.
+         */
+        step(since) {
+            let next = null;
+
+            for (const { kind, element, desk, animation } of held.values()) {
+                if (kind !== 'prop') {
+                    continue;
+                }
+
+                const at = animation?.motion === true && characters !== null && element.childElementCount > 0
+                    ? loopAt(characters, desk.key, animation, element.childElementCount, since)
+                    : { frame: 0, next: null };
+
+                element.dataset.frame = String(at.frame);
+                next = at.next === null ? next : Math.min(next ?? Infinity, at.next);
+            }
+
+            return next;
+        },
+
         /** The overlap cull over the labels the last render drew (the header's rule). */
         cull() {
             const origin = container.getBoundingClientRect();
-            const drawn = order.filter((id) => held.get(id).element.style.display !== 'none');
+            const drawn = order.filter((id) => held.get(id).kind !== 'prop' && held.get(id).element.style.display !== 'none');
             const boxes = new Map(drawn.map((id) => {
                 const r = held.get(id).element.getBoundingClientRect();
 

@@ -19,7 +19,10 @@ export function pageElement(document, page, id) {
     return node;
 }
 
-/** Text into an element, written only when it changed, the element hidden when there is none. */
+/**
+ * Text into an element, written only when it changed, so an element painted on every tick is not read aloud again; the
+ * element is hidden when there is none.
+ */
 export function sayIn(node, text) {
     if (node.textContent !== (text ?? '')) {
         node.textContent = text ?? '';

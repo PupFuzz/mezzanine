@@ -309,7 +309,7 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
 
     /**
      * One frame at `now`: the controls, the clamp, the cut-away, the bodies and their walkers' shade, the room's moving
-     * parts, the birds and the fish, drawn; when the next one is needed — the soonest any of them asks for.
+     * parts, the birds, the desks' props and the fish, drawn; when the next one is needed — the soonest any of them asks for.
      */
     const draw = (now) => {
         if (!alive) {
@@ -322,7 +322,7 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
         clamp();
 
         const tweening = room.cutaway(now, camera.position, controls.target);
-        const waits = [bodies.place(now), room.place(now), transients.place(now), swimStep(now)].filter((n) => n !== null);
+        const waits = [bodies.place(now), room.place(now), transients.place(now), labels?.step(now - paintAt) ?? null, swimStep(now)].filter((n) => n !== null);
 
         // a walker's shade under its body where this frame placed it
         shade.follow(bodies.foot);
@@ -510,7 +510,8 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
                     wake();
                 },
                 ride: hooks.ride,
-            });
+                failed: hooks.failed,
+            }, { characters: art.characters, props: art.props });
 
             /**
              * The scene a paint was asked for before the kit's kind map answered: the room is drawn whole, so until the

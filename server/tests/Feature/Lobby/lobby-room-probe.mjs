@@ -240,7 +240,6 @@ if (payload.dock !== undefined) {
     const building = new Box('building');
     const layer = new Box('layer');
     const directory = new Box('directory');
-    const readings = new Box('readings');
     let probe = null;
     const observed = [];
     const win = {
@@ -250,16 +249,14 @@ if (payload.dock !== undefined) {
     };
     const doc = { createElement: (name) => { probe = new Box(name); return probe; } };
 
-    section.append(building, directory, readings);
+    section.append(building, directory);
     building.append(layer);
     directory.append(new Box('face'));
-    readings.append(new Box('face'));
     directory.setAttribute('data-home', 'flow');
-    readings.setAttribute('data-home', 'flow');
     moves.count = 0;
 
     const scene = lobbyScene();
-    const entry = dockingEntry(win, doc, { building, layer, boxes: [[directory, scene.directory], [readings, scene.readings]], scene });
+    const entry = dockingEntry(win, doc, { building, layer, boxes: [[directory, scene.directory]], scene });
     const homeOf = (box) => (box.parentElement === layer ? 'layer' : box.parentElement === section ? 'page' : 'elsewhere');
     const steps = [];
     let drawn = false;
@@ -284,13 +281,11 @@ if (payload.dock !== undefined) {
 
         steps.push({
             step,
-            homes: [directory, readings].map(homeOf),
-            order: section.children.filter((c) => c === directory || c === readings).map((c) => c.name),
+            stands: homeOf(directory),
             after_surface: section.children.indexOf(directory) === section.children.indexOf(building) + 1,
-            data_home: [directory, readings].map((b) => b.getAttribute('data-home')),
-            face_transform: [directory, readings].map((b) => b.firstElementChild.style.transform ?? null),
-            face_size: [directory, readings].map((b) => [b.firstElementChild.style.width ?? null, b.firstElementChild.style.height ?? null]),
-            box_position: [directory, readings].map((b) => b.style.position ?? null),
+            data_home: directory.getAttribute('data-home'),
+            face_transform: directory.firstElementChild.style.transform ?? null,
+            face_size: [directory.firstElementChild.style.width ?? null, directory.firstElementChild.style.height ?? null],
             touch_action: building.style.touchAction ?? null,
             moves: moves.count - before,
             entry_home: entry.home(),
