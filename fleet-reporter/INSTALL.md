@@ -762,9 +762,10 @@ config and its profile before it probes, which is the check; with neither, on an
 **Upgrading**: one artifact serves every seat, so a run for any one seat installs it, then checks every seat's flusher
 and restarts each that still runs the previous build. That run re-applies its own seat's hooks, to-do key and
 supervisor entry only: an update whose `UPDATES.md` row names `hooks` or `supervisor` needs a run for each seat, from
-its profile or with `--seat <seat_id>`. A run from a profile that holds no seat refuses, listing the account's seats,
-unless `--seat` names one. `holder` reads every seat's lock and `restart` restarts every seat, unless `--seat` names
-one.
+its profile or with `--seat <seat_id>`. A run from a profile that holds no seat refuses unless `--seat` names one:
+from a profile of its own it lists the account's seats, and from `~/.claude`, whose seat is the account's first
+whether or not it is installed, it names `--token-file`, as on an account with no seat. `holder` reads every seat's
+lock and `restart` restarts every seat, unless `--seat` names one.
 
 **Uninstalling one seat**: `node install.js --uninstall --seat <seat_id>` (below).
 

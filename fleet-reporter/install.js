@@ -322,11 +322,8 @@ function renderShipping(input) {
  * compare a room. Every caller tells the forms apart by `version === 1` alone. */
 const V3_KEYS = ['token', 'ingest_url', 'seat_id'];
 const V2_KEYS = [...V3_KEYS, 'install_id'];
-function parseTokenFile(bytes) {
-  const text = Buffer.isBuffer(bytes) ? bytes.toString('utf8') : String(bytes);
-  if (text.includes('\r')) refuse('the token file holds a carriage return (it went through an editor or a terminal on the way)');
-  if (FILE_TOKEN.test(text)) return { version: 1, token: text.replace(/\n$/, '') };
-  if (text === '' || text === '\n') refuse('the token file is empty');
+/* The `<key> <value>` lines of a v2 or v3 file as one object, each key known and given once. */
+function tokenFilePairs(text) {
   const lines = (text.endsWith('\n') ? text.slice(0, -1) : text).split('\n');
   const got = {};
   lines.forEach((l, i) => {
@@ -336,6 +333,10 @@ function parseTokenFile(bytes) {
     if (Object.prototype.hasOwnProperty.call(got, m[1])) refuse(`the token file carries ${m[1]} more than once`);
     got[m[1]] = m[2];
   });
+  return got;
+}
+/* Every key a v3 file must carry, and each value's shape. Returns whether the file is v2. */
+function checkTokenFileValues(got) {
   for (const k of V3_KEYS) if (!Object.prototype.hasOwnProperty.call(got, k)) refuse(`the token file carries no ${k} line`);
   if (!TOKEN_RE.test(got.token)) refuse('the token file\'s token is not mzn_ and 43 base64url characters');
   let u = null;
@@ -347,6 +348,15 @@ function parseTokenFile(bytes) {
   const v2 = Object.prototype.hasOwnProperty.call(got, 'install_id');
   if (v2 && !SLUG_INSTALL.test(got.install_id)) refuse('the token file\'s install_id fails D1 § 3.1\'s ^[a-z0-9][a-z0-9-]{1,31}$');
   if (!SLUG_SEAT.test(got.seat_id)) refuse('the token file\'s seat_id fails D1 § 3.1\'s ^[a-z0-9][a-z0-9-]{1,47}$');
+  return v2;
+}
+function parseTokenFile(bytes) {
+  const text = Buffer.isBuffer(bytes) ? bytes.toString('utf8') : String(bytes);
+  if (text.includes('\r')) refuse('the token file holds a carriage return (it went through an editor or a terminal on the way)');
+  if (FILE_TOKEN.test(text)) return { version: 1, token: text.replace(/\n$/, '') };
+  if (text === '' || text === '\n') refuse('the token file is empty');
+  const got = tokenFilePairs(text);
+  const v2 = checkTokenFileValues(got);
   return { version: v2 ? 2 : 3, token: got.token, ingest_url: got.ingest_url, seat_id: got.seat_id };
 }
 
@@ -389,6 +399,104 @@ const TRANSPORT = ['ingest_url', 'token', 'ca_file', 'proxy_url'];
 const SEAT_OPTS = ['seat', 'spool', 'agent', 'wrapped', 'descriptors', 'boardUser', 'boardBase'];
 const WRITE_MODES = ['', 'add-site', 'set-token', 'remove-site', 'set-descriptors', 'board', 'wrapped', 'light'];
 
+/* The options every mode is held to before the config is looked at: the mode, the path, `--ca-file`, the board pair,
+ * then the descriptors. */
+function checkWriteOptions(o, mode) {
+  if (!WRITE_MODES.includes(mode)) refuse(`writeConfig: mode must be one of ${WRITE_MODES.filter(Boolean).join(', ')}, or none: NOTHING WRITTEN`);
+  if (!o.config) refuse('writeConfig needs the config path: NOTHING WRITTEN');
+  if (o.caFile !== undefined && o.caFile !== null && !path.isAbsolute(o.caFile)) refuse('--ca-file must be an absolute path (D1 § 3.1): NOTHING WRITTEN');
+  if (['', 'board'].includes(mode)) checkBoardOptions(o);
+  if (['', 'set-descriptors'].includes(mode) && o.descriptors !== undefined && !['full', 'paths', 'none'].includes(o.descriptors)) {
+    refuse('descriptors must be full, paths or none: NOTHING WRITTEN');
+  }
+}
+function checkBoardOptions(o) {
+  if (!o.boardUser !== !o.boardBase) refuse('the board user and the board base are a pair: both or neither: NOTHING WRITTEN');
+  if (o.boardUser && !(Number.isInteger(Number(o.boardUser)) && Number(o.boardUser) >= 1 && Number(o.boardUser) <= 4294967295)) {
+    refuse('the board user must be a positive integer board user id: NOTHING WRITTEN');
+  }
+}
+const siteOf = (o, name, url, token) => ({ name, ingest_url: url, token, ca_file: o.caFile || null, proxy_url: null });
+function freshConfig(o) {
+  for (const k of ['seat', 'url', 'spool']) if (!o[k]) refuse(`a fresh config needs ${k}: NOTHING WRITTEN`);
+  if (!TOKEN_RE.test(o.token || '')) refuse('the token is not mzn_ and 43 base64url characters: NOTHING WRITTEN');
+  if (exists(o.config)) refuse(`${o.config} already exists, and a fresh install writes only a config that does not: NOTHING WRITTEN`);
+  return {
+    seat_id: o.seat, spool_dir: o.spool,
+    wrapped_statusline: o.wrapped || null, protocol_agent_name: o.agent || null,
+    descriptors: o.descriptors || 'full', enabled: true,
+    ...(o.boardUser ? { board_user_id: Number(o.boardUser), board_api_base: o.boardBase } : {}),
+    sites: [siteOf(o, o.siteName || 'default', o.url, o.token)],
+  };
+}
+/* A single-site file's transport keys moved into one entry of `sites`. */
+function liftSingleSite(c, o) {
+  if ('sites' in c) return;
+  const lifted = { name: o.liftName || 'default' };
+  for (const k of TRANSPORT) { lifted[k] = k in c ? c[k] : null; delete c[k]; }
+  c.sites = [lifted];
+}
+/* Where `o.siteName` is in the file's `sites`, refused by name when it is not there. */
+function siteIndex(c, o) {
+  const names = c.sites.map((x) => (x && typeof x.name === 'string' ? x.name : '<unnamed>'));
+  const at = names.indexOf(o.siteName);
+  if (at < 0) refuse(`${o.siteName} is not a site in ${o.config}, whose sites are: ${names.join(', ')}: NOTHING WRITTEN`);
+  return at;
+}
+/* What each mode but the fresh one changes in the config `c`, which is `sites`-form by then. */
+const CHANGES = {
+  'add-site': (c, o) => {
+    if (!o.siteName) refuse('add-site needs a site name: NOTHING WRITTEN');
+    if (!o.url) refuse('add-site needs the site\'s ingest URL: NOTHING WRITTEN');
+    if (!TOKEN_RE.test(o.token || '')) refuse('the token is not mzn_ and 43 base64url characters: NOTHING WRITTEN');
+    c.sites.push(siteOf(o, o.siteName, o.url, o.token));
+  },
+  'set-token': (c, o) => {
+    for (const k of ['url', 'caFile']) if (o[k] !== undefined) refuse(`${k} is given, and set-token changes one token and nothing else: NOTHING WRITTEN`);
+    if (!TOKEN_RE.test(o.token || '')) refuse('the token is not mzn_ and 43 base64url characters: NOTHING WRITTEN');
+    c.sites[siteIndex(c, o)].token = o.token;
+  },
+  'remove-site': (c, o) => {
+    const at = siteIndex(c, o);
+    if (c.sites.length === 1) refuse('the last site: uninstall instead: NOTHING WRITTEN');
+    c.sites.splice(at, 1);
+  },
+  'set-descriptors': (c, o) => {
+    if (o.descriptors === undefined) refuse('set-descriptors needs full, paths or none: NOTHING WRITTEN');
+    c.descriptors = o.descriptors;
+  },
+  board: (c, o) => {
+    delete c.board_user_id; delete c.board_api_base;
+    if (o.boardUser) { c.board_user_id = Number(o.boardUser); c.board_api_base = o.boardBase; }
+  },
+  wrapped: (c, o) => { c.wrapped_statusline = o.wrapped || null; },
+  light: (c, o) => { if (o.light) c.light_hooks = true; else delete c.light_hooks; },
+};
+function changedConfig(o, mode) {
+  if (['add-site', 'set-token', 'remove-site'].includes(mode)) {
+    for (const k of SEAT_OPTS) if (o[k] !== undefined) refuse(`${k} is given, and ${mode} takes the seat's keys from the file: NOTHING WRITTEN`);
+  }
+  if (!exists(o.config)) refuse(`${mode} changes a config that exists, and ${o.config} does not: NOTHING WRITTEN`);
+  let c;
+  try { c = JSON.parse(fs.readFileSync(o.config, 'utf8')); } catch (err) { refuse(`cannot read ${o.config} as JSON (${err.code || 'not JSON'}): NOTHING WRITTEN`); }
+  if (!c || typeof c !== 'object' || Array.isArray(c)) refuse(`${o.config} is not a JSON object: NOTHING WRITTEN`);
+  liftSingleSite(c, o);
+  if (!Array.isArray(c.sites)) refuse(`${o.config}'s sites is not an array: NOTHING WRITTEN`);
+  CHANGES[mode](c, o);
+  return c;
+}
+/* The result validated, written and reported. */
+function commitConfig(o, mode, platform, c) {
+  const text = JSON.stringify(c, null, 2) + '\n';
+  const errs = reporter().allConfigErrors(reporter().parseConfig(text));
+  if (errs.length) { for (const x of errs) warn('config error: ' + x); refuse('the result does not validate: NOTHING WRITTEN'); }
+  if (mode === '') ownerOnlyDir(platform, path.dirname(o.config));
+  if (!reporter().atomicWrite(o.config, text, { sync: true })) refuse(`could not write ${o.config}: NOTHING WRITTEN`);
+  say(`wrote ${o.config} (${permOf(platform, o.config)})` + (['add-site', 'set-token', 'remove-site'].includes(mode) ? ', sites: ' + c.sites.map((x) => x.name).join(', ') : ''));
+  if (mode === 'set-token') say('token replaced: ' + o.siteName);
+  return { config: c };
+}
+
 /* THE CONFIG WRITER — the runbook's `write-config.js` as a function (D6 § 3.1). A fresh install (`mode` '')
  * writes D1 § 3.1's multi-site form with one site, and refuses a config that exists. Every other mode reads
  * the config, lifts a single-site file into `sites` under `liftName` (default `default`), changes one thing,
@@ -399,81 +507,9 @@ const WRITE_MODES = ['', 'add-site', 'set-token', 'remove-site', 'set-descriptor
 function writeConfig(o) {
   const mode = o.mode || '';
   const platform = o.platform || process.platform;
-  if (!WRITE_MODES.includes(mode)) refuse(`writeConfig: mode must be one of ${WRITE_MODES.filter(Boolean).join(', ')}, or none: NOTHING WRITTEN`);
-  if (!o.config) refuse('writeConfig needs the config path: NOTHING WRITTEN');
-  if (o.caFile !== undefined && o.caFile !== null && !path.isAbsolute(o.caFile)) refuse('--ca-file must be an absolute path (D1 § 3.1): NOTHING WRITTEN');
-  if (['', 'board'].includes(mode)) {
-    if (!o.boardUser !== !o.boardBase) refuse('the board user and the board base are a pair: both or neither: NOTHING WRITTEN');
-    if (o.boardUser && !(Number.isInteger(Number(o.boardUser)) && Number(o.boardUser) >= 1 && Number(o.boardUser) <= 4294967295)) {
-      refuse('the board user must be a positive integer board user id: NOTHING WRITTEN');
-    }
-  }
-  if (['', 'set-descriptors'].includes(mode) && o.descriptors !== undefined && !['full', 'paths', 'none'].includes(o.descriptors)) {
-    refuse('descriptors must be full, paths or none: NOTHING WRITTEN');
-  }
-  const siteOf = (name, url, token) => ({ name, ingest_url: url, token, ca_file: o.caFile || null, proxy_url: null });
-  let c, text;
-  if (mode === '') {
-    for (const k of ['seat', 'url', 'spool']) if (!o[k]) refuse(`a fresh config needs ${k}: NOTHING WRITTEN`);
-    if (!TOKEN_RE.test(o.token || '')) refuse('the token is not mzn_ and 43 base64url characters: NOTHING WRITTEN');
-    if (exists(o.config)) refuse(`${o.config} already exists, and a fresh install writes only a config that does not: NOTHING WRITTEN`);
-    c = {
-      seat_id: o.seat, spool_dir: o.spool,
-      wrapped_statusline: o.wrapped || null, protocol_agent_name: o.agent || null,
-      descriptors: o.descriptors || 'full', enabled: true,
-      ...(o.boardUser ? { board_user_id: Number(o.boardUser), board_api_base: o.boardBase } : {}),
-      sites: [siteOf(o.siteName || 'default', o.url, o.token)],
-    };
-  } else {
-    if (['add-site', 'set-token', 'remove-site'].includes(mode)) {
-      for (const k of SEAT_OPTS) if (o[k] !== undefined) refuse(`${k} is given, and ${mode} takes the seat's keys from the file: NOTHING WRITTEN`);
-    }
-    if (!exists(o.config)) refuse(`${mode} changes a config that exists, and ${o.config} does not: NOTHING WRITTEN`);
-    try { c = JSON.parse(fs.readFileSync(o.config, 'utf8')); } catch (err) { refuse(`cannot read ${o.config} as JSON (${err.code || 'not JSON'}): NOTHING WRITTEN`); }
-    if (!c || typeof c !== 'object' || Array.isArray(c)) refuse(`${o.config} is not a JSON object: NOTHING WRITTEN`);
-    if (!('sites' in c)) {
-      const lifted = { name: o.liftName || 'default' };
-      for (const k of TRANSPORT) { lifted[k] = k in c ? c[k] : null; delete c[k]; }
-      c.sites = [lifted];
-    }
-    if (!Array.isArray(c.sites)) refuse(`${o.config}'s sites is not an array: NOTHING WRITTEN`);
-    const names = c.sites.map((x) => (x && typeof x.name === 'string' ? x.name : '<unnamed>'));
-    if (mode === 'add-site') {
-      if (!o.siteName) refuse('add-site needs a site name: NOTHING WRITTEN');
-      if (!o.url) refuse('add-site needs the site\'s ingest URL: NOTHING WRITTEN');
-      if (!TOKEN_RE.test(o.token || '')) refuse('the token is not mzn_ and 43 base64url characters: NOTHING WRITTEN');
-      c.sites.push(siteOf(o.siteName, o.url, o.token));
-    } else if (mode === 'set-token') {
-      for (const k of ['url', 'caFile']) if (o[k] !== undefined) refuse(`${k} is given, and set-token changes one token and nothing else: NOTHING WRITTEN`);
-      if (!TOKEN_RE.test(o.token || '')) refuse('the token is not mzn_ and 43 base64url characters: NOTHING WRITTEN');
-      const at = names.indexOf(o.siteName);
-      if (at < 0) refuse(`${o.siteName} is not a site in ${o.config}, whose sites are: ${names.join(', ')}: NOTHING WRITTEN`);
-      c.sites[at].token = o.token;
-    } else if (mode === 'remove-site') {
-      const at = names.indexOf(o.siteName);
-      if (at < 0) refuse(`${o.siteName} is not a site in ${o.config}, whose sites are: ${names.join(', ')}: NOTHING WRITTEN`);
-      if (c.sites.length === 1) refuse('the last site: uninstall instead: NOTHING WRITTEN');
-      c.sites.splice(at, 1);
-    } else if (mode === 'set-descriptors') {
-      if (o.descriptors === undefined) refuse('set-descriptors needs full, paths or none: NOTHING WRITTEN');
-      c.descriptors = o.descriptors;
-    } else if (mode === 'board') {
-      delete c.board_user_id; delete c.board_api_base;
-      if (o.boardUser) { c.board_user_id = Number(o.boardUser); c.board_api_base = o.boardBase; }
-    } else if (mode === 'wrapped') {
-      c.wrapped_statusline = o.wrapped || null;
-    } else if (mode === 'light') {
-      if (o.light) c.light_hooks = true; else delete c.light_hooks;
-    }
-  }
-  text = JSON.stringify(c, null, 2) + '\n';
-  const errs = reporter().allConfigErrors(reporter().parseConfig(text));
-  if (errs.length) { for (const x of errs) warn('config error: ' + x); refuse('the result does not validate: NOTHING WRITTEN'); }
-  if (mode === '') ownerOnlyDir(platform, path.dirname(o.config));
-  if (!reporter().atomicWrite(o.config, text, { sync: true })) refuse(`could not write ${o.config}: NOTHING WRITTEN`);
-  say(`wrote ${o.config} (${permOf(platform, o.config)})` + (['add-site', 'set-token', 'remove-site'].includes(mode) ? ', sites: ' + c.sites.map((x) => x.name).join(', ') : ''));
-  if (mode === 'set-token') say('token replaced: ' + o.siteName);
-  return { config: c };
+  checkWriteOptions(o, mode);
+  const c = mode === '' ? freshConfig(o) : changedConfig(o, mode);
+  return commitConfig(o, mode, platform, c);
 }
 
 // ── owner-only: mode bits on POSIX, the ACL on Windows ─────────────────────────────────────────────────
@@ -744,17 +780,7 @@ function lockHolder(T) {
   const pid = held.pid;
   const stale = (what) => ({ held, live: false, why: `flusher.lock names pid ${pid}, ${what}: the lock is stale` });
   if (!alive(pid)) return stale('which is not running');
-  // Linux, a lock that carries the flusher's own start ticks (written by 0.6.0 on): the kernel's counter on both
-  // sides, so it must match EXACTLY, with no slack, and no wall-clock step can move either side (review round 3).
-  if (T.platform === 'linux' && held.start_ticks !== undefined) {
-    const ticks = reporter().procStartTicks(pid);
-    if (!Number.isSafeInteger(held.start_ticks) || ticks === null) {
-      if (!alive(pid)) return stale('which is not running');
-      refuse(`flusher.lock names live pid ${pid} with ${ticks === null ? 'a /proc start this step cannot read' : 'a start_ticks that is not a whole number'}, so a flusher cannot be told from a reused pid: check pid ${pid} yourself, stop it if it is the reporter's flusher, delete ${lockPath(T)}, and run again: NOTHING SENT`);
-    }
-    if (ticks !== held.start_ticks) return stale(`which began at tick ${ticks} since boot, not the lock's ${held.start_ticks}, so it is a reused pid`);
-    return { held, live: true };
-  }
+  if (T.platform === 'linux' && held.start_ticks !== undefined) return lockHolderByTicks(T, held, stale);
   // Otherwise — macOS, Windows, and a Linux lock a pre-0.6.0 flusher wrote — the lock's started_at against the
   // process's start, within START_SLACK_MS.
   const startedAt = Date.parse(held.started_at), began = processStartMs(T, pid);
@@ -763,6 +789,19 @@ function lockHolder(T) {
     refuse(`flusher.lock names live pid ${pid} with ${Number.isFinite(startedAt) ? 'a process start this step cannot read' : 'no usable started_at'}, so a flusher cannot be told from a reused pid: check pid ${pid} yourself, stop it if it is the reporter's flusher, delete ${lockPath(T)}, and run again: NOTHING SENT`);
   }
   if (began > startedAt + START_SLACK_MS) return stale(`which began ${new Date(began).toISOString()}, after the lock's started_at ${held.started_at}, so it is a reused pid`);
+  return { held, live: true };
+}
+/* Linux, a lock that carries the flusher's own start ticks: the kernel's counter on both sides, so it must match
+ * EXACTLY, with no slack, and no wall-clock step can move either side. `stale` is `lockHolder`'s answer for a lock
+ * that names no flusher. */
+function lockHolderByTicks(T, held, stale) {
+  const pid = held.pid;
+  const ticks = reporter().procStartTicks(pid);
+  if (!Number.isSafeInteger(held.start_ticks) || ticks === null) {
+    if (!alive(pid)) return stale('which is not running');
+    refuse(`flusher.lock names live pid ${pid} with ${ticks === null ? 'a /proc start this step cannot read' : 'a start_ticks that is not a whole number'}, so a flusher cannot be told from a reused pid: check pid ${pid} yourself, stop it if it is the reporter's flusher, delete ${lockPath(T)}, and run again: NOTHING SENT`);
+  }
+  if (ticks !== held.start_ticks) return stale(`which began at tick ${ticks} since boot, not the lock's ${held.start_ticks}, so it is a reused pid`);
   return { held, live: true };
 }
 /* The bound a stop waits, derived from the installed artifact's own constants (the runbook's derivation). */
@@ -948,28 +987,37 @@ function wireHooks(settings, platform, js, set, config, light) {
   const seat = { platform, js, configArg: config || null };
   refuseOtherSeat(s, seat, 'settings.json');
   const added = [], changed = [];
-  for (const { hook, matcher } of set) {
-    const canonical = light ? light(hook) : hookCommand(platform, js, 'hook ' + hook, seat.configArg);
-    const settled = (cmd) => (light ? cmd === canonical : !parseReporterCommand(cmd).light && isCanonicalForm(platform, cmd));
-    if (s.hooks[hook] !== undefined && !Array.isArray(s.hooks[hook])) refuse(`hooks.${hook} in settings.json is not an array: NOTHING WRITTEN`);
-    const list = (s.hooks[hook] = s.hooks[hook] || []);
-    let found = false;
-    const emptied = new Set();
-    for (const e of list) {
-      if (!e || !Array.isArray(e.hooks)) continue;
-      const had = e.hooks.length;
-      e.hooks = e.hooks.filter((x) => {
-        if (!x || !isReporterCommand(platform, js, x.command, 'hook ' + hook)) return true;
-        if (found) { changed.push(hook + ' (a second entry removed)'); return false; }
-        found = true;
-        if (!settled(x.command)) { x.command = canonical; changed.push(hook + (light ? ' (light)' : ' (rewritten in the canonical form)')); }
-        return true;
-      });
-      if (had && !e.hooks.length) emptied.add(e);
-    }
-    s.hooks[hook] = list.filter((e) => !emptied.has(e));
-    if (!found) { s.hooks[hook].push({ matcher, hooks: [{ type: 'command', command: canonical }] }); added.push(hook); }
+  for (const entry of set) wireOneHook(s, seat, entry, light, added, changed);
+  dropUnusedHooks(s, set, platform, js, changed);
+  return { settings: s, added, changed };
+}
+/* One hook of the set wired in `s`: its reporter entry kept, rewritten or added, and a second one removed. What it
+ * did goes on `added` or `changed`. */
+function wireOneHook(s, seat, { hook, matcher }, light, added, changed) {
+  const { platform, js } = seat;
+  const canonical = light ? light(hook) : hookCommand(platform, js, 'hook ' + hook, seat.configArg);
+  const settled = (cmd) => (light ? cmd === canonical : !parseReporterCommand(cmd).light && isCanonicalForm(platform, cmd));
+  if (s.hooks[hook] !== undefined && !Array.isArray(s.hooks[hook])) refuse(`hooks.${hook} in settings.json is not an array: NOTHING WRITTEN`);
+  const list = (s.hooks[hook] = s.hooks[hook] || []);
+  let found = false;
+  const emptied = new Set();
+  for (const e of list) {
+    if (!e || !Array.isArray(e.hooks)) continue;
+    const had = e.hooks.length;
+    e.hooks = e.hooks.filter((x) => {
+      if (!x || !isReporterCommand(platform, js, x.command, 'hook ' + hook)) return true;
+      if (found) { changed.push(hook + ' (a second entry removed)'); return false; }
+      found = true;
+      if (!settled(x.command)) { x.command = canonical; changed.push(hook + (light ? ' (light)' : ' (rewritten in the canonical form)')); }
+      return true;
+    });
+    if (had && !e.hooks.length) emptied.add(e);
   }
+  s.hooks[hook] = list.filter((e) => !emptied.has(e));
+  if (!found) { s.hooks[hook].push({ matcher, hooks: [{ type: 'command', command: canonical }] }); added.push(hook); }
+}
+/* The reporter's entries for a hook outside `set` taken out of `s`. */
+function dropUnusedHooks(s, set, platform, js, changed) {
   for (const hook of Object.keys(s.hooks)) {
     if (set.some((x) => x.hook === hook) || !Array.isArray(s.hooks[hook])) continue;
     const kept = entriesWithoutReporter(s.hooks[hook], platform, js);
@@ -977,7 +1025,6 @@ function wireHooks(settings, platform, js, set, config, light) {
     if (kept.length) s.hooks[hook] = kept; else delete s.hooks[hook];
     changed.push(hook + ' (removed: the reporter does not use this hook)');
   }
-  return { settings: s, added, changed };
 }
 /* One hook's list with every reporter command taken out, and every entry that held only those. */
 function entriesWithoutReporter(list, platform, js) {
@@ -1001,6 +1048,40 @@ function withoutReporter(settings, platform, js) {
   return s;
 }
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+/* `before` and `after` without the reporter's entries and without the keys `may` names. */
+function strippedForCompare(before, after, platform, js, may) {
+  const a = withoutReporter(before, platform, js), b = withoutReporter(after, platform, js);
+  if (may.statusLine !== undefined) { delete a.statusLine; delete b.statusLine; }
+  if (may.todo) {
+    for (const x of [a, b]) if (x.env && typeof x.env === 'object') { delete x.env[TODO_KEY]; if (!Object.keys(x.env).length) delete x.env; }
+  }
+  return [a, b];
+}
+/* This one and the next three each add to `bad` what they find wrong in `after`: a key `may` names changed to
+ * something the step does not write, or a reporter command in another form. */
+function statusLineChange(before, after, platform, js, may, bad) {
+  if (may.statusLine !== undefined && after.statusLine && !same(after.statusLine, before.statusLine)) {
+    const c = after.statusLine.command;
+    if (!(isReporterCommand(platform, js, c, 'statusline') || c === may.statusLine)) bad.push('statusLine changed to something other than the reporter or the wrapped command');
+  }
+}
+const todoKeyOf = (settings) => (settings.env && Object.prototype.hasOwnProperty.call(settings.env, TODO_KEY) ? settings.env[TODO_KEY] : undefined);
+function todoSetChange(before, after, bad) {
+  const had = before.env && Object.prototype.hasOwnProperty.call(before.env, TODO_KEY);
+  const now = todoKeyOf(after);
+  if (had ? now !== before.env[TODO_KEY] : now !== '1') bad.push(`env.${TODO_KEY} may only be ADDED, as "1": a value already there is the user's`);
+}
+function todoRemoveChange(before, after, bad) {
+  const now = todoKeyOf(after);
+  if (now !== undefined && now !== (before.env || {})[TODO_KEY]) bad.push(`env.${TODO_KEY} may only be removed`);
+}
+function canonicalChange(after, platform, js, bad) {
+  for (const h of Object.keys(after.hooks || {})) {
+    for (const e of after.hooks[h] || []) for (const x of (e && e.hooks) || []) {
+      if (x && isReporterCommand(platform, js, x.command) && !parseReporterCommand(x.command).light && !isCanonicalForm(platform, x.command)) bad.push(`hook ${h}: a reporter entry is not in the canonical form`);
+    }
+  }
+}
 /* THE PRESERVED-KEYS COMPARISON (`check-preserved.js`, as a function): with the reporter's own entries taken
  * out of both, the two files are equal, apart from the keys the step names in `may` — `statusLine` (only to
  * the reporter's command, or back to the wrapped one) and `env.CLAUDE_CODE_ENABLE_TODO_TOOLS`. Every reporter
@@ -1008,30 +1089,12 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 function checkPreserved(before, after, platform, js, may) {
   may = may || {};
   const bad = [];
-  const a = withoutReporter(before, platform, js), b = withoutReporter(after, platform, js);
-  if (may.statusLine !== undefined) { delete a.statusLine; delete b.statusLine; }
-  if (may.todo) {
-    for (const x of [a, b]) if (x.env && typeof x.env === 'object') { delete x.env[TODO_KEY]; if (!Object.keys(x.env).length) delete x.env; }
-  }
+  const [a, b] = strippedForCompare(before, after, platform, js, may);
   for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) if (!same(a[k], b[k])) bad.push(k === 'hooks' ? 'an existing hook entry was removed, reordered or rewritten' : `top-level key ${k} changed`);
-  if (may.statusLine !== undefined && after.statusLine && !same(after.statusLine, before.statusLine)) {
-    const c = after.statusLine.command;
-    if (!(isReporterCommand(platform, js, c, 'statusline') || c === may.statusLine)) bad.push('statusLine changed to something other than the reporter or the wrapped command');
-  }
-  if (may.todo === 'set') {
-    const had = before.env && Object.prototype.hasOwnProperty.call(before.env, TODO_KEY);
-    const now = after.env && Object.prototype.hasOwnProperty.call(after.env, TODO_KEY) ? after.env[TODO_KEY] : undefined;
-    if (had ? now !== before.env[TODO_KEY] : now !== '1') bad.push(`env.${TODO_KEY} may only be ADDED, as "1": a value already there is the user's`);
-  }
-  if (may.todo === 'remove') {
-    const now = after.env && Object.prototype.hasOwnProperty.call(after.env, TODO_KEY) ? after.env[TODO_KEY] : undefined;
-    if (now !== undefined && now !== (before.env || {})[TODO_KEY]) bad.push(`env.${TODO_KEY} may only be removed`);
-  }
-  for (const h of Object.keys(after.hooks || {})) {
-    for (const e of after.hooks[h] || []) for (const x of (e && e.hooks) || []) {
-      if (x && isReporterCommand(platform, js, x.command) && !parseReporterCommand(x.command).light && !isCanonicalForm(platform, x.command)) bad.push(`hook ${h}: a reporter entry is not in the canonical form`);
-    }
-  }
+  statusLineChange(before, after, platform, js, may, bad);
+  if (may.todo === 'set') todoSetChange(before, after, bad);
+  if (may.todo === 'remove') todoRemoveChange(before, after, bad);
+  canonicalChange(after, platform, js, bad);
   if (bad.length) refuse('NOT PRESERVED:\n  ' + bad.join('\n  ') + '\nNOTHING WRITTEN');
 }
 /* settings.json through the reporter's atomicWrite, beside `realpath`'s answer, so a symlinked file stays a
@@ -1357,6 +1420,20 @@ function groupMembers(gid) {
     return [...out].sort();
   } catch (e) { return null; }
 }
+/* Whether the file at `p` could be read through its group bit, and through its other bit. */
+function posixReach(p, st) {
+  const chain = [];
+  for (let d = path.dirname(path.resolve(p)); ; d = path.dirname(d)) { chain.push(fs.statSync(d)); if (d === path.dirname(d)) break; }
+  // A group member traverses an ancestor through its group bit or its other bit, whichever applies to it, so
+  // either counts: the comparison errs toward the warning.
+  const groupReach = (st.mode & 0o040) && chain.every((d) => d.mode & 0o011);
+  const otherReach = (st.mode & 0o004) && chain.every((d) => d.mode & 0o001);
+  return { groupReach, otherReach };
+}
+/* The other accounts here that can log in, or null when they are not enumerable. */
+function loginAccounts() {
+  try { return fs.readFileSync('/etc/passwd', 'utf8').split('\n').map((l) => l.split(':')).filter((f) => f.length > 6 && Number(f[2]) >= 1000 && f[0] !== os.userInfo().username && !/nologin|false$/.test(f[6])).map((f) => f[0]); } catch (e) { return null; }
+}
 /* Who other than this account could have read the file: per principal, over the file and its directory chain
  * (POSIX: the file's read bit and every ancestor's traverse bit for group and for other); on Windows the
  * file's foreign ACEs. Returns null when nobody could. */
@@ -1365,18 +1442,12 @@ function reachability(T, p, st) {
     const r = aclCheck([p]);
     return r.ok ? null : { principals: 'foreign ACEs: ' + (r.foreign.join(', ') || r.lines.join('; ')) };
   }
-  const chain = [];
-  for (let d = path.dirname(path.resolve(p)); ; d = path.dirname(d)) { chain.push(fs.statSync(d)); if (d === path.dirname(d)) break; }
-  // A group member traverses an ancestor through its group bit or its other bit, whichever applies to it, so
-  // either counts: the comparison errs toward the warning.
-  const groupReach = (st.mode & 0o040) && chain.every((d) => d.mode & 0o011);
-  const otherReach = (st.mode & 0o004) && chain.every((d) => d.mode & 0o001);
+  const { groupReach, otherReach } = posixReach(p, st);
   if (!groupReach && !otherReach) return null;
   const parts = [];
   if (groupReach) { const m = groupMembers(st.gid); parts.push('group: ' + (m === null ? 'its members are not enumerable here' : m.length ? m.join(', ') : 'none')); } else parts.push('group: none');
   if (otherReach) {
-    let others = null;
-    try { others = fs.readFileSync('/etc/passwd', 'utf8').split('\n').map((l) => l.split(':')).filter((f) => f.length > 6 && Number(f[2]) >= 1000 && f[0] !== os.userInfo().username && !/nologin|false$/.test(f[6])).map((f) => f[0]); } catch (e) { others = null; }
+    const others = loginAccounts();
     parts.push('other: ' + (others === null ? 'any account on this machine (not enumerable here)' : others.length ? others.join(', ') : 'none found'));
   } else parts.push('other: none');
   return { principals: parts.join('; ') };
@@ -1584,6 +1655,36 @@ const refusalSummary = (l) => {
   return m ? `${m[1]} ${m[2]} ${m[3]}` : 'a line in no marker shape';
 };
 
+/* A site's accepted batches in the state `st`, 0 when it has no entry there. */
+function acceptedCount(st, s) {
+  const e = st && st.sites && s.name && Object.prototype.hasOwnProperty.call(st.sites, s.name) ? st.sites[s.name] : null;
+  return (e && e.counters && e.counters.batches_ok) || 0;
+}
+/* A batch accepted DURING the run: `batches_ok` above its value at the start, or below it but not zero — the
+ * flusher replaced the site's entry during the run and counted again from nothing, so every batch it now
+ * counts came after the start. Equal is not judged arrived: a replaced entry that has counted exactly the
+ * old total cannot be told from an entry that counted nothing, and the next heartbeat (K.HEARTBEAT_MS)
+ * settles it inside the wait. A baseline that could not be read is named, and the total judged alone. */
+function arrivedSince(base, s, ok) {
+  const b = base.sites ? (base.sites[s.name] || 0) : null;
+  const arrived = b === null ? ok > 0 : ok > b || (ok > 0 && ok < b);
+  const counted = b === null ? `${base.unknown}, so a batch accepted before the run counts too` : `batches_ok ${b} at the run's start, ${ok} now`;
+  return { arrived, counted };
+}
+/* One site judged against the run's baseline: its output line, and `refused`, `arrived` or `waiting`. */
+function siteArrival(ctx, spool, st, base, s) {
+  const name = s.name || 'sites[' + s.index + ']';
+  const ok = acceptedCount(st, s);
+  const file = 'REJECTED.' + s.name + '.txt';
+  const rej = s.name ? rejectedSince(ctx.atStart.rejected, path.join(spool, file)) : { fresh: [], held: 0 };
+  const earlier = rej.held ? ` (${file} holds ${rej.held} refusal line(s) from before this run, not judged)` : '';
+  const { arrived, counted } = arrivedSince(base, s, ok);
+  if (rej.fresh.length) {
+    return { verdict: 'refused', line: `${name}: a batch was REFUSED during this run, the latest ${refusalSummary(rej.fresh[rej.fresh.length - 1])}; ${file} in ${spool} holds every refusal` + earlier };
+  }
+  if (arrived) return { verdict: 'arrived', line: `${name}: a batch accepted during this run (${counted}): events arrive` + earlier };
+  return { verdict: 'waiting', line: `${name}: no batch accepted during this run (${counted}): NOT ARRIVED` + earlier };
+}
 async function arrival(ctx, waitS) {
   const T = ctx.T;
   step('arrival', `waits up to ${waitS} s for each site to accept a batch`);
@@ -1597,25 +1698,10 @@ async function arrival(ctx, waitS) {
     const st = state(), lines = [];
     let waiting = 0, refused = 0;
     for (const s of sites) {
-      const name = s.name || 'sites[' + s.index + ']';
-      const e = st && st.sites && s.name && Object.prototype.hasOwnProperty.call(st.sites, s.name) ? st.sites[s.name] : null;
-      const ok = (e && e.counters && e.counters.batches_ok) || 0;
-      const file = 'REJECTED.' + s.name + '.txt';
-      const rej = s.name ? rejectedSince(ctx.atStart.rejected, path.join(spool, file)) : { fresh: [], held: 0 };
-      const earlier = rej.held ? ` (${file} holds ${rej.held} refusal line(s) from before this run, not judged)` : '';
-      /* A batch accepted DURING the run: `batches_ok` above its value at the start, or below it but not zero — the
-       * flusher replaced the site's entry during the run and counted again from nothing, so every batch it now
-       * counts came after the start. Equal is not judged arrived: a replaced entry that has counted exactly the
-       * old total cannot be told from an entry that counted nothing, and the next heartbeat (K.HEARTBEAT_MS)
-       * settles it inside the wait. A baseline that could not be read is named, and the total judged alone. */
-      const b = base.sites ? (base.sites[s.name] || 0) : null;
-      const arrived = b === null ? ok > 0 : ok > b || (ok > 0 && ok < b);
-      const counted = b === null ? `${base.unknown}, so a batch accepted before the run counts too` : `batches_ok ${b} at the run's start, ${ok} now`;
-      if (rej.fresh.length) {
-        refused += 1;
-        lines.push(`${name}: a batch was REFUSED during this run, the latest ${refusalSummary(rej.fresh[rej.fresh.length - 1])}; ${file} in ${spool} holds every refusal` + earlier);
-      } else if (arrived) lines.push(`${name}: a batch accepted during this run (${counted}): events arrive` + earlier);
-      else { waiting += 1; lines.push(`${name}: no batch accepted during this run (${counted}): NOT ARRIVED` + earlier); }
+      const r = siteArrival(ctx, spool, st, base, s);
+      lines.push(r.line);
+      if (r.verdict === 'refused') refused += 1;
+      if (r.verdict === 'waiting') waiting += 1;
     }
     if (!refused && waiting && Date.now() - t0 < waitS * 1000) { await new Promise((r) => setTimeout(r, 2000)); continue; }
     for (const l of lines) say(l);
@@ -1637,30 +1723,35 @@ function ancestry(ctx) {
   const unverified = (m) => say(`UNVERIFIED: ${m} (informational; the install's verdict does not read it)`);
   const h = lockHolder(T), held = h.held;
   if (!h.live) { unverified(`no live flusher holds the lock (${h.why})`); return; }
-  if (T.platform === 'linux') {
-    const chain = [];
-    for (let p = held.pid; p > 1;) {
-      let stat, cmd;
-      try { stat = fs.readFileSync('/proc/' + p + '/stat', 'utf8'); cmd = fs.readFileSync('/proc/' + p + '/cmdline', 'utf8').split('\0').join(' ').trim(); } catch (e) { break; }
-      const r = stat.lastIndexOf(')');
-      chain.push({ p, comm: stat.slice(stat.indexOf('(') + 1, r), cmd });
-      p = Number(stat.slice(r + 2).split(' ')[1]);
-    }
-    for (const c of chain) say(String(c.p).padStart(8) + '  ' + c.comm.padEnd(8) + ' ' + c.cmd.slice(0, 150));
-    const flock = chain[1] && chain[1].comm === 'flock' && chain[1].cmd.includes(T.js);
-    const cron = chain.some((c) => /^cron$/i.test(c.comm));
-    if (flock && cron) say('PASS: the lock holder was started by cron through flock');
-    else unverified(`the lock holder's parents include ${flock ? 'flock' : 'no flock'} and ${cron ? 'cron' : 'no cron'}: a flusher cron did not start holds the lock (a hook's, or one run by hand), so cron's line is NOT verified`);
-  } else if (T.platform === 'darwin') {
-    const lp = launchdPid(T);
-    if (lp === held.pid) say(`PASS: launchctl reports pid ${lp} = flusher.lock`);
-    else unverified(`launchctl reports ${lp === null ? 'no pid' : 'pid ' + lp}, and flusher.lock names pid ${held.pid}: a flusher launchd did not start holds the lock (a hook's, or one run by hand), so launchd's job is NOT verified`);
-  } else {
-    const age = Date.now() - fs.statSync(lockPath(T)).mtimeMs;
-    const fresh = age < require(T.js).K.LOCK_STALE_MS;
-    const r = holderRuns(T, held);
-    say(`pid ${held.pid} is running; the lock was renewed ${Math.round(age / 1000)} s ago${fresh ? '' : ', past K.LOCK_STALE_MS'}; it started ${Number.isFinite(r.beganMs) ? new Date(r.beganMs).toISOString() : `with no usable ${r.by}`}, ${r.current ? 'after' : 'BEFORE'} the artifact`);
+  if (T.platform === 'linux') cronAncestry(T, held, unverified);
+  else if (T.platform === 'darwin') launchdAncestry(T, held, unverified);
+  else flusherAgeLine(T, held);
+}
+function cronAncestry(T, held, unverified) {
+  const chain = [];
+  for (let p = held.pid; p > 1;) {
+    let stat, cmd;
+    try { stat = fs.readFileSync('/proc/' + p + '/stat', 'utf8'); cmd = fs.readFileSync('/proc/' + p + '/cmdline', 'utf8').split('\0').join(' ').trim(); } catch (e) { break; }
+    const r = stat.lastIndexOf(')');
+    chain.push({ p, comm: stat.slice(stat.indexOf('(') + 1, r), cmd });
+    p = Number(stat.slice(r + 2).split(' ')[1]);
   }
+  for (const c of chain) say(String(c.p).padStart(8) + '  ' + c.comm.padEnd(8) + ' ' + c.cmd.slice(0, 150));
+  const flock = chain[1] && chain[1].comm === 'flock' && chain[1].cmd.includes(T.js);
+  const cron = chain.some((c) => /^cron$/i.test(c.comm));
+  if (flock && cron) say('PASS: the lock holder was started by cron through flock');
+  else unverified(`the lock holder's parents include ${flock ? 'flock' : 'no flock'} and ${cron ? 'cron' : 'no cron'}: a flusher cron did not start holds the lock (a hook's, or one run by hand), so cron's line is NOT verified`);
+}
+function launchdAncestry(T, held, unverified) {
+  const lp = launchdPid(T);
+  if (lp === held.pid) say(`PASS: launchctl reports pid ${lp} = flusher.lock`);
+  else unverified(`launchctl reports ${lp === null ? 'no pid' : 'pid ' + lp}, and flusher.lock names pid ${held.pid}: a flusher launchd did not start holds the lock (a hook's, or one run by hand), so launchd's job is NOT verified`);
+}
+function flusherAgeLine(T, held) {
+  const age = Date.now() - fs.statSync(lockPath(T)).mtimeMs;
+  const fresh = age < require(T.js).K.LOCK_STALE_MS;
+  const r = holderRuns(T, held);
+  say(`pid ${held.pid} is running; the lock was renewed ${Math.round(age / 1000)} s ago${fresh ? '' : ', past K.LOCK_STALE_MS'}; it started ${Number.isFinite(r.beganMs) ? new Date(r.beganMs).toISOString() : `with no usable ${r.by}`}, ${r.current ? 'after' : 'BEFORE'} the artifact`);
 }
 
 // ── the steps that write settings.json ─────────────────────────────────────────────────────────────────
@@ -1885,11 +1976,8 @@ function removeSeatDir(T, dir) {
   if (T.seatId === null) removeExcept(dir, SEATS);
   else if (exists(dir)) { fs.rmSync(dir, { recursive: true, force: true }); say('removed ' + dir); } else say('no ' + dir + ': nothing to remove');
 }
-function uninstall(ctx) {
-  const T = ctx.T;
-  const others = otherSeats(ctx, T);
-  // The prefixes first, before anything is removed; and the crontab read now, so an unreadable one refuses
-  // before anything changes (the refusable part first).
+/* The seat's config, its sites that hold a token, and a revoke line for each. */
+function revokeList(T) {
   let cfg = null;
   try { cfg = readJson(T.config); } catch (e) { cfg = null; }
   const sites = cfg ? reporter().loadConfig(T.config).sites.filter((s) => typeof s.token === 'string') : [];
@@ -1898,61 +1986,76 @@ function uninstall(ctx) {
     try { host = new URL(s.ingest_url).host; } catch (e) { /* named so */ }
     return `revoke prefix \`${s.token.slice(0, 12)}\` on ${host}'s Seat tokens page (site ${s.name})`;
   });
+  return { cfg, sites, prefixes };
+}
+/* The two reads that can refuse, made while nothing has been removed: an unreadable crontab, and a lock that cannot be
+ * judged (a live pid with no usable started_at), which would otherwise refuse at the stop, after the hooks and the
+ * config are gone. */
+function refuseBeforeRemoving(T) {
   if (T.platform === 'linux') readCrontab();
-  // The stale-lock test now, so a lock it must refuse (a live pid with no usable started_at) refuses before anything
-  // is removed, never at the stop after the hooks and the config are gone.
   lockHolder(T);
-  // The revoke list FIRST, before anything is removed: the config that holds the prefixes goes in the next steps,
-  // so a run that fails after that would otherwise leave the operator nothing to revoke by (review N1).
-  step('uninstall: the prefixes to revoke');
-  if (!prefixes.length) say('no configured site was read: no prefix to revoke');
-  for (const l of prefixes) say(l);
+}
+/* What the uninstall undoes, copied into this run's attempt directory, which it returns. */
+function backupForUninstall(ctx) {
+  const T = ctx.T;
   const B = attemptDir(ctx);
   if (exists(T.settings)) fs.copyFileSync(T.settings, T.P.join(B, 'settings.json'));
   if (T.platform === 'linux') fs.writeFileSync(T.P.join(B, 'crontab.txt'), readCrontab().text, { mode: 0o600 });
   if (T.plist && exists(T.plist)) fs.copyFileSync(T.plist, T.P.join(B, path.basename(T.plist)));
-
-  step('uninstall: hooks');
-  if (exists(T.settings)) {
-    const before = readSettings(T);
-    const after = withoutReporter(before, T.platform, T.js);
-    let note = [];
-    if (before.statusLine && isReporterCommand(T.platform, T.js, before.statusLine.command, 'statusline')) {
-      const wrapped = cfg && typeof cfg.wrapped_statusline === 'string' ? cfg.wrapped_statusline : null;
-      if (wrapped === null) { delete after.statusLine; note.push('statusLine removed'); } else { after.statusLine = Object.assign({}, before.statusLine, { command: wrapped }); note.push('statusLine set back to the wrapped command'); }
-    } else if (before.statusLine !== undefined) after.statusLine = before.statusLine;
-    if (exists(T.todoMark) && after.env && after.env[TODO_KEY] === '1') {
-      delete after.env[TODO_KEY];
-      if (!Object.keys(after.env).length) delete after.env;
-      note.push(`${TODO_KEY} removed`);
-    } else if (exists(T.todoMark)) note.push(`${TODO_KEY}: no longer "1": left`);
-    else note.push(`${TODO_KEY}: this install did not set it: left`);
-    checkPreserved(before, after, T.platform, T.js, { statusLine: cfg && cfg.wrapped_statusline ? cfg.wrapped_statusline : true, todo: 'remove' });
-    if (same(before, after)) say('no reporter entry in settings.json: nothing changed');
-    else { const real = writeSettings(T, after); say(`the reporter's entries removed from ${real}; ${note.join('; ')}`); }
-  }
-
-  step('uninstall: config');
-  removeSeatDir(T, T.configDir);
-
-  step('uninstall: supervisor', T.supervisor);
-  if (T.platform === 'linux') {
-    const now = readCrontab();
-    const next = cronReplace(now.text, null, T.seatId);
-    if (next === now.text) say(now.none ? 'no crontab installed: nothing to remove' : 'the crontab holds no fleet-reporter-flusher block: nothing to remove');
-    else if (next === '') {
-      const r = cp.spawnSync('crontab', ['-r'], { encoding: 'utf8' });
-      if (r.status !== 0) refuse(`crontab -r failed (exit ${r.status})`);
-      say('the crontab held the reporter\'s block alone: crontab removed');
-    } else { installCrontab(ctx, next); say('the fleet-reporter-flusher block removed from the crontab'); }
-    if (exists(T.flock)) { fs.unlinkSync(T.flock); say('removed ' + T.flock); }
-  } else if (T.platform === 'darwin') {
-    const r = launchctl('bootout', `${guiDomain()}/${T.label}`);
-    say(r.status === 0 ? `launchd agent booted out of ${guiDomain()}` : 'the launchd agent was not loaded');
-    if (exists(T.plist)) { fs.unlinkSync(T.plist); say('removed ' + T.plist); }
-  } else say('Windows has no supervisor: nothing to remove');
-
-  step('uninstall: flusher');
+  return B;
+}
+/* The statusLine in `after`: removed, or set back to the command the reporter wrapped. Another program's is held. */
+function unwrapStatusLine(T, cfg, before, after, note) {
+  if (before.statusLine && isReporterCommand(T.platform, T.js, before.statusLine.command, 'statusline')) {
+    const wrapped = cfg && typeof cfg.wrapped_statusline === 'string' ? cfg.wrapped_statusline : null;
+    if (wrapped === null) { delete after.statusLine; note.push('statusLine removed'); } else { after.statusLine = Object.assign({}, before.statusLine, { command: wrapped }); note.push('statusLine set back to the wrapped command'); }
+  } else if (before.statusLine !== undefined) after.statusLine = before.statusLine;
+}
+/* The to-do tools key taken out of `after` only where this install set it and it still holds what was set. */
+function dropTodoKey(T, after, note) {
+  if (exists(T.todoMark) && after.env && after.env[TODO_KEY] === '1') {
+    delete after.env[TODO_KEY];
+    if (!Object.keys(after.env).length) delete after.env;
+    note.push(`${TODO_KEY} removed`);
+  } else if (exists(T.todoMark)) note.push(`${TODO_KEY}: no longer "1": left`);
+  else note.push(`${TODO_KEY}: this install did not set it: left`);
+}
+function unwireSettings(T, cfg) {
+  if (!exists(T.settings)) return;
+  const before = readSettings(T);
+  const after = withoutReporter(before, T.platform, T.js);
+  const note = [];
+  unwrapStatusLine(T, cfg, before, after, note);
+  dropTodoKey(T, after, note);
+  checkPreserved(before, after, T.platform, T.js, { statusLine: cfg && cfg.wrapped_statusline ? cfg.wrapped_statusline : true, todo: 'remove' });
+  if (same(before, after)) say('no reporter entry in settings.json: nothing changed');
+  else { const real = writeSettings(T, after); say(`the reporter's entries removed from ${real}; ${note.join('; ')}`); }
+}
+function removeCronBlock(ctx) {
+  const T = ctx.T;
+  const now = readCrontab();
+  const next = cronReplace(now.text, null, T.seatId);
+  if (next === now.text) say(now.none ? 'no crontab installed: nothing to remove' : 'the crontab holds no fleet-reporter-flusher block: nothing to remove');
+  else if (next === '') {
+    const r = cp.spawnSync('crontab', ['-r'], { encoding: 'utf8' });
+    if (r.status !== 0) refuse(`crontab -r failed (exit ${r.status})`);
+    say('the crontab held the reporter\'s block alone: crontab removed');
+  } else { installCrontab(ctx, next); say('the fleet-reporter-flusher block removed from the crontab'); }
+  if (exists(T.flock)) { fs.unlinkSync(T.flock); say('removed ' + T.flock); }
+}
+function removeLaunchdAgent(T) {
+  const r = launchctl('bootout', `${guiDomain()}/${T.label}`);
+  say(r.status === 0 ? `launchd agent booted out of ${guiDomain()}` : 'the launchd agent was not loaded');
+  if (exists(T.plist)) { fs.unlinkSync(T.plist); say('removed ' + T.plist); }
+}
+function removeSupervisor(ctx) {
+  const T = ctx.T;
+  if (T.platform === 'linux') removeCronBlock(ctx);
+  else if (T.platform === 'darwin') removeLaunchdAgent(T);
+  else say('Windows has no supervisor: nothing to remove');
+}
+/* The flusher stopped, then what it wrote; the artifact only when no seat of `others` is left to run it. */
+function removeFlusherAndSpool(T, cfg, others) {
   if (exists(T.js)) stopFlusher(T); else say('no artifact installed: no flusher to stop');
   // What waits in the tray is not redacted, so it goes whether or not the seat still has light hooks.
   const tray = cfg ? reporter().inboxDir(cfg.seat_id) : null;
@@ -1961,10 +2064,37 @@ function uninstall(ctx) {
   // The artifact is every seat's hooks' target: it goes with the account's last seat and no earlier.
   if (others.length) say(`the artifact at ${T.artifactDir} is kept: ${others.length === 1 ? 'another seat runs' : 'other seats run'} it`);
   else if (exists(T.artifactDir)) { fs.rmSync(T.artifactDir, { recursive: true, force: true }); say('removed ' + T.artifactDir); }
+}
+/* The attempt directories are the account's: with other seats left, only the files holding this seat's tokens go. */
+function removeSecretBackups(T, sites, others) {
+  for (const f of secretFiles(T.attempts, others.length ? sites.map((x) => x.token) : null)) { fs.rmSync(f, { force: true }); say('removed ' + f + ' (it held a token)'); }
+}
+function uninstall(ctx) {
+  const T = ctx.T;
+  const others = otherSeats(ctx, T);
+  const { cfg, sites, prefixes } = revokeList(T);
+  refuseBeforeRemoving(T);
+  // The revoke list FIRST, before anything is removed: the config that holds the prefixes goes in the next steps,
+  // so a run that fails after that would otherwise leave the operator nothing to revoke by.
+  step('uninstall: the prefixes to revoke');
+  if (!prefixes.length) say('no configured site was read: no prefix to revoke');
+  for (const l of prefixes) say(l);
+  const B = backupForUninstall(ctx);
+
+  step('uninstall: hooks');
+  unwireSettings(T, cfg);
+
+  step('uninstall: config');
+  removeSeatDir(T, T.configDir);
+
+  step('uninstall: supervisor', T.supervisor);
+  removeSupervisor(ctx);
+
+  step('uninstall: flusher');
+  removeFlusherAndSpool(T, cfg, others);
 
   step('uninstall: attempt directories');
-  // The attempt directories are the account's: with other seats left, only the files holding this seat's tokens go.
-  for (const f of secretFiles(T.attempts, others.length ? sites.map((x) => x.token) : null)) { fs.rmSync(f, { force: true }); say('removed ' + f + ' (it held a token)'); }
+  removeSecretBackups(T, sites, others);
   say(`kept this run's backups of what it undid: ${B}`);
   say('install.js: UNINSTALLED. Revoking each prefix listed at the start of this run is the operator\'s act, on that site.');
   return 0;
