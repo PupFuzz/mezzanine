@@ -70,13 +70,12 @@ const lazy = (name) => require(name);
  * change to a file a reporter update ships, and `bin/reporter-version-guard.py` fails a PR that changes
  * one without moving it, so two different builds never report the same version. Each version's row in
  * `fleet-reporter/UPDATES.md` says what an upgrading seat must apply. */
-const REPORTER_VERSION = '0.11.3';
+const REPORTER_VERSION = '0.11.4';
 const SCHEMA_VERSION = 1;
 
-/* ── Every number, from § 14 and the section that derives it ──────────────────────────────── */
+/* ── Every number this file uses, from § 14 and the section that derives it ──────────────────────────────── */
 const K = {
   EVENT_CAP: 4096,               // § 4.4 one serialized event
-  DATA_CAP: 3072,                // § 4.3 data object
   DESCRIPTOR_CAP: 200,           // § 7.4
   TITLE_CAP: 120,                // § 7.4
   SANITIZE_MAX: 4096,            // § 7.3 the characters of one value the redactor reads
@@ -120,9 +119,6 @@ const K = {
   SAMPLE_TTL_MS: 86400000,       // § 11.1 24 h
   INDEX_FOLD_MAX: 8388608,       // § 8.2 8 MiB
   COUNTERS_CAP: 1536,            // § 6.14 1.5 KiB
-  PREDICATES_CAP: 512,           // § 6.14
-  SELFTEST_CAP: 256,             // § 6.14
-  DEGRADED_MAX: 12,              // § 9.3 — the member table's size, not a chosen number
   BADGE_WINDOW_MS: 86400000,     // § 9.3 24 h — a member is raised while a counter that raises it
                                  // rose within this window (operator ruling 2026-09-14, card#9491)
   BUCKET_GRACE_MS: 5000,         // § 11.1 20x the P-5 hook budget
@@ -498,7 +494,7 @@ function parseConfig(raw) {
     }
   }
   // `protocol_agent_name` is deliberately NOT validated here: a malformed one declares nothing, and
-  // the seat keeps sending (`declaredAgentName` below, § 3.1's state table).
+  // the seat keeps sending (`declaredName` below, § 3.1's state table).
   return { config: c, errors, spool, sites };
 }
 
@@ -540,18 +536,18 @@ function readCaFile(config) {
  * and the heartbeat never carries a value the ingest would refuse — one over-bound name would cost
  * its whole 200-event batch (§ 12.4). What says it is wrong is `protocol_agent_name_in_roster`,
  * which FAILS, with the value named in the `selftest` subcommand's `detail` and nowhere else: not on
- * the wire, and not in the seat's log. */
-function declaredAgentName(cfg) {
-  const v = cfg.protocol_agent_name;
+ * the wire, and not in the seat's log. `key` is the config key: `roundtable_agent_name` is read by the same rule. */
+function declaredName(cfg, key) {
+  const v = cfg[key];
   return typeof v === 'string' && AGENT_NAME_RE.test(v) ? v : null;
 }
 
 /* The malformed declaration as `selftest`'s detail shows it, or null when the key is absent, null or
  * valid. A string is shown verbatim (the subcommand's output is redacted like every other); any other
  * JSON value by its type alone, e.g. `<number>`. */
-function malformedAgentName(cfg) {
-  const v = cfg.protocol_agent_name;
-  if (v === undefined || v === null || declaredAgentName(cfg) !== null) return null;
+function malformedName(cfg, key) {
+  const v = cfg[key];
+  if (v === undefined || v === null || declaredName(cfg, key) !== null) return null;
   return typeof v === 'string' ? v : `<${Array.isArray(v) ? 'array' : typeof v}>`;
 }
 
@@ -604,8 +600,8 @@ function roleOf(roster, name) {
  * restarts in state.json, so the heartbeat's value is the number of starts that found the state; in
  * the `selftest` subcommand nothing flushes the counters, so it costs no count on the seat. */
 function resolveDeclaration(cfg) {
-  const name = declaredAgentName(cfg);
-  if (name === null) return { name: null, check: 'undeclared', role: null, roster_role: null, roster: null, via: null, error: null, malformed: malformedAgentName(cfg) };
+  const name = declaredName(cfg, 'protocol_agent_name');
+  if (name === null) return { name: null, check: 'undeclared', role: null, roster_role: null, roster: null, via: null, error: null, malformed: malformedName(cfg, 'protocol_agent_name') };
   const site = rosterSite();
   const roster = site.path === null ? { names: null, error: site.error || 'no roster site on this platform' } : readRosterNames(site.path);
   if (roster.names === null) {
@@ -620,21 +616,7 @@ function resolveDeclaration(cfg) {
   return { name, check: 'disagreed', role: null, roster_role: null, roster: site.path, via: site.via, error: null, roster_names: roster.names, malformed: null };
 }
 
-/* ── The declared ROUNDTABLE name, and its check (§ 3.1's *`roundtable_agent_name`*, card#12239) ─────
- * The same declaration as the protocol agent name above, one key over: the identity this seat posts
- * under on the fleet's cross-install coordination repository. The same four states, the same bound and
- * the same malformed-declares-nothing rule, checked against a DIFFERENT key of the SAME config — that
- * config's `cross_project.identity`, read through `rosterSite()`'s one resolution order. Resolved with
- * the protocol name, at flusher start and on `selftest`, never per flush.
- *
- * `unchecked` when no config is readable, or the readable one carries no `cross_project` block (or
- * one with no string `identity`): this box knows of no roundtable to compare against, which is not a
- * disagreement. Never throws. */
-function declaredRoundtableName(cfg) {
-  const v = cfg.roundtable_agent_name;
-  return typeof v === 'string' && AGENT_NAME_RE.test(v) ? v : null;
-}
-
+/* A readable config's `cross_project.identity`, or null and why it is not there. */
 function readCrossProjectIdentity(file) {
   let doc;
   try { doc = JSON.parse(fs.readFileSync(file, 'utf8')); }
@@ -645,14 +627,21 @@ function readCrossProjectIdentity(file) {
   return { identity: cp.identity, error: null };
 }
 
+/* ── The declared ROUNDTABLE name, and its check (§ 3.1's *`roundtable_agent_name`*, card#12239) ─────
+ * The same declaration as the protocol agent name above, one key over: the identity this seat posts
+ * under on the fleet's cross-install coordination repository. The same four states, the same bound and
+ * the same malformed-declares-nothing rule, checked against a DIFFERENT key of the SAME config — that
+ * config's `cross_project.identity`, read through `rosterSite()`'s one resolution order. Resolved with
+ * the protocol name, at flusher start and on `selftest`, never per flush.
+ *
+ * `unchecked` when no config is readable, or the readable one carries no `cross_project` block (or
+ * one with no string `identity`): this box knows of no roundtable to compare against, which is not a
+ * disagreement. Never throws. */
 function resolveRoundtable(cfg) {
-  const name = declaredRoundtableName(cfg);
-  const v = cfg.roundtable_agent_name;
+  const name = declaredName(cfg, 'roundtable_agent_name');
   // Present and not a valid declaration: it declares nothing, the seat keeps reporting, and `rt_name_ok`
   // fails with the value named in the subcommand's detail and nowhere else — the protocol name's rule.
-  const malformed = name === null && v !== undefined && v !== null
-    ? (typeof v === 'string' ? v : `<${Array.isArray(v) ? 'array' : typeof v}>`) : null;
-  if (name === null) return { name: null, check: 'undeclared', malformed };
+  if (name === null) return { name: null, check: 'undeclared', malformed: malformedName(cfg, 'roundtable_agent_name') };
   const site = rosterSite();
   const read = site.path === null ? { identity: null } : readCrossProjectIdentity(site.path);
   if (read.identity === null) {
@@ -677,8 +666,7 @@ function resolveRoundtable(cfg) {
  * (`docs/design/BOARD-TASK.md § 4.4`). A base carrying userinfo is malformed here, so no strip of one
  * is needed or written. Resolved at flusher start and on `selftest`, never in a hook. */
 function normalizedBoardBase(base) {
-  let u;
-  try { u = new URL(base); } catch (e) { return null; }
+  const u = new URL(base);   // `boardDeclaration`, the one route here, has parsed this string
   // `URL` already lowercases the scheme and the host and drops a default port from `host`.
   const rest = base.slice(base.indexOf('//') + 2).replace(/^[^/?#]*/, '');
   return `${u.protocol}//${u.host}${rest}`.replace(/\/+$/, '');
@@ -699,7 +687,7 @@ function boardDeclaration(cfg) {
   if (!Number.isInteger(id) || id < 1 || id > K.BOARD_USER_MAX) return bad('board_user_id');
   let u = null;
   if (typeof base === 'string' && /^https:\/\//.test(base) && bytes(base) <= 256) { try { u = new URL(base); } catch (e) { u = null; } }
-  if (!u || u.protocol !== 'https:' || u.username !== '' || u.password !== '' || /@/.test(base.slice(8).split(/[/?#]/, 1)[0])) return bad('board_api_base');
+  if (!u || u.username !== '' || u.password !== '' || /@/.test(base.slice(8).split(/[/?#]/, 1)[0])) return bad('board_api_base');
   return { user_id: id, fingerprint: boardFingerprint(base), malformed: null };
 }
 
@@ -910,11 +898,9 @@ function appendLine(file, line, tree) {
 /* Append respecting a byte cap with stated at-cap behaviour (§ 11.1) — a cap without one is an
  * unstated default. Returns false when the cap refused the write, so the caller counts it. */
 function appendCapped(file, line, cap, tree) {
-  try {
-    let size = 0;
-    try { size = fs.statSync(file).size; } catch (e) { size = 0; }
-    if (size >= cap) return false;
-  } catch (e) { /* fall through and try the write */ }
+  let size = 0;
+  try { size = fs.statSync(file).size; } catch (e) { /* no file yet, or unreadable: the append decides */ }
+  if (size >= cap) return false;
   return appendLine(file, line, tree);
 }
 
@@ -2172,7 +2158,7 @@ function foldIndex(spool, nowMs, opts = {}) {
  * different, NEWER call, so ranking sole_open above the tombstone would attribute call A's
  * completion to call B — closing a running call and leaving a reaped one permanently aborted,
  * which is worse than either error alone. */
-function matchClose(ix, sessionId, toolName, harnessRef) {
+function matchClose(ix, toolName, harnessRef) {
   if (harnessRef) {
     for (const e of ix.calls.values()) if (e.harness_call_ref && e.harness_call_ref === harnessRef) return { entry: e, match: 'harness_ref', tombstone: false };
     for (const t of ix.tombstones.values()) if (t.harness_call_ref && t.harness_call_ref === harnessRef) return { entry: t, match: 'tombstone_ref', tombstone: true };
@@ -3069,7 +3055,7 @@ function handleHook(ctx, hookName, payload, ix, atMs) {
       // read-modify-write § 8.2 forbids.
       if (!failed && !agentId) todoFromClose(ctx, ix, sid, payload);
       const { toolName, ref } = toolCallOf(payload);
-      const m = matchClose(ix, sid, toolName, ref);
+      const m = matchClose(ix, toolName, ref);
       let entry = m.entry, matchKind = m.match;
       if (!entry) {
         // § 6.6 — a close matching no open call SYNTHESIZES the pair, so the ledger never
@@ -3420,14 +3406,9 @@ function maybeRespawnFlusher(spool, configPathUsed) {
   } catch (e) { return false; }
 }
 
-function spoolBuckets(spool) {
-  try { return fs.readdirSync(spool).filter((f) => /^\d{10}\.jsonl$/.test(f)).sort(); }
-  catch (e) { return []; }
-}
-
 function spoolBytes(spool) {
   let total = 0;
-  for (const f of spoolBuckets(spool)) { try { total += fs.statSync(path.join(spool, f)).size; } catch (e) { /* raced away */ } }
+  for (const f of listBuckets(spool)) { try { total += fs.statSync(path.join(spool, f)).size; } catch (e) { /* raced away */ } }
   return total;
 }
 
@@ -3440,10 +3421,10 @@ function spoolBytes(spool) {
 function enforceSpoolBoundFromHook(spool, atMs, config, sites) {
   if (spoolBytes(spool) <= K.SPOOL_BYTES) return;
   const cur = utcBucket(atMs);
-  const buckets = spoolBuckets(spool);
+  const buckets = listBuckets(spool);
   const oldest = buckets[0];
   if (!oldest || oldest.slice(0, 10) === cur) { count('spool_overflow_deferred'); return; }
-  if (atMs < bucketEndMs(oldest.slice(0, 10)) + K.BUCKET_GRACE_MS) { count('spool_overflow_deferred'); return; }
+  if (!deletableBucket(oldest.slice(0, 10), atMs)) { count('spool_overflow_deferred'); return; }
   /* A hook holds no state, so it reads each site's cursor from the flusher's state.json, read-only and
    * through the one entry predicate the flusher uses (§ 3.1, card#12180): the flusher writes it by
    * atomic rename, so the read is never torn, and a site with no usable entry gives no cursor, which
@@ -3451,15 +3432,19 @@ function enforceSpoolBoundFromHook(spool, atMs, config, sites) {
    * with its kept cursors unchanged — and its counts leave by the sink's `s` member. The saved cursor
    * can only lag what the flusher has disposed of, never lead it, so a stale read over-counts and never
    * hides a loss. */
-  const state = loadState(spool, atMs).state;
-  const b = oldest.slice(0, 10);
-  const cursorsBySite = nameMap();
+  const state = loadState(spool).state;
+  dropSpoolBucket(spool, oldest, bucketCursors(state, sites, config, oldest.slice(0, 10)));
+}
+
+/* Each named site's delivery cursor in bucket `b`, `undefined` for a site with none, as `dropSpoolBucket` takes them. */
+function bucketCursors(state, sites, cfg, b) {
+  const out = nameMap();
   for (const site of sites) {
     if (site.name === null) continue;
-    const found = siteEntry(state, site, config);
-    cursorsBySite[site.name] = found ? found.entry.cursors[b] : undefined;
+    const found = siteEntry(state, site, cfg);
+    out[site.name] = found ? found.entry.cursors[b] : undefined;
   }
-  dropSpoolBucket(spool, oldest, cursorsBySite);
+  return out;
 }
 
 /* § 11.3 — `spool_dropped_events` counts the lines of the dropped bucket PAST EACH SITE'S DELIVERY
@@ -3709,12 +3694,12 @@ function sampleContext(ctx, payload, atMs) {
 
 const statePath = (spool) => path.join(spool, 'state.json');
 
-function newState(spool, atMs) {
+/* A state with no owner: `flusherMain` sets `owner_pid`, `owner_started_at` and `started_at` before its first save, and
+ * the hook's bound check, the other caller of `loadState`, reads the site cursors alone. */
+function newState() {
   return {
-    owner_pid: process.pid, owner_started_at: rfc3339(atMs),
-    started_at: rfc3339(atMs),
     counter_offsets: {}, counters: {}, counter_rises: {}, predicates: {},
-    last_hook_at: null, last_session_activity: {},
+    last_hook_at: null,
     /* § 11.4's per-bucket corrupt-line DISPOSAL MARK (card#12180): the offset up to which a bucket's
      * unusable lines have been quarantined and counted, whichever site's lane reached them first, so a
      * torn line is disposed of once for the seat and not once per site. */
@@ -3755,7 +3740,7 @@ const isPlain = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
 const nameMap = (from) => Object.assign(Object.create(null), from || {});
 const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 
-function loadState(spool, atMs) {
+function loadState(spool) {
   try {
     const s = JSON.parse(fs.readFileSync(statePath(spool), 'utf8'));
     if (!isPlain(s) || !isPlain(s.sites)) throw new Error('shape');
@@ -3766,7 +3751,6 @@ function loadState(spool, atMs) {
     // for one window and the next save writes the map.
     s.counter_rises = isPlain(s.counter_rises) ? s.counter_rises : {};
     s.counter_offsets = isPlain(s.counter_offsets) ? s.counter_offsets : {};
-    s.last_session_activity = s.last_session_activity || {};
     s.disposed = isPlain(s.disposed) ? s.disposed : {};
     return { state: s, reset: false, minted: false };
   } catch (e) {
@@ -3789,7 +3773,7 @@ function loadState(spool, atMs) {
      * respawns the flusher, so a first start usually finds data waiting. Lost state on a seat
      * that has already reported is still visible, as the server's `seq_epoch_change` on the new
      * epoch minted here (§ 10.2). */
-    return { state: newState(spool, atMs), reset: e.code !== 'ENOENT', minted: true };
+    return { state: newState(), reset: e.code !== 'ENOENT', minted: true };
   }
 }
 
@@ -4098,23 +4082,17 @@ function enforceSpoolBounds(spool, state, atMs, sites, cfg) {
    * (§ 11.3); no site's persisted request is read or touched, because it carries its own bytes. */
   const drop = (f) => {
     const b = f.slice(0, 10);
-    const cursorsBySite = nameMap();
-    for (const site of sites) {
-      if (site.name === null) continue;
-      const found = siteEntry(state, site, cfg);
-      cursorsBySite[site.name] = found ? found.entry.cursors[b] : undefined;
-    }
-    if (!dropSpoolBucket(spool, f, cursorsBySite)) return;
+    if (!dropSpoolBucket(spool, f, bucketCursors(state, sites, cfg, b))) return;
     for (const e of Object.values(state.sites)) delete e.cursors[b];
     delete state.disposed[b];
   };
-  for (const f of spoolBuckets(spool)) {
+  for (const f of listBuckets(spool)) {
     const b = f.slice(0, 10);
     if (atMs - bucketEndMs(b) > K.RESIDENCY_MS && deletableBucket(b, atMs)) drop(f);
   }
   let guard = 0;
   while (spoolBytes(spool) > K.SPOOL_BYTES && guard++ < 64) {
-    const buckets = spoolBuckets(spool);
+    const buckets = listBuckets(spool);
     const oldest = buckets[0];
     if (!oldest || !deletableBucket(oldest.slice(0, 10), atMs)) { count('spool_overflow_deferred'); break; }
     drop(oldest);
@@ -4130,7 +4108,7 @@ function enforceSpoolBounds(spool, state, atMs, sites, cfg) {
  * nothing counts it, because nothing was lost. The site whose fingerprint it carries delivers it. */
 function collectPending(spool, entry, siteName, fingerprint, limit) {
   const items = [];
-  const buckets = spoolBuckets(spool);
+  const buckets = listBuckets(spool);
   for (const f of buckets) {
     const b = f.slice(0, 10);
     const from = entry.cursors[b] || 0;
@@ -4223,7 +4201,7 @@ function advanceOf(items, upTo) {
 /* Apply an advance map to a site's cursors — for buckets STILL ON DISK: a bucket dropped while a request
  * spanning it was out earns no cursor entry, because there is nothing left for the cursor to describe. */
 function applyAdvance(spool, entry, adv) {
-  const onDisk = new Set(spoolBuckets(spool).map((f) => f.slice(0, 10)));
+  const onDisk = new Set(listBuckets(spool).map((f) => f.slice(0, 10)));
   for (const [b, off] of Object.entries(adv)) if (onDisk.has(b)) entry.cursors[b] = Math.max(entry.cursors[b] || 0, off);
 }
 
@@ -4633,7 +4611,7 @@ function configFingerprint(cfg, site) {
 /* What is behind ONE SITE'S cursor (§ 6.14's `spool_lag_events` and `oldest_unsent_age_s`, per site). */
 function spoolLag(spool, entry) {
   let lines = 0, oldest = null;
-  for (const f of spoolBuckets(spool)) {
+  for (const f of listBuckets(spool)) {
     const b = f.slice(0, 10);
     const from = entry.cursors[b] || 0;
     try {
@@ -4704,7 +4682,7 @@ function buildHeartbeat(cfg, spool, state, ix, site, entry, selftest, declaratio
     data: {
       uptime_s: Math.max(0, Math.round((atMs - Date.parse(state.started_at)) / 1000)),
       spool_bytes: Math.min(spoolBytes(spool), K.SPOOL_BYTES),
-      spool_files: Math.min(spoolBuckets(spool).length, 400),
+      spool_files: Math.min(listBuckets(spool).length, 400),
       spool_lag_events: lag.lines,
       oldest_unsent_age_s: lag.oldest ? Math.max(0, Math.round((atMs - Date.parse(lag.oldest)) / 1000)) : null,
       last_hook_at: state.last_hook_at || null,
@@ -4731,7 +4709,7 @@ function buildHeartbeat(cfg, spool, state, ix, site, entry, selftest, declaratio
       // declares nothing from one that predates the members. The base itself never rides the wire.
       board_user_id: declaration.board.user_id,
       board_fingerprint: declaration.board.fingerprint,
-      degraded: buildDegraded(siteWindowed(state, entry, all, atMs)).slice(0, K.DEGRADED_MAX),
+      degraded: buildDegraded(siteWindowed(state, entry, all, atMs)),
       counters, counters_omitted, predicates, selftest: st,
       config_fingerprint: configFingerprint(cfg, site),
     },
@@ -5059,7 +5037,7 @@ async function flusherMain() {
   registerConfigSecrets(config);
   ensureDir(spool);
   const atStart = now();
-  const { state, reset, minted } = loadState(spool, atStart);
+  const { state, reset, minted } = loadState(spool);
   state.owner_pid = process.pid; state.owner_started_at = rfc3339(atStart); state.started_at = rfc3339(atStart);
   if (!acquireLock(spool, state)) { logLine(spool, 'flusher', 'another flusher owns the lock; exiting'); return; }
   // § 3.1 rules 1–4, decided once at start and persisted by the claim below, before anything is built.
@@ -5123,8 +5101,7 @@ async function flusherMain() {
     sleepers.add(done);
   });
   const halt = () => { running = false; for (const done of [...sleepers]) done(); };
-  const stop = () => halt();
-  process.on('SIGTERM', stop); process.on('SIGINT', stop);
+  process.on('SIGTERM', halt); process.on('SIGINT', halt);
   const lost = (e) => {
     /* § 2.3 — another flusher owns the seat: stop every loop, send nothing, write nothing, exit 0. The
      * count reaches the heartbeat through the counter sink at exit, never through state.json, which is
@@ -6038,9 +6015,9 @@ if (require.main === module) main();
  * inside a 200 ms process, so the RED that is supposed to prove interleaving is possible
  * reproduces only by luck. A RED that reproduces by luck is not evidence. The stress harness
  * calls the primitive directly, in a tight loop, from concurrent processes. */
-module.exports = { sanitize, buildDescriptor, truncateBytes, ulid, buildCounters, buildDegraded,
+module.exports = { sanitize, buildDescriptor, buildCounters, buildDegraded,
   windowedCounters,
-  appendLine, K, ENUM, SANITIZER_FIXTURES, SELFTEST_CHECKS, CRED_PREFIX_RE,
+  appendLine, K, SANITIZER_FIXTURES, SELFTEST_CHECKS, CRED_PREFIX_RE,
   /* Rule 6a, exported for the acceptance suite, which gives it to the build it compares the other rules with. */
   HOME_DIR_RE, shortHome,
   /* `loadConfig`, `parseConfig`, `atomicWrite`, `siteKey`, `REPORTER_VERSION` and `procStartTicks` are exported for ONE

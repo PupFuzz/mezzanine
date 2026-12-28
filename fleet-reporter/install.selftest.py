@@ -26,7 +26,6 @@ REDs plant their own defect in a copy and need no outside plant; those say so wh
   R-all-10  uninstall: the reporter's entries by the parsed comparison, the user's kept, the config before the
             stop, the crontab block / plist, the secrets out of every attempt directory, the prefixes.
   R-all-12  AGENT-INSTALL.md holds the mzn_ rule and the timeout sentence verbatim.
-  R-all-15  (Linux, macOS) install.sh refuses --set-token naming --token-file and runs install.js otherwise.
   R-all-16  the atomic write: a symlinked settings.json stays one, its mode survives, a rename that fails leaves
             the target untouched; (Windows) a planted EBUSY is retried.
   R-all-17  a config the CHECKOUT's reporter refuses is never written.
@@ -76,7 +75,6 @@ import hashlib
 import http.server
 import json
 import os
-import platform as _platform
 import re
 import secrets
 import shutil
@@ -1598,16 +1596,6 @@ console.log(JSON.stringify(out));
             # stdin a terminal, no --prompt: refused (POSIX)
             rc, out, _, _ = at_pty([str(S.install), "issue-file", "--out", str(S.root / "p-tty")], None)
             check("R-all-22", "a stdin that is a terminal, without --prompt: refused (POSIX)", rc == 1 and b"pipe the issue command in" in out and not (S.root / "p-tty").exists(), out.decode(errors="replace")[-400:])
-
-    # ── R-all-15: the install.sh shim ─────────────────────────────────────────────────────────────────
-    if not IS_WIN and want("R-all-15"):
-        print("== R-all-15: install.sh is a shim for one release ==")
-        S = Seat("shim", coord=False)
-        r = subprocess.run(["bash", str(CO / "install.sh"), "--set-token", "--site", "https://x.test"], capture_output=True, text=True, env=S.env)
-        check("R-all-15", "install.sh --set-token: refused naming --token-file, nothing run", r.returncode == 1 and "--token-file" in r.stderr
-              and not Path(S.T["configDir"]).exists() and not S.attempts(), tail(r))
-        r = subprocess.run(["bash", str(CO / "install.sh"), "--paths"], capture_output=True, text=True, env=S.env)
-        check("R-all-15", "install.sh with any other arguments runs install.js with them", r.returncode == 0 and json.loads(r.stdout)["config"] == S.T["config"], tail(r))
 
     # ── Windows ───────────────────────────────────────────────────────────────────────────────────────
     if IS_WIN and A and want("R-win-1"):

@@ -67,7 +67,6 @@
 #pop	bin/shell-lint.sh
 #pop	bin/supervision.sh
 #pop	bin/vendor-pin-check.sh
-#pop	fleet-reporter/install.sh
 #pop	tools/ci-store-probe.selftest.sh
 bin/dependency-advisory-notices-shape.selftest.sh	SC1091	1
 bin/dependency-advisory-notices-shape.selftest.sh	SC2015	2
