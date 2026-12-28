@@ -3,7 +3,6 @@
 namespace Tests\Feature\Floor;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /**
@@ -15,6 +14,7 @@ use Tests\TestCase;
  */
 class TheHealthLineSaysNormalOnlyWhenItIsTest extends TestCase
 {
+    use PlantsBreakTheirOwnCase;
     use RefreshDatabase;
     use StartsTheFloorPage;
 
@@ -88,13 +88,6 @@ class TheHealthLineSaysNormalOnlyWhenItIsTest extends TestCase
         $this->assertSame([], $this->defects());
     }
 
-    /** @param list<string> $edit */
-    #[DataProvider('plants')]
-    public function test_red_a_planted_defect_breaks_its_own_case(array $edit, string $broken): void
-    {
-        $this->assertArrayHasKey($broken, $this->defects($this->mutatedModules($edit)));
-    }
-
     /** @return array<string, array{list<string>, string}> */
     public static function plants(): array
     {
@@ -103,7 +96,7 @@ class TheHealthLineSaysNormalOnlyWhenItIsTest extends TestCase
         return [
             'no row for *nobody is reporting*' => [[$module, ', ...noneReporting(fleet));', ');'], 'reports stopped'],
             'live read off feedStatus() alone' => [
-                [$module, '    const refused = ', "    if (feedStatus(feed) === LIVE) {\n        return 'live';\n    }\n\n    const refused = "],
+                self::liveReadOffTheFeedAlone(),
                 'the first read refused, the stream speaking'],
             'a stalled sweep a notice' => [[$module, "tone: 'problem', id: 'sweep_stalled'", "tone: 'notice', id: 'sweep_stalled'"], 'sweep stalled'],
             'a stalled fold a notice' => [[$module, "tone: 'problem', id: 'fold_stalled'", "tone: 'notice', id: 'fold_stalled'"], 'fold stalled'],

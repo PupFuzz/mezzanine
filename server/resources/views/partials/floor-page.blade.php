@@ -30,8 +30,7 @@
 
     ⭐ THE ROOM IS DRAWN (Appendix B row 14, card#7341 step 11): `#floor-drawing` holds the SVG
     `public/js/floor/painter.js` paints from the floor screen's scene (`floor/scene.js`) — tiles,
-    desks, the band, the thread line — and § 9 F14's line for art that failed is a reading in the
-    header (`partials/floor-header.blade.php`). The band's
+    desks, the band, the thread line. The band's
     elevator is the floor's ride control (§ 4.5, card#11795): the painter draws it as a button,
     and its cab is `#floor-cab` below (`partials/ride-cab.blade.php`).
 
@@ -144,7 +143,7 @@
         {{--
             § 4.3's DRILL-DOWN — Appendix B row 10: a panel over the floor, opened by selecting a desk
             and closed back to it, with no stream of its own. A card over the ROOM — inside the drawing's
-            stage, below the strip and the camera row, so the health chips and the camera's controls stay
+            stage, below the camera row, so the camera's controls stay
             in view while it is open — and inside none of the sections below the room (card#11045, design
             review r3 MINOR-6, PR review r1 MINOR-2). `/floor/{floor}/{seat_id}` serves this
             same page with the seat segment as data (§ 4.4).
