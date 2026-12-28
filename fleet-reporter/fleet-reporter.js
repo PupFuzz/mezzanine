@@ -669,8 +669,7 @@ function resolveRoundtable(cfg) {
  * (`docs/design/BOARD-TASK.md § 4.4`). A base carrying userinfo is malformed here, so no strip of one
  * is needed or written. Resolved at flusher start and on `selftest`, never in a hook. */
 function normalizedBoardBase(base) {
-  let u;
-  try { u = new URL(base); } catch (e) { return null; }
+  const u = new URL(base);   // `boardDeclaration`, the one route here, has parsed this string
   // `URL` already lowercases the scheme and the host and drops a default port from `host`.
   const rest = base.slice(base.indexOf('//') + 2).replace(/^[^/?#]*/, '');
   return `${u.protocol}//${u.host}${rest}`.replace(/\/+$/, '');
@@ -691,7 +690,7 @@ function boardDeclaration(cfg) {
   if (!Number.isInteger(id) || id < 1 || id > K.BOARD_USER_MAX) return bad('board_user_id');
   let u = null;
   if (typeof base === 'string' && /^https:\/\//.test(base) && bytes(base) <= 256) { try { u = new URL(base); } catch (e) { u = null; } }
-  if (!u || u.protocol !== 'https:' || u.username !== '' || u.password !== '' || /@/.test(base.slice(8).split(/[/?#]/, 1)[0])) return bad('board_api_base');
+  if (!u || u.username !== '' || u.password !== '' || /@/.test(base.slice(8).split(/[/?#]/, 1)[0])) return bad('board_api_base');
   return { user_id: id, fingerprint: boardFingerprint(base), malformed: null };
 }
 
@@ -902,11 +901,9 @@ function appendLine(file, line, tree) {
 /* Append respecting a byte cap with stated at-cap behaviour (§ 11.1) — a cap without one is an
  * unstated default. Returns false when the cap refused the write, so the caller counts it. */
 function appendCapped(file, line, cap, tree) {
-  try {
-    let size = 0;
-    try { size = fs.statSync(file).size; } catch (e) { size = 0; }
-    if (size >= cap) return false;
-  } catch (e) { /* fall through and try the write */ }
+  let size = 0;
+  try { size = fs.statSync(file).size; } catch (e) { /* no file yet, or unreadable: the append decides */ }
+  if (size >= cap) return false;
   return appendLine(file, line, tree);
 }
 
