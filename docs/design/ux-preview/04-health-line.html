@@ -89,8 +89,9 @@ a{color:var(--lamp)}
 <symbol id="chair" viewBox="0 0 44 48"><rect x="12" y="10" width="20" height="22" rx="5" fill="#c9766a"/><rect x="9" y="30" width="26" height="8" rx="3" fill="#b3625a"/><rect x="20" y="38" width="4" height="6" fill="#6b5f58"/></symbol>
 </svg>
 <style>
-.rowx{display:flex;align-items:center;gap:14px;padding:14px 20px;border-top:1px solid var(--line)}
+.rowx{display:flex;align-items:center;gap:14px;padding:12px 20px;border-top:1px solid var(--line)}
 .rowx .what{flex:1;color:var(--dim);font-size:13.5px}
+.rowx .is{flex:0 0 52%;min-width:0}
 .pop{margin:0 20px 20px auto;width:430px;background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:0 16px 48px rgb(0 0 0/.45);padding:14px 16px}
 .pop h3{font-size:16px;margin-bottom:8px}
 .pop table{width:100%;border-collapse:collapse;font-size:13.5px}
@@ -98,38 +99,61 @@ a{color:var(--lamp)}
 .pop td:first-child{color:var(--ink);font-weight:600;width:44%}
 .pop td small{display:block;font-family:var(--mono);font-size:11.5px;color:var(--dim);font-weight:400}
 .pop .v{display:flex;gap:7px;align-items:center}
-.banner{display:flex;gap:10px;align-items:center;padding:10px 20px;background:#4a2420;border-bottom:1px solid var(--alarm);border-left:6px solid var(--alarm);color:#ffe1db;font-weight:600}
+.pbar{display:flex;gap:10px;align-items:flex-start;padding:10px 20px;background:#4a2420;border-bottom:1px solid var(--alarm);border-left:6px solid var(--alarm);color:#ffe1db;font-weight:600;line-height:1.35}
+.pbar ul{margin:0;padding:0 0 0 18px}
+.pbar + .pbar{border-top:0}
+.nbar{display:flex;gap:10px;padding:8px 20px;background:#3a3122;border-bottom:1px solid var(--warn);border-left:6px solid var(--warn);color:#ffe3b0}
+.phone .pbar,.phone .nbar{padding:9px 12px;font-size:13.5px}
 </style>
 <div class="note"><h1>Slice 4 — one plain health line</h1>
-<p>Static mockup for <code>plan-15935-practical-ux.md</code> § 7. One pill in the header replaces the row of readings. It says the worst thing that is true in one plain sentence, and names what is wrong: it is never a bare “degraded”. A click opens the full readings, each one on its own row as today.</p></div>
+<p>Static mockup for <code>plan-15935-practical-ux.md</code> § 7. One pill in the header replaces the row of readings. While everything is in order it is a quiet pill. A <b>problem is never put in the pill alone</b>: it is a full-width line under the header, in whole sentences, at every window width, and it is never shortened or reduced to a dot. A click on the pill opens the full readings.</p></div>
 
-<div class="cap">The line's states, quietest to loudest</div>
+<div class="cap">The three states of the picture <small>live · checking by request · not current</small></div>
 <div class="frame">
-<div class="rowx" style="border-top:0"><span class="pill ok"><span class="dot"></span>Live · all systems normal</span><div class="what">Feed live, store ok, derivation ok, sweep ok. Quiet colour, still a word.</div></div>
-<div class="rowx"><span class="pill"><span class="dot"></span>Connecting…</span><div class="what">Before the first message. Never reads “normal” while nothing has been heard.</div></div>
-<div class="rowx"><span class="pill warn"><span class="dot"></span>Reconnecting — showing the last known floor</span><div class="what">The stream dropped and is being retried.</div></div>
-<div class="rowx"><span class="pill warn"><span class="dot"></span>Live · state is running behind</span><div class="what"><code>fleet.fold</code> is <code>lagging</code>.</div></div>
-<div class="rowx"><span class="pill warn"><span class="dot"></span>Live · some pictures failed to load</span><div class="what">Art failed (today's “some art failed to load”).</div></div>
-<div class="rowx"><span class="pill bad"><span class="dot"></span>Not live — updates stopped at 14:18, checking every few seconds</span><div class="what">Feed down, polling. The pill turns red and the banner below it appears.</div></div>
-<div class="rowx"><span class="pill bad"><span class="dot"></span>Idle-agent check has stopped — a dead agent may still look busy</span><div class="what"><code>fleet.sweep</code> is <code>stalled</code>.</div></div>
-<div class="rowx"><span class="pill bad"><span class="dot"></span>2 problems — updates stopped · database unavailable</span><div class="what">More than one: the count, then each by name. Nothing is rolled into one word.</div></div>
+<div class="rowx" style="border-top:0"><div class="is"><span class="pill ok"><span class="dot"></span>Live · all systems normal</span></div><div class="what"><b>Live.</b> The first full read has landed, the stream is speaking, the database, the state calculation and the idle-agent check all say ok, at least one agent is reporting, and nothing failed to load. The tab title carries the count.</div></div>
+<div class="rowx"><div class="is"><span class="pill warn"><span class="dot"></span>Live updates are down — checking every 10 seconds, last read 14:31:05</span></div><div class="what"><b>Checking by request.</b> The stream is down or never spoke, but full reads keep landing. The floor is seconds old, so the count stays in the tab title.</div></div>
+<div class="rowx"><div class="is"><span class="pill bad"><span class="dot"></span>Not current</span></div><div class="what"><b>Not current.</b> No read has landed, or the last one was refused or is old. The line under the header says why, and the tab title shows no number.</div></div>
+<div class="rowx"><div class="is"><span class="pill"><span class="dot"></span>Connecting…</span></div><div class="what">Page load, before the first read answers. It never reads “normal” and never lists the readings it has not received yet as problems.</div></div>
+<div class="rowx"><div class="is"><span class="pill warn"><span class="dot"></span>Live · state is running behind</span></div><div class="what">A notice: the pill says it, no line is raised.</div></div>
 </div>
 
-<div class="cap">Loud: the pill, plus the full-width bar the page already has for failures</div>
+<div class="cap">A problem: the pill counts, the line under the header says it in full</div>
 <div class="frame">
-<div class="shell"><a class="brand" href="#"><svg><use href="#lamp"/></svg>Mezzanine</a><nav class="nav"><a href="#">Lobby</a><a href="#" aria-current="page">The Greenhouse</a><a href="#">Admin</a></nav><span class="pill need">2 need you</span><span class="pill bad"><span class="dot"></span>Not live — updates stopped at 14:18</span><span class="avatar">R</span></div>
-<div class="banner" role="alert">⚠ Not live since 14:18:07 — the floor below is the last one received. Checking every few seconds.</div>
-<div class="stage" style="height:120px;opacity:.6"><div class="room" style="left:6%;top:20px;width:88%;height:80px"></div></div>
+<div class="shell"><a class="brand" href="#"><svg><use href="#lamp"/></svg>Mezzanine</a><nav class="nav"><a href="#">Lobby</a><a href="#" aria-current="page">The Greenhouse</a><a href="#">Admin</a></nav><span class="pill need">2 need you</span><span class="pill bad"><span class="dot"></span>1 problem</span><span class="avatar">R</span></div>
+<div class="pbar" role="alert">⚠ <span>The idle-agent check has stopped (last run 13:02:40). An agent that has died may still be shown as working.</span></div>
+<div class="stage" style="height:90px;opacity:.7"><div class="room" style="left:6%;top:14px;width:88%;height:62px"></div></div>
+</div>
+
+<div class="cap">No agent is reporting <small>every other reading still says ok — this is the case that used to look healthy</small></div>
+<div class="frame">
+<div class="shell"><a class="brand" href="#"><svg><use href="#lamp"/></svg>Mezzanine</a><nav class="nav"><a href="#">Lobby</a><a href="#" aria-current="page">The Greenhouse</a><a href="#">Admin</a></nav><span class="pill bad"><span class="dot"></span>1 problem</span><span class="avatar">R</span></div>
+<div class="pbar" role="alert">⚠ <span>No agent is reporting. The last report from any agent arrived at 09:00:12. Either every agent has stopped, or reports are not reaching this server.</span></div>
+<div class="stage" style="height:90px;opacity:.7"><div class="room" style="left:6%;top:14px;width:88%;height:62px"></div></div>
+</div>
+
+<div class="cap">Several at once: each one named, one per line</div>
+<div class="frame">
+<div class="shell"><a class="brand" href="#"><svg><use href="#lamp"/></svg>Mezzanine</a><nav class="nav"><a href="#">Lobby</a><a href="#" aria-current="page">The Greenhouse</a><a href="#">Admin</a></nav><span class="pill bad"><span class="dot"></span>2 problems</span><span class="avatar">R</span></div>
+<div class="pbar" role="alert">⚠ <ul><li>The floor on this page is not current: the server answered the last read with an error (HTTP 500). Showing what was last received, at 14:18:07.</li><li>The state calculation has stopped. What each agent is shown doing may be out of date.</li></ul></div>
+<div class="stage" style="height:90px;opacity:.7"><div class="room" style="left:6%;top:14px;width:88%;height:62px"></div></div>
+</div>
+
+<div class="cap">The same problem on a phone: the same whole sentence, wrapped</div>
+<div class="frame phone">
+<div class="shell" style="padding:0 12px;min-height:50px"><a class="brand" href="#" style="font-size:18px"><svg><use href="#lamp"/></svg>Mezzanine</a><span style="margin-right:auto"></span><span class="pill need" style="min-height:28px">2</span><span class="pill bad" style="min-height:28px;padding:0 9px"><span class="dot"></span>1</span><span class="avatar" style="width:28px;height:28px">☰</span></div>
+<div class="pbar" role="alert">⚠ <span>The idle-agent check has stopped (last run 13:02:40). An agent that has died may still be shown as working.</span></div>
+<div class="stage" style="height:120px;opacity:.7"><div class="room" style="left:6%;top:14px;width:88%;height:92px"></div></div>
 </div>
 
 <div class="cap">Click the pill: the full readings <small>every reading the strip shows today, one row each, its technical name underneath</small></div>
 <div class="frame">
 <div class="shell"><a class="brand" href="#"><svg><use href="#lamp"/></svg>Mezzanine</a><nav class="nav"><a href="#">Lobby</a><a href="#" aria-current="page">The Greenhouse</a><a href="#">Admin</a></nav><span class="pill ok" style="border-color:var(--lamp)"><span class="dot"></span>Live · all systems normal ▾</span><span class="avatar">R</span></div>
-<div class="pop" role="dialog" aria-label="System readings">
+<div class="pop" role="group" aria-label="System readings">
 <h3>System readings</h3>
 <table>
 <tr><td>Live updates<small>feed</small></td><td><div class="v"><span class="dot" style="background:var(--ok)"></span>live</div></td></tr>
 <tr><td>Connection<small>stream</small></td><td>connected</td></tr>
+<tr><td>Last full read<small>membership as of</small></td><td>14:31:05</td></tr>
 <tr><td>Catch-ups this visit<small>resyncs</small></td><td>0</td></tr>
 <tr><td>Database<small>store · fleet.db</small></td><td><div class="v"><span class="dot" style="background:var(--ok)"></span>ok</div></td></tr>
 <tr><td>State calculation<small>derivation · fleet.fold</small></td><td><div class="v"><span class="dot" style="background:var(--ok)"></span>ok</div></td></tr>
@@ -141,6 +165,6 @@ a{color:var(--lamp)}
 </table>
 <p style="margin:10px 0 0"><a href="#">This page's event log (12 lines)</a></p>
 </div></div>
-<ul class="legend"><li>The dot's colour comes from a tone the readings model assigns per row (<code>ok</code>, <code>notice</code>, <code>problem</code>). A value the page does not recognise is never shown as ok: it takes the <code>notice</code> tone and its raw word.</li><li>The pill is a button with <code>aria-expanded</code>. Its text sits in a polite live region, and the red states also raise the existing alert bar, so a screen reader hears a failure without opening anything.</li></ul>
+<ul class="legend"><li>The pill is a button with <code>aria-expanded</code>. A problem line is an alert of its own, so a screen reader hears it without opening anything; the pill itself is not a second live region.</li><li>A value the page does not recognise is never shown as ok: it takes the notice tone and its raw word.</li><li>The dot's colour comes from a tone the readings model assigns per row (<code>ok</code>, <code>notice</code>, <code>problem</code>), and every tone also has its word.</li></ul>
 </body>
 </html>

@@ -120,24 +120,26 @@ a{color:var(--lamp)}
 <div class="frame"><div class="two">
 <div><div class="cap" style="padding:0;margin:0 0 10px">An agent that needs a person</div>
 <article class="ac" aria-labelledby="ac1">
-  <div class="head"><div class="portrait"><svg width="74" height="80"><use href="#fox"/></svg></div><h3 id="ac1">juniper</h3><button class="x" aria-label="Close — back to the floor">✕</button><div class="where">The Greenhouse</div><div class="state"><span class="chip blocked">needs you</span>Waiting on a person since 14:31 (agent’s clock)</div></div>
-  <section><h4>Task</h4><p class="big">Add CSV download to reports</p><p>card #482 · from the task board</p></section>
+  <div class="head"><div class="portrait"><svg width="74" height="80"><use href="#fox"/></svg></div><h3 id="ac1">juniper</h3><button class="x" aria-label="Close — back to the floor">✕</button><div class="where">The Greenhouse</div><div class="state"><span class="chip blocked">needs you</span>Needs you since 14:31 (agent’s clock) · last activity 12m ago</div></div>
+  <section><h4>Task</h4><p class="big">Add CSV download to reports</p><p>card #482 · from the task board · last answered 14:02</p></section>
   <section><h4>Doing now</h4><div class="ask">Asking: “Run the database migration?”</div><p>Running a command · started 14:31 · 2 calls open</p></section>
   <section><h4>Say something to this agent</h4><textarea aria-label="the message" placeholder="Posts a comment on card #482"></textarea><p><span class="pill">Post to card #482</span></p></section>
   <section><h4>Context</h4><div class="bar"><i style="width:62%"></i></div><p>62.4 % used</p></section>
   <section><h4>Helpers</h4><p><b style="color:var(--ink)">1 open</b> — “Check the export column names” · coder · working</p></section>
-  <section><h4>Recent activity</h4><ol><li><time>14:31:02</time><b>Asked for permission</b></li><li><time>14:30:58</time><b>Started a command</b></li><li><time>14:30:41</time><b>Finished editing a file</b></li><li><time>14:29:12</time><b>A helper started</b></li><li><time>14:27:50</time><b>Received a prompt</b></li></ol><p><span class="pill">Older activity</span></p></section>
+  <section><h4>Recent activity</h4><ol><li><time>14:31:02</time><b>Asked for a person</b></li><li><time>14:30:58</time><b>Started a tool</b></li><li><time>14:30:41</time><b>A tool ended</b></li><li><time>14:29:12</time><b>A helper started</b></li><li><time>14:27:50</time><b>Started a turn</b></li></ol><p><span class="pill">Older activity</span></p></section>
   <details><summary>Details — technical readings</summary></details>
 </article></div>
 <div><div class="cap" style="padding:0;margin:0 0 10px">“Details” open (top of it)</div>
 <article class="ac">
   <div class="head"><div class="portrait"><svg width="74" height="80"><use href="#bear"/></svg></div><h3>marlow</h3><button class="x" aria-label="Close — back to the floor">✕</button><div class="where">The Greenhouse</div><div class="state"><span class="chip working">working</span>Last activity 2s ago</div></div>
+  <section style="background:#3a3122"><h4>Warnings</h4><p style="color:#ffe3b0"><b>update needed</b> — its reporter is out of date</p><p style="color:#ffe3b0">Reporter self-test failed: spool-writable</p></section>
   <section><h4>Task</h4><p class="big">Speed up the nightly import</p><p>card #477 · from the task board</p></section>
   <section><h4>Doing now</h4><p class="big" style="font-size:14.5px">Running a command — “Run the import benchmark”</p><p>Running for 2m 05s</p></section>
   <details open><summary>Details — technical readings</summary>
     <h5>Desk</h5><p>working · at-keyboard · full · moving</p><p>monitor on</p>
     <h5>Current action</h5><p>Bash: php artisan import:bench --rows=5000</p><p>started 14:29:03 (seat clock) · scope main</p><p>last: tool.start · 14:29:03 (seat clock)</p>
     <h5>Task source</h5><p>answered by board_card</p>
+    <h5>Recent activity — full rows</h5><p>tool.start · 14:29:03 (seat clock) · received 14:29:03 · 2s</p>
     <h5>Context</h5><p>76,480 / 200,000 · harness · sampled 14:30:55 (seat clock)</p>
     <h5>Transport — as of 14:31:07</h5><p>receipt: 2s · quiet: 2s · heartbeat age: 9s</p><p>seat clock is +12 ms from the server's</p><p>spool lag (events): 0 · oldest unsent: not reported</p>
     <h5>Derivation — as of 14:31:07</h5><p>this state is 0s behind</p>
@@ -147,6 +149,6 @@ a{color:var(--lamp)}
   </details>
 </article></div>
 </div></div>
-<ul class="legend"><li>Moved, never removed: every slot the panel has today keeps its element and its words. The plan lists each slot and where it stands in the card.</li><li>The compose block stays above the fold for an operator, because answering the agent is the reason to open a card that says “needs you”. A refusal reads as one plain sentence, with the setting's name under Details.</li><li>Recent activity shows the five newest rows in plain words. “Older activity” loads more, as today.</li><li>Keyboard: focus moves to the card on open, Escape closes, and focus returns to the roster card or desk that opened it (today's rules, unchanged).</li></ul>
+<ul class="legend"><li>Moved, never removed: every slot the panel has today keeps its element and its words. The plan lists each slot and where it stands in the card.</li><li>The compose block stays above the fold for an operator, because answering the agent is the reason to open a card that says “needs you”. A refusal reads as one plain sentence, with the setting's name under Details.</li><li>Recent activity shows the five newest rows in plain words. “Older activity” is offered while rows are loaded but not shown, or the server has more. Each row’s full form (both clocks and its age) is under Details.</li><li>A warning is never folded: an out-of-date reporter, a failed self-test and “reporting is switched off” stand above the task, and Details says in its title when a reading in it could not be loaded.</li><li>Keyboard: focus moves to the card on open, Escape closes, and focus returns to the roster card or desk that opened it (today's rules, unchanged).</li></ul>
 </body>
 </html>

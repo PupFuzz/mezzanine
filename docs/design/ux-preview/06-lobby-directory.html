@@ -91,6 +91,7 @@ a{color:var(--lamp)}
 <style>
 .lob{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(340px,.85fr);gap:0}
 .lroom{position:relative;min-height:640px;background:linear-gradient(#f7ecd9 0 62%,#d9a877 62% 100%);overflow:hidden}
+.lroom.short{min-height:520px}
 .lroom .ceil{position:absolute;inset:0 0 auto 0;height:70px;background:linear-gradient(#fff7ea,#f1e2c8)}
 .board{position:absolute;left:8%;top:104px;width:54%;background:#3b2f4a;border:8px solid #b9976a;border-radius:12px;padding:14px 16px;color:#ffe9bf;box-shadow:0 6px 0 #9b7a50}
 .board h3{letter-spacing:.2em;font-size:15px;color:var(--lamp)}
@@ -105,7 +106,6 @@ a{color:var(--lamp)}
 .dir h2{font-size:17px;display:flex;justify-content:space-between;align-items:baseline}
 .dir h2 span{font-family:var(--body);font-weight:400;font-size:13px;color:var(--dim)}
 .pl{display:block;background:var(--cream);color:var(--cream-ink);border:2px solid var(--cream-edge);border-radius:14px;padding:11px 13px;text-decoration:none}
-.pl:hover{box-shadow:0 0 0 3px rgb(255 207 125/.4)}
 .pl.need{border-color:#d9905a;box-shadow:0 0 0 3px rgb(240 180 85/.45)}
 .pl .top{display:flex;align-items:center;gap:9px;font-family:var(--display);font-weight:700;font-size:17px}
 .pl .num{width:26px;height:26px;border-radius:50%;background:var(--cream-ink);color:var(--cream);display:grid;place-items:center;font-size:14px;flex:none}
@@ -113,27 +113,74 @@ a{color:var(--lamp)}
 .pl .chips{display:flex;gap:6px;flex-wrap:wrap;margin:7px 0 4px}
 .pl p{margin:3px 0;font-size:13.5px;color:var(--cream-dim)}
 .pl p.att{color:#8a4b10;font-weight:700}
+.sumline{display:flex;gap:10px 18px;flex-wrap:wrap;align-items:center;padding:10px 20px;background:var(--panel);border-bottom:1px solid var(--line);font-size:14.5px}
+.sumline b{font-family:var(--display);font-size:17px;color:var(--ink)}
+.sumline .dimx{color:var(--dim)}
+.wall{position:absolute;left:5%;top:92px;width:66%;background:#3b2f4a;border:8px solid #b9976a;border-radius:12px;padding:10px 12px;box-shadow:0 6px 0 #9b7a50}
+.wall h3{letter-spacing:.2em;font-size:12px;color:var(--lamp);margin-bottom:6px}
+.wall ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:5px}
+.wr{display:block;background:var(--cream);color:var(--cream-ink);border:1.5px solid var(--cream-edge);border-radius:9px;padding:5px 9px;text-decoration:none;font-size:12.5px}
+.wr.need{border-color:#d9905a;box-shadow:0 0 0 2px rgb(240 180 85/.45)}
+.wr .l1{display:flex;gap:7px;align-items:center;flex-wrap:wrap}
+.wr .l1 b{font-family:var(--display);font-size:13.5px}
+.wr .chip{font-size:11px;padding:1px 7px}
+.wr .att{color:#8a4b10;font-weight:700;margin-top:2px}
+.more{display:block;margin-top:6px;text-align:center;background:#2c2338;color:var(--lamp);border:1px solid #b9976a;border-radius:8px;padding:5px;font-size:12.5px;font-weight:700}
 </style>
 <div class="note"><h1>Slice 6 — the lobby directory</h1>
-<p>Static mockup for <code>plan-15935-practical-ux.md</code> § 9. Invented floors, agents and tasks. Every floor is a plaque in a column that is as tall as it needs to be: the page scrolls, and nothing inside it does. The board on the lobby wall carries the building-wide summary, in lettering that always fits. The readings and the event log move behind the header's health line.</p></div>
-<div class="cap">Lobby at 1,400 px <small>tab title reads “(3) Mezzanine”</small></div>
+<p>Static mockup for <code>plan-15935-practical-ux.md</code> § 9. Invented floors, agents and tasks. Two parts are built whichever way the directory goes: the <b>building line</b> under the header and the health line in the header. The directory itself is shown two ways, because where it stands is the product owner's choice: <b>Option A</b> moves it beside the room, <b>Option B</b> keeps it on the wall board, which is the standing ruling (card#13519: keep the directory on the board, in smaller text).</p></div>
+
+<div class="cap">Built either way: the building line and the health line <small>tab title reads “(3) Mezzanine”</small></div>
+<div class="frame"><div class="shell"><a class="brand" href="#"><svg><use href="#lamp"/></svg>Mezzanine</a><nav class="nav" aria-label="Mezzanine"><a href="#" aria-current="page">Lobby</a><a href="#">Admin</a></nav><span class="pill need">3 need you</span><span class="pill ok"><span class="dot"></span>Live · all systems normal</span><span class="avatar" title="Account">R</span></div>
+<div class="sumline" aria-label="The building"><b>5 floors · 16 agents</b><span class="pill need" style="min-height:26px">3 need a person</span><span class="chip working">7 working</span><span class="chip idle">4 finished</span><span class="chip blocked">2 need you</span><span class="chip stalled">1 stuck</span><span class="chip dark">2 gone quiet</span><span class="dimx">14 of 16 reporting · last activity 3s ago · agents on this page: 16, as of 14:31:05</span></div>
+</div>
+
+<div class="cap">Option A — the directory beside the room <small>every floor visible, the page scrolls, nothing inside it does; reverses card#13519, so it is asked first</small></div>
 <div class="frame"><div class="shell"><a class="brand" href="#"><svg><use href="#lamp"/></svg>Mezzanine</a><nav class="nav" aria-label="Mezzanine"><a href="#" aria-current="page">Lobby</a><a href="#">Admin</a></nav><span class="pill need">3 need you</span><span class="pill ok"><span class="dot"></span>Live · all systems normal</span><span class="avatar" title="Account">R</span></div>
 <div class="lob">
 <div class="lroom"><div class="ceil"></div>
   <div class="board"><h3>MEZZANINE</h3><div class="n">5 floors · 16 agents</div><div class="need">3 need a person</div>
-    <div class="chips"><span class="chip working">7 working</span><span class="chip idle">4 finished</span><span class="chip blocked">2 need you</span><span class="chip stalled">1 stuck</span><span class="chip dark">2 away</span></div>
+    <div class="chips"><span class="chip working">7 working</span><span class="chip idle">4 finished</span><span class="chip blocked">2 need you</span><span class="chip stalled">1 stuck</span><span class="chip dark">2 gone quiet</span></div>
     <p style="margin:10px 0 0;font-size:13px;color:#d9c9a8">14 of 16 reporting · last activity 3s ago</p></div>
   <div class="lift"><b>ELEVATOR</b></div>
   <svg class="plant" viewBox="0 0 70 120"><ellipse cx="35" cy="42" rx="26" ry="36" fill="#7fb069"/><ellipse cx="18" cy="60" rx="14" ry="22" fill="#6aa05a"/><ellipse cx="52" cy="60" rx="14" ry="22" fill="#6aa05a"/><path d="M16 84h38l-5 34H21z" fill="#d98a5c"/></svg>
 </div>
 <aside class="dir" aria-label="Floor directory">
   <h2>Floors <span>agents on this page: 16</span></h2>
-  <a class="pl need" href="#"><div class="top"><span class="num">1</span>The Greenhouse<span>6 agents</span></div><div class="chips"><span class="chip working">2 working</span><span class="chip idle">1 finished</span><span class="chip blocked">1 needs you</span><span class="chip stalled">1 stuck</span><span class="chip dark">1 away</span></div><p class="att">juniper — needs you since 14:31</p><p class="att">pebble — stuck on a rate limit, last activity 11m ago</p><p>4 cards · 2 helpers · last activity 3s ago</p></a>
+  <a class="pl need" href="#"><div class="top"><span class="num">1</span>The Greenhouse<span>6 agents</span></div><div class="chips"><span class="chip working">2 working</span><span class="chip idle">1 finished</span><span class="chip blocked">1 needs you</span><span class="chip stalled">1 stuck</span><span class="chip dark">1 gone quiet</span></div><p class="att">juniper — needs you since 14:31</p><p class="att">pebble — stuck on a rate limit, last activity 11m ago</p><p>4 cards · 2 helpers · last activity 3s ago</p></a>
   <a class="pl need" href="#"><div class="top"><span class="num">2</span>The Attic<span>3 agents</span></div><div class="chips"><span class="chip working">1 working</span><span class="chip idle">1 finished</span><span class="chip blocked">1 needs you</span></div><p class="att">sorrel — needs you since 09:12</p><p>2 cards · last activity 8s ago</p></a>
   <a class="pl" href="#"><div class="top"><span class="num">3</span>The Workshop<span>4 agents</span></div><div class="chips"><span class="chip working">3 working</span><span class="chip idle">1 finished</span></div><p>3 cards · 1 helper · last activity 1s ago</p></a>
   <a class="pl" href="#"><div class="top"><span class="num">4</span>The Library<span>2 agents</span></div><div class="chips"><span class="chip working">1 working</span><span class="chip idle">1 finished</span></div><p>1 card · last activity 40s ago</p></a>
-  <a class="pl" href="#"><div class="top"><span class="num">5</span>The Annex<span>1 agent</span></div><div class="chips"><span class="chip dark">1 away</span></div><p>Not heard from for 2h 06m</p></a>
+  <a class="pl" href="#"><div class="top"><span class="num">5</span>The Annex<span>1 agent</span></div><div class="chips"><span class="chip dark">1 gone quiet</span></div><p>Not heard from for 2h 06m</p></a>
 </aside></div></div>
-<ul class="legend"><li>Floors with an agent that needs a person keep their place in the building's order (floor 1 stays floor 1), so the list never reshuffles under the reader. They are ringed instead.</li><li>Under 900 px the two columns stack: summary, then plaques, then the drawn room with its elevator.</li><li>The elevator stays the way to ride to a floor. A plaque is a plain link to the same floor.</li></ul>
+
+<div class="cap">Option B — the directory stays on the board, in short rows <small>the standing ruling; the readings have left the board, so the list has its whole face</small></div>
+<div class="frame"><div class="shell"><a class="brand" href="#"><svg><use href="#lamp"/></svg>Mezzanine</a><nav class="nav" aria-label="Mezzanine"><a href="#" aria-current="page">Lobby</a><a href="#">Admin</a></nav><span class="pill need">3 need you</span><span class="pill ok"><span class="dot"></span>Live · all systems normal</span><span class="avatar" title="Account">R</span></div>
+<div class="sumline"><b>5 floors · 16 agents</b><span class="pill need" style="min-height:26px">3 need a person</span><span class="dimx">14 of 16 reporting · last activity 3s ago</span></div>
+<div class="lroom short"><div class="ceil"></div>
+  <div class="wall"><h3>DIRECTORY</h3><ol>
+    <li><a class="wr need" href="#"><div class="l1"><b>1 · The Greenhouse</b><span class="chip working">2 working</span><span class="chip idle">1 finished</span><span class="chip blocked">1 needs you</span><span class="chip stalled">1 stuck</span><span class="chip dark">1 gone quiet</span></div><div class="att">juniper — needs you since 14:31 · pebble — stuck on a rate limit</div></a></li>
+    <li><a class="wr need" href="#"><div class="l1"><b>2 · The Attic</b><span class="chip working">1 working</span><span class="chip idle">1 finished</span><span class="chip blocked">1 needs you</span></div><div class="att">sorrel — needs you since 09:12</div></a></li>
+    <li><a class="wr" href="#"><div class="l1"><b>3 · The Workshop</b><span class="chip working">3 working</span><span class="chip idle">1 finished</span></div></a></li>
+    <li><a class="wr" href="#"><div class="l1"><b>4 · The Library</b><span class="chip working">1 working</span><span class="chip idle">1 finished</span></div></a></li>
+    <li><a class="wr" href="#"><div class="l1"><b>5 · The Annex</b><span class="chip dark">1 gone quiet</span></div></a></li>
+  </ol></div>
+  <div class="lift"><b>ELEVATOR</b></div>
+</div></div>
+
+<div class="cap">Option B with more floors than the board holds <small>the list scrolls inside the board, as today; the button now says who is waiting below</small></div>
+<div class="frame" style="max-width:1100px">
+<div class="lroom short" style="min-height:430px"><div class="ceil"></div>
+  <div class="wall" style="top:84px"><h3>DIRECTORY</h3><ol>
+    <li><a class="wr need" href="#"><div class="l1"><b>1 · The Greenhouse</b><span class="chip working">2 working</span><span class="chip blocked">1 needs you</span><span class="chip stalled">1 stuck</span></div><div class="att">juniper — needs you since 14:31 · pebble — stuck on a rate limit</div></a></li>
+    <li><a class="wr" href="#"><div class="l1"><b>2 · The Attic</b><span class="chip working">2 working</span><span class="chip idle">1 finished</span></div></a></li>
+    <li><a class="wr" href="#"><div class="l1"><b>3 · The Workshop</b><span class="chip working">3 working</span><span class="chip idle">1 finished</span></div></a></li>
+    <li><a class="wr" href="#"><div class="l1"><b>4 · The Library</b><span class="chip working">1 working</span><span class="chip idle">1 finished</span></div></a></li>
+    <li><a class="wr" href="#"><div class="l1"><b>5 · The Annex</b><span class="chip dark">1 gone quiet</span></div></a></li>
+    <li><a class="wr" href="#"><div class="l1"><b>6 · The Cellar</b><span class="chip working">1 working</span></div></a></li>
+  </ol><span class="more">3 more floors below · 1 needs you ▾</span></div>
+  <div class="lift"><b>ELEVATOR</b></div>
+</div></div>
+<ul class="legend"><li>In both options a floor with an agent that needs a person keeps its place in the building's order (floor 1 stays floor 1) and is ringed instead, so the list never reshuffles under the reader.</li><li>Option A: under 900 px the columns stack — building line, room, then plaques — so an elevator ride still arrives on a room that is in view.</li><li>Option B: a row is the floor's name, its chips and, only when someone there needs a person, one more line. The rooms, desk counts, markers and totals a plaque carries today open under the row when it is pressed or focused. How many rows fit is the board's own arithmetic at each window size (plan § 9.5); the mockup's six is an estimate, not a measurement.</li><li>The elevator stays the way to ride to a floor. A row or a plaque is a plain link to the same floor.</li></ul>
 </body>
 </html>
