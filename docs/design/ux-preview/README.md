@@ -1,12 +1,14 @@
 # UX preview — static mockups for card#15935
 
-Six self-contained pages that show the practical half of the UI/UX plan,
-[`../plan-15935-practical-ux.md`](../plan-15935-practical-ux.md). Open any of them in a browser from
+Seven static pages. Six show the practical half of the UI/UX plan,
+[`../plan-15935-practical-ux.md`](../plan-15935-practical-ux.md); the seventh shows the entertaining
+half, [`../plan-15935-delight.md`](../plan-15935-delight.md). Open any of the six in a browser from
 the file system: each carries its own styles and drawings, loads nothing from the network and needs no
 build step.
 
 | File | Plan section |
 |---|---|
+| `delight-acts.html` | the entertaining half's plan: the acts, the waiting signal and the notice board. That plan says how the page is built and what it loads |
 | `01-roster.html` | § 4 the roster, and § 10's phone frame |
 | `02-readable-desks.html` | § 5 name tags and the peek card |
 | `03-agent-card.html` | § 6 the agent panel as a card |

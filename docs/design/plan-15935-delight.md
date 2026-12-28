@@ -370,8 +370,9 @@ Two new **faces** in `resources/characters/creatures.js`'s `EXPRESSIONS`, no new
 
 `write`, `run`, `tool` and `work` keep today's `working` face; `think` keeps `thinking`; `question` draws
 the existing `neutral` face. The faces are the second pull request of the slice
-([§ 13](#13-the-build-in-small-pull-requests)); until it lands every act draws the `working` face and the
-prop alone tells them apart.
+([§ 13](#13-the-build-in-small-pull-requests)); until it lands every act, `question` included, draws the
+`working` face and the prop alone tells them apart. That pull request also gives `question` its `neutral`
+face.
 
 ### 4.4 The 2-D floor
 
@@ -395,6 +396,13 @@ prop alone tells them apart.
   full rebuilds a second. The painter gains one narrow entry, `swapProps(changes)`, which writes attributes on
   the prop nodes the last paint made. Dwell ends that fall in the same 250 ms tick are applied together, from
   one timer for the earliest end.
+- **How a dwell's end reaches the painter.** The timer is the screen's (`floor/floor-screen.js`), and the
+  screen holds no painter: the drawing belongs to `floor/floor-page.js`, behind a contract of four members
+  (`paint`, `refresh`, `paintCab`, `cabTheme`; that file's header). `startFloorScreen()` gains an option,
+  `swapProps`, which the page passes as a call on its drawing, and the contract gains the member. Both floor
+  routes share that page, so the 3-D drawing (`floor3d/floor-paint.js`) and the list-only one a browser
+  without WebGL gets (`floor3d/main.js`, `listOnly()`) answer it too, with an empty function until the 3-D
+  acts are built. Without that a dwell's end on the 3-D route would call a member that is not there.
 - The character's face comes from `poseFrames()` with the act's expression; the painter's cache key
   (`painter.js:396`) gains the expression.
 - Under a `fold_lag` fade or a dimmed desk the prop takes the desk's own treatment, as the character does.
@@ -436,7 +444,7 @@ prop alone tells them apart.
 - **One definition, in one shared module.** `server/public/js/wire/needs-person.js` is created by the
   practical half's first pull request. It imports nothing and exports `isAsking(seat)`
   (`render_state` is `blocked`), `isStuck(seat)` (`stalled`), `needsPerson(seat, confirmed)` (confirmed, and
-  either), `attentionCount()` and `titleFor()`. This plan defines no predicate of its own and writes no tab
+  either), `attentionCount()`, `titleFor()` and `attentionTitle()`. This plan defines no predicate of its own and writes no tab
   title and no header count; the practical half is their only writer. What this plan's surfaces call:
 
   | Surface | Calls |
@@ -505,7 +513,9 @@ A7's `§ 6.2` cells change to name the pennant; `animation-set.js`'s copy of tho
 (the table, `ownTool(seat)` and `workAct(seat)`; pure; it imports `task-bubble.js`'s key set and nothing
 else); new `desk/act-dwell.js` (the prop keeper, pure, driven by a frame count); `desk/desk-render.js` (the
 model's `act` member); `floor/in-flight.js` (`awayDesk()` clears it); `floor/floor-screen.js` (the dwell's
-timer); `floor/desk-layout.js`, `floor/scene.js`, `floor/painter.js` (the prop and `swapProps()`);
+timer and the `swapProps` option); `floor/floor-page.js` (passes it, and the renderer contract in its
+header); `floor/desk-layout.js`, `floor/scene.js`, `floor/painter.js` (the prop and `swapProps()`);
+`floor3d/floor-paint.js` and `floor3d/main.js` (an empty `swapProps` each);
 `floor/floor-world.js`, `floor3d/clip-clock.js`, `floor3d/floor-labels.js`, `floor3d/body-paint.js` (3-D);
 `resources/characters/creatures.js`, `creatures-3d.js`, `index.js`; new `resources/floor/acts.js`;
 `docs/ATTRIBUTION.md`.
@@ -536,7 +546,7 @@ timer); `floor/desk-layout.js`, `floor/scene.js`, `floor/painter.js` (the prop a
 - `APropIsKeptForItsDwellTest` — three acts inside one dwell draw the first prop then the third; a kept prop
   is still; a delta to `blocked` or `idle` inside a dwell leaves no prop on the desk; a snapshot draws the
   held prop at once; a dead feed draws the waiting prop and then nothing; a dwell's end calls `swapProps()`
-  and not `paint()`.
+  and not `paint()`; a dwell's end on the 3-D route throws nothing.
 - `TheDrawnPoseIsTheLoggedRowTest` — at every apply of a scripted run that crosses dwells, each desk's drawn
   pose and held row are the row the log holds open for that seat. Red when the pose is delayed with the
   prop.
@@ -736,9 +746,11 @@ Wording is the owner's ([decision 8](#14-decisions-only-the-product-owner-can-ma
 
 A way to leave Mezzanine on a screen across the room. `?wall=1` on the lobby and on either floor page.
 
-- **Hides** the practical half's header and roster, the zoom buttons, the camera hint, the *Desks* list and
-  the signed-in footer. **Keeps** the floor's name, the feed status and the store's three indicators, on one
-  line. Type on the name plates, the status and the bubbles is set larger; where each size is set today was
+- **Hides** the header's nav, attention list and account menu, and the roster; and the zoom buttons, the
+  camera hint, the *Desks* list and the signed-in footer. **Keeps** the floor's name, the health pill and
+  the problem lines. The practical half's health line puts the feed's and the store's state in that pill
+  and those lines, inside the header, so the header itself stays and three things in it are hidden. Type on
+  the name plates, the status and the bubbles is set larger; where each size is set today was
   not read, and on the 2-D floor the fit zoom already scales the drawn type with the floor.
 - **Fits the floor** to the screen on load and after every resize.
 - **Tours by itself, and only while the feed is live.** After 30 s on a floor it goes to the next floor in
@@ -749,7 +761,7 @@ A way to leave Mezzanine on a screen across the room. `?wall=1` on the lobby and
 - **It never navigates to a page it has not just fetched.** Before each step the controller requests the
   target address itself and navigates only when the answer is a success that was not redirected (a redirect
   is the sign-in page). On anything else — a network error, a server error during a deploy, a redirect — it
-  stays on the page it is on, shows *not live — retrying* on the kept line, and tries again at the next
+  stays on the page it is on, shows *not live — retrying* beside the kept health pill, and tries again at the next
   step. The page it stays on can reconnect by itself; a browser error page cannot.
 - **After a deploy.** A new version puts the client in `reload-required`, from which it re-opens nothing
   (`fleet-client.js`, `#reloadRequired`). An attended page says so and waits for a person. In wall mode
@@ -793,8 +805,10 @@ would change what the system accepts and is the owner's to ask for
 
 Off by default, per browser, on every live page.
 
-- **The switch** is a bell control, mounted in the element the practical half's shell provides in the
-  header, `[data-person-alert]`. Its setting is kept in `localStorage` under `mezzanine.alerts` as
+- **The switch** is a bell control, mounted in a `[data-person-alert]` element this pull request adds to
+  the header section of the live pages: `partials/floor-header.blade.php` for both floor routes and
+  `dashboard.blade.php` for the lobby. It is not added to `layouts/app.blade.php`, which serves every page:
+  the admin pages run no live client and would carry a control nothing fills. Its setting is kept in `localStorage` under `mezzanine.alerts` as
   `{"chime": bool, "notify": bool}` — the first use of browser storage in this client. Nothing about it is
   sent to the server. A `storage` event from another tab applies the new setting at once, so turning the
   bell off in one tab turns it off in all.
@@ -814,8 +828,12 @@ Off by default, per browser, on every live page.
 - **What is silent.** The first time a tab computes the set it records it without alerting: a person who
   opens the page can see who is waiting. The seen set is kept in `sessionStorage`, so a move to another
   floor, a wall-screen step or a reload in the same tab is not a first time and does not ring again for the
-  same waits. While the feed is not live nothing is computed; the first render after it returns compares
-  against what was seen before the gap, so only what started in the gap rings.
+  same waits. While the picture is not current nothing is computed; the first render after it is current
+  again compares against what was seen before the gap, so only what started in the gap rings. *Current* is
+  the practical half's `picture()` (`floor/status-strip.js`, added by its first pull request) answering
+  `live` or `polling`, the test the tab title's count uses. A page behind a proxy that buffers the stream
+  has `feed.mode` `down` and reads a full snapshot every 10 s (`fleet-client.js`, `#presumeDead()` calling
+  `#rerun()`); its floor is seconds old, its title counts the waiting agent, and the bell rings there too.
 - **This is not an animation.** `FLOOR.md § 6.5` (*a snapshot never animates*) binds the animation set, whose
   rows claim that a change was watched. The alert claims only that a seat needs a person now and the tab had
   not yet said so. `FLOOR.md § 5.8` states that, so the rule is not read as broken.
@@ -835,6 +853,12 @@ Off by default, per browser, on every live page.
   the task title**, because a notification shows on a lock screen
   ([decision 10](#14-decisions-only-the-product-owner-can-make)). One notification per seat, replaced rather
   than stacked (its tag is the seat's key); activating it focuses the tab at that desk's address.
+- **Where the floor's name and the desk's address come from.** The client holds seats and no map
+  (`fleet-client.js`, the `building.layout` case: *"it holds no layout and no map"*); floors are composed by
+  each page's screen. Each live page therefore hands the alert one function, `placeOf(seat)`, answering the
+  floor's name and the desk's address from the floors that page has composed, or nothing while it holds no
+  layout. With nothing, the text is the seat and the tier alone — *bramble needs you* — and activating the
+  notification only focuses the tab.
 - **Degraded states are said, not hidden.** Audio suspended: *sound is off until you click this page*. A
   denied permission: *notifications are blocked in this browser*. Storage unavailable: the switch works for
   the page's life and says so. `new Notification()` throws a `TypeError` on nearly all mobile browsers
@@ -844,14 +868,21 @@ Off by default, per browser, on every live page.
 
 Files: new `server/public/js/wire/person-alert.js` — pure `needingSet(seats, confirmed)`,
 `unseen(set, seen)`, `alertText(seat, floorName)`, and a controller taking the audio, notification, storage,
-session-storage and lock objects as parameters so node can drive it. It imports `wire/needs-person.js` and
-nothing else of the floor. **One mount for every live page:** `wire/live-page.js`'s `livePage()` owns the one
+session-storage and lock objects as parameters so node can drive it. It imports `wire/needs-person.js`,
+`picture()` from `floor/status-strip.js`, the two clock functions `picture()` is called with
+(`wire/duration.js`) and `keyOf` (`wire/seat-key.js`), and nothing else of the floor.
+**One mount for every live page:** `wire/live-page.js`'s `livePage()` owns the one
 render loop each live page runs (`requestRender()` awaits the page's `render()`), and it builds the client.
-The alert's `after(client)` is called there, after each `await render()`. The lobby and the floor each drain
+`livePage(render, { placeOf })` constructs the controller from the browser's globals, and the alert's
+`after(client)` is called there, after each `await render()`. `floor/floor-page.js` and `lobby/main.js`,
+the two callers, each supply `placeOf`; `server/tests/Feature/Floor/page-fetch-probe.mjs`, which shims the
+globals `livePage()` reads, gains the new ones. The lobby and the floor each drain
 the client's journal for themselves (`lobby/lobby-screen.js` and `floor/floor-screen.js`, the first line of
 each `render()`); the alert reads no journal, so it adds no third reader. Tests: a node probe with fakes —
 the first computation alerts nothing; a seat that starts waiting in a delta alerts once; **a seat that starts
-waiting between two snapshots, with no delta, alerts once**; the same wait after a reload (seen set kept)
+waiting between two snapshots, with no delta, alerts once**; a seat that starts waiting while the page
+polls alerts once (the red: a gate on `mode === 'normal'`); a seat alerted while `placeOf` answers nothing
+is named without a floor; the same wait after a reload (seen set kept)
 alerts nothing; a new `blocked_since` on the same seat alerts again; an unconfirmed seat alerts nothing; ten
 seats stalling together chime once and notify ten times; two tabs, one with suspended audio, chime once from
 the running one; the bell turned off in one tab silences the other; a throwing `Notification` leaves the
@@ -942,6 +973,8 @@ text: they already print the step.
 | The act slot overlaps a theme's desk art | AT-D3-20, both themes |
 | A pose is delayed with its prop | `TheDrawnPoseIsTheLoggedRowTest` |
 | A wait that starts while the stream is down never rings | the probe's two-snapshots case |
+| The bell is silent on a page that is polling behind a buffering proxy | the probe's polling case |
+| A dwell's end on the 3-D route calls a member its drawing lacks | `APropIsKeptForItsDwellTest`'s 3-D case |
 | The chime rings again for the same wait after a reload or a floor change | the probe's seen-set case |
 | Two definitions of *needs a person* drift | there is one module; a grep in review for `=== 'blocked'` and `=== 'stalled'` outside `wire/needs-person.js` and the desk's pose map |
 | The wall screen strands itself on an error page | the controller probe's failed-fetch cases |
@@ -1035,19 +1068,21 @@ refused token as a failed sample. **It was not run against the sandbox**; the fi
 
 ### The order
 
-*Practical* names the other half's pull requests by what they do; its numbering is its own plan's.
+The last column names the other half's pull requests by what they do, with that plan's own number
+(*its 4*) beside the name. Where both halves edit a file and neither needs the other merged, whichever
+pull request is open second rebases; the practical plan's § 14 holds the table of those files.
 
 | # | Pull request | Needs | Against the practical half |
 |---|---|---|---|
-| 1 | **The work acts on the 2-D floor:** the act table (`desk/work-act.js`), the model's `act`, `awayDesk()`, the prop dwell, `resources/floor/acts.js` with its provenance row, the act slot, `swapProps()`, `FLOOR.md § 6.8`, the tests of [§ 4.9](#49-tests-documents-and-proof) but the pennant's and the burst's. Every act draws today's `working` face | the measurement above | **before** its *readable desks* pull request, which edits `desk/desk-render.js`, `floor/desk-layout.js`, `floor3d/floor-labels.js` and `layouts/app.blade.php`. Independent of its first four (the shared module, the shell, the health line, the roster) |
-| 2 | The two faces, `reading` and `watching`, and selftest 7b's population | 1 | parallel: character generator files only |
-| 3 | The acts on the 3-D floor: poses, clips, the prop label | 1 | touches `floor3d/floor-labels.js`: before *readable desks*, or rebased on it |
+| 1 | **The work acts on the 2-D floor:** the act table (`desk/work-act.js`), the model's `act`, `awayDesk()`, the prop dwell, `resources/floor/acts.js` with its provenance row, the act slot, `swapProps()`, `FLOOR.md § 6.8`, the tests of [§ 4.9](#49-tests-documents-and-proof) but the pennant's and the burst's. Every act draws today's `working` face | the measurement above | **before** its *readable desks* pull request (its 5), which edits `desk/desk-render.js`, `floor/desk-layout.js` and `floor3d/floor-labels.js`. That one comes after its roster pull request (its 4) and this one; if the measurement above stops the acts, it comes after its 4 alone. This one also shares `floor/floor-screen.js`, `floor/floor-page.js` and `floor3d/main.js` with its roster and readable-desks pull requests: whichever is open second rebases. It needs none of the practical half's pull requests merged |
+| 2 | The two faces, `reading` and `watching`, and selftest 7b's population; `question` changes from the `working` face to `neutral` | 1 | parallel: character generator files only |
+| 3 | The acts on the 3-D floor: poses, clips, the prop label, and the body of the 3-D drawing's `swapProps()` | 1 | touches `floor3d/floor-labels.js`: before *readable desks*, or rebased on it |
 | 4 | The pennant, both floors, on the away desk too | 1; the practical half's first pull request (`wire/needs-person.js`) | touches `desk/desk-render.js`, `floor/desk-layout.js`, `floor3d/floor-labels.js`: before *readable desks*, or rebased on it |
-| 5 | The person alert: `wire/person-alert.js`, the bell | the practical half's first pull request, and its shell (the `[data-person-alert]` mount) | after both; then parallel |
+| 5 | The person alert: `wire/person-alert.js`, the bell and its `[data-person-alert]` mount | the practical half's first pull request and its shell | after both. It edits `partials/floor-header.blade.php` and the lobby's header section, which the practical half's shell, health line and roster pull requests also edit: whichever is open second rebases |
 | 6 | The finish burst, A27 | 1 | parallel |
 | 7 | The context in-tray | 1; a rect found first ([§ 4.8](#48-context-filling--the-in-tray)) | check with the panel's owner that the gauge keeps its place |
 | 8 | Wall-screen mode | the practical half's shell and roster merged | **after them** |
-| 9 | The lobby notice board | the practical half's lobby directory merged | **after it** |
+| 9 | The lobby notice board | the practical half's lobby building line and health line (its 7) merged; and its lobby directory (its 8) if that plan's owner decision D3 has been answered | **after its 7, and after its 8 if D3 has been answered.** Its 8 waits for the owner and may not be built; the board does not wait for it |
 | 10 | Lobby walkers, A28 | 9 | parallel |
 | 11 | `GET /api/fleet/headlines` and the board's 24-hour note | 9; the measurements in [§ 6.4](#64-a-later-slice-the-last-24-hours) | parallel |
 | 12 | The pet, A29 | 4 | parallel |
@@ -1101,7 +1136,11 @@ pull request and its shell are merged.
 > them on its existing 250 ms interval, frame A only where the desk's motion is off or the prop is kept. A
 > dwell's end goes through a new `swapProps(changes)` on the painter that writes attributes on the nodes the
 > last paint made; it must not call `paint()`. One timer in `floor/floor-screen.js` for the earliest end;
-> ends in the same tick are applied together. Every act keeps today's `working` face in this change.
+> ends in the same tick are applied together. `startFloorScreen()` gains the option `swapProps`, which
+> `floor/floor-page.js` passes as `(changes) => drawing?.swapProps(changes)`. The renderer contract in that
+> file's header gains the member. `floor3d/floor-paint.js`'s drawing and `floor3d/main.js`'s `listOnly()`
+> answer it with an empty function; pull request 3 gives the first one its body. Every act keeps today's
+> `working` face in this change, `question` included; pull request 2 gives it `neutral`.
 >
 > **Documents.** Add `FLOOR.md § 6.8 The work acts` after § 6.7 with the plan's table (rows 5 to 15), the
 > own-tool rule and the dwell; A3's two cells in `§ 6.2` and their copies in `wire/animation-set.js`; the
@@ -1112,7 +1151,8 @@ pull request and its shell are merged.
 > **Tests**, node-driven like `tests/Feature/Desk/desk-probe.mjs`, each planted red seen failing before you
 > trust the test: `TheDeskActsOutItsStepTest`, `TheActTableCoversTheBubblesToolsTest`,
 > `APropIsKeptForItsDwellTest`, `TheDrawnPoseIsTheLoggedRowTest`, and `AnAwayDeskDrawsNoActTest` without its
-> pennant cases, exactly as the plan's § 4.9 lists them and their reds.
+> pennant cases, exactly as the plan's § 4.9 lists them and their reds. `APropIsKeptForItsDwellTest`
+> covers the 3-D route too: a dwell's end there throws nothing.
 >
 > Run `python3 tools/design/verify-floor.py`, `python3 bin/changelog-fragments.py check`, the new tests,
 > `tests/Feature/Desk`, the two every-member tests and `SeatFurnitureNeverOverlapsTest`. Then, on the
@@ -1127,19 +1167,33 @@ pull request and its shell are merged.
 ### Brief 2 — the person alert
 
 > Build `server/public/js/wire/person-alert.js` for card#15935, from `docs/design/plan-15935-delight.md § 8`.
-> It needs `server/public/js/wire/needs-person.js` and the header's `[data-person-alert]` element, both
-> merged by the practical half; stop if either is missing. Do not write `document.title` or any count: the
-> practical half is their only writer.
+> It needs `server/public/js/wire/needs-person.js` and the practical half's page shell, both merged; stop
+> if either is missing. Add `<div data-person-alert></div>` to `partials/floor-header.blade.php`, before
+> `#floor-health` where that exists, and to `dashboard.blade.php`'s `@section('header')`, creating the
+> section if it is absent. Do not add it to `layouts/app.blade.php`: pages without a live client would
+> carry a dead control. Do not write `document.title` or any count: the practical half is their only
+> writer.
 >
 > Pure parts: `needingSet(seats, confirmed)` — for each seat where `needsPerson(seat, confirmed(seat))` is
 > true, the string `<key>|<blocked_since>` when `isAsking(seat)`, else `<key>|stuck`;
 > `unseen(set, seen)`; `alertText(seat, floorName)` — *`<seat_id>` needs you — `<floor name>`* when asking,
-> *`<seat_id>` is stuck — `<floor name>`* when stuck, and nothing else from the seat. A controller,
-> `personAlert({ audio, notifications, storage, session, locks })`, with one method `after(client)`.
+> *`<seat_id>` is stuck — `<floor name>`* when stuck, and nothing else from the seat; with a null
+> `floorName`, the same without the dash and the floor. A controller,
+> `personAlert({ audio, notifications, storage, session, locks, clock, placeOf })`, with one method
+> `after(client)`.
+>
+> `livePage(render, { placeOf })` constructs the controller from the browser's globals and its own `clock`.
+> `placeOf(seat)` is supplied by `floor/floor-page.js` and `lobby/main.js`. It answers `{ name, href }` from
+> the floors that page's screen has composed, or `null` while no layout is held. With `null` the text is
+> the seat and tier alone, and activating the notification only focuses the tab. Seat keys come from
+> `keyOf` (`wire/seat-key.js`). `server/tests/Feature/Floor/page-fetch-probe.mjs` shims the globals
+> `livePage()` reads and gains the new ones.
 >
 > Call `after(client)` from `wire/live-page.js`, in `livePage()`, after each `await render()`; mount it
-> nowhere else and read no journal. `after` does nothing unless `client.feed.mode === 'normal'` and a
-> snapshot has been applied. It computes the set with `confirmed` as `!client.readStatus(key).missing`. If
+> nowhere else and read no journal. `after` does nothing unless `picture(…)` (`floor/status-strip.js`,
+> called as the tab title calls it: `picture(client.feed, wireMs(client.membershipAsOf),
+> correctedNowMs(client.clockOffsetMs, clock.now()))`, both functions from `wire/duration.js`) is `live` or
+> `polling`. It computes the set with `confirmed` as `!client.readStatus(key).missing`. If
 > `sessionStorage['mezzanine.alerts.seen']` is absent it stores the set and alerts nothing; otherwise it
 > alerts for `unseen`, then stores the current set.
 >
@@ -1155,7 +1209,8 @@ pull request and its shell are merged.
 >
 > Tests, a node probe with fakes for the browser objects, each case with a planted red seen failing first:
 > the cases listed in the plan's § 8, in particular a seat that starts waiting between two snapshots with
-> no delta alerts once (the red: a trigger that reads deltas), and two tabs with one suspended chime once
+> no delta alerts once (the red: a trigger that reads deltas), a seat that starts waiting while the page
+> polls alerts once (the red: a gate on `mode === 'normal'`), and two tabs with one suspended chime once
 > from the running one (the red: a suspended tab taking the lock). Add the module to whatever
 > `EveryModuleAPageLoadsIsVersionedTest` reads. Add `FLOOR.md § 5.8` (trigger, text, what is never in the
 > text, and that the alert is not an animation and `§ 6.5` does not bind it); add
@@ -1242,9 +1297,9 @@ These are behaviours the design has, stated so they are not a surprise. None is 
   checks that a helper's call always carries one of the two; a helper's call carrying neither would be drawn
   as the main agent's. The measurement in [§ 13](#13-the-build-in-small-pull-requests) does not detect that.
 - **The reporter is not touched** by any slice here. `step.purpose` and `step.tool_name` already arrive.
-- **The practical half** declares `wire/needs-person.js`, the tab title, the header count, the page shell
-  with its `[data-person-alert]` element, and the bubble's text. This half declares the act table and
-  consumes the module. Neither can check the other's from its own side: the key-set test holds the act
+- **The practical half** declares `wire/needs-person.js`, `picture()`, the tab title, the header count, the
+  page shell and the bubble's text. This half declares the act table, adds the `[data-person-alert]`
+  element to the live pages' header sections itself, and consumes the module and `picture()`. Neither can check the other's from its own side: the key-set test holds the act
   table to the bubble's tools, and the module is one file both import. What neither can check alone is that
   a new prop, pennant or lobby walker does not overlap the other half's name tags or summary; that is a
   screenshot of both together before either is released.
@@ -1270,7 +1325,11 @@ the lobby's `edgeRows` and `TheLobbySkyIsTheFloorsA17Test`'s one-row assertion;
 `TheSceneDrawsOnlyWhatTheSetLoggedTest` reads edge effects and decoration only; `EVENT-SCHEMA.md § 6.12` on
 when `blocked` arrives; the 15- and 60-minute closes; `deskRects()`'s numbers; selftest 7b's population;
 `FleetReadGate::SESSION_ONLY_ROUTES`; `attention_requests`' columns and both `ix_purge` indexes; the four
-species without paws. The two browser facts in [§ 8](#8-slice-13--chime-and-browser-notification) were read
+species without paws; `livePage(render)`'s one parameter and its two callers; the drawing contract's four
+members in `floor-page.js`'s header and `listOnly()`'s copy of them; that neither floor-header partial nor
+`dashboard.blade.php` has a header mount today and that the layout yields a `header` section;
+`#presumeDead()` setting the mode `down` and calling `#rerun()`; `wireMs()`, `correctedNowMs()` and `keyOf()`.
+The two browser facts in [§ 8](#8-slice-13--chime-and-browser-notification) were read
 on MDN, not tested in a browser.
 
 **Not validated:**
@@ -1293,7 +1352,10 @@ on MDN, not tested in a browser.
 - The session's lifetime on an unattended screen; browser autoplay behaviour and hidden-tab timer throttling
   for the chime.
 - The practical half's plan was under revision when this was written. The module's name and exports above
-  are as the seat settled them; that plan's text was not re-read after its revision.
+  are as the seat settled them. `picture()` does not exist on this tree; its name, file, arguments and
+  answers are as that plan's § 3.2 and first brief state them, and the two were not re-read against each
+  other after that plan's last revision. The same holds for `#floor-health`, which that plan's health-line
+  pull request adds, and for that plan's § 14 table of shared files.
 - `FLOOR.md` is 14,918 lines and was searched, not read whole; a ruling outside the sections and search terms
   above could bear on a slice.
 - The intern couches: this tree records a ruling with open questions, not a decline.

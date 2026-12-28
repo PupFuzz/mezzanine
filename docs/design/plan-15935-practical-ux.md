@@ -1,6 +1,6 @@
 # Plan — the practical half of the UI/UX improvement (card#15935)
 
-**Status:** a proposal, revised once after a design review. Nothing here is built, and no section of
+**Status:** a proposal, revised after design review. Nothing here is built, and no section of
 `FLOOR.md` or `FLEET-STATE.md` is amended by this file: § 13 lists the amendments each pull request
 carries.
 
@@ -9,9 +9,10 @@ card, one health line, one page shell, the lobby directory, narrow screens, and 
 page. The entertaining half (character animation, idle life, lobby life, wall-screen mode, chimes) is
 `docs/design/plan-15935-delight.md`, another designer's. § 14 names the seams the two halves share.
 
-**Mockups:** `docs/design/ux-preview/` — six self-contained HTML files, one per slice 1 to 6 (slice 7
-is a frame in `01-roster.html` and one in `04-health-line.html`, slice 8 a frame in
-`05-page-shell.html`). Every name and task in them is invented.
+**Mockups:** `docs/design/ux-preview/` — six self-contained HTML files for this half, `01-` to
+`06-`, one per slice 1 to 6 (slice 7 is a frame in `01-roster.html` and one in
+`04-health-line.html`, slice 8 a frame in `05-page-shell.html`). Every name and task in them is
+invented. The folder's seventh file, `delight-acts.html`, is the entertaining half's.
 
 Citations are `path:line` at commit `00021d54` (`origin/dev` when this revision was written), with
 `server/` as the root for code paths. A line number is a pointer: the named function or element is
@@ -120,8 +121,8 @@ together with its first two consumers (§ 12, PR 1).
 | Export | Definition | Read by |
 |---|---|---|
 | `isAsking(seat)` | `seat.render_state === 'blocked'` | the lobby's `attention()`; the roster's first tier; the entertaining half's pennant and raised paw |
-| `isStuck(seat)` | `seat.render_state === 'stalled'` | the lobby's `attention()`; the roster's second tier |
-| `needsPerson(seat, confirmed)` | `confirmed === true && (isAsking(seat) \|\| isStuck(seat))` | the title, the header count, the roster's count, the lobby's building line; the entertaining half's chime and wall-screen |
+| `isStuck(seat)` | `seat.render_state === 'stalled'` | the lobby's `attention()`; the roster's second tier; the entertaining half's padlock |
+| `needsPerson(seat, confirmed)` | `confirmed === true && (isAsking(seat) \|\| isStuck(seat))` | the title, the header count, the roster's count, the lobby's building line; the entertaining half's chime, wall-screen, notice board and pet |
 | `attentionCount(seats, isConfirmed)` | how many of `seats` satisfy `needsPerson(seat, isConfirmed(seat))` | both pages' title writer |
 | `titleFor(base, count, picture)` | § 3.2's table | the one title writer |
 | `attentionTitle(doc)` | returns `write(base, count, picture)`, which assigns `doc.title` only when the text differs | `floor/floor-page.js` and `lobby/main.js`; nothing else writes the title |
@@ -170,11 +171,13 @@ change as agents start and finish, so rows do not jump about. Ties break on the 
 
 The count and the word *live* are claims about now, so both read one function,
 `picture(feed, lastReadMs, nowMs)`, added to `floor/status-strip.js` beside `feedStatus()` (the
-module both pages already import for the feed's words).
+module both pages already import for the feed's words). `nowMs` is the corrected clock — the
+browser's time plus the offset the client holds from the server's own times
+(`wire/duration.js`, `correctedNowMs()`) — and never the browser's clock alone.
 
 | Picture | When | Tab title | Count shown |
 |---|---|---|---|
-| `connecting` | no read has landed (`feed.applied` is false), nothing has failed, and `feedStatus()` is *connecting* | `(connecting) Mezzanine` | no |
+| `connecting` | no read has landed (`feed.applied` is false), nothing has failed, `feed.mode` is `normal` and `feed.silent` is false | `(connecting) Mezzanine` | no |
 | `live` | `feed.applied`, no `feed.refusal`, no `feed.store`, not signed out, no reload required, and `feedStatus()` is *live* | `(2) Mezzanine`, or `Mezzanine` with none | yes |
 | `polling` | the same conditions, `feedStatus()` is not *live*, and the newer of the last full read (`client.membershipAsOf`) and the last stream message is under 45 s old | as `live` | yes |
 | `not_current` | everything else | `(not current) Mezzanine` | no |
@@ -190,6 +193,17 @@ module both pages already import for the feed's words).
   never reads `feed.applied` or `feed.refusal` (`status-strip.js`, `feedStatus()`). While the first
   snapshot is in flight or has been refused, the stream can be speaking and its deltas are ignored,
   so there is no floor to count.
+- **Why `connecting` does not ask `feedStatus()`.** The server's first stream frame is its health
+  message, sent as soon as the stream opens (`app/Feed/FeedStream.php`, `messages()`), and
+  `feedStatus()` answers *live* from that frame on. On an ordinary page load the stream therefore
+  speaks before the first read answers. A `connecting` row that waited for `feedStatus()` to say
+  *connecting* would stop matching at that moment, and a healthy load would read *not current*. So
+  the row reads the two members under that word instead: the client is in its normal mode and has
+  not been silent for 45 s.
+- **Why the corrected clock.** The 45 s is measured between two of the server's times, so the "now"
+  it is measured to must be the server's too. Against the browser's own clock, a PC running a
+  minute fast would hide the count over a read five seconds old, and one running ten minutes slow
+  would keep showing a count eight minutes stale.
 - On a floor page the title's base is `The Greenhouse · Mezzanine` once the layout names the floor,
   and the server-rendered title until then.
 
@@ -565,10 +579,12 @@ The roster model's rows (§ 4), and each desk's rect from the frame's `desk_posi
   and `floor3d/main.js` (each reports its camera to the page), `desk/desk-render.js` and
   `desk/desk-poses.js` (glance forms), `wire/age-readout.js:52,98`, `floor/desk-layout.js` (the badge
   chip's word), `floor3d/floor-labels.js`, `mezzanine.css`.
-- **Order against the entertaining half.** Its act props touch `desk/desk-render.js`,
-  `floor/desk-layout.js` and `floor/scene.js`, and its 3-D acts touch `floor3d/floor-labels.js`. Those
-  pull requests land **before** this one (§ 14); this one is then written against the desk model
-  that carries an act, and re-checks that a tag does not cover a prop.
+- **Order against the entertaining half.** Its pull request 1 (the 2-D work acts) touches
+  `desk/desk-render.js`, `floor/desk-layout.js` and `floor/scene.js`, and lands **before** this one
+  (§ 14); this one is then written against the desk model that carries an act, and re-checks that a
+  tag does not cover a prop. If that half's measurement stopped the acts, there is nothing to wait
+  for and this one follows PR 4 alone. Its pull requests 3 (3-D acts) and 4 (the pennant) land
+  first or rebase on this one.
 - Tests that change with the words: `Desk/TheDeskSpeaksTheDocumentsWordsTest` (re-derives from
   `FLOOR.md`, so it follows the amendment), `Floor/TheAgeReadoutReadsTheServerClockTest`,
   `Floor/AnOutOfDateReporterIsMarkedOnTheDeskTest`,
@@ -825,14 +841,13 @@ one does.
 
 **Precedence, so the line does not cry wolf.**
 
-1. While the picture is `connecting`, nothing else is evaluated. The fleet's members are absent
-   then, and without this rule page load would read *4 problems*.
+1. While the picture is `connecting`, nothing else is evaluated. No floor has been read then, and
+   without this rule page load would read *4 problems*.
 2. While the picture is `not_current`, the problems are the ones that explain it (`signed_out`,
    `reload`, `store`, `refused`, `silent`) and `layout`. The fleet's indicators are as old as the
-   picture and are not evaluated.
-3. Otherwise the fleet rows are evaluated, and only when a fleet has been received. A `store`
-   problem suppresses `fold_stalled`, `sweep_stalled` and `none_reporting`: with the database down
-   those members are absent, and one true sentence is better than four.
+   picture and are not evaluated. A store that cannot be read is one of these, so it shows one
+   problem, not four.
+3. Otherwise the fleet rows are evaluated, and only when a fleet has been received.
 4. An indicator value the page does not know is a notice, and its row can never be toned ok. This
    keeps `lobby-model.js:620-626`'s property.
 
@@ -930,10 +945,13 @@ sections that remain below start below the fold, so the 56 px reveal (`--reveal`
 `mezzanine.css:162`) is removed and the drawing gains it too.
 
 **No mount for the entertaining half's alert control.** That half's bell mounts into a
-`[data-person-alert]` element in the header. The design review suggested this pull request add the
-element. It does not: an empty element nothing writes to is dormant markup. The entertaining half's
-own pull request adds the one line, in the header's right side before the health line, after this
-shell has merged (§ 14).
+`[data-person-alert]` element. This pull request does not add it: an empty element nothing writes
+to is dormant markup. The entertaining half's alert pull request (its pull request 5) adds the
+element itself, after this shell has merged, to the two places that fill the header on the pages
+holding the live stream: `partials/floor-header.blade.php` (both floor routes) and
+`dashboard.blade.php`'s header section. It is never added to `layouts/app.blade.php`: the layout
+also serves the admin and account pages, which open no stream, and a bell there would be a control
+that cannot work (§ 14).
 
 ### 8.3 Layout
 
@@ -1130,7 +1148,8 @@ drawing, because the drawing owns its touches; 45 % of the height is left for th
 **Files.** `mezzanine.css` only.
 **Tests.** `tools/design/floor-chrome.browser.mjs` sweeps window sizes and gains 390 × 844 and
 844 × 390 rows: no horizontal page scroll, the roster's first card within the first screen and a half,
-the panel inside the window, a problem line's text not clipped (its scroll width equals its width).
+the panel inside the window. The 390 × 844 measurement that a problem line's text is not clipped (its
+scroll width equals its width) arrives earlier, with PR 3 (§ 12); this pass repeats it at 844 × 390.
 **Proof.** That tool, and screenshots at both sizes of the floor, the open card and the lobby. A real
 phone has not been used on this design (§ 15).
 
@@ -1196,11 +1215,11 @@ first four are a sequence, not parallel work.
 
 | # | Pull request | Slices | After | May run beside |
 |---|---|---|---|---|
-| 1 | `wire/needs-person.js`; the lobby's `attention()` reads it; the tab title on the lobby and both floor routes | 1 | — | the entertaining half's act table |
+| 1 | `wire/needs-person.js`; the lobby's `attention()` reads it; the tab title on the lobby and both floor routes | 1 | — | the entertaining half's work acts |
 | 2 | The page shell: header, nav, account menu on every page | 5 | 1 | 10 |
 | 3 | The health line on both floor routes, with its model, the three new problem sentences and the readings | 4 | 2 | 10 |
 | 4 | The roster on both floor routes: its model, the dock, bringing a desk into view, the header count | 1 | 3 | 10 |
-| 5 | Readable desks: plain words on the desk, name tags, the peek card; the 3-D floor's words | 2 | 4, **and the entertaining half's act props** (§ 14) | 7, 10 |
+| 5 | Readable desks: plain words on the desk, name tags, the peek card; the 3-D floor's words | 2 | 4, **and the entertaining half's pull request 1 (the 2-D work acts)** — unless its measurement stopped the acts, in which case 4 alone (§ 14) | 7, 10 |
 | 6 | The agent card, the one-character picture helper, the roster's faces | 3 | 5 (same files: `floor-page.js`, the partial) | 7, 10 |
 | 7 | The lobby's building line and health line; the readings leave the board | 4, 6 | 3 | 5, 6, 10 |
 | 8 | The lobby directory — **ask first: owner decision D3**; option A or option B | 6 | 7, and the owner's answer | 5, 6, 10 |
@@ -1238,11 +1257,15 @@ before/after screenshots at 1,400 × 1,000 (the test account, `node
    `picture(feed, lastReadMs, nowMs)` returning one of `'connecting'`, `'live'`, `'polling'`,
    `'not_current'` by this table, first match wins. `held` is `feed.applied === true &&
    feed.refusal === null && feed.store === null && feed.signed_out === null && !feed.reload_required`.
-   `recent` is: the newer of `lastReadMs` and the last stream message's server time is not null and
-   is less than `SILENCE_MS` (import it from `wire/fleet-client.js`; do not write 45000) before
-   `nowMs`.
+   `recent` is: `nowMs` is not null, and the newer of `lastReadMs` and the last stream message's
+   server time (`wireMs(feed.last_message?.server_time)`) is not null and is less than `SILENCE_MS`
+   (import it from `wire/fleet-client.js`; do not write 45000) before `nowMs`. `nowMs` is null until
+   the client has received a server time, which is the caller's corrected clock saying it has no
+   offset yet.
    - `!feed.applied`, `feed.refusal === null`, `feed.store === null`, `feed.signed_out === null`,
-     `!feed.reload_required`, and `feedStatus(feed) === CONNECTING` → `'connecting'`
+     `!feed.reload_required`, `feed.mode === 'normal'` and `!feed.silent` → `'connecting'`. Do not
+     test `feedStatus(feed) === CONNECTING` here: the stream's first frame arrives before the first
+     read answers, and `feedStatus()` says *live* from then on.
    - `held && feedStatus(feed) === LIVE` → `'live'`
    - `held && recent` → `'polling'`
    - otherwise → `'not_current'`
@@ -1255,10 +1278,11 @@ before/after screenshots at 1,400 × 1,000 (the test account, `node
    (`say('floor-feed', …)` at `floor-page.js:327`; the `lobby-feed` write in `lobby/main.js`), call
    `write(base, count, pic)` where:
    - `count` is `attentionCount(client.seats.values(), (seat) => !client.readStatus(keyOf(seat)).missing)`.
-     Build the key with the existing key primitive each file already imports; do not build a key by
-     hand (`TheKeyPrimitiveIsTheOnlyKeyBuilderTest`).
-   - `pic` is `picture(client.feed, <client.membershipAsOf as ms>, <the page's corrected clock, ms>)`,
-     using the clock object the page already passes to its screen.
+     Build the key with `keyOf` from `wire/seat-key.js` (`floor-page.js` imports it; `lobby/main.js`
+     gains the import); do not build a key by hand (`TheKeyPrimitiveIsTheOnlyKeyBuilderTest`).
+   - `pic` is `picture(client.feed, wireMs(client.membershipAsOf), correctedNowMs(client.clockOffsetMs, clock.now()))`,
+     both from `wire/duration.js`. `clock` is the object `livePage()` returns to each page.
+     `clock.now()` alone is the browser's uncorrected clock.
    - `base` on the lobby is the title the server rendered, read once at start. On a floor page it is
      `` `${name} · Mezzanine` `` once the frame names the floor (the value written to `#floor-name` at
      `floor-page.js:353`), and the server-rendered title until then.
@@ -1275,9 +1299,14 @@ before/after screenshots at 1,400 × 1,000 (the test account, `node
 - an unconfirmed `blocked` seat → 0 (plant: ignore `confirmed`);
 - `titleFor` for each of the four pictures, and for a count of 0;
 - `picture()`: stream live but `applied` false and a refusal held → `not_current` (plant: return
-  `live` from `feedStatus()` alone); feed down with a read 5 s old → `polling`; feed down with a read
-  60 s old → `not_current`; nothing received yet → `connecting`; signed out → `not_current`;
-- `attentionTitle` over a fake document: two identical writes assign `title` once.
+  `live` from `feedStatus()` alone); the stream has spoken, `applied` false, no refusal →
+  `connecting` (plant: require `feedStatus(feed) === CONNECTING`); feed down with a read 5 s old →
+  `polling`; feed down with a read 60 s old → `not_current`; nothing received yet → `connecting`;
+  signed out → `not_current`;
+- `attentionTitle` over a fake document: two identical writes assign `title` once;
+- one title writer: `grep -rln "\.title\s*=" server/public/js` names `wire/needs-person.js` and no
+  other file (plant: a second assignment in `floor/floor-page.js`). Before this pull request the
+  command prints nothing.
 
 *Tests that must pass unchanged* (they prove step 3 changed nothing):
 `Floor/TheDirectoryPlaqueReadsWhatTheClientHoldsTest`, `Lobby/TheDirectoryListsTheComposedFloorsTest`,
@@ -1330,7 +1359,12 @@ the picture is current.
    *Back to the lobby* pill. `floor-page.js:137` reads `a.floor-home` for the elevator cab's lobby
    stop: give the brand link the `floor-home` class on the floor pages' behalf (the layout adds the
    class to the brand on every page; it is one selector, and the line `FloorPageWiringTest` pins at
-   line 263 then stands unchanged).
+   line 263 then stands unchanged). In `server/public/css/mezzanine.css`, remove the `.floor-home`
+   icon and narrow-width rules; the class is now a script hook only. They are the `.floor-home::before`
+   house icon and, in the 600 px query, `.app-header > .floor-home` (which sets `font-size: 0`) and
+   its `::before`: left in place they would put a house before *Mezzanine* and, on a narrow screen,
+   make the word itself disappear. Each selector is shared with the camera row's pills, so remove
+   `.floor-home` from the selector lists and leave the other selectors' rules as they are.
 6. `server/resources/views/partials/floor-page.blade.php:107`: remove the second *Lobby* link.
 7. `server/resources/views/console/layout.blade.php`: remove *Back to the floor* (line 22).
 8. `server/public/css/mezzanine.css`: a new block under a banner comment, using the existing tokens
@@ -1441,13 +1475,14 @@ and nav replace the chrome list's lobby links; the reveal is gone and why. § 13
 - `fleet.sweep: "stalled"` → the sweep sentence with its last run; `fleet.fold: "stalled"` → the fold
   sentence; both → *2 problems* and both sentences;
 - page load: feed connecting, `fleet` null → *Connecting…* and no problems (plant: evaluate the
-  indicators);
+  indicators); and the same with the stream already speaking → *Connecting…*, no problems;
 - `feed.store` set → exactly one problem, `store`;
 - feed down, a read 5 s old → the polling notice and no problem;
 - a discrepancy, a layout failure, an art failure each keep the pill from *all systems normal*;
 - an indicator value the page does not know → a notice, its row never `ok` (plant: map it to ok);
-- every problem's text has no ellipsis and the same text at every input width (the function takes
-  no width).
+- no problem's text contains an ellipsis; `floor-chrome.browser.mjs` at 390 × 844 measures a
+  problem line's scroll width equal to its width (plant: `text-overflow: ellipsis; white-space:
+  nowrap`).
 Derive the enum values of `db`, `fold` and `sweep` from `docs/design/FLEET-STATE.md` § 8.2.4 as
 `TheDeskSpeaksTheDocumentsWordsTest` derives its words, so a value added there reds until it has a
 row.
@@ -1456,7 +1491,8 @@ row.
 parent; it also pins the `floor-fleet-counts` paint line at 546, which must stay as it is, and
 requires `#floor-log` inside a closed `<details>`, which this pull request does not move),
 `Floor/fake-floor-page.mjs` (new ids), `tools/design/floor-chrome.browser.mjs` (it measures the
-strip's row), `tools/design/floor-ride.browser.mjs` (the cab prints the feed line),
+strip's row, and gains the 390 × 844 problem-line measurement above),
+`tools/design/floor-ride.browser.mjs` (the cab prints the feed line),
 `tools/design/served-pages.mjs`, `Admin/FloorsConsoleTest` (it reads `floor-fleet-counts`).
 Must pass unchanged, because no chip's text changed: `Floor/TheStripCountsTheClientsOwnResyncsTest`,
 `Floor/fleet-client-probe.mjs`, `Floor/floor-art-loss-probe.mjs`. The population is
@@ -1509,7 +1545,9 @@ with `fleet.sweep: "stalled"` — the problem state at 1,400 × 1,000 and 390 ×
    `<details id="attention" hidden><summary data-attention-count aria-live="polite"></summary><ul data-attention-list></ul></details>`.
    Extend PR 1's writer: `attentionTitle(doc)`'s `write()` also takes the list of agents needing a
    person and writes the pill (*2 need you*, hidden when the count is 0 or not shown) and its list.
-   Both pages already call it.
+   Each entry is `{ text, href }`, `href` null while no layout is held, in § 3.1's order; the page
+   builds it. An entry with a null `href` is listed as text, not as a link (§ 4.5). Both pages
+   already call it.
 7. `server/public/css/mezzanine.css`: a new block. Sizes per § 4.3.
 
 *Exact strings.* *Agents*, *2 need a person · 6 on this floor*, *1 needs a person · 6 on this floor*,
@@ -1590,31 +1628,45 @@ an amendment and its code must land in one pull request or that gate reds.
 
 ## 14. Conditions shared with the entertaining half
 
+The entertaining half's pull requests are named here by their numbers in that plan's build table
+(its § 13).
+
 - **One predicate, one title writer.** This half's PR 1 creates `wire/needs-person.js` and is the
   only writer of `document.title`. The entertaining half's person alert imports it, defines no
   `needsPerson` or `titleFor` of its own, writes no title, and lands after PR 1. Its pennant and
-  raised paw read `isAsking`; its chime and wall-screen read `needsPerson`. *Declared here; checked
-  by* a test in the entertaining half's pull request that its module has no assignment to
-  `document.title` (`grep -rn "\.title\s*=" server/public/js` prints one file).
-- **The alert control's mount.** The entertaining half adds its `[data-person-alert]` element to the
-  shell's header itself, after PR 2 has merged (§ 8.2 says why this half does not add it empty).
+  raised paw read `isAsking`; its padlock reads `isStuck`; its chime, wall-screen, notice board and
+  pet read `needsPerson`. *Declared here; checked by* PR 1's test, that
+  `grep -rln "\.title\s*=" server/public/js` names one file. The test stays in the suite, so a later
+  pull request from either half that assigns a title reds it.
+- **The alert control's mount.** The entertaining half's pull request 5 (the alert) adds its
+  `[data-person-alert]` element itself, after PR 2 has merged, to
+  `partials/floor-header.blade.php` and to `dashboard.blade.php`'s header section, and never to
+  `layouts/app.blade.php` (§ 8.2 says why this half does not add it empty, and why not the layout).
+  The entertaining half edits `layouts/app.blade.php` in no pull request.
 - **Order where the two halves edit the same files:**
 
   | Files | This half | The entertaining half | Order |
   |---|---|---|---|
-  | `desk/desk-render.js`, `floor/desk-layout.js`, `floor/scene.js` | PR 5 (the desk's drawn words) | the act table, the act dwell, the 2-D acts | **theirs first**, then PR 5 |
-  | `floor3d/floor-labels.js` | PR 5 (the 3-D words) | the 3-D acts' prop label | theirs first, then PR 5 |
-  | `layouts/app.blade.php` | PR 2 | the alert mount; wall-screen mode | PR 2 first |
-  | `floor/floor-page.js`, `partials/floor-page.blade.php` | PRs 1, 3, 4, 5, 6 | the context in-tray, wall-screen mode | whichever is open second rebases; wall-screen after PR 4 |
-  | `dashboard.blade.php`, `lobby/main.js`, `lobby/directory.js` | PRs 1, 4, 7, 8 | the lobby notice board and walkers | PR 7 and PR 8 first |
+  | `desk/desk-render.js`, `floor/desk-layout.js`, `floor/scene.js` | PR 5 (the desk's drawn words) | 1 (the 2-D work acts: the act table, the dwell and the props, one pull request); 4 (the pennant, which also needs this half's PR 1); 7 (the context in-tray, drawn in the scene) | **their 1 first**, then PR 5 — unless their measurement stopped the acts, in which case PR 5 waits for nothing of theirs. Their 4 lands first or rebases on PR 5. Their 7: whichever is open second rebases |
+  | `floor3d/floor-labels.js` | PR 5 (the 3-D words) | 3 (the 3-D acts' prop label); 4 (the pennant) | theirs land first or rebase on PR 5 |
+  | `floor/floor-page.js`, `partials/floor-page.blade.php`, `floor/floor-screen.js`, `floor3d/main.js` | PRs 1, 3, 4, 5, 6 (`floor-screen.js` and `floor3d/main.js`: PRs 4 and 5) | 1, 8 (wall-screen mode), 10 | whichever is open second rebases; wall-screen after PR 4 |
+  | `partials/floor-header.blade.php`, the lobby's header section | PRs 2, 3, 4 | 5 (the alert mount) | whichever is open second rebases; their 5 after PR 2 |
+  | `dashboard.blade.php`, `lobby/main.js`, `lobby/directory.js` | PRs 1, 4, 7, 8 | 9 (the lobby notice board) and 10 (the walkers) | theirs after PR 7, and after PR 8 if D3 has been answered |
+  | `lobby/lobby-model.js`, `lobby/lobby-screen.js`, `lobby/building-scene.js` | PRs 1, 7 | 9, 10 | whichever is open second rebases |
+  | `FLOOR.md` § 5.1, § 7.1, § 12, § 13 (decision row numbers) | most | most | whichever is open second rebases, and takes the next free decision row number |
   | `public/css/mezzanine.css` | every PR, a block each | every drawn PR, a block each | no order |
 
   This half edits no walk, animation or paint module (`floor/walks.js`, `wire/animation-set.js`,
   `floor3d/*-paint.js`, `lobby/building-paint.js`).
 - **What this half declares:** the stage's box can change size when the roster's dock changes; the
   renderer already re-reads it. `#floor-tags` sits above the drawing and below the panel and takes no
-  pointer events. The shell is one `<header>` and the roster one `<section>`, so a wall-screen mode
-  can hide both with two rules.
+  pointer events. Each part of the header is an element of its own — the nav, the attention list
+  (`#attention`), the account menu, the health pill (`#floor-health`, and the lobby's) — the problem
+  lines are a list of their own under the header (`#floor-problems`, `#lobby-problems`), and the
+  roster is one `<section>`. So the wall-screen mode can do what its plan states: hide the header's
+  nav, attention list and account menu, and the roster, and keep the floor's name, the health pill
+  and the problem lines. After PR 3 the health pill is the only home of the feed's status and the
+  indicators, so a wall-screen rule that hid the whole `<header>` would hide them too.
 - **What neither can check alone:** that a new prop, idle animation or lobby figure does not sit
   under a name tag or the building line. The check is a screenshot of both halves together before
   either is released.
@@ -1629,10 +1681,12 @@ an amendment and its code must land in one pull request or that gate reds.
 |---|---|
 | The line says *all systems normal* while no report arrives | PR 3's *reports stopped* case |
 | The line or the title claims *live* over a floor that was never read | PR 1's and PR 3's `applied` cases |
-| A problem is cut or hidden on a narrow screen | PR 3's no-ellipsis rule; PR 9's clipped-text measurement |
+| A problem is cut or hidden on a narrow screen | PR 3's no-ellipsis case and its 390 × 844 scroll-width measurement; PR 9 repeats the measurement at 844 × 390 |
+| A healthy page load reads *not current* | PR 1's and PR 3's stream-already-speaking cases |
+| The polling test is measured against the viewer's own clock | not held by a test: `picture()` takes `nowMs` as given, so only the caller can get it wrong. PR 1's brief names the exact call, and its review reads the two call sites |
 | The count is hidden although the floor is seconds old (polling) | PR 1's polling case |
 | The count says 0 while the page is not current | PR 1's `not_current` cases |
-| Two scripts write the title | § 14's one-file grep |
+| Two scripts write the title | PR 1's one-file test (§ 14) |
 | A plain word says more than the page knows | § 3.4's "why" and "not said" columns; PR 4's unconfirmed, stale-task, disabled and never-reported cases |
 | A plain word hides a raw value an operator needs | every raw value stays in Details and the list; PR 6's kept-slots check |
 | An activity row cannot be reached | PR 6's twelve-row case |
@@ -1678,8 +1732,12 @@ an amendment and its code must land in one pull request or that gate reds.
 - Contrast figures are computed from the sheet's colour tokens by a script with the WCAG formula,
   not measured on a rendered page. `--state-ink` on `--state-stalled` computes to 5.5:1, the lowest
   of the chips used here.
-- The revised version of the entertaining half's plan was not read; § 14 is written against its
-  first version (`c20ef12b` in its worktree) and the dispatching seat's settled terms.
+- § 14 names the entertaining half's pull requests by the numbers in that plan's build table and
+  repeats its wall-screen and alert-mount terms. That plan is another designer's; if its table is
+  renumbered or those terms move, § 14 follows it. Which files its pull requests 7 and 10 edit was
+  taken from its text, not derived from code, because neither is built.
+- How soon the first read answers after the stream's first frame on a real server was not measured.
+  § 3.2's `connecting` rule needs only that the frame can arrive first.
 - Nothing was tried on a real phone, a touch screen or a screen reader.
 
 ---
