@@ -63,6 +63,8 @@ class EveryPageHasTheOneHeaderTest extends TestCase
         $challenged = User::factory()->twoFactorConfirmed()->create();
         $pages = [
             'sign in' => $this->get(route('login')),
+            'the emailed reset' => $this->get(route('two-factor.reset')),
+            'the reset\'s code' => $this->get(route('two-factor.reset.confirm')),
             'the challenge' => $this->withSession(['login.id' => $challenged->id])->get(route('two-factor.login')),
             'enrolment' => $this->actingAs(User::factory()->twoFactorUnenrolled()->create())->get(route('two-factor.enroll')),
             'the password confirm before enrolment' => $this->get(route('password.confirm')),

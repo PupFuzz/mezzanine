@@ -1743,7 +1743,8 @@ changes ([§ 12](#12-every-number-and-where-it-comes-from)'s reference-viewport 
 its figure is). Only the chrome reflows in a narrow window; the drawing is the same at every size.
 `tools/design/floor-chrome.browser.mjs`, run by hand (not wired in CI: `tools/design/README.md`), renders this view
 under that sheet across a sweep of window sizes and reds on any gap between the drawing, the hint's row and
-the first section, a hint row that is not its 24 px, a first section that does not start at the window's bottom edge, a drill-down over the strip or the camera row, or a drawing
+the first section, a hint row that is not its 24 px, a first section that does not start at the window's bottom edge, a drill-down over the strip or the camera row, an open
+account menu past the window's edge at any width of its sweep, on this page or the lobby, or a drawing
 narrower than the page; `--selftest` plants each in a copy of the sheet and watches it red.
 
 ### 4.3 The desk drill-down panel

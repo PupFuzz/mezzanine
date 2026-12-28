@@ -50,8 +50,7 @@
  * `wire/camera-keys.js`, which the lobby shares) to the renderer's acts and *Fit the floor* to its fit, and offers them
  * from each frame's camera. The drawing is shown at every window size — there is no minimum and no substitute view
  * (§ 4.5, the operator's ruling of 2026-10-01 on card#7341): a window smaller than the room is one the viewer pans and
- * zooms across, and the desk list — `paintDesks()`, over `deskListRow()` — is painted below it at every size too. The
- * whole-building control is a link to `/` (§ 4.4's lobby route), never a second scale drawn here.
+ * zooms across, and the desk list — `paintDesks()`, over `deskListRow()` — is painted below it at every size too.
  *
  * ⛔ THE DRILL-DOWN IS OPENED FROM A DESK AND CLOSED TO THE FLOOR WITHOUT LEAVING THE PAGE (§ 4, § 4.3; Appendix B row
  * 10). Selecting a desk pushes the seat's URL (§ 4.4) into the browser's history and asks the screen to open the panel;

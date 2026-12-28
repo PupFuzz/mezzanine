@@ -192,9 +192,12 @@ main > :not(.app-header) {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
+    /* Every row ends at the right edge, so the account menu, hung from its button's right, opens inside the window
+       on whichever row the button lands. The nav's margin (the brand's, with no nav) keeps the first row's start left. */
+    justify-content: flex-end;
     gap: 6px 16px;
     min-height: var(--header-h);
-    padding: 0 var(--gutter);
+    padding: 8px var(--gutter);
     box-sizing: border-box;
     background: var(--panel);
     border-bottom: 1px solid var(--line);
@@ -395,6 +398,10 @@ main > form:has(label) input:not([type="checkbox"]):not([type="radio"]) {
     text-decoration: none;
 }
 
+.brand:not(:has(+ .app-nav)) {
+    margin-right: auto;
+}
+
 .brand > svg {
     width: 24px;
     height: 24px;
@@ -535,12 +542,9 @@ main > form:has(label) input:not([type="checkbox"]):not([type="radio"]) {
     border-top: 1px solid var(--line);
 }
 
-/* The brand and the account share the first row, the nav takes the second and the floor's counts the third. */
+/* The brand and the account come first, on one row where both fit; the nav takes the next row and the floor's counts
+   the last. */
 @media (max-width: 600px) {
-    .app-header {
-        padding-block: 8px;
-    }
-
     .brand {
         margin-right: auto;
     }
