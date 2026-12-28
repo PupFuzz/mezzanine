@@ -38,7 +38,7 @@
 //   `MENU_VIEWERS` at every width of `MENU_WIDTHS`. The header wraps where its words stop fitting, so the button the
 //   card hangs from lands somewhere else at each; a short address is its own case, since only a button narrower than
 //   the card lets it reach past the window's left edge.
-//   **health** — the header's health line on both floor routes, its readings opened, for every viewer of
+//   **health** — the header's health line on both floor routes and the lobby, its readings opened, for every viewer of
 //   `HEALTH_VIEWERS` at the same widths: the pill and the panel lie wholly inside the window, neither cuts its text, and
 //   the page gains no sideways scroll. The pill carries the longest text and a short one, both from the shipped
 //   `floor/status-strip.js`, since its width decides which row of the header it lands on.
@@ -129,9 +129,11 @@ const NORMAL = healthOf({ line: { picture: 'live' } });
 const LONGEST = healthOf({ feed: { mode: 'down', down_cause: 'silent', silent: true }, fleet: { fold: 'lagging' }, line: { picture: 'polling', art_failed: true } });
 const STOPPED = healthOf({ fleet: { seats_live: 0 }, line: { picture: 'live' } });
 
-/** Whose floor header the health line stands in: both routes, a long and a short address, floor name and pill. */
-const HEALTH_VIEWERS = ['/', '/3d'].flatMap((path) => [LONG_ADDRESS, 'a@b.co'].flatMap((email) =>
-  ['The long named floor of ops', 'aimla'].flatMap((floor) => [LONGEST, NORMAL].map((health) => ({ path, email, floor, admin: true, health })))));
+/** Whose header the health line stands in: both floor routes, each with a long and a short floor name, and the lobby, all with a long and a short address and pill. */
+const HEALTH_VIEWERS = [LONG_ADDRESS, 'a@b.co'].flatMap((email) => [LONGEST, NORMAL].flatMap((health) => [
+  ...['/', '/3d'].flatMap((path) => ['The long named floor of ops', 'aimla'].map((floor) => ({ path, email, floor, admin: true, health }))),
+  { path: '/dashboard', email, health },
+]));
 
 /** One plant per check: [anchor in the sheet, replacement]. */
 const PLANTS = {
@@ -231,14 +233,15 @@ const dressHeader = (viewer) => `(({ email, floor, admin, health }) => {
     const here = document.getElementById('nav-floor');
     here.textContent = floor;
     if (admin) here.after(Object.assign(document.createElement('a'), { href: '/admin', textContent: 'Admin' }));
-    document.getElementById('floor-health').hidden = false;
-    document.getElementById('floor-health-pill').dataset.tone = health.tone;
-    document.getElementById('floor-health-text').textContent = health.pill;
-    document.getElementById('floor-health-word').textContent = health.word;
-    for (const id of ['floor-health-notice', 'floor-discrepancy', 'floor-art', 'floor-last-message']) {
-      document.getElementById(id).textContent = health.pill;
-      document.getElementById(id).hidden = false;
-    }
+  }
+  const line = document.querySelector('.health');
+  line.hidden = false;
+  line.querySelector('summary').dataset.tone = health.tone;
+  line.querySelector('.health-text').textContent = health.pill;
+  line.querySelector('.health-word').textContent = health.word;
+  for (const said of line.querySelectorAll('.health-panel [hidden]')) {
+    if (said.children.length === 0) said.textContent = health.pill;
+    said.hidden = false;
   }
   document.querySelector('.account-menu > summary > span').textContent = email;
   document.getElementById('attention').hidden = false;
@@ -292,10 +295,10 @@ async function outside(b, selector, width) {
 const MENU = { check: 'menu', viewers: MENU_VIEWERS, selector: '.account-menu', judge: (b, width) => outside(b, '.account-menu-card', width) };
 
 const HEALTH = {
-  check: 'health', viewers: HEALTH_VIEWERS, selector: '#floor-health',
-  judge: async (b, width) => await outside(b, '#floor-health-pill', width) ?? await outside(b, '.health-panel', width)
+  check: 'health', viewers: HEALTH_VIEWERS, selector: '.health',
+  judge: async (b, width) => await outside(b, '.health > summary', width) ?? await outside(b, '.health-panel', width)
     ?? await b.evaluate(`(() => {
-      const cut = ['#floor-health-pill', '.health-panel'].filter((s) => { const e = document.querySelector(s); return e.scrollWidth > e.clientWidth; });
+      const cut = ['.health > summary', '.health-panel'].filter((s) => { const e = document.querySelector(s); return e.scrollWidth > e.clientWidth; });
       if (cut.length > 0) return cut.join(' and ') + ' cuts its text';
       return document.documentElement.scrollWidth > innerWidth ? 'the page scrolls sideways' : null;
     })()`),
@@ -303,7 +306,7 @@ const HEALTH = {
 
 const ATTENTION = {
   check: 'attention', selector: '#attention',
-  viewers: [...HEALTH_VIEWERS.filter(({ health }) => health === LONGEST), ...MENU_VIEWERS.filter(({ path }) => path === '/dashboard')],
+  viewers: HEALTH_VIEWERS.filter(({ health }) => health === LONGEST),
   judge: async (b, width) => await outside(b, '#attention-count', width) ?? await outside(b, '#attention-list', width),
 };
 

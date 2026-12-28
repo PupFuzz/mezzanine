@@ -1,33 +1,31 @@
 /**
  * THE LOBBY DIRECTORY, PAINTED — `docs/design/FLOOR.md` § 4.1's directory board (card#12113): one plaque per floor,
- * each the plaque `lobby-model.js` decided, as elements in the camera's layer at the board's rect, and the building's
- * readings under the board. **What a plaque shows is § 4.1's table and `lobby-model.js`'s alone; this module states only
- * what its own code does.**
+ * each the plaque `lobby-model.js` decided, as elements in the camera's layer at the board's rect. **What a plaque shows
+ * is § 4.1's table and `lobby-model.js`'s alone; this module states only what its own code does.**
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ THIS MODULE DECIDES NO FACT. Every string is the plaque's — its `name`, `href`, `accessible_name`, `chips`,
- * `staffing`, `markers`, `attention` and `floor_totals` (`lobby-model.js`'s `plate()`) — and the readings' strings are
- * the frame's. A figure computed here would be a second derivation free to disagree with the model, which is
- * AT-D3-15's whole subject.
+ * `staffing`, `markers`, `attention` and `floor_totals` (`lobby-model.js`'s `plate()`). A figure computed here
+ * would be a second derivation free to disagree with the model, which is AT-D3-15's whole subject.
  *
- * ⭐ THE BOXES HAVE THREE HOMES, AND ONE ENTRY WRITES WHICH (§ 4.1, decision 72; card#12187). `dockingEntry()` is the ONE
- * writer of every state the dock changes: where each box stands, its `data-home` — `board` in the camera's layer,
- * `dock` in the page's flow under the drawn room, `flow` in the page's flow with no room drawn (the markup ships
- * `flow`) — and the drawing surface's `touch-action`, `none` only while the boxes stand on the board, where the gesture
+ * ⭐ THE DIRECTORY's BOX HAS THREE HOMES, AND ONE ENTRY WRITES WHICH (§ 4.1, decision 72; card#12187).
+ * `dockingEntry()` is the ONE writer of every state the dock changes: where the box stands, its `data-home` — `board` in
+ * the camera's layer, `dock` in the page's flow under the drawn room, `flow` in the page's flow with no room drawn (the markup ships
+ * `flow`) — and the drawing surface's `touch-action`, `none` only while the box stands on the board, where the gesture
  * wire listens. Every style that depends on where a box stands is keyed on its own `data-home` (`mezzanine.css`).
  *
- * ⛔ THE TEXT IS NEVER SCALED BY THE CAMERA (§ 4.1, decision 37). On the board the directory's box and the readings' box
- * stand in the camera's layer at their rects in scene px (`building-scene.js`'s `lobbyScene()`), so they stay on the board
- * at every zoom and pan; inside each, a FACE is counter-scaled — its size the box's at the camera's zoom, `scale()` by the
- * zoom's inverse — so its text lays out at `1rem` on the screen. ONE WRITER: `showDirectory()` sets the two custom
- * properties every face reads (`--lobby-zoom`, `--lobby-scale`), called by the page's camera hook (`lobby/main.js`'s
+ * ⛔ THE TEXT IS NEVER SCALED BY THE CAMERA (§ 4.1, decision 37). On the board the directory's box stands in the camera's
+ * layer at its rect in scene px (`building-scene.js`'s `lobbyScene()`), so it stays on the board at every zoom and pan;
+ * inside it, a FACE is counter-scaled — its size the box's at the camera's zoom, `scale()` by the zoom's inverse — so
+ * its text lays out at `1rem` on the screen. ONE WRITER: `showDirectory()` sets the two custom properties the face reads
+ * (`--lobby-zoom`, `--lobby-scale`), called by the page's camera hook (`lobby/main.js`'s
  * `view()`) on every camera the page shows and never from a render, so a face can never go stale between a render and the
  * camera moves that follow it.
  *
  * ⛔ A SMALL BOARD SHRINKS ITS TEXT, FACE AND ALL, AND THE WINDOW DECIDES BY HOW MUCH, NEVER THE CAMERA (§ 4.1, decision
  * 72; card#13519). A fitted face smaller than `BOARD_FACE` lays out as a face of `BOARD_FACE` at `1rem` and is scaled
  * down by `boardText()` to fit its box, so every line, gap and marker shrinks together and the face wraps as it does at
- * full size; under `TEXT_FLOOR` the boxes dock instead. The share is the window's and the page's text size's, so the
+ * full size; under `TEXT_FLOOR` the box docks instead. The share is the window's and the page's text size's, so the
  * docking entry writes it with the home, and a zoom or a pan leaves it as it is.
  *
  * ⛔ ON THE BOARD THE DIRECTORY SCROLLS INSIDE ITS BOX, AND DECLARES IT (§ 4.1). The plaques' list is `overflow-y: auto`
@@ -121,7 +119,7 @@ export function boardText(surface, rem, scene) {
 }
 
 /**
- * Where the boxes stand (§ 4.1, decision 72): `flow` with no room drawn; with it drawn, `dock` when the board's text
+ * Where the directory stands (§ 4.1, decision 72): `flow` with no room drawn; with it drawn, `dock` when the board's text
  * over the surface (`boardText()`) would be under `TEXT_FLOOR` of the page's `rem`, and `board` otherwise.
  *
  * @param {boolean} drawn whether the room is drawn
@@ -225,6 +223,17 @@ function fill(state, recognised) {
     return recognised ? `var(--state-${state})` : 'var(--state-ink-unconfirmed)';
 }
 
+/** A tally's chips, one element each (§ 4.1) — a plaque's, and the building line's. */
+export function chipSpans(doc, chips) {
+    return chips.map((chip) => {
+        const node = el(doc, 'span', `lobby-chip${chip.recognised ? '' : ' unrecognised'}`, chip.text);
+
+        node.style.setProperty('--fill', fill(chip.state, chip.recognised));
+
+        return node;
+    });
+}
+
 /**
  * One plaque, as elements: the name row — the numeral, the floor's name as the plaque's one link (to its key's route,
  * named by the plaque's accessible name), the rooms where the plaque names any, the agents and desks — the tally row
@@ -261,12 +270,7 @@ export function plaqueRow(doc, plaque, index) {
 
     const tally = el(doc, 'div', 'lobby-plaque-row lobby-plaque-tally');
 
-    for (const chip of plaque.chips) {
-        const node = el(doc, 'span', `lobby-chip${chip.recognised ? '' : ' unrecognised'}`, chip.text);
-
-        node.style.setProperty('--fill', fill(chip.state, chip.recognised));
-        tally.append(node);
-    }
+    tally.append(...chipSpans(doc, plaque.chips));
 
     const markerRow = el(doc, 'div', 'lobby-plaque-row lobby-plaque-markers');
 

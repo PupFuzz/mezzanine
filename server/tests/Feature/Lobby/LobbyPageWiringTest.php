@@ -59,7 +59,7 @@ class LobbyPageWiringTest extends TestCase
         $js = $this->mainJs();
 
         $declared = $this->declaredIds($html);
-        $addressed = $this->addressedIds($js);
+        $addressed = [...$this->addressedIds($js), ...$this->healthIds()];
 
         // The parse control first: an empty set on either side makes every difference below
         // vacuously clean, which is this file's own version of the false green.
@@ -184,8 +184,8 @@ class LobbyPageWiringTest extends TestCase
             'plaques never painted' => ['directory', "        renderDirectory(document, el('lobby-floors'), frame.summary);\n", ''],
             'the floors below never re-read' => ['directory', "        showMore();\n", ''],
             'a button of no list' => ['directory', "moreBelow(window, document, el('lobby-floors'), el('lobby-floors-more'))", '() => {}'],
-            // card#12187: the boxes never placed — they would flow on every surface, the board never drawn.
-            'boxes never placed' => ['directory', "    dock.place(drawn);\n", ''],
+            // card#12187: the directory never placed — it would flow on every surface, the board never drawn.
+            'a directory never placed' => ['directory', "    dock.place(drawn);\n", ''],
             'no tick' => ['tick', 'startAgeTicker(client, clock, window, () => {', 'void (client, clock, window, () => {'],
             'a tick that re-reads nothing' => ['tick', '    const frame = screen.tickView();', '    const frame = lastFrame;'],
             'a pan and zoom that never reach the camera' => ['wheel', 'pan: screen.pan,', 'pan: screen.camera,'],
@@ -486,12 +486,12 @@ class LobbyPageWiringTest extends TestCase
             'surface' => ["import { lobbyScene, surfaceStyle } from './building-scene.js';", "    Object.assign(building.style, surfaceStyle(frame.scene));\n",
                 ': screen.resize(size);', 'view(current(camera));'],
             'reduced motion' => ["reduce: window.matchMedia('(prefers-reduced-motion: reduce)').matches"],
-            // The directory's plaques and boxes, `directory.js`'s; painted from the frame's summary.
-            // card#12187: where the boxes stand is the docking entry's alone, placed on every paint over the styled surface.
-            'directory' => ["import { dockingEntry, renderDirectory, showDirectory } from './directory.js';",
+            // The directory's plaques and box, `directory.js`'s; painted from the frame's summary.
+            // card#12187: where it stands is the docking entry's alone, placed on every paint over the styled surface.
+            'directory' => ["import { chipSpans, dockingEntry, renderDirectory, showDirectory } from './directory.js';",
                 "        renderDirectory(document, el('lobby-floors'), frame.summary);\n        showMore();\n",
                 "const showMore = moreBelow(window, document, el('lobby-floors'), el('lobby-floors-more'));",
-                'const dock = dockingEntry(window, document, { building, layer, boxes: [[directoryBox, scene.directory], [readingsBox, scene.readings]], scene });',
+                'const dock = dockingEntry(window, document, { building, layer, boxes: [[directoryBox, scene.directory]], scene });',
                 '    dock.place(drawn);'],
             // § 2.5's 1 s tick: the directory's ages re-read through the screen, nothing drained.
             'tick' => ["import { startAgeTicker } from '../wire/age-readout.js';", 'startAgeTicker(client, clock, window, () => {', '    const frame = screen.tickView();'],
@@ -563,6 +563,21 @@ class LobbyPageWiringTest extends TestCase
         $this->assertNotSame([], $m[1], 'the performer names no cab id — the parse has stopped reading wire/ride-page.js');
 
         return array_map(static fn (string $suffix): string => 'lobby'.$suffix, $m[1]);
+    }
+
+    /**
+     * The ids `floor/health-paint.js` writes under the lobby's prefix, read out of that module.
+     *
+     * @return list<string>
+     */
+    private function healthIds(): array
+    {
+        $this->assertStringContainsString("healthPaint(document, 'the lobby page', 'lobby')", $this->mainJs());
+        $this->assertSame(1, preg_match('/ = \[([^\]]+)\]\.map\(el\);/', (string) file_get_contents($this->jsRoot().'/floor/health-paint.js'), $named),
+            'the health painter names no element — the parse has stopped reading floor/health-paint.js');
+        preg_match_all("/'([a-z-]+)'/", $named[1], $m);
+
+        return array_map(static fn (string $id): string => 'lobby-'.$id, $m[1]);
     }
 
     private function mainJs(): string

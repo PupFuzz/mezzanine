@@ -1,4 +1,4 @@
-/** The two things every page's wiring does to its own markup: find an element by id, and write a line that hides itself when empty. */
+/** What every page's wiring does to its own markup: find an element by id, and write a line that hides itself when empty. */
 
 /**
  * The page's element `id`. ⛔ A MISSING ELEMENT THROWS RATHER THAN BEING GUARDED PAST: a guarded lookup is a silent no-op
@@ -23,4 +23,11 @@ export function pageElement(document, page, id) {
 export function sayIn(node, text) {
     node.textContent = text ?? '';
     node.hidden = text === null || text === undefined || text === '';
+}
+
+/** `sayIn()` for an element written on every paint and every tick: the same text again writes nothing, so nothing re-reads it aloud. */
+export function sayChanged(node, text) {
+    if (node.textContent !== (text ?? '')) {
+        sayIn(node, text);
+    }
 }

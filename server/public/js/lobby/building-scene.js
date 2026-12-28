@@ -63,8 +63,6 @@ const PARTS = Object.freeze({
     board: Object.freeze({ x: 292, y: 198, w: 520, h: 340 }),
     // The directory's box — the board's inner rectangle, where the plaques stand (§ 4.1).
     directory: Object.freeze({ x: 308, y: 214, w: 488, h: 308 }),
-    // The building's readings, two brass-edged panels under the board (§ 4.1).
-    readings: Object.freeze({ x: 292, y: 548, w: 520, h: 78 }),
     // The elevator, right of the wall's centre: its sign, frame, call plate and mat — what the keyboard's focus on it
     // brings the camera to.
     elevator: Object.freeze({ x: 816, y: 386, w: 193, h: 294 }),
@@ -75,7 +73,7 @@ const PARTS = Object.freeze({
 });
 
 /**
- * The room's scene: `{ extent, board, directory, readings, elevator, surround, doorway }`, each a rect in scene px —
+ * The room's scene: `{ extent, board, directory, elevator, surround, doorway }`, each a rect in scene px —
  * `extent` the whole room, which the camera frames (fit on entry and on *Fit the lobby*). The same scene for every
  * building: it takes no argument (the header's ⛔).
  */
