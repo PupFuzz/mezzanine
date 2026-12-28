@@ -517,13 +517,13 @@ face.
 - **A pennant at the desk's right end**, a pole as tall as the monitor and a triangular pennant in the
   attention colour (`--state-blocked`). Shape, not colour alone, carries it.
 - **Its rect is `pennant`: x 199, y 130, 12 wide and 46 high**, in `deskRects()`'s units. The free floor
-  there is 14 px: the monitor's frame ends at x 198 and the side table starts at x 212 (the command in
-  [§ 4.4](#44-the-2-d-floor) prints `monitor-frame` and `side-table`). The pole stands from the slab's top
-  (y 176) to the monitor's top (y 130). At whole-floor zoom that is about 7 px wide and 27 px high, so the
+  there is 14 px: the slab and the monitor's frame end at x 198 and the side table starts at x 212 (the command in
+  [§ 4.4](#44-the-2-d-floor) prints `monitor-frame` and `side-table`). The pole stands a pixel past
+  the slab's end, from the height of its top (y 176) to the monitor's top (y 130), a clamp at its foot. At whole-floor zoom that is about 7 px wide and 27 px high, so the
   pennant reads by its height and its colour and not by its width; whether that is enough from across a room
   is seen on the first real screenshot ([§ 12](#12-what-could-falsify-this-and-what-is-not-defended)).
-  **Not measured:** that neither theme's art has ink in that strip, and that AT-D3-20 accepts the rect; the
-  builder checks both before fixing the numbers.
+  Every art document is clipped to its own rect, and none of those rects reaches the strip, so no theme's art
+  has ink in it; AT-D3-20 accepts the rect (`ADeskPropIsDrawnTest`, `SeatFurnitureNeverOverlapsTest`).
 - **It is drawn from the seat, not from the character.** The pennant stands whenever `isAsking(seat)` is true
   on a desk the client can confirm, whether or not the character is at the desk. This matters because a
   walker on a snack or restroom break walks home first when its seat turns `blocked`, and for the length of
@@ -1077,7 +1077,7 @@ Sixteen seats, each with interns, on a modest machine. Nothing below causes layo
 | Act prop | two `<image>` per desk, three in row 14 (the folder under a helper's prop), `href` swapped on the painter's existing 250 ms interval | one label element per desk, an attribute swapped on the clock's step | at most one attribute write per working desk, four times a second |
 | Act face | three more cached frame documents per seat per face first drawn | the existing face atlas; a new clip of two poses | none beyond today's loop |
 | Prop dwell | one timer for the earliest end; an end writes attributes on existing nodes (`swapProps()`), ends in one tick together. **Not a repaint**: a repaint rebuilds the whole SVG and restarts the loop ([§ 4.4](#44-the-2-d-floor)) | an attribute on the label | none between ends |
-| Pennant | two `<image>`, the same interval | one label | as the act prop |
+| Pennant | one `<image>`, its `href` stepped on the same interval | one label holding both frames, an attribute swapped on the clock's step | as the act prop |
 | Finish burst | one group, a stepped CSS animation over 2 s (transform and opacity), **pinned to its start** through the painter's existing pinning of motions in flight (`painter.js`, `pin()` and `pinEffects()`), so a repaint inside the 2 s continues it instead of restarting it | one label, the same CSS | none in script |
 | In-tray, padlock | one static `<image>` | one static label | none |
 | Pet | two static drawings, swapped when the condition changes | a part list in the room's merged furniture, swapped the same way | none |
@@ -1086,7 +1086,7 @@ Sixteen seats, each with interns, on a modest machine. Nothing below causes layo
 
 **What the acts add to an existing cost.** Every applied delta already repaints the 2-D floor, and every
 repaint rebuilds the SVG. The acts add elements to that rebuild — up to three images per working desk for the
-prop and two for a pennant — and no repaint of their own. The helper rows add no request, no timer and no
+prop and one for a pennant — and no repaint of their own. The helper rows add no request, no timer and no
 wire member; they draw one more image on a desk that would have shown the folder alone, which was most
 working desks in the first sample of [§ 13](#before-anything-is-built-measure-how-often-an-act-would-show).
 
@@ -1451,7 +1451,7 @@ request 2 is unchanged (`watching` was already `delegate`'s face) and still wait
 | Pull request | Why it does not wait | What it must bring if it is built before 1 |
 |---|---|---|
 | 5, the person alert with its bell | it reads `attentionNow()` and `attentionEntries()`, which the header's list already runs on; `grep -n "^export function" server/public/js/floor/attention.js` prints both, and `grep -rn "partials.attention" server/resources/views` prints the three views its mount reaches | nothing |
-| 4, the pennant | it reads `isAsking` and draws from the seat, not from an act | its rect in `deskRects()`; and the desk-prop plumbing: `resources/floor/acts.js` holding its own drawing, that file's provenance row, the scene's element for a prop on a desk and the painter's stepped `<image>` pair for it. Pull request 1 then adds its props to that file and reuses the element. The pennant's cases of `AnAwayDeskDrawsNoActTest` are that test's first cases |
+| 4, the pennant | it reads `isAsking` and draws from the seat, not from an act | its rect in `deskRects()`; and the desk-prop plumbing: `resources/floor/acts.js` holding its own drawing, that file's provenance row, the scene's element for a prop on a desk and the painter's one `<image>` for it, stepped through the drawing's frames. Pull request 1 then adds its props to that file and reuses the element. The pennant's cases of `AnAwayDeskDrawsNoActTest` are that test's first cases |
 | 6, the finish burst | its trigger is a delta's `changed[]` and its drawing is a group over the desk | nothing |
 | 7, the in-tray | it reads `contextGauge()` | its drawing in `resources/floor/acts.js`, creating the file and its provenance row if 4 has not; and its rect, which is still to be found |
 | 13, the padlock | it reads `isStuck` and `api_error_type` | the same file and row, on the same terms; the `act-prop` rect, which is the act table's slot and is empty on a `stalled` desk; and the scene's element for a still prop there |
@@ -1801,7 +1801,7 @@ errors), `act-rate.mjs` against a stand-in server.
   faults (the in-tray labels, the clipped header text) were seen corrected. The helper tile added with the
   helper rows was rendered the same way, once, with reduced motion forced. Its **animation** was not
   watched: timing, the burst and the moving forms are unseen.
-- No act, prop, pennant or burst was drawn on a real floor. Legibility at whole-floor zoom, and a prop drawn
+- No act, prop or burst was drawn on a real floor. Legibility at whole-floor zoom, and a prop drawn
   in front of the sitter, are the plan's largest untested assumptions
   ([§ 12](#12-what-could-falsify-this-and-what-is-not-defended)).
 - How often an own tool is present on real seats beyond the first sample's twenty minutes (229 of 1335).
@@ -1822,8 +1822,7 @@ errors), `act-rate.mjs` against a stand-in server.
 - The agent card's file list beyond what the practical half's § 6.7 states. A review of this plan reports
   that its build edits `floor/desk-layout.js` and `desk/desk-render.js` and moves `THINKING` to
   `desk/desk-poses.js`; no branch for it is pushed, so [§ 13](#the-order) says where that comes from.
-- The pennant's rect is arithmetic over `deskRects()`'s printed numbers; no theme's art was checked in that
-  strip. That plan's § 14 table of shared
+- That plan's § 14 table of shared
   files still gives the order it had before its *readable desks* pull request merged;
   [§ 13](#the-order) here states the order as it now is.
 - `FLOOR.md` is 14,918 lines and was searched, not read whole; a ruling outside the sections and search terms

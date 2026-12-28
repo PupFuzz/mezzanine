@@ -65,6 +65,9 @@ export { CAB, CAB_STYLE, LANDING, LOBBY_VIEW, OFFICE, THEME_REGISTRY, cabLeaves,
 /** The character tree's entry — `resources/characters/index.js`, by the asset route. */
 export const CHARACTER_TREE = '/art/characters/index.js';
 
+/** The desk props' drawings — `resources/floor/acts.js`, by the asset route. */
+export const DESK_PROPS = '/art/floor/acts.js';
+
 /** § 10.4's art contract: a desk's art is drawn in proportion, centred, on its rect's floor line. */
 const MEET = 'xMidYMax meet';
 
@@ -159,13 +162,13 @@ ${CAB_STYLE}
 `;
 
 /**
- * The art modules, each or `null` with the failed asset id beside it: the character tree, the theme registry —
+ * The art modules, each or `null` with the failed asset id beside it: the character tree, the desk props, the theme registry —
  * and every theme the registry names (FLOOR.md § 10.6 item 1), each under its own asset id `theme:<name>`, so a
  * theme whose import is rejected is § 9 F14's for the floors drawn in it (item 8). ⛔ ONLY ART THE FLOOR CAN BE
  * DRAWN WITHOUT IS LOADED HERE: the furniture box, which every rect is laid out in, comes with the page
  * (`floor-page.js`).
  *
- * @returns {Promise<{characters: object|null, registry: object|null, themes: Object<string, object|null>,
+ * @returns {Promise<{characters: object|null, props: object|null, registry: object|null, themes: Object<string, object|null>,
  *          failed: list<string>}>}
  */
 export async function loadArt() {
@@ -180,11 +183,11 @@ export async function loadArt() {
         }
     };
 
-    const [characters, registry] = await Promise.all([load(CHARACTER_TREE), load(THEME_REGISTRY)]);
+    const [characters, props, registry] = await Promise.all([load(CHARACTER_TREE), load(DESK_PROPS), load(THEME_REGISTRY)]);
     const names = registry === null ? [] : [...registry.THEMES];
     const modules = await Promise.all(names.map((name) => load(themeModule(name), `theme:${name}`)));
 
-    return { characters, registry, themes: Object.fromEntries(names.map((name, i) => [name, modules[i]])), failed };
+    return { characters, props, registry, themes: Object.fromEntries(names.map((name, i) => [name, modules[i]])), failed };
 }
 
 /**
@@ -256,13 +259,13 @@ function effectKey(fx) {
  * The painter, over the floor view's own drawing element, `#floor-drawing`, which `FloorPageWiringTest` holds
  * to the view in both directions.
  *
- * @param {{characters: object|null, themes: Object<string, object|null>,
+ * @param {{characters: object|null, props: object|null, themes: Object<string, object|null>,
  *          failed: function(list<string>): void, select: function(string, string): void, ride: function(): void,
  *          house: string|null, clock: {now: function(): number}}} options `themes` the theme modules `loadArt()` held, by name;
  *          `ride` the elevator's press (§ 4.5); `house` the house theme's name, whose elevator palette the cab is drawn
  *          in; `clock` the page's clock, the one a bird's or a walker's `started_at` was read from (`pinEffects()`)
  */
-export function createPainter({ characters, themes = {}, failed, select, ride = () => {}, house = null, clock = { now: () => Date.now() } }) {
+export function createPainter({ characters, props = null, themes = {}, failed, select, ride = () => {}, house = null, clock = { now: () => Date.now() } }) {
     const host = document.getElementById('floor-drawing');
 
     if (host === null) {
@@ -420,6 +423,26 @@ export function createPainter({ characters, themes = {}, failed, select, ride = 
         return frames.get(key);
     };
 
+    // A desk prop's frames as image URIs, by its name, made once each: `props` is a fixed table, so this is bounded by it.
+    const propFrames = new Map();
+
+    /** A desk prop's frames, the still first, all of them its loop — or `null`, reported, when no drawing of it was loaded. */
+    const propArt = (e) => {
+        if (!propFrames.has(e.prop)) {
+            const drawing = props?.ACT_PROPS[e.prop] ?? null;
+
+            if (drawing === null) {
+                report(e.asset);
+
+                return null;
+            }
+
+            propFrames.set(e.prop, { uris: drawing.frames.map((_, i) => svgUri(props.propDocument(drawing, i))), loopFrom: 0 });
+        }
+
+        return propFrames.get(e.prop);
+    };
+
     /** The frames of every intern this paint did not draw, dropped — after its desks and its walkers are painted. */
     const evictInterns = () => {
         for (const asset of interns) {
@@ -458,7 +481,7 @@ export function createPainter({ characters, themes = {}, failed, select, ride = 
     };
 
     /**
-     * One HELD character's art — a desk's character, or an intern (§ 6.2 A23, card#12448) — from its frames and its
+     * One HELD drawing — a desk's character, an intern (§ 6.2 A23, card#12448), or a prop on the desk — from its frames and its
      * element's `animation`, `overdraw` and `asset`. § 6.2's per-seat loop phase (card#12187): a held render that MOVES
      * starts at its own offset into its LOOP — `uris[loopFrom ..]`, whose length is the loop's, never the list's — the
      * tree's `loopOffset()` over `key`, the seat's or the intern key, so two characters in one state never
@@ -537,6 +560,8 @@ export function createPainter({ characters, themes = {}, failed, select, ride = 
         // § 7.4's fade (card#12346): a run of elements the layout fades is drawn into ONE group at its opacity, so the
         // run is composited once — the faded character does not show the chair and the desk through it.
         let faded = null;
+        // Whether this paint drew the desk's character: a prop moves on that character's held loop and on no other.
+        let sat = false;
 
         desk.elements.forEach((e, i) => {
             const id = `${desk.key}:${i}`;
@@ -567,6 +592,16 @@ export function createPainter({ characters, themes = {}, failed, select, ride = 
                         // A sleeper's z's stand above and beside its head, and a standing or walking body's tilted parts
                         // reach past the rect's side, so its viewport is its overdraw (`heldArt()`).
                         heldArt(g, drawn, e, 'character', desk.seat_id);
+                        sat = true;
+                    }
+
+                    break;
+                }
+                case 'prop': {
+                    const drawn = propArt(e);
+
+                    if (drawn !== null) {
+                        heldArt(g, drawn, { ...e, overdraw: e, animation: sat ? e.animation : null }, 'prop', desk.seat_id);
                     }
 
                     break;

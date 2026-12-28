@@ -90,6 +90,17 @@ function partsAt(characters, form, pose, f) {
 }
 
 /**
+ * A held loop of `length` frames, `since` ms after the paint that drew its rendering — one that MOVES (the header's rule):
+ * the frame it is at, from its key's own offset, and the ms until the next step (`null`: one frame never steps).
+ */
+export function loopAt(characters, key, held, length, since) {
+    const ms = held.frame_interval_ms;
+    const frame = (Math.floor(since / ms) + characters.loopOffset(key, length)) % length;
+
+    return { frame, next: length > 1 ? ms - (since % ms) : null };
+}
+
+/**
  * A seated character's form `since` ms after the paint that drew it.
  *
  * @param {object} characters the character tree (`CLIPS`, `POSES`, `SLEEP_LOOP`, `zLevels`, `markerLevel`, `loopOffset`)
@@ -108,11 +119,9 @@ export function heldAt(characters, { key, pose, held }, since) {
         return { ...partsAt(characters, form, base, null), frame: null, next: null };
     }
 
-    const length = loopLength(characters, form);
-    const ms = held.frame_interval_ms;
-    const frame = (Math.floor(since / ms) + characters.loopOffset(key, length)) % length;
+    const { frame, next } = loopAt(characters, key, held, loopLength(characters, form), since);
 
-    return { ...partsAt(characters, form, base, frame), frame, next: length > 1 ? ms - (since % ms) : null };
+    return { ...partsAt(characters, form, base, frame), frame, next };
 }
 
 /**

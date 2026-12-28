@@ -203,6 +203,8 @@ const theme = Object.fromEntries(['chair', 'desk', 'monitorFrame', 'deskProps', 
 const FURNITURE = { chair: 'chair', 'desk-sprite': 'desk', 'monitor-frame': 'monitorFrame', 'desk-props': 'deskProps', 'side-table': 'sideTable' };
 const furnitureFrame = (seat, e) => uri(doc(`theme ${FURNITURE[e.kind]} ${JSON.stringify(e.kind === 'side-table'
     ? { seat_id: seat.seat_id, seats: e.seats } : { seat_id: seat.seat_id })}`));
+/** The desk props' drawings, stubbed as `resources/floor/acts.js` states them: two frames, each naming its prop and its place. */
+const props = { ACT_PROPS: { pennant: { frames: ['a', 'b'] } }, propDocument: (drawing, i) => doc(`prop ${drawing.frames[i]}`) };
 const { deskAgeReadout } = await mod('wire/age-readout.js');
 const { harnessMeasurer } = await import('../Support/harness-measurer.mjs');
 
@@ -254,7 +256,7 @@ for (const seat of seats) {
 placeBubbles(desks, measure, BOX.width, desks.map((d) => d.key));
 
 const scene = { band: null, band_docs: null, slab: null, scenery: [], planes: [], decorative: [], lines: [], desks, strip: null, effects: [] };
-const painter = createPainter({ characters, themes: { studio: theme }, failed() {}, select() {} });
+const painter = createPainter({ characters, props, themes: { studio: theme }, failed() {}, select() {} });
 
 painter.paint(scene, { bounds: null });
 
@@ -457,6 +459,13 @@ function owed(e, seat, failed, key) {
                 ?? (n.children[0].getAttribute('href') === furnitureFrame(seat, e) ? null
                     : `its image is «${decodeURIComponent(String(n.children[0].getAttribute('href'))).slice(60, 160)}», not the theme's ${FURNITURE[e.kind]} for the desk`)
                 ?? (n.children[0].getAttribute('preserveAspectRatio') === 'xMidYMax meet' ? null : 'its image is not drawn xMidYMax meet')]];
+        case 'prop': {
+            // A desk prop: its own drawing in a clipping viewport at its rect — the still, or its loop from the seat's offset.
+            const start = e.animation?.motion === true ? STUB_OFFSET % 2 : 0;
+
+            return [['svg', at, (n) => viewport(e)(n) ?? classIs(['prop'])(n.children[0])
+                ?? (n.children[0].getAttribute('href') === uri(doc(`prop ${'ab'[start]}`)) ? null : 'its image is not the prop\'s own drawing')]];
+        }
         case 'gauge-bar':
             return [['rect', at], ['rect', { ...at, w: e.w * (e.pct / 100) }]];
         case 'badge':
@@ -526,7 +535,7 @@ function owed(e, seat, failed, key) {
 }
 
 /** § 10.6's art elements and the character — every other element of a desk is a fact, painted after them. */
-const PAINT_ART = new Set(['chair', 'character', 'desk-sprite', 'monitor-frame', 'desk-props', 'side-table']);
+const PAINT_ART = new Set(['chair', 'character', 'desk-sprite', 'monitor-frame', 'desk-props', 'side-table', 'prop']);
 
 /** What § 7.4's fade draws at `FOLD_LAG_OPACITY` on a `fold_lag` desk: the art kinds, or F14's placeholder for the furniture. */
 const FADED_ART = new Set([...PAINT_ART, 'placeholder']);
@@ -901,7 +910,7 @@ for (const desk of desks) {
         const ctx = { box: BOX, measure, character: { w: 18, h: 32 }, sprite: { url: 'desk.png', w: 116, h: 57 }, placeholder: false, failed: new Set() };
         const desk = placeDesk(model, `swap/${seat.seat_id}`, seat.install_id, null, { x: 0, y: 0 }, ctx, { overflow: false, slot: null, object_id: null });
 
-        createPainter({ characters, themes: { studio: theme }, failed() {}, select() {} }).paint({ ...scene, desks: [desk] }, { bounds: null });
+        createPainter({ characters, props, themes: { studio: theme }, failed() {}, select() {} }).paint({ ...scene, desks: [desk] }, { bounds: null });
 
         const g = host.children[0].children.find((n) => n.getAttribute('class') === 'desks').children[0];
         // Slot order: the front row (the larger `y`) left to right, then the row behind it — `stoolSlots()`' row-major order.
@@ -976,7 +985,7 @@ for (const p of owedPoses) {
 // ── AT-D3-24: no canvas for a character, and no frame list copied onto an element (N8) ──
 {
     canvases = 0;
-    createPainter({ characters, themes: { studio: theme }, failed() {}, select() {} }).paint(scene, { bounds: null });
+    createPainter({ characters, props, themes: { studio: theme }, failed() {}, select() {} }).paint(scene, { bounds: null });
 
     if (canvases > 0) {
         defects.push(`the painter made ${canvases} canvas(es) painting characters — a character is an SVG document, never a raster a canvas made`);
@@ -1016,7 +1025,7 @@ function heldLoop(desk, withIntern, internTypes = false) {
 
     loops.length = 0;
     asked.offset.length = 0;
-    createPainter({ characters, themes: { studio: theme }, failed() {}, select() {} }).paint({ ...scene, desks: [moving] }, { bounds: null });
+    createPainter({ characters, props, themes: { studio: theme }, failed() {}, select() {} }).paint({ ...scene, desks: [moving] }, { bounds: null });
 
     const g = host.children[0].children.find((n) => n.getAttribute('class') === 'desks').children[0];
     const character = g.children.find((n) => n.name === 'svg' && n.children[0] && classes(n.children[0]).includes('character'))?.children[0];
@@ -1120,7 +1129,7 @@ function walkOf(n) {
     Object.defineProperty(globalThis, 'performance', { value: { now: () => perf }, configurable: true });
     loops.length = 0;
     asked.walk.length = 0;
-    createPainter({ characters, themes: { studio: theme }, failed() {}, select() {}, clock: { now: () => 5000 } })
+    createPainter({ characters, props, themes: { studio: theme }, failed() {}, select() {}, clock: { now: () => 5000 } })
         .paint({ ...scene, band, desks: desks.slice(0, 2), effects: [walker], doors: [], loop_fps: 4 }, { bounds: null });
 
     const drawing = host.children[0];
@@ -1218,7 +1227,7 @@ function walkOf(n) {
         elapsed_frames: 0, elapsed_ms: 0, started_at: 5000, species: 'otter',
     };
 
-    createPainter({ characters, themes: { studio: theme }, failed() {}, select() {}, clock: { now: () => 5000 } })
+    createPainter({ characters, props, themes: { studio: theme }, failed() {}, select() {}, clock: { now: () => 5000 } })
         .paint({ ...scene, band, desks: desks.slice(0, 2), effects: [queued], doors: [], loop_fps: 4 }, { bounds: null });
 
     const stackLayer = host.children[0].children.find((n) => n.getAttribute('class') === 'desks');
@@ -1259,7 +1268,7 @@ function walkOf(n) {
             return { ...e, pose: 'present' };
         }),
     };
-    const one = createPainter({ characters, themes: { studio: theme }, failed() {}, select() {} });
+    const one = createPainter({ characters, props, themes: { studio: theme }, failed() {}, select() {} });
     const characterHref = () => walkOf(host.children[0]).find((n) => n.name === 'image' && classes(n).includes('character'))?.getAttribute('href');
 
     one.paint({ ...scene, desks: [sleeping] }, { bounds: null });
@@ -1301,7 +1310,7 @@ function walkOf(n) {
     threw = null;
 
     try {
-        createPainter({ characters, themes: { studio: theme }, failed: (ids) => one.push(...ids), select() {} }).paint(scene, { bounds: null });
+        createPainter({ characters, props, themes: { studio: theme }, failed: (ids) => one.push(...ids), select() {} }).paint(scene, { bounds: null });
     } catch (e) {
         threw = e;
     }
@@ -1320,7 +1329,7 @@ function walkOf(n) {
     const desk = desks.find((d) => d.elements.some((e) => e.kind === 'character'));
     const asset = desk.elements.find((e) => e.kind === 'character').asset;
 
-    createPainter({ characters, themes: { studio: theme }, failed: (ids) => reported.push(...ids), select() {} }).paint({ ...scene, desks: [desk] }, { bounds: null });
+    createPainter({ characters, props, themes: { studio: theme }, failed: (ids) => reported.push(...ids), select() {} }).paint({ ...scene, desks: [desk] }, { bounds: null });
 
     const g = host.children[0].children.find((n) => n.getAttribute('class') === 'desks').children[0];
     const img = g.children.find((n) => n.name === 'svg' && n.children[0] && classes(n.children[0]).includes('character'))?.children[0];
@@ -1345,7 +1354,7 @@ function walkOf(n) {
         held: { ...(desk.held ?? {}), motion: true, frame_interval_ms: 250 },
         elements: desk.elements.map((e) => (e.kind === 'character' ? { ...e, animation: { motion: true, frame_interval_ms: 250 } } : e)),
     };
-    const twice = createPainter({ characters, themes: { studio: theme }, failed() {}, select() {} });
+    const twice = createPainter({ characters, props, themes: { studio: theme }, failed() {}, select() {} });
     const imagesOf = () => {
         const walk = (n) => [n, ...n.children.flatMap(walk)];
 
@@ -1390,7 +1399,7 @@ const body_ = { apart: 0, recached: false, unheld: false };
     const element = desk.elements.find((e) => e.kind === 'character');
     const moved = SPECIES_KEYS.find((sp) => sp !== element.species);
     const reborn = { ...desk, elements: desk.elements.map((e) => (e.kind === 'character' ? { ...e, species: moved } : e)) };
-    const one = createPainter({ characters, themes: { studio: theme }, failed() {}, select() {} });
+    const one = createPainter({ characters, props, themes: { studio: theme }, failed() {}, select() {} });
     const characterHref = () => walkOf(host.children[0]).find((n) => n.name === 'image' && classes(n).includes('character'))?.getAttribute('href');
 
     one.paint({ ...scene, desks: [desk] }, { bounds: null });
@@ -1407,7 +1416,7 @@ const body_ = { apart: 0, recached: false, unheld: false };
     let threw = null;
 
     try {
-        createPainter({ characters, themes: { studio: theme }, failed: (ids) => reported.push(...ids), select() {} }).paint({ ...scene, desks: [unheld] }, { bounds: null });
+        createPainter({ characters, props, themes: { studio: theme }, failed: (ids) => reported.push(...ids), select() {} }).paint({ ...scene, desks: [unheld] }, { bounds: null });
     } catch (e) {
         threw = e;
     }
@@ -1443,7 +1452,7 @@ Object.assign(body_, { intern_apart: 0, intern_recached: false, intern_null: fal
     const withSpecies = (species) => ({ ...desk, elements: desk.elements.map((e) => (e === stool ? { ...e, species } : e)) });
     const internHref = () => walkOf(host.children[0]).find((n) => n.name === 'image' && classes(n).includes('intern')
         && decodeURIComponent(String(n.getAttribute('href'))).includes(`${stool.key}!`))?.getAttribute('href');
-    const one = createPainter({ characters, themes: { studio: theme }, failed() {}, select() {} });
+    const one = createPainter({ characters, props, themes: { studio: theme }, failed() {}, select() {} });
 
     one.paint({ ...scene, desks: [desk] }, { bounds: null });
     one.paint({ ...scene, desks: [withSpecies(moved)] }, { bounds: null });
@@ -1460,7 +1469,7 @@ Object.assign(body_, { intern_apart: 0, intern_recached: false, intern_null: fal
         { x: 0, y: 0 }, { box: BOX, measure, character: { w: 18, h: 32 }, crest: crestTop, headClear, theme: 'studio', placeholder: false, failed: new Set() },
         { overflow: false, slot: null, object_id: null });
 
-    createPainter({ characters, themes: { studio: theme }, failed: (ids) => reported.push(...ids), select() {} }).paint({ ...scene, desks: [nullDesk] }, { bounds: null });
+    createPainter({ characters, props, themes: { studio: theme }, failed: (ids) => reported.push(...ids), select() {} }).paint({ ...scene, desks: [nullDesk] }, { bounds: null });
     body_.intern_null = internHref() === undefined && reported.length === 1 && reported[0] === stool.asset;
 
     if (!body_.intern_null) {
@@ -1486,7 +1495,7 @@ Object.assign(body_, { intern_apart: 0, intern_recached: false, intern_null: fal
     const placeholders = () => walkOf(host.children[0]).filter((n) => classes(n).includes('fx-walker-shown'))
         .flatMap((n) => walkOf(n)).filter((n) => n.name === 'rect' && classes(n).includes('placeholder')).length;
 
-    createPainter({ characters, themes: { studio: theme }, failed() {}, select() {}, clock: { now: () => 5000 } })
+    createPainter({ characters, props, themes: { studio: theme }, failed() {}, select() {}, clock: { now: () => 5000 } })
         .paint({ ...scene, band, desks: [], effects: [walking(owed)], doors: [], loop_fps: 4 }, { bounds: null });
     body_.walker_body = walkerHref() === chibiOf(ikey, owed);
 
@@ -1496,7 +1505,7 @@ Object.assign(body_, { intern_apart: 0, intern_recached: false, intern_null: fal
 
     const walkReported = [];
 
-    createPainter({ characters, themes: { studio: theme }, failed: (ids) => walkReported.push(...ids), select() {}, clock: { now: () => 5000 } })
+    createPainter({ characters, props, themes: { studio: theme }, failed: (ids) => walkReported.push(...ids), select() {}, clock: { now: () => 5000 } })
         .paint({ ...scene, band, desks: [], effects: [walking(null)], doors: [], loop_fps: 4 }, { bounds: null });
     body_.walker_null = walkerHref() === undefined && placeholders() > 0 && walkReported.length === 1 && walkReported[0] === `intern:${ikey}`;
 
@@ -1522,7 +1531,7 @@ const roomTick_ = { effects: [], hands: 0, drawn: [] };
         effects: [{ animation_id: 'A17', class: 'edge', motion: true, cause: 1, install_id: null, seat_id: null }],
     });
 
-    createPainter({ characters, themes: { studio: theme }, failed() {}, select() {} }).paint(tick, { bounds: null });
+    createPainter({ characters, props, themes: { studio: theme }, failed() {}, select() {} }).paint(tick, { bounds: null });
 
     const nodes = walkOf(host.children[0]);
 
@@ -1559,7 +1568,7 @@ const deskRows_ = { effects: [], desk: 0, drawn: [] };
         effects: ['A5', 'A11', 'A12'].map((id) => ({ animation_id: id, class: 'edge', motion: true, cause: 1, install_id: seat.install_id, seat_id: seat.seat_id })),
     });
 
-    createPainter({ characters, themes: { studio: theme }, failed() {}, select() {} }).paint(built, { bounds: null });
+    createPainter({ characters, props, themes: { studio: theme }, failed() {}, select() {} }).paint(built, { bounds: null });
 
     const nodes = walkOf(host.children[0]);
 

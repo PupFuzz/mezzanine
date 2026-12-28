@@ -57,7 +57,7 @@ class SeatFurnitureNeverOverlapsTest extends TestCase
     private const CLEAN = [self::SHIPPED, self::REORDERED, self::OVERFLOW, self::CAP, self::BOUND];
 
     /** FLOOR.md § 10.6's art elements and the character — (e) holds an intern off every OTHER element, the facts. */
-    private const ART_KINDS = ['chair', 'character', 'desk-sprite', 'monitor-frame', 'desk-props', 'side-table'];
+    private const ART_KINDS = ['chair', 'character', 'desk-sprite', 'monitor-frame', 'desk-props', 'side-table', 'prop'];
 
     // ── GREEN ──────────────────────────────────────────────────────────────────────────────────
 
