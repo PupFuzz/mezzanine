@@ -749,8 +749,7 @@ offsets, the per-bucket corrupt-line disposal marks ([§ 11.4](#114-corruption-t
 **One entry predicate, shared by the flusher and the hook.** `siteEntry(state, site)` answers "which
 entry, if any, is this site's" and is the only reader of `state.sites`. It has three outcomes: it
 returns the entry named `site.name` when that entry's `ingest_url_sha256` equals the hash of
-`siteKey(site.ingest_url)`, **or** when the entry is a legacy adoption whose hash has not been
-recorded yet (rule 3); it returns that same entry **marked for reset** when the URL binds but the
+`siteKey(site.ingest_url)`; it returns that same entry **marked for reset** when the URL binds but the
 entry's `identity_sha256` is not the hash of the config's pair (the identity rule, below — the
 flusher's start performs the reset before anything is built, and nothing else does); and otherwise
 `null`. The flusher's start uses it to decide each lane's starting state; the hook's overflow drop
@@ -786,60 +785,26 @@ this replaces. Four rules decide what an entry is on each start, each the safe d
    single-site seat whose `ingest_url` was edited kept its cursor, and the new server never received
    the lines behind it. The single-site form is covered by the same rule, because `default` is a
    site.
-3. **A `state.json` written before this card** — top-level `seq_epoch`, `next_seq` and `cursors`, no
-   `sites` — is read as the entry of the site named `default`, **under either config form**, with
-   `ingest_url_sha256` absent until a flusher start whose configured URL parses records the hash of the
-   configured site key; a start under a URL that does not parse saves the entry still without it, and an entry
-   without the member is read as the same unbound adoption on every later start (delta review N1). The
-   per-site subset of its top-level `counters` and `counter_rises`
-   ([§ 9.3](#93-degradation-counters) names the subset) moves into that entry at the same read, the
-   way `renameCounters` already moves a counter an earlier build filed under another name. A seat
-   that stays single-site keeps its cursor, so the upgrade re-sends nothing; a seat lifted into the
-   multi-site form with its existing site named `default` — the writer's default, *The installer's
-   writer* below — keeps it too, and adds its new site by rule 1. **The adopted entry takes a fresh
-   `seq_epoch`, `next_seq` 1 and no `request`: only the cursors and the counters are carried.** The
-   old build's epoch and `next_seq` cannot be carried, because the old build rebuilt every retry from
-   the cursor and persisted nothing of an attempt: its last batch may have been committed by the
-   site with the answer lost — a deadline, then the stop Step 1 performs, a crash or a reboot — and
-   its `next_seq` then names seqs the site holds, under which the new build's first request (a
-   heartbeat at item 0, then the same lines one seq later) would put different events: the collision
-   *One request per site* makes unreachable inside the new build, reached at the hand-over into it
-   (review round 4's F1). Under the fresh epoch those lines, still ahead of the carried cursor,
-   arrive again and are answered as `duplicates` ([§ 10.3](#103-idempotency-and-the-dedup-window)).
-   The cost is one `seq_epoch_change` per upgraded seat, rendered `epoch_reset`, logged and not
-   alarmed ([§ 10.2](#102-ordering-seq-and-gap-detection)) — the existing epoch reset, applied at
-   adoption; no other mechanism is added. Where the hand-over's last batch was committed and
-   unanswered, its lines return as `duplicates` and count no `seq_gap` (§ 10.2, *How the server
-   counts `seq_gap`*). The adoption happens once per `state.json`: the minted
-   epoch is written by the first save, no later than the pre-send save, so a start that dies
-   before that save adopts again with nothing sent under the first mint. The weaker alternative — a
-   first build with no heartbeat and the old build's batch size, to reproduce the old last batch — is
-   rejected: it reproduces it only until a `413` halving or a dropped bucket, the two changes the old
-   build's own retry did not survive. A seat that names the existing site anything else starts that
-   site by rule 1: a re-send, never a skip. ⚠ **A known residual, accepted rather than closed:** a legacy entry records no URL, so
-   rule 2 cannot check it — an operator who, in the same edit as the upgrade, both repoints the
-   existing site at a different server and keeps its name `default` carries a cursor the new server
-   never earned, and the lines behind it are skipped there, uncounted. The window closes at the first
-   start whose URL parses: its save records the hash and rule 2 holds from then on. A start under a URL that does
-   not parse sends nothing and records nothing, so the window stays open across it, and a repoint made
-   while fixing that typo is the same edit (delta review N1). It is accepted because closing it means
-   refusing every legacy adoption (re-sending 8 days to every upgraded seat and spending ~3.4 h of
-   each site's limiter) to cover an edit the install document
-   tells the operator not to make: *to repoint the existing site at upgrade, name it anything but
-   `default`*. Case F of [AT-28](#at-28-one-seat-several-sites-each-site-gets-everything-and-only-its-own-outcomes)
-   drives the residual so it is a measured gap and not a surprise.
+3. **A `state.json` with no `sites` object is not read.** It is the wrong shape, so the flusher takes
+   [§ 11.4](#114-corruption-the-torn-last-line-and-a-missing-or-unreadable-statejson)'s state reset:
+   every site starts by rule 1, `state_reset` counts 1, and the totals the file held are not carried
+   over. The sink's fold offsets go with them, so the new totals start from the counter buckets still on
+   disk, counts the old totals already held included. Only builds that report `0.1.0` wrote such a file, with `seq_epoch`, `next_seq` and
+   `cursors` at the top level; every version from `0.2.0` on writes `sites`. No event is lost or stored
+   twice: the lines a site already holds are answered as `duplicates`
+   ([§ 10.3](#103-idempotency-and-the-dedup-window)). Versions `0.2.0` to `0.11.2` read that file and
+   carry its cursors and totals over, so a seat upgraded through one of them keeps both.
 4. **An entry for a name the config no longer carries is dropped at start**, logged by name. Nothing
    waits for it: the site's server sees the seat go `stale`, then `offline`, and retiring the desk
    there is that site's operator act (`FLEET-STATE.md § 4.10`, by pointer; this document imposes
    nothing on it).
 
 **Downgrade is unsupported and safe.** The new `state.json` has no top-level `seq_epoch` or
-`next_seq`, so an earlier build's `loadState` throws on the shape (`fleet-reporter.js`, the
-`!s.seq_epoch` check) and takes the §11.4 reset: a fresh epoch, every bucket from byte 0, `state_reset`
-counted — a re-send, which the dedup window absorbs, and no collision. The persisted requests go with
-the file, their lines still being in the spool. A later re-upgrade finds that build's state and adopts
-it by rule 3 under yet another fresh epoch. Each hop costs the sites one `epoch_reset`, and the
-re-upgrade, being rule 3, re-sends as rule 3 does and counts no `seq_gap`
+`next_seq`, so a build that keeps them there throws on the shape and takes the §11.4 reset: a fresh
+epoch, every bucket from byte 0, `state_reset` counted — a re-send, which the dedup window absorbs, and
+no collision. The persisted requests go with the file, their lines still being in the spool. A later
+re-upgrade finds that build's state and takes the same reset by rule 3. Each hop costs the sites one
+`epoch_reset`, and the re-send counts no `seq_gap`
 ([§ 10.2](#102-ordering-seq-and-gap-detection)); the install document does not offer a downgrade.
 One more thing a downgrade loses (card#12447): a build below `0.5.0` sends no `todo.progress` and so
 no boundary `null`, so a title the downgraded seat last sent would stand on its desk for good — which is
@@ -1004,8 +969,8 @@ request is then the only thing the lane sends until the site has answered it.
   dropped from the config (rule 4), an unusable `state.json`
   ([§ 11.4](#114-corruption-the-torn-last-line-and-a-missing-or-unreadable-statejson)) — takes its
   request with it, and the fresh epoch those rules mint is what makes the discarded request's seqs
-  unrepeatable. A legacy entry (rule 3) has none. An entry whose `request` member this build cannot
-  read is not a usable entry, and that site starts by rule 1 — a re-send, never a skip.
+  unrepeatable. An entry whose `request` member this build cannot read is not a usable entry, and that
+  site starts by rule 1 — a re-send, never a skip.
 - **A site entry built under an identity pair the config no longer carries is reset at start, with
   or without a persisted request.** `install_id` and `seat_id` are seat-wide, and the site's epoch
   and `next_seq` are a fact about *which seat's sequence they continue*, exactly as its cursor is a
@@ -1014,11 +979,10 @@ request is then the only thing the lane sends until the site has answered it.
   (card#13117), so a config that has one hashes as it always did — beside `ingest_url_sha256`, and `siteEntry` compares it with
   the config's pair by the same binding shape as rule 2: a difference is the age rule's epoch reset
   — `request` cleared if one is persisted, a new `seq_epoch`, `next_seq` 1, the heartbeat a cleared
-  request carried counted, the cursors kept, in one save, before anything is built. A legacy entry
-  (rule 3) records no pair, takes the config's at its first save, and adoption has already minted
-  its epoch. The edit is reachable: an operator re-runs Step 2 for another pair — a token is bound
-  to its pair ([§ 3.3](#33-authentication-and-the-identity-binding-rule)), so a new pair comes with
-  a new token written beside it — or edits the config by hand. Keying the reset on a persisted
+  request carried counted, the cursors kept, in one save, before anything is built. The edit is
+  reachable: an operator re-runs Step 2 for another pair — a token is bound to its pair
+  ([§ 3.3](#33-authentication-and-the-identity-binding-rule)), so a new pair comes with a new token
+  written beside it — or edits the config by hand. Keying the reset on a persisted
   request would miss the common case (round 5's N2): with none persisted the lane would carry its
   epoch and `next_seq` to the other seat, the spooled lines ahead of the cursor would be refused and
   quarantined while `next_seq` grew, and reverting to the first pair would continue the first seat's
@@ -1041,7 +1005,7 @@ across a restart, with the `events` bytes asserted identical and `seq_collision`
 falling due while the request is unanswered, with no second request built; the shortened-retry
 route, which must now be unreachable; a bucket dropped behind the request; the age reset; the `413`
 rule's two legs; `clock_skew` across a 120 s backoff; and an identity edit, then its revert.
-Case F drives the hand-over into this mechanism (rule 3's fresh epoch), Case M the classification.
+Case M drives the classification.
 
 **Retention does not wait for a lagging site, and a site is told what it lost.**
 [§ 11.3](#113-rotation-and-the-overflow-policy)'s two bounds — 32 MiB and 8 days — hold per seat as
@@ -1182,8 +1146,7 @@ into `sites` and masks every `token` as it masks the one today. Step 6 reads `si
 per site, and is named as the check for the token a probe cannot fault. Step 8 item 4 revokes every
 site's token by its prefix on the host that issued it, and a new item removes one site without
 uninstalling. **The forms the writer leaves, and what each site's state does on restart**, is the
-rules above; the document states the one caution rule 3 asks for: *to repoint the existing site at
-upgrade, name it anything but `default`*.
+rules above.
 
 **The wire's shape is unchanged; its bytes are not, and this names the difference.** No batch field
 and no event field is added, removed, retyped or re-meant, so
@@ -3496,9 +3459,7 @@ the first seconds of a session, and it is counted precisely because
 [§ 3.4](#34-why-identity-never-comes-from-the-environment) says a silent one is how a signal dies
 unnoticed. **It is not a `payload_key_missing.<key>` counter**, because that family raises
 `harness_contract_moved` ([§ 9.3](#93-degradation-counters)), and a gap every session starts with
-would re-raise that badge at every session start on every seat that wraps the statusLine. Builds
-before card#11544 counted it as `payload_key_missing.context_window`; a later build's flusher moves a
-total saved under that name to `context_window_unavailable` at its next sink fold.
+would re-raise that badge at every session start on every seat that wraps the statusLine.
 
 **The fixture that keeps the two branches honest.** A unit test feeds the documented shape
 `{"total_input_tokens": 15500, "context_window_size": 200000, "used_percentage": 8}` down both
@@ -5762,11 +5723,10 @@ statusLine processes reach the flusher through the counter sink
 **The delivery counters are kept per site, under the same names (card#12180).** A seat that reports to more
 than one site ([§ 3.1](#sites-one-seat-reporting-to-several-mezzanine-deployments)) delivers to each
 independently, so a counter that describes delivery is a fact about one site, and each site's
-heartbeat carries that site's total under the name below. **The per-site set**, which is also the
-subset [§ 3.1](#sites-one-seat-reporting-to-several-mezzanine-deployments)'s rule 3 moves out of a
-legacy `state.json`'s top-level totals into `default`'s entry: `events_sent`, `batches_ok`,
-`batches_retried`, `batches_rejected`, `events_rejected_dropped`, `oversize_event_dropped`,
-`spool_dropped_events`, `quarantine_rejected_dropped`, `config_invalid` and `auth_refused`. Every
+heartbeat carries that site's total under the name below. **The per-site set**: `events_sent`,
+`batches_ok`, `batches_retried`, `batches_rejected`, `events_rejected_dropped`,
+`oversize_event_dropped`, `spool_dropped_events`, `quarantine_rejected_dropped`, `config_invalid` and
+`auth_refused`. Every
 other counter is the seat's — `spool_corrupt_lines` and `quarantine_corrupt_dropped` included, because
 a corrupt line is disposed of once for the seat ([§ 11.4](#114-corruption-the-torn-last-line-and-a-missing-or-unreadable-statejson)),
 and `flusher_lost_ownership` and `state_reset`, which are the process's — folded once and carried on
@@ -5864,10 +5824,10 @@ the two were equal.
 | `todo_task_unknown` | card#12447 — a `todo_update` record named a task id the session's map did not hold ([§ 6.16](#616-todoprogress)): a list the harness kept across a `resume`, a compaction, a reporter upgrade or an `inferred_silence` reopen, which this reporter never saw created | informational, and **not** a `payload_key_missing.<key>` — that family's rise raises `harness_contract_moved`, and a healthy seat produces this on every resume; the entry is created from the text the update carries, and an in-progress update with none titles `null` rather than a stale step |
 | `todo_map_evicted` | card#12447 — a session's LRU map evicted its least-recently-touched entry to admit a new one ([§ 6.16](#616-todoprogress), the cap in [§ 14](#14-every-number-and-where-it-comes-from)) | informational: the session's titled id and title live outside the map, so an eviction moves no title; an evicted id that is updated later counts `todo_task_unknown` and titles from the text that update carries, if any |
 | `board_declaration_malformed` | card#12447 — the config carries a board declaration that declares nothing: one of `board_user_id` / `board_api_base` without the other, a `board_user_id` that is not an integer in `1…4,294,967,295`, or a `board_api_base` that is not an absolute `https://` URL within 256 B, or that carries userinfo — a base with a user or a password in it is refused as malformed, so the fingerprint's input never holds one ([§ 3.1](#31-the-seat-config-file)'s *`board_user_id` and `board_api_base`*); the heartbeat carries `null` for both and the seat keeps sending | informational — not a `degraded` member and not a `selftest` check (the `selftest` object's cap is exempt from a reduction rule on arithmetic a tenth member would break — [§ 6.14](#614-reporterheartbeat)); the `selftest` subcommand's `detail` names the offending key, and `docs/design/BOARD-TASK.md § 4.4`'s link pass sees an undeclared seat, which is the honest result |
-| `harness_label_unset` | a `session.start` was emitted with `harness_label` `null` because the seat's config carries no `harness_label` string (absent, empty or not a string), and absent is the state the installer (`fleet-reporter/install.js`) leaves on purpose ([§ 6.1](#61-sessionstart)) | informational, and the measurement of how many sessions the fleet's version pin is missing for. **It raises no `degraded` member**: the key is the reporter's config, not a harness payload key, so it is not a `payload_key_missing.<key>` counter. Builds before card#11330 counted it as `payload_key_missing.harness_label`; a later build's flusher moves a total saved under that name to this one at its next sink fold, so an upgraded seat's `harness_contract_moved` clears |
+| `harness_label_unset` | a `session.start` was emitted with `harness_label` `null` because the seat's config carries no `harness_label` string (absent, empty or not a string), and absent is the state the installer (`fleet-reporter/install.js`) leaves on purpose ([§ 6.1](#61-sessionstart)) | informational, and the measurement of how many sessions the fleet's version pin is missing for. **It raises no `degraded` member**: the key is the reporter's config, not a harness payload key, so it is not a `payload_key_missing.<key>` counter. |
 | `console_url_malformed` | a transcript record that decides [§ 6.3](#63-turnstart)'s `console_url` carried an id or url that fails the field's pattern, so `null` was sent | informational, and the observable for that row's UNVERIFIED basis: a non-zero here on real seats means the harness moved the record's shape and § 6.3 owes an edit |
 | `console_url_tail_exhausted` | [§ 6.3](#63-turnstart)'s read walked its whole 1 MiB tail of a larger transcript without finding a deciding record, so `null` was sent | informational; a rising share of turns means the bridge records have drifted further apart than the bound, which § 6.3 re-derives |
-| `context_window_unavailable` | a statusLine render whose `context_window` gave no usable percentage, so no `context.sample` was emitted ([§ 6.11](#611-contextsample)) | informational, and **expected on every seat that wraps the statusLine**, in the first seconds of every session. **It raises no `degraded` member**: the gap is the harness's normal early-session state, so counting it as `payload_key_missing.context_window` re-raised `harness_contract_moved` at every session start. Builds before card#11544 counted it under that name; a later build's flusher moves a total saved under it to this one at its next sink fold, so an upgraded seat's `harness_contract_moved` clears |
+| `context_window_unavailable` | a statusLine render whose `context_window` gave no usable percentage, so no `context.sample` was emitted ([§ 6.11](#611-contextsample)) | informational, and **expected on every seat that wraps the statusLine**, in the first seconds of every session. **It raises no `degraded` member**: the gap is the harness's normal early-session state, so counting it as `payload_key_missing.context_window` would re-raise `harness_contract_moved` at every session start |
 | `statusline_suppressed` | sampling suppressions | informational; a *zero* here on an active seat means sampling is broken |
 | `negative_duration` | clock stepped mid-call | informational |
 | `wrapped_statusline_failures` | the wrapped status-line command failed | `degraded`; the seat's own UI is affected |
@@ -6044,11 +6004,10 @@ a `seq_epoch` — **per site**, since card#12180: each site's lane holds its own
 to two sites under two different `seq` values and each site sees one monotonic sequence, which is all
 a site ever saw. A site's lane also mints a fresh epoch when its name is repointed at a different
 `ingest_url` (§ 3.1's rule 2), which that site counts as `seq_epoch_change` only if it had already
-received an earlier epoch from the seat; **when a pre-card `state.json` is adopted** (§ 3.1 rule 3:
-the cursors are carried, the epoch and `next_seq` are not); **and when a persisted request is
-discarded unanswered** — older than the residency cap, built under an identity pair the config no
-longer carries, or refused `413` on an attempt after its first (§ 3.1, *One request per site*) —
-which the site counts as `seq_epoch_change` and renders `epoch_reset`, not alarmed.
+received an earlier epoch from the seat; **and when a persisted request is discarded unanswered** —
+older than the residency cap, built under an identity pair the config no longer carries, or refused
+`413` on an attempt after its first (§ 3.1, *One request per site*) — which the site counts as
+`seq_epoch_change` and renders `epoch_reset`, not alarmed.
 **A `seq` is assigned once, when a request is built and persisted, and is never assigned again**:
 the one event that is not a spool line, the site's heartbeat, takes `seq = next_seq` as item 0 of
 the request that carries it, the spooled events behind it take the seqs after it in spool order,
@@ -6116,12 +6075,12 @@ a `seq` on the reporter. It keeps a per-seat **received mark** (`seat_state.last
 
 So a fresh-epoch re-send of events the site already holds counts **nothing**: the duplicates advance
 the mark exactly as stored events do, however many requests the re-send spans and whether or not a
-request carries a heartbeat. Every route that re-sends under a fresh epoch — rule 3's adoption
-([§ 3.1](#sites-one-seat-reporting-to-several-mezzanine-deployments)), rule 1's start for a name the
-state does not hold, rule 2's re-point, [§ 11.4](#114-corruption-the-torn-last-line-and-a-missing-or-unreadable-statejson)'s
-state reset and missing-file re-send, the age and later-attempt `413` resets of *One request per
-site*, a downgrade then re-upgrade, and the identity rule's revert — shows `epoch_reset` and no
-`seq_gap`. A retried request is answered from the `batch_id` memory before the rule is reached
+request carries a heartbeat. Every route that re-sends under a fresh epoch — rule 1's start for a name
+the state does not hold ([§ 3.1](#sites-one-seat-reporting-to-several-mezzanine-deployments)), rule 2's
+re-point, [§ 11.4](#114-corruption-the-torn-last-line-and-a-missing-or-unreadable-statejson)'s state
+reset and missing-file re-send, the age and later-attempt `413` resets of *One request per site*, a
+downgrade then re-upgrade, and the identity rule's revert — shows `epoch_reset` and no `seq_gap`. A
+retried request is answered from the `batch_id` memory before the rule is reached
 ([§ 10.4](#104-batch-level-idempotency)), so it counts nothing twice.
 
 The mark is trusted only while `seat_state.last_received_seq_at` equals `last_receipt_at`: both are
@@ -6522,10 +6481,9 @@ and the anomaly is flagged rather than silently producing a negative open-call c
 | A line longer than 4 KiB | quarantine | `spool_corrupt_lines` |
 | An entire bucket file unreadable | record the filename in `quarantine/corrupt.jsonl`, skip it, continue | **`spool_dropped_events`** += the bucket's estimated line count (its byte size ÷ the ~500 B typical event size, [§ 4.4](#44-size-caps-and-their-derivations)); badge `lossy` |
 | A torn or unparseable **index journal** line | skipped by the fold, counted `spool_corrupt_lines`; a lost `open` record makes its close `synthesized`, a lost `close` makes the entry reapable — both already-handled paths | `lossy` |
-| `state.json` present but unusable: a read error other than a missing file, or empty, truncated, unparseable, or the wrong shape | **state reset** — see below | `state_reset`, badge `epoch_reset`; `seq_epoch_change` server-side on a seat that has already reported |
+| `state.json` present but unusable: a read error other than a missing file, or empty, truncated, unparseable, or the wrong shape, a file with no `sites` object included ([§ 3.1](#sites-one-seat-reporting-to-several-mezzanine-deployments)'s rule 3) | **state reset** — see below | `state_reset`, badge `epoch_reset`; `seq_epoch_change` server-side on a seat that has already reported |
 | `state.json` missing: a first start, or state lost with the file (a reinstall, a wiped state dir, a deleted file) | a new `seq_epoch` and the same re-send from the oldest bucket, **not** a state reset | none from the reporter. On a seat that has already reported, the server's `seq_epoch_change` and its badge `epoch_reset`; a first start raises nothing |
-| `state.json` readable, but a configured site has no usable entry in it — a site just added, a name other than `default` under a `state.json` from before card#12180, or an entry whose `ingest_url_sha256` is not the hash of the config's URL for that name | that site alone: a new `seq_epoch` and the re-send from the oldest bucket, **not** a state reset; every other site's entry is untouched ([§ 3.1](#sites-one-seat-reporting-to-several-mezzanine-deployments)'s rules 1–3, through the one entry predicate) | none from the reporter. That site's server counts `seq_epoch_change` only where it had already received an earlier epoch — the repointed-name case — and nothing for a site that is new to the seat |
-| `state.json` from before card#12180 — top-level `seq_epoch`, `next_seq`, `cursors` and no `sites` — read under **either** config form | adopted as the entry of the site named `default`, its hash recorded at the first save; the cursor carries, so the upgrade re-sends nothing, and the epoch and seq do not — a fresh `seq_epoch` and `next_seq` 1, because the old build's last batch may be committed and unanswered, which the site renders once as `epoch_reset` (rule 3, with its stated residual: a same-edit repoint of `default` is not detectable at that one start) | none |
+| `state.json` readable, but a configured site has no usable entry in it — a site just added, or an entry whose `ingest_url_sha256` is not the hash of the config's URL for that name | that site alone: a new `seq_epoch` and the re-send from the oldest bucket, **not** a state reset; every other site's entry is untouched ([§ 3.1](#sites-one-seat-reporting-to-several-mezzanine-deployments)'s rules 1 and 2, through the one entry predicate) | none from the reporter. That site's server counts `seq_epoch_change` only where it had already received an earlier epoch — the repointed-name case — and nothing for a site that is new to the seat |
 | a corrupt spool line reached by one site's lane, after another site's lane already disposed of it | quarantined and counted **once**: a per-bucket disposal mark in `state.json` records the offset up to which skips have been quarantined, and a lane quarantines and counts only skips past it | `spool_corrupt_lines` rises by one per line, however many sites |
 
 **One torn line never poisons a batch and never wedges the queue.** The failure is bounded to the
@@ -8136,15 +8094,15 @@ property.
 - **Case E — a corrupt line is disposed of once.** Plant one torn line in the spool and run both
   lanes. **GREEN:** `quarantine/corrupt.jsonl` holds it once and `spool_corrupt_lines` is 1 on both
   heartbeats. **RED:** a reporter without the disposal mark → 2 and 2.
-- **Case F — the single-site form keeps exactly what § 3.1 says it keeps, and the upgrade re-sends
-  nothing and collides with nothing.** Run the suite's existing single-site seat against the new build with a `state.json`
-  **and a spool** written by the previous build — the spool holding that build's spooled
-  `reporter.heartbeat` lines, some behind the cursor and some ahead of it. **GREEN, the kept half by
-  equality:** the batch envelope's fields other than `batch_id`, `sent_at` and `reporter_version`
-  (which differ per batch or per build) and `seq_epoch` (the changed half), and every spooled event
-  **with its `seq` member removed**, are byte-equal to what the previous build sent for the same
-  spool; the heartbeat's field set is the
-  member list [§ 6.14](#614-reporterheartbeat) declares plus `token_accepted`, its
+- **Case F — the single-site form keeps exactly what § 3.1 says it keeps, and an old heartbeat goes to
+  its own site.** Run the suite's existing single-site seat against the new build with a `state.json`
+  **and a spool** written by the last single-site build — the spool holding that build's spooled
+  `reporter.heartbeat` lines. **GREEN, the kept half by equality:** the batch envelope's fields other
+  than `batch_id`, `sent_at` and `reporter_version` (which differ per batch or per build) and
+  `seq_epoch` (the changed half), and every spooled event **with its `seq` member removed**, are
+  byte-equal to what the previous build sends for the same spool from its oldest bucket; the
+  heartbeat's field set is the member list [§ 6.14](#614-reporterheartbeat) declares plus
+  `token_accepted`, its
   `config_fingerprint` equals the previous build's for the same config, and one arrives per 60 s.
   **The changed half by name:** the heartbeat is item 0 of its batch under `seq = next_seq`; in
   every batch the seqs are contiguous from `next_seq`, and with the heartbeat removed the spooled
@@ -8154,48 +8112,21 @@ property.
   excludes, and a kept half that included it would be the false claim round 2 made;
   `counters.events_sent` − `counters.events_emitted` equals the heartbeats the stub received;
   `selftest` carries one member per row of § 6.14's member table, `token_accepted` among them.
-  The first request is under a `seq_epoch` other than the legacy state's, with `first_seq` 1 (rule
-  3 carries the cursor and not the epoch), and the stub counts `seq_epoch_change` 1 and
-  `seq_collision` 0. After the restart `duplicates` is 0 and `state_reset` is 0 (the cursor was
-  adopted as `default`'s), and `state.json` holds no `ingest_url` string anywhere — only
-  `sites.default.ingest_url_sha256`. **The upgrade boundary (round 4's F1):** the stub, running the
-  server's fold, commits the previous build's last batch and drops the connection without
-  answering, so the previous build saves `next_seq` unadvanced; then the upgrade runs in Step 1's
-  order — install, stop, start. **GREEN:** the new build's first request is under a new
-  `seq_epoch` with `first_seq` 1; the committed batch's events arrive again and are answered as
-  `duplicates`; the stub counts `seq_collision` 0 and holds every `event_id` once. **Then pin the
-  re-send's preconditions and assert it counts no gap:** assert that the new build's first request
-  carries a heartbeat at item 0 (the timer is due at start, so it does), advance the injected clock
-  past `K.HEARTBEAT_MS` and run a pass so one more row — the next heartbeat — is stored under the new
-  epoch; then assert that the committed batch's seqs lie between the two stored heartbeats as
-  duplicates (the precondition, non-zero) and that `seq_gap` under the new epoch is 0
-  ([§ 10.2](#102-ordering-seq-and-gap-detection)), with `ignored_unknown_kinds` 0. Repeat with
-  `SIGKILL` in place of the stop, and with a restart of the new build before its first save —
-  same assertions, and the second start mints again with nothing sent under the first mint.
+  The old `state.json` has no `sites`, so rule 3 applies: `state_reset` is 1, the first request is
+  under a new `seq_epoch` with `first_seq` 1, the stub counts `seq_epoch_change` 1 and
+  `seq_collision` 0, and it holds every `event_id` of the spool once. Restarts after that add no
+  duplicate, and `state.json` holds no `ingest_url` string anywhere — only
+  `sites.default.ingest_url_sha256`.
   **Old spooled heartbeats go to one site:** lift the same seat into `[default, sandbox]`; `default`
-  receives the old-build heartbeat lines that were ahead of its cursor (they are its own), `sandbox`
-  receives none of them and receives every other spooled event, and `sandbox`'s
-  `spool_dropped_events` is 0 — a skip, not a loss. **Discriminating control:** the same legacy
-  `state.json` under a config rewritten into the multi-site form naming the existing site `prod` →
-  that site re-sends from the oldest bucket under a new epoch, `duplicates` > 0 and the id set is
-  the union, exactly as [AT-17](#at-17-a-corrupt-statejson-loses-nothing); named `default` beside a
-  new `sandbox`, it re-sends nothing and `sandbox` gets the backfill. **The rule-3 residual,
-  measured:** the legacy state under a multi-site config whose `default` carries a *different* URL
-  than the one the legacy cursor was earned against → the new stub is missing every id behind that
-  cursor and nothing counts it — the suite asserts the missing ids so the residual § 3.1 accepts is
-  a figure in the run log and not a sentence; after one restart the hash is recorded and the same
-  edit re-sends, which is the assertion that the window is one start. **RED:** a reporter that adopts
-  the legacy state for the config's first site whatever its name → under `[prod, sandbox]` with the
-  legacy cursor belonging to the sandbox, `prod` is missing every id behind that cursor and nothing
-  counts it. Assert the missing ids explicitly. **Second RED:** a reporter that delivers an old
-  spooled heartbeat to every site → `sandbox` receives a heartbeat whose fingerprint is `default`'s.
-  **Third RED:** a reporter that carries the legacy epoch and `next_seq` (design r4's rule 3) → in
-  the upgrade-boundary leg the first request puts a heartbeat at the committed batch's first seq and
-  each committed event one seq later, and the stub counts `seq_collision` ≥ 1.
+  receives the old-build heartbeat lines (they are its own), `sandbox` receives none of them and receives
+  every other spooled event, and `sandbox`'s `spool_dropped_events` is 0 — a skip, not a loss. **RED:**
+  a reporter that delivers an old spooled heartbeat to every site → `sandbox` receives a heartbeat
+  whose fingerprint is `default`'s.
 - **Case G — a repointed name re-sends.** Change `sb`'s `ingest_url` to a third stub, keep its name,
   restart. **GREEN:** the third stub receives the whole spool under a new `seq_epoch`; the entry's
   `ingest_url_sha256` is now the new URL's. **Control:** the same restart with the URL unchanged →
-  nothing is re-sent. **RED:** a reporter that keys the entry by name alone → the third stub is
+  nothing is re-sent. **Added site:** a restart with a new site in the config sends the new site the
+  whole spool and re-sends nothing to `sa`, which shows no `epoch_reset`. **RED:** a reporter that keys the entry by name alone → the third stub is
   missing every id behind `sb`'s old cursor.
 - **Case H — `selftest` names the site, and a refused token fails it.** With `sb` unreachable: exit
   `2`, `checks.tls_verify` `not_measured`, `sites.sa.tls_verify` `pass`, `sites.sb.tls_verify`
@@ -8916,7 +8847,7 @@ values no published rule derived.
 | 51 | **card#9416: the seat's console URL rides `turn.start` as `console_url`, read from the transcript's newest deciding record within a 1 MiB tail, pattern-checked at the reporter and again at the fold, and sent only under `descriptors: "full"`** | carry it on `session.start`; or on the heartbeat; or read the whole transcript; or send it under every `descriptors` value | `session.start` fires once and before the transcript holds a bridge record, while the bridge id changes within a session and ends with it; the heartbeat carries no session and its flusher never sees a `transcript_path`; a whole-file read of a many-MiB transcript breaks P-5's budget; and `descriptors` is the seat's one statement of how much it sends, so a seat that asked for less is not sent a link to its live console | a link lags a changed bridge by one prompt; a bridge record more than 1 MiB back is a `null` for that turn, counted; a harness that moves the record makes every value `null`, counted as `console_url_malformed` rather than silent |
 | 52 | **card#11563: every writer reads the clock its events carry under one per-seat write lock, taken at a hook's first emit and before the flusher's index fold, with a bounded wait** | take the lock for a hook's whole section, including its index fold; or stamp each line just before its write with no lock; or leave the order to the server's guards | The whole-section lock held the payload work and the fold as well, measured at ~10× the hold of the appends alone, and every concurrent hook waits on that hold. A late stamp with no lock narrows the window and does not close it. The server's per-group guards converge pairs and cannot converge every composition (card#11561, [D2 § 6.5](FLEET-STATE.md#65-the-fold)) | a writer that waits out 100 ms appends unordered, counted `write_lock_timeout`; a hook's `event_time` is later than its decision clock by its own payload work, so a duration and the difference of two `event_time`s differ by a few ms |
 | 53 | **card#11817, card#11824: a `/clear` carries a bound open dispatch into the new session rather than aborting it, declared on `session.end.carried_call_ids`; the two `/clear` signals pair by `clear` tombstone inside a window, and `SessionStart(clear)` never reaps** | abort it (the pre-#11817 rule); keep it under the old id with no declaration; let the server infer the carry; keep the activity pick as a fallback for an unpaired start | the subagent survives the clear (MEASURED 2.1.296, [§ 6.0](#60-conventions-and-how-harness-payloads-are-read)), so the abort rendered a running intern as gone for the rest of its run; and the activity pick could only land on another live terminal in the measured order — on the first connected seat every `false` evaluation of `clear_reap_by_session_end` was such a pick, except at most as many as that seat's `SessionStart(clear)` evaluations exceed its `SessionEnd(clear)` ones ([§ 8.4](#84-detecting-a-clear-with-two-independent-signals)) | a dispatch the clear DID kill is reaped at the new session's next `Stop` instead of at the clear; a lost `SessionEnd(clear)` waits for the 90-minute rule; pairing is by recency, so one terminal's lost signal beside another's clear can cross a carry into the wrong session, where its next `Stop` reaps it — counted `clear_pair_late`, and narrowed by `CLEAR_GAP_MS` on the side that adopts a live session; a pick with more than one candidate pairs nothing and counts `clear_pair_ambiguous` (card#12013), so two terminals' overlapping clears leave both carries under their old sessions, to close at their own `SubagentStop` or the 60-minute dispatch ceiling |
-| 54 | **card#12180: one seat reports to up to four Mezzanine sites from one config, one spool and one flusher — a lane per site with its own cursor, epoch, backoff, probe, delivery counters, trailing-hour send window and auth stop; hooks append once and every per-site count takes one primitive; each lane keeps ONE outgoing request persisted in its site's `state.json` entry — every `seq` and `event_id` fixed at build, written and fsynced before the first attempt, resent as built (`sent_at` alone re-stamped) until the site answers definitively — and builds no batch and no heartbeat for that site while one is persisted, a heartbeat due meanwhile being deferred to the next request; the heartbeat is built per site as item 0 of that request and never spooled; retention never waits for a request and never breaks one, and a request older than the residency cap is discarded under an explicit epoch reset; the ingest's own `401 unauthenticated`/`403 identity_mismatch` stop a lane rather than poison its batches, and only a restart on a corrected config lifts the stop; a backfill is paced under the site's event limit, the window counting what the server counts, with the heartbeat's headroom reserved; retention is per seat and loss is counted per site; quarantine is per site; two sites are the same site by one normalized, userinfo-free key; the installer's writer emits the multi-site form only and gains `add-site` and `set-token` modes; the single-site form is read as a site named `default`, its cursor carried under a fresh epoch, and migrates nothing else; one status-and-body classification in `classify` decides every disposal, an unlisted status retryable; an identity edit resets the site's entry under the epoch reset, with or without a persisted request, cursors kept** ([§ 3.1](#sites-one-seat-reporting-to-several-mezzanine-deployments)) | a flusher process per site; a spool per site written by the hooks; a shared `seq_epoch`; a spooled heartbeat patched per site at delivery; a heartbeat built at send time and discarded on failure (round 1); a heartbeat pinned in the entry with an in-flight span and an epoch minted when a retry could not reproduce the attempt (rounds 2–3); a request file beside `state.json`; a heartbeat on every request; rebuilding the request when no bytes were sent; an epoch minted for a dropped bucket a request covered; holding retention for a request; an auth stop keyed on the status alone (round 3); a legacy adoption that carries the old epoch and `next_seq` (round 4); a poison pill keyed on the status, and `classify`'s `permanent` fallback for unlisted statuses (round 4); the persisted request as a string; `401`/`403` as per-site poison pills; an auth stop lifted by a health probe answering `200` (round 2); an empty-events `POST` as an identity probe; rotation by removing and re-adding a site; URL uniqueness on the raw strings (round 2); an unpaced backfill; seat-wide quarantine caps; a credentials verdict outside the `selftest` member table; holding the spool for the slowest site; a `token_file` key; a `best_effort` site flag; a `status` subcommand; server-side fan-out — each with its one-line cost at § 3.1 | the operator's ask is that a site that is down, slow or refusing never delays or loses what another site receives, and that is a property of where the network await sits: one process, one event loop, one lane per site, no shared cursor. The wire keeps its shape, so no schema bump is owed, and § 3.1 names the bytes that do change rather than claiming none do. The persisted request exists because three review rounds found three routes by which a retry rebuilt from the spool differed from the attempt the site had committed — a dropped bucket, a heartbeat built meanwhile, a window that admitted less — and each fix opened the next; a retry that re-reads nothing has no such route, and the collision the server counts stays the two-producer signal. The auth stop exists because a credential mistake must not cost a site's history: the bytes were never what was refused. The pacing exists because rule 1's backfill is the first time a lane drains 8 days against a fresh limiter with the heartbeat behind it. The two bounds that protect the seat's disk stay per seat, and what a lagging site loses past them is counted on that site. The one rule that is new to every seat, single-site included, closes a gap that predates the card: a cursor carried across an `ingest_url` change skipped every line behind it on the new server, uncounted | a seat is capped at four sites by choice, checked against an uplink figure nobody has measured on a real seat; a repointed site or a renamed one re-sends up to 8 days (free of loss, by [§ 10.3](#103-idempotency-and-the-dedup-window)); every upgraded seat shows one `epoch_reset`, the cost of carrying the cursor and not the epoch across the hand-over; an unlisted or proxy-answered refusal stalls a site rather than draining it into quarantine; an identity edit quarantines, counted, the spool ahead of the cursor, as before the card; **a legacy `state.json` adopted as `default` records no URL, so a same-edit repoint of `default` at upgrade skips, uncounted, for one start** (rule 3's accepted residual, measured by AT-28 Case F); a recovering site renders *catching up* from its first post-recovery heartbeat, or from the second where the persisted request carried one stamped at the outage's start; a drop that lands inside a lane's persisted request overstates that site's loss by at most one request, in the safe direction, and costs it nothing else; a retry storm at the send window's edge holds that site's heartbeat until the window rolls; a request unanswered for 8 days is discarded under an `epoch_reset` with its heartbeat counted; `state.json` grows by up to one request per site, bounded by [§ 3.1](#sites-one-seat-reporting-to-several-mezzanine-deployments)'s derivation, and the pre-send save is the one fsynced write, which syncs the file and, where the platform has one to sync, its directory; a seat cannot tell a revoked token from a mistyped one and the server will not say; **`token_accepted` cannot see a token issued for another seat's pair — the health route resolves the token and compares no identity — so that mistake passes `selftest` and is caught by the first batch's `403`, the auth stop, the marker and Step 7** (the identity probe that would close it is rejected at § 3.1 for the refusal count it would mint on every healthy seat; AT-28 Cases H and M measure the gap); `token_accepted` rides a heartbeat built before any probe or accepted request measured it as `fail`, for at most one interval on a site whose first probe measured nothing, and it spent the `selftest` cap's headroom; a `401`/`403` that is not the ingest's own is retried rather than stopped, and whether any deployment's front end emits one is not established; every auth-stop recovery is a config write and a restart, because the server offers no act that makes a refused token resolve; and a site that cannot be sent to because of its own config error shows as `stale` then `offline` on that site, which that site cannot tell from a dead seat — the posture every config error already had, now per site. [AT-28](#at-28-one-seat-several-sites-each-site-gets-everything-and-only-its-own-outcomes) is the regression test |
+| 54 | **card#12180: one seat reports to up to four Mezzanine sites from one config, one spool and one flusher — a lane per site with its own cursor, epoch, backoff, probe, delivery counters, trailing-hour send window and auth stop; hooks append once and every per-site count takes one primitive; each lane keeps ONE outgoing request persisted in its site's `state.json` entry — every `seq` and `event_id` fixed at build, written and fsynced before the first attempt, resent as built (`sent_at` alone re-stamped) until the site answers definitively — and builds no batch and no heartbeat for that site while one is persisted, a heartbeat due meanwhile being deferred to the next request; the heartbeat is built per site as item 0 of that request and never spooled; retention never waits for a request and never breaks one, and a request older than the residency cap is discarded under an explicit epoch reset; the ingest's own `401 unauthenticated`/`403 identity_mismatch` stop a lane rather than poison its batches, and only a restart on a corrected config lifts the stop; a backfill is paced under the site's event limit, the window counting what the server counts, with the heartbeat's headroom reserved; retention is per seat and loss is counted per site; quarantine is per site; two sites are the same site by one normalized, userinfo-free key; the installer's writer emits the multi-site form only and gains `add-site` and `set-token` modes; the single-site config form is read as a site named `default`; one status-and-body classification in `classify` decides every disposal, an unlisted status retryable; an identity edit resets the site's entry under the epoch reset, with or without a persisted request, cursors kept** ([§ 3.1](#sites-one-seat-reporting-to-several-mezzanine-deployments)) | a flusher process per site; a spool per site written by the hooks; a shared `seq_epoch`; a spooled heartbeat patched per site at delivery; a heartbeat built at send time and discarded on failure (round 1); a heartbeat pinned in the entry with an in-flight span and an epoch minted when a retry could not reproduce the attempt (rounds 2–3); a request file beside `state.json`; a heartbeat on every request; rebuilding the request when no bytes were sent; an epoch minted for a dropped bucket a request covered; holding retention for a request; an auth stop keyed on the status alone (round 3); a poison pill keyed on the status, and `classify`'s `permanent` fallback for unlisted statuses (round 4); the persisted request as a string; `401`/`403` as per-site poison pills; an auth stop lifted by a health probe answering `200` (round 2); an empty-events `POST` as an identity probe; rotation by removing and re-adding a site; URL uniqueness on the raw strings (round 2); an unpaced backfill; seat-wide quarantine caps; a credentials verdict outside the `selftest` member table; holding the spool for the slowest site; a `token_file` key; a `best_effort` site flag; a `status` subcommand; server-side fan-out — each with its one-line cost at § 3.1 | the operator's ask is that a site that is down, slow or refusing never delays or loses what another site receives, and that is a property of where the network await sits: one process, one event loop, one lane per site, no shared cursor. The wire keeps its shape, so no schema bump is owed, and § 3.1 names the bytes that do change rather than claiming none do. The persisted request exists because three review rounds found three routes by which a retry rebuilt from the spool differed from the attempt the site had committed — a dropped bucket, a heartbeat built meanwhile, a window that admitted less — and each fix opened the next; a retry that re-reads nothing has no such route, and the collision the server counts stays the two-producer signal. The auth stop exists because a credential mistake must not cost a site's history: the bytes were never what was refused. The pacing exists because rule 1's backfill is the first time a lane drains 8 days against a fresh limiter with the heartbeat behind it. The two bounds that protect the seat's disk stay per seat, and what a lagging site loses past them is counted on that site. The one rule that is new to every seat, single-site included, closes a gap that predates the card: a cursor carried across an `ingest_url` change skipped every line behind it on the new server, uncounted | a seat is capped at four sites by choice, checked against an uplink figure nobody has measured on a real seat; a repointed site or a renamed one re-sends up to 8 days (free of loss, by [§ 10.3](#103-idempotency-and-the-dedup-window)); a `state.json` with no `sites` object, which only builds reporting `0.1.0` wrote, is a state reset: one `epoch_reset`, the spool re-sent, the totals started again; an unlisted or proxy-answered refusal stalls a site rather than draining it into quarantine; an identity edit quarantines, counted, the spool ahead of the cursor, as before the card; a recovering site renders *catching up* from its first post-recovery heartbeat, or from the second where the persisted request carried one stamped at the outage's start; a drop that lands inside a lane's persisted request overstates that site's loss by at most one request, in the safe direction, and costs it nothing else; a retry storm at the send window's edge holds that site's heartbeat until the window rolls; a request unanswered for 8 days is discarded under an `epoch_reset` with its heartbeat counted; `state.json` grows by up to one request per site, bounded by [§ 3.1](#sites-one-seat-reporting-to-several-mezzanine-deployments)'s derivation, and the pre-send save is the one fsynced write, which syncs the file and, where the platform has one to sync, its directory; a seat cannot tell a revoked token from a mistyped one and the server will not say; **`token_accepted` cannot see a token issued for another seat's pair — the health route resolves the token and compares no identity — so that mistake passes `selftest` and is caught by the first batch's `403`, the auth stop, the marker and Step 7** (the identity probe that would close it is rejected at § 3.1 for the refusal count it would mint on every healthy seat; AT-28 Cases H and M measure the gap); `token_accepted` rides a heartbeat built before any probe or accepted request measured it as `fail`, for at most one interval on a site whose first probe measured nothing, and it spent the `selftest` cap's headroom; a `401`/`403` that is not the ingest's own is retried rather than stopped, and whether any deployment's front end emits one is not established; every auth-stop recovery is a config write and a restart, because the server offers no act that makes a refused token resolve; and a site that cannot be sent to because of its own config error shows as `stale` then `offline` on that site, which that site cannot tell from a dead seat — the posture every config error already had, now per site. [AT-28](#at-28-one-seat-several-sites-each-site-gets-everything-and-only-its-own-outcomes) is the regression test |
 | 55 | **card#12239: the coordination receipt's hook binding is selected by a public path segment, `POST /api/ingest/github/{hook}`, and authenticated by that binding's secret alone** ([§ 18.8](#188-receipt-the-endpoint-its-authentication-and-its-validation-order)) | try every active secret against the body; or look the secret up by the body's `repository.full_name` before verifying | with more than one hook registered nothing inside the HMAC names the secret to try. Trying every secret spends an HMAC over up to 1 MiB per binding on an unauthenticated request — the budget the step-3 limit exists to bound; a body lookup parses untrusted bytes before authenticating them and routes a key choice on the claim [§ 3.3](#33-authentication-and-the-identity-binding-rule) says is validated for equality and never routed on. A path segment is one URL per binding — which GitHub's hook configuration already holds — costs no parse before auth, and makes an unknown binding an ordinary step-3 refusal | `{hook}` is visible in GitHub's hook settings and in access logs, so it is designed as a selector and not a secret, and knowing one buys an attacker exactly the 60 refusals an hour the step-3 limit already prices |
 | 56 | **card#12239 (operator 2026-10-23): a binding carries a `scope` — `install`, naming one install, or `fleet`, naming none — and the two objects carry it with a nullable `install_id`; one producer, one route, one derivation for both** ([§ 18.6](#186-coordthread), [§ 18.8](#188-receipt-the-endpoint-its-authentication-and-its-validation-order)) | a second message pair for the fleet's objects; or a second route for the roundtable; or binding the roundtable to one install | a second pair is two formats for one fact — [§ 18.1](#181-two-corrections-this-section-carries-and-the-boundary-it-keeps) correction 2's own refusal; a second route is a second HMAC path and a second derivation, which [§ 18.11](#1811-one-producer-and-the-one-consumer-it-serves) forbids; one install would place every cross-install thread in one room with its other ends unresolved | a consumer must read `scope` to know which declaration joins a name and which room, if any, an object belongs to; the render layer's own document owns what that costs it |
 | 57 | **card#12239 r2 (operator 2026-10-23): `coord.thread` is specified and not published, and step 8 derives from `issues.opened` (for its post) and `issue_comment.created` only** ([§ 18.6](#186-coordthread), [§ 18.8](#188-receipt-the-endpoint-its-authentication-and-its-validation-order)) | derive and publish the thread object anyway, for a consumer that may come; or delete § 18.6 | publishing a held fact to a floor that holds none is machinery for nothing, and a client branch that ignores-and-counts it costs the same as one that never receives it; deleting the derivation throws away measured work (finding A's union, the attribution split) that a future consumer would re-derive wrongly | the first consumer of a thread fact re-opens step 8's set and the feed row, which is a code change and no re-registration — the subscription was written wide for exactly this |
@@ -8951,7 +8882,7 @@ one of them is optional.
 | 1 | the sanitizer, standalone and pure | AT-2 RED then GREEN, both platforms |
 | 2 | `hook` subcommand + spool writer + call-index journal + counter sink | AT-3, AT-9, AT-10, AT-16 |
 | 3 | `flusher` subcommand + `state.json` + ownership + backoff | AT-4, AT-5, AT-17 |
-| 3a | **sites** (card#12180): `loadConfig`'s two read forms and error scopes with `siteKey` for the URL rule, `registerConfigSecrets` descending into `sites`, `count(name, n, site)` and the sink's `s` member, the one entry predicate, one lane per site with its persisted request (built once, fsynced before the first send, resent as built, disposed of in one write, `sent_at` alone re-stamped), trailing-hour window and auth stop keyed on the ingest's body; `classify` as the one status-and-body table of § 11.5, an unlisted status retryable; `buildBatch` budgeting UTF-8 bytes of the whole body; legacy adoption under a fresh epoch, per-site quarantine files, `token_accepted`; the suite's own readers of the old quarantine names move with them — the population is `grep -n 'rejected\.jsonl\|REJECTED\.txt' fleet-reporter/fleet-reporter.selftest.py server/tests/roundtrip/ingest-roundtrip.py`, re-run rather than listed here, and every hit reads `rejected.<name>.jsonl` / `REJECTED.<name>.txt` after this row; then the writer's `add-site` and `set-token` modes and the install steps [§ 3.1](#sites-one-seat-reporting-to-several-mezzanine-deployments) lists, the Step 1 upgrade order first | **AT-28** RED then GREEN, every case — K (the persisted request) and B (the latency bound) first, because each is the one whose GREEN passed under the defective shape round 1 designed; AT-3 and AT-16 re-run unchanged, since the hook path must not have moved |
+| 3a | **sites** (card#12180): `loadConfig`'s two read forms and error scopes with `siteKey` for the URL rule, `registerConfigSecrets` descending into `sites`, `count(name, n, site)` and the sink's `s` member, the one entry predicate, one lane per site with its persisted request (built once, fsynced before the first send, resent as built, disposed of in one write, `sent_at` alone re-stamped), trailing-hour window and auth stop keyed on the ingest's body; `classify` as the one status-and-body table of § 11.5, an unlisted status retryable; `buildBatch` budgeting UTF-8 bytes of the whole body; per-site quarantine files, `token_accepted`; the suite's own readers of the old quarantine names move with them — the population is `grep -n 'rejected\.jsonl\|REJECTED\.txt' fleet-reporter/fleet-reporter.selftest.py server/tests/roundtrip/ingest-roundtrip.py`, re-run rather than listed here, and every hit reads `rejected.<name>.jsonl` / `REJECTED.<name>.txt` after this row; then the writer's `add-site` and `set-token` modes and the install steps [§ 3.1](#sites-one-seat-reporting-to-several-mezzanine-deployments) lists, the Step 1 upgrade order first | **AT-28** RED then GREEN, every case — K (the persisted request) and B (the latency bound) first, because each is the one whose GREEN passed under the defective shape round 1 designed; AT-3 and AT-16 re-run unchanged, since the hook path must not have moved |
 | 4 | `statusline` subcommand + passthrough + sample store | AT-14 |
 | 5 | ingest endpoint: auth, attribution, validation, atomic batch, dedup, enum coercion | AT-6, AT-12, AT-13, AT-15, AT-18 |
 | 6 | server-side call ledger + orphan timeouts | AT-1 (**the gate on trusting the signal at all**), AT-11, AT-19 |

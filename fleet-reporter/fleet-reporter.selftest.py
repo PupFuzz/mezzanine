@@ -166,9 +166,8 @@ class TestClock:
     verdict is read from how long a step took."""
 
     HANG_S = 300.0
-    # The reporter's timers: its loops' naps and its request deadlines. `sleep` is the previous build's name for
-    # its one loop's nap (AT-28 Case F drives that build, `PREVIOUS_BUILD`).
-    TIMER_SOURCES = {"nap", "sleep", "ingestRequest"}
+    # The reporter's timers: its loops' naps and its request deadlines.
+    TIMER_SOURCES = {"nap", "ingestRequest"}
 
     def __init__(self, root: Path, start_ms: int):
         self._unknown: list = []
@@ -204,7 +203,7 @@ class TestClock:
                 f"(it knows {sorted(self.TIMER_SOURCES)}) — teach it what that timer waits on")
         if any(t["due"] <= self.ms for t in ts):
             return False
-        naps = sum(1 for t in ts if t["by"] in ("nap", "sleep"))
+        naps = sum(1 for t in ts if t["by"] == "nap")
         requests = sum(1 for t in ts if t["by"] == "ingestRequest" and "'request'" in (t.get("src") or ""))
         if oneshot:
             return naps == 0 and requests >= 1
@@ -3256,8 +3255,9 @@ eq("GREEN (control): under the real 32 MiB bound the same run drops nothing", 0,
 # `spool_dropped_events` is a LOSS counter, and a line behind the bucket's delivery cursor already
 # reached the ingest (or was counted under its own loss counter when it was disposed of). The
 # defect counted every line of a dropped bucket, so a busy seat whose spool sat at its bound with
-# delivered history rendered `lossy` on every drop, with nothing lost. Each case writes a bucket
-# of DROP_N lines and a state.json naming that bucket's cursor, then drives the real drop path.
+# delivered history rendered `lossy` on every drop, with nothing lost. Each case has the flusher
+# write the seat's state.json, adds a bucket of DROP_N lines and that bucket's cursor in the site's
+# entry, then drives the real drop path.
 DROP_N = 5
 DROP_LINE = json.dumps({"v": 1, "t": "2000-01-01T00:00:00.000Z",
                         "e": {"kind": "tool.start", "event_id": "01K11548" + "0" * 18, "pad": "x" * 400}}) + "\n"
@@ -3269,10 +3269,11 @@ def drop_case(name: str, *, cursor_lines, path: str, reporter: Path = REPORTER) 
     s = seat(name, ingest=DEAD, enabled=(path == "hook"))
     age_s = 9 * 86400 if path == "flusher" else 7200
     b = time.strftime("%Y%m%d%H", time.gmtime(time.time() - age_s))
+    flush(s)
+    st = s.state()
     (s.spool / f"{b}.jsonl").write_text(DROP_LINE * DROP_N, encoding="utf-8")
-    st = {"seq_epoch": "01K11548STATE0000000000000", "next_seq": 1, "cursors": {}}
     if cursor_lines is not None:
-        st["cursors"][b] = len(DROP_LINE.encode("utf-8")) * cursor_lines
+        st["sites"]["default"]["cursors"][b] = len(DROP_LINE.encode("utf-8")) * cursor_lines
     (s.spool / "state.json").write_text(json.dumps(st), encoding="utf-8")
     if path == "flusher":
         flush(s, reporter=reporter)
@@ -3761,7 +3762,7 @@ eq("  … and every spooled event is sent again from byte 0, so nothing already 
 STATE_UNUSABLE = [("truncated mid-document", '{"seq_epoch":"trunc'),
                   ("empty", ""),
                   ("not JSON at all", "not json {{{"),
-                  ("JSON of the wrong shape (no next_seq)", '{"seq_epoch":"01K3T0000A5N7M2X9V4B6D0FGH"}'),
+                  ("JSON of the wrong shape (no `sites`)", '{"seq_epoch":"01K3T0000A5N7M2X9V4B6D0FGH"}'),
                   ("JSON null", "null")]
 RESET = ([0, 0], (1, [1, 1]), [["epoch_reset"], ["epoch_reset"]], 1)
 
@@ -3789,8 +3790,8 @@ if os.geteuid() == 0:
     skip("a state.json present but unreadable (EACCES) needs a non-root run: root reads a mode-000 file, "
          "so that branch was NOT measured, and that is not a pass")
 else:
-    t_eacces = unusable_state("reset-eacces", '{"seq_epoch":"01K3T0000A5N7M2X9V4B6D0FGH","next_seq":1}',
-                              unreadable=True)
+    # A state.json the flusher wrote for another seat: usable but for its mode, so the mode is what is measured.
+    t_eacces = unusable_state("reset-eacces", json.dumps(fs_lost.state()), unreadable=True)
     eq("a state.json present but UNREADABLE (mode 000, a non-ENOENT read error): a reset, exactly as a "
        "corrupt one", RESET, first_start_view(t_eacces))
 
@@ -5485,8 +5486,6 @@ print("\n== 19d. AN UNSET harness_label IS A CONFIG GAP, NOT A MOVED HARNESS PAY
 # and § 9.3 maps that family to `harness_contract_moved`: every correct install was badged "the
 # harness payload moved under this reporter". The case is driven end to end, hook -> sink -> flusher
 # -> heartbeat, because the badge is what the operator reads and the counter name alone is not.
-OLD_HL_COUNT = (r"count\('harness_label_unset'\)", "count('payload_key_missing.harness_label')")
-NO_RENAME = (r"\n  renameCounters\(state\.counters\);\n\}", "\n}")
 
 
 def hl_heartbeat(s: Seat) -> dict:
@@ -5524,29 +5523,6 @@ deg_payload, deg_unset = json.loads(mod19d.stdout)
 eq("CONTROL: a missing harness payload key still raises harness_contract_moved", True,
    "harness_contract_moved" in deg_payload)
 eq("  … and harness_label_unset alone raises no member at all", [], deg_unset)
-
-p19d_old = plant_src(OLD_HL_COUNT, NO_RENAME)       # the build before card#11330: old name, no rename
-
-# A SEAT UPGRADED FROM THAT BUILD. Its flusher kept the old name in state.json, and an old hook may
-# have left a delta in a sink bucket the new flusher has not folded yet. Both must arrive renamed,
-# or replacing the artifact leaves the false badge on exactly the seats that reported it.
-s19m = seat("harness-label-upgraded")
-s19m.cfg.pop("harness_label")
-s19m.write_cfg()
-hl_start(s19m, reporter=p19d_old)
-flush(s19m, reporter=p19d_old)
-eq("the old build saved payload_key_missing.harness_label in state.json", 1,
-   s19m.site_counters().get("payload_key_missing.harness_label"))
-hl_start(s19m, reporter=p19d_old)          # a sink delta under the old name, not folded yet
-flush(s19m)
-hb19m = hl_heartbeat(s19m)
-eq("after the upgrade both the saved total and the unfolded delta arrive as harness_label_unset",
-   (2, None), (hb19m["counters"].get("harness_label_unset"),
-               hb19m["counters"].get("payload_key_missing.harness_label")))
-eq("  … the heartbeat raises no harness_contract_moved", False, "harness_contract_moved" in hb19m["degraded"])
-eq("  … and state.json keeps only the new name", (2, None),
-   (s19m.state()["counters"].get("harness_label_unset"),
-    s19m.state()["counters"].get("payload_key_missing.harness_label")))
 
 
 print("\n== 19e. A DEGRADED MEMBER IS RAISED WHILE ITS COUNTER ROSE WITHIN 24 h, AND THE TOTAL OUTLIVES IT (D1 § 9.3, card#9491) ==")
@@ -5633,8 +5609,6 @@ print("\n== 19f. A STATUSLINE WITH NO USABLE context_window IS EXPECTED, NOT A M
 # `harness_contract_moved`: every session start re-raised "the harness payload moved under this
 # reporter", so card#9491's 24 h window never cleared it on an active seat. Driven end to end,
 # statusLine -> sink -> flusher -> heartbeat, because the badge is what the operator reads.
-OLD_CW_COUNT = (r"count\('context_window_unavailable'\)", "count('payload_key_missing.context_window')")
-NO_CW_RENAME = (r"\n  \['payload_key_missing\.context_window', 'context_window_unavailable'\],", "")
 # The two shapes § 6.11 names: no `context_window` at all, and one whose `used_percentage` is null
 # with no token counts to compute it from (`current_usage` null early in a session).
 CW_NONE = {"session_id": SID, "model": {"display_name": "claude-opus-5"}}
@@ -5671,28 +5645,6 @@ deg_new_key, deg_cw = json.loads(mod19f.stdout)
 eq("CONTROL: a payload_key_missing.* key no table names still raises harness_contract_moved", True,
    "harness_contract_moved" in deg_new_key)
 eq("  … and context_window_unavailable alone raises no member at all", [], deg_cw)
-
-p19f_old = plant_src(OLD_CW_COUNT, NO_CW_RENAME)     # the build before card#11544: old name, no rename
-
-# A SEAT UPGRADED FROM THAT BUILD. Its flusher saved the old name in state.json, and an old
-# statusLine process may have left a delta in a sink bucket the new flusher has not folded yet.
-# Both must arrive renamed, or replacing the artifact leaves the false badge on every 4(b) seat.
-s19fm = seat("context-window-upgraded")
-cw_session_start(s19fm, reporter=p19f_old)
-flush(s19fm, reporter=p19f_old)
-eq("the old build saved payload_key_missing.context_window in state.json", 2,
-   s19fm.site_counters().get("payload_key_missing.context_window"))
-statusline(s19fm, CW_NONE, reporter=p19f_old)       # a sink delta under the old name, not folded yet
-flush(s19fm)
-hb19fm = hl_heartbeat(s19fm)
-eq("after the upgrade both the saved total and the unfolded delta arrive as context_window_unavailable",
-   (3, None), (hb19fm["counters"].get("context_window_unavailable"),
-               hb19fm["counters"].get("payload_key_missing.context_window")))
-eq("  … the heartbeat raises no harness_contract_moved", False, "harness_contract_moved" in hb19fm["degraded"])
-eq("  … and state.json keeps only the new name", (3, None, None),
-   (s19fm.state()["counters"].get("context_window_unavailable"),
-    s19fm.state()["counters"].get("payload_key_missing.context_window"),
-    s19fm.state()["counter_rises"].get("payload_key_missing.context_window")))
 
 
 print("\n== 19g. ONE SEAT'S SPOOL ORDER IS ITS event_time ORDER, ACROSS EVERY WRITER (D1 § 11.2, card#11563) ==")
@@ -7195,7 +7147,7 @@ eq("Case E: a torn line both lanes reach is quarantined ONCE, and spool_corrupt_
 
 # ── Case G — a repointed name re-sends ────────────────────────────────────────────────────────────────
 def case_g(tag: str, reporter: Path = REPORTER) -> dict:
-    sa, sb, sc = site_stub(f"g-a-{tag}"), site_stub(f"g-b-{tag}"), site_stub(f"g-c-{tag}")
+    sa, sb, sc, sd = (site_stub(f"g-{x}-{tag}") for x in "abcd")
     m = multi_seat(f"at28-g-{tag}", [site_cfg("sa", sa.url), site_cfg("sb", sb.url)])
     ids = set(spool_events(m, 12, AT28_T0, tag="g"))
     fl(m, AT28_T0 + 60_000, reporter=reporter)
@@ -7204,12 +7156,21 @@ def case_g(tag: str, reporter: Path = REPORTER) -> dict:
     n_b = len(sb.posts)
     fl(m, AT28_T0 + 120_000, reporter=reporter)
     control = [e for b in sb.posts[n_b:] for e in b["events"] if e["kind"] != "reporter.heartbeat"]
-    m.cfg["sites"][1]["ingest_url"] = sc.url
+    # A site is added beside them: the existing sites keep their place.
+    n_a = len(sa.posts)
+    m.cfg["sites"].append(site_cfg("sd", sd.url))
     m.write_cfg()
     fl(m, AT28_T0 + 180_000, reporter=reporter)
+    after = [e for b in sa.posts[n_a:] for e in b["events"]]
+    added = {"new_has_all": ids <= sd.received_ids(), "resent": [e["event_id"] for e in after if e["kind"] != "reporter.heartbeat"],
+             "epoch_reset": ["epoch_reset" in e["data"]["degraded"] for e in after if e["kind"] == "reporter.heartbeat"],
+             "epoch_change": sa.store.seq_epoch_change}
+    m.cfg["sites"][1]["ingest_url"] = sc.url
+    m.write_cfg()
+    fl(m, AT28_T0 + 240_000, reporter=reporter)
     import hashlib
     return {"ids": ids, "c_missing": ids - sc.received_ids(), "c_epochs": sorted({b["seq_epoch"] for b in sc.posts}),
-            "epoch_b": epoch_b, "control_resent": len(control),
+            "epoch_b": epoch_b, "control_resent": len(control), "added": added,
             "hash_now": m.entry("sb").get("ingest_url_sha256"), "hash_want": hashlib.sha256(sc.url.encode()).hexdigest()}
 
 
@@ -7218,6 +7179,9 @@ eq("Case G: a name repointed at another server sends that server the WHOLE spool
    (set(), True), (g_g["c_missing"], g_g["epoch_b"] not in g_g["c_epochs"] and len(g_g["c_epochs"]) == 1))
 eq("  … and the entry now binds the new URL's site key", g_g["hash_want"], g_g["hash_now"])
 eq("  … CONTROL: the same restart with the URL unchanged re-sends nothing", 0, g_g["control_resent"])
+eq("  … a site added to the config receives the whole spool, and the restart re-sends nothing to a site already there: "
+   "its one heartbeat shows no epoch_reset, and the site counts no epoch change",
+   {"new_has_all": True, "resent": [], "epoch_reset": [False], "epoch_change": 0}, g_g["added"])
 
 
 # ── Case I — the scope of a config error ──────────────────────────────────────────────────────────────
@@ -7361,38 +7325,6 @@ redgreen("an unparseable ingest_url keeps its site's entry (card#12180 review F8
          f"site-scoped error -> nothing sent during {ut_g['during']}, {ut_g['resent']} re-sent after the fix, epoch kept {ut_g['epoch_same']}")
 
 
-# ── … and so does a LEGACY adoption: a pre-card state.json first read under an unparseable URL (delta review N1) ──
-def legacy_typo(tag: str, reporter: Path = REPORTER) -> dict:
-    """A single-site seat whose state.json a build before card#12180 wrote (top-level seq_epoch, next_seq and a
-    cursor at the end of the one bucket: every line delivered), started for the first time under a typo'd URL, for
-    two passes — each saving state.json — and then with the URL fixed."""
-    st = site_stub(f"lt-{tag}")
-    m = seat(f"at28-lt-{tag}", ingest=st.url)
-    spool_events(m, 6, AT28_T0, tag="lt")
-    bucket = time.strftime("%Y%m%d%H", time.gmtime(AT28_T0 / 1000))
-    written = (m.spool / f"{bucket}.jsonl").stat().st_size
-    (m.spool / "state.json").write_text(json.dumps({
-        "seq_epoch": "01LEGACYTYPO0000000000000", "next_seq": 7, "cursors": {bucket: written}}), encoding="utf-8")
-    good = m.cfg["ingest_url"]
-    m.cfg["ingest_url"] = good.replace("https://127.0.0.1", "https://bad host")
-    m.write_cfg()
-    fl(m, AT28_T0 + 60_000, reporter=reporter)
-    fl(m, AT28_T0 + 120_000, reporter=reporter)
-    during = (len(st.posts), m.entry("default").get("cursors", {}).get(bucket))
-    m.cfg["ingest_url"] = good
-    m.write_cfg()
-    fl(m, AT28_T0 + 180_000, reporter=reporter)
-    resent = [e for b in st.posts for e in b["events"] if e["kind"] != "reporter.heartbeat"]
-    return {"during": during, "resent": len(resent), "bound": m.entry("default").get("ingest_url_sha256") is not None,
-            "cursor": m.entry("default").get("cursors", {}).get(bucket), "written": written}
-
-
-lt_g = legacy_typo("green")
-_lt_end = lt_g["written"]
-eq("a pre-card state.json first read under an unparseable ingest_url: two passes send nothing and save the adopted "
-   "cursor; the typo fixed, the entry binds to the URL and re-sends none of the six delivered lines",
-   ((0, _lt_end), 0, True, _lt_end), (lt_g["during"], lt_g["resent"], lt_g["bound"], lt_g["cursor"]))
-
 # ── Case O — one site's poison stream evicts nothing of another's ─────────────────────────────────────
 def case_o(tag: str, reporter: Path = REPORTER) -> dict:
     sa, sb = site_stub(f"o-a-{tag}"), site_stub(f"o-b-{tag}")
@@ -7462,10 +7394,10 @@ PLANT_413 = plant(("        if (req.attempts > 1) {\n          entry.seq_epoch =
 PLANT_SENTAT = plant(("const composeBody = (r) => JSON.stringify(envelopeOf(r, rfc3339(now())));",
                       "const composeBody = (r) => JSON.stringify(envelopeOf(r, rfc3339(r.built_at)));"))
 PLANT_SAVE_AFTER = plant(("    if (!c.persist({ sync: true })) { logLine(spool, lane.role, 'the pre-send save of state.json failed — sending nothing'); return; }\n", ""))
-PLANT_NOID = plant(("  return { entry: e, reset: e.identity_sha256 !== undefined && e.identity_sha256 !== identityBinding(cfg) };",
+PLANT_NOID = plant(("  return { entry: e, reset: e.identity_sha256 !== identityBinding(cfg) };",
                     "  return { entry: e, reset: false };"))
-PLANT_ID_REQ = plant(("  return { entry: e, reset: e.identity_sha256 !== undefined && e.identity_sha256 !== identityBinding(cfg) };",
-                      "  return { entry: e, reset: !!e.request && e.identity_sha256 !== undefined && e.identity_sha256 !== identityBinding(cfg) };"))
+PLANT_ID_REQ = plant(("  return { entry: e, reset: e.identity_sha256 !== identityBinding(cfg) };",
+                      "  return { entry: e, reset: !!e.request && e.identity_sha256 !== identityBinding(cfg) };"))
 
 
 # K1 — commit, then drop the connection: across a retry, and across a restart.
@@ -8730,11 +8662,11 @@ for kind in ("reset", "missing"):
 four_site_latency(hook_cost["baseline"])
 
 
-# ── Case F — the single-site form keeps what § 3.1 says it keeps; the upgrade re-sends nothing, collides with nothing ─
-# THE PREVIOUS BUILD IS GENERATED, NEVER HAND-WRITTEN: its state.json and spool are written by running the
-# reporter as it stood before card#12180 — the commit `dev` stood at when the card's design branched — in this
-# suite's own temp seats. It is read out of git history, so the run needs the history: a shallow checkout
-# without that commit reports the case NOT MEASURED rather than passing it (the workflow fetches full history).
+# ── Case F — the single-site form keeps what § 3.1 says it keeps, and an old heartbeat goes to its own site ───────────
+# THE PREVIOUS BUILD IS GENERATED, NEVER HAND-WRITTEN: its spool, and the state.json this build reads as the wrong
+# shape (§ 11.4), are written by running the last single-site reporter in this suite's own temp seats. It is read
+# out of git history, so the run needs the history: a shallow checkout without that commit reports the case NOT
+# MEASURED rather than passing it (the workflow fetches full history).
 PREVIOUS_BUILD = "0067654623484bcbb0e48320a34a27f6ce9c865c"
 _old_src = subprocess.run(["git", "-C", str(HERE), "show", f"{PREVIOUS_BUILD}:fleet-reporter/fleet-reporter.js"],
                           capture_output=True, text=True)
@@ -8759,18 +8691,16 @@ def strip_seq(e: dict) -> dict:
 ENV_KEPT = ("schema_version", "install_id", "seat_id", "reporter_platform", "runtime_version")
 
 
-def legacy_seat(tag: str, st: SiteStub, old: Path, *, commit_drop_last: bool = False) -> Seat:
-    """A single-site seat whose state.json and spool the PREVIOUS build wrote: two passes delivered, with one
-    spooled heartbeat behind the cursor and one ahead of it, and three hook events ahead."""
+def old_build_seat(tag: str, st: SiteStub, old: Path) -> Seat:
+    """A single-site seat whose state.json and spool the PREVIOUS build wrote: two passes delivered, two spooled
+    heartbeats, and three hook events not sent yet."""
     s = seat(f"at28-f-{tag}", ingest=st.url)
     for i in range(3):
         hook(s, "PreToolUse", pre(tuid=f"f{tag}a{i}"), reporter=old)
     flush(s, reporter=old)                                   # sends 3, spools hb1
     for i in range(3):
         hook(s, "PreToolUse", pre(tuid=f"f{tag}b{i}"), reporter=old)
-    if commit_drop_last:
-        st.script = [COMMIT_DROP]
-    flush(s, reporter=old)                                   # sends hb1 + 3, spools hb2 (or: committed, unanswered)
+    flush(s, reporter=old)                                   # sends hb1 + 3, spools hb2
     for i in range(3):
         hook(s, "PreToolUse", pre(tuid=f"f{tag}c{i}"), reporter=old)
     return s
@@ -8795,16 +8725,18 @@ else:
     OLD = old_reporter()
     # F1 — the kept half by equality, the changed half by name.
     f_st, f_cmp = site_stub("f1"), site_stub("f1-cmp")
-    f1 = legacy_seat("kept", f_st, OLD)
-    legacy_state = f1.state()
+    f1 = old_build_seat("kept", f_st, OLD)
+    old_epoch = f1.state()["seq_epoch"]
     old_hb = next(e for e in reversed(f1.events()) if e["kind"] == "reporter.heartbeat")
     pre_ids = {e["event_id"] for e in f1.events()}
     f1c = clone_seat(f1, "kept", f_cmp.url)
+    (f1c.spool / "state.json").unlink()                       # both builds then send this spool from its oldest bucket
     flush(f1c, reporter=OLD)                                  # what the previous build sends for the same spool
     old_batch = f_cmp.posts[-1]
     n0 = len(f_st.posts)
     fl(f1)                                                    # the new build, installed over it
     new_batch = f_st.posts[n0]
+    dup0 = sum(len(b["dup"]) for b in f_st.store.batch_log)
     new_hb = new_batch["events"][0]
     # The spool's own lines, as both builds found them: each start also reaps the calls its predecessor left open
     # (§ 8.3), and those closes are minted per start, so they are not "the same spool".
@@ -8833,9 +8765,9 @@ else:
        ("reporter.heartbeat", list(range(seqs[0], seqs[0] + len(seqs))), True),
        (new_hb["kind"], seqs, [x for x in spool_order if x in {e["event_id"] for e in new_batch["events"][1:]}]
         == [e["event_id"] for e in new_batch["events"][1:]]))
-    eq("  … the first request is under a seq_epoch other than the legacy state's, first_seq 1; the stub counts "
+    eq("  … the first request is under a seq_epoch other than the previous build's, first_seq 1; the stub counts "
        "seq_epoch_change 1 and seq_collision 0", (True, 1, 1, 0),
-       (new_batch["seq_epoch"] != legacy_state["seq_epoch"], seqs[0], f_st.store.seq_epoch_change, f_st.store.seq_collision))
+       (new_batch["seq_epoch"] != old_epoch, seqs[0], f_st.store.seq_epoch_change, f_st.store.seq_collision))
     c0, e0 = f1.entry().get("counters", {}).get("events_sent", 0), f1.state()["counters"].get("events_emitted", 0)
     h0 = len(f_st.heartbeats())
     for i in range(2):
@@ -8847,92 +8779,17 @@ else:
     eq("  … events_sent − events_emitted equals the heartbeats the stub received, one per pass of the heartbeat cadence",
        (len(hb_times), 2), (dsent - demit, len(hb_times)))
     st1 = (f1.spool / "state.json").read_text(encoding="utf-8")
-    eq("  … after the restarts: duplicates 0, state_reset 0, and state.json holds no ingest_url anywhere — only "
-       "sites.default.ingest_url_sha256", (0, 0, False, True),
-       (sum(len(b["dup"]) for b in f_st.store.batch_log), f1.state()["counters"].get("state_reset", 0),
+    eq("  … the state.json with no `sites` was one state_reset, its re-send lost nothing and stored nothing twice",
+       (1, True, set(), True), (f1.state()["counters"].get("state_reset", 0), dup0 > 0, pre_ids - f_st.store.held(), held_once(f_st)))
+    eq("  … after the restarts: no further duplicate, and state.json holds no ingest_url anywhere — only "
+       "sites.default.ingest_url_sha256", (0, False, True),
+       (sum(len(b["dup"]) for b in f_st.store.batch_log) - dup0,
         "127.0.0.1:" in st1 or "ingest_url\"" in st1, bool(f1.entry().get("ingest_url_sha256"))))
 
-    # F2 — the upgrade boundary (round 4's F1): the previous build's last batch committed and unanswered.
-    def f_boundary(tag: str, reporter: Path = REPORTER, *, how: str = "stop") -> dict:
-        st = site_stub(f"f2-{tag}")
-        if how == "kill":
-            s = seat(f"at28-f2-{tag}", ingest=st.url)
-            # The previous build's flusher on the test clock (card#12631): one loop, a pass per K.FLUSH_MS step,
-            # its hooks pinned to that clock. The pass that is killed is the one whose answer the stub hangs.
-            t0 = rig_clock_ms()
-            for i in range(4):
-                hook(s, "PreToolUse", pre(tuid=f"f2{tag}a{i}"), reporter=OLD, FLEET_REPORTER_NOW_MS=t0)
-            fo = ClockedFlusher(s, OLD, start_ms=t0, sites=0, held=lambda: st.holding)
-            try:
-                fo.run_until(lambda: len(st.store.rows) >= 4, K_FLUSH_MS, 3, what="the previous build's first batch")
-                for i in range(3):
-                    hook(s, "PreToolUse", pre(tuid=f"f2{tag}b{i}"), reporter=OLD, FLEET_REPORTER_NOW_MS=fo.ms)
-                st.script = [{"commit_hang": 60}]
-                hung = lambda: len(st.posts) >= 2 and st.answers[-1:] == ["hung"]   # noqa: E731
-                seen = fo.run_until(hung, K_FLUSH_MS, 4, also=hung, what="the hung commit") is not None
-            finally:
-                fo.close()
-        else:
-            s = seat(f"at28-f2-{tag}", ingest=st.url)
-            for i in range(4):
-                hook(s, "PreToolUse", pre(tuid=f"f2{tag}a{i}"), reporter=OLD)
-            flush(s, reporter=OLD)
-            for i in range(3):
-                hook(s, "PreToolUse", pre(tuid=f"f2{tag}b{i}"), reporter=OLD)
-            st.script = [COMMIT_DROP]
-            flush(s, reporter=OLD)
-            seen = True
-        committed = st.posts[-1]
-        legacy = s.state()
-        n_before = len(st.posts)
-        died = None
-        if how == "restart":
-            # A start of the new build that dies before its first save: the spool directory refuses its writes.
-            (s.spool / "flusher.lock").unlink(missing_ok=True)
-            os.chmod(s.spool, 0o500)
-            try:
-                subprocess.run(["node", str(reporter), "flusher"], capture_output=True, text=True, timeout=TestClock.HANG_S,
-                               env=s.env(freeze=False, FLEET_REPORTER_ONE_PASS="1"), cwd=str(HERE))
-            finally:
-                os.chmod(s.spool, 0o700)
-                s.freeze_flusher()
-            died = (len(st.posts) == n_before, s.state() == legacy)
-        t = int(time.time() * 1000)
-        fl(s, t, reporter=reporter)
-        first = st.posts[n_before] if len(st.posts) > n_before else {}
-        fl(s, t + K_HB_MS + 1000, reporter=reporter)               # one more stored row: the next heartbeat
-        sent = {e["event_id"] for b in st.posts for e in b["events"]}
-        return {"seen": seen, "died": died, "st": st, "first": first, "legacy_epoch": legacy.get("seq_epoch"),
-                "new_epoch": first.get("seq_epoch") not in (None, legacy.get("seq_epoch")),
-                "first_seq": (first.get("events") or [{}])[0].get("seq"),
-                "hb0": (first.get("events") or [{}])[0].get("kind") == "reporter.heartbeat",
-                "committed_dup": {e["event_id"] for e in committed["events"]} <= st.store.held()
-                and all(b["dup"] for b in st.store.batch_log if b["batch_id"] == first.get("batch_id")),
-                "collision": st.store.seq_collision, "once": held_once(st), "sent": sent}
-
-    for how in ("stop", "kill", "restart"):
-        fb = f_boundary(how, how=how)
-        if how == "restart":
-            eq("Case F, upgrade boundary — a new-build start that dies before its first save sent nothing and left the "
-               "legacy state.json as it was", (True, True), fb["died"])
-        eq(f"Case F, upgrade boundary ({how}): the new build's first request is under a new seq_epoch with first_seq 1 "
-           f"and a heartbeat at item 0 (pinned: the timer is due at a start); the committed batch's events arrive again "
-           f"and are answered as duplicates; seq_collision 0; every event_id held once",
-           (True, True, 1, True, True, 0, True),
-           (fb["seen"], fb["new_epoch"], fb["first_seq"], fb["hb0"], fb["committed_dup"], fb["collision"], fb["once"]))
-        assert_resend_counts_no_gap(f"Case F, upgrade boundary ({how})", fb["st"].store, fb["first"].get("seq_epoch"), fb["sent"],
-                        fb["st"].heartbeats()[-1] if fb["st"].heartbeats() else None)
-    p_carry = plant(("    seq_epoch: ulid(atMs), next_seq: 1, cursors: isPlain(s.cursors) ? s.cursors : {}, counters: {}, counter_rises: {},",
-                     "    seq_epoch: s.seq_epoch, next_seq: s.next_seq, cursors: isPlain(s.cursors) ? s.cursors : {}, counters: {}, counter_rises: {},"))
-    fb_r = f_boundary("red-carry", reporter=p_carry)
-    eq("THIRD RED: a reporter that carries the legacy epoch and next_seq (design r4's rule 3) -> its first request puts "
-       "a heartbeat at the committed batch's first seq and each committed event one seq later: seq_collision >= 1",
-       True, fb_r["collision"] >= 1)
-
-    # F3 — old spooled heartbeats go to one site.
+    # F2 — old spooled heartbeats go to one site.
     def f_lift(tag: str, reporter: Path = REPORTER) -> dict:
-        dst, sbx = site_stub(f"f3-d-{tag}"), site_stub(f"f3-s-{tag}")
-        s = legacy_seat(f"lift-{tag}", dst, OLD)
+        dst, sbx = site_stub(f"f2-d-{tag}"), site_stub(f"f2-s-{tag}")
+        s = old_build_seat(f"lift-{tag}", dst, OLD)
         old_hbs = {e["event_id"] for e in s.events() if e["kind"] == "reporter.heartbeat"}
         others = {e["event_id"] for e in s.events() if e["kind"] != "reporter.heartbeat"}
         url = s.cfg["ingest_url"]
@@ -8949,109 +8806,21 @@ else:
                 "s_fps": sorted({h["data"]["config_fingerprint"] for h in sbx.heartbeats()}),
                 "d_fp": fp_of(url), "s_fp": fp_of(sbx.url)}
 
-    fl3 = f_lift("green")
-    eq("Case F, lifted into [default, sandbox]: default receives the previous build's heartbeat lines ahead of its "
-       "cursor (its own); sandbox receives none of them, every other spooled event, and counts spool_dropped_events 0 "
-       "— a skip, not a loss", (True, set(), True, 0, [fl3["s_fp"]]),
-       (bool(fl3["d_old_hbs"]), fl3["s_old_hbs"], fl3["s_others"], fl3["s_dropped"], fl3["s_fps"]))
+    fl2 = f_lift("green")
+    eq("Case F, lifted into [default, sandbox]: default receives the previous build's heartbeat lines "
+       "(its own); sandbox receives none of them, every other spooled event, and counts spool_dropped_events 0 "
+       "— a skip, not a loss", (True, set(), True, 0, [fl2["s_fp"]]),
+       (bool(fl2["d_old_hbs"]), fl2["s_old_hbs"], fl2["s_others"], fl2["s_dropped"], fl2["s_fps"]))
     p_every = plant(("      if (rec.e.kind === 'reporter.heartbeat' && !(rec.e.data && rec.e.data.config_fingerprint === fingerprint)) {",
                      "      if (false) {"))
-    fl3r = f_lift("red", reporter=p_every)
-    eq("SECOND RED: a reporter that delivers an old spooled heartbeat to every site -> sandbox receives a heartbeat whose "
-       "fingerprint is default's", True, fl3r["d_fp"] in fl3r["s_fps"])
+    fl2r = f_lift("red", reporter=p_every)
+    eq("RED: a reporter that delivers an old spooled heartbeat to every site -> sandbox receives a heartbeat whose "
+       "fingerprint is default's", True, fl2r["d_fp"] in fl2r["s_fps"])
 
-    # F4 — the discriminating control: the existing site under another name re-sends; under `default`, it does not.
-    def f_rename(tag: str, name: str) -> dict:
-        st, sbx = site_stub(f"f4-{tag}"), site_stub(f"f4-s-{tag}")
-        s = legacy_seat(f"ren-{tag}", st, OLD)
-        url = s.cfg["ingest_url"]
-        legacy = s.state()
-        for k in TRANSPORT_KEYS_PY:
-            s.cfg.pop(k, None)
-        s.cfg["sites"] = [site_cfg(name, url, token=s.token)] + ([site_cfg("sandbox", sbx.url)] if name == "default" else [])
-        s.write_cfg()
-        spooled = {e["event_id"] for e in s.events()}
-        n0 = len(st.posts)
-        fl(s)
-        new = st.posts[n0:]
-        return {"new_epoch": all(b["seq_epoch"] != legacy["seq_epoch"] for b in new),
-                "dups": sum(len(b["dup"]) for b in st.store.batch_log[n0:]), "union": spooled <= st.store.held(),
-                "resent_behind": len([e for b in new for e in b["events"] if e["kind"] != "reporter.heartbeat"]),
-                "sandbox_backfill": spooled - {e["event_id"] for e in s.events() if e["kind"] == "reporter.heartbeat"} <= sbx.received_ids()}
-
-    fr_prod = f_rename("prod", "prod")
-    eq("Case F CONTROL: the same legacy state under a multi-site config naming the existing site `prod` re-sends from the "
-       "oldest bucket under a new epoch — duplicates > 0, the held set the union", (True, True, True),
-       (fr_prod["new_epoch"], fr_prod["dups"] > 0, fr_prod["union"]))
-    fr_def = f_rename("default", "default")
-    eq("  … named `default` beside a new `sandbox`, it re-sends nothing behind the cursor, and sandbox gets the backfill",
-       (0, True), (fr_def["dups"], fr_def["sandbox_backfill"]))
-
-    # F5 — the rule-3 residual, measured: `default` repointed in the same edit as the upgrade.
-    def f_repoint(tag: str) -> dict:
-        st, sx, sy = site_stub(f"f5-{tag}"), site_stub(f"f5-x-{tag}"), site_stub(f"f5-y-{tag}")
-        s = legacy_seat(f"rep-{tag}", st, OLD)
-        cur = s.state()["cursors"]
-        behind = set()
-        for f in sorted(s.spool.glob("*.jsonl")):
-            off = 0
-            for ln in f.read_bytes().splitlines(keepends=True):
-                off += len(ln)
-                # The previous build's heartbeat lines are owed only to the server whose fingerprint they
-                # carry (§ 3.1 rule 1), so neither new server is owed them: the population is the events.
-                if off <= cur.get(f.name[:10], 0) and json.loads(ln)["e"]["kind"] != "reporter.heartbeat":
-                    behind.add(json.loads(ln)["e"]["event_id"])
-        for k in TRANSPORT_KEYS_PY:
-            s.cfg.pop(k, None)
-        s.cfg["sites"] = [site_cfg("default", sx.url, token=s.token)]
-        s.write_cfg()
-        fl(s)
-        missing_x = behind - sx.received_ids()
-        counted = (s.entry().get("counters") or {}).get("spool_dropped_events", 0)
-        s.cfg["sites"] = [site_cfg("default", sy.url, token=s.token)]
-        s.write_cfg()
-        fl(s)
-        return {"behind": behind, "missing_x": missing_x, "counted": counted,
-                "y_resent": behind <= sy.received_ids()}
-
-    frp = f_repoint("green")
-    eq("Case F, THE RULE-3 RESIDUAL, MEASURED: legacy state under a config whose `default` names another server — that "
-       "server is missing every id behind the legacy cursor, and nothing counts it", (frp["behind"], 0),
-       (frp["missing_x"], frp["counted"]))
-    print(f"  MEASURED  Case F rule-3 residual: {len(frp['missing_x'])} ids skipped, uncounted, on the one start before "
-          "the hash is recorded")
-    eq("  … after that one start the hash is recorded, and the same edit again re-sends: the window is one start",
-       True, frp["y_resent"])
-
-    def f_first_site(tag: str, reporter: Path) -> dict:
-        sbx, sp = site_stub(f"f6-s-{tag}"), site_stub(f"f6-p-{tag}")
-        s = legacy_seat(f"first-{tag}", sbx, OLD)                  # the legacy cursor is the sandbox's
-        spooled = {e["event_id"] for e in s.events() if e["kind"] != "reporter.heartbeat"}
-        for k in TRANSPORT_KEYS_PY:
-            s.cfg.pop(k, None)
-        s.cfg["sites"] = [site_cfg("prod", sp.url), site_cfg("sandbox", sbx.url, token=s.token)]
-        s.write_cfg()
-        fl(s, reporter=reporter)
-        return {"missing": spooled - sp.received_ids(),
-                "counted": (s.entry("prod").get("counters") or {}).get("spool_dropped_events", 0)}
-
-    ff_g = f_first_site("green", REPORTER)
-    eq("  … under [prod, sandbox] with the legacy cursor the sandbox's, prod (a name the state does not hold) gets the "
-       "whole spool", set(), ff_g["missing"])
-    p_first = plant(("  const prior = isPlain(state.sites) ? state.sites : nameMap();",
-                     "  if (isPlain(state.sites) && state.sites.default && state.sites.default.legacy && sites[0] && sites[0].name) "
-                     "state.sites[sites[0].name] = state.sites.default;\n  const prior = isPlain(state.sites) ? state.sites : nameMap();"))
-    ff_r = f_first_site("red", p_first)
-    eq("RED: a reporter that adopts the legacy state for the config's first site whatever its name -> prod is missing "
-       "every id behind that cursor, and nothing counts it (the missing ids, asserted)", (True, 0),
-       (len(ff_r["missing"]) > 0, ff_r["counted"]))
-    print(f"  MEASURED  Case F RED: prod missing {sorted(ff_r['missing'])[:3]}… ({len(ff_r['missing'])} ids)")
-    redgreen("Case F — the single-site form, and the upgrade into this build (AT-28, D1 § 3.1 rule 3)",
-             f"legacy epoch carried -> collision {fb_r['collision']}; old heartbeats to every site -> sandbox fingerprints "
-             f"{fl3r['s_fps']}; legacy adopted by the first site -> prod missing {len(ff_r['missing'])} ids, counted {ff_r['counted']}",
-             f"kept half equal, heartbeat item 0, new epoch first_seq 1, collisions 0 at the boundary (stop, SIGKILL, a "
-             f"dying start); lifted -> sandbox old heartbeats {fl3['s_old_hbs']}; renamed -> re-sent with {fr_prod['dups']} "
-             f"duplicates; repointed default -> {len(frp['missing_x'])} skipped for one start (the named residual)")
+    redgreen("Case F — the single-site form, and the previous build's spool (AT-28, D1 § 3.1)",
+             f"old heartbeats to every site -> sandbox fingerprints {fl2r['s_fps']}",
+             f"kept half equal, heartbeat item 0, new epoch first_seq 1, {dup0} duplicates and no loss after the state "
+             f"reset; lifted -> sandbox old heartbeats {fl2['s_old_hbs']}")
 
 
 # ── Case B — a down site stalls nothing and loses nothing, and the bound can fail ─────────────────────

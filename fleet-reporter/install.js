@@ -1547,8 +1547,7 @@ async function health(ctx) {
  *   accepted — state.json's `batches_ok` per site, the count of accepted batches, which only rises while a site's
  *     entry lives and restarts from nothing when the flusher replaces the entry or mints a new state (D1 § 3.1
  *     rule 1, § 11.4). `{ sites }`, a missing state.json reading as every site at 0 (the state the flusher will
- *     mint), or `{ unknown }` naming why a state.json that exists could not be read. A state.json written before
- *     card#12180 holds the counters at the top level, which the flusher carries into the site `default`. */
+ *     mint), or `{ unknown }` naming why a state.json that exists could not be read. */
 function arrivalBaseline(T) {
   const rejected = new Map(), accepted = new Map();
   for (const d of new Set([T.spool, reporter().loadConfig(T.config).spool])) {
@@ -1568,7 +1567,6 @@ function arrivalBaseline(T) {
     const count = (o) => (o && o.counters && Number.isFinite(o.counters.batches_ok) ? o.counters.batches_ok : 0);
     const sites = {};
     if (st && st.sites && typeof st.sites === 'object') for (const [k, v] of Object.entries(st.sites)) sites[k] = count(v);
-    else sites.default = count(st);
     accepted.set(sp, { sites });
   }
   return { rejected, accepted };
