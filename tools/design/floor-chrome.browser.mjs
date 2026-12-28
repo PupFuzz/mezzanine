@@ -193,7 +193,8 @@ const MEASURE = ({ notices, dock, stacked = false }) => `(() => {
     link.className = 'agent-face';
     link.dataset.state = i === 1 ? 'blocked' : 'working';
     link.dataset.tier = i === 1 ? 'needs' : 'other';
-    link.append(part('dot', ''), part('name', name), part('chip', chip), part('task', task), part('line', '', part('doing', doing), part('age', age)), part('flags', flags));
+    const face = Object.assign(document.createElement('img'), { className: 'roster-face', alt: '', src: 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 92 100%22/%3E' });
+    link.append(face, part('dot', ''), part('name', name), part('chip', chip), part('task', task), part('line', '', part('doing', doing), part('age', age)), part('flags', flags));
     item.append(link);
     return item;
   }));
@@ -378,6 +379,10 @@ function defects(m, run) {
 
   if (m.panel.top < m.camera.bottom - 0.5) {
     out.push(['panel', `${at}: the drill-down starts ${(m.camera.bottom - m.panel.top).toFixed(1)} px above the camera row's bottom, over the controls`]);
+  }
+
+  if (m.panel.left < 0 || m.panel.right > m.vw + 0.5) {
+    out.push(['panel', `${at}: the drill-down spans x ${m.panel.left.toFixed(1)}–${m.panel.right.toFixed(1)}, not inside the window`]);
   }
 
   if (!near(m.drawing.width, m.vw - (beside ? m.dock.width : 0))) {

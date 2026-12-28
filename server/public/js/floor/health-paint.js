@@ -4,7 +4,7 @@
  */
 
 import { arrange } from '../wire/arrange.js';
-import { pageElement, sayChanged } from '../wire/page-element.js';
+import { pageElement, sayIn } from '../wire/page-element.js';
 import { pillWord } from './status-strip.js';
 
 /**
@@ -34,7 +34,7 @@ export function healthPaint(doc, page, prefix) {
         lines = new Map(problems.map((problem) => {
             const line = lines.get(problem.id) ?? doc.createElement('li');
 
-            sayChanged(line, problem.text);
+            sayIn(line, problem.text);
 
             return [problem.id, line];
         }));
@@ -45,10 +45,10 @@ export function healthPaint(doc, page, prefix) {
     return function write(line) {
         box.hidden = false;
         tone(pill, line.tone);
-        sayChanged(text, line.pill);
-        sayChanged(word, pillWord(line));
+        sayIn(text, line.pill);
+        sayIn(word, pillWord(line));
         // A narrow window's pill holds one word, so the panel opens with the notice it stands for.
-        sayChanged(notice, line.tone === 'notice' ? line.pill : null);
+        sayIn(notice, line.tone === 'notice' ? line.pill : null);
 
         for (const [key, node] of readings) {
             tone(node, line.rows[key]);

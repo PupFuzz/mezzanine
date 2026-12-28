@@ -54,7 +54,7 @@ import { cameraGestures } from '../wire/camera-gestures.js';
 import { cameraKeys, offerKeys } from '../wire/camera-keys.js';
 import { framesNothing } from '../wire/camera.js';
 import { arrival, revealed } from '../wire/ride-arrival.js';
-import { pageElement, sayChanged, sayIn } from '../wire/page-element.js';
+import { pageElement, sayIn } from '../wire/page-element.js';
 import { ridePage } from '../wire/ride-page.js';
 import { attentionTitle } from '../wire/needs-person.js';
 import { attentionEntries, attentionNow } from '../floor/attention.js';
@@ -235,8 +235,8 @@ let chipsWritten = '[]';
 function paintBuildingLine({ building_line: line, stamp }, attention) {
     const chips = JSON.stringify(line.chips);
 
-    sayChanged(el('lobby-counts'), line.counts);
-    sayChanged(el('lobby-needing'), needPersonLine(attention));
+    sayIn(el('lobby-counts'), line.counts);
+    sayIn(el('lobby-needing'), needPersonLine(attention));
 
     if (chips !== chipsWritten) {
         el('lobby-chips').replaceChildren(...chipSpans(document, line.chips));
@@ -244,8 +244,8 @@ function paintBuildingLine({ building_line: line, stamp }, attention) {
         chipsWritten = chips;
     }
 
-    sayChanged(el('lobby-reporting'), line.reporting);
-    sayChanged(el('lobby-stamp'), stamp);
+    sayIn(el('lobby-reporting'), line.reporting);
+    sayIn(el('lobby-stamp'), stamp);
 }
 
 /**

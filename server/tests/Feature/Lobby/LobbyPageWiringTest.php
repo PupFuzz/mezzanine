@@ -59,7 +59,7 @@ class LobbyPageWiringTest extends TestCase
         $js = $this->mainJs();
 
         $declared = $this->declaredIds($html);
-        $addressed = [...$this->addressedIds($js), ...$this->healthIds()];
+        $addressed = [...$this->addressedIds($js), ...$this->healthIds($js, 'the lobby page', 'lobby')];
 
         // The parse control first: an empty set on either side makes every difference below
         // vacuously clean, which is this file's own version of the false green.
@@ -563,21 +563,6 @@ class LobbyPageWiringTest extends TestCase
         $this->assertNotSame([], $m[1], 'the performer names no cab id — the parse has stopped reading wire/ride-page.js');
 
         return array_map(static fn (string $suffix): string => 'lobby'.$suffix, $m[1]);
-    }
-
-    /**
-     * The ids `floor/health-paint.js` writes under the lobby's prefix, read out of that module.
-     *
-     * @return list<string>
-     */
-    private function healthIds(): array
-    {
-        $this->assertStringContainsString("healthPaint(document, 'the lobby page', 'lobby')", $this->mainJs());
-        $this->assertSame(1, preg_match('/ = \[([^\]]+)\]\.map\(el\);/', (string) file_get_contents($this->jsRoot().'/floor/health-paint.js'), $named),
-            'the health painter names no element — the parse has stopped reading floor/health-paint.js');
-        preg_match_all("/'([a-z-]+)'/", $named[1], $m);
-
-        return array_map(static fn (string $id): string => 'lobby-'.$id, $m[1]);
     }
 
     private function mainJs(): string

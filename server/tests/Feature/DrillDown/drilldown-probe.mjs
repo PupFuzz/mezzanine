@@ -47,7 +47,7 @@ const seat = payload.seat ?? null;
 function stubRoot() {
     // `parentElement` is the element a slot shares with its label — `main.js` hides the two together — and its `hidden` is
     // `null` until the module writes it: a slot written alone leaves its line as the page has it.
-    const el = () => ({ textContent: '', dataset: {}, children: [], attributes: {}, parentElement: { hidden: null } });
+    const el = () => ({ textContent: '', dataset: {}, children: [], attributes: {}, parentElement: { hidden: null, dataset: {} } });
     const slots = new Map();
     const doc = { createElement: (tag) => Object.assign(el(), { tag }) };
 
@@ -69,6 +69,8 @@ function stubRoot() {
             hidden: v.hidden === true,
             parent_hidden: v.parentElement.hidden === true,
             parent_written: v.parentElement.hidden !== null,
+            parent_state: v.parentElement.dataset.state ?? null,
+            src: v.src ?? null,
             attributes: v.attributes,
             rows: v.children.map((c) => ({ text: c.textContent, data: c.dataset })),
         }])),
@@ -84,7 +86,8 @@ if (payload.drive_main === true && drawn !== null) {
     const { renderDrillDown } = await import(url('main.js'));
     const root = stubRoot();
 
-    renderDrillDown(root, drawn);
+    // The page's pictures, each named by the face it is of.
+    renderDrillDown(root, drawn, (face) => [face.seat_id, face.species, face.pose, face.glyph].join('/'));
 
     main = { dom: root.read() };
 }

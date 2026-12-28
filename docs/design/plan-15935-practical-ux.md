@@ -1253,8 +1253,8 @@ before/after screenshots at 1,400 × 1,000 (the test account, `node
    - `titleFor(base, count, picture)` → for `picture` `'live'` or `'polling'`: `` `(${count}) ${base}` ``
      when `count >= 1`, else `base`; for `'connecting'`: `` `(connecting) ${base}` ``; for
      `'not_current'`: `` `(not current) ${base}` ``
-   - `attentionTitle(doc)` → a function `write(base, count, picture)` that computes `titleFor(…)` and
-     assigns `doc.title` only when the text differs from the last one it wrote.
+   - `attentionTitle(doc)` → a function `write(base, picture, entries)`, `entries` one per agent that needs a person,
+     that computes `titleFor(…)` over their number and assigns `doc.title` only when the text differs from the last one it wrote.
 2. In `server/public/js/floor/status-strip.js`, beside `feedStatus()`, export
    `picture(feed, lastReadMs, nowMs)` returning one of `'connecting'`, `'live'`, `'polling'`,
    `'not_current'` by this table, first match wins. `held` is `feed.applied === true &&
@@ -1278,8 +1278,8 @@ before/after screenshots at 1,400 × 1,000 (the test account, `node
 4. In `server/public/js/floor/floor-page.js` and `server/public/js/lobby/main.js`: create one
    `attentionTitle(document)` per page. At the place each page writes its feed chip
    (`say('floor-feed', …)` at `floor-page.js:327`; the `lobby-feed` write in `lobby/main.js`), call
-   `write(base, count, pic)` where:
-   - `count` is the length of
+   `write(base, pic, entries)` where:
+   - `entries` holds one entry for each of
      `needingPerson(client.seats.values(), (seat) => !client.readStatus(keyOf(seat)).missing)`.
      Build the key with `keyOf` from `wire/seat-key.js` (`floor-page.js` imports it; `lobby/main.js`
      gains the import); do not build a key by hand (`TheKeyPrimitiveIsTheOnlyKeyBuilderTest`).
@@ -1626,7 +1626,8 @@ it. None is made by this plan.
 | § 13 | one decision row per ruling taken | each | — |
 | `BOARD-TASK.md` § 15.11 | a *card says* sentence beside each existing one | 6 | nothing |
 
-`FLEET-STATE.md` is not amended: nothing here changes what the server publishes.
+`FLEET-STATE.md` is amended in its wording alone: where it quotes the quiet age it reads *last activity … ago*
+(PR 5). Nothing here changes what the server publishes.
 
 `tools/design/verify-floor.py` re-derives several of these cells from the document on every run, so
 an amendment and its code must land in one pull request or that gate reds.

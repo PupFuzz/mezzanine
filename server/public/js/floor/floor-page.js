@@ -23,7 +23,7 @@
  * cab's stops lead to — a ride arrives on the route kind it began on (§ 4.5).
  *
  * ⛔ THIS FILE DECIDES NO WORD AND NO ORDER. The floor, its desks, the room render, the coordination line and the failure
- * renders are `floor/floor-screen.js`'s frame; the health line is `floor/status-strip.js`'s; who needs a person — the
+ * renders are `floor/floor-screen.js`'s frame; the health line is `floor/status-strip.js`'s, written by `floor/health-paint.js`; who needs a person — the
  * tab's title, the header's list, the roster's first rows — is `floor/attention.js`'s over the page's `FleetClient`; and
  * the roster's cards and its dock are `desk/roster.js`'s. Every one of those is exercised headlessly under `node`. What IS
  * checked of this file is that every element id it addresses exists on `resources/views/floor.blade.php` and the reverse
@@ -95,8 +95,10 @@ import { attentionTitle } from '../wire/needs-person.js';
 import { discrepancyNotice } from '../lobby/lobby-model.js';
 import { clockTime } from '../wire/clock.js';
 import { attentionEntries, attentionNow } from './attention.js';
-import { healthLine, pillWord } from './status-strip.js';
+import { healthLine } from './status-strip.js';
+import { healthPaint } from './health-paint.js';
 import { NARROW_PX, dockFor, rosterModel } from '../desk/roster.js';
+import { agentPictures } from './agent-picture.js';
 import { rosterPaint } from './roster-paint.js';
 import { deskPeek, deskTags } from './desk-overlay.js';
 
@@ -113,13 +115,6 @@ export function startFloorPage(document, window, { renderer, route }) {
     const el = (id) => pageElement(document, 'the floor page', id);
     const say = (id, text) => sayIn(el(id), text);
 
-    /** Text into an element that always shows, written only when it changed. */
-    function sayChanged(node, text) {
-        if (node.textContent !== text) {
-            node.textContent = text;
-        }
-    }
-
     /** One `<li>` in `node` per line a model has already decided the text of, a line that has not changed left as it is. */
     function items(node, lines) {
         const held = [...node.children];
@@ -127,7 +122,7 @@ export function startFloorPage(document, window, { renderer, route }) {
         lines.forEach((line, i) => {
             const item = held[i] ?? document.createElement('li');
 
-            sayChanged(item, line);
+            sayIn(item, line);
 
             if (i >= held.length) {
                 node.append(item);
@@ -172,6 +167,9 @@ export function startFloorPage(document, window, { renderer, route }) {
     const writeAttention = attentionTitle(document);
     const servedTitle = document.title;
 
+    /** The header's health line and the problems under it, as `floor/health-paint.js` writes them. */
+    const writeHealth = healthPaint(document, 'the floor page', 'floor');
+
     let lastFrame = null;
 
     /** The renderer's drawing, once the art modules have answered (Appendix B row 14). */
@@ -213,12 +211,16 @@ export function startFloorPage(document, window, { renderer, route }) {
         return parts.length > at ? decodeURIComponent(parts[at]) : null;
     }
 
+    /** The agents' pictures (`floor/agent-picture.js`), once the art modules have answered; none before. */
+    let pictures = () => null;
+    const pictureOf = (face) => pictures(face);
+
     /** The control a desk is drawn as now, or `null`: a paint may make it again. */
     const drawnDesk = (key) => stage.querySelector(`:is(a, [tabindex])[data-key="${CSS.escape(key)}"]`);
 
     /** The 2-D drawing's name tags (the 3-D floor's labels are a fixed size) and either drawing's peek card (§ 4.2). */
     const tags = route === '2d' ? deskTags(document, el('floor2d-tags')) : null;
-    const peek = deskPeek(document, stage, el('floor-peek'), drawnDesk);
+    const peek = deskPeek(document, stage, el('floor-peek'), drawnDesk, pictureOf);
 
     /** The camera the 2-D drawing was last shown with. */
     let shownAt = null;
@@ -268,7 +270,7 @@ export function startFloorPage(document, window, { renderer, route }) {
     const paintCards = rosterPaint(document, el('floor-roster-cards'), (seatId, link) => {
         openDesk(seatId, link);
         bringing = seatId;
-    });
+    }, pictureOf);
 
     /** The window's size the dock was chosen at, or `null` while there is no choice. */
     let dockedAt = null;
@@ -328,7 +330,7 @@ export function startFloorPage(document, window, { renderer, route }) {
             hrefOf: (seatId) => routeOf(floorSegment(), seatId),
         });
 
-        sayChanged(el('floor-roster-count'), header);
+        sayIn(el('floor-roster-count'), header);
         paintCards(rows, shared.dataset.dock === 'beside' || shared.dataset.stacked === 'true');
         tags?.paint(rows, lastFrame.scene?.desks ?? []);
         peek.paint(rows);
@@ -446,9 +448,9 @@ export function startFloorPage(document, window, { renderer, route }) {
         panelFocus.paint(panel.seat.seat_id, () => {
             const node = el('floor-panel');
 
-            renderDrillDown(node, panel);
+            renderDrillDown(node, panel, pictureOf);
             el('floor-panel-retry').hidden = !panel.can_retry;
-            el('floor-panel-more').hidden = panel.activity.next_before === null;
+            el('floor-panel-more').hidden = !panel.activity.more;
 
             const seat = panelSeat(panel);
 
@@ -461,29 +463,6 @@ export function startFloorPage(document, window, { renderer, route }) {
         window.history.pushState(null, '', routeOf(floorSegment(), null));
         screen.closePanel();
         requestRender();
-    }
-
-    /** The problem lines by id, each kept while its problem stands, so only a new or changed one is announced. */
-    let problemLines = new Map();
-
-    function paintProblems(problems) {
-        const node = el('floor-problems');
-
-        problemLines = new Map(problems.map(({ id, text }) => {
-            const line = problemLines.get(id) ?? document.createElement('li');
-
-            sayChanged(line, text);
-
-            return [id, line];
-        }));
-        arrange(node, [...problemLines.values()]);
-        node.hidden = problems.length === 0;
-    }
-
-    function tone(node, value) {
-        if (node.dataset.tone !== value) {
-            node.dataset.tone = value;
-        }
     }
 
     /** The header's health line (§ 5.5): the pill, the tone of each reading that has one, and the problems no other element prints. */
@@ -505,19 +484,9 @@ export function startFloorPage(document, window, { renderer, route }) {
             art_failed: frame.strip.art !== null,
         });
 
-        el('floor-health').hidden = false;
-        tone(el('floor-health-pill'), line.tone);
-        say('floor-health-text', line.pill);
-        say('floor-health-word', pillWord(line));
-        // A narrow window's pill holds one word, so the panel opens with the notice it stands for.
-        say('floor-health-notice', line.tone === 'notice' ? line.pill : null);
-        tone(el('floor-feed'), line.rows.feed);
-        tone(el('floor-store'), line.rows.store);
-        tone(el('floor-derivation'), line.rows.derivation);
-        tone(el('floor-sweep'), line.rows.sweep);
+        writeHealth(line);
         say('floor-last-read', lastRead === null ? 'not read yet' : `last read ${lastRead}`);
         say('floor-discrepancy', discrepancy);
-        paintProblems(line.problems.filter(({ stated }) => stated === null));
     }
 
     /**
@@ -714,6 +683,7 @@ export function startFloorPage(document, window, { renderer, route }) {
             ride: () => cab.act(screen.ride()),
             clock,
         });
+        pictures = agentPictures({ characters, chair: themes[registry?.HOUSE_THEME]?.chair ?? null, box: furnitureBox });
         // § 4.5 (card#12039): the cab's drawing and its button popup in the house theme's elevator palette.
         drawing.cabTheme(cab.dialog);
 

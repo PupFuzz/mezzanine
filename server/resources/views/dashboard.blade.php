@@ -5,28 +5,9 @@
 
 @section('header')
     @include('partials.attention')
-    {{--
-        THE HEALTH LINE (`docs/design/FLOOR.md` § 5.5), as the floor pages' header carries it: the pill, and behind it the
-        readings it is drawn from — the THREE SEPARATE INDICATORS among them, never one aggregate (D2 § 8.2.4). It is empty
-        and hidden until `public/js/lobby/main.js` has a line to put in it, so a lobby that could not start shows no pill.
-    --}}
-    <details id="lobby-health" class="health" hidden>
-        <summary id="lobby-health-pill"><span id="lobby-health-text" class="health-text"></span><span id="lobby-health-word" class="health-word"></span></summary>
-        <section class="health-panel" aria-labelledby="lobby-health-heading">
-            <h2 id="lobby-health-heading">System readings</h2>
-            <p id="lobby-health-notice" class="health-notice" hidden></p>
-            <dl class="health-readings">
-                <div><dt>Live updates</dt><dd id="lobby-feed">feed: waiting for the stream</dd></div>
-                <div><dt>Catch-ups this visit</dt><dd id="lobby-resyncs">resyncs: waiting for the stream</dd></div>
-                <div><dt>Database</dt><dd id="lobby-store">store: waiting for the fleet snapshot</dd></div>
-                <div><dt>State calculation</dt><dd id="lobby-derivation">derivation: waiting for the fleet snapshot</dd></div>
-                <div><dt>Idle-agent check</dt><dd id="lobby-sweep">sweep: waiting for the fleet snapshot</dd></div>
-                <div><dt>Last report from any agent</dt><dd id="lobby-ingest">ingest: waiting for the fleet snapshot</dd></div>
-                <div><dt>Building</dt><dd id="lobby-totals">waiting for the fleet snapshot</dd></div>
-            </dl>
-            <p id="lobby-log-link" hidden><a href="#lobby-log">This page's event log</a></p>
-        </section>
-    </details>
+    <x-health-line prefix="lobby">
+        <div><dt>Building</dt><dd id="lobby-totals">waiting for the fleet snapshot</dd></div>
+    </x-health-line>
 @endsection
 
 @section('content')

@@ -563,6 +563,16 @@ export function thoughtTrail(box, character) {
 }
 
 /**
+ * Where the desk's top edge crosses the character's rect, as a share of its height — what a pose that reaches the desk
+ * meets (the sleeper's arms and head, § 10.4's frame contract item 4).
+ */
+export function deskTopShare(box, character) {
+    const R = deskRects(box, character);
+
+    return (R['desk-sprite'].y - R.character.y) / R.character.h;
+}
+
+/**
  * The character tree's frame units per floor pixel: a seat's `SEAT_RECT` (108 × 192 units) is drawn into the
  * character's rect, `CHARACTER_SCALE` times the tree's `SCENE_W × SCENE_H` (`resources/characters/index.js`'s
  * `SCENE_W` note). The floor cannot import the tree (it loads apart, and may fail — § 9 F14), so the figure is
@@ -1025,8 +1035,6 @@ export function deskLayout(desk, ctx) {
     // an intact desk.
     const sitter = () => {
         if (desk.character) {
-            // `desk_top`: where the desk's top edge crosses the character's rect, as a share of its height — what a
-            // pose that reaches the desk meets (the sleeper's arms and head, § 10.4's frame contract item 4).
             rect('character', 'character', R.character, {
                 asset: characterAsset(desk),
                 // card#12443: the delivered body (`character.species`), which the painter hands the tree.
@@ -1036,7 +1044,7 @@ export function deskLayout(desk, ctx) {
                 // face and its `?` marker, which one pose cannot say alone.
                 glyph: desk.glyph,
                 animation: desk.held,
-                desk_top: (R['desk-sprite'].y - R.character.y) / R.character.h,
+                desk_top: deskTopShare(ctx.box, ctx.character),
                 // § 10.4's frame contract (card#12187, card#12259): every character image is drawn in its overdraw,
                 // past the element's rect — a sleeper's z's and a standing or walking body's tilted parts both
                 // reach past it — and a sleeper's z's keep out of the clear rects the tree is handed.

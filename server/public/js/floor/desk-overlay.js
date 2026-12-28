@@ -6,8 +6,9 @@
  * a link of its own and the roster carries the same words.
  */
 
+import { sayIn } from '../wire/page-element.js';
 import { peekPlace, tagMode, tagPlace } from './desk-tags.js';
-import { cardParts, write, writeCard } from './roster-paint.js';
+import { cardParts, writeCard } from './roster-paint.js';
 
 /**
  * The name tags over the 2-D drawing. A camera writes the layer's transform and one custom property, whatever the number of
@@ -66,8 +67,8 @@ export function deskTags(document, box) {
                 node.dataset.key = key;
                 node.dataset.tier = tier;
                 node.dataset.state = state;
-                write(name, row.get(key).name);
-                write(chip, row.get(key).chip);
+                sayIn(name, row.get(key).name);
+                sayIn(chip, row.get(key).chip);
 
                 if (node.dataset.placed !== placed) {
                     node.dataset.placed = placed;
@@ -106,13 +107,17 @@ const deskOf = (node) => node?.closest?.('[data-key]')?.getAttribute('data-key')
  * @param {HTMLElement} stage  the drawing
  * @param {HTMLElement} card
  * @param {function(string): (Element|null)} elementOf  the element a desk stands as now
+ * @param {function(object): (string|null)} pictureOf  an agent's picture (`floor/agent-picture.js`)
  */
-export function deskPeek(document, stage, card, elementOf) {
+export function deskPeek(document, stage, card, elementOf, pictureOf) {
     const parts = cardParts(document, card);
     let rows = new Map();
     /** The desk shown and whether the mouse or the keyboard is on it, or `null`. */
     let open = null;
-    /** The desk whose card was closed while the reader stayed on it: it opens again once they have left it. */
+    /**
+     * The desk whose card was closed while the mouse or the keyboard stayed on it, and which of the two: it opens again once
+     * that one has left. The other's leaving says nothing — a pressed desk loses its focus to the panel it opened.
+     */
     let dismissed = null;
     /** The drawing is replacing its elements, and moving focus between them, itself. */
     let painting = false;
@@ -124,7 +129,7 @@ export function deskPeek(document, stage, card, elementOf) {
 
     function dismiss() {
         if (open !== null) {
-            dismissed = open.key;
+            dismissed = open;
             close();
         }
     }
@@ -142,7 +147,7 @@ export function deskPeek(document, stage, card, elementOf) {
         const room = stage.getBoundingClientRect();
         const desk = element.getBoundingClientRect();
 
-        writeCard(card, parts, row);
+        writeCard(card, parts, row, pictureOf);
         card.hidden = false;
 
         const { left, top } = peekPlace(
@@ -156,7 +161,7 @@ export function deskPeek(document, stage, card, elementOf) {
     }
 
     function enter(key, by) {
-        if (key === dismissed || !rows.has(key)) {
+        if (key === dismissed?.key || !rows.has(key)) {
             return;
         }
 
@@ -166,9 +171,13 @@ export function deskPeek(document, stage, card, elementOf) {
     }
 
     function leave(key, by) {
-        dismissed = dismissed === key ? null : dismissed;
+        const left = (at) => at !== null && at.key === key && at.by === by;
 
-        if (open !== null && open.key === key && open.by === by) {
+        if (left(dismissed)) {
+            dismissed = null;
+        }
+
+        if (left(open)) {
             close();
         }
     }
@@ -186,7 +195,7 @@ export function deskPeek(document, stage, card, elementOf) {
         }
     });
     stage.addEventListener('pointerout', (event) => {
-        const key = deskOf(event.target) ?? open?.key ?? dismissed;
+        const key = deskOf(event.target) ?? open?.key ?? dismissed?.key ?? null;
 
         if (key !== null && deskOf(event.relatedTarget) !== key) {
             leave(key, 'pointer');

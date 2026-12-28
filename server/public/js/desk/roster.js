@@ -12,6 +12,7 @@ import { ageFrom } from '../wire/duration.js';
 import { countShown, isAsking, needingPerson, needsPerson } from '../wire/needs-person.js';
 import { keyOf } from '../wire/seat-key.js';
 import { taskFacts } from '../wire/task.js';
+import { faceOf } from './desk-poses.js';
 import { GLANCE_BADGE, GLANCE_LINE, chipOf, glanceReason, needsYouLine, worded } from './state-words.js';
 import { stepLine } from './task-bubble.js';
 
@@ -53,7 +54,7 @@ export function dockFor(box, extent) {
  *        composed: boolean, hrefOf: function(string): string}} given  the listed seats in the floor's desk order, and whether
  *        a layout places them on this floor
  * @returns {{header: string, rows: Array<object>}}  a row is `{ key, seat_id, href, tier, group, state, chip, name, task,
- *        doing, age, flags }`; `doing` and `age` are the line's two halves, each `null` where it has nothing to say
+ *        doing, age, flags, face }`; `doing` and `age` are the line's two halves, each `null` where it has nothing to say
  */
 export function rosterModel({ seats, isConfirmed, nowMs, picture, composed, hrefOf }) {
     const needing = needingPerson(seats, isConfirmed);
@@ -85,9 +86,15 @@ function rosterRow(seat, confirmed, nowMs, hrefOf) {
         chip: chipOf(seat, confirmed),
         name: seat.seat_id,
         task: taskFacts(seat.task)?.title ?? NO_TASK,
-        ...(confirmed ? lineOf(seat, nowMs) : { doing: GLANCE_LINE.unconfirmed, age: null }),
+        ...agentLine(seat, confirmed, nowMs),
         flags: flagsOf(seat, confirmed, nowMs),
+        face: faceOf(seat, confirmed),
     };
+}
+
+/** The line beside the agent's chip, in its two halves: what it is doing, and for how long. */
+export function agentLine(seat, confirmed, nowMs) {
+    return confirmed ? lineOf(seat, nowMs) : { doing: GLANCE_LINE.unconfirmed, age: null };
 }
 
 /** What a seat that needs nobody is listed under; *Away* is every one the page cannot say is there now. */
