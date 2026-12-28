@@ -259,8 +259,8 @@ export class Ride {
     }
 
     /**
-     * The acts a page may call on its own, bound to this ride: what each screen's start object spreads, so a page holds
-     * these and never the `Ride`. `press()` and `arriveByRide()` are absent because each screen guards them first.
+     * The acts a page may call on its own, and `rideNow()`, the ride at this instant for a renderer that steps its leaves
+     * itself, bound to this ride: what each screen's start object spreads, so a page holds these and never the `Ride`. `press()` and `arriveByRide()` are absent because each screen guards them first.
      */
     get acts() {
         return {
@@ -274,6 +274,7 @@ export class Ride {
             returned: () => this.returned(),
             cabClosed: () => this.cabClosed(),
             escape: (cancelable) => this.escape(cancelable),
+            rideNow: () => this.sceneRide(this.#clock.now()),
         };
     }
 

@@ -14,6 +14,18 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..');
 const KIT = join(REPO, 'resources', 'floor', 'models', 'kenney-furniture-kit');
 
+/** An object any member of which is itself, called or read: the drawing surface a picture is painted on and thrown away. */
+const inert = new Proxy(function () {}, { get: (_, name) => (name === Symbol.toPrimitive ? () => 0 : inert), set: () => true, apply: () => inert });
+const pixel = new Proxy({}, { get: (_, name) => (name === 'getImageData' ? () => ({ data: [0, 0, 0, 255] }) : inert), set: () => true });
+const canvas = () => ({ width: 1, height: 1, getContext: () => pixel });
+
+/** The document a room is made over (`floor3d/room-paint.js`): its canvases and its styles draw nothing. */
+export const inertPage = {
+    createElement: (name) => (name === 'canvas' ? canvas() : inert),
+    body: inert,
+    defaultView: { getComputedStyle: () => ({}) },
+};
+
 /**
  * Resolve the bare `three` to `wire`'s vendored Three, as the page's import map does, and return the URL of a path under
  * the client's `js/` directory (`wire`'s parent).

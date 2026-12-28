@@ -276,15 +276,14 @@ export function rideLeaves(ride) {
 }
 
 /**
- * The ride's band leaves `sinceMs` after the paint that read `ride` (`bandLeaves()`'s table), as how far open they are —
- * 0 shut, 1 fully open — for a renderer that steps them itself (the 3-D floor's), on the same `ease-in-out` curve the
- * 2-D leaves' animation runs. `null` when no ride holds them.
+ * The ride's band leaves at the instant `ride` was read (`bandLeaves()`'s table), as how far open they are — 0 shut, 1
+ * fully open — for a renderer that steps them itself (the 3-D floor's), on the same `ease-in-out` curve the 2-D leaves'
+ * animation runs. `null` when no ride holds them.
  *
- * @param {{phase: string, elapsed_ms: number, ms: number, door_delay_ms: number|null}|null} ride `scene.ride`
- * @param {number} sinceMs
+ * @param {{phase: string, elapsed_ms: number, ms: number, door_delay_ms: number|null}|null} ride `wire/ride.js`'s `sceneRide()`
  * @returns {{open: number, moving: boolean}|null} `moving` while the motion has not ended
  */
-export function rideLeafLevel(ride, sinceMs) {
+export function rideLeafLevel(ride) {
     const band = bandLeaves(ride);
 
     if (band === null) {
@@ -295,7 +294,7 @@ export function rideLeafLevel(ride, sinceMs) {
         return { open: band.leaves === 'open' ? 1 : 0, moving: false };
     }
 
-    const t = Math.min(1, Math.max(0, (sinceMs - band.delay) / band.motion));
+    const t = Math.min(1, Math.max(0, -band.delay / band.motion));
     const eased = easeInOut(t);
 
     return { open: band.leaves === 'opens' ? eased : 1 - eased, moving: t < 1 };

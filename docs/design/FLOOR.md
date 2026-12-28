@@ -2275,7 +2275,8 @@ floor segment now names another floor opens that floor and reads this notice (op
     whose pointer ever moved as far as a drag, wherever it comes up). The cab dialog's drawing is
     `floor/cab-paint.js`'s `paintCab()`, which the 3-D renderer hands on as the 2-D painter does, and the band's leaves
     move as the ride's phase says from the one table both floors read (`rideLeaves()` for the 2-D style,
-    `rideLeafLevel()` for the 3-D level). **A ride arrives on the route kind it began on**: the floor screen is handed
+    `rideLeafLevel()` for the 3-D level), the 3-D leaves placed on every frame at the ride's own clock. **A ride
+    arrives on the route kind it began on**: the floor screen is handed
     the page's route kind and offers every floor stop at that kind's route (`floor/floor-screen.js`'s `floorRoute()`,
     the floor pages' one statement of the URL shape), so a ride from `/floor/{floor}/3d` navigates to the
     destination's `/floor/{key}/3d#ride`, which declares the arrival's hold as the 2-D floor does; the lobby stop is
@@ -2493,8 +2494,9 @@ floor segment now names another floor opens that floor and reads this notice (op
     *Cab hold* from the script's own start, whichever comes first — never on a failure, a statement, a
     `layout` value or a missing status — then cross-fades into the page over one frame. A first scene
     drawn inside that bound has the destination's leaves drawn open and closing (`arriving`), the phase's
-    clock starting once that scene is painted and the hold ends; one drawn after it has them at rest. `#ride` is a parameter of ONE navigation, as `/floor/{floor}` and
-    `/{seat_id}` are: read by the one document that navigation produces, under its gate (the fragment, on a
+    clock starting once that scene is painted and the hold ends; one drawn after it has them at rest.
+    `#ride` is a parameter of ONE navigation, as `/floor/{floor}` and `/{seat_id}` are: read by the one document
+    that navigation produces, under its gate (the fragment, on a
     `navigate` navigation — a reload, Back and Forward are not rides), stripped before the first frame,
     driving no fact and reaching no model, wire or readout. That is what keeps it from being state under
     *navigation is never state* above. A typed, bookmarked or linked `…#ride` plays one door animation on
@@ -11921,10 +11923,11 @@ pull request.*
   the prompt; a cab the browser closes ends the ride in `entering`, and in `chosen` is recorded closed and carried
   into `leaving`; and a page that comes back in any phase has no ride, so its elevator answers the next press.
 - **GREEN — the arrival:** the first scene enters `arriving` with its clock at that render and the leaves drawn
-  at its start, the clock starts again when that scene is painted and revealed, so a repaint places the leaves from
-  the reveal however long the first paint took, and `arrived()` ends it; a first scene under the sign-in prompt enters nothing. The frame drawn while the
-  layout is pending and the frames drawn before the art answers leave the flag, and a failed layout or a first scene after
-  the flag's expiry enters nothing; on the floor this is checked by eye.
+  at its start, the clock starts again when that scene is painted and revealed, so on the 2-D and the 3-D floor a
+  repaint places the leaves from the reveal however long the first paint took, and `arrived()` ends it; a first scene
+  under the sign-in prompt enters nothing. The frame drawn while the layout is pending and the frames drawn before
+  the art answers leave the flag, and a failed layout or a first scene after the flag's
+  expiry enters nothing; on the floor this is checked by eye.
 - **GREEN — the painter, the panel and the reader:** the elevator is a named, focusable button over its surround
   that rides once on a click, Enter or Space and says so while a ride is in flight; the band's leaves follow each
   phase at its elapsed time and a walk adds nothing while a ride holds them; every ride door motion, band and cab,
@@ -11990,9 +11993,12 @@ pull request.*
   each 3-D route served and declaring the reveal; and, over `three-d-ride-probe.mjs`, the elevator's control first in
   the label layer, a named `role="button"` tab stop riding once on a click, Enter or Space and none on Tab,
   `aria-disabled` while a ride is in flight, its focus handing the camera the doorway; the 3-D band leaves at
-  `bandLeaves()`'s table in every phase, at rest and reduced; and the renderer's `paintCab` the one cab path. **RED:** the
+  `bandLeaves()`'s table in every phase, at rest and reduced; an arrival's leaves standing open for *Fade*'s length from
+  the reveal however long the first paint took, and never opening again, a repaint as they close included; and
+  the renderer's `paintCab` the one cab path. **RED:** the
   stops' routes the plaques' own, the route kind ignored, the control with no role, no keyboard route, no tab stop, not
-  first or never disabled, the 3-D leaves off the table, the renderer's own `paintCab`, and a cab room drawn in
+  first or never disabled, the 3-D leaves off the table or stepped from the paint, the renderer's own `paintCab`,
+  and a cab room drawn in
   `floor3d/`. The pointer's press on the drawn doorway, the cab dialog drawn and the navigation committed are
   `tools/design/floor3d.browser.mjs`'s `ride` row, hand-run, its plants the doorway no pointer target, the route kind
   not handed to the screen, an empty `paintCab` and no keyboard route.

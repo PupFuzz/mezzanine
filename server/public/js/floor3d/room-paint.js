@@ -9,7 +9,8 @@
  * documents, rasterised as the painter draws them; the clock's hands and the windows' sky are drawn into the band's
  * picture from the scene, as the painter draws them, so A17's room tick is a cut — the picture drawn again.
  *
- * ⛔ WHAT MOVES IN THE ROOM IS THE SCENE's, STEPPED FROM THE PAINT, AND EACH PART STATES ITS OWN MOTION: the elevator's
+ * ⛔ WHAT MOVES IN THE ROOM IS THE SCENE's, STEPPED FROM THE PAINT — but for the elevator's leaves on the viewer's ride,
+ * placed at the ride's own clock, read on every frame — AND EACH PART STATES ITS OWN MOTION: the elevator's
  * doorway and the restroom doors are `room-doors.js`'s, the desks' screens `desk-screens.js`'s. Each answers when it next
  * needs a frame, and the soonest is the room's answer.
  *
@@ -59,8 +60,9 @@ const TRIM = Object.freeze(['cap', 'skirting', 'rail']);
  * @param {object} ctx.walls the group the walls stand in
  * @param {function(): object} ctx.art the art modules, once the page has them
  * @param {function(): ({frame: string, lamp: string}|null)} ctx.cabPalette the house theme's elevator palette, or `null`
+ * @param {function(): (object|null)} ctx.ride the viewer's ride at the call, or `null` (`wire/ride.js`'s `rideNow()`)
  */
-export function floorRoom({ document, renderer, cssColour, reduce, wake, failed, room, walls: wallGroup, art, cabPalette }) {
+export function floorRoom({ document, renderer, cssColour, reduce, wake, failed, room, walls: wallGroup, art, cabPalette, ride }) {
     // Every page colour the room is painted in, read as the room is made, so one the sheet does not define throws before
     // anything is drawn and never in the middle of a picture.
     const colours = {
@@ -76,8 +78,6 @@ export function floorRoom({ document, renderer, cssColour, reduce, wake, failed,
         monitorOn: cssColour('--scene-monitor-on'),
     };
     let world = null;
-    /** the viewer's ride as the last paint read it (`scene.ride`), or `null` */
-    let ride = null;
     let paintedAt = 0;
     /** the scene's loop rate, frames a second — the rate the doors' timelines count in */
     let loopFps = 4;
@@ -392,7 +392,6 @@ export function floorRoom({ document, renderer, cssColour, reduce, wake, failed,
          */
         paint(worldIn, sceneIn, wallColours, at) {
             world = worldIn;
-            ride = sceneIn.ride ?? null;
             paintedAt = at;
             loopFps = sceneIn.loop_fps;
 
@@ -425,7 +424,7 @@ export function floorRoom({ document, renderer, cssColour, reduce, wake, failed,
             }
 
             const since = now - paintedAt;
-            const waits = [screens.place(since), doors.place(world, ride, since, loopFps)].filter((n) => n !== null);
+            const waits = [screens.place(since), doors.place(world, ride(), since, loopFps)].filter((n) => n !== null);
 
             return waits.length === 0 ? null : Math.min(...waits);
         },
