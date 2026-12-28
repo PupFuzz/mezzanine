@@ -1,36 +1,24 @@
-// WHAT STANDS ON A DESK BECAUSE OF WHAT ITS AGENT IS DOING — `docs/design/FLOOR.md § 10.6` (*The desk, re-laid*): each
-// prop's drawings, hand-authored vector, one set for every theme. It is art and nothing else: which prop a desk stands,
-// where, and whether it moves are the scene's (`floor/desk-layout.js`); the 2-D painter draws a document an `<image>`
-// and the 3-D floor one an `<img>` in the prop's label.
+// The props a desk stands because of what its agent is doing (`docs/design/FLOOR.md` § 10.6): art and nothing else, one set
+// for every theme. Which prop, where, and whether it moves are the scene's (`floor/desk-layout.js`).
 //
-// ⛔ FRAME 0 IS THE STILL FORM, and carries the whole fact: it is what stands wherever nothing may move. Every frame of a
-// prop is drawn in the prop's one `box`, so a step moves nothing but the drawing inside it.
-//
-// ⛔ NO TEXT, NO REFERENCE OUT OF THE DOCUMENT. A document behind an image reads no custom property of the page, so a
-// colour that means a state is written here and held equal to its token by `Tests\Feature\Floor\ADeskPropIsDrawnTest`.
+// ⛔ FRAME 0 IS THE STILL FORM and carries the whole fact: it stands wherever nothing may move.
 
-/** The line every prop is outlined in, and the props' brass. */
 const LINE = '#3a2420';
 const BRASS = '#d4a34f';
 
-/** The waiting state's colour — the page's `--state-blocked` — and its fold in shade. */
+// The page's `--state-blocked`, which a document behind an image cannot read: `Tests\Feature\Floor\ADeskPropIsDrawnTest` holds it equal.
 const WAITING = '#f0b455';
 const WAITING_SHADE = '#cf8a32';
 
-/** The pennant's pole: a finial, the staff, and the clamp that holds its foot at the desk's end. */
 const POLE = `<path d="M2.6 3V45" stroke="${LINE}" stroke-width="2.4" stroke-linecap="round"/>`
     + `<path d="M2.6 3V45" stroke="${BRASS}" stroke-width="1" stroke-linecap="round"/>`
     + `<circle cx="2.6" cy="2.4" r="1.9" fill="${BRASS}" stroke="${LINE}" stroke-width=".8"/>`
     + `<rect x=".4" y="40.6" width="5" height="5" rx="1.2" fill="${BRASS}" stroke="${LINE}" stroke-width=".8"/>`;
 
-/** The pennant's cloth: its outline, and the fold the wave puts in shade. */
 const cloth = (outline, fold) => `<path d="${outline}" fill="${WAITING}" stroke="${LINE}" stroke-width=".9" stroke-linejoin="round"/>`
     + `<path d="${fold}" fill="${WAITING_SHADE}"/>`;
 
-/**
- * Every prop, by name: `box`, the size its drawings are made in — the size of its rect on the desk — and `frames`, each a
- * drawing's SVG fragments, the still form first.
- */
+/** Every prop, by name: `box`, the size of its rect on the desk, and `frames`, SVG fragments drawn in that box. */
 export const ACT_PROPS = Object.freeze({
     pennant: Object.freeze({
         box: Object.freeze({ w: 12, h: 46 }),

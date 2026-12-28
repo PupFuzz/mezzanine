@@ -8,7 +8,7 @@
  * - `model`: whether the model says the seat asks, and the layout's prop elements;
  * - `two_d`: the frames the 2-D painter's `<image>` showed, one a tick, as indices into the drawing (`null`: no image);
  * - `three_d`: the frames the 3-D label showed at each quarter second, and the wait it asked for each time;
- * - `failed`: every asset either floor reported.
+ * - `failed`: every asset each floor reported, by floor.
  *
  * ⚠ WHAT IT DOES NOT SEE: the pictures themselves, and where the label lands on the screen.
  *
@@ -157,15 +157,15 @@ const cases = {};
 
 for (const [name, [over, facts, options, place, tree]] of Object.entries(CASES)) {
     const { model, desk } = await placed(over, facts, options, place);
-    const failed = [];
+    const failed = { two_d: [], three_d: [] };
 
     cases[name] = {
         asking: model.asking,
         props: desk.elements.filter((e) => e.kind === 'prop'),
         elements: desk.elements,
-        two_d: painted(desk, tree, failed),
-        three_d: labelled(desk, tree, failed),
-        failed: [...new Set(failed)],
+        two_d: painted(desk, tree, failed.two_d),
+        three_d: labelled(desk, tree, failed.three_d),
+        failed,
     };
 }
 

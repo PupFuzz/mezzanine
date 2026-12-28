@@ -10,8 +10,9 @@ use Tests\TestCase;
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ IT WAVES WITH THE RAISED HAND AND NEVER ALONE. Its two frames alternate on A7's loop while the character sits there and
- * that loop runs; on an away desk, under reduced motion, on a desk whose treatment stops its loop, and where the character
- * could not be drawn, it is its first frame throughout, on both floors.
+ * that loop runs; on an away desk, under reduced motion, on a desk whose treatment stops its loop, and with no character
+ * tree loaded, it is its first frame throughout, on both floors. Beside one character the loaded tree could not draw, only
+ * the 2-D painter is held to that.
  *
  * ⚠ WHAT A GREEN HERE IS NOT: that the picture reads as a pennant, or where the 3-D label falls on the screen.
  */
@@ -39,58 +40,79 @@ class ADeskPropIsDrawnTest extends TestCase
     /** @return list<string> every way what the floors show disagrees with the rule */
     private function drawingDefects(array $read): array
     {
-        $defects = [];
+        $cases = $read['cases'];
+        $defects = array_unique($cases['no such body']['two_d']) === [0] ? [] : ['[no such body] the painter waves a pennant beside a character it could not draw'];
 
         foreach (self::WAVES as $case) {
-            $c = $read['cases'][$case];
-            $three = array_column($c['three_d'], 'frame');
-
-            foreach (['2-D' => $c['two_d'], '3-D' => $three] as $floor => $frames) {
-                foreach (array_slice($frames, 1) as $i => $frame) {
-                    if ($frame === $frames[$i] || ! in_array($frame, [0, 1], true)) {
-                        $defects[] = "[{$case}] the {$floor} pennant shows ".json_encode($frames).', not its two frames in turn';
-
-                        break;
-                    }
-                }
-            }
-
-            if (array_filter(array_column($c['three_d'], 'wait'), static fn ($w): bool => $w === null || $w <= 0 || $w > 250) !== [] || array_column($c['three_d'], 'wait') === []) {
-                $defects[] = "[{$case}] the 3-D pennant does not ask for its next frame within a quarter of a second";
-            }
+            $defects = [...$defects, ...$this->waveDefects($case, $cases[$case]), ...$this->hiddenDefects($case, $cases[$case])];
         }
 
         foreach (self::STILL as $case) {
-            $c = $read['cases'][$case];
-
-            if (array_unique($c['two_d']) !== [0] || array_unique(array_column($c['three_d'], 'frame')) !== [0]) {
-                $defects[] = "[{$case}] the pennant is not its still throughout: ".json_encode([$c['two_d'], array_column($c['three_d'], 'frame')]);
-            }
-
-            if (array_filter(array_column($c['three_d'], 'wait'), static fn ($w): bool => $w !== null) !== []) {
-                $defects[] = "[{$case}] a still 3-D pennant asks for another frame";
-            }
-        }
-
-        if (array_unique($read['cases']['no such body']['two_d']) !== [0]) {
-            $defects[] = '[no such body] the painter waves a pennant beside a character it could not draw';
+            $defects = [...$defects, ...$this->stillDefects($case, $cases[$case]), ...$this->hiddenDefects($case, $cases[$case])];
         }
 
         foreach (self::NONE as $case) {
-            $c = $read['cases'][$case];
+            $c = $cases[$case];
 
             if ($c['props'] !== [] || $c['two_d'][0] !== null || $c['three_d'][0]['frame'] !== null) {
                 $defects[] = "[{$case}] a desk whose agent does not wait, or cannot be confirmed, stands a pennant";
             }
         }
 
-        foreach ([...self::WAVES, ...self::STILL] as $case) {
-            if ($read['cases'][$case]['three_d'][0]['hidden'] !== 'true') {
-                $defects[] = "[{$case}] the 3-D pennant is in the accessibility tree";
+        return $defects;
+    }
+
+    /** @return list<string> how a waving pennant's drawing departs from its two frames in turn, on either floor */
+    private function waveDefects(string $case, array $c): array
+    {
+        $defects = [];
+
+        foreach (['2-D' => $c['two_d'], '3-D' => array_column($c['three_d'], 'frame')] as $floor => $frames) {
+            if (! $this->alternates($frames)) {
+                $defects[] = "[{$case}] the {$floor} pennant shows ".json_encode($frames).', not its two frames in turn';
+            }
+        }
+
+        foreach (array_column($c['three_d'], 'wait') as $wait) {
+            if ($wait === null || $wait <= 0 || $wait > 250) {
+                $defects[] = "[{$case}] the 3-D pennant does not ask for its next frame within a quarter of a second";
+
+                break;
             }
         }
 
         return $defects;
+    }
+
+    /** Whether the frames are 0 and 1 in turn, from either. */
+    private function alternates(array $frames): bool
+    {
+        $turns = array_map(static fn (int $i): int => $i % 2, array_keys($frames));
+
+        return $frames === $turns || $frames === array_map(static fn (int $turn): int => 1 - $turn, $turns);
+    }
+
+    /** @return list<string> how a still pennant's drawing departs from its first frame, at rest */
+    private function stillDefects(string $case, array $c): array
+    {
+        $defects = [];
+        $three = array_column($c['three_d'], 'frame');
+
+        if (array_unique($c['two_d']) !== [0] || array_unique($three) !== [0]) {
+            $defects[] = "[{$case}] the pennant is not its still throughout: ".json_encode([$c['two_d'], $three]);
+        }
+
+        if (array_unique(array_column($c['three_d'], 'wait')) !== [null]) {
+            $defects[] = "[{$case}] a still 3-D pennant asks for another frame";
+        }
+
+        return $defects;
+    }
+
+    /** @return list<string> */
+    private function hiddenDefects(string $case, array $c): array
+    {
+        return $c['three_d'][0]['hidden'] === 'true' ? [] : ["[{$case}] the 3-D pennant is in the accessibility tree"];
     }
 
     /** @return list<string> every element the pennant's rect meets on its own desk, an art element by the viewport it may draw in */
@@ -129,7 +151,8 @@ class ADeskPropIsDrawnTest extends TestCase
     {
         $case = $this->read()['cases']['no drawings'];
 
-        $this->assertContains('prop:pennant', $case['failed']);
+        $this->assertContains('prop:pennant', $case['failed']['two_d'], 'the 2-D painter names no missing drawing');
+        $this->assertContains('prop:pennant', $case['failed']['three_d'], 'the 3-D labels name no missing drawing');
         $this->assertSame([null], array_values(array_unique($case['two_d'])));
         $this->assertSame([null], array_values(array_unique(array_column($case['three_d'], 'frame'))));
     }
