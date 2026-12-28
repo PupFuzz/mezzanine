@@ -37,7 +37,7 @@
  * is framed; `zoom` CSS px per scene px; `x`, `y` the scene point at the surface's top-left corner;
  * `fitted` whether the viewer has moved since the last fit; `view` the scene rect the surface shows,
  * which is what a painter sets as its `viewBox`; and, only while a card covers part of the surface (`bringIntoView()`),
- * `inset` the CSS px it covers.
+ * `inset` the CSS px it covers, with whether the view goes back to the fit once the card has gone (`refit`).
  */
 
 /** One wheel notch's zoom factor — the reference's `1.18`. */
@@ -150,7 +150,7 @@ export function focusOn(camera, rect) {
     const r = rectOf(rect);
     const [low, high] = zoomRange(camera);
 
-    return clamp({ ...centredOn(camera, r, Math.min(high, Math.max(low, fitZoom(camera.surface, r)))), fitted: false });
+    return clamp({ ...centredOn(moved(camera), r, Math.min(high, Math.max(low, fitZoom(camera.surface, r)))), fitted: false });
 }
 
 /**
@@ -171,14 +171,17 @@ export function bringIntoView(camera, rect, { right = 0, bottom = 0 }) {
 
     return clamp({
         ...camera,
-        inset: { right, bottom },
+        inset: { right, bottom, refit: camera.fitted || camera.inset?.refit === true },
         x: rect.x + rect.w / 2 - seen.w / 2,
         y: rect.y + rect.h / 2 - seen.h / 2,
         fitted: false,
     });
 }
 
-/** The card `bringIntoView()` made room for has gone: the framed rect back in the whole surface, at the zoom it has. */
+/**
+ * The card `bringIntoView()` made room for has gone: the framed rect back in the whole surface, at the zoom it has — or at
+ * the fit, where the view was at it before the card and the viewer has not moved it since, whatever size the surface is now.
+ */
 export function uncover(camera) {
     if (camera.inset === undefined) {
         return camera;
@@ -186,7 +189,12 @@ export function uncover(camera) {
 
     const { inset, ...bare } = camera;
 
-    return bare.zoom <= fitZoom(bare.surface, bare.bounds) ? fit(bare) : clamp(bare);
+    return inset.refit || bare.zoom <= fitZoom(bare.surface, bare.bounds) ? fit(bare) : clamp(bare);
+}
+
+/** A camera the viewer is moving: what covers the surface stays, and the view no longer goes back to the fit after it. */
+function moved(camera) {
+    return camera.inset === undefined ? camera : { ...camera, inset: { ...camera.inset, refit: false } };
 }
 
 /**
@@ -235,7 +243,7 @@ export function pinch(camera, from, to, factor) {
     const zoom = Math.min(high, Math.max(low, camera.zoom * factor));
     const at = toScene(camera, from);
 
-    return clamp({ ...camera, zoom, x: at.x - to.x / zoom, y: at.y - to.y / zoom, fitted: false });
+    return clamp({ ...moved(camera), zoom, x: at.x - to.x / zoom, y: at.y - to.y / zoom, fitted: false });
 }
 
 /**
@@ -330,7 +338,7 @@ export function panBy(camera, dx, dy) {
         return camera;
     }
 
-    return clamp({ ...camera, x: camera.x - dx / camera.zoom, y: camera.y - dy / camera.zoom, fitted: false });
+    return clamp({ ...moved(camera), x: camera.x - dx / camera.zoom, y: camera.y - dy / camera.zoom, fitted: false });
 }
 
 /**

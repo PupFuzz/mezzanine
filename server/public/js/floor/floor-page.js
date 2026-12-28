@@ -6,13 +6,15 @@
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ THE RENDERER CONTRACT. `renderer` answers two things, and the page touches no camera module itself:
- *  · `camera(screen)`, called at once — `{ show(camera), current(camera), fit(), focus(key, inset), uncover(),
+ *  · `camera(screen, moved)`, called at once — `{ show(camera), current(camera), fit(), focus(key, inset), uncover(),
  *    resize(surface), gestures(stage), keys: { acts, shortcuts? } }`: what the page shows a camera with, the camera a paint
  *    draws at (`current()`, a glide's step where one is in flight), *Fit the floor*, a desk brought into what a card over
  *    the drawing leaves of it (`inset`, CSS px) and that card gone, what the drawing's `ResizeObserver` calls, the pointer's
  *    wiring on the stage, and the acts `wire/camera-keys.js` is handed with the shortcuts `offerKeys()` names (its own
  *    default where a renderer gives none). Bound before the art answers because the page wires its surface, gestures,
- *    keys and *Fit* at load, as it did inline: a resize before the art answers still reaches the screen.
+ *    keys and *Fit* at load, as it did inline: a resize before the art answers still reaches the screen. It calls
+ *    `moved(camera, led)` with every camera it shows itself, `null` where the view is no scene rect at a zoom; `led` is
+ *    whether the view went to where the keyboard's focus did, and not where the viewer moved it.
  *  · `create(art, hooks)`, called once the art modules have answered (`loadArt()`) — the drawing, `{ paint(scene,
  *    camera), refresh(view), paintCab(host, ride), cabTheme(dialog) }`, over `hooks` `{ failed, select, link, ride, clock }`
  *    — `link(seatId)` the desk's drill-down URL on this route, for a renderer that writes its desks as links.
@@ -96,6 +98,7 @@ import { attentionEntries, attentionNow } from './attention.js';
 import { healthLine, pillWord } from './status-strip.js';
 import { NARROW_PX, dockFor, rosterModel } from '../desk/roster.js';
 import { rosterPaint } from './roster-paint.js';
+import { deskPeek, deskTags } from './desk-overlay.js';
 
 /**
  * Start the floor page over `document` and `window`.
@@ -210,12 +213,39 @@ export function startFloorPage(document, window, { renderer, route }) {
         return parts.length > at ? decodeURIComponent(parts[at]) : null;
     }
 
+    /** The control a desk is drawn as now, or `null`: a paint may make it again. */
+    const drawnDesk = (key) => stage.querySelector(`:is(a, [tabindex])[data-key="${CSS.escape(key)}"]`);
+
+    /** The 2-D drawing's name tags (the 3-D floor's labels are a fixed size) and either drawing's peek card (§ 4.2). */
+    const tags = route === '2d' ? deskTags(document, el('floor2d-tags')) : null;
+    const peek = deskPeek(document, stage, el('floor-peek'), drawnDesk);
+
+    /** The camera the 2-D drawing was last shown with. */
+    let shownAt = null;
+
+    function showTags(camera) {
+        const at = `${camera.x} ${camera.y} ${camera.zoom}`;
+        const same = at === shownAt;
+
+        shownAt = at;
+        tags.show(camera);
+
+        return same;
+    }
+
+    /** The renderer's camera moved (the contract above): the tags go with it, and the peek card is over. */
+    function cameraMoved(camera, led) {
+        if (camera === null || !showTags(camera)) {
+            peek.moved(led);
+        }
+    }
+
     /**
      * Where the keyboard goes as the panel opens, repaints and closes. A close goes to the roster card or the Desks row the
      * desk was opened from, else to the drawn desk, else to the drawing, else, on a floor nothing draws, to the list's disclosure.
      */
     const panelFocus = new PanelFocus(document, el('floor-panel'), (seatId) => [
-        stage.querySelector(`:is(a, [tabindex])[data-key="${CSS.escape(keyOf({ seat_id: seatId }))}"]`),
+        drawnDesk(keyOf({ seat_id: seatId })),
         stage,
         el('floor-desks').closest('details').querySelector('summary'),
     ]);
@@ -226,6 +256,7 @@ export function startFloorPage(document, window, { renderer, route }) {
     /** § 4.3's "opened by selecting a desk" — from the drawing, the roster or the list, one path; `link` is the one pressed. */
     function openDesk(seatId, link = null) {
         bringing = null;
+        peek.dismiss();
         panelFocus.opening(seatId, link);
         window.history.pushState(null, '', routeOf(floorSegment(), seatId));
         screen.openPanel(seatId).then(requestRender);
@@ -239,23 +270,30 @@ export function startFloorPage(document, window, { renderer, route }) {
         bringing = seatId;
     });
 
+    /** The window's size the dock was chosen at, or `null` while there is no choice. */
+    let dockedAt = null;
+
     /**
      * Where the roster stands (§ 4.2): the dock chosen over the box the drawing and the roster share, which no choice
      * changes, and the floor's extent; or a stacked list, where the page is too narrow for a choice or draws no floor.
-     * With no floor framed the page keeps the dock it has.
+     * With no floor framed the page keeps the dock it has. A choice stands until the window's size changes: a notice or a
+     * problem line above the drawing takes height from the box too, and moves no roster.
      */
     function placeRoster() {
         const extent = lastFrame?.scene?.extent ?? null;
         const width = shared.clientWidth;
         const stacked = width < NARROW_PX || root.dataset.webgl === 'none';
         const place = { stacked: String(stacked) };
+        const size = `${window.innerWidth} ${window.innerHeight}`;
 
         if (stacked) {
             place.dock = 'under';
-        } else if (extent !== null) {
+            dockedAt = null;
+        } else if (extent !== null && size !== dockedAt) {
             const chrome = stage.parentElement.clientHeight - stage.clientHeight;
 
             place.dock = dockFor({ w: width, h: shared.clientHeight - chrome }, extent);
+            dockedAt = size;
         }
 
         const moved = Object.entries(place).filter(([name, value]) => shared.dataset[name] !== value);
@@ -271,13 +309,15 @@ export function startFloorPage(document, window, { renderer, route }) {
         }
     }
 
-    /** The roster over the same agents the Desks list holds; before a floor has been read, the page's own words stand. */
-    function paintRoster(listed) {
+    /**
+     * The roster over the same agents the Desks list holds, and its words over the drawing: the tags' and the peek card's.
+     * Before a floor has been read, the page's own words stand.
+     */
+    function paintRoster(listed, { picture, now_ms: nowMs, isConfirmed }) {
         if (!client.feed.applied) {
             return;
         }
 
-        const { picture, now_ms: nowMs, isConfirmed } = attentionNow(client, clock.now());
         const { header, rows } = rosterModel({
             // A seat can leave between the render the desks were read at and the tick that re-reads their ages.
             seats: listed.flatMap(([key]) => client.seats.get(key) ?? []),
@@ -290,6 +330,8 @@ export function startFloorPage(document, window, { renderer, route }) {
 
         sayChanged(el('floor-roster-count'), header);
         paintCards(rows, shared.dataset.dock === 'beside' || shared.dataset.stacked === 'true');
+        tags?.paint(rows, lastFrame.scene?.desks ?? []);
+        peek.paint(rows);
     }
 
     /** What the open panel covers of the drawing: its right in a window with room beside the panel, else its foot. */
@@ -348,11 +390,11 @@ export function startFloorPage(document, window, { renderer, route }) {
      * follow it. The link is a real URL (§ 4.4) so it can be opened, copied or bookmarked; a plain click opens the panel in
      * place.
      */
-    function paintDesks(frame, desks) {
+    function paintDesks(frame, desks, attention) {
         const node = el('floor-desks');
         const listed = listedDesks(frame, desks);
 
-        paintRoster(listed);
+        paintRoster(listed, attention);
         deskRows = new Map(listed.map(([key, desk]) => {
             const [first, ...rest] = deskListRow(desk);
             const row = deskRows.get(key) ?? deskRow(desk.seat_id);
@@ -478,6 +520,23 @@ export function startFloorPage(document, window, { renderer, route }) {
         paintProblems(line.problems.filter(({ stated }) => stated === null));
     }
 
+    /**
+     * Who needs a person, and whether the page's picture is current, onto the three places outside the roster that say so.
+     * The roster is painted from the answer, so the four change together (§ 4.4).
+     */
+    function paintAttention(frame) {
+        const attention = attentionNow(client, clock.now());
+
+        paintHealth(frame, attention.picture);
+        writeAttention(
+            frame.floor === null ? servedTitle : `${frame.floor.name} · Mezzanine`,
+            attention.picture,
+            attentionEntries(attention.needing, screen.floors(), (floor, seatId) => routeOf(floor.floor, seatId)),
+        );
+
+        return attention;
+    }
+
     function paint(frame) {
         lastFrame = frame;
 
@@ -498,15 +557,9 @@ export function startFloorPage(document, window, { renderer, route }) {
         }
 
         const strip = frame.strip;
-        const attention = attentionNow(client, clock.now());
+        const attention = paintAttention(frame);
 
-        paintHealth(frame, attention.picture);
         say('floor-feed', `feed: ${strip.feed}`);
-        writeAttention(
-            frame.floor === null ? servedTitle : `${frame.floor.name} · Mezzanine`,
-            attention.picture,
-            attentionEntries(attention.needing, screen.floors(), (floor, seatId) => routeOf(floor.floor, seatId)),
-        );
         say('floor-connection', `stream: ${strip.connection}`);
         say('floor-resyncs', strip.resyncs);
         say('floor-fleet-counts', `building: ${strip.totals}`);
@@ -560,9 +613,15 @@ export function startFloorPage(document, window, { renderer, route }) {
 
         // § 4.5: the room is drawn at every window size. A render never moves the viewer: a glide in flight keeps its
         // step, and otherwise the drawing shows the screen's camera, which the render left where the viewer put it.
-        drawing?.paint(frame.scene ?? null, view.current(frame.camera));
+        const camera = view.current(frame.camera);
 
-        paintDesks(frame, frame.desks.desks);
+        peek.during(() => drawing?.paint(frame.scene ?? null, camera));
+        paintDesks(frame, frame.desks.desks, attention);
+
+        if (tags !== null) {
+            showTags(camera);
+        }
+
         paintPanel(frame.panel);
         bringDesk(frame.panel);
         list('floor-log', client.eventLog);
@@ -618,7 +677,7 @@ export function startFloorPage(document, window, { renderer, route }) {
     });
 
     /** The renderer's camera over the screen (the contract above): bound now, before the art answers. */
-    const view = renderer.camera(screen);
+    const view = renderer.camera(screen, cameraMoved);
 
     // § 4.5: entered by a ride — the layout head script's record — so the first drawn scene arrives (the screen's
     // `arriving`), told before the first render.
@@ -635,8 +694,8 @@ export function startFloorPage(document, window, { renderer, route }) {
             const desks = screen.desks.view(readouts);
 
             screen.advance();
-            drawing?.refresh(screen.sceneView(desks));
-            paintDesks(lastFrame, desks.desks);
+            peek.during(() => drawing?.refresh(screen.sceneView(desks)));
+            paintDesks(lastFrame, desks.desks, paintAttention(lastFrame));
 
             paintPanel(screen.panelView(lastFrame.floor?.name ?? null));
         }
@@ -666,6 +725,7 @@ export function startFloorPage(document, window, { renderer, route }) {
     // § 4.3: the panel's user actions. Each asks for a render once its requests have answered.
     el('floor-panel-close').addEventListener('click', closePanel);
     panelFocus.escape(window, cab.dialog, closePanel);
+    peek.escape(window);
     el('floor-panel-retry').addEventListener('click', () => {
         screen.retryPanel().then(requestRender);
     });

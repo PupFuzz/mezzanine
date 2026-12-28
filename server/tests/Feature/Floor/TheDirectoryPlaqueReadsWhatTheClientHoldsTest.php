@@ -63,7 +63,7 @@ class TheDirectoryPlaqueReadsWhatTheClientHoldsTest extends TestCase
     /** RED — the earliest `blocked_since` rendered as an age. */
     private const BLOCKED_AS_AGE = [self::MODEL,
         "parts.push(line('blocked', waiting, blockedLine(waiting.blocked_since)));",
-        "parts.push(line('blocked', waiting, `waiting for \${lastActivityLine(waiting.blocked_since, nowMs)}`));"];
+        "parts.push(line('blocked', waiting, `waiting for \${quietAgeLine({ last_received_at: waiting.blocked_since }, nowMs)}`));"];
 
     /** RED — cards counted as seats with a `task`. */
     private const CARDS_AS_TASKS = [self::MODEL,

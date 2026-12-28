@@ -90,7 +90,7 @@ const shown = [];
 cameraKeys(stage, buttons, acts, (camera) => shown.push(camera));
 
 const turn = turnOf(PAN_STEP_PX, surface.width);
-const legs = { turn: [], tilt: [], pan: [], dolly: [], toward: [], rise: [], fit: [], wire: [] };
+const legs = { turn: [], tilt: [], pan: [], dolly: [], toward: [], rise: [], fit: [], bring: [], wire: [] };
 const press = (event, target = stage) => {
     log.length = 0;
     shown.length = 0;
@@ -223,6 +223,23 @@ acts.fit();
 
 if (JSON.stringify(log) !== JSON.stringify([['target.set', 0, 0, 0], ['position.set', 0, 3, 4], ['update'], ['clamp']])) {
     legs.fit.push(`Fit called ${JSON.stringify(log)} — not the entry pose set, an update and the clamp`);
+}
+
+// A point of the floor brought to the middle of what a card over the stage leaves: the eye goes by the target's own vector,
+// the target comes down to the floor, and the scene then slides left by half the card's width and up by half its height.
+for (const [what, inset, slide] of [['no card', undefined, [0, 0]], ['a card on the right', { right: 440 }, [-220, 0]], ['a card at the foot', { bottom: 384 }, [0, -192]]]) {
+    controls.target.set(0.5, 0.25, -1);
+    controls.object.position.set(0.5, 3.25, 3);
+    log.length = 0;
+    acts.lookAt({ x: 2, z: 1 }, inset);
+
+    const want = JSON.stringify([['position.set', 2, 3, 5], ['target.set', 2, 0, 1], ['update'], ['pan', ...slide], ['clamp']]);
+    const got = JSON.stringify(log);
+
+    // a slide of nothing is written `-0` or `0` alike by JSON
+    if (got !== want) {
+        legs.bring.push(`${what}: the controls were called ${got} — not ${want}`);
+    }
 }
 
 // The wire's own rules hold over these acts: a key with Ctrl, Meta or Alt is the browser's, and the camera gates on bounds.

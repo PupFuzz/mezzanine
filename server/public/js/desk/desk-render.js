@@ -51,10 +51,13 @@ import { SNACK_HELD, heldRendering } from '../wire/animation-set.js';
 import { rebuildSlots } from './intern-slots.js';
 import { ACTIVITY_STATES, BADGES, LINK_STATES } from '../wire/member-sets.js';
 import { NO_DATA_YET, UNTITLED } from '../wire/null-render.js';
-import { SEAT_CLOCK, derivationLagLine, seatClock } from '../wire/age-readout.js';
+import { SEAT_CLOCK, derivationLagLine, pictureLagLine, seatClock } from '../wire/age-readout.js';
 import { deskDrawsCharacter, taskBubble } from './task-bubble.js';
 import { DESK, isThinking } from './desk-poses.js';
-import { API_ERROR_PHRASE, DASH, LABEL, UNKNOWN_REASON, UNRECOGNISED, apiErrorLine, blockedLine } from './state-words.js';
+import {
+    API_ERROR_PHRASE, DASH, GLANCE_LINE, GLANCE_NEVER_REPORTED, GLANCE_STATE, LABEL, UNKNOWN_REASON, UNRECOGNISED,
+    apiErrorLine, blockedLine, chipOf, glanceReason, hourMinute, needsYouLine,
+} from './state-words.js';
 
 /**
  * § 7.1's Label stems and its seven `unknown_reason` sentences, § 7.6's twelve `api_error_type` phrases, the separator
@@ -62,12 +65,6 @@ import { API_ERROR_PHRASE, DASH, LABEL, UNKNOWN_REASON, UNRECOGNISED, apiErrorLi
  * importing this module — so this module stays the desk's one import.
  */
 export { API_ERROR_PHRASE, DASH, LABEL, UNKNOWN_REASON, UNRECOGNISED };
-
-/**
- * The desk's non-raw form of an unrecognised `unknown_reason` (§ 7.1's `unknown` row, operator ruling
- * 2026-10-02 Q0: no raw unrecognised string is drawn on the desk). ⚠ NOT RATIFIED — a display form.
- */
-export const UNRECOGNISED_REASON = 'unrecognised reason';
 
 /** § 7.3's `config_invalid` row: "its activity render, with the badge and *sending nothing*". */
 export const SENDING_NOTHING = 'sending nothing';
@@ -164,47 +161,65 @@ function darkPair(seat, ages) {
  * clock)*. The parenthetical is `activity.last_event_time` as a labelled seat-clock TIMESTAMP and
  * never an elapsed time; with no last event it is not drawn (§ 5.6).
  */
-export function wasLabel(seat, activity = seat.activity_state ?? null) {
+export function wasLabel(seat) {
+    const activity = seat.activity_state ?? null;
     const at = clockTime(seat.activity?.last_event_time ?? null);
 
     return at === null ? `was: ${activity}` : `was: ${activity} (last event ${at}, ${SEAT_CLOCK})`;
 }
 
 /**
- * THE DESK's STATE TEXT — the label line in the form the desk DRAWS it (operator ruling 2026-10-02,
- * Q0 read literally: "no raw unrecognised string is drawn on the desk"). Equal to the label line
- * except where the line would carry a raw string: an unrecognised `render_state` reads the fixed word
- * *unrecognised*, an unrecognised `unknown_reason` *unknown — unrecognised reason*, an unrecognised
- * `api_error_type` *API error — unrecognised*. The raw string stays on the label line, which the
- * drill-down and the desk list print (§ 5.4).
+ * THE DESK's STATE LINE (§ 7.1) — the label line in the words the desk DRAWS. The raw members stay on the label line, which
+ * the drill-down and the desk list print (§ 5.4). A `blocked` seat's line leaves its last activity to the quiet age, the
+ * row below it on the desk.
  */
-function deskLabel(state, recognised, seat, label) {
-    if (!recognised) {
-        return UNRECOGNISED;
+function deskLabel(seat, ages, unconfirmed) {
+    if (unconfirmed) {
+        return GLANCE_LINE.unconfirmed;
     }
 
-    const raw = (value, known) => value !== null && value !== undefined && !Object.hasOwn(known, value);
-
-    if (state === 'stalled' && raw(seat.api_error_type, API_ERROR_PHRASE)) {
-        return `${LABEL.stalled}${DASH}${UNRECOGNISED}`;
+    switch (seat.render_state) {
+        case 'working':
+            return GLANCE_STATE.working;
+        case 'idle':
+            return glanceJoin(GLANCE_STATE.idle, ages.quiet_age);
+        case 'blocked':
+            return needsYouLine(seat);
+        case 'stalled':
+            return `${GLANCE_STATE.stalled}${DASH}${glanceReason(seat)}`;
+        case 'unknown':
+            return Object.hasOwn(UNKNOWN_REASON, seat.unknown_reason)
+                ? UNKNOWN_REASON[seat.unknown_reason]
+                : `${GLANCE_STATE.unknown}${DASH}${glanceReason(seat)}`;
+        case 'catching_up':
+        case 'disabled':
+            return GLANCE_LINE[seat.render_state];
+        case 'stale':
+        case 'offline':
+            return notHeardFrom(seat, ages);
+        default:
+            return UNRECOGNISED;
     }
-
-    if (state === 'unknown' && raw(seat.unknown_reason, UNKNOWN_REASON)) {
-        return `unknown${DASH}${UNRECOGNISED_REASON}`;
-    }
-
-    return label;
 }
 
-/**
- * The desk's CURRENCY LABEL — § 7.3's *was:* label in the form the desk draws it (Q0): an
- * unrecognised `activity_state` reads *was: unrecognised (…)*; the raw member is the drill-down's and
- * the list's, on the currency label itself.
- */
-function deskCurrency(currency, seat) {
-    const activity = seat.activity_state ?? null;
+/** § 7.5's dark desk: *not heard from since 14:18 · 11m*, the server's clock at both ends. */
+function notHeardFrom(seat, ages) {
+    const since = clockTime(seat.delivery?.no_data_since ?? null);
 
-    return currency === null || activity === null || ACTIVITY_STATES.has(activity) ? currency : wasLabel(seat, UNRECOGNISED);
+    return since === null ? GLANCE_NEVER_REPORTED : glanceJoin(`not heard from since ${hourMinute(since)}`, ages.silent_for);
+}
+
+const glanceJoin = (...parts) => parts.filter((part) => part !== null).join(' · ');
+
+/**
+ * The desk's CURRENCY LABEL (§ 7.3): *before that: working (12:47, agent's clock)*, a state the page does not know as
+ * *unrecognised*. The *was:* label with the raw member is the drill-down's and the desk list's.
+ */
+function deskCurrency(seat) {
+    const word = ACTIVITY_STATES.has(seat.activity_state) ? GLANCE_STATE[seat.activity_state] : UNRECOGNISED;
+    const at = clockTime(seat.activity?.last_event_time ?? null);
+
+    return at === null ? `before that: ${word}` : `before that: ${word} (${hourMinute(at)}, agent's clock)`;
 }
 
 /**
@@ -367,7 +382,7 @@ export function deskModel(seat, ages, facts = {}, options = {}) {
 
     if (desk === null) {
         // § 5.4: the model's glyph carries the raw string (the drill-down and the desk list print it;
-        // the desk's chip draws the fixed word, `floor/desk-layout.js`), and the desk is not-current.
+        // the desk's chip draws the fixed word), and the desk is not-current.
         desk = { pose: 'empty-chair', glyph: UNRECOGNISED, lighting: 'dimmed', monitor: 'on' };
     }
 
@@ -407,17 +422,17 @@ export function deskModel(seat, ages, facts = {}, options = {}) {
         glyph: recognised ? desk.glyph : `${UNRECOGNISED}: ${state}`,
         lighting: desk.lighting,
         label_line: label,
-        // Q0: the label line as the desk draws it — no raw unrecognised string (`deskLabel`).
-        desk_label: deskLabel(state, recognised, seat, label),
+        // The chip's word and the label line as the desk draws them (`chipOf`, `deskLabel`): no raw member.
+        chip: chipOf(seat, !unconfirmed),
+        desk_label: deskLabel(seat, ages, unconfirmed),
         // § 7.3: the activity state UNDER the label, on `catching_up` and `disabled`; on a dark
         // desk it is "in the drill-down only, under *when it went dark*", so the desk draws none.
         currency_label: currency,
-        // Q0: the currency label as the desk draws it (`deskCurrency`).
-        desk_currency: deskCurrency(currency, seat),
+        desk_currency: currency === null ? null : deskCurrency(seat),
         dark,
         // § 7.4: non-null exactly while the badge is up — the layout fades the desk's art on it (card#12346).
         lag: lagged
-            ? { line: lagLine(seat, facts.derivation_stamp ?? null) }
+            ? { line: lagLine(seat, facts.derivation_stamp ?? null), glance: pictureLagLine(seat.derivation?.fold_lag_ms) }
             : null,
         config_note: configInvalid ? SENDING_NOTHING : null,
         monitor: monitor(desk, seat, label),

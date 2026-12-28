@@ -55,7 +55,7 @@ class DrillDownRendersTheSeatTest extends TestCase
         $this->assertSame('14:23:09 (seat clock) — seat clock is +412 ms from the server\'s', $model['action']['started_at']);
 
         // § 2.4's quiet age, verbatim.
-        $this->assertSame('nothing done for 19m 55s', $model['transport']['quiet_age']);
+        $this->assertSame('last activity 19m 55s ago', $model['transport']['quiet_age']);
         $this->assertSame('14:23:09 (seat clock) — seat clock is +412 ms from the server\'s', $model['quiet_age']['last_event_time']);
 
         // § 4.3's CONTEXT GAUGE: the percentage to one decimal, the token pair, the sample's own
@@ -134,10 +134,10 @@ class DrillDownRendersTheSeatTest extends TestCase
         // `action` null ⇒ no monitor content, "never a stale last action".
         $this->assertFalse($model['action']['present']);
 
-        // `activity.last_received_at` null ⇒ *nothing done yet* — "never *nothing done for 0s*,
+        // `activity.last_received_at` null ⇒ *no activity yet* — "never *last activity 0s ago*,
         // which would claim a measurement at this instant". This is § 3.4's provisioned-but-
         // never-reported seat, the reachable case the whole rule exists for.
-        $this->assertSame('nothing done yet', $model['transport']['quiet_age']);
+        $this->assertSame('no activity yet', $model['transport']['quiet_age']);
 
         // An empty window is a fact, not an empty panel (§ 5.2, verbatim).
         $this->assertSame('no activity in this window', $model['activity']['statement']);
@@ -161,7 +161,7 @@ class DrillDownRendersTheSeatTest extends TestCase
 
         $this->assertNotNull($noClock['no_clock_statement']);
         $this->assertNull($noClock['action']['elapsed']);
-        // …and the quiet age is not drawn either: § 5.6's *nothing done yet* is the render of a
+        // …and the quiet age is not drawn either: § 5.6's *no activity yet* is the render of a
         // null BASIS, a claim that the seat never reported, and this seat did (card#7341 step 4).
         $this->assertNull($noClock['transport']['quiet_age']);
         $this->assertNull($noClock['context']['age']);

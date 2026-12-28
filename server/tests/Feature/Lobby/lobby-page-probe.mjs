@@ -4,12 +4,14 @@
  * `Tests\Feature\Lobby\TheLobbyStartsBeforeItsRoomIsDrawnTest` (card#12319).
  *
  * argv: the lobby's module directory (the shipped `public/js/lobby`, or a mutated copy's). stdin: JSON
- * `{ "ids": [<every id the page declares>], "hidden": [<each id it ships hidden>], "surface": { "width": n, "height": n }, "http": {<path>: <body>} }` — `http`,
- * which may be left out, is what each API path answers, and `surface` is what
+ * `{ "ids": [<every id the page declares>], "hidden": [<each id it ships hidden>], "surface": { "width": n, "height": n }, "http": {<path>: <body>}, "refused": [<path>], "deltas": [<a `seat.delta`'s members>] }` —
+ * `http`, which may be left out, is what each API path answers; `refused` the paths that answer 503; `deltas` what the stream then says, one
+ * after another; and `surface` is what
  * `#lobby-building` measures WHILE THE ROOM's STYLE IS ON IT (`building-scene.js`'s `surfaceStyle()` sets an
  * `aspectRatio`). stdout: JSON — what the script threw at startup, the streams it opened and `#lobby-building`'s
  * `surfaceStyle()` members as each opened (card#12319 review F1: the un-drawn style put back after the startup's
- * measure, read before any render could re-write it), the reads it made, the browser tab's title, and the text the page shows after it.
+ * measure, read before any render could re-write it), the reads it made, the browser tab's title, the header's count of who needs a person (`null` while it is
+ * hidden) and its list, each `[<text>, <its link, or null>]`, and the text the page shows after it.
  *
  * ⛔ THE ONE LAYOUT FACT THIS STAND-IN MODELS IS THE ONE card#12319 TURNED ON, AS MEASURED IN CHROMIUM: un-drawn,
  * `#lobby-building` holds only the empty camera's layer and has no height of its own, so it measures ZERO high at its
@@ -163,16 +165,23 @@ const surfaceStyleNow = () => Object.fromEntries(SURFACE_MEMBERS.map((k) => [k, 
 /** `#lobby-building`'s style as each stream opened: after the startup's `surface()` reads, before any render. */
 const styleAtStream = [];
 
+/** The page's listener for a message of the stream. */
+let hear = null;
+
 globalThis.EventSource = class {
     constructor(url) { streams.push(String(url)); styleAtStream.push(surfaceStyleNow()); this.readyState = 0; }
 
-    addEventListener() {}
+    addEventListener(type, fn) { if (type === 'mezzanine') { hear = fn; } }
 
     close() {}
 };
 // A read the input answers is answered at once; every other stays pending, as all do in a run about what the page OPENS.
 globalThis.fetch = (path) => {
     reads.push(String(path));
+
+    if ((payload.refused ?? []).some((refused) => String(path).startsWith(refused))) {
+        return Promise.resolve(new Response('{}', { status: 503 }));
+    }
 
     return Object.hasOwn(payload.http ?? {}, path) ? Promise.resolve(new Response(JSON.stringify(payload.http[path]))) : new Promise(() => {});
 };
@@ -188,6 +197,15 @@ try {
 // The page's first render and every timer the startup set at 0 ms.
 await new Promise((resolve) => setTimeout(resolve, 50));
 
+if ((payload.deltas ?? []).length > 0) {
+    const { FEED_VERSION } = await import(pathToFileURL(join(moduleDir, '..', 'wire', 'fleet-client.js')).href);
+
+    for (const delta of payload.deltas) {
+        hear({ data: JSON.stringify({ t: 'seat.delta', feed_version: FEED_VERSION, ...delta }) });
+        await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+}
+
 const shown = (id) => {
     const node = byId.get(id);
 
@@ -201,6 +219,8 @@ process.stdout.write(JSON.stringify({
     reads,
     start_failure: shown('lobby-start-failure'),
     title: document.title,
+    attention: byId.get('attention')?.hidden === false ? byId.get('attention-count').textContent : null,
+    attention_list: (byId.get('attention-list')?.children ?? []).map(({ children: [link] }) => [link.textContent, link.getAttribute('href')]),
     feed: shown('lobby-feed'),
     totals: shown('lobby-totals'),
     floors: (byId.get('lobby-floors')?.children ?? []).map((li) => li.textContent),

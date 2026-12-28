@@ -114,8 +114,8 @@ away.
 
 ### 3.1 Which agents need a person — `wire/needs-person.js`
 
-One new module, `server/public/js/wire/needs-person.js`, with no import, so any page and either half
-can load it without pulling in the lobby or the animation set. The first pull request creates it
+One new module, `server/public/js/wire/needs-person.js`, importing only its small neighbours in `wire/`, so any page and
+either half can load it without pulling in the lobby or the animation set. The first pull request creates it
 together with its first two consumers (§ 12, PR 1).
 
 | Export | Definition | Read by |
@@ -123,9 +123,9 @@ together with its first two consumers (§ 12, PR 1).
 | `isAsking(seat)` | `seat.render_state === 'blocked'` | the lobby's `attention()`; the roster's first tier; the entertaining half's pennant and raised paw |
 | `isStuck(seat)` | `seat.render_state === 'stalled'` | the lobby's `attention()`; the roster's second tier; the entertaining half's padlock |
 | `needsPerson(seat, confirmed)` | `confirmed === true && (isAsking(seat) \|\| isStuck(seat))` | the title, the header count, the roster's count, the lobby's building line; the entertaining half's chime, wall-screen, notice board and pet |
-| `attentionCount(seats, isConfirmed)` | how many of `seats` satisfy `needsPerson(seat, isConfirmed(seat))` | both pages' title writer |
+| `needingPerson(seats, isConfirmed)` | those of `seats` that satisfy `needsPerson(seat, isConfirmed(seat))`, the longest asking first; its length is the count | both pages' title and header writer, the roster |
 | `titleFor(base, count, picture)` | § 3.2's table | the one title writer |
-| `attentionTitle(doc)` | returns `write(base, count, picture)`, which assigns `doc.title` only when the text differs | `floor/floor-page.js` and `lobby/main.js`; nothing else writes the title |
+| `attentionTitle(doc)` | returns `write(base, picture, entries)`, which assigns `doc.title` only when the text differs and fills the header's list | `floor/floor-page.js` and `lobby/main.js`; nothing else writes the title |
 
 All fields are in `GET /api/fleet/snapshot` today (`FLEET-STATE.md` § 8.2.1) and are patched by the
 stream. Nothing new is asked of the server.
@@ -549,10 +549,10 @@ with a cull, so it needs no tag layer. Nothing else about it changes in this sli
 
 ### 5.3 Layout
 
-`#floor-tags` is one HTML layer over `#floor-drawing`, inside `.floor-stage`. The camera is applied
+`#floor2d-tags` is one HTML layer over `#floor-drawing`, inside `.floor-stage`. The camera is applied
 to the layer as one CSS transform, and each tag counter-scales by one custom property set on the
 layer, which is how the lobby's boxes ride its camera today (`lobby/directory.js:77` `boxStyles()`).
-A tag is 24 px tall; the peek card is 300 px wide, placed on the side of the desk with more room and
+A tag is 28 px tall, which covers the nameplate and chip under it; the peek card is 300 px wide, placed on the side of the desk with more room and
 kept inside the stage.
 
 ### 5.4 Data
@@ -1027,7 +1027,7 @@ So the lobby work is two pull requests. The first does not depend on the answer.
 | *5 floors* | the composed floors, `lobby-model.js:212` `floors()` | the directory's own count |
 | *16 agents* | `fleet.seats_total`, read from the wire | never recounted (`FLOOR.md` § 4.1, `AT-D3-15`) |
 | *14 of 16 reporting* | `fleet.seats_live` | as above |
-| *3 need a person* | `attentionCount()` over every seat the page holds, shown only while the picture is current | § 3.1, § 3.2 |
+| *3 need a person* | the length of `needingPerson()` over every seat the page holds, shown only while the picture is current | § 3.1, § 3.2 |
 | the chips | `stateChips()` (`lobby-model.js:140`) over every held seat | the plaque's own function, one more caller |
 | *last activity 3s ago* | the latest `activity.last_received_at` over every held seat | `floorTotals()`'s existing rule and wording (`lobby-model.js:474`) |
 
@@ -1248,8 +1248,8 @@ before/after screenshots at 1,400 × 1,000 (the test account, `node
    - `isAsking(seat)` → `seat.render_state === 'blocked'`
    - `isStuck(seat)` → `seat.render_state === 'stalled'`
    - `needsPerson(seat, confirmed)` → `confirmed === true && (isAsking(seat) || isStuck(seat))`
-   - `attentionCount(seats, isConfirmed)` → the number of `seats` (any iterable of seat objects) for
-     which `needsPerson(seat, isConfirmed(seat))` is true
+   - `needingPerson(seats, isConfirmed)` → those of `seats` (any iterable of seat objects) for
+     which `needsPerson(seat, isConfirmed(seat))` is true, the longest asking first
    - `titleFor(base, count, picture)` → for `picture` `'live'` or `'polling'`: `` `(${count}) ${base}` ``
      when `count >= 1`, else `base`; for `'connecting'`: `` `(connecting) ${base}` ``; for
      `'not_current'`: `` `(not current) ${base}` ``
@@ -1279,7 +1279,8 @@ before/after screenshots at 1,400 × 1,000 (the test account, `node
    `attentionTitle(document)` per page. At the place each page writes its feed chip
    (`say('floor-feed', …)` at `floor-page.js:327`; the `lobby-feed` write in `lobby/main.js`), call
    `write(base, count, pic)` where:
-   - `count` is `attentionCount(client.seats.values(), (seat) => !client.readStatus(keyOf(seat)).missing)`.
+   - `count` is the length of
+     `needingPerson(client.seats.values(), (seat) => !client.readStatus(keyOf(seat)).missing)`.
      Build the key with `keyOf` from `wire/seat-key.js` (`floor-page.js` imports it; `lobby/main.js`
      gains the import); do not build a key by hand (`TheKeyPrimitiveIsTheOnlyKeyBuilderTest`).
    - `pic` is `picture(client.feed, wireMs(client.membershipAsOf), correctedNowMs(client.clockOffsetMs, clock.now()))`,
@@ -1665,7 +1666,7 @@ The entertaining half's pull requests are named here by their numbers in that pl
   This half edits no walk, animation or paint module (`floor/walks.js`, `wire/animation-set.js`,
   `floor3d/*-paint.js`, `lobby/building-paint.js`).
 - **What this half declares:** the stage's box can change size when the roster's dock changes; the
-  renderer already re-reads it. `#floor-tags` sits above the drawing and below the panel and takes no
+  renderer already re-reads it. `#floor2d-tags` sits above the drawing and below the panel and takes no
   pointer events. Each part of the header is an element of its own — the nav, the attention list
   (`#attention`), the account menu, the health pill (`#floor-health`, and the lobby's) — the problem
   lines are a list of their own under the header (`#floor-problems`, `#lobby-problems`), and the

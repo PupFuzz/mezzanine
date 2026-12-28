@@ -11,7 +11,7 @@ export class Node {
         this.children = [];
         this.parentNode = null;
         this.dataset = {};
-        this.style = { setProperty() {} };
+        this.style = { setProperty(name, value) { this[name] = value; } };
         this.textContent = '';
     }
 

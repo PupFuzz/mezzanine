@@ -396,7 +396,7 @@ one fact only — the dispatch call's `activity_state` ([§ 6.5](#65-the-fold)) 
 | Rendered quantity | Computed as | Direction of its error | Bound on the error |
 |---|---|---|---|
 | **Receipt age** — "no data for N" | `server_now − last_receipt_at` | none — both ends are the server clock | exact |
-| **Quiet age** — "nothing done for N" | `server_now − last_activity_received_at` | **understates** the true quiet time by the transit lag of that event | ≤ 70 s on a healthy seat (60 s heartbeat + 10 s flush, [D1 § 9.1](EVENT-SCHEMA.md#91-the-cadence-and-the-alarm)); unbounded on a `catching_up` seat, which is why `catching_up` outranks the activity state in the render precedence ([§ 4.2](#42-render-precedence)) |
+| **Quiet age** — "last activity N ago" | `server_now − last_activity_received_at` | **understates** the true quiet time by the transit lag of that event | ≤ 70 s on a healthy seat (60 s heartbeat + 10 s flush, [D1 § 9.1](EVENT-SCHEMA.md#91-the-cadence-and-the-alarm)); unbounded on a `catching_up` seat, which is why `catching_up` outranks the activity state in the render precedence ([§ 4.2](#42-render-precedence)) |
 | **Narrative timestamps** — "this call started at 14:23:09.882" | `event_time`, the seat's own clock, rendered **as the seat's own claim**, never as an age | seat clock skew, unbounded | `clock_skew_ms` rides the seat object; [D1 § 10.1](EVENT-SCHEMA.md#101-two-clocks-and-which-is-authoritative-for-what) rule 2 forbids rendering it as an absolute clock |
 
 **Why quiet age is computed from `received_at` and not from `event_time`.** `event_time` is the seat's

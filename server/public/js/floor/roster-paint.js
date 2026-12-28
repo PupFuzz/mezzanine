@@ -13,12 +13,43 @@ import { grouped } from '../desk/roster.js';
 const PARTS = ['dot', 'name', 'chip', 'task', 'doing', 'age', 'flags'];
 
 /** Text into an element, written only when it changed, the element hidden while there is none. */
-function write(node, text) {
+export function write(node, text) {
     if (node.textContent !== (text ?? '')) {
         node.textContent = text ?? '';
     }
 
     node.hidden = (text ?? '') === '';
+}
+
+/** A card's parts, new and in their places inside `card`. */
+export function cardParts(document, card) {
+    const parts = Object.fromEntries(PARTS.map((part) => {
+        const span = document.createElement('span');
+
+        span.setAttribute('class', `roster-${part}`);
+
+        return [part, span];
+    }));
+    const line = document.createElement('span');
+
+    line.setAttribute('class', 'roster-line');
+    line.append(parts.doing, parts.age);
+    parts.dot.setAttribute('aria-hidden', 'true');
+    card.append(parts.dot, parts.name, parts.chip, parts.task, line, parts.flags);
+
+    return parts;
+}
+
+/** One row onto a card. */
+export function writeCard(card, parts, row) {
+    card.dataset.tier = row.tier;
+    card.dataset.state = row.state;
+    write(parts.name, row.name);
+    write(parts.chip, row.chip);
+    write(parts.task, row.task);
+    write(parts.doing, row.doing);
+    write(parts.age, row.age);
+    write(parts.flags, row.flags.join(' · '));
 }
 
 /**
@@ -34,19 +65,9 @@ export function rosterPaint(document, list, open) {
     function card(seatId) {
         const item = document.createElement('li');
         const link = document.createElement('a');
-        const parts = Object.fromEntries(PARTS.map((part) => {
-            const span = document.createElement('span');
+        const parts = cardParts(document, link);
 
-            span.setAttribute('class', `roster-${part}`);
-
-            return [part, span];
-        }));
-        const line = document.createElement('span');
-
-        line.setAttribute('class', 'roster-line');
-        line.append(parts.doing, parts.age);
-        parts.dot.setAttribute('aria-hidden', 'true');
-        link.append(parts.dot, parts.name, parts.chip, parts.task, line, parts.flags);
+        link.setAttribute('class', 'agent-face');
         link.addEventListener('click', (event) => {
             event.preventDefault();
             open(seatId, link);
@@ -75,14 +96,7 @@ export function rosterPaint(document, list, open) {
             const { link, parts } = cards.get(row.key);
 
             link.href = row.href;
-            link.dataset.tier = row.tier;
-            link.dataset.state = row.state;
-            write(parts.name, row.name);
-            write(parts.chip, row.chip);
-            write(parts.task, row.task);
-            write(parts.doing, row.doing);
-            write(parts.age, row.age);
-            write(parts.flags, row.flags.join(' · '));
+            writeCard(link, parts, row);
         }
 
         const items = (of) => of.map(({ key }) => cards.get(key).item);

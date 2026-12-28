@@ -59,7 +59,7 @@
 import { RENDER_STATES, isRenderState } from './render-state.js';
 import { deskDrawsCharacter } from '../desk/task-bubble.js';
 import { DASH, UNRECOGNISED, apiErrorLine, blockedLine } from '../desk/state-words.js';
-import { actionElapsedLine, lastActivityLine, quietAgeLine } from '../wire/age-readout.js';
+import { actionElapsedLine, quietAgeLine } from '../wire/age-readout.js';
 import { clockTime } from '../wire/clock.js';
 import { contextGauge } from '../wire/context-gauge.js';
 import { disagrees } from '../wire/discrepancy-budget.js';
@@ -92,9 +92,6 @@ export const LONG_CALL_MS = 10 * 60 * 1000;
 
 /** § 4.1's header accessible name on a plaque holding no seat. */
 export const NO_SEATS_HELD = 'no seats held';
-
-/** § 4.1's totals row on a floor whose every `activity.last_received_at` is null — never *0s*. */
-export const NO_ACTIVITY_YET = 'no activity yet';
 
 /**
  * `n word`/`n words`, agreeing with its count — every count on the plaque and the discrepancy
@@ -488,7 +485,7 @@ export function floorTotals(seats, nowMs) {
     const interns = sum('subagents_open');
     const latest = pick(seats.filter((seat) => wireMs(seat.activity?.last_received_at) !== null),
         (a, b) => wireMs(b.activity.last_received_at) - wireMs(a.activity.last_received_at));
-    const lastActivity = latest === null ? NO_ACTIVITY_YET : lastActivityLine(latest.activity.last_received_at, nowMs);
+    const lastActivity = quietAgeLine(latest?.activity ?? null, nowMs);
 
     return {
         cards,

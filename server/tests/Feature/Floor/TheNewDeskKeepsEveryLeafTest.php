@@ -199,7 +199,7 @@ class TheNewDeskKeepsEveryLeafTest extends TestCase
             'the quiet age' => [[$layout, "    text('quiet-age', 'quiet_age', desk.quiet_age, R['quiet-age']);\n", ''], 'ii-missing', 'quiet-age'],
             'the flag off by one' => [[$layout, 'const n = flagCount(desk, row);', 'const n = flagCount(desk, row) + 1;'], 'ii-missing', 'flag'],
             'the flag dropped' => [[$layout, "        elements.push({\n            kind: 'flag',", "        false && elements.push({\n            kind: 'flag',"], 'ii-missing', 'flag'],
-            'the chip read from render_state' => [[$layout, 'fit(desk.render_state.recognised ? desk.glyph : UNRECOGNISED,', 'fit(desk.render_state.value,'], 'ii-missing', 'chip'],
+            'the chip read from render_state' => [[$layout, 'fit(desk.chip,', 'fit(desk.render_state.value,'], 'ii-missing', 'chip'],
             'the 8th intern' => [[$layout, "    const shown = stools.slice(0, STOOL_CAP);\n    const more = (desk.side_table.more ?? 0) + (stools.length - shown.length);",
                 "    const shown = stools.slice(0, STOOL_CAP - 1);\n    const more = (desk.side_table.more ?? 0) + Math.max(0, stools.length - STOOL_CAP);"], 'ii-missing', 'stool'],
             'unrecognised badges in the row' => [[$layout, 'const known = desk.badges.filter((id) => !unknown.has(id));', 'const known = desk.badges;'], 'ii-extra', 'badge'],
@@ -207,7 +207,7 @@ class TheNewDeskKeepsEveryLeafTest extends TestCase
             'config_invalid out of the row' => [[$layout, '...known.filter((id) => TREATMENT_BADGES.includes(id)),', "...known.filter((id) => TREATMENT_BADGES.includes(id) && id !== 'config_invalid'),"], 'ii-missing', 'badge'],
             'the label line' => [[$layout, "    text('label', 'desk_label', desk.desk_label, R.label);\n", ''], 'ii-missing', 'label'],
             'the currency label' => [[$layout, "    text('currency', 'desk_currency', desk.desk_currency, R.currency);\n", ''], 'ii-missing', 'currency'],
-            'the lag line' => [[$layout, "    text('lag', 'lag', desk.lag?.line ?? null, R.lag);\n", ''], 'ii-missing', 'lag'],
+            'the lag line' => [[$layout, "    text('lag', 'lag', desk.lag?.glance ?? null, R.lag);\n", ''], 'ii-missing', 'lag'],
             'the nameplate' => [[$layout, "    elements.push({\n        kind: 'nameplate',", "    false && elements.push({\n        kind: 'nameplate',"], 'ii-missing', 'nameplate'],
             'the chip' => [[$layout, "    elements.push({\n        kind: 'chip',", "    false && elements.push({\n        kind: 'chip',"], 'ii-missing', 'chip'],
             'a marker drawn' => [[$layout, "    rect('plate', 'nameplate', R.plate);\n", "    rect('plate', 'nameplate', R.plate);\n    rect('marker', null, R.plate);\n"], 'ii-extra', 'marker'],
@@ -270,7 +270,8 @@ class TheNewDeskKeepsEveryLeafTest extends TestCase
     public function test_10_no_raw_unrecognised_string_is_drawn_on_the_desk(): void
     {
         $dir = $this->mutatedModules(['../floor/desk-layout.js',
-            'const known = desk.badges.filter((id) => !unknown.has(id));', 'const known = desk.badges;']);
+            'const known = desk.badges.filter((id) => !unknown.has(id));', 'const known = desk.badges;'],
+            ['../floor/desk-layout.js', 'fit(GLANCE_BADGE[badge], ', 'fit(GLANCE_BADGE[badge] ?? badge, ']);
 
         $noRaw = array_filter($this->probeRun([$dir])['results'][0]['findings'], fn ($f) => $f['rule'] === 'no-raw');
 

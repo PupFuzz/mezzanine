@@ -130,7 +130,12 @@
             <p id="floor3d-focus" class="visually-hidden" role="status"></p>
         @else
             <div id="floor-drawing" role="group" aria-label="the room drawing" data-dimmed="false"></div>
+            {{-- § 4.2's name tags, over the drawing and moved with its camera (`public/js/floor/desk-overlay.js`). --}}
+            <div id="floor2d-tags" class="floor-tags" aria-hidden="true" data-mode="off"></div>
         @endif
+
+        {{-- § 4.2's peek card: a desk's roster card beside it, while the mouse or the keyboard is on the desk. --}}
+        <div id="floor-peek" class="floor-peek agent-face" aria-hidden="true" hidden></div>
 
         {{--
             The camera's gestures in one line (card#11045, § 4.5), offered with the camera's controls —

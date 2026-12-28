@@ -7,7 +7,7 @@
  * clock is `browser_now + clock_offset_ms` (§ 2.4), where the offset is the one
  * `wire/fleet-client.js` holds from the last `server_time` it saw. The browser's own clock is
  * admitted on this page at exactly one place, the floor's wall clock (§ 6.2 A17), and it is not
- * here: a viewer whose machine is three hours fast would otherwise read *nothing done for 3h* on
+ * here: a viewer whose machine is three hours fast would otherwise read *last activity 3h ago* on
  * every desk of a fleet that is reporting normally (AT-D3-10's RED). No clock is read in this
  * file — the browser's reading is an argument, which is also what lets the harness replay a
  * skewed browser at all.
@@ -46,10 +46,10 @@ import { ageFrom, correctedNowMs, formatDuration } from './duration.js';
 export const AGE_REFRESH_MS = 1000;
 
 /**
- * § 5.6, `activity.last_received_at`: the never-reported seat reads *nothing done yet* — "never
- * *nothing done for 0s*, which would claim a measurement at this instant".
+ * § 5.6, `activity.last_received_at`: a seat, or a floor of them, with no activity reads *no activity yet* — never
+ * *last activity 0s ago*, which would claim a measurement at this instant.
  */
-export const NOTHING_DONE_YET = 'nothing done yet';
+export const NO_ACTIVITY_YET = 'no activity yet';
 
 /**
  * The label every seat-clock claim carries (§ 2.4's seat-clock bullet: "rendered **as the seat's
@@ -82,20 +82,16 @@ export function seatClock(wireTime) {
 }
 
 /**
- * § 2.4's **quiet age**, verbatim — *nothing done for 4m 12s* — from `activity.last_received_at`.
+ * § 2.4's **quiet age**, verbatim — *last activity 4m 12s ago* — from `activity.last_received_at`.
  *
- * A null basis is § 5.6's *nothing done yet*, whatever the clock. A basis with no corrected clock
+ * A null basis is § 5.6's *no activity yet*, whatever the clock. A basis with no corrected clock
  * (`nowMs` null) draws NO line: the null-basis sentence would claim the seat never reported, which
  * is a claim about the seat, and the missing clock is the client's own state.
  */
 export function quietAgeLine(activity, nowMs) {
-    if ((activity?.last_received_at ?? null) === null) {
-        return NOTHING_DONE_YET;
-    }
+    const received = activity?.last_received_at ?? null;
 
-    const quiet = nowMs === null ? null : ageFrom(activity.last_received_at, nowMs);
-
-    return quiet === null ? null : `nothing done for ${quiet}`;
+    return received === null ? NO_ACTIVITY_YET : lastActivityLine(received, nowMs);
 }
 
 /** When a seat, or a floor of them, last did something, over a server-clock instant: *last activity 12m ago*. */
@@ -129,10 +125,10 @@ export function actionElapsedLine(action, nowMs) {
  * and is not drawn"), and with no corrected clock.
  */
 export function receiptAgeLine(seat, nowMs) {
-    const dark = seat.link_state === 'stale' || seat.link_state === 'offline';
-
-    return !dark ? null : receiptAgeAt(seat.delivery?.last_receipt_at ?? null, nowMs);
+    return isDark(seat) ? receiptAgeAt(seat.delivery?.last_receipt_at ?? null, nowMs) : null;
 }
+
+const isDark = (seat) => seat.link_state === 'stale' || seat.link_state === 'offline';
 
 /**
  * § 2.4's **receipt age** wording — *no data for 11m* — measured at the instant `atMs`: the ONE
@@ -142,20 +138,32 @@ export function receiptAgeLine(seat, nowMs) {
  * absence (§ 5.6).
  */
 export function receiptAgeAt(lastReceiptAt, atMs) {
-    const age = atMs === null ? null : ageFrom(lastReceiptAt, atMs);
+    const age = receiptSpan(lastReceiptAt, atMs);
 
     return age === null ? null : `no data for ${age}`;
 }
 
+/** The receipt age as a bare duration, which the desk's *not heard from since 14:18 · 11m* ends in. */
+const receiptSpan = (lastReceiptAt, atMs) => (atMs === null ? null : ageFrom(lastReceiptAt, atMs));
+
 /**
  * § 2.4's **derivation lag** wording — *this state is 1m 57s behind* — over `derivation.fold_lag_ms`,
  * a duration D2 computes and sends, so this only formats it. The ONE spelling: § 7.4's lag line on the
- * desk puts its inline stamp after it, and the drill-down's derivation block draws it under that
+ * desk list puts its inline stamp after it, and the drill-down's derivation block draws it under that
  * block's stamp. `null` for a value that is not a number.
  */
 export function derivationLagLine(foldLagMs) {
+    return behindLine('this state', foldLagMs);
+}
+
+/** The same lag as the desk draws it: *this picture is 1m 57s behind*. */
+export function pictureLagLine(foldLagMs) {
+    return behindLine('this picture', foldLagMs);
+}
+
+function behindLine(what, foldLagMs) {
     return typeof foldLagMs === 'number' && Number.isFinite(foldLagMs)
-        ? `this state is ${formatDuration(foldLagMs / 1000)} behind`
+        ? `${what} is ${formatDuration(foldLagMs / 1000)} behind`
         : null;
 }
 
@@ -173,6 +181,7 @@ export function deskAgeReadout(seat, nowMs) {
         quiet_age: quietAgeLine(seat.activity ?? null, nowMs),
         action_elapsed: actionElapsedLine(seat.action ?? null, nowMs),
         receipt_age: receiptAgeLine(seat, nowMs),
+        silent_for: isDark(seat) ? receiptSpan(seat.delivery?.last_receipt_at ?? null, nowMs) : null,
         context_age: context === null || nowMs === null ? null : ageFrom(context.sampled_received_at ?? null, nowMs),
     };
 }

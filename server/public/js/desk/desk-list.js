@@ -83,6 +83,12 @@ export const NOT_LISTED = Object.freeze({
         reason: "the label line's non-raw form, which the DESK draws (the operator's ruling of 2026-10-02, Q0: no raw "
             + 'unrecognised string on the desk); this row prints `label_line` itself, raw string included',
     },
+    chip: {
+        reason: 'the glance word the DESK draws for the state; this row prints the glyph and the label line, raw string included',
+    },
+    'lag.glance': {
+        reason: 'the lag line in the words the DESK draws; this row prints `lag.line` itself, with its *as of* stamp',
+    },
     desk_currency: {
         reason: "the currency label's non-raw form, which the DESK draws (Q0); this row prints `currency_label` itself, "
             + 'raw member included',

@@ -1,17 +1,20 @@
 /**
- * THE KEYBOARD OVER THE DRILL-DOWN — `floor/floor-page.js`, the wiring both floor routes run, started over a stand-in
+ * A READER ON A FLOOR PAGE — `floor/floor-page.js`, the wiring both floor routes run, started over a stand-in
  * document that keeps focus as a browser does, with a stand-in renderer that stands one control per desk and, as the 2-D
  * painter does, rebuilds them on every paint and puts focus back on the one that had it. `node`, no dependencies. Driven
- * by `Tests\Feature\Floor\ThePanelTakesAndGivesBackTheKeyboardTest`.
+ * by `Tests\Feature\Floor\ThePanelTakesAndGivesBackTheKeyboardTest` and `Tests\Feature\Floor\TheFloorPageHoldsStillAndSaysOneThingTest`.
  *
  * argv: the floor's module directory (the shipped `public/js/floor`, or a mutated copy's). stdin: JSON
  * `{ "ids": [<every id the page declares>], "root": {<the page's `#floor` data attributes>}, "http": {<path>: <body>},
  *    "route": "2d" | "3d", "seat": <the desk the panel is opened on>, "other": <another desk>, "steps": [<step>, …] }`.
- * stdout: JSON `[{ "step", "focus", "open", "text", "unsendable", "rows", "scrolled", "moves" }, …]` — after each step, where focus is (`body`, an element's id,
+ * stdout: JSON `[{ "step", "focus", "open", "text", "unsendable", "rows", "scrolled", "moves", "dock", "peek", "tags", "said" }, …]` — after each step, where focus is (`body`, an element's id,
  * `desk:<seat>` in the drawing, `card:<seat>` in the roster, `row:<seat>` or `summary` in the list, or a panel slot's name), whether the panel is open,
  * what the message box holds, whether it is read-only with no button beside it, and the Desks list's rows in order, each
  * `[<its first line>, <its link>, <its other lines>]`; whether a `focus()` in the step let the browser scroll to it; and the moves the page asked the camera for in the step, each
- * `[<desk key>, <inset>]`, or `uncover` once however often it was asked.
+ * `[<desk key>, <inset>]`, or `uncover` once however often it was asked; where the roster stands; the agent the peek card
+ * shows, or `null`; the form of the name tags, `null` where the page has none; and every different
+ * `[<tab title>, <the header's count>, <the roster's header>, <the health pill>]` that stood on the page as the step began, where it was read in
+ * the step and at its end, in order.
  *
  * ⛔ WHAT THE STAND-IN DOES WITH FOCUS is a browser's rule and no more: `focus()` does nothing on an element that is
  * hidden, disabled, out of the document or no tab stop, and an element that stops being one of those, with focus on it, drops
@@ -45,12 +48,6 @@ class Element extends PageElement {
     open = false;
 
     value = '';
-
-    box = { left: 0, top: 0, right: 0, bottom: 0 };
-
-    getBoundingClientRect() {
-        return { ...this.box, width: this.box.right - this.box.left, height: this.box.bottom - this.box.top };
-    }
 
     /** A node that is moved is taken out of the document on the way, and focus in it goes to the body. */
     insertBefore(node, before) {
@@ -87,7 +84,7 @@ class Element extends PageElement {
     closest(selector) {
         const wanted = { '[hidden]': (n) => n.hidden === true, details: (n) => n.name === 'details' }[selector];
 
-        return ancestry(this).find(wanted) ?? null;
+        return wanted === undefined ? super.closest(selector) : this.nearest(wanted);
     }
 
     querySelector(selector) {
@@ -135,6 +132,9 @@ for (const [id, element] of page) {
     element.id = id;
 }
 
+// As the view declares it.
+page.get('floor-peek').hidden = true;
+
 for (const id of ['floor-panel-close', 'floor-panel-retry', 'floor-panel-more']) {
     page.get(id).name = 'button';
     page.get('floor-panel').append(page.get(id));
@@ -175,6 +175,15 @@ globalThis.EventSource = class extends EventSource {
     }
 };
 globalThis.CSS = { escape: (text) => text };
+
+/** The page's `ResizeObserver`s' callbacks, called as a browser would once a box has changed. */
+const resized = [];
+
+globalThis.ResizeObserver = class {
+    constructor(fire) { resized.push(fire); }
+
+    observe() {}
+};
 
 /** The browser's focus fix-up: an element that no longer takes focus has lost it. */
 function settle() {
@@ -226,6 +235,13 @@ const renderer = {
     },
 };
 
+/** What stood on the page as the step began, and wherever the step read it. */
+let shown = [];
+/** The page's own ticks, each of which a step may bring on before anything else has run. */
+const ticks = [];
+
+globalThis.setInterval = ((every) => (fire, ms) => { ticks.push(fire); return every(fire, ms); })(globalThis.setInterval);
+
 const { FEED_VERSION } = await import(pathToFileURL(join(dir, '..', 'wire', 'fleet-client.js')).href);
 const { startFloorPage } = await import(pathToFileURL(join(dir, 'floor-page.js')).href);
 
@@ -238,6 +254,30 @@ const card = (id) => page.get('floor-roster-cards').children.flatMap((li) => li.
 const click = (element) => { for (const fire of element.listeners.click) { fire({ preventDefault() {} }); } };
 const press = (key, more = {}) => { for (const fire of keys) { fire({ key, isComposing: false, ...more }); } };
 const opened = () => !page.get('floor-panel').hidden;
+
+/** The box the drawing and the roster share, and the window around it: `window` px high, `chrome` px of it above that box. */
+const height = { window: 1000, chrome: 0 };
+const shared = page.get('floor-shared');
+
+async function sized(change) {
+    Object.assign(height, change);
+    globalThis.innerWidth = shared.clientWidth;
+    globalThis.innerHeight = height.window;
+    shared.clientHeight = height.window - height.chrome;
+    resized.forEach((fire) => fire());
+    await sleep(20);
+}
+
+/** The lowest window whose roster stands in a row of cards under the room. */
+async function lowestUnder() {
+    for (await sized({ window: 1600 }); shared.dataset.dock === 'under' && height.window > 100;) {
+        await sized({ window: height.window - 1 });
+    }
+
+    await sized({ window: height.window + 1 });
+}
+
+const pointer = (type, target) => { for (const fire of drawing.listeners[type]) { fire({ target, pointerType: 'mouse', buttons: 0, relatedTarget: null }); } };
 
 /** Waits, at most four seconds, for what the page does on its own timers. */
 async function until(done) {
@@ -294,6 +334,21 @@ const STEPS = {
     // The 1 s tick, and the render a resize or a delta asks for.
     'the page repaints': () => sleep(1300),
     'the page repaints again': () => sleep(1300),
+    'the mouse comes onto the desk': () => pointer('pointerover', desk(seat)),
+    'the window is just tall enough for cards under the room': lowestUnder,
+    'a notice takes 35 px': () => sized({ chrome: height.chrome + 35 }),
+    'the notice goes': () => sized({ chrome: height.chrome - 35 }),
+    'the window is 35 px lower': () => sized({ window: height.window - 35 }),
+    'the window is 35 px taller': () => sized({ window: height.window + 35 }),
+    // The clocks 46 s on with nothing said by the server, read as the page's own tick leaves it, before any render.
+    'nothing is heard for 45 s': async () => {
+        const now = Date.now;
+
+        Date.now = () => now() + 46000;
+        ticks.forEach((tick) => tick());
+        shown.push(says());
+        await sleep(1300);
+    },
     'the desk goes': async () => { gone = true; await sleep(1300); },
     'Escape is pressed': async () => { press('Escape'); await sleep(150); },
     'Escape is pressed in a composition': async () => { press('Escape', { isComposing: true }); await sleep(150); },
@@ -318,15 +373,20 @@ function focused() {
     return on.id ?? on.slot ?? (on.name === 'a' ? `${page.get('floor-roster-cards').contains(on) ? 'card' : 'row'}:${on.href.split('/').at(-1)}` : on.name === 'g' ? `desk:${on.getAttribute('data-key')}` : on.name);
 }
 
+/** What stands on the page in the four places that say who needs a person, or whether that can be said. */
+const says = () => JSON.stringify([document.title, ...['attention-count', 'floor-roster-count', 'floor-health-text'].map((id) => page.get(id).textContent)]);
 const seen = [];
 
 for (const step of steps) {
     scrolled = false;
     moves = [];
+    shown = [says()];
     await STEPS[step]();
     settle();
     seen.push({ step, focus: focused(), open: opened(), text: slots.get('compose-text')?.value ?? null,
-        unsendable: slots.get('compose-text')?.readOnly === true && slots.get('compose-post').hidden, rows: lines(), scrolled, moves });
+        unsendable: slots.get('compose-text')?.readOnly === true && slots.get('compose-post').hidden, rows: lines(), scrolled, moves,
+        dock: shared.dataset.dock, peek: page.get('floor-peek').hidden ? null : page.get('floor-peek').children[1].textContent,
+        tags: page.get('floor2d-tags')?.dataset.mode ?? null, said: [...shown, says()].filter((line, i, all) => all.indexOf(line) === i).map((line) => JSON.parse(line)) });
 }
 
 console.log(JSON.stringify(seen));

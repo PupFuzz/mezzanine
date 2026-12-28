@@ -18,6 +18,8 @@
  */
 
 import { seatClock } from '../wire/age-readout.js';
+import { clockTime } from '../wire/clock.js';
+import { isThinking } from './desk-poses.js';
 
 /** § 5.4 / AT-D3-11: an unrecognised member renders as unrecognised, carrying the raw string. */
 export const UNRECOGNISED = 'unrecognised';
@@ -95,7 +97,10 @@ export function blockedLine(blockedSince) {
     return since === null ? null : `${LABEL.blocked} ${since}`;
 }
 
-/** The roster's word for each `render_state` (§ 4.2) — what a glance reads, where § 7.1's Label is the desk's full line. */
+/**
+ * THE GLANCE WORDS (§ 7.1, § 7.2) — what the desk's chip, its name tag, the peek card and the roster say in place of the wire's
+ * own members. The drill-down and the desk list print the Label lines above and the raw members.
+ */
 export const GLANCE_STATE = Object.freeze({
     working: 'working',
     idle: 'finished',
@@ -108,12 +113,12 @@ export const GLANCE_STATE = Object.freeze({
     disabled: 'reporting off',
 });
 
-/** The roster's words that `render_state` alone does not decide. */
+/** The words that `render_state` alone does not decide. */
 export const GLANCE_UNCONFIRMED = "can't confirm";
 export const GLANCE_THINKING = 'thinking';
 export const GLANCE_NEVER_REPORTED = 'has not reported yet';
 
-/** The roster's line for each state whose words name no time. */
+/** The line for each state whose words name no time. */
 export const GLANCE_LINE = Object.freeze({
     unconfirmed: 'this page could not re-read this agent',
     stalled: 'an error this page does not know',
@@ -123,9 +128,71 @@ export const GLANCE_LINE = Object.freeze({
     disabled: 'its reporter is switched off — the agent may still be working',
 });
 
-/** The badges the roster names; it counts every other. */
+/** § 7.2's glance word for each badge; one the page does not know has none and is counted. */
 export const GLANCE_BADGE = Object.freeze({
+    update_required: 'update needed',
     config_invalid: 'set-up problem',
     fold_lag: 'running behind',
-    update_required: 'update needed',
+    lossy: 'reports lost',
+    batches_rejected: 'reports refused',
+    harness_contract_moved: 'tool changed',
+    reporter_behind: 'reporter is older',
+    value_clamped: 'value out of range',
+    counters_omitted: 'counters cut',
+    bad_session_id: 'bad session id',
+    epoch_reset: 'counter restarted',
+    seq_gap: 'reports missing',
+    seq_collision: 'reports clashed',
+    clock_skew: 'clock is off',
+    reporter_ahead: 'newer than server',
+    derivation_error: 'state incomplete',
+    statusline_degraded: 'status line failing',
+    index_overflow: 'too much at once',
+    invalid_tool_name: 'bad tool name',
 });
+
+/** The entry of `words` under a member of the wire, or `otherwise` for one the page does not know. */
+export const worded = (words, raw, otherwise) => (Object.hasOwn(words, raw) ? words[raw] : otherwise);
+
+/**
+ * The chip's word. ⛔ Whether the seat is confirmed is asked first: its `render_state` is only what was last read.
+ *
+ * @param {object} seat  the held seat object
+ * @param {boolean} confirmed  whether the page could still read it
+ */
+export function chipOf(seat, confirmed) {
+    if (!confirmed) {
+        return GLANCE_UNCONFIRMED;
+    }
+
+    if (isThinking(seat)) {
+        return GLANCE_THINKING;
+    }
+
+    if (seat.render_state === 'offline' && (seat.delivery?.last_receipt_at ?? null) === null) {
+        return GLANCE_NEVER_REPORTED;
+    }
+
+    return worded(GLANCE_STATE, seat.render_state, UNRECOGNISED);
+}
+
+/** Why a `stalled` or an `unknown` seat is in its state, as a glance says it. */
+export function glanceReason(seat) {
+    if (seat.render_state === 'stalled') {
+        return worded(API_ERROR_PHRASE, seat.api_error_type, GLANCE_LINE.stalled);
+    }
+
+    return (seat.unknown_reason ?? null) === null
+        ? GLANCE_LINE.unknown_no_reason
+        : worded(UNKNOWN_REASON, seat.unknown_reason, GLANCE_LINE.unknown_reason);
+}
+
+/** *needs you since 14:31* — the seat's own clock, so a time of day and never a duration; the bare words with no time. */
+export function needsYouLine(seat) {
+    const since = clockTime(seat.blocked_since ?? null);
+
+    return since === null ? GLANCE_STATE.blocked : `${GLANCE_STATE.blocked} since ${hourMinute(since)}`;
+}
+
+/** A glance's time of day, to the minute: the seconds are the drill-down's and the desk list's. */
+export const hourMinute = (time) => time.slice(0, 5);

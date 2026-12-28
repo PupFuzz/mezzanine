@@ -50,6 +50,9 @@ class SeatFurnitureNeverOverlapsTest extends TestCase
 
     private const BOUND = 'interns_bound';
 
+    /** One seat of every state, a switched-off one among them: the longest state line the desk draws. */
+    private const DEGRADED = 'camera_degraded_narrow';
+
     /** Every run but the two whose defect is (f)'s subject. */
     private const CLEAN = [self::SHIPPED, self::REORDERED, self::OVERFLOW, self::CAP, self::BOUND];
 
@@ -170,7 +173,7 @@ class SeatFurnitureNeverOverlapsTest extends TestCase
 
         // (e) in EVERY role of `TYPE_ROLES` (card#11058 Q2, card#11046's screen role), each named so no role's
         // cut goes unread: the cap leg's descriptor, cut in the screen role; the bound seat's 48 B nameplate,
-        // cut in the name role; and, in the fact role, a facts-column string the cap leg stretches past the box
+        // cut in the name role; and, in the fact role, a facts-column string a switched-off seat stretches past the box
         // when the primitive does not cut it — read below, element by element.
         foreach ([
             'screen' => [self::CAP, "'s descriptor at its bound is not drawn cut"],
@@ -182,7 +185,7 @@ class SeatFurnitureNeverOverlapsTest extends TestCase
 
         $past = [];
 
-        foreach ($scene['desks'] as $desk) {
+        foreach ($this->sceneOf(self::DEGRADED, $dir)['desks'] as $desk) {
             foreach ($desk['elements'] as $e) {
                 if (is_string($e['text'] ?? null) && ($e['role'] ?? 'fact') === 'fact' && $e['x'] + $e['w'] > $desk['box']['x'] + $desk['box']['w']) {
                     $past[] = "{$desk['key']}'s {$e['kind']}";
@@ -190,7 +193,7 @@ class SeatFurnitureNeverOverlapsTest extends TestCase
             }
         }
 
-        $this->assertNotSame([], $past, 'RED (the primitive that does not cut) drew no fact-role string past its box on the cap leg');
+        $this->assertNotSame([], $past, 'RED (the primitive that does not cut) drew no fact-role string past its box on '.self::DEGRADED);
     }
 
     public function test_red_the_silent_crowded_map(): void
