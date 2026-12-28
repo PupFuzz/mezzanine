@@ -49,6 +49,22 @@ class TheDrillDownIsRestampedByEachPollTest extends TestCase
         $this->assertCount(1, $stamps, 'the blocks were re-stamped on a run that issued no poll: '.json_encode($stamps));
     }
 
+    /**
+     * A board card's `task.as_of` moves on every poll of an unchanged card and never moves `state_version` (D2 § 6.5), so the
+     * detail response brings a later one at the version already held: the panel says when the title was last answered by the
+     * row it was delivered last.
+     */
+    public function test_the_tasks_last_answered_time_is_the_latest_delivered_at_the_held_version(): void
+    {
+        $fixture = $this->fixture(self::LIVES);
+        $detail = $fixture['http']['/api/fleet/seats/aimla-pm'][0]['body'];
+        $held = $this->snapshotSeats(self::LIVES)['aimla-pm'];
+
+        $this->assertSame($held['state_version'], $detail['state_version']);
+        $this->assertNotSame($held['task']['as_of'], $detail['task']['as_of']);
+        $this->assertSame('14:23:10', $this->openPanel($this->floorRun(self::LIVES), 'aimla-pm')['task']['as_of']);
+    }
+
     /** @return array<string, string> */
     private function defects(string $run): array
     {

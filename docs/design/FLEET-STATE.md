@@ -2679,7 +2679,8 @@ object serializes.
 **`task.as_of` under a board card is compared as absent.** `task` is version-bearing, but while
 `task.source` is `board_card` its `as_of` is the time of the poll that last read the card, which moves on
 every poll of an unchanged card. The fingerprint leaves it out for that source alone, so such a poll emits
-no delta; a delta that carries `task` for another reason carries the current stamp. No surface renders it.
+no delta; a delta that carries `task` for another reason carries the current stamp. One surface renders it, the
+drill-down ([FLOOR.md § 4.3](FLOOR.md#43-the-desk-drill-down-panel)), from the last response that delivered it.
 
 **`idle_nudge_after_s` is outside both sides of the split, because it is not state (card#9418).** It is
 the install's configured idle horizon, published on every seat object for a consumer that polls the

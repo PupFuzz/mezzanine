@@ -21,7 +21,8 @@
  * ⛔ THE INPUTS: the SHIPPED default room (`resources/floor/default.tmj` through the shipped tileset reader and
  * `mapTiles()`), its `wall` and its `accent` cells; planted lattices of one kind; two neighbours differing in
  * their kind alone and in their size alone, in each direction; and lattices built through `mapTiles()` under nested group offsets
- * — whole, dyadic and non-dyadic.
+ * — whole, dyadic and non-dyadic. And MIRRORED AND TURNED walls: each of Tiled's flip bits on a cell, alone and all
+ * together, read through `mapTiles()` as the wall the unflipped cell is.
  *
  * argv: `<floor module dir>` (the shipped `server/public/js/floor`, or a mutated copy's). stdout:
  * `{ cases: { <name>: { cells, regions } }, look, images, defects: [ … ] }` — `look` the fields of `tileLook()`
@@ -103,6 +104,23 @@ for (const [ox, oy] of OFFSETS) {
         planted[`a lattice under offsets ${ox},${oy} in a group at ${gx},${gy}`] = { cells: mapTiles(map, { x: 0, y: 4000 }, () => null, null) };
     }
 }
+
+// Tiled marks a mirrored or turned tile in the top three bits of its cell; the cell still names the same tile (§ 10.6 item 6).
+const FLIPS = [0x80000000, 0x40000000, 0x20000000, 0xe0000000];
+const flipped = mapTiles({
+    type: 'map', orientation: 'orthogonal', width: FLIPS.length, height: 1, tilewidth: 8, tileheight: 8, tilesets: [embedded],
+    layers: [{ type: 'tilelayer', name: 'walls', width: FLIPS.length, height: 1, data: FLIPS.map((bits) => 1 + bits) }],
+}, { x: 0, y: 0 }, () => null, null);
+
+planted['mirrored and turned walls'] = { cells: flipped };
+
+FLIPS.forEach((bits, i) => {
+    const kind = flipped.find((c) => c.index === i)?.kind ?? null;
+
+    if (kind !== 'wall') {
+        defects.push(`a wall cell with the flip bits 0x${bits.toString(16)} reads as the kind ${JSON.stringify(kind)}, not a wall`);
+    }
+});
 
 // ── the checks ────────────────────────────────────────────────────────────────────────────────────
 // What a cell is to the floor, written here from the published rule (§ 10.6 item 6: its kind and its cell's
