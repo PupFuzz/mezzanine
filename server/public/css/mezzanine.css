@@ -821,6 +821,7 @@ main > form:has(label) input:not([type="checkbox"]):not([type="radio"]) {
     gap: 14px;
     margin: 20px 0;
     padding: 0;
+    font-size: 13.5px;
     list-style: none;
 }
 
@@ -833,7 +834,6 @@ main > form:has(label) input:not([type="checkbox"]):not([type="radio"]) {
     border-radius: 14px;
     background: var(--panel);
     color: var(--dim);
-    font-size: 13.5px;
     text-decoration: none;
 }
 
