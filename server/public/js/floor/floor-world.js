@@ -559,7 +559,7 @@ export function floorWorld(scene) {
             }),
         }));
 
-        // The desk's labels in their one order — name, status, chip, facts, bubble (plan § 3.9).
+        // The desk's labels in their one order — name, status, chip, facts, bubble (plan § 3.9), then the desk's props.
         const label = (kind, el, fields) => labels.push(Object.freeze({ key: d.key, kind, anchor: anchor3d(el, d), ...fields }));
         // The sitter's own words — what its screen shows and its bubble — stand beside it, on the viewer's right, clear of
         // the body (the operator's ruling of 2026-11-19: they stood in front of the sitter, covering it): at the sitter's
@@ -604,6 +604,19 @@ export function floorWorld(scene) {
 
         if (d.bubble !== null) {
             labels.push(Object.freeze({ key: d.key, kind: 'bubble', anchor: beside(PIN.stand), model: d.bubble }));
+        }
+
+        // What stands on the desk because of its seat (the pennant), at the desk's corner toward the room and at the
+        // monitor's height, so it is in sight from every side the camera orbits to.
+        for (const e of of('prop')) {
+            labels.push(Object.freeze({
+                key: d.key,
+                kind: 'prop',
+                prop: e.prop,
+                asset: e.asset,
+                animation: e.animation,
+                anchor: Object.freeze({ x: plan.x + plan.w, depth: d.depth_y, height: MONITOR_TOP / SCALE, beside: null, pin: PIN.centre }),
+            }));
         }
     }
 

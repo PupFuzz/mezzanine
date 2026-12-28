@@ -117,7 +117,8 @@ const read = {};
         link: (seat) => `/floor/aimla/3d/${seat}`,
         focused: (point, what) => focusedAt.push({ point, what }),
         ride: () => { rides += 1; },
-    });
+        failed() {},
+    }, { characters: null, props: null });
     const ELEVATOR = { x: 1.25, w: 1.5, y: 0, h: 2.25, z: -4 };
     const slab = floorSlab({ x: 0, y: 160, w: 1200, h: 900 });
     const desk = { key: 'aimla/aimla-pm', seat_id: 'aimla-pm', slab: { left: -1, right: 1, back: 0, front: 1, top: 0.75 } };

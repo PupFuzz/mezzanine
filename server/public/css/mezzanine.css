@@ -1880,6 +1880,28 @@ main > section.lobby {
     color: var(--lobby-plaque-dim);
 }
 
+/*
+ * A desk's prop on the 3-D floor (`floor3d/floor-labels.js`): its drawing and no plaque, one frame shown at a time. It holds
+ * no control, so a press on it reaches the camera. It stands behind every plaque, whose words it may not cover: the labels'
+ * renderer writes each label's `z-index` on the element, from 1 up, which only an `!important` rule outranks.
+ */
+.floor3d-prop {
+    padding: 0;
+    background: none;
+    box-shadow: none;
+    pointer-events: none;
+    z-index: 0 !important;
+}
+
+.floor3d-prop > img {
+    display: none;
+}
+
+.floor3d-prop[data-frame="0"] > img:nth-child(1),
+.floor3d-prop[data-frame="1"] > img:nth-child(2) {
+    display: block;
+}
+
 @keyframes floor3d-badge-in {
     from {
         opacity: 0;
