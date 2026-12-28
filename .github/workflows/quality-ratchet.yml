@@ -119,6 +119,7 @@ jobs:
       RATCHET_MAX_CCN: "15"
       RATCHET_MAX_FUNCTION_NLOC: "80"
       RATCHET_MAX_NEW_FILE_CODE_LINES: "800"
+      # 0.40 is this repository's value; the template's is 0.25.
       RATCHET_MAX_NEW_FILE_COMMENT_RATIO: "0.40"
       RATCHET_COMMENT_RATIO_MIN_CODE_LINES: "20"
       RATCHET_COPY_MIN_LINES: "10"

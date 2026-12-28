@@ -49,7 +49,6 @@
 #cfg	directive	bin/env-mirror-diff.sh	disable=SC2016	6
 #cfg	directive	bin/shell-lint.sh	disable=SC2064	1
 #cfg	directive	tools/ci-store-probe.selftest.sh	source=bin/lib/selftest-assert.sh	1
-#pop	.github/dl-traceability.selftest.sh
 #pop	bin/dependency-advisory-notices-shape.selftest.sh
 #pop	bin/dependency-advisory-notices.selftest.sh
 #pop	bin/dependency-audit-sources.selftest.sh
@@ -69,8 +68,6 @@
 #pop	bin/supervision.sh
 #pop	bin/vendor-pin-check.sh
 #pop	tools/ci-store-probe.selftest.sh
-.github/dl-traceability.selftest.sh	SC2016	4
-.github/dl-traceability.selftest.sh	SC2028	1
 bin/dependency-advisory-notices-shape.selftest.sh	SC1091	1
 bin/dependency-advisory-notices-shape.selftest.sh	SC2015	2
 bin/dependency-advisory-notices-shape.selftest.sh	SC2016	5

@@ -10,17 +10,19 @@
 # line that is neither blank nor a comment), which is a different figure. Re-derive this one
 # against a marketplace clone:   git show efff7be2:plugins/coord/templates/traceability/workflows/dl-traceability.yml | sha256sum
 #
-# DECLARED LOCAL EDITS — none. Everything below this block is upstream's byte for byte (checked by
-# diff against the commit above); the body pin holds it there. The two CUSTOMIZE values were
-# reviewed and kept as shipped: the runner is the `LINUX_RUNNER` Actions variable, unset here, so
-# `ubuntu-latest`, a Linux/GNU runner; and the exemption lists stay upstream's — `release/` and
+# DECLARED LOCAL EDITS — one, a REMOVAL, so it leaves no text for a fragment to name and the body pin
+# alone holds it: the `selftest` job at the end of upstream's file, with the comment above it. This
+# repository does not carry the suite that job runs; "the selftest" in a comment below is the
+# framework's. The rest of the text below this block was upstream's byte for byte when vendored
+# (checked by diff against the commit above); the body pin holds it there. The two CUSTOMIZE values
+# were reviewed and kept as shipped: the runner is the `LINUX_RUNNER` Actions variable, unset here,
+# so `ubuntu-latest`, a Linux/GNU runner; and the exemption lists stay upstream's — `release/` and
 # `sync/` are the prefixes this repository's release and integration-sync PRs use, and the
 # Dependabot entries cost nothing while this repository receives no Dependabot PRs.
 #
-# TO RE-VENDOR: this file moves with `.github/dl-traceability.selftest.sh`, which its `selftest` job
-# runs. On a coord version bump copy upstream's file over everything below this block, never
-# hand-patch an arm (the plugin's `docs/DL-TRACEABILITY.md` § 6 says why), then re-pin with the
-# command `bin/vendor-pin-check.sh` prints on a red.
+# TO RE-VENDOR: on a coord version bump copy upstream's file over everything below this block, never
+# hand-patch an arm (the plugin's `docs/DL-TRACEABILITY.md` § 6 says why), re-apply the declared
+# removal, then re-pin with the command `bin/vendor-pin-check.sh` prints on a red.
 # ── END MEZZANINE VENDOR HEADER ────────────────────────────────────────────────────────────────
 # dl-traceability.yml — a code-work PR must carry a board-correlating token in its TITLE or
 # HEAD BRANCH, or the merge is blocked.
@@ -405,54 +407,3 @@ jobs:
           echo "::error title=Board traceability::This PR changes code and carries no board-correlating token in its TITLE or HEAD BRANCH, and its diff is not documentation-only. Accepted spellings, one grammar on both surfaces: card#<id>, card-<id>, and glued card<id> at TWO OR MORE digits (single-digit glued 'card4' does NOT correlate, which is what stops an ordinary word like 'card2go' naming a card); DL-<n> also correlates. Prefer card-<id> in a branch name — '#' is hostile in shell and URL contexts. The accept-set's single owner is the coord plugin's docs/BRIDGE-WRITEBACK.md, section 'The card#<task-id> convention', item 2. CHEAPEST FIX: edit the PR TITLE to include the token — this check re-runs on an edit, so nothing needs pushing. For a card#<id> the title is not the whole job: a title-only card citation the HEAD BRANCH does not back is flagged uncorroborated by the writeback and can be refused, so put card-<id> in the head branch too — same section, the corroboration bullet. IF YOUR TITLE ALREADY CARRIES A TOKEN, check what is IMMEDIATELY BESIDE IT: the token must start and (except for card tokens) end at an ASCII non-word character or at the very start/end of the title or branch, so a non-ASCII character touching it (a full-width colon, an em dash, an emoji, CJK text with no space) is not read as a boundary — put an ASCII space or '-' next to the token. If no card exists for this work, ask for one rather than inventing an id: a token naming a card the board does not carry correlates to nothing. A hand-written fix for a published advisory may instead carry its CVE-YYYY-NNNN or GHSA-xxxx-xxxx-xxxx id. Exempt WITHOUT a token: automated / sync / release PRs, and a diff in which EVERY changed path is documentation — judged on the pre-image path too, so a rename out of code is code work, and declined outright when the file list could not be read, came back empty, hit the 3000-file API cap, or describes a head this run is not speaking about."
           exit 1
           # --- end dl-traceability-main
-
-  # Runs `dl-traceability.selftest.sh` against THIS file whenever a PR changes either of them, so
-  # a CUSTOMIZE edit that stops the gate matching reds here instead of shipping green. Owned by the
-  # coord plugin's `docs/DL-TRACEABILITY.md` § 8. A separate job, so the gate above keeps its
-  # no-checkout rule; it is its own status context, so make it required too if a red selftest
-  # should block the merge. This job requires an Actions runner that supports node24: its
-  # `actions/checkout` is a SHA pin at a major that declares `runs.using: node24`.
-  selftest:
-    # edited-reads: base — the changed-file list and the checked-out merge commit are both taken against the base, which a retarget moves
-    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
-    timeout-minutes: 60
-    permissions:
-      contents: read
-      pull-requests: read
-    env:
-      # Where § 9 of that doc copies the two files. Keep the selftest elsewhere? Change it here.
-      WORKFLOW: .github/workflows/dl-traceability.yml
-      SELFTEST: .github/dl-traceability.selftest.sh
-    steps:
-      - name: Does this PR change the gate or its selftest?
-        id: changed
-        env:
-          PR_NUM:   ${{ github.event.pull_request.number }}
-          REPO:     ${{ github.repository }}
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          # --- dl-traceability-selftest-filter
-          # Any doubt runs the selftest: an unreadable file list, or one long enough to have hit
-          # the API's 3000-file cap, which drops paths silently. A rename's old path counts.
-          run=true
-          if files="$(gh api --paginate "repos/$REPO/pulls/$PR_NUM/files" \
-                        --jq '.[] | .filename, (.previous_filename // empty)')" \
-             && [ "$(grep -c '' <<< "$files")" -lt 3000 ]; then
-            run=false
-            while IFS= read -r f; do
-              if [ "$f" = "$WORKFLOW" ] || [ "$f" = "$SELFTEST" ]; then run=true; fi
-            done <<< "$files"
-          fi
-          echo "run=$run" >> "$GITHUB_OUTPUT"
-          [ "$run" = true ] || echo "Neither $WORKFLOW nor $SELFTEST changed; the selftest is skipped."
-          # --- end dl-traceability-selftest-filter
-      - if: steps.changed.outputs.run == 'true'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          persist-credentials: false   # nothing here pushes or calls the API
-      - name: Run the gate's selftest against this copy
-        if: steps.changed.outputs.run == 'true'
-        shell: bash
-        run: bash "$SELFTEST" "$WORKFLOW"
