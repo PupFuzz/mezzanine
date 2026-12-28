@@ -44,7 +44,7 @@
  * surround: frame, leaves, opening and call plates) before any wall, piece of furniture or part of the room calls the page's `ride` once; a
  * body or a bird in front of it does not stand in the way, as the 2-D floor's walkers let the pointer through. Its
  * keyboard route is `floor-labels.js`'s button. The ride's cab is the 2-D floor's — `floor/cab-paint.js`'s `paintCab()`,
- * handed on as the 2-D painter hands it — and the ride's leaves are drawn by `room-doors.js` from `scene.ride`.
+ * handed on as the 2-D painter hands it — and the ride's leaves are drawn by `room-doors.js` from the page's `rideNow`.
  *
  * ⛔ THE CLOCK (plan § 3.5) is `body-paint.js`'s and the CUT-AWAY (plan § 3.7) `room-paint.js`'s; each states its rule.
  *
@@ -251,7 +251,7 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
     const cabPalette = () => art.themes[art.registry?.HOUSE_THEME]?.PALETTE?.elevator ?? null;
 
     // ── the parts, and the one frame ───────────────────────────────────────────────────────────
-    const room = floorRoom({ document, renderer, cssColour, reduce, wake: () => loop.wake(), failed: (ids) => hooks.failed(ids), room: roomGroup, walls: wallGroup, art: () => art, cabPalette });
+    const room = floorRoom({ document, renderer, cssColour, reduce, wake: () => loop.wake(), failed: (ids) => hooks.failed(ids), room: roomGroup, walls: wallGroup, art: () => art, cabPalette, ride: () => hooks.rideNow() });
     const bodies = floorBodies({
         document,
         creatures,

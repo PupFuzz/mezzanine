@@ -24,8 +24,9 @@ use Tests\TestCase;
  * `floor3d/floor-labels.js`: the elevator's button is the label layer's first element, `role="button"`, a tab stop with
  * the 2-D floor's name, riding once on a click, Enter and Space, `aria-disabled` while a ride is in flight; and the
  * ride's band leaves on the 3-D floor read `floor/cab-paint.js`'s one table (`rideLeafLevel()` beside `rideLeaves()`). The
- * renderer's `paintCab` is `floor/cab-paint.js`'s own function — imported and handed on, as the 2-D painter hands it —
- * and no file of `floor3d/` draws a cab of its own.
+ * drawn leaves of an arrival, stepped by the shipped `floor3d/room-paint.js`, count from the reveal: however long the first
+ * paint took they stand open for the fade's length, and a repaint never opens them again. The renderer's `paintCab` is `floor/cab-paint.js`'s own
+ * function — imported and handed on, as the 2-D painter hands it — and no file of `floor3d/` draws a cab of its own.
  *
  * ⚠ WHAT A GREEN HERE IS NOT: a pointer's press on the drawn doorway (it needs WebGL), the cab dialog shown, or the
  * navigation a browser commits — `tools/design/floor3d.browser.mjs`'s `ride` row presses the doorway and reads the cab and
@@ -33,7 +34,7 @@ use Tests\TestCase;
  */
 class TheThreeDFloorsRideIsNavigationTest extends TestCase
 {
-    use DrivesTheFloorScreen;
+    use DrivesTheScene;
     use RefreshDatabase;
 
     private const RIDES = 'floor_rides';
@@ -94,12 +95,12 @@ class TheThreeDFloorsRideIsNavigationTest extends TestCase
         }
     }
 
-    /** The doorway's button, and the 3-D leaves read off the 2-D leaves' table. */
+    /** The doorway's button, the 3-D leaves read off the 2-D leaves' table, and an arrival's leaves counted from the reveal. */
     public function test_green_the_doorway_is_a_control_and_its_leaves_are_the_rides(): void
     {
         $out = $this->rideProbe();
 
-        $this->assertSame(['control' => [], 'leaves' => []], $out['legs']);
+        $this->assertSame(['control' => [], 'leaves' => [], 'arrival' => []], $out['legs']);
         $this->assertSame('elevator', $out['read']['layer'][0]);
         $this->assertCount(14, $out['read']['leaves'], 'the leaves leg read fewer than the seven phases twice');
     }
@@ -130,10 +131,10 @@ class TheThreeDFloorsRideIsNavigationTest extends TestCase
         return array_values(array_filter($result['floor_renders'], static fn (array $r): bool => ($r['frame']['ride'] ?? null) !== null));
     }
 
-    /** `three-d-ride-probe.mjs` over the shipped tree. */
+    /** `three-d-ride-probe.mjs` over the shipped tree and the last scene the rides drew. */
     private function rideProbe(): array
     {
-        return $this->probe([], null, __DIR__.'/three-d-ride-probe.mjs');
+        return $this->probe(['scene' => $this->lastScene($this->threeD(), self::RIDES)], null, __DIR__.'/three-d-ride-probe.mjs');
     }
 
     /** @return array<string, string> every `floor3d/` module's source, by file name */
