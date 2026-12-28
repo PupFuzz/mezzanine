@@ -1434,9 +1434,7 @@ function tokenTake(ctx, p) {
  * that directory holds, so a run that stops after it can be resumed from that profile (`resolveSeat`). */
 function recordProfile(T) {
   if (T.profileMark === null) return;
-  let held = null;
-  try { held = fs.readFileSync(T.profileMark, 'utf8').trim(); } catch (e) { held = null; }
-  if (held === T.profile) return;
+  if (recordedProfile(T) === T.profile) return;
   fs.writeFileSync(T.profileMark, T.profile + '\n', { mode: 0o600 });
   say(`seat ${T.seatId} is in the Claude Code profile ${T.profile}: recorded in ${T.profileMark}`);
 }
@@ -1477,9 +1475,8 @@ function configCheck(ctx) {
 /* The seat a step acts for, and where it is wired: the operator's check of how an agent must be launched to report
  * as this seat (plan-13117 § 8.3), since the server cannot see the launch. */
 function seatLine(T) {
-  let id = T.seatId;
-  if (id === null) { try { id = readJson(T.config).seat_id; } catch (e) { id = null; } }
-  return `seat ${typeof id === 'string' ? id : '<no readable config>'} · config ${T.config} · profile ${T.profile}`
+  const id = T.seatId === null ? configSeatId(T.config) : T.seatId;
+  return `seat ${id === null ? '<no readable config>' : id} · config ${T.config} · profile ${T.profile}`
     + (T.seatId === null ? ' (the account\'s first seat)' : '');
 }
 function selftest(ctx) {
