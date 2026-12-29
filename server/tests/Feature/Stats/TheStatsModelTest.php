@@ -110,6 +110,25 @@ class TheStatsModelTest extends TestCase
             'CONTROL: an hour that ends when it begins went unseen');
     }
 
+    public function test_the_hour_an_autumn_night_has_twice_is_told_apart_at_five_minute_steps(): void
+    {
+        $five = 300_000;
+        $chart = function (string $zone, array $starts, ?string $modules = null) use ($five): array {
+            $this->zone = $zone;
+
+            return $this->probe(['chart' => ['mainChart', ['step' => '5m'] + $this->answer(array_map(fn (string $at): array => ["2026-{$at}:00.000Z", $five, $five, 0, 0, 0, 1], $starts)), ['filtered' => false]]], $modules)['chart'];
+        };
+        $when = fn (string $zone, array $starts, ?string $modules = null): array => array_map(fn (array $b): string => substr($b['when'], strpos($b['when'], ', ') + 2), $chart($zone, $starts, $modules)['buckets']);
+        $london = ['10-24T23:55', '10-25T00:05', '10-25T00:55', '10-25T01:05', '10-25T01:55', '10-25T02:00'];
+
+        $this->assertSame(['00:55 – 01:00', '01:05 – 01:10 GMT+1', '01:55 GMT+1 – 01:00 UTC', '01:05 – 01:10 UTC', '01:55 – 02:00', '02:00 – 02:05'], $when('Europe/London', $london));
+        $this->assertSame(['01:35 – 01:40 GMT+11', '01:35 – 01:40 GMT+10:30'], $when('Australia/Lord_Howe', ['04-04T14:35', '04-04T15:05']), 'where the clocks go back by half an hour');
+        $this->assertSame(['02:05 – 02:10'], $when('Europe/London', ['03-29T01:05']), 'the hour a spring night skips is nowhere twice');
+        $this->assertCount(5, array_unique($when('Europe/London', $london, $this->mutatedModules(['stats-model.js', 'readsTwice(start, end, zone)', 'false']))), 'CONTROL: two rows with the same words went unseen');
+
+        $this->assertSame('Agents and helpers, Sun 25 Oct, 01:55 GMT+1 — Sun 25 Oct, 01:05 UTC, 5 min steps', $chart('Europe/London', ['10-25T00:55', '10-25T01:00'])['name'], 'and a chart that runs over the change does not end before it begins');
+    }
+
     public function test_an_agent_that_was_not_there_is_away(): void
     {
         $this->assertSame('away', $this->chart(filtered: true)['buckets'][4]['note']);

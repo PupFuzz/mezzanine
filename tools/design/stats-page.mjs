@@ -83,6 +83,8 @@ export const statsPlants = ([upright, side]) => {
     'stats-sideways': [css, '.stats-table-box {\n    max-height: 420px;\n    overflow: auto;', '.stats-table-box {\n    max-height: 420px;', [upright]],
     'stats-letters': ['js/stats/stats-hours.js', 'const ROW = 18;', 'const ROW = 0;', [upright]],
     'stats-press': [css, '@media (max-width: 699.98px), (max-height: 440px) {\n    .stats', '@media (max-width: 699.98px) {\n    .stats', [side]],
+    'stats-hint': [css, '@media (pointer: coarse) {\n    .stats-by-mouse', '@media (pointer: none) {\n    .stats-by-mouse', [upright, side]],
+    'stats-hint mouse': [css, '@media (pointer: coarse) {\n    .stats-by-mouse', '@media all {\n    .stats-by-mouse'],
     'stats-row': [css, '        grid-template-columns: repeat(2, minmax(0, 1fr));', '        grid-template-columns: 1fr;', [upright]],
     'stats-sheet': [css, '        max-height: 60dvh;\n        margin: 0;', '        max-height: 80dvh;\n        margin: 0;', [upright]],
     'stats-window': [css, '        max-height: calc(100dvh - 16px);', '        max-height: none;', [side]],
@@ -165,7 +167,8 @@ async function key(b, name, text) {
 async function openCard(b, across) {
   const { left, top, height } = await boxOf(b, '#stats-chart');
   await finger(b, [left + across, top + height / 2]);
-  await until(b, `document.querySelectorAll('#stats-drill-agents li').length === ${AGENTS.length}`, 'the agents of a bar');
+  // A card that is shut keeps the list it last had.
+  await until(b, `!document.getElementById('stats-drill').hidden && document.querySelectorAll('#stats-drill-agents li').length === ${AGENTS.length}`, 'the agents of a bar');
 }
 
 /** A sheet runs across the window's foot and leaves a third of the window over itself. */
@@ -181,6 +184,13 @@ async function pressDefects(b, selector, { press }) {
     .map(({ what, width, height }) => ['stats-press', `${what} is ${width.toFixed(0)} × ${height.toFixed(0)} px, under ${press}`]);
 
   return all.length < 5 ? [['stats-press', `only ${all.length} controls are shown`], ...small] : small;
+}
+
+/** The line under the chart that says how it is moved: a finger's ways to a finger, and the wheel and the keys to a mouse. */
+async function hintDefects(b, isTouched) {
+  const said = await b.evaluate(`document.getElementById('stats-keys').innerText`);
+
+  return /finger/.test(said) === isTouched && /wheel|keyboard/.test(said) === !isTouched ? [] : [['stats-hint', `${isTouched ? 'a finger' : 'a mouse'} is told "${said}"`]];
 }
 
 /** Which charts and tiles share a row. */
@@ -318,7 +328,7 @@ async function weekDefects(b) {
 /** What is wrong with the page in one window, `{ w, h }`: each check leaves the page as the next one needs it. */
 async function windowDefects(b, { w, h }, { press, narrow }) {
   const at = { w, h, press, isNarrow: w < narrow };
-  const out = [...await b.evaluate(ACROSS), ...await rowDefects(b, at), ...await cardDefects(b, at)];
+  const out = [...await b.evaluate(ACROSS), ...await hintDefects(b, true), ...await rowDefects(b, at), ...await cardDefects(b, at)];
 
   if (at.isNarrow) out.push(...await oneSheetDefects(b));
   await b.evaluate(`document.getElementById('stats-drill-shut').click()`);
@@ -353,6 +363,7 @@ export async function statsDefects(chrome, url, { phones, widths, ...sizes }) {
 
   try {
     await b.load(url);
+    say(`${widths[0]}x800`, await hintDefects(b, false));
 
     for (const width of widths) {
       await b.page('Emulation.setDeviceMetricsOverride', { width, height: 800, deviceScaleFactor: 1, mobile: false });

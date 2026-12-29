@@ -77,7 +77,10 @@
                         <button type="button" id="stats-drill-finer"></button>
                     </div>
                 </div>
-                <p id="stats-keys" class="stats-keys">Drag to slide, turn the wheel or pinch to zoom, press a bar for its agents. With the keyboard: the arrows, Shift and an arrow, + and −, Home, End and Enter.</p>
+                <p id="stats-keys" class="stats-keys">
+                    <span class="stats-by-mouse">Drag to slide, turn the wheel or pinch to zoom, press a bar for its agents. With the keyboard: the arrows, Shift and an arrow, + and −, Home, End and Enter.</span>
+                    <span class="stats-by-finger">Slide a finger sideways to move through time, pinch to zoom, tap a bar for its agents.</span>
+                </p>
                 <details class="stats-table">
                     <summary>Show as a table</summary>
                     <div class="stats-table-box">

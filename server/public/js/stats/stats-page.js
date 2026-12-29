@@ -232,7 +232,7 @@ export function startStatsPage(doc, window) {
     const address = addressBar(window, show);
     const others = otherCharts(window, el, (url) => read(window, url), zone);
     const strip = overviewStrip(el('overview'), el('strip'));
-    const time = timeline(window, { series: (view) => read(window, requestsOf(view, zone).series), moved, settled, offer: control.offer, pressed: () => moves.pressed() });
+    const time = timeline(window, { series: (view) => read(window, requestsOf(view, zone).series), moved, settled, landed, offer: control.offer, pressed: () => moves.pressed() });
     const drill = drillCard({ card: el('drill'), when: el('drill-when'), words: el('drill-words'), agents: el('drill-agents'), finer: el('drill-finer'), shut: el('drill-shut') }, {
         ask: (bucket) => read(window, bucketRequest(bucket, time.holding().step, time.holding().agents, zone)),
         rows: filter.counted,
@@ -352,6 +352,23 @@ export function startStatsPage(doc, window) {
         }
 
         loadAgents(requestsOf(view, zone).agents);
+    }
+
+    /**
+     * A read ahead has ended under a chart that lacked some of its buckets, its own view's read having failed: with all of them
+     * here it is that view, unless another has been asked for since. While a read is out its answer is what is drawn next.
+     */
+    function landed(whole) {
+        if (pending !== null) {
+            return;
+        }
+
+        if (whole && searchOf(control.view()) === searchOf(time.view())) {
+            drill.shut();
+            time.settle();
+        } else {
+            card.slide(time.chart());
+        }
     }
 
     function openBucket(bucket, x, band) {

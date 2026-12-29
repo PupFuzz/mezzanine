@@ -3862,6 +3862,20 @@ html:has(> .page-wall) {
     font-size: 13px;
 }
 
+.stats-by-finger {
+    display: none;
+}
+
+@media (pointer: coarse) {
+    .stats-by-mouse {
+        display: none;
+    }
+
+    .stats-by-finger {
+        display: inline;
+    }
+}
+
 .stats-plot {
     position: relative;
 }
