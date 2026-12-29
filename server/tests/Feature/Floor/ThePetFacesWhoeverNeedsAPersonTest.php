@@ -26,7 +26,7 @@ class ThePetFacesWhoeverNeedsAPersonTest extends TestCase
     public static function rooms(): array
     {
         $waiting = static fn (string $id, string $since): array => self::seat($id, ['render_state' => 'blocked', 'blocked_since' => $since]);
-        $stuck = static fn (string $id, string $since): array => self::seat($id, ['render_state' => 'stalled', 'activity' => ['last_received_at' => $since]]);
+        $stuck = static fn (string $id, string $since): array => self::seat($id, ['render_state' => 'stalled', 'stalled_since' => $since]);
 
         return [
             'nobody needs a person' => [[self::seat('left', ['render_state' => 'working']), self::seat('right', ['render_state' => 'idle'])], [], null],

@@ -4756,9 +4756,9 @@
             "harness_label": "claude-code/2.1.240"
            },
            "activity": {
-            "last_event_time": "2026-08-23T14:12:15.400Z",
-            "last_received_at": "2026-08-23T14:12:15.400Z",
-            "last_kind": "api.error"
+            "last_event_time": "2026-08-23T14:22:15.400Z",
+            "last_received_at": "2026-08-23T14:22:15.400Z",
+            "last_kind": "subagent.stop"
            },
            "delivery": {
             "last_receipt_at": "2026-08-23T14:23:14.201Z",

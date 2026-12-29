@@ -23,18 +23,18 @@ export function needsPerson(seat, confirmed) {
     return confirmed === true && (isAsking(seat) || isStuck(seat));
 }
 
-/** When the seat began to need a person: a comparison of the seats' own claims, never an age. One with no time comes last. */
-function neededSince(seat) {
-    return wireMs(isAsking(seat) ? seat.blocked_since : seat.activity?.last_received_at) ?? Infinity;
+/** When a seat that needs a person began to, as the wire sent it: the seat's own clock, so compared and never made an age. */
+export function neededSince(seat) {
+    return isAsking(seat) ? seat.blocked_since : seat.stalled_since;
 }
 
-/** The order the agents that need a person are listed in: asking before stuck, then the longest first, ties on the key. */
+/** The order the agents that need a person are listed in: asking before stuck, then the longest first, ties on the key. One with no time comes last. */
 function byNeed(a, b) {
     if (isAsking(a) !== isAsking(b)) {
         return isAsking(a) ? -1 : 1;
     }
 
-    const [sinceA, sinceB] = [neededSince(a), neededSince(b)];
+    const [sinceA, sinceB] = [a, b].map((seat) => wireMs(neededSince(seat)) ?? Infinity);
 
     if (sinceA !== sinceB) {
         return sinceA < sinceB ? -1 : 1;
