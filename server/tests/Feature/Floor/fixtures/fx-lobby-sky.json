@@ -40,6 +40,7 @@
                       "activity_state": "working",
                       "unknown_reason": null,
                       "api_error_type": null,
+                      "stalled_since": null,
                       "blocked_since": null,
                       "idle_since": null,
                       "action": {
@@ -143,6 +144,7 @@
                       "activity_state": "working",
                       "unknown_reason": null,
                       "api_error_type": null,
+                      "stalled_since": null,
                       "blocked_since": null,
                       "idle_since": null,
                       "action": {
@@ -235,6 +237,7 @@
                       "activity_state": "idle",
                       "unknown_reason": null,
                       "api_error_type": null,
+                      "stalled_since": null,
                       "blocked_since": null,
                       "idle_since": null,
                       "action": null,
@@ -315,6 +318,7 @@
                       "activity_state": "blocked",
                       "unknown_reason": null,
                       "api_error_type": null,
+                      "stalled_since": null,
                       "blocked_since": "2026-08-23T14:19:40.006Z",
                       "idle_since": null,
                       "action": null,
@@ -1183,6 +1187,7 @@
                       "activity_state": "working",
                       "unknown_reason": null,
                       "api_error_type": null,
+                      "stalled_since": null,
                       "blocked_since": null,
                       "idle_since": null,
                       "action": {
@@ -1286,6 +1291,7 @@
                       "activity_state": "working",
                       "unknown_reason": null,
                       "api_error_type": null,
+                      "stalled_since": null,
                       "blocked_since": null,
                       "idle_since": null,
                       "action": {
@@ -1378,6 +1384,7 @@
                       "activity_state": "idle",
                       "unknown_reason": null,
                       "api_error_type": null,
+                      "stalled_since": null,
                       "blocked_since": null,
                       "idle_since": null,
                       "action": null,
@@ -1458,6 +1465,7 @@
                       "activity_state": "blocked",
                       "unknown_reason": null,
                       "api_error_type": null,
+                      "stalled_since": null,
                       "blocked_since": "2026-08-23T14:19:40.006Z",
                       "idle_since": null,
                       "action": null,

@@ -70,10 +70,10 @@ class TheTabTitleCountsWhoNeedsAPersonTest extends TestCase
         'not current' => ['hidden' => true, 'pill' => '', 'count' => 0, 'list' => [], 'kept' => 0],
     ];
 
-    /** @var array<string, list<array{text: string, href: string|null}>> */
+    /** @var array<string, list<array{text: string, floor: string|null, href: string|null}>> */
     private const PLACES = [
-        'on a floor' => [['text' => self::PM[0], 'href' => self::PM[1]]],
-        'no layout' => [['text' => 'aimla-pm', 'href' => null]],
+        'on a floor' => [['text' => self::PM[0], 'floor' => 'The Burrow', 'href' => self::PM[1]]],
+        'no layout' => [['text' => 'aimla-pm', 'floor' => null, 'href' => null]],
     ];
 
     public function test_the_count_the_title_and_the_picture(): void
@@ -101,6 +101,8 @@ class TheTabTitleCountsWhoNeedsAPersonTest extends TestCase
                 [$module, 'pill.dataset.count = shown.length;', ''], 'headers: two of them'],
             'a floor nobody can name linked' => [
                 [$module, 'if (href === null) {', 'if (false) {'], 'headers: one of them, its floor unknown'],
+            'the floor left off an entry' => [
+                ['attention.js', 'floor: floor.name, ', ''], 'places: on a floor'],
             'the bound moved up' => [
                 ['status-strip.js', '< SILENCE_MS ?', '<= SILENCE_MS ?'], 'pictures: down, read 45 s old'],
             'live read off feedStatus() alone' => [

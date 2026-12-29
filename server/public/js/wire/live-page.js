@@ -33,6 +33,7 @@
 
 import { FleetClient } from './fleet-client.js';
 import { createAnimationLog } from './animation-log.js';
+import { personAlert } from './person-alert.js';
 
 /**
  * § 12's *A page's animation-log retention* — every page's bound, and the harness's never (§ 14 item 26).
@@ -56,8 +57,10 @@ function sessionLifetimeMs() {
 /**
  * @param {function(): Promise<void>} render the page's one render — called at most once at a time,
  *        and never dropped: a request made while one runs is honoured when it ends
- * @returns {{client: FleetClient, clock: {now: function(): number}, fetch: Function, requestRender: function(): void,
- *            log: object}} `log` the page's animation log (`wire/animation-log.js`), bounded by § 12
+ * @returns {{client: FleetClient, clock: {now: function(): number}, alert: {after: function(object, Array<object>): void},
+ *            fetch: Function, requestRender: function(): void, log: object}} `alert` the page's person alert
+ *            (`wire/person-alert.js`), told on every paint who needs a person; `log` its animation log
+ *            (`wire/animation-log.js`), bounded by § 12
  */
 export function livePage(render) {
     const clock = { now: () => Date.now() };
@@ -140,5 +143,16 @@ export function livePage(render) {
 
     const client = new FleetClient(pageFetch, PageEventSource, clock, timers, { sessionLifetimeMs: sessionLifetimeMs() });
 
-    return { client, clock, fetch: pageFetch, requestRender, log: createAnimationLog(ANIMATION_LOG_RETENTION) };
+    const alert = personAlert({
+        audio: window.AudioContext,
+        notifications: window.Notification,
+        storage: () => window.localStorage,
+        session: () => window.sessionStorage,
+        locks: navigator.locks,
+        clock,
+        doc: document,
+        view: window,
+    });
+
+    return { client, clock, alert, fetch: pageFetch, requestRender, log: createAnimationLog(ANIMATION_LOG_RETENTION) };
 }

@@ -191,7 +191,7 @@ export function startFloorPage(document, window, { renderer, route }) {
         return { width: box.clientWidth, height: box.clientHeight };
     }
 
-    const { client, clock, fetch: pageFetch, requestRender, log } = livePage(() => screen.render());
+    const { client, clock, alert, fetch: pageFetch, requestRender, log } = livePage(() => screen.render());
 
     /** § 4.4's URL shapes for this page and its route kind, the floor segment first and the seat's last. */
     function routeOf(floor, seat) {
@@ -506,13 +506,11 @@ export function startFloorPage(document, window, { renderer, route }) {
      */
     function paintAttention(frame) {
         const attention = attentionNow(client, clock.now());
+        const entries = attentionEntries(attention.needing, screen.floors(), (floor, seatId) => routeOf(floor.floor, seatId));
 
         paintHealth(frame, attention.picture);
-        writeAttention(
-            frame.floor === null ? servedTitle : `${frame.floor.name} · Mezzanine`,
-            attention.picture,
-            attentionEntries(attention.needing, screen.floors(), (floor, seatId) => routeOf(floor.floor, seatId)),
-        );
+        writeAttention(frame.floor === null ? servedTitle : `${frame.floor.name} · Mezzanine`, attention.picture, entries);
+        alert.after(attention, entries);
 
         return attention;
     }

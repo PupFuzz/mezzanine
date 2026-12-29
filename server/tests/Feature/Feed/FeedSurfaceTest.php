@@ -468,6 +468,83 @@ class FeedSurfaceTest extends FeedTestCase
     }
 
     /**
+     * § 8.2.1's `stalled_since`: the `event_time` of the `turn.end` that stalled the seat, on both REST surfaces and on
+     * the delta of each edge, and null on a seat that is not stalled.
+     */
+    public function test_stalled_since_dates_the_stall_and_rides_the_delta_both_ways(): void
+    {
+        [$start, $end] = $this->rateLimitedTurn();
+        $token = $this->readToken();
+
+        $this->deliver([$start]);
+        $this->fold();
+        $this->assertSame([null, null], $this->publishedStall($token));
+
+        $mark = $this->wire->mark();
+        $this->deliver([$end]);
+        $this->fold();
+
+        $this->assertSame('stalled', $this->state()->activity_state);
+        $this->assertSame([$end['event_time'], $end['event_time']], $this->publishedStall($token));
+        $this->assertSame([$end['event_time']], $this->stallPatches($mark));
+
+        $mark = $this->wire->mark();
+        $this->deliver([$this->event('turn.start', ['prompt_chars' => 9])]);
+        $this->fold();
+
+        $this->assertSame([null, null], $this->publishedStall($token));
+        $this->assertSame([null], $this->stallPatches($mark));
+    }
+
+    /** One stall has one `stalled_since` whatever else the agent does in it, and the next stall has another. */
+    public function test_stalled_since_stands_through_activity_and_moves_with_the_next_stall(): void
+    {
+        [, $first] = $stall = $this->rateLimitedTurn();
+        $token = $this->readToken();
+
+        $this->deliver($stall);
+        $this->fold();
+        $before = $this->state()->last_activity_received_at;
+
+        $mark = $this->wire->mark();
+        $this->deliver([$this->event('compaction.start', ['trigger' => 'auto', 'context_used_pct' => 92.5])]);
+        $this->deliver($this->cleanTurn('c9d4e1b2-7a33-4c55-8e21-9f04b7d3a610'));
+        $this->fold();
+
+        $this->assertNotSame($before, $this->state()->last_activity_received_at, 'the control: activity landed in the stall');
+        $this->assertSame([$first['event_time'], $first['event_time']], $this->publishedStall($token));
+        $this->assertSame([], $this->stallPatches($mark));
+
+        // Recovery and the next stall in ONE fold, as a client that missed the first one's end sees them.
+        [, $second] = $stall = $this->rateLimitedTurn();
+        $this->deliver($stall);
+        $this->fold();
+
+        $this->assertNotSame($first['event_time'], $second['event_time']);
+        $this->assertSame([$second['event_time'], $second['event_time']], $this->publishedStall($token));
+    }
+
+    /** @return array{?string, ?string} `stalled_since` as the seat response and the snapshot publish it */
+    private function publishedStall(string $token): array
+    {
+        return [
+            $this->asMachine($token, '/api/fleet/seats/'.self::SEAT)->assertOk()->json()['stalled_since'],
+            $this->asMachine($token, '/api/fleet/snapshot')->assertOk()->json('installs.0.seats.0')['stalled_since'],
+        ];
+    }
+
+    /** @return list<?string> `stalled_since` in each delta since the mark that carries it */
+    private function stallPatches(int $mark): array
+    {
+        $carrying = array_filter(
+            $this->wire->ofTypeFrom('seat.delta', $mark),
+            fn (array $d): bool => in_array('stalled_since', $d['payload']['changed'], true),
+        );
+
+        return array_values(array_map(fn (array $d): ?string => $d['payload']['patch']['stalled_since'], $carrying));
+    }
+
+    /**
      * ⛔ THE SAME DEFECT IN THE SWEEPER — card #7837's sibling audit, driven rather than reported.
      *
      * `Sweep::quiesce()` closes every open `calls` row and only then settles, and `subagents` /

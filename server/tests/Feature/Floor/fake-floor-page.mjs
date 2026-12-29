@@ -6,6 +6,7 @@
 
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { openStorages } from '../Support/fake-storage.mjs';
 import { Node as SvgNode } from './fake-svg-node.mjs';
 
 /** An element of the page: the painter probes' node, with the members the page's wiring reads beside them. */
@@ -77,6 +78,9 @@ export class Element extends SvgNode {
  */
 export function openPage({ page, root, http, resources }) {
     const home = new Element('a');
+    const bell = new Element('div');
+
+    openStorages();
 
     Object.assign(page.get('floor').dataset, root);
 
@@ -89,7 +93,7 @@ export function openPage({ page, root, http, resources }) {
         activeElement: null,
         documentElement: new Element('html'),
         getElementById: (id) => page.get(id) ?? null,
-        querySelector: (selector) => (selector === 'a.floor-home' ? home : null),
+        querySelector: (selector) => ({ 'a.floor-home': home, '[data-person-alert]': bell })[selector] ?? null,
         createElement: (name) => Object.assign(new Element(name), {
             // The page's text measurer: six px a character, whatever the font.
             getContext: () => ({ measureText: (text) => ({ width: text.length * 6 }) }),

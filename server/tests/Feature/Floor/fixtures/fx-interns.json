@@ -31,6 +31,7 @@
             "activity_state": "working",
             "unknown_reason": null,
             "api_error_type": null,
+            "stalled_since": null,
             "blocked_since": null,
             "idle_since": null,
             "action": {
@@ -152,6 +153,7 @@
                       "activity_state": "working",
                       "unknown_reason": null,
                       "api_error_type": null,
+                      "stalled_since": null,
                       "blocked_since": null,
                       "idle_since": null,
                       "action": {
@@ -362,6 +364,7 @@
           "activity_state": "working",
           "unknown_reason": null,
           "api_error_type": null,
+          "stalled_since": null,
           "blocked_since": null,
           "idle_since": null,
           "action": {
