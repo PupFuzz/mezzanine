@@ -850,10 +850,13 @@ export class FloorScreen {
         // card#12786 (§ 6.7 item 4): every restroom visitor, busy or idle, carries the restroom line from its walk out to its
         // walk home — none on a recall's walk home, which is no break. card#13521: each trip that carries a thought out
         // carries its return line home beside it (`thoughts()`), the painters switching at the walk home's first frame.
-        const held = this.#inFlight.current(now).map((fx) => (fx.animation_id === 'A10' && typeof fx.intern_key === 'string'
+        // § 6.6 item 4's *The chat*: two idle walkers at one corner's tables chat, read each render as `busy` is.
+        const inFlight = this.#inFlight.current(now);
+        const chats = plain.snack?.chats(inFlight) ?? new Map();
+        const held = inFlight.map((fx) => (fx.animation_id === 'A10' && typeof fx.intern_key === 'string'
             ? Object.freeze({ ...fx, held_activity: heldOf(fx) })
             : fx.animation_id === 'A25'
-                ? Object.freeze({ ...fx, ...(fx.leg_kind === 'snack' && walkers.get(fx.walker_key)?.busy === true ? plain.snack.thoughts(fx) : NO_THOUGHTS) })
+                ? Object.freeze({ ...fx, ...(fx.leg_kind === 'snack' && walkers.get(fx.walker_key)?.busy === true ? plain.snack.thoughts(fx) : NO_THOUGHTS), chats: chats.get(fx.walker_key) ?? [] })
                 : fx.animation_id === 'A26'
                     ? Object.freeze({ ...fx, ...(fx.leg_kind === 'restroom' ? plain.restroom.thoughts(fx) : NO_THOUGHTS) })
                     : fx));

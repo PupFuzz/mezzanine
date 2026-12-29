@@ -1869,7 +1869,7 @@ export function recipe(key, force) {
 // 1,280 × 800 reference viewport, where the approved sheet's eye was 1.5 CSS px in radius). EYE_K scales every
 // eye, lid and glint; BROW_K the brows' stroke and reach; MOUTH_K the mouth; all about the species' own face anchors, so
 // no species' face moves. `X` is the EXPRESSION the pose asks for (`EXPRESSIONS`): the lids' closure, where the eyes
-// look, how wide they are, and which brows and mouth override the key's own.
+// look, how wide they are, whether a `happy` key's shut eyes open to look, and which brows and mouth override the key's own.
 export const EYE_K = 1.5;
 export const BROW_K = 1.6;
 export const MOUTH_K = 1.3;
@@ -1881,7 +1881,7 @@ function eyesSvg(pen, F, style, X = {}) {
   const lid = X.lid ?? 0;                     // 0 open … 1 shut: the upper lid comes down over the eye by this share
   for (const side of [-1, 1]) {
     const x = 54 + side * F.es, y = F.y;
-    if (style === 'happy' && lid < 0.3) { out.push(`<path d="M${f(x - 4.2 * s)} ${f(y + 1.2 * s)}Q${f(x)} ${f(y - 4.8 * s)} ${f(x + 4.2 * s)} ${f(y + 1.2 * s)}" stroke="${EYE}" stroke-width="${f(2.2 * s)}" fill="none" stroke-linecap="round"/>`); continue; }
+    if (style === 'happy' && lid < 0.3 && !X.open) { out.push(`<path d="M${f(x - 4.2 * s)} ${f(y + 1.2 * s)}Q${f(x)} ${f(y - 4.8 * s)} ${f(x + 4.2 * s)} ${f(y + 1.2 * s)}" stroke="${EYE}" stroke-width="${f(2.2 * s)}" fill="none" stroke-linecap="round"/>`); continue; }
     // the eye's body — round, sparkle, bead or sleepy — then the pupil's highlight, the lid cut and the lash line
     const rx = style === 'bead' ? 3.1 * s : style === 'sparkle' ? 4.3 * s : 3.9 * s;
     const ry = style === 'bead' ? 3.1 * s : style === 'sparkle' ? 5.4 * s : 4.5 * s;
@@ -1958,6 +1958,10 @@ export const EXPRESSIONS = Object.freeze({
   attention: { wide: 1.18, brows: 'raised', mouth: 'call', marker: '!', hands: 'raised' },
   stalled: { lid: 0.45, brows: 'worried', mouth: 'frown', hands: 'cheeks' },
 });
+/** The ways a standing character's eyes can be turned: eighths of a turn from the viewer's right, clockwise on the screen. */
+export const GAZES = 8;
+/** How far a turned gaze moves the eyes' light, in eye units. */
+const GAZE_REACH = 1.2;
 /** A pose → its expression; `present` reads the glyph (one glyph, one face: the question's). */
 export function expressionOf(pose, glyph) {
   switch (pose) {
@@ -2327,19 +2331,23 @@ function worn(r, sp, A) {
 /**
  * One frame of one key, as a standalone SVG document.
  * @param {string} key the seat key, or an intern key `seat~<call_id>`
- * @param {{ phase?: 0|1|2, chibi?: boolean, species?: string, expression?: string, level?: 0|1|2|3, clear?: object[], laptop?: boolean, sway?: number }} [opt]
+ * @param {{ phase?: 0|1|2, chibi?: boolean, species?: string, expression?: string, level?: 0|1|2|3, clear?: object[], laptop?: boolean, sway?: number, gaze?: number }} [opt]
  *        phase 0 is the standing frame; `expression` a key of `EXPRESSIONS`, `neutral` when absent; for an expression
  *        with a marker, `level` its brightness (3, full, when absent) and `clear` the floor's clear rects
  *        (`floor/desk-layout.js`'s `characterOverdraw()`), without which a marker is refused — never drawn against guessed
  *        furniture (card#12444); `laptop` (the intern's laptop on its lap) and `sway` (a loop frame 0 .. INTERN_LOOP − 1
- *        of the typing sway) are the chibi frame's (card#12448)
+ *        of the typing sway) are the chibi frame's (card#12448); `gaze` (0 .. GAZES − 1) turns the eyes that way, over
+ *        whatever the expression's do
  * @returns {string}
  */
 export function frameDocument(key, opt = {}) {
   const phase = opt.phase ?? 0;
   if (![0, 1, 2].includes(phase)) throw new RangeError(`phase must be 0, 1 or 2, got ${phase}`);
-  const X = EXPRESSIONS[opt.expression ?? 'neutral'];
-  if (X === undefined) throw new RangeError(`no expression ${opt.expression}`);
+  const face = EXPRESSIONS[opt.expression ?? 'neutral'];
+  if (face === undefined) throw new RangeError(`no expression ${opt.expression}`);
+  if (opt.gaze !== undefined && !(Number.isInteger(opt.gaze) && opt.gaze >= 0 && opt.gaze < GAZES)) throw new RangeError(`gaze is 0..${GAZES - 1}, got ${opt.gaze}`);
+  const way = (opt.gaze * 2 * Math.PI) / GAZES;
+  const X = opt.gaze === undefined ? face : { ...face, open: true, look: { dx: GAZE_REACH * Math.cos(way), dy: GAZE_REACH * Math.sin(way) } };
   const level = opt.level ?? 3;
   if (![0, 1, 2, 3].includes(level)) throw new RangeError(`level must be 0, 1, 2 or 3, got ${level}`);
   if (opt.laptop && !opt.chibi) throw new RangeError('the laptop is the chibi frame\'s: a seat frame has no lap to put it on');
