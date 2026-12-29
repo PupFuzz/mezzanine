@@ -37,6 +37,8 @@ class TheHealthLineSaysNormalOnlyWhenItIsTest extends TestCase
         'the first read refused, the stream speaking' => ['Not current', 'Not current', ['refused'], []],
         'sweep stalled' => ['1 problem', '1 problem', ['sweep_stalled'], []],
         'sweep stalled, never run' => ['1 problem', '1 problem', ['sweep_stalled'], []],
+        'stats stalled' => ['1 problem', '1 problem', ['stats_stalled'], []],
+        'stats not started' => ['Live · stats collection has not started', 'Live', [], ['stats_not_started']],
         'fold stalled' => ['1 problem', '1 problem', ['fold_stalled'], []],
         'fold and sweep stalled' => ['2 problems', '2 problems', ['fold_stalled', 'sweep_stalled'], []],
         'page load' => ['Connecting…', 'Connecting…', [], []],
@@ -68,6 +70,7 @@ class TheHealthLineSaysNormalOnlyWhenItIsTest extends TestCase
         'reports stopped, none ever received' => ['none_reporting' => 'No agent is reporting. Either every agent has stopped, or reports are not reaching this server.'],
         'fold and sweep stalled' => ['fold_stalled' => self::FOLD_STALLED, 'sweep_stalled' => self::SWEEP_STALLED],
         'sweep stalled, never run' => ['sweep_stalled' => 'The idle-agent check has stopped. An agent that has died may still be shown as working.'],
+        'stats stalled' => ['stats_stalled' => 'Stats collection has stopped (last run 14:05:03). No history has been recorded since, and old reports are being kept until it resumes.'],
         'silent' => ['silent' => 'This page has heard nothing from the server since 14:31:05. What is shown is the last floor received.'],
         'silent, the stream heard last' => ['silent' => 'This page has heard nothing from the server since 14:31:25. What is shown is the last floor received.'],
         'silent, never read' => ['silent' => 'This page has not been able to read the floor yet.'],
@@ -76,13 +79,14 @@ class TheHealthLineSaysNormalOnlyWhenItIsTest extends TestCase
 
     /** The tone of every reading that has one, by case. */
     private const ROWS = [
-        'normal' => ['feed' => 'ok', 'store' => 'ok', 'derivation' => 'ok', 'sweep' => 'ok'],
-        'fold and sweep stalled' => ['feed' => 'ok', 'store' => 'ok', 'derivation' => 'problem', 'sweep' => 'problem'],
-        'page load, the stream speaking' => ['feed' => 'notice', 'store' => 'notice', 'derivation' => 'notice', 'sweep' => 'notice'],
-        'store unreadable' => ['feed' => 'problem', 'store' => 'problem', 'derivation' => 'notice', 'sweep' => 'notice'],
-        'the first read refused, the stream speaking' => ['feed' => 'problem', 'store' => 'notice', 'derivation' => 'notice', 'sweep' => 'notice'],
-        'feed down, just read' => ['feed' => 'notice', 'store' => 'ok', 'derivation' => 'ok', 'sweep' => 'ok'],
-        'an unknown value' => ['feed' => 'ok', 'store' => 'ok', 'derivation' => 'notice', 'sweep' => 'ok'],
+        'normal' => ['feed' => 'ok', 'store' => 'ok', 'derivation' => 'ok', 'sweep' => 'ok', 'stats' => 'ok'],
+        'fold and sweep stalled' => ['feed' => 'ok', 'store' => 'ok', 'derivation' => 'problem', 'sweep' => 'problem', 'stats' => 'ok'],
+        'stats stalled' => ['feed' => 'ok', 'store' => 'ok', 'derivation' => 'ok', 'sweep' => 'ok', 'stats' => 'problem'],
+        'page load, the stream speaking' => ['feed' => 'notice', 'store' => 'notice', 'derivation' => 'notice', 'sweep' => 'notice', 'stats' => 'notice'],
+        'store unreadable' => ['feed' => 'problem', 'store' => 'problem', 'derivation' => 'notice', 'sweep' => 'notice', 'stats' => 'notice'],
+        'the first read refused, the stream speaking' => ['feed' => 'problem', 'store' => 'notice', 'derivation' => 'notice', 'sweep' => 'notice', 'stats' => 'notice'],
+        'feed down, just read' => ['feed' => 'notice', 'store' => 'ok', 'derivation' => 'ok', 'sweep' => 'ok', 'stats' => 'ok'],
+        'an unknown value' => ['feed' => 'ok', 'store' => 'ok', 'derivation' => 'notice', 'sweep' => 'ok', 'stats' => 'ok'],
     ];
 
     public function test_the_line_says_what_each_state_of_the_page_deserves(): void
@@ -101,6 +105,7 @@ class TheHealthLineSaysNormalOnlyWhenItIsTest extends TestCase
                 self::liveReadOffTheFeedAlone(),
                 'the first read refused, the stream speaking'],
             'a stalled sweep a notice' => [[$module, "tone: 'problem', id: 'sweep_stalled'", "tone: 'notice', id: 'sweep_stalled'"], 'sweep stalled'],
+            'stopped stats a notice' => [[$module, "tone: 'problem', id: 'stats_stalled'", "tone: 'notice', id: 'stats_stalled'"], 'stats stalled'],
             'a stalled fold a notice' => [[$module, "tone: 'problem', id: 'fold_stalled'", "tone: 'notice', id: 'fold_stalled'"], 'fold stalled'],
             'the indicators evaluated while connecting' => [
                 [$module, "const current = state === 'live' || state === 'polling';", "const current = state !== 'not_current';"], 'page load, the stream speaking'],
@@ -157,7 +162,7 @@ class TheHealthLineSaysNormalOnlyWhenItIsTest extends TestCase
             $this->assertSame('1 problem', $health['pill'], $path);
             $this->assertSame('1 problem', $health['word'], $path);
             $this->assertSame([self::SWEEP_STALLED], $health['problems'], $path);
-            $this->assertSame(['pill' => 'problem', 'feed' => 'notice', 'store' => 'ok', 'derivation' => 'notice', 'sweep' => 'problem'], $health['tones'], $path);
+            $this->assertSame(['pill' => 'problem', 'feed' => 'notice', 'store' => 'ok', 'derivation' => 'notice', 'sweep' => 'problem', 'stats' => 'ok'], $health['tones'], $path);
             $this->assertSame('last read 14:23:14', $health['last_read'], $path);
             $this->assertSame('showing 4 of 5 desks — one desk could not be read', $health['discrepancy'], $path);
         }
@@ -215,7 +220,7 @@ class TheHealthLineSaysNormalOnlyWhenItIsTest extends TestCase
     {
         $cases = [];
 
-        foreach (['db', 'fold', 'sweep'] as $field) {
+        foreach (['db', 'fold', 'sweep', 'stats'] as $field) {
             $this->assertSame(1, preg_match('/^\| `'.$field.'` \| enum \| no \| ((?:`[a-z_]+`(?: \([^)]*\))?(?: · )?)+)/m', $md, $row), "§ 8.2.4 has no {$field} row this test can read");
             preg_match_all('/`([a-z_]+)`(?: \(|(?= · | — |,|$))/', $row[1], $values);
             $this->assertContains('ok', $values[1], "§ 8.2.4's {$field} row did not parse to its values");
@@ -289,6 +294,8 @@ class TheHealthLineSaysNormalOnlyWhenItIsTest extends TestCase
             'the first read refused, the stream speaking' => $this->given($unread + $refusal, $stalledSweep, ['last_read' => null]),
             'sweep stalled' => $this->given([], $stalledSweep),
             'sweep stalled, never run' => $this->given([], ['sweep' => 'stalled', 'sweep_last_run_at' => null]),
+            'stats stalled' => $this->given([], ['stats' => 'stalled', 'stats_last_run_at' => '2026-08-23T14:05:03.000Z']),
+            'stats not started' => $this->given([], ['stats' => 'not_started', 'stats_last_run_at' => null]),
             'fold stalled' => $this->given([], ['fold' => 'stalled']),
             'fold and sweep stalled' => $this->given([], ['fold' => 'stalled'] + $stalledSweep),
             'page load' => $this->given($unread + ['last_message' => null], null, ['last_read' => null, 'now_ms' => null]),
@@ -332,7 +339,8 @@ class TheHealthLineSaysNormalOnlyWhenItIsTest extends TestCase
                 'signed_out' => null, 'reload_required' => false, 'applied' => true, 'resyncs' => 0,
             ],
             'fleet' => $fleet === null ? null : $fleet + [
-                'db' => 'ok', 'fold' => 'ok', 'sweep' => 'ok', 'sweep_last_run_at' => self::READ, 'ingest_last_receipt_at' => self::READ,
+                'db' => 'ok', 'fold' => 'ok', 'sweep' => 'ok', 'sweep_last_run_at' => self::READ,
+                'stats' => 'ok', 'stats_last_run_at' => self::READ, 'ingest_last_receipt_at' => self::READ,
                 'max_fold_lag_ms' => 0, 'seats_total' => 16, 'seats_live' => 14,
             ],
             'last_read' => self::READ,

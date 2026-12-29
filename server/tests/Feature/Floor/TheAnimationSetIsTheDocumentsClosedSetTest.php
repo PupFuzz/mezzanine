@@ -73,11 +73,7 @@ class TheAnimationSetIsTheDocumentsClosedSetTest extends TestCase
 
         // A CONTROL ON THE WALK FIRST: an empty parse makes every assertion below vacuous.
         $this->assertNotSame([], $document, '§ 6.2\'s table did not parse — the population is unread');
-        $this->assertSame(
-            array_map(static fn (int $n): string => "A{$n}", range(1, count($document))),
-            array_keys($document),
-            '§ 6.2\'s ids did not parse as a contiguous A1…An in table order',
-        );
+        $this->assertIdsRunInOrder(array_keys($document));
 
         $this->assertSame([], array_diff(array_keys($document), array_keys($shipped)),
             'a § 6.2 row has no entry in the shipped animation set — a row nobody draws');
@@ -207,7 +203,7 @@ class TheAnimationSetIsTheDocumentsClosedSetTest extends TestCase
 
         $this->assertSame(array_keys($document), array_keys($shipped['fired_by']),
             'the set\'s FIRED_BY is not total over § 6.2\'s rows');
-        $this->assertSame([], array_diff(array_values($shipped['fired_by']), ['delta', 'heartbeat', 'desk', 'slot', 'coord', 'retired']),
+        $this->assertSame([], array_diff(array_values($shipped['fired_by']), ['delta', 'heartbeat', 'desk', 'room', 'slot', 'coord', 'retired']),
             'FIRED_BY names a trigger class this test does not know about');
 
         // ⛔ `retired` IS A DEDICATED, EXPLICIT STATUS (card#12239, the seat's ruling): the rows FIRED_BY
@@ -225,19 +221,23 @@ class TheAnimationSetIsTheDocumentsClosedSetTest extends TestCase
             '§ 11\'s two seatless rows are not the two the set fires on the heartbeat');
         $this->assertSame('feed.heartbeat', $shipped['heartbeat']);
 
-        // Every `desk` row is a held row of § 6.2, and every held row is a `desk` row: a held row is
+        // Every `desk` row is a held row of § 6.2, and every held row but the room's is a `desk` row: a held row is
         // held by the seat object the desk model reads, whether its condition names a `render_state`
         // (A3, A4, A6, A7, A8, A9, A15 — the desk's own) or the side table (A23, card#12448, held
         // beside it under `INTERNS`'s derived key). The two populations are one, derived from the
         // table rather than paired by hand. The desk's own are held to its state→row map below.
         $deskRows = array_keys(array_filter($shipped['fired_by'], static fn (string $by): bool => $by === 'desk'));
-        $fromDocument = array_keys(array_filter($document, static fn (array $row): bool => $row['class'] === 'held'));
+        $room = $this->documentRoomRow();
+        $this->assertNotNull($room, '§ 6.2 carries no room row in the form this check reads');
+        $this->assertSame([$room[0]], array_keys(array_filter($shipped['fired_by'], static fn (string $by): bool => $by === 'room')),
+            'the rows the set says a room holds are not § 6.2\'s row keyed `<install_id>~pet`');
+        $fromDocument = array_values(array_diff(array_keys(array_filter($document, static fn (array $row): bool => $row['class'] === 'held')), [$room[0]]));
 
         sort($deskRows);
         sort($fromDocument);
 
         $this->assertSame($fromDocument, $deskRows,
-            'the rows the set says a desk holds are not § 6.2\'s held rows');
+            'the rows the set says a desk holds are not § 6.2\'s held rows less the room\'s');
 
         // Every `delta` row names the `changed[]` member its own § 6.2 row is gated on.
         foreach ($shipped['delta_row_drivers'] as $id => $member) {
@@ -408,7 +408,8 @@ class TheAnimationSetIsTheDocumentsClosedSetTest extends TestCase
      *
      * ⚠ THE OTHER TRANSITIONS ARE THE WALK NOTE's EDGES: staffed → empty is A2 at the `stale` edge as at the
      * `offline` one, empty → staffed is A1 from either, and an edge between two values of one side —
-     * `stale → offline`, `working → idle` — or into an unrecognised value fires neither.
+     * `stale → offline`, `working → idle` — or into an unrecognised value fires neither. A28 is either's on the lobby, so in
+     * the whole set, which this drives, it fires beside each.
      */
     public function test_a_retirement_is_not_also_an_arrival(): void
     {
@@ -420,12 +421,12 @@ class TheAnimationSetIsTheDocumentsClosedSetTest extends TestCase
             '§ 6.2\'s A2 row no longer states its exclusion of A13');
 
         $transitions = [
-            'offline->working' => ['offline', 'working', ['A1']],
-            'stale->working' => ['stale', 'working', ['A1']],
+            'offline->working' => ['offline', 'working', ['A1', 'A28']],
+            'stale->working' => ['stale', 'working', ['A1', 'A28']],
             'offline->retired' => ['offline', 'retired', ['A13']],
             'working->retired' => ['working', 'retired', ['A13']],
-            'working->offline' => ['working', 'offline', ['A2']],
-            'working->stale' => ['working', 'stale', ['A2']],
+            'working->offline' => ['working', 'offline', ['A2', 'A28']],
+            'working->stale' => ['working', 'stale', ['A2', 'A28']],
             'stale->offline' => ['stale', 'offline', []],
             'offline->offline' => ['offline', 'offline', []],
             'working->idle' => ['working', 'idle', []],
@@ -445,12 +446,12 @@ class TheAnimationSetIsTheDocumentsClosedSetTest extends TestCase
         // control can fail by running unmodified code.
         $unexcluded = $this->plantedSet('emptyChair(before.render_state) && staffed(after.render_state)', 'emptyChair(before.render_state) && !emptyChair(after.render_state)');
 
-        $this->assertSame(['A1', 'A13'], $this->rowsFiredBy('offline', 'retired', $unexcluded),
+        $this->assertSame(['A1', 'A13', 'A28'], $this->rowsFiredBy('offline', 'retired', $unexcluded),
             'the control did not bite: A1\'s staffed side was read as not empty and a retirement still fired one row');
 
         $complement = $this->plantedSet('staffed(before.render_state) && emptyChair(after.render_state)', 'staffed(before.render_state) && !staffed(after.render_state)');
 
-        $this->assertSame(['A2', 'A13'], $this->rowsFiredBy('working', 'retired', $complement),
+        $this->assertSame(['A2', 'A13', 'A28'], $this->rowsFiredBy('working', 'retired', $complement),
             'the control did not bite: A2\'s empty chair was read as not staffed and a retirement still fired one row');
     }
 

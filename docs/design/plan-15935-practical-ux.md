@@ -139,7 +139,8 @@ module, defines no predicate and writes no title.
 **A third tier, *worth a look*, is flagged and never counted:** `link_state === 'live'` and
 (`context.used_pct >= 80`, or `longest_open_call.started_received_at` is 10 minutes or more before
 the corrected clock). These are the lobby's existing parts (b) and (c), with its thresholds
-(`lobby-model.js:88-90`) and its candidate filter (`contextCandidates()`).
+(`CONTEXT_ATTENTION_PCT` in `wire/context-gauge.js`, `LONG_CALL_MS` in `lobby-model.js`) and its candidate filter
+(`contextCandidates()`).
 
 Rules that keep it honest:
 
@@ -164,7 +165,7 @@ Rules that keep it honest:
 
 **Order on the roster.** *Needs you* first, earliest `blocked_since` first (a comparison of the
 seats' own claims, as `attention()` does it, never an age). Then *stuck*, earliest
-`activity.last_received_at` first. Then every other agent in the floor's desk order, which does not
+`stalled_since` first. Then every other agent in the floor's desk order, which does not
 change as agents start and finish, so rows do not jump about. Ties break on the seat's key.
 
 ### 3.2 Is this picture current — three states
@@ -700,8 +701,8 @@ F11), and *there is no retirement block*.
 Desktop: the card stands where the panel does, docked right inside the stage, 440 px wide, the
 window's height less 24 px, scrolling inside. The picture is 92 × 100 px. With the roster docked
 beside the floor, the card covers the roster's column rather than the floor. Phone: a sheet from the
-bottom, at most 60 % of the window's height: one of 85 % would cover the whole of § 10's drawing, and no
-desk could be brought into view above it.
+bottom, at most 60 % of the window's height: one of 85 % would leave about 127 px of § 10's drawing
+on a phone 844 px high, a thin strip to bring a desk into; 60 % leaves 338.
 
 ### 6.5 Data
 
@@ -957,8 +958,9 @@ that cannot work (§ 14).
 
 ### 8.3 Layout
 
-Header 56 px, wrapping to a second row under 600 px. Nav items are 34 px pills; under 700 px they
-show icons with their names as accessible names. The account menu is 270 px wide, right-aligned.
+Header 56 px, wrapping to a second row where its parts do not fit on one. Nav items are 34 px pills; under
+700 px they keep their words and stand 44 px high on a row of their own under the rest of the header. The
+account menu is 270 px wide, right-aligned.
 
 ### 8.4 Data, accessibility, performance
 

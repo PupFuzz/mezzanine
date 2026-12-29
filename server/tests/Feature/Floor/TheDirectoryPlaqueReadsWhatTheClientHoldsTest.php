@@ -56,14 +56,17 @@ class TheDirectoryPlaqueReadsWhatTheClientHoldsTest extends TestCase
         'const opened = wireMs(seat.action?.started_received_at);'];
 
     /** RED — the attention line keyed on `activity_state`. */
-    private const KEYED_ON_ACTIVITY = [self::MODEL,
-        'const blocked = seats.filter((seat) => isAsking(seat));',
-        "const blocked = seats.filter((seat) => seat.activity_state === 'blocked');"];
+    private const KEYED_ON_ACTIVITY = ['../wire/needs-person.js',
+        "seat.render_state === 'blocked'",
+        "seat.activity_state === 'blocked'"];
+
+    /** RED — the longest stall found by the last thing each agent did. */
+    private const STALL_BY_LAST_ACTIVITY = ['../wire/needs-person.js', ': seat.stalled_since', ': seat.activity.last_received_at'];
 
     /** RED — the earliest `blocked_since` rendered as an age. */
     private const BLOCKED_AS_AGE = [self::MODEL,
-        "parts.push(line('blocked', waiting, needsYouLine(waiting)));",
-        "parts.push(line('blocked', waiting, `waiting for \${quietAgeLine({ last_received_at: waiting.blocked_since }, nowMs)}`));"];
+        "parts.push(line('blocked', needing, needsYouLine(needing)));",
+        "parts.push(line('blocked', needing, `waiting for \${quietAgeLine({ last_received_at: needing.blocked_since }, nowMs)}`));"];
 
     /** RED — cards counted as seats with a `task`. */
     private const CARDS_AS_TASKS = [self::MODEL,
@@ -301,6 +304,13 @@ class TheDirectoryPlaqueReadsWhatTheClientHoldsTest extends TestCase
         $this->assertNotSame([], $this->attentionDefects('lobby_stalled', $result), 'the ring RED did not bite');
     }
 
+    public function test_red_a_stall_dated_by_the_agents_last_activity_is_caught(): void
+    {
+        $result = $this->replay('lobby_stalled', $this->mutatedModules(self::STALL_BY_LAST_ACTIVITY));
+
+        $this->assertNotSame([], $this->attentionDefects('lobby_stalled', $result), 'the stall-by-last-activity RED did not bite');
+    }
+
     public function test_red_an_all_quiet_string_is_caught(): void
     {
         $result = $this->replay('lobby_attention_quiet', $this->mutatedModules(self::ALL_QUIET));
@@ -462,10 +472,10 @@ class TheDirectoryPlaqueReadsWhatTheClientHoldsTest extends TestCase
                 $s = $earliest($blocked, fn (array $s): int => $this->ms($s['blocked_since']));
                 $want[] = ['blocked', $name($s).' — '.$glance['blocked'].' since '.gmdate('H:i', intdiv($this->ms($s['blocked_since']), 1000))];
             } else {
-                $stalled = array_filter($seats, static fn (array $s): bool => $s['render_state'] === 'stalled' && $s['activity']['last_received_at'] !== null);
+                $stalled = array_filter($seats, static fn (array $s): bool => $s['render_state'] === 'stalled');
 
                 if ($stalled !== []) {
-                    $s = $earliest($stalled, fn (array $s): int => $this->ms($s['activity']['last_received_at']));
+                    $s = $earliest($stalled, fn (array $s): int => $this->ms($s['stalled_since']));
                     $quiet = $this->wording('quiet age', $this->formatDurations([($now - $this->ms($s['activity']['last_received_at'])) / 1000])[0]);
                     $want[] = ['stalled', $name($s).' — '.$glance['stalled'].' — '.$this->errorPhrase($s['api_error_type']).' — '.$quiet];
                 }

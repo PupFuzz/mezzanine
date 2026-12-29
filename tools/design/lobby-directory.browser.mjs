@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// THE LOBBY's DIRECTORY AND ITS BUILDING LINE — WHERE THEY STAND, HOW TALL, THEIR TEXT'S SIZE, LINES, TOUCH AND CONTRAST —
+// THE LOBBY's DIRECTORY, ITS BUILDING LINE AND ITS NOTICES — WHERE THEY STAND, HOW TALL, THEIR TEXT'S SIZE, LINES, TOUCH AND CONTRAST —
 // MEASURED ON A RENDER. The contract this holds is `docs/design/FLOOR.md` § 4.1's directory claims; this header states only
 // what this tool checks and how. Node, no dependencies, no network beyond 127.0.0.1 — but a real browser, because where a
 // column stands, the size a glyph is drawn at under two nested transforms, where a box lands under the camera, whether a
@@ -37,6 +37,9 @@
 //   **touch** (every run) — the COMPUTED `touch-action` of the surface, `none` with the line on the board; and of the surface
 //   otherwise and of the list always, neither `none` nor `pan-y` (each refused by name) and allowing the browser's pinch-zoom.
 //   Synthetic pointers bypass `touch-action`, so this reads the property, never a finger.
+//   **notices** (drawn runs) — six notes stand where this tool derives on its own that they must (`owedNotices()`): on the
+//   notice board's rectangle under the camera, their text at its share, all inside the face; or under the room and unscaled. A
+//   note is cut only on the board, and only in the run whose names are the longest an agent and a floor may have.
 //   **tap** (drawn runs) — every plaque link's box is at least 24 × 24 CSS px (WCAG 2.2 SC 2.5.8).
 //   **undrawn** (un-drawn runs) — the line carries `data-home="flow"` — with script disabled, from the markup alone — and the
 //   placeholders' text meets the contrast check on the page's own ground.
@@ -85,7 +88,7 @@ const PLANTS = {
   contrast: { edits: css('    --lobby-plaque-ink: #3b2f2a;', '    --lobby-plaque-ink: #e9dccd;') },
   "contrast (the board's words on the bare board)": { check: 'contrast', edits: css('    background: var(--lobby-sign);\n    color: var(--ink);', '    color: var(--ink);') },
   size: { edits: js('            transform: drawn ? `scale(var(--lobby-scale, 1)) scale(${text})` : \'\',', "            transform: '',") },
-  'size (the text never shrunk on a small board)': { check: 'size', edits: js('onBoard ? boardText(surface, rem, scene) : null', 'onBoard ? 1 : null') },
+  'size (the text never shrunk on a small board)': { check: 'size', edits: js('onBoard ? boardText(surface, rem, scene, board) : null', 'onBoard ? 1 : null') },
   board: { edits: js('            left: drawn ? `${rect.x}px` : \'\',', '            left: drawn ? `${rect.x + 60}px` : \'\',') },
   "board (the floor raised to the page's own size)": { check: 'board', edits: js('export const TEXT_FLOOR = 0.6;', 'export const TEXT_FLOOR = 1;') },
   'dock (the floor set to nothing)': { check: 'dock', edits: js('export const TEXT_FLOOR = 0.6;', 'export const TEXT_FLOOR = 0;') },
@@ -95,13 +98,17 @@ const PLANTS = {
   'flow (the directory no taller than the window)': { check: 'flow', edits: css('.lobby .lobby-plaques {', '.lobby .lobby-plaques {\n    max-height: 60vh;\n    overflow-y: auto;') },
   'flow (a floor left out)': { check: 'flow', edits: js('...summary.floors.map((plaque, i) =>', '...summary.floors.slice(0, 11).map((plaque, i) =>') },
   'touch (touch-action: none on the list)': { check: 'touch', edits: css('.lobby .lobby-plaques {', '.lobby .lobby-plaques {\n    touch-action: none;') },
-  'touch (pan-y on the surface off the board)': { check: 'touch', edits: js("onBoard ? 'none' : 'auto'", "onBoard ? 'none' : 'pan-y'") },
-  "touch (the board's surface left to the browser)": { check: 'touch', edits: js("onBoard ? 'none' : 'auto'", "'auto'") },
+  'touch (pan-y on the surface off the board)': { check: 'touch', edits: js("anyOnBoard ? 'none' : 'auto'", "anyOnBoard ? 'none' : 'pan-y'") },
+  "touch (the board's surface left to the browser)": { check: 'touch', edits: js("anyOnBoard ? 'none' : 'auto'", "'auto'") },
+  'notices (held to the line\'s bound)': { check: 'notices', edits: js('NOTICE_FACE = Object.freeze({ w: 16, h: 29 })', 'NOTICE_FACE = BOARD_FACE') },
+  'notices (six long notes taller than the board)': { check: 'notices', edits: css('    -webkit-line-clamp: 3;\n    overflow: hidden;', '    overflow: visible;') },
+  'notices (cut at two lines)': { check: 'notices', edits: css('    -webkit-line-clamp: 3;', '    -webkit-line-clamp: 2;') },
+  'notices (the last 24 hours cut at four lines)': { check: 'notices', edits: css('    -webkit-line-clamp: 5;', '    -webkit-line-clamp: 4;') },
   "tap (a link's minimum height removed)": { check: 'tap', edits: css('    min-width: 24px;\n    min-height: 24px;\n', '    min-width: 24px;\n    font-size: 14px;\n') },
   'undrawn (the placeholders in the plaque\'s ink)': { check: 'undrawn', edits: css('.lobby .lobby-directory {', '.lobby .lobby-directory {\n    color: var(--lobby-plaque-ink);') },
   'undrawn (the markup\'s data-home="flow" removed)': { check: 'undrawn', edits: [{ file: ['blade'], anchor: '<div id="lobby-line" data-home="flow">', replacement: '<div id="lobby-line">' }] },
   'transition (the ResizeObserver on the 1rem probe removed)': { check: 'transition', edits: js('    new win.ResizeObserver(() => place()).observe(probe);\n', '') },
-  "transition (the entry's surface rewrite skipped)": { check: 'transition', edits: js("        building.style.touchAction = onBoard ? 'none' : 'auto';\n", '') },
+  "transition (the entry's surface rewrite skipped)": { check: 'transition', edits: js("        building.style.touchAction = anyOnBoard ? 'none' : 'auto';\n", '') },
   clip: { edits: css('.lobby .lobby-plaque-row {\n    display: flex;\n    flex-wrap: wrap;', '.lobby .lobby-plaque-row {\n    white-space: nowrap;\n    text-overflow: ellipsis;\n    display: flex;') },
   "clip (the line's words too large for the board)": { check: 'clip', edits: css('    font-size: 1.5rem;\n    line-height: 1.15;', '    font-size: 5rem;\n    line-height: 1.15;') },
 };
@@ -162,6 +169,8 @@ const SCRIPT = `
 import { lobbyScene, surfaceStyle } from './js/lobby/building-scene.js';
 import { roomDrawing } from './js/lobby/building-paint.js';
 import { chipSpans, dockingEntry, renderDirectory, showDirectory } from './js/lobby/directory.js';
+import { renderNoticeBoard } from './js/lobby/notice-board.js';
+import { headlines } from './js/lobby/headlines.js';
 import { discrepancyNotice, lobbyModel, needPersonLine } from './js/lobby/lobby-model.js';
 import { createCamera, frameOn, zoomStep } from './js/wire/camera.js';
 window.__ran = true;
@@ -171,7 +180,7 @@ const el = (id) => document.getElementById(id);
 const say = (id, text) => { el(id).textContent = text ?? ''; el(id).hidden = (text ?? null) === null; };
 const building = el('lobby-building');
 const layer = el('lobby-room');
-const dock = dockingEntry(window, document, { building, layer, box: el('lobby-line'), scene });
+const dock = dockingEntry(window, document, { building, layer, line: el('lobby-line'), notices: el('lobby-board'), scene });
 const answer = await (await fetch('/data.json?' + q)).json();
 if (answer.snapshot === null) {
   // A fetch that answers no snapshot: no room is drawn, and the placeholders stand where the markup put them.
@@ -188,6 +197,13 @@ if (answer.snapshot === null) {
   el('lobby-chips').hidden = false;
   say('lobby-reporting', summary.building_line.reporting);
   say('lobby-stamp', summary.stamp);
+  // One agent and one floor that give the board its fullest six notes, under ordinary names or the longest there may be.
+  const long = q.get('names') === 'long';
+  const seat = { install_id: 'noted', seat_id: long ? 'quartermaster-'.repeat(4).slice(0, 48) : 'mezzanine-solo', link_state: 'live', blocked_since: snapshot.server_time,
+    render_state: 'working', subagents_open: 12, context: { used_pct: 91.2 }, longest_open_call: { tool_name: 'Bash', started_received_at: new Date(now - 760000).toISOString() } };
+  const floor = { name: long ? 'The Observatory Reading Room And '.repeat(2).slice(0, 64) : 'The Greenhouse', rooms: [{ install_id: 'noted' }] };
+  renderNoticeBoard(document, el('lobby-notices'), headlines([seat, { ...seat, seat_id: seat.seat_id.slice(0, -1) + 'z', render_state: 'blocked', context: null, longest_open_call: null }], [floor], now, { since_ms: now, turns: 127, arrived: 12, left: 11 },
+    { window_hours: 24, turns_finished: { total: 1204, most: { seat_id: seat.seat_id, turns: 187 } }, requests_answered: { total: 24, longest_open_ms: 40080000 } }));
   say('lobby-discrepancy', held === null ? null : discrepancyNotice(held, snapshot.fleet.seats_total));
   Object.assign(building.style, surfaceStyle(scene));
   Object.assign(layer.style, { position: 'relative', width: scene.extent.w + 'px', height: scene.extent.h + 'px', transformOrigin: '0 0' });
@@ -240,13 +256,15 @@ const READ = `(() => {
   const surface = building.getBoundingClientRect();
   const box = document.getElementById('lobby-line');
   const face = box.firstElementChild;
+  const note = document.getElementById('lobby-board');
+  const noteFace = note.firstElementChild;
   const directory = document.querySelector('.lobby-directory');
   const list = document.getElementById('lobby-floors');
   const texts = [];
   const scale = face.getBoundingClientRect().width / face.offsetWidth;
   // Each TEXT NODE on its own — its own rects (a range's), in its parent's colour — so a link's numeral, a span of its
   // own in another ink, is never measured in the link's.
-  for (const root of [face, directory]) {
+  for (const root of [face, noteFace, directory]) {
     const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     for (let n = walk.nextNode(); n !== null; n = walk.nextNode()) {
       if (n.textContent.trim() === '' || n.parentElement.closest('[hidden]') !== null) continue;
@@ -263,7 +281,7 @@ const READ = `(() => {
         clip.right = Math.min(clip.right, ar.right); clip.bottom = Math.min(clip.bottom, ar.bottom);
       }
       const line = root === face;
-      texts.push({ line, text: n.textContent.trim().slice(0, 60), px: parseFloat(cs.fontSize) * (line ? scale : 1), rem: n.parentElement.id === 'lobby-counts' && box.getAttribute('data-home') === 'board' ? 1.5 : 1, color: cs.color,
+      texts.push({ line, note: root === noteFace, text: n.textContent.trim().slice(0, 60), px: parseFloat(cs.fontSize) * (line ? scale : root === noteFace ? noteFace.getBoundingClientRect().width / noteFace.offsetWidth : 1), rem: n.parentElement.id === 'lobby-counts' && box.getAttribute('data-home') === 'board' ? 1.5 : 1, color: cs.color,
         rects: [...range.getClientRects()].map((r) => ({ l: Math.ceil(Math.max(r.left, clip.left)), t: Math.ceil(Math.max(r.top, clip.top)), r: Math.floor(Math.min(r.right, clip.right)), b: Math.floor(Math.min(r.bottom, clip.bottom)) })).filter((r) => r.r > r.l && r.b > r.t) });
     }
   }
@@ -282,8 +300,15 @@ const READ = `(() => {
     const tall = (cs.overflowY === 'hidden' || cs.overflowY === 'clip' || e === face) && e.scrollHeight > e.clientHeight + 1;
     if (e !== box && (wide || tall)) cut.push({ el: e.id ? '#' + e.id : (e.className || e.tagName), text: e.textContent.trim().replace(/\\s+/g, ' ').slice(0, 70), sw: e.scrollWidth, cw: e.clientWidth, sh: e.scrollHeight, ch: e.clientHeight });
   }
+  const items = [...note.querySelectorAll('li')];
+  const at = { x: 1196, y: 181, w: 234, h: 425 };
+  const notices = { home: note.getAttribute('data-home'), inLayer: note.parentElement === layer, box: rect(note.getBoundingClientRect()), face: rect(noteFace.getBoundingClientRect()),
+    expected: cam === null ? null : { l: surface.left + (at.x - cam.x) * cam.zoom, t: surface.top + (at.y - cam.y) * cam.zoom, w: at.w * cam.zoom, h: at.h * cam.zoom },
+    px: items.map((li) => parseFloat(getComputedStyle(li).fontSize) * noteFace.getBoundingClientRect().width / noteFace.offsetWidth),
+    count: items.length, over: noteFace.scrollHeight - noteFace.clientHeight, last: items.at(-1)?.getBoundingClientRect().bottom ?? null,
+    cut: items.filter((li) => li.scrollHeight > li.clientHeight + 1).map((li) => li.textContent) };
   const ta = (e) => getComputedStyle(e).touchAction;
-  const read = { texts, box: rect(box.getBoundingClientRect()), face: rect(face.getBoundingClientRect()), expected, held, cut,
+  const read = { notices, texts, box: rect(box.getBoundingClientRect()), face: rect(face.getBoundingClientRect()), expected, held, cut,
     directory: rect(directory.getBoundingClientRect()), column: rect(building.parentElement.getBoundingClientRect()), columns: rect(document.querySelector('.lobby-columns').getBoundingClientRect()),
     plaques: list.querySelectorAll('.lobby-plaque').length, floors: window.__floors ?? null,
     surface: rect(surface), viewport: { l: 0, t: 0, r: innerWidth, b: innerHeight },
@@ -301,7 +326,7 @@ const READ = `(() => {
 
 // What a glyph stands on: every text made transparent, its decoration killed in both captures alike.
 const KILL_DECORATION = `(() => { const s = document.createElement('style'); s.textContent = '.lobby-columns a{text-decoration:none!important}'; document.head.append(s); return true; })()`;
-const HIDE_TEXT = `(() => { const s = document.createElement('style'); s.textContent = '.lobby-columns :is(#lobby-line, .lobby-directory) *{color:transparent!important;-webkit-text-fill-color:transparent!important}'; document.head.append(s); return true; })()`;
+const HIDE_TEXT = `(() => { const s = document.createElement('style'); s.textContent = '.lobby-columns :is(#lobby-line, #lobby-board, .lobby-directory) *{color:transparent!important;-webkit-text-fill-color:transparent!important}'; document.head.append(s); return true; })()`;
 
 // In the page: decode both captures and read the ratio at every glyph pixel and a ring of 1 and 2 px around it.
 const MEASURE = (a, b, spans, area) => `(async () => {
@@ -350,6 +375,10 @@ const RUNS = [
   { kind: 'board', w: 1440, h: 900, floors: 12, camera: 'fit' },
   ...[[1100, 700], [932, 430], [900, 700]].flatMap(([w, h]) => [3, 12].map((floors) => ({ kind: 'beside', w, h, floors, camera: 'fit' }))),
   ...[[899, 1000], [768, 1024], [430, 932], [390, 844], [360, 640]].flatMap(([w, h]) => [3, 12].map((floors) => ({ kind: 'stacked', w, h, floors, camera: 'fit' }))),
+  // The notices' own bound, and the longest names on the board and off it.
+  ...[[1690, 1000], [1650, 1000]].map(([w, h]) => ({ kind: 'board', w, h, floors: 3, camera: 'fit' })),
+  { kind: 'board', w: 1920, h: 1080, floors: 3, camera: 'zoom', names: 'long' },
+  ...[[1920, 1080], [1690, 1000], [1440, 900]].map(([w, h]) => ({ kind: 'board', w, h, floors: 3, camera: 'fit', names: 'long' })),
   { kind: 'beside', w: 900, h: 700, floors: 3, camera: 'fit', line: 'full' },
   { kind: 'stacked', w: 360, h: 640, floors: 3, camera: 'fit', line: 'full' },
   ...[[1440, 900], [390, 844]].flatMap(([w, h]) => ['noscript', 'nosnapshot'].map((mode) => ({ kind: 'undrawn', w, h, floors: 0, mode }))),
@@ -383,6 +412,13 @@ const owedShare = (surface) => {
   return Math.min(1, (488 * zoom) / (24 * 16), (308 * zoom) / (15 * 16));
 };
 
+/** The notices' share on the same terms, from § 12's *Notice board dock width*: 234 × 425 scene px over 16 × 29 em; `null` where they dock. */
+const owedNotices = (run, surface) => {
+  const zoom = Math.min(surface.w / 1440, surface.h / 772);
+  const share = Math.min(1, (234 * zoom) / (16 * 16), (425 * zoom) / (29 * 16));
+  return run.w >= 900 && share >= 0.6 ? share : null;
+};
+
 const near = (x, y) => Math.abs(x - y) <= 1;
 
 /** Where the directory stands: right of the room in two columns, under it and the line in one. */
@@ -395,13 +431,45 @@ function columnsWrong(run, r) {
     : [`the line (to ${r.box.b}), the room (${r.surface.t} to ${r.surface.b}) and the directory (from ${r.directory.t}) are not one column in that order`];
 }
 
+const sameBox = (a, b) => near(a.l, b.l) && near(a.t, b.t) && near(a.w, b.w) && near(a.h, b.h);
+
 /** The line on the board: its home, its box on the board's inner rectangle under the camera, its face filling the box. */
 function boardWrong(r) {
-  const same = (a, b) => near(a.l, b.l) && near(a.t, b.t) && near(a.w, b.w) && near(a.h, b.h);
   return [
     ...(r.home === 'board' && r.inLayer ? [] : [`the building line is ${r.home} (in the layer: ${r.inLayer}), not on the board`]),
-    ...(r.expected !== null && same(r.box, r.expected) && same(r.face, r.box) ? [] : [`box ${JSON.stringify(r.box)} expected ${JSON.stringify(r.expected)}`]),
+    ...(r.expected !== null && sameBox(r.box, r.expected) && sameBox(r.face, r.box) ? [] : [`box ${JSON.stringify(r.box)} expected ${JSON.stringify(r.expected)}`]),
   ];
+}
+
+const countWrong = (n) => (n.count === 6 ? null : `${n.count} notes, not six`);
+
+const cutWrong = (n, mayCut) => (n.cut.length > 0 && !mayCut ? `cut: ${n.cut.join(' | ')}` : null);
+
+function textWrong(n, owed) {
+  return n.px.every((px) => Math.abs(px - owed) <= 0.5) ? null : `text at ${n.px[0].toFixed(2)}px, owed ${owed.toFixed(2)}px`;
+}
+
+function underRoomWrong(n, surface) {
+  return n.home === 'dock' && !n.inLayer && n.box.t >= surface.b ? null : `the notices are ${n.home}, not under the room`;
+}
+
+function onBoardWrong(n) {
+  return n.home === 'board' && n.inLayer && sameBox(n.box, n.expected) && sameBox(n.face, n.box)
+    ? null : `the notices are ${n.home} at ${JSON.stringify(n.box)}, owed ${JSON.stringify(n.expected)}`;
+}
+
+const overrunWrong = (n) => (n.over <= 1 && n.last <= n.box.b + 1 ? null : `the notes run ${n.over}px past the board's foot`);
+
+/** The notices: on their board at their share with every note inside, or under the room; and cut nowhere but there, under the longest names. */
+function noticesWrong(run, r) {
+  const n = r.notices;
+  const share = owedNotices(run, r.surface);
+  return [
+    countWrong(n),
+    cutWrong(n, share !== null && run.names === 'long'),
+    textWrong(n, 16 * (share ?? 1)),
+    ...(share === null ? [underRoomWrong(n, r.surface)] : [onBoardWrong(n), overrunWrong(n)]),
+  ].filter((wrong) => wrong !== null);
 }
 
 /** Every check that applies to a run of its kind, over what the page read. Each verdict is a list of what failed. */
@@ -409,7 +477,8 @@ function verdicts(run, r, contrastOk) {
   const out = {};
   const share = r.home === 'board' ? owedShare(r.surface) : 1;
   const owed = (t) => 16 * t.rem * (t.line ? share : 1);
-  out.size = r.texts.filter((t) => Math.abs(t.px - owed(t)) > 0.5).map((t) => `${t.text} ${t.px.toFixed(2)}px, owed ${owed(t).toFixed(2)}px`);
+  // A note's size is the notices check's.
+  out.size = r.texts.filter((t) => !t.note).filter((t) => Math.abs(t.px - owed(t)) > 0.5).map((t) => `${t.text} ${t.px.toFixed(2)}px, owed ${owed(t).toFixed(2)}px`);
   out.clip = r.cut.map((c) => `${c.el} "${c.text}" ${c.sw}/${c.cw}w ${c.sh}/${c.ch}h`);
   out.contrast = contrastOk ? [] : ['under the ratio'];
   out.touch = [
@@ -425,6 +494,7 @@ function verdicts(run, r, contrastOk) {
     return out;
   }
   out.columns = columnsWrong(run, r);
+  out.notices = noticesWrong(run, r);
   out.flow = [
     ...(r.plaques === r.floors && r.plaques >= run.floors ? [] : [`${r.plaques} plaques for ${r.floors} floors`]),
     ...r.held.map((what) => `${what}: an ancestor of the plaques holds more than it shows`),
@@ -461,7 +531,7 @@ async function judge(chrome, plant) {
       const b = await browser(chrome, run.w, run.h);
       try {
         if (run.mode === 'noscript') await b.page('Emulation.setScriptExecutionDisabled', { value: true });
-        await b.load(`http://127.0.0.1:${server.address().port}/index.html?floors=${run.floors}&camera=${run.camera ?? 'fit'}&line=${run.line ?? ''}&mode=${run.mode ?? 'drawn'}`);
+        await b.load(`http://127.0.0.1:${server.address().port}/index.html?floors=${run.floors}&camera=${run.camera ?? 'fit'}&line=${run.line ?? ''}&names=${run.names ?? ''}&mode=${run.mode ?? 'drawn'}`);
         // With no script, the title the loader waits on is the markup's, which parses before the stylesheet has applied:
         // the page is read only once its sheet is (card#12187 review N1 — read early, the text measured at the browser's
         // own sizes about one run in eight).
@@ -471,7 +541,7 @@ async function judge(chrome, plant) {
         const drawn = await b.shot();
         // `--shots <dir>`: each run's whole page, saved for a reader to look at — nothing reads it back.
         if (shots !== null) {
-          writeFileSync(join(shots, `lobby-${run.w}x${run.h}-${run.floors}-${run.camera ?? run.mode}${run.line ? `-${run.line}` : ''}.png`), Buffer.from((await fullPage(b, run.w)).split(',')[1], 'base64'));
+          writeFileSync(join(shots, `lobby-${run.w}x${run.h}-${run.floors}-${run.camera ?? run.mode}${run.line ? `-${run.line}` : ''}${run.names ? `-${run.names}` : ''}.png`), Buffer.from((await fullPage(b, run.w)).split(',')[1], 'base64'));
         }
         // The tool's own measuring runs in the page: with the page's script judged as disabled, it is re-enabled now — the
         // module was skipped at parse and does not run again — so the image decodes the measure waits on can fire.
@@ -539,7 +609,7 @@ const report = (x) => {
   }
   const failing = Object.entries(x.v).filter(([, f]) => f.length > 0);
   return `${x.ok ? 'PASS' : 'FAIL'}  ${x.run.kind.padEnd(7)} ${x.run.w}x${x.run.h} ${String(x.run.floors).padStart(2)} floors ${`${x.run.camera ?? x.run.mode}${x.run.line ? `+${x.run.line}` : ''}`.padEnd(10)}  `
-    + `${x.texts} texts at ${x.r.texts[0]?.px.toFixed(2)}px, ${x.glyphs} glyph px, min ${x.min?.toFixed(2)}:1; home ${x.r.home}, touch ${x.r.touch.list}/${x.r.touch.surface}; `
+    + `${x.texts} texts at ${x.r.texts[0]?.px.toFixed(2)}px, ${x.glyphs} glyph px, min ${x.min?.toFixed(2)}:1; home ${x.r.home}, notices ${x.r.notices.home} at ${x.r.notices.px[0]?.toFixed(2)}px, touch ${x.r.touch.list}/${x.r.touch.surface}; `
     + `checks ${Object.keys(x.v).join(' ')}${x.measured ? '' : '  — NOT MEASURED'}`
     + `${failing.length ? `  failing: ${JSON.stringify(Object.fromEntries(failing.map(([k, f]) => [k, f.slice(0, 4)])))}` : ''}`
     + `${x.under.length ? `  under e.g. ${JSON.stringify(x.under.slice(0, 4))}` : ''}`;
@@ -555,7 +625,7 @@ if (chrome === null) {
 }
 
 const shipped = await judge(chrome, null);
-console.log('── the shipped lobby directory — columns, flow, size, board, dock, touch, tap, undrawn, transition, clip, contrast');
+console.log('── the shipped lobby directory — columns, flow, size, board, dock, notices, touch, tap, undrawn, transition, clip, contrast');
 for (const x of shipped) console.log(report(x));
 
 let failed = shipped.some((x) => !x.ok);
@@ -571,6 +641,7 @@ if (selftest) {
     board: (rs) => caught(rs, 'board'),
     dock: (rs) => caught(rs, 'dock'),
     flow: (rs) => caught(rs, 'flow'),
+    notices: (rs) => caught(rs, 'notices'),
     touch: (rs) => caught(rs, 'touch'),
     tap: (rs) => caught(rs, 'tap'),
     undrawn: (rs) => caught(rs, 'undrawn'),

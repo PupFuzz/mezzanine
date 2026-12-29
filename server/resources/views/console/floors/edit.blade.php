@@ -13,7 +13,7 @@
         @method('PATCH')
 
         <label for="map">Tiled map (<code>.tmj</code>)</label>
-        <textarea id="map" name="map" rows="20" cols="100" required>{{ old('map', $map) }}</textarea>
+        <textarea id="map" name="map" rows="20" cols="100" required>{{ \App\Support\SubmittedText::old('map', $map) }}</textarea>
 
         <button type="submit">Save</button>
     </form>

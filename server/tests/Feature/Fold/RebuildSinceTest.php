@@ -42,6 +42,7 @@ class RebuildSinceTest extends FoldTestCase
             'nothing' => [''],
             'a day the month does not have' => ['2026-02-30'],
             'an hour the day does not have' => ['2026-08-26 25:00:00'],
+            'a NUL byte' => ["2026-08-26\0"],
             'an offset, which the stored UTC clock does not carry' => ['2026-08-26T12:00:00+02:00'],
         ];
     }

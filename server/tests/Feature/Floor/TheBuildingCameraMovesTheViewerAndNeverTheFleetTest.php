@@ -20,11 +20,11 @@ use Tests\TestCase;
  * `lobby.camera`) — the wheel, a Ctrl+wheel, a pinch, a drag and an arrow key over the room, *Fit the lobby*, the
  * keyboard's focus on the elevator, in view and out of it — and the same under `prefers-reduced-motion`.
  *
- * ⛔ THE LOG CLAUSE HAS ITS TEETH IN THE IMPORT GRAPH, AND THIS SAYS WHY. The lobby's one § 6.2 row is A17 — the room's
- * window, fired by each `feed.heartbeat` (§ 4.1) — so the harness's log holds the run's heartbeats' A17 rows, and the
+ * ⛔ THE LOG CLAUSE HAS ITS TEETH IN THE IMPORT GRAPH, AND THIS SAYS WHY. The lobby's § 6.2 rows are A17 — the room's
+ * window, fired by each `feed.heartbeat` (§ 4.1) — and A28, which no run here fires, so the harness's log holds the run's heartbeats' A17 rows, and the
  * SAME rows with the camera acts and without them. What makes *the animation log gains no row* true of a camera act is
  * that the lobby reaches the log and the set by exactly the paths `PATH` names — the page's bounded log from
- * `wire/live-page.js`, handed to `lobby/lobby-screen.js`, the one module that constructs the set, drawing A17 alone
+ * `wire/live-page.js`, handed to `lobby/lobby-screen.js`, the one module that constructs the set, drawing A17 and A28
  * (`TheLobbySkyIsTheFloorsA17Test` holds the rows that set writes); and, since card#12113, `wire/ride.js`, which reads one
  * CONSTANT out of the set's module (`LOOP_FPS`, the ride's fade) and is held to importing that name and no other, so it
  * can neither construct a set nor write a row — and no other module the page loads can IMPORT the log or the set; that
@@ -38,7 +38,8 @@ use Tests\TestCase;
  * every other specifier is a DEFECT it cannot follow, never one it skips (card#7343 r2-1) — with ONE declared exception,
  * followed rather than skipped: `floor/cab-paint.js`'s `loadThemes()`, whose two dynamic imports load the asset
  * route's theme registry and the theme modules it names (the cab's palette, § 4.5, and the floor behind the cab's doors,
- * card#12987), are walked into `resources/floor/themes/` by name — every theme the registry's `THEMES` line names.
+ * card#12987), are walked into `resources/floor/themes/` by name — every theme the registry's `THEMES` line names — and
+ * its `loadCharacters()`, whose one loads the character tree.
  *
  * ⚠ WHAT THIS DOES NOT HOLD: the room drawn as the reference's room and the building line on its board —
  * `Tests\Feature\Lobby\TheLobbyIsADrawnRoomTest`, where they are drawn — and the elevator's ride

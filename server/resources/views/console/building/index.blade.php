@@ -29,7 +29,7 @@
             <form method="POST" action="{{ route('admin.building.floors.store') }}">
                 @csrf
                 <label for="new-floor-name">Name</label>
-                <input id="new-floor-name" name="name" type="text" required value="{{ old('name') }}"
+                <input id="new-floor-name" name="name" type="text" required value="{{ \App\Support\SubmittedText::old('name') }}"
                        data-floor-name="new-floor-address" aria-describedby="new-floor-address">
                 <output id="new-floor-address"></output>
 

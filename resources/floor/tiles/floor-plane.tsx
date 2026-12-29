@@ -10,7 +10,7 @@
      rug) were retired at row 22 — the theme draws the floor, and the operator removed the rug — and their ids
      are not reused, so a stored map that placed them names tiles that draw nothing. Every image here owes a
      `docs/ATTRIBUTION.md` row (§ 10.1 Gate 1). -->
-<tileset version="1.10" tiledversion="1.10.2" name="floor-plane" tilewidth="72" tileheight="144" tilecount="23" columns="0">
+<tileset version="1.10" tiledversion="1.10.2" name="floor-plane" tilewidth="72" tileheight="144" tilecount="24" columns="0">
  <grid orientation="orthogonal" width="1" height="1"/>
  <tile id="2">
   <properties>
@@ -150,5 +150,11 @@
    <property name="kind" value="globe"/>
   </properties>
   <image source="floor-plane/globe.svg" width="40" height="88"/>
+ </tile>
+ <tile id="25">
+  <properties>
+   <property name="kind" value="pet-bed"/>
+  </properties>
+  <image source="floor-plane/pet-bed.svg" width="56" height="64"/>
  </tile>
 </tileset>

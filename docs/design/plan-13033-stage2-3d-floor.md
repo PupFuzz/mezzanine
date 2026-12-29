@@ -338,9 +338,9 @@ geometry the 2-D contract measures; and the fixed bone hierarchy `BONES` — `ro
 — `stand`, `step-left`, `step-right` (the walk's three phases, `frameDocument()`'s `phase` 0/1/2), `at-keyboard`,
 `asleep`, `raised-hand`, `head-in-hands`, `present` (the six of `DESK`, `empty-chair` drawing no body), `type-a`,
 `type-b` (A3's bob), `lean-back` (A4), `sway-l`, `sway-r` (A23), and `asleep-back`, the sleeper leaning back in its
-chair (§ 16.3) — and `CLIPS` names each § 6.2 form as a sequence of
+chair (§ 16.3), and the two of each work act's clip (`FLOOR.md § 6.9` item 6) — and `CLIPS` names each § 6.2 form as a sequence of
 pose names at `LOOP_FPS`: `walk: ['stand', 'step-left', 'stand', 'step-right']`, `work: ['type-a', 'type-b']`,
-`think: ['lean-back']`, `intern-type: ['sway-l', 'sway-r']`, a still pose a one-entry clip. The renderer turns
+`think: ['lean-back']`, the work acts' `read`, `search`, `consult` and `delegate`, `intern-type: ['sway-l', 'sway-r']`, a still pose a one-entry clip. The renderer turns
 `POSES` and `CLIPS` into clips that STEP — at any instant a character shows exactly one pose of its clip, never a blend of two (§ 3.5, the property; discrete keyframe tracks the starting point, to confirm in slice 3); the probe reads the tables.
 
 **How the parts are drawn — the property, and a starting point (M1, § 12 item 4).** The renderer
@@ -499,7 +499,7 @@ on a late resource and the frame count (§ 8 item 5). Built in slice 4 with the 
 | Row | Class | 3-D counterpart | Changed in the set? |
 |---|---|---|---|
 | A1 arrive, A2 depart (and the walk note's 6a turn-back, AT-D3-36) | edge | the `walk` clip stepping through the route's `walk` legs at `pointAt()`, standing on every other leg, heading per leg; the leaves two sliding boxes at `leafLevel()`; the call plate a pressed box; the cab interior behind the doorway as a dark box (the cab's own drawing stays the modal's); `turnRound()`'s legs are legs | no |
-| A3 work | held | `work` (`type-a`/`type-b`); blink = the face texture's two frames (open, closed) at the loop's cadence — `faceDocument()` takes `blink` | no |
+| A3 work | held | the clip of the desk's work act (`FLOOR.md § 6.9` item 6), `work` (`type-a`/`type-b`) for one that types; blink = the face texture's two frames (open, closed) at the loop's cadence — `faceDocument()` takes `blink` | no |
 | A4 think | held | `think` (`lean-back`), the same blink | no |
 | A5 tool-swap | edge | the screen texture cross-fades over 250 ms — two textures, opacity | no |
 | A6 idle | held | pose `asleep`: on its chair, slumped forward onto the desk or leaning back in the chair, the lean its own (§ 16.3); the three z's as **labels over the scene** (`CSS2DObject`s at `headClear()`'s point lifted by § 3.1's height rule), lit in turn as today's `sleepDocument` does — they are § 10.4 item 6's labels already | no |
@@ -753,7 +753,7 @@ over `SCALE` plus a line, and, being screen-space, facing the camera from every 
 standing on the same point — `FLOOR.md` § 12's *3-D thought plaques*), a **state chip**, the **facts card** (the plated facts the painter draws:
 label, currency, lag, gauge, badges, flag, quiet age — the same strings `desk-render.js` decides, the same
 `.visually-hidden` rule for culled ones), and the **bubble** (what the agent is working on, `task-bubble.js`'s lines), each at
-§ 3.1's `anchor3d` height (the bubble beside its sitter, over the status); **within one desk the labels' order is fixed — name, status, chip, facts, bubble — and
+§ 3.1's `anchor3d` height (the bubble beside its sitter, over the status); **within one desk the labels' order is fixed — name, status, chip, facts, bubble, then the desk's props (`FLOOR.md` § 5.1: the pennant, the padlock, the in-tray) — and
 the desks are in `readingOrder()`**, so the container's document order is that sequence per desk in that desk
 order, the status label second so a screen reader hears the desk's state right after its name; per floor the **notices** and the **overflow strip** as a flowed list under the stage (a
 strip is a list of desks without a slot; in 3-D they stand on a bench past the floor's front edge, as the 2-D strip
@@ -944,7 +944,7 @@ recorded on the card*.
    route kind → the 2-D form written at the first paint; `seatSegment()` ignoring it → the seat read as `3d`); the
    polar angle within 0.5° of 50° (as built `HOME_POLAR`, 36°) at entry and after *Fit* (plant: the entry set by azimuth and distance alone → the
    library's default polar); the CSS2D container's children in `readingOrder()` — per desk name, status, chip,
-   facts, bubble — after three renders **and after a late-arriving desk** (a `seat.delta` admitting a seat after the
+   facts, bubble, then its props, at most one of each — after three renders **and after a late-arriving desk** (a `seat.delta` admitting a seat after the
    first render; plant: the late label appended instead of inserted → out of order); one element per label and the
    name a link; **the status label reads the same text from the front and from behind the desk** (the camera rotated
    180° about the desk: the element's `textContent` and its on-screen box unchanged in size — what *faces the camera*
@@ -1127,7 +1127,7 @@ on the last only when the operator has read the sandbox. Every slice: its plants
    with nothing to interpolate; the property § 3.5 asks — set, never accumulated — is held on the page by the browser
    leg's `clips` row (a long task between frames, the latest paint's instant) and under `node` by
    `TheThreeDFloorsClockIsSetNotAccumulatedTest`; (c) the held forms are keyed by the row (`clip-clock.js`'s
-   `HELD_FORMS`) and the body's pose is the world's (the scene's `DESK` pose): so A9 is the `present` pose under a `?`
+   `HELD_FORMS`), a working desk's clip by its work act (`formOf()`), and the body's pose is the world's (the scene's `DESK` pose): so A9 is the `present` pose under a `?`
    marker, as the 2-D floor draws it, not the raised hand the table above names; (d) the blink is shut on the last frame
    of every `BLINK_LOOP` (a loop length the clip's and the blink's least common multiple, so the offset spreads the blinks
    too), and A15's replay marker is a lit block swept across a bar at the screen's foot over `REPLAY_LOOP` — both chosen,
@@ -1618,8 +1618,9 @@ ratio's cap, and red under a second plant, the light never tinted for the phase.
   `lighting-*` classes are written from (`desk/desk-poses.js`'s `LIGHTING`); a walker is in full light, as the 2-D
   floor draws it outside its desk's group. A faded desk (`dimmed`, `dark`) is mixed `fade` of the way from the floor's
   boards as an up-facing face shows them (`look.js`'s `boardsShown()`) — the 2-D desk's opacity over its floor, opaque
-  in 3-D — so an offline desk reads quiet and switched off; multiplying it by `fade` drew it near-black (card#15107). **Open:** the desk's labels (DOM, § 3.9) stay at full light, where the 2-D
-  desk group dims its chip and facts with the rest.
+  in 3-D — so an offline desk reads quiet and switched off; multiplying it by `fade` drew it near-black (card#15107). What the desk stands
+  because of its seat (a prop label, § 3.9) takes the same figures as its element's opacity and `saturate()`. **Open:** the
+  desk's labels that hold words stay at full light, where the 2-D desk group dims its chip and facts with the rest.
 
 **The next passes, ranked, one line each — the operator's to choose:**
 
@@ -1930,7 +1931,7 @@ The 2-D floor is not wrong by its own convention: its pictures are face-on symbo
 
 ### 15.3 The fix — rule W: a piece stands against the wall its tile touches, its back to it
 
-One reading of the map, made once where the walls are already read (`floor/floor-walls.js`, beside `restroomDoorGeometry()`, which makes this same kind of reading for a door), carried by the scene, lifted by the world, and fitted by the furniture. It applies to every standing kind **except** `restroom-door` (its own geometry stands it) and the two `SNACK_TABLES` kinds (`scene.js` stands a visitor at the tile's front corners, `snackSpotOffset()`, so a table that moved off its foot line would leave its visitors standing short of it) — those keep today's placement exactly.
+One reading of the map, made once where the walls are already read (`floor/floor-walls.js`, beside `restroomDoorGeometry()`, which makes this same kind of reading for a door), carried by the scene, lifted by the world, and fitted by the furniture. It applies to every standing kind **except** `restroom-door` (its own geometry stands it) and the two `SNACK_TABLES` kinds (`scene.js` stands a visitor at the tile's front corners, `snackSpotOffset()`, so a table that moved off its foot line would leave its visitors standing short of it) — those keep today's placement exactly — and `pet-bed`, a round piece that turns to a desk and stands half its width behind its foot line (`FLOOR.md` § 6.8 item 3).
 
 **(a) `floor/floor-walls.js` — new export `standingAgainst(cell, g, bodies, T)`** → `{ against, face }`, scene px, from the PLACED cell as `restroomDoorGeometry()` reads it (`at = cellOf(cell, g, T)`, `top = at.y + T − cell.h`, `foot = at.y + T`, `f` the grid's footprint). `wallAt(x, y)` is true where `bodies` — the floor's `wallBodies()` as `x:y` keys, built once per scene by `wallKeys()` — holds that cell, **or** `y === f.y` — the footprint's top row, which the band stands in for and `wallBodies()` therefore leaves out. The first branch that holds wins:
 
@@ -1986,6 +1987,7 @@ Rects are map px, `x, y, w × h`, foot = `y + h`. "W: back" means § 15.3's bran
 | floor lamp (8) | 1144, 8, 40 × 128 | the same row, behind the doorway's own columns (133–144) | W: back |
 | globe (24) | 1184, 48, 40 × 88 | the same row | W: back |
 | armchair (9) | 1064, 32, 72 × 64 | 0.96 off the back wall, beside the partition | W: back — it faces the office |
+| pet's bed (25) | 1072, 104, 56 × 64 | none — round, in front of the guest's armchair | none: rule W leaves it, and it turns to the desk its pet faces |
 | aquarium (22) | 8, 200, 80 × 104 | none — moved by card#13756 from 536, 24 (1.28 off the back wall, between two desks, in front of the first window) to the left strip, its side to the left wall | W: left — the tank runs along the wall |
 | bookcase (5) | 1704, 16, 72 × 144 | 1.6 off the back wall in the office's back-right corner | W: back |
 | bookcase (4) | 16, 520, 72 × 112 | its side to the left wall, its shelves to the viewer | W: left — shelves face the room |

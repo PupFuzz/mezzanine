@@ -157,6 +157,8 @@ class LobbyPageWiringTest extends TestCase
             'a press whose fetches wake nothing' => ['ride', '        wake: requestRender,', '        wake: () => {},'],
             // The room's leaves are the ride's: painted from the frame's `scene.ride` and nothing else.
             'leaves painted from no ride' => ['room drawing', 'paintRoom(document, room, frame.scene.ride, frame.sky, painted)', 'paintRoom(document, room, null, frame.sky, painted)'],
+            'walkers painted at a render and never between' => ['walkers', 'if (walks.crossing && walkFrame === null) {', 'if (false) {'],
+            'a frame whose walkers are not painted' => ['walkers', "        paintWalkers(frame.scene.walks, frame.scene.ride);\n", ''],
             // The house theme's elevator palette on the cab and the room's cab.
             'no palette on the cab' => ['palette', '    cabTheme(cab.dialog, palette);', '    cabTheme(cab.dialog, null);'],
             'no palette on the room\'s cab' => ['palette', '    themeRoomCab(room.cab, palette);', ''],
@@ -453,7 +455,7 @@ class LobbyPageWiringTest extends TestCase
             // § 4.5's ride: the drawn elevator's press is the screen's, through the performer both pages share, with the
             // cab partial under the lobby's prefix, the cab's drawing `cab-paint.js`'s, focus back on the drawn elevator,
             // the departing page's rule reading the last painted frame, and an arrival told to the screen.
-            'ride' => ["import { ridePage } from '../wire/ride-page.js';", "import { cabTheme, loadHousePalette, paintCab } from '../floor/cab-paint.js';",
+            'ride' => ["import { ridePage } from '../wire/ride-page.js';", "import { cabTheme, loadCharacters, loadHousePalette, paintCab } from '../floor/cab-paint.js';",
                 'roomDrawing(document, () => cab.act(screen.ride()))', "    prefix: 'lobby',\n", "    paintCab,\n",
                 '    elevator: () => room.control,', '    lastRide: () => lastFrame?.ride ?? null,', "    cab.perform({\n",
                 "    lobby_href: el('lobby').dataset.lobbyHref,", "    screen.arriveByRide(rideArrival);\n",
@@ -462,6 +464,10 @@ class LobbyPageWiringTest extends TestCase
             // The room's drawing and its leaves, painted from the frame's ride.
             'room drawing' => ["import { paintRoom, roomDrawing, themeRoomCab } from './building-paint.js';", 'layer.prepend(room.art);',
                 'paintRoom(document, room, frame.scene.ride, frame.sky, painted)'],
+            // § 6.2's A28: the frame's walkers painted over the ride's leaves, and again on each browser frame while anyone crosses.
+            'walkers' => ["import { walkerPainter } from './walker-paint.js';", 'walkerPainter(document, layer, room)',
+                'paintWalkers(frame.scene.walks, frame.scene.ride);', 'if (walks.crossing && walkFrame === null) {',
+                'paintWalkers(screen.walks(), lastFrame.scene.ride);'],
             // The house theme's elevator palette on the cab dialog and the room's cab (card#12039, card#12113).
             'palette' => ['loadHousePalette().then((palette) => {', '    cabTheme(cab.dialog, palette);', '    themeRoomCab(room.cab, palette);'],
             'fit' => ["el('lobby-fit').addEventListener('click'", 'screen.fitLobby()'],
@@ -487,7 +493,7 @@ class LobbyPageWiringTest extends TestCase
             // page's height is what gives it a scrollbar. Where the building line stands is the docking entry's alone, placed on every paint over the styled surface.
             'directory' => ["import { chipSpans, dockingEntry, renderDirectory, showDirectory } from './directory.js';",
                 "        renderDirectory(document, el('lobby-floors'), frame.summary);\n", "    paintDirectory(frame);\n    paintScene(frame);\n",
-                'const dock = dockingEntry(window, document, { building, layer, box: el(\'lobby-line\'), scene });',
+                'const dock = dockingEntry(window, document, { building, layer, line: el(\'lobby-line\'), notices: el(\'lobby-board\'), scene });',
                 '    dock.place(drawn);'],
             // § 2.5's 1 s tick: the directory's ages re-read through the screen, nothing drained.
             'tick' => ["import { startAgeTicker } from '../wire/age-readout.js';", 'startAgeTicker(client, clock, window, () => {', '    const frame = screen.tickView();'],

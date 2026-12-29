@@ -37,11 +37,14 @@ import { rugAround } from './desk-geometry.js';
 import { PLANE_KINDS, RESTROOM_DOOR, mapTiles, obstaclesOf, sceneryInput } from './map-tiles.js';
 import { daylight } from './window-light.js';
 import { deskSlabs, floorCell, restroomDoorGeometry, standingAgainst, wallBodies, wallKeys } from './floor-walls.js';
-import { BUBBLE_MAX_W, BUBBLE_PAD, BUBBLE_TITLE_LINES, LINE, SEAT_FACING, bubbleSeat, characterCentre, cloudOutline, deskAnchor, deskLayout, characterAsset, deskRects, fit, furnitureAsset, propAsset, stoolSlots, trailCircles, trailFoot, union, wrap } from './desk-layout.js';
+import { BUBBLE_MAX_W, BUBBLE_PAD, BUBBLE_TITLE_LINES, LINE, SEAT_FACING, bubbleSeat, characterCentre, cloudOutline, deskAnchor, deskLayout, characterAsset, deskRects, fit, furnitureAsset, propAsset, stoolSlots, trailCircles, trailFoot, trayProp, union, wrap } from './desk-layout.js';
 import { bubbleLayout, headlineLines, linesUnder } from '../desk/task-bubble.js';
+import { propOfAct } from '../desk/work-act.js';
 import { spotsNear } from './route.js';
 import { tileRegions } from './tile-regions.js';
 import { perchPoint } from './bird.js';
+import { FINISH_BURST_FRAMES, burstPoint } from './burst.js';
+import { PET_BED, withPets } from './pet.js';
 import { keyOf } from '../wire/seat-key.js';
 import { SNACK_TABLES, restroomDoor, snackCorner, tripStart } from './trips.js';
 import { WALK_PX_PER_FRAME, form, inLane, queueSpacing, slotFoot } from './walk-parts.js';
@@ -405,8 +408,9 @@ export function buildScene(frame, input) {
             // piece's, which the 3-D floor stands.
             const side = door !== null && door.facing !== 'back' ? { facing: door.facing, draw: door.draw } : {};
             // Rule W (plan § 15.3): the wall a piece stands against, which the 3-D floor turns and stands it by; the snack
-            // tables (their visitors stand at the tile's corners) and the door (its own geometry) keep their placement.
-            const standsBy = cell.kind !== RESTROOM_DOOR.kind && SNACK_TABLES[cell.kind] === undefined
+            // tables (their visitors stand at the tile's corners) and the door (its own geometry) keep their placement, and
+            // the pet's bed is round and turns to the desk its pet faces.
+            const standsBy = cell.kind !== RESTROOM_DOOR.kind && cell.kind !== PET_BED && SNACK_TABLES[cell.kind] === undefined
                 ? standingAgainst(cell, wallGridOf.get(g), wallSet, wallCell ?? mapGrid(g.map).tileheight)
                 : {};
 
@@ -449,6 +453,20 @@ export function buildScene(frame, input) {
 
         if (desk.asking) {
             used.add(propAsset('pennant'));
+        }
+
+        if (desk.account_stuck) {
+            used.add(propAsset('padlock'));
+        }
+
+        if (desk.in_tray !== null) {
+            used.add(propAsset(trayProp(desk.in_tray)));
+        }
+
+        const prop = propOfAct(desk.act);
+
+        if (prop !== null) {
+            used.add(propAsset(prop));
         }
 
         if (set !== null) {
@@ -661,7 +679,8 @@ export function buildScene(frame, input) {
         band_docs: bandDocs,
         planes: Object.freeze(planes),
         rugs: Object.freeze(rugs),
-        scenery: Object.freeze(scenery),
+        // § 6.8: a pet whose room has someone waiting sits up, facing the desk
+        scenery: Object.freeze(withPets(scenery, frame.desks.pets, anchors)),
         walls: Object.freeze(walls),
         // The sunlight the windows throw on the floor by day (`window-light.js`), each patch on its plane.
         daylight: Object.freeze(daylight(band, planes, walls)),
@@ -1231,6 +1250,24 @@ function buildEffects(rows, frame, anchors, previous, extent, band, reduce, char
                 to,
                 frames: motion && !reduce ? Math.max(1, Math.ceil(length / WALK_PX_PER_FRAME)) : 0,
             }));
+
+            continue;
+        }
+
+        if (id === 'A27') {
+            const desk = interns.desks.get(key);
+
+            // The rows are the whole fleet's: a seat on another floor, or one that left this one in the same render, has no desk here.
+            if (desk !== undefined) {
+                const moving = motion && !reduce;
+
+                effects.push(Object.freeze({
+                    ...base,
+                    at: burstPoint(desk, box, character),
+                    frames: moving ? FINISH_BURST_FRAMES : 0,
+                    still_frames: moving ? 0 : FINISH_BURST_FRAMES,
+                }));
+            }
 
             continue;
         }

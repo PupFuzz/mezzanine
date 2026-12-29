@@ -2,7 +2,8 @@
  * The lobby room's and the directory's PAINT, over a fake DOM — `lobby/building-paint.js` (the room, its elevator
  * control and the cab behind its leaves), `lobby/building-scene.js` (the room's shapes and its window) and
  * `lobby/directory.js` (the plaques, their counter-scale and their boxes). `node`, no dependencies. Driven by
- * `Tests\Feature\Lobby\TheLobbyIsADrawnRoomTest` and `Tests\Feature\Lobby\TheLobbysElevatorIsTheFloorsRideTest`.
+ * `Tests\Feature\Lobby\TheLobbyIsADrawnRoomTest`, `Tests\Feature\Lobby\TheLobbysElevatorIsTheFloorsRideTest` and
+ * `Tests\Feature\Floor\AnAgentCrossesTheLobbyTest`.
  *
  * argv: `--js <tree>` (default: the shipped tree). stdin: JSON `{ "plaques": [<lobby-model.js plaque>, …], "unclaimed":
  * [<room>, …], "rides": [<scene.ride>|null, …] }` — the plaques painted, the F17 rows painted, and each ride the room's
@@ -16,7 +17,9 @@ import { Node } from '../Floor/fake-svg-node.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
-const JS = args.includes('--js') ? args[args.indexOf('--js') + 1] : join(HERE, '..', '..', '..', 'public', 'js');
+// A rig that hands a probe its module directory (`DrivesAShippedClientModule::probe()`) names one folder of the tree.
+const named = args.includes('--js') ? args[args.indexOf('--js') + 1] : args.length > 0 ? join(args[0], '..') : null;
+const JS = named ?? join(HERE, '..', '..', '..', 'public', 'js');
 const payload = JSON.parse(readFileSync(0, 'utf8') || '{}');
 
 /** The fake node, with what the lobby's modules touch beside what the painter's do. */
@@ -48,8 +51,8 @@ class LobbyNode extends Node {
 
     prepend(...nodes) { for (const n of nodes.reverse()) { n.parentNode = this; this.children.unshift(n); } }
 
-    // An append moves a node: it leaves the parent it had.
-    append(...nodes) { for (const n of nodes) { n.parentNode?.children && n.parentNode !== this && n.parentNode.children.includes(n) && n.parentNode.children.splice(n.parentNode.children.indexOf(n), 1); n.parentNode = this; this.children.push(n); } }
+    // An append moves a node: it leaves the parent it had, this one included.
+    append(...nodes) { for (const n of nodes) { n.parentNode?.children && n.parentNode.children.includes(n) && n.parentNode.children.splice(n.parentNode.children.indexOf(n), 1); n.parentNode = this; this.children.push(n); } }
 
     remove() { const p = this.parentNode; if (p !== null) { p.children.splice(p.children.indexOf(this), 1); this.parentNode = null; } }
 
@@ -70,7 +73,7 @@ const url = (file) => pathToFileURL(join(JS, file)).href;
 const { ELEVATOR_NAME } = await import(url('floor/cab-paint.js'));
 const { paintRoom, roomDrawing, themeRoomCab } = await import(url('lobby/building-paint.js'));
 const { CEILING_GRID, INK, ROOM, lobbyScene, roomArt, surfaceStyle, windowArt } = await import(url('lobby/building-scene.js'));
-const { BOARD_FACE, TEXT_FLOOR, boardText, boxStyles, dockingEntry, homeFor, plaqueRow, renderDirectory, showDirectory, unclaimedRow } = await import(url('lobby/directory.js'));
+const { BOARD_FACE, LINE_BOARD, NOTICE_BOARD, NOTICE_FACE, TEXT_FLOOR, boardText, boxStyles, dockingEntry, homeFor, plaqueRow, renderDirectory, showDirectory, unclaimedRow } = await import(url('lobby/directory.js'));
 const { createCamera, frameOn, unframe } = await import(url('wire/camera.js'));
 const { Ride } = await import(url('wire/ride.js'));
 
@@ -190,6 +193,7 @@ const roomOut = {
     attribute_names: [...new Set(all.flatMap((n) => Object.keys(n.attrs)))].sort(),
     data_attributes: all.flatMap((n) => Object.keys(n.attrs).filter((k) => k.startsWith('data-')).map((k) => `${n.name}[${k}=${n.attrs[k]}]`)),
     panels: withClass(room.art, 'lobby-ceiling-panel').map((n) => n.attrs.points.split(' ').map((p) => p.split(',').map(Number))),
+    cork: withClass(room.art, 'lobby-cork')[0].attrs.points.split(' ').map((p) => p.split(',').map(Number)),
     window_glass: windowArt('day').shapes.filter((s) => String(s.attrs.fill ?? '').startsWith('url(#')).length,
     control: { name: control.name, attrs: { ...control.attrs }, children: control.children.map((c) => ({ name: c.name, attrs: { ...c.attrs } })) },
     control_index: room.art.children.indexOf(control),
@@ -213,6 +217,42 @@ const roomOut = {
     art_stable: JSON.stringify(roomArt()) === JSON.stringify(roomArt()),
     art_shape_count: roomArt().shapes.length,
 };
+
+// ── The walkers ─────────────────────────────────────────────────────────────────────────────
+//
+// `payload.walks` — a list of paints `{ walks, ride, characters }` over one room and one layer: `LobbyWalks#at()`'s
+// answer, the frame's ride, and whether the character tree has loaded. After each: every figure, by the group it stands
+// in, with the frame it shows as the index of its own seat's `walkFrames()` in its own species; the tags; the leaves.
+let walkOut = null;
+
+if (payload.walks !== undefined) {
+    const { walkerPainter } = await import(url('lobby/walker-paint.js'));
+    const { svgUri } = await import(url('floor/cab-paint.js'));
+    const tree = await import(pathToFileURL(join(HERE, '..', '..', '..', '..', 'resources', 'characters', 'index.js')).href);
+    const drawing = roomDrawing(document, () => {});
+    const layer = new LobbyNode('div');
+    const paint = walkerPainter(document, layer, drawing);
+
+    walkOut = payload.walks.map(({ walks, ride, characters }) => {
+        paintRoom(document, drawing, ride, 'day', null);
+        paint(walks, ride, characters ? tree : null);
+
+        const figures = (group) => group.children.filter((n) => classOf(n).includes('lobby-walker')).map((figure) => {
+            const [, x, y, scale] = /^translate\((\S+) (\S+)\) scale\((\S+)\)$/.exec(figure.attrs.transform).map(Number);
+            const shown = figure.children.filter((n) => n.attrs.visibility === 'visible');
+            const walker = walks.walkers.find((w) => w.x === x && w.y === y);
+
+            return { seat_id: walker?.seat_id ?? null, scale, images: figure.children.length, shown: shown.map((n) => (walker === undefined ? null : tree.walkFrames(walker.seat_id, walker.species).map(svgUri).indexOf(n.attrs.href))) };
+        });
+
+        return {
+            front: figures(drawing.walkers),
+            cab: figures(drawing.cab_walkers),
+            tags: layer.children.map((n) => ({ lines: n.children.map((c) => c.textContent), up: n.style.props.display !== 'none' })),
+            leaves: drawing.leaves.map((leaf) => leaf.attrs.style ?? null),
+        };
+    });
+}
 
 // ── The directory ───────────────────────────────────────────────────────────────────────────
 
@@ -261,8 +301,9 @@ const directoryOut = {
 // `payload.dock` — a list of steps, each `{ drawn, beside, surface: {width, height}, rem, via }`: whether the window is
 // wide enough for two columns, the surface measured and the page's `1rem` the probe reads at that step, and how the entry is asked — `place` (a paint), `resize` (the window's
 // event) or `text` (the `1rem` probe's ResizeObserver, a change of the text size the browser fires no resize for). After
-// each step: the building line's home as its parent says it (`layer`, `page` — the room's column — or elsewhere), its `data-home`,
-// its face's counter-scale and size, the surface's `touch-action`, and how many moves the entry made.
+// each step, for the building line and for the notices (`notices`): the box's home as its parent says it (`layer`, `page` —
+// the room's column — or elsewhere), whether it stands at its own place in the markup, its `data-home`, its face's
+// counter-scale and size; the surface's `touch-action`; and how many moves the entry made.
 
 /** A stand-in element: a parent, ordered children, attributes, a style object, a measured size. */
 class Box {
@@ -284,7 +325,9 @@ class Box {
 
     append(...nodes) { for (const n of nodes) { n.detach(); n.parentElement = this; this.children.push(n); moves.count++; } }
 
-    prepend(n) { n.detach(); n.parentElement = this; this.children.unshift(n); moves.count++; }
+    insertBefore(n, next) { n.detach(); n.parentElement = this; this.children.splice(this.children.indexOf(next), 0, n); moves.count++; }
+
+    get nextElementSibling() { return this.parentElement.children[this.parentElement.children.indexOf(this) + 1] ?? null; }
 }
 
 const moves = { count: 0 };
@@ -295,6 +338,7 @@ if (payload.dock !== undefined) {
     const building = new Box('building');
     const layer = new Box('layer');
     const line = new Box('line');
+    const notices = new Box('notices');
     let probe = null;
     const observed = [];
     const win = {
@@ -306,14 +350,16 @@ if (payload.dock !== undefined) {
     };
     const doc = { createElement: (name) => { probe = new Box(name); return probe; } };
 
-    column.append(line, new Box('nav'), building);
+    column.append(line, new Box('nav'), building, notices, new Box('refresh'));
     building.append(layer);
     line.append(new Box('face'));
     line.setAttribute('data-home', 'flow');
+    notices.append(new Box('face'));
+    notices.setAttribute('data-home', 'flow');
     moves.count = 0;
 
     const scene = lobbyScene();
-    const entry = dockingEntry(win, doc, { building, layer, box: line, scene });
+    const entry = dockingEntry(win, doc, { building, layer, line, notices, scene });
     const homeOf = (box) => (box.parentElement === layer ? 'layer' : box.parentElement === column ? 'page' : 'elsewhere');
     const steps = [];
     let drawn = false;
@@ -337,32 +383,40 @@ if (payload.dock !== undefined) {
             entry.place(drawn);
         }
 
+        const boxOf = (box, inPlace) => ({
+            stands: homeOf(box),
+            in_place: inPlace,
+            data_home: box.getAttribute('data-home'),
+            face_transform: box.firstElementChild.style.transform ?? null,
+            face_size: [box.firstElementChild.style.width ?? null, box.firstElementChild.style.height ?? null],
+        });
+
         steps.push({
             step,
-            stands: homeOf(line),
-            first: column.children[0] === line,
-            data_home: line.getAttribute('data-home'),
-            face_transform: line.firstElementChild.style.transform ?? null,
-            face_size: [line.firstElementChild.style.width ?? null, line.firstElementChild.style.height ?? null],
+            line: boxOf(line, column.children[0] === line),
+            notices: boxOf(notices, building.nextElementSibling === notices && notices.nextElementSibling?.name === 'refresh'),
             touch_action: building.style.touchAction ?? null,
             moves: moves.count - before,
-            entry_home: entry.home(),
         });
     }
 
     dockOut = {
-        bound: { face: BOARD_FACE, floor: TEXT_FLOOR },
+        bound: { face: BOARD_FACE, notice_face: NOTICE_FACE, floor: TEXT_FLOOR },
         media: win.media.query,
         probe: probe === null ? null : { parent: probe.parentElement === column, style: { ...probe.style }, hidden: probe.getAttribute('aria-hidden') },
         observes_probe: observed.some((o) => o.el === probe),
         listens_resize: (win.listeners.resize ?? []).length > 0,
         steps,
-        // The predicate and the board's text share alone, at the faces the bound is drawn between (`homeFor()`,
+        // The predicate and a board's text share alone, at the faces the bound is drawn between (`homeFor()`,
         // `boardText()`), for the test to hold against § 12.
-        predicate: (payload.dock_faces ?? []).map((f) => ({ ...f, home: homeFor(true, f.beside, f.surface, f.rem, lobbyScene()), text: boardText(f.surface, f.rem, lobbyScene()) })),
+        predicate: (payload.dock_faces ?? []).map((f) => {
+            const board = f.board === 'notices' ? NOTICE_BOARD : LINE_BOARD;
+
+            return { ...f, home: homeFor(true, f.beside, f.surface, f.rem, lobbyScene(), board), text: boardText(f.surface, f.rem, lobbyScene(), board) };
+        }),
         // The surface's own style writes no `touch-action`: the entry is its one writer (review round 1's F9).
         surface_keys: [...new Set([...Object.keys(surfaceStyle(lobbyScene())), ...Object.keys(surfaceStyle(null))])],
     };
 }
 
-process.stdout.write(JSON.stringify({ room: roomOut, directory: directoryOut, dock: dockOut }, null, 2));
+process.stdout.write(JSON.stringify({ room: roomOut, directory: directoryOut, dock: dockOut, walks: walkOut }, null, 2));

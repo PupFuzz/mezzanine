@@ -80,6 +80,7 @@
  */
 
 import { Building } from '../wire/building.js';
+import { ActDwell } from '../desk/act-dwell.js';
 import { DeskFloor } from '../desk/desk-floor.js';
 import { LOOP_FPS } from '../wire/animation-set.js';
 import { DrillDownPanel } from '../drilldown/drilldown-panel.js';
@@ -92,7 +93,10 @@ import { Ride } from '../wire/ride.js';
 import { buildFleetJoin, buildJoin } from './coord-join.js';
 import { LIVE, feedStatus, statusStrip } from './status-strip.js';
 import { failureRender } from '../wire/failure-render.js';
+import { propAsset } from './desk-layout.js';
 import { buildScene, threshold } from './scene.js';
+import { burstsOverDesks } from './burst.js';
+import { OneTimer } from './one-timer.js';
 import { EffectsInFlight, awayDesk, walkSide } from './in-flight.js';
 import { bringIntoView, createCamera, fit, frameOn, glideMs, heldCameraActs, uncover } from '../wire/camera.js';
 import { TilesetLoader, namedTilesets } from './tileset.js';
@@ -217,8 +221,8 @@ export class FloorScreen {
     /** install_id → the slot assignment the last render drew, for § 3.3's displacement. */
     #placed = new Map();
 
-    /** Whether a layout re-read (`#rereadLayout`) has answered and no render has entered its rooms yet. */
-    #layoutReread = false;
+    /** The layout answer (`Building#layoutRead`) the floor's rooms were last entered at. */
+    #roomsReadAt = 0;
 
     /** § 4.2's wall clock and sky — A17's driver (`floor-layout.js`'s `RoomClock`), `null` until a LIVE feed (§ 6.5). */
     #room;
@@ -254,8 +258,17 @@ export class FloorScreen {
     /** § 6.2's walk note items 6 and 8: every multi-frame edge drawing still running, and the walks. */
     #inFlight = new EffectsInFlight(1000 / LOOP_FPS);
 
-    /** The timer that ends the next walk in flight with a paint-only refresh, or `null`. */
-    #walkTimer = null;
+    /** Ends the next walk in flight with a paint-only refresh (`OneTimer`). */
+    #walkTimer;
+
+    /** How long each desk's act prop stands (§ 6.9). */
+    #dwell = new ActDwell();
+
+    /** The last scene's desks with every act's own prop on them, before the dwell — what a dwell's end draws from. */
+    #actDesks = [];
+
+    /** Ends the next prop's dwell (`OneTimer`). */
+    #dwellTimer;
 
     /**
      * What the break pass reads of the last scene a render or a walk's end built (`#breaksOf()`), or `null` before one:
@@ -280,11 +293,12 @@ export class FloorScreen {
      * @param {object} building a `wire/building.js` `Building` — the layout and each room's map
      * @param {{now: function(): number}} clock the browser's own clock
      * @param {object} log `wire/animation-log.js`'s `createAnimationLog()`
-     * @param {object} [options] `{ floor, seat, route, reduce, local_time, surface, wake }` —
+     * @param {object} [options] `{ floor, seat, route, reduce, local_time, surface, timers, wake }` —
      *        `route` the page's route kind, `'2d'` or `'3d'` (`floorRoute()`); `local_time` reads the VIEWER's civil time and exists because a build host has one time
      *        zone and § 4.2's sky has four phases; the viewer's own `Date` is the default. `surface`
      *        (required) is the drawing's size in CSS px, any positive size (§ 4.5). `wake` is the
-     *        page's render request, asked each time a ride's press-time fetch answers (card#12987).
+     *        page's render request, asked each time a ride's press-time fetch answers (card#12987). `swapProps` is handed
+     *        the act props a dwell's end changed, `[{ key, element }]`, each a desk's own scene element (§ 6.9).
      * @param {TilesetLoader} [tilesets] the tilesets' loader, over the page's own `fetch`
      */
     constructor(client, building, clock, log, options = {}, tilesets = null) {
@@ -301,6 +315,8 @@ export class FloorScreen {
         this.#panel = new DrillDownPanel(client);
         this.#camera = createCamera(options.surface);
         this.#room = new RoomClock(clock, options.local_time);
+        this.#walkTimer = new OneTimer(options.timers, () => this.#paintDue());
+        this.#dwellTimer = new OneTimer(options.timers, () => this.#endDwells());
 
         // The cab's stops — the plaques, which the ride offers and whose floors the door view draws — each floor's `href`
         // its route on this page's kind (§ 4.5): the ride arrives on the route kind it began on.
@@ -489,6 +505,7 @@ export class FloorScreen {
             return;
         }
 
+        this.#roomsReadAt = this.#building.layoutRead;
         await this.#building.enterRooms(target.rooms.map((room) => room.install_id));
     }
 
@@ -531,14 +548,17 @@ export class FloorScreen {
     async render() {
         const journal = this.#client.takeWire();
 
+        // § 2.2 step 3b on a stream that has just said it is live: a `building.layout` or `room.map` published before it
+        // read its cursor is on no stream, and no version gap reveals either. ⛔ No render waits for the answer: the
+        // floor held is drawn meanwhile, so a slow layout request delays no paint.
         if (journal.some((entry) => entry.t === 'stream.live')) {
-            this.#rereadLayout();
+            this.#building.fetchLayout();
         }
 
         await this.#layoutActs(journal);
 
-        if (this.#layoutReread) {
-            this.#layoutReread = false;
+        // A layout read since the rooms were entered, a retry's included: the rooms whose reported version moved are fetched.
+        if (this.#building.layoutRead !== this.#roomsReadAt) {
             await this.#enterRooms();
         }
 
@@ -546,17 +566,6 @@ export class FloorScreen {
         await this.#loadTilesets();
 
         return this.draw(journal);
-    }
-
-    /**
-     * § 2.2 step 3b on a stream that has just said it is live: a `building.layout` or `room.map`
-     * published before it read its cursor is on no stream, and no version gap reveals either. The next
-     * render fetches the rooms whose reported version moved.
-     *
-     * ⛔ NO RENDER WAITS FOR IT: the floor held is drawn meanwhile, so a slow layout request delays no paint.
-     */
-    async #rereadLayout() {
-        this.#layoutReread = await this.#building.fetchLayout() || this.#layoutReread;
     }
 
     /**
@@ -653,7 +662,7 @@ export class FloorScreen {
 
         // § 4.5: the room is drawn at every surface size — there is no size below which a frame
         // carries no scene.
-        const scene = this.#scene(frame, rows, journal, now);
+        const scene = this.#standProps(this.#scene(frame, rows, journal, now), now);
 
         // A frame with nothing to draw — no floor composed yet, the art not yet answered, or a floor
         // with nothing measurable on it (no map held and no desk, where the scene's extent is `null`,
@@ -846,13 +855,17 @@ export class FloorScreen {
         // card#12786 (§ 6.7 item 4): every restroom visitor, busy or idle, carries the restroom line from its walk out to its
         // walk home — none on a recall's walk home, which is no break. card#13521: each trip that carries a thought out
         // carries its return line home beside it (`thoughts()`), the painters switching at the walk home's first frame.
-        const current = this.#inFlight.current(now).map((fx) => (fx.animation_id === 'A10' && typeof fx.intern_key === 'string'
+        // § 6.6 item 4's *The chat*: two idle walkers at one corner's tables chat, read each render as `busy` is.
+        const inFlight = this.#inFlight.current(now);
+        const chats = plain.snack?.chats(inFlight) ?? new Map();
+        const held = inFlight.map((fx) => (fx.animation_id === 'A10' && typeof fx.intern_key === 'string'
             ? Object.freeze({ ...fx, held_activity: heldOf(fx) })
             : fx.animation_id === 'A25'
-                ? Object.freeze({ ...fx, ...(fx.leg_kind === 'snack' && walkers.get(fx.walker_key)?.busy === true ? plain.snack.thoughts(fx) : NO_THOUGHTS) })
+                ? Object.freeze({ ...fx, ...(fx.leg_kind === 'snack' && walkers.get(fx.walker_key)?.busy === true ? plain.snack.thoughts(fx) : NO_THOUGHTS), chats: chats.get(fx.walker_key) ?? [] })
                 : fx.animation_id === 'A26'
                     ? Object.freeze({ ...fx, ...(fx.leg_kind === 'restroom' ? plain.restroom.thoughts(fx) : NO_THOUGHTS) })
                     : fx));
+        const current = burstsOverDesks(held, plain.desks, this.#sceneInput.box, this.#sceneInput.character);
         // card#12786: each restroom door's leaf and field at this instant, in frames from `doors_at` — the painter's.
         const doorsNow = this.#inFlight.restroomDoors(now);
         const closed = Object.freeze({ leaf: Object.freeze([]), occupied: Object.freeze([]), level: 0, occupied_now: false });
@@ -877,35 +890,22 @@ export class FloorScreen {
         });
     }
 
-    /** One timer at a time, for the next effect in flight to end (`nextEnd()`) — a paint-only refresh, never a render. */
+    /** The walk timer set for the next effect in flight to end (`nextEnd()`) — a paint-only refresh, never a render. */
     #armWalkEnd(now) {
-        const timers = this.#options.timers ?? null;
-
-        if (timers === null) {
-            return;
-        }
-
-        if (this.#walkTimer !== null) {
-            timers.cancel(this.#walkTimer);
-            this.#walkTimer = null;
-        }
-
         // card#12749: the next break's second paints too, so a trip begins on its own second (card#12786: either chain's,
         // and a deferred break's hand-over).
         const ends = [this.#inFlight.nextEnd(now), this.#inFlight.nextBreak(now, this.#breaks?.snack, this.#breaks?.restroom, correctedNowMs(this.#client.clockOffsetMs, now))]
             .filter((v) => v !== null);
-        const ms = ends.length === 0 ? null : Math.min(...ends);
 
-        if (ms !== null) {
-            this.#walkTimer = timers.after(ms, () => {
-                this.#walkTimer = null;
+        this.#walkTimer.set(now, ends.length === 0 ? null : Math.min(...ends));
+    }
 
-                const frame = this.walkEnded();
+    /** The refresh the timer was set for, painted; `walkEnded()` sets the next. */
+    #paintDue() {
+        const frame = this.walkEnded();
 
-                if (frame !== null) {
-                    this.#onRefresh?.(frame);
-                }
-            });
+        if (frame !== null) {
+            this.#onRefresh?.(frame);
         }
     }
 
@@ -943,7 +943,7 @@ export class FloorScreen {
         this.#lastDrawn = Object.freeze({
             ...this.#lastDrawn,
             desks,
-            scene: plain === null ? null : this.#overlay(frame, plain, now),
+            scene: this.#standProps(plain === null ? null : this.#overlay(frame, plain, now), now),
             camera: this.#camera,
             seat: this.#seatSegment,
             panel: this.panelView(this.#lastDrawn.floor?.name ?? null),
@@ -961,10 +961,20 @@ export class FloorScreen {
     /**
      * The 1 s tick's step: the break pass at the browser's instant, over what the last scene built left it. The page calls
      * it before it asks for `sceneView()`, which draws what this has moved.
+     *
+     * A browser can run the tick before a timer that is already due. The break pass sets the timer again for what is still
+     * to come, which would drop the due refresh and leave the ended effect drawn, so the tick paints it here instead; that
+     * refresh runs the break pass itself.
      */
     advance() {
-        if (this.#breaks !== null) {
-            this.#advanceBreaks(this.#clock.now());
+        if (this.#breaks === null) {
+            return;
+        }
+
+        const now = this.#clock.now();
+
+        if (!this.#walkTimer.overtake(now)) {
+            this.#advanceBreaks(now);
         }
     }
 
@@ -981,7 +991,63 @@ export class FloorScreen {
         const frame = { ...this.#lastFrame, desks };
         const plain = buildScene(frame, this.#sceneDocs(frame, []));
 
-        return plain === null ? null : this.#overlay(frame, plain, this.#clock.now());
+        if (plain === null) {
+            return null;
+        }
+
+        const scene = this.#overlay(frame, plain, this.#clock.now());
+
+        return Object.freeze({ ...scene, desks: this.#keptProps(scene.desks) });
+    }
+
+    /**
+     * The scene a paint draws, each act's prop held to its dwell (§ 6.9). A desk's act slot is on the scene only while its
+     * character works at it, so a desk that has none drops its prop here, kept or waiting.
+     */
+    #standProps(scene, now) {
+        this.#actDesks = scene?.desks ?? [];
+        this.#dwell.step(new Map(this.#actDesks.flatMap((desk) => {
+            const slot = actSlot(desk);
+
+            return slot === undefined ? [] : [[desk.key, slot.prop]];
+        })), now * LOOP_FPS / 1000);
+        this.#armDwellEnd(now);
+
+        return scene === null ? null : Object.freeze({ ...scene, desks: this.#keptProps(scene.desks) });
+    }
+
+    /** `desks` with every prop kept past its act drawn in its act's place, and still: only what is being done now moves. */
+    #keptProps(desks) {
+        return Object.freeze(desks.map((desk) => {
+            const { prop, kept } = this.#dwell.shown(desk.key);
+
+            return !kept ? desk : Object.freeze({
+                ...desk,
+                elements: Object.freeze(desk.elements.map((e) => (e === actSlot(desk)
+                    ? Object.freeze({ ...e, prop, asset: propAsset(prop), animation: null })
+                    : e))),
+            });
+        }));
+    }
+
+    /** The dwell timer set for the earliest to end — on a whole loop frame, so ends inside one frame are drawn together. */
+    #armDwellEnd(now) {
+        const end = this.#dwell.nextEnd();
+
+        this.#dwellTimer.set(now, end === null ? null : Math.ceil(end) * 1000 / LOOP_FPS - now);
+    }
+
+    /** The props whose dwell has ended, swapped in the drawing as it stands: no render, no paint and no animation-log row. */
+    #endDwells() {
+        const now = this.#clock.now();
+        const ended = new Set(this.#dwell.release(now * LOOP_FPS / 1000));
+
+        this.#armDwellEnd(now);
+
+        const desks = this.#keptProps(this.#actDesks);
+
+        this.#lastDrawn = Object.freeze({ ...this.#lastDrawn, scene: Object.freeze({ ...this.#lastDrawn.scene, desks }) });
+        this.#options.swapProps(desks.filter((desk) => ended.has(desk.key)).map((desk) => ({ key: desk.key, element: actSlot(desk) })));
     }
 
     /**
@@ -1445,6 +1511,9 @@ function departureCause(slot, formerHolder, departures) {
     return departures.includes(vacated) ? vacated : departures[0];
 }
 
+/** A drawn desk's act slot (§ 6.9), or `undefined` where its character is not at work at it. */
+const actSlot = (desk) => desk.elements.find((e) => e.member === 'act');
+
 /**
  * The animation log, TAPPED: every call goes to the one log AT-D3-1 reads, unchanged, and the row it
  * wrote is also kept for the scene, which draws what this render logged (Appendix B row 14: "what
@@ -1493,10 +1562,10 @@ function tapped(log) {
  * @param {{now: function(): number}} clock
  * @param {object} log the animation log every § 6.2 row is recorded in
  * @param {function(object): void} draw receives each floor frame
- * @param {object} [options] `{ floor, seat, reduce, local_time, surface }`
+ * @param {object} [options] `{ floor, seat, reduce, local_time, surface, timers, swapProps }`
  */
 export function startFloorScreen(client, fetchImpl, clock, log, draw, options = {}) {
-    const screen = new FloorScreen(client, new Building(fetchImpl), clock, log, options, new TilesetLoader(fetchImpl));
+    const screen = new FloorScreen(client, new Building(fetchImpl, options.timers), clock, log, options, new TilesetLoader(fetchImpl));
 
     // § 6.2's walk note item 4: a walk's last frame re-paints, through the same `draw`, under its own trigger.
     screen.onRefresh((frame) => draw(frame, 'walk end'));

@@ -187,6 +187,20 @@ class At8DeltaGapTest extends FeedTestCase
         $this->assertSame(0, $this->globalCounter('feed_gap_detected'));
     }
 
+    /** A `resync_from` that is no version is no report: the seat is served and nothing is counted. */
+    public function test_a_resync_from_that_is_no_version_is_ignored(): void
+    {
+        $this->deliver($this->cleanTurn());
+        $this->fold();
+        $token = $this->readToken();
+
+        foreach (['resync_from=x', 'resync_from=-1', 'resync_from[]=0'] as $query) {
+            $this->asMachine($token, '/api/fleet/seats/'.self::SEAT.'?'.$query)->assertOk();
+        }
+
+        $this->assertSame(0, $this->globalCounter('feed_gap_detected'));
+    }
+
     // ── helpers ──────────────────────────────────────────────────────────────────────────────
 
     /**

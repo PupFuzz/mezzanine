@@ -108,11 +108,11 @@ class LobbyRendersTheFleetSnapshotTest extends FeedTestCase
             ->setTimezone(new \DateTimeZone('Asia/Kolkata'))->format('H:i:s'), $model['stamp']);
         $this->assertSame('membership as of 17:30:03', $model['stamp']);
 
-        // § 4.1 row 6 / § 5.3 — three indicators plus ingest recency, each naming one member and
+        // § 4.1 row 6 / § 5.3 — four indicators plus ingest recency, each naming one member and
         // NEVER ONE AGGREGATE (D2 § 8.2.4: "the wire keeps them apart").
-        $this->assertSame(['store', 'derivation', 'sweep', 'ingest'], array_column($model['indicators'], 'key'));
+        $this->assertSame(['store', 'derivation', 'sweep', 'stats', 'ingest'], array_column($model['indicators'], 'key'));
         $this->assertSame(
-            ['fleet.db', 'fleet.fold', 'fleet.sweep', 'fleet.ingest_last_receipt_at'],
+            ['fleet.db', 'fleet.fold', 'fleet.sweep', 'fleet.stats', 'fleet.ingest_last_receipt_at'],
             array_column($model['indicators'], 'member'),
             'an indicator stopped naming exactly one D2 member, which is where an aggregate starts',
         );
@@ -239,7 +239,7 @@ class LobbyRendersTheFleetSnapshotTest extends FeedTestCase
         $this->assertDoesNotMatchRegularExpression('/\d/', (string) $sweep['detail'],
             'a null timestamp was coalesced to a clock reading — a measurement nobody made');
         $this->assertSame(
-            ['store: ok', 'derivation: ok', 'sweep: stalled · last run not reported', 'ingest: last receipt 17:30:00'],
+            ['store: ok', 'derivation: ok', 'sweep: stalled · last run not reported', 'stats: not_started · last run not reported', 'ingest: last receipt 17:30:00'],
             array_map(
                 fn (array $i) => $i['label'].': '.$i['value'].($i['detail'] === null ? '' : ' · '.$i['detail']),
                 $model['indicators'],
@@ -343,8 +343,8 @@ class LobbyRendersTheFleetSnapshotTest extends FeedTestCase
         // what says the hoist did not change the behaviour it guards.
         $zeroing = $this->mutatedModules([
             '../wire/clock.js',
-            "    if (ms === null) {\n        return null;\n    }\n\n    const p = parts(ms, zone);\n\n    return `\${p.hour}",
-            "    if (ms === null) {\n        return '00:00:00';\n    }\n\n    const p = parts(ms, zone);\n\n    return `\${p.hour}",
+            'return ms === null ? null : clockTimeAt(ms, zone);',
+            "return ms === null ? '00:00:00' : clockTimeAt(ms, zone);",
         ]);
         $model = $this->probe(['snapshot' => $body], $zeroing)['model'];
 

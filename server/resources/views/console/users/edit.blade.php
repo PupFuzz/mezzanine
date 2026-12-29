@@ -6,10 +6,10 @@
         @method('PATCH')
 
         <label for="name">Name</label>
-        <input id="name" name="name" type="text" value="{{ old('name', $user->name) }}" required autofocus>
+        <input id="name" name="name" type="text" value="{{ \App\Support\SubmittedText::old('name', $user->name) }}" required autofocus>
 
         <label for="email">Email</label>
-        <input id="email" name="email" type="email" value="{{ old('email', $user->email) }}" required>
+        <input id="email" name="email" type="email" value="{{ \App\Support\SubmittedText::old('email', $user->email) }}" required>
 
         <label for="role">Role</label>
         <select id="role" name="role" required>

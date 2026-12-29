@@ -75,6 +75,7 @@ class TheDrillDownNeverDrawsANullAsAZeroTest extends TestCase
         'roundtable_agent_name_check' => null,
         'unknown_reason' => null,
         'api_error_type' => null,
+        'stalled_since' => null,
         'blocked_since' => null,
         'idle_since' => null,
         'model_label' => ['session.model_label', 'absent'],

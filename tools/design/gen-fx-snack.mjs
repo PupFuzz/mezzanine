@@ -2,6 +2,7 @@
 // of `fx-restroom` (AT-D3-33; card#12786): it writes server/tests/Feature/Floor/fixtures/fx-snack.json and fx-restroom.json
 // and the shipped-default variants their runs draw over, server/tests/Feature/Floor/fixtures/maps/snack-*.json and
 // restroom-*.json (`VARIANTS` names them).
+// The map variant `pet-none` is `fx-pet`'s, whose runs are written by hand.
 //
 //   node tools/design/gen-fx-snack.mjs            rewrite the two fixtures and the maps
 //   node tools/design/gen-fx-snack.mjs --check    write nothing; exit 1 naming each file that differs from what it
@@ -39,6 +40,7 @@ const SNACK_TABLE = 14;
 const SNACK_TABLE_LOW = 15;
 const RESTROOM_DOOR = 16;
 const FLOOR_LAMP = 9;
+const PET_BED = 26;
 const cells = (cols, rows) => cols.flatMap((c) => rows.map((r) => [c, r]));
 const span = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
 /** name → edits: { layer, cells: [[col, row]…], from: the gid each cell holds on the default, to: the gid it gets }. */
@@ -56,6 +58,10 @@ const VARIANTS = {
     // a wall from the office's front return to the front edge at x 1584: no route reaches the tall table
     'snack-sealed': [
         { layer: 'walls', cells: cells([198], span(40, 86)), from: 0, to: WALL },
+    ],
+    // the default without its pet's bed (fx-pet.json's map)
+    'pet-none': [
+        { layer: 'furniture', cells: [[134, 20]], from: PET_BED, to: 0 },
     ],
     // card#12786: the default without its restroom door
     'restroom-none': [
@@ -170,7 +176,7 @@ function run({ note, at_s, seats = {}, deltas = [], beats = null, until_ms, map 
     const linkDeltas = deltas.filter((m) => m.t !== 'room.map' && 'link_state' in m.patch).sort((a, b) => a.at_ms - b.at_ms);
     const linksAt = (ms) => new Map([...seeded, ...linkDeltas.filter((m) => m.at_ms < ms).map((m) => [m.seat, m.patch.link_state])]);
     for (const ms of beats ?? range(500, until_ms, 15000)) {
-        const fleet = { db: 'ok', fold: 'ok', sweep: 'ok', sweep_last_run_at: server(ms - 2000), ingest_last_receipt_at: server(ms), max_fold_lag_ms: 50, ...counts(linksAt(ms)) };
+        const fleet = { db: 'ok', fold: 'ok', sweep: 'ok', sweep_last_run_at: server(ms - 2000), stats: 'ok', stats_last_run_at: server(ms - 2000), ingest_last_receipt_at: server(ms), max_fold_lag_ms: 50, ...counts(linksAt(ms)) };
         messages.push({ at_ms: ms, envelope: { feed_version: 4, t: 'feed.heartbeat', server_time: server(ms), fleet } });
     }
     for (const m of deltas) {
@@ -272,6 +278,7 @@ function snackRuns() {
         'intern-stop-mid-trip': make({ at_s: C, until_ms: 90000,
             deltas: [internIdle, { at_ms: 7000, seat: PM, v: pm.state_version + 2, patch: { subagents: [], subagents_open: 0 } }] }),
         'two-visitors': make({ at_s: TV, until_ms: 170000, seats: { [I1]: IDLE } }),
+        'chat-turns-busy': make({ at_s: TV, until_ms: 60000, seats: { [I1]: IDLE }, deltas: atTheTable({ render_state: 'working', activity_state: 'working' }) }),
         'no-corner': make({ at_s: A, until_ms: 40000, map: `@json:${MAPS}/snack-none.json` }),
         'no-route': make({ at_s: A, until_ms: 40000, map: `@json:${MAPS}/snack-sealed.json` }),
         'map-moves-table': make({ at_s: A, until_ms: 60000,
@@ -305,6 +312,7 @@ function snackRuns() {
     notes['intern-stop-mid-trip'] = `intern-trip (${at(N, C + 5)}, 5 s after clock 0), then at 7 s, on its walk out, the element lost (\`subagents_open\` 1 → 0): one A10, walked from where the intern is. ${clock(C)}.`;
     notes['busy-trip'] = `\`aimla-impl-1\`, \`working\` at an open call, through its break (${at(I1, E + 5)}, 5 s after clock 0) with its food thought, and at 35 s, on the dwell, the call closes with the turn open (\`open_calls\` 1 → 0: A3 → A4, \`working\` → \`working\`): the trip goes on, and the walker sits down thinking at its end. ${clock(E)}.`;
     notes['two-visitors'] = `\`aimla-impl-2\` and \`aimla-impl-1\` both idle; ${at(I2, TV + 5)} begins 5 s after clock 0 and ${at(I1, TV + 5 + tvGap)} ${tvGap} s after it — both at the tall table at once. ${clock(TV)}.`;
+    notes['chat-turns-busy'] = `two-visitors, then at 35 s, while both stand at the tall table, \`aimla-impl-2\` turns \`idle → working\`: the two chat until that render, and neither does from it. ${clock(TV)}.`;
     notes['no-corner'] = `idle-trip (${aNote}) over \`fixtures/maps/snack-none.json\`, the shipped default without the two snack tiles: a floor with no corner.`;
     notes['no-route'] = `idle-trip (${aNote}) over \`fixtures/maps/snack-sealed.json\`, the shipped default with a wall from the office's front return to the front edge at x 1584: the tall table stands where no route reaches.`;
     notes['map-moves-table'] = `idle-trip (${aNote}), then at 35 s, during the dwell, a \`room.map\` revision — \`fixtures/maps/snack-moved.json\`, the tall table moved into the left strip, as map version 4: the lattice key moved, so the trip ends and the sleeper is at its desk.`;

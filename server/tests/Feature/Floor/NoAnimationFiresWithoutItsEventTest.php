@@ -92,6 +92,19 @@ class NoAnimationFiresWithoutItsEventTest extends TestCase
             }
         }
 
+        // § 6.2 A29: each room with a seat that needs a person holds its pet's row, which names no seat. This snapshot has one
+        // such seat a room at most, so the object the row's cause names below is the seat the pet faces.
+        [$pet, $needing] = $this->documentRoomRow() ?? $this->fail('§ 6.2 carries no room row (A29) in the form this check reads');
+
+        foreach ($this->snapshotSeats('instrument') as $seat) {
+            if (in_array($seat['render_state'], $needing, true)) {
+                $this->assertArrayNotHasKey("{$seat['install_id']}~pet", $expected, 'the snapshot has two seats a pet could face — which it faces is ThePetFacesWhoeverNeedsAPersonTest\'s');
+                $expected["{$seat['install_id']}~pet"] = $pet;
+            }
+        }
+
+        $this->assertContains($pet, $expected, 'no seat of `fx-snapshot-4` needs a person — the room row below would be vacuous');
+
         $this->assertNotContains(null, $expected,
             'a seat in `fx-snapshot-4` holds no § 6.2 row at all — the expectation below would be silently short');
 
@@ -99,6 +112,14 @@ class NoAnimationFiresWithoutItsEventTest extends TestCase
 
         foreach ($rows as $row) {
             $this->assertSame('entered', $row['phase']);
+
+            if ($row['animation_id'] === $pet) {
+                $this->assertNull($row['seat_id'], 'the pet\'s row names a seat, and it belongs to a room');
+                $actual["{$row['install_id']}~pet"] = $row['animation_id'];
+
+                continue;
+            }
+
             $seatKey = $row['seat_id'];
             // The log row names no half of A25 or A26 (§ 11's schema is unchanged); the set enters the seat's half before its
             // interns', so a seat's first A25 row is `~snack` where its own object holds that half, and A26's `~restroom`.
@@ -120,12 +141,14 @@ class NoAnimationFiresWithoutItsEventTest extends TestCase
             'the held renders the log carries are not the § 6.2 rows the delivered states predict');
         $this->assertCount(count($expected), $rows, 'the log carries a row beyond the ones the delivered states predict');
 
-        // Each with that seat's own `state_version` as its cause, and each opening a DISTINCT episode.
+        // Each with the `state_version` of the object holding it as its cause, and each opening a DISTINCT episode.
         foreach ($rows as $row) {
-            $key = $row['seat_id'];
+            $who = $row['seat_id'] ?? $row['install_id'];
+            $object = $this->objectNamedBy($row, $this->snapshotSeats('instrument'));
 
-            $this->assertSame($this->snapshotSeats('instrument')[$key]['state_version'], $row['cause'],
-                "[{$key}] the held entry's cause is not the `state_version` of the object holding it");
+            $this->assertNotNull($object, "[{$who}] the held entry's cause is not the `state_version` of the object holding it");
+            $this->assertSame($row['animation_id'], $this->predictedRowFor($object, $row['animation_id']),
+                "[{$who}] the held entry's cause names an object that does not hold its row");
         }
 
         $episodes = array_column($rows, 'episode_id');
@@ -253,10 +276,10 @@ class NoAnimationFiresWithoutItsEventTest extends TestCase
         // therefore reach for the quantity: a *busier seats type faster* edit divides the row's fixed
         // interval by this desk's own `open_calls`.
         $faster = $this->plantedDesk(
-            'const held = heldId === null ? null : heldRendering(heldId, permitted, options.reduce === true);',
+            'const held = heldId === null ? null : heldRendering(heldId, permitted && act !== \'question\', options.reduce === true);',
             <<<'JS'
             const held = heldId === null ? null : (() => {
-                    const drawn = heldRendering(heldId, permitted, options.reduce === true);
+                    const drawn = heldRendering(heldId, permitted && act !== 'question', options.reduce === true);
 
                     return drawn.frame_interval_ms === null ? drawn : {
                         ...drawn,
@@ -317,26 +340,25 @@ class NoAnimationFiresWithoutItsEventTest extends TestCase
      * A4's condition**, so asking the table which row the object holds carries that exclusion without
      * a second copy of it, and it is what § 6.2 means by *the held rows this table predicts a single
      * answer rather than two*. The `left` half is not the opposite of this one: it is § 11's
-     * precedence, asserted below.
+     * precedence, asserted below. The object is one this client HELD, out of the run's own records and not the fixture, and
+     * every held row is asked: a desk's own, its side table's, its breaks' (A25, A26) and its room's (A29).
      *
      * @param  array<string, mixed>  $result
      */
     private function assertEveryEntryHoldsItsRow(string $run, array $result): void
     {
-        $conditions = $this->documentHoldConditions();
+        $held = array_merge([], ...array_map(static fn (array $record): array => array_values($record['seats']), $result['records']));
 
         foreach ($result['animation_log'] as $row) {
-            if ($row['class'] !== 'held' || $row['phase'] !== 'entered'
-                || (! isset($conditions[$row['animation_id']]) && $row['animation_id'] !== $this->documentSideTableRow()
-                    && $row['animation_id'] !== $this->documentSnackRow())) {
+            if ($row['class'] !== 'held' || $row['phase'] !== 'entered') {
                 continue;
             }
 
-            $key = $row['seat_id'];
-            $object = $this->seatAtVersion($result, $key, $row['cause']);
+            $object = $this->objectNamedBy($row, $held);
 
             $this->assertNotNull($object,
-                "[{$run}] {$row['animation_id']}'s entered row names `state_version` {$row['cause']}, which this client never held for {$key}");
+                "[{$run}] {$row['animation_id']}'s entered row names `state_version` {$row['cause']}, which this client never held for "
+                .($row['seat_id'] ?? $row['install_id']));
 
             $holds = $this->predictedRowFor($object, $row['animation_id']);
 
@@ -360,9 +382,8 @@ class NoAnimationFiresWithoutItsEventTest extends TestCase
      * object and § 2.3 row 5 state, the removals its journal applied, and the rows it wrote. The rows
      * are first asserted to partition the log, so an exit no record owns cannot escape the predicate.
      *
-     * [A18](§ 6.2) is outside the precedence — its exit `cause` is its `thread_ref`, or `stilled` for
-     * a drawn line the floor stills, which AT-D3-8 holds — and its rows carry no seat, which is how
-     * they are told apart here.
+     * The room's row (A29) is the one held row that names no seat, which is how it is told apart here: its exits are asked
+     * of the seat its pet last faced, and `ThePetFacesWhoeverNeedsAPersonTest` holds them.
      *
      * @param  array<string, mixed>  $result
      * @return list<string> the step that named each desk exit checked, for the caller's controls
@@ -651,26 +672,6 @@ class NoAnimationFiresWithoutItsEventTest extends TestCase
         }
 
         return $walk;
-    }
-
-    /**
-     * The object this client HELD for a key at one `state_version`, out of the run's own records — so
-     * the hold predicate is asserted against what the client applied and not against the fixture.
-     *
-     * @param  array<string, mixed>  $result
-     * @return array<string, mixed>|null
-     */
-    private function seatAtVersion(array $result, string $key, int|string|null $version): ?array
-    {
-        foreach ($result['records'] as $record) {
-            $seat = $record['seats'][$key] ?? null;
-
-            if ($seat !== null && $seat['state_version'] === $version) {
-                return $seat;
-            }
-        }
-
-        return null;
     }
 
     /**

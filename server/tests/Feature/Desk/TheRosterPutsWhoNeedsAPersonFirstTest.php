@@ -100,6 +100,7 @@ class TheRosterPutsWhoNeedsAPersonFirstTest extends TestCase
             'an open call with no words given none for its time' => [[$roster, '`running for ${age}`', 'age'], 'working, a call open and no step'],
             'stuck before asking' => [[$need, 'return isAsking(a) ? -1 : 1;', 'return isAsking(a) ? 1 : -1;'], 'asking, then stuck, then desk order'],
             'the newest first' => [[$need, 'return sinceA < sinceB ? -1 : 1;', 'return sinceA < sinceB ? 1 : -1;'], 'asking, then stuck, then desk order'],
+            'a stall dated by the last thing the agent did' => [[$need, ': seat.stalled_since', ': seat.activity.last_received_at'], 'asking, then stuck, then desk order'],
             'a tie left to the desk order' => [[$need, 'return keyOf(a) < keyOf(b) ? -1 : 1;', 'return 0;'], 'asking at one moment'],
             'a count over a floor that is not current' => [[$roster, 'countShown(picture) && ', ''], 'not current'],
             'an agent the page lost counted' => [[$need, 'confirmed === true && ', ''], 'the asking agent lost'],
@@ -157,11 +158,11 @@ class TheRosterPutsWhoNeedsAPersonFirstTest extends TestCase
         $context = static fn (float $pct): array => ['context' => ['used_pct' => $pct, 'used_tokens' => null, 'total_tokens' => null, 'source' => 'harness', 'sampled_at' => self::NOW]];
         $floor = [
             $this->seat('quiet', ['render_state' => 'stale', 'activity_state' => 'blocked']),
-            $this->seat('stuck-a', ['render_state' => 'stalled', 'activity' => ['last_received_at' => '2026-08-23T14:40:00.000Z']]),
+            $this->seat('stuck-a', ['render_state' => 'stalled', 'stalled_since' => '2026-08-23T14:20:00.000Z', 'activity' => ['last_received_at' => '2026-08-23T14:25:00.000Z']]),
             $this->seat('works', $working),
             $this->seat('ask-a', ['render_state' => 'blocked', 'blocked_since' => '2026-08-23T14:33:00.000Z']),
             $this->seat('done', ['render_state' => 'idle']),
-            $this->seat('stuck-b', ['render_state' => 'stalled', 'activity' => ['last_received_at' => '2026-08-23T14:20:00.000Z']]),
+            $this->seat('stuck-b', ['render_state' => 'stalled', 'stalled_since' => '2026-08-23T14:10:00.000Z', 'activity' => ['last_received_at' => '2026-08-23T14:40:00.000Z']]),
             $this->seat('ask-b', ['render_state' => 'blocked', 'blocked_since' => '2026-08-23T14:31:00.000Z']),
         ];
         $ask = [$this->seat('ask-a', ['render_state' => 'blocked', 'blocked_since' => self::NOW]), $this->seat('works', $working)];

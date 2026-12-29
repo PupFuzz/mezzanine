@@ -47,23 +47,21 @@
  * Decorative motion is the stylesheet's, at the cycle the scene states.
  */
 
-import { BUBBLE_PAD, FONT, FONT_NAME, FONT_SCREEN, STOOL_GLYPH, TYPE_ROLES, walkerCharacter } from './desk-layout.js';
+import { BUBBLE_PAD, FONT, FONT_NAME, FONT_SCREEN, FRAME_UNITS_PER_PX, STOOL_GLYPH, TYPE_ROLES, walkerCharacter } from './desk-layout.js';
 import { SKY_PAINT } from './floor-layout.js';
 import { SUNLIGHT, skyMarks } from './window-light.js';
 import { ELEVATOR_DOOR, leafLevel, thoughtAt } from './scene.js';
 import { snackAct } from './snack-act.js';
 import { cabSpan, cabStep, floorStackOrder, pointAt } from './route.js';
 import { BIRD_LIFT, HOP_SCALE, arcPath, birdShapes, birdhouseShapes, envelopeShapes, legShapes, ringShapes, standingLegShapes, stillNotes } from './bird.js';
+import { burstAttrs, burstShapes } from './burst.js';
 import { RENDER_STATES } from '../lobby/render-state.js';
-import { CAB_STYLE, ELEVATOR_NAME, LANDING, LEAF_OPEN, THEME_REGISTRY, cabTheme, clippedTo, drawCabInterior, node, onPress, paintCab, rideLeaves, svgUri, themeModule } from './cab-paint.js';
+import { CAB_STYLE, CHARACTER_TREE, ELEVATOR_NAME, LANDING, LEAF_OPEN, THEME_REGISTRY, cabTheme, clippedTo, drawCabInterior, node, onPress, paintCab, rideLeaves, shapes, svgUri, themeModule } from './cab-paint.js';
 import { keyOf } from '../wire/seat-key.js';
 import { LIGHTING } from '../desk/desk-poses.js';
 
 // The cab's drawing is `cab-paint.js`'s (both pages draw it); its names stay readable from here.
-export { CAB, CAB_STYLE, LANDING, LOBBY_VIEW, OFFICE, THEME_REGISTRY, cabLeaves, cabTheme, drawCabInterior, drawFloorView, drawLobbyView, drawOfficeView, paintCab, rideLeaves, svgUri, themeInputs, themeModule } from './cab-paint.js';
-
-/** The character tree's entry — `resources/characters/index.js`, by the asset route. */
-export const CHARACTER_TREE = '/art/characters/index.js';
+export { CAB, CAB_STYLE, CHARACTER_TREE, LANDING, LOBBY_VIEW, OFFICE, THEME_REGISTRY, cabLeaves, cabTheme, drawCabInterior, drawFloorView, drawLobbyView, drawOfficeView, paintCab, rideLeaves, svgUri, themeInputs, themeModule } from './cab-paint.js';
 
 /** The desk props' drawings — `resources/floor/acts.js`, by the asset route. */
 export const DESK_PROPS = '/art/floor/acts.js';
@@ -140,6 +138,7 @@ ${lightingClasses()}
 .fx-laptop{animation-name:laptop;animation-fill-mode:both}
 .snack-prop{opacity:0;animation-name:walker-shown;animation-fill-mode:none}.snack-prop-act{animation-fill-mode:none}
 .snack-cup{fill:var(--scene-snack-cup);stroke:var(--scene-trim)}.snack-coffee-top{fill:var(--scene-snack-coffee)}.snack-cup-handle{fill:none;stroke:var(--scene-trim);stroke-width:1.2}
+.snack-gaze,.snack-chat{opacity:0}.snack-chat-dot{fill:var(--scene-ink)}
 .snack-dough{fill:var(--scene-snack-dough);stroke:var(--scene-trim);fill-rule:evenodd}.snack-icing{fill:var(--scene-snack-icing);fill-rule:evenodd}
 @keyframes snack-lift{from{transform:translate(var(--snack-lift-x),var(--snack-lift-y))}to{transform:translate(var(--snack-lift-x),var(--snack-lift-y))}}
 @keyframes snack-sip{from{transform:translate(var(--snack-mouth-x),var(--snack-mouth-y)) rotate(-25deg)}to{transform:translate(var(--snack-mouth-x),var(--snack-mouth-y)) rotate(-25deg)}}
@@ -252,6 +251,10 @@ function effectKey(fx) {
         return `${fx.animation_id} ${keyOf(fx)} ${fx.cause}`;
     }
 
+    if (fx.animation_id === 'A27') {
+        return `A27 ${keyOf(fx)} ${fx.cause}`;
+    }
+
     return `${fx.animation_id} ${fx.install_id} ${fx.cause} ${fx.leg ?? ''} ${fx.from.x},${fx.from.y}>${fx.to.x},${fx.to.y}`;
 }
 
@@ -296,6 +299,8 @@ export function createPainter({ characters, props = null, themes = {}, failed, s
     // its walk leg's span in effect time against its pinned origin; a held loop has none and steps every tick — never a
     // copy of the URIs on the element: a frame is kilobytes, and a tick would parse every one of them.
     let stepping = [];
+    // Each desk's act slot (§ 6.9) as this paint drew it, by the desk's key: what `swapProps()` draws another prop into.
+    let actSlots = new Map();
 
     // card#12451: each intern's A24 laptop fade in flight this paint, by intern key — the stool the desk draws reads it.
     let laptopFades = new Map();
@@ -383,9 +388,11 @@ export function createPainter({ characters, props = null, themes = {}, failed, s
      * @param {{pose: string, glyph?: string, desk_top: number, clear?: object[]}|null} at a desk's pose, its § 7.1 glyph,
      *        its desk's top edge and the clear rects a sleeper's z's and a marker keep out of (`characterOverdraw()`), or
      *        `null`
+     * @param {'chibi'|'laptop'|null} intern an intern's frames, on its feet or at its laptop; `null` for a seat's
+     * @param {number|null} gaze a standing walker's eyes turned that way (the tree's `gazeToward()`), or `null`
      * @returns {{uris: string[], loopFrom: number}|null}
      */
-    const characterFrames = (seatId, asset, species, at = null, intern = null) => {
+    const characterFrames = (seatId, asset, species, at = null, intern = null, gaze = null) => {
         if (characters === null || typeof species !== 'string') {
             report(asset);
 
@@ -396,7 +403,8 @@ export function createPainter({ characters, props = null, themes = {}, failed, s
         // furniture box and the character's size, the same for every desk, so the pose, its glyph and the desk's top edge
         // already name the drawing.
         // A layout whose clear rects differ by desk must add them here.
-        const key = `${intern === 'chibi' ? `${asset}~chibi` : intern !== null ? asset : at === null ? `${asset}#walk` : `${asset}#${at.pose}/${at.glyph ?? ''}@${at.desk_top}`}~${species}`;
+        const drawing = `${intern === 'chibi' ? `${asset}~chibi` : intern !== null ? asset : at === null ? `${asset}#walk` : `${asset}#${at.pose}/${at.glyph ?? ''}@${at.desk_top}`}~${species}`;
+        const key = gaze === null ? drawing : `${drawing}~gaze${gaze}`;
 
         if (intern !== null) {
             interns.add(asset);
@@ -407,7 +415,8 @@ export function createPainter({ characters, props = null, themes = {}, failed, s
             try {
                 // § 10.4's frame contract item 3 (card#12448): an intern's frames are the tree's `internFrames()` — the
                 // still with its laptop, then the typing sway's loop — in `poseFrames()`'s shape.
-                const drawn = intern === 'chibi' ? { frames: [characters.chibiFrame(seatId, species)], loopFrom: 0 }
+                const drawn = gaze !== null ? { frames: [characters.gazeFrame(seatId, species, gaze, intern === 'chibi')], loopFrom: 0 }
+                    : intern === 'chibi' ? { frames: [characters.chibiFrame(seatId, species)], loopFrom: 0 }
                     : intern !== null ? characters.internFrames(seatId, species)
                     : at === null ? { frames: characters.walkFrames(seatId, species), loopFrom: 0 }
                         : characters.poseFrames(seatId, { pose: at.pose, glyph: at.glyph ?? null, deskTop: at.desk_top, clear: at.clear, species });
@@ -442,6 +451,33 @@ export function createPainter({ characters, props = null, themes = {}, failed, s
 
         return propFrames.get(e.prop);
     };
+
+    /** A desk prop drawn into `g`, moving only beside a character this paint drew (`sat`): its image, or `null` for no drawing. */
+    const standProp = (g, e, sat, seatId) => {
+        const drawn = propArt(e);
+
+        return drawn === null ? null : heldArt(g, drawn, { ...e, overdraw: e, animation: sat ? e.animation : null }, 'prop', seatId);
+    };
+
+    /** A desk's act slot, drawn empty for an act with no prop. */
+    const drawAct = (slot, e) => {
+        slot.image = e.prop === null ? null : standProp(slot.node, e, slot.sat, slot.seat_id);
+    };
+
+    /**
+     * Another prop in the act slot of desks the last paint drew (§ 6.9): the one that stood there leaves the loop with its
+     * image, and the new one joins the loop already running. Nothing else in the drawing is touched — a paint would build
+     * all of it again and start the loop over.
+     */
+    function swapProps(changes) {
+        for (const { key, element } of changes) {
+            const slot = actSlots.get(key);
+
+            stepping = stepping.filter(([el]) => el !== slot.image);
+            slot.node.replaceChildren();
+            drawAct(slot, element);
+        }
+    }
 
     /** The frames of every intern this paint did not draw, dropped — after its desks and its walkers are painted. */
     const evictInterns = () => {
@@ -597,15 +633,15 @@ export function createPainter({ characters, props = null, themes = {}, failed, s
 
                     break;
                 }
-                case 'prop': {
-                    const drawn = propArt(e);
-
-                    if (drawn !== null) {
-                        heldArt(g, drawn, { ...e, overdraw: e, animation: sat ? e.animation : null }, 'prop', desk.seat_id);
+                case 'prop':
+                    if (e.member === 'act') {
+                        actSlots.set(desk.key, { node: node('g', {}, g), image: null, seat_id: desk.seat_id, sat });
+                        drawAct(actSlots.get(desk.key), e);
+                    } else {
+                        standProp(g, e, sat, desk.seat_id);
                     }
 
                     break;
-                }
                 case 'gauge-bar':
                     node('rect', { x: e.x, y: e.y, width: e.w, height: e.h, class: 'gauge-track' }, g);
                     node('rect', { x: e.x, y: e.y, width: e.w * (e.pct / 100), height: e.h, class: 'gauge-fill' }, g);
@@ -716,19 +752,6 @@ export function createPainter({ characters, props = null, themes = {}, failed, s
         }
 
         return group;
-    }
-
-    /** card#12241's drawings, from `bird.js`'s shape lists — `[tag, attributes, children?]` — into `parent`. */
-    function shapes(parent, list) {
-        for (const [tag, attrs, children] of list) {
-            const el = node(tag, attrs, parent);
-
-            if (Array.isArray(children)) {
-                shapes(el, children);
-            }
-        }
-
-        return parent;
     }
 
     /**
@@ -926,6 +949,12 @@ export function createPainter({ characters, props = null, themes = {}, failed, s
                 } else {
                     shapes(rest({ class: 'fx-still' }), envelopeShapes());
                 }
+            } else if (fx.animation_id === 'A27') {
+                const g = shapes(node('g', burstAttrs(fx, fx.at), layer), burstShapes(fx.frames > 0));
+
+                if (fx.frames > 0) {
+                    origin({ key: effectKey(fx), started_at: fx.started_at, elapsed_ms: fx.elapsed_ms, nodes: [g, ...g.children] });
+                }
             } else if (fx.animation_id === 'A20') {
                 // The operator's QA ruling, drawn as the scene counted it: the ring reaches the floor's
                 // far corner over `reach_frames`, and only then fades over `fade_frames`. card#12241: the
@@ -1098,6 +1127,11 @@ export function createPainter({ characters, props = null, themes = {}, failed, s
             for (const { walk, glide } of segments) {
                 const el = at(glide);
 
+                if (glide === segments[0].glide) {
+                    chatGaze(el, fx, entry, (gaze) => image(glide, characterFrames(who.key, asset, who.species, null, intern ? 'chibi' : null, gaze).uris[0],
+                        -fx.frame.w / 2, -fx.frame.h, fx.frame.w, fx.frame.h, asset, { class: 'snack-gaze', preserveAspectRatio: MEET }));
+                }
+
                 if (!intern && walk !== null) {
                     const window = { entry, from_ms: walk.start * I, to_ms: (walk.start + walk.frames) * I };
 
@@ -1163,6 +1197,8 @@ export function createPainter({ characters, props = null, themes = {}, failed, s
 
         if (act !== null) {
             snackProp(segments[0].glide, fx, act, entry);
+            // A seat's own crest, or the top of an intern's frame, which its chibi fills; a lost drawing's rect.
+            speechMark(segments[0].glide, fx, entry, () => (drawn === null || intern ? 0 : characters.crestTop(who.key, { species: who.species }) / FRAME_UNITS_PER_PX) - fx.size.h);
         }
 
         return { key: intern ? fx.intern_key : keyOf(fx), fx, entry, pins: fade?.pin ? [fade.pin] : [], node: shown, cab, cab_y: standing?.at.y ?? null };
@@ -1217,6 +1253,59 @@ export function createPainter({ characters, props = null, themes = {}, failed, s
         }
 
         entry.nodes.push(prop, moving);
+    }
+
+    /** The style that runs `name` through each of `spans` (`{ from_ms, to_ms }` into `fx`) and through no other instant. */
+    function throughSpans(name, spans, fx) {
+        const list = (of) => spans.map((s) => `${of(s) / 1000}s`).join(',');
+
+        return `animation-name:${spans.map(() => name).join(',')};animation-duration:${list((s) => s.to_ms - s.from_ms)};animation-delay:${list((s) => s.from_ms - (fx.elapsed_ms ?? 0))}`;
+    }
+
+    /**
+     * A chatting walker's eyes on its partner (FLOOR.md § 6.6 item 4's *The chat*): the 2-D character always faces the
+     * viewer, so through each chat its standing image `el` gives way to the same drawing with the eyes turned (`draw`, an
+     * image of the gaze it is handed). Pinned with the walker's own nodes, as `snackProp()`'s are.
+     */
+    function chatGaze(el, fx, entry, draw) {
+        const chats = fx.chats ?? [];
+
+        if (chats.length === 0) {
+            return;
+        }
+
+        el.setAttribute('style', throughSpans('restroom-hide', chats, fx));
+        entry.nodes.push(el);
+
+        for (const chat of chats) {
+            const gaze = draw(characters.gazeToward(chat.toward));
+
+            gaze.setAttribute('style', throughSpans('walker-shown', [chat], fx));
+            entry.nodes.push(gaze);
+        }
+    }
+
+    /**
+     * The speech mark over a chatting walker's head through its turns: a small bubble of three dots, its tail's tip at
+     * `crest()`, the head's top from the walker's feet.
+     */
+    function speechMark(glide, fx, entry, crest) {
+        const turns = (fx.chats ?? []).flatMap((c) => c.turns);
+
+        if (turns.length === 0) {
+            return;
+        }
+
+        const u = fx.size.w * 0.07;
+        const mark = node('g', { class: 'snack-chat', transform: `translate(0 ${crest()})`, style: throughSpans('walker-shown', turns, fx) }, glide);
+
+        node('path', { d: `M ${-2 * u} ${-4 * u} h ${4 * u} a ${1.5 * u} ${1.5 * u} 0 0 1 0 ${3 * u} h ${-1.2 * u} l ${-0.8 * u} ${u} l ${-0.8 * u} ${-u} h ${-1.2 * u} a ${1.5 * u} ${1.5 * u} 0 0 1 0 ${-3 * u} Z`, class: 'bubble' }, mark);
+
+        for (const x of [-1.6 * u, 0, 1.6 * u]) {
+            node('circle', { cx: x, cy: -2.5 * u, r: 0.45 * u, class: 'snack-chat-dot' }, mark);
+        }
+
+        entry.nodes.push(mark);
     }
 
     /**
@@ -1548,6 +1637,7 @@ export function createPainter({ characters, props = null, themes = {}, failed, s
 
         drawnInterns = new Set();
         stepping = [];
+        actSlots = new Map();
         laptopFades = new Map(scene.effects.filter((fx) => fx.animation_id === 'A24' && fx.frames > 0 && typeof fx.intern_key === 'string')
             .map((fx) => [fx.intern_key, fx]));
 
@@ -1636,11 +1726,10 @@ export function createPainter({ characters, props = null, themes = {}, failed, s
         // offset it was pushed with: the seat's own for a held loop, 0 for a walk. The loop is `uris[loopFrom ..]`
         // (§ 10.4 item 4), so the still never steps. A walker strides only inside its walk legs and stands at its phase-0
         // frame outside them, its time `performance.now() − began` — the origin its pinned animations read.
-        const moving = stepping;
         const walking = walkers.length > 0;
         const interval = scene.desks.map((d) => [d.held, d.interns_held]).flat().find((h) => h?.motion)?.frame_interval_ms ?? (walking ? 1000 / scene.loop_fps : null);
 
-        if ((moving.length > 0 || walking) && interval !== null) {
+        if ((stepping.length > 0 || walking) && interval !== null) {
             let tick = 0;
 
             loop = setInterval(() => {
@@ -1648,7 +1737,7 @@ export function createPainter({ characters, props = null, themes = {}, failed, s
 
                 const now = performance.now();
 
-                for (const [el, uris, loopFrom, offset, window = null] of moving) {
+                for (const [el, uris, loopFrom, offset, window = null] of stepping) {
                     if (window !== null && !strides(window, now)) {
                         el.setAttribute('href', uris[loopFrom]);
 
@@ -1757,6 +1846,7 @@ export function createPainter({ characters, props = null, themes = {}, failed, s
 
     return {
         paint,
+        swapProps,
         refresh,
         view,
         paintCab,

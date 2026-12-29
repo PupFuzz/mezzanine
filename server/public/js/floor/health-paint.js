@@ -20,7 +20,7 @@ import { pillWord } from './status-strip.js';
 export function healthPaint(doc, page, prefix) {
     const el = (id) => pageElement(doc, page, `${prefix}-${id}`);
     const [box, pill, text, word, notice, list] = ['health', 'health-pill', 'health-text', 'health-word', 'health-notice', 'problems'].map(el);
-    const readings = ['feed', 'store', 'derivation', 'sweep'].map((key) => [key, el(key)]);
+    const readings = ['feed', 'store', 'derivation', 'sweep', 'stats'].map((key) => [key, el(key)]);
     /** The problem lines by id, each kept while its problem stands. */
     let lines = new Map();
 

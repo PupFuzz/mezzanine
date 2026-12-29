@@ -75,7 +75,7 @@
 
         <label for="seat_id">Seat id</label>
         <input id="seat_id" name="seat_id" type="text" required list="known-seats"
-               pattern="{{ str_replace('-]', '\-]', $seatPattern) }}" value="{{ old('seat_id') }}"
+               pattern="{{ str_replace('-]', '\-]', $seatPattern) }}" value="{{ \App\Support\SubmittedText::old('seat_id') }}"
                autocomplete="off" spellcheck="false">
         <datalist id="known-seats">
             @foreach ($seats as $seat)

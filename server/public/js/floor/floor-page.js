@@ -16,8 +16,9 @@
  *    `moved(camera, led)` with every camera it shows itself, `null` where the view is no scene rect at a zoom; `led` is
  *    whether the view went to where the keyboard's focus did, and not where the viewer moved it.
  *  · `create(art, hooks)`, called once the art modules have answered (`loadArt()`) — the drawing, `{ paint(scene,
- *    camera), refresh(view), paintCab(host, ride), cabTheme(dialog) }`, over `hooks` `{ failed, select, link, ride, rideNow,
- *    clock }` — `link(seatId)` the desk's drill-down URL on this route, for a renderer that writes its desks as links;
+ *    camera), swapProps(changes), refresh(view), paintCab(host, ride), cabTheme(dialog) }`, over `hooks` `{ failed, select,
+ *    link, ride, rideNow, clock }` — `swapProps()` puts another prop on desks the last paint drew, with no paint between (each
+ *    `{ key, element }`, a work act's: § 6.9), and a renderer that draws no desk does nothing; `link(seatId)` the desk's drill-down URL on this route, for a renderer that writes its desks as links;
  *    `rideNow()` the ride at this instant or `null`, for a renderer that steps the ride's leaves itself: the ride's clock
  *    can start again after a paint (§ 4.5's arrival), which the painted scene's `ride` does not see.
  * `route` is `'2d'` or `'3d'`: the URL shape the page reads and writes (§ 4.4; the 3-D floor's segment follows the
@@ -76,6 +77,9 @@
  * arrival. The arrival is the layout head script's (`wire/ride-arrival.js` says how the halves meet): the screen is told
  * before its first render, and the hold ends on the first frame that drew a scene — `revealed()` is called there and
  * nowhere else.
+ *
+ * ⛔ A WALL SCREEN (§ 4.4) IS THIS PAGE WITH `wire/wall-mode.js` STARTED ON IT: every address the page writes keeps the
+ * parameter, and a resize of the drawing fits the floor again, since nobody is there to press *Fit the floor*.
  */
 
 import { arrange } from '../wire/arrange.js';
@@ -94,6 +98,7 @@ import { arrival, revealed } from '../wire/ride-arrival.js';
 import { ridePage } from '../wire/ride-page.js';
 import { keyOf } from '../wire/seat-key.js';
 import { attentionTitle } from '../wire/needs-person.js';
+import { WALL_QUERY, isWall, wallOf } from '../wire/wall-mode.js';
 import { discrepancyNotice } from '../lobby/lobby-model.js';
 import { clockTime } from '../wire/clock.js';
 import { attentionEntries, attentionNow } from './attention.js';
@@ -149,7 +154,7 @@ export function startFloorPage(document, window, { renderer, route }) {
     /** The header's *Mezzanine* link, which leads to the lobby — the one source of the cab's lobby stop (§ 4.5). */
     const lobbyHref = document.querySelector('a.floor-home').href;
 
-    /** The browser's timers, as the screen's walks and the ride's one timer use them. */
+    /** The browser's timers, as the screen's walks, the layout's retry and the ride's one timer use them. */
     const timers = { after: (ms, fire) => window.setTimeout(fire, ms), cancel: (id) => window.clearTimeout(id) };
 
     /**
@@ -190,11 +195,19 @@ export function startFloorPage(document, window, { renderer, route }) {
         return { width: box.clientWidth, height: box.clientHeight };
     }
 
-    const { client, clock, fetch: pageFetch, requestRender, log } = livePage(() => screen.render());
+    const { client, clock, alert, fetch: pageFetch, requestRender, log } = livePage(() => screen.render());
 
     /** § 4.4's URL shapes for this page and its route kind, the floor segment first and the seat's last. */
     function routeOf(floor, seat) {
         return floorRoute(route, floor, seat);
+    }
+
+    /** Whether nobody attends this page (§ 4.4's wall screen). */
+    const onWall = isWall(document);
+
+    /** `routeOf()` as the browser's address and its next page: a wall screen's stays one when it is loaded again. */
+    function addressOf(floor, seat) {
+        return routeOf(floor, seat) + (onWall ? WALL_QUERY : '');
     }
 
     /**
@@ -262,7 +275,7 @@ export function startFloorPage(document, window, { renderer, route }) {
         bringing = null;
         peek.dismiss();
         panelFocus.opening(seatId, link);
-        window.history.pushState(null, '', routeOf(floorSegment(), seatId));
+        window.history.pushState(null, '', addressOf(floorSegment(), seatId));
         screen.openPanel(seatId).then(requestRender);
         requestRender();
     }
@@ -342,7 +355,8 @@ export function startFloorPage(document, window, { renderer, route }) {
     function covered() {
         const room = stage.getBoundingClientRect();
         const card = el('floor-panel').getBoundingClientRect();
-        const [right, bottom] = [room.right - card.left, room.bottom - card.top];
+        // A short sheet can stand wholly below the drawing, and covers none of it.
+        const [right, bottom] = [room.right - card.left, Math.max(0, room.bottom - card.top)];
 
         return room.width - right >= room.height - bottom ? { right } : { bottom };
     }
@@ -469,7 +483,7 @@ export function startFloorPage(document, window, { renderer, route }) {
 
     /** The user's close: back to the floor, its address with it. */
     function closePanel() {
-        window.history.pushState(null, '', routeOf(floorSegment(), null));
+        window.history.pushState(null, '', addressOf(floorSegment(), null));
         screen.closePanel();
         requestRender();
     }
@@ -504,13 +518,12 @@ export function startFloorPage(document, window, { renderer, route }) {
      */
     function paintAttention(frame) {
         const attention = attentionNow(client, clock.now());
+        const entries = attentionEntries(attention.needing, screen.floors(), (floor, seatId) => routeOf(floor.floor, seatId));
 
         paintHealth(frame, attention.picture);
-        writeAttention(
-            frame.floor === null ? servedTitle : `${frame.floor.name} · Mezzanine`,
-            attention.picture,
-            attentionEntries(attention.needing, screen.floors(), (floor, seatId) => routeOf(floor.floor, seatId)),
-        );
+        writeAttention(frame.floor === null ? servedTitle : `${frame.floor.name} · Mezzanine`, attention.picture, entries);
+        alert.after(attention, entries);
+        wall?.after(attention, entries);
 
         return attention;
     }
@@ -521,7 +534,7 @@ export function startFloorPage(document, window, { renderer, route }) {
         // § 4.4 row 3: the redirect is decided by the screen and performed here — on the FLOOR segment, with the seat
         // segment untouched ("a published drill-down link resolves for the same reason a published floor link does").
         if (frame.redirect !== null) {
-            window.location.replace(routeOf(frame.redirect, frame.seat));
+            window.location.replace(addressOf(frame.redirect, frame.seat));
 
             return;
         }
@@ -531,7 +544,7 @@ export function startFloorPage(document, window, { renderer, route }) {
         const route = routeOf(floorSegment(), frame.seat);
 
         if (window.location.pathname !== route) {
-            window.history.replaceState(null, '', route);
+            window.history.replaceState(null, '', addressOf(floorSegment(), frame.seat));
         }
 
         const strip = frame.strip;
@@ -650,12 +663,26 @@ export function startFloorPage(document, window, { renderer, route }) {
         // § 6.2's walk note item 4: a walk's last frame is a paint-only refresh on the browser's timer — it reaches
         // `paint` and never `screen.render()`, so it drains nothing and writes no animation-log row.
         timers,
+        // § 6.9: a work act's prop at the end of its dwell — into the drawing as it stands, and never a paint.
+        swapProps: (changes) => drawing.swapProps(changes),
         // card#12987: a ride's press-time fetch for the view behind the cab's doors asks for a render as it lands.
         wake: requestRender,
     });
 
     /** The renderer's camera over the screen (the contract above): bound now, before the art answers. */
     const view = renderer.camera(screen, cameraMoved);
+
+    /** The wall screen (§ 4.4), its tour on this page's own kind of floor route; `null` on a page a person attends. */
+    const wall = wallOf({
+        document,
+        window,
+        client,
+        clock,
+        health: el('floor-health'),
+        floors: () => screen.floors(),
+        currentKey: () => lastFrame?.floor?.key ?? null,
+        addressOf: ({ floor }) => addressOf(floor, null),
+    });
 
     // § 4.5: entered by a ride — the layout head script's record — so the first drawn scene arrives (the screen's
     // `arriving`), told before the first render.
@@ -738,6 +765,11 @@ export function startFloorPage(document, window, { renderer, route }) {
     // notice), and each of those resizes the drawing with no window resize at all (card#11045, design review r3 MAJOR-A).
     new ResizeObserver(() => {
         view.resize(surface());
+
+        if (onWall) {
+            view.fit();
+        }
+
         requestRender();
     }).observe(stage);
     // The dock is asked again when the box it is chosen over changes; the drawing's own resize then re-reads its surface.

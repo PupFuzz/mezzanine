@@ -9,10 +9,11 @@
  *
  * stdin  — JSON: `{ "seat": <a seat object>, "seats": [<a seat object>, …],
  *                   "character_probe": ["working", …],
+ *                   "acts": [{ "seat": <a whole seat object>, "missing": false }, …], "now_ms": N,
  *                   "layout": { "bubbles": [...], "char_w": 10, "line_h": 20,
  *                               "no_measurer": false } }`
  * stdout — JSON: `{ "bubble", "bubbles", "characters", "no_character_states", "max_chars",
- *                   "truncation_mark", "layout", "measurer_error", "words" }`, where `words` is
+ *                   "truncation_mark", "acts", "act_of_tool", "layout", "measurer_error", "words" }`, where `words` is
  *          every published string `desk-render.js` restates — § 7.1's state sentences and its
  *          `unknown_reason` sentences, § 7.6's `api_error_type` phrases, the Desk column's pictures,
  *          and the few single words § 7.2, § 7.3 and § 5.6 fix — for the guard that holds them to
@@ -44,6 +45,7 @@ const url = (file) => pathToFileURL(join(dir, file)).href;
 const bubble = await import(url('task-bubble.js'));
 const render = await import(url('desk-render.js'));
 const poses = await import(url('desk-poses.js'));
+const work = await import(url('work-act.js'));
 const absence = await import(url('../wire/null-render.js'));
 const glance = await import(url('state-words.js'));
 const { deskAgeReadout } = await import(url('../wire/age-readout.js'));
@@ -83,6 +85,27 @@ console.log(JSON.stringify({
 
         return [chip, line, before, lag?.glance ?? null];
     }),
+    // Each seat's act on its desk (§ 6.9), whether the desk moves and on which row, and its monitor's *a helper's call* mark
+    // beside the test the act reads.
+    acts: (payload.acts ?? []).map(({ seat, missing = false }) => {
+        let model;
+
+        try {
+            model = render.deskModel(seat, deskAgeReadout(seat, payload.now_ms), { missing });
+        } catch {
+            // an act the table does not hold has no picture: the answer carries no `act`, which is no act of the table
+            return { row: null, motion: null, subagent_call: null, helper_call: null };
+        }
+
+        return {
+            act: model.act,
+            row: model.held?.animation_id ?? null,
+            motion: model.held?.motion ?? null,
+            subagent_call: model.monitor.subagent_call,
+            helper_call: work.isHelperCall(seat.action ?? null),
+        };
+    }),
+    act_of_tool: work.ACT_OF_TOOL,
     layout,
     measurer_error: measurerError,
     words: {

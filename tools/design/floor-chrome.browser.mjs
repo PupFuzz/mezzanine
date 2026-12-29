@@ -6,12 +6,14 @@
 //
 //   node tools/design/floor-chrome.browser.mjs              # judge the shipped view and stylesheet
 //   node tools/design/floor-chrome.browser.mjs --selftest   # …and see each check red on its own planted defect
+//   node tools/design/floor-chrome.browser.mjs --stats      # the Stats page's rows alone, with or without --selftest
 //   node tools/design/floor-chrome.browser.mjs --chrome <path>   # or $CHROME
 //
 // ⛔ THE PAGE IS THE SERVED MARKUP: `render-floor-view.php` renders `floor.blade.php` through the layout
 // (no HTTP request or database), and this file serves it with the shipped
 // `server/public/css/mezzanine.css`. The page's module script is dropped: what is measured is the
-// stylesheet's layout of the view, and the camera reads that same box (`main.js`'s `surface()`).
+// stylesheet's layout of the view, and the camera reads that same box (`main.js`'s `surface()`). The person alert's bell,
+// which no markup holds, is built in it by the shipped `wire/person-alert.js`, both its switches on.
 //
 // ⛔ WHAT IS RENDERED — `RUNS` below, every one: viewport heights from a short phone to a tall portrait
 // monitor, at a desktop and a phone width, each with no notice and with notices shown (the chrome above
@@ -53,14 +55,40 @@
 //   `floor/status-strip.js`, since its width decides which row of the header it lands on.
 //   **attention** — the header's count of who needs a person, its list open, on both floor routes and the lobby at the
 //   same widths, beside the longest health line: the count and the list lie wholly inside the window.
+//   **alert** — the person alert's bell, its card open, on the same pages at the same widths: both lie wholly inside the
+//   window, the card saying what this browser holds back.
+//   **nav** — on the same pages at the same widths, no item of the nav but the floor's own name is cut, and the page gains no
+//   sideways scroll.
 //   **problem** — a problem line under the header, in each window of `PHONES`, is as wide as its text needs: nothing cut.
+//   **wall** — both floor routes and the lobby as a wall screen (`FLOOR.md` § 4.4), its lines made by the shipped
+//   `wire/wall-mode.js`, at `WALL_WINDOWS`: what is withdrawn takes no room, what stays is inside the window and uncut, and a
+//   floor's drawing ends at the window's foot, whichever dock the roster would have had.
 //   **surface** — at `docs/design/FLOOR.md` § 12's reference viewport with no notice shown, the drawing's box is
 //   the page surface that row states (card#11045 PR-E): the camera's fit there is measured on that surface by
 //   `TheCameraMovesTheViewerAndNeverTheFleetTest`'s `camera_page` run, so a chrome change that moves the drawing's
 //   height reds here until the row, the run and the fit are re-measured.
 //
-// SELFTEST: each check is planted in a copy of the stylesheet (never in the shipped file) and must red;
-// the shipped sheet must be green under the same runs.
+// ⛔ THE STATS PAGE's ROWS (`docs/design/plan-16028-stats.md` § 10.5) are `stats-page.mjs`'s: `/stats` as it is served, with its
+// own scripts over an invented record, in both windows of `PHONES` and at every width of `MENU_WIDTHS`:
+//   **stats-sideways** — the page gains no sideways scroll, in a phone's window with every table open as well.
+//   **stats-letters** — no text of a drawing is cut by its edge or runs into another.
+//   **stats-press** — in a phone's window either way up, every button, summary and agent of the page under its header, the
+//   filter's and the bar's card's among them, is at least 44 × 44 px.
+//   **stats-hint** — the line under the chart tells a finger what a finger does, and a mouse of the wheel and the keyboard.
+//   **stats-row** — on an upright phone two tiles stand in a row and one chart, on its side four tiles, with the overview strip.
+//   **stats-sheet** — on an upright phone the filter and a bar's card are sheets from the window's foot that leave a third of it.
+//   **stats-window** — a bar's card lies inside a phone's window either way up, its presses under nothing.
+//   **stats-sight** — on an upright phone the whole chart stands over the card of a bar pressed at the window's foot.
+//   **stats-shut** — there, a finger opens the filter, and shuts it by its own button and by a press outside it; Escape shuts
+//   it and gives its line the keyboard.
+//   **stats-one** — there, the filter opens in the place of a bar's card, and by the keyboard a card in the place of the filter.
+//   **stats-turned** — a phone turned either way with a bar's card open shuts it and gives the chart the keyboard.
+//   **stats-finger** — one finger moved up the chart scrolls the page and moves no chart, and moved across it the reverse; and
+//   the chart and the strip leave the browser the upright way alone (`touch-action: pan-y`), which a page with nothing to
+//   scroll sideways shows in no other way.
+//
+// SELFTEST: each check is planted in a copy of the stylesheet, or of a module of the Stats page (never in the shipped file),
+// and must red; the shipped files must be green under the same runs.
 
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -69,6 +97,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { figure, referenceViewport, viewportRow } from './fixture-run.mjs';
 import { browser, findChrome } from './headless-chromium.mjs';
+import { STATS_READY, statsAnswer, statsDefects, statsPlants } from './stats-page.mjs';
 import { healthLine, pillWord, statusStrip } from '../../server/public/js/floor/status-strip.js';
 import { DOCKS, NARROW_PX } from '../../server/public/js/desk/roster.js';
 
@@ -77,7 +106,9 @@ const PRESS_PX = 44;
 const NARROW_STAGE = 0.55;
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const SHEET = join(HERE, '..', '..', 'server', 'public', 'css', 'mezzanine.css');
+const PUBLIC = join(HERE, '..', '..', 'server', 'public');
+const ART = join(HERE, '..', '..', 'resources');
+const SHEET = join(PUBLIC, 'css', 'mezzanine.css');
 
 /** § 12's reference viewport and the page surface its viewport row states at it. */
 function statedSurface() {
@@ -136,7 +167,7 @@ const MENU_VIEWERS = [
 function healthOf(input) {
   const at = '2026-08-23T14:23:14.201Z';
   const feed = { mode: 'normal', down_cause: null, silent: false, connected: true, last_message: { at: 0, server_time: at }, store: null, refusal: null, signed_out: null, reload_required: false, applied: true, resyncs: 0, ...input.feed };
-  const fleet = { db: 'ok', fold: 'ok', sweep: 'ok', sweep_last_run_at: at, ingest_last_receipt_at: at, seats_total: 16, seats_live: 14, ...input.fleet };
+  const fleet = { db: 'ok', fold: 'ok', sweep: 'ok', sweep_last_run_at: at, stats: 'ok', stats_last_run_at: at, ingest_last_receipt_at: at, seats_total: 16, seats_live: 14, ...input.fleet };
   const line = healthLine({ feed, fleet, strip: statusStrip(feed, fleet), last_read: at, discrepancy: null, layout_failure: null, map_failed: false, undrawn: false, art_failed: false, ...input.line });
 
   return { pill: line.pill, word: pillWord(line), tone: line.tone, problems: line.problems.map(({ text }) => text) };
@@ -162,7 +193,7 @@ const PLANTS = {
   stage: ['max(320px, 55dvh)', 'max(320px, 70dvh)'],
   card: ['.roster-header {\n    flex: none;', '.roster-header {\n    flex: none;\n    margin-top: 600px;', PHONES],
   sideways: ['.roster-header {\n    flex: none;', '.roster-header {\n    flex: none;\n    min-width: 900px;', PHONES],
-  sheet: ['        max-height: 60dvh;', '        max-height: 100dvh;'],
+  sheet: ['        max-height: 60dvh;\n        border-width: 1px 0 0;', '        max-height: 100dvh;\n        border-width: 1px 0 0;'],
   window: ['.floor-stage > #floor-panel {\n    top: 12px;', '.floor-stage > #floor-panel {\n    margin-bottom: -60px;\n    top: 12px;', PHONES],
   press: ['        --press: 44px;', '        --press: 40px;'],
   panel: ['.floor-stage > #floor-panel {\n    top: 12px;', '.floor-stage > #floor-panel {\n    top: -120px;'],
@@ -170,9 +201,23 @@ const PLANTS = {
   menu: ['    justify-content: flex-end;\n    gap: 6px 16px;', '    gap: 6px 16px;'],
   health: ['.attention {\n    min-width: 0;\n}', '.attention {\n    min-width: 0;\n}\n\n.health {\n    position: relative;\n}'],
   attention: ['    width: min(340px, calc(100% - 2 * var(--gutter)));', '    width: 340px;'],
+  alert: ['    width: min(300px, calc(100% - 2 * var(--gutter)));', '    width: 340px;'],
+  nav: ['.app-nav a:not(#nav-floor) {\n    flex: none;', '.app-nav a:not(#nav-floor) {\n    flex: 0 1 auto;'],
   problem: ['    line-height: 1.35;\n    overflow-wrap: anywhere;', '    line-height: 1.35;\n    overflow: hidden;\n    text-overflow: ellipsis;\n    white-space: nowrap;', PHONES],
+  wall: ['.page-wall .floor-shared[data-dock] {', '.page-wall .floor-shared[data-dock="under"] {'],
   surface: ['.floor-hint-row {\n    flex: 0 0 24px;', '.floor-hint-row {\n    flex: 0 0 24px;\n    margin-bottom: 8px;'],
 };
+
+/** The windows a wall screen is measured in: two televisions, a monitor on its end, a tablet and a phone. */
+const WALL_WINDOWS = [[1920, 1080], [3840, 2160], [1080, 1920], [1024, 768], [390, 844]].map(([w, h]) => ({ w, h }));
+
+/** The page's bell, built as `wire/live-page.js` builds it, in a browser whose viewer turned both switches on. */
+const BELL = `<script type="module">
+  import { personAlert } from '/js/wire/person-alert.js';
+  localStorage.setItem('mezzanine.alerts', '{"chime":true,"notify":true}');
+  personAlert({ audio: AudioContext, notifications: Notification, storage: () => localStorage, session: () => sessionStorage, locks: navigator.locks, clock: Date, doc: document, view: window });
+  document.title = 'ready';
+</script>`;
 
 function page(view) {
   const html = execFileSync('php', [join(HERE, 'render-floor-view.php'), view], { encoding: 'utf8' });
@@ -180,15 +225,29 @@ function page(view) {
   return html
     .replace(/<script type="module"[^>]*><\/script>/g, '')
     .replace(/href="[^"]*\/css\/mezzanine\.css\?v=\d+"/, 'href="/css/mezzanine.css"')
-    .replace('</body>', '<script>document.title = "ready";</script></body>');
+    .replace('</body>', `${BELL}</body>`);
 }
 
-/** @param {Record<string, string>} pages the HTML at each path */
-function serve(pages, sheet) {
+/** The Stats page with its own scripts, its addresses those of this tool's server. */
+const statsPage = () => execFileSync('php', [join(HERE, 'render-floor-view.php'), 'stats'], { encoding: 'utf8' })
+  .replace(/https?:(\\?\/){2}[a-z0-9.-]+(:\d+)?/gi, '')
+  .replace('</body>', `${STATS_READY}</body>`);
+
+/**
+ * @param {Record<string, string>} pages the HTML at each path
+ * @param {string} sheet
+ * @param {Record<string, string>} planted a module's text at each path, in place of the shipped one's
+ */
+function serve(pages, sheet, planted = {}) {
   const server = createServer((req, res) => {
-    const path = new URL(req.url, 'http://x').pathname;
+    const asked = new URL(req.url, 'http://x');
+    const path = asked.pathname;
+    const answer = statsAnswer(asked);
+    if (answer !== null) { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(answer)); return; }
     if (Object.hasOwn(pages, path)) { res.writeHead(200, { 'content-type': 'text/html' }); res.end(pages[path]); return; }
     if (path === '/css/mezzanine.css') { res.writeHead(200, { 'content-type': 'text/css' }); res.end(sheet); return; }
+    if (/^\/js\/[a-z]+\/[a-z-]+\.js$/.test(path)) { res.writeHead(200, { 'content-type': 'text/javascript' }); res.end(planted[path] ?? readFileSync(join(PUBLIC, path))); return; }
+    if (/^\/art\/characters\/[a-z0-9/-]+\.js$/.test(path)) { res.writeHead(200, { 'content-type': 'text/javascript' }); res.end(readFileSync(join(ART, path.slice('/art/'.length)))); return; }
     res.writeHead(404); res.end();
   });
 
@@ -336,6 +395,21 @@ const ATTENTION = {
   judge: async (b, width) => await outside(b, '#attention-count', width) ?? await outside(b, '#attention-list', width),
 };
 
+const ALERT = {
+  check: 'alert', selector: '.person-alert', viewers: ATTENTION.viewers,
+  judge: async (b, width) => await outside(b, '.person-alert > summary', width) ?? await outside(b, '.person-alert-card', width)
+    ?? await b.evaluate(`document.querySelector('.person-alert-limits').textContent === '' ? 'the card says nothing this browser holds back' : null`),
+};
+
+const NAV = {
+  check: 'nav', selector: '.person-alert', viewers: ATTENTION.viewers,
+  judge: (b) => b.evaluate(`(() => {
+    const cut = [...document.querySelectorAll('.app-nav a:not(#nav-floor)')].filter((a) => a.scrollWidth > a.clientWidth);
+    if (cut.length > 0) return 'the nav cuts ' + cut.map((a) => a.textContent).join(' and ');
+    return document.documentElement.scrollWidth > innerWidth ? 'the page scrolls sideways' : null;
+  })()`),
+};
+
 /** A problem line in a phone's windows: its text needs no more width than the line has. */
 async function problemDefects(chrome, url) {
   return phoneDefects(chrome, [url], PHONES, async (b, at) => {
@@ -374,6 +448,54 @@ async function pressDefects(chrome, url) {
     })()`);
 
     return small.map(({ what, width, height }) => ['press', `${at}: ${what} is ${width.toFixed(1)} × ${height.toFixed(1)} px, under ${PRESS_PX}`]);
+  });
+}
+
+/** A wall screen with every line it can show, its longest names in them. */
+async function wallDefects(chrome, url) {
+  return phoneDefects(chrome, ['/', '/3d', '/dashboard'].map((path) => new URL(path, url).href), WALL_WINDOWS, async (b, at) => {
+    const lobby = at.endsWith('/dashboard');
+
+    if (!lobby) await b.evaluate(MEASURE({ notices: 0, dock: 'beside' }));
+    await b.evaluate(dressHeader({ email: LONG_ADDRESS, health: LONGEST }));
+
+    const wrong = await b.evaluate(`(async () => {
+      const { wallMode } = await import('/js/wire/wall-mode.js');
+      document.body.classList.add('page-wall');
+      document.getElementById('floor-panel')?.toggleAttribute('hidden', true);
+      const wall = wallMode({ doc: document, view: window, fetch: () => {}, location, health: document.querySelector('.health'), feed: () => ({}), next: () => null });
+      const seat = { seat_id: 'a-long-named-agent-of-ops', render_state: 'blocked', blocked_since: '2026-08-23T14:31:00.000Z' };
+      wall.after({ picture: 'live', needing: [seat] }, [{ floor: 'The long named floor of ops' }]);
+      window.dispatchEvent(new Event('pointermove'));
+      const retrying = document.querySelector('.wall-retrying');
+      retrying.textContent = 'not live — retrying';
+      retrying.hidden = false;
+      for (const hint of document.querySelectorAll('.camera-hint, nav [hidden]')) hint.hidden = false;
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+
+      const out = [];
+      const wide = document.documentElement.clientWidth;
+      for (const gone of ['.app-nav', '#attention', '.account-menu', 'nav[aria-label="the camera"]', '.camera-hint', '.roster-dock', '#floor-desks']) {
+        for (const node of document.querySelectorAll(gone)) if (node.getClientRects().length > 0) out.push(gone + ' is still shown');
+      }
+      const kept = ['.brand', '.health > summary', '.wall-retrying', '.wall-banner-who', '.wall-banner-since', '.wall-exit', ...(${lobby} ? [] : ['#floor-name'])];
+      for (const name of kept) {
+        const node = document.querySelector(name);
+        const { left, right, top, bottom, width } = node.getBoundingClientRect();
+        if (width < 1 || left < 0 || top < 0 || right > wide + 0.5 || bottom > innerHeight || node.scrollWidth > node.clientWidth + 1) out.push(name + ' is not whole inside the window: x ' + left.toFixed(0) + '–' + right.toFixed(0) + ', y ' + top.toFixed(0) + '–' + bottom.toFixed(0));
+      }
+      if (!${lobby}) {
+        for (const dock of ['under', 'strip', 'beside']) for (const stacked of ['false', 'true']) {
+          Object.assign(document.getElementById('floor-shared').dataset, { dock, stacked });
+          const { bottom, width } = document.getElementById('floor-drawing').getBoundingClientRect();
+          if (Math.abs(bottom - innerHeight) > 0.5 || Math.abs(width - wide) > 0.5) out.push('with the roster ' + dock + ', stacked ' + stacked + ', the drawing is ' + width.toFixed(0) + ' px wide and ends at y ' + bottom.toFixed(0) + ' of ' + innerHeight);
+        }
+      }
+      if (document.documentElement.scrollWidth > innerWidth) out.push('the page scrolls sideways');
+      return out;
+    })()`);
+
+    return wrong.map((line) => ['wall', `${at}: ${line}`]);
   });
 }
 
@@ -497,12 +619,23 @@ async function judge(chrome, pages, sheet) {
       }
     }
 
-    found.push(...await sweepDefects(chrome, url, MENU), ...await sweepDefects(chrome, url, HEALTH), ...await sweepDefects(chrome, url, ATTENTION), ...await problemDefects(chrome, url), ...await pressDefects(chrome, url));
+    found.push(...await sweepDefects(chrome, url, MENU), ...await sweepDefects(chrome, url, HEALTH), ...await sweepDefects(chrome, url, ATTENTION), ...await sweepDefects(chrome, url, ALERT), ...await sweepDefects(chrome, url, NAV), ...await problemDefects(chrome, url), ...await pressDefects(chrome, url), ...await wallDefects(chrome, url));
   } finally {
     server.close();
   }
 
   return found;
+}
+
+/** The Stats page's defects, with `planted` modules or another `sheet` in place of the shipped. */
+async function judgeStats(chrome, sheet, planted) {
+  const server = await serve({ '/stats': STATS }, sheet, planted);
+
+  try {
+    return await statsDefects(chrome, `http://127.0.0.1:${server.address().port}/stats`, { phones: PHONES, widths: MENU_WIDTHS, press: PRESS_PX, narrow: NARROW_PX });
+  } finally {
+    server.close();
+  }
 }
 
 const chrome = findChrome();
@@ -512,23 +645,34 @@ if (chrome === null) {
   process.exit(1);
 }
 
-const pages = { '/': page('floor'), '/3d': page('floor3d'), '/dashboard': page('dashboard') };
+const statsAlone = process.argv.includes('--stats');
+const pages = statsAlone ? {} : { '/': page('floor'), '/3d': page('floor3d'), '/dashboard': page('dashboard') };
+const STATS = statsPage();
 const shipped = readFileSync(SHEET, 'utf8');
-const shippedDefects = await judge(chrome, pages, shipped);
+const shippedDefects = [...statsAlone ? [] : await judge(chrome, pages, shipped), ...await judgeStats(chrome, shipped)];
 
 for (const [, line] of shippedDefects) console.log(`DEFECT ${line}`);
 
 let failed = shippedDefects.length > 0;
 
+/** Every check's plant: its file, its anchor there, what takes the anchor's place, the windows it must red at, and what judges it. */
+const plants = [
+  ...statsAlone ? [] : Object.entries(PLANTS).map(([check, plant]) => [check, ['css/mezzanine.css', ...plant], (sheet) => judge(chrome, pages, sheet)]),
+  ...Object.entries(statsPlants(PHONES)).map(([check, plant]) => [check, plant, (sheet, planted) => judgeStats(chrome, sheet, planted)]),
+];
+
 if (process.argv.includes('--selftest')) {
-  for (const [check, [anchor, replacement, windows = []]] of Object.entries(PLANTS)) {
-    if (shipped.split(anchor).length !== 2) {
-      console.log(`SELFTEST ${check}: the plant's anchor is not in the sheet exactly once — it would plant nothing`);
+  for (const [check, [file, anchor, replacement, windows = []], judged] of plants) {
+    const text = readFileSync(join(PUBLIC, file), 'utf8');
+
+    if (text.split(anchor).length !== 2) {
+      console.log(`SELFTEST ${check}: the plant's anchor is not in ${file} exactly once — it would plant nothing`);
       failed = true;
       continue;
     }
 
-    const caught = (await judge(chrome, pages, shipped.replace(anchor, replacement))).filter(([c]) => c === check);
+    const planted = text.replace(anchor, replacement);
+    const caught = (await (file.endsWith('.css') ? judged(planted) : judged(shipped, { [`/${file}`]: planted }))).filter(([c]) => c === check.split(' ')[0]);
     const missed = windows.filter(({ w, h }) => !caught.some(([, line]) => line.startsWith(`${w}x${h} `)));
     const bit = caught.length > 0 && missed.length === 0;
     console.log(`SELFTEST ${check}: ${bit ? `caught (${caught[0][1]})` : `NOT CAUGHT${missed.map(({ w, h }) => ` at ${w}x${h}`).join(',')}`}`);
@@ -536,5 +680,11 @@ if (process.argv.includes('--selftest')) {
   }
 }
 
-console.log(failed ? 'FAIL' : `PASS — ${RUNS.length} runs, the account menu for ${MENU_VIEWERS.length} viewers, the health line for ${HEALTH_VIEWERS.length} and the count of who needs a person for ${ATTENTION.viewers.length} at ${MENU_WIDTHS.length} widths${process.argv.includes('--selftest') ? `, ${Object.keys(PLANTS).length} plants caught` : ''}`);
+const passed = [
+  ...statsAlone ? [] : [`${RUNS.length} runs, the account menu for ${MENU_VIEWERS.length} viewers, the health line for ${HEALTH_VIEWERS.length} and the count of who needs a person, the bell and the nav for ${ATTENTION.viewers.length} at ${MENU_WIDTHS.length} widths, the wall screen in ${WALL_WINDOWS.length} windows`],
+  `the Stats page in ${PHONES.length} windows and at ${MENU_WIDTHS.length} widths`,
+  ...process.argv.includes('--selftest') ? [`${plants.length} plants caught`] : [],
+];
+
+console.log(failed ? 'FAIL' : `PASS — ${passed.join(', ')}`);
 process.exit(failed ? 1 : 0);

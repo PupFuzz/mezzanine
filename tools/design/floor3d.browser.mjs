@@ -37,6 +37,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { inflateSync } from 'node:zlib';
 import { browser, findChrome } from './headless-chromium.mjs';
+import { BURST_MS, BURST_SAMPLER, burstDefects } from './burst-read.mjs';
 import { fixtureRun } from './fixture-run.mjs';
 import { StaleAnchor, serve } from './served-pages.mjs';
 
@@ -144,7 +145,7 @@ const later = (name) => {
  * derived here from the character tree and the clip clock's form table, never read back from the page.
  */
 const expectedFrame = (r, ms) => {
-  const form = CLOCK.HELD_FORMS[r.animation_id];
+  const form = CLOCK.formOf(r, r.act);
   const length = CLOCK.loopLength(CHARACTERS, form);
   return (Math.floor(r.t / ms) + CHARACTERS.loopOffset(r.key, length)) % length;
 };
@@ -522,9 +523,13 @@ const lightingDefects = (i, when) => {
 const deg = (r) => (r * 180) / Math.PI;
 /** The desks in reading order — the world's own figures, sorted here by back edge, then left edge, then key. */
 const readingOrder = (desks) => [...desks].sort((a, b) => a.back - b.back || a.left - b.left || (a.key < b.key ? -1 : 1)).map((d) => d.key);
-const KINDS = ['name', 'status', 'chip', 'facts', 'bubble', 'prop'];
-/** What the label layer holds, in document order, but the elevator's control (the `ride` row's): `[key, kind, display, text, width]`. */
-const LABELS = `[...document.getElementById('floor3d-labels').children].filter((e) => e.dataset.key !== 'elevator').map((e) => [e.dataset.key, e.dataset.kind, e.style.display, e.textContent, e.getBoundingClientRect().width, e.tagName])`;
+/** The labels one desk may carry, in their one order, at most one of each. */
+const KINDS = ['name', 'status', 'chip', 'facts', 'bubble', 'pennant', 'padlock', 'act', 'in-tray'];
+/**
+ * What the label layer holds, in document order, but the elevator's control (the `ride` row's): `[key, kind, display, text, width]`.
+ * A prop's kind is its drawing's name, every level of the in-tray one kind and every work act's prop another.
+ */
+const LABELS = `[...document.getElementById('floor3d-labels').children].filter((e) => e.dataset.key !== 'elevator').map((e) => [e.dataset.key, e.dataset.member === 'act' ? 'act' : e.dataset.kind === 'prop' ? e.dataset.prop.replace(/^tray-.*/, 'in-tray') : e.dataset.kind, e.style.display, e.textContent, e.getBoundingClientRect().width, e.tagName])`;
 const orderDefects = (labels, desks) => {
   const d = [];
   const want = readingOrder(desks);
@@ -534,7 +539,7 @@ const orderDefects = (labels, desks) => {
   if (JSON.stringify(seen) !== JSON.stringify(keyed)) d.push(`the labels' desks are in the order [${seen.join(', ')}], not reading order [${keyed.join(', ')}]`);
   for (const key of seen) {
     const kinds = labels.filter(([k]) => k === key).map(([, kind]) => kind);
-    if (JSON.stringify(kinds) !== JSON.stringify(KINDS.filter((k) => kinds.includes(k)))) d.push(`${key}'s labels are [${kinds.join(', ')}] — not name, status, chip, facts, bubble, prop`);
+    if (JSON.stringify(kinds) !== JSON.stringify(KINDS.filter((k) => kinds.includes(k)))) d.push(`${key}'s labels are [${kinds.join(', ')}] — not at most one each of ${KINDS.join(', ')}, in that order`);
   }
   return d;
 };
@@ -615,6 +620,56 @@ const SCREENS = 'js/floor3d/desk-screens.js';
 const BODIES = 'js/floor3d/body-paint.js';
 const LOOP = 'js/floor3d/frame-loop.js';
 
+/** The seat whose commands the `acts` row's run changes. */
+const ACTOR = 'aimla-pm';
+/** The page at one instant: the actor's pose and its prop, and every act's prop shown, those over a label's words named. */
+const ACTS_READ = `(() => {
+  const i = document.getElementById('floor3d-canvas').inspect();
+  const drawn = [...document.querySelectorAll('#floor3d-labels .floor3d-label')].filter((e) => e.style.display !== 'none' && e.dataset.culled === undefined);
+  const box = (e) => e.getBoundingClientRect();
+  const words = drawn.filter((e) => !['prop', 'burst'].includes(e.dataset.kind)).map(box);
+  const props = drawn.filter((e) => e.dataset.member === 'act' && e.childElementCount > 0);
+  const over = props.filter((e) => { const a = box(e); return words.some((w) => a.left < w.right && w.left < a.right && a.top < w.bottom && w.top < a.bottom); });
+  return {
+    pose: i.clock.find((r) => r.key === '${ACTOR}')?.pose ?? null,
+    prop: document.querySelector('#floor3d-labels [data-member="act"][data-key="${ACTOR}"]')?.dataset.prop ?? null,
+    shown: props.map((e) => [e.dataset.key, e.dataset.prop]),
+    over: over.map((e) => e.dataset.key),
+  };
+})()`;
+
+/** Every reading of the actor's desk until its last prop stands, the operator's two pictures saved to `out` where given. */
+const watchActs = async (p, out) => {
+  const seen = [];
+  const picture = async (name) => { if (out !== null) writeFileSync(join(out, name), await p.shot()); };
+  if (out !== null) await closeUp(p, ACTOR, 2);
+  for (let t = 0; t < 160 && seen.at(-1)?.prop !== 'write'; t++) {
+    const now = await p.ev(ACTS_READ);
+    if (now.prop === 'read' && !seen.some((s) => s.prop === 'read')) await picture('floor3d-acts-reading.png');
+    seen.push(now);
+    await sleep(100);
+  }
+  await picture('floor3d-acts.png');
+  return seen;
+};
+/** Where the readings part from a desk that acts out its Bash, its Read and Grep, then its Edit; and what they were. */
+const actsDefects = (seen) => {
+  const d = [];
+  const of = (clip) => (s) => CHARACTERS.CLIPS[clip].includes(s.pose);
+  const turns = (field) => seen.map((s) => s[field]).filter((v, k, all) => v !== all[k - 1]);
+  const props = turns('prop');
+
+  if (JSON.stringify(props) !== '["run","read","write"]') d.push(`${ACTOR}'s prop goes ${JSON.stringify(props)}, not the terminal, the book for its dwell, then the pencil`);
+  const beside = (typing) => seen.some((s) => s.prop === 'read' && of('work')(s) === typing);
+  if (!beside(false)) d.push(`${ACTOR} is never at its reading or its search beside the book — its poses are ${JSON.stringify(turns('pose'))}`);
+  if (!beside(true)) d.push(`${ACTOR} is never typing its Edit with the book still standing — its poses are ${JSON.stringify(turns('pose'))}`);
+  if (!of('work')(seen[0]) || !of('work')(seen.at(-1))) d.push(`${ACTOR} is at ${seen[0].pose} for its Bash and ${seen.at(-1).pose} for its Edit, not typing`);
+  if (!seen.some((s) => s.shown.length > 0)) d.push('no act\'s prop is ever shown');
+  const covering = [...new Set(seen.flatMap((s) => s.over))];
+  if (covering.length > 0) d.push(`the prop of ${covering.join(', ')} is drawn over a label's words`);
+  return [d, { props, poses: turns('pose'), shown: seen.at(-1).shown }];
+};
+
 // ── the rows ──────────────────────────────────────────────────────────────────────────────────
 const ROWS = {
   still: {
@@ -624,6 +679,7 @@ const ROWS = {
       ['the entry pose not set from its spherical figures (the camera left at the origin)', { plant: [P(PAINT, '            camera.position.set(position.x, position.y, position.z);\n            controls.update();\n            pose = { eye: position, target };', '            controls.update();\n            pose = { eye: position, target };')] }],
       ['the entry fitted to the stage before its first measure', { plant: [P(PAINT, '        view = limits(world.extent, surface, character);', '        view = limits(world.extent, { width: 1, height: 1 }, character);')] }],
       ['a label appended after the render rather than inserted at its place', { plant: [P('js/floor3d/floor-labels.js', '                if (container.children[first + i] !== entry.element) {', '                if (false) {')] }],
+      ['an in-tray stood twice, at two levels', { plant: [P('js/floor/desk-layout.js', "        rect('prop', 'in_tray', R['in-tray'], { prop, asset: propAsset(prop), animation: null });", "        for (const p of [prop, 'tray-empty']) rect('prop', 'in_tray', R['in-tray'], { prop: p, asset: propAsset(p), animation: null });")] }],
       ['a kit file requested for every placement', { plant: [P('js/floor3d/furniture.js', '        if (!requests.has(file)) {', '        if (true) {')] }],
     ],
     async run(chrome, c) {
@@ -1151,9 +1207,9 @@ const ROWS = {
     plants: [
       ['the stop condition dropped', { plant: [P(LOOP, '        if (raf !== null || next === 0) {', '        if (true) {')] }],
       ['the restart on a late resource dropped', { plant: [P(PAINT, "                ready: () => {\n                    onTerm(furnitureGroup, 'furniture');\n                    standShade();\n                    wake();", "                ready: () => {\n                    onTerm(furnitureGroup, 'furniture');\n                    standShade();")] }],
-      ['the controls\' change not wired to the loop', { plant: [P(PAINT, "    controls.addEventListener('change', wake);", '')] }],
+      ['the controls\' change not wired to the loop', { plant: [P(PAINT, '        turned = true;\n        wake();', '        turned = true;')] }],
       ['the held loop\'s step sleep dropped (a frame each display refresh)', { plant: [P(LOOP, '            timer = window.setTimeout(() => {\n                timer = null;\n                wake();\n            }, next);', '            schedule();')] }],
-      ['the fish never placed on a frame', { plant: [P(PAINT, 'transients.place(now), swimStep(now)]', 'transients.place(now)]')] }],
+      ['the fish never placed on a frame', { plant: [P(PAINT, 'transients.place(now), labels?.step(now - paintAt) ?? null, swimStep(now)]', 'transients.place(now), labels?.step(now - paintAt) ?? null]')] }],
       ['the fish swimming under reduced motion', { plant: [P('js/floor3d/furniture.js', '} else if (p.swim !== undefined && !reduce) {', '} else if (p.swim !== undefined) {')] }],
       ['a settling frame queuing its successor past the one pending frame (two chains, doubling each tick)', { plant: [P(LOOP, '        if (raf !== null || next === 0) {\n            schedule();', '        if (raf !== null || next === 0) {\n            raf = window.requestAnimationFrame(frame);')] }],
     ],
@@ -1659,7 +1715,7 @@ const ROWS = {
           if (Math.abs(r.t - since) > 1e-6) { d.push(`${when}: ${r.key}'s time is ${r.t.toFixed(1)} ms, not the ${since.toFixed(1)} ms since the latest paint — it was not set`); break; }
           const want = expectedFrame(r, ms);
           if (r.frame !== want) { d.push(`${when}: ${r.key} (${r.animation_id}) is on loop frame ${r.frame} at ${r.t.toFixed(0)} ms, not ${want}`); break; }
-          const clip = CLOCK.HELD_FORMS[r.animation_id].clip;
+          const { clip } = CLOCK.formOf(r, r.act);
           if (clip !== undefined && r.pose !== CHARACTERS.CLIPS[clip][want % CHARACTERS.CLIPS[clip].length]) { d.push(`${when}: ${r.key} shows ${r.pose}, not its clip's pose at frame ${want}`); break; }
         }
         return held;
@@ -1862,11 +1918,62 @@ const ROWS = {
     },
   },
 
+  acts: {
+    what: 'a working desk acts out its open command: its character takes the act\'s poses at once, its prop stands on its desk for its dwell and gives way to the latest act\'s, and a prop a word covers goes',
+    base: { run: later('acts-in-one-dwell'), media: [] },
+    plants: [
+      ['every act typed', { plant: [P(BODIES, 'held: s.held, act: s.act }', "held: s.held, act: 'write' }")] }],
+      ['no prop for an act', { plant: [P('js/floor/floor-world.js', "for (const e of of('prop')) {", "for (const e of of('prop').filter((prop) => prop.member !== 'act')) {")] }],
+      ['a prop put over the words', { plant: [P('js/floor3d/floor-labels.js', "'facts', 'act']);", "'facts']);"), P('js/floor/floor-world.js', 'beside: -reach, pin: PIN.left', 'beside: reach, pin: PIN.stand')] }],
+    ],
+    async run(chrome, c) {
+      const p = await open(chrome, c, { kit: false });
+      if (p.failed) return { defects: [p.failed], facts: {} };
+      try {
+        const seen = await watchActs(p, (c.plant ?? []).length > 0 ? null : argOf('--out'));
+        const [d, facts] = actsDefects(seen);
+        if (p.errors.length > 0) d.push(`uncaught: ${p.errors[0]}`);
+        return { defects: d, facts };
+      } finally { p.close(); }
+    },
+  },
+
+  burst: {
+    what: 'a finished turn bursts over its desk in one label: its confetti flies out in loop frames, a repaint leaves it the same element, and it is gone after two seconds',
+    base: { run: later('turn_ends'), media: [] },
+    plants: [
+      ['a label rebuilt at every paint', { plant: [P('js/floor3d/floor-labels.js', 'label.prop ?? label.effect?.cause ?? null', 'label.prop ?? label.effect?.elapsed_ms ?? null')] }],
+      ['no flight', { plant: [P('css/mezzanine.css', 'animation-name: burst-fly;', 'animation-name: none;')] }],
+      ['a burst over the next desk', { plant: [P('js/floor/floor-world.js', 'anchor: Object.freeze({ x: plan.x + plan.w / 2, depth', 'anchor: Object.freeze({ x: plan.x + plan.w * 2.5, depth')] }],
+    ],
+    async run(chrome, c) {
+      const p = await open(chrome, c, { kit: false });
+      if (p.failed) return { defects: [p.failed], facts: {} };
+      try {
+        const out = (c.plant ?? []).length > 0 ? null : argOf('--out');
+        const box = (kind) => `(() => { const e = document.querySelector('#floor3d-labels .floor3d-${kind}[data-key="aimla-impl-1"]'); if (e === null) return null; const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, w: r.width, shown: e.style.display !== 'none' }; })()`;
+        if (out !== null) await closeUp(p, 'aimla-impl-1', 3);
+        await p.ev(BURST_SAMPLER('#floor3d-labels'));
+        for (let t = 0; t < 800 && !(await p.ev('window.__burst.samples.some((x) => x.flown > 20)')); t++) await sleep(25);
+        const [burst, name] = [await p.ev(box('burst')), await p.ev(box('name'))];
+        if (out !== null) writeFileSync(join(out, 'floor3d-burst.png'), await p.shot());
+        await sleep(BURST_MS + 500);
+        const [d, facts] = burstDefects(await p.ev('window.__burst.samples'), (await p.ev('window.__ride.delivered'))[0]);
+        if (facts.elements > 1) d.push(`the burst is ${facts.elements} elements, not one`);
+        if (burst !== null && (!burst.shown || Math.abs(burst.x - name.x) > burst.w)) d.push(`the burst stands at x ${Math.round(burst.x)}, not over its desk, whose name stands at ${Math.round(name.x)}`);
+        if (await p.ev(box('burst')) !== null) d.push('it is still in the page after its end');
+        if (p.errors.length > 0) d.push(`uncaught: ${p.errors[0]}`);
+        return { defects: d, facts: { ...facts, burst, name } };
+      } finally { p.close(); }
+    },
+  },
+
   birds: {
     what: 'a coordination round\'s birds fly between their desks — each a body and an envelope, two calls a bird, the transient term within its bound — and are gone after',
     base: { run: later('coord'), media: [] },
     plants: [
       ['a bird drawn as four meshes', { plant: [P(TRANSIENT, "                    drawn.push({ entry, bird: mesh(wings.down, birdMaterial), envelope: mesh(envelopeGeometry, envelopeMaterial), ring: null, ringMaterial: null });", "                    drawn.push({ entry, bird: mesh(wings.down, birdMaterial), envelope: mesh(envelopeGeometry, envelopeMaterial), ring: null, ringMaterial: null });\n                    for (let k = 0; k < 3; k++) { const x = mesh(wings.up, birdMaterial); x.visible = true; x.position.set(entry.from.x, entry.from.y, entry.from.z); }")] }],
+      ['the refresh at an effect\'s end never painted (the ring\'s singing bird left on its desk)', { plant: [P('js/floor/floor-screen.js', '            this.#onRefresh?.(frame);\n', '')] }],
     ],
     async run(chrome, c) {
       const p = await open(chrome, c, { kit: false });
@@ -1906,9 +2013,14 @@ const ROWS = {
         else if (d.length === 0 && !over(last)) d.push(`CONTROL: the round was not seen to end — ${last.delivered.length} of its ${messages} messages delivered, ${last.transient.held} effects in flight`);
         f.delivered = last.delivered.length;
         f.held = last.transient.held;
+        // The singing bird stands until the refresh at its ring's end, which a loaded host can run a tick or more late.
+        for (let t = 0; t < 100 && seen && last.transient.singers > 0; t++) {
+          await sleep(50);
+          last = await light();
+        }
         const i = await p.inspect();
         f.after = i.terms.transient.calls;
-        if (seen && i.transient.birds + i.transient.envelopes + i.transient.rings > 0) d.push(`after the round the transient drawings are still drawn: ${JSON.stringify(i.transient)}`);
+        if (seen && i.transient.birds + i.transient.envelopes + i.transient.rings + i.transient.singers > 0) d.push(`after the round the transient drawings are still drawn: ${JSON.stringify(i.transient)}`);
         if (p.errors.length > 0) d.push(`uncaught: ${p.errors[0]}`);
         return { defects: d, facts: f };
       } finally { p.close(); }

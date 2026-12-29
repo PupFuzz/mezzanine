@@ -13,6 +13,11 @@
  *                              its id — the building the card#13117 migration leaves; `[]` is the empty
  *                              layout, every room on the Unassigned floor>,
  *                   "notices": [[held, total], …],           // § 4.1's words for each pair
+ *                   "boards": <absent, or a list of boards for § 4.1's notes, each `{ "picture", "now_ms",
+ *                              "unconfirmed": [<seat_id>], "seats", "floors", "since_ms", "journal",
+ *                              "last_day" }` — `journal` as `FleetClient#takeWire()` answers it, `last_day` as `last-day.js`
+ *                              holds the server's answer>,
+ *                   "last_day": <absent, or `[[<ms>, <a scripted answer>], …]`, the instants the last 24 hours are asked for>,
  *                   "context_candidates": <absent, or seat objects for § 4.1's (b) population>,
  *                   "primitives": <absent, or a list of argument lists for `floors()`>,
  *                   "scenario": <absent, or a scripted run of the building surface — below> }`
@@ -59,6 +64,8 @@ const url = (file) => pathToFileURL(join(dir, file)).href;
 
 const { RENDER_STATES, isRenderState } = await import(url('render-state.js'));
 const model = await import(url('lobby-model.js'));
+const { boardNotes } = await import(url('headlines.js'));
+const screen = await import(url('lobby-screen.js'));
 
 const payload = JSON.parse(readFileSync(0, 'utf8') || '{}');
 
@@ -99,8 +106,35 @@ console.log(JSON.stringify({
             ? null
             : model.contextCandidates(payload.context_candidates).map((s) => s.seat_id),
     },
+    // § 4.1's notice board, as the page asks for it (`boardNotes()`), over the journal this page has applied.
+    boards: (payload.boards ?? []).map((board) => boardNotes(
+        { picture: board.picture, now_ms: board.now_ms, isConfirmed: (seat) => !board.unconfirmed.includes(seat.seat_id) },
+        board.seats,
+        board.floors,
+        screen.narrated(screen.openNarration(board.since_ms), board.journal),
+        board.last_day,
+    )),
+    // The lobby's hold of the last 24 hours (`last-day.js`), asked at each instant named with the answer beside it: what it
+    // then holds, the paths it has read, and the statuses it reported.
+    last_day: payload.last_day === undefined ? null : await askLastDay(payload.last_day),
     scenario: payload.scenario === undefined ? null : await runScenario(payload.scenario),
 }, null, 2));
+
+/** `[[ms, <scriptedFetch entry>], …]` → `[{ held, reads, refused }, …]`, one after each ask has settled. */
+async function askLastDay(asks) {
+    const { LAST_DAY_PATH, LastDay } = await import(url('last-day.js'));
+    const { fetch: fetchImpl, requests } = scriptedFetch({ [LAST_DAY_PATH]: asks.map(([, answer]) => answer) });
+    const refused = [];
+    const day = new LastDay(fetchImpl, (status) => refused.push(status));
+    const said = [];
+
+    for (const [at] of asks) {
+        await day.ask(at);
+        said.push({ held: day.held, reads: [...requests], refused: [...refused] });
+    }
+
+    return said;
+}
 
 /** The scripted run — see this file's header. Imported only when asked for. */
 async function runScenario(scenario) {
@@ -129,8 +163,8 @@ async function runScenario(scenario) {
     const surface = new Building(fetchImpl);
     // The room's drawing surface (Appendix B row 24's camera): this probe asks what the entry
     // fetches and composes and moves no camera, so the surface is the harness's default size
-    // (`../Support/harness-surface.mjs`).
-    const screen = new LobbyScreen(client, surface, clock, createAnimationLog(), { surface: HARNESS_SURFACE });
+    // (`../Support/harness-surface.mjs`). Nor is it asked about the last 24 hours, which no composition reads.
+    const screen = new LobbyScreen(client, surface, { ask() {}, held: null }, clock, createAnimationLog(), { surface: HARNESS_SURFACE });
     const rendered = scenario.rendered ?? [];
     const records = [];
     const settle = () => new Promise((resolve) => setImmediate(resolve));

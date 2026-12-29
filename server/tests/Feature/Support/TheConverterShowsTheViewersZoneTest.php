@@ -72,6 +72,19 @@ class TheConverterShowsTheViewersZoneTest extends TestCase
         $this->assertSame('GMT+5:30', $out['zone_label']);
     }
 
+    /** A chart's words: the viewer's own weekday and date, which is not UTC's, and midnight as hour 00. */
+    public function test_an_instant_is_a_day_of_the_viewers_calendar(): void
+    {
+        $this->zone = 'Asia/Kolkata';
+        $at = 1787509800000;
+
+        $out = $this->probe(['cases' => [], 'zone_at_ms' => 0, 'zone' => 'UTC', 'calendar' => [[$at, null], [$at, 'UTC']]]);
+
+        $this->assertSame(['Mon 24 Aug 2026 00 00', 'Sun 23 Aug 2026 18 30'], $out['calendar']);
+        $this->assertSame([self::AT, self::AT], $out['wire'], 'a request names the instant in UTC');
+        $this->assertContains($out['viewer_zone'], ['Asia/Kolkata', 'Asia/Calcutta'], 'the zone a request names is the viewer\'s');
+    }
+
     /** A value it cannot place in time is the caller's absence render, never digits. */
     public function test_an_unreadable_or_unzoned_value_is_null(): void
     {

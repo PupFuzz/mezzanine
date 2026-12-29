@@ -75,7 +75,7 @@ class ThePanelTakesAndGivesBackTheKeyboardTest extends TestCase
         }
     }
 
-    /** On a phone the page goes back to the drawing first, and the desk to what the card leaves of it: 338 of its 464 px, upright. */
+    /** On a phone the page goes back to the drawing first, and the desk to what the card leaves of it: 338 of its 464 px, upright, and all of it under a short card. */
     #[DataProvider('routes')]
     public function test_a_roster_card_on_a_phone_brings_its_desk_out_from_behind_the_card(string $suffix): void
     {
@@ -83,6 +83,7 @@ class ThePanelTakesAndGivesBackTheKeyboardTest extends TestCase
             ['the page loads', $window, 'the desk is opened from the roster'], "/floor/aimla{$suffix}", $dir)[2]['moves'];
         $brought = [
             "the window is a phone's" => ['the drawing', [self::SEAT, ['bottom' => 126]]],
+            "the window is a phone's, its card a short one" => ['the drawing', [self::SEAT, ['bottom' => 0]]],
             "the window is a phone's on its side" => ['the drawing', [self::SEAT, ['right' => 456]]],
         ];
 
@@ -92,6 +93,7 @@ class ThePanelTakesAndGivesBackTheKeyboardTest extends TestCase
 
         foreach ([
             "the window is a phone's" => ["shared.dataset.stacked === 'true' || ", ''],
+            "the window is a phone's, its card a short one" => ['Math.max(0, room.bottom - card.top)', 'room.bottom - card.top'],
             "the window is a phone's on its side" => [' || top < 0 || bottom > window.innerHeight', ''],
         ] as $window => $plant) {
             $this->assertNotSame($brought[$window], $moves($window, $this->mutatedModules(['floor-page.js', ...$plant])), "CONTROL ({$plant[0]}) did not bite");

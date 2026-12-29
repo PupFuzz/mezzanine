@@ -46,17 +46,18 @@
 
 import { isRenderState } from '../lobby/render-state.js';
 import { clockTime } from '../wire/clock.js';
-import { contextGauge } from '../wire/context-gauge.js';
+import { contextGauge, inTrayLevel } from '../wire/context-gauge.js';
 import { SNACK_HELD, heldRendering } from '../wire/animation-set.js';
 import { rebuildSlots } from './intern-slots.js';
 import { ACTIVITY_STATES, BADGES, LINK_STATES } from '../wire/member-sets.js';
 import { NO_DATA_YET, UNTITLED } from '../wire/null-render.js';
 import { SEAT_CLOCK, derivationLagLine, pictureLagLine, seatClock } from '../wire/age-readout.js';
-import { isAsking } from '../wire/needs-person.js';
+import { isAsking, isStuck } from '../wire/needs-person.js';
 import { deskDrawsCharacter, taskBubble } from './task-bubble.js';
 import { DESK, THINKING, isThinking } from './desk-poses.js';
+import { PICTURE_OF_ACT, isHelperCall, workAct } from './work-act.js';
 import {
-    API_ERROR_PHRASE, DASH, GLANCE_LINE, GLANCE_NEVER_REPORTED, GLANCE_STATE, LABEL, UNKNOWN_REASON, UNRECOGNISED,
+    ACCOUNT_ERRORS, API_ERROR_PHRASE, DASH, GLANCE_LINE, GLANCE_NEVER_REPORTED, GLANCE_STATE, LABEL, UNKNOWN_REASON, UNRECOGNISED,
     apiErrorLine, blockedLine, chipOf, glanceReason, hourMinute, needsYouLine,
 } from './state-words.js';
 
@@ -304,7 +305,7 @@ function monitor(desk, seat, label) {
         text: action.descriptor ?? action.tool_name ?? null,
         // § 5.1's *this is a subagent's call* marker. § 5.6: a null scope is never defaulted to
         // `main`, and a missing parent names none — the marker is drawn on a field the wire SENT.
-        subagent_call: action.agent_scope === 'subagent' || (action.parent_call_id ?? null) !== null,
+        subagent_call: isHelperCall(action),
     };
 }
 
@@ -402,8 +403,13 @@ export function deskModel(seat, ages, facts = {}, options = {}) {
     // no loop, exactly as a lag does, because motion would claim a currency nothing supports.
     const unrecognised = unrecognisedValues(seat);
     const permitted = !lagged && !configInvalid && unrecognised.length === 0 && facts.stilled !== true;
-    const held = heldId === null ? null : heldRendering(heldId, permitted, options.reduce === true);
+    // § 6.9: what the character is seen doing. One that has asked its user something sits still, because motion would say
+    // *busy* over an agent that is waiting.
+    const act = character ? workAct(seat) : null;
+    const picture = act === null ? desk : PICTURE_OF_ACT[act];
+    const held = heldId === null ? null : heldRendering(heldId, permitted && act !== 'question', options.reduce === true);
     const table = sideTable(seat, facts.slots ?? null);
+    const gauge = contextGauge(seat.context ?? null, ages.context_age);
 
     return {
         install_id: seat.install_id,
@@ -418,8 +424,11 @@ export function deskModel(seat, ages, facts = {}, options = {}) {
         unconfirmed,
         // § 5.1's pennant: the seat waits on a person, whether or not its character is at the desk (`awayDesk()` keeps it).
         asking: !unconfirmed && isAsking(seat),
-        pose: desk.pose,
-        glyph: recognised ? desk.glyph : `${UNRECOGNISED}: ${state}`,
+        // § 5.1's padlock: the seat is stuck on its account, whether or not its character is at the desk.
+        account_stuck: !unconfirmed && isStuck(seat) && ACCOUNT_ERRORS.includes(seat.api_error_type),
+        act,
+        pose: picture.pose,
+        glyph: recognised ? picture.glyph : `${UNRECOGNISED}: ${state}`,
         lighting: desk.lighting,
         label_line: label,
         // The chip's word and the label line as the desk draws them (`chipOf`, `deskLabel`): no raw member.
@@ -447,7 +456,9 @@ export function deskModel(seat, ages, facts = {}, options = {}) {
         quiet_age: state === 'idle' ? null : ages.quiet_age,
         last_kind: seat.activity?.last_kind ?? null,
         last_event_time: seatClock(seat.activity?.last_event_time ?? null),
-        gauge: contextGauge(seat.context ?? null, ages.context_age),
+        gauge,
+        // § 5.1's in-tray, the gauge's level as a picture: it stands wherever the gauge reports, and nowhere else.
+        in_tray: inTrayLevel(gauge),
         // § 5.6: a null model label is omitted — no label, no *(unknown model)*.
         model_label: seat.model_label ?? null,
         badges: [...badges],

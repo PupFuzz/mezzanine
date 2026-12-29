@@ -17,6 +17,7 @@ const wire = process.argv[2];
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const C = await import(pathToFileURL(join(HERE, '..', '..', '..', '..', 'resources', 'characters', 'index.js')).href);
 const { heldRendering } = await import(pathToFileURL(join(wire, 'animation-set.js')).href);
+const { PICTURE_OF_ACT } = await import(pathToFileURL(join(wire, '..', 'desk', 'work-act.js')).href);
 const K = await import(pathToFileURL(join(wire, '..', 'floor3d', 'clip-clock.js')).href);
 
 const legs = { pose: [], offset: [], phase: [], still: [], repeat: [], walk: [], snack: [], forms: [] };
@@ -29,9 +30,38 @@ const INSTANTS = [0, 1, 249, 250, 251, 999, 1000, 1749, 2250, 4003, 7777];
 
 const expectedFrame = (key, held, since, length) => (Math.floor(since / held.frame_interval_ms) + C.loopOffset(key, length)) % length;
 
+/** The clip each work act is drawn with, by the row that holds its desk — `FLOOR.md` § 6.9's table, written out here. */
+const CLIP_OF_ACT = {
+    A3: { write: 'work', read: 'read', search: 'search', browse: 'consult', run: 'work', plan: 'consult', question: 'present', tool: 'work', delegate: 'delegate', work: 'work' },
+    A4: { think: 'think' },
+};
+/** Every form the clock names: each held row's, and each work act's on its row. */
+const FORMS = Object.entries(K.HELD_FORMS).flatMap(([id, form]) => (CLIP_OF_ACT[id] === undefined ? [[id, id, form, null]]
+    : Object.entries(CLIP_OF_ACT[id]).map(([act, clip]) => [`${id} ${act}`, id, { ...form, clip }, act])));
+
+// ── the acts' table, and each act's own picture: acts of two clips never share a pose, and a clip steps between two ──
+const ACTS = Object.values(CLIP_OF_ACT).flatMap(Object.keys);
+
+if (JSON.stringify([...ACTS].sort()) !== JSON.stringify(Object.keys(PICTURE_OF_ACT).sort())) {
+    legs.forms.push(`the acts are [${Object.keys(PICTURE_OF_ACT)}], and this table's [${ACTS}]`);
+}
+
+const clips = [...new Set(Object.values(PICTURE_OF_ACT).map(({ clip }) => clip))];
+const drawnPoses = clips.flatMap((clip) => [...new Set(C.CLIPS[clip].map((pose) => JSON.stringify(C.POSES[pose])))]);
+
+if (new Set(drawnPoses).size !== drawnPoses.length) {
+    legs.forms.push(`two of the acts' clips [${clips}] share a pose`);
+}
+
+for (const clip of clips.filter((name) => !['think', 'present'].includes(name))) {
+    if (new Set(C.CLIPS[clip].map((pose) => JSON.stringify(C.POSES[pose]))).size !== 2) {
+        legs.forms.push(`the ${clip} clip does not step between two poses`);
+    }
+}
+
 // ── every held row's form, moving: the pose, the blink, the marks at the frame the arithmetic names ──
-for (const [id, form] of Object.entries(K.HELD_FORMS)) {
-    const held = heldRendering(id, true);
+for (const [id, row, form, act] of FORMS) {
+    const held = heldRendering(row, true);
 
     if (held.motion !== true || typeof held.frame_interval_ms !== 'number') {
         legs.forms.push(`CONTROL: ${id}'s held rendering does not move (${JSON.stringify(held)}) — its loop was not read`);
@@ -43,7 +73,7 @@ for (const [id, form] of Object.entries(K.HELD_FORMS)) {
 
     for (const key of KEYS) {
         for (const since of INSTANTS) {
-            const got = K.heldAt(C, { key, pose: 'present', held }, since);
+            const got = K.heldAt(C, { key, pose: 'present', held, act }, since);
             const f = expectedFrame(key, held, since, length);
 
             printed.reads++;
@@ -82,7 +112,7 @@ for (const [id, form] of Object.entries(K.HELD_FORMS)) {
 
     if (offsetKey === undefined) {
         legs.offset.push(`CONTROL: no key of the corpus has a loop offset other than 0 over ${id}'s ${length} frames`);
-    } else if (K.heldAt(C, { key: offsetKey, pose: 'present', held }, 0).frame === 0) {
+    } else if (K.heldAt(C, { key: offsetKey, pose: 'present', held, act }, 0).frame === 0) {
         legs.offset.push(`${id} ${offsetKey} is on loop frame 0 at the paint, its offset ${C.loopOffset(offsetKey, length)} not applied`);
     }
 
@@ -92,7 +122,7 @@ for (const [id, form] of Object.entries(K.HELD_FORMS)) {
     if (pair === undefined) {
         legs.phase.push(`CONTROL: no two keys of the corpus differ in offset over ${id}'s ${length} frames — the phase was not measured`);
     } else {
-        const [a, b] = pair.map((key) => K.heldAt(C, { key, pose: 'present', held }, 1000));
+        const [a, b] = pair.map((key) => K.heldAt(C, { key, pose: 'present', held, act }, 1000));
 
         printed.pairs[id] = [...pair, a.frame, b.frame];
 
@@ -103,8 +133,8 @@ for (const [id, form] of Object.entries(K.HELD_FORMS)) {
 
     // ── a held loop repeats: a whole loop later it is on the same frame ──
     for (const key of KEYS.slice(0, 4)) {
-        const a = K.heldAt(C, { key, pose: 'present', held }, 500);
-        const b = K.heldAt(C, { key, pose: 'present', held }, 500 + length * held.frame_interval_ms);
+        const a = K.heldAt(C, { key, pose: 'present', held, act }, 500);
+        const b = K.heldAt(C, { key, pose: 'present', held, act }, 500 + length * held.frame_interval_ms);
 
         if (a.frame !== b.frame || a.pose !== b.pose) {
             legs.repeat.push(`${id} ${key} is on frame ${a.frame} and a loop later on ${b.frame}`);
@@ -112,10 +142,14 @@ for (const [id, form] of Object.entries(K.HELD_FORMS)) {
     }
 
     // ── a held rendering whose `motion` is false: its still at every instant, and no step asked for ──
-    for (const reduced of [heldRendering(id, true, true), heldRendering(id, false)]) {
+    for (const reduced of [heldRendering(row, true, true), heldRendering(row, false)]) {
         for (const since of INSTANTS) {
-            const got = K.heldAt(C, { key: KEYS[1], pose: 'present', held: reduced }, since);
-            const still = K.heldAt(C, { key: KEYS[1], pose: 'present', held: reduced }, 0);
+            const got = K.heldAt(C, { key: KEYS[1], pose: 'present', held: reduced, act }, since);
+            const still = K.heldAt(C, { key: KEYS[1], pose: 'present', held: reduced, act }, 0);
+
+            if (clip !== null && got.pose !== clip[0]) {
+                legs.still.push(`${id} held without motion shows ${got.pose}, not its clip's first pose ${clip[0]}`);
+            }
 
             if (got.frame !== null || got.next !== null || JSON.stringify(got) !== JSON.stringify(still)) {
                 legs.still.push(`${id} held without motion (${JSON.stringify(reduced)}) at ${since} ms is ${JSON.stringify(got)} — not its still, unstepped`);
@@ -125,7 +159,7 @@ for (const [id, form] of Object.entries(K.HELD_FORMS)) {
 }
 
 // ── the still forms are the reduced cells: every z and the marker at full brightness, the clip's first pose ──
-const stillZs = K.heldAt(C, { key: KEYS[0], pose: 'asleep', held: heldRendering('A6', true, true) }, 0);
+const stillZs = K.heldAt(C, { key: KEYS[0], pose: 'asleep', held: heldRendering('A6', true, true), act: null }, 0);
 
 if (JSON.stringify(stillZs.marks?.levels) !== JSON.stringify(C.zLevels(0).map(() => 3)) || stillZs.pose !== 'asleep') {
     legs.still.push(`A6's still is ${JSON.stringify(stillZs)} — not the asleep pose with every z at full brightness`);

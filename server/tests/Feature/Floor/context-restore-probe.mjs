@@ -20,6 +20,9 @@
  *   lost and restored in between — and a view the viewer moves to afterwards is kept when the stage is resized.
  * - `brought` — a desk brought into view stands in the middle of the stage, and with a card over the stage's right or foot in
  *   the middle of the rest of it.
+ * - `swapped` — a work act's prop put in at its dwell's end (`docs/design/FLOOR.md` § 6.9): the drawing takes the change
+ *   with no paint, puts the prop's pictures in the desk's element and draws one frame; and it takes one before its kit has
+ *   answered, with nothing painted yet to put it on.
  *
  * ⚠ WHAT IT DOES NOT SEE: a WebGL context, the stylesheet's collapse or the browser's own event order, which are stated
  * above and driven here by hand.
@@ -92,9 +95,15 @@ class Element extends EventTarget {
 
     append(...nodes) { this.children.push(...nodes); }
 
-    appendChild(node) { this.children.push(node); }
+    appendChild(node) { this.insertBefore(node, null); }
 
-    insertBefore(node) { this.children.push(node); }
+    insertBefore(node, before) {
+        this.children = this.children.filter((child) => child !== node);
+        const at = this.children.indexOf(before);
+
+        this.children.splice(at === -1 ? this.children.length : at, 0, node);
+        node.parentNode = this;
+    }
 
     replaceChildren(...nodes) { this.children = nodes; }
 
@@ -117,6 +126,7 @@ globalThis.Image = class {
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..');
 const characters = await import(pathToFileURL(join(repo, 'resources', 'characters', 'index.js')).href);
+const props = await import(pathToFileURL(join(repo, 'resources', 'floor', 'acts.js')).href);
 const { HOUSE } = await furnitureKit();
 const { worldRenderer } = await import(PAINT);
 const { Vector3 } = await import(THREE);
@@ -124,17 +134,17 @@ const { Vector3 } = await import(THREE);
 const STAGE = { width: 1400, height: 779 };
 /** The stage as the page leaves it while the context is lost. */
 const WITHDRAWN = { width: 1400, height: 1 };
-const legs = { kept: [], resized: [], unsized: [], brought: [] };
+const legs = { kept: [], resized: [], unsized: [], brought: [], swapped: [] };
 const printed = {};
 
 /**
  * The floor painted over `scene`, its stage's size reported before the paint where `sized`: its canvas's events, its
- * stage's box and its frames, each driven by hand.
+ * stage's box, its label layer, its paints and its frames, each driven by hand. `early` is handed the drawing before its kit answers.
  */
-const floor = async (scene, { sized = true } = {}) => {
+const floor = async (scene, { sized = true, early = () => {} } = {}) => {
     const elements = new Map();
     let queued = null;
-    let painted = false;
+    let painted = 0;
 
     drawn = [];
     page.getElementById = (id) => elements.get(id) ?? elements.set(id, new Element()).get(id);
@@ -149,12 +159,15 @@ const floor = async (scene, { sized = true } = {}) => {
         clearTimeout() {},
     };
     const renderer = worldRenderer(page, window, { reduce: true, lost() {}, restored() {} });
-    const view = renderer.camera({ resize() {}, camera: () => { painted = true; return { bounds: { x: 0, y: 0, w: 1, h: 1 } }; } }, () => {});
+    const view = renderer.camera({ resize() {}, camera: () => { painted += 1; return { bounds: { x: 0, y: 0, w: 1, h: 1 } }; } }, () => {});
 
     // the controls read a pan's length off the stage they are connected to
     view.gestures(Object.assign(new Element(), { clientWidth: STAGE.width, clientHeight: STAGE.height }));
     if (sized) view.resize(STAGE);
-    renderer.create({ themes: { studio: HOUSE }, registry: { HOUSE_THEME: 'studio' }, characters }, { select() {}, link: () => '', ride() {}, rideNow: () => null, failed() {} }).paint(scene);
+    const drawing = renderer.create({ themes: { studio: HOUSE }, registry: { HOUSE_THEME: 'studio' }, characters, props }, { select() {}, link: () => '', ride() {}, rideNow: () => null, failed() {} });
+
+    drawing.paint(scene);
+    early(drawing);
 
     /** The frame asked for, if one was, drawn; the last one drawn. */
     const frame = () => {
@@ -168,14 +181,14 @@ const floor = async (scene, { sized = true } = {}) => {
 
     // the kit's kind map is no file under node, so its load fails and the scene held for it is painted, which reads the
     // screen's camera
-    for (let k = 0; k < 500 && !painted; k++) {
+    for (let k = 0; k < 500 && painted === 0; k++) {
         await new Promise((resolve) => setTimeout(resolve, 10));
     }
 
-    if (!painted) throw new Error('the scene was never painted');
+    if (painted === 0) throw new Error('the scene was never painted');
     frame();
 
-    return { view, frame, canvas: elements.get('floor3d-canvas') };
+    return { view, frame, drawing, canvas: elements.get('floor3d-canvas'), labels: elements.get('floor3d-labels'), paints: () => painted };
 };
 
 /** Where `after` parts from `before`: its pose, or an aspect that is not `aspect`. */
@@ -253,6 +266,33 @@ for (const { run, scene } of scenes) {
         if (moved.pose.every((v, k) => Math.abs(v - entry.pose[k]) < 1e-3)) legs.unsized.push(`CONTROL: ${what}: the viewer's acts moved nothing`);
         late.view.resize(wider);
         legs.unsized.push(...apart(`${what}, moved by the viewer and then resized`, moved, late.frame(), aspectOf(wider)));
+    }
+
+    {
+        const count = drawn.length;
+
+        try {
+            const desk = scene.desks.find((d) => d.elements.some((e) => e.member === 'act'));
+            const slot = desk.elements.find((e) => e.member === 'act');
+            const globe = [{ key: desk.key, element: { ...slot, prop: 'browse', asset: 'prop:browse', animation: null } }];
+            const standing = ({ labels }) => labels.children.filter((e) => e.dataset.key === desk.key && e.dataset.member === 'act').map((e) => [e.dataset.prop, e.children.length]);
+
+            const paints = opened.paints();
+
+            opened.drawing.swapProps(globe);
+
+            if (JSON.stringify(standing(opened)) !== '[["browse",2]]') legs.swapped.push(`[${run}] ${desk.key} stands ${JSON.stringify(standing(opened))} after a swap to the globe's two pictures`);
+            if (opened.paints() !== paints) legs.swapped.push(`[${run}] a swap painted the floor again`);
+
+            frame();
+            if (drawn.length !== count + 1) legs.swapped.push(`[${run}] ${drawn.length - count} frames were drawn for a swap, not 1`);
+
+            const early = await floor(scene, { early: (drawing) => drawing.swapProps(globe) });
+
+            if (standing(early)[0]?.[0] !== (slot.prop ?? '')) legs.swapped.push(`[${run}] a swap before the first paint left ${desk.key} with ${JSON.stringify(standing(early))}`);
+        } catch (error) {
+            legs.swapped.push(`[${run}] ${error.message}`);
+        }
     }
 
     // Close in, so the room's edge holds no view back: the floor's point under the stage's middle, and where a card then puts it.

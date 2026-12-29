@@ -103,9 +103,10 @@ async function open(t) {
     const tileset = await load(join(t.js, 'floor', 'tileset.js'));
     const deskLayout = await load(join(t.js, 'floor', 'desk-layout.js'));
     const mapTiles = await load(join(t.js, 'floor', 'map-tiles.js'));
+    const pet = await load(join(t.js, 'floor', 'pet.js'));
     const characters = await load(join(t.root, 'resources', 'characters', 'index.js'));
 
-    return { t, registry, themes, missing, scene, floorLayout, tileset, deskLayout, mapTiles, characters };
+    return { t, registry, themes, missing, scene, floorLayout, tileset, deskLayout, mapTiles, pet, characters };
 }
 
 /**
@@ -179,6 +180,13 @@ function documents(o) {
         }
     }
 
+    // The pet's bed as the scene asks for it (FLOOR.md § 6.8): at rest through the builder above, and sitting up to each side.
+    const bed = tiles.find((t) => t.kind === o.pet.PET_BED);
+
+    for (const facing of ['right', 'left']) {
+        out.push([`${bed.kind}, sitting up, facing ${facing}`, 'scenery', { ...o.mapTiles.sceneryInput({ kind: bed.kind, w: bed.w, h: bed.h, index: bed.id }, 'aimla'), pose: 'watch', facing }]);
+    }
+
     for (const key of KEYS) {
         for (const fn of ['chair', 'desk', 'monitorFrame', 'deskProps']) {
             out.push([`${key.install_id}/${key.seat_id}: ${fn}`, fn, key]);
@@ -243,6 +251,30 @@ function themeSources(o) {
         .map((e) => [`themes/${e.name}`, join(o.t.themes, e.name)]);
 
     return [...Object.keys(o.themes).map((name) => [name, join(o.t.themes, name, 'theme.js')]), ...shared];
+}
+
+/** The pet's two pictures say what they are asked to and no more: the mark is on the one sitting up, and each side is its own (FLOOR.md § 6.8). */
+function petPictures(o) {
+    const defects = [];
+    const { PET_BED, PET_AT_REST } = o.pet;
+    const cell = { kind: PET_BED, w: 56, h: 64, seed: 'kinds', index: 0 };
+
+    for (const [name, theme] of Object.entries(o.themes)) {
+        const [rest, right, left] = [PET_AT_REST, { pose: 'watch', facing: 'right' }, { pose: 'watch', facing: 'left' }].map((asked) => theme.scenery({ ...cell, ...asked }));
+        const { mark } = theme.PALETTE[PET_BED];
+
+        for (const [what, d, marked] of [['at rest', rest, false], ['sitting up', right, true], ['sitting up, facing left', left, true]]) {
+            if (d.includes(mark) !== marked) {
+                defects.push(`${name}: the pet ${what} is drawn ${marked ? 'without' : 'with'} its mark`);
+            }
+        }
+
+        if (right === left) {
+            defects.push(`${name}: the pet sitting up looks the same way whichever side it is asked to face`);
+        }
+    }
+
+    return defects;
 }
 
 /** The API is the registry's: `THEMES` and the directories one set; every theme exports every `API` name and draws every kind; every shipped tile declares a kind in `KINDS`. */
@@ -716,7 +748,7 @@ async function sizesLeg(o) {
     return defects;
 }
 
-const LEGS = { wellFormedness, api, drift, band: bandLeg, decorations: decorationsLeg, surfaces: surfacesLeg, seats: seatsLeg, sizes: sizesLeg };
+const LEGS = { wellFormedness, api, petPictures, drift, band: bandLeg, decorations: decorationsLeg, surfaces: surfacesLeg, seats: seatsLeg, sizes: sizesLeg };
 
 // ── the shipped tree ───────────────────────────────────────────────────────────────────────────────
 const real = await open(shipped);

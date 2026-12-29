@@ -56,6 +56,50 @@ class TheLobbyStartsBeforeItsRoomIsDrawnTest extends TestCase
         $this->assertSame(['(2) Mezzanine', '2 need you', [['aimla-review', null], ['aimla-pm', null]]], $this->attention($this->snapshot()));
     }
 
+    /** A lobby left on a wall (§ 4.4) goes on to the first floor holding somebody who needs a person; one a person attends stays. */
+    public function test_green_a_wall_screens_tour_starts_from_the_lobby(): void
+    {
+        $went = fn (bool $wall): array => $this->start(self::SURFACES['laptop'], $this->tourHttp(), ['wall' => $wall])['went'];
+
+        $this->assertSame(['/floor/aimla?wall=1'], $went(true));
+        $this->assertSame([], $went(false));
+    }
+
+    /** A layout that could not be read holds the tour on the lobby until its retry (§ 9 F17) answers; nobody reloads the page. */
+    public function test_green_a_wall_screens_tour_resumes_once_a_failed_layout_is_read_again(): void
+    {
+        $toured = function (?string $dir): array {
+            $run = $this->start(self::SURFACES['laptop'], $this->tourHttp(), ['wall' => true, 'layout_fails_once' => true], $dir);
+
+            return [$run['layout_statements'], $run['went']];
+        };
+        $refused = 'the building layout could not be loaded — HTTP 503';
+
+        $this->assertSame([[$refused, null], ['/floor/aimla?wall=1']], $toured(null));
+
+        // CONTROLS — a client that retries nothing, and a page that hands it no timers.
+        $this->assertSame([[$refused, $refused], []], $toured($this->mutatedModules(['../wire/building.js', '                this.#armRetry();', ''])));
+        $this->assertSame([[$refused, $refused], []], $toured($this->mutatedModules(['main.js', "        timers,\n        // card#12987", '        // card#12987'])));
+    }
+
+    /** @return array<string, array<string, mixed>> the fleet, a layout holding its floor, and that floor's page */
+    private function tourHttp(): array
+    {
+        $run = json_decode((string) file_get_contents(__DIR__.'/../Floor/fixtures/fx-snapshot-4.json'), true)['runs']['slots']['http'];
+
+        return ['/api/fleet/snapshot' => $this->snapshot(), '/api/building' => $run['/api/building'][0]['body'], '/floor/aimla?wall=1' => []];
+    }
+
+    /** The person alert (§ 5.8) is told who needs a person by the paint that titles the tab. */
+    public function test_green_the_person_alert_is_told_who_needs_a_person(): void
+    {
+        $seen = fn (?array $plant): ?string => $this->start(self::SURFACES['laptop'], ['/api/fleet/snapshot' => $this->snapshot(), '/api/building' => null],
+            dir: $plant === null ? null : $this->mutatedModules($plant))['alert_seen'];
+
+        $this->assertSame('["aimla-review|2026-08-23T14:19:40.006Z","aimla-pm|2026-08-23T14:21:00.000Z"]', $seen(null));
+        $this->assertNull($seen(['main.js', '    alert.after(attention, entries);', '']), 'CONTROL: a lobby that never tells the alert');
+    }
+
     /** An agent whose three re-reads failed is one the page cannot vouch for: neither the tab nor the header counts it. */
     public function test_green_an_agent_the_page_could_not_re_read_is_counted_nowhere(): void
     {
@@ -79,6 +123,7 @@ class TheLobbyStartsBeforeItsRoomIsDrawnTest extends TestCase
         $run = json_decode((string) file_get_contents(__DIR__.'/../Floor/fixtures/fx-snapshot-4.json'), true)['runs']['slots'];
         $snapshot = $run['http']['/api/fleet/snapshot'][0]['body'];
         $snapshot['installs'][0]['seats'][0]['render_state'] = 'stalled';
+        $snapshot['installs'][0]['seats'][0]['stalled_since'] = '2026-08-23T14:21:00.000Z';
 
         return $snapshot;
     }

@@ -6,6 +6,7 @@
 
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { openStorages } from '../Support/fake-storage.mjs';
 import { Node as SvgNode } from './fake-svg-node.mjs';
 
 /** An element of the page: the painter probes' node, with the members the page's wiring reads beside them. */
@@ -28,7 +29,10 @@ export class Element extends SvgNode {
     /** Whether the browser would draw a focus ring on it: a probe says so. */
     focusVisible = false;
 
-    classList = { replace() {}, toggle() {} };
+    /** The classes a probe puts on it. */
+    className = '';
+
+    classList = { replace() {}, toggle() {}, contains: (name) => this.className.split(' ').includes(name) };
 
     hasAttribute(k) { return Object.hasOwn(this.attrs, k); }
 
@@ -43,7 +47,7 @@ export class Element extends SvgNode {
     /** The nearest element, itself included, that `wanted` holds of. */
     nearest(wanted) { return wanted(this) ? this : this.parentNode?.nearest?.(wanted) ?? null; }
 
-    closest(selector) { return selector === '[data-key]' ? this.nearest((n) => n.hasAttribute('data-key')) : null; }
+    closest(selector) { return this.nearest((n) => (selector === '[data-key]' ? n.hasAttribute('data-key') : n.name === selector)); }
 
     matches(selector) { return selector === ':focus-visible' && this.focusVisible; }
 
@@ -56,6 +60,11 @@ export class Element extends SvgNode {
         const held = (n) => (selector === `.${n.className}` ? n : n.children.reduce((found, child) => found ?? held(child), null));
 
         return this.children.reduce((found, child) => found ?? held(child), null);
+    }
+
+    after(node) {
+        node.parentNode = this.parentNode;
+        this.parentNode.children.splice(this.parentNode.children.indexOf(this) + 1, 0, node);
     }
 
     contains(node) { return node === this || this.children.some((child) => child.contains(node)); }
@@ -77,6 +86,9 @@ export class Element extends SvgNode {
  */
 export function openPage({ page, root, http, resources }) {
     const home = new Element('a');
+    const bell = new Element('div');
+
+    openStorages();
 
     Object.assign(page.get('floor').dataset, root);
 
@@ -88,8 +100,9 @@ export function openPage({ page, root, http, resources }) {
         title: 'Mezzanine — floor',
         activeElement: null,
         documentElement: new Element('html'),
+        body: new Element('body'),
         getElementById: (id) => page.get(id) ?? null,
-        querySelector: (selector) => (selector === 'a.floor-home' ? home : null),
+        querySelector: (selector) => ({ 'a.floor-home': home, '[data-person-alert]': bell })[selector] ?? null,
         createElement: (name) => Object.assign(new Element(name), {
             // The page's text measurer: six px a character, whatever the font.
             getContext: () => ({ measureText: (text) => ({ width: text.length * 6 }) }),

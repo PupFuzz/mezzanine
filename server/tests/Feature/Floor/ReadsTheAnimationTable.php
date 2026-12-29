@@ -125,6 +125,28 @@ trait ReadsTheAnimationTable
     }
 
     /**
+     * § 6.2's ids run A1…An in table order, and an id missing from the run is one the delight plan still proposes
+     * (`(proposed A<N>)`): a row the walk skipped is a gap the plan does not name, and reds here. An id is in the table or
+     * proposed and never both, so a heading left standing over a built row cannot excuse that row's loss.
+     *
+     * @param  list<string>  $ids
+     */
+    protected function assertIdsRunInOrder(array $ids): void
+    {
+        $plan = (string) file_get_contents(base_path('../docs/design/plan-15935-delight.md'));
+        preg_match_all('/\(proposed (A\d+)\)/', $plan, $proposed);
+        $last = (int) substr((string) end($ids), 1);
+
+        $this->assertSame([], array_values(array_intersect($proposed[1], $ids)),
+            'the delight plan still heads an id "(proposed …)" that § 6.2 holds — take the heading\'s "proposed" off');
+        $this->assertSame(
+            array_values(array_diff(array_map(static fn (int $n): string => "A{$n}", range(1, $last)), $proposed[1])),
+            $ids,
+            '§ 6.2\'s ids did not parse as A1…An in table order, with no gap but an id the plan still proposes',
+        );
+    }
+
+    /**
      * One markdown table row as its cells, trimmed — the outer pipes dropped, and no cell split on
      * anything but the delimiter.
      *
@@ -266,14 +288,41 @@ trait ReadsTheAnimationTable
     }
 
     /**
+     * § 6.2's ROOM row (A29) — the one `held` row held under the derived key `<install_id>~pet`, with the
+     * `render_state` values its cell names — or `null` where the table holds none, or more than one.
+     *
+     * @return array{0: string, 1: list<string>}|null
+     */
+    protected function documentRoomRow(?string $md = null): ?array
+    {
+        $rows = array_filter($this->documentAnimationRows($md), static fn (array $row): bool => $row['class'] === 'held'
+            && str_contains($row['condition'], '<install_id>~pet'));
+
+        if (count($rows) !== 1 || preg_match('/render_state ∈ \{([^}]+)\}/u', reset($rows)['condition'], $m) !== 1) {
+            return null;
+        }
+
+        preg_match_all('/"([a-z_]+)"/', $m[1], $states);
+
+        return [array_key_first($rows), $states[1]];
+    }
+
+    /**
      * The row § 6.2 predicts for the HOLD an entered row belongs to — the side table's when the row is
      * the side-table row, else the desk's own (`heldRowFor()`) — so a predicate written for one hold per
-     * seat reads each of a desk's two holds against its own condition (card#12448).
+     * seat reads each of a desk's two holds against its own condition (card#12448). The room row is predicted for a
+     * seat of the room whose state its cell names.
      *
      * @param  array<string, mixed>  $seat
      */
     protected function predictedRowFor(array $seat, string $enteredId, ?string $md = null): ?string
     {
+        [$room, $needing] = $this->documentRoomRow($md) ?? [null, []];
+
+        if ($enteredId === $room) {
+            return in_array($seat['render_state'], $needing, true) ? $enteredId : null;
+        }
+
         foreach (['snack', 'restroom'] as $stem) {
             if ($enteredId === $this->documentBreakRow($stem, $md)) {
                 return $this->breakHalvesFor($stem, $seat, $md) !== [] ? $enteredId : null;
@@ -281,6 +330,29 @@ trait ReadsTheAnimationTable
         }
 
         return $enteredId === $this->documentSideTableRow($md) ? $this->sideTableRowFor($seat, $md) : $this->heldRowFor($seat, $md);
+    }
+
+    /**
+     * The object an entered `held` row names: the one of `$seats` in the row's room at its `cause`'s `state_version` — the
+     * row's own seat, or for the room row, which alone names no seat, any seat of the room.
+     *
+     * @param  array<string, mixed>  $row
+     * @param  iterable<array<string, mixed>>  $seats
+     * @return array<string, mixed>|null
+     */
+    protected function objectNamedBy(array $row, iterable $seats): ?array
+    {
+        $this->assertSame($row['animation_id'] === ($this->documentRoomRow()[0] ?? null), $row['seat_id'] === null,
+            "{$row['animation_id']}'s row names ".json_encode($row['seat_id']).' — § 6.2\'s room row names no seat, and every other held row does');
+
+        foreach ($seats as $seat) {
+            if ($seat['install_id'] === $row['install_id'] && $seat['state_version'] === $row['cause']
+                && in_array($row['seat_id'], [null, $seat['seat_id']], true)) {
+                return $seat;
+            }
+        }
+
+        return null;
     }
 
     /**

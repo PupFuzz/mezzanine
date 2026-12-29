@@ -20,7 +20,8 @@
  * 2-D layout draws ABOVE a thing's foot — a bubble, a nameplate, the facts — whose offset above the foot is a HEIGHT. A
  * desk's element stands at the desk's own depth (`depth_y`, its furniture foot line) and at the height its centre is
  * drawn above the desk's foot: its sitter's feet, or the desk's foot line with nobody in it. The status and the bubble
- * stand by the sitter instead, at its depth and beside it, the bubble over the status (`anchorPoint()`, `PIN`).
+ * stand by the sitter instead, at its depth and beside it, the bubble over the status, and so does a work act's prop, at the
+ * desk's top on the other side (`anchorPoint()`, `PIN`).
  *
  * ⛔ IT ADDS NO FACT AND READS NO FIELD THE SCENE DOES NOT CARRY (the scene's header's rule): every string on a label is
  * the scene's element's own, every wall the scene's `walls` (`floor/floor-walls.js`, the door view's classification),
@@ -59,6 +60,7 @@ import { CAB, CAB_FITTINGS } from './cab-paint.js';
 import { cabSpan, pointAt } from './route.js';
 import { ELEVATOR_DOOR } from './walk-parts.js';
 import { RESTROOM_DOOR } from './map-tiles.js';
+import { PET_AT_REST, PET_BED } from './pet.js';
 import { BIRD_LIFT, HOP_SCALE, arcLift } from './bird.js';
 import { keyOf } from '../wire/seat-key.js';
 
@@ -306,18 +308,21 @@ function footOf(desk) {
  * Which point of a label's own box stands on its anchor's point, as fractions of the box's width and height from its
  * top-left (`CSS2DObject`'s `center`): a label over its element is centred there; beside a sitter the status hangs from
  * the point and the bubble stands on it, both reaching right, so the two meet at one line and neither covers the other
- * at any zoom — a label's size is screen px, which no gap in the world would hold.
+ * at any zoom — a label's size is screen px, which no gap in the world would hold. A prop drawn on the floor stands on its
+ * point by its foot, and a work act's by the corner of its foot nearer its sitter.
  */
 export const PIN = Object.freeze({
     centre: Object.freeze({ x: 0.5, y: 0.5 }),
     hang: Object.freeze({ x: 0, y: 0 }),
     stand: Object.freeze({ x: 0, y: 1 }),
+    foot: Object.freeze({ x: 0.5, y: 1 }),
+    left: Object.freeze({ x: 1, y: 1 }),
 });
 
 /**
  * Where one of a desk's drawn elements stands (plan § 3.1's split): its centre's `x`, the desk's depth, and the height
  * its centre is drawn above the desk's foot — 0 for one drawn at or below the foot. Scene px throughout. Its label is
- * centred on that point (`beside` null: the status and the bubble stand beside their sitter instead).
+ * centred on that point (`beside` null: the status, the bubble and a work act's prop stand beside their sitter instead).
  *
  * @param {{x: number, y: number, w: number, h: number}} el
  * @param {object} desk the scene's desk
@@ -330,8 +335,9 @@ export function anchor3d(el, desk) {
 /**
  * A label's anchor as a world point on `slab`, seen by a camera whose right is `right` (a horizontal unit vector, `{x, z}`:
  * the camera's own `x` axis, which `OrbitControls` keeps level). A centred anchor (`beside` null) is its point from every
- * side; an anchor `beside` its sitter is moved `beside` scene px along `right`, so its label — its left edge on the point
- * (`PIN`) — begins that far to the viewer's right of the sitter's centre line from every side the camera orbits to.
+ * side; an anchor `beside` its sitter is moved `beside` scene px along `right`, so its label — the edge toward the sitter on
+ * the point (`PIN`) — begins that far to the viewer's right of the sitter's centre line, or for a negative reach to its left,
+ * from every side the camera orbits to.
  */
 export function anchorPoint(slab, anchor, right) {
     const p = worldOf(slab, { x: anchor.x, y: anchor.depth });
@@ -376,6 +382,25 @@ export function walkerAt(slab, walker, tMs) {
     return Object.freeze({ ...w, y: w.y + lift, where: p.where, step, shown });
 }
 
+/** How far back a walker's heading looks for where it came from, ms. */
+const STRIDE_MS = 60;
+
+/**
+ * THE WAY A WALKER FACES `tMs` into its effect: its turn about `y`, along the way it is moving; on a `stand` leg it walked
+ * to, the way it was walking as it got there. `null` where neither says — a stand no walk led to, a ride, the first
+ * instant of a walk — and the body keeps the turn it has.
+ */
+export function headingAt(slab, walker, tMs) {
+    const legs = walker.effect.legs;
+    const k = pointAt(walker.effect, tMs).leg;
+    const walkedTo = legs[k].kind === 'stand' && legs[k - 1]?.kind === 'walk';
+    const at = walkedTo ? legs[k].start * walker.effect.frame_interval_ms : tMs;
+    const p = walkerAt(slab, walker, at);
+    const q = walkerAt(slab, walker, Math.max(0, at - STRIDE_MS));
+
+    return p.x === q.x && p.z === q.z ? null : turnOf({ x: p.x - q.x, y: p.z - q.z });
+}
+
 /** The key a walker is drawn under: an intern's (A10), a break's walker's (A25, A26), or its seat's (A1, A2). */
 function walkerKey(fx) {
     return fx.intern_key ?? fx.walker_key ?? keyOf(fx);
@@ -397,7 +422,8 @@ export function elevatorLeaf(spans) {
  * The rows the 3-D floor draws off the walkers, by what draws them: a bird's flight (A19, A22), A20's ring, and the
  * desk's own (A5's screen, A11's badge, A24's laptop). Every other non-walker row — A12's gauge and A14's pulse
  * (the card's and the strip's), A13's removal and A16's move (the next render's desk), A17's room tick (the band's
- * picture) — has no 3-D drawing of its own, as it has none on the 2-D floor's drawing but those.
+ * picture) — has no 3-D drawing of its own, as it has none on the 2-D floor's drawing but those. A27's burst is a label
+ * (`floorWorld()`'s `labels`).
  */
 export const BIRD_ROWS = Object.freeze(['A19', 'A22']);
 export const DESK_ROWS = Object.freeze(['A5', 'A11', 'A24']);
@@ -532,6 +558,7 @@ export function floorWorld(scene) {
                 species: character.species,
                 pose: character.pose,
                 glyph: character.glyph,
+                act: character.act,
                 animation: character.animation,
                 // on its chair's seat (`SEAT_Y_U`)
                 at: Object.freeze({ ...at({ x: d.anchor_x, y: sitterZ }), y: SEAT_Y_U }),
@@ -566,11 +593,12 @@ export function floorWorld(scene) {
         // depth and centre line, a line above the monitor's top, reaching the character's half-width — the frame the 3-D
         // body is drawn inside — the status hanging from that point and the bubble standing on it (`PIN`). At a
         // desk that draws no body they start on the seat's line.
+        const reach = character === undefined ? 0 : character.w / 2;
         const beside = (pin) => Object.freeze({
             x: d.anchor_x,
             depth: sitterZ,
             height: MONITOR_TOP / SCALE + LINE,
-            beside: character === undefined ? 0 : character.w / 2,
+            beside: reach,
             pin,
         });
         const [name] = of('nameplate');
@@ -606,16 +634,34 @@ export function floorWorld(scene) {
             labels.push(Object.freeze({ key: d.key, kind: 'bubble', anchor: beside(PIN.stand), model: d.bubble }));
         }
 
-        // What stands on the desk because of its seat (the pennant), at the desk's corner toward the room and at the
-        // monitor's height, so it is in sight from every side the camera orbits to.
+        // The burst over a desk whose turn has just ended (§ 6.2 A27), one a turn: over the middle of its slab, clear of what
+        // stands beside its sitter.
+        for (const fx of scene.effects.filter((e) => e.animation_id === 'A27' && keyOf(e) === d.key)) {
+            labels.push(Object.freeze({
+                key: d.key,
+                kind: 'burst',
+                effect: fx,
+                anchor: Object.freeze({ x: plan.x + plan.w / 2, depth: d.depth_y, height: MONITOR_TOP / SCALE, beside: null, pin: PIN.centre }),
+            }));
+        }
+
+        // What stands at the desk because of its seat, over its own place along the desk — the desk's corner for one drawn past
+        // its right end (the pennant) — on the edge toward the room: at the monitor's height, clear of the nameplate under it,
+        // or on the floor (the in-tray). A work act's (§ 6.9) goes with its character: beside it, on the viewer's left where no
+        // word stands, its foot at the desk's top. Its label is there for an act with no prop too, as its 2-D slot is, so a
+        // prop put in at a dwell's end has its place.
         for (const e of of('prop')) {
+            const onFloor = e.member === 'in_tray';
+            const stand = Object.freeze({ x: Math.min(e.x + e.w / 2, plan.x + plan.w), depth: d.depth_y, height: onFloor ? 0 : MONITOR_TOP / SCALE, beside: null, pin: onFloor ? PIN.foot : PIN.centre });
+
             labels.push(Object.freeze({
                 key: d.key,
                 kind: 'prop',
+                member: e.member,
                 prop: e.prop,
                 asset: e.asset,
                 animation: e.animation,
-                anchor: Object.freeze({ x: plan.x + plan.w, depth: d.depth_y, height: MONITOR_TOP / SCALE, beside: null, pin: PIN.centre }),
+                anchor: e.member === 'act' ? Object.freeze({ x: d.anchor_x, depth: sitterZ, height: DESK_H / SCALE, beside: -reach, pin: PIN.left }) : stand,
             }));
         }
     }
@@ -753,6 +799,11 @@ export function floorWorld(scene) {
     // plate, `out` across it) and its heights over the foot — so the theme's flag stands where the world's plate does.
     const sideDoors = new Map((scene.restroom_doors ?? []).map((d, k) => [`${d.room}#${d.x}:${d.y}`, [d, restroomDoors[k]]]).filter(([, [d]]) => d.facing !== 'back'));
     const pieceOf = (s) => {
+        // The pet's round bed stands inside its tile's foot, turned to the desk its pet faces (`pet.js`).
+        if (s.kind === PET_BED) {
+            return { at: at({ x: s.x + s.w / 2, y: s.y + s.h - s.w / 2 }), pose: s.pose ?? PET_AT_REST.pose, turn: s.turn ?? 0 };
+        }
+
         const side = sideDoors.get(`${s.room}#${s.x}:${s.y}`);
 
         if (s.kind !== RESTROOM_DOOR.kind || side === undefined) {

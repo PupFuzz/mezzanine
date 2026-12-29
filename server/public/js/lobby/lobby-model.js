@@ -23,8 +23,9 @@
  *   the plaque (card#12113) .... § 4.1's rows over the same seats: the tally's chips (`render_state`),
  *                                agents and desks (`render_state`, through `deskDrawsCharacter()`),
  *                                the markers (`render_state`, `install_id`, `seat_id`), the attention
- *                                line and the ring (`render_state`, `link_state`, `blocked_since`, `api_error_type`,
- *                                `activity.last_received_at`, `context.used_pct`, `longest_open_call`)
+ *                                line and the ring (`render_state`, `link_state`, `install_id`, `seat_id`, `blocked_since`,
+ *                                `stalled_since`, `api_error_type`, `activity.last_received_at`, `context.used_pct`,
+ *                                `longest_open_call`)
  *                                and the floor totals (`task.ref`, `open_calls`, `subagents_open`,
  *                                `activity.last_received_at`)
  *   fleet totals ............... `fleet.seats_total`, `fleet.seats_live` — NEVER RECOUNTED
@@ -34,8 +35,8 @@
  *                                AT-D3-15) — worded here, decided and rendered by
  *                                `lobby-screen.js` over `FleetClient#discrepancyState()`
  *   membership stamp ........... the last full snapshot's `server_time` (§ 2.3, § 5.5)
- *   store / derivation / sweep . `fleet.db`, `fleet.fold`, `fleet.sweep`,
- *                                `fleet.sweep_last_run_at`, `fleet.ingest_last_receipt_at`
+ *   store / derivation / sweep . `fleet.db`, `fleet.fold`, `fleet.sweep`, `fleet.sweep_last_run_at`,
+ *   / stats / ingest             `fleet.stats`, `fleet.stats_last_run_at`, `fleet.ingest_last_receipt_at`
  *
  * ⛔ `fleet.max_fold_lag_ms` IS NOT RENDERED HERE. It has a published form elsewhere — § 2.4's
  * fleet-banner figure, whose home is § 7.4's status strip on the FLOOR — and a second rendering
@@ -63,10 +64,10 @@ import { deskDrawsCharacter } from '../desk/task-bubble.js';
 import { DASH, GLANCE_STATE, UNRECOGNISED, glanceReason, needsYouLine, worded } from '../desk/state-words.js';
 import { actionElapsedLine, quietAgeLine } from '../wire/age-readout.js';
 import { clockTime } from '../wire/clock.js';
-import { contextGauge } from '../wire/context-gauge.js';
+import { CONTEXT_ATTENTION_PCT, contextGauge } from '../wire/context-gauge.js';
 import { disagrees } from '../wire/discrepancy-budget.js';
 import { wireMs } from '../wire/duration.js';
-import { countShown, isAsking, isStuck } from '../wire/needs-person.js';
+import { countShown, isAsking, isStuck, needingPerson } from '../wire/needs-person.js';
 import { NOT_REPORTED } from '../wire/null-render.js';
 
 /**
@@ -76,11 +77,11 @@ import { NOT_REPORTED } from '../wire/null-render.js';
  * ⚠ The word is `../wire/null-render.js`'s, hoisted there at the desk, its third caller (card#7341
  * step 5), and re-exported so this module stays the lobby's one import.
  */
-export { NOT_REPORTED };
+export { CONTEXT_ATTENTION_PCT, NOT_REPORTED };
 
 /**
- * § 12's three directory rows (card#12113, each a seat ruling revisable there): the *Directory marker
- * cap*, the *Context attention threshold* and the *Long-call threshold*.
+ * Two of § 12's three directory rows (card#12113, each a seat ruling revisable there): the *Directory marker
+ * cap* and the *Long-call threshold*. The third, the *Context attention threshold*, is `../wire/context-gauge.js`'s.
  *
  * ⛔ RESTATEMENTS OF § 12, GUARDED: a browser cannot read FLOOR.md, so the figures live here, and
  * `Tests\Feature\Floor\TheDirectoryPlaqueReadsWhatTheClientHoldsTest` parses § 12's rows on every run
@@ -88,18 +89,16 @@ export { NOT_REPORTED };
  */
 export const MARKER_CAP = 12;
 
-export const CONTEXT_ATTENTION_PCT = 80;
-
 export const LONG_CALL_MS = 10 * 60 * 1000;
 
 /** § 4.1's header accessible name on a plaque holding no seat. */
 export const NO_AGENTS_HERE = 'no agents here';
 
 /**
- * `n word`/`n words`, agreeing with its count — every count on the plaque and the discrepancy
- * sentence's desks (§ 4.1). `spelled` is the count as written, where § 4.1 spells it in words.
+ * `n word`/`n words`, agreeing with its count — every count on the plaque and the notice board, and the
+ * discrepancy sentence's desks (§ 4.1). `spelled` is the count as written, where § 4.1 spells it in words.
  */
-function counted(n, word, spelled = String(n)) {
+export function counted(n, word, spelled = String(n)) {
     return `${spelled} ${n === 1 ? word : `${word}s`}`;
 }
 
@@ -112,10 +111,10 @@ function byKey(a, b) {
 }
 
 /**
- * The one candidate a part names: the least by `order`, ties on the lower `(install_id, seat_id)`.
+ * The one candidate a part, or a note, names: the least by `order`, ties on the lower `(install_id, seat_id)`.
  * `null` over an empty population.
  */
-function pick(seats, order) {
+export function pick(seats, order) {
     return [...seats].sort((a, b) => order(a, b) || byKey(a, b))[0] ?? null;
 }
 
@@ -292,6 +291,11 @@ export function floors(snapshot, layout, nowMs = null, authored = []) {
     return rows;
 }
 
+/** The row of `composed` (`floors()`'s answer) a seat's room is on; `null` with no layout held, or with the room on no row. */
+export function floorOf(seat, composed) {
+    return composed?.find(({ rooms }) => rooms.some((room) => room.install_id === seat.install_id)) ?? null;
+}
+
 /**
  * One floor row — since card#12113 the directory's PLAQUE: its key, its NAME, its former addresses,
  * its rooms, the link, and every row § 4.1's table gives the plaque, each over the seats the client
@@ -411,6 +415,19 @@ export function hasLongCall(seat, nowMs) {
     return seat.link_state === 'live' && nowMs !== null && opened !== null && nowMs - opened >= LONG_CALL_MS;
 }
 
+/** The seat whose context is fullest among those at the threshold, or `null`. */
+export function fullestContext(seats) {
+    return pick(seats.filter(isContextFull), (a, b) => b.context.used_pct - a.context.used_pct);
+}
+
+/** The seat whose oldest open call is the longest running among those at the threshold, or `null`. */
+export function longestCall(seats, nowMs) {
+    return pick(
+        seats.filter((seat) => hasLongCall(seat, nowMs)),
+        (a, b) => wireMs(a.longest_open_call.started_received_at) - wireMs(b.longest_open_call.started_received_at),
+    );
+}
+
 /**
  * § 4.1's **attention line** — the parts that need a look, each a row of its own and each opening with
  * the seat's name, in the order (a) blocked-else-stalled, (b) context, (c) a long call; `null` when no
@@ -422,8 +439,9 @@ export function hasLongCall(seat, nowMs) {
  * waiting at a dark desk. (b) and (c) read `live` seats only: they claim something about NOW, which a
  * dark seat's sample and open call are history for (§ 7.3, § 14 item 39(11)).
  *
- * ⛔ `blocked_since` IS A SEAT-CLOCK CLAIM: the earliest is found by comparing the seats' own claims and
- * is drawn as a time of day, never subtracted from the server clock (§ 2.4).
+ * ⛔ `blocked_since` AND `stalled_since` ARE SEAT-CLOCK CLAIMS: the earliest is found by comparing the seats'
+ * own claims (`needingPerson()`'s order), and `blocked_since` is drawn as a time of day, never subtracted from
+ * the server clock (§ 2.4).
  *
  * ⛔ THE LONG CALL IS `longest_open_call`, NEVER `action` (D2 § 8.2.1, card#12113): `action` is the
  * NEWEST open call, and an intern's call replaces a dispatch there while the dispatch stays open.
@@ -432,39 +450,24 @@ export function attention(seats, seatName, nowMs) {
     const parts = [];
     const line = (part, seat, ...words) => ({ part, text: [seatName(seat), ...words].join(DASH) });
 
-    const blocked = seats.filter((seat) => isAsking(seat));
-    const waiting = pick(blocked.filter((seat) => wireMs(seat.blocked_since) !== null),
-        (a, b) => wireMs(a.blocked_since) - wireMs(b.blocked_since));
+    const [needing = null] = needingPerson(seats, () => true);
 
-    if (waiting !== null) {
-        parts.push(line('blocked', waiting, needsYouLine(waiting)));
-    } else if (blocked.length === 0) {
-        const stalled = pick(
-            seats.filter((seat) => isStuck(seat) && wireMs(seat.activity?.last_received_at) !== null),
-            (a, b) => wireMs(a.activity.last_received_at) - wireMs(b.activity.last_received_at),
-        );
+    if (needing !== null && isAsking(needing)) {
+        parts.push(line('blocked', needing, needsYouLine(needing)));
+    } else if (needing !== null) {
+        // The quiet age is § 2.4's, absent with no corrected clock.
+        const quiet = nowMs === null ? [] : [quietAgeLine(needing.activity, nowMs)];
 
-        if (stalled !== null) {
-            // The quiet age is § 2.4's, absent with no corrected clock.
-            const quiet = nowMs === null ? [] : [quietAgeLine(stalled.activity, nowMs)];
-
-            parts.push(line('stalled', stalled, GLANCE_STATE.stalled, glanceReason(stalled), ...quiet));
-        }
+        parts.push(line('stalled', needing, GLANCE_STATE.stalled, glanceReason(needing), ...quiet));
     }
 
-    const full = pick(
-        seats.filter(isContextFull),
-        (a, b) => b.context.used_pct - a.context.used_pct,
-    );
+    const full = fullestContext(seats);
 
     if (full !== null) {
         parts.push(line('context', full, `context ${contextGauge(full.context, null).pct}`));
     }
 
-    const long = pick(
-        seats.filter((seat) => hasLongCall(seat, nowMs)),
-        (a, b) => wireMs(a.longest_open_call.started_received_at) - wireMs(b.longest_open_call.started_received_at),
-    );
+    const long = longestCall(seats, nowMs);
 
     if (long !== null) {
         parts.push(line('long_call', long, `${long.longest_open_call.tool_name} ${actionElapsedLine(long.longest_open_call, nowMs)}`));
@@ -673,15 +676,15 @@ export function membershipStamp(serverTime) {
 }
 
 /**
- * § 4.1 row 6 / § 5.3: "three separate indicators, NEVER ONE AGGREGATE" —
- * D2 § 8.2.4: "no aggregate rolls three health facts into one… D3 may compose a banner from these
- * three; the wire keeps them apart."
+ * § 4.1 row 6 / § 5.3: "separate indicators, NEVER ONE AGGREGATE" —
+ * D2 § 8.2.4: "no aggregate rolls three health facts into one… D3 may compose a banner from these;
+ * the wire keeps them apart."
  *
- * So this returns a LIST of three, plus § 5.3's own fourth rendered element (ingest recency),
+ * So this returns a LIST of four, plus § 5.3's own fifth rendered element (ingest recency),
  * each with its own key and its own value. There is no combined verdict anywhere in this module,
  * and the caller has none to render: the shape is what keeps the rule.
  *
- * ⛔ EVERY VALUE IS THE WIRE'S RAW STRING. `db`, `fold` and `sweep` are D2 enums; D3's § 5.4
+ * ⛔ EVERY VALUE IS THE WIRE'S RAW STRING. `db`, `fold`, `sweep` and `stats` are D2 enums; D3's § 5.4
  * membership rule names six sets and none of them is one of these, so this client publishes no
  * vocabulary for them and maps nothing. Rendering the raw value verbatim is what makes a member
  * D2 adds tomorrow legible today, and — the property that matters — makes it IMPOSSIBLE for an
@@ -724,6 +727,13 @@ export function indicators(fleet) {
             // is the fact, and hiding it unless `stalled` would make the indicator's own evidence
             // conditional on the indicator's verdict.
             detail: `last run ${clockTime(health.sweep_last_run_at) ?? NOT_REPORTED}`,
+        },
+        {
+            key: 'stats',
+            label: 'stats',
+            member: 'fleet.stats',
+            value: typeof health.stats === 'string' ? health.stats : NOT_REPORTED,
+            detail: `last run ${clockTime(health.stats_last_run_at) ?? NOT_REPORTED}`,
         },
         {
             key: 'ingest',

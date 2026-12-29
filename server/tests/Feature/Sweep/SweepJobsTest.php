@@ -267,12 +267,12 @@ class SweepJobsTest extends SweepTestCase
     }
 
     /**
-     * The clear is announced: `api_error_type` goes back to null on the feed, whether the seat leaves
+     * The clear is announced: `api_error_type` and `stalled_since` go back to null on the feed, whether the seat leaves
      * `live` through `stale` or jumps straight to `offline`, where quiescence settles in between.
      */
     #[TestWith([400, 'stale'])]
     #[TestWith([1000, 'offline'])]
-    public function test_job_5_the_cleared_api_error_type_reaches_a_connected_client(int $quietS, string $render): void
+    public function test_job_5_the_cleared_stall_reaches_a_connected_client(int $quietS, string $render): void
     {
         $this->deliver([
             $this->event('turn.start', ['prompt_chars' => 40]),
@@ -288,6 +288,7 @@ class SweepJobsTest extends SweepTestCase
 
         $client = $this->merged($wire);
         $this->assertSame('rate_limit', $client['api_error_type'], 'the control: the stall announced its error');
+        $this->assertNotNull($client['stalled_since'], 'the control: the stall announced its start');
 
         $wire->forget();
         $rows = count($this->transitions());
@@ -297,6 +298,7 @@ class SweepJobsTest extends SweepTestCase
         $client = [...$client, ...$this->merged($wire)];
         $this->assertSame($render, $client['render_state']);
         $this->assertNull($client['api_error_type'], 'the client still holds the error of a stall the sweep cleared');
+        $this->assertNull($client['stalled_since'], 'the client still holds the start of a stall the sweep cleared');
         $this->assertCount($rows + 1, $this->transitions(), 'one seat going quiet wrote more than one transition row');
 
         // The clear is announced once: a later pass over the same quiet seat has nothing to say.

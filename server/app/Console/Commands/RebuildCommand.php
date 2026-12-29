@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Console\SeatOption;
+use App\Console\UtcTimeOption;
 use App\Fold\Clock;
 use App\Fold\FoldEvent;
 use App\Fold\Projector;
@@ -54,14 +55,6 @@ class RebuildCommand extends Command
      */
     public const REPLAY_LOCK_ATTEMPTS = 3;
 
-    /**
-     * The spellings `--since` takes, all UTC: a day, a time to the minute, second or millisecond, and
-     * RFC 3339 with or without milliseconds, which is how the read API writes a receipt.
-     */
-    private const SINCE_FORMATS = [
-        'Y-m-d', 'Y-m-d H:i', 'Y-m-d H:i:s', Clock::FORMAT, 'Y-m-d\TH:i:s\Z', 'Y-m-d\TH:i:s.v\Z',
-    ];
-
     /** Test seam: runs at the top of `reset()`, before the seat lock, once per attempt. */
     public static $beforeReset = null;
 
@@ -98,8 +91,8 @@ class RebuildCommand extends Command
         $seatRef = (int) $seatRef;
         $since = $this->option('since');
 
-        if ($since !== null && ($since = self::sinceSql($since)) === null) {
-            $this->error('--since is not a date and time this command reads: give a UTC one, such as 2026-08-23 or "2026-08-23 14:23:14".');
+        if ($since !== null && ($since = UtcTimeOption::sql($since)) === null) {
+            $this->error(UtcTimeOption::refusal('--since'));
 
             return self::INVALID;
         }
@@ -201,21 +194,6 @@ class RebuildCommand extends Command
         }, self::REPLAY_LOCK_ATTEMPTS);
 
         return self::SUCCESS;
-    }
-
-    /** The stored form of a `--since` in one of `SINCE_FORMATS`, or null for anything else. */
-    private static function sinceSql(string $since): ?string
-    {
-        foreach (self::SINCE_FORMATS as $format) {
-            $at = \DateTimeImmutable::createFromFormat('!'.$format, $since, new \DateTimeZone('UTC'));
-
-            // PHP rolls 2026-02-30 over to a day in March; only a value that reads back the same is a real one.
-            if ($at !== false && $at->format($format) === $since) {
-                return Clock::sql($at);
-            }
-        }
-
-        return null;
     }
 
     /**

@@ -578,6 +578,20 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
                 },
 
                 /**
+                 * Another prop on the desks of work acts whose dwell has ended (§ 6.9), with no paint between: their labels'
+                 * pictures, and a frame, which starts the loop a moving one steps on. Before the kit has answered nothing is
+                 * drawn to put one on, and the age tick after the held scene's paint puts it there.
+                 */
+                swapProps(changes) {
+                    if (world === null) {
+                        return;
+                    }
+
+                    labels.swap(changes);
+                    wake();
+                },
+
+                /**
                  * The 1 s age tick: the desks' strings again, written into the labels — nothing moves, so no frame is drawn
                  * for it (a label is DOM, and its new text shows as it is written).
                  */

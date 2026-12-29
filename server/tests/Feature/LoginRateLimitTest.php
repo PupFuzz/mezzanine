@@ -37,7 +37,7 @@ class LoginRateLimitTest extends TestCase
         return 'o'.str_repeat(self::ZERO_WIDTH_SPACE, $n).'ps@example.com';
     }
 
-    private function attempt(string $email, string $password, string $ip): TestResponse
+    private function attempt(string|array $email, string $password, string $ip): TestResponse
     {
         return $this->withServerVariables(['REMOTE_ADDR' => $ip])
             ->post('/login', ['email' => $email, 'password' => $password]);
@@ -124,5 +124,24 @@ class LoginRateLimitTest extends TestCase
         $this->assertSame($known, $unknown);
         $this->assertSame([...array_fill(0, self::PER_ADDRESS, 302), 429], $known['repeated']);
         $this->assertSame([...array_fill(0, self::PER_SOURCE, 302), 429], $known['respelled']);
+    }
+
+    /**
+     * `email[]=x` arrives as an array. The form refuses it as it refuses any address that is not text,
+     * the page it returns to renders, and the attempt still counts against the source: nineteen more
+     * addresses are tried from it and the twenty-first attempt is a 429.
+     */
+    public function test_an_address_sent_as_a_list_is_refused_by_the_form_and_still_counted(): void
+    {
+        $this->from('/login')->followingRedirects()
+            ->attempt(['x'], 'not-the-password', '198.51.100.5')
+            ->assertOk()
+            ->assertSee('The email field must be a string.');
+
+        for ($n = 2; $n <= self::PER_SOURCE; $n++) {
+            $this->attempt("nobody-{$n}@example.com", 'not-the-password', '198.51.100.5')->assertRedirect();
+        }
+
+        $this->attempt('nobody-else@example.com', 'not-the-password', '198.51.100.5')->assertStatus(429);
     }
 }

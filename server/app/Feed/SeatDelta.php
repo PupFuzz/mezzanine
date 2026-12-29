@@ -64,6 +64,7 @@ final class SeatDelta implements FeedMessage
         'activity_state' => 'activity_state',
         'unknown_reason' => 'unknown_reason',
         'api_error_type' => 'api_error_type',
+        'stalled_since' => 'stalled_since',
         'blocked_since' => 'blocked_since',
         'idle_since' => 'idle_since',
         'action' => 'action',

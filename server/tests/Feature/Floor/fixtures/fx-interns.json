@@ -8,6 +8,8 @@
       "fold": "ok",
       "sweep": "ok",
       "sweep_last_run_at": "2026-08-23T14:23:08.002Z",
+      "stats": "ok",
+      "stats_last_run_at": "2026-08-23T14:23:08.002Z",
       "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z",
       "max_fold_lag_ms": 117,
       "seats_total": 1,
@@ -29,6 +31,7 @@
             "activity_state": "working",
             "unknown_reason": null,
             "api_error_type": null,
+            "stalled_since": null,
             "blocked_since": null,
             "idle_since": null,
             "action": {
@@ -127,6 +130,8 @@
                 "fold": "ok",
                 "sweep": "ok",
                 "sweep_last_run_at": "2026-08-23T14:23:08.002Z",
+                "stats": "ok",
+                "stats_last_run_at": "2026-08-23T14:23:08.002Z",
                 "ingest_last_receipt_at": "2026-08-23T14:23:14.201Z",
                 "max_fold_lag_ms": 117,
                 "seats_total": 1,
@@ -148,6 +153,7 @@
                       "activity_state": "working",
                       "unknown_reason": null,
                       "api_error_type": null,
+                      "stalled_since": null,
                       "blocked_since": null,
                       "idle_since": null,
                       "action": {
@@ -358,6 +364,7 @@
           "activity_state": "working",
           "unknown_reason": null,
           "api_error_type": null,
+          "stalled_since": null,
           "blocked_since": null,
           "idle_since": null,
           "action": {

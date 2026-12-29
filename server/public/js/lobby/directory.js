@@ -1,6 +1,7 @@
 /**
- * THE LOBBY'S DIRECTORY, PAINTED, AND THE BUILDING LINE'S PLACE ON THE BOARD — `docs/design/FLOOR.md` § 4.1: one plaque
- * per floor in the page's flow beside the drawn room, and the entry that stands the building line on the room's board.
+ * THE LOBBY'S DIRECTORY, PAINTED, AND THE PLACE OF WHAT STANDS ON THE ROOM'S TWO BOARDS — `docs/design/FLOOR.md` § 4.1: one
+ * plaque per floor in the page's flow beside the drawn room, and the entry that stands the building line on the wall board
+ * and the notices on the notice board.
  * **What a plaque shows is § 4.1's table and `lobby-model.js`'s alone; this module states only what its own code does.**
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -8,10 +9,11 @@
  * `staffing`, `markers`, `attention` and `floor_totals` (`lobby-model.js`'s `plate()`). A figure computed here
  * would be a second derivation free to disagree with the model, which is AT-D3-15's whole subject.
  *
- * ⭐ THE BUILDING LINE's BOX HAS THREE HOMES, AND ONE ENTRY WRITES WHICH (§ 4.1, decision 72). `dockingEntry()` is the
- * ONE writer of every state the dock changes: where the box stands, its `data-home` — `board` in the camera's layer,
- * `dock` in the page's flow above the drawn room, `flow` there with no room drawn (the markup ships `flow`) — and the
- * drawing surface's `touch-action`, `none` only while the box stands on the board, where the gesture wire listens.
+ * ⭐ EACH BOX HAS THREE HOMES, AND ONE ENTRY WRITES WHICH (§ 4.1, decision 72). `dockingEntry()` is the ONE writer of every
+ * state the dock changes: where a box stands, its `data-home` — `board` in the camera's layer, `dock` at its place in the
+ * page's markup (the building line above the drawn room, the notices under it), `flow` there with no room drawn (the markup
+ * ships `flow`) — and the drawing surface's `touch-action`, `none` only while a box stands on its board, where the gesture
+ * wire listens. The boards differ in size, so a window can hold the line on its board and dock the notices.
  *
  * ⛔ THE TEXT IS NEVER SCALED BY THE CAMERA (§ 4.1, decision 37). On the board the box stands in the camera's layer at its
  * rect in scene px (`building-scene.js`'s `lobbyScene()`), so it stays on the board at every zoom and pan; inside it, a
@@ -21,7 +23,7 @@
  * stale between a render and the camera moves that follow it.
  *
  * ⛔ A SMALL BOARD SHRINKS ITS TEXT, FACE AND ALL, AND THE WINDOW DECIDES BY HOW MUCH, NEVER THE CAMERA (§ 4.1, decision
- * 72). A fitted face smaller than `BOARD_FACE` lays out as a face of `BOARD_FACE` at `1rem` and is scaled down by
+ * 72). A fitted face smaller than its board's least face lays out as a face of that size at `1rem` and is scaled down by
  * `boardText()` to fit its box; under `TEXT_FLOOR` the box docks instead.
  *
  * ⛔ EVERY LINE IS READ WHOLE: this module builds a row per part and the sheet wraps a row wider than its plaque, so a
@@ -89,6 +91,13 @@ export function boxStyles(rect, text) {
  */
 export const BOARD_FACE = Object.freeze({ w: 24, h: 15 });
 
+/** § 12's *Notice board dock width*: the notice board's least face, as `BOARD_FACE` is the building line's. */
+export const NOTICE_FACE = Object.freeze({ w: 16, h: 29 });
+
+/** The room's two boards, each the member of `lobbyScene()` its box stands at and the least face it is read at. */
+export const LINE_BOARD = Object.freeze({ rect: 'board_face', least: BOARD_FACE });
+export const NOTICE_BOARD = Object.freeze({ rect: 'notice_face', least: NOTICE_FACE });
+
 /** § 12's *Board dock width*: the least share of the page's `1rem` the board's text may shrink to; under it, dock. */
 export const TEXT_FLOOR = 0.6;
 
@@ -99,23 +108,25 @@ export const TEXT_FLOOR = 0.6;
 export const BESIDE_PX = 900;
 
 /**
- * The share of the page's `1rem` the board's text reads at over `surface`: `1` where the board's face at the room's
- * fit — the camera's fit zoom over the room's extent, times the box's rect — holds `BOARD_FACE` at `rem`, and otherwise
+ * The share of the page's `1rem` a board's text reads at over `surface`: `1` where the board's face at the room's
+ * fit — the camera's fit zoom over the room's extent, times the box's rect — holds its least face at `rem`, and otherwise
  * the share at which it holds it, the narrower of its two figures. The camera's zoom never enters it: the fit's does.
  *
  * @param {{width: number, height: number}} surface the drawing surface in CSS px
  * @param {number} rem the page's `1rem` in CSS px
- * @param {{extent: object, board_face: object}} scene `building-scene.js`'s `lobbyScene()`
+ * @param {{extent: object, board_face: object, notice_face: object}} scene `building-scene.js`'s `lobbyScene()`
+ * @param {{rect: string, least: {w: number, h: number}}} board `LINE_BOARD` or `NOTICE_BOARD`
  * @returns {number}
  */
-export function boardText(surface, rem, scene) {
+export function boardText(surface, rem, scene, board) {
     const zoom = fitZoom(surface, scene.extent);
+    const face = scene[board.rect];
 
-    return Math.min(1, (scene.board_face.w * zoom) / (BOARD_FACE.w * rem), (scene.board_face.h * zoom) / (BOARD_FACE.h * rem));
+    return Math.min(1, (face.w * zoom) / (board.least.w * rem), (face.h * zoom) / (board.least.h * rem));
 }
 
 /**
- * Where the building line stands (§ 4.1, decision 72): `flow` with no room drawn; with it drawn, `dock` where the page is
+ * Where a board's box stands (§ 4.1, decision 72): `flow` with no room drawn; with it drawn, `dock` where the page is
  * one column or the board's text over the surface (`boardText()`) would be under `TEXT_FLOOR` of the page's `rem`, and
  * `board` otherwise.
  *
@@ -123,34 +134,38 @@ export function boardText(surface, rem, scene) {
  * @param {boolean} beside whether the directory stands beside the room (`BESIDE_PX`)
  * @param {{width: number, height: number}} surface the drawing surface in CSS px
  * @param {number} rem the page's `1rem` in CSS px
- * @param {{extent: object, board_face: object}} scene `building-scene.js`'s `lobbyScene()`
+ * @param {object} scene `building-scene.js`'s `lobbyScene()`
+ * @param {object} board `LINE_BOARD` or `NOTICE_BOARD`
  * @returns {'flow'|'dock'|'board'}
  */
-export function homeFor(drawn, beside, surface, rem, scene) {
+export function homeFor(drawn, beside, surface, rem, scene, board) {
     if (!drawn) {
         return 'flow';
     }
 
-    return !beside || boardText(surface, rem, scene) < TEXT_FLOOR ? 'dock' : 'board';
+    return !beside || boardText(surface, rem, scene, board) < TEXT_FLOOR ? 'dock' : 'board';
 }
 
 /**
  * ⭐ THE DOCKING ENTRY — the ONE writer of every state the dock changes (§ 4.1, decision 72). `place(drawn)` asks
  * `homeFor()` over the window's width, the surface as it measures now and the page's `1rem` as a probe measures it, and
- * then moves the box — into the camera's layer for `board`, first in the room's column otherwise — only when its parent
- * is not already the right one, so a render that keeps the home moves nothing; writes its `data-home`, and its and its
- * face's styles (`boxStyles()`). Last it writes the surface's `touch-action`: `none` on the board, where the gesture wire
- * reads the drags, and `auto` docked and with no room drawn, where the browser owns every touch. The home is re-asked on
+ * then moves each box — into the camera's layer for `board`, back to its own place in the markup otherwise — only when its
+ * parent is not already the right one, so a render that keeps the home moves nothing; writes its `data-home`, and its and
+ * its face's styles (`boxStyles()`). Last it writes the surface's `touch-action`: `none` while either stands on its board,
+ * where the gesture wire reads the drags, and `auto` otherwise, where the browser owns every touch. The homes are re-asked on
  * every `resize` and on every change of the page's text size — which fires no `resize` — through a `ResizeObserver` on a
  * hidden `1rem` probe, so neither an `em` bound nor the text share goes stale.
  *
  * @param {Window} win the page's window (its `matchMedia`, its `ResizeObserver` and its `resize`)
  * @param {Document} doc the page's document
- * @param {{building: Element, layer: Element, box: Element, scene: object}} at the surface, which stands in the room's
- *   column; the camera's layer; the box, its face its first child; and the room's scene
- * @returns {{place: function(boolean=): string, home: function(): (string|null)}}
+ * @param {{building: Element, layer: Element, line: Element, notices: Element, scene: object}} at the surface, which stands
+ *   in the room's column; the camera's layer; the two boxes, each in that column with its face its first child; and the
+ *   room's scene
+ * @returns {{place: function(boolean=): void}}
  */
-export function dockingEntry(win, doc, { building, layer, box, scene }) {
+export function dockingEntry(win, doc, { building, layer, line, notices, scene }) {
+    // Each box with what follows it in the markup, which is where it goes back to.
+    const boxes = [[line, LINE_BOARD], [notices, NOTICE_BOARD]].map(([box, board]) => ({ box, board, next: box.nextElementSibling }));
     const column = building.parentElement;
     const beside = win.matchMedia(`(min-width: ${BESIDE_PX}px)`);
     const probe = doc.createElement('span');
@@ -160,38 +175,39 @@ export function dockingEntry(win, doc, { building, layer, box, scene }) {
     column.append(probe);
 
     let drawn = false;
-    let home = null;
 
     const place = (isDrawn = drawn) => {
         drawn = isDrawn;
         const surface = { width: building.clientWidth, height: building.clientHeight };
         const rem = probe.getBoundingClientRect().height;
+        let anyOnBoard = false;
 
-        home = homeFor(drawn, beside.matches, surface, rem, scene);
+        for (const { box, board, next } of boxes) {
+            const home = homeFor(drawn, beside.matches, surface, rem, scene, board);
+            const onBoard = home === 'board';
+            const styles = boxStyles(scene[board.rect], onBoard ? boardText(surface, rem, scene, board) : null);
 
-        const onBoard = home === 'board';
-        const styles = boxStyles(scene.board_face, onBoard ? boardText(surface, rem, scene) : null);
-
-        if (box.parentElement !== (onBoard ? layer : column)) {
-            if (onBoard) {
-                layer.append(box);
-            } else {
-                column.prepend(box);
+            if (box.parentElement !== (onBoard ? layer : column)) {
+                if (onBoard) {
+                    layer.append(box);
+                } else {
+                    column.insertBefore(box, next);
+                }
             }
+
+            box.setAttribute('data-home', home);
+            Object.assign(box.style, styles.box);
+            Object.assign(box.firstElementChild.style, styles.face);
+            anyOnBoard ||= onBoard;
         }
 
-        box.setAttribute('data-home', home);
-        Object.assign(box.style, styles.box);
-        Object.assign(box.firstElementChild.style, styles.face);
-        building.style.touchAction = onBoard ? 'none' : 'auto';
-
-        return home;
+        building.style.touchAction = anyOnBoard ? 'none' : 'auto';
     };
 
     new win.ResizeObserver(() => place()).observe(probe);
     win.addEventListener('resize', () => place());
 
-    return { place, home: () => home };
+    return { place };
 }
 
 /** An element of `tag` with `className` and, where given, its text. */

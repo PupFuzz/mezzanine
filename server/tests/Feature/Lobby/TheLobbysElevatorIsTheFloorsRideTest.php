@@ -55,7 +55,7 @@ class TheLobbysElevatorIsTheFloorsRideTest extends TestCase
     private const PHASES = ['opening', 'entering', 'inside', 'chosen', 'leaving', 'staying', 'arriving'];
 
     /** Every member a lobby frame carries, closed: a cab position or a next stop would be one more. */
-    private const FRAME = ['summary', 'room', 'camera', 'sky', 'discrepancy', 'strip', 'failure', 'event_log', 'ride', 'scene'];
+    private const FRAME = ['summary', 'room', 'camera', 'sky', 'discrepancy', 'strip', 'failure', 'event_log', 'narration', 'last_day', 'ride', 'scene'];
 
     // ── GREEN — one control ──────────────────────────────────────────────────────────────────
 
@@ -178,8 +178,8 @@ class TheLobbysElevatorIsTheFloorsRideTest extends TestCase
 
     public function test_red_the_stops_captured_at_the_press(): void
     {
-        $dir = $this->mutatedModules([self::SCREEN, '        const stops = () => floors(this.#body(), this.#building.floors, null, this.#building.authored);',
-            '        const stops = (() => { let held; return () => (held ??= floors(this.#body(), this.#building.floors, null, this.#building.authored)); })();']);
+        $dir = $this->mutatedModules([self::SCREEN, '        const stops = () => this.#stops();',
+            '        const stops = (() => { let held; return () => (held ??= this.#stops()); })();']);
 
         $this->assertNotSame([], $this->stopDefects($this->replay(self::RIDE, $dir)), 'RED (the stops captured at the press) did not bite');
     }
@@ -261,8 +261,9 @@ class TheLobbysElevatorIsTheFloorsRideTest extends TestCase
 
         $cabIndex = array_search('band-cab', array_column(array_column($room['children'], 'attrs'), 'class'), true);
 
-        if ($cabIndex === false || $cabIndex > $room['control_index'] || $room['control_index'] !== count($room['children']) - 1) {
-            $defects[] = 'the cab is not under the control, or something is drawn over the control';
+        if ($cabIndex === false || $cabIndex > $room['control_index']
+            || array_map(static fn (array $c): array => [$c['attrs']['class'] ?? null, $c['attrs']['pointer-events'] ?? null], array_slice($room['children'], $room['control_index'] + 1)) !== [['lobby-walkers', 'none']]) {
+            $defects[] = 'the cab is not under the control, or something but the walkers, which take no press, is drawn over the control';
         }
 
         // The leaves follow each phase, easing, and stand shut with no ride; the control says a ride is in flight.

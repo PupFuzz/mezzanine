@@ -43,7 +43,7 @@ export const FILES = Object.freeze({
 
 // `restroom-door` is the room's architecture — a doorway whose leaf and plates the scene drives — and the room is
 // first-party by the same answer; the rest are office pieces the kit does not carry.
-export const PIECE3D = Object.freeze(['restroom-door', 'water-cooler', 'filing-cabinet', 'copier', 'whiteboard', 'aquarium', 'bean-bag', 'globe']);
+export const PIECE3D = Object.freeze(['restroom-door', 'water-cooler', 'filing-cabinet', 'copier', 'whiteboard', 'aquarium', 'bean-bag', 'globe', 'pet-bed']);
 
 export const MISSING = Object.freeze([]);
 

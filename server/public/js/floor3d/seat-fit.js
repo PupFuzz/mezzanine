@@ -7,14 +7,14 @@
  * so it holds wherever that desk stands on the floor, until the desk itself changes (`fits()`).
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- * ⛔ NOTHING OF A SEATED BODY IS INSIDE ITS DESK OR ITS CHAIR, AWAKE OR ASLEEP. Awake, in every pose of `AWAKE`: its
+ * ⛔ NOTHING OF A SEATED BODY IS INSIDE ITS DESK OR ITS CHAIR, AWAKE OR ASLEEP. Awake, in every pose of `awakePoses()`: its
  * lowest point on the seat's top; moved back from the desk's back edge where it would reach past it; and its chair as
  * wide as puts each arm `CLEARANCE` outside it, its back pad `CLEARANCE` behind it (`chairAt()`). Asleep: the largest
  * pitch, in whole degrees, at which no point is inside the desk's box, the chair's boxes (`chairSolids()`) or what stands
  * on the desk, forward and back.
  *
  * ⛔ ITS WHOLE FACE IS OVER ITS DESK, AWAKE: the seat stands at the 2-D floor's height (`SEAT_Y_U`), raised for a body
- * whose face patch would sit lower than `FACE_CLEAR` over the desk's top in any pose of `AWAKE`. `tests/Feature/Floor/seated-body-probe.mjs` holds every species to it against the furniture as stood.
+ * whose face patch would sit lower than `FACE_CLEAR` over the desk's top in any pose of `awakePoses()`. `tests/Feature/Floor/seated-body-probe.mjs` holds every species to it against the furniture as stood.
  *
  * ⛔ WHICH WAY A SITTER SLEEPS IS ONE RULE (`chooseLean()`): forward onto the desk where the forward lean brings the head
  * down onto the desk's top — its lowest point over the desk within `REST` of it — and leaning back in the chair
@@ -22,11 +22,15 @@
  */
 
 import { Matrix4, Vector3 } from '../vendor/three/three.module.js';
+import { PICTURE_OF_ACT } from '../desk/work-act.js';
 import { SEAT_Y_U, chairAt, chairSolids } from '../floor/floor-world.js';
 import { ON_DESK_DEPTH, onDesk } from './furniture-placements.js';
 
-/** The poses a sitter shows awake (`floor3d/clip-clock.js`'s held forms for a desk): each is seated clear of its furniture. */
-export const AWAKE = Object.freeze(['stand', 'present', 'at-keyboard', 'type-a', 'type-b', 'lean-back', 'raised-hand', 'head-in-hands']);
+/**
+ * The poses a sitter shows awake: its states' (`desk/desk-poses.js`'s, `stand` for one the tree has no pose of) and every
+ * pose of every work act's clip. Each is seated clear of its furniture.
+ */
+export const awakePoses = (C) => [...new Set(['stand', 'present', 'at-keyboard', 'raised-hand', 'head-in-hands', ...Object.values(PICTURE_OF_ACT).flatMap(({ clip }) => C.CLIPS[clip])])];
 
 /** The gap left between a seated body and its chair's arms and back pad, and the desk's back edge, units. */
 export const CLEARANCE = 0.01;
@@ -150,7 +154,7 @@ export function seatFit(creature, C, placed) {
     const seated = (P, lift, shift) => ({ ...P, ...C.SEATED, root: { ...(P.root ?? {}), at: [0, lift / k, shift / k] } });
 
     // ── awake: on the seat, clear of the desk, and the chair round it ──
-    const awake = AWAKE.map((name) => read(seated(C.POSES[name], 0, 0)).slice());
+    const awake = awakePoses(C).map((name) => read(seated(C.POSES[name], 0, 0)).slice());
     const each = (f) => {
         for (const w of awake) {
             for (let i = 0; i < pts.count; i++) {

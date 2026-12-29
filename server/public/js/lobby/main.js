@@ -4,8 +4,8 @@
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ THIS FILE DECIDES NOTHING. The strings it writes come from `lobby-screen.js`'s frame — built over
  * `lobby-model.js`, `../floor/status-strip.js`, `../wire/failure-render.js` and `../wire/ride.js` — and, for the tab's
- * title, the header's list of who needs a person and the health line, from `../floor/attention.js` over the page's
- * `FleetClient` and `../floor/status-strip.js`'s `healthLine()`; every
+ * title, the header's list of who needs a person, the health line and the notice board, from `../floor/attention.js` over
+ * the page's `FleetClient`, `../floor/status-strip.js`'s `healthLine()` and `headlines.js`'s `boardNotes()`; every
  * one of those is exercised headlessly under `node`. What IS checked of this layer is that every element
  * id it addresses exists on the page and the reverse, and how it wires the protocol, the camera and the ride
  * (`LobbyPageWiringTest`); the room's paint and the directory's are `building-paint.js`'s and `directory.js`'s, which
@@ -15,23 +15,29 @@
  * floor page's own construction, shared — so this page opens the stream, reads the snapshot through the protocol and
  * renders the population the protocol holds. § 4.1's discrepancy trigger is the protocol's alone.
  *
- * ⛔ NO ANIMATION BUT A17's SKY. § 6.5: "a snapshot never animates". The one § 6.2 row this page draws is A17's — the
+ * ⛔ NO ANIMATION BUT A17's SKY AND A28's WALKERS. § 6.5: "a snapshot never animates". An agent that arrived or left crosses
+ * the room (`lobby-walks.js`), repainted on each of the browser's frames while anyone does. The other § 6.2 row is A17's — the
  * room's one window (§ 4.1) — whose value the screen sets on a delivered `feed.heartbeat` and which this page paints as
  * a STEP through the page's bounded animation log (`wire/live-page.js`), which this page hands to the screen and uses
- * nowhere else. The elevator's leaves and the cab are the viewer's own ride (§ 6.3's exception), the camera's glides
+ * nowhere else. The cab, and the elevator's leaves but for a walker, are the viewer's own ride (§ 6.3's exception), the camera's glides
  * the viewer's own head (§ 4.5): neither is a fact.
+ *
+ * A WALL SCREEN (§ 4.4) is this page with `wire/wall-mode.js` started on it: its tour begins here, and a resize fits the
+ * room again.
  *
  * ⭐ THE ROOM, THE DIRECTORY AND THE CAMERA (§ 4.1, § 4.5). `#lobby-building` is the drawing surface — a clipping
  * drawing only while the room is drawn (`building-scene.js`'s `surfaceStyle()`) — and `#lobby-room` the camera's layer
- * in it: the room's drawing (`building-paint.js`'s `roomDrawing()`) and, while the room is drawn and the board's fitted
- * face is not under § 12's *Board dock width*, the building line's box at the board's rect, moved and scaled by the
- * camera's one transform, its text shrunk on a small board. Otherwise the line stands above the room. Where it stands,
- * its `data-home` and the surface's `touch-action` are `directory.js`'s `dockingEntry()`'s alone, which this file calls
- * on every paint (decision 72). The directory stands beside the room, or under it in a narrow window, as tall as its
- * plaques: the page scrolls and it never does, and the camera never moves for it. The camera hook, `view()`, is the one place a camera is shown — fit, wheel, pinch, key, drag, every glide step, resize —
- * and it calls `directory.js`'s `showDirectory()`, the one writer of the line's counter-scale, on every camera it
- * shows and never from a render. The wheel, the drag, the pinch, the keys, the zoom buttons and *Fit the lobby* are
- * the floor page's own wires (`wire/camera-gestures.js`, `wire/camera-keys.js`, `wire/camera-view.js`).
+ * in it: the room's drawing (`building-paint.js`'s `roomDrawing()`) and, while the room is drawn and the board's
+ * fitted face is not under § 12's *Board dock width*, the building line's box at the board's rect, moved and scaled by
+ * the camera's one transform, its text shrunk on a small board. Otherwise the line stands above the room. The notices
+ * stand on the notice board on the same terms, and otherwise under the room. Where each stands, its `data-home` and
+ * the surface's `touch-action` are `directory.js`'s `dockingEntry()`'s alone, which this file calls on every paint
+ * (decision 72). The directory stands beside the room, or under it in a narrow window, as tall as its plaques: the
+ * page scrolls and it never does, and the camera never moves for it. The camera hook, `view()`, is the one place a
+ * camera is shown — fit, wheel, pinch, key, drag, every glide step, resize — and it calls `directory.js`'s
+ * `showDirectory()`, the one writer of the line's counter-scale, on every camera it shows and never from a render. The
+ * wheel, the drag, the pinch, the keys, the zoom buttons and *Fit the lobby* are the floor page's own wires
+ * (`wire/camera-gestures.js`, `wire/camera-keys.js`, `wire/camera-view.js`).
  *
  * ⭐ THE ELEVATOR RIDES AS THE FLOOR's DOES (§ 4.5, card#12113). The drawn elevator is a control in the room
  * (`building-paint.js`), and its press is the screen's `ride()`; everything after it — each phase's entry, the ride's
@@ -55,15 +61,19 @@ import { arrival, revealed } from '../wire/ride-arrival.js';
 import { pageElement, sayIn } from '../wire/page-element.js';
 import { ridePage } from '../wire/ride-page.js';
 import { attentionTitle } from '../wire/needs-person.js';
+import { WALL_QUERY, wallOf } from '../wire/wall-mode.js';
 import { attentionEntries, attentionNow } from '../floor/attention.js';
-import { cabTheme, loadHousePalette, paintCab } from '../floor/cab-paint.js';
+import { cabTheme, loadCharacters, loadHousePalette, paintCab } from '../floor/cab-paint.js';
 import { healthPaint } from '../floor/health-paint.js';
 import { healthLine } from '../floor/status-strip.js';
 import { startLobbyScreen } from './lobby-screen.js';
+import { boardNotes } from './headlines.js';
 import { needPersonLine, startFailure } from './lobby-model.js';
 import { lobbyScene, surfaceStyle } from './building-scene.js';
 import { paintRoom, roomDrawing, themeRoomCab } from './building-paint.js';
 import { chipSpans, dockingEntry, renderDirectory, showDirectory } from './directory.js';
+import { renderNoticeBoard } from './notice-board.js';
+import { walkerPainter } from './walker-paint.js';
 
 /**
  * A missing element throws (`wire/page-element.js`), leaving the page's own placeholders standing — each of which says it
@@ -90,7 +100,7 @@ function list(id, lines) {
 /** The document element: the layout head script's record of a ride arrival, and the hold it ended (§ 4.5). */
 const html = document.documentElement;
 
-/** The browser's timers, as the ride's one timer uses them. */
+/** The browser's timers, as the ride's one timer and the layout's retry use them. */
 const timers = { after: (ms, fire) => window.setTimeout(fire, ms), cancel: (id) => window.clearTimeout(id) };
 
 const building = el('lobby-building');
@@ -98,10 +108,10 @@ const layer = el('lobby-room');
 const scene = lobbyScene();
 
 /**
- * THE DOCKING ENTRY (§ 4.1, decision 72) — the one writer of where the building line stands, its `data-home` and the
- * surface's `touch-action`, re-asked on every paint, every resize and every change of the page's text size.
+ * THE DOCKING ENTRY (§ 4.1, decision 72) — the one writer of where the building line and the notices stand, their
+ * `data-home` and the surface's `touch-action`, re-asked on every paint, every resize and every change of the page's text size.
  */
-const dock = dockingEntry(window, document, { building, layer, box: el('lobby-line'), scene });
+const dock = dockingEntry(window, document, { building, layer, line: el('lobby-line'), notices: el('lobby-board'), scene });
 
 /**
  * The room's drawing surface in CSS px AS THE ROOM IS DRAWN IN IT — the element the camera looks in, at the size the
@@ -182,10 +192,37 @@ let lastFrame = null;
 /** The room's drawing, built once; its press is the screen's ride (`cab.act()`), wired below. */
 const room = roomDrawing(document, () => cab.act(screen.ride()));
 
+/** The walkers' painter (§ 6.2's A28), and the character tree: asked for by the first walker, `null` until it answers. */
+const paintWalks = walkerPainter(document, layer, room);
+let characters = null;
+let charactersAsked = false;
+
+/** The browser frame the walkers are next painted on, or `null` while nobody is crossing. */
+let walkFrame = null;
+
+/** The walkers as they stand, over the last painted frame's ride — and again on the next frame while anyone is crossing. */
+function paintWalkers(walks, ride) {
+    paintWalks(walks, ride, characters);
+
+    if (walks.crossing && !charactersAsked) {
+        charactersAsked = true;
+        loadCharacters().then((tree) => {
+            characters = tree;
+        });
+    }
+
+    if (walks.crossing && walkFrame === null) {
+        walkFrame = window.requestAnimationFrame(() => {
+            walkFrame = null;
+            paintWalkers(screen.walks(), lastFrame.scene.ride);
+        });
+    }
+}
+
 /** The phase the room's window was last painted at, threaded through `paintRoom()`. */
 let painted = null;
 
-/** The room and the building line's box for one frame — every member set either way. */
+/** The room and the two boards' boxes for one frame — every member set either way. */
 function paintScene(frame) {
     const drawn = frame.scene !== null;
 
@@ -194,7 +231,8 @@ function paintScene(frame) {
         ? { position: 'relative', width: `${scene.extent.w}px`, height: `${scene.extent.h}px`, transformOrigin: '0 0' }
         : { position: '', width: '', height: '', transformOrigin: '' });
 
-    // Where the building line stands — on the board, docked, or flowing with no room drawn — over the surface as just styled.
+    // Where the building line and the notices stand — on a board, docked, or flowing with no room drawn — over the surface as
+    // just styled.
     dock.place(drawn);
 
     room.art.style.display = drawn ? 'block' : 'none';
@@ -204,6 +242,7 @@ function paintScene(frame) {
 
     if (drawn) {
         painted = paintRoom(document, room, frame.scene.ride, frame.sky, painted);
+        paintWalkers(frame.scene.walks, frame.scene.ride);
     }
 }
 
@@ -241,7 +280,7 @@ function paintBuildingLine({ building_line: line, stamp }, attention) {
 
 /**
  * What the page says of this instant: whether its picture is current, and who needs a person. One answer, read once, for
- * the health line, the tab's title, the header's list and the building line, so they change together (§ 4.4) — on every
+ * the health line, the tab's title, the header's list, the building line and the notices, so they change together (§ 4.4) — on every
  * paint, and on every 1 s tick, since a picture goes out of date with no message to say so.
  */
 function paintNow(frame) {
@@ -260,11 +299,16 @@ function paintNow(frame) {
         undrawn: false,
         art_failed: false,
     }));
-    writeAttention(servedTitle, attention.picture, attentionEntries(attention.needing, composedFloors(frame),
-        (floor, seatId) => `${floor.href}/${encodeURIComponent(seatId)}`));
+    const entries = attentionEntries(attention.needing, composedFloors(frame),
+        (floor, seatId) => `${floor.href}/${encodeURIComponent(seatId)}`);
+
+    writeAttention(servedTitle, attention.picture, entries);
+    alert.after(attention, entries);
+    wall?.after(attention, entries);
 
     if (frame.summary !== null) {
         paintBuildingLine(frame.summary, attention);
+        renderNoticeBoard(document, el('lobby-notices'), boardNotes(attention, client.seats.values(), composedFloors(frame), frame.narration, frame.last_day));
     }
 }
 
@@ -356,7 +400,7 @@ const cab = ridePage({
 });
 
 /** The placeholders that say the page is WAITING — for the stream, or for the fleet snapshot it brings. */
-const WAITING = ['lobby-counts', 'lobby-stamp', 'lobby-feed', 'lobby-resyncs', 'lobby-totals', 'lobby-store', 'lobby-derivation', 'lobby-sweep', 'lobby-ingest'];
+const WAITING = ['lobby-counts', 'lobby-stamp', 'lobby-feed', 'lobby-resyncs', 'lobby-totals', 'lobby-store', 'lobby-derivation', 'lobby-sweep', 'lobby-stats', 'lobby-ingest'];
 
 /**
  * ⛔ A LOBBY THAT CANNOT START SAYS SO, AND NEVER WAITS (card#12319). The screen — its camera included — is built
@@ -377,7 +421,7 @@ function cannotStart(error) {
     list('lobby-floors', [statement]);
 }
 
-const { client, clock, fetch: pageFetch, requestRender, log } = livePage(() => screen.render());
+const { client, clock, alert, fetch: pageFetch, requestRender, log } = livePage(() => screen.render());
 let screen;
 
 try {
@@ -385,6 +429,7 @@ try {
         surface: surface(),
         reduce: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
         lobby_href: el('lobby').dataset.lobbyHref,
+        timers,
         // card#12987: a ride's press-time fetch for the view behind the cab's doors asks for a render as it lands.
         wake: requestRender,
     });
@@ -394,7 +439,19 @@ try {
     throw error;
 }
 
-// The room's drawing stands first in the camera's layer, under the building line's box.
+/** The wall screen (§ 4.4), whose tour starts from here; `null` on a page a person attends. */
+const wall = wallOf({
+    document,
+    window,
+    client,
+    clock,
+    health: el('lobby-health'),
+    floors: () => (lastFrame === null ? null : composedFloors(lastFrame)),
+    currentKey: () => null,
+    addressOf: ({ href }) => href + WALL_QUERY,
+});
+
+// The room's drawing stands first in the camera's layer, under the boards' boxes.
 layer.prepend(room.art);
 
 // § 4.5 (card#12039): the cab's drawing, its button popup and the room's cab in the house theme's elevator palette.
@@ -429,12 +486,14 @@ el('lobby-refresh').addEventListener('click', () => {
     screen.refresh().then(requestRender);
 });
 
-// *Fit the lobby*: the whole room in view, gliding there — or cutting, under reduced motion.
-el('lobby-fit').addEventListener('click', () => {
+/** *Fit the lobby*: the whole room in view, gliding there — or cutting, under reduced motion. */
+function fitRoom() {
     const { from, to, glide_ms: ms } = screen.fitLobby();
 
     glideTo(from, to, ms);
-});
+}
+
+el('lobby-fit').addEventListener('click', fitRoom);
 
 // A plain wheel or a trackpad's two-finger scroll pans; a Ctrl+wheel or a trackpad's pinch zooms about the cursor; one
 // finger or the primary button drags to pan, and two fingers pinch to zoom about their midpoint (§ 4.5, the operator's
@@ -461,6 +520,10 @@ building.addEventListener('focusin', (event) => {
 // A resize re-shows the screen's camera at once, stopping a glide in flight over the old surface.
 window.addEventListener('resize', () => {
     show(screen.resize(surface()));
+
+    if (wall !== null) {
+        fitRoom();
+    }
 });
 
 // § 4.4: the stream first, then the snapshot (§ 2.2) — and the layout after it, on the first render that finds the

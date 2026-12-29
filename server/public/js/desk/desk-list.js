@@ -36,6 +36,7 @@
 
 import { DASH } from './desk-render.js';
 import { linesUnder } from './task-bubble.js';
+import { stateGlyph } from './work-act.js';
 import { MORE, OPEN_CALLS } from '../floor/desk-layout.js';
 
 /**
@@ -105,6 +106,15 @@ export const NOT_LISTED = Object.freeze({
     },
     asking: {
         reason: 'the pennant the drawing stands on the desk (§ 5.1); this row says the seat waits in its glyph and its label line',
+    },
+    account_stuck: {
+        reason: 'the padlock the drawing stands on the desk (§ 5.1); this row names the error itself in its label line',
+    },
+    in_tray: {
+        reason: "the in-tray the drawing stands beside the desk (§ 5.1); this row prints the gauge's own percentage",
+    },
+    act: {
+        reason: 'the prop the drawing stands on the desk (§ 6.9); this row prints the step in words and marks a helper\'s call on its monitor line',
     },
     'dark.since': {
         reason: "spliced into the label line by `labelLine()` (§ 2.4's dark-only pair); printing it again "
@@ -234,7 +244,7 @@ export function deskListLines(desk) {
         { role: 'nameplate', text: join(desk.nameplate, desk.install_id) },
         {
             role: 'render',
-            text: join(desk.glyph, desk.pose, desk.lighting, desk.held?.motion === true ? MOVING : STILL,
+            text: join(stateGlyph(desk.glyph), desk.pose, desk.lighting, desk.held?.motion === true ? MOVING : STILL,
                 desk.unconfirmed ? UNCONFIRMED : null),
         },
         { role: 'label_line', text: desk.label_line },

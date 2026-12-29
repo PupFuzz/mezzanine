@@ -6,12 +6,12 @@ use App\Fold\Clock;
 use Illuminate\Support\Facades\DB;
 
 /**
- * `docs/design/FLEET-STATE.md § 8.2.4`'s two plane-liveness timestamps: `sweep_last_run_at` and
- * `purge_last_run_at`.
+ * `docs/design/FLEET-STATE.md § 8.2.4`'s plane-liveness timestamps: `sweep_last_run_at`,
+ * `purge_last_run_at` and `stats_last_run_at`.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * A TIMESTAMP, NOT A NUMBER, AND § 2.3 SAYS WHY IN ONE SENTENCE: "a reader can age a timestamp
- * whose writer has died, and cannot age a number." Both fields exist to be read by something other
+ * whose writer has died, and cannot age a number." They exist to be read by something other
  * than the process that writes them — `fleet.sweep` goes `stalled` past 60 s since
  * `sweep_last_run_at` (§ 2.2, § 8.2.4), and a four-day outage of the hourly purge is visible in
  * `purge_last_run_at` ~96 times over (§ 6.7). A counter of passes would freeze at its last value
@@ -33,6 +33,18 @@ final class PlaneClock
 
     /** § 6.7 — the hourly purge's, whose absence is how a dead purge becomes visible. */
     public const PURGE = 'purge_last_run_at';
+
+    /** § 8.2.4 — the stats collection's last finished run, read by `fleet.stats`. */
+    public const STATS = 'stats_last_run_at';
+
+    /**
+     * The position of the stats collection: every five-minute bucket before it is collected or recorded as a
+     * gap. The purge keeps the rows after it (`Purge`), so it is not a last-run time and no reader ages it.
+     */
+    public const STATS_THROUGH = 'stats_collected_through';
+
+    /** § 8.2.4: `fleet.stats` is `stalled` past three of its five-minute cadences. */
+    public const STATS_STALLED_AFTER_S = 900;
 
     /**
      * § 8.2.4: `fleet.sweep` is `stalled` past **60 s** since `sweep_last_run_at`. D2's number,
@@ -87,5 +99,20 @@ final class PlaneClock
         }
 
         return ($nowMs - Clock::toMs($at)) / 1000 > self::SWEEP_STALLED_AFTER_S ? 'stalled' : 'ok';
+    }
+
+    /**
+     * § 8.2.4's `fleet.stats`: `ok` · `stalled` · `not_started`. A host that has never run it is not
+     * `stalled`: it has no history to be missing, and its purge holds nothing back.
+     */
+    public static function statsHealth(int $nowMs): string
+    {
+        $at = Clock::toMs(self::lastRunAt(self::STATS));
+
+        if ($at === null) {
+            return 'not_started';
+        }
+
+        return ($nowMs - $at) / 1000 > self::STATS_STALLED_AFTER_S ? 'stalled' : 'ok';
     }
 }

@@ -417,6 +417,10 @@ is at `/floor/the-burrow`. A floor's `aliases` keep the addresses it had before 
 to it; a link naming a room reaches the floor that holds the room. A room no floor places is drawn on the
 **Unassigned** floor, last in the directory, until it is placed.
 
+**A floor can be left on a screen across the room**: add `?wall=1` to the lobby's address (`/dashboard?wall=1`) or to a
+floor's, 2-D or 3-D, in a signed-in browser. The controls are put away, the page tours the floors with somebody on them
+every 30 seconds, and it stays where an agent needs a person. Escape leaves. `docs/design/FLOOR.md` § 4.4 has the rules.
+
 **Floors are named and given rooms on the Floors page** (`/admin/building`, card#13117). A floor is created with a
 name, a theme and its first room, since a floor always holds one; the name field shows the address the name will
 get and, before the save, the floor that holds that address now. A rename keeps the old address as a former

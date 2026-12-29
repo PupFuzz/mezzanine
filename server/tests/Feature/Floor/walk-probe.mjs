@@ -23,6 +23,8 @@
  *                foot, on an open floor; the intern's walk out to a far corner and back, each with its cells and drawn
  *                polyline, the seat's front cell as the lattice reads it, the foot, the facing and the couch.
  *   `points`   — `pointAt(effect, t)` for each `{ effect, times }` (H8, H15, H20).
+ *   `chats`    — `snackChats(visitors)` for each `{ visitors, at }`, walker key → what `chatAt()` answers at each instant of `at`
+ *                (ms on the page's clock), or `null` (AT-D3-32).
  *   `stack`    — `floorStackOrder(desks, walkers)` for each `{ desks, walkers }` (H11, H16, H18).
  *   `restroom` — card#12786: the restroom's constants and the waiting spots from a given threshold (card#12841: none in a
  *                given `lane`, as the scene calls it) (AT-D3-33). card#13033: each door placed, with its geometry (`facing`,
@@ -53,6 +55,16 @@ const answer = (value) => {
 
 if (input.mode === 'points') {
     answer(input.cases.map(({ effect, times }) => times.map((t) => pointAt(effect, t))));
+}
+
+if (input.mode === 'chats') {
+    const { chatAt, snackChats } = await mod('floor/snack-act.js');
+
+    answer(input.cases.map(({ visitors, at }) => {
+        const chats = snackChats(visitors);
+
+        return Object.fromEntries(visitors.map(({ key, effect }) => [key, at.map((t) => chatAt({ ...effect, chats: chats.get(key) }, t - effect.started_at))]));
+    }));
 }
 
 if (input.mode === 'stack') {
@@ -506,6 +518,6 @@ if (input.mode === 'restroom') {
     });
 }
 
-if (!['points', 'stack', 'shipped', 'walks', 'seat-facing', 'snack', 'restroom'].includes(input.mode)) {
+if (!['points', 'chats', 'stack', 'shipped', 'walks', 'seat-facing', 'snack', 'restroom'].includes(input.mode)) {
     throw new Error(`unknown mode ${input.mode}`);
 }
