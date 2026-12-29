@@ -26,13 +26,7 @@ class RoomController extends Controller
     {
         // A stored layout a later rule refuses (docs/design/FLOOR.md § 9 F17) still lets this page list the rooms:
         // the floor column then says why it is empty rather than the page failing for a column.
-        try {
-            $layout = Layouts::layout();
-            $unreadable = null;
-        } catch (InvalidBuildingLayout $e) {
-            $layout = null;
-            $unreadable = $e->getMessage();
-        }
+        [$layout, $unreadable] = Layouts::layoutOrRefusal();
 
         return view('console.rooms.index', [
             'active' => 'rooms',

@@ -3,7 +3,7 @@
 namespace App\Floor;
 
 use App\Building\Building;
-use App\Building\Layouts;
+use App\Building\BuildingLayout;
 use App\Read\SeatIdentity;
 use App\Read\Snapshot;
 use Illuminate\Support\Collection;
@@ -42,6 +42,8 @@ use Illuminate\Support\Collection;
 final class FloorInventory
 {
     /**
+     * @param  BuildingLayout|null  $layout  the current layout, or null when it cannot be read: no row then has a floor
+     *                                       or a form, and a room only the layout names has no row
      * @return list<array{
      *     install_id: string, floor: string|null, form: string|null, seats: int, renders: bool,
      *     authored: bool, map_version: int|null, slots: int|null, unreadable: string|null,
@@ -49,7 +51,7 @@ final class FloorInventory
      *     updated_by: string|null
      * }>
      */
-    public static function rows(): array
+    public static function rows(?BuildingLayout $layout): array
     {
         $seats = self::roomSeats()->groupBy('install_id');
         $floors = Floors::all();
@@ -67,13 +69,8 @@ final class FloorInventory
         // of them learned about a new case. So the building is composed once and flattened, over the
         // population the browser composes from too: the rendered rooms and the live rooms with a map.
         $placement = [];
-
-        // ⭐ THE LAYOUT IS READ FROM THE CONSOLE'S OWN STORE since card#9208's reversal
-        // (`App\Building\Layouts`, `docs/design/FLEET-STATE.md § 6.11`), where it was
-        // `config/building.php` before. The composer did not change with it: § 4.6's promise was
-        // that whatever reads the document "takes the DECODED document, never a path".
-        $composed = Building::compose(
-            Layouts::layout(),
+        $composed = $layout === null ? [] : Building::compose(
+            $layout,
             $seats->keys()->map(strval(...))->all(),
             Floors::versions()->pluck('install_id')->map(strval(...))->all(),
         );
@@ -128,7 +125,7 @@ final class FloorInventory
                 'install_id' => (string) $installId,
                 // The composer puts every rendered, placed or live authored room on a floor — the Unassigned floor
                 // when the layout places it nowhere (card#13117). null is a RETIRED room's map: kept as a record,
-                // and drawn nowhere.
+                // and drawn nowhere — or every room's, when the layout cannot be read.
                 'floor' => $placement[(string) $installId]['floor'] ?? null,
                 'form' => $placement[(string) $installId]['form'] ?? null,
                 'seats' => $count,
