@@ -577,7 +577,7 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
                     wake();
                 },
 
-                /** A work act's prop changed with no paint: this floor draws none (§ 6.8). */
+                /** A work act's prop changed with no paint: this floor draws none (§ 6.9). */
                 swapProps() {},
 
                 /**

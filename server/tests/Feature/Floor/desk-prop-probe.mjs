@@ -1,6 +1,6 @@
 /**
  * The probe `Tests\Feature\Floor\ADeskPropIsDrawnTest` reads a desk's props through (`docs/design/FLOOR.md` § 5.1's *the
- * pennant* and *the padlock*, § 6.2 A7, § 6.8's acts): the shipped desk model, layout, painter and 3-D labels over a stand-in page, with the shipped
+ * pennant* and *the padlock*, § 6.2 A7, § 6.9's acts): the shipped desk model, layout, painter and 3-D labels over a stand-in page, with the shipped
  * drawings (`resources/floor/acts.js`) and the shipped character tree.
  *
  * For each case — one waiting, stuck or working seat, and what the page says of it — it states what the layout answers, and what each

@@ -1285,7 +1285,7 @@ export class EffectsInFlight {
  * leaves a desk whose state draws one comes here: an A1 walker still on its way in from the elevator (§ 6.2's walk note
  * item 4), and a walker away on a snack break or a restroom break, or walking home from one on a recall
  * (§ 6.6 item 4, § 6.7). The desk draws its chair empty — no character, so no pose, no held marker (no z's, no typing), no
- * work act (§ 6.8) and no task bubble, a bubble showing only while its agent is at the desk — and every other fact of the applied object: its
+ * work act (§ 6.9) and no task bubble, a bubble showing only while its agent is at the desk — and every other fact of the applied object: its
  * label line, chip, badges, facts plate and its monitor lit as its state lights it. The paint-only refresh at the walk's
  * end draws the desk from the applied object again, bubble and all. A desk whose STATE draws no character — `stale`,
  * `offline`, an unconfirmed seat — has none already (`desk/desk-render.js`), so an A2 departure needs nothing here.

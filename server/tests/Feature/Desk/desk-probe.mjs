@@ -85,7 +85,7 @@ console.log(JSON.stringify({
 
         return [chip, line, before, lag?.glance ?? null];
     }),
-    // Each seat's act on its desk (§ 6.8), whether the desk moves and on which row, and its monitor's *a helper's call* mark
+    // Each seat's act on its desk (§ 6.9), whether the desk moves and on which row, and its monitor's *a helper's call* mark
     // beside the test the act reads.
     acts: (payload.acts ?? []).map(({ seat, missing = false }) => {
         const model = render.deskModel(seat, deskAgeReadout(seat, payload.now_ms), { missing });

@@ -403,7 +403,7 @@ export function deskModel(seat, ages, facts = {}, options = {}) {
     // no loop, exactly as a lag does, because motion would claim a currency nothing supports.
     const unrecognised = unrecognisedValues(seat);
     const permitted = !lagged && !configInvalid && unrecognised.length === 0 && facts.stilled !== true;
-    // § 6.8: what the character is seen doing. One that has asked its user something sits still, because motion would say
+    // § 6.9: what the character is seen doing. One that has asked its user something sits still, because motion would say
     // *busy* over an agent that is waiting.
     const act = character ? workAct(seat) : null;
     const held = heldId === null ? null : heldRendering(heldId, permitted && act !== 'question', options.reduce === true);

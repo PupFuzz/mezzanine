@@ -6,7 +6,7 @@ use Tests\TestCase;
 
 /**
  * **A working desk acts out its agent's own tool, and a folder while it waits on helpers** — `docs/design/FLOOR.md`
- * § 6.8's table, every row from a whole seat object through the shipped desk model.
+ * § 6.9's table, every row from a whole seat object through the shipped desk model.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ A HELPER'S COMMAND IS NEVER THE AGENT'S. Either label the wire sends for one is enough — `agent_scope` or
@@ -31,7 +31,7 @@ class TheDeskActsOutItsStepTest extends TestCase
 
     private const BY_PARENT = ['agent_scope' => null, 'parent_call_id' => '01K3TA6G7H8J9K0M1N2P3Q4R5T'];
 
-    /** The act each tool of the agent's own is drawn as — § 6.8's rows, written out here. */
+    /** The act each tool of the agent's own is drawn as — § 6.9's rows, written out here. */
     private const OWN = [
         'Edit' => 'write', 'Write' => 'write', 'Read' => 'read', 'Grep' => 'search', 'Glob' => 'search', 'WebFetch' => 'browse', 'WebSearch' => 'browse',
         'Bash' => 'run', 'TodoWrite' => 'plan', 'TaskCreate' => 'plan', 'TaskUpdate' => 'plan', 'TaskList' => 'plan', 'AskUserQuestion' => 'question',

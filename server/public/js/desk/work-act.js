@@ -1,5 +1,5 @@
 /**
- * THE WORK ACTS — `docs/design/FLOOR.md § 6.8`: what a working agent is seen doing, chosen from one held seat object.
+ * THE WORK ACTS — `docs/design/FLOOR.md § 6.9`: what a working agent is seen doing, chosen from one held seat object.
  * Pure: it reads no clock and draws nothing. The desk render puts the answer on its model, the layout stands the act's
  * prop on the desk, and `./act-dwell.js` says how long a prop stands.
  *
@@ -54,7 +54,7 @@ export function ownTool(seat) {
     return action === null || isHelperCall(action) || DISPATCH.includes(action.tool_name) ? null : action.tool_name;
 }
 
-/** The act of a seat (§ 6.8's table), or `null` for one that is not `working`. */
+/** The act of a seat (§ 6.9's table), or `null` for one that is not `working`. */
 export function workAct(seat) {
     if (seat.render_state !== 'working') {
         return null;

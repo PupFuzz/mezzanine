@@ -6,7 +6,7 @@ use Tests\TestCase;
 
 /**
  * **What stands on a desk while its character is away** (`docs/design/FLOOR.md` § 5.1's *the pennant* and *the
- * padlock*, § 6.8): an away desk keeps what says its agent needs a person, moves nothing, and draws no work act.
+ * padlock*, § 6.9): an away desk keeps what says its agent needs a person, moves nothing, and draws no work act.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ THE PENNANT IS THE SEAT'S, NOT THE CHARACTER'S. A seat that turns `blocked` while its walker is at the snack corner
@@ -27,8 +27,10 @@ class AnAwayDeskDrawsNoActTest extends TestCase
 
     private const ARRIVAL = 'aimla-impl-1';
 
-    /** The seat that goes on its break in `busy-trip`, its command open until the one delta closes it. */
+    /** The seat that goes on its break in `busy-trip`, and when its command closes. */
     private const BUSY = 'aimla-impl-1';
+
+    private const CLOSED = 35000;
 
     /** When `recall-mid-trip` turns its visitor `blocked`, and when `return-from-stale` brings its seat back. */
     private const RECALLED = 35000;
@@ -129,27 +131,26 @@ class AnAwayDeskDrawsNoActTest extends TestCase
     }
 
     /**
-     * `busy-trip`, its last message kept from the desk so its command stays open for the whole break.
+     * `busy-trip`: `aimla-impl-1` through a break that starts with its `Edit` open, until the run closes it.
      *
      * @return array{defects: list<string>, away: int, seated: int}
      */
     private function actOnABreak(?string $dir = null): array
     {
-        $messages = array_values(array_filter($this->fixture('busy-trip')['messages'], static fn (array $m): bool => ($m['envelope']['t'] ?? null) !== 'seat.delta'));
         $defects = [];
         $away = $seated = 0;
 
-        foreach ($this->drawn($this->floorRun('busy-trip', $dir, ['messages' => $messages])) as $r) {
+        foreach ($this->drawn($this->floorRun('busy-trip', $dir)) as $r) {
             $desk = $this->deskIn($r['frame'], self::BUSY);
             $slots = array_values(array_filter($desk['elements'], static fn (array $e): bool => $e['member'] === 'act'));
 
-            if (in_array('character', $this->kinds($desk), true)) {
+            if ($r['at'] < self::CLOSED && in_array('character', $this->kinds($desk), true)) {
                 $seated++;
 
                 if (array_column($slots, 'prop') !== ['write']) {
                     $defects[] = "at {$r['at']} ms the agent editing at its desk stands no pencil";
                 }
-            } else {
+            } elseif ($r['at'] < self::CLOSED) {
                 $away++;
 
                 if ($slots !== []) {

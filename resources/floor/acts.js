@@ -1,4 +1,4 @@
-// The props a desk stands because of what its agent is doing (`docs/design/FLOOR.md` § 10.6, § 6.8): art and nothing else, one
+// The props a desk stands because of what its agent is doing (`docs/design/FLOOR.md` § 10.6, § 6.9): art and nothing else, one
 // set for every theme. Which prop, where, and whether it moves are the scene's (`floor/desk-layout.js`).
 //
 // ⛔ FRAME 0 IS THE STILL FORM and carries the whole fact: it stands wherever nothing may move.

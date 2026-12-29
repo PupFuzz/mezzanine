@@ -297,7 +297,7 @@ export function createPainter({ characters, props = null, themes = {}, failed, s
     // its walk leg's span in effect time against its pinned origin; a held loop has none and steps every tick — never a
     // copy of the URIs on the element: a frame is kilobytes, and a tick would parse every one of them.
     let stepping = [];
-    // Each desk's act slot (§ 6.8) as this paint drew it, by the desk's key: what `swapProps()` draws another prop into.
+    // Each desk's act slot (§ 6.9) as this paint drew it, by the desk's key: what `swapProps()` draws another prop into.
     let actSlots = new Map();
 
     // card#12451: each intern's A24 laptop fade in flight this paint, by intern key — the stool the desk draws reads it.
@@ -463,7 +463,7 @@ export function createPainter({ characters, props = null, themes = {}, failed, s
     };
 
     /**
-     * Another prop in the act slot of desks the last paint drew (§ 6.8): the one that stood there leaves the loop with its
+     * Another prop in the act slot of desks the last paint drew (§ 6.9): the one that stood there leaves the loop with its
      * image, and the new one joins the loop already running. Nothing else in the drawing is touched — a paint would build
      * all of it again and start the loop over.
      */

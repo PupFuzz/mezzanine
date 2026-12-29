@@ -6,7 +6,7 @@ use Tests\TestCase;
 
 /**
  * **What a desk stands because of its seat: a waiting desk's pennant and the padlock of a desk stuck on its account, on both
- * floors, and the prop of what a working agent is doing, on the 2-D floor** (`docs/design/FLOOR.md` § 5.1's *the pennant* and *the padlock*, § 6.2 A7, § 6.8, § 7.6, § 10.6's *The desk, re-laid*) — read through `desk-prop-probe.mjs`, which draws the shipped picture through the shipped painter and 3-D labels.
+ * floors, and the prop of what a working agent is doing, on the 2-D floor** (`docs/design/FLOOR.md` § 5.1's *the pennant* and *the padlock*, § 6.2 A7, § 6.9, § 7.6, § 10.6's *The desk, re-laid*) — read through `desk-prop-probe.mjs`, which draws the shipped picture through the shipped painter and 3-D labels.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ THE PENNANT WAVES WITH THE RAISED HAND AND NEVER ALONE. Its two frames alternate on A7's loop while the character sits there and
@@ -120,7 +120,7 @@ class ADeskPropIsDrawnTest extends TestCase
         return $defects;
     }
 
-    /** @return list<string> every way a desk's act prop disagrees with § 6.8's drawing rule, painted or swapped in */
+    /** @return list<string> every way a desk's act prop disagrees with § 6.9's drawing rule, painted or swapped in */
     private function actDefects(array $read): array
     {
         $this->assertEqualsCanonicalizing([...self::ACTS_MOVING, 'question'], $read['acts'], 'an act prop has no case here');

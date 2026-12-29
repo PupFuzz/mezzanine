@@ -933,7 +933,7 @@ export const DRAWN_MEMBERS = Object.freeze({
     asking: ['prop'],
     // § 5.1: the padlock a desk stuck on its account stands.
     account_stuck: ['prop'],
-    // § 6.8: the prop of what a working character is seen doing.
+    // § 6.9: the prop of what a working character is seen doing.
     act: ['prop'],
 });
 
@@ -1132,7 +1132,7 @@ export function deskLayout(desk, ctx) {
         rect('prop', 'account_stuck', R['act-prop'], { prop: 'padlock', asset: propAsset('padlock'), animation: null });
     }
 
-    // § 6.8's act, in the slot a stuck desk's padlock takes: only a working desk has one. The slot is laid for an act with no
+    // § 6.9's act, in the slot a stuck desk's padlock takes: only a working desk has one. The slot is laid for an act with no
     // prop too, so a prop that comes or goes at a dwell's end leaves every other element at its own index.
     if (desk.act !== null) {
         const prop = propOfAct(desk.act);

@@ -1,5 +1,5 @@
 /**
- * HOW LONG A WORK ACT's PROP STANDS — `docs/design/FLOOR.md § 6.8`'s dwell. Commands can change on every stream tick; a
+ * HOW LONG A WORK ACT's PROP STANDS — `docs/design/FLOOR.md § 6.9`'s dwell. Commands can change on every stream tick; a
  * prop, once drawn, stands for `PROP_DWELL` loop frames before another replaces it or it is cleared, so it can be read.
  * Pure: the frame is the caller's count, and may be a fraction of one.
  *

@@ -149,7 +149,7 @@
  *      after a ride act (`rideView()`), "ride_acts": [ {at, act, answer, ride, scene_view_ride} ] — each ride act's
  *      answer, the `ride` of the frame painted after it (`null` when it answered `null` and nothing was painted)
  *      and the `ride` of the 1 s tick's scene over that frame's desks (`sceneView()`),
- *      "prop_swaps": [ {at, changes} ] — the act props each dwell's end put into the drawing (§ 6.8), with no paint —
+ *      "prop_swaps": [ {at, changes} ] — the act props each dwell's end put into the drawing (§ 6.9), with no paint —
  *      "lobby_renders": [ {at, trigger, frame} ] — `trigger` `render`, `ride` for the frame a page paints
  *      after a ride act (`rideView()`) and `tick` for the 1 s tick's (`tickView()`) — "camera_acts": [ {at,
  *      act, before, after, glide_ms} ] on either page —

@@ -5,7 +5,7 @@ namespace Tests\Feature\Desk;
 use Tests\TestCase;
 
 /**
- * **The work acts name exactly the tools the thought bubble names** (`docs/design/FLOOR.md` § 6.8, § 5.1): the keys of
+ * **The work acts name exactly the tools the thought bubble names** (`docs/design/FLOOR.md` § 6.9, § 5.1): the keys of
  * `desk/work-act.js`'s `ACT_OF_TOOL` against `desk/task-bubble.js`'s `STEP_PHRASES`, in both directions and with no
  * exception, so a tool added to one is not left out of the other.
  */

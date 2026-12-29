@@ -262,7 +262,7 @@ export class FloorScreen {
     /** The instant `#walkTimer` is set for, on the page's clock. */
     #walkDue = 0;
 
-    /** How long each desk's act prop stands (§ 6.8). */
+    /** How long each desk's act prop stands (§ 6.9). */
     #dwell = new ActDwell();
 
     /** The last scene's desks with every act's own prop on them, before the dwell — what a dwell's end draws from. */
@@ -299,7 +299,7 @@ export class FloorScreen {
      *        zone and § 4.2's sky has four phases; the viewer's own `Date` is the default. `surface`
      *        (required) is the drawing's size in CSS px, any positive size (§ 4.5). `wake` is the
      *        page's render request, asked each time a ride's press-time fetch answers (card#12987). `swapProps` is handed
-     *        the act props a dwell's end changed, `[{ key, element }]`, each a desk's own scene element (§ 6.8).
+     *        the act props a dwell's end changed, `[{ key, element }]`, each a desk's own scene element (§ 6.9).
      * @param {TilesetLoader} [tilesets] the tilesets' loader, over the page's own `fetch`
      */
     constructor(client, building, clock, log, options = {}, tilesets = null) {
@@ -1028,7 +1028,7 @@ export class FloorScreen {
     }
 
     /**
-     * The scene a paint draws, each act's prop held to its dwell (§ 6.8). A desk's act slot is on the scene only while its
+     * The scene a paint draws, each act's prop held to its dwell (§ 6.9). A desk's act slot is on the scene only while its
      * character works at it, so a desk that has none drops its prop here, kept or waiting.
      */
     #standProps(scene, now) {
@@ -1552,7 +1552,7 @@ function departureCause(slot, formerHolder, departures) {
     return departures.includes(vacated) ? vacated : departures[0];
 }
 
-/** A drawn desk's act slot (§ 6.8), or `undefined` where its character is not at work at it. */
+/** A drawn desk's act slot (§ 6.9), or `undefined` where its character is not at work at it. */
 const actSlot = (desk) => desk.elements.find((e) => e.member === 'act');
 
 /**
