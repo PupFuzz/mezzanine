@@ -540,7 +540,7 @@ for (const { run, i, scene } of scenes) {
             }
         }
 
-        // a prop on the desk is one label of the painter's drawing and motion, over the desk's front right corner at the monitor's top
+        // a prop on the desk is one label of the painter's drawing and motion, over its own place along the desk, the desk's right corner at most, at the monitor's top
         const drawnProps = d.elements.filter((e) => e.kind === 'prop');
         const propLabels = own.filter((l) => l.kind === 'prop');
         const slab = one('desk-sprite');
@@ -549,8 +549,8 @@ for (const { run, i, scene } of scenes) {
             legs.labels.push(`${at} ${d.key} draws the props [${drawnProps.map((e) => e.prop).join(', ')}] and labels [${propLabels.map((l) => l.prop).join(', ')}]`);
         }
 
-        if (slab !== undefined && propLabels.some((l) => !near(l.anchor.x, slab.x + slab.w) || !(l.anchor.height > slab.h) || !near(l.anchor.height, W.MONITOR_TOP_U * W.UNIT))) {
-            legs.labels.push(`${at} ${d.key}'s prop stands at ${JSON.stringify(propLabels[0].anchor)}, not over its desk's right corner at the monitor's height`);
+        if (slab !== undefined && propLabels.some((l, n) => !near(l.anchor.x, Math.min(drawnProps[n].x + drawnProps[n].w / 2, slab.x + slab.w)) || !(l.anchor.height > slab.h) || !near(l.anchor.height, W.MONITOR_TOP_U * W.UNIT))) {
+            legs.labels.push(`${at} ${d.key}'s prop stands at ${JSON.stringify(propLabels[0].anchor)}, not over its own place on its desk at the monitor's height`);
         }
 
         for (const [kind, el] of Object.entries(element)) {
