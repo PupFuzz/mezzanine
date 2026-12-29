@@ -35,3 +35,12 @@ Schedule::command('mezzanine:purge')->hourly()->withoutOverlapping();
  * T+1 holding the lock is followed by another at T+12.
  */
 Schedule::command('mezzanine:board-poll')->everyMinute()->withoutOverlapping(10);
+
+/*
+ * `docs/design/FLEET-STATE.md § 2.1`'s **stats** process — the long-term record of agents and helpers, every
+ * five minutes, which is the width of its buckets. Its first runs on a host collect the history still held.
+ *
+ * `withoutOverlapping(10)` for the board poll's two reasons: a slow run makes the next tick skip, and a run
+ * that was killed holds the lock for ten minutes and not a day.
+ */
+Schedule::command('mezzanine:stats')->everyFiveMinutes()->withoutOverlapping(10);

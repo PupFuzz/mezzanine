@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Sweep;
 
+use App\Fold\Clock;
 use App\Support\FixedWindow;
 use App\Sweep\PlaneClock;
 use App\Sweep\Purge;
@@ -269,6 +270,83 @@ class PurgeTest extends SweepTestCase
         $this->assertSame('array', config('cache.default'));
         $this->assertArrayNotHasKey('cache', app(Purge::class)->pass());
         $this->assertSame(1, DB::table('cache')->count());
+    }
+
+    /**
+     * § 6.7: rows the stats job has not collected are kept past retention, in every table a rebuild replays
+     * together, counted as backlog, and let go once the job has passed them.
+     */
+    public function test_what_the_stats_job_has_not_collected_is_kept_and_counted(): void
+    {
+        $rows = fn (): array => array_combine(
+            $tables = ['events', 'intern_species', 'batches', 'sessions', 'calls', 'attention_requests', 'seat_state_transitions'],
+            array_map(fn (string $table): int => DB::table($table)->count(), $tables),
+        );
+        $traffic = function (): void {
+            $this->clockMs = $this->nowMs();
+            $call = $this->ulid();
+            // Opened and stopped nine days ago by the agent's clock, and delivered now.
+            $then = $this->clockMs - 9 * 86_400_000;
+            $this->deliver([
+                ...$this->blockedPair(),
+                $this->toolStart($call, 'Agent', seatClockMs: $then), $this->toolEnd($call, 'Agent', seatClockMs: $then),
+                $this->event('session.end', ['end_reason' => 'clear', 'duration_ms' => 9, 'turns' => 1, 'aborted_calls' => 0]),
+            ]);
+            $this->fold();
+            $this->sessionId = (string) $this->ulid();
+        };
+
+        $traffic();
+        $old = $rows();
+        $this->assertNotContains(0, $old, 'the control: every table has a row to purge');
+
+        // The job stops six days later, and fifteen more pass before anyone looks: both lots are past retention.
+        $this->advanceServerClock(6 * 86400);
+        PlaneClock::stamp(PlaneClock::STATS_THROUGH, $position = Clock::sql(now()));
+        PlaneClock::stamp(PlaneClock::STATS, $position);
+        $this->advanceServerClock(60);
+        $traffic();
+        $both = $rows();
+        $this->advanceServerClock(15 * 86400);
+
+        app(Purge::class)->pass();
+
+        $held = $rows();
+
+        foreach ($both as $table => $count) {
+            $this->assertSame($count - $old[$table], $held[$table], $table);
+        }
+
+        $this->assertSame(array_sum($held), $this->purgeBacklog(), 'the rows held back are backlog');
+        $this->assertSame('stalled', PlaneClock::statsHealth(Clock::toMs(Clock::sql(now()))));
+
+        PlaneClock::stamp(PlaneClock::STATS_THROUGH, Clock::sql(now()));
+        app(Purge::class)->pass();
+        $this->assertSame([0], array_values(array_unique($rows())), 'the job has passed them all');
+    }
+
+    public function test_the_five_minute_stats_go_at_ninety_days_and_the_hourly_ones_and_the_coverage_stay(): void
+    {
+        $insert = function (string $at): void {
+            foreach (['stats_5m', 'stats_1h'] as $table) {
+                DB::table($table)->insert(['bucket_start' => $at, 'seat_ref' => $this->seatRef]);
+            }
+
+            foreach (['stats_dim_5m', 'stats_dim_1h'] as $table) {
+                DB::table($table)->insert(['bucket_start' => $at, 'seat_ref' => $this->seatRef, 'dim' => 'model', 'label' => 'm']);
+            }
+
+            DB::table('stats_coverage_5m')->insert(['bucket_start' => $at, 'collected_ms' => 300_000]);
+        };
+
+        $insert('2026-05-28 11:55:00');       // 90 days and five minutes before the clock's 12:00:00
+        $insert('2026-05-28 12:00:00');
+
+        app(Purge::class)->pass(retentionDays: 10);
+
+        foreach (['stats_5m' => 1, 'stats_dim_5m' => 1, 'stats_1h' => 2, 'stats_dim_1h' => 2, 'stats_coverage_5m' => 2] as $table => $left) {
+            $this->assertSame($left, DB::table($table)->count(), $table);
+        }
     }
 
     private function purgeBacklog(): int

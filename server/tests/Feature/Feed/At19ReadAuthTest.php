@@ -403,11 +403,11 @@ class At19ReadAuthTest extends FeedTestCase
             ->assertJsonPath('fleet.db', 'down')
             ->assertJsonPath('fleet.counters', null);
 
-        // ⛔ AND NOT A ZERO ANYWHERE ON THE OBJECT. § 8.2.4 declares five further members non-null
+        // ⛔ AND NOT A ZERO ANYWHERE ON THE OBJECT. § 8.2.4 declares six further members non-null
         // and every one of them is read from the store that is down; card #7827 reports that gap
         // and ABSENTS them rather than inventing an `ok` or a `0`, which is the clean zero this
         // whole read posture exists to prevent.
-        foreach (['fold', 'sweep', 'max_fold_lag_ms', 'seats_total', 'seats_live'] as $member) {
+        foreach (['fold', 'sweep', 'stats', 'max_fold_lag_ms', 'seats_total', 'seats_live'] as $member) {
             $this->assertArrayNotHasKey($member, $response->json('fleet'),
                 'a store-down health object carried a member it cannot know');
         }

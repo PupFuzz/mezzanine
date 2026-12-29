@@ -36,7 +36,7 @@ class TheLobbySaysItsBuildingAndItsHealthInOneLineEachTest extends TestCase
             'chips' => [['1 working', 'var(--state-working)'], ['1 finished', 'var(--state-idle)'], ['1 needs you', 'var(--state-blocked)'], ['1 gone quiet', 'var(--state-stale)']],
             'reporting' => '3 of 4 reporting · last activity 0s ago', 'stamp' => 'membership as of 14:23:14', 'discrepancy' => null,
             'pill' => self::LOADED, 'word' => 'Checking', 'notice' => self::LOADED, 'problems' => [],
-            'tones' => ['health-pill' => 'notice', 'feed' => 'notice', 'store' => 'ok', 'derivation' => 'ok', 'sweep' => 'ok'],
+            'tones' => ['health-pill' => 'notice', 'feed' => 'notice', 'store' => 'ok', 'derivation' => 'ok', 'sweep' => 'ok', 'stats' => 'ok'],
         ],
         'nobody needs a person' => ['title' => 'Mezzanine', 'needing' => null, 'chips' => [['2 working', 'var(--state-working)'], ['1 finished', 'var(--state-idle)'], ['1 gone quiet', 'var(--state-stale)']]],
         'two need a person' => [
@@ -49,7 +49,7 @@ class TheLobbySaysItsBuildingAndItsHealthInOneLineEachTest extends TestCase
         ],
         'the idle-agent check stopped' => [
             'pill' => '1 problem', 'word' => '1 problem', 'notice' => null, 'problems' => [self::SWEEP_STALLED],
-            'tones' => ['health-pill' => 'problem', 'feed' => 'notice', 'store' => 'ok', 'derivation' => 'ok', 'sweep' => 'problem'],
+            'tones' => ['health-pill' => 'problem', 'feed' => 'notice', 'store' => 'ok', 'derivation' => 'ok', 'sweep' => 'problem', 'stats' => 'ok'],
         ],
         // The layout's own statement is on the page, so the problem is counted and not printed twice; no floor is claimed.
         'no layout' => ['pill' => '1 problem', 'problems' => [], 'counts' => '4 agents'],

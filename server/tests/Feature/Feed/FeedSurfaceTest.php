@@ -132,11 +132,11 @@ class FeedSurfaceTest extends FeedTestCase
         $this->assertCount(1, $beats, 'a quiet fleet published no heartbeat');
         $this->assertNull($beats[0]['install_id'], 'one row fleet-wide, not one per install');
 
-        // § 8.2.4: the eight health fields ride it, and `counters` NEVER does — "nine monotonic
+        // § 8.2.4: the health fields ride it, and `counters` NEVER does — "nine monotonic
         // integers on that path would be permanent bytes carrying, almost always, no news".
         $this->assertArrayNotHasKey('counters', $beats[0]['payload']['fleet']);
         $this->assertSame(
-            ['db', 'fold', 'sweep', 'sweep_last_run_at', 'ingest_last_receipt_at',
+            ['db', 'fold', 'sweep', 'sweep_last_run_at', 'stats', 'stats_last_run_at', 'ingest_last_receipt_at',
                 'max_fold_lag_ms', 'seats_total', 'seats_live'],
             array_keys($beats[0]['payload']['fleet']),
         );
@@ -253,7 +253,7 @@ class FeedSurfaceTest extends FeedTestCase
 
         $this->assertArrayNotHasKey('counters', $snapshot);
         $this->assertSame(
-            ['db', 'fold', 'sweep', 'sweep_last_run_at', 'ingest_last_receipt_at',
+            ['db', 'fold', 'sweep', 'sweep_last_run_at', 'stats', 'stats_last_run_at', 'ingest_last_receipt_at',
                 'max_fold_lag_ms', 'seats_total', 'seats_live'],
             array_keys($snapshot),
         );

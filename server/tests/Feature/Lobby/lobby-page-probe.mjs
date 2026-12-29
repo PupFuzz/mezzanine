@@ -265,7 +265,7 @@ const says = () => ({
     pill: read('lobby-health') === null ? null : read('lobby-health-text'),
     word: read('lobby-health-word'),
     notice: read('lobby-health-notice'),
-    tones: Object.fromEntries(['health-pill', 'feed', 'store', 'derivation', 'sweep'].map((key) => [key, byId.get(`lobby-${key}`)?.dataset.tone ?? null])),
+    tones: Object.fromEntries(['health-pill', 'feed', 'store', 'derivation', 'sweep', 'stats'].map((key) => [key, byId.get(`lobby-${key}`)?.dataset.tone ?? null])),
     problems: byId.get('lobby-problems')?.children.map((line) => line.textContent),
     problem_writes: byId.get('lobby-problems')?.children.map((line) => line.writes),
     counts: read('lobby-counts'),
