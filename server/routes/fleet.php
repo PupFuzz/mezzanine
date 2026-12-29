@@ -67,10 +67,6 @@ Route::middleware(['web', 'fleet.read'])->group(function () {
     Route::get('/api/fleet/health', [FleetController::class, 'health'])
         ->name('fleet.health');
 
-    // Session-only, as the timeline below is: the lobby's notice board is its one reader.
-    Route::get('/api/fleet/headlines', [FleetController::class, 'headlines'])
-        ->name('fleet.headlines');
-
     // ⭐ A SEAT IS ADDRESSED BY ITS `seat_id` ALONE (plan-13117-seat-identity.md § 3.3). The timeline
     // is session-only: `FleetReadGate::SESSION_ONLY_ROUTES` names it.
     Route::get('/api/fleet/seats/{seat_id}/timeline', [FleetController::class, 'timeline'])
@@ -80,6 +76,13 @@ Route::middleware(['web', 'fleet.read'])->group(function () {
     Route::get('/api/fleet/seats/{seat_id}', [FleetController::class, 'seat'])
         ->where('seat_id', Slug::SEAT_ID)
         ->name('fleet.seat_by_id');
+});
+
+// The last 24 hours, for the lobby's notice board, its one reader (§ 8.2.5). Session-only, as the timeline is:
+// `FleetReadGate::SESSION_ONLY_ROUTES` names it.
+Route::middleware(['web', 'fleet.read'])->group(function () {
+    Route::get('/api/fleet/headlines', [FleetController::class, 'headlines'])
+        ->name('fleet.headlines');
 });
 
 /*
