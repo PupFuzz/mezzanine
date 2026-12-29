@@ -88,7 +88,14 @@ console.log(JSON.stringify({
     // Each seat's act on its desk (§ 6.9), whether the desk moves and on which row, and its monitor's *a helper's call* mark
     // beside the test the act reads.
     acts: (payload.acts ?? []).map(({ seat, missing = false }) => {
-        const model = render.deskModel(seat, deskAgeReadout(seat, payload.now_ms), { missing });
+        let model;
+
+        try {
+            model = render.deskModel(seat, deskAgeReadout(seat, payload.now_ms), { missing });
+        } catch {
+            // an act the table does not hold has no picture: the answer carries no `act`, which is no act of the table
+            return { row: null, motion: null, subagent_call: null, helper_call: null };
+        }
 
         return {
             act: model.act,
