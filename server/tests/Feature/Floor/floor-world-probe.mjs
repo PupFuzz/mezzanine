@@ -503,7 +503,8 @@ for (const { run, i, scene } of scenes) {
         // ── the labels: the painter's strings, in the one order, at the 2-D offset above the foot ──
         const own = world.labels.filter((l) => l.key === d.key);
         const order = own.map((l) => l.kind);
-        const want = LABEL_ORDER.filter((kind) => order.includes(kind));
+        // one of each kind but the props, which are as many as the desk stands
+        const want = LABEL_ORDER.flatMap((kind) => order.filter((k) => k === kind).slice(0, kind === 'prop' ? undefined : 1));
 
         if (JSON.stringify(order) !== JSON.stringify(want)) {
             legs.labels.push(`${at} ${d.key}'s labels are [${order.join(', ')}] — not in the order ${LABEL_ORDER.join(', ')}`);
@@ -521,7 +522,7 @@ for (const { run, i, scene } of scenes) {
             if (BESIDE.includes(l.kind)) {
                 besideDefects(l, d, w, character, world.slab, X, Z).forEach((defect) => legs.beside.push(`${at} ${defect}`));
                 printed.beside[l.kind] = (printed.beside[l.kind] ?? 0) + 1;
-            } else if (l.anchor.depth !== d.depth_y || l.anchor.beside !== null || l.anchor.pin?.x !== 0.5 || l.anchor.pin?.y !== 0.5) {
+            } else if (l.anchor.depth !== d.depth_y || l.anchor.beside !== null || (l.kind !== 'prop' && (l.anchor.pin?.x !== 0.5 || l.anchor.pin?.y !== 0.5))) {
                 legs.labels.push(`${at} ${d.key}'s ${l.kind} label stands at depth ${l.anchor.depth}${l.anchor.beside === null ? '' : `, ${l.anchor.beside} px beside`} by ${JSON.stringify(l.anchor.pin)}, not centred at its desk's ${d.depth_y}`);
             }
 
@@ -540,7 +541,8 @@ for (const { run, i, scene } of scenes) {
             }
         }
 
-        // a prop on the desk is one label of the painter's drawing and motion, over its own place along the desk, the desk's right corner at most, at the monitor's top
+        // a prop at the desk is one label of the painter's drawing and motion, over its own place along the desk, the desk's right corner at most,
+        // centred at the monitor's top — or, for the in-tray, standing on the floor by its foot
         const drawnProps = d.elements.filter((e) => e.kind === 'prop');
         const propLabels = own.filter((l) => l.kind === 'prop');
         const slab = one('desk-sprite');
@@ -549,9 +551,21 @@ for (const { run, i, scene } of scenes) {
             legs.labels.push(`${at} ${d.key} draws the props [${drawnProps.map((e) => e.prop).join(', ')}] and labels [${propLabels.map((l) => l.prop).join(', ')}]`);
         }
 
-        if (slab !== undefined && propLabels.some((l, n) => !near(l.anchor.x, Math.min(drawnProps[n].x + drawnProps[n].w / 2, slab.x + slab.w)) || !(l.anchor.height > slab.h) || !near(l.anchor.height, W.MONITOR_TOP_U * W.UNIT))) {
-            legs.labels.push(`${at} ${d.key}'s prop stands at ${JSON.stringify(propLabels[0].anchor)}, not over its own place on its desk at the monitor's height`);
-        }
+        propLabels.forEach((l, n) => {
+            const e = drawnProps[n];
+
+            if (slab === undefined || e === undefined) {
+                return;
+            }
+
+            const stands = e.member === 'in_tray'
+                ? near(l.anchor.height, 0) && l.anchor.pin?.x === 0.5 && l.anchor.pin?.y === 1
+                : l.anchor.height > slab.h && near(l.anchor.height, W.MONITOR_TOP_U * W.UNIT) && l.anchor.pin?.y === 0.5;
+
+            if (!stands || !near(l.anchor.x, Math.min(e.x + e.w / 2, slab.x + slab.w))) {
+                legs.labels.push(`${at} ${d.key}'s ${l.prop} stands at ${JSON.stringify(l.anchor)}, not at its own place at its desk`);
+            }
+        });
 
         for (const [kind, el] of Object.entries(element)) {
             if (el !== undefined && el !== null && !own.some((l) => l.kind === kind)) {

@@ -44,7 +44,7 @@ class AnAwayDeskDrawsNoActTest extends TestCase
 
         foreach ($this->drawn($result) as $r) {
             $desk = $this->deskIn($r['frame'], $key);
-            $props = array_values(array_filter($desk['elements'], static fn (array $e): bool => $e['kind'] === 'prop'));
+            $props = $this->attentionProps($desk);
 
             // the first drawing at or after the change that shows it: a drawing at that same instant may come before it
             if ($r['at'] < $from || ($r['at'] === $from && $r['frame']['desks']['desks'][$key]['render_state']['value'] !== 'blocked')) {
@@ -68,6 +68,12 @@ class AnAwayDeskDrawsNoActTest extends TestCase
         }
 
         return ['defects' => array_values(array_unique($defects)), 'away' => $away, 'seated' => $seated];
+    }
+
+    /** @return list<array<string, mixed>> the props a desk stands because its agent needs a person: every one but the in-tray, which is the gauge's */
+    private function attentionProps(array $desk): array
+    {
+        return array_values(array_filter($desk['elements'], static fn (array $e): bool => $e['kind'] === 'prop' && $e['member'] !== 'in_tray'));
     }
 
     private function assertStandsThroughout(array $read): void
@@ -99,7 +105,7 @@ class AnAwayDeskDrawsNoActTest extends TestCase
             }
 
             $desk = $this->deskIn($r['frame'], self::ARRIVAL);
-            $props = array_values(array_filter($desk['elements'], static fn (array $e): bool => $e['kind'] === 'prop'));
+            $props = $this->attentionProps($desk);
             in_array('character', $this->kinds($desk), true) ? $seated++ : $away++;
 
             if (array_column($props, 'prop') !== ['padlock'] || $props[0]['animation'] !== null) {

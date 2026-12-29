@@ -600,7 +600,7 @@ A7's `§ 6.2` cells change to name the pennant; `animation-set.js`'s copy of tho
 
 - **A static in-tray** in four levels from `context.used_pct`: under 50, no sheets; 50 to under 80, a few;
   80 to under 95, a pile with an amber tab; 95 and over, a teetering pile with a red tab. 80 is the lobby's
-  existing attention line (`lobby-model.js:88`); 50 and 95 are chosen and go in `§ 12`.
+  existing attention line (`CONTEXT_ATTENTION_PCT`, `wire/context-gauge.js`); 50 and 95 are chosen and go in `§ 12`.
 - It is drawn from `contextGauge()`'s answer (`wire/context-gauge.js:33`), the one decision both existing
   gauges already share. **No sample: no tray at all**, never an empty one (AT-D3-14's rule that a null is
   never drawn as a zero).
@@ -608,12 +608,13 @@ A7's `§ 6.2` cells change to name the pennant; `animation-set.js`'s copy of tho
   static, its reduced form is itself. It encodes a delivered quantity in a static level, as the gauge bar
   does; it is not motion, so `§ 6.3`'s quantity bullet does not reach it.
 - No sweat drop on the character: a mark at the head competes with the `!` and the `?`.
-- **Where it stands is not settled.** There is no room on the desk: the slab's left third is the lamp's
+- **Where it stands.** There is no room on the desk: the slab's left third is the lamp's
   (`desk-props`, x 6 to 74) and the gap beside it is the act prop's
-  ([§ 4.4](#44-the-2-d-floor)). The tray stands on the floor at the desk's left foot. Its rect was not
-  computed for this plan; the slice's first step is to find one that AT-D3-20 accepts in both themes and
-  that no label uses. If there is none, the slice is dropped rather than another rect shrunk: the context
-  gauge already carries the number.
+  ([§ 4.4](#44-the-2-d-floor)). The tray stands on the floor at the desk's left foot: x 1, y 193, 16 wide and
+  43 high in `deskRects()`'s units, the strip between the box's edge and the desk, under the desk props and
+  above the nameplate's line. No desk element has a rect there, in either theme: the furniture's rects are the
+  layout's and every theme draws inside them. The wider place beside the nameplate is the name tags' at a
+  whole-floor zoom.
 
 ### 4.9 Tests, documents and proof
 
@@ -775,7 +776,7 @@ board never says *all quiet*, for the plaque's own reason (`FLOOR.md § 4.1`'s a
 | Needs a person | `needsPerson(seat, confirmed)`, `blocked_since`, `seat_id`, the floor's name | *bramble needs you — The Attic, since 14:31 (seat clock)*; for a stuck seat, *bramble is stuck — The Attic* | a confirmed seat is waiting or stuck; a waiting one first, the earliest by the seats' own claims, as `attention()` compares them (`lobby-model.js:409`) |
 | Busiest desk | `render_state`, `subagents_open` | *juniper has 5 helpers at work — The Greenhouse* | a `working` seat has `subagents_open >= 2`; ties by key order |
 | Longest running | `longest_open_call.started_received_at`, `.tool_name` | for `Agent` or `Task`: *moss has had a helper out for 41m — The Greenhouse*; for any other tool: *moss has had one command running for 12m — The Greenhouse* | a held seat has an open call at least 10 minutes old (`LONG_CALL_MS`, `lobby-model.js:90`); the age is server clock, by `§ 2.4`'s one function |
-| Fullest context | `context.used_pct` | *thistle is at 91.2 % context — The Attic* | a seat is at or over 80 (`CONTEXT_ATTENTION_PCT`, `:88`) |
+| Fullest context | `context.used_pct` | *thistle is at 91.2 % context — The Attic* | a seat is at or over 80 (`CONTEXT_ATTENTION_PCT` in `wire/context-gauge.js`) |
 | Since this board opened | this client's own applied deltas | *since 09:12: 7 turns finished · 3 agents arrived · 1 left* | always, once one is counted |
 
 - **The longest-running note is worded by the tool.** The server closes an ordinary open call 15 minutes
@@ -1428,7 +1429,7 @@ pull request is open second rebases; the practical plan's § 14 holds the table 
 | 4 | The pennant, both floors, on the away desk too | `wire/needs-person.js`, which is merged; its rect ([§ 4.6](#46-the-waiting-signal)) accepted by AT-D3-20 in both themes. **Not pull request 1** (below) | touches `desk/desk-render.js`, `floor/desk-layout.js`, `floor3d/floor-labels.js`: written on *readable desks*. That plan's § 6.7 names `floor/floor-page.js` and the page partial for the agent card (its 6); a review of this plan reports that its build also edits `floor/desk-layout.js` and `desk/desk-render.js`, which is not on this tree. Read the open pull requests' file lists before starting; whichever is open second rebases |
 | 5 | The person alert: `wire/person-alert.js`, the bell and its `[data-person-alert]` mount | `wire/needs-person.js`, `floor/attention.js` and the page shell, all merged | it edits `floor/floor-page.js`, which the agent card (its 6) also edits, and `partials/attention.blade.php`, `floor/attention.js`, `lobby/main.js` and `wire/live-page.js`; the practical half's lobby pull request (its 7) edits `lobby/main.js` and `dashboard.blade.php`, where the partial is included. Whichever is open second rebases |
 | 6 | The finish burst, A27 | nothing of this plan's or the other's | parallel; it shares `floor/scene.js` and `floor/painter.js` with 1 and 4: whichever is open second rebases |
-| 7 | The context in-tray | a rect found first ([§ 4.8](#48-context-filling--the-in-tray)). **Not pull request 1** (below) | it edits `floor/desk-layout.js` and `desk/desk-render.js`, as 1, 4 and 13 do: that plan's § 6.7 names `floor/floor-page.js` and the page partial for the agent card (its 6); a review of this plan reports that its build also edits `floor/desk-layout.js` and `desk/desk-render.js`, which is not on this tree. Read the open pull requests' file lists before starting; whichever is open second rebases. Check with the panel's owner that the gauge keeps its place |
+| 7 | The context in-tray | its rect ([§ 4.8](#48-context-filling--the-in-tray)). **Not pull request 1** (below) | it edits `floor/desk-layout.js` and `desk/desk-render.js`, as 1, 4 and 13 do: that plan's § 6.7 names `floor/floor-page.js` and the page partial for the agent card (its 6); a review of this plan reports that its build also edits `floor/desk-layout.js` and `desk/desk-render.js`, which is not on this tree. Read the open pull requests' file lists before starting; whichever is open second rebases. Check with the panel's owner that the gauge keeps its place |
 | 8 | Wall-screen mode | the practical half's shell, roster and lobby health line (its 2, 4 and 7) merged | **after them** |
 | 9 | The lobby notice board | the practical half's lobby building line and health line (its 7) and its lobby directory beside the room (its 8), both merged | **after its 7 and its 8.** The owner has chosen the directory beside the room, so its 8 is built; the notice board is placed on the room that pull request leaves and shares `lobby/directory.js`'s docking entry with it |
 | 10 | Lobby walkers, A28 | 9 | parallel |
@@ -1452,7 +1453,7 @@ request 2 is unchanged (`watching` was already `delegate`'s face) and still wait
 | 5, the person alert with its bell | it reads `attentionNow()` and `attentionEntries()`, which the header's list already runs on; `grep -n "^export function" server/public/js/floor/attention.js` prints both, and `grep -rn "partials.attention" server/resources/views` prints the three views its mount reaches | nothing |
 | 4, the pennant | it reads `isAsking` and draws from the seat, not from an act | its rect in `deskRects()`; and the desk-prop plumbing: `resources/floor/acts.js` holding its own drawing, that file's provenance row, the scene's element for a prop on a desk and the painter's one `<image>` for it, stepped through the drawing's frames. Pull request 1 then adds its props to that file and reuses the element. The pennant's cases of `AnAwayDeskDrawsNoActTest` are that test's first cases |
 | 6, the finish burst | its trigger is a delta's `changed[]` and its drawing is a group over the desk | nothing |
-| 7, the in-tray | it reads `contextGauge()` | its drawing in `resources/floor/acts.js`, creating the file and its provenance row if 4 has not; and its rect, which is still to be found |
+| 7, the in-tray | it reads `contextGauge()` | its drawing in `resources/floor/acts.js`, creating the file and its provenance row if 4 has not; and its rect |
 | 13, the padlock | it reads `isStuck` and `api_error_type` | the same file and row, on the same terms; the `act-prop` rect, which is the act table's slot and is empty on a `stalled` desk; and the scene's element for a still prop there |
 
 The first of 4, 7 and 13 to be built creates `resources/floor/acts.js`; the others and pull request 1 extend

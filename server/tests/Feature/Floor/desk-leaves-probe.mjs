@@ -203,12 +203,12 @@ const flagN = (m) => m.unrecognised.length + badgeOrder(m).length - Math.min(BAD
 
 const internsMore = (m) => (m.side_table.more ?? 0) + Math.max(0, m.side_table.stools.length - INTERN_CAP);
 const art = (v) => !v.placeholder;
-/** § 5.1's desk props: a desk is waiting or stuck on its account, never both. */
-const propOf = (m) => (m.asking ? 'pennant' : m.account_stuck ? 'padlock' : null);
+/** § 5.1's desk props, in paint order: a desk is waiting or stuck on its account, never both, and the in-tray stands wherever the gauge is drawn. */
+const propsOf = (m) => [m.asking ? 'pennant' : m.account_stuck ? 'padlock' : null, m.gauge.reported ? `tray-${m.in_tray}` : null].filter((prop) => prop !== null);
 /** § 7.4's fade (card#12346): the art pass a `fold_lag` desk draws faded — § 10.6's art kinds, or F14's placeholder and the character it leaves. */
 const fadedArt = (m, v) => (art(v)
-    ? ['chair', ...(m.character ? ['character'] : []), 'desk-sprite', 'monitor-frame', 'desk-props', 'side-table', ...(propOf(m) === null ? [] : ['prop'])]
-    : ['placeholder', ...(m.character ? ['character'] : []), ...(propOf(m) === null ? [] : ['prop'])]).join(' ');
+    ? ['chair', ...(m.character ? ['character'] : []), 'desk-sprite', 'monitor-frame', 'desk-props', 'side-table', ...propsOf(m).map(() => 'prop')]
+    : ['placeholder', ...(m.character ? ['character'] : []), ...propsOf(m).map(() => 'prop')]).join(' ');
 
 export const EXPECTED = [
     { kind: 'placeholder', when: (m, v) => v.placeholder, value: () => 'present', ruling: '§ 9 F14 — the placeholder stands in for the furniture\'s images only (spec)' },
@@ -223,8 +223,8 @@ export const EXPECTED = [
     { kind: 'desk-sprite', when: (m, v) => art(v), value: () => 'present', ruling: 'furniture — the desk itself (§ 10.4)' },
     { kind: 'monitor-frame', when: (m, v) => art(v), value: () => 'present', ruling: '§ 10.6 — the monitor\'s frame, the art round the screen' },
     { kind: 'desk-props', when: (m, v) => art(v), value: () => 'present', ruling: '§ 10.6 — the desk props, the desk\'s left third' },
-    { kind: 'prop', when: (m) => propOf(m) !== null, value: propOf, ruling: '§ 5.1 — the pennant a waiting desk stands, or the padlock of one stuck on its account' },
-    { kind: 'prop.motion', when: (m) => propOf(m) !== null, value: (m) => (m.asking && m.character && m.held?.motion === true ? 'moving' : 'still'), ruling: '§ 6.2 A7 — the pennant waves with the raised hand, and the padlock never moves' },
+    { kind: 'prop', when: (m) => propsOf(m).length > 0, value: propsOf, ruling: '§ 5.1 — the pennant a waiting desk stands, or the padlock of one stuck on its account; the in-tray at the gauge\'s level' },
+    { kind: 'prop.motion', when: (m) => propsOf(m).length > 0, value: (m) => propsOf(m).map((prop) => (prop === 'pennant' && m.character && m.held?.motion === true ? 'moving' : 'still')), ruling: '§ 6.2 A7 — the pennant waves with the raised hand, and the padlock and the in-tray never move' },
     { kind: 'monitor.lit', when: () => true, value: (m) => m.monitor.lit, ruling: 'Q1 (B) — the monitor; § 7.1 — disabled\'s monitor is off' },
     {
         kind: 'monitor-text',

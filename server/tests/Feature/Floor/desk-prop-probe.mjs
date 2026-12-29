@@ -1,10 +1,10 @@
 /**
  * The probe `Tests\Feature\Floor\ADeskPropIsDrawnTest` reads a desk's props through (`docs/design/FLOOR.md` § 5.1's *the
- * pennant* and *the padlock*, § 6.2 A7): the shipped desk model, layout, painter and 3-D labels over a stand-in page, with the shipped
+ * pennant*, *the padlock* and *the in-tray*, § 6.2 A7): the shipped desk model, layout, painter and 3-D labels over a stand-in page, with the shipped
  * drawings (`resources/floor/acts.js`) and the shipped character tree.
  *
- * For each case — one waiting or stuck seat, and what the page says of it — it states what the layout answers, and what each
- * floor shows of its prop over two seconds of a loop:
+ * For each case — one seat, waiting, stuck or with a context to show, and what the page says of it — it states what the layout answers, and what each
+ * floor shows of its first prop over two seconds of a loop:
  * - `props` and `elements`: the layout's prop elements, and all of them;
  * - `two_d`: the frames the 2-D painter's `<image>` showed, one a tick, as indices into the prop's drawing (`null`: no image);
  * - `three_d`: the frames the 3-D label showed at each quarter second, and the wait it asked for each time;
@@ -79,7 +79,7 @@ const characters = await art('characters/index.js');
 const props = await art('floor/acts.js');
 
 const { measurer, seats } = JSON.parse(readFileSync(join(HERE, 'desk-leaves', 'fx-desk-leaves-planted.json'), 'utf8'));
-const seat = { ...seats[0].seat, render_state: 'blocked', activity_state: 'blocked', link_state: 'live', unknown_reason: null, api_error_type: null, badges: [], blocked_since: '2026-08-23T14:23:00.000Z' };
+const seat = { ...seats[0].seat, render_state: 'blocked', activity_state: 'blocked', link_state: 'live', unknown_reason: null, api_error_type: null, badges: [], blocked_since: '2026-08-23T14:23:00.000Z', context: null };
 const TICKS = 8;
 const drawings = Object.fromEntries(Object.entries(props.ACT_PROPS).map(([name, drawing]) => [name, drawing.frames.map((_, i) => props.propDocument(drawing, i))]));
 
@@ -143,6 +143,10 @@ function labelled(desk, tree, failed) {
 const loaded = { characters, props };
 const stuck = (type) => ({ render_state: 'stalled', activity_state: 'stalled', blocked_since: null, api_error_type: type });
 const types = Object.keys(API_ERROR_PHRASE);
+const work = { render_state: 'working', activity_state: 'working', blocked_since: null };
+const at = (pct) => ({ context: { ...seats[0].seat.context, used_pct: pct } });
+/** Each side of every step of § 12's *In-tray steps*, and the gauge's two ends. */
+const FILLS = [0, 49.9, 50, 79.9, 80, 94.9, 95, 100];
 const CASES = {
     seated: [{}, {}, {}, {}, loaded],
     away: [{}, {}, {}, { away: true }, loaded],
@@ -168,6 +172,17 @@ const CASES = {
     'locked, unconfirmed': [stuck('billing_error'), { missing: true }, {}, {}, loaded],
     // gone quiet over a stall: the wire keeps the activity and its error under the state that hides them
     'locked, stale': [{ ...stuck('billing_error'), render_state: 'stale', link_state: 'stale' }, {}, {}, {}, loaded],
+    ...Object.fromEntries(FILLS.map((pct) => [`context at ${pct}`, [{ ...work, ...at(pct) }, {}, {}, {}, loaded]])),
+    // a wire object with no readable percentage: the gauge reports nothing, and no tray stands for a 0 %
+    'context with no percentage': [{ ...work, ...at(null) }, {}, {}, {}, loaded],
+    'tray, away': [{ ...work, ...at(97) }, {}, {}, { away: true }, loaded],
+    'tray, reduced': [{ ...work, ...at(97) }, {}, { reduce: true }, {}, loaded],
+    'tray, lagged': [{ ...work, ...at(97), badges: ['fold_lag'] }, {}, {}, {}, loaded],
+    'tray, no furniture': [{ ...work, ...at(97) }, {}, {}, { placeholder: true }, loaded],
+    'tray, no characters': [{ ...work, ...at(97) }, {}, {}, {}, { characters: null, props }],
+    'tray, no drawings': [{ ...work, ...at(97) }, {}, {}, {}, { characters, props: null }],
+    'tray beside a pennant': [at(97), {}, {}, {}, loaded],
+    'tray beside a padlock': [{ ...stuck('billing_error'), ...at(97) }, {}, {}, {}, loaded],
 };
 const cases = {};
 

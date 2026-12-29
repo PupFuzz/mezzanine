@@ -63,7 +63,7 @@ import { deskDrawsCharacter } from '../desk/task-bubble.js';
 import { DASH, GLANCE_STATE, UNRECOGNISED, glanceReason, needsYouLine, worded } from '../desk/state-words.js';
 import { actionElapsedLine, quietAgeLine } from '../wire/age-readout.js';
 import { clockTime } from '../wire/clock.js';
-import { contextGauge } from '../wire/context-gauge.js';
+import { CONTEXT_ATTENTION_PCT, contextGauge } from '../wire/context-gauge.js';
 import { disagrees } from '../wire/discrepancy-budget.js';
 import { wireMs } from '../wire/duration.js';
 import { countShown, isAsking, isStuck } from '../wire/needs-person.js';
@@ -76,19 +76,17 @@ import { NOT_REPORTED } from '../wire/null-render.js';
  * ⚠ The word is `../wire/null-render.js`'s, hoisted there at the desk, its third caller (card#7341
  * step 5), and re-exported so this module stays the lobby's one import.
  */
-export { NOT_REPORTED };
+export { CONTEXT_ATTENTION_PCT, NOT_REPORTED };
 
 /**
- * § 12's three directory rows (card#12113, each a seat ruling revisable there): the *Directory marker
- * cap*, the *Context attention threshold* and the *Long-call threshold*.
+ * Two of § 12's three directory rows (card#12113, each a seat ruling revisable there): the *Directory marker
+ * cap* and the *Long-call threshold*. The third, the *Context attention threshold*, is `../wire/context-gauge.js`'s.
  *
  * ⛔ RESTATEMENTS OF § 12, GUARDED: a browser cannot read FLOOR.md, so the figures live here, and
  * `Tests\Feature\Floor\TheDirectoryPlaqueReadsWhatTheClientHoldsTest` parses § 12's rows on every run
  * and reds when either side moves without the other.
  */
 export const MARKER_CAP = 12;
-
-export const CONTEXT_ATTENTION_PCT = 80;
 
 export const LONG_CALL_MS = 10 * 60 * 1000;
 

@@ -21,6 +21,18 @@ import { NOT_REPORTED } from './null-render.js';
 import { seatClock } from './age-readout.js';
 
 /**
+ * § 12's *Context attention threshold*: the `used_pct` from which a floor's plaque and an agent's card name the seat.
+ * `Tests\Feature\Floor\TheDirectoryPlaqueReadsWhatTheClientHoldsTest` holds it to the document.
+ */
+export const CONTEXT_ATTENTION_PCT = 80;
+
+/**
+ * § 12's *In-tray steps*: the least `used_pct` of each level of a desk's in-tray, fullest first.
+ * `Tests\Feature\Floor\ADeskPropIsDrawnTest` holds them to the document.
+ */
+const IN_TRAY_FROM = Object.freeze([['full', 95], ['pile', CONTEXT_ATTENTION_PCT], ['few', 50]]);
+
+/**
  * @param {object|null} context  D2 § 8.2.1's `context` member
  * @param {string|null} age      the sample's age, already rendered by § 2.4's function, or `null`
  *
@@ -58,4 +70,18 @@ export function contextGauge(context, age) {
         sampled_at: seatClock(context.sampled_at ?? null),
         age,
     };
+}
+
+/**
+ * How full a desk's in-tray stands (§ 5.1): `'empty'`, `'few'`, `'pile'` or `'full'`, by the bar the gauge draws — or
+ * `null`, no tray, where the gauge reports nothing.
+ *
+ * @param {object} gauge  `contextGauge()`'s answer
+ */
+export function inTrayLevel(gauge) {
+    if (!gauge.reported) {
+        return null;
+    }
+
+    return IN_TRAY_FROM.find(([, from]) => gauge.bar >= from)?.[0] ?? 'empty';
 }
