@@ -59,6 +59,7 @@ import { CAB, CAB_FITTINGS } from './cab-paint.js';
 import { cabSpan, pointAt } from './route.js';
 import { ELEVATOR_DOOR } from './walk-parts.js';
 import { RESTROOM_DOOR } from './map-tiles.js';
+import { PET_AT_REST, PET_BED } from './pet.js';
 import { BIRD_LIFT, HOP_SCALE, arcLift } from './bird.js';
 import { keyOf } from '../wire/seat-key.js';
 
@@ -777,6 +778,11 @@ export function floorWorld(scene) {
     // plate, `out` across it) and its heights over the foot — so the theme's flag stands where the world's plate does.
     const sideDoors = new Map((scene.restroom_doors ?? []).map((d, k) => [`${d.room}#${d.x}:${d.y}`, [d, restroomDoors[k]]]).filter(([, [d]]) => d.facing !== 'back'));
     const pieceOf = (s) => {
+        // The pet's round bed stands inside its tile's foot, turned to the desk its pet faces (`pet.js`).
+        if (s.kind === PET_BED) {
+            return { at: at({ x: s.x + s.w / 2, y: s.y + s.h - s.w / 2 }), pose: s.pose ?? PET_AT_REST.pose, turn: s.turn ?? 0 };
+        }
+
         const side = sideDoors.get(`${s.room}#${s.x}:${s.y}`);
 
         if (s.kind !== RESTROOM_DOOR.kind || side === undefined) {
