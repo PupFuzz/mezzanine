@@ -3,6 +3,7 @@
  * header's list and the roster alike (`docs/design/FLOOR.md § 4.4`), so no two of them can count differently.
  */
 
+import { floorOf } from '../lobby/lobby-model.js';
 import { correctedNowMs, wireMs } from '../wire/duration.js';
 import { needingPerson } from '../wire/needs-person.js';
 import { keyOf } from '../wire/seat-key.js';
@@ -32,7 +33,7 @@ export function attentionNow(client, browserNowMs) {
  */
 export function attentionEntries(needing, floors, hrefOf) {
     return needing.map((seat) => {
-        const floor = floors?.find(({ rooms }) => rooms.some((room) => room.install_id === seat.install_id)) ?? null;
+        const floor = floorOf(seat, floors);
 
         if (floor === null) {
             return { text: seat.seat_id, floor: null, href: null };

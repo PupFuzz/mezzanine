@@ -80,7 +80,7 @@
 
         {{--
             § 4.1's ROOM, ITS ELEVATOR, ITS BUILDING LINE AND ITS DIRECTORY — Appendix B row 24. Two columns in a wide window
-            and one in a narrow one, in this order: the building line, the room, the plaques. The page scrolls and no part
+            and one in a narrow one, in this order: the building line, the room, the notices, the plaques. The page scrolls and no part
             of it does.
 
             `#lobby-building` is the drawing surface and `#lobby-room` the camera's layer in it
@@ -123,6 +123,17 @@
                 </div>
 
                 @include('partials.camera-hint', ['id' => 'lobby-hint'])
+
+                {{--
+                    § 4.1's notice board. It ships here, under the room, empty and so drawn nowhere; `dockingEntry()` moves it
+                    onto the room's notice board while that is large enough to be read.
+                --}}
+                <div id="lobby-board" data-home="flow">
+                    <div class="lobby-board-face">
+                        <ul id="lobby-notices" aria-label="the notice board"></ul>
+                    </div>
+                </div>
+
                 @include('partials.zone-note')
 
                 {{-- § 2.3 names "the lobby's refresh control" as a path to a fresh membership picture. --}}

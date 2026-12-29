@@ -4525,7 +4525,9 @@ stand in: a subagent's stop or another session's turn moves it within one stall.
 version-bearing on the edge that already moves `activity_state`. It has one writer, the `turn.end` of
 [§ 4.4](#44-activity-states-every-entry-and-exit-edge)'s *enter* row; every exit clears it from the object. ⚠ **Two
 sessions of one seat stalled at once** publish the newest stall, the one `api_error_type` names; when that one
-clears first, the member goes back to the older stall's time.
+clears first, the member goes back to the older stall's time. The member is null while the seat is `blocked`, which
+outranks `stalled` ([§ 4.3](#43-the-derivation-function)), so a stall that outlasts another terminal's question is
+published again, and announced again by the person alert, when the seat returns to `stalled`.
 
 **`longest_open_call` is a second ordering of rows the fold already holds, not a new fact to source
 (card#12113).** `action` is the **newest** open call, and [§ 10](#10-worked-example-the-clear-trace-folded-end-to-end)'s
