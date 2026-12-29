@@ -200,7 +200,7 @@ class StatsCollectionTest extends SweepTestCase
             $this->turnEnd(),
             $this->turnEnd(['end_reason' => 'api_error', 'api_error_type' => 'rate_limit']),
             $this->event('attention.request', ['request_id' => $this->ulid(), 'source' => 'notification_hook', 'notification_kind' => 'input_awaited', 'call_id' => null]),
-            $resolved('granted', 4_000), $resolved('human_input', 6_000),
+            $resolved('granted', 4_000), $resolved('human_input', 9_999_999_999),
             $resolved('session_ended', 50_000),
             // Not a wait any person's answer took: a clock set from 1970 mid-request, and no number at all.
             $resolved('denied', 1_767_225_600_000), $resolved('denied', 'soon'),
@@ -211,7 +211,7 @@ class StatsCollectionTest extends SweepTestCase
 
         foreach ([
             'sessions_started' => 1, 'turns' => 1, 'turns_errored' => 1, 'tool_calls' => 2, 'tool_calls_failed' => 1,
-            'compactions' => 1, 'asks' => 1, 'asks_answered' => 4, 'ask_wait_ms' => 10_000, 'late_events' => 0,
+            'compactions' => 1, 'asks' => 1, 'asks_answered' => 4, 'ask_wait_ms' => 10_000_003_999, 'late_events' => 0,
         ] as $measure => $count) {
             $this->assertSame([$count], $this->column($measure), $measure);
         }

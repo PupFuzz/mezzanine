@@ -577,7 +577,8 @@ helper's time while the fold was behind, § 13). It corrects the collector, neve
 
 ### 5.6 Cost per run
 
-Measured on 2026-12-28 on MariaDB 11.8.6, on a private database on a busy host (load average about 62).
+Measured on 2026-12-28 on MariaDB 11.8.6, on a private database on a busy host (load average about 42 for
+the first fill, about 62 for the rest).
 The fixture was invented and written by SQL: 12 agents reporting without a break for 14 days,
 1,797,120 events (~10,700 an agent-day, against the wire's ceiling of 18,356), 967,680 batches,
 504,000 calls of which 10,080 are helpers, and 237,960 transitions.
@@ -585,13 +586,13 @@ The fixture was invented and written by SQL: 12 agents reporting without a break
 | | Median | p90 | Longest |
 |---|---|---|---|
 | A scheduled run, five minutes of history | 32 ms | 36 ms | 48 ms |
-| A run of the first fill, two hours of history | 398 ms | 453 ms | 679 ms |
+| A run of the first fill, two hours of history | 377 ms | 435 ms | 580 ms |
 
 - **A scheduled run** is a PHP process of 0.3–0.4 s in all, about 0.2 s of it processor time. It
   writes at most one row an agent, and that agent's labels.
-- **The first fill** took 171 runs and 68 s of work in total, at a peak of 31 MB of memory. At one run
+- **The first fill** took 172 runs and 65 s of work in total, at a peak of 31 MB of memory. At one run
   every five minutes that is about 14 hours on the clock. It wrote 48,396 `stats_5m`, 4,044
-  `stats_1h`, 118,650 `stats_dim_5m`, 16,338 `stats_dim_1h` and 4,101 `stats_coverage_5m` rows.
+  `stats_1h`, 118,650 `stats_dim_5m`, 16,338 `stats_dim_1h` and 4,125 `stats_coverage_5m` rows.
 - **A repair of one day** took 5.5 s.
 - **The new `calls` index** took 0.64 s to build on the 504,000 rows.
 - **None of it runs on an agent's machine.**
