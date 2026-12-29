@@ -128,7 +128,7 @@ class ATurnThatFinishesBurstsOnceTest extends TestCase
             'a burst nothing pins' => ['../floor/painter.js', 'nodes: [g, ...g.children] });', 'nodes: [] });'],
             'a 3-D burst rebuilt at every paint' => ['../floor3d/floor-labels.js', 'label.prop ?? label.effect?.cause ?? null', 'label.prop ?? label.effect?.elapsed_ms ?? null'],
             'a 3-D burst in the accessibility tree' => ['../floor3d/floor-labels.js', "            element.setAttribute('aria-hidden', 'true');\n            shapes(", '            shapes('],
-            'a 3-D burst that hides a label' => ['../floor3d/floor-labels.js', '!DRAWINGS.includes(held.get(id).kind) &&', "held.get(id).kind !== 'prop' &&"],
+            'a 3-D burst that hides a label' => ['../floor3d/floor-labels.js', 'PRIORITY.includes(held.get(id).place) &&', "held.get(id).kind !== 'prop' &&"],
             'no 3-D burst' => ['../floor/floor-world.js', "scene.effects.filter((e) => e.animation_id === 'A27' &&", "scene.effects.filter((e) => e.animation_id === 'A99' &&"],
         ] as $what => $edit) {
             $this->assertNotSame([], $this->drawingDefects($moving, false, $this->mutatedModules($edit)), "CONTROL ({$what}) did not bite");

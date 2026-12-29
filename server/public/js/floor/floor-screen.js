@@ -96,6 +96,7 @@ import { failureRender } from '../wire/failure-render.js';
 import { propAsset } from './desk-layout.js';
 import { buildScene, threshold } from './scene.js';
 import { burstsOverDesks } from './burst.js';
+import { OneTimer } from './one-timer.js';
 import { EffectsInFlight, awayDesk, walkSide } from './in-flight.js';
 import { bringIntoView, createCamera, fit, frameOn, glideMs, heldCameraActs, uncover } from '../wire/camera.js';
 import { TilesetLoader, namedTilesets } from './tileset.js';
@@ -257,11 +258,8 @@ export class FloorScreen {
     /** § 6.2's walk note items 6 and 8: every multi-frame edge drawing still running, and the walks. */
     #inFlight = new EffectsInFlight(1000 / LOOP_FPS);
 
-    /** The timer that ends the next walk in flight with a paint-only refresh, or `null`. */
-    #walkTimer = null;
-
-    /** The instant `#walkTimer` is set for, on the page's clock. */
-    #walkDue = 0;
+    /** Ends the next walk in flight with a paint-only refresh (`OneTimer`). */
+    #walkTimer;
 
     /** How long each desk's act prop stands (§ 6.9). */
     #dwell = new ActDwell();
@@ -269,8 +267,8 @@ export class FloorScreen {
     /** The last scene's desks with every act's own prop on them, before the dwell — what a dwell's end draws from. */
     #actDesks = [];
 
-    /** The timer that ends the next prop's dwell, or `null`. */
-    #dwellTimer = null;
+    /** Ends the next prop's dwell (`OneTimer`). */
+    #dwellTimer;
 
     /**
      * What the break pass reads of the last scene a render or a walk's end built (`#breaksOf()`), or `null` before one:
@@ -295,7 +293,7 @@ export class FloorScreen {
      * @param {object} building a `wire/building.js` `Building` — the layout and each room's map
      * @param {{now: function(): number}} clock the browser's own clock
      * @param {object} log `wire/animation-log.js`'s `createAnimationLog()`
-     * @param {object} [options] `{ floor, seat, route, reduce, local_time, surface, wake }` —
+     * @param {object} [options] `{ floor, seat, route, reduce, local_time, surface, timers, wake }` —
      *        `route` the page's route kind, `'2d'` or `'3d'` (`floorRoute()`); `local_time` reads the VIEWER's civil time and exists because a build host has one time
      *        zone and § 4.2's sky has four phases; the viewer's own `Date` is the default. `surface`
      *        (required) is the drawing's size in CSS px, any positive size (§ 4.5). `wake` is the
@@ -317,6 +315,8 @@ export class FloorScreen {
         this.#panel = new DrillDownPanel(client);
         this.#camera = createCamera(options.surface);
         this.#room = new RoomClock(clock, options.local_time);
+        this.#walkTimer = new OneTimer(options.timers, () => this.#paintDue());
+        this.#dwellTimer = new OneTimer(options.timers, () => this.#endDwells());
 
         // The cab's stops — the plaques, which the ride offers and whose floors the door view draws — each floor's `href`
         // its route on this page's kind (§ 4.5): the ride arrives on the route kind it began on.
@@ -897,35 +897,18 @@ export class FloorScreen {
         });
     }
 
-    /** One timer at a time, for the next effect in flight to end (`nextEnd()`) — a paint-only refresh, never a render. */
+    /** The walk timer set for the next effect in flight to end (`nextEnd()`) — a paint-only refresh, never a render. */
     #armWalkEnd(now) {
-        const timers = this.#options.timers ?? null;
-
-        if (timers === null) {
-            return;
-        }
-
-        if (this.#walkTimer !== null) {
-            timers.cancel(this.#walkTimer);
-            this.#walkTimer = null;
-        }
-
         // card#12749: the next break's second paints too, so a trip begins on its own second (card#12786: either chain's,
         // and a deferred break's hand-over).
         const ends = [this.#inFlight.nextEnd(now), this.#inFlight.nextBreak(now, this.#breaks?.snack, this.#breaks?.restroom, correctedNowMs(this.#client.clockOffsetMs, now))]
             .filter((v) => v !== null);
-        const ms = ends.length === 0 ? null : Math.min(...ends);
 
-        if (ms !== null) {
-            this.#walkDue = now + ms;
-            this.#walkTimer = timers.after(ms, () => this.#paintDue());
-        }
+        this.#walkTimer.set(now, ends.length === 0 ? null : Math.min(...ends));
     }
 
-    /** The refresh the timer was set for, painted: the pending timer is spent, and `walkEnded()` sets the next. */
+    /** The refresh the timer was set for, painted; `walkEnded()` sets the next. */
     #paintDue() {
-        this.#walkTimer = null;
-
         const frame = this.walkEnded();
 
         if (frame !== null) {
@@ -997,14 +980,9 @@ export class FloorScreen {
 
         const now = this.#clock.now();
 
-        if (this.#walkTimer !== null && now >= this.#walkDue) {
-            this.#options.timers.cancel(this.#walkTimer);
-            this.#paintDue();
-
-            return;
+        if (!this.#walkTimer.overtake(now)) {
+            this.#advanceBreaks(now);
         }
-
-        this.#advanceBreaks(now);
     }
 
     /**
@@ -1059,24 +1037,11 @@ export class FloorScreen {
         }));
     }
 
-    /** One timer, for the earliest dwell to end — on a whole loop frame, so ends inside one frame are drawn together. */
+    /** The dwell timer set for the earliest to end — on a whole loop frame, so ends inside one frame are drawn together. */
     #armDwellEnd(now) {
-        const timers = this.#options.timers ?? null;
-
-        if (timers === null) {
-            return;
-        }
-
-        if (this.#dwellTimer !== null) {
-            timers.cancel(this.#dwellTimer);
-            this.#dwellTimer = null;
-        }
-
         const end = this.#dwell.nextEnd();
 
-        if (end !== null) {
-            this.#dwellTimer = timers.after(Math.ceil(end) * 1000 / LOOP_FPS - now, () => this.#endDwells());
-        }
+        this.#dwellTimer.set(now, end === null ? null : Math.ceil(end) * 1000 / LOOP_FPS - now);
     }
 
     /** The props whose dwell has ended, swapped in the drawing as it stands: no render, no paint and no animation-log row. */
@@ -1084,7 +1049,6 @@ export class FloorScreen {
         const now = this.#clock.now();
         const ended = new Set(this.#dwell.release(now * LOOP_FPS / 1000));
 
-        this.#dwellTimer = null;
         this.#armDwellEnd(now);
 
         const desks = this.#keptProps(this.#actDesks);
@@ -1605,7 +1569,7 @@ function tapped(log) {
  * @param {{now: function(): number}} clock
  * @param {object} log the animation log every § 6.2 row is recorded in
  * @param {function(object): void} draw receives each floor frame
- * @param {object} [options] `{ floor, seat, reduce, local_time, surface }`
+ * @param {object} [options] `{ floor, seat, reduce, local_time, surface, timers, swapProps }`
  */
 export function startFloorScreen(client, fetchImpl, clock, log, draw, options = {}) {
     const screen = new FloorScreen(client, new Building(fetchImpl), clock, log, options, new TilesetLoader(fetchImpl));

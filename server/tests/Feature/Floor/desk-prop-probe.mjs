@@ -87,7 +87,7 @@ function treatment(node) {
 }
 
 /** The frame of the desk's own prop an image shows, read off the document in its URI. */
-const shown = (desk, uri, name = desk.elements.find((e) => e.kind === 'prop' && e.prop !== null).prop) => drawings[name].indexOf(decodeURIComponent(String(uri).replace(/^data:image\/svg\+xml[^,]*,/, '')));
+const shown = (desk, uri, name = desk.elements.find((e) => e.kind === 'prop' && e.prop !== null).prop) => drawings[name]?.indexOf(decodeURIComponent(String(uri).replace(/^data:image\/svg\+xml[^,]*,/, ''))) ?? 'a picture';
 
 function painted(desk, tree, failed) {
     host.children = [];
@@ -143,23 +143,33 @@ function labelled(desk, tree, failed) {
         band: null,
         desks: [{ key: desk.key, seat_id: desk.seat_id, lighting, slab: { left: -1, right: 1, back: 0, front: 1, top: 0.75 } }],
         effects: [],
-        // the 3-D floor's world hands its labels no act's prop (`floor/floor-world.js`)
-        labels: desk.elements.filter((e) => e.kind === 'prop' && e.member !== 'act').map(({ prop, asset, animation }) => ({
-            key: desk.key, kind: 'prop', prop, asset, animation, anchor: { x: 0, depth: 0, height: 0, beside: null, pin: PIN.centre },
+        labels: desk.elements.filter((e) => e.kind === 'prop').map(({ member, prop, asset, animation }) => ({
+            key: desk.key, kind: 'prop', member, prop, asset, animation, anchor: { x: 0, depth: 0, height: 0, beside: null, pin: PIN.centre },
         })),
     });
 
     sync(desk.lighting === 'dark' ? 'desaturated' : 'dark');
     sync(desk.lighting);
 
-    const element = container.children.find((e) => e.dataset.kind === 'prop');
-    const frames = Array.from({ length: TICKS }, (_, i) => {
+    // the first prop with a picture, an act's slot standing empty for one with none
+    const stood = container.children.filter((e) => e.dataset.kind === 'prop');
+    const element = stood.find((e) => e.childElementCount > 0) ?? stood[0];
+    const stepped = (drawn, name = undefined) => Array.from({ length: TICKS }, (_, i) => {
         const wait = labels.step(i * 250 + 10);
 
-        return { frame: element === undefined || element.childElementCount === 0 ? null : shown(desk, element.children[Number(element.dataset.frame)].src), wait, hidden: element?.getAttribute('aria-hidden') ?? null };
+        return { frame: drawn === undefined || drawn.childElementCount === 0 ? null : shown(desk, drawn.children[Number(drawn.dataset.frame)].src, name), wait, hidden: drawn?.getAttribute('aria-hidden') ?? null };
     });
+    const frames = stepped(element);
+    const slot = desk.elements.find((e) => e.member === 'act');
+    const layer = [...container.children];
+    // each act's prop put in at a dwell's end, in the one element the act has
+    const swapped = slot === undefined || tree.props === null ? undefined : Object.fromEntries([...ACTS, null].map((prop) => {
+        labels.swap([{ key: desk.key, element: { ...slot, prop, asset: `prop:${prop}` } }]);
 
-    return { frames, light: element === undefined ? null : { opacity: element.style.opacity, filter: element.style.filter } };
+        return [prop ?? 'none', stepped(container.children.find((e) => e.dataset.member === 'act'), prop ?? 'none').map((s) => s.frame)];
+    }));
+
+    return { frames, swapped, relaid: layer.length !== container.children.length || layer.some((e, i) => container.children[i] !== e), light: element === undefined ? null : { opacity: element.style.opacity, filter: element.style.filter } };
 }
 
 const loaded = { characters, props };
@@ -243,6 +253,8 @@ for (const [name, [over, facts, options, place, tree]] of Object.entries(CASES))
         elements: desk.elements,
         two_d,
         three_d: threeD.frames,
+        swapped_3d: threeD.swapped,
+        relaid_3d: threeD.relaid,
         light: { two_d: light, three_d: threeD.light },
         ...swap,
         failed,

@@ -338,9 +338,9 @@ geometry the 2-D contract measures; and the fixed bone hierarchy `BONES` — `ro
 — `stand`, `step-left`, `step-right` (the walk's three phases, `frameDocument()`'s `phase` 0/1/2), `at-keyboard`,
 `asleep`, `raised-hand`, `head-in-hands`, `present` (the six of `DESK`, `empty-chair` drawing no body), `type-a`,
 `type-b` (A3's bob), `lean-back` (A4), `sway-l`, `sway-r` (A23), and `asleep-back`, the sleeper leaning back in its
-chair (§ 16.3) — and `CLIPS` names each § 6.2 form as a sequence of
+chair (§ 16.3), and the two of each work act's clip (`FLOOR.md § 6.9` item 6) — and `CLIPS` names each § 6.2 form as a sequence of
 pose names at `LOOP_FPS`: `walk: ['stand', 'step-left', 'stand', 'step-right']`, `work: ['type-a', 'type-b']`,
-`think: ['lean-back']`, `intern-type: ['sway-l', 'sway-r']`, a still pose a one-entry clip. The renderer turns
+`think: ['lean-back']`, the work acts' `read`, `search`, `consult` and `delegate`, `intern-type: ['sway-l', 'sway-r']`, a still pose a one-entry clip. The renderer turns
 `POSES` and `CLIPS` into clips that STEP — at any instant a character shows exactly one pose of its clip, never a blend of two (§ 3.5, the property; discrete keyframe tracks the starting point, to confirm in slice 3); the probe reads the tables.
 
 **How the parts are drawn — the property, and a starting point (M1, § 12 item 4).** The renderer
@@ -499,7 +499,7 @@ on a late resource and the frame count (§ 8 item 5). Built in slice 4 with the 
 | Row | Class | 3-D counterpart | Changed in the set? |
 |---|---|---|---|
 | A1 arrive, A2 depart (and the walk note's 6a turn-back, AT-D3-36) | edge | the `walk` clip stepping through the route's `walk` legs at `pointAt()`, standing on every other leg, heading per leg; the leaves two sliding boxes at `leafLevel()`; the call plate a pressed box; the cab interior behind the doorway as a dark box (the cab's own drawing stays the modal's); `turnRound()`'s legs are legs | no |
-| A3 work | held | `work` (`type-a`/`type-b`); blink = the face texture's two frames (open, closed) at the loop's cadence — `faceDocument()` takes `blink` | no |
+| A3 work | held | the clip of the desk's work act (`FLOOR.md § 6.9` item 6), `work` (`type-a`/`type-b`) for one that types; blink = the face texture's two frames (open, closed) at the loop's cadence — `faceDocument()` takes `blink` | no |
 | A4 think | held | `think` (`lean-back`), the same blink | no |
 | A5 tool-swap | edge | the screen texture cross-fades over 250 ms — two textures, opacity | no |
 | A6 idle | held | pose `asleep`: on its chair, slumped forward onto the desk or leaning back in the chair, the lean its own (§ 16.3); the three z's as **labels over the scene** (`CSS2DObject`s at `headClear()`'s point lifted by § 3.1's height rule), lit in turn as today's `sleepDocument` does — they are § 10.4 item 6's labels already | no |
@@ -1127,7 +1127,7 @@ on the last only when the operator has read the sandbox. Every slice: its plants
    with nothing to interpolate; the property § 3.5 asks — set, never accumulated — is held on the page by the browser
    leg's `clips` row (a long task between frames, the latest paint's instant) and under `node` by
    `TheThreeDFloorsClockIsSetNotAccumulatedTest`; (c) the held forms are keyed by the row (`clip-clock.js`'s
-   `HELD_FORMS`) and the body's pose is the world's (the scene's `DESK` pose): so A9 is the `present` pose under a `?`
+   `HELD_FORMS`), a working desk's clip by its work act (`formOf()`), and the body's pose is the world's (the scene's `DESK` pose): so A9 is the `present` pose under a `?`
    marker, as the 2-D floor draws it, not the raised hand the table above names; (d) the blink is shut on the last frame
    of every `BLINK_LOOP` (a loop length the clip's and the blink's least common multiple, so the offset spreads the blinks
    too), and A15's replay marker is a lit block swept across a bar at the screen's foot over `REPLAY_LOOP` — both chosen,

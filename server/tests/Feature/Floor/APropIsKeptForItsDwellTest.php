@@ -148,10 +148,24 @@ class APropIsKeptForItsDwellTest extends TestCase
         $list = $this->mutatedModules(['../floor3d/main.js', ' swapProps() {},', '']);
         $this->assertStringContainsString('swapProps is not a function', $this->probe([], $list, __DIR__.'/list-only-probe.mjs')['swapped']);
 
-        $world = $this->mutatedModules(['../floor3d/floor-paint.js', '                swapProps() {},', '']);
+        $world = $this->mutatedModules(['../floor3d/floor-paint.js', 'swapProps(changes) {', 'swap(changes) {']);
         $scene = $this->lastFloor($this->floorRun('scene_default'))['scene'];
         $legs = $this->probe(['scenes' => [['run' => 'scene_default', 'scene' => $scene]]], $world, __DIR__.'/context-restore-probe.mjs')['legs'];
         $this->assertStringContainsString('swapProps is not a function', implode("\n", $legs['swapped']));
+    }
+
+    public function test_red_the_3d_floors_swap_broken(): void
+    {
+        $scenes = ['scenes' => [['run' => 'scene_default', 'scene' => $this->lastFloor($this->floorRun('scene_default'))['scene']]]];
+
+        foreach ([
+            'the labels never told' => ['                    labels.swap(changes);', '', 'after a swap to the globe'],
+            'no frame asked for' => ["labels.swap(changes);\n                    wake();", 'labels.swap(changes);', '0 frames were drawn for a swap'],
+            'one before the kit has answered' => ["                    if (world === null) {\n                        return;\n                    }\n\n                    labels.swap", '                    labels.swap', 'properties of undefined'],
+        ] as $name => [$anchor, $replacement, $caught]) {
+            $dir = $this->mutatedModules(['../floor3d/floor-paint.js', $anchor, $replacement]);
+            $this->assertStringContainsString($caught, implode("\n", $this->probe($scenes, $dir, __DIR__.'/context-restore-probe.mjs')['legs']['swapped']), $name);
+        }
     }
 
     public function test_red_each_rule_broken(): void
