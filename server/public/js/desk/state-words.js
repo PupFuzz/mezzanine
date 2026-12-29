@@ -71,6 +71,9 @@ export const API_ERROR_PHRASE = Object.freeze({
     unrecognised: "this reporter did not recognise the harness's error member",
 });
 
+/** § 7.6's four `api_error_type` members an account causes: the agent stalls again until someone fixes the account. */
+export const ACCOUNT_ERRORS = Object.freeze(['authentication_failed', 'billing_error', 'account_on_hold', 'oauth_org_not_allowed']);
+
 /**
  * § 7.6's composed line, "published here ONCE": **API error — *the raw value* (*the phrase*)**.
  * An unrecognised value keeps its raw string with *(unrecognised)* in place of the phrase; a null

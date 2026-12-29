@@ -34,13 +34,7 @@ class BuildingFloorsController extends Controller
     {
         // A stored layout a later rule refuses (docs/design/FLOOR.md § 9 F17) still lets this page say so: every act
         // here amends that document, so none is offered, and the building layout editor is where it is repaired.
-        try {
-            $layout = Layouts::layout();
-            $unreadable = null;
-        } catch (InvalidBuildingLayout $e) {
-            $layout = null;
-            $unreadable = $e->getMessage();
-        }
+        [$layout, $unreadable] = Layouts::layoutOrRefusal();
 
         $live = Rooms::live();
         $themes = FloorThemes::current();

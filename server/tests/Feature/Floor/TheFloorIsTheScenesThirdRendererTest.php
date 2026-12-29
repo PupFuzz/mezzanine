@@ -172,6 +172,8 @@ class TheFloorIsTheScenesThirdRendererTest extends TestCase
             'an intern never lifted off the floor as it steps onto its seat' => ['../floor/floor-world.js',
                 'const lift = step ? seat.lift * Math.min(1, Math.max(0, (seat.front - along) / seat.front)) : 0;',
                 'const lift = 0;', 'steps', false],
+            'a padlock stood at its desk\'s corner, not over its own place' => ['../floor/floor-world.js',
+                'x: Math.min(e.x + e.w / 2, plan.x + plan.w), depth', 'x: plan.x + plan.w, depth', 'labels', false],
             'a couch not turned to its desk\'s seat facing' => ['../floor/floor-world.js',
                 '            d: plan.h / UNIT,
             turn,', '            d: plan.h / UNIT,
@@ -374,6 +376,9 @@ class TheFloorIsTheScenesThirdRendererTest extends TestCase
                 $scenes[] = ['run' => $run, 'i' => $i, 'walking' => $pick === 'walkers', 'scene' => $renders[$i]['frame']['scene']];
             }
         }
+
+        // no run holds a desk stuck on its account, whose padlock stands inside the desk where the pennant stands past it
+        $scenes[] = ['run' => 'stuck on the account', 'i' => 0, 'walking' => false, 'scene' => $this->stuckScene($dir)];
 
         return self::$scenes[$tree] = $scenes;
     }

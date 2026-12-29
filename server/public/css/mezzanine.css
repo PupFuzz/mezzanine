@@ -2616,7 +2616,7 @@ main > section.lobby {
  *
  * Under 700 px (`desk/roster.js`'s `NARROW_PX`) the page is one column a thumb works: the header on as few rows as its
  * words take, the drawing at a little over half the window, the roster down the page under it, and the agent card a sheet
- * from the window's foot. Every control is at least `--press` each way.
+ * from the window's foot. On the lobby and the floor pages every control is at least `--press` each way.
  */
 @media (max-width: 699.98px) {
     :root {

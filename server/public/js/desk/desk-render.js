@@ -52,11 +52,11 @@ import { rebuildSlots } from './intern-slots.js';
 import { ACTIVITY_STATES, BADGES, LINK_STATES } from '../wire/member-sets.js';
 import { NO_DATA_YET, UNTITLED } from '../wire/null-render.js';
 import { SEAT_CLOCK, derivationLagLine, pictureLagLine, seatClock } from '../wire/age-readout.js';
-import { isAsking } from '../wire/needs-person.js';
+import { isAsking, isStuck } from '../wire/needs-person.js';
 import { deskDrawsCharacter, taskBubble } from './task-bubble.js';
 import { DESK, THINKING, isThinking } from './desk-poses.js';
 import {
-    API_ERROR_PHRASE, DASH, GLANCE_LINE, GLANCE_NEVER_REPORTED, GLANCE_STATE, LABEL, UNKNOWN_REASON, UNRECOGNISED,
+    ACCOUNT_ERRORS, API_ERROR_PHRASE, DASH, GLANCE_LINE, GLANCE_NEVER_REPORTED, GLANCE_STATE, LABEL, UNKNOWN_REASON, UNRECOGNISED,
     apiErrorLine, blockedLine, chipOf, glanceReason, hourMinute, needsYouLine,
 } from './state-words.js';
 
@@ -418,6 +418,8 @@ export function deskModel(seat, ages, facts = {}, options = {}) {
         unconfirmed,
         // § 5.1's pennant: the seat waits on a person, whether or not its character is at the desk (`awayDesk()` keeps it).
         asking: !unconfirmed && isAsking(seat),
+        // § 5.1's padlock: the seat is stuck on its account, whether or not its character is at the desk.
+        account_stuck: !unconfirmed && isStuck(seat) && ACCOUNT_ERRORS.includes(seat.api_error_type),
         pose: desk.pose,
         glyph: recognised ? desk.glyph : `${UNRECOGNISED}: ${state}`,
         lighting: desk.lighting,
