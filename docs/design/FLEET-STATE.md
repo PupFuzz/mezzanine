@@ -2315,7 +2315,7 @@ CREATE TABLE feed_outbox (
 
 -- The long-term record `mezzanine:stats` keeps (§ 2.1). Every column is a sum, so an hour is its twelve
 -- buckets added up; a missing row inside the collected range is an agent that was away. What each column
--- counts is `plan-16028-stats.md § 4.3`'s.
+-- counts, and the bound that sizes it, is `plan-16028-stats.md § 4.3`'s.
 CREATE TABLE stats_5m (
   bucket_start       DATETIME     NOT NULL,              -- UTC, on a five-minute boundary
   seat_ref           INT UNSIGNED NOT NULL,
@@ -2324,7 +2324,7 @@ CREATE TABLE stats_5m (
   idle_ms            INT UNSIGNED NOT NULL DEFAULT 0,
   blocked_ms         INT UNSIGNED NOT NULL DEFAULT 0,
   stalled_ms         INT UNSIGNED NOT NULL DEFAULT 0,
-  helper_ms          INT UNSIGNED NOT NULL DEFAULT 0,    -- each helper's time, added up
+  helper_ms          BIGINT UNSIGNED NOT NULL DEFAULT 0, -- each helper's time, added up
   helpers_started    INT UNSIGNED NOT NULL DEFAULT 0,
   turns              INT UNSIGNED NOT NULL DEFAULT 0,
   turns_errored      INT UNSIGNED NOT NULL DEFAULT 0,
@@ -2347,7 +2347,7 @@ CREATE TABLE stats_dim_5m (
   dim           VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,   -- error, helper_type, model
   label         VARCHAR(48) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
   n             INT UNSIGNED NOT NULL DEFAULT 0,
-  ms            INT UNSIGNED NOT NULL DEFAULT 0,
+  ms            BIGINT UNSIGNED NOT NULL DEFAULT 0,      -- helpers' time, added up
   PRIMARY KEY (bucket_start, seat_ref, dim, label)
 ) ENGINE=InnoDB;
 

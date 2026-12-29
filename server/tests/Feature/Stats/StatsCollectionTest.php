@@ -256,6 +256,37 @@ class StatsCollectionTest extends SweepTestCase
         $this->assertSame([70_000], $this->column('turns'));
     }
 
+    public function test_an_hour_of_twelve_hundred_helpers_that_never_stop_is_written(): void
+    {
+        $this->deliverAndFoldNow([$this->event('turn.start', ['prompt_chars' => 4])]);
+
+        foreach (array_chunk(range(1, 1_200), 200) as $batch) {
+            $this->deliverAndFoldNow(array_map(fn (): array => $this->spawn($this->ulid()), $batch));
+        }
+
+        $this->minutes(66);
+        $this->collect();
+
+        // 1,200 hours, more than the 4,294,967,295 ms that four bytes hold.
+        $this->assertSame([4_320_000_000], $this->hour('stats_1h', 'helper_ms'));
+        $this->assertSame([4_320_000_000], $this->hour('stats_dim_1h', 'ms'));
+    }
+
+    public function test_a_bucket_of_fifteen_thousand_open_helpers_is_written(): void
+    {
+        $this->startHelper();
+        $columns = array_values(array_diff(DB::getSchemaBuilder()->getColumnListing('calls'), ['id', 'call_id']));
+        DB::statement(sprintf(
+            "INSERT INTO calls (call_id, `%1\$s`) SELECT LPAD(s.seq, 26, '0'), `%1\$s` FROM (SELECT * FROM calls LIMIT 1) c JOIN seq_2_to_15000 s",
+            implode('`, `', $columns),
+        ));
+        $this->advanceServerClock(360);
+        $this->collect();
+
+        $this->assertSame([4_500_000_000], $this->column('helper_ms'));
+        $this->assertSame([[1, 4_500_000_000]], $this->label('helper_type', 'coder'));
+    }
+
     public function test_no_text_of_an_agents_work_reaches_a_stats_table(): void
     {
         $call = $this->ulid();
@@ -446,6 +477,12 @@ class StatsCollectionTest extends SweepTestCase
     private function column(string $measure): array
     {
         return DB::table('stats_5m')->orderBy('bucket_start')->pluck($measure)->map(fn ($v) => (int) $v)->all();
+    }
+
+    /** @return list<int> one column of the 12:00 hour */
+    private function hour(string $table, string $column): array
+    {
+        return DB::table($table)->where('bucket_start', '2026-08-26 12:00:00')->pluck($column)->map(fn ($v) => (int) $v)->all();
     }
 
     /** @return list<array{int, int}> a label's `n` and `ms`, by bucket */

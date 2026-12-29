@@ -12,10 +12,13 @@ use Illuminate\Support\Facades\Schema;
  *
  * Every measure is a sum, so an hour is its twelve buckets added up. A bucket start is a UTC `DATETIME`
  * on its boundary. The keys lead with it, which is the order the purge deletes in and a chart reads in.
+ *
+ * A sum over its column's range fails the insert, and with it every later run. A time added up over helpers
+ * or asks has eight bytes; what bounds each four-byte column is in the plan's § 4.3.
  */
 return new class extends Migration
 {
-    private const TIMES = ['seen_ms', 'working_ms', 'idle_ms', 'blocked_ms', 'stalled_ms', 'helper_ms'];
+    private const TIMES = ['seen_ms', 'working_ms', 'idle_ms', 'blocked_ms', 'stalled_ms'];
 
     private const COUNTS = [
         'helpers_started', 'turns', 'turns_errored', 'tool_calls', 'tool_calls_failed', 'asks', 'asks_answered',
@@ -29,11 +32,16 @@ return new class extends Migration
                 $table->dateTime('bucket_start');
                 $table->unsignedInteger('seat_ref');
 
-                foreach ([...self::TIMES, ...self::COUNTS] as $column) {
+                foreach (self::TIMES as $column) {
                     $table->unsignedInteger($column)->default(0);
                 }
 
-                // Eight bytes: each wait is the agent's own figure, and four bytes hold only 49 days of them.
+                $table->unsignedBigInteger('helper_ms')->default(0);
+
+                foreach (self::COUNTS as $column) {
+                    $table->unsignedInteger($column)->default(0);
+                }
+
                 $table->unsignedBigInteger('ask_wait_ms')->default(0);
 
                 $table->primary(['bucket_start', 'seat_ref']);
@@ -49,7 +57,7 @@ return new class extends Migration
                 // differ only in case would be one key, and the second insert would fail.
                 $table->string('label', 48)->collation('utf8mb4_bin');
                 $table->unsignedInteger('n')->default(0);
-                $table->unsignedInteger('ms')->default(0);
+                $table->unsignedBigInteger('ms')->default(0);
 
                 $table->primary(['bucket_start', 'seat_ref', 'dim', 'label']);
             });

@@ -239,11 +239,24 @@ away or reporting off (`stale`, `offline`, `disabled`), or this server was recei
 fleet's charts draw the time agents were present and **no fleet-wide *away* band**: sizing one needs
 a count of the agents that should have been there at each moment, which the store does not hold.
 
-**Every column is a four-byte unsigned integer, except `ask_wait_ms`, which is eight.** The store runs in strict mode
-(`config/database.php`, `'strict' => true`), where a value over a column's range fails the insert.
-A two-byte count holds 65,535, and one arrival bucket after a few days' backlog can pass that, which
-would stop the collection on every run. `ask_wait_ms` adds up the agents' own figures, which the
-ingest does not check, and four bytes hold 49 days of them.
+**No value may overflow its column.** The store runs in strict mode (`config/database.php`,
+`'strict' => true`), where a value over a column's range fails the insert, and then every later run
+fails on the same stretch. So each column is sized for the most that the holder of one agent's token
+can send, and not for what a working agent does. **A time added up over helpers or over asks is an
+eight-byte unsigned integer; every other number is a four-byte one, which holds 4,294,967,295.**
+
+The ingest admits 20,000 events an agent in a fixed clock hour (`EVENT-SCHEMA.md` § 12.3). A batch is
+stamped a moment after it is counted, so the bounds below allow an hour two windows: 40,000 events.
+Each bound is for an hour, and a five-minute bucket holds no more. There is no day table.
+
+| Column | Bytes | The most one agent can put in an hour |
+|---|---|---|
+| `seen_ms`, `working_ms`, `idle_ms`, `blocked_ms`, `stalled_ms` | 4 | 3,600,000: pieces of the hour that do not overlap |
+| `helpers_started`, `turns`, `turns_errored`, `tool_calls`, `tool_calls_failed`, `asks`, `asks_answered`, `compactions`, `sessions_started`, `late_events` | 4 | 40,000: an event adds at most one to each |
+| `n` of a breakdown (§ 4.4) | 4 | 40,000: an event adds one, to one label |
+| `collected_ms` of `stats_coverage_5m` | 4 | 300,000: the bucket's own length; it has no hourly table |
+| `helper_ms`, and `ms` of a breakdown | 8 | about 2.9 × 10¹¹: a helper counts for at most 60 minutes, so those of one hour were opened in it or in the hour before, by at most 80,000 events, and each adds at most 3,600,000. Four bytes hold 1,193 helpers for an hour, or 14,316 for a five-minute bucket |
+| `ask_wait_ms` | 8 | about 4 × 10¹⁴: 40,000 answers of at most ten digits each. The ingest does not check the agent's figure, and four bytes hold 49 days in all |
 
 **Present time — the transitions, and one condition.** A state lasts from one transition's `at` to
 the next; rows with an equal `at` are taken in `id` order. One condition applies on top, to state
@@ -275,7 +288,7 @@ descriptor, prompt length or session id. The agent is its `seat_ref`.
 ### 4.4 The breakdown table
 
 `stats_dim_5m` and `stats_dim_1h`, primary key `(bucket_start, seat_ref, dim, label)`, with two
-additive columns, `n` (a count) and `ms` (a time).
+additive columns, `n` (a count, four bytes) and `ms` (a time, eight bytes; § 4.3 bounds both).
 
 | `dim` | `label` | `n` | `ms` | In the first build |
 |---|---|---|---|---|
@@ -1100,6 +1113,7 @@ Each new check is seen failing once on a planted defect before it is trusted.
 | A held-back purge is counted | the position ten days old with 20-day-old rows: `purge_backlog_rows` counts them, and `fleet.stats` is `stalled` | count the backlog against the clamped boundary |
 | The event-derived tables purge together | same set-up: no row of `sessions`, `attention_requests` or `intern_species` newer than that instant is deleted, and no `calls` row whose `closed_received_at` is after it | clamp only the tables the job reads |
 | A count cannot stop the collection | one bucket holding 70,000 late events is written | a two-byte column |
+| A time added up over helpers cannot stop the collection | an hour of 1,200 helpers that never stop, and a five-minute bucket of 15,000, are written | four bytes for `helper_ms` or `ms` in any one of the four tables |
 | A stopped job is said in words | the last finished run 20 minutes old: the health line (PR 1) and the page model (PR 3) yield the problem line with the time | a threshold of a day |
 | A limit bites | a `5m` request for 8 days is `422` naming the limit | no limit |
 | Stats are not readable with a feed token, nor before the second factor | the three refusals of `AT-D2-19`'s shape against `/api/stats/series` | put the route in the `fleet.read` group |
