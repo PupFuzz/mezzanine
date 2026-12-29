@@ -2345,7 +2345,7 @@ CREATE TABLE stats_dim_5m (
   bucket_start  DATETIME     NOT NULL,
   seat_ref      INT UNSIGNED NOT NULL,
   dim           VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,   -- error, helper_type, model
-  label         VARCHAR(48) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,   -- at most 20 of `model` an agent-hour, then `other`
+  label         VARCHAR(48) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,   -- at most 20 of `model` and 20 of `helper_type` an agent-hour, then `other`
   n             INT UNSIGNED NOT NULL DEFAULT 0,
   ms            BIGINT UNSIGNED NOT NULL DEFAULT 0,      -- helpers' time, added up
   PRIMARY KEY (bucket_start, seat_ref, dim, label)
