@@ -93,6 +93,7 @@ import { buildFleetJoin, buildJoin } from './coord-join.js';
 import { LIVE, feedStatus, statusStrip } from './status-strip.js';
 import { failureRender } from '../wire/failure-render.js';
 import { buildScene, threshold } from './scene.js';
+import { burstsOverDesks } from './burst.js';
 import { EffectsInFlight, awayDesk, walkSide } from './in-flight.js';
 import { bringIntoView, createCamera, fit, frameOn, glideMs, heldCameraActs, uncover } from '../wire/camera.js';
 import { TilesetLoader, namedTilesets } from './tileset.js';
@@ -852,13 +853,14 @@ export class FloorScreen {
         // § 6.6 item 4's *The chat*: two idle walkers at one corner's tables chat, read each render as `busy` is.
         const inFlight = this.#inFlight.current(now);
         const chats = plain.snack?.chats(inFlight) ?? new Map();
-        const current = inFlight.map((fx) => (fx.animation_id === 'A10' && typeof fx.intern_key === 'string'
+        const held = inFlight.map((fx) => (fx.animation_id === 'A10' && typeof fx.intern_key === 'string'
             ? Object.freeze({ ...fx, held_activity: heldOf(fx) })
             : fx.animation_id === 'A25'
                 ? Object.freeze({ ...fx, ...(fx.leg_kind === 'snack' && walkers.get(fx.walker_key)?.busy === true ? plain.snack.thoughts(fx) : NO_THOUGHTS), chats: chats.get(fx.walker_key) ?? [] })
                 : fx.animation_id === 'A26'
                     ? Object.freeze({ ...fx, ...(fx.leg_kind === 'restroom' ? plain.restroom.thoughts(fx) : NO_THOUGHTS) })
                     : fx));
+        const current = burstsOverDesks(held, plain.desks, this.#sceneInput.box, this.#sceneInput.character);
         // card#12786: each restroom door's leaf and field at this instant, in frames from `doors_at` — the painter's.
         const doorsNow = this.#inFlight.restroomDoors(now);
         const closed = Object.freeze({ leaf: Object.freeze([]), occupied: Object.freeze([]), level: 0, occupied_now: false });
