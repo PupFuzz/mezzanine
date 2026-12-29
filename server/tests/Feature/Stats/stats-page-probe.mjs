@@ -3,7 +3,7 @@
 // `{"ids": [...], "hidden": [...], "box": <the furniture box>, "search": <the address's query>, "now": <ms>,
 //   "answers": [{"on": <text its URL holds>, "status": n, "body": {...}, "wait": <ms>}], "steps": [<step>]}`; the last answer
 // that matches a URL is given. A step is `{"press": [<id>, <a button's words>|null]}`, `{"tick": <agent's name>}`,
-// `{"point": <x>}`, `{"back": <query>}` or `{"answers": [...]}`, which puts more in front. stdout: a reading of the page
+// `{"point": <x>}`, `{"leave": <a mouse's or a pen's>}`, `{"tap": <x>}`, `{"back": <query>}` or `{"answers": [...]}`, which puts more in front. stdout: a reading of the page
 // after its start and after each step: what each written element says while it shows, the addresses put in the bar, and
 // the reads made. A step's reads have ended by its reading, a waiting one included.
 import { readFileSync } from 'node:fs';
@@ -27,8 +27,8 @@ class Part extends Element {
     /** The words of an element and of all it holds. */
     words() { return [this.textContent, ...this.children.map((child) => child.words())].filter((text) => text !== '').join(' '); }
 
-    /** An event on it, of a pointer `x` across. */
-    fire(type, x = 0) { for (const fn of this.listeners?.[type] ?? []) { fn({ type, clientX: x }); } }
+    /** An event on it, of a pointer `x` across: a mouse's, or the kind named. */
+    fire(type, x = 0, pointerType = 'mouse') { for (const fn of this.listeners?.[type] ?? []) { fn({ type, clientX: x, pointerType }); } }
 }
 
 const page = new Map(ids.map((id) => [id, new Part(id)]));
@@ -102,6 +102,9 @@ const ACTS = {
         box.fire('change');
     },
     point: (x) => page.get('stats-chart').fire('pointermove', x),
+    leave: (kind) => page.get('stats-chart').fire('pointerleave', 0, kind),
+    // What a browser sends for a finger put down and lifted.
+    tap: (x) => ['pointerdown', 'pointerup', 'pointerleave'].forEach((type) => page.get('stats-chart').fire(type, x, 'touch')),
     back: (query) => { window.location.search = query; listening.popstate(); },
     answers: (more) => answers.push(...more),
 };
