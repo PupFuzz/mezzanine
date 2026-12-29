@@ -119,22 +119,33 @@ class ATurnThatFinishesBurstsOnceTest extends TestCase
         return $fired === $want ? [] : ['A27 fired at '.json_encode($fired).', not '.json_encode($want)];
     }
 
-    /** @return list<string> every way the floor's own burst departs from § 12's length and the desk it stands over */
-    private function lifeDefects(array $result, bool $still): array
+    /** @return list<array<string, mixed>> the bursts a scene carries */
+    private function burstsIn(?array $scene): array
+    {
+        return array_values(array_filter($scene['effects'] ?? [], static fn (array $e): bool => $e['animation_id'] === 'A27'));
+    }
+
+    /** § 12's *Finish burst*, in loop frames. */
+    private function lengthInFrames(): int
     {
         $this->assertSame(1, preg_match('/^\| \*\*Finish burst\*\* \| \*\*(\d+)\*\* loop frames/m', $this->floorMd(), $m), '§ 12\'s *Finish burst* row is not in the form this test reads');
 
-        $frames = (int) $m[1];
+        return (int) $m[1];
+    }
+
+    /** @return list<string> every way the floor's own burst departs from § 12's length and the desk it stands over */
+    private function lifeDefects(array $result, bool $still): array
+    {
+        $frames = $this->lengthInFrames();
         $end = self::ENDED_AT + $frames * 250;
         $defects = [];
         $drawn = 0;
-        $ended = false;
 
         foreach ($result['floor_renders'] as $render) {
             $scene = $render['frame']['scene'] ?? null;
-            $bursts = array_values(array_filter($scene['effects'] ?? [], static fn (array $e): bool => $e['animation_id'] === 'A27'));
+            $bursts = $this->burstsIn($scene);
+            $drawn += count($bursts);
             $due = $render['at'] > self::ENDED_AT && $render['at'] < $end ? 1 : 0;
-            $ended = $ended || $render['at'] === $end;
 
             // The instant the delta lands holds the frame before it as well as its own.
             if ($render['at'] !== self::ENDED_AT && count($bursts) !== $due) {
@@ -142,21 +153,35 @@ class ATurnThatFinishesBurstsOnceTest extends TestCase
             }
 
             foreach ($bursts as $fx) {
-                $drawn++;
-                $desk = $this->deskOf($scene, 'aimla-impl-1')['box'];
-
-                if ([$fx['frames'], $fx['still_frames']] !== ($still ? [0, $frames] : [$frames, 0])) {
-                    $defects[] = "at {$render['at']} ms the burst moves for {$fx['frames']} frames and stands for {$fx['still_frames']}";
-                }
-
-                if ($fx['at']['x'] < $desk['x'] || $fx['at']['x'] > $desk['x'] + $desk['w'] || $fx['at']['y'] < $desk['y'] || $fx['at']['y'] > $desk['y'] + $desk['h']) {
-                    $defects[] = 'the burst is not over its desk: '.json_encode([$fx['at'], $desk]);
-                }
+                $defects = [...$defects, ...$this->effectDefects($fx, $this->deskOf($scene, 'aimla-impl-1')['box'], $still ? [0, $frames] : [$frames, 0])];
             }
         }
 
-        if ($drawn < 2 || ! $ended) {
-            $defects[] = "{$drawn} frames drew the burst, and ".($ended ? 'one' : 'none')." repainted the floor at its end, {$end} ms";
+        if ($drawn < 2) {
+            $defects[] = "{$drawn} frames drew the burst, too few to see it held";
+        }
+
+        if (! in_array($end, array_column($result['floor_renders'], 'at'), true)) {
+            $defects[] = "nothing repainted the floor at the burst's end, {$end} ms";
+        }
+
+        return $defects;
+    }
+
+    /**
+     * @param  array{int, int}  $lengths  the frames it moves for, and the frames it stands for
+     * @return list<string> how one burst effect departs from its form and its desk
+     */
+    private function effectDefects(array $fx, array $desk, array $lengths): array
+    {
+        $defects = [];
+
+        if ([$fx['frames'], $fx['still_frames']] !== $lengths) {
+            $defects[] = "the burst moves for {$fx['frames']} frames and stands for {$fx['still_frames']}";
+        }
+
+        if (! $this->inside($fx['at'] + ['w' => 0, 'h' => 0], $desk)) {
+            $defects[] = 'the burst is not over its desk: '.json_encode([$fx['at'], $desk]);
         }
 
         return $defects;
@@ -165,62 +190,78 @@ class ATurnThatFinishesBurstsOnceTest extends TestCase
     /** @return list<string> every way either floor's drawing of the run's burst departs from the row */
     private function drawingDefects(array $result, bool $still, ?string $dir = null): array
     {
-        $scenes = [];
-
-        foreach ($result['floor_renders'] as $render) {
-            if (($render['frame']['scene'] ?? null) !== null && $render['at'] >= self::ENDED_AT && $render['at'] <= 3500) {
-                $scenes[] = ['at' => $render['at'], 'scene' => $render['frame']['scene']];
-            }
-        }
-
+        $scenes = $this->scenesRoundTheBurst($result);
         $read = $this->probe(['scenes' => $scenes], $dir, self::PROBE);
         $defects = [];
-        $nodes = [];
         $shown = 0;
 
         foreach ($scenes as $i => ['at' => $at, 'scene' => $scene]) {
-            $due = count(array_filter($scene['effects'], static fn (array $e): bool => $e['animation_id'] === 'A27'));
+            $due = count($this->burstsIn($scene));
             $shown += $due;
-
-            foreach (['2-D' => $read['two_d'][$i], '3-D' => $read['three_d'][$i]['bursts']] as $floor => $bursts) {
-                if (count($bursts) !== $due) {
-                    $defects[] = "at {$at} ms the {$floor} floor draws ".count($bursts)." bursts, not {$due}";
-                }
-
-                foreach ($bursts as $b) {
-                    if ([$b['class'], $b['stars'], $b['pieces'] > 0] !== ($still ? ['finish-burst', 1, false] : ['finish-burst moving', 1, true])) {
-                        $defects[] = "at {$at} ms the {$floor} burst is `{$b['class']}`, {$b['stars']} stars and {$b['pieces']} pieces";
-                    }
-                }
-            }
-
-            foreach ($read['two_d'][$i] as $b) {
-                if ($b['from'] !== [$still ? null : $b['began']]) {
-                    $defects[] = "at {$at} ms the 2-D burst plays from ".json_encode($b['from']).", not from its start, {$b['began']} ms";
-                }
-            }
-
-            if ($read['three_d'][$i]['kept'] !== ['name']) {
-                $defects[] = "at {$at} ms the overlap cull keeps ".json_encode($read['three_d'][$i]['kept']).' where it keeps a name';
-            }
-
-            foreach ($read['three_d'][$i]['bursts'] as $b) {
-                $nodes[] = $b['node'];
-
-                if ($b['hidden'] !== 'true' || $b['desk'] !== 'aimla-impl-1') {
-                    $defects[] = "at {$at} ms the 3-D burst over {$b['desk']} is in the accessibility tree, or over another desk";
-                }
-
-                if ($b['culled']) {
-                    $defects[] = "at {$at} ms the overlap cull took the 3-D burst";
-                }
-            }
+            $found = [
+                ...$this->formDefects('2-D', $read['two_d'][$i], $due, $still),
+                ...$this->formDefects('3-D', $read['three_d'][$i]['bursts'], $due, $still),
+                ...$this->startDefects($read['two_d'][$i], $still),
+                ...$this->labelDefects($read['three_d'][$i]),
+            ];
+            $defects = [...$defects, ...array_map(static fn (string $d): string => "at {$at} ms {$d}", $found)];
         }
 
         $this->assertGreaterThan(1, $shown, 'fewer than two scenes drew the burst — its repaint was not read');
 
-        if (count(array_unique($nodes)) !== 1) {
-            $defects[] = 'the 3-D burst is '.count(array_unique($nodes)).' elements over its life, not one';
+        $elements = count(array_unique(array_column(array_merge(...array_column($read['three_d'], 'bursts')), 'node')));
+
+        return $elements === 1 ? $defects : [...$defects, "the 3-D burst is {$elements} elements over its life, not one"];
+    }
+
+    /** @return list<array{at: int, scene: array<string, mixed>}> the scenes drawn from the turn's end until the burst is long gone */
+    private function scenesRoundTheBurst(array $result): array
+    {
+        $drawn = array_filter($result['floor_renders'], static fn (array $r): bool => isset($r['frame']['scene']) && $r['at'] >= self::ENDED_AT && $r['at'] <= 3500);
+
+        return array_values(array_map(static fn (array $r): array => ['at' => $r['at'], 'scene' => $r['frame']['scene']], $drawn));
+    }
+
+    /** @return list<string> how one floor's bursts depart from the `$due` the scene carries, and from their shapes */
+    private function formDefects(string $floor, array $bursts, int $due, bool $still): array
+    {
+        $defects = count($bursts) === $due ? [] : ["the {$floor} floor draws ".count($bursts)." bursts, not {$due}"];
+        $form = $still ? ['finish-burst', 1, false] : ['finish-burst moving', 1, true];
+
+        foreach ($bursts as $b) {
+            if ([$b['class'], $b['stars'], $b['pieces'] > 0] !== $form) {
+                $defects[] = "the {$floor} burst is `{$b['class']}`, {$b['stars']} stars and {$b['pieces']} pieces";
+            }
+        }
+
+        return $defects;
+    }
+
+    /** @return list<string> every 2-D burst that plays from another instant than its start; a still one plays from none */
+    private function startDefects(array $bursts, bool $still): array
+    {
+        $defects = [];
+
+        foreach ($bursts as $b) {
+            if ($b['from'] !== [$still ? null : $b['began']]) {
+                $defects[] = 'the 2-D burst plays from '.json_encode($b['from']).", not from its start, {$b['began']} ms";
+            }
+        }
+
+        return $defects;
+    }
+
+    /** @return list<string> how a scene's 3-D labels depart from a burst that is a drawing over its desk and hides no words */
+    private function labelDefects(array $read): array
+    {
+        $defects = $read['kept'] === ['name'] ? [] : ['the overlap cull keeps '.json_encode($read['kept']).' where it keeps a name'];
+
+        foreach ($read['bursts'] as $b) {
+            $label = ['hidden' => $b['hidden'], 'desk' => $b['desk'], 'culled' => $b['culled']];
+
+            if ($label !== ['hidden' => 'true', 'desk' => 'aimla-impl-1', 'culled' => false]) {
+                $defects[] = 'the 3-D burst is '.json_encode($label);
+            }
         }
 
         return $defects;
