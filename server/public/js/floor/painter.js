@@ -299,6 +299,8 @@ export function createPainter({ characters, props = null, themes = {}, failed, s
     // its walk leg's span in effect time against its pinned origin; a held loop has none and steps every tick — never a
     // copy of the URIs on the element: a frame is kilobytes, and a tick would parse every one of them.
     let stepping = [];
+    // Each desk's act slot (§ 6.9) as this paint drew it, by the desk's key: what `swapProps()` draws another prop into.
+    let actSlots = new Map();
 
     // card#12451: each intern's A24 laptop fade in flight this paint, by intern key — the stool the desk draws reads it.
     let laptopFades = new Map();
@@ -449,6 +451,33 @@ export function createPainter({ characters, props = null, themes = {}, failed, s
 
         return propFrames.get(e.prop);
     };
+
+    /** A desk prop drawn into `g`, moving only beside a character this paint drew (`sat`): its image, or `null` for no drawing. */
+    const standProp = (g, e, sat, seatId) => {
+        const drawn = propArt(e);
+
+        return drawn === null ? null : heldArt(g, drawn, { ...e, overdraw: e, animation: sat ? e.animation : null }, 'prop', seatId);
+    };
+
+    /** A desk's act slot, drawn empty for an act with no prop. */
+    const drawAct = (slot, e) => {
+        slot.image = e.prop === null ? null : standProp(slot.node, e, slot.sat, slot.seat_id);
+    };
+
+    /**
+     * Another prop in the act slot of desks the last paint drew (§ 6.9): the one that stood there leaves the loop with its
+     * image, and the new one joins the loop already running. Nothing else in the drawing is touched — a paint would build
+     * all of it again and start the loop over.
+     */
+    function swapProps(changes) {
+        for (const { key, element } of changes) {
+            const slot = actSlots.get(key);
+
+            stepping = stepping.filter(([el]) => el !== slot.image);
+            slot.node.replaceChildren();
+            drawAct(slot, element);
+        }
+    }
 
     /** The frames of every intern this paint did not draw, dropped — after its desks and its walkers are painted. */
     const evictInterns = () => {
@@ -604,15 +633,15 @@ export function createPainter({ characters, props = null, themes = {}, failed, s
 
                     break;
                 }
-                case 'prop': {
-                    const drawn = propArt(e);
-
-                    if (drawn !== null) {
-                        heldArt(g, drawn, { ...e, overdraw: e, animation: sat ? e.animation : null }, 'prop', desk.seat_id);
+                case 'prop':
+                    if (e.member === 'act') {
+                        actSlots.set(desk.key, { node: node('g', {}, g), image: null, seat_id: desk.seat_id, sat });
+                        drawAct(actSlots.get(desk.key), e);
+                    } else {
+                        standProp(g, e, sat, desk.seat_id);
                     }
 
                     break;
-                }
                 case 'gauge-bar':
                     node('rect', { x: e.x, y: e.y, width: e.w, height: e.h, class: 'gauge-track' }, g);
                     node('rect', { x: e.x, y: e.y, width: e.w * (e.pct / 100), height: e.h, class: 'gauge-fill' }, g);
@@ -1608,6 +1637,7 @@ export function createPainter({ characters, props = null, themes = {}, failed, s
 
         drawnInterns = new Set();
         stepping = [];
+        actSlots = new Map();
         laptopFades = new Map(scene.effects.filter((fx) => fx.animation_id === 'A24' && fx.frames > 0 && typeof fx.intern_key === 'string')
             .map((fx) => [fx.intern_key, fx]));
 
@@ -1696,11 +1726,10 @@ export function createPainter({ characters, props = null, themes = {}, failed, s
         // offset it was pushed with: the seat's own for a held loop, 0 for a walk. The loop is `uris[loopFrom ..]`
         // (§ 10.4 item 4), so the still never steps. A walker strides only inside its walk legs and stands at its phase-0
         // frame outside them, its time `performance.now() − began` — the origin its pinned animations read.
-        const moving = stepping;
         const walking = walkers.length > 0;
         const interval = scene.desks.map((d) => [d.held, d.interns_held]).flat().find((h) => h?.motion)?.frame_interval_ms ?? (walking ? 1000 / scene.loop_fps : null);
 
-        if ((moving.length > 0 || walking) && interval !== null) {
+        if ((stepping.length > 0 || walking) && interval !== null) {
             let tick = 0;
 
             loop = setInterval(() => {
@@ -1708,7 +1737,7 @@ export function createPainter({ characters, props = null, themes = {}, failed, s
 
                 const now = performance.now();
 
-                for (const [el, uris, loopFrom, offset, window = null] of moving) {
+                for (const [el, uris, loopFrom, offset, window = null] of stepping) {
                     if (window !== null && !strides(window, now)) {
                         el.setAttribute('href', uris[loopFrom]);
 
@@ -1817,6 +1846,7 @@ export function createPainter({ characters, props = null, themes = {}, failed, s
 
     return {
         paint,
+        swapProps,
         refresh,
         view,
         paintCab,

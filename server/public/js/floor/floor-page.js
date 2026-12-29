@@ -16,8 +16,9 @@
  *    `moved(camera, led)` with every camera it shows itself, `null` where the view is no scene rect at a zoom; `led` is
  *    whether the view went to where the keyboard's focus did, and not where the viewer moved it.
  *  · `create(art, hooks)`, called once the art modules have answered (`loadArt()`) — the drawing, `{ paint(scene,
- *    camera), refresh(view), paintCab(host, ride), cabTheme(dialog) }`, over `hooks` `{ failed, select, link, ride, rideNow,
- *    clock }` — `link(seatId)` the desk's drill-down URL on this route, for a renderer that writes its desks as links;
+ *    camera), swapProps(changes), refresh(view), paintCab(host, ride), cabTheme(dialog) }`, over `hooks` `{ failed, select,
+ *    link, ride, rideNow, clock }` — `swapProps()` puts another prop on desks the last paint drew, with no paint between (each
+ *    `{ key, element }`, a work act's: § 6.9), and a renderer that draws no act does nothing; `link(seatId)` the desk's drill-down URL on this route, for a renderer that writes its desks as links;
  *    `rideNow()` the ride at this instant or `null`, for a renderer that steps the ride's leaves itself: the ride's clock
  *    can start again after a paint (§ 4.5's arrival), which the painted scene's `ride` does not see.
  * `route` is `'2d'` or `'3d'`: the URL shape the page reads and writes (§ 4.4; the 3-D floor's segment follows the
@@ -651,6 +652,8 @@ export function startFloorPage(document, window, { renderer, route }) {
         // § 6.2's walk note item 4: a walk's last frame is a paint-only refresh on the browser's timer — it reaches
         // `paint` and never `screen.render()`, so it drains nothing and writes no animation-log row.
         timers,
+        // § 6.9: a work act's prop at the end of its dwell — into the drawing as it stands, and never a paint.
+        swapProps: (changes) => drawing.swapProps(changes),
         // card#12987: a ride's press-time fetch for the view behind the cab's doors asks for a render as it lands.
         wake: requestRender,
     });

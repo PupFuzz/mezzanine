@@ -5,7 +5,7 @@ namespace Tests\Feature\Floor;
 use Tests\TestCase;
 
 /**
- * `docs/design/FLOOR.md` § 6.2's A28 (AT-D3-40): an agent whose arrival or departure the lobby applied crosses the room as
+ * `docs/design/FLOOR.md` § 6.2's A28 (AT-D3-41): an agent whose arrival or departure the lobby applied crosses the room as
  * its own creature, once, and nobody else does. The walks are read off `fx-lobby-walk`'s runs through the shipped lobby
  * screen, and their drawing through the shipped painter over a fake page.
  */

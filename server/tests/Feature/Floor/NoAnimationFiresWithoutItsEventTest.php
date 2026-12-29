@@ -276,10 +276,10 @@ class NoAnimationFiresWithoutItsEventTest extends TestCase
         // therefore reach for the quantity: a *busier seats type faster* edit divides the row's fixed
         // interval by this desk's own `open_calls`.
         $faster = $this->plantedDesk(
-            'const held = heldId === null ? null : heldRendering(heldId, permitted, options.reduce === true);',
+            'const held = heldId === null ? null : heldRendering(heldId, permitted && act !== \'question\', options.reduce === true);',
             <<<'JS'
             const held = heldId === null ? null : (() => {
-                    const drawn = heldRendering(heldId, permitted, options.reduce === true);
+                    const drawn = heldRendering(heldId, permitted && act !== 'question', options.reduce === true);
 
                     return drawn.frame_interval_ms === null ? drawn : {
                         ...drawn,

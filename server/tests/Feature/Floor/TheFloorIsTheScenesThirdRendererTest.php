@@ -176,6 +176,8 @@ class TheFloorIsTheScenesThirdRendererTest extends TestCase
                 'const lift = 0;', 'steps', false],
             'a padlock stood at its desk\'s corner, not over its own place' => ['../floor/floor-world.js',
                 'x: Math.min(e.x + e.w / 2, plan.x + plan.w), depth', 'x: plan.x + plan.w, depth', 'labels', false],
+            'a work act\'s prop labelled, the 2-D floor\'s alone' => ['../floor/floor-world.js',
+                ".filter((prop) => prop.member !== 'act')", '', 'labels', false],
             'a couch not turned to its desk\'s seat facing' => ['../floor/floor-world.js',
                 '            d: plan.h / UNIT,
             turn,', '            d: plan.h / UNIT,
