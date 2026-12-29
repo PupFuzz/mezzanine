@@ -4038,14 +4038,14 @@ worst = subprocess.run(
     ["node", "-e",
      "const m=require(process.argv[1]);const MAX=Number.MAX_SAFE_INTEGER;"
      "const preds={};for(const p of ['descriptor_allowlisted',"
-     "'clear_reap_by_session_end','agent_scope_subagent','bash_description_present'])"
+     "'clear_reap_by_session_end','agent_scope_subagent','bash_description_present','prompt_from_harness'])"
      "preds[p]={true:MAX,false:MAX};"
      "const st={};for(const c of m.SELFTEST_CHECKS) st[c]='fail';"
      "console.log(JSON.stringify({p:JSON.stringify(preds).length,s:JSON.stringify(st).length}));",
      str(REPORTER)], capture_output=True, text=True, cwd=str(HERE))
 w = json.loads(worst.stdout)
-eq(f"`predicates` at its worst case is D1's derived 308 B, under the 512 B cap ({w['p']} B)",
-   (308, True), (w["p"], w["p"] <= 512))
+eq(f"`predicates` at its worst case is D1's derived 381 B, under the 512 B cap ({w['p']} B)",
+   (381, True), (w["p"], w["p"] <= 512))
 # D1 § 6.14 derives the `selftest` worst case over its member table; the figure is READ from there,
 # so a check added to the reporter and not to the table (or the reverse) reds here.
 _d1 = (HERE.parent / "docs/design/EVENT-SCHEMA.md").read_text(encoding="utf-8")
@@ -4334,7 +4334,7 @@ eq("CONTROL: a member the reporter DOES know passes through verbatim", "fork",
 eq("  … with no coercion counted, so the check measures coercion and not blanket rewriting",
    None, s18c.counters().get("enum_value_unknown.session.start.source"))
 
-# The Notification gate — the one carve-out, and the reason `blocked` is not minted for
+# The Notification gate — one of two carve-outs, and the reason `blocked` is not minted for
 # `auth_success`. An unconditional emission would put every seat into a false *blocked*.
 s12 = seat("notification")
 hook(s12, "Notification", {"session_id": SID, "hook_event_name": "Notification",
@@ -4465,6 +4465,281 @@ res12w = [e for e in s12w.events() if e["kind"] == "attention.resolved"]
 eq("  … and the wait still has its observed exit: the human's prompt resolves it, two hours late",
    [("human_input", True)],
    [(e["data"]["resolution"], e["data"]["waited_ms"] >= 2 * 3600 * 1000) for e in res12w])
+
+
+print("\n== 14b. A WAIT FOR A PERSON ENDS WHEN EVERY AGENT THAT COULD HAVE ASKED HAS MOVED ON (§ 6.13) ==")
+# Every step is a hook process of its own, a second after the one before, so what a case asserts went through the
+# index journal and not through one process's memory. A case reads `log`: each attention event, and each prompt's
+# `turn.start`, under the step that emitted it. A step that emitted neither leaves no entry, so an early or a
+# missing end reds the case by the step it happened at.
+class Waiting:
+    def __init__(self, name: str):
+        self.s, self.at, self.log, self.ids, self.read = seat(f"wait-{name}"), rig_clock_ms(), [], [], 0
+
+    def fire(self, step: str, hook_name: str, sid: str = SID, **p) -> None:
+        self.at += 1000
+        r = hook(self.s, hook_name, {"session_id": sid, "hook_event_name": hook_name, "prompt_id": "p1",
+                                     "cwd": "/home/agent/mezzanine", **p}, FLEET_REPORTER_NOW_MS=self.at)
+        if (r.returncode, r.stdout, r.stderr) != (0, "", ""):
+            self.log.append(f"{step}: HOOK exit {r.returncode}, printed {r.stdout!r} {r.stderr!r}")
+        self.note(step)
+
+    def note(self, step: str) -> None:
+        ev = self.s.events()
+        for e in ev[self.read:]:
+            d = e["data"]
+            if e["kind"] == "turn.start":
+                self.log.append(f"{step}: turn.start")
+            elif e["kind"].startswith("attention."):
+                if d["request_id"] not in self.ids:
+                    self.ids.append(d["request_id"])
+                what = "asks" if e["kind"] == "attention.request" else f"{d['resolution']} by {d['resolution_source']}"
+                self.log.append(f"{step}: #{self.ids.index(d['request_id']) + 1} {what}")
+        self.read = len(ev)
+
+    def opens(self, call: str, by=None, *, tool: str = "Bash", sid: str = SID) -> None:
+        self.fire(f"{call} opens", "PreToolUse", sid, tool_name=tool, tool_use_id=call, tool_input={"command": "x"},
+                  **({"agent_id": by} if by else {}))
+
+    def closes(self, call: str, by=None, *, sid: str = SID, response=None, **failure) -> None:
+        self.fire(f"{call} closes", "PostToolUseFailure" if failure else "PostToolUse", sid, tool_name="Bash", tool_use_id=call,
+                  tool_input={"command": "x"}, **({"agent_id": by} if by else {}), **(failure or {"tool_response": response or {}}))
+
+    def launches(self, call: str, helper: str) -> None:
+        """The dispatch tool returning as soon as its background helper has started."""
+        self.closes(call, response={"status": "async_launched", "agentId": helper})
+
+    def helpers(self, *names: str) -> None:
+        for h in names:
+            self.opens(f"launch-{h}", tool="Agent")
+            self.launches(f"launch-{h}", h)
+
+    def asks(self, kind: str = "permission_prompt", *, sid: str = SID, **p) -> None:
+        self.fire("ask", "Notification", sid, notification_type=kind, message="m", **p)
+
+    def prompt(self, text: str, *, sid: str = SID) -> None:
+        self.fire("prompt", "UserPromptSubmit", sid, prompt=text)
+
+    def helper_starts(self, h: str) -> None:
+        self.fire(f"{h} starts", "SubagentStart", agent_id=h, agent_type="x")
+
+    def helper_stops(self, h: str) -> None:
+        self.fire(f"{h} stops", "SubagentStop", agent_id=h, agent_type="x", background_tasks=[])
+
+    def turn_ends(self, *still_out: str, hook_name: str = "Stop", **p) -> None:
+        self.fire("turn ends", hook_name, background_tasks=[{"id": h} for h in still_out], **p)
+
+    def session(self, source: str, sid: str) -> None:
+        self.fire(f"session {source}", "SessionStart", sid, source=source)
+
+    def counts(self) -> dict:
+        return {k: v for k, v in sorted(self.s.counters().items()) if k.startswith(("attention_", "prompt_harness_kind."))}
+
+
+SID_2 = "11111111-2222-4333-8444-0000000000b2"
+ASKED = {"attention_request_agent_unnamed": 1}
+TYPED = ["prompt: #1 human_input by user_prompt_submit", "prompt: turn.start"]
+
+# ── Which agents hold a wait up (§ 6.13) ──
+w = Waiting("one-command")
+w.opens("a"); before = w.counts(); w.asks(); w.closes("a")
+eq("one command asks and is granted: the wait ends at its close", ["ask: #1 asks", "a closes: #1 granted by call_close"], w.log)
+eq("  … counted at the ask as one agent, not named by the payload, with nothing counted before it",
+   ({}, {**ASKED, "attention_request_agents.1": 1}), (before, w.counts()))
+
+w = Waiting("second-command")
+w.opens("a"); w.opens("b"); w.asks(); w.closes("b"); w.closes("a")
+eq("a second command of the same agent finishing leaves the wait up, and the last one ends it",
+   ["ask: #1 asks", "a closes: #1 granted by call_close"], w.log)
+
+w = Waiting("two-helpers")
+w.helpers("A", "B"); w.opens("x", "A"); w.opens("y", "B"); w.asks(); w.closes("y", "B"); w.closes("x", "A")
+eq("helper B's command finishing leaves helper A's wait up", ["ask: #1 asks", "x closes: #1 granted by call_close"], w.log)
+eq("  … and the ask counts two agents", {**ASKED, "attention_request_agents.2": 1}, w.counts())
+
+w = Waiting("other-agents-busy")
+w.helpers("A", "B"); w.opens("x", "A"); w.opens("y", "B"); w.opens("m"); w.asks(agent_id="A")
+w.closes("x", "A"); w.closes("m"); w.closes("y", "B")
+eq("the asker's command closing leaves the wait up until each other agent recorded has moved on too",
+   ["ask: #1 asks", "y closes: #1 granted by call_close"], w.log)
+eq("  … counted as three or more agents, and as named where the payload names one",
+   {"attention_request_agent_named": 1, "attention_request_agents.3plus": 1}, w.counts())
+
+w = Waiting("blocked-command")
+w.opens("blocked"); w.opens("a"); w.asks(); w.closes("a"); w.turn_ends()
+eq("a command that never reports its end holds the wait up until its agent's turn ends, and what ran makes it granted",
+   ["ask: #1 asks", "turn ends: #1 granted by call_close"], w.log)
+
+w = Waiting("no-with-a-comment")
+w.opens("a"); w.asks(); w.opens("next"); w.closes("next"); w.turn_ends()
+eq("a refused command the agent carries on from: its next command ends nothing, its turn's end does, as a person's answer",
+   ["ask: #1 asks", "turn ends: #1 human_input by call_close"], w.log)
+
+w = Waiting("new-command")
+w.opens("a"); w.asks(); w.opens("next"); w.closes("a")
+eq("an agent opening another command ends nothing", ["ask: #1 asks", "a closes: #1 granted by call_close"], w.log)
+
+w = Waiting("api-error")
+w.opens("a"); w.asks(); w.turn_ends(hook_name="StopFailure", error="rate_limit")
+eq("a turn an API error ends is an ended turn", ["ask: #1 asks", "turn ends: #1 human_input by call_close"], w.log)
+
+w = Waiting("interrupted")
+w.opens("a"); w.asks(); w.closes("a", error="stopped", is_interrupt=True)
+eq("an interrupted command came back without running, so it grants nothing",
+   ["ask: #1 asks", "a closes: #1 human_input by call_close"], w.log)
+
+w = Waiting("helper-dismissed")
+w.helpers("A"); w.opens("x", "A"); w.asks(); w.opens("y", "A"); w.closes("y", "A"); w.helper_stops("A")
+eq("a helper that carries on from a dismissed command holds the wait up until it stops",
+   ["ask: #1 asks", "A stops: #1 human_input by call_close"], w.log)
+
+w = Waiting("parent-turn-ends")
+w.helpers("A"); w.opens("x", "A"); w.asks(); w.turn_ends("A"); w.closes("x", "A")
+eq("a background helper's wait outlives its parent's turn", ["ask: #1 asks", "x closes: #1 granted by call_close"], w.log)
+
+w = Waiting("helper-stop-lost")
+w.helpers("A"); w.opens("x", "A"); w.asks(); w.turn_ends()
+eq("a helper whose SubagentStop never came leaves at the parent's turn end that reaps its dispatch",
+   ["ask: #1 asks", "turn ends: #1 human_input by call_close"], w.log)
+
+w = Waiting("second-ask")
+w.helpers("A", "B"); w.opens("x", "A"); w.asks(); w.opens("y", "B"); w.asks(); w.closes("x", "A"); w.closes("y", "B")
+eq("a second ask joins the first: one request on the wire, and it ends when both agents have moved on",
+   ["ask: #1 asks", "y closes: #1 granted by call_close"], w.log)
+eq("  … still counted as a duplicate", 1, w.counts().get("attention_request_duplicate"))
+
+# ── A launch that needed approval ──
+w = Waiting("foreground-launch")
+w.opens("launch", tool="Agent"); w.asks(); w.helper_starts("H"); w.opens("i", "H"); w.closes("i", "H"); w.helper_stops("H")
+w.closes("launch", response={"status": "completed"})
+eq("a foreground launch that asked holds the wait up for its helper's whole run",
+   ["ask: #1 asks", "launch closes: #1 granted by call_close"], w.log)
+eq("  … which is counted", {**ASKED, "attention_request_agents.1": 1, "attention_wait_held_by_dispatch": 1}, w.counts())
+
+w = Waiting("background-launch")
+w.opens("launch", tool="Agent"); w.asks(); w.launches("launch", "H")
+eq("a background launch that asked ends the wait at the launch", ["ask: #1 asks", "launch closes: #1 granted by call_close"], w.log)
+eq("  … and is not counted as held by a dispatch", None, w.counts().get("attention_wait_held_by_dispatch"))
+
+w = Waiting("two-launches")
+w.opens("one", tool="Agent"); w.opens("two", tool="Agent"); w.asks(); w.launches("one", "H1"); w.launches("two", "H2")
+eq("two launches in one message are both recorded", ["ask: #1 asks", "two closes: #1 granted by call_close"], w.log)
+
+# ── An ask that names no open command records every agent alive ──
+w = Waiting("dialog")
+w.opens("launch", tool="Agent"); w.helper_starts("H"); w.asks("elicitation_dialog"); w.helper_stops("H")
+w.closes("launch", response={"status": "completed"}); w.turn_ends()
+eq("a dialog waits on the main agent and the helper, each until its turn ends",
+   ["ask: #1 asks", "turn ends: #1 human_input by call_close"], w.log)
+
+w = Waiting("input-with-a-command")
+w.helpers("H"); w.opens("m"); w.asks("agent_needs_input"); w.closes("m"); w.helper_stops("H")
+eq("an ask for input waits on a command of one agent and on the turn of another that had none",
+   ["ask: #1 asks", "H stops: #1 granted by call_close"], w.log)
+
+w = Waiting("permission-no-call")
+w.helpers("H"); w.asks(); w.helper_stops("H"); w.turn_ends()
+eq("a permission ask that finds no command waits on every agent alive",
+   ["ask: #1 asks", "turn ends: #1 human_input by call_close"], w.log)
+eq("  … and is counted", {**ASKED, "attention_request_agents.2": 1, "attention_request_no_call": 1}, w.counts())
+
+w = Waiting("input-typed")
+w.asks("agent_needs_input"); w.prompt("the blue one")
+eq("an ask for input with nothing open ends when the person types", ["ask: #1 asks", *TYPED], w.log)
+
+# ── The exits that read no agent ──
+w = Waiting("denied")
+w.opens("a"); w.opens("b"); w.asks(); w.fire("denial", "PermissionDenied", tool_name="Bash", tool_use_id="a")
+eq("auto mode's denial ends the wait whatever is open", ["ask: #1 asks", "denial: #1 denied by permission_denied_hook"], w.log)
+
+w = Waiting("session-ends")
+w.opens("a"); w.opens("b"); w.asks(); w.fire("end", "SessionEnd", reason="logout")
+eq("the session's end ends the wait", ["ask: #1 asks", "end: #1 session_ended by session_end"], w.log)
+
+# ── A person's prompt, and the harness's own ──
+w = Waiting("typed")
+w.opens("blocked"); w.opens("a"); w.asks(); w.closes("a"); w.prompt("use the other script instead"); w.opens("c"); w.asks()
+eq("a person typing in the terminal ends its wait before the turn starts, a command that never closed notwithstanding, "
+   "and the next prompt raises a new one", ["ask: #1 asks", *TYPED, "ask: #2 asks"], w.log)
+
+HARNESS_PROMPTS = {
+    "helper_report": "<task-notification>\n<task-id>B</task-id>\n</task-notification>",
+    "channel_event": '<channel source="board" kind="card_moved" target_id="1">moved</channel>',
+    "helper_handback": '<agent-message from="B">which one?</agent-message>',
+    "session_message": '<cross-session-message from="other">hello</cross-session-message>',
+}
+for kind, text in HARNESS_PROMPTS.items():
+    w = Waiting(f"harness-{kind}")
+    w.helpers("A", "B"); w.opens("x", "A"); w.asks(); w.turn_ends("A", "B"); w.helper_stops("B"); w.prompt(text); w.closes("x", "A")
+    eq(f"a prompt the harness submits ({kind}) starts a turn and leaves helper A's wait up",
+       ["ask: #1 asks", "prompt: turn.start", "x closes: #1 granted by call_close"], w.log)
+    eq("  … counted under its own kind and as the predicate's `true` branch",
+       ({kind: 1}, {"true": 1, "false": 0}),
+       ({k.split(".")[1]: v for k, v in w.counts().items() if k.startswith("prompt_harness_kind.")},
+        w.s.predicates().get("prompt_from_harness")))
+
+w = Waiting("kinds-sum")
+for text in [*HARNESS_PROMPTS.values(), HARNESS_PROMPTS["channel_event"], "a person's own"]:
+    w.prompt(text)
+mark = len(INGEST.batches)
+flush(w.s, FLEET_REPORTER_NOW_MS=w.at + 1000)
+hb = [e["data"] for e in w.s.wire_heartbeats(mark)][-1:]
+eq("the heartbeat carries both branches and one counter per kind, and the kinds sum to the `true` branch",
+   [({"true": 5, "false": 1}, {"helper_report": 1, "channel_event": 2, "helper_handback": 1, "session_message": 1})],
+   [(d["predicates"].get("prompt_from_harness"),
+     {k.split(".")[1]: v for k, v in d["counters"].items() if k.startswith("prompt_harness_kind.")}) for d in hb])
+
+for name, text in (("tag-later", 'read <channel source="board"> and tell me what it is'), ("scheduled-task", "Check the build and report")):
+    w = Waiting(name)
+    w.opens("a"); w.asks(); w.prompt(text)
+    eq(f"a prompt that does not BEGIN with a harness opening reads as a person's ({name})", ["ask: #1 asks", *TYPED], w.log)
+
+# ── Two terminals on one seat ──
+w = Waiting("typed-elsewhere")
+w.opens("a"); w.asks(); w.prompt("hello", sid=SID_2); w.closes("a")
+eq("typing in a second terminal leaves the first one's wait up",
+   ["ask: #1 asks", "prompt: turn.start", "a closes: #1 granted by call_close"], w.log)
+
+w = Waiting("compact-and-clear")
+w.opens("a"); w.asks(); w.session("compact", SID_2); w.session("clear", SID_2); w.closes("a")
+eq("a second terminal compacting or clearing leaves the first one's wait up",
+   ["ask: #1 asks", "a closes: #1 granted by call_close"], w.log)
+
+for name, source, sid in (("second-terminal", "startup", SID_2), ("resumed", "resume", SID), ("forked", "fork", SID_2)):
+    w = Waiting(name)
+    w.opens("blocked"); w.asks(); w.session(source, sid); w.opens("a"); w.asks()
+    eq(f"a session of the seat starting by `{source}` ends the wait as the server does, sending nothing, so the next prompt "
+       "is a new request", ["ask: #1 asks", "ask: #2 asks"], w.log)
+    eq("  … and is counted", 1, w.counts().get("attention_closed_at_session_start"))
+
+# ── What the reporter infers ends nothing, and what an earlier reporter wrote has no set to empty ──
+w = Waiting("restart")
+w.opens("a"); w.asks()
+flush(w.s, FLEET_REPORTER_NOW_MS=w.at + 60_000)
+w.note("restart"); w.at += 120_000
+eq("a restarted flusher reaps the waiting command and leaves the wait up", (["ask: #1 asks"], ["reap_reporter_restart"]),
+   (w.log, [e["data"]["close_source"] for e in w.s.events() if e["kind"] == "tool.end"]))
+w.closes("a")
+eq("  … until the command's own close arrives", ["ask: #1 asks", "a closes: #1 granted by call_close"], w.log)
+
+w = Waiting("from-an-earlier-version")
+w.opens("a"); w.asks()
+flush(w.s, FLEET_REPORTER_NOW_MS=w.at + 60_000)
+w.note("update"); w.at += 120_000
+_snap_f = w.s.spool / "index" / "snapshot.json"
+_snap = json.loads(_snap_f.read_text())
+eq("the snapshot carries the open request and what it waits on", [["main"]], [list(a["waits"]) for a in _snap["attention"]])
+for a in _snap["attention"]:
+    del a["waits"], a["ran"]
+_snap_f.write_text(json.dumps(_snap))
+w.opens("c"); w.asks(); w.closes("c"); w.turn_ends(); w.prompt("carry on")
+eq("a request an earlier version wrote survives a command, a second ask and a turn's end, and ends when the person types",
+   ["ask: #1 asks", *TYPED], w.log)
+
+w = Waiting("nothing-open")
+w.opens("a"); w.closes("a"); w.turn_ends()
+eq("with no request open, a close and a turn's end write no attention record", 0,
+   sum("attention" in f.read_text() for f in (w.s.spool / "index").glob("*.jsonl")))
 
 
 print("\n== 15. A FAILED APPEND IS COUNTED, AND A BAD CACHED DESCRIPTOR COSTS NO EVENT (§ 0 item 9) ==")
