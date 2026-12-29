@@ -56,6 +56,17 @@ class TheLobbyStartsBeforeItsRoomIsDrawnTest extends TestCase
         $this->assertSame(['(2) Mezzanine', '2 need you', [['aimla-review', null], ['aimla-pm', null]]], $this->attention($this->snapshot()));
     }
 
+    /** A lobby left on a wall (§ 4.4) goes on to the first floor holding somebody who needs a person; one a person attends stays. */
+    public function test_green_a_wall_screens_tour_starts_from_the_lobby(): void
+    {
+        $run = json_decode((string) file_get_contents(__DIR__.'/../Floor/fixtures/fx-snapshot-4.json'), true)['runs']['slots']['http'];
+        $http = ['/api/fleet/snapshot' => $this->snapshot(), '/api/building' => $run['/api/building'][0]['body'], '/floor/aimla?wall=1' => []];
+        $went = fn (bool $wall): array => $this->start(self::SURFACES['laptop'], $http, ['wall' => $wall])['went'];
+
+        $this->assertSame(['/floor/aimla?wall=1'], $went(true));
+        $this->assertSame([], $went(false));
+    }
+
     /** The person alert (§ 5.8) is told who needs a person by the paint that titles the tab. */
     public function test_green_the_person_alert_is_told_who_needs_a_person(): void
     {

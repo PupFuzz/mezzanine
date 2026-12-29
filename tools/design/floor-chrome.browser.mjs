@@ -57,6 +57,9 @@
 //   **alert** — the person alert's bell, its card open, on the same pages at the same widths: both lie wholly inside the
 //   window, the card saying what this browser holds back.
 //   **problem** — a problem line under the header, in each window of `PHONES`, is as wide as its text needs: nothing cut.
+//   **wall** — both floor routes and the lobby as a wall screen (`FLOOR.md` § 4.4), its lines made by the shipped
+//   `wire/wall-mode.js`, at `WALL_WINDOWS`: what is withdrawn takes no room, what stays is inside the window and uncut, and a
+//   floor's drawing ends at the window's foot, whichever dock the roster would have had.
 //   **surface** — at `docs/design/FLOOR.md` § 12's reference viewport with no notice shown, the drawing's box is
 //   the page surface that row states (card#11045 PR-E): the camera's fit there is measured on that surface by
 //   `TheCameraMovesTheViewerAndNeverTheFleetTest`'s `camera_page` run, so a chrome change that moves the drawing's
@@ -176,8 +179,12 @@ const PLANTS = {
   attention: ['    width: min(340px, calc(100% - 2 * var(--gutter)));', '    width: 340px;'],
   alert: ['    width: min(300px, calc(100% - 2 * var(--gutter)));', '    width: 340px;'],
   problem: ['    line-height: 1.35;\n    overflow-wrap: anywhere;', '    line-height: 1.35;\n    overflow: hidden;\n    text-overflow: ellipsis;\n    white-space: nowrap;', PHONES],
+  wall: ['.page-wall .floor-shared[data-dock] {', '.page-wall .floor-shared[data-dock="under"] {'],
   surface: ['.floor-hint-row {\n    flex: 0 0 24px;', '.floor-hint-row {\n    flex: 0 0 24px;\n    margin-bottom: 8px;'],
 };
+
+/** The windows a wall screen is measured in: two televisions, a monitor on its end, a tablet and a phone. */
+const WALL_WINDOWS = [[1920, 1080], [3840, 2160], [1080, 1920], [1024, 768], [390, 844]].map(([w, h]) => ({ w, h }));
 
 /** The page's bell, built as `wire/live-page.js` builds it, in a browser whose viewer turned both switches on. */
 const BELL = `<script type="module">
@@ -202,7 +209,7 @@ function serve(pages, sheet) {
     const path = new URL(req.url, 'http://x').pathname;
     if (Object.hasOwn(pages, path)) { res.writeHead(200, { 'content-type': 'text/html' }); res.end(pages[path]); return; }
     if (path === '/css/mezzanine.css') { res.writeHead(200, { 'content-type': 'text/css' }); res.end(sheet); return; }
-    if (/^\/js\/wire\/[a-z-]+\.js$/.test(path)) { res.writeHead(200, { 'content-type': 'text/javascript' }); res.end(readFileSync(join(PUBLIC, path))); return; }
+    if (/^\/js\/[a-z]+\/[a-z-]+\.js$/.test(path)) { res.writeHead(200, { 'content-type': 'text/javascript' }); res.end(readFileSync(join(PUBLIC, path))); return; }
     res.writeHead(404); res.end();
   });
 
@@ -397,6 +404,54 @@ async function pressDefects(chrome, url) {
   });
 }
 
+/** A wall screen with every line it can show, its longest names in them. */
+async function wallDefects(chrome, url) {
+  return phoneDefects(chrome, ['/', '/3d', '/dashboard'].map((path) => new URL(path, url).href), WALL_WINDOWS, async (b, at) => {
+    const lobby = at.endsWith('/dashboard');
+
+    if (!lobby) await b.evaluate(MEASURE({ notices: 0, dock: 'beside' }));
+    await b.evaluate(dressHeader({ email: LONG_ADDRESS, health: LONGEST }));
+
+    const wrong = await b.evaluate(`(async () => {
+      const { wallMode } = await import('/js/wire/wall-mode.js');
+      document.body.classList.add('page-wall');
+      document.getElementById('floor-panel')?.toggleAttribute('hidden', true);
+      const wall = wallMode({ doc: document, view: window, fetch: () => {}, location, health: document.querySelector('.health'), feed: () => ({}), next: () => null });
+      const seat = { seat_id: 'a-long-named-agent-of-ops', render_state: 'blocked', blocked_since: '2026-08-23T14:31:00.000Z' };
+      wall.after({ picture: 'live', needing: [seat] }, [{ floor: 'The long named floor of ops' }]);
+      window.dispatchEvent(new Event('pointermove'));
+      const retrying = document.querySelector('.wall-retrying');
+      retrying.textContent = 'not live — retrying';
+      retrying.hidden = false;
+      for (const hint of document.querySelectorAll('.camera-hint, nav [hidden]')) hint.hidden = false;
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+
+      const out = [];
+      const wide = document.documentElement.clientWidth;
+      for (const gone of ['.app-nav', '#attention', '.account-menu', 'nav[aria-label="the camera"]', '.camera-hint', '.roster-dock', '#floor-desks']) {
+        for (const node of document.querySelectorAll(gone)) if (node.getClientRects().length > 0) out.push(gone + ' is still shown');
+      }
+      const kept = ['.brand', '.health > summary', '.wall-retrying', '.wall-banner-who', '.wall-banner-since', '.wall-exit', ...(${lobby} ? [] : ['#floor-name'])];
+      for (const name of kept) {
+        const node = document.querySelector(name);
+        const { left, right, top, bottom, width } = node.getBoundingClientRect();
+        if (width < 1 || left < 0 || top < 0 || right > wide + 0.5 || bottom > innerHeight || node.scrollWidth > node.clientWidth + 1) out.push(name + ' is not whole inside the window: x ' + left.toFixed(0) + '–' + right.toFixed(0) + ', y ' + top.toFixed(0) + '–' + bottom.toFixed(0));
+      }
+      if (!${lobby}) {
+        for (const dock of ['under', 'strip', 'beside']) for (const stacked of ['false', 'true']) {
+          Object.assign(document.getElementById('floor-shared').dataset, { dock, stacked });
+          const { bottom, width } = document.getElementById('floor-drawing').getBoundingClientRect();
+          if (Math.abs(bottom - innerHeight) > 0.5 || Math.abs(width - wide) > 0.5) out.push('with the roster ' + dock + ', stacked ' + stacked + ', the drawing is ' + width.toFixed(0) + ' px wide and ends at y ' + bottom.toFixed(0) + ' of ' + innerHeight);
+        }
+      }
+      if (document.documentElement.scrollWidth > innerWidth) out.push('the page scrolls sideways');
+      return out;
+    })()`);
+
+    return wrong.map((line) => ['wall', `${at}: ${line}`]);
+  });
+}
+
 /** Each of `urls` in each window: the defects `judge(b, at)` finds there. */
 async function phoneDefects(chrome, urls, windows, judge) {
   const out = [];
@@ -517,7 +572,7 @@ async function judge(chrome, pages, sheet) {
       }
     }
 
-    found.push(...await sweepDefects(chrome, url, MENU), ...await sweepDefects(chrome, url, HEALTH), ...await sweepDefects(chrome, url, ATTENTION), ...await sweepDefects(chrome, url, ALERT), ...await problemDefects(chrome, url), ...await pressDefects(chrome, url));
+    found.push(...await sweepDefects(chrome, url, MENU), ...await sweepDefects(chrome, url, HEALTH), ...await sweepDefects(chrome, url, ATTENTION), ...await sweepDefects(chrome, url, ALERT), ...await problemDefects(chrome, url), ...await pressDefects(chrome, url), ...await wallDefects(chrome, url));
   } finally {
     server.close();
   }
@@ -556,5 +611,5 @@ if (process.argv.includes('--selftest')) {
   }
 }
 
-console.log(failed ? 'FAIL' : `PASS — ${RUNS.length} runs, the account menu for ${MENU_VIEWERS.length} viewers, the health line for ${HEALTH_VIEWERS.length} and the count of who needs a person and the bell for ${ATTENTION.viewers.length} at ${MENU_WIDTHS.length} widths${process.argv.includes('--selftest') ? `, ${Object.keys(PLANTS).length} plants caught` : ''}`);
+console.log(failed ? 'FAIL' : `PASS — ${RUNS.length} runs, the account menu for ${MENU_VIEWERS.length} viewers, the health line for ${HEALTH_VIEWERS.length} and the count of who needs a person and the bell for ${ATTENTION.viewers.length} at ${MENU_WIDTHS.length} widths, the wall screen in ${WALL_WINDOWS.length} windows${process.argv.includes('--selftest') ? `, ${Object.keys(PLANTS).length} plants caught` : ''}`);
 process.exit(failed ? 1 : 0);

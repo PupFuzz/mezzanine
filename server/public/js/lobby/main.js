@@ -22,6 +22,9 @@
  * nowhere else. The cab, and the elevator's leaves but for a walker, are the viewer's own ride (§ 6.3's exception), the camera's glides
  * the viewer's own head (§ 4.5): neither is a fact.
  *
+ * A WALL SCREEN (§ 4.4) is this page with `wire/wall-mode.js` started on it: its tour begins here, and a resize fits the
+ * room again.
+ *
  * ⭐ THE ROOM, THE DIRECTORY AND THE CAMERA (§ 4.1, § 4.5). `#lobby-building` is the drawing surface — a clipping
  * drawing only while the room is drawn (`building-scene.js`'s `surfaceStyle()`) — and `#lobby-room` the camera's layer
  * in it: the room's drawing (`building-paint.js`'s `roomDrawing()`) and, while the room is drawn and the board's
@@ -58,6 +61,7 @@ import { arrival, revealed } from '../wire/ride-arrival.js';
 import { pageElement, sayIn } from '../wire/page-element.js';
 import { ridePage } from '../wire/ride-page.js';
 import { attentionTitle } from '../wire/needs-person.js';
+import { WALL_QUERY, wallOf } from '../wire/wall-mode.js';
 import { attentionEntries, attentionNow } from '../floor/attention.js';
 import { cabTheme, loadCharacters, loadHousePalette, paintCab } from '../floor/cab-paint.js';
 import { healthPaint } from '../floor/health-paint.js';
@@ -300,6 +304,7 @@ function paintNow(frame) {
 
     writeAttention(servedTitle, attention.picture, entries);
     alert.after(attention, entries);
+    wall?.after(attention, entries);
 
     if (frame.summary !== null) {
         paintBuildingLine(frame.summary, attention);
@@ -433,6 +438,18 @@ try {
     throw error;
 }
 
+/** The wall screen (§ 4.4), whose tour starts from here; `null` on a page a person attends. */
+const wall = wallOf({
+    document,
+    window,
+    client,
+    clock,
+    health: el('lobby-health'),
+    floors: () => (lastFrame === null ? null : composedFloors(lastFrame)),
+    currentKey: () => null,
+    addressOf: ({ href }) => href + WALL_QUERY,
+});
+
 // The room's drawing stands first in the camera's layer, under the boards' boxes.
 layer.prepend(room.art);
 
@@ -468,12 +485,14 @@ el('lobby-refresh').addEventListener('click', () => {
     screen.refresh().then(requestRender);
 });
 
-// *Fit the lobby*: the whole room in view, gliding there — or cutting, under reduced motion.
-el('lobby-fit').addEventListener('click', () => {
+/** *Fit the lobby*: the whole room in view, gliding there — or cutting, under reduced motion. */
+function fitRoom() {
     const { from, to, glide_ms: ms } = screen.fitLobby();
 
     glideTo(from, to, ms);
-});
+}
+
+el('lobby-fit').addEventListener('click', fitRoom);
 
 // A plain wheel or a trackpad's two-finger scroll pans; a Ctrl+wheel or a trackpad's pinch zooms about the cursor; one
 // finger or the primary button drags to pan, and two fingers pinch to zoom about their midpoint (§ 4.5, the operator's
@@ -500,6 +519,10 @@ building.addEventListener('focusin', (event) => {
 // A resize re-shows the screen's camera at once, stopping a glide in flight over the old surface.
 window.addEventListener('resize', () => {
     show(screen.resize(surface()));
+
+    if (wall !== null) {
+        fitRoom();
+    }
 });
 
 // § 4.4: the stream first, then the snapshot (§ 2.2) — and the layout after it, on the first render that finds the
