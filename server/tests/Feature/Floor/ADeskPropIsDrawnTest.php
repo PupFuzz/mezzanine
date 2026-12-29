@@ -5,8 +5,9 @@ namespace Tests\Feature\Floor;
 use Tests\TestCase;
 
 /**
- * **What a desk stands because of its seat: a waiting desk's pennant and the padlock of a desk stuck on its account, on both
- * floors, and the prop of what a working agent is doing, on the 2-D floor** (`docs/design/FLOOR.md` § 5.1's *the pennant* and *the padlock*, § 6.2 A7, § 6.9, § 7.6, § 10.6's *The desk, re-laid*) — read through `desk-prop-probe.mjs`, which draws the shipped picture through the shipped painter and 3-D labels.
+ * **What a desk stands because of its seat: a waiting desk's pennant, the padlock of a desk stuck on its account and the
+ * in-tray as full as the agent's context, on both floors, and the prop of what a working agent is doing, on the 2-D floor**
+ * (`docs/design/FLOOR.md` § 5.1's *the pennant*, *the padlock* and *the in-tray*, § 6.2 A7, § 6.9, § 7.6, § 10.6's *The desk, re-laid*, § 12's *In-tray steps*) — read through `desk-prop-probe.mjs`, which draws the shipped picture through the shipped painter and 3-D labels.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ THE PENNANT WAVES WITH THE RAISED HAND AND NEVER ALONE. Its two frames alternate on A7's loop while the character sits there and
@@ -16,6 +17,9 @@ use Tests\TestCase;
  *
  * ⛔ THE PADLOCK IS FOR THE ERRORS § 7.6 GIVES TO THE ACCOUNT, AND NEVER MOVES. Every published `api_error_type` is a case:
  * § 7.6's own list of them stands it and every other stands nothing.
+ *
+ * ⛔ THE IN-TRAY IS THE GAUGE'S AND NEVER MOVES. A context on each side of every step of § 12's row is a case, and a desk whose
+ * gauge reports nothing stands no tray, which is not the empty one.
  *
  * ⛔ A WORK ACT'S PROP MOVES WITH THE CHARACTER AT WORK, on the pennant's terms, and the question card never. The one drawing the
  * loop steps is also the one a swap replaces: the prop that stood there shows no more.
@@ -42,6 +46,15 @@ class ADeskPropIsDrawnTest extends TestCase
 
     /** What the padlock stands in front of: the sitter and its chair, on the desk — or F14's placeholder in their place. */
     private const BEHIND_PADLOCK = ['chair', 'character', 'desk-sprite', 'placeholder'];
+
+    /** The in-tray at 97 %, whatever else the page says of its desk. */
+    private const FULL = ['tray, away', 'tray, reduced', 'tray, lagged', 'tray, no furniture', 'tray, no characters'];
+
+    /** The in-tray beside the other prop a desk may stand. */
+    private const PAIRED = ['tray beside a pennant' => 'pennant', 'tray beside a padlock' => 'padlock', 'tray beside an act' => 'run'];
+
+    /** What the in-tray's rect may meet: the frame the character may be drawn past its own rect in, and F14's placeholder. */
+    private const BEHIND_TRAY = ['character', 'placeholder'];
 
     /** The acts whose prop moves, by their case's name, and the cases of one of them, `run`, that are drawn still. */
     private const ACTS_MOVING = ['write', 'read', 'search', 'browse', 'run', 'plan', 'tool', 'delegate'];
@@ -227,8 +240,8 @@ class ADeskPropIsDrawnTest extends TestCase
 
     /**
      * @param  list<string>  $cases
-     * @param  list<string>  $behind  the kinds the prop may stand in front of
-     * @return list<string> every other element the prop's rect meets on its own desk, an art element by the viewport it may draw in
+     * @param  list<string>  $behind  the kinds a prop may stand in front of
+     * @return list<string> every other element a prop's rect meets on its own desk, an art element by the viewport it may draw in
      */
     private function overlapDefects(array $read, array $cases, array $behind): array
     {
@@ -236,17 +249,132 @@ class ADeskPropIsDrawnTest extends TestCase
 
         foreach ($cases as $case) {
             $elements = $read['cases'][$case]['elements'];
-            $props = array_values(array_filter($elements, static fn (array $e): bool => $e['kind'] === 'prop'));
-            $this->assertCount(1, $props, "[{$case}] the desk stands no prop to measure");
+            $props = array_values(array_filter($elements, static fn (array $e): bool => $e['kind'] === 'prop' && $e['prop'] !== null));
+            $this->assertNotSame([], $props, "[{$case}] the desk stands no prop to measure");
 
-            foreach ($elements as $e) {
-                if ($e['kind'] !== 'prop' && ! in_array($e['kind'], $behind, true) && $this->intersect($props[0], $e['overdraw'] ?? $e)) {
-                    $defects[] = "[{$case}] the {$props[0]['prop']} meets the desk's {$e['kind']}";
+            foreach ($props as $prop) {
+                foreach ($elements as $e) {
+                    if ($e !== $prop && ! in_array($e['kind'], $behind, true) && $this->intersect($prop, $e['overdraw'] ?? $e)) {
+                        $defects[] = "[{$case}] the {$prop['prop']} meets the desk's {$e['kind']}";
+                    }
                 }
             }
         }
 
         return $defects;
+    }
+
+    /** @return array{few: float, pile: float, full: float} § 12's *In-tray steps* */
+    private function traySteps(): array
+    {
+        $doc = (string) file_get_contents(__DIR__.'/../../../../docs/design/FLOOR.md');
+
+        $this->assertSame(1, preg_match('/^\| \*\*In-tray steps\*\* \| \*\*([\d.]+) %, ([\d.]+) % and ([\d.]+) %\*\* \|/m', $doc, $m), '§ 12 states no *In-tray steps* in the form this check reads');
+
+        return ['few' => (float) $m[1], 'pile' => (float) $m[2], 'full' => (float) $m[3]];
+    }
+
+    /** @return list<string> every way the in-tray the floors show disagrees with the gauge */
+    private function trayDefects(array $read): array
+    {
+        $steps = $this->traySteps();
+        $filled = [];
+
+        foreach (array_keys($read['cases']) as $case) {
+            if (preg_match('/^context at ([\d.]+)$/', $case, $m) === 1) {
+                $reached = array_keys(array_filter($steps, static fn (float $from): bool => (float) $m[1] >= $from));
+                $filled[$case] = end($reached) ?: 'empty';
+            }
+        }
+
+        $this->assertEqualsCanonicalizing(['empty', 'few', 'pile', 'full'], array_values(array_unique($filled)), 'the probe fills the tray to other levels than the four');
+        $defects = $this->noneDefects('context with no percentage', $read['cases']['context with no percentage']);
+
+        foreach ([...$filled, ...array_fill_keys(self::FULL, 'full')] as $case => $level) {
+            $c = $read['cases'][$case];
+            $stands = array_column($c['props'], 'prop');
+
+            if ($stands !== ["tray-{$level}"]) {
+                $defects[] = "[{$case}] the desk stands [".implode(', ', $stands)."], not the {$level} in-tray";
+
+                continue;
+            }
+
+            $defects = [...$defects, ...$this->stillDefects($case, $c), ...$this->hiddenDefects($case, $c)];
+        }
+
+        foreach (self::PAIRED as $case => $other) {
+            if (array_column($read['cases'][$case]['props'], 'prop') !== [$other, 'tray-full']) {
+                $defects[] = "[{$case}] the desk does not stand both";
+            }
+        }
+
+        return $defects;
+    }
+
+    public function test_green_the_in_tray_stands_as_full_as_the_context_and_nowhere_without_a_reading(): void
+    {
+        $this->assertSame([], $this->trayDefects($this->read()));
+    }
+
+    /**
+     * FLOOR.md § 7.3's lighting alone, the opacity and the saturation of the whole desk; § 7.4's fold-lag fade is not covered.
+     *
+     * @return list<string> each case whose prop on the 3-D floor has other § 7.3 lighting than its desk on the 2-D one
+     */
+    private function lightDefects(array $read): array
+    {
+        $defects = [];
+
+        foreach ($read['cases'] as $case => $c) {
+            // a work act's prop is the 2-D floor's alone (§ 6.9)
+            $both = array_diff(array_column($c['props'], 'member'), ['act']);
+
+            if ($both !== [] && $c['light']['two_d'] !== $c['light']['three_d']) {
+                $defects[] = "[{$case}] the 3-D prop is drawn under ".json_encode($c['light']['three_d']).', its desk on the 2-D floor under '.json_encode($c['light']['two_d']);
+            }
+        }
+
+        return $defects;
+    }
+
+    /** § 7.3: a desk that is not live is faded or desaturated with everything it stands, on both floors. */
+    public function test_green_a_prop_is_lit_as_its_desk_is(): void
+    {
+        $read = $this->read();
+
+        $this->assertSame([], $this->lightDefects($read));
+
+        foreach ([
+            'context at 95' => ['opacity' => '', 'filter' => ''],
+            'tray, catching up' => ['opacity' => '', 'filter' => 'saturate(0.3)'],
+            'tray, stale' => ['opacity' => '0.72', 'filter' => ''],
+            'tray, offline' => ['opacity' => '0.45', 'filter' => ''],
+        ] as $case => $light) {
+            $this->assertSame(['tray-full'], array_column($read['cases'][$case]['props'], 'prop'), $case);
+            $this->assertSame($light, $read['cases'][$case]['light']['three_d'], $case);
+        }
+    }
+
+    public function test_green_the_in_tray_meets_nothing_else_at_its_desk(): void
+    {
+        $this->assertSame([], $this->overlapDefects($this->read(), self::FULL, self::BEHIND_TRAY));
+        $this->assertSame([], $this->overlapDefects($this->read(), ['tray beside a pennant'], self::BEHIND_TRAY));
+        $this->assertSame([], $this->overlapDefects($this->read(), ['tray beside a padlock', 'tray beside an act'], self::BEHIND_PADLOCK));
+    }
+
+    /** A pile's tab is the page's warning colour and a full tray's its alarm, and no two levels are one picture. */
+    public function test_green_each_level_of_the_in_tray_is_its_own_picture(): void
+    {
+        $css = (string) file_get_contents(__DIR__.'/../../../public/css/mezzanine.css');
+        $levels = array_map(fn (string $level): string => $this->read()['drawings']["tray-{$level}"][0], ['empty' => 'empty', 'few' => 'few', 'pile' => 'pile', 'full' => 'full']);
+
+        $this->assertCount(4, array_unique($levels));
+
+        foreach (['warn' => 'pile', 'alarm' => 'full'] as $token => $wears) {
+            $this->assertSame(1, preg_match("/^\\s*--{$token}:\\s*(#[0-9a-f]{6});/m", $css, $m), "the sheet declares no `--{$token}` colour");
+            $this->assertSame([$wears], array_keys(array_filter($levels, static fn (string $svg): bool => str_contains($svg, 'fill="'.$m[1].'"'))), "`--{$token}` is not the {$wears} tray's tab and no other's");
+        }
     }
 
     public function test_green_the_pennant_waves_with_the_raised_hand_and_is_still_without_it(): void
@@ -290,7 +418,7 @@ class ADeskPropIsDrawnTest extends TestCase
     /** § 9 F14: with no drawing loaded the desk is drawn without its prop, on both floors, and the asset is named. */
     public function test_green_a_missing_drawing_is_reported_and_costs_the_desk_nothing_else(): void
     {
-        foreach (['no drawings' => 'prop:pennant', 'locked, no drawings' => 'prop:padlock'] as $name => $asset) {
+        foreach (['no drawings' => 'prop:pennant', 'locked, no drawings' => 'prop:padlock', 'tray, no drawings' => 'prop:tray-full'] as $name => $asset) {
             $case = $this->read()['cases'][$name];
 
             $this->assertContains($asset, $case['failed']['two_d'], 'the 2-D painter names no missing drawing');
@@ -386,6 +514,42 @@ class ADeskPropIsDrawnTest extends TestCase
     {
         $dir = $this->mutatedModules(['../floor/desk-layout.js', 'pennant: { x: frame.x + frame.w + 1,', 'pennant: { x: frame.x + frame.w - 1,']);
         $this->assertStringContainsString("meets the desk's monitor-frame", implode("\n", $this->overlapDefects($this->read($dir), self::WAVES, ['placeholder'])));
+    }
+
+    /** The planted defects of the in-tray's rule, each with the case it must be caught on. */
+    public function test_red_an_in_tray_that_is_not_the_gauges(): void
+    {
+        $gauge = '../wire/context-gauge.js';
+
+        foreach ([
+            'an empty tray where nothing is reported' => [$gauge, "    if (!gauge.reported) {\n        return null;\n    }\n", '', '[context with no percentage]'],
+            'a step passed only above it' => [$gauge, 'gauge.bar >= from', 'gauge.bar > from', '[context at 80]'],
+            'a step moved' => [$gauge, "['full', 95]", "['full', 94]", '[context at 94.9]'],
+            'the character alone' => ['../floor/desk-layout.js', 'if (desk.in_tray !== null) {', 'if (desk.in_tray !== null && desk.character) {', '[tray, away]'],
+            'one prop a desk' => ['../floor/desk-layout.js', 'if (desk.in_tray !== null) {', 'if (desk.in_tray !== null && !desk.asking) {', '[tray beside a pennant]'],
+        ] as $name => [$file, $from, $to, $caught]) {
+            $this->assertStringContainsString($caught, implode("\n", $this->trayDefects($this->read($this->mutatedModules([$file, $from, $to])))), $name);
+        }
+    }
+
+    public function test_red_a_3d_in_tray_in_full_colour_at_a_dark_desk(): void
+    {
+        $labels = '../floor3d/floor-labels.js';
+
+        foreach ([
+            'no lighting' => ['light(entry.element, desk.lighting);', '', '[tray, stale]'],
+            'no fade' => ["style.opacity = fade === 1 ? '' : String(fade);", '', '[tray, offline]'],
+            'no desaturation' => ["style.filter = saturation === 1 ? '' : `saturate(\${saturation})`;", '', '[tray, catching up]'],
+            'a desk that comes back left dark' => ["style.opacity = fade === 1 ? '' : String(fade);", 'if (fade !== 1) style.opacity = String(fade);', '[context at 95]'],
+        ] as $name => [$from, $to, $caught]) {
+            $this->assertStringContainsString($caught, implode("\n", $this->lightDefects($this->read($this->mutatedModules([$labels, $from, $to])))), $name);
+        }
+    }
+
+    public function test_red_an_in_tray_laid_over_the_desk(): void
+    {
+        $dir = $this->mutatedModules(['../floor/desk-layout.js', "'in-tray': { x: desk.x - IN_TRAY.w - 1,", "'in-tray': { x: desk.x - IN_TRAY.w + 1,"]);
+        $this->assertStringContainsString("the tray-full meets the desk's desk-sprite", implode("\n", $this->overlapDefects($this->read($dir), self::FULL, self::BEHIND_TRAY)));
     }
 
     /** The planted defects of the padlock's rule, each with the case it must be caught on. */

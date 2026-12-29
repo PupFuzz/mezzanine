@@ -139,7 +139,8 @@ module, defines no predicate and writes no title.
 **A third tier, *worth a look*, is flagged and never counted:** `link_state === 'live'` and
 (`context.used_pct >= 80`, or `longest_open_call.started_received_at` is 10 minutes or more before
 the corrected clock). These are the lobby's existing parts (b) and (c), with its thresholds
-(`lobby-model.js:88-90`) and its candidate filter (`contextCandidates()`).
+(`CONTEXT_ATTENTION_PCT` in `wire/context-gauge.js`, `LONG_CALL_MS` in `lobby-model.js`) and its candidate filter
+(`contextCandidates()`).
 
 Rules that keep it honest:
 

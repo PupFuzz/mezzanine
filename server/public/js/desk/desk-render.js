@@ -46,7 +46,7 @@
 
 import { isRenderState } from '../lobby/render-state.js';
 import { clockTime } from '../wire/clock.js';
-import { contextGauge } from '../wire/context-gauge.js';
+import { contextGauge, inTrayLevel } from '../wire/context-gauge.js';
 import { SNACK_HELD, heldRendering } from '../wire/animation-set.js';
 import { rebuildSlots } from './intern-slots.js';
 import { ACTIVITY_STATES, BADGES, LINK_STATES } from '../wire/member-sets.js';
@@ -409,6 +409,7 @@ export function deskModel(seat, ages, facts = {}, options = {}) {
     const picture = act === null ? desk : PICTURE_OF_ACT[act];
     const held = heldId === null ? null : heldRendering(heldId, permitted && act !== 'question', options.reduce === true);
     const table = sideTable(seat, facts.slots ?? null);
+    const gauge = contextGauge(seat.context ?? null, ages.context_age);
 
     return {
         install_id: seat.install_id,
@@ -455,7 +456,9 @@ export function deskModel(seat, ages, facts = {}, options = {}) {
         quiet_age: state === 'idle' ? null : ages.quiet_age,
         last_kind: seat.activity?.last_kind ?? null,
         last_event_time: seatClock(seat.activity?.last_event_time ?? null),
-        gauge: contextGauge(seat.context ?? null, ages.context_age),
+        gauge,
+        // § 5.1's in-tray, the gauge's level as a picture: it stands wherever the gauge reports, and nowhere else.
+        in_tray: inTrayLevel(gauge),
         // § 5.6: a null model label is omitted — no label, no *(unknown model)*.
         model_label: seat.model_label ?? null,
         badges: [...badges],
