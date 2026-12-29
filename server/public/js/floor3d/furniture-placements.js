@@ -28,11 +28,11 @@ export function dressingOf(kind) {
 
 /**
  * The inputs a theme's `piece3d()` and `dressing3d()` are called with for a placement: its size, and a picture px's — and
- * a side door's `facing`, `wall` and `flag`. A part list is a function of these alone, so placements with equal inputs
+ * a side door's `facing`, `wall` and `flag`, and the pet's `pose`. A part list is a function of these alone, so placements with equal inputs
  * share one geometry.
  */
 export function inputsOf(p) {
-    return { w: p.w, h: p.h, px: 1 / UNIT, ...(p.facing === undefined ? {} : { facing: p.facing, wall: p.wall, flag: p.flag }) };
+    return { w: p.w, h: p.h, px: 1 / UNIT, ...(p.facing === undefined ? {} : { facing: p.facing, wall: p.wall, flag: p.flag }), ...(p.pose === undefined ? {} : { pose: p.pose }) };
 }
 
 /**
@@ -84,6 +84,7 @@ export function placementsOf(world, dressed, dressing, chairs = new Map()) {
             ...(piece.turn === undefined ? {} : { turn: piece.turn }),
             ...(piece.anchor === undefined ? {} : { anchor: piece.anchor, plan: piece.plan }),
             ...(piece.facing === undefined ? {} : { facing: piece.facing, wall: piece.wall, flag: piece.flag }),
+            ...(piece.pose === undefined ? {} : { pose: piece.pose }),
         };
         const dress = dressed.includes(piece.kind) && dressing !== null ? dressing(piece.kind, inputsOf(p)) : null;
 

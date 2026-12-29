@@ -182,9 +182,10 @@ class EveryStateIsLegibleWithoutMotionTest extends TestCase
             foreach ($result['animation_log'] as $row) {
                 $this->assertSame('entered', $row['phase'], "[{$run}] a fixture applying no delta wrote a {$row['phase']} row");
 
-                $key = $row['seat_id'];
-                $seat = $this->finalSeats($result)[$key];
+                $key = $row['seat_id'] ?? $row['install_id'];
+                $seat = $this->objectNamedBy($row, $this->finalSeats($result));
 
+                $this->assertNotNull($seat, "[{$run}] {$key} entered a row on a version no held object has");
                 $this->assertSame($this->predictedRowFor($seat, $row['animation_id']), $row['animation_id'],
                     "[{$run}] {$key} entered a row § 6.2 does not predict for its own object");
 

@@ -92,6 +92,21 @@ class NoAnimationFiresWithoutItsEventTest extends TestCase
             }
         }
 
+        // § 6.2 A29: each room with a seat that needs a person holds its pet's row, which names no seat. The run's client
+        // reads the object of the seat the pet faces, and this snapshot has one such seat a room at most.
+        [$pet, $needing] = $this->documentRoomRow() ?? $this->fail('§ 6.2 carries no room row (A29) in the form this check reads');
+        $faced = [];
+
+        foreach ($this->snapshotSeats('instrument') as $seat) {
+            if (in_array($seat['render_state'], $needing, true)) {
+                $this->assertArrayNotHasKey("{$seat['install_id']}~pet", $faced, 'the snapshot has two seats a pet could face — which it faces is ThePetFacesWhoeverNeedsAPersonTest\'s');
+                $faced["{$seat['install_id']}~pet"] = $seat['state_version'];
+                $expected["{$seat['install_id']}~pet"] = $pet;
+            }
+        }
+
+        $this->assertNotSame([], $faced, 'no seat of `fx-snapshot-4` needs a person — the room row below would be vacuous');
+
         $this->assertNotContains(null, $expected,
             'a seat in `fx-snapshot-4` holds no § 6.2 row at all — the expectation below would be silently short');
 
@@ -99,6 +114,14 @@ class NoAnimationFiresWithoutItsEventTest extends TestCase
 
         foreach ($rows as $row) {
             $this->assertSame('entered', $row['phase']);
+
+            if ($row['animation_id'] === $pet) {
+                $this->assertNull($row['seat_id'], 'the pet\'s row names a seat, and it belongs to a room');
+                $actual["{$row['install_id']}~pet"] = $row['animation_id'];
+
+                continue;
+            }
+
             $seatKey = $row['seat_id'];
             // The log row names no half of A25 or A26 (§ 11's schema is unchanged); the set enters the seat's half before its
             // interns', so a seat's first A25 row is `~snack` where its own object holds that half, and A26's `~restroom`.
@@ -124,7 +147,7 @@ class NoAnimationFiresWithoutItsEventTest extends TestCase
         foreach ($rows as $row) {
             $key = $row['seat_id'];
 
-            $this->assertSame($this->snapshotSeats('instrument')[$key]['state_version'], $row['cause'],
+            $this->assertSame($key === null ? $faced["{$row['install_id']}~pet"] : $this->snapshotSeats('instrument')[$key]['state_version'], $row['cause'],
                 "[{$key}] the held entry's cause is not the `state_version` of the object holding it");
         }
 

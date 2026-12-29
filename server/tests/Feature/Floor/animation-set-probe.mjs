@@ -76,7 +76,7 @@ for (const step of payload.ops ?? []) {
             live.edges(step.journal ?? [], step.at);
         } else if (step.op === 'held') {
             live.held(step.desks ?? {}, new Map(Object.entries(step.seats ?? {})), step.at,
-                new Map(Object.entries(step.removed ?? {})), new RequiredConditions(Object.entries(step.conditions ?? {})));
+                new Map(Object.entries(step.removed ?? {})), new RequiredConditions(Object.entries(step.conditions ?? {})), step.rooms ?? {});
         } else if (step.op === 'displaced') {
             live.displaced(step.install_id, step.seat_id, step.arriving, step.at);
         } else {
