@@ -36,10 +36,11 @@
  */
 
 import { floorAgeReadouts } from '../wire/age-readout.js';
-import { AnimationSet } from '../wire/animation-set.js';
+import { AnimationSet, heldRendering, roomPets } from '../wire/animation-set.js';
 import { correctedNowMs } from '../wire/duration.js';
 import { deskModel, unrecognisedValues } from './desk-render.js';
 import { advanceSlots, rebuildSlots } from './intern-slots.js';
+import { needsPerson } from '../wire/needs-person.js';
 import { keyOf } from '../wire/seat-key.js';
 
 export class DeskFloor {
@@ -159,7 +160,7 @@ export class DeskFloor {
         // has no held object left, so the version that ended its desk's held render is the removal's.
         this.#set.held(frame.desks, this.#held, at, new Map(journal
             .filter((entry) => entry.t === 'seat.removed')
-            .map((entry) => [keyOf(entry), entry.cause])), this.#conditions(frame, readouts, before));
+            .map((entry) => [keyOf(entry), entry.cause])), this.#conditions(frame, readouts, before), frame.pets);
 
         return frame;
     }
@@ -257,6 +258,8 @@ export class DeskFloor {
                 // § 6.2 A26 (card#12786): the restroom break's two halves, the same way.
                 prior_restroom: model?.restroom_held ?? null,
                 prior_restroom_interns: model?.restroom_interns_held ?? null,
+                // § 6.2 A29: the room's pet, as this seat alone would hold it.
+                prior_pet: needsPerson(seat, !wasMissing) ? heldRendering('A29', true, this.#options.reduce === true) : null,
                 unconfirmed: now.missing && !wasMissing,
                 stilled: now.stilled && !before.stilled,
             });
@@ -284,7 +287,7 @@ export class DeskFloor {
     }
 
     /**
-     * Every desk over one set of age readouts, from the seats and facts the last `renderWith()` read.
+     * Every desk, and every room's pet that sits up, over one set of age readouts, from the seats and facts the last `renderWith()` read.
      * Pure: this is what the 1 s tick calls, and it enters and leaves nothing.
      */
     view(readouts) {
@@ -298,6 +301,8 @@ export class DeskFloor {
             }
         }
 
-        return { now_ms: readouts.now_ms, desks };
+        const pets = roomPets(this.#held.values(), (seat) => !this.#facts.get(keyOf(seat)).missing, this.#options.reduce === true);
+
+        return { now_ms: readouts.now_ms, desks, pets };
     }
 }

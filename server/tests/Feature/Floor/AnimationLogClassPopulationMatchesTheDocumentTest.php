@@ -31,15 +31,11 @@ class AnimationLogClassPopulationMatchesTheDocumentTest extends TestCase
         $classes = $this->documentAnimationClasses();
 
         // A CONTROL ON THE PARSER FIRST: an empty parse makes every assertion below vacuous. The
-        // ids must run A1…An with no gap — a row the parse skipped is a gap — and all three classes
+        // ids must run A1…An with no gap the plan does not name — a row the parse skipped is one — and all three classes
         // must be present: `edge`, `held`, and since card#12239 `retired` (an id kept and never
         // renumbered, which nothing fires).
         $this->assertNotSame([], $classes, '§ 6.2\'s table did not parse — the population is unread');
-        $this->assertSame(
-            array_map(static fn (int $n): string => "A{$n}", range(1, count($classes))),
-            array_keys($classes),
-            '§ 6.2\'s ids did not parse as a contiguous A1…An in table order',
-        );
+        $this->assertIdsRunInOrder(array_keys($classes));
         $seen = array_values(array_unique($classes));
         sort($seen);
         $this->assertSame(['edge', 'held', 'retired'], $seen, '§ 6.2\'s Class column did not parse to `edge`, `held` and `retired`');
