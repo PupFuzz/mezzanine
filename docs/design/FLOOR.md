@@ -1104,7 +1104,7 @@ there.
 | fleet totals | `fleet.seats_total`, `fleet.seats_live` | *4 agents · 4 reporting*, the noun agreeing with its count and either half *not reported* where the wire has no figure (*agents: not reported*); read from the wire and **never recounted** |
 | the discrepancy check | the two above | ⭐ **The trigger is the client protocol's, and this row is its render** (card#7341 step 3): the protocol compares the seats it holds with `fleet.seats_total` on each `fleet{}` [§ 2.1](#21-the-seven-values-the-client-computes-about-a-seat-or-about-itself-closed)'s filter admits, spends the budget below and issues the fetch; the lobby renders the words. When `Σ floors ≠ fleet.seats_total` the lobby renders the disagreement in the floor's own nouns — *showing N of M desks — one desk could not be read* when N < M, and *showing N desks — the building lists M* when N > M. Both sentences are the operator's ratified wording (card#7341, 2026-09-15), quoted here at the counts they were ratified at: *"showing 4 of 5 desks — one desk could not be read"* and *"showing 5 desks — the building lists 4"*; where the shortfall is larger than one desk, the ending's own count agrees with it (*two desks could not be read*). The general rule is the operator's too (card#7341, 2026-09-25): the ending spells its count in words up to nine and in digits past it (*two desks could not be read*, *11 desks could not be read*), and every *desk* agrees with the number it follows (*showing 0 of 1 desk*, *showing 1 desk — the building lists 0*). Neither sentence uses *client* or *fleet* — the protocol's nouns, which name nothing a viewer of this floor is looking at — and neither claims a refresh. The N > M direction is reachable: a client that **missed the `seat.retired` announcement** — it was disconnected when the act ran, or the message was lost — still holds a desk that [§ 3.5](#35-retirement-and-the-only-removal) has already taken off every connected floor and that `seats_total` has already stopped counting. It triggers **one snapshot fetch per distinct (N, M) observation**: a disagreement still standing after that fetch is rendered and **not** re-fetched, so a discrepancy the snapshot cannot resolve costs one request rather than one every 15 s. **The *refreshing* wording is honest only while a check for the exact `(N, M)` pair can still run** — while one is in flight, or the pair is unspent and the client is live. Once the one check that pair will ever get (absent a refund) has run and not resolved the disagreement, with no refund due and no discovery still in flight for it, the words must stop claiming an ongoing refresh — and so must they once no check can EVER run for it, because the initial snapshot itself failed and the client has not been re-run: that desk already carries [§ 9](#9-failure-paths-and-their-observables)'s failure render, so this line does not need a wording of its own for that case, only silence. **Neither of the two sentences above claims a refresh** — the wording the operator ratified (card#7341, 2026-09-15) makes no such claim in either direction — so the ordinary checked-once-but-unresolved case needs no second string of its own: the same words are honest whether the one check this pair gets is still to come or has already run without resolving it. What stays conditional is the silence. It never silently picks a winner ([AT-D3-15](#at-d3-15-the-lobby-never-invents-a-count)), and it is how a new install is **discovered** — and that fetch **admits** every install it discovers: its rows are applied under [§ 2.2](#22-connect-snapshot-deltas)'s version rule, so no second fetch follows it ([§ 2.3](#23-membership-a-seat-or-an-install-the-client-does-not-hold) row 3, [decision 9](#13-decisions-taken-revisable-at-review)). A fetch that **fails** — a non-2xx, no response, or a `200` whose body is not a JSON object — spends nothing, so the next heartbeat retries the same `(N, M)`; and one such fetch is in flight at a time, a `fleet{}` admitted meanwhile being evaluated when it ends |
 | membership age | the time of the last full snapshot | *membership as of 14:23:14* ([§ 2.3](#23-membership-a-seat-or-an-install-the-client-does-not-hold)) |
-| store / derivation / sweep | `fleet.db`, `fleet.fold`, `fleet.sweep`, `fleet.max_fold_lag_ms`, `fleet.sweep_last_run_at`, `fleet.ingest_last_receipt_at` | three separate indicators, never one aggregate — [D2 § 8.2.4](FLEET-STATE.md#824-the-fleet-health-object): "no aggregate rolls three health facts into one… D3 may compose a banner from these three; the wire keeps them apart" |
+| store / derivation / sweep / stats | `fleet.db`, `fleet.fold`, `fleet.sweep`, `fleet.stats`, `fleet.max_fold_lag_ms`, `fleet.sweep_last_run_at`, `fleet.stats_last_run_at`, `fleet.ingest_last_receipt_at` | separate indicators, never one aggregate — [D2 § 8.2.4](FLEET-STATE.md#824-the-fleet-health-object): "no aggregate rolls three health facts into one… D3 may compose a banner from these; the wire keeps them apart" |
 | feed status | the client's own connection state ([§ 9](#9-failure-paths-and-their-observables)) | *live* · *polling (feed down)* · *reconnecting* · *reload required*, with the resync count beside it |
 | the event log | the client's own record ([§ 5.5](#55-the-clients-own-narration)), newest first, capped at 200 lines | text only. **The lobby is a renderer of that record and not its home** — § 5.5 owns what the record is and what goes into it; what this row states is that the lobby is where it is read, so a desk that moved, appeared or vanished has a written cause somebody can find |
 
@@ -1234,7 +1234,7 @@ no fact and are not [§ 12](#12-every-number-and-where-it-comes-from) rows — t
   in it. Every plaque's link is a target of at least 24 × 24 CSS px (WCAG 2.2 SC 2.5.8).
 - **The rest of the building's rows stand in the page around the room**, each row's source and wording as the table has
   them. In the header, the **health line** ([§ 5.5](#55-the-clients-own-narration)): its panel holds the feed
-  status, the resync count, the three indicators, the ingest line and the fleet totals, and a link to the event
+  status, the resync count, the four indicators, the ingest line and the fleet totals, and a link to the event
   log. At the top of the page, after the reload banner, the statement that the lobby could not start and the
   health line's problems, then the statements of [§ 9](#9-failure-paths-and-their-observables). Directly above the room,
   whether the building line is there or on the board, the discrepancy sentence: it is an alarm, so it never waits on the
@@ -1609,7 +1609,7 @@ alone. The header is the way back to the lobby on every page. The health line is
 `fleet.seats_live`, the lobby's own words from [§ 4.1](#41-the-lobby--the-building-summary) row 3, never
 recounted), the building's disagreement with what the page holds, the art line, and the room render's clock
 and sky, each a plain name beside its words, and last a link to this page's event log. These readings are what
-this document calls the **status strip**. The feed, store, derivation and sweep readings carry a coloured dot:
+this document calls the **status strip**. The feed, store, derivation, sweep and stats readings carry a coloured dot:
 the strip's model (`floor/status-strip.js`) carries one tone per reading, so the colour is the model's verdict
 and never the page's, and it repeats what the words say
 ([§ 4.5](#45-the-viewport-rule-and-the-camera)'s colour rule: never the only carrier). Under the header, the
@@ -3299,6 +3299,7 @@ seat did and when, and nothing is guessed onto it.
 | store indicator | `fleet.db` | `down` ⇒ [§ 9](#9-failure-paths-and-their-observables)'s store-unavailable render, which is a full statement, not a red dot |
 | derivation indicator | `fleet.fold`, `fleet.max_fold_lag_ms` | `lagging` ⇒ indicator, and [§ 5.5](#55-the-clients-own-narration)'s notice on the floor; `stalled` ⇒ **a fleet banner**, which is [D2 § 2.3](FLEET-STATE.md#23-a-frozen-fold-is-the-dangerous-degradation)'s stated obligation on this document: on the floor pages the problem line ***The state calculation has stopped. What each agent is shown doing may be out of date.*** (card#15935) |
 | sweep indicator | `fleet.sweep`, `fleet.sweep_last_run_at` | `stalled` ⇒ indicator plus the age; a dead sweep is what leaves a dead seat rendering `working`, so the banner text says so: on the floor pages the problem line ***The idle-agent check has stopped (last run 13:02:40). An agent that has died may still be shown as working.*** (card#15935), without the bracket while `sweep_last_run_at` is null |
+| stats indicator (card#16028) | `fleet.stats`, `fleet.stats_last_run_at` | `stalled` ⇒ indicator plus the last run's time, and on the lobby and the floor pages the problem line ***Stats collection has stopped (last run 14:05:03). No history has been recorded since, and old reports are being kept until it resumes.***; `not_started` ⇒ the notice *Live · stats collection has not started*. Nothing drawn about a desk depends on it |
 | ingest recency | `fleet.ingest_last_receipt_at` | rendered as an age; it is the fleet-wide reading that separates *every seat died* from *our pipe is broken* |
 | no agent is reporting (card#15935) | `fleet.seats_total` > 0 with `fleet.seats_live` = 0; `fleet.ingest_last_receipt_at` | on the floor pages the problem line ***No agent is reporting. The last report from any agent arrived at 09:00:12. Either every agent has stopped, or reports are not reaching this server.***, its middle sentence dropped while the receipt is null. It is the one failure every indicator above can read `ok` through: when ingest dies, the store, the fold and the sweep keep running |
 | fleet counts | `fleet.seats_total`, `fleet.seats_live` | never recounted ([§ 4.1](#41-the-lobby--the-building-summary)) |
@@ -3423,16 +3424,16 @@ In a window under 700 px the pill holds one word or a count — *Live*, *Checkin
 that already has an element keeps it: the sign-in prompt, the reload banner, the statement for a store that
 cannot be read or a refused read (one element, so one problem), the layout statement. The rest are lines of `#floor-problems` and
 `#lobby-problems`:
-[§ 5.3](#53-the-fleet-on-both-screens)'s three, and [§ 9](#9-failure-paths-and-their-observables) F1's for a
+[§ 5.3](#53-the-fleet-on-both-screens)'s four, and [§ 9](#9-failure-paths-and-their-observables) F1's for a
 picture that is not current with nothing else to explain it. The pill counts them all.
 
 **The notices, in order:** *Floor loaded — waiting for live updates*; *Live updates are down — checking every 10
 seconds, last read 14:31:05*; *Reconnecting — last read 14:31:05*; *Live · state is running behind*
-(`fleet.fold: "lagging"`); *Live · the agent count does not match* ([§ 4.1](#41-the-lobby--the-building-summary)'s
+(`fleet.fold: "lagging"`); *Live · stats collection has not started*; *Live · the agent count does not match* ([§ 4.1](#41-the-lobby--the-building-summary)'s
 discrepancy, whose full sentence is a reading on a floor page and stands under the lobby's building line); *Live · a room map failed to load*, beside the room's own notice;
 *Live · the 3-D floor could not be drawn*, on the 3-D route beside the stage's statement; *Live · some pictures failed to
 load* ([§ 9](#9-failure-paths-and-their-observables) F14); and *Live · Database: `value`*, under the indicator's plain
-name, for a value of `db`, `fold` or `sweep` the page does not know, whose dot is never *ok*.
+name, for a value of `db`, `fold`, `sweep` or `stats` the page does not know, whose dot is never *ok*.
 
 **What is not evaluated.** While the picture is `connecting`, nothing: a page load is not a list of failures.
 While it is `not_current`, only what explains it and the layout: the fleet's indicators are as old as the
@@ -13992,7 +13993,7 @@ reason to leave two readings live.
     document asks for a duration or an age at, derived by reading every render table and not from a
     list kept here: the **quiet age**, the **receipt age**, the **action elapsed** and the
     **derivation lag** — the four § 2.4 fixes a wording for — plus [§ 5.3](#53-the-fleet-on-both-screens)'s
-    **sweep age** (`fleet.sweep_last_run_at`, *"indicator plus the age"*) and **ingest-recency age**
+    **sweep age** (`fleet.sweep_last_run_at`, *"indicator plus the age"*), **stats age** (`fleet.stats_last_run_at`) and **ingest-recency age**
     (`fleet.ingest_last_receipt_at`, *"rendered as an age"*), [§ 4.3](#43-the-desk-drill-down-panel)'s
     **context sample age** (*"the sample's own age"*) and **reporter uptime** (`reporter.uptime_s`),
     [§ 5.2](#52-the-drill-down)'s **oldest-unsent age**

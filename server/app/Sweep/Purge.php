@@ -6,6 +6,7 @@ use App\Feed\FeedHeartbeat;
 use App\Feed\FeedStream;
 use App\Fold\Clock;
 use App\Ingest\Counters;
+use App\Stats\Collector;
 use Illuminate\Cache\DatabaseStore;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\Cache;
@@ -76,6 +77,17 @@ final class Purge
      */
     public const FEED_OUTBOX_RETENTION_S = FeedStream::STALL_BOUND_S + FeedHeartbeat::INTERVAL_S;
 
+    /** § 6.7: how long the five-minute stats are kept. The hourly ones are kept for good. */
+    public const STATS_5M_RETENTION_DAYS = 90;
+
+    /**
+     * Every plan table whose rows come from `events` or are replayed with them, held back together until the
+     * stats job has collected them (`deletable()`).
+     */
+    private const EVENT_DERIVED = [
+        'events', 'intern_species', 'batches', 'sessions', 'calls', 'attention_requests', 'seat_state_transitions',
+    ];
+
     /**
      * The purge plan, one row per purgeable table, in § 6.7's own order and with its own predicate. The
      * framework's `cache` table is drained after it, on terms of its own (`expiredCache()`).
@@ -92,7 +104,8 @@ final class Purge
      * § 6.7's row says how closely `allocated_at` bounds that.
      *
      * ⛔ WHAT IS DELIBERATELY ABSENT. `seat_state`, `seat_counters`, `global_counters`,
-     * `seat_predicates`, `installs`, `seats`, `feed_tokens` are retained **for ever** (§ 6.7).
+     * `seat_predicates`, `installs`, `seats`, `feed_tokens` and the hourly stats are retained
+     * **for ever** (§ 6.7).
      * "A seat row outlives its events deliberately: a provisioned seat that has never reported must
      * render, not vanish. A RETIRED SEAT IS LIKEWISE NEVER PURGED; it drops out of the read
      * surfaces at `retired_at` by a QUERY FILTER, not by a deletion (§ 4.10, as reversed by
@@ -125,6 +138,9 @@ final class Purge
         // § 6.12's digest store, on the event retention (card#12239): 14 days against GitHub's 3-day
         // redelivery reach, which `guard()` holds as the floor.
         'coord_deliveries' => 'received_at',
+        // On a boundary of their own. `stats_coverage_5m` is not here: the hourly charts read it for good.
+        'stats_5m' => 'bucket_start',
+        'stats_dim_5m' => 'bucket_start',
     ];
 
     /**
@@ -149,10 +165,11 @@ final class Purge
         $nowSql = Clock::sql(now());
         $deadlineMs = Clock::toMs($nowSql) + $budgetSeconds * 1000;
         $deleted = [];
+        $uncollectedFrom = $this->uncollectedFrom();
 
         foreach (self::PLAN as $table => $column) {
             $deleted[$table] = $this->drain(
-                DB::table($table)->where($column, '<', $this->boundaryFor($table, $retentionDays)),
+                $this->deletable($table, $column, $retentionDays, $uncollectedFrom),
                 $this->orderColumns($table),
                 $deadlineMs,
             );
@@ -164,11 +181,12 @@ final class Purge
 
         // § 6.7's visible-fall-behind instrument. Counted AFTER every table has had its turn, over
         // whatever is still past the boundary, so a pass that ran out of budget on `events` still
-        // reports the whole backlog rather than one table's share of it.
+        // reports the whole backlog rather than one table's share of it. Rows held back for the stats job
+        // are backlog too, so a job that has stopped shows here as well.
         $backlog = 0;
 
         foreach (self::PLAN as $table => $column) {
-            $backlog += DB::table($table)->where($column, '<', $this->boundaryFor($table, $retentionDays))->count();
+            $backlog += $this->expired($table, $column, $retentionDays)->count();
         }
 
         if ($this->cacheIsInTheDatabase()) {
@@ -187,17 +205,59 @@ final class Purge
         return $deleted;
     }
 
+    /** The rows of one plan table past its retention. */
+    private function expired(string $table, string $column, int $retentionDays): Builder
+    {
+        return DB::table($table)->where($column, '<', $this->boundaryFor($table, $retentionDays));
+    }
+
+    /**
+     * The expired rows a pass may delete: all of them, less what the stats job has still to read.
+     *
+     * ⛔ THE ROUTE THIS GUARDS: the job fails on every run and nobody looks for two weeks. The pass would then
+     * delete the only copy of that history. Held back, the history is collected once the job is fixed, or
+     * given up on purpose with `mezzanine:stats --skip-to`.
+     *
+     * Every event-derived table is held at one instant, not only those the job reads: a closed fact purged
+     * before the log it came from makes a rebuild answer differently from the live fold (`PLAN`).
+     */
+    private function deletable(string $table, string $column, int $retentionDays, ?string $uncollectedFrom): Builder
+    {
+        $expired = $this->expired($table, $column, $retentionDays);
+
+        if ($uncollectedFrom === null || ! in_array($table, self::EVENT_DERIVED, true)) {
+            return $expired;
+        }
+
+        $expired->where($column, '<', $uncollectedFrom);
+
+        // `calls` retains on the agent's clock and the job reads the server's: a stop delivered days late
+        // closes the row in the past.
+        return $table === 'calls' ? $expired->where('closed_received_at', '<', $uncollectedFrom) : $expired;
+    }
+
+    /** The oldest instant the stats job may still read, or null on a host that has never collected. */
+    private function uncollectedFrom(): ?string
+    {
+        $through = Clock::toMs(PlaneClock::lastRunAt(PlaneClock::STATS_THROUGH));
+
+        return $through === null ? null : Clock::fromMs($through - Collector::LOOKBACK_MS);
+    }
+
     /**
      * The retention boundary for one plan table. Every table is on the event retention (and on the
      * `--retention-days` diagnostic override, which the dedup guard polices) EXCEPT `feed_outbox`,
-     * whose 60 s is not a retention of history at all but the longest a stream may lag (§ 6.7) — so
-     * the override does not reach it.
+     * whose 60 s is not a retention of history at all but the longest a stream may lag, and the
+     * five-minute stats, which outlive the events they were summed from (§ 6.7) — so the override
+     * reaches none of the three.
      */
     private function boundaryFor(string $table, int $retentionDays): string
     {
-        return $table === 'feed_outbox'
-            ? Clock::sql(now()->subSeconds(self::FEED_OUTBOX_RETENTION_S))
-            : Clock::sql(now()->subDays($retentionDays));
+        return Clock::sql(match ($table) {
+            'feed_outbox' => now()->subSeconds(self::FEED_OUTBOX_RETENTION_S),
+            'stats_5m', 'stats_dim_5m' => now()->subDays(self::STATS_5M_RETENTION_DAYS),
+            default => now()->subDays($retentionDays),
+        });
     }
 
     /**
@@ -319,6 +379,8 @@ final class Purge
             'seat_state_transitions' => ['at', 'id'],                     // ix_purge
             'feed_outbox' => ['created_at', 'id'],                        // ix_created
             'coord_deliveries' => ['received_at', 'id'],                  // ix_received
+            'stats_5m' => ['bucket_start', 'seat_ref'],                   // PRIMARY
+            'stats_dim_5m' => ['bucket_start', 'seat_ref', 'dim', 'label'],   // PRIMARY
             default => throw new \LogicException('no purge order declared for '.$table),
         };
     }

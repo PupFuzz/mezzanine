@@ -143,7 +143,7 @@ const MENU_VIEWERS = [
 function healthOf(input) {
   const at = '2026-08-23T14:23:14.201Z';
   const feed = { mode: 'normal', down_cause: null, silent: false, connected: true, last_message: { at: 0, server_time: at }, store: null, refusal: null, signed_out: null, reload_required: false, applied: true, resyncs: 0, ...input.feed };
-  const fleet = { db: 'ok', fold: 'ok', sweep: 'ok', sweep_last_run_at: at, ingest_last_receipt_at: at, seats_total: 16, seats_live: 14, ...input.fleet };
+  const fleet = { db: 'ok', fold: 'ok', sweep: 'ok', sweep_last_run_at: at, stats: 'ok', stats_last_run_at: at, ingest_last_receipt_at: at, seats_total: 16, seats_live: 14, ...input.fleet };
   const line = healthLine({ feed, fleet, strip: statusStrip(feed, fleet), last_read: at, discrepancy: null, layout_failure: null, map_failed: false, undrawn: false, art_failed: false, ...input.line });
 
   return { pill: line.pill, word: pillWord(line), tone: line.tone, problems: line.problems.map(({ text }) => text) };

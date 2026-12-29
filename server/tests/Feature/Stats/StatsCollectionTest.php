@@ -1,0 +1,521 @@
+<?php
+
+namespace Tests\Feature\Stats;
+
+use App\Fold\Clock;
+use App\Stats\StatsJob;
+use App\Sweep\PlaneClock;
+use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Facades\DB;
+use Tests\Feature\Sweep\SweepTestCase;
+
+/**
+ * `mezzanine:stats` (`docs/design/plan-16028-stats.md § 5`): what a bucket holds, and that a scheduled run, a
+ * first fill and a repair of one stretch hold the same.
+ *
+ * Every row the job reads is written by the ingest, the fold and the sweep over fixture events. The server
+ * clock starts at 12:00:00, a bucket boundary.
+ */
+class StatsCollectionTest extends SweepTestCase
+{
+    private const TABLES = ['stats_5m', 'stats_1h', 'stats_dim_5m', 'stats_dim_1h', 'stats_coverage_5m'];
+
+    // ── time ─────────────────────────────────────────────────────────────────────────────────
+
+    public function test_a_state_and_a_helper_last_through_every_bucket_they_cross(): void
+    {
+        $helper = $this->startHelper();
+        $this->minutes(12);
+        $this->deliverAndFoldNow($this->stopHelper($helper));
+        $this->minutes(4);
+        $this->collect();
+
+        $this->assertSame([300_000, 300_000, 120_000], $this->column('helper_ms'));
+        $this->assertSame([300_000, 300_000, 300_000], $this->column('working_ms'), 'the turn stayed open, with no event of its own');
+        $this->assertSame([1, 0, 0], $this->column('helpers_started'));
+        $this->assertSame([[1, 300_000], [0, 300_000], [0, 120_000]], $this->label('helper_type', 'coder'));
+        $this->assertTimesAddUp();
+    }
+
+    public function test_time_present_in_no_named_state_is_seen_and_nothing_else(): void
+    {
+        // The turn ended with a background task still running, so the server cannot say it is finished.
+        $this->deliverAndFoldNow([
+            $this->event('turn.start', ['prompt_chars' => 4]),
+            $this->turnEnd(['background_tasks_open' => 1]),
+        ]);
+        $this->assertSame('unknown', $this->state()->render_state);
+        $this->minutes(11);
+        $this->collect();
+
+        $this->assertSame([300_000, 300_000], $this->column('seen_ms'));
+
+        foreach (['working_ms', 'idle_ms', 'blocked_ms', 'stalled_ms'] as $named) {
+            $this->assertSame([0, 0], $this->column($named), $named);
+        }
+    }
+
+    public function test_a_server_outage_is_not_work_by_an_agent_or_its_helpers(): void
+    {
+        $helpers = [$this->startHelper(), $this->startHelper(turn: false), $this->startHelper(turn: false)];
+        $this->minutes(2);
+        $this->advanceServerClock(5 * 3600);          // no batch arrives and no sweep runs
+
+        foreach ($helpers as $helper) {
+            $this->deliverAndFoldNow($this->stopHelper($helper));
+        }
+
+        $this->minutes(6);
+        $this->collect();
+
+        // The last batch arrived at 12:02:00, so everything stops at 12:07:00.
+        $this->assertSame(420_000, (int) $this->before('17:00:00')->sum('seen_ms'));
+        $this->assertSame(420_000, (int) $this->before('17:00:00')->sum('working_ms'));
+        $this->assertSame(3 * 420_000, (int) $this->before('17:00:00')->sum('helper_ms'));
+    }
+
+    public function test_a_stuck_fold_holds_nothing_back_and_reads_as_the_state_it_froze(): void
+    {
+        $this->deliverAndFoldNow([$this->event('turn.start', ['prompt_chars' => 4])]);
+
+        $this->minutes(1);
+        $this->deliver([$this->turnEnd()], age: false);
+
+        for ($i = 0; $i < 60; $i++) {
+            $this->advanceServerClock(60);
+            $this->deliver($this->heartbeats(1), age: false);
+            $this->sweep();
+        }
+
+        $this->collect();
+
+        $this->assertSame('2026-08-26 13:00:00.000', PlaneClock::lastRunAt(PlaneClock::STATS_THROUGH));
+        $this->assertSame(3_600_000, (int) DB::table('stats_5m')->sum('working_ms'));
+    }
+
+    public function test_an_agent_whose_earlier_transitions_are_gone_gets_the_state_the_next_one_says_it_left(): void
+    {
+        $this->deliverAndFoldNow([$this->event('turn.start', ['prompt_chars' => 4])]);
+        $this->minutes(7);
+        DB::table('seat_state_transitions')->delete();
+        $this->deliverAndFoldNow([$this->turnEnd()]);
+        $this->minutes(4);
+        $this->collect();
+
+        $this->assertSame([300_000, 120_000], $this->column('working_ms'));
+        $this->assertSame([0, 180_000], $this->column('idle_ms'));
+    }
+
+    public function test_an_agent_with_no_transition_held_keeps_the_state_it_has(): void
+    {
+        $this->deliverAndFoldNow([$this->event('turn.start', ['prompt_chars' => 4])]);
+        $this->minutes(11);
+        DB::table('seat_state_transitions')->delete();
+        $this->collect();
+
+        $this->assertSame([300_000, 300_000], $this->column('working_ms'));
+    }
+
+    // ── helpers: every path agrees ───────────────────────────────────────────────────────────
+
+    public function test_a_helper_counts_to_its_ceiling_by_every_path(): void
+    {
+        $helper = $this->startHelper();
+
+        for ($i = 0; $i < 180; $i++) {
+            $this->minutes(1);
+            $i % 5 === 0 && $this->collect();
+        }
+
+        $this->assertSame('server_orphan', $this->callRow()->close_source, 'the sweep closed it at the ceiling');
+        $this->deliverAndFoldNow($this->stopHelper($helper));
+        $this->assertSame('2026-08-26 15:00:00.000', $this->callRow()->closed_received_at, 'its stop moved the close');
+        $this->minutes(6);
+
+        $this->assertEveryPathHolds(3_600_000);
+    }
+
+    public function test_a_helper_the_server_closed_early_counts_to_that_close_by_every_path(): void
+    {
+        $helper = $this->startHelper();
+        $this->minutes(2);
+
+        // Silent for twenty minutes with the server up: the sweep closes the helper, and the agent comes back.
+        for ($i = 0; $i < 20; $i++) {
+            $this->advanceServerClock(60);
+            $this->sweep();
+            $i % 5 === 0 && $this->collect();
+        }
+
+        $this->assertSame('server_offline', $this->callRow()->close_source);
+        $this->minutes(10);
+        $this->collect();
+        $this->deliverAndFoldNow($this->stopHelper($helper));
+        $this->assertSame('2026-08-26 12:32:00.000', $this->callRow()->closed_received_at, 'its stop moved the close');
+        $this->minutes(6);
+
+        // It left the figures when its agent went quiet, five minutes after the last batch.
+        $this->assertEveryPathHolds(420_000);
+    }
+
+    /** `helper_ms` is `$ms`, and every table the same, after the scheduled runs, a repair, a rebuild with a repair, and a first fill. */
+    private function assertEveryPathHolds(int $ms): void
+    {
+        $this->collect();
+        $this->assertSame($ms, (int) DB::table('stats_5m')->sum('helper_ms'), 'the scheduled runs');
+        $scheduled = $this->tables();
+
+        $this->repairAll();
+        $this->assertSame($scheduled, $this->tables(), 'a repair');
+
+        $this->artisan('mezzanine:rebuild', ['--seat' => self::SEAT])->assertSuccessful();
+        $this->repairAll();
+        $this->assertSame($ms, (int) DB::table('stats_5m')->sum('helper_ms'), 'a rebuild, then a repair');
+
+        DB::table('plane_state')->where('name', PlaneClock::STATS_THROUGH)->delete();
+        array_map(fn (string $table) => DB::table($table)->delete(), self::TABLES);
+        $this->collect();
+        $this->assertSame($scheduled, $this->tables(), 'a first fill');
+    }
+
+    // ── counts ───────────────────────────────────────────────────────────────────────────────
+
+    public function test_each_event_moves_its_own_count(): void
+    {
+        [$ok, $failed] = [$this->ulid(), $this->ulid()];
+        $resolved = fn (string $resolution, mixed $waited): array => $this->event('attention.resolved', [
+            'request_id' => $this->ulid(), 'resolution' => $resolution, 'resolution_source' => 'call_close', 'waited_ms' => $waited,
+        ]);
+        $sample = fn (string $model): array => $this->event('context.sample', [
+            'used_pct' => 1.0, 'used_tokens' => 10, 'total_tokens' => 1000, 'source' => 'harness', 'model_label' => $model,
+        ]);
+
+        $this->deliverAndFoldNow([
+            $this->event('session.start', ['source' => 'startup']),
+            $this->event('turn.start', ['prompt_chars' => 4]),
+            $this->toolStart($ok), $this->toolEnd($ok),
+            $this->toolStart($failed), $this->toolEnd($failed, 'Bash', ['outcome' => 'failed']),
+            $this->event('compaction.start', ['trigger' => 'auto']),
+            $this->turnEnd(),
+            $this->turnEnd(['end_reason' => 'api_error', 'api_error_type' => 'rate_limit']),
+            $this->event('attention.request', ['request_id' => $this->ulid(), 'source' => 'notification_hook', 'notification_kind' => 'input_awaited', 'call_id' => null]),
+            $resolved('granted', 4_000), $resolved('human_input', 9_999_999_999),
+            $resolved('session_ended', 50_000),
+            // Not a wait any person's answer took: a clock set from 1970 mid-request, and no number at all.
+            $resolved('denied', 1_767_225_600_000), $resolved('denied', 'soon'),
+            $sample('Opus'), $sample('opus'), $sample('opus '),
+        ]);
+        $this->minutes(6);
+        $this->collect();
+
+        foreach ([
+            'sessions_started' => 1, 'turns' => 1, 'turns_errored' => 1, 'tool_calls' => 2, 'tool_calls_failed' => 1,
+            'compactions' => 1, 'asks' => 1, 'asks_answered' => 4, 'ask_wait_ms' => 10_000_003_999, 'late_events' => 0,
+        ] as $measure => $count) {
+            $this->assertSame([$count], $this->column($measure), $measure);
+        }
+
+        $this->assertSame([[1, 0]], $this->label('error', 'rate_limit'));
+        $this->assertSame([[1, 0]], $this->label('model', 'Opus'));
+        $this->assertSame([[2, 0]], $this->label('model', 'opus'));
+    }
+
+    public function test_a_helper_started_while_the_fold_was_behind_is_counted_when_its_report_arrived(): void
+    {
+        $this->deliverAndFoldNow([$this->event('turn.start', ['prompt_chars' => 4])]);
+        $call = $this->ulid();
+        $this->deliver([$this->toolStart($call, 'Agent'), $this->spawn($call)], age: false);
+
+        for ($i = 0; $i < 6; $i++) {
+            $this->advanceServerClock(60);
+            $this->deliver($this->heartbeats(1), age: false);
+        }
+
+        $this->collect();
+        $this->fold();
+        $this->minutes(5);
+        $this->collect();
+
+        $this->assertSame([1, 0], $this->column('helpers_started'));
+        $this->assertSame(1, (int) DB::table('stats_dim_5m')->where('dim', 'helper_type')->sum('n'));
+    }
+
+    public function test_a_bucket_of_seventy_thousand_late_events_is_written(): void
+    {
+        $this->deliver([$this->event('turn.start', ['prompt_chars' => 4], seatClockMs: $this->nowMs() - 600_000)], age: false);
+        $columns = array_values(array_diff(DB::getSchemaBuilder()->getColumnListing('events'), ['id', 'event_id', 'seq']));
+        DB::statement(sprintf(
+            "INSERT INTO events (event_id, seq, `%1\$s`) SELECT LPAD(s.seq, 26, '0'), 900000 + s.seq, `%1\$s` FROM (SELECT * FROM events LIMIT 1) e JOIN seq_2_to_70000 s",
+            implode('`, `', $columns),
+        ));
+        $this->advanceServerClock(600);
+        $this->collect();
+
+        $this->assertSame([70_000], $this->column('late_events'));
+        $this->assertSame([70_000], $this->column('turns'));
+    }
+
+    public function test_an_hour_of_twelve_hundred_helpers_that_never_stop_is_written(): void
+    {
+        $this->deliverAndFoldNow([$this->event('turn.start', ['prompt_chars' => 4])]);
+
+        foreach (array_chunk(range(1, 1_200), 200) as $batch) {
+            $this->deliverAndFoldNow(array_map(fn (): array => $this->spawn($this->ulid()), $batch));
+        }
+
+        $this->minutes(66);
+        $this->collect();
+
+        // 1,200 hours, more than the 4,294,967,295 ms that four bytes hold.
+        $this->assertSame([4_320_000_000], $this->hour('stats_1h', 'helper_ms'));
+        $this->assertSame([4_320_000_000], $this->hour('stats_dim_1h', 'ms'));
+    }
+
+    public function test_a_bucket_of_fifteen_thousand_open_helpers_is_written(): void
+    {
+        $this->startHelper();
+        $columns = array_values(array_diff(DB::getSchemaBuilder()->getColumnListing('calls'), ['id', 'call_id']));
+        DB::statement(sprintf(
+            "INSERT INTO calls (call_id, `%1\$s`) SELECT LPAD(s.seq, 26, '0'), `%1\$s` FROM (SELECT * FROM calls LIMIT 1) c JOIN seq_2_to_15000 s",
+            implode('`, `', $columns),
+        ));
+        $this->advanceServerClock(360);
+        $this->collect();
+
+        $this->assertSame([4_500_000_000], $this->column('helper_ms'));
+        $this->assertSame([[1, 4_500_000_000]], $this->label('helper_type', 'coder'));
+    }
+
+    public function test_no_text_of_an_agents_work_reaches_a_stats_table(): void
+    {
+        $call = $this->ulid();
+        $this->deliverAndFoldNow([
+            $this->event('turn.start', ['prompt_chars' => 4]),
+            $this->toolStart($call, 'Agent', ['descriptor' => 'SECRET-descriptor']),
+            $this->spawn($call, ['title' => 'SECRET-title', 'subagent_type' => 'SECRET type with spaces']),
+            $this->toolStart($this->ulid(), 'mcp__SECRET__tool', ['descriptor' => 'SECRET-command']),
+        ]);
+        $this->minutes(6);
+        $this->collect();
+
+        $this->assertSame(1, (int) DB::table('stats_5m')->sum('helpers_started'), 'the control: the helper is counted');
+        $this->assertStringNotContainsString('SECRET', json_encode($this->tables()));
+    }
+
+    // ── the runs ─────────────────────────────────────────────────────────────────────────────
+
+    public function test_a_bucket_computed_again_is_the_same_rows_and_an_hour_is_its_buckets(): void
+    {
+        $helper = $this->startHelper();
+        $this->minutes(70);
+        $this->deliverAndFoldNow($this->stopHelper($helper));
+        $this->minutes(5);
+        $this->collect();
+
+        $once = $this->tables();
+        $this->assertNotSame([], $once['stats_dim_1h']);
+        $this->repairAll();
+        $this->assertSame($once, $this->tables());
+
+        // From the middle of an hour: the hour keeps the buckets before it.
+        $this->artisan('mezzanine:stats', ['--from' => '2026-08-26 12:31', '--to' => '2026-08-26 12:39'])
+            ->expectsOutputToContain('computed again 2026-08-26 12:30:00.000 to 2026-08-26 12:40:00.000')->assertSuccessful();
+        $this->assertSame($once, $this->tables());
+
+        foreach (['stats' => ['seen_ms', 'working_ms', 'helper_ms', 'helpers_started', 'turns', 'tool_calls'], 'stats_dim' => ['n', 'ms']] as $table => $sums) {
+            foreach ($sums as $sum) {
+                foreach (['12', '13'] as $hour) {
+                    $in = fn (string $name) => (int) DB::table($name)->whereRaw('HOUR(bucket_start) = ?', [$hour])->sum($sum);
+                    $this->assertSame($in($table.'_5m'), $in($table.'_1h'), "{$table} {$sum} at {$hour}:00");
+                }
+            }
+        }
+    }
+
+    public function test_the_first_fill_starts_at_the_oldest_report_and_takes_two_hours_a_run(): void
+    {
+        $this->assertNull(app(StatsJob::class)->run());
+        $this->assertNull(PlaneClock::lastRunAt(PlaneClock::STATS_THROUGH), 'nothing is held, so there is no position');
+
+        $this->advanceServerClock(5 * 60 + 30);
+        $this->deliverAndFoldNow($this->heartbeats(1));
+        $this->advanceServerClock(5 * 3600);
+
+        $this->artisan('mezzanine:stats')->assertSuccessful();
+        $this->assertSame('2026-08-26 14:05:00.000', PlaneClock::lastRunAt(PlaneClock::STATS_THROUGH));
+        $this->assertSame(['2026-08-26 12:05:00', 24, 300_000], [
+            DB::table('stats_coverage_5m')->min('bucket_start'), DB::table('stats_coverage_5m')->count(), (int) DB::table('stats_coverage_5m')->min('collected_ms'),
+        ]);
+
+        $this->collect();
+        $this->assertSame('2026-08-26 17:00:00.000', PlaneClock::lastRunAt(PlaneClock::STATS_THROUGH), 'at 17:05:30 the bucket that ended at 17:05 is still settling');
+    }
+
+    public function test_a_skipped_stretch_is_a_gap_until_it_is_repaired(): void
+    {
+        $this->deliverAndFoldNow([$this->event('turn.start', ['prompt_chars' => 4])]);
+        $this->minutes(45);
+
+        $this->artisan('mezzanine:stats', ['--skip-to' => '2026-08-26 12:32'])->assertSuccessful();
+        $this->collect();
+        $this->assertSame([['2026-08-26 12:00:00', '2026-08-26 12:30:00']], $this->gaps());
+        $this->assertSame('2026-08-26 12:30:00', DB::table('stats_coverage_5m')->min('bucket_start'), 'the gap is not collected');
+        $this->artisan('mezzanine:stats', ['--status' => true])
+            ->expectsOutputToContain('not collected      2026-08-26 12:00:00 to 2026-08-26 12:30:00')->assertSuccessful();
+
+        $this->artisan('mezzanine:stats', ['--from' => '2026-08-26 12:10', '--to' => '2026-08-26 12:15'])->assertSuccessful();
+        $this->assertSame([['2026-08-26 12:00:00', '2026-08-26 12:10:00'], ['2026-08-26 12:15:00', '2026-08-26 12:30:00']], $this->gaps());
+
+        $this->repairAll();
+        $this->assertSame([], $this->gaps());
+        $this->assertSame(8, DB::table('stats_coverage_5m')->count());
+    }
+
+    public function test_a_request_that_cannot_be_carried_out_is_refused_and_changes_nothing(): void
+    {
+        $this->deliverAndFoldNow([$this->event('turn.start', ['prompt_chars' => 4])]);
+        $this->minutes(20);
+        $this->collect();
+        $before = $this->tables();
+
+        foreach ([
+            [['--skip-to' => '2026-08-26 12:10'], 'cannot skip to'],                     // behind the position
+            [['--skip-to' => '2026-08-26 13:00'], 'cannot skip to'],                     // not past yet
+            [['--from' => '2026-08-26 12:10', '--to' => '2026-08-26 12:05'], 'nothing to repair'],
+            [['--from' => '2026-08-26 11:00', '--to' => '2026-08-26 12:05'], 'no longer all held'],
+            [['--from' => '2026-08-26 12:05'], 'together'],
+            [['--from' => 'yesterday', '--to' => '2026-08-26 12:05'], '--from is not a date and time'],
+        ] as [$options, $says]) {
+            $this->artisan('mezzanine:stats', $options)->expectsOutputToContain($says)->assertFailed();
+        }
+
+        $this->assertSame($before, $this->tables());
+        $this->assertSame([], $this->gaps());
+    }
+
+    public function test_a_repair_leaves_a_bucket_the_purge_may_have_taken_part_of(): void
+    {
+        $this->deliverAndFoldNow([$this->event('turn.start', ['prompt_chars' => 4])]);
+        $this->minutes(20);
+        $this->collect();
+        $this->advanceServerClock(15 * 86400);
+
+        $this->artisan('mezzanine:stats', ['--from' => '2026-08-26 12:00', '--to' => '2026-08-26 12:10'])
+            ->expectsOutputToContain('The earliest --from is 2026-08-26 12:05:00.000')->assertFailed();
+    }
+
+    public function test_the_schedule_runs_it_every_five_minutes(): void
+    {
+        $event = collect(app(Schedule::class)->events())->first(fn ($event) => str_contains((string) $event->command, 'mezzanine:stats'));
+
+        $this->assertSame(['*/5 * * * *', true, 10], [$event?->expression, $event?->withoutOverlapping, $event?->expiresAt]);
+    }
+
+    // ── driving ──────────────────────────────────────────────────────────────────────────────
+
+    /** @param  list<array<string, mixed>>  $events */
+    private function deliverAndFoldNow(array $events): void
+    {
+        $this->deliver($events, age: false);
+        $this->fold();
+    }
+
+    /** `$count` minutes of an agent that reports: a heartbeat, the fold and the sweep at the end of each. */
+    private function minutes(int $count): void
+    {
+        for ($i = 0; $i < $count; $i++) {
+            $this->advanceServerClock(60);
+            $this->deliverAndFoldNow($this->heartbeats(1));
+            $this->sweep();
+        }
+    }
+
+    private function startHelper(bool $turn = true): string
+    {
+        $call = $this->ulid();
+        $this->deliverAndFoldNow([
+            ...($turn ? [$this->event('turn.start', ['prompt_chars' => 4])] : []),
+            $this->toolStart($call, 'Agent'),
+            $this->spawn($call),
+        ]);
+
+        return $call;
+    }
+
+    /** @return array<string, mixed> */
+    private function spawn(string $call, array $over = []): array
+    {
+        return $this->event('subagent.spawn', $over + ['call_id' => $call, 'title' => 't', 'title_truncated' => false, 'subagent_type' => 'coder']);
+    }
+
+    /** The pair the reporter sends when a background helper stops. @return list<array<string, mixed>> */
+    private function stopHelper(string $call): array
+    {
+        return [
+            $this->toolEnd($call, 'Agent', ['close_source' => 'subagent_stop_hook', 'match' => 'agent_id']),
+            $this->event('subagent.stop', [
+                'call_id' => $call, 'outcome' => 'completed', 'abort_reason' => null, 'duration_ms' => 1000, 'close_source' => 'subagent_stop_hook',
+            ]),
+        ];
+    }
+
+    /** Scheduled runs until nothing is left to collect. */
+    private function collect(): void
+    {
+        while (app(StatsJob::class)->run() !== null);
+    }
+
+    private function repairAll(): void
+    {
+        $this->artisan('mezzanine:stats', ['--from' => '2026-08-26 12:00', '--to' => Clock::sql(now())])->assertSuccessful();
+    }
+
+    // ── reading ──────────────────────────────────────────────────────────────────────────────
+
+    /** @return list<int> one measure, by bucket */
+    private function column(string $measure): array
+    {
+        return DB::table('stats_5m')->orderBy('bucket_start')->pluck($measure)->map(fn ($v) => (int) $v)->all();
+    }
+
+    /** @return list<int> one column of the 12:00 hour */
+    private function hour(string $table, string $column): array
+    {
+        return DB::table($table)->where('bucket_start', '2026-08-26 12:00:00')->pluck($column)->map(fn ($v) => (int) $v)->all();
+    }
+
+    /** @return list<array{int, int}> a label's `n` and `ms`, by bucket */
+    private function label(string $dim, string $label): array
+    {
+        return DB::table('stats_dim_5m')->where('dim', $dim)->where('label', $label)->orderBy('bucket_start')
+            ->get()->map(fn ($row) => [(int) $row->n, (int) $row->ms])->all();
+    }
+
+    private function before(string $time): Builder
+    {
+        return DB::table('stats_5m')->where('bucket_start', '<', '2026-08-26 '.$time);
+    }
+
+    /** @return list<array{string, string}> */
+    private function gaps(): array
+    {
+        return DB::table('stats_gaps')->orderBy('from_at')->get()->map(fn ($gap) => [$gap->from_at, $gap->to_at])->all();
+    }
+
+    /** @return array<string, list<array<string, mixed>>> every row of every table */
+    private function tables(): array
+    {
+        return array_combine(self::TABLES, array_map(
+            fn (string $table): array => DB::table($table)->get()->map(fn ($row) => (array) $row)->sort()->values()->all(),
+            self::TABLES,
+        ));
+    }
+
+    private function assertTimesAddUp(): void
+    {
+        $this->assertGreaterThan(0, DB::table('stats_5m')->count());
+        $this->assertSame(0, DB::table('stats_5m')
+            ->whereRaw('seen_ms > 300000 OR working_ms + idle_ms + blocked_ms + stalled_ms > seen_ms')->count());
+    }
+}
