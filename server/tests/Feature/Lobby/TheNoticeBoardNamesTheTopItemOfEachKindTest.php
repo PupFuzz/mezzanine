@@ -72,7 +72,7 @@ class TheNoticeBoardNamesTheTopItemOfEachKindTest extends TestCase
             'the least busy desk' => [[$model, 'b.subagents_open - a.subagents_open', 'a.subagents_open - b.subagents_open'], 'helpers at work'],
             'a seat-clock time not said to be one' => [[$model, ' (${SEAT_CLOCK})`', '`'], 'one waits and one is stuck'],
             'a floor claimed with no layout' => [[$model, "return floor === undefined ? '' : `\${DASH}\${floor.name}`;", "return ` — \${floor?.name ?? 'Unassigned'}`;"], 'no layout held'],
-            'a count with no time on it' => [[$model, '`since ${hourMinute(clockTime(new Date(sinceMs).toISOString()))}: ${', '`${'], 'a departure alone'],
+            'a count with no time on it' => [[$model, '`since ${hourMinute(clockTimeAt(sinceMs))}: ${', '`${'], 'a departure alone'],
             'a turn counted off its state alone' => [[$set, "entry.changed.includes('render_state') && entry.changed.includes('activity')", "entry.changed.includes('render_state')"], 'a call closed long after its turn'],
             'a turn counted off a read' => [[$set, "entry.t === 'seat.delta' && entry.outcome === 'applied'", "entry.t !== 'feed.heartbeat' && entry.outcome === 'applied'"], 'rows that came in no delta'],
             'a delta that was not applied' => [[$set, "entry.t === 'seat.delta' && entry.outcome === 'applied'", "entry.t === 'seat.delta'"], 'rows that came in no delta'],

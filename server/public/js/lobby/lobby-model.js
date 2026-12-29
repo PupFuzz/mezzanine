@@ -65,7 +65,7 @@ import { RENDER_STATES, isRenderState } from './render-state.js';
 import { deskDrawsCharacter } from '../desk/task-bubble.js';
 import { DASH, GLANCE_STATE, UNRECOGNISED, glanceReason, hourMinute, needsYouLine, worded } from '../desk/state-words.js';
 import { SEAT_CLOCK, actionElapsedLine, quietAgeLine } from '../wire/age-readout.js';
-import { clockTime } from '../wire/clock.js';
+import { clockTime, clockTimeAt } from '../wire/clock.js';
 import { contextGauge } from '../wire/context-gauge.js';
 import { disagrees } from '../wire/discrepancy-budget.js';
 import { ageFrom, wireMs } from '../wire/duration.js';
@@ -646,7 +646,7 @@ function narrationLine({ since_ms: sinceMs, turns, arrived, left }) {
         left === 0 ? null : `${arrived === 0 ? counted(left, 'agent') : left} left`,
     ].filter((part) => part !== null);
 
-    return parts.length === 0 ? null : `since ${hourMinute(clockTime(new Date(sinceMs).toISOString()))}: ${parts.join(' · ')}`;
+    return parts.length === 0 ? null : `since ${hourMinute(clockTimeAt(sinceMs))}: ${parts.join(' · ')}`;
 }
 
 /**
