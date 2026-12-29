@@ -22,6 +22,9 @@ use Tests\TestCase;
  * ⛔ A BUSY CHARACTER GOES TOO (card#12785, the operator's ruling of 2026-11-02): a `working` seat or intern takes its
  * break with a food thought over its head, its desk keeping every fact at the desk; `blocked` and the degraded states
  * still keep a character home and recall one away; `idle ↔ working` and `working → working` never cut a trip.
+ *
+ * ⛔ TWO IDLE WALKERS AT THE TABLES AT ONCE CHAT, AND A BUSY ONE NEVER DOES: when, towards whom and who speaks are re-derived
+ * here from the two trips' own stands, never read back from the module that pairs them.
  */
 class ACharacterVisitsTheSnackCornerTest extends TestCase
 {
@@ -40,6 +43,8 @@ class ACharacterVisitsTheSnackCornerTest extends TestCase
     private const PM = 'aimla-pm';
 
     private const IN_FLIGHT = '../floor/in-flight.js';
+
+    private const TRIPS = '../floor/trips.js';
 
     private const LINE = 'no open route between its desk and the snack table — drawn without the trip';
 
@@ -496,6 +501,178 @@ class ACharacterVisitsTheSnackCornerTest extends TestCase
         $this->assertSame([], $this->returnPaintDefects());
     }
 
+    // ── GREEN — the chat ───────────────────────────────────────────────────────────────────────────────────────────
+
+    /** § 12's *Snack chat*: how many loop frames each of two chatting walkers has the speech mark. */
+    private function chatFrames(): int
+    {
+        $this->assertSame(1, preg_match('/^\| \*\*Snack chat\*\* \| the speech mark held for \*\*(\d+)\*\* loop frames/m', $this->floorMd(), $m), '§ 12 carries no *Snack chat* row in the form this test reads');
+
+        return (int) $m[1];
+    }
+
+    /**
+     * The chat two idle walkers' trips give each of them, re-derived from their stands at the table: per walker, the step to
+     * the other's spot, the span both stand there and the spans it speaks through, ms into its own trip — or no entry where
+     * their stands do not overlap.
+     *
+     * @param  array{0: array, 1: array}  $trips
+     * @return array<string, array{toward: array{x: float, y: float}, span: array{0: int, 1: int}, turns: list<array{0: int, 1: int}>}>
+     */
+    private function chatOf(array $trips): array
+    {
+        $stands = [];
+
+        foreach ($trips as $t) {
+            $leg = $t['legs'][1];
+            $from = $t['started_at'] + $leg['start'] * $t['frame_interval_ms'];
+            $stands[] = ['trip' => $t, 'from' => $from, 'to' => $from + $leg['frames'] * $t['frame_interval_ms']];
+        }
+
+        usort($stands, static fn ($a, $b) => $a['from'] <=> $b['from']);
+        [$from, $to] = [$stands[1]['from'], min(array_column($stands, 'to'))];
+        $turn = $this->chatFrames() * $trips[0]['frame_interval_ms'];
+        $chats = [];
+
+        foreach ($to > $from ? $stands : [] as $i => $s) {
+            $me = $s['trip'];
+            $other = $stands[1 - $i]['trip'];
+            $turns = [];
+
+            for ($at = $from + $i * $turn; $at < $to; $at += 2 * $turn) {
+                $turns[] = [(int) round($at - $me['started_at']), (int) round(min($to, $at + $turn) - $me['started_at'])];
+            }
+
+            $chats[$me['walker_key']] = [
+                'toward' => ['x' => $other['spot']['at']['x'] - $me['spot']['at']['x'], 'y' => $other['spot']['at']['y'] - $me['spot']['at']['y']],
+                'span' => [(int) round($from - $me['started_at']), (int) round($to - $me['started_at'])],
+                'turns' => $turns,
+            ];
+        }
+
+        return $chats;
+    }
+
+    /** @return list<string> */
+    private function chatDefects(?string $dir = null): array
+    {
+        $defects = [];
+        $span = static fn (array $w): array => [(int) round($w['from_ms']), (int) round($w['to_ms'])];
+
+        foreach (['two-visitors' => PHP_INT_MAX, 'chat-turns-busy' => 35000] as $run => $busyFrom) {
+            $before = $after = 0;
+
+            foreach ($this->drawn($this->breakRun($run, $dir)) as $r) {
+                $trips = $this->trips($r['frame']);
+                $want = count($trips) === 2 && $r['at'] < $busyFrom ? $this->chatOf($trips) : [];
+                $before += (int) ($want !== []);
+                $after += (int) (count($trips) === 2 && $r['at'] >= $busyFrom);
+
+                foreach ($trips as $t) {
+                    $got = array_map(static fn (array $c): array => ['toward' => $c['toward'], 'span' => $span($c), 'turns' => array_map($span, $c['turns'])], $t['chats']);
+                    $mine = isset($want[$t['walker_key']]) ? [$want[$t['walker_key']]] : [];
+
+                    if ($got != $mine) {
+                        $defects[] = "at {$r['at']} ms {$run}'s {$t['walker_key']} ".($mine === [] ? 'chats' : 'does not chat as the two stands say').': '.json_encode($got);
+                    }
+                }
+            }
+
+            if ($before === 0 || ($busyFrom < PHP_INT_MAX && $after === 0)) {
+                $defects[] = "{$run} draws no frame with two walkers at the table on each side of its premise — nothing to read";
+            }
+        }
+
+        return $defects;
+    }
+
+    public function test_green_two_idle_walkers_at_the_tables_chat_and_a_busy_one_does_not(): void
+    {
+        $this->assertSame([], $this->chatDefects());
+    }
+
+    /**
+     * More than two at the tables, which no run of `fx-snack` draws: at each instant the walkers standing at one corner pair
+     * off in the order they arrived, one left over with nobody, and a walker at another corner is in none of it.
+     */
+    public function test_green_walkers_at_one_corner_pair_off_in_the_order_they_arrived(): void
+    {
+        // A stand of `$from` … `$to` s at `x`, its trip begun a second before it, at 4 loop frames a second.
+        $visitor = static fn (string $key, int $from, int $to, int $x, string $corner = 'aimla'): array => ['key' => $key, 'corner' => $corner, 'effect' => [
+            'started_at' => ($from - 1) * 1000, 'frame_interval_ms' => 250,
+            'legs' => [['kind' => 'walk', 'start' => 0, 'frames' => 4], ['kind' => 'stand', 'why' => 'snack', 'start' => 4, 'frames' => ($to - $from) * 4, 'at' => ['x' => $x, 'y' => 0]]],
+        ]];
+        $visitors = [$visitor('d', 30, 70, 400), $visitor('a', 10, 40, 100), $visitor('b', 12, 60, 200), $visitor('c', 20, 70, 300),
+            $visitor('far', 10, 70, 900, 'other')];
+        // restroom visits and walks home stand at no table
+        $visitors[] = ['key' => 'home', 'corner' => 'aimla', 'effect' => ['started_at' => 0, 'frame_interval_ms' => 250, 'legs' => [['kind' => 'walk', 'start' => 0, 'frames' => 400]]]];
+        $at = [11000, 12000, 25000, 35000, 45000, 65000, 70000];
+        $said = $this->probe(['mode' => 'chats', 'cases' => [['visitors' => $visitors, 'at' => $at]]], null, __DIR__.'/walk-probe.mjs')[0];
+        // who each of them is turned to, by the step to its partner's place
+        $places = ['a' => 100, 'b' => 200, 'c' => 300, 'd' => 400];
+        $with = [];
+
+        foreach ($places as $key => $x) {
+            $with[$key] = implode('', array_map(static fn (?array $c): string => $c === null ? '-' : array_search($x + $c['toward']['x'], $places, true), $said[$key]));
+        }
+
+        // 11 s: a alone. 12 and 25 s: a–b, c alone. 35 s: a–b, c–d. 45 s: a has left, so b–c. 65 s: b too, so c–d. 70 s: nobody.
+        $this->assertSame(['a' => '-bbb---', 'b' => '-aaac--', 'c' => '---dbd-', 'd' => '---c-c-'], $with);
+        $this->assertSame([null], array_values(array_unique([...$said['far'], ...$said['home']], SORT_REGULAR)), 'a walker at another corner, or at no table, chats');
+        $this->assertSame([true, false], [$said['a'][1]['speaking'], $said['b'][1]['speaking']], 'the first to arrive does not speak first');
+    }
+
+    /** two-visitors' chat, painted: the mark over the one that speaks, the 3-D bodies turned to each other, the 2-D eyes turned. */
+    public function test_green_the_chat_is_drawn_on_both_floors(): void
+    {
+        $frame = $chats = null;
+
+        foreach ($this->drawn($this->breakRun('two-visitors')) as $r) {
+            $trips = $this->trips($r['frame']);
+
+            if (count($trips) === 2 && ($chats = $this->chatOf($trips)) !== []) {
+                $frame = $r['frame'];
+
+                break;
+            }
+        }
+
+        $this->assertNotNull($frame, 'two-visitors draws no frame with both walkers away');
+
+        $paints = array_map(function (array $t) use ($frame, $chats): array {
+            $c = $chats[$t['walker_key']];
+
+            // the middle of each of the chat's turns, its own and its partner's
+            $turn = $this->chatFrames() * $t['frame_interval_ms'];
+
+            return ['scene' => $frame['scene'], 'effect' => $t, 'at' => range($c['span'][0] + $turn / 2, $c['span'][1] - 1, $turn)];
+        }, $trips);
+        $gazes = [];
+
+        foreach ($this->probe(['paints' => $paints], dirname($this->moduleDir()), __DIR__.'/thought-paint-probe.mjs') as $i => ['chat' => $drawn]) {
+            $key = $trips[$i]['walker_key'];
+            $c = $chats[$key];
+
+            $this->assertSame($c['turns'], $drawn['two_d']['mark'], "{$key}: the 2-D speech mark is not drawn through its turns alone");
+            $this->assertSame([$c['span']], $drawn['two_d']['hidden'], "{$key}: the 2-D standing image does not give way through the chat alone");
+            $this->assertSame([[$c['span']]], array_column($drawn['two_d']['gazes'], 'spans'), "{$key}: the 2-D turned eyes are not drawn through the chat alone");
+            $gazes[] = $drawn['two_d']['gazes'][0]['href'];
+            $spoken = 0;
+
+            foreach ($drawn['three_d'] as $p) {
+                $speaking = array_filter($c['turns'], static fn ($w) => $p['ms'] >= $w[0] && $p['ms'] < $w[1]) !== [];
+                $spoken += (int) $speaking;
+
+                $this->assertSame($speaking, $p['mark'], "{$key}: at {$p['ms']} ms the 3-D speech mark is ".($p['mark'] ? 'drawn' : 'missing'));
+                $this->assertEqualsWithDelta(atan2($c['toward']['x'], $c['toward']['y']), $p['turn'], 1e-9, "{$key}: at {$p['ms']} ms the 3-D body does not face its partner");
+            }
+
+            $this->assertTrue($spoken > 0 && $spoken < count($drawn['three_d']), "{$key}: no instant read where it speaks, or none where it listens");
+        }
+
+        $this->assertNotSame($gazes[0], $gazes[1]);
+    }
+
     // ── RED ───────────────────────────────────────────────────────────────────────────────────────────
 
     /** RED — the bubble over the empty chair (card#12994): the away desk drawn keeping its task bubble. */
@@ -506,5 +683,14 @@ class ACharacterVisitsTheSnackCornerTest extends TestCase
 
         $this->assertNotSame([], array_filter($this->busyDefects($dir), static fn ($d) => str_contains($d, 'draws its task bubble while its walker is away')),
             'a desk drawing its task bubble over its empty chair and the busy guard saw nothing');
+    }
+
+    /** RED — a busy walker that chats: the corner handing the pairing every walker that may trip, not the idle ones alone. */
+    public function test_red_a_working_walker_chats(): void
+    {
+        $dir = $this->mutatedModules([self::TRIPS, 'walkers.filter((w) => w.eligible && !w.busy)', 'walkers.filter((w) => w.eligible)']);
+
+        $this->assertNotSame([], array_filter($this->chatDefects($dir), static fn ($d) => str_contains($d, "chat-turns-busy's aimla-impl-2 chats")),
+            'a working walker chatting at the snack tables and the chat guard saw nothing');
     }
 }
