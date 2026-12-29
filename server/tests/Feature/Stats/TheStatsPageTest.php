@@ -204,6 +204,7 @@ class TheStatsPageTest extends FeedTestCase
         $this->assertSame(['08-24T06 08-24T12'], $asked($slid), 'only what was not held');
         $this->assertSame('Agents and helpers, Sat 22 Aug, 12:00 — Sun 23 Aug, 12:00, 1 hour steps', $far['name'], 'a view past all that is held is read when the drag ends');
         $this->assertNull($far['trouble']);
+        $this->assertNotSame([], $asked($this->readings([['drag' => [300, 900]]], $this->everyHour())[1]['moving'][0]), 'and more is asked for before the hand lets go');
     }
 
     public function test_the_wheel_zooms_and_gives_the_page_its_scroll_back_at_either_end(): void
