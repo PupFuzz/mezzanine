@@ -6130,7 +6130,8 @@ The reduced form is therefore the same drawing.
 **3. Whom it faces.** The first of the room's seats in the order the header's list and the roster are in
 (`wire/needs-person.js`'s `needingPerson()`): a waiting seat before a stuck one, then the one that began first. On the 2-D
 floor it looks to the side of the bed that seat's desk is on; on the 3-D floor its bed turns to the desk
-(`floor/pet.js`'s `withPets()`). A seat on the overflow bench is faced where it is drawn.
+(`floor/pet.js`'s `withPets()`), about a centre half its width behind its tile's foot line, so the round bed never reaches
+into a walker's lane. A seat on the overflow bench is faced where it is drawn.
 
 **4. It belongs to a room.** The condition is read over the seats whose `install_id` is the room's, so on a floor of several
 rooms each pet watches its own. A bed in the hallway belongs to no room, and its dog rests.
@@ -12738,7 +12739,9 @@ the world half's own test.*
   intern ([§ 10.4](#104-the-art-direction-as-a-specification)'s stage-2 paragraph); every intern a chibi at its stool's
   foot, its laptop as its activity says; every standing tile a piece at its cell's foot line — but a restroom door set
   into a side wall, which stands at its wall face over its doorway's centre, turned to face the room with its flag end
-  on the near jamb and handed its facing, the wall's thickness and the scene's plate as its flag (card#13033) — and
+  on the near jamb and handed its facing, the wall's thickness and the scene's plate as its flag (card#13033), and the
+  pet's round bed, which stands half its width behind the line, its front on it whichever way it turns
+  ([§ 6.8](#68-the-pet--a29) item 3) — and
   every piece a standing tile, both ways; every standing wall the scene's `walls` carry a box, both ways, as tall as its
   footprint position makes it — the room's height on the footprint's edge, the partition's inside it — but over a side
   door's doorway, where it is a LINTEL from the door's height and a partition no taller has no box; every effect in flight

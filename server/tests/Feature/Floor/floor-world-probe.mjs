@@ -69,7 +69,7 @@
  * an arrival as its leaves open, a boarder until they have shut — and never inside a restroom's door.
  *
  * ⛔ A PIECE STANDS AGAINST THE WALL ITS TILE TOUCHES (the `standing` leg, rule W — `docs/design/plan-13033-stage2-3d-floor.md`
- * § 15.3): every standing piece but the snack tables and the restroom door carries the scene's reading of its wall, the
+ * § 15.3): every standing piece but the snack tables, the restroom door and the pet's bed carries the scene's reading of its wall, the
  * plan's § 15.4 reading of the shipped default pinned row by row; each such piece's model — the kit's file through
  * `furniture.js`'s `fitted()`, or every theme's part list through `placedParts()` — lies in plan inside its obstacle rect
  * reaching to its wall's face, its back on that face (a free piece's front on its foot line), a free piece unturned. A
@@ -598,7 +598,8 @@ for (const { run, i, scene } of scenes) {
         legs.labels.push(`${at} a label names a desk the scene does not draw`);
     }
 
-    // ── the pieces: every standing tile, at its cell's foot line, and no piece the scene does not place ──
+    // ── the pieces: every standing tile, at its cell's foot line — the pet's round bed half its width behind it, its front
+    // on the line whichever way it turns — and no piece the scene does not place ──
     const cells = (xs) => xs.map((c) => `${c.room}:${c.kind}:${c.x},${c.y}`).sort().join(' ');
 
     if (cells(world.pieces.map((p) => ({ room: p.room, kind: p.kind, ...p.cell }))) !== cells(scene.scenery)) {
@@ -635,8 +636,8 @@ for (const { run, i, scene } of scenes) {
             if (p.facing !== side.facing || !near(p.wall, side.doorway.w / W.UNIT) || p.flag === undefined || Object.keys(flag).some((key) => !near(p.flag[key], flag[key]))) {
                 legs.pieces.push(`${at} the side door at ${s.x},${s.y} hands its theme ${JSON.stringify({ facing: p.facing, wall: p.wall, flag: p.flag })}, not its ${side.facing} facing, the wall's thickness and its plate ${JSON.stringify(flag)}`);
             }
-        } else if (p !== undefined && s.against === undefined && !same(p.at, X(s.x + s.w / 2), Z(s.y + s.h))) {
-            legs.pieces.push(`${at} ${s.kind} at ${s.x},${s.y} stands at ${JSON.stringify(p.at)}, not at its cell's foot line`);
+        } else if (p !== undefined && s.against === undefined && !same(p.at, X(s.x + s.w / 2), Z(s.y + s.h - (s.kind === PET_BED ? s.w / 2 : 0)))) {
+            legs.pieces.push(`${at} ${s.kind} at ${s.x},${s.y} stands at ${JSON.stringify(p.at)}, not ${s.kind === PET_BED ? 'with its front on' : 'at'} its cell's foot line`);
         }
 
         if (p !== undefined && (!near(p.w, s.w / W.UNIT) || !near(p.h, s.h / W.UNIT))) {
