@@ -4978,8 +4978,11 @@ so no time zone enters it; the window's end is the `server_time` the answer carr
   answers in the wrong hours.
 - **A turn is dated by when this server received its end**, not by the row's `at`. The table records what the fold did: a
   rebuild ([§ 6.6](#66-rebuild-from-the-log)) keeps the rows already there and adds one, at the instant it runs, for each turn
-  it replays, so a count by `at` would repeat them all as today's. Turns received while the fold was stopped count from their
-  receipt, not from when it caught up. A row with no event, one the sweeper wrote, is dated by its `at`.
+  it replays, so a count by `at` would repeat them all as today's. A row with no event, one the sweeper wrote, is dated by its
+  `at`.
+- **Turns received while the fold was stopped count from their receipt, not from when it caught up, if their seat is still
+  reporting when it does.** The turns of a seat that has by then been silent for more than 300 s are left out, because the
+  fold finds it `stale` or `offline`. A rebuild run while the seat is reporting again adds them.
 - **Most turns that ended during an outage of more than about five minutes are not counted.** A turn is counted only where
   the fold moves its seat from `working` to `idle`, and a seat renders those two only while its link is `live`
   ([§ 4.2](#42-render-precedence)). A reporter that reaches this server again puts a heartbeat ahead of the events it
@@ -4987,7 +4990,9 @@ so no time zone enters it; the window's end is the `server_time` the answer carr
   ([§ 4.5](#45-link-states)) until a later one reports a younger backlog or none. The turns folded in between write no such
   row. A request the reporter had already built when the outage began is resent first, as it was built, so the few turns in
   it can still count. A backlog whose oldest event is 300 s old or less leaves the seat `live`, and its turns count from
-  their receipt.
+  their receipt, with one exception: a turn that was open when the seat fell silent, for more than 900 s, with no tool
+  call in it afterwards. The sweeper closed that turn when the seat went `offline`, and a `turn.end` does not open it again
+  ([§ 4.6.1](#461-the-turn-has-no-timer-of-its-own)), so nothing moves from `working`.
 - **A rebuild can add turns to the count.** The replay reopens a call the sweeper had closed. Where the call's real end was
   received later, the replay can turn that end into a move from `working` to `idle` of its own, dated by its receipt, and the
   sweeper's row stays beside it: up to one turn more for each such call, and none more for it at a second rebuild. Where no

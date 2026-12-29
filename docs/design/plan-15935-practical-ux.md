@@ -165,7 +165,7 @@ Rules that keep it honest:
 
 **Order on the roster.** *Needs you* first, earliest `blocked_since` first (a comparison of the
 seats' own claims, as `attention()` does it, never an age). Then *stuck*, earliest
-`activity.last_received_at` first. Then every other agent in the floor's desk order, which does not
+`stalled_since` first. Then every other agent in the floor's desk order, which does not
 change as agents start and finish, so rows do not jump about. Ties break on the seat's key.
 
 ### 3.2 Is this picture current — three states

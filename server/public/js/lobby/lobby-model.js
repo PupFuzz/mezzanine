@@ -66,7 +66,7 @@ import { clockTime } from '../wire/clock.js';
 import { CONTEXT_ATTENTION_PCT, contextGauge } from '../wire/context-gauge.js';
 import { disagrees } from '../wire/discrepancy-budget.js';
 import { wireMs } from '../wire/duration.js';
-import { countShown, isAsking, isStuck } from '../wire/needs-person.js';
+import { countShown, isAsking, isStuck, needingPerson } from '../wire/needs-person.js';
 import { NOT_REPORTED } from '../wire/null-render.js';
 
 /**
@@ -438,8 +438,9 @@ export function longestCall(seats, nowMs) {
  * waiting at a dark desk. (b) and (c) read `live` seats only: they claim something about NOW, which a
  * dark seat's sample and open call are history for (§ 7.3, § 14 item 39(11)).
  *
- * ⛔ `blocked_since` IS A SEAT-CLOCK CLAIM: the earliest is found by comparing the seats' own claims and
- * is drawn as a time of day, never subtracted from the server clock (§ 2.4).
+ * ⛔ `blocked_since` AND `stalled_since` ARE SEAT-CLOCK CLAIMS: the earliest is found by comparing the seats'
+ * own claims (`needingPerson()`'s order), and `blocked_since` is drawn as a time of day, never subtracted from
+ * the server clock (§ 2.4).
  *
  * ⛔ THE LONG CALL IS `longest_open_call`, NEVER `action` (D2 § 8.2.1, card#12113): `action` is the
  * NEWEST open call, and an intern's call replaces a dispatch there while the dispatch stays open.
@@ -448,24 +449,15 @@ export function attention(seats, seatName, nowMs) {
     const parts = [];
     const line = (part, seat, ...words) => ({ part, text: [seatName(seat), ...words].join(DASH) });
 
-    const blocked = seats.filter((seat) => isAsking(seat));
-    const waiting = pick(blocked.filter((seat) => wireMs(seat.blocked_since) !== null),
-        (a, b) => wireMs(a.blocked_since) - wireMs(b.blocked_since));
+    const [needing = null] = needingPerson(seats, () => true);
 
-    if (waiting !== null) {
-        parts.push(line('blocked', waiting, needsYouLine(waiting)));
-    } else if (blocked.length === 0) {
-        const stalled = pick(
-            seats.filter((seat) => isStuck(seat) && wireMs(seat.activity?.last_received_at) !== null),
-            (a, b) => wireMs(a.activity.last_received_at) - wireMs(b.activity.last_received_at),
-        );
+    if (needing !== null && isAsking(needing)) {
+        parts.push(line('blocked', needing, needsYouLine(needing)));
+    } else if (needing !== null) {
+        // The quiet age is § 2.4's, absent with no corrected clock.
+        const quiet = nowMs === null ? [] : [quietAgeLine(needing.activity, nowMs)];
 
-        if (stalled !== null) {
-            // The quiet age is § 2.4's, absent with no corrected clock.
-            const quiet = nowMs === null ? [] : [quietAgeLine(stalled.activity, nowMs)];
-
-            parts.push(line('stalled', stalled, GLANCE_STATE.stalled, glanceReason(stalled), ...quiet));
-        }
+        parts.push(line('stalled', needing, GLANCE_STATE.stalled, glanceReason(needing), ...quiet));
     }
 
     const full = fullestContext(seats);
