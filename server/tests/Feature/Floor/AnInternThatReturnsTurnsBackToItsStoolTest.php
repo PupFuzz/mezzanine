@@ -101,47 +101,63 @@ class AnInternThatReturnsTurnsBackToItsStoolTest extends TestCase
 
         foreach ($drawn as $r) {
             $now = $this->helpers($r['frame']);
+            $defects = [...$defects, ...$this->drawnDefects($r, $now, $before), ...$this->carriedDefects($r, $now, $before)];
+            $before = ['at' => $r['at'], 'frame' => $r['frame'], 'helpers' => $now];
+        }
 
-            foreach ($now as $helper => $drawings) {
-                if (count($drawings) > 1) {
-                    $defects[] = "{$r['at']} {$helper} twice";
-                }
+        return $defects;
+    }
 
-                if ($before !== null && ! isset($before['helpers'][$helper]) && $this->standing($drawings[0], 0)['leg'] !== 'cab') {
-                    $defects[] = "{$r['at']} {$helper} appeared";
-                }
+    /** What is wrong with the helpers one frame draws: one drawn twice, one that appeared outside the cab, one that leaves the cab through leaves not fully open. */
+    private function drawnDefects(array $r, array $now, ?array $before): array
+    {
+        $defects = [];
 
-                foreach ($this->stepsOut($drawings[0]) as $t) {
-                    if ($this->leafLevel($r['frame'], $t) < 1.0) {
-                        $defects[] = "{$r['at']} {$helper} through the leaves";
-                    }
-                }
+        foreach ($now as $helper => $drawings) {
+            if (count($drawings) > 1) {
+                $defects[] = "{$r['at']} {$helper} twice";
             }
 
-            foreach ($before['helpers'] ?? [] as $helper => $drawings) {
-                $dt = $r['at'] - $before['at'];
-                $was = $this->standing($drawings[0], $dt);
+            if ($before !== null && ! isset($before['helpers'][$helper]) && $this->standing($drawings[0], 0)['leg'] !== 'cab') {
+                $defects[] = "{$r['at']} {$helper} appeared";
+            }
 
-                if (! isset($now[$helper])) {
-                    if ($was['leg'] !== 'cab' || $this->leafLevel($before['frame'], $dt) > 0.0) {
-                        $defects[] = "{$r['at']} {$helper} vanished";
-                    }
-
-                    continue;
-                }
-
-                $is = $this->standing($now[$helper][0], 0);
-
-                if (hypot($was['x'] - $is['x'], $was['y'] - $is['y']) > 1.5) {
-                    $defects[] = "{$r['at']} {$helper} jumped";
-                }
-
-                if ($was['leg'] === 'cab' && $is['leg'] === 'walk' && $this->leafLevel($r['frame'], 0) < 1.0) {
+            foreach ($this->stepsOut($drawings[0]) as $t) {
+                if ($this->leafLevel($r['frame'], $t) < 1.0) {
                     $defects[] = "{$r['at']} {$helper} through the leaves";
                 }
             }
+        }
 
-            $before = ['at' => $r['at'], 'frame' => $r['frame'], 'helpers' => $now];
+        return $defects;
+    }
+
+    /** What is wrong with how the frame before carries into this one: a helper that vanished outside a closed cab, jumped, or left the cab through leaves not fully open. */
+    private function carriedDefects(array $r, array $now, ?array $before): array
+    {
+        $defects = [];
+
+        foreach ($before['helpers'] ?? [] as $helper => $drawings) {
+            $dt = $r['at'] - $before['at'];
+            $was = $this->standing($drawings[0], $dt);
+
+            if (! isset($now[$helper])) {
+                if ($was['leg'] !== 'cab' || $this->leafLevel($before['frame'], $dt) > 0.0) {
+                    $defects[] = "{$r['at']} {$helper} vanished";
+                }
+
+                continue;
+            }
+
+            $is = $this->standing($now[$helper][0], 0);
+
+            if (hypot($was['x'] - $is['x'], $was['y'] - $is['y']) > 1.5) {
+                $defects[] = "{$r['at']} {$helper} jumped";
+            }
+
+            if ($was['leg'] === 'cab' && $is['leg'] === 'walk' && $this->leafLevel($r['frame'], 0) < 1.0) {
+                $defects[] = "{$r['at']} {$helper} through the leaves";
+            }
         }
 
         return $defects;
