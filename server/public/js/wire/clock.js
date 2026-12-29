@@ -78,10 +78,15 @@ function parts(ms, zone) {
 export function clockTime(wireTime, zone) {
     const ms = wireMs(wireTime);
 
-    if (ms === null) {
-        return null;
-    }
+    return ms === null ? null : clockTimeAt(ms, zone);
+}
 
+/**
+ * `clockTime()`'s form for an instant the page read off the browser's own clock, which no wire value carries.
+ *
+ * @param {number} ms milliseconds since the epoch
+ */
+export function clockTimeAt(ms, zone) {
     const p = parts(ms, zone);
 
     return `${p.hour}:${p.minute}:${p.second}`;

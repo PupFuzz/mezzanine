@@ -67,6 +67,46 @@ class TheLobbyNeverInventsACountTest extends TestCase
         $this->assertSame('4 agents · 4 reporting', $this->frameAt($result, 16000)['summary']['totals']);
     }
 
+    /**
+     * § 5.5: what this page saw is said with the time it loaded, and is never the fleet's: the count of a turn it watched
+     * end moves no figure of the building's.
+     */
+    public function test_green_the_pages_own_count_is_dated_and_moves_no_figure_of_the_fleets(): void
+    {
+        $this->assertSame([], $this->narrationDefects(null));
+        $this->assertArrayHasKey('fleet', $this->narrationDefects($this->mutatedModules(['../lobby/lobby-screen.js',
+            'heldBody(this.#client.seats.values(), this.#client.fleet, ',
+            'heldBody(this.#client.seats.values(), { ...this.#client.fleet, seats_total: this.#client.fleet.seats_total + this.#narration.turns }, '])),
+            'the RED — a count of this page added to the fleet\'s — did not bite');
+        $this->assertArrayHasKey('counted', $this->narrationDefects($this->mutatedModules(['../wire/animation-set.js',
+            "entry.t === 'seat.delta' && entry.outcome === 'applied'", "entry.t === 'seat.delta' && entry.outcome === 'discarded'"])),
+            'the RED — a turn never counted — did not bite');
+    }
+
+    /** @return array<string, string> */
+    private function narrationDefects(?string $dir): array
+    {
+        $http = $this->fixture('clean_finish')['http'] + ['/api/building' => $this->fixture('slots')['http']['/api/building']];
+        $result = $this->replay('clean_finish', $dir, ['lobby' => true, 'http' => $http]);
+        $frames = $this->framesWithSummary($result);
+        [$first, $last] = [$frames[0]['frame'], $this->lastFrame($result)];
+        $defects = [];
+
+        if ([$first['narration']['turns'], $last['narration']['turns']] !== [0, 1]) {
+            $defects['counted'] = "{$first['narration']['turns']} turns counted before the turn ended and {$last['narration']['turns']} after";
+        }
+
+        foreach (['totals', 'building_line'] as $figure) {
+            $said = static fn (array $frame): mixed => $figure === 'totals' ? $frame['summary']['totals'] : $frame['summary']['building_line']['counts'];
+
+            if ($said($first) !== $said($last)) {
+                $defects['fleet'] = "{$figure} moved with the page's own count: ".json_encode([$said($first), $said($last)], JSON_UNESCAPED_UNICODE);
+            }
+        }
+
+        return $defects;
+    }
+
     /** § 4.1: "A fetch that fails … spends nothing, so the next heartbeat retries the same (N, M)". */
     public function test_green_a_failed_discovery_spends_nothing_and_the_next_heartbeat_retries_it(): void
     {
