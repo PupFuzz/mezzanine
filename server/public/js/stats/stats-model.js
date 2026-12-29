@@ -2,20 +2,26 @@
  * THE STATS PAGE's MODEL — `docs/design/plan-16028-stats.md` § 10.8: `GET /api/stats/series`'s answer (§ 9.2) as what the
  * page draws and says. Pure: no document, no clock of its own.
  *
- * ⛔ A FIGURE HERE IS ONE STORED SUM DIVIDED BY THE TIME THAT WAS COLLECTED, and no sum is made here: a stored sum can be
- * past what a JavaScript number holds exactly, so whatever adds two of them up is asked of the server, as the total and
- * the agent filter are (§ 9.2).
+ * ⛔ A FIGURE HERE IS ONE STORED SUM DIVIDED BY THE TIME THAT WAS COLLECTED. No agents are added up here: the total and the
+ * agent filter are the server's sums (§ 9.2).
  */
 
 import { calendarParts, wireAt, zoneLabel } from '../wire/clock.js';
 import { formatDuration, wireMs } from '../wire/duration.js';
 import { stepOf } from './stats-scale.js';
 
-/** What the main chart asks the series endpoint for. `agents_with_working` comes with every total. */
-export const MEASURES = Object.freeze(['working_ms', 'helper_ms', 'seen_ms']);
+/**
+ * What the page asks of the total, in one read: the main chart's measures, then the ones `stats-measures.js` draws.
+ * `agents_with_working` comes with every total.
+ */
+export const MEASURES = Object.freeze([
+    'working_ms', 'helper_ms', 'seen_ms',
+    'idle_ms', 'blocked_ms', 'stalled_ms', 'helpers_started', 'turns', 'tool_calls', 'tool_calls_failed',
+    'asks', 'asks_answered', 'ask_wait_ms', 'compactions', 'sessions_started', 'late_events',
+]);
 
 /** The one entry an observer is given for the retired agents, whose names are for operators (§ 9.1), and its words. */
-const RETIRED = '_retired';
+export const RETIRED = '_retired';
 const UNNAMED = 'a retired agent';
 
 /** The steps whose buckets are days of the viewer's calendar, each named by the date the server gives it. */
@@ -171,7 +177,7 @@ export function collectionLine({ through, held_by: heldBy, as_of: asOf }, zone) 
         : { problem: false, text: `Stats are catching up: collected through ${when}.` };
 }
 
-/** The time a chart covers, for its name: from its first bar to its last, by the words the table gives them where the bars are days. */
+/** The time the charts cover, for their names: from the first bar to the last, by the words the table gives them where the bars are days. */
 function coveredWords(step, buckets, zone) {
     const [first, last] = [buckets[0], buckets.at(-1)];
 
@@ -199,11 +205,13 @@ export function mainChart(answer, { filtered, zone }) {
     }
 
     const buckets = bucketsOf(answer, collected, filtered, zone);
+    const covered = `${coveredWords(answer.step, buckets, zone)}, ${stepOf(answer.step).name} steps`;
 
     return {
         begun: true,
         step: answer.step,
-        name: `Agents and helpers, ${coveredWords(answer.step, buckets, zone)}, ${stepOf(answer.step).name} steps`,
+        covered,
+        name: `Agents and helpers, ${covered}`,
         buckets,
         sheets: sheetsOf(buckets, collected, zone),
         most: buckets.reduce((most, { working, helpers, worked }) => Math.max(most, working ?? 0, helpers ?? 0, worked ?? 0), 0),
@@ -283,13 +291,19 @@ export function filterWords(rows, chosen) {
     return picked.length === 0 ? 'Agents: none' : `Agents: ${picked.length} of ${rows.length}`;
 }
 
-/** The queries one view asks: the main chart's, or `null` with no agent chosen, and the filter's list. */
-export function requestsOf({ step, from, to, agents }, zone) {
-    const range = { from: wireAt(from), to: wireAt(to) };
+const between = ({ from, to }) => ({ from: wireAt(from), to: wireAt(to) });
+
+/** The address of one series read of a view, `by` and `measures` being § 9.1's. */
+export function seriesUrl({ step, from, to, agents }, zone, measures, by = 'total') {
     const only = agents === null ? {} : { agents: agents.join(',') };
 
+    return `/api/stats/series?${new URLSearchParams({ step, ...between({ from, to }), tz: zone, measures: measures.join(','), by, ...only })}`;
+}
+
+/** The queries one view asks first: the total's, or `null` with no agent chosen, and the filter's list. */
+export function requestsOf(view, zone) {
     return {
-        series: agents?.length === 0 ? null : `/api/stats/series?${new URLSearchParams({ step, ...range, tz: zone, measures: MEASURES.join(','), ...only })}`,
-        agents: `/api/stats/agents?${new URLSearchParams(range)}`,
+        series: view.agents?.length === 0 ? null : seriesUrl(view, zone, MEASURES),
+        agents: `/api/stats/agents?${new URLSearchParams(between(view))}`,
     };
 }

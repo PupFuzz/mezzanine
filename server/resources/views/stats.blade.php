@@ -44,6 +44,9 @@
 
         <p class="stats-meaning">These charts record what the floor showed at the time. A helper that runs past 60 minutes without reporting a stop reads as gone from the 60-minute mark, and an agent that was away counts as not working.</p>
 
+        {{-- § 10.2, 2: the range in four figures. --}}
+        <ul id="stats-tiles" class="stats-tiles" aria-label="This range in four figures" hidden></ul>
+
         <section id="stats-card" class="stats-card" aria-labelledby="stats-heading">
             <h2 id="stats-heading">Agents and helpers</h2>
             <p id="stats-trouble" class="stats-trouble" role="status" hidden></p>
@@ -75,6 +78,16 @@
                 <p id="stats-sign" class="stats-sign"></p>
             </div>
         </section>
+
+        {{-- § 10.2, 4–6: `stats-panels.js` puts a card in each box for every chart it draws. --}}
+        <div id="stats-others" hidden>
+            <div id="stats-states"></div>
+            <section class="stats-card stats-panel" aria-labelledby="stats-tokens-heading">
+                <h2 id="stats-tokens-heading">Tokens</h2>
+                <p class="stats-said">Not measured yet. Mezzanine does not collect token usage, so there is nothing to draw here.</p>
+            </section>
+            <div id="stats-more" class="stats-more"></div>
+        </div>
     </div>
 
     <script type="module" src="{{ \App\Support\PublicAsset::url('js/stats/main.js') }}"></script>
