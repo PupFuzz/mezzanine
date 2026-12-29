@@ -100,10 +100,10 @@ const PLANTS = {
   'touch (touch-action: none on the list)': { check: 'touch', edits: css('.lobby .lobby-plaques {', '.lobby .lobby-plaques {\n    touch-action: none;') },
   'touch (pan-y on the surface off the board)': { check: 'touch', edits: js("anyOnBoard ? 'none' : 'auto'", "anyOnBoard ? 'none' : 'pan-y'") },
   "touch (the board's surface left to the browser)": { check: 'touch', edits: js("anyOnBoard ? 'none' : 'auto'", "'auto'") },
-  'notices (held to the line\'s bound)': { check: 'notices', edits: js('NOTICE_FACE = Object.freeze({ w: 16, h: 28 })', 'NOTICE_FACE = BOARD_FACE') },
+  'notices (held to the line\'s bound)': { check: 'notices', edits: js('NOTICE_FACE = Object.freeze({ w: 16, h: 29 })', 'NOTICE_FACE = BOARD_FACE') },
   'notices (six long notes taller than the board)': { check: 'notices', edits: css('    -webkit-line-clamp: 3;\n    overflow: hidden;', '    overflow: visible;') },
   'notices (cut at two lines)': { check: 'notices', edits: css('    -webkit-line-clamp: 3;', '    -webkit-line-clamp: 2;') },
-  'notices (the last 24 hours cut at three lines)': { check: 'notices', edits: css('    -webkit-line-clamp: 4;', '    -webkit-line-clamp: 3;') },
+  'notices (the last 24 hours cut at four lines)': { check: 'notices', edits: css('    -webkit-line-clamp: 5;', '    -webkit-line-clamp: 4;') },
   "tap (a link's minimum height removed)": { check: 'tap', edits: css('    min-width: 24px;\n    min-height: 24px;\n', '    min-width: 24px;\n    font-size: 14px;\n') },
   'undrawn (the placeholders in the plaque\'s ink)': { check: 'undrawn', edits: css('.lobby .lobby-directory {', '.lobby .lobby-directory {\n    color: var(--lobby-plaque-ink);') },
   'undrawn (the markup\'s data-home="flow" removed)': { check: 'undrawn', edits: [{ file: ['blade'], anchor: '<div id="lobby-line" data-home="flow">', replacement: '<div id="lobby-line">' }] },
@@ -301,7 +301,7 @@ const READ = `(() => {
     if (e !== box && (wide || tall)) cut.push({ el: e.id ? '#' + e.id : (e.className || e.tagName), text: e.textContent.trim().replace(/\\s+/g, ' ').slice(0, 70), sw: e.scrollWidth, cw: e.clientWidth, sh: e.scrollHeight, ch: e.clientHeight });
   }
   const items = [...note.querySelectorAll('li')];
-  const at = { x: 1196, y: 181, w: 234, h: 410 };
+  const at = { x: 1196, y: 181, w: 234, h: 425 };
   const notices = { home: note.getAttribute('data-home'), inLayer: note.parentElement === layer, box: rect(note.getBoundingClientRect()), face: rect(noteFace.getBoundingClientRect()),
     expected: cam === null ? null : { l: surface.left + (at.x - cam.x) * cam.zoom, t: surface.top + (at.y - cam.y) * cam.zoom, w: at.w * cam.zoom, h: at.h * cam.zoom },
     px: items.map((li) => parseFloat(getComputedStyle(li).fontSize) * noteFace.getBoundingClientRect().width / noteFace.offsetWidth),
@@ -412,10 +412,10 @@ const owedShare = (surface) => {
   return Math.min(1, (488 * zoom) / (24 * 16), (308 * zoom) / (15 * 16));
 };
 
-/** The notices' share on the same terms, from § 12's *Notice board dock width*: 234 × 410 scene px over 16 × 28 em; `null` where they dock. */
+/** The notices' share on the same terms, from § 12's *Notice board dock width*: 234 × 425 scene px over 16 × 29 em; `null` where they dock. */
 const owedNotices = (run, surface) => {
   const zoom = Math.min(surface.w / 1440, surface.h / 772);
-  const share = Math.min(1, (234 * zoom) / (16 * 16), (410 * zoom) / (28 * 16));
+  const share = Math.min(1, (234 * zoom) / (16 * 16), (425 * zoom) / (29 * 16));
   return run.w >= 900 && share >= 0.6 ? share : null;
 };
 

@@ -96,7 +96,7 @@ class TheNoticeBoardNamesTheTopItemOfEachKindTest extends TestCase
         $this->assertSame([], $this->pageDefects(null));
 
         foreach ([
-            'notes never painted' => ['main.js', "        renderNoticeBoard(document, el('lobby-notices'), boardNotes(attention, client.seats.values(), composedFloors(frame), frame.narration));\n", ''],
+            'notes never painted' => ['main.js', "        renderNoticeBoard(document, el('lobby-notices'), boardNotes(attention, client.seats.values(), composedFloors(frame), frame.narration, frame.last_day));\n", ''],
             'a journal never counted' => ['lobby-screen.js', "        this.#narration = narrated(this.#narration, journal);\n", ''],
             'notes left behind' => ['notice-board.js', '    held.slice(notes.length).forEach((item) => item.remove());', ''],
         ] as $what => $edit) {
@@ -139,7 +139,7 @@ class TheNoticeBoardNamesTheTopItemOfEachKindTest extends TestCase
         $answer = ['status' => 200, 'body' => $day];
         // The second instant is inside the five minutes, so the answer beside it is the third's.
         $said = $this->probe(['last_day' => [
-            [1000, $answer], [300_999, ['status' => 200, 'text' => '<html>a proxy</html>']], [301_000, $answer], [601_000, ['status' => 401, 'body' => ['error' => 'unauthenticated']]],
+            [1000, $answer], [300_999, ['status' => 200, 'body' => ['message' => 'no such answer']]], [301_000, $answer], [601_000, ['status' => 401, 'body' => ['error' => 'unauthenticated']]],
             [901_000, $answer],
         ]], $dir)['last_day'];
         $path = '/api/fleet/headlines';

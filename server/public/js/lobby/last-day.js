@@ -14,7 +14,7 @@ export const LAST_DAY_PATH = '/api/fleet/headlines';
 /** § 12's *Last-day refresh*. */
 export const LAST_DAY_REFRESH_MS = 5 * 60 * 1000;
 
-/** A `200` that is not § 8.2.5's body — a proxy's page — is a failed request. */
+/** A `200` that is not § 8.2.5's body is a failed request. */
 function isAnswer(body) {
     return Number.isInteger(body?.window_hours)
         && Number.isInteger(body.turns_finished?.total)

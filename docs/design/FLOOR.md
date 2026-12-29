@@ -1260,7 +1260,7 @@ no fact and are not [§ 12](#12-every-number-and-where-it-comes-from) rows — t
   **The notice board docks on the same terms, under the room**, by
   [§ 12](#12-every-number-and-where-it-comes-from)'s *Notice board dock width*. It is the smaller board, so on most laptops the
   line stands on its board and the notes stand under the room, whole and at the page's size. On the board a note is held to
-  three lines, and the last 24 hours' to four, so that six always fit: a longer one, which takes a very long agent or floor name, ends in an ellipsis and
+  three lines, and the last 24 hours' to five, so that six always fit: a longer one, which takes a very long agent or floor name, ends in an ellipsis and
   keeps its whole sentence for a pointer and for a screen reader.
   **ONE entry writes every state the dock changes** — `lobby/directory.js`'s docking entry (canon #5: one writer, so no
   second module derives the predicate): each box's place, its **`data-home` — `board`, `dock` or `flow`** — and **the
@@ -6273,19 +6273,19 @@ thought is of A25's. The prop is a hint and never the only sign: the bubble and 
 
 **1. The table.** The first row that matches is the act (`desk/work-act.js`'s `workAct()`). A seat that is not `working` has none.
 
-| # | The seat, `working` | Row | Act | On the desk |
-|---|---|---|---|---|
-| 1 | `open_calls == 0` and `open_turn` | A4 | `think` | nothing; the character leans back |
-| 2 | its own tool is `Edit` or `Write` | A3 | `write` | a sheet and a pencil that moves |
-| 3 | … `Read` | A3 | `read` | an open book whose page turns |
-| 4 | … `Grep` or `Glob` | A3 | `search` | a magnifier that moves over a page |
-| 5 | … `WebFetch` or `WebSearch` | A3 | `browse` | a globe that turns |
-| 6 | … `Bash` | A3 | `run` | a terminal card with a cog that turns |
-| 7 | … `TodoWrite`, `TaskCreate`, `TaskUpdate` or `TaskList` | A3 | `plan` | a clipboard gaining a tick |
-| 8 | … `AskUserQuestion` | A3 | `question` | a card with a question mark; **nothing moves**, the character included |
-| 9 | … any other tool, every `mcp__*` one included | A3 | `tool` | a toolbox with a wrench that tips |
-| 10 | no own tool, and a helper's call is open or `subagents_open >= 1` | A3 | `delegate` | a folder that slides toward the couch |
-| 11 | anything else | A3 | `work` | nothing |
+| # | The seat, `working` | Row | Act | Face | On the desk |
+|---|---|---|---|---|---|
+| 1 | `open_calls == 0` and `open_turn` | A4 | `think` | `thinking` | nothing; the character leans back |
+| 2 | its own tool is `Edit` or `Write` | A3 | `write` | `working` | a sheet and a pencil that moves |
+| 3 | … `Read` | A3 | `read` | `reading` | an open book whose page turns |
+| 4 | … `Grep` or `Glob` | A3 | `search` | `reading` | a magnifier that moves over a page |
+| 5 | … `WebFetch` or `WebSearch` | A3 | `browse` | `reading` | a globe that turns |
+| 6 | … `Bash` | A3 | `run` | `working` | a terminal card with a cog that turns |
+| 7 | … `TodoWrite`, `TaskCreate`, `TaskUpdate` or `TaskList` | A3 | `plan` | `reading` | a clipboard gaining a tick |
+| 8 | … `AskUserQuestion` | A3 | `question` | `neutral` | a card with a question mark; **nothing moves**, the character included |
+| 9 | … any other tool, every `mcp__*` one included | A3 | `tool` | `working` | a toolbox with a wrench that tips |
+| 10 | no own tool, and a helper's call is open or `subagents_open >= 1` | A3 | `delegate` | `watching` | a folder that slides toward the couch |
+| 11 | anything else | A3 | `work` | `working` | nothing |
 
 The tools of rows 2 to 8 are [§ 5.1](#51-the-desk)'s phrase table's, name for name.
 
@@ -6319,7 +6319,15 @@ treatment stops its loop. Its first drawing is the still form. An away desk ([§
 
 **6. The 3-D floor draws no act.** Its characters type at every command, and its drawing takes a swap and does nothing with it.
 
-[AT-D3-40](#at-d3-40-a-working-desk-acts-out-its-agents-own-tool) holds it. That a prop reads as what it is of is the eye's.
+**7. The face.** Each act asks the character tree for a pose and a glyph (`desk/work-act.js`'s `PICTURE_OF_ACT`), and the tree draws
+the face of the two ([§ 10.4](#104-the-art-direction-as-a-specification)'s frame contract item 1). `reading` has its eyes down,
+its lids lower and a small mouth; `watching` has its eyes on the side table; `question` wears the character's own
+face, the one it has with nothing to do; every other command wears the typing face. A face belongs to the act and not to the prop, so it never waits
+for a dwell. The pose stays the keyboard's, and the drill-down and the desk list print the state's
+glyph, `working`, whatever the face. The roster's and the agent
+card's pictures ([§ 4.2](#42-the-floor)) are of the state: they keep the typing face at every command.
+
+[AT-D3-40](#at-d3-40-a-working-desk-acts-out-its-agents-own-tool) holds it. That a prop, or a face, reads as what it is of is the eye's.
 
 ---
 
@@ -8395,14 +8403,14 @@ creature generator's sheet is their worked example.
   edge and, for a sleeper, the clear rects; it returns `{ frames, loopFrom }`), draws `frames[0]`, and steps that
   pose's own held loop, `frames[loopFrom ..]`, where its render moves (item 4's *tree → painter interface*):
   1. **One standing frame per key, drawn in its pose's EXPRESSION, for every pose but `asleep`.** Whatever other
-     `(pose, glyph)` the desk model asks for — `server/public/js/desk/desk-poses.js`'s `DESK`, and A4's think pose, which
-     `desk-render.js` keeps unexported as `THINKING` and the tests reach through `deskModel()` itself
-     (a `working` seat with `open_calls` 0 and `open_turn` true, N5) —
+     `(pose, glyph)` the desk model asks for — `server/public/js/desk/desk-poses.js`'s `DESK`, and each work act's
+     (`desk/work-act.js`'s `PICTURE_OF_ACT`, A4's think pose among them; [§ 6.9](#69-the-work-acts)) —
      a desk with a character draws this one frame; `empty-chair` still draws none
      ([§ 7.1](#71-the-render-per-state)). **Since card#12444 the frame wears the pose's face**: `creatures.js`'s
      `EXPRESSIONS`, keyed by `expressionOf(pose, glyph)` (the glyph reaches the tree with the pose, because `present`
      draws `unknown`'s question and two other states' plain presence), override the key's own eyes, brows and mouth
-     where the state must show — eyes on the keyboard for `working`, looking up for the think pose, wide with one brow
+     where the state must show — eyes on the keyboard for `working`, down on what it reads for `reading`, on the side table for
+     `watching`, looking up for the think pose, wide with one brow
      raised and a round mouth for the question, wide and calling with a paw raised for `blocked`, lids down and brows
      worried with the paws at the cheeks for `stalled` — and keep the key's own everywhere else, so a seat is its own
      creature in every pose. The question and the raised hand also carry their **state marker** (item 5). A held loop
@@ -13124,11 +13132,12 @@ the world half's own test.*
 
 ### AT-D3-40 a working desk acts out its agent's own tool
 
-*Built for card#15935 at [Appendix B](#appendix-b--what-an-implementer-builds-from-this) row 90.*
+*Built for card#15935 at [Appendix B](#appendix-b--what-an-implementer-builds-from-this) row 90, the faces at row 92.*
 
 - **Build:** `Tests\Feature\Desk\TheDeskActsOutItsStepTest` and `TheActTableCoversTheBubblesToolsTest` over the shipped desk
   model; `Tests\Feature\Floor\APropIsKeptForItsDwellTest` over `fx-acts`, `AnAwayDeskDrawsNoActTest` over `fx-snack`'s
-  `busy-trip`, and `ADeskPropIsDrawnTest` over the shipped painter. **Reads:** **the harness**, the **desk render**, the
+  `busy-trip`, and `ADeskPropIsDrawnTest` over the shipped painter; and
+  `tools/characters/selftest.mjs` § 7b over the character tree. **Reads:** **the harness**, the **desk render**, the
   **animation set**, the **snack corner**, the **scene**.
 - **GREEN — the act:** every row of [§ 6.9](#69-the-work-acts)'s table answers its act from a seat object; a call labelled a
   helper's by its scope alone or by its parent alone is never the agent's own; the act table and the thought bubble name the
@@ -13137,13 +13146,19 @@ the world half's own test.*
   end the newest is swapped in with no render of the floor and no row in the log; an act that comes back inside its dwell is
   never swapped; an agent that starts to think leans back at once, its prop going at the dwell's end; a desk that stops working
   is cleared at once; two ends inside one loop frame are one swap; and the 3-D floor, with WebGL 2 and without, takes a swap.
+- **GREEN — the face:** one seat painted at each act in turn by one painter wears the face of
+  [§ 6.9](#69-the-work-acts)'s table each time; and for every species, in every eye style its keys draw, the `reading` and the
+  `watching` face are drawings no other act wears, the reader's eyes the lowest and the watcher's the furthest toward the side table
+  (`tools/characters/selftest.mjs` § 7b).
 - **GREEN — the drawing:** each act's prop alternates its two drawings with the character beside it, the question card and
   every stilled desk's prop never move, a swapped prop is the only one on its desk, and an away desk has none.
 - **RED, each planted and seen red:** a finished command answering its tool's act; a helper's call read as the agent's own; a
   still-open command of the agent's own passed over for `delegate`; a waiting desk acting; a moving question card; no dwell; the
   first act kept waiting swapped in, not the newest; a kept prop that moves on; a pose that waits with its prop; a stopped desk
-  that keeps a prop waiting; an act that survives the character leaving; a tool in one table alone; a drawing without the swap.
-- **What it does not see:** that a prop reads as what it is of, at any size.
+  that keeps a prop waiting; an act that survives the character leaving; a tool in one table alone; a drawing without the swap; a question asked with the typing face; a reader with the typing
+  face; a desk that draws its state's face and not its act's; frames cached without the glyph; the `reading` face missing for one
+  species; a reader who looks straight ahead; a watcher whose `happy` eyes stay shut.
+- **What it does not see:** that a prop or a face reads as what it is of, at any size.
 
 ### AT-D3-41 an agent that arrives or leaves crosses the lobby, and nobody else does
 
@@ -13175,8 +13190,8 @@ the world half's own test.*
 *Built for card#15935 at [Appendix B](#appendix-b--what-an-implementer-builds-from-this) row 94.*
 
 - **Build:** `Tests\Feature\Read\TheHeadlinesAnswerTheLastDayTest` over the store, its first turn delivered through the
-  ingest and folded; `Tests\Feature\Lobby\TheNoticeBoardNamesTheTopItemOfEachKindTest` over the shipped note, its hold and the
-  started page. **Reads:** the read surface, the **lobby**.
+  ingest and folded; `Tests\Feature\Lobby\TheNoticeBoardNamesTheTopItemOfEachKindTest` over the shipped note, its hold, and
+  the page started over `fx-snapshot-4`. **Reads:** **the harness**, the **lobby**, the **lobby room**.
 - **GREEN — the counts:** a move from `working` to `idle` is a turn and no other move is; one 24 hours old is in the window and
   one a minute older is not; the seat with the most is named, the lower id of two alike; only a person's answers are requests
   answered, over every other member the column has, and the longest is the longest of those; a retired seat is in none of it.
@@ -13186,7 +13201,7 @@ the world half's own test.*
 - **GREEN — the hold:** one request at once and one every five minutes; a request that fails, or answers something else, leaves
   nothing held; a `401` ends the page's session.
 - **RED, each planted and seen red:** a quiet day pinned; a count said to be exact; a day with no hours on it; a request said to
-  have *waited*; a request on every render; an answer kept past a failure; a proxy's page held; a refusal never reported; a page
+  have *waited*; a request on every render; an answer kept past a failure; a `200` that is no answer held; a refusal never reported; a page
   that never asks, or never hands the board its answer.
 - **What it does not see:** whether a turn that finished did any work.
 
@@ -13262,7 +13277,7 @@ and what would re-derive it. **Measured** = produced by evaluating a function th
 | **Building view text** | ⚠ **Retired 2026-11-20 with the building view** ([§ 13](#13-decisions-taken-revisable-at-review) row 118). a desk's name as a label at the nameplate's **13 px** bold, drawn for the focused floor at rest and culled otherwise; legible on every desk of the focused floor where the pose's farthest scale is at least the widest label's **162** px over the furniture box's **440** px — a bound the stage's aspect decides; below it the names that fit without overlapping, in the floor's reading order, and a *Read this floor* link to the floor page | **Chosen** (card#13033, plan § 3.4; the operator's answers of 2026-11-09, [§ 14](#14-open-questions-for-the-review-loop) item 49) — [§ 10.4](#104-the-art-direction-as-a-specification) item 6 rules the nameplate a label over the scene that obeys no projection, and the 3-D view draws it as one: an HTML element docked over the slab at the nameplate's point, the string the floor page cut (the nameplate element of `floor/desk-layout.js`, read off the scene), at the *Nameplate type size* row's size, in the painter's plate tokens, and a link to the desk's drill-down. **Which are drawn is the view's state, not a per-label test**: every desk of the focused floor at rest, none otherwise — the focus pose frames the whole face, puts its farthest desk above the overlap bound (two furniture boxes never overlap on a valid map, item 3, so two labels narrower than a box's width on the screen cannot), and has every sight line clear of the slab above; a culled label keeps the sheet's `.visually-hidden` and its place in the accessibility tree and the tab order, never `hidden`, and keyboard focus on it brings its floor into view. The bound is the WIDEST label's — the nameplate text the floor page cuts, plus the label's own padding and border, measured on the page — so it holds for every name the floor page can cut; it is a predicate on the pose, true of a 1,280 × 600 stage (0.40) and false of a 1,024 × 700 one (0.35) or a phone (0.12), and below it the close-up is a partial view by the operator's answer of 2026-11-09 (item 49): a pure cull over the measured label boxes in the floor's reading order — the drawing's rows top to bottom, left to right, the list's own order — keeps each name whose box meets no kept box, the label keyboard focus rests on leading, so focus never rests on an invisible link; the culled names keep their place in the tree; and the *Read this floor* link, in the camera row, opens `/floor/{key}`, the page that shows every name at any size. Above the bound the cull is expected to be empty — an assumption (two furniture boxes never overlap, and a label is narrower than a box at that scale; perspective is what it takes for granted), which the probe checks on its fixtures as the predicate's consistency rather than takes as proven. The slab's picture leaves the nameplate out (the painter's `omit`), so no name is drawn twice; the chip, the facts, the bubble and the strip stay in the picture. `labelsShown()`, `cullOverlaps()`, `readFloorLink()` and `labelCorner()` in `building/stack-model.js`; the list, the docking, the culling and the link in `building/labels.js`. **What re-derives it:** the operator's reading of the sandbox; the nameplate's type size; the plate's width; the furniture box | [§ 10.4](#104-the-art-direction-as-a-specification) |
 | **Lobby room drawing** | **1,440 × 772** scene px; its ceiling panels **4** across × **3** deep | **Chosen** (card#12113; the ceiling grid a seat ruling read off the reference drawing `docs/design/lobby-preview/Lobby2G.dc.html` after the operator's request of 2026-10-20 — four 360-unit bays across with a 200-unit panel centred in each, three equal bays in depth, foreshortened to the ceiling's vanishing point; the floor's own cab interior, `drawCabInterior()`, draws no ceiling light from the rider's lens and is unchanged by this card unless the operator asks) — the size of the lobby's drawn room ([§ 4.1](#41-the-lobby--the-building-summary)) in the camera's scene units: the artboard the operator accepted was drawn at 1,440 × 900 CSS px with 128 px of page chrome in all above and below the room, and the room is kept at the size it was accepted at rather than re-proportioned, so a window of that width at fit shows it one scene px to one CSS px. The figure carries no fact; it is the drawing's own, as `PLATE_W` / `PLATE_H` were the cross-section's. Its code home is `server/public/js/lobby/building-scene.js`'s `ROOM` and `CEILING_GRID`, held equal to this cell by `Tests\Feature\Lobby\TheLobbyIsADrawnRoomTest`'s `test_green_the_room_is_section_12s_size_and_its_ceiling_an_even_grid_of_panels`, which also holds the panels to an even grid receding toward the far wall. **What re-derives it:** the operator's reading of the lobby on the sandbox | [§ 4.1](#41-the-lobby--the-building-summary) |
 | **Board dock width** | the board's text at the page's own size on a fitted face of at least **24 em** wide and **15 em** tall, and shrunk to fit a smaller face down to **0.6** of the page's text size (9.6 px at a 16 px rem); under that, and in one column always, the building line docks above the room | **Chosen** — the board face from card#12187, the shrink and the floor from the operator's ruling on card#13519; both were set for the directory and hold for the line that took its place on the board ([decision 131](#13-decisions-taken-revisable-at-review)). The board's text share over a surface is `lobby/directory.js`'s `boardText()`: 1 where the board's face at the room's fit (`wire/camera.js`'s `fitZoom()` times `building-scene.js`'s `board_face` rect, 488 × 308 scene px) holds the 24 × 15 em face, and otherwise the share at which it does; the width binds first, 488 : 308 being narrower than 24 : 15. A face that shrinks lays out at 24 × 15 em of its own text and is scaled down whole, so no wrap changes as it does. **The floor** is a legibility judgement, not a measurement: 9.6 px is about the least a body face reads at a normal viewing distance, and it is a share of the page's text size, so a viewer who raised their text size raised it too. **What it puts where**, at a 16 px rem, as the PAGE viewport (a screen less the browser's bars) with the room's column 1.15 of the two columns' 2: on the board from about 1,215 px of window up — at 0.63 of the page's size at 1,280 × 690, 0.68 at 1,366 × 657, 0.70 at 1,400 × 1,000, 0.72 at 1,440 × 900, 0.96 at 1,920 × 1,080 and full size at 2,048 × 1,152; above the room at 1,100 × 700, 900 × 700 and every window of one column. `tools/design/lobby-directory.browser.mjs` measures each on a render. **What re-derives it:** the operator's reading of the board on a small window, or a change to the room's scene size, the board's rect, the columns' shares or what the line says | [§ 4.1](#41-the-lobby--the-building-summary) |
-| **Notice board dock width** | the notice board's text, on the terms of the row above, on a face of at least **16 em** wide and **28 em** tall; under that row's floor, and in one column always, the notes dock under the room | **Chosen** — five notes of three lines and the last 24 hours' of four at the face's line height, which is the most the board can hold up, in the narrowest line that keeps a note of ordinary names to its lines. The share is `lobby/directory.js`'s `boardText()` over `building-scene.js`'s `notice_face` rect (234 × 410 scene px), the width binding first. **What it puts where**, at a 16 px rem, as the page viewport: on the board from about 1,675 px of window up — at 0.69 of the page's size at 1,920 × 1,080 and 0.74 at 2,048 × 1,152; under the room at 1,440 × 900, 1,400 × 1,000 and every smaller window. `tools/design/lobby-directory.browser.mjs` measures each on a render. **What re-derives it:** a change to the rect, the columns' shares, the notes' words or how many there are | [§ 4.1](#41-the-lobby--the-building-summary) |
+| **Notice board dock width** | the notice board's text, on the terms of the row above, on a face of at least **16 em** wide and **29 em** tall; under that row's floor, and in one column always, the notes dock under the room | **Chosen** — five notes of three lines and the last 24 hours' of five at the face's line height, which is the most the board can hold up, in the narrowest line that keeps a note of ordinary names to its lines. The share is `lobby/directory.js`'s `boardText()` over `building-scene.js`'s `notice_face` rect (234 × 425 scene px), the width binding first. **What it puts where**, at a 16 px rem, as the page viewport: on the board from about 1,675 px of window up — at 0.69 of the page's size at 1,920 × 1,080 and 0.74 at 2,048 × 1,152; under the room at 1,440 × 900, 1,400 × 1,000 and every smaller window. `tools/design/lobby-directory.browser.mjs` measures each on a render. **What re-derives it:** a change to the rect, the columns' shares, the notes' words or how many there are | [§ 4.1](#41-the-lobby--the-building-summary) |
 | **Directory marker cap** | **12** | **Chosen** (card#12113, a seat ruling) — the markers a plaque's marker row draws before *+N more* ([§ 4.1](#41-the-lobby--the-building-summary)). Twelve small markers with their gaps fit a plaque's width at the page's own text size with room for the tag, and the fleet this install draws has fewer seats on any floor than the cap, so the cap is reached only on a floor larger than any today; the seats past the cap are the tag's count and are read on the floor page the plaque's link opens, never on the plaque. **What re-derives it:** the operator's reading of a floor that reaches it | [§ 4.1](#41-the-lobby--the-building-summary) |
 | **Context attention threshold** | **80 %** | **Chosen** (card#12113, a seat ruling) — the `context.used_pct` at or above which a plaque's attention line names a seat ([§ 4.1](#41-the-lobby--the-building-summary)). Equal to the coordination framework's `context_budget.backstop_pct` default as read on 2026-10-20 (0.80, the coord plugin's `docs/CONTEXT-RESET.md`) — a figure borrowed for familiarity, not a contract: that repository may move its default without this row moving, and this row claims nothing about what any seat's tooling does at it. **What re-derives it:** the operator's reading of the line | [§ 4.1](#41-the-lobby--the-building-summary) |
 | **In-tray steps** | **50 %, 80 % and 95 %** | **Chosen** (card#15935) — the `context.used_pct` from which a desk's in-tray ([§ 5.1](#51-the-desk)) holds a few sheets, a pile and a teetering pile; under the first it is empty. The middle one is the *Context attention threshold* above and moves with it, so the desk of a live seat the page can confirm wears its warning tab, or the alarm tab past it, exactly when its card names the context; the plaque names the fullest of them. The plaque and the card name no other seat's context, and a dark desk's tray shows its last reading. The outer two are a judgement: half full is where a tray stops looking empty, and past 95 % little is left before the harness compacts. **What re-derives it:** the operator's reading of a busy floor | [§ 5.1](#51-the-desk) |
@@ -13574,6 +13589,7 @@ review can reverse it deliberately rather than discover it later.
 | 138 | **Decided and built 2026-12-28 — card#15935: a notice board on the lobby's right wall names the building's top item of each kind, in place of the framed picture; it docks under the room where its notes could not be read** ([§ 4.1](#41-the-lobby--the-building-summary)) | **(B)** the notes on the building line's board — that board is sized to the fullest line; **(C)** a note for a quiet building — a claim over agents the page may not confirm; **(D)** today's totals and who finished most — the page holds no history, and the store records turns and not tasks | the lobby says how many agents need a person and what each floor holds, and nowhere which one agent to look at first | the board is the smaller of the two, so on a window under about 1,675 px its notes stand under the room and its cork is bare |
 | 139 | **Decided and built 2026-12-29 — card#15935: a working desk acts out its agent's own tool with a prop on the desk, and shows a folder whenever the agent waits on helpers** ([§ 6.9](#69-the-work-acts)). The folder is the operator's answer of 2026-12-29 | **(A)** the newest helper's command acted out beside the folder — on the seat measured it was a terminal card nearly every time, and a viewer reads it as the agent's own work; **(B)** a new body pose for each act — a drawing for every species, and four of them draw no paws; **(C)** props that change with every command — up to four pictures a second; **(D)** a flask for test runs — the wire says `Bash` and not what runs | a viewer should learn what an agent is doing without reading. The agent's own tool was on the wire in about one working moment in six when it was sampled, so many working desks show the folder or nothing |
 | 140 | **Decided by default and built 2026-12-28 — card#15935: an agent that arrives or leaves crosses the lobby** ([§ 4.1](#41-the-lobby--the-building-summary); [§ 6.2](#62-the-animation-table--the-closed-set)'s A28). The product owner had not answered the plan's question; its recommendation was taken | **(B)** passers-by at any hour — a figure nobody's arrival put there, which [§ 6.3](#63-forbidden-forms-named-so-they-cannot-be-written-in-good-faith)'s amplitude bound refuses; **(C)** a walker for every arrival however many come at once — past three the tags cover one another; **(D)** the notice board's count alone — it says how many came and never who | a viewer in the lobby sees who came or went and to which floor, from a delivered event and only while watching | a walker is on the lobby for about ten seconds, so a viewer looking elsewhere reads the count; and one that comes while three are crossing is in the count and is not drawn | the walkers prove a distraction from the directory |
+| 141 | **Decided and built 2026-12-28 — card#15935: a working character looks at what it is doing — down while it reads, searches, browses or plans, at the side table while it waits on helpers — and wears its own face while its question waits** ([§ 6.9](#69-the-work-acts) item 7) | **(A)** the typing face at every act — the prop alone tells them apart, and the character looks at its keyboard while it holds a book open; **(B)** a face for each of the acts — at the size a floor is drawn, no eye tells that many apart; **(C)** the same faces on the roster's and the agent card's pictures — they would be drawn again at every command, for a face a few pixels wide | a face is drawn for every species, those with no paws included. A `happy` character types with its eyes shut, and with no mouth or brows of its own its question face is that same drawing: the card and the stillness say it |
 | 143 | **Decided by default and built 2026-12-29 — card#15935: a note on the lobby's notice board says what the building did over the last 24 hours, in turns, from a query and no stored total** ([§ 4.1](#41-the-lobby--the-building-summary); [D2 § 8.2.5](FLEET-STATE.md#825-the-headlines)). The product owner had not answered the plan's question of wording; its recommendation, *turns*, was taken | **(B)** *tasks finished* — nothing in the store says a task was completed; **(C)** *today* — it needs a time zone the building does not have; **(D)** the last answer kept while the server cannot be asked — it stops being about the last 24 hours, and the note has no room to say so | the board could name what needs a look now and nothing of what the day came to | the board grew to hold a sixth note, and nearly fills the wall; a machine token cannot read the answer, so a watchdog that wanted it would need a decision of its own | a record of completed tasks exists, or the stats of card#16028 answer the same question |
 
 ---
@@ -15349,6 +15365,7 @@ snapshot, from D2) is a prerequisite for everything from step 3 onward.
 | 89 | card#15935 — built 2026-12-28: **the lobby's notice board** ([§ 4.1](#41-the-lobby--the-building-summary); [§ 13](#13-decisions-taken-revisable-at-review) row 138) — `lobby/headlines.js`'s `headlines()` and `boardNotes()`; `lobby/lobby-screen.js`'s `narrated()`, over `wire/animation-set.js`'s `deltaFires()`; `lobby/notice-board.js`; `lobby/building-scene.js`'s `notice_face`; `lobby/directory.js`'s docking entry, which places a second box | `Tests\Feature\Lobby\TheNoticeBoardNamesTheTopItemOfEachKindTest` — each note, red under each planted defect; `TheLobbyNeverInventsACountTest` — the page's own count beside the wire's; `TheLobbyIsADrawnRoomTest` — its place and its cork; `tools/design/lobby-directory.browser.mjs`'s `notices` check |
 | 90 | card#15935 — built 2026-12-29: **the work acts on the 2-D floor** ([§ 6.9](#69-the-work-acts); [§ 13](#13-decisions-taken-revisable-at-review) row 139) — `desk/work-act.js`, the table; `desk/act-dwell.js`, the dwell; `desk/desk-render.js`'s `act`; `resources/floor/acts.js`'s nine props; `floor/desk-layout.js`'s element in the `act-prop` rect; `floor/floor-screen.js`'s one timer; `swapProps()` in the renderer's contract, `floor/painter.js`'s the one that draws | [AT-D3-40](#at-d3-40-a-working-desk-acts-out-its-agents-own-tool) |
 | 91 | card#15935 — built 2026-12-28: **the lobby's walkers** ([§ 4.1](#41-the-lobby--the-building-summary); [§ 6.2](#62-the-animation-table--the-closed-set)'s A28; [§ 13](#13-decisions-taken-revisable-at-review) row 140) — `wire/animation-set.js`'s A28 and `FLOOR_EDGE_ROWS`, the rows a floor's set is built with; `lobby/lobby-walks.js`, who is crossing and where; `lobby/walker-paint.js`, the figure, its tag and the leaves; `lobby/building-scene.js`'s `WALKER_LEGS`; `floor/cab-paint.js`'s `loadCharacters()` | [AT-D3-41](#at-d3-41-an-agent-that-arrives-or-leaves-crosses-the-lobby-and-nobody-else-does) — `Tests\Feature\Floor\AnAgentCrossesTheLobbyTest`, red under each planted defect; `TheLobbySkyIsTheFloorsA17Test` — the lobby writes A17 and A28 and no other row |
+| 92 | card#15935 — built 2026-12-28: **the faces of the work acts** ([§ 6.9](#69-the-work-acts) item 7; [§ 13](#13-decisions-taken-revisable-at-review) row 141) — `resources/characters/creatures.js`'s `reading` and `watching` in `EXPRESSIONS`, and `expressionOf()`; `desk/work-act.js`'s `PICTURE_OF_ACT`; `stateGlyph()` in the same file, for the desk list and the drill-down; `desk/desk-render.js`'s `pose` and `glyph` | [AT-D3-40](#at-d3-40-a-working-desk-acts-out-its-agents-own-tool) |
 | 94 | card#15935 — built 2026-12-29: **the lobby's note of the last 24 hours** ([§ 4.1](#41-the-lobby--the-building-summary); [§ 13](#13-decisions-taken-revisable-at-review) row 143) — `App\Read\Headlines` behind `GET /api/fleet/headlines` ([D2 § 8.2.5](FLEET-STATE.md#825-the-headlines)), session-only by `FleetReadGate::SESSION_ONLY_ROUTES`; `lobby/last-day.js`, which asks and holds; `lobby/headlines.js`'s `last_day` note; `lobby/building-scene.js`'s taller cork and `notice_face` | [AT-D3-43](#at-d3-43-the-notice-board-says-what-the-last-24-hours-came-to) — red under each planted defect; `TheLobbyIsADrawnRoomTest` — the board's place and its cork; `tools/design/lobby-directory.browser.mjs`'s `notices` check — six notes whole on it |
 
 **Three of these are hard requirements before anything downstream may treat this floor as honest:**

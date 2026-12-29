@@ -14,9 +14,12 @@
  *   case was painted with, by that prop's name, and `none` for an act with no prop;
  * - `failed`: every asset each floor reported, by floor.
  *
+ * And of a working seat at each act in turn, painted by ONE painter, as a page draws a desk whose agent changes tools:
+ * - `faces`: by act, the character tree's expression whose drawing the character's `<image>` shows (`null`: none of them).
+ *
  * ⚠ WHAT IT DOES NOT SEE: the pictures themselves, and where the label lands on the screen.
  *
- * argv: `--js <tree>` (default: the shipped tree). stdout: `{ cases: { <case>: … }, types, acts, drawings }`: `types` every published
+ * argv: `--js <tree>` (default: the shipped tree). stdout: `{ cases: { <case>: … }, faces, types, acts, drawings }`: `types` every published
  * `api_error_type`, each with a case of its own, `acts` every act's prop, and `drawings` each prop's documents by its name.
  */
 
@@ -168,6 +171,8 @@ const working = (tool) => ({
     step: tool === null ? null : { tool_name: tool, purpose: null, file: null, open: true, turn_open: true, asked: false },
 });
 const waiting = { ...working(null), subagents_open: 1 };
+/** A tool of each act that has one. */
+const TOOLS = { write: 'Edit', read: 'Read', search: 'Grep', browse: 'WebFetch', run: 'Bash', plan: 'TodoWrite', question: 'AskUserQuestion', tool: 'mcp__board__move' };
 /** At work with nothing on the desk for it (§ 6.9), so a tray is the first prop there. */
 const work = { ...working(null), open_calls: 0 };
 const at = (pct) => ({ context: { ...seats[0].seat.context, used_pct: pct } });
@@ -197,7 +202,7 @@ const CASES = {
     'locked, no characters': [stuck('billing_error'), {}, {}, {}, { characters: null, props }],
     'locked, no drawings': [stuck('billing_error'), {}, {}, {}, { characters, props: null }],
     'locked, unconfirmed': [stuck('billing_error'), { missing: true }, {}, {}, loaded],
-    ...Object.fromEntries(Object.entries({ write: 'Edit', read: 'Read', search: 'Grep', browse: 'WebFetch', run: 'Bash', plan: 'TodoWrite', question: 'AskUserQuestion', tool: 'mcp__board__move' })
+    ...Object.fromEntries(Object.entries(TOOLS)
         .map(([act, tool]) => [`act: ${act}`, [working(tool), {}, {}, {}, loaded]])),
     'act: delegate': [waiting, {}, {}, {}, loaded],
     'act, away': [working('Bash'), {}, {}, { away: true }, loaded],
@@ -244,4 +249,16 @@ for (const [name, [over, facts, options, place, tree]] of Object.entries(CASES))
     };
 }
 
-process.stdout.write(JSON.stringify({ cases, types, acts: ACTS, drawings }));
+/** The expression whose walk frames, for this seat's body, hold the document an image shows. */
+const expressionShown = (uri) => Object.keys(characters.EXPRESSIONS).filter((x) => !characters.EXPRESSIONS[x].marker)
+    .find((expression) => [0, 1, 2].some((phase) => decodeURIComponent(String(uri)).endsWith(characters.frameDocument(characters.seatKey(seat.seat_id), { species: seat.character.species, phase, expression })))) ?? null;
+const onePainter = createPainter({ ...loaded, themes: {}, failed() {}, select() {} });
+const faces = {};
+
+for (const [act, over] of Object.entries({ ...Object.fromEntries(Object.entries(TOOLS).map(([name, tool]) => [name, working(tool)])), delegate: waiting, work: working(null), think: CASES.working[0] })) {
+    host.children = [];
+    onePainter.paint({ band: null, band_docs: null, slab: null, scenery: [], planes: [], decorative: [], lines: [], desks: [await placed(over, {}, {})], strip: null, effects: [] }, { bounds: null });
+    faces[act] = expressionShown(images(host, 'character')[0]?.getAttribute('href'));
+}
+
+process.stdout.write(JSON.stringify({ cases, faces, types, acts: ACTS, drawings }));

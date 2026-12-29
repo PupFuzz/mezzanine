@@ -112,7 +112,7 @@ class TheLobbyIsADrawnRoomTest extends TestCase
     public function test_red_each_defect_of_the_notices_place(): void
     {
         foreach ([
-            "the notices held to the line's bound" => ['NOTICE_FACE = Object.freeze({ w: 16, h: 28 })', 'NOTICE_FACE = BOARD_FACE'],
+            "the notices held to the line's bound" => ['NOTICE_FACE = Object.freeze({ w: 16, h: 29 })', 'NOTICE_FACE = BOARD_FACE'],
             "the notices on the line's board" => ["rect: 'notice_face'", "rect: 'board_face'"],
             'a box sent back to another place' => ['column.insertBefore(box, next);', 'column.insertBefore(box, column.firstElementChild);'],
             'a box moved on every render' => ['if (box.parentElement !== (onBoard ? layer : column)) {', 'if (true) {'],
