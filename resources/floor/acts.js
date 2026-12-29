@@ -22,7 +22,38 @@ const STUCK_LIGHT = '#f0a797';
 const STEEL = '#dfe5ee';
 const STEEL_SHADE = '#a9b4c6';
 
+const CREAM = '#fffaf0';
+
 const SHACKLE = 'M7.6 13V8.6a5.4 5.4 0 0 1 10.8 0V13';
+
+// The padlock in its pale rim, which keeps it off whatever wood or stripe is behind it.
+const PADLOCK = `<path d="${SHACKLE}" stroke="${CREAM}" stroke-width="8.6" stroke-linecap="round"/>`
+    + `<rect x="1" y="9.6" width="24" height="17.4" rx="6" fill="${CREAM}"/>`
+    + `<path d="${SHACKLE}" stroke="${LINE}" stroke-width="5.2"/>`
+    + `<path d="${SHACKLE}" stroke="${STEEL_SHADE}" stroke-width="3.2"/>`
+    + `<path d="M7 13V8.6a6 6 0 0 1 6-6" stroke="${STEEL}" stroke-width="1.6" stroke-linecap="round"/>`
+    + `<rect x="2.6" y="11.2" width="20.8" height="14.2" rx="4.6" fill="${STUCK}" stroke="${LINE}" stroke-width="1.1"/>`
+    + `<path d="M3.2 20.4C8 22.4 18 22.4 22.8 20.4V20.8A4 4 0 0 1 18.8 24.8H7.2A4 4 0 0 1 3.2 20.8Z" fill="${STUCK_SHADE}"/>`
+    + `<path d="M6 13.4H14" stroke="${STUCK_LIGHT}" stroke-width="1.4" stroke-linecap="round"/>`
+    + `<path d="M5.6 17.2q1.3 1.3 2.6 0M17.8 17.2q1.3 1.3 2.6 0" stroke="${LINE}" stroke-width="1" stroke-linecap="round"/>`
+    + `<path d="M13 14.9a2.3 2.3 0 0 1 1.2 4.3l.7 3H11.1l.7-3A2.3 2.3 0 0 1 13 14.9Z" fill="${LINE}" stroke="${BRASS}" stroke-width=".7" stroke-linejoin="round"/>`;
+
+/** The star's opacity at each loop frame of its twinkle (§ 12's *Strap twinkle*): bright on the first, its still. */
+const TWINKLE = Object.freeze(Array.from({ length: 10 }, (_, i) => Number((0.625 + 0.375 * Math.cos((2 * Math.PI * i) / 10)).toFixed(3))));
+
+// The strap's buckle: the padlock at 1.66 times its own size, and the star at its shoulder.
+const buckle = (level) => `<g transform="translate(0 2) scale(1.66)">${PADLOCK}</g>`
+    + `<path d="M51.6 9.5L53.42 14.18L58.1 16L53.42 17.82L51.6 22.5L49.78 17.82L45.1 16L49.78 14.18Z" fill="${CREAM}" stroke="${LINE}" stroke-width=".8" stroke-linejoin="round" opacity="${level}"/>`;
+
+// The strap across the desk's front (§ 5.1), in the box of the desk's width it is drawn in. The stripes are wide and at a
+// ribbon's slant, so they read as candy and not as hazard tape, and the band ends on the desk's front, inside its top's overhang.
+const STRAP_BOX = Object.freeze({ w: 180, h: 47 });
+const BUCKLE_X = 68.4;
+const STRIPES = `<defs><pattern id="candy" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(-35)"><rect width="9" height="9" fill="${STUCK}"/><rect width="4" height="9" fill="${CREAM}"/></pattern></defs>`;
+const BAND = `${STRIPES}<rect x="4.05" y="23.55" width="171.9" height="13.9" fill="url(#candy)" stroke="${LINE}" stroke-width="1.1"/>`;
+
+/** The strap with no buckle, where it lies in the whole strap's box: what the 3-D floor lays on a desk's front, its padlock standing there as a label. */
+export const STRAP_BAND = Object.freeze({ box: STRAP_BOX, frames: Object.freeze([BAND]) });
 
 // The in-tray (§ 5.1): a tray on a stand, the sheets piled in it, and the tab a full pile wears in the page's `--warn` or
 // `--alarm`, held equal by the same test. A sheet is `[left, bottom, turn in degrees]`, the lowest first.
@@ -49,7 +80,7 @@ const inTray = (sheets, mark = '') => Object.freeze({
 const cloth = (outline, fold) => `<path d="${outline}" fill="${WAITING}" stroke="${LINE}" stroke-width=".9" stroke-linejoin="round"/>`
     + `<path d="${fold}" fill="${WAITING_SHADE}"/>`;
 
-const PAPER = '#fffaf0';
+const PAPER = CREAM;
 const PAPER_SHADE = '#e9dcc4';
 const INK = '#9a8f80';
 const TEAL = '#74d1c6';
@@ -142,7 +173,7 @@ const folder = (x) => `<g transform="translate(${x} 0)">${edged('M1.6 10.4A1.4 1
     + `${edged('M1.6 15.4A1.2 1.2 0 0 1 2.8 14.2H18.6A1.2 1.2 0 0 1 19.8 15.4V23.6A1.4 1.4 0 0 1 18.4 25H3A1.4 1.4 0 0 1 1.6 23.6Z', AMBER)}`
     + `${drawnLine('M4 16.8H10', '#fff0b8', 1.4)}</g>`;
 
-/** Every prop, by name: `box`, the size of its rect on the desk, and `frames`, SVG fragments drawn in that box. */
+/** Every prop, by name (`strap` the 2-D floor's, `padlock` its buckle alone, the 3-D floor's label): `box`, the size of its rect on the desk, and `frames`, SVG fragments drawn in that box. */
 export const ACT_PROPS = Object.freeze({
     pennant: Object.freeze({
         box: Object.freeze({ w: 12, h: 46 }),
@@ -151,19 +182,8 @@ export const ACT_PROPS = Object.freeze({
             cloth('M3.2 4.6C5.4 7.2 8.2 7.8 11.4 15.6C8.4 13.8 5.8 18.2 3.2 21Z', 'M3.8 15.8C6 14.2 8 13 10.4 14.4C8 13.6 5.8 17.2 3.8 19.6Z') + POLE,
         ]),
     }),
-    padlock: Object.freeze({
-        box: Object.freeze({ w: 26, h: 26 }),
-        frames: Object.freeze([
-            `<path d="${SHACKLE}" stroke="${LINE}" stroke-width="5.2"/>`
-                + `<path d="${SHACKLE}" stroke="${STEEL_SHADE}" stroke-width="3.2"/>`
-                + `<path d="M7 13V8.6a6 6 0 0 1 6-6" stroke="${STEEL}" stroke-width="1.6" stroke-linecap="round"/>`
-                + `<rect x="2.6" y="11.2" width="20.8" height="14.2" rx="4.6" fill="${STUCK}" stroke="${LINE}" stroke-width="1.1"/>`
-                + `<path d="M3.2 20.4C8 22.4 18 22.4 22.8 20.4V20.8A4 4 0 0 1 18.8 24.8H7.2A4 4 0 0 1 3.2 20.8Z" fill="${STUCK_SHADE}"/>`
-                + `<path d="M6 13.4H14" stroke="${STUCK_LIGHT}" stroke-width="1.4" stroke-linecap="round"/>`
-                + `<path d="M5.6 17.2q1.3 1.3 2.6 0M17.8 17.2q1.3 1.3 2.6 0" stroke="${LINE}" stroke-width="1" stroke-linecap="round"/>`
-                + `<path d="M13 14.9a2.3 2.3 0 0 1 1.2 4.3l.7 3H11.1l.7-3A2.3 2.3 0 0 1 13 14.9Z" fill="${LINE}" stroke="${BRASS}" stroke-width=".7" stroke-linejoin="round"/>`,
-        ]),
-    }),
+    strap: Object.freeze({ box: STRAP_BOX, frames: Object.freeze(TWINKLE.map((level) => `${BAND}<g transform="translate(${BUCKLE_X} 0)">${buckle(level)}</g>`)) }),
+    padlock: Object.freeze({ box: Object.freeze({ w: 60, h: 47 }), frames: Object.freeze(TWINKLE.map(buckle)) }),
     'tray-empty': inTray([]),
     'tray-few': inTray([[2.3, 29, 0], [2.6, 26.8, -2], [2, 24.6, 3]]),
     'tray-pile': inTray(

@@ -2038,11 +2038,6 @@ main > section.lobby {
 }
 
 .floor3d-prop > img {
-    display: none;
-}
-
-.floor3d-prop[data-frame="0"] > img:nth-child(1),
-.floor3d-prop[data-frame="1"] > img:nth-child(2) {
     display: block;
 }
 

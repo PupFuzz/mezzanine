@@ -205,8 +205,8 @@ const internsMore = (m) => (m.side_table.more ?? 0) + Math.max(0, m.side_table.s
 const art = (v) => !v.placeholder;
 /** § 6.9's acts with nothing on the desk: leaning back is the whole of one, and typing of the other. */
 const BARE = ['think', 'work'];
-/** § 5.1's pennant and padlock and § 6.9's act: a desk is waiting, stuck on its account or at work, never two of them. */
-const propOf = (m) => (m.asking ? 'pennant' : m.account_stuck ? 'padlock' : BARE.includes(m.act) ? null : m.act);
+/** § 5.1's pennant and strap and § 6.9's act: a desk is waiting, stuck on its account or at work, never two of them. */
+const propOf = (m) => (m.asking ? 'pennant' : m.account_stuck ? 'strap' : BARE.includes(m.act) ? null : m.act);
 /** Every prop the desk stands, in paint order: that one, and § 5.1's in-tray wherever the gauge is drawn. */
 const propsOf = (m) => [propOf(m), m.gauge.reported ? `tray-${m.in_tray}` : null].filter((prop) => prop !== null);
 /** The art pass's `prop` elements: an act's slot is laid whether or not the act has a prop. */
@@ -229,8 +229,8 @@ export const EXPECTED = [
     { kind: 'desk-sprite', when: (m, v) => art(v), value: () => 'present', ruling: 'furniture — the desk itself (§ 10.4)' },
     { kind: 'monitor-frame', when: (m, v) => art(v), value: () => 'present', ruling: '§ 10.6 — the monitor\'s frame, the art round the screen' },
     { kind: 'desk-props', when: (m, v) => art(v), value: () => 'present', ruling: '§ 10.6 — the desk props, the desk\'s left third' },
-    { kind: 'prop', when: (m) => propsOf(m).length > 0, value: propsOf, ruling: '§ 5.1 — the pennant a waiting desk stands, or the padlock of one stuck on its account; § 6.9 — the prop of what a working one is doing; § 5.1 — the in-tray at the gauge\'s level' },
-    { kind: 'prop.motion', when: (m) => propsOf(m).length > 0, value: (m) => propsOf(m).map((prop) => (prop === propOf(m) && !m.account_stuck && m.character && m.held?.motion === true ? 'moving' : 'still')), ruling: '§ 6.2 A7 — the pennant waves with the raised hand, and the padlock and the in-tray never move; § 6.9 — an act\'s prop moves with the character at work' },
+    { kind: 'prop', when: (m) => propsOf(m).length > 0, value: propsOf, ruling: '§ 5.1 — the pennant a waiting desk stands, or the strap of one stuck on its account; § 6.9 — the prop of what a working one is doing; § 5.1 — the in-tray at the gauge\'s level' },
+    { kind: 'prop.motion', when: (m) => propsOf(m).length > 0, value: (m) => propsOf(m).map((prop) => (prop === propOf(m) && m.character && m.held?.motion === true ? 'moving' : 'still')), ruling: '§ 6.2 A7 — the pennant waves with the raised hand, § 6.2 A8 — the star on the strap twinkles beside its character, and the in-tray never moves; § 6.9 — an act\'s prop moves with the character at work' },
     { kind: 'monitor.lit', when: () => true, value: (m) => m.monitor.lit, ruling: 'Q1 (B) — the monitor; § 7.1 — disabled\'s monitor is off' },
     {
         kind: 'monitor-text',

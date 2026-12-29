@@ -44,7 +44,7 @@ class TheDeskIsReLaidTest extends TestCase
         'the character' => 'character', 'the chair' => 'chair', 'the desk' => 'desk-sprite',
         "the monitor's frame" => 'monitor-frame', 'the screen' => 'monitor', "the screen's text" => 'monitor-text',
         'the desk props' => 'desk-props', 'the side table' => 'side-table', 'the pennant' => 'pennant',
-        'the padlock' => 'padlock', 'the in-tray' => 'in-tray',
+        'the strap' => 'strap', 'the in-tray' => 'in-tray',
     ];
 
     // ── GREEN ─────────────────────────────────────────────────────────────────────────────────────
@@ -55,7 +55,7 @@ class TheDeskIsReLaidTest extends TestCase
             $this->assertSame([], $this->tableDefects($this->sceneOf($run)), "[{$run}] the table leg");
         }
 
-        $this->assertSame([], $this->tableDefects($this->stuckScene(), 'padlock'), 'the table leg over desks stuck on their account');
+        $this->assertSame([], $this->tableDefects($this->stuckScene(), 'strap'), 'the table leg over desks stuck on their account');
     }
 
     /** @return list<array<string, mixed>> a desk's elements of a kind, a prop's kind read as its drawing's name and every level of the in-tray as one */

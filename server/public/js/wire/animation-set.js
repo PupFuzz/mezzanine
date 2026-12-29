@@ -30,11 +30,9 @@
  * cannot read FLOOR.md, so a restatement a consumer cannot follow a pointer to is DELETED or
  * GUARDED, and the test above re-derives every cell from the document on each run.
  *
- * ⛔ WHICH HELD ROWS LOOP IS DERIVED FROM THOSE CELLS AND IS NOT A SECOND LIST. § 11's *states
- * with no motion by design* are the held rows whose Animation cell names no loop, so `loops()`
- * below reads the cell this file already holds under guard rather than a hand-kept pair of ids
- * that would be free to disagree with it — which is what `desk/desk-render.js` held until this
- * step, unguarded.
+ * ⛔ WHICH HELD ROWS LOOP IS DERIVED FROM THOSE CELLS AND IS NOT A SECOND LIST: `loops()` below reads
+ * the cell this file already holds under guard, rather than a hand-kept list of ids that would be
+ * free to disagree with it.
  *
  * ⚠ NO CLOCK AND NO TIMER. Every `at` is the caller's corrected server-clock instant, as the
  * animation log's is, and the frames a loop runs at are a drawing layer's to schedule — this file
@@ -61,7 +59,7 @@ export const ANIMATION_SET = Object.freeze({
     A5: Object.freeze({ class: 'edge', animation: "tool-swap — the monitor's glyph changes, one 250 ms cross-fade", reduced: 'the glyph changes with no fade' }),
     A6: Object.freeze({ class: 'held', animation: "idle — the character is slumped asleep on the desk (on the 3-D floor, on its chair, slumped forward onto the desk or leaning back in the chair, whichever its body rests by — docs/design/plan-13033-stage2-3d-floor.md § 16.3), the monitor off, with three z's standing above its head, still, and lit in turn — a pulse of brightness that starts at the character and travels up through z1, z2, z3 (ZZz), phase-offset per seat, 4 fps loop", reduced: "the static slumped pose, the three z's drawn once, every one at full brightness, and still" }),
     A7: Object.freeze({ class: 'held', animation: "attention — a raised hand and a marker above the desk, its glow lit and dark in turn by the sleeper's pulse of brightness, and the desk's pennant waving beside them, phase-offset per seat, 4 fps loop", reduced: 'a static raised-hand pose, the marker at full brightness and the pennant standing still' }),
-    A8: Object.freeze({ class: 'held', animation: 'stalled — head in hands, static, with the api_error_type line', reduced: 'identical' }),
+    A8: Object.freeze({ class: 'held', animation: "stalled — head in hands, static, with the api_error_type line, and on a desk stuck on its account the star beside the strap's padlock twinkling, slowly fading and brightening, phase-offset per seat, 4 fps loop", reduced: 'the same pose and line, the strap and its padlock standing still with the star at full brightness' }),
     A9: Object.freeze({ class: 'held', animation: "unknown — a question marker over an occupied desk, its glow lit and dark in turn by the sleeper's pulse of brightness, phase-offset per seat, 4 fps loop", reduced: 'the question marker drawn once, at full brightness, and still' }),
     A10: Object.freeze({ class: 'edge', animation: "intern-arrive / intern-leave — the elevator's leaves open on the intern standing in the cab, it steps out and walks its routed path to its stool, sits, and its laptop fades in; or its laptop fades out, it stands, walks its routed path to the low call plate by the elevator and presses it, walks on and waits — at a spot of its own, beside or behind the clear lane in front of the doors, never in the doorway — for up to 30 seconds from its press, the leaves open, anyone arriving steps out and clears the lane, it walks to the doorway and steps in in turn with every walker then waiting, each to a place of its own inside, and they close over the last of them", reduced: 'the stool is simply occupied or empty' }),
     A11: Object.freeze({ class: 'edge', animation: 'badge-raise — a badge appears with a single 250 ms fade', reduced: 'the badge is simply present' }),
@@ -278,18 +276,11 @@ export function animationForm(animationId, reduce = false) {
 }
 
 /**
- * § 6.4's *identical* — the reduced-motion form of a row that has NO motion to replace, which is
- * the whole of what makes a held row static by design. § 11 names that population in words (*the
- * states with no motion by design*, its count in a word) and this is where it is DERIVED: a row whose reduced form
- * is its ordinary one is a row nothing was removed from.
+ * § 6.4's *identical* — the reduced-motion form of a row that has NO motion to replace: a row whose reduced form is its
+ * ordinary one is a row nothing was removed from, so it is static by design.
  *
- * ⛔ IT IS NOT `loops()`, AND THE DIFFERENCE WAS A18 (retired by card#12239). `loops()` answers *does this row run frames at
- * § 12's rate*, which decides a frame interval; this answers *does this row move at all*. Every
- * held row of § 6.2 was a 4 fps loop or one of those states until A18 — a line whose reduced
- * cell says *drawn static … no travel along it*, so its ordinary form DOES move and it runs no
- * frame loop. Deriving motion from `loops()` drew that line with `motion: false`, which is § 11's
- * claim that one of its reasons applied when none did (card#7341 step 7, the step that first
- * fires the row).
+ * ⛔ IT IS NOT `loops()`, which answers *does this row run frames at § 12's rate*. A row may move without a frame loop, so
+ * this asks its reduced cell whether it moves at all.
  */
 function staticByDesign(animationId) {
     return (ANIMATION_SET[animationId]?.reduced ?? null) === 'identical';

@@ -521,7 +521,7 @@ the existing `neutral` face. The faces are the second pull request of the slice
   | the wall screen's stay rule and banner ([§ 7](#7-slice-12--wall-screen-mode)) | `needsPerson` |
   | the notice board's first note ([§ 6.1](#61-the-notice-board)) | `needsPerson` |
   | the pet ([§ 5](#5-slice-10--idle-life)) | `needsPerson` |
-  | the padlock ([§ 9](#9-two-more-ideas)) | `isStuck` |
+  | the padlock ([§ 9](#9-two-more-ideas)), now on a strap | `isStuck` |
 
   *Confirmed* is `FLOOR.md § 2.3` row 5's reading, `!client.readStatus(key).missing`
   (`wire/fleet-client.js`, `readStatus()`); an unconfirmed seat draws an empty chair and is announced
@@ -1009,6 +1009,10 @@ nothing more until it is prompted again, its session ends, or the seat leaves li
 (`FLEET-STATE.md § 4.4`, the `stalled` exits). No error type clears by itself. Every stall is therefore the
 shared *stuck* tier, on every surface that reads `needsPerson`.
 
+> **Built as a strap.** The padlock described below was easy to miss across a room, so it now buckles a wide striped strap across the
+> desk's front, with a star that twinkles slowly: proposal 4 of [`ux-preview/08-padlock-attention.html`](ux-preview/08-padlock-attention.html).
+> `FLOOR.md` § 5.1's *the strap* is the rule; which desks have one is as below.
+
 One static prop adds a fact: a **padlock** on the desk when `api_error_type` (`desk/state-words.js:46-59`) is
 `authentication_failed`, `billing_error`, `account_on_hold` or `oauth_org_not_allowed` — prompting the agent
 again will not help until someone fixes the account. Nothing for the other types. It is static, so it needs
@@ -1031,7 +1035,8 @@ Sixteen seats, each with interns, on a modest machine. Nothing below causes layo
 | Prop dwell | one timer for the earliest end; an end replaces one image in its slot (`swapProps()`), ends in one tick together. **Not a repaint**: a repaint rebuilds the whole SVG and restarts the loop ([§ 4.4](#44-the-2-d-floor)) | an attribute on the label | none between ends |
 | Pennant | one `<image>`, its `href` stepped on the same interval | one label holding both frames, an attribute swapped on the clock's step | as the act prop |
 | Finish burst | one group and a group a piece, stepped CSS animations over 2 s (transform and opacity), **pinned to its start** through the painter's existing pinning of motions in flight (`painter.js`, `pin()` and `pinEffects()`), so a repaint inside the 2 s continues it instead of restarting it | one label, the same CSS | none in script |
-| In-tray, padlock | one static `<image>` | one static label | none |
+| In-tray | one static `<image>` | one static label | none |
+| Strap | one `<image>`, its `href` stepped on the same interval | one textured plane that never changes, and one label holding the padlock's frames | as the act prop |
 | Pet | two static drawings, swapped when the condition changes | a part list in the room's merged furniture, swapped the same way | none |
 | Lobby walkers | at most three, the floor's glide (`offset-path`) | — | compositor only |
 | Notice board, wall mode, alerts | HTML, re-rendered on a held-seat change; the alert's set is one pass over the held seats per render | — | none |

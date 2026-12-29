@@ -30,9 +30,9 @@
  * on the next frame. A culled name that takes the keyboard's focus is shown.
  *
  * ⛔ A PROP IS A DRAWING, NOT WORDS (the pennant a waiting desk stands, a work act's, `floor/desk-layout.js`): its element holds the
- * prop's frames as images, `data-frame` naming the one shown, stepped by the held loop it moves on (`step()`), its still
+ * prop's frames as images, all but one of them `hidden` and `data-frame` naming that one, stepped by the held loop it moves on (`step()`), its still
  * wherever that loop does not run. It is hidden from the accessibility tree, the status and the chip saying in words what it
- * stands for. One the seat stands (a pennant, a padlock, an in-tray) takes no part in the cull: it is never culled, and it
+ * stands for. One the seat stands (a pennant, the strap's padlock, an in-tray) takes no part in the cull: it is never culled, and it
  * hides no label. A work act's (`FLOOR.md` § 6.9) is in it last of all: it hides no label, and goes where one covers it.
  *
  * ⛔ A WORK ACT's PROP HAS ONE ELEMENT A DESK, WHICHEVER PROP STANDS IN IT, and none drawn in it for an act with no prop. So a
@@ -195,6 +195,14 @@ export function floorLabels(container, group, { select, link, focused, ride, fai
         return { object, element, lines: null, desk, kind: label.kind, place: placeOf(label), raised: null, anchor: label.anchor, prop: null, animation: null };
     };
 
+    /** A prop's element on `frame` of its pictures. */
+    const show = (element, frame) => {
+        element.dataset.frame = String(frame);
+        [...element.children].forEach((img, i) => {
+            img.hidden = i !== frame;
+        });
+    };
+
     /** A prop's element with `prop`'s pictures in it, on its still, and the loop they step on; no picture for none. */
     const stand = (entry, { prop, asset, animation }) => {
         entry.animation = animation;
@@ -208,7 +216,6 @@ export function floorLabels(container, group, { select, link, focused, ride, fai
 
         entry.prop = prop;
         element.dataset.prop = prop ?? '';
-        element.dataset.frame = '0';
 
         if (prop !== null && drawing === null) {
             failed([asset]);
@@ -222,6 +229,7 @@ export function floorLabels(container, group, { select, link, focused, ride, fai
 
             return img;
         }));
+        show(element, 0);
     };
 
     const write = (entry, label) => {
@@ -384,7 +392,10 @@ export function floorLabels(container, group, { select, link, focused, ride, fai
                     ? loopAt(characters, desk.key, animation, element.childElementCount, since)
                     : { frame: 0, next: null };
 
-                element.dataset.frame = String(at.frame);
+                if (element.dataset.frame !== String(at.frame)) {
+                    show(element, at.frame);
+                }
+
                 next = at.next === null ? next : Math.min(next ?? Infinity, at.next);
             }
 

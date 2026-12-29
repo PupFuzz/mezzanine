@@ -297,6 +297,12 @@ export function floorSlab(extent) {
     });
 }
 
+/**
+ * How much nearer the desk's top than in the 2-D picture the 3-D floor lays the strap, scene px: its band then lies right under
+ * the top, clear of the name, which covers the lower half of the desk's front from the entry pose.
+ */
+const STRAP_RISE = 13;
+
 /** A desk's foot line, scene px: its sitter's feet, or with nobody in it the desk's own furniture foot. */
 function footOf(desk) {
     const character = desk.elements.find((e) => e.kind === 'character');
@@ -317,6 +323,8 @@ export const PIN = Object.freeze({
     stand: Object.freeze({ x: 0, y: 1 }),
     foot: Object.freeze({ x: 0.5, y: 1 }),
     left: Object.freeze({ x: 1, y: 1 }),
+    // the foot of the strap's padlock in its picture, whose star stands at its right (`resources/floor/acts.js`'s `padlock`)
+    buckle: Object.freeze({ x: 0.36, y: 1 }),
 });
 
 /**
@@ -518,6 +526,16 @@ export function floorWorld(scene) {
             return e === undefined ? null : Object.freeze({ at: at({ x: e.x + e.w / 2, y: y(e) }), w: e.w / UNIT, h: e.h / UNIT });
         };
         const [sideTable] = of('side-table');
+        const stuck = of('prop').find((e) => e.member === 'account_stuck');
+        // The strap across the front of a desk stuck on its account (`FLOOR.md` § 5.1): its picture's box on the desk's front
+        // face, on the 3-D desk's own height and `STRAP_RISE` nearer its top.
+        const down = (y) => ((plan.y + plan.h - y + STRAP_RISE) / plan.h) * DESK_H_U;
+        const strap = stuck === undefined ? null : Object.freeze({
+            at: Object.freeze({ x: at({ x: stuck.x + stuck.w / 2, y: stuck.y }).x, y: down(stuck.y + stuck.h / 2), z: front.z }),
+            w: stuck.w / UNIT,
+            h: down(stuck.y) - down(stuck.y + stuck.h),
+            asset: stuck.asset,
+        });
         // An intern sits on its couch's seat; at a desk the scene draws without a side table (a placeholder's, § 9 F14)
         // it stands on the floor, as the 2-D floor draws it.
         const internLift = sideTable === undefined ? 0 : COUCH_SEAT_Y;
@@ -538,6 +556,7 @@ export function floorWorld(scene) {
             placeholder: d.placeholder,
             lighting: d.lighting,
             slab: Object.freeze({ left: back.x, right: front.x, back: back.z, front: front.z, top: DESK_H_U, drawers: 'sitter' }),
+            strap,
             // The furniture the theme draws for the desk (plan § 3.1's `parts`), each where its 2-D element stands: the
             // chair where its sitter sits, the monitor and the props on the slab; the side table a couch a row of its
             // seats (`couchesOf()`).
@@ -649,19 +668,26 @@ export function floorWorld(scene) {
         // its right end (the pennant) — on the edge toward the room: at the monitor's height, clear of the nameplate under it,
         // or on the floor (the in-tray). A work act's (§ 6.9) goes with its character: beside it, on the viewer's left where no
         // word stands, its foot at the desk's top. Its label is there for an act with no prop too, as its 2-D slot is, so a
-        // prop put in at a dwell's end has its place.
+        // prop put in at a dwell's end has its place. The strap lies on the desk's front (`strap`, above), so its label is its
+        // padlock alone, its foot at the foot of the strap's picture.
         for (const e of of('prop')) {
-            const onFloor = e.member === 'in_tray';
-            const stand = Object.freeze({ x: Math.min(e.x + e.w / 2, plan.x + plan.w), depth: d.depth_y, height: onFloor ? 0 : MONITOR_TOP / SCALE, beside: null, pin: onFloor ? PIN.foot : PIN.centre });
+            const centred = { depth: d.depth_y, beside: null, pin: PIN.centre };
+            const along = Math.min(e.x + e.w / 2, plan.x + plan.w);
+            const anchor = {
+                act: () => ({ x: d.anchor_x, depth: sitterZ, height: DESK_H / SCALE, beside: -reach, pin: PIN.left }),
+                asking: () => ({ ...centred, x: along, height: MONITOR_TOP / SCALE }),
+                in_tray: () => ({ ...centred, x: along, height: 0, pin: PIN.foot }),
+                account_stuck: () => ({ ...centred, x: along, height: (strap.at.y - strap.h / 2) * UNIT, pin: PIN.buckle }),
+            }[e.member]();
 
             labels.push(Object.freeze({
                 key: d.key,
                 kind: 'prop',
                 member: e.member,
-                prop: e.prop,
+                prop: e.member === 'account_stuck' ? 'padlock' : e.prop,
                 asset: e.asset,
                 animation: e.animation,
-                anchor: e.member === 'act' ? Object.freeze({ x: d.anchor_x, depth: sitterZ, height: DESK_H / SCALE, beside: -reach, pin: PIN.left }) : stand,
+                anchor: Object.freeze(anchor),
             }));
         }
     }

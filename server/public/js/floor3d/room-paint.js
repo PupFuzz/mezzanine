@@ -39,6 +39,7 @@ import { rasterise, textureOf, textureSize } from './svg-texture.js';
 import { onTerm } from './terms.js';
 import { roomDoors } from './room-doors.js';
 import { deskScreens } from './desk-screens.js';
+import { deskStraps } from './desk-straps.js';
 import { SKY_PAINT } from '../floor/floor-layout.js';
 import { skyMarks } from '../floor/window-light.js';
 
@@ -383,12 +384,13 @@ export function floorRoom({ document, renderer, cssColour, reduce, wake, failed,
 
     const doors = roomDoors({ document, room, colours, cabPalette });
     const screens = deskScreens({ document, room, colours, art });
+    const straps = deskStraps({ document, room, maxTexture: renderer.capabilities.maxTextureSize, art, wake, failed });
 
     return {
         /**
          * The room for a world: the walls and their dress in the theme's colours (`wallColours`, `look.js`'s
          * `wallPaint()`), stood again when the map moves one; the planes and the band, rasterised again when they change;
-         * the doors; the screens.
+         * the doors; the screens; the straps.
          */
         paint(worldIn, sceneIn, wallColours, at) {
             world = worldIn;
@@ -412,6 +414,7 @@ export function floorRoom({ document, renderer, cssColour, reduce, wake, failed,
             standRoom(sceneIn);
             doors.stand(world);
             screens.stand(world);
+            straps.stand(world);
         },
 
         /**
@@ -465,6 +468,7 @@ export function floorRoom({ document, renderer, cssColour, reduce, wake, failed,
                     return { id, foot: m.elements[13], y: w.box.y, h: w.h, full: w.box.h, column: w.column.some((c) => walls.get(c)?.column === null && walls.get(c).h < walls.get(c).box.h - 1e-6) };
                 }),
                 ...drawnScreens,
+                straps: straps.inspect(),
                 cab: drawnDoors.cab,
                 // each wall's box, its height now and its dress as drawn — each part's instance read back as a box, `null`
                 // where it has no extent — for the browser leg to hold to `wallTrim()` at that height
@@ -480,7 +484,7 @@ export function floorRoom({ document, renderer, cssColour, reduce, wake, failed,
 
                     return { id, box: w.box, h: w.h, drawn: Object.fromEntries(drawn) };
                 }),
-                members: { planes: world === null ? 0 : world.planes.length, band: band === null ? 0 : 1, slab: slab === null ? 0 : 1, screens: drawnScreens.screens.length, restroom: drawnDoors.restroom.length },
+                members: { planes: world === null ? 0 : world.planes.length, band: band === null ? 0 : 1, slab: slab === null ? 0 : 1, screens: drawnScreens.screens.length, straps: straps.inspect().length, restroom: drawnDoors.restroom.length },
             };
         },
     };

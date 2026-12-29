@@ -5,9 +5,9 @@ namespace Tests\Feature\Floor;
 use Tests\TestCase;
 
 /**
- * **What a desk stands because of its seat: a waiting desk's pennant, the padlock of a desk stuck on its account and the
+ * **What a desk stands because of its seat: a waiting desk's pennant, the strap of a desk stuck on its account and the
  * in-tray as full as the agent's context, on both floors, and the prop of what a working agent is doing, on the 2-D floor**
- * (`docs/design/FLOOR.md` § 5.1's *the pennant*, *the padlock* and *the in-tray*, § 6.2 A7, § 6.9, § 7.6, § 10.6's *The desk, re-laid*, § 12's *In-tray steps*) — read through `desk-prop-probe.mjs`, which draws the shipped picture through the shipped painter and 3-D labels.
+ * (`docs/design/FLOOR.md` § 5.1's *the pennant*, *the strap* and *the in-tray*, § 6.2 A7 and A8, § 6.9, § 7.6, § 10.6's *The desk, re-laid*, § 12's *In-tray steps*) — read through `desk-prop-probe.mjs`, which draws the shipped picture through the shipped painter and 3-D labels.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ THE PENNANT WAVES WITH THE RAISED HAND AND NEVER ALONE. Its two frames alternate on A7's loop while the character sits there and
@@ -15,8 +15,9 @@ use Tests\TestCase;
  * tree loaded, it is its first frame throughout, on both floors. Beside one character the loaded tree could not draw, only
  * the 2-D painter is held to that.
  *
- * ⛔ THE PADLOCK IS FOR THE ERRORS § 7.6 GIVES TO THE ACCOUNT, AND NEVER MOVES. Every published `api_error_type` is a case:
- * § 7.6's own list of them stands it and every other stands nothing.
+ * ⛔ THE STRAP IS FOR THE ERRORS § 7.6 GIVES TO THE ACCOUNT. Every published `api_error_type` is a case: § 7.6's own list of them
+ * stands it and every other stands nothing. Its star twinkles on A8's loop on the pennant's terms, on both floors — the 3-D
+ * one drawing its padlock alone as the label — and the character beside it is one drawing throughout.
  *
  * ⛔ THE IN-TRAY IS THE GAUGE'S AND NEVER MOVES. A context on each side of every step of § 12's row is a case, and a desk whose
  * gauge reports nothing stands no tray, which is not the empty one.
@@ -41,17 +42,22 @@ class ADeskPropIsDrawnTest extends TestCase
 
     private const NONE = ['unconfirmed', 'working', 'working at nothing named', 'act, away', 'act, unconfirmed', 'stale', 'stuck: no type', 'stuck: a type unknown here', 'locked, unconfirmed', 'locked, stale'];
 
-    /** The padlock's cases beside one for each of § 7.6's account errors. */
-    private const LOCKED = ['locked, away', 'locked, reduced', 'locked, lagged', 'locked, no furniture', 'locked, no characters'];
+    /** The strap's cases beside one for each of § 7.6's account errors: still, and twinkling. */
+    private const LOCKED_STILL = ['locked, away', 'locked, reduced', 'locked, lagged', 'locked, no characters'];
 
-    /** What the padlock stands in front of: the sitter and its chair, on the desk — or F14's placeholder in their place. */
-    private const BEHIND_PADLOCK = ['chair', 'character', 'desk-sprite', 'placeholder'];
+    private const LOCKED = [...self::LOCKED_STILL, 'locked, no furniture'];
+
+    /** § 12's *Strap twinkle*: the loop's frames. */
+    private const TWINKLE = 10;
+
+    /** What a work act's prop and the strap stand in front of: the sitter and its chair, on the desk — or F14's placeholder in their place. */
+    private const BEHIND_PROP = ['chair', 'character', 'desk-sprite', 'placeholder'];
 
     /** The in-tray at 97 %, whatever else the page says of its desk. */
     private const FULL = ['tray, away', 'tray, reduced', 'tray, lagged', 'tray, no furniture', 'tray, no characters'];
 
     /** The in-tray beside the other prop a desk may stand. */
-    private const PAIRED = ['tray beside a pennant' => 'pennant', 'tray beside a padlock' => 'padlock', 'tray beside an act' => 'run'];
+    private const PAIRED = ['tray beside a pennant' => 'pennant', 'tray beside a strap' => 'strap', 'tray beside an act' => 'run'];
 
     /** What the in-tray's rect may meet: the frame the character may be drawn past its own rect in, and F14's placeholder. */
     private const BEHIND_TRAY = ['character', 'placeholder'];
@@ -88,8 +94,8 @@ class ADeskPropIsDrawnTest extends TestCase
         return $m[1];
     }
 
-    /** @return list<string> every way the padlock the floors show disagrees with the rule */
-    private function padlockDefects(array $read): array
+    /** @return list<string> every way the strap the floors show disagrees with the rule */
+    private function stuckDefects(array $read): array
     {
         $defects = [];
         $account = $this->accountErrors();
@@ -97,13 +103,18 @@ class ADeskPropIsDrawnTest extends TestCase
         $this->assertSame([], array_diff($account, $read['types']), '§ 7.6 gives the account an error its table does not publish');
 
         foreach ([...array_map(static fn (string $t): string => "stuck: {$t}", $account), ...self::LOCKED] as $case) {
-            if (array_column($read['cases'][$case]['props'], 'prop') !== ['padlock']) {
-                $defects[] = "[{$case}] a desk stuck on its account stands no padlock";
+            if (array_column($read['cases'][$case]['props'], 'prop') !== ['strap']) {
+                $defects[] = "[{$case}] a desk stuck on its account stands no strap";
 
                 continue;
             }
 
-            $defects = [...$defects, ...$this->stillDefects($case, $read['cases'][$case]), ...$this->hiddenDefects($case, $read['cases'][$case])];
+            $c = $read['cases'][$case];
+            $defects = [...$defects, ...(in_array($case, self::LOCKED_STILL, true) ? $this->stillDefects($case, $c) : $this->twinkleDefects($case, $c)), ...$this->hiddenDefects($case, $c)];
+
+            if ($c['body'] > 1) {
+                $defects[] = "[{$case}] the character beside the strap is {$c['body']} drawings, not one";
+            }
         }
 
         foreach (array_diff($read['types'], $account) as $type) {
@@ -231,6 +242,22 @@ class ADeskPropIsDrawnTest extends TestCase
                 $defects[] = "[{$case}] the 3-D pennant does not ask for its next frame within a quarter of a second";
 
                 break;
+            }
+        }
+
+        return $defects;
+    }
+
+    /** @return list<string> how a twinkling strap departs from its loop's frames in turn, on either floor; two frames as bright are one drawing, the lower */
+    private function twinkleDefects(string $case, array $c): array
+    {
+        $defects = [];
+        $lap = array_map(static fn (int $i): int => min($i, self::TWINKLE - $i), range(0, self::TWINKLE - 1));
+        $turns = array_map(static fn (int $from): array => [...array_slice($lap, $from), ...array_slice($lap, 0, $from)], array_keys($lap));
+
+        foreach (['2-D' => $c['two_d'], '3-D' => array_column($c['three_d'], 'frame')] as $floor => $frames) {
+            if (! in_array($frames, $turns, true)) {
+                $defects[] = "[{$case}] the {$floor} strap shows ".json_encode($frames).', not its twinkle';
             }
         }
 
@@ -387,7 +414,7 @@ class ADeskPropIsDrawnTest extends TestCase
     {
         $this->assertSame([], $this->overlapDefects($this->read(), self::FULL, self::BEHIND_TRAY));
         $this->assertSame([], $this->overlapDefects($this->read(), ['tray beside a pennant'], self::BEHIND_TRAY));
-        $this->assertSame([], $this->overlapDefects($this->read(), ['tray beside a padlock', 'tray beside an act'], self::BEHIND_PADLOCK));
+        $this->assertSame([], $this->overlapDefects($this->read(), ['tray beside an act'], self::BEHIND_PROP));
     }
 
     /** A pile's tab is the page's warning colour and a full tray's its alarm, and no two levels are one picture. */
@@ -424,28 +451,65 @@ class ADeskPropIsDrawnTest extends TestCase
     {
         $cases = [...array_map(static fn (string $a): string => "act: {$a}", self::ACTS_MOVING), ...array_keys(self::ACTS_STILL), 'act, no furniture'];
 
-        $this->assertSame([], $this->overlapDefects($this->read(), $cases, self::BEHIND_PADLOCK));
+        $this->assertSame([], $this->overlapDefects($this->read(), $cases, self::BEHIND_PROP));
     }
 
-    public function test_green_a_desk_stuck_on_its_account_stands_a_still_padlock_and_no_other_stall_does(): void
+    public function test_green_a_desk_stuck_on_its_account_is_strapped_shut_its_star_twinkling_and_no_other_stall_is(): void
     {
-        $this->assertSame([], $this->padlockDefects($this->read()));
+        $this->assertSame([], $this->stuckDefects($this->read()));
     }
 
-    public function test_green_the_padlock_stands_in_front_of_the_sitter_and_meets_no_fact(): void
+    /** Its ink and not its rect, whose corners over the desk's props and under the monitor are empty. */
+    public function test_green_the_strap_lies_across_the_desks_front_and_covers_nothing_else(): void
     {
-        $this->assertSame([], $this->overlapDefects($this->read(), self::LOCKED, self::BEHIND_PADLOCK));
+        $this->assertSame([], $this->strapDefects($this->read()));
+    }
 
-        $kinds = array_column($this->read()['cases']['locked, reduced']['elements'], 'kind');
+    /** @return list<string> every way the strap's ink meets another element of its desk, or fails to cross its front */
+    private function strapDefects(array $read): array
+    {
+        $defects = [];
 
-        $this->assertContains('character', $kinds);
-        $this->assertGreaterThan(array_search('character', $kinds, true), array_search('prop', $kinds, true), 'the padlock is painted behind the sitter');
+        foreach ([...self::LOCKED, 'tray beside a strap'] as $case) {
+            $elements = $read['cases'][$case]['elements'];
+            $strap = array_values(array_filter($elements, static fn (array $e): bool => $e['kind'] === 'prop' && $e['prop'] === 'strap'))[0];
+            $ink = $this->strapInk($strap, $read['drawings']);
+
+            foreach ($elements as $e) {
+                foreach ($ink as $part => $r) {
+                    if ($e !== $strap && ! in_array($e['kind'], self::BEHIND_PROP, true) && $this->intersect($r, $e['kind'] === 'side-table' ? $e : ($e['overdraw'] ?? $e))) {
+                        $defects[] = "[{$case}] the strap's {$part} covers the desk's {$e['kind']}";
+                    }
+                }
+
+                if ($e['kind'] === 'desk-sprite' && ($ink['band']['w'] < 0.9 * $e['w'] || $ink['band']['x'] < $e['x'] || $ink['band']['x'] + $ink['band']['w'] > $e['x'] + $e['w'])) {
+                    $defects[] = "[{$case}] the band does not cross the desk's front from edge to edge";
+                }
+            }
+        }
+
+        return $defects;
+    }
+
+    /** @return array{band: array<string, float>, buckle: array<string, float>} where the strap's drawing has ink on its desk, read off the drawing */
+    private function strapInk(array $strap, array $drawings): array
+    {
+        $svg = $drawings['strap'][0];
+
+        $this->assertSame(1, preg_match('/<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)" fill="url\(#candy\)"/', $svg, $band), 'the strap draws no candy-striped band');
+        $this->assertSame(1, preg_match('/<g transform="translate\(([\d.]+) 0\)">/', $svg, $at), 'the strap places no buckle');
+        $this->assertSame(1, preg_match('/viewBox="0 0 ([\d.]+) ([\d.]+)"/', $drawings['padlock'][0], $buckle), 'the padlock states no box');
+
+        return [
+            'band' => ['x' => $strap['x'] + $band[1], 'y' => $strap['y'] + $band[2], 'w' => (float) $band[3], 'h' => (float) $band[4]],
+            'buckle' => ['x' => $strap['x'] + $at[1], 'y' => $strap['y'], 'w' => (float) $buckle[1], 'h' => (float) $buckle[2]],
+        ];
     }
 
     /** § 9 F14: with no drawing loaded the desk is drawn without its prop, on both floors, and the asset is named. */
     public function test_green_a_missing_drawing_is_reported_and_costs_the_desk_nothing_else(): void
     {
-        foreach (['no drawings' => 'prop:pennant', 'locked, no drawings' => 'prop:padlock', 'tray, no drawings' => 'prop:tray-full'] as $name => $asset) {
+        foreach (['no drawings' => 'prop:pennant', 'locked, no drawings' => 'prop:strap', 'tray, no drawings' => 'prop:tray-full'] as $name => $asset) {
             $case = $this->read()['cases'][$name];
 
             $this->assertContains($asset, $case['failed']['two_d'], 'the 2-D painter names no missing drawing');
@@ -455,10 +519,10 @@ class ADeskPropIsDrawnTest extends TestCase
         }
     }
 
-    /** The floor's strip names a padlock's missing drawing (§ 9 F14), which the scene lists as failed only for a desk that stands one. */
-    public function test_green_the_scene_names_the_padlocks_missing_drawing(): void
+    /** The floor's strip names a strap's missing drawing (§ 9 F14), which the scene lists as failed only for a desk that stands one. */
+    public function test_green_the_scene_names_the_straps_missing_drawing(): void
     {
-        $this->assertSame(['prop:padlock'], $this->stuckScene(null, ['prop:padlock', 'prop:pennant'])['failed']);
+        $this->assertSame(['prop:strap'], $this->stuckScene(null, ['prop:strap', 'prop:pennant'])['failed']);
     }
 
     /** Each prop is its state's colour, which a drawing behind an image cannot read from the page. */
@@ -467,7 +531,7 @@ class ADeskPropIsDrawnTest extends TestCase
         $css = (string) file_get_contents(__DIR__.'/../../../public/css/mezzanine.css');
         $drawings = $this->read()['drawings'];
 
-        foreach (['pennant' => ['blocked', 2], 'padlock' => ['stalled', 1]] as $prop => [$state, $frames]) {
+        foreach (['pennant' => ['blocked', 2], 'strap' => ['stalled', self::TWINKLE / 2 + 1], 'padlock' => ['stalled', self::TWINKLE / 2 + 1]] as $prop => [$state, $frames]) {
             $this->assertSame(1, preg_match("/^\\s*--state-{$state}:\\s*(#[0-9a-f]{6});/m", $css, $token), "the sheet declares no `--state-{$state}` colour");
             $this->assertCount($frames, array_unique($drawings[$prop]), "the {$prop} is not {$frames} pictures");
 
@@ -506,12 +570,12 @@ class ADeskPropIsDrawnTest extends TestCase
     public function test_red_an_act_drawn_or_swapped_wrongly(): void
     {
         foreach ([
-            'a question card that moves' => [['../desk/desk-render.js', "permitted && act !== 'question'", 'permitted'], '[act: question] the question card is on a moving loop'],
+            'a question card that moves' => [['../desk/desk-render.js', "act !== 'question' && (state", '(state'], '[act: question] the question card is on a moving loop'],
             'an act that moves with nobody beside it' => [['../floor/painter.js', 'animation: sat ? e.animation : null', 'animation: characters === null ? null : e.animation'], '[act, no such body] the painter shows'],
             'a swap that leaves the old prop standing' => [['../floor/painter.js', "            slot.node.replaceChildren();\n", ''], 'two props at once'],
             'a swap on the 3-D floor that leaves the old prop\'s pictures' => [['../floor3d/floor-labels.js', 'if (prop === entry.prop) {', 'if (prop === entry.prop || entry.prop !== null) {'], 'swapped in on the 3-D floor shows'],
             'a swap on the 3-D floor that keeps the old prop\'s loop' => [['../floor3d/floor-labels.js', "        entry.animation = animation;\n", ''], 'the 3-D floor shows'],
-            'an act drawn through reduced motion' => [['../desk/desk-render.js', "act !== 'question', options.reduce === true)", "act !== 'question', false)"], '[act, reduced]'],
+            'an act drawn through reduced motion' => [['../desk/desk-render.js', 'permitted && moves, options.reduce === true)', 'permitted && moves, false)'], '[act, reduced]'],
         ] as $name => [$plant, $caught]) {
             $this->assertStringContainsString($caught, implode("\n", $this->actDefects($this->read($this->mutatedModules($plant)))), $name);
         }
@@ -583,8 +647,8 @@ class ADeskPropIsDrawnTest extends TestCase
         $this->assertStringContainsString("the tray-full meets the desk's desk-sprite", implode("\n", $this->overlapDefects($this->read($dir), self::FULL, self::BEHIND_TRAY)));
     }
 
-    /** The planted defects of the padlock's rule, each with the case it must be caught on. */
-    public function test_red_a_padlock_drawn_for_the_wrong_desks(): void
+    /** The planted defects of the strap's rule, each with the case it must be caught on. */
+    public function test_red_a_strap_drawn_for_the_wrong_desks(): void
     {
         $model = '../desk/desk-render.js';
 
@@ -593,20 +657,38 @@ class ADeskPropIsDrawnTest extends TestCase
             'an account error left out' => [['../desk/state-words.js', "'billing_error', 'account_on_hold'", "'billing_error'"], '[stuck: account_on_hold]'],
             'the character alone' => [['../floor/desk-layout.js', 'if (desk.account_stuck) {', 'if (desk.account_stuck && desk.character) {'], '[locked, away]'],
         ] as $name => [$plant, $caught]) {
-            $this->assertStringContainsString($caught, implode("\n", $this->padlockDefects($this->read($this->mutatedModules($plant)))), $name);
+            $this->assertStringContainsString($caught, implode("\n", $this->stuckDefects($this->read($this->mutatedModules($plant)))), $name);
         }
 
         foreach ([
-            'a seat the page cannot confirm' => ['account_stuck: !unconfirmed && ', 'account_stuck: ', '[locked, unconfirmed]'],
+            'a seat the page cannot confirm' => ['accountStuck = !unconfirmed && ', 'accountStuck = ', '[locked, unconfirmed]'],
             'a stall the seat has gone quiet over' => ['isStuck(seat) && ACCOUNT', 'ACCOUNT', '[locked, stale]'],
         ] as $name => [$from, $to, $caught]) {
             $this->assertStringContainsString($caught, implode("\n", $this->drawingDefects($this->read($this->mutatedModules([$model, $from, $to])))), $name);
         }
     }
 
-    public function test_red_a_padlock_laid_over_the_monitor(): void
+    /** The strap over what it must leave clear, each way round. */
+    public function test_red_a_strap_laid_over_a_fact(): void
     {
-        $dir = $this->mutatedModules(['../floor/desk-layout.js', "'act-prop': { x: frame.x - ACT_PROP - 1,", "'act-prop': { x: frame.x - ACT_PROP + 1,"]);
-        $this->assertStringContainsString("the padlock meets the desk's monitor-frame", implode("\n", $this->overlapDefects($this->read($dir), self::LOCKED, self::BEHIND_PADLOCK)));
+        foreach ([
+            'over the monitor' => ['strap: { x: desk.x, y: slab,', 'strap: { x: desk.x, y: slab - 2,', "buckle covers the desk's monitor-frame"],
+            'over the name' => ['strap: { x: desk.x, y: slab,', 'strap: { x: desk.x, y: slab + 30,', "covers the desk's nameplate"],
+            'short of the desk\'s end' => ['strap: { x: desk.x, y: slab,', 'strap: { x: desk.x + 12, y: slab,', 'the band does not cross'],
+        ] as $name => [$from, $to, $caught]) {
+            $this->assertStringContainsString($caught, implode("\n", $this->strapDefects($this->read($this->mutatedModules(['../floor/desk-layout.js', $from, $to])))), $name);
+        }
+    }
+
+    public function test_red_a_strap_that_moves_when_it_may_not_or_not_when_it_may(): void
+    {
+        foreach ([
+            'never twinkling' => [['../floor/desk-layout.js', "asset: propAsset('strap'), animation: beside", "asset: propAsset('strap'), animation: null"], '[locked, no furniture] the 2-D strap shows'],
+            'through reduced motion' => [['../desk/desk-render.js', 'permitted && moves, options.reduce === true)', 'permitted && moves, false)'], '[locked, reduced]'],
+            'pictures that never change on the 3-D floor' => [['../floor3d/floor-labels.js', 'const at = animation?.motion === true && characters !== null', 'const at = false && characters !== null'], '[locked, no furniture] the 3-D strap shows'],
+            'a creature that walks beside it' => [['../floor/painter.js', "poseFrames(seatId, { pose: at.pose,", "poseFrames(seatId, { pose: at.pose === 'head-in-hands' ? 'at-keyboard' : at.pose,"], 'the character beside the strap is 3 drawings'],
+        ] as $name => [$plant, $caught]) {
+            $this->assertStringContainsString($caught, implode("\n", $this->stuckDefects($this->read($this->mutatedModules($plant)))), $name);
+        }
     }
 }
