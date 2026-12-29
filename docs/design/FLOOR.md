@@ -12982,8 +12982,8 @@ the world half's own test.*
 - **GREEN — the drawing:** each act's prop alternates its two drawings with the character beside it, the question card and
   every stilled desk's prop never move, a swapped prop is the only one on its desk, and an away desk has none.
 - **RED, each planted and seen red:** a finished command answering its tool's act; a helper's call read as the agent's own; a
-  still-open command of the agent's own passed over for `delegate`; a waiting desk acting; a moving question card; no dwell; a
-  dwell that draws the acts in the order they came; a kept prop that moves on; a pose that waits with its prop; a stopped desk
+  still-open command of the agent's own passed over for `delegate`; a waiting desk acting; a moving question card; no dwell; the
+  first act kept waiting swapped in, not the newest; a kept prop that moves on; a pose that waits with its prop; a stopped desk
   that keeps a prop waiting; an act that survives the character leaving; a tool in one table alone; a drawing without the swap.
 - **What it does not see:** that a prop reads as what it is of, at any size.
 

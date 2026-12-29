@@ -157,15 +157,14 @@ class APropIsKeptForItsDwellTest extends TestCase
     public function test_red_each_rule_broken(): void
     {
         $dwell = '../desk/act-dwell.js';
-        $first = fn (?string $dir): array => $this->swaps($this->floorRun('acts-in-one-dwell', $dir));
 
         // no dwell at all: every act is drawn as it comes
         $none = $this->mutatedModules([$dwell, 'PROP_DWELL = 8;', 'PROP_DWELL = 0;']);
         $this->assertContains(['search', true], array_column($this->stood($this->floorRun('acts-in-one-dwell', $none), self::PM), 1));
 
-        // a queue: the act that came first is drawn next
-        $queue = $this->mutatedModules([$dwell, '            standing.want = want;', '            standing.want = standing.want === standing.prop ? want : standing.want;']);
-        $this->assertSame('search', $first($queue)[0][1][self::PM]);
+        // the act that came first after the kept one is the one swapped in, not the newest
+        $oldest = $this->mutatedModules([self::FLOOR_SCREEN, '        this.#actDesks = scene?.desks ?? [];', '        if (this.#dwell.nextEnd() === null) this.#actDesks = scene?.desks ?? [];']);
+        $this->assertSame([[5000, [self::PM => 'search']]], $this->swaps($this->floorRun('acts-in-one-dwell', $oldest)));
 
         // the kept prop moves on
         $moving = $this->mutatedModules([self::FLOOR_SCREEN, 'asset: propAsset(prop), animation: null }', 'asset: propAsset(prop) }']);

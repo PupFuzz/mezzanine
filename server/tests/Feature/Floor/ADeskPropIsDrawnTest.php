@@ -336,7 +336,7 @@ class ADeskPropIsDrawnTest extends TestCase
     {
         foreach ([
             'a question card that moves' => [['../desk/desk-render.js', "permitted && act !== 'question'", 'permitted'], '[act: question] the question card is on a moving loop'],
-            'an act that moves with nobody beside it' => [['../floor/painter.js', 'animation: sat ? e.animation : null', 'animation: e.animation'], '[act, no such body] the painter shows'],
+            'an act that moves with nobody beside it' => [['../floor/painter.js', 'animation: sat ? e.animation : null', 'animation: characters === null ? null : e.animation'], '[act, no such body] the painter shows'],
             'a swap that leaves the old prop standing' => [['../floor/painter.js', "            slot.node.replaceChildren();\n", ''], 'two props at once'],
             'an act drawn through reduced motion' => [['../desk/desk-render.js', "act !== 'question', options.reduce === true)", "act !== 'question', false)"], '[act, reduced]'],
         ] as $name => [$plant, $caught]) {
