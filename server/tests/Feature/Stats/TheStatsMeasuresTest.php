@@ -192,6 +192,17 @@ class TheStatsMeasuresTest extends TestCase
         $this->assertSame([4, 1], [count($of('stats-sheet')), count($of('stats-sheet-words'))], 'a dust sheet in each lane, and its words in the first');
     }
 
+    public function test_a_lanes_name_too_long_for_its_chart_loses_its_end_and_never_its_figure(): void
+    {
+        $chart = $this->breakdown('model', [['key' => str_repeat('m', 48), 'values' => ['samples' => [30, null, 0]]]]);
+        $said = fn (int $width, ?string $modules = null): string => array_column(array_filter(
+            $this->probe(['lanes' => ['laneDrawing', $chart, $width, 'dust']], $modules)['lanes']['shapes'], fn (array $s): bool => ($s['attrs']['class'] ?? '') === 'stats-lane'), 'text')[0];
+
+        $this->assertSame(str_repeat('m', 48).': 100%', $said(600));
+        $this->assertSame(str_repeat('m', 28).'…: 100%', $said(336));
+        $this->assertSame($said(600), $said(336, $this->mutatedModules(['stats-panel-view.js', 'name.length > letters', 'false'])), 'CONTROL: a name cut by its chart went unseen');
+    }
+
     // ── the breakdowns ───────────────────────────────────────────────────────────────────────
 
     public function test_a_breakdown_is_a_lane_a_label_largest_first_on_one_scale(): void
@@ -259,6 +270,20 @@ class TheStatsMeasuresTest extends TestCase
         $this->assertSame(['step' => '1h', 'from' => 273 * $day, 'to' => 365 * $day, 'agents' => ['pip']], $out['view']);
         $this->assertSame(300 * $day, $out['short']['from']);
         $this->assertStringEndsWith('Last 92 days of this range.', $out['grid']['said']);
+    }
+
+    public function test_a_day_of_the_grid_is_a_row_its_name_fits_however_narrow_the_grid(): void
+    {
+        $grid = ['cells' => array_fill(0, 168, ['when' => '', 'collected' => 1, 'value' => 1]), 'most' => 1];
+        // The height of the drawing and where its first three days are named, in a phone and in a wide window.
+        $read = function (int $width) use ($grid): array {
+            $drawn = $this->probe(['grid' => ['hoursDrawing', $grid, $width]])['grid'];
+
+            return [$drawn['height'], array_column(array_column(array_slice($drawn['shapes'], 1, 3), 'attrs'), 'y')];
+        };
+
+        $this->assertSame([148, [13, 31, 49]], $read(342));
+        $this->assertSame([232, [19, 49, 79]], $read(1000));
     }
 
     // ── fixtures ─────────────────────────────────────────────────────────────────────────────

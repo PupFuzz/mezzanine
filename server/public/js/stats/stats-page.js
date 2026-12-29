@@ -24,6 +24,7 @@ import { chosenAfter, collectionLine, filterRows, filterWords, rangeWords, reque
 import { chartMoves } from './stats-moves.js';
 import { otherCharts } from './stats-panels.js';
 import { RANGES, STEPS, coarserStep, finerView, movedView, presentEnd, rangeOf, rangeView, searchOf, stepOf, stepView, viewFrom, viewOf } from './stats-scale.js';
+import { filterSheet, keepInSight } from './stats-sheet.js';
 import { overviewStrip, wholeView } from './stats-strip.js';
 import { timeline } from './stats-timeline.js';
 import { agentList } from './stats-view.js';
@@ -239,6 +240,7 @@ export function startStatsPage(doc, window) {
         choose: (key) => go({ ...control.view(), agents: [key] }),
         finer: (bucket) => go(finerView(bucket, time.holding().step, time.holding().agents, window.Date.now())),
         shut: card.focus,
+        opened: () => keepInSight(window, { plot: el('plot'), card: el('drill') }),
     });
     /** The strip is asked for once for each choice of agents, and again once the present has moved on by an hour. */
     const loadWhole = askedOnce(window, (body) => {
@@ -385,6 +387,7 @@ export function startStatsPage(doc, window) {
         show(view);
     }
 
+    filterSheet(window, { filter: el('filter'), line: el('filter-words'), shut: el('filter-shut') }, drill.shut);
     new window.ResizeObserver(strip.draw).observe(el('strip'));
     el('body').hidden = false;
     address.begin();

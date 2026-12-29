@@ -78,14 +78,19 @@ export function hoursTable({ cells }) {
     };
 }
 
-/** The room for the days' names and, under the grid, the hours; and the largest a square's place gets, in CSS pixels. */
+/**
+ * The room for the days' names and, under the grid, the hours; the largest a square's place gets, and
+ * the least height of a day's row, which holds its name; in CSS pixels.
+ */
 const ROOM = { left: 34, bottom: 22 };
 const LARGEST = 30;
+const ROW = 18;
 
 /** The grid at a width: its shapes, its height, the square under a point, and where a square stands. */
 export function hoursDrawing({ cells, most }, width) {
     const size = Math.max(1, Math.min(LARGEST, (width - ROOM.left) / 24));
-    const box = (i) => ({ x: f(ROOM.left + (i % 24) * size), y: f(Math.floor(i / 24) * size), width: f(size), height: f(size) });
+    const row = Math.max(ROW, size);
+    const box = (i) => ({ x: f(ROOM.left + (i % 24) * size), y: f(Math.floor(i / 24) * row), width: f(size), height: f(row) });
     const square = ({ value, collected }, i) => {
         if (collected === null) {
             return [];
@@ -96,22 +101,22 @@ export function hoursDrawing({ cells, most }, width) {
         const { x, y } = box(i);
         const look = value === null ? { class: 'stats-sheet', fill: 'url(#stats-dust-hours)' } : { class: 'stats-hour', 'fill-opacity': f(0.4 + 0.6 * share) };
 
-        return [{ el: 'rect', attrs: { ...look, x: f(x + (size - side) / 2), y: f(y + (size - side) / 2), width: f(side), height: f(side), rx: f(side / 4) } }];
+        return [{ el: 'rect', attrs: { ...look, x: f(x + (size - side) / 2), y: f(y + (row - side) / 2), width: f(side), height: f(side), rx: f(side / 4) } }];
     };
-    const height = Math.ceil(size * 7 + ROOM.bottom);
+    const height = Math.ceil(row * 7 + ROOM.bottom);
 
     return {
         height,
         shapes: [
             hatch('stats-dust-hours'),
-            ...DAYS.map((day, i) => ({ el: 'text', attrs: { x: ROOM.left - 6, y: f((i + 0.5) * size + 4), 'text-anchor': 'end' }, text: day })),
+            ...DAYS.map((day, i) => ({ el: 'text', attrs: { x: ROOM.left - 6, y: f((i + 0.5) * row + 4), 'text-anchor': 'end' }, text: day })),
             ...[0, 6, 12, 18].map((hour) => ({ el: 'text', attrs: { x: f(ROOM.left + hour * size), y: height - 6 }, text: `${HOURS[hour]}:00` })),
             ...cells.flatMap(square),
         ],
         at(x, y) {
-            const [column, row] = [Math.floor((x - ROOM.left) / size), Math.floor(y / size)];
+            const [column, day] = [Math.floor((x - ROOM.left) / size), Math.floor(y / row)];
 
-            return column >= 0 && column < 24 && row >= 0 && row < 7 ? row * 24 + column : null;
+            return column >= 0 && column < 24 && day >= 0 && day < 7 ? day * 24 + column : null;
         },
         box,
     };

@@ -51,8 +51,9 @@ export function finerWords(step) {
 /**
  * @param {{card: Element, when: Element, words: Element, agents: Element, finer: Element, shut: Element}} el
  * @param {{ask: function(object): Promise<object>, rows: function(Array<string>): Array<object>, picture: function(object): ?string,
- *          choose: function(string): void, finer: function(object): void, shut: function(): void}} page `ask(bucket)` reads one bucket by
- *        agent; `rows(keys)` the agents in view and those keys; `shut` is told when the card shuts with the keyboard on it
+ *          choose: function(string): void, finer: function(object): void, shut: function(): void, opened: function(): void}} page `ask(bucket)` reads one bucket by
+ *        agent; `rows(keys)` the agents in view and those keys; `shut` is told when the card shuts with the keyboard on it, and
+ *        `opened` when it stands open and again when its agents have made it taller
  */
 export function drillCard(el, page) {
     const doc = el.card.ownerDocument;
@@ -128,6 +129,7 @@ export function drillCard(el, page) {
 
             card.style.left = `${Math.max(0, Math.min(free, x < width / 2 ? x + off : x - off - card.offsetWidth))}px`;
             card.focus({ preventScroll: true });
+            page.opened();
 
             if (bucket.absent !== null) {
                 return;
@@ -147,6 +149,7 @@ export function drillCard(el, page) {
 
             sayIn(el.words, bucket.note);
             paint(drillRows(body, page.rows(body.series.map(({ key }) => key))));
+            page.opened();
         },
     };
 }
