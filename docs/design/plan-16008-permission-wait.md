@@ -4,7 +4,7 @@
 state, and it amends `EVENT-SCHEMA.md` and `FLEET-STATE.md` in the pull requests that build it
 ([§ 9](#9-amendments-to-ratified-documents)), never here.
 
-**It is built on two rulings of the operator**, both recorded on card#16008:
+**It is built on three rulings of the operator**, each recorded on card#16008:
 
 1. **Never drop while a prompt may be waiting** (register item `opq-1798505137-2eec`). Another agent's
    finished command, ended turn or report does not take the sign down.
@@ -12,11 +12,12 @@ state, and it amends `EVENT-SCHEMA.md` and `FLEET-STATE.md` in the pull requests
    one thing from today: when a person types an instruction into a terminal, that terminal's sign comes
    down, because a person has plainly just attended to it. The next prompt raises it again.
 
-**Two of its limits are with the product owner and are not ruled on** (register item
-`opq-1798554486-7fcc`): refusing a prompt with a typed comment keeps the sign up until the turn ends, and
-a second terminal starting takes the first terminal's sign down
-([§ 10](#10-the-rulings-and-what-is-still-asked)). This plan designs no mechanism for either, and it does
-not merge until that item is answered.
+3. **Build it with three limits stated** (register item `opq-1798554486-7fcc`, option
+   `build-with-limits`). The rule is built as ruling 2 chose it, and three cases in which the sign is
+   wrong are accepted as limits and stated plainly in the floor documentation: refusing a prompt with a
+   typed comment keeps the sign up until the turn ends, a second terminal starting takes the first
+   terminal's sign down, and a scheduled task firing in a terminal takes that terminal's sign down
+   ([§ 10](#10-the-rulings-and-what-is-still-asked)). This plan designs no mechanism for any of them.
 
 Read at `dev` `a6d3a048`. Every line number below is that commit's.
 
@@ -39,7 +40,7 @@ sign is up while any of its terminals has a wait open.
 5. **The next prompt raises it again**, in that terminal, about six seconds after it appears.
 
 What this costs ([§ 7](#7-limits-and-what-could-falsify-this)). The first two are the consequences
-ruling 2's option stated; the last three are not:
+ruling 2's option stated; the last three are the limits the operator accepted in ruling 3:
 
 - **The sign can stay up after the answer** (stated by ruling 2). A command that never reports its end,
   such as one a guard hook blocked, keeps its agent counted as "could be the one waiting" until that
@@ -49,14 +50,16 @@ ruling 2's option stated; the last three are not:
   types into the main conversation while a background helper's prompt is still waiting. Nothing raises it
   again until that helper prompts again. Whether the terminal lets a person type past such a prompt is
   **not verified**.
-- **Refusing with a typed comment does not clear the sign** (awaiting `opq-1798554486-7fcc`). The person
+- **Refusing with a typed comment does not clear the sign** (accepted by ruling 3). The person
   answers "no" and types what to do instead in the prompt's own comment field; the agent carries on, and
-  the sign stays up until that turn ends. Today it drops at the agent's next finished command.
-- **A second terminal starting on the seat takes the first terminal's sign down** (awaiting
-  `opq-1798554486-7fcc`). Today's behaviour, kept.
+  the sign stays up until that turn ends, or until the person types an instruction into the terminal
+  itself. Today it drops at the agent's next finished command.
+- **A second terminal starting on the seat takes the first terminal's sign down** (accepted by ruling 3).
+  Today's behaviour, kept. The first terminal's next prompt raises it again.
 - **A scheduled task firing in a terminal reads as a person typing there**, and takes that terminal's
-  sign down ([§ 2.5](#25-who-submits-the-prompts-on-this-seat-measured): 8 of this seat's 1200 prompts
-  in five and a half days). Its text is whatever the task was given, so nothing tells it from a person's.
+  sign down (accepted by ruling 3; [§ 2.5](#25-who-submits-the-prompts-on-this-seat-measured): 8 of this
+  seat's 1200 prompts in five and a half days). Its text is whatever the task was given, so nothing tells
+  it from a person's. The next prompt raises the sign again.
 
 ---
 
@@ -493,7 +496,7 @@ reporter's half of each.
 | 4 | as 3, A is granted and closes while B's command runs another two minutes | cleared early at B's first close | stays up until B's command closes, or the person types in that terminal |
 | 5 | an agent has a blocked command that never closed, then asks on a new one; granted | cleared at any close | stays up until that agent's turn ends, or the person types in that terminal |
 | 6a | **No without a comment**: a person refuses the main agent's command and types nothing in the prompt. The harness stops the turn ([§ 2.2](#22-what-each-hook-payload-carries)) | held until the person's next prompt, which clears it | the same: sequence 7 |
-| 6b | **No with a comment**: a person refuses and types what to do instead in the prompt's comment field. The harness gives the agent the comment as the denial's reason and the turn continues; the refused call fires no close hook, and the comment is not known to fire a prompt hook | reporter holds it; server clears at the next `tool.end` | **stays up until that agent's turn ends**, then `human_input` with `call_close`: no hook the reporter subscribes reports this answer. **Worse than today, and awaiting `opq-1798554486-7fcc`** ([§ 7.1](#71-where-the-sign-stays-up-after-the-answer)) |
+| 6b | **No with a comment**: a person refuses and types what to do instead in the prompt's comment field. The harness gives the agent the comment as the denial's reason and the turn continues; the refused call fires no close hook, and the comment is not known to fire a prompt hook | reporter holds it; server clears at the next `tool.end` | **stays up until that agent's turn ends**, then `human_input` with `call_close`: no hook the reporter subscribes reports this answer. **Worse than today; a limit the operator accepted in ruling 3** ([§ 7.1](#71-where-the-sign-stays-up-after-the-answer)) |
 | 7 | a person refuses the main agent's command, which stops its turn, then types a new instruction | cleared at the prompt | the same: exit 2 |
 | 8 | a person dismisses one command of a background helper; the helper carries on | cleared at any close | stays up until that helper stops, or the person types |
 | 9 | a background helper asks; the parent's turn ends | server clears at `turn.end`, **while waiting** | the helper remains; stays up |
@@ -508,14 +511,14 @@ reporter's half of each.
 | 18 | the agent waits on a foreground helper; that helper asks for input, or a tool of its raises a dialog; the person answers in the dialog | cleared at any close | `main` and the helper were each recorded; stays up until the helper stops and the main agent's turn ends, or the person types |
 | 19 | on the seat of 16, the agent sends two launches in one message; the first prompts; the second's `PreToolUse` fires | cleared at any close | stays up: both dispatches are recorded |
 | 20 | one terminal waits on a prompt; another terminal of the seat compacts or clears | **cleared while waiting**, by the server | stays up |
-| 21 | one terminal waits on a prompt; a second terminal starts on the seat | **cleared while waiting**, by the server | the same, by both ends. **Awaiting `opq-1798554486-7fcc`** ([§ 7.2](#72-where-it-can-drop-while-a-prompt-waits)) |
+| 21 | one terminal waits on a prompt; a second terminal starts on the seat | **cleared while waiting**, by the server | the same, by both ends. **A limit the operator accepted in ruling 3** ([§ 7.2](#72-where-it-can-drop-while-a-prompt-waits)) |
 | 22 | terminal 1's request is still open after its answer (sequence 5); a second terminal starts; terminal 1 prompts again | shown, unless the reporter still holds the first request | both ends dropped the first request at the start; the prompt opens a new one; **shown** |
 | 23 | the harness is killed while waiting, then resumed; the agent prompts again | as 22 | as 22 |
 | 24 | a background helper's prompt waits; the person types into the main conversation | cleared at the prompt, **while waiting** | the same: ruling 2's accepted early drop |
 | 25 | the person types an instruction; the agent later prompts again | shown | a new request, about six seconds after the prompt appears |
 | 26 | the agent starts background helper A and ends its turn; A's command prompts; a card or build event arrives in the terminal from a webhook channel and the harness submits it as a prompt | **cleared `human_input` while A waits**, by the reporter and by the server's `turn.start` | the prompt opens with a listed opening and ends nothing; stays up |
 | 27 | as 26, and what arrives is a helper's hand-back message or another session's message | **cleared while A waits** | the same as 26 |
-| 28 | as 26, and what fires is a scheduled task of that terminal | **cleared while A waits** | the same as today: the prompt has no opening to list and is read as a person's. A stated limit ([§ 7.2](#72-where-it-can-drop-while-a-prompt-waits)) |
+| 28 | as 26, and what fires is a scheduled task of that terminal | **cleared while A waits** | the same as today: the prompt has no opening to list and is read as a person's. **A limit the operator accepted in ruling 3** ([§ 7.2](#72-where-it-can-drop-while-a-prompt-waits)) |
 | 29 | terminal 1 waits on a prompt; a person types an instruction into terminal 2 of the seat | terminal 1 stays up | the same: exit 2 ends only the request of the session the prompt was typed in |
 
 ### 5.4 What the reporter counts
@@ -618,14 +621,14 @@ the sign up *"until you next type in that terminal or the turn ends, whichever i
 long turn it can still be an hour"*, and *"Situation 1 goes away: the sign drops when you type 'use the
 other script instead'"*. That covers the first row, and the second row only when the refusal stops the
 turn. **It does not cover the third row**, which is that same situation answered through the prompt's
-comment field, and the last four rows are consequences of the same rule that the option did not name.
-Each row ends by itself.
+comment field: the operator accepted that row as a limit in ruling 3. The last four rows are consequences
+of the same rule that neither option named. Each row ends by itself.
 
 | Case | How long, with nobody typing | Standing | What shows it |
 |---|---|---|---|
 | A recorded call that never reports a close: a command a guard hook blocked or the permission layer refused, open at the ask (sequence 5) | until that agent's turn ends. Ordinary on a seat with guard hooks: 288 commands on this seat's record closed only by a reap, and the 217 closed at a turn's end lived a median of 181 s and up to 15932 s | stated by ruling 2 | long `waited_ms` on `granted` |
 | **No without a comment** on the main agent's prompt: the turn stops (sequence 6a) | until the person types their next instruction, which is the usual next act | stated by ruling 2: its situation 1 | `human_input` with `user_prompt_submit` |
-| **No with a comment**: the person types what to do instead in the prompt's comment field, and the agent carries on (sequence 6b). Also a helper's prompt refused or dismissed, the helper carrying on (sequence 8) | **until that agent's turn ends.** The person has answered and typed, and nothing the reporter subscribes says so: the refused call fires no close hook, `PermissionDenied` is auto mode's only, and the comment reaches the agent as the denial's reason ([§ 2.2](#22-what-each-hook-payload-carries); that it fires no prompt hook is inferred, not captured). Typing a further instruction into the terminal does clear it. **Today the server clears this at the agent's next finished command, so this is worse than today** | **not ruled on: awaiting `opq-1798554486-7fcc`**, which asks about the comment case. A helper's refused prompt is the same shape, and the question does not name it separately. This plan designs no mechanism for either | `human_input` with `call_close` |
+| **No with a comment**: the person types what to do instead in the prompt's comment field, and the agent carries on (sequence 6b). Also a helper's prompt refused or dismissed, the helper carrying on (sequence 8) | **until that agent's turn ends.** The person has answered and typed, and nothing the reporter subscribes says so: the refused call fires no close hook, `PermissionDenied` is auto mode's only, and the comment reaches the agent as the denial's reason ([§ 2.2](#22-what-each-hook-payload-carries); that it fires no prompt hook is inferred, not captured). Typing a further instruction into the terminal does clear it. **Today the server clears this at the agent's next finished command, so this is worse than today** | **accepted by the operator in ruling 3** (`opq-1798554486-7fcc`), which asked about the comment case. A helper's refused prompt is the same shape, and the question did not name it separately. This plan designs no mechanism for either | `human_input` with `call_close` |
 | Another agent had a call open at the ask (sequence 4) | until that call closes, or as the first row when it never does | follows from ruling 1; not named by ruling 2 | `attention_request_agents.2` or `.3plus`, with long `waited_ms` |
 | A launch that needed approval, run in the foreground (sequence 16) | the helper's whole run. Today the sign drops at that helper's first finished command, so with nobody typing this is longer than today. Not verified that the launch tool ever prompts without a rule asking it to | follows from ruling 1; not named by ruling 2 | `attention_wait_held_by_dispatch` |
 | An ask that is not a permission prompt and is answered in a dialog, or a permission ask that finds no call (sequence 18) | until every agent alive at the ask has closed its recorded calls or, having none, ended its turn | follows from ruling 1; not named by ruling 2 | long `waited_ms` on `elicitation`; `attention_request_no_call` |
@@ -645,8 +648,8 @@ anything about a turn stopped at a prompt: this seat shows no prompts.
 |---|---|---|
 | A person types into the main conversation while a background helper's prompt waits (sequence 24) | **stated by ruling 2.** Nothing raises the sign again until that helper prompts again. Whether the terminal permits it is not verified ([§ 3](#3-the-route-through-a-helper)'s measurement answers it) | `human_input` with `user_prompt_submit` on a seat whose prompt is still up |
 | The same, by `/clear` in that terminal: the session ends and a running helper is carried to the new one (`fleet-reporter.js:2678-2685`) | today's behaviour, unchanged, and the same act: a person typing in that terminal | `session_ended` |
-| **A second terminal starts on a seat while the first waits on a prompt** (sequence 21) | **today's behaviour, kept, and not ruled on: awaiting `opq-1798554486-7fcc`.** This plan designs no mechanism for it. It is another terminal's activity taking a sign down, against rule 2 of [§ 1](#1-what-the-product-should-do). The reporter and server cannot tell a second terminal's start from a restart after a kill, and that start is the only thing that frees a wait whose harness died ([§ 4.3](#43-what-frees-a-wait-whose-harness-died-and-the-fifth-reviews-defect), fix N). The first terminal's next prompt raises the sign again. This seat's record holds 4 `startup` in five and a half days | `attention_closed_at_session_start` |
-| **A scheduled task fires in a terminal while a prompt waits there** (sequence 28) | **a measured limit, not defended.** Its prompt is the text the task was given, with no tag, so it is read as a person's and ends that terminal's wait. On this seat's record: 8 of 1200 prompts in five and a half days, 3 of them with no turn running and a helper dispatch open ([§ 2.5](#25-who-submits-the-prompts-on-this-seat-measured)). It needs a seat that both schedules tasks and prompts; the next prompt raises the sign again | nothing: it counts as `prompt_from_harness` `false`, beside the person's own |
+| **A second terminal starts on a seat while the first waits on a prompt** (sequence 21) | **today's behaviour, kept, and accepted by the operator in ruling 3** (`opq-1798554486-7fcc`). This plan designs no mechanism for it. It is another terminal's activity taking a sign down, against rule 2 of [§ 1](#1-what-the-product-should-do). The reporter and server cannot tell a second terminal's start from a restart after a kill, and that start is the only thing that frees a wait whose harness died ([§ 4.3](#43-what-frees-a-wait-whose-harness-died-and-the-fifth-reviews-defect), fix N). The first terminal's next prompt raises the sign again. This seat's record holds 4 `startup` in five and a half days | `attention_closed_at_session_start` |
+| **A scheduled task fires in a terminal while a prompt waits there** (sequence 28) | **a measured limit, accepted by the operator in ruling 3** (`opq-1798554486-7fcc`), and not defended. Its prompt is the text the task was given, with no tag, so it is read as a person's and ends that terminal's wait. On this seat's record: 8 of 1200 prompts in five and a half days, 3 of them with no turn running and a helper dispatch open ([§ 2.5](#25-who-submits-the-prompts-on-this-seat-measured)). It needs a seat that both schedules tasks and prompts; the next prompt raises the sign again | nothing: it counts as `prompt_from_harness` `false`, beside the person's own |
 | A prompt of the harness's whose opening is not on the list: a kind this seat's record does not hold, or one of the 56 prompts in 1200 the measurement could not classify | read as a person's, so it ends that terminal's wait | nothing names it: `prompt_from_harness` `false` rises |
 | The harness changes one of the four openings, or the hook's text is not what the transcripts hold | that kind ends a wait again, today's behaviour on that route ([§ 4.2](#42-which-prompts-are-a-persons), *When the list is wrong*). The two entries on thin records, `helper_handback` and `session_message`, are the likeliest | that kind's `prompt_harness_kind.<kind>` stops; unalarmed |
 | A seat on a reporter before `0.11.5` | today's defect on that seat ([§ 6](#6-compatibility)) | `update_required` |
@@ -675,7 +678,8 @@ another of the same session waits on a person, which is not verified to happen. 
 
 ### 7.4 The wording a viewer and an installer read
 
-Pull request 3's limit text and pull request 2's changelog note say this, in these terms. Pull request 1's
+Pull request 3's limit text, in `FLOOR.md` and in the two plans it corrects, and pull request 2's
+changelog note say this, in these terms. Pull request 1's
 note says what the server stopped ending a wait on, and that the rest arrives with reporter `0.11.5`:
 
 > The pennant stays up until every agent that could have been the one asking has finished what it had open
@@ -690,9 +694,10 @@ note says what the server stopped ending a wait on, and that the rest arrives wi
 > terminal starts on the seat. A helper reporting back, a card or build event arriving from a webhook, and
 > a message from another session do not take it down. The next prompt raises it again.
 
-**The comment-field sentence and the second-terminal case are the two limits awaiting
-`opq-1798554486-7fcc`.** The wording states them as the plan now stands; if the answer changes either, this
-paragraph changes with it before pull request 2's note or pull request 3's text is written.
+**The comment-field sentence, the scheduled-task case and the second-terminal case are the three limits
+the operator accepted in ruling 3** (`opq-1798554486-7fcc`), whose option has the floor documentation
+state all three plainly. This paragraph is that statement: pull request 2's note and pull request 3's text
+carry each of the three, in these terms.
 
 ---
 
@@ -765,6 +770,7 @@ then removed. Where the defect is today's code, the test is written first and se
 | R18 | 2 | selftest, [§ 5.4](#54-what-the-reporter-counts)'s counters, each asserted in the sequence that raises it | `attention_request_agent_unnamed` and `attention_request_agents.1` in sequence 1, `agent_named` on a notification built with an `agent_id`, `attention_request_agents.2` in sequence 3 and `.3plus` with three agents out; `attention_wait_held_by_dispatch` in sequence 16; `attention_request_no_call` in § 5.5's row 4; `attention_closed_at_session_start` in R5. Each is read from the heartbeat's counters and is zero before its sequence | per counter, its increment removed |
 | X1 | 2 | a PHPUnit unit test beside `CurrentReporterVersionIsPinnedToTheArtifactTest`, which already reads `fleet-reporter.js` from the server's suite | the three `source` values the reporter's exit 5 tests, read from `fleet-reporter.js`, equal the three the server's `session.start` exit tests, read from `Projector.php`; and neither set is empty | `fork` removed from either end's list. Before it is trusted it is also seen red on a pattern that matches nothing in one file, so an empty read is not a pass |
 | D1 | 3 | `grep -n "clears early\|card#16008" docs/design/plan-15935-delight.md docs/design/plan-16106-helper-ceiling.md` | prints only text that states the new rule | before the edit it prints the limit as open |
+| D2 | 3 | `for w in "comment field" "scheduled task" "second terminal"; do grep -c "$w" docs/design/FLOOR.md; done` | each of the three prints 1 or more: every accepted limit is stated in `FLOOR.md` | today's document, where each of the three prints 0; and the wording written with one case left out, where that one prints 0 |
 
 ### Pull request 1 — the server stops inferring from commands, prompts and living sessions
 
@@ -799,10 +805,8 @@ then removed. Where the defect is today's code, the test is written first and se
 
 > Build the reporter half of `docs/design/plan-16008-permission-wait.md § 5.1` and `§ 5.4` for card#16008.
 >
-> **First:** confirm pull request 1 is merged, and that register item `opq-1798554486-7fcc` is answered:
-> if its answer changes sequence 6b or sequence 21, stop, because the plan is revised before this is
-> built. Then run the plan's Appendix B on the harness version installed that day and read whether the
-> prompt carrying a helper's report still opens with `<task-notification>` and whether either prompt
+> **First:** confirm pull request 1 is merged. Then run the plan's Appendix B on the harness version
+> installed that day and read whether the prompt carrying a helper's report still opens with `<task-notification>` and whether either prompt
 > carries `source`. Then run the plan's Appendix C on the building seat and read its second table: every
 > record of a kind still opens with that kind's entry in § 4.2's list, and no harness-submitted kind
 > appears that the list lacks. If an opening is gone or a new tagged kind has appeared, stop and report
@@ -862,7 +866,11 @@ then removed. Where the defect is today's code, the test is written first and se
 > what is now true: the permission-wait plan's
 > § 7.4 wording, followed by a seat on a reporter before `0.11.5`. In
 > `docs/design/plan-16106-helper-ceiling.md` correct the three places that call card#16008 open (§ 3's
-> table, Question B, § 11.1). Change nothing else in either. Test D1 of the plan's § 8 table. Run
+> table, Question B, § 11.1). Change nothing else in either. In `docs/design/FLOOR.md § 5.1`, at the end
+> of *The pennant* paragraph, state the pennant's limit in the permission-wait plan's § 7.4 wording, with
+> all three accepted cases in it (a "no" answered with a typed comment, a scheduled task firing in that
+> terminal, a second terminal starting on the seat), and make whatever record that document's own rules
+> require of an amendment. Change nothing else in it. Tests D1 and D2 of the plan's § 8 table. Run
 > `python3 tools/design/verify-floor.py`. Title ends `(closes card#16008)`.
 
 ---
@@ -899,22 +907,25 @@ from that commit only by this plan and its changelog note; § 8's commands re-fi
 | `fleet-reporter/fleet-reporter.js` | `expireOpenFacts()`'s comment, *D2 closes the trapdoor on the seat's next activity event* (lines 5316-5317) | the server ends a wait at the seat's next activity | the server ends it at the session's end or a session of the seat starting | 2 |
 | `server/app/Fold/Projector.php` | `attentionResolved()`'s comment, *the seat's next activity event or the session close resolves it* (lines 1141-1142), and both docblocks of the exit (line 382 on) | a request whose resolution arrived first is later ended by the seat's next activity | by a reporter's resolution, the session's end, or a session of the seat starting | 1 |
 | `plan-15935-delight.md`, `plan-16106-helper-ceiling.md` | the places `grep -n "16008"` prints | the early clearing is open on card#16008 | § 7.4's wording | 3 |
+| `FLOOR.md` | § 5.1, *The pennant* paragraph (line 2989 on) | a waiting desk stands a pennant; nothing on when the pennant and the wait can differ | adds § 7.4's wording, with the three limits the operator accepted in ruling 3. The reason: that ruling's option has the floor documentation state all three plainly. Who is affected: a reader of the floor specification, and nobody's code | 3 |
 
-`FLOOR.md` names `seat_activity` as a stored value in two places and says nothing of what produces it; it
-is not amended.
+`FLOOR.md` names `seat_activity` as a stored value in two places and says nothing of what produces it;
+those two places are not amended.
 
 ---
 
 ## 10. The rulings, and what is still asked
 
-**Ruled.** The two answers at the head of this plan. Ruling 2's stated consequences are the first two
+**Ruled.** The three answers at the head of this plan. Ruling 2's stated consequences are the first two
 rows of [§ 7.1](#71-where-the-sign-stays-up-after-the-answer) and the first row of
 [§ 7.2](#72-where-it-can-drop-while-a-prompt-waits), and no others.
 
-**With the product owner, and not ruled on: register item `opq-1798554486-7fcc`.** Two cases in which the
-sign is wrong under ruling 2, put as one question: build the rule with both stated as limits, or close the
-plan unbuilt and keep today's behaviour. This plan states both as limits, designs no mechanism for
-either, and does not merge until the item is answered.
+**Accepted by the operator as limits: ruling 3, register item `opq-1798554486-7fcc`, option
+`build-with-limits`.** Three cases in which the sign is wrong under ruling 2 were put as one question:
+build the rule with all three stated as limits, or stop and keep today's behaviour. The operator chose to
+build it with the limits, in the option's words *"The rule is built as you chose it, and the floor
+documentation states all three cases plainly."* This plan designs no mechanism for any of the three, and
+pull requests 2 and 3 state them ([§ 7.4](#74-the-wording-a-viewer-and-an-installer-read)).
 
 1. **Refusing with a typed comment keeps the sign up until the turn ends** (sequence 6b,
    [§ 7.1](#71-where-the-sign-stays-up-after-the-answer)'s third row). It is the situation ruling 2's
@@ -925,11 +936,15 @@ either, and does not merge until the item is answered.
 2. **A second terminal starting takes the first terminal's sign down** (sequence 21,
    [§ 7.2](#72-where-it-can-drop-while-a-prompt-waits)). It is today's behaviour and the price of freeing
    a wait whose harness died
-   ([§ 4.3](#43-what-frees-a-wait-whose-harness-died-and-the-fifth-reviews-defect)). The earlier draft left
-   this to the maintaining seat; it is another terminal's activity taking a sign down, which ruling 1
-   forbids in its own words, so it is the product owner's.
+   ([§ 4.3](#43-what-frees-a-wait-whose-harness-died-and-the-fifth-reviews-defect)). It is another
+   terminal's activity taking a sign down, which ruling 1 forbids in its own words, so it was the
+   operator's to accept. The first terminal's next prompt raises the sign again.
+3. **A scheduled task firing in a terminal takes that terminal's sign down** (sequence 28,
+   [§ 7.2](#72-where-it-can-drop-while-a-prompt-waits)), because its prompt cannot be told from a
+   person's. Measured at 8 of 1200 prompts on this seat. It is today's behaviour on that route, and the
+   next prompt raises the sign again.
 
-**Applied, and not ruled on by the operator.** Things this plan does that neither ruling names, each for
+**Applied, and not ruled on by the operator.** Things this plan does that no ruling names, each for
 the seat that maintains this repository to accept or send back:
 
 1. **The harness's own prompts are told from a person's by a closed list of opening tags**
@@ -940,13 +955,9 @@ the seat that maintains this repository to accept or send back:
 2. **The server stops counting a finished command, an ended turn and a prompt as the agent's status
    update**, which narrows how the ruling of 2026-09-14 has been read. On a seat whose reporter has not
    been updated, some waits stay until the person next types there ([§ 6](#6-compatibility)).
-3. **A scheduled task firing in a terminal takes that terminal's sign down**
-   ([§ 7.2](#72-where-it-can-drop-while-a-prompt-waits)), because its prompt cannot be told from a
-   person's. Measured at 8 of 1200 prompts on this seat. **Recommended: accept it as a stated limit**; it
-   is today's behaviour on that route.
-4. **The new predicate carries no alarm** ([§ 5.4](#54-what-the-reporter-counts)), so a harness that
+3. **The new predicate carries no alarm** ([§ 5.4](#54-what-the-reporter-counts)), so a harness that
    changes an opening is seen only by someone reading the kind counters.
-5. **The rows of [§ 7.1](#71-where-the-sign-stays-up-after-the-answer) marked as following from ruling 1**:
+4. **The rows of [§ 7.1](#71-where-the-sign-stays-up-after-the-answer) marked as following from ruling 1**:
    the sign staying up for another agent's open call, a foreground launch's whole run, and an ask
    answered in a dialog. Each is bounded by the person typing in that terminal.
 
@@ -970,7 +981,7 @@ waiting helper's sign can still come down.
 | The server half is deployed before any seat runs reporter `0.11.5` | the release order of [§ 8](#8-the-build-in-small-pull-requests) | nobody mechanically | a seat that installs its reporter from a checkout ahead of its server |
 | A `session.start` says whether it can follow a killed harness | the reporter, in `source` (`EVENT-SCHEMA.md § 6.0`; `fork` is DOCS-CITED there) | both ends | whether a `startup` is a restart after a kill or a second terminal |
 | Each prompt the harness itself submits opens with one of the four tags of [§ 4.2](#42-which-prompts-are-a-persons)'s list, and a person's does not | the harness; no public reference states any of the four. The reporter declares the list, once, in `HARNESS_PROMPT_OPENINGS`, and `EVENT-SCHEMA.md § 6.13` names its entries | nobody mechanically at run time: `prompt_from_harness` and `prompt_harness_kind.<kind>` count what matched and raise no alarm. Pull request 2's first step re-reads the openings from the building seat's transcripts, and its last step reads the counters on a real seat | that the `prompt` a hook is given is the text the transcript holds, for the three kinds not captured from the hook; a harness version or a seat whose prompts this seat's record does not hold; a scheduled task's prompt, which carries no tag and is read as a person's; whether the harness submits any of them while a permission prompt is on screen |
-| A person's answer to a prompt reaches the reporter | the harness, as the asking call's close hook on a yes | the reporter, at exit 1 | a "no" with a comment: no hook the reporter subscribes carries it ([§ 7.1](#71-where-the-sign-stays-up-after-the-answer); awaiting `opq-1798554486-7fcc`) |
+| A person's answer to a prompt reaches the reporter | the harness, as the asking call's close hook on a yes | the reporter, at exit 1 | a "no" with a comment: no hook the reporter subscribes carries it ([§ 7.1](#71-where-the-sign-stays-up-after-the-answer); a limit the operator accepted in ruling 3) |
 | A helper's hooks carry the parent's `session_id` and the helper's `agent_id` | the harness | the reporter's `agent_scope_subagent` predicate | whether `Notification` follows the same rule ([§ 3](#3-the-route-through-a-helper)) |
 | A call's `PreToolUse` fires before its permission prompt | the harness; measured for a refused call (`EVENT-SCHEMA.md § 6.0`) | `attention_request_no_call` | a prompt whose call opened under another session |
 
@@ -978,8 +989,7 @@ waiting helper's sign can still come down.
 
 ## 12. What the reviews and the rulings changed
 
-Six design reviews and two rulings are recorded on card#16008, and one question is open. What each left
-in this document:
+Six design reviews and three rulings are recorded on card#16008. What each left in this document:
 
 | Source | Finding or answer | Where it stands now |
 |---|---|---|
@@ -998,12 +1008,13 @@ in this document:
 | Round 5, measurement | under ruling 1 alone, over an hour of sign in about a fifth of the stand-in cases | the question that produced ruling 2 |
 | Ruling 2 | typing in that terminal clears its sign; the next prompt raises it | exit 2. With it went the earlier draft's two requests that "kept today's rules whole": a `PermissionRequest` ask is now an ordinary permission ask, and a request from an older record ends by exits 2 to 5 |
 | Round 6, B1 | a webhook channel event is a prompt too, and was read as a person typing | one closed list of four harness openings in one function, each kind counted ([§ 4.2](#42-which-prompts-are-a-persons), [§ 5.1](#51-the-reporter), [§ 5.4](#54-what-the-reporter-counts)); the seat's prompts measured by who submitted them ([§ 2.5](#25-who-submits-the-prompts-on-this-seat-measured), [Appendix C](#appendix-c--the-prompt-census)); a scheduled task's prompt found to carry no tag and stated as a limit ([§ 7.2](#72-where-it-can-drop-while-a-prompt-waits)); sequences 26 to 28, tests R14 to R16, a second fixture shape, and what happens when the list is wrong in each direction |
-| Round 6, B2 | refusing with a typed comment keeps the sign up until the turn ends, in ruling 2's own example | **not designed around.** Sequence 6 is split into 6a and 6b; § 7.1's claim that ruling 2 accepted all its rows is corrected row by row; the case is with the product owner as `opq-1798554486-7fcc` ([§ 10](#10-the-rulings-and-what-is-still-asked)) |
+| Round 6, B2 | refusing with a typed comment keeps the sign up until the turn ends, in ruling 2's own example | **not designed around.** Sequence 6 is split into 6a and 6b; § 7.1's claim that ruling 2 accepted all its rows is corrected row by row; the case went to the operator as `opq-1798554486-7fcc` and is accepted as a limit ([§ 10](#10-the-rulings-and-what-is-still-asked)) |
 | Round 6, N1 | the new predicate had no alarm criterion, and its health signal paired two events | the § 9.4 row is written, with no constancy alarm and the reason; the pairing is withdrawn ([§ 5.4](#54-what-the-reporter-counts)) |
 | Round 6, N2 | statements and code comments the build makes false were missing from the amendments | added to [§ 9](#9-amendments-to-ratified-documents) and to both build briefs, with two more § 8's `grep` printed |
 | Round 6, N3 | three tests were missing | R17 (a prompt in a second terminal), R18 (the counters) and X1 (the source lists at both ends), each with its planted defect |
 | Round 6, N4 | mid-turn typing was "not verified" | measured: 22 of 26, each inside its turn ([§ 2.5](#25-who-submits-the-prompts-on-this-seat-measured), [§ 7.1](#71-where-the-sign-stays-up-after-the-answer)) |
-| Round 6, N5 | the second-terminal limit is beyond the ruling | moved from the maintaining seat's list to the product owner's question, with B2 |
+| Round 6, N5 | the second-terminal limit is beyond the ruling | moved from the maintaining seat's list to the operator's question, with B2, and accepted as a limit |
+| Ruling 3 | build the rule with the three cases stated as limits | the three are accepted limits in [§ 1](#1-what-the-product-should-do), [§ 7](#7-limits-and-what-could-falsify-this) and [§ 10](#10-the-rulings-and-what-is-still-asked); pull request 2's brief no longer waits on the answer; pull request 3 states the three in `FLOOR.md § 5.1` (test D2, and [§ 9](#9-amendments-to-ratified-documents)'s last row) |
 
 ---
 
@@ -1019,6 +1030,10 @@ hook list (2026-12-29).
 for the two ways of answering "no" ([§ 2.2](#22-what-each-hook-payload-carries)); `EVENT-SCHEMA.md § 9.4`
 in full; register items `opq-1798511787-7925` and `opq-1798554486-7fcc` as filed; every line
 [§ 9](#9-amendments-to-ratified-documents) adds, found by § 8's `grep` at this head.
+
+**Read at the source for ruling 3, 2026-12-29:** the operator's decision on `opq-1798554486-7fcc` as
+card#16008 records it, option and wording; `FLOOR.md § 5.1`'s pennant paragraph, which states no limit of
+the pennant today.
 
 **Run:** [Appendix C](#appendix-c--the-prompt-census), taken back out of this document and run, which
 printed [§ 2.5](#25-who-submits-the-prompts-on-this-seat-measured)'s two tables; the sixth review's
