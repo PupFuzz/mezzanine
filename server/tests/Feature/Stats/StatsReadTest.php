@@ -288,6 +288,8 @@ class StatsReadTest extends FeedTestCase
             [['from' => '2026-02-31T00:00:00.000Z', 'to' => '2026-03-04T00:00:00.000Z'], '`from` and `to` must be UTC times'],
             [['to' => ['x']], '`from` and `to` must be UTC times'],
             [['from' => self::DAY['to']], '`from` must be before `to`'],
+            // A zone is refused for itself, whatever agents are chosen beside it.
+            [['tz' => 'Mars/Olympus', 'agents' => self::SEAT], '`tz` must be an IANA time zone name'],
             [['agents' => ''], '`agents` must be'],
             [['agents' => [self::SEAT]], '`agents` must be'],
             [['agents' => self::SEAT.",x' OR 1=1"], '`agents` must be'],
@@ -300,8 +302,8 @@ class StatsReadTest extends FeedTestCase
         ] as [$with, $says]) {
             $response = $this->series(array_filter($with + $good, fn ($v): bool => $v !== null))->assertUnprocessable()->assertJsonPath('error', 'bad_stats_query');
             $this->assertStringContainsString($says, $response->json('message'), json_encode($with));
-            // What the page offers a longer step on: the range's length, and how long five minutes are kept.
-            $this->assertSame(preg_match('/^(A `|Detail before)/', $says) === 1, $response->json('longer_step'), json_encode($with));
+            // What the page offers a longer step on: the range's length, and how long five minutes are kept. And every agent: the choice of them.
+            $this->assertSame([preg_match('/^(A `|Detail before)/', $says) === 1, str_starts_with($says, '`agents`')], [$response->json('longer_step'), $response->json('every_agent')], json_encode($with));
         }
 
         // At each limit, and at the ends of what a time can be written as.

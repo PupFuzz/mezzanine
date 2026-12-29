@@ -456,7 +456,7 @@ export function buildScene(frame, input) {
         }
 
         if (desk.account_stuck) {
-            used.add(propAsset('padlock'));
+            used.add(propAsset('strap'));
         }
 
         if (desk.in_tray !== null) {

@@ -33,10 +33,10 @@ import { agentList } from './stats-view.js';
 const KEEPER = { id: 'records-room', species: 'owl' };
 
 /**
- * One read, as the page tells them apart: an answer, a request the server refused with a sentence of its own and whether
- * it was for the step alone (§ 9.3), a session that has ended, or a read that did not come.
+ * One read, as the page tells them apart: an answer, a request the server refused with a sentence of its own and what
+ * would be answered in its place (§ 9.3), a session that has ended, or a read that did not come.
  *
- * @returns {Promise<{body: object}|{refused: string, longerStep: boolean}|{signedOut: true}|{failed: true}>}
+ * @returns {Promise<{body: object}|{refused: string, longerStep: boolean, everyAgent: boolean}|{signedOut: true}|{failed: true}>}
  */
 async function read(window, url) {
     const { status, ok, body } = await request((...asked) => window.fetch(...asked), url);
@@ -46,7 +46,7 @@ async function read(window, url) {
     }
 
     if (status === 422 && body !== null) {
-        return { refused: body.message, longerStep: body.longer_step };
+        return { refused: body.message, longerStep: body.longer_step, everyAgent: body.every_agent };
     }
 
     return ok && body !== null ? { body } : { failed: true };
@@ -92,7 +92,7 @@ function troubleOf(answer, view, go, again, window) {
     }
 
     if (!answer.longerStep) {
-        return { text: answer.refused, offers: everyone };
+        return { text: answer.refused, offers: answer.everyAgent ? everyone : [] };
     }
 
     const coarser = coarserStep(view);
@@ -270,7 +270,12 @@ export function startStatsPage(doc, window) {
         sayIn(el('notice'), line === null || line.problem ? null : line.text);
     }
 
-    function answered(answer, view) {
+    /** @param {boolean} lacked whether not all of the window was held when the view was asked for */
+    function answered(answer, view, lacked) {
+        if (answer?.failed && lacked && drawnFromHeld()) {
+            return;
+        }
+
         if (answer?.body === undefined) {
             if (answer === null) {
                 time.clear();
@@ -355,18 +360,23 @@ export function startStatsPage(doc, window) {
     }
 
     /**
-     * A read ahead has ended under a chart that lacked some of its buckets, its own view's read having failed: with all of them
-     * here it is that view, unless another has been asked for since. While a read is out its answer is what is drawn next.
+     * The page's view drawn from what was read ahead, where its own read has failed: with all of its buckets held the window
+     * is that view, unless another has been asked for since. Answers whether it was.
      */
-    function landed(whole) {
-        if (pending !== null) {
-            return;
-        }
+    function drawnFromHeld() {
+        const whole = time.whole() && searchOf(control.view()) === searchOf(time.view());
 
-        if (whole && searchOf(control.view()) === searchOf(time.view())) {
+        if (whole) {
             drill.shut();
             time.settle();
-        } else {
+        }
+
+        return whole;
+    }
+
+    /** A read ahead has ended under a chart that lacked some of its buckets. While a read is out its answer is what is drawn next. */
+    function landed() {
+        if (pending === null && !drawnFromHeld()) {
             card.slide(time.chart());
         }
     }
@@ -378,6 +388,7 @@ export function startStatsPage(doc, window) {
     async function load(view) {
         const mine = asked += 1;
         const { series, agents } = requestsOf(view, zone);
+        const lacked = !time.whole();
 
         pending = view;
         card.wait();
@@ -387,7 +398,7 @@ export function startStatsPage(doc, window) {
 
         if (mine === asked) {
             pending = null;
-            answered(answer, view);
+            answered(answer, view, lacked);
         }
     }
 

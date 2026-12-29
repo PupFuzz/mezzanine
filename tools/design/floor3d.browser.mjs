@@ -107,10 +107,10 @@ const BUDGET = { calls: 260, triangles: 150000, textureMB: 128, glbMB: 2, walls:
 
 /**
  * § 6's fixed term derived from the room's own members (plan § 6: *each counted from the world's own members*): a plane
- * per grid, the slab, the band, the ground shade, the desks' rugs (a draw a size), a screen per monitor, the doorway's cab
+ * per grid, the slab, the band, the ground shade, the desks' rugs (a draw a size), a screen per monitor, a strap per desk stuck on its account, the doorway's cab
  * and two leaves with a band, and each restroom door's leaf and field.
  */
-const fixedOf = (m) => m.planes + m.slab + m.band + 1 + m.rugs + m.screens + 3 * m.band + 2 * m.restroom;
+const fixedOf = (m) => m.planes + m.slab + m.band + 1 + m.rugs + m.screens + m.straps + 3 * m.band + 2 * m.restroom;
 /** § 6's transient term derived from what is drawn: a bird and its envelope each a call, a ring and its singer each one,
  *  a screen's cross-fade one. */
 const transientOf = (t, fading) => t.birds + t.envelopes + t.rings + t.singers + fading;
@@ -288,6 +288,31 @@ const long = () => {
   second.task = { ...first.task };
   Object.assign(second, { step: { tool_name: 'Bash', purpose: 'Run the ingest tests', file: null, open: true, turn_open: true, asked: false }, subagents_open: 2 });
   return run;
+};
+
+/** The seat `strapped()` stops on its account. */
+const STRAPPED = 'aimla-impl-1';
+/** floor_rides with that one seat stuck on its account, so its desk alone wears the strap (`FLOOR.md` § 5.1). */
+const strapped = () => {
+  const run = quiet();
+  for (const i of run.http['/api/fleet/snapshot'][0].body.installs) {
+    for (const seat of i.seats) if (seat.seat_id === STRAPPED) Object.assign(seat, { render_state: 'stalled', activity_state: 'stalled', api_error_type: 'billing_error' });
+  }
+  return run;
+};
+/** The most times any one line of a picture's middle goes between the strap's coral and its cream: the band's stripes. */
+const stripesIn = (img) => {
+  let most = 0;
+  for (let y = Math.round(img.height * 0.2); y < img.height * 0.8; y++) {
+    let [turns, last] = [0, null];
+    for (let x = Math.round(img.width * 0.2); x < img.width * 0.8; x++) {
+      const [r, g, b] = img.rgba.subarray((y * img.width + x) * 4);
+      const is = r - g > 50 && r - b > 50 ? 'coral' : r > 170 && r - b < 45 && r - b > 0 ? 'cream' : last;
+      if (is !== last) [turns, last] = [turns + 1, is];
+    }
+    most = Math.max(most, turns);
+  }
+  return most;
 };
 
 /** floor_rides with every desk stalled (A8, a still pose) and no interns: with motion on, nothing moves but the viewer. */
@@ -1934,6 +1959,43 @@ const ROWS = {
         const [d, facts] = actsDefects(seen);
         if (p.errors.length > 0) d.push(`uncaught: ${p.errors[0]}`);
         return { defects: d, facts };
+      } finally { p.close(); }
+    },
+  },
+
+  strap: {
+    what: 'a desk stuck on its account wears the strap: the band\'s stripes drawn across the front of that desk and no other, and its padlock\'s label showing one picture at a time, through its twinkle',
+    base: { run: strapped(), media: [] },
+    plants: [
+      ['a strap that is never stood', { plant: [P(ROOM, '            straps.stand(world);\n', '')] }],
+      ['a band laid behind the front of its desk', { plant: [P('js/floor3d/desk-straps.js', 'const OFF_FRONT = 0.01;', 'const OFF_FRONT = -0.2;')] }],
+      ['a label that shows every picture of its prop', { plant: [P('js/floor3d/floor-labels.js', '            img.hidden = i !== frame;\n', '')] }],
+      ['a star that never twinkles', { plant: [P('js/floor3d/floor-labels.js', '                    show(element, at.frame);\n', '')] }],
+    ],
+    async run(chrome, c) {
+      const p = await open(chrome, c);
+      if (p.failed) return { defects: [p.failed], facts: {} };
+      try {
+        const d = [];
+        await closeUp(p, STRAPPED, 6);
+        const worn = (await p.inspect()).room.straps.map((x) => x.desk);
+        if (JSON.stringify(worn) !== JSON.stringify([STRAPPED])) d.push(`the desks wearing a strap are [${worn.join(', ')}], not ${STRAPPED} alone`);
+        const seen = [];
+        for (let k = 0; k < 32; k++) {
+          seen.push(await p.ev(`[...document.querySelectorAll('.floor3d-prop[data-prop="padlock"] > img')].flatMap((e, i) => (getComputedStyle(e).display === 'none' ? [] : [i]))`));
+          await sleep(100);
+        }
+        const frames = new Set(seen.flat());
+        if (seen.some((s) => s.length !== 1)) d.push(`the padlock's label shows ${JSON.stringify(seen.find((s) => s.length !== 1))} of its pictures at once, not one`);
+        if (frames.size < 6) d.push(`the padlock's label showed ${frames.size} of its pictures in three seconds — its star does not twinkle`);
+        if (argOf('--out') !== null && (c.plant ?? []).length === 0) writeFileSync(join(argOf('--out'), 'floor3d-strap.png'), await p.shot());
+        // the canvas alone: the padlock lies over the band
+        await p.ev(`for (const id of ['floor3d-labels', 'floor3d-marks']) document.getElementById(id).style.visibility = 'hidden'`);
+        await sleep(200);
+        const stripes = stripesIn(png(await p.shot()));
+        if (stripes < 12) d.push(`no line of the picture crosses the band's stripes: ${stripes} changes between its two colours at most`);
+        if (p.errors.length > 0) d.push(`uncaught: ${p.errors[0]}`);
+        return { defects: d, facts: { worn, frames: frames.size, stripes } };
       } finally { p.close(); }
     },
   },

@@ -125,8 +125,8 @@ const PIECE3DS = (await Promise.all(registry.THEMES.map((t) => import(pathToFile
 const { scenes } = JSON.parse(readFileSync(0, 'utf8'));
 const EPS = 1e-6;
 const near = (a, b) => Math.abs(a - b) < EPS;
-const legs = { frame: [], desks: [], facing: [], parts: [], interns: [], seating: [], steps: [], pieces: [], standing: [], walls: [], walkers: [], lattice: [], labels: [], beside: [], status: [], doors: [], restroom: [], effects: [], birds: [], cab: [], screens: [] };
-const printed = { scenes: scenes.length, desks: 0, parts: 0, interns: 0, couches: 0, seated: {}, steps: 0, stepSamples: 0, pieces: 0, standing: {}, standingRows: 0, shrunk: {}, sideDoorPieces: 0, sideDoors: 0, backDoors: 0, lintels: 0, thresholds: 0, walls: { edge: 0, partition: 0 }, walkers: 0, sampled: 0, labels: {}, props: { desk: {}, placeholder: {} }, acts: {}, beside: {}, runs: {}, doorSpans: 0, restroomDoors: 0, birds: 0, rings: 0, deskRows: 0, cabs: 0, cabSamples: 0, cabShown: { shown: 0, hidden: 0 }, offCabSamples: 0, screens: 0 };
+const legs = { frame: [], desks: [], facing: [], parts: [], interns: [], seating: [], steps: [], pieces: [], standing: [], walls: [], walkers: [], lattice: [], labels: [], straps: [], beside: [], status: [], doors: [], restroom: [], effects: [], birds: [], cab: [], screens: [] };
+const printed = { scenes: scenes.length, desks: 0, straps: 0, parts: 0, interns: 0, couches: 0, seated: {}, steps: 0, stepSamples: 0, pieces: 0, standing: {}, standingRows: 0, shrunk: {}, sideDoorPieces: 0, sideDoors: 0, backDoors: 0, lintels: 0, thresholds: 0, walls: { edge: 0, partition: 0 }, walkers: 0, sampled: 0, labels: {}, props: { desk: {}, placeholder: {} }, acts: {}, beside: {}, runs: {}, doorSpans: 0, restroomDoors: 0, birds: 0, rings: 0, deskRows: 0, cabs: 0, cabSamples: 0, cabShown: { shown: 0, hidden: 0 }, offCabSamples: 0, screens: 0 };
 const WORLD_MEMBERS = ['band', 'daylight', 'desks', 'doors', 'effects', 'extent', 'labels', 'pieces', 'planes', 'restroom_doors', 'rugs', 'slab', 'walkers', 'walls'];
 /** The labels one desk may carry, in their one order, at most one of each: a prop's kind is its drawing's name, every level of the in-tray one kind and every work act's prop another. */
 const LABEL_ORDER = ['name', 'status', 'chip', 'facts', 'bubble', 'pennant', 'padlock', 'act', 'in-tray'];
@@ -535,6 +535,13 @@ for (const { run, i, scene } of scenes) {
                 if (!near(l.anchor.x, d.anchor_x) || (w.sitter !== null && !near(Z(l.anchor.depth), w.sitter.at.z)) || !near(l.anchor.height, slabTop) || !near(l.anchor.beside, beside) || l.anchor.pin?.x !== 1 || l.anchor.pin?.y !== 1) {
                     legs.labels.push(`${at} ${d.key}'s act (${l.prop}) stands at ${JSON.stringify(l.anchor)}, not beside its sitter at its desk's top`);
                 }
+            } else if (l.member === 'account_stuck') {
+                // the strap's padlock stands by its foot, in the middle of the band
+                const e = d.elements.find((el) => el.prop === 'strap');
+
+                if (w.strap === null || l.anchor.depth !== d.depth_y || l.anchor.beside !== null || l.anchor.pin?.y !== 1 || !(l.anchor.pin?.x > 0 && l.anchor.pin?.x < 0.5) || !near(l.anchor.x, e.x + e.w / 2) || !near(l.anchor.height, (w.strap.at.y - w.strap.h / 2) * W.UNIT)) {
+                    legs.labels.push(`${at} ${d.key}'s padlock stands at ${JSON.stringify(l.anchor)}, not at the foot of its strap`);
+                }
             } else if (l.anchor.depth !== d.depth_y || l.anchor.beside !== null || l.anchor.pin?.x !== 0.5 || l.anchor.pin?.y !== (onFloor(l) ? 1 : 0.5)) {
                 legs.labels.push(`${at} ${d.key}'s ${l.kind} label stands at depth ${l.anchor.depth}${l.anchor.beside === null ? '' : `, ${l.anchor.beside} px beside`} by ${JSON.stringify(l.anchor.pin)}, not ${onFloor(l) ? 'by its foot' : 'centred'} at its desk's ${d.depth_y}`);
             }
@@ -560,7 +567,7 @@ for (const { run, i, scene } of scenes) {
         const drawnProps = d.elements.filter((e) => e.kind === 'prop');
         const propLabels = own.filter((l) => l.kind === 'prop');
 
-        if (JSON.stringify(propLabels.map((l) => [l.prop, l.asset, l.animation])) !== JSON.stringify(drawnProps.map((e) => [e.prop, e.asset, e.animation]))) {
+        if (JSON.stringify(propLabels.map((l) => [l.prop, l.asset, l.animation])) !== JSON.stringify(drawnProps.map((e) => [e.prop === 'strap' ? 'padlock' : e.prop, e.asset, e.animation]))) {
             legs.labels.push(`${at} ${d.key} draws the props [${drawnProps.map((e) => e.prop).join(', ')}] and labels [${propLabels.map((l) => l.prop).join(', ')}]`);
         }
 
@@ -574,6 +581,10 @@ for (const { run, i, scene } of scenes) {
 
             printed.props[d.placeholder ? 'placeholder' : 'desk'][onFloor(l) ? 'in-tray' : l.prop] = true;
 
+            if (l.member === 'account_stuck') {
+                return;
+            }
+
             const stands = onFloor(l) ? l.anchor.height === 0 : l.anchor.height > plan.h && near(l.anchor.height, W.MONITOR_TOP_U * W.UNIT);
 
             if (!stands || !near(l.anchor.x, Math.min(e.x + e.w / 2, plan.x + plan.w))) {
@@ -584,6 +595,23 @@ for (const { run, i, scene } of scenes) {
         for (const [kind, el] of Object.entries(element)) {
             if (el !== undefined && el !== null && !own.some((l) => l.kind === kind)) {
                 legs.labels.push(`${at} ${d.key} draws a ${kind} and carries no ${kind} label`);
+            }
+        }
+
+        // the strap of a desk stuck on its account lies on the front face, as wide as the 2-D one's rect, its band under the desk's
+        // top and off the floor; no other desk has one
+        const drawnStrap = d.elements.find((e) => e.prop === 'strap');
+
+        if ((drawnStrap === undefined) !== (w.strap === null)) {
+            legs.straps.push(`${at} ${d.key} ${drawnStrap === undefined ? 'wears a strap the scene does not draw' : 'wears no strap'}`);
+        } else if (w.strap !== null) {
+            const { at: c, w: across, h } = w.strap;
+            const [top, foot] = [c.y + h / 2 - (h * 23.55) / 47, c.y + h / 2 - (h * 37.45) / 47];
+
+            printed.straps++;
+
+            if (!near(c.z, w.slab.front) || !near(c.x - across / 2, w.slab.left) || !near(c.x + across / 2, w.slab.right) || !(top < w.slab.top) || !(foot > w.slab.top / 2)) {
+                legs.straps.push(`${at} ${d.key}'s strap lies at ${JSON.stringify(w.strap)}, not across the upper half of its front ${JSON.stringify(w.slab)}`);
             }
         }
 

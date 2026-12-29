@@ -108,7 +108,7 @@ export const NOT_LISTED = Object.freeze({
         reason: 'the pennant the drawing stands on the desk (§ 5.1); this row says the seat waits in its glyph and its label line',
     },
     account_stuck: {
-        reason: 'the padlock the drawing stands on the desk (§ 5.1); this row names the error itself in its label line',
+        reason: 'the padlocked strap the drawing buckles across the desk (§ 5.1); this row names the error itself in its label line',
     },
     in_tray: {
         reason: "the in-tray the drawing stands beside the desk (§ 5.1); this row prints the gauge's own percentage",

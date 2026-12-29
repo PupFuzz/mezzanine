@@ -73,7 +73,7 @@ final class InternSpecies
      * over the characters the store holds — the rows this run wrote before it included, since they are this
      * transaction's own; a CLOSED one is given the first species of its key's preference order that is not its
      * seat's. A closed call holds no species in the population, and is drawn only if a rebuild reopens it (a
-     * sweeper-closed call, until the next sweep — § 6.6), which is why it is given rule 0's answer rather than none.
+     * sweeper-closed call, until it is closed again — § 6.6), which is why it is given rule 0's answer rather than none.
      *
      * @return array{open: list<array{seat_id: string, call_id: string, species: string}>, closed: int}
      */

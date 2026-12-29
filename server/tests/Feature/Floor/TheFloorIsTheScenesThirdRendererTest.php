@@ -86,6 +86,8 @@ class TheFloorIsTheScenesThirdRendererTest extends TestCase
             $this->assertEqualsCanonicalizing(['pennant', 'padlock', 'in-tray'], array_keys($world['printed']['props'][$on]), "the scenes stand no such prop at a {$on}");
         }
 
+        $this->assertGreaterThan(0, $world['printed']['straps'], 'the scenes strap no desk');
+
         foreach (['write', 'none'] as $act) {
             $this->assertArrayHasKey($act, $world['printed']['acts'], "the scenes hold no act of a desk with {$act} on it");
         }
@@ -184,20 +186,28 @@ class TheFloorIsTheScenesThirdRendererTest extends TestCase
             'an intern never lifted off the floor as it steps onto its seat' => ['../floor/floor-world.js',
                 'const lift = step ? seat.lift * Math.min(1, Math.max(0, (seat.front - along) / seat.front)) : 0;',
                 'const lift = 0;', 'steps', false],
-            'a padlock stood at its desk\'s corner, not over its own place' => ['../floor/floor-world.js',
-                'x: Math.min(e.x + e.w / 2, plan.x + plan.w), depth', 'x: plan.x + plan.w, depth', 'labels', false],
+            'a padlock stood at its desk\'s corner, not in the middle of its strap' => ['../floor/floor-world.js',
+                'const along = Math.min(e.x + e.w / 2, plan.x + plan.w);', 'const along = plan.x + plan.w;', 'labels', false],
+            'a padlock hung at the monitor\'s height, off its strap' => ['../floor/floor-world.js',
+                'height: (strap.at.y - strap.h / 2) * UNIT, pin', 'height: MONITOR_TOP / SCALE, pin', 'labels', false],
+            'a strap on the desk\'s back, where its sitter\'s knees are' => ['../floor/floor-world.js',
+                'y: down(stuck.y + stuck.h / 2), z: front.z', 'y: down(stuck.y + stuck.h / 2), z: back.z', 'straps', false],
+            'a strap laid on the floor' => ['../floor/floor-world.js',
+                'y: down(stuck.y + stuck.h / 2), z', 'y: 0, z', 'straps', false],
+            'no strap on a desk that is stuck' => ['../floor/floor-world.js',
+                "            strap,\n", "            strap: null,\n", 'straps', false],
             'an in-tray labelled twice' => ['../floor/floor-world.js',
                 "for (const e of of('prop')) {", "for (const e of of('prop').flatMap((prop) => (prop.member === 'in_tray' ? [prop, prop] : [prop]))) {", 'labels', false],
             'an in-tray hung at the monitor\'s height, not stood on the floor' => ['../floor/floor-world.js',
-                "const onFloor = e.member === 'in_tray';", 'const onFloor = false;', 'labels', false],
+                'height: 0, pin: PIN.foot', 'height: MONITOR_TOP / SCALE, pin: PIN.foot', 'labels', false],
             'a prop read as on the floor by comparing its foot with its desk\'s, two sums' => ['../floor/floor-world.js',
-                "const onFloor = e.member === 'in_tray';", 'const onFloor = e.y + e.h >= plan.y + plan.h;', 'labels', false],
-            'a pennant and a padlock hung by their left edge' => ['../floor/floor-world.js',
-                'pin: onFloor ? PIN.foot : PIN.centre }', 'pin: onFloor ? PIN.foot : { x: 0, y: 0.5 } }', 'labels', false],
+                'height: 0, pin: PIN.foot', 'height: e.y + e.h >= plan.y + plan.h ? 0 : MONITOR_TOP / SCALE, pin: PIN.foot', 'labels', false],
+            'a pennant hung by its left edge' => ['../floor/floor-world.js',
+                'depth: d.depth_y, beside: null, pin: PIN.centre };', 'depth: d.depth_y, beside: null, pin: { x: 0, y: 0.5 } };', 'labels', false],
             'a prop hung by its left edge at a placeholder desk alone' => ['../floor/floor-world.js',
-                'pin: onFloor ? PIN.foot : PIN.centre }', 'pin: { ...(onFloor ? PIN.foot : PIN.centre), ...(d.placeholder ? { x: 0 } : {}) } }', 'labels', false],
+                'depth: d.depth_y, beside: null, pin: PIN.centre };', 'depth: d.depth_y, beside: null, pin: { ...PIN.centre, ...(d.placeholder ? { x: 0 } : {}) } };', 'labels', false],
             'a prop stood on the floor at a placeholder desk alone' => ['../floor/floor-world.js',
-                'height: onFloor ? 0 : MONITOR_TOP / SCALE, beside: null, pin: onFloor', 'height: onFloor || d.placeholder ? 0 : MONITOR_TOP / SCALE, beside: null, pin: onFloor', 'labels', false],
+                'x: along, height: MONITOR_TOP / SCALE })', 'x: along, height: d.placeholder ? 0 : MONITOR_TOP / SCALE })', 'labels', false],
             'a work act\'s prop with no label' => ['../floor/floor-world.js',
                 "for (const e of of('prop')) {", "for (const e of of('prop').filter((prop) => prop.member !== 'act')) {", 'labels', false],
             'a work act\'s prop on the viewer\'s right, over its sitter\'s words' => ['../floor/floor-world.js',
@@ -405,7 +415,7 @@ class TheFloorIsTheScenesThirdRendererTest extends TestCase
             }
         }
 
-        // no run holds a desk stuck on its account, whose padlock stands inside the desk where the pennant stands past it
+        // no run holds a desk stuck on its account, whose strap lies across the desk where the pennant stands past it
         $scenes[] = ['run' => 'stuck on the account', 'i' => 0, 'walking' => false, 'scene' => $this->stuckScene($dir)];
         // and none draws every desk as its placeholder, or stands one at a height that is no whole pixel
         $scenes[] = ['run' => 'waiting, no furniture', 'i' => 0, 'walking' => false, 'scene' => $this->sceneOf('scene_default_theme_fails', $dir)];
