@@ -22,6 +22,10 @@
  *                lattice's straight steps), its couch footprint `COUCH_FOOTPRINT` laid along that facing round the stool's
  *                foot, on an open floor; the intern's walk out to a far corner and back, each with its cells and drawn
  *                polyline, the seat's front cell as the lattice reads it, the foot, the facing and the couch.
+ *   `stool-returns` — a route home for an intern turned back on its walk out, from every place that walk can
+ *                have reached: for each stool of each desk of the map at `map`, from the centre of every sixth lattice cell of
+ *                its walks to the low call plate, on to each of the first eight waiting spots and from each of those to the
+ *                threshold, and from both ends of each. The count of starts, and the ones with no route, each `{ desk, stool, from }`.
  *   `points`   — `pointAt(effect, t)` for each `{ effect, times }` (H8, H15, H20).
  *   `chats`    — `snackChats(visitors)` for each `{ visitors, at }`, walker key → what `chatAt()` answers at each instant of `at`
  *                (ms on the page's clock), or `null` (AT-D3-32).
@@ -382,6 +386,56 @@ if (input.mode === 'walks') {
     answer({ cell: grids.seat.cell, extent: f.extent, threshold: f.door, bodies, obstacles: f.obstacles(), desks, spots, facing: door === null ? null : f.geometryOf(door).facing, walks });
 }
 
+if (input.mode === 'stool-returns') {
+    const { INTERN_SIZE, callPoint, elevatorLane, inLane, queueSpacing } = await mod('floor/scene.js');
+    const { stoolSlots } = await mod('floor/desk-layout.js');
+    const { spotsNear } = await mod('floor/route.js');
+    const f = floorOf(input.map);
+    const band = backWall(backWallBand(f.extent), null);
+    const plate = (which) => callPoint(band, CHARACTER, which).at;
+    const lane = elevatorLane(band, CHARACTER);
+    // the spots a departure waits at, as the scene finds them: on the seat walker's lattice, whose body is the widest
+    const spotAt = spotsNear(f.latticeFor(walkerSize(CHARACTER)), f.door, queueSpacing(CHARACTER), [plate('main'), plate('low')], (p) => inLane(lane, p));
+    const spots = Array.from({ length: 8 }, (_, k) => spotAt(k)).filter((spot) => spot !== null);
+    const g = f.latticeFor(INTERN_SIZE);
+    const missing = [];
+    let starts = 0;
+
+    for (const d of f.desks) {
+        for (const s of stoolSlots(f.box, CHARACTER)) {
+            const foot = { x: d.box.x + s.x + s.w / 2, y: d.box.y + s.y + s.h };
+            const walker = { key: d.key, anchor: foot };
+            const crossed = new Map();
+            const cross = (from, to) => {
+                const cells = route(g, from, to, walker)?.cells ?? null;
+
+                if (cells === null) {
+                    throw new Error(`no walk out from stool ${s.index} of ${d.key} — the mode's premise is broken`);
+                }
+
+                cells.filter((_, i) => i % 6 === 0 || i === cells.length - 1).forEach((c) => crossed.set(c.join(), cellCentre(g, c)));
+            };
+
+            cross(foot, plate('low'));
+
+            for (const spot of spots) {
+                cross(plate('low'), spot.at);
+                cross(spot.at, f.door);
+            }
+
+            for (const from of crossed.values()) {
+                starts++;
+
+                if (route(g, from, foot, walker) === null) {
+                    missing.push({ desk: d.key, stool: s.index, from });
+                }
+            }
+        }
+    }
+
+    answer({ stools: f.desks.length * stoolSlots(f.box, CHARACTER).length, spots: spots.length, starts, missing });
+}
+
 if (input.mode === 'seat-facing') {
     const { COUCH_FOOTPRINT, STOOL_H, STOOL_W } = await mod('floor/desk-layout.js');
     const { depth, front, arm } = COUCH_FOOTPRINT;
@@ -518,6 +572,6 @@ if (input.mode === 'restroom') {
     });
 }
 
-if (!['points', 'chats', 'stack', 'shipped', 'walks', 'seat-facing', 'snack', 'restroom'].includes(input.mode)) {
+if (!['points', 'chats', 'stack', 'shipped', 'walks', 'stool-returns', 'seat-facing', 'snack', 'restroom'].includes(input.mode)) {
     throw new Error(`unknown mode ${input.mode}`);
 }

@@ -535,17 +535,47 @@ export function walkRouting({ key, extent, cell, obstacles, desks, draw, charact
 }
 
 /**
- * ONE A10 ROW's WALKS (§ 6.2's *Interns ride the elevator too*, items 13–16): an effect per intern the delta gained or
- * lost, each keyed `<seat key>~<call_id>` and routed for the intern's body between its stool's foot and the threshold.
+ * WHAT ONE RENDER DID TO EACH INTERN (item 19): its gains and losses over the render's A10 rows, folded to the net of them.
+ * An intern whose first edge is a loss was in the array before the render, and one whose last edge is a gain is in it
+ * after; the edges between draw nothing. `<seat key>~<call_id>` → `{ seat, before, after, first, last, cause, exact }`,
+ * `first` and `last` the elements of those two edges, `cause` the last one's row — the row that draws the net — and `exact`
+ * whether every one of its deltas was inside the cap (item 15).
+ */
+export function internNets(rows, frame) {
+    const nets = new Map();
+
+    for (const row of rows.filter((r) => r.animation_id === 'A10')) {
+        const seat = keyOf(row);
+        const move = (frame.desks.interns ?? []).find((m) => m.key === seat && m.cause === row.cause) ?? null;
+
+        for (const [element, after] of [...(move?.gained ?? []).map((s) => [s, true]), ...(move?.lost ?? []).map((s) => [s, false])]) {
+            const key = `${seat}~${element.call_id}`;
+            const was = nets.get(key) ?? { seat, before: !after, first: element, exact: true };
+
+            nets.set(key, { ...was, after, last: element, cause: row.cause, exact: was.exact && move.exact });
+        }
+    }
+
+    return nets;
+}
+
+/** An intern walk's direction, read off the walk whatever shape it has: heading for its stool, or for the elevator. */
+export const headsIn = (effect) => effect.heading === 'stool';
+
+/**
+ * ONE A10 ROW's WALKS (§ 6.2's *Interns ride the elevator too*, items 13–16 and 19): an effect per intern whose net over the
+ * render (`nets`, `internNets()`) this row is the last edge of, each keyed `<seat key>~<call_id>` and routed for the intern's
+ * body between its stool's foot and the threshold. From where it is — its stool, a trip, or a walk in flight — an intern the
+ * render gained goes to its stool and one it lost to the elevator; one gained and lost is seen in the cab, or, already on its
+ * way out, stays on it; and one that is in the array before and after draws nothing.
  *
  * ⛔ AT THE CAP NOTHING WALKS (item 15): past it the array is a reduction, so a lost `call_id` is not a stop and a gained one
- * not a spawn (`move.exact`).
+ * not a spawn (`net.exact`).
  */
-export function internWalks(row, base, frame, interns, band, moving, character, box, walking) {
+export function internWalks(row, base, interns, band, moving, character, box, walking, nets) {
     const seat = keyOf(row);
-    const move = (frame.desks.interns ?? []).find((m) => m.key === seat && m.cause === row.cause) ?? null;
 
-    if (move === null || !move.exact || !moving) {
+    if (!moving) {
         return [];
     }
 
@@ -570,6 +600,7 @@ export function internWalks(row, base, frame, interns, band, moving, character, 
             slot: element.slot,
             anchor,
             leg_kind: kind,
+            heading: kind === 'arrive' ? 'stool' : 'elevator',
             activity_state: element.activity_state ?? null,
             // Read off the element, which for a departure is the PREVIOUS seat object's: the frame's desk no longer holds it.
             species: element.species ?? null,
@@ -586,21 +617,45 @@ export function internWalks(row, base, frame, interns, band, moving, character, 
         routed: (from, to) => (fx.anchor === null ? null : walking.route(seat, fx.anchor, from, to, INTERN_SIZE)),
         wait: () => walking.wait(fx.intern_key, row.cause),
     });
+    // An intern gained before it had stood up is on its stool: its laptop comes back from the opacity it had faded to, drawn
+    // as A24's fade is, on the stool. The row is still A10's; no A24 row is logged for it.
+    const laptopBack = (fx) => laptopFade({ ...base, animation_id: 'A24' }, fx.call_id, fx.intern_key,
+        interns.laptop_at(fx.intern_key), fx.activity_state === 'working' ? 1 : 0, moving);
     const out = [];
 
-    for (const element of move.gained) {
-        const fx = shape(element, 'arrive');
+    for (const [key, net] of nets) {
+        if (net.seat !== seat || net.cause !== row.cause || !net.exact || (net.before && net.after)) {
+            continue;
+        }
 
-        out.push(internArrival(fx, viaOf(fx)));
-    }
+        const flying = interns.in_flight.get(key) ?? null;
 
-    for (const element of move.lost) {
-        const fx = shape(element, 'leave');
+        if (net.before) {
+            // From the stool the render found it on, whatever slot an edge between gave it.
+            const fx = shape(net.first, 'leave');
 
-        out.push(internDeparture(fx, viaOf(fx), interns));
+            out.push(internDeparture(fx, viaOf(fx), interns));
+        } else if (net.after) {
+            const fx = shape(net.last, 'arrive');
+
+            out.push(internArrival(fx, viaOf(fx), flying, laptopBack));
+        } else if (flying === null) {
+            const fx = shape(net.first, 'arrive');
+
+            out.push(internBlink(internArrival(fx, viaOf(fx), null, laptopBack)));
+        }
     }
 
     return out.filter((fx) => fx !== null);
+}
+
+/**
+ * An intern's LAPTOP FADE as an effect, over § 12's *Laptop fade* from `from` to `to`, on the stool it sits at: A24's rows
+ * (`scene.js`'s `laptopFades()`), and the laptop of an intern that never got up (`internWalks()`). No frames where there is
+ * no motion or nothing to fade.
+ */
+export function laptopFade(base, call_id, intern_key, from, to, moving) {
+    return Object.freeze({ ...base, call_id, intern_key, from, to, frames: moving && from !== to ? LAPTOP_FADE : 0 });
 }
 
 /** An intern's ROUTED WALK EFFECT, as `seatWalk()` is a seat's; `rest` is a turn-round's `door_rest`. */
@@ -618,8 +673,35 @@ function internWalk(fx, legs, door, tier, queue = null, rest = null) {
     });
 }
 
-/** An intern ARRIVES as a seat does (`walkEffect()`'s A1), its laptop fading in at its stool; `null` with no open route. */
-function internArrival(fx, { door, routed }) {
+/** An arriving walk's legs with its `seat` leg last: the laptop of an intern that arrives working, rising at its stool. */
+function seatedWith(fx, legs) {
+    const last = legs[legs.length - 1];
+
+    // The painter reads the fade off the intern's HELD state, so one that went idle on the way sits with none; an intern
+    // that arrives idle has no `seat` leg at all.
+    return fx.activity_state !== 'working' ? legs
+        : [...legs, Object.freeze({ ...legAt('seat', last.start + last.frames, LAPTOP_FADE, fx.anchor), laptop_from: 0, laptop_to: 1 })];
+}
+
+/**
+ * An intern ARRIVES: as a seat does (`walkEffect()`'s A1), its laptop fading in at its stool; or, with its walk out in flight
+ * (`flying`), turned back to the stool it left — or, not yet off that stool, its laptop back (`laptopBack()`). `null` with no
+ * open route. Given another stool, because another intern has taken the one it left, it is on that one at once: the holder
+ * admits no walk in place of one whose anchor moved (`in-flight.js`).
+ */
+function internArrival(fx, { door, routed }, flying, laptopBack) {
+    if (flying !== null) {
+        const turned = turnRound(flying, { to: 'desk', door, anchor: fx.anchor, home: (from) => routed(from, fx.anchor) });
+
+        if (turned === null) {
+            return null;
+        }
+
+        return turned.seated === true ? laptopBack(fx)
+            : internWalk({ ...fx, leg_kind: 'turn', turned_in: turned.turned_in, turned_at: turned.turned_at },
+                seatedWith(fx, turned.legs), turned.door, turned.tier, null, turned.door_rest ?? null);
+    }
+
     const r = routed(door, fx.anchor);
 
     if (r === null) {
@@ -628,15 +710,9 @@ function internArrival(fx, { door, routed }) {
 
     const D = ELEVATOR_DOOR;
     const w = walkLeg(D.open + D.step, r.points);
-    const legs = [legAt('cab', 0, D.open, door), legAt('stand', D.open, D.step, door, 'step'), w];
 
-    // The painter reads the fade off the intern's HELD state, so one that went idle on the way sits with none; an intern
-    // that arrives idle has no `seat` leg at all.
-    if (fx.activity_state === 'working') {
-        legs.push(Object.freeze({ ...legAt('seat', w.start + w.frames, LAPTOP_FADE, fx.anchor), laptop_from: 0, laptop_to: 1 }));
-    }
-
-    return internWalk(fx, legs, { start: 0, frames: D.open + D.step + D.close }, r.tier);
+    return internWalk(fx, seatedWith(fx, [legAt('cab', 0, D.open, door), legAt('stand', D.open, D.step, door, 'step'), w]),
+        { start: 0, frames: D.open + D.step + D.close }, r.tier);
 }
 
 /**
@@ -658,7 +734,7 @@ function internDeparture(fx, via, interns) {
     const from = interns.laptop_at(fx.intern_key) ?? (fx.activity_state === 'working' ? 1 : 0);
     const fade = from > 0 ? [Object.freeze({ ...legAt('seat', 0, LAPTOP_FADE, fx.anchor), laptop_from: from, laptop_to: 0 })] : [];
 
-    if (flying !== null && flying.effect.leg_kind === 'arrive') {
+    if (flying !== null && headsIn(flying.effect)) {
         const turned = turnRound(flying, {
             to: 'elevator',
             door: via.door,
@@ -677,17 +753,21 @@ function internDeparture(fx, via, interns) {
 }
 
 /**
- * An intern GAINED AND LOST IN ONE RENDER (item 19): the leaves open on it standing in the cab and close over it. The two
- * rows' one drawing.
+ * An intern GAINED AND LOST IN ONE RENDER, nowhere on the floor before it (item 19): the leaves open on it standing in the
+ * cab and close over it. The two rows' one drawing, from the `arrival` it would have been; `null` where that has no route.
  */
-export function internBlink(arrival, loss) {
+function internBlink(arrival) {
+    if (arrival === null) {
+        return null;
+    }
+
     const D = ELEVATOR_DOOR;
     const at = arrival.legs[0].at;
 
     return Object.freeze({
         ...arrival,
         leg_kind: 'blink',
-        cause: loss.cause,
+        heading: 'elevator',
         legs: Object.freeze([Object.freeze({ kind: 'cab', start: 0, frames: D.open + D.close, at })]),
         door: Object.freeze({ start: 0, frames: D.open + D.close }),
         frames: D.open + D.close,
@@ -827,7 +907,7 @@ function homeFrom(way, from, start) {
 }
 
 /**
- * TURNED TO ITS DESK (a seat's A1: a closed `call_id` never reopens, so no intern turns this way): at its anchor it sits at
+ * TURNED TO ITS DESK (a seat's A1, or an intern gained during its walk out): at its anchor it sits at
  * once, in the cab it rides back (`turnInCab()`), and anywhere else it walks home from where it is.
  */
 function turnToDesk(pose, way) {

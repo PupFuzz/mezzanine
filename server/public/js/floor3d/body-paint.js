@@ -339,8 +339,7 @@ export function floorBodies({ document, creatures, wake, art, failed, now: clock
         }
 
         const f = t / fx.frame_interval_ms;
-        const arriving = fx.leg_kind === 'arrive';
-        const [from, to] = arriving ? [0, 1] : [1, 0];
+        const { laptop_from: from, laptop_to: to } = seat;
 
         if (f < seat.start) {
             return from;
