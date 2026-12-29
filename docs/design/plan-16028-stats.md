@@ -351,7 +351,7 @@ five-minute rows have been purged.
 Measured on 2026-12-28 on MariaDB 11.8.6, from `information_schema.TABLES` after the first fill of an
 invented fleet: 12 agents reporting without a break for 14 days (§ 5.6 describes it).
 
-- A `stats_5m` row is 120 bytes and a `stats_1h` row 113. A `stats_dim_5m` row is 66 and a
+- A `stats_5m` row is 120 bytes and a `stats_1h` row 122. A `stats_dim_5m` row is 66 and a
   `stats_dim_1h` row 97, on pages filled less because each run inserts few.
 - A day has 288 five-minute buckets and 24 hours. An agent present all day writes every row. The
   fixture has eight labels, seen at about 2.5 a bucket and four an hour.
@@ -359,15 +359,15 @@ invented fleet: 12 agents reporting without a break for 14 days (§ 5.6 describe
 | | Rows per agent-day | Bytes per agent-day | Per agent, kept 90 days | Per agent-year, kept for good |
 |---|---|---|---|---|
 | `stats_5m` | 288 | ~35 KB | ~3.1 MB | — |
-| `stats_1h` | 24 | ~2.7 KB | — | ~1.0 MB |
+| `stats_1h` | 24 | ~2.9 KB | — | ~1.1 MB |
 | `stats_dim_5m` | ~710 | ~47 KB | ~4.2 MB | — |
 | `stats_dim_1h` | ~97 | ~9.4 KB | — | ~3.4 MB |
 
 | Fleet | Five-minute tables, steady state at 90 days | Hourly tables, growth per year |
 |---|---|---|
 | 4 agents | ~29 MB | ~18 MB |
-| 12 agents | ~88 MB | ~53 MB |
-| 50 agents | ~0.37 GB | ~0.22 GB |
+| 12 agents | ~88 MB | ~54 MB |
+| 50 agents | ~0.37 GB | ~0.23 GB |
 
 For comparison, the existing store is about 225 MB an agent for its 14 days (`FLEET-STATE.md` § 6.8).
 

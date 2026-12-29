@@ -3410,9 +3410,9 @@ and it scales linearly with a re-derivation that is one multiplication.
 
 **The stats tables are a separate, small store, measured** (2026-12-28, MariaDB 11.8.6, the first fill
 of 12 invented agents reporting without a break for 14 days, `information_schema.TABLES` after
-`ANALYZE TABLE`): `stats_5m` 120 B a row, `stats_1h` 113 B, `stats_dim_5m` 66 B, `stats_dim_1h` 97 B,
+`ANALYZE TABLE`): `stats_5m` 120 B a row, `stats_1h` 122 B, `stats_dim_5m` 66 B, `stats_dim_1h` 97 B,
 `stats_coverage_5m` 36 B. At 288 buckets an agent-day and the fixture's 2.5 labels a bucket, 12 agents
-hold ~90 MB of five-minute rows at 90 days and add ~27 MB of hourly rows and ~4 MB of coverage a year;
+hold ~90 MB of five-minute rows at 90 days and add ~54 MB of hourly rows and ~4 MB of coverage a year;
 an agent that is away for part of the day holds less. `ix_dispatch_closed` measured ~26 B a `calls`
 row on 504,000 rows and took 0.6 s to build on that unused table.
 
