@@ -75,6 +75,11 @@ function stripGestures(svg, acts) {
         acts.moveTo(time - grip);
     });
     svg.addEventListener('pointermove', (event) => {
+        // The menu a press opens can keep the event that would end it.
+        if ((event.buttons & 1) === 0) {
+            grip = null;
+        }
+
         if (grip !== null && event.isPrimary && acts.movable()) {
             acts.moveTo(at(event) - grip);
         }
@@ -185,21 +190,28 @@ export function chartMoves(window, { chart, overview }, { card, drill, time, str
 
     for (const svg of [chart, overview]) {
         svg.addEventListener('pointerdown', ({ pointerId, button }) => {
-            // Only the button that drags: the menu another one opens can keep the event that would end its press.
+            // Only the button that drags.
             if (button === 0) {
                 fingers.add(pointerId);
             }
         });
     }
 
-    for (const type of ['pointerup', 'pointercancel']) {
-        // Heard on the window, where a press that ends outside the chart ends too.
-        window.addEventListener(type, ({ pointerId }) => {
-            if (fingers.delete(pointerId) && fingers.size === 0) {
-                time.released();
-            }
-        });
+    function lifted({ pointerId }) {
+        if (fingers.delete(pointerId) && fingers.size === 0) {
+            time.released();
+        }
     }
+
+    // Heard on the window, where a press that ends outside the chart ends too.
+    window.addEventListener('pointerup', lifted);
+    window.addEventListener('pointercancel', lifted);
+    // A menu the press opened, as a Ctrl+click does on a Mac, can keep both of those.
+    window.addEventListener('pointermove', (event) => {
+        if ((event.buttons & 1) === 0) {
+            lifted(event);
+        }
+    });
 
     return { pressed: () => fingers.size > 0 };
 }

@@ -1206,7 +1206,9 @@ faces, and the site's one stylesheet. No library, no font, nothing from another 
   *not collected yet* after the last collected instant. With agents chosen in the filter, a bucket in
   which none of them reported reads *away*, since others may have been reporting.
 - **An hour or five minutes in which the viewer's clocks change** is written with the offset at each
-  end: *Sun 25 Oct, 01:00 GMT+1 – 01:00 UTC*.
+  end: *Sun 25 Oct, 01:00 GMT+1 – 01:00 UTC*, and so are the page's range and the chart's name where the clocks
+  change inside them. Five minutes of the hour that an autumn night has twice carry the offset they are in,
+  *Sun 25 Oct, 01:05 – 01:10 GMT+1*, so that no two rows of the table read the same.
 - **A bucket only partly collected** says so in the readout and the table, and its stretch of each line is
   thinner with a hollow point.
 - **The faces** come from `floor/agent-picture.js` and the character tree, so the page loads those and
@@ -1262,10 +1264,14 @@ faces, and the site's one stylesheet. No library, no font, nothing from another 
 - **Nothing glides**, whatever `prefers-reduced-motion` says: the chart follows the hand, and a key or
   a button moves at once.
 - **What is fetched.** At rest a whole screen is kept ready on each side, never past the present, and
-  a move fetches more when less than half a screen is left. A stretch that has not come is a bare sheet,
+  a move fetches more when less than half a screen is left. What a move asked for that comes after it has
+  ended is topped up to the whole screen. A stretch that has not come is a bare sheet,
   marked *fetching…* while a read is out for it. Nothing farther than two screens from the window is kept. A move that ends past
   what is held, or where the server refused or failed the read ahead, is read as a view of its own, so
-  a refusal shows § 10.4's line and its button. A press on a button always reads again.
+  a refusal shows § 10.4's line and its button. Where that read fails and what was read ahead then brings the
+  rest of the view, the view is drawn. A press on a button always reads again.
+- **A press ends when the pointer moves with no button held**, for the menu a Ctrl+click opens on a Mac can
+  keep the event that would have ended it.
 - **The wheel** zooms by at most a notch (18 %) an event, and sideways it pans. At either end of the zoom,
   and at the present, it moves nothing and the page scrolls on, as on the floor.
 - **The ends of the zoom** are 24 buckets and 300, or as many as § 9.3 answers in one request where that is
@@ -1294,6 +1300,8 @@ faces, and the site's one stylesheet. No library, no font, nothing from another 
 - **On its side a phone is a wide window that is short** (700 px and up, 440 px high at most): the card
   stands beside its bar as on a desktop, held to the window's height and scrolled wholly into it, and the
   filter opens in the page. Its presses are 44 px there too; the header's are the site's own.
+- **The line under the chart** tells a finger what a finger does (slide sideways, pinch, tap a bar), on any
+  screen whose main pointer is one (`pointer: coarse`), and elsewhere names the wheel and the keyboard.
 - **The tiles** are two across under 700 px and four from there on.
 - **A chart's own bars and squares are as wide as the chart leaves them**, under 44 px: a finger that
   misses one reads its neighbour in the readout and taps again.
@@ -1346,6 +1354,9 @@ Each new check is seen failing once on a planted defect before it is trusted.
 | The other charts follow a move once, when it ends | the page over a stand-in document: ten moves of a drag leave the tiles and the panels and ask for no breakdown; its end draws them over the new range | draw them at every move; leave them where a move ends |
 | A screen is ready each side, and none past the present | the reads the page makes after its start, a short drag and a long one | read on the right too; draw a view that is not held |
 | A move that ends where it began leaves the page as it was painted, and one that ends on a view never painted paints it | the page over a stand-in document: a drag there and back at rest, while the next view loads, over a view still loading, and after a failure | count a view as painted when it is asked for; forget that a failure dimmed the page |
+| A read ahead that ends after the view it reached has failed is drawn | the page over a stand-in document: a slow read ahead, a slide past it whose own read fails, then the read ahead ending with an answer, without one, and after another view was asked for | leave the chart as it was; draw the older view over the newer |
+| A press whose end the browser keeps does not outlast the pointer's next move | the page over a stand-in document: a press with no lift, a move with no button held, and a wheel, on the chart and on the strip | listen for the lift alone |
+| No two rows of a table read the same on the night the clocks go back | the page model's five-minute buckets in London and on Lord Howe Island | leave the offset out |
 | The card stands only over the chart its bar is on | a bar pressed while the next chart loads: the card is shut by the chart that lands | leave it open |
 | A label stays on its bucket while the chart is panned | the same day ticks from two windows a day apart | count the labels from the window's edge |
 | § 10.5 holds in a phone's window either way up | `tools/design/floor-chrome.browser.mjs --stats`, by hand: the served page in a browser at 390 × 844 and 844 × 390, moved by a finger, and its width and its drawings' words at each width of the sweep | one for each check, in the tool (`--selftest`) |

@@ -23,9 +23,10 @@ const FETCHING = 'fetching…';
 /**
  * @param {Window} window
  * @param {{series: function(object): Promise<{body: ?object}>, moved: function(object, object): void, settled: function(object, object, ?object): void,
- *          offer: function(?string): void, pressed: function(): boolean}} page `series(view)` asks for a view's buckets; `moved(chart, range)` is told of every
+ *          landed: function(boolean): void, offer: function(?string): void, pressed: function(): boolean}} page `series(view)` asks for a view's buckets; `moved(chart, range)` is told of every
  *        step of a move; `settled(view, chart, answer)` of the view it ends at, `answer` being its own buckets, or `null` where not all of it is
- *        held and the page reads it;
+ *        held and the page reads it; `landed(whole)` that a read ahead has ended under a window at rest that was not all held, `whole`
+ *        being whether it is now;
  *        `offer(step)` of the step to offer at the end of a zoom; `pressed()` whether a finger or a button is still down on it
  */
 export function timeline(window, page) {
@@ -74,10 +75,12 @@ export function timeline(window, page) {
         return { ...drawn, number, lead: left, shown: count, sheets: [...drawn.sheets, ...waiting] };
     }
 
-    /** The chart again, where what is held of it or asked for has changed in the middle of a move. */
-    function redraw() {
+    /** The chart again, where what is held of it or asked for has changed. At rest it has only where it `lacked` a bucket. */
+    function redraw(lacked = !holds(shown)) {
         if (timer !== null) {
             page.moved(chart(), range());
+        } else if (lacked) {
+            page.landed(holds(shown));
         }
     }
 
@@ -118,9 +121,11 @@ export function timeline(window, page) {
             return;
         }
 
+        const lacked = !holds(shown);
+
         held = trimmed(joined(held, body), shown);
-        redraw();
-        keepReady(READY.moving);
+        redraw(lacked);
+        keepReady(timer === null ? READY.resting : READY.moving);
     }
 
     function keepReady(ready) {
@@ -215,6 +220,7 @@ export function timeline(window, page) {
 
             return move(next);
         },
+        settle,
         /** The press that moved it has ended. */
         released() {
             if (timer !== null) {
