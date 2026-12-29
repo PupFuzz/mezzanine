@@ -73,8 +73,8 @@ class TheSnapshotRenderAnimatesNothingTest extends TestCase
             $this->assertSame($episodes, array_unique($episodes), "[{$run}] two REST-apply entries share an episode");
 
             foreach ($entered as $row) {
-                $key = $row['seat_id'];
-                $object = $this->objectAtVersion($run, $key, $row['cause']);
+                $key = $row['seat_id'] ?? $row['install_id'];
+                $object = $this->objectNamedBy($row, $this->seatsDelivered($run));
 
                 $this->assertNotNull($object, "[{$run}] {$key}'s entry names a version no REST body carried");
                 $this->assertSame($this->predictedRowFor($object, $row['animation_id']), $row['animation_id'],
@@ -141,16 +141,8 @@ class TheSnapshotRenderAnimatesNothingTest extends TestCase
     private function versionsOnlyRestDelivered(string $run): array
     {
         $scenario = $this->fixture($run);
-        $rest = [];
+        $rest = array_column($this->seatsDelivered($run), 'state_version');
         $deltas = [];
-
-        foreach ($scenario['http'] as $responses) {
-            foreach ($responses as $response) {
-                foreach ($this->seatsIn($response['body'] ?? null) as $seat) {
-                    $rest[] = $seat['state_version'];
-                }
-            }
-        }
 
         foreach ($scenario['messages'] ?? [] as $message) {
             if (($message['envelope']['t'] ?? null) === 'seat.delta') {
@@ -162,23 +154,21 @@ class TheSnapshotRenderAnimatesNothingTest extends TestCase
     }
 
     /**
-     * The object one run's REST bodies delivered for a key at a version.
+     * Every seat object one run's REST bodies delivered.
      *
-     * @return array<string, mixed>|null
+     * @return list<array<string, mixed>>
      */
-    private function objectAtVersion(string $run, string $key, int $version): ?array
+    private function seatsDelivered(string $run): array
     {
+        $seats = [];
+
         foreach ($this->fixture($run)['http'] as $responses) {
             foreach ($responses as $response) {
-                foreach ($this->seatsIn($response['body'] ?? null) as $seat) {
-                    if ($seat['seat_id'] === $key && $seat['state_version'] === $version) {
-                        return $seat;
-                    }
-                }
+                array_push($seats, ...$this->seatsIn($response['body'] ?? null));
             }
         }
 
-        return null;
+        return $seats;
     }
 
     /**
