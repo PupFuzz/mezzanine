@@ -7,7 +7,7 @@
  * the agent filter are (§ 9.2).
  */
 
-import { calendarParts, wireAt } from '../wire/clock.js';
+import { calendarParts, wireAt, zoneLabel } from '../wire/clock.js';
 import { formatDuration, wireMs } from '../wire/duration.js';
 import { stepOf } from './stats-scale.js';
 
@@ -43,6 +43,13 @@ export function rangeWords({ step, from, to }, zone) {
     return `${dayOf(start)}${start.year === end.year ? '' : ` ${start.year}`} — ${dayOf(end)} ${end.year}`;
 }
 
+/** The hours a bucket runs between, each with its offset where the clocks change inside it: *01:00 GMT+1 – 01:00 UTC*. */
+function hoursWords(start, end, zone) {
+    const [from, to] = [start, end].map((ms) => ({ time: two(calendarParts(ms, zone)), offset: zoneLabel(ms, zone) }));
+
+    return from.offset === to.offset ? `${from.time} – ${to.time}` : `${from.time} ${from.offset} – ${to.time} ${to.offset}`;
+}
+
 /** A bucket's own words, long for the readout and the table and short for under the chart. */
 function bucketWords(bucket, step, zone) {
     if (isCalendar(step)) {
@@ -61,7 +68,7 @@ function bucketWords(bucket, step, zone) {
     const midnight = minutes < bucket.ms / 60_000;
 
     return {
-        when: `${dayOf(at)}, ${two(at)} – ${two(calendarParts(start + bucket.ms, zone))}`,
+        when: `${dayOf(at)}, ${hoursWords(start, start + bucket.ms, zone)}`,
         label: midnight ? `${at.day} ${at.month}` : two(at),
         minutes,
     };
@@ -164,6 +171,17 @@ export function collectionLine({ through, held_by: heldBy, as_of: asOf }, zone) 
         : { problem: false, text: `Stats are catching up: collected through ${when}.` };
 }
 
+/** The time a chart covers, for its name: from its first bar to its last, by the words the table gives them where the bars are days. */
+function coveredWords(step, buckets, zone) {
+    const [first, last] = [buckets[0], buckets.at(-1)];
+
+    if (!isCalendar(step)) {
+        return rangeWords({ step, from: first.start, to: last.end }, zone);
+    }
+
+    return first === last ? first.when : `${first.when} — ${last.when}`;
+}
+
 /**
  * The main chart — agents working, the agents that worked, and helpers running — out of one `by=total` answer.
  *
@@ -181,12 +199,11 @@ export function mainChart(answer, { filtered, zone }) {
     }
 
     const buckets = bucketsOf(answer, collected, filtered, zone);
-    const range = { step: answer.step, from: buckets[0].start, to: buckets.at(-1).end };
 
     return {
         begun: true,
         step: answer.step,
-        name: `Agents and helpers, ${rangeWords(range, zone)}, ${stepOf(answer.step).name} steps`,
+        name: `Agents and helpers, ${coveredWords(answer.step, buckets, zone)}, ${stepOf(answer.step).name} steps`,
         buckets,
         sheets: sheetsOf(buckets, collected, zone),
         most: buckets.reduce((most, { working, helpers, worked }) => Math.max(most, working ?? 0, helpers ?? 0, worked ?? 0), 0),

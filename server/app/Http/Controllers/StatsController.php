@@ -41,7 +41,7 @@ class StatsController extends Controller
             try {
                 return $build(Agents::seenBy($request->user()->can('operate')));
             } catch (StatsRefused $e) {
-                return ReadRefusal::badStatsQuery($e->getMessage());
+                return ReadRefusal::badStatsQuery($e->getMessage(), $e->longerStep);
             }
         });
     }

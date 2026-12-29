@@ -73,6 +73,43 @@ class TheStatsModelTest extends TestCase
         )), 'its first instant is still the 26th there, because a bucket begins on the hour');
     }
 
+    public function test_the_charts_name_begins_and_ends_with_the_tables_first_and_last_days(): void
+    {
+        $this->zone = 'Asia/Kolkata';
+        $day = 24 * self::HOUR_MS;
+        $named = function (string $step, array $buckets, ?string $modules = null): string {
+            $answer = ['step' => $step] + $this->answer(array_map(fn (array $b): array => [$b[0], $b[1], $b[1], 0, 0, 0, 1], $buckets));
+
+            foreach ($buckets as $i => [, , $date]) {
+                $answer['buckets'][$i]['label_date'] = $date;
+            }
+
+            return $this->probe(['chart' => ['mainChart', $answer, ['filtered' => false]]], $modules)['chart']['name'];
+        };
+        $days = [['2026-12-26T18:00:00.000Z', $day, '2026-12-27'], ['2026-12-27T18:00:00.000Z', $day, '2026-12-28']];
+
+        $this->assertSame('Agents and helpers, Sun 27 Dec 2026 — Mon 28 Dec 2026, 1 day steps', $named('1d', $days));
+        $this->assertSame('Agents and helpers, Dec 2026, 1 month steps', $named('1mo', [['2026-11-30T18:00:00.000Z', 31 * $day, '2026-12-01']]));
+        $this->assertSame('Agents and helpers, Sat 26 Dec, 23:30 — Sun 27 Dec, 00:30, 1 hour steps', $named('1h', [['2026-12-26T18:00:00.000Z', self::HOUR_MS, null]]));
+
+        $wrong = $named('1d', $days, $this->mutatedModules(['stats-model.js', "if (!isCalendar(step)) {\n        return rangeWords({ step, from: first.start", "if (true) {\n        return rangeWords({ step, from: first.start"]));
+        $this->assertStringContainsString('Sat 26 Dec', $wrong, 'CONTROL: a name that begins the day before the table went unseen');
+    }
+
+    public function test_an_hour_the_clocks_change_in_says_the_offset_at_each_end(): void
+    {
+        $this->zone = 'Europe/London';
+        $h = self::HOUR_MS;
+        $when = fn (?string $modules = null): array => array_column($this->probe(['chart' => ['mainChart', $this->answer(array_map(
+            fn (string $start): array => [$start, $h, $h, 0, 0, 0, 1],
+            ['2026-03-29T00:00:00.000Z', '2026-03-29T01:00:00.000Z', '2026-10-25T00:00:00.000Z', '2026-10-25T01:00:00.000Z'],
+        )), ['filtered' => false]]], $modules)['chart']['buckets'], 'when');
+
+        $this->assertSame(['Sun 29 Mar, 00:00 UTC – 02:00 GMT+1', 'Sun 29 Mar, 02:00 – 03:00', 'Sun 25 Oct, 01:00 GMT+1 – 01:00 UTC', 'Sun 25 Oct, 01:00 – 02:00'], $when());
+        $this->assertSame('Sun 25 Oct, 01:00 – 01:00', $when($this->mutatedModules(['stats-model.js', 'from.offset === to.offset', 'true']))[2],
+            'CONTROL: an hour that ends when it begins went unseen');
+    }
+
     public function test_an_agent_that_was_not_there_is_away(): void
     {
         $this->assertSame('away', $this->chart(filtered: true)['buckets'][4]['note']);

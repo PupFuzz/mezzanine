@@ -300,6 +300,8 @@ class StatsReadTest extends FeedTestCase
         ] as [$with, $says]) {
             $response = $this->series(array_filter($with + $good, fn ($v): bool => $v !== null))->assertUnprocessable()->assertJsonPath('error', 'bad_stats_query');
             $this->assertStringContainsString($says, $response->json('message'), json_encode($with));
+            // What the page offers a longer step on: the range's length, and how long five minutes are kept.
+            $this->assertSame(preg_match('/^(A `|Detail before)/', $says) === 1, $response->json('longer_step'), json_encode($with));
         }
 
         // At each limit, and at the ends of what a time can be written as.
