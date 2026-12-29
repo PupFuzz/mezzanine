@@ -30,9 +30,6 @@
  *   fleet totals ............... `fleet.seats_total`, `fleet.seats_live` — NEVER RECOUNTED
  *   the building line .......... the composed floors, the two totals above, and over every held seat `render_state` and
  *                                `activity.last_received_at` (§ 4.1)
- *   the notice board ........... `headlines()`'s notes: `render_state`, `blocked_since`, `subagents_open`,
- *                                `longest_open_call`, `context.used_pct` and `seat_id` over the confirmed seats, and this
- *                                page's own count of the deltas it applied (§ 5.5)
  *   discrepancy ................ the two above, as the client protocol compares them (§ 4.1,
  *                                AT-D3-15) — worded here, decided and rendered by
  *                                `lobby-screen.js` over `FleetClient#discrepancyState()`
@@ -63,13 +60,13 @@
 
 import { RENDER_STATES, isRenderState } from './render-state.js';
 import { deskDrawsCharacter } from '../desk/task-bubble.js';
-import { DASH, GLANCE_STATE, UNRECOGNISED, glanceReason, hourMinute, needsYouLine, worded } from '../desk/state-words.js';
-import { SEAT_CLOCK, actionElapsedLine, quietAgeLine } from '../wire/age-readout.js';
-import { clockTime, clockTimeAt } from '../wire/clock.js';
+import { DASH, GLANCE_STATE, UNRECOGNISED, glanceReason, needsYouLine, worded } from '../desk/state-words.js';
+import { actionElapsedLine, quietAgeLine } from '../wire/age-readout.js';
+import { clockTime } from '../wire/clock.js';
 import { CONTEXT_ATTENTION_PCT, contextGauge } from '../wire/context-gauge.js';
 import { disagrees } from '../wire/discrepancy-budget.js';
-import { ageFrom, wireMs } from '../wire/duration.js';
-import { countShown, isAsking, isStuck, needingPerson } from '../wire/needs-person.js';
+import { wireMs } from '../wire/duration.js';
+import { countShown, isAsking, isStuck } from '../wire/needs-person.js';
 import { NOT_REPORTED } from '../wire/null-render.js';
 
 /**
@@ -97,10 +94,10 @@ export const LONG_CALL_MS = 10 * 60 * 1000;
 export const NO_AGENTS_HERE = 'no agents here';
 
 /**
- * `n word`/`n words`, agreeing with its count — every count on the plaque and the discrepancy
- * sentence's desks (§ 4.1). `spelled` is the count as written, where § 4.1 spells it in words.
+ * `n word`/`n words`, agreeing with its count — every count on the plaque and the notice board, and the
+ * discrepancy sentence's desks (§ 4.1). `spelled` is the count as written, where § 4.1 spells it in words.
  */
-function counted(n, word, spelled = String(n)) {
+export function counted(n, word, spelled = String(n)) {
     return `${spelled} ${n === 1 ? word : `${word}s`}`;
 }
 
@@ -113,10 +110,10 @@ function byKey(a, b) {
 }
 
 /**
- * The one candidate a part names: the least by `order`, ties on the lower `(install_id, seat_id)`.
+ * The one candidate a part, or a note, names: the least by `order`, ties on the lower `(install_id, seat_id)`.
  * `null` over an empty population.
  */
-function pick(seats, order) {
+export function pick(seats, order) {
     return [...seats].sort((a, b) => order(a, b) || byKey(a, b))[0] ?? null;
 }
 
@@ -293,7 +290,7 @@ export function floors(snapshot, layout, nowMs = null, authored = []) {
     return rows;
 }
 
-/** The row of `composed` (`floors()`'s answer) a seat's room is on; `null` with no layout held. */
+/** The row of `composed` (`floors()`'s answer) a seat's room is on; `null` with no layout held, or with the room on no row. */
 export function floorOf(seat, composed) {
     return composed?.find(({ rooms }) => rooms.some((room) => room.install_id === seat.install_id)) ?? null;
 }
@@ -418,12 +415,12 @@ export function hasLongCall(seat, nowMs) {
 }
 
 /** The seat whose context is fullest among those at the threshold, or `null`. */
-function fullestContext(seats) {
+export function fullestContext(seats) {
     return pick(seats.filter(isContextFull), (a, b) => b.context.used_pct - a.context.used_pct);
 }
 
 /** The seat whose oldest open call is the longest running among those at the threshold, or `null`. */
-function longestCall(seats, nowMs) {
+export function longestCall(seats, nowMs) {
     return pick(
         seats.filter((seat) => hasLongCall(seat, nowMs)),
         (a, b) => wireMs(a.longest_open_call.started_received_at) - wireMs(b.longest_open_call.started_received_at),
@@ -633,89 +630,6 @@ export function needPersonLine({ picture, needing }) {
     }
 
     return `${needing.length} ${needing.length === 1 ? 'needs' : 'need'} a person`;
-}
-
-/** The helpers at once from which a desk is worth a note. */
-export const BUSY_HELPERS = 2;
-
-/** The tools whose open call is a helper out, and not a command running. */
-const DISPATCH_TOOLS = ['Agent', 'Task'];
-
-/**
- * *since 09:12: 7 turns finished · 3 arrivals · 1 departure*, a part per count over zero; `null` with none counted.
- * Arrivals and departures and never agents: one agent that comes and goes is counted each time.
- */
-function narrationLine({ since_ms: sinceMs, turns, arrived, left }) {
-    const parts = [
-        turns === 0 ? null : `${counted(turns, 'turn')} finished`,
-        arrived === 0 ? null : counted(arrived, 'arrival'),
-        left === 0 ? null : counted(left, 'departure'),
-    ].filter((part) => part !== null);
-
-    return parts.length === 0 ? null : `since ${hourMinute(clockTimeAt(sinceMs))}: ${parts.join(' · ')}`;
-}
-
-/**
- * § 4.1's notice board: at most one note of each kind, each naming the building's top item. A note with nothing to say is
- * not in the list, and an empty list is never worded as a calm building.
- *
- * ⛔ THE LAST NOTE IS THIS PAGE's NARRATION, NEVER A FACT ABOUT THE FLEET (§ 5.5): its words open with the time the page
- * loaded.
- *
- * @param {Array<object>} seats the held seats this page can confirm: every note but the last says *now*
- * @param {Array<object>|null} floors the composed floors, `null` with no layout held, which is then not said
- * @param {number|null} nowMs the corrected clock
- * @param {{since_ms: number, turns: number, arrived: number, left: number}} narration `lobby-screen.js`'s `narrated()`'s
- * @returns {Array<{note: string, text: string}>}
- */
-export function headlines(seats, floors, nowMs, narration) {
-    const at = (seat) => {
-        const floor = floorOf(seat, floors);
-
-        return floor === null ? '' : `${DASH}${floor.name}`;
-    };
-    const notes = [];
-    const pin = (note, seat, words, after = '') => {
-        if (seat !== null) {
-            notes.push({ note, text: `${seat.seat_id} ${words(seat)}${at(seat)}${after}` });
-        }
-    };
-
-    const [needing = null] = needingPerson(seats, () => true);
-    const since = needing !== null && isAsking(needing) ? clockTime(needing.blocked_since) : null;
-
-    pin('needs_person', needing, (seat) => (isAsking(seat) ? GLANCE_STATE.blocked : `is ${GLANCE_STATE.stalled}`),
-        since === null ? '' : `, since ${hourMinute(since)} (${SEAT_CLOCK})`);
-
-    pin('busiest', pick(
-        seats.filter((seat) => seat.render_state === 'working' && seat.subagents_open >= BUSY_HELPERS),
-        (a, b) => b.subagents_open - a.subagents_open,
-    ), (seat) => `has ${counted(seat.subagents_open, 'helper')} at work`);
-
-    pin('long_call', longestCall(seats, nowMs), ({ longest_open_call: call }) => {
-        const what = DISPATCH_TOOLS.includes(call.tool_name) ? 'a helper out' : 'one command running';
-        const age = ageFrom(call.started_received_at, nowMs);
-
-        return `has had ${what} for ${age}`;
-    });
-
-    pin('context', fullestContext(seats), (seat) => `is at ${contextGauge(seat.context, null).pct} context`);
-
-    const seen = narrationLine(narration);
-
-    return seen === null ? notes : [...notes, { note: 'narration', text: seen }];
-}
-
-/**
- * What the board shows now: `headlines()` over the seats the page can confirm, and *not live* in their place while the
- * picture is not current (§ 4.4), as the building line withholds its count.
- *
- * @param {{picture: string, now_ms: number|null, isConfirmed: function(object): boolean}} attention `attentionNow()`'s
- */
-export function boardNotes({ picture, now_ms: nowMs, isConfirmed }, seats, floors, narration) {
-    return countShown(picture)
-        ? headlines([...seats].filter(isConfirmed), floors, nowMs, narration)
-        : [{ note: 'not_live', text: 'not live' }];
 }
 
 /** § 4.1's count agreement for the ending, in words to nine and in digits past it. */

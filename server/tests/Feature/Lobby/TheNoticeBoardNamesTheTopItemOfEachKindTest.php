@@ -8,7 +8,7 @@ use Tests\TestCase;
 
 /**
  * **The lobby's notice board names the building's top item of each kind, and pins nothing over nothing** —
- * `docs/design/FLOOR.md` § 4.1's notice board and § 5.5's *since 09:12* line: `lobby-model.js`'s `boardNotes()` over
+ * `docs/design/FLOOR.md` § 4.1's notice board and § 5.5's *since 09:12* line: `headlines.js`'s `boardNotes()` over
  * `lobby-screen.js`'s `narrated()`, and then the notes as `lobby/main.js` puts them on the page.
  */
 class TheNoticeBoardNamesTheTopItemOfEachKindTest extends TestCase
@@ -58,21 +58,21 @@ class TheNoticeBoardNamesTheTopItemOfEachKindTest extends TestCase
     /** @return array<string, array{list<string>, string}> */
     public static function plants(): array
     {
-        $model = 'lobby-model.js';
+        $notes = 'headlines.js';
         $set = '../wire/animation-set.js';
 
         return [
-            'a note pinned over nothing' => [[$model, '        if (seat !== null) {', "        if (seat === null) {\n            notes.push({ note, text: 'all quiet' });\n        } else {"], 'a quiet building'],
-            'a count pinned over nothing' => [[$model, 'return parts.length === 0 ? null : `since', 'return `since'], 'a quiet building'],
-            'an ordinary command worded as a helper' => [[$model, "DISPATCH_TOOLS.includes(call.tool_name) ? 'a helper out' : 'one command running'", "'a helper out'"], 'a long command'],
-            'a dispatch worded as a command' => [[$model, "const DISPATCH_TOOLS = ['Agent', 'Task'];", 'const DISPATCH_TOOLS = [];'], 'a helper out for long'],
-            'an agent the page has lost' => [[$model, '[...seats].filter(isConfirmed)', '[...seats]'], 'a waiting agent the page has lost'],
-            'notes over a picture that is not current' => [[$model, "    return countShown(picture)\n        ? headlines(", "    return true\n        ? headlines("], 'a picture that is not current'],
-            'one helper made a note' => [[$model, 'BUSY_HELPERS = 2', 'BUSY_HELPERS = 1'], 'one helper, and helpers of an idle agent'],
-            'the least busy desk' => [[$model, 'b.subagents_open - a.subagents_open', 'a.subagents_open - b.subagents_open'], 'helpers at work'],
-            'a seat-clock time not said to be one' => [[$model, ' (${SEAT_CLOCK})`', '`'], 'one waits and one is stuck'],
-            'a floor claimed with no layout' => [[$model, "return floor === null ? '' : `\${DASH}\${floor.name}`;", "return ` — \${floor?.name ?? 'Unassigned'}`;"], 'no layout held'],
-            'a count with no time on it' => [[$model, '`since ${hourMinute(clockTimeAt(sinceMs))}: ${', '`${'], 'a departure alone'],
+            'a note pinned over nothing' => [[$notes, '        if (seat !== null) {', "        if (seat === null) {\n            notes.push({ note, text: 'all quiet' });\n        } else {"], 'a quiet building'],
+            'a count pinned over nothing' => [[$notes, 'return parts.length === 0 ? null : `since', 'return `since'], 'a quiet building'],
+            'an ordinary command worded as a helper' => [[$notes, "DISPATCH_TOOLS.includes(call.tool_name) ? 'a helper out' : 'one command running'", "'a helper out'"], 'a long command'],
+            'a dispatch worded as a command' => [[$notes, "const DISPATCH_TOOLS = ['Agent', 'Task'];", 'const DISPATCH_TOOLS = [];'], 'a helper out for long'],
+            'an agent the page has lost' => [[$notes, '[...seats].filter(isConfirmed)', '[...seats]'], 'a waiting agent the page has lost'],
+            'notes over a picture that is not current' => [[$notes, "    return countShown(picture)\n        ? headlines(", "    return true\n        ? headlines("], 'a picture that is not current'],
+            'one helper made a note' => [[$notes, 'BUSY_HELPERS = 2', 'BUSY_HELPERS = 1'], 'one helper, and helpers of an idle agent'],
+            'the least busy desk' => [[$notes, 'b.subagents_open - a.subagents_open', 'a.subagents_open - b.subagents_open'], 'helpers at work'],
+            'a seat-clock time not said to be one' => [[$notes, ' (${SEAT_CLOCK})`', '`'], 'one waits and one is stuck'],
+            'a floor claimed with no layout' => [[$notes, "return floor === null ? '' : `\${DASH}\${floor.name}`;", "return ` — \${floor?.name ?? 'Unassigned'}`;"], 'no layout held'],
+            'a count with no time on it' => [[$notes, '`since ${hourMinute(clockTimeAt(sinceMs))}: ${', '`${'], 'a departure alone'],
             'a turn counted off its state alone' => [[$set, "    && changed.has('activity') && after", '    && after'], 'a call closed long after its turn'],
             'a turn counted off a read' => [[$set, "entry.t === 'seat.delta' && entry.outcome === 'applied'", "entry.t !== 'feed.heartbeat' && entry.outcome === 'applied'"], 'rows that came in no delta'],
             'a delta that was not applied' => [[$set, "entry.t === 'seat.delta' && entry.outcome === 'applied'", "entry.t === 'seat.delta'"], 'rows that came in no delta'],

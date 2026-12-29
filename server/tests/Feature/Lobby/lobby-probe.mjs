@@ -62,6 +62,7 @@ const url = (file) => pathToFileURL(join(dir, file)).href;
 
 const { RENDER_STATES, isRenderState } = await import(url('render-state.js'));
 const model = await import(url('lobby-model.js'));
+const { boardNotes } = await import(url('headlines.js'));
 const screen = await import(url('lobby-screen.js'));
 
 const payload = JSON.parse(readFileSync(0, 'utf8') || '{}');
@@ -104,7 +105,7 @@ console.log(JSON.stringify({
             : model.contextCandidates(payload.context_candidates).map((s) => s.seat_id),
     },
     // § 4.1's notice board, as the page asks for it (`boardNotes()`), over the journal this page has applied.
-    boards: (payload.boards ?? []).map((board) => model.boardNotes(
+    boards: (payload.boards ?? []).map((board) => boardNotes(
         { picture: board.picture, now_ms: board.now_ms, isConfirmed: (seat) => !board.unconfirmed.includes(seat.seat_id) },
         board.seats,
         board.floors,
