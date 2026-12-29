@@ -25,7 +25,8 @@
 import { clockTime } from '../wire/clock.js';
 import { wireMs } from '../wire/duration.js';
 import { failureRender, notLiveSince } from '../wire/failure-render.js';
-import { CADENCE_MS, SILENCE_MS } from '../wire/fleet-client.js';
+import { CADENCE_MS } from '../wire/backoff.js';
+import { SILENCE_MS } from '../wire/fleet-client.js';
 import { NOT_REPORTED } from '../wire/null-render.js';
 import { fleetTotals, indicators } from '../lobby/lobby-model.js';
 

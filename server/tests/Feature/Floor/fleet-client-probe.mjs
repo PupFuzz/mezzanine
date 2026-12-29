@@ -671,6 +671,27 @@ async function replay(scenario) {
         };
     }
 
+    // The page's timers as a screen holds them, on the scenario queue. FLOOR § 6.2's walk note item 4: a walk's last
+    // frame is a paint-only refresh, drawn by the screen under `walk end`, which the loop below never follows with a
+    // render. A layout retry (§ 9 F17) reads the building, and the page renders after every read (`wire/live-page.js`'s
+    // `pageFetch`), so the loop follows that one.
+    const pageTimers = {
+        after: (ms, fire) => schedule(now + ms + (scenario.walk_end_late_ms ?? 0), 'walk end', () => {
+            const asked = buildingHttp.requests.length;
+
+            fire();
+
+            return buildingHttp.requests.length > asked ? 'read' : 'refreshed';
+        }),
+        cancel: (timer) => {
+            const i = timers.indexOf(timer);
+
+            if (i >= 0) {
+                timers.splice(i, 1);
+            }
+        },
+    };
+
     if ((scenario.floor ?? null) !== null) {
         screen = startFloorScreen(client, buildingHttp.fetch, clock, log, (frame, trigger = 'render') => {
             floorRenders.push({ at: now, trigger, frame: recorded(frame) });
@@ -686,23 +707,7 @@ async function replay(scenario) {
             swapProps: (changes) => {
                 propSwaps.push({ at: now, changes });
             },
-            // FLOOR § 6.2's walk note item 4: a walk's last frame, on the scenario queue under its own
-            // label — a paint-only refresh the screen draws through the same callback as `walk end`,
-            // which the loop below never follows with a render.
-            timers: {
-                after: (ms, fire) => schedule(now + ms + (scenario.walk_end_late_ms ?? 0), 'walk end', () => {
-                    fire();
-
-                    return 'refreshed';
-                }),
-                cancel: (timer) => {
-                    const i = timers.indexOf(timer);
-
-                    if (i >= 0) {
-                        timers.splice(i, 1);
-                    }
-                },
-            },
+            timers: pageTimers,
         });
     }
 
@@ -772,6 +777,7 @@ async function replay(scenario) {
             reduce: scenario.reduce === true,
             local_time: viewerTime(lobbyRun),
             lobby_href: lobbyRun.lobby_href ?? null,
+            timers: pageTimers,
         });
     }
 
@@ -1039,7 +1045,7 @@ async function replay(scenario) {
         // A tick re-reads ages, a camera act moves the viewer's head, a ride act is the viewer's own ride
         // (§ 4.5), and a walk's end is a paint-only refresh (FLOOR § 6.2's walk note item 4): none is an
         // apply, and a page renders after none.
-        if (timer.label !== 'age tick' && timer.label !== 'scene ask' && timer.label !== 'walk end' && timer.label !== 'walk read' && !timer.label.startsWith('camera ') && !timer.label.startsWith('ride ')) {
+        if (timer.label !== 'age tick' && timer.label !== 'scene ask' && (timer.label !== 'walk end' || outcome === 'read') && timer.label !== 'walk read' && !timer.label.startsWith('camera ') && !timer.label.startsWith('ride ')) {
             floor?.render();
 
             if (screen !== null) {
