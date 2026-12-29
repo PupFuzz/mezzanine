@@ -523,9 +523,13 @@ const lightingDefects = (i, when) => {
 const deg = (r) => (r * 180) / Math.PI;
 /** The desks in reading order — the world's own figures, sorted here by back edge, then left edge, then key. */
 const readingOrder = (desks) => [...desks].sort((a, b) => a.back - b.back || a.left - b.left || (a.key < b.key ? -1 : 1)).map((d) => d.key);
-const KINDS = ['name', 'status', 'chip', 'facts', 'bubble', 'prop'];
-/** What the label layer holds, in document order, but the elevator's control (the `ride` row's): `[key, kind, display, text, width]`. */
-const LABELS = `[...document.getElementById('floor3d-labels').children].filter((e) => e.dataset.key !== 'elevator').map((e) => [e.dataset.key, e.dataset.kind, e.style.display, e.textContent, e.getBoundingClientRect().width, e.tagName])`;
+/** The labels one desk may carry, in their one order, at most one of each. */
+const KINDS = ['name', 'status', 'chip', 'facts', 'bubble', 'pennant', 'padlock', 'in-tray'];
+/**
+ * What the label layer holds, in document order, but the elevator's control (the `ride` row's): `[key, kind, display, text, width]`.
+ * A prop's kind is its drawing's name, every level of the in-tray one kind.
+ */
+const LABELS = `[...document.getElementById('floor3d-labels').children].filter((e) => e.dataset.key !== 'elevator').map((e) => [e.dataset.key, e.dataset.kind === 'prop' ? e.dataset.prop.replace(/^tray-.*/, 'in-tray') : e.dataset.kind, e.style.display, e.textContent, e.getBoundingClientRect().width, e.tagName])`;
 const orderDefects = (labels, desks) => {
   const d = [];
   const want = readingOrder(desks);
@@ -535,7 +539,7 @@ const orderDefects = (labels, desks) => {
   if (JSON.stringify(seen) !== JSON.stringify(keyed)) d.push(`the labels' desks are in the order [${seen.join(', ')}], not reading order [${keyed.join(', ')}]`);
   for (const key of seen) {
     const kinds = labels.filter(([k]) => k === key).map(([, kind]) => kind);
-    if (JSON.stringify(kinds) !== JSON.stringify(KINDS.filter((k) => kinds.includes(k)))) d.push(`${key}'s labels are [${kinds.join(', ')}] — not name, status, chip, facts, bubble, prop`);
+    if (JSON.stringify(kinds) !== JSON.stringify(KINDS.filter((k) => kinds.includes(k)))) d.push(`${key}'s labels are [${kinds.join(', ')}] — not at most one each of ${KINDS.join(', ')}, in that order`);
   }
   return d;
 };
@@ -625,6 +629,7 @@ const ROWS = {
       ['the entry pose not set from its spherical figures (the camera left at the origin)', { plant: [P(PAINT, '            camera.position.set(position.x, position.y, position.z);\n            controls.update();\n            pose = { eye: position, target };', '            controls.update();\n            pose = { eye: position, target };')] }],
       ['the entry fitted to the stage before its first measure', { plant: [P(PAINT, '        view = limits(world.extent, surface, character);', '        view = limits(world.extent, { width: 1, height: 1 }, character);')] }],
       ['a label appended after the render rather than inserted at its place', { plant: [P('js/floor3d/floor-labels.js', '                if (container.children[first + i] !== entry.element) {', '                if (false) {')] }],
+      ['an in-tray stood twice, at two levels', { plant: [P('js/floor/desk-layout.js', "        rect('prop', 'in_tray', R['in-tray'], { prop, asset: propAsset(prop), animation: null });", "        for (const p of [prop, 'tray-empty']) rect('prop', 'in_tray', R['in-tray'], { prop: p, asset: propAsset(p), animation: null });")] }],
       ['a kit file requested for every placement', { plant: [P('js/floor3d/furniture.js', '        if (!requests.has(file)) {', '        if (true) {')] }],
     ],
     async run(chrome, c) {

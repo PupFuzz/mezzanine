@@ -109,6 +109,9 @@ export const NOT_LISTED = Object.freeze({
     account_stuck: {
         reason: 'the padlock the drawing stands on the desk (§ 5.1); this row names the error itself in its label line',
     },
+    in_tray: {
+        reason: "the in-tray the drawing stands beside the desk (§ 5.1); this row prints the gauge's own percentage",
+    },
     act: {
         reason: 'the prop the drawing stands on the desk (§ 6.9); this row prints the step in words and marks a helper\'s call on its monitor line',
     },
