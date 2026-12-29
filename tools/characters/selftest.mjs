@@ -561,11 +561,11 @@ const posed = [...new Map([...Object.values(DESK), ...Object.values(PICTURE_OF_A
 const unmarked = posed.filter((d) => !C.EXPRESSIONS[C.expressionOf(d.pose, d.glyph)].marker);
 const walkBadPose = unmarked.filter(({ pose, glyph }) => {
   const p = C.poseFrames(ss, { pose, glyph, deskTop: DESK_TOP, clear: CLEAR }), expression = C.expressionOf(pose, glyph);
-  const walk = [0, 1, 2].map((phase) => C.frameDocument(C.seatKey(ss), { phase, expression }));
+  const walk = (pose === 'head-in-hands' ? [0] : [0, 1, 2]).map((phase) => C.frameDocument(C.seatKey(ss), { phase, expression }));
   return !(p.loopFrom === 0 && p.frames.join() === walk.join() && (expression !== 'neutral' || p.frames.join() === C.walkFrames(ss).join()));
 });
 check(unmarked.length > 0 && walkBadPose.length === 0,
-  `every unmarked pose (${unmarked.map((d) => `${d.pose}/${d.glyph} → ${C.expressionOf(d.pose, d.glyph)}`).join(', ')}) draws the walk in its expression, the neutral one the walk itself, { frames, loopFrom: 0 }${walkBadPose.length ? ` — not: ${walkBadPose.map((d) => d.pose).join(', ')}` : ''}`);
+  `every unmarked pose (${unmarked.map((d) => `${d.pose}/${d.glyph} → ${C.expressionOf(d.pose, d.glyph)}`).join(', ')}) draws the walk in its expression, the head in hands its still alone and the neutral one the walk itself, { frames, loopFrom: 0 }${walkBadPose.length ? ` — not: ${walkBadPose.map((d) => d.pose).join(', ')}` : ''}`);
 const faces = new Set(unmarked.filter((d) => C.expressionOf(d.pose, d.glyph) !== 'neutral').map((d) => C.poseFrames(ss, { pose: d.pose, glyph: d.glyph, deskTop: DESK_TOP, clear: CLEAR }).frames[0]));
 check(faces.size === new Set(unmarked.map((d) => C.expressionOf(d.pose, d.glyph)).filter((x) => x !== 'neutral')).size && ![...faces].includes(C.standingFrame(ss)),
   `each expressed pose draws its own face, none of them the neutral standing frame (${faces.size} distinct)`);

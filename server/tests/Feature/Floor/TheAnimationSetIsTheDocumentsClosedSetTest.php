@@ -95,7 +95,7 @@ class TheAnimationSetIsTheDocumentsClosedSetTest extends TestCase
     }
 
     /**
-     * § 6.1 rule 2, § 12's *Loop frame rate* row, and § 11's *states with no motion by design*:
+     * § 6.1 rule 2, § 12's *Loop frame rate* row, and § 11's *no state is without a loop by design*:
      * one fixed rate, and WHICH rows run at it read off each row's own Animation cell.
      */
     public function test_which_rows_loop_and_how_fast_is_derived_from_the_cells_the_module_carries(): void
@@ -121,10 +121,7 @@ class TheAnimationSetIsTheDocumentsClosedSetTest extends TestCase
                 "{$id}'s frame interval is not one frame per § 12's rate");
         }
 
-        // § 11 names the population in words — *the **one** state with no motion by design
-        // (`stalled` …)*, its count spelled as a word and its members in backticks — and it is those held
-        // rows that name no loop. Both halves are read, so neither the count nor the members can drift
-        // alone (card#12444 took `unknown` out of it: A9's marker pulses).
+        // § 11 says in words that *no state is without a loop by design*, and § 6.2's cells of the rows a state holds bear it out.
         $byState = $this->documentHeldByState();
         $motionless = array_keys(array_filter(
             $expected,
@@ -133,14 +130,9 @@ class TheAnimationSetIsTheDocumentsClosedSetTest extends TestCase
             ARRAY_FILTER_USE_BOTH,
         ));
 
-        $this->assertSame(1, preg_match('/the \*\*(one|two|three|four)\*\* states? with no motion by design \(((?:`[a-z_]+`(?:,? and |, )?)+)/', $this->floorMd(), $m),
-            '§ 11\'s sentence naming the states with no motion by design is not in the form this check reads');
-        $count = ['one' => 1, 'two' => 2, 'three' => 3, 'four' => 4][$m[1]];
-        preg_match_all('/`([a-z_]+)`/', $m[2], $members);
-        $this->assertCount($count, $members[1], "§ 11 counts {$m[1]} motionless state(s) and names a different number");
-        $this->assertCount($count, $motionless, "§ 11 says {$m[1]} held row(s) carry no motion by design and § 6.2's cells name a different number");
-        $this->assertSame(array_map(static fn (string $state): string => $byState[$state], $members[1]), $motionless,
-            '§ 11\'s motionless states are not the held rows whose § 6.2 cell names no loop');
+        $this->assertNotSame([], $byState, '§ 6.2 holds no row by a state — the check below reads nothing');
+        $this->assertStringContainsString('**no** state is without a loop by design', $this->floorMd(), '§ 11\'s sentence on the states with no loop is not in the form this check reads');
+        $this->assertSame([], $motionless, '§ 11 says no state is without a loop by design, and a held row\'s § 6.2 cell names none');
     }
 
     /**
@@ -168,7 +160,7 @@ class TheAnimationSetIsTheDocumentsClosedSetTest extends TestCase
                 "{$id} draws motion with § 7.3's treatment refusing it");
             // ⛔ WHETHER A HELD ROW MOVES IS ITS REDUCED CELL AND NOT ITS LOOP (card#7341 step 7).
             // § 6.4's reduced form REPLACES the motion, so a cell reading *identical* is a row with no
-            // motion to replace — § 11's *states with no motion by design*. ⛔ AND A `retired` ROW
+            // motion to replace. ⛔ AND A `retired` ROW
             // NEVER MOVES (card#12239): it has no form at all, so whatever its cells say it draws
             // nothing, and the set answers *no motion* for it in every state.
             $this->assertSame(

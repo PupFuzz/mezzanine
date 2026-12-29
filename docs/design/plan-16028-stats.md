@@ -1024,9 +1024,15 @@ request count, are what bound the work. And a `5m` request for a range whose
 five-minute rows have been purged (§ 4.6) is answered `422` with *detail before `<date>` is kept by
 the hour*, which the page turns into switching the step.
 
-Every `422` body carries `longer_step`: `true` for the two refusals above that are about the step, a
-range too long for it and five-minute detail no longer kept, and `false` for any other, such as an
-agent or a zone the server does not know. The page offers a longer step on `true` alone.
+Every `422` body carries two members that say which button of the page would be answered. At most one
+is `true`:
+
+- `longer_step` for the two refusals above that are about the step, a range too long for it and
+  five-minute detail no longer kept;
+- `every_agent` for `agents` naming one the reader may not see or the server does not know, or naming none.
+
+Both are `false` for any other, such as a zone the server does not know, and the page then shows the
+sentence with no button (§ 10.4).
 
 ---
 
@@ -1094,7 +1100,8 @@ before card#16106. It carries no date, because nothing on a site records when th
 
 Hovering or focusing a bucket shows its values in a readout above the chart; the readout is the one
 place a number is printed, so nothing is given only as a `title`. A tapped bucket stays in the readout
-until another is tapped.
+until another is tapped, or until a pen is held over another. What a mouse or a pen is only held over goes
+from the readout when it leaves the chart.
 
 ### 10.4 Empty and broken states
 
@@ -1104,7 +1111,7 @@ until another is tapped.
 | The view is before the first collected bucket | the hatched band, *not collected — counting began 14 Dec 09:00*, and a button *go to the start* |
 | The job has stopped | § 5.4's problem line, above the charts, in full, at every width |
 | A request fails | the charts keep what they last drew, dimmed, with *Could not load 14:00–16:00 — retry*; never a blank that reads as zero |
-| A request is refused | the server's sentence, and as a button the press that would work: the longer step where the range is refused for its step (§ 9.3), *show every agent* for any other refusal of a filtered view |
+| A request is refused | the server's sentence, and as a button the press that would work: the longer step where the range is refused for its step (§ 9.3), *show every agent* where the choice of agents is refused, and none for any other refusal |
 | Tokens not measured | the panel's sentence (§ 10.2, 5) |
 | An agent away for the whole view | its row in a drill-down reads *away* |
 | No agent present in a bucket (every machine off; this server down) | the lines are at zero there, with *no agent was reporting* in the readout |
@@ -1276,8 +1283,9 @@ faces, and the site's one stylesheet. No library, no font, nothing from another 
   ended is topped up to the whole screen. A stretch that has not come is a bare sheet,
   marked *fetching…* while a read is out for it. Nothing farther than two screens from the window is kept. A move that ends past
   what is held, or where the server refused or failed the read ahead, is read as a view of its own, so
-  a refusal shows § 10.4's line and its button. Where that read fails and what was read ahead then brings the
-  rest of the view, the view is drawn. A press on a button always reads again.
+  a refusal shows § 10.4's line and its button. Where that read fails and what was read ahead brings the
+  rest of the view, before it or after, the view is drawn. A press on a button always reads again, and the page
+  says so where that fails.
 - **A press ends when the pointer moves with no button held**, for the menu a Ctrl+click opens on a Mac can
   keep the event that would have ended it.
 - **The wheel** zooms by at most a notch (18 %) an event, and sideways it pans. At either end of the zoom,
@@ -1364,6 +1372,9 @@ Each new check is seen failing once on a planted defect before it is trusted.
 | A screen is ready each side, and none past the present | the reads the page makes after its start, a short drag and a long one | read on the right too; draw a view that is not held |
 | A move that ends where it began leaves the page as it was painted, and one that ends on a view never painted paints it | the page over a stand-in document: a drag there and back at rest, while the next view loads, over a view still loading, and after a failure | count a view as painted when it is asked for; forget that a failure dimmed the page |
 | A read ahead that ends after the view it reached has failed is drawn | the page over a stand-in document: a slow read ahead, a slide past it whose own read fails, then the read ahead ending with an answer, without one, and after another view was asked for | leave the chart as it was; draw the older view over the newer |
+| So is one whose own read fails after the read ahead, and a view read again that was all there still says that it failed | the page over a stand-in document: the same slide with the read ahead let in first, and a range pressed again | dim the whole view; draw it whether or not it lacked a bucket |
+| A button beside a refusal is one that would be answered | the server's refusals, each with what it says would help, and the page's buttons for each | offer every agent for any refusal of a filtered view |
+| A pen that only passes over a chart takes its readout with it, and what it tapped stays | the page over a stand-in document: a pen held over a bar and gone, and a tap whose pen rises over the same bar or over another | clear for a mouse alone; clear for every pen |
 | A press whose end the browser keeps does not outlast the pointer's next move | the page over a stand-in document: a press with no lift, a move with no button held, and a wheel, on the chart and on the strip | listen for the lift alone |
 | No two rows of a table read the same on the night the clocks go back | the page model's five-minute buckets in London and on Lord Howe Island | leave the offset out |
 | The card stands only over the chart its bar is on | a bar pressed while the next chart loads: the card is shut by the chart that lands | leave it open |

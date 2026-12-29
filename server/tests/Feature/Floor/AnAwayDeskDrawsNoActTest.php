@@ -6,14 +6,14 @@ use Tests\TestCase;
 
 /**
  * **What stands on a desk while its character is away** (`docs/design/FLOOR.md` § 5.1's *the pennant* and *the
- * padlock*, § 6.9): an away desk keeps what says its agent needs a person, moves nothing, and draws no work act.
+ * strap*, § 6.9): an away desk keeps what says its agent needs a person, moves nothing, and draws no work act.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ THE PENNANT IS THE SEAT'S, NOT THE CHARACTER'S. A seat that turns `blocked` while its walker is at the snack corner
  * stands the pennant for the whole walk home, and a seat that arrives `blocked` stands it while its walker is on its way in
  * from the elevator: still in both, because the held loop it waves on is the raised hand's, and nobody sits there to raise
- * one. The refresh that seats the walker draws the raised hand and the waving pennant together. The padlock of a seat stuck
- * on its account stands on the same terms, and never moves.
+ * one. The refresh that seats the walker draws the raised hand and the waving pennant together. The strap of a seat stuck
+ * on its account lies on the same terms: its star shines still over an empty chair, and twinkles on A8's loop once the character sits.
  *
  * ⛔ A WORK ACT IS THE CHARACTER'S. A working seat on its snack break draws an empty chair and nothing in the act slot, although
  * its command is still open on the wire: a pencil would write by itself.
@@ -101,8 +101,8 @@ class AnAwayDeskDrawsNoActTest extends TestCase
         $this->assertStandsThroughout($this->pennant($this->arrivingBlocked(), self::ARRIVAL, self::RETURNED));
     }
 
-    /** @return array{defects: list<string>, away: int, seated: int} as `pennant()`, of the padlock of a seat that arrives stuck */
-    private function padlock(array $result): array
+    /** @return array{defects: list<string>, away: int, seated: int} as `pennant()`, of the strap of a seat that arrives stuck */
+    private function strap(array $result): array
     {
         $defects = [];
         $away = $seated = 0;
@@ -114,26 +114,27 @@ class AnAwayDeskDrawsNoActTest extends TestCase
 
             $desk = $this->deskIn($r['frame'], self::ARRIVAL);
             $props = $this->attentionProps($desk);
-            in_array('character', $this->kinds($desk), true) ? $seated++ : $away++;
+            $sits = in_array('character', $this->kinds($desk), true);
+            $sits ? $seated++ : $away++;
 
-            if (array_column($props, 'prop') !== ['padlock'] || $props[0]['animation'] !== null) {
-                $defects[] = "at {$r['at']} ms the desk stuck on its account does not stand one still padlock";
+            if (array_column($props, 'prop') !== ['strap'] || ($sits ? [$props[0]['animation']['animation_id'], $props[0]['animation']['motion']] !== ['A8', true] : $props[0]['animation'] !== null)) {
+                $defects[] = "at {$r['at']} ms the desk stuck on its account wears no strap, or one that is ".($sits ? 'still beside its character' : 'moving over an empty chair');
             }
         }
 
         return ['defects' => $defects, 'away' => $away, 'seated' => $seated];
     }
 
-    public function test_green_a_seat_arriving_stuck_on_its_account_stands_its_padlock_while_its_walker_comes_in(): void
+    public function test_green_a_seat_arriving_stuck_on_its_account_is_strapped_shut_while_its_walker_comes_in(): void
     {
-        $this->assertStandsThroughout($this->padlock($this->arriving(self::STUCK)));
+        $this->assertStandsThroughout($this->strap($this->arriving(self::STUCK)));
     }
 
-    public function test_red_a_padlock_taken_from_the_held_rendering(): void
+    public function test_red_a_strap_taken_from_the_held_rendering(): void
     {
         $dir = $this->mutatedModules(['../floor/desk-layout.js', 'if (desk.account_stuck) {', "if (desk.account_stuck && desk.held?.animation_id === 'A8') {"]);
 
-        $this->assertNotSame([], $this->padlock($this->arriving(self::STUCK, $dir))['defects']);
+        $this->assertNotSame([], $this->strap($this->arriving(self::STUCK, $dir))['defects']);
     }
 
     /**

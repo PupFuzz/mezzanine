@@ -140,7 +140,7 @@ class TheDeskActsOutItsStepTest extends TestCase
             'a dispatch read as a tool' => ['work-act.js', ' || DISPATCH.includes(action.tool_name)', '', '[the dispatch call itself] acts "tool"'],
             'the still-open own command passed over' => ['work-act.js', 'return action === null || isHelperCall(action) || DISPATCH.includes(action.tool_name) ? null : action.tool_name;', 'return null;', '[a finished command beside its own still running] acts "delegate"'],
             'a waiting desk acts' => ['work-act.js', "if (seat.render_state !== 'working') {", 'if (false) {', '[waiting for a person over an open command] acts "run"'],
-            'the question card moves' => ['desk-render.js', "permitted && act !== 'question'", 'permitted', '[its newest command is an open AskUserQuestion] moves'],
+            'the question card moves' => ['desk-render.js', "act !== 'question' && (state", '(state', '[its newest command is an open AskUserQuestion] moves'],
             'an inherited name read as a tool' => ['work-act.js', 'Object.hasOwn(ACT_OF_TOOL, tool)', 'tool in ACT_OF_TOOL', '[its newest command is an open toString] acts "no act of the table"'],
             'the mark by scope alone' => ['desk-render.js', 'subagent_call: isHelperCall(action),', "subagent_call: action.agent_scope === 'subagent',", '[a helper\'s command, by its parent] the monitor'],
             'the mark by parent alone' => ['desk-render.js', 'subagent_call: isHelperCall(action),', 'subagent_call: (action.parent_call_id ?? null) !== null,', '[a helper\'s command, by its scope] the monitor'],

@@ -79,12 +79,8 @@ export const OLDEST_BADGE_SINCE = 'oldest badge since';
  * two more members). `null` is a state whose desk holds no render at all — § 7.1's Animation
  * column reads *none* for it.
  *
- * ⛔ WHICH OF THESE HOLDS MOTION IS NOT HERE. § 11's *states with no motion by design* are
- * `stalled` alone since card#12444 gave `unknown`'s marker the sleeper's pulse, and `wire/animation-set.js`
- * answers that from A8's own § 6.2 Animation cell — which names no loop where every other held row names a
- * 4 fps one — rather than
- * from a pair of ids kept beside this map, which is what this file held until card#7341 step 6
- * and what nothing re-derived from the document.
+ * ⛔ WHICH OF THESE HOLDS MOTION IS NOT HERE. `wire/animation-set.js` answers that from each row's own § 6.2 Animation
+ * cell, never from a list of ids kept beside this map.
  * `Tests\Feature\Floor\TheAnimationSetIsTheDocumentsClosedSetTest` re-derives this map itself
  * from § 6.2's held conditions.
  */
@@ -407,7 +403,11 @@ export function deskModel(seat, ages, facts = {}, options = {}) {
     // *busy* over an agent that is waiting.
     const act = character ? workAct(seat) : null;
     const picture = act === null ? desk : PICTURE_OF_ACT[act];
-    const held = heldId === null ? null : heldRendering(heldId, permitted && act !== 'question', options.reduce === true);
+    // § 5.1's strap: the seat is stuck on its account, whether or not its character is at the desk.
+    const accountStuck = !unconfirmed && isStuck(seat) && ACCOUNT_ERRORS.includes(seat.api_error_type);
+    // A stall moves nothing but the strap's star (A8), so one that stands no strap is still.
+    const moves = act !== 'question' && (state !== 'stalled' || accountStuck);
+    const held = heldId === null ? null : heldRendering(heldId, permitted && moves, options.reduce === true);
     const table = sideTable(seat, facts.slots ?? null);
     const gauge = contextGauge(seat.context ?? null, ages.context_age);
 
@@ -424,8 +424,7 @@ export function deskModel(seat, ages, facts = {}, options = {}) {
         unconfirmed,
         // § 5.1's pennant: the seat waits on a person, whether or not its character is at the desk (`awayDesk()` keeps it).
         asking: !unconfirmed && isAsking(seat),
-        // § 5.1's padlock: the seat is stuck on its account, whether or not its character is at the desk.
-        account_stuck: !unconfirmed && isStuck(seat) && ACCOUNT_ERRORS.includes(seat.api_error_type),
+        account_stuck: accountStuck,
         act,
         pose: picture.pose,
         glyph: recognised ? picture.glyph : `${UNRECOGNISED}: ${state}`,

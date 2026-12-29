@@ -1,10 +1,10 @@
 // THE STATS PAGE STARTED OVER A STAND-IN DOCUMENT — `stats/stats-page.js` as the page runs it, over the ids the served page
 // declares and a scripted server. argv[2]: the module directory, shipped or a mutated copy's. stdin:
 // `{"ids": [...], "hidden": [...], "box": <the furniture box>, "search": <the address's query>, "now": <ms>,
-//   "answers": [{"on": <text its URL holds>, "status": n, "body": {...}, "wait": <ms>, "hourly": <bool>}], "steps": [<step>]}`;
+//   "answers": [{"on": <text its URL holds>, "status": n, "body": {...}, "wait": <ms>, "gate": <name>, "hourly": <bool>}], "steps": [<step>]}`;
 // the last answer that matches a URL is given: an `hourly` one is its body over every hour the URL asks for, and any other
-// refuses a stretch its body has no bucket in. A step is `{"press": [<id>, <a button's words>|null]}`, `{"tick": <agent's name>}`,
-// `{"point": <x>, "on": <id>}` (no button held), `{"leave": "mouse"}`, `{"retry": <a smaller chart's title>}`, `{"tap": <x>, "kind": <"touch", or "pen">}`, `{"drag": [<x>, <to x>, ...], "on": <id>}`, `{"hold": [<x>, <to x>, ...], "on": <id>}` (a drag not let go), `{"menu": <x>, "button": <2, or 0 for a Ctrl+click>, "on": <id>}` (a press whose lift the menu it opens keeps), `{"wheel": {...}}` (a
+// refuses a stretch its body has no bucket in. One with a `gate` comes once a step `{"open": <its name>}` has let it. A step is `{"press": [<id>, <a button's words>|null]}`, `{"tick": <agent's name>}`,
+// `{"point": <x>, "on": <id>}` (no button held; `"kind"` as for a tap), `{"leave": <"mouse", or "pen">}`, `{"retry": <a smaller chart's title>}`, `{"tap": <x>, "kind": <"touch", or "pen">}`, `{"drag": [<x>, <to x>, ...], "on": <id>}`, `{"hold": [<x>, <to x>, ...], "on": <id>}` (a drag not let go), `{"menu": <x>, "button": <2, or 0 for a Ctrl+click>, "on": <id>}` (a press whose lift the menu it opens keeps), `{"wheel": {...}}` (a
 // `WheelEvent`'s members), `{"key": <a key, "Shift+" before it>}`, `{"card": <a key on the open card>}`, `{"row": <an agent's name on it>}`, `{"back": <query>}` or `{"answers": [...]}`, which puts more in front. A step that is also
 // `"soon"` is read, and followed by the next, while a waiting answer is still on its way, and one that is `"late"` waits for a slow one. stdout: a reading of the page
 // after its start and after each step: what each written element says while it shows, each smaller chart by its title, the addresses put in the bar, and
@@ -14,6 +14,8 @@ import { Element } from '../Floor/fake-floor-page.mjs';
 
 const { ids, hidden, box, search, now, answers, steps } = JSON.parse(readFileSync(0, 'utf8'));
 const classes = new Map();
+const gates = new Map();
+const gate = (name) => gates.get(name) ?? gates.set(name, Promise.withResolvers()).get(name);
 
 class Part extends Element {
     constructor(name) {
@@ -86,10 +88,14 @@ globalThis.window = {
     async fetch(url) {
         reads.push(url);
 
-        const { status, body, wait, hourly } = answers.findLast(({ on }) => url.includes(on));
+        const { status, body, wait, gate: shut, hourly } = answers.findLast(({ on }) => url.includes(on));
         const [from, to] = ['from', 'to'].map((end) => Date.parse(new URL(url, 'http://stats.test').searchParams.get(end)));
 
         await new Promise((resolve) => setTimeout(resolve, wait ?? 0));
+
+        if (shut !== undefined) {
+            await gate(shut).promise;
+        }
 
         if (status === 0) {
             throw new TypeError('Failed to fetch');
@@ -190,8 +196,8 @@ function click(button) {
 }
 
 /** A pointer moved over an element, which the window hears of after it. */
-function move(node, x, buttons) {
-    const event = node.fire('pointermove', x, 'mouse', { buttons });
+function move(node, x, buttons, kind) {
+    const event = node.fire('pointermove', x, kind, { buttons });
 
     listening.pointermove(event);
 }
@@ -212,7 +218,7 @@ const ACTS = {
         box.fire('change');
     },
     retry: (title) => cards().find((card) => card.attrs['aria-label'] === title).children[3].fire('click'),
-    point: (x, { on = 'stats-chart' }) => move(page.get(on), x, 0),
+    point: (x, { on = 'stats-chart', kind }) => move(page.get(on), x, 0, kind),
     leave: (kind) => page.get('stats-chart').fire('pointerleave', 0, kind),
     // What a browser sends for a finger put down and lifted, and for a pen on a screen that does not see one held over it.
     tap: (x, { kind = 'touch' }) => ['pointerdown', 'pointerup', 'pointerleave', 'click'].forEach((type) => page.get('stats-chart').fire(type, x, kind)),
@@ -238,6 +244,7 @@ const ACTS = {
     row: (name) => click(page.get('stats-drill-agents').children.map((item) => item.children[0]).find((button) => button.children[1].textContent === name)),
     back: (query) => { window.location.search = query; listening.popstate(); },
     answers: (more) => answers.push(...more),
+    open: (name) => gate(name).resolve(),
 };
 
 /** What a drag read before it was let go, or whether each turn of a wheel was taken from the page. */

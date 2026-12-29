@@ -32,6 +32,7 @@ const dayOf = (at) => `${at.weekday} ${at.day} ${at.month}`;
 
 /** How far a clock can be put back, in ms: an hour in most zones, half of one on Lord Howe Island, two at Troll in Antarctica. */
 const PUT_BACK = [60, 30, 120].map((minutes) => minutes * 60_000);
+const NEAR = Math.max(...PUT_BACK);
 
 /** An instant in words: *Sat 27 Dec, 14:00*. */
 export function instantWords(ms, zone) {
@@ -65,18 +66,33 @@ const timeWords = (ms, zone) => two(calendarParts(ms, zone));
 const readsTwice = (start, end, zone) => PUT_BACK.some((by) => [-by, by].some((off) => [start, end].every((ms) => timeWords(ms + off, zone) === timeWords(ms, zone))));
 
 /** The hours a bucket runs between, with their offset where another bucket has the same: *01:05 – 01:10 GMT+1*. */
-const hoursWords = (start, end, zone, changing) => `${endsWords([start, end], timeWords, '–', zone)}${changing && readsTwice(start, end, zone) ? ` ${zoneLabel(end, zone)}` : ''}`;
+function hoursWords(start, end, zone, change) {
+    // Only a time this near the change can be read twice, and asking costs more than the rest of the row's words.
+    const twice = change !== null && Math.abs(start - change) <= NEAR && readsTwice(start, end, zone);
 
-/** Whether the clocks change among these buckets, or near enough to them that one reads as an hour outside them does. */
-function clocksChange(buckets, zone) {
-    const [first, last] = [buckets[0], buckets.at(-1)].map(({ start }) => wireMs(start));
-    const near = Math.max(...PUT_BACK);
-
-    return zoneLabel(first - near, zone) !== zoneLabel(last + buckets.at(-1).ms + near, zone);
+    return `${endsWords([start, end], timeWords, '–', zone)}${twice ? ` ${zoneLabel(end, zone)}` : ''}`;
 }
 
-/** A bucket's own words, long for the readout and the table and short for under the chart. `changing` is `clocksChange()`'s, asked once a chart. */
-function bucketWords(bucket, step, zone, changing) {
+/** When the clocks change among these buckets, or near enough to them that one reads as an hour outside them does, or `null`. */
+function clockChange(buckets, zone) {
+    let [before, after] = [wireMs(buckets[0].start) - NEAR, wireMs(buckets.at(-1).start) + buckets.at(-1).ms + NEAR];
+    const offset = zoneLabel(before, zone);
+
+    if (zoneLabel(after, zone) === offset) {
+        return null;
+    }
+
+    while (after - before > 1) {
+        const middle = Math.floor((before + after) / 2);
+
+        [before, after] = zoneLabel(middle, zone) === offset ? [middle, after] : [before, middle];
+    }
+
+    return after;
+}
+
+/** A bucket's own words, long for the readout and the table and short for under the chart. `change` is `clockChange()`'s, asked once a chart. */
+function bucketWords(bucket, step, zone, change) {
     if (isCalendar(step)) {
         const at = calendarParts(wireMs(`${bucket.label_date}T00:00:00.000Z`), 'UTC');
 
@@ -93,7 +109,7 @@ function bucketWords(bucket, step, zone, changing) {
     const midnight = minutes < bucket.ms / 60_000;
 
     return {
-        when: `${dayOf(at)}, ${hoursWords(start, start + bucket.ms, zone, changing)}`,
+        when: `${dayOf(at)}, ${hoursWords(start, start + bucket.ms, zone, change)}`,
         label: midnight ? `${at.day} ${at.month}` : two(at),
         minutes,
     };
@@ -140,11 +156,11 @@ function noteOf(bucket, { through }, filtered) {
 /** The buckets, each with its figures — `null` where nothing was collected — and its words. */
 function bucketsOf(answer, collected, filtered, zone) {
     const { values } = answer.series[0];
-    const changing = clocksChange(answer.buckets, zone);
+    const change = clockChange(answer.buckets, zone);
 
     return answer.buckets.map((given, i) => {
         const start = wireMs(given.start);
-        const bucket = { ...bucketWords(given, answer.step, zone, changing), start, end: start + given.ms, ms: given.ms, collected_ms: given.collected_ms };
+        const bucket = { ...bucketWords(given, answer.step, zone, change), start, end: start + given.ms, ms: given.ms, collected_ms: given.collected_ms };
 
         if (given.collected_ms === 0) {
             const absent = absence(bucket, collected);

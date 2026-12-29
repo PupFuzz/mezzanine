@@ -64,7 +64,7 @@ trait DrivesTheScene
     }
 
     /**
-     * The shipped default's last scene with every live seat stuck on its account, so each of their desks stands a padlock.
+     * The shipped default's last scene with every live seat stuck on its account, so each of their desks wears the strap.
      *
      * @param  list<string>  $failed  the assets the painter reports failed
      * @return array<string, mixed>

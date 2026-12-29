@@ -128,7 +128,8 @@ export function sleepFrames(seatId, deskTop, clear, species) {
  * `EXPRESSIONS`, keyed by `expressionOf(pose, glyph)` — the question's `?`, the raised hand's `!`; card#12444) draws its
  * standing frame `SLEEP_LOOP + 1` times: document 0 the STILL, the marker at full brightness, the reduced-motion form,
  * and document n the marker lit at `markerLevel(n − 1)`, the z's pulse — `loopFrom` 1, nothing but the marker's
- * brightness changing. Every other pose draws the walk in its expression, `loopFrom` 0 (the held loop is the whole
+ * brightness changing. `head-in-hands` draws its still alone: A8's one moving part is its desk's strap (§ 6.2), and the
+ * character holds still beside it. Every other pose draws the walk in its expression, `loopFrom` 0 (the held loop is the whole
  * walk, frame 0 the static form); the walker's own frames (`walkFrames()`) stay neutral. `clear` is the floor's clear
  * rects, which the z's and the marker keep out of. `species` is the seat's delivered body (`standingFrame()`'s). The
  * one place a pose becomes a drawing: the painter asks, and decides nothing.
@@ -144,7 +145,8 @@ export function poseFrames(seatId, { pose, glyph = null, deskTop, clear, species
     const doc = (level) => frameDocument(key, { expression, level, clear, species });
     return { frames: [doc(3), ...Array.from({ length: SLEEP_LOOP }, (_, n) => doc(markerLevel(n)))], loopFrom: 1 };
   }
-  return { frames: [0, 1, 2].map((phase) => frameDocument(key, { phase, expression, species })), loopFrom: 0 };
+  const phases = pose === 'head-in-hands' ? [0] : [0, 1, 2];
+  return { frames: phases.map((phase) => frameDocument(key, { phase, expression, species })), loopFrom: 0 };
 }
 
 /**

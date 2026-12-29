@@ -145,7 +145,7 @@ final class SeriesQuery
         }
 
         return (is_string($given['agents']) ? $agents->refs(explode(',', $given['agents'])) : null)
-            ?? throw new StatsRefused('`agents` must be a comma-separated list of agents that `GET /api/stats/agents` lists.');
+            ?? throw new StatsRefused('`agents` must be a comma-separated list of agents that `GET /api/stats/agents` lists.', everyAgent: true);
     }
 
     /** The time `$length` after `$ms`, by the calendar. */

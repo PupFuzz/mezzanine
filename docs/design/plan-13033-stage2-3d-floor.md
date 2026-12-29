@@ -504,7 +504,7 @@ on a late resource and the frame count (§ 8 item 5). Built in slice 4 with the 
 | A5 tool-swap | edge | the screen texture cross-fades over 250 ms — two textures, opacity | no |
 | A6 idle | held | pose `asleep`: on its chair, slumped forward onto the desk or leaning back in the chair, the lean its own (§ 16.3); the three z's as **labels over the scene** (`CSS2DObject`s at `headClear()`'s point lifted by § 3.1's height rule), lit in turn as today's `sleepDocument` does — they are § 10.4 item 6's labels already | no |
 | A7 attention, A9 unknown | held | pose `raised-hand`; the marker a label over the scene with the sleeper's pulse | no |
-| A8 stalled | held | pose `head-in-hands`, static | no |
+| A8 stalled | held | pose `head-in-hands`, static; on a desk stuck on its account, the star on the strap's padlock label (`FLOOR.md` § 5.1) | no |
 | A10 intern-arrive / leave | edge | the chibi `walk` clip, the laptop fade a material opacity | no |
 | A11 badge-raise, A12 gauge | edge | labels — the facts card's badge fades in; the gauge is the drill-down's and the card's | no |
 | A13 retire | edge | the desk group removed | no |
@@ -753,7 +753,7 @@ over `SCALE` plus a line, and, being screen-space, facing the camera from every 
 standing on the same point — `FLOOR.md` § 12's *3-D thought plaques*), a **state chip**, the **facts card** (the plated facts the painter draws:
 label, currency, lag, gauge, badges, flag, quiet age — the same strings `desk-render.js` decides, the same
 `.visually-hidden` rule for culled ones), and the **bubble** (what the agent is working on, `task-bubble.js`'s lines), each at
-§ 3.1's `anchor3d` height (the bubble beside its sitter, over the status); **within one desk the labels' order is fixed — name, status, chip, facts, bubble, then the desk's props (`FLOOR.md` § 5.1: the pennant, the padlock, the in-tray) — and
+§ 3.1's `anchor3d` height (the bubble beside its sitter, over the status); **within one desk the labels' order is fixed — name, status, chip, facts, bubble, then the desk's props (`FLOOR.md` § 5.1: the pennant, the strap's padlock, the in-tray) — and
 the desks are in `readingOrder()`**, so the container's document order is that sequence per desk in that desk
 order, the status label second so a screen reader hears the desk's state right after its name; per floor the **notices** and the **overflow strip** as a flowed list under the stage (a
 strip is a list of desks without a slot; in 3-D they stand on a bench past the floor's front edge, as the 2-D strip

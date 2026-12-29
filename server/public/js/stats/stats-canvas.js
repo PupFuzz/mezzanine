@@ -3,6 +3,7 @@
  * what is read out, and what stands under a pointer. The main chart and every smaller one is drawn on it.
  */
 
+import { unpressed } from '../wire/camera-gestures.js';
 import { svgShape } from '../wire/svg-shape.js';
 
 /** @param {SVGElement} svg */
@@ -27,9 +28,10 @@ export function chartCanvas(svg) {
             }
         },
         /**
-         * Tells `point` what a pointer moves over or presses, as `at(x, y)` finds it in the drawing, and `null` once a mouse
+         * Tells `point` what a pointer moves over or presses, as `at(x, y)` finds it in the drawing, and `null` once it
          * has left; nothing of either while what was last told `stays()`. A finger leaves the moment it lifts, and so may a
-         * pen, and what it tapped is still being read.
+         * pen: what either tapped is still being read, and stays told unless a pen held over the drawing has gone on to
+         * something else.
          *
          * @returns {function(PointerEvent): *} what `at` finds under an event
          */
@@ -40,16 +42,29 @@ export function chartCanvas(svg) {
                 return at(event.clientX - left, event.clientY - top);
             };
 
-            for (const type of ['pointermove', 'pointerdown']) {
-                svg.addEventListener(type, (event) => {
-                    if (!stays()) {
-                        point(under(event));
-                    }
-                });
-            }
+            /** What was last pressed, while it is what was last told, or `null`. */
+            let tapped = null;
 
+            svg.addEventListener('pointerdown', (event) => {
+                tapped = under(event);
+
+                if (!stays()) {
+                    point(tapped);
+                }
+            });
+            svg.addEventListener('pointermove', (event) => {
+                if (stays()) {
+                    return;
+                }
+
+                const over = under(event);
+
+                tapped = unpressed(event) && over !== tapped ? null : over;
+                point(over);
+            });
             svg.addEventListener('pointerleave', ({ pointerType }) => {
-                if (pointerType === 'mouse' && !stays()) {
+                if (!stays() && (pointerType === 'mouse' || tapped === null)) {
+                    tapped = null;
                     point(null);
                 }
             });

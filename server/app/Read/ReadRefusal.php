@@ -3,6 +3,7 @@
 namespace App\Read;
 
 use App\Fold\Clock;
+use App\Stats\StatsRefused;
 use Illuminate\Http\JsonResponse;
 
 /**
@@ -122,13 +123,14 @@ final class ReadRefusal
     /**
      * A stats request outside its lists or limits (`docs/design/plan-16028-stats.md § 9.3`).
      *
-     * @param  string  $sentence  `App\Stats\StatsRefused`'s, which names what is allowed and repeats nothing the
-     *                            request said, so it cannot carry an agent's name here
-     * @param  bool  $longerStep  whether the range is refused for its step alone, so that the Stats page offers a longer one
+     * @param  StatsRefused  $e  its message names what is allowed and repeats nothing the request said, so it cannot
+     *                           carry an agent's name here; beside it goes which of the Stats page's buttons would help
      */
-    public static function badStatsQuery(string $sentence, bool $longerStep): self
+    public static function badStatsQuery(StatsRefused $e): self
     {
-        return new self('bad_stats_query', $sentence, JsonResponse::HTTP_UNPROCESSABLE_ENTITY, ['longer_step' => $longerStep]);
+        return new self('bad_stats_query', $e->getMessage(), JsonResponse::HTTP_UNPROCESSABLE_ENTITY, [
+            'longer_step' => $e->longerStep, 'every_agent' => $e->everyAgent,
+        ]);
     }
 
     public static function rateLimited(int $retryAfterS, int $limit, int $windowS): self
