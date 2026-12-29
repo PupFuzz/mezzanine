@@ -78,7 +78,7 @@ const PARTS = Object.freeze({
     // The board's inner rectangle, where the building line stands (§ 4.1).
     board_face: Object.freeze({ x: 308, y: 214, w: 488, h: 308 }),
     // The notice board's upright rectangle on the right wall's cork, where its notes stand (§ 4.1).
-    notice_face: Object.freeze({ x: 1196, y: 208, w: 234, h: 348 }),
+    notice_face: Object.freeze({ x: 1196, y: 181, w: 234, h: 410 }),
     // The elevator, right of the wall's centre: its sign, frame, call plate and mat — what the keyboard's focus on it
     // brings the camera to.
     elevator: Object.freeze({ x: 816, y: 386, w: 193, h: 294 }),
@@ -297,8 +297,8 @@ export function roomArt() {
     // The notice board on the right wall — a wooden frame round a cork face, its notes HTML — a plant in the back right
     // corner, a bench on the left wall.
     shapes.push(
-        shape('polygon', { points: onRightWall(1188, 1438, 48, 600), fill: INK.wood }),
-        shape('polygon', { points: onRightWall(1193, 1433, 57, 591), fill: INK.honey, class: 'lobby-cork' }),
+        shape('polygon', { points: onRightWall(1188, 1438, 12, 652), fill: INK.wood }),
+        shape('polygon', { points: onRightWall(1193, 1433, 21, 643), fill: INK.honey, class: 'lobby-cork' }),
         ...plant(1152, 679, 40),
         shape('polygon', { points: pts([60, 700], [230, 660], [230, 676], [60, 718]), fill: INK.slab }),
         shape('polygon', { points: pts([60, 718], [230, 676], [230, 690], [60, 732]), fill: INK.wood }),

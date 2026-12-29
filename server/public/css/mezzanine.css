@@ -1176,7 +1176,7 @@ main > section.lobby {
 /*
  * ── The lobby's notice board — paper notes, on the room's cork or under the room ──
  *
- * `docs/design/FLOOR.md` § 4.1. On the board a note is held to three lines, so five always fit the face: a longer one, which
+ * `docs/design/FLOOR.md` § 4.1. On the board a note is held to three lines, and the last 24 hours' to four, so six always fit the face: a longer one, which
  * takes a very long agent or floor name, ends in an ellipsis and keeps its whole sentence as its title.
  */
 .lobby #lobby-board:not(:has(li)) {
@@ -1225,6 +1225,10 @@ main > section.lobby {
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 3;
     overflow: hidden;
+}
+
+.lobby [data-home="board"] #lobby-notices > [data-note="last_day"] {
+    -webkit-line-clamp: 4;
 }
 
 /* ── The floor ───────────────────────────────────────────────────────────────────────────────── */

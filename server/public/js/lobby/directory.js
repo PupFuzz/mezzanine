@@ -92,7 +92,7 @@ export function boxStyles(rect, text) {
 export const BOARD_FACE = Object.freeze({ w: 24, h: 15 });
 
 /** § 12's *Notice board dock width*: the notice board's least face, as `BOARD_FACE` is the building line's. */
-export const NOTICE_FACE = Object.freeze({ w: 16, h: 23 });
+export const NOTICE_FACE = Object.freeze({ w: 16, h: 28 });
 
 /** The room's two boards, each the member of `lobbyScene()` its box stands at and the least face it is read at. */
 export const LINE_BOARD = Object.freeze({ rect: 'board_face', least: BOARD_FACE });

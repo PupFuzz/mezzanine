@@ -798,14 +798,14 @@ change of `render_state`.
 
 ### 6.4 A later slice: the last 24 hours
 
-A read-only `GET /api/fleet/headlines`, answering over the trailing 24 hours (a window, not *today*, so no
+**Built** (`FLOOR.md § 13` row 143; the body is `FLEET-STATE.md § 8.2.5`'s). A read-only `GET /api/fleet/headlines`, answering over the trailing 24 hours (a window, not *today*, so no
 time zone enters):
 
 - **turns finished**, in total and for the seat with the most: rows of `seat_state_transitions`
   (`FLEET-STATE.md § 5`) with `from_render_state = 'working'`, `to_render_state = 'idle'` and `at` in the
   window, grouped by seat. This count includes the sweeper's late closes that the floor's burst leaves out
-  ([§ 4.7](#47-a-turn-finishes--the-burst-a27)); the table has no column to tell them apart, and the
-  note says *about*;
+  ([§ 4.7](#47-a-turn-finishes--the-burst-a27)), which the table marks `cause: orphan_timeout`: each is a turn that did
+  finish, counted at the hour the sweeper reached it, and the note says *about*;
 - **requests a person answered**: `attention_requests` rows resolved in the window whose `resolution` is
   `granted`, `denied` or `human_input`. The other five values (`session_ended`, `timeout`, `server_ceiling`,
   `seat_left_live`, `seat_activity`) are a request ending without an answer and are not counted;
@@ -826,8 +826,8 @@ the column the query ranges over: `seat_state_transitions` has `ix_purge (at)` a
 `ix_purge (resolved_at)` (both in `§ 5`'s DDL). The non-goal *"no roll-up table and no trend history"*
 stands. It asks the reporter for nothing. The lobby fetches it on load and every five minutes.
 
-Not verified, and gating this slice: the row volume a 24-hour range reads on the live store, and the query's
-time there. The slice's builder measures both before the endpoint ships and states them in the change's note.
+The row volume a 24-hour range reads on the live store and the query's time there gated this slice. Both were measured
+before the endpoint was built and are in `FLEET-STATE.md § 8.2.5`: 3,810 rows in 9 ms.
 Wording is the owner's ([decision 8](#14-decisions-only-the-product-owner-can-make)): the honest noun is
 *turns*, not *tasks*.
 
@@ -1287,7 +1287,7 @@ pull request is open second rebases; the practical plan's § 14 holds the table 
 | 8 | Wall-screen mode | the practical half's shell, roster and lobby health line (its 2, 4 and 7) merged | **after them** |
 | 9 | The lobby notice board | the practical half's lobby building line and health line (its 7) and its lobby directory beside the room (its 8), both merged | **after its 7 and its 8.** The owner has chosen the directory beside the room, so its 8 is built; the notice board is placed on the room that pull request leaves and shares `lobby/directory.js`'s docking entry with it |
 | 10 | Lobby walkers, A28. **Built** | 9 | parallel |
-| 11 | `GET /api/fleet/headlines` and the board's 24-hour note | 9; the measurements in [§ 6.4](#64-a-later-slice-the-last-24-hours) | parallel |
+| 11 | `GET /api/fleet/headlines` and the board's 24-hour note. **Built** | 9; the measurements in [§ 6.4](#64-a-later-slice-the-last-24-hours) | parallel |
 | 12 | The pet, A29 | 4 | parallel |
 | 13 | The padlock on an account stall | `wire/needs-person.js`, which is merged; the `act-prop` rect, which it adds to `deskRects()` if 1 has not (the slot is free on a `stalled` desk: an act is drawn only on a `working` one). **Not pull request 1** (below) | not parallel with 1, 4 or 7: it edits `floor/desk-layout.js`, `desk/desk-render.js`, `floor/scene.js` and `floor/painter.js` with them, and needs the same desk-prop plumbing. Whichever is open second rebases |
 | 14 | The snack-corner chat | — | parallel |
@@ -1486,7 +1486,7 @@ These are behaviours the design has, stated so they are not a surprise. None is 
   check the other's from its own side: the key-set test holds the act table to the bubble's tools, and the module is one file both import. What neither can check alone is that
   a new prop, pennant or lobby walker does not overlap the other half's name tags or summary; that is a
   screenshot of both together before either is released.
-- **The headlines endpoint** would declare its window as trailing 24 hours of server clock; the lobby cannot
+- **The headlines endpoint** declares its window as trailing 24 hours of server clock; the lobby cannot
   check that and labels the note *the last 24 hours* on the server's word.
 
 ---

@@ -7,6 +7,7 @@ use App\Fold\StateRecompute;
 use App\Http\Controllers\Concerns\ServesAClosedRead;
 use App\Ingest\Counters;
 use App\Read\FleetHealth;
+use App\Read\Headlines;
 use App\Read\IdleHorizon;
 use App\Read\ReadRefusal;
 use App\Read\SeatIdentity;
@@ -23,7 +24,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 /**
- * `docs/design/FLEET-STATE.md § 8.2`'s four REST endpoints.
+ * `docs/design/FLEET-STATE.md § 8.2`'s fleet REST endpoints.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ EVERY STORE FAILURE ON THIS SURFACE IS A `503`, AND NEVER A `200` WITH LESS FLEET.
@@ -181,6 +182,15 @@ class FleetController extends Controller
         });
     }
 
+    /** § 8.2.5: the trailing 24 hours in aggregate, for the lobby's notice board. */
+    public function headlines(): JsonResponse
+    {
+        return $this->serve(fn () => [
+            'api_version' => Snapshot::API_VERSION,
+            'server_time' => $this->serverTime(),
+        ] + Headlines::build($this->nowMs()));
+    }
+
     /** § 8.2: "fleet-level health only, NO SEAT DATA … plus the fleet-scoped counters". */
     public function health(): JsonResponse
     {
@@ -206,7 +216,7 @@ class FleetController extends Controller
     /**
      * § 8.5's `feed_gap_detected`, counted from `?resync_from=` and from nothing else.
      *
-     * "The read plane is four `GET`s and a server→client feed; there is no client→server channel
+     * "The read plane is `GET`s and a server→client feed; there is no client→server channel
      * on this surface and this document does not add one … A resync `GET` is otherwise
      * byte-identical to an ordinary drill-down fetch, so WITHOUT THE PARAMETER THE SERVER CANNOT
      * TELL A GAP FROM A PANEL BEING OPENED — and a counter nothing can increment is a counter
