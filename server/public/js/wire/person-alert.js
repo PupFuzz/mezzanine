@@ -6,7 +6,7 @@
  * was cut off arrives in a snapshot and in no delta. What rings is a member of *who needs a person* this tab has not seen.
  */
 
-import { countShown, isAsking } from './needs-person.js';
+import { countShown, isAsking, neededSince } from './needs-person.js';
 import { sayIn } from './page-element.js';
 import { keyOf } from './seat-key.js';
 
@@ -24,11 +24,7 @@ const NOTE_S = 0.4;
 
 /** One member per seat of `attentionNow().needing`, in its order: the seat and the start of its wait, so its next wait is another member. */
 export function needingSet(needing) {
-    return needing.map((seat) => {
-        const since = isAsking(seat) ? seat.blocked_since : seat.stalled_since;
-
-        return `${keyOf(seat)}|${since}`;
-    });
+    return needing.map((seat) => `${keyOf(seat)}|${neededSince(seat)}`);
 }
 
 export function unseen(set, seen) {

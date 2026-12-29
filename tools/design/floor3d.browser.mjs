@@ -1207,9 +1207,9 @@ const ROWS = {
     plants: [
       ['the stop condition dropped', { plant: [P(LOOP, '        if (raf !== null || next === 0) {', '        if (true) {')] }],
       ['the restart on a late resource dropped', { plant: [P(PAINT, "                ready: () => {\n                    onTerm(furnitureGroup, 'furniture');\n                    standShade();\n                    wake();", "                ready: () => {\n                    onTerm(furnitureGroup, 'furniture');\n                    standShade();")] }],
-      ['the controls\' change not wired to the loop', { plant: [P(PAINT, "    controls.addEventListener('change', wake);", '')] }],
+      ['the controls\' change not wired to the loop', { plant: [P(PAINT, '        turned = true;\n        wake();', '        turned = true;')] }],
       ['the held loop\'s step sleep dropped (a frame each display refresh)', { plant: [P(LOOP, '            timer = window.setTimeout(() => {\n                timer = null;\n                wake();\n            }, next);', '            schedule();')] }],
-      ['the fish never placed on a frame', { plant: [P(PAINT, 'transients.place(now), swimStep(now)]', 'transients.place(now)]')] }],
+      ['the fish never placed on a frame', { plant: [P(PAINT, 'transients.place(now), labels?.step(now - paintAt) ?? null, swimStep(now)]', 'transients.place(now), labels?.step(now - paintAt) ?? null]')] }],
       ['the fish swimming under reduced motion', { plant: [P('js/floor3d/furniture.js', '} else if (p.swim !== undefined && !reduce) {', '} else if (p.swim !== undefined) {')] }],
       ['a settling frame queuing its successor past the one pending frame (two chains, doubling each tick)', { plant: [P(LOOP, '        if (raf !== null || next === 0) {\n            schedule();', '        if (raf !== null || next === 0) {\n            raf = window.requestAnimationFrame(frame);')] }],
     ],
