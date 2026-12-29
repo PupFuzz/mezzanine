@@ -10,7 +10,7 @@ use Tests\Support\DrivesAHelper;
 /**
  * AT-D2-36 — a helper is on the floor for as long as it is heard from (`docs/design/FLEET-STATE.md` § 4.6,
  * § 4.7): each command it starts renews its dispatch call's ceiling, and 60 minutes after the last one the sweep
- * closes the call.
+ * closes the call. `AHelperTheServerLetGoComesBackTest` has what its next command does then.
  *
  * The server clock starts at 12:00:00. The agent reports every minute throughout, so no helper here leaves because
  * its agent went away; `Tests\Feature\Stats\StatsCollectionTest` has that one.
@@ -59,35 +59,20 @@ class AHelperStaysForAsLongAsItIsHeardFromTest extends SweepTestCase
         $this->assertSame('2026-08-26 13:30:00.000', $this->dispatch($helper)->closed_received_at);
     }
 
-    public function test_a_ceiling_that_passed_before_the_command_arrived_is_not_renewed(): void
+    public function test_a_command_renews_a_call_whose_ceiling_has_passed_and_no_sweep_has_closed(): void
     {
         $helper = $this->startHelper();
 
-        for ($i = 0; $i < 61; $i++) {              // no sweep runs, so the call is still open at the end
+        for ($i = 0; $i < 61; $i++) {              // no sweep runs, so the floor has the helper throughout
             $this->advanceServerClock(60);
             $this->deliverAndFoldNow($this->heartbeats(1));
         }
 
+        $this->assertSame('2026-08-26 13:00:00.000', $this->dispatch($helper)->orphan_due_at, 'the control: it has passed');
         $this->deliverAndFoldNow($this->command($helper));
 
-        $this->assertNull($this->dispatch($helper)->closed_at, 'the control: the call is open');
-        $this->assertSame('2026-08-26 13:00:00.000', $this->dispatch($helper)->orphan_due_at);
-    }
-
-    public function test_a_rebuild_gives_a_helper_that_worked_again_the_ceiling_it_left_at(): void
-    {
-        $helper = $this->startHelper();
-        $this->workFor(10, $helper);
-        $this->minutes(61);
-        $this->assertSame('orphan_timeout', $this->dispatch($helper)->abort_reason);
-
-        $this->workFor(180, $helper);
-        $this->deliverAndFoldNow($this->stopHelper($helper));
-        $this->assertSame('2026-08-26 13:10:00.000', $this->dispatch($helper)->orphan_due_at, 'live');
-
-        $this->artisan('mezzanine:rebuild', ['--seat' => self::SEAT])->assertSuccessful();
-
-        $this->assertSame('2026-08-26 13:10:00.000', $this->dispatch($helper)->orphan_due_at, 'rebuilt');
+        $this->assertSame([null, '2026-08-26 14:01:00.000'], [$this->dispatch($helper)->closed_at, $this->dispatch($helper)->orphan_due_at]);
+        $this->assertSame(0, DB::table('helper_returns')->count(), 'it was never away');
     }
 
     public function test_a_command_that_arrives_after_the_stop_changes_nothing(): void
@@ -135,21 +120,6 @@ class AHelperStaysForAsLongAsItIsHeardFromTest extends SweepTestCase
         $this->workFor(120, $revived, fn (int $minute) => $this->assertNull($this->dispatch($revived)->closed_at, "closed at minute {$minute}"));
 
         $this->assertSame($stopped, $this->leaving($first));
-    }
-
-    /** `$minutes` minutes of a helper that starts a command every ten; `$each` runs at the end of each minute. */
-    private function workFor(int $minutes, string $helper, ?\Closure $each = null, ?string $sessionId = null): void
-    {
-        for ($i = 1; $i <= $minutes; $i++) {
-            $this->minutes(1);
-            $i % 10 === 0 && $this->deliverAndFoldNow($this->command($helper, $sessionId));
-            $each === null || $each($i);
-        }
-    }
-
-    private function dispatch(string $call): object
-    {
-        return DB::table('calls')->where('seat_ref', $this->seatRef)->where('call_id', $call)->first();
     }
 
     /** @return array<string, mixed> the call's ceiling and everything its close wrote */

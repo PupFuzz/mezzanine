@@ -72,8 +72,8 @@ final class InternSpecies
      * Every dispatch call with no `intern_species` row, in `calls.id` order: an OPEN one is allocated by the rules
      * over the characters the store holds — the rows this run wrote before it included, since they are this
      * transaction's own; a CLOSED one is given the first species of its key's preference order that is not its
-     * seat's. A closed call holds no species in the population, and is drawn only if a rebuild reopens it (a
-     * sweeper-closed call, until it is closed again — § 6.6), which is why it is given rule 0's answer rather than none.
+     * seat's. A closed call holds no species in the population, and is drawn only if a rebuild (§ 6.6) or its helper's
+     * next command (§ 6.5) reopens it, which is why it is given rule 0's answer rather than none.
      *
      * @return array{open: list<array{seat_id: string, call_id: string, species: string}>, closed: int}
      */

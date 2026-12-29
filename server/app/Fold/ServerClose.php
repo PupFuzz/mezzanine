@@ -6,14 +6,20 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
- * The one write-site for a call the SERVER closes, with no `tool.end` behind it. Each caller records its
- * own counters and the `call_closed_by_wire` predicate.
+ * The one write-site for a call the SERVER closes, with no `tool.end` behind it, and for undoing such a close.
+ * Each caller of `calls()` records its own counters and the `call_closed_by_wire` predicate.
  *
  * The call's `applied_*` triple is left alone: it orders the seat's own events, and this close is an
  * inference the seat's late `tool.end` may still override (D1 § 12.5).
  */
 final class ServerClose
 {
+    /**
+     * The `close_source` of each close the server makes with nothing from the seat behind it. A helper's next
+     * command undoes one. `server_session_close` is not here: it follows a `session.end` the seat sent.
+     */
+    public const GUESSES = ['server_orphan', 'server_offline'];
+
     /**
      * @param  Collection<int, int>  $ids  `calls.id` of the open calls to close
      * @param  string  $closedAt  the seat's clock where an event closed the call, the server's where
@@ -33,6 +39,19 @@ final class ServerClose
             'outcome' => 'aborted',
             'abort_reason' => $abortReason,
             'close_source' => $closeSource,
+        ]);
+    }
+
+    /** Put back what `calls()` wrote, so the row is an open call again, with a ceiling of its own. */
+    public static function reopen(int $id, string $orphanDueAt): void
+    {
+        DB::table('calls')->where('id', $id)->update([
+            'closed_at' => null,
+            'closed_received_at' => null,
+            'outcome' => null,
+            'abort_reason' => null,
+            'close_source' => 'post_tool_use',   // the column's default, which an open row holds
+            'orphan_due_at' => $orphanDueAt,
         ]);
     }
 }

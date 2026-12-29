@@ -67,6 +67,29 @@ final class Spans
     }
 
     /**
+     * One span less each of `$gaps`. A gap that ends before it starts is empty and takes nothing away.
+     *
+     * @param  list<array{int, int}>  $gaps  in order of their end
+     * @return list<array{int, int}>
+     */
+    public static function less(int $from, int $to, array $gaps): array
+    {
+        $out = [];
+
+        foreach ([...$gaps, [$to, $to]] as [$start, $end]) {
+            $start = min($start, $to);
+
+            if ($from < $start) {
+                $out[] = [$from, $start];
+            }
+
+            $from = max($from, $start, $end);
+        }
+
+        return $out;
+    }
+
+    /**
      * How much of one span falls in each `$size` ms bucket it touches.
      *
      * @return iterable<int, int> bucket start => ms

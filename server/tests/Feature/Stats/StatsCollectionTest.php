@@ -172,50 +172,109 @@ class StatsCollectionTest extends SweepTestCase
         $this->assertEveryPathHolds(3 * 3_600_000);
     }
 
-    public function test_a_helper_that_works_again_after_its_ceiling_counts_to_the_ceiling_by_every_path(): void
+    public function test_a_helper_that_comes_back_after_its_ceiling_counts_for_the_time_the_floor_had_it_by_every_path(): void
     {
         $helper = $this->startHelper();
         $this->workAndCollect($helper, 10);
-
-        for ($i = 0; $i < 61; $i++) {
-            $this->minutes(1);
-            $i % 5 === 0 && $this->collect();
-        }
-
+        $this->silentAndCollect(61);
         $this->assertSame('server_orphan', $this->callRow()->close_source, 'the sweep closed it at the ceiling');
-        $this->workAndCollect($helper, 180);
+        $this->deliverAndFoldNow($this->command($helper));
+        $this->workAndCollect($helper, 170);
         $this->deliverAndFoldNow($this->stopHelper($helper));
         $this->minutes(6);
 
-        // Ten minutes of work, then the sixty the floor waits for a helper that says nothing.
-        $this->assertEveryPathHolds(70 * 60_000);
+        // Ten minutes of work, the sixty the floor waits for a helper that says nothing, and 170 from its return.
+        $this->assertEveryPathHolds((10 + 60 + 170) * 60_000);
     }
 
-    public function test_a_helper_that_works_on_after_an_early_close_counts_to_that_close_by_every_path(): void
+    public function test_a_helper_that_comes_back_after_an_early_close_counts_for_the_time_the_floor_had_it_by_every_path(): void
     {
         $helper = $this->startHelper();
         $this->minutes(2);
-
-        for ($i = 0; $i < 16; $i++) {
-            $this->advanceServerClock(60);
-            $this->sweep();
-            $i % 5 === 0 && $this->collect();
-        }
-
+        $this->agentQuietAndCollect(16);
         $this->assertSame('server_offline', $this->callRow()->close_source);
         $this->assertSame('2026-08-26 13:00:00.000', $this->callRow()->orphan_due_at);
 
-        // The agent is back, and its helper starts commands while the ceiling of the closed call is still to come.
+        // Its first command arrives ten minutes after its agent did, inside the ceiling of the closed call.
         $this->workAndCollect($helper, 30);
         $this->deliverAndFoldNow($this->stopHelper($helper));
-        $this->assertSame('2026-08-26 13:00:00.000', $this->callRow()->orphan_due_at, 'a closed call is not renewed');
+        $this->assertSame('2026-08-26 13:48:00.000', $this->callRow()->orphan_due_at, 'live');
         $this->minutes(6);
 
-        $this->assertEveryPathHolds(420_000);
+        // To five minutes after its agent's last batch, when the agent left the figures; then 12:28 to 12:48.
+        $this->assertEveryPathHolds((7 + 20) * 60_000);
+        $this->assertSame('2026-08-26 13:48:00.000', $this->callRow()->orphan_due_at, 'rebuilt');
+    }
 
-        // A rebuild replays no early close (FLEET-STATE.md § 6.6), so there the commands find the call open. The last
-        // was received at 12:48. The figures stand all the same: the early close is a bound of its own.
-        $this->assertSame('2026-08-26 13:48:00.000', $this->callRow()->orphan_due_at, 'a rebuilt call is renewed');
+    public function test_a_helper_that_leaves_and_comes_back_twice_is_not_counted_while_it_was_away_by_every_path(): void
+    {
+        $helper = $this->startHelper();
+        $this->silentAndCollect(65);
+        $this->deliverAndFoldNow($this->command($helper));
+        $this->silentAndCollect(65);
+        $this->deliverAndFoldNow($this->command($helper));
+        $this->workAndCollect($helper, 5);
+        $this->deliverAndFoldNow($this->stopHelper($helper));
+        $this->minutes(6);
+
+        $this->assertSame(2, DB::table('helper_returns')->count());
+        $this->assertEveryPathHolds((60 + 60 + 5) * 60_000);
+    }
+
+    public function test_a_helper_that_comes_back_after_its_session_went_silent_counts_by_every_path(): void
+    {
+        $helper = $this->startHelper();
+        $this->workAndCollect($helper, 10);
+        $this->silentAndCollect(90);
+        $this->deliverAndFoldNow([$this->sessionEnd('inferred_silence')]);
+        $this->silentAndCollect(5);
+        $this->deliverAndFoldNow($this->command($helper));
+        $this->workAndCollect($helper, 10);
+        $this->deliverAndFoldNow($this->stopHelper($helper));
+        $this->minutes(6);
+
+        $this->assertEveryPathHolds((10 + 60 + 10) * 60_000);
+    }
+
+    /**
+     * The fold stops before a helper's command, and its agent then goes quiet: the sweep, which runs, drops the
+     * helper after the command was received. The floor gets it back when the fold does, not at that receipt.
+     */
+    public function test_a_command_that_waited_for_the_fold_through_an_early_close_counts_from_the_fold_by_every_path(): void
+    {
+        $helper = $this->startHelper();
+        $this->minutes(2);
+        $this->deliver($this->command($helper), age: false);
+        $this->agentQuietAndCollect(17);
+        $this->assertSame(['server_offline', null], [$this->callRow()->close_source, DB::table('calls')->where('parent_call_id', $helper)->value('id')], 'closed, with the command not folded');
+
+        $this->fold();
+        $this->workAndCollect($helper, 10);
+        $this->deliverAndFoldNow($this->stopHelper($helper));
+        $this->minutes(6);
+
+        $away = DB::table('helper_returns')->sole();
+        $this->assertSame(['2026-08-26 12:18:00.000', '2026-08-26 12:19:00.000'], [$away->left_at, $away->returned_at]);
+        // As the early close above, then from its agent's first batch at 12:20 to the stop at 12:29.
+        $this->assertEveryPathHolds((7 + 9) * 60_000);
+    }
+
+    /** `$minutes` minutes of an agent that reports and a helper that starts nothing, with the scheduled runs. */
+    private function silentAndCollect(int $minutes): void
+    {
+        for ($i = 1; $i <= $minutes; $i++) {
+            $this->minutes(1);
+            $i % 5 === 0 && $this->collect();
+        }
+    }
+
+    /** `$minutes` minutes with nothing from the agent and the server up, with the scheduled runs. */
+    private function agentQuietAndCollect(int $minutes): void
+    {
+        for ($i = 1; $i <= $minutes; $i++) {
+            $this->silence(1);
+            $i % 5 === 0 && $this->collect();
+        }
     }
 
     /** `$minutes` minutes of a helper at work, with the scheduled runs. */

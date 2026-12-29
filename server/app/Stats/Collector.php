@@ -30,9 +30,9 @@ final class Collector
     /**
      * How far before a stretch its sources reach: the early close (`offline_quiesce`) of a helper whose
      * ceiling is still to come when the stretch starts. The sweep writes that close after the helper's last
-     * command, and a closed call's ceiling is not renewed, so outside a rebuild (FLEET-STATE.md § 6.7) the
-     * ceiling is less than one dispatch ceiling after the close. The purge keeps this much behind the
-     * collected position (`App\Sweep\Purge`).
+     * command, and a helper that has started another since is not bounded by it (`helpers()`), so outside a
+     * rebuild (FLEET-STATE.md § 6.7) the ceiling is less than one dispatch ceiling after the close. The purge
+     * keeps this much behind the collected position (`App\Sweep\Purge`).
      */
     public const LOOKBACK_MS = Projector::ORPHAN_DISPATCH_MS;
 
@@ -265,12 +265,13 @@ final class Collector
     }
 
     /**
-     * When the floor had each helper: from its call's open to the earliest of its close, its ceiling, and
-     * its agent's first early close (`offline_quiesce`) after the open. The ceiling and the early close are
-     * asked for beside the close because a stop that arrives later moves `closed_received_at` past them,
-     * and the floor had already dropped the helper by then.
+     * When the floor had each helper: from its call's open to when it last left, less each absence it came back
+     * from. It left at the earliest of its close, its ceiling, and its agent's first early close
+     * (`offline_quiesce`) after it was last put on the floor. The ceiling and the early close are asked for
+     * beside the close because a stop that arrives later moves `closed_received_at` past them, and the floor
+     * had already dropped the helper by then.
      *
-     * @return array<int, list<array{int, int, string|null}>> seat_ref => [opened, left, type]
+     * @return array<int, list<array{int, int, string|null}>> seat_ref => [from, to, type]
      */
     private function helpers(int $fromMs, int $toMs): array
     {
@@ -282,7 +283,7 @@ final class Collector
             ->where(fn ($q) => $q->whereNull('closed_received_at')->orWhere('closed_received_at', '>', $from))
             ->where('orphan_due_at', '>', $from)
             ->where('opened_received_at', '<', Clock::fromMs($toMs))
-            ->get(['seat_ref', 'subagent_type', 'opened_received_at', 'closed_received_at', 'orphan_due_at']);
+            ->get(['seat_ref', 'call_id', 'subagent_type', 'opened_received_at', 'closed_received_at', 'orphan_due_at']);
 
         if ($calls->isEmpty()) {
             return [];
@@ -292,11 +293,16 @@ final class Collector
             ->where('at', '>=', $calls->min('opened_received_at'))->where('at', '<', Clock::fromMs($toMs))
             ->orderBy('at')->get(['seat_ref', 'at'])->groupBy('seat_ref');
 
+        $returns = DB::table('helper_returns')
+            ->where('returned_at', '>', $calls->min('opened_received_at'))->where('left_at', '<', Clock::fromMs($toMs))
+            ->orderBy('returned_at')->get()->groupBy(['seat_ref', 'call_id']);
+
         $helpers = [];
 
         foreach ($calls as $call) {
-            $opened = Clock::toMs($call->opened_received_at);
-            $early = $quiesced->get($call->seat_ref)?->first(fn (object $row): bool => $row->at >= $call->opened_received_at);
+            $absences = $returns->get($call->seat_ref)?->get($call->call_id) ?? collect();
+            $since = $absences->last()->returned_at ?? $call->opened_received_at;
+            $early = $quiesced->get($call->seat_ref)?->first(fn (object $row): bool => $row->at >= $since);
 
             // An open call has no close, and most calls no early close: a null is not a time.
             $left = min(
@@ -305,7 +311,11 @@ final class Collector
                 Clock::toMs($early?->at) ?? PHP_INT_MAX,
             );
 
-            $helpers[(int) $call->seat_ref][] = [$opened, min($left, $toMs), $call->subagent_type];
+            $away = $absences->map(fn (object $row): array => [Clock::toMs($row->left_at), Clock::toMs($row->returned_at)])->all();
+
+            foreach (Spans::less(Clock::toMs($call->opened_received_at), min($left, $toMs), $away) as [$there, $gone]) {
+                $helpers[(int) $call->seat_ref][] = [$there, $gone, $call->subagent_type];
+            }
         }
 
         return $helpers;
