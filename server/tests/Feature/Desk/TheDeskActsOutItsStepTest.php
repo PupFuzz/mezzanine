@@ -137,7 +137,7 @@ class TheDeskActsOutItsStepTest extends TestCase
             'a finished step answers its tool' => ['work-act.js', 'if (seat.step?.open === true) {', 'if ((seat.step ?? null) !== null) {', '[a finished command beside its own still running] acts "read"'],
             'a helper\'s call read as the agent\'s own' => ['work-act.js', 'action === null || isHelperCall(action) || DISPATCH', 'action === null || DISPATCH', '[a helper\'s command, by its scope] acts "run"'],
             'a dispatch read as a tool' => ['work-act.js', ' || DISPATCH.includes(action.tool_name)', '', '[the dispatch call itself] acts "tool"'],
-            'the still-open own command passed over' => ['work-act.js', "return action === null || isHelperCall(action) || DISPATCH.includes(action.tool_name) ? null : action.tool_name;", 'return null;', '[a finished command beside its own still running] acts "delegate"'],
+            'the still-open own command passed over' => ['work-act.js', 'return action === null || isHelperCall(action) || DISPATCH.includes(action.tool_name) ? null : action.tool_name;', 'return null;', '[a finished command beside its own still running] acts "delegate"'],
             'a waiting desk acts' => ['work-act.js', "if (seat.render_state !== 'working') {", 'if (false) {', '[waiting for a person over an open command] acts "run"'],
             'the question card moves' => ['desk-render.js', "permitted && act !== 'question'", 'permitted', '[its newest command is an open AskUserQuestion] moves'],
             'an inherited name read as a tool' => ['work-act.js', 'Object.hasOwn(ACT_OF_TOOL, tool)', 'tool in ACT_OF_TOOL', '[its newest command is an open toString] acts'],

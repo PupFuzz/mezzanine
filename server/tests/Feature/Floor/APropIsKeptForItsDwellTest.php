@@ -104,7 +104,7 @@ class APropIsKeptForItsDwellTest extends TestCase
         $defects = [];
 
         foreach ($this->drawn($result) as $r) {
-            $held = array_values(array_filter($rows, static fn (array $row): bool => $row['at'] - $rows[0]['at'] <= $r['at']));
+            $held = array_values(array_filter($rows, static fn (array $row): bool => $r['at'] >= $row['at'] - $rows[0]['at']));
             $row = end($held)['animation_id'];
             $sitter = array_values(array_filter($this->deskIn($r['frame'], self::PM)['elements'], static fn (array $e): bool => $e['kind'] === 'character'))[0];
 
