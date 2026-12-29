@@ -33,6 +33,9 @@ class TheLobbyIsADrawnRoomTest extends TestCase
 
     private const PROBE = __DIR__.'/lobby-room-probe.mjs';
 
+    /** @var array{0: int, 1: int} § 12's *Notice board dock width*, read by `dockBound()` */
+    private array $noticeFace;
+
     // ── GREEN — the room ─────────────────────────────────────────────────────────────────────
 
     public function test_green_the_room_is_drawn_from_nothing_and_its_only_words_are_the_signs(): void
@@ -105,6 +108,28 @@ class TheLobbyIsADrawnRoomTest extends TestCase
         $this->assertSame([], $this->dockDefects($this->dockRun()));
     }
 
+    /** The notices placed by the line's bound, never going back to their own place, or off the notice board's rect. */
+    public function test_red_each_defect_of_the_notices_place(): void
+    {
+        foreach ([
+            "the notices held to the line's bound" => ['NOTICE_FACE = Object.freeze({ w: 16, h: 23 })', 'NOTICE_FACE = BOARD_FACE'],
+            "the notices on the line's board" => ["rect: 'notice_face'", "rect: 'board_face'"],
+            'a box sent back to another place' => ['column.insertBefore(box, next);', 'column.insertBefore(box, column.firstElementChild);'],
+            'a box moved on every render' => ['if (box.parentElement !== (onBoard ? layer : column)) {', 'if (true) {'],
+        ] as $what => [$from, $to]) {
+            $dir = $this->mutatedModules(['../lobby/directory.js', $from, $to]);
+            $this->assertNotSame([], $this->dockDefects($this->dockRun(dirname($dir))), "RED ({$what}) did not bite");
+        }
+    }
+
+    /** The notes' rectangle clear of the cork's slanted edges. */
+    public function test_red_a_rectangle_off_the_cork(): void
+    {
+        $dir = $this->mutatedModules(['../lobby/building-scene.js', 'notice_face: Object.freeze({ x: 1196, y: 208,', 'notice_face: Object.freeze({ x: 1196, y: 190,']);
+
+        $this->assertNotSame([], $this->roomDefects($this->paint([], [], dirname($dir))['room'], dirname($dir)));
+    }
+
     /**
      * § 4.1: the lobby page sets no text size of its own — no second stylesheet, no style block or attribute sizing text,
      * and on the page chrome sheet no text size on the root, the body, `*` or a tag `directory.js` builds, and none with
@@ -166,6 +191,10 @@ class TheLobbyIsADrawnRoomTest extends TestCase
      */
     private function dockBound(): array
     {
+        $this->assertSame(1, preg_match('/^\| \*\*Notice board dock width\*\* \| the notice board\'s text, on the terms of the row above, on a face of at least \*\*(\d+) em\*\* wide and \*\*(\d+) em\*\* tall/m', $this->floorMd(), $n),
+            '§ 12 carries no *Notice board dock width* row in the form this test reads');
+        $this->noticeFace = [(int) $n[1], (int) $n[2]];
+
         $this->assertSame(1, preg_match('/^\| \*\*Board dock width\*\* \| the board\'s text at the page\'s own size on a fitted face of at least \*\*(\d+) em\*\* wide and \*\*(\d+) em\*\* tall, and shrunk to fit a smaller face down to \*\*([\d.]+)\*\* of the page\'s text size/m', $this->floorMd(), $m),
             '§ 12 carries no *Board dock width* row in the form this test reads');
 
@@ -173,16 +202,16 @@ class TheLobbyIsADrawnRoomTest extends TestCase
     }
 
     /**
-     * The board's text share § 12's row owes over a surface — this test's own derivation, from the scene the probe reads:
-     * `1` where the face at the room's fit holds the board face, the share at which it does otherwise.
+     * A board's text share § 12's row owes over a surface — this test's own derivation, from the scene the probe reads:
+     * `1` where the rect at the room's fit holds the board's least face, the share at which it does otherwise.
      *
      * @param  array{width: float|int, height: float|int}  $surface
      */
-    private static function owedText(array $surface, float $rem, array $scene, int $bw, int $bh): float
+    private static function owedText(array $surface, float $rem, array $scene, int $bw, int $bh, string $rect = 'board_face'): float
     {
         $zoom = min($surface['width'] / $scene['extent']['w'], $surface['height'] / $scene['extent']['h']);
 
-        return min(1.0, $scene['board_face']['w'] * $zoom / ($bw * $rem), $scene['board_face']['h'] * $zoom / ($bh * $rem));
+        return min(1.0, $scene[$rect]['w'] * $zoom / ($bw * $rem), $scene[$rect]['h'] * $zoom / ($bh * $rem));
     }
 
     /**
@@ -191,7 +220,7 @@ class TheLobbyIsADrawnRoomTest extends TestCase
      * lot — and the predicate at faces a pixel either side of each figure of the bound and of the board face, and at windows
      * a viewer has.
      */
-    private function dockRun(): array
+    private function dockRun(?string $jsRoot = null): array
     {
         [$bw, $bh, $floor] = $this->dockBound();
         // The room's extent and the board face's rect, the probe's own (`lobbyScene()`), so the faces are drawn at the bound.
@@ -226,7 +255,19 @@ class TheLobbyIsADrawnRoomTest extends TestCase
             ['why' => '899 × 1,000, one column whose board could be read', ...$window(899, 1000), 'owed' => 'dock'],
             ['why' => '390 × 844, a phone', ...$window(390, 844), 'owed' => 'dock'],
         ];
+        // The notice board is smaller, so its bound is a wider window's; the width at which its rect just reaches the floor,
+        // the surface a pixel either side of it, and the windows a viewer has.
+        [$nw, $nh] = $this->noticeFace;
+        $at = max($floor * $nw * 16 / $scene['notice_face']['w'], $floor * $nh * 16 / $scene['notice_face']['h']) * $ew;
+        array_push($faces, ...array_map(static fn (array $f): array => ['board' => 'notices'] + $f, [
+            ['why' => 'just wide enough for the notes', ...$face($at + 1, 2000), 'owed' => 'board'],
+            ['why' => 'just too narrow for the notes', ...$face($at - 1, 2000), 'owed' => 'dock'],
+            ['why' => '1,920 × 1,080, the notes', ...$window(1920, 1080), 'owed' => 'board'],
+            ['why' => '1,440 × 900, the notes', ...$window(1440, 900), 'owed' => 'dock'],
+            ['why' => '899 × 1,000, the notes', ...$window(899, 1000), 'owed' => 'dock'],
+        ]));
         $desk = $window(1440, 900);
+        $wide = $window(1920, 1080);
         $steps = [
             ['drawn' => false, ...$desk, 'via' => 'place', 'owed' => 'flow'],
             ['drawn' => true, ...$desk, 'via' => 'place', 'owed' => 'board'],
@@ -240,11 +281,15 @@ class TheLobbyIsADrawnRoomTest extends TestCase
             [...$desk, 'rem' => 18, 'via' => 'text', 'owed' => 'board', 'still' => true],
             [...$desk, 'rem' => 40, 'via' => 'text', 'owed' => 'dock'],
             [...$desk, 'via' => 'text', 'owed' => 'board'],
+            [...$wide, 'via' => 'resize', 'owed' => 'board', 'notices' => 'board'],
+            [...$wide, 'via' => 'place', 'drawn' => true, 'owed' => 'board', 'notices' => 'board', 'still' => true],
+            [...$desk, 'via' => 'resize', 'owed' => 'board', 'notices' => 'dock'],
+            [...$wide, 'via' => 'resize', 'owed' => 'board', 'notices' => 'board'],
             ['drawn' => false, ...$window(390, 844), 'via' => 'place', 'owed' => 'flow'],
         ];
         $payload = escapeshellarg((string) json_encode(['dock' => $steps, 'dock_faces' => $faces]));
         $out = [];
-        exec('echo '.$payload.' | node '.escapeshellarg(self::PROBE).' 2>&1', $out, $rc);
+        exec('echo '.$payload.' | node '.escapeshellarg(self::PROBE).($jsRoot === null ? '' : ' --js '.escapeshellarg($jsRoot)).' 2>&1', $out, $rc);
         $this->assertSame(0, $rc, "the room probe failed:\n".implode("\n", $out));
 
         return json_decode(implode("\n", $out), true)['dock'] + ['bound_read' => [$bw, $bh, $floor], 'scene' => $scene];
@@ -267,8 +312,16 @@ class TheLobbyIsADrawnRoomTest extends TestCase
             $defects[] = 'the entry asks '.json_encode($dock['media']).', and the sheet puts the directory beside the room at another width';
         }
 
+        [$nw, $nh] = $this->noticeFace;
+
+        if (($dock['bound']['notice_face'] ?? null) !== ['w' => $nw, 'h' => $nh]) {
+            $defects[] = 'the notices\' bound is not § 12\'s *Notice board dock width*: '.json_encode($dock['bound']);
+        }
+
         foreach ($dock['predicate'] as $f) {
-            $owedText = self::owedText($f['surface'], (float) $f['rem'], $dock['scene'], $bw, $bh);
+            $owedText = ($f['board'] ?? 'line') === 'notices'
+                ? self::owedText($f['surface'], (float) $f['rem'], $dock['scene'], $nw, $nh, 'notice_face')
+                : self::owedText($f['surface'], (float) $f['rem'], $dock['scene'], $bw, $bh);
 
             if ($f['home'] !== $f['owed']) {
                 $defects[] = "the face {$f['why']} ".json_encode($f['surface'])." at a {$f['rem']} px rem is `{$f['home']}`, not `{$f['owed']}`";
@@ -298,45 +351,64 @@ class TheLobbyIsADrawnRoomTest extends TestCase
         foreach ($dock['steps'] as $i => $s) {
             $owed = $s['step']['owed'];
             $at = "step {$i} ({$s['step']['via']} at ".json_encode($s['step']['surface']).", rem {$s['step']['rem']})";
-            $parent = $owed === 'board' ? 'layer' : 'page';
 
-            if ($s['entry_home'] !== $owed || $s['data_home'] !== $owed) {
-                $defects[] = "{$at}: the building line is `{$s['data_home']}` (the entry says {$s['entry_home']}), not `{$owed}`";
-            }
-
-            if ($s['stands'] !== $parent || ($parent === 'page' && ! $s['first'])) {
-                $defects[] = "{$at}: the building line stands in the {$s['stands']}, not in the {$parent}".($parent === 'page' ? ', first in the room\'s column' : '');
-            }
-
-            if (str_contains((string) $s['face_transform'], 'var(--lobby-scale') !== ($owed === 'board')) {
-                $defects[] = "{$at}: the face's counter-scale is ".json_encode($s['face_transform']).' — set on the board and unset everywhere else';
-            }
-
-            // On the board the face is its box over the text share, counter-scaled and then scaled by the share.
-            if ($owed === 'board') {
-                $text = self::owedText($s['step']['surface'], (float) $s['step']['rem'], $dock['scene'], $bw, $bh);
-
-                $rect = $dock['scene']['board_face'];
-                $read = preg_match('/^scale\(var\(--lobby-scale, 1\)\) scale\(([\d.e-]+)\)$/', (string) $s['face_transform'], $t) === 1
-                    && preg_match('/^calc\(([\d.e-]+)px \* var\(--lobby-zoom, 1\)\)$/', (string) $s['face_size'][0], $w) === 1
-                    && preg_match('/^calc\(([\d.e-]+)px \* var\(--lobby-zoom, 1\)\)$/', (string) $s['face_size'][1], $h) === 1;
-
-                if (! $read || abs((float) $t[1] - $text) > 1e-9 || abs((float) $w[1] * $text - $rect['w']) > 1e-6 || abs((float) $h[1] * $text - $rect['h']) > 1e-6) {
-                    $defects[] = "{$at}: the building line's face is ".json_encode([$s['face_transform'], $s['face_size']])." — not its box over the text share {$text}, scaled by it";
-                }
-
-                if ($text < $floor) {
-                    $defects[] = "{$at}: the board's text is at {$text} of the page's size, under the floor {$floor}";
-                }
-            }
+            // The notices stand on their board only where a step says so, dock beside a line that does not flow, and flow with it.
+            array_push($defects,
+                ...$this->boxDefects("{$at}: the building line", $s['line'], $s['step'], $owed, 'board_face', [$bw, $bh], $dock),
+                ...$this->boxDefects("{$at}: the notices", $s['notices'], $s['step'], $s['step']['notices'] ?? ($owed === 'flow' ? 'flow' : 'dock'), 'notice_face', [$nw, $nh], $dock));
 
             if ($s['touch_action'] !== ($owed === 'board' ? 'none' : 'auto')) {
-                $defects[] = "{$at}: the surface's touch-action is ".json_encode($s['touch_action']).' — `none` on the board alone, `auto` everywhere else';
+                $defects[] = "{$at}: the surface's touch-action is ".json_encode($s['touch_action']).' — `none` with a box on its board alone, `auto` everywhere else';
             }
 
             if (($s['step']['still'] ?? false) && $s['moves'] !== 0) {
-                $defects[] = "{$at}: a placing that kept the home moved the line {$s['moves']} time(s) — a render moves nothing";
+                $defects[] = "{$at}: a placing that kept the homes moved a box {$s['moves']} time(s) — a render moves nothing";
             }
+        }
+
+        return $defects;
+    }
+
+    /**
+     * One box after one step: its home, its place, and its face — on its board, its rect over the text share, counter-scaled
+     * and then scaled by the share, never under the floor; unstyled everywhere else.
+     *
+     * @param  array{0: int, 1: int}  $least
+     * @return list<string>
+     */
+    private function boxDefects(string $what, array $box, array $step, string $owed, string $rectName, array $least, array $dock): array
+    {
+        $defects = [];
+        $parent = $owed === 'board' ? 'layer' : 'page';
+
+        if ($box['data_home'] !== $owed) {
+            $defects[] = "{$what} is `{$box['data_home']}`, not `{$owed}`";
+        }
+
+        if ($box['stands'] !== $parent || ($parent === 'page' && ! $box['in_place'])) {
+            $defects[] = "{$what} stands in the {$box['stands']}, not in the {$parent}".($parent === 'page' ? ', at its own place in the room\'s column' : '');
+        }
+
+        if (str_contains((string) $box['face_transform'], 'var(--lobby-scale') !== ($owed === 'board')) {
+            $defects[] = "{$what}'s counter-scale is ".json_encode($box['face_transform']).' — set on the board and unset everywhere else';
+        }
+
+        if ($owed !== 'board') {
+            return $defects;
+        }
+
+        $text = self::owedText($step['surface'], (float) $step['rem'], $dock['scene'], $least[0], $least[1], $rectName);
+        $rect = $dock['scene'][$rectName];
+        $read = preg_match('/^scale\(var\(--lobby-scale, 1\)\) scale\(([\d.e-]+)\)$/', (string) $box['face_transform'], $t) === 1
+            && preg_match('/^calc\(([\d.e-]+)px \* var\(--lobby-zoom, 1\)\)$/', (string) $box['face_size'][0], $w) === 1
+            && preg_match('/^calc\(([\d.e-]+)px \* var\(--lobby-zoom, 1\)\)$/', (string) $box['face_size'][1], $h) === 1;
+
+        if (! $read || abs((float) $t[1] - $text) > 1e-9 || abs((float) $w[1] * $text - $rect['w']) > 1e-6 || abs((float) $h[1] * $text - $rect['h']) > 1e-6) {
+            $defects[] = "{$what}'s face is ".json_encode([$box['face_transform'], $box['face_size']])." — not its box over the text share {$text}, scaled by it";
+        }
+
+        if ($text < $dock['bound_read'][2]) {
+            $defects[] = "{$what}'s text is at {$text} of the page's size, under the floor {$dock['bound_read'][2]}";
         }
 
         return $defects;
@@ -393,6 +465,17 @@ class TheLobbyIsADrawnRoomTest extends TestCase
 
         if (! ($s['board']['x'] + $s['board']['w'] <= $room['room']['w'] / 2 + 100 && $s['elevator']['x'] > $room['room']['w'] / 2)) {
             $defects[] = 'the board is not left of the elevator, or the elevator not right of the wall\'s centre';
+        }
+
+        // The notes' rectangle is inside the cork, whose top and bottom slope on the wall's perspective.
+        [[$x0, $t0], [$x1, $t1], [, $b1], [, $b0]] = $room['cork'];
+        $on = static fn (float $x, float $a, float $b): float => $a + ($b - $a) * ($x - $x0) / ($x1 - $x0);
+        $n = $s['notice_face'];
+
+        foreach ([$n['x'], $n['x'] + $n['w']] as $x) {
+            if ($x < $x0 || $x > $x1 || $n['y'] < $on($x, $t0, $t1) || $on($x, $b0, $b1) < $n['y'] + $n['h']) {
+                $defects[] = "the notes' rectangle leaves the cork at x {$x}";
+            }
         }
 
         return $defects;

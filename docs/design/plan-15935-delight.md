@@ -796,10 +796,10 @@ board never says *all quiet*, for the plaque's own reason (`FLOOR.md § 4.1`'s a
   the drawing — a room drawn too small for text — the notice board docks with them, under the room.
 - **The room is narrower than it is today.** Beside the directory it takes 1.15 parts of the page's width to
   the directory's 0.85, and under 900 px the page is one column: the building line, the room, then the
-  plaques (the practical half's § 9.3). The notice board's text scales with the room. **Not measured:** the
-  size of a note's text on the narrower room at 1,400 px, or how wide a window must be before the entry
-  stops docking it; the builder measures both on the lobby the directory pull request leaves, and the board's
-  rect is fixed then.
+  plaques (the practical half's § 9.3). The notice board's text scales with the room. **Measured on the
+  lobby the directory pull request left:** the notes stand on the board from about 1,675 px of window, at 11 px
+  of text at 1,920 px wide; at 1,400 px the entry docks them under the room at the page's own size. The rect and
+  the bound are `FLOOR.md § 12`'s *Notice board dock width*.
 - It does not move; it re-renders when the held seats change. While the feed is not live the board says
   *not live* in place of its notes, as the practical half's count does.
 
@@ -1793,7 +1793,6 @@ errors), `act-rate.mjs` against a stand-in server.
   a dispatch launched in the background stays open until its helper stops was read (the reporter's
   `asyncLaunch()` branch in its `PostToolUse` handling), and so was the server's 60-minute close; the
   second sample counts how often a helper outlasts it, on one seat.
-- The notice board's rect and text size on the narrower room the directory pull request leaves.
 
 - The mockup was checked to be self-contained (no script, no external reference), each inline SVG parses as
   XML, and it was rendered once in a headless browser to a still picture, where the review's two layout

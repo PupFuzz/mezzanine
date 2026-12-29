@@ -388,6 +388,27 @@ const DELTA_ROWS = Object.freeze([
     Object.freeze({ id: 'A24', changed: 'subagents', fires: flipped }),
 ]);
 
+/** Whether the client applied this journal entry as a `seat.delta`: § 6.5, nothing else is an event. */
+const appliedDelta = (entry) => entry.t === 'seat.delta' && entry.outcome === 'applied';
+
+const fires = (row, entry) => entry.changed.includes(row.changed) && row.fires(entry.before, entry.after);
+
+/** Whether the delta-driven row `id` fires on a journal entry (`FleetClient#takeWire()`). */
+export function deltaFires(id, entry) {
+    return appliedDelta(entry) && fires(DELTA_ROWS.find((row) => row.id === id), entry);
+}
+
+/**
+ * Whether a journal entry is an agent's turn ending with the agent then idle. `activity` is asked for beside
+ * `render_state` because the server also reaches idle minutes after a turn, by closing a call left open, and that delta
+ * carries no activity.
+ */
+export function turnFinished(entry) {
+    return appliedDelta(entry) && entry.changed.includes('render_state') && entry.changed.includes('activity')
+        && entry.before.render_state === 'working' && entry.after.render_state === 'idle'
+        && entry.after.activity?.last_kind === 'turn.end';
+}
+
 /** The `changed[]` member each delta-driven row is gated on — read by the closed-set assertions. */
 export const DELTA_ROW_DRIVERS = Object.freeze(Object.fromEntries(DELTA_ROWS.map((r) => [r.id, r.changed])));
 
@@ -508,14 +529,12 @@ export class AnimationSet {
             // per-seat fetch animates NOTHING, and neither does a delta it buffered or discarded
             // — nor any message it did not apply, which is where a `room.map` falls (§ 2.5: "a
             // map is a layout act and not a fleet event, so no § 6.2 row fires").
-            if (entry.t !== 'seat.delta' || entry.outcome !== 'applied') {
+            if (!appliedDelta(entry)) {
                 continue;
             }
 
-            const changed = new Set(entry.changed);
-
             for (const row of DELTA_ROWS) {
-                if (changed.has(row.changed) && row.fires(entry.before, entry.after)) {
+                if (fires(row, entry)) {
                     this.#edge(row.id, entry.state_version, entry.install_id, entry.seat_id, at);
                 }
             }

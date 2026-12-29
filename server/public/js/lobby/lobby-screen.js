@@ -23,8 +23,9 @@
  * asks for it, once; a `building.layout` the stream delivers re-fetches it (§ 2.5); a `room.map` is not the lobby's,
  * because a plaque draws no room interior (§ 4.1, D2 § 8.7).
  *
- * ⛔ THE JOURNAL IS DRAINED HERE, on every render. The lobby reads its `building.layout` entries, and its
- * `feed.heartbeat` and `feed.established` entries for the sky — and nothing else on this screen animates.
+ * ⛔ THE JOURNAL IS DRAINED HERE, on every render. The lobby reads its `building.layout` entries, its `feed.heartbeat` and
+ * `feed.established` entries for the sky, and its applied `seat.delta`s for the count the notice board says
+ * (`narrated()`) — and nothing but the sky animates on this screen.
  *
  * ⭐ THE ROOM's ONE WINDOW CARRIES § 6.2 A17's SKY, ON A17's DRIVER (§ 4.1). Its value is the floor's own —
  * `floor/floor-layout.js`'s `RoomClock`, which sets the phase on a delivered `feed.heartbeat` or the feed's
@@ -58,7 +59,7 @@
  */
 
 import { Building } from '../wire/building.js';
-import { AnimationSet } from '../wire/animation-set.js';
+import { AnimationSet, deltaFires, turnFinished } from '../wire/animation-set.js';
 import { correctedNowMs } from '../wire/duration.js';
 import { RoomClock } from '../floor/floor-layout.js';
 import { createCamera, fit, focusOn, frameOn, glideMs, heldCameraActs, unframe, within } from '../wire/camera.js';
@@ -80,6 +81,23 @@ export function endsRide(frame) {
     return (frame.failure?.sign_in ?? null) !== null;
 }
 
+/** What this page has seen happen since it loaded, at the browser's own time `sinceMs` (§ 5.5). */
+export function openNarration(sinceMs) {
+    return { since_ms: sinceMs, turns: 0, arrived: 0, left: 0 };
+}
+
+/** `narration` with the deltas of one drained journal counted in: a turn finished, an agent arrived (A1), one left (A2). */
+export function narrated(narration, journal) {
+    const count = (happened) => journal.filter(happened).length;
+
+    return {
+        ...narration,
+        turns: narration.turns + count(turnFinished),
+        arrived: narration.arrived + count((entry) => deltaFires('A1', entry)),
+        left: narration.left + count((entry) => deltaFires('A2', entry)),
+    };
+}
+
 export class LobbyScreen {
     #client;
 
@@ -92,6 +110,9 @@ export class LobbyScreen {
 
     /** The animation set, drawing A17 alone (`edgeRows`): the lobby's one § 6.2 row. */
     #set;
+
+    /** What this page has seen happen since it loaded (§ 5.5), for the notice board's last note. */
+    #narration;
 
     /**
      * Whether the layout request (§ 4.4) has been made — after the first applied snapshot — since the
@@ -131,6 +152,7 @@ export class LobbyScreen {
         this.#building = building;
         this.#clock = clock;
         this.#camera = createCamera(options.surface);
+        this.#narration = openNarration(clock.now());
         this.#reduce = options.reduce === true;
         this.#room = new RoomClock(clock, options.local_time);
         this.#set = new AnimationSet(log, { reduce: this.#reduce, edgeRows: ['A17'] });
@@ -184,6 +206,7 @@ export class LobbyScreen {
 
         // § 6.2 A17 over the drained journal — the floor's driver and the floor's firing, read at draw time as the
         // floor reads them (`floor-screen.js`'s `#drawFrame`).
+        this.#narration = narrated(this.#narration, journal);
         this.#room.take(journal);
         this.#set.edges(journal, correctedNowMs(this.#client.clockOffsetMs, this.#clock.now()));
 
@@ -242,6 +265,7 @@ export class LobbyScreen {
             strip: statusStrip(feed, client.fleet),
             failure: failureRender(client.feed),
             event_log: client.eventLog,
+            narration: this.#narration,
         };
 
         // The ride's end rule (§ 4.5): a frame that ends a ride carries none.
