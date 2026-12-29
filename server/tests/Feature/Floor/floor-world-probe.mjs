@@ -1045,7 +1045,7 @@ for (const { run, i, scene } of scenes) {
                 legs.birds.push(`${at} ${fx.animation_id} at its flight's middle is ${JSON.stringify(mid)} — not flying above the chord between its ends (${chord})`);
             }
 
-            if (W.birdAt(e, (fx.wait_frames + fx.span_frames) * ms + 1) !== null) {
+            if (W.birdAt(e, fx.span_frames * ms + 1) !== null) {
                 legs.birds.push(`${at} ${fx.animation_id} is still drawn after its last part`);
             }
         } else if (fx.still_frames > 0) {

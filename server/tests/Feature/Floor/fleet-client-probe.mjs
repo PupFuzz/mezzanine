@@ -110,6 +110,11 @@
  *                                               //  layout request is still in flight — its
  *                                               //  ResizeObserver, the stream's events and the art's
  *                                               //  answer each ask for a render (`floor/main.js`)
+ *      "floor_tick": true                       // with a `floor`: the page's 1 s tick over it — `advance()`, then
+ *                                               //  `sceneView()` — whose own reads are not recorded; what
+ *                                               //  `advance()` paints is, under `walk end`
+ *      "walk_end_late_ms": N                    // with a `floor`: every end timer fires N ms after the
+ *                                               //  instant it was set for, as a busy tab's does
  *      "reduce":     true                       // § 6.4's `prefers-reduced-motion: reduce`, as a
  *                                               //  page reads it — every § 6.2 row draws its
  *                                               //  reduced-motion form and logs `motion: false`
@@ -674,7 +679,7 @@ async function replay(scenario) {
             // label — a paint-only refresh the screen draws through the same callback as `walk end`,
             // which the loop below never follows with a render.
             timers: {
-                after: (ms, fire) => schedule(now + ms, 'walk end', () => {
+                after: (ms, fire) => schedule(now + ms + (scenario.walk_end_late_ms ?? 0), 'walk end', () => {
                     fire();
 
                     return 'refreshed';
@@ -687,6 +692,16 @@ async function replay(scenario) {
                     }
                 },
             },
+        });
+    }
+
+    // The floor's 1 s tick (`floor/floor-page.js`'s ticker), in the page's order.
+    if (screen !== null && scenario.floor_tick === true) {
+        startAgeTicker(screen.desks, clock, timersImpl, (readouts) => {
+            const desks = screen.desks.view(readouts);
+
+            screen.advance();
+            screen.sceneView(desks);
         });
     }
 

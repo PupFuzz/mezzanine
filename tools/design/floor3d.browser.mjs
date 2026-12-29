@@ -1867,6 +1867,7 @@ const ROWS = {
     base: { run: later('coord'), media: [] },
     plants: [
       ['a bird drawn as four meshes', { plant: [P(TRANSIENT, "                    drawn.push({ entry, bird: mesh(wings.down, birdMaterial), envelope: mesh(envelopeGeometry, envelopeMaterial), ring: null, ringMaterial: null });", "                    drawn.push({ entry, bird: mesh(wings.down, birdMaterial), envelope: mesh(envelopeGeometry, envelopeMaterial), ring: null, ringMaterial: null });\n                    for (let k = 0; k < 3; k++) { const x = mesh(wings.up, birdMaterial); x.visible = true; x.position.set(entry.from.x, entry.from.y, entry.from.z); }")] }],
+      ['the refresh at an effect\'s end never painted (the ring\'s singing bird left on its desk)', { plant: [P('js/floor/floor-screen.js', '            this.#onRefresh?.(frame);\n', '')] }],
     ],
     async run(chrome, c) {
       const p = await open(chrome, c, { kit: false });
@@ -1906,9 +1907,14 @@ const ROWS = {
         else if (d.length === 0 && !over(last)) d.push(`CONTROL: the round was not seen to end — ${last.delivered.length} of its ${messages} messages delivered, ${last.transient.held} effects in flight`);
         f.delivered = last.delivered.length;
         f.held = last.transient.held;
+        // The singing bird stands until the refresh at its ring's end, which a loaded host can run a tick or more late.
+        for (let t = 0; t < 100 && seen && last.transient.singers > 0; t++) {
+          await sleep(50);
+          last = await light();
+        }
         const i = await p.inspect();
         f.after = i.terms.transient.calls;
-        if (seen && i.transient.birds + i.transient.envelopes + i.transient.rings > 0) d.push(`after the round the transient drawings are still drawn: ${JSON.stringify(i.transient)}`);
+        if (seen && i.transient.birds + i.transient.envelopes + i.transient.rings + i.transient.singers > 0) d.push(`after the round the transient drawings are still drawn: ${JSON.stringify(i.transient)}`);
         if (p.errors.length > 0) d.push(`uncaught: ${p.errors[0]}`);
         return { defects: d, facts: f };
       } finally { p.close(); }
