@@ -4583,6 +4583,13 @@ w = Waiting("api-error")
 w.opens("a"); w.asks(); w.turn_ends(hook_name="StopFailure", error="rate_limit")
 eq("a turn an API error ends is an ended turn", ["ask: #1 asks", "turn ends: #1 human_input by call_close"], w.log)
 
+w = Waiting("api-error-beside-a-helper")
+w.helpers("A"); w.opens("x", "A"); w.asks()
+w.fire("turn fails", "StopFailure", error="rate_limit")
+w.closes("x", "A")
+eq("an API error ending the main agent's turn leaves a background helper's wait up until the helper's command closes",
+   ["ask: #1 asks", "x closes: #1 granted by call_close"], w.log)
+
 w = Waiting("interrupted")
 w.opens("a"); w.asks(); w.closes("a", error="stopped", is_interrupt=True)
 eq("an interrupted command came back without running, so it grants nothing",

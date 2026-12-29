@@ -2181,14 +2181,15 @@ and then driving real sessions headlessly (`claude -p`) down each path: startup,
 prompt, a succeeding tool call, two genuinely failing tool calls, a subagent dispatch with its own
 inner tool call, a `Write` refused by the permission layer, and `/compact`. **63 payloads across 11
 hook events**, of which
-[§ 17](#17-appendix--the-captured-harness-payloads) reproduces the **18** distinct payload shapes that
-every MEASURED row below is read from. **Read the two numbers differently, because only one of them is
-checkable.** The 18 and their 11 hooks are re-derived from the appendix by
+[§ 17](#17-appendix--the-captured-harness-payloads) reproduces one payload per distinct shape. Beside its
+docs-cited stubs it holds **20** payloads: those, and two later `UserPromptSubmit` ones, a helper's report captured at 2.1.358 and a
+channel event built from the transcripts' opening, each marked there. **Read the two numbers differently,
+because only one of them is checkable.** The 20 and their 11 hooks are re-derived from the appendix by
 `tools/design/verify-harness-facts.py` on every run and every key of every one is asserted against the
 installed binary. The 63 is provenance for the capture *run*: the raw capture files are not committed
 — they carry a real seat's session ids, working directories and prompt text — so no reviewer and no
 tool can falsify a per-hook count taken over them, and this document therefore states its facts
-against the reproduced 18 rather than against a sample size nobody can check. **Committing a sanitized
+against the reproduced payloads rather than against a sample size nobody can check. **Committing a sanitized
 capture set was the named closure act, and it is DECLINED — 2026-08-23, PM ruling.** This repo is
 public and the raw captures carry a real seat's session ids, `cwd` paths and prompt text; sanitizing
 them to a standard that is safe to publish is exactly the judgement a sanitizer cannot be trusted to
@@ -3692,9 +3693,14 @@ own, since one message can hold several, and not a reap the reporter infers (a r
 
 - **each call recorded for it has closed by its own hook.** A background dispatch's launch counts as its
   close, and so does a dispatch's own close arriving after its `SubagentStop`;
-- **its turn ended:** `Stop` or `StopFailure` for the main agent, `SubagentStop` for a helper, or the
-  parent's turn end reaping the dispatch bound to that helper, which is the backstop for a `SubagentStop`
-  that never came. An agent recorded with no call moves on only this way.
+- **its turn ended:** `Stop` or `StopFailure` for the main agent, `SubagentStop` for a helper, or its
+  parent's `Stop` or `SubagentStop` reaping the dispatch bound to that helper, which is the backstop for a
+  `SubagentStop` that never came. **A `StopFailure` ends only the turn of the agent that failed:** its payload
+  declares no `background_tasks`, so the helper's dispatch it reaps ([§ 8.3](#83-the-reap-rules)) may belong
+  to a helper that is still running and still waiting on its prompt.
+
+An agent recorded with no call moves on at its turn's end or, once a second ask has joined the request and
+added calls for it, when those calls close.
 
 So the request can outlast its answer: until another agent's recorded call closes, for a foreground launch's
 whole run, and until the turn ends where a recorded call never reports a close (a command a guard hook
@@ -4085,12 +4091,12 @@ at the two worst cases above, `degraded` carrying all twelve of its members, bot
 role at 48 B, the board pair at its longest, and every integer at **its own** stated bound (16 digits for
 the four whose rows state no ceiling, and the row's own maximum for the five
 [§ 6.0](#60-conventions-and-how-harness-payloads-are-read) rule 5 clamps) — `data` serializes to
-**3,148 B, 76 B over the 3 KiB cap** ([§ 4.3](#43-common-per-event-fields)). No seat reaches it: the excess
+**3,135 B, 63 B over the 3 KiB cap** ([§ 4.3](#43-common-per-event-fields)). No seat reaches it: the excess
 is all in 16-digit integers, and 16 digits of `uptime_s` is thirty million years. With `uptime_s` and
 `oldest_unsent_age_s` at nine digits (thirty years), `spool_lag_events` at six (the 32 MiB spool holds
 fewer than a million lines), `counters_omitted` at three and every predicate branch count at nine (a
-billion evaluations), and everything else at its declared worst, `data` is **3,041 B, 31 B spare**. The
-counters rule reducing to 1.5 KiB keeps such an event valid, and 31 B is all the room there is: a member
+billion evaluations), and everything else at its declared worst, `data` is **3,028 B, 44 B spare**. The
+counters rule reducing to 1.5 KiB keeps such an event valid, and 44 B is all the room there is: a member
 added to this heartbeat owes this sum again first.
 
 **What a heartbeat over the cap would cost.** Nothing in the reporter shortens a heartbeat past the
@@ -8753,12 +8759,12 @@ events/seat/day, and every row below that says "the ceiling" means that sum.
 | Seat write lock wait | 100 ms | Derived — 40 % of P-5's 250 ms hook budget, so a hook that waits it out still has most of the budget for everything else. A hook holds the lock only from its first emit to its last event and index record: measured on the card#11563 build at a host load average of ~21, the hook appends ran 2.0 ms (median) of a 20.9 ms invocation section | [§ 11.2](#112-spool-line-format) |
 | Seat write lock staleness | 1 s | Derived — 4× P-5's 250 ms, so a lock that old is not a live hook's. A killed holder is detected sooner, by its pid | [§ 11.2](#112-spool-line-format) |
 | Open-session index | 16 open sessions | Chosen — far above the two or three terminals a real seat runs, so reaching it is itself the signal; **enforced** by eviction-and-reap, which is what makes `open_sessions`' 0…16 bound real rather than asserted | [§ 8.2](#82-the-call-index-an-append-only-journal-and-matching-a-close-to-its-open) |
-| Harness build the MEASURED facts are pinned to | Claude Code **2.1.247** | **Measured** — 63 payloads across 11 hook events captured 2026-08-27, of which [§ 17](#17-appendix--the-captured-harness-payloads) reproduces the **18** distinct shapes every MEASURED row is read from. The 18 is re-derived from the appendix by the verifier; the 63 is capture-run provenance and is not checkable from this repo ([§ 6.0](#60-conventions-and-how-harness-payloads-are-read)). Every MEASURED row is versioned to the build; [§ 6.0](#60-conventions-and-how-harness-payloads-are-read) obligation 2 owns **when a re-capture is owed and on which axes** (amended by card #7337, gained its MODE axis and its measured cost at the 2.1.247 discharge, card #7930) and is not restated here | [§ 6.0](#60-conventions-and-how-harness-payloads-are-read) |
+| Harness build the MEASURED facts are pinned to | Claude Code **2.1.247** | **Measured** — 63 payloads across 11 hook events captured 2026-08-27, of which [§ 17](#17-appendix--the-captured-harness-payloads) reproduces one per distinct shape; with two later `UserPromptSubmit` payloads, each marked there, it holds **20** beside its docs-cited stubs. The 20 is re-derived from the appendix by the verifier; the 63 is capture-run provenance and is not checkable from this repo ([§ 6.0](#60-conventions-and-how-harness-payloads-are-read)). Every MEASURED row is versioned to the build; [§ 6.0](#60-conventions-and-how-harness-payloads-are-read) obligation 2 owns **when a re-capture is owed and on which axes** (amended by card #7337, gained its MODE axis and its measured cost at the 2.1.247 discharge, card #7930) and is not restated here | [§ 6.0](#60-conventions-and-how-harness-payloads-are-read) |
 | `reporter.heartbeat.degraded` length | 12 elements | **Derived** — not chosen: the array carries at most one of each declared member, so its bound *is* the size of [§ 9.3](#93-degradation-counters)'s member table and moves only when that table moves | [§ 9.3](#93-degradation-counters) |
 | `reporter.heartbeat.counters` cap | 1.5 KiB | **Chosen** — above [§ 9.3](#93-degradation-counters)'s ~30 named counters at ~32 B an entry, and below what its open-ended counter families can reach. It is the one heartbeat object a seat can grow past its cap, which is why it is the one that states a reduction rule | [§ 6.14](#614-reporterheartbeat) |
 | `reporter.heartbeat.predicates` cap | 512 B; worst case **381 B** | **Derived** — one member per [§ 9.4](#94-the-predicate-constant-alarm) predicate: `2 + 5×(21 + 32) + 110 + 4`, both branch counts at the 16-digit JS-safe-integer ceiling. 131 B spare, so the cap is a guard rather than a path and the field owes no reduction rule ([§ 6.0](#60-conventions-and-how-harness-payloads-are-read) rule 5). Re-derived by `tools/design/verify-event-schema.py`, never trusted as written | [§ 6.14](#614-reporterheartbeat) |
 | `reporter.heartbeat.selftest` cap | 256 B; worst case **254 B** | **Derived** — one member per check [§ 6.14](#614-reporterheartbeat)'s member table declares: `2 + 9×9 + 163 + 8`. 2 B spare, same exemption, re-derived by the same tool; card#12180's `token_accepted` is the eighth and card#12239's `rt_name_ok` the ninth, and § 6.14 states that no tenth fits | [§ 6.14](#614-reporterheartbeat) |
-| Worst-case heartbeat `data` | 3,148 B at the declared bounds, 76 B over the 3 KiB cap; 3,041 B at the largest values a seat can produce, 31 B spare | **Derived** — every field at its worst at once; [§ 6.14](#614-reporterheartbeat) owns both compositions, says why the first is unreachable and what a heartbeat over the cap would cost, and is deliberately not restated here. Unlike the two rows above, these figures are **hand-verified**: `tools/design/verify-event-schema.py` does not re-derive them | [§ 6.14](#614-reporterheartbeat) |
+| Worst-case heartbeat `data` | 3,135 B at the declared bounds, 63 B over the 3 KiB cap; 3,028 B at the largest values a seat can produce, 44 B spare | **Derived** — every field at its worst at once; [§ 6.14](#614-reporterheartbeat) owns both compositions, says why the first is unreachable and what a heartbeat over the cap would cost, and is deliberately not restated here. Unlike the two rows above, these figures are **hand-verified**: `tools/design/verify-event-schema.py` does not re-derive them | [§ 6.14](#614-reporterheartbeat) |
 | Wire enum fields, and how many are classified | all of them — the figure is deliberately not written here: `python3 tools/design/verify-event-schema.py` prints it on every run, as `enum fields re-derived: N, M classified` | **Derived** — re-derived from [§ 6](#6-event-kinds)'s field tables by `tools/design/verify-event-schema.py` on every run, which fails on any row absent from [§ 6.0](#60-conventions-and-how-harness-payloads-are-read)'s classification table. Stated as a population, never as a maintained list | [§ 6.0](#60-conventions-and-how-harness-payloads-are-read) |
 | Session `inferred_silence` | 90 min | Derived — 1.5× the 60 min `Task` orphan ceiling, the longest legitimate silence inside a live session **that is not waiting on a human**; a session holding an open attention request is never closed by it (card#9527). Cheap to be wrong now that an early close is reversible (`session_reopened` re-derives it) | [§ 6.2](#62-sessionend) |
 | Compaction close timeout | 10 min | Derived — ~10× a typical one-minute compaction | [§ 6.10](#610-compactionend) |

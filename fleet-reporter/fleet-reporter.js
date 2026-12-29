@@ -2998,7 +2998,9 @@ function handleHook(ctx, hookName, payload, ix, atMs) {
       // the turn that ended — it is neither reaped nor counted in `open_calls_at_end`.
       const inScope = turnReapScope(ix, payload, (e) => e.session_id === sid && (e.agent_scope_id || 'main') === scope);
       const openBefore = [...ix.calls.values()].filter(inScope).length;
-      const ended = agentsEndedWith(ix, scope, inScope);
+      // A StopFailure lists no background tasks, so a dispatch it reaps says nothing about its helper: the
+      // failure ends the turn of the agent that failed, and a helper's wait stays up (§ 6.13).
+      const ended = isFailure ? [scope] : agentsEndedWith(ix, scope, inScope);
       const aborted = reap(ctx, ix, inScope, isFailure ? 'api_error' : 'turn_boundary', 'reap_turn_boundary', atMs);
       // § 8.3 — turn.end is emitted ONLY when the triggering payload carries no agent_id: a
       // subagent finishing is not the turn ending.
@@ -3339,8 +3341,9 @@ function handleHook(ctx, hookName, payload, ix, atMs) {
 /* ── WHICH AGENTS AN OPEN REQUEST WAITS ON (§ 6.13) ───────────────────────────────────────────
  * No hook names the call or the agent a prompt is about, so a request records in `waits` every agent of its
  * session that could be the one asking: `{agent: [call_id…]}`, `main` for the main agent. An agent leaves when
- * each call recorded for it has closed by its own hook, or when its turn ends — one recorded with no call, only
- * when its turn ends. A new call of its own proves nothing, and neither does a reap this reporter infers.
+ * each call recorded for it has closed by its own hook, or when its turn ends. One recorded with no call leaves
+ * at its turn's end, or, once a second ask has added calls for it, when those calls close. A new call of its own
+ * proves nothing, and neither does a reap this reporter infers.
  *
  * A hook never writes the set back (§ 8.2): it appends what it saw, and the fold derives the set. */
 
@@ -3380,8 +3383,9 @@ function dropWaits(ix, a, r) {
   }
 }
 
-/* The agents whose turns a turn reap ends: the one that stopped, and each helper whose dispatch the reap closes,
- * which is the backstop for a SubagentStop that never arrives. Read before the reap takes the entries. */
+/* The agents whose turns a `Stop` or `SubagentStop` reap ends: the one that stopped, and each helper whose dispatch
+ * the reap closes, which is the backstop for a SubagentStop that never arrives. The payload lists the helpers still
+ * running, so the reap spares theirs. Read before the reap takes the entries. */
 function agentsEndedWith(ix, agent, inScope) {
   return [agent, ...[...ix.calls.values()].filter((e) => inScope(e) && e.is_dispatch && e.child_agent_id).map((e) => e.child_agent_id)];
 }
