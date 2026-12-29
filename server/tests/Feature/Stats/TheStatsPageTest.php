@@ -77,11 +77,26 @@ class TheStatsPageTest extends FeedTestCase
 
         $this->assertSame(['sign' => 'Nothing counted yet. Counting starts when this server\'s stats job first runs.'], $said(200, $never));
         $this->assertSame(['trouble' => 'You have been signed out.', 'offers' => 'sign in again'], $said(401, []));
-        $this->assertSame(['trouble' => 'Too long a range.', 'offers' => 'show it in 1 day steps'], $said(422, ['message' => 'Too long a range.']));
 
         foreach ([[0, []], [500, []], [200, null], [503, ['message' => 'down']]] as [$status, $body]) {
             $this->assertSame(['trouble' => 'Could not load Tue 25 Aug, 12:00 — Wed 26 Aug, 12:00.', 'offers' => 'retry'], $said($status, $body), "HTTP {$status}");
         }
+    }
+
+    public function test_a_refusal_offers_only_the_press_that_would_be_answered(): void
+    {
+        $offered = fn (string $address, bool $longerStep, ?string $modules = null): array => array_intersect_key($this->readings([], [
+            'on' => '/api/stats/series', 'status' => 422, 'body' => ['message' => 'The server\'s sentence.', 'longer_step' => $longerStep],
+        ], $modules, $address)[0], ['trouble' => 0, 'offers' => 0]);
+        $of = fn (?string $offers): array => ['trouble' => 'The server\'s sentence.', 'offers' => $offers];
+
+        $this->assertSame($of('show it in 1 day steps'), $offered('', true));
+        $this->assertSame($of('show it in 1 day steps'), $offered('?agents=pip', true));
+        $this->assertSame($of('show every agent'), $offered('?agents=nobody', false));
+        $this->assertSame($of(null), $offered('', false));
+
+        $wrong = $offered('?agents=nobody', false, $this->mutatedModules(['stats-page.js', 'if (!answer.longerStep)', 'if (false)']));
+        $this->assertNotSame($of('show every agent'), $wrong, 'CONTROL: a step offered for a refused agent went unseen');
     }
 
     public function test_a_failure_keeps_the_last_chart_dimmed_and_a_retry_brings_the_next(): void
@@ -137,7 +152,22 @@ class TheStatsPageTest extends FeedTestCase
 
     public function test_a_pointer_reads_out_the_bucket_under_it(): void
     {
-        $this->assertStringStartsWith('Wed 26 Aug, 10:00 – 11:00', $this->readings([['point' => 100]])[1]['readout']);
+        [$first, $over, $left] = $this->readings([['point' => 100], ['leave' => 'mouse']]);
+
+        $this->assertStringStartsWith('Wed 26 Aug, 10:00 – 11:00', $over['readout']);
+        $this->assertSame($first['readout'], $left['readout'], 'and the newest again once it has left');
+    }
+
+    public function test_a_tapped_bucket_stays_read_out_until_another_is_tapped(): void
+    {
+        $tapped = fn (?string $modules = null): array => array_map(
+            fn (array $reading): string => substr($reading['readout'], 0, strlen('Wed 26 Aug, 10:00')),
+            $this->readings([['tap' => 100], ['tap' => 900], ['tap' => 100]], modules: $modules),
+        );
+
+        $this->assertSame(['Wed 26 Aug, 11:00', 'Wed 26 Aug, 10:00', 'Wed 26 Aug, 11:00', 'Wed 26 Aug, 10:00'], $tapped());
+        $this->assertSame('Wed 26 Aug, 11:00', $tapped($this->mutatedModules(['stats-page.js', "if (pointerType !== 'touch')", 'if (true)']))[1],
+            'CONTROL: a readout that goes with the finger went unseen');
     }
 
     public function test_the_server_answers_every_read_the_buttons_make(): void
@@ -202,11 +232,11 @@ class TheStatsPageTest extends FeedTestCase
      * @param  array<string, mixed>|null  $series
      * @return list<array<string, mixed>>
      */
-    private function readings(array $steps, ?array $series = null, ?string $modules = null): array
+    private function readings(array $steps, ?array $series = null, ?string $modules = null, string $address = ''): array
     {
         $page = $this->page();
 
-        return $this->probe(['ids' => $page['ids'], 'hidden' => $page['hidden'], 'box' => $page['box'], 'search' => '', 'now' => self::NOW,
+        return $this->probe(['ids' => $page['ids'], 'hidden' => $page['hidden'], 'box' => $page['box'], 'search' => $address, 'now' => self::NOW,
             'answers' => [self::AGENTS, $series ?? $this->series()], 'steps' => $steps], $modules);
     }
 
