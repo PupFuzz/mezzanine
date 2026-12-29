@@ -4,10 +4,11 @@
  * `Tests\Feature\Lobby\StartsTheLobbyPage`.
  *
  * argv: the lobby's module directory (the shipped `public/js/lobby`, or a mutated copy's). stdin: JSON
- * `{ "ids": [<every id the page declares>], "hidden": [<each id it ships hidden>], "surface": { "width": n, "height": n }, "http": {<path>: <body>}, "refused": [<path>], "signed_out": [<path>], "deltas": [<a `seat.delta`'s members>], "later_ms": n, "wall": <whether the page is a wall screen> }` —
+ * `{ "ids": [<every id the page declares>], "hidden": [<each id it ships hidden>], "surface": { "width": n, "height": n }, "http": {<path>: <body>}, "refused": [<path>], "signed_out": [<path>], "deltas": [<a `seat.delta`'s members>], "later_ms": n, "wall": <whether the page is a wall screen>, "layout_fails_once": <whether the first read of the layout answers 503> }` —
  * `http`, which may be left out, is what each API path answers; `refused` the paths that answer 503 and `signed_out` those that answer 401; `deltas` what the stream then says, one
  * after another; `later_ms`, which may be left out, puts the browser's clock, which stands still, on by that much and has the page's 1 s tick
- * run once more, with nothing arriving; and `surface` is what
+ * run once more, with nothing arriving; under `layout_fails_once` the wait for
+ * the layout's retry is run by hand; and `surface` is what
  * `#lobby-building` measures WHILE THE ROOM's STYLE IS ON IT (`building-scene.js`'s `surfaceStyle()` sets an
  * `aspectRatio`). stdout: JSON — what the script threw at startup, the streams it opened and `#lobby-building`'s
  * `surfaceStyle()` members as each opened (card#12319 review F1: the un-drawn style put back after the startup's
@@ -177,6 +178,16 @@ if (payload.wall === true) {
     globalThis.setTimeout = (fire, ms, ...rest) => (ms === 30_000 ? steps.push(fire) : arm(fire, ms, ...rest));
 }
 
+/** The layout's first retry (§ 9 F17), a cadence after a read of it failed: held here, and run by hand below. */
+const retries = [];
+let layoutFails = payload.layout_fails_once === true;
+
+if (layoutFails) {
+    const arm = globalThis.setTimeout;
+
+    globalThis.setTimeout = (fire, ms, ...rest) => (ms === 10_000 ? retries.push(fire) : arm(fire, ms, ...rest));
+}
+
 const listeners = {};
 const streams = [];
 const reads = [];
@@ -231,6 +242,12 @@ globalThis.fetch = (path) => {
         return Promise.resolve(new Response('{}', { status: 503 }));
     }
 
+    if (path === '/api/building' && layoutFails) {
+        layoutFails = false;
+
+        return Promise.resolve(new Response('{}', { status: 503 }));
+    }
+
     if ((payload.signed_out ?? []).includes(String(path))) {
         return Promise.resolve(new Response('{}', { status: 401 }));
     }
@@ -247,6 +264,9 @@ Date.now = () => started;
 const ticks = [];
 
 globalThis.setInterval = (fire) => ticks.push(fire);
+
+/** An element's text while it is shown, else `null`. */
+const read = (id) => (byId.get(id)?.hidden === false ? byId.get(id).textContent : null);
 
 let threw = null;
 
@@ -268,6 +288,13 @@ if ((payload.deltas ?? []).length > 0) {
     }
 }
 
+const refusedLayout = read('lobby-layout-statement');
+
+for (const retry of retries.splice(0)) {
+    retry();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+}
+
 for (const step of steps.splice(0)) {
     await step();
 }
@@ -277,9 +304,6 @@ const shown = (id) => {
 
     return node === undefined ? null : { text: node.textContent, hidden: node.hidden };
 };
-
-/** An element's text while it is shown, else `null`. */
-const read = (id) => (byId.get(id)?.hidden === false ? byId.get(id).textContent : null);
 
 const says = () => ({
     title: document.title,
@@ -314,6 +338,7 @@ process.stdout.write(JSON.stringify({
     streams,
     style_at_stream: styleAtStream,
     went,
+    layout_statements: [refusedLayout, read('lobby-layout-statement')],
     reads,
     start_failure: shown('lobby-start-failure'),
     title: document.title,

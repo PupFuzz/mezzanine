@@ -59,12 +59,35 @@ class TheLobbyStartsBeforeItsRoomIsDrawnTest extends TestCase
     /** A lobby left on a wall (§ 4.4) goes on to the first floor holding somebody who needs a person; one a person attends stays. */
     public function test_green_a_wall_screens_tour_starts_from_the_lobby(): void
     {
-        $run = json_decode((string) file_get_contents(__DIR__.'/../Floor/fixtures/fx-snapshot-4.json'), true)['runs']['slots']['http'];
-        $http = ['/api/fleet/snapshot' => $this->snapshot(), '/api/building' => $run['/api/building'][0]['body'], '/floor/aimla?wall=1' => []];
-        $went = fn (bool $wall): array => $this->start(self::SURFACES['laptop'], $http, ['wall' => $wall])['went'];
+        $went = fn (bool $wall): array => $this->start(self::SURFACES['laptop'], $this->tourHttp(), ['wall' => $wall])['went'];
 
         $this->assertSame(['/floor/aimla?wall=1'], $went(true));
         $this->assertSame([], $went(false));
+    }
+
+    /** A layout that could not be read holds the tour on the lobby until its retry (§ 9 F17) answers; nobody reloads the page. */
+    public function test_green_a_wall_screens_tour_resumes_once_a_failed_layout_is_read_again(): void
+    {
+        $toured = function (?string $dir): array {
+            $run = $this->start(self::SURFACES['laptop'], $this->tourHttp(), ['wall' => true, 'layout_fails_once' => true], $dir);
+
+            return [$run['layout_statements'], $run['went']];
+        };
+        $refused = 'the building layout could not be loaded — HTTP 503';
+
+        $this->assertSame([[$refused, null], ['/floor/aimla?wall=1']], $toured(null));
+
+        // CONTROLS — a client that retries nothing, and a page that hands it no timers.
+        $this->assertSame([[$refused, $refused], []], $toured($this->mutatedModules(['../wire/building.js', '                this.#armRetry();', ''])));
+        $this->assertSame([[$refused, $refused], []], $toured($this->mutatedModules(['main.js', "        timers,\n        // card#12987", '        // card#12987'])));
+    }
+
+    /** @return array<string, array<string, mixed>> the fleet, a layout holding its floor, and that floor's page */
+    private function tourHttp(): array
+    {
+        $run = json_decode((string) file_get_contents(__DIR__.'/../Floor/fixtures/fx-snapshot-4.json'), true)['runs']['slots']['http'];
+
+        return ['/api/fleet/snapshot' => $this->snapshot(), '/api/building' => $run['/api/building'][0]['body'], '/floor/aimla?wall=1' => []];
     }
 
     /** The person alert (§ 5.8) is told who needs a person by the paint that titles the tab. */

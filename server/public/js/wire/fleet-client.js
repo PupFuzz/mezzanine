@@ -54,6 +54,7 @@
  * `discrepancyState()` and issues no fetch of its own, so one disagreement costs one request.
  */
 
+import { Backoff, CADENCE_MS } from './backoff.js';
 import { request } from './building.js';
 import { clockOffsetMs } from './duration.js';
 import { DiscrepancyBudget } from './discrepancy-budget.js';
@@ -113,12 +114,6 @@ export const FEED_VERSION = 4;
 
 /** § 9 F1: "no message of any kind for 45 s" — D2 § 8.3's three heartbeat intervals. */
 export const SILENCE_MS = 45000;
-
-/** § 2.2 / § 9 F1: the one cadence the client polls and re-opens at. */
-export const CADENCE_MS = 10000;
-
-/** § 2.2: `unavailable`'s backed-off cadence doubles from `CADENCE_MS` to this ceiling. */
-export const BACKOFF_CEILING_MS = 80000;
 
 /** § 2.2's reload grace, derived at § 12's row of that name. */
 export const RELOAD_GRACE_MS = 60000;
@@ -296,8 +291,8 @@ export class FleetClient {
 
     #keepaliveTimer = null;
 
-    /** The next backed-off interval. */
-    #backoff = CADENCE_MS;
+    /** `unavailable`'s backed-off cadence (§ 2.2). */
+    #backoff = new Backoff();
 
     /** The last message of any kind: `{ at: browser ms, server_time }`, or `null`. */
     #lastMessage = null;
@@ -911,7 +906,7 @@ export class FleetClient {
             this.#poll();
         }
 
-        this.#schedule(this.#mode === 'backoff' ? this.#nextBackoff() : CADENCE_MS);
+        this.#schedule(this.#mode === 'backoff' ? this.#backoff.next() : CADENCE_MS);
     }
 
     /**
@@ -958,7 +953,7 @@ export class FleetClient {
         this.#cancel(this.#graceTimer);
         this.#retryTimer = null;
         this.#graceTimer = null;
-        this.#backoff = CADENCE_MS;
+        this.#backoff.reset();
         this.#mode = 'normal';
         this.#line('stream re-opened — feed live');
         this.#note('feed.established', 'applied', { server_time: envelope.server_time ?? null });
@@ -984,7 +979,7 @@ export class FleetClient {
                 // F5: the store cannot be read. F4's statement, immediately, and the BACKED-OFF cadence.
                 this.#store = { server_time: this.#store?.server_time ?? serverTime ?? null };
                 this.#mode = 'backoff';
-                this.#schedule(this.#nextBackoff());
+                this.#schedule(this.#backoff.next());
 
                 return;
             case 'reload':
@@ -1096,15 +1091,6 @@ export class FleetClient {
         this.#retryTimer = this.#after(ms, () => this.#rerun());
     }
 
-    /** § 2.2's backed-off cadence: 10, 20, 40, 80, and 80 thereafter. */
-    #nextBackoff() {
-        const delay = this.#backoff;
-
-        this.#backoff = Math.min(this.#backoff * 2, BACKOFF_CEILING_MS);
-
-        return delay;
-    }
-
     /** The injected scheduler, or nothing at all without one. */
     #after(ms, fn) {
         return this.#timers === null ? null : this.#timers.after(Math.max(0, ms), fn);
@@ -1154,7 +1140,7 @@ export class FleetClient {
         // attempt failing, and the loop's next attempt is already scheduled.
         if (!discovery && this.#mode === 'normal') {
             this.#mode = 'backoff';
-            this.#schedule(this.#nextBackoff());
+            this.#schedule(this.#backoff.next());
         }
     }
 

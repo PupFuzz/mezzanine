@@ -221,8 +221,8 @@ export class FloorScreen {
     /** install_id → the slot assignment the last render drew, for § 3.3's displacement. */
     #placed = new Map();
 
-    /** Whether a layout re-read (`#rereadLayout`) has answered and no render has entered its rooms yet. */
-    #layoutReread = false;
+    /** The layout answer (`Building#layoutRead`) the floor's rooms were last entered at. */
+    #roomsReadAt = 0;
 
     /** § 4.2's wall clock and sky — A17's driver (`floor-layout.js`'s `RoomClock`), `null` until a LIVE feed (§ 6.5). */
     #room;
@@ -505,6 +505,7 @@ export class FloorScreen {
             return;
         }
 
+        this.#roomsReadAt = this.#building.layoutRead;
         await this.#building.enterRooms(target.rooms.map((room) => room.install_id));
     }
 
@@ -547,14 +548,17 @@ export class FloorScreen {
     async render() {
         const journal = this.#client.takeWire();
 
+        // § 2.2 step 3b on a stream that has just said it is live: a `building.layout` or `room.map` published before it
+        // read its cursor is on no stream, and no version gap reveals either. ⛔ No render waits for the answer: the
+        // floor held is drawn meanwhile, so a slow layout request delays no paint.
         if (journal.some((entry) => entry.t === 'stream.live')) {
-            this.#rereadLayout();
+            this.#building.fetchLayout();
         }
 
         await this.#layoutActs(journal);
 
-        if (this.#layoutReread) {
-            this.#layoutReread = false;
+        // A layout read since the rooms were entered, a retry's included: the rooms whose reported version moved are fetched.
+        if (this.#building.layoutRead !== this.#roomsReadAt) {
             await this.#enterRooms();
         }
 
@@ -562,17 +566,6 @@ export class FloorScreen {
         await this.#loadTilesets();
 
         return this.draw(journal);
-    }
-
-    /**
-     * § 2.2 step 3b on a stream that has just said it is live: a `building.layout` or `room.map`
-     * published before it read its cursor is on no stream, and no version gap reveals either. The next
-     * render fetches the rooms whose reported version moved.
-     *
-     * ⛔ NO RENDER WAITS FOR IT: the floor held is drawn meanwhile, so a slow layout request delays no paint.
-     */
-    async #rereadLayout() {
-        this.#layoutReread = await this.#building.fetchLayout() || this.#layoutReread;
     }
 
     /**
@@ -1572,7 +1565,7 @@ function tapped(log) {
  * @param {object} [options] `{ floor, seat, reduce, local_time, surface, timers, swapProps }`
  */
 export function startFloorScreen(client, fetchImpl, clock, log, draw, options = {}) {
-    const screen = new FloorScreen(client, new Building(fetchImpl), clock, log, options, new TilesetLoader(fetchImpl));
+    const screen = new FloorScreen(client, new Building(fetchImpl, options.timers), clock, log, options, new TilesetLoader(fetchImpl));
 
     // § 6.2's walk note item 4: a walk's last frame re-paints, through the same `draw`, under its own trigger.
     screen.onRefresh((frame) => draw(frame, 'walk end'));

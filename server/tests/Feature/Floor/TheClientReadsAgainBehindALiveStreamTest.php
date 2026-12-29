@@ -34,7 +34,7 @@ class TheClientReadsAgainBehindALiveStreamTest extends TestCase
     /** `building.layout` and `room.map` have no version gap to reveal a lost one, and no snapshot carries either. */
     public function test_a_layout_and_a_map_that_changed_before_the_cursor_was_read_are_fetched(): void
     {
-        $unread = $this->mutatedModules(['../floor/floor-screen.js', "            this.#rereadLayout();\n", '']);
+        $unread = $this->mutatedModules(['../floor/floor-screen.js', "            this.#building.fetchLayout();\n", '']);
 
         foreach (['live_read_connect', 'live_read_reconnect'] as $run) {
             $this->assertSame(['Floor 8', 2], $this->floorAndMaps($this->replay($run)), "[{$run}] the layout or the map was lost");

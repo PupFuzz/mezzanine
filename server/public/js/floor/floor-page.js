@@ -154,7 +154,7 @@ export function startFloorPage(document, window, { renderer, route }) {
     /** The header's *Mezzanine* link, which leads to the lobby — the one source of the cab's lobby stop (§ 4.5). */
     const lobbyHref = document.querySelector('a.floor-home').href;
 
-    /** The browser's timers, as the screen's walks and the ride's one timer use them. */
+    /** The browser's timers, as the screen's walks, the layout's retry and the ride's one timer use them. */
     const timers = { after: (ms, fire) => window.setTimeout(fire, ms), cancel: (id) => window.clearTimeout(id) };
 
     /**
