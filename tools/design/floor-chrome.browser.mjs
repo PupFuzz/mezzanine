@@ -74,6 +74,7 @@
 //   **stats-letters** — no text of a drawing is cut by its edge or runs into another.
 //   **stats-press** — in a phone's window either way up, every button, summary and agent of the page under its header, the
 //   filter's and the bar's card's among them, is at least 44 × 44 px.
+//   **stats-hint** — the line under the chart tells a finger what a finger does, and a mouse of the wheel and the keyboard.
 //   **stats-row** — on an upright phone two tiles stand in a row and one chart, on its side four tiles, with the overview strip.
 //   **stats-sheet** — on an upright phone the filter and a bar's card are sheets from the window's foot that leave a third of it.
 //   **stats-window** — a bar's card lies inside a phone's window either way up, its presses under nothing.

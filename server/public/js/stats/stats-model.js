@@ -30,6 +30,9 @@ const isCalendar = (step) => step !== '5m' && step !== '1h';
 const two = (at) => `${at.hour}:${at.minute}`;
 const dayOf = (at) => `${at.weekday} ${at.day} ${at.month}`;
 
+/** How far a clock can be put back, in ms: an hour in most zones, half of one on Lord Howe Island, two at Troll in Antarctica. */
+const PUT_BACK = [60, 30, 120].map((minutes) => minutes * 60_000);
+
 /** An instant in words: *Sat 27 Dec, 14:00*. */
 export function instantWords(ms, zone) {
     const at = calendarParts(ms, zone);
@@ -37,10 +40,17 @@ export function instantWords(ms, zone) {
     return `${dayOf(at)}, ${two(at)}`;
 }
 
+/** The two ends of a stretch in `words`, each with its offset where the clocks change inside it: *01:00 GMT+1 – 01:00 UTC*. */
+function endsWords(ends, words, dash, zone) {
+    const [from, to] = ends.map((ms) => ({ said: words(ms, zone), offset: zoneLabel(ms, zone) }));
+
+    return from.offset === to.offset ? `${from.said} ${dash} ${to.said}` : `${from.said} ${from.offset} ${dash} ${to.said} ${to.offset}`;
+}
+
 /** A stretch of time in words: *Sat 27 Dec, 14:00 — Sun 28 Dec, 14:00*, with the time of day left out where the bars are days. */
 export function rangeWords({ step, from, to }, zone) {
     if (!isCalendar(step)) {
-        return `${instantWords(from, zone)} — ${instantWords(to, zone)}`;
+        return endsWords([from, to], instantWords, '—', zone);
     }
 
     // The day the last bar is, not the midnight it ends at.
@@ -49,15 +59,24 @@ export function rangeWords({ step, from, to }, zone) {
     return `${dayOf(start)}${start.year === end.year ? '' : ` ${start.year}`} — ${dayOf(end)} ${end.year}`;
 }
 
-/** The hours a bucket runs between, each with its offset where the clocks change inside it: *01:00 GMT+1 – 01:00 UTC*. */
-function hoursWords(start, end, zone) {
-    const [from, to] = [start, end].map((ms) => ({ time: two(calendarParts(ms, zone)), offset: zoneLabel(ms, zone) }));
+const timeWords = (ms, zone) => two(calendarParts(ms, zone));
 
-    return from.offset === to.offset ? `${from.time} – ${to.time}` : `${from.time} ${from.offset} – ${to.time} ${to.offset}`;
+/** Whether another stretch as long has the same two times, as in the hour an autumn night has twice. */
+const readsTwice = (start, end, zone) => PUT_BACK.some((by) => [-by, by].some((off) => [start, end].every((ms) => timeWords(ms + off, zone) === timeWords(ms, zone))));
+
+/** The hours a bucket runs between, with their offset where another bucket has the same: *01:05 – 01:10 GMT+1*. */
+const hoursWords = (start, end, zone, changing) => `${endsWords([start, end], timeWords, '–', zone)}${changing && readsTwice(start, end, zone) ? ` ${zoneLabel(end, zone)}` : ''}`;
+
+/** Whether the clocks change among these buckets, or near enough to them that one reads as an hour outside them does. */
+function clocksChange(buckets, zone) {
+    const [first, last] = [buckets[0], buckets.at(-1)].map(({ start }) => wireMs(start));
+    const near = Math.max(...PUT_BACK);
+
+    return zoneLabel(first - near, zone) !== zoneLabel(last + buckets.at(-1).ms + near, zone);
 }
 
-/** A bucket's own words, long for the readout and the table and short for under the chart. */
-function bucketWords(bucket, step, zone) {
+/** A bucket's own words, long for the readout and the table and short for under the chart. `changing` is `clocksChange()`'s, asked once a chart. */
+function bucketWords(bucket, step, zone, changing) {
     if (isCalendar(step)) {
         const at = calendarParts(wireMs(`${bucket.label_date}T00:00:00.000Z`), 'UTC');
 
@@ -74,7 +93,7 @@ function bucketWords(bucket, step, zone) {
     const midnight = minutes < bucket.ms / 60_000;
 
     return {
-        when: `${dayOf(at)}, ${hoursWords(start, start + bucket.ms, zone)}`,
+        when: `${dayOf(at)}, ${hoursWords(start, start + bucket.ms, zone, changing)}`,
         label: midnight ? `${at.day} ${at.month}` : two(at),
         minutes,
     };
@@ -121,10 +140,11 @@ function noteOf(bucket, { through }, filtered) {
 /** The buckets, each with its figures — `null` where nothing was collected — and its words. */
 function bucketsOf(answer, collected, filtered, zone) {
     const { values } = answer.series[0];
+    const changing = clocksChange(answer.buckets, zone);
 
     return answer.buckets.map((given, i) => {
         const start = wireMs(given.start);
-        const bucket = { ...bucketWords(given, answer.step, zone), start, end: start + given.ms, ms: given.ms, collected_ms: given.collected_ms };
+        const bucket = { ...bucketWords(given, answer.step, zone, changing), start, end: start + given.ms, ms: given.ms, collected_ms: given.collected_ms };
 
         if (given.collected_ms === 0) {
             const absent = absence(bucket, collected);
