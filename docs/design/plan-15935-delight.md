@@ -368,8 +368,8 @@ flicker. What is bound is **the prop only**:
 
 **How it is held to the log.** The existing `TheSceneDrawsOnlyWhatTheSetLoggedTest` reads the scene's `edge`
 effects and its decoration; it never reads a desk's pose, so it cannot catch a dwell that delays one. A new
-test does: at every apply of a scripted run, each desk's drawn pose and held row equal the row the animation
-log holds open for that seat, including the applies that fall inside a dwell
+test does for one seat of one scripted run: at every apply, the seat's drawn pose and held row equal the row the
+animation log holds open for it, including the applies that fall inside a dwell
 ([§ 4.9](#49-tests-documents-and-proof)).
 
 This is a stated cost against the rule that a desk changes on the frame its delta is applied: the *state's*
@@ -452,19 +452,20 @@ the existing `neutral` face. The faces are the second pull request of the slice
 
 ### 4.5 The 3-D floor
 
+**Built** (`FLOOR.md § 6.9` item 6 is the contract; Appendix B row 95).
+
 - New entries in `POSES` and two-pose clips in `CLIPS` (`resources/characters/creatures-3d.js:38`, `:77`):
-  `read` (both arms forward and up, head down), `search` (one arm to the eye, head down), `browse` and `plan`
+  `read` (both arms forward and up, head down), `search` (one arm to the eye, head down), `consult` for `browse` and `plan`
   (one arm forward, head down), `delegate` (head turned to the couch, one arm out); `write`, `run`, `tool`
-  keep the `work` clip; `question` is one seated pose, facing out, with no clip. Each second pose differs by
+  keep the `work` clip; `question` is one seated pose, facing out, the one-pose clip `present`. Each second pose differs by
   a few degrees on one bone, so the clip steps like typing does.
-- `floor3d/clip-clock.js`'s `HELD_FORMS` (`:36`) maps A3 to the `work` clip; it reads the desk's act for the
-  clip instead. Stepping, the per-seat offset and *"clip time is set, never accumulated"*
+- `floor3d/clip-clock.js`'s `HELD_FORMS` (`:36`) holds no clip for A3 and A4; `formOf()` reads the desk's act for
+  it. Stepping, the per-seat offset and *"clip time is set, never accumulated"*
   (`TheThreeDFloorsClockIsSetNotAccumulatedTest`) are unchanged.
 - The prop is a **label** beside the body, the z's class (`floor3d/body-paint.js:15-16`): one element per
   desk holding the prop's SVG, its two frames swapped by `data-frame` on the clock's step. It draws no
   canvas call. In the label cull (`floor3d/label-cull.js`) it has the lowest priority, so a name or a status
-  is never hidden for it. **Not checked:** the cull's behaviour with one more label per desk, and the
-  draw-call budget.
+  is never hidden for it.
 
 ### 4.6 The waiting signal
 
@@ -581,7 +582,7 @@ frame count); `desk/desk-render.js` (the model's `act` member; `monitor()` calls
 `isHelperCall`); `floor/in-flight.js` (`awayDesk()` clears it); `floor/floor-screen.js` (the dwell's
 timer and the `swapProps` option); `floor/floor-page.js` (passes it, and the renderer contract in its
 header); `floor/desk-layout.js`, `floor/scene.js`, `floor/painter.js` (the prop and `swapProps()`);
-`floor3d/floor-paint.js` and `floor3d/main.js` (an empty `swapProps` each);
+`floor3d/floor-paint.js` (its `swapProps`) and `floor3d/main.js` (an empty one, where there is no WebGL 2);
 `floor/floor-world.js`, `floor3d/clip-clock.js`, `floor3d/floor-labels.js`, `floor3d/body-paint.js` (3-D);
 `resources/characters/creatures.js`, `creatures-3d.js`, `index.js`; new `resources/floor/acts.js`;
 `docs/ATTRIBUTION.md`.
@@ -1277,7 +1278,7 @@ pull request is open second rebases; the practical plan's § 14 holds the table 
 |---|---|---|---|
 | 1 | **The work acts on the 2-D floor** — built (`FLOOR.md` Appendix B row 90): the act table (`desk/work-act.js`), the model's `act`, `awayDesk()`, the prop dwell, the props in `resources/floor/acts.js`, the act slot, `swapProps()`, `FLOOR.md § 6.9`, the tests of [§ 4.9](#49-tests-documents-and-proof) but the pennant's and the burst's. Every act draws today's `working` face | the product owner's answer of 2026-12-29 | the practical half's *readable desks* and agent card, both merged |
 | 2 | **The two faces**, `reading` and `watching`, and selftest 7b's population; `question` changes from the `working` face to `neutral` — built (`FLOOR.md` Appendix B row 92) | 1 | parallel: the character generator's files, `desk/work-act.js` and `desk/desk-render.js` |
-| 3 | The acts on the 3-D floor: poses, clips, the prop label, and the body of the 3-D drawing's `swapProps()` | 1 | touches `floor3d/floor-labels.js`, which *readable desks* changed: written on it |
+| 3 | The acts on the 3-D floor: poses, clips, the prop label, and the body of the 3-D drawing's `swapProps()` — built (`FLOOR.md` Appendix B row 95) | 1 | touches `floor3d/floor-labels.js`, which *readable desks* changed: written on it |
 | 4 | The pennant, both floors, on the away desk too | `wire/needs-person.js`, which is merged; its rect ([§ 4.6](#46-the-waiting-signal)) accepted by AT-D3-20 in both themes. **Not pull request 1** (below) | touches `desk/desk-render.js`, `floor/desk-layout.js`, `floor3d/floor-labels.js`: written on *readable desks*. That plan's § 6.7 names `floor/floor-page.js` and the page partial for the agent card (its 6); a review of this plan reports that its build also edits `floor/desk-layout.js` and `desk/desk-render.js`, which is not on this tree. Read the open pull requests' file lists before starting; whichever is open second rebases |
 | 5 | The person alert: `wire/person-alert.js`, the bell and its `[data-person-alert]` mount | `wire/needs-person.js`, `floor/attention.js` and the page shell, all merged | it edits `floor/floor-page.js`, which the agent card (its 6) also edits, and `partials/attention.blade.php`, `floor/attention.js`, `lobby/main.js` and `wire/live-page.js`; the practical half's lobby pull request (its 7) edits `lobby/main.js` and `dashboard.blade.php`, where the partial is included. Whichever is open second rebases |
 | 6 | The finish burst, A27. **Built** | nothing of this plan's or the other's | parallel; it shares `floor/scene.js` and `floor/painter.js` with 1 and 4: whichever is open second rebases |
@@ -1291,8 +1292,7 @@ pull request is open second rebases; the practical plan's § 14 holds the table 
 | 14 | The snack-corner chat | — | parallel |
 
 If pull request 1 proves too large for one review, the cut is by renderer and by art, never by leaving a
-member undrawn: it already leaves the faces to 2 and the 3-D floor to 3. Until 3 lands the 3-D floor draws
-today's working pose for every act, which is what it draws now.
+member undrawn: it already leaves the faces to 2 and the 3-D floor to 3.
 
 **What did not wait for 1:**
 

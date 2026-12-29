@@ -1874,7 +1874,7 @@ const ROWS = {
     plants: [
       ['every act typed', { plant: [P(BODIES, 'held: s.held, act: s.act }', "held: s.held, act: 'write' }")] }],
       ['no prop for an act', { plant: [P('js/floor/floor-world.js', "for (const e of of('prop')) {", "for (const e of of('prop').filter((prop) => prop.member !== 'act')) {")] }],
-      ['a prop put over the words', { plant: [P('js/floor3d/floor-labels.js', "'facts', 'act']);", "'facts']);"), P('js/floor/floor-world.js', 'beside: -reach, pin: PIN.left', 'beside: null, pin: PIN.centre')] }],
+      ['a prop put over the words', { plant: [P('js/floor3d/floor-labels.js', "'facts', 'act']);", "'facts']);"), P('js/floor/floor-world.js', 'beside: -reach, pin: PIN.left', 'beside: reach, pin: PIN.stand')] }],
     ],
     async run(chrome, c) {
       const p = await open(chrome, c, { kit: false });
@@ -1899,7 +1899,7 @@ const ROWS = {
           };
         })()`;
 
-        if (out !== null) await closeUp(p, KEY, 4);
+        if (out !== null) await closeUp(p, KEY, 2);
         for (let t = 0; t < 160 && seen.at(-1)?.prop !== 'write'; t++) {
           const now = await p.ev(read);
           if (out !== null && now.prop === 'read' && !seen.some((s) => s.prop === 'read')) writeFileSync(join(out, 'floor3d-acts-reading.png'), await p.shot());
@@ -1913,7 +1913,9 @@ const ROWS = {
         const props = turns('prop');
 
         if (JSON.stringify(props) !== '["run","read","write"]') d.push(`${KEY}'s prop goes ${JSON.stringify(props)}, not the terminal, the book for its dwell, then the pencil`);
-        if (!seen.some((s) => of('search')(s) && s.prop === 'read')) d.push(`${KEY} is never at its search with the book still standing — its poses are ${JSON.stringify(turns('pose'))}`);
+        const beside = (typing) => seen.some((s) => s.prop === 'read' && of('work')(s) === typing);
+        if (!beside(false)) d.push(`${KEY} is never at its reading or its search beside the book — its poses are ${JSON.stringify(turns('pose'))}`);
+        if (!beside(true)) d.push(`${KEY} is never typing its Edit with the book still standing — its poses are ${JSON.stringify(turns('pose'))}`);
         if (!of('work')(seen[0]) || !of('work')(seen.at(-1))) d.push(`${KEY} is at ${seen[0].pose} for its Bash and ${seen.at(-1).pose} for its Edit, not typing`);
         if (!seen.some((s) => s.shown.length > 0)) d.push('no act\'s prop is ever shown');
         const covering = [...new Set(seen.flatMap((s) => s.over))];

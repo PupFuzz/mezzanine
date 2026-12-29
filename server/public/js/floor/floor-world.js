@@ -20,7 +20,8 @@
  * 2-D layout draws ABOVE a thing's foot — a bubble, a nameplate, the facts — whose offset above the foot is a HEIGHT. A
  * desk's element stands at the desk's own depth (`depth_y`, its furniture foot line) and at the height its centre is
  * drawn above the desk's foot: its sitter's feet, or the desk's foot line with nobody in it. The status and the bubble
- * stand by the sitter instead, at its depth and beside it, the bubble over the status (`anchorPoint()`, `PIN`).
+ * stand by the sitter instead, at its depth and beside it, the bubble over the status, and so does a work act's prop, at the
+ * desk's top on the other side (`anchorPoint()`, `PIN`).
  *
  * ⛔ IT ADDS NO FACT AND READS NO FIELD THE SCENE DOES NOT CARRY (the scene's header's rule): every string on a label is
  * the scene's element's own, every wall the scene's `walls` (`floor/floor-walls.js`, the door view's classification),

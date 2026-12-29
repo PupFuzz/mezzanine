@@ -6316,7 +6316,23 @@ at once, so two pages can differ for the length of one dwell.
 **5. Its motion.** The prop steps on the loop of the character beside it, and is still under reduced motion and on a desk whose
 treatment stops its loop. Its first drawing is the still form. An away desk ([§ 5.1](#51-the-desk) rule 3) has no act.
 
-**6. The 3-D floor draws no act.** Its characters type at every command, and its drawing takes a swap and does nothing with it.
+**6. The 3-D floor draws every act of the table.** The act is the desk model's, as the 2-D floor's is, and `PICTURE_OF_ACT` names its
+clip: two poses of the character tree's `CLIPS` that the clock steps between, and the first of them wherever the loop does not run.
+
+| Act | Clip | The character |
+|---|---|---|
+| `write`, `run`, `tool`, `work` | `work` | types |
+| `read` | `read` | holds both arms out before it, its head down |
+| `search` | `search` | holds one arm up beside its face, its head down |
+| `browse`, `plan` | `consult` | reaches one arm over the desk, its head down |
+| `question` | `present` | sits facing out and does not move, its eyes included |
+| `delegate` | `delegate` | turns its head to the side table, one arm out toward it |
+| `think` | `think` | leans back |
+
+The face stays the state's own; the head's turn says where it looks. The prop is a label, the same drawing as the 2-D floor's,
+standing at the desk's top on the character's left as the viewer sees it, from every side the view turns to. It gives way to
+every word: in the overlap cull it comes last, so where a name, a status or a bubble covers it the prop goes. It waits for the
+same dwell, and a swap changes the pictures in its one element.
 
 **7. The face.** Each act asks the character tree for a pose and a glyph (`desk/work-act.js`'s `PICTURE_OF_ACT`), and the tree draws
 the face of the two ([§ 10.4](#104-the-art-direction-as-a-specification)'s frame contract item 1). `reading` has its eyes down,
@@ -13074,7 +13090,7 @@ the world half's own test.*
   threshold stands in it, the `lattice` leg (the probe reads the router's rule, not a copy).
 - **Build — the clock:** `server/public/js/floor3d/clip-clock.js` asked, under `node`, over the shipped character tree
   and the animation set's own `heldRendering()` for every held row the 3-D floor steps (its `HELD_FORMS`) and for a
-  walk, at instants across several loops, for a corpus of seat keys. **Reads:** the **character tree**, the **animation
+  walk, a working desk's at each of its work acts ([§ 6.9](#69-the-work-acts) item 6), at instants across several loops, for a corpus of seat keys. **Reads:** the **character tree**, the **animation
   set**, the **3-D clock**.
 - **GREEN — the time is set, the phase is the key's:** at every instant a held form moving is on loop frame
   `(⌊T ÷ frame_interval_ms⌋ + loopOffset(key, length)) mod length` — `T` the time since the paint, `length` the 3-D
@@ -13131,12 +13147,16 @@ the world half's own test.*
 
 ### AT-D3-40 a working desk acts out its agent's own tool
 
-*Built for card#15935 at [Appendix B](#appendix-b--what-an-implementer-builds-from-this) row 90, the faces at row 92.*
+*Built for card#15935 at [Appendix B](#appendix-b--what-an-implementer-builds-from-this) row 90, the faces at row 92,
+the 3-D floor's half at row 95.*
 
 - **Build:** `Tests\Feature\Desk\TheDeskActsOutItsStepTest` and `TheActTableCoversTheBubblesToolsTest` over the shipped desk
   model; `Tests\Feature\Floor\APropIsKeptForItsDwellTest` over `fx-acts`, `AnAwayDeskDrawsNoActTest` over `fx-snack`'s
-  `busy-trip`, and `ADeskPropIsDrawnTest` over the shipped painter; and
-  `tools/characters/selftest.mjs` § 7b over the character tree. **Reads:** **the harness**, the **desk render**, the
+  `busy-trip`, and `ADeskPropIsDrawnTest` over the shipped painter and the 3-D floor's label layer;
+  `tools/characters/selftest.mjs` § 7b over the character tree; and, for the 3-D floor, `TheThreeDFloorsClockIsSetNotAccumulatedTest`
+  over its clock, `TheFloorIsTheScenesThirdRendererTest`'s `labels` leg over its world,
+  `TheThreeDFloorKeepsItsCameraAcrossAContextLossTest`'s `swapped` leg over its drawing run whole, and
+  `tools/design/floor3d.browser.mjs --row acts` in a browser. **Reads:** **the harness**, the **desk render**, the
   **animation set**, the **snack corner**, the **scene**.
 - **GREEN — the act:** every row of [§ 6.9](#69-the-work-acts)'s table answers its act from a seat object; a call labelled a
   helper's by its scope alone or by its parent alone is never the agent's own; the act table and the thought bubble name the
@@ -13151,13 +13171,23 @@ the world half's own test.*
   (`tools/characters/selftest.mjs` § 7b).
 - **GREEN — the drawing:** each act's prop alternates its two drawings with the character beside it, the question card and
   every stilled desk's prop never move, a swapped prop is the only one on its desk, and an away desk has none.
+- **GREEN — the 3-D floor, the clip:** each act of [§ 6.9](#69-the-work-acts)'s table is drawn with item 6's clip, stepping between two poses no other
+  clip of the table has; `question` shows the one still pose; and a desk held without motion shows its clip's first pose.
+- **GREEN — the 3-D floor, the prop:** every act's prop is one label, at the desk's top on the viewer's left of its character, alternating
+  its two drawings where the 2-D floor's does; a swap puts another prop's pictures in the same element with no paint and one frame, and one
+  that comes before the first paint is taken without an error.
+- **GREEN — the 3-D floor, on the page:** the character leaves its book for its next command while the book still stands, and no prop
+  is drawn over a label's words.
 - **RED, each planted and seen red:** a finished command answering its tool's act; a helper's call read as the agent's own; a
   still-open command of the agent's own passed over for `delegate`; a waiting desk acting; a moving question card; no dwell; the
   first act kept waiting swapped in, not the newest; a kept prop that moves on; a pose that waits with its prop; a stopped desk
   that keeps a prop waiting; an act that survives the character leaving; a tool in one table alone; a drawing without the swap; a question asked with the typing face; a reader with the typing
   face; a desk that draws its state's face and not its act's; frames cached without the glyph; the `reading` face missing for one
   species; a reader who looks straight ahead; a watcher whose `happy` eyes stay shut.
-- **What it does not see:** that a prop or a face reads as what it is of, at any size.
+- **RED on the 3-D floor, each planted and seen red:** every act typed; a reader typing; a question asked while typing; an act with no label; a
+  label on the viewer's right; a swap that leaves the old pictures, or the old loop; labels never told of a swap; a swap with no
+  frame; a swap before the first paint thrown on; a prop drawn over the words.
+- **What it does not see:** that a prop, a face or a pose reads as what it is of, at any size; and the 3-D floor's frame rate on a real GPU.
 
 ### AT-D3-41 an agent that arrives or leaves crosses the lobby, and nobody else does
 
@@ -13568,6 +13598,7 @@ review can reverse it deliberately rather than discover it later.
 | 139 | **Decided and built 2026-12-29 — card#15935: a working desk acts out its agent's own tool with a prop on the desk, and shows a folder whenever the agent waits on helpers** ([§ 6.9](#69-the-work-acts)). The folder is the operator's answer of 2026-12-29 | **(A)** the newest helper's command acted out beside the folder — on the seat measured it was a terminal card nearly every time, and a viewer reads it as the agent's own work; **(B)** a new body pose for each act — a drawing for every species, and four of them draw no paws; **(C)** props that change with every command — up to four pictures a second; **(D)** a flask for test runs — the wire says `Bash` and not what runs | a viewer should learn what an agent is doing without reading. The agent's own tool was on the wire in about one working moment in six when it was sampled, so many working desks show the folder or nothing |
 | 140 | **Decided by default and built 2026-12-28 — card#15935: an agent that arrives or leaves crosses the lobby** ([§ 4.1](#41-the-lobby--the-building-summary); [§ 6.2](#62-the-animation-table--the-closed-set)'s A28). The product owner had not answered the plan's question; its recommendation was taken | **(B)** passers-by at any hour — a figure nobody's arrival put there, which [§ 6.3](#63-forbidden-forms-named-so-they-cannot-be-written-in-good-faith)'s amplitude bound refuses; **(C)** a walker for every arrival however many come at once — past three the tags cover one another; **(D)** the notice board's count alone — it says how many came and never who | a viewer in the lobby sees who came or went and to which floor, from a delivered event and only while watching | a walker is on the lobby for about ten seconds, so a viewer looking elsewhere reads the count; and one that comes while three are crossing is in the count and is not drawn | the walkers prove a distraction from the directory |
 | 141 | **Decided and built 2026-12-28 — card#15935: a working character looks at what it is doing — down while it reads, searches, browses or plans, at the side table while it waits on helpers — and wears its own face while its question waits** ([§ 6.9](#69-the-work-acts) item 7) | **(A)** the typing face at every act — the prop alone tells them apart, and the character looks at its keyboard while it holds a book open; **(B)** a face for each of the acts — at the size a floor is drawn, no eye tells that many apart; **(C)** the same faces on the roster's and the agent card's pictures — they would be drawn again at every command, for a face a few pixels wide | a face is drawn for every species, those with no paws included. A `happy` character types with its eyes shut, and with no mouth or brows of its own its question face is that same drawing: the card and the stillness say it |
+| 144 | **Decided and built 2026-12-29 — card#15935: the 3-D floor draws the act with the body and a prop label, its face unchanged, and the prop gives way to every word** ([§ 6.9](#69-the-work-acts) item 6) | **(A)** the 2-D floor's `reading` and `watching` faces on the 3-D face texture — a texture drawn again at every command, for eyes the turned head already points; **(B)** a clip for each act — `browse` and `plan` differ by their prop alone, and at the size a floor is drawn no eye tells two reaching arms apart; **(C)** the prop as a mesh in the paws — four species have none, and it costs a draw call a desk; **(D)** the prop outside the overlap cull, as the pennant is — it would cover a name to repeat what the bubble says | one source for both floors: a new act is one row of the table and a clip | in a crowded view the prop is the first thing to go |
 
 ---
 
@@ -15343,6 +15374,7 @@ snapshot, from D2) is a prerequisite for everything from step 3 onward.
 | 90 | card#15935 — built 2026-12-29: **the work acts on the 2-D floor** ([§ 6.9](#69-the-work-acts); [§ 13](#13-decisions-taken-revisable-at-review) row 139) — `desk/work-act.js`, the table; `desk/act-dwell.js`, the dwell; `desk/desk-render.js`'s `act`; `resources/floor/acts.js`'s nine props; `floor/desk-layout.js`'s element in the `act-prop` rect; `floor/floor-screen.js`'s one timer; `swapProps()` in the renderer's contract, `floor/painter.js`'s the one that draws | [AT-D3-40](#at-d3-40-a-working-desk-acts-out-its-agents-own-tool) |
 | 91 | card#15935 — built 2026-12-28: **the lobby's walkers** ([§ 4.1](#41-the-lobby--the-building-summary); [§ 6.2](#62-the-animation-table--the-closed-set)'s A28; [§ 13](#13-decisions-taken-revisable-at-review) row 140) — `wire/animation-set.js`'s A28 and `FLOOR_EDGE_ROWS`, the rows a floor's set is built with; `lobby/lobby-walks.js`, who is crossing and where; `lobby/walker-paint.js`, the figure, its tag and the leaves; `lobby/building-scene.js`'s `WALKER_LEGS`; `floor/cab-paint.js`'s `loadCharacters()` | [AT-D3-41](#at-d3-41-an-agent-that-arrives-or-leaves-crosses-the-lobby-and-nobody-else-does) — `Tests\Feature\Floor\AnAgentCrossesTheLobbyTest`, red under each planted defect; `TheLobbySkyIsTheFloorsA17Test` — the lobby writes A17 and A28 and no other row |
 | 92 | card#15935 — built 2026-12-28: **the faces of the work acts** ([§ 6.9](#69-the-work-acts) item 7; [§ 13](#13-decisions-taken-revisable-at-review) row 141) — `resources/characters/creatures.js`'s `reading` and `watching` in `EXPRESSIONS`, and `expressionOf()`; `desk/work-act.js`'s `PICTURE_OF_ACT`; `stateGlyph()` in the same file, for the desk list and the drill-down; `desk/desk-render.js`'s `pose` and `glyph` | [AT-D3-40](#at-d3-40-a-working-desk-acts-out-its-agents-own-tool) |
+| 95 | card#15935 — built 2026-12-29: **the work acts on the 3-D floor** ([§ 6.9](#69-the-work-acts) item 6; [§ 13](#13-decisions-taken-revisable-at-review) row 144) — `resources/characters/creatures-3d.js`'s `read`, `search`, `consult` and `delegate` clips; `desk/work-act.js`'s `clip`; `floor3d/clip-clock.js`'s `formOf()`; `floor3d/seat-fit.js`'s `awakePoses()`, so a chair fits every act's pose; `floor/floor-world.js`'s act label; `floor3d/floor-labels.js`'s `swap()` and the act's place in the cull; `floor3d/floor-paint.js`'s `swapProps()` | [AT-D3-40](#at-d3-40-a-working-desk-acts-out-its-agents-own-tool) |
 
 **Three of these are hard requirements before anything downstream may treat this floor as honest:**
 **AT-D3-1** (no animation without its event — the operator's principle, made into a test),

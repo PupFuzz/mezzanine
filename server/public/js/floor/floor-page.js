@@ -18,7 +18,7 @@
  *  · `create(art, hooks)`, called once the art modules have answered (`loadArt()`) — the drawing, `{ paint(scene,
  *    camera), swapProps(changes), refresh(view), paintCab(host, ride), cabTheme(dialog) }`, over `hooks` `{ failed, select,
  *    link, ride, rideNow, clock }` — `swapProps()` puts another prop on desks the last paint drew, with no paint between (each
- *    `{ key, element }`, a work act's: § 6.9), and a renderer that draws no act does nothing; `link(seatId)` the desk's drill-down URL on this route, for a renderer that writes its desks as links;
+ *    `{ key, element }`, a work act's: § 6.9), and a renderer that draws no desk does nothing; `link(seatId)` the desk's drill-down URL on this route, for a renderer that writes its desks as links;
  *    `rideNow()` the ride at this instant or `null`, for a renderer that steps the ride's leaves itself: the ride's clock
  *    can start again after a paint (§ 4.5's arrival), which the painted scene's `ride` does not see.
  * `route` is `'2d'` or `'3d'`: the URL shape the page reads and writes (§ 4.4; the 3-D floor's segment follows the
