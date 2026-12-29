@@ -3,6 +3,7 @@
 namespace App\Read;
 
 use App\Fold\Clock;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -10,6 +11,10 @@ use Illuminate\Support\Facades\DB;
  *
  * It is a query over two tables the fold already keeps (§ 6.4), each on the index of the column it ranges over, and it
  * stores nothing. A retired seat's rows are left out, as every read surface leaves the seat out (§ 4.10).
+ *
+ * `seat_state_transitions` is a record of what the fold did and when, and a rebuild (§ 6.6) adds a row, at the instant it
+ * runs, for every turn it replays. So a turn is known by the event that ended it and dated by that event's receipt; a row
+ * with no event, one the sweeper wrote, is dated by its own `at`.
  */
 final class Headlines
 {
@@ -25,15 +30,18 @@ final class Headlines
 
         // The seat with the most first; of two alike, the lower `seat_id`, which is the lobby's own tie-break.
         $turns = RetirementFilter::renderable(
-            DB::table('seat_state_transitions')->join('seats', 'seats.id', '=', 'seat_state_transitions.seat_ref'),
+            DB::table('seat_state_transitions')->join('seats', 'seats.id', '=', 'seat_state_transitions.seat_ref')
+                ->leftJoin('events', 'events.id', '=', 'seat_state_transitions.cause_event_ref'),
         )
+            // A row is never older than the event behind it, so this leaves out no turn and keeps the read to the index's range.
             ->where('seat_state_transitions.at', '>=', $since)
+            ->where(fn (Builder $q) => $q->whereNull('cause_event_ref')->orWhere('events.received_at', '>=', $since))
             ->where('from_render_state', 'working')
             ->where('to_render_state', 'idle')
             ->groupBy('seats.id', 'seats.seat_id')
             ->orderByDesc('turns')
             ->orderBy('seats.seat_id')
-            ->get(['seats.seat_id', DB::raw('COUNT(*) AS turns')]);
+            ->get(['seats.seat_id', DB::raw('COUNT(DISTINCT cause_event_ref) + COUNT(IF(cause_event_ref IS NULL, 1, NULL)) AS turns')]);
 
         $most = $turns->first();
 

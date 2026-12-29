@@ -54,6 +54,35 @@ class TheHeadlinesAnswerTheLastDayTest extends FeedTestCase
         $this->assertSame(['total' => 8, 'most' => ['seat_id' => 'aimla-aster', 'turns' => 4]], $this->headlines()['turns_finished']);
     }
 
+    /**
+     * A rebuild (§ 6.6) writes a second transition row for every turn it replays, at the instant it runs. A turn stays one
+     * turn, in the hours its `turn.end` was received in.
+     */
+    public function test_a_rebuild_neither_repeats_a_turn_nor_brings_an_old_one_into_the_window(): void
+    {
+        [$otherToken, $other] = $this->issueToken(self::INSTALL, 'aimla-aster');
+
+        array_map(fn () => $this->deliverAndFold($this->cleanTurn()), range(1, 3));
+        $this->advanceServerClock(25 * 3600);
+        $this->assertSame(self::NOTHING, $this->headlines());
+
+        $this->deliverAndFold($this->cleanTurn());
+
+        foreach ([1, 2] as $turn) {
+            $this->deliver($this->cleanTurn(), token: $otherToken, seat: 'aimla-aster');
+            $this->fold();
+        }
+
+        $true = ['total' => 3, 'most' => ['seat_id' => 'aimla-aster', 'turns' => 2]];
+        $this->assertSame($true, $this->headlines()['turns_finished']);
+
+        $rows = DB::table('seat_state_transitions')->where('from_render_state', 'working')->where('to_render_state', 'idle');
+        $this->artisan('mezzanine:rebuild', ['--seat' => self::SEAT])->assertSuccessful();
+
+        $this->assertSame([8, 2], [(clone $rows)->where('seat_ref', $this->seatRef)->count(), $rows->where('seat_ref', $other)->count()]);
+        $this->assertSame($true, $this->headlines()['turns_finished']);
+    }
+
     /** Only a person's answer is counted, whatever the column's other members are, and the longest is the longest of those. */
     public function test_requests_a_person_answered_are_counted_and_the_longest_open_is_theirs(): void
     {

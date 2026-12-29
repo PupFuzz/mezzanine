@@ -4965,7 +4965,7 @@ so no time zone enters it; the window's end is the `server_time` the answer carr
 | Member | Type | Nullable | Meaning |
 |---|---|---|---|
 | `window_hours` | integer | no | the length of the window the counts are over |
-| `turns_finished.total` | integer | no | `seat_state_transitions` rows that moved a seat from `working` to `idle` in the window. **About** the turns that finished: a turn whose last open call the sweeper closed is counted when the sweeper reached it, under `cause: orphan_timeout`, and one that ended on an API error or was interrupted leaves another state and is not counted |
+| `turns_finished.total` | integer | no | the moves of a seat from `working` to `idle` in `seat_state_transitions`, each event behind one counted once, dated by that event's `received_at`. **About** the turns that finished: a turn whose last open call the sweeper closed is counted when the sweeper reached it, under `cause: orphan_timeout`, and one that ended on an API error or was interrupted leaves another state and is not counted |
 | `turns_finished.most` | object | yes | the seat with the most of them, as `seat_id` and `turns`; the lower `seat_id` of two alike; `null` when `total` is 0 |
 | `requests_answered.total` | integer | no | `attention_requests` rows resolved in the window whose `resolution` is `granted`, `denied` or `human_input`. Every other member of the column is a request that ended without a person's answer |
 | `requests_answered.longest_open_ms` | integer | yes | the greatest `waited_ms` of those rows: how long the request **stayed open**, which includes an approved command's own run time; `null` when `total` is 0 |
@@ -4974,11 +4974,20 @@ so no time zone enters it; the window's end is the `server_time` the answer carr
   same signed-in reader can already read seat by seat on the timeline.
 - **A retired seat's rows are left out**, by the one read filter ([§ 4.10](#410-retirement-is-a-rendered-state)).
 - **It stores nothing**: a query over two tables the fold keeps for 14 days ([§ 6.7](#67-retention-and-purge)), each ranged on
-  its own `ix_purge`. `at` is the server's clock; `resolved_at` is the seat's, as the reporter sent it, so a seat whose clock is
-  wrong puts its answers in the wrong hours.
-- **Measured on a live store of 16 seats** (2026-12-29, MariaDB 11.8): the transitions range read 3,810 of 47,806 rows and
-  answered in 9 ms, the median of 21 runs on a loaded host (21 ms the slowest); the requests range answered in under 1 ms over
-  62 rows in all. Over the whole 14 days the first is a full scan of the table, 19 ms.
+  its own `ix_purge`. `resolved_at` is the seat's clock, as the reporter sent it, so a seat whose clock is wrong puts its
+  answers in the wrong hours.
+- **A turn is dated by when this server received its end**, not by the row's `at`. The table records what the fold did: a
+  rebuild ([§ 6.6](#66-rebuild-from-the-log)) keeps the rows already there and adds one, at the instant it runs, for each turn
+  it replays, so a count by `at` would repeat them all as today's. Turns that ended while this server could not be reached
+  arrive as a backlog and count from the hour they arrive, those that ended more than 24 hours before included; turns received
+  while the fold was stopped count from their receipt, not from when it caught up. A row with no event, one the sweeper wrote,
+  is dated by its `at`: a rebuild reopens a call the sweeper had closed, so the next sweep can add one such row, and with it
+  one turn to the count.
+- **Measured on a live store of 16 seats** (2026-12-29, MariaDB 11.8): the transitions range read 3,987 of 47,831 rows and
+  answered in 8.6 ms, the median of 21 runs on a loaded host (44.7 ms the slowest); the requests range answered in under 1 ms.
+  Each turn in the range costs one read of its event by primary key, so the time grows with the rows a rebuild adds: over all
+  14 days of every seat, which is what the range holds for a day after every seat is rebuilt, it answered in 1.5 s (1.6 s the
+  slowest).
 - A store that cannot be read is `503 fleet_unavailable`, as every read here is ([§ 2.2](#22-fail-posture-per-path)), and never
   a day with nothing in it.
 

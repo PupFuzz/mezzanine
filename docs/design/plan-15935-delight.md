@@ -800,8 +800,8 @@ change of `render_state`.
 time zone enters):
 
 - **turns finished**, in total and for the seat with the most: rows of `seat_state_transitions`
-  (`FLEET-STATE.md § 5`) with `from_render_state = 'working'`, `to_render_state = 'idle'` and `at` in the
-  window, grouped by seat. This count includes the sweeper's late closes that the floor's burst leaves out
+  (`FLEET-STATE.md § 5`) with `from_render_state = 'working'`, `to_render_state = 'idle'`, each dated by
+  the receipt of the event behind it (`FLEET-STATE.md § 8.2.5`) and in the window, grouped by seat. This count includes the sweeper's late closes that the floor's burst leaves out
   ([§ 4.7](#47-a-turn-finishes--the-burst-a27)), which the table marks `cause: orphan_timeout`: each is a turn that did
   finish, counted at the hour the sweeper reached it, and the note says *about*;
 - **requests a person answered**: `attention_requests` rows resolved in the window whose `resolution` is
@@ -825,7 +825,7 @@ the column the query ranges over: `seat_state_transitions` has `ix_purge (at)` a
 stands. It asks the reporter for nothing. The lobby fetches it on load and every five minutes.
 
 The row volume a 24-hour range reads on the live store and the query's time there gated this slice. Both were measured
-before the endpoint was built and are in `FLEET-STATE.md § 8.2.5`: 3,810 rows in 9 ms.
+before the endpoint was built and are in `FLEET-STATE.md § 8.2.5`.
 Wording is the owner's ([decision 8](#14-decisions-only-the-product-owner-can-make)): the honest noun is
 *turns*, not *tasks*.
 
