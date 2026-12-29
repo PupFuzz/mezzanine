@@ -26,6 +26,8 @@
 //   swimmer cycles no faster than FLOOR.md § 12's *Decorative motion's minimum cycle*, rests at the pose it is drawn in
 //   (`floor3d/swim.js`'s pose with no time — the reduced-motion form), moves, and at every sampled pose of two cycles
 //   keeps every part inside the water (§ 6.3: motion inside the piece's own body);
+// - the house theme's pet, at its shipped tile's size: its mark on the pose that sits up and not on the one at rest, and
+//   the sitting one taller (FLOOR.md § 6.8);
 // - `PAINT` names, for every `FILES` kind, exactly the materials its file carries (read off the `.glb`'s own JSON
 //   chunk), each mapped for every theme of the registry to a `PALETTE` path holding a colour in that theme;
 // - the monitor's shell — its `metalDark`, the back a visitor sees over a sitter's desk — wears, in every theme, that
@@ -107,6 +109,8 @@ async function reading() {
         sideInputs: sideInputs(tiles, 'right'),
         // the aquarium at its shipped tile's size (`floor-plane.tsx`'s picture), the frame its swimmers are held inside
         aquarium: typeof house.piece3d === 'function' ? house.piece3d('aquarium', tileSize('aquarium')) : null,
+        // the pet's bed at its shipped tile's size, in each pose the floor world hands it, and the colour of its mark
+        pet: Object.fromEntries(['rest', 'watch'].map((pose) => [pose, typeof house.piece3d === 'function' ? house.piece3d('pet-bed', { ...tileSize('pet-bed'), pose }) : null])),
         // what each theme's own `dressing3d` answers for each kind DRESSED lists, at a tall snack table's tile — `null`
         // for a theme that exports none
         dressings: Object.fromEntries(Object.entries(modules).map(([t, m]) => [t, typeof m.dressing3d === 'function'
@@ -116,6 +120,7 @@ async function reading() {
         materials: Object.fromEntries(Object.entries(map.FILES).map(([k, f]) => [k, (glb(f).materials ?? []).map((m) => m.name)])),
         paint: structuredClone(map.PAINT),
         palettes: themes,
+        house: registry.HOUSE_THEME,
         files: { ...map.FILES },
         piece3d: [...map.PIECE3D],
         missing: [...map.MISSING],
@@ -366,6 +371,19 @@ function flagDefects(r) {
     return defects;
 }
 
+/** The pet sits up with its mark in one pose and lies down without it in the other, and only then (FLOOR.md § 6.8). */
+function petDefects(r) {
+    const mark = r.palettes[r.house]['pet-bed'].mark;
+    const top = (parts) => Math.max(...parts.map((p) => p.at[1]));
+    const marked = Object.fromEntries(Object.entries(r.pet).map(([pose, parts]) => [pose, (parts ?? []).some((p) => p.colour === mark)]));
+
+    return [
+        marked.watch ? null : 'the pet sits up with no mark',
+        marked.rest ? 'the resting pet carries the mark' : null,
+        r.pet.rest !== null && r.pet.watch !== null && top(r.pet.watch) > top(r.pet.rest) ? null : 'the pet sitting up stands no higher than the pet at rest',
+    ].filter((d) => d !== null);
+}
+
 /** The back of a monitor is one colour wherever a theme's floor shows it: through the lift's doors and on the 3-D floor. */
 function monitorBackDefects(r) {
     return Object.entries(r.palettes).map(([theme, palette]) => {
@@ -376,7 +394,7 @@ function monitorBackDefects(r) {
     }).filter((d) => d !== null);
 }
 
-const LEGS = { totality: totalityDefects, files: fileDefects, piece3d: piece3dDefects, flag: flagDefects, swim: swimDefects, dressing: dressingDefects, paint: paintDefects, monitorBack: monitorBackDefects };
+const LEGS = { totality: totalityDefects, files: fileDefects, piece3d: piece3dDefects, flag: flagDefects, swim: swimDefects, pet: petDefects, dressing: dressingDefects, paint: paintDefects, monitorBack: monitorBackDefects };
 
 const shipped = await reading();
 const { standing, parts } = population(shipped);

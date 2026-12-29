@@ -73,11 +73,7 @@ class TheAnimationSetIsTheDocumentsClosedSetTest extends TestCase
 
         // A CONTROL ON THE WALK FIRST: an empty parse makes every assertion below vacuous.
         $this->assertNotSame([], $document, '§ 6.2\'s table did not parse — the population is unread');
-        $this->assertSame(
-            array_map(static fn (int $n): string => "A{$n}", range(1, count($document))),
-            array_keys($document),
-            '§ 6.2\'s ids did not parse as a contiguous A1…An in table order',
-        );
+        $this->assertIdsRunInOrder(array_keys($document));
 
         $this->assertSame([], array_diff(array_keys($document), array_keys($shipped)),
             'a § 6.2 row has no entry in the shipped animation set — a row nobody draws');
@@ -207,7 +203,7 @@ class TheAnimationSetIsTheDocumentsClosedSetTest extends TestCase
 
         $this->assertSame(array_keys($document), array_keys($shipped['fired_by']),
             'the set\'s FIRED_BY is not total over § 6.2\'s rows');
-        $this->assertSame([], array_diff(array_values($shipped['fired_by']), ['delta', 'heartbeat', 'desk', 'slot', 'coord', 'retired']),
+        $this->assertSame([], array_diff(array_values($shipped['fired_by']), ['delta', 'heartbeat', 'desk', 'room', 'slot', 'coord', 'retired']),
             'FIRED_BY names a trigger class this test does not know about');
 
         // ⛔ `retired` IS A DEDICATED, EXPLICIT STATUS (card#12239, the seat's ruling): the rows FIRED_BY
@@ -225,19 +221,23 @@ class TheAnimationSetIsTheDocumentsClosedSetTest extends TestCase
             '§ 11\'s two seatless rows are not the two the set fires on the heartbeat');
         $this->assertSame('feed.heartbeat', $shipped['heartbeat']);
 
-        // Every `desk` row is a held row of § 6.2, and every held row is a `desk` row: a held row is
+        // Every `desk` row is a held row of § 6.2, and every held row but the room's is a `desk` row: a held row is
         // held by the seat object the desk model reads, whether its condition names a `render_state`
         // (A3, A4, A6, A7, A8, A9, A15 — the desk's own) or the side table (A23, card#12448, held
         // beside it under `INTERNS`'s derived key). The two populations are one, derived from the
         // table rather than paired by hand. The desk's own are held to its state→row map below.
         $deskRows = array_keys(array_filter($shipped['fired_by'], static fn (string $by): bool => $by === 'desk'));
-        $fromDocument = array_keys(array_filter($document, static fn (array $row): bool => $row['class'] === 'held'));
+        $room = $this->documentRoomRow();
+        $this->assertNotNull($room, '§ 6.2 carries no room row in the form this check reads');
+        $this->assertSame([$room[0]], array_keys(array_filter($shipped['fired_by'], static fn (string $by): bool => $by === 'room')),
+            'the rows the set says a room holds are not § 6.2\'s row keyed `<install_id>~pet`');
+        $fromDocument = array_values(array_diff(array_keys(array_filter($document, static fn (array $row): bool => $row['class'] === 'held')), [$room[0]]));
 
         sort($deskRows);
         sort($fromDocument);
 
         $this->assertSame($fromDocument, $deskRows,
-            'the rows the set says a desk holds are not § 6.2\'s held rows');
+            'the rows the set says a desk holds are not § 6.2\'s held rows less the room\'s');
 
         // Every `delta` row names the `changed[]` member its own § 6.2 row is gated on.
         foreach ($shipped['delta_row_drivers'] as $id => $member) {

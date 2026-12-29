@@ -19,6 +19,6 @@ export const THEMES = Object.freeze(['studio', 'cottage']);
 
 export const HOUSE_THEME = 'studio';
 
-export const KINDS = Object.freeze(['wall', 'accent', 'bookcase', 'plant', 'floor-lamp', 'armchair', 'cushion', 'book-pile', 'snack-table', 'snack-table-low', 'restroom-door', 'water-cooler', 'filing-cabinet', 'copier', 'coat-rack', 'whiteboard', 'aquarium', 'bean-bag', 'globe']);
+export const KINDS = Object.freeze(['wall', 'accent', 'bookcase', 'plant', 'floor-lamp', 'armchair', 'cushion', 'book-pile', 'snack-table', 'snack-table-low', 'restroom-door', 'water-cooler', 'filing-cabinet', 'copier', 'coat-rack', 'whiteboard', 'aquarium', 'bean-bag', 'globe', 'pet-bed']);
 
 export const API = Object.freeze(['band', 'windowSurround', 'elevatorSurround', 'clockCase', 'plane', 'rug', 'scenery', 'chair', 'desk', 'monitorFrame', 'deskProps', 'sideTable', 'PALETTE', 'surfaces']);

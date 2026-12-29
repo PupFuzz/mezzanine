@@ -125,6 +125,25 @@ trait ReadsTheAnimationTable
     }
 
     /**
+     * § 6.2's ids run A1…An in table order, and an id missing from the run is one the delight plan still proposes
+     * (`(proposed A<N>)`): a row the walk skipped is a gap the plan does not name, and reds here.
+     *
+     * @param  list<string>  $ids
+     */
+    protected function assertIdsRunInOrder(array $ids): void
+    {
+        $plan = (string) file_get_contents(base_path('../docs/design/plan-15935-delight.md'));
+        preg_match_all('/\(proposed (A\d+)\)/', $plan, $proposed);
+        $last = (int) substr((string) end($ids), 1);
+
+        $this->assertSame(
+            array_values(array_diff(array_map(static fn (int $n): string => "A{$n}", range(1, $last)), array_diff($proposed[1], $ids))),
+            $ids,
+            '§ 6.2\'s ids did not parse as A1…An in table order, with no gap but an id the plan still proposes',
+        );
+    }
+
+    /**
      * One markdown table row as its cells, trimmed — the outer pipes dropped, and no cell split on
      * anything but the delimiter.
      *
@@ -263,6 +282,26 @@ trait ReadsTheAnimationTable
         $working = array_filter(is_array($seat['subagents'] ?? null) ? $seat['subagents'] : [], static fn ($s): bool => ($s['activity_state'] ?? null) === 'working');
 
         return $working !== [] ? $this->documentSideTableRow($md) : null;
+    }
+
+    /**
+     * § 6.2's ROOM row (A29) — the one `held` row held under the derived key `<install_id>~pet`, with the
+     * `render_state` values its cell names — or `null` where the table holds none, or more than one.
+     *
+     * @return array{0: string, 1: list<string>}|null
+     */
+    protected function documentRoomRow(?string $md = null): ?array
+    {
+        $rows = array_filter($this->documentAnimationRows($md), static fn (array $row): bool => $row['class'] === 'held'
+            && str_contains($row['condition'], '<install_id>~pet'));
+
+        if (count($rows) !== 1 || preg_match('/render_state ∈ \{([^}]+)\}/u', reset($rows)['condition'], $m) !== 1) {
+            return null;
+        }
+
+        preg_match_all('/"([a-z_]+)"/', $m[1], $states);
+
+        return [array_key_first($rows), $states[1]];
     }
 
     /**

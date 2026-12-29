@@ -2,6 +2,7 @@
 // of `fx-restroom` (AT-D3-33; card#12786): it writes server/tests/Feature/Floor/fixtures/fx-snack.json and fx-restroom.json
 // and the shipped-default variants their runs draw over, server/tests/Feature/Floor/fixtures/maps/snack-*.json and
 // restroom-*.json (`VARIANTS` names them).
+// The map variant `pet-bed` is `fx-pet`'s, whose runs are written by hand.
 //
 //   node tools/design/gen-fx-snack.mjs            rewrite the two fixtures and the maps
 //   node tools/design/gen-fx-snack.mjs --check    write nothing; exit 1 naming each file that differs from what it
@@ -39,6 +40,7 @@ const SNACK_TABLE = 14;
 const SNACK_TABLE_LOW = 15;
 const RESTROOM_DOOR = 16;
 const FLOOR_LAMP = 9;
+const PET_BED = 26;
 const cells = (cols, rows) => cols.flatMap((c) => rows.map((r) => [c, r]));
 const span = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
 /** name → edits: { layer, cells: [[col, row]…], from: the gid each cell holds on the default, to: the gid it gets }. */
@@ -56,6 +58,10 @@ const VARIANTS = {
     // a wall from the office's front return to the front edge at x 1584: no route reaches the tall table
     'snack-sealed': [
         { layer: 'walls', cells: cells([198], span(40, 86)), from: 0, to: WALL },
+    ],
+    // the default with a pet's bed in the walkway between the two left columns of desks (fx-pet.json's map)
+    'pet-bed': [
+        { layer: 'furniture', cells: [[70, 46]], from: 0, to: PET_BED },
     ],
     // card#12786: the default without its restroom door
     'restroom-none': [
