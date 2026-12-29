@@ -323,17 +323,7 @@ class StatsCollectionTest extends SweepTestCase
 
     public function test_a_gap_repaired_later_still_leaves_an_hour_twenty_model_labels(): void
     {
-        foreach (['early', 'later'] as $i => $name) {
-            $this->deliverAndFoldNow(array_map(fn (int $n): array => $this->sample("{$name}{$n}"), range(1, 20)));
-            $this->minutes(6);
-            $i === 0 && $this->artisan('mezzanine:stats', ['--skip-to' => '2026-08-26 12:05'])->assertSuccessful();
-        }
-
-        $this->collect();
-        $this->artisan('mezzanine:stats', ['--from' => '2026-08-26 12:00', '--to' => '2026-08-26 12:05'])->assertSuccessful();
-
-        $this->assertSame(['other' => 20], DB::table('stats_dim_5m')->where('bucket_start', '2026-08-26 12:00:00')->pluck('n', 'label')->all());
-        $this->assertSame(21, DB::table('stats_dim_1h')->where('dim', 'model')->count());
+        $this->assertAGapRepairedLaterLeavesTwentyLabels('model', $this->sample(...));
     }
 
     public function test_an_agent_keeps_twenty_helper_types_an_hour_whether_they_stop_at_once_or_run_into_the_next(): void
@@ -378,17 +368,7 @@ class StatsCollectionTest extends SweepTestCase
     {
         $this->deliverAndFoldNow([$this->event('turn.start', ['prompt_chars' => 4])]);
 
-        foreach (['early', 'later'] as $i => $name) {
-            $this->deliverAndFoldNow(array_map(fn (int $n): array => $this->spawn($this->ulid(), ['subagent_type' => "{$name}{$n}"]), range(1, 20)));
-            $this->minutes(6);
-            $i === 0 && $this->artisan('mezzanine:stats', ['--skip-to' => '2026-08-26 12:05'])->assertSuccessful();
-        }
-
-        $this->collect();
-        $this->artisan('mezzanine:stats', ['--from' => '2026-08-26 12:00', '--to' => '2026-08-26 12:05'])->assertSuccessful();
-
-        $this->assertSame(['other' => 20], DB::table('stats_dim_5m')->where('bucket_start', '2026-08-26 12:00:00')->pluck('n', 'label')->all());
-        $this->assertSame(21, DB::table('stats_dim_1h')->where('dim', 'helper_type')->count());
+        $this->assertAGapRepairedLaterLeavesTwentyLabels('helper_type', fn (string $type): array => $this->spawn($this->ulid(), ['subagent_type' => $type]));
         $this->assertHelperTypesAddUp();
     }
 
@@ -639,6 +619,27 @@ class StatsCollectionTest extends SweepTestCase
             fn (string $table): array => DB::table($table)->get()->map(fn ($row) => (array) $row)->sort()->values()->all(),
             self::TABLES,
         ));
+    }
+
+    /**
+     * Twenty labels in a skipped bucket and twenty others in the next: the later ones are collected first and
+     * kept, so the repaired bucket holds `other` alone.
+     *
+     * @param  \Closure(string): array<string, mixed>  $event  the event that carries a label
+     */
+    private function assertAGapRepairedLaterLeavesTwentyLabels(string $dim, \Closure $event): void
+    {
+        foreach (['early', 'later'] as $i => $name) {
+            $this->deliverAndFoldNow(array_map(fn (int $n): array => $event("{$name}{$n}"), range(1, 20)));
+            $this->minutes(6);
+            $i === 0 && $this->artisan('mezzanine:stats', ['--skip-to' => '2026-08-26 12:05'])->assertSuccessful();
+        }
+
+        $this->collect();
+        $this->artisan('mezzanine:stats', ['--from' => '2026-08-26 12:00', '--to' => '2026-08-26 12:05'])->assertSuccessful();
+
+        $this->assertSame(['other' => 20], DB::table('stats_dim_5m')->where('bucket_start', '2026-08-26 12:00:00')->pluck('n', 'label')->all());
+        $this->assertSame(21, DB::table('stats_dim_1h')->where('dim', $dim)->count());
     }
 
     /** In every bucket and every hour, the helper types hold what the agent's own row does. */
