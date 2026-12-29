@@ -6118,7 +6118,8 @@ desk to go to. It is a pointer to the raised hand, the pennant and the roster, a
 **1. The piece.** `pet-bed` is a standing kind ([§ 10.6](#106-themes--a-floors-design-and-the-house-theme) item 6), a tile of
 56 × 64 px. It is an obstacle to a walker as every standing piece is. No character species is a dog, the dog is drawn smaller
 than an intern, and it has no z's, so it is never read as an agent asleep. **A room whose map places no `pet-bed` has no
-pet**, and the floor finds no place for one. The shipped default map places none.
+pet**, and the floor finds no place for one. The shipped default map places one, in front of the guest's chair in the PM
+office: desks stand on both sides of it, so the side its dog looks to says which way to go.
 
 **2. Two still drawings.** At rest the dog lies curled in its bed. While a seat of its room needs a person it sits up, ears up,
 with a small exclamation mark in the colour of the raised hand's (`--state-blocked`). Neither drawing moves, breathes or
@@ -6143,6 +6144,10 @@ walk to.
 
 **6. What a theme is told.** The picture's name (`pose`: `rest` or `watch`) and its side (`facing`), and never why. The scene
 decides both.
+
+**7. Through the elevator's doors it says nothing.** The floor a rider sees past the cab's open doors
+([§ 4.5](#45-the-viewport-rule-and-the-camera)) is furniture drawn with no agent: a bed in it is drawn with its dog at rest
+whatever the room's agents are doing, and a resting dog there makes no claim about them.
 
 Held by `Tests\Feature\Floor\ThePetFacesWhoeverNeedsAPersonTest`: the order, the turn, the hand-over and the exit causes over the
 shipped modules, and the drawn piece over a map that places a bed and one that does not (its own runs, beside the other
@@ -9313,7 +9318,8 @@ in the left strip between the elevator's landing and the large plant, so the bac
 aquarium fills that strip's width, so a walk between the elevator and the left column's desks takes the aisle between the
 top row's first two slots, which the aquarium no longer heads; every walk the default routes stays at the `clear` tier
 (`AWalkerKeepsClearOfWallsAndFurnitureTest`; `TheLoungeFloorRoutesEveryWalkTest`'s
-`test_green_the_shipped_default_routes_every_walk`). Where each stands is the map's to say and the screenshots' to
+`test_green_the_shipped_default_routes_every_walk`). The pet's bed ([§ 6.8](#68-the-pet--a29)) stands in front of the visitor's
+corner's armchair, away from the office's entry, and changes no walk the default routes. Where each stands is the map's to say and the screenshots' to
 show; no coordinate of it is stated here but the snack corner's and the door's, which § 6.6 and § 6.7 state for
 their spots and G-scenery's legs 3 and 4 measure.
 
@@ -13268,7 +13274,7 @@ review can reverse it deliberately rather than discover it later.
 | 131 | **Decided and built 2026-12-28 — card#15935, the operator's ruling (option A of the two drawn): the floor directory stands beside the lobby's room, as tall as its plaques, the page scrolls and nothing in the directory does, and the board takes the building line; under 900 px of window the page is one column, the line, the room, then the plaques. It reverses card#13519's ruling that the directory stays on the board in smaller text, and amends decisions 67, 68 and 72. With it a plaque speaks the glance words and a floor where an agent needs a person carries a ring** ([§ 4.1](#41-the-lobby--the-building-summary)) | **(B)** the directory kept on the board, with its text and its inner scroll — the card#13519 arrangement, in which a building of more than about two floors is read through a frame, and at a laptop's window in text under the page's size | picking a floor is what the lobby is for, and a list in the page's own text and scroll is read at a glance, searched by the browser, and reached by a finger, a wheel and the keyboard with no rule to learn | the room is drawn smaller, so its board's text is under the page's size on most laptops; a long building makes a long page, with the room at its top |
 | 132 | **Decided and built 2026-12-28 — card#15935: in a window under 700 px the agent card is a sheet from the window's foot, at most three fifths of its height, and a press on a roster card scrolls the page back to the drawing and brings the desk into view above the sheet** ([§ 4.2](#42-the-floor), [§ 4.5](#45-the-viewport-rule-and-the-camera)) | **(A)** a sheet of up to 85 % of the height — over a drawing of 55 % it leaves about 127 px of it on a phone 844 px high, where three fifths leaves 338, so a desk brought over it stands in a thin strip; **(B)** the card inside the drawing's box, as before — a third of a phone's window for the whole card, and the desk behind it; **(C)** a page of its own for the agent — a second view to keep true, which [§ 4.5](#45-the-viewport-rule-and-the-camera)'s ruling does not have | a card opened from the list is read together with its desk at every width, by one rule; a desk pressed in the drawing stays where it is, and the sheet opens over the drawing's foot | the sheet shows less of the card before it scrolls inside; the page's scroll moves under the viewer's press, and goes back to the pressed card on a close |
 | 133 | **Decided and built 2026-12-28 — card#15935: a desk stalled on an account error stands a padlock, on both floors, and no other stall does** ([§ 5.1](#51-the-desk)'s *the padlock*, [§ 7.6](#76-the-three-remaining-member-sets-published-so-membership-is-testable)) | **(A)** head in hands and the error's words alone — the words are read at one desk's distance, and nothing says that a prompt will not help; **(B)** a sign for the other errors too, a rain cloud meaning *wait, it passes* — a stall does not pass, so a viewer would wait for an agent that needs a prompt; **(C)** the pennant's corner on the 3-D floor — the facts plaque covers it in the entry view | who can end the stop is what a viewer needs next, and for these four it is whoever keeps the account | the grouping is a judgement about a published table, and an error the harness adds later stands no padlock until it is listed; the padlock covers part of the sitter |
-| 134 | **Decided and built 2026-12-29 — card#15935: a room's map may place a small dog in a basket, which sits up and faces the desk of whoever has needed a person longest** ([§ 6.8](#68-the-pet--a29)) | **(A)** a cat — read as an agent, since the characters have cats; **(B)** a dog that breathes at rest — a claim with nothing behind it; **(C)** one pet for the floor — a floor is several rooms, and the row belongs to the one whose seats it reads; **(D)** a bed on the shipped default map — where it stands is an author's choice and has not been made | the look of the room should say where to go. Withdraw it by taking the tile off the map |
+| 134 | **Decided and built 2026-12-29 — card#15935: a room's map may place a small dog in a basket, which sits up and faces the desk of whoever has needed a person longest, a waiting agent before a stuck one; the shipped default places one in front of the guest's chair in the PM office** ([§ 6.8](#68-the-pet--a29)) | **(A)** a cat — read as an agent, since the characters have cats; **(B)** a dog that breathes at rest — a claim with nothing behind it; **(C)** one pet for the floor — a floor is several rooms, and the row belongs to the one whose seats it reads; **(D)** the default's bed in the left strip, the other free place that changes no walk — every desk is to its right, so on the 2-D floor its dog would look one way whoever waits | the look of the room should say where to go. Withdraw it by taking the tile off the map |
 
 ---
 

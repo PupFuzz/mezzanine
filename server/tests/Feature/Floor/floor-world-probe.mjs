@@ -95,6 +95,7 @@ const { pointAt } = await import(pathToFileURL(join(floor, 'route.js')).href);
 const { deskSlab } = await import(pathToFileURL(join(floor, 'desk-geometry.js')).href);
 const { ELEVATOR_DOOR, SNACK_TABLES, leafLevel } = await import(pathToFileURL(join(floor, 'scene.js')).href);
 const { BIRD_LIFT } = await import(pathToFileURL(join(floor, 'bird.js')).href);
+const { PET_BED } = await import(pathToFileURL(join(floor, 'pet.js')).href);
 const { keyOf } = await import(pathToFileURL(join(wire, 'seat-key.js')).href);
 const { COUCH_FOOTPRINT, STOOL_CAP, STOOL_FRAME, couchFootprint } = await import(pathToFileURL(join(floor, 'desk-layout.js')).href);
 const KIT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..', 'resources', 'floor', 'models', 'kenney-furniture-kit');
@@ -1174,8 +1175,8 @@ const partsBox = (parts) => parts.reduce((box, part) => {
 
     return box;
 }, new Box3());
-/** Whether rule W covers a kind: every standing kind but the snack tables and the restroom door, which keep their place. */
-const covered = (kind) => SNACK_TABLES[kind] === undefined && kind !== RESTROOM_DOOR.kind;
+/** Whether rule W covers a kind: every standing kind but the snack tables and the restroom door, which keep their place, and the pet's round bed, which turns to the desk its pet faces. */
+const covered = (kind) => SNACK_TABLES[kind] === undefined && kind !== RESTROOM_DOOR.kind && kind !== PET_BED;
 
 /**
  * § 15.4's reading of the shipped default (`resources/floor/default.tmj`), each piece by its kind and its rect's top-left

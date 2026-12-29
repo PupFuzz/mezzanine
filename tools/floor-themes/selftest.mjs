@@ -253,7 +253,6 @@ function themeSources(o) {
     return [...Object.keys(o.themes).map((name) => [name, join(o.t.themes, name, 'theme.js')]), ...shared];
 }
 
-/** The API is the registry's: `THEMES` and the directories one set; every theme exports every `API` name and draws every kind; every shipped tile declares a kind in `KINDS`. */
 /** The pet's two pictures say what they are asked to and no more: the mark is on the one sitting up, and each side is its own (FLOOR.md § 6.8). */
 function petPictures(o) {
     const defects = [];
@@ -278,6 +277,7 @@ function petPictures(o) {
     return defects;
 }
 
+/** The API is the registry's: `THEMES` and the directories one set; every theme exports every `API` name and draws every kind; every shipped tile declares a kind in `KINDS`. */
 function api(o) {
     const defects = [];
     const dirs = readdirSync(o.t.themes, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name);
