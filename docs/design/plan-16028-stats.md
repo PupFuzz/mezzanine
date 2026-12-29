@@ -1015,6 +1015,10 @@ request count, are what bound the work. And a `5m` request for a range whose
 five-minute rows have been purged (§ 4.6) is answered `422` with *detail before `<date>` is kept by
 the hour*, which the page turns into switching the step.
 
+Every `422` body carries `longer_step`: `true` for the two refusals above that are about the step, a
+range too long for it and five-minute detail no longer kept, and `false` for any other, such as an
+agent or a zone the server does not know. The page offers a longer step on `true` alone.
+
 ---
 
 ## 10. The Stats page (card#16030)
@@ -1079,7 +1083,8 @@ second sentence's first half goes when card#16106 is fixed.
 | Click to drill down | a click on a point or bar opens a card beside it: that bucket's value for each agent, largest first, each with its face. A click on an agent there filters to it. *Show this hour in 5-minute steps* is the card's other action |
 
 Hovering or focusing a bucket shows its values in a readout above the chart; the readout is the one
-place a number is printed, so nothing is given only as a `title`.
+place a number is printed, so nothing is given only as a `title`. A tapped bucket stays in the readout
+until another is tapped.
 
 ### 10.4 Empty and broken states
 
@@ -1089,7 +1094,7 @@ place a number is printed, so nothing is given only as a `title`.
 | The view is before the first collected bucket | the hatched band, *not collected — counting began 14 Dec 09:00*, and a button *go to the start* |
 | The job has stopped | § 5.4's problem line, above the charts, in full, at every width |
 | A request fails | the charts keep what they last drew, dimmed, with *Could not load 14:00–16:00 — retry*; never a blank that reads as zero |
-| A limit is refused | the server's sentence, and the step that would work offered as a button |
+| A request is refused | the server's sentence, and as a button the press that would work: the longer step where the range is refused for its step (§ 9.3), *show every agent* for any other refusal of a filtered view |
 | Tokens not measured | the panel's sentence (§ 10.2, 5) |
 | An agent away for the whole view | its row in a drill-down reads *away* |
 | No agent present in a bucket (every machine off; this server down) | the lines are at zero there, with *no agent was reporting* in the readout |
@@ -1102,6 +1107,8 @@ place a number is printed, so nothing is given only as a `title`.
   28 Dec 14:00, 1 hour steps*). Inside it: ← and → move the focused bucket, Shift with either moves
   a screen, + and − zoom, Home and End go to the ends of what is loaded, Enter opens the drill-down,
   Escape closes it.
+  Where the bars are days, weeks or months the name gives the first and the last of them in the
+  table's own words (*Sun 27 Dec 2026 — Mon 28 Dec 2026*).
 - Under each chart is a closed `<details>`, *Show as a table*: the same buckets and values as a real
   table. It is the complete non-visual form, and it is what a screen reader is pointed at.
 - The readout is a polite live region; the problem line is the page's one `role="alert"`.
@@ -1183,6 +1190,8 @@ faces, and the site's one stylesheet. No library, no font, nothing from another 
 - **What a bucket without figures is called.** *not collected* before the record begins and in a gap;
   *not collected yet* after the last collected instant. With agents chosen in the filter, a bucket in
   which none of them reported reads *away*, since others may have been reporting.
+- **An hour or five minutes in which the viewer's clocks change** is written with the offset at each
+  end: *Sun 25 Oct, 01:00 GMT+1 – 01:00 UTC*.
 - **A bucket only partly collected** says so in the readout and the table, and its stretch of each line is
   thinner with a hollow point.
 - **The faces** come from `floor/agent-picture.js` and the character tree, so the page loads those and

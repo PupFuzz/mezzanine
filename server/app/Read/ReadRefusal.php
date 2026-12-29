@@ -25,7 +25,7 @@ final class ReadRefusal
         public readonly string $error,
         public readonly string $message,
         public readonly int $status,
-        /** @var array<string, string|int|null> extra members § 8.6 declares for THIS error only */
+        /** @var array<string, string|int|bool|null> extra members § 8.6 declares for THIS error only */
         private readonly array $extra = [],
     ) {}
 
@@ -124,10 +124,11 @@ final class ReadRefusal
      *
      * @param  string  $sentence  `App\Stats\StatsRefused`'s, which names what is allowed and repeats nothing the
      *                            request said, so it cannot carry an agent's name here
+     * @param  bool  $longerStep  whether the range is refused for its step alone, so that the Stats page offers a longer one
      */
-    public static function badStatsQuery(string $sentence): self
+    public static function badStatsQuery(string $sentence, bool $longerStep): self
     {
-        return new self('bad_stats_query', $sentence, JsonResponse::HTTP_UNPROCESSABLE_ENTITY);
+        return new self('bad_stats_query', $sentence, JsonResponse::HTTP_UNPROCESSABLE_ENTITY, ['longer_step' => $longerStep]);
     }
 
     public static function rateLimited(int $retryAfterS, int $limit, int $windowS): self

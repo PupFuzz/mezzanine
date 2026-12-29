@@ -57,14 +57,14 @@ final class SeriesQuery
         [$fromMs, $toMs] = self::range($given);
 
         if ($toMs > self::later($fromMs, self::LONGEST[$step])) {
-            throw new StatsRefused(sprintf('A `%s` request covers at most %s. Ask for a shorter range or a longer step.', $step, self::LONGEST[$step]));
+            throw new StatsRefused(sprintf('A `%s` request covers at most %s. Ask for a shorter range or a longer step.', $step, self::LONGEST[$step]), longerStep: true);
         }
 
         $grid = Grid::of($step, $fromMs, $toMs, $zone);
         $kept = now()->subDays(Purge::STATS_5M_RETENTION_DAYS);
 
         if ($step === '5m' && $grid->starts[0] < Clock::toMs(Clock::sql($kept))) {
-            throw new StatsRefused('Detail before '.$kept->format('Y-m-d H:i').' UTC is kept by the hour. Ask for a later range or the `1h` step.');
+            throw new StatsRefused('Detail before '.$kept->format('Y-m-d H:i').' UTC is kept by the hour. Ask for a later range or the `1h` step.', longerStep: true);
         }
 
         return new self($step, $tz, $grid, $by, $measures, self::seatRefs($given, $agents));

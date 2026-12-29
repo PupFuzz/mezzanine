@@ -30,10 +30,10 @@ const LOADING = 'Fetching the ledgers…';
 const EMPTY = 'Nothing counted yet. Counting starts when this server\'s stats job first runs.';
 
 /**
- * One read, as the page tells them apart: an answer, a request the server refused with a sentence of its own, a session
- * that has ended, or a read that did not come.
+ * One read, as the page tells them apart: an answer, a request the server refused with a sentence of its own and whether
+ * it was for the step alone (§ 9.3), a session that has ended, or a read that did not come.
  *
- * @returns {Promise<{body: object}|{refused: string}|{signedOut: true}|{failed: true}>}
+ * @returns {Promise<{body: object}|{refused: string, longerStep: boolean}|{signedOut: true}|{failed: true}>}
  */
 async function read(window, url) {
     const { status, ok, body } = await request((...asked) => window.fetch(...asked), url);
@@ -43,7 +43,7 @@ async function read(window, url) {
     }
 
     if (status === 422 && body !== null) {
-        return { refused: body.message };
+        return { refused: body.message, longerStep: body.longer_step };
     }
 
     return ok && body !== null ? { body } : { failed: true };
@@ -65,10 +65,14 @@ function troubleOf(answer, view, go, again, window) {
         return { text: `Could not load ${rangeWords(view)}.`, offers: [['retry', again]] };
     }
 
-    const coarser = coarserStep(view);
-    const step = coarser === null ? [] : [[`show it in ${stepOf(coarser).name} steps`, () => go({ ...view, step: coarser })]];
+    if (!answer.longerStep) {
+        return { text: answer.refused, offers: everyone };
+    }
 
-    return { text: answer.refused, offers: [...step, ...everyone] };
+    const coarser = coarserStep(view);
+    const offers = coarser === null ? [] : [[`show it in ${stepOf(coarser).name} steps`, () => go({ ...view, step: coarser })]];
+
+    return { text: answer.refused, offers };
 }
 
 /** A row of buttons, one for each choice, and the function that says which is the one in use. */
@@ -95,7 +99,7 @@ function chartCard(doc, window, el) {
     const painter = chartPainter(svg);
     const narrow = window.matchMedia(NARROW);
     let chart = null;
-    /** The bucket under the pointer, or `null`: the readout then tells the newest one with figures. */
+    /** The bucket under the pointer or last tapped, or `null`: the readout then tells the newest one with figures. */
     let pointed = null;
 
     function readOut() {
@@ -123,7 +127,12 @@ function chartCard(doc, window, el) {
 
     svg.addEventListener('pointermove', (event) => point(painter.at(event.clientX - svg.getBoundingClientRect().left)));
     svg.addEventListener('pointerdown', (event) => point(painter.at(event.clientX - svg.getBoundingClientRect().left)));
-    svg.addEventListener('pointerleave', () => point(null));
+    svg.addEventListener('pointerleave', ({ pointerType }) => {
+        // A finger leaves the moment it lifts, and what it tapped is still being read.
+        if (pointerType !== 'touch') {
+            point(null);
+        }
+    });
     new window.ResizeObserver(draw).observe(el('plot'));
 
     /** The sign its keeper holds up, or the chart in its place. */
