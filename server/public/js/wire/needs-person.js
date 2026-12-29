@@ -28,7 +28,7 @@ export function neededSince(seat) {
     return isAsking(seat) ? seat.blocked_since : seat.stalled_since;
 }
 
-/** The order the agents that need a person are listed in: asking before stuck, then the longest first, ties on the key. One with no time comes last. */
+/** The order the agents that need a person are listed in: asking before stuck, then the earliest `neededSince()` first, ties on the key. One with no time comes last. */
 function byNeed(a, b) {
     if (isAsking(a) !== isAsking(b)) {
         return isAsking(a) ? -1 : 1;
