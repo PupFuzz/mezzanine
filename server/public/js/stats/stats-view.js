@@ -124,7 +124,7 @@ function workedShapes(buckets, scale, foot) {
 
 /**
  * A dust sheet over what was not collected, or a bare one over what is still being fetched, with as many of its words as
- * fit it. `dust` is its drawing's own hatching.
+ * fit it, if it has any. `dust` is its drawing's own hatching.
  */
 export function sheetShapes({ why, from, to, words, short }, scale, area, dust = 'stats-dust') {
     const width = (to - from) * scale.band;
@@ -132,7 +132,7 @@ export function sheetShapes({ why, from, to, words, short }, scale, area, dust =
     const dress = why === WAITING ? { class: 'stats-sheet-waiting' } : { class: 'stats-sheet', fill: `url(#${dust})` };
     const sheet = { el: 'rect', attrs: { ...dress, x: f(scale.left(from)), y: area.top, width: f(width), height: area.height, rx: Math.min(8, f(width / 2)) } };
 
-    return said === undefined ? [sheet] : [sheet, {
+    return !said ? [sheet] : [sheet, {
         el: 'text',
         attrs: { class: 'stats-sheet-words', x: f(scale.left(from) + width / 2), y: area.top + area.height / 2, 'text-anchor': 'middle' },
         text: said,

@@ -1079,8 +1079,8 @@ second sentence's first half goes when card#16106 is fixed.
 | Asked for | On the page |
 |---|---|
 | Choose the time step | the step buttons; changing the step keeps the centre of the view and adjusts the range to what the step allows |
-| Slide left and right | drag any chart sideways, or drag the window on the overview strip; the arrow buttons move one screen. New buckets are fetched as they come into view, with one screen kept ready each side |
-| Zoom, like a stock chart | the wheel (with the pointer on a chart) or a pinch zooms around the pointer between 24 and 300 buckets across. At either end the next step's button is highlighted with *switch to 1 day?*; the step never changes on its own, because the request is to move through time *for a given resolution* |
+| Slide left and right | drag the main chart sideways, or drag the window on the overview strip; the arrow buttons move one screen. New buckets are fetched as they come into view, with one screen kept ready each side |
+| Zoom, like a stock chart | the wheel (with the pointer on the main chart) or a pinch on it zooms around the pointer between 24 and 300 buckets across. At either end the next step's button is highlighted with *switch to 1 day?*; the step never changes on its own, because the request is to move through time *for a given resolution* |
 | Filter by agent | the filter, or click an agent's row in a drill-down |
 | Click to drill down | a click on a point or bar opens a card beside it: that bucket's value for each agent, largest first, each with its face. A click on an agent there filters to it. *Show this hour in 5-minute steps* is the card's other action |
 
@@ -1174,7 +1174,7 @@ All under `public/js/stats/`, loaded only by `/stats`, versioned by the existing
 | Module | Pure? | Job |
 |---|---|---|
 | `stats-scale.js` | yes | time-to-pixel and value-to-pixel scales, tick choice, the pan and zoom arithmetic and its clamps |
-| `stats-model.js` | yes | a response into series ready to draw: the divisions of § 9.2, stacks, the *not collected* spans, the drill-down's rows, the table's rows |
+| `stats-model.js` | yes | a response into series ready to draw: the divisions of § 9.2, stacks, the *not collected* spans, the table's rows |
 | `stats-measures.js` | yes | the other charts' models from the same answer and the three breakdowns: the tiles, *Where the time went*, the panels' lanes, their readouts and tables |
 | `stats-hours.js` | yes | *hours of the day*: its grid, its shapes, its readout and its table |
 | `stats-view.js` | no | builds and patches the SVG for one chart from a model; the one module a library would replace |
@@ -1182,9 +1182,10 @@ All under `public/js/stats/`, loaded only by `/stats`, versioned by the existing
 | `stats-panel-view.js` | no | the other charts' shapes, and the card each stands in |
 | `stats-panels.js` | no | the other charts' reads, and which of their states shows |
 | `stats-page.js` | no | the controls, the address, and which of the page's states shows; it wires the modules below to each other |
+| `stats-card.js` | no | the card the main chart stands in: the drawing, its readout and its table, and what stands in their place |
 | `stats-held.js` | yes | the cache of loaded ranges: the buckets held for one step and one choice of agents, numbered so that a bucket's number never changes while others join it |
 | `stats-timeline.js` | no | the window on those buckets: what a pan and a zoom do to it, when a move has ended, and what is fetched so that a screen is ready each side |
-| `stats-moves.js` | no | the gestures and the keyboard, over `wire/camera-gestures.js`, the one the floor and the lobby use |
+| `stats-moves.js` | no | the gestures and the keyboard, over `wire/camera-gestures.js`, the one the floor and the lobby use, and what each does to the window, the card and the strip |
 | `stats-strip.js` | its shapes are | the overview strip |
 | `stats-drill.js` | its rows are | the drill-down card |
 
@@ -1254,12 +1255,13 @@ faces, and the site's one stylesheet. No library, no font, nothing from another 
   the main chart, the range in words and the strip follow. When the press ends, or 300 ms after the last
   turn of a wheel or key, the window comes to rest on whole buckets, and the address, the agents'
   list, the table, the tiles and § 10.10's other charts follow then, from the same held buckets. So one
-  gesture is one entry in the browser's history, and the back button undoes a whole one.
+  gesture is one entry in the browser's history, and the back button undoes a whole one. A move that
+  comes to rest where it began leaves the page as it was painted.
 - **Nothing glides**, whatever `prefers-reduced-motion` says: the chart follows the hand, and a key or
   a button moves at once.
 - **What is fetched.** At rest a whole screen is kept ready on each side, never past the present, and
-  a move fetches more when less than half a screen is left. A stretch still on its way is a bare sheet
-  marked *fetching…*. Nothing farther than two screens from the window is kept. A move that ends past
+  a move fetches more when less than half a screen is left. A stretch that has not come is a bare sheet,
+  marked *fetching…* while a read is out for it. Nothing farther than two screens from the window is kept. A move that ends past
   what is held, or where the server refused or failed the read ahead, is read as a view of its own, so
   a refusal shows § 10.4's line and its button. A press on a button always reads again.
 - **The wheel** zooms by at most a notch (18 %) an event, and sideways it pans. At either end of the zoom,
@@ -1271,7 +1273,9 @@ faces, and the site's one stylesheet. No library, no font, nothing from another 
   bucket held, fetched ahead or not.
 - **The drill-down** gives each agent's working time in the bucket and its helpers on average. An agent
   of the view with nothing there is listed last as *away*. A bucket that was not collected says so
-  and has no agents. The card closes when the chart moves.
+  and has no agents. While the card is open its bar stays the one ringed and read out. The card closes when
+  the chart moves, when another answer is drawn, and when the keyboard goes to another bucket, and a
+  keyboard that was on it goes back to the chart.
 - **The overview strip** stands under the controls and scrolls with the page. It is the working agents
   alone, for the agents chosen in the filter, and is asked for once for each choice. A press outside
   its window brings the window there. A drag on it reads nothing until the hand stops. It is a picture
@@ -1322,6 +1326,8 @@ Each new check is seen failing once on a planted defect before it is trusted.
 | One gesture is one entry in the history | the page over a stand-in document: ten moves of a drag write the address once, when it ends | write it at every move |
 | The other charts follow a move once, when it ends | the page over a stand-in document: ten moves of a drag leave the tiles and the panels and ask for no breakdown; its end draws them over the new range | draw them at every move; leave them where a move ends |
 | A screen is ready each side, and none past the present | the reads the page makes after its start, a short drag and a long one | read on the right too; draw a view that is not held |
+| A move that ends where it began leaves the page as it was painted, and one that ends on a view never painted paints it | the page over a stand-in document: a drag there and back at rest, while the next view loads, over a view still loading, and after a failure | count a view as painted when it is asked for; forget that a failure dimmed the page |
+| The card stands only over the chart its bar is on | a bar pressed while the next chart loads: the card is shut by the chart that lands | leave it open |
 | A label stays on its bucket while the chart is panned | the same day ticks from two windows a day apart | count the labels from the window's edge |
 | Every chart has its table | each chart's model yields table rows equal to its drawn buckets | omit the last bucket |
 | (card#16029) Usage is the sum of what arrived | three `delta` requests for one agent, two helper types on one model: the bucket rows hold the sums by scope and model | overwrite instead of add |

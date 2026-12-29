@@ -46,7 +46,7 @@ class TheStatsPageTest extends FeedTestCase
 
     public function test_the_wiring_and_the_page_name_the_same_elements(): void
     {
-        $js = file_get_contents($this->moduleDir().'/stats-page.js').file_get_contents($this->moduleDir().'/stats-panels.js');
+        $js = implode('', array_map(fn (string $module): string => file_get_contents("{$this->moduleDir()}/{$module}"), ['stats-page.js', 'stats-card.js', 'stats-panels.js']));
         preg_match_all("/\\bel\\('([a-z-]+)'\\)/", $js, $wired);
         $page = $this->page();
         // The ids only a label or a heading points at.
@@ -110,7 +110,7 @@ class TheStatsPageTest extends FeedTestCase
         $this->assertSame([true, true, $first['readout']], [$failed['drawn'], $failed['dimmed'], $failed['readout']]);
         $this->assertSame([true, false, null], [$again['drawn'], $again['dimmed'], $again['trouble']]);
         $this->assertSame([false, true, false], array_map(fn (array $r): bool => $r['panels']['Where the time went']['dimmed'], [$first, $failed, $again]));
-        $this->assertFalse($run($this->mutatedModules(['stats-page.js', 'chart = blank ? null : chart;', 'chart = null;']))[1]['drawn'], 'CONTROL: a failure that clears the chart went unseen');
+        $this->assertFalse($run($this->mutatedModules(['stats-card.js', 'chart = blank ? null : chart;', 'chart = null;']))[1]['drawn'], 'CONTROL: a failure that clears the chart went unseen');
     }
 
     public function test_the_other_charts_are_drawn_from_the_same_view(): void
@@ -358,6 +358,122 @@ class TheStatsPageTest extends FeedTestCase
 
         [, $lost] = $this->readings([['answers' => [['on' => 'by=agent', 'status' => 500, 'body' => []]], 'tap' => 950]], $this->everyHour());
         $this->assertSame('Could not load the agents of this bar. Press it again to retry.', $lost['card']['says']);
+    }
+
+    public function test_the_card_shuts_when_another_chart_is_painted_under_it(): void
+    {
+        $slow = ['answers' => [['wait' => 400] + $this->everyHour()]];
+        // The bar is pressed on the old chart, while the next one is still on its way.
+        [, $open, $painted, $still, $lost] = $this->readings([
+            $slow + ['press' => ['stats-steps', '1 day'], 'tap' => 950, 'soon' => true], ['late' => true],
+            ['answers' => [['wait' => 400, 'on' => 'by=total', 'status' => 500, 'body' => []]], 'press' => ['stats-earlier', null], 'tap' => 950, 'soon' => true], ['late' => true],
+        ], $this->everyHour());
+
+        $this->assertSame(['Wed 26 Aug, 09:00 – 10:00', null], [$open['card']['when'] ?? null, $painted['card']]);
+        $this->assertSame([true, true], [$lost['dimmed'], $lost['card'] !== null && $lost['card']['when'] === $still['card']['when']], 'and stays over a chart that no answer replaced');
+    }
+
+    public function test_the_card_opened_before_a_move_has_settled_stands_beside_its_bar(): void
+    {
+        [, $open] = $this->readings([['key' => '-', 'key2' => 'Enter']], $this->everyHour());
+
+        $this->assertSame('Wed 26 Aug, 11:00 – 12:00', $open['card']['when'] ?? null);
+        // The card is 300 wide, 8 clear of the bar.
+        $this->assertEqualsWithDelta($open['ring'] - 308, $open['cardAt'], 0.1);
+    }
+
+    public function test_the_open_bar_stays_the_one_ringed_and_read_out(): void
+    {
+        [, $open, $crossed, $other, $shut] = $this->readings([['tap' => 950], ['point' => 100], ['tap' => 100], ['key' => 'ArrowRight']], $this->everyHour());
+        $of = fn (array $reading): array => [substr($reading['readout'], 0, strlen('Wed 26 Aug, 09:00')), $reading['ring'], substr($reading['card']['when'] ?? '', 0, strlen('Wed 26 Aug, 09:00'))];
+
+        $this->assertSame(['Wed 26 Aug, 09:00', 909.0, 'Wed 26 Aug, 09:00'], array_map(fn ($v) => is_int($v) ? (float) $v : $v, $of($open)));
+        $this->assertSame($of($open), $of($crossed), 'whatever bar a pointer crosses');
+        $this->assertSame(['Tue 25 Aug, 13:00', 'Tue 25 Aug, 13:00'], [$of($other)[0], $of($other)[2]], 'until another is pressed');
+        $this->assertSame(['Tue 25 Aug, 14:00', ''], [$of($shut)[0], $of($shut)[2]], 'and a key that moves off it shuts the card');
+    }
+
+    public function test_the_keyboard_is_given_back_to_the_chart_when_the_card_shuts_under_it(): void
+    {
+        $after = fn (array $act): array => array_map(fn (array $r): ?string => $r['focus'], array_slice($this->readings([['tap' => 950], $act], $this->everyHour()), 1));
+
+        foreach ([['row' => 'pip'], ['press' => ['stats-drill-finer', null]], ['press' => ['stats-drill-shut', null]], ['card' => 'Escape'], ['wheel' => ['deltaY' => 100, 'x' => 534]]] as $act) {
+            $this->assertSame(['stats-drill', 'stats-chart'], $after($act), json_encode($act));
+        }
+
+        $this->assertSame(['stats-drill', 'stats-earlier'], $after(['press' => ['stats-earlier', null]]), 'and is left where the reader has put it');
+    }
+
+    public function test_a_move_that_ends_where_it_began_asks_for_nothing_and_leaves_the_address(): void
+    {
+        // A finger that starts a scroll of the page on the chart moves it a little, and what is a few pixels off comes to rest where it was.
+        foreach (['', '?step=1h&from=2026-08-25T06:30:00.000Z&to=2026-08-26T06:30:00.000Z'] as $address) {
+            [$first, $back] = $this->readings([['drag' => [300, 360, 310]]], $this->everyHour(), address: $address);
+
+            $this->assertNotSame($first['range'], $back['moving'][0]['range'], 'CONTROL: the chart was never moved');
+            $this->assertSame([[], []], [$back['reads'], $back['addresses']], $address);
+            $this->assertSame([$first['range'], $first['name'], $first['pressed'], $first['panels'], $first['tiles']], [$back['range'], $back['name'], $back['pressed'], $back['panels'], $back['tiles']], $address);
+            $band = 1000 / $back['rows'];
+            $this->assertEqualsWithDelta(0, abs(fmod($back['ring'] - 34 + $band / 2, $band) - $band / 2), 0.1, 'and is drawn at rest, on whole bars');
+        }
+    }
+
+    public function test_a_move_that_ends_where_it_began_while_a_view_is_loading_leaves_a_whole_page(): void
+    {
+        $slow = ['answers' => [['wait' => 400] + $this->everyHour()]];
+        $breakdowns = fn (array $reading): int => count(preg_grep('/&by=(error|helper_type|model)(&|$)/', $reading['reads']));
+
+        // The next view is on its way: the move takes its place, and the page is wholly the one still drawn.
+        [$first, $back, $later] = $this->readings([$slow + ['press' => ['stats-earlier', null], 'drag' => [300, 360, 300]], ['late' => true]], $this->everyHour());
+        $this->assertSame([$first['range'], $first['panels'], false, 0], [$back['range'], $back['panels'], $back['busy'], $breakdowns($back)]);
+        $this->assertSame($first['addresses'][0], end($back['addresses']));
+        $this->assertStringContainsString('agents?from=2026-08-25T12', urldecode(end($back['reads'])), 'and its own agents are listed again');
+        $this->assertSame([$first['range'], []], [$later['range'], $later['reads']]);
+
+        // The view the second drag ends at is on its way and was never painted, though what was read ahead has come to hold it.
+        $whole = ['on' => 'from=2026-08-23T12%3A00%3A00.000Z&to=2026-08-24T12%3A00%3A00.000Z&tz=UTC&measures=working_ms%2Chelper_ms', 'wait' => 400] + $this->everyHour();
+        $run = fn (?string $modules = null): array => $this->readings([['drag' => [40, 1030]], ['answers' => [$whole], 'drag' => [40, 1030]], ['drag' => [300, 360, 300]]], $this->everyHour(), $modules);
+        $states = fn (array $reading): string => substr($reading['panels']['Where the time went']['readout'], 0, strlen('Mon 24 Aug, 11:00'));
+        [, , $loading, $far] = $run();
+        $this->assertSame([true, 'Tue 25 Aug, 11:00'], [$loading['busy'], $states($loading)]);
+        $this->assertSame([false, 'Mon 24 Aug, 11:00', 3], [$far['busy'], $states($far), $breakdowns($far)]);
+        $early = $run($this->mutatedModules(['stats-page.js', "            load(view);\n\n            return;", "            load(view);\n            painted = { view, rest: searchOf(view) };\n\n            return;"]));
+        $this->assertSame('Tue 25 Aug, 11:00', $states($early[3]), 'CONTROL: a view counted as painted before it was went unseen');
+
+        // The view before is dimmed under a failure: ending on it again paints it anew.
+        $failed = $this->readings([['answers' => [['on' => 'by=total', 'status' => 500, 'body' => []]], 'press' => ['stats-earlier', null]], ['drag' => [300, 360, 300]]], $this->everyHour());
+        $dims = fn (array $r): array => [$r['dimmed'], $r['trouble'] !== null, $r['panels']['Where the time went']['dimmed']];
+        $this->assertSame([[true, true, true], [false, false, false]], array_map($dims, array_slice($failed, 1)));
+    }
+
+    public function test_a_right_click_whose_lift_the_menu_keeps_leaves_the_next_move_to_settle(): void
+    {
+        [, $zoomed] = $this->readings([['menu' => 500, 'wheel' => ['deltaY' => 100, 'x' => 534, 'times' => 5]]], $this->everyHour());
+
+        $this->assertCount(1, $zoomed['addresses']);
+        $this->assertGreaterThan(24, $zoomed['panels']['Where the time went']['rows']);
+    }
+
+    public function test_fetching_is_said_only_while_a_read_is_out(): void
+    {
+        $fails = ['on' => 'by=total', 'status' => 500, 'body' => []];
+        $sheets = fn (array $steps, ?array $series = null): array => array_map(fn (array $r): array => $r['sheets'], $this->readings($steps, $series ?? $this->everyHour()));
+
+        // The strip crosses days in a moment and reads nothing on the way.
+        $this->assertSame([], $this->readings([['drag' => [1030, 530], 'on' => 'stats-overview']], $this->everyHour())[1]['moving'][0]['sheets']);
+        $far = $this->readings([['hold' => [1030, 530], 'on' => 'stats-overview']], $this->everyHour())[1];
+        $this->assertSame([[], 'Not fetched yet.', []], [$far['sheets'], $far['readout'], $far['reads']], 'nor where it is held, too far from what is held to be read ahead');
+
+        // A day back, then most of another: what is read ahead is slow, and then does not come.
+        $this->assertSame([[], [], ['fetching…'], []], $sheets([['drag' => [40, 1030]], ['answers' => [['wait' => 400] + $fails], 'hold' => [40, 1030], 'soon' => true], ['late' => true]]));
+
+        $this->assertSame([[], [], ['fetching…'], []], $sheets([['drag' => [40, 1030]], ['answers' => [['wait' => 400] + $fails], 'wheel' => ['deltaX' => -900], 'on' => 'stats-chart', 'hold' => [500, 500], 'soon' => true], ['late' => true]]), 'and where one long step begins it');
+
+        // Where a move ends past what is held the view is read whole, and that read can fail.
+        $far = ['drag' => [100, 1000], 'drag2' => [100, 1000], 'drag3' => [100, 1000], 'soon' => true];
+        $this->assertSame([[], ['fetching…'], []], $sheets([['answers' => [['wait' => 400] + $this->everyHour()]] + $far, ['late' => true]]));
+        $this->assertSame([[], ['fetching…'], []], $sheets([['answers' => [['wait' => 400] + $fails]] + $far, ['late' => true]]));
+        $this->assertSame([[], ['fetching…'], []], $sheets([['answers' => [['wait' => 400] + $this->everyHour()], 'drag' => [1030, 530], 'on' => 'stats-overview', 'soon' => true], ['late' => true]]), 'and nothing was read ahead of it');
     }
 
     public function test_the_overview_strip_is_asked_for_once_and_its_window_moves_the_chart(): void
