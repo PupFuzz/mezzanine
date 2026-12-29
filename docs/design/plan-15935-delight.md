@@ -835,6 +835,8 @@ Wording is the owner's ([decision 8](#14-decisions-only-the-product-owner-can-ma
 
 ## 7. Slice 12 — wall-screen mode
 
+**Built** (`FLOOR.md § 4.4`, Appendix B row 93).
+
 A way to leave Mezzanine on a screen across the room. `?wall=1` on the lobby and on either floor page.
 
 - **Hides** the header's nav, attention list and account menu, and the roster; and the zoom buttons, the
@@ -867,7 +869,7 @@ A way to leave Mezzanine on a screen across the room. `?wall=1` on the lobby and
   such floor it stays there for as long as that lasts. A banner names the seat and the floor in large type
   — *bramble needs you* with `blocked_since`, or *bramble is stuck* (the mockup's section 2).
 - **Leaving it:** any key or pointer movement shows an *Exit wall screen* control for 5 s; Escape exits.
-- The tour is the page navigating itself to `/floor/{slug}?wall=1`, with no elevator ride (the ride answers
+- The tour is the page navigating itself to `/floor/{slug}?wall=1`, or from a 3-D floor to `/floor/{slug}/3d?wall=1`, with no elevator ride (the ride answers
   a viewer's press, `FLOOR.md § 6.3`'s scoped exception, and nobody pressed). A navigation claims nothing
   about a seat, so it takes no `§ 6.2` row. Reduced motion changes nothing: it is already a cut.
 
@@ -1284,7 +1286,7 @@ pull request is open second rebases; the practical plan's § 14 holds the table 
 | 5 | The person alert: `wire/person-alert.js`, the bell and its `[data-person-alert]` mount | `wire/needs-person.js`, `floor/attention.js` and the page shell, all merged | it edits `floor/floor-page.js`, which the agent card (its 6) also edits, and `partials/attention.blade.php`, `floor/attention.js`, `lobby/main.js` and `wire/live-page.js`; the practical half's lobby pull request (its 7) edits `lobby/main.js` and `dashboard.blade.php`, where the partial is included. Whichever is open second rebases |
 | 6 | The finish burst, A27. **Built** | nothing of this plan's or the other's | parallel; it shares `floor/scene.js` and `floor/painter.js` with 1 and 4: whichever is open second rebases |
 | 7 | The context in-tray | its rect ([§ 4.8](#48-context-filling--the-in-tray)). **Not pull request 1** (below) | it edits `floor/desk-layout.js` and `desk/desk-render.js`, as 1, 4 and 13 do: that plan's § 6.7 names `floor/floor-page.js` and the page partial for the agent card (its 6); a review of this plan reports that its build also edits `floor/desk-layout.js` and `desk/desk-render.js`, which is not on this tree. Read the open pull requests' file lists before starting; whichever is open second rebases. Check with the panel's owner that the gauge keeps its place |
-| 8 | Wall-screen mode | the practical half's shell, roster and lobby health line (its 2, 4 and 7) merged | **after them** |
+| 8 | Wall-screen mode. **Built** | the practical half's shell, roster and lobby health line (its 2, 4 and 7) merged | **after them** |
 | 9 | The lobby notice board | the practical half's lobby building line and health line (its 7) and its lobby directory beside the room (its 8), both merged | **after its 7 and its 8.** The owner has chosen the directory beside the room, so its 8 is built; the notice board is placed on the room that pull request leaves and shares `lobby/directory.js`'s docking entry with it |
 | 10 | Lobby walkers, A28. **Built** | 9 | parallel |
 | 11 | `GET /api/fleet/headlines` and the board's 24-hour note | 9; the measurements in [§ 6.4](#64-a-later-slice-the-last-24-hours) | parallel |

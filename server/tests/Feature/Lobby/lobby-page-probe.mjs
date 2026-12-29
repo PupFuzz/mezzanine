@@ -4,14 +4,14 @@
  * `Tests\Feature\Lobby\StartsTheLobbyPage`.
  *
  * argv: the lobby's module directory (the shipped `public/js/lobby`, or a mutated copy's). stdin: JSON
- * `{ "ids": [<every id the page declares>], "hidden": [<each id it ships hidden>], "surface": { "width": n, "height": n }, "http": {<path>: <body>}, "refused": [<path>], "deltas": [<a `seat.delta`'s members>], "later_ms": n }` —
+ * `{ "ids": [<every id the page declares>], "hidden": [<each id it ships hidden>], "surface": { "width": n, "height": n }, "http": {<path>: <body>}, "refused": [<path>], "deltas": [<a `seat.delta`'s members>], "later_ms": n, "wall": <whether the page is a wall screen> }` —
  * `http`, which may be left out, is what each API path answers; `refused` the paths that answer 503; `deltas` what the stream then says, one
  * after another; `later_ms`, which may be left out, puts the browser's clock, which stands still, on by that much and has the page's 1 s tick
  * run once more, with nothing arriving; and `surface` is what
  * `#lobby-building` measures WHILE THE ROOM's STYLE IS ON IT (`building-scene.js`'s `surfaceStyle()` sets an
  * `aspectRatio`). stdout: JSON — what the script threw at startup, the streams it opened and `#lobby-building`'s
  * `surfaceStyle()` members as each opened (card#12319 review F1: the un-drawn style put back after the startup's
- * measure, read before any render could re-write it), the reads it made, the browser tab's title, the header's count of who needs a person (`null` while it is
+ * measure, read before any render could re-write it), the reads it made, where a wall screen's first step went, the browser tab's title, the header's count of who needs a person (`null` while it is
  * hidden) and its list, each `[<text>, <its link, or null>]`, who the person alert has seen need one, as the tab stores it, and the text the page shows after it. `says` is the
  * building's own lines, its health line and the count of who needs a person — once started, and once more after `later_ms`.
  *
@@ -126,7 +126,8 @@ class FakeNode {
 
     matches() { return false; }
 
-    closest() { return null; }
+    /** The header, for the health line under test on a wall screen: the document here is flat. */
+    closest(selector) { return selector === 'header' ? this : null; }
 
     querySelector() { return null; }
 
@@ -163,6 +164,18 @@ const html = new FakeNode('html');
 const bell = new FakeNode('div');
 
 openStorages();
+
+/** A wall screen's page (§ 4.4): its first step, run by hand below, and where it went. */
+const steps = [];
+const went = [];
+
+if (payload.wall === true) {
+    const arm = globalThis.setTimeout;
+
+    root.classList.contains = (name) => name === 'page-wall';
+    globalThis.location = { pathname: '/dashboard', assign: (address) => went.push(address) };
+    globalThis.setTimeout = (fire, ms, ...rest) => (ms === 30_000 ? steps.push(fire) : arm(fire, ms, ...rest));
+}
 
 const listeners = {};
 const streams = [];
@@ -246,6 +259,10 @@ if ((payload.deltas ?? []).length > 0) {
     }
 }
 
+for (const step of steps.splice(0)) {
+    await step();
+}
+
 const shown = (id) => {
     const node = byId.get(id);
 
@@ -287,6 +304,7 @@ process.stdout.write(JSON.stringify({
     threw,
     streams,
     style_at_stream: styleAtStream,
+    went,
     reads,
     start_failure: shown('lobby-start-failure'),
     title: document.title,
