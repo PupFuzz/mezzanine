@@ -67,7 +67,7 @@ very fact it exists to check.
 
 | Path | Origin | Source URL | Author | SPDX | Retrieved | SHA-256 |
 |---|---|---|---|---|---|---|
-| `resources/characters/creatures.js` | first-party | https://github.com/PupFuzz/mezzanine | Mezzanine contributors | MIT | 2026-11-15 | `3a5391829ef25e9c6885b2e02b25413b440659e4ef21f4fd0949a3507377d35f` |
+| `resources/characters/creatures.js` | first-party | https://github.com/PupFuzz/mezzanine | Mezzanine contributors | MIT | 2026-11-15 | `d7817b00b4a5321305e6b7c64496043fcca94c6686844d2d6e774a9ca756e302` |
 | `resources/characters/creatures-3d.js` | first-party | https://github.com/PupFuzz/mezzanine | Mezzanine contributors | MIT | 2026-11-15 | `a10b758886bbaa78ad44e67634aa087e2911aca50bc7807dc6c89a65db1050b9` |
 | `resources/characters/seed.js` | first-party | https://github.com/PupFuzz/mezzanine | Mezzanine contributors | MIT | 2026-10-27 | `b9beb6d4ab7b068efec6a52b0cb2aa1062a2caaa6daea5365148be8b8b67c7eb` |
 | `resources/characters/index.js` | first-party | https://github.com/PupFuzz/mezzanine | Mezzanine contributors | MIT | 2026-11-15 | `1fcbd461b471aee7e8cbc181de3026c1535e2da674e5825645c05c2cb167e7bc` |

@@ -549,7 +549,7 @@ const own = C.sleepFrames(ss, DESK_TOP, CLEAR);
 check(asleep.loopFrom === 1 && asleep.frames.length === 1 + C.SLEEP_LOOP && asleep.frames.join() === own.frames.join() && own.loopFrom === 1,
   `asleep draws the sleeper's still and its ${C.SLEEP_LOOP} loop frames, loopFrom 1 (got ${asleep.frames?.length} documents, loopFrom ${asleep.loopFrom})`);
 check(asleep.frames[0] !== C.standingFrame(ss) && /data-pose="asleep"/.test(asleep.frames[0]), 'the sleeper is not the standing frame');
-// Every pose the desk model names (desk-poses.js's DESK, and A4's think pose, which desk-render.js keeps unexported)
+// Every pose the desk model names (desk-poses.js's DESK, and A4's think pose)
 // but the sleeper and the empty chair, which draws no character.
 const { DESK } = await import(pathToFileURL(join(REPO, 'server', 'public', 'js', 'desk', 'desk-poses.js')).href);
 const otherPoses = [...new Set([...Object.values(DESK).map((d) => d.pose), 'leaning-back'])].filter((p) => p !== 'asleep' && p !== 'empty-chair');
@@ -569,9 +569,9 @@ check(unmarked.length > 0 && walkBadPose.length === 0,
 const faces = new Set(unmarked.filter((d) => C.expressionOf(d.pose, d.glyph) !== 'neutral').map((d) => C.poseFrames(ss, { pose: d.pose, glyph: d.glyph, deskTop: DESK_TOP, clear: CLEAR }).frames[0]));
 check(faces.size === new Set(unmarked.map((d) => C.expressionOf(d.pose, d.glyph)).filter((x) => x !== 'neutral')).size && ![...faces].includes(C.standingFrame(ss)),
   `each expressed pose draws its own face, none of them the neutral standing frame (${faces.size} distinct)`);
-// The work acts' faces, for every species in every eye style its keys draw: reading and watching each a face no other act wears, in all
-// three frames of the walk, the reader's eyes open and the lowest of the three at work, the watcher's open and the furthest toward the side table, on the
-// viewer's right.
+// The work acts' faces, for every species in every eye style its keys draw: reading and watching each a face
+// no other act wears, in all three frames of the walk; the reader's eyes open and the lowest at work, the watcher's open and
+// the furthest toward the side table, on the viewer's right.
 {
   const atWork = [...new Set(Object.values(PICTURE_OF_ACT).map((d) => C.expressionOf(d.pose, d.glyph)))], bad = [];
   let read = 0;

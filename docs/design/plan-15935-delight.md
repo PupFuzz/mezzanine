@@ -416,9 +416,7 @@ Two new **faces** in `resources/characters/creatures.js`'s `EXPRESSIONS`, no new
 
 `write`, `run`, `tool` and `work` keep today's `working` face; `think` keeps `thinking`; `question` draws
 the existing `neutral` face. The faces are the second pull request of the slice
-([§ 13](#13-the-build-in-small-pull-requests)); until it lands every act, `question` included, draws the
-`working` face and the prop alone tells them apart. That pull request also gives `question` its `neutral`
-face.
+([§ 13](#13-the-build-in-small-pull-requests)).
 
 ### 4.4 The 2-D floor
 
@@ -1276,7 +1274,7 @@ pull request is open second rebases; the practical plan's § 14 holds the table 
 | # | Pull request | Needs | Against the practical half |
 |---|---|---|---|
 | 1 | **The work acts on the 2-D floor** — built (`FLOOR.md` Appendix B row 90): the act table (`desk/work-act.js`), the model's `act`, `awayDesk()`, the prop dwell, the props in `resources/floor/acts.js`, the act slot, `swapProps()`, `FLOOR.md § 6.9`, the tests of [§ 4.9](#49-tests-documents-and-proof) but the pennant's and the burst's. Every act draws today's `working` face | the product owner's answer of 2026-12-29 | the practical half's *readable desks* and agent card, both merged |
-| 2 | The two faces, `reading` and `watching`, and selftest 7b's population; `question` changes from the `working` face to `neutral` | 1 | parallel: character generator files only |
+| 2 | **The two faces**, `reading` and `watching`, and selftest 7b's population; `question` changes from the `working` face to `neutral` — built (`FLOOR.md` Appendix B row 92) | 1 | parallel: the character generator's files, `desk/work-act.js` and `desk/desk-render.js` |
 | 3 | The acts on the 3-D floor: poses, clips, the prop label, and the body of the 3-D drawing's `swapProps()` | 1 | touches `floor3d/floor-labels.js`, which *readable desks* changed: written on it |
 | 4 | The pennant, both floors, on the away desk too | `wire/needs-person.js`, which is merged; its rect ([§ 4.6](#46-the-waiting-signal)) accepted by AT-D3-20 in both themes. **Not pull request 1** (below) | touches `desk/desk-render.js`, `floor/desk-layout.js`, `floor3d/floor-labels.js`: written on *readable desks*. That plan's § 6.7 names `floor/floor-page.js` and the page partial for the agent card (its 6); a review of this plan reports that its build also edits `floor/desk-layout.js` and `desk/desk-render.js`, which is not on this tree. Read the open pull requests' file lists before starting; whichever is open second rebases |
 | 5 | The person alert: `wire/person-alert.js`, the bell and its `[data-person-alert]` mount | `wire/needs-person.js`, `floor/attention.js` and the page shell, all merged | it edits `floor/floor-page.js`, which the agent card (its 6) also edits, and `partials/attention.blade.php`, `floor/attention.js`, `lobby/main.js` and `wire/live-page.js`; the practical half's lobby pull request (its 7) edits `lobby/main.js` and `dashboard.blade.php`, where the partial is included. Whichever is open second rebases |
