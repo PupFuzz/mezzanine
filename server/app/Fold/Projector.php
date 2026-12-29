@@ -61,32 +61,24 @@ class Projector
     public const ORPHAN_DISPATCH_MS = 60 * 60 * 1000;
 
     /**
-     * `docs/design/FLEET-STATE.md § 4.4`'s activity exit of `blocked` — the kinds that are
-     * "another status update from that agent" (the operator's ruling of 2026-09-14, card#9527).
+     * `docs/design/FLEET-STATE.md § 4.4`'s activity exit of `blocked` — the kinds on which the SERVER
+     * ends a request by its own rule. Each says something no `attention.resolved` can be relied on to
+     * say: a session ended, or a session of the seat started after a harness was killed while waiting.
      *
-     * A REQUEST HAS NO TIMER. It stays open until the session it was raised in reports activity
-     * (or any session on the seat starts — `resolveOnSeatActivity()`), and this is that set: a prompt, a turn ending, a tool finishing, a session starting or ending. It
-     * is a SUBSET of `StateRecompute::ACTIVITY_KINDS`, and each member that set has and this one
-     * does not is left out for a stated reason:
+     * A REQUEST HAS NO TIMER, and every other end of a wait is the reporter's to send. A command
+     * finishing, a turn ending and a prompt arriving are NOT here: each can belong to another agent of
+     * the same session than the one waiting, or be a prompt the harness submitted itself, and nothing
+     * on the event tells the server which.
      *
-     *  - `tool.start` — D1 § 6.13 says the order of `PermissionRequest` against the call it is about
-     *    is undocumented, so the very call awaiting permission can open AFTER the request. Counting
-     *    it would resolve the wait on the event that is waiting. Its `tool.end` is in the set.
-     *  - `subagent.spawn` / `subagent.stop` — each rides a dispatch call's `tool.start` / `tool.end`
-     *    (D1 § 6.7), so the call event already speaks for it.
-     *  - `compaction.*` — the harness reclaiming context, not the agent reporting (§ 4.8).
-     *  - `attention.*` — a second request is not an answer to the first (§ 4.4's NOT-an-exit row),
-     *    and a resolution is its own exit.
-     *
-     * `context.sample` and `reporter.heartbeat` are not activity at all (§ 3.2): a heartbeat is the
-     * REPORTER saying it is alive, and a waiting agent's reporter keeps sending one.
-     *
-     * Two events of these kinds are the REPORTER's, not the agent's, and `isReporterInference()`
-     * excludes them at the call site.
+     * `isReporterInference()` and `RESTART_SOURCES` narrow the two kinds further.
      */
-    private const SEAT_ACTIVITY_KINDS = [
-        'turn.start', 'turn.end', 'tool.end', 'session.start', 'session.end',
-    ];
+    private const SEAT_ACTIVITY_KINDS = ['session.start', 'session.end'];
+
+    /**
+     * The `session.start` sources that can follow a killed harness. `compact` and `clear` come from a
+     * harness that is running, so neither says anything about a wait in another terminal.
+     */
+    private const RESTART_SOURCES = ['startup', 'resume', 'fork'];
 
     /**
      * § 7.2's `attention_long_wait` threshold: a request whose wait reached it is counted once, when
@@ -165,28 +157,13 @@ class Projector
     }
 
     /**
-     * An event of an activity kind that no agent act produced — the reporter's own inference — and
-     * so not "another status update from that agent" (card#9527).
-     *
-     * Every `tool.end.close_source` D1 § 6.6 declares, classified against D1 § 8.3's reap table:
-     * `post_tool_use` / `post_tool_use_failure` (the tool ran), `subagent_stop_hook` and
-     * `reap_turn_boundary` (a `Stop` / `StopFailure` / `SubagentStop` hook) and
-     * `reap_session_boundary` (a `SessionEnd` or `SessionStart(clear)` hook) all follow a harness
-     * hook fired by the agent's own session. `reap_reporter_restart` does not: it is the flusher
-     * closing calls older than its own start, so a reporter restart or upgrade under a waiting
-     * prompt would otherwise clear the wait. (`reap_session_boundary` also carries the 16-session
-     * cap's eviction, which no field distinguishes on the `tool.end`; D1 § 8.2 names that case.)
-     *
-     * `session.end(inferred_silence)` is the flusher's inference that a session went quiet
-     * (D1 § 6.2); a waiting session is quiet because it waits.
+     * A session end that is the reporter's own inference: `inferred_silence` is the flusher's reading
+     * that a session went quiet (D1 § 6.2), and a waiting session is quiet because it waits. It ends
+     * no request.
      */
     private function isReporterInference(FoldEvent $e): bool
     {
-        return match ($e->kind) {
-            'tool.end' => $e->str('close_source', 32) === 'reap_reporter_restart',
-            'session.end' => $e->str('end_reason', 32) === 'inferred_silence',
-            default => false,
-        };
+        return $e->kind === 'session.end' && $e->str('end_reason', 32) === 'inferred_silence';
     }
 
     // ── sessions ─────────────────────────────────────────────────────────────────────────────
@@ -379,27 +356,28 @@ class Projector
     }
 
     /**
-     * § 4.4's activity exit: the waiting session's next activity event resolves its request — and
-     * a `session.start` of ANY session on the seat resolves every request still open on it.
+     * § 4.4's activity exit: a session's end resolves its own request, and a `session.start` that can
+     * follow a killed harness (`RESTART_SOURCES`) resolves every request still open on the seat.
      *
-     * ⛔ SESSION-SCOPED, WITH ONE STATED EXCEPTION (card#9527, seat ruling in comment 10579). A seat
-     * running two terminals is two agents, so work in session B is not session A's status update,
-     * and D1 § 6.2's rule that nothing about one session is inferred from another's events holds.
-     * The exception is a session STARTING: a harness killed while waiting sends no `SessionEnd`,
-     * and the next thing the seat ever says about it is a new session — which is when the operator
-     * restarted it. Without the exception that wait would have no exit at all.
+     * ⛔ THE START IS SEAT-WIDE BECAUSE A KILLED HARNESS SENDS NO `SessionEnd`: the next thing the seat
+     * ever says about it is a session starting, under the same id or a new one, and without this that
+     * wait would have no exit at all. A second terminal opening on the seat reads the same, so it ends
+     * the first terminal's wait too.
      *
      * "BEFORE" IS ON THE SEAT CLOCK, the request's own `opened_at` against the event's
      * `event_time` — one seat, one clock, so no skew enters the comparison. Strictly before: an
      * event stamped in the same millisecond as the request is not evidence the wait is over.
      *
      * NO `applied_*` TRIPLE IS WRITTEN, the same as the session close above: this is an INFERENCE,
-     * and the reporter's own `attention.resolved` — which for an ordinary approval is emitted right
-     * after the `tool.end` that lands here first — relabels the row through `attentionResolved()`'s
-     * ordinary LWW path. An observation overrides an inference (D1 § 12.5).
+     * and a reporter's own `attention.resolved` arriving after it relabels the row through
+     * `attentionResolved()`'s ordinary LWW path. An observation overrides an inference (D1 § 12.5).
      */
     private function resolveOnSeatActivity(FoldEvent $e): void
     {
+        if ($e->kind === 'session.start' && ! in_array($e->enum('source'), self::RESTART_SOURCES, true)) {
+            return;
+        }
+
         $open = DB::table('attention_requests')
             ->where('seat_ref', $e->seatRef)->whereNull('resolved_at')
             ->where('opened_at', '<', $e->eventTime);
@@ -1114,8 +1092,7 @@ class Projector
             'source' => $e->enum('source'),
             'notification_kind' => $e->enum('notification_kind'),
             'call_id' => $e->conforming('call_id', Wire::ULID),
-            // NO CEILING IS MATERIALIZED (card#9527). The request stays open until the seat says
-            // something: § 4.4's exits are all events, and none of them is a clock.
+            // NO CEILING IS MATERIALIZED: § 4.4's exits are all events, and none of them is a clock.
             'opened_at' => $e->eventTime,
             'opened_received_at' => $e->receivedAt,
         ] + $this->triple($e));
@@ -1138,8 +1115,9 @@ class Projector
             // `attention.resolved`, so the row cannot be created here without inventing two enum
             // values — and § 7.2 has no counter for the case, so it cannot even be counted without
             // inventing vocabulary. Nothing is written. The state is still BOUNDED, which is why
-            // this is a hole and not a trapdoor: when the request lands it opens `blocked`, and the
-            // seat's next activity event or the session close resolves it. See the PR body.
+            // this is a hole and not a trapdoor: when the request lands it opens `blocked`, and it
+            // ends on another resolution from the reporter, on the session's end, or on a session of the
+            // seat starting (`resolveOnSeatActivity()`).
             return;
         }
 

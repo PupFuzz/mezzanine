@@ -2706,7 +2706,7 @@ session with an attention request open in it**; the session closes on its own `S
 next request edge (the request resolves and the silence clock applies again from the session's last
 activity), or on [§ 8.2](#82-the-call-index-an-append-only-journal-and-matching-a-close-to-its-open)'s
 16-session cap if its harness died while waiting. **D2:** a request whose harness died while waiting
-is resolved when any session on the seat starts — the next session, in practice
+is resolved when a session of the seat next starts with `source` `startup`, `resume` or `fork`
 ([D2 § 4.4](FLEET-STATE.md#44-activity-states-every-entry-and-exit-edge)).
 
 **What is deliberately gone: the `superseded` inference.** An earlier draft minted `session.end`
@@ -2716,10 +2716,11 @@ and under that rule each session's hooks would have declared the other one ended
 calls in both, making [`D2-MUST` #1](#64-turnend)'s *idle* unreachable on both, and minting a
 `session.end` storm. Sessions are now tracked independently, keyed by `session_id`, and nothing about
 session B is ever inferred from a hook belonging to session A. **D2: one exception, stated once.** A
-`session.start` resolves an attention request still open in **any** session of the seat — a harness
-killed while waiting sends no `SessionEnd`, and the restart is the next thing its seat says
-([D2 § 4.4](FLEET-STATE.md#44-activity-states-every-entry-and-exit-edge), card#9527). Every other
-activity event resolves only its own session's request.
+`session.start` with `source` `startup`, `resume` or `fork` resolves an attention request still open in
+**any** session of the seat — a harness killed while waiting sends no `SessionEnd`, and the restart is
+the next thing its seat says ([D2 § 4.4](FLEET-STATE.md#44-activity-states-every-entry-and-exit-edge),
+card#9527). `compact` and `clear` come from a harness that is running and resolve nothing in another
+session (card#16008).
 
 ```json
 { "event_id":"01K3TA1B1A2B3C4D5E6F7G8H9J","schema_version":1,"kind":"session.end",
@@ -3677,11 +3678,14 @@ while one that un-blocks itself while the agent still waits is
 check the stats for 60 mins and it is common for an agent to be stuck waiting for operator input for
 hours at a time."* So the reporter keeps the request open until an edge above arrives, the flusher's
 90-minute silence close skips a session holding one ([§ 6.2](#62-sessionend)), and the broken-signal
-case the timer used to cover is closed on the server instead: **D2:** the waiting session's next
-activity event, or any session on the seat starting, resolves a request still open
-([D2 § 4.4](FLEET-STATE.md#44-activity-states-every-entry-and-exit-edge)). A harness killed while
-waiting sends no `SessionEnd`, and its request resolves when the seat's next session starts, which is
-when the operator restarted it. In the reporter, that dead session's index entry — and the request in
+case the timer used to cover — a harness killed while waiting, which sends no `SessionEnd` — is closed on
+the server instead: **D2:** a session of the seat starting with `source` `startup`, `resume` or `fork`
+resolves every request still open on it ([D2 § 4.4](FLEET-STATE.md#44-activity-states-every-entry-and-exit-edge)),
+which is when the operator restarted it. **D2 infers nothing from a finished command, an ended turn or a
+prompt** (card#16008): each can be another agent's of the same session than the one waiting, so ending a
+wait on one is the reporter's to send. ⚠ Who that affects: on a seat whose reporter is earlier than
+`0.11.5`, a wait that reporter does not end itself — a refused command the agent carries on from — stays
+until the next prompt in that session, its end, or a session starting. In the reporter, that dead session's index entry — and the request in
 it — stays until [§ 8.2](#82-the-call-index-an-append-only-journal-and-matching-a-close-to-its-open)'s
 16-session cap evicts it, which reaps it as any eviction does. ⚠ That eviction picks the least recently
 active session, so on a seat that opens more than 16 sessions while one waits it can evict a session
@@ -3692,8 +3696,8 @@ rare, and not guarded (card#9527).
 `attention_resolved_by_hook` counted observed resolutions (`true`) against timeouts (`false`); with no
 timeout its `false` branch had no writer, which is a check that cannot fail, so card#9527 retired it
 from [§ 9.4](#94-the-predicate-constant-alarm). A death of every exit edge now shows as desks that
-stay *blocked* across work — visible on the floor itself, dated by D2's `blocked_since` — and is
-closed by D2's seat-activity exit rather than hidden by a timer. `attention_source_permission_hook` counted requests opened by `PermissionRequest` (`true`)
+stay *blocked* across work — visible on the floor itself, dated by D2's `blocked_since` — until the
+session ends or a session of the seat starts, and is not hidden by a timer. `attention_source_permission_hook` counted requests opened by `PermissionRequest` (`true`)
 against `Notification` (`false`), and card#15526 retired it for the same reason: with
 `PermissionRequest` unsubscribed its healthy state is constant-`false`. **A death of `Notification` or
 `PermissionDenied` is therefore unalarmed**: a seat whose prompts stopped announcing themselves looks
@@ -3701,10 +3705,11 @@ like a seat nobody was asked on.
 
 > **`D2-MUST` #5 — the blocked rule.** A consumer may mint *blocked* only from an
 > `attention.request`, and must clear it on the matching `attention.resolved` (joined by
-> `request_id`), on that session ending, or on that session's next activity event or any session on
-> the seat starting — whichever comes
-> first. It must **not** clear it on a clock or on the seat leaving live state: a wait on a human
-> lasts until the agent's next status update (the operator's ruling of 2026-09-14, card#9527), and a
+> `request_id`), on that session ending, or on a session of the seat starting with `source` `startup`,
+> `resume` or `fork` — whichever comes first. It must **not** clear it on a `turn.start`, a `turn.end`, a
+> `tool.end` or a `session.start` with any other `source`: none says that the agent waiting is the one
+> that moved on (card#16008). Nor on a clock or on the seat leaving live state: a wait on a human does not
+> end because time passed (the operator's ruling of 2026-09-14, card#9527), and a
 > seat that goes quiet while waiting and comes back still waiting is still *blocked*.
 
 ```json
@@ -7011,7 +7016,7 @@ about the store is D2's to decide.
 | 2 | **`stale` (300 s) and `offline` (900 s) are visibly degraded rendered states, never `idle`,** and a seat with `degraded` non-empty renders its badge. |
 | 3 | **Per-event dedup on `(install_id, seat_id, event_id)` with a 10-day window,** and the window must exceed the spool's 8-day residency cap ([§ 10.3](#103-idempotency-and-the-dedup-window)). |
 | 4 | **State transitions are ordered by `(event_time, seq_epoch, seq)`, never by arrival order,** `received_at` is the only clock used for liveness, retention and cross-seat comparison, and a repeated `(seq_epoch, seq)` with differing `event_id`s is counted as `seq_collision` rather than silently applied. **`seq_epoch` is part of the key because `seq` restarts at an epoch reset** ([§ 10.2](#102-ordering-seq-and-gap-detection)), so a two-part key is not total across one — two events either side of a reset can carry the same `seq` and the comparator has nothing left to separate them. The three-part key reduces to `(event_time, seq)` whenever the epoch is constant, which is every seat that has never lost its `state.json`, so this is a refinement of the old key and not a different one. |
-| 5 | **Blocked is minted only from `attention.request` and cleared only by its matching `attention.resolved`** (joined on `request_id`), by the session ending, or by that session's next activity event or any session on the seat starting — never by a clock and never by the seat leaving live state, because a wait on a human lasts until the agent's next status update (the operator's ruling of 2026-09-14, card#9527; [§ 6.13](#613-attentionresolved)). This holds because D1 undertakes that `attention.request` is emitted **only** for a genuine wait on a human: [§ 6.12](#612-attentionrequest) gates the `Notification` hook on `notification_type` so that `auth_success`, `agent_completed`, `idle_prompt` and the rest never open one. **D2 needs no second predicate over `notification_kind`** — and the reason is the gate, not the enum: no member of that field (`permission_required`, `input_awaited`, `elicitation`) can arrive from a type the gate suppresses, so D2 has nothing left to exclude at the field. **The undertaking is a per-row JUDGEMENT in D1's table, not a property any check can establish** ([§ 6.12](#612-attentionrequest) says so at the table), and it has been wrong once: `idle_prompt` — the harness's ~60-second *nobody has typed* timer, which is a wait on nothing — sat on the emitting side and rendered every cleanly-finished seat *blocked* a minute after it went quiet (card#9419). It was moved to the no-emit row rather than patched on D2's side, because a second predicate here would have made *blocked* depend on two documents' agreement about the same thing. **What D2 is owed, and what it is not:** D1 owns the gate and the counters that instrument it (`notification_not_attention.<type>`, and the `input_awaited`-to-`permission_required` ratio those make readable); D1 does **not** offer a mechanized proof that each emitting row is a real wait, and D2 must not build a render branch on the assumption that one exists. An earlier draft's fourth member, `other`, was unreachable and is deleted ([§ 6.12](#612-attentionrequest)), so there is no member left for D2 to have to exclude. |
+| 5 | **Blocked is minted only from `attention.request` and cleared only by its matching `attention.resolved`** (joined on `request_id`), by the session ending, or by a session of the seat starting with `source` `startup`, `resume` or `fork` — never by a `turn.start`, a `turn.end` or a `tool.end`, which can be another agent's of the same session (card#16008), never by a clock and never by the seat leaving live state, because a wait on a human does not end because time passed (the operator's ruling of 2026-09-14, card#9527; [§ 6.13](#613-attentionresolved)). This holds because D1 undertakes that `attention.request` is emitted **only** for a genuine wait on a human: [§ 6.12](#612-attentionrequest) gates the `Notification` hook on `notification_type` so that `auth_success`, `agent_completed`, `idle_prompt` and the rest never open one. **D2 needs no second predicate over `notification_kind`** — and the reason is the gate, not the enum: no member of that field (`permission_required`, `input_awaited`, `elicitation`) can arrive from a type the gate suppresses, so D2 has nothing left to exclude at the field. **The undertaking is a per-row JUDGEMENT in D1's table, not a property any check can establish** ([§ 6.12](#612-attentionrequest) says so at the table), and it has been wrong once: `idle_prompt` — the harness's ~60-second *nobody has typed* timer, which is a wait on nothing — sat on the emitting side and rendered every cleanly-finished seat *blocked* a minute after it went quiet (card#9419). It was moved to the no-emit row rather than patched on D2's side, because a second predicate here would have made *blocked* depend on two documents' agreement about the same thing. **What D2 is owed, and what it is not:** D1 owns the gate and the counters that instrument it (`notification_not_attention.<type>`, and the `input_awaited`-to-`permission_required` ratio those make readable); D1 does **not** offer a mechanized proof that each emitting row is a real wait, and D2 must not build a render branch on the assumption that one exists. An earlier draft's fourth member, `other`, was unreachable and is deleted ([§ 6.12](#612-attentionrequest)), so there is no member left for D2 to have to exclude. |
 
 ### 12.7 Server-side counters
 

@@ -1,6 +1,7 @@
 # card#16008 — a wait for a person stays up until the agents that could have asked have moved on, or a person types in that terminal
 
-**Status: a design, not yet approved. Nothing here is built.** It decides how the reporter and the server end a `blocked`
+**Status: approved to build by ruling 3 below. The server half ([§ 8](#8-the-build-in-small-pull-requests),
+pull request 1) is built; the reporter half and the floor's documents are not.** It decides how the reporter and the server end a `blocked`
 state, and it amends `EVENT-SCHEMA.md` and `FLEET-STATE.md` in the pull requests that build it
 ([§ 9](#9-amendments-to-ratified-documents)), never here.
 

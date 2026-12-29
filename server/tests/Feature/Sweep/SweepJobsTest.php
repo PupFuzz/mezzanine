@@ -351,10 +351,15 @@ class SweepJobsTest extends SweepTestCase
         $this->sweep();
         $this->assertSame('blocked', $this->state()->render_state);
 
-        // The third acceptance line, on this path: the agent's next status update resolves it, and
-        // re-opens the session quiescence closed (card#11547) — so the seat is working on its
-        // turn rather than `unknown` / `session_closed_turn_open` on a session the server ended.
+        // The agent speaking re-opens the session quiescence closed (card#11547) and ends no wait.
         $this->deliver([$this->event('turn.start', ['prompt_chars' => 4])]);
+        $this->fold();
+        $this->assertNull($this->requestRow()->resolved_at);
+        $this->assertSame('blocked', $this->state()->render_state);
+
+        // A session of the seat starting ends it, and the seat is working on the re-opened session's
+        // turn rather than `unknown` / `session_closed_turn_open` on a session the server ended.
+        $this->deliver([$this->sessionStart('startup', 'b81e0f37-2c4d-4a9b-8e61-5d2c7a3f9e10')]);
         $this->fold();
         $this->assertSame('seat_activity', $this->requestRow()->resolution);
         $this->assertSame('working', $this->state()->render_state);
@@ -500,9 +505,6 @@ class SweepJobsTest extends SweepTestCase
      */
     public function test_job_6_quiescence_adds_no_second_write_site_for_a_seat_going_quiet(): void
     {
-        // The stall FIRST and the request after it: since card#9527 a `turn.end` that follows a
-        // request is the seat's next status update and resolves it (§ 4.4), so the other order
-        // would leave no open request for this test to watch.
         $events = $this->openCall();
         $events[] = $this->event('turn.end', [
             'end_reason' => 'api_error', 'api_error_type' => 'rate_limit', 'duration_ms' => 800,
@@ -528,7 +530,7 @@ class SweepJobsTest extends SweepTestCase
         $this->assertSame(1, $this->counter('left_live_cleared_stalls'));
 
         // § 7.2: there is no `offline_quiesced_attention` counter because NEITHER job resolves the
-        // request (card#9527) — it waits for the seat's next activity event (§ 4.4).
+        // request (card#9527): § 4.4's exits are all events.
         $this->assertNull($this->requestRow()->resolved_at);
         $this->assertSame(0, $this->counter('offline_quiesced_attention'));
     }

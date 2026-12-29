@@ -6,18 +6,19 @@ use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\TestWith;
 
 /**
- * AT-D2-5 — blocked has an exit, and every exit is the seat saying something.
+ * AT-D2-5 — blocked has an exit, and every exit is an event that says the wait is over.
  *
- * The operator's ruling of 2026-09-14 (card#9527): "Mezzanine should assume agent is stuck until it
- * gets another status update from that agent." So a request has NO TIMER — the 60-minute reporter
- * and server ceilings are gone, and so is the leaving-live resolution — and § 4.4's exits are all
- * events: the request's own `attention.resolved`, its session closing, and the seat-activity exit
- * this file drives most of. The time-side half of the ruling — four hours with heartbeats, and a
- * seat that goes offline and comes back — needs the sweeper and is in `SweepJobsTest` (job 3,
- * retired, and job 5).
+ * A request has NO TIMER, and § 4.4's exits are the request's own `attention.resolved`, its session
+ * ending, and a session of the seat starting with a source that can follow a killed harness. A command
+ * finishing, a turn ending and a prompt arriving are not exits: each can belong to another agent than
+ * the one waiting. The time side — four hours with heartbeats, and a seat that goes offline and comes
+ * back — needs the sweeper and is in `SweepJobsTest` (job 3, retired, and job 5).
  */
 class At5BlockedTest extends FoldTestCase
 {
+    /** A second session of the same seat: another terminal, or the harness started again. */
+    private const OTHER_SESSION = 'b81e0f37-2c4d-4a9b-8e61-5d2c7a3f9e10';
+
     #[TestWith(['notification_hook'], 'a permission prompt announced by Notification')]
     #[TestWith(['permission_request_hook'], 'one from a reporter that still wires PermissionRequest')]
     public function test_blocked_outranks_an_open_call_and_is_cleared_by_its_resolution(string $source): void
@@ -109,66 +110,78 @@ class At5BlockedTest extends FoldTestCase
     }
 
     /**
-     * § 4.4's seat-activity exit, on the path the 60-minute ceiling used to cover: the reporter's
-     * own `attention.resolved` never arrives, and the seat's next `tool.end` is what ends the wait.
-     *
-     * RED on the code before card#9527: nothing on the fold resolved a request on activity, so this
-     * seat stayed `blocked` until the sweeper's ceiling an hour later.
+     * The waiting session's own next command, turn end or prompt leaves it `blocked`: the event may be
+     * another agent's of the same session, or a prompt the harness submitted, and the server cannot
+     * tell. RED with that kind in `Projector::SEAT_ACTIVITY_KINDS`.
      */
-    public function test_the_seats_next_tool_end_resolves_it_when_no_resolution_arrives(): void
+    #[TestWith(['tool.end'])]
+    #[TestWith(['turn.end'])]
+    #[TestWith(['turn.start'])]
+    public function test_the_seats_next_tool_end_turn_end_or_prompt_leaves_it_blocked(string $kind): void
     {
         $events = $this->blockedPair(requestOnly: true);
-        $call = $events[1]['data']['call_id'];
 
         $this->deliver($events);
         $this->fold();
         $this->assertSame('blocked', $this->state()->activity_state);
 
-        $this->deliver([$this->writeEnd($call)]);
+        $this->deliver([match ($kind) {
+            'tool.end' => $this->toolEnd($events[1]['data']['call_id'], 'Write'),
+            'turn.end' => $this->turnEnd(),
+            'turn.start' => $this->event('turn.start', ['prompt_chars' => 9]),
+        }]);
+        $this->fold();
+
+        $this->assertNull($this->requestRow()->resolved_at);
+        $this->assertSame('blocked', $this->state()->activity_state);
+    }
+
+    /**
+     * The end the server cannot infer arrives from the reporter, whatever pairing it carries: here the
+     * agent's turn ended with its request still open.
+     */
+    public function test_a_reporters_human_input_at_a_call_close_clears_it(): void
+    {
+        $events = $this->blockedPair(requestOnly: true);
+
+        $this->deliver($events);
+        $this->fold();
+        $this->assertSame('blocked', $this->state()->activity_state);
+
+        $this->deliver([$this->event('attention.resolved', [
+            'request_id' => $events[2]['data']['request_id'], 'resolution' => 'human_input',
+            'resolution_source' => 'call_close', 'waited_ms' => 4000,
+        ])]);
+        $this->fold();
+
+        $request = $this->requestRow();
+        $this->assertSame('human_input', $request->resolution);
+        $this->assertSame('call_close', $request->resolution_source);
+        $this->assertNotSame('blocked', $this->state()->activity_state);
+    }
+
+    /**
+     * A harness killed while waiting sends no `SessionEnd`, so the old session never closes on the
+     * wire, and the next thing the seat says about it is a session starting — a new one, or the same
+     * one resumed. Without this exit the restarted agent's desk would render `blocked` over its new
+     * work, because § 4.3 rule 1 reads every session of the seat.
+     */
+    #[TestWith(['startup', self::OTHER_SESSION])]
+    #[TestWith(['resume', self::OTHER_SESSION])]
+    #[TestWith(['fork', self::OTHER_SESSION])]
+    #[TestWith(['resume', null], 'the waiting session itself, resumed')]
+    public function test_a_session_starting_on_the_seat_resolves_the_open_request(string $source, ?string $session): void
+    {
+        $this->deliver($this->blockedPair(requestOnly: true));
+        $this->fold();
+
+        $this->deliver([$this->sessionStart($source, $session)]);
         $this->fold();
 
         $request = $this->requestRow();
         $this->assertSame('seat_activity', $request->resolution);
         $this->assertSame('server_seat_activity', $request->resolution_source);
-        $this->assertSame(1000, (int) $request->waited_ms, 'seat clock: the tool.end is one fixture second later');
-        $this->assertNotSame('blocked', $this->state()->activity_state);
-    }
-
-    /** A prompt — `turn.start` — is the agent's next status update too, and resolves it the same way. */
-    public function test_the_seats_next_prompt_resolves_it(): void
-    {
-        $this->deliver($this->blockedPair(requestOnly: true));
-        $this->fold();
-
-        $this->deliver([$this->event('turn.start', ['prompt_chars' => 9])]);
-        $this->fold();
-
-        $this->assertSame('seat_activity', $this->requestRow()->resolution);
-        $this->assertSame('working', $this->state()->activity_state);
-    }
-
-    /**
-     * The card's acceptance: "a new session on the seat resolves the old session's request". A
-     * harness killed while waiting sends no `SessionEnd`, so the old session never closes on the
-     * wire, and the next thing the seat says about it is a new session starting.
-     *
-     * RED on the code before card#9527, and worse than the ceiling's hour: the request is
-     * seat-wide state (§ 4.3 rule 1 reads every session), so the restarted agent's desk would have
-     * rendered `blocked` over its new work until the ceiling fired.
-     */
-    public function test_a_new_session_on_the_seat_resolves_the_old_sessions_request(): void
-    {
-        $this->deliver($this->blockedPair(requestOnly: true));
-        $this->fold();
-
-        $restarted = 'b81e0f37-2c4d-4a9b-8e61-5d2c7a3f9e10';
-        $this->deliver([$this->event('session.start', [
-            'source' => 'startup', 'project_label' => 'mezzanine', 'harness_label' => null,
-            'previous_session_id' => null,
-        ], $restarted)]);
-        $this->fold();
-
-        $this->assertSame('seat_activity', $this->requestRow()->resolution);
+        $this->assertSame(1000, (int) $request->waited_ms, 'seat clock: the start is one fixture second later');
         $this->assertNull(
             DB::table('sessions')->where('seat_ref', $this->seatRef)->where('session_id', $this->sessionId)->value('ended_at'),
             'the old session is not closed by this — only its wait is',
@@ -177,19 +190,36 @@ class At5BlockedTest extends FoldTestCase
     }
 
     /**
-     * The seat ruling on card#9527 (comment 10579): a seat with two terminals is two agents, so
-     * work in session B is not session A's status update. B's `tool.end` and `turn.end` leave A's
-     * request open and the seat `blocked`; A's own next event still resolves it.
-     *
-     * SEEN RED on 63524bd6, the seat-wide rule this narrowed: B's `tool.end` resolved A's request
-     * `seat_activity` while A was still waiting.
+     * `compact` and `clear` come from a harness that is running, so neither can follow a kill: one
+     * terminal compacting or clearing is not news about another terminal's prompt. RED with no source
+     * filter.
+     */
+    #[TestWith(['compact', self::OTHER_SESSION])]
+    #[TestWith(['clear', self::OTHER_SESSION])]
+    #[TestWith(['compact', null], 'the waiting session itself, compacted')]
+    #[TestWith(['a_source_no_build_declares', self::OTHER_SESSION])]
+    public function test_a_session_start_no_kill_can_precede_leaves_it_blocked(string $source, ?string $session): void
+    {
+        $this->deliver($this->blockedPair(requestOnly: true));
+        $this->fold();
+
+        $this->deliver([$this->sessionStart($source, $session)]);
+        $this->fold();
+
+        $this->assertNull($this->requestRow()->resolved_at);
+        $this->assertSame('blocked', $this->state()->activity_state);
+    }
+
+    /**
+     * A seat with two terminals is two agents, so work in session B is not news about session A's wait:
+     * B's prompt, `tool.end` and `turn.end` leave A's request open and the seat `blocked`.
      */
     public function test_another_sessions_activity_leaves_the_request_blocked(): void
     {
         $this->deliver($this->blockedPair(requestOnly: true));
         $this->fold();
 
-        $other = 'd5e6f7a8-1b2c-4d3e-8f90-a1b2c3d4e5f6';
+        $other = self::OTHER_SESSION;
         $call = $this->ulid();
         $this->deliver([
             $this->event('turn.start', ['prompt_chars' => 7], $other),
@@ -211,32 +241,33 @@ class At5BlockedTest extends FoldTestCase
         ]);
         $this->fold();
 
-        $this->assertNull($this->requestRow()->resolved_at, "session B's activity is not session A's status update");
+        $this->assertNull($this->requestRow()->resolved_at, "session B's activity says nothing about session A's wait");
         $this->assertSame('blocked', $this->state()->activity_state);
 
-        // The control: the waiting session's own next prompt still resolves it.
-        $this->deliver([$this->event('turn.start', ['prompt_chars' => 3])]);
+        // The control: the same session B starting does resolve it.
+        $this->deliver([$this->sessionStart('startup', $other)]);
         $this->fold();
         $this->assertSame('seat_activity', $this->requestRow()->resolution);
     }
 
     /**
-     * THE CONTROLS — each a seat event that is NOT the waiting agent's next status update, each
-     * delivered and asserted on its own so a red names the control that tripped. Each was SEEN to
-     * fail under its own plant: adding its kind to `Projector::SEAT_ACTIVITY_KINDS`, dropping the
-     * `opened_at` bound, dropping the session scope, dropping the `reap_reporter_restart` exclusion,
-     * or dropping the `inferred_silence` skip on the session close.
+     * THE CONTROLS — each a seat event that ends no wait, delivered and asserted on its own so a red
+     * names the control that tripped. The plant that reds each is in brackets.
      *
-     *  - a heartbeat: the REPORTER saying it is alive, which a waiting agent's reporter keeps doing;
-     *  - another call's `tool.start`: the call awaiting permission can itself open after the request;
-     *  - another session's `inferred_silence` close: the flusher's inference, not the agent's act;
-     *  - a `tool.end` stamped BEFORE the request on the seat clock: delivered late, it is not news;
-     *  - the waiting call's `tool.end` from the flusher's START-UP reap (`reap_reporter_restart`):
-     *    the reporter restarting or upgrading, not the agent doing anything (card#9527 review F1);
-     *  - the waiting session's OWN `inferred_silence` close, which an un-upgraded reporter still
-     *    emits at 90 minutes: an inference about silence, and the wait is why it is silent (F2).
+     *  - a heartbeat: the REPORTER saying it is alive, which a waiting agent's reporter keeps doing
+     *    [its kind in `Projector::SEAT_ACTIVITY_KINDS`, `session_id` scope dropped];
+     *  - another call's `tool.start`: the call awaiting permission can itself open after the request
+     *    [its kind in the set];
+     *  - another session's `inferred_silence` close: the flusher's inference [the session scope and the
+     *    `inferred_silence` exclusion both dropped];
+     *  - a `startup` stamped BEFORE the request on the seat clock: delivered late, it is not news [the
+     *    `opened_at` bound dropped];
+     *  - the waiting call's `tool.end` from the flusher's START-UP reap (`reap_reporter_restart`): the
+     *    reporter restarting or upgrading under a waiting prompt [its kind in the set];
+     *  - the waiting session's OWN `inferred_silence` close, which a reporter from before card#9527
+     *    emits at 90 minutes: the wait is why it is silent [the exclusion dropped].
      */
-    public function test_events_that_are_not_the_agents_next_status_update_leave_it_blocked(): void
+    public function test_events_that_say_nothing_about_the_wait_leave_it_blocked(): void
     {
         $events = $this->blockedPair(requestOnly: true);
         $waitingCall = $events[1]['data']['call_id'];
@@ -245,7 +276,6 @@ class At5BlockedTest extends FoldTestCase
         $this->deliver($events);
         $this->fold();
 
-        $other = 'c4d2e8a1-7b3f-4e5d-9c0a-1f2e3d4c5b6a';
         $controls = [
             'a reporter heartbeat' => $this->heartbeats(2),
             "another call's tool.start" => [$this->event('tool.start', [
@@ -255,8 +285,10 @@ class At5BlockedTest extends FoldTestCase
             ])],
             "another session's inferred_silence close" => [$this->event('session.end', [
                 'end_reason' => 'inferred_silence', 'duration_ms' => null, 'turns' => 0, 'aborted_calls' => 0,
-            ], $other)],
-            'a tool.end stamped before the request' => [$this->writeEnd($this->ulid(), $openedMs - 5000)],
+            ], self::OTHER_SESSION)],
+            'a startup stamped before the request' => [
+                $this->sessionStart('startup', 'c4d2e8a1-7b3f-4e5d-9c0a-1f2e3d4c5b6a', $openedMs - 5000),
+            ],
             "the flusher start-up reap's tool.end (reap_reporter_restart)" => [$this->event('tool.end', [
                 'call_id' => $waitingCall, 'tool_name' => 'Write', 'outcome' => 'aborted',
                 'abort_reason' => 'reporter_restart', 'duration_ms' => null, 'duration_source' => 'none',
@@ -278,26 +310,24 @@ class At5BlockedTest extends FoldTestCase
 
     /**
      * The seat-activity exit is an INFERENCE and the reporter's resolution an OBSERVATION, so the
-     * second relabels the first (D1 § 12.5). On an ordinary approval the reporter emits the
-     * `tool.end` FIRST and its `attention.resolved(granted)` straight after (D1 § 6.13), so this is
-     * the order every approval takes through the fold.
+     * second relabels the first (D1 § 12.5) and never re-opens the wait.
      */
     public function test_the_reporters_resolution_relabels_the_seat_activity_inference(): void
     {
         $events = $this->blockedPair(requestOnly: true);
-        $call = $events[1]['data']['call_id'];
         $requestId = $events[2]['data']['request_id'];
 
         $this->deliver($events);
         $this->fold();
 
-        $this->deliver([
-            $this->writeEnd($call),
-            $this->event('attention.resolved', [
-                'request_id' => $requestId, 'resolution' => 'granted',
-                'resolution_source' => 'call_close', 'waited_ms' => 1000,
-            ]),
-        ]);
+        $this->deliver([$this->sessionStart('startup', self::OTHER_SESSION)]);
+        $this->fold();
+        $this->assertSame('seat_activity', $this->requestRow()->resolution);
+
+        $this->deliver([$this->event('attention.resolved', [
+            'request_id' => $requestId, 'resolution' => 'granted',
+            'resolution_source' => 'call_close', 'waited_ms' => 1000,
+        ])]);
         $this->fold();
 
         $request = $this->requestRow();
@@ -314,34 +344,31 @@ class At5BlockedTest extends FoldTestCase
     public function test_a_wait_of_an_hour_or_more_is_counted_once(): void
     {
         $events = $this->blockedPair(requestOnly: true);
-        $call = $events[1]['data']['call_id'];
-        $requestId = $events[2]['data']['request_id'];
         $openedMs = $this->clockMs;
 
         $this->deliver($events);
         $this->fold();
 
-        $this->deliver([
-            $this->writeEnd($call, $openedMs + 59 * 60_000),
-        ]);
+        $this->deliver([$this->sessionStart('startup', self::OTHER_SESSION, $openedMs + 59 * 60_000)]);
         $this->fold();
+        $this->assertSame('seat_activity', $this->requestRow()->resolution);
         $this->assertSame(0, $this->counter('attention_long_wait'), '59 minutes is not a long wait');
 
         $events = $this->blockedPair(requestOnly: true);
-        $call = $events[1]['data']['call_id'];
         $requestId = $events[2]['data']['request_id'];
         $openedMs = $this->clockMs;
 
         $this->deliver($events);
         $this->fold();
 
-        $this->deliver([
-            $this->writeEnd($call, $openedMs + 60 * 60_000),
-            $this->event('attention.resolved', [
-                'request_id' => $requestId, 'resolution' => 'granted',
-                'resolution_source' => 'call_close', 'waited_ms' => 3_600_000,
-            ], null, $openedMs + 60 * 60_000),
-        ]);
+        $this->deliver([$this->sessionStart('startup', self::OTHER_SESSION, $openedMs + 60 * 60_000)]);
+        $this->fold();
+        $this->assertSame('seat_activity', $this->requestRow()->resolution);
+
+        $this->deliver([$this->event('attention.resolved', [
+            'request_id' => $requestId, 'resolution' => 'granted',
+            'resolution_source' => 'call_close', 'waited_ms' => 3_600_000,
+        ], null, $openedMs + 60 * 60_000)]);
         $this->fold();
 
         $this->assertSame(1, $this->counter('attention_long_wait'));
@@ -363,11 +390,5 @@ class At5BlockedTest extends FoldTestCase
     private function requestRow(): object
     {
         return DB::table('attention_requests')->where('seat_ref', $this->seatRef)->orderByDesc('id')->first();
-    }
-
-    /** @return array<string, mixed> */
-    private function writeEnd(string $call, ?int $seatClockMs = null): array
-    {
-        return $this->toolEnd($call, 'Write', ['duration_ms' => 900, 'match' => 'sole_open'], seatClockMs: $seatClockMs);
     }
 }
