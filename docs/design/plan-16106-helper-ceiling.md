@@ -1,7 +1,10 @@
 # Plan — a helper stays on the floor for as long as it is heard from (card#16106)
 
-**Status:** designed, not built, not yet reviewed. Nothing here is decided until the review and the
-product owner's answers to [§ 11](#11-decisions-only-the-product-owner-can-make).
+**Status:** designed, not built. Revised once after an independent design review (round 1: the
+mechanism stood; three findings and eight smaller ones were changes to this note, and
+[§ 15](#15-what-the-review-changed) lists what became of each). One question is the product owner's
+([§ 11](#11-the-decision-that-is-the-product-owners)); the build of [§ 4.1](#41-the-chosen-shape) does
+not wait for it.
 
 **Scope:** one card, one server change. No reporter change, no wire change, no schema change.
 
@@ -18,21 +21,23 @@ it. A figure is a reading of that sample and moves with the next one: re-run the
 ## Summary for the operator
 
 - **The defect is real and common.** In 14.1 days, 460 of 10,649 helpers outlived 60 minutes and were
-  taken off the floor while they worked. 527.6 hours of helper work were not shown.
+  taken off the floor while they worked. 527.6 hours of helper time were not shown.
 - **The card's candidate does not fix it.** A helper's activity reports are sent only when it changes
   between working and idle. A helper that works steadily sends none: 166 of the 460 long helpers sent
   no activity report in their whole life. Renewing on activity reports alone would still drop 337.
 - **What does arrive, every time a live helper does anything, is the start of each of its own
   commands**, and each one names the helper it belongs to. The recommendation is to renew the helper's
-  time limit on each of those. On the sample that leaves 12 helpers dropped early and 36.2 hours not
-  shown, against 460 and 527.6 today.
+  time limit on each of those.
 - **The limit stays 60 minutes, and now measures silence instead of age.** A helper leaves the floor
   when it stops, or 60 minutes after the last command it started.
-- **The change is about ten lines in the fold**, one more single-row write for each command a helper
+- **What is left after the fix: 21 helpers and 38.6 hours**, against 460 and 527.6. Of the 38.6
+  hours, 30.3 are a helper saying nothing (most of it waiting for a person to approve a command) and
+  8.2 are a helper at work and not shown. Both are the subject of the one question for the product
+  owner.
+- **The change is a few lines in the fold**, one more single-row write for each command a helper
   starts (about 25,400 a day on the sample, fleet-wide), and it needs nothing from the reporter.
-- **Two questions are the product owner's** ([§ 11](#11-decisions-only-the-product-owner-can-make)): what
-  the Stats page says about figures recorded before the fix, and whether a helper that fell silent for
-  an hour and then resumed should come back to the floor.
+- **The Stats page keeps its old figures**, under the ruling of 2026-12-29, and its standing line
+  gains the date of the fix ([§ 6](#6-the-stats-plan)).
 
 ---
 
@@ -58,7 +63,7 @@ Each statement of the card was checked against the code at `44f87957`.
 | `Sweep::orphanCloses()` closes the call at the next pass after the ceiling | true | `app/Sweep/Sweep.php:288-332`; a pass runs every 15 s (`Sweep::CADENCE_S`, `:81`) |
 | The floor drops the helper | true | `SeatFacts::openSubagents()` (`app/Fold/SeatFacts.php:448`) reads open dispatch rows, `closed_at IS NULL` |
 | With no open turn the agent renders finished or unsure | true for *unsure*; *finished* was not reproduced | the agent's last `turn.end` carried `background_tasks_open` of 1 or more, which rule 4 refuses (`app/Fold/Derivation.php:75`, `:100`), so the seat is `unknown`. `plan-15935-delight.md:287` reads it the same way |
-| A helper "keeps sending `subagent.activity`" | **false** | the reporter sends it on a change only: `idle` after 60 s with no command (`judgeSubagents()`, `fleet-reporter/fleet-reporter.js:5350`), `working` at the next command (`:3006-3010`). A helper that never pauses for 60 s sends none. `EVENT-SCHEMA.md` § 6.15 says so: *two edges, one per member* |
+| A helper "keeps sending `subagent.activity`" | **false** | the reporter sends it on a change only: `idle` after 60 s with no command and none open (`judgeSubagents()`, `fleet-reporter/fleet-reporter.js:5350`), `working` at the next command (`:3006-3010`). A helper that never pauses for 60 s sends none. `EVENT-SCHEMA.md` § 6.15 says so: *two edges, one per member* |
 | The real stop "only moves `closed_received_at`" | **incomplete** | the stop carries `match: 'agent_id'` or `'sole_open'` (`fleet-reporter.js:3203`, `:3213`), which is not the `tombstone_ref` branch. It lands on the last branch of `toolEnd()` (`Projector.php:786-791`): no server close writes the row's `applied_*` triple (`app/Fold/ServerClose.php:30`), so the stop is newer and **rewrites the whole close**: `closed_at`, `closed_received_at`, `outcome`, `abort_reason`, `duration_ms`, `match_kind`, `close_source` |
 
 The second correction matters for anyone measuring the defect: the server's early close leaves no trace
@@ -75,11 +80,13 @@ Read from the reporter (`fleet-reporter/fleet-reporter.js`) and `EVENT-SCHEMA.md
 | starting a command | `tool.start` with `agent_scope: subagent` and `parent_call_id` naming the helper's dispatch call | `fleet-reporter.js:2996-3000`, `:3026-3032`; D1 § 6.5 |
 | finishing a command | `tool.end` for that command. It does not carry `parent_call_id`; the server's row for the command does | `:3135-3139` |
 | working without pause | no `subagent.activity` at all | D1 § 6.15 |
-| quiet for 60 s (thinking, or waiting) | one `subagent.activity` `idle`, within 60 s plus one 10 s pass. Then nothing until its next command | `K.SUBAGENT_IDLE_MS`, `K.FLUSH_MS`, `:94`, `:86` |
+| quiet for 60 s with no command open (thinking, or waiting on something it started in the background) | one `subagent.activity` `idle`, within 60 s plus one 10 s pass. Then nothing until its next command | `K.SUBAGENT_IDLE_MS`, `K.FLUSH_MS`, `:94`, `:86` |
 | resuming | `subagent.activity` `working`, immediately before the `tool.start` of the command it resumes with | `:3006-3010` |
 | in the middle of one long command | nothing. The command's own row is open, with the ordinary 15-minute ceiling | D1 § 12.5 |
+| **waiting for a person to approve a command** | the command's `tool.start`, then nothing until the person answers: no `idle` report, because the reporter reads an open command as busy (`judgeSubagents()`, `:5352-5357`). The agent's `attention.request` arrives 0 or 10 s after the command starts and names no call. `duration_ms` on the command's eventual `tool.end` leaves the wait out (`EVENT-SCHEMA.md:2327`) | measured, [§ 4.3](#43-the-window-and-what-it-stands-on) |
 | waiting on a helper of its own | nothing from itself. The inner helper's commands name the **inner** dispatch call, whose own `tool.start` named the outer one once | `:2996-3000` |
 | stopping | `tool.end` (`close_source: subagent_stop_hook`, `match: agent_id`, or `sole_open` when the binding record was lost) and `subagent.stop` | `:3203-3233` |
+| stopped, then sent a message | a **new** dispatch call, synthesized by the reporter and bound at once: a `tool.start` (`Agent`) and a `subagent.spawn` under a new `call_id`. The helper's commands then name the new call | `reviveDispatch()`, `:2833-2857` |
 | never bound to its dispatch call | its commands carry `parent_call_id: null`, counted `agent_bind_unresolved` | `:2999` |
 
 So the one signal that is present for every bound, live helper is the `tool.start` of each of its
@@ -112,9 +119,8 @@ In `Projector::toolStart()`, once for each event whose `parent_call_id` conforms
 
 ```sql
 UPDATE calls
-   SET orphan_due_at = GREATEST(orphan_due_at, :received_at + INTERVAL 60 MINUTE)
+   SET orphan_due_at = :received_at + INTERVAL 60 MINUTE
  WHERE seat_ref = :seat_ref AND call_id = :parent_call_id   -- the unique key uq_call
-   AND is_dispatch = 1
    AND closed_at IS NULL
    AND orphan_due_at > :received_at
 ```
@@ -128,22 +134,42 @@ Each condition, and the ordinary route to the state it is there for:
 
 | Condition | The state | How it is reached | What happens without it |
 |---|---|---|---|
-| `GREATEST(…)` | a command start whose receipt is earlier than one already folded | two batches of one agent committed out of receipt order, which a holder of that agent's token can send at will | the ceiling moves backwards by the difference |
-| `is_dispatch = 1` | `parent_call_id` names an ordinary call | not from the reporter, which names dispatch calls only. A holder of an agent's token can send it | an ordinary call's 15-minute ceiling becomes 60 minutes, and its desk reads *working* for that long after the call was lost |
-| `closed_at IS NULL` | the helper's row is closed and its ceiling has not passed | an agent's machine sleeps for 20 minutes during a helper's work: the sweep closes the helper when the agent goes offline, the machine wakes, the helper's next command arrives | the ceiling of a row that is off the floor moves. The Stats rule in [§ 6](#6-the-stats-plan) rests on a closed row's ceiling standing still |
-| `orphan_due_at > :received_at` | the ceiling had already passed when the command start was received | a helper silent for more than 60 minutes that then resumes, with the row still open: in the 15 s before the next sweep pass, while the sweep is not running, and **on every rebuild**, which reopens a call the sweep had closed and folds the later events again | see [§ 4.2](#42-the-fold-stays-deterministic-under-replay) |
+| `closed_at IS NULL` | the helper's row is closed and its ceiling has not passed | (a) a command of the helper's is folded after the helper's stop, two of its hooks having written at once; (b) an agent's machine sleeps for 20 minutes during a helper's work: the sweep closes the helper when the agent goes offline, the machine wakes, the helper's next command arrives | the ceiling of a row that is off the floor moves. The Stats rule in [§ 6](#6-the-stats-plan) rests on a closed row's ceiling standing still |
+| `orphan_due_at > :received_at` | the ceiling had already passed when the command start was received | a helper silent for more than 60 minutes that then resumes, with the row still open: in the 15 s before the next sweep pass, while the sweep is not running, and **on every rebuild**, which reopens a call the sweep had closed and folds the later events again | see [§ 4.2](#42-what-a-replay-reproduces-and-what-it-does-not) |
+
+**Two conditions an earlier draft carried are left out, because nothing ordinary reaches the state
+each guarded.**
+
+- *The later of the two times (`GREATEST`).* The assignment can only move a ceiling backwards if a
+  command is folded after another that was received later. Within one agent that does not happen: a
+  batch's `received_at` is stamped after the agent's `seat_state` row lock is granted
+  (`app/Ingest/BatchWriter.php:146-160`), so receipts rise with event id, and the fold reads in id
+  order. Only the server's clock stepping backwards breaks that, and that fault moves every ceiling in
+  the store, renewed or not.
+- *`is_dispatch = 1`.* The reporter names dispatch calls only (`fleet-reporter.js:2998`). The one way
+  to name an ordinary call is to hold an agent's token and write the event by hand, and what that
+  buys is an hour of *working* on the token holder's own desk, which it can have by sending any
+  `tool.start` at all ([§ 9](#9-what-could-falsify-this-and-what-is-deliberately-not-defended)).
+  Leaving the condition out also gives the hour to a dispatch the server has not yet marked as one.
 
 No row is created and no counter is added. A `tool.start` that names a call the server does not hold
 matches nothing.
 
-### 4.2 The fold stays deterministic under replay
+**What `parent_call_id` now does, stated narrowly.** Three documents say this member is a label that
+gates nothing and that the server never reaps on it ([§ 10](#10-amendments-to-the-ratified-documents)
+lists the five passages). After this change it renews the ceiling of the one dispatch it names. It
+still closes nothing, selects no state and is read by no render rule. The rule being narrowed was
+written to keep agent scope out of the state derivation, and it stays out.
 
-`FLEET-STATE.md` § 6.6 requires a rebuilt seat to equal the incrementally folded one. Two facts make
-that hold for a renewed ceiling.
+### 4.2 What a replay reproduces, and what it does not
+
+`FLEET-STATE.md` § 6.6 requires a rebuilt seat to equal the incrementally folded one. For a helper the
+sweep closed **at its ceiling**, a renewed ceiling keeps that property, by two facts.
 
 **The ceiling is a function of the events' receipt times and of nothing else.** It is the receipt of
 the open plus 60 minutes, moved by each command start that was received before it. `received_at` is
-stored on the event and a replay reads the same value. No server clock enters.
+stored on the event and a replay reads the same value. *Passed* is judged against the event's own
+`received_at`, never against the server's clock.
 
 **A ceiling that has passed is never renewed, in the fold itself.** This is the last condition of the
 statement, and it is what the sweep does in live running, written where a replay can see it. In live
@@ -154,8 +180,20 @@ helper's real stop, the rebuilt row would differ from the live one, and a Stats 
 would count hours the floor never showed. With it, both paths end at the same instant: the receipt of
 the last command before the silence, plus 60 minutes.
 
-The condition also removes a race that would otherwise exist in live running: a command received in
-the seconds between the ceiling and the sweep pass would win or lose by which process ran first.
+The condition also narrows a race in live running, and does not remove it. A command received in the
+seconds between the ceiling and the sweep pass is refused whichever process runs first. A command
+received just **before** the ceiling but folded just **after** a sweep pass closed the row is refused
+live and renewed on a rebuild; the window is the fold's lag, about a second when it is healthy.
+
+**The exception: a helper closed by offline quiescence.** When an agent sends nothing for 15 minutes
+the sweep closes its helpers (`Sweep::quiesce()`, `Sweep.php:460`), and a rebuild replays no
+quiescence either (`FLEET-STATE.md` § 6.6). Live, the row is closed, so the commands the helper sends
+after the agent returns renew nothing. On a rebuild the row is open when those commands are replayed,
+so each renews it: the rebuilt `orphan_due_at` is later than the live one by as long as the helper ran
+on, and a helper still running at the rebuild is back on the floor. That difference exists today for
+the close itself (a rebuilt helper is open where the live one was closed); the renewal carries it into
+the ceiling column. The Stats figures do not move, because the collector's third bound, the
+`offline_quiesce` transition, is not deleted by a rebuild ([§ 6](#6-the-stats-plan)).
 
 Events are folded in `id` order, live and on replay alike (`FLEET-STATE.md` § 6.6), so the one
 order-dependent comparison sees the same order both times. `AT-D2-11`'s comparison already leaves
@@ -178,8 +216,8 @@ days):
 | Longest stretch with no command started, per helper | median 1.2 min, 90th percentile 3.2, 99th 4.5 |
 | Helpers with such a stretch longer than 10 / 15 / 30 / 60 minutes | 44 / 44 / 32 / 12 |
 
-And each candidate rule, run over the same helpers (a helper is *dropped* when its ceiling passes
-before its stop was received):
+And each candidate rule, run over the same helpers, with the ceiling as the only way a helper is
+dropped (a helper is *dropped* when its ceiling passes before its stop was received):
 
 | Renew on | By | Helpers dropped before their stop | Helper-hours not shown |
 |---|---|---|---|
@@ -190,6 +228,7 @@ before its stop was received):
 | **helper command starts** | **60 min** | **12** | **36.2** |
 | helper command starts | 90 min | 8 | 31.9 |
 | command starts and activity reports | 60 min | 12 | 36.2 |
+| command starts and command ends | 60 min | 12 | 36.2 |
 | command starts, an inner helper's passed up to the outer | 60 min | 12 | 36.2 |
 
 **The window is 60 minutes**, the constant already in the code. The reasons:
@@ -202,26 +241,49 @@ before its stop was received):
   minute stays for 59 more. Under the new rule it stays 60 minutes past its last command.
 - A shorter window buys little: between 15 and 60 minutes the count moves by five helpers.
 
-**What the 12 are.** Three never started another command: two were closed by a reporter restart and
-one by its own stop, each more than an hour after its last command, so the rule let go of a helper
-that had in fact gone silent. Nine were silent for more than an hour and then started a command
-again. Five of those nine sent no activity report in their whole life, although the reporter sends
-`idle` within 70 s of a silence whenever its flusher is running and the helper is bound; so for those
-five the agent's own reporting was probably interrupted as well. That reading is an inference and was
-not established. Under the recommended rule the nine leave the floor an hour into the silence and do
-not come back ([§ 11](#11-decisions-only-the-product-owner-can-make), question 2).
+**The whole residual, with the server's other early close counted.** The table above models the
+ceiling alone. The server also closes every helper of an agent that has sent nothing for 15 minutes
+(offline quiescence), and that close does not reopen. Run with both, the recommended rule leaves
+**21 helpers dropped before their stop and 38.6 helper-hours not shown**: 10 at the ceiling and 11 at
+an offline quiescence. (Two of the 12 above are among the 11: their agent went offline before their
+ceiling passed.)
 
-**What was not measured.**
+| | At the ceiling | At an offline quiescence |
+|---|---|---|
+| Helpers | 10 | 11 |
+| Their last command was still unanswered when they were dropped | 9 | 5 |
+| … and the agent sent a permission request within 15 s of that command | 7 | 0 |
+| Started a command after the drop | 8 | 10 |
+| Worked on for more than a minute after the drop | 3 | 3 |
+| Ended by a reporter restart | 0 | 2 |
+| Hours from the drop to the next command, or to the stop | 28.3 | 2.0 |
+| Hours at work after that, not shown | 7.4 | 0.8 |
 
-- Nothing was captured on a seat for this plan. The harness's longest single command (D1 § 12.5 cites
-  a documented 10-minute ceiling for `Bash`, marked *unverified against the installed build*) and its
-  longest thinking stretch with no command are not known from a capture. What stands in their place is
-  the receipt times above, which include every such stretch that occurred in 14 days.
-- The sample is one development fleet of 13 agents. A fleet whose helpers wait on very long commands
-  of their own may differ; the appendix is the check to run there.
-- A helper that was closed by the server and then overwritten by its stop cannot be told apart, on its
-  row, from one that was never closed. The table above is therefore a replay of the rule over receipt
-  times and not a read of what the sweep did.
+Read plainly:
+
+- **Seven of the ten ceiling drops are a helper waiting for a person.** Its command needed
+  permission, nobody answered for over an hour, and the helper started nothing else meanwhile. Each
+  such command ran for under two minutes once allowed and had been open for between 67 and 604 minutes. That
+  the whole of each wait was the permission wait is an inference from the request arriving with the
+  command; several of the requests were marked resolved long before the command ended.
+- **After the wait most of them were nearly done.** Five of the seven started commands again; two of
+  those worked on for more than a minute, one for 24 minutes and one for 6.9 hours. That one helper is
+  most of the 7.4 hours.
+- **Two more were held on a command whose end the server received hours later with no permission
+  request**, and delivered everything after it in one moment. The third is a helper silent for 89
+  minutes that then worked six more.
+- **Eight of the eleven quiescence drops had nothing left to show.** For six, the agent was cut off
+  from the server, the helper finished meanwhile, and its backlog and its stop arrived together. Two
+  were ended by a reporter restart an hour later. Three worked on for about 15 minutes after their
+  agent returned.
+- **No `idle` report across these silences is not a sign of anything.** The reporter does not send
+  `idle` for a helper with a command open.
+
+**What a single command can hold a helper for.** 27 helper commands that closed by their own `tool.end`
+were open for more than 10 minutes. 24 of them were open far longer than they ran (by more than 10
+minutes; 9 by more than 60), all `Bash`, and 18 of those 24 follow a permission request from the same
+agent by 15 s or less. The other three ran for 34 to 36 minutes. So a command that truly runs past the
+window was not seen; a command that **waits** past it was, nine times.
 
 ### 4.4 Rejected alternatives
 
@@ -232,6 +294,11 @@ dropped. Not recoverable by a longer window: at 90 minutes 281 are still dropped
 **Renew on command starts and on activity reports.** No figure moves, because each `working` report
 arrives with a command start and each `idle` report is news of silence. It would add a second write
 site to a method whose contract is *one fact on one row, and nothing else* (`Projector.php:910`).
+
+**Renew on a command's end as well as its start.** No figure moves (12 and 36.2), and it doubles the
+writes. A command's end matters only for a helper held on one command for over an hour, which is
+[§ 11](#11-the-decision-that-is-the-product-owners)'s question and is not answered by a renewal: by
+the time that end arrives the ceiling has passed.
 
 **Pass an inner helper's commands up to the outer helper.** The fold would follow `parent_call_id`
 upward from the inner dispatch and renew each ancestor. On the sample (25 inner helpers) no figure
@@ -272,7 +339,7 @@ grep -rnI "orphan_due_at\|ORPHAN_DISPATCH_MS\|orphanCloses\|LOOKBACK_MS" . \
 | `Purge::uncollectedFrom()` `:244` | reads `Collector::LOOKBACK_MS` | value unchanged; [§ 6](#6-the-stats-plan) shows why 60 minutes still holds |
 | `Stats\Collector::helpers()` `app/Stats/Collector.php:273-310` | reads the ceiling as one of three bounds | code unchanged ([§ 6](#6-the-stats-plan)) |
 | `Stats\Collector::LOOKBACK_MS` `:35` | the constant | value unchanged; its docblock's reason becomes false and is reworded |
-| `mezzanine:rebuild` | replays through `Projector` | no code of its own; equal by [§ 4.2](#42-the-fold-stays-deterministic-under-replay) |
+| `mezzanine:rebuild` | replays through `Projector` | no code of its own; [§ 4.2](#42-what-a-replay-reproduces-and-what-it-does-not) says what it reproduces |
 | `StateRecompute` `app/Fold/StateRecompute.php:202` | comment naming `orphanCloses()` | unchanged |
 | the seat object and the feed | neither: the member left the detail response with card#15924 and the page's model with card#15882 | unchanged. A renewal moves no version-bearing field and sends no delta |
 | migrations | declare the column and `ix_orphan` | none added |
@@ -289,19 +356,26 @@ and its agent's first `offline_quiesce` transition after the open.
 **Follows with no change.**
 
 - **The rule itself and `Collector::helpers()`.** The ceiling is still the instant the floor dropped
-  a helper that was not stopped. The renewal never moves it once the row is closed (`closed_at IS
-  NULL`) or once it has passed, so a stop that arrives later still cannot move the count.
-- **Every path agrees** (§ 5.2's four bullets): by [§ 4.2](#42-the-fold-stays-deterministic-under-replay)
-  a rebuild reproduces the ceiling, so a scheduled run, a first fill, a repair and a repair after a
-  rebuild read the same instant.
+  a helper that was not stopped. The renewal never moves it once the row is closed
+  (`closed_at IS NULL`) or once it has passed, so a stop that arrives later still cannot move the
+  count.
+- **Every path agrees** (§ 5.2's four bullets). For a helper dropped at its ceiling, a rebuild
+  reproduces the ceiling ([§ 4.2](#42-what-a-replay-reproduces-and-what-it-does-not)). For a helper
+  dropped by quiescence the rebuilt ceiling is later, and the count still does not move: the
+  `offline_quiesce` transition is the earlier bound, and a rebuild does not delete it.
 - **The purge's 60-minute hold** (§ 5.3, `Collector::LOOKBACK_MS`). What a run reads from before its
-  stretch is the `offline_quiesce` transition that ended a helper still counted in the stretch. A
-  quiesce at time *q* follows 15 minutes with no batch from the agent, so the helper's last command
-  was received by *q* − 15 min and its ceiling is at most *q* + 45 min. The helper is in the stretch
-  only if its ceiling is after the stretch's start, so *q* is less than 45 minutes before it. The
-  helper's own row is safe at any age: an open row is never purged, and a closed one is purged only
-  when its `closed_received_at` is before the hold. The value stays; the reason given for it does not
-  (below).
+  stretch is the `offline_quiesce` transition that ended a helper still counted in the stretch. In
+  live running a quiesce at time *q* follows 15 minutes with no batch from the agent, so the helper's
+  last command was received by *q* − 15 min; the row is then closed and is not renewed, so its ceiling
+  is at most *q* + 45 min. The helper is in the stretch only if its ceiling is after the stretch's
+  start, so *q* is less than 45 minutes before it. The helper's own row is safe at any age: an open
+  row is never purged, and a closed one is purged only when its `closed_received_at` is before the
+  hold. **After a rebuild of that agent the bound on the ceiling is gone** (§ 4.2's exception), and
+  the collector then needs the transition row however old it is. The purge can delete that row only
+  when it is also past the 14-day retention, so the exposure is a collection that has been stopped
+  for more than 14 days, on an agent rebuilt in that time, with a helper that spanned the quiescence.
+  It is named in [§ 9](#9-what-could-falsify-this-and-what-is-deliberately-not-defended) and not
+  defended. The value stays; the reason given for it changes (below).
 - **§ 13's cost** *a helper whose stop was lost counts to its ceiling*, **§ 15's row** *a helper leaves
   the floor at its ceiling*, and **§ 11's row** *a helper the server closed early counts to that
   close* stay true as written.
@@ -317,18 +391,22 @@ and its agent's first `offline_quiesce` transition after the open.
   reason above.
 - § 8.2 row 8, *Helper duration*: the clause *so this cannot tell a one-hour job from a three-hour
   one* is removed.
-- § 10.2's standing line, and `resources/views/stats.blade.php:52` which draws it: the sentence's
-  first half goes ([§ 11](#11-decisions-only-the-product-owner-can-make), question 1, decides what
-  replaces it).
+- § 10.2's standing line, and `resources/views/stats.blade.php:52` which draws it (below).
 - § 11's row *a helper counts to its ceiling and no further*: its build says *a dispatch call the
   sweep closes at 60 minutes*; it becomes *a dispatch call that sends nothing after its open*. The
   test under it does not change. A second row is added for the helper that works three hours
   ([§ 7](#7-tests-and-proof), T6).
 - § 13's *what "as shown" means* and § 17's list of what was read: the 60-minute wording.
 
-**History already collected stays as recorded.** The five-minute and hourly rows written before the
-fix hold what the floor showed then, which is what the operator ruled a Stats figure means
-(2026-12-29, `plan-16028-stats.md` § 16). No backfill is designed.
+**History already collected stays as recorded, and the page says from when.** The five-minute and
+hourly rows written before the fix hold what the floor showed then, which is what the operator ruled
+a Stats figure means (2026-12-29, `plan-16028-stats.md` § 16). No backfill is designed. On the sample
+the old rule hid 527.6 helper-hours in 14.1 days, so the helper line steps up on the day of the deploy
+with no change in how anyone worked. The standing line therefore keeps a dated sentence in place of
+the one it loses: *Before (the date of the deploy) a helper was counted for at most its first 60
+minutes.* This is the ruling applied and is not a question. The other two ways were weighed and set
+aside: dropping the sentence leaves the step unexplained, and recounting the last 14 days replaces
+what the floor showed with what it should have shown, which the ruling decided against.
 
 **One known cost, not defended.** A rebuild runs today's code over old events. If an operator
 rebuilds an agent after the fix and then repairs a stretch from before it, the long helpers of that
@@ -345,14 +423,21 @@ pair; the fold tests use the same shape, and never a hand-written `tombstone_ref
 is a `tool.start` with `agent_scope: subagent` and `parent_call_id` set to the dispatch's `call_id`,
 followed by its `tool.end`.
 
+**Every test keeps the agent reporting**: one heartbeat a minute, as `StatsCollectionTest::minutes()`
+does (`:526`). An agent with no batch for 300 s turns `stale` (`Derivation::STALE_AFTER_S`) and one
+silent for 15 minutes is quiesced, and either would end these tests for a reason they are not about.
+T4 is the one that stops the heartbeats, on purpose.
+
 | # | Test | What it asserts | The planted defect that turns it red |
 |---|---|---|---|
 | T1 | A working helper stays | a dispatch with a command every 10 minutes for three hours, the agent's turn ended, the sweep run each minute: the row is open throughout, `subagents_open` is 1, the seat is `working`, `orphan_timeout_closes` is 0. The stop then closes it `completed`, `closed_received_at` at the stop's receipt. Run once with `match: agent_id` and once with `sole_open` | delete the renewal: the row reads `server_orphan` at minute 60 |
-| T2 | A silent helper still leaves | commands for 30 minutes, then heartbeats only, with one `subagent.activity` `idle` in the silence: the ceiling equals the last command's receipt plus 60 minutes to the millisecond; the row is open one minute before it and closed `orphan_timeout` one pass after | renew from `subagentActivity()` as well: the ceiling is later than asserted. Renew by a larger figure: the row is still open at the second check |
+| T2 | A silent helper still leaves | commands for 30 minutes, then heartbeats only, with one `subagent.activity` `idle` in the silence: the ceiling equals the last command start's receipt plus 60 minutes to the millisecond; the row is open one minute before it and closed `orphan_timeout` one pass after | renew from `subagentActivity()` as well: the ceiling is later than asserted. Renew by a larger figure: the row is still open at the second check |
 | T3 | A ceiling that passed is not renewed, and a rebuild agrees | silent for 61 minutes **with no sweep run**, then a command: `orphan_due_at` is unchanged. The sweep then closes it; more commands and the stop follow. After `mezzanine:rebuild` the row's `orphan_due_at` equals its value before | delete `orphan_due_at > :received_at`: the first assertion fails live, and the rebuilt ceiling is three hours later than the live one |
-| T4 | A closed helper's ceiling stands still | the agent sends nothing for 16 minutes and the sweep closes the helper `server_offline`; the agent returns and the helper starts a command, inside the old ceiling: `orphan_due_at` is unchanged | delete `closed_at IS NULL`: the column moves |
-| T5 | An ordinary call is not given a helper's hour | a `tool.start` naming an open ordinary call as its parent: that call's ceiling is still its open plus 15 minutes, and the sweep closes it there | delete `is_dispatch = 1` |
-| T6 | Stats count a working helper for as long as it worked | T1's helper under `StatsCollectionTest`: `helper_ms` over the three hours is three hours after the scheduled runs, a repair, a rebuild with a repair, and a first fill (`assertEveryPathHolds()`). T3's helper the same way: one value on every path, ending at the ceiling | delete the renewal: one hour. Delete `orphan_due_at > :received_at`: the rebuild path differs from the scheduled one |
+| T4 | A helper closed by quiescence is not renewed, and Stats count it the same by every path | the agent sends nothing for 16 minutes and the sweep closes the helper `server_offline`; the agent returns and the helper starts commands inside the old ceiling, then stops: `orphan_due_at` is unchanged. Then, under `assertEveryPathHolds()`, `helper_ms` is the same after the scheduled runs, a repair, a rebuild with a repair, and a first fill. The test also states, and asserts, that the rebuilt row's `orphan_due_at` is **later** than the live one ([§ 4.2](#42-what-a-replay-reproduces-and-what-it-does-not)'s exception), so the difference is a recorded fact and not a surprise | delete `closed_at IS NULL`: the live column moves |
+| T5 | A command that arrives after the stop changes nothing | the stop pair, then a `tool.start` naming the stopped dispatch: the row stays closed `completed`, and `orphan_due_at`, `closed_at` and `closed_received_at` are unchanged | delete `closed_at IS NULL`: `orphan_due_at` moves |
+| T6 | Stats count a working helper for as long as it worked | T1's helper under `StatsCollectionTest`: `helper_ms` over the three hours is three hours after the scheduled runs, a repair, a rebuild with a repair, and a first fill. T3's helper the same way: one value on every path, ending at the ceiling | delete the renewal: one hour. Delete `orphan_due_at > :received_at`: the rebuild path differs from the scheduled one |
+| T7 | A helper carried across a context clear is still renewed | a dispatch under session 1; a `session.end` for session 1 naming it in `carried_call_ids`; commands under session 2 naming the same dispatch, one every 10 minutes for two hours: the row is open throughout and closes at its stop | delete the renewal. Scope the `UPDATE` by the command's session: nothing is renewed after the clear |
+| T8 | A revived helper is renewed under its new call | a dispatch that stops; then the reporter's revival pair (`tool.start` `Agent` and `subagent.spawn` under a new `call_id`) and commands naming the new call for two hours: the new row is open throughout, and the old row's `orphan_due_at` and close are unchanged | delete the renewal: the new row closes at minute 60 |
 | — | `test_a_helper_counts_to_its_ceiling_by_every_path` and the job 2 tests of [§ 5](#5-every-reader-and-writer-of-the-ceiling) | unchanged and still green: the control that a helper which says nothing keeps the old behaviour | — |
 
 Each new test is seen red on its planted defect before the build is called done, and the build's
@@ -375,8 +460,8 @@ outlived 60 minutes to compare against.
 **`FLOOR.md` and the acceptance lists.** The floor draws nothing new, so `FLOOR.md` gains no
 acceptance test; the next free one there is AT-D3-44 and this plan does not take it. `FLEET-STATE.md`
 gains one, **AT-D2-36** (*a helper is on the floor for as long as it is heard from*), whose build,
-green and reds are T1 to T5 above, and AT-D2-16's build line is reworded. 36 is the next free number
-at `44f87957`; a change that lands first and takes it moves this one to the next.
+green and reds are T1 to T5, T7 and T8 above, and AT-D2-16's build line is reworded. 36 is the next
+free number at `44f87957`; a change that lands first and takes it moves this one to the next.
 
 ## 8. Migration, existing rows and cost
 
@@ -404,26 +489,45 @@ in `ix_orphan`. It reads nothing first. A renewal changes no member of the seat 
 | Hazard | What would show it | Defended? |
 |---|---|---|
 | Live helpers are quiet for longer than the window on some fleet | the appendix: the *helper commands only, +60* line, and the count of quiet stretches over 60 minutes | by the choice of window; re-derived from the measurement |
+| **A helper waits more than an hour for a person to approve a command**, is dropped, and is not shown when it works again | the appendix's residual block: 7 helpers, 3 of the 10 ceiling drops working on for over a minute | **no, in this build** — [§ 11](#11-the-decision-that-is-the-product-owners) |
+| **An agent is cut off for more than 15 minutes while a helper works**, the sweep closes the helper, the agent returns, and the helper is not shown again | the appendix's residual block: 11 helpers, 3 working on for over a minute. It matters more after this fix than before it: today such a helper would have been dropped at 60 minutes anyway | **no, in this build** — [§ 11](#11-the-decision-that-is-the-product-owners) |
 | A helper that is never bound to its dispatch call sends commands that name nothing | `agent_bind_unresolved` on the seat's heartbeat (D1 § 9.3). 14 of 5,504 helpers that lived over five minutes had no command naming them | **no.** It leaves at 60 minutes from its open, as today. The binding is the reporter's |
-| A helper silent for over an hour resumes and is not shown | the appendix's last line: 9 | **no** — [§ 11](#11-decisions-only-the-product-owner-can-make), question 2 |
 | An outer helper waits over an hour on an inner one | the appendix's *passed up* line differing from the line above it. Today they are equal | **no.** The measured benefit is zero ([§ 4.4](#44-rejected-alternatives)) |
 | A reporter restart closes a working helper | `reap_reporter_restart` closes on helper rows: 2 in the sample | **no.** A wire close, and a reporter behaviour (D1 § 8.3) |
 | The fold falls an hour behind while the sweep runs: the sweep closes helpers whose renewals are waiting in the log | the fleet banner (`fleet.fold = "stalled"` from 300 s, `FLEET-STATE.md` § 2.3) | **no.** A fault the floor already announces 55 minutes earlier, and a rebuild of the seat restores the helpers. The same fault already closes ordinary calls at 15 minutes |
 | The sweep is not running: a silent helper stays on the floor past its ceiling | `sweep_last_run_at` | **no**, unchanged; `plan-16028-stats.md` § 15 already carries the row |
-| A token holder sends command starts naming its own helper for ever | nothing | **no.** It keeps a helper on its own desk, which it could do by never sending the stop |
+| After a rebuild, a helper that quiescence had closed has a later ceiling than it had live, and one still running is back on the floor while Stats count it as gone | T4 asserts the difference | **no.** [§ 4.2](#42-what-a-replay-reproduces-and-what-it-does-not)'s exception. The Stats figures do not move |
+| The Stats collection has been stopped for more than 14 days, an agent was rebuilt meanwhile, and a helper of its spanned a quiescence: the purge may delete the transition the collector needs | `stats_last_run_at`, which is loud from the first missed run (`plan-16028-stats.md` § 5.4) | **no.** Three conditions at once, the first of them announced for two weeks |
+| The server's clock steps backwards: a renewal can move a ceiling back by the step | nothing | **no.** That fault moves every receipt-based ceiling and threshold in the store |
+| A token holder sends command starts naming its own helper for ever, or naming an ordinary call | nothing | **no.** It keeps *working* on its own desk, which it can do by sending any `tool.start` |
 
 **Siblings seen and left alone**, for their owners:
 
-- **An ordinary command that runs longer than 15 minutes is closed by the server at 15.** 1,251 of
-  581,109 ordinary calls in the sample were closed by their own `tool.end` more than 15 minutes after
-  they opened. No event arrives during one command, so this plan's mechanism does not reach it.
+- **An ordinary command that is open longer than 15 minutes is closed by the server at 15.** 1,251 of
+  581,109 ordinary calls in the sample were closed by their own `tool.end` or by a reporter close more
+  than 15 minutes after they opened. No event arrives during one command, so this plan's mechanism
+  does not reach it.
 - **A dispatch whose tool name is neither `Agent` nor `Task`** opens with the 15-minute ceiling, and
   the spawn that marks it a dispatch does not re-write it (`Projector.php:838-842`). Not reachable on
-  the harness versions measured. Under this plan its first command would give it the hour.
+  the harness versions measured. Under this plan its first command gives it the hour.
 
 ## 10. Amendments to the ratified documents
 
 None is made by this change. All land with the build, in the same pull request as the code.
+
+**The rule this change narrows: `parent_call_id` gates nothing.** Five passages state it. Each is
+amended to the narrow statement of [§ 4.1](#41-the-chosen-shape): the member renews the ceiling of the
+dispatch it names; it closes nothing, selects no state, and no render rule reads it.
+
+| Passage | Its words today |
+|---|---|
+| `FLEET-STATE.md` § 4.8, the row *a `tool.start` carrying `agent_scope` or `parent_call_id`* (`:1051`) | *stored for the intern join and never gate anything* |
+| `FLEET-STATE.md` Appendix A, *The thirty-four further obligations*, row S8 (`:8535`) | *labels the server never reaps on*; *stored, never in a predicate* |
+| `EVENT-SCHEMA.md` § 8.6, the paragraph under the table (`:5586-5590`) | *the server never reaps on them. That division is load-bearing* |
+| `FLOOR.md` § 5.1, the intern join key's row (`:2926`) | quotes D2's *never gate anything* |
+| `FLOOR.md` Appendix A, *The obligations D2 places on this document*, row T35 (`:15315`) | the same quotation |
+
+The other amendments:
 
 | Document | Change |
 |---|---|
@@ -431,118 +535,208 @@ None is made by this change. All land with the build, in the same pull request a
 | `FLEET-STATE.md` § 4.6, the paragraph under the table | one sentence added: a helper's ceiling is renewed by the fold and the sweeper's write is unchanged |
 | `FLEET-STATE.md` § 4.7, the row *orphan close, 15 / 60 min* and *The materialized due-time* | *of the `tool.start`* becomes *of the `tool.start`, and for a dispatch of each of its helper's `tool.start`s*; *written onto the row when the call opens* becomes *written onto the row by the fold, at the open and at each renewal*. The reason given (a later change of constant does not re-date a call) stands |
 | `FLEET-STATE.md` § 6.4, the `orphan_due_at` comment | *materialized at open* becomes *materialized by the fold: +15 min, or +60 min if is_dispatch, renewed by its helper's tool.starts* |
-| `FLEET-STATE.md` § 6.5 | the projection of `tool.start` gains the renewal, with [§ 4.1](#41-the-chosen-shape)'s four conditions |
-| `FLEET-STATE.md` § 6.6 | the sentence *its `orphan_due_at` re-materialised from a `received_at` already past* gains: a helper's ceiling is re-materialised to the same instant, because a passed ceiling is not renewed |
+| `FLEET-STATE.md` § 6.5 | the projection of `tool.start` gains the renewal, with [§ 4.1](#41-the-chosen-shape)'s two conditions |
+| `FLEET-STATE.md` § 6.6 | the sentence *its `orphan_due_at` re-materialised from a `received_at` already past* gains: for a helper the sweep closed at its ceiling the replay re-materialises the same instant, because a passed ceiling is not renewed; for a helper closed by `quiesce()` the replayed ceiling is later, by the commands that followed the close |
+| `FLEET-STATE.md` § 6.7, the `intern_species` row (`:3253`) | *An open call is never 14 days old (the dispatch orphan ceiling is 60 min)* becomes false as a deduction: a helper that keeps starting commands has no age limit. Reworded to say what bounds it (the longest helper in the sample ran 871 minutes), and what happens to a helper open past 14 days: its species row is purged and allocated afresh at the next rebuild |
+| `FLEET-STATE.md` § 6.7, the purge hold (`:3298-3299`) | *a helper still running opened at most one dispatch ceiling earlier* becomes [§ 6](#6-the-stats-plan)'s reason |
 | `FLEET-STATE.md` § 10, row E3 | the `Bash` call under `A` also moves `A`'s `orphan_due_at` |
 | `FLEET-STATE.md` § 11 | AT-D2-16's build line: *deliver nothing further* is kept and said to be why the dispatch closes at 60 minutes. New AT-D2-36 ([§ 7](#7-tests-and-proof)) |
 | `FLEET-STATE.md` § 12, *Orphan timeout, dispatch call* and *Purge hold behind the stats position* | the first: *60 min of silence — Cited (D1 § 12.5), the renewal Derived from this plan's measurement*. The second: its derivation becomes [§ 6](#6-the-stats-plan)'s |
-| `FLEET-STATE.md` § 13 | decision 21 reworded (*materialized on the row by the fold*); a new decision row, the next free number (69 at `44f87957`): *a helper's ceiling measures silence*, with the rejected alternatives of [§ 4.4](#44-rejected-alternatives) |
+| `FLEET-STATE.md` § 13 | decision 21 reworded (*materialized on the row by the fold*). A new decision row, the next free number (69 at `44f87957`): *a helper's ceiling measures silence, renewed by the `tool.start`s that name it*, which **records the narrowing of § 4.8's rule** and carries the rejected alternatives of [§ 4.4](#44-rejected-alternatives) |
 | `EVENT-SCHEMA.md` § 12.5, the row *Orphan timeout, `Task` (subagent) call* | *60 min* becomes *60 min after the server last received the call's own `tool.start` or a `tool.start` naming it as `parent_call_id`*; the derivation gains the measured quiet stretch |
 | `EVENT-SCHEMA.md` § 8.6, the row *a call open past its orphan timeout* | unchanged in behaviour; a clause says a dispatch's timeout is renewed as § 12.5 states |
 | `EVENT-SCHEMA.md` § 8.5, the amended note ending *a subagent that runs longer than an hour leaves the floor at that ceiling* | that clause is replaced: *a subagent that starts no command for an hour leaves the floor at that ceiling* |
 | `EVENT-SCHEMA.md` § 6.2, § 8.3, § 8.4, § 8.5, § 8.6, § 13, § 14, § 15 — each place that says *60-minute* of the dispatch ceiling | read each and keep it where it is still true (a call that sends nothing closes at 60 minutes). Find them with `grep -n "60-minute\|60 min" docs/design/EVENT-SCHEMA.md` |
 | `EVENT-SCHEMA.md` § 15 | a new decision row, the next free number (67 at `44f87957`), pointing at D2's |
-| `FLOOR.md` § 6, rule 2 of the desk prop (*A helper's open call is enough with `subagents_open` at 0, because the server closes a dispatch call an hour after it opened while the helper works on*) | the rule stays; its reason becomes the cases that remain: a helper the server let go after an hour of silence, one a reporter restart closed, and one never bound |
-| `plan-15935-delight.md` § 4.1, the row *a dispatch has run for more than 60 minutes* and the note under the table | the same rewording |
+| `FLOOR.md` § 6.9, rule 2 of the work acts (*A helper's open call is enough with `subagents_open` at 0, because the server closes a dispatch call an hour after it opened while the helper works on*) | the rule stays; its reason becomes the cases that remain: a helper the server let go after an hour of silence or at an offline quiescence, one a reporter restart closed, and one never bound |
+| `FLOOR.md` § 12, the attention line's thresholds (`:13374`) | *A dispatch call (a subagent) runs under a 60-minute ceiling* becomes *is closed after 60 minutes with no command from its helper* |
+| `plan-15935-delight.md` § 4.1 (the row *a dispatch has run for more than 60 minutes* and the note under the table), and `:1082`, `:1262`, `:1541` | each says a helper *outlives its dispatch call's 60 minutes*. After the fix the cases are the ones just listed; the measured counts quoted there are dated as before the fix |
+| `plan-13258-intern-species.md` `:80` (*materialised at open*) and `:414` (*an open dispatch call is never 14 days old (the orphan ceiling is 60 min)*) | the same two rewordings as `FLEET-STATE.md` § 6.4 and § 6.7 |
 | `plan-16028-stats.md` | the sentences listed in [§ 6](#6-the-stats-plan) |
-| `server/resources/views/stats.blade.php:52` | the standing line ([§ 11](#11-decisions-only-the-product-owner-can-make), question 1) |
+| `server/resources/views/stats.blade.php:52` | the standing line: the dated sentence of [§ 6](#6-the-stats-plan) |
 | code comments | `Projector.php:653-656`, `:279-284`; `Sweep.php:275-287`; `Collector.php:30-34`; `tests/Feature/Board/BoardTaskTestCase.php:301` if its sentence is made false |
 
-## 11. Decisions only the product owner can make
+The population of sentences was derived with
+`grep -rn "60-minute\|60 min\|an hour\|never gate\|never reaps\|materiali[sz]ed at open\|one dispatch ceiling" docs/design server/app server/resources`,
+each hit read. The build re-runs it, because other changes land in these documents meanwhile.
 
-The window, the signal and the shape of the write are engineering choices and are settled above.
-Two things are not.
+## 11. The decision that is the product owner's
 
-**1. What the Stats page says about figures recorded before the fix.**
+The window, the signal and the shape of the write are engineering choices and are settled above. What
+the Stats page says about old figures is settled by the ruling of 2026-12-29
+([§ 6](#6-the-stats-plan)). One thing is left, and the build of
+[§ 4.1](#41-the-chosen-shape) does not wait for it.
 
-Context: the page's standing line reads *A helper that runs past 60 minutes without reporting a stop
-reads as gone from the 60-minute mark*. After the fix that is false for new figures and still true
-for every bucket recorded before it. On the sample the old rule hid 527.6 helper-hours in 14.1 days,
-so the helper line will step up on the day of the deploy with no change in how anyone worked.
+**After this fix, should a helper that the server has taken off the floor come back when it is heard
+from again, and should a helper that is waiting for a person stay on the floor while it waits?**
 
-- **(A) Keep the old figures and date the line.** *Before (the date of the fix) a helper was counted
-  for at most its first 60 minutes.* Someone comparing the month before with the month after sees why
-  helper hours rose.
-- **(B) Keep the old figures and drop the sentence.** The page is shorter, and the step is unexplained.
-- **(C) Recount what can be recounted.** Rebuild every agent and repair the last 14 days, so those
-  days hold the new rule's figures. Older days cannot be recounted (the events are gone), so a dated
-  line is still needed, 14 days earlier. It also replaces what the floor showed with what it should
-  have shown, which the ruling of 2026-12-29 decided against.
+*What happens today and after the fix.* Once the server closes a helper on its own inference, that
+helper is never shown again, even if it then works for hours. The fix leaves two ways into that:
 
-**Recommendation: (A).** It is the ruling applied, and it costs one sentence.
+- **(i) A helper waiting for a person.** A helper starts a command that needs permission, and nobody
+  is at the machine. It can do nothing else, so the server hears nothing from it, and 60 minutes after
+  that command started the helper leaves the floor. When the person approves, the helper carries on
+  and is not shown. In 14 days: 7 helpers waited between 67 minutes and 10 hours. After approval five
+  started commands again; three finished within a minute, one worked 24 more minutes and one worked
+  6.9 more hours unseen. While the helper waits, its agent's desk shows *waiting for a person*, for as
+  long as the agent's own request stays open. For an agent, the operator ruled on 2026-09-14 that a
+  wait on a person does not expire (card#9527).
+- **(ii) An agent cut off and back.** An agent's machine sleeps, or cannot reach the server, for more
+  than 15 minutes while a helper works. The server closes everything that agent had open. When the
+  agent returns, its session and its turn come back at their next event; its helper does not. In 14
+  days: 11 helpers. Eight had nothing left to show (six had finished while their agent was cut off,
+  two were ended by a reporter restart). Three worked on for about 15 minutes unseen.
 
-**2. A helper that was silent for an hour and then starts working again.**
+Together that is 8.2 hours of unseen work and 30.3 hours of unshown waiting in 14 days, against the
+527.6 hours the fix itself recovers.
 
-Context: 9 helpers in 14 days. The server would let each go after an hour of silence; each then started
-commands again and ran on, some for hours. A closed call is never reopened (`EVENT-SCHEMA.md` § 8.6),
-so those helpers are not shown again, and their agent reads *unsure* if its turn has ended.
+*The options.*
 
-- **(A) It stays gone until it stops.** Example: a helper waits 70 minutes on a slow job, then works
-  40 more. The floor shows it for the first 60 minutes of the wait and not for the 40. No new
-  mechanism.
-- **(B) It comes back at its next command.** The same helper reappears at minute 70. This needs the
-  fold to reopen a call it holds closed, which reverses a rule of the wire contract and needs a design
-  of its own: every reader of a closed call (the turn's count of aborted calls, the Stats rule, the
-  late-completion counter) would have to learn that a close can be undone.
+- **(A) Leave both as they are, and say so on the page.** Example: a helper asks permission at 14:00,
+  is approved at 15:30 and works until 18:00. The floor shows it until 15:00 and not again; the agent
+  shows *waiting for a person* until 15:30 and *unsure* after. The Stats page's standing line gains
+  *A helper that says nothing for an hour, or whose agent is cut off for 15 minutes, is not shown
+  again.* Cost: one sentence, in the first pull request.
+- **(B) A helper comes back when it starts a command.** The same helper leaves at 15:00 and is back at
+  its first command after 15:30, and is shown until 18:00. A helper whose agent was cut off is back at
+  its first command after the agent returns. This covers case (ii) and the working part of case (i);
+  the wait itself (15:00 to 15:30) stays unshown, and a helper that starts no command after the wait
+  is not brought back. What it changes:
+  - *in the wire contract* (`EVENT-SCHEMA.md` § 8.6): a new rule that a `tool.start` naming a dispatch
+    **the server** closed on its own inference (`server_orphan`, `server_offline`) reopens it. A
+    helper closed by anything the agent's machine sent (its stop, a reap, a reporter restart) stays
+    closed, and the existing rule that a late `tool.start` never reopens its own call is untouched.
+    The precedent is in the same contract: a session and a turn closed by the same two inferences
+    already reopen at their next event (`FLEET-STATE.md` § 4.6, § 4.6.1), and § 4.6 says why: *both
+    closes are inferences that the session's next event disproves*.
+  - *in the fold*: the renewal clears the server's close on the row it names and sets a new ceiling,
+    and [§ 4.1](#41-the-chosen-shape)'s second condition goes (a passed ceiling followed by a command
+    becomes a return). A rebuild then equals the live fold for quiescence too, which removes
+    [§ 4.2](#42-what-a-replay-reproduces-and-what-it-does-not)'s exception.
+  - *in Stats*: a helper can be on the floor for several stretches, and the collector must leave out
+    each gap. The gaps are derivable from rows already kept (a gap opens 60 minutes after a command
+    start that no other followed, or at an `offline_quiesce` transition, and closes at the helper's
+    next command start), so no column is added, but the collector reads helpers' command times and
+    every path of § 5.2 is proved again.
+  - Cost: a design note of its own with a review, then one pull request across the fold, the
+    collector, their tests and three documents.
+- **(C) A helper is not taken off the floor while its own last command is unanswered.** The same
+  helper stays on the floor from 14:00 to 18:00, drawn as it is now, with the agent showing *waiting
+  for a person*. This covers case (i) whole, the wait included, and does nothing for case (ii). What
+  it needs:
+  - *in the sweep*: before closing a helper at its ceiling, look at the newest command that names it.
+    If that command is open, or was closed by the server's 15-minute ceiling with no `tool.end` from
+    the agent's machine, hold the helper and move its ceiling to the next pass, so Stats keep reading
+    the drop time from the column.
+  - *in the fold*: the end of a helper's command renews the helper's ceiling, so the hold ends in a
+    normal hour when the answer comes.
+  - *a bound of its own*: a helper whose command's end **and** stop were both lost in transit, on an
+    agent that stays connected, would be held for ever. The hold already ends at the helper's stop,
+    the command's end, the session's end, the agent going offline and a reporter restart; the lost-
+    events case needs a cap. The longest wait in the sample was 10 hours, so the cap would be of the
+    order of a day, and a dead helper could stay on the floor that long.
+  - A hold is the sweep's decision and is not on the event log, so a rebuild does not reproduce it,
+    as with every sweep close today.
+  - Cost: a design note of its own with a review, then one pull request across the sweep, the fold,
+    their tests and two documents; possibly an index on `calls (seat_ref, parent_call_id)`, which the
+    table does not have.
 
-**Recommendation: (A) now.** The case is 9 of 10,649, and five of the nine look like the agent's own
-reporting being interrupted. If the appendix shows the number growing after the fix, (B) gets its own
-card with that measurement.
+**Recommendation: (B), as a second change after this one has run for a week.** It has no product
+downside that this analysis found: it only ever shows a helper that has just proved it is working,
+it makes a helper behave as a session and a turn already do, and it covers both cases with one rule.
+It is asked and not simply built because it adds a mechanism and changes a sentence of the wire
+contract. (C) is the choice only if a waiting helper should stay drawn at the desk through the wait;
+the desk already says a person is awaited, (C) can hold a dead helper for a day, and it can be added
+on top of (B) later. If the week's measurement shows the residual smaller than this sample's, (A)'s
+sentence, which the first pull request ships in any case, is a sound place to stop.
 
 ## 12. The build
 
-One pull request. It is small enough that splitting it would leave a document or the Stats line false
-between the halves.
-
 | # | Pull request | Card | After | May run beside | What it proves |
 |---|---|---|---|---|---|
-| 1 | The renewal in `Projector::toolStart()`; T1 to T6; AT-D2-36; every amendment of [§ 10](#10-amendments-to-the-ratified-documents); the Stats line per the answer to question 1; the changelog note | 16106, closing it | the product owner's answer to question 1 (or its recommendation, if the build is told to take defaults) | anything that does not edit `Projector::toolStart()`, `FLEET-STATE.md` § 4.6, § 4.7 or § 13, or `stats.blade.php`'s standing line. A change that adds an acceptance test or a decision row to the same documents rebases and takes the next number, whichever lands second | a helper at work for three hours is on the floor and in the Stats for three hours, and a silent one still leaves |
+| 1 | The renewal in `Projector::toolStart()`; T1 to T8; AT-D2-36; every amendment of [§ 10](#10-amendments-to-the-ratified-documents); the Stats standing line with its dated sentence and option (A)'s sentence; the changelog note | 16106, closing it | nothing | anything that does not edit `Projector::toolStart()`, `FLEET-STATE.md` § 4.6, § 4.7, § 4.8 or § 13, or `stats.blade.php`'s standing line. A change that adds an acceptance test or a decision row to the same documents rebases and takes the next number, whichever lands second | a helper at work for three hours is on the floor and in the Stats for three hours, and a silent one still leaves |
+| 2 | Whatever [§ 11](#11-the-decision-that-is-the-product-owners) is answered with: nothing for (A); for (B) or (C), a design note and then the change, which also rewrites option (A)'s sentence on the Stats page | a card of its own, opened on the answer | 1, and the answer | — | — |
 
-Question 2's option (B), if chosen, is not part of this build.
+Pull request 1 is one change because splitting it would leave a document or the Stats line false
+between the halves. It ships option (A)'s sentence so that the page is true from the first day
+whatever the answer is.
 
 ## 13. Conditions that cross a boundary
 
 | Condition | Which end declares it | Which end checks it | What neither can verify |
 |---|---|---|---|
 | Each command a bound helper starts reaches the server as a `tool.start` naming the helper's dispatch call in `parent_call_id` | the reporter (D1 § 6.5, § 8.5) | nobody. The server renews on what arrives, and a `tool.start` that names nothing renews nothing | a helper whose binding was lost. Its count is `agent_bind_unresolved`, on the reporter's heartbeat |
-| A helper's stop closes its dispatch call with `match: agent_id` or `sole_open` | the reporter (D1 § 8.5) | the fold, by closing the row whatever the match | whether a helper that sends nothing is thinking, waiting or dead. The window is the server's answer, and it is a guess by design |
+| A helper's stop closes its dispatch call with `match: agent_id` or `sole_open` | the reporter (D1 § 8.5) | the fold, by closing the row whatever the match | whether a helper that sends nothing is thinking, waiting for a person or dead. The window is the server's answer, and it is a guess by design |
 | A helper leaves the floor at its ceiling | the fold, which writes `orphan_due_at`, and the sweep, which closes on it | the Stats job reads the column and assumes the sweep honoured it | a sweep that was not running (`plan-16028-stats.md` § 15, unchanged) |
-| The ceiling runs on the server's receipt clock | the ingest, which stamps `received_at` | the fold reads no other clock for it | — |
+| The ceiling runs on the server's receipt clock, and receipts rise with event id within one agent | the ingest, which stamps `received_at` under the agent's row lock | the fold reads no other clock for it | a backwards step of the server's clock |
 
 ## 14. What was validated, and what was not
 
 **Read at `44f87957`:** `Projector.php` (the open, the close, the spawn, the stop, the activity
-projection, the session close), `Sweep.php` (the pass and job 2), `ServerClose.php`,
-`Stats/Collector.php`, `Purge.php`'s hold, `SeatFacts::openSubagents()`, `Derivation.php`'s rule 4,
-the reporter's `PreToolUse`, `PostToolUse`, `SubagentStart` and `SubagentStop` handlers, its
-`judgeSubagents()`, its restart reap and its session-boundary reap; `EVENT-SCHEMA.md` § 6.15, § 8.3,
-§ 8.6, § 12.5; `FLEET-STATE.md` § 2.3, § 4.6, § 4.7, § 6.6, AT-D2-16; `plan-16028-stats.md` § 4.1.2,
-§ 5.2, § 5.3, § 10.2, § 11, § 13, § 15; the tests named in [§ 5](#5-every-reader-and-writer-of-the-ceiling).
+projection, the session close), `Sweep.php` (the pass, job 2 and `quiesce()`), `ServerClose.php`,
+`Ingest/BatchWriter.php`'s receipt stamp, `Stats/Collector.php`, `Purge.php`'s hold,
+`SeatFacts::openSubagents()`, `Derivation.php`'s rule 4, the reporter's `PreToolUse`, `PostToolUse`,
+`SubagentStart` and `SubagentStop` handlers, its `judgeSubagents()`, `reviveDispatch()`, its restart
+reap and its session-boundary reap; `EVENT-SCHEMA.md` § 6.0's harness-fact rows, § 6.15, § 8.3, § 8.6,
+§ 12.5; `FLEET-STATE.md` § 2.3, § 4.6, § 4.6.1, § 4.7, § 4.8, § 6.6, § 6.7, AT-D2-16;
+`plan-16028-stats.md` § 4.1.2, § 5.2, § 5.3, § 10.2, § 11, § 13, § 15; the tests named in
+[§ 5](#5-every-reader-and-writer-of-the-ceiling); each passage [§ 10](#10-amendments-to-the-ratified-documents)
+lists.
 
 **Measured:** the appendix, once, on one store. The program in the appendix was extracted from this
-file and run again after it was written; it printed the figures quoted here.
+file and run again after it was written; it printed the block quoted there.
 
-**Not validated:**
+**Not validated, and not measured:**
 
 - No code was written and no test was run for this plan. The statement in [§ 4.1](#41-the-chosen-shape)
   has not been executed against MariaDB.
 - The candidate rules were replayed over receipt times in a program, not run through the fold and the
-  sweep. The replay ignores the up-to-15 s between a ceiling and the sweep pass.
-- That a helper's commands keep naming its dispatch after a context clear was read from the reporter's
-  code and D1 § 8.3, not captured.
-- The harness's longest single command and longest thinking stretch were not captured.
-- Whether the five helpers of [§ 4.3](#43-the-window-and-what-it-stands-on) were on agents whose
-  reporting was interrupted was inferred, not established.
+  sweep. The replay ignores the up-to-15 s between a ceiling and the sweep pass, and takes an
+  `offline_quiesce` transition as the instant every helper of that agent was closed.
+- Nothing was captured on a seat. That a helper's commands keep naming its dispatch after a context
+  clear, and that a revived helper's commands name its new call, were read from the reporter's code
+  and D1 § 8.3 and § 8.5. The harness's longest thinking stretch with no command is not known from a
+  capture; what stands in its place is the receipt times, which include every such stretch of 14 days.
+- That a command open for hours and run for seconds was waiting for permission the whole time is
+  inferred from a permission request arriving within 15 s of its start. The request names no call
+  (its `call_id` is null on 47 of the 60 in the sample), so the match is by agent and time.
+- The sample is one development fleet of 13 agents. A fleet whose helpers wait on people more, or
+  whose machines sleep more, will have a larger residual; the appendix is the check to run there.
+- A helper that was closed by the server and then overwritten by its stop cannot be told apart, on its
+  row, from one that was never closed. The tables are therefore a replay of the rule over receipt
+  times and not a read of what the sweep did.
 - Why the agent of a dropped helper would render *finished*, as the card says, was not found; only
   *unsure* was.
+- Options (B) and (C) of [§ 11](#11-the-decision-that-is-the-product-owners) are described to the
+  depth a choice needs and no further. Neither is designed here.
+
+## 15. What the review changed
+
+Round 1 (an independent design review of the first version, head `0b3322cf`). Each claim was checked
+against the code and the store before it was written in.
+
+| Finding | Checked | What changed |
+|---|---|---|
+| B1. The helpers that fell silent and resumed were mostly waiting on a command that had asked for permission | right. 9 of the 10 ceiling drops had their last command unanswered at the drop, 7 with a permission request inside 15 s. The first version's reading (*the agent's reporting was probably interrupted*, from the missing `idle` reports) was wrong: the reporter sends no `idle` for a helper with a command open | [§ 3](#3-what-a-live-helper-actually-sends)'s new row, [§ 4.3](#43-the-window-and-what-it-stands-on)'s breakdown, the question of [§ 11](#11-the-decision-that-is-the-product-owners) with option (C), the appendix |
+| B2. Offline quiescence drops live helpers for good and the residual left it out | right in kind. The count is 21 helpers and 38.6 hours, where the review estimated 23 and 39: two of the 12 ceiling drops are among the 11 quiescence drops | [§ 4.3](#43-the-window-and-what-it-stands-on), [§ 9](#9-what-could-falsify-this-and-what-is-deliberately-not-defended), [§ 11](#11-the-decision-that-is-the-product-owners) with the session and turn precedent, the summary |
+| B3. The change narrows *`parent_call_id` never gates anything*, stated in five places the first version did not list | right, all five | [§ 4.1](#41-the-chosen-shape)'s narrow statement, [§ 10](#10-amendments-to-the-ratified-documents) |
+| N1. The replay claim is false for a helper closed by quiescence | right | [§ 4.2](#42-what-a-replay-reproduces-and-what-it-does-not) retitled and given the exception, [§ 6](#6-the-stats-plan)'s proof corrected, T4's rebuild leg |
+| N2. `GREATEST` and `is_dispatch = 1` guard states nothing ordinary reaches | right for both | both removed from the statement, with the reason beside it; the test for `is_dispatch` removed |
+| N3. More sentences become false | right, each read | [§ 10](#10-amendments-to-the-ratified-documents) |
+| N4. T1 could not pass without heartbeats; three sequences had no test | right | the heartbeat rule of [§ 7](#7-tests-and-proof), T5, T7, T8 |
+| N5. The revived helper was missing | right | [§ 3](#3-what-a-live-helper-actually-sends), T8 |
+| N6. *Removes a race* overstated it | right | [§ 4.2](#42-what-a-replay-reproduces-and-what-it-does-not): *narrows*, with the case that remains |
+| Renewing on a command's end as well | right: 12 and 36.2 | [§ 4.4](#44-rejected-alternatives) |
+| Two lists of what was not measured | right | merged into [§ 14](#14-what-was-validated-and-what-was-not) |
+| Owner question 1 is settled by the ruling of 2026-12-29 | — | a stated default in [§ 6](#6-the-stats-plan) |
 
 ---
 
 ## Appendix A — the measurement
 
-Three exports from the store, tab-separated with a header row, into `d.tsv`, `c.tsv` and `a.tsv`. They
-read receipt times, call ids and close sources and no content. The third scans `events` once; run it
-at low priority.
+Six exports from the store, tab-separated with a header row. They read receipt times, call ids, tool
+names, durations and close sources, and no content. The third scans `events` once; run it at low
+priority. `:until` is the moment of the first export, so the six describe one instant.
 
 ```sql
 -- d.tsv: every helper
@@ -550,11 +744,25 @@ SELECT 'D', seat_ref, call_id, IFNULL(parent_call_id,''), opened_received_at,
        IFNULL(closed_received_at,''), close_source
   FROM calls WHERE is_dispatch = 1 AND opened_received_at IS NOT NULL;
 -- c.tsv: every command that names a helper
-SELECT 'C', seat_ref, parent_call_id, opened_received_at
+SELECT 'C', seat_ref, parent_call_id, opened_received_at, IFNULL(closed_received_at,''), close_source
   FROM calls WHERE parent_call_id IS NOT NULL AND opened_received_at IS NOT NULL;
 -- a.tsv: every activity report
 SELECT 'A', seat_ref, JSON_VALUE(data,'$.call_id'), received_at
   FROM events WHERE kind = 'subagent.activity';
+-- q.tsv: every offline quiescence
+SELECT 'Q', seat_ref, at FROM seat_state_transitions
+ WHERE cause = 'offline_quiesce' AND at <= :until;
+-- p.tsv: every request for a person
+SELECT 'P', seat_ref, JSON_VALUE(data,'$.call_id'), received_at, JSON_VALUE(data,'$.notification_kind')
+  FROM events WHERE kind = 'attention.request' AND received_at <= :until;
+-- k.tsv: the pending-command query: every helper command closed by its own end and open over 10 minutes
+SELECT 'K', seat_ref, parent_call_id, call_id, opened_received_at, closed_received_at, tool_name,
+       IFNULL(duration_ms,''), close_source
+  FROM calls
+ WHERE parent_call_id IS NOT NULL AND opened_received_at IS NOT NULL AND closed_received_at IS NOT NULL
+   AND close_source IN ('post_tool_use','post_tool_use_failure')
+   AND TIMESTAMPDIFF(SECOND, opened_received_at, closed_received_at) > 600
+   AND opened_received_at <= :until;
 ```
 
 The sibling figure of [§ 9](#9-what-could-falsify-this-and-what-is-deliberately-not-defended):
@@ -565,7 +773,7 @@ SELECT COUNT(*), SUM(TIMESTAMPDIFF(SECOND, opened_received_at, closed_received_a
    AND closed_received_at IS NOT NULL AND close_source NOT LIKE 'server_%';
 ```
 
-The program, run in the directory holding the three files:
+The program, run in the directory holding the six files:
 
 ```python
 import collections, datetime as dt
@@ -576,7 +784,10 @@ def rows(path):
         if f[1] != 'seat_ref': yield f
 D, starts, acts = {}, collections.defaultdict(list), collections.defaultdict(list)
 for f in rows('d.tsv'): D[(f[1], f[2])] = dict(parent=f[3], o=ts(f[4]), c=ts(f[5]), src=f[6])
-for f in rows('c.tsv'): starts[(f[1], f[2])].append(ts(f[3]))
+ends = collections.defaultdict(list)
+for f in rows('c.tsv'):
+    starts[(f[1], f[2])].append(ts(f[3]))
+    if f[4] and not f[5].startswith('server_'): ends[(f[1], f[2])].append(ts(f[4]))
 for f in rows('a.tsv'): acts[(f[1], f[2])].append(ts(f[3]))
 nchild = sum(len(v) for v in starts.values())
 wire = {k: d for k, d in D.items() if d['c'] is not None and not d['src'].startswith('server_')}
@@ -617,18 +828,42 @@ print('helper commands (child rows) %d = %.0f a day; nested helpers %d' % (nchil
 print('helpers over 5 min %d, of them with no command naming them %d' % (sum(1 for d in wire.values() if d['c'] - d['o'] > 300), sum(1 for k, d in wire.items() if d['c'] - d['o'] > 300 and not starts[k])))
 so = [k for k, d in D.items() if d['src'] == 'server_orphan']
 print('closed by the server ceiling and never stopped %d, of them with commands after the close %d; closed by a reporter restart %d' % (len(so), sum(1 for k in so if any(t > D[k]['c'] for t in starts[k])), sum(1 for d in D.values() if d['src'] == 'reap_reporter_restart')))
-n = collections.Counter()
-for k, d in wire.items():
-    due, st = d['o'] + 3600, [t for t in heard(k, 1, 0, 0) if d['o'] <= t <= d['c']]
-    for t in st:
-        if t >= due: break
-        due = max(due, t + 3600)
-    if due < d['c']:
-        again = any(t >= due for t in st)
-        n['dropped'] += 1; n['started a command again'] += again
-        n['of those, no activity report in its life'] += again and not acts[k]
-        n['closed by a reporter restart'] += d['src'] == 'reap_reporter_restart'
-print('under the recommended rule:', dict(n))
+Q, asks = collections.defaultdict(list), collections.defaultdict(list)
+for f in rows('q.tsv'): Q[f[1]].append(ts(f[2]))
+for f in rows('p.tsv'): asks[f[1]].append(ts(f[3]))
+def asked(seat, t): return any(0 <= a - t <= 15 for a in asks[seat])
+K = {(f[1], f[2], ts(f[4])): dict(c=ts(f[5]), tool=f[6], ran=int(f[7]) / 1000) for f in rows('k.tsv') if f[7]}
+held = [k for k, v in K.items() if v['c'] - k[2] - v['ran'] > 600]
+print('commands closed by their own end and open over 10 min: %d; open longer than they ran by over 10 min: %d, by over 60: %d, tools %s; of those, a permission request from the same agent inside 15 s of their start: %d' % (len(K), len(held), sum(K[k]['c'] - k[2] - K[k]['ran'] > 3600 for k in held), dict(collections.Counter(K[k]['tool'] for k in held)), sum(asked(k[0], k[2]) for k in held)))
+print('offline_quiesce transitions %d on %d agents' % (sum(map(len, Q.values())), len(Q)))
+def residual(use_ends, quiesce):
+    n, h = collections.Counter(), collections.Counter()
+    for k, d in wire.items():
+        due, st = d['o'] + 3600, sorted(t for t in starts[k] if d['o'] <= t <= d['c'])
+        qs = sorted(q for q in Q[k[0]] if d['o'] < q < d['c']) if quiesce else []
+        for t in sorted(st + ([t for t in ends[k] if d['o'] <= t <= d['c']] if use_ends else [])):
+            if (qs and qs[0] < min(t, due)) or t >= due: break
+            due = max(due, t + 3600)
+        if qs and qs[0] < min(due, d['c']): drop, why = qs[0], 'offline'
+        elif due < d['c']: drop, why = due, 'ceiling'
+        else: continue
+        later, last = [t for t in st if t >= drop], max((t for t in st if t < drop), default=None)
+        kk = K.get((k[0], k[1], last))
+        unanswered = bool(kk and kk['c'] > drop)
+        n[why] += 1; n[why + ', started a command after the drop'] += bool(later)
+        n[why + ', worked on for over a minute after the drop'] += bool(later) and d['c'] - later[0] > 60
+        n[why + ', its last command was unanswered at the drop'] += unanswered
+        n[why + ', ... and a permission request came inside 15 s of that command'] += unanswered and asked(k[0], last)
+        n[why + ', ended by a reporter restart'] += d['src'] == 'reap_reporter_restart'
+        h[why + ': hours from the drop to its next command or its stop'] += ((later[0] if later else d['c']) - drop) / 3600
+        h[why + ': hours at work after that, not shown'] += (d['c'] - later[0]) / 3600 if later else 0
+    return n, h
+for name, e, q in (('renewed by command starts and ends, ceiling only', 1, 0), ('THE RECOMMENDED RULE, ceiling only', 0, 0), ('THE RECOMMENDED RULE, with offline quiescence', 0, 1)):
+    n, h = residual(e, q)
+    print(name + ': %d helpers dropped before their stop, %.1f helper-hours not shown' % (n['ceiling'] + n['offline'], sum(h.values())))
+    if q:
+        for key in sorted(n): print('   %-78s %d' % (key, n[key]))
+        for key in sorted(h): print('   %-78s %.1f' % (key, h[key]))
 ```
 
 What it printed on 2026-12-29:
@@ -658,8 +893,29 @@ commands, nested helpers passed up   +90 min:   8 helpers dropped before their s
 helper commands (child rows) 357025 = 25386 a day; nested helpers 25
 helpers over 5 min 5504, of them with no command naming them 14
 closed by the server ceiling and never stopped 11, of them with commands after the close 1; closed by a reporter restart 2
-under the recommended rule: {'dropped': 12, 'started a command again': 9, 'of those, no activity report in its life': 5, 'closed by a reporter restart': 2}
+commands closed by their own end and open over 10 min: 27; open longer than they ran by over 10 min: 24, by over 60: 9, tools {'Bash': 24}; of those, a permission request from the same agent inside 15 s of their start: 18
+offline_quiesce transitions 25 on 13 agents
+renewed by command starts and ends, ceiling only: 12 helpers dropped before their stop, 36.2 helper-hours not shown
+THE RECOMMENDED RULE, ceiling only: 12 helpers dropped before their stop, 36.2 helper-hours not shown
+THE RECOMMENDED RULE, with offline quiescence: 21 helpers dropped before their stop, 38.6 helper-hours not shown
+   ceiling                                                                        10
+   ceiling, ... and a permission request came inside 15 s of that command         7
+   ceiling, ended by a reporter restart                                           0
+   ceiling, its last command was unanswered at the drop                           9
+   ceiling, started a command after the drop                                      8
+   ceiling, worked on for over a minute after the drop                            3
+   offline                                                                        11
+   offline, ... and a permission request came inside 15 s of that command         0
+   offline, ended by a reporter restart                                           2
+   offline, its last command was unanswered at the drop                           5
+   offline, started a command after the drop                                      10
+   offline, worked on for over a minute after the drop                            3
+   ceiling: hours at work after that, not shown                                   7.4
+   ceiling: hours from the drop to its next command or its stop                   28.3
+   offline: hours at work after that, not shown                                   0.8
+   offline: hours from the drop to its next command or its stop                   2.0
 ```
 
 The lines marked *+15*, *+30* and *+90* keep the open at 60 minutes and renew by the figure shown.
-The sibling query printed `581109` and `1251`.
+The last block is the recommended rule with both of the server's early closes modelled; the lines
+above it model the ceiling alone. The sibling query printed `581109` and `1251`.
