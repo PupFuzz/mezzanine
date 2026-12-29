@@ -3126,7 +3126,8 @@ html:has(> .page-wall) {
     font-weight: 600;
 }
 
-.wall-banner {
+/* Over the plain dress every status line under the header takes. */
+.page-wall .wall-banner {
     padding: 14px var(--gutter);
     border-left: 12px solid var(--warn);
     background: var(--ground-deep);
