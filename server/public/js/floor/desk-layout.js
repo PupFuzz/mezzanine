@@ -1072,6 +1072,8 @@ export function deskLayout(desk, ctx) {
                 // § 7.1's glyph reaches the tree with the pose (card#12444): `present` with `question` draws the question's
                 // face and its `?` marker, which one pose cannot say alone.
                 glyph: desk.glyph,
+                // § 6.9: what it is seen doing — the 3-D floor moves its body by it
+                act: desk.act,
                 animation: desk.held,
                 desk_top: deskTopShare(ctx.box, ctx.character),
                 // § 10.4's frame contract (card#12187, card#12259): every character image is drawn in its overdraw,

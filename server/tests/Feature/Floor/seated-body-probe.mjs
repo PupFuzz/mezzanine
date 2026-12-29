@@ -17,7 +17,7 @@
  *   chair   — the world's `CHAIR` record is the kit chair's: its box the file's, and every vertex of the file inside one
  *             of the four boxes the record stands the chair as (the seat, each arm, the back pad).
  *   seated  — no point of a seated body is inside its desk, its chair or its desk's monitor or lamp, in any pose it shows
- *             awake (`AWAKE`) or asleep.
+ *             awake (`awakePoses()`) or asleep.
  *   rest    — a sleeper chosen to slump forward rests its head on the desk: the lowest point of its head over the desk
  *             within the fit's `REST` above the desk's top.
  *   empty   — a chair nobody sits on (a stale or offline desk's) stands behind its own desk, facing it, its front between
@@ -63,7 +63,7 @@ const W = await mod('floor/floor-world.js');
 const { ON_DESK_DEPTH, placementsOf } = await mod('floor3d/furniture-placements.js');
 const { fitted } = await mod('floor3d/furniture.js');
 const { createCreature } = await mod('floor3d/creature-paint.js');
-const { AWAKE, REST, seatFit } = await mod('floor3d/seat-fit.js');
+const { REST, awakePoses, seatFit } = await mod('floor3d/seat-fit.js');
 const { floorBodies } = await mod('floor3d/body-paint.js');
 const { limits } = await mod('floor3d/view-limits.js');
 const { HOME_POLAR, orbitCamera } = await mod('floor3d/camera-frame.js');
@@ -330,7 +330,7 @@ for (const { run, i, scene } of scenes) {
             mesh.position.set(desk.sitter.at.x, desk.sitter.at.y, desk.sitter.at.z);
             mesh.rotation.set(0, 0, 0);
 
-            for (const pose of [...AWAKE, 'asleep']) {
+            for (const pose of [...awakePoses(C), 'asleep']) {
                 c.pose(fit.pose(pose));
                 mesh.updateMatrixWorld(true);
                 mesh.skeleton.update();
