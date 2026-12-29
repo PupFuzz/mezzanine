@@ -184,12 +184,6 @@ class ThePersonAlertTest extends TestCase
     /** @return array<string, string> the answers that are not the expected ones, by case */
     private function defects(?string $floorDir = null): array
     {
-        $said = $this->probe([], ($floorDir ?? $this->moduleDir()).'/../wire', self::PROBE);
-
-        $this->assertSame(array_keys(self::CASES), array_keys($said), 'the probe ran other cases than the ones expected');
-
-        $wrong = array_filter(self::CASES, static fn (mixed $answer, string $name): bool => $said[$name] !== $answer, ARRAY_FILTER_USE_BOTH);
-
-        return array_map(static fn (string $name): string => (string) json_encode($said[$name], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), array_combine(array_keys($wrong), array_keys($wrong)));
+        return $this->wrongAnswers(self::CASES, $this->probe([], ($floorDir ?? $this->moduleDir()).'/../wire', self::PROBE));
     }
 }

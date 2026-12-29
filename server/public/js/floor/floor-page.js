@@ -98,7 +98,7 @@ import { arrival, revealed } from '../wire/ride-arrival.js';
 import { ridePage } from '../wire/ride-page.js';
 import { keyOf } from '../wire/seat-key.js';
 import { attentionTitle } from '../wire/needs-person.js';
-import { WALL_QUERY, isWall, nextStop, wallMode } from '../wire/wall-mode.js';
+import { WALL_QUERY, isWall, wallOf } from '../wire/wall-mode.js';
 import { discrepancyNotice } from '../lobby/lobby-model.js';
 import { clockTime } from '../wire/clock.js';
 import { attentionEntries, attentionNow } from './attention.js';
@@ -673,20 +673,16 @@ export function startFloorPage(document, window, { renderer, route }) {
     const view = renderer.camera(screen, cameraMoved);
 
     /** The wall screen (§ 4.4), its tour on this page's own kind of floor route; `null` on a page a person attends. */
-    const wall = onWall ? wallMode({
-        doc: document,
-        view: window,
-        fetch: (address) => window.fetch(address),
-        location: window.location,
+    const wall = wallOf({
+        document,
+        window,
+        client,
+        clock,
         health: el('floor-health'),
-        feed: () => client.feed,
-        next: () => {
-            const { isConfirmed } = attentionNow(client, clock.now());
-            const stop = nextStop(screen.floors(), client.seats.values(), isConfirmed, lastFrame?.floor?.key ?? null);
-
-            return stop === null ? null : addressOf(stop.floor, null);
-        },
-    }) : null;
+        floors: () => screen.floors(),
+        currentKey: () => lastFrame?.floor?.key ?? null,
+        addressOf: ({ floor }) => addressOf(floor, null),
+    });
 
     // § 4.5: entered by a ride — the layout head script's record — so the first drawn scene arrives (the screen's
     // `arriving`), told before the first render.

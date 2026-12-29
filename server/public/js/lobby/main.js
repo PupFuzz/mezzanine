@@ -61,7 +61,7 @@ import { arrival, revealed } from '../wire/ride-arrival.js';
 import { pageElement, sayIn } from '../wire/page-element.js';
 import { ridePage } from '../wire/ride-page.js';
 import { attentionTitle } from '../wire/needs-person.js';
-import { WALL_QUERY, isWall, nextStop, wallMode } from '../wire/wall-mode.js';
+import { WALL_QUERY, wallOf } from '../wire/wall-mode.js';
 import { attentionEntries, attentionNow } from '../floor/attention.js';
 import { cabTheme, loadCharacters, loadHousePalette, paintCab } from '../floor/cab-paint.js';
 import { healthPaint } from '../floor/health-paint.js';
@@ -439,21 +439,16 @@ try {
 }
 
 /** The wall screen (§ 4.4), whose tour starts from here; `null` on a page a person attends. */
-const wall = isWall(document) ? wallMode({
-    doc: document,
-    view: window,
-    fetch: (address) => window.fetch(address),
-    location: window.location,
+const wall = wallOf({
+    document,
+    window,
+    client,
+    clock,
     health: el('lobby-health'),
-    feed: () => client.feed,
-    next: () => {
-        const { isConfirmed } = attentionNow(client, clock.now());
-        const floors = lastFrame === null ? null : composedFloors(lastFrame);
-        const stop = nextStop(floors, client.seats.values(), isConfirmed, null);
-
-        return stop === null ? null : stop.href + WALL_QUERY;
-    },
-}) : null;
+    floors: () => (lastFrame === null ? null : composedFloors(lastFrame)),
+    currentKey: () => null,
+    addressOf: ({ href }) => href + WALL_QUERY,
+});
 
 // The room's drawing stands first in the camera's layer, under the boards' boxes.
 layer.prepend(room.art);

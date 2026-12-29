@@ -10,6 +10,7 @@
 
 import { EMPTY_CHAIR, faceOf } from '../desk/desk-poses.js';
 import { hourMinute } from '../desk/state-words.js';
+import { attentionNow } from '../floor/attention.js';
 import { floorOf } from '../lobby/lobby-model.js';
 import { SEAT_CLOCK } from './age-readout.js';
 import { clockTime } from './clock.js';
@@ -168,4 +169,33 @@ export function wallMode({ doc, view, fetch, location, health, feed, next }) {
             banner.hidden = !named;
         },
     };
+}
+
+/**
+ * The wall screen of a page that runs the client protocol, started; `null` on a page a person attends.
+ *
+ * @param {{document: Document, window: Window, client: object, clock: {now: function(): number}, health: HTMLElement,
+ *         floors: function(): (Array<object>|null), currentKey: function(): (string|null), addressOf: function(object): string}} page
+ *        `floors` and `currentKey` as `nextStop()` reads them; `addressOf` a floor's wall-screen address, on the kind of
+ *        route the page tours
+ */
+export function wallOf({ document, window, client, clock, health, floors, currentKey, addressOf }) {
+    if (!isWall(document)) {
+        return null;
+    }
+
+    return wallMode({
+        doc: document,
+        view: window,
+        fetch: (address) => window.fetch(address),
+        location: window.location,
+        health,
+        feed: () => client.feed,
+        next: () => {
+            const { isConfirmed } = attentionNow(client, clock.now());
+            const stop = nextStop(floors(), client.seats.values(), isConfirmed, currentKey());
+
+            return stop === null ? null : addressOf(stop);
+        },
+    });
 }
