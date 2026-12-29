@@ -29,7 +29,7 @@
         <form method="POST" action="{{ route('two-factor.reset.send') }}">
             @csrf
             <label for="email">Email</label>
-            <input id="email" name="email" type="email" value="{{ old('email') }}" required autofocus autocomplete="username">
+            <input id="email" name="email" type="email" value="{{ \App\Support\SubmittedText::of(old('email')) }}" required autofocus autocomplete="username">
             <button type="submit">Send a reset code</button>
         </form>
     @endunless
