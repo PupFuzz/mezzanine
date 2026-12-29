@@ -73,7 +73,7 @@ function panel(card) {
     const [readout, , , table] = drawn.children;
     const shows = (node) => (node.hidden ? null : node.words());
 
-    return { said: shows(said), trouble: shows(trouble), retry: shows(retry), drawn: !drawn.hidden, dimmed: drawn.classes().has('dimmed'), readout: readout.words(), rows: table.children[1].children[0].children[1]?.children.length ?? 0 };
+    return { said: shows(said), trouble: shows(trouble), retry: shows(retry), drawn: !drawn.hidden, dimmed: drawn.classes().has('dimmed'), saidDimmed: said.classes().has('dimmed'), readout: readout.words(), rows: table.children[1].children[0].children[1]?.children.length ?? 0 };
 }
 
 const cards = () => [...page.get('stats-states').children, ...page.get('stats-more').children];

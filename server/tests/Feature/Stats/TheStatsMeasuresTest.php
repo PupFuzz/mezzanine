@@ -109,6 +109,33 @@ class TheStatsMeasuresTest extends TestCase
             'CONTROL: an average over time nothing was collected in went unseen');
     }
 
+    public function test_each_share_is_of_the_time_it_names(): void
+    {
+        $h = self::HOUR_MS;
+        // Two hours collected: an hour worked and half an hour waiting on a person out of four present, and three of helpers.
+        $answer = $this->answer([['2026-12-28T14:00:00.000Z', $h, $h, $h, 3 * $h, 2, 2 * $h], ['2026-12-28T15:00:00.000Z', $h, $h, 0, 0, 0, 2 * $h]],
+            more: ['idle_ms' => [$h / 2, 2 * $h], 'blocked_ms' => [$h / 2, 0]]);
+        $figures = function (?string $modules = null) use ($answer): array {
+            $charts = $this->charts($answer, modules: $modules);
+            $ways = array_column($charts['panels'][2]['lanes'], 'whole', 'name');
+
+            return ['legend' => array_column($charts['states']['lanes'], 'whole', 'name'), 'waiting' => $charts['tiles'][2]['more'],
+                'working' => $ways['time present spent working'], 'helpers' => $ways['helper hours per agent hour worked']];
+        };
+        $right = $figures();
+
+        $this->assertSame(['legend' => ['working' => '25%', 'finished' => '63%', 'waiting on a person' => '13%', 'stuck' => '0%', 'unsure' => '0%'],
+            'waiting' => '13% of the time present', 'working' => '25%', 'helpers' => '3'], $right);
+
+        foreach ([
+            'helpers' => ["'ratio', 'helper_ms', 'working_ms'", "'ratio', 'helper_ms', 'seen_ms'"],
+            'legend' => ['sum(one ? collected : sums.seen_ms)', 'sum(collected)'],
+            'waiting' => ['over(whole.blocked_ms, whole.seen_ms)', 'over(whole.blocked_ms, collected)'],
+        ] as $figure => [$from, $to]) {
+            $this->assertNotSame($right[$figure], $figures($this->mutatedModules(['stats-measures.js', $from, $to]))[$figure], "CONTROL: {$figure} over another time went unseen");
+        }
+    }
+
     public function test_every_measure_of_the_first_build_is_in_a_panel_with_its_figure(): void
     {
         $panels = $this->charts($this->threeHours([
@@ -168,6 +195,16 @@ class TheStatsMeasuresTest extends TestCase
         $this->assertSame('Mon 28 Dec, 16:00 – 17:00 · none · so far', $this->probe(['line' => ['panelReadout', $out, 2]])['line']);
     }
 
+    public function test_an_error_is_in_the_floors_words(): void
+    {
+        $names = fn (?string $modules = null): array => array_column($this->breakdown('error', [
+            ['key' => 'overloaded', 'values' => ['turns_errored' => [2, null, 0]]], ['key' => 'rate_limit', 'values' => ['turns_errored' => [3, null, 1]]],
+        ], $modules)['lanes'], 'whole', 'name');
+
+        $this->assertSame(['rate limit' => '4', 'the API was overloaded' => '2'], $names());
+        $this->assertArrayHasKey('rate_limit', $names($this->mutatedModules(['stats-measures.js', 'return API_ERROR_PHRASE[label];', 'return label;'])), 'CONTROL: the raw label went unseen');
+    }
+
     public function test_nothing_of_a_kind_and_nothing_collected_are_two_sentences(): void
     {
         $this->assertSame('No turn ended on an error in this range.', $this->breakdown('error', [])['none']);
@@ -221,11 +258,11 @@ class TheStatsMeasuresTest extends TestCase
         return ['chart' => ['mainChart', $answer, ['filtered' => $agents !== null]], 'charts' => ['totalCharts', ['$' => 'chart'], $answer, $agents]];
     }
 
-    private function breakdown(string $by, array $series): array
+    private function breakdown(string $by, array $series, ?string $modules = null): array
     {
         $kinds = array_column($this->probe(['all' => ['BREAKDOWNS']])['all'], null, 'by');
 
-        return $this->probe($this->calls($this->threeHours()) + ['panel' => ['breakdownChart', ['$' => 'charts', 'at' => 'counts'], ['series' => $series], $kinds[$by]]])['panel'];
+        return $this->probe($this->calls($this->threeHours()) + ['panel' => ['breakdownChart', ['$' => 'charts', 'at' => 'counts'], ['series' => $series], $kinds[$by]]], $modules)['panel'];
     }
 
     /** An hour half worked and half away, one not collected, and the running one: half collected, worked throughout by two. */

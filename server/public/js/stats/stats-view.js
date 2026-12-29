@@ -229,21 +229,25 @@ export function chartPainter(svg) {
     };
 }
 
-/** A chart's buckets and figures as a real table's rows, into its `<tbody>`. */
-export function paintTable(body, chart) {
+/** Rows of a real table into its `<tbody>`, the first cell of each its head. */
+export function paintRows(body, rows) {
     const doc = body.ownerDocument;
     const cell = (name, text) => Object.assign(doc.createElement(name), { textContent: text });
 
-    body.replaceChildren(...tableRows(chart).map(({ when, figures, note }) => {
+    body.replaceChildren(...rows.map(([first, ...others]) => {
         const row = doc.createElement('tr');
-        const head = cell('th', when);
+        const head = cell('th', first);
 
         head.setAttribute('scope', 'row');
-        // The note says why there are no figures, and stands where they would.
-        row.append(head, ...(figures ?? ['—', '—', '—']).map((text) => cell('td', text)), cell('td', note));
+        row.append(head, ...others.map((text) => cell('td', text)));
 
         return row;
     }));
+}
+
+/** The main chart's buckets and figures as its table's rows. Where there are no figures the note says why. */
+export function paintTable(body, chart) {
+    paintRows(body, tableRows(chart).map(({ when, figures, note }) => [when, ...(figures ?? ['—', '—', '—']), note]));
 }
 
 /**

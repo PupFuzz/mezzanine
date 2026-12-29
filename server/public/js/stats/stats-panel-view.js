@@ -9,7 +9,7 @@
 import { sayIn } from '../wire/page-element.js';
 import { svgShape } from '../wire/svg-shape.js';
 import { chartScale } from './stats-scale.js';
-import { axisShapes, f, hatch, layout, sheetShapes, timeShapes } from './stats-view.js';
+import { axisShapes, f, hatch, layout, paintRows, sheetShapes, timeShapes } from './stats-view.js';
 
 const STACK_HEIGHT = 210;
 
@@ -131,7 +131,7 @@ export function paintTiles(list, tiles) {
     list.replaceChildren(...tiles.map((tile) => {
         const item = doc.createElement('li');
 
-        item.append(...[['strong', 'value'], ['span', 'name'], ['small', 'more']].map(([el, part]) => Object.assign(doc.createElement(el), { textContent: tile[part] })));
+        item.append(...[['strong', 'value'], ['span', 'name'], ['small', 'more']].map(([el, part]) => Object.assign(doc.createElement(el), { className: `stats-tile-${part}`, textContent: tile[part] })));
 
         return item;
     }));
@@ -153,28 +153,20 @@ function legendOf(doc, { lanes }) {
     return [...entries, Object.assign(doc.createElement('li'), { className: 'sheet', textContent: 'not collected' })];
 }
 
-function paintTable(table, { heads, rows }) {
+/** A table's heads and rows, each of one card's chart. */
+function paintSheet(table, { heads, rows }) {
     const doc = table.ownerDocument;
-    const cell = (el, text, scope) => {
-        const made = Object.assign(doc.createElement(el), { textContent: text });
+    const [head, body, row] = ['thead', 'tbody', 'tr'].map((el) => doc.createElement(el));
 
-        if (scope !== undefined) {
-            made.setAttribute('scope', scope);
-        }
+    row.append(...heads.map((text) => {
+        const cell = Object.assign(doc.createElement('th'), { textContent: text });
 
-        return made;
-    };
-    const row = (cells) => {
-        const made = doc.createElement('tr');
+        cell.setAttribute('scope', 'col');
 
-        made.append(...cells);
-
-        return made;
-    };
-    const [head, body] = ['thead', 'tbody'].map((el) => doc.createElement(el));
-
-    head.append(row(heads.map((text) => cell('th', text, 'col'))));
-    body.append(...rows.map(([first, ...others]) => row([cell('th', first, 'row'), ...others.map((text) => cell('td', text))])));
+        return cell;
+    }));
+    head.append(row);
+    paintRows(body, rows);
     table.replaceChildren(head, body);
 }
 
@@ -273,16 +265,16 @@ export function chartPanel(box, window, title, { draw, readout, table }) {
             sayIn(trouble, null);
             retry.hidden = true;
             drawn.hidden = next.none !== null;
-            drawn.classList.remove('dimmed');
+            [said, drawn].forEach((node) => node.classList.remove('dimmed'));
 
             if (next.none === null) {
                 legend.replaceChildren(...next.unit === undefined ? [] : legendOf(box.ownerDocument, next));
-                paintTable(sheet, table(next));
+                paintSheet(sheet, table(next));
                 redraw();
             }
         },
         /** What stands is of another view than the page's, until its own answer comes. */
-        dim: () => drawn.classList.add('dimmed'),
+        dim: () => [said, drawn].forEach((node) => node.classList.add('dimmed')),
         trouble(ask) {
             again = ask;
             sayIn(trouble, 'This chart could not be loaded.');

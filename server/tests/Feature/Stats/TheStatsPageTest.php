@@ -128,6 +128,33 @@ class TheStatsPageTest extends FeedTestCase
         $this->assertSame(['No turn ended on an error in this range.', false], [$first['panels']['Errors by kind']['said'], $first['panels']['Errors by kind']['drawn']]);
     }
 
+    public function test_a_view_that_never_loaded_leaves_no_sentence_standing_as_its_own(): void
+    {
+        $errors = fn (?string $modules = null): array => array_map(fn (array $r): array => [$r['panels']['Errors by kind']['said'], $r['panels']['Errors by kind']['saidDimmed']], $this->readings([
+            ['answers' => [['on' => 'by=total', 'status' => 500, 'body' => []]], 'press' => ['stats-earlier', null]],
+            ['answers' => [$this->series()], 'press' => ['stats-offers', 'retry']],
+        ], modules: $modules));
+        $none = 'No turn ended on an error in this range.';
+
+        $this->assertSame([[$none, false], [$none, true], [$none, false]], $errors());
+        $this->assertSame([$none, false], $errors($this->mutatedModules(['stats-panel-view.js', "[said, drawn].forEach((node) => node.classList.add('dimmed'))", "drawn.classList.add('dimmed')"]))[1],
+            'CONTROL: the sentence of the view before, undimmed, went unseen');
+    }
+
+    public function test_the_hours_are_read_by_the_hour_over_the_last_days_the_server_answers(): void
+    {
+        $read = function (?string $modules = null): array {
+            $reads = $this->readings([['press' => ['stats-ranges', '12 months']]], modules: $modules)[1]['reads'];
+            [$hours] = array_values(preg_grep('/&measures=working_ms&by=total$/', $reads));
+            parse_str((string) parse_url($hours, PHP_URL_QUERY), $asked);
+
+            return [$asked['step'], (strtotime($asked['to']) - strtotime($asked['from'])) / 86_400];
+        };
+
+        $this->assertSame(['1h', 92], $read());
+        $this->assertSame(['1w', 365], $read($this->mutatedModules(['stats-panels.js', 'seriesUrl(hoursView(view), zone', 'seriesUrl(view, zone'])), 'CONTROL: the page\'s own view asked for went unseen');
+    }
+
     public function test_a_smaller_chart_that_does_not_come_says_so_alone_and_is_asked_for_again(): void
     {
         $run = fn (?string $modules = null): array => $this->readings([

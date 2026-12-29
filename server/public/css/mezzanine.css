@@ -3655,18 +3655,18 @@ html:has(> .page-wall) {
     background: var(--panel);
 }
 
-.stats-tiles strong {
+.stats-tile-value {
     color: var(--lamp);
     font-size: 28px;
     line-height: 1.25;
 }
 
-.stats-tiles span {
+.stats-tile-name {
     font-size: 15px;
     font-weight: 600;
 }
 
-.stats-tiles small {
+.stats-tile-more {
     color: var(--dim);
     font-size: 13px;
 }
@@ -3688,6 +3688,10 @@ html:has(> .page-wall) {
     margin: 4px 0;
     color: var(--lobby-plaque-dim);
     font-size: 13px;
+}
+
+.stats-said.dimmed {
+    opacity: 0.45;
 }
 
 /* A state carries its own swatch, painted with the fill its bars have. */
