@@ -24,7 +24,11 @@ const NOTE_S = 0.4;
 
 /** One member per seat of `attentionNow().needing`, in its order: what it needs a person for, so a second wait is another member. */
 export function needingSet(needing) {
-    return needing.map((seat) => `${keyOf(seat)}|${isAsking(seat) ? seat.blocked_since : 'stuck'}`);
+    return needing.map((seat) => {
+        const need = isAsking(seat) ? seat.blocked_since : 'stuck';
+
+        return `${keyOf(seat)}|${need}`;
+    });
 }
 
 export function unseen(set, seen) {

@@ -2850,13 +2850,17 @@ main > section.lobby {
     color: var(--warn);
 }
 
-/* On a phone the bell ends the nav's row: the row above is sized for the brand, a count, *2 problems* and the menu. */
+/*
+ * On a phone the bell ends the nav's row: the row above is sized for the brand, a count, *2 problems* and the menu. The nav
+ * leaves the bell's width and not the gap before it, which the bell's margin takes back, so no other control fits there.
+ */
 @media (max-width: 699.98px) {
     [data-person-alert] {
         order: 3;
+        margin-left: -6px;
     }
 
     .app-nav:has(~ [data-person-alert]) {
-        flex-basis: calc(100% - var(--press) - 6px);
+        flex-basis: calc(100% - var(--press));
     }
 }
