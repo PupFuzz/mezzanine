@@ -76,10 +76,11 @@ function lineShapes({ strokes, dots }, name) {
 
 /** The soft fill under a line, down to the foot of the plot. */
 function fillShapes({ strokes }, foot) {
-    return strokes.map(({ points }) => ({
-        el: 'path',
-        attrs: { class: 'stats-fill', d: `${pathOf(points)} L${points.at(-1)[0]} ${foot} L${points[0][0]} ${foot}Z` },
-    }));
+    return strokes.map(({ points }) => {
+        const [[left], [right]] = [points[0], points[points.length - 1]];
+
+        return { el: 'path', attrs: { class: 'stats-fill', d: `${pathOf(points)} L${right} ${foot} L${left} ${foot}Z` } };
+    });
 }
 
 /** The narrowest band, in CSS pixels, that shows its agents as a bar of its own. */

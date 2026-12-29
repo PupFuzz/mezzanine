@@ -52,7 +52,7 @@ function bucketWords(bucket, step, zone) {
             return { when: `${at.month} ${at.year}`, label: `${at.month} ${at.year}` };
         }
 
-        return { when: `${step === '1w' ? 'the week from ' : ''}${dayOf(at)} ${at.year}`, label: `${at.day} ${at.month}` };
+        return { when: `${step === '1w' ? 'the week of ' : ''}${dayOf(at)} ${at.year}`, label: `${at.day} ${at.month}` };
     }
 
     const start = wireMs(bucket.start);

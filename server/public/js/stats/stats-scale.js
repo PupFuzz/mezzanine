@@ -105,9 +105,10 @@ export function coarserStep({ step, from, to }) {
  * @param {number} now ms since the epoch
  */
 export function viewOf(search, now) {
-    const given = new URLSearchParams(search);
-    const [step, from, to] = [given.get('step'), wireMs(given.get('from')), wireMs(given.get('to'))];
-    const agents = given.has('agents') ? given.get('agents').split(',').filter((key) => key !== '') : null;
+    const given = Object.fromEntries(new URLSearchParams(search));
+    const { step } = given;
+    const [from, to] = [given.from, given.to].map((at) => wireMs(at ?? null));
+    const agents = given.agents?.split(',').filter((key) => key !== '') ?? null;
 
     if (stepOf(step) === undefined || from === null || to === null || from >= Math.min(to, presentEnd(step, now))) {
         return { ...firstView(now), agents };

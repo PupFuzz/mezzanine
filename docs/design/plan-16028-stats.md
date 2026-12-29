@@ -2,8 +2,8 @@
 
 **Status:** designed over four rounds of independent review and the operator's three rulings of
 2026-12-29 (§ 16). The reviews and what became of each finding are in the comments of card#16028.
-**Built: rows 1 and 2 of § 12** — the store, the collection job, the purge's clamp and the health
-fields; and the read API of § 9. Nothing else here is. Two rows of ratified documents were amended with the first version of this
+**Built: rows 1, 2 and 3 of § 12** — the store, the collection job, the purge's clamp and the health
+fields; the read API of § 9; and the Stats page's first slice (§ 10.9). Nothing else here is. Two rows of ratified documents were amended with the first version of this
 file, because the request reverses them: `FLEET-STATE.md` § 1.2
 (*Historical analytics beyond the retention window*) and `FLOOR.md` § 1.2 (*Historical views,
 charts, trends*). Every other amendment is carried by the pull request that builds the thing (§ 14).
@@ -893,11 +893,12 @@ are there. Any other combination is refused `422`, naming the measures that `by`
 fills the page's filter. Both parameters are required.
 
 ```json
-{ "agents": [ { "key": "tansy", "seat_id": "tansy", "retired": false } ] }
+{ "agents": [ { "key": "tansy", "seat_id": "tansy", "retired": false, "species": "radish" } ] }
 ```
 
 `seat_id` is the name the floor shows. `key` is what `agents=` takes and what a `by=agent` series is
-keyed by.
+keyed by. `species` is the character the floor draws the agent as, so the page can show its face
+(§ 10.6) without reading the fleet's snapshot.
 
 A retired agent's history stays in every total. (The live surfaces drop a retired seat at
 `retired_at`, `FLEET-STATE.md` § 4.10; history is the one place it should remain, or last month's
@@ -907,7 +908,7 @@ the name, so it is hidden with it:
 
 | | An operator | An observer |
 |---|---|---|
-| the filter | each retired agent, with `retired: true` | one entry for all of them: `{"key": "_retired", "seat_id": null, "retired": true}` |
+| the filter | each retired agent, with `retired: true` | one entry for all of them: `{"key": "_retired", "seat_id": null, "retired": true, "species": null}` |
 | a `by=agent` chart | a series for each | one series, `_retired`, that adds them up |
 | `agents=` with a retired agent's `seat_id` | that agent | `422`, in the same words as for an agent that never existed |
 | totals and breakdowns | include them | include them |
@@ -1028,8 +1029,9 @@ nav gains **Stats** between *Lobby* and the floor's item (`layouts/app.blade.php
 health pill, as the admin pages do not. A header change runs the width sweep
 (`tools/design/floor-chrome.browser.mjs`).
 
-The view is in the address: `/stats?step=1h&from=…&to=…&agents=…&view=…`. A reload, the back button
-and a shared link all return the same picture.
+The view is in the address: `/stats?step=1h&from=…&to=…&agents=…`. A reload, the back button
+and a shared link all return the same picture. An address that names no whole view opens the last
+24 hours.
 
 ### 10.2 What is on it
 
@@ -1169,6 +1171,25 @@ All under `public/js/stats/`, loaded only by `/stats`, versioned by the existing
 
 Page weight: the page loads these, `wire/clock.js`, the character painter's pose function for the
 faces, and the site's one stylesheet. No library, no font, nothing from another site.
+
+### 10.9 The first slice, as built (row 3)
+
+- **What a step button does.** The view keeps its centre and holds between 24 and 300 buckets of the
+  new step, never past the present and never longer than § 9.3 answers.
+- **What a range shortcut does.** It keeps the step where the range is then 7 to 300 buckets, and
+  otherwise takes the shortcut's own: an hour for 24 hours and 7 days, a day for 30 days, a week for
+  12 months.
+- **earlier and later** are § 10.3's arrow buttons: each moves one screen.
+- **What a bucket without figures is called.** *not collected* before the record begins and in a gap;
+  *not collected yet* after the last collected instant. With agents chosen in the filter, a bucket in
+  which none of them reported reads *away*, since others may have been reporting.
+- **A bucket only partly collected** says so in the readout and the table, and its stretch of each line is
+  thinner with a hollow point.
+- **The faces** come from `floor/agent-picture.js` and the character tree, so the page loads those and
+  what they import, beside § 10.8's list.
+- **Not in it**, beside what rows 5, 6 and 8 name: a cache of loaded ranges, and a refresh by itself.
+  A press or a reload reads again. The chart is an image with a name and its table; row 6 makes it
+  § 10.5's keyboard group.
 
 ---
 

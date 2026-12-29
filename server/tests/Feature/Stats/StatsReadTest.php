@@ -72,7 +72,6 @@ class StatsReadTest extends FeedTestCase
         $ten = ['step' => '1h', 'from' => '2026-08-25T10:00:00.000Z', 'to' => '2026-08-25T11:00:00.000Z', 'measures' => 'working_ms'];
         $byKey = fn (TestResponse $r): array => array_combine($r->json('series.*.key'), $r->json('series.*.values.working_ms.0'));
 
-
         foreach ([self::SEAT => 'owl', 'aster' => 'panda', 'zinnia' => 'fox'] as $seat => $species) {
             DB::table('seats')->where('seat_id', $seat)->update(['species' => $species]);
         }
