@@ -75,7 +75,10 @@ const SIDE = 18;
 const FOOT = 24;
 
 /** The room one letter of a lane's words takes. */
-const LETTER = 7.5;
+const LETTER = 8.5;
+
+/** A name in at most so many letters, its end left off where it is longer: the readout and the table give it whole. */
+const shortened = (name, letters) => (name.length > letters ? `${name.slice(0, letters - 1)}…` : name);
 
 /**
  * One lane under another over the same buckets, each with its name and its figure for the whole range over its left end and
@@ -95,7 +98,7 @@ export function laneDrawing(chart, width, dust) {
         const area = { ...inside, top: at * each + LANE.head, height: LANE.bars };
         const scale = chartScale(chart.buckets.length, most || 1, area);
         const foot = area.top + area.height;
-        const said = `${name}: ${whole}`;
+        const said = `${shortened(name, Math.floor(inside.width / LETTER) - whole.length - 2)}: ${whole}`;
 
         return [
             { el: 'text', attrs: { class: 'stats-lane', x: SIDE, y: area.top - 6 }, text: said },

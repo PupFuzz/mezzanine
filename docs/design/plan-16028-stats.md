@@ -1120,7 +1120,8 @@ until another is tapped.
 - `prefers-reduced-motion`: no glide on pan or zoom, no drawing-in animation.
 - Under 700 px: one chart a row, the tiles two across, the filter and the drill-down as bottom
   sheets, the overview strip kept. One finger sideways pans the chart and up or down scrolls the
-  page (`touch-action: pan-y`); two fingers zoom. Every press target is at least 44 × 44 px.
+  page (`touch-action: pan-y`); two fingers zoom. Every press target is at least 44 × 44 px, and so in
+  a window up to 440 px high, a phone's on its side. § 10.12 says how it was built.
 
 ### 10.6 Keeping it Mezzanine
 
@@ -1188,6 +1189,7 @@ All under `public/js/stats/`, loaded only by `/stats`, versioned by the existing
 | `stats-moves.js` | no | the gestures and the keyboard, over `wire/camera-gestures.js`, the one the floor and the lobby use, and what each does to the window, the card and the strip |
 | `stats-strip.js` | its shapes are | the overview strip |
 | `stats-drill.js` | its rows are | the drill-down card |
+| `stats-sheet.js` | no | a small window: the filter as a sheet and its ways out, one sheet at a time, the chart kept in sight over a bar's card, and the card shut when a phone is turned |
 
 Page weight: the page loads these, `wire/clock.js`, the character painter's pose function for the
 faces, and the site's one stylesheet. No library, no font, nothing from another site.
@@ -1281,6 +1283,23 @@ faces, and the site's one stylesheet. No library, no font, nothing from another 
   its window brings the window there. A drag on it reads nothing until the hand stops. It is a picture
   with a name and no tab stop: the chart's keys move the same window.
 
+### 10.12 The narrow screens, as built (row 9)
+
+- **Under 700 px the filter and the bar's card are sheets** across the window's foot, at most 60 % of its
+  height, and their lists scroll inside them. The filter shuts by its own *×*, by Escape and by a press
+  anywhere outside it. Opening either sheet shuts the other, so there is one at a time.
+- **The chart stays in sight.** A bar pressed low in the window scrolls the page by as little as puts the
+  whole chart over its card. A card is placed for the window it opened in, so turning the phone shuts
+  it, as its *×* does.
+- **On its side a phone is a wide window that is short** (700 px and up, 440 px high at most): the card
+  stands beside its bar as on a desktop, held to the window's height and scrolled wholly into it, and the
+  filter opens in the page. Its presses are 44 px there too; the header's are the site's own.
+- **The tiles** are two across under 700 px and four from there on.
+- **A chart's own bars and squares are as wide as the chart leaves them**, under 44 px: a finger that
+  misses one reads its neighbour in the readout and taps again.
+- **A lane's name longer than its chart** ends in *…* and keeps its figure; the readout and the table give
+  it whole. A day of *Hours of the day* is a row 18 px high at least, so that its name fits.
+
 ---
 
 ## 11. Tests and proof
@@ -1329,6 +1348,7 @@ Each new check is seen failing once on a planted defect before it is trusted.
 | A move that ends where it began leaves the page as it was painted, and one that ends on a view never painted paints it | the page over a stand-in document: a drag there and back at rest, while the next view loads, over a view still loading, and after a failure | count a view as painted when it is asked for; forget that a failure dimmed the page |
 | The card stands only over the chart its bar is on | a bar pressed while the next chart loads: the card is shut by the chart that lands | leave it open |
 | A label stays on its bucket while the chart is panned | the same day ticks from two windows a day apart | count the labels from the window's edge |
+| § 10.5 holds in a phone's window either way up | `tools/design/floor-chrome.browser.mjs --stats`, by hand: the served page in a browser at 390 × 844 and 844 × 390, moved by a finger, and its width and its drawings' words at each width of the sweep | one for each check, in the tool (`--selftest`) |
 | Every chart has its table | each chart's model yields table rows equal to its drawn buckets | omit the last bucket |
 | (card#16029) Usage is the sum of what arrived | three `delta` requests for one agent, two helper types on one model: the bucket rows hold the sums by scope and model | overwrite instead of add |
 | (card#16029) *Usage not reported* is not zero, for any period | an agent with turns on three days and usage rows on the third only: the page model marks the first two days *usage not reported*; and a turn at 13:59:50 whose usage lands at 14:00:30 is not marked | draw zero; judge a bucket without the one after it |

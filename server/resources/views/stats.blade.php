@@ -32,11 +32,14 @@
             <p id="stats-range" class="stats-range"></p>
         </div>
 
-        <details class="stats-filter">
+        <details id="stats-filter" class="stats-filter">
             <summary><span id="stats-filter-words">Agents</span></summary>
             <div class="stats-filter-list">
-                <button type="button" id="stats-all">all</button>
-                <button type="button" id="stats-none">none</button>
+                <div class="stats-filter-presses">
+                    <button type="button" id="stats-all">all</button>
+                    <button type="button" id="stats-none">none</button>
+                    <button type="button" id="stats-filter-shut" aria-label="close">×</button>
+                </div>
                 <p id="stats-agents-trouble" role="status" hidden></p>
                 <ul id="stats-agents"></ul>
             </div>

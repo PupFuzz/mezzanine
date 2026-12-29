@@ -3303,6 +3303,16 @@ html:has(> .page-wall) {
     background: var(--panel);
 }
 
+.stats-filter-presses {
+    display: flex;
+    gap: 4px;
+}
+
+/* The sheet's own way out: a list that opens in the page is shut where it was opened. */
+#stats-filter-shut {
+    display: none;
+}
+
 .stats-filter-list > ul {
     display: flex;
     flex-wrap: wrap;
@@ -3404,7 +3414,8 @@ html:has(> .page-wall) {
     margin: 8px 0;
 }
 
-.stats .dimmed > :not(.stats-table) {
+.stats .dimmed > :not(.stats-table, .stats-plot),
+.stats .dimmed > .stats-plot > .stats-chart {
     opacity: 0.45;
 }
 
@@ -3635,7 +3646,7 @@ html:has(> .page-wall) {
  * ============================================================================================================ */
 .stats-tiles {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 12px;
     margin: 0 0 14px;
     padding: 0;
@@ -3942,4 +3953,107 @@ html:has(> .page-wall) {
     text-align: center;
     font-size: 13px;
     min-height: 44px;
+}
+
+/* ============================================================================================================
+ * The Stats page in a small window (`docs/design/plan-16028-stats.md` § 10.5): a phone upright and a phone on its side.
+ * `public/js/stats/stats-sheet.js` asks about the same two sizes.
+ * ============================================================================================================ */
+@media (max-width: 899.98px) {
+    .stats-tiles > li {
+        padding-inline: 12px;
+    }
+
+    .stats-tile-value {
+        font-size: 22px;
+    }
+}
+
+@media (max-width: 699.98px), (max-height: 440px) {
+    .stats :is(button, summary) {
+        box-sizing: border-box;
+        min-width: 44px;
+        min-height: 44px;
+    }
+
+    .stats summary {
+        padding-block: 11px;
+    }
+}
+
+@media (max-width: 699.98px) {
+    /* Five steps in one row of a window 390 px wide. */
+    .stats-choice button {
+        padding-inline: 7px;
+    }
+
+    .stats-tiles {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .stats-filter-list,
+    .stats-drill {
+        position: fixed;
+        z-index: 30;
+        inset: auto 0 0;
+        display: flex;
+        flex-direction: column;
+        box-sizing: border-box;
+        width: auto;
+        max-height: 60dvh;
+        margin: 0;
+        border-width: 2px 0 0;
+        border-radius: 16px 16px 0 0;
+        box-shadow: 0 -10px 26px rgb(0 0 0 / 0.32);
+    }
+
+    /* Beside its bar in a wider window: the place `stats-drill.js` writes on it. */
+    .stats-drill {
+        left: 0 !important;
+    }
+
+    .stats-filter-presses {
+        flex: none;
+    }
+
+    #stats-filter-shut {
+        display: inline-flex;
+        justify-content: center;
+        margin-left: auto;
+        border-color: transparent;
+        background: none;
+        font-size: 20px;
+    }
+
+    .stats-filter-list > ul,
+    .stats-drill > ul {
+        flex: 0 1 auto;
+        min-height: 0;
+        max-height: none;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+    }
+
+    /* The chart is scrolled to stand over its sheet. */
+    .stats-plot {
+        scroll-margin-bottom: 60dvh;
+    }
+}
+
+/* A window too short for the whole card: it is held to the window, and its list scrolls. */
+@media (min-width: 700px) and (max-height: 440px) {
+    .stats-drill {
+        display: flex;
+        flex-direction: column;
+        max-height: calc(100dvh - 16px);
+        scroll-margin-block: 8px;
+    }
+
+    .stats-drill > ul {
+        min-height: 0;
+    }
+
+    .stats-drill > :not(ul) {
+        flex: none;
+    }
 }

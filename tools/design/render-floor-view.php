@@ -23,7 +23,9 @@
  * `floor3d.browser.mjs` (card#13033 stage 2) needs the 3-D floor (`floor3d`), `/floor/{floor}/3d`'s view, the same way —
  * through the layout, as the route serves it.
  *
- *   php tools/design/render-floor-view.php [floor|floor3d|dashboard|login|console|tokens-issued [<app.url>]]
+ * `floor-chrome.browser.mjs` needs the Stats page (`stats`) the same way.
+ *
+ *   php tools/design/render-floor-view.php [floor|floor3d|dashboard|stats|login|console|tokens-issued [<app.url>]]
  */
 
 use App\Admin\ConsoleModules;
@@ -46,7 +48,7 @@ view()->share('errors', new ViewErrorBag);
 
 $which = $argv[1] ?? 'floor';
 
-$path = ['floor' => '/floor/aimla', 'floor3d' => '/floor/aimla/3d', 'dashboard' => '/dashboard', 'login' => '/login'][$which] ?? '/admin';
+$path = ['floor' => '/floor/aimla', 'floor3d' => '/floor/aimla/3d', 'dashboard' => '/dashboard', 'stats' => '/stats', 'login' => '/login'][$which] ?? '/admin';
 $request = Request::create($path);
 $request->setLaravelSession($app['session']->driver('array'));
 $request->setRouteResolver(static fn () => $app['router']->getRoutes()->match($request));
@@ -63,6 +65,7 @@ echo match ($which) {
     'floor' => view('floor', ['floor' => 'aimla', 'seat' => null])->render(),
     'floor3d' => view('floor3d', ['floor' => 'aimla', 'seat' => null])->render(),
     'dashboard' => view('dashboard')->render(),
+    'stats' => view('stats')->render(),
     'login' => view('auth.login')->render(),
     'console' => view('console.index', ['modules' => ConsoleModules::all(), 'facts' => [], 'active' => 'overview'])->render(),
     'tokens-issued' => (function () use ($argv): string {

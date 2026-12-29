@@ -6,6 +6,7 @@
 //
 //   node tools/design/floor-chrome.browser.mjs              # judge the shipped view and stylesheet
 //   node tools/design/floor-chrome.browser.mjs --selftest   # …and see each check red on its own planted defect
+//   node tools/design/floor-chrome.browser.mjs --stats      # the Stats page's rows alone, with or without --selftest
 //   node tools/design/floor-chrome.browser.mjs --chrome <path>   # or $CHROME
 //
 // ⛔ THE PAGE IS THE SERVED MARKUP: `render-floor-view.php` renders `floor.blade.php` through the layout
@@ -67,8 +68,26 @@
 //   `TheCameraMovesTheViewerAndNeverTheFleetTest`'s `camera_page` run, so a chrome change that moves the drawing's
 //   height reds here until the row, the run and the fit are re-measured.
 //
-// SELFTEST: each check is planted in a copy of the stylesheet (never in the shipped file) and must red;
-// the shipped sheet must be green under the same runs.
+// ⛔ THE STATS PAGE's ROWS (`docs/design/plan-16028-stats.md` § 10.5) are `stats-page.mjs`'s: `/stats` as it is served, with its
+// own scripts over an invented record, in both windows of `PHONES` and at every width of `MENU_WIDTHS`:
+//   **stats-sideways** — the page gains no sideways scroll, in a phone's window with every table open as well.
+//   **stats-letters** — no text of a drawing is cut by its edge or runs into another.
+//   **stats-press** — in a phone's window either way up, every button, summary and agent of the page under its header, the
+//   filter's and the bar's card's among them, is at least 44 × 44 px.
+//   **stats-row** — on an upright phone two tiles stand in a row and one chart, on its side four tiles, with the overview strip.
+//   **stats-sheet** — on an upright phone the filter and a bar's card are sheets from the window's foot that leave a third of it.
+//   **stats-window** — a bar's card lies inside a phone's window either way up, its presses under nothing.
+//   **stats-sight** — on an upright phone the whole chart stands over the card of a bar pressed at the window's foot.
+//   **stats-shut** — there, a finger opens the filter, and shuts it by its own button and by a press outside it; Escape shuts
+//   it and gives its line the keyboard.
+//   **stats-one** — there, the filter opens in the place of a bar's card, and by the keyboard a card in the place of the filter.
+//   **stats-turned** — a phone turned either way with a bar's card open shuts it and gives the chart the keyboard.
+//   **stats-finger** — one finger moved up the chart scrolls the page and moves no chart, and moved across it the reverse; and
+//   the chart and the strip leave the browser the upright way alone (`touch-action: pan-y`), which a page with nothing to
+//   scroll sideways shows in no other way.
+//
+// SELFTEST: each check is planted in a copy of the stylesheet, or of a module of the Stats page (never in the shipped file),
+// and must red; the shipped files must be green under the same runs.
 
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -77,6 +96,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { figure, referenceViewport, viewportRow } from './fixture-run.mjs';
 import { browser, findChrome } from './headless-chromium.mjs';
+import { STATS_READY, statsAnswer, statsDefects, statsPlants } from './stats-page.mjs';
 import { healthLine, pillWord, statusStrip } from '../../server/public/js/floor/status-strip.js';
 import { DOCKS, NARROW_PX } from '../../server/public/js/desk/roster.js';
 
@@ -86,6 +106,7 @@ const NARROW_STAGE = 0.55;
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PUBLIC = join(HERE, '..', '..', 'server', 'public');
+const ART = join(HERE, '..', '..', 'resources');
 const SHEET = join(PUBLIC, 'css', 'mezzanine.css');
 
 /** § 12's reference viewport and the page surface its viewport row states at it. */
@@ -171,7 +192,7 @@ const PLANTS = {
   stage: ['max(320px, 55dvh)', 'max(320px, 70dvh)'],
   card: ['.roster-header {\n    flex: none;', '.roster-header {\n    flex: none;\n    margin-top: 600px;', PHONES],
   sideways: ['.roster-header {\n    flex: none;', '.roster-header {\n    flex: none;\n    min-width: 900px;', PHONES],
-  sheet: ['        max-height: 60dvh;', '        max-height: 100dvh;'],
+  sheet: ['        max-height: 60dvh;\n        border-width: 1px 0 0;', '        max-height: 100dvh;\n        border-width: 1px 0 0;'],
   window: ['.floor-stage > #floor-panel {\n    top: 12px;', '.floor-stage > #floor-panel {\n    margin-bottom: -60px;\n    top: 12px;', PHONES],
   press: ['        --press: 44px;', '        --press: 40px;'],
   panel: ['.floor-stage > #floor-panel {\n    top: 12px;', '.floor-stage > #floor-panel {\n    top: -120px;'],
@@ -206,13 +227,26 @@ function page(view) {
     .replace('</body>', `${BELL}</body>`);
 }
 
-/** @param {Record<string, string>} pages the HTML at each path */
-function serve(pages, sheet) {
+/** The Stats page with its own scripts, its addresses those of this tool's server. */
+const statsPage = () => execFileSync('php', [join(HERE, 'render-floor-view.php'), 'stats'], { encoding: 'utf8' })
+  .replace(/https?:(\\?\/){2}[a-z0-9.-]+(:\d+)?/gi, '')
+  .replace('</body>', `${STATS_READY}</body>`);
+
+/**
+ * @param {Record<string, string>} pages the HTML at each path
+ * @param {string} sheet
+ * @param {Record<string, string>} planted a module's text at each path, in place of the shipped one's
+ */
+function serve(pages, sheet, planted = {}) {
   const server = createServer((req, res) => {
-    const path = new URL(req.url, 'http://x').pathname;
+    const asked = new URL(req.url, 'http://x');
+    const path = asked.pathname;
+    const answer = statsAnswer(asked);
+    if (answer !== null) { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(answer)); return; }
     if (Object.hasOwn(pages, path)) { res.writeHead(200, { 'content-type': 'text/html' }); res.end(pages[path]); return; }
     if (path === '/css/mezzanine.css') { res.writeHead(200, { 'content-type': 'text/css' }); res.end(sheet); return; }
-    if (/^\/js\/[a-z]+\/[a-z-]+\.js$/.test(path)) { res.writeHead(200, { 'content-type': 'text/javascript' }); res.end(readFileSync(join(PUBLIC, path))); return; }
+    if (/^\/js\/[a-z]+\/[a-z-]+\.js$/.test(path)) { res.writeHead(200, { 'content-type': 'text/javascript' }); res.end(planted[path] ?? readFileSync(join(PUBLIC, path))); return; }
+    if (/^\/art\/characters\/[a-z0-9/-]+\.js$/.test(path)) { res.writeHead(200, { 'content-type': 'text/javascript' }); res.end(readFileSync(join(ART, path.slice('/art/'.length)))); return; }
     res.writeHead(404); res.end();
   });
 
@@ -592,6 +626,17 @@ async function judge(chrome, pages, sheet) {
   return found;
 }
 
+/** The Stats page's defects, with `planted` modules or another `sheet` in place of the shipped. */
+async function judgeStats(chrome, sheet, planted) {
+  const server = await serve({ '/stats': STATS }, sheet, planted);
+
+  try {
+    return await statsDefects(chrome, `http://127.0.0.1:${server.address().port}/stats`, { phones: PHONES, widths: MENU_WIDTHS, press: PRESS_PX, narrow: NARROW_PX });
+  } finally {
+    server.close();
+  }
+}
+
 const chrome = findChrome();
 
 if (chrome === null) {
@@ -599,23 +644,34 @@ if (chrome === null) {
   process.exit(1);
 }
 
-const pages = { '/': page('floor'), '/3d': page('floor3d'), '/dashboard': page('dashboard') };
+const statsAlone = process.argv.includes('--stats');
+const pages = statsAlone ? {} : { '/': page('floor'), '/3d': page('floor3d'), '/dashboard': page('dashboard') };
+const STATS = statsPage();
 const shipped = readFileSync(SHEET, 'utf8');
-const shippedDefects = await judge(chrome, pages, shipped);
+const shippedDefects = [...statsAlone ? [] : await judge(chrome, pages, shipped), ...await judgeStats(chrome, shipped)];
 
 for (const [, line] of shippedDefects) console.log(`DEFECT ${line}`);
 
 let failed = shippedDefects.length > 0;
 
+/** Every check's plant: its file, its anchor there, what takes the anchor's place, the windows it must red at, and what judges it. */
+const plants = [
+  ...statsAlone ? [] : Object.entries(PLANTS).map(([check, plant]) => [check, ['css/mezzanine.css', ...plant], (sheet) => judge(chrome, pages, sheet)]),
+  ...Object.entries(statsPlants(PHONES)).map(([check, plant]) => [check, plant, (sheet, planted) => judgeStats(chrome, sheet, planted)]),
+];
+
 if (process.argv.includes('--selftest')) {
-  for (const [check, [anchor, replacement, windows = []]] of Object.entries(PLANTS)) {
-    if (shipped.split(anchor).length !== 2) {
-      console.log(`SELFTEST ${check}: the plant's anchor is not in the sheet exactly once — it would plant nothing`);
+  for (const [check, [file, anchor, replacement, windows = []], judged] of plants) {
+    const text = readFileSync(join(PUBLIC, file), 'utf8');
+
+    if (text.split(anchor).length !== 2) {
+      console.log(`SELFTEST ${check}: the plant's anchor is not in ${file} exactly once — it would plant nothing`);
       failed = true;
       continue;
     }
 
-    const caught = (await judge(chrome, pages, shipped.replace(anchor, replacement))).filter(([c]) => c === check);
+    const planted = text.replace(anchor, replacement);
+    const caught = (await (file.endsWith('.css') ? judged(planted) : judged(shipped, { [`/${file}`]: planted }))).filter(([c]) => c === check.split(' ')[0]);
     const missed = windows.filter(({ w, h }) => !caught.some(([, line]) => line.startsWith(`${w}x${h} `)));
     const bit = caught.length > 0 && missed.length === 0;
     console.log(`SELFTEST ${check}: ${bit ? `caught (${caught[0][1]})` : `NOT CAUGHT${missed.map(({ w, h }) => ` at ${w}x${h}`).join(',')}`}`);
@@ -623,5 +679,11 @@ if (process.argv.includes('--selftest')) {
   }
 }
 
-console.log(failed ? 'FAIL' : `PASS — ${RUNS.length} runs, the account menu for ${MENU_VIEWERS.length} viewers, the health line for ${HEALTH_VIEWERS.length} and the count of who needs a person, the bell and the nav for ${ATTENTION.viewers.length} at ${MENU_WIDTHS.length} widths, the wall screen in ${WALL_WINDOWS.length} windows${process.argv.includes('--selftest') ? `, ${Object.keys(PLANTS).length} plants caught` : ''}`);
+const passed = [
+  ...statsAlone ? [] : [`${RUNS.length} runs, the account menu for ${MENU_VIEWERS.length} viewers, the health line for ${HEALTH_VIEWERS.length} and the count of who needs a person, the bell and the nav for ${ATTENTION.viewers.length} at ${MENU_WIDTHS.length} widths, the wall screen in ${WALL_WINDOWS.length} windows`],
+  `the Stats page in ${PHONES.length} windows and at ${MENU_WIDTHS.length} widths`,
+  ...process.argv.includes('--selftest') ? [`${plants.length} plants caught`] : [],
+];
+
+console.log(failed ? 'FAIL' : `PASS — ${passed.join(', ')}`);
 process.exit(failed ? 1 : 0);
