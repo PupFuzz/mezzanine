@@ -5,16 +5,19 @@ namespace Tests\Feature\Floor;
 use Tests\TestCase;
 
 /**
- * **A waiting desk's pennant, on both floors** (`docs/design/FLOOR.md` § 5.1's *the pennant*, § 6.2 A7, § 10.6's *The desk,
- * re-laid*) — read through `desk-prop-probe.mjs`, which draws the shipped picture through the shipped painter and 3-D labels.
+ * **What a desk stands because of its seat, on both floors: a waiting desk's pennant, and the padlock of a desk stuck on its
+ * account** (`docs/design/FLOOR.md` § 5.1's *the pennant* and *the padlock*, § 6.2 A7, § 7.6, § 10.6's *The desk, re-laid*) — read through `desk-prop-probe.mjs`, which draws the shipped picture through the shipped painter and 3-D labels.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- * ⛔ IT WAVES WITH THE RAISED HAND AND NEVER ALONE. Its two frames alternate on A7's loop while the character sits there and
+ * ⛔ THE PENNANT WAVES WITH THE RAISED HAND AND NEVER ALONE. Its two frames alternate on A7's loop while the character sits there and
  * that loop runs; on an away desk, under reduced motion, on a desk whose treatment stops its loop, and with no character
  * tree loaded, it is its first frame throughout, on both floors. Beside one character the loaded tree could not draw, only
  * the 2-D painter is held to that.
  *
- * ⚠ WHAT A GREEN HERE IS NOT: that the picture reads as a pennant, or where the 3-D label falls on the screen.
+ * ⛔ THE PADLOCK IS FOR THE ERRORS § 7.6 GIVES TO THE ACCOUNT, AND NEVER MOVES. Every published `api_error_type` is a case:
+ * § 7.6's own list of them stands it and every other stands nothing.
+ *
+ * ⚠ WHAT A GREEN HERE IS NOT: that a picture reads as a pennant or a padlock, or where the 3-D label falls on the screen.
  */
 class ADeskPropIsDrawnTest extends TestCase
 {
@@ -26,7 +29,13 @@ class ADeskPropIsDrawnTest extends TestCase
 
     private const STILL = ['away', 'reduced', 'lagged', 'no characters'];
 
-    private const NONE = ['unconfirmed', 'working', 'stale'];
+    private const NONE = ['unconfirmed', 'working', 'stale', 'stuck: no type', 'stuck: a type unknown here', 'locked, unconfirmed', 'locked, stale'];
+
+    /** The padlock's cases beside one for each of § 7.6's account errors. */
+    private const LOCKED = ['locked, away', 'locked, reduced', 'locked, lagged', 'locked, no furniture', 'locked, no characters'];
+
+    /** What the padlock stands in front of: the sitter and its chair, on the desk — or F14's placeholder in their place. */
+    private const BEHIND_PADLOCK = ['chair', 'character', 'desk-sprite', 'placeholder'];
 
     /** @var array<string, mixed>|null the shipped tree's answer, read once */
     private static ?array $shipped = null;
@@ -37,7 +46,52 @@ class ADeskPropIsDrawnTest extends TestCase
         return $dir === null ? self::$shipped ??= $this->treeProbe(self::PROBE, 'the desk prop probe') : $this->treeProbe(self::PROBE, 'the desk prop probe', dirname($dir));
     }
 
-    /** @return list<string> every way what the floors show disagrees with the rule */
+    /** @return list<string> § 7.6's `api_error_type` members an account causes, as the document lists them */
+    private function accountErrors(): array
+    {
+        $doc = (string) file_get_contents(__DIR__.'/../../../../docs/design/FLOOR.md');
+
+        $this->assertSame(1, preg_match('/\*\*The account errors are (.+?)\.\*\*/s', $doc, $list), '§ 7.6 no longer lists the account errors');
+        preg_match_all('/`(\w+)`/', $list[1], $m);
+        $this->assertNotSame([], $m[1], "§ 7.6's list of account errors names none");
+
+        return $m[1];
+    }
+
+    /** @return list<string> every way the padlock the floors show disagrees with the rule */
+    private function padlockDefects(array $read): array
+    {
+        $defects = [];
+        $account = $this->accountErrors();
+
+        $this->assertSame([], array_diff($account, $read['types']), '§ 7.6 gives the account an error its table does not publish');
+
+        foreach ([...array_map(static fn (string $t): string => "stuck: {$t}", $account), ...self::LOCKED] as $case) {
+            if (array_column($read['cases'][$case]['props'], 'prop') !== ['padlock']) {
+                $defects[] = "[{$case}] a desk stuck on its account stands no padlock";
+
+                continue;
+            }
+
+            $defects = [...$defects, ...$this->stillDefects($case, $read['cases'][$case]), ...$this->hiddenDefects($case, $read['cases'][$case])];
+        }
+
+        foreach (array_diff($read['types'], $account) as $type) {
+            $defects = [...$defects, ...$this->noneDefects("stuck: {$type}", $read['cases']["stuck: {$type}"])];
+        }
+
+        return $defects;
+    }
+
+    /** @return list<string> */
+    private function noneDefects(string $case, array $c): array
+    {
+        return $c['props'] === [] && $c['two_d'][0] === null && $c['three_d'][0]['frame'] === null
+            ? []
+            : ["[{$case}] a desk with nothing to say stands a prop"];
+    }
+
+    /** @return list<string> every way what the floors show disagrees with the pennant's rule, or stands a prop for no reason */
     private function drawingDefects(array $read): array
     {
         $cases = $read['cases'];
@@ -52,11 +106,7 @@ class ADeskPropIsDrawnTest extends TestCase
         }
 
         foreach (self::NONE as $case) {
-            $c = $cases[$case];
-
-            if ($c['props'] !== [] || $c['two_d'][0] !== null || $c['three_d'][0]['frame'] !== null) {
-                $defects[] = "[{$case}] a desk whose agent does not wait, or cannot be confirmed, stands a pennant";
-            }
+            $defects = [...$defects, ...$this->noneDefects($case, $cases[$case])];
         }
 
         return $defects;
@@ -92,18 +142,18 @@ class ADeskPropIsDrawnTest extends TestCase
         return $frames === $turns || $frames === array_map(static fn (int $turn): int => 1 - $turn, $turns);
     }
 
-    /** @return list<string> how a still pennant's drawing departs from its first frame, at rest */
+    /** @return list<string> how a still prop's drawing departs from its first frame, at rest */
     private function stillDefects(string $case, array $c): array
     {
         $defects = [];
         $three = array_column($c['three_d'], 'frame');
 
         if (array_unique($c['two_d']) !== [0] || array_unique($three) !== [0]) {
-            $defects[] = "[{$case}] the pennant is not its still throughout: ".json_encode([$c['two_d'], $three]);
+            $defects[] = "[{$case}] the prop is not its still throughout: ".json_encode([$c['two_d'], $three]);
         }
 
         if (array_unique(array_column($c['three_d'], 'wait')) !== [null]) {
-            $defects[] = "[{$case}] a still 3-D pennant asks for another frame";
+            $defects[] = "[{$case}] a still 3-D prop asks for another frame";
         }
 
         return $defects;
@@ -112,23 +162,26 @@ class ADeskPropIsDrawnTest extends TestCase
     /** @return list<string> */
     private function hiddenDefects(string $case, array $c): array
     {
-        return $c['three_d'][0]['hidden'] === 'true' ? [] : ["[{$case}] the 3-D pennant is in the accessibility tree"];
+        return $c['three_d'][0]['hidden'] === 'true' ? [] : ["[{$case}] the 3-D prop is in the accessibility tree"];
     }
 
-    /** @return list<string> every element the pennant's rect meets on its own desk, an art element by the viewport it may draw in */
-    private function overlapDefects(array $read): array
+    /**
+     * @param  list<string>  $cases
+     * @param  list<string>  $behind  the kinds the prop may stand in front of
+     * @return list<string> every other element the prop's rect meets on its own desk, an art element by the viewport it may draw in
+     */
+    private function overlapDefects(array $read, array $cases, array $behind): array
     {
         $defects = [];
 
-        foreach ([...self::WAVES, ...self::STILL] as $case) {
+        foreach ($cases as $case) {
             $elements = $read['cases'][$case]['elements'];
             $props = array_values(array_filter($elements, static fn (array $e): bool => $e['kind'] === 'prop'));
-            $this->assertCount(1, $props, "[{$case}] the waiting desk stands no pennant to measure");
+            $this->assertCount(1, $props, "[{$case}] the desk stands no prop to measure");
 
             foreach ($elements as $e) {
-                // F14's placeholder stands in for the furniture, the pennant's own ground
-                if ($e['kind'] !== 'prop' && $e['kind'] !== 'placeholder' && $this->intersect($props[0], $e['overdraw'] ?? $e)) {
-                    $defects[] = "[{$case}] the pennant meets the desk's {$e['kind']}";
+                if ($e['kind'] !== 'prop' && ! in_array($e['kind'], $behind, true) && $this->intersect($props[0], $e['overdraw'] ?? $e)) {
+                    $defects[] = "[{$case}] the {$props[0]['prop']} meets the desk's {$e['kind']}";
                 }
             }
         }
@@ -143,31 +196,57 @@ class ADeskPropIsDrawnTest extends TestCase
 
     public function test_green_the_pennant_meets_nothing_else_on_its_desk(): void
     {
-        $this->assertSame([], $this->overlapDefects($this->read()));
+        // F14's placeholder stands in for the furniture, the pennant's own ground
+        $this->assertSame([], $this->overlapDefects($this->read(), [...self::WAVES, ...self::STILL], ['placeholder']));
     }
 
-    /** § 9 F14: with no drawing loaded the desk is drawn without its pennant, on both floors, and the asset is named. */
+    public function test_green_a_desk_stuck_on_its_account_stands_a_still_padlock_and_no_other_stall_does(): void
+    {
+        $this->assertSame([], $this->padlockDefects($this->read()));
+    }
+
+    public function test_green_the_padlock_stands_in_front_of_the_sitter_and_meets_no_fact(): void
+    {
+        $this->assertSame([], $this->overlapDefects($this->read(), self::LOCKED, self::BEHIND_PADLOCK));
+
+        $kinds = array_column($this->read()['cases']['locked, reduced']['elements'], 'kind');
+
+        $this->assertContains('character', $kinds);
+        $this->assertGreaterThan(array_search('character', $kinds, true), array_search('prop', $kinds, true), 'the padlock is painted behind the sitter');
+    }
+
+    /** § 9 F14: with no drawing loaded the desk is drawn without its prop, on both floors, and the asset is named. */
     public function test_green_a_missing_drawing_is_reported_and_costs_the_desk_nothing_else(): void
     {
-        $case = $this->read()['cases']['no drawings'];
+        foreach (['no drawings' => 'prop:pennant', 'locked, no drawings' => 'prop:padlock'] as $name => $asset) {
+            $case = $this->read()['cases'][$name];
 
-        $this->assertContains('prop:pennant', $case['failed']['two_d'], 'the 2-D painter names no missing drawing');
-        $this->assertContains('prop:pennant', $case['failed']['three_d'], 'the 3-D labels name no missing drawing');
-        $this->assertSame([null], array_values(array_unique($case['two_d'])));
-        $this->assertSame([null], array_values(array_unique(array_column($case['three_d'], 'frame'))));
+            $this->assertContains($asset, $case['failed']['two_d'], 'the 2-D painter names no missing drawing');
+            $this->assertContains($asset, $case['failed']['three_d'], 'the 3-D labels name no missing drawing');
+            $this->assertSame([null], array_values(array_unique($case['two_d'])));
+            $this->assertSame([null], array_values(array_unique(array_column($case['three_d'], 'frame'))));
+        }
     }
 
-    /** The pennant is the waiting state's colour, which a drawing behind an image cannot read from the page. */
-    public function test_green_its_cloth_is_the_waiting_colour(): void
+    /** The floor's strip names a padlock's missing drawing (§ 9 F14), which the scene lists as failed only for a desk that stands one. */
+    public function test_green_the_scene_names_the_padlocks_missing_drawing(): void
+    {
+        $this->assertSame(['prop:padlock'], $this->stuckScene(null, ['prop:padlock', 'prop:pennant'])['failed']);
+    }
+
+    /** Each prop is its state's colour, which a drawing behind an image cannot read from the page. */
+    public function test_green_each_prop_is_its_states_colour(): void
     {
         $css = (string) file_get_contents(__DIR__.'/../../../public/css/mezzanine.css');
+        $drawings = $this->read()['drawings'];
 
-        $this->assertSame(1, preg_match('/^\s*--state-blocked:\s*(#[0-9a-f]{6});/m', $css, $token), 'the sheet declares no `--state-blocked` colour');
-        $this->assertCount(2, $this->read()['drawings']);
-        $this->assertNotSame($this->read()['drawings'][0], $this->read()['drawings'][1], 'the two frames are one picture');
+        foreach (['pennant' => ['blocked', 2], 'padlock' => ['stalled', 1]] as $prop => [$state, $frames]) {
+            $this->assertSame(1, preg_match("/^\\s*--state-{$state}:\\s*(#[0-9a-f]{6});/m", $css, $token), "the sheet declares no `--state-{$state}` colour");
+            $this->assertCount($frames, array_unique($drawings[$prop]), "the {$prop} is not {$frames} pictures");
 
-        foreach ($this->read()['drawings'] as $i => $svg) {
-            $this->assertStringContainsString('fill="'.$token[1].'"', $svg, "frame {$i}'s cloth is not `--state-blocked`");
+            foreach ($drawings[$prop] as $i => $svg) {
+                $this->assertStringContainsString('fill="'.$token[1].'"', $svg, "the {$prop}'s frame {$i} is not `--state-{$state}`");
+            }
         }
     }
 
@@ -194,6 +273,33 @@ class ADeskPropIsDrawnTest extends TestCase
     public function test_red_a_pennant_laid_over_the_monitor(): void
     {
         $dir = $this->mutatedModules(['../floor/desk-layout.js', 'pennant: { x: frame.x + frame.w + 1,', 'pennant: { x: frame.x + frame.w - 1,']);
-        $this->assertStringContainsString("meets the desk's monitor-frame", implode("\n", $this->overlapDefects($this->read($dir))));
+        $this->assertStringContainsString("meets the desk's monitor-frame", implode("\n", $this->overlapDefects($this->read($dir), self::WAVES, ['placeholder'])));
+    }
+
+    /** The planted defects of the padlock's rule, each with the case it must be caught on. */
+    public function test_red_a_padlock_drawn_for_the_wrong_desks(): void
+    {
+        $model = '../desk/desk-render.js';
+
+        foreach ([
+            'every stall' => [[$model, ' && ACCOUNT_ERRORS.includes(seat.api_error_type)', ''], '[stuck: rate_limit]'],
+            'an account error left out' => [['../desk/state-words.js', "'billing_error', 'account_on_hold'", "'billing_error'"], '[stuck: account_on_hold]'],
+            'the character alone' => [['../floor/desk-layout.js', 'if (desk.account_stuck) {', 'if (desk.account_stuck && desk.character) {'], '[locked, away]'],
+        ] as $name => [$plant, $caught]) {
+            $this->assertStringContainsString($caught, implode("\n", $this->padlockDefects($this->read($this->mutatedModules($plant)))), $name);
+        }
+
+        foreach ([
+            'a seat the page cannot confirm' => ['account_stuck: !unconfirmed && ', 'account_stuck: ', '[locked, unconfirmed]'],
+            'a stall the seat has gone quiet over' => ['isStuck(seat) && ACCOUNT', 'ACCOUNT', '[locked, stale]'],
+        ] as $name => [$from, $to, $caught]) {
+            $this->assertStringContainsString($caught, implode("\n", $this->drawingDefects($this->read($this->mutatedModules([$model, $from, $to])))), $name);
+        }
+    }
+
+    public function test_red_a_padlock_laid_over_the_monitor(): void
+    {
+        $dir = $this->mutatedModules(['../floor/desk-layout.js', "'act-prop': { x: frame.x - ACT_PROP - 1,", "'act-prop': { x: frame.x - ACT_PROP + 1,"]);
+        $this->assertStringContainsString("the padlock meets the desk's monitor-frame", implode("\n", $this->overlapDefects($this->read($dir), self::LOCKED, self::BEHIND_PADLOCK)));
     }
 }

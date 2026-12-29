@@ -607,8 +607,8 @@ export function floorWorld(scene) {
             labels.push(Object.freeze({ key: d.key, kind: 'bubble', anchor: beside(PIN.stand), model: d.bubble }));
         }
 
-        // What stands on the desk because of its seat (the pennant), at the desk's corner toward the room and at the
-        // monitor's height, so it is in sight from every side the camera orbits to.
+        // What stands on the desk because of its seat, over its own place along the desk — the desk's corner for one drawn past
+        // it (the pennant) — on the edge toward the room and at the monitor's height, clear of the nameplate under it.
         for (const e of of('prop')) {
             labels.push(Object.freeze({
                 key: d.key,
@@ -616,7 +616,7 @@ export function floorWorld(scene) {
                 prop: e.prop,
                 asset: e.asset,
                 animation: e.animation,
-                anchor: Object.freeze({ x: plan.x + plan.w, depth: d.depth_y, height: MONITOR_TOP / SCALE, beside: null, pin: PIN.centre }),
+                anchor: Object.freeze({ x: Math.min(e.x + e.w / 2, plan.x + plan.w), depth: d.depth_y, height: MONITOR_TOP / SCALE, beside: null, pin: PIN.centre }),
             }));
         }
     }

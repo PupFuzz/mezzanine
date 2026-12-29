@@ -453,6 +453,10 @@ export function buildScene(frame, input) {
             used.add(propAsset('pennant'));
         }
 
+        if (desk.account_stuck) {
+            used.add(propAsset('padlock'));
+        }
+
         if (set !== null) {
             used.add(set);
         }

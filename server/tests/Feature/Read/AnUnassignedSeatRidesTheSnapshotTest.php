@@ -108,7 +108,7 @@ class AnUnassignedSeatRidesTheSnapshotTest extends TestCase
         $this->issue();
 
         $this->assertNotContains(SeatIdentity::UNASSIGNED, FloorInventory::renderedInstalls());
-        $this->assertNotContains(SeatIdentity::UNASSIGNED, array_column(FloorInventory::rows(), 'install_id'));
+        $this->assertNotContains(SeatIdentity::UNASSIGNED, array_column(FloorInventory::rows(Layouts::layout()), 'install_id'));
 
         $this->actingAs(User::factory()->twoFactorConfirmed()->create())
             ->post(route('admin.floors.store'), ['install_id' => SeatIdentity::UNASSIGNED, 'map' => FloorMapFixture::valid()])

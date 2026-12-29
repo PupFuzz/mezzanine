@@ -206,7 +206,8 @@ export function floorTransients({ group }) {
                     placeBird(d, p);
 
                     if (fx.frames > 0) {
-                        sooner(t < (fx.wait_frames + fx.span_frames) * fx.frame_interval_ms ? 0 : null);
+                        // `span_frames` is the whole moving form, a wait for the ledge included (`in-flight.js`)
+                        sooner(t < fx.span_frames * fx.frame_interval_ms ? 0 : null);
                     } else if (p !== null) {
                         // the still envelope: drawn until the moving form's duration ends, then gone
                         sooner(fx.still_frames * fx.frame_interval_ms - t);

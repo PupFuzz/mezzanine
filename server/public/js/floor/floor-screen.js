@@ -257,6 +257,9 @@ export class FloorScreen {
     /** The timer that ends the next walk in flight with a paint-only refresh, or `null`. */
     #walkTimer = null;
 
+    /** The instant `#walkTimer` is set for, on the page's clock. */
+    #walkDue = 0;
+
     /**
      * What the break pass reads of the last scene a render or a walk's end built (`#breaksOf()`), or `null` before one:
      * the corners with every walker and its hold, which move with a render and never with an age.
@@ -897,15 +900,19 @@ export class FloorScreen {
         const ms = ends.length === 0 ? null : Math.min(...ends);
 
         if (ms !== null) {
-            this.#walkTimer = timers.after(ms, () => {
-                this.#walkTimer = null;
+            this.#walkDue = now + ms;
+            this.#walkTimer = timers.after(ms, () => this.#paintDue());
+        }
+    }
 
-                const frame = this.walkEnded();
+    /** The refresh the timer was set for, painted: the pending timer is spent, and `walkEnded()` sets the next. */
+    #paintDue() {
+        this.#walkTimer = null;
 
-                if (frame !== null) {
-                    this.#onRefresh?.(frame);
-                }
-            });
+        const frame = this.walkEnded();
+
+        if (frame !== null) {
+            this.#onRefresh?.(frame);
         }
     }
 
@@ -961,11 +968,26 @@ export class FloorScreen {
     /**
      * The 1 s tick's step: the break pass at the browser's instant, over what the last scene built left it. The page calls
      * it before it asks for `sceneView()`, which draws what this has moved.
+     *
+     * A browser can run the tick before a timer that is already due. The break pass sets the timer again for what is still
+     * to come, which would drop the due refresh and leave the ended effect drawn, so the tick paints it here instead; that
+     * refresh runs the break pass itself.
      */
     advance() {
-        if (this.#breaks !== null) {
-            this.#advanceBreaks(this.#clock.now());
+        if (this.#breaks === null) {
+            return;
         }
+
+        const now = this.#clock.now();
+
+        if (this.#walkTimer !== null && now >= this.#walkDue) {
+            this.#options.timers.cancel(this.#walkTimer);
+            this.#paintDue();
+
+            return;
+        }
+
+        this.#advanceBreaks(now);
     }
 
     /**

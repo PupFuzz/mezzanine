@@ -427,6 +427,11 @@ function longestRun(points, start, width, measure, role) {
 /** The pennant's width (§ 10.6): the strip between the monitor's frame and the side table is 14 px. */
 const PENNANT_W = 12;
 
+/** The side of the square an act prop is drawn in (§ 10.6): the gap between the desk props and the monitor's frame is 28 px. */
+const ACT_PROP = 26;
+/** How far down the desk's top an act prop's foot stands. */
+const ACT_PROP_FOOT = 8;
+
 /**
  * THE DESK's RECT TABLE — § 2.2's, derived from the box (`resources/floor/furniture-box.js`'s one
  * declaration): every element's rect relative to the box's top-left — the art from the desk's slab, the
@@ -487,6 +492,9 @@ export function deskRects(box, character) {
         // The free strip between the monitor's frame and the side table, a pixel clear of each: as tall as the monitor and
         // standing where it stands, at the desk's right end (§ 10.6).
         pennant: { x: frame.x + frame.w + 1, y: frame.y, w: PENNANT_W, h: frame.h },
+        // The gap between the desk props and the monitor's frame, a pixel clear of each, in front of the sitter: its foot is
+        // `ACT_PROP_FOOT` down the desk's top, where the mug stands, so it hides less of a low face (§ 10.6).
+        'act-prop': { x: frame.x - ACT_PROP - 1, y: slab + ACT_PROP_FOOT - ACT_PROP, w: ACT_PROP, h: ACT_PROP },
         monitor: screen,
         'monitor-text': { x: screen.x + SCREEN_INSET, y: screen.y + SCREEN_INSET, w: screen.w - 2 * SCREEN_INSET, h: screen.h - 2 * SCREEN_INSET },
         chip: { x: mid, y: H - 16, w: CHIP_MAX_W, h: 14 },
@@ -922,6 +930,8 @@ export const DRAWN_MEMBERS = Object.freeze({
     unconfirmed: ['chip'],
     // § 5.1: the pennant a waiting desk stands.
     asking: ['prop'],
+    // § 5.1: the padlock a desk stuck on its account stands.
+    account_stuck: ['prop'],
 });
 
 /**
@@ -965,7 +975,7 @@ export const NOT_DRAWN_MEMBERS = Object.freeze({
 /**
  * One desk's elements, relative to its box's top-left, in § 2.2's layer order (bottom first): the
  * painter draws them in this order — the art pass first (the chair, the character, the desk, the
- * monitor's frame, the desk props, the side table, the pennant), then every fact (FLOOR.md § 10.6's rule 2) — so a
+ * monitor's frame, the desk props, the side table, the pennant or the padlock), then every fact (FLOOR.md § 10.6's rule 2) — so a
  * `fold_lag` desk's faded art (§ 7.4, `FOLD_LAG_OPACITY`) is all under the facts, which keep full opacity.
  *
  * @param {object} desk one desk model (`desk/desk-render.js`'s `deskModel()`)
@@ -1110,6 +1120,11 @@ export function deskLayout(desk, ctx) {
             asset: propAsset('pennant'),
             animation: elements.some((e) => e.kind === 'character') ? desk.held : null,
         });
+    }
+
+    // § 5.1's padlock, on the pennant's terms: the seat's and not the character's. It is one drawing and never moves.
+    if (desk.account_stuck) {
+        rect('prop', 'account_stuck', R['act-prop'], { prop: 'padlock', asset: propAsset('padlock'), animation: null });
     }
 
     // card#11468: the facts plate goes HERE — after every art element (§ 10.6's rule 2: it is a fact element, the
