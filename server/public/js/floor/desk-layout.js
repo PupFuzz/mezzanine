@@ -48,6 +48,7 @@
 
 import { BUBBLE_SLOTS, TRUNCATION_MARK } from '../desk/task-bubble.js';
 import { GLANCE_BADGE } from '../desk/state-words.js';
+import { propOfAct } from '../desk/work-act.js';
 import { ART_W, deskSlab, monitorFrame } from './desk-geometry.js';
 import { keyOf } from '../wire/seat-key.js';
 
@@ -940,6 +941,8 @@ export const DRAWN_MEMBERS = Object.freeze({
     account_stuck: ['prop'],
     // § 5.1: the in-tray, as full as the agent's context.
     in_tray: ['prop'],
+    // § 6.9: the prop of what a working character is seen doing.
+    act: ['prop'],
 });
 
 /**
@@ -983,7 +986,7 @@ export const NOT_DRAWN_MEMBERS = Object.freeze({
 /**
  * One desk's elements, relative to its box's top-left, in § 2.2's layer order (bottom first): the
  * painter draws them in this order — the art pass first (the chair, the character, the desk, the
- * monitor's frame, the desk props, the side table, the pennant or the padlock, the in-tray), then every fact (FLOOR.md § 10.6's rule 2) — so a
+ * monitor's frame, the desk props, the side table, the pennant, the padlock or a work act's prop, the in-tray), then every fact (FLOOR.md § 10.6's rule 2) — so a
  * `fold_lag` desk's faded art (§ 7.4, `FOLD_LAG_OPACITY`) is all under the facts, which keep full opacity.
  *
  * @param {object} desk one desk model (`desk/desk-render.js`'s `deskModel()`)
@@ -1119,20 +1122,30 @@ export function deskLayout(desk, ctx) {
         });
     }
 
+    // What a prop that moves with the character beside it is drawn on: that character's held loop, and with none drawn, still.
+    const beside = elements.some((e) => e.kind === 'character') ? desk.held : null;
+
     // § 5.1's pennant, over the furniture or its placeholder alike: it stands because the seat waits on a person, so a desk
-    // whose character is away stands it too. It waves on the held loop of the character drawn beside it, and with none drawn
-    // it is still.
+    // whose character is away stands it too.
     if (desk.asking) {
         rect('prop', 'asking', R.pennant, {
             prop: 'pennant',
             asset: propAsset('pennant'),
-            animation: elements.some((e) => e.kind === 'character') ? desk.held : null,
+            animation: beside,
         });
     }
 
     // § 5.1's padlock, on the pennant's terms: the seat's and not the character's. It is one drawing and never moves.
     if (desk.account_stuck) {
         rect('prop', 'account_stuck', R['act-prop'], { prop: 'padlock', asset: propAsset('padlock'), animation: null });
+    }
+
+    // § 6.9's act, in the slot a stuck desk's padlock takes: only a working desk has one. The slot is laid for an act with no
+    // prop too, so a prop that comes or goes at a dwell's end leaves every other element at its own index.
+    if (desk.act !== null) {
+        const prop = propOfAct(desk.act);
+
+        rect('prop', 'act', R['act-prop'], { prop, asset: prop === null ? null : propAsset(prop), animation: beside });
     }
 
     // § 5.1's in-tray: the gauge's, so it stands wherever the gauge is drawn. Each level is one drawing and never moves.

@@ -203,12 +203,18 @@ const flagN = (m) => m.unrecognised.length + badgeOrder(m).length - Math.min(BAD
 
 const internsMore = (m) => (m.side_table.more ?? 0) + Math.max(0, m.side_table.stools.length - INTERN_CAP);
 const art = (v) => !v.placeholder;
-/** § 5.1's desk props, in paint order: a desk is waiting or stuck on its account, never both, and the in-tray stands wherever the gauge is drawn. */
-const propsOf = (m) => [m.asking ? 'pennant' : m.account_stuck ? 'padlock' : null, m.gauge.reported ? `tray-${m.in_tray}` : null].filter((prop) => prop !== null);
+/** § 6.9's acts with nothing on the desk: leaning back is the whole of one, and typing of the other. */
+const BARE = ['think', 'work'];
+/** § 5.1's pennant and padlock and § 6.9's act: a desk is waiting, stuck on its account or at work, never two of them. */
+const propOf = (m) => (m.asking ? 'pennant' : m.account_stuck ? 'padlock' : BARE.includes(m.act) ? null : m.act);
+/** Every prop the desk stands, in paint order: that one, and § 5.1's in-tray wherever the gauge is drawn. */
+const propsOf = (m) => [propOf(m), m.gauge.reported ? `tray-${m.in_tray}` : null].filter((prop) => prop !== null);
+/** The art pass's `prop` elements: an act's slot is laid whether or not the act has a prop. */
+const propSlots = (m) => [...(propOf(m) !== null || m.act !== null ? ['prop'] : []), ...(m.gauge.reported ? ['prop'] : [])];
 /** § 7.4's fade (card#12346): the art pass a `fold_lag` desk draws faded — § 10.6's art kinds, or F14's placeholder and the character it leaves. */
 const fadedArt = (m, v) => (art(v)
-    ? ['chair', ...(m.character ? ['character'] : []), 'desk-sprite', 'monitor-frame', 'desk-props', 'side-table', ...propsOf(m).map(() => 'prop')]
-    : ['placeholder', ...(m.character ? ['character'] : []), ...propsOf(m).map(() => 'prop')]).join(' ');
+    ? ['chair', ...(m.character ? ['character'] : []), 'desk-sprite', 'monitor-frame', 'desk-props', 'side-table', ...propSlots(m)]
+    : ['placeholder', ...(m.character ? ['character'] : []), ...propSlots(m)]).join(' ');
 
 export const EXPECTED = [
     { kind: 'placeholder', when: (m, v) => v.placeholder, value: () => 'present', ruling: '§ 9 F14 — the placeholder stands in for the furniture\'s images only (spec)' },
@@ -223,8 +229,8 @@ export const EXPECTED = [
     { kind: 'desk-sprite', when: (m, v) => art(v), value: () => 'present', ruling: 'furniture — the desk itself (§ 10.4)' },
     { kind: 'monitor-frame', when: (m, v) => art(v), value: () => 'present', ruling: '§ 10.6 — the monitor\'s frame, the art round the screen' },
     { kind: 'desk-props', when: (m, v) => art(v), value: () => 'present', ruling: '§ 10.6 — the desk props, the desk\'s left third' },
-    { kind: 'prop', when: (m) => propsOf(m).length > 0, value: propsOf, ruling: '§ 5.1 — the pennant a waiting desk stands, or the padlock of one stuck on its account; the in-tray at the gauge\'s level' },
-    { kind: 'prop.motion', when: (m) => propsOf(m).length > 0, value: (m) => propsOf(m).map((prop) => (prop === 'pennant' && m.character && m.held?.motion === true ? 'moving' : 'still')), ruling: '§ 6.2 A7 — the pennant waves with the raised hand, and the padlock and the in-tray never move' },
+    { kind: 'prop', when: (m) => propsOf(m).length > 0, value: propsOf, ruling: '§ 5.1 — the pennant a waiting desk stands, or the padlock of one stuck on its account; § 6.9 — the prop of what a working one is doing; § 5.1 — the in-tray at the gauge\'s level' },
+    { kind: 'prop.motion', when: (m) => propsOf(m).length > 0, value: (m) => propsOf(m).map((prop) => (prop === propOf(m) && !m.account_stuck && m.character && m.held?.motion === true ? 'moving' : 'still')), ruling: '§ 6.2 A7 — the pennant waves with the raised hand, and the padlock and the in-tray never move; § 6.9 — an act\'s prop moves with the character at work' },
     { kind: 'monitor.lit', when: () => true, value: (m) => m.monitor.lit, ruling: 'Q1 (B) — the monitor; § 7.1 — disabled\'s monitor is off' },
     {
         kind: 'monitor-text',
@@ -296,8 +302,10 @@ function adapt(desk, m) {
                 add('side-table', e.seats);
                 break;
             case 'prop':
-                add('prop', e.prop);
-                add('prop.motion', e.animation?.motion === true ? 'moving' : 'still');
+                if (e.prop !== null) {
+                    add('prop', e.prop);
+                    add('prop.motion', e.animation?.motion === true ? 'moving' : 'still');
+                }
                 break;
             case 'desk-sprite':
             case 'plate':

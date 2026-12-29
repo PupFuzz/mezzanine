@@ -39,6 +39,7 @@ import { daylight } from './window-light.js';
 import { deskSlabs, floorCell, restroomDoorGeometry, standingAgainst, wallBodies, wallKeys } from './floor-walls.js';
 import { BUBBLE_MAX_W, BUBBLE_PAD, BUBBLE_TITLE_LINES, LINE, SEAT_FACING, bubbleSeat, characterCentre, cloudOutline, deskAnchor, deskLayout, characterAsset, deskRects, fit, furnitureAsset, propAsset, stoolSlots, trailCircles, trailFoot, trayProp, union, wrap } from './desk-layout.js';
 import { bubbleLayout, headlineLines, linesUnder } from '../desk/task-bubble.js';
+import { propOfAct } from '../desk/work-act.js';
 import { spotsNear } from './route.js';
 import { tileRegions } from './tile-regions.js';
 import { perchPoint } from './bird.js';
@@ -460,6 +461,12 @@ export function buildScene(frame, input) {
 
         if (desk.in_tray !== null) {
             used.add(propAsset(trayProp(desk.in_tray)));
+        }
+
+        const prop = propOfAct(desk.act);
+
+        if (prop !== null) {
+            used.add(propAsset(prop));
         }
 
         if (set !== null) {
