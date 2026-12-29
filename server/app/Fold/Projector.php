@@ -281,7 +281,8 @@ class Projector
         // to the new session — so the reporter CARRIES its open dispatch call and names it here. Those
         // calls are the seat's still-running interns, not orphans of this session: the close below
         // leaves them open, and they close on their own `tool.end` under the new session or at the
-        // 60-minute dispatch ceiling. Absent (an older reporter) reads as nothing carried.
+        // dispatch ceiling, 60 minutes after the last command their helper started. Absent (an older
+        // reporter) reads as nothing carried.
         $raw = Wire::field($e->data, 'carried_call_ids');
         $carried = is_array($raw) ? array_values(array_filter($raw, [Wire::class, 'isUlid'])) : [];
 
@@ -650,13 +651,30 @@ class Projector
 
         $open['is_dispatch'] = in_array($open['tool_name'], self::DISPATCH_TOOLS, true);
 
-        // § 4.7's MATERIALIZED due-time, written onto the row when the fact opens — so the sweeper
-        // is one indexed range scan, and so that changing the constant later does not retroactively
-        // rewrite history. Measured from `received_at`: a timeout is a statement about how long WE
-        // have waited, and a +10-minute skewed seat's calls must not expire on arrival.
+        // § 4.7's MATERIALIZED due-time, written onto the row by the fold — so the sweeper is one
+        // indexed range scan, and so that changing the constant later does not retroactively
+        // rewrite history. An ordinary call keeps the one written here; a dispatch's is renewed below,
+        // by each command its helper starts. Measured from `received_at`: a timeout is a statement
+        // about how long WE have waited, and a +10-minute skewed seat's calls must not expire on
+        // arrival.
         $open['orphan_due_at'] = Clock::fromMs(
             Clock::toMs($e->receivedAt) + ($open['is_dispatch'] ? self::ORPHAN_DISPATCH_MS : self::ORPHAN_ORDINARY_MS)
         );
+
+        // A helper's command names the dispatch call it runs under, and its start is the one signal
+        // every working helper sends: it renews that dispatch's ceiling, which therefore measures
+        // silence (§ 4.7). A closed call keeps its ceiling, because the Stats read it as the instant
+        // the floor dropped the helper. A ceiling that had passed when this event was RECEIVED is not
+        // renewed: the sweep closes such a call and writes no event, so a rebuild finds the call open
+        // here and must leave it the ceiling it was closed at (§ 6.6).
+        if ($open['parent_call_id'] !== null) {
+            DB::table('calls')
+                ->where('seat_ref', $e->seatRef)
+                ->where('call_id', $open['parent_call_id'])
+                ->whereNull('closed_at')
+                ->where('orphan_due_at', '>', $e->receivedAt)
+                ->update(['orphan_due_at' => Clock::fromMs(Clock::toMs($e->receivedAt) + self::ORPHAN_DISPATCH_MS)]);
+        }
 
         if ($call === null) {
             DB::table('calls')->insert($open + [

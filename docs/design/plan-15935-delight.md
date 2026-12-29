@@ -284,14 +284,15 @@ What the desk shows while helpers are out:
 | the last helper returns and the agent thinks | `open_calls == 0`, `open_turn` | row 5: it leans back at once; the folder stands still for what is left of its dwell, then goes |
 | a helper's command waits for a person's permission | `render_state` is `blocked`: the reporter opens the request for the session, whichever agent's command raised it (`openAttention()` in `fleet-reporter/fleet-reporter.js` reads no agent) | row 2: the pennant, and no prop — **until any other command of that session finishes** (the next row) |
 | a second helper's command finishes while the first still waits for permission | the request is resolved and `render_state` returns to `working` | **row 14 over a command that is waiting for a person, and no pennant.** This is the early clearing recorded on card#16008, and its fix lives there ([§ 4.6](#46-the-waiting-signal)) |
-| a dispatch has run for more than 60 minutes and its helper is between commands | the server closed the dispatch call at its ceiling, so `open_calls` is 0 and `subagents_open` no longer counts the helper | row 5 if the agent's turn is open: it leans back. If the turn has ended the seat is `unknown` (row 3). The next helper command brings row 14 back |
+| a helper with no open dispatch call is between commands: the server let it go after 60 minutes of silence or 15 out of contact, a reporter restart closed its call, or it was never bound to one | no dispatch call is open, so `open_calls` is 0 and `subagents_open` no longer counts the helper | row 5 if the agent's turn is open: it leans back. If the turn has ended the seat is `unknown` (row 3). The next helper command brings row 14 back |
 
 Notes that make the table one answer rather than several:
 
-- **A helper's open call is enough for row 14, with `subagents_open` at 0.** The server closes a
-  dispatch call 60 minutes after it opened (`ORPHAN_DISPATCH_MS` in `server/app/Fold/Projector.php`; the
-  sweep's `orphanCloses()`), while the helper it launched works on. On the seat of the second sample
-  ([§ 13](#how-often-an-act-shows)) 52 of 450 dispatches ran longer
+- **A helper's open call is enough for row 14, with `subagents_open` at 0.** The server closes the
+  dispatch call of a helper that has started no command for 60 minutes (`ORPHAN_DISPATCH_MS` in
+  `server/app/Fold/Projector.php`; the sweep's `orphanCloses()`), or whose agent was out of contact for 15, and the
+  helper may work on. The second sample ([§ 13](#how-often-an-act-shows)) was taken before card#16106, when the 60
+  minutes ran from the dispatch's open: 52 of 450 dispatches ran longer
   than that, and in 21316 of 63614 moments with a helper's command open no dispatch call was open. An open call
   carrying a helper's label is itself the delivered fact that a helper is at work.
 - **The bubble speaks the main agent's `step`** — often *Last: …* — while the folder says it is waiting. Both are right.
@@ -731,7 +732,7 @@ board never says *all quiet*, for the plaque's own reason (`FLOOR.md § 4.1`'s a
 | Since this board opened | this client's own applied deltas | *since 09:12: 7 turns finished · 3 arrivals · 1 departure* | always, once one is counted |
 
 - **The longest-running note is worded by the tool.** The server closes an ordinary open call 15 minutes
-  after its start was received and a dispatch after 60 (`FLEET-STATE.md § 4.6`'s table). An ordinary command
+  after its start was received and a dispatch after 60 with no command from its helper (`FLEET-STATE.md § 4.6`'s table). An ordinary command
   can therefore never read more than 15 minutes; anything longer is a helper, and the note says *helper*.
 - The last note is the client's own narration (`FLOOR.md § 5.5`): a count of deltas **this page** applied
   (the finish burst's condition, [§ 4.7](#47-a-turn-finishes--the-burst-a27); A1's and A2's
@@ -1079,7 +1080,7 @@ text: they already print the step.
 | The prop, drawn in front of the sitter, hides the character's body | the same screenshot, per species size |
 | The bubble says the agent's last command while the folder says it waits | by design ([§ 4.1](#41-the-act-table)); the first real screenshot |
 | A command waiting for a person is drawn as busy: with two commands open in a session, one finishing clears `blocked` while the other still waits, the pennant drops and row 14 can show a moving folder | not caught by anything in this plan. The route and the code are in [§ 4.6](#46-the-waiting-signal); the fix is card#16008's, in the reporter and the fold. Until it lands every waiting signal here under-reports in that case |
-| A helper that outlives its dispatch call's 60 minutes flickers between row 14 and a leaning-back or `unknown` desk in the gaps between its commands | the second sample counts it: 21316 of 63614 helper-command moments had no dispatch open. Seen on a real floor in the first screenshot of a long-running helper. The bound is the server's; the desk draws what it is given |
+| A helper at work with no open dispatch call (let go after an hour of silence or while its agent was out of contact, closed by a reporter restart, or never bound) flickers between row 14 and a leaning-back or `unknown` desk in the gaps between its commands | the second sample, taken before card#16106 renewed the ceiling of a working helper, counts it: 21316 of 63614 helper-command moments had no dispatch open. Seen on a real floor in the first screenshot of a long-running helper. The bound is the server's; the desk draws what it is given |
 | Row 14 is drawn over an agent that is not waiting: helpers run in the background, a person prompts, and the agent is writing its reply with a call still open, so row 5 cannot match | the second sample: the main turn was open in 5009 of 70370 waiting moments, which is this case and an agent waiting inside a foreground dispatch together. The wire does not separate them; the `watching` face is then wrong for the first |
 | A kept prop disagrees with the bubble long enough to confuse |
 | A reporter that sends no `step` at all | an open call of its own still draws its act, from `action`; with none, row 14 or 15; nothing breaks |
@@ -1259,15 +1260,15 @@ Read plainly:
 - **There is almost no variety.** A prop for the helper's command would be the terminal card in 63221 of 63614 such
   moments. Helpers on this seat start a `Bash` command 16772 times in 18193, and a `Bash` command stays open
   far longer than a `Read`. No helper on this seat called `Grep` or `Glob` in the eight days.
-- **Helpers outlive their dispatch call.** 52 of 450 dispatches ran past the 60 minutes at which the server
-  closes one, and a third of the helper-command moments (21316 of 63614) had no dispatch open. Row 14 keeps
+- **Helpers outlived their dispatch call.** 52 of 450 dispatches ran past the 60 minutes from their open at which the
+  server closed one until card#16106, and a third of the helper-command moments (21316 of 63614) had no dispatch open. Row 14 keeps
   showing there because it reads the helper's call ([§ 4.1](#41-the-act-table), the case table).
 - **The agent's own turn was open in 5009 of the 70370 waiting moments.** The other moments are helpers
   running after the agent's turn ended.
 
 **What this sample is not.** It is one seat, the one this plan was written on, whose helpers are given few
 tools besides the shell. It is the reporter's view and not the fold's: a close is taken from `tool.end`, and
-a call with none is closed at the server's own ceilings (15 minutes, 60 for a dispatch; 107 calls). It knows
+a call with none is closed at the server's own ceilings as they were before card#16106 (15 minutes, 60 from the open for a dispatch; 107 calls). It knows
 no `render_state`, so moments the seat spent `blocked` are counted as waiting. `own_command_open` is any
 command of the agent's own, which is a little wider than rows 6 to 13.
 
@@ -1538,9 +1539,9 @@ empty folder (it errors).
   resolves on any `tool.end` of the session, and an open request outranks `working`
   (`openAttention()`, `grantOnClose()`; `Projector::resolveOnSeatActivity()`; `Derivation::activity()`).
   No such wait was watched on a real seat.
-- What a desk looks like across the gaps of a helper that has outlived its dispatch call's 60 minutes. That
+- What a desk looks like across the gaps of a helper with no open dispatch call. That
   a dispatch launched in the background stays open until its helper stops was read (the reporter's
-  `asyncLaunch()` branch in its `PostToolUse` handling), and so was the server's 60-minute close; the
+  `asyncLaunch()` branch in its `PostToolUse` handling), and so was the server's 60-minute close, as it was before card#16106; the
   second sample counts how often a helper outlasts it, on one seat.
 
 - The mockup was checked to be self-contained (no script, no external reference), each inline SVG parses as

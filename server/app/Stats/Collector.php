@@ -28,9 +28,11 @@ final class Collector
     public const HOUR_MS = 3_600_000;
 
     /**
-     * How far before a stretch its sources reach: a helper still running at its start opened at most one
-     * dispatch ceiling earlier, and the early close that ended it can be as old. The purge keeps this much
-     * behind the collected position (`App\Sweep\Purge`).
+     * How far before a stretch its sources reach: the early close (`offline_quiesce`) of a helper whose
+     * ceiling is still to come when the stretch starts. The sweep writes that close after the helper's last
+     * command, and a closed call's ceiling is not renewed, so outside a rebuild (FLEET-STATE.md § 6.7) the
+     * ceiling is less than one dispatch ceiling after the close. The purge keeps this much behind the
+     * collected position (`App\Sweep\Purge`).
      */
     public const LOOKBACK_MS = Projector::ORPHAN_DISPATCH_MS;
 

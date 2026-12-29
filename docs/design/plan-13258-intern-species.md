@@ -77,7 +77,7 @@ live population figures are **unverified here**, and § 0.3 gives the queries th
   jobs, each an `UPDATE` on `calls` that writes no event — the orphan close (`server/app/Sweep/Sweep.php:295–335`)
   and `quiesce()` (`Sweep.php:480`), which closes every open call of a seat gone offline. `leavingLive()` closes
   sessions, not calls (corrected at S1's build; the design's first revisions listed it). The orphan due time is
-  materialised at open (`Projector.php:638–642`, 60 min for a dispatch).
+  materialised by the fold (`Projector::toolStart()`: 60 min for a dispatch, renewed by each command its helper starts).
 - The client: `server/public/js/desk/desk-render.js:255–275` `sideTable()` maps `subagents[]` to stools (`call_id,
   slot, activity, label, type, started_at`); `floor/desk-layout.js:1184` puts `seat_species: desk.species` on each
   stool element and `:1284` keys the intern `seat~<call_id>`; `floor/scene.js:1773–1774` and `:2817–2824` carry
@@ -410,9 +410,10 @@ replay's snapshot, for a call whose spawn is already gone from the log. The new 
 replay leaves the call open — until a close in the log replays, or the next sweep closes it (behaviour (a) below).
 Not defended with a margin: the route
 needs a late `tool.start`, a purge in the gap, and a rebuild in the gap, and its worst outcome is one sweep
-cadence of a body that may differ from the one the intern wore. No open
-intern loses its row: an open dispatch call is never 14 days old (the orphan ceiling is 60 min,
-`Projector::ORPHAN_DISPATCH_MS`, and the sweeper closes it). **The first draft's rule — purge a row whose `calls`
+cadence of a body that may differ from the one the intern wore. An open
+intern loses its row only when it has been at work for 14 days: the orphan ceiling (`Projector::ORPHAN_DISPATCH_MS`) is
+60 minutes of silence and bounds no helper's age, and the longest measured ran 871 minutes. Past 14 days the row is
+purged while the intern is drawn, and a rebuild then makes no row for it, its `tool.start` being purged too. **The first draft's rule — purge a row whose `calls`
 row is gone — was wrong**: `mezzanine:rebuild --since` drops the seat's calls before `since` while their events
 remain, the anti-join then drops their rows, and a later full rebuild replays those `tool.start`s and allocates
 afresh — a body change the design exists to prevent; and it fit neither `PLAN`'s one shape nor the backlog

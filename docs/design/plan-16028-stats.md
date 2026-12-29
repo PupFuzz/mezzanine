@@ -138,11 +138,11 @@ repair of the same stretch give the same rows while the fold keeps up. The count
 stated in § 13.
 *What it means in practice, stated:*
 
-- **A helper that runs past 60 minutes without a stop event reads as gone from the 60-minute
-  mark**, because the server drops it from the floor then (§ 5.2). If its agent's own turn has
-  ended, the agent reads *finished* or *unsure* from that mark too. Dropping a working helper is a
-  defect of the floor, and it has its own card, card#16106. When that is fixed the stats follow with
-  no change here.
+- **A helper that sends nothing for 60 minutes reads as gone from the 60-minute mark of its
+  silence**, because the server drops it from the floor then (§ 5.2). If its agent's own turn has
+  ended, the agent reads *finished* or *unsure* from that mark too. Until card#16106 the 60 minutes
+  ran from the helper's start, so figures collected before it count a helper for at most its first
+  hour; they stay as recorded, and the page says so (§ 10.2).
 - **Only the counts survive a delay.** When an agent's reports are delayed (its machine was cut
   off), the counts land in the bucket the reports arrive in, which carries `late_events` and is
   marked on the page: *reports arrived late — the counts include earlier work*. The stretch itself
@@ -257,7 +257,7 @@ Each bound is for an hour, and a five-minute bucket holds no more. There is no d
 | `helpers_started`, `turns`, `turns_errored`, `tool_calls`, `tool_calls_failed`, `asks`, `asks_answered`, `compactions`, `sessions_started`, `late_events` | 4 | 40,000: an event adds at most one to each |
 | `n` of a breakdown (§ 4.4) | 4 | 40,000: an event adds one, to one label |
 | `collected_ms` of `stats_coverage_5m` | 4 | 300,000: the bucket's own length; it has no hourly table |
-| `helper_ms`, and `ms` of a breakdown | 8 | about 2.9 × 10¹¹: a helper counts for at most 60 minutes, so those of one hour were opened in it or in the hour before, by at most 80,000 events, and each adds at most 3,600,000. Four bytes hold 1,193 helpers for an hour, or 14,316 for a five-minute bucket |
+| `helper_ms`, and `ms` of a breakdown | 8 | about 2.9 × 10¹¹: a helper counted in an hour has a ceiling after that hour's start, so its open or one of its command starts was received in that hour or the hour before; those are at most 80,000 events, and each helper adds at most 3,600,000. Four bytes hold 1,193 helpers for an hour, or 14,316 for a five-minute bucket |
 | `ask_wait_ms` | 8 | about 4 × 10¹⁴: 40,000 answers of at most ten digits each. The ingest does not check the agent's figure, and four bytes hold 49 days in all |
 
 **Present time — the transitions, and one condition.** A state lasts from one transition's `at` to
@@ -458,11 +458,12 @@ to **the earliest of its `closed_received_at`, its `orphan_due_at`, and its agen
 `offline_quiesce` transition at or after the open**, inside its agent's present time (§ 4.3). An open
 call has no close and most calls no such transition; a missing one is left out of the comparison
 (in SQL, `LEAST()` with a null argument is null). A call whose open never arrived has no
-`opened_received_at` and was never on the floor. `orphan_due_at` is the server's ceiling: 60 minutes after the call opened, written
-once (`Projector.php:657`, `:829`, `ORPHAN_DISPATCH_MS`) and renewed by nothing — a helper's
-activity reports do not — and the sweep closes a still-open helper at its next pass after it
-(`Sweep::orphanCloses()`). So a helper that runs three hours counts for one: the floor dropped it at
-60 minutes (card#16106). When its real stop arrives the fold moves `closed_received_at` to the real
+`opened_received_at` and was never on the floor. `orphan_due_at` is the server's ceiling: 60 minutes after the call opened or
+after the last command its helper started (`Projector::toolStart()`, `ORPHAN_DISPATCH_MS`; a helper's
+activity reports do not renew it), and the sweep closes a still-open helper at its next pass after it
+(`Sweep::orphanCloses()`). A ceiling that has passed, and the ceiling of a closed call, are never
+renewed. So a helper that works three hours counts for three, and one that falls silent counts for 60
+minutes more: the floor dropped it then. When its real stop arrives the fold moves `closed_received_at` to the real
 time (the round-3 review traced that path), and the count does not move, because the ceiling bounds
 it. The third bound is the server's other early close: when an agent has sent nothing for 15 minutes
 the sweep closes its helpers and writes an `offline_quiesce` transition (`Sweep::quiesce()`). A stop
@@ -472,8 +473,10 @@ where it was. Those bounds are why every path agrees:
 - a scheduled run, a first fill and a repair read the same hour for a long helper;
 - a helper whose stop was lost counts to its ceiling, which is when the floor dropped it;
 - `mezzanine:rebuild` needs no rule of its own. It deletes and replays an agent's `calls`
-  (`RebuildCommand.php`, `reset()`), the replay gives each call its original received time and
-  ceiling (both come from the event's `received_at`), and a helper it leaves open until rebuild time
+  (`RebuildCommand.php`, `reset()`), the replay gives each call its original received time and,
+  for a helper dropped at its ceiling, its original ceiling (both come from the events' `received_at`). For a
+  helper dropped by quiescence the replayed ceiling is later, and the count does not move, because the
+  `offline_quiesce` transition is the earlier bound. And a helper it leaves open until rebuild time
   still counts only to its ceiling. The transition rows already written are not deleted, the
   `offline_quiesce` ones included;
 - a helper the server closed early reads the same before and after its real stop arrives.
@@ -483,7 +486,11 @@ where it was. Those bounds are why every path agrees:
 **The invariant:** *no row derived from or replayed with `events` is purged while
 `stats_collected_through` is at or before the server time that row was received or closed at.*
 Because a bucket is final once collected, all the job needs besides is what a run reads from before
-its stretch: at most 60 minutes, the dispatch ceiling (§ 5.2).
+its stretch: the `offline_quiesce` transition that ended a helper still counted in it. That transition follows
+15 minutes with no batch from the agent and the closed call is not renewed, so the helper's ceiling is at
+most 45 minutes after the transition, and the transition less than 45 minutes before the stretch. The
+60 minutes held is the dispatch ceiling (§ 5.2). A rebuild of the agent can move the ceiling later; the
+transition is then held by the 14-day retention alone, which matters only to a collection stopped for longer.
 
 **What enforces it:** `App\Sweep\Purge::deletable()` takes, for **every event-derived plan
 table together** — `events`, `intern_species`, `batches`, `sessions`, `calls`,
@@ -830,7 +837,7 @@ server from events already sent.
 | 5 | Compactions | how often work is interrupted to make room | `compactions` | first build |
 | 6 | Tokens and cost per turn; cache-read share of input | what a unit of work costs, and whether the cache is doing its job | § 7's columns over `turns` | with § 7 |
 | 7 | Context fullness at compaction | whether agents run close to the limit | `compaction.start`'s `context_used_pct` — an **average of percentages**, not additive | later: needs a sum-and-count pair in the breakdown table |
-| 8 | Helper duration | whether helpers are long or short jobs | `dim = helper_type`, `ms ÷ n`. A helper counts for at most 60 minutes (§ 5.2, card#16106), so this cannot tell a one-hour job from a three-hour one | first build (it falls out of the table) |
+| 8 | Helper duration | whether helpers are long or short jobs | `dim = helper_type`, `ms ÷ n` | first build (it falls out of the table) |
 | 9 | Helper idle share | helpers that sit open doing nothing | `subagent.activity` gives the changes; a helper's idle time needs its own interval sum | later |
 
 *Judged and not proposed:* **lines of code changed** (`cost.total_lines_added` is in the status-line
@@ -1070,9 +1077,10 @@ Top to bottom:
 All time charts share one horizontal axis and move together.
 
 **The page says what its figures mean**, in one standing line under the controls: *These charts
-record what the floor showed at the time. A helper that runs past 60 minutes without reporting a
-stop reads as gone from the 60-minute mark, and an agent that was away counts as not working.* The
-second sentence's first half goes when card#16106 is fixed.
+record what the floor showed at the time. A helper that says nothing for an hour, or whose agent is
+cut off for 15 minutes, is not shown again. Older figures count a helper for at most its first 60
+minutes. An agent that was away counts as not working.* The third sentence is about the rows collected
+before card#16106. It carries no date, because nothing on a site records when that site took the change.
 
 ### 10.3 The interactions that were asked for
 
@@ -1328,7 +1336,8 @@ Each new check is seen failing once on a planted defect before it is trusted.
 | A server outage is not recorded as work, by an agent or its helpers | an agent `working` with three helpers open, then no batch and no sweep for five hours, then the helpers closed: `working_ms`, `seen_ms` and `helper_ms` all stop 300 s after the last batch | apply the condition to states only |
 | A stuck fold holds the collection back not at all | hold one agent's fold for an hour: `stats_collected_through` keeps moving, and that agent's rows hold the state it froze in | wait for the fold |
 | Present time that is no named state is *unsure*, not *away* | an agent rendered `unknown` for an hour with heartbeats arriving: `seen_ms` is the hour, the four named columns are zero, and the page model's *unsure* band is the hour | leave `unknown` out of `seen_ms` |
-| A helper counts to its ceiling and no further, by every path | a dispatch call the sweep closes at 60 minutes, its stop sent at three hours **by the reporter's own stop event** (not a hand-written `tombstone_ref`): `helper_ms` over the three hours is one hour after the scheduled runs, after a repair of the stretch, and after `mezzanine:rebuild` and a second repair | end the helper at `closed_received_at` alone |
+| A helper counts to its ceiling and no further, by every path | a dispatch call that sends nothing after its open, its stop sent at three hours **by the reporter's own stop event** (not a hand-written `tombstone_ref`): `helper_ms` over the three hours is one hour after the scheduled runs, after a repair of the stretch, and after `mezzanine:rebuild` and a second repair | end the helper at `closed_received_at` alone |
+| A working helper counts for as long as it worked, by every path | a helper that starts a command every ten minutes for three hours, then stops: `helper_ms` is three hours on each of the paths above. One silent for 61 minutes that then works three hours more counts to its ceiling, and one whose agent went quiet for 16 minutes counts to that close | leave out the renewal of § 5.2; renew a ceiling that has passed; renew a closed call's |
 | A helper the server closed early counts to that close, by every path | an agent with a helper open goes silent for 15 minutes and the sweep closes the helper; the agent returns and sends the helper's stop: `helper_ms` is the same after the scheduled runs, after a repair, and after `mezzanine:rebuild` and a second repair | leave the `offline_quiesce` bound out |
 | A fold that is behind loses no helper from the count | a helper starts and is collected before the fold has read it: `helpers_started` and its `helper_type` count are one, in the bucket its report arrived in | count from `calls` |
 | An agent quiet at the start of a fill gets its real state | an agent whose first held transition is a day after the stretch: its state is that row's `from_render_state` | fall back to the current state |
@@ -1404,7 +1413,7 @@ and one stylesheet; each adds its rules in a block of its own.
 |---|---|
 | The job double-counts after a crash | replace-not-add, and § 11's first row |
 | A server outage is recorded as hours of work, by agents or helpers | present time needs a batch in the last 300 s (§ 4.3), for state and helper time alike |
-| A scheduled run, a first fill and a repair disagree about a long helper | the ceiling and the early close bound the count on every path (§ 5.2), and § 11's two rows run all three |
+| A scheduled run, a first fill and a repair disagree about a long helper | the ceiling and the early close bound the count on every path (§ 5.2), and § 11's rows on a helper run all three |
 | The newest bucket reads low or blank | `collected_ms` (§ 5.4, § 9.2) |
 | The purge deletes uncollected history, or a rebuild meets half-purged tables | § 5.3's clamp over every event-derived table, and its checks |
 | The held-back store grows unseen | the unclamped backlog count and `fleet.stats` (§ 5.3, § 5.4) |
@@ -1415,7 +1424,7 @@ and one stylesheet; each adds its rules in a block of its own.
 
 **Known costs, stated and not defended.**
 
-- **What *as shown* means**, in § 4.1.2: a helper gone from its 60-minute mark (card#16106),
+- **What *as shown* means**, in § 4.1.2: a helper gone after 60 minutes of silence,
   delayed reports counted on arrival while the stretch reads *away*, and a stalled fold recorded
   as the state it froze. A helper whose stop was lost likewise counts to its ceiling.
 - **Away time counts as not working** in every average, and an agent whose reporter is switched
@@ -1606,8 +1615,8 @@ indexes; `Purge.php`'s plan and `boundaryFor()`; `PlaneClock.php`; `routes/conso
 `Purge::PLAN` and `pass()`'s backlog count, `Projector::resolveRequests()`,
 `RebuildCommand`'s `reset()` and marker row, `Derivation::STALE_AFTER_S`, `config/database.php`'s
 strict mode, `EVENT-SCHEMA.md` § 3.1 *Sites*, `docs/VERSIONING.md`'s wire rule 3, and
-`FLEET-STATE.md` § 8.2.4. For the later revisions: both writers of `orphan_due_at`
-(`Projector.php:657`, `:829`) and `ORPHAN_DISPATCH_MS`, the sweep's orphan close, `Sweep::CADENCE_S`,
+`FLEET-STATE.md` § 8.2.4. For the later revisions: both writers of `orphan_due_at` as they were before card#16106
+(`Projector::toolStart()`, `::subagentSpawn()`) and `ORPHAN_DISPATCH_MS`, the sweep's orphan close, `Sweep::CADENCE_S`,
 `Derivation::link()` and `render()`, the rebuild's `reset()` and its event read, the columns of
 `calls`, the lobby's `indicators()`, the installer's `writeSettings()`, `checkPreserved()` and
 `backup` step, and the one caller of `healthLine()`. The two vendor pages in § 7.1 were fetched on
