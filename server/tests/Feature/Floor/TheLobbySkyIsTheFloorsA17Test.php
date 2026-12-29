@@ -145,7 +145,8 @@ class TheLobbySkyIsTheFloorsA17Test extends TestCase
 
     /**
      * The lobby's log: exactly one A17 `edge` row per heartbeat, caused by the heartbeat and claiming no
-     * seat, with motion unless reduced — and no row of any other id.
+     * seat, with motion unless reduced — and no row of any id but A17 and A28, whose rows are
+     * `AnAgentCrossesTheLobbyTest`'s.
      *
      * @return list<string>
      */
@@ -155,9 +156,13 @@ class TheLobbySkyIsTheFloorsA17Test extends TestCase
         $defects = [];
 
         foreach ($rows as $row) {
-            if ($row['animation_id'] !== 'A17') {
-                $defects[] = "the lobby wrote an {$row['animation_id']} row — A17 is its one row";
+            if (! in_array($row['animation_id'], ['A17', 'A28'], true)) {
+                $defects[] = "the lobby wrote an {$row['animation_id']} row — it draws A17 and A28";
 
+                continue;
+            }
+
+            if ($row['animation_id'] === 'A28') {
                 continue;
             }
 

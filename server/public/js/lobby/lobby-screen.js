@@ -25,14 +25,18 @@
  *
  * ⛔ THE JOURNAL IS DRAINED HERE, on every render. The lobby reads its `building.layout` entries, its `feed.heartbeat` and
  * `feed.established` entries for the sky, and its applied `seat.delta`s for the count the notice board says
- * (`narrated()`) — and nothing but the sky animates on this screen.
+ * (`narrated()`) and the walkers — and nothing but the sky and the walkers animates on this screen.
  *
  * ⭐ THE ROOM's ONE WINDOW CARRIES § 6.2 A17's SKY, ON A17's DRIVER (§ 4.1). Its value is the floor's own —
  * `floor/floor-layout.js`'s `RoomClock`, which sets the phase on a delivered `feed.heartbeat` or the feed's
  * establishment and on nothing else — and its firing is the floor's own, through the one animation set, which this
- * screen constructs drawing A17 alone (`edgeRows`): a heartbeat writes one A17 row, and no delta, retirement, camera
- * act or ride writes any. So the sky follows the VIEWER's clock, steps only on the heartbeat and freezes when the feed
+ * screen constructs drawing A17 and A28 (`edgeRows`): a heartbeat writes one A17 row, and no delta, retirement, camera
+ * act or ride writes one. So the sky follows the VIEWER's clock, steps only on the heartbeat and freezes when the feed
  * dies (§ 9 F1). Under `prefers-reduced-motion` A17's row is logged without motion and the sky steps the same.
+ *
+ * ⭐ AN AGENT THAT ARRIVES OR LEAVES CROSSES THE ROOM (§ 6.2's A28; `lobby-walks.js`), and nobody else does: each applied
+ * delta that fires A1 or A2 writes one A28 row and starts one walker. At most § 12's *Lobby walkers* cross at once, and
+ * under `prefers-reduced-motion` none does: a row with no walker is logged without motion, and the board's last note counts it.
  *
  * ⭐ THE CAMERA AT ROOM SCALE (§ 4.5, Appendix B row 24). This screen holds row 15's camera (`../wire/camera.js`) as
  * the floor screen holds it: framing the drawn room (`building-scene.js`'s `lobbyScene()`) from the first frame that
@@ -53,13 +57,13 @@
  *
  * ⛔ NAVIGATION IS NEVER STATE (§ 4.5). A ride, a zoom and a pan draw nothing and drain nothing, and write no animation-log
  * row — a ride's press fetches the stops' maps, tilesets and theme modules for the view behind the cab's doors and nothing
- * a frame reads as a fact (`floor/door-views.js`, card#12987): the one path to the log on this screen is `render()`'s A17 over a drained journal
+ * a frame reads as a fact (`floor/door-views.js`, card#12987): the one path to the log on this screen is `render()`'s `edges()` over a drained journal
  * (`TheBuildingCameraMovesTheViewerAndNeverTheFleetTest` holds the camera acts to an unchanged log, and the lobby page's
  * whole import graph to its one path; `TheLobbysElevatorIsTheFloorsRideTest` holds the ride's acts to it).
  */
 
 import { Building } from '../wire/building.js';
-import { AnimationSet, deltaFires } from '../wire/animation-set.js';
+import { AnimationSet, LOOP_FPS, deltaFires } from '../wire/animation-set.js';
 import { correctedNowMs } from '../wire/duration.js';
 import { RoomClock } from '../floor/floor-layout.js';
 import { createCamera, fit, focusOn, frameOn, glideMs, heldCameraActs, unframe, within } from '../wire/camera.js';
@@ -70,7 +74,8 @@ import { lobbyScene } from './building-scene.js';
 import { DoorViews } from '../floor/door-views.js';
 import { TilesetLoader } from '../floor/tileset.js';
 import { loadThemes } from '../floor/cab-paint.js';
-import { discrepancyNotice, floors, heldBody, lobbyModel } from './lobby-model.js';
+import { discrepancyNotice, floorOf, floors, heldBody, lobbyModel } from './lobby-model.js';
+import { LobbyWalks } from './lobby-walks.js';
 
 /**
  * THE ONE PREDICATE THAT ENDS A LOBBY RIDE (§ 4.5): the sign-in prompt — any read's `401` (§ 9 F6). The lobby has no
@@ -108,8 +113,11 @@ export class LobbyScreen {
     /** § 6.2 A17's driver — the floor's (`floor-layout.js`'s `RoomClock`) — whose `sky` is drawn in the room's window. */
     #room;
 
-    /** The animation set, drawing A17 alone (`edgeRows`): the lobby's one § 6.2 row. */
+    /** The animation set, drawing A17 and A28 (`edgeRows`): the lobby's two § 6.2 rows. */
     #set;
+
+    /** The agents crossing the room (§ 6.2's A28). */
+    #walks = new LobbyWalks(1000 / LOOP_FPS);
 
     /** What this page has seen happen since it loaded (§ 5.5), for the notice board's last note. */
     #narration;
@@ -155,10 +163,10 @@ export class LobbyScreen {
         this.#narration = openNarration(clock.now());
         this.#reduce = options.reduce === true;
         this.#room = new RoomClock(clock, options.local_time);
-        this.#set = new AnimationSet(log, { reduce: this.#reduce, edgeRows: ['A17'] });
+        this.#set = new AnimationSet(log, { reduce: this.#reduce, edgeRows: ['A17', 'A28'] });
 
         // The cab's stops — the plaques, which the ride offers and whose floors the door view draws.
-        const stops = () => floors(this.#body(), this.#building.floors, null, this.#building.authored);
+        const stops = () => this.#stops();
 
         this.#ride = new Ride({
             clock,
@@ -208,9 +216,29 @@ export class LobbyScreen {
         // floor reads them (`floor-screen.js`'s `#drawFrame`).
         this.#narration = narrated(this.#narration, journal);
         this.#room.take(journal);
-        this.#set.edges(journal, correctedNowMs(this.#client.clockOffsetMs, this.#clock.now()));
+        this.#set.edges(journal, correctedNowMs(this.#client.clockOffsetMs, this.#clock.now()), (entry) => this.#walk(entry));
 
         return this.draw();
+    }
+
+    /** Starts the walker of a delta that fired A28; `false` where none is drawn — the most are crossing, or motion is reduced. */
+    #walk(entry) {
+        return !this.#reduce && this.#walks.start({
+            seat_id: entry.seat_id,
+            floor: floorOf(entry, this.#stops())?.name ?? null,
+            species: entry.after.character?.species ?? null,
+            way: deltaFires('A1', entry) ? 'arrive' : 'depart',
+        }, this.#clock.now());
+    }
+
+    /** The walkers as they stand now, and the leaves they hold — what the page repaints while anyone is crossing. */
+    walks() {
+        return this.#walks.at(this.#clock.now());
+    }
+
+    /** The composed floors: the cab's stops, and what a walker's tag names its floor from. */
+    #stops() {
+        return floors(this.#body(), this.#building.floors, null, this.#building.authored);
     }
 
     /**
@@ -290,12 +318,12 @@ export class LobbyScreen {
             : null;
     }
 
-    /** A frame with the ride as it stands at `now`: `frame.ride` and the room's `scene.ride` (§ 4.5). */
+    /** A frame with what moves by the clock as it stands at `now`: the ride, `frame.ride` and the room's `scene.ride` (§ 4.5), and the walkers. */
     #withRide(frame, now) {
         return Object.freeze({
             ...frame,
             ride: this.#ride.rideFrame(now),
-            scene: frame.room === null ? null : Object.freeze({ ...frame.room, ride: this.#doorViews.attach(this.#ride.sceneRide(now)) }),
+            scene: frame.room === null ? null : Object.freeze({ ...frame.room, ride: this.#doorViews.attach(this.#ride.sceneRide(now)), walks: this.#walks.at(now) }),
         });
     }
 
@@ -433,6 +461,7 @@ export function startLobbyScreen(client, fetchImpl, clock, log, draw, options) {
         // § 2.5's 1 s tick and the ride's paint: the last frame re-read, nothing drained (each `null` before a draw).
         tickView: () => screen.tickView(),
         rideView: () => screen.rideView(),
+        walks: () => screen.walks(),
         // § 4.5's elevator ride: each synchronous, each answering `null` out of phase; the page paints `rideView()`
         // after each that answered.
         ride: () => screen.ride(),

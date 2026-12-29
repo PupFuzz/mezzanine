@@ -36,7 +36,7 @@
  */
 
 import { floorAgeReadouts } from '../wire/age-readout.js';
-import { AnimationSet, heldRendering, roomPets } from '../wire/animation-set.js';
+import { AnimationSet, FLOOR_EDGE_ROWS, heldRendering, roomPets } from '../wire/animation-set.js';
 import { correctedNowMs } from '../wire/duration.js';
 import { deskModel, unrecognisedValues } from './desk-render.js';
 import { advanceSlots, rebuildSlots } from './intern-slots.js';
@@ -86,7 +86,7 @@ export class DeskFloor {
     constructor(source, clock, log, options = {}) {
         this.#source = source;
         this.#clock = clock;
-        this.#set = new AnimationSet(log, { reduce: options.reduce === true });
+        this.#set = new AnimationSet(log, { reduce: options.reduce === true, edgeRows: FLOOR_EDGE_ROWS });
         this.#options = options;
     }
 

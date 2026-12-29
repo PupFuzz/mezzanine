@@ -77,7 +77,9 @@
  *                                               //  `"ride": [ … ]` — the floor's `floor.ride` acts, each
  *                                               //  the lobby screen's method (`lobby.ride`, card#12113),
  *                                               //  recorded in `ride_acts[]` and painted into
- *                                               //  `lobby_renders[]` with the trigger `ride`;
+ *                                               //  `lobby_renders[]` with the trigger `ride`; and
+ *                                               //  `"walks_every_ms": N` the page's walk repaint, read
+ *                                               //  every N ms into `lobby_walks[]`;
  *                                               //  `"local_hours": N, "local_minutes": N` the viewer's
  *                                               //  civil time for the sky, as the floor's
  *      "floor.route": "2d" | "3d"               // the page's route kind, as `floor-page.js` hands it — the
@@ -149,6 +151,7 @@
  *      after a ride act (`rideView()`), "ride_acts": [ {at, act, answer, ride, scene_view_ride} ] — each ride act's
  *      answer, the `ride` of the frame painted after it (`null` when it answered `null` and nothing was painted)
  *      and the `ride` of the 1 s tick's scene over that frame's desks (`sceneView()`),
+ *      "lobby_walks": [ {at, walkers, leaves, crossing} ] — the lobby screen's `walks()` at each reading —
  *      "lobby_renders": [ {at, trigger, frame} ] — `trigger` `render`, `ride` for the frame a page paints
  *      after a ride act (`rideView()`) and `tick` for the 1 s tick's (`tickView()`) — "camera_acts": [ {at,
  *      act, before, after, glide_ms} ] on either page —
@@ -550,6 +553,7 @@ async function replay(scenario) {
     const deskRenders = [];
     const floorRenders = [];
     const lobbyRenders = [];
+    const lobbyWalks = [];
     const cameraActs = [];
     const log = createAnimationLog();
     let floor = null;
@@ -825,6 +829,14 @@ async function replay(scenario) {
         });
     }
 
+    if (lobby !== null && lobbyRun.walks_every_ms !== undefined) {
+        for (let at = 0; at <= scenario.until_ms; at += lobbyRun.walks_every_ms) {
+            schedule(at, 'walk read', () => {
+                lobbyWalks.push({ at: now, ...lobby.walks() });
+            });
+        }
+    }
+
     // § 9 F14, as the painter reports it — each an event on the scenario queue, followed by a render
     // like any other event.
     for (const failure of scenario.floor?.asset_failures ?? []) {
@@ -1020,7 +1032,7 @@ async function replay(scenario) {
         // A tick re-reads ages, a camera act moves the viewer's head, a ride act is the viewer's own ride
         // (§ 4.5), and a walk's end is a paint-only refresh (FLOOR § 6.2's walk note item 4): none is an
         // apply, and a page renders after none.
-        if (timer.label !== 'age tick' && timer.label !== 'scene ask' && timer.label !== 'walk end' && !timer.label.startsWith('camera ') && !timer.label.startsWith('ride ')) {
+        if (timer.label !== 'age tick' && timer.label !== 'scene ask' && timer.label !== 'walk end' && timer.label !== 'walk read' && !timer.label.startsWith('camera ') && !timer.label.startsWith('ride ')) {
             floor?.render();
 
             if (screen !== null) {
@@ -1059,6 +1071,7 @@ async function replay(scenario) {
         desk_renders: deskRenders,
         floor_renders: floorRenders,
         lobby_renders: lobbyRenders,
+        lobby_walks: lobbyWalks,
         camera_acts: cameraActs,
         ride_acts: rideActs,
         animation_log: log.rows,

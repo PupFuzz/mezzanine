@@ -16,11 +16,11 @@
  * to the doorway, as the floor's band draws it, in the house theme's elevator palette when the page holds it and the
  * sheet's door frame and lamp without it (`.band-cab`) — scenery, drawn once, still.
  *
- * ⛔ THE LEAVES ARE THE RIDE's AND NOTHING ELSE's: `cab-paint.js`'s `rideLeaves()` over the frame's `scene.ride`, each
+ * ⛔ THE LEAVES ARE THE RIDE's WHILE IT IS IN FLIGHT, and `walker-paint.js`'s when it is not (§ 6.2's A28): `cab-paint.js`'s `rideLeaves()` over the frame's `scene.ride`, each
  * phase's door motion placed at the phase's elapsed time so a re-paint neither restarts nor reorders it, easing; with no
  * ride they are shut, whatever else renders. That delay counts from the paint, so each paint of a ride draws the two
  * leaves as new elements, as the floor's band does: a running animation given a new delay keeps its old start, and the
- * elapsed time would be taken off twice. No walk, no fact and no render that is no ride moves them, and nothing
+ * elapsed time would be taken off twice. No render that is no ride moves them here, and nothing
  * here or anywhere in the room says where the cab is.
  *
  * ⛔ THE WINDOW IS REPAINTED WHEN A17's PHASE CHANGES AND THE REST NEVER: the room is one drawing for every building, so
@@ -62,7 +62,8 @@ export function svgShape(doc, { el, attrs, text, children }) {
  *
  * @param {Document} doc the page's `document`, or the probe's stand-in (`drawCabInterior()` writes through the global one)
  * @param {function(): void} ride the elevator's press
- * @returns {{art: Element, windows: Element, control: Element, leaves: Array<Element>, cab: Element}}
+ * @returns {{art: Element, windows: Element, control: Element, leaves: Array<Element>, cab: Element, walkers: Element, cab_walkers: Element}}
+ *          the last two the groups `walker-paint.js` stands a walker in: in front of everything, and behind the leaves
  */
 export function roomDrawing(doc, ride) {
     const scene = lobbyScene();
@@ -103,6 +104,15 @@ export function roomDrawing(doc, ride) {
     inside.append(defs);
     drawCabInterior(clippedTo(inside, defs, scene.doorway, 'lobby-cab'), scene.doorway, 'lobby-cab', LANDING);
 
+    // Behind the leaves too, clipped to the doorway down to the mat its feet step onto: a walker stepping in or out.
+    const inDoorway = doc.createElementNS(SVG_NS, 'g');
+
+    inDoorway.setAttribute('class', 'lobby-walkers');
+    inDoorway.setAttribute('aria-hidden', 'true');
+    art.append(inDoorway);
+
+    const cabWalkers = clippedTo(inDoorway, defs, { ...scene.doorway, h: scene.doorway.h + 8 }, 'lobby-walker');
+
     // The control: the two leaves meeting at the seam, each edged in the door's edge colour, and its hit area over the
     // surround — the frame and the call plate.
     const control = doc.createElementNS(SVG_NS, 'g');
@@ -130,7 +140,15 @@ export function roomDrawing(doc, ride) {
     });
     art.append(control);
 
-    return { art, windows, control, leaves, cab: inside };
+    // A press falls through a walker to the elevator behind it.
+    const walkers = doc.createElementNS(SVG_NS, 'g');
+
+    walkers.setAttribute('class', 'lobby-walkers');
+    walkers.setAttribute('aria-hidden', 'true');
+    walkers.setAttribute('pointer-events', 'none');
+    art.append(walkers);
+
+    return { art, windows, control, leaves, cab: inside, walkers, cab_walkers: cabWalkers };
 }
 
 /**

@@ -56,15 +56,12 @@ import { cabSpan, cabStep, floorStackOrder, pointAt } from './route.js';
 import { BIRD_LIFT, HOP_SCALE, arcPath, birdShapes, birdhouseShapes, envelopeShapes, legShapes, ringShapes, standingLegShapes, stillNotes } from './bird.js';
 import { burstAttrs, burstShapes } from './burst.js';
 import { RENDER_STATES } from '../lobby/render-state.js';
-import { CAB_STYLE, ELEVATOR_NAME, LANDING, LEAF_OPEN, THEME_REGISTRY, cabTheme, clippedTo, drawCabInterior, node, onPress, paintCab, rideLeaves, shapes, svgUri, themeModule } from './cab-paint.js';
+import { CAB_STYLE, CHARACTER_TREE, ELEVATOR_NAME, LANDING, LEAF_OPEN, THEME_REGISTRY, cabTheme, clippedTo, drawCabInterior, node, onPress, paintCab, rideLeaves, shapes, svgUri, themeModule } from './cab-paint.js';
 import { keyOf } from '../wire/seat-key.js';
 import { LIGHTING } from '../desk/desk-poses.js';
 
 // The cab's drawing is `cab-paint.js`'s (both pages draw it); its names stay readable from here.
-export { CAB, CAB_STYLE, LANDING, LOBBY_VIEW, OFFICE, THEME_REGISTRY, cabLeaves, cabTheme, drawCabInterior, drawFloorView, drawLobbyView, drawOfficeView, paintCab, rideLeaves, svgUri, themeInputs, themeModule } from './cab-paint.js';
-
-/** The character tree's entry — `resources/characters/index.js`, by the asset route. */
-export const CHARACTER_TREE = '/art/characters/index.js';
+export { CAB, CAB_STYLE, CHARACTER_TREE, LANDING, LOBBY_VIEW, OFFICE, THEME_REGISTRY, cabLeaves, cabTheme, drawCabInterior, drawFloorView, drawLobbyView, drawOfficeView, paintCab, rideLeaves, svgUri, themeInputs, themeModule } from './cab-paint.js';
 
 /** The desk props' drawings — `resources/floor/acts.js`, by the asset route. */
 export const DESK_PROPS = '/art/floor/acts.js';

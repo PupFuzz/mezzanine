@@ -17,9 +17,7 @@ what its character does.
 
 Mockup, static and self-contained: [`ux-preview/delight-acts.html`](ux-preview/delight-acts.html).
 
-Animation ids `A27`, the finish burst, and `A29`, the pet, are in `FLOOR.md § 6.2`; `A28` below is **proposed**. It enters
-`FLOOR.md § 6.2` only in the pull request that builds it; until then no site in `FLOOR.md` may name it (`tools/design/verify-floor.py` G1 reds on an
-id named there without a row).
+Animation ids `A27`, the finish burst, `A28`, the lobby's walkers, and `A29`, the pet, are in `FLOOR.md § 6.2`.
 
 ---
 
@@ -811,7 +809,7 @@ and a red for an ordinary command worded as a helper; `TheLobbyNeverInventsACoun
 the narration count is never read as the fleet's; `TheLobbyIsADrawnRoomTest`. `FLOOR.md § 4.1`'s element
 table gains one row per note; `§ 5.5` gains the narration line.
 
-### 6.2 Figures passing through (proposed A28)
+### 6.2 Figures passing through (A28, built)
 
 **Nobody crosses the lobby unless a seat really arrived or left.** Invented passers-by stay refused
 ([§ 2.6](#26-rulings-this-plan-must-not-re-open)).
@@ -821,26 +819,20 @@ table gains one row per note; `§ 5.5` gains the narration line.
   the room to the elevator, the leaves open, it steps in. Leaving: the reverse.
 - It walks in its own delivered species (`walkFrames()`, `index.js:59`), under a tag with its seat id and its
   floor's name, so the viewer learns who came or went and where.
-- **A28 is the lobby's row only.** The lobby's animation set is built with `edgeRows: ['A17']`
-  (`lobby/lobby-screen.js`, the `AnimationSet` constructor call) and that list becomes `['A17', 'A28']`. The
-  floor page passes no list today, so it would log an A28 row for every arrival it already logs as A1; in
-  the same change the floor screens pass the list of rows a floor draws, which is every row but A28.
+- **A28 is the lobby's row only.** The lobby's animation set is built with `edgeRows: ['A17', 'A28']`
+  (`lobby/lobby-screen.js`, the `AnimationSet` constructor call), and the floors' with every row but A28
+  (`FLOOR_EDGE_ROWS`, `desk/desk-floor.js`), so a floor never logs an arrival twice.
 - **At most three walkers at once.** A fourth while three are walking is **logged and not drawn**: its A28
   row is written with `motion: false`, the same form the row takes under reduced motion (the plaques' counts
   still change). The log stays the record of what was delivered; the cap is a drawing bound.
 - Reduced motion: no walker; every A28 row is logged without motion and the since-this-board-opened note
   carries the fact.
 - The lobby's elevator leaves move for a walk as the floor's do; the viewer's own ride is unchanged.
-- `FLOOR.md § 6.2`'s A17 row says *"A17 is the lobby's one row"*; it is amended to name A28 beside it, and
-  `§ 4.1` gains the walkers.
 
-Files: `lobby/lobby-screen.js`, `floor/floor-screen.js` (its row list), `building-scene.js` (one floor path
-and its scale), `building-paint.js`. Tests: a lobby probe replaying an arrival delta (one walker), a snapshot
-(none), and four at once (three drawn, four logged). **`TheLobbySkyIsTheFloorsA17Test` changes:** it asserts
-today that every row the lobby writes is A17 (*"A17 is its one row"*); that assertion becomes *A17 or A28*,
-and its A17 cases stay as they are. This follows the amended sentence in `§ 6.2`; it is a change to what the
-lobby may draw, which is why A28 is the owner's to approve
-([decision 6](#14-decisions-only-the-product-owner-can-make)).
+Files: `lobby/lobby-screen.js`, `lobby/lobby-walks.js`, `lobby/walker-paint.js`, `desk/desk-floor.js` (its row list),
+`building-scene.js` (the paths and their scale), `building-paint.js`. Tests: `FLOOR.md § 11`'s AT-D3-40, and
+`TheLobbySkyIsTheFloorsA17Test`, which holds the lobby's rows to A17 and A28. It is a change to what the lobby may
+draw, taken as [decision 6](#14-decisions-only-the-product-owner-can-make) recommends.
 
 ### 6.3 What the board cannot say today
 
@@ -1432,7 +1424,7 @@ pull request is open second rebases; the practical plan's § 14 holds the table 
 | 7 | The context in-tray | a rect found first ([§ 4.8](#48-context-filling--the-in-tray)). **Not pull request 1** (below) | it edits `floor/desk-layout.js` and `desk/desk-render.js`, as 1, 4 and 13 do: that plan's § 6.7 names `floor/floor-page.js` and the page partial for the agent card (its 6); a review of this plan reports that its build also edits `floor/desk-layout.js` and `desk/desk-render.js`, which is not on this tree. Read the open pull requests' file lists before starting; whichever is open second rebases. Check with the panel's owner that the gauge keeps its place |
 | 8 | Wall-screen mode | the practical half's shell, roster and lobby health line (its 2, 4 and 7) merged | **after them** |
 | 9 | The lobby notice board | the practical half's lobby building line and health line (its 7) and its lobby directory beside the room (its 8), both merged | **after its 7 and its 8.** The owner has chosen the directory beside the room, so its 8 is built; the notice board is placed on the room that pull request leaves and shares `lobby/directory.js`'s docking entry with it |
-| 10 | Lobby walkers, A28 | 9 | parallel |
+| 10 | Lobby walkers, A28. **Built** | 9 | parallel |
 | 11 | `GET /api/fleet/headlines` and the board's 24-hour note | 9; the measurements in [§ 6.4](#64-a-later-slice-the-last-24-hours) | parallel |
 | 12 | The pet, A29 | 4 | parallel |
 | 13 | The padlock on an account stall | `wire/needs-person.js`, which is merged; the `act-prop` rect, which it adds to `deskRects()` if 1 has not (the slot is free on a `stalled` desk: an act is drawn only on a `working` one). **Not pull request 1** (below) | not parallel with 1, 4 or 7: it edits `floor/desk-layout.js`, `desk/desk-render.js`, `floor/scene.js` and `floor/painter.js` with them, and needs the same desk-prop plumbing. Whichever is open second rebases |
@@ -1538,8 +1530,8 @@ those.
 > **Documents.** Add `FLOOR.md § 6.9 The work acts` after § 6.8 with the plan's table (rows 5 to 16), the
 > own-tool rule, the helper rule and the dwell; A3's two cells in `§ 6.2` and their copies in `wire/animation-set.js`; the
 > sentence in `§ 6.3`'s tween bullet; `§ 5.1`'s render map and rule 3; `§ 12`'s *Prop dwell* and *Act prop
-> box*; the acts' acceptance test in `§ 11`, under the next free number; the `§ 13` decision rows and the Appendix B row. Do not name an `A28` id
-> in `FLOOR.md`. Add `docs/changelog.d/15935-acts.md`.
+> box*; the acts' acceptance test in `§ 11`, under the next free number; the `§ 13` decision rows and the Appendix B row.
+> Add `docs/changelog.d/15935-acts.md`.
 >
 > **Tests**, node-driven like `tests/Feature/Desk/desk-probe.mjs`, each planted red seen failing before you
 > trust the test: `TheDeskActsOutItsStepTest`, `TheActTableCoversTheBubblesToolsTest`,
