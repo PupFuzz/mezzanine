@@ -46,7 +46,7 @@ class TheStatsPageTest extends FeedTestCase
 
     public function test_the_wiring_and_the_page_name_the_same_elements(): void
     {
-        $js = file_get_contents($this->moduleDir().'/stats-page.js').file_get_contents($this->moduleDir().'/stats-panels.js');
+        $js = implode('', array_map(fn (string $module): string => file_get_contents("{$this->moduleDir()}/{$module}"), ['stats-page.js', 'stats-card.js', 'stats-panels.js']));
         preg_match_all("/\\bel\\('([a-z-]+)'\\)/", $js, $wired);
         $page = $this->page();
         // The ids only a label or a heading points at.
@@ -110,7 +110,7 @@ class TheStatsPageTest extends FeedTestCase
         $this->assertSame([true, true, $first['readout']], [$failed['drawn'], $failed['dimmed'], $failed['readout']]);
         $this->assertSame([true, false, null], [$again['drawn'], $again['dimmed'], $again['trouble']]);
         $this->assertSame([false, true, false], array_map(fn (array $r): bool => $r['panels']['Where the time went']['dimmed'], [$first, $failed, $again]));
-        $this->assertFalse($run($this->mutatedModules(['stats-page.js', 'chart = blank ? null : chart;', 'chart = null;']))[1]['drawn'], 'CONTROL: a failure that clears the chart went unseen');
+        $this->assertFalse($run($this->mutatedModules(['stats-card.js', 'chart = blank ? null : chart;', 'chart = null;']))[1]['drawn'], 'CONTROL: a failure that clears the chart went unseen');
     }
 
     public function test_the_other_charts_are_drawn_from_the_same_view(): void

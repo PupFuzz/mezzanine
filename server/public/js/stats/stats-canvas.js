@@ -28,7 +28,8 @@ export function chartCanvas(svg) {
         },
         /**
          * Tells `point` what a pointer moves over or presses, as `at(x, y)` finds it in the drawing, and `null` once a mouse or a
-         * pen has left; nothing of either while what was last told `stays()`. A finger leaves the moment it lifts, and what it tapped is still being read.
+         * pen has left; nothing of either while what was last told `stays()`. A finger leaves the moment it
+         * lifts, and what it tapped is still being read.
          *
          * @returns {function(PointerEvent): *} what `at` finds under an event
          */

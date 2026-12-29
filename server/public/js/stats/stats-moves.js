@@ -22,7 +22,7 @@ const factorOf = (scroll) => ZOOM_STEP ** (Math.min(NOTCH_PX, Math.max(-NOTCH_PX
  * @param {{movable: function(): boolean, pan: function(number): boolean, zoom: function(number, number): boolean}} acts each by a
  *        share of the plot's width, answering whether the window moved
  */
-export function chartGestures(svg, painter, acts) {
+function chartGestures(svg, painter, acts) {
     const across = (px) => painter.share(px) - painter.share(0);
     const answer = (consumed) => ({ camera: null, consumed });
 
@@ -57,7 +57,7 @@ export function chartGestures(svg, painter, acts) {
  * @param {{movable: function(): boolean, span: function(): {from: number, to: number}, timeAt: function(number): number, moveTo: function(number): void}} acts
  *        `span()` the window's own time, `timeAt(x)` the time at a distance across the strip, `moveTo(time)` puts its left end there
  */
-export function stripGestures(svg, acts) {
+function stripGestures(svg, acts) {
     /** How far into the window the pointer holds it, in ms, while it is held. */
     let grip = null;
     const at = (event) => acts.timeAt(event.clientX - svg.getBoundingClientRect().left);
@@ -90,7 +90,7 @@ export function stripGestures(svg, acts) {
  *          end: function(number): void, open: function(): void, shut: function(): void}} acts `step(±1)` a bucket, `screen(±1)` a screen, `zoom(factor)`,
  *        `end(0|1)` the first or the last bucket held
  */
-export function chartKeys(svg, acts) {
+function chartKeys(svg, acts) {
     const keys = {
         ArrowLeft: ({ shiftKey }) => (shiftKey ? acts.screen(-1) : acts.step(-1)),
         ArrowRight: ({ shiftKey }) => (shiftKey ? acts.screen(1) : acts.step(1)),
@@ -112,4 +112,94 @@ export function chartKeys(svg, acts) {
         event.preventDefault();
         keys[event.key](event);
     });
+}
+
+/**
+ * The chart and the strip moved by hand and by keyboard: every gesture and key above, on the page's own window of buckets.
+ *
+ * @param {Window} window
+ * @param {{chart: SVGElement, overview: SVGElement}} svgs
+ * @param {{card: object, drill: object, time: object, strip: object, coming: function(): ?object}} page `stats-card.js`'s card,
+ *        `stats-drill.js`'s, the `timeline()`, the `overviewStrip()`, and the view whose answer is on its way, or `null`
+ * @returns {{pressed: function(): boolean}} whether a finger or a button is down on either
+ */
+export function chartMoves(window, { chart, overview }, { card, drill, time, strip, coming }) {
+    /** The pointers down on the chart or the strip. */
+    const fingers = new Set();
+
+    /**
+     * Whether a hand can move the chart: there is one, and no other step or agents are on their way, which a move of the old
+     * chart would undo.
+     */
+    function movable() {
+        const [held, next] = [time.holding(), coming()];
+
+        return held !== null && (next === null || (next.step === held.step && next.agents === held.agents));
+    }
+
+    /** The keyboard's bucket is this one, and no longer the one a card is open on. */
+    function ring(start) {
+        drill.shut();
+        card.point(start);
+    }
+
+    /** The keyboard's bucket put on another, which the window follows as far as it must. */
+    function pointAt(number) {
+        const [first, last] = time.ends();
+        const at = Math.min(last, Math.max(first, number));
+
+        ring(time.timeAt(at));
+        time.reach(at);
+    }
+
+    /** The keyboard's bucket, by number. */
+    const pointedAt = () => time.numberAt(card.told().start);
+
+    chartGestures(chart, card.painter, { movable, pan: time.pan, zoom: time.zoom });
+    chartKeys(chart, {
+        movable: () => movable() && card.told() !== undefined,
+        step: (by) => pointAt(pointedAt() + by),
+        screen(by) {
+            const [at, { count }] = [pointedAt(), time.window()];
+
+            time.pan(by);
+
+            const { first } = time.window();
+
+            ring(time.timeAt(Math.min(first + count - 1, Math.max(first, at + by * count))));
+        },
+        zoom(factor) {
+            const { first, count } = time.window();
+
+            time.zoom((pointedAt() + 0.5 - first) / count, factor);
+        },
+        end: (which) => pointAt(time.ends()[which]),
+        open() {
+            // A move still under way ends here, so that the card is put beside a bar at rest.
+            time.released();
+            card.open();
+        },
+        shut: drill.shut,
+    });
+    stripGestures(overview, { movable, span: time.range, timeAt: strip.timeAt, moveTo: time.panTo });
+
+    for (const svg of [chart, overview]) {
+        svg.addEventListener('pointerdown', ({ pointerId, button }) => {
+            // Only the button that drags: the menu another one opens can keep the event that would end its press.
+            if (button === 0) {
+                fingers.add(pointerId);
+            }
+        });
+    }
+
+    for (const type of ['pointerup', 'pointercancel']) {
+        // Heard on the window, where a press that ends outside the chart ends too.
+        window.addEventListener(type, ({ pointerId }) => {
+            if (fingers.delete(pointerId) && fingers.size === 0) {
+                time.released();
+            }
+        });
+    }
+
+    return { pressed: () => fingers.size > 0 };
 }

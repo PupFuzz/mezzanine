@@ -1182,9 +1182,10 @@ All under `public/js/stats/`, loaded only by `/stats`, versioned by the existing
 | `stats-panel-view.js` | no | the other charts' shapes, and the card each stands in |
 | `stats-panels.js` | no | the other charts' reads, and which of their states shows |
 | `stats-page.js` | no | the controls, the address, and which of the page's states shows; it wires the modules below to each other |
+| `stats-card.js` | no | the card the main chart stands in: the drawing, its readout and its table, and what stands in their place |
 | `stats-held.js` | yes | the cache of loaded ranges: the buckets held for one step and one choice of agents, numbered so that a bucket's number never changes while others join it |
 | `stats-timeline.js` | no | the window on those buckets: what a pan and a zoom do to it, when a move has ended, and what is fetched so that a screen is ready each side |
-| `stats-moves.js` | no | the gestures and the keyboard, over `wire/camera-gestures.js`, the one the floor and the lobby use |
+| `stats-moves.js` | no | the gestures and the keyboard, over `wire/camera-gestures.js`, the one the floor and the lobby use, and what each does to the window, the card and the strip |
 | `stats-strip.js` | its shapes are | the overview strip |
 | `stats-drill.js` | its rows are | the drill-down card |
 

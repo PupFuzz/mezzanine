@@ -24,7 +24,8 @@ const FETCHING = 'fetching…';
  * @param {Window} window
  * @param {{series: function(object): Promise<{body: ?object}>, moved: function(object, object): void, settled: function(object, object, ?object): void,
  *          offer: function(?string): void, pressed: function(): boolean}} page `series(view)` asks for a view's buckets; `moved(chart, range)` is told of every
- *        step of a move; `settled(view, chart, answer)` of the view it ends at, `answer` being its own buckets, or `null` where not all of it is held and the page reads it;
+ *        step of a move; `settled(view, chart, answer)` of the view it ends at, `answer` being its own buckets, or `null` where not all of it is
+ *        held and the page reads it;
  *        `offer(step)` of the step to offer at the end of a zoom; `pressed()` whether a finger or a button is still down on it
  */
 export function timeline(window, page) {
