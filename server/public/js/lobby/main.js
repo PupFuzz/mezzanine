@@ -308,7 +308,7 @@ function paintNow(frame) {
 
     if (frame.summary !== null) {
         paintBuildingLine(frame.summary, attention);
-        renderNoticeBoard(document, el('lobby-notices'), boardNotes(attention, client.seats.values(), composedFloors(frame), frame.narration));
+        renderNoticeBoard(document, el('lobby-notices'), boardNotes(attention, client.seats.values(), composedFloors(frame), frame.narration, frame.last_day));
     }
 }
 

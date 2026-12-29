@@ -79,6 +79,13 @@ Route::middleware(['web', 'fleet.read'])->group(function () {
         ->name('fleet.seat_by_id');
 });
 
+// The last 24 hours, for the lobby's notice board, its one reader (§ 8.2.5). Session-only, as the timeline is:
+// `FleetReadGate::SESSION_ONLY_ROUTES` names it.
+Route::middleware(['web', 'fleet.read'])->group(function () {
+    Route::get('/api/fleet/headlines', [FleetController::class, 'headlines'])
+        ->name('fleet.headlines');
+});
+
 /*
 |--------------------------------------------------------------------------
 | The BUILDING SURFACE — `docs/design/FLEET-STATE.md § 8.7` (card#9208, slice 2)
