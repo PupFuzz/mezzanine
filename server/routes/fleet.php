@@ -3,6 +3,7 @@
 use App\Http\Controllers\BuildingController;
 use App\Http\Controllers\FleetController;
 use App\Http\Controllers\FleetStreamController;
+use App\Http\Controllers\StatsController;
 use App\Support\Slug;
 use Illuminate\Support\Facades\Route;
 
@@ -132,4 +133,18 @@ Route::middleware(['web', 'fleet.read'])->group(function () {
 
 Route::middleware(['web', 'auth', 'mfa'])->group(function () {
     Route::get('/api/fleet/stream', FleetStreamController::class)->name('fleet.stream');
+});
+
+/*
+|--------------------------------------------------------------------------
+| The STATS — `docs/design/plan-16028-stats.md § 9`'s long-term record
+|--------------------------------------------------------------------------
+|
+| The stream's stack and not `fleet.read`: a machine's feed token does not read
+| stats (`docs/design/FLEET-STATE.md § 9`). Every signed-in account does.
+*/
+
+Route::middleware(['web', 'auth', 'mfa', 'throttle:stats'])->group(function () {
+    Route::get('/api/stats/series', [StatsController::class, 'series'])->name('stats.series');
+    Route::get('/api/stats/agents', [StatsController::class, 'agents'])->name('stats.agents');
 });

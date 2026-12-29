@@ -119,6 +119,17 @@ final class ReadRefusal
         );
     }
 
+    /**
+     * A stats request outside its lists or limits (`docs/design/plan-16028-stats.md § 9.3`).
+     *
+     * @param  string  $sentence  `App\Stats\StatsRefused`'s, which names what is allowed and repeats nothing the
+     *                            request said, so it cannot carry an agent's name here
+     */
+    public static function badStatsQuery(string $sentence): self
+    {
+        return new self('bad_stats_query', $sentence, JsonResponse::HTTP_UNPROCESSABLE_ENTITY);
+    }
+
     public static function rateLimited(int $retryAfterS, int $limit, int $windowS): self
     {
         return new self(
