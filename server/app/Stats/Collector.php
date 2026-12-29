@@ -65,10 +65,6 @@ final class Collector
 
         $this->countEvents($stretch, $fromMs, $toMs);
 
-        // A model's label is whatever the agent's reporter sends, and the hourly rows are kept for good: without
-        // this, one agent's token sending a new label with every sample adds about 20,000 rows an hour.
-        $stretch->capLabels('model', $this->heldLabels('model', $fromMs, $toMs));
-
         $helpers = $this->helpers($fromMs, $toMs);
 
         foreach ($this->reportingSpans($fromMs, $toMs) as $seatRef => $reporting) {
@@ -97,6 +93,13 @@ final class Collector
                     }
                 }
             }
+        }
+
+        // These labels are whatever the agent's reporter sends, and the hourly rows are kept for good: without
+        // this, one agent's token sending a new label with every event adds about 20,000 rows an hour. It comes
+        // last because a helper that started before the stretch brings its label with its time.
+        foreach (['model', 'helper_type'] as $dim) {
+            $stretch->capLabels($dim, $this->heldLabels($dim, $fromMs, $toMs));
         }
 
         return $stretch;

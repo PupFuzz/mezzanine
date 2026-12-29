@@ -1064,10 +1064,12 @@ class FeedSurfaceTest extends FeedTestCase
 
         $path = '/api/fleet/seats/'.self::SEAT.'/timeline';
 
-        $this->actingAs($this->enrolled())
-            ->getJson($path.'?before=yesterday')
-            ->assertStatus(422)
-            ->assertJsonPath('error', 'bad_cursor');
+        foreach (['yesterday', "2026-08-23T14:23:14\0.201Z,1", '2026-02-31T00:00:00.000Z,1'] as $malformed) {
+            $this->actingAs($this->enrolled())
+                ->getJson($path.'?before='.urlencode($malformed))
+                ->assertStatus(422)
+                ->assertJsonPath('error', 'bad_cursor');
+        }
 
         // …and a WELL-FORMED cursor pages, which is what makes the line above a finding about the
         // cursor rather than about the parameter existing at all. The well-formed cursor is the
