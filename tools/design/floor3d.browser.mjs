@@ -620,6 +620,56 @@ const SCREENS = 'js/floor3d/desk-screens.js';
 const BODIES = 'js/floor3d/body-paint.js';
 const LOOP = 'js/floor3d/frame-loop.js';
 
+/** The seat whose commands the `acts` row's run changes. */
+const ACTOR = 'aimla-pm';
+/** The page at one instant: the actor's pose and its prop, and every act's prop shown, those over a label's words named. */
+const ACTS_READ = `(() => {
+  const i = document.getElementById('floor3d-canvas').inspect();
+  const drawn = [...document.querySelectorAll('#floor3d-labels .floor3d-label')].filter((e) => e.style.display !== 'none' && e.dataset.culled === undefined);
+  const box = (e) => e.getBoundingClientRect();
+  const words = drawn.filter((e) => !['prop', 'burst'].includes(e.dataset.kind)).map(box);
+  const props = drawn.filter((e) => e.dataset.member === 'act' && e.childElementCount > 0);
+  const over = props.filter((e) => { const a = box(e); return words.some((w) => a.left < w.right && w.left < a.right && a.top < w.bottom && w.top < a.bottom); });
+  return {
+    pose: i.clock.find((r) => r.key === '${ACTOR}')?.pose ?? null,
+    prop: document.querySelector('#floor3d-labels [data-member="act"][data-key="${ACTOR}"]')?.dataset.prop ?? null,
+    shown: props.map((e) => [e.dataset.key, e.dataset.prop]),
+    over: over.map((e) => e.dataset.key),
+  };
+})()`;
+
+/** Every reading of the actor's desk until its last prop stands, the operator's two pictures saved to `out` where given. */
+const watchActs = async (p, out) => {
+  const seen = [];
+  const picture = async (name) => { if (out !== null) writeFileSync(join(out, name), await p.shot()); };
+  if (out !== null) await closeUp(p, ACTOR, 2);
+  for (let t = 0; t < 160 && seen.at(-1)?.prop !== 'write'; t++) {
+    const now = await p.ev(ACTS_READ);
+    if (now.prop === 'read' && !seen.some((s) => s.prop === 'read')) await picture('floor3d-acts-reading.png');
+    seen.push(now);
+    await sleep(100);
+  }
+  await picture('floor3d-acts.png');
+  return seen;
+};
+/** Where the readings part from a desk that acts out its Bash, its Read and Grep, then its Edit; and what they were. */
+const actsDefects = (seen) => {
+  const d = [];
+  const of = (clip) => (s) => CHARACTERS.CLIPS[clip].includes(s.pose);
+  const turns = (field) => seen.map((s) => s[field]).filter((v, k, all) => v !== all[k - 1]);
+  const props = turns('prop');
+
+  if (JSON.stringify(props) !== '["run","read","write"]') d.push(`${ACTOR}'s prop goes ${JSON.stringify(props)}, not the terminal, the book for its dwell, then the pencil`);
+  const beside = (typing) => seen.some((s) => s.prop === 'read' && of('work')(s) === typing);
+  if (!beside(false)) d.push(`${ACTOR} is never at its reading or its search beside the book — its poses are ${JSON.stringify(turns('pose'))}`);
+  if (!beside(true)) d.push(`${ACTOR} is never typing its Edit with the book still standing — its poses are ${JSON.stringify(turns('pose'))}`);
+  if (!of('work')(seen[0]) || !of('work')(seen.at(-1))) d.push(`${ACTOR} is at ${seen[0].pose} for its Bash and ${seen.at(-1).pose} for its Edit, not typing`);
+  if (!seen.some((s) => s.shown.length > 0)) d.push('no act\'s prop is ever shown');
+  const covering = [...new Set(seen.flatMap((s) => s.over))];
+  if (covering.length > 0) d.push(`the prop of ${covering.join(', ')} is drawn over a label's words`);
+  return [d, { props, poses: turns('pose'), shown: seen.at(-1).shown }];
+};
+
 // ── the rows ──────────────────────────────────────────────────────────────────────────────────
 const ROWS = {
   still: {
@@ -1880,48 +1930,10 @@ const ROWS = {
       const p = await open(chrome, c, { kit: false });
       if (p.failed) return { defects: [p.failed], facts: {} };
       try {
-        const d = [];
-        const out = (c.plant ?? []).length > 0 ? null : argOf('--out');
-        const KEY = 'aimla-pm';
-        const seen = [];
-        const read = `(() => {
-          const i = document.getElementById('floor3d-canvas').inspect();
-          const drawn = [...document.querySelectorAll('#floor3d-labels .floor3d-label')].filter((e) => e.style.display !== 'none' && e.dataset.culled === undefined);
-          const box = (e) => e.getBoundingClientRect();
-          const words = drawn.filter((e) => !['prop', 'burst'].includes(e.dataset.kind)).map(box);
-          const props = drawn.filter((e) => e.dataset.member === 'act' && e.childElementCount > 0);
-          const over = props.filter((e) => { const a = box(e); return words.some((w) => a.left < w.right && w.left < a.right && a.top < w.bottom && w.top < a.bottom); });
-          return {
-            pose: i.clock.find((r) => r.key === '${KEY}')?.pose ?? null,
-            prop: document.querySelector('#floor3d-labels [data-member="act"][data-key="${KEY}"]')?.dataset.prop ?? null,
-            shown: props.map((e) => [e.dataset.key, e.dataset.prop]),
-            over: over.map((e) => e.dataset.key),
-          };
-        })()`;
-
-        if (out !== null) await closeUp(p, KEY, 2);
-        for (let t = 0; t < 160 && seen.at(-1)?.prop !== 'write'; t++) {
-          const now = await p.ev(read);
-          if (out !== null && now.prop === 'read' && !seen.some((s) => s.prop === 'read')) writeFileSync(join(out, 'floor3d-acts-reading.png'), await p.shot());
-          seen.push(now);
-          await sleep(100);
-        }
-        if (out !== null) writeFileSync(join(out, 'floor3d-acts.png'), await p.shot());
-
-        const of = (clip) => (s) => CHARACTERS.CLIPS[clip].includes(s.pose);
-        const turns = (field) => seen.map((s) => s[field]).filter((v, k, all) => v !== all[k - 1]);
-        const props = turns('prop');
-
-        if (JSON.stringify(props) !== '["run","read","write"]') d.push(`${KEY}'s prop goes ${JSON.stringify(props)}, not the terminal, the book for its dwell, then the pencil`);
-        const beside = (typing) => seen.some((s) => s.prop === 'read' && of('work')(s) === typing);
-        if (!beside(false)) d.push(`${KEY} is never at its reading or its search beside the book — its poses are ${JSON.stringify(turns('pose'))}`);
-        if (!beside(true)) d.push(`${KEY} is never typing its Edit with the book still standing — its poses are ${JSON.stringify(turns('pose'))}`);
-        if (!of('work')(seen[0]) || !of('work')(seen.at(-1))) d.push(`${KEY} is at ${seen[0].pose} for its Bash and ${seen.at(-1).pose} for its Edit, not typing`);
-        if (!seen.some((s) => s.shown.length > 0)) d.push('no act\'s prop is ever shown');
-        const covering = [...new Set(seen.flatMap((s) => s.over))];
-        if (covering.length > 0) d.push(`the prop of ${covering.join(', ')} is drawn over a label's words`);
+        const seen = await watchActs(p, (c.plant ?? []).length > 0 ? null : argOf('--out'));
+        const [d, facts] = actsDefects(seen);
         if (p.errors.length > 0) d.push(`uncaught: ${p.errors[0]}`);
-        return { defects: d, facts: { props, poses: turns('pose'), shown: seen.at(-1).shown } };
+        return { defects: d, facts };
       } finally { p.close(); }
     },
   },
