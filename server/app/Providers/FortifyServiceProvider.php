@@ -7,6 +7,7 @@ use App\Auth\TwoFactorReset;
 use App\Http\Responses\RecoveryCodesGeneratedResponse;
 use App\Http\Responses\TwoFactorConfirmedResponse;
 use App\Http\Responses\TwoFactorLoginResponse;
+use App\Support\SubmittedText;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -80,7 +81,7 @@ class FortifyServiceProvider extends ServiceProvider
          * budget for every sign-in on the host.
          */
         RateLimiter::for('login', function (Request $request) {
-            $throttleKey = Str::transliterate(Str::lower($request->input(Fortify::username())).'|'.$request->ip());
+            $throttleKey = Str::transliterate(Str::lower(SubmittedText::of($request->input(Fortify::username()))).'|'.$request->ip());
 
             return [
                 Limit::perMinute(5)->by($throttleKey),
@@ -137,7 +138,7 @@ class FortifyServiceProvider extends ServiceProvider
          * coarse, and failing safe, but not per-client. `docs/PLAN.md § 5` owns that setting.
          */
         RateLimiter::for('two-factor-reset', function (Request $request) {
-            $address = Str::transliterate(Str::lower(trim((string) $request->input('email'))));
+            $address = Str::transliterate(Str::lower(trim(SubmittedText::of($request->input('email')))));
 
             return [
                 Limit::perHour(TwoFactorReset::PER_ACCOUNT_PER_HOUR)->by('two-factor-reset:address:'.$address),

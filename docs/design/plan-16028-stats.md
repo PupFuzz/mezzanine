@@ -2,8 +2,10 @@
 
 **Status:** designed over four rounds of independent review and the operator's three rulings of
 2026-12-29 (§ 16). The reviews and what became of each finding are in the comments of card#16028.
-**Built: rows 1, 2 and 3 of § 12** — the store, the collection job, the purge's clamp and the health
-fields; the read API of § 9; and the Stats page's first slice (§ 10.9). Nothing else here is. Two rows of ratified documents were amended with the first version of this
+**Built: rows 1, 2, 3, 5 and 6 of § 12** — the store, the collection job, the purge's clamp and the health
+fields; the read API of § 9; the Stats page's first slice (§ 10.9); its other charts (§ 10.10); and
+its interactions (§ 10.11).
+Nothing else here is. Two rows of ratified documents were amended with the first version of this
 file, because the request reverses them: `FLEET-STATE.md` § 1.2
 (*Historical analytics beyond the retention window*) and `FLOOR.md` § 1.2 (*Historical views,
 charts, trends*). Every other amendment is carried by the pull request that builds the thing (§ 14).
@@ -1173,7 +1175,12 @@ All under `public/js/stats/`, loaded only by `/stats`, versioned by the existing
 |---|---|---|
 | `stats-scale.js` | yes | time-to-pixel and value-to-pixel scales, tick choice, the pan and zoom arithmetic and its clamps |
 | `stats-model.js` | yes | a response into series ready to draw: the divisions of § 9.2, stacks, the *not collected* spans, the drill-down's rows, the table's rows |
+| `stats-measures.js` | yes | the other charts' models from the same answer and the three breakdowns: the tiles, *Where the time went*, the panels' lanes, their readouts and tables |
+| `stats-hours.js` | yes | *hours of the day*: its grid, its shapes, its readout and its table |
 | `stats-view.js` | no | builds and patches the SVG for one chart from a model; the one module a library would replace |
+| `stats-canvas.js` | no | one chart's `<svg>`: the drawing in it, the ring, and what stands under a pointer; every chart of the page is on one |
+| `stats-panel-view.js` | no | the other charts' shapes, and the card each stands in |
+| `stats-panels.js` | no | the other charts' reads, and which of their states shows |
 | `stats-page.js` | no | the controls, the address, and which of the page's states shows; it wires the modules below to each other |
 | `stats-held.js` | yes | the cache of loaded ranges: the buckets held for one step and one choice of agents, numbered so that a bucket's number never changes while others join it |
 | `stats-timeline.js` | no | the window on those buckets: what a pan and a zoom do to it, when a move has ended, and what is fetched so that a screen is ready each side |
@@ -1203,15 +1210,51 @@ faces, and the site's one stylesheet. No library, no font, nothing from another 
   what they import, beside § 10.8's list.
 - **Not in it**, beside what rows 5, 6 and 8 name: a refresh by itself. A press or a reload reads again.
 
-### 10.10 The interactions, as built (row 6)
+### 10.10 The other charts, as built (row 5)
+
+- **The tiles.** Agents working is the average over the time collected, with the average present beside
+  it. Helpers started is their count, with the average running. Waiting on a person is `blocked_ms`
+  added up, with its share of the present time and the average wait per ask answered. The fourth says
+  *not measured yet*. A range with nothing collected reads *—* and *not collected*.
+- ***Where the time went*** draws the average number of agents in each state, so that it shares the
+  main chart's scale and its bands across, and its legend gives each state's share of the present time.
+  For one agent the bars are percentages of the collected time, *away* among them. An observer's
+  *a retired agent* may be several, so it is drawn as a fleet, with no *away*.
+- **A panel under *More* is a stack of lanes**: one row of bars for each measure, each with its figure
+  for the whole range over it and its tallest bar's. That is what lets two measures of different size
+  share a panel, and shows how a breakdown moves over the months (§ 8.3).
+- **Two panels hold § 8's first-build measures that § 10.2 lists no chart for.** *Ways of working*: time
+  present spent working, helpers started per turn, helper hours per agent hour worked, asks per turn.
+  *Compactions, sessions and late reports*: the compactions panel, with sessions started and late
+  reports. The tool failure rate is a lane of *Turns and tool calls*, and a helper type's average
+  length stands beside its count.
+- **A ratio over a range or a bucket is one sum over another**, and with nothing to divide by there is
+  no bar and the table says *—*.
+- **Breakdowns** are ordered by their total over the range and share one height, so labels can be
+  compared. A model is its share of what the agents reported, since a number of samples means nothing to
+  a reader.
+- **A bucket that took in late reports** says so in the readout and the table of every chart of counts
+  (§ 4.1.2).
+- ***Hours of the day*** is an average, not a sum: the time agents worked in an hour of the week over the
+  time collected in it, so that a range holding some weekdays more often than others does not favour
+  them. A square's size and its shade both carry it. In a zone at a half hour, an hour counts where it
+  begins.
+- **The breakdowns and the hours are asked for once the total has come**, four reads more, so a view
+  that is refused or fails is said once, over the main chart. One that fails alone says so on its own
+  card, with a retry, over what it last drew, dimmed.
+- **A panel's readout is not a live region** until the panel takes the keyboard: a load would announce
+  nine of them, and only a pointer changes one. Its table is its non-visual form.
+- **Not in it:** the keyboard group of § 10.5 on these charts, and one pointer reading out all of them.
+
+### 10.11 The interactions, as built (row 6)
 
 - **Drawn by the project's own modules**, § 10.7's recommended option. Its fallback stands until the
   product owner has judged the feel on the sandbox.
 - **A move is drawn at once and written once.** While a drag, a wheel or a key moves the window only
-  the chart, the range in words and the strip follow. When the press ends, or 300 ms after the last
+  the main chart, the range in words and the strip follow. When the press ends, or 300 ms after the last
   turn of a wheel or key, the window comes to rest on whole buckets, and the address, the agents'
-  list and the table are written then. So one gesture is one entry in the browser's history, and the
-  back button undoes a whole one.
+  list, the table, the tiles and § 10.10's other charts follow then, from the same held buckets. So one
+  gesture is one entry in the browser's history, and the back button undoes a whole one.
 - **Nothing glides**, whatever `prefers-reduced-motion` says: the chart follows the hand, and a key or
   a button moves at once.
 - **What is fetched.** At rest a whole screen is kept ready on each side, never past the present, and
@@ -1277,6 +1320,7 @@ Each new check is seen failing once on a planted defect before it is trusted.
 | Day buckets follow the viewer's zone | the same hourly rows asked for in `UTC` and in a zone 8 hours away give different day sums and the same total | ignore `tz` |
 | Pan and zoom arithmetic | `stats-scale.js` under `node`: a zoom keeps the pointer's instant under the pointer; the clamps hold at 24 and 300 | zoom around the centre |
 | One gesture is one entry in the history | the page over a stand-in document: ten moves of a drag write the address once, when it ends | write it at every move |
+| The other charts follow a move once, when it ends | the page over a stand-in document: ten moves of a drag leave the tiles and the panels and ask for no breakdown; its end draws them over the new range | draw them at every move; leave them where a move ends |
 | A screen is ready each side, and none past the present | the reads the page makes after its start, a short drag and a long one | read on the right too; draw a view that is not held |
 | A label stays on its bucket while the chart is panned | the same day ticks from two windows a day apart | count the labels from the window's edge |
 | Every chart has its table | each chart's model yields table rows equal to its drawn buckets | omit the last bucket |

@@ -46,7 +46,7 @@ class TheStatsPageTest extends FeedTestCase
 
     public function test_the_wiring_and_the_page_name_the_same_elements(): void
     {
-        $js = (string) file_get_contents($this->moduleDir().'/stats-page.js');
+        $js = file_get_contents($this->moduleDir().'/stats-page.js').file_get_contents($this->moduleDir().'/stats-panels.js');
         preg_match_all("/\\bel\\('([a-z-]+)'\\)/", $js, $wired);
         $page = $this->page();
         // The ids only a label or a heading points at.
@@ -109,7 +109,77 @@ class TheStatsPageTest extends FeedTestCase
 
         $this->assertSame([true, true, $first['readout']], [$failed['drawn'], $failed['dimmed'], $failed['readout']]);
         $this->assertSame([true, false, null], [$again['drawn'], $again['dimmed'], $again['trouble']]);
+        $this->assertSame([false, true, false], array_map(fn (array $r): bool => $r['panels']['Where the time went']['dimmed'], [$first, $failed, $again]));
         $this->assertFalse($run($this->mutatedModules(['stats-page.js', 'chart = blank ? null : chart;', 'chart = null;']))[1]['drawn'], 'CONTROL: a failure that clears the chart went unseen');
+    }
+
+    public function test_the_other_charts_are_drawn_from_the_same_view(): void
+    {
+        [$first] = $this->readings([]);
+
+        $this->assertSame([
+            '2 agents working, on average of 1 present', '0 helpers started 0.5 running on average', '0s waiting on a person 0% of the time present',
+            'not measured yet tokens Mezzanine does not collect token usage yet',
+        ], $first['tiles']);
+        $this->assertSame(['Where the time went', 'Turns and tool calls', 'Asking a person', 'Ways of working', 'Compactions, sessions and late reports',
+            'Errors by kind', 'Helpers by type', 'Models', 'Hours of the day'], array_keys($first['panels']));
+        $this->assertSame([2, 2, 24], array_map(fn (string $title): int => $first['panels'][$title]['rows'], ['Where the time went', 'Helpers by type', 'Hours of the day']));
+        $this->assertSame('Wed 26 Aug, 11:00 – 12:00 · coder: 3', $first['panels']['Helpers by type']['readout']);
+        $this->assertSame(['No turn ended on an error in this range.', false], [$first['panels']['Errors by kind']['said'], $first['panels']['Errors by kind']['drawn']]);
+    }
+
+    public function test_a_view_that_never_loaded_leaves_no_sentence_standing_as_its_own(): void
+    {
+        $errors = fn (?string $modules = null): array => array_map(fn (array $r): array => [$r['panels']['Errors by kind']['said'], $r['panels']['Errors by kind']['saidDimmed']], $this->readings([
+            ['answers' => [['on' => 'by=total', 'status' => 500, 'body' => []]], 'press' => ['stats-earlier', null]],
+            ['answers' => [$this->everyHour()], 'press' => ['stats-offers', 'retry']],
+        ], $this->everyHour(), $modules));
+        $none = 'No turn ended on an error in this range.';
+
+        $this->assertSame([[$none, false], [$none, true], [$none, false]], $errors());
+        $this->assertSame([$none, false], $errors($this->mutatedModules(['stats-panel-view.js', "[said, drawn].forEach((node) => node.classList.add('dimmed'))", "drawn.classList.add('dimmed')"]))[1],
+            'CONTROL: the sentence of the view before, undimmed, went unseen');
+    }
+
+    public function test_the_hours_are_read_by_the_hour_over_the_last_days_the_server_answers(): void
+    {
+        $read = function (?string $modules = null): array {
+            $reads = $this->readings([['press' => ['stats-ranges', '12 months']]], modules: $modules)[1]['reads'];
+            [$hours] = array_values(preg_grep('/&measures=working_ms&by=total$/', $reads));
+            parse_str((string) parse_url($hours, PHP_URL_QUERY), $asked);
+
+            return [$asked['step'], (strtotime($asked['to']) - strtotime($asked['from'])) / 86_400];
+        };
+
+        $this->assertSame(['1h', 92], $read());
+        $this->assertSame(['1w', 365], $read($this->mutatedModules(['stats-panels.js', 'seriesUrl(hoursView(view), zone', 'seriesUrl(view, zone'])), 'CONTROL: the page\'s own view asked for went unseen');
+    }
+
+    public function test_a_smaller_chart_that_does_not_come_says_so_alone_and_is_asked_for_again(): void
+    {
+        $run = fn (?string $modules = null): array => $this->readings([
+            ['answers' => [['on' => 'by=helper_type', 'status' => 500, 'body' => []]], 'press' => ['stats-earlier', null]],
+            ['answers' => [$this->helpers()], 'retry' => 'Helpers by type'],
+        ], $this->everyHour(), $modules);
+        [, $failed, $again] = $run();
+
+        $this->assertSame(['This chart could not be loaded.', 'retry', true, true], array_map(fn (string $k) => $failed['panels']['Helpers by type'][$k], ['trouble', 'retry', 'drawn', 'dimmed']));
+        $this->assertSame([null, null, false], [$failed['trouble'], $failed['panels']['Errors by kind']['trouble'], $failed['panels']['Hours of the day']['dimmed']]);
+        $this->assertCount(1, $again['reads']);
+        $this->assertSame([null, null, true, false], array_map(fn (string $k) => $again['panels']['Helpers by type'][$k], ['trouble', 'retry', 'drawn', 'dimmed']));
+        $this->assertFalse($run($this->mutatedModules(['stats-panels.js', '                panel.card.dim();', '']))[1]['panels']['Helpers by type']['dimmed'],
+            'CONTROL: a chart of the view before, undimmed, went unseen');
+    }
+
+    public function test_a_smaller_charts_answer_to_a_view_already_left_is_dropped(): void
+    {
+        $late = ['wait' => 30, 'on' => 'by=helper_type'] + $this->helpers();
+        // The first view's breakdown is still on its way when the second view has all of its own.
+        $left = [['answers' => [$late], 'press' => ['stats-earlier', null], 'soon' => true], ['answers' => [['on' => 'by=helper_type', 'status' => 500, 'body' => []]], 'press' => ['stats-later', null]]];
+
+        $trouble = fn (?string $modules = null): ?string => $this->readings($left, $this->everyHour(), $modules)[2]['panels']['Helpers by type']['trouble'];
+        $this->assertNotNull($trouble());
+        $this->assertNull($trouble($this->mutatedModules(['stats-panels.js', 'if (mine !== shown)', 'if (false)'])), 'CONTROL: the older answer painted over the newer went unseen');
     }
 
     public function test_a_stopped_collection_stands_in_the_problem_line_and_a_catching_up_one_does_not(): void
@@ -126,9 +196,10 @@ class TheStatsPageTest extends FeedTestCase
 
         $this->assertStringContainsString('&agents=pip', $one['addresses'][0]);
         $this->assertNotSame([], $one['reads']);
-        $this->assertSame([], array_filter($one['reads'], fn (string $url): bool => ! str_contains($url, '&agents=pip')), 'the list of agents is the same one');
+        $this->assertSame([], preg_grep('#/api/stats/agents#', $one['reads']), 'the list of agents is the same one');
+        $this->assertSame($one['reads'], preg_grep('/&agents=pip$/', $one['reads']), 'every chart is of the agents chosen');
         $this->assertSame(['Agents: pip', 'pip quill — retired'], [$one['filter-words'], $one['agents']]);
-        $this->assertSame(['No agent is chosen.', false, []], [$none['trouble'], $none['drawn'], $none['reads']]);
+        $this->assertSame(['No agent is chosen.', false, [], null, null], [$none['trouble'], $none['drawn'], $none['reads'], $none['tiles'], $none['panels']]);
         $this->assertSame([null, true, 'Agents: all 2'], [$all['trouble'], $all['drawn'], $all['filter-words']]);
     }
 
@@ -166,7 +237,7 @@ class TheStatsPageTest extends FeedTestCase
         );
 
         $this->assertSame(['Wed 26 Aug, 11:00', 'Wed 26 Aug, 10:00', 'Wed 26 Aug, 11:00', 'Wed 26 Aug, 10:00'], $tapped());
-        $this->assertSame('Wed 26 Aug, 11:00', $tapped($this->mutatedModules(['stats-page.js', "if (pointerType !== 'touch' && !card.isOpen())", 'if (true)']))[1],
+        $this->assertSame('Wed 26 Aug, 11:00', $tapped($this->mutatedModules(['stats-canvas.js', "if (pointerType !== 'touch' && !stays())", 'if (true)']))[1],
             'CONTROL: a readout that goes with the finger went unseen');
     }
 
@@ -191,12 +262,35 @@ class TheStatsPageTest extends FeedTestCase
         $this->assertGreaterThan(1, count($each['moving'][0]['addresses']), 'CONTROL: an entry in the history for every move of a drag went unseen');
     }
 
+    public function test_the_other_charts_follow_a_drag_once_when_it_ends(): void
+    {
+        $run = fn (?string $modules = null): array => $this->readings([['drag' => [300, 550]]], $this->everyHour(), $modules);
+        $of = fn (array $reading): array => [$reading['panels']['Where the time went']['readout'], array_values(preg_grep('/&by=(error|helper_type|model)(&|$)/', $reading['reads']))];
+        [$first, $slid] = $run();
+        $asked = fn (string $by, string $from, string $to): string => '/api/stats/series?step=1h&from='.urlencode($from).'&to='.urlencode($to).'&tz=UTC&measures='.$by;
+        $new = array_map(fn (string $by): string => $asked($by, '2026-08-25T06:00:00.000Z', '2026-08-26T06:00:00.000Z'), ['turns_errored&by=error', 'helpers_started%2Chelper_ms&by=helper_type', 'samples&by=model']);
+
+        $this->assertSame([$of($first)[0], []], $of($slid['moving'][0]), 'nothing of theirs is read or drawn while the hand is down');
+        $this->assertStringStartsWith('Wed 26 Aug, 05:00 – 06:00', $slid['panels']['Where the time went']['readout']);
+        $this->assertSame([24, $new], [$slid['panels']['Where the time went']['rows'], $of($slid)[1]], 'and each is asked for once, over the view it ended at');
+
+        $still = $run($this->mutatedModules(['stats-page.js', '            paint(view, chart, answer);', '            card.paint(chart, []);']))[1];
+        $this->assertSame([$of($first)[0], []], $of($still), 'CONTROL: charts left on the view before went unseen');
+
+        $each = $run($this->mutatedModules(['stats-timeline.js', '        page.moved(chart(), range());
+
+        if (!sweeping) {', '        settle();
+
+        if (!sweeping) {']))[1];
+        $this->assertNotSame([$of($first)[0], []], $of($each['moving'][0]), 'CONTROL: charts drawn at every move of a drag went unseen');
+    }
+
     public function test_a_screen_each_side_is_ready_before_it_is_moved_into(): void
     {
         $asked = fn (array $reading): array => array_values(array_filter(array_map(function (string $url): ?string {
             parse_str((string) parse_url($url, PHP_URL_QUERY), $q);
 
-            return ($q['step'] ?? null) === '1h' ? substr($q['from'], 5, 8).' '.substr($q['to'], 5, 8) : null;
+            return ($q['by'] ?? null) === 'total' && $q['measures'] !== 'working_ms' ? substr($q['from'], 5, 8).' '.substr($q['to'], 5, 8) : null;
         }, $reading['reads'])));
         [$first, $slid, $far] = $this->readings([['drag' => [300, 550]], ['drag' => [100, 1000], 'drag2' => [100, 1000], 'drag3' => [100, 1000]]], $this->everyHour());
 
@@ -257,7 +351,7 @@ class TheStatsPageTest extends FeedTestCase
 
         $this->assertSame([$card, null], [$open['card'], $shut['card']]);
         $this->assertStringStartsWith($card['when'], $this->readings([$agents + ['tap' => 950], ['leave' => 'mouse']], $this->everyHour())[2]['readout'], 'the open bar stays the one read out');
-        $this->assertStringContainsString('step=1h&from=2026-08-26T09%3A00%3A00.000Z&to=2026-08-26T10%3A00%3A00.000Z&tz=UTC&by=agent', $open['reads'][0]);
+        $this->assertStringContainsString('step=1h&from=2026-08-26T09%3A00%3A00.000Z&to=2026-08-26T10%3A00%3A00.000Z&tz=UTC&measures=working_ms%2Chelper_ms%2Cseen_ms&by=agent', $open['reads'][0]);
         $this->assertSame('Wed 26 Aug, 08:00 – 09:00', $entered['card']['when']);
         $this->assertSame(['Agents: pip', null, ['?step=1h&from=2026-08-25T12:00:00.000Z&to=2026-08-26T12:00:00.000Z&agents=pip']], [$one['filter-words'], $one['card'], $one['addresses']]);
         $this->assertSame(['?step=5m&from=2026-08-26T09:00:00.000Z&to=2026-08-26T10:00:00.000Z&agents=pip'], $finer['addresses']);
@@ -321,7 +415,7 @@ class TheStatsPageTest extends FeedTestCase
             return $this->contrastRatio($of($on), $of($under));
         };
 
-        foreach (['stats-working', 'stats-helpers', 'stats-worked-edge', 'stats-dust-edge'] as $mark) {
+        foreach (['stats-working', 'stats-helpers', 'stats-worked-edge', 'stats-dust-edge', 'stats-finished', 'stats-waiting', 'stats-stuck', 'stats-unsure'] as $mark) {
             $this->assertGreaterThanOrEqual(3.0, $ratio($mark, 'lobby-plaque'), $mark);
         }
 
@@ -347,7 +441,7 @@ class TheStatsPageTest extends FeedTestCase
         $page = $this->page();
 
         return $this->probe(['ids' => $page['ids'], 'hidden' => $page['hidden'], 'box' => $page['box'], 'search' => $address, 'now' => self::NOW,
-            'answers' => [self::AGENTS, $series ?? $this->series()], 'steps' => $steps], $modules);
+            'answers' => [self::AGENTS, ['on' => 'by=', 'status' => 200, 'body' => ['series' => []]], ['hourly' => true, 'on' => 'by=agent', 'status' => 200, 'body' => ['series' => []] + $this->series()['body']], $this->helpers(), $series ?? $this->series()], 'steps' => $steps], $modules);
     }
 
     /** @return array<string, mixed> two whole hours, up to the page's own */
@@ -359,13 +453,19 @@ class TheStatsPageTest extends FeedTestCase
         ], '2026-08-26T12:00:00.000Z', $heldBy);
         $body['collected']['from'] = '2026-08-01T00:00:00.000Z';
 
-        return ['on' => '/api/stats/series', 'status' => 200, 'body' => $body];
+        return ['on' => 'by=total', 'status' => 200, 'body' => $body];
     }
 
     /** @return array<string, mixed> an answer to any stretch asked for, by the hour */
     private function everyHour(): array
     {
         return ['hourly' => true] + $this->series();
+    }
+
+    /** @return array<string, mixed> one type of helper over the two hours */
+    private function helpers(): array
+    {
+        return ['on' => 'by=helper_type', 'status' => 200, 'body' => ['series' => [['key' => 'coder', 'values' => ['helpers_started' => [1, 3], 'helper_ms' => [60_000, 180_000]]]]]];
     }
 
     private function account(string $role): User

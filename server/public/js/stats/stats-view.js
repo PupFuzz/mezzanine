@@ -9,7 +9,7 @@
 
 import { arrange } from '../wire/arrange.js';
 import { sayIn } from '../wire/page-element.js';
-import { svgShape } from '../wire/svg-shape.js';
+import { chartCanvas } from './stats-canvas.js';
 import { WAITING } from './stats-held.js';
 import { countWords, tableRows } from './stats-model.js';
 import { chartScale, timeTicks, valueTicks } from './stats-scale.js';
@@ -21,7 +21,8 @@ const ROOM = { left: 34, top: 12, right: 14, bottom: 26 };
 const LABEL_WIDTH = 64;
 const LETTER_WIDTH = 6.2;
 
-const f = (n) => Math.round(n * 10) / 10;
+/** A place in a drawing, to a tenth of a pixel. */
+export const f = (n) => Math.round(n * 10) / 10;
 
 /**
  * One series as the strokes it is drawn in: a run of neighbouring points, broken where nothing was collected, and split
@@ -121,11 +122,14 @@ function workedShapes(buckets, scale, foot) {
     return shapes;
 }
 
-/** A dust sheet over what was not collected, or a bare one over what is still being fetched, with as many of its words as fit it. */
-function sheetShapes({ why, from, to, words, short }, scale, area) {
+/**
+ * A dust sheet over what was not collected, or a bare one over what is still being fetched, with as many of its words as
+ * fit it. `dust` is its drawing's own hatching.
+ */
+export function sheetShapes({ why, from, to, words, short }, scale, area, dust = 'stats-dust') {
     const width = (to - from) * scale.band;
     const said = [words, short].find((text) => text.length * LETTER_WIDTH < width - 12);
-    const dress = why === WAITING ? { class: 'stats-sheet-waiting' } : { class: 'stats-sheet', fill: 'url(#stats-dust)' };
+    const dress = why === WAITING ? { class: 'stats-sheet-waiting' } : { class: 'stats-sheet', fill: `url(#${dust})` };
     const sheet = { el: 'rect', attrs: { ...dress, x: f(scale.left(from)), y: area.top, width: f(width), height: area.height, rx: Math.min(8, f(width / 2)) } };
 
     return said === undefined ? [sheet] : [sheet, {
@@ -135,39 +139,41 @@ function sheetShapes({ why, from, to, words, short }, scale, area) {
     }];
 }
 
-/** The hatching a dust sheet is filled with. */
-const HATCH = {
+/** The hatching a dust sheet is filled with, under the name its drawing gives it. */
+export const hatch = (id) => ({
     el: 'defs',
     attrs: {},
     children: [{
         el: 'pattern',
-        attrs: { id: 'stats-dust', width: 9, height: 9, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)' },
+        attrs: { id, width: 9, height: 9, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)' },
         children: [
             { el: 'rect', attrs: { class: 'stats-dust-ground', width: 9, height: 9 } },
             { el: 'rect', attrs: { class: 'stats-dust-stripe', width: 4, height: 9 } },
         ],
     }],
-};
+});
+
+/** The times under a plot whose foot is at `foot`, of the buckets whose middle is in view. */
+export function timeShapes({ buckets, step, number }, scale, foot) {
+    return timeTicks(buckets, step, LABEL_WIDTH / scale.band, number).filter((i) => scale.at(scale.middle(i)) !== null).map((i) => ({
+        el: 'text', attrs: { x: f(scale.middle(i)), y: foot + 18, 'text-anchor': 'middle' }, text: buckets[i].label,
+    }));
+}
 
 /** The value lines and their figures, and the times under the plot. */
-function axisShapes(chart, ticks, scale, area) {
-    const foot = area.top + area.height;
-
+export function axisShapes(chart, ticks, scale, area, words = countWords) {
     return [
         ...ticks.flatMap((value) => [
             { el: 'line', attrs: { class: 'stats-rule', x1: area.left, x2: area.left + area.width, y1: f(scale.y(value)), y2: f(scale.y(value)) } },
-            { el: 'text', attrs: { x: area.left - 8, y: f(scale.y(value) + 4), 'text-anchor': 'end' }, text: countWords(value) },
+            { el: 'text', attrs: { x: area.left - 8, y: f(scale.y(value) + 4), 'text-anchor': 'end' }, text: words(value) },
         ]),
-        ...timeTicks(chart.buckets, chart.step, LABEL_WIDTH / scale.band, chart.number).filter((i) => scale.at(scale.middle(i)) !== null).map((i) => ({
-            el: 'text', attrs: { x: f(scale.middle(i)), y: foot + 18, 'text-anchor': 'middle' }, text: chart.buckets[i].label,
-        })),
+        ...timeShapes(chart, scale, area.top + area.height),
     ];
 }
 
-/** Where a chart's bands and values stand in a drawing of this size. */
-function layout(chart, { width, height }) {
+/** Where a chart's bands and values stand in a drawing of this size: the same bands across for every chart as wide. */
+export function layout(chart, { width, height }, ticks = valueTicks(chart.most)) {
     const area = { left: ROOM.left, top: ROOM.top, width: Math.max(1, width - ROOM.left - ROOM.right), height: height - ROOM.top - ROOM.bottom };
-    const ticks = valueTicks(chart.most);
 
     return { area, ticks, scale: chartScale(chart.shown ?? chart.buckets.length, ticks.at(-1), area, chart.lead) };
 }
@@ -202,59 +208,53 @@ export function chartShapes(chart, size) {
     ];
     const whole = (chart.lead ?? 0) === 0 && (chart.shown ?? chart.buckets.length) === chart.buckets.length;
 
-    return [HATCH, ...axisShapes(chart, ticks, scale, area), ...(whole ? marks : cutShapes(marks, area, size.height))];
+    return [hatch('stats-dust'), ...axisShapes(chart, ticks, scale, area), ...(whole ? marks : cutShapes(marks, area, size.height))];
 }
 
+/** A band of a scale as the box a ring goes round, from `top` down. */
+export const bandBox = (scale, top, height) => (i) => ({ x: f(scale.left(i)), y: top, width: f(scale.band), height });
+
 /**
- * The painter of one chart's `<svg>`. `paint(chart, size)` draws a chart; `mark(i)` rings a bucket, or none for `null`;
+ * The painter of the main chart's `<svg>`. `paint(chart, size)` draws a chart; `mark(i)` rings a bucket, or none for `null`;
  * `at(x)` is the bucket at a distance across the drawing, `share(x)` how much of the plot's width that is, and `middle(i)`
- * how far across a bucket's middle stands.
+ * how far across a bucket's middle stands. `follow` is the canvas's own.
  */
 export function chartPainter(svg) {
-    const doc = svg.ownerDocument;
-    const ring = svgShape(doc, { el: 'rect', attrs: { class: 'stats-ring', rx: 6, visibility: 'hidden' } });
+    const canvas = chartCanvas(svg);
     let held = null;
 
     return {
         paint(chart, size) {
             held = layout(chart, size);
-            svg.setAttribute('viewBox', `0 0 ${size.width} ${size.height}`);
-            svg.setAttribute('height', String(size.height));
-            svg.setAttribute('aria-label', chart.name);
-            svg.replaceChildren(...chartShapes(chart, size).map((shape) => svgShape(doc, shape)), ring);
+            canvas.draw({ ...size, name: chart.name, shapes: chartShapes(chart, size) });
         },
-        mark(i) {
-            ring.setAttribute('visibility', i === null ? 'hidden' : 'visible');
-
-            if (i !== null) {
-                const { scale, area } = held;
-
-                for (const [name, value] of Object.entries({ x: f(scale.left(i)), y: area.top - 4, width: f(scale.band), height: area.height + 4 })) {
-                    ring.setAttribute(name, String(value));
-                }
-            }
-        },
+        mark: (i) => canvas.mark(i === null ? null : bandBox(held.scale, held.area.top - 4, held.area.height + 4)(i)),
+        follow: canvas.follow,
         at: (x) => held?.scale.at(x) ?? null,
         share: (x) => held.scale.share(x),
         middle: (i) => held.scale.middle(i),
     };
 }
 
-/** A chart's buckets and figures as a real table's rows, into its `<tbody>`. */
-export function paintTable(body, chart) {
+/** Rows of a real table into its `<tbody>`, the first cell of each its head. */
+export function paintRows(body, rows) {
     const doc = body.ownerDocument;
     const cell = (name, text) => Object.assign(doc.createElement(name), { textContent: text });
 
-    body.replaceChildren(...tableRows(chart).map(({ when, figures, note }) => {
+    body.replaceChildren(...rows.map(([first, ...others]) => {
         const row = doc.createElement('tr');
-        const head = cell('th', when);
+        const head = cell('th', first);
 
         head.setAttribute('scope', 'row');
-        // The note says why there are no figures, and stands where they would.
-        row.append(head, ...(figures ?? ['—', '—', '—']).map((text) => cell('td', text)), cell('td', note));
+        row.append(head, ...others.map((text) => cell('td', text)));
 
         return row;
     }));
+}
+
+/** The main chart's buckets and figures as its table's rows. Where there are no figures the note says why. */
+export function paintTable(body, chart) {
+    paintRows(body, tableRows(chart).map(({ when, figures, note }) => [when, ...(figures ?? ['—', '—', '—']), note]));
 }
 
 /** An agent's picture into its `<img>`. One with no picture keeps the face's place, so the names stay in line. */

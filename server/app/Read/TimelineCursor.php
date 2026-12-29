@@ -51,10 +51,14 @@ final class TimelineCursor
 
     /**
      * `<rfc3339_ms>,<id>` — the exact string `wire()` below produces — or null if it is anything
-     * else, which the caller turns into `ReadRefusal::badCursor()`.
+     * else, which the caller turns into `ReadRefusal::badCursor()`. `?before[]=x` arrives as an array.
      */
-    public static function parse(string $raw): ?self
+    public static function parse(mixed $raw): ?self
     {
+        if (! is_string($raw)) {
+            return null;
+        }
+
         $parts = explode(',', $raw);
 
         if (count($parts) !== 2 || ! ctype_digit($parts[1]) || (int) $parts[1] < 1) {

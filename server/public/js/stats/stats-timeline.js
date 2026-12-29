@@ -1,5 +1,5 @@
 /**
- * THE STATS PAGE's TIMELINE — `docs/design/plan-16028-stats.md` §§ 10.3, 10.10: the window on the buckets held, what moves
+ * THE STATS PAGE's TIMELINE — `docs/design/plan-16028-stats.md` §§ 10.3, 10.11: the window on the buckets held, what moves
  * it, and what is asked of the server so that a screen each side is ready. The arithmetic is `stats-scale.js`'s and the
  * hold `stats-held.js`'s; the page draws what this hands it.
  *
@@ -22,9 +22,9 @@ const FETCHING = 'fetching…';
 
 /**
  * @param {Window} window
- * @param {{series: function(object): Promise<{body: ?object}>, moved: function(object, object): void, settled: function(object, ?object): void,
+ * @param {{series: function(object): Promise<{body: ?object}>, moved: function(object, object): void, settled: function(object, ?object, ?object): void,
  *          offer: function(?string): void, pressed: function(): boolean}} page `series(view)` asks for a view's buckets; `moved(chart, range)` is told of every
- *        step of a move; `settled(view, chart)` of the view it ends at, with `null` where not all of that view is held;
+ *        step of a move; `settled(view, chart, answer)` of the view it ends at, `answer` being its own buckets, with `null` for both where not all of it is held;
  *        `offer(step)` of the step to offer at the end of a zoom; `pressed()` whether a finger or a button is still down on it
  */
 export function timeline(window, page) {
@@ -115,10 +115,10 @@ export function timeline(window, page) {
         const view = { step: held.step, agents: held.agents, from, to: Math.min(to, presentEnd(held.step, window.Date.now())) };
 
         if (holds(shown)) {
-            page.settled(view, chart());
+            page.settled(view, chart(), answerOf(held, shown.first, shown.first + shown.count));
             keepReady(READY.resting);
         } else {
-            page.settled(view, null);
+            page.settled(view, null, null);
         }
     }
 

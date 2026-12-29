@@ -104,6 +104,10 @@
     --stats-dust-stripe: #e6dccb;
     --stats-dust-edge: #8c7a5f;
     --stats-rule: #eadfce;
+    --stats-finished: #6f80a8;
+    --stats-waiting: #b8741a;
+    --stats-stuck: #c8553d;
+    --stats-unsure: #a0648c;
 
     /* The floor's frame's FALLBACK (docs/design/FLOOR.md § 10.6 item 8): what the painter draws under the
        floor's theme on every paint, so it is what is left where a theme's document is not — the band's flat
@@ -3626,6 +3630,146 @@ html:has(> .page-wall) {
 }
 
 /* ============================================================================================================
+ * The Stats page's other charts (`docs/design/plan-16028-stats.md` § 10.2): the headline tiles, *Where the time went* and the
+ * *More* panels. `public/js/stats/stats-panel-view.js` and `stats-hours.js` name the marks by class.
+ * ============================================================================================================ */
+.stats-tiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+    gap: 12px;
+    margin: 0 0 14px;
+    padding: 0;
+    list-style: none;
+}
+
+.stats-tiles[hidden] {
+    display: none;
+}
+
+.stats-tiles > li {
+    display: grid;
+    align-content: start;
+    padding: 10px 16px 12px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--panel);
+}
+
+.stats-tile-value {
+    color: var(--lamp);
+    font-size: 28px;
+    line-height: 1.25;
+}
+
+.stats-tile-name {
+    font-size: 15px;
+    font-weight: 600;
+}
+
+.stats-tile-more {
+    color: var(--dim);
+    font-size: 13px;
+}
+
+.stats-panel {
+    box-sizing: border-box;
+    min-width: 0;
+    margin-top: 14px;
+}
+
+.stats-more {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr));
+    align-items: start;
+    gap: 0 14px;
+}
+
+.stats-said {
+    margin: 4px 0;
+    color: var(--lobby-plaque-dim);
+    font-size: 13px;
+}
+
+.stats-said.dimmed {
+    opacity: 0.45;
+}
+
+/* A state carries its own swatch, painted with the fill its bars have. */
+.stats-legend > .state::before {
+    content: none;
+}
+
+/* Room for two lines, so that a chart seldom moves under the pointer. */
+.stats-more .stats-readout {
+    min-height: 2.9em;
+}
+
+.stats-swatch {
+    margin-right: 6px;
+    vertical-align: -1px;
+}
+
+.stats-stack {
+    stroke: var(--lobby-plaque);
+}
+
+/* A state's fill: its ground, and the marks over it. */
+.stats-state > rect {
+    fill: var(--stats-state);
+}
+
+.stats-state > circle {
+    fill: var(--lobby-plaque);
+}
+
+.stats-state > path {
+    fill: none;
+    stroke: var(--lobby-plaque);
+    stroke-width: 1.4;
+}
+
+.stats-state.working {
+    --stats-state: var(--stats-working);
+}
+
+.stats-state.idle {
+    --stats-state: var(--stats-finished);
+}
+
+.stats-state.blocked {
+    --stats-state: var(--stats-waiting);
+}
+
+.stats-state.stalled {
+    --stats-state: var(--stats-stuck);
+}
+
+.stats-state.unsure {
+    --stats-state: var(--stats-unsure);
+}
+
+.stats-state.away {
+    --stats-state: var(--stats-dust-stripe);
+}
+
+.stats-bar,
+.stats-hour {
+    fill: var(--stats-working);
+}
+
+/* A bucket only partly collected: its bar lighter. */
+.stats-stack.partial,
+.stats-bar.partial {
+    opacity: 0.55;
+}
+
+.stats-chart > .stats-lane {
+    fill: var(--lobby-plaque-ink);
+    font-size: 13px;
+    font-weight: 700;
+}
+
+/* ============================================================================================================
  * The Stats page's moves (`docs/design/plan-16028-stats.md` §§ 10.3, 10.5): the overview strip, the chart under a hand, and
  * the card a bar opens.
  * ============================================================================================================ */
@@ -3644,16 +3788,16 @@ html:has(> .page-wall) {
 }
 
 /* A finger moves a chart and its strip sideways; up and down it still scrolls the page. */
-.stats-strip > svg,
-.stats-chart {
+#stats-overview,
+#stats-chart {
     display: block;
     width: 100%;
     touch-action: pan-y;
     cursor: grab;
 }
 
-.stats-strip > svg:active,
-.stats-chart:active {
+#stats-overview:active,
+#stats-chart:active {
     cursor: grabbing;
 }
 
@@ -3662,7 +3806,7 @@ html:has(> .page-wall) {
     opacity: 0.55;
 }
 
-.stats-strip text {
+.stats-strip-words {
     fill: var(--lobby-plaque-ink);
     stroke: var(--lobby-plaque);
     stroke-width: 3;
@@ -3685,14 +3829,14 @@ html:has(> .page-wall) {
     box-shadow: 0 0 0 3px var(--lamp-dim);
 }
 
-.stats-chart:focus-visible {
+#stats-chart:focus-visible {
     border-radius: 8px;
     outline: 3px solid var(--stats-helpers);
     outline-offset: 2px;
 }
 
 /* Pressed with a pointer, its bar is ringed already. */
-.stats-chart:focus:not(:focus-visible) {
+#stats-chart:focus:not(:focus-visible) {
     outline: none;
 }
 
@@ -3729,7 +3873,7 @@ html:has(> .page-wall) {
     outline: none;
 }
 
-.stats-drill > h3 {
+.stats-drill-when {
     margin: 4px 48px 6px 0;
     color: inherit;
     font-size: 15px;
@@ -3747,7 +3891,7 @@ html:has(> .page-wall) {
     font-size: 20px;
 }
 
-.stats-drill > p {
+.stats-drill-words {
     margin: 0 0 8px;
     font-size: 13.5px;
 }

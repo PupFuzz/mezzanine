@@ -19,8 +19,9 @@ import { viewerZone } from '../wire/clock.js';
 import { wireMs } from '../wire/duration.js';
 import { pageElement, pictureIn, sayIn } from '../wire/page-element.js';
 import { bucketRequest, drillCard } from './stats-drill.js';
-import { chosenAfter, collectionLine, filterRows, filterWords, rangeWords, readoutWords, requestsOf } from './stats-model.js';
+import { chosenAfter, collectionLine, filterRows, filterWords, rangeWords, readoutWords, requestsOf, seriesUrl } from './stats-model.js';
 import { chartGestures, chartKeys, stripGestures } from './stats-moves.js';
+import { otherCharts } from './stats-panels.js';
 import { RANGES, STEPS, coarserStep, finerView, movedView, presentEnd, rangeOf, rangeView, searchOf, stepOf, stepView, viewFrom, viewOf } from './stats-scale.js';
 import { overviewStrip, wholeView } from './stats-strip.js';
 import { timeline } from './stats-timeline.js';
@@ -149,7 +150,7 @@ function chartCard(doc, window, el, card) {
         }
     }
 
-    const under = (event) => chart?.buckets[painter.at(event.clientX - svg.getBoundingClientRect().left)];
+    const under = painter.follow((x) => chart?.buckets[painter.at(x)], (bucket) => point(bucket?.start ?? null), card.isOpen);
 
     function open(bucket) {
         if (bucket !== undefined) {
@@ -157,16 +158,8 @@ function chartCard(doc, window, el, card) {
         }
     }
 
-    svg.addEventListener('pointermove', (event) => point(under(event)?.start ?? null));
-    svg.addEventListener('pointerdown', (event) => point(under(event)?.start ?? null));
     svg.addEventListener('click', (event) => open(under(event)));
     svg.addEventListener('focus', () => point(chart === null ? null : told()?.start ?? null));
-    svg.addEventListener('pointerleave', ({ pointerType }) => {
-        // A finger leaves the moment it lifts, and what it tapped is still being read.
-        if (pointerType !== 'touch' && !card.isOpen()) {
-            point(null);
-        }
-    });
     new window.ResizeObserver(draw).observe(el('plot'));
 
     /** The sign its keeper holds up, or the chart in its place. */
@@ -309,6 +302,7 @@ export function startStatsPage(doc, window) {
     const card = chartCard(doc, window, el, { open: openBucket, isOpen: () => drill.isOpen() });
     const filter = agentFilter(el, go, JSON.parse(el('body').dataset.furnitureBox));
     const control = controls(doc, window, el, go);
+    const others = otherCharts(window, el, (url) => read(window, url), zone);
     const strip = overviewStrip(el('overview'), el('strip'));
     /** The pointers down on the chart or the strip. */
     const fingers = new Set();
@@ -338,7 +332,10 @@ export function startStatsPage(doc, window) {
                 time.clear();
             }
 
-            card.trouble(troubleOf(answer, view, go, () => load(view), window));
+            const trouble = troubleOf(answer, view, go, () => load(view), window);
+
+            card.trouble(trouble);
+            others[trouble.blank ? 'hide' : 'dim']();
 
             return;
         }
@@ -350,22 +347,25 @@ export function startStatsPage(doc, window) {
         if (collected.from === null) {
             time.clear();
             card.paint({ begun: false }, []);
+            others.hide();
 
             return;
         }
 
-        paint(view, time.begin(answer.body, view.agents));
+        paint(view, time.begin(answer.body, view.agents), answer.body);
         strip.show(time.range());
         loadWhole(wholeView(wireMs(collected.from), view.agents, window.Date.now()));
     }
 
-    function paint(view, chart) {
+    /** A view at rest: its chart, and the other charts from the same buckets. */
+    function paint(view, chart, answer) {
         card.paint(chart, chart.start === null ? [] : [['go to the start', () => go(viewFrom(view, chart.start, window.Date.now()))]]);
+        others.paint(chart, answer, view);
     }
 
     /** The strip is asked for once for each choice of agents, and again once the present has moved on by an hour. */
     async function loadWhole(view) {
-        const { series } = requestsOf(view, zone);
+        const series = seriesUrl(view, zone, ['working_ms']);
 
         if (series === whole) {
             return;
@@ -397,8 +397,8 @@ export function startStatsPage(doc, window) {
         control.show({ step, agents, from, to: Math.min(to, presentEnd(step, window.Date.now())) });
     }
 
-    /** The view a pan or a zoom ended at: drawn already where all of it is held. */
-    function settled(view, chart) {
+    /** The view a pan or a zoom ended at, and the held buckets it covers: read only where not all of it is held. */
+    function settled(view, chart, answer) {
         write(view);
         control.show(view);
         filter.show(view);
@@ -407,7 +407,7 @@ export function startStatsPage(doc, window) {
         if (chart === null) {
             load(view);
         } else {
-            paint(view, chart);
+            paint(view, chart, answer);
             loadAgents(requestsOf(view, zone).agents);
         }
     }

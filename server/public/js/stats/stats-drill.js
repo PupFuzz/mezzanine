@@ -5,27 +5,19 @@
  */
 
 import { arrange } from '../wire/arrange.js';
-import { wireAt } from '../wire/clock.js';
 import { formatDuration } from '../wire/duration.js';
 import { sayIn } from '../wire/page-element.js';
-import { countWords } from './stats-model.js';
+import { countWords, seriesUrl } from './stats-model.js';
 import { neighbourStep, stepOf } from './stats-scale.js';
 import { wearFace } from './stats-view.js';
 
 const MEASURES = ['working_ms', 'helper_ms', 'seen_ms'];
 
-/** What one bucket of a step is called. */
-const BUCKET = { '1h': 'hour', '1d': 'day', '1w': 'week', '1mo': 'month' };
-
 /** The room between a bar and the card beside it, in CSS pixels. */
 const BESIDE = 8;
 
 /** One bucket's agents, as one read. */
-export function bucketRequest({ start, end }, step, agents, zone) {
-    const only = agents === null ? {} : { agents: agents.join(',') };
-
-    return `/api/stats/series?${new URLSearchParams({ step, from: wireAt(start), to: wireAt(end), tz: zone, by: 'agent', measures: MEASURES.join(','), ...only })}`;
-}
+export const bucketRequest = ({ start, end }, step, agents, zone) => seriesUrl({ step, from: start, to: end, agents }, zone, MEASURES, 'agent');
 
 /**
  * The card's rows: every agent of the view, the one that worked longest first and those that were away last.
@@ -52,7 +44,8 @@ export function drillRows(answer, agents) {
 export function finerWords(step) {
     const finer = neighbourStep(step, -1);
 
-    return finer === null ? null : `Show this ${BUCKET[step]} in ${stepOf(finer).name.replace(' ', '-').replace('min', 'minute')} steps`;
+    // One bucket of *1 hour* is an hour.
+    return finer === null ? null : `Show this ${stepOf(step).name.replace('1 ', '')} in ${stepOf(finer).name.replace(' ', '-').replace('min', 'minute')} steps`;
 }
 
 /**

@@ -4,10 +4,11 @@
 //   "answers": [{"on": <text its URL holds>, "status": n, "body": {...}, "wait": <ms>, "hourly": <bool>}], "steps": [<step>]}`;
 // the last answer that matches a URL is given: an `hourly` one is its body over every hour the URL asks for, and any other
 // refuses a stretch its body has no bucket in. A step is `{"press": [<id>, <a button's words>|null]}`, `{"tick": <agent's name>}`,
-// `{"point": <x>}`, `{"leave": <a mouse's or a pen's>}`, `{"tap": <x>}`, `{"drag": [<x>, <to x>], "on": <id>}`, `{"wheel": {...}}` (a
-// `WheelEvent`'s members), `{"key": <a key, "Shift+" before it>}`, `{"card": <a key on the open card>}`, `{"row": <an agent's name on it>}`, `{"back": <query>}` or `{"answers": [...]}`, which puts more in front. stdout: a reading of the page
-// after its start and after each step: what each written element says while it shows, the addresses put in the bar, and
-// the reads made. A step's reads have ended by its reading, a waiting one included.
+// `{"point": <x>}`, `{"leave": <a mouse's or a pen's>}`, `{"retry": <a smaller chart's title>}`, `{"tap": <x>}`, `{"drag": [<x>, <to x>], "on": <id>}`, `{"wheel": {...}}` (a
+// `WheelEvent`'s members), `{"key": <a key, "Shift+" before it>}`, `{"card": <a key on the open card>}`, `{"row": <an agent's name on it>}`, `{"back": <query>}` or `{"answers": [...]}`, which puts more in front. A step that is also
+// `"soon"` is read, and followed by the next, while a waiting answer is still on its way. stdout: a reading of the page
+// after its start and after each step: what each written element says while it shows, each smaller chart by its title, the addresses put in the bar, and
+// the reads made. Any other step's reads have ended by its reading, a waiting one included.
 import { readFileSync } from 'node:fs';
 import { Element } from '../Floor/fake-floor-page.mjs';
 
@@ -115,6 +116,17 @@ function everyHour(body, from, to) {
     };
 }
 
+/** A smaller chart's card: the words over it, whether it is drawn and dimmed, its readout, and its table's rows. */
+function panel(card) {
+    const [, said, trouble, retry, drawn] = card.children;
+    const [readout, , , table] = drawn.children;
+    const shows = (node) => (node.hidden ? null : node.words());
+
+    return { said: shows(said), trouble: shows(trouble), retry: shows(retry), drawn: !drawn.hidden, dimmed: drawn.classes().has('dimmed'), saidDimmed: said.classes().has('dimmed'), readout: readout.words(), rows: table.children[1].children[0].children[1]?.children.length ?? 0 };
+}
+
+const cards = () => [...page.get('stats-states').children, ...page.get('stats-more').children];
+
 const said = ['problem', 'notice', 'trouble', 'offers', 'sign', 'range', 'filter-words', 'agents-trouble', 'readout', 'agents', 'table'];
 
 function reading() {
@@ -125,6 +137,8 @@ function reading() {
         drawn: !el('drawn').hidden,
         dimmed: el('drawn').classes().has('dimmed'),
         rows: el('table').children.length,
+        tiles: el('tiles').hidden ? null : el('tiles').children.map((tile) => tile.words()),
+        panels: el('others').hidden ? null : Object.fromEntries(cards().map((card) => [card.attrs['aria-label'], panel(card)])),
         pressed: [...el('steps').children, ...el('ranges').children].filter((b) => b.attrs['aria-pressed'] === 'true').map((b) => b.textContent),
         later: !el('later').disabled,
         offered: el('steps').children.filter((b) => b.classes().has('offered')).map((b) => b.textContent),
@@ -153,6 +167,7 @@ const ACTS = {
         box.checked = !box.checked;
         box.fire('change');
     },
+    retry: (title) => cards().find((card) => card.attrs['aria-label'] === title).children[3].fire('click'),
     point: (x) => page.get('stats-chart').fire('pointermove', x),
     leave: (kind) => page.get('stats-chart').fire('pointerleave', 0, kind),
     // What a browser sends for a finger put down and lifted.
@@ -183,11 +198,13 @@ const moving = [];
 
 for (const step of steps) {
     // Every act of one step runs before the page answers any of them.
-    for (const [act, given] of Object.entries(step)) {
+    const { soon, ...acts } = step;
+
+    for (const [act, given] of Object.entries(acts)) {
         ACTS[act.replace(/\d+$/, '')](given, step);
     }
 
-    await settled();
+    await (soon ? new Promise((resolve) => setTimeout(resolve, 20)) : settled());
     readings.push({ ...reading(), moving: moving.splice(0) });
 }
 

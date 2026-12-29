@@ -54,8 +54,8 @@ export function stripShapes(answer, width, zone) {
         covers,
         shapes: [
             { el: 'path', attrs: { class: 'stats-strip-working', d: bars.join(' ') } },
-            { el: 'text', attrs: { x: 8, y: 14 }, text: dateWords(wireMs(answer.collected.from), zone) },
-            { el: 'text', attrs: { x: width - 8, y: 14, 'text-anchor': 'end' }, text: 'now' },
+            { el: 'text', attrs: { class: 'stats-strip-words', x: 8, y: 14 }, text: dateWords(wireMs(answer.collected.from), zone) },
+            { el: 'text', attrs: { class: 'stats-strip-words', x: width - 8, y: 14, 'text-anchor': 'end' }, text: 'now' },
         ],
     };
 }

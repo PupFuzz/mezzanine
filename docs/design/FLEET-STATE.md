@@ -116,7 +116,7 @@ contract every consumer reads.
 | **The autonomy watchdog** | A separate fleet track. Mezzanine's contribution is the REST snapshot ([`docs/PLAN.md § 3`](../PLAN.md#3-work-breakdown)), and this document specifies it as a first-class consumer. |
 | **MFA and the browser session** | Card #7334 (Fortify + a stock TOTP package, D-04). This document states *which* surfaces MFA gates and what a failed gate returns; it does not specify the second factor. |
 | **Alerting, paging, e-mail** | There is no notifier here. Every degraded condition surfaces as a counter, a badge and a rendered state. A fleet that wants a pager reads the REST snapshot. |
-| **Historical analytics beyond the retention window — in this contract** | ⚠ **Reversed as a product non-goal by an operator ruling of 2026-12-28 (card#16028), and this row is narrowed rather than deleted.** The ruling asks for a long-term record of how many agents and helpers run, and of token usage, stored in the database and charted on a Stats page. Until then this row read: *"There is no warehouse, no roll-up table and no trend history, deliberately: the product answers what is happening now, and a second, slower copy of the data with its own schema is a second thing to keep true."* What stands: retention of everything this document defines is still 14 days ([§ 6.7](#67-retention-and-purge)), and no surface of this contract — the seat-state object, the snapshot, the delta feed — carries history. What changed: summary tables that outlive the 14 days, the scheduled job that fills them and the read API over them are designed in [`plan-16028-stats.md`](plan-16028-stats.md). **The store, the job and the read API are built** — the process in [§ 2.1](#21-processes), the tables in [§ 6.4](#64-ddl), the retention in [§ 6.7](#67-retention-and-purge), who may read them in [§ 9](#9-read-side-authentication). The Stats page draws the record in its first slice, agents and helpers over time; token usage is not built. The cost this row named — a second copy with its own schema to keep true — is real, and the plan's § 4 is where it is paid for. |
+| **Historical analytics beyond the retention window — in this contract** | ⚠ **Reversed as a product non-goal by an operator ruling of 2026-12-28 (card#16028), and this row is narrowed rather than deleted.** The ruling asks for a long-term record of how many agents and helpers run, and of token usage, stored in the database and charted on a Stats page. Until then this row read: *"There is no warehouse, no roll-up table and no trend history, deliberately: the product answers what is happening now, and a second, slower copy of the data with its own schema is a second thing to keep true."* What stands: retention of everything this document defines is still 14 days ([§ 6.7](#67-retention-and-purge)), and no surface of this contract — the seat-state object, the snapshot, the delta feed — carries history. What changed: summary tables that outlive the 14 days, the scheduled job that fills them and the read API over them are designed in [`plan-16028-stats.md`](plan-16028-stats.md). **The store, the job and the read API are built** — the process in [§ 2.1](#21-processes), the tables in [§ 6.4](#64-ddl), the retention in [§ 6.7](#67-retention-and-purge), who may read them in [§ 9](#9-read-side-authentication). The Stats page draws the record; token usage is not built. The cost this row named — a second copy with its own schema to keep true — is real, and the plan's § 4 is where it is paid for. |
 | **Backups of derived state** | Everything except `events` — and, since card#9208's reversal, the **authored building documents** of [§ 6.11](#611-the-authored-building-store--room-maps-the-layout-and-their-revisions), which no replay re-derives — is re-derivable by replay ([§ 6.6](#66-rebuild-from-the-log)). [§ 6.10](#610-durability-posture) states the whole durability position, including what a total loss of the store actually costs. |
 | **Any server → seat channel** | D1 § 1 forbids it and nothing here needs it. The read plane is read-only in both directions: it never writes to a seat and never asks one for anything. |
 
@@ -2345,7 +2345,7 @@ CREATE TABLE stats_dim_5m (
   bucket_start  DATETIME     NOT NULL,
   seat_ref      INT UNSIGNED NOT NULL,
   dim           VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,   -- error, helper_type, model
-  label         VARCHAR(48) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,   -- at most 20 of `model` an agent-hour, then `other`
+  label         VARCHAR(48) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,   -- at most 20 of `model` and 20 of `helper_type` an agent-hour, then `other`
   n             INT UNSIGNED NOT NULL DEFAULT 0,
   ms            BIGINT UNSIGNED NOT NULL DEFAULT 0,      -- helpers' time, added up
   PRIMARY KEY (bucket_start, seat_ref, dim, label)
@@ -4982,7 +4982,8 @@ so no time zone enters it; the window's end is the `server_time` the answer carr
   `at`.
 - **Turns received while the fold was stopped count from their receipt, not from when it caught up, if their seat is still
   reporting when it does.** The turns of a seat that has by then been silent for more than 300 s are left out, because the
-  fold finds it `stale` or `offline`. A rebuild run while the seat is reporting again adds them.
+  fold finds it `stale` or `offline`. A rebuild run while the seat is reporting again adds them. A turn cut by a
+  silence of more than 900 s is the exception two bullets down.
 - **Most turns that ended during an outage of more than about five minutes are not counted.** A turn is counted only where
   the fold moves its seat from `working` to `idle`, and a seat renders those two only while its link is `live`
   ([§ 4.2](#42-render-precedence)). A reporter that reaches this server again puts a heartbeat ahead of the events it
@@ -4990,9 +4991,15 @@ so no time zone enters it; the window's end is the `server_time` the answer carr
   ([§ 4.5](#45-link-states)) until a later one reports a younger backlog or none. The turns folded in between write no such
   row. A request the reporter had already built when the outage began is resent first, as it was built, so the few turns in
   it can still count. A backlog whose oldest event is 300 s old or less leaves the seat `live`, and its turns count from
-  their receipt, with one exception: a turn that was open when the seat fell silent, for more than 900 s, with no tool
-  call in it afterwards. The sweeper closed that turn when the seat went `offline`, and a `turn.end` does not open it again
-  ([§ 4.6.1](#461-the-turn-has-no-timer-of-its-own)), so nothing moves from `working`.
+  their receipt, with the exception the next bullet states.
+- **A turn that was open when its seat fell silent for more than 900 s is not counted, whether the fold was running or
+  stopped when its end was received**, if the fold had applied its start by the time the seat reported again. The
+  sweeper closed that turn while the seat was `offline`, and a `turn.end` does not open it again
+  ([§ 4.6.1](#461-the-turn-has-no-timer-of-its-own)), so nothing moves from `working`. This holds where the fold applied no
+  tool start or finish of that turn after the sweeper closed it: one applied later opens the turn again, unless it is an
+  `aborted` finish, and even if it was received before the close; the turn is then counted as any other is. A rebuild that
+  replays the turn's start, run while the seat is reporting, adds the turn if its end was folded while the seat was `live`.
+  An end folded while the seat was `catching_up` stays left out, because the replay applies the same heartbeat before it.
 - **A rebuild can add turns to the count.** The replay reopens a call the sweeper had closed. Where the call's real end was
   received later, the replay can turn that end into a move from `working` to `idle` of its own, dated by its receipt, and the
   sweeper's row stays beside it: up to one turn more for each such call, and none more for it at a second rebuild. Where no
