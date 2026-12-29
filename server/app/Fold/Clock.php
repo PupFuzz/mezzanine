@@ -15,6 +15,8 @@ final class Clock
 {
     public const FORMAT = 'Y-m-d H:i:s.v';
 
+    private const WIRE = 'Y-m-d\TH:i:s.v\Z';
+
     public static function sql(\DateTimeInterface $at): string
     {
         return $at->format(self::FORMAT);
@@ -78,15 +80,20 @@ final class Clock
      * read by the exact inverse of what wrote it, or the two drift by whatever the looser one
      * additionally admits.
      *
+     * The parser alone is looser than that spelling: it carries 31 February over to March and takes
+     * one digit where the format has two, so what it read is written out again and compared.
+     *
      * @throws \InvalidArgumentException on anything that is not the spelling `wire()` emits
      */
     public static function fromWire(string $wire): string
     {
-        $dt = \DateTimeImmutable::createFromFormat(
-            '!Y-m-d\TH:i:s.v\Z', $wire, new \DateTimeZone('UTC'),
-        );
+        try {
+            $dt = \DateTimeImmutable::createFromFormat('!'.self::WIRE, $wire, new \DateTimeZone('UTC'));
+        } catch (\ValueError) {
+            $dt = false;          // a NUL byte in the value
+        }
 
-        if ($dt === false) {
+        if ($dt === false || $dt->format(self::WIRE) !== $wire) {
             throw new \InvalidArgumentException('not an rfc3339_ms value: '.$wire);
         }
 
@@ -97,6 +104,6 @@ final class Clock
     {
         return (new \DateTimeImmutable('@'.intdiv($ms, 1000), new \DateTimeZone('UTC')))
             ->modify('+'.($ms % 1000).' milliseconds')
-            ->format('Y-m-d\TH:i:s.v\Z');
+            ->format(self::WIRE);
     }
 }

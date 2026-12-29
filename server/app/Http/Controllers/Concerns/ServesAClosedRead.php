@@ -11,13 +11,14 @@ use Illuminate\Support\Facades\Log;
 
 /**
  * ⛔ A READ THAT FAILS CLOSED — `docs/design/FLEET-STATE.md § 2.2`'s posture for every REST read of
- * the store, in ONE place for both surfaces that owe it: § 8.2's fleet endpoints
- * (`App\Http\Controllers\FleetController`) and § 8.7's building surface
- * (`App\Http\Controllers\BuildingController`).
+ * the store, in ONE place for every surface that owes it: § 8.2's fleet endpoints
+ * (`App\Http\Controllers\FleetController`), § 8.7's building surface
+ * (`App\Http\Controllers\BuildingController`) and the stats endpoints of
+ * `docs/design/plan-16028-stats.md § 9` (`App\Http\Controllers\StatsController`).
  *
- * § 2.2 states the two rows in their own words — the snapshot's "never `200` with an empty or partial
- * fleet", the building's "never the shipped default served in its place" — and the MECHANISM they
- * share is this: the WHOLE body is built inside one `try`, and a store that raises is
+ * § 2.2 states the fleet's row and the building's in their own words — the snapshot's "never `200`
+ * with an empty or partial fleet", the building's "never the shipped default served in its place" —
+ * and the MECHANISM every surface shares is this: the WHOLE body is built inside one `try`, and a store that raises is
  * `503 fleet_unavailable` (`App\Read\ReadRefusal`). A catch around one query at a time is exactly
  * how a `200` with a short install list, or a default where an authored map should be, gets shipped.
  *

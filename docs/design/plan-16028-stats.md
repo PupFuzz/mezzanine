@@ -297,16 +297,19 @@ additive columns, `n` (a count, four bytes) and `ms` (a time, eight bytes; § 4.
 | `model` | `model_label` from `context.sample` (≤ 48 bytes, already sanitized at the reporter) | samples | — | yes |
 | `tool` | a tool **family** (below) | calls started | the summed `duration_ms` of calls that ended | later (§ 8) |
 
-**An agent keeps at most 20 `model` labels in a clock hour.** Samples under any further label are
-counted under one label, `other`, so no sample is lost. The labels kept are the ones the agent used
-first, and within one five-minute bucket the most used; the labels already stored in the rest of that
-hour count toward the 20, so a scheduled run, a first fill and a repair keep the same ones. A label
-that really is `other` is counted there too, and is not one of the 20.
-*The route this guards:* a model's label is whatever the agent's reporter sends. Without the cap the
-holder of one agent's token could send a new label with every sample, about 20,000 rows an hour in a
-table that is kept for good. An agent at work uses a handful of models a day.
-The other two breakdowns have no cap: `error` has a closed list of labels, and `helper_type` does not.
-A token can still fill `helper_type` that way.
+**An agent keeps at most 20 `model` labels in a clock hour, and at most 20 `helper_type` labels.** What
+comes under any further label is counted under one label, `other`, its count and its time both, so
+nothing is lost from the sums. The labels kept are the ones the agent used first, and within one
+five-minute bucket the ones with the highest `n`, then by name; the labels already stored in the rest
+of that hour count toward the 20, so a scheduled run, a first fill and a repair keep the same ones. A
+label that really is `other` is counted there too, and is not one of the 20. The cap is applied after
+the helpers' time is added, because a helper that started in an earlier hour brings its label into
+this one with time and no start.
+*The route this guards:* both labels are whatever the agent's reporter sends. Without the cap the
+holder of one agent's token could send a new label with every event, about 20,000 rows an hour in a
+table that is kept for good, and a helper left open would repeat its label in every bucket until its
+ceiling. An agent at work uses a handful of models a day.
+`error` needs no cap: its labels are a closed list.
 
 **A tool's name is not stored as it arrives.** A connected tool's name can name a private server
 (`mcp__<server>__<tool>`). The label is the name itself only when it is in a closed list of the
@@ -991,6 +994,19 @@ of 50 invented agents with a row for every hour, reading, adding up and encoding
 
 The time follows the rows, so a fleet of 12 has about a quarter of it, and the 800-day limit stands.
 
+**`by=agent` is limited by memory, and nothing caps its series.** An answer holds one series for each
+agent, and 92 days by the hour with every measure for 50 agents took 97 MB. A request that needs more
+than PHP's `memory_limit` fails with a `500`. The limit is the web server's and not the command
+line's. This prints every place PHP-FPM's settings, a pool or the application sets it; a later line
+overrides an earlier one, except that a pool's `php_admin_value` is final:
+
+```
+grep -HnE '^ *(php_(admin_)?value\[)?memory_limit' /etc/php/*/fpm/php.ini /etc/php/*/fpm/conf.d/*.ini /etc/php/*/fpm/pool.d/*.conf server/public/.user.ini 2>/dev/null
+```
+
+Under PHP's packaged 128 MB, 50 agents fit and a larger fleet has not been measured. A fleet that does
+not fit needs a higher limit, a shorter range, fewer measures or a chosen set of `agents`.
+
 Also: `throttle` at 240 requests a minute per signed-in account, as the read plane's session limit is. One view is about ten requests (the total,
 each breakdown panel, the overview, the agent list) and a pan fetches a screen each side for each,
 so a few quick pans pass 60; 240 is four views' worth a minute, and the range limits above, not the
@@ -1190,6 +1206,8 @@ Each new check is seen failing once on a planted defect before it is trusted.
 | A retired agent is named to operators only | two retired agents: an operator reads each, and an observer reads one unnamed entry and one series that adds them up; a retired `seat_id` an observer asks for gets the same body as an unknown one, and neither name is in any answer | build the list for an operator whoever asks |
 | A sum past PHP's integers is still a number | a month whose `ask_wait_ms` is twice the column's largest value: `200`, and a number of that size | cast the sum to an integer |
 | One token cannot fill the breakdown table with model labels | 26 labels from one agent across an hour: 20 are kept, `other` holds the rest, the next hour has its own 20, and a repair of one bucket or of all leaves the same rows | leave the cap out; leave out the labels already held |
+| Nor with helper types, by starting them or by leaving them open | 30 types that stop at once, then 30 left open across the hour: each hour and each of its buckets holds 20 and `other`, with the counts and times of the agent's own row; a gap filled later adds none | leave the cap out; apply it before the helpers' time is added |
+| A time or a zone that does not exist is refused | 31 February, a NUL byte in `from`, and `tz=leapseconds` are each `422` | read the time without writing it back; build the zone outside the `try` |
 | What the API admits is what this document says | § 9.1's measures by `by`, § 4.3's columns and § 9.3's ranges, compared with the code's lists | rename a measure in one of the two |
 | No private text reaches the tables | a fixture with a title, a descriptor, a command and an `mcp__private__tool` call: no stats table holds any of those strings | store the tool's name as it arrives |
 | Day buckets follow the viewer's zone | the same hourly rows asked for in `UTC` and in a zone 8 hours away give different day sums and the same total | ignore `tz` |

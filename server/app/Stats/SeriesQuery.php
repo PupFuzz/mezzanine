@@ -52,11 +52,7 @@ final class SeriesQuery
         $measures = self::measures($given, $by);
 
         $tz = $given['tz'] ?? 'UTC';
-
-        // Old names too, where this host's zone database has them: a browser may answer one (Asia/Calcutta).
-        if (! in_array($tz, \DateTimeZone::listIdentifiers(\DateTimeZone::ALL_WITH_BC), true)) {
-            throw new StatsRefused('`tz` must be an IANA time zone name this server knows, such as Europe/London.');
-        }
+        $zone = self::zone($tz);
 
         [$fromMs, $toMs] = self::range($given);
 
@@ -64,7 +60,7 @@ final class SeriesQuery
             throw new StatsRefused(sprintf('A `%s` request covers at most %s. Ask for a shorter range or a longer step.', $step, self::LONGEST[$step]));
         }
 
-        $grid = Grid::of($step, $fromMs, $toMs, new \DateTimeZone($tz));
+        $grid = Grid::of($step, $fromMs, $toMs, $zone);
         $kept = now()->subDays(Purge::STATS_5M_RETENTION_DAYS);
 
         if ($step === '5m' && $grid->starts[0] < Clock::toMs(Clock::sql($kept))) {
@@ -72,6 +68,21 @@ final class SeriesQuery
         }
 
         return new self($step, $tz, $grid, $by, $measures, self::seatRefs($given, $agents));
+    }
+
+    /** @throws StatsRefused */
+    private static function zone(mixed $tz): \DateTimeZone
+    {
+        try {
+            // Old names too, where this host's zone database has them: a browser may answer one (Asia/Calcutta).
+            if (in_array($tz, \DateTimeZone::listIdentifiers(\DateTimeZone::ALL_WITH_BC), true)) {
+                return new \DateTimeZone($tz);
+            }
+        } catch (\DateInvalidTimeZoneException) {
+            // PHP lists every file of the host's zone database, and `leapseconds` is one that holds no zone.
+        }
+
+        throw new StatsRefused('`tz` must be an IANA time zone name this server knows, such as Europe/London.');
     }
 
     /**

@@ -262,7 +262,12 @@ class StatsReadTest extends FeedTestCase
             [['by' => 'helper_type'], 'With `by=helper_type`, `measures` must be a comma-separated list of: helpers_started, helper_ms.'],
             [['tz' => '+05:00'], '`tz` must be an IANA time zone name'],
             [['tz' => ['UTC']], '`tz` must be an IANA time zone name'],
+            // Files of the host's zone database that PHP lists beside the zones.
+            [['tz' => 'leapseconds'], '`tz` must be an IANA time zone name'],
+            [['tz' => 'tzdata.zi'], '`tz` must be an IANA time zone name'],
             [['from' => '2026-08-25'], '`from` and `to` must be UTC times'],
+            [['from' => "2026-08-25T00:00:00\0.000Z"], '`from` and `to` must be UTC times'],
+            [['from' => '2026-02-31T00:00:00.000Z', 'to' => '2026-03-04T00:00:00.000Z'], '`from` and `to` must be UTC times'],
             [['to' => ['x']], '`from` and `to` must be UTC times'],
             [['from' => self::DAY['to']], '`from` must be before `to`'],
             [['agents' => ''], '`agents` must be'],
