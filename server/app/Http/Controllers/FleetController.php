@@ -134,7 +134,7 @@ class FleetController extends Controller
             $before = null;
 
             if ($raw !== null) {
-                $before = TimelineCursor::parse((string) $raw);
+                $before = TimelineCursor::parse($raw);
 
                 if ($before === null) {
                     return ReadRefusal::badCursor();
@@ -232,7 +232,8 @@ class FleetController extends Controller
     {
         $from = $request->query('resync_from');
 
-        if ($from === null || ! ctype_digit((string) $from)) {
+        // `?resync_from[]=1` arrives as an array, and an absent parameter as null.
+        if (! is_string($from) || ! ctype_digit($from)) {
             return;
         }
 

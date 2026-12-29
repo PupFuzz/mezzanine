@@ -19,10 +19,7 @@ final class UtcTimeOption
     public static function sql(string $given): ?string
     {
         foreach (self::FORMATS as $format) {
-            $at = \DateTimeImmutable::createFromFormat('!'.$format, $given, new \DateTimeZone('UTC'));
-
-            // PHP rolls 2026-02-30 over to a day in March; only a value that reads back the same is a real one.
-            if ($at !== false && $at->format($format) === $given) {
+            if (($at = Clock::strict($format, $given)) !== null) {
                 return Clock::sql($at);
             }
         }

@@ -6,7 +6,7 @@ use App\Fold\Clock;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
-/** `Clock::fromWire()` reads what `Clock::wire()` writes, and nothing else. */
+/** `Clock::strict()` reads a time only as its format writes it, and `Clock::fromWire()` only what `Clock::wire()` writes. */
 class ClockTest extends TestCase
 {
     public function test_what_wire_writes_is_read_back_as_the_same_time(): void
@@ -21,6 +21,15 @@ class ClockTest extends TestCase
     {
         $this->expectException(\InvalidArgumentException::class);
         Clock::fromWire($given);
+    }
+
+    public function test_a_time_is_read_only_as_its_format_writes_it(): void
+    {
+        $this->assertSame('2024-02-29 00:00:00.000', Clock::sql(Clock::strict('Y-m-d', '2024-02-29')));
+
+        foreach (['2026-02-29', '2026-8-05', '2026-08-05 ', "2026-08-05\0", 'today', ''] as $given) {
+            $this->assertNull(Clock::strict('Y-m-d', $given), json_encode($given));
+        }
     }
 
     /** @return array<string, array{string}> */
