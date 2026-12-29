@@ -1,9 +1,10 @@
 # Plan — a helper stays on the floor for as long as it is heard from (card#16106)
 
-**Status:** designed, not built. Revised twice after independent design reviews (the mechanism stood
-both times; [§ 15](#15-what-the-reviews-changed) lists what became of each finding). The second review
-judged the build of [§ 4.1](#41-the-chosen-shape) sound. Two questions are the product owner's
-([§ 11](#11-the-questions-that-are-the-product-owners)); the build does not wait for either.
+**Status:** designed, not built. Revised three times after independent design reviews (the mechanism
+stood each time; [§ 15](#15-what-the-reviews-changed) lists what became of each finding). The second
+and third reviews judged the build of [§ 4.1](#41-the-chosen-shape) sound. Three questions are the
+product owner's
+([§ 11](#11-the-questions-that-are-the-product-owners)); the build waits for none of them.
 
 **Scope:** one card, one server change. No reporter change, no wire change, no schema change.
 
@@ -31,12 +32,13 @@ it. A figure is a reading of that sample and moves with the next one: re-run the
   when it stops, or 60 minutes after the last command it started.
 - **What is left after the fix: 21 helpers and 38.6 hours**, against 460 and 527.6. Of the 38.6
   hours, 30.3 are a helper saying nothing (most of it waiting for a person to approve a command) and
-  8.2 are a helper at work and not drawn. Both are the subject of the two questions for the product
-  owner.
-- **One more thing changes on the lobby.** Its *needs a look* line names any call open for ten
-  minutes, a helper's dispatch included. With this fix a healthy helper would sit on that line for its
-  whole run, so the same change stops flagging dispatches there
-  ([§ 7.1](#71-the-lobbys-long-call-line)).
+  8.2 are a helper at work and not drawn. Both are the subject of the first two questions for the
+  product owner.
+- **One display changes without being touched.** The lobby's plaque and the roster flag any call
+  open for ten minutes, a helper's dispatch included. Today that flag is on a helper from its tenth
+  minute to its sixtieth, when the helper leaves the floor. After the fix it is on a working helper
+  for the whole of its run ([§ 7.1](#71-the-long-call-flag-after-the-fix)). Whether that is wanted is
+  the third question.
 - **The change is a few lines in the fold**, one more single-row write for each command a helper
   starts (about 25,400 a day on the sample, fleet-wide), and it needs nothing from the reporter.
 - **The Stats page keeps its old figures**, under the ruling of 2026-12-29, and its standing line
@@ -429,7 +431,7 @@ unexplained, and recounting the last 14 days replaces what the floor showed with
 shown, which the ruling decided against.
 
 **The line also says what is still true after the fix:** *A helper that says nothing for an hour, or
-whose agent is cut off for 15 minutes, is not shown again until it stops.* The answers to
+whose agent is cut off for 15 minutes, is not shown again.* The answers to
 [§ 11](#11-the-questions-that-are-the-product-owners) may later make that sentence false, and the
 change that does so rewrites it.
 
@@ -490,49 +492,35 @@ the floor. The appendix, re-run over the days after the deploy, gives the count 
 outlived 60 minutes to compare against.
 
 **`FLOOR.md` and the acceptance lists.** `FLOOR.md` gains no acceptance test of its own; the next free
-one there is AT-D3-44 and this plan does not take it. AT-D3-27 gains a leg
-([§ 7.1](#71-the-lobbys-long-call-line)). `FLEET-STATE.md`
+one there is AT-D3-44 and this plan does not take it. No floor test changes: the one display the fix
+alters in extent is described in [§ 7.1](#71-the-long-call-flag-after-the-fix). `FLEET-STATE.md`
 gains one, **AT-D2-36** (*a helper is on the floor for as long as it is heard from*), whose build,
 green and reds are T1 to T5, T7 and T8 above, and AT-D2-16's build line is reworded. 36 is the next
 free number at `44f87957`; a change that lands first and takes it moves this one to the next.
 
-### 7.1 The lobby's long-call line
+### 7.1 The long-call flag after the fix
 
-**What would change on its own.** A seat's `longest_open_call` is its oldest open call, and a
-dispatch is usually that call for as long as it is open. One predicate, `hasLongCall()`
-(`public/js/lobby/lobby-model.js:412`), turns it into three things once it is ten minutes old: a row
-of the directory plaque's attention line, which *names only what needs a look* (`FLOOR.md` § 4.1,
-`lobby-model.js:470`); the roster card's flag *a call running …* (`public/js/desk/roster.js:165`); and
-the notice board's *has had a helper out for …* (`public/js/lobby/headlines.js:98-103`). Today a
-dispatch is named there from its tenth minute to its sixtieth, which `FLOOR.md` § 12 calls *a
-deliberate over-report*. After the renewal a healthy helper would be named for its whole run, hours at
-a time.
+**This build changes no long-call display.** It does change how long one of them stays on.
 
-**The rule, in this build** (the seat's ruling: a healthy working helper is not something that needs
-a look). The two surfaces that flag something for a look, the plaque's attention line and the roster
-card's flag, do not name a call whose `tool_name` is a dispatch tool (`Agent`, `Task`). They share
-one predicate for it, beside `hasLongCall()`, and the list of dispatch tools moves from `headlines.js`
-to `lobby-model.js` so there is one. The notice board is a statement of fact in the helper's own words
-and is not a flag: it keeps *has had a helper out for …*, which is now true for the helper's whole
-run. The roster flag is outside the ruling's words and inside its reason; it is included here and
-named so that it can be refused.
+A seat's `longest_open_call` is its oldest open call (`StateRecompute.php:425-432`), and a dispatch
+is usually that call for as long as it is open. One predicate, `hasLongCall()`
+(`public/js/lobby/lobby-model.js:412`), is true once that call is ten minutes old on a `live` seat.
+Three things read it: the directory plaque's attention line (`lobby-model.js:470`, one seat for the
+building, the longest), the roster card's flag *a call running …* (`public/js/desk/roster.js:165`),
+and the notice board's *has had a helper out for …* (`public/js/lobby/headlines.js:98-103`).
 
-**Does that hide a helper that is stuck?** No signal that exists is lost. The line cannot tell a stuck
-helper from a healthy one: both read *Agent* and an age. A helper that has truly stopped is let go by
-the server after an hour of silence, and one waiting for a person is on the same plaque as *needs
-you* for as long as its agent's request is open. One thing stays hidden that is hidden today too: on
-an agent with a helper out, an ordinary command is younger than the dispatch, so `longest_open_call`
-never names it. Having the server pick the oldest open call that is not a dispatch would surface it,
-from its tenth minute to the fifteenth, when the server closes it. That is a change to a member of the
-seat object for a five-minute signal, and it is not taken here.
+- **Today** a helper's dispatch is flagged from its tenth minute to its sixtieth, when the server
+  closes the dispatch and the helper leaves the floor. `FLOOR.md` § 12 calls that *a deliberate
+  over-report*.
+- **Once the fix is in** a helper that keeps working keeps its dispatch open, so it is flagged from
+  its tenth minute for the whole of its run. A silent helper is flagged until 60 minutes after its
+  last command.
 
-**Tests.** AT-D3-27 (`tests/Feature/Floor/TheDirectoryPlaqueReadsWhatTheClientHoldsTest.php`) gains a
-seat whose oldest open call is an `Agent` dispatch two hours old: no long-call row, and the plaque's
-line is absent when nothing else needs a look. Its control is the existing ordinary call past ten
-minutes, still named. The roster card of the same seat carries no *a call running* flag. Planted
-defect: drop the dispatch test from the shared predicate; both assertions fail.
-`tests/Feature/Lobby/TheNoticeBoardNamesTheTopItemOfEachKindTest.php` is unchanged and still names the
-helper.
+The display exists for this case: `FLEET-STATE.md` § 13 decision 51 (`:8092`) and `FLOOR.md` § 4.1
+(`:1097`) record that `longest_open_call` was published so that the lobby would not miss *a dispatch
+an hour old*, the case the operator asked about. Whether a working helper should go on being flagged
+is Question C of [§ 11](#11-the-questions-that-are-the-product-owners). This build leaves the flag
+as it is.
 
 ## 8. Migration, existing rows and cost
 
@@ -625,7 +613,7 @@ The other amendments:
 | `EVENT-SCHEMA.md` § 15 | a new decision row, the next free number (67 at `44f87957`), pointing at D2's |
 | `FLOOR.md` § 6.9, rule 2 of the work acts (*A helper's open call is enough with `subagents_open` at 0, because the server closes a dispatch call an hour after it opened while the helper works on*) | the rule stays; its reason becomes the cases that remain: a helper the server let go after an hour of silence or at an offline quiescence, one a reporter restart closed, and one never bound |
 | `plan-15935-delight.md` § 4.1 (the row *a dispatch has run for more than 60 minutes* and the note under the table), and `:734` (*a dispatch after 60*), `:1082`, `:1262`, `:1270` (*60 for a dispatch*), `:1541` | each says a helper *outlives its dispatch call's 60 minutes* or gives 60 minutes from the open as the ceiling. After the fix the cases are the ones just listed; the measured counts quoted there are dated as before the fix |
-| `FLOOR.md` § 4.1, the attention line's row (`:1097`) and the roster card's flag; § 12, *Long-call threshold* (`:13374`); AT-D3-27; a new decision row in § 13, the next free number | the long-call rule of [§ 7.1](#71-the-lobbys-long-call-line): the two flags do not name a dispatch. § 12's *a deliberate over-report* sentence, and its *runs under a 60-minute ceiling*, are replaced by the rule and its reason. The notice board's row (`:1102`) is read and left |
+| `FLOOR.md` § 12, *Long-call threshold* (`:13374`) | *A dispatch call (a subagent) runs under a 60-minute ceiling* becomes *is closed after 60 minutes with no command from its helper*, and the sentence after it says the flag then stays on a working helper for its whole run ([§ 7.1](#71-the-long-call-flag-after-the-fix)). The display itself is unchanged |
 | `plan-13258-intern-species.md` `:80` (*materialised at open*) and `:414` (*an open dispatch call is never 14 days old (the orphan ceiling is 60 min)*) | the same two rewordings as `FLEET-STATE.md` § 6.4 and § 6.7 |
 | `plan-16028-stats.md` | the sentences listed in [§ 6](#6-the-stats-plan) |
 | `server/resources/views/stats.blade.php:52` | the standing line: the two sentences of [§ 6](#6-the-stats-plan) |
@@ -637,25 +625,27 @@ each hit read. The build re-runs it, because other changes land in these documen
 
 ## 11. The questions that are the product owner's
 
-Two questions, each answerable with yes or no, and independent of each other. The fix of
+Three questions, each answerable with yes or no, and independent of one another. The fix of
 [§ 4.1](#41-the-chosen-shape) is built and released whatever the answers are.
 
 **What is true once the fix is in.** A helper stays on the floor for as long as it keeps starting
-commands. The server still takes a helper off the floor on its own guess in two situations, and a
-helper taken off that way is not drawn again until it stops, even if it goes on working. In the 14
-days measured, the fix puts back 527.6 hours of helper time, and this is what it leaves:
+commands. The server still takes a helper off the floor on its own guess after an hour of silence,
+whatever the reason, or after 15 minutes out of contact. A helper taken off that way is not shown
+again, even if it goes on working. Over the 14 days measured, helpers were off the floor while still
+running for 527.6 hours; the fix leaves 38.6 of them and puts back 489.0. What it leaves:
 
-| Situation | Helpers in 14 days | Hours from leaving the floor to the next command, or to the stop | Hours at work after that, not drawn |
+| Why the helper left the floor | Helpers in 14 days | Hours from leaving the floor to the next command, or to the stop | Hours at work after that, not drawn |
 |---|---|---|---|
-| The helper asked for permission to run a command and nobody answered for over an hour | 7 | 18.1 | 7.3 (6.9 of them one helper) |
-| The agent's machine was out of contact for over 15 minutes while its helper worked | 11, in two incidents | 2.0 | 0.8 |
-| Two helpers whose reports reached the server hours late, and one that was silent for 89 minutes | 3 | 10.2 | 0.1 |
+| An hour of silence: it had asked for permission to run a command and nobody answered | 7 | 18.1 | 7.3 (6.9 of them one helper) |
+| An hour of silence: two helpers whose reports reached the server hours late, and one that was silent for 89 minutes | 3 | 10.2 | 0.1 |
+| 15 minutes out of contact while it worked | 11, in two incidents | 2.0 | 0.8 |
 
 **What the agent's desk shows while its helper waits for permission.** *Waiting for a person*, but
-only until the permission request is cleared, and that happened early: over these seven waits the
-desk said *waiting* for about 19 % of the time. After that the desk reads *unsure*. If the agent's
-session then says nothing for 90 minutes the desk reads *finished*, which happened in three of the
-seven while the helper was still waiting. Once the person approves, the desk reads *working* while a
+only until the permission request is cleared, and that happens early: over these seven waits the
+request was open for about 19 % of the time. Then the desk reads *working* until the helper leaves
+the floor, an hour after the command it is waiting on began. Then it reads *unsure*. If the agent's
+session says nothing for 90 minutes the desk reads *finished*, which happened in three of the seven
+while the helper was still waiting. Once the person approves, the desk reads *working* while a
 command of the helper is running; the helper itself is not drawn.
 
 ### Question A
@@ -684,9 +674,10 @@ closed call.
 **Should a helper, and its agent's desk, keep showing that they are waiting for a person for as long
 as that wait lasts, even for hours?**
 
-*Example.* The same helper asks at 14:00 and is answered at 20:00. With *no*, the helper leaves the
-floor at 15:00, and the desk can read *unsure* or *finished* for most of the six hours. With *yes*,
-the helper stays at its desk and the agent reads *waiting for a person* until 20:00.
+*Example.* The same helper asks at 14:00 and is answered at 20:00. With *no*, the desk reads *waiting
+for a person* until the request is cleared, then *working* until 15:00, when the helper leaves the
+floor; from 15:00 to 20:00 it reads *unsure* or *finished*. With *yes*, the helper stays at its desk
+and the agent reads *waiting for a person* until 20:00.
 
 *What is already ruled.* For an agent, a wait on a person does not expire (card#9527, 2026-09-14).
 That ruling does not yet hold in practice: the agent's own desk stops showing the wait early, because
@@ -700,14 +691,29 @@ helper drawn as waiting beside a desk that reads *finished* would be a new contr
 *Cost:* a second pull request with a design note and a review of its own. It also needs the 90-minute
 rule that ends a silent session not to close a helper that is waiting.
 
-*The two answers together.* Yes to A alone shows the work after a wait and not the wait. Yes to B
-alone shows the wait and does nothing for an agent that lost contact. Yes to both covers both.
+### Question C
+
+**Should the lobby's plaque and the roster stop flagging a helper that has been out for more than ten
+minutes, while that helper is working?**
+
+*Example.* A helper starts at 14:00 and works until 18:00. Today the roster flags its agent with *a
+call running …*, and the plaque names it with *Agent running for …* when it is the longest call in the
+building, from 14:10 to 15:00, when the helper leaves the floor. Once the fix is in, with *no*, both
+stay on from 14:10 to 18:00. With *yes*, neither appears for a helper that is working.
+
+*What the record says.* The long-call read was added for a dispatch an hour old, the case the operator
+asked about (`FLEET-STATE.md` § 13 decision 51; `FLOOR.md` § 4.1, the attention line).
+
+*Recommendation:* **no, keep the flag.** It is the display that was asked for, and a helper that has
+been out for hours is worth a look.
+
+*Cost:* of *no*, nothing. Of *yes*, a separate small pull request.
 
 ### 11.1 Notes for whoever designs the answers
 
-**Neither answer is designed in this note.** These are the facts this work turned up that a design
-would start from. They are not a description of a mechanism, and a figure of what a mechanism would
-cover belongs to its own note.
+**No answer is designed in this note.** These are the facts this work turned up that a design would
+start from. They are not a description of a mechanism, and a figure of what a mechanism would cover
+belongs to its own note.
 
 - *For A.* The rule to change is `EVENT-SCHEMA.md` § 8.6's, that no event reopens a closed call. The
   precedent, `FLEET-STATE.md` § 4.6 (*Both closes are inferences that the session's next event
@@ -722,20 +728,26 @@ cover belongs to its own note.
   session) and `Projector::sessionEnd()` closes the helper with it. In three of the seven waits that
   session end came hours before the answer, and 10.9 of the 18.1 hours lie after it. A change that
   holds the helper past its ceiling and stops there would still lose those hours. The reporter's
-  part may make B a reporter change.
-- *For both.* The Stats page's sentence of [§ 6](#6-the-stats-plan) (*is not shown again until it
-  stops*) is rewritten by whichever change makes it false.
+  part may make B a reporter change. A request also does not say which helper is waiting: its
+  `call_id` is filled only when exactly one call is open in the session
+  (`fleet-reporter.js:3307-3317`), and it was null on 47 of the 60 requests in the sample.
+- *For C.* The flag is one predicate read by three surfaces
+  ([§ 7.1](#71-the-long-call-flag-after-the-fix)). Two tests plant defects in the code a change would
+  touch: `tests/Feature/Floor/TheDirectoryPlaqueReadsWhatTheClientHoldsTest.php` and
+  `tests/Feature/Lobby/TheNoticeBoardNamesTheTopItemOfEachKindTest.php`.
+- *For A and B.* The Stats page's sentence of [§ 6](#6-the-stats-plan) (*is not shown again*) is
+  rewritten by whichever change makes it false.
 
 ## 12. The build
 
 | # | Pull request | Card | After | May run beside | What it proves |
 |---|---|---|---|---|---|
-| 1 | The renewal in `Projector::toolStart()`; T1 to T8; AT-D2-36; the long-call rule of [§ 7.1](#71-the-lobbys-long-call-line) with its tests; every amendment of [§ 10](#10-amendments-to-the-ratified-documents); the Stats standing line with [§ 6](#6-the-stats-plan)'s two sentences; the changelog note | 16106, closing it | nothing, and neither answer of [§ 11](#11-the-questions-that-are-the-product-owners) | anything that does not edit `Projector::toolStart()`, `lobby-model.js`'s long-call predicate, `FLEET-STATE.md` § 4.6, § 4.7, § 4.8 or § 13, or `stats.blade.php`'s standing line. A change that adds an acceptance test or a decision row to the same documents rebases and takes the next number, whichever lands second | a helper at work for three hours is on the floor and in the Stats for three hours, a silent one still leaves, and a working one is not flagged for a look |
+| 1 | The renewal in `Projector::toolStart()`; T1 to T8; AT-D2-36; every amendment of [§ 10](#10-amendments-to-the-ratified-documents); the Stats standing line with [§ 6](#6-the-stats-plan)'s two sentences; the changelog note | 16106, closing it | nothing, and none of the answers of [§ 11](#11-the-questions-that-are-the-product-owners) | anything that does not edit `Projector::toolStart()`, `FLEET-STATE.md` § 4.6, § 4.7, § 4.8 or § 13, or `stats.blade.php`'s standing line. A change that adds an acceptance test or a decision row to the same documents rebases and takes the next number, whichever lands second | a helper at work for three hours is on the floor and in the Stats for three hours, and a silent one still leaves |
 
-Pull request 1 is one change because splitting it would leave a document, the Stats line or the
-lobby's line false between the halves. Whatever the answers of
+Pull request 1 is one change because splitting it would leave a document or the Stats line false
+between the halves. Whatever the answers of
 [§ 11](#11-the-questions-that-are-the-product-owners) call for is later work, on a card of its own
-for each, starting with a design note.
+for each, starting with a design note where the answer changes the wire contract or the reporter.
 
 ## 13. Conditions that cross a boundary
 
@@ -785,9 +797,11 @@ file and run again after it was written; it printed the block quoted there.
   `seat_state_transitions` for the seven waits, with the queries at the end of the appendix. It is
   not printed by the appendix's program.
 - The answers to [§ 11](#11-the-questions-that-are-the-product-owners)'s questions are not designed
-  here, and no figure is given for what either would cover.
-- The long-call rule of [§ 7.1](#71-the-lobbys-long-call-line) was read from the three call sites
-  and their two tests. No browser check was run.
+  here, and no figure is given for what any would cover.
+- The 527.6 hours of today are counted with the ceiling alone and the 38.6 left by the fix with
+  offline quiescence as well, so the 489.0 put back is, if anything, understated.
+- What the long-call flag does after the fix ([§ 7.1](#71-the-long-call-flag-after-the-fix)) was read
+  from the predicate and its three call sites. No browser check was run.
 
 ## 15. What the reviews changed
 
@@ -822,9 +836,22 @@ and none was found wrong.
 | M3. Nothing records the date a site took the fix | right: the Stats page is not on `main` yet | [§ 6](#6-the-stats-plan)'s sentence carries no date |
 | M4. T3's planted defect shows only in a rebuild after the sweep closed the helper first | right | T3's two legs, T6 |
 | M5. More passages become false; the § 6.7 rewording was wrong | right, each read | [§ 10](#10-amendments-to-the-ratified-documents), [§ 6](#6-the-stats-plan)'s sizing bullet, [§ 9](#9-what-could-falsify-this-and-what-is-deliberately-not-defended) |
-| M6. *The floor draws nothing new* was wrong: the lobby flags a long dispatch | right | [§ 7.1](#71-the-lobbys-long-call-line), by the seat's ruling |
+| M6. *The floor draws nothing new* was wrong: the lobby flags a long dispatch | right | [§ 7.1](#71-the-long-call-flag-after-the-fix); a rule exempting dispatches was written here and withdrawn in round 3 |
 | M7. A returning helper can flicker | right: 8 of 21 | Question A's side effect |
 | A repair at the edge of retention after a rebuild | right | [§ 6](#6-the-stats-plan), [§ 9](#9-what-could-falsify-this-and-what-is-deliberately-not-defended) |
+
+Round 3 (head `43a2ca7b`), limited to round 2's changes. Every finding was checked and none was found
+wrong.
+
+| Finding | Checked | What changed |
+|---|---|---|
+| B1. Exempting dispatches from the long-call flag removes a display the record says was asked for | right (`FLEET-STATE.md:8092`, `FLOOR.md:1097`) | the rule, its tests and its amendments are removed; [§ 7.1](#71-the-long-call-flag-after-the-fix) states what the fix does to the flag; Question C |
+| 1. 527.6 hours is what is hidden today, not what the fix puts back | right | 489.0, printed by the appendix |
+| 2. With the fix the desk reads *working* until the helper leaves the floor, then *unsure* | right: an open dispatch is an open call | [§ 11](#11-the-questions-that-are-the-product-owners)'s desk paragraph and Question B's example |
+| 3. *Is not shown again until it stops* is false | right: the stop does not bring it back | [§ 6](#6-the-stats-plan)'s sentence, [§ 11](#11-the-questions-that-are-the-product-owners) |
+| 4. *Two situations* against three rows | right | *an hour of silence, whatever the reason, or 15 minutes out of contact* |
+| 5. A request does not say which helper waits | right (`fleet-reporter.js:3307-3317`) | [§ 11.1](#111-notes-for-whoever-designs-the-answers) |
+| 6 to 9, on the withdrawn rule | fall away with it | — |
 
 ---
 
@@ -964,6 +991,8 @@ for name, e, q in (('renewed by command starts and ends, ceiling only', 1, 0), (
     n, h = residual(e, q)
     print(name + ': %d helpers dropped before their stop, %.1f helper-hours not shown' % (n['ceiling'] + n['offline'], sum(v for key, v in h.items() if not key.startswith('ceiling, '))))
     if q:
+        today = run(0, 0, 0, 3600)[1]
+        print('   helper-hours not shown today %.1f, left by the recommended rule %.1f, put back %.1f' % (today, sum(v for key, v in h.items() if not key.startswith('ceiling, ')), today - sum(v for key, v in h.items() if not key.startswith('ceiling, '))))
         for key in sorted(n): print('   %-78s %d' % (key, n[key]))
         for key in sorted(h): print('   %-78s %.1f' % (key, h[key]))
 ```
@@ -1000,6 +1029,7 @@ offline_quiesce transitions 25 on 13 agents
 renewed by command starts and ends, ceiling only: 12 helpers dropped before their stop, 36.2 helper-hours not shown
 THE RECOMMENDED RULE, ceiling only: 12 helpers dropped before their stop, 36.2 helper-hours not shown
 THE RECOMMENDED RULE, with offline quiescence: 21 helpers dropped before their stop, 38.6 helper-hours not shown
+   helper-hours not shown today 527.6, left by the recommended rule 38.6, put back 489.0
    all: its later commands and its stop arrived inside one second                 8
    ceiling                                                                        10
    ceiling, ... and a permission request came inside 15 s of that command         7
