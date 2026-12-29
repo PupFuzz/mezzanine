@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Admin\ConsoleModules;
-use App\Building\InvalidBuildingLayout;
 use App\Building\Layouts;
 use App\Building\Rooms;
 use App\Fleet\SeatTokens;
@@ -45,11 +44,7 @@ class ConsoleController extends Controller
     {
         // A stored layout a later rule refuses (docs/design/FLOOR.md § 9 F17) still opens the console, which leads to
         // the editor that repairs it. No floor is counted then, and no room is said to be on none.
-        try {
-            $layout = Layouts::layout();
-        } catch (InvalidBuildingLayout) {
-            $layout = null;
-        }
+        [$layout] = Layouts::layoutOrRefusal();
 
         $rooms = collect(Rooms::listing($layout))->whereNull('retired_at');
         $unplaced = $layout === null ? 0 : $rooms->whereNull('floor')->count();
