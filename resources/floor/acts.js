@@ -80,9 +80,9 @@ const globe = (meridian, land) => edged('M7.4 25L9 22.6H17L18.6 25Z', BRASS)
     + drawnLine('M5.8 7.6A7.4 7.4 0 0 1 9 4.8', '#ffffff', 1.4);
 
 const cog = (turn) => {
-    const teeth = [0, 45, 90, 135].map((a) => `<path d="M0 -6.2V6.2" transform="rotate(${a + turn})"/>`).join('');
+    const teeth = (reach) => [0, 45, 90, 135].map((a) => `<path d="M0 -${reach}V${reach}" transform="rotate(${a + turn})"/>`).join('');
 
-    return `<g transform="translate(18.6 8)"><g stroke="${LINE}" stroke-width="4">${teeth}</g><g stroke="${AMBER}" stroke-width="2.2">${teeth}</g>`
+    return `<g transform="translate(18.6 8)"><g stroke="${LINE}" stroke-width="4">${teeth(6.4)}</g><g stroke="${AMBER}" stroke-width="2.2">${teeth(5.5)}</g>`
         + `<circle r="4.7" fill="${AMBER}"/><circle r="1.9" fill="${PAPER}" stroke="${LINE}" stroke-width="1"/></g>`;
 };
 
@@ -142,7 +142,7 @@ export const ACT_PROPS = Object.freeze({
                 + `<path d="M13 14.9a2.3 2.3 0 0 1 1.2 4.3l.7 3H11.1l.7-3A2.3 2.3 0 0 1 13 14.9Z" fill="${LINE}" stroke="${BRASS}" stroke-width=".7" stroke-linejoin="round"/>`,
         ]),
     }),
-    write: act(SHEET + pencil(13.6, 21), SHEET + drawnLine('M5.2 19.8H14', INK, 1.3) + pencil(16.8, 21)),
+    write: act(SHEET + pencil(13.6, 21), SHEET + drawnLine('M5.2 19.8H14', INK, 1.3) + pencil(15.4, 21)),
     read: act(
         BOOK + drawnLine('M15.4 12.5q2.8 -1.1 5.4 -.1M15.4 15.7q2.8 -1.1 5.4 -.1M15.4 18.9q2.8 -1.1 5.4 -.1', INK, 1.1),
         BOOK + drawnLine('M19 15.4q1 -.2 1.8 .2M18.4 18.6q1.4 -.3 2.4 .2', INK, 1.1) + edged('M13 9.8Q14.4 2.4 20.8 3.4V17.4Q15.4 17 13 23.8Z', PAPER_SHADE),
@@ -158,7 +158,7 @@ export const ACT_PROPS = Object.freeze({
     run: act(TERMINAL + drawnLine('M10.6 21.6H14.8', TEAL, 1.9) + cog(0), TERMINAL + cog(22.5)),
     plan: act(CLIPBOARD, CLIPBOARD + tick(15.4)),
     question: act(QUESTION_CARD),
-    tool: act(wrench(14.6, 10.6, 64) + TOOLBOX, wrench(15.4, 9.4, 28) + TOOLBOX),
+    tool: act(wrench(14.6, 10.6, 64) + TOOLBOX, wrench(15.4, 10.9, 28) + TOOLBOX),
     delegate: act(folder(0), folder(4.6) + drawnLine('M.9 14.4H3.4M.9 19.4H4', LINE, 1.3)),
 });
 
