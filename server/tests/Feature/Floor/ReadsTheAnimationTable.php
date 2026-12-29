@@ -126,7 +126,8 @@ trait ReadsTheAnimationTable
 
     /**
      * § 6.2's ids run A1…An in table order, and an id missing from the run is one the delight plan still proposes
-     * (`(proposed A<N>)`): a row the walk skipped is a gap the plan does not name, and reds here.
+     * (`(proposed A<N>)`): a row the walk skipped is a gap the plan does not name, and reds here. An id is in the table or
+     * proposed and never both, so a heading left standing over a built row cannot excuse that row's loss.
      *
      * @param  list<string>  $ids
      */
@@ -136,8 +137,10 @@ trait ReadsTheAnimationTable
         preg_match_all('/\(proposed (A\d+)\)/', $plan, $proposed);
         $last = (int) substr((string) end($ids), 1);
 
+        $this->assertSame([], array_values(array_intersect($proposed[1], $ids)),
+            'the delight plan still heads an id "(proposed …)" that § 6.2 holds — take the heading\'s "proposed" off');
         $this->assertSame(
-            array_values(array_diff(array_map(static fn (int $n): string => "A{$n}", range(1, $last)), array_diff($proposed[1], $ids))),
+            array_values(array_diff(array_map(static fn (int $n): string => "A{$n}", range(1, $last)), $proposed[1])),
             $ids,
             '§ 6.2\'s ids did not parse as A1…An in table order, with no gap but an id the plan still proposes',
         );
