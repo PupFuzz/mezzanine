@@ -5055,6 +5055,10 @@ so no time zone enters it; the window's end is the `server_time` the answer carr
   `aborted` finish, and even if it was received before the close; the turn is then counted as any other is. A rebuild that
   replays the turn's start, run while the seat is reporting, adds the turn if its end was folded while the seat was `live`.
   An end folded while the seat was `catching_up` stays left out, because the replay applies the same heartbeat before it.
+- **A helper that comes back adds a turn to the count.** Where the server closed a helper's call on a guess and the turn
+  had already ended, that close moves the seat from `working` to `idle` and is counted. The helper's next command opens
+  the call again ([§ 6.5](#65-the-fold)), and its real stop is a second such move: two turns counted for the one that
+  ended.
 - **A rebuild can add turns to the count.** The replay reopens a call the sweeper had closed. Where the call's real end was
   received later, the replay can turn that end into a move from `working` to `idle` of its own, dated by its receipt, and the
   sweeper's row stays beside it: up to one turn more for each such call, and none more for it at a second rebuild. Where no
