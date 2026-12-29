@@ -2,11 +2,12 @@
 
 namespace Tests\Feature\Floor;
 
+use PHPUnit\Framework\ExpectationFailedException;
 use Tests\TestCase;
 
 /**
  * **A turn that finishes bursts once** (`docs/design/FLOOR.md` § 6.2 A27, § 11 AT-D3-39): which delivered change fires the
- * row, how long the floor holds it, and what both floors draw of it, over `fx-burst`'s two runs.
+ * row, how long the floor holds it, and what both floors draw of it, over `fx-burst`'s runs.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ `working → idle` IS NOT A TURN'S END BY ITSELF. The sweeper reaches the same pair when it closes a call left open under a
@@ -22,6 +23,12 @@ class ATurnThatFinishesBurstsOnceTest extends TestCase
     private const RUN = 'turn_ends';
 
     private const MISSED = 'turn_end_missed';
+
+    private const MOVED = 'turn_end_moved';
+
+    private const RETIRED = 'turn_end_retired';
+
+    private const ELSEWHERE = 'turn_ends_elsewhere';
 
     private const ENDED_AT = 1000;
 
@@ -50,6 +57,43 @@ class ATurnThatFinishesBurstsOnceTest extends TestCase
     public function test_both_floors_draw_the_star_alone_under_reduced_motion(): void
     {
         $this->assertSame([], $this->drawingDefects($this->floorRun(self::RUN, null, ['reduce' => true]), true));
+    }
+
+    public function test_a_burst_goes_where_its_desk_goes(): void
+    {
+        $this->assertSame([], $this->movedDefects());
+    }
+
+    public function test_a_burst_goes_when_its_desk_goes(): void
+    {
+        $this->assertSame([], $this->retiredDefects());
+    }
+
+    public function test_a_turn_that_ends_on_another_floor_draws_no_burst_here(): void
+    {
+        $this->assertSame([], $this->elsewhereDefects());
+    }
+
+    /** ⛔ THE CONTROLS on the desk a burst stands over. */
+    public function test_the_desk_checks_red_on_each_defect_planted(): void
+    {
+        $where = ['../floor/burst.js', 'at: burstPoint(desk, box, character) })', '})'];
+        $this->assertNotSame([], $this->movedDefects($this->mutatedModules($where)), 'CONTROL (a burst left at the point it began) did not bite');
+
+        $gone = ['../floor/burst.js', 'desk === undefined ? []', 'desk === undefined ? [fx]'];
+        $this->assertNotSame([], $this->retiredDefects($this->mutatedModules($gone)), 'CONTROL (a burst that outlives its desk) did not bite');
+
+        $elsewhere = ['../floor/scene.js', 'if (desk !== undefined) {'."\n                const moving", 'if (true) {'."\n                const moving"];
+        $stopped = null;
+
+        // With no desk to ask, the render throws, so the run stops where the page would.
+        try {
+            $this->elsewhereDefects($this->mutatedModules($elsewhere));
+        } catch (ExpectationFailedException $e) {
+            $stopped = $e->getMessage();
+        }
+
+        $this->assertStringContainsString("reading 'box'", (string) $stopped, 'CONTROL (a seat of another floor asked for its desk here) did not bite');
     }
 
     /** ⛔ THE CONTROLS on which change fires the row. */
@@ -117,6 +161,71 @@ class ATurnThatFinishesBurstsOnceTest extends TestCase
         $want = [self::RUN.': aimla/aimla-impl-1 v31108 edge'];
 
         return $fired === $want ? [] : ['A27 fired at '.json_encode($fired).', not '.json_encode($want)];
+    }
+
+    /** @return list<string> every way the burst departs from its desk when that desk moves to another slot inside it */
+    private function movedDefects(?string $dir = null): array
+    {
+        $result = $this->floorRun(self::MOVED, $dir);
+        $stood = [];
+
+        foreach ($result['floor_renders'] as $render) {
+            foreach ($this->burstsIn($render['frame']['scene'] ?? null) as $ignored) {
+                $stood[] = $this->deskOf($render['frame']['scene'], 'aimla-impl-1')['box'];
+            }
+        }
+
+        $this->assertCount(2, array_unique($stood, SORT_REGULAR), 'the desk did not move inside its burst — the run would show nothing about following it');
+
+        return $this->lifeDefects($result, false);
+    }
+
+    /** @return list<string> every way the burst departs from its desk when that desk leaves the floor inside it */
+    private function retiredDefects(?string $dir = null): array
+    {
+        $defects = [];
+        $with = 0;
+        $without = 0;
+
+        foreach ($this->floorRun(self::RETIRED, $dir)['floor_renders'] as $render) {
+            $scene = $render['frame']['scene'] ?? null;
+
+            if ($scene === null || $render['at'] <= self::ENDED_AT || $render['at'] >= self::ENDED_AT + $this->lengthInFrames() * 250) {
+                continue;
+            }
+
+            $seated = in_array('aimla-impl-1', array_column($scene['desks'], 'key'), true);
+            $seated ? $with++ : $without++;
+            $bursts = count($this->burstsIn($scene));
+
+            if ($bursts !== (int) $seated) {
+                $defects[] = "at {$render['at']} ms {$bursts} bursts are drawn ".($seated ? 'over the desk' : 'where the desk was');
+            }
+        }
+
+        $this->assertGreaterThan(0, min($with, $without), 'the desk was not drawn both before and after it left, inside the burst');
+
+        return $defects;
+    }
+
+    /** @return list<string> every way a turn that ends on another floor shows on this one, beyond its row in the log */
+    private function elsewhereDefects(?string $dir = null): array
+    {
+        $result = $this->floorRun(self::ELSEWHERE, $dir);
+        $fired = array_filter($result['animation_log'], static fn (array $r): bool => $r['animation_id'] === 'A27');
+        $this->assertSame(['annex-impl-1'], array_values(array_column($fired, 'seat_id')), 'the other floor\'s turn did not end — the run would show nothing');
+
+        $after = array_filter($result['floor_renders'], static fn (array $r): bool => $r['at'] > self::ENDED_AT);
+        $scenes = array_filter(array_map(static fn (array $r): ?array => $r['frame']['scene'] ?? null, $after));
+        $defects = $scenes === [] ? ['no scene is drawn after the other floor\'s turn ended'] : [];
+
+        foreach ($scenes as $scene) {
+            foreach ($this->burstsIn($scene) as $fx) {
+                $defects[] = "a burst is drawn for {$fx['seat_id']}";
+            }
+        }
+
+        return $defects;
     }
 
     /** @return list<array<string, mixed>> the bursts a scene carries */

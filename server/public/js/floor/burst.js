@@ -7,6 +7,7 @@
  */
 
 import { deskRects } from './desk-layout.js';
+import { keyOf } from '../wire/seat-key.js';
 
 /** § 12's *Finish burst*, in loop frames: how long it plays, and how long its still star stands under reduced motion. */
 export const FINISH_BURST_FRAMES = 8;
@@ -27,6 +28,22 @@ export function burstPoint(desk, box, character) {
     const { 'desk-sprite': slab, 'monitor-frame': monitor } = deskRects(box, character);
 
     return Object.freeze({ x: desk.box.x + slab.x + slab.w / 2, y: desk.box.y + monitor.y });
+}
+
+/**
+ * The effects in flight with every burst stood over its seat's desk among `desks`, the ones being painted: a desk can
+ * change slots inside a burst, and one that has left the floor takes its burst with it.
+ */
+export function burstsOverDesks(effects, desks, box, character) {
+    return effects.flatMap((fx) => {
+        if (fx.animation_id !== 'A27') {
+            return [fx];
+        }
+
+        const desk = desks.find((d) => d.key === keyOf(fx));
+
+        return desk === undefined ? [] : [Object.freeze({ ...fx, at: burstPoint(desk, box, character) })];
+    });
 }
 
 /**

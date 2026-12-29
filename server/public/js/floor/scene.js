@@ -1243,7 +1243,7 @@ function buildEffects(rows, frame, anchors, previous, extent, band, reduce, char
         if (id === 'A27') {
             const desk = interns.desks.get(key);
 
-            // a seat whose turn ended and which left the floor in one render has no desk to draw over
+            // The rows are the whole fleet's: a seat on another floor, or one that left this one in the same render, has no desk here.
             if (desk !== undefined) {
                 const moving = motion && !reduce;
 
