@@ -16,17 +16,23 @@ node_modules/
 # `git check-ignore -v` against a planted file for each path.
 
 # env + secrets — never commit. These are deliberately unanchored and DO reach `server/`.
-.env
-.env.*
+# The trailing `*` takes in every copy whose name adds to the end (`.env.bak`, `auth.json.orig`).
+# The editor block below takes in the copies whose name also changes at the front (`#.env#`).
+.env*
 !.env.example
-*.pem
+*.pem*
+auth.json*
+# A token file, and a copy whose added ending starts with a dot, a space, `(` or `_` (`x-token.bak`,
+# `x-token (1)`, `x-token(1)`, `x-token_bak`). There is no plain `*-token*`: it would also ignore
+# source such as `bin/card-token-lint.py`.
 *-token
-# …but `bin/promote-cards-by-token` is a SCRIPT whose name ends in "-token", not a credential.
-# Without this line `git add -A` drops it silently and the release workflow ships without the
-# tool it runs. Keep the `*-token` rule as-is — it is the one guarding real token FILES — and
-# keep this exception as narrow as it is.
-!bin/promote-cards-by-token
-auth.json
+*-token[. (_]*
+# These are source, not credentials. `git add -A` leaves an ignored file out without a word, so a new
+# source file whose name fits any rule in this block needs its own `!` line here, by full path.
+!/bin/promote-cards-by-token
+!/bin/promote-cards-by-token.selftest.sh
+!/server/public/js/console/seat-token.js
+!/tools/design/seat-token.browser.mjs
 
 # the prod deploy's failure marker (bin/deploy.sh, card#7459). It is written INTO the deployed
 # checkout deliberately — an operator who ssh's in to find out what happened lands in the repo
@@ -39,9 +45,14 @@ auth.json
 __pycache__/
 *.pyc
 
+# editor copies, at any depth: each can hold the whole text of a secret file (Emacs, vim, nano, `cp -b`)
+*~
+\#*#
+.#*
+*.sw[a-p]
+
 # editor / os
 .DS_Store
 Thumbs.db
-*.swp
 .idea/
 .vscode/
