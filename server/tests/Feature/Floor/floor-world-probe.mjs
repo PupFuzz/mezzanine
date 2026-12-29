@@ -131,7 +131,7 @@ const WORLD_MEMBERS = ['band', 'daylight', 'desks', 'doors', 'effects', 'extent'
 /** The labels one desk may carry, in their one order, at most one of each: a prop's kind is its drawing's name, every level of the in-tray one kind. */
 const LABEL_ORDER = ['name', 'status', 'chip', 'facts', 'bubble', 'pennant', 'padlock', 'in-tray'];
 /** Whether a label is the in-tray's, at whatever level: the one prop that stands on the floor. */
-const onFloor = (l) => l.kind === 'prop' && l.prop.startsWith('tray-');
+const onFloor = (l) => l.kind === 'prop' && l.prop?.startsWith('tray-') === true;
 /** The labels that stand beside their sitter, on the viewer's right, rather than centred on their desk, each with the
  *  corner of its box it stands on its point by: the status hangs from the point, the bubble stands on it. */
 const BESIDE = ['status', 'bubble'];
