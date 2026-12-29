@@ -103,7 +103,8 @@ const DOOR_X = VANISH.x + (PARTS.doorway.x + PARTS.doorway.w / 2 - VANISH.x) * (
 /**
  * THE WALKERS' WAY THROUGH THE ROOM (§ 6.2's A28), each point across the near plane and into the room: `arrive` in past the
  * left edge, along the front, clear of both boards, and back to the doorway; `depart` from the doorway to the front and out
- * past the right edge, clear of anyone coming the other way; `cab` the spot inside the doors both use.
+ * past the right edge, sharing only the doorway's end with anyone coming the other way; `cab` the spot inside the doors
+ * both use.
  */
 export const WALKER_LEGS = Object.freeze({
     arrive: Object.freeze([{ x: -70, depth: 0 }, { x: 930, depth: 0 }, { x: DOOR_X, depth: 515 }]),

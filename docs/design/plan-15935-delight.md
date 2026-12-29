@@ -757,7 +757,7 @@ board never says *all quiet*, for the plaque's own reason (`FLOOR.md § 4.1`'s a
 - It does not move; it re-renders when the held seats change. While the feed is not live the board says
   *not live* in place of its notes, as the practical half's count does.
 
-Files: `lobby/lobby-model.js` (a pure `headlines(seats, floors, nowMs, narration)`), new
+Files: `lobby/headlines.js` (a pure `headlines(seats, floors, nowMs, narration)`),
 `lobby/notice-board.js`, `lobby/building-scene.js` and `building-paint.js` (the board's frame in place of the
 picture), `lobby/directory.js` (the docking entry places one more box), `lobby/main.js`. Tests:
 `lobby-probe.mjs` cases per note with a red for a note pinned over nothing

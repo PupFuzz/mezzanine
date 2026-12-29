@@ -4,8 +4,8 @@
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ THIS FILE DECIDES NOTHING. The strings it writes come from `lobby-screen.js`'s frame — built over
  * `lobby-model.js`, `../floor/status-strip.js`, `../wire/failure-render.js` and `../wire/ride.js` — and, for the tab's
- * title, the header's list of who needs a person and the health line, from `../floor/attention.js` over the page's
- * `FleetClient` and `../floor/status-strip.js`'s `healthLine()`; every
+ * title, the header's list of who needs a person, the health line and the notice board, from `../floor/attention.js` over
+ * the page's `FleetClient`, `../floor/status-strip.js`'s `healthLine()` and `headlines.js`'s `boardNotes()`; every
  * one of those is exercised headlessly under `node`. What IS checked of this layer is that every element
  * id it addresses exists on the page and the reverse, and how it wires the protocol, the camera and the ride
  * (`LobbyPageWiringTest`); the room's paint and the directory's are `building-paint.js`'s and `directory.js`'s, which
@@ -63,7 +63,8 @@ import { cabTheme, loadCharacters, loadHousePalette, paintCab } from '../floor/c
 import { healthPaint } from '../floor/health-paint.js';
 import { healthLine } from '../floor/status-strip.js';
 import { startLobbyScreen } from './lobby-screen.js';
-import { boardNotes, needPersonLine, startFailure } from './lobby-model.js';
+import { boardNotes } from './headlines.js';
+import { needPersonLine, startFailure } from './lobby-model.js';
 import { lobbyScene, surfaceStyle } from './building-scene.js';
 import { paintRoom, roomDrawing, themeRoomCab } from './building-paint.js';
 import { chipSpans, dockingEntry, renderDirectory, showDirectory } from './directory.js';
