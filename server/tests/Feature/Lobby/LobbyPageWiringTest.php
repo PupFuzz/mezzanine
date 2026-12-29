@@ -487,7 +487,7 @@ class LobbyPageWiringTest extends TestCase
             // page's height is what gives it a scrollbar. Where the building line stands is the docking entry's alone, placed on every paint over the styled surface.
             'directory' => ["import { chipSpans, dockingEntry, renderDirectory, showDirectory } from './directory.js';",
                 "        renderDirectory(document, el('lobby-floors'), frame.summary);\n", "    paintDirectory(frame);\n    paintScene(frame);\n",
-                'const dock = dockingEntry(window, document, { building, layer, box: el(\'lobby-line\'), scene });',
+                'const dock = dockingEntry(window, document, { building, layer, line: el(\'lobby-line\'), notices: el(\'lobby-board\'), scene });',
                 '    dock.place(drawn);'],
             // § 2.5's 1 s tick: the directory's ages re-read through the screen, nothing drained.
             'tick' => ["import { startAgeTicker } from '../wire/age-readout.js';", 'startAgeTicker(client, clock, window, () => {', '    const frame = screen.tickView();'],

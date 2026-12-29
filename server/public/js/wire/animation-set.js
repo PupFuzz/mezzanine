@@ -404,6 +404,16 @@ const DELTA_ROWS = Object.freeze([
     Object.freeze({ id: 'A27', changed: 'render_state', fires: turnFinished }),
 ]);
 
+/** Whether the client applied this journal entry as a `seat.delta`: § 6.5, nothing else is an event. */
+const appliedDelta = (entry) => entry.t === 'seat.delta' && entry.outcome === 'applied';
+
+const fires = (row, entry, changed) => changed.has(row.changed) && row.fires(entry.before, entry.after, changed);
+
+/** Whether the delta-driven row `id` fires on a journal entry (`FleetClient#takeWire()`). */
+export function deltaFires(id, entry) {
+    return appliedDelta(entry) && fires(DELTA_ROWS.find((row) => row.id === id), entry, new Set(entry.changed));
+}
+
 /** The `changed[]` member each delta-driven row is gated on — read by the closed-set assertions. */
 export const DELTA_ROW_DRIVERS = Object.freeze(Object.fromEntries(DELTA_ROWS.map((r) => [r.id, r.changed])));
 
@@ -545,14 +555,14 @@ export class AnimationSet {
             // per-seat fetch animates NOTHING, and neither does a delta it buffered or discarded
             // — nor any message it did not apply, which is where a `room.map` falls (§ 2.5: "a
             // map is a layout act and not a fleet event, so no § 6.2 row fires").
-            if (entry.t !== 'seat.delta' || entry.outcome !== 'applied') {
+            if (!appliedDelta(entry)) {
                 continue;
             }
 
             const changed = new Set(entry.changed);
 
             for (const row of DELTA_ROWS) {
-                if (changed.has(row.changed) && row.fires(entry.before, entry.after, changed)) {
+                if (fires(row, entry, changed)) {
                     this.#edge(row.id, entry.state_version, entry.install_id, entry.seat_id, at);
                 }
             }
