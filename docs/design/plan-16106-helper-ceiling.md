@@ -7,6 +7,12 @@ and third reviews judged the build of [§ 4.1](#41-the-chosen-shape) sound. Thre
 product owner's
 ([§ 11](#11-the-questions-that-are-the-product-owners)); the build waited for none of them.
 
+**The three questions were answered on 2026-12-29** (card#16106, comments 24560 and 24562): A,
+`come-back`; B, `keep-showing-wait`; C, `keep-flag`. The answer to A is designed in
+[`plan-16148-helper-comes-back.md`](plan-16148-helper-comes-back.md), which replaces
+[§ 4.1](#41-the-chosen-shape)'s second condition, [§ 4.2](#42-what-a-replay-reproduces-and-what-it-does-not)
+and [§ 6](#6-the-stats-plan)'s *is not shown again* when it is built.
+
 **Scope:** one card, one server change. No reporter change, no wire change, no schema change.
 
 Citations are `path:line` at commit `44f87957` (`origin/dev` when this was written), with `server/` as
