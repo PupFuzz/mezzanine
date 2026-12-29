@@ -23,8 +23,9 @@
  *   the plaque (card#12113) .... § 4.1's rows over the same seats: the tally's chips (`render_state`),
  *                                agents and desks (`render_state`, through `deskDrawsCharacter()`),
  *                                the markers (`render_state`, `install_id`, `seat_id`), the attention
- *                                line and the ring (`render_state`, `link_state`, `blocked_since`, `api_error_type`,
- *                                `activity.last_received_at`, `context.used_pct`, `longest_open_call`)
+ *                                line and the ring (`render_state`, `link_state`, `install_id`, `seat_id`, `blocked_since`,
+ *                                `stalled_since`, `api_error_type`, `activity.last_received_at`, `context.used_pct`,
+ *                                `longest_open_call`)
  *                                and the floor totals (`task.ref`, `open_calls`, `subagents_open`,
  *                                `activity.last_received_at`)
  *   fleet totals ............... `fleet.seats_total`, `fleet.seats_live` — NEVER RECOUNTED
