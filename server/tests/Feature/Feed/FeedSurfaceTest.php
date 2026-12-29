@@ -1064,9 +1064,9 @@ class FeedSurfaceTest extends FeedTestCase
 
         $path = '/api/fleet/seats/'.self::SEAT.'/timeline';
 
-        foreach (['yesterday', "2026-08-23T14:23:14\0.201Z,1", '2026-02-31T00:00:00.000Z,1'] as $malformed) {
+        foreach (['yesterday', "2026-08-23T14:23:14\0.201Z,1", '2026-02-31T00:00:00.000Z,1', ['x']] as $malformed) {
             $this->actingAs($this->enrolled())
-                ->getJson($path.'?before='.urlencode($malformed))
+                ->getJson($path.'?'.http_build_query(['before' => $malformed]))
                 ->assertStatus(422)
                 ->assertJsonPath('error', 'bad_cursor');
         }

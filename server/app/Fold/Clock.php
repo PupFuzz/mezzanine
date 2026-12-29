@@ -80,24 +80,29 @@ final class Clock
      * read by the exact inverse of what wrote it, or the two drift by whatever the looser one
      * additionally admits.
      *
-     * The parser alone is looser than that spelling: it carries 31 February over to March and takes
-     * one digit where the format has two, so what it read is written out again and compared.
-     *
      * @throws \InvalidArgumentException on anything that is not the spelling `wire()` emits
      */
     public static function fromWire(string $wire): string
     {
+        return self::sql(self::strict(self::WIRE, $wire)
+            ?? throw new \InvalidArgumentException('not an rfc3339_ms value: '.$wire));
+    }
+
+    /**
+     * The UTC time `$given` names, or null unless it is written exactly as `$format` writes it.
+     *
+     * PHP's parser alone is looser: it carries 31 February over to March and takes one digit where the
+     * format has two, so what it read is written out again and compared.
+     */
+    public static function strict(string $format, string $given): ?\DateTimeImmutable
+    {
         try {
-            $dt = \DateTimeImmutable::createFromFormat('!'.self::WIRE, $wire, new \DateTimeZone('UTC'));
+            $at = \DateTimeImmutable::createFromFormat('!'.$format, $given, new \DateTimeZone('UTC'));
         } catch (\ValueError) {
-            $dt = false;          // a NUL byte in the value
+            return null;          // a NUL byte in the value
         }
 
-        if ($dt === false || $dt->format(self::WIRE) !== $wire) {
-            throw new \InvalidArgumentException('not an rfc3339_ms value: '.$wire);
-        }
-
-        return $dt->format(self::FORMAT);
+        return $at !== false && $at->format($format) === $given ? $at : null;
     }
 
     public static function wireFromMs(int $ms): string
