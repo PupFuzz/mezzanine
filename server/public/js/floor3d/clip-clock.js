@@ -20,7 +20,8 @@
  * ⛔ WHAT A FORM IS, PER ROW (`HELD_FORMS`): the clip of `creatures-3d.js`'s `CLIPS` the body steps (A23's here; A3's and
  * A4's is their desk's work act's, `formOf()`), the eyes' blink (A3, A4: shut on the last frame of each `BLINK_LOOP`), the sleeper's z's and a state marker lit by the
  * character tree's pulse (`zLevels()`, `markerLevel()`, over `SLEEP_LOOP` — A6; A7, A9), and the monitor's replay
- * marker (A15, over `REPLAY_LOOP`). A row it does not name (A8's head in hands) is its pose, still.
+ * marker (A15, over `REPLAY_LOOP`). A row it does not name (A8's head in hands, whose one moving part is
+ * its desk's strap) is its pose, still.
  */
 
 import { PICTURE_OF_ACT } from '../desk/work-act.js';

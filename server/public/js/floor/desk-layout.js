@@ -430,6 +430,10 @@ const PENNANT_W = 12;
 
 /** The side of the square an act prop is drawn in (§ 10.6): the gap between the desk props and the monitor's frame is 28 px. */
 const ACT_PROP = 26;
+
+/** The strap's height, its padlock's: it is as wide as the desk (§ 5.1). */
+const STRAP_H = 47;
+
 /** How far down the desk's top an act prop's foot stands. */
 const ACT_PROP_FOOT = 8;
 
@@ -499,6 +503,9 @@ export function deskRects(box, character) {
         // The gap between the desk props and the monitor's frame, a pixel clear of each, in front of the sitter: its foot is
         // `ACT_PROP_FOOT` down the desk's top, where the mug stands, so it hides less of a low face (§ 10.6).
         'act-prop': { x: frame.x - ACT_PROP - 1, y: slab + ACT_PROP_FOOT - ACT_PROP, w: ACT_PROP, h: ACT_PROP },
+        // Across the desk's front, edge to edge, from the desk's top to the padlock's foot, clear of the nameplate under it
+        // (§ 10.6). The monitor's frame ends on the line it starts at.
+        strap: { x: desk.x, y: slab, w: desk.w, h: STRAP_H },
         // On the floor at the desk's left foot, a pixel clear of the desk: its foot is the desk's, so it stands over the line
         // the nameplate and its tag stand on, and under the desk props (§ 10.6).
         'in-tray': { x: desk.x - IN_TRAY.w - 1, y: foot - IN_TRAY.h, w: IN_TRAY.w, h: IN_TRAY.h },
@@ -937,7 +944,7 @@ export const DRAWN_MEMBERS = Object.freeze({
     unconfirmed: ['chip'],
     // § 5.1: the pennant a waiting desk stands.
     asking: ['prop'],
-    // § 5.1: the padlock a desk stuck on its account stands.
+    // § 5.1: the strap and padlock across the front of a desk stuck on its account.
     account_stuck: ['prop'],
     // § 5.1: the in-tray, as full as the agent's context.
     in_tray: ['prop'],
@@ -986,7 +993,7 @@ export const NOT_DRAWN_MEMBERS = Object.freeze({
 /**
  * One desk's elements, relative to its box's top-left, in § 2.2's layer order (bottom first): the
  * painter draws them in this order — the art pass first (the chair, the character, the desk, the
- * monitor's frame, the desk props, the side table, the pennant, the padlock or a work act's prop, the in-tray), then every fact (FLOOR.md § 10.6's rule 2) — so a
+ * monitor's frame, the desk props, the side table, the pennant, the strap or a work act's prop, the in-tray), then every fact (FLOOR.md § 10.6's rule 2) — so a
  * `fold_lag` desk's faded art (§ 7.4, `FOLD_LAG_OPACITY`) is all under the facts, which keep full opacity.
  *
  * @param {object} desk one desk model (`desk/desk-render.js`'s `deskModel()`)
@@ -1137,12 +1144,12 @@ export function deskLayout(desk, ctx) {
         });
     }
 
-    // § 5.1's padlock, on the pennant's terms: the seat's and not the character's. It is one drawing and never moves.
+    // § 5.1's strap, on the pennant's terms: the seat's and not the character's, its star twinkling on the loop beside it.
     if (desk.account_stuck) {
-        rect('prop', 'account_stuck', R['act-prop'], { prop: 'padlock', asset: propAsset('padlock'), animation: null });
+        rect('prop', 'account_stuck', R.strap, { prop: 'strap', asset: propAsset('strap'), animation: beside });
     }
 
-    // § 6.9's act, in the slot a stuck desk's padlock takes: only a working desk has one. The slot is laid for an act with no
+    // § 6.9's act: only a working desk has one. The slot is laid for an act with no
     // prop too, so a prop that comes or goes at a dwell's end leaves every other element at its own index.
     if (desk.act !== null) {
         const prop = propOfAct(desk.act);
