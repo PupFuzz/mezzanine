@@ -149,6 +149,7 @@
  *      after a ride act (`rideView()`), "ride_acts": [ {at, act, answer, ride, scene_view_ride} ] — each ride act's
  *      answer, the `ride` of the frame painted after it (`null` when it answered `null` and nothing was painted)
  *      and the `ride` of the 1 s tick's scene over that frame's desks (`sceneView()`),
+ *      "prop_swaps": [ {at, changes} ] — the act props each dwell's end put into the drawing (§ 6.9), with no paint —
  *      "lobby_renders": [ {at, trigger, frame} ] — `trigger` `render`, `ride` for the frame a page paints
  *      after a ride act (`rideView()`) and `tick` for the 1 s tick's (`tickView()`) — "camera_acts": [ {at,
  *      act, before, after, glide_ms} ] on either page —
@@ -549,6 +550,7 @@ async function replay(scenario) {
     const ageRenders = [];
     const deskRenders = [];
     const floorRenders = [];
+    const propSwaps = [];
     const lobbyRenders = [];
     const cameraActs = [];
     const log = createAnimationLog();
@@ -675,6 +677,9 @@ async function replay(scenario) {
             local_time: viewerTime(scenario.floor),
             surface: scenario.floor.viewport ?? HARNESS_SURFACE,
             lobby_href: scenario.floor.lobby_href ?? null,
+            swapProps: (changes) => {
+                propSwaps.push({ at: now, changes });
+            },
             // FLOOR § 6.2's walk note item 4: a walk's last frame, on the scenario queue under its own
             // label — a paint-only refresh the screen draws through the same callback as `walk end`,
             // which the loop below never follows with a render.
@@ -1058,6 +1063,7 @@ async function replay(scenario) {
         age_renders: ageRenders,
         desk_renders: deskRenders,
         floor_renders: floorRenders,
+        prop_swaps: propSwaps,
         lobby_renders: lobbyRenders,
         camera_acts: cameraActs,
         ride_acts: rideActs,

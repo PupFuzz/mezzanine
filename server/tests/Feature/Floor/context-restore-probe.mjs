@@ -20,6 +20,8 @@
  *   lost and restored in between — and a view the viewer moves to afterwards is kept when the stage is resized.
  * - `brought` — a desk brought into view stands in the middle of the stage, and with a card over the stage's right or foot in
  *   the middle of the rest of it.
+ * - `swapped` — a work act's prop put in at its dwell's end (`docs/design/FLOOR.md` § 6.8), which this floor draws none of:
+ *   the drawing takes the change and draws no frame for it.
  *
  * ⚠ WHAT IT DOES NOT SEE: a WebGL context, the stylesheet's collapse or the browser's own event order, which are stated
  * above and driven here by hand.
@@ -124,7 +126,7 @@ const { Vector3 } = await import(THREE);
 const STAGE = { width: 1400, height: 779 };
 /** The stage as the page leaves it while the context is lost. */
 const WITHDRAWN = { width: 1400, height: 1 };
-const legs = { kept: [], resized: [], unsized: [], brought: [] };
+const legs = { kept: [], resized: [], unsized: [], brought: [], swapped: [] };
 const printed = {};
 
 /**
@@ -154,7 +156,9 @@ const floor = async (scene, { sized = true } = {}) => {
     // the controls read a pan's length off the stage they are connected to
     view.gestures(Object.assign(new Element(), { clientWidth: STAGE.width, clientHeight: STAGE.height }));
     if (sized) view.resize(STAGE);
-    renderer.create({ themes: { studio: HOUSE }, registry: { HOUSE_THEME: 'studio' }, characters }, { select() {}, link: () => '', ride() {}, rideNow: () => null, failed() {} }).paint(scene);
+    const drawing = renderer.create({ themes: { studio: HOUSE }, registry: { HOUSE_THEME: 'studio' }, characters }, { select() {}, link: () => '', ride() {}, rideNow: () => null, failed() {} });
+
+    drawing.paint(scene);
 
     /** The frame asked for, if one was, drawn; the last one drawn. */
     const frame = () => {
@@ -175,7 +179,7 @@ const floor = async (scene, { sized = true } = {}) => {
     if (!painted) throw new Error('the scene was never painted');
     frame();
 
-    return { view, frame, canvas: elements.get('floor3d-canvas') };
+    return { view, frame, drawing, canvas: elements.get('floor3d-canvas') };
 };
 
 /** Where `after` parts from `before`: its pose, or an aspect that is not `aspect`. */
@@ -253,6 +257,18 @@ for (const { run, scene } of scenes) {
         if (moved.pose.every((v, k) => Math.abs(v - entry.pose[k]) < 1e-3)) legs.unsized.push(`CONTROL: ${what}: the viewer's acts moved nothing`);
         late.view.resize(wider);
         legs.unsized.push(...apart(`${what}, moved by the viewer and then resized`, moved, late.frame(), aspectOf(wider)));
+    }
+
+    {
+        const count = drawn.length;
+
+        try {
+            opened.drawing.swapProps([{ key: scene.desks[0].key, element: scene.desks[0].elements[0] }]);
+            frame();
+            if (drawn.length !== count) legs.swapped.push(`[${run}] a frame was drawn for a prop this floor draws none of`);
+        } catch (error) {
+            legs.swapped.push(`[${run}] ${error.message}`);
+        }
     }
 
     // Close in, so the room's edge holds no view back: the floor's point under the stage's middle, and where a card then puts it.

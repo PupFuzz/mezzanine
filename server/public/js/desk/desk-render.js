@@ -55,6 +55,7 @@ import { SEAT_CLOCK, derivationLagLine, pictureLagLine, seatClock } from '../wir
 import { isAsking, isStuck } from '../wire/needs-person.js';
 import { deskDrawsCharacter, taskBubble } from './task-bubble.js';
 import { DESK, THINKING, isThinking } from './desk-poses.js';
+import { isHelperCall, workAct } from './work-act.js';
 import {
     ACCOUNT_ERRORS, API_ERROR_PHRASE, DASH, GLANCE_LINE, GLANCE_NEVER_REPORTED, GLANCE_STATE, LABEL, UNKNOWN_REASON, UNRECOGNISED,
     apiErrorLine, blockedLine, chipOf, glanceReason, hourMinute, needsYouLine,
@@ -304,7 +305,7 @@ function monitor(desk, seat, label) {
         text: action.descriptor ?? action.tool_name ?? null,
         // § 5.1's *this is a subagent's call* marker. § 5.6: a null scope is never defaulted to
         // `main`, and a missing parent names none — the marker is drawn on a field the wire SENT.
-        subagent_call: action.agent_scope === 'subagent' || (action.parent_call_id ?? null) !== null,
+        subagent_call: isHelperCall(action),
     };
 }
 
@@ -402,7 +403,10 @@ export function deskModel(seat, ages, facts = {}, options = {}) {
     // no loop, exactly as a lag does, because motion would claim a currency nothing supports.
     const unrecognised = unrecognisedValues(seat);
     const permitted = !lagged && !configInvalid && unrecognised.length === 0 && facts.stilled !== true;
-    const held = heldId === null ? null : heldRendering(heldId, permitted, options.reduce === true);
+    // § 6.9: what the character is seen doing. One that has asked its user something sits still, because motion would say
+    // *busy* over an agent that is waiting.
+    const act = character ? workAct(seat) : null;
+    const held = heldId === null ? null : heldRendering(heldId, permitted && act !== 'question', options.reduce === true);
     const table = sideTable(seat, facts.slots ?? null);
 
     return {
@@ -420,6 +424,7 @@ export function deskModel(seat, ages, facts = {}, options = {}) {
         asking: !unconfirmed && isAsking(seat),
         // § 5.1's padlock: the seat is stuck on its account, whether or not its character is at the desk.
         account_stuck: !unconfirmed && isStuck(seat) && ACCOUNT_ERRORS.includes(seat.api_error_type),
+        act,
         pose: desk.pose,
         glyph: recognised ? desk.glyph : `${UNRECOGNISED}: ${state}`,
         lighting: desk.lighting,
