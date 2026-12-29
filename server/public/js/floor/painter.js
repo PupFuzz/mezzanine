@@ -54,8 +54,9 @@ import { ELEVATOR_DOOR, leafLevel, thoughtAt } from './scene.js';
 import { snackAct } from './snack-act.js';
 import { cabSpan, cabStep, floorStackOrder, pointAt } from './route.js';
 import { BIRD_LIFT, HOP_SCALE, arcPath, birdShapes, birdhouseShapes, envelopeShapes, legShapes, ringShapes, standingLegShapes, stillNotes } from './bird.js';
+import { burstAttrs, burstShapes } from './burst.js';
 import { RENDER_STATES } from '../lobby/render-state.js';
-import { CAB_STYLE, ELEVATOR_NAME, LANDING, LEAF_OPEN, THEME_REGISTRY, cabTheme, clippedTo, drawCabInterior, node, onPress, paintCab, rideLeaves, svgUri, themeModule } from './cab-paint.js';
+import { CAB_STYLE, ELEVATOR_NAME, LANDING, LEAF_OPEN, THEME_REGISTRY, cabTheme, clippedTo, drawCabInterior, node, onPress, paintCab, rideLeaves, shapes, svgUri, themeModule } from './cab-paint.js';
 import { keyOf } from '../wire/seat-key.js';
 import { LIGHTING } from '../desk/desk-poses.js';
 
@@ -251,6 +252,10 @@ function effectKey(fx) {
 
     if (isWalk(fx)) {
         return `${fx.animation_id} ${keyOf(fx)} ${fx.cause}`;
+    }
+
+    if (fx.animation_id === 'A27') {
+        return `A27 ${keyOf(fx)} ${fx.cause}`;
     }
 
     return `${fx.animation_id} ${fx.install_id} ${fx.cause} ${fx.leg ?? ''} ${fx.from.x},${fx.from.y}>${fx.to.x},${fx.to.y}`;
@@ -752,19 +757,6 @@ export function createPainter({ characters, props = null, themes = {}, failed, s
         return group;
     }
 
-    /** card#12241's drawings, from `bird.js`'s shape lists — `[tag, attributes, children?]` — into `parent`. */
-    function shapes(parent, list) {
-        for (const [tag, attrs, children] of list) {
-            const el = node(tag, attrs, parent);
-
-            if (Array.isArray(children)) {
-                shapes(el, children);
-            }
-        }
-
-        return parent;
-    }
-
     /**
      * The bird carrying its envelope, facing its heading (flipped when that points left) and drawn
      * `BIRD_LIFT` px above its flight's point. `flap` alternates the wing every loop frame at the floor's
@@ -959,6 +951,12 @@ export function createPainter({ characters, props = null, themes = {}, failed, s
                     origin({ key: effectKey(fx), started_at: fx.started_at, elapsed_ms: fx.elapsed_ms, nodes: animated });
                 } else {
                     shapes(rest({ class: 'fx-still' }), envelopeShapes());
+                }
+            } else if (fx.animation_id === 'A27') {
+                const g = shapes(node('g', burstAttrs(fx, fx.at), layer), burstShapes(fx.frames > 0));
+
+                if (fx.frames > 0) {
+                    origin({ key: effectKey(fx), started_at: fx.started_at, elapsed_ms: fx.elapsed_ms, nodes: [g, ...g.children] });
                 }
             } else if (fx.animation_id === 'A20') {
                 // The operator's QA ruling, drawn as the scene counted it: the ring reaches the floor's

@@ -1,6 +1,6 @@
-# UX preview — static mockups for card#15935
+# UX preview — static mockups
 
-Seven static pages. Six show the practical half of the UI/UX plan,
+The pages for card#15935, and one for the stats plan (the table's last row). Six show the practical half of the UI/UX plan,
 [`../plan-15935-practical-ux.md`](../plan-15935-practical-ux.md); the seventh shows the entertaining
 half, [`../plan-15935-delight.md`](../plan-15935-delight.md). Open any of the six in a browser from
 the file system: each carries its own styles and drawings, loads nothing from the network and needs no
@@ -15,6 +15,7 @@ build step.
 | `04-health-line.html` | § 7 the health line, its problem lines and its readings; a phone frame for § 10 |
 | `05-page-shell.html` | § 8 the page shell, and § 11's admin landing page |
 | `06-lobby-directory.html` | § 9 the lobby: the building line, and the directory two ways (owner decision D3: option A is built) |
+| `07-stats.html` | **another plan's:** [`../plan-16028-stats.md`](../plan-16028-stats.md) § 10, the Stats page (cards 16028, 16029, 16030) — the charts, the drill-down card, the stopped-job line, the empty state and a phone frame. It runs no script, so nothing in it moves |
 
 They are pictures of a proposal, not the product: the floor and the characters are simple stand-ins
 for the drawn scene, and every agent, floor and task in them is invented. The plan's wording table
