@@ -4965,7 +4965,7 @@ so no time zone enters it; the window's end is the `server_time` the answer carr
 | Member | Type | Nullable | Meaning |
 |---|---|---|---|
 | `window_hours` | integer | no | the length of the window the counts are over |
-| `turns_finished.total` | integer | no | the moves of a seat from `working` to `idle` in `seat_state_transitions`, each event behind one counted once, dated by that event's `received_at`. **About** the turns that finished: a turn whose last open call the sweeper closed is counted when the sweeper reached it, under `cause: orphan_timeout`, and one that ended on an API error or was interrupted leaves another state and is not counted |
+| `turns_finished.total` | integer | no | the moves of a seat from `working` to `idle` in `seat_state_transitions`, each event behind one counted once, dated by that event's `received_at`. **About** the turns that finished: a turn whose last open call the sweeper closed is counted when the sweeper reached it, under `cause: orphan_timeout`, one that ended on an API error or was interrupted leaves another state and is not counted, and most of those that ended during an outage of more than about five minutes are not counted either (below) |
 | `turns_finished.most` | object | yes | the seat with the most of them, as `seat_id` and `turns`; the lower `seat_id` of two alike; `null` when `total` is 0 |
 | `requests_answered.total` | integer | no | `attention_requests` rows resolved in the window whose `resolution` is `granted`, `denied` or `human_input`. Every other member of the column is a request that ended without a person's answer |
 | `requests_answered.longest_open_ms` | integer | yes | the greatest `waited_ms` of those rows: how long the request **stayed open**, which includes an approved command's own run time; `null` when `total` is 0 |
@@ -4978,11 +4978,25 @@ so no time zone enters it; the window's end is the `server_time` the answer carr
   answers in the wrong hours.
 - **A turn is dated by when this server received its end**, not by the row's `at`. The table records what the fold did: a
   rebuild ([§ 6.6](#66-rebuild-from-the-log)) keeps the rows already there and adds one, at the instant it runs, for each turn
-  it replays, so a count by `at` would repeat them all as today's. Turns that ended while this server could not be reached
-  arrive as a backlog and count from the hour they arrive, those that ended more than 24 hours before included; turns received
-  while the fold was stopped count from their receipt, not from when it caught up. A row with no event, one the sweeper wrote,
-  is dated by its `at`: a rebuild reopens a call the sweeper had closed, so the next sweep can add one such row, and with it
-  one turn to the count.
+  it replays, so a count by `at` would repeat them all as today's. Turns received while the fold was stopped count from their
+  receipt, not from when it caught up. A row with no event, one the sweeper wrote, is dated by its `at`.
+- **Most turns that ended during an outage of more than about five minutes are not counted.** A turn is counted only where
+  the fold moves its seat from `working` to `idle`, and a seat renders those two only while its link is `live`
+  ([§ 4.2](#42-render-precedence)). A reporter that reaches this server again puts a heartbeat ahead of the events it
+  saved, and where the oldest of them is more than 300 s old that heartbeat makes the seat `catching_up`
+  ([§ 4.5](#45-link-states)) until a later one reports a younger backlog or none. The turns folded in between write no such
+  row. A request the reporter had already built when the outage began is resent first, as it was built, so the few turns in
+  it can still count. A backlog whose oldest event is 300 s old or less leaves the seat `live`, and its turns count from
+  their receipt.
+- **A rebuild can add turns to the count.** The replay reopens a call the sweeper had closed. Where the call's real end was
+  received later, the replay can turn that end into a move from `working` to `idle` of its own, dated by its receipt, and the
+  sweeper's row stays beside it: up to one turn more for each such call, and none more for it at a second rebuild. Where no
+  end was ever received, the call stays open until the next sweep closes it again, which can add one such row, and with it
+  one turn, at each rebuild.
+- **`mezzanine:rebuild --since=<time>` can lower `requests_answered`.** It deletes all of the seat's `attention_requests`
+  rows and replays only the events received at or after that time, so a request asked before it is no longer counted, even
+  one answered after it. `total` stays lower, and `longest_open_ms` can be, until those answers would have left the window
+  or a rebuild without `--since` replays them. `turns_finished` loses nothing: the transition rows are kept.
 - **Measured on a live store of 16 seats** (2026-12-29, MariaDB 11.8): the transitions range read 3,987 of 47,831 rows and
   answered in 8.6 ms, the median of 21 runs on a loaded host (44.7 ms the slowest); the requests range answered in under 1 ms.
   Each turn in the range costs one read of its event by primary key, so the time grows with the rows a rebuild adds: over all
