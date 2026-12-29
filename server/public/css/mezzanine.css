@@ -3040,3 +3040,32 @@ main > section.lobby {
     height: 112px;
     overflow: visible;
 }
+
+/* ============================================================================================================
+ * The lobby's walkers (FLOOR.md § 6.2 A28): `public/js/lobby/walker-paint.js`'s figures in the room's drawing and
+ * the tag over each, which names the agent and its floor.
+ *
+ * A tag stands in the camera's layer with its foot at the walker's head, counter-scaled by `--lobby-scale` as the
+ * boards' text is, so it is one size on the screen at every zoom. Nobody presses a walker: a press goes through.
+ * ============================================================================================================ */
+.lobby-walker-tag {
+    pointer-events: none;
+    position: absolute;
+    /* Over the boards, whose lower edges it comes to in a small room. */
+    z-index: 2;
+    display: grid;
+    justify-items: center;
+    padding: 0.1em 0.5em;
+    border-radius: 0.5em;
+    background: var(--lobby-plaque);
+    color: var(--lobby-plaque-ink);
+    font-size: 0.85rem;
+    line-height: 1.2;
+    white-space: nowrap;
+    transform: translate(-50%, -100%) scale(var(--lobby-scale, 1));
+    transform-origin: 50% 100%;
+}
+
+.lobby-walker-tag > :first-child {
+    font-weight: 700;
+}

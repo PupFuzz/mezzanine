@@ -9,11 +9,10 @@ import { ANIMATION_SET, loops } from '../wire/animation-set.js';
 import { CHARACTER_SCALE, STOOL_H, STOOL_W, stoolSlots } from './desk-layout.js';
 import { CLEARANCE, CLEARANCE_TIERS, pointAt, polylineLength } from './route.js';
 
+export { ELEVATOR_DOOR } from './cab-paint.js';
+
 /** § 12's *Walk speed*, in scene pixels per loop frame. */
 export const WALK_PX_PER_FRAME = 24;
-
-/** § 12's *Elevator leaves*, in loop frames: opening, the step through the doorway, closing. */
-export const ELEVATOR_DOOR = Object.freeze({ open: 4, step: 1, close: 4 });
 
 /** § 12's *Queue spacing*, centre to centre. Sized to the seat, and an intern is narrower, so it holds for every walker. */
 export function queueSpacing(character) {

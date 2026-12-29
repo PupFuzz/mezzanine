@@ -307,12 +307,14 @@ function footOf(desk) {
  * Which point of a label's own box stands on its anchor's point, as fractions of the box's width and height from its
  * top-left (`CSS2DObject`'s `center`): a label over its element is centred there; beside a sitter the status hangs from
  * the point and the bubble stands on it, both reaching right, so the two meet at one line and neither covers the other
- * at any zoom — a label's size is screen px, which no gap in the world would hold.
+ * at any zoom — a label's size is screen px, which no gap in the world would hold. A prop drawn on the floor stands on its
+ * point by its foot.
  */
 export const PIN = Object.freeze({
     centre: Object.freeze({ x: 0.5, y: 0.5 }),
     hang: Object.freeze({ x: 0, y: 0 }),
     stand: Object.freeze({ x: 0, y: 1 }),
+    foot: Object.freeze({ x: 0.5, y: 1 }),
 });
 
 /**
@@ -638,16 +640,19 @@ export function floorWorld(scene) {
             }));
         }
 
-        // What stands on the desk because of its seat, over its own place along the desk — the desk's corner for one drawn past
-        // it (the pennant) — on the edge toward the room and at the monitor's height, clear of the nameplate under it.
-        for (const e of of('prop')) {
+        // What stands at the desk because of its seat, over its own place along the desk — the desk's corner for one drawn past
+        // its right end (the pennant) — on the edge toward the room: at the monitor's height, clear of the nameplate under it,
+        // or on the floor (the in-tray). A work act's prop is the 2-D floor's alone (§ 6.9).
+        for (const e of of('prop').filter((prop) => prop.member !== 'act')) {
+            const onFloor = e.member === 'in_tray';
+
             labels.push(Object.freeze({
                 key: d.key,
                 kind: 'prop',
                 prop: e.prop,
                 asset: e.asset,
                 animation: e.animation,
-                anchor: Object.freeze({ x: Math.min(e.x + e.w / 2, plan.x + plan.w), depth: d.depth_y, height: MONITOR_TOP / SCALE, beside: null, pin: PIN.centre }),
+                anchor: Object.freeze({ x: Math.min(e.x + e.w / 2, plan.x + plan.w), depth: d.depth_y, height: onFloor ? 0 : MONITOR_TOP / SCALE, beside: null, pin: onFloor ? PIN.foot : PIN.centre }),
             }));
         }
     }

@@ -75,7 +75,7 @@ very fact it exists to check.
 | `resources/floor/tiles/floor-plane/wall-strip.svg` | first-party | https://github.com/PupFuzz/mezzanine | Mezzanine contributors | MIT | 2026-10-04 | `7e3c516867896cf61896d9e8557c9c0b8f349408432dca2b1d58d569202426d6` |
 | `resources/floor/default.tmj` | first-party | https://github.com/PupFuzz/mezzanine | Mezzanine contributors | MIT | 2026-12-29 | `84c1eab38545302275fe4cc5aa3bc21962ccba7bad077b3e68e4fb162a0dcf31` |
 | `resources/floor/furniture-box.js` | first-party | https://github.com/PupFuzz/mezzanine | Mezzanine contributors | MIT | 2026-10-28 | `d92bd0a74ac0e0c99a08ef0e9cc9f72a1253cf91419c741ec723c5cfcfa724da` |
-| `resources/floor/acts.js` | first-party | https://github.com/PupFuzz/mezzanine | Mezzanine contributors | MIT | 2026-12-28 | `7fa1b3b5a56066658a3da14e28ebba00e2f3abee9258e64ad33061d20c130ead` |
+| `resources/floor/acts.js` | first-party | https://github.com/PupFuzz/mezzanine | Mezzanine contributors | MIT | 2026-12-28 | `9092545e2ced46ad24e012a623a44f590da7a59ba17010caf4f4c2efc2c07d61` |
 | `resources/floor/themes/index.js` | first-party | https://github.com/PupFuzz/mezzanine | Mezzanine contributors | MIT | 2026-12-29 | `ea9e204525d69ed8209df0ad9f99db29b1bda3cf23b8d043bce891e7e3a81312` |
 | `resources/floor/themes/studio/theme.js` | first-party | https://github.com/PupFuzz/mezzanine | Mezzanine contributors | MIT | 2026-12-29 | `e76d173279a5ebdc4f7ccc17aa66cf1670ac8988062f299ea5cd2d92560557b3` |
 | `resources/floor/themes/studio/pieces-3d.js` | first-party | https://github.com/PupFuzz/mezzanine | Mezzanine contributors | MIT | 2026-12-29 | `dc73049e3c092608450b8e3960b2922103bb0067728bd4e0cdc79bf9f4d56584` |

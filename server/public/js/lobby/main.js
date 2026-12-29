@@ -15,10 +15,11 @@
  * floor page's own construction, shared — so this page opens the stream, reads the snapshot through the protocol and
  * renders the population the protocol holds. § 4.1's discrepancy trigger is the protocol's alone.
  *
- * ⛔ NO ANIMATION BUT A17's SKY. § 6.5: "a snapshot never animates". The one § 6.2 row this page draws is A17's — the
+ * ⛔ NO ANIMATION BUT A17's SKY AND A28's WALKERS. § 6.5: "a snapshot never animates". An agent that arrived or left crosses
+ * the room (`lobby-walks.js`), repainted on each of the browser's frames while anyone does. The other § 6.2 row is A17's — the
  * room's one window (§ 4.1) — whose value the screen sets on a delivered `feed.heartbeat` and which this page paints as
  * a STEP through the page's bounded animation log (`wire/live-page.js`), which this page hands to the screen and uses
- * nowhere else. The elevator's leaves and the cab are the viewer's own ride (§ 6.3's exception), the camera's glides
+ * nowhere else. The cab, and the elevator's leaves but for a walker, are the viewer's own ride (§ 6.3's exception), the camera's glides
  * the viewer's own head (§ 4.5): neither is a fact.
  *
  * ⭐ THE ROOM, THE DIRECTORY AND THE CAMERA (§ 4.1, § 4.5). `#lobby-building` is the drawing surface — a clipping
@@ -58,7 +59,7 @@ import { pageElement, sayIn } from '../wire/page-element.js';
 import { ridePage } from '../wire/ride-page.js';
 import { attentionTitle } from '../wire/needs-person.js';
 import { attentionEntries, attentionNow } from '../floor/attention.js';
-import { cabTheme, loadHousePalette, paintCab } from '../floor/cab-paint.js';
+import { cabTheme, loadCharacters, loadHousePalette, paintCab } from '../floor/cab-paint.js';
 import { healthPaint } from '../floor/health-paint.js';
 import { healthLine } from '../floor/status-strip.js';
 import { startLobbyScreen } from './lobby-screen.js';
@@ -67,6 +68,7 @@ import { lobbyScene, surfaceStyle } from './building-scene.js';
 import { paintRoom, roomDrawing, themeRoomCab } from './building-paint.js';
 import { chipSpans, dockingEntry, renderDirectory, showDirectory } from './directory.js';
 import { renderNoticeBoard } from './notice-board.js';
+import { walkerPainter } from './walker-paint.js';
 
 /**
  * A missing element throws (`wire/page-element.js`), leaving the page's own placeholders standing — each of which says it
@@ -185,6 +187,33 @@ let lastFrame = null;
 /** The room's drawing, built once; its press is the screen's ride (`cab.act()`), wired below. */
 const room = roomDrawing(document, () => cab.act(screen.ride()));
 
+/** The walkers' painter (§ 6.2's A28), and the character tree: asked for by the first walker, `null` until it answers. */
+const paintWalks = walkerPainter(document, layer, room);
+let characters = null;
+let charactersAsked = false;
+
+/** The browser frame the walkers are next painted on, or `null` while nobody is crossing. */
+let walkFrame = null;
+
+/** The walkers as they stand, over the last painted frame's ride — and again on the next frame while anyone is crossing. */
+function paintWalkers(walks, ride) {
+    paintWalks(walks, ride, characters);
+
+    if (walks.crossing && !charactersAsked) {
+        charactersAsked = true;
+        loadCharacters().then((tree) => {
+            characters = tree;
+        });
+    }
+
+    if (walks.crossing && walkFrame === null) {
+        walkFrame = window.requestAnimationFrame(() => {
+            walkFrame = null;
+            paintWalkers(screen.walks(), lastFrame.scene.ride);
+        });
+    }
+}
+
 /** The phase the room's window was last painted at, threaded through `paintRoom()`. */
 let painted = null;
 
@@ -208,6 +237,7 @@ function paintScene(frame) {
 
     if (drawn) {
         painted = paintRoom(document, room, frame.scene.ride, frame.sky, painted);
+        paintWalkers(frame.scene.walks, frame.scene.ride);
     }
 }
 

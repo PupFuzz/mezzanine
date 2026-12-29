@@ -40,7 +40,7 @@ function listOnly() {
             // Nothing is framed, so every key and the wheel stay the browser's.
             keys: { acts: { zoomStep: () => ({ bounds: null }), drag: () => ({ bounds: null }), camera: () => ({ bounds: null }) } },
         }),
-        create: () => ({ paint() {}, refresh() {}, paintCab() {}, cabTheme() {} }),
+        create: () => ({ paint() {}, swapProps() {}, refresh() {}, paintCab() {}, cabTheme() {} }),
     };
 }
 

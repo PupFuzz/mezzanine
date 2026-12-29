@@ -203,8 +203,13 @@ const theme = Object.fromEntries(['chair', 'desk', 'monitorFrame', 'deskProps', 
 const FURNITURE = { chair: 'chair', 'desk-sprite': 'desk', 'monitor-frame': 'monitorFrame', 'desk-props': 'deskProps', 'side-table': 'sideTable' };
 const furnitureFrame = (seat, e) => uri(doc(`theme ${FURNITURE[e.kind]} ${JSON.stringify(e.kind === 'side-table'
     ? { seat_id: seat.seat_id, seats: e.seats } : { seat_id: seat.seat_id })}`));
-/** The desk props' drawings, stubbed as `resources/floor/acts.js` states them: two frames, each naming its prop and its place. */
-const props = { ACT_PROPS: { pennant: { frames: ['a', 'b'] } }, propDocument: (drawing, i) => doc(`prop ${drawing.frames[i]}`) };
+/** The desk props' drawings, stubbed in `resources/floor/acts.js`'s form, each frame naming its prop and its place: two of each, and one of each in-tray. */
+const PROPS = ['pennant', 'write', 'read', 'search', 'browse', 'run', 'plan', 'question', 'tool', 'delegate'];
+const TRAYS = ['tray-empty', 'tray-few', 'tray-pile', 'tray-full'];
+const props = {
+    ACT_PROPS: Object.fromEntries([...PROPS.map((name) => [name, { frames: [`${name} a`, `${name} b`] }]), ...TRAYS.map((name) => [name, { frames: [`${name} a`] }])]),
+    propDocument: (drawing, i) => doc(`prop ${drawing.frames[i]}`),
+};
 const { deskAgeReadout } = await mod('wire/age-readout.js');
 const { harnessMeasurer } = await import('../Support/harness-measurer.mjs');
 
@@ -462,9 +467,12 @@ function owed(e, seat, failed, key) {
         case 'prop': {
             // A desk prop: its own drawing in a clipping viewport at its rect — the still, or its loop from the seat's offset.
             const start = e.animation?.motion === true ? STUB_OFFSET % 2 : 0;
+            const drawn = ['svg', at, (n) => viewport(e)(n) ?? classIs(['prop'])(n.children[0])
+                ?? (n.children[0].getAttribute('href') === uri(doc(`prop ${e.prop} ${'ab'[start]}`)) ? null : 'its image is not the prop\'s own drawing')];
 
-            return [['svg', at, (n) => viewport(e)(n) ?? classIs(['prop'])(n.children[0])
-                ?? (n.children[0].getAttribute('href') === uri(doc(`prop ${'ab'[start]}`)) ? null : 'its image is not the prop\'s own drawing')]];
+            // An act's (§ 6.9) stands in a slot of its own, which holds nothing for an act with no prop.
+            return e.member !== 'act' ? [drawn] : [['g', {}, (n) => (n.children.length !== (e.prop === null ? 0 : 1) ? `its act slot holds ${n.children.length} nodes for ${e.prop}`
+                : e.prop === null ? null : compare(key, 0, e, n.children[0], drawn)[0] ?? null)]];
         }
         case 'gauge-bar':
             return [['rect', at], ['rect', { ...at, w: e.w * (e.pct / 100) }]];

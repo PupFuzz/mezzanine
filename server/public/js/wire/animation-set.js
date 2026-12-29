@@ -56,7 +56,7 @@ import { keyOf } from './seat-key.js';
 export const ANIMATION_SET = Object.freeze({
     A1: Object.freeze({ class: 'edge', animation: "arrive — the elevator's leaves open on the character standing in the cab, it steps out, walks its routed path to its desk and sits; a seat that leaves again on its way in turns round to the elevator from where it is (card#12466, the walk note's item 6a)", reduced: 'the character is simply present' }),
     A2: Object.freeze({ class: 'edge', animation: 'depart — the character stands, walks its routed path to the call plate by the elevator and presses it, walks on and waits — at a spot of its own, beside or behind the clear lane in front of the doors, never in the doorway — for up to 30 seconds from its press, the leaves open, anyone arriving steps out and clears the lane, it walks to the doorway and steps into the cab in turn with every walker then waiting, each to a place of its own inside, and the leaves close over the last of them, leaving the chair empty; a seat that starts working again on its way out turns back to its desk from where it is, and walks home (card#12466, the walk note\'s item 6a)', reduced: 'the chair is empty and labelled' }),
-    A3: Object.freeze({ class: 'held', animation: 'work — typing at the keyboard, with the eye blink and the gentle in-place wiggle, 4 fps loop', reduced: 'a working pose, static, with the glyph' }),
+    A3: Object.freeze({ class: 'held', animation: 'work — typing at the keyboard, with the eye blink and the gentle in-place wiggle, and beside it on the desk the prop of what the agent is doing, stepping between its two drawings, 4 fps loop; an agent that has asked its user a question sits still beside a question card', reduced: 'a working pose, static, with the glyph and the prop standing still' }),
     A4: Object.freeze({ class: 'held', animation: 'think — leaning back, watching the monitor, with the same blink and wiggle, 4 fps loop', reduced: 'a thinking pose, static' }),
     A5: Object.freeze({ class: 'edge', animation: "tool-swap — the monitor's glyph changes, one 250 ms cross-fade", reduced: 'the glyph changes with no fade' }),
     A6: Object.freeze({ class: 'held', animation: "idle — the character is slumped asleep on the desk (on the 3-D floor, on its chair, slumped forward onto the desk or leaning back in the chair, whichever its body rests by — docs/design/plan-13033-stage2-3d-floor.md § 16.3), the monitor off, with three z's standing above its head, still, and lit in turn — a pulse of brightness that starts at the character and travels up through z1, z2, z3 (ZZz), phase-offset per seat, 4 fps loop", reduced: "the static slumped pose, the three z's drawn once, every one at full brightness, and still" }),
@@ -83,6 +83,7 @@ export const ANIMATION_SET = Object.freeze({
     A25: Object.freeze({ class: 'held', animation: "snack — every one to two hours, at a second seeded from the walker's key and its previous break, a character gets up from its desk or its stool, walks its routed path to the floor's snack corner, stands at the table of its own height for a seeded dwell — reaching for its break's seeded cup of coffee or donut, holding it, lifting it in turn to sip or to take a bite, and setting the cup down or finishing the donut — and walks back — a busy one with a food thought in a bubble over its head, and a return thought in it on its way back; two idle ones at one corner's tables at the same time facing each other, a small speech mark passing between them — and walks home at once, from where it stands, when a delivered change takes it out of its work or its rest; between breaks it draws nothing of its own, and the character at its desk or on its stool stands", reduced: 'no trip: the character stays at its desk or on its stool in its held pose' }),
     A26: Object.freeze({ class: 'held', animation: "restroom — every one to five hours, at a second seeded from the walker's key and its previous restroom break, a character gets up from its desk or its stool, walks its routed path to the floor's restroom door with Taking a restroom break in a bubble over its head, waits its turn beside the door, clear of the lane in front of it, if the door is held, and walks to the door once the one inside has come out and walked clear of that lane, stands at the threshold as the leaf opens, is covered as it closes — the slider's field turning occupied — stays inside for a seeded dwell, comes out as the leaf opens again, the field vacant, and walks back, the leaf closing behind it — and walks home at once, from where it is, coming out first if it is inside, when a delivered change takes it out of its work or its rest; between breaks it draws nothing of its own, and the door stands closed and vacant", reduced: 'no trip: the character stays at its desk or on its stool in its held pose, the leaf closed, the field vacant' }),
     A27: Object.freeze({ class: 'edge', animation: 'burst — a star with a few pieces of confetti flying out from it over the desk, for the length of the finish burst, then gone', reduced: 'a still star over the desk for the same time, then gone — never held' }),
+    A28: Object.freeze({ class: 'edge', animation: "lobby-walk — the agent's own creature crosses the lobby under a tag with its name and its floor's: arriving, it walks from the front of the room to the elevator, the leaves open and it steps in; leaving, the leaves open, it steps out and walks to the front of the room and out of the picture", reduced: 'no walker: the row is written without motion, and the notice board counts the arrival or the departure' }),
     A29: Object.freeze({ class: 'held', animation: "pet — the small dog in the room's basket sits up, its ears up and a small exclamation mark beside its head, and faces the desk of the seat that has needed a person longest, one that is waiting before one that is stuck; it lies curled and still the rest of the time", reduced: 'identical' }),
 });
 
@@ -145,6 +146,7 @@ export const FIRED_BY = Object.freeze({
     A25: 'desk',
     A26: 'desk',
     A27: 'delta',
+    A28: 'delta',
     A29: 'room',
 });
 
@@ -223,6 +225,12 @@ export const HEARTBEAT = 'feed.heartbeat';
 /** § 11's `cause` for A13 fired by the retirement MESSAGE (§ 6.2: "or the `seat.retired` message"). */
 export const RETIRED = 'seat.retired';
 
+/**
+ * The `edge` rows a FLOOR draws: every one but A28, which is the lobby's drawing of the arrival or the departure a floor
+ * draws as A1 or A2, so a floor never logs one delta twice.
+ */
+export const FLOOR_EDGE_ROWS = Object.freeze(Object.keys(ANIMATION_SET).filter((id) => ANIMATION_SET[id].class === 'edge' && id !== 'A28'));
+
 /** The two rows § 11 says belong to no seat — `seat_id` and `install_id` are both `null` on them. */
 export const HEARTBEAT_ROWS = Object.freeze(Object.keys(FIRED_BY).filter((id) => FIRED_BY[id] === 'heartbeat'));
 
@@ -296,7 +304,7 @@ function staticByDesign(animationId) {
  * `permitted` is the CALLER's half and nothing more: for a held desk render it is the desk
  * render's verdict (`desk/desk-render.js` owns it — § 7.3's currency treatment of a `fold_lag`
  * badge or a `config_invalid` reporter, a value § 9 F9 does not recognise, and a floor § 9 F6
- * stilled), and for an `edge` row there is no treatment to consult and it is simply true.
+ * stilled), and for an `edge` row it is true but for a walker the lobby has no room to draw (A28).
  */
 function motionOf(animationId, permitted, reduce) {
     const cls = classOf(animationId);
@@ -388,12 +396,18 @@ export const staffed = (state) => deskDrawsCharacter(state);
 const turnFinished = (before, after, changed) => before.render_state === 'working' && after.render_state === 'idle'
     && changed.has('activity') && after.activity?.last_kind === 'turn.end';
 
+/**
+ * A1's and A2's conditions, which A28 — the lobby's drawing of either (`FLOOR_EDGE_ROWS`) — reads too.
+ */
+const arrives = (before, after) => emptyChair(before.render_state) && staffed(after.render_state);
+const departs = (before, after) => staffed(before.render_state) && emptyChair(after.render_state);
+
 const DELTA_ROWS = Object.freeze([
     // A1's and A2's exclusions of A13 (§ 6.2) hold by construction rather than by a clause: `retired` is
     // neither staffed nor an empty chair, so each side's own predicate refuses it. Reading either side as
     // the other's complement is the defect that would let a retirement walk in or out too.
-    Object.freeze({ id: 'A1', changed: 'render_state', fires: (before, after) => emptyChair(before.render_state) && staffed(after.render_state) }),
-    Object.freeze({ id: 'A2', changed: 'render_state', fires: (before, after) => staffed(before.render_state) && emptyChair(after.render_state) }),
+    Object.freeze({ id: 'A1', changed: 'render_state', fires: arrives }),
+    Object.freeze({ id: 'A2', changed: 'render_state', fires: departs }),
     Object.freeze({ id: 'A5', changed: 'action', fires: (before, after) => toolName(before) !== toolName(after) }),
     Object.freeze({ id: 'A10', changed: 'subagents', fires: (before, after) => !sameMembers(callIds(before), callIds(after)) }),
     Object.freeze({ id: 'A11', changed: 'badges', fires: (before, after) => gained(badges(before), badges(after)) }),
@@ -402,6 +416,7 @@ const DELTA_ROWS = Object.freeze([
     // card#12451: a delta that only flips an element's state gains and loses no `call_id`, so it fires A24 and never A10.
     Object.freeze({ id: 'A24', changed: 'subagents', fires: flipped }),
     Object.freeze({ id: 'A27', changed: 'render_state', fires: turnFinished }),
+    Object.freeze({ id: 'A28', changed: 'render_state', fires: (before, after) => arrives(before, after) || departs(before, after) }),
 ]);
 
 /** Whether the client applied this journal entry as a `seat.delta`: § 6.5, nothing else is an event. */
@@ -494,11 +509,9 @@ export class AnimationSet {
     #reduce;
 
     /**
-     * The `edge` rows this surface draws — every one when the constructing caller names none. The lobby
-     * names `['A17']` (card#7343): its sky behind the building is A17's value and the lobby draws no
-     * other § 6.2 row — no feed pulse, no desk, no thread — so a heartbeat on the lobby writes an A17
-     * row and nothing else, and a delta writes none (§ 6.2 A17: *"On the lobby it is this row or
-     * nothing"*).
+     * The `edge` rows this surface draws — every one when the constructing caller names none. A floor names
+     * `FLOOR_EDGE_ROWS`; the lobby names `['A17', 'A28']`, its window's sky and the agents crossing it, and draws no
+     * other § 6.2 row — no feed pulse, no desk, no thread.
      */
     #edgeRows;
 
@@ -529,8 +542,10 @@ export class AnimationSet {
      *
      * @param {Iterable<object>} journal `FleetClient#takeWire()`'s entries, in handling order
      * @param {number} at § 2.4's corrected server-clock instant these rows are written at
+     * @param {function(object): boolean} [permitted] whether the surface moves the row this delta's journal entry fires — `motionOf()`'s
+     *        `permitted`, asked once per row this surface draws, in handling order; every one by default
      */
-    edges(journal, at) {
+    edges(journal, at, permitted = () => true) {
         for (const entry of journal) {
             if (entry.t === HEARTBEAT) {
                 this.#heartbeat(at);
@@ -563,7 +578,7 @@ export class AnimationSet {
 
             for (const row of DELTA_ROWS) {
                 if (fires(row, entry, changed)) {
-                    this.#edge(row.id, entry.state_version, entry.install_id, entry.seat_id, at);
+                    this.#edge(row.id, entry.state_version, entry.install_id, entry.seat_id, at, () => permitted(entry));
                 }
             }
         }
@@ -628,7 +643,7 @@ export class AnimationSet {
      * Every `edge` row goes through here, so `motion` has one answer for the whole class — and so does
      * whether the surface draws the row at all (`#edgeRows`).
      */
-    #edge(animationId, cause, installId, seatId, at) {
+    #edge(animationId, cause, installId, seatId, at, permitted = () => true) {
         if (this.#edgeRows !== null && !this.#edgeRows.has(animationId)) {
             return;
         }
@@ -638,7 +653,7 @@ export class AnimationSet {
             cause,
             install_id: installId,
             seat_id: seatId,
-            motion: motionOf(animationId, true, this.#reduce),
+            motion: motionOf(animationId, permitted(), this.#reduce),
             at,
         });
     }

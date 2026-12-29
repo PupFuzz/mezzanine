@@ -6,12 +6,13 @@
  * both floors' band leaves, and `cabLeaves()`), the classes all of them paint with (`CAB_STYLE`), the one URI a drawn
  * document is shown by (`svgUri`, which the floor's painter imports), the lobby's theme loader (`loadThemes()`) and the
  * scene's themes input (`themeInputs()`, which the floor's painter re-exports). And what the 2-D and the 3-D floor share of
- * a door and a drawn control: the elevator's name (`ELEVATOR_NAME`), how narrow an open leaf is (`LEAF_OPEN`) and the press
- * of a drawn button (`onPress()`).
+ * a door and a drawn control: the elevator's name (`ELEVATOR_NAME`), how narrow an open leaf is (`LEAF_OPEN`), the press
+ * of a drawn button (`onPress()`), and how long a walker's elevator leaves take (`ELEVATOR_DOOR`).
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
- * ⛔ IT HAS NO STATIC IMPORT, AND ITS ONLY DYNAMIC ONES ARE THE THEME's: `loadThemes()` loads the theme registry
- * and the theme modules it names (`resources/floor/themes`), the two the import-graph test follows. The floor's painter (`floor/painter.js`) draws the scene, the desks and the band, and loads the
+ * ⛔ IT HAS NO STATIC IMPORT, AND ITS ONLY DYNAMIC ONES ARE THE ASSET ROUTE's: `loadThemes()` loads the theme registry
+ * and the theme modules it names (`resources/floor/themes`), and `loadCharacters()` the character tree — the three the
+ * import-graph test follows. The floor's painter (`floor/painter.js`) draws the scene, the desks and the band, and loads the
  * floor's whole scene machinery to do it; the lobby page draws a room and a cab and no desk, so it loads this file and
  * not the painter — which is what keeps the lobby page's import graph on its one path to the animation set
  * (`Tests\Feature\Floor\TheBuildingCameraMovesTheViewerAndNeverTheFleetTest`). The painter imports this file and
@@ -31,17 +32,32 @@ export const ELEVATOR_NAME = 'the elevator — ride to another floor';
 /** How narrow a door's leaf is fully open, a share of its shut width — every elevator's and restroom's, on both floors. */
 export const LEAF_OPEN = 0.12;
 
+/** § 12's *Elevator leaves* for a walker, in loop frames: opening, the step through the doorway, closing. */
+export const ELEVATOR_DOOR = Object.freeze({ open: 4, step: 1, close: 4 });
+
+/** The character tree's entry — `resources/characters/index.js`, by the asset route. */
+export const CHARACTER_TREE = '/art/characters/index.js';
+
 /** The theme registry — `resources/floor/themes/index.js`, by the asset route (FLOOR.md § 10.6 item 1). */
 export const THEME_REGISTRY = '/art/floor/themes/index.js';
 
 /** A theme's module — `resources/floor/themes/<name>/theme.js`, by the asset route (§ 10.6 item 1). */
 export const themeModule = (name) => `/art/floor/themes/${encodeURIComponent(name)}/theme.js`;
 
+/** The character tree's module, or `null` when it did not load — for the lobby, whose walkers are the only characters it draws. */
+export async function loadCharacters() {
+    try {
+        return await import(CHARACTER_TREE);
+    } catch {
+        return null;
+    }
+}
+
 /**
  * THE THEMES, LOADED — the theme registry (`THEME_REGISTRY`) and each theme module `pick(registry)` names, answered as the
  * scene's `themes` input (`themeInputs()`), or `null` when the registry did not load. A module that did not load is held
- * as `null` under its name, as `floor/painter.js`'s `loadArt()` holds it. ⛔ THE ONLY DYNAMIC IMPORTS ON THE LOBBY PAGE,
- * and the one site they are written: the asset route's registry, and the theme modules it names — the two the lobby's
+ * as `null` under its name, as `floor/painter.js`'s `loadArt()` holds it. ⛔ WITH `loadCharacters()`, THE ONLY DYNAMIC
+ * IMPORTS ON THE LOBBY PAGE: the asset route's registry, and the theme modules it names — the two the lobby's
  * import-graph bound follows into `resources/floor/themes/` by name, every `THEMES` entry
  * (`TheBuildingCameraMovesTheViewerAndNeverTheFleetTest`). The lobby loads the house theme's for its cab's palette
  * (`loadHousePalette()`) and every theme for the view behind the cab's doors (card#12987, `floor/door-view.js`).

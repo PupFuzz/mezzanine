@@ -408,7 +408,8 @@ class TheAnimationSetIsTheDocumentsClosedSetTest extends TestCase
      *
      * ⚠ THE OTHER TRANSITIONS ARE THE WALK NOTE's EDGES: staffed → empty is A2 at the `stale` edge as at the
      * `offline` one, empty → staffed is A1 from either, and an edge between two values of one side —
-     * `stale → offline`, `working → idle` — or into an unrecognised value fires neither.
+     * `stale → offline`, `working → idle` — or into an unrecognised value fires neither. A28 is either's on the lobby, so in
+     * the whole set, which this drives, it fires beside each.
      */
     public function test_a_retirement_is_not_also_an_arrival(): void
     {
@@ -420,12 +421,12 @@ class TheAnimationSetIsTheDocumentsClosedSetTest extends TestCase
             '§ 6.2\'s A2 row no longer states its exclusion of A13');
 
         $transitions = [
-            'offline->working' => ['offline', 'working', ['A1']],
-            'stale->working' => ['stale', 'working', ['A1']],
+            'offline->working' => ['offline', 'working', ['A1', 'A28']],
+            'stale->working' => ['stale', 'working', ['A1', 'A28']],
             'offline->retired' => ['offline', 'retired', ['A13']],
             'working->retired' => ['working', 'retired', ['A13']],
-            'working->offline' => ['working', 'offline', ['A2']],
-            'working->stale' => ['working', 'stale', ['A2']],
+            'working->offline' => ['working', 'offline', ['A2', 'A28']],
+            'working->stale' => ['working', 'stale', ['A2', 'A28']],
             'stale->offline' => ['stale', 'offline', []],
             'offline->offline' => ['offline', 'offline', []],
             'working->idle' => ['working', 'idle', []],
@@ -445,12 +446,12 @@ class TheAnimationSetIsTheDocumentsClosedSetTest extends TestCase
         // control can fail by running unmodified code.
         $unexcluded = $this->plantedSet('emptyChair(before.render_state) && staffed(after.render_state)', 'emptyChair(before.render_state) && !emptyChair(after.render_state)');
 
-        $this->assertSame(['A1', 'A13'], $this->rowsFiredBy('offline', 'retired', $unexcluded),
+        $this->assertSame(['A1', 'A13', 'A28'], $this->rowsFiredBy('offline', 'retired', $unexcluded),
             'the control did not bite: A1\'s staffed side was read as not empty and a retirement still fired one row');
 
         $complement = $this->plantedSet('staffed(before.render_state) && emptyChair(after.render_state)', 'staffed(before.render_state) && !staffed(after.render_state)');
 
-        $this->assertSame(['A2', 'A13'], $this->rowsFiredBy('working', 'retired', $complement),
+        $this->assertSame(['A2', 'A13', 'A28'], $this->rowsFiredBy('working', 'retired', $complement),
             'the control did not bite: A2\'s empty chair was read as not staffed and a retirement still fired one row');
     }
 
