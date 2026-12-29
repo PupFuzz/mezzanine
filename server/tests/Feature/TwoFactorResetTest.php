@@ -452,6 +452,29 @@ class TwoFactorResetTest extends TestCase
     }
 
     /**
+     * `email[]=x` arrives as an array. The form refuses it as it refuses any address that is not text,
+     * the page it returns to renders, and the request still counts against the source: nine more
+     * addresses are taken from it and the eleventh request is a 429.
+     */
+    public function test_an_address_sent_as_a_list_is_refused_by_the_form_and_still_counted(): void
+    {
+        $this->from(route('two-factor.reset'))->followingRedirects()
+            ->post(route('two-factor.reset.send'), ['email' => ['x']])
+            ->assertOk()
+            ->assertSee('The email field must be a string.');
+
+        for ($n = 2; $n <= 10; $n++) {
+            $this->post(route('two-factor.reset.send'), ['email' => "nobody-{$n}@example.com"])
+                ->assertRedirect(route('two-factor.reset.confirm'));
+        }
+
+        $this->post(route('two-factor.reset.send'), ['email' => 'nobody-else@example.com'])
+            ->assertStatus(429);
+
+        Notification::assertNothingSent();
+    }
+
+    /**
      * ⛔ THE MAILBOX BOUND HOLDS HOWEVER THE ADDRESS IS SPELLED. U+034F (an ignorable combining mark)
      * passes the `email` rule, and the collation matches `o\u{034F}ps@…` to `ops@…`, so each
      * spelling below is a fresh per-address bucket on the route limiter. The first three are mailed,
