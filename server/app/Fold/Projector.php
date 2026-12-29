@@ -58,7 +58,7 @@ class Projector
     /** D1 § 12.5 — measured from the server's `received_at`, never the seat's `event_time`. */
     private const ORPHAN_ORDINARY_MS = 15 * 60 * 1000;
 
-    private const ORPHAN_DISPATCH_MS = 60 * 60 * 1000;
+    public const ORPHAN_DISPATCH_MS = 60 * 60 * 1000;
 
     /**
      * `docs/design/FLEET-STATE.md § 4.4`'s activity exit of `blocked` — the kinds that are
