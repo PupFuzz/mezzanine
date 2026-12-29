@@ -622,23 +622,28 @@ class ACharacterVisitsTheSnackCornerTest extends TestCase
         $this->assertSame([true, false], [$said['a'][1]['speaking'], $said['b'][1]['speaking']], 'the first to arrive does not speak first');
     }
 
-    /** two-visitors' chat, painted: the mark over the one that speaks, the 3-D bodies turned to each other, the 2-D eyes turned. */
-    public function test_green_the_chat_is_drawn_on_both_floors(): void
+    /**
+     * The first frame of two-visitors with both walkers away, its two trips and the chat each has.
+     *
+     * @return array{0: array, 1: list<array>, 2: array}
+     */
+    private function chattingFrame(): array
     {
-        $frame = $chats = null;
-
         foreach ($this->drawn($this->breakRun('two-visitors')) as $r) {
             $trips = $this->trips($r['frame']);
 
             if (count($trips) === 2 && ($chats = $this->chatOf($trips)) !== []) {
-                $frame = $r['frame'];
-
-                break;
+                return [$r['frame'], $trips, $chats];
             }
         }
 
-        $this->assertNotNull($frame, 'two-visitors draws no frame with both walkers away');
+        $this->fail('two-visitors draws no frame with both walkers away');
+    }
 
+    /** two-visitors' chat, painted: the mark over the one that speaks, the 3-D bodies turned to each other, the 2-D eyes turned. */
+    public function test_green_the_chat_is_drawn_on_both_floors(): void
+    {
+        [$frame, $trips, $chats] = $this->chattingFrame();
         $paints = array_map(function (array $t) use ($frame, $chats): array {
             $c = $chats[$t['walker_key']];
 
@@ -671,6 +676,57 @@ class ACharacterVisitsTheSnackCornerTest extends TestCase
         }
 
         $this->assertNotSame($gazes[0], $gazes[1]);
+    }
+
+    /**
+     * A chat that is over leaves each 3-D body standing the way it walked in: the walker whose partner left first, both of
+     * them on the render that finds one working, and a page first painted there.
+     */
+    public function test_green_a_walker_whose_chat_is_over_stands_the_way_it_walked_in(): void
+    {
+        [$frame, $trips, $chats] = $this->chattingFrame();
+        $paints = $walkedIn = $left = [];
+
+        foreach ($trips as $t) {
+            $key = $t['walker_key'];
+            [$from, $to] = $chats[$key]['span'];
+            $stand = $t['legs'][1];
+            // The run walks both in facing front, the way a body nothing ever turned faces: these come in from the side.
+            $points = [['x' => $stand['at']['x'] - 100, 'y' => $stand['at']['y']], $stand['at']];
+            $t['legs'][0] = ['points' => $points, 'length' => 100] + $t['legs'][0];
+            $walkedIn[$key] = M_PI / 2;
+            $end = ($stand['start'] + $stand['frames']) * $t['frame_interval_ms'];
+            $middle = ($from + $to) / 2;
+
+            $this->assertNotEqualsWithDelta(atan2($chats[$key]['toward']['x'], $chats[$key]['toward']['y']), $walkedIn[$key], 0.1, "{$key} walks in facing its partner — a kept chat heading would not show");
+
+            // chatting, then where it still stands alone — the one that stays longer
+            $paints["{$key} painted mid-chat"] = ['scene' => $frame['scene'], 'effect' => $t, 'at' => [$middle, ...($end > $to ? [($to + $end) / 2] : [])], 'cut_at' => $middle];
+            $paints["{$key} first painted there"] = ['scene' => $frame['scene'], 'effect' => ['elapsed_ms' => $middle, 'chats' => []] + $t];
+            $left[$key] = $end > $to;
+        }
+
+        $this->assertCount(1, array_filter($left), 'not one of the two outstays the other');
+
+        $turned = [];
+
+        foreach (array_combine(array_keys($paints), $this->probe(['paints' => array_values($paints)], dirname($this->moduleDir()), __DIR__.'/thought-paint-probe.mjs')) as $name => ['chat' => $drawn]) {
+            $key = explode(' ', $name)[0];
+            $want = $walkedIn[$key];
+            $turns = str_ends_with($name, 'there') ? ['a page first painted there' => $drawn['first_turn']] : ['one of them turned working' => $drawn['cut_turn']];
+
+            if (isset($drawn['three_d'][1])) {
+                $turns['its partner left'] = $drawn['three_d'][1]['turn'];
+            }
+
+            foreach ($turns as $how => $turn) {
+                if ($turn === null || abs($turn - $want) > 1e-6) {
+                    $turned[] = "{$key}, {$how}: turned ".json_encode($turn).", walked in at {$want}";
+                }
+            }
+        }
+
+        $this->assertSame([], $turned);
     }
 
     // ── RED ───────────────────────────────────────────────────────────────────────────────────────────

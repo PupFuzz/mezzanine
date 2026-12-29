@@ -399,7 +399,8 @@ export function createPainter({ characters, props = null, themes = {}, failed, s
         // furniture box and the character's size, the same for every desk, so the pose, its glyph and the desk's top edge
         // already name the drawing.
         // A layout whose clear rects differ by desk must add them here.
-        const key = `${intern === 'chibi' ? `${asset}~chibi` : intern !== null ? asset : at === null ? `${asset}#walk` : `${asset}#${at.pose}/${at.glyph ?? ''}@${at.desk_top}`}${gaze === null ? '' : `~gaze${gaze}`}~${species}`;
+        const drawing = `${intern === 'chibi' ? `${asset}~chibi` : intern !== null ? asset : at === null ? `${asset}#walk` : `${asset}#${at.pose}/${at.glyph ?? ''}@${at.desk_top}`}~${species}`;
+        const key = gaze === null ? drawing : `${drawing}~gaze${gaze}`;
 
         if (intern !== null) {
             interns.add(asset);

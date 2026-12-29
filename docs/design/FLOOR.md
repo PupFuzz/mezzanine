@@ -5418,7 +5418,8 @@ authored map does:
   `working` or recalls it, and one begins on the render that finds two idle walkers standing there. With more than two,
   the walkers standing there pair off in the order they arrived and one left over drinks alone
   (`floor/snack-act.js`'s `snackChats()`, handed the idle walkers by `trips.js`'s `snackCorner()`; both floors read it).
-  **On the 3-D floor** each body turns to its partner's spot (`chatAt()`), and the mark is a label over its head. **On
+  **On the 3-D floor** each body turns to its partner's spot (`chatAt()`), and the mark is a label over its head; a walker
+  whose chat is over stands the way it walked in (`floor-world.js`'s `headingAt()`). **On
   the 2-D floor** a character always faces the viewer, so its eyes turn to its partner instead — the standing frame at
   the nearest of eight gazes (`resources/characters/index.js`'s `gazeFrame()`). Under reduced motion there is no trip
   (item 6), so there is no chat.
@@ -12248,7 +12249,8 @@ asserts it.*
 - **GREEN — the chat (card#15935):** through every drawn frame of two-visitors, the two idle walkers' chats span
   exactly the instants both stand at the table, each turned to the other's spot, one and only one of them holding the
   speech mark at each loop frame and passing it every § 12 *Snack chat*, the first to arrive first; painted, each
-  floor draws the mark over the one that speaks, the 3-D bodies turned to each other and the 2-D eyes turned.
+  floor draws the mark over the one that speaks, the 3-D bodies turned to each other and the 2-D eyes turned. Each 3-D
+  body stands the way it walked in once its partner leaves, once one of them turns `working`, and on a page first painted there.
   chat-turns-busy is two-visitors with `aimla-impl-2` turning `working` at 35 s: they chat before it, and from that
   render neither does. Over stands no run draws — four walkers at one corner, one at another — the pairs are those of
   item 4's order at every instant read. **RED:** the chat handed busy walkers too — chat-turns-busy's working walker still chats.

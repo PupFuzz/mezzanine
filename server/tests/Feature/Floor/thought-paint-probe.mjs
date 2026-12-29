@@ -13,7 +13,9 @@
  * into the effect) is asked the walker's chat too (§ 6.6 item 4): `chat.two_d`, when its speech mark (`mark`), each turned
  * gaze (`gazes`, with the image) and its own standing image's absence (`hidden`) are drawn, as spans of ms into the
  * effect read off their animations; and `chat.three_d`, at each instant, the body's turn about `y` and whether the speech
- * mark is over it.
+ * mark is over it. `chat.first_turn` is the body's turn as the paint itself placed it, before any instant was asked. A paint
+ * that names `cut_at` is painted once more after its instants, that far in and with no chat — the render that finds one of
+ * the pair working — over the bodies already standing, and `chat.cut_turn` is the body's turn then.
  *
  * ⚠ WHAT IT DOES NOT SEE: pixels, or the 3-D creature itself — `floor3d/creature-paint.js` is replaced by a stub whose
  * mesh is always visible, since the build stops at a canvas this probe does not have, and `floor3d/seat-fit.js` by one
@@ -35,7 +37,7 @@ const STUB = `data:text/javascript,${encodeURIComponent(`export async function c
     return { mesh, parts: { top: 1, size: 1, tall: 1 }, pose() {}, blink() {}, fade() {}, light() {}, lit: () => [1, 1], hold() {}, holding: () => null, dispose() {}, textures: () => [] };
 }`)}`;
 const SEAT_STUB = `data:text/javascript,${encodeURIComponent(`export function seatFit() {
-    return { chair: null, sleep: { lean: 'forward', pitch: 0, rest: null }, pose: (name) => name };
+    return { chair: null, sleep: { lean: 'forward', pitch: 0, rest: null }, fits: () => true, pose: (name) => name };
 }`)}`;
 const STUBS = { './creature-paint.js': STUB, './seat-fit.js': SEAT_STUB };
 
@@ -89,7 +91,7 @@ const spansOf = (el, elapsed) => {
     return list('delay').map((d, i) => [Math.round(d + elapsed), Math.round(d + elapsed + lengths[i])]);
 };
 
-for (const { scene, effect, at = [] } of paints) {
+for (const { scene, effect, at = [], cut_at = null } of paints) {
     const alone = effect === null ? scene : { ...scene, effects: [effect] };
     const I = effect?.frame_interval_ms ?? 1;
     const elapsed = effect?.elapsed_ms ?? 0;
@@ -115,6 +117,8 @@ for (const { scene, effect, at = [] } of paints) {
             hidden: find(host, 'fx-walker').flatMap((g) => g.children.filter((c) => c.name === 'image' && !classes(c).includes('snack-gaze')).flatMap((c) => spansOf(c, elapsed))),
         },
         three_d: [],
+        first_turn: null,
+        cut_turn: null,
     };
 
     // ---- 3-D: the bodies over the world, placed at the middle frame of each leg the walker has still to walk ----
@@ -135,6 +139,11 @@ for (const { scene, effect, at = [] } of paints) {
     bodies.paint(floorWorld(alone), 0);
     await new Promise((resolve) => setImmediate(resolve));
 
+    // The walker's body is the last built: the scene's own characters stand in the order the world lists them, walkers after.
+    const turn = () => meshes.at(-1)?.rotation.y ?? null;
+
+    chat.first_turn = turn();
+
     const placed = [];
 
     for (const leg of legs) {
@@ -152,13 +161,18 @@ for (const { scene, effect, at = [] } of paints) {
     }
 
     for (const ms of at) {
-        // The walker's body is the last built: the scene's own characters stand in the order the world lists them, walkers after.
         bodies.place(ms - elapsed);
         chat.three_d.push({
             ms,
-            turn: meshes.at(-1)?.rotation.y ?? null,
+            turn: turn(),
             mark: marks.children.some((o) => classes({ attrs: { class: o.element.className } }).includes('floor3d-chat')),
         });
+    }
+
+    if (cut_at !== null) {
+        bodies.paint(floorWorld({ ...alone, effects: [{ ...effect, elapsed_ms: cut_at, chats: [] }] }), 0);
+        bodies.place(0);
+        chat.cut_turn = turn();
     }
 
     out.push({ glides, placed, chat });

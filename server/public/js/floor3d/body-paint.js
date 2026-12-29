@@ -42,7 +42,7 @@ import { createCreature } from './creature-paint.js';
 import { seatFit } from './seat-fit.js';
 import { heldAt, inFlightAt, walkAt } from './clip-clock.js';
 import { onTerm } from './terms.js';
-import { turnOf, walkerAt } from '../floor/floor-world.js';
+import { headingAt, turnOf, walkerAt } from '../floor/floor-world.js';
 import { chatAt } from '../floor/snack-act.js';
 import { thoughtAt } from '../floor/trips.js';
 
@@ -350,11 +350,10 @@ export function floorBodies({ document, creatures, wake, art, failed, now: clock
     };
 
     /**
-     * One body at `now` (plan § 3.5's clock): a walker at its route's point, turned along its leg or, while it chats, to
-     * its partner, stepping its walk on a
-     * walk leg and standing on every other; a seated body at its place in its held form `since` the paint. Answers when
-     * it next needs a frame: `0` every display frame (a walker in flight), a delay in ms (a held loop's or a laptop
-     * fade's next step), or `null` (still).
+     * One body at `now` (plan § 3.5's clock): a walker at its route's point, turned the way it walks or walked in
+     * (`headingAt()`) or, while it chats, to its partner, stepping its walk on a walk leg and standing on every other; a
+     * seated body at its place in its held form `since` the paint. Answers when it next needs a frame: `0` every display
+     * frame (a walker in flight), a delay in ms (a held loop's or a laptop fade's next step), or `null` (still).
      */
     const place = (b, now) => {
         const c = b.creature;
@@ -373,7 +372,6 @@ export function floorBodies({ document, creatures, wake, art, failed, now: clock
             const span = Math.max(...fx.legs.map((l) => l.start + l.frames)) * fx.frame_interval_ms;
             const { t, running } = inFlightAt(fx, span, since);
             const p = walkerAt(world.slab, s.walker, Math.min(t, span));
-            const q = walkerAt(world.slab, s.walker, Math.max(0, Math.min(t, span) - 60));
             const { pose, leg, item } = walkAt(characters, fx, t, running);
             const chat = running ? chatAt(fx, t) : null;
 
@@ -388,8 +386,8 @@ export function floorBodies({ document, creatures, wake, art, failed, now: clock
                     c.mesh.rotation.y = s.walker.seat.turn;
                 } else if (chat !== null) {
                     c.mesh.rotation.y = turnOf(chat.toward);
-                } else if (q !== null && (p.x !== q.x || p.z !== q.z)) {
-                    c.mesh.rotation.y = Math.atan2(p.x - q.x, p.z - q.z);
+                } else {
+                    c.mesh.rotation.y = headingAt(world.slab, s.walker, Math.min(t, span)) ?? c.mesh.rotation.y;
                 }
             }
 
