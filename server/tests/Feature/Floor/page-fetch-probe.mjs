@@ -23,18 +23,25 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { openStorages } from '../Support/fake-storage.mjs';
+import { Element } from './fake-floor-page.mjs';
 
 const dir = process.argv[2];
 const payload = JSON.parse(readFileSync(0, 'utf8'));
 const served = new Map(payload.tilesets.map((t) => [t.url, t]));
 
 // The browser globals `live-page.js` reads, and nothing more: it schedules on `window`, subclasses
-// `EventSource` (never opened here — no stream is started), calls the global `fetch`, and reads one
-// `<meta>` off `document`.
+// `EventSource` (never opened here — no stream is started), calls the global `fetch`, and hands the person
+// alert the two storages, the document its bell is built in and the window it listens on.
 globalThis.window = globalThis;
 // `livePage()` reads the session lifetime off the page's `<meta>` (card#12434). This page has none, so
 // the client it constructs sends no keepalive, and none is started here anyway.
-globalThis.document = { querySelector: () => null };
+globalThis.document = {
+    querySelector: (selector) => (selector === '[data-person-alert]' ? new Element('div') : null),
+    createElement: (name) => new Element(name),
+};
+globalThis.addEventListener = () => {};
+openStorages();
 globalThis.EventSource = class { addEventListener() {} };
 globalThis.fetch = async (url) => {
     const entry = served.get(url);

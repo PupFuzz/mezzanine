@@ -84,7 +84,7 @@ trait DrivesTheScene
     private function stuckOnTheAccount(array $node): array
     {
         if (isset($node['seat_id'], $node['render_state']) && $node['link_state'] === 'live') {
-            $node = [...$node, 'render_state' => 'stalled', 'activity_state' => 'stalled', 'api_error_type' => 'billing_error', 'blocked_since' => null, 'unknown_reason' => null];
+            $node = [...$node, 'render_state' => 'stalled', 'activity_state' => 'stalled', 'api_error_type' => 'billing_error', 'stalled_since' => '2026-08-23T14:20:00.000Z', 'blocked_since' => null, 'unknown_reason' => null];
         }
 
         return array_map(fn (mixed $v): mixed => is_array($v) ? $this->stuckOnTheAccount($v) : $v, $node);

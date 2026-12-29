@@ -195,7 +195,7 @@ final class SeatFacts
         $longest = self::longestOpenCall($s);
         $step = self::step($s);
         $session = self::session($s);
-        $apiErrorType = self::apiErrorType($seatRef, (string) $s->activity_state);
+        $stall = self::stall($seatRef, (string) $s->activity_state);
         $blockedSince = self::blockedSince($s);
         $subagents = self::openSubagents($seatRef);
 
@@ -204,7 +204,8 @@ final class SeatFacts
             'link_state' => $s->link_state,
             'activity_state' => $s->activity_state,
             'unknown_reason' => $s->unknown_reason,
-            'api_error_type' => $apiErrorType,
+            'api_error_type' => $stall?->api_error_type,
+            'stalled_since' => $stall?->stalled_since,
             // § 8.2.1's `blocked_since` is VERSION-BEARING — it is not one of the ten, and § 6.5's
             // subtraction is what decides that, not this list. So the hand going up and the hand
             // coming down are both delivered, on the delta `activity_state` already emits.
@@ -368,10 +369,12 @@ final class SeatFacts
     }
 
     /**
-     * § 8.2.1's `api_error_type` — non-null ONLY when the seat is `stalled`, and read from the
-     * STALLED session rather than from whichever session happens to be current.
+     * § 8.2.1's `api_error_type` and `stalled_since` — a stall ONLY when the seat is `stalled`, and read
+     * from the STALLED session rather than from whichever session happens to be current. One row answers
+     * both, so the error and the start are always the same stall's: the newest, where two sessions are
+     * stalled.
      */
-    public static function apiErrorType(int $seatRef, string $activityState): ?string
+    public static function stall(int $seatRef, string $activityState): ?object
     {
         if ($activityState !== 'stalled') {
             return null;
@@ -382,7 +385,7 @@ final class SeatFacts
             ->whereNotNull('stalled_since')
             ->whereNull('ended_at')
             ->orderByDesc('stalled_since')
-            ->value('api_error_type');
+            ->first(['api_error_type', 'stalled_since']);
     }
 
     /**
@@ -396,7 +399,7 @@ final class SeatFacts
      * `open_attention_ref` alone would be a claim about a WAIT that outlives any pass ordering the
      * two apart. A stale one is not a cosmetic error: § 8.2.1 promoted this member precisely
      * because nothing else on the object dates the wait, so a desk has nothing to contradict it.
-     * `apiErrorType()` above gates on its own state for the same reason and this is not a second
+     * `stall()` above gates on its own state for the same reason and this is not a second
      * decision.
      *
      * ⚠ RAW, NOT WIRE-FORMATTED, like every other read here: the caller wraps with `Clock::wire()`
