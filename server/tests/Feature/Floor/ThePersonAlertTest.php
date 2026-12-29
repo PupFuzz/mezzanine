@@ -41,6 +41,7 @@ class ThePersonAlertTest extends TestCase
         'a seat starts waiting while the page reloads' => [[0, 1], [self::BRAMBLE]],
         'the same seat waits again' => [[2], [self::BRAMBLE, self::BRAMBLE]],
         'the same seat is stuck again' => [[2], ['bramble is stuck — The Attic', 'bramble is stuck — The Attic']],
+        'a wait ends' => [['bramble', 'fern'], ['bramble', 'fern'], ['fern'], []],
         'a seat the page could not re-read' => [[0], []],
         'ten seats at once' => [[1], 10, 10],
         'one chime in ten seconds' => [1, 1, 2, 3],
@@ -86,6 +87,10 @@ class ThePersonAlertTest extends TestCase
             'a floor nobody can name named' => $plant('return floorName === null ? said :', 'return', 'no layout held'),
             'what was seen lost with the page' => $plant('kept(session, SEEN)', 'kept(() => undefined, SEEN)', 'a seat starts waiting while the page reloads'),
             'every wait of a seat one wait' => $plant("isAsking(seat) ? seat.blocked_since : 'stuck'", "isAsking(seat) ? 'asking' : 'stuck'", 'the same seat waits again'),
+            'a notification left up when its wait is over' => $plant('                shown.close();
+                made.delete(member);', '', 'a wait ends'),
+            'the last notification still up as the next is made' => $plant('            takeDown(set);', '            queueMicrotask(() => takeDown(set));', 'the same seat waits again'),
+            'a notification taken down only while they are on' => $plant('            takeDown(set);', '            if (on.notify) { takeDown(set); }', 'a wait ends'),
             'an agent the page lost rung for' => [['../wire/needs-person.js', 'confirmed === true && ', ''], 'a seat the page could not re-read'],
             'a chime for each agent' => $plant('> CHIME_INTERVAL_MS) {', '>= 0) {', 'one chime in ten seconds'),
             'a clock set back holding the chime' => $plant('Math.abs(clock.now() - Number(chimed.read()))', 'clock.now() - Number(chimed.read())', 'one chime in ten seconds'),

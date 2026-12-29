@@ -159,6 +159,9 @@ export function personAlert({ audio, notifications, storage, session, locks, clo
     /** Whether this browser cannot show a notification from a page: it has none, or making one threw. */
     let unable = notifications === undefined;
 
+    /** The notifications this page has made, by the member of the set each one is for. */
+    const made = new Map();
+
     const draw = bellIn(doc, turn);
 
     /** What stands between the switches that are on and a person hearing or seeing them. */
@@ -237,7 +240,7 @@ export function personAlert({ audio, notifications, storage, session, locks, clo
         }
     }
 
-    function notify(seat, { floor, href }) {
+    function notify(member, seat, { floor, href }) {
         try {
             const shown = new notifications(alertText(seat, floor), { tag: keyOf(seat) });
 
@@ -249,8 +252,22 @@ export function personAlert({ audio, notifications, storage, session, locks, clo
                     view.location.assign(href);
                 }
             };
+            made.set(member, shown);
         } catch {
             unable = true;
+        }
+    }
+
+    /**
+     * Takes down what is no longer true. ⛔ Before the seat's next one is made: a browser puts that in the place of one of its
+     * tag still open, with no sound and no popup.
+     */
+    function takeDown(set) {
+        for (const [member, shown] of made) {
+            if (!set.includes(member)) {
+                shown.close();
+                made.delete(member);
+            }
         }
     }
 
@@ -278,12 +295,14 @@ export function personAlert({ audio, notifications, storage, session, locks, clo
                 seen.write(JSON.stringify(set));
             }
 
+            takeDown(set);
+
             if (fresh.length > 0 && on.chime) {
                 chime();
             }
 
             if (on.notify) {
-                attention.needing.forEach((seat, i) => fresh.includes(set[i]) && notify(seat, entries[i]));
+                attention.needing.forEach((seat, i) => fresh.includes(set[i]) && notify(set[i], seat, entries[i]));
             }
         },
     };

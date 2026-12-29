@@ -8,7 +8,8 @@
  * `{ "threw": <the message> }`.
  *
  * ⛔ WHAT THE STAND-INS MODEL is a browser's rule and no more: a write to `localStorage` is told to every OTHER tab; a lock
- * is granted on a later task, one holder at a time; audio starts only where the tab allows it.
+ * is granted on a later task, one holder at a time; audio starts only where the tab allows it; and a notification made while
+ * one of its tag is open takes that one's place without a sound or a popup, so it is not among those `shown`.
  */
 
 import { join } from 'node:path';
@@ -36,7 +37,7 @@ const stuck = (seat_id) => ({ ...asking(seat_id), render_state: 'stalled', block
 function browser({ permission = 'default', answer = 'granted', throwing = false, notifying = true, locking = true, storing = true } = {}) {
     const local = new FakeStorage();
     const tabs = [];
-    const world = { now: START_MS, asked: 0, shown: [], locked: 0 };
+    const world = { now: START_MS, asked: 0, shown: [], tray: new Map(), locked: 0 };
     let holding = Promise.resolve();
 
     class Notification {
@@ -52,10 +53,22 @@ function browser({ permission = 'default', answer = 'granted', throwing = false,
                 throw new TypeError('Illegal constructor');
             }
 
-            world.shown.push(Object.assign(this, { text, tag }));
+            Object.assign(this, { text, tag });
+
+            if (!world.tray.has(tag)) {
+                world.shown.push(this);
+            }
+
+            world.tray.set(tag, this);
         }
 
-        close() { this.closed = true; }
+        close() {
+            this.closed = true;
+
+            if (world.tray.get(this.tag) === this) {
+                world.tray.delete(this.tag);
+            }
+        }
     }
 
     const locks = { request: (name, held) => { world.locked += 1; holding = holding.then(settle).then(held); } };
@@ -198,6 +211,7 @@ const CASES = {
 
         await tab.paint([asking('bramble')]);
         await tab.paint();
+        world.now += 60_000;
         await tab.paint();
 
         return [...rang(world, tab), world.shown.map(({ tag }) => tag)];
@@ -279,6 +293,27 @@ const CASES = {
         await tab.paint([stuck('bramble')]);
 
         return rang(world, tab);
+    },
+    'a wait ends': async () => {
+        const [world, tab] = await listening();
+        const open = () => [...world.tray.keys()];
+
+        await tab.paint([asking('bramble'), asking('fern')]);
+
+        const waiting = open();
+
+        await tab.paint([asking('fern')], NOT_CURRENT);
+
+        const unknown = open();
+
+        await tab.paint([asking('fern')], {});
+
+        const one = open();
+
+        await tab.notify();
+        await tab.paint([]);
+
+        return [waiting, unknown, one, open()];
     },
     'a seat the page could not re-read': async () => {
         const [world, tab] = await listening();

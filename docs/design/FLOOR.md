@@ -3590,14 +3590,21 @@ delta, and it alerts like any other.
 
 **What is silent.** A tab's first set, since a person opening the page can see who is waiting. The seen set lasts as long
 as the tab, so a reload or another floor is not a first time. A page whose picture is not `live` or `polling` compares
-nothing, and compares with what it had seen once it is current again. A wait the server clears stops being a member.
+nothing, and compares with what it had seen once it is current again. A wait the server clears stops being a member. An
+agent that goes stale, or that the page loses and reads again, leaves the set too, so one that comes back with the same
+wait alerts again.
 
 **What it says.** The chime is two notes the page makes, and one browser chimes at most once in **10 s**
 ([§ 12](#12-every-number-and-where-it-comes-from)), however many agents and tabs. Only a tab that can
 sound competes to. The notification reads *bramble needs you — The Attic*, or *bramble is stuck — The Attic*, and without
 the floor while no layout is held. ⛔ **It never carries the command, its purpose, the error's text or the task title**: a
-notification shows on a lock screen. There is one for each seat, replaced and never stacked, and activating it brings the
-tab forward at that desk's address.
+notification shows on a lock screen. There is one for each seat, and activating it brings the tab forward at that desk's
+address.
+
+**It is taken down when its wait ends,** so the agent's next wait shows as a new one: a browser puts a notification in the
+place of an open one of the same agent with no sound and no popup. ⚠ **The limit:** a page cannot take down what an
+earlier page made. After a reload, or a move to another floor, a notification still open can outlive its wait, and that
+agent's next one then takes its place silently; a chime that is turned on still sounds.
 
 **What stands in its way is said, at the bell:** sound the browser holds back until the page is clicked, notifications
 blocked or not yet allowed, a browser that cannot show one from a page, and one that keeps no settings.
