@@ -2,7 +2,10 @@
 
 **Status: a design, not yet approved. Nothing here is built.** It decides how the reporter and the server
 end a `blocked` state, and it amends `EVENT-SCHEMA.md § 6.12` and `§ 6.13` and `FLEET-STATE.md § 4.4` in the
-pull requests that build it ([§ 8](#8-the-build-in-small-pull-requests)), never here.
+pull requests that build it ([§ 8](#8-the-build-in-small-pull-requests)), never here. This revision applies
+a design review's findings: what a second ask does ([§ 5.1](#51-the-reporter)), and what a prompt the
+harness submits by itself does, which is left to the owner as decision 4
+([§ 9](#9-decisions-only-the-product-owner-can-make)) because nothing on this seat can measure it.
 
 Read at `dev` `73fc6b60`. Every line number below is that commit's.
 
@@ -34,11 +37,14 @@ Rule 3 is a product choice and is put to the owner in [§ 9](#9-decisions-only-t
 |---|---|---|
 | The request opens | `fleet-reporter/fleet-reporter.js:3307-3323`, `openAttention()` | records `call_id` only when exactly one call is open in the session, else `null`; one request per session, a second is dropped and counted |
 | A command closing ends it | `fleet-reporter.js:3302-3305`, `grantOnClose()`, called at `:3078`, `:3094`, `:3146` | resolves `granted` when the closing call is the request's `call_id`, **or when the request's `call_id` is `null`, for any call of the session** |
-| The other reporter exits | `:2944` (a prompt, `human_input`), `:3274` (`PermissionDenied`, `denied`), `:2705` (session end) | unchanged by this plan |
+| A second ask is dropped | `:3308` | while a request is open, a second notification in the session is counted `attention_request_duplicate` and changes nothing, so the request knows nothing about the second prompt |
+| Every prompt ends it | `:2944`, on every `UserPromptSubmit` | resolves `human_input`. **The harness submits prompts of its own**: a background helper's result reaches its parent as a `UserPromptSubmit` (`EVENT-SCHEMA.md § 8.5`, line 5500, MEASURED at 2.1.311). The handler reads nothing that tells the two apart |
+| The other reporter exits | `:3274` (`PermissionDenied`, `denied`), `:2705` (session end) | unchanged by this plan |
 | The server ends it too | `server/app/Fold/Projector.php:87-89` (`SEAT_ACTIVITY_KINDS`), `:162-164`, `:400-414` (`resolveOnSeatActivity()`) | any `turn.start`, `turn.end`, `tool.end`, `session.end` of the request's session stamped after it, or a `session.start` of any session on the seat, resolves it `seat_activity`. **It reads no `call_id` at all** |
 | The documents that chose this | `EVENT-SCHEMA.md § 6.13`, third row of the resolution table (line 3641) and *Why the second row exists* (3663-3669); `FLEET-STATE.md § 4.4`, the activity exit row (line 688) | the reporter's rule exists so `granted` stays reachable when the call is unknown; the server's is the operator's ruling of 2026-09-14, *"assume agent is stuck until it gets another status update from that agent"* |
 
-So two independent rules each clear the wait on a command that is not the one waiting. Fixing one alone
+So two independent rules each clear the wait on a command that is not the one waiting, and both also
+clear it on a prompt nobody typed. Fixing one alone
 changes nothing a viewer sees: with the reporter fixed the server still clears on the other command's
 `tool.end`, and with the server fixed the reporter still sends `attention.resolved(granted)`.
 
@@ -55,6 +61,7 @@ and from the harness's hook reference, read at its source on 2026-12-28 (`code.c
 | `PermissionRequest` | **no**: `tool_name`, `tool_input`, `permission_suggestions`, and the reference says *"without `tool_use_id`"* | not known | no fixture. Not subscribed, and must stay so: registering it brings prompts back on a seat set to run without them (`§ 6.12`, card#15526) |
 | `PermissionDenied` | yes, `tool_use_id` | not known | `docs-cited-stub`. Auto mode's denial only; a person's "no" fires nothing |
 | `Stop`, `SubagentStop` | no | `SubagentStop` carries `agent_id` | captured |
+| `UserPromptSubmit` | no | no | captured, from a headless run: `cwd`, `hook_event_name`, `permission_mode`, `prompt`, `prompt_id`, `session_id`, `transcript_path`. **No `source` key.** `EVENT-SCHEMA.md § 6.0` (line 2354) lists `source` with a `system` member from the harness's payload schema, DOCS-CITED and deliberately not read. No captured payload on this seat carries it, and none is of a prompt the harness submitted |
 
 Two more facts from the same reference that this plan leans on:
 
@@ -69,23 +76,31 @@ available in its exact form. What may be available is the agent: [§ 3](#3-the-r
 
 `python3 wait-sample.py <spool_dir>` — the script is [Appendix A](#appendix-a--the-sample); it reads the
 reporter's spooled events, prints counts and percentiles only, and reads no configuration. Run on this
-seat's spool on 2026-12-29, covering 2026-12-21 03:00 to 2026-12-29 00:18 UTC. The spool drops its oldest
+seat's spool on 2026-12-29, covering 2026-12-21 09:00 to 2026-12-29 00:27 UTC. The spool drops its oldest
 hour as it goes, so a later run prints nearby figures and not these:
 
 | Question | Printed |
 |---|---|
 | How many attention events are on the spool | none of either kind. This seat runs without prompts, so nothing here was observed on a real wait |
-| How often is more than one command open | of 24896 non-dispatch commands, 16458 started with at least one other open in the session. A `null` `call_id` would be the usual case here, not the rare one |
+| How often is more than one command open | of 24939 non-dispatch commands, 16569 started with at least one other open in the session. A `null` `call_id` would be the usual case here, not the rare one |
 | Do a helper's commands arrive under the parent's session | yes: all 62 sessions that carry a helper's command carry the main agent's too |
-| Does every command report its own close | no. 24596 non-dispatch commands closed by their own hook (the 24173 that completed: median life 2.5 s, 90th percentile 171 s, longest 602 s). 289 closed only by a reap, having sent no close of their own; the 218 closed at a turn's end lived a median of 181 s and up to 15932 s |
-| How long would *"until every command open when it was asked has closed"* keep a wait up | taking each command open 6 s or more as the one that asked (9249): 7386 had another command open at that moment, and the last of those closed a median of 417 s later, 10084 s at the 90th percentile. Counting only others that reported their own close: median 117 s, 90th 177 s, longest 459 s |
-| Does one agent open a command while an earlier one of its own is still open, 6 s or more after it | twice in 4804 main-agent commands (`Read` after `Read`, `ToolSearch` after `Bash`); 75 more opened within 6 s of the earlier one |
-| Is "wall time minus the harness's duration" small when nobody is prompted | no. Over 24596 commands: median 0.92 s, 90th percentile 7.7 s, longest 154 s; 3086 commands show 6 s or more. This host runs loaded, and other hooks run before each command |
+| Does every command report its own close | no. 24638 non-dispatch commands closed by their own hook (median life 2.5 s, 90th percentile 171 s, longest 513 s). 288 closed only by a reap, having sent no close of their own; the 217 closed at a turn's end lived a median of 181 s and up to 15932 s |
+| How long would *"until every command open when it was asked has closed"* keep a wait up | taking each command open 6 s or more as the one that asked (9252): 7412 had another command open at that moment, and the last of those closed a median of 409 s later, 10079 s at the 90th percentile. Counting only others that reported their own close: median 117 s, 90th 177 s, longest 459 s |
+| Does one agent open a command while an earlier one of its own has been open 6 s or more | of 4737 main-agent commands, 1045 stayed open 6 s or more and reported their own close; during 5 of those another main-agent command opened 6 s or more in (`Read` during `Read` twice, `Read` during `ToolSearch`, `ToolSearch` during `Bash`, `Read` during `Bash`) |
+| How many prompts follow a helper finishing | of 1147 prompts, 329 came within 3 s after a helper's `SubagentStop` close, and 138 of those with another helper still out. That a prompt so timed was submitted by the harness is inferred from the timing; the wire does not say |
+| Is "wall time minus the harness's duration" small when nobody is prompted | no. Over 24638 commands: median 0.90 s, 90th percentile 7.7 s, longest 154 s; 3084 commands show 6 s or more. This host runs loaded, and other hooks run before each command |
 
 A command that never reports its close is ordinary on a seat with guard hooks: a `PreToolUse` hook that
 blocks a command, or the permission layer refusing one, fires `PreToolUse` and then nothing
 (`EVENT-SCHEMA.md § 6.0`, the *refused by the permission layer* row, MEASURED). The ledger keeps it open until
 its agent's turn ends.
+
+**The harness's own record tells a typed prompt from one it submitted.** Read from the 40 most recently
+written session transcripts on this seat, key names and three scalar values only: 248 prompt rows open with
+a task notification, and every one carries `promptSource: "system"` and `origin.kind: "task-notification"`;
+the 139 rows with `origin.kind: "human"` carry `promptSource` `typed` or `queued`. That is the transcript,
+not the hook payload. Whether the payload's `source` says the same at this build is **not measured**: this
+seat holds no captured `UserPromptSubmit` payload beyond the fixture, and taking one means running a session.
 
 ---
 
@@ -117,12 +132,15 @@ Nothing on this host can answer either: the spool holds no attention event, the 
 person at an interactive screen.
 
 **How to measure it.** On a seat that prompts, wire `tools/at1-kill-vs-complete/capture.py` beside the
-reporter on `Notification` (it writes the raw payload to a file and prints nothing). In an interactive
+reporter on `Notification` and `UserPromptSubmit` (it writes the raw payload to a file and prints nothing). In an interactive
 session with the default permission mode, ask the agent to start two helpers, one running a command that
 needs approval and one running `sleep 30`. Leave the prompt unanswered for fifteen seconds, then approve it.
 Read from the capture, for the `permission_prompt` line: whether one exists, whether its `session_id` is the
-parent's, and whether `agent_id` is among its keys. Keep the key names and those three answers; delete the
-capture, which holds prompt text. About ten minutes of a person's time
+parent's, and whether `agent_id` is among its keys. **And for decision 4:** start both helpers in the
+background, so the `sleep 30` helper finishes while the other's prompt is still unanswered. Read whether a
+`UserPromptSubmit` arrives while the prompt is up or only after it is answered, whether it carries a
+`source` key and with what value, and the same key and value on a prompt typed by hand. Keep the key names
+and those answers; delete the capture, which holds prompt text. About fifteen minutes of a person's time
 ([§ 9](#9-decisions-only-the-product-owner-can-make), decision 3).
 
 **The design below is correct under every answer**, and the reporter counts which answer real seats give
@@ -137,11 +155,11 @@ capture, which holds prompt text. About ten minutes of a person's time
 | | Fix | The mechanism it turns on | Gets right | Gets wrong, or costs |
 |---|---|---|---|---|
 | A | **The request learns its call when asked** (the card's first) | a payload field naming the tool call | everything | no such field exists on `Notification` or `PermissionRequest` ([§ 2.2](#22-what-each-hook-payload-carries)). Matching the notification's `message` text to a tool is the classifier `§ 6.12` forbids. **Not available** |
-| B | **Stay open until every command open when it was asked has closed** (the card's second) | the ledger's open set at the ask | both of the card's routes; never clears while the asker waits | a sibling that never reports its close holds the wait up until its agent's turn ends. On this seat that is a median of 417 s and 10084 s at the 90th percentile ([§ 2.3](#23-what-this-seats-own-record-shows)). **A wait that shows for hours after it was answered is a different defect, and a more frequent one** |
-| C | **Tell the asker by its timing**: a command whose run began after the ask is the one that was waiting | `PostToolUse.duration_ms` excludes prompt time, so close time minus duration is when it began to run | would clear at the exact moment the asker finishes | rests on a figure that is not what the reference says on this host: 3086 of 24596 commands show 6 s or more of "not running" with no prompt anywhere ([§ 2.3](#23-what-this-seats-own-record-shows)). A sibling would be taken for the asker and the wait cleared early. **Rejected on the measurement** |
+| B | **Stay open until every command open when it was asked has closed** (the card's second) | the ledger's open set at the ask | both of the card's routes; never clears while the asker waits | a sibling that never reports its close holds the wait up until its agent's turn ends. On this seat that is a median of 409 s and 10079 s at the 90th percentile ([§ 2.3](#23-what-this-seats-own-record-shows)). **A wait that shows for hours after it was answered is a different defect, and a more frequent one** |
+| C | **Tell the asker by its timing**: a command whose run began after the ask is the one that was waiting | `PostToolUse.duration_ms` excludes prompt time, so close time minus duration is when it began to run | would clear at the exact moment the asker finishes | rests on a figure that is not what the reference says on this host: 3084 of 24638 commands show 6 s or more of "not running" with no prompt anywhere ([§ 2.3](#23-what-this-seats-own-record-shows)). A sibling would be taken for the asker and the wait cleared early. **Rejected on the measurement** |
 | D | **Subscribe a hook that knows more** | `PermissionRequest` (tool name and input), or `PostToolBatch` (every call of a finished batch) | `PostToolBatch` would say exactly when an agent's batch is done | `PermissionRequest` changes the seat it watches (card#15526). `PostToolBatch` is one more process start per batch on every seat, about 0.4 s of processor time each (`plan-15513-light-hook.md`, its measured table), and its payload carries every tool's output for the reporter to read past. **Rejected on cost**: the reporter is never a compute burden |
 | E | **Fix the server only** | drop `tool.end` from the server's exit | nothing by itself | the reporter still sends `granted` early. The server also cannot do better alone: the wire carries `agent_scope` as `main` or `subagent` and no helper identity |
-| **F** | **The request waits on agents, not on calls** (recommended) | the reporter already knows which agent opened each call (`agent_scope_id`). The request records each agent that had a command open at the ask, and an agent drops out when it shows it is not the one waiting | both card routes; a sibling that never closes; a helper waiting after its parent's turn ended; a person's refusal | may over-show for as long as another agent's command stays open, bounded by that command; one rare sequence still clears early ([§ 5.3](#53-sequences)) |
+| **F** | **The request waits on agents, not on calls** (recommended) | the reporter already knows which agent opened each call (`agent_scope_id`). The request records each agent that had a command open at the ask, and an agent drops out when it shows it is not the one waiting | both card routes; a sibling that never closes; a helper waiting after its parent's turn ended; a person's refusal | may over-show for as long as another agent's command stays open, bounded by that command; sequence 12 still clears early, and sequence 14 until decision 4 is answered ([§ 5.3](#53-sequences)) |
 
 ### Why F
 
@@ -168,8 +186,9 @@ commands.
 - A dispatch call is left out: its helper's own commands stand for it, and a dispatch whose helper is
   running has already been allowed to run.
 - If the payload carries an `agent_id`, only that agent is recorded.
-- If exactly one call of any kind is open, it is recorded alone under its agent. This is today's `call_id`
-  case and behaves as today.
+- If exactly one call of any kind is open, it is recorded alone under its agent, and `call_id` names it as
+  today. It ends differently from today in one way: today only that call's close or a prompt resolves the
+  request, and here the agent starting another command or ending its turn resolves it too (sequence 6).
 - If nothing qualifies, `waits` is `null` and today's third row applies unchanged: the session's next
   command that closes other than `aborted` resolves the request. This is a request with no command behind
   it (`input_awaited` between commands, or a session with only dispatches open).
@@ -188,29 +207,47 @@ already calls `granted`. Otherwise no recorded command ran and the agents moved 
 person refusing or dismissing the prompt: `human_input`. Both carry `resolution_source: call_close`. No
 enum gains a member ([§ 6](#6-compatibility)).
 
-A prompt, a `PermissionDenied`, and the session ending resolve the request as today.
+A `PermissionDenied` and the session ending resolve the request as today. **What a prompt does is decision
+4** ([§ 9](#9-decisions-only-the-product-owner-can-make)); until it is answered a prompt resolves the request
+as today, and sequence 14 stays wrong.
+
+**A second ask while a request is open joins it.** Today it is dropped, so a second prompt whose command
+opened after the first ask is unknown to the request, and answering the first clears the desk. Instead the
+second notification adds to `waits` exactly what a first ask would record at that moment: the named agent
+with its open commands, or every agent with a non-dispatch command open, an agent already recorded gaining
+any command it has opened since. An agent that had dropped out comes back if it has a command open. A
+request whose `waits` was `null` takes the set. Nothing is sent: one request stays on the wire, with its
+first `request_id`, `call_id` and `open_calls`, and `attention_request_duplicate` still counts the second
+ask. This is the ask-time rule run again, not a new one.
 
 **What does not move `waits`:** a reap the reporter infers (the flusher's restart reap, the orphan ceiling,
 the session cap's eviction). A reporter restart under a waiting prompt must not clear it, the rule
 `Projector::isReporterInference()` already holds on the server side.
 
-**State.** `waits` and a `ran` flag ride the request's record in the index, the snapshot
-(`fleet-reporter.js:4725`) and the `attention_open` journal record. Every change appends one journal record
-that replaces them (`attention_wait`), so each hook process folds the same state. A request waits on at most
-the index's 64 open calls.
+**State.** `waits` and a `ran` flag ride the request's record in the index and the snapshot
+(`fleet-reporter.js:4725`), and the `attention_open` journal record carries the first `waits`. A hook never
+writes the set back: `EVENT-SCHEMA.md § 8.2` forbids a hook a read-modify-write of the index, and two
+commands closing together would each write back the other's id. Each hook appends **what it saw**, and the
+fold derives the set: `attention_drop` naming a command (with whether it ran) or an agent, and
+`attention_join` carrying what a second ask adds. Drops remove and are safe in any order. A hook that folds
+an empty `waits` after its own record resolves the request. Two hooks that each miss the other's record can
+both leave it standing; the session's next hook of any kind folds it empty and resolves it, so that race
+costs a late clear and never an early one. A request waits on at most the index's 64 open calls.
 
 `grantOnClose()` is replaced by one function called from the sites above. It is the only place that decides
 a command-based resolution.
 
 ### 5.2 The server
 
-`SEAT_ACTIVITY_KINDS` loses `tool.end` and `turn.end` and keeps `turn.start`, `session.start` and
-`session.end`. The server stops inferring from commands: it has no helper identity to infer with, and the
+`SEAT_ACTIVITY_KINDS` loses `tool.end` and `turn.end` and keeps `session.start` and `session.end`, and
+`turn.start` for now. The server stops inferring from commands: it has no helper identity to infer with, and the
 reporter now sends a resolution for every command-based exit, the refused prompt included, which today only
 the server's `turn.end` rule clears.
 
 What the server keeps is what no reporter can send: a harness killed while waiting (the seat's next
-`session.start`), a session ending, and a person's next prompt in that session.
+`session.start`) and a session ending. `turn.start` stays in the set until decision 4 is answered; the
+wire's `turn.start` carries nothing about who submitted the prompt, so the server cannot tell either, and
+under that decision's recommended answer it leaves the set too.
 
 `isReporterInference()`'s `tool.end` arm then guards a kind that is no longer in the set, and is removed
 with it. Its `session.end` arm stays.
@@ -223,14 +260,17 @@ with it. Its `session.end` arm stays.
 | 2 | card route 1: an agent starts two commands, the first asks, the second finishes | **cleared while waiting** | stays up; cleared when the first closes |
 | 3 | card route 2: helper A's command asks, helper B's finishes | **cleared while waiting** | B drops out, A remains; stays up |
 | 4 | as 3, A is granted and closes while B's command runs another two minutes | cleared early at B's first close | **stays up until B's command closes or B starts another**: the over-show. None if the payload names A |
-| 5 | an agent has a blocked command that never closed, then asks on a new one; granted | cleared at any close | cleared when the agent starts its next command or ends its turn, seconds after the grant |
+| 5 | an agent has a blocked command that never closed, then asks on a new one; granted | cleared at any close | cleared when the agent starts its next command or ends its turn, which follows the granted command finishing and not the grant |
 | 6 | a person refuses; the agent carries on | reporter holds it; server clears at the next `tool.end` | cleared `human_input` at the agent's next command |
-| 7 | a person refuses; the agent stops and the person types | `human_input` at the prompt | the same |
+| 7 | a person refuses; the agent stops and the person types | `human_input` at the prompt | the same until decision 4 is answered; then sequence 15 |
 | 8 | a person dismisses one command of a background helper; the helper carries on | cleared at any close | cleared at that helper's next command |
 | 9 | a background helper asks; the parent's turn ends | server clears at `turn.end`, **while waiting** | `main` drops out, the helper remains; stays up |
 | 10 | the reporter restarts under a waiting prompt | stays up | stays up |
 | 11 | the harness is killed while waiting | cleared at the seat's next session | the same |
-| 12 | **an agent opens a command 6 s or more after an earlier one of its own that is still waiting on its prompt** | cleared when that command closes | **cleared when it opens: still early.** Seen twice in 4804 main-agent commands here, cause not established ([§ 7](#7-what-could-falsify-this-and-what-is-not-defended)) |
+| 12 | **an agent opens a command 6 s or more after an earlier one of its own that is still waiting on its prompt** | cleared when that command closes | **cleared when it opens: still early.** A command opened that late into an earlier one in 5 of the 1045 main-agent commands that stayed open 6 s or more here, cause not established ([§ 7](#7-what-could-falsify-this-and-what-is-not-defended)) |
+| 13 | helper A asks; helper B starts a command after that and it asks too; A is approved | the second ask is dropped; **cleared at A's close while B waits** | the second ask adds B's command; A drops out, B remains; stays up |
+| 14 | helper A asks; background helper B finishes and the harness submits B's result to the parent as a prompt | **cleared `human_input` while A waits**, by the reporter and by the server's `turn.start` | **decision 4.** As recommended there: the prompt changes nothing, A remains, stays up. Until it is answered: as today |
+| 15 | a person refuses the main agent's command, then types a new instruction | cleared at the prompt | **decision 4.** As recommended there: stays up until the agent's first command for that instruction, or the end of its reply |
 
 ### 5.4 What the reporter counts
 
@@ -261,7 +301,7 @@ one is open.
 | old | old | today's defect |
 | new | old | the reporter holds the wait; the old server still clears it at the session's next `tool.end` or `turn.end`. **Defect remains** until the server is updated. Nothing is refused: the events are the same kinds and fields |
 | old | new | the old reporter still sends `granted` early, and the server obeys it. **Defect remains** on that seat until it updates. One thing gets slower: a refused prompt whose agent carries on stays up until the person's next prompt, where the old server cleared it at the next `tool.end`. The seat already shows `update_required` (`docs/VERSIONING.md § The reporter's own version`) |
-| new | new | fixed |
+| new | new | fixed, but for sequence 12 and, until decision 4 is answered, sequence 14 |
 
 Neither order breaks anything, and neither half fixes anything alone. The reporter goes first because seats
 update on their own schedule and the server's half is one release.
@@ -275,8 +315,8 @@ update on their own schedule and the server's half is one release.
 
 | Hazard | What would show it | Standing |
 |---|---|---|
-| An agent opens a command while an earlier one of its own still waits on a prompt (sequence 12) | a wait that drops with the prompt still on screen, on a seat with one agent working. The sample's two cases have no known cause: a batch whose commands start seconds apart, or a call filed under the wrong agent | **not defended.** Closing it means ignoring a new command for some seconds after the ask, which is a number with no source. Today's code clears in the same sequence, a little later, so this is no worse |
-| The harness lets a person type a prompt into the main session while a background helper's prompt waits | the wait drops at `turn.start` with the helper still waiting | **not defended, not verified.** The prompt exit is `§ 6.13`'s fourth row and predates this card; a prompt's `source` is deliberately not read (`§ 6.0`, line 2354) |
+| An agent opens a command while an earlier one of its own still waits on a prompt (sequence 12) | a wait that drops with the prompt still on screen, on a seat with one agent working. The sample's five cases have no known cause: a batch whose commands start seconds apart, or a call filed under the wrong agent | **not defended.** Closing it means ignoring a new command for some seconds after the ask, which is a number with no source. Today's code clears in the same sequence, a little later, so this is no worse. It is not called rare: 5 in 1045 is one seat that never prompts |
+| A prompt the harness submits ends a wait that is still on screen (sequence 14) | the wait drops within seconds of another helper finishing | **open: decision 4.** Not established: whether the harness holds such a prompt back while a permission dialog is up, in which case the sequence cannot happen. [§ 3](#3-the-route-through-a-helper)'s session measures it |
 | `PermissionDenied` for one command resolves a request that is about another | `denied` on a seat whose prompt is still up | **a sibling of this defect, reported and not fixed here.** It needs auto mode to deny one command while another of the same session waits on a person, which is not verified to happen. The payload carries `tool_use_id`, so the fix is to ask whether the denied call is one the request recorded |
 | The notification for a helper's prompt fires under a session id of its own | no request for the parent's session; the helper's wait opens a request the floor files under an unknown session | not verified ([§ 3](#3-the-route-through-a-helper)). The design neither helps nor harms it |
 | A helper dies with no `SubagentStop` while it is recorded, and its parent's turn never ends | a desk that stays `blocked` until the next prompt or the session's end | **not defended**: it takes a lost hook, and it fails towards showing the wait |
@@ -327,12 +367,22 @@ today's code it has, `granted`.
 > counts § 5.4's counters. Replace `grantOnClose()` with one function that applies § 5.1's three events and
 > resolves when `waits` is empty; call it from every site `grep -n "grantOnClose("` prints, from
 > `PreToolUse` before the new call is journaled, and from `Stop`, `StopFailure` and `SubagentStop` after
-> their reap. Each change to `waits` appends one `attention_wait` journal record that `applyIndexRecord()`
-> applies. A request whose `waits` is `null` keeps today's rule. A reap the reporter infers changes nothing.
+> their reap. A request whose `waits` is `null` keeps today's rule. A reap the reporter infers changes nothing.
 > A snapshot or journal written by an earlier version holds a request with no `waits`: read it as `null`.
 >
-> Selftest, each asserted on the emitted events: sequences 1 to 10 of § 5.3; the over-show of sequence 4 with
+> A second ask while a request is open joins it as § 5.1 states, emits nothing and still counts
+> `attention_request_duplicate`. A hook appends `attention_drop` or `attention_join` and never writes the
+> set back; `applyIndexRecord()` derives it.
+>
+> **The prompt exit (`UserPromptSubmit`, line 2944) is decision 4 of the plan's § 9. Read the card for the
+> owner's answer first.** With no answer, leave that line as it is and say so in the pull request. With the
+> recommended answer, a prompt no longer resolves a request, and sequences 14 and 15 join the selftest with
+> the outcomes § 5.3 gives them.
+>
+> Selftest, each asserted on the emitted events: sequences 1 to 10 and 13 of § 5.3, and 14 and 15 as the
+> answer to decision 4 directs; the over-show of sequence 4 with
 > and without `agent_id` on the notification; a request restored from a journal across two hook processes;
+> two closes folded by two processes that each miss the other's record, then a third hook resolving;
 > an older snapshot's request. Build the notification payloads in the selftest; add no fixture file or shape.
 >
 > Amend `EVENT-SCHEMA.md § 6.12` (the `call_id` paragraph) and `§ 6.13` (the resolution table's second and
@@ -352,10 +402,24 @@ rewritten to assert the seat is still `blocked` after the session's next `tool.e
 
 > Build `docs/design/plan-16008-permission-wait.md § 5.2` for card#16008. In
 > `server/app/Fold/Projector.php` remove `tool.end` and `turn.end` from `SEAT_ACTIVITY_KINDS`, remove the
-> `tool.end` arm of `isReporterInference()`, and rewrite both docblocks to describe the three kinds that
-> remain. In `At5BlockedTest`, turn the `tool.end` exit test into the control above, keep the prompt, the
-> new-session, the session-end and the relabel tests, and add: a reporter's `attention.resolved` with
-> `human_input` and `call_close` clears `blocked`.
+> `tool.end` arm of `isReporterInference()`, and rewrite both docblocks to describe the kinds that
+> remain. **`turn.start` is decision 4 of the plan's § 9: read the card for the owner's answer first.** With
+> no answer it stays in the set; with the recommended answer it leaves, and
+> `test_the_seats_next_prompt_resolves_it` becomes a control like the one above.
+>
+> In `At5BlockedTest` these tests stop testing what they claim once a `tool.end` is no exit, so each is
+> driven from an exit that remains, another session's `session.start`:
+> `test_the_reporters_resolution_relabels_the_seat_activity_inference` and
+> `test_a_wait_of_an_hour_or_more_is_counted_once` (both make the inference with `writeEnd()`), and the
+> *stamped before the request* control of
+> `test_events_that_are_not_the_agents_next_status_update_leave_it_blocked`, which now passes for any
+> `tool.end` and must show the clock comparison on a kind that still resolves. Add an ordinary `tool.end` and
+> a `turn.end` of the waiting session to that test's controls.
+> `test_another_sessions_activity_leaves_the_request_blocked` ends by resolving with the waiting session's
+> own `turn.start`: if `turn.start` leaves the set, end it with a `session.start`. Check
+> `server/tests/Feature/Sweep/SweepJobsTest.php`'s use of `seat_activity` the same way. Add: a reporter's
+> `attention.resolved` with `human_input` and `call_close` clears `blocked`; and sequence 14 at the server, a
+> `turn.start` in the waiting session, asserted as decision 4's answer directs.
 >
 > Amend, to say what the code now does: `FLEET-STATE.md § 4.4`'s exit and not-an-exit rows, its § 4.6 row for
 > an open attention request, AT-D2-5, decision 19 of its decisions table and its copy of `D2-MUST` #5; and
@@ -393,18 +457,41 @@ rewritten to assert the seat is still `blocked` after the session's next `tool.e
    has not been updated, you refuse a command and the agent carries on with other work. Today the desk
    clears at its next finished command; with this design it stays `blocked` until you next type to it, and
    shows `update_required` meanwhile. **Recommended: yes.**
-3. **Ten minutes at an interactive terminal on a seat that prompts,** to run
+3. **Fifteen minutes at an interactive terminal on a seat that prompts,** to run
    [§ 3](#3-the-route-through-a-helper)'s measurement. It settles whether a helper's prompt opens a request
    at all and whether the harness names the helper. It blocks nothing: the design holds either way, and the
    counters will answer over time. **Recommended: do it once, before pull request 3,** so that document
    states a fact.
+
+4. **What should a desk do when a prompt arrives and the seat cannot tell whether a person typed it?**
+   The harness hands a finished background helper's result to its agent as a prompt, and to the reporter
+   that prompt looks like a person typing. Today every prompt ends a wait. Whether the hook says who
+   submitted a prompt could not be measured on this seat ([§ 2.3](#23-what-this-seats-own-record-shows)).
+   - **(a) Keep today's rule: any prompt ends the wait.** Example: two helpers are out. Helper A asks to
+     run a command. Helper B finishes, and its result is handed to the agent. The pennant drops with A's
+     prompt still on screen. On this seat 138 of 1147 prompts came just after a helper finished with
+     another still out.
+   - **(b) A prompt never ends a wait; the wait ends when the agent that asked moves on.** Example: the
+     same two helpers, and the pennant stays. The cost: you refuse a command and type a new instruction, and
+     the pennant stays up until the agent starts its first command for that instruction or finishes its
+     reply, seconds to a minute or so after you typed. It removes a rule from the reporter and `turn.start`
+     from the server, and adds nothing.
+   - **(c) As (b), but a prompt the hook marks as a person's ends the wait at once.** Only possible if
+     decision 3's session shows the hook carries that mark. It helps the reporter only: the server cannot
+     see the mark without a new wire field, which this plan does not propose.
+
+   **Recommended: (b) now.** It needs no measurement and is wrong only by showing a wait a little long.
+   Look at (c) after decision 3's session, if the delay after typing proves annoying. The session may also
+   show the harness holds a helper's result back while a prompt is up; then (a) was never wrong and (b)
+   costs only the short delay.
 
 ### For the owner's information
 
 - A resolved wait is labelled `granted` when a recorded command ran and `human_input` when none did. The
   label is an inference in the same sense today's is, and no viewer surface shows it. Adding a truer third
   label would be a wire-schema bump with a support window; this plan does not ask for one.
-- One early clear remains ([§ 5.3](#53-sequences), sequence 12), rare here and no worse than today.
+- One early clear remains whatever is decided ([§ 5.3](#53-sequences), sequence 12): 5 of 1045 long main-agent
+  commands here, and no worse than today.
 
 ---
 
@@ -426,12 +513,19 @@ rewritten to assert the seat is still `blocked` after the session's next `tool.e
 reference and helper reference on 2026-12-28; `docs/VERSIONING.md`'s wire rules 3, 4 and 7 and
 *The reporter's own version*.
 
+**Read, key names and three scalar values only:** this seat's 40 most recent session transcripts, for how
+the harness records a typed prompt and one it submitted.
+
 **Run:** [Appendix A](#appendix-a--the-sample)'s script, extracted from this file and run on this seat's
 spool; every figure in [§ 2.3](#23-what-this-seats-own-record-shows) is its output.
 `python3 tools/design/verify-event-schema.py`, `verify-fleet-state.py` and `verify-floor.py` on this tree.
 
 **Not validated:**
 
+- Whether a `UserPromptSubmit` payload says who submitted it at this build, and whether the harness submits
+  a helper's result while a permission prompt is up. Decision 4 stands on that gap.
+- That prompts are shown one at a time, so when a second ask's notification fires relative to the first's
+  answer. The join in [§ 5.1](#51-the-reporter) is right in either order.
 - Anything about a real wait. This seat produced no attention event in the sample's eight days; every
   sequence in [§ 5.3](#53-sequences) is reasoned from the code and the reference.
 - Both questions of [§ 3](#3-the-route-through-a-helper).
@@ -463,6 +557,8 @@ def pct(xs, p):
 OWN = ('post_tool_use', 'post_tool_use_failure')
 DISPATCH = ('Agent', 'Task')
 calls = collections.defaultdict(dict)      # session -> call_id -> dict
+helpers = collections.defaultdict(dict)    # session -> dispatch call_id -> [open, close, close_source]
+prompts = collections.defaultdict(list)    # session -> turn.start times
 kinds = collections.Counter(); busy = collections.Counter(); live = collections.defaultdict(set)
 helper_sessions, main_sessions = set(), set()
 first = last = None
@@ -475,10 +571,14 @@ for f in sorted(glob.glob(sys.argv[1] + '/20*.jsonl')):
         kinds[k] += 1; first = first or e.get('event_time'); last = e.get('event_time')
         if k == 'tool.start':
             (helper_sessions if d.get('agent_scope') == 'subagent' else main_sessions).add(s)
-            if d.get('tool_name') in DISPATCH: continue
+            if d.get('tool_name') in DISPATCH:
+                helpers[s][d.get('call_id')] = [ms(e['event_time']), None, None]; continue
             calls[s][d.get('call_id')] = {'o': ms(e['event_time']), 'c': None, 'src': None,
                                           'tool': d.get('tool_name'), 'main': d.get('agent_scope') == 'main'}
             live[s].add(d.get('call_id')); busy['alone' if len(live[s]) == 1 else 'with another open'] += 1
+        elif k == 'turn.start': prompts[s].append(ms(e['event_time']))
+        elif k == 'tool.end' and d.get('call_id') in helpers[s]:
+            helpers[s][d['call_id']][1:] = [ms(e['event_time']), d.get('close_source')]
         elif k == 'tool.end' and d.get('call_id') in calls[s]:
             c = calls[s][d['call_id']]; c['c'] = ms(e['event_time']); c['src'] = d.get('close_source')
             c['dur'] = d.get('duration_ms') if d.get('duration_source') == 'harness' else None
@@ -504,17 +604,26 @@ for label, keep in (('any other', lambda c: True), ('others that reported a clos
     waits.sort()
     print('possible askers', askers, '| with', label, len(waits), '| s until the last closed: median',
           pct(waits, .5), '90th', pct(waits, .9), 'max', pct(waits, 1))
-gaps = collections.Counter(); pairs = collections.Counter(); mains = 0
+pairs = collections.Counter(); mains = long_open = overtaken = 0
 for cs in calls.values():
     rows = sorted((c for c in cs.values() if c['main']), key=lambda c: c['o'])
-    for i, b in enumerate(rows):
-        mains += 1
-        prev = [a for a in rows[:i] if a['c'] is not None and a['c'] > b['o'] and a['src'] in OWN]
-        if not prev: continue
-        a = max(prev, key=lambda c: c['o']); late = b['o'] - a['o'] >= 6000
-        gaps['6 s or more after' if late else 'within 6 s of'] += 1
-        if late: pairs[(a['tool'], b['tool'])] += 1
-print('main-agent commands', mains, '| opened while an earlier one was open:', dict(gaps), dict(pairs))
+    mains += len(rows)
+    for a in rows:
+        if a['src'] not in OWN or a['c'] - a['o'] < 6000: continue
+        long_open += 1
+        later = [b for b in rows if a['o'] + 6000 <= b['o'] < a['c']]
+        if later: overtaken += 1; pairs[(a['tool'], later[0]['tool'])] += 1
+print('main-agent commands', mains, '| open 6 s or more', long_open,
+      '| of those, another main-agent command opened 6 s or more into them:', overtaken, dict(pairs))
+total = near = near_other = 0
+for s, ts in prompts.items():
+    hs = list(helpers[s].values())
+    for t in ts:
+        total += 1
+        if any(h[2] == 'subagent_stop_hook' and 0 <= t - h[1] <= 3000 for h in hs):
+            near += 1
+            if any(h[0] < t and (h[1] is None or h[1] > t) for h in hs): near_other += 1
+print('prompts', total, '| within 3 s after a helper finished:', near, '| of those, with another helper still out:', near_other)
 idle = sorted((c['c'] - c['o'] - c['dur']) / 1000 for c in done if c['src'] in OWN and c.get('dur') is not None)
 print('wall minus harness duration, n', len(idle), 's: median', pct(idle, .5), '90th', pct(idle, .9), 'max', pct(idle, 1),
       '| 6 s or more:', sum(g >= 6 for g in idle))
