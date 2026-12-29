@@ -42,6 +42,17 @@ export function alertText(seat, floorName) {
     return floorName === null ? said : `${said} — ${floorName}`;
 }
 
+/**
+ * A notification's tag, one to each wait: a browser puts a notification in the place of an open one of its tag with no
+ * popup, and one an earlier page made is still open and beyond this page's reach. A stuck seat says only when it last did
+ * something, which a new stall moves. ⛔ That time is no part of its member of the set: it can move within one stall too.
+ */
+function tagOf(seat) {
+    const since = isAsking(seat) ? seat.blocked_since : seat.activity.last_received_at;
+
+    return `${keyOf(seat)}|${since}`;
+}
+
 /** One key of a browser storage. A storage the browser refuses is stood in for by what this page last wrote. */
 function kept(open, key) {
     let own = null;
@@ -242,7 +253,7 @@ export function personAlert({ audio, notifications, storage, session, locks, clo
 
     function notify(member, seat, { floor, href }) {
         try {
-            const shown = new notifications(alertText(seat, floor), { tag: keyOf(seat) });
+            const shown = new notifications(alertText(seat, floor), { tag: tagOf(seat) });
 
             shown.onclick = () => {
                 shown.close();
@@ -258,10 +269,7 @@ export function personAlert({ audio, notifications, storage, session, locks, clo
         }
     }
 
-    /**
-     * Takes down what is no longer true. ⛔ Before the seat's next one is made: a browser puts that in the place of one of its
-     * tag still open, with no sound and no popup.
-     */
+    /** Takes down each notification this page made whose wait is over. */
     function takeDown(set) {
         for (const [member, shown] of made) {
             if (!set.includes(member)) {

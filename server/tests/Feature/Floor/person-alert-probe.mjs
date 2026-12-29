@@ -31,7 +31,9 @@ const asking = (seat_id, blocked_since = '2026-08-23T14:20:00.000Z') => ({
     seat_id, install_id: 'ops', render_state: 'blocked', blocked_since,
     task: { title: 'SECRET title' }, last_event: { descriptor: 'SECRET command', purpose: 'SECRET purpose' }, activity: { last_received_at: blocked_since },
 });
-const stuck = (seat_id) => ({ ...asking(seat_id), render_state: 'stalled', blocked_since: null, api_error_type: 'SECRET error' });
+const stuck = (seat_id, last_received_at = '2026-08-23T14:20:00.000Z') => ({
+    ...asking(seat_id), render_state: 'stalled', blocked_since: null, api_error_type: 'SECRET error', activity: { last_received_at },
+});
 
 /** One browser: its clock, its `localStorage`, its lock and its notifications, shared by its tabs. */
 function browser({ permission = 'default', answer = 'granted', throwing = false, notifying = true, locking = true, storing = true } = {}) {
@@ -282,7 +284,7 @@ const CASES = {
         world.now += 60_000;
         await tab.paint([asking('bramble', '2026-08-23T14:21:00.000Z')]);
 
-        return rang(world, tab);
+        return [...rang(world, tab), [...world.tray.keys()]];
     },
     'the same seat is stuck again': async () => {
         const [world, tab] = await listening();
@@ -293,6 +295,55 @@ const CASES = {
         await tab.paint([stuck('bramble')]);
 
         return rang(world, tab);
+    },
+    'something moves on a stuck seat': async () => {
+        const [world, tab] = await listening();
+
+        await tab.paint([stuck('bramble')]);
+        world.now += 60_000;
+        await tab.paint([stuck('bramble', '2026-08-23T14:21:00.000Z')]);
+
+        return rang(world, tab);
+    },
+    'the same seat waits again after a page change': async () => {
+        const [world, tab] = await listening();
+
+        await tab.paint([asking('bramble')]);
+
+        const next = world.tab({ session: tab.session });
+
+        await next.paint([asking('bramble')]);
+        await next.paint([]);
+        await next.paint([asking('bramble', '2026-08-23T14:21:00.000Z')]);
+
+        return world.texts();
+    },
+    'the same seat is stuck again after a page change': async () => {
+        const [world, tab] = await listening();
+
+        await tab.paint([stuck('bramble')]);
+
+        const next = world.tab({ session: tab.session });
+
+        await next.paint([stuck('bramble')]);
+        await next.paint([]);
+        await next.paint([stuck('bramble', '2026-08-23T14:21:00.000Z')]);
+
+        return world.texts();
+    },
+    'two tabs, and one wait straight after another': async () => {
+        const [world, one] = await listening();
+        const two = world.tab();
+        const [first, second] = [[asking('bramble')], [asking('bramble', '2026-08-23T14:21:00.000Z')]];
+
+        await two.paint([]);
+
+        for (const seats of [first, second]) {
+            await one.paint(seats);
+            await two.paint(seats);
+        }
+
+        return world.texts();
     },
     'a wait ends': async () => {
         const [world, tab] = await listening();

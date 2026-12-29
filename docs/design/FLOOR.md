@@ -3598,13 +3598,18 @@ wait alerts again.
 ([§ 12](#12-every-number-and-where-it-comes-from)), however many agents and tabs. Only a tab that can
 sound competes to. The notification reads *bramble needs you — The Attic*, or *bramble is stuck — The Attic*, and without
 the floor while no layout is held. ⛔ **It never carries the command, its purpose, the error's text or the task title**: a
-notification shows on a lock screen. There is one for each seat, and activating it brings the tab forward at that desk's
+notification shows on a lock screen. There is one for each wait, and activating it brings the tab forward at that desk's
 address.
 
-**It is taken down when its wait ends,** so the agent's next wait shows as a new one: a browser puts a notification in the
-place of an open one of the same agent with no sound and no popup. ⚠ **The limit:** a page cannot take down what an
-earlier page made. After a reload, or a move to another floor, a notification still open can outlive its wait, and that
-agent's next one then takes its place silently; a chime that is turned on still sounds.
+**Each wait has a tag of its own, so each wait shows.** A browser puts a notification in the place of an open one of the
+same tag, with no popup: two tabs that announce one wait show one notification, and an agent's next wait never takes the
+place of its last. The tag of an asking agent holds its `blocked_since`; a stuck one's holds its `activity.last_received_at`,
+which the turn that stalls again moves. That time is in the tag alone and not in the set, since other activity can move
+it within one stall.
+
+**It is taken down when its wait ends,** by the page that made it. ⚠ **The limit:** a page cannot take down what an earlier
+page made. After a reload, or a move to another floor, a notification still open stays until the viewer dismisses it, so it
+can outlive its wait and an agent can have two for a while, the older one out of date.
 
 **What stands in its way is said, at the bell:** sound the browser holds back until the page is clicked, notifications
 blocked or not yet allowed, a browser that cannot show one from a page, and one that keeps no settings.

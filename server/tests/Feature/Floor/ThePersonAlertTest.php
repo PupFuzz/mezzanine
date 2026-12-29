@@ -24,6 +24,15 @@ class ThePersonAlertTest extends TestCase
 
     private const BRAMBLE = 'bramble needs you — The Attic';
 
+    private const STUCK = 'bramble is stuck — The Attic';
+
+    /** The tag of the probe's first wait of bramble, of its next one, and of fern's. */
+    private const FIRST = 'bramble|2026-08-23T14:20:00.000Z';
+
+    private const SECOND = 'bramble|2026-08-23T14:21:00.000Z';
+
+    private const FERN = 'fern|2026-08-23T14:20:00.000Z';
+
     private const UNABLE = 'This browser cannot show notifications from a page.';
 
     /** @var array<string, mixed> each case's answer; `[<chimes, by tab>], [<notifications>]` where it says no more */
@@ -31,17 +40,21 @@ class ThePersonAlertTest extends TestCase
         'off until it is turned on' => [[[false, false], 'Alerts are off.', 0, [0], []], [[true, true], 'Alerts are on.', 1, [0], []]],
         'a seat starts waiting while the bell is off' => [[0], []],
         'the first look' => [[0], []],
-        'a seat starts waiting' => [[1], [self::BRAMBLE], ['bramble']],
-        'a seat gets stuck' => [[1], ['bramble is stuck — The Attic']],
+        'a seat starts waiting' => [[1], [self::BRAMBLE], [self::FIRST]],
+        'a seat gets stuck' => [[1], [self::STUCK]],
         'a seat starts waiting while the page is cut off' => [[2], ['fern needs you — The Attic', self::BRAMBLE]],
         'a page that is not current' => [[0], []],
         'a seat starts waiting while the page polls' => [[1], [self::BRAMBLE]],
         'no layout held' => [[1], ['bramble needs you', 'fern is stuck']],
         'reloaded over the same wait' => [[1, 0], [self::BRAMBLE]],
         'a seat starts waiting while the page reloads' => [[0, 1], [self::BRAMBLE]],
-        'the same seat waits again' => [[2], [self::BRAMBLE, self::BRAMBLE]],
-        'the same seat is stuck again' => [[2], ['bramble is stuck — The Attic', 'bramble is stuck — The Attic']],
-        'a wait ends' => [['bramble', 'fern'], ['bramble', 'fern'], ['fern'], []],
+        'the same seat waits again' => [[2], [self::BRAMBLE, self::BRAMBLE], [self::SECOND]],
+        'the same seat is stuck again' => [[2], [self::STUCK, self::STUCK]],
+        'something moves on a stuck seat' => [[1], [self::STUCK]],
+        'the same seat waits again after a page change' => [self::BRAMBLE, self::BRAMBLE],
+        'the same seat is stuck again after a page change' => [self::STUCK, self::STUCK],
+        'two tabs, and one wait straight after another' => [self::BRAMBLE, self::BRAMBLE],
+        'a wait ends' => [[self::FIRST, self::FERN], [self::FIRST, self::FERN], [self::FERN], []],
         'a seat the page could not re-read' => [[0], []],
         'ten seats at once' => [[1], 10, 10],
         'one chime in ten seconds' => [1, 1, 2, 3],
@@ -89,12 +102,16 @@ class ThePersonAlertTest extends TestCase
             'every wait of a seat one wait' => $plant("isAsking(seat) ? seat.blocked_since : 'stuck'", "isAsking(seat) ? 'asking' : 'stuck'", 'the same seat waits again'),
             'a notification left up when its wait is over' => $plant('                shown.close();
                 made.delete(member);', '', 'a wait ends'),
-            'the last notification still up as the next is made' => $plant('            takeDown(set);', '            queueMicrotask(() => takeDown(set));', 'the same seat waits again'),
+            'the last notification still up as the next is made' => $plant('            takeDown(set);', '            if (fresh.length === 0) { takeDown(set); }', 'the same seat waits again'),
             'a notification taken down only while they are on' => $plant('            takeDown(set);', '            if (on.notify) { takeDown(set); }', 'a wait ends'),
             'an agent the page lost rung for' => [['../wire/needs-person.js', 'confirmed === true && ', ''], 'a seat the page could not re-read'],
             'a chime for each agent' => $plant('> CHIME_INTERVAL_MS) {', '>= 0) {', 'one chime in ten seconds'),
             'a clock set back holding the chime' => $plant('Math.abs(clock.now() - Number(chimed.read()))', 'clock.now() - Number(chimed.read())', 'one chime in ten seconds'),
-            'one notification for all of them' => $plant('{ tag: keyOf(seat) }', "{ tag: 'mezzanine' }", 'ten seats at once'),
+            'one notification for all of them' => $plant('{ tag: tagOf(seat) }', "{ tag: 'mezzanine' }", 'ten seats at once'),
+            'one tag for every wait of a seat' => $plant('{ tag: tagOf(seat) }', '{ tag: keyOf(seat) }', 'the same seat waits again after a page change'),
+            'one tag for every wait of a seat, in two tabs' => $plant('{ tag: tagOf(seat) }', '{ tag: keyOf(seat) }', 'two tabs, and one wait straight after another'),
+            'one tag for every stall of a seat' => $plant('seat.activity.last_received_at;', "'stuck';", 'the same seat is stuck again after a page change'),
+            'a stuck seat rung for whenever something moves on it' => $plant("seat.blocked_since : 'stuck'", 'seat.blocked_since : seat.activity.last_received_at', 'something moves on a stuck seat'),
             'a suspended tab taking the lock' => $plant("        if (context?.state !== 'running') {\n            return;\n        }\n", '', 'two tabs, one suspended'),
             'the last chime read before the lock' => $plant('locks.request(LOCK, play);', 'const last = chimed.read(); locks.request(LOCK, () => { if (clock.now() - Number(last) > CHIME_INTERVAL_MS) { playChime(context); } });', 'two tabs that both can sound'),
             'a lock asked for where there is none' => $plant('if (locks === undefined) {', 'if (false) {', 'a browser with no Web Locks'),

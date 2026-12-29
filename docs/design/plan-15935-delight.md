@@ -1000,8 +1000,9 @@ Off by default, per browser, on every live page.
   the seat id, the tier's words and the floor's name — *bramble needs you — The Attic* for a waiting seat,
   *bramble is stuck — The Attic* for a stuck one — and **never the command, its purpose, the error's text or
   the task title**, because a notification shows on a lock screen
-  ([decision 10](#14-decisions-only-the-product-owner-can-make)). One notification per seat, replaced rather
-  than stacked (its tag is the seat's key); activating it focuses the tab at that desk's address.
+  ([decision 10](#14-decisions-only-the-product-owner-can-make)). One notification per wait: its tag is the
+  seat's key with the time of the wait, so two tabs show one and a second wait is never put silently in the place of
+  the first (`FLOOR.md § 5.8`); activating it focuses the tab at that desk's address.
 - **Where the floor's name and the desk's address come from.** From the list the header already shows.
   `attentionEntries(needing, floors, hrefOf)` in `floor/attention.js` answers one entry for each seat of
   `needing`, in the same order, with the desk's address (`href`) and a text of the seat and its floor; each
@@ -1601,7 +1602,8 @@ those.
 > that. The chime is two notes from one `AudioContext`, no audio file. A tab chimes only if its context's
 > state is `running` and `localStorage['mezzanine.alerts.chimed']` is absent or more than 10 s old; it
 > takes the Web Lock `mezzanine-chime` where `navigator.locks` exists, re-reads the time inside it, writes
-> the new time, and plays. A notification's `tag` is the seat's key; wrap `new Notification()` in a `try`.
+> the new time, and plays. A notification's `tag` is the seat's key with the time of its wait; wrap
+> `new Notification()` in a `try`.
 > Say each degraded state in the control's text: audio suspended, permission denied, storage unavailable,
 > notifications not possible from a page in this browser.
 >
