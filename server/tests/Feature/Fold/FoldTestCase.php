@@ -285,12 +285,12 @@ abstract class FoldTestCase extends TestCase
     }
 
     /** @return array<string, mixed> */
-    protected function sessionStart(string $source, ?string $sessionId = null): array
+    protected function sessionStart(string $source, ?string $sessionId = null, ?int $seatClockMs = null): array
     {
         return $this->event('session.start', [
             'source' => $source, 'project_label' => 'mezzanine',
             'harness_label' => 'claude-code/2.1.240', 'previous_session_id' => null,
-        ], $sessionId);
+        ], $sessionId, $seatClockMs);
     }
 
     /** @return array<string, mixed> */
