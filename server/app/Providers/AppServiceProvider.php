@@ -7,6 +7,7 @@ use App\Feed\MonotonicStreamClock;
 use App\Feed\StreamClock;
 use App\Floor\FurnitureBox;
 use App\Models\User;
+use App\Read\ReadRefusal;
 use App\Support\AppUrl;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Foundation\DevCommands;
@@ -96,6 +97,14 @@ class AppServiceProvider extends ServiceProvider
          * nothing and is idempotent.
          */
         RateLimiter::for('seat-token-issue', fn (Request $request) => Limit::perMinute(10)->by('seat-token-issue:'.$request->user()->id));
+
+        /*
+         * `stats` — the stats read API's (docs/design/plan-16028-stats.md § 9.3), per account as the read
+         * plane's session limit is (`FleetReadGate`), and answered in the read plane's own refusal.
+         */
+        RateLimiter::for('stats', fn (Request $request) => Limit::perMinute(240)->by('stats:'.$request->user()->id)
+            ->response(fn (Request $request, array $headers) => ReadRefusal::rateLimited((int) $headers['Retry-After'], 240, 60)
+                ->response()->withHeaders($headers)));
     }
 
     /**
