@@ -243,7 +243,7 @@ export class LobbyScreen {
 
     /**
      * § 2.3's "lobby's refresh control": one full snapshot through the protocol (`FleetClient#refresh`), then the
-     * layout — the request F17 says a failed layout is retried on.
+     * layout, at once whatever retry of it is pending (F17).
      */
     async refresh() {
         await this.#client.refresh();
@@ -446,10 +446,10 @@ export class LobbyScreen {
  * @param {{now: function(): number}} clock the browser's own clock
  * @param {object} log `wire/animation-log.js`'s `createAnimationLog()` — the page's, bounded (`wire/live-page.js`)
  * @param {function(object): void} draw receives each lobby frame
- * @param {object} options `LobbyScreen`'s
+ * @param {object} options `LobbyScreen`'s, and `timers`, the page's, for the layout's retry (`wire/building.js`)
  */
 export function startLobbyScreen(client, fetchImpl, clock, log, draw, options) {
-    const screen = new LobbyScreen(client, new Building(fetchImpl), clock, log, options, new TilesetLoader(fetchImpl));
+    const screen = new LobbyScreen(client, new Building(fetchImpl, options.timers), clock, log, options, new TilesetLoader(fetchImpl));
 
     return {
         render: async () => {

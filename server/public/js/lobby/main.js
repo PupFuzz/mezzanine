@@ -100,7 +100,7 @@ function list(id, lines) {
 /** The document element: the layout head script's record of a ride arrival, and the hold it ended (§ 4.5). */
 const html = document.documentElement;
 
-/** The browser's timers, as the ride's one timer uses them. */
+/** The browser's timers, as the ride's one timer and the layout's retry use them. */
 const timers = { after: (ms, fire) => window.setTimeout(fire, ms), cancel: (id) => window.clearTimeout(id) };
 
 const building = el('lobby-building');
@@ -429,6 +429,7 @@ try {
         surface: surface(),
         reduce: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
         lobby_href: el('lobby').dataset.lobbyHref,
+        timers,
         // card#12987: a ride's press-time fetch for the view behind the cab's doors asks for a render as it lands.
         wake: requestRender,
     });
