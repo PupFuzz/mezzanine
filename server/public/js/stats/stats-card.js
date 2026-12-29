@@ -5,12 +5,12 @@
 
 import { sayIn } from '../wire/page-element.js';
 import { readoutWords } from './stats-model.js';
+import { NARROW } from './stats-sheet.js';
 import { chartPainter, paintTable } from './stats-view.js';
 
 /** The chart's height in CSS pixels, and in a window under 700 px. */
 const HEIGHT = 280;
 const NARROW_HEIGHT = 220;
-const NARROW = '(max-width: 699.98px)';
 
 const LOADING = 'Fetching the ledgers…';
 const UNREAD = 'Not fetched yet.';

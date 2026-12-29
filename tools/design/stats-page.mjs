@@ -75,7 +75,7 @@ export const STATS_READY = `<script type="module">
   const wait = setInterval(() => { if (drawn()) { clearInterval(wait); document.title = 'ready'; } }, 30);
 </script>`;
 
-/** One plant per check: [the file under `server/public`, its text, what takes that text's place, the windows it must red at]. */
+/** The plants, each under its check's name and, for a check's second, a word more: [the file under `server/public`, its text, what takes that text's place, the windows it must red at]. */
 export const statsPlants = ([upright, side]) => {
   const css = 'css/mezzanine.css';
 
@@ -86,9 +86,12 @@ export const statsPlants = ([upright, side]) => {
     'stats-row': [css, '        grid-template-columns: repeat(2, minmax(0, 1fr));', '        grid-template-columns: 1fr;', [upright]],
     'stats-sheet': [css, '        max-height: 60dvh;\n        margin: 0;', '        max-height: 80dvh;\n        margin: 0;', [upright]],
     'stats-window': [css, '        max-height: calc(100dvh - 16px);', '        max-height: none;', [side]],
-    'stats-sight': ['js/stats/stats-sheet.js', '[NARROW, plot], ', '', [upright]],
+    'stats-sight': ['js/stats/stats-sheet.js', '[narrow, plot], ', '', [upright]],
     'stats-shut': ['js/stats/stats-sheet.js', "shut.addEventListener('click', close);", '', [upright]],
     'stats-finger': [css, '    touch-action: pan-y;\n    cursor: grab;', '    touch-action: none;\n    cursor: grab;', [upright, side]],
+    'stats-finger auto': [css, '    touch-action: pan-y;\n    cursor: grab;', '    touch-action: auto;\n    cursor: grab;', [upright, side]],
+    'stats-one': ['js/stats/stats-sheet.js', '            if (narrow.matches) {\n                filter.open = false;\n            }\n', '', [upright]],
+    'stats-turned': ['js/stats/stats-sheet.js', "    [narrow, short].forEach((size) => size.addEventListener('change', shutCard));\n", '', [upright, side]],
   };
 };
 
@@ -133,101 +136,193 @@ async function finger(b, from, to = from) {
   await b.page('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
 }
 
-/** What is wrong with the page in one window, `{ w, h }`: every check of § 10.5 a renderer can answer. */
-async function windowDefects(b, { w, h }, { press, narrow }) {
+/** The box of the first element a selector finds. */
+const boxOf = (b, selector) => b.evaluate(`document.querySelector('${selector}').getBoundingClientRect().toJSON()`);
+
+/** Whether the middle of an element is what a press there would meet. */
+const reachable = (b, id) => b.evaluate(`(() => { const e = document.getElementById('${id}'); const r = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); })()`);
+
+const setFilter = (b, open) => b.evaluate(`document.getElementById('stats-filter').open = ${open}`).then(() => b.evaluate(DRAWN));
+const filterOpen = (b) => b.evaluate(`document.getElementById('stats-filter').open`);
+const cardOpen = (b) => b.evaluate(`!document.getElementById('stats-drill').hidden`);
+const focusOn = (b, selector) => b.evaluate(`document.querySelector('${selector}').focus({ preventScroll: true })`);
+const still = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function tap(b, selector) {
+  const { left, top, width, height } = await boxOf(b, selector);
+  await finger(b, [left + width / 2, top + height / 2]);
+  await b.evaluate(DRAWN);
+}
+
+async function key(b, name, text) {
+  const code = { key: name, code: name, windowsVirtualKeyCode: { Enter: 13, Escape: 27 }[name] };
+  await b.page('Input.dispatchKeyEvent', { type: 'keyDown', ...code, ...(text ? { text } : {}) });
+  await b.page('Input.dispatchKeyEvent', { type: 'keyUp', ...code });
+  await b.evaluate(DRAWN);
+}
+
+/** A tap on the chart `across` pixels from its left side, and its card once the agents are in it. */
+async function openCard(b, across) {
+  const { left, top, height } = await boxOf(b, '#stats-chart');
+  await finger(b, [left + across, top + height / 2]);
+  await until(b, `document.querySelectorAll('#stats-drill-agents li').length === ${AGENTS.length}`, 'the agents of a bar');
+}
+
+/** A sheet runs across the window's foot and leaves a third of the window over itself. */
+function sheetDefects(what, r, { w, h }) {
+  return Math.abs(r.bottom - h) > 0.5 || r.left > 0.5 || r.right < w - 0.5 || r.top < h / 3
+    ? [['stats-sheet', `${what} spans x ${r.left}–${r.right}, y ${r.top.toFixed(0)}–${r.bottom.toFixed(0)}: no sheet from the foot that leaves a third of the window`]] : [];
+}
+
+/** The shown controls a selector finds that are smaller than a finger needs. */
+async function pressDefects(b, selector, { press }) {
+  const all = await b.evaluate(`[...document.querySelectorAll('${selector}')].filter((e) => e.getClientRects().length > 0).map((e) => { const { width, height } = e.getBoundingClientRect(); return { what: e.id || e.textContent.trim().slice(0, 30), width, height }; })`);
+  const small = all.filter(({ width, height }) => width < press - 0.5 || height < press - 0.5)
+    .map(({ what, width, height }) => ['stats-press', `${what} is ${width.toFixed(0)} × ${height.toFixed(0)} px, under ${press}`]);
+
+  return all.length < 5 ? [['stats-press', `only ${all.length} controls are shown`], ...small] : small;
+}
+
+/** Which charts and tiles share a row. */
+async function rowDefects(b, { isNarrow }) {
   const out = [];
-  const isNarrow = w < narrow;
-  const box = (selector) => b.evaluate(`document.querySelector('${selector}').getBoundingClientRect().toJSON()`);
-  const words = (id) => b.evaluate(`document.getElementById('${id}').textContent`);
-
-  out.push(...await b.evaluate(ACROSS));
-
-  // Which charts and tiles share a row.
-  const rows = await b.evaluate(`['.stats-tiles > li', '.stats-card'].map((s) => {
+  const [tiles, charts] = await b.evaluate(`['.stats-tiles > li', '.stats-card'].map((s) => {
     const tops = [...document.querySelectorAll(s)].filter((e) => e.getClientRects().length > 0).map((e) => Math.round(e.getBoundingClientRect().top));
     return Math.max(...tops.map((top) => tops.filter((t) => t === top).length));
   })`);
-  if (rows[0] !== (isNarrow ? 2 : 4)) out.push(['stats-row', `${rows[0]} tiles stand in a row`]);
-  if (isNarrow && rows[1] !== 1) out.push(['stats-row', `${rows[1]} charts stand in a row`]);
-  if ((await box('#stats-strip')).height < 1) out.push(['stats-row', 'the overview strip is not shown']);
+  if (tiles !== (isNarrow ? 2 : 4)) out.push(['stats-row', `${tiles} tiles stand in a row`]);
+  if (isNarrow && charts !== 1) out.push(['stats-row', `${charts} charts stand in a row`]);
+  if ((await boxOf(b, '#stats-strip')).height < 1) out.push(['stats-row', 'the overview strip is not shown']);
 
-  // The newest bar's card, which is the tallest, the chart standing at the window's foot when it is pressed.
+  return out;
+}
+
+/** The newest bar's card, which is the tallest, the chart standing at the window's foot when it is pressed. It is left open. */
+async function cardDefects(b, at) {
   await b.evaluate(`window.scrollBy(0, document.getElementById('stats-chart').getBoundingClientRect().bottom - innerHeight)`);
-  const low = await box('#stats-chart');
-  await finger(b, [low.right - 18, low.top + low.height / 2]);
-  await until(b, `document.querySelectorAll('#stats-drill-agents li').length === ${AGENTS.length}`, 'the agents of a bar');
-  const card = await box('#stats-drill');
-  const plot = await box('#stats-plot');
-  const inside = ({ left, top, right, bottom }) => left >= -0.5 && top >= -0.5 && right <= w + 0.5 && bottom <= h + 0.5;
-  const sheet = (what, r) => {
-    if (Math.abs(r.bottom - h) > 0.5 || r.left > 0.5 || r.right < w - 0.5 || r.top < h / 3) out.push(['stats-sheet', `${what} spans x ${r.left}–${r.right}, y ${r.top.toFixed(0)}–${r.bottom.toFixed(0)}: no sheet from the foot that leaves a third of the window`]);
-  };
-  if (!inside(card)) out.push(['stats-window', `the bar's card spans y ${card.top.toFixed(0)}–${card.bottom.toFixed(0)}, not inside the window`]);
-  if (isNarrow) {
-    sheet('the bar\'s card', card);
-    if (plot.top < -0.5 || plot.bottom > card.top + 0.5) out.push(['stats-sight', `the chart spans y ${plot.top.toFixed(0)}–${plot.bottom.toFixed(0)}, not whole over its card at ${card.top.toFixed(0)}`]);
-  }
-  const hits = (id) => b.evaluate(`(() => { const e = document.getElementById('${id}'); const r = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); })()`);
-  for (const id of ['stats-drill-shut', 'stats-drill-finer']) if (!await hits(id)) out.push(['stats-window', `#${id} cannot be pressed`]);
+  await openCard(b, (await boxOf(b, '#stats-chart')).width - 18);
 
-  // Every control, all of them shown.
-  const small = (scope) => b.evaluate(`[...document.querySelectorAll('${scope}')].filter((e) => e.getClientRects().length > 0).map((e) => { const { width, height } = e.getBoundingClientRect(); return { what: e.id || e.textContent.trim().slice(0, 30), width, height }; })`)
-    .then((all) => {
-      if (all.length < 5) out.push(['stats-press', `only ${all.length} controls are shown`]);
-      out.push(...all.filter(({ width, height }) => width < press - 0.5 || height < press - 0.5).map(({ what, width, height }) => ['stats-press', `${what} is ${width.toFixed(0)} × ${height.toFixed(0)} px, under ${press}`]));
-    });
-  await small('#stats-drill button');
-  const drill = () => b.evaluate(`!document.getElementById('stats-drill').hidden`);
-  if (isNarrow) {
-    await b.evaluate(`document.getElementById('stats-filter').open = true`);
-    await b.evaluate(DRAWN);
-    if (await drill()) out.push(['stats-shut', 'the filter opens under the bar\'s card']);
-    await b.evaluate(`document.getElementById('stats-all').focus({ preventScroll: true })`);
-    for (const type of ['keyDown', 'keyUp']) await b.page('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
-    if (await b.evaluate(`document.getElementById('stats-filter').open || document.activeElement.tagName !== 'SUMMARY'`)) out.push(['stats-shut', 'Escape does not shut the filter and give its line the keyboard']);
-  } else {
-    await b.evaluate(`document.getElementById('stats-drill-shut').click()`);
-  }
+  const [card, plot] = [await boxOf(b, '#stats-drill'), await boxOf(b, '#stats-plot')];
+  const out = await pressDefects(b, '#stats-drill button', at);
+  if (card.left < -0.5 || card.top < -0.5 || card.right > at.w + 0.5 || card.bottom > at.h + 0.5) out.push(['stats-window', `the bar's card spans y ${card.top.toFixed(0)}–${card.bottom.toFixed(0)}, not inside the window`]);
+  for (const id of ['stats-drill-shut', 'stats-drill-finer']) if (!await reachable(b, id)) out.push(['stats-window', `#${id} cannot be pressed`]);
+  if (!at.isNarrow) return out;
 
-  // One finger: up scrolls the page and leaves the chart, sideways pans the chart and leaves the page.
-  await b.evaluate(`document.getElementById('stats-chart').scrollIntoView({ block: 'center' })`);
-  const chart = await box('#stats-chart');
+  out.push(...sheetDefects('the bar\'s card', card, at));
+  if (plot.top < -0.5 || plot.bottom > card.top + 0.5) out.push(['stats-sight', `the chart spans y ${plot.top.toFixed(0)}–${plot.bottom.toFixed(0)}, not whole over its card at ${card.top.toFixed(0)}`]);
+
+  return out;
+}
+
+/** With a bar's card open: the filter opened, shut by Escape, and opened again by the keyboard with a card opened after it. */
+async function oneSheetDefects(b) {
+  const out = [];
+  await setFilter(b, true);
+  if (await cardOpen(b)) out.push(['stats-one', 'the filter opens under the bar\'s card']);
+  await focusOn(b, '#stats-all');
+  await key(b, 'Escape');
+  if (await filterOpen(b) || await b.evaluate(`document.activeElement.tagName !== 'SUMMARY'`)) out.push(['stats-shut', 'Escape does not shut the filter and give its line the keyboard']);
+
+  await setFilter(b, false);
+  await focusOn(b, '#stats-filter > summary');
+  await key(b, 'Enter', '\r');
+  if (!await filterOpen(b)) out.push(['stats-one', 'Enter does not open the filter']);
+  await focusOn(b, '#stats-chart');
+  await key(b, 'Enter', '\r');
+  if (!await cardOpen(b)) out.push(['stats-one', 'Enter on the chart opens no card']);
+  if (await filterOpen(b)) out.push(['stats-one', 'a bar\'s card opens over the filter, which stays open under it']);
+  await setFilter(b, false);
+
+  return out;
+}
+
+/** One finger: up scrolls the page and leaves the chart, sideways pans the chart and leaves the page. */
+async function fingerDefects(b) {
+  const out = [];
+  const centre = () => b.evaluate(`document.getElementById('stats-chart').scrollIntoView({ block: 'center' })`);
+  const read = () => b.evaluate(`({ range: document.getElementById('stats-range').textContent, y: Math.round(scrollY) })`);
+
+  await centre();
+  const chart = await boxOf(b, '#stats-chart');
   const middle = [chart.left + chart.width / 2, chart.top + chart.height / 2];
-  const scrolled = () => b.evaluate('Math.round(scrollY)');
-  let [range, y] = [await words('stats-range'), await scrolled()];
+  const before = await read();
   await finger(b, middle, [middle[0], middle[1] - 90]);
-  await new Promise((resolve) => setTimeout(resolve, 300));
-  if (await scrolled() <= y) out.push(['stats-finger', 'a finger moved up the chart does not scroll the page']);
-  if (await words('stats-range') !== range) out.push(['stats-finger', 'a finger moved up the chart moves the chart']);
-  await b.evaluate(`document.getElementById('stats-chart').scrollIntoView({ block: 'center' })`);
-  y = await scrolled();
-  await finger(b, middle, [middle[0] + 120, middle[1]]);
-  await new Promise((resolve) => setTimeout(resolve, 600));
-  if (await words('stats-range') === range) out.push(['stats-finger', 'a finger moved across the chart does not move it']);
-  if (await scrolled() !== y) out.push(['stats-finger', 'a finger moved across the chart scrolls the page']);
+  await still(300);
+  const up = await read();
+  if (up.y <= before.y) out.push(['stats-finger', 'a finger moved up the chart does not scroll the page']);
+  if (up.range !== before.range) out.push(['stats-finger', 'a finger moved up the chart moves the chart']);
 
-  // The filter, and its two ways out.
-  const open = () => b.evaluate(`document.getElementById('stats-filter').open`);
-  const tap = async (selector) => { const r = await box(selector); await finger(b, [r.left + r.width / 2, r.top + r.height / 2]); await b.evaluate(DRAWN); };
-  await b.evaluate(`document.getElementById('stats-filter').scrollIntoView()`);
-  await tap('#stats-filter > summary');
-  if (!await open()) out.push(['stats-shut', 'the filter does not open']);
-  await small('#stats-body :is(button, summary, .stats-filter label)');
-  if (isNarrow) {
-    sheet('the agent filter', await box('.stats-filter-list'));
-    if (await hits('stats-filter-shut')) await tap('#stats-filter-shut');
-    if (await open()) out.push(['stats-shut', 'the filter\'s button does not shut it']);
-    await b.evaluate(`document.getElementById('stats-filter').open = true`);
-    await finger(b, [w / 2, h * 0.2]);
-    if (await open()) out.push(['stats-shut', 'a press over the sheet does not shut it']);
+  await centre();
+  const { y } = await read();
+  await finger(b, middle, [middle[0] + 120, middle[1]]);
+  await still(600);
+  const across = await read();
+  if (across.range === before.range) out.push(['stats-finger', 'a finger moved across the chart does not move it']);
+  if (across.y !== y) out.push(['stats-finger', 'a finger moved across the chart scrolls the page']);
+
+  for (const id of ['stats-chart', 'stats-overview']) {
+    const left = await b.evaluate(`getComputedStyle(document.getElementById('${id}')).touchAction`);
+    if (left !== 'pan-y') out.push(['stats-finger', `#${id} leaves the browser "${left}" of a finger's moves, not pan-y`]);
   }
 
-  // A week of hours, and every table open.
+  return out;
+}
+
+/** The filter opened by a finger, and its two ways out by one. */
+async function filterDefects(b, at) {
+  const out = [];
+  await b.evaluate(`document.getElementById('stats-filter').scrollIntoView()`);
+  await tap(b, '#stats-filter > summary');
+  if (!await filterOpen(b)) out.push(['stats-shut', 'the filter does not open']);
+  out.push(...await pressDefects(b, '#stats-body :is(button, summary, .stats-filter label)', at));
+  if (!at.isNarrow) return out;
+
+  out.push(...sheetDefects('the agent filter', await boxOf(b, '.stats-filter-list'), at));
+  if (await reachable(b, 'stats-filter-shut')) await tap(b, '#stats-filter-shut');
+  if (await filterOpen(b)) out.push(['stats-shut', 'the filter\'s button does not shut it']);
+  await setFilter(b, true);
+  await finger(b, [at.w / 2, at.h * 0.2]);
+  if (await filterOpen(b)) out.push(['stats-shut', 'a press over the sheet does not shut it']);
+
+  return out;
+}
+
+/** The phone turned with a bar's card open, on its side with the filter open as well, and turned back. */
+async function turnedDefects(b, { w, h, isNarrow }) {
+  const out = [];
+  const turn = async (width, height) => { await b.page('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }); await b.evaluate(DRAWN); };
+
+  await setFilter(b, !isNarrow);
+  await b.evaluate(`document.getElementById('stats-chart').scrollIntoView({ block: 'center' })`);
+  await openCard(b, (await boxOf(b, '#stats-chart')).width * (isNarrow ? 0.9 : 0.2));
+  await turn(h, w);
+  if (await cardOpen(b)) out.push(['stats-turned', 'a bar\'s card stays where it was placed when the phone is turned']);
+  if (await b.evaluate(`document.activeElement.id`) !== 'stats-chart') out.push(['stats-turned', 'the chart does not get the keyboard back from the card that shut']);
+  await turn(w, h);
+  await b.evaluate(`document.getElementById('stats-drill-shut').click()`);
+  await setFilter(b, false);
+
+  return out;
+}
+
+/** A week of hours, and every table open. */
+async function weekDefects(b) {
   await b.evaluate(`document.querySelectorAll('#stats-ranges button')[1].click()`);
   await until(b, `document.querySelectorAll('#stats-table tr').length > 150 && document.querySelector('.dimmed') === null`, 'a week');
   await b.evaluate(`document.querySelectorAll('.stats-table').forEach((table) => { table.open = true; })`);
   await b.evaluate(DRAWN);
-  out.push(...await b.evaluate(ACROSS));
+
+  return b.evaluate(ACROSS);
+}
+
+/** What is wrong with the page in one window, `{ w, h }`: each check leaves the page as the next one needs it. */
+async function windowDefects(b, { w, h }, { press, narrow }) {
+  const at = { w, h, press, isNarrow: w < narrow };
+  const out = [...await b.evaluate(ACROSS), ...await rowDefects(b, at), ...await cardDefects(b, at)];
+
+  if (at.isNarrow) out.push(...await oneSheetDefects(b));
+  await b.evaluate(`document.getElementById('stats-drill-shut').click()`);
+  out.push(...await turnedDefects(b, at), ...await fingerDefects(b), ...await filterDefects(b, at), ...await weekDefects(b));
 
   return out;
 }

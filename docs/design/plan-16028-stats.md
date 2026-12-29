@@ -1189,7 +1189,7 @@ All under `public/js/stats/`, loaded only by `/stats`, versioned by the existing
 | `stats-moves.js` | no | the gestures and the keyboard, over `wire/camera-gestures.js`, the one the floor and the lobby use, and what each does to the window, the card and the strip |
 | `stats-strip.js` | its shapes are | the overview strip |
 | `stats-drill.js` | its rows are | the drill-down card |
-| `stats-sheet.js` | no | a small window: the filter as a sheet and its ways out, and the chart kept in sight over a bar's card |
+| `stats-sheet.js` | no | a small window: the filter as a sheet and its ways out, one sheet at a time, the chart kept in sight over a bar's card, and the card shut when a phone is turned |
 
 Page weight: the page loads these, `wire/clock.js`, the character painter's pose function for the
 faces, and the site's one stylesheet. No library, no font, nothing from another site.
@@ -1287,9 +1287,10 @@ faces, and the site's one stylesheet. No library, no font, nothing from another 
 
 - **Under 700 px the filter and the bar's card are sheets** across the window's foot, at most 60 % of its
   height, and their lists scroll inside them. The filter shuts by its own *×*, by Escape and by a press
-  anywhere outside it, and opening it shuts the bar's card, so there is one sheet at a time.
+  anywhere outside it. Opening either sheet shuts the other, so there is one at a time.
 - **The chart stays in sight.** A bar pressed low in the window scrolls the page by as little as puts the
-  whole chart over its card.
+  whole chart over its card. A card is placed for the window it opened in, so turning the phone shuts
+  it, as its *×* does.
 - **On its side a phone is a wide window that is short** (700 px and up, 440 px high at most): the card
   stands beside its bar as on a desktop, held to the window's height and scrolled wholly into it, and the
   filter opens in the page. Its presses are 44 px there too; the header's are the site's own.

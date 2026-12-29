@@ -80,7 +80,7 @@ globalThis.window = {
     // A still moment is a short one here, and ends inside the step that began it.
     setTimeout: (fn, ms) => setTimeout(fn, ms / 30),
     clearTimeout,
-    matchMedia: () => ({ matches: false }),
+    matchMedia: () => ({ matches: false, addEventListener() {} }),
     ResizeObserver: class { observe() {} },
     addEventListener: (type, fn) => { listening[type] = fn; },
     async fetch(url) {

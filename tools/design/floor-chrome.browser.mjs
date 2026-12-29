@@ -79,8 +79,12 @@
 //   **stats-window** — a bar's card lies inside a phone's window either way up, its presses under nothing.
 //   **stats-sight** — on an upright phone the whole chart stands over the card of a bar pressed at the window's foot.
 //   **stats-shut** — there, a finger opens the filter, and shuts it by its own button and by a press outside it; Escape shuts
-//   it and gives its line the keyboard; and it opens in the place of a bar's card.
-//   **stats-finger** — one finger moved up the chart scrolls the page and moves no chart, and moved across it the reverse.
+//   it and gives its line the keyboard.
+//   **stats-one** — there, the filter opens in the place of a bar's card, and by the keyboard a card in the place of the filter.
+//   **stats-turned** — a phone turned either way with a bar's card open shuts it and gives the chart the keyboard.
+//   **stats-finger** — one finger moved up the chart scrolls the page and moves no chart, and moved across it the reverse; and
+//   the chart and the strip leave the browser the upright way alone (`touch-action: pan-y`), which a page with nothing to
+//   scroll sideways shows in no other way.
 //
 // SELFTEST: each check is planted in a copy of the stylesheet, or of a module of the Stats page (never in the shipped file),
 // and must red; the shipped files must be green under the same runs.
@@ -667,7 +671,7 @@ if (process.argv.includes('--selftest')) {
     }
 
     const planted = text.replace(anchor, replacement);
-    const caught = (await (file.endsWith('.css') ? judged(planted) : judged(shipped, { [`/${file}`]: planted }))).filter(([c]) => c === check);
+    const caught = (await (file.endsWith('.css') ? judged(planted) : judged(shipped, { [`/${file}`]: planted }))).filter(([c]) => c === check.split(' ')[0]);
     const missed = windows.filter(({ w, h }) => !caught.some(([, line]) => line.startsWith(`${w}x${h} `)));
     const bit = caught.length > 0 && missed.length === 0;
     console.log(`SELFTEST ${check}: ${bit ? `caught (${caught[0][1]})` : `NOT CAUGHT${missed.map(({ w, h }) => ` at ${w}x${h}`).join(',')}`}`);
