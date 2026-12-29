@@ -37,11 +37,11 @@ function narrationLine({ since_ms: sinceMs, turns, arrived, left }) {
 }
 
 /**
- * *the last 24 hours: about 212 turns finished, most by pebble (41) · 4 requests answered, the longest stayed open 18m*, a
+ * *the last 24 hours: about 212 turns finished, most by pebble (41) · 4 requests answered, the longest open 18m*, a
  * part per count over zero; `null` with none counted, or with no answer held.
  *
  * *Turns* and never tasks, and *about*: the store records a turn's end by the state it left behind, not that work was done.
- * *Stayed open* and never waited: a request for a command stays open while the approved command runs.
+ * *Open* and never waited: a request for a command stays open while the approved command runs.
  */
 function lastDayLine(lastDay) {
     if (lastDay === null) {
@@ -51,7 +51,7 @@ function lastDayLine(lastDay) {
     const { window_hours: hours, turns_finished: { total: turns, most }, requests_answered: { total: answered, longest_open_ms: open } } = lastDay;
     const parts = [
         turns === 0 ? null : `about ${counted(turns, 'turn')} finished, ${most.turns === turns ? `all by ${most.seat_id}` : `most by ${most.seat_id} (${most.turns})`}`,
-        answered === 0 ? null : `${counted(answered, 'request')} answered, ${answered === 1 ? 'it' : 'the longest'} stayed open ${formatDuration(open / 1000)}`,
+        answered === 0 ? null : `${counted(answered, 'request')} answered, ${answered === 1 ? 'it stayed' : 'the longest'} open ${formatDuration(open / 1000)}`,
     ].filter((part) => part !== null);
 
     return parts.length === 0 ? null : `the last ${hours} hours: ${parts.join(' · ')}`;
