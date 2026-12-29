@@ -4332,7 +4332,7 @@ window.
 
 ### 8.2 REST
 
-All four fleet endpoints require authentication ([§ 9](#9-read-side-authentication)). All responses
+Every fleet endpoint requires authentication ([§ 9](#9-read-side-authentication)). All responses
 are `application/json; charset=utf-8` and carry `server_time`.
 
 | Method | Path | Auth | Purpose |
@@ -4341,9 +4341,11 @@ are `application/json; charset=utf-8` and carry `server_time`.
 | `GET` | `/api/fleet/seats/{seat_id}?resync_from=<state_version>` | session+MFA **or** `mzr_` token | one seat: its state object plus the drill-down extras (counters, predicates, open calls, session). `resync_from` is **optional** and is the client's last applied `state_version`: when it is present and the seat's current version exceeds it by more than 1, the server increments `feed_gap_detected` ([§ 8.5](#85-gaps-reconnect-and-why-state_version-is-not-seq)). It changes nothing about the response |
 | `GET` | `/api/fleet/seats/{seat_id}/timeline?limit=&before=` | session+MFA only ([§ 9](#9-read-side-authentication)) | the recent-activity window for D3's drill-down: the seat's renderable events, newest first, `limit` ≤ 200, default 50 |
 | `GET` | `/api/fleet/health` | session+MFA **or** `mzr_` token | fleet-level health only, no seat data: store, fold, sweep, ingest recency, counts — **plus the fleet-scoped counters**, which this endpoint alone carries ([§ 8.2.4](#824-the-fleet-health-object)) |
-**There is no fifth FLEET endpoint, and the fleet plane still serves no floor map — but a map IS
+| `GET` | `/api/fleet/headlines` | session+MFA only ([§ 9](#9-read-side-authentication)) | what the building did over the trailing 24 hours, in aggregate, for the lobby's notice board ([§ 8.2.5](#825-the-headlines)) |
+
+**There is no other FLEET endpoint, and the fleet plane serves no floor map — but a map IS
 served, on a surface of its own, and the sentence that stood here until 2026-09-12 is REVERSED.**
-⚠ card#12239's first draft added a fifth, `GET /api/fleet/coord`, a backfill of held coordination
+⚠ card#12239's first draft added `GET /api/fleet/coord`, a backfill of held coordination
 threads; the operator's ruling of 2026-10-23 that the floor holds no coordination state retired it
 before it was built ([§ 13](#13-decisions-taken-revisable-at-review) row 53), and row 40's refusal
 stands on a new reason: there is nothing held to serve.
@@ -4352,14 +4354,14 @@ reversing the same card's ruling of 2026-09-09: the authored floor map is **serv
 admin console's store**, and each floor is separately configurable, room design included. The read
 surface is [§ 8.7](#87-the-building-surface--the-layout-the-room-maps-and-the-message-that-says-one-changed)'s — `GET /api/building` and
 `GET /api/building/rooms/{install_id}/map`, under [§ 9](#9-read-side-authentication)'s browser-only
-row — and what this table's four endpoints publish for a floor is still the seat→desk binding of
+row — and what this table's endpoints publish for a floor is still the seat→desk binding of
 [§ 8.2.1](#821-the-seat-state-object) and nothing else: no snapshot member carries a map, a slot or a
 version of either, which is [§ 13](#13-decisions-taken-revisable-at-review) row 41's decision. **It is
 still written here as a declaration rather than left as an omission**, for the reason the reversed
 sentence gave and which the reversal does not touch: an absent read surface and an undesigned one are
 indistinguishable from D3, and the last time that ambiguity stood a renderer invented the member it
 needed (card#8075). A reader who arrives at this table looking for the map is sent to § 8.7 by name,
-rather than left to infer that the four rows above are the whole of what a floor can fetch.
+rather than left to infer that the rows above are the whole of what a floor can fetch.
 
 Every snapshot this plane answers counts `snapshot_served`
 ([§ 7.2](#72-this-planes-own-counters-and-badges)); the refusal path is
@@ -4947,6 +4949,61 @@ apart again.
 store is down" and "one seat's derivation is 70 s behind" the same value, and the whole argument of
 [§ 2.2](#22-fail-posture-per-path) is that those two have different postures. D3 may compose a banner
 from these; the wire keeps them apart.
+
+#### 8.2.5 The headlines
+
+`GET /api/fleet/headlines` answers what the building did over the trailing 24 hours (card#15935). A window and not *today*,
+so no time zone enters it; the window's end is the `server_time` the answer carries.
+
+```json
+{ "api_version": 2, "server_time": "2026-08-23T14:45:00.000Z",
+  "window_hours": 24,
+  "turns_finished": { "total": 212, "most": { "seat_id": "pebble", "turns": 41 } },
+  "requests_answered": { "total": 4, "longest_open_ms": 1080000 } }
+```
+
+| Member | Type | Nullable | Meaning |
+|---|---|---|---|
+| `window_hours` | integer | no | the length of the window the counts are over |
+| `turns_finished.total` | integer | no | the moves of a seat from `working` to `idle` in `seat_state_transitions`, each event behind one counted once, dated by that event's `received_at`. **About** the turns that finished: a turn whose last open call the sweeper closed is counted when the sweeper reached it, under `cause: orphan_timeout`, one that ended on an API error or was interrupted leaves another state and is not counted, and most of those that ended during an outage of more than about five minutes are not counted either (below) |
+| `turns_finished.most` | object | yes | the seat with the most of them, as `seat_id` and `turns`; the lower `seat_id` of two alike; `null` when `total` is 0 |
+| `requests_answered.total` | integer | no | `attention_requests` rows resolved in the window whose `resolution` is `granted`, `denied` or `human_input`. Every other member of the column is a request that ended without a person's answer |
+| `requests_answered.longest_open_ms` | integer | yes | the greatest `waited_ms` of those rows: how long the request **stayed open**, which includes an approved command's own run time; `null` when `total` is 0 |
+
+- **It names a seat and nothing else.** No title, no descriptor, no tool and no room is in it. It is an aggregate of what the
+  same signed-in reader can already read seat by seat on the timeline.
+- **A retired seat's rows are left out**, by the one read filter ([§ 4.10](#410-retirement-is-a-rendered-state)).
+- **It stores nothing**: a query over two tables the fold keeps for 14 days ([§ 6.7](#67-retention-and-purge)), each ranged on
+  its own `ix_purge`. `resolved_at` is the seat's clock, as the reporter sent it, so a seat whose clock is wrong puts its
+  answers in the wrong hours.
+- **A turn is dated by when this server received its end**, not by the row's `at`. The table records what the fold did: a
+  rebuild ([§ 6.6](#66-rebuild-from-the-log)) keeps the rows already there and adds one, at the instant it runs, for each turn
+  it replays, so a count by `at` would repeat them all as today's. Turns received while the fold was stopped count from their
+  receipt, not from when it caught up. A row with no event, one the sweeper wrote, is dated by its `at`.
+- **Most turns that ended during an outage of more than about five minutes are not counted.** A turn is counted only where
+  the fold moves its seat from `working` to `idle`, and a seat renders those two only while its link is `live`
+  ([§ 4.2](#42-render-precedence)). A reporter that reaches this server again puts a heartbeat ahead of the events it
+  saved, and where the oldest of them is more than 300 s old that heartbeat makes the seat `catching_up`
+  ([§ 4.5](#45-link-states)) until a later one reports a younger backlog or none. The turns folded in between write no such
+  row. A request the reporter had already built when the outage began is resent first, as it was built, so the few turns in
+  it can still count. A backlog whose oldest event is 300 s old or less leaves the seat `live`, and its turns count from
+  their receipt.
+- **A rebuild can add turns to the count.** The replay reopens a call the sweeper had closed. Where the call's real end was
+  received later, the replay can turn that end into a move from `working` to `idle` of its own, dated by its receipt, and the
+  sweeper's row stays beside it: up to one turn more for each such call, and none more for it at a second rebuild. Where no
+  end was ever received, the call stays open until the next sweep closes it again, which can add one such row, and with it
+  one turn, at each rebuild.
+- **`mezzanine:rebuild --since=<time>` can lower `requests_answered`.** It deletes all of the seat's `attention_requests`
+  rows and replays only the events received at or after that time, so a request asked before it is no longer counted, even
+  one answered after it. `total` stays lower, and `longest_open_ms` can be, until those answers would have left the window
+  or a rebuild without `--since` replays them. `turns_finished` loses nothing: the transition rows are kept.
+- **Measured on a live store of 16 seats** (2026-12-29, MariaDB 11.8): the transitions range read 3,987 of 47,831 rows and
+  answered in 8.6 ms, the median of 21 runs on a loaded host (44.7 ms the slowest); the requests range answered in under 1 ms.
+  Each turn in the range costs one read of its event by primary key, so the time grows with the rows a rebuild adds: over all
+  14 days of every seat, which is what the range holds for a day after every seat is rebuilt, it answered in 1.5 s (1.6 s the
+  slowest).
+- A store that cannot be read is `503 fleet_unavailable`, as every read here is ([§ 2.2](#22-fail-posture-per-path)), and never
+  a day with nothing in it.
 
 ### 8.3 The WebSocket delta feed
 
@@ -5975,7 +6032,7 @@ greater, deltas were lost: the client **re-syncs that one seat** via
 equal, the delta is a duplicate or a straggler and is discarded.
 
 **`feed_gap_detected` is counted by the server, from that parameter, and the parameter exists because
-nothing else can carry the report.** The read plane is four `GET`s and a server→client feed; there is
+nothing else can carry the report.** The read plane is `GET`s and a server→client feed; there is
 no client→server channel on this surface and this document does not add one, because a report endpoint
 would be a write surface with its own authorization, rate limit and abuse story for one integer — and
 since card#9287 the transport itself is one-way by construction, an `EventSource` having no send, so
@@ -6329,6 +6386,7 @@ CSPRNG, SHA-256 at rest, a greppable prefix — and cites it rather than re-deri
 | REST from a machine consumer | **`Authorization: Bearer mzr_<43 base64url chars>`** | scope `fleet_read`, read-only. **Never valid on the ingest**, and an `mzn_` ingest token is never valid here: distinct prefixes, distinct tables, and a token presented on the wrong surface is `401`, counting `token_wrong_surface`, and an operator alert |
 | the stream, from a machine consumer | **not supported** | refused by operator ruling, 2026-09-13 ([§ 14](#14-open-questions-for-the-review-loop) item 15); the reason it was first refused is gone — see below |
 | the seat timeline — **every route that serves one**: `GET /api/fleet/seats/{seat_id}/timeline` ([§ 8.2](#82-rest)) | **Laravel session + MFA only** | an `mzr_` token presented to it is refused `401`. ⚠ The rule is enforced **by route name** (`App\Http\Middleware\FleetReadGate::SESSION_ONLY_ROUTES`), so a timeline route under a new name is open to a machine token until it is listed, and `TheSeatRoutesAddressASeatByItsIdTest` presents a token to every route whose action is the timeline, selected from the route table rather than by name. Closing routes by default — an attribute the gate reads instead of a list — is a hardening named here and not built |
+| the headlines — `GET /api/fleet/headlines` ([§ 8.2.5](#825-the-headlines)) | **Laravel session + MFA only** | refused to an `mzr_` token exactly as the timeline is, by the same list: the lobby is its one reader |
 | the building surface — `GET /api/building` and `GET /api/building/rooms/{install_id}/map` ([§ 8.7](#87-the-building-surface--the-layout-the-room-maps-and-the-message-that-says-one-changed)) | **Laravel session + MFA only** | browser-only, like the timeline: an `mzr_` token presented to it is refused `401` exactly as the timeline refuses one, and it is **not** `token_wrong_surface` — the token is on the read side, on a route the read side reserves for a session. The map is furniture and would be harmless in a machine's hands; what refusing buys is one fewer surface with a compatibility window, which is [§ 8.1](#81-two-surfaces-two-compatibility-postures)'s reason for its posture |
 | the long-term stats — `GET /api/stats/series` and `GET /api/stats/agents` ([`plan-16028-stats.md § 9`](plan-16028-stats.md#9-the-read-api-card16028)) | **Laravel session + MFA only** | the stream's stack, so a token of either kind is refused `401` and is not read as a credential. Every signed-in account reads them, at 240 requests a minute; who a retired agent was is an operator's only |
 

@@ -792,10 +792,10 @@ class FeedSurfaceTest extends FeedTestCase
         }
     }
 
-    /** § 8.2's four endpoints exist, are named, and carry the gate. */
-    public function test_the_four_rest_endpoints_are_registered_behind_the_read_gate(): void
+    /** § 8.2's endpoints exist, are named, and carry the gate. */
+    public function test_the_rest_endpoints_are_registered_behind_the_read_gate(): void
     {
-        foreach (['fleet.snapshot', 'fleet.health', 'fleet.seat_by_id', 'fleet.seat_timeline'] as $name) {
+        foreach (['fleet.snapshot', 'fleet.health', 'fleet.seat_by_id', 'fleet.seat_timeline', 'fleet.headlines'] as $name) {
             $route = Route::getRoutes()->getByName($name);
 
             $this->assertNotNull($route, 'route '.$name.' is not registered');

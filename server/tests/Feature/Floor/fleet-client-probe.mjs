@@ -269,6 +269,7 @@ const { startFloorScreen } = await import(pathToFileURL(join(dir, '..', 'floor',
 const { statusStrip } = await import(pathToFileURL(join(dir, '..', 'floor', 'status-strip.js')).href);
 const { failureRender } = await import(pathToFileURL(join(dir, 'failure-render.js')).href);
 const { startLobbyScreen } = await import(pathToFileURL(join(dir, '..', 'lobby', 'lobby-screen.js')).href);
+const { LAST_DAY_PATH } = await import(pathToFileURL(join(dir, '..', 'lobby', 'last-day.js')).href);
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..');
 const furniture = await import(pathToFileURL(join(repoRoot, 'resources', 'floor', 'furniture-box.js')).href);
@@ -396,7 +397,7 @@ async function replay(scenario) {
     // screen did with the answer.
     // The asset route's requests (Appendix B row 14's tilesets) are awaited inside the render too,
     // so they take the building's transport for the building's reason.
-    const microtask = (path) => path.startsWith('/api/building') || path.startsWith('/art/');
+    const microtask = (path) => path.startsWith('/api/building') || path.startsWith('/art/') || path === LAST_DAY_PATH;
     const buildingPaths = Object.fromEntries(Object.entries(scenario.http ?? {})
         .filter(([path]) => microtask(path)));
     const fleetPaths = Object.fromEntries(Object.entries(scenario.http ?? {})
@@ -431,7 +432,8 @@ async function replay(scenario) {
         clock: () => now,
         again,
     });
-    const buildingHttp = scriptedFetch(buildingPaths, { again });
+    // A lobby asks for the last 24 hours on its own five minutes; a scenario that scripts no answer means none to report.
+    const buildingHttp = scriptedFetch({ [LAST_DAY_PATH]: [{ status: 503, body: {}, times: Infinity }], ...buildingPaths }, { again });
 
     const streams = [];
 

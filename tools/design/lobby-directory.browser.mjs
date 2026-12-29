@@ -37,7 +37,7 @@
 //   **touch** (every run) — the COMPUTED `touch-action` of the surface, `none` with the line on the board; and of the surface
 //   otherwise and of the list always, neither `none` nor `pan-y` (each refused by name) and allowing the browser's pinch-zoom.
 //   Synthetic pointers bypass `touch-action`, so this reads the property, never a finger.
-//   **notices** (drawn runs) — five notes stand where this tool derives on its own that they must (`owedNotices()`): on the
+//   **notices** (drawn runs) — six notes stand where this tool derives on its own that they must (`owedNotices()`): on the
 //   notice board's rectangle under the camera, their text at its share, all inside the face; or under the room and unscaled. A
 //   note is cut only on the board, and only in the run whose names are the longest an agent and a floor may have.
 //   **tap** (drawn runs) — every plaque link's box is at least 24 × 24 CSS px (WCAG 2.2 SC 2.5.8).
@@ -100,9 +100,10 @@ const PLANTS = {
   'touch (touch-action: none on the list)': { check: 'touch', edits: css('.lobby .lobby-plaques {', '.lobby .lobby-plaques {\n    touch-action: none;') },
   'touch (pan-y on the surface off the board)': { check: 'touch', edits: js("anyOnBoard ? 'none' : 'auto'", "anyOnBoard ? 'none' : 'pan-y'") },
   "touch (the board's surface left to the browser)": { check: 'touch', edits: js("anyOnBoard ? 'none' : 'auto'", "'auto'") },
-  'notices (held to the line\'s bound)': { check: 'notices', edits: js('NOTICE_FACE = Object.freeze({ w: 16, h: 23 })', 'NOTICE_FACE = BOARD_FACE') },
-  'notices (five long notes taller than the board)': { check: 'notices', edits: css('    -webkit-line-clamp: 3;\n    overflow: hidden;', '    overflow: visible;') },
+  'notices (held to the line\'s bound)': { check: 'notices', edits: js('NOTICE_FACE = Object.freeze({ w: 16, h: 29 })', 'NOTICE_FACE = BOARD_FACE') },
+  'notices (six long notes taller than the board)': { check: 'notices', edits: css('    -webkit-line-clamp: 3;\n    overflow: hidden;', '    overflow: visible;') },
   'notices (cut at two lines)': { check: 'notices', edits: css('    -webkit-line-clamp: 3;', '    -webkit-line-clamp: 2;') },
+  'notices (the last 24 hours cut at four lines)': { check: 'notices', edits: css('    -webkit-line-clamp: 5;', '    -webkit-line-clamp: 4;') },
   "tap (a link's minimum height removed)": { check: 'tap', edits: css('    min-width: 24px;\n    min-height: 24px;\n', '    min-width: 24px;\n    font-size: 14px;\n') },
   'undrawn (the placeholders in the plaque\'s ink)': { check: 'undrawn', edits: css('.lobby .lobby-directory {', '.lobby .lobby-directory {\n    color: var(--lobby-plaque-ink);') },
   'undrawn (the markup\'s data-home="flow" removed)': { check: 'undrawn', edits: [{ file: ['blade'], anchor: '<div id="lobby-line" data-home="flow">', replacement: '<div id="lobby-line">' }] },
@@ -196,12 +197,13 @@ if (answer.snapshot === null) {
   el('lobby-chips').hidden = false;
   say('lobby-reporting', summary.building_line.reporting);
   say('lobby-stamp', summary.stamp);
-  // One agent and one floor that give the board its fullest five notes, under ordinary names or the longest there may be.
+  // One agent and one floor that give the board its fullest six notes, under ordinary names or the longest there may be.
   const long = q.get('names') === 'long';
   const seat = { install_id: 'noted', seat_id: long ? 'quartermaster-'.repeat(4).slice(0, 48) : 'mezzanine-solo', link_state: 'live', blocked_since: snapshot.server_time,
     render_state: 'working', subagents_open: 12, context: { used_pct: 91.2 }, longest_open_call: { tool_name: 'Bash', started_received_at: new Date(now - 760000).toISOString() } };
   const floor = { name: long ? 'The Observatory Reading Room And '.repeat(2).slice(0, 64) : 'The Greenhouse', rooms: [{ install_id: 'noted' }] };
-  renderNoticeBoard(document, el('lobby-notices'), headlines([seat, { ...seat, seat_id: seat.seat_id.slice(0, -1) + 'z', render_state: 'blocked', context: null, longest_open_call: null }], [floor], now, { since_ms: now, turns: 127, arrived: 12, left: 11 }));
+  renderNoticeBoard(document, el('lobby-notices'), headlines([seat, { ...seat, seat_id: seat.seat_id.slice(0, -1) + 'z', render_state: 'blocked', context: null, longest_open_call: null }], [floor], now, { since_ms: now, turns: 127, arrived: 12, left: 11 },
+    { window_hours: 24, turns_finished: { total: 1204, most: { seat_id: seat.seat_id, turns: 187 } }, requests_answered: { total: 24, longest_open_ms: 40080000 } }));
   say('lobby-discrepancy', held === null ? null : discrepancyNotice(held, snapshot.fleet.seats_total));
   Object.assign(building.style, surfaceStyle(scene));
   Object.assign(layer.style, { position: 'relative', width: scene.extent.w + 'px', height: scene.extent.h + 'px', transformOrigin: '0 0' });
@@ -299,7 +301,7 @@ const READ = `(() => {
     if (e !== box && (wide || tall)) cut.push({ el: e.id ? '#' + e.id : (e.className || e.tagName), text: e.textContent.trim().replace(/\\s+/g, ' ').slice(0, 70), sw: e.scrollWidth, cw: e.clientWidth, sh: e.scrollHeight, ch: e.clientHeight });
   }
   const items = [...note.querySelectorAll('li')];
-  const at = { x: 1196, y: 208, w: 234, h: 348 };
+  const at = { x: 1196, y: 181, w: 234, h: 425 };
   const notices = { home: note.getAttribute('data-home'), inLayer: note.parentElement === layer, box: rect(note.getBoundingClientRect()), face: rect(noteFace.getBoundingClientRect()),
     expected: cam === null ? null : { l: surface.left + (at.x - cam.x) * cam.zoom, t: surface.top + (at.y - cam.y) * cam.zoom, w: at.w * cam.zoom, h: at.h * cam.zoom },
     px: items.map((li) => parseFloat(getComputedStyle(li).fontSize) * noteFace.getBoundingClientRect().width / noteFace.offsetWidth),
@@ -410,10 +412,10 @@ const owedShare = (surface) => {
   return Math.min(1, (488 * zoom) / (24 * 16), (308 * zoom) / (15 * 16));
 };
 
-/** The notices' share on the same terms, from § 12's *Notice board dock width*: 234 × 348 scene px over 16 × 23 em; `null` where they dock. */
+/** The notices' share on the same terms, from § 12's *Notice board dock width*: 234 × 425 scene px over 16 × 29 em; `null` where they dock. */
 const owedNotices = (run, surface) => {
   const zoom = Math.min(surface.w / 1440, surface.h / 772);
-  const share = Math.min(1, (234 * zoom) / (16 * 16), (348 * zoom) / (23 * 16));
+  const share = Math.min(1, (234 * zoom) / (16 * 16), (425 * zoom) / (29 * 16));
   return run.w >= 900 && share >= 0.6 ? share : null;
 };
 
@@ -439,7 +441,7 @@ function boardWrong(r) {
   ];
 }
 
-const countWrong = (n) => (n.count === 5 ? null : `${n.count} notes, not five`);
+const countWrong = (n) => (n.count === 6 ? null : `${n.count} notes, not six`);
 
 const cutWrong = (n, mayCut) => (n.cut.length > 0 && !mayCut ? `cut: ${n.cut.join(' | ')}` : null);
 

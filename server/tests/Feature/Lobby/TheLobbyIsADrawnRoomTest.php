@@ -112,7 +112,7 @@ class TheLobbyIsADrawnRoomTest extends TestCase
     public function test_red_each_defect_of_the_notices_place(): void
     {
         foreach ([
-            "the notices held to the line's bound" => ['NOTICE_FACE = Object.freeze({ w: 16, h: 23 })', 'NOTICE_FACE = BOARD_FACE'],
+            "the notices held to the line's bound" => ['NOTICE_FACE = Object.freeze({ w: 16, h: 29 })', 'NOTICE_FACE = BOARD_FACE'],
             "the notices on the line's board" => ["rect: 'notice_face'", "rect: 'board_face'"],
             'a box sent back to another place' => ['column.insertBefore(box, next);', 'column.insertBefore(box, column.firstElementChild);'],
             'a box moved on every render' => ['if (box.parentElement !== (onBoard ? layer : column)) {', 'if (true) {'],
@@ -125,7 +125,7 @@ class TheLobbyIsADrawnRoomTest extends TestCase
     /** The notes' rectangle clear of the cork's slanted edges. */
     public function test_red_a_rectangle_off_the_cork(): void
     {
-        $dir = $this->mutatedModules(['../lobby/building-scene.js', 'notice_face: Object.freeze({ x: 1196, y: 208,', 'notice_face: Object.freeze({ x: 1196, y: 190,']);
+        $dir = $this->mutatedModules(['../lobby/building-scene.js', 'notice_face: Object.freeze({ x: 1196, y: 181,', 'notice_face: Object.freeze({ x: 1196, y: 163,']);
 
         $this->assertNotSame([], $this->roomDefects($this->paint([], [], dirname($dir))['room'], dirname($dir)));
     }

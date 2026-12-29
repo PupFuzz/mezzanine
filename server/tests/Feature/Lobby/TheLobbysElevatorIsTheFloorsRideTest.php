@@ -55,7 +55,7 @@ class TheLobbysElevatorIsTheFloorsRideTest extends TestCase
     private const PHASES = ['opening', 'entering', 'inside', 'chosen', 'leaving', 'staying', 'arriving'];
 
     /** Every member a lobby frame carries, closed: a cab position or a next stop would be one more. */
-    private const FRAME = ['summary', 'room', 'camera', 'sky', 'discrepancy', 'strip', 'failure', 'event_log', 'narration', 'ride', 'scene'];
+    private const FRAME = ['summary', 'room', 'camera', 'sky', 'discrepancy', 'strip', 'failure', 'event_log', 'narration', 'last_day', 'ride', 'scene'];
 
     // ── GREEN — one control ──────────────────────────────────────────────────────────────────
 
