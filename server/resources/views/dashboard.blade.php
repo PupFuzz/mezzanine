@@ -1,5 +1,6 @@
 @extends('layouts.app')
 @section('title', 'Mezzanine')
+@section('page-class', \App\Support\WallScreen::pageClass())
 {{-- § 4.5's ride from a floor arrives here with the cab's snapshot held until the first drawn room (`layouts/app.blade.php`). --}}
 @section('document-attributes', 'data-ride-reveals')
 
