@@ -80,6 +80,7 @@ export const ANIMATION_SET = Object.freeze({
     A24: Object.freeze({ class: 'edge', animation: "laptop — an intern's laptop fades in or out over the laptop fade", reduced: 'the laptop is simply present or absent' }),
     A25: Object.freeze({ class: 'held', animation: "snack — every one to two hours, at a second seeded from the walker's key and its previous break, a character gets up from its desk or its stool, walks its routed path to the floor's snack corner, stands at the table of its own height for a seeded dwell — reaching for its break's seeded cup of coffee or donut, holding it, lifting it in turn to sip or to take a bite, and setting the cup down or finishing the donut — and walks back — a busy one with a food thought in a bubble over its head, and a return thought in it on its way back — and walks home at once, from where it stands, when a delivered change takes it out of its work or its rest; between breaks it draws nothing of its own, and the character at its desk or on its stool stands", reduced: 'no trip: the character stays at its desk or on its stool in its held pose' }),
     A26: Object.freeze({ class: 'held', animation: "restroom — every one to five hours, at a second seeded from the walker's key and its previous restroom break, a character gets up from its desk or its stool, walks its routed path to the floor's restroom door with Taking a restroom break in a bubble over its head, waits its turn beside the door, clear of the lane in front of it, if the door is held, and walks to the door once the one inside has come out and walked clear of that lane, stands at the threshold as the leaf opens, is covered as it closes — the slider's field turning occupied — stays inside for a seeded dwell, comes out as the leaf opens again, the field vacant, and walks back, the leaf closing behind it — and walks home at once, from where it is, coming out first if it is inside, when a delivered change takes it out of its work or its rest; between breaks it draws nothing of its own, and the door stands closed and vacant", reduced: 'no trip: the character stays at its desk or on its stool in its held pose, the leaf closed, the field vacant' }),
+    A27: Object.freeze({ class: 'edge', animation: 'burst — a star with a few pieces of confetti flying out from it over the desk, for the length of the finish burst, then gone', reduced: 'a still star over the desk for the same time, then gone — never held' }),
 });
 
 /**
@@ -138,6 +139,7 @@ export const FIRED_BY = Object.freeze({
     A24: 'delta',
     A25: 'desk',
     A26: 'desk',
+    A27: 'delta',
 });
 
 /**
@@ -373,6 +375,14 @@ export const emptyChair = (state) => isRenderState(state) && DESK[state]?.pose =
 /** § 7.1's *Desk* column draws a character for it — exported with `emptyChair` for the walk's side (`floor/in-flight.js`). */
 export const staffed = (state) => deskDrawsCharacter(state);
 
+/**
+ * § 6.2 A27's condition. ⛔ THE STATE ALONE IS NOT A TURN'S END: the sweeper reaches the same `working → idle` minutes later,
+ * when it closes a call left open under a clean `turn.end`, and that delta carries no activity event. So the row reads
+ * `activity` in `changed[]` beside its driver, and the event it names.
+ */
+const turnFinished = (before, after, changed) => before.render_state === 'working' && after.render_state === 'idle'
+    && changed.has('activity') && after.activity?.last_kind === 'turn.end';
+
 const DELTA_ROWS = Object.freeze([
     // A1's and A2's exclusions of A13 (§ 6.2) hold by construction rather than by a clause: `retired` is
     // neither staffed nor an empty chair, so each side's own predicate refuses it. Reading either side as
@@ -386,6 +396,7 @@ const DELTA_ROWS = Object.freeze([
     Object.freeze({ id: 'A13', changed: 'render_state', fires: retiring }),
     // card#12451: a delta that only flips an element's state gains and loses no `call_id`, so it fires A24 and never A10.
     Object.freeze({ id: 'A24', changed: 'subagents', fires: flipped }),
+    Object.freeze({ id: 'A27', changed: 'render_state', fires: turnFinished }),
 ]);
 
 /** The `changed[]` member each delta-driven row is gated on — read by the closed-set assertions. */
@@ -515,7 +526,7 @@ export class AnimationSet {
             const changed = new Set(entry.changed);
 
             for (const row of DELTA_ROWS) {
-                if (changed.has(row.changed) && row.fires(entry.before, entry.after)) {
+                if (changed.has(row.changed) && row.fires(entry.before, entry.after, changed)) {
                     this.#edge(row.id, entry.state_version, entry.install_id, entry.seat_id, at);
                 }
             }

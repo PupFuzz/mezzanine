@@ -42,6 +42,7 @@ import { bubbleLayout, headlineLines, linesUnder } from '../desk/task-bubble.js'
 import { spotsNear } from './route.js';
 import { tileRegions } from './tile-regions.js';
 import { perchPoint } from './bird.js';
+import { FINISH_BURST_FRAMES, burstPoint } from './burst.js';
 import { keyOf } from '../wire/seat-key.js';
 import { SNACK_TABLES, restroomDoor, snackCorner, tripStart } from './trips.js';
 import { WALK_PX_PER_FRAME, form, inLane, queueSpacing, slotFoot } from './walk-parts.js';
@@ -1235,6 +1236,24 @@ function buildEffects(rows, frame, anchors, previous, extent, band, reduce, char
                 to,
                 frames: motion && !reduce ? Math.max(1, Math.ceil(length / WALK_PX_PER_FRAME)) : 0,
             }));
+
+            continue;
+        }
+
+        if (id === 'A27') {
+            const desk = interns.desks.get(key);
+
+            // a seat whose turn ended and which left the floor in one render has no desk to draw over
+            if (desk !== undefined) {
+                const moving = motion && !reduce;
+
+                effects.push(Object.freeze({
+                    ...base,
+                    at: burstPoint(desk, box, character),
+                    frames: moving ? FINISH_BURST_FRAMES : 0,
+                    still_frames: moving ? 0 : FINISH_BURST_FRAMES,
+                }));
+            }
 
             continue;
         }
