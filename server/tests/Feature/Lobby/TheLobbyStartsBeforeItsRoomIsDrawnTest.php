@@ -62,7 +62,7 @@ class TheLobbyStartsBeforeItsRoomIsDrawnTest extends TestCase
         $seen = fn (?array $plant): ?string => $this->start(self::SURFACES['laptop'], ['/api/fleet/snapshot' => $this->snapshot(), '/api/building' => null],
             dir: $plant === null ? null : $this->mutatedModules($plant))['alert_seen'];
 
-        $this->assertSame('["aimla-review|2026-08-23T14:19:40.006Z","aimla-pm|stuck"]', $seen(null));
+        $this->assertSame('["aimla-review|2026-08-23T14:19:40.006Z","aimla-pm|2026-08-23T14:21:00.000Z"]', $seen(null));
         $this->assertNull($seen(['main.js', '    alert.after(attention, entries);', '']), 'CONTROL: a lobby that never tells the alert');
     }
 
@@ -89,6 +89,7 @@ class TheLobbyStartsBeforeItsRoomIsDrawnTest extends TestCase
         $run = json_decode((string) file_get_contents(__DIR__.'/../Floor/fixtures/fx-snapshot-4.json'), true)['runs']['slots'];
         $snapshot = $run['http']['/api/fleet/snapshot'][0]['body'];
         $snapshot['installs'][0]['seats'][0]['render_state'] = 'stalled';
+        $snapshot['installs'][0]['seats'][0]['stalled_since'] = '2026-08-23T14:21:00.000Z';
 
         return $snapshot;
     }
