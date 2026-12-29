@@ -72,11 +72,16 @@ class StatsReadTest extends FeedTestCase
         $ten = ['step' => '1h', 'from' => '2026-08-25T10:00:00.000Z', 'to' => '2026-08-25T11:00:00.000Z', 'measures' => 'working_ms'];
         $byKey = fn (TestResponse $r): array => array_combine($r->json('series.*.key'), $r->json('series.*.values.working_ms.0'));
 
+
+        foreach ([self::SEAT => 'owl', 'aster' => 'panda', 'zinnia' => 'fox'] as $seat => $species) {
+            DB::table('seats')->where('seat_id', $seat)->update(['species' => $species]);
+        }
+
         $this->actingAs($this->operator());
         $this->assertSame([
-            ['key' => self::SEAT, 'seat_id' => self::SEAT, 'retired' => false],
-            ['key' => 'aster', 'seat_id' => 'aster', 'retired' => true],
-            ['key' => 'zinnia', 'seat_id' => 'zinnia', 'retired' => true],
+            ['key' => self::SEAT, 'seat_id' => self::SEAT, 'retired' => false, 'species' => 'owl'],
+            ['key' => 'aster', 'seat_id' => 'aster', 'retired' => true, 'species' => 'panda'],
+            ['key' => 'zinnia', 'seat_id' => 'zinnia', 'retired' => true, 'species' => 'fox'],
         ], $this->getJson('/api/stats/agents?'.http_build_query(self::DAY))->json('agents'));
         $this->assertSame([self::SEAT => 100, 'aster' => 3, 'zinnia' => 20], $byKey($this->series(['by' => 'agent'] + $ten)));
         $this->assertSame(20, $this->series(['agents' => 'zinnia'] + $ten)->json('series.0.values.working_ms.0'));
@@ -84,8 +89,8 @@ class StatsReadTest extends FeedTestCase
         $this->actingAs($this->observer());
         $agents = $this->getJson('/api/stats/agents?'.http_build_query(self::DAY));
         $this->assertSame([
-            ['key' => '_retired', 'seat_id' => null, 'retired' => true],
-            ['key' => self::SEAT, 'seat_id' => self::SEAT, 'retired' => false],
+            ['key' => '_retired', 'seat_id' => null, 'retired' => true, 'species' => null],
+            ['key' => self::SEAT, 'seat_id' => self::SEAT, 'retired' => false, 'species' => 'owl'],
         ], $agents->json('agents'));
         $byAgent = $this->series(['by' => 'agent'] + $ten);
         $this->assertSame(['_retired' => 23, self::SEAT => 100], $byKey($byAgent));
@@ -102,6 +107,20 @@ class StatsReadTest extends FeedTestCase
             $this->assertStringNotContainsString('zinnia', (string) $response->getContent());
             $this->assertStringNotContainsString('aster', (string) $response->getContent());
         }
+    }
+
+    public function test_an_agent_that_holds_a_retired_ones_name_has_its_own_face(): void
+    {
+        [, $old] = $this->issueToken('another', 'old-row');
+        $this->hour('2026-08-25 10:00:00', ['working_ms' => 1]);
+        $this->hour('2026-08-25 10:00:00', ['working_ms' => 1], $old);
+        $this->retire('old-row');
+        // Rows of one id in two installs, as a store kept from per-install ids holds them; the retired one is the later row.
+        DB::table('seats')->where('seat_id', self::SEAT)->update(['species' => 'owl']);
+        DB::table('seats')->where('seat_id', 'old-row')->update(['seat_id' => self::SEAT, 'species' => 'fox']);
+
+        $this->assertSame([['key' => self::SEAT, 'seat_id' => self::SEAT, 'retired' => false, 'species' => 'owl']],
+            $this->actingAs($this->operator())->getJson('/api/stats/agents?'.http_build_query(self::DAY))->json('agents'));
     }
 
     // ── the sums ─────────────────────────────────────────────────────────────────────────────

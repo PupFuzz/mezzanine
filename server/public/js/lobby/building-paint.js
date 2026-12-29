@@ -27,32 +27,11 @@
  * it is built once; the sky steps on a heartbeat.
  */
 
+import { svgShape } from '../wire/svg-shape.js';
 import { CAB_STYLE, ELEVATOR_NAME, LANDING, clippedTo, drawCabInterior, rideLeaves } from '../floor/cab-paint.js';
 import { lobbyScene, roomArt, windowArt } from './building-scene.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
-
-/**
- * One of `building-scene.js`'s shapes as an SVG element — its attributes and its text, or the shapes it holds (a paint
- * server: `<defs>`, a gradient, its stops), deciding nothing.
- */
-export function svgShape(doc, { el, attrs, text, children }) {
-    const node = doc.createElementNS(SVG_NS, el);
-
-    for (const [name, value] of Object.entries(attrs)) {
-        node.setAttribute(name, String(value));
-    }
-
-    if (text !== undefined) {
-        node.textContent = text;
-    }
-
-    if (children !== undefined) {
-        node.append(...children.map((child) => svgShape(doc, child)));
-    }
-
-    return node;
-}
 
 /**
  * The room's drawing — one `<svg>` the size of the room, in the camera's layer — built once: the room's scenery

@@ -1,0 +1,299 @@
+<?php
+
+namespace Tests\Feature\Stats;
+
+use App\Stats\SeriesQuery;
+use Tests\Feature\Support\DrivesAShippedClientModule;
+use Tests\TestCase;
+
+/**
+ * What the Stats page makes of an answer and of an address — `public/js/stats/stats-model.js`, `stats-scale.js` and the
+ * shapes `stats-view.js` draws (`docs/design/plan-16028-stats.md` §§ 5.4, 9.2, 10).
+ */
+class TheStatsModelTest extends TestCase
+{
+    use AnswersAsTheSeriesRead;
+    use DrivesAShippedClientModule;
+
+    /** 2026-12-29T14:20:00Z, a Tuesday. */
+    private const NOW = 1_798_554_000_000;
+
+    private string $zone = 'UTC';
+
+    protected function moduleDir(): string
+    {
+        return $this->jsRoot().'/stats';
+    }
+
+    protected function probeScript(): string
+    {
+        return __DIR__.'/stats-probe.mjs';
+    }
+
+    protected function probeZone(): ?string
+    {
+        return $this->zone;
+    }
+
+    // ── what an answer means ─────────────────────────────────────────────────────────────────
+
+    public function test_an_average_is_the_sum_over_the_time_collected_and_nothing_collected_is_no_figure(): void
+    {
+        $buckets = $this->chart()['buckets'];
+
+        $this->assertSame([3, 2, 4, null, 0, 4, null], array_column($buckets, 'working'));
+        $this->assertSame([6, 0, 2, null, 0, 8, null], array_column($buckets, 'helpers'));
+        $this->assertSame([5, 2, 4, null, 0, 4, null], array_column($buckets, 'worked'));
+        $this->assertSame([
+            null, null, 'part of this period was not collected', 'not collected', 'no agent was reporting', 'so far', 'not collected yet',
+        ], array_column($buckets, 'note'));
+
+        $wrong = $this->chart(modules: $this->mutatedModules(['stats-model.js', 'values.working_ms[i] / given.collected_ms', 'values.working_ms[i] / given.ms']));
+        $this->assertNotSame(array_column($buckets, 'working'), array_column($wrong['buckets'], 'working'), 'CONTROL: dividing by the bucket\'s length went unseen');
+    }
+
+    public function test_on_the_second_of_a_month_the_month_is_its_two_days(): void
+    {
+        $two = 2 * 24 * self::HOUR_MS;
+        $answer = ['step' => '1mo'] + $this->answer([['2026-12-01T00:00:00.000Z', 31 * 24 * self::HOUR_MS, $two, 3 * $two, 0, 1, $two]], '2026-12-03T00:00:00.000Z');
+        $answer['buckets'][0]['label_date'] = '2026-12-01';
+        $chart = $this->probe(['chart' => ['mainChart', $answer, ['filtered' => false]]])['chart'];
+
+        $this->assertSame([3, 'Dec 2026', 'so far'], [$chart['buckets'][0]['working'], $chart['buckets'][0]['when'], $chart['buckets'][0]['note']]);
+    }
+
+    public function test_a_day_is_named_by_the_date_the_server_gives_it(): void
+    {
+        $this->zone = 'Asia/Kolkata';
+        $answer = ['step' => '1d'] + $this->answer([['2026-12-26T18:00:00.000Z', 24 * self::HOUR_MS, 24 * self::HOUR_MS, 0, 0, 0, 1]]);
+        $answer['buckets'][0]['label_date'] = '2026-12-27';
+
+        $this->assertSame(['Sun 27 Dec 2026', '27 Dec'], array_values(array_intersect_key(
+            $this->probe(['chart' => ['mainChart', $answer, ['filtered' => false]]])['chart']['buckets'][0], ['when' => 0, 'label' => 0],
+        )), 'its first instant is still the 26th there, because a bucket begins on the hour');
+    }
+
+    public function test_an_agent_that_was_not_there_is_away(): void
+    {
+        $this->assertSame('away', $this->chart(filtered: true)['buckets'][4]['note']);
+    }
+
+    public function test_the_table_and_the_readout_say_every_bucket_drawn(): void
+    {
+        $said = fn (?string $modules = null): array => $this->probe([
+            'chart' => ['mainChart', $this->sevenHours(), ['filtered' => false]], 'rows' => ['tableRows', ['$' => 'chart']],
+        ], $modules);
+        ['chart' => $chart, 'rows' => $rows] = $said();
+
+        $this->assertSame(array_column($chart['buckets'], 'when'), array_column($rows, 'when'));
+        $this->assertSame([['3', '5', '6'], ['2', '2', '0'], ['4', '4', '2'], null, ['0', '0', '0'], ['4', '4', '8'], null], array_column($rows, 'figures'));
+        $this->assertSame('not collected', $rows[3]['note']);
+        $this->assertSame('Mon 28 Dec, 19:00 – 20:00 · 4 working on average · 4 worked · 8 helpers running · so far',
+            $this->probe(['line' => ['readoutWords', $chart['buckets'][5]]])['line']);
+
+        $wrong = $said($this->mutatedModules(['stats-model.js', 'return buckets.map((bucket) => ({', 'return buckets.slice(0, -1).map((bucket) => ({']));
+        $this->assertNotSame(array_column($wrong['chart']['buckets'], 'when'), array_column($wrong['rows'], 'when'), 'CONTROL: a table without its last bucket went unseen');
+    }
+
+    public function test_what_was_not_collected_is_a_dust_sheet_and_never_a_mark(): void
+    {
+        $drawn = function (?string $modules = null): array {
+            $shapes = $this->probe(['chart' => ['mainChart', $this->sevenHours(), ['filtered' => false]],
+                'shapes' => ['chartShapes', ['$' => 'chart'], ['width' => 748, 'height' => 238]]], $modules)['shapes'];
+            $of = fn (string $class): array => array_values(array_filter($shapes, fn (array $s): bool => ($s['attrs']['class'] ?? '') === $class));
+
+            return ['sheets' => array_map(fn (array $s): array => [$s['attrs']['x'], $s['attrs']['width']], $of('stats-sheet')),
+                'bars' => array_map(fn (array $s) => $s['attrs']['x'], $of('stats-worked')),
+                'lines' => array_map(fn (array $s): string => $s['attrs']['d'], [...$of('stats-line working'), ...$of('stats-line working partial')])];
+        };
+
+        // Seven bands of 100 px from x = 34, and a value axis of 200 px from 0 to 8.
+        $this->assertSame([
+            'sheets' => [[334, 100], [634, 100]],
+            'bars' => [37, 137, 237, 537],
+            'lines' => ['M84 137 L184 162', 'M184 162 L284 112', 'M484 212 L584 112'],
+        ], $drawn());
+
+        $wrong = $drawn($this->mutatedModules(['stats-model.js', 'working: null, helpers: null, worked: null', 'working: 0, helpers: 0, worked: 0'], ['stats-view.js', '=> buckets[i]?.absent === null', '=> buckets[i] !== undefined']));
+        $this->assertNotSame($drawn()['lines'], $wrong['lines'], 'CONTROL: a line drawn at zero through a gap went unseen');
+    }
+
+    public function test_bands_too_narrow_for_bars_are_one_stepped_outline_a_run(): void
+    {
+        $shapes = $this->probe(['chart' => ['mainChart', $this->sevenHours(), ['filtered' => false]],
+            'shapes' => ['chartShapes', ['$' => 'chart'], ['width' => 83, 'height' => 238]]])['shapes'];
+        $bars = array_column(array_column(array_filter($shapes, fn (array $s): bool => ($s['attrs']['class'] ?? '') === 'stats-worked'), 'attrs'), 'd');
+
+        $this->assertSame(['M34 212 L34 87 L39 87 L39 162 L44 162 L44 112 L49 112 L49 212Z', 'M59 212 L59 112 L64 112 L64 212Z'], $bars);
+    }
+
+    public function test_a_view_before_the_record_says_when_counting_began_and_nothing_counted_draws_nothing(): void
+    {
+        $before = $this->answer([['2026-12-01T10:00:00.000Z', self::HOUR_MS, 0, null, null, null, null]]);
+        $never = ['collected' => ['from' => null, 'through' => null, 'gaps' => [], 'held_by' => null, 'as_of' => '2026-12-28T20:00:00.000Z']] + $before;
+        $out = $this->probe(['before' => ['mainChart', $before, ['filtered' => false]], 'never' => ['mainChart', $never, ['filtered' => false]]]);
+
+        $this->assertSame('not collected — counting began Mon 14 Dec, 09:00', $out['before']['sheets'][0]['words']);
+        $this->assertSame(1_797_238_800_000, $out['before']['start']);
+        $this->assertSame(['begun' => false], $out['never']);
+        $this->assertNull($this->chart()['start']);
+    }
+
+    public function test_a_stopped_collection_is_said_in_words_with_the_time(): void
+    {
+        $line = fn (?string $heldBy, string $through, ?string $modules = null): ?array => $this->probe(['line' => ['collectionLine', [
+            'from' => '2026-12-14T09:00:00.000Z', 'through' => $through, 'held_by' => $heldBy, 'as_of' => '2026-12-28T16:15:30.000Z',
+        ]]], $modules)['line'];
+
+        $this->assertSame(['problem' => true, 'text' => 'Stats have not been collected since 14:05 (2h 10m ago). The charts stop there.'], $line('job', '2026-12-28T14:05:00.000Z'));
+        $this->assertSame(['problem' => true, 'text' => 'Stats have not been collected since Sun 27 Dec, 14:05 (26h 10m ago). The charts stop there.'], $line('job', '2026-12-27T14:05:00.000Z'));
+        $this->assertSame(['problem' => false, 'text' => 'Stats are catching up: collected through 14:05.'], $line('catching_up', '2026-12-28T14:05:00.000Z'));
+        $this->assertNull($line(null, '2026-12-28T16:05:00.000Z'));
+        $this->assertNotTrue($line('job', '2026-12-28T14:05:00.000Z', $this->mutatedModules(['stats-model.js', "heldBy === 'job'", "heldBy === 'stalled'"]))['problem'],
+            'CONTROL: a reason the server never gives went unseen');
+    }
+
+    // ── whose ────────────────────────────────────────────────────────────────────────────────
+
+    public function test_the_filter_names_each_agent_and_never_loses_a_choice(): void
+    {
+        $listed = [['key' => '_retired', 'seat_id' => null, 'retired' => true, 'species' => null],
+            ['key' => 'pip', 'seat_id' => 'pip', 'retired' => false, 'species' => 'owl'], ['key' => 'quill', 'seat_id' => 'quill', 'retired' => true, 'species' => 'fox']];
+        $out = $this->probe([
+            'all' => ['filterRows', $listed, null, (object) []],
+            'words' => ['filterWords', ['$' => 'all'], null],
+            'less' => ['chosenAfter', ['$' => 'all'], 'pip', false],
+            'some' => ['filterRows', $listed, ['_retired', 'quill'], (object) []],
+            'some_words' => ['filterWords', ['$' => 'some'], ['_retired', 'quill']],
+            'again' => ['chosenAfter', ['$' => 'some'], 'pip', true],
+            'one' => ['chosenAfter', ['$' => 'some'], 'quill', false],
+        ]);
+
+        $this->assertSame(['a retired agent', 'pip', 'quill — retired'], array_column($out['all'], 'name'));
+        $this->assertSame(['Agents: all 3', 'Agents: 2 of 3'], [$out['words'], $out['some_words']]);
+        $this->assertSame([['_retired', 'quill'], null, ['_retired']], [$out['less'], $out['again'], $out['one']], 'every agent ticked is no filter at all');
+    }
+
+    // ── which stretch of time ────────────────────────────────────────────────────────────────
+
+    public function test_the_page_opens_on_the_last_day_by_the_hour_and_an_address_is_read_back_as_written(): void
+    {
+        $out = $this->probe([
+            'first' => ['viewOf', '', self::NOW],
+            'address' => ['searchOf', ['$' => 'first']],
+            'again' => ['viewOf', '?step=1h&from=2026-12-28T15:00:00.000Z&to=2026-12-29T15:00:00.000Z', self::NOW + 9 * self::HOUR_MS],
+            'none' => ['viewOf', '?step=1d&from=2026-12-01T00:00:00.000Z&to=2026-12-20T00:00:00.000Z&agents=', self::NOW],
+            'two' => ['viewOf', '?agents=pip,quill', self::NOW],
+            'backwards' => ['viewOf', '?step=1h&from=2026-12-02T00:00:00.000Z&to=2026-12-01T00:00:00.000Z', self::NOW],
+            'nonsense' => ['viewOf', '?step=2h&from=x&to=y', self::NOW],
+            'to_come' => ['viewOf', '?step=1h&from=2027-12-02T00:00:00.000Z&to=2027-12-03T00:00:00.000Z', self::NOW],
+        ]);
+
+        $this->assertSame('?step=1h&from=2026-12-28T15:00:00.000Z&to=2026-12-29T15:00:00.000Z', $out['address']);
+        $this->assertSame($out['first'], $out['again'], 'a reload hours later is the same picture');
+        $this->assertSame([[], ['pip', 'quill']], [$out['none']['agents'], $out['two']['agents']]);
+
+        foreach (['backwards', 'nonsense', 'to_come'] as $unreadable) {
+            $this->assertSame($out['first'], $out[$unreadable], $unreadable);
+        }
+    }
+
+    public function test_a_step_keeps_the_middle_of_the_view_and_shows_what_that_step_can(): void
+    {
+        $day = 24 * self::HOUR_MS;
+        $end = 1_798_556_400_000;
+        $old = ['step' => '1d', 'from' => $end - 200 * $day, 'to' => $end - 100 * $day, 'agents' => ['pip']];
+        $moved = fn (?string $modules = null): array => $this->probe(['view' => ['stepView', $old, '1h', self::NOW]], $modules)['view'];
+        $finer = $moved();
+
+        $this->assertSame([300 * self::HOUR_MS, $end - 150 * $day, ['pip']], [$finer['to'] - $finer['from'], ($finer['from'] + $finer['to']) / 2, $finer['agents']]);
+
+        $late = ['step' => '1h', 'from' => $end - $day, 'to' => $end, 'agents' => null];
+        $out = $this->probe([
+            'coarser' => ['stepView', $late, '1d', self::NOW],
+            'months' => ['stepView', ['from' => $end - 9000 * $day] + $late, '1mo', self::NOW],
+            'earlier' => ['movedView', $late, -1, self::NOW],
+            'later' => ['movedView', $late, 1, self::NOW],
+        ]);
+        $this->assertSame([24 * $day, $end], [$out['coarser']['to'] - $out['coarser']['from'], $out['coarser']['to']], 'no view runs past the present');
+        $this->assertSame(3652 * $day, $out['months']['to'] - $out['months']['from'], 'nor past what one request may ask for');
+        $this->assertSame([$end - 2 * $day, $end - $day], [$out['earlier']['from'], $out['earlier']['to']]);
+        $this->assertSame($late, $out['later']);
+
+        $wrong = $moved($this->mutatedModules(['stats-scale.js', '((from + to) / 2 + length / 2)', '(to)']));
+        $this->assertNotSame($finer, $wrong, 'CONTROL: a step that keeps the end instead of the middle went unseen');
+    }
+
+    public function test_a_range_shortcut_keeps_the_step_while_its_bars_can_be_read(): void
+    {
+        $view = fn (string $step): array => ['step' => $step, 'agents' => null];
+        $calls = [];
+
+        foreach (['24h' => ['5m', '1h', '1d'], '7d' => ['5m', '1h', '1d'], '30d' => ['1h', '1d', '1w'], '12mo' => ['1h', '1d', '1w', '1mo']] as $range => $steps) {
+            foreach ($steps as $step) {
+                $calls["{$range} from {$step}"] = ['rangeView', $view($step), $range, self::NOW];
+            }
+        }
+
+        $this->assertSame([
+            '24h from 5m' => '5m', '24h from 1h' => '1h', '24h from 1d' => '1h', '7d from 5m' => '1h', '7d from 1h' => '1h', '7d from 1d' => '1d',
+            '30d from 1h' => '1d', '30d from 1d' => '1d', '30d from 1w' => '1d', '12mo from 1h' => '1w', '12mo from 1d' => '1w', '12mo from 1w' => '1w', '12mo from 1mo' => '1mo',
+        ], array_map(fn (array $answer): string => $answer['step'], $this->probe($calls)));
+    }
+
+    public function test_the_steps_and_their_longest_ranges_are_the_servers(): void
+    {
+        $steps = $this->probe(['steps' => ['STEPS']])['steps'];
+        $shortest = [];
+
+        foreach (SeriesQuery::LONGEST as $step => $length) {
+            $days = array_map(fn (int $year): int => (new \DateTimeImmutable("{$year}-03-01"))->diff((new \DateTimeImmutable("{$year}-03-01"))->modify('+'.$length))->days, range(2024, 2034));
+            $shortest[$step] = min($days);
+        }
+
+        $this->assertSame($shortest, array_combine(array_column($steps, 'key'), array_column($steps, 'longest')));
+        $this->assertSame(['1h', '1d', null], array_values($this->probe([
+            'day' => ['coarserStep', ['step' => '5m', 'from' => 0, 'to' => 24 * self::HOUR_MS]],
+            'half a year' => ['coarserStep', ['step' => '5m', 'from' => 0, 'to' => 180 * 24 * self::HOUR_MS]],
+            'none' => ['coarserStep', ['step' => '1mo', 'from' => 0, 'to' => self::HOUR_MS]],
+        ])));
+    }
+
+    public function test_the_value_axis_is_whole_round_numbers_over_the_most_drawn(): void
+    {
+        $this->assertSame([[0, 1], [0, 1], [0, 2, 4, 6, 8], [0, 5, 10, 15], [0, 50, 100, 150, 200, 250]], array_values($this->probe([
+            'none' => ['valueTicks', 0], 'under one' => ['valueTicks', 0.4], 'seven' => ['valueTicks', 7.2], 'eleven' => ['valueTicks', 11], 'many' => ['valueTicks', 250],
+        ])));
+    }
+
+    public function test_time_labels_stand_on_the_viewers_round_hours_in_a_half_hour_zone_too(): void
+    {
+        $this->zone = 'Asia/Kolkata';
+        // 24 hours from 18:30 there.
+        $hours = array_map(fn (int $i): array => [gmdate('Y-m-d\TH:i:s.000\Z', 1_798_376_400 + 3600 * $i), self::HOUR_MS, self::HOUR_MS, 0, 0, 0, 1], range(0, 23));
+        ['chart' => $chart, 'at' => $at] = $this->probe(['chart' => ['mainChart', $this->answer($hours), ['filtered' => false]], 'of' => ['tableRows', ['$' => 'chart']],
+            'at' => ['timeTicks', array_map(fn (int $i): array => ['minutes' => (18 * 60 + 30 + 60 * $i) % 1440], range(0, 23)), '1h', 5.2]]);
+
+        $this->assertSame(['18:30', '28 Dec', '06:30', '12:30'], array_map(fn (int $i): string => $chart['buckets'][$i]['label'], $at));
+    }
+
+    // ── fixtures ─────────────────────────────────────────────────────────────────────────────
+
+    /** @return array<string, mixed> `mainChart()`'s answer over seven hours */
+    private function chart(bool $filtered = false, ?string $modules = null): array
+    {
+        return $this->probe(['chart' => ['mainChart', $this->sevenHours(), ['filtered' => $filtered]]], $modules)['chart'];
+    }
+
+    /** Two whole hours, one half collected, one not, one with nobody there, the running one, and one not begun. */
+    private function sevenHours(): array
+    {
+        $h = self::HOUR_MS;
+        $at = fn (int $hour): string => "2026-12-28T{$hour}:00:00.000Z";
+
+        return $this->answer([
+            [$at(14), $h, $h, 3 * $h, 6 * $h, 5, $h], [$at(15), $h, $h, 2 * $h, 0, 2, $h], [$at(16), $h, $h / 2, 2 * $h, $h, 4, $h],
+            [$at(17), $h, 0, null, null, null, null], [$at(18), $h, $h, 0, 0, 0, 0], [$at(19), $h, $h / 4, $h, 2 * $h, 4, $h], [$at(20), $h, 0, null, null, null, null],
+        ], '2026-12-28T19:15:00.000Z');
+    }
+}

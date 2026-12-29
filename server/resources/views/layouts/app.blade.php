@@ -140,6 +140,7 @@
             @if (auth()->user()?->hasCompletedTwoFactorEnrolment())
                 <nav class="app-nav" aria-label="Mezzanine">
                     <a href="{{ route('dashboard') }}" @if (request()->routeIs('dashboard')) aria-current="page" @endif>Lobby</a>
+                    <a href="{{ route('stats') }}" @if (request()->routeIs('stats')) aria-current="page" @endif>Stats</a>
                     @yield('nav-here')
                     @can('operate')
                         <a href="{{ route('admin.index') }}" @if (request()->routeIs('admin.*')) aria-current="page" @endif>Admin</a>

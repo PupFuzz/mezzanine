@@ -42,7 +42,7 @@ class EveryPageHasTheOneHeaderTest extends TestCase
             $floor = $here === 'Floor' ? ['Floor' => ''] : [];
 
             $this->assertSame(
-                ['Lobby' => route('dashboard')] + $floor + ['Admin' => route('admin.index')],
+                ['Lobby' => route('dashboard'), 'Stats' => route('stats')] + $floor + ['Admin' => route('admin.index')],
                 $header['nav'],
                 "{$uri}: the nav",
             );
@@ -54,7 +54,7 @@ class EveryPageHasTheOneHeaderTest extends TestCase
             $seen[$here ?? 'an account page'] = true;
         }
 
-        $this->assertEqualsCanonicalizing(['Lobby', 'Floor', 'Admin', 'an account page'], array_keys($seen),
+        $this->assertEqualsCanonicalizing(['Lobby', 'Stats', 'Floor', 'Admin', 'an account page'], array_keys($seen),
             'a kind of page was not walked — the route table is not being read');
     }
 
@@ -82,10 +82,11 @@ class EveryPageHasTheOneHeaderTest extends TestCase
     {
         $this->actingAs(User::factory()->twoFactorConfirmed()->observer()->create());
 
-        foreach ([route('dashboard'), route('floor', 'aimla')] as $url) {
+        foreach ([route('dashboard'), route('stats'), route('floor', 'aimla')] as $url) {
             $nav = $this->header($this->get($url)->assertOk()->getContent() ?: '')['nav'];
 
             $this->assertArrayHasKey('Lobby', $nav);
+            $this->assertArrayHasKey('Stats', $nav);
             $this->assertArrayNotHasKey('Admin', $nav, "{$url} offers an observer the console, which refuses it");
         }
     }
@@ -138,6 +139,7 @@ class EveryPageHasTheOneHeaderTest extends TestCase
     {
         return match (true) {
             $uri === 'dashboard' => 'Lobby',
+            $uri === 'stats' => 'Stats',
             str_starts_with($uri, 'floor/') => 'Floor',
             str_starts_with($uri, 'admin') => 'Admin',
             default => null,
