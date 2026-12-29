@@ -176,7 +176,7 @@ function run({ note, at_s, seats = {}, deltas = [], beats = null, until_ms, map 
     const linkDeltas = deltas.filter((m) => m.t !== 'room.map' && 'link_state' in m.patch).sort((a, b) => a.at_ms - b.at_ms);
     const linksAt = (ms) => new Map([...seeded, ...linkDeltas.filter((m) => m.at_ms < ms).map((m) => [m.seat, m.patch.link_state])]);
     for (const ms of beats ?? range(500, until_ms, 15000)) {
-        const fleet = { db: 'ok', fold: 'ok', sweep: 'ok', sweep_last_run_at: server(ms - 2000), ingest_last_receipt_at: server(ms), max_fold_lag_ms: 50, ...counts(linksAt(ms)) };
+        const fleet = { db: 'ok', fold: 'ok', sweep: 'ok', sweep_last_run_at: server(ms - 2000), stats: 'ok', stats_last_run_at: server(ms - 2000), ingest_last_receipt_at: server(ms), max_fold_lag_ms: 50, ...counts(linksAt(ms)) };
         messages.push({ at_ms: ms, envelope: { feed_version: 4, t: 'feed.heartbeat', server_time: server(ms), fleet } });
     }
     for (const m of deltas) {

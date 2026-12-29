@@ -16,7 +16,7 @@
  *
  * ⛔ THE FLEET INDICATORS ARE THE LOBBY'S, NOT A SECOND SET. § 4.2 says "the same fleet indicators
  * the lobby shows", so this reads `lobby/lobby-model.js`'s `indicators()` over the `fleet{}` the
- * protocol holds, and the sweep and ingest instants come out exactly as the lobby draws them —
+ * protocol holds, and the sweep, stats and ingest instants come out exactly as the lobby draws them —
  * labelled timestamps, which is what § 14 item 17 leaves both screens with until a wording is chosen.
  * The building's totals the floor's header carries (card#11045) are the lobby's `fleetTotals()` for the
  * same reason, never a count of the desks this page holds.
@@ -173,7 +173,7 @@ export function statusStrip(feed, fleet, options = {}) {
 }
 
 /** The readings panel's names for the indicators that carry a verdict; `components/health-line.blade.php` prints the same words. */
-export const PLAIN_LABELS = Object.freeze({ store: 'Database', derivation: 'State calculation', sweep: 'Idle-agent check' });
+export const PLAIN_LABELS = Object.freeze({ store: 'Database', derivation: 'State calculation', sweep: 'Idle-agent check', stats: 'Stats collection' });
 
 /**
  * What an indicator's value means to a reader, by the indicator's key and the wire's value (D2 § 8.2.4). *ok* needs no
@@ -187,14 +187,17 @@ const MEANINGS = {
         lagging: { tone: 'notice', id: 'fold_lagging', text: () => 'Live · state is running behind' },
     },
     sweep: {
-        stalled: { tone: 'problem', id: 'sweep_stalled', text: (fleet) => sweepStalled(clockTime(fleet.sweep_last_run_at)) },
+        stalled: { tone: 'problem', id: 'sweep_stalled', text: (fleet) => `The idle-agent check has stopped${lastRun(clockTime(fleet.sweep_last_run_at))}. An agent that has died may still be shown as working.` },
+    },
+    stats: {
+        stalled: { tone: 'problem', id: 'stats_stalled', text: (fleet) => `Stats collection has stopped${lastRun(clockTime(fleet.stats_last_run_at))}. No history has been recorded since, and old reports are being kept until it resumes.` },
+        not_started: { tone: 'notice', id: 'stats_not_started', text: () => 'Live · stats collection has not started' },
     },
 };
 
-function sweepStalled(lastRun) {
-    const when = lastRun === null ? '' : ` (last run ${lastRun})`;
-
-    return `The idle-agent check has stopped${when}. An agent that has died may still be shown as working.`;
+/** When a check last ran, in brackets, or nothing where it never has. */
+function lastRun(at) {
+    return at === null ? '' : ` (last run ${at})`;
 }
 
 /** The verdict-carrying indicators, each `{ key, tone, id, text }`; `id` and `text` are `null` on an *ok* one. */
@@ -367,6 +370,7 @@ export function healthLine({ feed, fleet, strip, picture: state, last_read, disc
             store: feed.store === null ? 'notice' : 'problem',
             derivation: 'notice',
             sweep: 'notice',
+            stats: 'notice',
             ...Object.fromEntries(readings.map(({ key, tone }) => [key, tone])),
         },
     });
