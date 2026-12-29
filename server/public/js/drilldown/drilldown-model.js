@@ -47,6 +47,7 @@ import { isRenderState } from '../lobby/render-state.js';
 import { taskFacts } from '../wire/task.js';
 import { LABEL, UNRECOGNISED, deskModel, wasLabel } from '../desk/desk-render.js';
 import { MONITOR, MOVING, STILL, SUBAGENT_CALL, UNCONFIRMED } from '../desk/desk-list.js';
+import { stateGlyph } from '../desk/work-act.js';
 import { OPEN_CALLS, STOOL_CAP } from '../floor/desk-layout.js';
 import { AGENT_CLOCK, DETAILS, DETAILS_FAILED, cardModel, plainActivity } from './card-model.js';
 
@@ -343,10 +344,10 @@ function deskBlock(desk) {
     }
 
     return {
-        // § 7.1's Desk column as the desk draws it: the glyph, the pose, the lighting, whether the
+        // § 7.1's Desk column as the desk draws it: its state's glyph, the pose, the lighting, whether the
         // held render moves (§ 6.2's `motion`, which a lag, `config_invalid`, an unrecognised value, a
         // stilled floor and reduced motion all stop), and § 2.3 row 5's unconfirmed seat.
-        render: [desk.glyph, desk.pose, desk.lighting, desk.held?.motion === true ? MOVING : STILL, desk.unconfirmed ? UNCONFIRMED : null],
+        render: [stateGlyph(desk.glyph), desk.pose, desk.lighting, desk.held?.motion === true ? MOVING : STILL, desk.unconfirmed ? UNCONFIRMED : null],
         // § 5.1's monitor: its light, and the *this is a subagent's call* marker. Its TEXT is the
         // current action's descriptor or the label line, both already on this panel.
         monitor: `${MONITOR} ${desk.monitor.lit}`,

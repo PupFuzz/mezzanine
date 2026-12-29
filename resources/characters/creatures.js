@@ -1945,8 +1945,8 @@ function blushSvg(pen, F, op, dxExtra = 0) {
 /**
  * THE EXPRESSIONS (card#12444; FLOOR.md § 10.4's frame contract item 1) — what a POSE does to the key's own face. The key
  * keeps its eye style, its mouth and its brows for `neutral`; a pose overrides what the state must show: where the eyes
- * look (`look`, in eye units), how far the lids are down (`lid`), how wide the eyes are (`wide`), and the brows and mouth
- * it needs. `marker` is § 7.1's marker, the glyph `markerStand()` places and the z's glow lights (item 5), and `hands`
+ * look (`look`, in eye units), how far the lids are down (`lid`), how wide the eyes are (`wide`), whether a `happy` key's
+ * shut eyes open to look (`open`), and the brows and mouth it needs. `marker` is § 7.1's marker, the glyph `markerStand()` places and the z's glow lights (item 5), and `hands`
  * the pose's paws: `raised` (one paw up, the blocked seat's raised hand) or `cheeks` (both paws at the cheeks, head in
  * hands).
  */
@@ -1954,6 +1954,8 @@ export const EXPRESSIONS = Object.freeze({
   neutral: {},
   working: { look: { dx: 1.1, dy: 0.7 }, lid: 0.2, mouth: 'focus' },
   thinking: { look: { dx: -0.6, dy: -1.3 }, lid: 0.12, mouth: 'tiny', brows: 'soft' },
+  reading: { look: { dx: 0, dy: 1.1 }, lid: 0.38, mouth: 'tiny' },
+  watching: { look: { dx: 1.4, dy: 0.2 }, open: true, wide: 1.06 },
   question: { wide: 1.12, brows: 'ask', mouth: 'o', marker: '?' },
   attention: { wide: 1.18, brows: 'raised', mouth: 'call', marker: '!', hands: 'raised' },
   stalled: { lid: 0.45, brows: 'worried', mouth: 'frown', hands: 'cheeks' },
@@ -1962,10 +1964,12 @@ export const EXPRESSIONS = Object.freeze({
 export const GAZES = 8;
 /** How far a turned gaze moves the eyes' light, in eye units. */
 const GAZE_REACH = 1.2;
-/** A pose → its expression; `present` reads the glyph (one glyph, one face: the question's). */
+/** What a character at its keyboard looks at when it is not the keyboard, by glyph (FLOOR.md § 6.9). */
+const AT_WORK = Object.freeze({ reading: 'reading', watching: 'watching', asking: 'neutral' });
+/** A pose → its expression. `present` reads the glyph for the question's face, and `at-keyboard` for the face of what is done there. */
 export function expressionOf(pose, glyph) {
   switch (pose) {
-    case 'at-keyboard': return 'working';
+    case 'at-keyboard': return AT_WORK[glyph] ?? 'working';
     case 'leaning-back': return 'thinking';
     case 'raised-hand': return 'attention';
     case 'head-in-hands': return 'stalled';
