@@ -52,7 +52,7 @@ export function finerWords(step) {
  * @param {{card: Element, when: Element, words: Element, agents: Element, finer: Element, shut: Element}} el
  * @param {{ask: function(object): Promise<object>, rows: function(Array<string>): Array<object>, picture: function(object): ?string,
  *          choose: function(string): void, finer: function(object): void, shut: function(): void}} page `ask(bucket)` reads one bucket by
- *        agent; `rows(keys)` the agents in view and those keys; `shut` is told when the reader closes the card
+ *        agent; `rows(keys)` the agents in view and those keys; `shut` is told when the card shuts with the keyboard on it
  */
 export function drillCard(el, page) {
     const doc = el.card.ownerDocument;
@@ -87,21 +87,22 @@ export function drillCard(el, page) {
     }
 
     function shut() {
+        // Asked before it is hidden, which takes the keyboard off anything in it.
+        const inside = el.card.contains(doc.activeElement);
+
         open = null;
         el.card.hidden = true;
+
+        if (inside) {
+            page.shut();
+        }
     }
 
-    /** The reader's own closing of it, which gives the keyboard back to the chart. */
-    function leave() {
-        shut();
-        page.shut();
-    }
-
-    el.shut.addEventListener('click', leave);
+    el.shut.addEventListener('click', shut);
     el.finer.addEventListener('click', () => page.finer(open));
     el.card.addEventListener('keydown', (event) => {
         if (event.key === 'Escape') {
-            leave();
+            shut();
         }
     });
 

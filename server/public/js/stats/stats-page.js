@@ -36,6 +36,7 @@ const NARROW = '(max-width: 699.98px)';
 const KEEPER = { id: 'records-room', species: 'owl' };
 
 const LOADING = 'Fetching the ledgers…';
+const UNREAD = 'Not fetched yet.';
 const EMPTY = 'Nothing counted yet. Counting starts when this server\'s stats job first runs.';
 
 /**
@@ -109,7 +110,7 @@ function choices(doc, box, options, press) {
  * The card the chart stands in: the drawing, its readout and its table, and what stands there instead while there is
  * nothing to draw. Given an answer it paints it; given trouble it dims what it last drew and says what is wrong.
  * `card` is the drill-down: `open(bucket, x, band)` is told of a bar pressed, how far across the plot its middle stands and how
- * wide it is, and while it `isOpen()` its bar stays the one read out.
+ * wide it is, and while it `isOpen()` its bar stays the one ringed and read out, whatever a pointer crosses.
  */
 function chartCard(doc, window, el, card) {
     const svg = el('chart');
@@ -129,9 +130,11 @@ function chartCard(doc, window, el, card) {
 
     function readOut() {
         const [at, bucket] = [place(), told()];
+        // A window past every bucket held is one bare sheet, which has words while a read is out for it.
+        const without = () => (chart.sheets[0].words === '' ? UNREAD : LOADING);
 
         painter.mark(at === -1 ? null : at);
-        sayIn(el('readout'), bucket === undefined ? LOADING : readoutWords(bucket));
+        sayIn(el('readout'), bucket === undefined ? without() : readoutWords(bucket));
     }
 
     function draw() {
@@ -154,6 +157,11 @@ function chartCard(doc, window, el, card) {
 
     function open(bucket) {
         if (bucket !== undefined) {
+            if (card.isOpen()) {
+                // The press on this bar was kept from the readout, which was the open one's.
+                point(bucket.start);
+            }
+
             card.open(bucket, painter.middle(chart.buckets.indexOf(bucket)), painter.middle(1) - painter.middle(0));
         }
     }
@@ -184,7 +192,13 @@ function chartCard(doc, window, el, card) {
         painter,
         point,
         told,
-        open: () => open(told()),
+        /** Opens the bar the readout tells. */
+        open() {
+            const bucket = told();
+
+            point(bucket.start);
+            open(bucket);
+        },
         focus: () => svg.focus({ preventScroll: true }),
         /** The chart while it is being moved: the drawing and its readout alone. */
         slide(next) {
@@ -320,6 +334,11 @@ export function startStatsPage(doc, window) {
     /** The view whose answer is on its way, or `null`. */
     let pending = null;
     let [range, whole, address] = [null, null, null];
+    /**
+     * The view every chart of the page is painted from, and the address its window comes to rest at, which names whole buckets
+     * where the view need not. `null` while what shows is not all of one view.
+     */
+    let painted = null;
 
     function collection(line) {
         sayIn(el('problem'), line?.problem ? line.text : null);
@@ -334,6 +353,13 @@ export function startStatsPage(doc, window) {
 
             const trouble = troubleOf(answer, view, go, () => load(view), window);
 
+            painted = null;
+
+            if (time.holding() !== null) {
+                // A stretch of it that was to come with this answer is on its way no more.
+                card.slide(time.chart());
+            }
+
             card.trouble(trouble);
             others[trouble.blank ? 'hide' : 'dim']();
 
@@ -342,6 +368,7 @@ export function startStatsPage(doc, window) {
 
         const { collected } = answer.body;
 
+        drill.shut();
         collection(collectionLine(collected));
 
         if (collected.from === null) {
@@ -359,6 +386,7 @@ export function startStatsPage(doc, window) {
 
     /** A view at rest: its chart, and the other charts from the same buckets. */
     function paint(view, chart, answer) {
+        painted = { view, rest: searchOf(time.view()) };
         card.paint(chart, chart.start === null ? [] : [['go to the start', () => go(viewFrom(view, chart.start, window.Date.now()))]]);
         others.paint(chart, answer, view);
     }
@@ -387,29 +415,41 @@ export function startStatsPage(doc, window) {
     }
 
     /** A step of a pan or a zoom. It takes the place of an answer still on its way. */
-    function moved(chart, { from, to }) {
-        const { step, agents } = time.holding();
-
+    function moved(chart, span) {
         [asked, pending] = [asked + 1, null];
         drill.shut();
         card.slide(chart);
-        strip.show({ from, to });
-        control.show({ step, agents, from, to: Math.min(to, presentEnd(step, window.Date.now())) });
+        strip.show(span);
+        control.show(time.view());
     }
 
-    /** The view a pan or a zoom ended at, and the held buckets it covers: read only where not all of it is held. */
-    function settled(view, chart, answer) {
+    /**
+     * The view a pan or a zoom ended at, and the held buckets it covers: read only where not all of it is held. One that ends
+     * where it began leaves the page as it was painted, and only the main chart, which followed the hand, is drawn again.
+     */
+    function settled(rest, chart, answer) {
+        const still = answer !== null && painted?.rest === searchOf(rest);
+        const view = still ? painted.view : rest;
+
         write(view);
         control.show(view);
         filter.show(view);
         strip.show(time.range());
 
-        if (chart === null) {
+        if (answer === null) {
+            card.slide(chart);
             load(view);
+
+            return;
+        }
+
+        if (still) {
+            card.slide(chart);
         } else {
             paint(view, chart, answer);
-            loadAgents(requestsOf(view, zone).agents);
         }
+
+        loadAgents(requestsOf(view, zone).agents);
     }
 
     function openBucket(bucket, x, band) {
@@ -485,8 +525,14 @@ export function startStatsPage(doc, window) {
         const [first, last] = time.ends();
         const at = Math.min(last, Math.max(first, number));
 
-        card.point(time.timeAt(at));
+        ring(time.timeAt(at));
         time.reach(at);
+    }
+
+    /** The keyboard's bucket is this one, and no longer the one a card is open on. */
+    function ring(start) {
+        drill.shut();
+        card.point(start);
     }
 
     /** The keyboard's bucket, by number. */
@@ -506,7 +552,7 @@ export function startStatsPage(doc, window) {
 
                 const { first } = time.window();
 
-                card.point(time.timeAt(Math.min(first + count - 1, Math.max(first, at + by * count))));
+                ring(time.timeAt(Math.min(first + count - 1, Math.max(first, at + by * count))));
             },
             zoom(factor) {
                 const { first, count } = time.window();
@@ -514,13 +560,22 @@ export function startStatsPage(doc, window) {
                 time.zoom((pointedAt() + 0.5 - first) / count, factor);
             },
             end: (which) => pointAt(time.ends()[which]),
-            open: card.open,
+            open() {
+                // A move still under way ends here, so that the card is put beside a bar at rest.
+                time.released();
+                card.open();
+            },
             shut: drill.shut,
         });
         stripGestures(el('overview'), { movable, span: time.range, timeAt: strip.timeAt, moveTo: time.panTo });
 
         for (const svg of [el('chart'), el('overview')]) {
-            svg.addEventListener('pointerdown', ({ pointerId }) => fingers.add(pointerId));
+            svg.addEventListener('pointerdown', ({ pointerId, button }) => {
+                // Only the button that drags: the menu another one opens can keep the event that would end its press.
+                if (button === 0) {
+                    fingers.add(pointerId);
+                }
+            });
         }
 
         for (const type of ['pointerup', 'pointercancel']) {

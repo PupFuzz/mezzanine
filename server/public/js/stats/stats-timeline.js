@@ -22,9 +22,9 @@ const FETCHING = 'fetching…';
 
 /**
  * @param {Window} window
- * @param {{series: function(object): Promise<{body: ?object}>, moved: function(object, object): void, settled: function(object, ?object, ?object): void,
+ * @param {{series: function(object): Promise<{body: ?object}>, moved: function(object, object): void, settled: function(object, object, ?object): void,
  *          offer: function(?string): void, pressed: function(): boolean}} page `series(view)` asks for a view's buckets; `moved(chart, range)` is told of every
- *        step of a move; `settled(view, chart, answer)` of the view it ends at, `answer` being its own buckets, with `null` for both where not all of it is held;
+ *        step of a move; `settled(view, chart, answer)` of the view it ends at, `answer` being its own buckets, or `null` where not all of it is held and the page reads it;
  *        `offer(step)` of the step to offer at the end of a zoom; `pressed()` whether a finger or a button is still down on it
  */
 export function timeline(window, page) {
@@ -40,8 +40,18 @@ export function timeline(window, page) {
     const holds = ({ first, count }) => first >= held.first && first + count <= endOf(held);
     const range = () => ({ from: timeAt(held, shown.first), to: timeAt(held, shown.first + shown.count) });
 
-    /** The chart of the window: `mainChart()`'s of the buckets in it, and a bare sheet over those that have not come. */
-    function chart() {
+    /** What the window comes to rest at, as a view. */
+    function view() {
+        const { from, to } = range();
+
+        return { step: held.step, agents: held.agents, from, to: Math.min(to, presentEnd(held.step, window.Date.now())) };
+    }
+
+    /**
+     * The chart of the window: `mainChart()`'s of the buckets in it, and a bare sheet over those that have not come, which says
+     * so while a read is out for its side, or for the `whole` window.
+     */
+    function chart(whole = false) {
         const { first, count } = shown;
         // While a bucket is only partly in view, the one outside it is drawn too, for the line that runs to it.
         const spare = Number.isInteger(first) && Number.isInteger(count) ? 0 : 1;
@@ -51,12 +61,23 @@ export function timeline(window, page) {
         const drawn = some ? mainChart(answerOf(held, from, to), { filtered: held.agents !== null }) : { begun: true, step: held.step, name, buckets: [], sheets: [], most: 0, start: null };
         const number = some ? from : first;
         const [left, right] = [first - number, first + count - number];
-        const sheet = (start, end) => (start < end ? [{ why: WAITING, from: start, to: end, words: FETCHING, short: FETCHING }] : []);
-        const waiting = some ? [...sheet(left, 0), ...sheet(drawn.buckets.length, right)] : sheet(left, right);
+        const sheet = (side, start, end) => {
+            const words = whole || asking.has(side) ? FETCHING : '';
+
+            return start < end ? [{ why: WAITING, from: start, to: end, words, short: words }] : [];
+        };
+        const waiting = some ? [...sheet(-1, left, 0), ...sheet(1, drawn.buckets.length, right)] : sheet(first < held.first ? -1 : 1, left, right);
 
         name = drawn.name;
 
         return { ...drawn, number, lead: left, shown: count, sheets: [...drawn.sheets, ...waiting] };
+    }
+
+    /** The chart again, where what is held of it or asked for has changed in the middle of a move. */
+    function redraw() {
+        if (timer !== null) {
+            page.moved(chart(), range());
+        }
     }
 
     /** Asks for more on a side where less than `ready` of a screen is left, up to a whole screen past the window. */
@@ -76,6 +97,10 @@ export function timeline(window, page) {
 
         out.add(side);
 
+        if (left < 0) {
+            redraw();
+        }
+
         const { body } = await page.series({ step: held.step, agents: held.agents, from: timeAt(held, from), to: timeAt(held, to) });
 
         out.delete(side);
@@ -87,16 +112,13 @@ export function timeline(window, page) {
 
         if (body === undefined) {
             over.add(side);
+            redraw();
 
             return;
         }
 
         held = trimmed(joined(held, body), shown);
-
-        if (timer !== null) {
-            page.moved(chart(), range());
-        }
-
+        redraw();
         keepReady(READY.moving);
     }
 
@@ -111,14 +133,11 @@ export function timeline(window, page) {
         timer = null;
         shown = rested(shown, limit());
 
-        const { from, to } = range();
-        const view = { step: held.step, agents: held.agents, from, to: Math.min(to, presentEnd(held.step, window.Date.now())) };
-
         if (holds(shown)) {
-            page.settled(view, chart(), answerOf(held, shown.first, shown.first + shown.count));
+            page.settled(view(), chart(), answerOf(held, shown.first, shown.first + shown.count));
             keepReady(READY.resting);
         } else {
-            page.settled(view, null, null);
+            page.settled(view(), chart(true), null);
         }
     }
 
@@ -174,6 +193,8 @@ export function timeline(window, page) {
         /** The step and the agents of the buckets held, or `null`. */
         holding: () => held,
         window: () => shown,
+        view,
+        chart: () => chart(),
         range,
         /** The buckets held, by number: the first, and the last. */
         ends: () => [held.first, endOf(held) - 1],

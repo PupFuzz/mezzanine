@@ -7,12 +7,12 @@ import { calendarParts } from '../wire/clock.js';
 import { wireMs } from '../wire/duration.js';
 import { svgShape } from '../wire/svg-shape.js';
 import { coarserStep, presentEnd } from './stats-scale.js';
+import { f } from './stats-view.js';
 
 /** The strip's height in CSS pixels, and the narrowest its window is drawn. */
 const HEIGHT = 48;
 const NARROWEST = 12;
 
-const f = (n) => Math.round(n * 10) / 10;
 const dateWords = (ms, zone) => (({ day, month, year }) => `${day} ${month} ${year}`)(calendarParts(ms, zone));
 
 /** The view the strip is asked for as: from where counting began to the present, at the finest of day, week and month that reaches. */

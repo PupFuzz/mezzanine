@@ -4,9 +4,9 @@
 //   "answers": [{"on": <text its URL holds>, "status": n, "body": {...}, "wait": <ms>, "hourly": <bool>}], "steps": [<step>]}`;
 // the last answer that matches a URL is given: an `hourly` one is its body over every hour the URL asks for, and any other
 // refuses a stretch its body has no bucket in. A step is `{"press": [<id>, <a button's words>|null]}`, `{"tick": <agent's name>}`,
-// `{"point": <x>}`, `{"leave": <a mouse's or a pen's>}`, `{"retry": <a smaller chart's title>}`, `{"tap": <x>}`, `{"drag": [<x>, <to x>], "on": <id>}`, `{"wheel": {...}}` (a
+// `{"point": <x>}`, `{"leave": <a mouse's or a pen's>}`, `{"retry": <a smaller chart's title>}`, `{"tap": <x>}`, `{"drag": [<x>, <to x>, ...], "on": <id>}`, `{"hold": [<x>, <to x>, ...], "on": <id>}` (a drag not let go), `{"menu": <x>}` (a right-click whose lift the menu keeps), `{"wheel": {...}}` (a
 // `WheelEvent`'s members), `{"key": <a key, "Shift+" before it>}`, `{"card": <a key on the open card>}`, `{"row": <an agent's name on it>}`, `{"back": <query>}` or `{"answers": [...]}`, which puts more in front. A step that is also
-// `"soon"` is read, and followed by the next, while a waiting answer is still on its way. stdout: a reading of the page
+// `"soon"` is read, and followed by the next, while a waiting answer is still on its way, and one that is `"late"` waits for a slow one. stdout: a reading of the page
 // after its start and after each step: what each written element says while it shows, each smaller chart by its title, the addresses put in the bar, and
 // the reads made. Any other step's reads have ended by its reading, a waiting one included.
 import { readFileSync } from 'node:fs';
@@ -50,12 +50,19 @@ class Part extends Element {
     }
 
     setPointerCapture() {}
+
+    focus() {
+        document.activeElement = this;
+        this.fire('focus');
+    }
 }
 
 const page = new Map(ids.map((id) => [id, new Part(id)]));
 
 hidden.forEach((id) => { page.get(id).hidden = true; });
 page.get('stats-body').dataset.furnitureBox = box;
+// The card holds its own parts, as the page nests them: where the keyboard is on one of them, it is on the card.
+page.get('stats-drill').append(...ids.filter((id) => id.startsWith('stats-drill-')).map((id) => page.get(id)));
 page.get('stats-plot').clientWidth = 1048;
 page.get('stats-strip').clientWidth = 1048;
 
@@ -116,6 +123,16 @@ function everyHour(body, from, to) {
     };
 }
 
+/** The parts of a drawing whose class is `name`. */
+const drawnAs = (name, node) => [...(node.attrs.class === name ? [node] : []), ...node.children.flatMap((child) => drawnAs(name, child))];
+
+/** The element the keyboard is on by its id, or `null` where it is on none that shows. */
+function focused() {
+    const on = document.activeElement;
+
+    return on === null || on.nearest((node) => node.hidden) !== null ? null : ids.find((id) => page.get(id) === on) ?? on.name;
+}
+
 /** A smaller chart's card: the words over it, whether it is drawn and dimmed, its readout, and its table's rows. */
 function panel(card) {
     const [, said, trouble, retry, drawn] = card.children;
@@ -132,6 +149,7 @@ const said = ['problem', 'notice', 'trouble', 'offers', 'sign', 'range', 'filter
 function reading() {
     const el = (id) => page.get(`stats-${id}`);
     const shown = (id) => (id === 'sign' ? !el('figure').hidden : id === 'readout' || id === 'table' ? !el('drawn').hidden : !el(id).hidden);
+    const [ring] = drawnAs('stats-ring', el('chart'));
     const answer = {
         ...Object.fromEntries(said.map((id) => [id, shown(id) ? el(id).words() : null])),
         drawn: !el('drawn').hidden,
@@ -143,6 +161,12 @@ function reading() {
         later: !el('later').disabled,
         offered: el('steps').children.filter((b) => b.classes().has('offered')).map((b) => b.textContent),
         name: el('chart').attrs['aria-label'] ?? null,
+        busy: el('card').attrs['aria-busy'] === 'true',
+        focus: focused(),
+        // Where the ringed bar's left side is drawn, and what the sheets over the chart say.
+        ring: ring?.attrs.visibility === 'visible' ? Number(ring.attrs.x) : null,
+        sheets: drawnAs('stats-sheet-words', el('chart')).map((node) => node.textContent),
+        cardAt: el('drill').hidden ? null : Number.parseFloat(el('drill').style.left),
         card: el('drill').hidden ? null : { when: el('drill-when').textContent, says: el('drill-words').textContent, agents: el('drill-agents').children.map((item) => item.words()), finer: el('drill-finer').hidden ? null : el('drill-finer').textContent },
         addresses: addresses.splice(0),
         reads: reads.splice(0),
@@ -151,7 +175,7 @@ function reading() {
     return answer;
 }
 
-const settled = () => new Promise((resolve) => setTimeout(resolve, 60));
+const settled = (ms = 60) => new Promise((resolve) => setTimeout(resolve, ms));
 const { startStatsPage } = await import(`${process.argv[2]}/stats-page.js`);
 
 startStatsPage(document, window);
@@ -159,8 +183,21 @@ await settled();
 
 const readings = [reading()];
 
+/** A press on a button, which puts the keyboard on it. */
+function click(button) {
+    button.focus();
+    button.fire('click');
+}
+
+/** A mouse pressed at the first place of a path and moved to each of the others, ten moves each, as a hand makes them. */
+function press(node, path) {
+    node.fire('pointerdown', path[0], 'mouse', { buttons: 1 });
+    path.slice(1).forEach((to, leg) => Array.from({ length: 10 }, (_, i) => path[leg] + (to - path[leg]) * (i + 1) / 10)
+        .forEach((x) => node.fire('pointermove', x, 'mouse', { buttons: 1 })));
+}
+
 const ACTS = {
-    press: ([id, words]) => (words === null ? page.get(id) : page.get(id).children.find((b) => b.textContent === words)).fire('click'),
+    press: ([id, words]) => click(words === null ? page.get(id) : page.get(id).children.find((b) => b.textContent === words)),
     tick: (name) => {
         const [box] = page.get('stats-agents').children.map((item) => item.children[0].children).find(([, , said]) => said.textContent === name);
 
@@ -172,23 +209,23 @@ const ACTS = {
     leave: (kind) => page.get('stats-chart').fire('pointerleave', 0, kind),
     // What a browser sends for a finger put down and lifted.
     tap: (x) => ['pointerdown', 'pointerup', 'pointerleave', 'click'].forEach((type) => page.get('stats-chart').fire(type, x, 'touch')),
-    drag: ([from, to], { on = 'stats-chart' }) => {
-        const node = page.get(on);
+    hold: (path, { on = 'stats-chart' }) => press(page.get(on), path),
+    drag: (path, { on = 'stats-chart' }) => {
+        const [node, to] = [page.get(on), path.at(-1)];
 
-        node.fire('pointerdown', from, 'mouse', { buttons: 1 });
-        // Ten moves, as a hand makes them.
-        Array.from({ length: 10 }, (_, i) => from + (to - from) * (i + 1) / 10).forEach((x) => node.fire('pointermove', x, 'mouse', { buttons: 1 }));
+        press(node, path);
         moving.push(reading());
         node.fire('pointerup', to);
         listening.pointerup({ pointerId: 1 });
         node.fire('lostpointercapture', to);
         node.fire('click', to);
     },
+    menu: (x) => page.get('stats-chart').fire('pointerdown', x, 'mouse', { button: 2, buttons: 2 }),
     on: () => {},
     wheel: ({ x = 0, times = 1, ...delta }) => { moving.push(Array.from({ length: times }, () => page.get('stats-chart').fire('wheel', x, 'mouse', { deltaX: 0, deltaY: 0, deltaMode: 0, ctrlKey: false, ...delta }).prevented === true)); },
     key: (key) => page.get('stats-chart').fire('keydown', 0, 'mouse', { key: key.replace('Shift+', ''), shiftKey: key.startsWith('Shift+') }),
     card: (key) => page.get('stats-drill').fire('keydown', 0, 'mouse', { key }),
-    row: (name) => page.get('stats-drill-agents').children.map((item) => item.children[0]).find((button) => button.children[1].textContent === name).fire('click'),
+    row: (name) => click(page.get('stats-drill-agents').children.map((item) => item.children[0]).find((button) => button.children[1].textContent === name)),
     back: (query) => { window.location.search = query; listening.popstate(); },
     answers: (more) => answers.push(...more),
 };
@@ -198,13 +235,13 @@ const moving = [];
 
 for (const step of steps) {
     // Every act of one step runs before the page answers any of them.
-    const { soon, ...acts } = step;
+    const { soon, late, ...acts } = step;
 
     for (const [act, given] of Object.entries(acts)) {
         ACTS[act.replace(/\d+$/, '')](given, step);
     }
 
-    await (soon ? new Promise((resolve) => setTimeout(resolve, 20)) : settled());
+    await settled(soon ? 20 : late ? 500 : undefined);
     readings.push({ ...reading(), moving: moving.splice(0) });
 }
 
