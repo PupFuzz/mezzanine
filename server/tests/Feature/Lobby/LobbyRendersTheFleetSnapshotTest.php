@@ -239,7 +239,7 @@ class LobbyRendersTheFleetSnapshotTest extends FeedTestCase
         $this->assertDoesNotMatchRegularExpression('/\d/', (string) $sweep['detail'],
             'a null timestamp was coalesced to a clock reading — a measurement nobody made');
         $this->assertSame(
-            ['store: ok', 'derivation: ok', 'sweep: stalled · last run not reported', 'ingest: last receipt 17:30:00'],
+            ['store: ok', 'derivation: ok', 'sweep: stalled · last run not reported', 'stats: not_started · last run not reported', 'ingest: last receipt 17:30:00'],
             array_map(
                 fn (array $i) => $i['label'].': '.$i['value'].($i['detail'] === null ? '' : ' · '.$i['detail']),
                 $model['indicators'],
