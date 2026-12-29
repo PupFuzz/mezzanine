@@ -17,8 +17,8 @@ what its character does.
 
 Mockup, static and self-contained: [`ux-preview/delight-acts.html`](ux-preview/delight-acts.html).
 
-Animation ids `A27` and `A28` below are **proposed**. They enter `FLOOR.md § 6.2` only in the pull request that
-builds each one; until then no site in `FLOOR.md` may name them (`tools/design/verify-floor.py` G1 reds on an
+Animation ids `A27`, the finish burst, and `A29`, the pet, are in `FLOOR.md § 6.2`; `A28` below is **proposed**. It enters
+`FLOOR.md § 6.2` only in the pull request that builds it; until then no site in `FLOOR.md` may name it (`tools/design/verify-floor.py` G1 reds on an
 id named there without a row).
 
 ---
@@ -572,7 +572,7 @@ face.
 A7's `§ 6.2` cells change to name the pennant; `animation-set.js`'s copy of those cells changes with them
 (`TheAnimationSetIsTheDocumentsClosedSetTest` holds the two equal).
 
-### 4.7 A turn finishes — the burst (proposed A27)
+### 4.7 A turn finishes — the burst (A27)
 
 - **Trigger:** a `seat.delta` this client applied whose `changed[]` contains both `render_state` and
   `activity`, with the old `render_state` `working`, the new one `idle`, and the new
@@ -696,7 +696,7 @@ header); `floor/desk-layout.js`, `floor/scene.js`, `floor/painter.js` (the prop 
   maintainer's to accept with the pull request that builds the acts;
 - `§ 7.1`: the Desk column's `working` and `blocked` cells;
 - `§ 10.4`: the two faces in the frame contract; `§ 10.1`: the new asset file;
-- `§ 11`: a new acceptance test (AT-D3-39) with its reds; `§ 12`: *Prop dwell* (8 frames), *Finish burst*
+- `§ 11`: a new acceptance test for the acts with its reds, under the next free number (AT-D3-39 is the burst's); `§ 12`: *Prop dwell* (8 frames), *Finish burst*
   (8 frames), *Act prop box* (26 px), *In-tray steps* (50, 80, 95); `§ 13`: one decision row per ruling
   taken from [§ 14](#14-decisions-only-the-product-owner-can-make); Appendix B: one row per pull request.
 
@@ -781,7 +781,7 @@ board never says *all quiet*, for the plaque's own reason (`FLOOR.md § 4.1`'s a
   after its start was received and a dispatch after 60 (`FLEET-STATE.md § 4.6`'s table). An ordinary command
   can therefore never read more than 15 minutes; anything longer is a helper, and the note says *helper*.
 - The last note is the client's own narration (`FLOOR.md § 5.5`): a count of deltas **this page** applied
-  (the finish burst's condition, [§ 4.7](#47-a-turn-finishes--the-burst-proposed-a27); A1's and A2's
+  (the finish burst's condition, [§ 4.7](#47-a-turn-finishes--the-burst-a27); A1's and A2's
   conditions), labelled with the time the page loaded, starting again on a reload. It is not a fact about
   the fleet and is worded so.
 - **One fact, one form:** the plaque's attention line already names what needs a look *per floor*, and the
@@ -855,7 +855,7 @@ time zone enters):
 - **turns finished**, in total and for the seat with the most: rows of `seat_state_transitions`
   (`FLEET-STATE.md § 5`) with `from_render_state = 'working'`, `to_render_state = 'idle'` and `at` in the
   window, grouped by seat. This count includes the sweeper's late closes that the floor's burst leaves out
-  ([§ 4.7](#47-a-turn-finishes--the-burst-proposed-a27)); the table has no column to tell them apart, and the
+  ([§ 4.7](#47-a-turn-finishes--the-burst-a27)); the table has no column to tell them apart, and the
   note says *about*;
 - **requests a person answered**: `attention_requests` rows resolved in the window whose `resolution` is
   `granted`, `denied` or `human_input`. The other five values (`session_ended`, `timeout`, `server_ceiling`,
@@ -1078,7 +1078,7 @@ Sixteen seats, each with interns, on a modest machine. Nothing below causes layo
 | Act face | three more cached frame documents per seat per face first drawn | the existing face atlas; a new clip of two poses | none beyond today's loop |
 | Prop dwell | one timer for the earliest end; an end writes attributes on existing nodes (`swapProps()`), ends in one tick together. **Not a repaint**: a repaint rebuilds the whole SVG and restarts the loop ([§ 4.4](#44-the-2-d-floor)) | an attribute on the label | none between ends |
 | Pennant | one `<image>`, its `href` stepped on the same interval | one label holding both frames, an attribute swapped on the clock's step | as the act prop |
-| Finish burst | one group, a stepped CSS animation over 2 s (transform and opacity), **pinned to its start** through the painter's existing pinning of motions in flight (`painter.js`, `pin()` and `pinEffects()`), so a repaint inside the 2 s continues it instead of restarting it | one label, the same CSS | none in script |
+| Finish burst | one group and a group a piece, stepped CSS animations over 2 s (transform and opacity), **pinned to its start** through the painter's existing pinning of motions in flight (`painter.js`, `pin()` and `pinEffects()`), so a repaint inside the 2 s continues it instead of restarting it | one label, the same CSS | none in script |
 | In-tray, padlock | one static `<image>` | one static label | none |
 | Pet | two static drawings, swapped when the condition changes | a part list in the room's merged furniture, swapped the same way | none |
 | Lobby walkers | at most three, the floor's glide (`offset-path`) | — | compositor only |
@@ -1428,7 +1428,7 @@ pull request is open second rebases; the practical plan's § 14 holds the table 
 | 3 | The acts on the 3-D floor: poses, clips, the prop label with its helper form, and the body of the 3-D drawing's `swapProps()` | 1 | touches `floor3d/floor-labels.js`, which *readable desks* changed: written on it |
 | 4 | The pennant, both floors, on the away desk too | `wire/needs-person.js`, which is merged; its rect ([§ 4.6](#46-the-waiting-signal)) accepted by AT-D3-20 in both themes. **Not pull request 1** (below) | touches `desk/desk-render.js`, `floor/desk-layout.js`, `floor3d/floor-labels.js`: written on *readable desks*. That plan's § 6.7 names `floor/floor-page.js` and the page partial for the agent card (its 6); a review of this plan reports that its build also edits `floor/desk-layout.js` and `desk/desk-render.js`, which is not on this tree. Read the open pull requests' file lists before starting; whichever is open second rebases |
 | 5 | The person alert: `wire/person-alert.js`, the bell and its `[data-person-alert]` mount | `wire/needs-person.js`, `floor/attention.js` and the page shell, all merged | it edits `floor/floor-page.js`, which the agent card (its 6) also edits, and `partials/attention.blade.php`, `floor/attention.js`, `lobby/main.js` and `wire/live-page.js`; the practical half's lobby pull request (its 7) edits `lobby/main.js` and `dashboard.blade.php`, where the partial is included. Whichever is open second rebases |
-| 6 | The finish burst, A27 | nothing of this plan's or the other's | parallel; it shares `floor/scene.js` and `floor/painter.js` with 1 and 4: whichever is open second rebases |
+| 6 | The finish burst, A27. **Built** | nothing of this plan's or the other's | parallel; it shares `floor/scene.js` and `floor/painter.js` with 1 and 4: whichever is open second rebases |
 | 7 | The context in-tray | a rect found first ([§ 4.8](#48-context-filling--the-in-tray)). **Not pull request 1** (below) | it edits `floor/desk-layout.js` and `desk/desk-render.js`, as 1, 4 and 13 do: that plan's § 6.7 names `floor/floor-page.js` and the page partial for the agent card (its 6); a review of this plan reports that its build also edits `floor/desk-layout.js` and `desk/desk-render.js`, which is not on this tree. Read the open pull requests' file lists before starting; whichever is open second rebases. Check with the panel's owner that the gauge keeps its place |
 | 8 | Wall-screen mode | the practical half's shell, roster and lobby health line (its 2, 4 and 7) merged | **after them** |
 | 9 | The lobby notice board | the practical half's lobby building line and health line (its 7) and its lobby directory beside the room (its 8), both merged | **after its 7 and its 8.** The owner has chosen the directory beside the room, so its 8 is built; the notice board is placed on the room that pull request leaves and shares `lobby/directory.js`'s docking entry with it |
@@ -1538,7 +1538,7 @@ those.
 > **Documents.** Add `FLOOR.md § 6.9 The work acts` after § 6.8 with the plan's table (rows 5 to 16), the
 > own-tool rule, the helper rule and the dwell; A3's two cells in `§ 6.2` and their copies in `wire/animation-set.js`; the
 > sentence in `§ 6.3`'s tween bullet; `§ 5.1`'s render map and rule 3; `§ 12`'s *Prop dwell* and *Act prop
-> box*; AT-D3-39 in `§ 11`; the `§ 13` decision rows and the Appendix B row. Do not name an `A27` or `A28` id
+> box*; the acts' acceptance test in `§ 11`, under the next free number; the `§ 13` decision rows and the Appendix B row. Do not name an `A28` id
 > in `FLOOR.md`. Add `docs/changelog.d/15935-acts.md`.
 >
 > **Tests**, node-driven like `tests/Feature/Desk/desk-probe.mjs`, each planted red seen failing before you
@@ -1801,7 +1801,7 @@ errors), `act-rate.mjs` against a stand-in server.
   faults (the in-tray labels, the clipped header text) were seen corrected. The helper tile added with the
   helper rows was rendered the same way, once, with reduced motion forced. Its **animation** was not
   watched: timing, the burst and the moving forms are unseen.
-- No act, prop or burst was drawn on a real floor. Legibility at whole-floor zoom, and a prop drawn
+- No act or prop was drawn on a real floor. Legibility at whole-floor zoom, and a prop drawn
   in front of the sitter, are the plan's largest untested assumptions
   ([§ 12](#12-what-could-falsify-this-and-what-is-not-defended)).
 - How often an own tool is present on real seats beyond the first sample's twenty minutes (229 of 1335).

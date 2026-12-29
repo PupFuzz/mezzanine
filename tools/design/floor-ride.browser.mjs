@@ -16,7 +16,7 @@
 //   …and --chrome <path> or $CHROME, as every browser tool here.
 //
 // It also carries the floor page's other real-browser rows that need its served pages and fixture runs: `starts` (the
-// CI smoke) and `bird-flight` (card#12345, the coordination bird's flight across repaints).
+// CI smoke), `bird-flight` (card#12345, the coordination bird's flight across repaints) and `burst` (a finished turn's).
 //
 // ⛔ THE PAGES ARE THE SERVED ONES, AND THE TOOL CARRIES NO COPY OF THE READER. Every page is rendered by
 // `render-floor-view.php`; every absolute origin the view prints (the app URL, the sandbox host included) is
@@ -41,6 +41,7 @@
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { BURST_SAMPLER, BURST_MS, burstDefects } from './burst-read.mjs';
 import { fixtureRun, referenceViewport } from './fixture-run.mjs';
 import { browser, findChrome } from './headless-chromium.mjs';
 import { StaleAnchor, VIEWS, serve } from './served-pages.mjs';
@@ -763,6 +764,33 @@ const ROWS = {
       // one of them — so the rebuild is owed by the walk, not by each glide.
       if (walks.size > 0 && facts.every((f) => f.rebuilds < 2)) d.push('no repaint landed during any glide of the walk (one node each) — continuity across a rebuild was not measured');
       return { defects: d.slice(0, 6), facts };
+    })),
+
+  // THE FINISH BURST (FLOOR.md § 6.2 A27) over `fx-burst`'s `turn_ends`, whose heartbeat repaints the floor inside it: the
+  // drawing sampled on every animation frame and judged by `burst-read.mjs`, and over its desk — its star's middle inside the
+  // desk's drawn box. The PLANTs: the elapsed time not written (the repaint begins it again), a smooth flight, and no flight.
+  burst: row('a finished turn bursts over its desk: confetti flies out in loop frames, a repaint carries it on, and it is gone after two seconds', { run: 'turn_ends', stream: 2000 },
+    [
+      { plant: [{ file: 'js/floor/burst.js', from: '--burst-ago:${-(fx.elapsed_ms ?? 0)}ms', to: '--burst-ago:0ms' }] },
+      { plant: [{ file: 'css/mezzanine.css', from: 'animation-timing-function: steps(var(--burst-frames));', to: 'animation-timing-function: linear;' }] },
+      { plant: [{ file: 'css/mezzanine.css', from: 'animation-name: burst-fly;', to: 'animation-name: none;' }] },
+    ],
+    (chrome, c) => within(chrome, c, async (s) => {
+      await s.page('Page.addScriptToEvaluateOnNewDocument', { source: BURST_SAMPLER('#floor-drawing') });
+      await s.open('/floor/aimla');
+      await until(() => s.ev('window.__burst.samples.some((x) => x.flown > 20)'), 20000, 'no confetti flew within 20 s of the page opening').catch(() => {});
+      const place = await s.ev(`(() => { const star = document.querySelector('#floor-drawing .burst-star'), desk = document.querySelector('#floor-drawing .desk[data-key="aimla-impl-1"]'); if (star === null || desk === null) return null; const box = (e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; }; return { star: box(star), desk: box(desk) }; })()`);
+      if (place !== null) await s.shot('burst', { x: Math.max(0, place.desk.x - 60), y: Math.max(0, place.desk.y - 60), width: place.desk.w + 120, height: place.desk.h + 120, scale: 2 });
+      await sleep(BURST_MS + 500);
+      const post = (await s.ev('window.__ride.delivered'))[0];
+      const [d, facts] = burstDefects(await s.ev('window.__burst.samples'), post);
+      if (facts.elements < 2) d.push('no repaint landed inside the burst (one element) — carrying it on was not measured');
+      if (place !== null) {
+        const x = place.star.x + place.star.w / 2, y = place.star.y + place.star.h / 2;
+        if (x < place.desk.x || x > place.desk.x + place.desk.w || y < place.desk.y || y > place.desk.y + place.desk.h) d.push(`its star stands at (${Math.round(x)}, ${Math.round(y)}), off its desk's ${JSON.stringify(place.desk)}`);
+      }
+      if (await s.ev(`document.querySelector('#floor-drawing .finish-burst') !== null`)) d.push('it is still in the page after its end');
+      return { defects: d, facts: { ...facts, place } };
     })),
 
   // ⭐ WALKERS CROSS IN DEPTH (card#12194, FLOOR.md § 6.2's walk note items 9 and 10). Over `fx-elevator`'s `crossing` run —
