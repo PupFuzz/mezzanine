@@ -18,6 +18,14 @@
         place is drawn on the <em>unassigned</em> floor until it is placed.
     </p>
 
+    @if ($unreadable !== null)
+        <p role="alert">
+            The stored building layout cannot be read, so no room's floor is shown and no map can be saved or removed
+            until it is repaired in the <a href="{{ route('admin.layout.edit') }}">building layout</a> editor or a
+            revision of it is restored: {{ $unreadable }}
+        </p>
+    @endif
+
     {{-- ⭐ docs/design/FLOOR.md § 14 item 28(1)(iii): every room whose current map fails the
          furniture box it was not validated against — LISTED, never refused. The box is FLOOR.md
          § 12's (Appendix B row 14); the on-screen text carries no design-doc citation (operator
@@ -92,7 +100,9 @@
                         @endunless
                     </td>
                     <td>
-                        @if ($row['floor'] === null)
+                        @if ($unreadable !== null)
+                            —
+                        @elseif ($row['floor'] === null)
                             {{-- A retired room keeps its map as a record and is drawn nowhere (card#13117). --}}
                             <strong>on no floor</strong> — the room is retired, and its map is kept as a record
                         @else
@@ -153,7 +163,7 @@
                 <tr><td colspan="6">
                     No install has been provisioned yet, so there is no room to give a map to.
                     An install exists once a seat is provisioned for it — by issuing the seat's token on the
-                    <a href="{{ route('admin.tokens.index') }}">Seat tokens</a> page or with
+                    <a href="{{ route('admin.tokens.index') }}">Agent tokens</a> page or with
                     <code>php artisan mezzanine:ingest-token:issue</code>.
                 </td></tr>
             @endforelse

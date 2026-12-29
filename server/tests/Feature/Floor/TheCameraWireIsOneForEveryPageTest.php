@@ -42,9 +42,6 @@ use Tests\TestCase;
  *
  * ⛔ AN INTERRUPTED GLIDE STOPS WHERE IT IS — the floor's fit, the lobby's *Fit the lobby* and its focus glides alike.
  *
- * ⛔ A GESTURE OVER AN ELEMENT THAT DECLARES IT SCROLLS IS ITS OWN WHILE IT CAN MOVE (card#12113, § 4.1's directory):
- * the wheel, and the drag decided at its first move and kept — `scrollerDefects()`.
- *
  * ⛔ THE WIRES' OPTIONS, EACH DEFAULTING TO WHAT THE FLOOR AND THE LOBBY DO: the plain wheel hands
  * `pan()` the cursor beside its deltas; `offerKeys()` names the shortcuts a page gives it. The legs above, which pass none
  * of them, are the controls that the floor and the lobby see no change.
@@ -211,96 +208,6 @@ class TheCameraWireIsOneForEveryPageTest extends TestCase
         ];
 
         return $this->logDefects($this->probe(['gestures' => [$wheel(false), $wheel(true)], 'pan_consumed' => false])['log'], $expected, 'released wheel');
-    }
-
-    // ── An element that declares it scrolls (card#12113, FLOOR.md § 4.1) ─────────────────────────
-
-    /**
-     * AT-D3-21's building half: a wheel or a drag begun over the lobby's directory — an element inside the drawing that
-     * declares it scrolls (`data-camera-scrolls`) — moves the directory while it can move that way and the camera once it
-     * cannot; a Ctrl+wheel over it is the camera's zoom; a drag decides its owner at its first move and keeps it, so it
-     * never flips from scrolling the list to panning the room half-way; and a drag that scrolled is no click either.
-     * ⚠ Synthetic events: the touch half — a real finger, whose native scroll `touch-action: none` keeps out of the way —
-     * is unverified until a real device has run it (§ 14 item 39(4)).
-     */
-    public function test_green_a_gesture_over_a_scroller_is_its_own_while_it_can_move(): void
-    {
-        $this->assertSame([], $this->scrollerDefects());
-    }
-
-    /** @return list<string> */
-    private function scrollerDefects(): array
-    {
-        $wheel = static fn (bool $ctrl, int $dy, bool $over = true): array => ['type' => 'wheel', 'clientX' => 110, 'clientY' => 220, 'deltaX' => 0, 'deltaY' => $dy, 'deltaMode' => 0, 'ctrlKey' => $ctrl] + ($over ? ['over' => 'scroller'] : []);
-        $down = static fn (int $x, int $y): array => ['type' => 'pointerdown', 'isPrimary' => true, 'button' => 0, 'clientX' => $x, 'clientY' => $y, 'pointerId' => 7, 'over' => 'scroller'];
-        $move = static fn (int $x, int $y): array => ['type' => 'pointermove', 'buttons' => 1, 'clientX' => $x, 'clientY' => $y, 'pointerId' => 7];
-        $up = ['type' => 'pointerup', 'pointerId' => 7];
-        $entry = static fn (string $type, bool $prevented, int $top, string $select = ''): array => ['event' => $type, 'default_prevented' => $prevented, 'propagation_stopped' => false, 'user_select' => $select, 'webkit_user_select' => $select, 'scroll_top' => $top];
-        $pan = static fn (int $dy): array => ['show' => ['act' => 'pan', 'delta' => ['deltaX' => 0, 'deltaY' => $dy, 'deltaMode' => 0]]];
-        $drag = static fn (int $dx, int $dy): array => ['show' => ['act' => 'drag', 'dx' => $dx, 'dy' => $dy]];
-        $defects = [];
-
-        // The wheel: a list that can move down takes the notch, to its end, and then the room has it; at its top a notch
-        // up is the room's; a Ctrl+wheel over it is the room's zoom whatever the list could do.
-        $wheels = $this->probe(['gestures' => [$wheel(false, 100), $wheel(false, 100), $wheel(false, 100), $wheel(true, -120)],
-            'scroller' => ['scrollTop' => 0, 'clientHeight' => 100, 'scrollHeight' => 300]])['log'];
-        array_push($defects, ...$this->logDefects($wheels, [
-            $entry('wheel', true, 100),
-            $entry('wheel', true, 200),
-            $pan(100),
-            $entry('wheel', true, 200),
-            ['show' => ['act' => 'zoom', 'point' => ['x' => 100, 'y' => 200], 'delta' => ['deltaY' => -120, 'deltaMode' => 0]]],
-            $entry('wheel', true, 200),
-        ], 'scroller wheel'));
-
-        $top = $this->probe(['gestures' => [$wheel(false, -100)], 'scroller' => ['scrollTop' => 0, 'clientHeight' => 100, 'scrollHeight' => 300]])['log'];
-        array_push($defects, ...$this->logDefects($top, [$pan(-100), $entry('wheel', true, 0)], 'scroller wheel at its top'));
-
-        // The drag: begun over the list, moving up (the list scrolls down) — the list's, by the drag's own movement, kept
-        // through a sideways move; released, its click is no click.
-        $drags = $this->probe(['gestures' => [$down(100, 200), $move(100, 150), $move(100, 120), $move(160, 120), $up, ['type' => 'click']],
-            'scroller' => ['scrollTop' => 0, 'clientHeight' => 100, 'scrollHeight' => 300]])['log'];
-        array_push($defects, ...$this->logDefects($drags, [
-            ['event' => 'pointerdown', 'default_prevented' => false, 'propagation_stopped' => false, 'user_select' => 'none', 'webkit_user_select' => 'none', 'scroll_top' => 0],
-            ['capture' => 7],
-            $entry('pointermove', false, 50, 'none'),
-            $entry('pointermove', false, 80, 'none'),
-            $entry('pointermove', false, 80, 'none'),
-            $entry('pointerup', false, 80),
-            ['event' => 'click', 'default_prevented' => true, 'propagation_stopped' => true, 'user_select' => '', 'webkit_user_select' => '', 'scroll_top' => 80],
-        ], 'scroller drag'));
-
-        // At its end the list cannot move down, so the same drag is the room's from its first move — and stays the room's.
-        $atEnd = $this->probe(['gestures' => [$down(100, 200), $move(100, 150), $move(100, 120), $up],
-            'scroller' => ['scrollTop' => 200, 'clientHeight' => 100, 'scrollHeight' => 300]])['log'];
-        array_push($defects, ...$this->logDefects($atEnd, [
-            ['event' => 'pointerdown', 'default_prevented' => false, 'propagation_stopped' => false, 'user_select' => 'none', 'webkit_user_select' => 'none', 'scroll_top' => 200],
-            ['capture' => 7],
-            $drag(0, -50),
-            $entry('pointermove', false, 200, 'none'),
-            $drag(0, -30),
-            $entry('pointermove', false, 200, 'none'),
-            $entry('pointerup', false, 200),
-        ], 'scroller drag at its end'));
-
-        // A drag begun over the list that moves mostly sideways is the room's, and stays the room's when it turns vertical.
-        $sideways = $this->probe(['gestures' => [$down(100, 200), $move(150, 190), $move(150, 150), $up],
-            'scroller' => ['scrollTop' => 0, 'clientHeight' => 100, 'scrollHeight' => 300]])['log'];
-        array_push($defects, ...$this->logDefects($sideways, [
-            ['event' => 'pointerdown', 'default_prevented' => false, 'propagation_stopped' => false, 'user_select' => 'none', 'webkit_user_select' => 'none', 'scroll_top' => 0],
-            ['capture' => 7],
-            $drag(50, -10),
-            $entry('pointermove', false, 0, 'none'),
-            $drag(0, -40),
-            $entry('pointermove', false, 0, 'none'),
-            $entry('pointerup', false, 0),
-        ], 'sideways drag over the scroller'));
-
-        // ⛔ AND OFF THE SCROLLER NOTHING CHANGED: a wheel over the drawing itself pans the room though a scroller exists.
-        $off = $this->probe(['gestures' => [$wheel(false, 100, false)], 'scroller' => ['scrollTop' => 0, 'clientHeight' => 100, 'scrollHeight' => 300]])['log'];
-        array_push($defects, ...$this->logDefects($off, [$pan(100), $entry('wheel', true, 0)], 'wheel off the scroller'));
-
-        return $defects;
     }
 
     // ── The framing gate ───────────────────────────────────────────────────────────────────────

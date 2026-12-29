@@ -522,7 +522,7 @@ const lightingDefects = (i, when) => {
 const deg = (r) => (r * 180) / Math.PI;
 /** The desks in reading order — the world's own figures, sorted here by back edge, then left edge, then key. */
 const readingOrder = (desks) => [...desks].sort((a, b) => a.back - b.back || a.left - b.left || (a.key < b.key ? -1 : 1)).map((d) => d.key);
-const KINDS = ['name', 'status', 'chip', 'facts', 'bubble'];
+const KINDS = ['name', 'status', 'chip', 'facts', 'bubble', 'prop'];
 /** What the label layer holds, in document order, but the elevator's control (the `ride` row's): `[key, kind, display, text, width]`. */
 const LABELS = `[...document.getElementById('floor3d-labels').children].filter((e) => e.dataset.key !== 'elevator').map((e) => [e.dataset.key, e.dataset.kind, e.style.display, e.textContent, e.getBoundingClientRect().width, e.tagName])`;
 const orderDefects = (labels, desks) => {
@@ -534,7 +534,7 @@ const orderDefects = (labels, desks) => {
   if (JSON.stringify(seen) !== JSON.stringify(keyed)) d.push(`the labels' desks are in the order [${seen.join(', ')}], not reading order [${keyed.join(', ')}]`);
   for (const key of seen) {
     const kinds = labels.filter(([k]) => k === key).map(([, kind]) => kind);
-    if (JSON.stringify(kinds) !== JSON.stringify(KINDS.filter((k) => kinds.includes(k)))) d.push(`${key}'s labels are [${kinds.join(', ')}] — not name, status, chip, facts, bubble`);
+    if (JSON.stringify(kinds) !== JSON.stringify(KINDS.filter((k) => kinds.includes(k)))) d.push(`${key}'s labels are [${kinds.join(', ')}] — not name, status, chip, facts, bubble, prop`);
   }
   return d;
 };
@@ -1867,6 +1867,7 @@ const ROWS = {
     base: { run: later('coord'), media: [] },
     plants: [
       ['a bird drawn as four meshes', { plant: [P(TRANSIENT, "                    drawn.push({ entry, bird: mesh(wings.down, birdMaterial), envelope: mesh(envelopeGeometry, envelopeMaterial), ring: null, ringMaterial: null });", "                    drawn.push({ entry, bird: mesh(wings.down, birdMaterial), envelope: mesh(envelopeGeometry, envelopeMaterial), ring: null, ringMaterial: null });\n                    for (let k = 0; k < 3; k++) { const x = mesh(wings.up, birdMaterial); x.visible = true; x.position.set(entry.from.x, entry.from.y, entry.from.z); }")] }],
+      ['the refresh at an effect\'s end never painted (the ring\'s singing bird left on its desk)', { plant: [P('js/floor/floor-screen.js', '            this.#onRefresh?.(frame);\n', '')] }],
     ],
     async run(chrome, c) {
       const p = await open(chrome, c, { kit: false });
@@ -1876,11 +1877,18 @@ const ROWS = {
         const f = { most: 0 };
         let seen = false, shot = false;
         if (argOf('--out') !== null && !(c.plant ?? []).length) await closeUp(p, readingOrder((await p.inspect()).desks)[0], 7);
-        const light = () => p.ev(`document.getElementById('floor3d-canvas').inspect({ terms: false })`);
+        const light = () => p.ev(`({ ...document.getElementById('floor3d-canvas').inspect({ terms: false }), delivered: window.__ride.delivered })`);
+        // The round is over once every message has been delivered, a paint has followed the last of them, and no effect is
+        // in flight. What is drawn does not say so: a paint hides every bird until the next frame places it.
+        const messages = c.run.messages.length;
+        const over = (i) => i.delivered.length === messages && i.paintedAt >= i.delivered.at(-1) && i.transient.held === 0;
+        let last = null;
         for (let t = 0; t < 600; t++) {
           await sleep(50);
+          last = await light();
+          if (seen && over(last)) break;
           // a cheap read to catch a flight, and the full one — every term rendered alone — once a bird is drawn
-          if ((await light()).transient.birds === 0 && !seen) continue;
+          if (last.transient.birds === 0) continue;
           const i = await p.inspect();
           const want = transientOf(i.transient, i.room.fading);
           if (i.transient.birds > 0) {
@@ -1893,12 +1901,20 @@ const ROWS = {
               writeFileSync(join(argOf('--out'), 'floor3d-bird.png'), await p.shot());
               shot = true; f.shot = b;
             }
-          } else if (seen && i.transient.envelopes === 0 && i.transient.rings === 0) break;
+          }
         }
         if (!seen) d.push(`CONTROL: no bird was drawn — the round flew nothing here${p.errors.length > 0 ? ` (uncaught: ${p.errors[0]})` : ''}`);
+        else if (d.length === 0 && !over(last)) d.push(`CONTROL: the round was not seen to end — ${last.delivered.length} of its ${messages} messages delivered, ${last.transient.held} effects in flight`);
+        f.delivered = last.delivered.length;
+        f.held = last.transient.held;
+        // The singing bird stands until the refresh at its ring's end, which a loaded host can run a tick or more late.
+        for (let t = 0; t < 100 && seen && last.transient.singers > 0; t++) {
+          await sleep(50);
+          last = await light();
+        }
         const i = await p.inspect();
         f.after = i.terms.transient.calls;
-        if (seen && i.transient.birds + i.transient.envelopes + i.transient.rings > 0) d.push(`after the round the transient drawings are still drawn: ${JSON.stringify(i.transient)}`);
+        if (seen && i.transient.birds + i.transient.envelopes + i.transient.rings + i.transient.singers > 0) d.push(`after the round the transient drawings are still drawn: ${JSON.stringify(i.transient)}`);
         if (p.errors.length > 0) d.push(`uncaught: ${p.errors[0]}`);
         return { defects: d, facts: f };
       } finally { p.close(); }

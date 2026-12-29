@@ -23,11 +23,13 @@
  *   the plaque (card#12113) .... § 4.1's rows over the same seats: the tally's chips (`render_state`),
  *                                agents and desks (`render_state`, through `deskDrawsCharacter()`),
  *                                the markers (`render_state`, `install_id`, `seat_id`), the attention
- *                                line (`render_state`, `link_state`, `blocked_since`, `api_error_type`,
+ *                                line and the ring (`render_state`, `link_state`, `blocked_since`, `api_error_type`,
  *                                `activity.last_received_at`, `context.used_pct`, `longest_open_call`)
  *                                and the floor totals (`task.ref`, `open_calls`, `subagents_open`,
  *                                `activity.last_received_at`)
  *   fleet totals ............... `fleet.seats_total`, `fleet.seats_live` — NEVER RECOUNTED
+ *   the building line .......... the composed floors, the two totals above, and over every held seat `render_state` and
+ *                                `activity.last_received_at` (§ 4.1)
  *   discrepancy ................ the two above, as the client protocol compares them (§ 4.1,
  *                                AT-D3-15) — worded here, decided and rendered by
  *                                `lobby-screen.js` over `FleetClient#discrepancyState()`
@@ -58,13 +60,13 @@
 
 import { RENDER_STATES, isRenderState } from './render-state.js';
 import { deskDrawsCharacter } from '../desk/task-bubble.js';
-import { DASH, UNRECOGNISED, apiErrorLine, blockedLine } from '../desk/state-words.js';
+import { DASH, GLANCE_STATE, UNRECOGNISED, glanceReason, needsYouLine, worded } from '../desk/state-words.js';
 import { actionElapsedLine, quietAgeLine } from '../wire/age-readout.js';
 import { clockTime } from '../wire/clock.js';
 import { contextGauge } from '../wire/context-gauge.js';
 import { disagrees } from '../wire/discrepancy-budget.js';
 import { wireMs } from '../wire/duration.js';
-import { isAsking, isStuck } from '../wire/needs-person.js';
+import { countShown, isAsking, isStuck } from '../wire/needs-person.js';
 import { NOT_REPORTED } from '../wire/null-render.js';
 
 /**
@@ -91,7 +93,7 @@ export const CONTEXT_ATTENTION_PCT = 80;
 export const LONG_CALL_MS = 10 * 60 * 1000;
 
 /** § 4.1's header accessible name on a plaque holding no seat. */
-export const NO_SEATS_HELD = 'no seats held';
+export const NO_AGENTS_HERE = 'no agents here';
 
 /**
  * `n word`/`n words`, agreeing with its count — every count on the plaque and the discrepancy
@@ -118,9 +120,9 @@ function pick(seats, order) {
 }
 
 /**
- * § 4.1's per-floor state summary: "a count per `render_state` member present, e.g. *2 working ·
- * 1 idle · 1 stale*, in § 7.1's fixed member order" — since card#12113 drawn as one CHIP per member,
- * and this text form the header link's accessible name. `stateChips()` is the derivation and
+ * § 4.1's per-floor state summary: a count per `render_state` member present, in the glance words the desk's chip
+ * says (§ 7.1) — *2 working · 1 finished · 1 gone quiet* — in § 7.1's fixed member order: one CHIP per member, on a plaque
+ * and on the building line, and joined the header link's accessible name. `stateChips()` is the derivation and
  * `floorSummary()` its members joined, so the chips and the line cannot disagree.
  *
  * ⛔ ITERATING § 7.1's ORDER ALONE IS A FILTER, AND A FILTER DROPS A SEAT OUT OF ITS OWN FLOOR'S
@@ -153,12 +155,19 @@ export function stateChips(seats) {
         state: state ?? null,
         count: seen[String(state)],
         recognised,
-        text: recognised ? `${seen[state]} ${state}` : `${seen[String(state)]} ${unrecognisedWord(state)}`,
+        text: `${seen[String(state)]} ${recognised ? glanceWord(state, seen[state]) : unrecognisedWord(state)}`,
     });
 
     return RENDER_STATES.filter((k) => seen[k])
         .map((k) => chip(k, true))
         .concat(unheard.map((v) => chip(v, false)));
+}
+
+/** A known state's glance word, its verb agreeing with its count: *1 needs you*, *2 need you*. `retired` has none (§ 7.1). */
+function glanceWord(state, count = 1) {
+    const word = worded(GLANCE_STATE, state, state);
+
+    return count === 1 ? word : word.replace(/^needs /, 'need ');
 }
 
 /** `stateChips()`'s members as § 4.1's one text line — the header link's accessible name's half. */
@@ -321,11 +330,13 @@ function plate(floor, name, aliases, rooms, held, hallway, theme, nowMs) {
     return {
         ...row,
         // § 4.1: "The text form survives as the header link's accessible name".
-        accessible_name: `${row.name}, ${row.summary === '' ? NO_SEATS_HELD : row.summary}`,
+        accessible_name: `${row.name}, ${row.summary === '' ? NO_AGENTS_HERE : row.summary}`,
         chips: stateChips(seats),
         staffing: staffing(seats),
         markers: markers(seats, seatName),
         attention: attention(seats, seatName, nowMs),
+        // Read off the seats as held, like the chips and the attention rows beside it, so the ring never contradicts them.
+        needs_person: seats.some((seat) => isAsking(seat) || isStuck(seat)),
         floor_totals: floorTotals(seats, nowMs),
     };
 }
@@ -357,13 +368,13 @@ export function staffing(seats) {
  *
  * A marker is a **disc** where `deskDrawsCharacter()` is true and a **ring** where it is not — the same
  * predicate as the agents count, so a ring is exactly a desk the count does not staff. Its name is the
- * seat's name, a comma and the state's word, so the colour is never the only carrier.
+ * seat's name, a comma and the state's glance word, so the colour is never the only carrier.
  */
 export function markers(seats, seatName) {
     const sorted = [...seats].sort(byKey);
     const shown = sorted.slice(0, MARKER_CAP).map((seat) => {
         const recognised = isRenderState(seat.render_state);
-        const word = recognised ? seat.render_state : unrecognisedWord(seat.render_state);
+        const word = recognised ? glanceWord(seat.render_state) : unrecognisedWord(seat.render_state);
 
         return {
             state: seat.render_state ?? null,
@@ -412,7 +423,7 @@ export function hasLongCall(seat, nowMs) {
  * dark seat's sample and open call are history for (§ 7.3, § 14 item 39(11)).
  *
  * ⛔ `blocked_since` IS A SEAT-CLOCK CLAIM: the earliest is found by comparing the seats' own claims and
- * is DRAWN as one, *(seat clock)*, never subtracted from the server clock (§ 2.4).
+ * is drawn as a time of day, never subtracted from the server clock (§ 2.4).
  *
  * ⛔ THE LONG CALL IS `longest_open_call`, NEVER `action` (D2 § 8.2.1, card#12113): `action` is the
  * NEWEST open call, and an intern's call replaces a dispatch there while the dispatch stays open.
@@ -426,7 +437,7 @@ export function attention(seats, seatName, nowMs) {
         (a, b) => wireMs(a.blocked_since) - wireMs(b.blocked_since));
 
     if (waiting !== null) {
-        parts.push(line('blocked', waiting, blockedLine(waiting.blocked_since)));
+        parts.push(line('blocked', waiting, needsYouLine(waiting)));
     } else if (blocked.length === 0) {
         const stalled = pick(
             seats.filter((seat) => isStuck(seat) && wireMs(seat.activity?.last_received_at) !== null),
@@ -434,14 +445,10 @@ export function attention(seats, seatName, nowMs) {
         );
 
         if (stalled !== null) {
-            // § 7.6's composed line by reference, omitted on the null `api_error_type` a `stalled` seat
-            // never carries (D2 § 8.2.1); the quiet age is § 2.4's, absent with no corrected clock.
-            const words = [
-                ...((stalled.api_error_type ?? null) === null ? [] : [apiErrorLine(stalled.api_error_type)]),
-                ...(nowMs === null ? [] : [quietAgeLine(stalled.activity, nowMs)]),
-            ];
+            // The quiet age is § 2.4's, absent with no corrected clock.
+            const quiet = nowMs === null ? [] : [quietAgeLine(stalled.activity, nowMs)];
 
-            parts.push(line('stalled', stalled, ...words));
+            parts.push(line('stalled', stalled, GLANCE_STATE.stalled, glanceReason(stalled), ...quiet));
         }
     }
 
@@ -467,35 +474,43 @@ export function attention(seats, seatName, nowMs) {
 }
 
 /**
- * § 4.1's **floor totals** — *2 cards · 3 open calls · 2 interns · last activity 12s ago* — over EVERY
+ * § 4.1's **floor totals** — *2 cards · 3 open calls · 2 helpers · last activity 12s ago* — over EVERY
  * held seat, dark or live: a count of the picture the client holds (§ 14 item 39(11)).
  *
  * ⛔ CARDS ARE DISTINCT NON-NULL `task.ref`s, never seats with a task: two seats on one card are one
- * card, and a telemetry title with no `ref` is not a card (§ 5.6). ⛔ INTERNS ARE `subagents_open`,
+ * card, and a telemetry title with no `ref` is not a card (§ 5.6). ⛔ HELPERS ARE `subagents_open`,
  * never `subagents[].length`, which is capped (§ 8). OPEN CALLS ARE THE WIRE'S `open_calls`, never a
  * count of `action` objects.
  *
- * *Last activity* is the latest `activity.last_received_at` (server clock) as an age at `nowMs` —
- * absent with no corrected clock — and *no activity yet* where every seat's is null, never *0s*.
+ * *Last activity* is `lastActivity()`'s.
  */
 export function floorTotals(seats, nowMs) {
     const cards = new Set(seats.map((seat) => seat.task?.ref ?? null).filter((ref) => ref !== null)).size;
     const sum = (member) => seats.reduce((n, seat) => n + (Number.isInteger(seat[member]) ? seat[member] : 0), 0);
     const openCalls = sum('open_calls');
     const interns = sum('subagents_open');
-    const latest = pick(seats.filter((seat) => wireMs(seat.activity?.last_received_at) !== null),
-        (a, b) => wireMs(b.activity.last_received_at) - wireMs(a.activity.last_received_at));
-    const lastActivity = quietAgeLine(latest?.activity ?? null, nowMs);
+    const latest = lastActivity(seats, nowMs);
 
     return {
         cards,
         open_calls: openCalls,
         interns,
-        last_activity: lastActivity,
-        text: [counted(cards, 'card'), counted(openCalls, 'open call'), counted(interns, 'intern'), lastActivity]
+        last_activity: latest,
+        text: [counted(cards, 'card'), counted(openCalls, 'open call'), counted(interns, 'helper'), latest]
             .filter((part) => part !== null)
             .join(' · '),
     };
+}
+
+/**
+ * The latest `activity.last_received_at` (server clock) over `seats`, as an age at `nowMs` — absent with no corrected
+ * clock — and *no activity yet* where every seat's is null, never *0s*.
+ */
+function lastActivity(seats, nowMs) {
+    const latest = pick(seats.filter((seat) => wireMs(seat.activity?.last_received_at) !== null),
+        (a, b) => wireMs(b.activity.last_received_at) - wireMs(a.activity.last_received_at));
+
+    return quietAgeLine(latest?.activity ?? null, nowMs);
 }
 
 /**
@@ -545,12 +560,17 @@ export function heldBody(seats, fleet = null, serverTime = null) {
     };
 }
 
+/** The building's agents as the wire counts them: *16 agents*. */
+function agentsLine(total) {
+    return Number.isInteger(total) ? counted(total, 'agent') : `agents: ${NOT_REPORTED}`;
+}
+
 /**
- * § 4.1 row 3: "*4 seats · 4 live*, read from the wire and **never recounted**" —
+ * § 4.1 row 3: "*4 agents · 4 reporting*, read from the wire and **never recounted**" —
  * `fleet.seats_total` and `fleet.seats_live`, verbatim.
  *
  * ⛔ THE ONE THING THIS FUNCTION MAY NOT DO IS COUNT. AT-D3-15's RED is "compute the fleet counts
- * by counting desks → the lobby confidently reports 3 seats on a 4-seat fleet, and the missing
+ * by counting desks → the lobby confidently reports 3 agents on a 4-seat fleet, and the missing
  * desk is invisible precisely because the count agrees with the floor". It therefore takes the
  * `fleet` object and is not given the installs at all: the defect is unwriteable from here.
  *
@@ -558,10 +578,48 @@ export function heldBody(seats, fleet = null, serverTime = null) {
  * store-derived members being ABSENT rather than defaulted — reads `not reported`, never 0.
  */
 export function fleetTotals(fleet) {
-    const total = Number.isInteger(fleet?.seats_total) ? String(fleet.seats_total) : NOT_REPORTED;
-    const live = Number.isInteger(fleet?.seats_live) ? String(fleet.seats_live) : NOT_REPORTED;
+    const { seats_total: total, seats_live: live } = fleet ?? {};
 
-    return `${total} seats · ${live} live`;
+    return `${agentsLine(total)} · ${Number.isInteger(live) ? `${live} reporting` : `reporting: ${NOT_REPORTED}`}`;
+}
+
+/**
+ * § 4.1's building line: *5 floors · 16 agents*, a chip per state over every held seat, and *14 of 16 reporting · last
+ * activity 3s ago*.
+ *
+ * ⛔ THE AGENTS ARE THE WIRE's `fleet.seats_total` AND `fleet.seats_live`, NEVER A COUNT OF `seats` (AT-D3-15): the chips
+ * count what this page holds, so where the two disagree the discrepancy sentence under the line has both to stand on.
+ *
+ * @param {Array<object>} seats every held seat
+ * @param {number|null} floorCount the composed floors, `null` with no layout held, which is then not said
+ * @param {object|null} fleet
+ * @param {number|null} nowMs the corrected clock
+ * @returns {{counts: string, chips: Array<{state: *, recognised: boolean, text: string}>, reporting: string}}
+ */
+export function buildingLine(seats, floorCount, fleet, nowMs) {
+    const { seats_total: total, seats_live: live } = fleet ?? {};
+    const joined = (parts) => parts.filter((part) => part !== null).join(' · ');
+
+    return {
+        counts: joined([
+            floorCount === null ? null : counted(floorCount, 'floor'),
+            agentsLine(total),
+        ]),
+        chips: stateChips(seats),
+        reporting: joined([
+            Number.isInteger(total) && Number.isInteger(live) ? `${live} of ${total} reporting` : null,
+            lastActivity(seats, nowMs),
+        ]),
+    };
+}
+
+/** § 4.1's *3 need a person*, or `null` when none does and while the page's picture is not current (§ 4.4). */
+export function needPersonLine({ picture, needing }) {
+    if (!countShown(picture) || needing.length === 0) {
+        return null;
+    }
+
+    return `${needing.length} ${needing.length === 1 ? 'needs' : 'need'} a person`;
 }
 
 /** § 4.1's count agreement for the ending, in words to nine and in digits past it. */
@@ -703,8 +761,8 @@ export function layoutStatement(failure) {
 }
 
 /**
- * The lobby's statement when its page script could not start (card#12319): said in the building readings and the
- * directory in place of their placeholders, which would otherwise say WAITING for a snapshot that no stream will ever
+ * The lobby's statement when its page script could not start (card#12319): said beside the page's other statements and in
+ * the directory, in place of the placeholders, which would otherwise say WAITING for a snapshot that no stream will ever
  * bring. The cause is the thrown error's own message. Not a § 9 failure render — those are the protocol's, and a
  * lobby that did not start has no protocol running — and its wording is not ratified.
  */
@@ -734,8 +792,8 @@ function unclaimedRooms(snapshot) {
 
 /**
  * The lobby's building summary, from the held population in a snapshot body's shape (`heldBody()`)
- * and the building layout `GET /api/building` answered: the floors, the totals, the stamp and the
- * indicators § 4.1's table names. `lobby-screen.js` adds what the client protocol decides — the
+ * and the building layout `GET /api/building` answered: the floors, the building line, the totals, the stamp and
+ * the indicators § 4.1's table names. `lobby-screen.js` adds what the client protocol decides — the
  * discrepancy, the feed status, the failure renders and the event log — and `main.js` renders the
  * strings and decides none of them.
  *
@@ -767,6 +825,12 @@ export function lobbyModel(snapshot, layout, layoutFailure = null, nowMs = null,
         // there are none, so nothing is labelled as kept.
         layout_kept: layoutFailure !== null && composed !== null ? 'last known layout' : null,
         held,
+        building_line: buildingLine(
+            (snapshot?.installs ?? []).flatMap((install) => install.seats),
+            composed === null ? null : composed.length,
+            snapshot?.fleet ?? null,
+            nowMs,
+        ),
         totals: fleetTotals(snapshot?.fleet),
         stamp: membershipStamp(snapshot?.server_time),
         indicators: indicators(snapshot?.fleet),

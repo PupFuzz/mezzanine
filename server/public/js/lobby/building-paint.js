@@ -18,7 +18,9 @@
  *
  * ⛔ THE LEAVES ARE THE RIDE's AND NOTHING ELSE's: `cab-paint.js`'s `rideLeaves()` over the frame's `scene.ride`, each
  * phase's door motion placed at the phase's elapsed time so a re-paint neither restarts nor reorders it, easing; with no
- * ride they are shut, whatever else renders. No walk, no fact and no render that is no ride moves them, and nothing
+ * ride they are shut, whatever else renders. That delay counts from the paint, so each paint of a ride draws the two
+ * leaves as new elements, as the floor's band does: a running animation given a new delay keeps its old start, and the
+ * elapsed time would be taken off twice. No walk, no fact and no render that is no ride moves them, and nothing
  * here or anywhere in the room says where the cab is.
  *
  * ⛔ THE WINDOW IS REPAINTED WHEN A17's PHASE CHANGES AND THE REST NEVER: the room is one drawing for every building, so
@@ -151,7 +153,8 @@ export function themeRoomCab(cab, palette) {
 
 /**
  * Paints the room for one frame: the window's sky at A17's `phase` when it changed, and the elevator's leaves from the
- * ride — `rideLeaves()` over `ride`, shut with none — with the control `aria-disabled` while a ride is in flight.
+ * ride — `rideLeaves()` over `ride`, on new leaves that take the old ones' places in the drawing and in `leaves`; shut
+ * with none — with the control `aria-disabled` while a ride is in flight.
  *
  * @param {Document} doc the page's `document`, or the probe's stand-in
  * @param {{windows: Element, control: Element, leaves: Array<Element>}} nodes `roomDrawing()`'s
@@ -169,11 +172,13 @@ export function paintRoom(doc, { windows, control, leaves }, ride, phase, painte
 
     const style = rideLeaves(ride ?? null);
 
-    for (const leaf of leaves) {
+    for (const [i, leaf] of leaves.entries()) {
         if (style === null) {
             leaf.removeAttribute('style');
         } else {
-            leaf.setAttribute('style', style);
+            leaves[i] = leaf.cloneNode();
+            leaves[i].setAttribute('style', style);
+            leaf.replaceWith(leaves[i]);
         }
     }
 

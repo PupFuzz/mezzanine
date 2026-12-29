@@ -48,7 +48,7 @@ class EveryPageHasTheOneHeaderTest extends TestCase
             );
             $this->assertSame($here === null ? [] : [$here], $header['current'], "{$uri}: the item marked as the current page");
             $this->assertSame([
-                $operator->email, 'Second factor confirmed', 'Recovery codes and authenticator', 'Remembered browsers', 'Sign out',
+                $operator->email, $operator->email, 'Second factor confirmed', 'Recovery codes and authenticator', 'Remembered browsers', 'Sign out',
             ], $header['menu'], "{$uri}: the account menu");
             $this->assertSame([route('two-factor.codes'), route('two-factor.codes'), route('logout')], $header['menu_leads_to'], $uri);
             $seen[$here ?? 'an account page'] = true;

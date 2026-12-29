@@ -11,7 +11,7 @@
  * own coordinates — the floor's scene extent on `/floor/{floor}` (row 15), the lobby's drawn room on `/`
  * (row 24, `lobby/lobby-screen.js`; the cross-section's plates at row 16 until card#12113) — so the second
  * scale is a second caller, never a second camera. What the second caller needed and the first did not —
- * zooming to one rect inside what is framed, the elevator or the directory's board inside the room — is
+ * zooming to one rect inside what is framed, the elevator inside the room — is
  * `focusOn()` here, not a function of its own there.
  *
  * ⛔ A MODEL AND NOT A PAGE, for the reason every renderer in Appendix B keeps the split: there is no
@@ -469,7 +469,7 @@ function panRange(camera) {
 
 /**
  * The zoom at which `bounds` just fits `surface` — the fit's (§ 4.5), and the zoom the lobby's dock bound sizes the
- * directory's face at (`lobby/directory.js`, FLOOR.md § 12's *Directory dock width*).
+ * board's face at (`lobby/directory.js`, FLOOR.md § 12's *Board dock width*).
  *
  * @param {{width: number, height: number}} surface @param {{w: number, h: number}} bounds
  */

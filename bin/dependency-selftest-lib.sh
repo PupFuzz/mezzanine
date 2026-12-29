@@ -1,14 +1,14 @@
-# ── VENDORED from coord 0.89.0 — the test-only library the dependency-audit and advisory-notices selftests source. A body edit reds bin/vendor-pin-check.sh until declared below. ──
+# ── VENDORED from coord 0.90.0 — the test-only library the dependency-audit and advisory-notices selftests source. A body edit reds bin/vendor-pin-check.sh until declared below. ──
 #
 #   upstream repo     PupFuzz/agent-board-framework  (PRIVATE — a public CI runner cannot clone it)
 #   upstream path     plugins/coord/templates/security/dependency-selftest-lib.sh
-#   vendored from     5aed714d194868ca3d864a90c08844feffabdbc8   (marketplace, the v0.89.0 release merge)
-#   plugin version    coord 0.89.0
-#   upstream sha256   feb5bc539b977083f42e5365ca300c0b5c36aff190a7bb546af0c81d21a9decd
+#   vendored from     efff7be27eb572bd2403eac5afc9f8ea2211746f   (marketplace, the v0.90.0 release merge)
+#   plugin version    coord 0.90.0
+#   upstream sha256   f3cac514ae1cae73f218f729831d00b6a2eaf2e32d6c22f43eecfa770a0b021f
 #
 # That sha256 is the WHOLE upstream file; `bin/vendor-pin-check.sh` pins the BODY (from the first
 # line that is neither blank nor a comment), which is a different figure. Re-derive this one
-# against a marketplace clone:   git show 5aed714d:plugins/coord/templates/security/dependency-selftest-lib.sh | sha256sum
+# against a marketplace clone:   git show efff7be2:plugins/coord/templates/security/dependency-selftest-lib.sh | sha256sum
 #
 # DECLARED LOCAL EDITS — edit (1) is also a FRAGMENTS row in `bin/vendor-pin-check.sh`, which reds
 # when it leaves the body. Outside these edits, the text below this block was upstream's byte for
@@ -181,7 +181,7 @@ PRELUDE
 
 OSV_CLEAN='printf %s "{\"results\":[]}";'
 ADV_FIXTURE='cat "$FIX/advisories/$(printf %s "$1" | tr / @).json";'
-REG_NONE='return 1;'
+REG_NONE='return 0;'   # the registry answered, and the package names no repository
 # The reviewed global records (fixtures/reviewed/<GHSA>.json). A GHSA with no fixture exits
 # non-zero, as `gh api` does on a 404, so a leg that needs a record nobody vendored reds.
 REV_FIXTURE='cat "$FIX/reviewed/$1.json";'

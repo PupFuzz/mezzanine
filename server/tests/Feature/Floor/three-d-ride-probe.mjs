@@ -1,7 +1,8 @@
 /**
  * The probe `Tests\Feature\Floor\TheThreeDFloorsRideIsNavigationTest` reads the 3-D floor's elevator through
  * (`docs/design/FLOOR.md` § 4.5; `docs/design/plan-13033-stage2-3d-floor.md` § 3.8, card#13033 stage 2 slice 6). argv[2] is
- * the client's `wire/` directory (the shipped one or a MUTATED COPY of the tree); stdout is `{ "legs": { "<leg>": [defect, …] }, "read": { … } }`.
+ * the client's `wire/` directory (the shipped one or a MUTATED COPY of the tree); stdin is `{ "scene": … }`, a scene the
+ * harness's floor screen drew; stdout is `{ "legs": { "<leg>": [defect, …] }, "read": { … } }`.
  *
  * ⛔ IT DRIVES THE SHIPPED MODULES OVER A STAND-IN DOCUMENT: `floor3d/floor-labels.js` synced with a world that has a band,
  * its elevator control pressed, keyed, focused and synced again; and `floor/cab-paint.js`'s band-leaf table read both ways —
@@ -17,14 +18,19 @@
  * - `leaves` — over every phase, at rest and under reduced motion: `rideLeafLevel()` is fully open where `rideLeaves()`
  *   stands the leaves open, shut where it draws none, and opening or closing (shut or open at the motion's start, the
  *   other at its end, moving between) where `rideLeaves()` animates `leaf-open` or `leaf-close`; `null` with no ride.
+ * - `arrival` — `floor3d/room-paint.js` painted over the scene with a shipped `Ride` arriving, the paint taking time before
+ *   the reveal (`shown()`): the drawn leaves stand open until the phase's door delay after the reveal, never open again
+ *   once they close, a repaint in mid-close included, and are shut at the phase's end.
  *
  * ⚠ WHAT IT DOES NOT SEE: the pointer's press on the drawn doorway, which needs WebGL — `tools/design/floor3d.browser.mjs`'s
  * `ride` row presses it.
  */
 
+import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { furnitureKit, inertPage } from './stood-furniture.mjs';
 
 const JS = join(process.argv[2], '..');
 
@@ -97,12 +103,14 @@ class Element {
 const document = { createElement: (name) => new Element(document, name), defaultView: { Element } };
 
 const { floorLabels } = await import(pathToFileURL(join(JS, 'floor3d', 'floor-labels.js')).href);
-const { rideLeaves, rideLeafLevel } = await import(pathToFileURL(join(JS, 'floor', 'cab-paint.js')).href);
-const { ridePhase } = await import(pathToFileURL(join(JS, 'wire', 'ride.js')).href);
-const { PIN, floorSlab } = await import(pathToFileURL(join(JS, 'floor', 'floor-world.js')).href);
+const { LEAF_OPEN, rideLeaves, rideLeafLevel } = await import(pathToFileURL(join(JS, 'floor', 'cab-paint.js')).href);
+const { Ride, ridePhase } = await import(pathToFileURL(join(JS, 'wire', 'ride.js')).href);
+const { floorRoom } = await import(pathToFileURL(join(JS, 'floor3d', 'room-paint.js')).href);
+const { wallPaint } = await import(pathToFileURL(join(JS, 'floor3d', 'look.js')).href);
+const { PIN, floorSlab, floorWorld } = await import(pathToFileURL(join(JS, 'floor', 'floor-world.js')).href);
 const { Group } = await import(pathToFileURL(join(JS, 'vendor', 'three', 'three.module.js')).href);
 
-const legs = { control: [], leaves: [] };
+const legs = { control: [], leaves: [], arrival: [] };
 const read = {};
 
 // ── control ─────────────────────────────────────────────────────────────────────────────────
@@ -117,7 +125,8 @@ const read = {};
         link: (seat) => `/floor/aimla/3d/${seat}`,
         focused: (point, what) => focusedAt.push({ point, what }),
         ride: () => { rides += 1; },
-    });
+        failed() {},
+    }, { characters: null, props: null });
     const ELEVATOR = { x: 1.25, w: 1.5, y: 0, h: 2.25, z: -4 };
     const slab = floorSlab({ x: 0, y: 160, w: 1200, h: 900 });
     const desk = { key: 'aimla/aimla-pm', seat_id: 'aimla-pm', slab: { left: -1, right: 1, back: 0, front: 1, top: 0.75 } };
@@ -192,14 +201,14 @@ const read = {};
     const d = legs.leaves;
     const rows = [];
 
-    if (rideLeafLevel(null, 0) !== null) d.push('with no ride the 3-D floor\'s leaves are not the walks\'');
+    if (rideLeafLevel(null) !== null) d.push('with no ride the 3-D floor\'s leaves are not the walks\'');
 
     for (const reduce of [false, true]) {
         for (const phase of ['opening', 'entering', 'inside', 'chosen', 'leaving', 'staying', 'arriving']) {
             const timing = ridePhase(phase, reduce);
             const ride = { phase, elapsed_ms: 0, ...timing };
             const style = rideLeaves(ride);
-            const at = (t) => rideLeafLevel(ride, t);
+            const at = (t) => rideLeafLevel({ ...ride, elapsed_ms: t });
             const start = at((timing.door_delay_ms ?? 0) - 1);
             const end = at(timing.ms + 1);
             const mid = at(((timing.door_delay_ms ?? 0) + timing.ms) / 2);
@@ -218,6 +227,86 @@ const read = {};
     }
 
     read.leaves = rows;
+}
+
+// ── arrival ─────────────────────────────────────────────────────────────────────────────────
+{
+    /** How long the first paint takes before the page ends the hold, and when after the reveal the floor is painted again. */
+    const PAINT = 180;
+    const REPAINT = 900;
+    const d = legs.arrival;
+    const { scene } = JSON.parse(readFileSync(0, 'utf8'));
+    const { HOUSE } = await furnitureKit();
+    let now = 1000;
+    const ride = new Ride({
+        clock: { now: () => now },
+        reduce: false,
+        lobby_href: '/dashboard',
+        endsRide: () => false,
+        currentStop: () => ({ current: 'aimla', current_name: 'aimla' }),
+        stops: () => [],
+    });
+
+    globalThis.Image = class {
+        decode() { return Promise.resolve(); }
+    };
+
+    const room = floorRoom({
+        document: inertPage,
+        renderer: { capabilities: { maxTextureSize: 4096 } },
+        cssColour: () => '#808080',
+        reduce: false,
+        wake() {},
+        failed: (ids) => d.push(`CONTROL: the room could not draw ${ids}`),
+        room: new Group(),
+        walls: new Group(),
+        art: () => ({ themes: { [scene.theme]: HOUSE } }),
+        cabPalette: () => null,
+        ride: () => ride.acts.rideNow(),
+    });
+    const paint = () => {
+        const riding = { ...scene, ride: ride.sceneRide(now) };
+
+        room.paint(floorWorld(riding), riding, wallPaint(HOUSE.PALETTE, '#000000'), now);
+    };
+    /** How far open the leaves are drawn now: 0 shut, 1 open. */
+    const open = () => {
+        room.place(now);
+
+        const [drawn, shut] = room.inspect().leaves[0];
+
+        return (1 - drawn / shut) / (1 - LEAF_OPEN);
+    };
+
+    ride.arriveByRide({ expires_in_ms: 2000 });
+    ride.arrive({}, now);
+    paint();
+    now += PAINT;
+    ride.shown();
+
+    const revealed = now;
+    const { ms, door_delay_ms: delay } = ridePhase('arriving', false);
+    const rows = [];
+
+    for (; now <= revealed + ms; now += 10) {
+        if (now - revealed === REPAINT) {
+            const before = open();
+
+            paint();
+            read.repaint = [before, open()];
+            if (!(before > 0 && before < 1)) d.push(`CONTROL: the leaves were ${before} open at the repaint, not closing`);
+        }
+
+        rows.push([now - revealed, open()]);
+    }
+
+    const closing = rows.find(([, level]) => level < 1 - 1e-6);
+    const reopened = rows.find(([, level], k) => k > 0 && level > rows[k - 1][1] + 1e-6);
+
+    read.closing = closing ?? null;
+    if (closing === undefined || closing[0] < delay) d.push(`the leaves are ${closing?.[1]} open ${closing?.[0]} ms after the reveal — not held open for ${delay} ms`);
+    if (reopened !== undefined) d.push(`${reopened[0]} ms after the reveal the leaves step back open, to ${reopened[1]}`);
+    if (Math.abs(rows.at(-1)[1]) > 1e-6) d.push(`the leaves are ${rows.at(-1)[1]} open at the phase's end`);
 }
 
 process.stdout.write(JSON.stringify({ legs, read }));

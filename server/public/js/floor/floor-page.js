@@ -16,14 +16,16 @@
  *    `moved(camera, led)` with every camera it shows itself, `null` where the view is no scene rect at a zoom; `led` is
  *    whether the view went to where the keyboard's focus did, and not where the viewer moved it.
  *  · `create(art, hooks)`, called once the art modules have answered (`loadArt()`) — the drawing, `{ paint(scene,
- *    camera), refresh(view), paintCab(host, ride), cabTheme(dialog) }`, over `hooks` `{ failed, select, link, ride, clock }`
- *    — `link(seatId)` the desk's drill-down URL on this route, for a renderer that writes its desks as links.
+ *    camera), refresh(view), paintCab(host, ride), cabTheme(dialog) }`, over `hooks` `{ failed, select, link, ride, rideNow,
+ *    clock }` — `link(seatId)` the desk's drill-down URL on this route, for a renderer that writes its desks as links;
+ *    `rideNow()` the ride at this instant or `null`, for a renderer that steps the ride's leaves itself: the ride's clock
+ *    can start again after a paint (§ 4.5's arrival), which the painted scene's `ride` does not see.
  * `route` is `'2d'` or `'3d'`: the URL shape the page reads and writes (§ 4.4; the 3-D floor's segment follows the
  * floor's, the seat's follows it; `floor/floor-screen.js`'s `floorRoute()` states it), and the kind of the routes the
  * cab's stops lead to — a ride arrives on the route kind it began on (§ 4.5).
  *
  * ⛔ THIS FILE DECIDES NO WORD AND NO ORDER. The floor, its desks, the room render, the coordination line and the failure
- * renders are `floor/floor-screen.js`'s frame; the health line is `floor/status-strip.js`'s; who needs a person — the
+ * renders are `floor/floor-screen.js`'s frame; the health line is `floor/status-strip.js`'s, written by `floor/health-paint.js`; who needs a person — the
  * tab's title, the header's list, the roster's first rows — is `floor/attention.js`'s over the page's `FleetClient`; and
  * the roster's cards and its dock are `desk/roster.js`'s. Every one of those is exercised headlessly under `node`. What IS
  * checked of this file is that every element id it addresses exists on `resources/views/floor.blade.php` and the reverse
@@ -95,7 +97,8 @@ import { attentionTitle } from '../wire/needs-person.js';
 import { discrepancyNotice } from '../lobby/lobby-model.js';
 import { clockTime } from '../wire/clock.js';
 import { attentionEntries, attentionNow } from './attention.js';
-import { healthLine, pillWord } from './status-strip.js';
+import { healthLine } from './status-strip.js';
+import { healthPaint } from './health-paint.js';
 import { NARROW_PX, dockFor, rosterModel } from '../desk/roster.js';
 import { agentPictures } from './agent-picture.js';
 import { rosterPaint } from './roster-paint.js';
@@ -114,13 +117,6 @@ export function startFloorPage(document, window, { renderer, route }) {
     const el = (id) => pageElement(document, 'the floor page', id);
     const say = (id, text) => sayIn(el(id), text);
 
-    /** Text into an element that always shows, written only when it changed. */
-    function sayChanged(node, text) {
-        if (node.textContent !== text) {
-            node.textContent = text;
-        }
-    }
-
     /** One `<li>` in `node` per line a model has already decided the text of, a line that has not changed left as it is. */
     function items(node, lines) {
         const held = [...node.children];
@@ -128,7 +124,7 @@ export function startFloorPage(document, window, { renderer, route }) {
         lines.forEach((line, i) => {
             const item = held[i] ?? document.createElement('li');
 
-            sayChanged(item, line);
+            sayIn(item, line);
 
             if (i >= held.length) {
                 node.append(item);
@@ -172,6 +168,9 @@ export function startFloorPage(document, window, { renderer, route }) {
      */
     const writeAttention = attentionTitle(document);
     const servedTitle = document.title;
+
+    /** The header's health line and the problems under it, as `floor/health-paint.js` writes them. */
+    const writeHealth = healthPaint(document, 'the floor page', 'floor');
 
     let lastFrame = null;
 
@@ -333,7 +332,7 @@ export function startFloorPage(document, window, { renderer, route }) {
             hrefOf: (seatId) => routeOf(floorSegment(), seatId),
         });
 
-        sayChanged(el('floor-roster-count'), header);
+        sayIn(el('floor-roster-count'), header);
         paintCards(rows, shared.dataset.dock === 'beside' || shared.dataset.stacked === 'true');
         tags?.paint(rows, lastFrame.scene?.desks ?? []);
         peek.paint(rows);
@@ -343,20 +342,28 @@ export function startFloorPage(document, window, { renderer, route }) {
     function covered() {
         const room = stage.getBoundingClientRect();
         const card = el('floor-panel').getBoundingClientRect();
-        const [right, bottom] = [room.right - card.left, room.bottom - card.top];
+        // A short sheet can stand wholly below the drawing, and covers none of it.
+        const [right, bottom] = [room.right - card.left, Math.max(0, room.bottom - card.top)];
 
         return room.width - right >= room.height - bottom ? { right } : { bottom };
     }
 
     /**
-     * The desk a roster card opened, brought into view beside the panel — and the whole drawing back once the panel goes. On
-     * a stacked page the panel leaves nothing of the drawing to bring a desk into.
+     * The desk a roster card opened, brought into view beside the panel — and the whole drawing back once the panel goes. The
+     * page first goes to the drawing's top where the drawing is partly out of the window, and on a stacked page, whose panel
+     * is a sheet over the window's foot. A page that draws no floor has no desk to bring.
      */
     function bringDesk(panel) {
         if (panel === null) {
             view.uncover();
         } else if (panel.seat.seat_id === bringing) {
-            if (shared.dataset.stacked === 'false') {
+            if (root.dataset.webgl !== 'none') {
+                const { top, bottom } = stage.getBoundingClientRect();
+
+                if (shared.dataset.stacked === 'true' || top < 0 || bottom > window.innerHeight) {
+                    stage.scrollIntoView();
+                }
+
                 view.focus(keyOf(panel.seat), covered());
             }
 
@@ -468,29 +475,6 @@ export function startFloorPage(document, window, { renderer, route }) {
         requestRender();
     }
 
-    /** The problem lines by id, each kept while its problem stands, so only a new or changed one is announced. */
-    let problemLines = new Map();
-
-    function paintProblems(problems) {
-        const node = el('floor-problems');
-
-        problemLines = new Map(problems.map(({ id, text }) => {
-            const line = problemLines.get(id) ?? document.createElement('li');
-
-            sayChanged(line, text);
-
-            return [id, line];
-        }));
-        arrange(node, [...problemLines.values()]);
-        node.hidden = problems.length === 0;
-    }
-
-    function tone(node, value) {
-        if (node.dataset.tone !== value) {
-            node.dataset.tone = value;
-        }
-    }
-
     /** The header's health line (§ 5.5): the pill, the tone of each reading that has one, and the problems no other element prints. */
     function paintHealth(frame, pictured) {
         const { feed } = client;
@@ -510,19 +494,9 @@ export function startFloorPage(document, window, { renderer, route }) {
             art_failed: frame.strip.art !== null,
         });
 
-        el('floor-health').hidden = false;
-        tone(el('floor-health-pill'), line.tone);
-        say('floor-health-text', line.pill);
-        say('floor-health-word', pillWord(line));
-        // A narrow window's pill holds one word, so the panel opens with the notice it stands for.
-        say('floor-health-notice', line.tone === 'notice' ? line.pill : null);
-        tone(el('floor-feed'), line.rows.feed);
-        tone(el('floor-store'), line.rows.store);
-        tone(el('floor-derivation'), line.rows.derivation);
-        tone(el('floor-sweep'), line.rows.sweep);
+        writeHealth(line);
         say('floor-last-read', lastRead === null ? 'not read yet' : `last read ${lastRead}`);
         say('floor-discrepancy', discrepancy);
-        paintProblems(line.problems.filter(({ stated }) => stated === null));
     }
 
     /**
@@ -708,8 +682,8 @@ export function startFloorPage(document, window, { renderer, route }) {
 
     // Appendix B row 14: the art modules, by the asset route. The screen draws no scene until they have answered; a
     // module that failed is reported as the failed asset it is (§ 9 F14).
-    loadArt().then(({ characters, registry, themes, failed }) => {
-        drawing = renderer.create({ characters, themes, registry }, {
+    loadArt().then(({ characters, props, registry, themes, failed }) => {
+        drawing = renderer.create({ characters, props, themes, registry }, {
             failed: (ids) => {
                 screen.assetsFailed(ids);
                 requestRender();
@@ -717,6 +691,7 @@ export function startFloorPage(document, window, { renderer, route }) {
             select: openDesk,
             link: (seatId) => routeOf(floorSegment(), seatId),
             ride: () => cab.act(screen.ride()),
+            rideNow: () => screen.rideNow(),
             clock,
         });
         pictures = agentPictures({ characters, chair: themes[registry?.HOUSE_THEME]?.chair ?? null, box: furnitureBox });

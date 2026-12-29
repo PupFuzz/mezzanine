@@ -16,7 +16,7 @@ use Tests\Feature\Feed\FeedTestCase;
  * ⭐ THE FIXTURE DISCRIMINATES THE ORDER, WHICH IS WHY IT IS THIS FIXTURE. The snapshot serves
  * `aimla`'s seats in seat_id order — `aimla-impl` (`offline`) BEFORE `aimla-pm` (`idle`) — while
  * § 7.1's fixed member order puts `idle` before `offline`. So a summary built in the order the
- * seats arrived, or in the order the counts were first seen, renders *1 offline · 1 idle* and
+ * seats arrived, or in the order the counts were first seen, renders *1 away · 1 finished* and
  * fails. A fixture whose two orders agreed would have asserted nothing about the order at all.
  *
  * ⚠ WHAT IS NOT EXERCISED HERE, AND CANNOT BE: the page. There is no browser on this host, so
@@ -75,8 +75,8 @@ class LobbyRendersTheFleetSnapshotTest extends FeedTestCase
             'the row is the link to § 4.4’s published floor route');
 
         // § 4.1 row 2 — a count per `render_state` member present, in § 7.1's fixed order.
-        $this->assertSame('1 idle · 1 offline', $model['floors'][0]['summary']);
-        $this->assertSame('1 offline', $model['floors'][1]['summary']);
+        $this->assertSame('1 finished · 1 away', $model['floors'][0]['summary']);
+        $this->assertSame('1 away', $model['floors'][1]['summary']);
 
         // …and the order is § 7.1's, re-derived from the document rather than read off the line
         // above. The two assertions are different claims: one pins the string, this one pins
@@ -85,13 +85,13 @@ class LobbyRendersTheFleetSnapshotTest extends FeedTestCase
 
         // § 4.1 row 3 — `fleet.seats_total` / `fleet.seats_live`, read from the wire.
         $this->assertSame(
-            $body['fleet']['seats_total'].' seats · '.$body['fleet']['seats_live'].' live',
+            $body['fleet']['seats_total'].' agents · '.$body['fleet']['seats_live'].' reporting',
             $model['totals'],
         );
-        $this->assertSame('3 seats · 1 live', $model['totals']);
+        $this->assertSame('3 agents · 1 reporting', $model['totals']);
 
         // …and they are NOT the held count, which on this fixture is a different number in one
-        // of the two positions. A recount would read "3 seats · 3 live".
+        // of the two positions. A recount would read "3 agents · 3 reporting".
         $this->assertSame(3, $model['held']);
         $this->assertStringNotContainsString('3 live', $model['totals'],
             'the live count was recounted from the desks — `seats_live` is 1 on this fixture');
@@ -186,13 +186,13 @@ class LobbyRendersTheFleetSnapshotTest extends FeedTestCase
         $model = $this->probe(['snapshot' => $short])['model'];
 
         $this->assertSame(2, $model['held']);
-        $this->assertSame('3 seats · 1 live', $model['totals'],
+        $this->assertSame('3 agents · 1 reporting', $model['totals'],
             'the totals moved with the held count — they are the wire’s and must not');
 
         $lowered = $body;
         $lowered['fleet']['seats_total'] = 2;
 
-        $this->assertSame('2 seats · 1 live', $this->probe(['snapshot' => $lowered])['model']['totals'],
+        $this->assertSame('2 agents · 1 reporting', $this->probe(['snapshot' => $lowered])['model']['totals'],
             'the lobby stopped rendering the wire’s number once it disagreed — which is picking a winner');
     }
 
@@ -217,7 +217,7 @@ class LobbyRendersTheFleetSnapshotTest extends FeedTestCase
 
         $summary = $probe['model']['floors'][0]['summary'];
 
-        $this->assertSame('1 idle · 1 unrecognised (pondering)', $summary);
+        $this->assertSame('1 finished · 1 unrecognised (pondering)', $summary);
         $this->assertSame(2, $this->summaryTotal($summary),
             'the floor holds two seats and the summary counted fewer — iterating § 7.1’s order is a FILTER');
         $this->assertStringContainsString('pondering', $summary, '§ 5.4: the raw string is on the line');
@@ -259,7 +259,7 @@ class LobbyRendersTheFleetSnapshotTest extends FeedTestCase
         $model = $this->probe(['snapshot' => $body])['model'];
 
         $this->assertSame('down', array_column($model['indicators'], null, 'key')['store']['value']);
-        $this->assertSame('not reported seats · not reported live', $model['totals'],
+        $this->assertSame('agents: not reported · reporting: not reported', $model['totals'],
             'an absent count was rendered as a zero, which says "nothing has happened"');
         $this->assertNull($this->probe(['notices' => [[3, null]]])['notices'][0],
             'a disagreement was worded against a total the wire did not send');
@@ -305,12 +305,12 @@ class LobbyRendersTheFleetSnapshotTest extends FeedTestCase
         $recounting = $this->mutatedModules([
             'lobby-model.js',
             'totals: fleetTotals(snapshot?.fleet),',
-            'totals: `${held} seats · ${held} live`,',
+            'totals: `${held} agents · ${held} reporting`,',
         ]);
         $short = $body;
         array_shift($short['installs'][0]['seats']);
 
-        $this->assertSame('2 seats · 2 live', $this->probe(['snapshot' => $short], $recounting)['model']['totals'],
+        $this->assertSame('2 agents · 2 reporting', $this->probe(['snapshot' => $short], $recounting)['model']['totals'],
             'CONTROL 5 did not bite: the recount was planted and the totals did not move, so the '
             .'never-recounted assertion is not measuring where the number comes from');
 
@@ -365,7 +365,7 @@ class LobbyRendersTheFleetSnapshotTest extends FeedTestCase
     }
 
     /**
-     * The members named on a summary line appear in § 7.1's order — re-derived from `FLOOR.md`,
+     * The members named on a summary line, each by its glance word, appear in § 7.1's order — re-derived from `FLOOR.md`,
      * never from a list written here.
      */
     private function assertOrderedByTheDocument(string $summary): void
@@ -374,11 +374,13 @@ class LobbyRendersTheFleetSnapshotTest extends FeedTestCase
 
         $this->assertCount(10, $order, 'the § 7.1 parser stopped reading the document');
 
+        $members = array_flip($this->glanceWords());
+
         $positions = [];
 
         foreach (explode(' · ', $summary) as $part) {
-            $member = preg_replace('/^\d+ /', '', $part);
-            $index = array_search($member, $order, true);
+            $word = preg_replace('/^\d+ /', '', $part);
+            $index = array_search($members[$word] ?? null, $order, true);
 
             if ($index !== false) {
                 $positions[] = $index;

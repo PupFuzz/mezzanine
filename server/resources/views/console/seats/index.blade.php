@@ -3,7 +3,7 @@
 @section('console')
     <p>
         Seats on this install. A seat exists from the moment it is provisioned — its token issued on the
-        <a href="{{ route('admin.tokens.index') }}">Seat tokens</a> page or by the CLI — and shows
+        <a href="{{ route('admin.tokens.index') }}">Agent tokens</a> page or by the CLI — and shows
         <em>no data yet</em> until it first reports (<code>docs/design/FLOOR.md § 3.4</code>). To add an
         agent, issue its seat a token there.
     </p>
@@ -58,7 +58,13 @@
                             <button type="submit">Move</button>
                         </form>
                     </td>
-                    <td>{{ $seat->seat_id }}</td>
+                    <td>
+                        {{ $seat->seat_id }}
+                        {{-- The agents the console's landing page counts, in its words. --}}
+                        @if (\App\Fold\Badges::asksForUpdate($seat))
+                            <strong class="console-mark">needs a reporter update</strong>
+                        @endif
+                    </td>
                     <td>@include('console.seats.species', ['seat' => $seat])</td>
                     <td>{{ $seat->render_state }}</td>
                     <td>{{ $seat->link_state }}</td>

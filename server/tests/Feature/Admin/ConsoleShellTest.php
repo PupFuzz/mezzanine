@@ -296,7 +296,7 @@ class ConsoleShellTest extends TestCase
     }
 
     /**
-     * ⛔ CARD#12331 · THE SEAT TOKENS MODULE ASKS FOR THE PASSWORD AGAIN. An enrolled operator whose
+     * ⛔ CARD#12331 · THE AGENT TOKENS MODULE ASKS FOR THE PASSWORD AGAIN. An enrolled operator whose
      * session has not confirmed a password recently is sent to `password.confirm` from the page and
      * from both writes, and nothing is written. The control is the same requests after a confirm:
      * the page answers, and the issue POST reaches the action (its key is no key, so it is refused
@@ -415,6 +415,14 @@ class ConsoleShellTest extends TestCase
                 $response->assertSee(route($module['route']));
                 $response->assertSee($module['label']);
             }
+
+            // The pill row: *Overview* first, and exactly one item marked as the page's own.
+            preg_match('~<nav class="console-nav".*?</nav>~s', (string) $response->getContent(), $nav);
+            preg_match_all('~<a [^>]*>\s*([^<]*?)\s*</a>~', $nav[0] ?? '', $items);
+            preg_match_all('~<a [^>]*aria-current="page"[^>]*>\s*([^<]*?)\s*</a>~', $nav[0] ?? '', $current);
+            $this->assertSame(['Overview', ...array_column($modules, 'label')], $items[1], $name);
+            $here = array_column($modules, 'label', 'key')[explode('.', $name)[1]] ?? 'Overview';
+            $this->assertSame([$here], $current[1], $name.': the item marked as the current page');
         }
 
         // The control for that skip: if everything answered as a download this test would have
@@ -452,7 +460,7 @@ class ConsoleShellTest extends TestCase
      * the absence is a test rather than a comment.
      *
      * ⚠ A SEAT IS NOW PROVISIONED FROM THIS CONSOLE (card#12331, superseding card#9070's "no add an
-     * agent" posture on the operator's 2026-10-25 request): issuing a seat's token on the *Seat
+     * agent" posture on the operator's 2026-10-25 request): issuing a seat's token on the *Agent
      * tokens* page creates the seat, by the CLI's own act. It lives under `admin/tokens`, so the
      * `admin/agents` assertion below is unchanged; what is added is that the issue route exists and
      * carries `password.confirm`.

@@ -203,10 +203,12 @@ const flagN = (m) => m.unrecognised.length + badgeOrder(m).length - Math.min(BAD
 
 const internsMore = (m) => (m.side_table.more ?? 0) + Math.max(0, m.side_table.stools.length - INTERN_CAP);
 const art = (v) => !v.placeholder;
+/** § 5.1's desk props: a desk is waiting or stuck on its account, never both. */
+const propOf = (m) => (m.asking ? 'pennant' : m.account_stuck ? 'padlock' : null);
 /** § 7.4's fade (card#12346): the art pass a `fold_lag` desk draws faded — § 10.6's art kinds, or F14's placeholder and the character it leaves. */
 const fadedArt = (m, v) => (art(v)
-    ? ['chair', ...(m.character ? ['character'] : []), 'desk-sprite', 'monitor-frame', 'desk-props', 'side-table']
-    : ['placeholder', ...(m.character ? ['character'] : [])]).join(' ');
+    ? ['chair', ...(m.character ? ['character'] : []), 'desk-sprite', 'monitor-frame', 'desk-props', 'side-table', ...(propOf(m) === null ? [] : ['prop'])]
+    : ['placeholder', ...(m.character ? ['character'] : []), ...(propOf(m) === null ? [] : ['prop'])]).join(' ');
 
 export const EXPECTED = [
     { kind: 'placeholder', when: (m, v) => v.placeholder, value: () => 'present', ruling: '§ 9 F14 — the placeholder stands in for the furniture\'s images only (spec)' },
@@ -221,6 +223,8 @@ export const EXPECTED = [
     { kind: 'desk-sprite', when: (m, v) => art(v), value: () => 'present', ruling: 'furniture — the desk itself (§ 10.4)' },
     { kind: 'monitor-frame', when: (m, v) => art(v), value: () => 'present', ruling: '§ 10.6 — the monitor\'s frame, the art round the screen' },
     { kind: 'desk-props', when: (m, v) => art(v), value: () => 'present', ruling: '§ 10.6 — the desk props, the desk\'s left third' },
+    { kind: 'prop', when: (m) => propOf(m) !== null, value: propOf, ruling: '§ 5.1 — the pennant a waiting desk stands, or the padlock of one stuck on its account' },
+    { kind: 'prop.motion', when: (m) => propOf(m) !== null, value: (m) => (m.asking && m.character && m.held?.motion === true ? 'moving' : 'still'), ruling: '§ 6.2 A7 — the pennant waves with the raised hand, and the padlock never moves' },
     { kind: 'monitor.lit', when: () => true, value: (m) => m.monitor.lit, ruling: 'Q1 (B) — the monitor; § 7.1 — disabled\'s monitor is off' },
     {
         kind: 'monitor-text',
@@ -290,6 +294,10 @@ function adapt(desk, m) {
                 break;
             case 'side-table':
                 add('side-table', e.seats);
+                break;
+            case 'prop':
+                add('prop', e.prop);
+                add('prop.motion', e.animation?.motion === true ? 'moving' : 'still');
                 break;
             case 'desk-sprite':
             case 'plate':
@@ -678,8 +686,8 @@ function renderedList(m) {
 /**
  * THE BASELINE's LEAVES A LATER RULING RE-VALUED — each by its kind, its exact old value and the seats it applies to,
  * citing the ruling. The fact is still owed by the panel and the list; what is owed is the value the ruling gave it (`to`,
- * or `null` for a leaf owed nowhere, with the reason beside it), and `panel_only` where the ruling took the fact off the
- * desk and its list row and left it to the panel. A leaf not named here is owed as the baseline recorded it.
+ * or `null` for a leaf owed nowhere, with the reason beside it), `panel_only` where the ruling took the fact off the
+ * desk and its list row and left it to the panel, and `list_only` where it left it to the list. A leaf not named here is owed as the baseline recorded it.
  */
 const RULED_SINCE = [
     // card#12187, FLOOR.md decision 71: an `idle` desk's monitor is off, so its list row and drill-down read *monitor
@@ -703,6 +711,11 @@ const RULED_SINCE = [
     { kind: 'bubble.source', from: null, to: (seat, value) => value, panel_only: true, applies: () => true },
     ...['bubble', 'bubble.degraded'].map((kind) => ({
         kind, from: null, to: (seat, value) => value, panel_only: true, applies: (seat, value, m) => seat.task.source === 'telemetry' && m.bubble === null,
+    })),
+    // FLOOR.md § 4.3's *current action* row: with nobody at the desk the agent card says neither how long its last call has
+    // run nor how many are open — the call's start time is still the panel's, and both are still the list's.
+    ...['action-elapsed', 'open-calls'].map((kind) => ({
+        kind, from: null, to: (seat, value) => value, list_only: true, applies: (seat, value, m) => !m.character,
     })),
     // FLOOR.md § 2.4 and § 13 row 127: the quiet age is worded *last activity 8s ago* and its absence *no activity yet*, on its own
     // row and inside the `idle` label line, which a screen with no call open drew too.
@@ -755,7 +768,7 @@ function ruleOne(key, entry) {
         }
 
         const typed = homesOf(kind, member);
-        const homes = ruled?.panel_only === true ? { panel: typed.panel, list: null } : typed;
+        const homes = ruled?.panel_only === true ? { panel: typed.panel, list: null } : ruled?.list_only === true ? { panel: null, list: typed.list } : typed;
         const k = `${JSON.stringify(homes)}\u0000${member}\u0000${value}`;
         const g = groups.get(k) ?? { kinds: new Map(), member, value, homes, kind };
 
@@ -802,7 +815,7 @@ function ruleOne(key, entry) {
                 continue;
             }
 
-            if (!carried(panel, g.homes.panel, g.value)) {
+            if (g.homes.panel !== null && !carried(panel, g.homes.panel, g.value)) {
                 const withDetail = carried(renderedPanel(seat, v, true), g.homes.panel, g.value);
 
                 finding({ rule: withDetail ? 'i-panel-without-detail' : 'i-panel', kind: kinds, member: g.member, value: g.value, homes: g.homes.panel, where });

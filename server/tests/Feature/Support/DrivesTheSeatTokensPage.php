@@ -7,7 +7,7 @@ use Database\Factories\UserFactory;
 use Illuminate\Testing\TestResponse;
 
 /**
- * Drives the console's *Seat tokens* page (card#12331) as a browser would: an enrolled operator who
+ * Drives the console's *Agent tokens* page (card#12331) as a browser would: an enrolled operator who
  * has confirmed their password, a GET that mints the form's one-time key, and a POST carrying the key
  * read out of that page — never a key the test made up, so a page that rendered the wrong key reds.
  */

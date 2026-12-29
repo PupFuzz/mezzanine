@@ -11,7 +11,7 @@ use Tests\Feature\Support\DrivesTheSeatTokensPage;
 use Tests\TestCase;
 
 /**
- * ⛔ CANON #20 ON THE SEAT TOKENS PAGE (card#12331): the plaintext a token issue shows once must not
+ * ⛔ CANON #20 ON THE AGENT TOKENS PAGE (card#12331): the plaintext a token issue shows once must not
  * reach a log line, the session store or any `ingest_tokens` column — and a render that fails AFTER
  * the token was minted must not write a prefix of it into the log through an exception trace.
  *

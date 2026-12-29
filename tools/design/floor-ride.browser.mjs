@@ -38,7 +38,7 @@
 // headed Chrome, a back-forward-cache restore (this headless shell never restores — `BackForwardCacheDisabledForDelegate`),
 // a screen reader's reading of the cab, or a real network's round trip. Timings here are a loopback host's.
 
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { fixtureRun, referenceViewport } from './fixture-run.mjs';
@@ -400,8 +400,21 @@ async function within(chrome, c, fn) {
   try { return await fn(s, srv); } finally { s.close(); srv.close(); }
 }
 
+/** How long a destination may take to draw when nothing is served late. */
+const DRAW_MS = 6000;
+/** The shipped modules — at least as many as any one page imports, so a wait derived from them is long enough for every page. */
+const MODULES = readdirSync(join(REPO, 'server', 'public', 'js'), { recursive: true }).filter((f) => f.endsWith('.js')).length;
+/** The requests Chromium has open at once to one host over HTTP/1.1. */
+const REQUESTS_AT_ONCE = 6;
+/**
+ * How long a destination may take to draw under a row's conditions `c`: the modules are fetched `REQUESTS_AT_ONCE` at a
+ * time, each `c.delay` late, so the last is that many rounds of the delay behind; the layout, `c.api`'s late answer, is
+ * asked for after them. It only bounds the wait: a page that draws sooner is read sooner.
+ */
+const drawWithin = (c) => DRAW_MS + Math.ceil(MODULES / REQUESTS_AT_ONCE) * (c.delay ?? 0) + (c.api?.['/api/building'] ?? 0);
+
 /** The destination's record once it has arrived and drawn (or `ms` has passed). */
-async function arrivedRecord(s, ms = 6000) {
+async function arrivedRecord(s, ms = DRAW_MS) {
   await until(async () => { const r = await s.record(); return r.scene !== null && (r.classes.some(([, k]) => k.includes('ride-arrived')) || !r.classes.some(([, k]) => k.includes('ride-holding'))); }, ms, 'the destination never drew');
   await sleep(100);
   return s.record();
@@ -417,7 +430,8 @@ function cut(r, why) {
 
 // Hold every leaf under `root` at `at` (0 shut … 1 open) of its own motion, and answer the doorway as drawn: the gap
 // between the leaves, what of the layer behind them shows in it, and every later-drawn element that crosses it. The
-// painter rebuilds the drawing on every render, so a hold whose leaves were replaced before it was read is retried.
+// painters draw new leaves on a render — the floor's with the whole drawing, the lobby's room under a control that stays —
+// so a hold whose own leaves are off the page before it is read is retried: a leaf off the page measures 0 px.
 async function hold(s, root, behind, layer, at) {
   for (let i = 0; i < 5; i++) {
     const r = await holdOnce(s, root, behind, layer, at);
@@ -432,7 +446,7 @@ const holdOnce = (s, root, behind, layer, at) => s.ev(`(async () => {
   if (anims.length === 0) return { error: 'no leaf motion to hold', styles: leaves.map((l) => l.getAttribute('style')) };
   for (const a of anims) { a.pause(); const t = a.effect.getTiming(); a.currentTime = t.delay + t.duration * ${at}; }
   await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-  if (!root.isConnected) return { replaced: true };
+  if (leaves.some((l) => !l.isConnected)) return { replaced: true };
   const box = (e) => { const b = e.getBoundingClientRect(); return { l: b.left, t: b.top, r: b.right, b: b.bottom }; };
   const [L, R] = leaves.map(box);
   const gap = { l: L.r, t: Math.min(L.t, R.t), r: R.l, b: Math.max(L.b, R.b) };
@@ -1326,7 +1340,7 @@ const ROWS = {
       { file: MAIN, from: "const root = el('floor');\n", to: "addEventListener('pagereveal', window.__rideReveal);\nconst root = el('floor');\n" }] },
     (chrome, c) => within(chrome, c, async (s) => {
       await rideTo(s, 'the-annex');
-      await until(async () => (await s.record()).scene !== null, 10000, 'the destination never drew');
+      await until(async () => (await s.record()).scene !== null, drawWithin(c), 'the destination never drew');
       const r = await s.record();
       const held = r.classes.find(([, k]) => k.includes('ride-holding'))?.[0] ?? null;
       const moduleRan = r.chrome.find((x) => !x.initial)?.at ?? null;
@@ -1419,7 +1433,11 @@ const ROWS = {
   // leaves open on the cab behind them, the cab's doors closing in `entering` on the lobby (the page's own stop) and
   // opening in `chosen` on the office (a floor's); on a floor, the cab's doors opening on *Lobby* show the lobby.
   'lobby-doors': row('the doors held half open on each page show the view the stop owes: on the lobby, the cab behind the room\'s leaves, the lobby in entering and the floor for a floor; on a floor, the lobby for *Lobby*', {},
-    { plant: [{ file: RIDE, from: "beyond: stop === null ? 'lobby' : 'office'", to: "beyond: stop === null ? 'office' : 'lobby'" }] },
+    [
+      { plant: [{ file: RIDE, from: "beyond: stop === null ? 'lobby' : 'office'", to: "beyond: stop === null ? 'office' : 'lobby'" }] },
+      // The room's leaves drawn shut while their motion runs.
+      { plant: [{ file: 'js/lobby/building-paint.js', from: "leaves[i].setAttribute('style', style);", to: "leaves[i].setAttribute('style', `${style};transform:none!important`);" }] },
+    ],
     async (chrome, c) => {
       const d = [];
       const facts = {};
@@ -1528,7 +1546,7 @@ const ROWS = {
     (chrome, c) => within(chrome, c, async (s) => {
       const d = [];
       await s.open('/dashboard');
-      // The plaque may sit past the directory's fold: the list is scrolled to it, as the keyboard's focus would.
+      // The plaque may sit past the window's fold: the page is scrolled to it, as the keyboard's focus would.
       await s.ev(`document.querySelector('#lobby-floors li[data-floor="the-annex"] a').scrollIntoView({ block: 'nearest' })`);
       await s.click('#lobby-floors li[data-floor="the-annex"] a');
       await until(async () => (await s.ev('location.pathname')) === '/floor/the-annex', 8000, 'the plaque link never arrived');
@@ -1807,7 +1825,7 @@ async function holdPixels(chrome, c) {
     await sleep(Math.max(0, held + 300 - now));
     const mid = await s.pixel();
     const anim = await s.ev("document.getAnimations().filter((a) => a.effect?.pseudoElement).map((a) => [a.effect.pseudoElement, a.animationName])");
-    await arrivedRecord(s);
+    await arrivedRecord(s, drawWithin(c));
     await sleep(800);
     const after = await s.pixel();
     const d = [];

@@ -152,6 +152,7 @@
                 <details class="account-menu">
                     <summary><span>{{ auth()->user()->email }}</span></summary>
                     <div class="account-menu-card">
+                        <p class="account-menu-address">{{ auth()->user()->email }}</p>
                         <p>Second factor confirmed</p>
                         <a href="{{ route('two-factor.codes') }}">Recovery codes and authenticator</a>
                         <a href="{{ route('two-factor.codes') }}">Remembered browsers</a>

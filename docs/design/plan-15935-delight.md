@@ -17,7 +17,7 @@ what its character does.
 
 Mockup, static and self-contained: [`ux-preview/delight-acts.html`](ux-preview/delight-acts.html).
 
-Animation ids `A27` to `A29` below are **proposed**. They enter `FLOOR.md § 6.2` only in the pull request that
+Animation ids `A27` and `A28` below are **proposed**. They enter `FLOOR.md § 6.2` only in the pull request that
 builds each one; until then no site in `FLOOR.md` may name them (`tools/design/verify-floor.py` G1 reds on an
 id named there without a row).
 
@@ -459,14 +459,13 @@ face.
 ### 4.4 The 2-D floor
 
 - `deskRects()` (`floor/desk-layout.js:439`) gains one rect, `act-prop`: **26 × 26 px with its left edge at
-  x = 75**, standing on the desk's slab. Computed for this plan from `deskRects()` over the shipped furniture
-  box (440 × 276): `desk-props` spans x 6 to 74 and the monitor's frame x 102 to 198, so the free gap is
-  28 px. Re-print:
+  x = 75**, its foot 8 px down the desk's top (y 158 to 184), where the mug
+  stands. Computed for this plan from `deskRects()` over the shipped furniture box (440 × 276): `desk-props`
+  spans x 6 to 74 and the monitor's frame x 102 to 198, so the free gap is 28 px. Re-print:
   `node -e "Promise.all([import('./server/public/js/floor/desk-layout.js'),import('./resources/characters/index.js'),import('./resources/floor/furniture-box.js')]).then(([L,C,B])=>{const r=L.deskRects(B.FURNITURE_BOX,{w:C.SCENE_W,h:C.SCENE_H});for(const k of ['desk-props','monitor-frame','desk-sprite','character'])console.log(k,JSON.stringify(r[k]))})"`.
   The character's rect (x 44 to 112) covers that gap, so the prop is drawn **in front of** the sitter's lower
-  body; whether it hides anything that matters there is seen only on a real floor. **Not measured:** that no
-  theme's desk art already puts ink in the gap; the builder checks both shipped themes and AT-D3-20
-  (`SeatFurnitureNeverOverlapsTest`) before fixing the numbers.
+  body. Seen with the padlock in it, over a fixture floor in both shipped themes: neither theme's desk props or monitor reach the gap,
+  and the prop covers the sitter's paws and, on the lowest faces, the mouth.
 - The scene emits one element of kind `act-prop` per desk that draws a prop; the painter draws it as two
   `<image>` elements and steps them on **the one 250 ms interval it already runs** for held loops
   (`floor/painter.js`, the `setInterval` in `paint()`) — the same list, no new timer. In row 14 the element
@@ -517,13 +516,13 @@ face.
 - **A pennant at the desk's right end**, a pole as tall as the monitor and a triangular pennant in the
   attention colour (`--state-blocked`). Shape, not colour alone, carries it.
 - **Its rect is `pennant`: x 199, y 130, 12 wide and 46 high**, in `deskRects()`'s units. The free floor
-  there is 14 px: the monitor's frame ends at x 198 and the side table starts at x 212 (the command in
-  [§ 4.4](#44-the-2-d-floor) prints `monitor-frame` and `side-table`). The pole stands from the slab's top
-  (y 176) to the monitor's top (y 130). At whole-floor zoom that is about 7 px wide and 27 px high, so the
+  there is 14 px: the slab and the monitor's frame end at x 198 and the side table starts at x 212 (the command in
+  [§ 4.4](#44-the-2-d-floor) prints `monitor-frame` and `side-table`). The pole stands a pixel past
+  the slab's end, from the height of its top (y 176) to the monitor's top (y 130), a clamp at its foot. At whole-floor zoom that is about 7 px wide and 27 px high, so the
   pennant reads by its height and its colour and not by its width; whether that is enough from across a room
   is seen on the first real screenshot ([§ 12](#12-what-could-falsify-this-and-what-is-not-defended)).
-  **Not measured:** that neither theme's art has ink in that strip, and that AT-D3-20 accepts the rect; the
-  builder checks both before fixing the numbers.
+  Every art document is clipped to its own rect, and none of those rects reaches the strip, so no theme's art
+  has ink in it; AT-D3-20 accepts the rect (`ADeskPropIsDrawnTest`, `SeatFurnitureNeverOverlapsTest`).
 - **It is drawn from the seat, not from the character.** The pennant stands whenever `isAsking(seat)` is true
   on a desk the client can confirm, whether or not the character is at the desk. This matters because a
   walker on a snack or restroom break walks home first when its seat turns `blocked`, and for the length of
@@ -681,7 +680,7 @@ header); `floor/desk-layout.js`, `floor/scene.js`, `floor/painter.js` (the prop 
 
 **`FLOOR.md` amendments** (each a diff in the pull request that builds it, never a new sibling document):
 
-- a new `§ 6.8 The work acts` holding [§ 4.1](#41-the-act-table)'s table and [§ 4.2](#42-minimum-display-time--the-act-dwell)'s
+- a new `§ 6.9 The work acts` holding [§ 4.1](#41-the-act-table)'s table and [§ 4.2](#42-minimum-display-time--the-act-dwell)'s
   dwell — appended, so no existing ordinal citation moves;
 - `§ 6.2`: A3's Animation and Reduced cells name the acts; A7's name the pennant; a new A27 row;
 - `§ 6.3`'s tween bullet gains one sentence: a work prop may stand for its dwell after its command, and no
@@ -716,7 +715,7 @@ replace that first real use.
 **What already covers it.** Coffee is A25. An idle agent is asleep at its desk by ruling (A6). So this slice
 is three small additions, in the order they are worth building, and one refusal.
 
-1. **The floor's pet, which points at whoever needs a person (proposed A29).** A new placeable furniture
+1. **The floor's pet, which points at whoever needs a person (A29, built: `FLOOR.md § 6.8`).** A new placeable furniture
    kind, `pet-bed`, beside the kinds card#12844 added (`FLOOR.md` Appendix B row 38): a small dog in a basket.
    - **At rest it does not move.** It lies curled in its bed, one drawing. Once a `§ 6.2` row draws the pet,
      any motion on it is claim-bearing by `§ 6.3`'s vocabulary test, so a resting *breathing* loop would be a
@@ -1077,7 +1076,7 @@ Sixteen seats, each with interns, on a modest machine. Nothing below causes layo
 | Act prop | two `<image>` per desk, three in row 14 (the folder under a helper's prop), `href` swapped on the painter's existing 250 ms interval | one label element per desk, an attribute swapped on the clock's step | at most one attribute write per working desk, four times a second |
 | Act face | three more cached frame documents per seat per face first drawn | the existing face atlas; a new clip of two poses | none beyond today's loop |
 | Prop dwell | one timer for the earliest end; an end writes attributes on existing nodes (`swapProps()`), ends in one tick together. **Not a repaint**: a repaint rebuilds the whole SVG and restarts the loop ([§ 4.4](#44-the-2-d-floor)) | an attribute on the label | none between ends |
-| Pennant | two `<image>`, the same interval | one label | as the act prop |
+| Pennant | one `<image>`, its `href` stepped on the same interval | one label holding both frames, an attribute swapped on the clock's step | as the act prop |
 | Finish burst | one group, a stepped CSS animation over 2 s (transform and opacity), **pinned to its start** through the painter's existing pinning of motions in flight (`painter.js`, `pin()` and `pinEffects()`), so a repaint inside the 2 s continues it instead of restarting it | one label, the same CSS | none in script |
 | In-tray, padlock | one static `<image>` | one static label | none |
 | Pet | two static drawings, swapped when the condition changes | a part list in the room's merged furniture, swapped the same way | none |
@@ -1086,7 +1085,7 @@ Sixteen seats, each with interns, on a modest machine. Nothing below causes layo
 
 **What the acts add to an existing cost.** Every applied delta already repaints the 2-D floor, and every
 repaint rebuilds the SVG. The acts add elements to that rebuild — up to three images per working desk for the
-prop and two for a pennant — and no repaint of their own. The helper rows add no request, no timer and no
+prop and one for a pennant — and no repaint of their own. The helper rows add no request, no timer and no
 wire member; they draw one more image on a desk that would have shown the folder alone, which was most
 working desks in the first sample of [§ 13](#before-anything-is-built-measure-how-often-an-act-would-show).
 
@@ -1423,7 +1422,7 @@ pull request is open second rebases; the practical plan's § 14 holds the table 
 
 | # | Pull request | Needs | Against the practical half |
 |---|---|---|---|
-| 1 | **The work acts on the 2-D floor:** the act table with its helper rows (`desk/work-act.js`), the model's `act` and `helper_act`, `awayDesk()`, the prop dwell, `resources/floor/acts.js` with its provenance row, the act slot and the helper form composed in it, `swapProps()`, `FLOOR.md § 6.8`, the tests of [§ 4.9](#49-tests-documents-and-proof) but the pennant's and the burst's. Every act draws today's `working` face | the third sample above, run as this pull request's first step, and its rule met | its *readable desks* pull request (its 5) has merged, so this one is written on it. That plan's § 6.7 names `floor/floor-page.js` and the page partial for the agent card (its 6); a review of this plan reports that its build also edits `floor/desk-layout.js` and `desk/desk-render.js`, which is not on this tree. Read the open pull requests' file lists before starting; whichever is open second rebases. The same review reports that the agent card moves the `THINKING` pose from `desk/desk-render.js` to `desk/desk-poses.js`; at `17c8b675` it is in `desk-render.js`, and this pull request reads it from wherever it then is. It needs none of the practical half's open pull requests merged |
+| 1 | **The work acts on the 2-D floor:** the act table with its helper rows (`desk/work-act.js`), the model's `act` and `helper_act`, `awayDesk()`, the prop dwell, `resources/floor/acts.js` with its provenance row, the act slot and the helper form composed in it, `swapProps()`, `FLOOR.md § 6.9`, the tests of [§ 4.9](#49-tests-documents-and-proof) but the pennant's and the burst's. Every act draws today's `working` face | the third sample above, run as this pull request's first step, and its rule met | its *readable desks* pull request (its 5) has merged, so this one is written on it. That plan's § 6.7 names `floor/floor-page.js` and the page partial for the agent card (its 6); a review of this plan reports that its build also edits `floor/desk-layout.js` and `desk/desk-render.js`, which is not on this tree. Read the open pull requests' file lists before starting; whichever is open second rebases. The same review reports that the agent card moves the `THINKING` pose from `desk/desk-render.js` to `desk/desk-poses.js`; at `17c8b675` it is in `desk-render.js`, and this pull request reads it from wherever it then is. It needs none of the practical half's open pull requests merged |
 | 2 | The two faces, `reading` and `watching`, and selftest 7b's population; `question` changes from the `working` face to `neutral` | 1 | parallel: character generator files only |
 | 3 | The acts on the 3-D floor: poses, clips, the prop label with its helper form, and the body of the 3-D drawing's `swapProps()` | 1 | touches `floor3d/floor-labels.js`, which *readable desks* changed: written on it |
 | 4 | The pennant, both floors, on the away desk too | `wire/needs-person.js`, which is merged; its rect ([§ 4.6](#46-the-waiting-signal)) accepted by AT-D3-20 in both themes. **Not pull request 1** (below) | touches `desk/desk-render.js`, `floor/desk-layout.js`, `floor3d/floor-labels.js`: written on *readable desks*. That plan's § 6.7 names `floor/floor-page.js` and the page partial for the agent card (its 6); a review of this plan reports that its build also edits `floor/desk-layout.js` and `desk/desk-render.js`, which is not on this tree. Read the open pull requests' file lists before starting; whichever is open second rebases |
@@ -1451,7 +1450,7 @@ request 2 is unchanged (`watching` was already `delegate`'s face) and still wait
 | Pull request | Why it does not wait | What it must bring if it is built before 1 |
 |---|---|---|
 | 5, the person alert with its bell | it reads `attentionNow()` and `attentionEntries()`, which the header's list already runs on; `grep -n "^export function" server/public/js/floor/attention.js` prints both, and `grep -rn "partials.attention" server/resources/views` prints the three views its mount reaches | nothing |
-| 4, the pennant | it reads `isAsking` and draws from the seat, not from an act | its rect in `deskRects()`; and the desk-prop plumbing: `resources/floor/acts.js` holding its own drawing, that file's provenance row, the scene's element for a prop on a desk and the painter's stepped `<image>` pair for it. Pull request 1 then adds its props to that file and reuses the element. The pennant's cases of `AnAwayDeskDrawsNoActTest` are that test's first cases |
+| 4, the pennant | it reads `isAsking` and draws from the seat, not from an act | its rect in `deskRects()`; and the desk-prop plumbing: `resources/floor/acts.js` holding its own drawing, that file's provenance row, the scene's element for a prop on a desk and the painter's one `<image>` for it, stepped through the drawing's frames. Pull request 1 then adds its props to that file and reuses the element. The pennant's cases of `AnAwayDeskDrawsNoActTest` are that test's first cases |
 | 6, the finish burst | its trigger is a delta's `changed[]` and its drawing is a group over the desk | nothing |
 | 7, the in-tray | it reads `contextGauge()` | its drawing in `resources/floor/acts.js`, creating the file and its provenance row if 4 has not; and its rect, which is still to be found |
 | 13, the padlock | it reads `isStuck` and `api_error_type` | the same file and row, on the same terms; the `act-prop` rect, which is the act table's slot and is empty on a `stalled` desk; and the scene's element for a still prop there |
@@ -1535,10 +1534,10 @@ those.
 > answer it with an empty function; pull request 3 gives the first one its body. Every act keeps today's
 > `working` face in this change, `question` included; pull request 2 gives it `neutral`.
 >
-> **Documents.** Add `FLOOR.md § 6.8 The work acts` after § 6.7 with the plan's table (rows 5 to 16), the
+> **Documents.** Add `FLOOR.md § 6.9 The work acts` after § 6.8 with the plan's table (rows 5 to 16), the
 > own-tool rule, the helper rule and the dwell; A3's two cells in `§ 6.2` and their copies in `wire/animation-set.js`; the
 > sentence in `§ 6.3`'s tween bullet; `§ 5.1`'s render map and rule 3; `§ 12`'s *Prop dwell* and *Act prop
-> box*; AT-D3-39 in `§ 11`; the `§ 13` decision rows and the Appendix B row. Do not name any `A27`–`A29` id
+> box*; AT-D3-39 in `§ 11`; the `§ 13` decision rows and the Appendix B row. Do not name an `A27` or `A28` id
 > in `FLOOR.md`. Add `docs/changelog.d/15935-acts.md`.
 >
 > **Tests**, node-driven like `tests/Feature/Desk/desk-probe.mjs`, each planted red seen failing before you
@@ -1728,9 +1727,8 @@ These are behaviours the design has, stated so they are not a surprise. None is 
 - **The practical half** declares `wire/needs-person.js`, `picture()`, the tab title, the header count, the
   page shell and the bubble's text. This half declares the act table, adds one `[data-person-alert]`
   element to `partials/attention.blade.php`, adds the member `floor` to the practical half's
-  `attentionEntries()`, and consumes the module, `attentionNow()` and `countShown()`. That plan's § 14 still
-  names `partials/floor-header.blade.php` and the lobby's header section for the mount; the attention
-  partial, which all three live views include, is the one place, and that plan's owner is told. Neither can
+  `attentionEntries()`, and consumes the module, `attentionNow()` and `countShown()`. That plan's § 14 names
+  the same partial for the mount, the one place all three live views include. Neither can
   check the other's from its own side: the key-set test holds the act table to the bubble's tools, and the module is one file both import. What neither can check alone is that
   a new prop, pennant or lobby walker does not overlap the other half's name tags or summary; that is a
   screenshot of both together before either is released.
@@ -1801,15 +1799,14 @@ errors), `act-rate.mjs` against a stand-in server.
   faults (the in-tray labels, the clipped header text) were seen corrected. The helper tile added with the
   helper rows was rendered the same way, once, with reduced motion forced. Its **animation** was not
   watched: timing, the burst and the moving forms are unseen.
-- No act, prop, pennant or burst was drawn on a real floor. Legibility at whole-floor zoom, and a prop drawn
+- No act, prop or burst was drawn on a real floor. Legibility at whole-floor zoom, and a prop drawn
   in front of the sitter, are the plan's largest untested assumptions
   ([§ 12](#12-what-could-falsify-this-and-what-is-not-defended)).
 - How often an own tool is present on real seats beyond the first sample's twenty minutes (229 of 1335).
 - That `AskUserQuestion` raises the permission notification on current builds.
-- That no theme's desk art has ink in the act slot; the in-tray's rect.
+- The in-tray's rect.
 - Frame time and paint time with sixteen working desks, in either renderer; the 3-D label cull and draw-call
   budget with one more label a desk.
-- Which `§ 11` acceptance test assumes every held episode names a seat (the pet's row).
 - The cost of the 24-hour queries on the live store.
 - The session's lifetime on an unattended screen; browser autoplay behaviour and hidden-tab timer throttling
   for the chime.
@@ -1822,8 +1819,7 @@ errors), `act-rate.mjs` against a stand-in server.
 - The agent card's file list beyond what the practical half's § 6.7 states. A review of this plan reports
   that its build edits `floor/desk-layout.js` and `desk/desk-render.js` and moves `THINKING` to
   `desk/desk-poses.js`; no branch for it is pushed, so [§ 13](#the-order) says where that comes from.
-- The pennant's rect is arithmetic over `deskRects()`'s printed numbers; no theme's art was checked in that
-  strip. That plan's § 14 table of shared
+- That plan's § 14 table of shared
   files still gives the order it had before its *readable desks* pull request merged;
   [§ 13](#the-order) here states the order as it now is.
 - `FLOOR.md` is 14,918 lines and was searched, not read whole; a ruling outside the sections and search terms

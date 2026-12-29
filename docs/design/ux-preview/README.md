@@ -14,7 +14,7 @@ build step.
 | `03-agent-card.html` | § 6 the agent panel as a card |
 | `04-health-line.html` | § 7 the health line, its problem lines and its readings; a phone frame for § 10 |
 | `05-page-shell.html` | § 8 the page shell, and § 11's admin landing page |
-| `06-lobby-directory.html` | § 9 the lobby: the building line, and the directory two ways (owner decision D3) |
+| `06-lobby-directory.html` | § 9 the lobby: the building line, and the directory two ways (owner decision D3: option A is built) |
 | `07-stats.html` | **another plan's:** [`../plan-16028-stats.md`](../plan-16028-stats.md) § 10, the Stats page (cards 16028, 16029, 16030) — the charts, the drill-down card, the stopped-job line, the empty state and a phone frame. It runs no script, so nothing in it moves |
 
 They are pictures of a proposal, not the product: the floor and the characters are simple stand-ins

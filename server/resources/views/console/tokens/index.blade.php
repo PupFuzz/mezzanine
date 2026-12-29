@@ -1,5 +1,5 @@
 @extends('console.layout')
-@section('title', 'Seat tokens')
+@section('title', 'Agent tokens')
 @section('console')
     {{--
         card#12331 · `App\Http\Controllers\Admin\SeatTokenController` owns the argument. The plaintext is

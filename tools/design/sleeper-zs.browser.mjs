@@ -96,9 +96,8 @@ const ALPHA = 40;
 
 /**
  * § 12's bounds, read from the document — never a copy here: the over-head bound held PER SPECIES, with its RESIDUALS —
- * each a species named in the row's first cell with a bound of its own (`the \`mushroom\` at **60 %**`), the pattern
- * `lobby-directory.browser.mjs`'s `RESIDUALS` uses: a residual is declared by name and capped, never a wider global
- * bound — and the z-on-z and face bounds.
+ * each a species named in the row's first cell with a bound of its own (`the \`mushroom\` at **60 %**`): a residual is
+ * declared by name and capped, never a wider global bound — and the z-on-z and face bounds.
  */
 function boundsFromDocument() {
   const md = readFileSync(join(ROOT, 'docs', 'design', 'FLOOR.md'), 'utf8');

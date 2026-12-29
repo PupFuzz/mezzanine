@@ -469,7 +469,7 @@ at `seats/<seat_id>/config.json` under the same directory, with the same mode, i
 `claude-config-dir` file there naming the profile its hooks are in; its hook command names this path
 ([§ 2.1](#21-one-file-and-its-subcommands)). `--paths --seat <seat_id>` prints a further seat's table. **The token reaches this file from a TOKEN FILE the installer is given by
 path** (card#12571; `docs/design/REPORTER-INSTALL.md` § 4 owns the contract's rationale). **v1** is the bare token
-on one line with an optional LF. **v3** is the form the site's *Seat tokens* page saves (its *Save token file*
+on one line with an optional LF. **v3** is the form the site's *Agent tokens* page saves (its *Save token file*
 button) since card#13117: exactly three `<key> <value>` lines — `token`, `ingest_url`, `seat_id` — once each,
 in any order, LF only and no carriage return, `ingest_url` an `https://` URL ending `/api/ingest/events`,
 `seat_id` by its row below; a v3 file gives the installer the seat's identity and site. **v2**, the form the
@@ -6598,7 +6598,7 @@ drives it.
 **What lifts it: a flusher restart, and nothing else — because every recovery is a config write.**
 No act on the server makes the token the config holds acceptable again: `mezzanine:ingest-token:issue`
 mints a new plaintext and stores only its hash, so the new value exists nowhere but on the issuer's
-screen — the CLI's, or the console's *Seat tokens* page, which performs the same act (card#12331) —
+screen — the CLI's, or the console's *Agent tokens* page, which performs the same act (card#12331) —
 and in a token file made from it (the page's *Save token file* button, or `install.js issue-file`, card#12571)
 until the seat's file is written; `revoke`, from the CLI or that page, is permanent, and so is the revocation a
 seat's retirement makes ([§ 3.3](#33-authentication-and-the-identity-binding-rule)); and there is no re-bind (`server/app/Console/Commands` holds `issue`

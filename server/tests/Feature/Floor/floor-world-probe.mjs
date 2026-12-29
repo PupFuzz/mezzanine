@@ -127,7 +127,7 @@ const near = (a, b) => Math.abs(a - b) < EPS;
 const legs = { frame: [], desks: [], facing: [], parts: [], interns: [], seating: [], steps: [], pieces: [], standing: [], walls: [], walkers: [], lattice: [], labels: [], beside: [], status: [], doors: [], restroom: [], effects: [], birds: [], cab: [], screens: [] };
 const printed = { scenes: scenes.length, desks: 0, parts: 0, interns: 0, couches: 0, seated: {}, steps: 0, stepSamples: 0, pieces: 0, standing: {}, standingRows: 0, shrunk: {}, sideDoorPieces: 0, sideDoors: 0, backDoors: 0, lintels: 0, thresholds: 0, walls: { edge: 0, partition: 0 }, walkers: 0, sampled: 0, labels: {}, beside: {}, runs: {}, doorSpans: 0, restroomDoors: 0, birds: 0, rings: 0, deskRows: 0, cabs: 0, cabSamples: 0, cabShown: { shown: 0, hidden: 0 }, offCabSamples: 0, screens: 0 };
 const WORLD_MEMBERS = ['band', 'daylight', 'desks', 'doors', 'effects', 'extent', 'labels', 'pieces', 'planes', 'restroom_doors', 'rugs', 'slab', 'walkers', 'walls'];
-const LABEL_ORDER = ['name', 'status', 'chip', 'facts', 'bubble'];
+const LABEL_ORDER = ['name', 'status', 'chip', 'facts', 'bubble', 'prop'];
 /** The labels that stand beside their sitter, on the viewer's right, rather than centred on their desk, each with the
  *  corner of its box it stands on its point by: the status hangs from the point, the bubble stands on it. */
 const BESIDE = ['status', 'bubble'];
@@ -538,6 +538,19 @@ for (const { run, i, scene } of scenes) {
                     legs.labels.push(`${at} ${d.key}'s ${l.kind} label reads "${l.text}", the painter's "${el.text}"`);
                 }
             }
+        }
+
+        // a prop on the desk is one label of the painter's drawing and motion, over its own place along the desk, the desk's right corner at most, at the monitor's top
+        const drawnProps = d.elements.filter((e) => e.kind === 'prop');
+        const propLabels = own.filter((l) => l.kind === 'prop');
+        const slab = one('desk-sprite');
+
+        if (JSON.stringify(propLabels.map((l) => [l.prop, l.asset, l.animation])) !== JSON.stringify(drawnProps.map((e) => [e.prop, e.asset, e.animation]))) {
+            legs.labels.push(`${at} ${d.key} draws the props [${drawnProps.map((e) => e.prop).join(', ')}] and labels [${propLabels.map((l) => l.prop).join(', ')}]`);
+        }
+
+        if (slab !== undefined && propLabels.some((l, n) => !near(l.anchor.x, Math.min(drawnProps[n].x + drawnProps[n].w / 2, slab.x + slab.w)) || !(l.anchor.height > slab.h) || !near(l.anchor.height, W.MONITOR_TOP_U * W.UNIT))) {
+            legs.labels.push(`${at} ${d.key}'s prop stands at ${JSON.stringify(propLabels[0].anchor)}, not over its own place on its desk at the monitor's height`);
         }
 
         for (const [kind, el] of Object.entries(element)) {
@@ -1032,7 +1045,7 @@ for (const { run, i, scene } of scenes) {
                 legs.birds.push(`${at} ${fx.animation_id} at its flight's middle is ${JSON.stringify(mid)} — not flying above the chord between its ends (${chord})`);
             }
 
-            if (W.birdAt(e, (fx.wait_frames + fx.span_frames) * ms + 1) !== null) {
+            if (W.birdAt(e, fx.span_frames * ms + 1) !== null) {
                 legs.birds.push(`${at} ${fx.animation_id} is still drawn after its last part`);
             }
         } else if (fx.still_frames > 0) {

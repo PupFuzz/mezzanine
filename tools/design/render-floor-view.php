@@ -15,7 +15,7 @@
  * an observer on the floor pages (whose panel then carries no compose block), nobody on the sign-in page.
  * Nothing is written anywhere.
  *
- * `seat-token-file.selftest.mjs` (card#12571) needs the Seat tokens page's ISSUE RESPONSE, the one page
+ * `seat-token-file.selftest.mjs` (card#12571) needs the Agent tokens page's ISSUE RESPONSE, the one page
  * that carries a plaintext token and the *Save token file* button: `tokens-issued [<app.url>]` renders it
  * with a FIXTURE token (never a minted one), the button's ingest URL derived by the controller's own
  * `tokenFileIngestUrl()` from `app.url` — the second argument, `https://mezzanine.example` when absent.
@@ -64,7 +64,7 @@ echo match ($which) {
     'floor3d' => view('floor3d', ['floor' => 'aimla', 'seat' => null])->render(),
     'dashboard' => view('dashboard')->render(),
     'login' => view('auth.login')->render(),
-    'console' => view('console.index', ['modules' => ConsoleModules::all(), 'active' => null])->render(),
+    'console' => view('console.index', ['modules' => ConsoleModules::all(), 'facts' => [], 'active' => 'overview'])->render(),
     'tokens-issued' => (function () use ($argv): string {
         config(['app.url' => $argv[2] ?? 'https://mezzanine.example']);
         // A token-SHAPED fixture (`mzn_` and 43 base64url characters), so the installer's parser takes it.

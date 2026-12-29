@@ -168,7 +168,7 @@ class TheHealthLineSaysNormalOnlyWhenItIsTest extends TestCase
     {
         $http = $this->snapshotHttp();
         $http['/api/fleet/snapshot']['fleet']['fold'] = 'stalled';
-        $always = $this->mutatedModules(['floor-page.js', 'if (node.textContent !== text) {', 'if (true) {']);
+        $always = $this->mutatedModules(['../wire/page-element.js', "if (node.textContent !== (text ?? '')) {", 'if (true) {']);
 
         $this->assertSame([1], $this->startedPage('/floor/aimla', $http)['health']['problem_writes']);
         $this->assertGreaterThan(1, $this->startedPage('/floor/aimla', $http, dir: $always)['health']['problem_writes'][0], 'CONTROL: the page painted the line once only');

@@ -6,8 +6,8 @@
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ WHAT MOVES IS THE SCENE's, STEPPED A FRAME AT A TIME FROM THE PAINT: the elevator's two leaves — boxes over the doorway,
  * as wide as the walks' leaf timeline says (`floorWorld()`'s `doors`, read by `leafLevel()`) or, while the viewer's ride
- * holds them (`scene.ride`, § 4.5), as the ride's phase says (`cab-paint.js`'s `rideLeafLevel()`, the table the 2-D leaves
- * are drawn from, moving continuously and not at the loop's rate), narrowing toward the frame as the 2-D leaves do, in
+ * holds them (§ 4.5), as the ride's phase says at the ride's own clock (`cab-paint.js`'s `rideLeafLevel()`, the table the
+ * 2-D leaves are drawn from, moving continuously and not at the loop's rate), narrowing toward the frame as the 2-D leaves do, in
  * front of the cab's room, which stands behind the band's open doorway (`cabGeometry()`) and does not move; and each
  * restroom door's leaf over its recess and its slider's field, vacant or occupied, at the scene's rects (§ 6.7 item 2: the
  * leaf and the field are the renderer's, never the theme's) — a door set into a side wall its leaf in the wall's thickness,
@@ -325,7 +325,8 @@ export function roomDoors({ document, room, colours, cabPalette }) {
 
         /**
          * The leaves and the restroom doors `since` ms after the paint, the timelines' frames `loopFps` a second and `ride`
-         * the viewer's (`scene.ride`), or `null`. Answers when they next need a frame — `0`, a delay in ms, or `null`.
+         * the viewer's at this frame (`wire/ride.js`'s `rideNow()`), or `null`. Answers when they next need a
+         * frame — `0`, a delay in ms, or `null`.
          */
         place(world, ride, since, loopFps) {
             const ms = 1000 / loopFps;
@@ -333,7 +334,7 @@ export function roomDoors({ document, room, colours, cabPalette }) {
             const step = ms - (since % ms);
             const moves = [world.band === null ? 0 : endOf(world.doors), ...world.restroom_doors.map((d) => endOf(d.leaf))];
             // the ride's leaves move continuously (§ 12's *Ride door motion*): a frame a display refresh while they do
-            const riding = world.band === null ? null : rideLeafLevel(ride, since);
+            const riding = world.band === null ? null : rideLeafLevel(ride);
 
             if (world.band !== null) {
                 placeDoorway(world, f, riding?.open ?? null);

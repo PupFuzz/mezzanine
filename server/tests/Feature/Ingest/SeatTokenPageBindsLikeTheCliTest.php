@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\DB;
 use Tests\Feature\Support\DrivesTheSeatTokensPage;
 
 /**
- * A token issued on the console's *Seat tokens* page (card#12331) is the same credential the CLI
+ * A token issued on the console's *Agent tokens* page (card#12331) is the same credential the CLI
  * issues: bound to the same seat row, resolved to the same `seat_id`, accepted by the
  * ingest — and, once revoked on the page, refused by it.
  */

@@ -7,13 +7,14 @@
  * argv: the floor's module directory (the shipped `public/js/floor`, or a mutated copy's). stdin: JSON
  * `{ "ids": [<every id the page declares>], "root": {<the page's `#floor` data attributes>}, "http": {<path>: <body>},
  *    "route": "2d" | "3d", "seat": <the desk the panel is opened on>, "other": <another desk>, "steps": [<step>, …] }`.
- * stdout: JSON `[{ "step", "focus", "open", "text", "unsendable", "rows", "scrolled", "moves", "dock", "peek", "tags", "activity", "older", "details", "said" }, …]` — after each step, where focus is (`body`, an element's id,
+ * stdout: JSON `[{ "step", "focus", "open", "text", "unsendable", "rows", "scrolled", "moves", "dock", "peek", "tags", "activity", "older", "details", "pictures", "said" }, …]` — after each step, where focus is (`body`, an element's id,
  * `desk:<seat>` in the drawing, `card:<seat>` in the roster, `row:<seat>` or `summary` in the list, or a panel slot's name), whether the panel is open,
  * what the message box holds, whether it is read-only with no button beside it, and the Desks list's rows in order, each
  * `[<its first line>, <its link>, <its other lines>]`; whether a `focus()` in the step let the browser scroll to it; and the moves the page asked the camera for in the step, each
- * `[<desk key>, <inset>]`, or `uncover` once however often it was asked; where the roster stands; the agent the peek card
+ * `[<desk key>, <inset>]`, `uncover` once however often it was asked, or `the drawing` where the page scrolled to it; where the roster stands; the agent the peek card
  * shows, or `null`; the form of the name tags, `null` where the page has none; the card's rows of recent activity, whether it
- * offers older ones, and what its Details are called; and every different
+ * offers older ones, and what its Details are called; the size of the picture shown on each roster card, by agent, and on the open card, by
+ * `card`, `null` where none is; and every different
  * `[<tab title>, <the header's count>, <the roster's header>, <the health pill>]` that stood on the page as the step began, where it was read in
  * the step and at its end, in order.
  *
@@ -280,6 +281,17 @@ async function sized(change) {
     await sleep(20);
 }
 
+/** A phone's window: the drawing `stage` px high under 180 px of header, and a panel held to the window. */
+async function onPhone({ w, h, stage, panel }) {
+    const standing = (top) => ({ left: 0, top, right: w, bottom: top + stage });
+
+    shared.clientWidth = w;
+    drawing.box = standing(180);
+    drawing.scrollIntoView = () => { drawing.box = standing(0); moves.push('the drawing'); };
+    page.get('floor-panel').box = panel;
+    await sized({ window: h });
+}
+
 /** The lowest window whose roster stands in a row of cards under the room. */
 async function lowestUnder() {
     for (await sized({ window: 1600 }); shared.dataset.dock === 'under' && height.window > 100;) {
@@ -353,6 +365,9 @@ const STEPS = {
     'the window is just tall enough for cards under the room': lowestUnder,
     'a notice takes 35 px': () => sized({ chrome: height.chrome + 35 }),
     'the notice goes': () => sized({ chrome: height.chrome - 35 }),
+    "the window is a phone's": () => onPhone({ w: 390, h: 844, stage: 464, panel: { left: 0, top: 338, right: 390, bottom: 844 } }),
+    "the window is a phone's, its card a short one": () => onPhone({ w: 390, h: 844, stage: 464, panel: { left: 0, top: 640, right: 390, bottom: 844 } }),
+    "the window is a phone's on its side": () => onPhone({ w: 844, h: 390, stage: 320, panel: { left: 388, top: 109, right: 828, bottom: 382 } }),
     'the window is 35 px lower': () => sized({ window: height.window - 35 }),
     'the window is 35 px taller': () => sized({ window: height.window + 35 }),
     // The clocks 46 s on with nothing said by the server, read as the page's own tick leaves it, before any render.
@@ -388,6 +403,22 @@ function focused() {
     return on.id ?? on.slot ?? (on.name === 'a' ? `${page.get('floor-roster-cards').contains(on) ? 'card' : 'row'}:${on.href.split('/').at(-1)}` : on.name === 'g' ? `desk:${on.getAttribute('data-key')}` : on.name);
 }
 
+/** The drawn size of a shown `<img>`'s picture, or `null`: a character's and an empty chair's differ. */
+function pictured(img) {
+    const size = img?.hidden === false && decodeURIComponent(img.src ?? '').match(/ width="([^"]*)" height="([^"]*)"/);
+
+    return size ? `${size[1]}x${size[2]}` : null;
+}
+
+function pictures() {
+    const cards = page.get('floor-roster-cards').children.flatMap((li) => li.children).filter((n) => n.name === 'a');
+
+    return Object.fromEntries([
+        ...cards.map((link) => [link.href.split('/').at(-1), pictured(link.children.find((n) => n.name === 'img'))]),
+        ['card', opened() ? pictured(slots.get('portrait')) : null],
+    ]);
+}
+
 /** What stands on the page in the four places that say who needs a person, or whether that can be said. */
 const says = () => JSON.stringify([document.title, ...['attention-count', 'floor-roster-count', 'floor-health-text'].map((id) => page.get(id).textContent)]);
 const seen = [];
@@ -402,7 +433,7 @@ for (const step of steps) {
         unsendable: slots.get('compose-text')?.readOnly === true && slots.get('compose-post').hidden, rows: lines(), scrolled, moves,
         dock: shared.dataset.dock, peek: page.get('floor-peek').hidden ? null : page.get('floor-peek').children.find((part) => part.getAttribute('class') === 'roster-name').textContent,
         tags: page.get('floor2d-tags')?.dataset.mode ?? null, activity: (slots.get('activity-plain')?.children ?? []).map((line) => line.textContent),
-        older: !page.get('floor-panel-more').hidden, details: slots.get('details-note')?.textContent ?? null, said: [...shown, says()].filter((line, i, all) => all.indexOf(line) === i).map((line) => JSON.parse(line)) });
+        older: !page.get('floor-panel-more').hidden, details: slots.get('details-note')?.textContent ?? null, pictures: pictures(), said: [...shown, says()].filter((line, i, all) => all.indexOf(line) === i).map((line) => JSON.parse(line)) });
 }
 
 console.log(JSON.stringify(seen));

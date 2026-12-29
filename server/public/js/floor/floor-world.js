@@ -59,6 +59,7 @@ import { CAB, CAB_FITTINGS } from './cab-paint.js';
 import { cabSpan, pointAt } from './route.js';
 import { ELEVATOR_DOOR } from './walk-parts.js';
 import { RESTROOM_DOOR } from './map-tiles.js';
+import { PET_AT_REST, PET_BED } from './pet.js';
 import { BIRD_LIFT, HOP_SCALE, arcLift } from './bird.js';
 import { keyOf } from '../wire/seat-key.js';
 
@@ -376,6 +377,25 @@ export function walkerAt(slab, walker, tMs) {
     return Object.freeze({ ...w, y: w.y + lift, where: p.where, step, shown });
 }
 
+/** How far back a walker's heading looks for where it came from, ms. */
+const STRIDE_MS = 60;
+
+/**
+ * THE WAY A WALKER FACES `tMs` into its effect: its turn about `y`, along the way it is moving; on a `stand` leg it walked
+ * to, the way it was walking as it got there. `null` where neither says — a stand no walk led to, a ride, the first
+ * instant of a walk — and the body keeps the turn it has.
+ */
+export function headingAt(slab, walker, tMs) {
+    const legs = walker.effect.legs;
+    const k = pointAt(walker.effect, tMs).leg;
+    const walkedTo = legs[k].kind === 'stand' && legs[k - 1]?.kind === 'walk';
+    const at = walkedTo ? legs[k].start * walker.effect.frame_interval_ms : tMs;
+    const p = walkerAt(slab, walker, at);
+    const q = walkerAt(slab, walker, Math.max(0, at - STRIDE_MS));
+
+    return p.x === q.x && p.z === q.z ? null : turnOf({ x: p.x - q.x, y: p.z - q.z });
+}
+
 /** The key a walker is drawn under: an intern's (A10), a break's walker's (A25, A26), or its seat's (A1, A2). */
 function walkerKey(fx) {
     return fx.intern_key ?? fx.walker_key ?? keyOf(fx);
@@ -559,7 +579,7 @@ export function floorWorld(scene) {
             }),
         }));
 
-        // The desk's labels in their one order — name, status, chip, facts, bubble (plan § 3.9).
+        // The desk's labels in their one order — name, status, chip, facts, bubble (plan § 3.9), then the desk's props.
         const label = (kind, el, fields) => labels.push(Object.freeze({ key: d.key, kind, anchor: anchor3d(el, d), ...fields }));
         // The sitter's own words — what its screen shows and its bubble — stand beside it, on the viewer's right, clear of
         // the body (the operator's ruling of 2026-11-19: they stood in front of the sitter, covering it): at the sitter's
@@ -604,6 +624,19 @@ export function floorWorld(scene) {
 
         if (d.bubble !== null) {
             labels.push(Object.freeze({ key: d.key, kind: 'bubble', anchor: beside(PIN.stand), model: d.bubble }));
+        }
+
+        // What stands on the desk because of its seat, over its own place along the desk — the desk's corner for one drawn past
+        // it (the pennant) — on the edge toward the room and at the monitor's height, clear of the nameplate under it.
+        for (const e of of('prop')) {
+            labels.push(Object.freeze({
+                key: d.key,
+                kind: 'prop',
+                prop: e.prop,
+                asset: e.asset,
+                animation: e.animation,
+                anchor: Object.freeze({ x: Math.min(e.x + e.w / 2, plan.x + plan.w), depth: d.depth_y, height: MONITOR_TOP / SCALE, beside: null, pin: PIN.centre }),
+            }));
         }
     }
 
@@ -740,6 +773,11 @@ export function floorWorld(scene) {
     // plate, `out` across it) and its heights over the foot — so the theme's flag stands where the world's plate does.
     const sideDoors = new Map((scene.restroom_doors ?? []).map((d, k) => [`${d.room}#${d.x}:${d.y}`, [d, restroomDoors[k]]]).filter(([, [d]]) => d.facing !== 'back'));
     const pieceOf = (s) => {
+        // The pet's round bed stands inside its tile's foot, turned to the desk its pet faces (`pet.js`).
+        if (s.kind === PET_BED) {
+            return { at: at({ x: s.x + s.w / 2, y: s.y + s.h - s.w / 2 }), pose: s.pose ?? PET_AT_REST.pose, turn: s.turn ?? 0 };
+        }
+
         const side = sideDoors.get(`${s.room}#${s.x}:${s.y}`);
 
         if (s.kind !== RESTROOM_DOOR.kind || side === undefined) {

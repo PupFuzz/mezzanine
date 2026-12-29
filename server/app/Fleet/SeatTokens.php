@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\DB;
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⚠ EXTRACTED FROM `mezzanine:ingest-token:issue` AND `mezzanine:ingest-token:revoke` AT THE
- * SECOND CALLER, which is the admin console's *Seat tokens* page — the same extraction
+ * SECOND CALLER, which is the admin console's *Agent tokens* page — the same extraction
  * `App\Fleet\SeatRetirement` is for `mezzanine:retire`. The commands are now argument parsing,
  * messages and an exit code; the page is a form, a render and a flash; the acts are here, so the
  * console and the shell cannot write different bindings or different rows.

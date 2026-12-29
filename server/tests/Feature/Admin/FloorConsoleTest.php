@@ -436,7 +436,7 @@ class FloorConsoleTest extends TestCase
 
         $this->composeTheBuilding([['name' => 'sola', 'rooms' => ['sola' => ['form' => 'office'], 'zeta' => ['form' => 'office']]]]);
 
-        $rows = collect(FloorInventory::rows())->keyBy('install_id');
+        $rows = collect(FloorInventory::rows(Layouts::layout()))->keyBy('install_id');
 
         $this->assertSame('sola', $rows['sola']['floor']);
         $this->assertSame('sola', $rows['zeta']['floor']);
@@ -452,6 +452,38 @@ class FloorConsoleTest extends TestCase
     }
 
     /**
+     * A stored layout a later rule refuses (`docs/design/FLOOR.md` § 9 F17) still lets this page list the rooms and
+     * their maps; it names the refusal once, links to the editor that repairs it, and says nothing of any room's floor.
+     */
+    public function test_a_stored_layout_the_reader_refuses_is_named_and_the_maps_are_still_listed(): void
+    {
+        $this->provisionSeat('aimla-pm');
+        $this->provisionSeat('sola-solo', 'sola');
+        $this->composeTheBuilding([['name' => 'Ground', 'rooms' => ['aimla' => ['form' => 'open']]]]);
+        Floors::save(self::INSTALL, FloorMap::parse(FloorMapFixture::valid(8)), 'ops@example.com');
+
+        $alert = 'The stored building layout cannot be read';
+        $page = fn (): TestResponse => $this->actingAs($this->operator())->get(route('admin.floors.index'))->assertOk();
+
+        $page()->assertDontSee($alert);
+
+        // The retired member `label`, which the reader refuses.
+        DB::table('building_layout')->where('id', Layouts::ROW_ID)
+            ->update(['document' => '{"floors": [{"label": "Ground", "rooms": {"aimla": {"form": "open"}}}]}']);
+
+        $refused = $page()
+            ->assertSeeInOrder(['role="alert"', $alert, route('admin.layout.edit'), '</p>', '<table>'], false)
+            ->assertSee('8 desk slots')
+            ->assertDontSee('the room is retired');
+
+        $this->assertSame(1, substr_count((string) $refused->getContent(), 'role="alert"'));
+        $this->assertSame(['aimla' => null, 'sola' => null], array_column($refused->viewData('rows'), 'floor', 'install_id'));
+
+        $this->post(route('admin.floors.remove', self::INSTALL))->assertSessionHasErrors('floor');
+        $this->assertNotNull(Floors::forInstall(self::INSTALL), 'the map was removed over a layout nothing could check it against');
+    }
+
+    /**
      * § 4.6: a room the layout does not place is drawn on the Unassigned floor, in the `open` form
      * (card#13117) — so provisioning one needs no deploy to be visible, and the console says where it
      * sits rather than leaving the column blank.
@@ -464,7 +496,7 @@ class FloorConsoleTest extends TestCase
         // Unassigned floor (card#13117). It is the state a deployment starts in, so it is asserted by NOT
         // writing one rather than by writing an empty document.
 
-        $rows = collect(FloorInventory::rows())->keyBy('install_id');
+        $rows = collect(FloorInventory::rows(Layouts::layout()))->keyBy('install_id');
 
         $this->assertSame('unassigned', $rows[self::INSTALL]['floor']);
         $this->assertSame('open', $rows[self::INSTALL]['form']);
@@ -483,7 +515,7 @@ class FloorConsoleTest extends TestCase
 
         $this->composeTheBuilding([['name' => 'sola', 'rooms' => ['sola' => ['form' => 'office'], 'zeta' => ['form' => 'office']]]]);
 
-        $rows = collect(FloorInventory::rows())->keyBy('install_id');
+        $rows = collect(FloorInventory::rows(Layouts::layout()))->keyBy('install_id');
 
         $this->assertTrue($rows->has('zeta'), 'the authored room fell off the page');
         $this->assertSame('sola', $rows['zeta']['floor']);

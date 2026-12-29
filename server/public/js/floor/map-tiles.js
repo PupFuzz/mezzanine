@@ -9,6 +9,7 @@
  */
 
 import { mapGrid, mapLayers } from './floor-layout.js';
+import { PET_AT_REST, PET_BED } from './pet.js';
 import { gidOf, readEmbedded, tilesetUrl } from './tileset.js';
 
 /**
@@ -80,7 +81,8 @@ export const DOOR_VIEWS = Object.freeze(['plan', 'flag']);
  * THE INPUT A STANDING PIECE's THEME DOCUMENT IS DRAWN FROM (§ 10.6 items 2 and 6): the cell's kind and size, the
  * grid's seed and the cell's place in its layer (the piece's seeded choices are the cell's) — and, for the restroom
  * door, its rects (§ 12's *Restroom plates*), where the painter draws the field and the theme the rims. Every caller
- * hands the theme's `scenery()` this one shape.
+ * hands the theme's `scenery()` this one shape. The pet's bed is asked for with the pet at rest (`pet.js`), which the
+ * scene alone changes.
  *
  * card#13033: a door's input follows its geometry (`floor-walls.js`'s `restroomDoorGeometry()`; `null`, a door no wall
  * stands against, reads as `back`). A `back` door's is the face-on picture's, whatever the view. A side door's carries its
@@ -95,6 +97,10 @@ export const DOOR_VIEWS = Object.freeze(['plan', 'flag']);
  */
 export function sceneryInput(cell, seed, geometry = null, view = 'plan') {
     const base = { kind: cell.kind, w: cell.w, h: cell.h, seed, index: cell.index };
+
+    if (cell.kind === PET_BED) {
+        return { ...base, ...PET_AT_REST };
+    }
 
     if (cell.kind !== RESTROOM_DOOR.kind) {
         return base;
