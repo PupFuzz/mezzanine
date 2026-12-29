@@ -16,6 +16,7 @@ import { viewerZone } from '../wire/clock.js';
 import { pageElement, pictureIn, sayIn } from '../wire/page-element.js';
 import { chosenAfter, collectionLine, filterRows, filterWords, mainChart, rangeWords, readoutWords, requestsOf } from './stats-model.js';
 import { RANGES, STEPS, coarserStep, movedView, presentEnd, rangeOf, rangeView, searchOf, stepOf, stepView, viewFrom, viewOf } from './stats-scale.js';
+import { otherCharts } from './stats-panels.js';
 import { agentList, chartPainter, paintTable } from './stats-view.js';
 
 /** The chart's height in CSS pixels, and in a window under 700 px. */
@@ -253,6 +254,7 @@ export function startStatsPage(doc, window) {
     const card = chartCard(doc, window, el);
     const filter = agentFilter(el, go, JSON.parse(el('body').dataset.furnitureBox));
     const control = controls(doc, window, el, go);
+    const others = otherCharts(window, el, (url) => read(window, url), zone);
     /** Counts the views asked for, so that an answer to one already left is dropped. */
     let asked = 0;
     let range = null;
@@ -264,7 +266,10 @@ export function startStatsPage(doc, window) {
 
     function answered(answer, view) {
         if (answer?.body === undefined) {
-            card.trouble(troubleOf(answer, view, go, () => load(view), window));
+            const trouble = troubleOf(answer, view, go, () => load(view), window);
+
+            card.trouble(trouble);
+            others[trouble.blank ? 'hide' : 'dim']();
 
             return;
         }
@@ -273,6 +278,12 @@ export function startStatsPage(doc, window) {
 
         collection(collectionLine(answer.body.collected));
         card.paint(chart, (chart.start ?? null) === null ? [] : [['go to the start', () => go(viewFrom(view, chart.start, window.Date.now()))]]);
+
+        if (chart.begun) {
+            others.paint(chart, answer.body, view);
+        } else {
+            others.hide();
+        }
     }
 
     /** The agents of a range are asked for once: ticking one asks only for the chart. */

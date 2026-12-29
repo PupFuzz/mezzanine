@@ -1,15 +1,16 @@
-// Calls the Stats page's pure modules (`stats/stats-scale.js`, `stats/stats-model.js`, `stats/stats-view.js`'s `chartShapes()`).
+// Calls the Stats page's pure modules (`stats/stats-scale.js`, `stats-model.js`, `stats-measures.js`, `stats-hours.js`) and the shapes
+// `stats-view.js` and `stats-panel-view.js` decide.
 // argv[2]: the module directory, shipped or a mutated copy's. stdin: `{<name>: [<export>, ...<arguments>]}`, where an argument
-// `{"$": <name>}` is an earlier call's answer. stdout: every call's answer by name; a chart scale answers its functions'
+// `{"$": <name>}` is an earlier call's answer, and `{"$": <name>, "at": <member>}` a member of it. stdout: every call's answer by name; a chart scale answers its functions'
 // readings, since a function has no JSON.
 import { readFileSync } from 'node:fs';
 
 const load = (file) => import(`${process.argv[2]}/${file}.js`);
-const exported = { ...await load('stats-scale'), ...await load('stats-model'), ...await load('stats-view') };
+const exported = { ...await load('stats-scale'), ...await load('stats-model'), ...await load('stats-view'), ...await load('stats-measures'), ...await load('stats-hours'), ...await load('stats-panel-view') };
 const answers = {};
 
 for (const [name, [called, ...given]] of Object.entries(JSON.parse(readFileSync(0, 'utf8')))) {
-    const args = given.map((arg) => (arg !== null && typeof arg === 'object' && '$' in arg ? answers[arg.$] : arg));
+    const args = given.map((arg) => (arg !== null && typeof arg === 'object' && '$' in arg ? (arg.at === undefined ? answers[arg.$] : answers[arg.$][arg.at]) : arg));
 
     answers[name] = typeof exported[called] === 'function' ? exported[called](...args) : exported[called];
 }
