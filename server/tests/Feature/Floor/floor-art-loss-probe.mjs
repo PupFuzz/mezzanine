@@ -9,7 +9,7 @@
  * The page is painted once more after its desks are drawn. stdout: JSON `{ "desks": <how many the last scene painted holds, `null` with no scene>,
  * "asked": [<every `/art/…` module path imported by address, in order>], "listed": [<each row's link in the Desks list>],
  * "overflow": [<each line of the overflow list>], "statement": <the layout statement>, "notices": [<each notice>],
- * "title": <the browser tab's title>, "attention": <the header's count of who needs a person>, "roster": [<each card's link, or a heading's text>],
+ * "title": <the browser tab's title>, "attention": <the header's count of who needs a person>, "alert_seen": <who the person alert has seen need one, as the tab stores it>, "roster": [<each card's link, or a heading's text>],
  * "roster_count": <the roster's header>, "name": <the floor's heading>, "nav": <the page header's nav item for this page>,
  * "health": { "pill", "word", "problems": [<each line under the header>], "problem_writes": [<how many times each one's text was written>], "tones": {<pill and toned reading>: tone}, "last_read", "discrepancy" },
  * "ride": { "at_reveal": <the ride's phase as the page first ended the arrival's hold, or `null`>, "after": <its phase once the desks are drawn, or `null`> } }`.
@@ -127,6 +127,7 @@ console.log(JSON.stringify({
     notices: lines('floor-notices'),
     title: document.title,
     attention: text('attention-count'),
+    alert_seen: sessionStorage.getItem('mezzanine.alerts.seen'),
     roster: page.get('floor-roster-cards').children.map((item) => item.children[0]?.href ?? item.textContent),
     roster_count: text('floor-roster-count'),
     name: page.get('floor-name').textContent,

@@ -175,7 +175,7 @@ const cab = page.get('floor-cab');
 
 Object.assign(document, {
     activeElement: body,
-    querySelector: ((home) => (selector) => (selector === 'a.floor-home' ? home : slot(selector)))(document.querySelector('a.floor-home')),
+    querySelector: ((served) => (selector) => served(selector) ?? slot(selector))(document.querySelector),
     createElement: ((make) => (name) => Object.assign(new Element(name), { getContext: make(name).getContext }))(document.createElement),
 });
 globalThis.addEventListener = (type, fire) => { if (type === 'keydown') { keys.push(fire); } };

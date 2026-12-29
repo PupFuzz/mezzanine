@@ -41,9 +41,8 @@ Read from the four survey pictures taken on the sandbox (`floor.png`, `3d.png`, 
 3. **The lobby is still.** It draws a room, a directory and two text boards (`lobby-full.png`); nothing in it
    moves but the sky in the window (`FLOOR.md § 6.2` A17, line 3657), and nothing on it says what the
    building did today.
-4. **There is no way to leave the floor on a screen across the room,** and no signal outside the tab when an
-   agent starts waiting for a person. `grep -rn 'localStorage\|Notification\|AudioContext' server/public/js
-   --include=*.js | grep -v vendor` prints nothing.
+4. **There is no way to leave the floor on a screen across the room.** The signal outside the tab when an agent
+   starts waiting for a person is pull request 5's, built: `FLOOR.md § 5.8`.
 
 What is **not** the problem: the floor already has a great deal of life (the inventory below). This plan adds
 meaning to the working pose first, because that is where the floor is least informative, and adds new
@@ -1615,8 +1614,8 @@ those.
 > each serve exactly one `[data-person-alert]`, outside `#attention`, and `/admin` serves none (the reds:
 > the partial's include removed from one view; the element moved inside `#attention`). Add the module to whatever
 > `EveryModuleAPageLoadsIsVersionedTest` reads. Add `FLOOR.md § 5.8` (trigger, text, what is never in the
-> text, and that the alert is not an animation and `§ 6.5` does not bind it); add
-> `docs/changelog.d/15935-alert.md`.
+> text, and that the alert is not an animation and `§ 6.5` does not bind it); extend
+> `docs/changelog.d/15935.md`.
 >
 > Then prove it on the sandbox with a real seat: turn the bell on, make a seat ask for permission, and
 > record that the chime played once and one notification showed; that reloading the page while the seat

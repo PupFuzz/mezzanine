@@ -2731,3 +2731,132 @@ main > section.lobby {
         max-height: 70dvh;
     }
 }
+
+/*
+ * ── The person alert's bell — `public/js/wire/person-alert.js`, in the header of every live page (§ 5.8) ──
+ *
+ * The bell is drawn through a mask, so it takes the button's ink; one with a stroke through it says that both switches are
+ * off. The card hangs from the header, as the health line's does, so it is inside the window on whichever row the bell lands.
+ */
+.person-alert > summary {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    width: var(--press, 34px);
+    height: var(--press, 34px);
+    padding: 0;
+    border: 1px solid var(--line);
+    border-radius: 50%;
+    background: var(--panel-2);
+    color: var(--dim);
+    cursor: pointer;
+    list-style: none;
+}
+
+.person-alert > summary::-webkit-details-marker {
+    display: none;
+}
+
+.person-alert > summary:hover,
+.person-alert[open] > summary {
+    border-color: var(--lamp-dim);
+}
+
+.person-alert > summary::before {
+    --bell: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2a2 2 0 0 0-2 2v.4A6 6 0 0 0 6 10v5l-2 2.5h16L18 15v-5a6 6 0 0 0-4-5.6V4a2 2 0 0 0-2-2zM9.5 19a2.5 2.5 0 0 0 5 0z'/%3E%3C/svg%3E");
+    content: "";
+    width: 19px;
+    height: 19px;
+    background: currentColor;
+    -webkit-mask: var(--bell) center / contain no-repeat;
+    mask: var(--bell) center / contain no-repeat;
+}
+
+.person-alert > summary[data-on="true"] {
+    color: var(--lamp);
+}
+
+/* The stroke, over the bell. */
+.person-alert > summary[data-on="false"]::after {
+    content: "";
+    position: absolute;
+    width: 24px;
+    height: 2px;
+    background: currentColor;
+    box-shadow: 0 2px var(--panel-2);
+    transform: rotate(45deg);
+}
+
+/* On, and something stands between it and the viewer: the card says what. */
+.person-alert > summary[data-limited="true"] {
+    border-color: var(--warn);
+    color: var(--warn);
+}
+
+/* Over the floor's drill-down and under its sign-in prompt, as the header's other cards are. */
+.person-alert-card {
+    position: absolute;
+    z-index: 25;
+    top: calc(100% + 8px);
+    right: var(--gutter);
+    box-sizing: border-box;
+    width: min(300px, calc(100% - 2 * var(--gutter)));
+    padding: 14px 16px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--panel);
+    box-shadow: 0 16px 48px rgb(0 0 0 / 0.45);
+    font-size: 14px;
+}
+
+.person-alert-card > p {
+    margin: 0 0 6px;
+}
+
+.person-alert-card > button {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    box-sizing: border-box;
+    width: 100%;
+    min-height: var(--press, 38px);
+    margin: 0;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: var(--ink);
+}
+
+.person-alert-card > button:hover {
+    background: var(--panel-2);
+}
+
+/* The switch's state in a word; `aria-checked` says it to a screen reader. */
+.person-alert-card > button::after {
+    content: "off" / "";
+    color: var(--dim);
+}
+
+.person-alert-card > button[aria-checked="true"]::after {
+    content: "on" / "";
+    color: var(--lamp);
+    font-weight: 600;
+}
+
+.person-alert-card > .person-alert-limits {
+    margin: 8px 0 0;
+    color: var(--warn);
+}
+
+/* On a phone the bell ends the nav's row: the row above is sized for the brand, a count, *2 problems* and the menu. */
+@media (max-width: 699.98px) {
+    [data-person-alert] {
+        order: 3;
+    }
+
+    .app-nav:has(~ [data-person-alert]) {
+        flex-basis: calc(100% - var(--press) - 6px);
+    }
+}

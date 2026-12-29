@@ -56,6 +56,16 @@ class TheLobbyStartsBeforeItsRoomIsDrawnTest extends TestCase
         $this->assertSame(['(2) Mezzanine', '2 need you', [['aimla-review', null], ['aimla-pm', null]]], $this->attention($this->snapshot()));
     }
 
+    /** The person alert (§ 5.8) is told who needs a person by the paint that titles the tab. */
+    public function test_green_the_person_alert_is_told_who_needs_a_person(): void
+    {
+        $seen = fn (?array $plant): ?string => $this->start(self::SURFACES['laptop'], ['/api/fleet/snapshot' => $this->snapshot(), '/api/building' => null],
+            dir: $plant === null ? null : $this->mutatedModules($plant))['alert_seen'];
+
+        $this->assertSame('["aimla-review|2026-08-23T14:19:40.006Z","aimla-pm|stuck"]', $seen(null));
+        $this->assertNull($seen(['main.js', '    alert.after(attention, entries);', '']), 'CONTROL: a lobby that never tells the alert');
+    }
+
     /** An agent whose three re-reads failed is one the page cannot vouch for: neither the tab nor the header counts it. */
     public function test_green_an_agent_the_page_could_not_re_read_is_counted_nowhere(): void
     {

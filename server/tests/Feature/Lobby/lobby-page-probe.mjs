@@ -12,7 +12,7 @@
  * `aspectRatio`). stdout: JSON — what the script threw at startup, the streams it opened and `#lobby-building`'s
  * `surfaceStyle()` members as each opened (card#12319 review F1: the un-drawn style put back after the startup's
  * measure, read before any render could re-write it), the reads it made, the browser tab's title, the header's count of who needs a person (`null` while it is
- * hidden) and its list, each `[<text>, <its link, or null>]`, and the text the page shows after it. `says` is the
+ * hidden) and its list, each `[<text>, <its link, or null>]`, who the person alert has seen need one, as the tab stores it, and the text the page shows after it. `says` is the
  * building's own lines, its health line and the count of who needs a person — once started, and once more after `later_ms`.
  *
  * ⛔ THE ONE LAYOUT FACT THIS STAND-IN MODELS IS THE ONE card#12319 TURNED ON, AS MEASURED IN CHROMIUM: un-drawn,
@@ -26,6 +26,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { openStorages } from '../Support/fake-storage.mjs';
 
 const moduleDir = process.argv[2];
 const payload = JSON.parse(readFileSync(0, 'utf8') || '{}');
@@ -155,6 +156,11 @@ byId.get('lobby-line')?.append(new FakeNode('div'));
 byId.get('lobby')?.dataset && (byId.get('lobby').dataset.lobbyHref = '/dashboard');
 
 const html = new FakeNode('html');
+/** The page's mount of the person alert's bell. */
+const bell = new FakeNode('div');
+
+openStorages();
+
 const listeners = {};
 const streams = [];
 const reads = [];
@@ -168,7 +174,7 @@ globalThis.document = {
     createElement: (tag) => new FakeNode(tag),
     createElementNS: (ns, tag) => new FakeNode(tag),
     createTextNode: (text) => Object.assign(new FakeNode('#text'), { textContent: text }),
-    querySelector: () => null,
+    querySelector: (selector) => (selector === '[data-person-alert]' ? bell : null),
     querySelectorAll: () => [],
     addEventListener: () => {},
 };
@@ -280,6 +286,7 @@ process.stdout.write(JSON.stringify({
     start_failure: shown('lobby-start-failure'),
     title: document.title,
     attention: byId.get('attention')?.hidden === false ? byId.get('attention-count').textContent : null,
+    alert_seen: sessionStorage.getItem('mezzanine.alerts.seen'),
     attention_list: (byId.get('attention-list')?.children ?? []).map(({ children: [link] }) => [link.textContent, link.getAttribute('href')]),
     feed: shown('lobby-feed'),
     totals: shown('lobby-totals'),

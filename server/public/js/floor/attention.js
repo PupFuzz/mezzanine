@@ -26,17 +26,18 @@ export function attentionNow(client, browserNowMs) {
 }
 
 /**
- * The header's list, each agent with its floor. `floors` is the composed building (`lobby/lobby-model.js`'s `floors()`), or
- * `null` with no layout held: the page then cannot say where an agent's desk is, and its `href` is `null`.
+ * The header's list, each agent with its floor: one entry to each seat of `needing`, in its order, its `floor` the floor's
+ * name. `floors` is the composed building (`lobby/lobby-model.js`'s `floors()`), or `null` with no layout held: the page
+ * then cannot say where an agent's desk is, and its `floor` and `href` are `null`.
  */
 export function attentionEntries(needing, floors, hrefOf) {
     return needing.map((seat) => {
         const floor = floors?.find(({ rooms }) => rooms.some((room) => room.install_id === seat.install_id)) ?? null;
 
         if (floor === null) {
-            return { text: seat.seat_id, href: null };
+            return { text: seat.seat_id, floor: null, href: null };
         }
 
-        return { text: `${seat.seat_id} — ${floor.name}`, href: hrefOf(floor, seat.seat_id) };
+        return { text: `${seat.seat_id} — ${floor.name}`, floor: floor.name, href: hrefOf(floor, seat.seat_id) };
     });
 }
