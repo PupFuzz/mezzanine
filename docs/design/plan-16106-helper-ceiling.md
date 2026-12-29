@@ -164,7 +164,9 @@ matches nothing.
 **What `parent_call_id` now does, stated narrowly.** Three documents say this member is a label that
 gates nothing and that the server never reaps on it ([§ 10](#10-amendments-to-the-ratified-documents)
 lists the five passages). After this change it renews the ceiling of the one dispatch it names. It
-still closes nothing, selects no state and is read by no render rule. The rule being narrowed was
+still closes nothing and selects no state. The page reads it through one test, `isHelperCall()`
+(`public/js/desk/work-act.js`): the monitor's *a subagent's call* marker, and the work act, which uses it
+so that a helper's command is not drawn as the agent's own (`FLOOR.md` § 6.9). The rule being narrowed was
 written to keep agent scope out of the state derivation, and it stays out.
 
 ### 4.2 What a replay reproduces, and what it does not
@@ -579,7 +581,7 @@ None is made by this change. All land with the build, in the same pull request a
 
 **The rule this change narrows: `parent_call_id` gates nothing.** Five passages state it. Each is
 amended to the narrow statement of [§ 4.1](#41-the-chosen-shape): the member renews the ceiling of the
-dispatch it names; it closes nothing, selects no state, and no render rule reads it.
+dispatch it names; it closes nothing and selects no state. What the page reads it for is in that section too.
 
 | Passage | Its words today |
 |---|---|
