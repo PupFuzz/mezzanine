@@ -49,7 +49,7 @@
         <p id="stats-strip-trouble" class="stats-strip-trouble" role="status" hidden></p>
         <div id="stats-strip" class="stats-strip" hidden><svg id="stats-overview" role="img" aria-label="Everything counted so far, and the range in view"></svg></div>
 
-        <p class="stats-meaning">These charts record what the floor showed at the time. A helper that says nothing for an hour, or whose agent is cut off for 15 minutes, is not shown again. Older figures count a helper for at most its first 60 minutes. An agent that was away counts as not working.</p>
+        <p class="stats-meaning">These charts record what the floor showed at the time. A helper that says nothing for an hour, or whose agent is cut off for 15 minutes, leaves the floor until its next command. Older figures count a helper for at most its first 60 minutes. An agent that was away counts as not working.</p>
 
         {{-- § 10.2, 2: the range in four figures. --}}
         <ul id="stats-tiles" class="stats-tiles" aria-label="This range in four figures" hidden></ul>

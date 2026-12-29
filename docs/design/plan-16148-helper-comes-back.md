@@ -1,7 +1,7 @@
 # Plan — a helper the server took off the floor comes back at its next command (card#16148)
 
-**Status:** pull request 1, the floor, is built (`FLOOR.md` Appendix B row 97); pull request 2, the
-server, is not. It designs the answer the product owner gave on 2026-12-29 to
+**Status:** built. Pull request 1, the floor, is `FLOOR.md` Appendix B row 97; pull request 2, the
+server, is `FLEET-STATE.md` decision row 70 and AT-D2-37. It designs the answer the product owner gave on 2026-12-29 to
 Question A of [`plan-16106-helper-ceiling.md`](plan-16106-helper-ceiling.md) § 11 (option
 `come-back`, recorded on card#16106, comment 24562), and the answer of the same day to *which stool
 does a returning helper take* (option `Old stool`, card#16148 comment 24621). Revised twice after
@@ -640,7 +640,9 @@ another stool, and the floor cannot draw a walk from one stool to another
   next render on.
 - **Kept, everywhere below, means kept and not occupied:** the stools K1 and K2 name, less those the
   slot map has given to a helper (K4). It holds for a helper's *own* kept stool as for the *lowest*
-  kept one, so no two helpers are ever on one stool.
+  kept one, so the slot map never gives one stool to two helpers. What is drawn can still show two on one
+  for about 500 ms: at a full side table a returning helper is seated on a stool whose last holder has not
+  got up yet.
 - **K3. A helper the array gains takes its own kept stool where it has one.** Any other gained
   helper takes the lowest stool that is neither occupied nor kept, so a helper that arrives while
   another is walking out sits one stool along and the stool between them stays empty. That hole is
@@ -1400,6 +1402,12 @@ build of pull request 1:
 **Found by building it:** N7's *Today* cell, corrected; a walk that the render does not admit must not
 count as a replacement ([§ 5.3](#53-what-changes-in-the-code)); two gains in one delta need an order
 (K3's note).
+
+**Found by building pull request 2:** the suite can hold the fold back while the sweep runs, so S11 is driven and not
+written by hand. `turns_finished` ([§ 9](#9-what-could-falsify-this-and-what-is-deliberately-not-defended)) on S1's stream is
+0 before and after the change where the agent's turn never ended, or ended with a background task still open. Where it
+ended with none open the stream counted 20 before, one for each command the unseen helper finished, and 21 after a
+rebuild; it counts 2 with the change, the drop and the stop, and 2 after a rebuild.
 
 **Also changed in the third version, with no finding behind it:** the branch took `origin/dev` at
 `b3e15b6f`; the citations of the files that moved were moved; the three ids `FLOOR.md` gives this

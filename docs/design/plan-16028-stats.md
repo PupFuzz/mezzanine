@@ -140,7 +140,8 @@ stated in § 13.
 
 - **A helper that sends nothing for 60 minutes reads as gone from the 60-minute mark of its
   silence**, because the server drops it from the floor then (§ 5.2). If its agent's own turn has
-  ended, the agent reads *finished* or *unsure* from that mark too. Until card#16106 the 60 minutes
+  ended, the agent reads *finished* or *unsure* from that mark too. It counts again from its next
+  command, which puts it back on the floor (card#16148). Until card#16106 the 60 minutes
   ran from the helper's start, so figures collected before it count a helper for at most its first
   hour; they stay as recorded, and the page says so (§ 10.2).
 - **Only the counts survive a delay.** When an agent's reports are delayed (its machine was cut
@@ -455,30 +456,36 @@ double-count: a re-sent event is refused by the unique key before it is an `even
 
 **A helper's time is its time on the floor.** A helper counts from its call's `opened_received_at`
 to **the earliest of its `closed_received_at`, its `orphan_due_at`, and its agent's first
-`offline_quiesce` transition at or after the open**, inside its agent's present time (§ 4.3). An open
+`offline_quiesce` transition at or after its last return, or its open when it never left**, less each
+absence `helper_returns` holds for it, inside its agent's present time (§ 4.3). An open
 call has no close and most calls no such transition; a missing one is left out of the comparison
 (in SQL, `LEAST()` with a null argument is null). A call whose open never arrived has no
 `opened_received_at` and was never on the floor. `orphan_due_at` is the server's ceiling: 60 minutes after the call opened or
 after the last command its helper started (`Projector::toolStart()`, `ORPHAN_DISPATCH_MS`; a helper's
 activity reports do not renew it), and the sweep closes a still-open helper at its next pass after it
-(`Sweep::orphanCloses()`). A ceiling that has passed, and the ceiling of a closed call, are never
-renewed. So a helper that works three hours counts for three, and one that falls silent counts for 60
+(`Sweep::orphanCloses()`). A helper the server let go comes back at its next command
+(`Projector::helperStartedACommand()`, card#16148): the call is open again with a new ceiling, and the
+absence, from when the floor dropped the helper to when the fold put it back, is a `helper_returns` row.
+So a helper that works three hours counts for three, and one that falls silent counts for 60
 minutes more: the floor dropped it then. When its real stop arrives the fold moves `closed_received_at` to the real
 time (the round-3 review traced that path), and the count does not move, because the ceiling bounds
 it. The third bound is the server's other early close: when an agent has sent nothing for 15 minutes
 the sweep closes its helpers and writes an `offline_quiesce` transition (`Sweep::quiesce()`). A stop
 that arrives after the agent returns moves `closed_received_at` past it, and the transition stays
-where it was. Those bounds are why every path agrees:
+where it was. It is asked for from the last return because an earlier one ended a stretch the absence
+already records. The transition that dropped the helper is before the return in every order, a command
+that waited for a stalled fold included, because `returned_at` is the fold's own clock. Those bounds and
+the absences are why every path agrees:
 
 - a scheduled run, a first fill and a repair read the same hour for a long helper;
+- a bucket collected while a helper was away saw a closed call and counted it to the instant that
+  `left_at` then records, so a repair after the return, which subtracts the absence, reads the same;
 - a helper whose stop was lost counts to its ceiling, which is when the floor dropped it;
 - `mezzanine:rebuild` needs no rule of its own. It deletes and replays an agent's `calls`
-  (`RebuildCommand.php`, `reset()`), the replay gives each call its original received time and,
-  for a helper dropped at its ceiling, its original ceiling (both come from the events' `received_at`). For a
-  helper dropped by quiescence the replayed ceiling is later, and the count does not move, because the
-  `offline_quiesce` transition is the earlier bound. And a helper it leaves open until rebuild time
+  (`RebuildCommand.php`, `reset()`), and the replay gives each call its original received time and
+  its original ceiling (both come from the events' `received_at`). A helper it leaves open until rebuild time
   still counts only to its ceiling. The transition rows already written are not deleted, the
-  `offline_quiesce` ones included;
+  `offline_quiesce` ones included, nor are the `helper_returns` rows, which a replay could not write again;
 - a helper the server closed early reads the same before and after its real stop arrives.
 
 ### 5.3 The purge must not outrun the job
@@ -487,14 +494,14 @@ where it was. Those bounds are why every path agrees:
 `stats_collected_through` is at or before the server time that row was received or closed at.*
 Because a bucket is final once collected, all the job needs besides is what a run reads from before
 its stretch: the `offline_quiesce` transition that ended a helper still counted in it. That transition follows
-15 minutes with no batch from the agent and the closed call is not renewed, so the helper's ceiling is at
+15 minutes with no batch from the agent and bounds only a helper that has not come back since, so the helper's ceiling is at
 most 45 minutes after the transition, and the transition less than 45 minutes before the stretch. The
 60 minutes held is the dispatch ceiling (§ 5.2). A rebuild of the agent can move the ceiling later; the
 transition is then held by the 14-day retention alone, which matters only to a collection stopped for longer.
 
 **What enforces it:** `App\Sweep\Purge::deletable()` takes, for **every event-derived plan
 table together** — `events`, `intern_species`, `batches`, `sessions`, `calls`,
-`attention_requests`, `seat_state_transitions` — the earlier of the retention boundary and
+`attention_requests`, `seat_state_transitions`, `helper_returns` — the earlier of the retention boundary and
 60 minutes before `stats_collected_through`. It is one instant for all of them. They move together
 because `Purge::PLAN`'s own docblock requires it: a closed fact purged before the log it came from makes `mezzanine:rebuild` give a different answer
 from the live fold, and `intern_species` must outlast the events that can replay its call. Clamping
@@ -1084,7 +1091,7 @@ All time charts share one horizontal axis and move together.
 
 **The page says what its figures mean**, in one standing line under the controls: *These charts
 record what the floor showed at the time. A helper that says nothing for an hour, or whose agent is
-cut off for 15 minutes, is not shown again. Older figures count a helper for at most its first 60
+cut off for 15 minutes, leaves the floor until its next command. Older figures count a helper for at most its first 60
 minutes. An agent that was away counts as not working.* The third sentence is about the rows collected
 before card#16106. It carries no date, because nothing on a site records when that site took the change.
 
@@ -1345,7 +1352,8 @@ Each new check is seen failing once on a planted defect before it is trusted.
 | A stuck fold holds the collection back not at all | hold one agent's fold for an hour: `stats_collected_through` keeps moving, and that agent's rows hold the state it froze in | wait for the fold |
 | Present time that is no named state is *unsure*, not *away* | an agent rendered `unknown` for an hour with heartbeats arriving: `seen_ms` is the hour, the four named columns are zero, and the page model's *unsure* band is the hour | leave `unknown` out of `seen_ms` |
 | A helper counts to its ceiling and no further, by every path | a dispatch call that sends nothing after its open, its stop sent at three hours **by the reporter's own stop event** (not a hand-written `tombstone_ref`): `helper_ms` over the three hours is one hour after the scheduled runs, after a repair of the stretch, and after `mezzanine:rebuild` and a second repair | end the helper at `closed_received_at` alone |
-| A working helper counts for as long as it worked, by every path | a helper that starts a command every ten minutes for three hours, then stops: `helper_ms` is three hours on each of the paths above. One silent for 61 minutes that then works three hours more counts to its ceiling, and one whose agent went quiet for 16 minutes counts to that close | leave out the renewal of § 5.2; renew a ceiling that has passed; renew a closed call's |
+| A working helper counts for as long as it worked, by every path | a helper that starts a command every ten minutes for three hours, then stops: `helper_ms` is three hours on each of the paths above. | leave out the renewal of § 5.2 |
+| A helper that left and came back counts for the time the floor had it, by every path | one silent for 61 minutes that then works 170 more; one whose agent went quiet for 16 minutes; one dropped and returned twice; one that came back after its session's `inferred_silence` end; one whose command waited for a stalled fold through a quiescence | read no `helper_returns`; ask for the early close from the open; delete the rows in a rebuild; end the absence at the command's receipt |
 | A helper the server closed early counts to that close, by every path | an agent with a helper open goes silent for 15 minutes and the sweep closes the helper; the agent returns and sends the helper's stop: `helper_ms` is the same after the scheduled runs, after a repair, and after `mezzanine:rebuild` and a second repair | leave the `offline_quiesce` bound out |
 | A fold that is behind loses no helper from the count | a helper starts and is collected before the fold has read it: `helpers_started` and its `helper_type` count are one, in the bucket its report arrived in | count from `calls` |
 | An agent quiet at the start of a fill gets its real state | an agent whose first held transition is a day after the stretch: its state is that row's `from_render_state` | fall back to the current state |
@@ -1435,7 +1443,7 @@ and one stylesheet; each adds its rules in a block of its own.
 
 **Known costs, stated and not defended.**
 
-- **What *as shown* means**, in § 4.1.2: a helper gone after 60 minutes of silence,
+- **What *as shown* means**, in § 4.1.2: a helper gone after 60 minutes of silence until its next command,
   delayed reports counted on arrival while the stretch reads *away*, and a stalled fold recorded
   as the state it froze. A helper whose stop was lost likewise counts to its ceiling.
 - **Away time counts as not working** in every average, and an agent whose reporter is switched
@@ -1512,6 +1520,7 @@ the dispatching seat, not edited here.
 | (route A) Identifying attributes are not kept | the receipt's allowlist | § 11's fixture | what the harness sends in transit; only the installer's variables reduce that |
 | (route A) The harness asks the headers helper for the token at session start and every 29 minutes | the vendor's reference | M3 | when a running session next asks: up to 29 minutes after a rotation it still sends the old token |
 | A helper leaves the floor at its ceiling | the fold, which writes `orphan_due_at`, and the sweep, which closes on it | the job reads the column and assumes the sweep honoured it | a sweep that was not running: the helper stayed on the floor past the ceiling, and the stats count it to the ceiling |
+| A helper was off the floor between `left_at` and `returned_at` | the fold, which writes `helper_returns` from the call's close and its own clock | the job reads it and assumes the sweep closed the call within a pass of `left_at` | a sweep that was not running |
 | (route A) Each usage request is delivered once | the harness's exporter | nobody: the server adds what arrives | a lost request, and a retry of one already taken (§ 7.5) |
 | The job has finished a stretch before the purge deletes it | `stats_collected_through` | the purge's clamp | — |
 | The browser's zone name is one the server's zone database knows | the browser | the server refuses an unknown name with `422` | a zone the two databases define differently for a past date |

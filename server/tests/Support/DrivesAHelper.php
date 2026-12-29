@@ -2,6 +2,8 @@
 
 namespace Tests\Support;
 
+use Illuminate\Support\Facades\DB;
+
 /**
  * A helper as the reporter tells of it, on an agent that keeps reporting: its open, the commands it starts, and
  * its stop. For a `Tests\Feature\Sweep\SweepTestCase`.
@@ -23,6 +25,17 @@ trait DrivesAHelper
             $this->deliverAndFoldNow($this->heartbeats(1));
             $this->sweep();
         }
+    }
+
+    /** `$count` minutes with nothing from the agent and the server up. Its next event is stamped after them. */
+    private function silence(int $count): void
+    {
+        for ($i = 0; $i < $count; $i++) {
+            $this->advanceServerClock(60);
+            $this->sweep();
+        }
+
+        $this->clockMs = $this->nowMs();
     }
 
     private function startHelper(bool $turn = true): string
@@ -67,5 +80,20 @@ trait DrivesAHelper
                 'call_id' => $call, 'outcome' => 'completed', 'abort_reason' => null, 'duration_ms' => 1000, 'close_source' => 'subagent_stop_hook',
             ], $sessionId),
         ];
+    }
+
+    /** `$minutes` minutes of a helper that starts a command every ten; `$each` runs at the end of each minute. */
+    private function workFor(int $minutes, string $helper, ?\Closure $each = null, ?string $sessionId = null): void
+    {
+        for ($i = 1; $i <= $minutes; $i++) {
+            $this->minutes(1);
+            $i % 10 === 0 && $this->deliverAndFoldNow($this->command($helper, $sessionId));
+            $each === null || $each($i);
+        }
+    }
+
+    private function dispatch(string $call): object
+    {
+        return DB::table('calls')->where('seat_ref', $this->seatRef)->where('call_id', $call)->first();
     }
 }

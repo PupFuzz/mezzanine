@@ -221,7 +221,8 @@ D2 § 6.13's rules read unchanged over that population, with **one filter ahead 
    stable as `call_id`, which is decision 47's property held by a stored row rather than by a draw.
 5. **The close frees it.** Rule 1's population excludes the call from `closed_at` on, whoever wrote the close —
    the reporter's `tool.end` or `subagent.stop`, or the sweeper's orphan close or `quiesce()` — and nothing writes
-   `species` then: the row keeps the body the intern wore, as a retired seat does.
+   `species` then: the row keeps the body the intern wore, as a retired seat does. A helper the sweeper let go comes back
+   at its next command (card#16148) in that body, even where another has been given it meanwhile.
 
 **The seats' allocation reads the same population** (operator question Q1, § 11 — ruled (a) on 2026-11-14,
 and built so): a new seat's rule 1 avoids the species an open intern holds, exactly as it avoids a live seat's. The
@@ -380,7 +381,7 @@ first species of the intern key's preference order that is not its seat's — ru
 from the one species list the run already holds. *Revised at S1's build (the final review, round 3):* the third
 revision wrote a closed row the key's plain draw and called it never rendered; it IS rendered — a rebuild reopens a
 sweeper-closed call (behaviour (a) below), which then stands on `subagents[]` in that row's body until it is
-closed again — so a closed row obeys rule 0 like any other. Every call opened after the deploy has its row from its open
+closed again, and since card#16148 the helper's next command reopens one in the live fold too, for as long as it works — so a closed row obeys rule 0 like any other. Every call opened after the deploy has its row from its open
 (§ 3.3), the deploy-window ones from the worker's startup seed (§ 3.4). So a replay **finds** for every
 `tool.start` it can replay but the one the retention paragraph below bounds, allocates nothing, reads no species
 list, and is never a second writer against the worker — and it holds because the backfill
@@ -423,10 +424,9 @@ instrument.
 `Sweep::orphanCloses()`) or `quiesce()` (`server_offline`), each an UPDATE on `calls` and no event — is
 reopened by the replay, with its species (the row is found), and its `orphan_due_at` is written again from the
 receipts in the log. Where the log holds no close of it, the next sweep closes it again if that ceiling has passed
-or the seat is `offline`. A call the orphan close took has such a ceiling, because a ceiling that has passed is not
-renewed. A helper `quiesce()` closed may not: each command it started after the close, and before that ceiling passed, renews it, so
-a helper still at work is drawn again until it stops, has started no command for 60 minutes, or its seat goes
-`offline`, and one that started none is drawn for what is left of its 60 minutes (D2 § 6.6). While it is open it is
+or the seat is `offline`. Since card#16148 the live fold reopens such a call too, at its helper's next command, so the
+two differ only for a helper that started none after the close: one `quiesce()` closed is drawn for what is left of its
+60 minutes (D2 § 6.6). While it is open it is
 on `subagents[]` in the body its row holds, which is the honest replay of the log. *(b)* The replay allocates afresh only for a call
 with no row, which after the backfill is a call whose row was purged while its `tool.start` was not — the
 spawn-first gap the retention paragraph bounds. A replay that allocates is a second writer only against the
@@ -461,7 +461,7 @@ One migration, in `2026_10_27_000000_add_species_to_seats.php`'s shape (a specie
   the live seats and the open interns that have rows, those this run wrote before it included; a **closed** call the
   first species of its key's preference order that is not its seat's (rule 0 over an empty population), so that a
   replay within the retention window finds every call it can see and allocates nothing — and so that a sweeper-closed
-  call a rebuild reopens is drawn in a body that obeys rule 0 (§ 3.5). The species list is read through
+  call that a rebuild, or since card#16148 the helper's next command, reopens is drawn in a body that obeys rule 0 (§ 3.5). The species list is read through
   `SpeciesList::current()` once per process and kept (`InternSpecies`' memo, § 6). **One pass**, not the seats' two: the two-pass rule exists so that only
   the later member of a seat collision moves a body a seat keeps for life; an intern lives minutes, and every open
   intern changes body at most once at this deploy, at the reload the `feed_version` bump forces anyway (§ 4.2). Seat
@@ -699,7 +699,8 @@ Order: S1 → S2; S2 after `card-13033-3d-chars` lands, or subsuming it (§ 4.4)
   them on `allocated_at`, holding no species in the population (the population joins from `calls`), and a later
   full rebuild finds them — which is exactly why the purge is not keyed on the `calls` row (§ 3.5).
 - **A sweeper-closed call reopened by a replay** (§ 3.5 (a)) — on `subagents[]` in its original body until it
-  is closed again; stated, not defended.
+  is closed again; stated, not defended. One its helper's next command reopens (card#16148) stays for as long as the
+  helper works.
 - **A departing intern in the wrong body** — `shape()` reading the frame's desk instead of the lost element
   (§ 4.3); T6's departure leg is the check.
 - **The list shrinking under an open intern** — D2 § 6.13's process rule covers seats; it now covers interns by

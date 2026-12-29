@@ -2664,7 +2664,8 @@ neither a hook nor a reap: it fires in the flusher, which holds no call index to
 precisely because the seat has said nothing for 90 minutes — so there is no observation of a turn
 ending for it to report. **D2:** the server closes any turn still open at that boundary itself and
 derives `unknown` from a session closed with a turn open
-([D2 § 4.6.1](FLEET-STATE.md#461-the-turn-has-no-timer-of-its-own)). A hook-path exception on the
+([D2 § 4.6.1](FLEET-STATE.md#461-the-turn-has-no-timer-of-its-own)). It closes the session's ordinary calls too and
+leaves its dispatch calls open, because this close reaps none and the reporter goes on naming them. A hook-path exception on the
 flusher would buy nothing the server's idempotent close does not already provide, and would put a
 second writer on a fact one writer already owns. The flusher decides this close and appends it under
 the seat write lock ([§ 11.2](#112-spool-line-format)), so a hook that emitted before it is in the
@@ -5638,24 +5639,27 @@ dispatch its own `PostToolUse` closed first (the 2.1.245 order, which records no
 | Situation | Server behaviour |
 |---|---|
 | `tool.start` for a new `call_id` | open the call, record `started_at` = `event_time` |
+| `tool.start` naming, as `parent_call_id`, a dispatch the **server** closed on a guess (its orphan timeout, or its seat out of contact) | **reopen** that dispatch, with a new orphan timeout; the server records how long it was closed ([D2 § 6.5](FLEET-STATE.md#65-the-fold)). A dispatch the seat closed is never reopened |
 | `tool.start` for a `call_id` already known | ignore, count `duplicate_open` (a dedup escape or a replay) |
 | `tool.end` for an open call | close with the stated `outcome` |
 | `tool.end` with `match: "tombstone_ref"` for a call already closed `aborted`, **carrying the same `session_id` the call was opened in** | **override** to the stated `outcome`, count `late_completion` ([§ 12.5](#125-late-completions-and-orphan-timeouts)) |
 | the same, but carrying a **different** `session_id` than the call was opened in | **no override — the abort stands**; count `late_close_cross_session` ([§ 12.7](#127-server-side-counters)) |
-| `tool.end` arriving **before** its `tool.start` (out-of-order batches) | create the entry already closed; a later `tool.start` for it **does not reopen it**, and counts `late_open` |
+| `tool.end` arriving **before** its `tool.start` (out-of-order batches) | create the entry already closed; the call's own `tool.start`, arriving later, **does not reopen it**, and counts `late_open` |
 | a call open past its **orphan timeout** ([§ 12.5](#125-late-completions-and-orphan-timeouts), which renews a dispatch's at each command its subagent starts) | close it `aborted` / `orphan_timeout`, server-side only — **no wire event is synthesized**, because the wire is what a seat said and the server must not put words in a seat's mouth |
 | `turn.end` with `aborted_call_ids` non-empty | the turn is **not** a clean boundary; `D2-MUST` #1 forbids an idle transition |
 | `turn.end` with `end_reason: "api_error"` | the seat renders **`stalled`**, carrying `api_error_type`; never `idle`, and distinct from `unknown`. `stalled` is **bounded** — it ends on the session's next `turn.start`, on that session's `session.end`, or on the seat leaving live state ([§ 6.4](#64-turnend)) |
 | `turn.end` whose calls all closed `completed` / `failed` | an ordinary finish; `failed` never blocks *idle* ([§ 6.4](#64-turnend)) |
 | a seat with any open call | the seat is **working**, regardless of turn state |
 | `session.end` naming open calls in `carried_call_ids` | those calls are **not** closed by the session-close sweep ([D2 § 4.6.1](FLEET-STATE.md#461-the-turn-has-no-timer-of-its-own)); count `session_close_carried` seat-wide. They remain the seat's open calls under their original `session_ref` until their own close arrives under the new `session_id`, or the 60-minute dispatch ceiling (card#11817) |
+| `session.end` with `end_reason: inferred_silence` | the session's open **dispatch** calls are **not** closed by the session-close sweep; its ordinary calls are. Each dispatch stays open to its own close or its orphan timeout |
 
 **D2: this ledger is seat-scoped and models no agent scope, deliberately.** `agent_scope_id` and
 `child_agent_id` are reporter-side index fields
 ([§ 8.2](#82-the-call-index-an-append-only-journal-and-matching-a-close-to-its-open)) and neither
 transits; the wire carries `agent_scope` and `parent_call_id` as labels
-([§ 6.5](#65-toolstart)) and the server never reaps on them. `parent_call_id` does one thing in the ledger: it
-renews the orphan timeout of the dispatch it names ([§ 12.5](#125-late-completions-and-orphan-timeouts)). It
+([§ 6.5](#65-toolstart)) and the server never reaps on them. `parent_call_id` does two things in the ledger: it
+renews the orphan timeout of the dispatch it names ([§ 12.5](#125-late-completions-and-orphan-timeouts)), and it
+reopens that dispatch when the server had closed it on a guess. It
 closes nothing and selects no state. That division is load-bearing for the
 last row: a call open inside a subagent renders the seat *working*, correctly, and what bounds it is
 the **reporter's** reap running at `SubagentStop` ([§ 8.3](#83-the-reap-rules)) — not a server rule.
@@ -7057,7 +7061,7 @@ either, and never trigger this path.
 | Rule | Value | Derivation |
 |---|---|---|
 | Orphan timeout, ordinary tool call | **15 min** | the harness's documented `Bash` timeout ceiling is 10 minutes — **unverified against the installed build** ([§ 6.0](#60-conventions-and-how-harness-payloads-are-read)); 15 min = that ceiling + 50 % headroom for flush latency and clock skew, and it moves if the ceiling does. Measured from the server's `received_at`, per the rule below |
-| Orphan timeout, `Task` (subagent) call | **60 min** after the server last received the call's own `tool.start` or a `tool.start` naming it as `parent_call_id`; one that arrives after the timeout has passed renews nothing | a subagent is a full agent session with no usual length, so the timeout measures its silence and not its age; 60 min is 4× the ordinary ceiling, and 13× the 4.5 minutes that 99 of 100 measured subagents never exceeded between two commands (`plan-16106-helper-ceiling.md` § 4.3). Erring long is the safe direction — a desk that shows *working* too long is honest-ish; a desk that goes idle while its subagent runs is the exact defect this section exists to prevent. Measured from the server's `received_at`, per the rule below |
+| Orphan timeout, `Task` (subagent) call | **60 min** after the server last received the call's own `tool.start` or a `tool.start` naming it as `parent_call_id`; one that arrives after the server closed the call reopens it | a subagent is a full agent session with no usual length, so the timeout measures its silence and not its age; 60 min is 4× the ordinary ceiling, and 13× the 4.5 minutes that 99 of 100 measured subagents never exceeded between two commands (`plan-16106-helper-ceiling.md` § 4.3). Erring long is the safe direction — a desk that shows *working* too long is honest-ish; a desk that goes idle while its subagent runs is the exact defect this section exists to prevent. Measured from the server's `received_at`, per the rule below |
 | Reporter-side tombstone window | **15 min** | deliberately the same number as the ordinary orphan timeout, so the reporter can still name a call for exactly as long as the server still holds one open ([§ 8.2](#82-the-call-index-an-append-only-journal-and-matching-a-close-to-its-open)) |
 | Orphan close | server-side ledger only, `aborted` / `orphan_timeout` | **no wire event is synthesized** — the wire records what a seat said |
 | **Late completion** | a `completed` or `failed` close carrying `match: "tombstone_ref"` for a call already closed as `aborted`, **under the same `session_id` the call was opened in**, **overrides** it | **completion is an observation; abort is an inference.** An observation always wins over an inference about the same fact. Counted as `late_completion`; a rising count means a reap rule is too eager and is a design signal, not noise — and it can only *be* counted because the tombstone gives the late close its original `call_id` |
@@ -8559,7 +8563,7 @@ property.
 - **Sixth RED — a third member:** send `quiet` → the ingest's enum check refuses the event, and the fixture
   that plants it asserts the refusal rather than a pass-through.
 - **Seventh RED — the revival re-opens the closed call:** on the matching `SubagentStart`, journal an
-  `open` for the OLD `call_id` → the server, which never reopens a closed call ([§ 8.6](#86-server-side-interpretation-of-open-call-state)'s ledger rule), holds
+  `open` for the OLD `call_id` → the server, which never reopens a call the seat closed ([§ 8.6](#86-server-side-interpretation-of-open-call-state)'s ledger rule), holds
   the revived work against a closed row, and the floor draws no intern. Caught by: the fifth rig.
 - **Eighth RED — the revival as a fresh untitled dispatch:** synthesize the pair without the kept title →
   the revived intern arrives dashed and untitled for a dispatch whose description the reporter saw.
@@ -8942,6 +8946,7 @@ values no published rule derived.
 | 65 | **card#12447 (re-derived on review round 3): the server holds ONE slot per SEAT — `seat_state.todo_title` / `todo_as_of` / `todo_event_time` — and clears it on nothing of its own; the reporter is the sole lifecycle writer — a `SessionEnd`, a `/clear`, its own `inferred_silence` close or the hook-side cap eviction clears that session's `contributing` bit and the seat's answer over its contributing sessions is re-emitted under the section stamp; a `resume`, or the first hook of a session the flusher closed by inference, restores the contribution; the first fold after every flusher start re-emits the answer unconditionally — under a narrowed `descriptors` that answer is `null` and the re-sync is the narrowing's one emit; and the server reads tier 4 only for a seat on `0.5.0` or later, and its projection resolves no session row** ([§ 6.16](#616-todoprogress); `D2:` D2 § 4.6's designed row and § 6.4's designed columns) | a per-session slot read through open sessions, with D2's reopen rule widened to a seat-closed session's `resume` (round 2's draft); a server-side clear on offline quiescence; a freshness clock | the widened reopen resurrected ended stalls and had no reason to exclude `clear` (round 3, M1, M2) — coupling the title to server session rows imported every lifecycle rule those rows carry; the reporter sees every boundary the server would infer and the one it cannot (the resume), so one writer suffices; a quiescence clear is unneeded because an offline desk draws no bubble | a seat that dies without a `SessionEnd` keeps its title until the flusher's 90-minute silence close; a title stands on `seat_state` through an offline period and is decided by the seat's first event back |
 | 66 | **The flusher is woken by its spool: a directory watch on `<spool_dir>` starts a one-request drain, 100 ms after an append and at most once every 2 s per site; the 10 s pass stays as the backstop** ([§ 11.5](#115-retry-and-backoff)) | the hook posts its own event (P-3 keeps the network out of a hook); a 1 s flush timer (ten times the idle wake-ups on every seat for good); the hook signals the flusher (no signal on Windows, and a socket is a listening surface on every seat); a *≥ 50 queued events* leg (a queue depth has to be polled) | a watch that is up and silent costs one flush interval per event and nothing else, and `flush_wake_missed` counts it. `fs.watch` is exercised on Linux; a Windows or macOS seat where it misfires runs at 10 s |
 | 67 | **card#16106: a `Task` call's orphan timeout is renewed by each `tool.start` that names it as `parent_call_id`, so it measures the subagent's silence and not its age** ([§ 12.5](#125-late-completions-and-orphan-timeouts), [§ 8.6](#86-server-side-interpretation-of-open-call-state)) | [D2 § 13](FLEET-STATE.md#13-decisions-taken-revisable-at-review) row 69 lists them | a subagent at work for over an hour was closed while it worked. The wire is unchanged: the member was already sent | D2 row 69's |
+| 68 | **card#16148: a `Task` call the server closed on a guess is reopened by the next `tool.start` that names it as `parent_call_id`, and a `session.end` with `end_reason: inferred_silence` leaves the session's open `Task` calls open** ([§ 6.2](#62-sessionend), [§ 8.6](#86-server-side-interpretation-of-open-call-state), [§ 12.5](#125-late-completions-and-orphan-timeouts)) | [D2 § 13](FLEET-STATE.md#13-decisions-taken-revisable-at-review) row 70 lists them | after either guess the reporter still holds the call and goes on naming it, so its subagent worked on unseen. The wire is unchanged | D2 row 70's |
 
 **One thing this document deliberately does not contain:** the accepted schema-version set. That set
 lives in exactly one machine-readable place in the ingest's code and is reported by the health
