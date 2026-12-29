@@ -19,25 +19,31 @@ final class Agents
     /**
      * @param  array<int, string>  $keys  seat_ref => the key it is read under
      * @param  array<string, bool>  $retired  key => whether it is a retired agent's
+     * @param  array<string, string|null>  $species  key => the character its face is drawn as
      */
-    private function __construct(private readonly array $keys, private readonly array $retired) {}
+    private function __construct(private readonly array $keys, private readonly array $retired, private readonly array $species) {}
 
     public static function seenBy(bool $operator): self
     {
-        $seats = SeatIdentity::query()->get(['seats.id', 'seats.seat_id', 'seats.retired_at']);
+        $seats = SeatIdentity::query()->get(['seats.id', 'seats.seat_id', 'seats.retired_at', 'seats.species']);
 
         // A store kept from per-install ids can hold a retired row and a live one of the same id.
         $live = $seats->whereNull('retired_at')->pluck('seat_id')->flip();
-        $keys = $retired = [];
+        $keys = $retired = $species = [];
 
         foreach ($seats as $seat) {
             $gone = ! $live->has($seat->seat_id);
             $key = $gone && ! $operator ? self::RETIRED : $seat->seat_id;
             $keys[(int) $seat->id] = $key;
             $retired[$key] = $gone;
+
+            // The live agent's, where a retired one had its name: the face the floor shows for it.
+            if ($gone === ($seat->retired_at !== null)) {
+                $species[$key] = $key === self::RETIRED ? null : $seat->species;
+            }
         }
 
-        return new self($keys, $retired);
+        return new self($keys, $retired, $species);
     }
 
     public function keyOf(int $seatRef): string
@@ -56,7 +62,7 @@ final class Agents
 
     /**
      * @param  list<int>  $seatRefs
-     * @return list<array{key: string, seat_id: string|null, retired: bool}>
+     * @return list<array{key: string, seat_id: string|null, retired: bool, species: string|null}>
      */
     public function entries(array $seatRefs): array
     {
@@ -64,7 +70,7 @@ final class Agents
         sort($keys);        // in the seats' own order the retired entry's place would say where its name falls
 
         return array_map(fn (string $key): array => [
-            'key' => $key, 'seat_id' => $key === self::RETIRED ? null : $key, 'retired' => $this->retired[$key],
+            'key' => $key, 'seat_id' => $key === self::RETIRED ? null : $key, 'retired' => $this->retired[$key], 'species' => $this->species[$key],
         ], $keys);
     }
 }

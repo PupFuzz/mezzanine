@@ -3,7 +3,7 @@
 // `[wire, zone]`; a null zone is the runtime's own, which is `TZ` under node and the browser's on a page.
 import { readFileSync } from 'node:fs';
 
-const { clockTime, dateTimeLabel, zoneLabel } = await import(`${process.argv[2]}/wire/clock.js`);
+const { calendarParts, clockTime, dateTimeLabel, viewerZone, wireAt, zoneLabel } = await import(`${process.argv[2]}/wire/clock.js`);
 const payload = JSON.parse(readFileSync(0, 'utf8'));
 const zone = (z) => (z === null ? undefined : z);
 
@@ -12,5 +12,8 @@ process.stdout.write(JSON.stringify({
         clock: clockTime(wire, zone(z)),
         label: dateTimeLabel(wire, zone(z)),
     })),
+    calendar: (payload.calendar ?? []).map(([ms, z]) => Object.values(calendarParts(ms, zone(z))).join(' ')),
+    viewer_zone: viewerZone(),
+    wire: (payload.calendar ?? []).map(([ms]) => wireAt(ms)),
     zone_label: zoneLabel(payload.zone_at_ms, zone(payload.zone)),
 }));

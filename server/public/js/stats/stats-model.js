@@ -1,0 +1,278 @@
+/**
+ * THE STATS PAGE's MODEL — `docs/design/plan-16028-stats.md` § 10.8: `GET /api/stats/series`'s answer (§ 9.2) as what the
+ * page draws and says. Pure: no document, no clock of its own.
+ *
+ * ⛔ A FIGURE HERE IS ONE STORED SUM DIVIDED BY THE TIME THAT WAS COLLECTED, and no sum is made here: a stored sum can be
+ * past what a JavaScript number holds exactly, so whatever adds two of them up is asked of the server, as the total and
+ * the agent filter are (§ 9.2).
+ */
+
+import { calendarParts, wireAt } from '../wire/clock.js';
+import { formatDuration, wireMs } from '../wire/duration.js';
+import { stepOf } from './stats-scale.js';
+
+/** What the main chart asks the series endpoint for. `agents_with_working` comes with every total. */
+export const MEASURES = Object.freeze(['working_ms', 'helper_ms', 'seen_ms']);
+
+/** The one entry an observer is given for the retired agents, whose names are for operators (§ 9.1), and its words. */
+const RETIRED = '_retired';
+const UNNAMED = 'a retired agent';
+
+/** The steps whose buckets are days of the viewer's calendar, each named by the date the server gives it. */
+const isCalendar = (step) => step !== '5m' && step !== '1h';
+
+const two = (at) => `${at.hour}:${at.minute}`;
+const dayOf = (at) => `${at.weekday} ${at.day} ${at.month}`;
+
+/** An instant in words: *Sat 27 Dec, 14:00*. */
+export function instantWords(ms, zone) {
+    const at = calendarParts(ms, zone);
+
+    return `${dayOf(at)}, ${two(at)}`;
+}
+
+/** A stretch of time in words: *Sat 27 Dec, 14:00 — Sun 28 Dec, 14:00*, with the time of day left out where the bars are days. */
+export function rangeWords({ step, from, to }, zone) {
+    if (!isCalendar(step)) {
+        return `${instantWords(from, zone)} — ${instantWords(to, zone)}`;
+    }
+
+    // The day the last bar is, not the midnight it ends at.
+    const [start, end] = [from, to - 1].map((ms) => calendarParts(ms, zone));
+
+    return `${dayOf(start)}${start.year === end.year ? '' : ` ${start.year}`} — ${dayOf(end)} ${end.year}`;
+}
+
+/** A bucket's own words, long for the readout and the table and short for under the chart. */
+function bucketWords(bucket, step, zone) {
+    if (isCalendar(step)) {
+        const at = calendarParts(wireMs(`${bucket.label_date}T00:00:00.000Z`), 'UTC');
+
+        if (step === '1mo') {
+            return { when: `${at.month} ${at.year}`, label: `${at.month} ${at.year}` };
+        }
+
+        return { when: `${step === '1w' ? 'the week of ' : ''}${dayOf(at)} ${at.year}`, label: `${at.day} ${at.month}` };
+    }
+
+    const start = wireMs(bucket.start);
+    const at = calendarParts(start, zone);
+    const minutes = Number(at.hour) * 60 + Number(at.minute);
+    const midnight = minutes < bucket.ms / 60_000;
+
+    return {
+        when: `${dayOf(at)}, ${two(at)} – ${two(calendarParts(start + bucket.ms, zone))}`,
+        label: midnight ? `${at.day} ${at.month}` : two(at),
+        minutes,
+    };
+}
+
+/** An average as a person reads it. */
+export function countWords(value) {
+    if (value > 0 && value < 0.05) {
+        return 'under 0.1';
+    }
+
+    return value < 10_000 ? String(Math.round(value * 10) / 10) : new Intl.NumberFormat('en-GB', { notation: 'compact' }).format(value);
+}
+
+/** Why a bucket has no figures: before the record begins, past where the collection has got, or a stretch it never read. */
+function absence(bucket, { from, through }) {
+    if (bucket.end <= from) {
+        return 'before';
+    }
+
+    return bucket.start >= through ? 'yet' : 'gap';
+}
+
+const ABSENT = { before: 'not collected', yet: 'not collected yet', gap: 'not collected' };
+
+/** An absence in full: before the record begins, with when it does. */
+const absenceWords = (why, { from }, zone) => (why === 'before' ? `${ABSENT.before} — counting began ${instantWords(from, zone)}` : ABSENT[why]);
+
+/** What a reader has to know about a bucket beside its figures, or `null`. */
+function noteOf(bucket, { through }, filtered) {
+    const said = [];
+
+    if (bucket.collected_ms < bucket.ms) {
+        said.push(bucket.end > through ? 'so far' : 'part of this period was not collected');
+    }
+
+    if (bucket.seen === 0) {
+        said.push(filtered ? 'away' : 'no agent was reporting');
+    }
+
+    return said.length === 0 ? null : said.join(' · ');
+}
+
+/** The buckets, each with its figures — `null` where nothing was collected — and its words. */
+function bucketsOf(answer, collected, filtered, zone) {
+    const { values } = answer.series[0];
+
+    return answer.buckets.map((given, i) => {
+        const start = wireMs(given.start);
+        const bucket = { ...bucketWords(given, answer.step, zone), start, end: start + given.ms, ms: given.ms, collected_ms: given.collected_ms };
+
+        if (given.collected_ms === 0) {
+            const absent = absence(bucket, collected);
+
+            return { ...bucket, absent, working: null, helpers: null, worked: null, note: absenceWords(absent, collected, zone) };
+        }
+
+        return {
+            ...bucket,
+            absent: null,
+            partial: given.collected_ms < given.ms,
+            working: values.working_ms[i] / given.collected_ms,
+            helpers: values.helper_ms[i] / given.collected_ms,
+            worked: values.agents_with_working[i],
+            note: noteOf({ ...bucket, seen: values.seen_ms[i] }, collected, filtered),
+        };
+    });
+}
+
+/** The stretches with nothing collected, neighbours together, each with what its dust sheet says. */
+function sheetsOf(buckets, collected, zone) {
+    const sheets = [];
+
+    buckets.forEach(({ absent }, i) => {
+        const last = sheets.at(-1);
+
+        if (absent !== null && last?.why === absent && last.to === i) {
+            last.to = i + 1;
+        } else if (absent !== null) {
+            sheets.push({ why: absent, from: i, to: i + 1, words: absenceWords(absent, collected, zone), short: ABSENT[absent] });
+        }
+    });
+
+    return sheets;
+}
+
+/** What the page says over its charts when the collection is behind (§ 5.4), or `null`: a problem, or only a notice. */
+export function collectionLine({ through, held_by: heldBy, as_of: asOf }, zone) {
+    const [to, now] = [wireMs(through), wireMs(asOf)];
+
+    if (heldBy === null || to === null) {
+        return null;
+    }
+
+    const [then, today] = [to, now].map((ms) => calendarParts(ms, zone));
+    const when = dayOf(then) === dayOf(today) && then.year === today.year ? two(then) : instantWords(to, zone);
+
+    return heldBy === 'job'
+        ? { problem: true, text: `Stats have not been collected since ${when} (${formatDuration((now - to) / 1000)} ago). The charts stop there.` }
+        : { problem: false, text: `Stats are catching up: collected through ${when}.` };
+}
+
+/**
+ * The main chart — agents working, the agents that worked, and helpers running — out of one `by=total` answer.
+ *
+ * `begun` is false until anything at all has been collected, when there is nothing to draw. `start` is the instant
+ * counting began where the whole view is before it, and `null` otherwise.
+ *
+ * @param {object} answer § 9.2's response
+ * @param {{filtered: boolean, zone?: string}} asked whether the answer is of chosen agents only
+ */
+export function mainChart(answer, { filtered, zone }) {
+    const collected = { from: wireMs(answer.collected.from), through: wireMs(answer.collected.through) ?? -Infinity };
+
+    if (collected.from === null) {
+        return { begun: false };
+    }
+
+    const buckets = bucketsOf(answer, collected, filtered, zone);
+    const range = { step: answer.step, from: buckets[0].start, to: buckets.at(-1).end };
+
+    return {
+        begun: true,
+        step: answer.step,
+        name: `Agents and helpers, ${rangeWords(range, zone)}, ${stepOf(answer.step).name} steps`,
+        buckets,
+        sheets: sheetsOf(buckets, collected, zone),
+        most: buckets.reduce((most, { working, helpers, worked }) => Math.max(most, working ?? 0, helpers ?? 0, worked ?? 0), 0),
+        start: buckets.every(({ absent }) => absent === 'before') ? collected.from : null,
+    };
+}
+
+/** One bucket in a line: the readout over the chart, the one place its figures are printed beside the table. */
+export function readoutWords(bucket) {
+    const helpers = countWords(bucket.helpers);
+    const figures = bucket.absent === null
+        ? [`${countWords(bucket.working)} working on average`, `${bucket.worked} worked`, `${helpers} ${helpers === '1' ? 'helper' : 'helpers'} running`]
+        : [];
+
+    return [bucket.when, ...figures, bucket.note].filter((part) => part !== null).join(' · ');
+}
+
+/** The chart's table: one row for each bucket drawn, in the same order. A bucket with nothing collected has no figures. */
+export function tableRows({ buckets }) {
+    return buckets.map((bucket) => ({
+        when: bucket.when,
+        figures: bucket.absent === null ? [countWords(bucket.working), String(bucket.worked), countWords(bucket.helpers)] : null,
+        note: bucket.note ?? '',
+    }));
+}
+
+/** What an agent is called in the filter: its own name, said to be retired where it is. */
+export function agentWords({ seat_id: seatId, retired }) {
+    if (seatId === null) {
+        return UNNAMED;
+    }
+
+    return retired ? `${seatId} — retired` : seatId;
+}
+
+/**
+ * The filter's list: the agents with anything recorded in the range, and any the address chose that has nothing there, so
+ * that a choice can always be seen and taken back.
+ *
+ * @param {Array<object>} listed `GET /api/stats/agents`' entries
+ * @param {Array<string>|null} chosen the keys the view asks for, `null` for every agent
+ * @param {Map<string, object>} known every entry the page has been given, for a chosen agent this range has nothing of
+ * @returns {Array<{key: string, name: string, seat_id: string|null, species: string|null, chosen: boolean}>}
+ */
+export function filterRows(listed, chosen, known) {
+    const missing = (chosen ?? []).filter((key) => !listed.some((agent) => agent.key === key))
+        .map((key) => known.get(key) ?? { key, seat_id: key === RETIRED ? null : key, species: null, retired: key === RETIRED });
+
+    return [...listed, ...missing].map((agent) => ({
+        key: agent.key,
+        name: agentWords(agent),
+        seat_id: agent.seat_id,
+        species: agent.species,
+        chosen: chosen === null || chosen.includes(agent.key),
+    }));
+}
+
+/** The choice after one agent is ticked or unticked — `null`, every agent, once nothing listed is left out. */
+export function chosenAfter(rows, key, ticked) {
+    const chosen = rows.filter((row) => (row.key === key ? ticked : row.chosen)).map((row) => row.key);
+
+    return chosen.length === rows.length ? null : chosen;
+}
+
+/** The filter's own line: *Agents: all 7*, *Agents: 3 of 7*, *Agents: none*, or the one agent's name. */
+export function filterWords(rows, chosen) {
+    const picked = rows.filter((row) => row.chosen);
+
+    if (chosen === null) {
+        return `Agents: all ${rows.length}`;
+    }
+
+    if (picked.length === 1) {
+        return `Agents: ${picked[0].name}`;
+    }
+
+    return picked.length === 0 ? 'Agents: none' : `Agents: ${picked.length} of ${rows.length}`;
+}
+
+/** The queries one view asks: the main chart's, or `null` with no agent chosen, and the filter's list. */
+export function requestsOf({ step, from, to, agents }, zone) {
+    const range = { from: wireAt(from), to: wireAt(to) };
+    const only = agents === null ? {} : { agents: agents.join(',') };
+
+    return {
+        series: agents?.length === 0 ? null : `/api/stats/series?${new URLSearchParams({ step, ...range, tz: zone, measures: MEASURES.join(','), ...only })}`,
+        agents: `/api/stats/agents?${new URLSearchParams(range)}`,
+    };
+}

@@ -56,6 +56,8 @@
 //   same widths, beside the longest health line: the count and the list lie wholly inside the window.
 //   **alert** — the person alert's bell, its card open, on the same pages at the same widths: both lie wholly inside the
 //   window, the card saying what this browser holds back.
+//   **nav** — on the same pages at the same widths, no item of the nav but the floor's own name is cut, and the page gains no
+//   sideways scroll.
 //   **problem** — a problem line under the header, in each window of `PHONES`, is as wide as its text needs: nothing cut.
 //   **wall** — both floor routes and the lobby as a wall screen (`FLOOR.md` § 4.4), its lines made by the shipped
 //   `wire/wall-mode.js`, at `WALL_WINDOWS`: what is withdrawn takes no room, what stays is inside the window and uncut, and a
@@ -178,6 +180,7 @@ const PLANTS = {
   health: ['.attention {\n    min-width: 0;\n}', '.attention {\n    min-width: 0;\n}\n\n.health {\n    position: relative;\n}'],
   attention: ['    width: min(340px, calc(100% - 2 * var(--gutter)));', '    width: 340px;'],
   alert: ['    width: min(300px, calc(100% - 2 * var(--gutter)));', '    width: 340px;'],
+  nav: ['.app-nav a:not(#nav-floor) {\n    flex: none;', '.app-nav a:not(#nav-floor) {\n    flex: 0 1 auto;'],
   problem: ['    line-height: 1.35;\n    overflow-wrap: anywhere;', '    line-height: 1.35;\n    overflow: hidden;\n    text-overflow: ellipsis;\n    white-space: nowrap;', PHONES],
   wall: ['.page-wall .floor-shared[data-dock] {', '.page-wall .floor-shared[data-dock="under"] {'],
   surface: ['.floor-hint-row {\n    flex: 0 0 24px;', '.floor-hint-row {\n    flex: 0 0 24px;\n    margin-bottom: 8px;'],
@@ -361,6 +364,15 @@ const ALERT = {
   check: 'alert', selector: '.person-alert', viewers: ATTENTION.viewers,
   judge: async (b, width) => await outside(b, '.person-alert > summary', width) ?? await outside(b, '.person-alert-card', width)
     ?? await b.evaluate(`document.querySelector('.person-alert-limits').textContent === '' ? 'the card says nothing this browser holds back' : null`),
+};
+
+const NAV = {
+  check: 'nav', selector: '.person-alert', viewers: ATTENTION.viewers,
+  judge: (b) => b.evaluate(`(() => {
+    const cut = [...document.querySelectorAll('.app-nav a:not(#nav-floor)')].filter((a) => a.scrollWidth > a.clientWidth);
+    if (cut.length > 0) return 'the nav cuts ' + cut.map((a) => a.textContent).join(' and ');
+    return document.documentElement.scrollWidth > innerWidth ? 'the page scrolls sideways' : null;
+  })()`),
 };
 
 /** A problem line in a phone's windows: its text needs no more width than the line has. */
@@ -572,7 +584,7 @@ async function judge(chrome, pages, sheet) {
       }
     }
 
-    found.push(...await sweepDefects(chrome, url, MENU), ...await sweepDefects(chrome, url, HEALTH), ...await sweepDefects(chrome, url, ATTENTION), ...await sweepDefects(chrome, url, ALERT), ...await problemDefects(chrome, url), ...await pressDefects(chrome, url), ...await wallDefects(chrome, url));
+    found.push(...await sweepDefects(chrome, url, MENU), ...await sweepDefects(chrome, url, HEALTH), ...await sweepDefects(chrome, url, ATTENTION), ...await sweepDefects(chrome, url, ALERT), ...await sweepDefects(chrome, url, NAV), ...await problemDefects(chrome, url), ...await pressDefects(chrome, url), ...await wallDefects(chrome, url));
   } finally {
     server.close();
   }
@@ -611,5 +623,5 @@ if (process.argv.includes('--selftest')) {
   }
 }
 
-console.log(failed ? 'FAIL' : `PASS — ${RUNS.length} runs, the account menu for ${MENU_VIEWERS.length} viewers, the health line for ${HEALTH_VIEWERS.length} and the count of who needs a person and the bell for ${ATTENTION.viewers.length} at ${MENU_WIDTHS.length} widths, the wall screen in ${WALL_WINDOWS.length} windows${process.argv.includes('--selftest') ? `, ${Object.keys(PLANTS).length} plants caught` : ''}`);
+console.log(failed ? 'FAIL' : `PASS — ${RUNS.length} runs, the account menu for ${MENU_VIEWERS.length} viewers, the health line for ${HEALTH_VIEWERS.length} and the count of who needs a person, the bell and the nav for ${ATTENTION.viewers.length} at ${MENU_WIDTHS.length} widths, the wall screen in ${WALL_WINDOWS.length} windows${process.argv.includes('--selftest') ? `, ${Object.keys(PLANTS).length} plants caught` : ''}`);
 process.exit(failed ? 1 : 0);

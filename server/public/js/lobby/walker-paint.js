@@ -8,7 +8,7 @@
  */
 
 import { LEAF_OPEN, svgUri } from '../floor/cab-paint.js';
-import { svgShape } from './building-paint.js';
+import { svgShape } from '../wire/svg-shape.js';
 import { WALKER_H } from './building-scene.js';
 
 /**

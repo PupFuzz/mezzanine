@@ -150,6 +150,10 @@ Route::middleware(['auth', 'mfa'])->group(function () {
     Route::get('/dashboard', fn () => view('dashboard'))
         ->name('dashboard');
 
+    // THE STATS PAGE — `docs/design/plan-16028-stats.md` § 10, for every signed-in account. Like the lobby it carries no
+    // data: the client reads § 9's endpoints (`routes/fleet.php`), and the view it shows is in the address's query.
+    Route::get('/stats', fn () => view('stats'))->name('stats');
+
     // THE FLOOR PAGE — `docs/design/FLOOR.md` Appendix B row 8, § 4.4's `/floor/{floor}`. The
     // segment is a floor's KEY (card#9273), handed to the page as data and resolved by the client
     // against the composed floors it fetches; a segment naming a room that is not its floor's key

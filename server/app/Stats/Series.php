@@ -35,7 +35,7 @@ final class Series
         ];
     }
 
-    /** @return list<array{key: string, seat_id: string|null, retired: bool}> the agents with a row in the range */
+    /** @return list<array{key: string, seat_id: string|null, retired: bool, species: string|null}> the agents with a row in the range */
     public static function agents(Grid $hours, Agents $agents): array
     {
         return $agents->entries(self::within('stats_1h', $hours)->distinct()->pluck('seat_ref')->all());
