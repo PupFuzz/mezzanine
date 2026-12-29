@@ -2,14 +2,14 @@
  * THE LOBBY's ROOM — `docs/design/FLOOR.md` § 4.1's *The room, the directory and the elevator* (card#12113, closing
  * card#11800): one room seen from inside, standing in it and facing the elevator wall, in a one-point perspective, of
  * § 12's *Lobby room drawing* size. Where every part stands in the room's own scene px, so that row 15's camera
- * (`../wire/camera.js`) can frame the room and the page can stand the building line on its board, and what the room is drawn
- * with, as shapes the page paints deciding nothing (`lobby/building-paint.js`).
+ * (`../wire/camera.js`) can frame the room and the page can stand the building line and the notices on their boards, and what
+ * the room is drawn with, as shapes the page paints deciding nothing (`lobby/building-paint.js`).
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ SCENERY CARRYING NO FACT. Nothing here reads a plaque, a floor's key, name or count, or a seat: `lobbyScene()` and
  * `roomArt()` take no argument at all, so two buildings of any two shapes draw ONE room
- * (`Tests\Feature\Lobby\TheLobbyIsADrawnRoomTest`), and the room's only words are the sign's. The board's figures
- * are the building line's HTML in the camera's layer over the board's rect (`lobby/directory.js`), never painted into it.
+ * (`Tests\Feature\Lobby\TheLobbyIsADrawnRoomTest`), and the room's only words are the sign's. The boards'
+ * words are HTML in the camera's layer over each board's rect (`lobby/directory.js`), never painted into the drawing.
  *
  * ⛔ NO CAB-POSITION INDICATOR (§ 4.1): no cue, no *at:* sign, no dial reading a floor. The sign over the door reads the
  * building's name; the elevator's leaves move only with the viewer's own ride, which the page draws from the ride frame
@@ -63,6 +63,8 @@ const PARTS = Object.freeze({
     board: Object.freeze({ x: 292, y: 198, w: 520, h: 340 }),
     // The board's inner rectangle, where the building line stands (§ 4.1).
     board_face: Object.freeze({ x: 308, y: 214, w: 488, h: 308 }),
+    // The notice board's upright rectangle on the right wall's cork, where its notes stand (§ 4.1).
+    notice_face: Object.freeze({ x: 1196, y: 208, w: 234, h: 348 }),
     // The elevator, right of the wall's centre: its sign, frame, call plate and mat — what the keyboard's focus on it
     // brings the camera to.
     elevator: Object.freeze({ x: 816, y: 386, w: 193, h: 294 }),
@@ -73,7 +75,7 @@ const PARTS = Object.freeze({
 });
 
 /**
- * The room's scene: `{ extent, board, board_face, elevator, surround, doorway }`, each a rect in scene px —
+ * The room's scene: `{ extent, board, board_face, notice_face, elevator, surround, doorway }`, each a rect in scene px —
  * `extent` the whole room, which the camera frames (fit on entry and on *Fit the lobby*). The same scene for every
  * building: it takes no argument (the header's ⛔).
  */
@@ -164,6 +166,13 @@ function ceilingPanels() {
     return out;
 }
 
+/** A panel on the right wall, from `x0` to `x1` of the scene and `top` to `bottom` of the near plane, on the perspective. */
+function onRightWall(x0, x1, top, bottom) {
+    const depth = (x) => (ROOM.w - VANISH.x) / (x - VANISH.x) - 1;
+
+    return pts(...[[x0, top], [x1, top], [x1, bottom], [x0, bottom]].map(([x, y]) => at(ROOM.w, y, depth(x))));
+}
+
 /** A potted plant standing on `y` at `x`. */
 function plant(x, y, size) {
     return [
@@ -178,7 +187,7 @@ function plant(x, y, size) {
  * The room as shapes for the page to paint, bottom first, in scene px — `{ box, shapes }`, `box` the room's extent:
  * the ceiling with its panel grid, the floor in boards, the two side walls, the far wall, the rail along the three
  * walls and the skirting along their foot, the room's four edges as faint lines, the bench on the left wall, the
- * picture on the right one, the plant in the back right corner, the board's wood and fixings, and the
+ * notice board's cork on the right one, the plant in the back right corner, the board's wood and fixings, and the
  * elevator's scenery — its frame, the dark recess, the lamp arc over the doors, the sill, the mat, the call plate and
  * the brass sign. The elevator's leaves and the cab behind them are the page's (`building-paint.js`), because they
  * move with the ride; the window is `windowArt()`'s, because it carries A17's sky.
@@ -256,12 +265,11 @@ export function roomArt() {
 
     shapes.push(...ceilingPanels());
 
-    // A picture on the right wall — a hill under a sun — a plant in the back right corner, a bench on the left wall.
+    // The notice board on the right wall — a wooden frame round a cork face, its notes HTML — a plant in the back right
+    // corner, a bench on the left wall.
     shapes.push(
-        shape('polygon', { points: pts([1253.5, 353], [1346.1, 328.6], [1346.1, 485.2], [1253.5, 486.3]), fill: INK.slab }),
-        shape('polygon', { points: pts([1262, 362], [1337, 342], [1337, 475], [1262, 476]), fill: INK.shell }),
-        shape('polygon', { points: pts([1262, 445], [1337, 440], [1337, 475], [1262, 476]), fill: INK.leafDark }),
-        shape('circle', { cx: 1312, cy: 382, r: 11, fill: INK.lamp }),
+        shape('polygon', { points: onRightWall(1188, 1438, 48, 600), fill: INK.wood }),
+        shape('polygon', { points: onRightWall(1193, 1433, 57, 591), fill: INK.honey, class: 'lobby-cork' }),
         ...plant(1152, 679, 40),
         shape('polygon', { points: pts([60, 700], [230, 660], [230, 676], [60, 718]), fill: INK.slab }),
         shape('polygon', { points: pts([60, 718], [230, 676], [230, 690], [60, 732]), fill: INK.wood }),

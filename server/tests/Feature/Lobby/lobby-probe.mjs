@@ -13,6 +13,9 @@
  *                              its id — the building the card#13117 migration leaves; `[]` is the empty
  *                              layout, every room on the Unassigned floor>,
  *                   "notices": [[held, total], …],           // § 4.1's words for each pair
+ *                   "boards": <absent, or a list of boards for § 4.1's notes, each `{ "picture", "now_ms",
+ *                              "unconfirmed": [<seat_id>], "seats", "floors", "since_ms", "journal" }` —
+ *                              `journal` as `FleetClient#takeWire()` answers it>,
  *                   "context_candidates": <absent, or seat objects for § 4.1's (b) population>,
  *                   "primitives": <absent, or a list of argument lists for `floors()`>,
  *                   "scenario": <absent, or a scripted run of the building surface — below> }`
@@ -59,6 +62,7 @@ const url = (file) => pathToFileURL(join(dir, file)).href;
 
 const { RENDER_STATES, isRenderState } = await import(url('render-state.js'));
 const model = await import(url('lobby-model.js'));
+const screen = await import(url('lobby-screen.js'));
 
 const payload = JSON.parse(readFileSync(0, 'utf8') || '{}');
 
@@ -99,6 +103,13 @@ console.log(JSON.stringify({
             ? null
             : model.contextCandidates(payload.context_candidates).map((s) => s.seat_id),
     },
+    // § 4.1's notice board, as the page asks for it (`boardNotes()`), over the journal this page has applied.
+    boards: (payload.boards ?? []).map((board) => model.boardNotes(
+        { picture: board.picture, now_ms: board.now_ms, isConfirmed: (seat) => !board.unconfirmed.includes(seat.seat_id) },
+        board.seats,
+        board.floors,
+        screen.narrated(screen.openNarration(board.since_ms), board.journal),
+    )),
     scenario: payload.scenario === undefined ? null : await runScenario(payload.scenario),
 }, null, 2));
 

@@ -8,7 +8,7 @@ use Tests\TestCase;
 /**
  * The pet (`docs/design/FLOOR.md § 6.8`, § 6.2's A29): a small dog in a basket that sits up and faces the desk of whoever in its
  * room needs a person. `fx-pet` is `aimla-review` waiting from the start, `aimla-impl-2` from 1 s, then each working again at
- * 2 s and 3 s, over the default map with a bed on it (**pet-waits**) and without (**pet-no-bed**).
+ * 2 s and 3 s, over the shipped default (**pet-waits**) and the default without its bed (**pet-no-bed**).
  */
 class ThePetFacesWhoeverNeedsAPersonTest extends TestCase
 {

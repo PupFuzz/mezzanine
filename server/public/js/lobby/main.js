@@ -23,15 +23,17 @@
  *
  * ⭐ THE ROOM, THE DIRECTORY AND THE CAMERA (§ 4.1, § 4.5). `#lobby-building` is the drawing surface — a clipping
  * drawing only while the room is drawn (`building-scene.js`'s `surfaceStyle()`) — and `#lobby-room` the camera's layer
- * in it: the room's drawing (`building-paint.js`'s `roomDrawing()`) and, while the room is drawn and the board's fitted
- * face is not under § 12's *Board dock width*, the building line's box at the board's rect, moved and scaled by the
- * camera's one transform, its text shrunk on a small board. Otherwise the line stands above the room. Where it stands,
- * its `data-home` and the surface's `touch-action` are `directory.js`'s `dockingEntry()`'s alone, which this file calls
- * on every paint (decision 72). The directory stands beside the room, or under it in a narrow window, as tall as its
- * plaques: the page scrolls and it never does, and the camera never moves for it. The camera hook, `view()`, is the one place a camera is shown — fit, wheel, pinch, key, drag, every glide step, resize —
- * and it calls `directory.js`'s `showDirectory()`, the one writer of the line's counter-scale, on every camera it
- * shows and never from a render. The wheel, the drag, the pinch, the keys, the zoom buttons and *Fit the lobby* are
- * the floor page's own wires (`wire/camera-gestures.js`, `wire/camera-keys.js`, `wire/camera-view.js`).
+ * in it: the room's drawing (`building-paint.js`'s `roomDrawing()`) and, while the room is drawn and the board's
+ * fitted face is not under § 12's *Board dock width*, the building line's box at the board's rect, moved and scaled by
+ * the camera's one transform, its text shrunk on a small board. Otherwise the line stands above the room. The notices
+ * stand on the notice board on the same terms, and otherwise under the room. Where each stands, its `data-home` and
+ * the surface's `touch-action` are `directory.js`'s `dockingEntry()`'s alone, which this file calls on every paint
+ * (decision 72). The directory stands beside the room, or under it in a narrow window, as tall as its plaques: the
+ * page scrolls and it never does, and the camera never moves for it. The camera hook, `view()`, is the one place a
+ * camera is shown — fit, wheel, pinch, key, drag, every glide step, resize — and it calls `directory.js`'s
+ * `showDirectory()`, the one writer of the line's counter-scale, on every camera it shows and never from a render. The
+ * wheel, the drag, the pinch, the keys, the zoom buttons and *Fit the lobby* are the floor page's own wires
+ * (`wire/camera-gestures.js`, `wire/camera-keys.js`, `wire/camera-view.js`).
  *
  * ⭐ THE ELEVATOR RIDES AS THE FLOOR's DOES (§ 4.5, card#12113). The drawn elevator is a control in the room
  * (`building-paint.js`), and its press is the screen's `ride()`; everything after it — each phase's entry, the ride's
@@ -60,10 +62,11 @@ import { cabTheme, loadHousePalette, paintCab } from '../floor/cab-paint.js';
 import { healthPaint } from '../floor/health-paint.js';
 import { healthLine } from '../floor/status-strip.js';
 import { startLobbyScreen } from './lobby-screen.js';
-import { needPersonLine, startFailure } from './lobby-model.js';
+import { boardNotes, needPersonLine, startFailure } from './lobby-model.js';
 import { lobbyScene, surfaceStyle } from './building-scene.js';
 import { paintRoom, roomDrawing, themeRoomCab } from './building-paint.js';
 import { chipSpans, dockingEntry, renderDirectory, showDirectory } from './directory.js';
+import { renderNoticeBoard } from './notice-board.js';
 
 /**
  * A missing element throws (`wire/page-element.js`), leaving the page's own placeholders standing — each of which says it
@@ -98,10 +101,10 @@ const layer = el('lobby-room');
 const scene = lobbyScene();
 
 /**
- * THE DOCKING ENTRY (§ 4.1, decision 72) — the one writer of where the building line stands, its `data-home` and the
- * surface's `touch-action`, re-asked on every paint, every resize and every change of the page's text size.
+ * THE DOCKING ENTRY (§ 4.1, decision 72) — the one writer of where the building line and the notices stand, their
+ * `data-home` and the surface's `touch-action`, re-asked on every paint, every resize and every change of the page's text size.
  */
-const dock = dockingEntry(window, document, { building, layer, box: el('lobby-line'), scene });
+const dock = dockingEntry(window, document, { building, layer, line: el('lobby-line'), notices: el('lobby-board'), scene });
 
 /**
  * The room's drawing surface in CSS px AS THE ROOM IS DRAWN IN IT — the element the camera looks in, at the size the
@@ -185,7 +188,7 @@ const room = roomDrawing(document, () => cab.act(screen.ride()));
 /** The phase the room's window was last painted at, threaded through `paintRoom()`. */
 let painted = null;
 
-/** The room and the building line's box for one frame — every member set either way. */
+/** The room and the two boards' boxes for one frame — every member set either way. */
 function paintScene(frame) {
     const drawn = frame.scene !== null;
 
@@ -194,7 +197,8 @@ function paintScene(frame) {
         ? { position: 'relative', width: `${scene.extent.w}px`, height: `${scene.extent.h}px`, transformOrigin: '0 0' }
         : { position: '', width: '', height: '', transformOrigin: '' });
 
-    // Where the building line stands — on the board, docked, or flowing with no room drawn — over the surface as just styled.
+    // Where the building line and the notices stand — on a board, docked, or flowing with no room drawn — over the surface as
+    // just styled.
     dock.place(drawn);
 
     room.art.style.display = drawn ? 'block' : 'none';
@@ -241,7 +245,7 @@ function paintBuildingLine({ building_line: line, stamp }, attention) {
 
 /**
  * What the page says of this instant: whether its picture is current, and who needs a person. One answer, read once, for
- * the health line, the tab's title, the header's list and the building line, so they change together (§ 4.4) — on every
+ * the health line, the tab's title, the header's list, the building line and the notices, so they change together (§ 4.4) — on every
  * paint, and on every 1 s tick, since a picture goes out of date with no message to say so.
  */
 function paintNow(frame) {
@@ -265,6 +269,7 @@ function paintNow(frame) {
 
     if (frame.summary !== null) {
         paintBuildingLine(frame.summary, attention);
+        renderNoticeBoard(document, el('lobby-notices'), boardNotes(attention, client.seats.values(), composedFloors(frame), frame.narration));
     }
 }
 
@@ -394,7 +399,7 @@ try {
     throw error;
 }
 
-// The room's drawing stands first in the camera's layer, under the building line's box.
+// The room's drawing stands first in the camera's layer, under the boards' boxes.
 layer.prepend(room.art);
 
 // § 4.5 (card#12039): the cab's drawing, its button popup and the room's cab in the house theme's elevator palette.

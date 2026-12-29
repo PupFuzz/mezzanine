@@ -75,6 +75,8 @@ class FakeNode {
 
     get parentNode() { return this.parentElement; }
 
+    get nextElementSibling() { return this.nextSibling; }
+
     get nextSibling() { return this.parentElement?.children[this.parentElement.children.indexOf(this) + 1] ?? null; }
 
     get ownerDocument() { return globalThis.document; }
@@ -147,9 +149,10 @@ for (const id of payload.ids ?? []) {
     byId.set(id, node);
 }
 
-// The document is flat but for what the startup path walks: the building line's box holds its face as its first child
-// (`.lobby-line-face`, which `directory.js`'s `dockingEntry()` styles), as the page's markup does.
+// The document is flat but for what the startup path walks: the building line's box and the notices' each hold a face as the
+// first child (`.lobby-line-face`, `.lobby-board-face`, which `directory.js`'s `dockingEntry()` styles), as the page's markup does.
 byId.get('lobby-line')?.append(new FakeNode('div'));
+byId.get('lobby-board')?.append(new FakeNode('div'));
 
 // The page's `#lobby` carries the lobby's own route, as the Blade page writes it.
 byId.get('lobby')?.dataset && (byId.get('lobby').dataset.lobbyHref = '/dashboard');
@@ -261,6 +264,8 @@ const says = () => ({
     reporting: read('lobby-reporting'),
     stamp: read('lobby-stamp'),
     discrepancy: read('lobby-discrepancy'),
+    notices: byId.get('lobby-notices')?.children.map((note) => note.textContent),
+    notice_writes: byId.get('lobby-notices')?.children.map((note) => note.writes),
     log_link: read('lobby-log-link') !== null,
 });
 const said = [says()];
