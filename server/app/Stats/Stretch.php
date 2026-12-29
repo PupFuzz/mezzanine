@@ -15,6 +15,12 @@ final class Stretch
         'compactions', 'sessions_started', 'late_events', 'ask_wait_ms',
     ];
 
+    /** How many different labels of a capped breakdown one agent keeps in an hour, and how many a chart shows. */
+    public const LABELS = 20;
+
+    /** The label that what is past `LABELS` is counted under. */
+    public const OTHER = 'other';
+
     /** @var array<int, array<int, array<string, int>>> bucket start => seat_ref => measure => sum */
     private array $sums = [];
 
@@ -32,6 +38,42 @@ final class Stretch
     {
         $row = &$this->labels[$bucket][$seatRef][$dim][$label];
         $row = ['n' => ($row['n'] ?? 0) + $n, 'ms' => ($row['ms'] ?? 0) + $ms];
+    }
+
+    /**
+     * Hold each agent to `LABELS` labels of `$dim` in each clock hour, and count the rest under `OTHER`. An agent
+     * keeps the labels it used first, and within one bucket the most used, so an hour collected in one run or in
+     * twelve keeps the same ones.
+     *
+     * @param  array<int, array<int, array<string, true>>>  $held  hour start => seat_ref => the labels already
+     *                                                             stored in the rest of that hour
+     */
+    public function capLabels(string $dim, array $held): void
+    {
+        ksort($this->labels);
+
+        foreach ($this->labels as $bucket => $seats) {
+            foreach ($seats as $seatRef => $dims) {
+                $kept = &$held[$bucket - $bucket % Collector::HOUR_MS][$seatRef];
+                $labels = $dims[$dim] ?? [];
+                uksort($labels, fn ($a, $b): int => $labels[$b]['n'] <=> $labels[$a]['n'] ?: strcmp((string) $a, (string) $b));
+
+                foreach ($labels as $label => $sums) {
+                    if ($label === self::OTHER || isset($kept[$label])) {
+                        continue;
+                    }
+
+                    if (count($kept ?? []) < self::LABELS) {
+                        $kept[$label] = true;
+                    } else {
+                        unset($this->labels[$bucket][$seatRef][$dim][$label]);
+                        $this->addLabel($bucket, $seatRef, $dim, self::OTHER, ...$sums);
+                    }
+                }
+
+                unset($kept);
+            }
+        }
     }
 
     /** @return list<array<string, int|string>> rows of `stats_5m`, their `bucket_start` spelled by `$at` */

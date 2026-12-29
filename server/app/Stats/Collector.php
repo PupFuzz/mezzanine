@@ -25,6 +25,8 @@ final class Collector
 {
     public const BUCKET_MS = 300_000;
 
+    public const HOUR_MS = 3_600_000;
+
     /**
      * How far before a stretch its sources reach: a helper still running at its start opened at most one
      * dispatch ceiling earlier, and the early close that ended it can be as old. The purge keeps this much
@@ -62,6 +64,10 @@ final class Collector
         $stretch = new Stretch;
 
         $this->countEvents($stretch, $fromMs, $toMs);
+
+        // A model's label is whatever the agent's reporter sends, and the hourly rows are kept for good: without
+        // this, one agent's token sending a new label with every sample adds about 20,000 rows an hour.
+        $stretch->capLabels('model', $this->heldLabels('model', $fromMs, $toMs));
 
         $helpers = $this->helpers($fromMs, $toMs);
 
@@ -123,10 +129,36 @@ final class Collector
                 $stretch->add($bucket, $seatRef, 'ask_wait_ms', (int) $row->waited_ms);
             } elseif ($row->kind === 'subagent.spawn' && Wire::conforms($label, Wire::SUBAGENT_TYPE)) {
                 $stretch->addLabel($bucket, $seatRef, 'helper_type', $label, n: $n);
-            } elseif ($row->kind === 'context.sample' && $label !== null && $label !== '') {
-                $stretch->addLabel($bucket, $seatRef, 'model', $label, n: $n);
+            } elseif ($row->kind === 'context.sample') {
+                // The key compares a label without its trailing spaces, so one that differs only there is the same.
+                $model = rtrim((string) $label, ' ');
+
+                if ($model !== '') {
+                    $stretch->addLabel($bucket, $seatRef, 'model', $model, n: $n);
+                }
             }
         }
+    }
+
+    /**
+     * The labels of `$dim` stored in the hours the stretch touches, outside the stretch itself.
+     *
+     * @return array<int, array<int, array<string, true>>> hour start => seat_ref => labels
+     */
+    private function heldLabels(string $dim, int $fromMs, int $toMs): array
+    {
+        $hour = self::HOUR_MS;
+        $held = [];
+
+        foreach ([[$fromMs - $fromMs % $hour, $fromMs], [$toMs, $toMs + ($hour - $toMs % $hour) % $hour]] as [$from, $to]) {
+            foreach (DB::table('stats_dim_5m')->where('dim', $dim)->where('label', '!=', Stretch::OTHER)
+                ->where('bucket_start', '>=', StatsJob::at($from))->where('bucket_start', '<', StatsJob::at($to))
+                ->distinct()->get(['seat_ref', 'label']) as $row) {
+                $held[$from - $from % $hour][(int) $row->seat_ref][$row->label] = true;
+            }
+        }
+
+        return $held;
     }
 
     /**

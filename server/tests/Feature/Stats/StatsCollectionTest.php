@@ -187,10 +187,6 @@ class StatsCollectionTest extends SweepTestCase
         $resolved = fn (string $resolution, mixed $waited): array => $this->event('attention.resolved', [
             'request_id' => $this->ulid(), 'resolution' => $resolution, 'resolution_source' => 'call_close', 'waited_ms' => $waited,
         ]);
-        $sample = fn (string $model): array => $this->event('context.sample', [
-            'used_pct' => 1.0, 'used_tokens' => 10, 'total_tokens' => 1000, 'source' => 'harness', 'model_label' => $model,
-        ]);
-
         $this->deliverAndFoldNow([
             $this->event('session.start', ['source' => 'startup']),
             $this->event('turn.start', ['prompt_chars' => 4]),
@@ -204,7 +200,7 @@ class StatsCollectionTest extends SweepTestCase
             $resolved('session_ended', 50_000),
             // Not a wait any person's answer took: a clock set from 1970 mid-request, and no number at all.
             $resolved('denied', 1_767_225_600_000), $resolved('denied', 'soon'),
-            $sample('Opus'), $sample('opus'), $sample('opus '),
+            $this->sample('Opus'), $this->sample('opus'), $this->sample('opus '),
         ]);
         $this->minutes(6);
         $this->collect();
@@ -285,6 +281,59 @@ class StatsCollectionTest extends SweepTestCase
 
         $this->assertSame([4_500_000_000], $this->column('helper_ms'));
         $this->assertSame([[1, 4_500_000_000]], $this->label('helper_type', 'coder'));
+    }
+
+    public function test_an_agent_keeps_twenty_model_labels_an_hour_and_the_rest_are_counted_together(): void
+    {
+        $this->deliverAndFoldNow([$this->sample('steady'), $this->sample('other '), ...array_map(fn (int $i): array => $this->sample("a{$i}"), range(1, 14))]);
+        $this->minutes(5);
+        $this->collect();
+        $this->minutes(1);
+        // Fifteen are held, so five more are kept: the most used first, then by name.
+        $this->deliverAndFoldNow([
+            $this->sample('steady'), $this->sample('z9'), $this->sample('z9'),
+            ...array_map(fn (int $i): array => $this->sample("b{$i}"), range(1, 9)),
+        ]);
+        $this->minutes(5);
+        $this->collect();
+        $this->minutes(1);
+        $this->deliverAndFoldNow([$this->sample('z9'), $this->sample('late')]);
+        $this->minutes(48);
+        $this->deliverAndFoldNow([$this->sample('next hour')]);
+        $this->minutes(6);
+        $this->collect();
+
+        $labels = fn (string $table, string $from, string $to): array => DB::table($table)->where('dim', 'model')
+            ->where('bucket_start', '>=', "2026-08-26 {$from}")->where('bucket_start', '<', "2026-08-26 {$to}")
+            ->selectRaw('label, SUM(n) AS n')->groupBy('label')->pluck('n', 'label')->map(fn ($n): int => (int) $n)->sortKeys()->all();
+        $first = array_fill_keys(array_map(fn (int $i): string => "a{$i}", range(1, 14)), 1);
+        $kept = $first + ['b1' => 1, 'b2' => 1, 'b3' => 1, 'b4' => 1, 'other' => 1 + 5 + 1, 'steady' => 2, 'z9' => 3];
+        ksort($kept);
+
+        $this->assertSame($kept, $labels('stats_dim_1h', '12:00', '13:00'));
+        $this->assertSame(['next hour' => 1], $labels('stats_dim_1h', '13:00', '14:00'), 'each hour has its own twenty');
+
+        // One bucket again, with the labels before and after it held; then every bucket in one run.
+        $scheduled = $this->tables();
+        $this->artisan('mezzanine:stats', ['--from' => '2026-08-26 12:05', '--to' => '2026-08-26 12:10'])->assertSuccessful();
+        $this->assertSame($scheduled, $this->tables(), 'one bucket repaired');
+        $this->repairAll();
+        $this->assertSame($scheduled, $this->tables(), 'the whole stretch repaired');
+    }
+
+    public function test_a_gap_repaired_later_still_leaves_an_hour_twenty_model_labels(): void
+    {
+        foreach (['early', 'later'] as $i => $name) {
+            $this->deliverAndFoldNow(array_map(fn (int $n): array => $this->sample("{$name}{$n}"), range(1, 20)));
+            $this->minutes(6);
+            $i === 0 && $this->artisan('mezzanine:stats', ['--skip-to' => '2026-08-26 12:05'])->assertSuccessful();
+        }
+
+        $this->collect();
+        $this->artisan('mezzanine:stats', ['--from' => '2026-08-26 12:00', '--to' => '2026-08-26 12:05'])->assertSuccessful();
+
+        $this->assertSame(['other' => 20], DB::table('stats_dim_5m')->where('bucket_start', '2026-08-26 12:00:00')->pluck('n', 'label')->all());
+        $this->assertSame(21, DB::table('stats_dim_1h')->where('dim', 'model')->count());
     }
 
     public function test_no_text_of_an_agents_work_reaches_a_stats_table(): void
@@ -447,6 +496,14 @@ class StatsCollectionTest extends SweepTestCase
     private function spawn(string $call, array $over = []): array
     {
         return $this->event('subagent.spawn', $over + ['call_id' => $call, 'title' => 't', 'title_truncated' => false, 'subagent_type' => 'coder']);
+    }
+
+    /** @return array<string, mixed> */
+    private function sample(string $model): array
+    {
+        return $this->event('context.sample', [
+            'used_pct' => 1.0, 'used_tokens' => 10, 'total_tokens' => 1000, 'source' => 'harness', 'model_label' => $model,
+        ]);
     }
 
     /** The pair the reporter sends when a background helper stops. @return list<array<string, mixed>> */

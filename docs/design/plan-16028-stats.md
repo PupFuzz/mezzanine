@@ -2,8 +2,8 @@
 
 **Status:** designed over four rounds of independent review and the operator's three rulings of
 2026-12-29 (§ 16). The reviews and what became of each finding are in the comments of card#16028.
-**Built: row 1 of § 12** — the store, the collection job, the purge's clamp and the health fields.
-Nothing else here is. Two rows of ratified documents were amended with the first version of this
+**Built: rows 1 and 2 of § 12** — the store, the collection job, the purge's clamp and the health
+fields; and the read API of § 9. Nothing else here is. Two rows of ratified documents were amended with the first version of this
 file, because the request reverses them: `FLEET-STATE.md` § 1.2
 (*Historical analytics beyond the retention window*) and `FLOOR.md` § 1.2 (*Historical views,
 charts, trends*). Every other amendment is carried by the pull request that builds the thing (§ 14).
@@ -296,6 +296,17 @@ additive columns, `n` (a count, four bytes) and `ms` (a time, eight bytes; § 4.
 | `helper_type` | `subagent_type` (≤ 32 bytes, `^[A-Za-z0-9_-]+$`); one off that format has no label | helpers started, from the `subagent.spawn` event | their time on the floor, from `calls` | yes |
 | `model` | `model_label` from `context.sample` (≤ 48 bytes, already sanitized at the reporter) | samples | — | yes |
 | `tool` | a tool **family** (below) | calls started | the summed `duration_ms` of calls that ended | later (§ 8) |
+
+**An agent keeps at most 20 `model` labels in a clock hour.** Samples under any further label are
+counted under one label, `other`, so no sample is lost. The labels kept are the ones the agent used
+first, and within one five-minute bucket the most used; the labels already stored in the rest of that
+hour count toward the 20, so a scheduled run, a first fill and a repair keep the same ones. A label
+that really is `other` is counted there too, and is not one of the 20.
+*The route this guards:* a model's label is whatever the agent's reporter sends. Without the cap the
+holder of one agent's token could send a new label with every sample, about 20,000 rows an hour in a
+table that is kept for good. An agent at work uses a handful of models a day.
+The other two breakdowns have no cap: `error` has a closed list of labels, and `helper_type` does not.
+A token can still fill `helper_type` that way.
 
 **A tool's name is not stored as it arrives.** A connected tool's name can name a private server
 (`mcp__<server>__<tool>`). The label is the name itself only when it is in a closed list of the
@@ -850,27 +861,55 @@ wire (§ 8.3, row 8).
 Both under `['web', 'auth', 'mfa']` — the browser's session, as the stream's route is — and **not**
 `fleet.read`: a feed token does not read stats. **Every signed-in account reads them; the usage
 measures of § 7.7 and `by=scope` are admitted for operators only** (decided by the operator,
-2026-12-29; § 16, D2). A non-operator's request for one is answered `403`.
+2026-12-29; § 16, D2). A non-operator's request for one is answered `403`. Until PR 7 creates those
+tables, both are names the API does not know, and are refused `422` for everyone. A signed-out
+request is answered `401`, and a session without its second factor `403 two_factor_required`.
 
 **`GET /api/stats/series`**
 
 | Parameter | Values | Default |
 |---|---|---|
 | `step` | `5m`, `1h`, `1d`, `1w`, `1mo` | required |
-| `from`, `to` | UTC instants; snapped outward to the step's boundaries in `tz` | required |
+| `from`, `to` | UTC instants, written as the wire writes them (`2026-12-28T14:00:00.000Z`); snapped outward to the step's boundaries in `tz` | required |
 | `tz` | an IANA zone name; used only by `1d`, `1w`, `1mo` | `UTC` |
-| `agents` | a comma-separated list of `seat_id`s | all |
-| `measures` | a comma-separated list from a closed list: § 4.3's columns, and § 7.7's from the pull request that creates those tables (PR 7) | required |
+| `agents` | a comma-separated list of the `key`s `GET /api/stats/agents` answers | all |
+| `measures` | a comma-separated list from the closed list its `by` admits, below | required |
 | `by` | `total`, `agent`, or a breakdown: `error`, `helper_type`, `model`; and `scope` from the pull request that creates the usage tables (PR 7) | `total` |
 
-**`GET /api/stats/agents`** — the agents that have any row between `from` and `to`: `seat_id`, the
-name the floor shows, and whether the agent is retired. It fills the page's filter.
+A breakdown's table holds a count and a time (§ 4.4), and each `by` gives them the names of what they
+are there. Any other combination is refused `422`, naming the measures that `by` admits.
 
-A retired agent's history stays in every total, and the agent stays in the filter, marked *retired*.
-(The live surfaces drop a retired seat at `retired_at`, `FLEET-STATE.md` § 4.10; history is the one
-place it should remain, or last month's totals would change when an agent is retired.) This makes
-the Stats page the one place an observer can read a retired agent's name: the floor no longer shows
-it and the admin list is for operators. § 16 asks about it, under D2.
+| `by` | Admits | Holds |
+|---|---|---|
+| `by=total`, `by=agent` | every column of § 4.3's table (and § 7.7's, from PR 7) | that column |
+| `by=error` | `turns_errored` | `n` |
+| `by=helper_type` | `helpers_started`, `helper_ms` | `n`, `ms` |
+| `by=model` | `samples` | `n`: how many times the agent reported which model it was running on |
+
+**`GET /api/stats/agents`** — the agents that have any row between `from` and `to`, to the hour. It
+fills the page's filter. Both parameters are required.
+
+```json
+{ "agents": [ { "key": "tansy", "seat_id": "tansy", "retired": false } ] }
+```
+
+`seat_id` is the name the floor shows. `key` is what `agents=` takes and what a `by=agent` series is
+keyed by.
+
+A retired agent's history stays in every total. (The live surfaces drop a retired seat at
+`retired_at`, `FLEET-STATE.md` § 4.10; history is the one place it should remain, or last month's
+totals would change when an agent is retired.) Who it was is for operators, because no other page
+tells an observer: the floor no longer shows it and the admin list is for operators. The `seat_id` is
+the name, so it is hidden with it:
+
+| | An operator | An observer |
+|---|---|---|
+| the filter | each retired agent, with `retired: true` | one entry for all of them: `{"key": "_retired", "seat_id": null, "retired": true}` |
+| a `by=agent` chart | a series for each | one series, `_retired`, that adds them up |
+| `agents=` with a retired agent's `seat_id` | that agent | `422`, in the same words as for an agent that never existed |
+| totals and breakdowns | include them | include them |
+
+No `seat_id` can be `_retired`, because a `seat_id` has no underscore.
 
 ### 9.2 The response
 
@@ -893,8 +932,22 @@ it and the admin list is for operators. § 16 asks about it, under D2.
   collected would leave today always blank. One place does each division, and a filter or a
   different grouping cannot return a wrong average. An agent that was away adds nothing to the sum,
   so **away time counts as not working**: the average is of what the floor showed (§ 4.1.2).
+- **Every sum is a JSON number, whatever its size.** `helper_ms`, `ask_wait_ms` and a breakdown's
+  `ms` are eight bytes wide (§ 4.3), and a chart's bucket adds many of them up. A JavaScript reader
+  holds a number exactly up to 2^53 − 1 (9,007,199,254,740,991) and rounds a larger one, by about one
+  part in 10¹⁶; the server itself answers a sum over 2^63 − 1 rounded in the same way. Only misuse of
+  an agent's token reaches either size: `ask_wait_ms` at § 4.3's bound for one agent passes 2^53 in
+  23 hours, where a year of 50 agents working without a break is under 2 × 10¹².
+- A bucket nothing was collected in has `null` for every measure. A collected bucket in which an
+  agent has no row has 0.
+- **A breakdown answers its 20 largest labels over the range, and adds up the rest as `other`.** Each
+  series is as long as the chart, and one agent's token can put thousands of labels in a range.
+- `by=total` always answers its one series. `by=agent` and a breakdown answer a series for each agent
+  or label with a row in the range, and none for one without.
+- `collected.gaps` lists the gaps that touch the range, each a `from` and a `to`.
 - A day, week or month bucket also carries `label_date` (§ 4.5).
-- `collected.held_by` is `null`, `job` or `catching_up` (§ 5.4).
+- `collected.held_by` is `null`, `job` or `catching_up` (§ 5.4). Before the first run it is `null`, and
+  so are `collected.from` and `collected.through`.
 - With `by=total` the server adds one derived member, `agents_with_working`: how many agents have a
   `working_ms` sum above zero in the bucket. It is the one figure a total cannot be divided out of,
   so the server counts it, per bucket, over the same rows and the same filter. With `by=agent` there
@@ -920,10 +973,25 @@ A request is refused with `422` and a sentence naming the limit when:
 
 The last two rows are the weak point: a ten-year month chart for a 50-agent fleet reads millions of
 rows. It cannot be reached for years, and the fix when it nears is a stored daily table in UTC for
-the unfiltered total; it is named here and not built. The builder measures the `1d` row at 800 days
-on a generated table before the page ships, and lowers the limit if it is slow on the sandbox.
+the unfiltered total; it is named here and not built.
 
-Also: `throttle` at 240 requests a minute per session. One view is about ten requests (the total,
+Measured on 2026-12-29 on MariaDB 11.8.6 and a busy host (load average about 35), on generated tables
+of 50 invented agents with a row for every hour, reading, adding up and encoding the answer:
+
+| Request | Time | Rows read |
+|---|---|---|
+| `1d`, 800 days, two measures, `by=total` | 1.8 s | 959,700 |
+| `1d`, 800 days, every measure, `by=agent` | 3.5 s | 959,700 |
+| `1d`, 800 days, `by=model`, two labels an agent | 4.0 s | 1.9 million |
+| `1h`, 92 days, two measures, `by=total` | 0.2 s | 110,400 |
+| `1h`, 92 days, every measure, `by=agent` | 1.9 s, 97 MB of memory, 7.9 MB of JSON | 110,400 |
+| `5m`, 7 days, every measure, `by=agent` | 1.8 s | 100,800 |
+| `1w`, 5 years, two measures, `by=total` | 5.4–8.9 s | ~2.2 million |
+| `1mo`, 10 years, two measures, `by=total` | 12 s | ~4.4 million |
+
+The time follows the rows, so a fleet of 12 has about a quarter of it, and the 800-day limit stands.
+
+Also: `throttle` at 240 requests a minute per signed-in account, as the read plane's session limit is. One view is about ten requests (the total,
 each breakdown panel, the overview, the agent list) and a pan fetches a screen each side for each,
 so a few quick pans pass 60; 240 is four views' worth a minute, and the range limits above, not the
 request count, are what bound the work. And a `5m` request for a range whose
@@ -1119,6 +1187,10 @@ Each new check is seen failing once on a planted defect before it is trusted.
 | A limit bites | a `5m` request for 8 days is `422` naming the limit | no limit |
 | Stats are not readable with a feed token, nor before the second factor | the three refusals of `AT-D2-19`'s shape against `/api/stats/series` | put the route in the `fleet.read` group |
 | (card#16029) Tokens and cost are an operator's only | a signed-in non-operator asks for a usage measure: `403`, and the page model gives it no tokens panel or tile | admit the measure for every account |
+| A retired agent is named to operators only | two retired agents: an operator reads each, and an observer reads one unnamed entry and one series that adds them up; a retired `seat_id` an observer asks for gets the same body as an unknown one, and neither name is in any answer | build the list for an operator whoever asks |
+| A sum past PHP's integers is still a number | a month whose `ask_wait_ms` is twice the column's largest value: `200`, and a number of that size | cast the sum to an integer |
+| One token cannot fill the breakdown table with model labels | 26 labels from one agent across an hour: 20 are kept, `other` holds the rest, the next hour has its own 20, and a repair of one bucket or of all leaves the same rows | leave the cap out; leave out the labels already held |
+| What the API admits is what this document says | § 9.1's measures by `by`, § 4.3's columns and § 9.3's ranges, compared with the code's lists | rename a measure in one of the two |
 | No private text reaches the tables | a fixture with a title, a descriptor, a command and an `mcp__private__tool` call: no stats table holds any of those strings | store the tool's name as it arrives |
 | Day buckets follow the viewer's zone | the same hourly rows asked for in `UTC` and in a zone 8 hours away give different day sums and the same total | ignore `tz` |
 | Pan and zoom arithmetic | `stats-scale.js` under `node`: a zoom keeps the pointer's instant under the pointer; the clamps hold at 24 and 300 | zoom around the centre |
@@ -1227,7 +1299,7 @@ and one stylesheet; each adds its rules in a block of its own.
 | `FLEET-STATE.md` § 6.4 | the DDL of the new tables and the new `calls` index | PR 1 (PR 7 for `stats_usage_*`) |
 | `FLEET-STATE.md` § 6.7 | retention rows for the stats tables; the purge's clamp as a fourth line of the retention chain; the backlog's unclamped count | PR 1 |
 | `FLEET-STATE.md` § 6.8, § 12 | the measured row costs; every new number | PR 1 |
-| `FLEET-STATE.md` § 9 | the stats routes' gate | PR 2 |
+| `FLEET-STATE.md` § 9, § 1.2 | the stats routes' gate, and that the read API is built | PR 2 |
 | `FLOOR.md` § 4.2 | the nav's new item | PR 3 |
 | `EVENT-SCHEMA.md` § 6.0, § 17 | the MEASURED rows and fixtures | PR 4 |
 | `EVENT-SCHEMA.md` § 6.11 or a new receipt section; § 14 | route B's members, or route A's route | PR 7 |
@@ -1274,9 +1346,10 @@ the dispatching seat, not edited here.
 **Still open.** Each has a recommendation, and the plan is written to it. PR 7 waits on D3; nothing
 else waits.
 
-**D2, one consequence still to settle — a retired agent's name.** History keeps retired agents
-(§ 9.1), so an observer can read a retired agent's **name** in the filter and the drill-down. No
-other page shows it to them: the floor drops a retired agent, and the admin list is for operators.
+**D2, one consequence still to settle — a retired agent's name.** Built to the recommendation, (ii),
+and to the agent's `seat_id` as well, which is its name (§ 9.1); a different answer changes it.
+History keeps retired agents, so an observer could read a retired agent's **name** in the filter and
+the drill-down. No other page shows it to them: the floor drops a retired agent, and the admin list is for operators.
 - *(i) Show the name to everyone who may open the page.* Example: the filter lists *Tansy —
   retired*.
 - *(ii) Show the name to operators only.* An observer sees *a retired agent* in the filter and the
@@ -1382,7 +1455,7 @@ once on this change (a link to this file before it existed) and pass with it.
 
 - **Nothing was measured on a seat.** Every harness fact in § 7.1 is DOCS-CITED or UNVERIFIED as
   marked, and the OpenTelemetry row was read through a summarising fetch of half the page.
-- **§ 9.3's row counts are arithmetic**, and the seat count was not read (§ 3). § 4.7's and § 5.6's
+- **§ 9.3's timings are of generated tables**, on one host, and the seat count was not read (§ 3). § 4.7's and § 5.6's
   figures were measured when the store was built, on an invented fleet and on no real one.
 - **That added health fields move no `feed_version`** is the design review's reading of
   `FLEET-STATE.md` § 8.1; this plan did not re-read it.
