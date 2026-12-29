@@ -27,8 +27,6 @@ final class StatsJob
     /** A bucket is collected once it is this far past, so that what arrived in it has been committed. */
     private const SETTLE_MS = 60_000;
 
-    private const HOUR_MS = 3_600_000;
-
     private const INSERT_ROWS = 500;
 
     public function __construct(private readonly Collector $collector) {}
@@ -145,7 +143,7 @@ final class StatsJob
                 }
             }
 
-            $this->sumHours($from - $from % self::HOUR_MS, $to + (self::HOUR_MS - $to % self::HOUR_MS) % self::HOUR_MS);
+            $this->sumHours($from - $from % Collector::HOUR_MS, $to + (Collector::HOUR_MS - $to % Collector::HOUR_MS) % Collector::HOUR_MS);
 
             $also();
         });
@@ -245,7 +243,7 @@ final class StatsJob
     }
 
     /** A bucket's start as its column holds it. */
-    private static function at(int $ms): string
+    public static function at(int $ms): string
     {
         return substr(Clock::fromMs($ms), 0, 19);
     }

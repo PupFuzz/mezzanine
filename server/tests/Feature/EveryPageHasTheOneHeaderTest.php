@@ -27,7 +27,7 @@ class EveryPageHasTheOneHeaderTest extends TestCase
 
     /** The `mfa` routes that answer no page: a stream, an empty answer, files, downloads and a redirect. */
     private const NOT_PAGES = [
-        'api/fleet/stream', 'api/session/keepalive', 'art/characters/{path}', 'art/floor/{path}',
+        'api/fleet/stream', 'api/stats/series', 'api/stats/agents', 'api/session/keepalive', 'art/characters/{path}', 'art/floor/{path}',
         'admin/floors/{install_id}/revisions/{revision}/export', 'admin/layout/revisions/{revision}/export', 'building',
     ];
 
