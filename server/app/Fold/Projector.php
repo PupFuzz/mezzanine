@@ -287,10 +287,13 @@ class Projector
         $carried = is_array($raw) ? array_values(array_filter($raw, [Wire::class, 'isUlid'])) : [];
 
         // § 4.3: a `session.end` clears `C`, so every call of the session still open closes with it,
-        // whether or not a turn was open.
+        // whether or not a turn was open. NOT a helper's call on `inferred_silence`: that end is the flusher's
+        // guess, it reaps no call, and the reporter goes on naming the dispatch in the helper's later commands
+        // (D1 § 6.2). The dispatch ceiling bounds the helper.
         $orphans = DB::table('calls')
             ->where('seat_ref', $e->seatRef)->where('session_ref', $ref)->whereNull('closed_at')
             ->when($resumed, $beforeExit)->whereNotIn('call_id', $carried)
+            ->when($this->isReporterInference($e), fn (Builder $open) => $open->where('is_dispatch', false))
             ->pluck('id');
 
         ServerClose::calls($orphans, $e->eventTime, $e->receivedAt, 'session_close', 'server_session_close');
@@ -661,19 +664,8 @@ class Projector
             Clock::toMs($e->receivedAt) + ($open['is_dispatch'] ? self::ORPHAN_DISPATCH_MS : self::ORPHAN_ORDINARY_MS)
         );
 
-        // A helper's command names the dispatch call it runs under, and its start is the one signal
-        // every working helper sends: it renews that dispatch's ceiling, which therefore measures
-        // silence (§ 4.7). A closed call keeps its ceiling, because the Stats read it as the instant
-        // the floor dropped the helper. A ceiling that had passed when this event was RECEIVED is not
-        // renewed: the sweep closes such a call and writes no event, so a rebuild finds the call open
-        // here and must leave it the ceiling it was closed at (§ 6.6).
         if ($open['parent_call_id'] !== null) {
-            DB::table('calls')
-                ->where('seat_ref', $e->seatRef)
-                ->where('call_id', $open['parent_call_id'])
-                ->whereNull('closed_at')
-                ->where('orphan_due_at', '>', $e->receivedAt)
-                ->update(['orphan_due_at' => Clock::fromMs(Clock::toMs($e->receivedAt) + self::ORPHAN_DISPATCH_MS)]);
+            $this->helperStartedACommand($e, $open['parent_call_id']);
         }
 
         if ($call === null) {
@@ -706,6 +698,42 @@ class Projector
         // D1 § 8.6: "`tool.start` for a `call_id` already known ⇒ ignore, count `duplicate_open`".
         Counters::seat($e->seatRef, 'duplicate_open');
         $this->touchCallApplied($call->id, $e);
+    }
+
+    /**
+     * A helper's command names the dispatch call it runs under, and its start is the one signal every working
+     * helper sends. It renews an open dispatch's ceiling, which therefore measures silence (§ 4.7), and it puts
+     * back a helper the server let go on a guess (§ 6.5). A call the SEAT closed stays closed, with its ceiling:
+     * a command folded after the helper's stop must not bring it back.
+     *
+     * The new ceiling is counted from the command's receipt, so a rebuild, which meets no server close and only
+     * renews, reaches the same one (§ 6.6).
+     */
+    private function helperStartedACommand(FoldEvent $e, string $dispatchCallId): void
+    {
+        $dispatch = $this->call($e->seatRef, $dispatchCallId);
+
+        if ($dispatch === null) {
+            return;
+        }
+
+        $ceiling = Clock::fromMs(Clock::toMs($e->receivedAt) + self::ORPHAN_DISPATCH_MS);
+
+        if ($dispatch->closed_at === null) {
+            DB::table('calls')->where('id', $dispatch->id)->update(['orphan_due_at' => $ceiling]);
+        } elseif (in_array($dispatch->close_source, ServerClose::GUESSES, true)) {
+            // The absence, for the Stats, on the server's clock: the reopened row no longer says there was one.
+            // The floor let a silent helper go at its ceiling, and one whose agent went quiet at the sweep's
+            // close. It has the helper back now, not when a command that waited for the fold was received.
+            DB::table('helper_returns')->insert([
+                'seat_ref' => $e->seatRef,
+                'call_id' => $dispatchCallId,
+                'left_at' => $dispatch->close_source === 'server_offline' ? $dispatch->closed_received_at : $dispatch->orphan_due_at,
+                'returned_at' => Clock::sql(now()),
+            ]);
+
+            ServerClose::reopen($dispatch->id, $ceiling);
+        }
     }
 
     private function toolEnd(FoldEvent $e): void
@@ -925,7 +953,7 @@ class Projector
      * D1 § 6.15 — the reporter's word on whether a dispatch's subagent is working or idle
      * (card#12451, `docs/design/FLEET-STATE.md § 6.5`'s projection of `subagent.activity`).
      *
-     * ONE FACT ON ONE ROW, AND NOTHING ELSE. It writes `calls.activity_state` on the OPEN DISPATCH row
+     * ONE FACT ON ONE ROW, AND NOTHING ELSE. It writes `calls.activity_state` on the DISPATCH row
      * the event names and moves no seat state: `subagent.activity` is not in § 3.2's activity set
      * (`StateRecompute::ACTIVITY_KINDS`), feeds no rule-4 input and no badge, and a seat whose every
      * intern is idle is still `working` while a dispatch call is open (§ 4.8).
@@ -937,8 +965,9 @@ class Projector
      * left where the call's own events put it: this event never touches `applied_*`, so it cannot
      * refuse them either (AT-D2-32's seventh seat, both directions).
      *
-     * AN EVENT NAMING NO OPEN DISPATCH PROJECTS NOTHING — a closed call, an ordinary call, or a
-     * `call_id` no row holds. It is stored, it is on the drill-down's timeline, and no row is
+     * AN EVENT NAMING NO DISPATCH THE SEAT STILL HOLDS OPEN PROJECTS NOTHING — a call the seat closed, an
+     * ordinary call, or a `call_id` no row holds. A dispatch the SERVER closed on a guess does take it: a helper
+     * that resumes reports `working` just before the command that brings it back, and does not repeat it. It is stored, it is on the drill-down's timeline, and no row is
      * created: an upsert here would put an intern on the floor that no `tool.start` or spawn ever
      * opened (AT-D2-32's fourth RED). No counter is minted for it — the lost `tool.start` it implies
      * is already `seq_gap`'s or `lossy`'s business.
@@ -954,7 +983,8 @@ class Projector
         $state = $e->enum('activity_state');
         $call = $this->call($e->seatRef, $callId);
 
-        if ($state === null || $call === null || $call->closed_at !== null || ! $call->is_dispatch) {
+        if ($state === null || $call === null || ! $call->is_dispatch
+            || ($call->closed_at !== null && ! in_array($call->close_source, ServerClose::GUESSES, true))) {
             return;
         }
 

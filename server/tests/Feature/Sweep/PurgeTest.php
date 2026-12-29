@@ -279,7 +279,7 @@ class PurgeTest extends SweepTestCase
     public function test_what_the_stats_job_has_not_collected_is_kept_and_counted(): void
     {
         $rows = fn (): array => array_combine(
-            $tables = ['events', 'intern_species', 'batches', 'sessions', 'calls', 'attention_requests', 'seat_state_transitions'],
+            $tables = ['events', 'intern_species', 'batches', 'sessions', 'calls', 'attention_requests', 'seat_state_transitions', 'helper_returns'],
             array_map(fn (string $table): int => DB::table($table)->count(), $tables),
         );
         $traffic = function (): void {
@@ -293,6 +293,8 @@ class PurgeTest extends SweepTestCase
                 $this->event('session.end', ['end_reason' => 'clear', 'duration_ms' => 9, 'turns' => 1, 'aborted_calls' => 0]),
             ]);
             $this->fold();
+            $away = Clock::sql(now());
+            DB::table('helper_returns')->insert(['seat_ref' => $this->seatRef, 'call_id' => $call, 'left_at' => $away, 'returned_at' => $away]);
             $this->sessionId = (string) $this->ulid();
         };
 

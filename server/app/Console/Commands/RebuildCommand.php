@@ -216,6 +216,9 @@ class RebuildCommand extends Command
      * version that went backwards would make every connected client's gap check fire. AT-D2-10
      * excludes it from the comparison by name.
      *
+     * `helper_returns` IS KEPT, as `seat_state_transitions` is: both record what the floor showed. A replay meets no
+     * close the server made, so it cannot write a helper's absences again.
+     *
      * ⛔ THE SEAT'S `seat_state` ROW LOCK IS THE FIRST STATEMENT, BEFORE THE DELETES — card#9466,
      * § 6.5's lock-first rule, which the ingest follows. Taken after them, the replay would already
      * hold `attention_requests`/`calls`/`sessions` rows while it waited for `seat_state`, and a

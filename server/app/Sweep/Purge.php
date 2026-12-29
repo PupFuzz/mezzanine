@@ -81,11 +81,12 @@ final class Purge
     public const STATS_5M_RETENTION_DAYS = 90;
 
     /**
-     * Every plan table whose rows come from `events` or are replayed with them, held back together until the
+     * Every plan table whose rows come from `events`, are replayed with them or record what they did, held back together until the
      * stats job has collected them (`deletable()`).
      */
     private const EVENT_DERIVED = [
         'events', 'intern_species', 'batches', 'sessions', 'calls', 'attention_requests', 'seat_state_transitions',
+        'helper_returns',
     ];
 
     /**
@@ -131,6 +132,8 @@ final class Purge
         'attention_requests' => 'resolved_at',
         // The drill-down's history horizon; same number, one home.
         'seat_state_transitions' => 'at',
+        // The Stats' record of a helper's absences. After the transitions, which bound the same helpers.
+        'helper_returns' => 'returned_at',
         // § 6.7's one transient table, on its own boundary — `boundaryFor()` (card#9300). Nothing
         // reads a row behind a stream's cursor, so a row that lingers until the next hourly pass
         // costs disk and nothing else (§ 6.7: ~7.5 MB at the 50-seat ceiling).
@@ -377,6 +380,7 @@ final class Purge
             'calls' => ['closed_at', 'orphan_due_at', 'id'],              // ix_orphan
             'attention_requests' => ['resolved_at', 'id'],                // ix_purge
             'seat_state_transitions' => ['at', 'id'],                     // ix_purge
+            'helper_returns' => ['returned_at', 'seat_ref', 'call_id'],   // ix_returned, then PRIMARY
             'feed_outbox' => ['created_at', 'id'],                        // ix_created
             'coord_deliveries' => ['received_at', 'id'],                  // ix_received
             'stats_5m' => ['bucket_start', 'seat_ref'],                   // PRIMARY
