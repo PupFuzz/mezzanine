@@ -2182,9 +2182,9 @@ prompt, a succeeding tool call, two genuinely failing tool calls, a subagent dis
 inner tool call, a `Write` refused by the permission layer, and `/compact`. **63 payloads across 11
 hook events**, of which
 [§ 17](#17-appendix--the-captured-harness-payloads) reproduces one payload per distinct shape. Beside its
-docs-cited stubs it holds **20** payloads: those, and two later `UserPromptSubmit` ones, a helper's report captured at 2.1.358 and a
-channel event built from the transcripts' opening, each marked there. **Read the two numbers differently,
-because only one of them is checkable.** The 20 and their 11 hooks are re-derived from the appendix by
+docs-cited stubs it holds **20** payloads: those, and two later `UserPromptSubmit` ones, a helper's report
+captured at 2.1.358 and a channel event built from the transcripts' opening, each marked there. **Read the
+two numbers differently, because only one of them is checkable.** The 20 and their 11 hooks are re-derived from the appendix by
 `tools/design/verify-harness-facts.py` on every run and every key of every one is asserted against the
 installed binary. The 63 is provenance for the capture *run*: the raw capture files are not committed
 — they carry a real seat's session ids, working directories and prompt text — so no reviewer and no
