@@ -295,8 +295,11 @@ function paintNow(frame) {
         undrawn: false,
         art_failed: false,
     }));
-    writeAttention(servedTitle, attention.picture, attentionEntries(attention.needing, composedFloors(frame),
-        (floor, seatId) => `${floor.href}/${encodeURIComponent(seatId)}`));
+    const entries = attentionEntries(attention.needing, composedFloors(frame),
+        (floor, seatId) => `${floor.href}/${encodeURIComponent(seatId)}`);
+
+    writeAttention(servedTitle, attention.picture, entries);
+    alert.after(attention, entries);
 
     if (frame.summary !== null) {
         paintBuildingLine(frame.summary, attention);
@@ -413,7 +416,7 @@ function cannotStart(error) {
     list('lobby-floors', [statement]);
 }
 
-const { client, clock, fetch: pageFetch, requestRender, log } = livePage(() => screen.render());
+const { client, clock, alert, fetch: pageFetch, requestRender, log } = livePage(() => screen.render());
 let screen;
 
 try {

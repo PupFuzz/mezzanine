@@ -141,6 +141,7 @@ class EveryFixtureSeatMatchesThePublishedSeatObjectTest extends TestCase
             'link_state enum' => static fn (array $s): array => array_replace($s, ['link_state' => 'gone']),
             'unknown_reason' => static fn (array $s): array => array_replace($s, ['unknown_reason' => 'no_data_yet']),
             'api_error_type' => static fn (array $s): array => array_replace($s, ['api_error_type' => 'rate_limit']),
+            'stalled_since' => static fn (array $s): array => array_replace($s, ['stalled_since' => '2026-08-23T14:19:40.006Z']),
             'blocked_since' => static fn (array $s): array => array_replace($s, ['blocked_since' => '2026-08-23T14:19:40.006Z']),
             'action against open_calls' => static fn (array $s): array => array_replace($s, ['open_calls' => 0]),
             'subagents against subagents_open' => static fn (array $s): array => array_replace($s, ['subagents_open' => 2]),
@@ -389,6 +390,10 @@ class EveryFixtureSeatMatchesThePublishedSeatObjectTest extends TestCase
 
         if (($seat['api_error_type'] ?? null) !== null && ($seat['activity_state'] ?? null) !== 'stalled') {
             $defects[] = 'api_error_type is non-null while activity_state is not `stalled`';
+        }
+
+        if ((($seat['stalled_since'] ?? null) !== null) !== (($seat['activity_state'] ?? null) === 'stalled')) {
+            $defects[] = 'stalled_since is non-null exactly when activity_state is `stalled` — and here it is not';
         }
 
         if ((($seat['blocked_since'] ?? null) !== null) !== (($seat['activity_state'] ?? null) === 'blocked')) {

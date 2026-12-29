@@ -40,9 +40,8 @@ Read from the four survey pictures taken on the sandbox (`floor.png`, `3d.png`, 
 3. **The lobby is still.** It draws a room, a directory and two text boards (`lobby-full.png`); nothing in it
    moves but the sky in the window (`FLOOR.md § 6.2` A17, line 3657), and nothing on it says what the
    building did today.
-4. **There is no way to leave the floor on a screen across the room,** and no signal outside the tab when an
-   agent starts waiting for a person. `grep -rn 'localStorage\|Notification\|AudioContext' server/public/js
-   --include=*.js | grep -v vendor` prints nothing.
+4. **There is no way to leave the floor on a screen across the room.** The signal outside the tab when an agent
+   starts waiting for a person is pull request 5's, built: `FLOOR.md § 5.8`.
 
 What is **not** the problem: the floor already has a great deal of life (the inventory below). This plan adds
 meaning to the working pose first, because that is where the floor is least informative, and adds new
@@ -223,7 +222,7 @@ running. A helper's call is never drawn as the agent's own: a desk waiting on he
 **Rejected — a tool on every helper** (`subagents[].tool_name`, written by the fold beside
 `subagents[].activity_state`). It would let each intern act out its own command and would let *newest helper*
 mean the helper dispatched last. It costs a new wire member on up to eight elements of a seat object whose
-worst-case delta has 462 B to spare under its message bound (`FLEET-STATE.md § 8.2.1`, the worst-case
+worst-case delta has 403 B to spare under its message bound (`FLEET-STATE.md § 8.2.1`, the worst-case
 construction: a 16-byte species on the eight elements cost 232 B, and a tool name is bounded at 64 B), a feed
 version, and a new read in the fold. The desk shows a folder whatever the helpers run, so nothing asks for it.
 
@@ -910,7 +909,8 @@ Off by default, per browser, on every live page.
 - **The trigger is a comparison of sets, not a message.** After each render of a live page the alert reads
   the page's own answer to *who needs a person* — `attentionNow()` in `floor/attention.js`, which each live page
   already calls once a paint for its tab title and header list — and computes a set from its `needing`: for
-  a waiting seat the pair `(seat key, blocked_since)`, for a stuck one `(seat key, "stuck")`. `needing` is
+  a waiting seat the pair `(seat key, blocked_since)`, for a stuck one `(seat key, stalled_since)`, the stall's
+  start, published for this (`FLEET-STATE.md § 8.2.1`). `needing` is
   already the confirmed seats for which `needsPerson` is true, in the one order every list uses.
   It alerts for every member the browser tab has not seen before,
   then records the set as seen. Members no longer in the set are forgotten, so a seat that stalls a second
@@ -950,8 +950,9 @@ Off by default, per browser, on every live page.
   the seat id, the tier's words and the floor's name — *bramble needs you — The Attic* for a waiting seat,
   *bramble is stuck — The Attic* for a stuck one — and **never the command, its purpose, the error's text or
   the task title**, because a notification shows on a lock screen
-  ([decision 10](#14-decisions-only-the-product-owner-can-make)). One notification per seat, replaced rather
-  than stacked (its tag is the seat's key); activating it focuses the tab at that desk's address.
+  ([decision 10](#14-decisions-only-the-product-owner-can-make)). One notification per wait: its tag is the
+  seat's key with the time of the wait, so two tabs show one and a second wait is never put silently in the place of
+  the first (`FLOOR.md § 5.8`); activating it focuses the tab at that desk's address.
 - **Where the floor's name and the desk's address come from.** From the list the header already shows.
   `attentionEntries(needing, floors, hrefOf)` in `floor/attention.js` answers one entry for each seat of
   `needing`, in the same order, with the desk's address (`href`) and a text of the seat and its floor; each
@@ -984,7 +985,7 @@ the first computation alerts nothing; a seat that starts waiting in a delta aler
 waiting between two snapshots, with no delta, alerts once**; a seat that starts waiting while the page
 polls alerts once (the red: a gate on `mode === 'normal'`); a seat alerted while its entry's `floor` is `null`
 is named without a floor; the same wait after a reload (seen set kept)
-alerts nothing; a new `blocked_since` on the same seat alerts again; an unconfirmed seat alerts nothing; ten
+alerts nothing; a new `blocked_since` or `stalled_since` on the same seat alerts again; an unconfirmed seat alerts nothing; ten
 seats stalling together chime once and notify ten times; two tabs, one with suspended audio, chime once from
 the running one; the bell turned off in one tab silences the other; a throwing `Notification` leaves the
 chime working; the text carries no purpose, descriptor or task title; the lobby and both floor routes each
@@ -1335,7 +1336,7 @@ Built as pull request 1. `FLOOR.md § 6.9` states what stands, AT-D3-40 what hol
 > `attentionTitle()` is their only writer.
 >
 > Pure parts: `needingSet(needing)` — for each seat of `attentionNow().needing`, the string
-> `<key>|<blocked_since>` when `isAsking(seat)`, else `<key>|stuck`, with `<key>` from `keyOf`
+> `<key>|<blocked_since>` when `isAsking(seat)`, else `<key>|<stalled_since>`, with `<key>` from `keyOf`
 > (`wire/seat-key.js`); `unseen(set, seen)`; `alertText(seat, floorName)` — *`<seat_id>` needs you —
 > `<floor name>`* when asking, *`<seat_id>` is stuck — `<floor name>`* when stuck, and nothing else from the
 > seat; with a null `floorName`, the same without the dash and the floor. A controller,
@@ -1363,7 +1364,8 @@ Built as pull request 1. `FLOOR.md § 6.9` states what stands, AT-D3-40 what hol
 > that. The chime is two notes from one `AudioContext`, no audio file. A tab chimes only if its context's
 > state is `running` and `localStorage['mezzanine.alerts.chimed']` is absent or more than 10 s old; it
 > takes the Web Lock `mezzanine-chime` where `navigator.locks` exists, re-reads the time inside it, writes
-> the new time, and plays. A notification's `tag` is the seat's key; wrap `new Notification()` in a `try`.
+> the new time, and plays. A notification's `tag` is the seat's key with the time of its wait; wrap
+> `new Notification()` in a `try`.
 > Say each degraded state in the control's text: audio suspended, permission denied, storage unavailable,
 > notifications not possible from a page in this browser.
 >
@@ -1375,8 +1377,8 @@ Built as pull request 1. `FLOOR.md § 6.9` states what stands, AT-D3-40 what hol
 > each serve exactly one `[data-person-alert]`, outside `#attention`, and `/admin` serves none (the reds:
 > the partial's include removed from one view; the element moved inside `#attention`). Add the module to whatever
 > `EveryModuleAPageLoadsIsVersionedTest` reads. Add `FLOOR.md § 5.8` (trigger, text, what is never in the
-> text, and that the alert is not an animation and `§ 6.5` does not bind it); add
-> `docs/changelog.d/15935-alert.md`.
+> text, and that the alert is not an animation and `§ 6.5` does not bind it); extend
+> `docs/changelog.d/15935.md`.
 >
 > Then prove it on the sandbox with a real seat: turn the bell on, make a seat ask for permission, and
 > record that the chime played once and one notification showed; that reloading the page while the seat
