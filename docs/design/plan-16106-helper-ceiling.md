@@ -1,10 +1,11 @@
 # Plan — a helper stays on the floor for as long as it is heard from (card#16106)
 
-**Status:** designed, not built. Revised three times after independent design reviews (the mechanism
+**Status:** built, [§ 12](#12-the-build)'s one row. The text below is the design as it was reviewed, and where it says
+*today* it means before the build. Revised three times after independent design reviews (the mechanism
 stood each time; [§ 15](#15-what-the-reviews-changed) lists what became of each finding). The second
 and third reviews judged the build of [§ 4.1](#41-the-chosen-shape) sound. Three questions are the
 product owner's
-([§ 11](#11-the-questions-that-are-the-product-owners)); the build waits for none of them.
+([§ 11](#11-the-questions-that-are-the-product-owners)); the build waited for none of them.
 
 **Scope:** one card, one server change. No reporter change, no wire change, no schema change.
 

@@ -274,8 +274,8 @@ final class Sweep
     /**
      * Close every call past its MATERIALIZED `orphan_due_at`.
      *
-     * The due time is written onto the row when the call opens (§ 4.7) rather than computed here,
-     * and that is not an optimisation: "changing a constant later does not retroactively rewrite
+     * The due time is written onto the row by the fold, at the open and at each renewal of a
+     * dispatch's (§ 4.7), rather than computed here, and that is not an optimisation: "changing a constant later does not retroactively rewrite
      * history — a call opened under a 15-minute rule keeps its 15-minute deadline even if the
      * constant moves, which is what makes the `late_completion` counter interpretable across a
      * change." So this job is one indexed range scan (`ix_orphan`) and reads no constant at all.

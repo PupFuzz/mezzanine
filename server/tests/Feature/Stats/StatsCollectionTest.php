@@ -9,6 +9,7 @@ use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Tests\Feature\Sweep\SweepTestCase;
+use Tests\Support\DrivesAHelper;
 
 /**
  * `mezzanine:stats` (`docs/design/plan-16028-stats.md § 5`): what a bucket holds, and that a scheduled run, a
@@ -19,6 +20,8 @@ use Tests\Feature\Sweep\SweepTestCase;
  */
 class StatsCollectionTest extends SweepTestCase
 {
+    use DrivesAHelper;
+
     private const TABLES = ['stats_5m', 'stats_1h', 'stats_dim_5m', 'stats_dim_1h', 'stats_coverage_5m'];
 
     // ── time ─────────────────────────────────────────────────────────────────────────────────
@@ -157,6 +160,72 @@ class StatsCollectionTest extends SweepTestCase
 
         // It left the figures when its agent went quiet, five minutes after the last batch.
         $this->assertEveryPathHolds(420_000);
+    }
+
+    public function test_a_working_helper_counts_for_as_long_as_it_worked_by_every_path(): void
+    {
+        $helper = $this->startHelper();
+        $this->workAndCollect($helper, 180);
+        $this->deliverAndFoldNow($this->stopHelper($helper));
+        $this->minutes(6);
+
+        $this->assertEveryPathHolds(3 * 3_600_000);
+    }
+
+    public function test_a_helper_that_works_again_after_its_ceiling_counts_to_the_ceiling_by_every_path(): void
+    {
+        $helper = $this->startHelper();
+        $this->workAndCollect($helper, 10);
+
+        for ($i = 0; $i < 61; $i++) {
+            $this->minutes(1);
+            $i % 5 === 0 && $this->collect();
+        }
+
+        $this->assertSame('server_orphan', $this->callRow()->close_source, 'the sweep closed it at the ceiling');
+        $this->workAndCollect($helper, 180);
+        $this->deliverAndFoldNow($this->stopHelper($helper));
+        $this->minutes(6);
+
+        // Ten minutes of work, then the sixty the floor waits for a helper that says nothing.
+        $this->assertEveryPathHolds(70 * 60_000);
+    }
+
+    public function test_a_helper_that_works_on_after_an_early_close_counts_to_that_close_by_every_path(): void
+    {
+        $helper = $this->startHelper();
+        $this->minutes(2);
+
+        for ($i = 0; $i < 16; $i++) {
+            $this->advanceServerClock(60);
+            $this->sweep();
+            $i % 5 === 0 && $this->collect();
+        }
+
+        $this->assertSame('server_offline', $this->callRow()->close_source);
+        $this->assertSame('2026-08-26 13:00:00.000', $this->callRow()->orphan_due_at);
+
+        // The agent is back, and its helper starts commands while the ceiling of the closed call is still to come.
+        $this->workAndCollect($helper, 30);
+        $this->deliverAndFoldNow($this->stopHelper($helper));
+        $this->assertSame('2026-08-26 13:00:00.000', $this->callRow()->orphan_due_at, 'a closed call is not renewed');
+        $this->minutes(6);
+
+        $this->assertEveryPathHolds(420_000);
+
+        // A rebuild replays no early close (FLEET-STATE.md § 6.6), so there the commands find the call open. The last
+        // was received at 12:48. The figures stand all the same: the early close is a bound of its own.
+        $this->assertSame('2026-08-26 13:48:00.000', $this->callRow()->orphan_due_at, 'a rebuilt call is renewed');
+    }
+
+    /** `$minutes` minutes of a helper at work, with the scheduled runs. */
+    private function workAndCollect(string $helper, int $minutes): void
+    {
+        for ($i = 1; $i <= $minutes; $i++) {
+            $this->minutes(1);
+            $i % 10 === 0 && $this->deliverAndFoldNow($this->command($helper));
+            $i % 5 === 0 && $this->collect();
+        }
     }
 
     /** `helper_ms` is `$ms`, and every table the same, after the scheduled runs, a repair, a rebuild with a repair, and a first fill. */
@@ -515,58 +584,12 @@ class StatsCollectionTest extends SweepTestCase
 
     // ── driving ──────────────────────────────────────────────────────────────────────────────
 
-    /** @param  list<array<string, mixed>>  $events */
-    private function deliverAndFoldNow(array $events): void
-    {
-        $this->deliver($events, age: false);
-        $this->fold();
-    }
-
-    /** `$count` minutes of an agent that reports: a heartbeat, the fold and the sweep at the end of each. */
-    private function minutes(int $count): void
-    {
-        for ($i = 0; $i < $count; $i++) {
-            $this->advanceServerClock(60);
-            $this->deliverAndFoldNow($this->heartbeats(1));
-            $this->sweep();
-        }
-    }
-
-    private function startHelper(bool $turn = true): string
-    {
-        $call = $this->ulid();
-        $this->deliverAndFoldNow([
-            ...($turn ? [$this->event('turn.start', ['prompt_chars' => 4])] : []),
-            $this->toolStart($call, 'Agent'),
-            $this->spawn($call),
-        ]);
-
-        return $call;
-    }
-
-    /** @return array<string, mixed> */
-    private function spawn(string $call, array $over = []): array
-    {
-        return $this->event('subagent.spawn', $over + ['call_id' => $call, 'title' => 't', 'title_truncated' => false, 'subagent_type' => 'coder']);
-    }
-
     /** @return array<string, mixed> */
     private function sample(string $model): array
     {
         return $this->event('context.sample', [
             'used_pct' => 1.0, 'used_tokens' => 10, 'total_tokens' => 1000, 'source' => 'harness', 'model_label' => $model,
         ]);
-    }
-
-    /** The pair the reporter sends when a background helper stops. @return list<array<string, mixed>> */
-    private function stopHelper(string $call): array
-    {
-        return [
-            $this->toolEnd($call, 'Agent', ['close_source' => 'subagent_stop_hook', 'match' => 'agent_id']),
-            $this->event('subagent.stop', [
-                'call_id' => $call, 'outcome' => 'completed', 'abort_reason' => null, 'duration_ms' => 1000, 'close_source' => 'subagent_stop_hook',
-            ]),
-        ];
     }
 
     /** Scheduled runs until nothing is left to collect. */
