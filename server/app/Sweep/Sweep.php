@@ -335,7 +335,7 @@ final class Sweep
     // ── JOB 3: retired (card#9527) ───────────────────────────────────────────────────────────
     //
     // This was the 60-minute attention ceiling. The operator's ruling of 2026-09-14 removed it: a
-    // seat waiting on a human stays `blocked` until that agent's next status update, so an attention
+    // seat waiting on a human stays `blocked` until an event ends the wait, so an attention
     // request has no time-derived exit and this process has nothing to do for one (§ 4.4). The
     // numbering of the jobs below is kept, so every "JOB n" reference in this file, its tests and
     // their history still names the same job.
@@ -382,7 +382,7 @@ final class Sweep
      * ⛔ AN OPEN ATTENTION REQUEST IS NOT CLEARED HERE ANY MORE (card#9527). Until then this job
      * also resolved it `seat_left_live`, and a laptop lid closed on a waiting prompt cleared a wait
      * that was still waiting when the lid opened. The operator's ruling of 2026-09-14 is that a
-     * wait lasts until the agent's next status update, and going quiet is not one: the request
+     * wait does not end because the seat went quiet: the request
      * stays open underneath, § 4.2 renders the transport state over it, and the seat renders
      * `blocked` again if it comes back still waiting (§ 4.4).
      *
