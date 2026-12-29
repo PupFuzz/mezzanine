@@ -3892,7 +3892,9 @@ logged.
    bullet admits it as an edge row's own bounded frames, and its tween bullet states the one pose
    exception it makes. ⚠ **The same refresh ends every other effect in flight** (card#12239): one
    end-timer covers walks, a traveller's rest and a reduced form shown for its duration — A19's and
-   A22's still envelope — so on a quiet feed the envelope is gone at its last frame, never held.
+   A22's still envelope — so on a quiet feed the envelope is gone at its last frame, never held. Where the browser runs
+   that timer late and the 1 s tick comes first, the tick runs the refresh itself (`floor/floor-screen.js`'s `advance()`),
+   so an ended effect is taken off the drawing, and a break's walker drawn setting out, by the next tick.
 5. **Frame by frame.** A2: the walker stands at the desk's anchor and glides its routed path to the elevator's main
    call plate, stands there pressing it for § 12's *Call press* — 4 frames, a second — and glides on to a SPOT of its
    own, clear of the doorway (item 9; card#12793: never the threshold and never inside § 12's *Elevator lane*, the
