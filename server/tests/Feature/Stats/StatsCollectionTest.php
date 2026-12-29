@@ -323,17 +323,69 @@ class StatsCollectionTest extends SweepTestCase
 
     public function test_a_gap_repaired_later_still_leaves_an_hour_twenty_model_labels(): void
     {
-        foreach (['early', 'later'] as $i => $name) {
-            $this->deliverAndFoldNow(array_map(fn (int $n): array => $this->sample("{$name}{$n}"), range(1, 20)));
-            $this->minutes(6);
-            $i === 0 && $this->artisan('mezzanine:stats', ['--skip-to' => '2026-08-26 12:05'])->assertSuccessful();
+        $this->assertAGapRepairedLaterLeavesTwentyLabels('model', $this->sample(...));
+    }
+
+    public function test_an_agent_keeps_twenty_helper_types_an_hour_whether_they_stop_at_once_or_run_into_the_next(): void
+    {
+        $types = fn (string $name): array => array_map(fn (int $i): string => sprintf('%s%02d', $name, $i), range(1, 30));
+        $this->deliverAndFoldNow([$this->event('turn.start', ['prompt_chars' => 4])]);
+
+        foreach ($types('brief') as $type) {
+            $call = $this->ulid();
+            $this->deliverAndFoldNow([$this->toolStart($call, 'Agent'), $this->spawn($call, ['subagent_type' => $type]), ...$this->stopHelper($call)]);
+        }
+
+        $this->minutes(52);
+        $this->deliverAndFoldNow(array_map(fn (string $type): array => $this->spawn($this->ulid(), ['subagent_type' => $type]), [...$types('open'), 'other']));
+
+        for ($i = 0; $i < 20; $i++) {
+            $this->minutes(1);
+            $i % 5 === 0 && $this->collect();
         }
 
         $this->collect();
-        $this->artisan('mezzanine:stats', ['--from' => '2026-08-26 12:00', '--to' => '2026-08-26 12:05'])->assertSuccessful();
 
-        $this->assertSame(['other' => 20], DB::table('stats_dim_5m')->where('bucket_start', '2026-08-26 12:00:00')->pluck('n', 'label')->all());
-        $this->assertSame(21, DB::table('stats_dim_1h')->where('dim', 'model')->count());
+        $kept = fn (string $table, string $hour): array => DB::table($table)->where('dim', 'helper_type')->whereRaw('HOUR(bucket_start) = ?', [$hour])
+            ->orderBy('label')->distinct()->pluck('label')->all();
+
+        foreach (['stats_dim_5m', 'stats_dim_1h'] as $table) {
+            $this->assertSame([...array_slice($types('brief'), 0, 20), 'other'], $kept($table, '12'), "{$table} at 12:00");
+            $this->assertSame([...array_slice($types('open'), 0, 20), 'other'], $kept($table, '13'), "{$table} at 13:00");
+        }
+
+        $this->assertSame(61, (int) DB::table('stats_1h')->sum('helpers_started'), 'the control: every helper is counted');
+        $this->assertHelperTypesAddUp();
+
+        $scheduled = $this->tables();
+        $this->artisan('mezzanine:stats', ['--from' => '2026-08-26 12:55', '--to' => '2026-08-26 13:05'])->assertSuccessful();
+        $this->assertSame($scheduled, $this->tables(), 'a stretch across the hour repaired');
+        $this->repairAll();
+        $this->assertSame($scheduled, $this->tables(), 'the whole stretch repaired');
+    }
+
+    public function test_a_gap_repaired_later_still_leaves_an_hour_twenty_helper_types(): void
+    {
+        $this->deliverAndFoldNow([$this->event('turn.start', ['prompt_chars' => 4])]);
+
+        $this->assertAGapRepairedLaterLeavesTwentyLabels('helper_type', fn (string $type): array => $this->spawn($this->ulid(), ['subagent_type' => $type]));
+        $this->assertHelperTypesAddUp();
+    }
+
+    public function test_a_helper_type_that_is_other_shares_the_row_of_the_rest_and_one_with_a_space_has_none(): void
+    {
+        $this->deliverAndFoldNow([
+            $this->event('turn.start', ['prompt_chars' => 4]),
+            ...array_map(fn (string $type): array => $this->spawn($this->ulid(), ['subagent_type' => $type]), ['other', ...array_map(fn (int $i): string => "t{$i}", range(1, 21))]),
+        ]);
+        $this->minutes(5);
+        $this->deliverAndFoldNow([$this->spawn($this->ulid(), ['subagent_type' => 'other '])]);
+        $this->minutes(6);
+        $this->collect();
+
+        $this->assertSame([22, 1], $this->column('helpers_started'), 'the control: both buckets are collected');
+        $this->assertSame([[2, 600_000], [0, 600_000]], $this->label('helper_type', 'other'));
+        $this->assertSame(21, DB::table('stats_dim_1h')->where('dim', 'helper_type')->count());
     }
 
     public function test_no_text_of_an_agents_work_reaches_a_stats_table(): void
@@ -567,6 +619,39 @@ class StatsCollectionTest extends SweepTestCase
             fn (string $table): array => DB::table($table)->get()->map(fn ($row) => (array) $row)->sort()->values()->all(),
             self::TABLES,
         ));
+    }
+
+    /**
+     * Twenty labels in a skipped bucket and twenty others in the next: the later ones are collected first and
+     * kept, so the repaired bucket holds `other` alone.
+     *
+     * @param  \Closure(string): array<string, mixed>  $event  the event that carries a label
+     */
+    private function assertAGapRepairedLaterLeavesTwentyLabels(string $dim, \Closure $event): void
+    {
+        foreach (['early', 'later'] as $i => $name) {
+            $this->deliverAndFoldNow(array_map(fn (int $n): array => $event("{$name}{$n}"), range(1, 20)));
+            $this->minutes(6);
+            $i === 0 && $this->artisan('mezzanine:stats', ['--skip-to' => '2026-08-26 12:05'])->assertSuccessful();
+        }
+
+        $this->collect();
+        $this->artisan('mezzanine:stats', ['--from' => '2026-08-26 12:00', '--to' => '2026-08-26 12:05'])->assertSuccessful();
+
+        $this->assertSame(['other' => 20], DB::table('stats_dim_5m')->where('bucket_start', '2026-08-26 12:00:00')->pluck('n', 'label')->all());
+        $this->assertSame(21, DB::table('stats_dim_1h')->where('dim', $dim)->count());
+    }
+
+    /** In every bucket and every hour, the helper types hold what the agent's own row does. */
+    private function assertHelperTypesAddUp(): void
+    {
+        foreach (['5m', '1h'] as $step) {
+            $sums = fn (string $table, string $n, string $ms): array => DB::table($table)->selectRaw("bucket_start, SUM({$n}) AS n, SUM({$ms}) AS ms")
+                ->groupBy('bucket_start')->havingRaw('n + ms > 0')->orderBy('bucket_start')->get()->map(fn ($row): array => (array) $row)->all();
+
+            $this->assertNotSame([], $sums("stats_{$step}", 'helpers_started', 'helper_ms'));
+            $this->assertSame($sums("stats_{$step}", 'helpers_started', 'helper_ms'), $sums("stats_dim_{$step}", 'n', 'ms'), $step);
+        }
     }
 
     private function assertTimesAddUp(): void
