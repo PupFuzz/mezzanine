@@ -21,7 +21,7 @@
  * (`floor-world.js`'s `anchorPoint()`), its point is moved that far along the camera's right on every frame (`place()`),
  * and its element stands on the point by the corner the anchor's `pin` names — the status hanging from it, the bubble
  * standing on it — so each begins clear of the body from every side the camera orbits to and the two never cover each
- * other. Every other label is centred on its point.
+ * other. A work act's prop stands so on the viewer's left. Every other label is centred on its point.
  *
  * ⛔ LABELS THAT WOULD OVERLAP ARE CULLED, NEVER REMOVED (plan § 3.7: stage 1's `cullOverlaps()`, reused): after each
  * render the drawn labels' boxes are read off the stage and the cull keeps, in `PRIORITY`'s order and the desks' reading
@@ -29,10 +29,14 @@
  * through, but stays in its place in the document, so the accessibility tree is unchanged and its box is still measured
  * on the next frame. A culled name that takes the keyboard's focus is shown.
  *
- * ⛔ A PROP IS A DRAWING, NOT WORDS (the pennant a waiting desk stands, `floor/desk-layout.js`): its element holds the
+ * ⛔ A PROP IS A DRAWING, NOT WORDS (the pennant a waiting desk stands, a work act's, `floor/desk-layout.js`): its element holds the
  * prop's frames as images, `data-frame` naming the one shown, stepped by the held loop it moves on (`step()`), its still
  * wherever that loop does not run. It is hidden from the accessibility tree, the status and the chip saying in words what it
- * stands for, and it takes no part in the cull: it is never culled, and it hides no label.
+ * stands for. One the seat stands (a pennant, a padlock, an in-tray) takes no part in the cull: it is never culled, and it
+ * hides no label. A work act's (`FLOOR.md` § 6.9) is in it last of all: it hides no label, and goes where one covers it.
+ *
+ * ⛔ A WORK ACT's PROP HAS ONE ELEMENT A DESK, WHICHEVER PROP STANDS IN IT, and none drawn in it for an act with no prop. So a
+ * prop put in at its dwell's end (`swap()`) changes the element's pictures and nothing else of the layer.
  *
  * ⛔ A27's BURST IS A DRAWING TOO, one element a turn's end: the 2-D floor's own shapes and stylesheet rules
  * (`floor/burst.js`), begun as far in as the paint that first carries it lands, and gone with the world's label. It draws
@@ -67,14 +71,20 @@ import { lightOf } from './desk-light.js';
 import { BURST_SIZE, burstAttrs, burstShapes } from '../floor/burst.js';
 import { ELEVATOR_NAME, node, onPress, shapes, svgUri } from '../floor/cab-paint.js';
 
-/** Which labels win a contended place on the stage, first to last: every desk's name, then its status, chip, bubble, facts. */
-const PRIORITY = Object.freeze(['name', 'status', 'chip', 'bubble', 'facts']);
+/** The place a label takes in the cull: its kind, or a work act's prop's own. */
+const placeOf = ({ kind, member }) => (member === 'act' ? 'act' : kind);
 
-/** The labels that are drawings and hold no words: they are written once, and take no part in the cull. */
+/**
+ * Which labels win a contended place on the stage, first to last: every desk's name, then its status, chip, bubble, facts,
+ * and a work act's prop. A label with no place here takes no part in the cull.
+ */
+const PRIORITY = Object.freeze(['name', 'status', 'chip', 'bubble', 'facts', 'act']);
+
+/** The labels that are drawings and hold no words. */
 const DRAWINGS = Object.freeze(['prop', 'burst']);
 
 /** A label's id among the held ones: its desk's key, its kind and, for a prop or a burst, which one, as one map key. */
-const idOf = (label) => JSON.stringify([label.key, label.kind, label.prop ?? label.effect?.cause ?? null]);
+const idOf = (label) => JSON.stringify([label.key, label.kind, label.member === 'act' ? 'act' : label.prop ?? label.effect?.cause ?? null]);
 
 /** The middle of a desk's slab, on the floor. */
 export const middleOf = (slab) => ({ x: (slab.left + slab.right) / 2, z: (slab.back + slab.front) / 2 });
@@ -114,7 +124,7 @@ function linesOf(label) {
  */
 export function floorLabels(container, group, { select, link, focused, ride, failed }, { characters, props }) {
     const document = container.ownerDocument;
-    /** `idOf()` → `{ object, element, lines, desk, kind }` */
+    /** `idOf()` → `{ object, element, lines, desk, kind, place }` */
     const held = new Map();
     /** the held labels' ids in document order */
     let order = [];
@@ -164,24 +174,8 @@ export function floorLabels(container, group, { select, link, focused, ride, fai
         }
 
         if (label.kind === 'prop') {
-            const drawing = props?.ACT_PROPS[label.prop] ?? null;
-
             element.setAttribute('aria-hidden', 'true');
-            element.dataset.prop = label.prop;
-            element.dataset.frame = '0';
-
-            if (drawing === null) {
-                failed([label.asset]);
-            } else {
-                element.append(...drawing.frames.map((_, i) => {
-                    const img = document.createElement('img');
-
-                    img.src = svgUri(props.propDocument(drawing, i));
-                    img.alt = '';
-
-                    return img;
-                }));
-            }
+            element.dataset.member = label.member;
         }
 
         if (label.kind === 'burst') {
@@ -198,7 +192,36 @@ export function floorLabels(container, group, { select, link, focused, ride, fai
 
         group.add(object);
 
-        return { object, element, lines: null, desk, kind: label.kind, raised: null, anchor: label.anchor, animation: null };
+        return { object, element, lines: null, desk, kind: label.kind, place: placeOf(label), raised: null, anchor: label.anchor, prop: null, animation: null };
+    };
+
+    /** A prop's element with `prop`'s pictures in it, on its still, and the loop they step on; no picture for none. */
+    const stand = (entry, { prop, asset, animation }) => {
+        entry.animation = animation;
+
+        if (prop === entry.prop) {
+            return;
+        }
+
+        const { element } = entry;
+        const drawing = props?.ACT_PROPS[prop] ?? null;
+
+        entry.prop = prop;
+        element.dataset.prop = prop ?? '';
+        element.dataset.frame = '0';
+
+        if (prop !== null && drawing === null) {
+            failed([asset]);
+        }
+
+        element.replaceChildren(...(drawing?.frames ?? []).map((_, i) => {
+            const img = document.createElement('img');
+
+            img.src = svgUri(props.propDocument(drawing, i));
+            img.alt = '';
+
+            return img;
+        }));
     };
 
     const write = (entry, label) => {
@@ -319,7 +342,7 @@ export function floorLabels(container, group, { select, link, focused, ride, fai
                 entry.anchor = label.anchor;
 
                 if (label.kind === 'prop') {
-                    entry.animation = label.animation;
+                    stand(entry, label);
                     light(entry.element, desk.lighting);
                 } else if (!DRAWINGS.includes(label.kind)) {
                     write(entry, label);
@@ -368,16 +391,23 @@ export function floorLabels(container, group, { select, link, focused, ride, fai
             return next;
         },
 
+        /** Another prop on the desks of a work act's `changes` (`[{ key, element }]`, the scene's slot as it now is). */
+        swap(changes) {
+            for (const { key, element } of changes) {
+                stand(held.get(idOf({ key, ...element })), element);
+            }
+        },
+
         /** The overlap cull over the labels the last render drew (the header's rule). */
         cull() {
             const origin = container.getBoundingClientRect();
-            const drawn = order.filter((id) => !DRAWINGS.includes(held.get(id).kind) && held.get(id).element.style.display !== 'none');
+            const drawn = order.filter((id) => PRIORITY.includes(held.get(id).place) && held.get(id).element.style.display !== 'none');
             const boxes = new Map(drawn.map((id) => {
                 const r = held.get(id).element.getBoundingClientRect();
 
                 return [id, { x: r.left - origin.left, y: r.top - origin.top, w: r.width, h: r.height }];
             }));
-            const rank = (id) => PRIORITY.indexOf(held.get(id).kind) * order.length + order.indexOf(id);
+            const rank = (id) => PRIORITY.indexOf(held.get(id).place) * order.length + order.indexOf(id);
             // `cullOverlaps()` keeps in reading order over `at`; the order handed it here is the priority above.
             const { culled } = cullOverlaps(drawn.map((id) => ({ key: id, at: { x: 0, y: rank(id) } })), boxes);
 

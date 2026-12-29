@@ -85,6 +85,10 @@ class TheFloorIsTheScenesThirdRendererTest extends TestCase
         foreach (['desk', 'placeholder'] as $on) {
             $this->assertEqualsCanonicalizing(['pennant', 'padlock', 'in-tray'], array_keys($world['printed']['props'][$on]), "the scenes stand no such prop at a {$on}");
         }
+
+        foreach (['write', 'none'] as $act) {
+            $this->assertArrayHasKey($act, $world['printed']['acts'], "the scenes hold no act of a desk with {$act} on it");
+        }
     }
 
     /**
@@ -183,7 +187,7 @@ class TheFloorIsTheScenesThirdRendererTest extends TestCase
             'a padlock stood at its desk\'s corner, not over its own place' => ['../floor/floor-world.js',
                 'x: Math.min(e.x + e.w / 2, plan.x + plan.w), depth', 'x: plan.x + plan.w, depth', 'labels', false],
             'an in-tray labelled twice' => ['../floor/floor-world.js',
-                ".filter((prop) => prop.member !== 'act')", ".filter((prop) => prop.member !== 'act').flatMap((prop) => (prop.member === 'in_tray' ? [prop, prop] : [prop]))", 'labels', false],
+                "for (const e of of('prop')) {", "for (const e of of('prop').flatMap((prop) => (prop.member === 'in_tray' ? [prop, prop] : [prop]))) {", 'labels', false],
             'an in-tray hung at the monitor\'s height, not stood on the floor' => ['../floor/floor-world.js',
                 "const onFloor = e.member === 'in_tray';", 'const onFloor = false;', 'labels', false],
             'a prop read as on the floor by comparing its foot with its desk\'s, two sums' => ['../floor/floor-world.js',
@@ -194,8 +198,10 @@ class TheFloorIsTheScenesThirdRendererTest extends TestCase
                 'pin: onFloor ? PIN.foot : PIN.centre }', 'pin: { ...(onFloor ? PIN.foot : PIN.centre), ...(d.placeholder ? { x: 0 } : {}) } }', 'labels', false],
             'a prop stood on the floor at a placeholder desk alone' => ['../floor/floor-world.js',
                 'height: onFloor ? 0 : MONITOR_TOP / SCALE, beside: null, pin: onFloor', 'height: onFloor || d.placeholder ? 0 : MONITOR_TOP / SCALE, beside: null, pin: onFloor', 'labels', false],
-            'a work act\'s prop labelled, the 2-D floor\'s alone' => ['../floor/floor-world.js',
-                ".filter((prop) => prop.member !== 'act')", '', 'labels', false],
+            'a work act\'s prop with no label' => ['../floor/floor-world.js',
+                "for (const e of of('prop')) {", "for (const e of of('prop').filter((prop) => prop.member !== 'act')) {", 'labels', false],
+            'a work act\'s prop on the viewer\'s right, over its sitter\'s words' => ['../floor/floor-world.js',
+                'beside: -reach, pin: PIN.left', 'beside: reach, pin: PIN.stand', 'labels', false],
             'a couch not turned to its desk\'s seat facing' => ['../floor/floor-world.js',
                 '            d: plan.h / UNIT,
             turn,', '            d: plan.h / UNIT,

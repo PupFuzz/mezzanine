@@ -145,7 +145,7 @@ const later = (name) => {
  * derived here from the character tree and the clip clock's form table, never read back from the page.
  */
 const expectedFrame = (r, ms) => {
-  const form = CLOCK.HELD_FORMS[r.animation_id];
+  const form = CLOCK.formOf(r, r.act);
   const length = CLOCK.loopLength(CHARACTERS, form);
   return (Math.floor(r.t / ms) + CHARACTERS.loopOffset(r.key, length)) % length;
 };
@@ -524,12 +524,12 @@ const deg = (r) => (r * 180) / Math.PI;
 /** The desks in reading order — the world's own figures, sorted here by back edge, then left edge, then key. */
 const readingOrder = (desks) => [...desks].sort((a, b) => a.back - b.back || a.left - b.left || (a.key < b.key ? -1 : 1)).map((d) => d.key);
 /** The labels one desk may carry, in their one order, at most one of each. */
-const KINDS = ['name', 'status', 'chip', 'facts', 'bubble', 'pennant', 'padlock', 'in-tray'];
+const KINDS = ['name', 'status', 'chip', 'facts', 'bubble', 'pennant', 'padlock', 'act', 'in-tray'];
 /**
  * What the label layer holds, in document order, but the elevator's control (the `ride` row's): `[key, kind, display, text, width]`.
- * A prop's kind is its drawing's name, every level of the in-tray one kind.
+ * A prop's kind is its drawing's name, every level of the in-tray one kind and every work act's prop another.
  */
-const LABELS = `[...document.getElementById('floor3d-labels').children].filter((e) => e.dataset.key !== 'elevator').map((e) => [e.dataset.key, e.dataset.kind === 'prop' ? e.dataset.prop.replace(/^tray-.*/, 'in-tray') : e.dataset.kind, e.style.display, e.textContent, e.getBoundingClientRect().width, e.tagName])`;
+const LABELS = `[...document.getElementById('floor3d-labels').children].filter((e) => e.dataset.key !== 'elevator').map((e) => [e.dataset.key, e.dataset.member === 'act' ? 'act' : e.dataset.kind === 'prop' ? e.dataset.prop.replace(/^tray-.*/, 'in-tray') : e.dataset.kind, e.style.display, e.textContent, e.getBoundingClientRect().width, e.tagName])`;
 const orderDefects = (labels, desks) => {
   const d = [];
   const want = readingOrder(desks);
@@ -1665,7 +1665,7 @@ const ROWS = {
           if (Math.abs(r.t - since) > 1e-6) { d.push(`${when}: ${r.key}'s time is ${r.t.toFixed(1)} ms, not the ${since.toFixed(1)} ms since the latest paint — it was not set`); break; }
           const want = expectedFrame(r, ms);
           if (r.frame !== want) { d.push(`${when}: ${r.key} (${r.animation_id}) is on loop frame ${r.frame} at ${r.t.toFixed(0)} ms, not ${want}`); break; }
-          const clip = CLOCK.HELD_FORMS[r.animation_id].clip;
+          const { clip } = CLOCK.formOf(r, r.act);
           if (clip !== undefined && r.pose !== CHARACTERS.CLIPS[clip][want % CHARACTERS.CLIPS[clip].length]) { d.push(`${when}: ${r.key} shows ${r.pose}, not its clip's pose at frame ${want}`); break; }
         }
         return held;
@@ -1864,6 +1864,62 @@ const ROWS = {
         await seenFrom('raised eye');
         if (p.errors.length > 0) d.push(`uncaught: ${p.errors[0]}`);
         return { defects: d, facts: { cab: colours, stray } };
+      } finally { p.close(); }
+    },
+  },
+
+  acts: {
+    what: 'a working desk acts out its open command: its character takes the act\'s poses at once, its prop stands on its desk for its dwell and gives way to the latest act\'s, and a prop a word covers goes',
+    base: { run: later('acts-in-one-dwell'), media: [] },
+    plants: [
+      ['every act typed', { plant: [P(BODIES, 'held: s.held, act: s.act }', "held: s.held, act: 'write' }")] }],
+      ['no prop for an act', { plant: [P('js/floor/floor-world.js', "for (const e of of('prop')) {", "for (const e of of('prop').filter((prop) => prop.member !== 'act')) {")] }],
+      ['a prop put over the words', { plant: [P('js/floor3d/floor-labels.js', "'facts', 'act']);", "'facts']);"), P('js/floor/floor-world.js', 'beside: -reach, pin: PIN.left', 'beside: null, pin: PIN.centre')] }],
+    ],
+    async run(chrome, c) {
+      const p = await open(chrome, c, { kit: false });
+      if (p.failed) return { defects: [p.failed], facts: {} };
+      try {
+        const d = [];
+        const out = (c.plant ?? []).length > 0 ? null : argOf('--out');
+        const KEY = 'aimla-pm';
+        const seen = [];
+        const read = `(() => {
+          const i = document.getElementById('floor3d-canvas').inspect();
+          const drawn = [...document.querySelectorAll('#floor3d-labels .floor3d-label')].filter((e) => e.style.display !== 'none' && e.dataset.culled === undefined);
+          const box = (e) => e.getBoundingClientRect();
+          const words = drawn.filter((e) => !['prop', 'burst'].includes(e.dataset.kind)).map(box);
+          const props = drawn.filter((e) => e.dataset.member === 'act' && e.childElementCount > 0);
+          const over = props.filter((e) => { const a = box(e); return words.some((w) => a.left < w.right && w.left < a.right && a.top < w.bottom && w.top < a.bottom); });
+          return {
+            pose: i.clock.find((r) => r.key === '${KEY}')?.pose ?? null,
+            prop: document.querySelector('#floor3d-labels [data-member="act"][data-key="${KEY}"]')?.dataset.prop ?? null,
+            shown: props.map((e) => [e.dataset.key, e.dataset.prop]),
+            over: over.map((e) => e.dataset.key),
+          };
+        })()`;
+
+        if (out !== null) await closeUp(p, KEY, 4);
+        for (let t = 0; t < 160 && seen.at(-1)?.prop !== 'write'; t++) {
+          const now = await p.ev(read);
+          if (out !== null && now.prop === 'read' && !seen.some((s) => s.prop === 'read')) writeFileSync(join(out, 'floor3d-acts-reading.png'), await p.shot());
+          seen.push(now);
+          await sleep(100);
+        }
+        if (out !== null) writeFileSync(join(out, 'floor3d-acts.png'), await p.shot());
+
+        const of = (clip) => (s) => CHARACTERS.CLIPS[clip].includes(s.pose);
+        const turns = (field) => seen.map((s) => s[field]).filter((v, k, all) => v !== all[k - 1]);
+        const props = turns('prop');
+
+        if (JSON.stringify(props) !== '["run","read","write"]') d.push(`${KEY}'s prop goes ${JSON.stringify(props)}, not the terminal, the book for its dwell, then the pencil`);
+        if (!seen.some((s) => of('search')(s) && s.prop === 'read')) d.push(`${KEY} is never at its search with the book still standing — its poses are ${JSON.stringify(turns('pose'))}`);
+        if (!of('work')(seen[0]) || !of('work')(seen.at(-1))) d.push(`${KEY} is at ${seen[0].pose} for its Bash and ${seen.at(-1).pose} for its Edit, not typing`);
+        if (!seen.some((s) => s.shown.length > 0)) d.push('no act\'s prop is ever shown');
+        const covering = [...new Set(seen.flatMap((s) => s.over))];
+        if (covering.length > 0) d.push(`the prop of ${covering.join(', ')} is drawn over a label's words`);
+        if (p.errors.length > 0) d.push(`uncaught: ${p.errors[0]}`);
+        return { defects: d, facts: { props, poses: turns('pose'), shown: seen.at(-1).shown } };
       } finally { p.close(); }
     },
   },

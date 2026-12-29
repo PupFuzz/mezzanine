@@ -180,6 +180,36 @@ class ADeskPropIsDrawnTest extends TestCase
             if ($c['repainted']) {
                 $defects[] = "[{$case}] a swap painted the drawing again";
             }
+
+            // a body the tree cannot draw: the 3-D floor finds out as it builds it, and the scene after says there is none
+            if ($case !== 'act, no such body') {
+                $defects = [...$defects, ...$this->actLabelDefects($case, $c, $moves)];
+            }
+        }
+
+        return $defects;
+    }
+
+    /** @return list<string> how an act's prop on the 3-D floor departs from the 2-D floor's: its frames, painted and swapped in, and its one element */
+    private function actLabelDefects(string $case, array $c, bool $moves): array
+    {
+        $three = array_column($c['three_d'], 'frame');
+        $defects = $this->hiddenDefects($case, $c);
+
+        if ($moves ? ! $this->alternates($three) : array_unique($three) !== [0]) {
+            $defects[] = "[{$case}] the 3-D floor shows ".json_encode($three).($moves ? ', not its two frames in turn' : ', not its still throughout');
+        }
+
+        foreach ($c['swapped_3d'] as $prop => $frames) {
+            $steps = $moves && $prop !== 'question' && $prop !== 'none';
+
+            if ($steps ? ! $this->alternates($frames) : array_values(array_unique($frames)) !== [$prop === 'none' ? null : 0]) {
+                $defects[] = "[{$case}] {$prop} swapped in on the 3-D floor shows ".json_encode($frames);
+            }
+        }
+
+        if ($c['relaid_3d']) {
+            $defects[] = "[{$case}] a swap laid the 3-D floor's labels again";
         }
 
         return $defects;
@@ -327,10 +357,7 @@ class ADeskPropIsDrawnTest extends TestCase
         $defects = [];
 
         foreach ($read['cases'] as $case => $c) {
-            // a work act's prop is the 2-D floor's alone (§ 6.9)
-            $both = array_diff(array_column($c['props'], 'member'), ['act']);
-
-            if ($both !== [] && $c['light']['two_d'] !== $c['light']['three_d']) {
+            if ($c['props'] !== [] && $c['light']['two_d'] !== $c['light']['three_d']) {
                 $defects[] = "[{$case}] the 3-D prop is drawn under ".json_encode($c['light']['three_d']).', its desk on the 2-D floor under '.json_encode($c['light']['two_d']);
             }
         }
@@ -459,8 +486,10 @@ class ADeskPropIsDrawnTest extends TestCase
     {
         $case = $this->read()['cases']['act, no drawings'];
 
-        $this->assertContains('prop:run', $case['failed']['two_d'], 'the 2-D painter names no missing drawing');
-        $this->assertSame([null], array_values(array_unique($case['two_d'])));
+        foreach (['two_d' => $case['two_d'], 'three_d' => array_column($case['three_d'], 'frame')] as $floor => $frames) {
+            $this->assertContains('prop:run', $case['failed'][$floor], "the {$floor} floor names no missing drawing");
+            $this->assertSame([null], array_values(array_unique($frames)), $floor);
+        }
 
         $floor = [...$this->fixture('scene_default')['floor'], 'asset_failures' => [['at_ms' => 50, 'assets' => ['prop:run', 'prop:browse']]]];
         $this->assertSame(['prop:run'], $this->sceneOf('scene_default', null, ['floor' => $floor])['failed']);
@@ -480,6 +509,8 @@ class ADeskPropIsDrawnTest extends TestCase
             'a question card that moves' => [['../desk/desk-render.js', "permitted && act !== 'question'", 'permitted'], '[act: question] the question card is on a moving loop'],
             'an act that moves with nobody beside it' => [['../floor/painter.js', 'animation: sat ? e.animation : null', 'animation: characters === null ? null : e.animation'], '[act, no such body] the painter shows'],
             'a swap that leaves the old prop standing' => [['../floor/painter.js', "            slot.node.replaceChildren();\n", ''], 'two props at once'],
+            'a swap on the 3-D floor that leaves the old prop\'s pictures' => [['../floor3d/floor-labels.js', 'if (prop === entry.prop) {', 'if (prop === entry.prop || entry.prop !== null) {'], 'swapped in on the 3-D floor shows'],
+            'a swap on the 3-D floor that keeps the old prop\'s loop' => [['../floor3d/floor-labels.js', "        entry.animation = animation;\n", ''], 'the 3-D floor shows'],
             'an act drawn through reduced motion' => [['../desk/desk-render.js', "act !== 'question', options.reduce === true)", "act !== 'question', false)"], '[act, reduced]'],
         ] as $name => [$plant, $caught]) {
             $this->assertStringContainsString($caught, implode("\n", $this->actDefects($this->read($this->mutatedModules($plant)))), $name);
@@ -489,8 +520,8 @@ class ADeskPropIsDrawnTest extends TestCase
     public function test_red_an_act_that_wears_another_acts_face(): void
     {
         foreach ([
-            'a question asked over the typing face' => [['../desk/work-act.js', "question: pictured(DESK.working, 'asking'),", 'question: TYPING,'], ['question' => 'working']],
-            'a reader with the typing face' => [['../desk/work-act.js', 'read: READING,', 'read: TYPING,'], ['read' => 'working']],
+            'a question asked over the typing face' => [['../desk/work-act.js', "question: pictured(DESK.working, 'asking', 'present'),", 'question: TYPING,'], ['question' => 'working']],
+            'a reader with the typing face' => [['../desk/work-act.js', "read: reading('read'),", 'read: TYPING,'], ['read' => 'working']],
             'a desk that draws its state and not its act' => [['../desk/desk-render.js', 'act === null ? desk : PICTURE_OF_ACT[act]', 'desk'], ['read' => 'working', 'search' => 'working', 'browse' => 'working', 'plan' => 'working', 'question' => 'working', 'delegate' => 'working']],
             'frames cached without the glyph' => [['../floor/painter.js', '#${at.pose}/${at.glyph ?? \'\'}@', '#${at.pose}@'], ['read' => 'working', 'search' => 'working', 'browse' => 'working', 'plan' => 'working', 'question' => 'working', 'delegate' => 'working']],
         ] as $name => [$plant, $wrong]) {

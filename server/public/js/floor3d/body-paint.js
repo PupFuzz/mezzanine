@@ -8,7 +8,7 @@
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ THE CLOCK (plan § 3.5) IS `floor3d/clip-clock.js`'s, ASKED WHEN THE FRAME RUNS: a seated body's form `since` the paint
- * that drew it (its held loop's clip, its blink, its marks), a walker's time its effect's `elapsed_ms` plus the time since
+ * that drew it (its held loop's clip — a working sitter's its desk's work act's, FLOOR.md § 6.9 — its blink, its marks), a walker's time its effect's `elapsed_ms` plus the time since
  * that paint. The time is set on every frame, never accumulated, and a body whose held rendering does not move is its
  * still — no time is set for it at all.
  *
@@ -98,11 +98,11 @@ export function floorBodies({ document, creatures, wake, art, failed, now: clock
 
         for (const d of world.desks) {
             if (d.sitter !== null && d.sitter.pose !== 'empty-chair') {
-                out.set(d.key, { key: d.key, species: d.sitter.species, chibi: false, h: d.sitter.h, at: d.sitter.at, turn: 0, pose: d.sitter.pose, held: d.sitter.animation ?? null, walker: null, desk: d.key, seat: d, lighting: d.lighting });
+                out.set(d.key, { key: d.key, species: d.sitter.species, chibi: false, h: d.sitter.h, at: d.sitter.at, turn: 0, pose: d.sitter.pose, held: d.sitter.animation ?? null, act: d.sitter.act, walker: null, desk: d.key, seat: d, lighting: d.lighting });
             }
 
             for (const n of d.interns) {
-                out.set(n.key, { key: n.key, species: n.species, chibi: true, h: n.h, at: n.at, turn: n.turn, pose: 'present', held: n.animation ?? null, walker: null, laptop: n.laptop, desk: d.key, seat: null, lighting: d.lighting });
+                out.set(n.key, { key: n.key, species: n.species, chibi: true, h: n.h, at: n.at, turn: n.turn, pose: 'present', held: n.animation ?? null, act: null, walker: null, laptop: n.laptop, desk: d.key, seat: null, lighting: d.lighting });
             }
         }
 
@@ -112,7 +112,7 @@ export function floorBodies({ document, creatures, wake, art, failed, now: clock
 
             // A walker is its body away from its desk: drawn under the walk, never twice — and in full light, as the 2-D
             // floor draws a walker on the floor and not in its desk's group.
-            out.set(key, { key, species, chibi: w.chibi, h: seated?.h ?? (w.chibi ? internHeight() : seatHeight()), at: null, pose: 'stand', held: null, walker: w, desk: null, seat: null, lighting: 'full' });
+            out.set(key, { key, species, chibi: w.chibi, h: seated?.h ?? (w.chibi ? internHeight() : seatHeight()), at: null, pose: 'stand', held: null, act: null, walker: w, desk: null, seat: null, lighting: 'full' });
         }
 
         return out;
@@ -407,7 +407,7 @@ export function floorBodies({ document, creatures, wake, art, failed, now: clock
             return running ? 0 : null;
         }
 
-        const state = heldAt(characters, { key: s.key, pose: s.pose, held: s.held }, since);
+        const state = heldAt(characters, { key: s.key, pose: s.pose, held: s.held, act: s.act }, since);
         const laptop = s.chibi ? laptopAt(s, since) : null;
 
         c.mesh.visible = true;
@@ -426,7 +426,7 @@ export function floorBodies({ document, creatures, wake, art, failed, now: clock
         markBody(b, state);
         b.thought = drop(b.thought);
         b.chat = drop(b.chat);
-        b.read = { key: s.key, kind: 'held', desk: s.desk, light: c.lit(), animation_id: s.held?.animation_id ?? null, motion: s.held?.motion === true, t: state.frame === null ? null : since, pose: state.pose, blink: state.blink, frame: state.frame, marks: state.marks, seat: b.fit === null ? null : { lean: b.fit.sleep.lean, pitch: b.fit.sleep.pitch }, now };
+        b.read = { key: s.key, kind: 'held', desk: s.desk, light: c.lit(), animation_id: s.held?.animation_id ?? null, act: s.act, motion: s.held?.motion === true, t: state.frame === null ? null : since, pose: state.pose, blink: state.blink, frame: state.frame, marks: state.marks, seat: b.fit === null ? null : { lean: b.fit.sleep.lean, pitch: b.fit.sleep.pitch }, now };
 
         const waits = [state.next, laptop?.next ?? null].filter((n) => n !== null);
 
