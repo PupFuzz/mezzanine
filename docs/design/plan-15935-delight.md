@@ -776,7 +776,7 @@ board never says *all quiet*, for the plaque's own reason (`FLOOR.md § 4.1`'s a
 | Busiest desk | `render_state`, `subagents_open` | *juniper has 5 helpers at work — The Greenhouse* | a `working` seat has `subagents_open >= 2`; ties by key order |
 | Longest running | `longest_open_call.started_received_at`, `.tool_name` | for `Agent` or `Task`: *moss has had a helper out for 41m — The Greenhouse*; for any other tool: *moss has had one command running for 12m — The Greenhouse* | a held seat has an open call at least 10 minutes old (`LONG_CALL_MS`, `lobby-model.js:90`); the age is server clock, by `§ 2.4`'s one function |
 | Fullest context | `context.used_pct` | *thistle is at 91.2 % context — The Attic* | a seat is at or over 80 (`CONTEXT_ATTENTION_PCT`, `:88`) |
-| Since this board opened | this client's own applied deltas | *since 09:12: 7 turns finished · 3 agents arrived · 1 left* | always, once one is counted |
+| Since this board opened | this client's own applied deltas | *since 09:12: 7 turns finished · 3 arrivals · 1 departure* | always, once one is counted |
 
 - **The longest-running note is worded by the tool.** The server closes an ordinary open call 15 minutes
   after its start was received and a dispatch after 60 (`FLEET-STATE.md § 4.6`'s table). An ordinary command
@@ -784,7 +784,8 @@ board never says *all quiet*, for the plaque's own reason (`FLOOR.md § 4.1`'s a
 - The last note is the client's own narration (`FLOOR.md § 5.5`): a count of deltas **this page** applied
   (the finish burst's condition, [§ 4.7](#47-a-turn-finishes--the-burst-a27); A1's and A2's
   conditions), labelled with the time the page loaded, starting again on a reload. It is not a fact about
-  the fleet and is worded so.
+  the fleet and is worded so; it counts arrivals and departures and not agents, since one agent that comes and
+  goes is counted each time.
 - **One fact, one form:** the plaque's attention line already names what needs a look *per floor*, and the
   building line counts how many agents need a person. The board shows the building's single top item of each
   kind, by name. The practical half owns the plaque and the building line; if either comes to name the agent

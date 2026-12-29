@@ -23,15 +23,17 @@
  *
  * ⭐ THE ROOM, THE DIRECTORY AND THE CAMERA (§ 4.1, § 4.5). `#lobby-building` is the drawing surface — a clipping
  * drawing only while the room is drawn (`building-scene.js`'s `surfaceStyle()`) — and `#lobby-room` the camera's layer
- * in it: the room's drawing (`building-paint.js`'s `roomDrawing()`) and, while the room is drawn and the board's fitted
- * face is not under § 12's *Board dock width*, the building line's box at the board's rect, moved and scaled by the
- * camera's one transform, its text shrunk on a small board. Otherwise the line stands above the room. The notices stand on
- * the notice board on the same terms, and otherwise under the room. Where each stands, its `data-home` and the surface's
- * `touch-action` are `directory.js`'s `dockingEntry()`'s alone, which this file calls on every paint (decision 72). The directory stands beside the room, or under it in a narrow window, as tall as its
- * plaques: the page scrolls and it never does, and the camera never moves for it. The camera hook, `view()`, is the one place a camera is shown — fit, wheel, pinch, key, drag, every glide step, resize —
- * and it calls `directory.js`'s `showDirectory()`, the one writer of the line's counter-scale, on every camera it
- * shows and never from a render. The wheel, the drag, the pinch, the keys, the zoom buttons and *Fit the lobby* are
- * the floor page's own wires (`wire/camera-gestures.js`, `wire/camera-keys.js`, `wire/camera-view.js`).
+ * in it: the room's drawing (`building-paint.js`'s `roomDrawing()`) and, while the room is drawn and the board's
+ * fitted face is not under § 12's *Board dock width*, the building line's box at the board's rect, moved and scaled by
+ * the camera's one transform, its text shrunk on a small board. Otherwise the line stands above the room. The notices
+ * stand on the notice board on the same terms, and otherwise under the room. Where each stands, its `data-home` and
+ * the surface's `touch-action` are `directory.js`'s `dockingEntry()`'s alone, which this file calls on every paint
+ * (decision 72). The directory stands beside the room, or under it in a narrow window, as tall as its plaques: the
+ * page scrolls and it never does, and the camera never moves for it. The camera hook, `view()`, is the one place a
+ * camera is shown — fit, wheel, pinch, key, drag, every glide step, resize — and it calls `directory.js`'s
+ * `showDirectory()`, the one writer of the line's counter-scale, on every camera it shows and never from a render. The
+ * wheel, the drag, the pinch, the keys, the zoom buttons and *Fit the lobby* are the floor page's own wires
+ * (`wire/camera-gestures.js`, `wire/camera-keys.js`, `wire/camera-view.js`).
  *
  * ⭐ THE ELEVATOR RIDES AS THE FLOOR's DOES (§ 4.5, card#12113). The drawn elevator is a control in the room
  * (`building-paint.js`), and its press is the screen's `ride()`; everything after it — each phase's entry, the ride's

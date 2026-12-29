@@ -295,6 +295,11 @@ export function floors(snapshot, layout, nowMs = null, authored = []) {
     return rows;
 }
 
+/** The row of `composed` (`floors()`'s answer) a seat's room is on; `null` with no layout held. */
+export function floorOf(seat, composed) {
+    return composed?.find(({ rooms }) => rooms.some((room) => room.install_id === seat.install_id)) ?? null;
+}
+
 /**
  * One floor row — since card#12113 the directory's PLAQUE: its key, its NAME, its former addresses,
  * its rooms, the link, and every row § 4.1's table gives the plaque, each over the seats the client
@@ -638,12 +643,15 @@ export const BUSY_HELPERS = 2;
 /** The tools whose open call is a helper out, and not a command running. */
 const DISPATCH_TOOLS = ['Agent', 'Task'];
 
-/** *since 09:12: 7 turns finished · 3 agents arrived · 1 left*, a part per count over zero; `null` with none counted. */
+/**
+ * *since 09:12: 7 turns finished · 3 arrivals · 1 departure*, a part per count over zero; `null` with none counted.
+ * Arrivals and departures and never agents: one agent that comes and goes is counted each time.
+ */
 function narrationLine({ since_ms: sinceMs, turns, arrived, left }) {
     const parts = [
         turns === 0 ? null : `${counted(turns, 'turn')} finished`,
-        arrived === 0 ? null : `${counted(arrived, 'agent')} arrived`,
-        left === 0 ? null : `${arrived === 0 ? counted(left, 'agent') : left} left`,
+        arrived === 0 ? null : counted(arrived, 'arrival'),
+        left === 0 ? null : counted(left, 'departure'),
     ].filter((part) => part !== null);
 
     return parts.length === 0 ? null : `since ${hourMinute(clockTimeAt(sinceMs))}: ${parts.join(' · ')}`;
@@ -664,9 +672,9 @@ function narrationLine({ since_ms: sinceMs, turns, arrived, left }) {
  */
 export function headlines(seats, floors, nowMs, narration) {
     const at = (seat) => {
-        const floor = floors?.find(({ rooms }) => rooms.some((room) => room.install_id === String(seat.install_id)));
+        const floor = floorOf(seat, floors);
 
-        return floor === undefined ? '' : `${DASH}${floor.name}`;
+        return floor === null ? '' : `${DASH}${floor.name}`;
     };
     const notes = [];
     const pin = (note, seat, words, after = '') => {
