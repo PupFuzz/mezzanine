@@ -54,6 +54,11 @@ export const PICTURE_OF_ACT = Object.freeze({
     work: TYPING,
 });
 
+/** § 7.1's glyph of a desk by the glyph it is drawn with: an act's is its face's name, and what a desk prints is its state's. */
+export function stateGlyph(drawn) {
+    return Object.values(PICTURE_OF_ACT).some(({ pose, glyph }) => pose === DESK.working.pose && glyph === drawn) ? DESK.working.glyph : drawn;
+}
+
 /** Whether an open call is a helper's and not the agent's own: either label the wire sends for one is enough (§ 5.6). */
 export function isHelperCall(action) {
     return action !== null && (action.agent_scope === 'subagent' || (action.parent_call_id ?? null) !== null);

@@ -36,6 +36,7 @@
 
 import { DASH } from './desk-render.js';
 import { linesUnder } from './task-bubble.js';
+import { stateGlyph } from './work-act.js';
 import { MORE, OPEN_CALLS } from '../floor/desk-layout.js';
 
 /**
@@ -240,7 +241,7 @@ export function deskListLines(desk) {
         { role: 'nameplate', text: join(desk.nameplate, desk.install_id) },
         {
             role: 'render',
-            text: join(desk.glyph, desk.pose, desk.lighting, desk.held?.motion === true ? MOVING : STILL,
+            text: join(stateGlyph(desk.glyph), desk.pose, desk.lighting, desk.held?.motion === true ? MOVING : STILL,
                 desk.unconfirmed ? UNCONFIRMED : null),
         },
         { role: 'label_line', text: desk.label_line },
