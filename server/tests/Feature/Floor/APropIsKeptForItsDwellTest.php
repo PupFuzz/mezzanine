@@ -179,7 +179,7 @@ class APropIsKeptForItsDwellTest extends TestCase
 
         // a desk that stopped working keeps its prop waiting
         $held = $this->mutatedModules([$dwell, "            this.#standing.delete(key);\n        }\n\n        for", "        }\n\n        for"]);
-        $this->assertNotSame([], $this->swaps($this->floorRun('acts-stopped', $held)));
+        $this->assertNotSame([], $this->floorRun('acts-stopped', $held)['prop_swaps']);
 
         // the end rounded to no frame: two ends in one frame are two swaps
         $apart = $this->mutatedModules([self::FLOOR_SCREEN, 'Math.ceil(end) * 1000', 'end * 1000']);
