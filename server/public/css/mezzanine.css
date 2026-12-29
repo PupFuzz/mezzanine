@@ -1170,6 +1170,60 @@ main > section.lobby {
     font-weight: 700;
 }
 
+/*
+ * ── The lobby's notice board — paper notes, on the room's cork or under the room ──
+ *
+ * `docs/design/FLOOR.md` § 4.1. On the board a note is held to three lines, so five always fit the face: a longer one, which
+ * takes a very long agent or floor name, ends in an ellipsis and keeps its whole sentence as its title.
+ */
+.lobby #lobby-board:not(:has(li)) {
+    display: none;
+}
+
+.lobby #lobby-notices {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4em;
+    margin: 10px 0;
+    padding: 0;
+    list-style: none;
+    overflow-wrap: anywhere;
+}
+
+.lobby #lobby-notices > li {
+    padding: 0.2em 0.5em;
+    border-left: 4px solid var(--lobby-plaque-edge);
+    border-radius: 0.2em;
+    background: var(--lobby-plaque);
+    color: var(--lobby-plaque-ink);
+}
+
+.lobby #lobby-notices > [data-note="needs_person"] {
+    border-left-color: var(--lobby-need);
+    font-weight: 700;
+}
+
+.lobby [data-home="board"] .lobby-board-face {
+    box-sizing: border-box;
+    padding: 0.2em;
+    font-size: 1rem;
+    line-height: 1.2;
+}
+
+.lobby [data-home="board"] #lobby-notices {
+    margin: 0;
+}
+
+.lobby [data-home="board"] #lobby-notices > li {
+    /* A clamped line shows through a padding under it, so the room above and below the words is the border's. */
+    padding: 0 0.35em;
+    border-block: 0.2em solid var(--lobby-plaque);
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
+}
+
 /* ── The floor ───────────────────────────────────────────────────────────────────────────────── */
 
 /* The flex column the drawing's height comes from (the header above, the room in the leftover). */

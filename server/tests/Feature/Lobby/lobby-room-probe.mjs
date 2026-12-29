@@ -70,7 +70,7 @@ const url = (file) => pathToFileURL(join(JS, file)).href;
 const { ELEVATOR_NAME } = await import(url('floor/cab-paint.js'));
 const { paintRoom, roomDrawing, themeRoomCab } = await import(url('lobby/building-paint.js'));
 const { CEILING_GRID, INK, ROOM, lobbyScene, roomArt, surfaceStyle, windowArt } = await import(url('lobby/building-scene.js'));
-const { BOARD_FACE, TEXT_FLOOR, boardText, boxStyles, dockingEntry, homeFor, plaqueRow, renderDirectory, showDirectory, unclaimedRow } = await import(url('lobby/directory.js'));
+const { BOARD_FACE, LINE_BOARD, NOTICE_BOARD, NOTICE_FACE, TEXT_FLOOR, boardText, boxStyles, dockingEntry, homeFor, plaqueRow, renderDirectory, showDirectory, unclaimedRow } = await import(url('lobby/directory.js'));
 const { createCamera, frameOn, unframe } = await import(url('wire/camera.js'));
 const { Ride } = await import(url('wire/ride.js'));
 
@@ -190,6 +190,7 @@ const roomOut = {
     attribute_names: [...new Set(all.flatMap((n) => Object.keys(n.attrs)))].sort(),
     data_attributes: all.flatMap((n) => Object.keys(n.attrs).filter((k) => k.startsWith('data-')).map((k) => `${n.name}[${k}=${n.attrs[k]}]`)),
     panels: withClass(room.art, 'lobby-ceiling-panel').map((n) => n.attrs.points.split(' ').map((p) => p.split(',').map(Number))),
+    cork: withClass(room.art, 'lobby-cork')[0].attrs.points.split(' ').map((p) => p.split(',').map(Number)),
     window_glass: windowArt('day').shapes.filter((s) => String(s.attrs.fill ?? '').startsWith('url(#')).length,
     control: { name: control.name, attrs: { ...control.attrs }, children: control.children.map((c) => ({ name: c.name, attrs: { ...c.attrs } })) },
     control_index: room.art.children.indexOf(control),
@@ -261,8 +262,9 @@ const directoryOut = {
 // `payload.dock` — a list of steps, each `{ drawn, beside, surface: {width, height}, rem, via }`: whether the window is
 // wide enough for two columns, the surface measured and the page's `1rem` the probe reads at that step, and how the entry is asked — `place` (a paint), `resize` (the window's
 // event) or `text` (the `1rem` probe's ResizeObserver, a change of the text size the browser fires no resize for). After
-// each step: the building line's home as its parent says it (`layer`, `page` — the room's column — or elsewhere), its `data-home`,
-// its face's counter-scale and size, the surface's `touch-action`, and how many moves the entry made.
+// each step, for the building line and for the notices (`notices`): the box's home as its parent says it (`layer`, `page` —
+// the room's column — or elsewhere), whether it stands at its own place in the markup, its `data-home`, its face's
+// counter-scale and size; the surface's `touch-action`; and how many moves the entry made.
 
 /** A stand-in element: a parent, ordered children, attributes, a style object, a measured size. */
 class Box {
@@ -284,7 +286,9 @@ class Box {
 
     append(...nodes) { for (const n of nodes) { n.detach(); n.parentElement = this; this.children.push(n); moves.count++; } }
 
-    prepend(n) { n.detach(); n.parentElement = this; this.children.unshift(n); moves.count++; }
+    insertBefore(n, next) { n.detach(); n.parentElement = this; this.children.splice(this.children.indexOf(next), 0, n); moves.count++; }
+
+    get nextElementSibling() { return this.parentElement.children[this.parentElement.children.indexOf(this) + 1] ?? null; }
 }
 
 const moves = { count: 0 };
@@ -295,6 +299,7 @@ if (payload.dock !== undefined) {
     const building = new Box('building');
     const layer = new Box('layer');
     const line = new Box('line');
+    const notices = new Box('notices');
     let probe = null;
     const observed = [];
     const win = {
@@ -306,14 +311,16 @@ if (payload.dock !== undefined) {
     };
     const doc = { createElement: (name) => { probe = new Box(name); return probe; } };
 
-    column.append(line, new Box('nav'), building);
+    column.append(line, new Box('nav'), building, notices, new Box('refresh'));
     building.append(layer);
     line.append(new Box('face'));
     line.setAttribute('data-home', 'flow');
+    notices.append(new Box('face'));
+    notices.setAttribute('data-home', 'flow');
     moves.count = 0;
 
     const scene = lobbyScene();
-    const entry = dockingEntry(win, doc, { building, layer, box: line, scene });
+    const entry = dockingEntry(win, doc, { building, layer, line, notices, scene });
     const homeOf = (box) => (box.parentElement === layer ? 'layer' : box.parentElement === column ? 'page' : 'elsewhere');
     const steps = [];
     let drawn = false;
@@ -337,29 +344,37 @@ if (payload.dock !== undefined) {
             entry.place(drawn);
         }
 
+        const boxOf = (box, inPlace) => ({
+            stands: homeOf(box),
+            in_place: inPlace,
+            data_home: box.getAttribute('data-home'),
+            face_transform: box.firstElementChild.style.transform ?? null,
+            face_size: [box.firstElementChild.style.width ?? null, box.firstElementChild.style.height ?? null],
+        });
+
         steps.push({
             step,
-            stands: homeOf(line),
-            first: column.children[0] === line,
-            data_home: line.getAttribute('data-home'),
-            face_transform: line.firstElementChild.style.transform ?? null,
-            face_size: [line.firstElementChild.style.width ?? null, line.firstElementChild.style.height ?? null],
+            line: boxOf(line, column.children[0] === line),
+            notices: boxOf(notices, building.nextElementSibling === notices && notices.nextElementSibling?.name === 'refresh'),
             touch_action: building.style.touchAction ?? null,
             moves: moves.count - before,
-            entry_home: entry.home(),
         });
     }
 
     dockOut = {
-        bound: { face: BOARD_FACE, floor: TEXT_FLOOR },
+        bound: { face: BOARD_FACE, notice_face: NOTICE_FACE, floor: TEXT_FLOOR },
         media: win.media.query,
         probe: probe === null ? null : { parent: probe.parentElement === column, style: { ...probe.style }, hidden: probe.getAttribute('aria-hidden') },
         observes_probe: observed.some((o) => o.el === probe),
         listens_resize: (win.listeners.resize ?? []).length > 0,
         steps,
-        // The predicate and the board's text share alone, at the faces the bound is drawn between (`homeFor()`,
+        // The predicate and a board's text share alone, at the faces the bound is drawn between (`homeFor()`,
         // `boardText()`), for the test to hold against § 12.
-        predicate: (payload.dock_faces ?? []).map((f) => ({ ...f, home: homeFor(true, f.beside, f.surface, f.rem, lobbyScene()), text: boardText(f.surface, f.rem, lobbyScene()) })),
+        predicate: (payload.dock_faces ?? []).map((f) => {
+            const board = f.board === 'notices' ? NOTICE_BOARD : LINE_BOARD;
+
+            return { ...f, home: homeFor(true, f.beside, f.surface, f.rem, lobbyScene(), board), text: boardText(f.surface, f.rem, lobbyScene(), board) };
+        }),
         // The surface's own style writes no `touch-action`: the entry is its one writer (review round 1's F9).
         surface_keys: [...new Set([...Object.keys(surfaceStyle(lobbyScene())), ...Object.keys(surfaceStyle(null))])],
     };

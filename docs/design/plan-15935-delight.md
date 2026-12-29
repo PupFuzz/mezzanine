@@ -777,7 +777,7 @@ board never says *all quiet*, for the plaque's own reason (`FLOOR.md § 4.1`'s a
 | Busiest desk | `render_state`, `subagents_open` | *juniper has 5 helpers at work — The Greenhouse* | a `working` seat has `subagents_open >= 2`; ties by key order |
 | Longest running | `longest_open_call.started_received_at`, `.tool_name` | for `Agent` or `Task`: *moss has had a helper out for 41m — The Greenhouse*; for any other tool: *moss has had one command running for 12m — The Greenhouse* | a held seat has an open call at least 10 minutes old (`LONG_CALL_MS`, `lobby-model.js:90`); the age is server clock, by `§ 2.4`'s one function |
 | Fullest context | `context.used_pct` | *thistle is at 91.2 % context — The Attic* | a seat is at or over 80 (`CONTEXT_ATTENTION_PCT` in `wire/context-gauge.js`) |
-| Since this board opened | this client's own applied deltas | *since 09:12: 7 turns finished · 3 agents arrived · 1 left* | always, once one is counted |
+| Since this board opened | this client's own applied deltas | *since 09:12: 7 turns finished · 3 arrivals · 1 departure* | always, once one is counted |
 
 - **The longest-running note is worded by the tool.** The server closes an ordinary open call 15 minutes
   after its start was received and a dispatch after 60 (`FLEET-STATE.md § 4.6`'s table). An ordinary command
@@ -785,7 +785,8 @@ board never says *all quiet*, for the plaque's own reason (`FLOOR.md § 4.1`'s a
 - The last note is the client's own narration (`FLOOR.md § 5.5`): a count of deltas **this page** applied
   (the finish burst's condition, [§ 4.7](#47-a-turn-finishes--the-burst-a27); A1's and A2's
   conditions), labelled with the time the page loaded, starting again on a reload. It is not a fact about
-  the fleet and is worded so.
+  the fleet and is worded so; it counts arrivals and departures and not agents, since one agent that comes and
+  goes is counted each time.
 - **One fact, one form:** the plaque's attention line already names what needs a look *per floor*, and the
   building line counts how many agents need a person. The board shows the building's single top item of each
   kind, by name. The practical half owns the plaque and the building line; if either comes to name the agent
@@ -796,10 +797,10 @@ board never says *all quiet*, for the plaque's own reason (`FLOOR.md § 4.1`'s a
   the drawing — a room drawn too small for text — the notice board docks with them, under the room.
 - **The room is narrower than it is today.** Beside the directory it takes 1.15 parts of the page's width to
   the directory's 0.85, and under 900 px the page is one column: the building line, the room, then the
-  plaques (the practical half's § 9.3). The notice board's text scales with the room. **Not measured:** the
-  size of a note's text on the narrower room at 1,400 px, or how wide a window must be before the entry
-  stops docking it; the builder measures both on the lobby the directory pull request leaves, and the board's
-  rect is fixed then.
+  plaques (the practical half's § 9.3). The notice board's text scales with the room. **Measured on the
+  lobby the directory pull request left:** the notes stand on the board from about 1,675 px of window, at 11 px
+  of text at 1,920 px wide; at 1,400 px the entry docks them under the room at the page's own size. The rect and
+  the bound are `FLOOR.md § 12`'s *Notice board dock width*.
 - It does not move; it re-renders when the held seats change. While the feed is not live the board says
   *not live* in place of its notes, as the practical half's count does.
 
@@ -1793,7 +1794,6 @@ errors), `act-rate.mjs` against a stand-in server.
   a dispatch launched in the background stays open until its helper stops was read (the reporter's
   `asyncLaunch()` branch in its `PostToolUse` handling), and so was the server's 60-minute close; the
   second sample counts how often a helper outlasts it, on one seat.
-- The notice board's rect and text size on the narrower room the directory pull request leaves.
 
 - The mockup was checked to be self-contained (no script, no external reference), each inline SVG parses as
   XML, and it was rendered once in a headless browser to a still picture, where the review's two layout

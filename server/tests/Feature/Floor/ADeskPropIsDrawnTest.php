@@ -257,7 +257,11 @@ class ADeskPropIsDrawnTest extends TestCase
         $this->assertSame([], $this->trayDefects($this->read()));
     }
 
-    /** @return list<string> every way a prop on the 3-D floor is lit otherwise than the desk it stands at is on the 2-D one */
+    /**
+     * FLOOR.md § 7.3's lighting alone, the opacity and the saturation of the whole desk; § 7.4's fold-lag fade is not covered.
+     *
+     * @return list<string> each case whose prop on the 3-D floor has other § 7.3 lighting than its desk on the 2-D one
+     */
     private function lightDefects(array $read): array
     {
         $defects = [];
