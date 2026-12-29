@@ -127,7 +127,8 @@ const near = (a, b) => Math.abs(a - b) < EPS;
 const legs = { frame: [], desks: [], facing: [], parts: [], interns: [], seating: [], steps: [], pieces: [], standing: [], walls: [], walkers: [], lattice: [], labels: [], beside: [], status: [], doors: [], restroom: [], effects: [], birds: [], cab: [], screens: [] };
 const printed = { scenes: scenes.length, desks: 0, parts: 0, interns: 0, couches: 0, seated: {}, steps: 0, stepSamples: 0, pieces: 0, standing: {}, standingRows: 0, shrunk: {}, sideDoorPieces: 0, sideDoors: 0, backDoors: 0, lintels: 0, thresholds: 0, walls: { edge: 0, partition: 0 }, walkers: 0, sampled: 0, labels: {}, beside: {}, runs: {}, doorSpans: 0, restroomDoors: 0, birds: 0, rings: 0, deskRows: 0, cabs: 0, cabSamples: 0, cabShown: { shown: 0, hidden: 0 }, offCabSamples: 0, screens: 0 };
 const WORLD_MEMBERS = ['band', 'daylight', 'desks', 'doors', 'effects', 'extent', 'labels', 'pieces', 'planes', 'restroom_doors', 'rugs', 'slab', 'walkers', 'walls'];
-const LABEL_ORDER = ['name', 'status', 'chip', 'facts', 'bubble', 'prop'];
+/** The labels one desk may carry, in their one order, at most one of each: a prop's kind is its drawing's name, every level of the in-tray one kind. */
+const LABEL_ORDER = ['name', 'status', 'chip', 'facts', 'bubble', 'pennant', 'padlock', 'in-tray'];
 /** The labels that stand beside their sitter, on the viewer's right, rather than centred on their desk, each with the
  *  corner of its box it stands on its point by: the status hangs from the point, the bubble stands on it. */
 const BESIDE = ['status', 'bubble'];
@@ -502,9 +503,8 @@ for (const { run, i, scene } of scenes) {
 
         // ── the labels: the painter's strings, in the one order, at the 2-D offset above the foot ──
         const own = world.labels.filter((l) => l.key === d.key);
-        const order = own.map((l) => l.kind);
-        // one of each kind but the props, which are as many as the desk stands
-        const want = LABEL_ORDER.flatMap((kind) => order.filter((k) => k === kind).slice(0, kind === 'prop' ? undefined : 1));
+        const order = own.map((l) => (l.kind === 'prop' ? l.prop.replace(/^tray-.*/, 'in-tray') : l.kind));
+        const want = LABEL_ORDER.filter((kind) => order.includes(kind));
 
         if (JSON.stringify(order) !== JSON.stringify(want)) {
             legs.labels.push(`${at} ${d.key}'s labels are [${order.join(', ')}] — not in the order ${LABEL_ORDER.join(', ')}`);

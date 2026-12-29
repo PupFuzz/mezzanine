@@ -753,7 +753,7 @@ over `SCALE` plus a line, and, being screen-space, facing the camera from every 
 standing on the same point — `FLOOR.md` § 12's *3-D thought plaques*), a **state chip**, the **facts card** (the plated facts the painter draws:
 label, currency, lag, gauge, badges, flag, quiet age — the same strings `desk-render.js` decides, the same
 `.visually-hidden` rule for culled ones), and the **bubble** (what the agent is working on, `task-bubble.js`'s lines), each at
-§ 3.1's `anchor3d` height (the bubble beside its sitter, over the status); **within one desk the labels' order is fixed — name, status, chip, facts, bubble — and
+§ 3.1's `anchor3d` height (the bubble beside its sitter, over the status); **within one desk the labels' order is fixed — name, status, chip, facts, bubble, then the desk's props (`FLOOR.md` § 5.1: the pennant, the padlock, the in-tray) — and
 the desks are in `readingOrder()`**, so the container's document order is that sequence per desk in that desk
 order, the status label second so a screen reader hears the desk's state right after its name; per floor the **notices** and the **overflow strip** as a flowed list under the stage (a
 strip is a list of desks without a slot; in 3-D they stand on a bench past the floor's front edge, as the 2-D strip
@@ -944,7 +944,7 @@ recorded on the card*.
    route kind → the 2-D form written at the first paint; `seatSegment()` ignoring it → the seat read as `3d`); the
    polar angle within 0.5° of 50° (as built `HOME_POLAR`, 36°) at entry and after *Fit* (plant: the entry set by azimuth and distance alone → the
    library's default polar); the CSS2D container's children in `readingOrder()` — per desk name, status, chip,
-   facts, bubble — after three renders **and after a late-arriving desk** (a `seat.delta` admitting a seat after the
+   facts, bubble, then its props, at most one of each — after three renders **and after a late-arriving desk** (a `seat.delta` admitting a seat after the
    first render; plant: the late label appended instead of inserted → out of order); one element per label and the
    name a link; **the status label reads the same text from the front and from behind the desk** (the camera rotated
    180° about the desk: the element's `textContent` and its on-screen box unchanged in size — what *faces the camera*

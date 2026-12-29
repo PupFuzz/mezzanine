@@ -12767,7 +12767,8 @@ the world half's own test.*
   above the chord between them and halfway across; it is drawn nothing after its last part, and under reduced motion it
   is the still envelope at its end for the moving form's duration.
 - **GREEN — the labels are the painter's strings:** per desk the labels in the one order — name, status, chip, facts,
-  bubble — each the text of the element the painter draws for it, the facts card the painter's plated facts in its
+  bubble, then what the desk stands: the pennant, the padlock, the in-tray — at most one of each, whatever the in-tray's
+  level; each of the first five the text of the element the painter draws for it, the facts card the painter's plated facts in its
   order; the name, the chip and the facts centred at the desk's depth and each at the height its element's centre is
   drawn above the desk's foot (its sitter's feet, or the desk's foot line with nobody in it) — 0 for one drawn at or
   below the foot; **every desk with a monitor carries one `status` label whose text is the monitor's own screen text,
