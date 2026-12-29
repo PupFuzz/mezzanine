@@ -78,7 +78,13 @@ class TheFloorIsTheScenesThirdRendererTest extends TestCase
 
     public function test_green_the_world_is_the_scene_lifted(): void
     {
-        $this->assertSame([], $this->defects($this->world()));
+        $world = $this->world();
+
+        $this->assertSame([], $this->defects($world));
+
+        foreach (['desk', 'placeholder'] as $on) {
+            $this->assertEqualsCanonicalizing(['pennant', 'padlock', 'in-tray'], array_keys($world['printed']['props'][$on]), "the scenes stand no such prop at a {$on}");
+        }
     }
 
     /**
@@ -177,7 +183,15 @@ class TheFloorIsTheScenesThirdRendererTest extends TestCase
             'an in-tray labelled twice' => ['../floor/floor-world.js',
                 "for (const e of of('prop')) {", "for (const e of [...of('prop'), ...of('prop').slice(-1)]) {", 'labels', false],
             'an in-tray hung at the monitor\'s height, not stood on the floor' => ['../floor/floor-world.js',
-                'const onFloor = e.y + e.h >= plan.y + plan.h;', 'const onFloor = false;', 'labels', false],
+                "const onFloor = e.member === 'in_tray';", 'const onFloor = false;', 'labels', false],
+            'a prop read as on the floor by comparing its foot with its desk\'s, two sums' => ['../floor/floor-world.js',
+                "const onFloor = e.member === 'in_tray';", 'const onFloor = e.y + e.h >= plan.y + plan.h;', 'labels', false],
+            'a pennant and a padlock hung by their left edge' => ['../floor/floor-world.js',
+                'pin: onFloor ? PIN.foot : PIN.centre }', 'pin: onFloor ? PIN.foot : { x: 0, y: 0.5 } }', 'labels', false],
+            'a prop hung by its left edge at a placeholder desk alone' => ['../floor/floor-world.js',
+                'pin: onFloor ? PIN.foot : PIN.centre }', 'pin: { ...(onFloor ? PIN.foot : PIN.centre), ...(d.placeholder ? { x: 0 } : {}) } }', 'labels', false],
+            'a prop stood on the floor at a placeholder desk alone' => ['../floor/floor-world.js',
+                'height: onFloor ? 0 : MONITOR_TOP / SCALE, beside: null, pin: onFloor', 'height: onFloor || d.placeholder ? 0 : MONITOR_TOP / SCALE, beside: null, pin: onFloor', 'labels', false],
             'a couch not turned to its desk\'s seat facing' => ['../floor/floor-world.js',
                 '            d: plan.h / UNIT,
             turn,', '            d: plan.h / UNIT,
@@ -383,8 +397,34 @@ class TheFloorIsTheScenesThirdRendererTest extends TestCase
 
         // no run holds a desk stuck on its account, whose padlock stands inside the desk where the pennant stands past it
         $scenes[] = ['run' => 'stuck on the account', 'i' => 0, 'walking' => false, 'scene' => $this->stuckScene($dir)];
+        // and none draws every desk as its placeholder, or stands one at a height that is no whole pixel
+        $scenes[] = ['run' => 'waiting, no furniture', 'i' => 0, 'walking' => false, 'scene' => $this->sceneOf('scene_default_theme_fails', $dir)];
+        $scenes[] = ['run' => 'stuck on the account, no furniture', 'i' => 0, 'walking' => false, 'scene' => $this->stuckScene($dir, ['theme:studio'])];
+        $scenes[] = ['run' => 'a desk at a fractional y', 'i' => 0, 'walking' => false, 'scene' => $this->fractionalScene($dir)];
 
         return self::$scenes[$tree] = $scenes;
+    }
+
+    /**
+     * The shipped default's first desk alone, stood at y 240.007 as `placeDesk()` stands one — each of its heights the y and
+     * the height's offset in the box — where the desk's foot and its in-tray's, equal on paper, are sums that differ in
+     * floating point (the plant that compares the two reds on it).
+     *
+     * @return array<string, mixed>
+     */
+    private function fractionalScene(?string $dir): array
+    {
+        $scene = $this->sceneOf('scene_default', $dir);
+        $desk = $scene['desks'][0];
+        $from = $desk['box']['y'];
+
+        array_walk_recursive($desk, static function (mixed &$value, int|string $key) use ($from): void {
+            if (in_array($key, ['y', 'depth_y', 'anchor_y', 'bubble_bottom'], true)) {
+                $value = 240.007 + ($value - $from);
+            }
+        });
+
+        return [...$scene, 'desks' => [[...$desk, 'seat_facing' => $scene['desks'][0]['seat_facing']]], 'rugs' => []];
     }
 
     /**

@@ -8,6 +8,8 @@
  * - `props` and `elements`: the layout's prop elements, and all of them;
  * - `two_d`: the frames the 2-D painter's `<image>` showed, one a tick, as indices into the prop's drawing (`null`: no image);
  * - `three_d`: the frames the 3-D label showed at each quarter second, and the wait it asked for each time;
+ * - `light`: the treatment each floor draws that prop under — `two_d` the painter's own rule for its desk's group, `three_d` what the
+ *   label's element carries, written over a held label whose desk stood in another lighting before;
  * - `failed`: every asset each floor reported, by floor.
  *
  * ⚠ WHAT IT DOES NOT SEE: the pictures themselves, and where the label lands on the screen.
@@ -65,6 +67,18 @@ async function placed(over, facts, options, { away = false, placeholder = false 
 /** Every image a painted tree holds, by its class. */
 const images = (node, cls) => [...(node.name === 'image' && node.getAttribute('class') === cls ? [node] : []), ...node.children.flatMap((c) => images(c, cls))];
 
+/** What the painter's style sheet says of the class its desk group wears: `{ opacity, filter }`, `''` for one it leaves alone. */
+function treatment(node) {
+    const all = (n) => [n, ...n.children.flatMap(all)];
+    const nodes = all(node);
+    const group = nodes.find((n) => n.name === 'g' && /(^| )desk( |$)/.test(n.getAttribute('class') ?? ''));
+    const css = nodes.filter((n) => n.name === 'style').map((n) => n.textContent).join('');
+    const rule = new RegExp(`\\.${/lighting-[a-z]+/.exec(group.getAttribute('class'))[0]}\\{([^}]*)\\}`).exec(css)?.[1] ?? '';
+    const of = (property) => new RegExp(`(?:^|;)${property}:([^;]+)`).exec(rule)?.[1] ?? '';
+
+    return { opacity: of('opacity'), filter: of('filter') };
+}
+
 /** The frame of the desk's own prop an image shows, read off the document in its URI. */
 const shown = (desk, uri) => drawings[desk.elements.find((e) => e.kind === 'prop').prop].indexOf(decodeURIComponent(String(uri).replace(/^data:image\/svg\+xml[^,]*,/, '')));
 
@@ -77,36 +91,42 @@ function painted(desk, tree, failed) {
     createPainter({ ...tree, themes: {}, failed: (ids) => failed.push(...ids), select() {} }).paint(scene, { bounds: null });
 
     const [image] = images(host, 'prop');
-
-    return Array.from({ length: TICKS }, (_, i) => {
+    const light = treatment(host);
+    const frames = Array.from({ length: TICKS }, (_, i) => {
         if (i > 0) {
             tick?.();
         }
 
         return image === undefined ? null : shown(desk, image.getAttribute('href'));
     });
+
+    return { frames, light };
 }
 
 function labelled(desk, tree, failed) {
     const container = new Element('div');
     const labels = floorLabels(container, new Group(), { select() {}, link: () => '', focused() {}, ride() {}, failed: (ids) => failed.push(...ids) }, tree);
-
-    labels.sync({
+    const sync = (lighting) => labels.sync({
         slab: floorSlab({ x: 0, y: 160, w: 1200, h: 900 }),
         band: null,
-        desks: [{ key: desk.key, seat_id: desk.seat_id, slab: { left: -1, right: 1, back: 0, front: 1, top: 0.75 } }],
+        desks: [{ key: desk.key, seat_id: desk.seat_id, lighting, slab: { left: -1, right: 1, back: 0, front: 1, top: 0.75 } }],
         effects: [],
         labels: desk.elements.filter((e) => e.kind === 'prop').map(({ prop, asset, animation }) => ({
             key: desk.key, kind: 'prop', prop, asset, animation, anchor: { x: 0, depth: 0, height: 0, beside: null, pin: PIN.centre },
         })),
     });
 
-    return Array.from({ length: TICKS }, (_, i) => {
+    sync(desk.lighting === 'dark' ? 'desaturated' : 'dark');
+    sync(desk.lighting);
+
+    const element = container.children.find((e) => e.dataset.kind === 'prop');
+    const frames = Array.from({ length: TICKS }, (_, i) => {
         const wait = labels.step(i * 250 + 10);
-        const element = container.children.find((e) => e.dataset.kind === 'prop');
 
         return { frame: element === undefined || element.childElementCount === 0 ? null : shown(desk, element.children[Number(element.dataset.frame)].src), wait, hidden: element?.getAttribute('aria-hidden') ?? null };
     });
+
+    return { frames, light: element === undefined ? null : { opacity: element.style.opacity, filter: element.style.filter } };
 }
 
 const loaded = { characters, props };
@@ -147,6 +167,9 @@ const CASES = {
     'tray, away': [{ ...work, ...at(97) }, {}, {}, { away: true }, loaded],
     'tray, reduced': [{ ...work, ...at(97) }, {}, { reduce: true }, {}, loaded],
     'tray, lagged': [{ ...work, ...at(97), badges: ['fold_lag'] }, {}, {}, {}, loaded],
+    'tray, catching up': [{ ...work, ...at(97), render_state: 'catching_up', link_state: 'catching_up' }, {}, {}, {}, loaded],
+    'tray, stale': [{ ...work, ...at(97), render_state: 'stale', link_state: 'stale' }, {}, {}, {}, loaded],
+    'tray, offline': [{ ...work, ...at(97), render_state: 'offline', link_state: 'offline' }, {}, {}, {}, loaded],
     'tray, no furniture': [{ ...work, ...at(97) }, {}, {}, { placeholder: true }, loaded],
     'tray, no characters': [{ ...work, ...at(97) }, {}, {}, {}, { characters: null, props }],
     'tray, no drawings': [{ ...work, ...at(97) }, {}, {}, {}, { characters, props: null }],
@@ -158,12 +181,15 @@ const cases = {};
 for (const [name, [over, facts, options, place, tree]] of Object.entries(CASES)) {
     const desk = await placed(over, facts, options, place);
     const failed = { two_d: [], three_d: [] };
+    const twoD = painted(desk, tree, failed.two_d);
+    const threeD = labelled(desk, tree, failed.three_d);
 
     cases[name] = {
         props: desk.elements.filter((e) => e.kind === 'prop'),
         elements: desk.elements,
-        two_d: painted(desk, tree, failed.two_d),
-        three_d: labelled(desk, tree, failed.three_d),
+        two_d: twoD.frames,
+        three_d: threeD.frames,
+        light: { two_d: twoD.light, three_d: threeD.light },
         failed,
     };
 }

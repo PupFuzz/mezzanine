@@ -1618,8 +1618,9 @@ ratio's cap, and red under a second plant, the light never tinted for the phase.
   `lighting-*` classes are written from (`desk/desk-poses.js`'s `LIGHTING`); a walker is in full light, as the 2-D
   floor draws it outside its desk's group. A faded desk (`dimmed`, `dark`) is mixed `fade` of the way from the floor's
   boards as an up-facing face shows them (`look.js`'s `boardsShown()`) — the 2-D desk's opacity over its floor, opaque
-  in 3-D — so an offline desk reads quiet and switched off; multiplying it by `fade` drew it near-black (card#15107). **Open:** the desk's labels (DOM, § 3.9) stay at full light, where the 2-D
-  desk group dims its chip and facts with the rest.
+  in 3-D — so an offline desk reads quiet and switched off; multiplying it by `fade` drew it near-black (card#15107). What the desk stands
+  because of its seat (a prop label, § 3.9) takes the same figures as its element's opacity and `saturate()`. **Open:** the
+  desk's labels that hold words stay at full light, where the 2-D desk group dims its chip and facts with the rest.
 
 **The next passes, ranked, one line each — the operator's to choose:**
 

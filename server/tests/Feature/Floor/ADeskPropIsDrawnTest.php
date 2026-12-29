@@ -257,6 +257,38 @@ class ADeskPropIsDrawnTest extends TestCase
         $this->assertSame([], $this->trayDefects($this->read()));
     }
 
+    /** @return list<string> every way a prop on the 3-D floor is lit otherwise than the desk it stands at is on the 2-D one */
+    private function lightDefects(array $read): array
+    {
+        $defects = [];
+
+        foreach ($read['cases'] as $case => $c) {
+            if ($c['props'] !== [] && $c['light']['two_d'] !== $c['light']['three_d']) {
+                $defects[] = "[{$case}] the 3-D prop is drawn under ".json_encode($c['light']['three_d']).', its desk on the 2-D floor under '.json_encode($c['light']['two_d']);
+            }
+        }
+
+        return $defects;
+    }
+
+    /** § 7.3: a desk that is not live is faded or desaturated with everything it stands, on both floors. */
+    public function test_green_a_prop_is_lit_as_its_desk_is(): void
+    {
+        $read = $this->read();
+
+        $this->assertSame([], $this->lightDefects($read));
+
+        foreach ([
+            'context at 95' => ['opacity' => '', 'filter' => ''],
+            'tray, catching up' => ['opacity' => '', 'filter' => 'saturate(0.3)'],
+            'tray, stale' => ['opacity' => '0.72', 'filter' => ''],
+            'tray, offline' => ['opacity' => '0.45', 'filter' => ''],
+        ] as $case => $light) {
+            $this->assertSame(['tray-full'], array_column($read['cases'][$case]['props'], 'prop'), $case);
+            $this->assertSame($light, $read['cases'][$case]['light']['three_d'], $case);
+        }
+    }
+
     public function test_green_the_in_tray_meets_nothing_else_at_its_desk(): void
     {
         $this->assertSame([], $this->overlapDefects($this->read(), self::FULL, self::BEHIND_TRAY));
@@ -378,6 +410,20 @@ class ADeskPropIsDrawnTest extends TestCase
             'one prop a desk' => ['../floor/desk-layout.js', 'if (desk.in_tray !== null) {', 'if (desk.in_tray !== null && !desk.asking) {', '[tray beside a pennant]'],
         ] as $name => [$file, $from, $to, $caught]) {
             $this->assertStringContainsString($caught, implode("\n", $this->trayDefects($this->read($this->mutatedModules([$file, $from, $to])))), $name);
+        }
+    }
+
+    public function test_red_a_3d_in_tray_in_full_colour_at_a_dark_desk(): void
+    {
+        $labels = '../floor3d/floor-labels.js';
+
+        foreach ([
+            'no lighting' => ['light(entry.element, desk.lighting);', '', '[tray, stale]'],
+            'no fade' => ["style.opacity = fade === 1 ? '' : String(fade);", '', '[tray, offline]'],
+            'no desaturation' => ["style.filter = saturation === 1 ? '' : `saturate(\${saturation})`;", '', '[tray, catching up]'],
+            'a desk that comes back left dark' => ["style.opacity = fade === 1 ? '' : String(fade);", 'if (fade !== 1) style.opacity = String(fade);', '[context at 95]'],
+        ] as $name => [$from, $to, $caught]) {
+            $this->assertStringContainsString($caught, implode("\n", $this->lightDefects($this->read($this->mutatedModules([$labels, $from, $to])))), $name);
         }
     }
 
