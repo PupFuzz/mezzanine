@@ -8,8 +8,11 @@ namespace App\Stats;
  */
 final class StatsRefused extends \RuntimeException
 {
-    /** @param  bool  $longerStep  whether the range is too long, or too old, for its step alone */
-    public function __construct(string $message, public readonly bool $longerStep = false)
+    /**
+     * @param  bool  $longerStep  whether the range is too long, or too old, for its step alone
+     * @param  bool  $everyAgent  whether it is the choice of agents that is refused, and every agent would be answered
+     */
+    public function __construct(string $message, public readonly bool $longerStep = false, public readonly bool $everyAgent = false)
     {
         parent::__construct($message);
     }

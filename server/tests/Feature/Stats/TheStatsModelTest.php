@@ -123,8 +123,11 @@ class TheStatsModelTest extends TestCase
 
         $this->assertSame(['00:55 – 01:00', '01:05 – 01:10 GMT+1', '01:55 GMT+1 – 01:00 UTC', '01:05 – 01:10 UTC', '01:55 – 02:00', '02:00 – 02:05'], $when('Europe/London', $london));
         $this->assertSame(['01:35 – 01:40 GMT+11', '01:35 – 01:40 GMT+10:30'], $when('Australia/Lord_Howe', ['04-04T14:35', '04-04T15:05']), 'where the clocks go back by half an hour');
+        $troll = ['10-24T23:00', '10-25T02:50'];
+        $this->assertSame(['01:00 – 01:05 GMT+2', '02:50 – 02:55 UTC'], $when('Antarctica/Troll', $troll), 'and by two hours');
+        $this->assertNotSame($when('Antarctica/Troll', $troll), $when('Antarctica/Troll', $troll, $this->mutatedModules(['stats-model.js', 'Math.abs(start - change) <= NEAR', 'Math.abs(start - change) < NEAR'])), 'CONTROL: the first row of the time read twice went unseen');
         $this->assertSame(['02:05 – 02:10'], $when('Europe/London', ['03-29T01:05']), 'the hour a spring night skips is nowhere twice');
-        $this->assertCount(5, array_unique($when('Europe/London', $london, $this->mutatedModules(['stats-model.js', 'readsTwice(start, end, zone)', 'false']))), 'CONTROL: two rows with the same words went unseen');
+        $this->assertCount(5, array_unique($when('Europe/London', $london, $this->mutatedModules(['stats-model.js', '&& readsTwice(start, end, zone)', '&& false']))), 'CONTROL: two rows with the same words went unseen');
 
         $this->assertSame('Agents and helpers, Sun 25 Oct, 01:55 GMT+1 — Sun 25 Oct, 01:05 UTC, 5 min steps', $chart('Europe/London', ['10-25T00:55', '10-25T01:00'])['name'], 'and a chart that runs over the change does not end before it begins');
     }
