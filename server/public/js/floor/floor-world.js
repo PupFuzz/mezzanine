@@ -377,6 +377,25 @@ export function walkerAt(slab, walker, tMs) {
     return Object.freeze({ ...w, y: w.y + lift, where: p.where, step, shown });
 }
 
+/** How far back a walker's heading looks for where it came from, ms. */
+const STRIDE_MS = 60;
+
+/**
+ * THE WAY A WALKER FACES `tMs` into its effect: its turn about `y`, along the way it is moving; on a `stand` leg it walked
+ * to, the way it was walking as it got there. `null` where neither says — a stand no walk led to, a ride, the first
+ * instant of a walk — and the body keeps the turn it has.
+ */
+export function headingAt(slab, walker, tMs) {
+    const legs = walker.effect.legs;
+    const k = pointAt(walker.effect, tMs).leg;
+    const walkedTo = legs[k].kind === 'stand' && legs[k - 1]?.kind === 'walk';
+    const at = walkedTo ? legs[k].start * walker.effect.frame_interval_ms : tMs;
+    const p = walkerAt(slab, walker, at);
+    const q = walkerAt(slab, walker, Math.max(0, at - STRIDE_MS));
+
+    return p.x === q.x && p.z === q.z ? null : turnOf({ x: p.x - q.x, y: p.z - q.z });
+}
+
 /** The key a walker is drawn under: an intern's (A10), a break's walker's (A25, A26), or its seat's (A1, A2). */
 function walkerKey(fx) {
     return fx.intern_key ?? fx.walker_key ?? keyOf(fx);

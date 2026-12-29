@@ -12,7 +12,7 @@
 // ⛔ Every entry point returns standalone SVG DOCUMENTS. The painter turns each into a
 // SVG `data:` URI (UTF-8, encodeURIComponent) — this tree carries no URI, and no text naming one.
 
-import { EXPRESSIONS, INTERN_LOOP, SLEEP_LOOP, crestOfKey, headClearOfKey, expressionOf, frameDocument, markerLevel, sleepDocument } from './creatures.js';
+import { EXPRESSIONS, GAZES, INTERN_LOOP, SLEEP_LOOP, crestOfKey, headClearOfKey, expressionOf, frameDocument, markerLevel, sleepDocument } from './creatures.js';
 import { draw, seatKey } from './seed.js';
 
 export { seatKey, fnv1a32, draw } from './seed.js';
@@ -22,7 +22,7 @@ export { BONES, BONE_PARENT, POSES, SEATED, CLIPS, bodyParts, chibiParts } from 
 export {
   SPECIES, SPECIES_KEYS, SPECIES_FIELD, WITHHELD, EYES, MOUTHS, BLUSH, BROWS, SIZES, STOUT, TILTS, ACCENTS, GREENS,
   RIM, RIM_W, FOOT, SEAT_RECT, SEAT_VIEWBOX, CHIBI_STOOL, CHIBI_VIEWBOX, CHIBI_HEAD_SHARE, speciesOf, recipe, describe, chibiGeometry, frameDocument,
-  EYE_K, BROW_K, MOUTH_K, EXPRESSIONS, expressionOf,
+  EYE_K, BROW_K, MOUTH_K, EXPRESSIONS, expressionOf, GAZES,
   SLEEP_LOOP, SLEEP_ZS, Z_LARGE, Z_A0, Z_A1, Z_RATIO, Z_T0, Z_GAP, Z_TOP, Z_GLOW, Z_HALO, Z_HALO_OPACITY,
   CREST_TOP, STAND_TOP, FACE_TOP, standEntry, crestOfKey, headClearOfKey, MARKER_WEIGHT, MARKER_SPREAD, zLevels, markerLevel, zStand, zLargeFor, sleepDocument,
   faceBox, faceBoxOf, faceDocument, lidDocument, paintDocument, toneOf,
@@ -71,6 +71,21 @@ export function walkFrames(seatId, species) {
  */
 export function chibiFrame(internKey, species) {
   return frameDocument(seatKey(internKey), { chibi: true, species });
+}
+
+/** The gaze (0 .. `GAZES` − 1) nearest the step `{x, y}`, `y` down the screen — what `gazeFrame()` turns the eyes to. */
+export function gazeToward({ x, y }) {
+  return (Math.round((Math.atan2(y, x) * GAZES) / (2 * Math.PI)) + GAZES) % GAZES;
+}
+
+/**
+ * THE STANDING FRAME WITH ITS EYES TURNED — `standingFrame()`, or `chibiFrame()` for `chibi`, looking the way `gaze` names:
+ * the one part of a front-facing drawing that can turn to somebody beside it (FLOOR.md § 6.6 item 4's *The chat*).
+ * @param {string} id the seat id, or the intern key for `chibi` @param {string|undefined} species @param {number} gaze
+ * @param {boolean} chibi @returns {string} an SVG document
+ */
+export function gazeFrame(id, species, gaze, chibi) {
+  return frameDocument(seatKey(id), { species, gaze, chibi });
 }
 
 /**

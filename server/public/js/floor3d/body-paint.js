@@ -14,7 +14,8 @@
  *
  * ⛔ THE MARKS OVER A BODY ARE LABELS (plan § 3.5's A6, A7, A9 rows; § 3.9): the sleeper's three z's and a state marker,
  * each lit as the 2-D pulse lights it (`data-level` 0–3, the character tree's `zLevels()` and `markerLevel()`), and a
- * walker's thought bubble (A25's food thought, A26's restroom line, and on its walk home its return line), positioned
+ * walker's thought bubble (A25's food thought, A26's restroom line, and on its walk home its return line) or, while it
+ * chats at the snack tables, its speech mark, positioned
  * by the marks' own `CSS2DRenderer` over the canvas — DOM, so they cost no draw call — in the marks layer, apart from the
  * desks' reading-ordered labels.
  *
@@ -41,13 +42,19 @@ import { createCreature } from './creature-paint.js';
 import { seatFit } from './seat-fit.js';
 import { heldAt, inFlightAt, walkAt } from './clip-clock.js';
 import { onTerm } from './terms.js';
-import { walkerAt } from '../floor/floor-world.js';
+import { headingAt, turnOf, walkerAt } from '../floor/floor-world.js';
+import { chatAt } from '../floor/snack-act.js';
 import { thoughtAt } from '../floor/trips.js';
 
 /** Where a body's marks float: this share of its height above its feet (over the head, clear of a raised hand). */
 const MARK_RISE = 1.08;
 /** Where a walker's thought bubble floats: this share of its height above its feet. */
 const THOUGHT_RISE = 1.45;
+/**
+ * Where a chatting walker's speech mark stands: its foot at this share of the creature's own crown. Two chatting walkers
+ * stand a body apart, so a mark floated clear of the tallest creature is drawn over the partner behind it.
+ */
+const CHAT_RISE = 1.06;
 
 /**
  * The bodies.
@@ -66,7 +73,7 @@ export function floorBodies({ document, creatures, wake, art, failed, now: clock
     let world = null;
     let paintedAt = 0;
     /**
-     * key → `{ creature | null, spec, dead, mark, thought, read, fit }` — `read` the clock's last answer, for `inspect()`;
+     * key → `{ creature | null, spec, dead, mark, thought, chat, read, fit }` — `read` the clock's last answer, for `inspect()`;
      * `fit` a sitter's seat on its chair (`seatFit()`), or `null`
      */
     const bodies = new Map();
@@ -142,7 +149,7 @@ export function floorBodies({ document, creatures, wake, art, failed, now: clock
 
         for (const [key, spec] of wanted) {
             if (!bodies.has(key)) {
-                const b = { creature: null, spec, dead: false, mark: null, thought: null, read: null, fit: null };
+                const b = { creature: null, spec, dead: false, mark: null, thought: null, chat: null, read: null, fit: null };
 
                 bodies.set(key, b);
 
@@ -216,6 +223,7 @@ export function floorBodies({ document, creatures, wake, art, failed, now: clock
     const unmark = (b) => {
         b.mark = drop(b.mark);
         b.thought = drop(b.thought);
+        b.chat = drop(b.chat);
     };
 
     /** The body's marks at the clock's answer: the z's or the marker over its head, lit as the pulse says, or none. */
@@ -280,6 +288,27 @@ export function floorBodies({ document, creatures, wake, art, failed, now: clock
         b.thought.object.visible = b.creature?.mesh.visible ?? false;
     };
 
+    /** A chatting walker's speech mark over its head at `p` while it speaks (`chatAt()`'s answer), or none. */
+    const speakBody = (b, p, chat) => {
+        if (chat?.speaking !== true || p === null) {
+            b.chat = drop(b.chat);
+
+            return;
+        }
+
+        if (b.chat === null) {
+            b.chat = markOf('floor3d-chat', true);
+            b.chat.object.center.set(0.5, 1);
+            b.chat.element.dataset.key = b.spec.key;
+            b.chat.element.dataset.kind = 'chat';
+            b.chat.element.replaceChildren(...[0, 1, 2].map(() => document.createElement('span')));
+        }
+
+        const { top, size, tall } = b.creature.parts;
+
+        b.chat.object.position.set(p.x, p.y + b.spec.h * ((top * size) / tall) * CHAT_RISE, p.z);
+    };
+
     /**
      * An intern's laptop `since` the paint: an A24 fade in flight from its start opacity to its end, a step a frame, else
      * the stool's activity (`laptop`) — with the ms to its next step while it fades (`null` once it has ended).
@@ -321,10 +350,10 @@ export function floorBodies({ document, creatures, wake, art, failed, now: clock
     };
 
     /**
-     * One body at `now` (plan § 3.5's clock): a walker at its route's point, turned along its leg, stepping its walk on a
-     * walk leg and standing on every other; a seated body at its place in its held form `since` the paint. Answers when
-     * it next needs a frame: `0` every display frame (a walker in flight), a delay in ms (a held loop's or a laptop
-     * fade's next step), or `null` (still).
+     * One body at `now` (plan § 3.5's clock): a walker at its route's point, turned the way it walks or walked in
+     * (`headingAt()`) or, while it chats, to its partner, stepping its walk on a walk leg and standing on every other; a
+     * seated body at its place in its held form `since` the paint. Answers when it next needs a frame: `0` every display
+     * frame (a walker in flight), a delay in ms (a held loop's or a laptop fade's next step), or `null` (still).
      */
     const place = (b, now) => {
         const c = b.creature;
@@ -343,8 +372,8 @@ export function floorBodies({ document, creatures, wake, art, failed, now: clock
             const span = Math.max(...fx.legs.map((l) => l.start + l.frames)) * fx.frame_interval_ms;
             const { t, running } = inFlightAt(fx, span, since);
             const p = walkerAt(world.slab, s.walker, Math.min(t, span));
-            const q = walkerAt(world.slab, s.walker, Math.max(0, Math.min(t, span) - 60));
             const { pose, leg, item } = walkAt(characters, fx, t, running);
+            const chat = running ? chatAt(fx, t) : null;
 
             c.mesh.visible = p !== null && p.shown;
 
@@ -355,8 +384,10 @@ export function floorBodies({ document, creatures, wake, art, failed, now: clock
 
                 if (p.step) {
                     c.mesh.rotation.y = s.walker.seat.turn;
-                } else if (q !== null && (p.x !== q.x || p.z !== q.z)) {
-                    c.mesh.rotation.y = Math.atan2(p.x - q.x, p.z - q.z);
+                } else if (chat !== null) {
+                    c.mesh.rotation.y = turnOf(chat.toward);
+                } else {
+                    c.mesh.rotation.y = headingAt(world.slab, s.walker, Math.min(t, span)) ?? c.mesh.rotation.y;
                 }
             }
 
@@ -370,6 +401,7 @@ export function floorBodies({ document, creatures, wake, art, failed, now: clock
 
             b.mark = drop(b.mark);
             thinkBody(b, p, Math.min(t, span));
+            speakBody(b, p, chat);
             b.read = { key: s.key, kind: 'walker', desk: s.desk, light: c.lit(), animation_id: fx.animation_id, t, where: p?.where ?? null, at: p === null ? null : { x: p.x, y: p.y, z: p.z }, shown: c.mesh.visible, pose, leg, item: c.holding(), frame: running ? Math.floor(t / fx.frame_interval_ms) : null, now };
 
             return running ? 0 : null;
@@ -393,6 +425,7 @@ export function floorBodies({ document, creatures, wake, art, failed, now: clock
 
         markBody(b, state);
         b.thought = drop(b.thought);
+        b.chat = drop(b.chat);
         b.read = { key: s.key, kind: 'held', desk: s.desk, light: c.lit(), animation_id: s.held?.animation_id ?? null, motion: s.held?.motion === true, t: state.frame === null ? null : since, pose: state.pose, blink: state.blink, frame: state.frame, marks: state.marks, seat: b.fit === null ? null : { lean: b.fit.sleep.lean, pitch: b.fit.sleep.pitch }, now };
 
         const waits = [state.next, laptop?.next ?? null].filter((n) => n !== null);
