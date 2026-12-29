@@ -228,10 +228,10 @@ final class Sweep
         $this->orphanCloses($seatRef, $nowSql);                  // JOB 2
         $this->compactionCeilings($seatRef, $nowMs);             // JOB 4 (JOB 3 is retired)
 
-        // The `api_error_type` a connected client holds, read before JOB 5 clears the stall it is read
-        // from. `$state` still names the client's activity: a stall outranks an open call (§ 4.3), so
-        // JOB 2 cannot have moved the seat into or out of `stalled`.
-        $apiErrorType = SeatFacts::apiErrorType($seatRef, (string) $state->activity_state);
+        // The stall a connected client holds, read before JOB 5 clears it. `$state` still names the client's
+        // activity: a stall outranks an open call (§ 4.3), so JOB 2 cannot have moved the seat into or out
+        // of `stalled`.
+        $stall = SeatFacts::stall($seatRef, (string) $state->activity_state);
 
         if (in_array($link, ['stale', 'offline'], true)) {
             $this->leavingLive($seatRef, $nowSql);               // JOB 5
@@ -246,16 +246,20 @@ final class Sweep
         // version-bearing field moved. `staleness_sweep` is § 4.5's cause value for both the
         // render itself and the leaving-live writes: "one rule, one cause value".
         //
-        // THE FINGERPRINT IS SAMPLED HERE, WITH JOB 5's ONE MEMBER CARRIED OVER FROM ABOVE IT. Jobs 2 and
+        // THE FINGERPRINT IS SAMPLED HERE, WITH JOB 5's TWO MEMBERS CARRIED OVER FROM ABOVE IT. Jobs 2 and
         // 6 sample before their own writes and settle them, so what is read here is what the client
         // holds, except for JOB 5's: it settles through this recompute, so its clear is already in the
-        // store and `api_error_type` would read the same on both sides and never reach the patch.
+        // store and the stall would read the same on both sides and never reach the patch.
         //
         // Sampling the whole fingerprint above JOB 5 instead would be wrong: JOB 6 settles in between
         // and moves `render_state`, so this recompute would record that render change a second time.
         $this->recompute->forSeat(
             $seatRef,
-            [...SeatFacts::versionBearing($seatRef), 'api_error_type' => $apiErrorType],
+            [
+                ...SeatFacts::versionBearing($seatRef),
+                'api_error_type' => $stall?->api_error_type,
+                'stalled_since' => $stall?->stalled_since,
+            ],
             'staleness_sweep',
             ['job' => 'sweep', 'link_state' => $link],
         );
@@ -476,8 +480,8 @@ final class Sweep
         // ⛔ SAMPLED BEFORE THE CLOSES BELOW — card #7837, the same defect `orphanCloses()` above
         // carries and with a wider population, because this job closes EVERY open call and EVERY
         // open session. Sampled afterwards, `subagents` / `subagents_open` (read from `calls`) and
-        // `api_error_type` (read from a `stalled_since IS NOT NULL AND ended_at IS NULL` session)
-        // are already at their post-write values on both sides and never reach the patch.
+        // `api_error_type` and `stalled_since` (read from a `stalled_since IS NOT NULL AND ended_at IS NULL`
+        // session) are already at their post-write values on both sides and never reach the patch.
         $before = SeatFacts::versionBearing($seatRef);
 
         // ⛔ THE TURN AND SESSION CLOSES ARE STAMPED ON THE SEAT'S CLOCK, NEVER ON `$nowSql`

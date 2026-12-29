@@ -31,8 +31,8 @@ const asking = (seat_id, blocked_since = '2026-08-23T14:20:00.000Z') => ({
     seat_id, install_id: 'ops', render_state: 'blocked', blocked_since,
     task: { title: 'SECRET title' }, last_event: { descriptor: 'SECRET command', purpose: 'SECRET purpose' }, activity: { last_received_at: blocked_since },
 });
-const stuck = (seat_id, last_received_at = '2026-08-23T14:20:00.000Z') => ({
-    ...asking(seat_id), render_state: 'stalled', blocked_since: null, api_error_type: 'SECRET error', activity: { last_received_at },
+const stuck = (seat_id, stalled_since = '2026-08-23T14:20:00.000Z', last_received_at = stalled_since) => ({
+    ...asking(seat_id), render_state: 'stalled', blocked_since: null, stalled_since, api_error_type: 'SECRET error', activity: { last_received_at },
 });
 
 /** One browser: its clock, its `localStorage`, its lock and its notifications, shared by its tabs. */
@@ -292,7 +292,7 @@ const CASES = {
         await tab.paint([stuck('bramble')]);
         world.now += 60_000;
         await tab.paint([]);
-        await tab.paint([stuck('bramble')]);
+        await tab.paint([stuck('bramble', '2026-08-23T14:21:00.000Z')]);
 
         return rang(world, tab);
     },
@@ -300,6 +300,16 @@ const CASES = {
         const [world, tab] = await listening();
 
         await tab.paint([stuck('bramble')]);
+        world.now += 60_000;
+        await tab.paint([stuck('bramble', '2026-08-23T14:20:00.000Z', '2026-08-23T14:21:00.000Z')]);
+
+        return rang(world, tab);
+    },
+    'the same seat is stuck again while the page is cut off': async () => {
+        const [world, tab] = await listening();
+
+        await tab.paint([stuck('bramble')]);
+        world.shown[0].close();
         world.now += 60_000;
         await tab.paint([stuck('bramble', '2026-08-23T14:21:00.000Z')]);
 
@@ -342,6 +352,16 @@ const CASES = {
             await one.paint(seats);
             await two.paint(seats);
         }
+
+        return world.texts();
+    },
+    'two tabs, and something moves on a stuck seat between them': async () => {
+        const [world, one] = await listening();
+        const two = world.tab();
+
+        await two.paint([]);
+        await one.paint([stuck('bramble')]);
+        await two.paint([stuck('bramble', '2026-08-23T14:20:00.000Z', '2026-08-23T14:21:00.000Z')]);
 
         return world.texts();
     },

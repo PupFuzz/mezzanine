@@ -135,6 +135,7 @@ trait DrivesTheDrillDownClient
             'activity_state' => 'working',
             'unknown_reason' => null,
             'api_error_type' => null,
+            'stalled_since' => null,
             'blocked_since' => null,
             'action' => [
                 'call_id' => '01K3TA4E5F6G7H8J9K0M1N2P3Q',

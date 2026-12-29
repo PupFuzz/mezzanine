@@ -22,12 +22,12 @@ export const CHIME_INTERVAL_MS = 10_000;
 const NOTES = [[880, 0], [1174.66, 0.16]];
 const NOTE_S = 0.4;
 
-/** One member per seat of `attentionNow().needing`, in its order: what it needs a person for, so a second wait is another member. */
+/** One member per seat of `attentionNow().needing`, in its order: the seat and the start of its wait, so its next wait is another member. */
 export function needingSet(needing) {
     return needing.map((seat) => {
-        const need = isAsking(seat) ? seat.blocked_since : 'stuck';
+        const since = isAsking(seat) ? seat.blocked_since : seat.stalled_since;
 
-        return `${keyOf(seat)}|${need}`;
+        return `${keyOf(seat)}|${since}`;
     });
 }
 
@@ -40,17 +40,6 @@ export function alertText(seat, floorName) {
     const said = `${seat.seat_id} ${isAsking(seat) ? 'needs you' : 'is stuck'}`;
 
     return floorName === null ? said : `${said} — ${floorName}`;
-}
-
-/**
- * A notification's tag, one to each wait: a browser puts a notification in the place of an open one of its tag with no
- * popup, and one an earlier page made is still open and beyond this page's reach. A stuck seat says only when it last did
- * something, which a new stall moves. ⛔ That time is no part of its member of the set: it can move within one stall too.
- */
-function tagOf(seat) {
-    const since = isAsking(seat) ? seat.blocked_since : seat.activity.last_received_at;
-
-    return `${keyOf(seat)}|${since}`;
 }
 
 /** One key of a browser storage. A storage the browser refuses is stood in for by what this page last wrote. */
@@ -251,9 +240,10 @@ export function personAlert({ audio, notifications, storage, session, locks, clo
         }
     }
 
+    /** ⛔ Tagged by the wait: a browser puts it in the place of an open one of its tag with no popup, whichever page made that. */
     function notify(member, seat, { floor, href }) {
         try {
-            const shown = new notifications(alertText(seat, floor), { tag: tagOf(seat) });
+            const shown = new notifications(alertText(seat, floor), { tag: member });
 
             shown.onclick = () => {
                 shown.close();

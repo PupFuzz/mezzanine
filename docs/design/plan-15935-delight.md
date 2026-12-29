@@ -224,7 +224,7 @@ running. A helper's call is never drawn as the agent's own: it is drawn with the
 **Rejected — a tool on every helper** (`subagents[].tool_name`, written by the fold beside
 `subagents[].activity_state`). It would let each intern act out its own command and would let *newest helper*
 mean the helper dispatched last. It costs a new wire member on up to eight elements of a seat object whose
-worst-case delta has 462 B to spare under its message bound (`FLEET-STATE.md § 8.2.1`, the worst-case
+worst-case delta has 403 B to spare under its message bound (`FLEET-STATE.md § 8.2.1`, the worst-case
 construction: a 16-byte species on the eight elements cost 232 B, and a tool name is bounded at 64 B), a feed
 version, and a new read in the fold. The owner's answer names the desk's character and one helper, and
 `action` already delivers that helper's command. Nothing is added to the wire.
@@ -960,7 +960,8 @@ Off by default, per browser, on every live page.
 - **The trigger is a comparison of sets, not a message.** After each render of a live page the alert reads
   the page's own answer to *who needs a person* — `attentionNow()` in `floor/attention.js`, which each live page
   already calls once a paint for its tab title and header list — and computes a set from its `needing`: for
-  a waiting seat the pair `(seat key, blocked_since)`, for a stuck one `(seat key, "stuck")`. `needing` is
+  a waiting seat the pair `(seat key, blocked_since)`, for a stuck one `(seat key, stalled_since)`, the stall's
+  start, published for this (`FLEET-STATE.md § 8.2.1`). `needing` is
   already the confirmed seats for which `needsPerson` is true, in the one order every list uses.
   It alerts for every member the browser tab has not seen before,
   then records the set as seen. Members no longer in the set are forgotten, so a seat that stalls a second
@@ -1035,7 +1036,7 @@ the first computation alerts nothing; a seat that starts waiting in a delta aler
 waiting between two snapshots, with no delta, alerts once**; a seat that starts waiting while the page
 polls alerts once (the red: a gate on `mode === 'normal'`); a seat alerted while its entry's `floor` is `null`
 is named without a floor; the same wait after a reload (seen set kept)
-alerts nothing; a new `blocked_since` on the same seat alerts again; an unconfirmed seat alerts nothing; ten
+alerts nothing; a new `blocked_since` or `stalled_since` on the same seat alerts again; an unconfirmed seat alerts nothing; ten
 seats stalling together chime once and notify ten times; two tabs, one with suspended audio, chime once from
 the running one; the bell turned off in one tab silences the other; a throwing `Notification` leaves the
 chime working; the text carries no purpose, descriptor or task title; the lobby and both floor routes each
@@ -1574,7 +1575,7 @@ those.
 > `attentionTitle()` is their only writer.
 >
 > Pure parts: `needingSet(needing)` — for each seat of `attentionNow().needing`, the string
-> `<key>|<blocked_since>` when `isAsking(seat)`, else `<key>|stuck`, with `<key>` from `keyOf`
+> `<key>|<blocked_since>` when `isAsking(seat)`, else `<key>|<stalled_since>`, with `<key>` from `keyOf`
 > (`wire/seat-key.js`); `unseen(set, seen)`; `alertText(seat, floorName)` — *`<seat_id>` needs you —
 > `<floor name>`* when asking, *`<seat_id>` is stuck — `<floor name>`* when stuck, and nothing else from the
 > seat; with a null `floorName`, the same without the dash and the floor. A controller,
