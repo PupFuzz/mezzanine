@@ -11,7 +11,8 @@
 // ⛔ THE PAGE IS THE SERVED MARKUP: `render-floor-view.php` renders `floor.blade.php` through the layout
 // (no HTTP request or database), and this file serves it with the shipped
 // `server/public/css/mezzanine.css`. The page's module script is dropped: what is measured is the
-// stylesheet's layout of the view, and the camera reads that same box (`main.js`'s `surface()`).
+// stylesheet's layout of the view, and the camera reads that same box (`main.js`'s `surface()`). The person alert's bell,
+// which no markup holds, is built in it by the shipped `wire/person-alert.js`, both its switches on.
 //
 // ⛔ WHAT IS RENDERED — `RUNS` below, every one: viewport heights from a short phone to a tall portrait
 // monitor, at a desktop and a phone width, each with no notice and with notices shown (the chrome above
@@ -53,6 +54,8 @@
 //   `floor/status-strip.js`, since its width decides which row of the header it lands on.
 //   **attention** — the header's count of who needs a person, its list open, on both floor routes and the lobby at the
 //   same widths, beside the longest health line: the count and the list lie wholly inside the window.
+//   **alert** — the person alert's bell, its card open, on the same pages at the same widths: both lie wholly inside the
+//   window, the card saying what this browser holds back.
 //   **problem** — a problem line under the header, in each window of `PHONES`, is as wide as its text needs: nothing cut.
 //   **surface** — at `docs/design/FLOOR.md` § 12's reference viewport with no notice shown, the drawing's box is
 //   the page surface that row states (card#11045 PR-E): the camera's fit there is measured on that surface by
@@ -77,7 +80,8 @@ const PRESS_PX = 44;
 const NARROW_STAGE = 0.55;
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const SHEET = join(HERE, '..', '..', 'server', 'public', 'css', 'mezzanine.css');
+const PUBLIC = join(HERE, '..', '..', 'server', 'public');
+const SHEET = join(PUBLIC, 'css', 'mezzanine.css');
 
 /** § 12's reference viewport and the page surface its viewport row states at it. */
 function statedSurface() {
@@ -170,9 +174,18 @@ const PLANTS = {
   menu: ['    justify-content: flex-end;\n    gap: 6px 16px;', '    gap: 6px 16px;'],
   health: ['.attention {\n    min-width: 0;\n}', '.attention {\n    min-width: 0;\n}\n\n.health {\n    position: relative;\n}'],
   attention: ['    width: min(340px, calc(100% - 2 * var(--gutter)));', '    width: 340px;'],
+  alert: ['    width: min(300px, calc(100% - 2 * var(--gutter)));', '    width: 340px;'],
   problem: ['    line-height: 1.35;\n    overflow-wrap: anywhere;', '    line-height: 1.35;\n    overflow: hidden;\n    text-overflow: ellipsis;\n    white-space: nowrap;', PHONES],
   surface: ['.floor-hint-row {\n    flex: 0 0 24px;', '.floor-hint-row {\n    flex: 0 0 24px;\n    margin-bottom: 8px;'],
 };
+
+/** The page's bell, built as `wire/live-page.js` builds it, in a browser whose viewer turned both switches on. */
+const BELL = `<script type="module">
+  import { personAlert } from '/js/wire/person-alert.js';
+  localStorage.setItem('mezzanine.alerts', '{"chime":true,"notify":true}');
+  personAlert({ audio: AudioContext, notifications: Notification, storage: () => localStorage, session: () => sessionStorage, locks: navigator.locks, clock: Date, doc: document, view: window });
+  document.title = 'ready';
+</script>`;
 
 function page(view) {
   const html = execFileSync('php', [join(HERE, 'render-floor-view.php'), view], { encoding: 'utf8' });
@@ -180,7 +193,7 @@ function page(view) {
   return html
     .replace(/<script type="module"[^>]*><\/script>/g, '')
     .replace(/href="[^"]*\/css\/mezzanine\.css\?v=\d+"/, 'href="/css/mezzanine.css"')
-    .replace('</body>', '<script>document.title = "ready";</script></body>');
+    .replace('</body>', `${BELL}</body>`);
 }
 
 /** @param {Record<string, string>} pages the HTML at each path */
@@ -189,6 +202,7 @@ function serve(pages, sheet) {
     const path = new URL(req.url, 'http://x').pathname;
     if (Object.hasOwn(pages, path)) { res.writeHead(200, { 'content-type': 'text/html' }); res.end(pages[path]); return; }
     if (path === '/css/mezzanine.css') { res.writeHead(200, { 'content-type': 'text/css' }); res.end(sheet); return; }
+    if (/^\/js\/wire\/[a-z-]+\.js$/.test(path)) { res.writeHead(200, { 'content-type': 'text/javascript' }); res.end(readFileSync(join(PUBLIC, path))); return; }
     res.writeHead(404); res.end();
   });
 
@@ -334,6 +348,12 @@ const ATTENTION = {
   check: 'attention', selector: '#attention',
   viewers: HEALTH_VIEWERS.filter(({ health }) => health === LONGEST),
   judge: async (b, width) => await outside(b, '#attention-count', width) ?? await outside(b, '#attention-list', width),
+};
+
+const ALERT = {
+  check: 'alert', selector: '.person-alert', viewers: ATTENTION.viewers,
+  judge: async (b, width) => await outside(b, '.person-alert > summary', width) ?? await outside(b, '.person-alert-card', width)
+    ?? await b.evaluate(`document.querySelector('.person-alert-limits').textContent === '' ? 'the card says nothing this browser holds back' : null`),
 };
 
 /** A problem line in a phone's windows: its text needs no more width than the line has. */
@@ -497,7 +517,7 @@ async function judge(chrome, pages, sheet) {
       }
     }
 
-    found.push(...await sweepDefects(chrome, url, MENU), ...await sweepDefects(chrome, url, HEALTH), ...await sweepDefects(chrome, url, ATTENTION), ...await problemDefects(chrome, url), ...await pressDefects(chrome, url));
+    found.push(...await sweepDefects(chrome, url, MENU), ...await sweepDefects(chrome, url, HEALTH), ...await sweepDefects(chrome, url, ATTENTION), ...await sweepDefects(chrome, url, ALERT), ...await problemDefects(chrome, url), ...await pressDefects(chrome, url));
   } finally {
     server.close();
   }
@@ -536,5 +556,5 @@ if (process.argv.includes('--selftest')) {
   }
 }
 
-console.log(failed ? 'FAIL' : `PASS — ${RUNS.length} runs, the account menu for ${MENU_VIEWERS.length} viewers, the health line for ${HEALTH_VIEWERS.length} and the count of who needs a person for ${ATTENTION.viewers.length} at ${MENU_WIDTHS.length} widths${process.argv.includes('--selftest') ? `, ${Object.keys(PLANTS).length} plants caught` : ''}`);
+console.log(failed ? 'FAIL' : `PASS — ${RUNS.length} runs, the account menu for ${MENU_VIEWERS.length} viewers, the health line for ${HEALTH_VIEWERS.length} and the count of who needs a person and the bell for ${ATTENTION.viewers.length} at ${MENU_WIDTHS.length} widths${process.argv.includes('--selftest') ? `, ${Object.keys(PLANTS).length} plants caught` : ''}`);
 process.exit(failed ? 1 : 0);
