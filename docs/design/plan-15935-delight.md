@@ -721,11 +721,11 @@ is three small additions, in the order they are worth building, and one refusal.
    - **At rest it does not move.** It lies curled in its bed, one drawing. Once a `§ 6.2` row draws the pet,
      any motion on it is claim-bearing by `§ 6.3`'s vocabulary test, so a resting *breathing* loop would be a
      claim with nothing behind it. There is none.
-   - **While any confirmed seat on the floor needs a person (`needsPerson`), it sits up, ears up, facing that
+   - **While any confirmed seat of its room needs a person (`needsPerson`), it sits up, ears up, facing that
      desk, with a small `!`** — one more drawing, held for as long as the condition holds. With several, it
      faces a waiting seat before a stuck one, and the earliest `blocked_since` among the waiting, the order
-     the roster uses. It never leaves the bed. Its reduced form is the same drawing. Absence means nobody on
-     this floor needs a person.
+     the roster uses. It never leaves the bed. Its reduced form is the same drawing. Absence means nobody in
+     this room needs a person.
    - **A29 belongs to a room, not to a seat**, and that is new: `held()` keys every episode by a seat, and
      the side table's by `<seat key>~interns` (`wire/animation-set.js`, the `HOLDS` table and the comment on
      the side table's key). A29's episode is keyed `<install_id>~pet`, its condition is computed over the

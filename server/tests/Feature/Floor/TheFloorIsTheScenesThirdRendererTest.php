@@ -124,6 +124,8 @@ class TheFloorIsTheScenesThirdRendererTest extends TestCase
                 'return { x: p.x + right.x * reach, y: p.y + anchor.height / UNIT, z: p.z + right.z * reach };', 'return { x: p.x + reach, y: p.y + anchor.height / UNIT, z: p.z };', 'beside', false],
             'a desk\'s chair stood in front of its slab, not behind it with its sitter' => ['../floor/floor-world.js',
                 "const chair = part('chair', () => sitterZ);", "const chair = part('chair', () => plan.y + plan.h * 2);", 'parts', false],
+            'the pet\'s round bed centred on its foot line, half of it in a walker\'s lane' => ['../floor/floor-world.js',
+                'y: s.y + s.h - s.w / 2 }), pose:', 'y: s.y + s.h }), pose:', 'pieces', false],
             'a standing piece placed at its cell\'s top, not its foot' => ['../floor/floor-world.js',
                 'return { at: at({ x: cx, y: foot }) };', 'return { at: at({ x: cx, y: s.y }) };', 'pieces', false],
             'rule W\'s anchor ignored, every piece centred on its line (the front-row armchair over the floor\'s edge)' => ['../floor3d/furniture.js',

@@ -1931,7 +1931,7 @@ The 2-D floor is not wrong by its own convention: its pictures are face-on symbo
 
 ### 15.3 The fix — rule W: a piece stands against the wall its tile touches, its back to it
 
-One reading of the map, made once where the walls are already read (`floor/floor-walls.js`, beside `restroomDoorGeometry()`, which makes this same kind of reading for a door), carried by the scene, lifted by the world, and fitted by the furniture. It applies to every standing kind **except** `restroom-door` (its own geometry stands it) and the two `SNACK_TABLES` kinds (`scene.js` stands a visitor at the tile's front corners, `snackSpotOffset()`, so a table that moved off its foot line would leave its visitors standing short of it) — those keep today's placement exactly.
+One reading of the map, made once where the walls are already read (`floor/floor-walls.js`, beside `restroomDoorGeometry()`, which makes this same kind of reading for a door), carried by the scene, lifted by the world, and fitted by the furniture. It applies to every standing kind **except** `restroom-door` (its own geometry stands it) and the two `SNACK_TABLES` kinds (`scene.js` stands a visitor at the tile's front corners, `snackSpotOffset()`, so a table that moved off its foot line would leave its visitors standing short of it) — those keep today's placement exactly — and `pet-bed`, a round piece that turns to a desk and stands half its width behind its foot line (`FLOOR.md` § 6.8 item 3).
 
 **(a) `floor/floor-walls.js` — new export `standingAgainst(cell, g, bodies, T)`** → `{ against, face }`, scene px, from the PLACED cell as `restroomDoorGeometry()` reads it (`at = cellOf(cell, g, T)`, `top = at.y + T − cell.h`, `foot = at.y + T`, `f` the grid's footprint). `wallAt(x, y)` is true where `bodies` — the floor's `wallBodies()` as `x:y` keys, built once per scene by `wallKeys()` — holds that cell, **or** `y === f.y` — the footprint's top row, which the band stands in for and `wallBodies()` therefore leaves out. The first branch that holds wins:
 
@@ -1987,6 +1987,7 @@ Rects are map px, `x, y, w × h`, foot = `y + h`. "W: back" means § 15.3's bran
 | floor lamp (8) | 1144, 8, 40 × 128 | the same row, behind the doorway's own columns (133–144) | W: back |
 | globe (24) | 1184, 48, 40 × 88 | the same row | W: back |
 | armchair (9) | 1064, 32, 72 × 64 | 0.96 off the back wall, beside the partition | W: back — it faces the office |
+| pet's bed (25) | 1072, 104, 56 × 64 | none — round, in front of the guest's armchair | none: rule W leaves it, and it turns to the desk its pet faces |
 | aquarium (22) | 8, 200, 80 × 104 | none — moved by card#13756 from 536, 24 (1.28 off the back wall, between two desks, in front of the first window) to the left strip, its side to the left wall | W: left — the tank runs along the wall |
 | bookcase (5) | 1704, 16, 72 × 144 | 1.6 off the back wall in the office's back-right corner | W: back |
 | bookcase (4) | 16, 520, 72 × 112 | its side to the left wall, its shelves to the viewer | W: left — shelves face the room |
