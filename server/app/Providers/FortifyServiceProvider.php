@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Auth\ConfirmTwoFactorAuthentication;
 use App\Auth\RedirectIfTwoFactorAuthenticatable;
 use App\Auth\TwoFactorReset;
 use App\Http\Responses\RecoveryCodesGeneratedResponse;
@@ -13,6 +14,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
+use Laravel\Fortify\Actions\ConfirmTwoFactorAuthentication as FortifyConfirmTwoFactorAuthentication;
 use Laravel\Fortify\Contracts\RecoveryCodesGeneratedResponse as RecoveryCodesGeneratedResponseContract;
 use Laravel\Fortify\Contracts\TwoFactorConfirmedResponse as TwoFactorConfirmedResponseContract;
 use Laravel\Fortify\Contracts\TwoFactorLoginResponse as TwoFactorLoginResponseContract;
@@ -48,6 +50,9 @@ class FortifyServiceProvider extends ServiceProvider
          * days" ticked also sets the remembered-browser cookie. See `App\Http\Responses\TwoFactorLoginResponse`.
          */
         $this->app->singleton(TwoFactorLoginResponseContract::class, TwoFactorLoginResponse::class);
+
+        // Fortify's confirm controller resolves this action by its class name, so the binding is what it runs.
+        $this->app->bind(FortifyConfirmTwoFactorAuthentication::class, ConfirmTwoFactorAuthentication::class);
     }
 
     public function boot(): void

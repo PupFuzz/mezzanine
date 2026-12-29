@@ -14,4 +14,13 @@ final class SubmittedText
     {
         return is_string($value) ? $value : '';
     }
+
+    /**
+     * What a form's text field shows when its page is drawn: the value a refusal sent back, or `$default` when
+     * nothing was. A view prints an old value through this, because Blade cannot print an array.
+     */
+    public static function old(string $field, string $default = ''): string
+    {
+        return self::of(old($field, $default));
+    }
 }

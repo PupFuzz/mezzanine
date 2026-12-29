@@ -83,6 +83,25 @@ class TwoFactorEnrolmentStatesTest extends TestCase
         $this->assertFalse($user->fresh()->hasCompletedTwoFactorEnrolment());
     }
 
+    /** `code[]=x` arrives as an array: refused as any wrong code is, in the page and in JSON alike. */
+    public function test_a_code_sent_as_a_list_is_refused_as_a_wrong_code_is(): void
+    {
+        $user = $this->midEnrolment();
+
+        $this->from(route('two-factor.enroll'))
+            ->followingRedirects()
+            ->post(route('two-factor.confirm'), ['code' => ['x']])
+            ->assertOk()
+            ->assertSee('The provided two factor authentication code was invalid.')
+            ->assertSee(route('two-factor.confirm'), false);
+
+        $this->postJson(route('two-factor.confirm'), ['code' => ['x']])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['code' => 'The provided two factor authentication code was invalid.']);
+
+        $this->assertFalse($user->fresh()->hasCompletedTwoFactorEnrolment());
+    }
+
     public function test_a_correct_code_does_not_land_on_the_enrolment_form(): void
     {
         $user = $this->midEnrolment();
