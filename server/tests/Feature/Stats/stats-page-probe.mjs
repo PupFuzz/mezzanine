@@ -1,9 +1,11 @@
 // THE STATS PAGE STARTED OVER A STAND-IN DOCUMENT — `stats/stats-page.js` as the page runs it, over the ids the served page
 // declares and a scripted server. argv[2]: the module directory, shipped or a mutated copy's. stdin:
 // `{"ids": [...], "hidden": [...], "box": <the furniture box>, "search": <the address's query>, "now": <ms>,
-//   "answers": [{"on": <text its URL holds>, "status": n, "body": {...}, "wait": <ms>}], "steps": [<step>]}`; the last answer
-// that matches a URL is given. A step is `{"press": [<id>, <a button's words>|null]}`, `{"tick": <agent's name>}`,
-// `{"point": <x>}`, `{"leave": <a mouse's or a pen's>}`, `{"tap": <x>}`, `{"back": <query>}` or `{"answers": [...]}`, which puts more in front. stdout: a reading of the page
+//   "answers": [{"on": <text its URL holds>, "status": n, "body": {...}, "wait": <ms>, "hourly": <bool>}], "steps": [<step>]}`;
+// the last answer that matches a URL is given: an `hourly` one is its body over every hour the URL asks for, and any other
+// refuses a stretch its body has no bucket in. A step is `{"press": [<id>, <a button's words>|null]}`, `{"tick": <agent's name>}`,
+// `{"point": <x>}`, `{"leave": <a mouse's or a pen's>}`, `{"tap": <x>}`, `{"drag": [<x>, <to x>], "on": <id>}`, `{"wheel": {...}}` (a
+// `WheelEvent`'s members), `{"key": <a key, "Shift+" before it>}`, `{"card": <a key on the open card>}`, `{"row": <an agent's name on it>}`, `{"back": <query>}` or `{"answers": [...]}`, which puts more in front. stdout: a reading of the page
 // after its start and after each step: what each written element says while it shows, the addresses put in the bar, and
 // the reads made. A step's reads have ended by its reading, a waiting one included.
 import { readFileSync } from 'node:fs';
@@ -27,8 +29,26 @@ class Part extends Element {
     /** The words of an element and of all it holds. */
     words() { return [this.textContent, ...this.children.map((child) => child.words())].filter((text) => text !== '').join(' '); }
 
-    /** An event on it, of a pointer `x` across: a mouse's, or the kind named. */
-    fire(type, x = 0, pointerType = 'mouse') { for (const fn of this.listeners?.[type] ?? []) { fn({ type, clientX: x, pointerType }); } }
+    /** As a browser runs them on their own element: those that asked for the event on its way down first. */
+    addEventListener(type, fn, options) { super.addEventListener(options?.capture ? `${type} down` : type, fn); }
+
+    /** An event on it, of a pointer `x` across: a mouse's, or the kind named, with any other member given. */
+    fire(type, x = 0, pointerType = 'mouse', more = {}) {
+        let going = true;
+        const event = {
+            type, clientX: x, clientY: 0, pointerType, pointerId: 1, isPrimary: true, button: 0, buttons: 0, preventDefault() { this.prevented = true; }, stopPropagation() { going = false; }, ...more,
+        };
+
+        for (const fn of [...this.listeners?.[`${type} down`] ?? [], ...this.listeners?.[type] ?? []]) {
+            if (going) {
+                fn(event);
+            }
+        }
+
+        return event;
+    }
+
+    setPointerCapture() {}
 }
 
 const page = new Map(ids.map((id) => [id, new Part(id)]));
@@ -36,6 +56,7 @@ const page = new Map(ids.map((id) => [id, new Part(id)]));
 hidden.forEach((id) => { page.get(id).hidden = true; });
 page.get('stats-body').dataset.furnitureBox = box;
 page.get('stats-plot').clientWidth = 1048;
+page.get('stats-strip').clientWidth = 1048;
 
 const make = (name) => new Part(name);
 
@@ -48,13 +69,17 @@ globalThis.window = {
     Date: { now: () => now },
     location: { search, reload: () => addresses.push('reload') },
     history: { pushState: bar, replaceState: bar },
+    // A still moment is a short one here, and ends inside the step that began it.
+    setTimeout: (fn, ms) => setTimeout(fn, ms / 30),
+    clearTimeout,
     matchMedia: () => ({ matches: false }),
     ResizeObserver: class { observe() {} },
     addEventListener: (type, fn) => { listening[type] = fn; },
     async fetch(url) {
         reads.push(url);
 
-        const { status, body, wait } = answers.findLast(({ on }) => url.includes(on));
+        const { status, body, wait, hourly } = answers.findLast(({ on }) => url.includes(on));
+        const [from, to] = ['from', 'to'].map((end) => Date.parse(new URL(url, 'http://stats.test').searchParams.get(end)));
 
         await new Promise((resolve) => setTimeout(resolve, wait ?? 0));
 
@@ -62,9 +87,33 @@ globalThis.window = {
             throw new TypeError('Failed to fetch');
         }
 
+        if (hourly) {
+            return { status, ok: true, json: async () => everyHour(body, from, to) };
+        }
+
+        if (status === 200 && body?.buckets?.every(({ start, ms }) => Date.parse(start) >= to || Date.parse(start) + ms <= from)) {
+            return { status: 422, ok: false, json: async () => ({ message: 'Nothing there.', longer_step: false }) };
+        }
+
         return { status, ok: status === 200, json: async () => body };
     },
 };
+
+/** An answer's first bucket repeated over every hour between two times. */
+function everyHour(body, from, to) {
+    const HOUR = 3_600_000;
+    const starts = [];
+
+    for (let at = Math.floor(from / HOUR) * HOUR; at < to; at += HOUR) {
+        starts.push(at);
+    }
+
+    return {
+        ...body,
+        buckets: starts.map((at) => ({ ...body.buckets[0], start: new Date(at).toISOString() })),
+        series: body.series.map(({ key, values }) => ({ key, values: Object.fromEntries(Object.entries(values).map(([name, [first]]) => [name, starts.map(() => first)])) })),
+    };
+}
 
 const said = ['problem', 'notice', 'trouble', 'offers', 'sign', 'range', 'filter-words', 'agents-trouble', 'readout', 'agents', 'table'];
 
@@ -78,6 +127,9 @@ function reading() {
         rows: el('table').children.length,
         pressed: [...el('steps').children, ...el('ranges').children].filter((b) => b.attrs['aria-pressed'] === 'true').map((b) => b.textContent),
         later: !el('later').disabled,
+        offered: el('steps').children.filter((b) => b.classes().has('offered')).map((b) => b.textContent),
+        name: el('chart').attrs['aria-label'] ?? null,
+        card: el('drill').hidden ? null : { when: el('drill-when').textContent, says: el('drill-words').textContent, agents: el('drill-agents').children.map((item) => item.words()), finer: el('drill-finer').hidden ? null : el('drill-finer').textContent },
         addresses: addresses.splice(0),
         reads: reads.splice(0),
     };
@@ -104,19 +156,39 @@ const ACTS = {
     point: (x) => page.get('stats-chart').fire('pointermove', x),
     leave: (kind) => page.get('stats-chart').fire('pointerleave', 0, kind),
     // What a browser sends for a finger put down and lifted.
-    tap: (x) => ['pointerdown', 'pointerup', 'pointerleave'].forEach((type) => page.get('stats-chart').fire(type, x, 'touch')),
+    tap: (x) => ['pointerdown', 'pointerup', 'pointerleave', 'click'].forEach((type) => page.get('stats-chart').fire(type, x, 'touch')),
+    drag: ([from, to], { on = 'stats-chart' }) => {
+        const node = page.get(on);
+
+        node.fire('pointerdown', from, 'mouse', { buttons: 1 });
+        // Ten moves, as a hand makes them.
+        Array.from({ length: 10 }, (_, i) => from + (to - from) * (i + 1) / 10).forEach((x) => node.fire('pointermove', x, 'mouse', { buttons: 1 }));
+        moving.push(reading());
+        node.fire('pointerup', to);
+        listening.pointerup({ pointerId: 1 });
+        node.fire('lostpointercapture', to);
+        node.fire('click', to);
+    },
+    on: () => {},
+    wheel: ({ x = 0, times = 1, ...delta }) => { moving.push(Array.from({ length: times }, () => page.get('stats-chart').fire('wheel', x, 'mouse', { deltaX: 0, deltaY: 0, deltaMode: 0, ctrlKey: false, ...delta }).prevented === true)); },
+    key: (key) => page.get('stats-chart').fire('keydown', 0, 'mouse', { key: key.replace('Shift+', ''), shiftKey: key.startsWith('Shift+') }),
+    card: (key) => page.get('stats-drill').fire('keydown', 0, 'mouse', { key }),
+    row: (name) => page.get('stats-drill-agents').children.map((item) => item.children[0]).find((button) => button.children[1].textContent === name).fire('click'),
     back: (query) => { window.location.search = query; listening.popstate(); },
     answers: (more) => answers.push(...more),
 };
 
+/** What a drag read before it was let go, or whether each turn of a wheel was taken from the page. */
+const moving = [];
+
 for (const step of steps) {
     // Every act of one step runs before the page answers any of them.
     for (const [act, given] of Object.entries(step)) {
-        ACTS[act.replace(/\d+$/, '')](given);
+        ACTS[act.replace(/\d+$/, '')](given, step);
     }
 
     await settled();
-    readings.push(reading());
+    readings.push({ ...reading(), moving: moving.splice(0) });
 }
 
 process.stdout.write(JSON.stringify(readings));

@@ -1,7 +1,7 @@
 /**
  * THE STATS PAGE's ARITHMETIC — `docs/design/plan-16028-stats.md` § 10.8: which stretch of time a page's address asks for,
- * how the step buttons, the range shortcuts and the arrows move it, and where a bucket or a value stands on a chart. Pure:
- * no document, no clock of its own.
+ * how the step buttons, the range shortcuts, the arrows, a pan and a zoom move it, and where a bucket or a value stands on a
+ * chart. Pure: no document, no clock of its own.
  */
 
 import { wireMs } from '../wire/duration.js';
@@ -97,6 +97,58 @@ export function coarserStep({ step, from, to }) {
     return later.find(({ longest }) => to - from <= longest * DAY)?.key ?? null;
 }
 
+/** One bucket at the next finer step, the running one up to the present, or `null` at the finest step. */
+export function finerView({ start, end }, step, agents, now) {
+    const finer = neighbourStep(step, -1);
+
+    return finer === null ? null : { step: finer, from: start, to: Math.min(end, presentEnd(finer, now)), agents };
+}
+
+/** The step one finer (`-1`) or one coarser (`1`), or `null` past either end. */
+export const neighbourStep = (key, by) => STEPS[STEPS.findIndex((step) => step.key === key) + by]?.key ?? null;
+
+/**
+ * The most buckets a zoom shows at a step: `MOST`, or as many as one request may ask for where that is fewer.
+ */
+export function mostShown(key) {
+    const { ms, longest } = stepOf(key);
+
+    return Math.min(MOST, Math.floor(longest * DAY / ms));
+}
+
+/**
+ * A window is the stretch of buckets a chart shows: the number of its first (`stats-held.js`) and how many, either with a
+ * fraction while it is being moved. `limit` is the number after the newest bucket there is, which no window passes.
+ */
+const within = ({ first, count }, limit) => ({ first: Math.min(first, limit - count), count });
+
+/** The window moved by `by` buckets, later for a positive one. */
+export const panned = ({ first, count }, by, limit) => within({ first: first + by, count }, limit);
+
+/**
+ * The window `factor` times as many buckets wide, with what stands at `share` of its width still there. It holds between
+ * `FEWEST` and `mostShown()` buckets; one a button made with fewer, or more, is zoomed only towards those.
+ */
+export function zoomed({ first, count }, share, factor, step, limit) {
+    const next = clamp(count * factor, Math.min(FEWEST, count), Math.max(mostShown(step), count));
+
+    return within({ first: first + share * (count - next), count: next }, limit);
+}
+
+/** The window at rest: whole buckets. */
+export function rested({ first, count }, limit) {
+    return within({ first: Math.round(first), count: Math.round(count) }, limit);
+}
+
+/** The step to offer a zoom that has come to its end — one finer going in, one coarser going out — or `null`. */
+export function stepOffered({ count }, factor, step) {
+    if (factor < 1) {
+        return count <= FEWEST ? neighbourStep(step, -1) : null;
+    }
+
+    return count >= mostShown(step) ? neighbourStep(step, 1) : null;
+}
+
 /**
  * The view a page's address asks for. `agents` is `null` for every agent, and an empty list for none. An address that
  * names no step, or no stretch of time that has begun, is the first view.
@@ -149,15 +201,17 @@ const STRIDES = { '5m': [1, 2, 3, 6, 12, 24, 36, 72, 144, 288], '1h': [1, 2, 3, 
  *        shorter than a day
  * @param {string} step
  * @param {number} apart
+ * @param {number} number the first bucket's own (`stats-held.js`): the labels are counted by it, so that each stays on its
+ *        bucket while the chart is panned
  * @returns {Array<number>} indexes into `buckets`
  */
-export function timeTicks(buckets, step, apart) {
+export function timeTicks(buckets, step, apart, number = 0) {
     const strides = STRIDES[step];
 
     if (strides === undefined) {
         const every = Math.max(1, Math.ceil(apart));
 
-        return buckets.map((_, i) => i).filter((i) => i % every === 0);
+        return buckets.map((_, i) => i).filter((i) => (number + i) % every === 0);
     }
 
     const stride = strides.find((n) => n >= apart) ?? strides.at(-1);
@@ -165,19 +219,24 @@ export function timeTicks(buckets, step, apart) {
     const round = buckets.map((_, i) => i).filter((i) => Math.floor(buckets[i].minutes / size) % stride === 0);
     const every = Math.max(1, Math.ceil(apart / stride));
 
-    return round.filter((_, i) => i % every === 0);
+    return round.filter((i) => Math.floor((number + i) / stride) % every === 0);
 }
 
-/** A chart's own scales: `count` equal bands across `area`, and values from its foot to `top`. */
-export function chartScale(count, top, area) {
+/**
+ * A chart's own scales: `count` equal bands across `area`, the first of them `lead` buckets into the chart's own, and values
+ * from its foot to `top`.
+ */
+export function chartScale(count, top, area, lead = 0) {
     const band = area.width / count;
 
     return {
         band,
-        left: (i) => area.left + i * band,
-        middle: (i) => area.left + (i + 0.5) * band,
+        left: (i) => area.left + (i - lead) * band,
+        middle: (i) => area.left + (i - lead + 0.5) * band,
         y: (value) => area.top + area.height * (1 - value / top),
         /** The bucket at a distance across the drawing, or `null` outside the bands. */
-        at: (x) => (x < area.left || x >= area.left + area.width ? null : Math.min(count - 1, Math.floor((x - area.left) / band))),
+        at: (x) => (x < area.left || x >= area.left + area.width ? null : Math.floor(Math.min((x - area.left) / band, count - 1e-6) + lead)),
+        /** How far across the plot a distance across the drawing is, as a share of its width. */
+        share: (x) => (x - area.left) / area.width,
     };
 }

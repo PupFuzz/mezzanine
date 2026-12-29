@@ -960,8 +960,8 @@ No `seat_id` can be `_retired`, because a `seat_id` has no underscore.
 - Times are the wire's `rfc3339_ms`, as on every other surface.
 
 **The drill-down is the same endpoint**: one bucket's `from` and `to`, `by=agent`. A click on the
-hour 14:00 asks for that hour by agent; a second click on an agent's row sets the filter to that
-agent and the step one finer.
+hour 14:00 asks for that hour by agent; a click on an agent's row there sets the filter to that agent
+and keeps the range and the step, and the card's own button shows the hour one step finer (§ 10.3).
 
 ### 9.3 Limits
 
@@ -1174,7 +1174,12 @@ All under `public/js/stats/`, loaded only by `/stats`, versioned by the existing
 | `stats-scale.js` | yes | time-to-pixel and value-to-pixel scales, tick choice, the pan and zoom arithmetic and its clamps |
 | `stats-model.js` | yes | a response into series ready to draw: the divisions of § 9.2, stacks, the *not collected* spans, the drill-down's rows, the table's rows |
 | `stats-view.js` | no | builds and patches the SVG for one chart from a model; the one module a library would replace |
-| `stats-page.js` | no | the controls, the address, fetching and the cache of loaded ranges, the gestures and the keyboard, the overview strip |
+| `stats-page.js` | no | the controls, the address, and which of the page's states shows; it wires the modules below to each other |
+| `stats-held.js` | yes | the cache of loaded ranges: the buckets held for one step and one choice of agents, numbered so that a bucket's number never changes while others join it |
+| `stats-timeline.js` | no | the window on those buckets: what a pan and a zoom do to it, when a move has ended, and what is fetched so that a screen is ready each side |
+| `stats-moves.js` | no | the gestures and the keyboard, over `wire/camera-gestures.js`, the one the floor and the lobby use |
+| `stats-strip.js` | its shapes are | the overview strip |
+| `stats-drill.js` | its rows are | the drill-down card |
 
 Page weight: the page loads these, `wire/clock.js`, the character painter's pose function for the
 faces, and the site's one stylesheet. No library, no font, nothing from another site.
@@ -1196,9 +1201,38 @@ faces, and the site's one stylesheet. No library, no font, nothing from another 
   thinner with a hollow point.
 - **The faces** come from `floor/agent-picture.js` and the character tree, so the page loads those and
   what they import, beside § 10.8's list.
-- **Not in it**, beside what rows 5, 6 and 8 name: a cache of loaded ranges, and a refresh by itself.
-  A press or a reload reads again. The chart is an image with a name and its table; row 6 makes it
-  § 10.5's keyboard group.
+- **Not in it**, beside what rows 5, 6 and 8 name: a refresh by itself. A press or a reload reads again.
+
+### 10.10 The interactions, as built (row 6)
+
+- **Drawn by the project's own modules**, § 10.7's recommended option. Its fallback stands until the
+  product owner has judged the feel on the sandbox.
+- **A move is drawn at once and written once.** While a drag, a wheel or a key moves the window only
+  the chart, the range in words and the strip follow. When the press ends, or 300 ms after the last
+  turn of a wheel or key, the window comes to rest on whole buckets, and the address, the agents'
+  list and the table are written then. So one gesture is one entry in the browser's history, and the
+  back button undoes a whole one.
+- **Nothing glides**, whatever `prefers-reduced-motion` says: the chart follows the hand, and a key or
+  a button moves at once.
+- **What is fetched.** At rest a whole screen is kept ready on each side, never past the present, and
+  a move fetches more when less than half a screen is left. A stretch still on its way is a bare sheet
+  marked *fetching…*. Nothing farther than two screens from the window is kept. A move that ends past
+  what is held, or where the server refused or failed the read ahead, is read as a view of its own, so
+  a refusal shows § 10.4's line and its button. A press on a button always reads again.
+- **The wheel** zooms by at most a notch (18 %) an event, and sideways it pans. At either end of the zoom,
+  and at the present, it moves nothing and the page scrolls on, as on the floor.
+- **The ends of the zoom** are 24 buckets and 300, or as many as § 9.3 answers in one request where that is
+  fewer (260 weeks, 119 months). A view a button made with fewer than 24 can be zoomed out and not in.
+- **The keyboard's bucket** is the one the readout tells and the ring marks. Shift with an arrow keeps
+  its place on the screen, *+* and *−* zoom about it, and Home and End go to the first and the last
+  bucket held, fetched ahead or not.
+- **The drill-down** gives each agent's working time in the bucket and its helpers on average. An agent
+  of the view with nothing there is listed last as *away*. A bucket that was not collected says so
+  and has no agents. The card closes when the chart moves.
+- **The overview strip** stands under the controls and scrolls with the page. It is the working agents
+  alone, for the agents chosen in the filter, and is asked for once for each choice. A press outside
+  its window brings the window there. A drag on it reads nothing until the hand stops. It is a picture
+  with a name and no tab stop: the chart's keys move the same window.
 
 ---
 
@@ -1242,6 +1276,9 @@ Each new check is seen failing once on a planted defect before it is trusted.
 | No private text reaches the tables | a fixture with a title, a descriptor, a command and an `mcp__private__tool` call: no stats table holds any of those strings | store the tool's name as it arrives |
 | Day buckets follow the viewer's zone | the same hourly rows asked for in `UTC` and in a zone 8 hours away give different day sums and the same total | ignore `tz` |
 | Pan and zoom arithmetic | `stats-scale.js` under `node`: a zoom keeps the pointer's instant under the pointer; the clamps hold at 24 and 300 | zoom around the centre |
+| One gesture is one entry in the history | the page over a stand-in document: ten moves of a drag write the address once, when it ends | write it at every move |
+| A screen is ready each side, and none past the present | the reads the page makes after its start, a short drag and a long one | read on the right too; draw a view that is not held |
+| A label stays on its bucket while the chart is panned | the same day ticks from two windows a day apart | count the labels from the window's edge |
 | Every chart has its table | each chart's model yields table rows equal to its drawn buckets | omit the last bucket |
 | (card#16029) Usage is the sum of what arrived | three `delta` requests for one agent, two helper types on one model: the bucket rows hold the sums by scope and model | overwrite instead of add |
 | (card#16029) *Usage not reported* is not zero, for any period | an agent with turns on three days and usage rows on the third only: the page model marks the first two days *usage not reported*; and a turn at 13:59:50 whose usage lands at 14:00:30 is not marked | draw zero; judge a bucket without the one after it |

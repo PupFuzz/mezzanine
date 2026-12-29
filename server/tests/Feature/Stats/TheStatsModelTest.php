@@ -314,6 +314,93 @@ class TheStatsModelTest extends TestCase
         $this->assertSame(['18:30', '28 Dec', '06:30', '12:30'], array_map(fn (int $i): string => $chart['buckets'][$i]['label'], $at));
     }
 
+    // ── the window a hand moves ──────────────────────────────────────────────────────────────
+
+    public function test_a_zoom_keeps_what_is_under_the_pointer_and_holds_between_24_and_300_buckets(): void
+    {
+        $window = ['first' => -100, 'count' => 100];
+        $under = fn (array $w): float => round($w['first'] + 0.2 * $w['count'], 6);
+        $zoom = fn (float $factor, array $of, string $step = '1h', int $limit = 1000, ?string $modules = null): array => $this->probe(['window' => ['zoomed', $of, 0.2, $factor, $step, $limit]], $modules)['window'];
+
+        foreach ([0.5, 1.18, 2] as $factor) {
+            $this->assertSame([round(100 * $factor, 6), $under($window)], [round($zoom($factor, $window)['count'], 6), $under($zoom($factor, $window))]);
+        }
+
+        $this->assertSame([24, 300], [$zoom(0.001, $window)['count'], $zoom(1000, $window)['count']]);
+        $this->assertSame([300, 260, 119], [$zoom(1000, $window, '1d')['count'], $zoom(1000, $window, '1w')['count'], $zoom(1000, $window, '1mo')['count']], 'no more than one request may ask for');
+        $this->assertSame([7, 14], [$zoom(0.5, ['first' => 0, 'count' => 7])['count'], $zoom(2, ['first' => 0, 'count' => 7])['count']], 'seven bars stay seven going in');
+        $this->assertSame(['first' => -200, 'count' => 200], $zoom(2, $window, limit: 0), 'and nothing passes the present');
+
+        $wrong = $zoom(2, $window, modules: $this->mutatedModules(['stats-scale.js', 'first + share * (count - next)', 'first + 0.5 * (count - next)']));
+        $this->assertNotSame($under($window), $under($wrong), 'CONTROL: a zoom about the centre went unseen');
+        $this->assertNotSame(24, $zoom(0.001, $window, modules: $this->mutatedModules(['stats-scale.js', 'Math.min(FEWEST, count)', '1']))['count'], 'CONTROL: a zoom past 24 buckets went unseen');
+    }
+
+    public function test_the_end_of_a_zoom_offers_the_next_step_that_way(): void
+    {
+        $offered = fn (float $count, float $factor, string $step): ?string => $this->probe(['step' => ['stepOffered', ['count' => $count], $factor, $step]])['step'];
+
+        $this->assertSame(['5m', '1d', null, null], [$offered(24, 0.8, '1h'), $offered(300, 1.2, '1h'), $offered(24, 1.2, '1h'), $offered(300, 0.8, '1h')]);
+        $this->assertSame([null, null, '1w'], [$offered(24, 0.8, '5m'), $offered(119, 1.2, '1mo'), $offered(300, 1.2, '1d')]);
+    }
+
+    public function test_buckets_that_come_later_join_the_ones_held_and_no_bucket_changes_its_number(): void
+    {
+        $h = self::HOUR_MS;
+        $hours = fn (int $from, int $to): array => $this->answer(array_map(fn (int $i): array => [gmdate('Y-m-d\TH:i:s.000\Z', 1_798_416_000 + 3600 * $i), $h, $h, $i * $h, 0, 0, 1], range($from, $to - 1)));
+        $out = $this->probe([
+            'held' => ['heldOf', $hours(10, 13), null],
+            'both' => ['joined', ['$' => 'held'], $hours(7, 11)], 'more' => ['joined', ['$' => 'both'], $hours(13, 15)], 'apart' => ['joined', ['$' => 'held'], $hours(1, 5)],
+            'answer' => ['answerOf', ['$' => 'more'], -3, 5], 'time' => ['timeAt', ['$' => 'more'], -2.5], 'number' => ['numberAt', ['$' => 'more'], (1_798_416_000 + 3600 * 7.5) * 1000],
+            'past' => ['timeAt', ['$' => 'more'], 7], 'near' => ['trimmed', ['$' => 'more'], ['first' => 3, 'count' => 1]],
+        ]);
+
+        $this->assertSame([range(7, 14), -3], [array_map(fn (int $ms): int => intdiv($ms, $h), $out['answer']['series'][0]['values']['working_ms']), $out['more']['first']]);
+        $this->assertSame($out['held'], $out['apart'], 'a stretch that does not touch is not put beside it');
+        $this->assertSame([(1_798_416_000 + 3600 * 7.5) * 1000, -2.5, (1_798_416_000 + 3600 * 17) * 1000.0], [(float) $out['time'], $out['number'], (float) $out['past']]);
+        $this->assertSame([1, 4], [$out['near']['first'], count($out['near']['cells'])]);
+    }
+
+    public function test_a_chart_half_way_between_two_buckets_is_cut_at_its_sides_and_its_labels_stay_on_theirs(): void
+    {
+        $chart = $this->chart();
+        $shapes = fn (array $more, int $width): array => $this->probe(['shapes' => ['chartShapes', $more + $chart, ['width' => $width, 'height' => 238]]])['shapes'];
+        $cut = $shapes(['lead' => 0.5, 'shown' => 6, 'number' => 0], 648);
+        [$marks] = array_values(array_filter($cut, fn (array $s): bool => $s['el'] === 'g'));
+
+        $this->assertSame('url(#stats-cut)', $marks['attrs']['clip-path']);
+        // Six bands of 100 px from x = 34, the first of them half gone.
+        $this->assertSame([-13, 87, 187, 487], array_values(array_map(fn (array $s) => $s['attrs']['x'], array_filter($marks['children'], fn (array $s): bool => $s['attrs']['class'] === 'stats-worked'))));
+
+        $ticks = fn (int $number): array => array_map(fn (int $i): int => $number + $i, $this->probe(['at' => ['timeTicks', array_fill(0, 12, ['minutes' => 0]), '1d', 2.6, $number]])['at']);
+        $this->assertSame([[0, 3, 6, 9], [3, 6, 9, 12]], [$ticks(0), $ticks(1)]);
+    }
+
+    public function test_a_buckets_agents_are_listed_by_work_with_those_away_last(): void
+    {
+        $h = self::HOUR_MS;
+        $of = fn (int $worked, int $helped, int $seen): array => ['working_ms' => [$worked], 'helper_ms' => [$helped], 'seen_ms' => [$seen]];
+        $answer = ['buckets' => [['collected_ms' => $h]], 'series' => [
+            ['key' => 'a', 'values' => $of(0, 0, $h)], ['key' => 'b', 'values' => $of($h / 2, 2 * $h, $h)], ['key' => 'd', 'values' => $of($h, $h, $h)],
+        ]];
+        $rows = $this->probe(['rows' => ['drillRows', $answer, array_map(fn (string $k): array => ['key' => $k, 'name' => $k], ['a', 'b', 'c', 'd'])]])['rows'];
+
+        $this->assertSame(['d' => 'worked 1h · 1 helper', 'b' => 'worked 30m · 2 helpers', 'a' => 'worked 0s', 'c' => 'away'], array_column($rows, 'words', 'key'));
+        $this->assertSame([null, 'Show this hour in 5-minute steps', 'Show this day in 1-hour steps', 'Show this month in 1-week steps'],
+            array_values($this->probe(['5m' => ['finerWords', '5m'], '1h' => ['finerWords', '1h'], '1d' => ['finerWords', '1d'], '1mo' => ['finerWords', '1mo']])));
+    }
+
+    public function test_the_overview_is_asked_for_at_the_finest_step_that_reaches_all_of_it_and_its_window_can_always_be_seen(): void
+    {
+        $step = fn (int $days): string => $this->probe(['view' => ['wholeView', self::NOW - $days * 24 * self::HOUR_MS, null, self::NOW]])['view']['step'];
+        $this->assertSame(['1d', '1d', '1w', '1mo'], [$step(1), $step(790), $step(900), $step(2000)]);
+
+        $answer = $this->sevenHours();
+        ['drawn' => $drawn] = $this->probe(['drawn' => ['stripShapes', $answer, 700, 'UTC']]);
+        $this->assertSame(5, substr_count($drawn['shapes'][0]['attrs']['d'], 'M'), 'nothing is drawn where nothing was collected');
+        $this->assertSame('14 Dec 2026', $drawn['shapes'][1]['text']);
+    }
+
     // ── fixtures ─────────────────────────────────────────────────────────────────────────────
 
     /** @return array<string, mixed> `mainChart()`'s answer over seven hours */

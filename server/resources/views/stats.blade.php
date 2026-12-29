@@ -42,6 +42,10 @@
             </div>
         </details>
 
+        {{-- § 10.2, 7: everything collected so far, with the range in view on it. The chart's own keys move the same window. --}}
+        <p id="stats-strip-trouble" class="stats-strip-trouble" role="status" hidden></p>
+        <div id="stats-strip" class="stats-strip" hidden><svg id="stats-overview" role="img" aria-label="Everything counted so far, and the range in view"></svg></div>
+
         <p class="stats-meaning">These charts record what the floor showed at the time. A helper that runs past 60 minutes without reporting a stop reads as gone from the 60-minute mark, and an agent that was away counts as not working.</p>
 
         <section id="stats-card" class="stats-card" aria-labelledby="stats-heading">
@@ -57,7 +61,17 @@
                     <li class="helpers">helpers running, on average</li>
                     <li class="sheet">not collected</li>
                 </ul>
-                <div id="stats-plot" class="stats-plot"><svg id="stats-chart" class="stats-chart" role="img"></svg></div>
+                <div id="stats-plot" class="stats-plot">
+                    <svg id="stats-chart" class="stats-chart" role="group" tabindex="0" aria-describedby="stats-keys" aria-keyshortcuts="ArrowLeft ArrowRight Shift+ArrowLeft Shift+ArrowRight + - Home End Enter Escape"></svg>
+                    <div id="stats-drill" class="stats-drill" role="dialog" aria-labelledby="stats-drill-when" tabindex="-1" hidden>
+                        <h3 id="stats-drill-when"></h3>
+                        <button type="button" id="stats-drill-shut" aria-label="close">×</button>
+                        <p id="stats-drill-words" role="status"></p>
+                        <ul id="stats-drill-agents"></ul>
+                        <button type="button" id="stats-drill-finer"></button>
+                    </div>
+                </div>
+                <p id="stats-keys" class="stats-keys">Drag to slide, turn the wheel or pinch to zoom, press a bar for its agents. With the keyboard: the arrows, Shift and an arrow, + and −, Home, End and Enter.</p>
                 <details class="stats-table">
                     <summary>Show as a table</summary>
                     <div class="stats-table-box">
