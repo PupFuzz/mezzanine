@@ -3,7 +3,8 @@
  * `lobby/notice-board.js` paints them.
  *
  * The notes read `render_state`, `blocked_since`, `subagents_open`, `longest_open_call`, `context.used_pct` and `seat_id`
- * over the confirmed seats, and this page's own count of the deltas it applied (§ 5.5). Which seat's context is the fullest
+ * over the confirmed seats, the server's answer over the last 24 hours (`last-day.js`), and this page's own count of the
+ * deltas it applied (§ 5.5). Which seat's context is the fullest
  * and whose call the longest are `lobby-model.js`'s answers, the plaques' own.
  */
 
@@ -11,7 +12,7 @@ import { DASH, GLANCE_STATE, hourMinute } from '../desk/state-words.js';
 import { SEAT_CLOCK } from '../wire/age-readout.js';
 import { clockTime, clockTimeAt } from '../wire/clock.js';
 import { contextGauge } from '../wire/context-gauge.js';
-import { ageFrom } from '../wire/duration.js';
+import { ageFrom, formatDuration } from '../wire/duration.js';
 import { countShown, isAsking, needingPerson } from '../wire/needs-person.js';
 import { counted, floorOf, fullestContext, longestCall, pick } from './lobby-model.js';
 
@@ -36,19 +37,41 @@ function narrationLine({ since_ms: sinceMs, turns, arrived, left }) {
 }
 
 /**
+ * *the last 24 hours: about 212 turns finished, most by pebble (41) · 4 requests answered, the longest open 18m*, a
+ * part per count over zero; `null` with none counted, or with no answer held.
+ *
+ * *Turns* and never tasks, and *about*: the store records a turn's end by the state it left behind, not that work was done.
+ * *Open* and never waited: a request for a command stays open while the approved command runs.
+ */
+function lastDayLine(lastDay) {
+    if (lastDay === null) {
+        return null;
+    }
+
+    const { window_hours: hours, turns_finished: { total: turns, most }, requests_answered: { total: answered, longest_open_ms: open } } = lastDay;
+    const parts = [
+        turns === 0 ? null : `about ${counted(turns, 'turn')} finished, ${most.turns === turns ? `all by ${most.seat_id}` : `most by ${most.seat_id} (${most.turns})`}`,
+        answered === 0 ? null : `${counted(answered, 'request')} answered, ${answered === 1 ? 'it stayed' : 'the longest'} open ${formatDuration(open / 1000)}`,
+    ].filter((part) => part !== null);
+
+    return parts.length === 0 ? null : `the last ${hours} hours: ${parts.join(' · ')}`;
+}
+
+/**
  * § 4.1's notice board: at most one note of each kind, each naming the building's top item. A note with nothing to say is
  * not in the list, and an empty list is never worded as a calm building.
  *
  * ⛔ THE LAST NOTE IS THIS PAGE's NARRATION, NEVER A FACT ABOUT THE FLEET (§ 5.5): its words open with the time the page
  * loaded.
  *
- * @param {Array<object>} seats the held seats this page can confirm: every note but the last says *now*
+ * @param {Array<object>} seats the held seats this page can confirm: every note over them says *now*
  * @param {Array<object>|null} floors the composed floors, `null` with no layout held, which is then not said
  * @param {number|null} nowMs the corrected clock
  * @param {{since_ms: number, turns: number, arrived: number, left: number}} narration `lobby-screen.js`'s `narrated()`'s
+ * @param {object|null} lastDay the server's answer over the last 24 hours, `null` with none held
  * @returns {Array<{note: string, text: string}>}
  */
-export function headlines(seats, floors, nowMs, narration) {
+export function headlines(seats, floors, nowMs, narration, lastDay) {
     const at = (seat) => {
         const floor = floorOf(seat, floors);
 
@@ -81,9 +104,13 @@ export function headlines(seats, floors, nowMs, narration) {
 
     pin('context', fullestContext(seats), (seat) => `is at ${contextGauge(seat.context, null).pct} context`);
 
-    const seen = narrationLine(narration);
+    for (const [note, text] of [['last_day', lastDayLine(lastDay)], ['narration', narrationLine(narration)]]) {
+        if (text !== null) {
+            notes.push({ note, text });
+        }
+    }
 
-    return seen === null ? notes : [...notes, { note: 'narration', text: seen }];
+    return notes;
 }
 
 /**
@@ -92,8 +119,8 @@ export function headlines(seats, floors, nowMs, narration) {
  *
  * @param {{picture: string, now_ms: number|null, isConfirmed: function(object): boolean}} attention `attentionNow()`'s
  */
-export function boardNotes({ picture, now_ms: nowMs, isConfirmed }, seats, floors, narration) {
+export function boardNotes({ picture, now_ms: nowMs, isConfirmed }, seats, floors, narration, lastDay) {
     return countShown(picture)
-        ? headlines([...seats].filter(isConfirmed), floors, nowMs, narration)
+        ? headlines([...seats].filter(isConfirmed), floors, nowMs, narration, lastDay)
         : [{ note: 'not_live', text: 'not live' }];
 }

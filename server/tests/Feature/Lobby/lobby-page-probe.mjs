@@ -4,8 +4,8 @@
  * `Tests\Feature\Lobby\StartsTheLobbyPage`.
  *
  * argv: the lobby's module directory (the shipped `public/js/lobby`, or a mutated copy's). stdin: JSON
- * `{ "ids": [<every id the page declares>], "hidden": [<each id it ships hidden>], "surface": { "width": n, "height": n }, "http": {<path>: <body>}, "refused": [<path>], "deltas": [<a `seat.delta`'s members>], "later_ms": n, "wall": <whether the page is a wall screen>, "layout_fails_once": <whether the first read of the layout answers 503> }` —
- * `http`, which may be left out, is what each API path answers; `refused` the paths that answer 503; `deltas` what the stream then says, one
+ * `{ "ids": [<every id the page declares>], "hidden": [<each id it ships hidden>], "surface": { "width": n, "height": n }, "http": {<path>: <body>}, "refused": [<path>], "signed_out": [<path>], "deltas": [<a `seat.delta`'s members>], "later_ms": n, "wall": <whether the page is a wall screen>, "layout_fails_once": <whether the first read of the layout answers 503> }` —
+ * `http`, which may be left out, is what each API path answers; `refused` the paths that answer 503 and `signed_out` those that answer 401; `deltas` what the stream then says, one
  * after another; `later_ms`, which may be left out, puts the browser's clock, which stands still, on by that much and has the page's 1 s tick
  * run once more, with nothing arriving; under `layout_fails_once` the wait for
  * the layout's retry is run by hand; and `surface` is what
@@ -246,6 +246,10 @@ globalThis.fetch = (path) => {
         layoutFails = false;
 
         return Promise.resolve(new Response('{}', { status: 503 }));
+    }
+
+    if ((payload.signed_out ?? []).includes(String(path))) {
+        return Promise.resolve(new Response('{}', { status: 401 }));
     }
 
     return Object.hasOwn(payload.http ?? {}, path) ? Promise.resolve(new Response(JSON.stringify(payload.http[path]))) : new Promise(() => {});

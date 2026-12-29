@@ -21,7 +21,8 @@
  *
  * ⛔ THE LAYOUT IS FETCHED AFTER THE SNAPSHOT (§ 4.4's `/` row). The first render that finds a full snapshot applied
  * asks for it, once; a `building.layout` the stream delivers re-fetches it (§ 2.5); a `room.map` is not the lobby's,
- * because a plaque draws no room interior (§ 4.1, D2 § 8.7).
+ * because a plaque draws no room interior (§ 4.1, D2 § 8.7). The building's last 24 hours are asked for after it
+ * (`last-day.js`), and no frame waits for them.
  *
  * ⛔ THE JOURNAL IS DRAINED HERE, on every render. The lobby reads its `building.layout` entries, its `feed.heartbeat` and
  * `feed.established` entries for the sky, and its applied `seat.delta`s for the count the notice board says
@@ -75,6 +76,7 @@ import { DoorViews } from '../floor/door-views.js';
 import { TilesetLoader } from '../floor/tileset.js';
 import { loadThemes } from '../floor/cab-paint.js';
 import { discrepancyNotice, floorOf, floors, heldBody, lobbyModel } from './lobby-model.js';
+import { LastDay } from './last-day.js';
 import { LobbyWalks } from './lobby-walks.js';
 
 /**
@@ -107,6 +109,9 @@ export class LobbyScreen {
     #client;
 
     #building;
+
+    /** The building's last 24 hours (`last-day.js`), for the notice board's note. */
+    #lastDay;
 
     #clock;
 
@@ -146,6 +151,7 @@ export class LobbyScreen {
     /**
      * @param {object} client a `FleetClient`
      * @param {object} building a `wire/building.js` `Building`
+     * @param {object} lastDay a `last-day.js` `LastDay`
      * @param {{now: function(): number}} clock the browser's own clock
      * @param {object} log `wire/animation-log.js`'s `createAnimationLog()`
      * @param {{surface: {width: number, height: number}, reduce?: boolean, local_time?: Function, lobby_href?: string|null}} options
@@ -155,9 +161,10 @@ export class LobbyScreen {
      * @param {object} [tilesets] a `floor/tileset.js` `TilesetLoader` of the lobby's own — it holds no map and no tileset
      *        but a ride's, for the floor behind the cab's doors (card#12987)
      */
-    constructor(client, building, clock, log, options, tilesets = null) {
+    constructor(client, building, lastDay, clock, log, options, tilesets = null) {
         this.#client = client;
         this.#building = building;
+        this.#lastDay = lastDay;
         this.#clock = clock;
         this.#camera = createCamera(options.surface);
         this.#narration = openNarration(clock.now());
@@ -210,6 +217,10 @@ export class LobbyScreen {
         if (!this.#layoutAsked && this.#client.feed.applied) {
             this.#layoutAsked = true;
             await this.#building.fetchLayout();
+        }
+
+        if (this.#client.feed.applied) {
+            this.#lastDay.ask(this.#clock.now());
         }
 
         // § 6.2 A17 over the drained journal — the floor's driver and the floor's firing, read at draw time as the
@@ -294,6 +305,7 @@ export class LobbyScreen {
             failure: failureRender(client.feed),
             event_log: client.eventLog,
             narration: this.#narration,
+            last_day: this.#lastDay.held,
         };
 
         // The ride's end rule (§ 4.5): a frame that ends a ride carries none.
@@ -449,7 +461,8 @@ export class LobbyScreen {
  * @param {object} options `LobbyScreen`'s, and `timers`, the page's, for the layout's retry (`wire/building.js`)
  */
 export function startLobbyScreen(client, fetchImpl, clock, log, draw, options) {
-    const screen = new LobbyScreen(client, new Building(fetchImpl, options.timers), clock, log, options, new TilesetLoader(fetchImpl));
+    const lastDay = new LastDay(fetchImpl, (status) => client.readRefused(status));
+    const screen = new LobbyScreen(client, new Building(fetchImpl, options.timers), lastDay, clock, log, options, new TilesetLoader(fetchImpl));
 
     return {
         render: async () => {

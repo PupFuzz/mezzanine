@@ -41,14 +41,15 @@ use Illuminate\Database\Query\Builder;
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ WHY IT IS STILL A CLASS AND NOT A `where()` AT EACH READ SITE.
  *
- * Five read sites need the predicate — the snapshot's seat list, § 8.2.4's `seats_total` /
- * `seats_live` / `max_fold_lag_ms` population, the seat-detail endpoint, the timeline endpoint and
- * the admin console's agent list — and § 8.2.4 states in terms what happens when two fields of one
+ * Every read of the seats on the floor needs the predicate — the snapshot's seat list, § 8.2.4's
+ * `seats_total` / `seats_live` / `max_fold_lag_ms` population, the seat-detail and timeline
+ * endpoints, the headlines and the admin console among them; `grep -rn 'RetirementFilter::'
+ * server/app` prints them all — and § 8.2.4 states in terms what happens when two fields of one
  * object read two populations: "a `stale` seat 117 s behind would set `fleet.fold` to `lagging`
  * while `max_fold_lag_ms` read `0`". A second hand-written copy of this predicate is exactly that
  * disagreement waiting to be written. The predicate got SIMPLER under card#9078 and that is
- * precisely when a maintainer inlines it; `whereNull` at five sites is five places for the sixth
- * surface to be forgotten.
+ * precisely when a maintainer inlines it; a `whereNull` at each site is a rule the next surface can
+ * forget.
  *
  * It is also AT-D2-23's RED made into a single mutation point — the RED is now the OPPOSITE
  * mutation from the one this class was built against, and both are one line here: `renderable()`
