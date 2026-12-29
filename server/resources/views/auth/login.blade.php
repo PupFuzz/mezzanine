@@ -6,7 +6,7 @@
         @csrf
 
         <label for="email">Email</label>
-        <input id="email" name="email" type="email" value="{{ \App\Support\SubmittedText::of(old('email')) }}" required autofocus autocomplete="username">
+        <input id="email" name="email" type="email" value="{{ \App\Support\SubmittedText::old('email') }}" required autofocus autocomplete="username">
 
         <label for="password">Password</label>
         <input id="password" name="password" type="password" required autocomplete="current-password">

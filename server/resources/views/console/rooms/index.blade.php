@@ -19,10 +19,10 @@
     <form method="POST" action="{{ route('admin.rooms.store') }}">
         @csrf
         <label for="room-key">Key</label>
-        <input id="room-key" name="key" type="text" required value="{{ old('key') }}" maxlength="32">
+        <input id="room-key" name="key" type="text" required value="{{ \App\Support\SubmittedText::old('key') }}" maxlength="32">
 
         <label for="room-name">Name</label>
-        <input id="room-name" name="name" type="text" required value="{{ old('name') }}" maxlength="{{ $nameMax }}">
+        <input id="room-name" name="name" type="text" required value="{{ \App\Support\SubmittedText::old('name') }}" maxlength="{{ $nameMax }}">
 
         <label for="room-floor">Floor</label>
         <select id="room-floor" name="floor">
