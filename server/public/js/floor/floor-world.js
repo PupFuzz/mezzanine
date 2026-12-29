@@ -627,7 +627,8 @@ export function floorWorld(scene) {
 
         // What stands on the desk because of its seat, over its own place along the desk — the desk's corner for one drawn past
         // it (the pennant) — on the edge toward the room and at the monitor's height, clear of the nameplate under it.
-        for (const e of of('prop')) {
+        // A work act's prop is the 2-D floor's alone (§ 6.8).
+        for (const e of of('prop').filter((prop) => prop.member !== 'act')) {
             labels.push(Object.freeze({
                 key: d.key,
                 kind: 'prop',

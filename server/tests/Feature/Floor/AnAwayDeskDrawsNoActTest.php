@@ -6,7 +6,7 @@ use Tests\TestCase;
 
 /**
  * **What stands on a desk while its character is away** (`docs/design/FLOOR.md` § 5.1's *the pennant* and *the
- * padlock*): an away desk keeps what says its agent needs a person, and moves nothing.
+ * padlock*, § 6.8): an away desk keeps what says its agent needs a person, moves nothing, and draws no work act.
  *
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  * ⛔ THE PENNANT IS THE SEAT'S, NOT THE CHARACTER'S. A seat that turns `blocked` while its walker is at the snack corner
@@ -14,6 +14,9 @@ use Tests\TestCase;
  * from the elevator: still in both, because the held loop it waves on is the raised hand's, and nobody sits there to raise
  * one. The refresh that seats the walker draws the raised hand and the waving pennant together. The padlock of a seat stuck
  * on its account stands on the same terms, and never moves.
+ *
+ * ⛔ A WORK ACT IS THE CHARACTER'S. A working seat on its snack break draws an empty chair and nothing in the act slot, although
+ * its command is still open on the wire: a pencil would write by itself.
  */
 class AnAwayDeskDrawsNoActTest extends TestCase
 {
@@ -23,6 +26,9 @@ class AnAwayDeskDrawsNoActTest extends TestCase
     private const VISITOR = 'aimla-impl-2';
 
     private const ARRIVAL = 'aimla-impl-1';
+
+    /** The seat that goes on its break in `busy-trip`, its command open until the one delta closes it. */
+    private const BUSY = 'aimla-impl-1';
 
     /** When `recall-mid-trip` turns its visitor `blocked`, and when `return-from-stale` brings its seat back. */
     private const RECALLED = 35000;
@@ -44,7 +50,7 @@ class AnAwayDeskDrawsNoActTest extends TestCase
 
         foreach ($this->drawn($result) as $r) {
             $desk = $this->deskIn($r['frame'], $key);
-            $props = array_values(array_filter($desk['elements'], static fn (array $e): bool => $e['kind'] === 'prop'));
+            $props = array_values(array_filter($desk['elements'], static fn (array $e): bool => $e['kind'] === 'prop' && $e['member'] !== 'act'));
 
             // the first drawing at or after the change that shows it: a drawing at that same instant may come before it
             if ($r['at'] < $from || ($r['at'] === $from && $r['frame']['desks']['desks'][$key]['render_state']['value'] !== 'blocked')) {
@@ -99,7 +105,7 @@ class AnAwayDeskDrawsNoActTest extends TestCase
             }
 
             $desk = $this->deskIn($r['frame'], self::ARRIVAL);
-            $props = array_values(array_filter($desk['elements'], static fn (array $e): bool => $e['kind'] === 'prop'));
+            $props = array_values(array_filter($desk['elements'], static fn (array $e): bool => $e['kind'] === 'prop' && $e['member'] !== 'act'));
             in_array('character', $this->kinds($desk), true) ? $seated++ : $away++;
 
             if (array_column($props, 'prop') !== ['padlock'] || $props[0]['animation'] !== null) {
@@ -120,6 +126,51 @@ class AnAwayDeskDrawsNoActTest extends TestCase
         $dir = $this->mutatedModules(['../floor/desk-layout.js', 'if (desk.account_stuck) {', "if (desk.account_stuck && desk.held?.animation_id === 'A8') {"]);
 
         $this->assertNotSame([], $this->padlock($this->arriving(self::STUCK, $dir))['defects']);
+    }
+
+    /**
+     * `busy-trip`, its last message kept from the desk so its command stays open for the whole break.
+     *
+     * @return array{defects: list<string>, away: int, seated: int}
+     */
+    private function actOnABreak(?string $dir = null): array
+    {
+        $messages = array_values(array_filter($this->fixture('busy-trip')['messages'], static fn (array $m): bool => ($m['envelope']['t'] ?? null) !== 'seat.delta'));
+        $defects = [];
+        $away = $seated = 0;
+
+        foreach ($this->drawn($this->floorRun('busy-trip', $dir, ['messages' => $messages])) as $r) {
+            $desk = $this->deskIn($r['frame'], self::BUSY);
+            $slots = array_values(array_filter($desk['elements'], static fn (array $e): bool => $e['member'] === 'act'));
+
+            if (in_array('character', $this->kinds($desk), true)) {
+                $seated++;
+
+                if (array_column($slots, 'prop') !== ['write']) {
+                    $defects[] = "at {$r['at']} ms the agent editing at its desk stands no pencil";
+                }
+            } else {
+                $away++;
+
+                if ($slots !== []) {
+                    $defects[] = "at {$r['at']} ms an empty chair stands ".json_encode(array_column($slots, 'prop'));
+                }
+            }
+        }
+
+        return ['defects' => $defects, 'away' => $away, 'seated' => $seated];
+    }
+
+    public function test_green_a_working_seat_on_its_break_draws_no_act(): void
+    {
+        $this->assertStandsThroughout($this->actOnABreak());
+    }
+
+    public function test_red_an_act_that_survives_the_desk_emptying(): void
+    {
+        $dir = $this->mutatedModules(['../floor/in-flight.js', "pose: 'empty-chair', act: null, bubble", "pose: 'empty-chair', bubble"]);
+
+        $this->assertStringContainsString('an empty chair stands ["write"]', implode("\n", $this->actOnABreak($dir)['defects']));
     }
 
     private function arrivingBlocked(?string $dir = null): array

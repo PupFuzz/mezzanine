@@ -109,6 +109,9 @@ export const NOT_LISTED = Object.freeze({
     account_stuck: {
         reason: 'the padlock the drawing stands on the desk (§ 5.1); this row names the error itself in its label line',
     },
+    act: {
+        reason: 'the prop the drawing stands on the desk (§ 6.8); this row prints the step in words and marks a helper\'s call on its monitor line',
+    },
     'dark.since': {
         reason: "spliced into the label line by `labelLine()` (§ 2.4's dark-only pair); printing it again "
             + 'would be one fact twice',

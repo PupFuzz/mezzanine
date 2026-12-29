@@ -577,6 +577,9 @@ export function worldRenderer(document, window, { reduce, lost, restored }) {
                     wake();
                 },
 
+                /** A work act's prop changed with no paint: this floor draws none (§ 6.8). */
+                swapProps() {},
+
                 /**
                  * The 1 s age tick: the desks' strings again, written into the labels — nothing moves, so no frame is drawn
                  * for it (a label is DOM, and its new text shows as it is written).

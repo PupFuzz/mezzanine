@@ -540,8 +540,9 @@ for (const { run, i, scene } of scenes) {
             }
         }
 
-        // a prop on the desk is one label of the painter's drawing and motion, over its own place along the desk, the desk's right corner at most, at the monitor's top
-        const drawnProps = d.elements.filter((e) => e.kind === 'prop');
+        // a prop on the desk is one label of the painter's drawing and motion, over its own place along the desk, the desk's right corner at most, at the monitor's top;
+        // a work act's is the 2-D floor's alone (§ 6.8)
+        const drawnProps = d.elements.filter((e) => e.kind === 'prop' && e.member !== 'act');
         const propLabels = own.filter((l) => l.kind === 'prop');
         const slab = one('desk-sprite');
 
