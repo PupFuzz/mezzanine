@@ -541,8 +541,8 @@ class ACharacterTakesARestroomBreakTest extends TestCase
     /** RED — the bubble over the empty chair (card#12994): the away desk drawn keeping its task bubble. */
     public function test_red_the_bubble_over_the_empty_chair(): void
     {
-        $dir = $this->mutatedModules([self::IN_FLIGHT, "    return Object.freeze({ ...model, character: false, pose: 'empty-chair', bubble: null, held: null });",
-            "    return Object.freeze({ ...model, character: false, pose: 'empty-chair', held: null });"]);
+        $dir = $this->mutatedModules([self::IN_FLIGHT, "    return Object.freeze({ ...model, character: false, pose: 'empty-chair', act: null, bubble: null, held: null });",
+            "    return Object.freeze({ ...model, character: false, pose: 'empty-chair', act: null, held: null });"]);
 
         $this->assertNotSame([], array_filter($this->busyDefects($dir), static fn ($d) => str_contains($d, 'draws its task bubble while its walker is away')),
             'a desk drawing its task bubble over its empty chair and the busy guard saw nothing');

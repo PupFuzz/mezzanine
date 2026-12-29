@@ -343,8 +343,8 @@ class LobbyRendersTheFleetSnapshotTest extends FeedTestCase
         // what says the hoist did not change the behaviour it guards.
         $zeroing = $this->mutatedModules([
             '../wire/clock.js',
-            "    if (ms === null) {\n        return null;\n    }\n\n    const p = parts(ms, zone);\n\n    return `\${p.hour}",
-            "    if (ms === null) {\n        return '00:00:00';\n    }\n\n    const p = parts(ms, zone);\n\n    return `\${p.hour}",
+            'return ms === null ? null : clockTimeAt(ms, zone);',
+            "return ms === null ? '00:00:00' : clockTimeAt(ms, zone);",
         ]);
         $model = $this->probe(['snapshot' => $body], $zeroing)['model'];
 
